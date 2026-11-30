@@ -231,17 +231,22 @@ test.describe('Workspace Settings Feature', () => {
       await expect(page.locator('section#dkim')).toBeInViewport()
     })
 
-    test('sends the old Integrations URL to Apps, which points to Email sending', async ({
-      authenticatedPageWithData
-    }) => {
+    test('sends the old Integrations URL to Email sending', async ({ authenticatedPageWithData }) => {
       const page = authenticatedPageWithData
 
       await page.goto(`/console/workspace/${WORKSPACE_ID}/settings/integrations`)
       await waitForLoading(page)
 
-      await expect(page).toHaveURL(/settings\/apps$/)
-      const content = page.locator('[data-rail-content]')
-      await content.getByRole('link', { name: 'Email sending' }).click()
+      await expect(page).toHaveURL(/settings\/email-sending$/)
+    })
+
+    test('points from Apps to Email sending for the email providers', async ({ authenticatedPageWithData }) => {
+      const page = authenticatedPageWithData
+
+      await page.goto(`/console/workspace/${WORKSPACE_ID}/settings/apps`)
+      await waitForLoading(page)
+
+      await page.locator('[data-rail-content]').getByRole('link', { name: 'Email sending' }).click()
       await expect(page).toHaveURL(/settings\/email-sending/)
     })
   })

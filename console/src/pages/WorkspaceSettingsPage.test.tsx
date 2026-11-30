@@ -222,13 +222,14 @@ describe('WorkspaceSettingsPage', () => {
     })
   })
 
-  it('sends the old Integrations URL to Apps', async () => {
+  // Its links and bookmarks were about setting up an email provider.
+  it('sends the old Integrations URL to Email sending', async () => {
     state.section = 'integrations'
     state.getMembers.mockResolvedValue({ members: [me({ role: 'owner' })] })
     renderPage()
-    expect(await screen.findByText('apps owner=true')).toBeInTheDocument()
+    expect(await screen.findByText('email sending owner=true')).toBeInTheDocument()
     expect(state.navigate).toHaveBeenCalledWith(
-      expect.objectContaining({ params: { workspaceId: 'ws1', section: 'apps' }, replace: true })
+      expect.objectContaining({ params: { workspaceId: 'ws1', section: 'email-sending' }, replace: true })
     )
   })
 

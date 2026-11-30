@@ -29,13 +29,14 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = SETTINGS_GROUPS.fla
 
 /**
  * Sections that moved, and where their old URL now leads: bookmarks, the docs of earlier versions
- * and links in emails keep working. Domains became the DKIM section of Email sending, and
- * Integrations became Apps once the email providers left it.
+ * and links in emails keep working. Domains became the DKIM section of Email sending. Integrations
+ * leads to Email sending too: its links and bookmarks were almost all about an email provider, and
+ * Apps (Supabase, Zapier) is new.
  */
 // eslint-disable-next-line react-refresh/only-export-components -- read by the settings page, which redirects the old URLs
 export const LEGACY_SETTINGS_SECTIONS: Readonly<Record<string, { section: SettingsSection; hash?: string }>> = {
   domains: { section: 'email-sending', hash: 'dkim' },
-  integrations: { section: 'apps' }
+  integrations: { section: 'email-sending' }
 }
 
 /** The section `/settings` and an unknown section open. */

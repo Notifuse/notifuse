@@ -66,10 +66,10 @@ describe('SETTINGS_GROUPS', () => {
   })
 
   // The old URLs lead to a section that exists, and none shadows a current section.
-  it('sends Domains to the DKIM section of Email sending, and Integrations to Apps', () => {
+  it('sends Domains to the DKIM section of Email sending, and Integrations to Email sending', () => {
     expect(LEGACY_SETTINGS_SECTIONS).toEqual({
       domains: { section: 'email-sending', hash: 'dkim' },
-      integrations: { section: 'apps' }
+      integrations: { section: 'email-sending' }
     })
     for (const [old, target] of Object.entries(LEGACY_SETTINGS_SECTIONS)) {
       expect(SETTINGS_SECTIONS).not.toContain(old)
