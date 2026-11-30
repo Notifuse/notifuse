@@ -5,9 +5,8 @@ import { ChevronRight, Plus, RefreshCw } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLingui } from '@lingui/react/macro'
 import { useBrandName } from '../../hooks/useBrandName'
-import { SettingsSectionHeader } from './SettingsSectionHeader'
 import { CodeBlock } from '../logs/CodeBlock'
-import { HelpTip, KeyValueList, Mono, Panel, Pill, SidePanel, useRelativeDate } from '../layout'
+import { HelpTip, KeyValueList, Mono, PageHeader, Panel, Pill, SidePanel, useRelativeDate } from '../layout'
 import { dkimApi, dkimQueryKeys, DKIM_DOWNGRADE_THRESHOLD, type DKIMDomain } from '../../services/api/dkim'
 import { ApiError } from '../../services/api/errors'
 
@@ -15,6 +14,8 @@ interface DomainsSettingsProps {
   workspaceId: string
   /** Owners create, check, regenerate and delete keys; everyone else reads. */
   isOwner: boolean
+  /** The id of the section, the target of a link to it (Manage domains, the old Domains page). */
+  id?: string
 }
 
 /** What the last check run from the panel found. */
@@ -25,7 +26,11 @@ interface CheckOutcome {
   text: string
 }
 
-export function DomainsSettings({ workspaceId, isOwner }: DomainsSettingsProps) {
+/**
+ * Settings › Email sending › DKIM: the keys Notifuse signs SMTP sends with, one per domain. A
+ * section of the Email sending page, with its actions beside its title.
+ */
+export function DomainsSettings({ workspaceId, isOwner, id }: DomainsSettingsProps) {
   const { t, i18n } = useLingui()
   const brand = useBrandName()
   const { message, modal } = App.useApp()
@@ -224,6 +229,7 @@ export function DomainsSettings({ workspaceId, isOwner }: DomainsSettingsProps) 
   const addButton = ownerButton(
     <Button
       type="primary"
+      ghost
       size="small"
       icon={<Plus size={14} aria-hidden="true" />}
       onClick={() => setAdding(true)}
@@ -390,38 +396,33 @@ export function DomainsSettings({ workspaceId, isOwner }: DomainsSettingsProps) 
 
   return (
     <>
-      <SettingsSectionHeader
-        title={t`Domains`}
-        description={t`${brand} adds a DKIM signature to the emails your SMTP integrations send from these domains.`}
-      />
-
-      <Panel
-        flush
-        title={
-          <span className="inline-flex items-center gap-1.5">
-            {t`DKIM keys`}
-            <HelpTip label={t`About DKIM keys`} icon="info">
+      <section id={id} className="flex flex-col gap-3">
+        <PageHeader
+          level="section"
+          title={
+            <HelpTip title={t`DKIM`} label={t`About DKIM keys`} icon="info">
               {t`Amazon SES, Mailgun, SendGrid and the other API providers sign on their side, so these keys only apply to SMTP integrations. A key signs once its DNS record is found, and only for its exact domain: a key on acme.io does not sign news.acme.io. ${brand} checks a record every hour until it finds it, then once a day, and every hour again after a failed check. A published key stops signing after ${DKIM_DOWNGRADE_THRESHOLD} failed checks an hour apart.`}
             </HelpTip>
-          </span>
-        }
-        extra={
-          <>
-            <Tooltip title={t`Refresh`}>
-              <Button
-                type="text"
-                size="small"
-                aria-label={t`Refresh`}
-                icon={<RefreshCw size={14} aria-hidden="true" />}
-                onClick={refresh}
-              />
-            </Tooltip>
-            {addButton}
-          </>
-        }
-      >
-        {renderList()}
-      </Panel>
+          }
+          actions={
+            <>
+              <Tooltip title={t`Refresh`}>
+                <Button
+                  type="primary"
+                  ghost
+                  size="small"
+                  aria-label={t`Refresh`}
+                  icon={<RefreshCw size={14} aria-hidden="true" />}
+                  onClick={refresh}
+                />
+              </Tooltip>
+              {addButton}
+            </>
+          }
+        />
+
+        <Panel flush>{renderList()}</Panel>
+      </section>
 
       <SidePanel
         open={Boolean(opened)}

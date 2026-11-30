@@ -263,7 +263,7 @@ export function BroadcastsPage() {
           title={t`Email Provider Required`}
           description={t`You don't have a marketing email provider configured. Please set up an email provider in your workspace settings to send broadcasts.`}
           action={
-            <Button size="small" href={`/console/workspace/${workspaceId}/settings/integrations`}>
+            <Button size="small" href={`/console/workspace/${workspaceId}/settings/email-sending`}>
               {t`Configure provider`}
             </Button>
           }

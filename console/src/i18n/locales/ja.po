@@ -728,10 +728,10 @@ msgid "{brand} {latest} is available"
 msgstr "{brand} {latest} が利用可能です"
 
 #: src/components/settings/DomainsSettings.tsx:395
-msgid "{brand} adds a DKIM signature to the emails your SMTP integrations send from these domains."
-msgstr "SMTP 連携がこれらのドメインから送るメールに、{brand} が DKIM 署名を付けます。"
+#~ msgid "{brand} adds a DKIM signature to the emails your SMTP integrations send from these domains."
+#~ msgstr "SMTP 連携がこれらのドメインから送るメールに、{brand} が DKIM 署名を付けます。"
 
-#: src/components/settings/DomainsSettings.tsx:453
+#: src/components/settings/DomainsSettings.tsx:454
 msgid "{brand} creates the key. You publish one DNS record."
 msgstr "キーは {brand} が作成します。公開する DNS レコードは 1 件です。"
 
@@ -779,7 +779,7 @@ msgstr "{account} の {brand} リカバリーコード"
 msgid "{brand} signs each email before handing it to your server, and the signature covers the one-click unsubscribe headers. If your server signs too, both signatures are valid. A key signs only its exact domain."
 msgstr "{brand} は各メールをサーバーに渡す前に署名します。署名はワンクリック購読解除のヘッダーも対象です。サーバー側でも署名する場合は、両方の署名が有効です。キーが署名するのは、完全に一致するドメインだけです。"
 
-#: src/components/settings/DomainsSettings.tsx:140
+#: src/components/settings/DomainsSettings.tsx:145
 msgid "{brand} stops signing emails from {domain}. You can then remove its DNS record."
 msgstr "{brand} は {domain} からのメールへの署名を停止します。その後、DNS レコードを削除できます。"
 
@@ -2031,7 +2031,7 @@ msgstr "900 - 最太"
 msgid "A branch condition is required..."
 msgstr "分岐条件が必要です..."
 
-#: src/components/settings/BrandingSettings.tsx:237
+#: src/components/settings/BrandingSettings.tsx:241
 msgid "A brand name is required when a logo or an icon is set."
 msgstr "ロゴまたはアイコンを設定する場合は、ブランド名が必要です。"
 
@@ -2088,11 +2088,11 @@ msgstr "編集中の条件があり、セグメントを開いてからの変更
 msgid "A confirmation email is sent before the subscription; the contact stays “Pending” until they click."
 msgstr "購読の前に確認メールが送信されます。コンタクトはクリックするまで「保留中」のままです。"
 
-#: src/components/settings/GeneralSettings.tsx:173
+#: src/components/settings/EmailTrackingSettings.tsx:129
 msgid "A contact's own consent always wins."
 msgstr "コンタクト自身の同意が常に優先されます。"
 
-#: src/components/settings/GeneralSettings.tsx:165
+#: src/components/settings/EmailTrackingSettings.tsx:121
 msgid "A contact's own consent always wins. This choice applies to contacts whose consent to open and click tracking is not recorded. Some regulators, such as the Italian Garante and the French CNIL, expect tracking to require consent."
 msgstr "コンタクト自身の同意が常に優先されます。この設定は、開封とクリックのトラッキングへの同意が記録されていないコンタクトに適用されます。イタリアのGaranteやフランスのCNILなど、このトラッキングに同意を求める規制当局もあります。"
 
@@ -2140,7 +2140,7 @@ msgstr "宛先別データフィードのヘッダーに名前または値があ
 msgid "A key with full access lets the assistant send emails, change templates and delete contacts."
 msgstr "フルアクセスのキーでは、アシスタントがメールの送信、テンプレートの変更、コンタクトの削除を行えます。"
 
-#: src/components/settings/BrandingSettings.tsx:297
+#: src/components/settings/BrandingSettings.tsx:301
 msgid "A large landscape image works best. Shown behind the sign-in, invitation and workspace pages."
 msgstr "横長の大きな画像が最適です。サインイン、招待、ワークスペースの各ページの背景に表示されます。"
 
@@ -2268,15 +2268,15 @@ msgstr "送信専用キーは本当に送信専用です。これは39.0から�
 msgid "A shipping update with the carrier and the tracking link."
 msgstr "配送業者と追跡リンクを含む発送のお知らせ。"
 
-#: src/components/settings/GeneralSettings.tsx:181
+#: src/components/settings/GeneralSettings.tsx:144
 msgid "A square image, shown next to the workspace name"
 msgstr "ワークスペース名の横に表示される正方形の画像"
 
-#: src/components/settings/BrandingSettings.tsx:283
+#: src/components/settings/BrandingSettings.tsx:287
 msgid "A square PNG works best. Shown in the folded menu and as the browser icon."
 msgstr "正方形の PNG が最適です。折りたたんだメニューとブラウザーのアイコンに表示されます。"
 
-#: src/components/settings/BrandingSettings.tsx:272
+#: src/components/settings/BrandingSettings.tsx:276
 msgid "A transparent PNG works best. Shown in the menu, on the sign-in page and while the console loads."
 msgstr "透過 PNG が最適です。メニュー、サインインページ、コンソールの読み込み中に表示されます。"
 
@@ -2376,7 +2376,7 @@ msgstr "{title}について"
 msgid "About column mapping"
 msgstr "列の対応付けについて"
 
-#: src/components/settings/GeneralSettings.tsx:167
+#: src/components/settings/EmailTrackingSettings.tsx:123
 msgid "About consent"
 msgstr "同意について"
 
@@ -2391,6 +2391,10 @@ msgstr "DKIM キーについて"
 #: src/components/settings/integrations/SMTPDkimPanel.tsx:89
 msgid "About DKIM signing"
 msgstr "DKIM 署名について"
+
+#: src/components/settings/EmailTrackingSettings.tsx:108
+msgid "About email tracking"
+msgstr "メールトラッキングについて"
 
 #: src/components/contacts/csv-import/ImportProgress.tsx:86
 msgid "About errors"
@@ -2640,7 +2644,7 @@ msgid "Add {name}"
 msgstr "{name}を追加"
 
 #: src/components/settings/AIAssistantSettings.tsx:233
-#: src/components/settings/Integrations.tsx:396
+#: src/components/settings/integrations/useIntegrationDrawers.tsx:90
 msgid "Add {name} integration"
 msgstr "{name}連携を追加"
 
@@ -2701,6 +2705,10 @@ msgstr "オプションフィールドを追加"
 #: src/components/web_analytics/annotations/AnnotationFormModal.tsx:131
 msgid "Add annotation"
 msgstr "注釈を追加"
+
+#: src/components/settings/AppsSettings.tsx:270
+#~ msgid "Add app"
+#~ msgstr "アプリを追加"
 
 #: src/components/segment/useSaveBlockerText.ts:9
 msgid "Add at least one condition."
@@ -2795,8 +2803,8 @@ msgstr "カスタムヘッダーを追加"
 msgid "Add dimension"
 msgstr "ディメンションを追加"
 
-#: src/components/settings/DomainsSettings.tsx:232
-#: src/components/settings/DomainsSettings.tsx:440
+#: src/components/settings/DomainsSettings.tsx:238
+#: src/components/settings/DomainsSettings.tsx:441
 msgid "Add domain"
 msgstr "ドメインを追加"
 
@@ -2816,10 +2824,9 @@ msgstr "フィルターを追加"
 msgid "Add filter conditions"
 msgstr "フィルター条件を追加"
 
-#: src/components/settings/Integrations.tsx:391
-#: src/components/settings/integrations/IntegrationCatalogue.tsx:125
-msgid "Add integration"
-msgstr "連携を追加"
+#: src/components/settings/integrations/IntegrationCatalogue.tsx:137
+#~ msgid "Add integration"
+#~ msgstr "連携を追加"
 
 #: src/components/settings/Integrations.tsx:2644
 #~ msgid "Add Integration"
@@ -2855,6 +2862,11 @@ msgstr "操作を追加"
 msgid "Add path"
 msgstr "パスを追加"
 
+#: src/components/settings/integrations/EmailProvidersSettings.tsx:99
+#: src/components/settings/integrations/IntegrationCatalogue.tsx:106
+msgid "Add provider"
+msgstr "プロバイダーを追加"
+
 #: src/pages/WebAnalyticsFiltersPage.tsx:118
 #~ msgid "Add rule"
 #~ msgstr ""
@@ -2886,7 +2898,7 @@ msgstr "タグを追加..."
 msgid "Add teammates, or create an API key for your app."
 msgstr "メンバーを追加するか、アプリ用のAPIキーを作成してください。"
 
-#: src/components/settings/DomainsSettings.tsx:292
+#: src/components/settings/DomainsSettings.tsx:298
 msgid "Add the domain of your senders to sign their emails with DKIM."
 msgstr "送信者のドメインを追加すると、そのメールに DKIM で署名します。"
 
@@ -3138,7 +3150,7 @@ msgstr "AIブログアシスタント"
 msgid "AI Email Designer"
 msgstr "AIメールデザイナー"
 
-#: src/components/settings/Integrations.tsx:365
+#: src/components/settings/AppsSettings.tsx:246
 msgid "AI model"
 msgstr "AIモデル"
 
@@ -3503,8 +3515,7 @@ msgstr "除外リストまたはセグメントが存在しないか、再構築
 msgid "an integration"
 msgstr "連携"
 
-#: src/components/settings/GeneralSettings.tsx:281
-#: src/components/settings/GeneralSettings.tsx:427
+#: src/components/settings/EmailTrackingSettings.tsx:135
 msgid "An invisible image in each email records when it is opened"
 msgstr "各メールに埋め込まれた非表示の画像で開封日時を記録します"
 
@@ -3654,7 +3665,7 @@ msgstr "すべてのメンバー"
 msgid "Any send"
 msgstr "すべての送信"
 
-#: src/components/settings/integrations/IntegrationCatalogue.tsx:46
+#: src/components/settings/integrations/IntegrationCatalogue.tsx:45
 msgid "Any SMTP server, basic or OAuth2 login"
 msgstr "任意のSMTPサーバー、BasicまたはOAuth2ログイン"
 
@@ -3675,7 +3686,7 @@ msgstr "いつでも"
 msgid "API"
 msgstr "API"
 
-#: src/components/settings/integrations/IntegrationCatalogue.tsx:50
+#: src/components/settings/integrations/IntegrationCatalogue.tsx:49
 msgid "API and secret keys"
 msgstr "APIキーとシークレットキー"
 
@@ -3736,7 +3747,7 @@ msgstr "API識別子は{TRANSACTIONAL_ID_MAX_LENGTH}文字以内にしてくだ�
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:753
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:780
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:803
-#: src/components/settings/integrations/IntegrationCatalogue.tsx:51
+#: src/components/settings/integrations/IntegrationCatalogue.tsx:50
 #: src/components/settings/integrations/providerDetails.ts:34
 #: src/components/settings/integrations/providerDetails.ts:36
 #: src/components/settings/integrations/providerDetails.ts:37
@@ -3757,7 +3768,7 @@ msgstr "APIキー"
 msgid "API Key (starts with SG.)"
 msgstr "APIキー (SG. で始まる)"
 
-#: src/components/settings/Integrations.tsx:349
+#: src/components/settings/AppsSettings.tsx:230
 msgid "API key address"
 msgstr "APIキーのアドレス"
 
@@ -3785,7 +3796,7 @@ msgstr "APIキー名"
 msgid "API key token"
 msgstr "APIキーのトークン"
 
-#: src/components/settings/integrations/IntegrationCatalogue.tsx:47
+#: src/components/settings/integrations/IntegrationCatalogue.tsx:46
 msgid "API key, US or EU"
 msgstr "APIキー、USまたはEU"
 
@@ -3854,6 +3865,11 @@ msgstr "フィルターを適用"
 #: src/components/setup/SetupRestartView.tsx:67
 msgid "Applying your configuration"
 msgstr "設定を適用しています"
+
+#: src/components/settings/AppsSettings.tsx:286
+#: src/components/settings/SettingsSidebar.tsx:70
+msgid "Apps"
+msgstr "アプリ"
 
 #: src/components/contacts/BulkUpdateDrawer.tsx:450
 #~ msgid "Are you sure you want to cancel the operation? Progress will be saved and you can resume later."
@@ -4079,7 +4095,7 @@ msgstr "<0>{target}</0> のサインインコードを要求しました"
 msgid "Assets"
 msgstr "アセット"
 
-#: src/components/settings/SettingsSidebar.tsx:63
+#: src/components/settings/SettingsSidebar.tsx:74
 msgid "Assistant"
 msgstr "アシスタント"
 
@@ -4147,7 +4163,7 @@ msgstr "即時"
 msgid "At the next run"
 msgstr "次回の実行時"
 
-#: src/components/settings/DomainsSettings.tsx:329
+#: src/components/settings/DomainsSettings.tsx:335
 msgid "At your DNS host, add a TXT record with this name and value. {brand} starts signing as soon as it finds it. Keep the record for as long as the domain sends email."
 msgstr "DNS ホストで、この名前と値の TXT レコードを追加してください。{brand} はレコードを見つけるとすぐに署名を始めます。このドメインからメールを送る間は、レコードを残しておいてください。"
 
@@ -4195,7 +4211,7 @@ msgstr "監査エントリ"
 
 #: src/components/logs/labels.ts:24
 #: src/components/settings/audit_logs/AuditLogsSettings.tsx:31
-#: src/components/settings/SettingsSidebar.tsx:65
+#: src/components/settings/SettingsSidebar.tsx:76
 #: src/components/settings/SystemSettingsDrawer.tsx:788
 #: src/pages/LogsPage.tsx:94
 msgid "Audit log"
@@ -4227,7 +4243,7 @@ msgstr "認証メール"
 #~ msgid "Auth Email"
 #~ msgstr "認証メール"
 
-#: src/components/settings/Integrations.tsx:272
+#: src/components/settings/AppsSettings.tsx:153
 msgid "Auth Email Hook"
 msgstr "認証メールフック"
 
@@ -4235,7 +4251,7 @@ msgstr "認証メールフック"
 #~ msgid "Auth Email Hook Secret"
 #~ msgstr "認証メールフックシークレット"
 
-#: src/components/settings/Integrations.tsx:257
+#: src/components/settings/AppsSettings.tsx:138
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:606
 #: src/components/settings/integrations/providerDetails.ts:66
 msgid "Authentication"
@@ -4331,7 +4347,7 @@ msgstr "メールへの自動返信"
 #~ msgid "Auto-send Winner"
 #~ msgstr "勝者を自動送信"
 
-#: src/components/settings/Integrations.tsx:290
+#: src/components/settings/AppsSettings.tsx:171
 msgid "Auto-subscribe to Lists"
 msgstr "リストへ自動登録"
 
@@ -4452,6 +4468,10 @@ msgstr "利用可能"
 msgid "Available after saving"
 msgstr "保存後に利用できます"
 
+#: src/components/settings/AppsSettings.tsx:315
+msgid "Available apps"
+msgstr "利用可能なアプリ"
+
 #: src/components/email_builder/ui/AddBlockPopover.tsx:445
 msgid "Available Blocks"
 msgstr "利用可能なブロック"
@@ -4504,7 +4524,7 @@ msgstr "AWSアカウント"
 msgid "AWS bills per tenant per month. Turning it on asks to confirm, then creates the tenant after saving."
 msgstr "AWSはテナントごとに月額で課金します。オンにすると確認を求め、保存後にテナントを作成します。"
 
-#: src/components/settings/integrations/IntegrationCatalogue.tsx:45
+#: src/components/settings/integrations/IntegrationCatalogue.tsx:44
 msgid "AWS keys, optional tenant isolation"
 msgstr "AWSキー、テナント分離 (任意)"
 
@@ -4616,7 +4636,7 @@ msgstr "背景色"
 #~ msgid "Background Image"
 #~ msgstr "背景画像"
 
-#: src/components/settings/BrandingSettings.tsx:296
+#: src/components/settings/BrandingSettings.tsx:300
 msgid "Background image URL"
 msgstr "背景画像の URL"
 
@@ -4748,7 +4768,7 @@ msgstr "インポート前の確認"
 msgid "Before User Created hook"
 msgstr "ユーザー作成前フック"
 
-#: src/components/settings/Integrations.tsx:280
+#: src/components/settings/AppsSettings.tsx:161
 msgid "Before User Created Hook"
 msgstr "ユーザー作成前フック"
 
@@ -4929,7 +4949,7 @@ msgstr "ブロック"
 #: src/components/settings/BlogSettings.tsx:298
 #: src/components/settings/BlogSettings.tsx:312
 #: src/components/settings/permissionLabels.ts:14
-#: src/components/settings/SettingsSidebar.tsx:61
+#: src/components/settings/SettingsSidebar.tsx:72
 #: src/components/templates/templateCategories.ts:28
 #: src/layouts/app-shell/menuItems.ts:245
 #: src/pages/BlogPage.tsx:89
@@ -5223,16 +5243,16 @@ msgstr "分岐"
 msgid "Branch Logic"
 msgstr "分岐ロジック"
 
-#: src/components/settings/BrandingSettings.tsx:282
+#: src/components/settings/BrandingSettings.tsx:286
 msgid "Brand icon URL"
 msgstr "ブランドアイコンの URL"
 
-#: src/components/settings/BrandingSettings.tsx:220
-#: src/components/settings/BrandingSettings.tsx:251
+#: src/components/settings/BrandingSettings.tsx:224
+#: src/components/settings/BrandingSettings.tsx:255
 msgid "Brand name"
 msgstr "ブランド名"
 
-#: src/components/settings/BrandingSettings.tsx:196
+#: src/components/settings/BrandingSettings.tsx:200
 msgid "Branding"
 msgstr "ブランディング"
 
@@ -5502,7 +5522,7 @@ msgstr "ログ → 監査ログ で閲覧、絞り込み、エクスポートで
 msgid "Browser"
 msgstr "ブラウザ"
 
-#: src/components/settings/BrandingSettings.tsx:320
+#: src/components/settings/BrandingSettings.tsx:324
 msgid "Browser tab"
 msgstr "ブラウザーのタブ"
 
@@ -5747,9 +5767,9 @@ msgstr "ブラウザでテストできません"
 #: src/components/settings/BlogSettings.tsx:216
 #: src/components/settings/CustomFieldsConfiguration.tsx:172
 #: src/components/settings/CustomFieldsConfiguration.tsx:386
-#: src/components/settings/DomainsSettings.tsx:123
-#: src/components/settings/DomainsSettings.tsx:142
-#: src/components/settings/DomainsSettings.tsx:445
+#: src/components/settings/DomainsSettings.tsx:128
+#: src/components/settings/DomainsSettings.tsx:147
+#: src/components/settings/DomainsSettings.tsx:446
 #: src/components/settings/EditPermissionsDrawer.tsx:129
 #: src/components/settings/integrations/EmailProviderCard.tsx:194
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:931
@@ -6167,7 +6187,7 @@ msgstr "接続を確認してから、もう一度お試しください。"
 msgid "Check: {0}"
 msgstr "確認: {0}"
 
-#: src/components/settings/DomainsSettings.tsx:171
+#: src/components/settings/DomainsSettings.tsx:176
 msgid "Checked {ago}"
 msgstr "{ago}に確認"
 
@@ -6339,7 +6359,7 @@ msgstr "claude.ai と ChatGPT に必要です。"
 #: src/components/contacts/InlineEditableField.tsx:306
 #: src/components/email_builder/ui/fields/ColorField.tsx:175
 #: src/components/file_manager/FileExplorer.tsx:764
-#: src/components/settings/BrandingSettings.tsx:132
+#: src/components/settings/BrandingSettings.tsx:136
 msgid "Clear"
 msgstr "クリア"
 
@@ -6347,7 +6367,7 @@ msgstr "クリア"
 msgid "Clear {ariaLabel}"
 msgstr "{ariaLabel}をクリア"
 
-#: src/components/settings/BrandingSettings.tsx:130
+#: src/components/settings/BrandingSettings.tsx:134
 msgid "Clear {label}"
 msgstr "{label}をクリア"
 
@@ -6547,8 +6567,8 @@ msgstr "クリックされたリンク"
 #: src/components/contacts/TrackingConsent.tsx:174
 #: src/components/contacts/TrackingConsent.tsx:177
 #: src/components/contacts/TrackingConsent.tsx:203
-#: src/components/settings/GeneralSettings.tsx:286
-#: src/components/settings/GeneralSettings.tsx:436
+#: src/components/settings/EmailTrackingSettings.tsx:150
+#: src/components/settings/EmailTrackingSettings.tsx:174
 #: src/components/transactional/TransactionalDetail.tsx:415
 #: src/components/transactional/TransactionalTable.tsx:212
 msgid "Clicks"
@@ -7042,7 +7062,7 @@ msgstr "コンフィギュレーションセット {set} はテナント {name} 
 msgid "Configure"
 msgstr "設定"
 
-#: src/components/settings/GeneralSettings.tsx:209
+#: src/components/settings/GeneralSettings.tsx:172
 msgid "Configure a custom domain for email links, notification center, and web publications. DNS verification will be performed before saving to ensure you control this domain."
 msgstr "メールリンク、通知センター、Web公開用のカスタムドメインを設定します。保存前にDNS検証を行い、ドメインの管理権を確認します。"
 
@@ -7081,7 +7101,7 @@ msgstr "プロバイダーを設定"
 #~ msgid "Configure styling and SEO settings for your blog. These settings will be applied to all blog pages."
 #~ msgstr "ブログのスタイルとSEO設定を行います。これらの設定はすべてのブログページに適用されます。"
 
-#: src/components/settings/Integrations.tsx:211
+#: src/components/settings/AppsSettings.tsx:92
 msgid "Configured"
 msgstr "設定済み"
 
@@ -7123,6 +7143,7 @@ msgid "Confirms an unsubscription and links to the preferences."
 msgstr "購読解除を確認し、設定ページへのリンクを表示します。"
 
 #: src/components/settings/AIAssistantSettings.tsx:333
+#: src/components/settings/AppsSettings.tsx:334
 #: src/pages/OAuthAuthorizePage.tsx:518
 msgid "Connect"
 msgstr "接続"
@@ -7134,6 +7155,11 @@ msgstr "「{name}」を {brand} に接続"
 #: src/pages/OAuthAuthorizePage.tsx:360
 #~ msgid "Connect \"{name}\" to Notifuse"
 #~ msgstr "「{name}」を Notifuse に接続"
+
+#. placeholder {0}: app.name
+#: src/components/settings/AppsSettings.tsx:331
+msgid "Connect {0}"
+msgstr "{0} に接続"
 
 #: src/pages/OAuthAuthorizePage.tsx:363
 msgid "Connect {name} to {brand}"
@@ -7169,14 +7195,14 @@ msgstr "S3互換のバケットを接続すると、メールやブログ用の�
 #~ msgid "Connect Notifuse to more than 8,000 apps with Zapier"
 #~ msgstr "Zapierを使ってNotifuseを8,000以上のアプリと連携"
 
-#: src/components/settings/Integrations.tsx:448
+#: src/components/settings/integrations/useIntegrationDrawers.tsx:142
 #: src/components/settings/ZapierSettings.tsx:293
 msgid "Connect Zapier"
 msgstr "Zapierを接続"
 
 #: src/components/settings/AIAssistantSettings.tsx:137
-#: src/components/settings/Integrations.tsx:330
-#: src/components/settings/Integrations.tsx:352
+#: src/components/settings/AppsSettings.tsx:211
+#: src/components/settings/AppsSettings.tsx:233
 #: src/components/settings/MCPSettings.tsx:263
 msgid "Connected"
 msgstr "接続日"
@@ -7190,10 +7216,13 @@ msgstr "接続済み"
 msgid "Connected applications"
 msgstr "接続済みアプリケーション"
 
-#: src/components/settings/Integrations.tsx:508
-#: src/components/settings/integrations/IntegrationCatalogue.tsx:128
+#: src/components/settings/AppsSettings.tsx:308
 msgid "Connected apps"
 msgstr "接続済みアプリ"
+
+#: src/components/settings/AppsSettings.tsx:286
+msgid "Connected services"
+msgstr "接続済みサービス"
 
 #: src/components/logs/auditPhrases.ts:68
 msgid "Connected the application <0>{target}</0> with an API key"
@@ -7456,7 +7485,7 @@ msgstr "この期間、クリック、返信、確認、サイト訪問が一度
 #~ msgid "Contacts will be added to these lists on import (optional)"
 #~ msgstr "インポート時にコンタクトをこれらのリストに追加（任意）"
 
-#: src/components/settings/GeneralSettings.tsx:163
+#: src/components/settings/EmailTrackingSettings.tsx:119
 msgid "Contacts without recorded consent"
 msgstr "同意が記録されていないコンタクト"
 
@@ -7834,7 +7863,7 @@ msgstr "配信を読み込めませんでした"
 msgid "Couldn't load the DKIM keys of this workspace."
 msgstr "このワークスペースの DKIM キーを読み込めませんでした。"
 
-#: src/components/settings/DomainsSettings.tsx:278
+#: src/components/settings/DomainsSettings.tsx:284
 msgid "Couldn't load the domains"
 msgstr "ドメインを読み込めませんでした"
 
@@ -8160,7 +8189,7 @@ msgstr "カテゴリを作成"
 msgid "Create First Theme"
 msgstr "最初のテーマを作成"
 
-#: src/components/settings/DomainsSettings.tsx:444
+#: src/components/settings/DomainsSettings.tsx:445
 msgid "Create key"
 msgstr "キーを作成"
 
@@ -8338,7 +8367,7 @@ msgstr "最初のテンプレートを作成して始めましょう"
 #: src/components/logs/MessageDetail.tsx:283
 #: src/components/logs/MessagesTab.tsx:476
 #: src/components/logs/OutgoingWebhooksTab.tsx:408
-#: src/components/settings/DomainsSettings.tsx:348
+#: src/components/settings/DomainsSettings.tsx:354
 #: src/components/settings/WebhookDetail.tsx:505
 #: src/components/settings/WorkspaceMembers.tsx:321
 #: src/components/transactional/TransactionalDetail.tsx:431
@@ -8654,8 +8683,8 @@ msgid "Custom dimensions"
 msgstr "カスタムディメンション"
 
 #: src/components/settings/BlogSettings.tsx:364
-#: src/components/settings/GeneralSettings.tsx:298
-#: src/components/settings/GeneralSettings.tsx:458
+#: src/components/settings/GeneralSettings.tsx:239
+#: src/components/settings/GeneralSettings.tsx:364
 msgid "Custom domain"
 msgstr "カスタムドメイン"
 
@@ -8716,7 +8745,7 @@ msgstr "カスタムフィールドラベルを保存しました"
 #: src/components/contacts/sheet/ContactProfileFields.tsx:155
 #: src/components/segment/segmentLabels.ts:204
 #: src/components/settings/CustomFieldsConfiguration.tsx:275
-#: src/components/settings/SettingsSidebar.tsx:60
+#: src/components/settings/SettingsSidebar.tsx:71
 msgid "Custom fields"
 msgstr "カスタムフィールド"
 
@@ -8886,7 +8915,7 @@ msgid "Daily"
 msgstr "日次"
 
 #: src/components/settings/DeleteWorkspace.tsx:44
-#: src/components/settings/SettingsSidebar.tsx:68
+#: src/components/settings/SettingsSidebar.tsx:79
 msgid "Danger zone"
 msgstr "危険な操作"
 
@@ -8924,7 +8953,7 @@ msgstr "データフィード"
 #: src/components/settings/data_retention/DataRetentionSettings.tsx:70
 #: src/components/settings/data_retention/RetentionDefaultsSection.tsx:46
 #: src/components/settings/LicenseSettings.tsx:140
-#: src/components/settings/SettingsSidebar.tsx:66
+#: src/components/settings/SettingsSidebar.tsx:77
 #: src/services/api/licenseErrors.ts:54
 msgid "Data retention"
 msgstr "データ保持"
@@ -9030,7 +9059,7 @@ msgstr "デフォルト"
 msgid "Default"
 msgstr "デフォルト"
 
-#: src/components/settings/GeneralSettings.tsx:301
+#: src/components/settings/GeneralSettings.tsx:242
 msgid "Default (API endpoint)"
 msgstr "デフォルト（APIエンドポイント）"
 
@@ -9048,8 +9077,8 @@ msgstr "デフォルト属性"
 #~ msgid "Default Attributes"
 #~ msgstr "デフォルト属性"
 
-#: src/components/settings/GeneralSettings.tsx:270
-#: src/components/settings/GeneralSettings.tsx:403
+#: src/components/settings/GeneralSettings.tsx:232
+#: src/components/settings/GeneralSettings.tsx:344
 msgid "Default language"
 msgstr "デフォルト言語"
 
@@ -9201,9 +9230,9 @@ msgstr "遅延ノードの時間は0より大きくしてください"
 #: src/components/file_manager/FilePreview.tsx:132
 #: src/components/lists/DeleteListModal.tsx:135
 #: src/components/segment/input.tsx:313
-#: src/components/settings/DomainsSettings.tsx:141
-#: src/components/settings/DomainsSettings.tsx:358
-#: src/components/settings/Integrations.tsx:259
+#: src/components/settings/AppsSettings.tsx:140
+#: src/components/settings/DomainsSettings.tsx:146
+#: src/components/settings/DomainsSettings.tsx:364
 #: src/components/settings/integrations/EmailProviderCard.tsx:193
 #: src/components/settings/integrations/EmailProviderCard.tsx:231
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:930
@@ -9486,7 +9515,7 @@ msgstr "空のフォルダ {name} を削除しますか？"
 msgid "Delete the folder {name} and its files?"
 msgstr "フォルダ {name} とその中のファイルを削除しますか？"
 
-#: src/components/settings/DomainsSettings.tsx:139
+#: src/components/settings/DomainsSettings.tsx:144
 msgid "Delete the key of {domain}?"
 msgstr "{domain} のキーを削除しますか？"
 
@@ -9502,11 +9531,11 @@ msgstr "このAPIキーを削除しますか？"
 msgid "Delete this condition?"
 msgstr "この条件を削除しますか？"
 
-#: src/components/settings/Integrations.tsx:336
+#: src/components/settings/AppsSettings.tsx:217
 msgid "Delete this connection?"
 msgstr "この接続を削除しますか？"
 
-#: src/components/settings/Integrations.tsx:261
+#: src/components/settings/AppsSettings.tsx:142
 #: src/components/settings/integrations/EmailProviderCard.tsx:184
 #: src/components/settings/integrations/useIntegrationActions.ts:106
 msgid "Delete this integration?"
@@ -9661,7 +9690,7 @@ msgstr "ワークスペース <0>{target}</0> を削除しました"
 msgid "Deleting a key also ends the assistant connections made with it."
 msgstr "キーを削除すると、そのキーで作られたアシスタントの接続も終了します。"
 
-#: src/components/settings/Integrations.tsx:337
+#: src/components/settings/AppsSettings.tsx:218
 msgid "Deleting revokes the API key this connection minted, so any Zap still using it stops working. This action cannot be undone."
 msgstr "削除するとこの接続が作成したAPIキーが取り消され、まだそれを使っているZapは動作しなくなります。この操作は元に戻せません。"
 
@@ -9908,8 +9937,8 @@ msgstr "このWebhookを無効化しますか？"
 msgid "Disable webhook"
 msgstr "Webhookを無効化"
 
+#: src/components/settings/AppsSettings.tsx:180
 #: src/components/settings/BlogSettings.tsx:246
-#: src/components/settings/Integrations.tsx:299
 #: src/components/settings/integrations/providerDetails.ts:54
 #: src/components/settings/WebAnalyticsSettings.tsx:221
 #: src/components/settings/WebhookDetail.tsx:269
@@ -9933,7 +9962,7 @@ msgstr "無効なルール"
 #~ msgstr "ブログを無効化するとすべてのSEO設定が削除され、訪問者がブログにアクセスできなくなります。この操作はブログの可視性と検索エンジンランキングに影響します。"
 
 #: src/components/blog/CategoryDrawer.tsx:203
-#: src/components/layout/SaveBar.tsx:101
+#: src/components/layout/SaveBar.tsx:103
 #: src/components/lists/ListDrawer.tsx:214
 #: src/components/segment/SegmentDrawer.tsx:182
 #: src/components/settings/data_retention/RetentionDefaultsSection.tsx:156
@@ -9945,7 +9974,7 @@ msgstr "無効なルール"
 msgid "Discard"
 msgstr "破棄"
 
-#: src/components/layout/SaveBar.tsx:119
+#: src/components/layout/SaveBar.tsx:121
 msgid "Discard changes"
 msgstr "変更を破棄"
 
@@ -9953,7 +9982,7 @@ msgstr "変更を破棄"
 msgid "Discard Draft"
 msgstr "下書きを破棄"
 
-#: src/components/layout/SaveBar.tsx:118
+#: src/components/layout/SaveBar.tsx:120
 msgid "Discard unsaved changes?"
 msgstr "保存されていない変更を破棄しますか？"
 
@@ -9965,7 +9994,7 @@ msgstr "保存されていない変更を破棄しますか？"
 msgid "Discard your changes?"
 msgstr "変更を破棄しますか？"
 
-#: src/components/settings/Integrations.tsx:334
+#: src/components/settings/AppsSettings.tsx:215
 msgid "Disconnect"
 msgstr "接続を解除"
 
@@ -10031,16 +10060,17 @@ msgstr "区切り線の幅"
 #~ msgid "Divider Width"
 #~ msgstr "区切り線の幅"
 
-#: src/components/settings/DomainsSettings.tsx:249
+#: src/components/settings/DomainsSettings.tsx:255
+#: src/components/settings/DomainsSettings.tsx:403
 #: src/components/settings/integrations/SMTPDkimPanel.tsx:88
 msgid "DKIM"
 msgstr "DKIM"
 
 #: src/components/settings/DomainsSettings.tsx:402
-msgid "DKIM keys"
-msgstr "DKIM キー"
+#~ msgid "DKIM keys"
+#~ msgstr "DKIM キー"
 
-#: src/components/settings/DomainsSettings.tsx:165
+#: src/components/settings/DomainsSettings.tsx:170
 msgid "DNS not found · not signing yet"
 msgstr "DNS 未検出 · 署名前"
 
@@ -10048,12 +10078,12 @@ msgstr "DNS 未検出 · 署名前"
 msgid "DNS not found: sent unsigned"
 msgstr "DNS 未検出: 署名なしで送信"
 
-#: src/components/settings/DomainsSettings.tsx:326
-#: src/components/settings/GeneralSettings.tsx:192
+#: src/components/settings/DomainsSettings.tsx:332
+#: src/components/settings/GeneralSettings.tsx:155
 msgid "DNS record"
 msgstr "DNSレコード"
 
-#: src/components/settings/DomainsSettings.tsx:92
+#: src/components/settings/DomainsSettings.tsx:97
 msgid "DNS record found. Emails from {domain} are now signed."
 msgstr "DNS レコードが見つかりました。{domain} からのメールに署名します。"
 
@@ -10061,7 +10091,7 @@ msgstr "DNS レコードが見つかりました。{domain} からのメール�
 #~ msgid "DNS Record Required:"
 #~ msgstr "DNS レコードが必要:"
 
-#: src/components/settings/GeneralSettings.tsx:210
+#: src/components/settings/GeneralSettings.tsx:173
 msgid "DNS verification prevents domain squatting"
 msgstr "DNS検証によりドメインスクワッティングを防止"
 
@@ -10121,10 +10151,10 @@ msgid "doesn't equal"
 msgstr "等しくない"
 
 #: src/components/segment/segmentLabels.ts:89
-#: src/components/settings/DomainsSettings.tsx:245
-#: src/components/settings/DomainsSettings.tsx:452
-#: src/components/settings/GeneralSettings.tsx:300
-#: src/components/settings/GeneralSettings.tsx:460
+#: src/components/settings/DomainsSettings.tsx:251
+#: src/components/settings/DomainsSettings.tsx:453
+#: src/components/settings/GeneralSettings.tsx:241
+#: src/components/settings/GeneralSettings.tsx:366
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:748
 #: src/components/settings/integrations/providerDetails.ts:144
 #: src/components/settings/integrations/SMTPDkimPanel.tsx:62
@@ -10132,7 +10162,7 @@ msgstr "等しくない"
 msgid "Domain"
 msgstr "ドメイン"
 
-#: src/components/settings/integrations/IntegrationCatalogue.tsx:49
+#: src/components/settings/integrations/IntegrationCatalogue.tsx:48
 msgid "Domain and API key, US or EU"
 msgstr "ドメインとAPIキー、USまたはEU"
 
@@ -10150,8 +10180,8 @@ msgstr "訪問者の流入元ドメイン"
 
 #: src/components/settings/DomainsSettings.tsx:394
 #: src/components/settings/SettingsSidebar.tsx:57
-msgid "Domains"
-msgstr "ドメイン"
+#~ msgid "Domains"
+#~ msgstr "ドメイン"
 
 #: src/components/contacts/csv-import/ColumnsStep.tsx:164
 msgid "Don't import"
@@ -10165,7 +10195,7 @@ msgstr "インデックスせず、リンクもフォローしない"
 msgid "Don't index, but follow links"
 msgstr "インデックスしないが、リンクはフォローする"
 
-#: src/components/settings/GeneralSettings.tsx:450
+#: src/components/settings/EmailTrackingSettings.tsx:184
 msgid "Don't track"
 msgstr "トラッキングしない"
 
@@ -10509,7 +10539,7 @@ msgstr "各バリエーションは、別の送信者を選ばない限りテン
 #: src/components/segment/input.tsx:394
 #: src/components/segment/input.tsx:398
 #: src/components/settings/AIAssistantSettings.tsx:91
-#: src/components/settings/Integrations.tsx:189
+#: src/components/settings/AppsSettings.tsx:70
 #: src/components/settings/integrations/EmailProviderCard.tsx:201
 #: src/components/settings/WebhookDetail.tsx:333
 #: src/components/templates/TemplateSettingsAside.tsx:144
@@ -10541,7 +10571,7 @@ msgid "Edit {name}"
 msgstr "{name} を編集"
 
 #: src/components/settings/AIAssistantSettings.tsx:233
-#: src/components/settings/Integrations.tsx:396
+#: src/components/settings/integrations/useIntegrationDrawers.tsx:90
 msgid "Edit {name} integration"
 msgstr "{name}連携を編集"
 
@@ -10773,7 +10803,7 @@ msgstr "Webhookを編集"
 #~ msgid "Edit Webhook"
 #~ msgstr "Webhookを編集"
 
-#: src/components/settings/Integrations.tsx:448
+#: src/components/settings/integrations/useIntegrationDrawers.tsx:142
 msgid "Edit Zapier connection"
 msgstr "Zapier接続を編集"
 
@@ -10839,7 +10869,7 @@ msgstr "経過時間"
 #: src/components/logs/MessagesTab.tsx:300
 #: src/components/logs/MessagesTab.tsx:485
 #: src/components/segment/segmentLabels.ts:17
-#: src/components/settings/Integrations.tsx:361
+#: src/components/settings/AppsSettings.tsx:242
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:1003
 #: src/components/transactional/TransactionalDetail.tsx:408
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:483
@@ -11045,11 +11075,19 @@ msgstr "メールプロバイダが必要です"
 #~ msgstr "メールプロバイダー"
 
 #: src/components/settings/Integrations.tsx:472
-msgid "Email providers and connected services"
-msgstr "メールプロバイダーと接続済みサービス"
+#~ msgid "Email providers and connected services"
+#~ msgstr "メールプロバイダーと接続済みサービス"
 
-#: src/components/settings/integrations/EmailRoles.tsx:78
-#: src/components/settings/integrations/IntegrationCatalogue.tsx:127
+#: src/components/settings/AppsSettings.tsx:293
+msgid "Email providers are set up in <0>Email sending</0>."
+msgstr "メールプロバイダーは<0>メール送信</0>で設定します。"
+
+#: src/components/settings/EmailSendingSettings.tsx:39
+msgid "Email providers, DKIM domains and tracking"
+msgstr "メールプロバイダー、DKIM ドメイン、トラッキング"
+
+#: src/components/settings/EmailSendingSettings.tsx:38
+#: src/components/settings/SettingsSidebar.tsx:67
 msgid "Email sending"
 msgstr "メール送信"
 
@@ -11122,14 +11160,17 @@ msgstr "メールのタイトル"
 #~ msgstr "メールタイトル設定"
 
 #: src/components/segment/segmentLabels.ts:195
-#: src/components/settings/GeneralSettings.tsx:277
-#: src/components/settings/GeneralSettings.tsx:423
+#: src/components/settings/EmailTrackingSettings.tsx:107
 msgid "Email tracking"
 msgstr "メールトラッキング"
 
 #: src/components/automations/config/TriggerConfigForm.tsx:116
 msgid "Email Tracking Consent"
 msgstr "メールトラッキングへの同意"
+
+#: src/components/settings/EmailTrackingSettings.tsx:93
+msgid "Email tracking settings saved"
+msgstr "メールトラッキング設定を保存しました"
 
 #: src/components/automations/describeTrigger.ts:87
 msgid "Email Unsubscribed"
@@ -11328,8 +11369,8 @@ msgstr "Webアナリティクスを有効にする"
 msgid "Enable webhook"
 msgstr "Webhookを有効化"
 
+#: src/components/settings/AppsSettings.tsx:180
 #: src/components/settings/BlogSettings.tsx:241
-#: src/components/settings/Integrations.tsx:299
 #: src/components/settings/integrations/providerDetails.ts:54
 #: src/components/settings/SystemSettingsDrawer.tsx:536
 #: src/components/settings/SystemSettingsDrawer.tsx:621
@@ -11648,7 +11689,7 @@ msgstr "このパスワードのユーザー名を入力するか、両方とも
 msgid "Enter workspace ID"
 msgstr "ワークスペースIDを入力"
 
-#: src/components/settings/GeneralSettings.tsx:337
+#: src/components/settings/GeneralSettings.tsx:278
 msgid "Enter workspace name"
 msgstr "ワークスペース名を入力"
 
@@ -12497,7 +12538,7 @@ msgstr "データの取得に失敗しました: {0}"
 msgid "Failed to fetch setup status"
 msgstr "セットアップ状態の取得に失敗しました"
 
-#: src/pages/WorkspaceSettingsPage.tsx:164
+#: src/pages/WorkspaceSettingsPage.tsx:172
 msgid "Failed to fetch workspace members"
 msgstr "ワークスペースメンバーの取得に失敗しました"
 
@@ -12637,6 +12678,10 @@ msgstr "コンタクトの保存に失敗しました"
 msgid "Failed to save contact. Please try again."
 msgstr "コンタクトの保存に失敗しました。再度お試しください。"
 
+#: src/components/settings/EmailTrackingSettings.tsx:96
+msgid "Failed to save email tracking settings"
+msgstr "メールトラッキング設定の保存に失敗しました"
+
 #: src/components/contacts/InlineEditableField.tsx:135
 msgid "Failed to save field"
 msgstr "フィールドの保存に失敗しました"
@@ -12658,7 +12703,7 @@ msgstr "LLM連携の保存に失敗しました"
 msgid "Failed to save settings"
 msgstr "設定の保存に失敗しました"
 
-#: src/components/settings/Integrations.tsx:435
+#: src/components/settings/integrations/useIntegrationDrawers.tsx:129
 msgid "Failed to save Supabase integration"
 msgstr "Supabase連携の保存に失敗しました"
 
@@ -12682,7 +12727,7 @@ msgstr "Webhookサブスクリプションの保存に失敗しました"
 msgid "Failed to save webhook subscription: {detail}"
 msgstr "Webhookサブスクリプションの保存に失敗しました: {detail}"
 
-#: src/components/settings/Integrations.tsx:169
+#: src/components/settings/integrations/useIntegrationDrawers.tsx:82
 msgid "Failed to save Zapier integration"
 msgstr "Zapier連携の保存に失敗しました"
 
@@ -12722,7 +12767,7 @@ msgstr "テストWebhookの送信に失敗しました"
 msgid "Failed to send the broadcast back to draft"
 msgstr "ブロードキャストを下書きに戻せませんでした"
 
-#: src/components/settings/Integrations.tsx:107
+#: src/components/settings/integrations/EmailProvidersSettings.tsx:63
 msgid "Failed to set default provider"
 msgstr "デフォルトプロバイダの設定に失敗しました"
 
@@ -12827,7 +12872,7 @@ msgstr "テンプレートの更新に失敗しました: {0}"
 msgid "Failed to update web analytics settings"
 msgstr "Webアナリティクス設定の更新に失敗しました"
 
-#: src/components/settings/GeneralSettings.tsx:137
+#: src/components/settings/GeneralSettings.tsx:120
 msgid "Failed to update workspace settings"
 msgstr "ワークスペース設定の更新に失敗しました"
 
@@ -13217,7 +13262,7 @@ msgstr "テンプレートの保存後は変更できません"
 #~ msgid "Flow Stats: {0}"
 #~ msgstr "フロー統計: {0}"
 
-#: src/components/settings/BrandingSettings.tsx:317
+#: src/components/settings/BrandingSettings.tsx:321
 msgid "Folded menu"
 msgstr "折りたたんだメニュー"
 
@@ -13362,8 +13407,8 @@ msgstr "スマートフォンとリカバリーコードの両方をなくした
 msgid "For an OpenAI-compatible service (Ollama, vLLM, LiteLLM, Azure…). Empty: the OpenAI API"
 msgstr "OpenAI互換のサービス (Ollama、vLLM、LiteLLM、Azure…) 用。空欄の場合はOpenAI API"
 
-#: src/components/settings/GeneralSettings.tsx:271
-#: src/components/settings/GeneralSettings.tsx:404
+#: src/components/settings/GeneralSettings.tsx:233
+#: src/components/settings/GeneralSettings.tsx:345
 msgid "For contacts without a known language"
 msgstr "言語が不明なコンタクト向け"
 
@@ -13614,8 +13659,8 @@ msgstr "Geminiモデル"
 msgid "gemini-4-argon or a custom model ID"
 msgstr "gemini-4-argonまたはカスタムのモデルID"
 
-#: src/components/settings/GeneralSettings.tsx:156
-#: src/components/settings/SettingsSidebar.tsx:54
+#: src/components/settings/GeneralSettings.tsx:138
+#: src/components/settings/SettingsSidebar.tsx:65
 #: src/components/settings/SystemSettingsDrawer.tsx:313
 msgid "General"
 msgstr "一般"
@@ -14145,7 +14190,7 @@ msgstr "非表示"
 msgid "Hide done steps"
 msgstr "完了したステップを非表示"
 
-#: src/components/settings/BrandingSettings.tsx:257
+#: src/components/settings/BrandingSettings.tsx:261
 msgid "Hide help menu"
 msgstr "ヘルプメニューを非表示にする"
 
@@ -14902,7 +14947,7 @@ msgstr "ペイロード内で。"
 msgid "In this email"
 msgstr "このメール内"
 
-#: src/components/settings/GeneralSettings.tsx:186
+#: src/components/settings/GeneralSettings.tsx:149
 msgid "In use"
 msgstr "使用中"
 
@@ -15109,7 +15154,7 @@ msgstr "連携ID"
 #~ msgid "Integration Name"
 #~ msgstr "連携名"
 
-#: src/components/settings/Integrations.tsx:114
+#: src/components/settings/integrations/EmailProvidersSettings.tsx:70
 msgid "Integration not found or not an email provider"
 msgstr "連携が見つからないか、メールプロバイダーではありません"
 
@@ -15118,9 +15163,12 @@ msgid "Integration updated successfully"
 msgstr "連携を更新しました"
 
 #: src/components/logs/labels.ts:12
-#: src/components/settings/Integrations.tsx:471
 #: src/components/settings/integrations/IntegrationDrawer.tsx:27
-#: src/components/settings/SettingsSidebar.tsx:56
+msgid "Integrations"
+msgstr "連携"
+
+#: src/components/settings/SettingsSidebar.tsx:15
+msgctxt "section"
 msgid "Integrations"
 msgstr "連携"
 
@@ -15460,7 +15508,7 @@ msgstr "イタリック"
 #~ msgid "Items per feed"
 #~ msgstr "フィードあたりの件数"
 
-#: src/components/settings/Integrations.tsx:264
+#: src/components/settings/AppsSettings.tsx:145
 msgid "Its 6 templates and 6 transactional notifications are deleted with it, and Supabase's hooks stop working. This cannot be undone."
 msgstr "この連携の6件のテンプレートと6件のトランザクション通知も削除され、Supabaseのフックは動作しなくなります。この操作は元に戻せません。"
 
@@ -15560,7 +15608,7 @@ msgstr "両端揃え"
 #: src/components/blog/CategoryDrawer.tsx:156
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:234
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:272
-#: src/components/layout/SaveBar.tsx:120
+#: src/components/layout/SaveBar.tsx:122
 #: src/components/lists/ListDrawer.tsx:215
 #: src/components/segment/SegmentDrawer.tsx:183
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:839
@@ -15649,7 +15697,7 @@ msgstr "キーをコピーしました"
 msgid "Key name"
 msgstr "キー名"
 
-#: src/components/settings/DomainsSettings.tsx:148
+#: src/components/settings/DomainsSettings.tsx:153
 msgid "Key of {domain} deleted"
 msgstr "{domain} のキーを削除しました"
 
@@ -15734,8 +15782,8 @@ msgstr "ランディングURL"
 msgid "Language"
 msgstr "言語"
 
-#: src/components/settings/GeneralSettings.tsx:252
-#: src/components/settings/GeneralSettings.tsx:364
+#: src/components/settings/GeneralSettings.tsx:214
+#: src/components/settings/GeneralSettings.tsx:305
 msgid "Language & timezone"
 msgstr "言語とタイムゾーン"
 
@@ -15815,7 +15863,7 @@ msgstr "最終変更"
 msgid "Last changed {changedAt} from {changedFrom}"
 msgstr "最終変更 {changedAt}（{changedFrom}）"
 
-#: src/components/settings/DomainsSettings.tsx:250
+#: src/components/settings/DomainsSettings.tsx:256
 msgid "Last check"
 msgstr "最終確認"
 
@@ -15888,7 +15936,7 @@ msgid "Learn how to enable SMTP bridge"
 msgstr "SMTPリレーを有効にする方法を学ぶ"
 
 #: src/components/broadcasts/compose/TrackingCard.tsx:55
-#: src/components/settings/GeneralSettings.tsx:175
+#: src/components/settings/EmailTrackingSettings.tsx:131
 msgid "Learn more"
 msgstr "詳細"
 
@@ -16049,7 +16097,7 @@ msgstr "ライブラリ"
 #: src/components/logs/labels.ts:7
 #: src/components/settings/LicenseSettings.tsx:66
 #: src/components/settings/LicenseSettings.tsx:164
-#: src/components/settings/SettingsSidebar.tsx:67
+#: src/components/settings/SettingsSidebar.tsx:78
 msgid "Licence"
 msgstr "ライセンス"
 
@@ -16202,7 +16250,7 @@ msgstr "リンクURL"
 msgid "Linked"
 msgstr "リンク中"
 
-#: src/components/settings/GeneralSettings.tsx:180
+#: src/components/settings/GeneralSettings.tsx:143
 msgid "Linked from the notification center and available to templates; also used to find your logo"
 msgstr "通知センターからリンクされ、テンプレートで利用できます。ロゴの検出にも使われます"
 
@@ -16218,8 +16266,7 @@ msgstr "リンクは記述どおりのままです。トラッキングもUTMパ
 msgid "Links are never rewritten"
 msgstr "リンクは書き換えられません"
 
-#: src/components/settings/GeneralSettings.tsx:287
-#: src/components/settings/GeneralSettings.tsx:437
+#: src/components/settings/EmailTrackingSettings.tsx:136
 msgid "Links go through a redirect that records each click"
 msgstr "リンクはクリックを記録するリダイレクトを経由します"
 
@@ -16670,8 +16717,8 @@ msgid "Logic"
 msgstr "ロジック"
 
 #: src/components/settings/BlogSettings.tsx:395
-#: src/components/settings/GeneralSettings.tsx:239
-#: src/components/settings/GeneralSettings.tsx:353
+#: src/components/settings/GeneralSettings.tsx:201
+#: src/components/settings/GeneralSettings.tsx:294
 msgid "Logo"
 msgstr "ロゴ"
 
@@ -16786,7 +16833,7 @@ msgstr "Mailjetは購読解除リンクを書き換えるため、トランザ�
 #~ msgid "Main logo for your blog. Recommended size: 200x50px or similar aspect ratio"
 #~ msgstr "ブログのメインロゴ。推奨サイズ: 200x50pxまたは同様のアスペクト比"
 
-#: src/components/settings/BrandingSettings.tsx:271
+#: src/components/settings/BrandingSettings.tsx:275
 msgid "Main logo URL"
 msgstr "メインロゴの URL"
 
@@ -16830,7 +16877,7 @@ msgstr "接続を管理"
 msgid "Manage custom fields"
 msgstr "カスタムフィールドを管理"
 
-#: src/components/settings/integrations/SMTPDkimPanel.tsx:100
+#: src/components/settings/integrations/SMTPDkimPanel.tsx:101
 msgid "Manage domains"
 msgstr "ドメインを管理"
 
@@ -17026,7 +17073,7 @@ msgstr "最大期間は2年です。日付は{timezone}で解釈されます。"
 
 #: src/components/settings/MCPSettings.tsx:137
 #: src/components/settings/MCPSettings.tsx:295
-#: src/components/settings/SettingsSidebar.tsx:64
+#: src/components/settings/SettingsSidebar.tsx:75
 msgid "MCP"
 msgstr "MCP"
 
@@ -17474,7 +17521,7 @@ msgstr "か月"
 #: src/components/contacts/ContactsViewHeader.tsx:134
 #: src/components/contacts/sheet/ContactDetailsBody.tsx:260
 #: src/components/file_manager/FileExplorer.tsx:1129
-#: src/components/settings/Integrations.tsx:202
+#: src/components/settings/AppsSettings.tsx:83
 #: src/components/settings/integrations/EmailProviderCard.tsx:357
 #: src/components/transactional/TransactionalDetail.tsx:362
 #: src/components/transactional/TransactionalTable.tsx:348
@@ -17565,10 +17612,10 @@ msgstr "N/A"
 #: src/components/integrations/SupabaseIntegration.tsx:177
 #: src/components/lists/ListDrawer.tsx:404
 #: src/components/settings/AIAssistantSettings.tsx:102
-#: src/components/settings/DomainsSettings.tsx:334
-#: src/components/settings/GeneralSettings.tsx:197
-#: src/components/settings/GeneralSettings.tsx:227
-#: src/components/settings/GeneralSettings.tsx:325
+#: src/components/settings/DomainsSettings.tsx:340
+#: src/components/settings/GeneralSettings.tsx:160
+#: src/components/settings/GeneralSettings.tsx:189
+#: src/components/settings/GeneralSettings.tsx:266
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:873
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:1011
 #: src/components/settings/WebhooksSettings.tsx:531
@@ -17684,7 +17731,7 @@ msgstr "次の追加のIAM権限が必要です: ses:CreateTenant、ses:CreateTe
 msgid "Network"
 msgstr "ネットワーク"
 
-#: src/components/settings/DomainsSettings.tsx:209
+#: src/components/settings/DomainsSettings.tsx:214
 #: src/components/settings/MCPSettings.tsx:270
 msgid "Never"
 msgstr "未確認"
@@ -18061,6 +18108,10 @@ msgstr "比較なし"
 msgid "No conditions"
 msgstr "条件なし"
 
+#: src/components/settings/AppsSettings.tsx:304
+#~ msgid "No connected app yet"
+#~ msgstr "接続済みアプリはまだありません"
+
 #: src/components/settings/MCPSettings.tsx:478
 msgid "No connections yet"
 msgstr "まだ接続はありません"
@@ -18161,11 +18212,11 @@ msgstr "デバイスのデータがありません"
 msgid "No dimensions found"
 msgstr "ディメンションが見つかりません"
 
-#: src/components/settings/DomainsSettings.tsx:97
+#: src/components/settings/DomainsSettings.tsx:102
 msgid "No DNS record found for {domain} yet. DNS changes can take a few hours to show."
 msgstr "{domain} の DNS レコードはまだ見つかりません。DNS の変更が反映されるまで数時間かかることがあります。"
 
-#: src/components/settings/DomainsSettings.tsx:291
+#: src/components/settings/DomainsSettings.tsx:297
 msgid "No domains yet"
 msgstr "ドメインはまだありません"
 
@@ -18189,7 +18240,7 @@ msgstr "メールアドレスがありません"
 msgid "No email integrations available. Please configure one in Settings."
 msgstr "メール連携が利用できません。設定で連携を構成してください。"
 
-#: src/components/settings/Integrations.tsx:485
+#: src/components/settings/integrations/EmailProvidersSettings.tsx:123
 #: src/components/settings/integrations/EmailRoles.tsx:71
 msgid "No email provider yet"
 msgstr "メールプロバイダーはまだありません"
@@ -18598,7 +18649,7 @@ msgstr "共有画像なし"
 msgid "No share title"
 msgstr "共有タイトルなし"
 
-#: src/components/settings/DomainsSettings.tsx:240
+#: src/components/settings/DomainsSettings.tsx:246
 msgid "No SMTP integration yet"
 msgstr "SMTP 連携はまだありません"
 
@@ -18841,7 +18892,7 @@ msgstr "ここでは使用できません"
 msgid "not between"
 msgstr "の範囲外"
 
-#: src/components/settings/DomainsSettings.tsx:171
+#: src/components/settings/DomainsSettings.tsx:176
 msgid "Not checked yet"
 msgstr "未確認"
 
@@ -18853,7 +18904,7 @@ msgstr "未クリック"
 
 #: src/components/analytics/SendingCard.tsx:82
 #: src/components/settings/AIAssistantSettings.tsx:132
-#: src/components/settings/Integrations.tsx:232
+#: src/components/settings/AppsSettings.tsx:113
 msgid "Not configured"
 msgstr "未設定"
 
@@ -18965,8 +19016,8 @@ msgstr "未送信"
 #: src/components/settings/BlogSettings.tsx:254
 #: src/components/settings/BlogSettings.tsx:258
 #: src/components/settings/BlogSettings.tsx:368
-#: src/components/settings/GeneralSettings.tsx:227
-#: src/components/settings/GeneralSettings.tsx:235
+#: src/components/settings/GeneralSettings.tsx:189
+#: src/components/settings/GeneralSettings.tsx:197
 #: src/components/settings/integrations/EmailRoles.tsx:64
 #: src/components/settings/SMTPBridgeSettings.tsx:41
 #: src/components/settings/SMTPBridgeSettings.tsx:45
@@ -19000,7 +19051,7 @@ msgstr "未テスト"
 
 #: src/components/broadcasts/detail/BroadcastAside.tsx:196
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:43
-#: src/components/settings/GeneralSettings.tsx:293
+#: src/components/settings/EmailTrackingSettings.tsx:154
 #: src/components/transactional/TransactionalDetail.tsx:203
 #: src/components/transactional/TransactionalTable.tsx:61
 #: src/pages/TransactionalNotificationsPage.tsx:272
@@ -19342,7 +19393,7 @@ msgstr "オフ"
 #: src/components/settings/data_retention/categoryText.ts:31
 #: src/components/settings/data_retention/DataRetentionSettings.tsx:164
 #: src/components/settings/data_retention/RetentionDefaultsSection.tsx:94
-#: src/components/settings/GeneralSettings.tsx:215
+#: src/components/settings/EmailTrackingSettings.tsx:140
 #: src/components/settings/MCPSettings.tsx:311
 #: src/components/setup/setupHooks.ts:54
 #: src/components/transactional/TransactionalDetail.tsx:373
@@ -19377,7 +19428,7 @@ msgid "on"
 msgstr "オン"
 
 #: src/components/settings/BlogSettings.tsx:317
-#: src/components/settings/GeneralSettings.tsx:215
+#: src/components/settings/EmailTrackingSettings.tsx:140
 #: src/components/settings/MCPSettings.tsx:311
 #: src/components/setup/setupHooks.ts:64
 #: src/components/transactional/TransactionalDetail.tsx:373
@@ -19447,8 +19498,8 @@ msgstr "送信前にコンタクトごとに1回のHTTPS呼び出し（変数rec
 msgid "One of nine positions, or Custom for X and Y in percent."
 msgstr "9つの位置から選ぶか、カスタムでXとYをパーセントで指定します。"
 
-#: src/components/settings/GeneralSettings.tsx:259
-#: src/components/settings/GeneralSettings.tsx:381
+#: src/components/settings/GeneralSettings.tsx:221
+#: src/components/settings/GeneralSettings.tsx:322
 msgid "One version of each template per language"
 msgstr "テンプレートごとに言語別のバージョンを1つずつ"
 
@@ -19534,7 +19585,7 @@ msgstr "パターンAのみ残ります。他のパターンとそのテンプ�
 msgid "Only when the same content lives at another address"
 msgstr "同じ内容が別のアドレスにある場合のみ"
 
-#: src/components/settings/DomainsSettings.tsx:212
+#: src/components/settings/DomainsSettings.tsx:217
 msgid "Only workspace owners can manage domains"
 msgstr "ワークスペースオーナーのみがドメインを管理できます"
 
@@ -19580,6 +19631,11 @@ msgstr "コンタクトを開く"
 #: src/components/templates/TemplateTranslationsTab.tsx:432
 msgid "Open email editor"
 msgstr "メールエディターを開く"
+
+#: src/components/analytics/GetStartedChecklist.tsx:151
+#: src/pages/TransactionalNotificationsPage.tsx:245
+msgid "Open email sending"
+msgstr "メール送信を開く"
 
 #: src/components/seo/MissingMetaTagsWarning.tsx:40
 msgid "Open Graph Description"
@@ -19627,14 +19683,14 @@ msgstr "Webアナリティクスで開く"
 
 #: src/components/analytics/GetStartedChecklist.tsx:151
 #: src/pages/TransactionalNotificationsPage.tsx:245
-msgid "Open integrations"
-msgstr "連携を開く"
+#~ msgid "Open integrations"
+#~ msgstr "連携を開く"
 
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:460
 msgid "Open its page"
 msgstr "ページを開く"
 
-#: src/components/settings/BrandingSettings.tsx:314
+#: src/components/settings/BrandingSettings.tsx:318
 msgid "Open menu"
 msgstr "開いたメニュー"
 
@@ -19752,8 +19808,8 @@ msgstr "メールを開封した"
 #: src/components/contacts/TrackingConsent.tsx:165
 #: src/components/contacts/TrackingConsent.tsx:168
 #: src/components/contacts/TrackingConsent.tsx:199
-#: src/components/settings/GeneralSettings.tsx:280
-#: src/components/settings/GeneralSettings.tsx:426
+#: src/components/settings/EmailTrackingSettings.tsx:147
+#: src/components/settings/EmailTrackingSettings.tsx:169
 #: src/components/transactional/TransactionalDetail.tsx:411
 #: src/components/transactional/TransactionalTable.tsx:206
 msgid "Opens"
@@ -20695,7 +20751,7 @@ msgstr "カテゴリ名を入力してください"
 msgid "Please enter a custom label"
 msgstr "カスタムラベルを入力してください"
 
-#: src/components/settings/DomainsSettings.tsx:454
+#: src/components/settings/DomainsSettings.tsx:455
 msgid "Please enter a domain"
 msgstr "ドメインを入力してください"
 
@@ -20772,9 +20828,9 @@ msgstr "有効なメールアドレスを入力してください！"
 msgid "Please enter a valid image URL"
 msgstr "有効な画像URLを入力してください"
 
-#: src/components/settings/GeneralSettings.tsx:347
-#: src/components/settings/GeneralSettings.tsx:356
-#: src/components/settings/GeneralSettings.tsx:463
+#: src/components/settings/GeneralSettings.tsx:288
+#: src/components/settings/GeneralSettings.tsx:297
+#: src/components/settings/GeneralSettings.tsx:369
 #: src/components/settings/WebhooksSettings.tsx:542
 #: src/pages/CreateWorkspacePage.tsx:203
 msgid "Please enter a valid URL"
@@ -20822,7 +20878,7 @@ msgstr "連携名を入力してください"
 msgid "Please enter reading time"
 msgstr "読了時間を入力してください"
 
-#: src/components/settings/GeneralSettings.tsx:329
+#: src/components/settings/GeneralSettings.tsx:270
 msgid "Please enter workspace name"
 msgstr "ワークスペース名を入力してください"
 
@@ -20903,7 +20959,7 @@ msgid "Please select a time"
 msgstr "時間を選択してください"
 
 #: src/components/blog/PublishModal.tsx:188
-#: src/components/settings/GeneralSettings.tsx:373
+#: src/components/settings/GeneralSettings.tsx:314
 msgid "Please select a timezone"
 msgstr "タイムゾーンを選択してください"
 
@@ -21108,7 +21164,7 @@ msgstr "Enterで確定、Escapeでキャンセル"
 #: src/components/file_manager/FileExplorer.tsx:1154
 #: src/components/segment/SegmentCountCard.tsx:132
 #: src/components/seo/SeoPreview.tsx:36
-#: src/components/settings/BrandingSettings.tsx:308
+#: src/components/settings/BrandingSettings.tsx:312
 #: src/components/templates/TemplateSelectorInput.tsx:244
 #: src/components/templates/TemplateSelectorInput.tsx:292
 #: src/components/templates/TemplateSelectorModal.tsx:368
@@ -21401,6 +21457,10 @@ msgstr "プロバイダーイベント"
 msgid "Provider's default sender"
 msgstr "プロバイダーのデフォルト送信者"
 
+#: src/components/settings/integrations/EmailProvidersSettings.tsx:118
+msgid "Providers"
+msgstr "プロバイダー"
+
 #: src/components/contacts/ContactsViewHeader.tsx:195
 msgid "Public"
 msgstr "公開"
@@ -21471,7 +21531,7 @@ msgstr "このテーマを公開"
 msgid "Published"
 msgstr "公開済み"
 
-#: src/components/settings/DomainsSettings.tsx:162
+#: src/components/settings/DomainsSettings.tsx:167
 msgid "Published · signing"
 msgstr "公開済み · 署名中"
 
@@ -21961,11 +22021,11 @@ msgstr "再計算"
 msgid "Recomputed every day at 5:00 ({timezone}): it counts rolling days."
 msgstr "毎日5:00 ({timezone}) に再計算されます (直近の日数で数えるため)。"
 
-#: src/components/settings/DomainsSettings.tsx:160
+#: src/components/settings/DomainsSettings.tsx:165
 msgid "Record missing {failures}/{DKIM_DOWNGRADE_THRESHOLD} · still signing"
 msgstr "レコード未検出 {failures}/{DKIM_DOWNGRADE_THRESHOLD} · 署名継続中"
 
-#: src/components/settings/DomainsSettings.tsx:335
+#: src/components/settings/DomainsSettings.tsx:341
 msgid "record name"
 msgstr "レコード名"
 
@@ -21981,7 +22041,7 @@ msgstr "コンタクトにカスタムイベントを記録または上書きす
 #~ msgid "Record the region or state of visitors"
 #~ msgstr "訪問者の地域または州を記録する"
 
-#: src/components/settings/DomainsSettings.tsx:339
+#: src/components/settings/DomainsSettings.tsx:345
 msgid "record value"
 msgstr "レコードの値"
 
@@ -22107,7 +22167,7 @@ msgstr "リファラー"
 #: src/components/logs/OutgoingWebhooksTab.tsx:154
 #: src/components/logs/OutgoingWebhooksTab.tsx:157
 #: src/components/messages/MessageHistoryTable.tsx:434
-#: src/components/settings/DomainsSettings.tsx:410
+#: src/components/settings/DomainsSettings.tsx:409
 #: src/components/settings/DomainsSettings.tsx:414
 #: src/components/settings/LicenseSettings.tsx:178
 #: src/components/settings/WebhooksSettings.tsx:465
@@ -22155,8 +22215,8 @@ msgstr "Googleにはリフレッシュトークンが必要です"
 msgid "Refused: private address"
 msgstr "拒否: プライベートアドレス"
 
-#: src/components/settings/DomainsSettings.tsx:122
-#: src/components/settings/DomainsSettings.tsx:366
+#: src/components/settings/DomainsSettings.tsx:127
+#: src/components/settings/DomainsSettings.tsx:372
 #: src/components/settings/WebhookDetail.tsx:406
 msgid "Regenerate"
 msgstr "再生成"
@@ -22165,7 +22225,7 @@ msgstr "再生成"
 msgid "Regenerate secret?"
 msgstr "シークレットを再生成しますか？"
 
-#: src/components/settings/DomainsSettings.tsx:120
+#: src/components/settings/DomainsSettings.tsx:125
 msgid "Regenerate the key of {domain}?"
 msgstr "{domain} のキーを再生成しますか？"
 
@@ -22232,7 +22292,7 @@ msgstr "<0>{target}</0> のプロバイダーWebhookを登録しました"
 msgid "Regular expression"
 msgstr "正規表現"
 
-#: src/components/settings/Integrations.tsx:298
+#: src/components/settings/AppsSettings.tsx:179
 msgid "Reject Disposable Email"
 msgstr "使い捨てメールを拒否"
 
@@ -22485,7 +22545,7 @@ msgstr "メンバー <0>{target}</0> を削除しました"
 msgid "Removes the contacts and their history. Cannot be undone."
 msgstr "コンタクトとその履歴を削除します。元に戻せません。"
 
-#: src/components/settings/BrandingSettings.tsx:260
+#: src/components/settings/BrandingSettings.tsx:264
 msgid "Removes the Help menu, whose links lead to Notifuse, from the sidebar."
 msgstr "リンク先が Notifuse のヘルプメニューを、サイドバーから外します。"
 
@@ -22761,7 +22821,7 @@ msgstr "送信タスクをリセットし、ブロードキャストを最初か
 msgid "Reset an integration sync task so it re-runs from the start"
 msgstr "連携の同期タスクをリセットし、最初から再実行させる"
 
-#: src/components/settings/BrandingSettings.tsx:310
+#: src/components/settings/BrandingSettings.tsx:314
 msgid "Reset branding"
 msgstr "ブランディングをリセット"
 
@@ -22963,7 +23023,7 @@ msgstr "ニュースレター <0>{target}</0> の失敗した送信を再試行�
 #: src/components/logs/MessagesTab.tsx:798
 #: src/components/logs/OutgoingWebhooksTab.tsx:232
 #: src/components/segment/SegmentCountCard.tsx:124
-#: src/components/settings/DomainsSettings.tsx:280
+#: src/components/settings/DomainsSettings.tsx:286
 #: src/components/settings/WebhookDetail.tsx:433
 #: src/components/settings/WebhooksSettings.tsx:398
 #: src/components/settings/WorkspaceMembers.tsx:540
@@ -23338,14 +23398,14 @@ msgstr "サンドボックスモード"
 #: src/components/email_builder/panels/Preview.tsx:213
 #: src/components/email_builder/ui/SaveBlockModal.tsx:97
 #: src/components/file_manager/buttonSettings.tsx:306
-#: src/components/layout/SaveBar.tsx:107
+#: src/components/layout/SaveBar.tsx:109
 #: src/components/lists/ListDrawer.tsx:582
 #: src/components/segment/SegmentDrawer.tsx:302
 #: src/components/settings/AIAssistantSettings.tsx:237
 #: src/components/settings/CustomFieldsConfiguration.tsx:388
-#: src/components/settings/Integrations.tsx:400
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:855
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:996
+#: src/components/settings/integrations/useIntegrationDrawers.tsx:94
 #: src/components/settings/SystemSettingsDrawer.tsx:299
 #: src/components/settings/WebhooksSettings.tsx:512
 #: src/components/web_analytics/annotations/AnnotationFormModal.tsx:136
@@ -23614,8 +23674,8 @@ msgstr "{date} {time} {zone} に予約済み"
 #~ msgid "Scheduled in {daysUntil} {0}"
 #~ msgstr "{daysUntil}{0}後に予約"
 
-#: src/components/settings/GeneralSettings.tsx:254
-#: src/components/settings/GeneralSettings.tsx:368
+#: src/components/settings/GeneralSettings.tsx:216
+#: src/components/settings/GeneralSettings.tsx:309
 msgid "Scheduled sends and statistics use it"
 msgstr "予約送信と統計で使用されます"
 
@@ -23794,7 +23854,7 @@ msgstr "2番目の値は1番目の値より大きくする必要があります"
 msgid "seconds"
 msgstr "秒"
 
-#: src/components/settings/Integrations.tsx:224
+#: src/components/settings/AppsSettings.tsx:105
 msgid "secret"
 msgstr "シークレット"
 
@@ -24266,7 +24326,7 @@ msgstr "ステータスを選択"
 msgid "Select storage provider"
 msgstr "ストレージプロバイダーを選択"
 
-#: src/components/settings/GeneralSettings.tsx:390
+#: src/components/settings/GeneralSettings.tsx:331
 msgid "Select supported languages"
 msgstr "対応言語を選択"
 
@@ -24426,7 +24486,7 @@ msgstr "TypeScript/JavaScriptを使用してトランザクション通知を送
 msgid "Send and delete"
 msgstr "送信と削除"
 
-#: src/components/settings/integrations/IntegrationCatalogue.tsx:84
+#: src/components/settings/AppsSettings.tsx:274
 msgid "Send auth emails, add new users as contacts"
 msgstr "認証メールを送信し、新しいユーザーをコンタクトとして追加"
 
@@ -24616,7 +24676,6 @@ msgstr "送信中"
 #: src/components/broadcasts/BroadcastsTable.tsx:346
 #: src/components/broadcasts/compose/SendingCard.tsx:47
 #: src/components/broadcasts/compose/SendingCard.tsx:85
-#: src/components/settings/SettingsSidebar.tsx:15
 #: src/components/transactional/NotificationChecks.tsx:238
 msgctxt "section"
 msgid "Sending"
@@ -24862,7 +24921,7 @@ msgstr "サーバートークン"
 msgid "Server Token"
 msgstr "サーバートークン"
 
-#: src/components/settings/integrations/IntegrationCatalogue.tsx:48
+#: src/components/settings/integrations/IntegrationCatalogue.tsx:47
 msgid "Server token, message stream"
 msgstr "サーバートークン、メッセージストリーム"
 
@@ -24945,7 +25004,7 @@ msgstr "優先度を設定すると、ほかのルールの中でのこのルー
 msgid "Set a priority to see which rules override this one"
 msgstr "優先度を設定すると、このルールを上書きするルールを確認できます"
 
-#: src/components/settings/Integrations.tsx:102
+#: src/components/settings/integrations/EmailProvidersSettings.tsx:58
 msgid "Set as default marketing email provider"
 msgstr "デフォルトのマーケティングメールプロバイダーに設定"
 
@@ -24953,7 +25012,7 @@ msgstr "デフォルトのマーケティングメールプロバイダーに設
 #~ msgid "Set as default sender"
 #~ msgstr "デフォルトの送信者に設定"
 
-#: src/components/settings/Integrations.tsx:103
+#: src/components/settings/integrations/EmailProvidersSettings.tsx:59
 msgid "Set as default transactional email provider"
 msgstr "デフォルトのトランザクションメールプロバイダーに設定"
 
@@ -25175,7 +25234,7 @@ msgstr "セットアップ中…"
 #: src/components/transactional/NotificationChecks.tsx:74
 #: src/components/transactional/TransactionalDetail.tsx:482
 #: src/layouts/app-shell/menuItems.ts:248
-#: src/pages/WorkspaceSettingsPage.tsx:293
+#: src/pages/WorkspaceSettingsPage.tsx:298
 msgid "Settings"
 msgstr "設定"
 
@@ -25185,8 +25244,13 @@ msgstr "設定"
 
 #: src/components/analytics/GetStartedChecklist.tsx:138
 #: src/components/analytics/GetStartedChecklist.tsx:148
-msgid "Settings › Integrations"
-msgstr "設定 › 連携"
+#~ msgid "Settings › Integrations"
+#~ msgstr "設定 › 連携"
+
+#: src/components/analytics/GetStartedChecklist.tsx:138
+#: src/components/analytics/GetStartedChecklist.tsx:148
+msgid "Settings › Integrations › Email sending"
+msgstr "設定 › 連携 › メール送信"
 
 #: src/pages/AccountSecurityPage.tsx:75
 msgid "Settings for your {brand} account, in every workspace you belong to."
@@ -25376,7 +25440,7 @@ msgstr "記事一覧に表示され、メタディスクリプションがない
 msgid "Shown in the assistant's model picker"
 msgstr "アシスタントのモデル選択欄に表示されます"
 
-#: src/components/settings/BrandingSettings.tsx:223
+#: src/components/settings/BrandingSettings.tsx:227
 msgid "Shown in the browser tab, in the menu when there is no logo, and in the emails this instance sends."
 msgstr "ブラウザーのタブ、ロゴがない場合のメニュー、このインスタンスが送るメールに表示されます。"
 
@@ -25467,7 +25531,7 @@ msgstr "他のセッションからサインアウトする"
 msgid "Sign-in"
 msgstr "サインイン"
 
-#: src/components/settings/BrandingSettings.tsx:331
+#: src/components/settings/BrandingSettings.tsx:336
 msgid "Sign-in page"
 msgstr "サインインページ"
 
@@ -25529,7 +25593,7 @@ msgstr "未サインインの訪問者"
 msgid "Signing out..."
 msgstr "サインアウト中..."
 
-#: src/components/settings/DomainsSettings.tsx:164
+#: src/components/settings/DomainsSettings.tsx:169
 msgid "Signing stopped"
 msgstr "署名停止"
 
@@ -25673,7 +25737,7 @@ msgid "Slug must contain only lowercase letters, numbers, and hyphens"
 msgstr "スラッグは小文字、数字、ハイフンのみ使用できます"
 
 #: src/components/logs/MessagesTab.tsx:301
-#: src/components/settings/Integrations.tsx:362
+#: src/components/settings/AppsSettings.tsx:243
 msgid "SMS"
 msgstr "SMS"
 
@@ -25681,7 +25745,7 @@ msgstr "SMS"
 msgid "SMTP"
 msgstr "SMTP"
 
-#: src/components/settings/SettingsSidebar.tsx:59
+#: src/components/settings/SettingsSidebar.tsx:69
 #: src/components/settings/SMTPBridgeSettings.tsx:19
 #: src/components/setup/BridgePanel.tsx:30
 #: src/components/setup/setupHooks.ts:47
@@ -25782,7 +25846,7 @@ msgstr "SMTPプロバイダーは苦情Webhookをサポートしていないた�
 msgid "SMTP provider doesn't support delivery webhooks, so delivery status cannot be tracked"
 msgstr "SMTPプロバイダーは配信Webhookをサポートしていないため、配信ステータスを追跡できません"
 
-#: src/components/settings/DomainsSettings.tsx:371
+#: src/components/settings/DomainsSettings.tsx:377
 msgid "SMTP senders use this domain. Change those senders first."
 msgstr "SMTP の送信者がこのドメインを使用しています。先にそれらの送信者を変更してください。"
 
@@ -26232,7 +26296,7 @@ msgstr "更新を停止しますか？"
 msgid "Stopped"
 msgstr "停止済み"
 
-#: src/components/settings/DomainsSettings.tsx:180
+#: src/components/settings/DomainsSettings.tsx:185
 msgid "Stopped on {date}: {reason}"
 msgstr "{date}に停止: {reason}"
 
@@ -26565,7 +26629,7 @@ msgstr "{0}の概要"
 msgid "Supabase"
 msgstr "Supabase"
 
-#: src/components/settings/Integrations.tsx:434
+#: src/components/settings/integrations/useIntegrationDrawers.tsx:128
 msgid "Supabase integration saved successfully"
 msgstr "Supabase連携が正常に保存されました"
 
@@ -26589,8 +26653,8 @@ msgstr "Supabaseは{brand}を通じて認証メールを送信します"
 msgid "Superscript"
 msgstr "上付き文字"
 
-#: src/components/settings/GeneralSettings.tsx:258
-#: src/components/settings/GeneralSettings.tsx:380
+#: src/components/settings/GeneralSettings.tsx:220
+#: src/components/settings/GeneralSettings.tsx:321
 msgid "Supported languages"
 msgstr "対応言語"
 
@@ -26692,7 +26756,7 @@ msgstr "タスクの種類"
 #~ msgid "Team"
 #~ msgstr "チーム"
 
-#: src/components/settings/SettingsSidebar.tsx:55
+#: src/components/settings/SettingsSidebar.tsx:66
 #: src/components/settings/WorkspaceMembers.tsx:518
 msgid "Team & API keys"
 msgstr "チームとAPIキー"
@@ -27504,7 +27568,7 @@ msgstr "CSVファイルには見出し行と1行以上のデータ行が必要�
 msgid "The current date range, filters and session threshold"
 msgstr "現在の期間、フィルター、セッションのしきい値"
 
-#: src/components/settings/DomainsSettings.tsx:121
+#: src/components/settings/DomainsSettings.tsx:126
 msgid "The current key and its DNS record stop being used. You will publish a new record."
 msgstr "現在のキーとその DNS レコードは使われなくなります。新しいレコードを公開する必要があります。"
 
@@ -27528,11 +27592,11 @@ msgstr "カスタムテキスト版（{languages}）に購読解除リンクが�
 msgid "The dashboard counts complete days; today's emails show tomorrow"
 msgstr "ダッシュボードは完了した日を集計します。今日のメールは明日表示されます"
 
-#: src/components/settings/DomainsSettings.tsx:103
+#: src/components/settings/DomainsSettings.tsx:108
 msgid "The DNS lookup failed. Try again in a few minutes."
 msgstr "DNS の照会に失敗しました。数分後にもう一度お試しください。"
 
-#: src/components/settings/DomainsSettings.tsx:101
+#: src/components/settings/DomainsSettings.tsx:106
 msgid "The DNS record of {domain} does not match its key: {detail}"
 msgstr "{domain} の DNS レコードがキーと一致しません: {detail}"
 
@@ -27675,7 +27739,7 @@ msgstr "このキーは設定 → チームとAPIキー に {0} として表示�
 #~ msgid "The key is listed in Settings → Team as {0}, where its permissions can be widened."
 #~ msgstr "このキーは設定 → チームに {0} として表示され、そこで権限を広げられます。"
 
-#: src/components/settings/DomainsSettings.tsx:90
+#: src/components/settings/DomainsSettings.tsx:95
 msgid "The key of {domain} changed during the check. The list shows its current state."
 msgstr "確認中に {domain} のキーが変更されました。一覧には現在の状態が表示されています。"
 
@@ -27860,7 +27924,7 @@ msgstr "トークンの上限に達したため、応答が途中で打ち切ら
 msgid "The rows sent so far stay imported. Drop the same file again to resume where it stopped."
 msgstr "ここまでに送信した行はインポートされたままです。同じファイルを再度ドロップすると、停止した位置から再開します。"
 
-#: src/components/settings/BrandingSettings.tsx:209
+#: src/components/settings/BrandingSettings.tsx:213
 msgid "The saved branding cannot be read"
 msgstr "保存されたブランディングを読み取れません"
 
@@ -28402,7 +28466,7 @@ msgstr "このIDはURLとAPIリクエストで使用されます。小文字と�
 #~ msgid "This ID will be used when triggering the notification via API"
 #~ msgstr "このIDはAPI経由で通知をトリガーする際に使用されます"
 
-#: src/components/settings/BrandingSettings.tsx:200
+#: src/components/settings/BrandingSettings.tsx:204
 msgid "This identity applies to the whole instance and to everyone who uses it."
 msgstr "このブランディングはインスタンス全体と、その利用者全員に適用されます。"
 
@@ -28411,7 +28475,7 @@ msgstr "このブランディングはインスタンス全体と、その利用
 msgid "This image couldn't be loaded"
 msgstr "この画像を読み込めませんでした"
 
-#: src/components/settings/BrandingSettings.tsx:166
+#: src/components/settings/BrandingSettings.tsx:170
 msgid "This image did not load in your browser. You can still save it."
 msgstr "この画像はお使いのブラウザーで読み込めませんでした。このまま保存することもできます。"
 
@@ -28898,8 +28962,8 @@ msgstr "TimeScoreは人間のセッションのエンゲージメント時間の
 #: src/components/contacts/csv-import/contactFields.ts:31
 #: src/components/contacts/sheet/contactFieldLabels.ts:34
 #: src/components/segment/segmentLabels.ts:25
-#: src/components/settings/GeneralSettings.tsx:254
-#: src/components/settings/GeneralSettings.tsx:367
+#: src/components/settings/GeneralSettings.tsx:216
+#: src/components/settings/GeneralSettings.tsx:308
 #: src/components/web_analytics/annotations/AnnotationFormModal.tsx:169
 #: src/components/web_analytics/lib/dimensions.ts:106
 #: src/components/web_analytics/lib/filterCatalog.ts:92
@@ -29025,7 +29089,7 @@ msgstr "ドラッグせずにブロックを挿入するには、挿入ボタン
 msgid "to prevent duplicate sends"
 msgstr "重複送信を防ぐため"
 
-#: src/components/settings/BrandingSettings.tsx:210
+#: src/components/settings/BrandingSettings.tsx:214
 msgid "To replace it, save new branding values or clear them. Saving other settings leaves it as it is."
 msgstr "置き換えるには、新しいブランディングの値を保存するか、値をクリアしてください。ほかの設定を保存しても、そのまま残ります。"
 
@@ -29239,7 +29303,7 @@ msgstr "合計値"
 msgid "Total value of the goals fired during the visit"
 msgstr "訪問中に達成したゴールの合計値"
 
-#: src/components/settings/GeneralSettings.tsx:449
+#: src/components/settings/EmailTrackingSettings.tsx:183
 msgid "Track"
 msgstr "トラッキングする"
 
@@ -29255,9 +29319,13 @@ msgstr "トラッキングする"
 msgid "Track your website"
 msgstr "Webサイトをトラッキング"
 
-#: src/components/settings/GeneralSettings.tsx:293
+#: src/components/settings/EmailTrackingSettings.tsx:154
 msgid "Tracked"
 msgstr "トラッキング済み"
+
+#: src/components/settings/EmailTrackingSettings.tsx:111
+msgid "Tracked links use the custom domain set in General."
+msgstr "トラッキングリンクには、「一般」で設定したカスタムドメインが使われます。"
 
 #: src/components/transactional/TransactionalTable.tsx:66
 msgid "Tracked on {tracked} of {total} emails"
@@ -29376,7 +29444,7 @@ msgstr "トランザクション通知が正常に削除されました"
 #~ msgid "Transactional Notifications"
 #~ msgstr "トランザクション通知"
 
-#: src/components/settings/integrations/IntegrationCatalogue.tsx:68
+#: src/components/settings/integrations/IntegrationCatalogue.tsx:67
 msgid "Transactional only"
 msgstr "トランザクションのみ"
 
@@ -29451,11 +29519,11 @@ msgstr "トリガーでイベントの種類を1つ以上選択してくださ�
 msgid "Trigger on specific field changes"
 msgstr "特定のフィールド変更でトリガー"
 
-#: src/components/settings/Integrations.tsx:327
+#: src/components/settings/AppsSettings.tsx:208
 msgid "Triggers and actions"
 msgstr "トリガーとアクション"
 
-#: src/components/settings/integrations/IntegrationCatalogue.tsx:91
+#: src/components/settings/AppsSettings.tsx:280
 msgid "Triggers and actions in your Zaps"
 msgstr "Zapのトリガーとアクション"
 
@@ -29613,8 +29681,8 @@ msgstr "二要素認証を無効にしました"
 #: src/components/file_manager/FilePreview.tsx:48
 #: src/components/logs/InboundWebhooksTab.tsx:181
 #: src/components/settings/CustomFieldsConfiguration.tsx:190
-#: src/components/settings/DomainsSettings.tsx:332
-#: src/components/settings/GeneralSettings.tsx:196
+#: src/components/settings/DomainsSettings.tsx:338
+#: src/components/settings/GeneralSettings.tsx:159
 msgid "Type"
 msgstr "タイプ"
 
@@ -29637,7 +29705,7 @@ msgstr "確認のため{selectedCount}と入力してください:"
 #~ msgid "Type:"
 #~ msgstr "タイプ:"
 
-#: src/components/settings/Integrations.tsx:376
+#: src/components/settings/AppsSettings.tsx:257
 msgid "Type: {typeName}"
 msgstr "種類: {typeName}"
 
@@ -29802,7 +29870,7 @@ msgstr "ブログ記事 <0>{target}</0> を非公開にしました"
 #: src/components/blog/PostDrawer.tsx:585
 #: src/components/blog/PostDrawer.tsx:762
 #: src/components/blog/ThemeEditorDrawer.tsx:485
-#: src/components/layout/SaveBar.tsx:98
+#: src/components/layout/SaveBar.tsx:100
 #: src/components/templates/TemplateDrawerBar.tsx:36
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:252
 #: src/components/web_analytics/filters/FilterFormDrawer.tsx:134
@@ -30354,8 +30422,8 @@ msgstr "ワークスペースのデフォルト · {defaultIntegrationName}"
 msgid "Use your authenticator app instead"
 msgstr "代わりに認証アプリを使う"
 
-#: src/components/settings/DomainsSettings.tsx:251
-#: src/components/settings/DomainsSettings.tsx:347
+#: src/components/settings/DomainsSettings.tsx:257
+#: src/components/settings/DomainsSettings.tsx:353
 #: src/components/templates/TemplateSelectorModal.tsx:665
 msgid "Used by"
 msgstr "使用先"
@@ -30372,7 +30440,7 @@ msgstr "ログインコードと招待に使われます。ワークスペース
 msgid "Used in"
 msgstr "使用箇所"
 
-#: src/components/settings/GeneralSettings.tsx:182
+#: src/components/settings/GeneralSettings.tsx:145
 msgid "Used in email links, the notification center and web pages. Leave empty to use the API endpoint"
 msgstr "メール内のリンク、通知センター、ウェブページで使われます。空欄にするとAPIエンドポイントを使用します"
 
@@ -30410,7 +30478,7 @@ msgstr "Supabaseからユーザーを作成し同期"
 #~ msgid "User Created Hook Secret"
 #~ msgstr "ユーザー作成フックシークレット"
 
-#: src/components/settings/Integrations.tsx:306
+#: src/components/settings/AppsSettings.tsx:187
 msgid "User Metadata Field"
 msgstr "ユーザーメタデータフィールド"
 
@@ -30583,8 +30651,8 @@ msgstr "検証エラー"
 #: src/components/broadcasts/HeadersEditor.tsx:40
 #: src/components/email_builder/ui/DisplayConditionModal.tsx:254
 #: src/components/segment/form_leaf.tsx:772
-#: src/components/settings/DomainsSettings.tsx:338
-#: src/components/settings/GeneralSettings.tsx:199
+#: src/components/settings/DomainsSettings.tsx:344
+#: src/components/settings/GeneralSettings.tsx:162
 #: src/components/web_analytics/FilterBuilder.tsx:325
 #: src/components/web_analytics/FilterBuilder.tsx:334
 #: src/components/web_analytics/filters/ConditionsBuilder.tsx:111
@@ -30678,7 +30746,7 @@ msgstr "認証コード"
 msgid "Verified the sign-in code of <0>{target}</0>"
 msgstr "<0>{target}</0> のサインインコードを確認しました"
 
-#: src/components/settings/DomainsSettings.tsx:384
+#: src/components/settings/DomainsSettings.tsx:390
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:544
 #: src/components/two_factor/TwoFactorChallengeForm.tsx:126
 msgid "Verify"
@@ -31010,7 +31078,7 @@ msgstr "Webアクセス"
 #: src/components/contacts/sheet/describeActivity.tsx:418
 #: src/components/logs/labels.ts:22
 #: src/components/settings/data_retention/categoryText.ts:11
-#: src/components/settings/SettingsSidebar.tsx:62
+#: src/components/settings/SettingsSidebar.tsx:73
 #: src/components/settings/WebAnalyticsSettings.tsx:201
 #: src/components/settings/WebAnalyticsSettings.tsx:264
 msgid "Web analytics"
@@ -31145,7 +31213,7 @@ msgid "Webhook URL"
 msgstr "Webhook URL"
 
 #: src/components/logs/labels.ts:13
-#: src/components/settings/SettingsSidebar.tsx:58
+#: src/components/settings/SettingsSidebar.tsx:68
 #: src/components/settings/WebhooksSettings.tsx:456
 msgid "Webhooks"
 msgstr "Webhooks"
@@ -31165,8 +31233,8 @@ msgstr "Webhooksが正常に登録されました"
 #: src/components/email_builder/blocks/MjSocialElementBlock.tsx:141
 #: src/components/segment/form_leaf.tsx:530
 #: src/components/segment/form_leaf.tsx:531
-#: src/components/settings/GeneralSettings.tsx:228
-#: src/components/settings/GeneralSettings.tsx:344
+#: src/components/settings/GeneralSettings.tsx:190
+#: src/components/settings/GeneralSettings.tsx:285
 msgid "Website"
 msgstr "ウェブサイト"
 
@@ -31446,8 +31514,8 @@ msgid "Which landing pages bring the most sessions, and which ones have the wors
 msgstr "最も多くのセッションをもたらしているランディングページはどれで、バウンス率やエンゲージメントが最も悪いのはどれでしょうか？"
 
 #: src/components/settings/integrations/EmailRoles.tsx:78
-msgid "Which provider sends what"
-msgstr "どのプロバイダーが何を送信するか"
+#~ msgid "Which provider sends what"
+#~ msgstr "どのプロバイダーが何を送信するか"
 
 #: src/components/settings/WorkspaceMembers.tsx:518
 msgid "Who can do what in this workspace"
@@ -31456,6 +31524,10 @@ msgstr "このワークスペースで誰が何をできるか"
 #: src/components/settings/audit_logs/AuditLogsSettings.tsx:32
 msgid "Who did what in this workspace: members, permissions, API keys, integrations, settings and content changes, with the address it came from and whether it was allowed."
 msgstr "このワークスペースで誰が何をしたか：メンバー、権限、APIキー、連携、設定、コンテンツの変更を、発信元アドレスと許可の有無とともに記録します。"
+
+#: src/components/settings/integrations/EmailProvidersSettings.tsx:106
+msgid "Who sends what"
+msgstr "送信の割り当て"
 
 #: src/components/segment/SegmentDrawer.tsx:358
 msgid "Who should be in this segment?"
@@ -31663,8 +31735,8 @@ msgstr "Anthropic、OpenAIまたはOpenAI互換エンドポイント、Geminiに
 #: src/components/logs/AuditEntryDetail.tsx:193
 #: src/components/logs/AuditLogTab.tsx:528
 #: src/components/logs/labels.ts:9
-#: src/components/settings/GeneralSettings.tsx:225
-#: src/components/settings/GeneralSettings.tsx:323
+#: src/components/settings/GeneralSettings.tsx:187
+#: src/components/settings/GeneralSettings.tsx:264
 #: src/components/settings/permissionLabels.ts:12
 #: src/components/settings/SettingsSidebar.tsx:14
 #: src/layouts/app-shell/WorkspaceSwitcher.tsx:77
@@ -31703,9 +31775,13 @@ msgstr "ワークスペースIDは必須です"
 msgid "Workspace ID must be at most {WORKSPACE_ID_MAX_LENGTH} characters long"
 msgstr "ワークスペースIDは{WORKSPACE_ID_MAX_LENGTH}文字以内にしてください"
 
+#: src/components/settings/GeneralSettings.tsx:139
+msgid "Workspace identity, languages and custom domain"
+msgstr "ワークスペースの識別情報、言語、カスタムドメイン"
+
 #: src/components/settings/GeneralSettings.tsx:157
-msgid "Workspace identity, languages and email tracking"
-msgstr "ワークスペースの識別情報、言語、メールトラッキング"
+#~ msgid "Workspace identity, languages and email tracking"
+#~ msgstr "ワークスペースの識別情報、言語、メールトラッキング"
 
 #: src/pages/AcceptInvitationPage.tsx:182
 msgid "Workspace Invitation"
@@ -31719,7 +31795,7 @@ msgstr "ワークスペースの言語"
 msgid "Workspace limit reached. Please upgrade your plan to create more workspaces."
 msgstr "ワークスペースの上限に達しました。さらにワークスペースを作成するにはプランをアップグレードしてください。"
 
-#: src/components/settings/GeneralSettings.tsx:243
+#: src/components/settings/GeneralSettings.tsx:205
 msgid "Workspace logo"
 msgstr "ワークスペースロゴ"
 
@@ -31731,7 +31807,7 @@ msgstr "ワークスペース名"
 msgid "Workspace name must be at least 3 characters long"
 msgstr "ワークスペース名は3文字以上必要です"
 
-#: src/components/settings/GeneralSettings.tsx:332
+#: src/components/settings/GeneralSettings.tsx:273
 #: src/pages/CreateWorkspacePage.tsx:151
 msgid "Workspace name must be at most {WORKSPACE_NAME_MAX_LENGTH} characters long"
 msgstr "ワークスペース名は{WORKSPACE_NAME_MAX_LENGTH}文字以内にしてください"
@@ -31742,7 +31818,7 @@ msgstr "ワークスペース名は{WORKSPACE_NAME_MAX_LENGTH}文字以内にし
 msgid "Workspace not found"
 msgstr "ワークスペースが見つかりません"
 
-#: src/components/settings/GeneralSettings.tsx:133
+#: src/components/settings/GeneralSettings.tsx:116
 #: src/layouts/WorkspaceLayout.tsx:127
 msgid "Workspace settings updated successfully"
 msgstr "ワークスペース設定が正常に更新されました"
@@ -31833,7 +31909,7 @@ msgstr "このテンプレート用に手書きされ、HTML版とともに送�
 msgid "Written by hand, with the templating markup."
 msgstr "テンプレートのマークアップを使って手書きします。"
 
-#: src/components/settings/DomainsSettings.tsx:163
+#: src/components/settings/DomainsSettings.tsx:168
 msgid "Wrong key · not signing"
 msgstr "キー不一致 · 未署名"
 
@@ -31985,7 +32061,7 @@ msgstr "カスタムフィールドを管理する権限がありません"
 msgid "You don't have permission to manage webhooks"
 msgstr "Webhookを管理する権限がありません"
 
-#: src/components/settings/DomainsSettings.tsx:274
+#: src/components/settings/DomainsSettings.tsx:280
 msgid "You don't have permission to view the domains"
 msgstr "ドメインを表示する権限がありません"
 
@@ -32215,6 +32291,10 @@ msgstr "変更は失われます。"
 #~ msgid "Your data stays readable and available through the API. Scheduled sends, transactional email, webhooks and API keys keep working."
 #~ msgstr ""
 
+#: src/components/settings/EmailTrackingSettings.tsx:200
+msgid "Your email tracking settings have not been saved. Leaving this page discards them."
+msgstr "メールトラッキング設定は保存されていません。このページを離れると破棄されます。"
+
 #: src/pages/AnalyticsPage.tsx:182
 msgid "Your emails will show here, day by day, from your first send."
 msgstr "初回送信後、メールがここに日ごとに表示されます。"
@@ -32297,7 +32377,7 @@ msgstr "ワークスペースAPIメール（APIキーに関連付けられたメ
 msgid "Your workspace API key"
 msgstr "ワークスペースAPIキー"
 
-#: src/components/settings/GeneralSettings.tsx:480
+#: src/components/settings/GeneralSettings.tsx:386
 msgid "Your workspace settings have not been saved. Leaving this page discards them."
 msgstr "ワークスペース設定は保存されていません。このページを離れると破棄されます。"
 
@@ -32314,11 +32394,11 @@ msgstr "ZapierのAPIキー"
 msgid "Zapier created this webhook for one of your Zaps."
 msgstr "ZapierがあなたのZapのためにこのWebhookを作成しました。"
 
-#: src/components/settings/Integrations.tsx:166
+#: src/components/settings/integrations/useIntegrationDrawers.tsx:79
 msgid "Zapier integration saved successfully"
 msgstr "Zapier連携を保存しました"
 
-#: src/components/settings/Integrations.tsx:149
+#: src/components/settings/integrations/useIntegrationDrawers.tsx:62
 msgid "Zapier is connected, but the integration list could not be refreshed"
 msgstr "Zapierは接続されましたが、連携リストを更新できませんでした"
 

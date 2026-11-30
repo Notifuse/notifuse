@@ -296,7 +296,7 @@ export function InboundWebhooksTab({ workspaceId, permissions }: InboundWebhooks
               onClick={() =>
                 void navigate({
                   to: '/console/workspace/$workspaceId/settings/$section',
-                  params: { workspaceId, section: 'integrations' }
+                  params: { workspaceId, section: 'email-sending' }
                 })
               }
             >

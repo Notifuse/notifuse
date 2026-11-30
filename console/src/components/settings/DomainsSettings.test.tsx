@@ -97,6 +97,21 @@ describe('DomainsSettings', () => {
     expect(within(panel).getByText(/Stopped on Nov 20, 2026: no TXT record found/)).toBeInTheDocument()
   })
 
+  it('is the DKIM section, its explanation in the tooltip of its title and its buttons beside it', async () => {
+    renderDomains()
+    await screen.findByText('acme.io', { selector: 'span.font-medium' })
+
+    const heading = screen.getByRole('heading', { name: /DKIM/ })
+    const header = heading.closest('section > *') as HTMLElement
+    expect(within(header).getByRole('button', { name: 'Refresh' })).toBeInTheDocument()
+    expect(within(header).getByRole('button', { name: /Add domain/ })).toBeInTheDocument()
+    expect(screen.queryByText('DKIM keys')).toBeNull()
+    expect(screen.queryByText(/only apply to SMTP integrations/)).toBeNull()
+
+    fireEvent.mouseEnter(within(header).getByRole('button', { name: 'About DKIM keys' }))
+    expect(await screen.findByText(/only apply to SMTP integrations/)).toBeInTheDocument()
+  })
+
   it('opens a panel with the whole DNS record when a row is clicked', async () => {
     renderDomains()
     await screen.findByText('acme.io', { selector: 'span.font-medium' })

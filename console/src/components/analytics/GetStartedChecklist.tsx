@@ -122,7 +122,7 @@ export function GetStartedChecklist({ workspace, permissions, role, user, latest
     )
   }
 
-  const settings = (section: 'integrations' | 'web-analytics' | 'team') =>
+  const settings = (section: 'email-sending' | 'web-analytics' | 'team') =>
     ({ to: '/console/workspace/$workspaceId/settings/$section', params: { workspaceId: ws, section } }) as const
 
   const workspaceName = workspace.name
@@ -135,9 +135,9 @@ export function GetStartedChecklist({ workspace, permissions, role, user, latest
     provider: {
       title: t`Connect an email provider`,
       description: t`Nothing can be sent until one is connected: Amazon SES, Postmark, Mailgun, SendGrid, SparkPost, Mailjet or any SMTP server.`,
-      where: t`Settings › Integrations`,
+      where: t`Settings › Integrations › Email sending`,
       actions: (primary) => (
-        <ButtonLink {...settings('integrations')} primary={primary}>
+        <ButtonLink {...settings('email-sending')} primary={primary}>
           {t`Connect an email provider`}
         </ButtonLink>
       )
@@ -145,10 +145,10 @@ export function GetStartedChecklist({ workspace, permissions, role, user, latest
     sender: {
       title: t`Choose the sender and what it sends`,
       description: t`Give the provider a default From address, and use it for both marketing and transactional emails.`,
-      where: t`Settings › Integrations`,
+      where: t`Settings › Integrations › Email sending`,
       actions: (primary) => (
-        <ButtonLink {...settings('integrations')} primary={primary}>
-          {t`Open integrations`}
+        <ButtonLink {...settings('email-sending')} primary={primary}>
+          {t`Open email sending`}
         </ButtonLink>
       )
     },

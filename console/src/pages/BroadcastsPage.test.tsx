@@ -510,7 +510,7 @@ describe('BroadcastsPage', () => {
     expect(await screen.findByText('Email Provider Required')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Configure provider' })).toHaveAttribute(
       'href',
-      '/console/workspace/ws1/settings/integrations'
+      '/console/workspace/ws1/settings/email-sending'
     )
   })
 

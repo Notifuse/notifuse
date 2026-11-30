@@ -98,11 +98,11 @@ describe('SendingCard', () => {
     expect(screen.queryByText('Not configured')).not.toBeInTheDocument()
   })
 
-  it('links a use without provider to the integrations settings', () => {
+  it('links a use without provider to the Email sending settings', () => {
     renderCard(workspace({ marketing_email_provider_id: 'ses' }))
 
     expect(screen.getByText('Not configured')).toBeInTheDocument()
-    expect(screen.getByText('Configure').closest('a')).toHaveAttribute('href', '/settings/integrations')
+    expect(screen.getByText('Configure').closest('a')).toHaveAttribute('href', '/settings/email-sending')
   })
 
   it('shows no configure link to a member who cannot change the workspace', () => {
@@ -119,7 +119,7 @@ describe('SendingCard', () => {
       screen.getByText(/^Nothing can be sent until an email provider is chosen for marketing or transactional emails\./)
     ).toBeInTheDocument()
     expect(screen.getAllByText('Configure')).toHaveLength(1)
-    expect(screen.getByText('Configure').closest('a')).toHaveAttribute('href', '/settings/integrations')
+    expect(screen.getByText('Configure').closest('a')).toHaveAttribute('href', '/settings/email-sending')
   })
 
   it('counts a role pointing to a deleted integration as none', () => {

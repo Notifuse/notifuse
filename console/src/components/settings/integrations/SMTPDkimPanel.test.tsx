@@ -13,9 +13,15 @@ vi.mock('../../../services/api/client', () => ({
   api: { get: vi.fn(), post: vi.fn() }
 }))
 vi.mock('@tanstack/react-router', () => ({
-  Link: ({ children, params }: { children: ReactNode; params: { workspaceId: string; section: string } }) => (
-    <a href={`/console/workspace/${params.workspaceId}/settings/${params.section}`}>{children}</a>
-  )
+  Link: ({
+    children,
+    params,
+    hash
+  }: {
+    children: ReactNode
+    params: { workspaceId: string; section: string }
+    hash?: string
+  }) => <a href={`/console/workspace/${params.workspaceId}/settings/${params.section}${hash ? `#${hash}` : ''}`}>{children}</a>
 }))
 
 i18n.loadAndActivate({ locale: 'en', messages: {} })
@@ -87,11 +93,11 @@ describe('SMTPDkimPanel', () => {
     expect(within(rowOf('later.io')).getByText('Wrong key: sent unsigned')).toBeInTheDocument()
   })
 
-  it('links to Settings › Domains', async () => {
+  it('links to the DKIM section of Settings › Email sending', async () => {
     renderPanel([{ email: 'news@acme.io' }])
     expect(screen.getByRole('link', { name: 'Manage domains' })).toHaveAttribute(
       'href',
-      '/console/workspace/ws-1/settings/domains'
+      '/console/workspace/ws-1/settings/email-sending#dkim'
     )
   })
 

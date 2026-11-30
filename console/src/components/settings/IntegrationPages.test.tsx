@@ -5,7 +5,8 @@ import userEvent from '@testing-library/user-event'
 import { App } from 'antd'
 import { i18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
-import { Integrations } from './Integrations'
+import { AppsSettings } from './AppsSettings'
+import { EmailProvidersSettings } from './integrations/EmailProvidersSettings'
 import { LicenseContext, UNKNOWN_LICENSE } from '../../contexts/licenseState'
 import type { Entitlements } from '../../types/license'
 import type { Integration, Workspace } from '../../services/api/types'
@@ -26,6 +27,22 @@ afterAll(() => {
 i18n.loadAndActivate({ locale: 'en', messages: {} })
 
 // The component reaches for lists and for AWS on mount; neither is what these tests are about.
+// Settings › Email sending (its top two sections) and Settings › Apps share the "Add integration"
+// catalogue and the drawers: each test renders the page an operator would be on.
+
+// The Apps note links to Email sending: a plain anchor stands in for the router's Link.
+// The navigation the page is on: a new key is a new navigation (a link followed).
+const route = vi.hoisted(() => ({ key: 'nav-1' }))
+
+vi.mock('@tanstack/react-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-router')>()),
+  useLocation: ({ select }: { select: (location: { hash: string; state: { __TSR_key?: string } }) => unknown }) =>
+    select({ hash: '', state: { __TSR_key: route.key } }),
+  Link: ({ children, params }: { children: React.ReactNode; params: { section: string } }) => (
+    <a href={`/settings/${params.section}`}>{children}</a>
+  )
+}))
+
 vi.mock('../../services/api/list', () => ({
   listsApi: { list: vi.fn().mockResolvedValue({ lists: [] }) }
 }))
@@ -37,7 +54,7 @@ vi.mock('./useSESDiscovery', () => ({
     loading: false
   })
 }))
-// These are the names Integrations.tsx actually imports. An earlier version of this mock stubbed
+// These are the names the email provider drawer actually imports. An earlier version of this mock stubbed
 // getEmailProviderWebhookStatus/registerEmailProviderWebhooks, which the module has not exported
 // for some time: the stub was inert and the real functions would have run on the first test that
 // opened a provider drawer.
@@ -77,6 +94,8 @@ const makeWorkspace = (integrations: Integration[]) =>
   }) as unknown as Workspace
 
 interface RenderOptions {
+  /** The page rendered: Email sending's providers (default) or Apps. */
+  page?: 'email' | 'apps'
   integrations?: Integration[]
   isOwner?: boolean
   // What the deployment is licensed for. Omitted, the console has not been told and every
@@ -99,6 +118,7 @@ const entitlementsFor = (features: Entitlements['features']): Entitlements => ({
 // invoked as a floating promise — so without a provider the TypeError surfaces as an
 // unattributed unhandled rejection and the test still reports green.
 const renderIntegrations = ({
+  page = 'email',
   integrations = [],
   isOwner = true,
   licensedFor
@@ -113,12 +133,16 @@ const renderIntegrations = ({
             entitlements: licensedFor ? entitlementsFor(licensedFor) : null
           }}
         >
-          <Integrations workspace={workspace} onSave={onSave} loading={false} isOwner={isOwner} />
+          {page === 'email' ? (
+            <EmailProvidersSettings workspace={workspace} onSave={onSave} isOwner={isOwner} />
+          ) : (
+            <AppsSettings workspace={workspace} onSave={onSave} loading={false} isOwner={isOwner} />
+          )}
         </LicenseContext.Provider>
       </App>
     </I18nProvider>
   )
-  // Mirrors WorkspaceSettingsPage: onSave swaps the workspace prop, which re-renders Integrations.
+  // Mirrors WorkspaceSettingsPage: onSave swaps the workspace prop, which re-renders the page.
   // A bare vi.fn() here would mean the refresh never re-enters the component, so any test claiming
   // to survive one would assert nothing about the render it is named after.
   const onSave = vi.fn(async (workspace: Workspace) => {
@@ -142,12 +166,19 @@ beforeEach(() => {
   })
 })
 
-// The one way in: "Add integration" (the page's, first; an empty block repeats it), then the
-// catalogue entry.
+// The way in on Email sending: "Add provider" (an empty block repeats it), then the catalogue entry.
+const ADD_BUTTON = /^Add provider$/
+const openCatalogue = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click((await screen.findAllByRole('button', { name: ADD_BUTTON }))[0])
+}
 const openFromCatalogue = async (user: ReturnType<typeof userEvent.setup>, entry: string) => {
-  await user.click((await screen.findAllByRole('button', { name: /Add integration/ }))[0])
-  const catalogue = await screen.findByRole('dialog', { name: 'Add integration' })
+  await openCatalogue(user)
+  const catalogue = await screen.findByRole('dialog', { name: 'Add provider' })
   await user.click(within(catalogue).getByRole('button', { name: new RegExp(`^${entry}`) }))
+}
+// The way in on Apps: the Connect button of the app, listed on the page.
+const connectApp = async (user: ReturnType<typeof userEvent.setup>, app: 'Supabase' | 'Zapier') => {
+  await user.click(await screen.findByRole('button', { name: `Connect ${app}` }))
 }
 
 // openSESDrawer walks the path an operator takes: pick Amazon SES from the catalogue.
@@ -163,7 +194,7 @@ const openSESDrawer = async (options: RenderOptions = {}) => {
 const sesTenantField = () => screen.getByLabelText('SES tenant')
 const isolationSwitch = () => screen.getByRole('switch', { name: 'Tenant isolation' })
 
-describe('Integrations — marketing rate limit', () => {
+describe('Email sending — marketing rate limit', () => {
   // The queue now sends at this rate, so the field has to say what it governs and what it
   // must stay under: a limit above the provider's leads to throttling, which slows sending down.
   it('says what the rate applies to and what it must stay under', async () => {
@@ -179,7 +210,7 @@ describe('Integrations — marketing rate limit', () => {
   })
 })
 
-describe('Integrations — marketing rate limit in the console language', () => {
+describe('Email sending — marketing rate limit in the console language', () => {
   afterEach(() => {
     i18n.activate('en')
   })
@@ -194,7 +225,7 @@ describe('Integrations — marketing rate limit in the console language', () => 
   })
 })
 
-describe('Integrations — SES tenant isolation', () => {
+describe('Email sending — SES tenant isolation', () => {
   // The gate is EnsureTenantIsolation's, and it still answers 402. What this pins is the order
   // of events: an owner on an unlicensed deployment meets a locked switch that names the plan,
   // not a live one that refuses on Save.
@@ -297,27 +328,22 @@ describe('Integrations — SES tenant isolation', () => {
   })
 })
 
-describe('Integrations — Zapier', () => {
-  it('offers Zapier in the catalogue of a fresh workspace', async () => {
-    const user = userEvent.setup()
-    renderIntegrations()
+describe('Apps — Zapier', () => {
+  it('offers to connect Zapier on a fresh workspace', async () => {
+    renderIntegrations({ page: 'apps' })
 
-    await user.click((await screen.findAllByRole('button', { name: /Add integration/ }))[0])
-
-    expect(await screen.findByRole('button', { name: /^Zapier/ })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Connect Zapier' })).toBeEnabled()
   })
 
   it('still offers Zapier once a connection exists: several are allowed', async () => {
-    const user = userEvent.setup()
-    renderIntegrations({ integrations: [zapierIntegration] })
+    renderIntegrations({ page: 'apps', integrations: [zapierIntegration] })
 
-    await user.click(screen.getAllByRole('button', { name: /Add integration/ })[0])
-
-    expect(await screen.findByRole('button', { name: /^Zapier/ })).toBeEnabled()
+    expect(await screen.findByText(ZAPIER_KEY_EMAIL)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Connect Zapier' })).toBeEnabled()
   })
 
   it('renders a connected Zapier card with its label and key address', async () => {
-    renderIntegrations({ integrations: [zapierIntegration] })
+    renderIntegrations({ page: 'apps', integrations: [zapierIntegration] })
 
     expect(await screen.findByText('Marketing')).toBeInTheDocument()
     expect(screen.getByText(ZAPIER_KEY_EMAIL)).toBeInTheDocument()
@@ -325,9 +351,9 @@ describe('Integrations — Zapier', () => {
 
   it('falls back to the generic card when a Zapier record carries no settings', async () => {
     // Reachable: a rollback to a build without the type, or a record written by hand. Reading
-    // api_key_email off it unguarded would take the whole Integrations screen down.
+    // api_key_email off it unguarded would take the whole Apps screen down.
     const settingsless = { ...zapierIntegration, zapier_settings: undefined }
-    renderIntegrations({ integrations: [settingsless] })
+    renderIntegrations({ page: 'apps', integrations: [settingsless] })
 
     // Named as a reader knows it, not by its raw type
     expect(await screen.findByText('Type: Zapier')).toBeInTheDocument()
@@ -335,20 +361,21 @@ describe('Integrations — Zapier', () => {
   })
 
   it('names the type of an integration that has no card of its own', async () => {
-    renderIntegrations({ integrations: [{ ...zapierIntegration, id: 'sms-1', name: 'Texts', type: 'sms' }] })
+    renderIntegrations({ page: 'apps', integrations: [{ ...zapierIntegration, id: 'sms-1', name: 'Texts', type: 'sms' }] })
 
     expect(await screen.findByText('Type: SMS')).toBeInTheDocument()
   })
 
   it('connects Zapier and refreshes the workspace without closing the token panel', async () => {
     const user = userEvent.setup()
-    const { onSave } = renderIntegrations()
+    const { onSave } = renderIntegrations({ page: 'apps' })
 
-    await openFromCatalogue(user, 'Zapier')
+    await connectApp(user, 'Zapier')
     const label = await screen.findByLabelText('Label')
     await user.clear(label)
     await user.type(label, 'Marketing')
-    await user.click(screen.getByRole('button', { name: /Connect Zapier/ }))
+    // The drawer's own button: the Apps row behind it carries the same name.
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Connect Zapier/ }))
 
     await waitFor(() =>
       expect(workspaceService.connectZapier).toHaveBeenCalledWith({
@@ -365,6 +392,7 @@ describe('Integrations — Zapier', () => {
 
   it('shows a member the Zapier card without Edit nor its menu', async () => {
     renderIntegrations({
+      page: 'apps',
       integrations: [zapierIntegration],
       isOwner: false
     })
@@ -372,12 +400,12 @@ describe('Integrations — Zapier', () => {
     expect(await screen.findByText(ZAPIER_KEY_EMAIL)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull()
-    expect(screen.queryByRole('button', { name: /Add integration/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Connect/ })).toBeNull()
   })
 
   it('warns that disconnecting Zapier revokes its key', async () => {
     const user = userEvent.setup()
-    renderIntegrations({ integrations: [zapierIntegration] })
+    renderIntegrations({ page: 'apps', integrations: [zapierIntegration] })
 
     await user.click(screen.getByRole('button', { name: 'More actions' }))
     await user.click(await screen.findByText('Disconnect'))
@@ -402,7 +430,7 @@ const mailjetIntegration = {
   updated_at: '2026-08-01T10:00:00Z'
 } as unknown as Integration
 
-describe('Integrations — webhook registration', () => {
+describe('Email sending — webhook registration', () => {
   // The console names no event, so the provider registers its default ones; for Mailjet those
   // include the unsub webhook, registered with 'complaint'. Nothing here can ask for
   // 'unsubscribe', which no provider registers.
@@ -427,19 +455,31 @@ describe('Integrations — webhook registration', () => {
   })
 })
 
-describe('Integrations — blocks', () => {
-  it('opens every integration from one catalogue, grouped by use', async () => {
+describe('Integration pages — blocks', () => {
+  // Two apps need no catalogue: Apps lists them, each with its Connect button, and opens no modal.
+  it('lists Supabase and Zapier on Apps, each with its own Connect button', async () => {
+    renderIntegrations({ page: 'apps' })
+
+    expect(await screen.findByRole('button', { name: 'Connect Supabase' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Connect Zapier' })).toBeInTheDocument()
+    const listed = Array.from(document.querySelectorAll('[data-available-app]')).map((row) =>
+      row.getAttribute('data-available-app')
+    )
+    expect(listed).toEqual(['supabase', 'zapier'])
+    expect(screen.queryByRole('button', { name: /^Add/ })).toBeNull()
+    expect(screen.queryByText('Connected apps')).toBeNull()
+  })
+
+  it('offers only the email providers from Email sending', async () => {
     const user = userEvent.setup()
     renderIntegrations()
 
-    await user.click((await screen.findAllByRole('button', { name: /Add integration/ }))[0])
-    const catalogue = await screen.findByRole('dialog', { name: 'Add integration' })
+    await openCatalogue(user)
+    const catalogue = await screen.findByRole('dialog', { name: 'Add provider' })
 
-    expect(within(catalogue).getByText('Email sending')).toBeInTheDocument()
-    expect(within(catalogue).getByText('Connected apps')).toBeInTheDocument()
-    // The 7 email providers, Supabase and Zapier: the AI models and Firecrawl are added from
-    // Settings › AI › Assistant.
-    expect(catalogue.querySelectorAll('[data-catalogue-entry]')).toHaveLength(9)
+    expect(catalogue.querySelectorAll('[data-catalogue-entry]')).toHaveLength(7)
+    expect(within(catalogue).queryByRole('button', { name: /^Supabase/ })).toBeNull()
+    expect(within(catalogue).queryByRole('button', { name: /^Zapier/ })).toBeNull()
     // The server refuses Mailjet for marketing: the catalogue says so before it is picked.
     expect(within(catalogue).getByRole('button', { name: /^Mailjet/ })).toHaveTextContent('Transactional only')
   })
@@ -448,8 +488,8 @@ describe('Integrations — blocks', () => {
     const user = userEvent.setup()
     renderIntegrations()
 
-    await user.click((await screen.findAllByRole('button', { name: /Add integration/ }))[0])
-    const catalogue = await screen.findByRole('dialog', { name: 'Add integration' })
+    await openCatalogue(user)
+    const catalogue = await screen.findByRole('dialog', { name: 'Add provider' })
     const entry = (name: RegExp) => within(catalogue).getByRole('button', { name })
 
     expect(entry(/^Postmark/)).not.toHaveTextContent('Deprecated')
@@ -460,12 +500,25 @@ describe('Integrations — blocks', () => {
     )
   })
 
-  it('shows a member no way to add an integration', async () => {
+  it('shows a member no way to add a provider on Email sending', async () => {
     renderIntegrations({ isOwner: false })
 
     expect(await screen.findByText('No email provider yet')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Add integration/ })).toBeNull()
-    expect(screen.getByRole('combobox', { name: 'Marketing emails' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: ADD_BUTTON })).toBeNull()
+  })
+
+  it('shows a member the apps without a way to connect one', async () => {
+    renderIntegrations({ page: 'apps', isOwner: false })
+
+    expect(await screen.findByText('Available apps')).toBeInTheDocument()
+    expect(screen.getByText('Supabase')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Connect/ })).toBeNull()
+  })
+
+  it('shows a member the roles without letting them change one', async () => {
+    renderIntegrations({ isOwner: false })
+
+    expect(await screen.findByRole('combobox', { name: 'Marketing emails' })).toBeDisabled()
   })
 
   it('says which role has no provider in its own row, without the blue box', async () => {
@@ -476,16 +529,35 @@ describe('Integrations — blocks', () => {
     expect(screen.queryByText('Email Provider Configuration Needed')).toBeNull()
   })
 
-  it('invites to add an email provider when only other integrations exist', async () => {
+  it('titles the two sections of Email sending, and adds a provider from the Providers title', async () => {
+    renderIntegrations({ integrations: [mailjetIntegration] })
+
+    expect(await screen.findByRole('heading', { name: 'Who sends what' })).toBeInTheDocument()
+    const providers = screen.getByRole('heading', { name: 'Providers' }).closest('section') as HTMLElement
+    expect(providers).toHaveAttribute('id', 'providers')
+    expect(within(providers).getByRole('button', { name: 'Add provider' })).toBeInTheDocument()
+  })
+
+  it('invites to add an email provider when only other integrations exist, and lists none of them', async () => {
     renderIntegrations({ integrations: [zapierIntegration] })
 
     expect(await screen.findByText('No email provider yet')).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: /Add integration/ }).length).toBeGreaterThan(1)
-    expect(screen.getByText('Connected apps')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add provider' })).toBeInTheDocument()
+    expect(screen.queryByText('Connected apps')).toBeNull()
+    expect(screen.queryByText(ZAPIER_KEY_EMAIL)).toBeNull()
+  })
+
+  it('lists no email provider on Apps, and points to Email sending for them', async () => {
+    renderIntegrations({ page: 'apps', integrations: [mailjetIntegration, zapierIntegration] })
+
+    expect(await screen.findByText(ZAPIER_KEY_EMAIL)).toBeInTheDocument()
+    expect(screen.queryByText('Transactional')).toBeNull()
+    expect(screen.queryByText('Who sends what')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Email sending' })).toHaveAttribute('href', '/settings/email-sending')
   })
 })
 
-describe('Integrations — AI models and Firecrawl', () => {
+describe('Apps — AI models and Firecrawl', () => {
   // Both are listed in Settings › AI › Assistant, which has the only way to add them.
   it('shows no AI model nor Firecrawl, and keeps the other integrations', async () => {
     const llm = {
@@ -502,7 +574,7 @@ describe('Integrations — AI models and Firecrawl', () => {
       type: 'firecrawl',
       firecrawl_settings: { base_url: 'https://crawl.acme.com' }
     } as unknown as Integration
-    renderIntegrations({ integrations: [llm, firecrawl, zapierIntegration] })
+    renderIntegrations({ page: 'apps', integrations: [llm, firecrawl, zapierIntegration] })
 
     expect(await screen.findByText(ZAPIER_KEY_EMAIL)).toBeInTheDocument()
     expect(screen.queryByText('Claude')).toBeNull()
@@ -513,42 +585,86 @@ describe('Integrations — AI models and Firecrawl', () => {
 
   it('shows no Connected apps block when the only other integrations are AI ones', async () => {
     const llm = { ...zapierIntegration, id: 'int_llm', name: 'Claude', type: 'llm' } as unknown as Integration
-    renderIntegrations({ integrations: [llm] })
+    renderIntegrations({ page: 'apps', integrations: [llm] })
 
-    expect(await screen.findByText('No email provider yet')).toBeInTheDocument()
+    expect(await screen.findByText('Available apps')).toBeInTheDocument()
     expect(screen.queryByText('Connected apps')).toBeNull()
     expect(screen.queryByText('Claude')).toBeNull()
   })
 })
 
-describe('Integrations — dates', () => {
+describe('Apps — dates', () => {
   afterEach(() => {
     activateDayjsLocale('en')
   })
 
   it('writes the day a Zapier card was connected in the console language', async () => {
     activateDayjsLocale('fr')
-    renderIntegrations({ integrations: [zapierIntegration] })
+    renderIntegrations({ page: 'apps', integrations: [zapierIntegration] })
 
     expect(await screen.findByText('1 août 2026')).toBeInTheDocument()
   })
 })
 
-describe('Integrations — drawer titles', () => {
+describe('Integration pages — drawer titles', () => {
   const drawerTitle = () => document.querySelector('[data-drawer-title]')?.textContent
 
   it.each([
-    ['Mailgun', 'Add Mailgun integration'],
-    ['Amazon SES', 'Add Amazon SES integration'],
-    ['Supabase', 'Add Supabase integration'],
-    ['Zapier', 'Connect Zapier']
-  ])('names %s in the title of its drawer', async (item, title) => {
+    ['email', 'Mailgun', 'Add Mailgun integration'],
+    ['email', 'Amazon SES', 'Add Amazon SES integration'],
+    ['apps', 'Supabase', 'Add Supabase integration'],
+    ['apps', 'Zapier', 'Connect Zapier']
+  ] as const)('on the %s page, names %s in the title of its drawer', async (page, item, title) => {
     const user = userEvent.setup()
-    renderIntegrations({ integrations: [zapierIntegration] })
-    await openFromCatalogue(user, item)
+    renderIntegrations({ page, integrations: [zapierIntegration] })
+    if (item === 'Supabase' || item === 'Zapier') await connectApp(user, item)
+    else await openFromCatalogue(user, item)
 
     await waitFor(() => expect(drawerTitle()).toBe(title))
     // The bar's way back names the page it returns to.
     expect(screen.getByRole('button', { name: /Integrations/ })).toBeInTheDocument()
+  })
+})
+
+describe('Email sending — beside the other sections of the page', () => {
+  // Manage domains, inside the SMTP drawer, leads to #dkim on this same page: the drawer closes
+  // as it did when the link led to another page.
+  it('closes an open drawer when the page navigates', async () => {
+    route.key = 'nav-1'
+    const user = userEvent.setup()
+    const { rerender } = renderIntegrations({ integrations: [mailjetIntegration] })
+    await openFromCatalogue(user, 'Mailgun')
+    await waitFor(() => expect(document.querySelector('[data-drawer-title]')).not.toBeNull())
+
+    route.key = 'nav-2'
+    rerender(
+      <I18nProvider i18n={i18n}>
+        <App>
+          <LicenseContext.Provider value={{ ...UNKNOWN_LICENSE, entitlements: null }}>
+            <EmailProvidersSettings workspace={makeWorkspace([mailjetIntegration])} onSave={vi.fn()} isOwner />
+          </LicenseContext.Provider>
+        </App>
+      </I18nProvider>
+    )
+
+    await waitFor(() => expect(document.querySelector('[data-drawer-title]')).toBeNull())
+  })
+
+  // Tracking is set further down the same page: a role change leaves it out, so the server keeps
+  // the stored policy rather than the one this page loaded.
+  it('leaves email tracking out when it changes a role', async () => {
+    vi.mocked(workspaceService.update).mockResolvedValue(undefined as never)
+    const user = userEvent.setup()
+    renderIntegrations({ integrations: [mailjetIntegration] })
+
+    await user.click(await screen.findByRole('combobox', { name: 'Transactional emails' }))
+    await user.click(await screen.findByTitle('Transactional'))
+    await user.click(await screen.findByRole('button', { name: 'Yes' }))
+
+    await waitFor(() => expect(workspaceService.update).toHaveBeenCalled())
+    const sent = vi.mocked(workspaceService.update).mock.calls[0][0].settings as unknown as Record<string, unknown>
+    expect(sent.transactional_email_provider_id).toBe('int_mailjet_1')
+    expect(sent).not.toHaveProperty('email_tracking')
+    expect(sent).not.toHaveProperty('email_tracking_enabled')
   })
 })

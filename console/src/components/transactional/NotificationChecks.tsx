@@ -67,7 +67,7 @@ export function NotificationChecks(props: NotificationChecksProps) {
     <Button
       type="link"
       size="small"
-      href={`/console/workspace/${workspace.id}/settings/integrations`}
+      href={`/console/workspace/${workspace.id}/settings/email-sending`}
       target="_blank"
       rel="noopener noreferrer"
     >

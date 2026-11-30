@@ -241,8 +241,8 @@ export function TransactionalNotificationsPage() {
       showIcon
       title={t`No transactional email provider. Notifications can't be sent until you choose one.`}
       action={
-        <Link to="/console/workspace/$workspaceId/settings/$section" params={{ workspaceId, section: 'integrations' }}>
-          {t`Open integrations`}
+        <Link to="/console/workspace/$workspaceId/settings/$section" params={{ workspaceId, section: 'email-sending' }}>
+          {t`Open email sending`}
         </Link>
       }
     />

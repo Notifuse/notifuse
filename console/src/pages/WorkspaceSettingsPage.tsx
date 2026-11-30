@@ -6,14 +6,14 @@ import { Workspace, WorkspaceMember } from '../services/api/types'
 import { WorkspaceMembers } from '../components/settings/WorkspaceMembers'
 import { GeneralSettings } from '../components/settings/GeneralSettings'
 import { SMTPBridgeSettings } from '../components/settings/SMTPBridgeSettings'
-import { Integrations } from '../components/settings/Integrations'
+import { AppsSettings } from '../components/settings/AppsSettings'
 import { AIAssistantSettings } from '../components/settings/AIAssistantSettings'
 import { MCPSettings } from '../components/settings/MCPSettings'
 import { CustomFieldsConfiguration } from '../components/settings/CustomFieldsConfiguration'
 import { BlogSettings } from '../components/settings/BlogSettings'
 import { WebAnalyticsSettings } from '../components/settings/WebAnalyticsSettings'
 import { WebhooksSettings } from '../components/settings/WebhooksSettings'
-import { DomainsSettings } from '../components/settings/DomainsSettings'
+import { EmailSendingSettings } from '../components/settings/EmailSendingSettings'
 import { useAuth } from '../contexts/AuthContext'
 import { isRootUser } from '../services/api/auth'
 import { AuditLogsSettings } from '../components/settings/audit_logs/AuditLogsSettings'
@@ -26,6 +26,7 @@ import {
   SettingsSidebar,
   SETTINGS_SECTIONS,
   DEFAULT_SETTINGS_SECTION,
+  LEGACY_SETTINGS_SECTIONS,
   SettingsSection
 } from '../components/settings/SettingsSidebar'
 
@@ -47,8 +48,8 @@ function SettingsSkeleton() {
 // the members answer and then switch to the form.
 const DEPENDS_ON_ROLE: ReadonlySet<SettingsSection> = new Set<SettingsSection>([
   'general',
-  'integrations',
-  'domains',
+  'email-sending',
+  'apps',
   'custom-fields',
   'webhooks',
   'blog',
@@ -94,20 +95,27 @@ export function WorkspaceSettingsPage() {
       replace: true
     })
 
-  // The section of the URL, General when it names none.
+  // A section that moved (an old bookmark, the docs of an earlier version) leads to its new place.
+  const moved =
+    !SETTINGS_SECTIONS.includes(section as SettingsSection) && Object.prototype.hasOwnProperty.call(LEGACY_SETTINGS_SECTIONS, section)
+      ? LEGACY_SETTINGS_SECTIONS[section]
+      : undefined
+
+  // The section of the URL, General when it names none. A moved section shows its new place at once,
+  // rather than General until the redirect lands.
   const activeSection: SettingsSection = SETTINGS_SECTIONS.includes(section as SettingsSection)
     ? (section as SettingsSection)
-    : DEFAULT_SETTINGS_SECTION
+    : (moved?.section ?? DEFAULT_SETTINGS_SECTION)
 
   useEffect(() => {
-    if (!SETTINGS_SECTIONS.includes(section as SettingsSection)) {
-      navigate({
-        to: '/console/workspace/$workspaceId/settings/$section',
-        params: { workspaceId, section: DEFAULT_SETTINGS_SECTION },
-        replace: true
-      })
-    }
-  }, [section, workspaceId, navigate])
+    if (SETTINGS_SECTIONS.includes(section as SettingsSection)) return
+    navigate({
+      to: '/console/workspace/$workspaceId/settings/$section',
+      params: { workspaceId, section: moved?.section ?? DEFAULT_SETTINGS_SECTION },
+      hash: moved?.hash,
+      replace: true
+    })
+  }, [section, moved, workspaceId, navigate])
 
   useEffect(() => {
     // Find the workspace from the auth context
@@ -203,15 +211,14 @@ export function WorkspaceSettingsPage() {
             currentUserId={user?.id}
           />
         )
-      case 'integrations':
-        return (
-          <Integrations
-            workspace={workspace}
-            loading={false}
-            onSave={handleWorkspaceUpdate}
-            isOwner={isOwner}
-          />
-        )
+      case 'email-sending':
+        return workspace ? (
+          <EmailSendingSettings workspace={workspace} onWorkspaceUpdate={handleWorkspaceUpdate} isOwner={isOwner} />
+        ) : null
+      case 'apps':
+        return workspace ? (
+          <AppsSettings workspace={workspace} loading={false} onSave={handleWorkspaceUpdate} isOwner={isOwner} />
+        ) : null
       case 'ai-assistant':
         return <AIAssistantSettings workspace={workspace} onSave={handleWorkspaceUpdate} isOwner={isOwner} />
       case 'mcp':
@@ -223,8 +230,6 @@ export function WorkspaceSettingsPage() {
             onWorkspaceUpdate={handleWorkspaceUpdate}
           />
         )
-      case 'domains':
-        return workspace ? <DomainsSettings workspaceId={workspace.id} isOwner={isOwner} /> : null
       case 'webhooks':
         return workspace ? (
           <WebhooksSettings

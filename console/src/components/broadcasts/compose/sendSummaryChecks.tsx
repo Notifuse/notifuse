@@ -188,7 +188,7 @@ export function useCheckText({ values, listName, segmentNames, workspaceId }: Ch
           <>
             {t`No marketing email provider`}{' '}
             <a
-              href={`/console/workspace/${workspaceId}/settings/integrations`}
+              href={`/console/workspace/${workspaceId}/settings/email-sending`}
             >{t`Configure provider`}</a>
           </>
         )
