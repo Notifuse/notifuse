@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [45.1] - WIP
+
+### Improvements
+
+- A new **Settings** → **Integrations** → **Email sending** page holds the email providers, the role each one sends for, the DKIM keys and email tracking. **Domains** and the tracking settings of **General** moved there, and Supabase and Zapier are now under **Apps**. Old links to these pages still work.
+
 ## [45.0] - 2026-11-27
 
 ### Before you upgrade

@@ -59,6 +59,13 @@ vi.mock('../components/settings/WebhooksSettings', () => ({
   WebhooksSettings: ({ canManage }: { canManage: boolean }) => <div>webhooks canManage={String(canManage)}</div>
 }))
 
+vi.mock('../components/settings/EmailSendingSettings', () => ({
+  EmailSendingSettings: ({ isOwner }: { isOwner: boolean }) => <div>email sending owner={String(isOwner)}</div>
+}))
+vi.mock('../components/settings/AppsSettings', () => ({
+  AppsSettings: ({ isOwner }: { isOwner: boolean }) => <div>apps owner={String(isOwner)}</div>
+}))
+
 import { WorkspaceSettingsPage } from './WorkspaceSettingsPage'
 
 i18n.loadAndActivate({ locale: 'en', messages: {} })
@@ -185,5 +192,54 @@ describe('WorkspaceSettingsPage', () => {
     await waitFor(() => expect(state.getMembers).toHaveBeenCalledTimes(2))
     expect(screen.getByText('team loading=false error=false')).toBeInTheDocument()
     expect(screen.queryByTestId('settings-skeleton')).not.toBeInTheDocument()
+  })
+
+  it('shows Email sending and Apps at their own URL, without redirecting', async () => {
+    state.section = 'email-sending'
+    state.getMembers.mockResolvedValue({ members: [me({ role: 'owner' })] })
+    const { unmount } = renderPage()
+    expect(await screen.findByText('email sending owner=true')).toBeInTheDocument()
+    unmount()
+
+    state.section = 'apps'
+    renderPage()
+    expect(await screen.findByText('apps owner=true')).toBeInTheDocument()
+    expect(state.navigate).not.toHaveBeenCalled()
+  })
+
+  // Bookmarks, links in emails and the docs of earlier versions name the old sections.
+  it('sends the old Domains URL to the DKIM section of Email sending, and shows it at once', async () => {
+    state.section = 'domains'
+    state.getMembers.mockResolvedValue({ members: [me({ role: 'owner' })] })
+    renderPage()
+    expect(await screen.findByText('email sending owner=true')).toBeInTheDocument()
+    expect(screen.queryByText(/general owner/)).not.toBeInTheDocument()
+    expect(state.navigate).toHaveBeenCalledWith({
+      to: '/console/workspace/$workspaceId/settings/$section',
+      params: { workspaceId: 'ws1', section: 'email-sending' },
+      hash: 'dkim',
+      replace: true
+    })
+  })
+
+  // Its links and bookmarks were about setting up an email provider.
+  it('sends the old Integrations URL to Email sending', async () => {
+    state.section = 'integrations'
+    state.getMembers.mockResolvedValue({ members: [me({ role: 'owner' })] })
+    renderPage()
+    expect(await screen.findByText('email sending owner=true')).toBeInTheDocument()
+    expect(state.navigate).toHaveBeenCalledWith(
+      expect.objectContaining({ params: { workspaceId: 'ws1', section: 'email-sending' }, replace: true })
+    )
+  })
+
+  it('does not take a property every object has for a moved section', async () => {
+    state.section = 'toString'
+    state.getMembers.mockResolvedValue({ members: [me({ role: 'owner' })] })
+    renderPage()
+    expect(await screen.findByText('general owner=true')).toBeInTheDocument()
+    expect(state.navigate).toHaveBeenCalledWith(
+      expect.objectContaining({ params: { workspaceId: 'ws1', section: 'general' }, replace: true })
+    )
   })
 })

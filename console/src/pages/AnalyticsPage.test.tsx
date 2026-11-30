@@ -334,7 +334,7 @@ describe('AnalyticsPage', () => {
       renderPage()
       expect(screen.getByText('Connect an email provider').closest('a')).toHaveAttribute(
         'href',
-        '/console/workspace/ws1/settings/integrations'
+        '/console/workspace/ws1/settings/email-sending'
       )
       expect(screen.queryByText('New broadcast')).not.toBeInTheDocument()
     })

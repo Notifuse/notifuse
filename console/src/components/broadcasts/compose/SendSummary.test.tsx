@@ -169,7 +169,7 @@ describe('SendSummary', () => {
     })
     expect(screen.getByText('The template has no unsubscribe link (default, fr)')).toBeInTheDocument()
     expect(screen.getByText('No marketing email provider')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Configure provider' })).toHaveAttribute('href', '/console/workspace/ws1/settings/integrations')
+    expect(screen.getByRole('link', { name: 'Configure provider' })).toHaveAttribute('href', '/console/workspace/ws1/settings/email-sending')
     expect(screen.getByText('Variant A: sender gone no longer exists')).toBeInTheDocument()
   })
 })

@@ -26,7 +26,7 @@ interface SenderDomainRow {
 
 /**
  * Whether Notifuse signs the emails of each sender domain of an SMTP integration. Read only: the
- * keys are managed in Settings › Domains. A key signs only its exact domain, so a sender on
+ * keys are managed in Settings › Email sending › DKIM. A key signs only its exact domain, so a sender on
  * news.acme.io is not covered by a key on acme.io.
  */
 export function SMTPDkimPanel({ workspaceId, senders }: SMTPDkimPanelProps) {
@@ -94,7 +94,8 @@ export function SMTPDkimPanel({ workspaceId, senders }: SMTPDkimPanelProps) {
       extra={
         <Link
           to="/console/workspace/$workspaceId/settings/$section"
-          params={{ workspaceId, section: 'domains' }}
+          params={{ workspaceId, section: 'email-sending' }}
+          hash="dkim"
           className="text-xs"
         >
           {t`Manage domains`}

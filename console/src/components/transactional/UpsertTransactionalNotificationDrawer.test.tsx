@@ -410,7 +410,7 @@ describe('UpsertTransactionalNotificationDrawer: creating', () => {
     expect(check('sender')).toHaveAttribute('data-tone', 'warn')
     expect(within(check('sender')).getByRole('link', { name: 'Settings' })).toHaveAttribute(
       'href',
-      '/console/workspace/ws1/settings/integrations'
+      '/console/workspace/ws1/settings/email-sending'
     )
   })
 

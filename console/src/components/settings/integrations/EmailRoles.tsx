@@ -75,7 +75,8 @@ export function EmailRoles({ workspace, emailIntegrations, isOwner, onSetDefault
   }
 
   return (
-    <Panel title={t`Email sending`} extra={<span className="text-xs text-ink-3">{t`Which provider sends what`}</span>}>
+    // Untitled: the Who sends what section of Settings › Email sending titles it.
+    <Panel>
       <SettingsRows>
         {row('marketing')}
         {row('transactional')}

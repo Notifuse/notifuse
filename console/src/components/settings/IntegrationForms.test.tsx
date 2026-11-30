@@ -5,12 +5,13 @@ import { App, ConfigProvider } from 'antd'
 import enUS from 'antd/locale/en_US'
 import { i18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
-import { Integrations } from './Integrations'
+import { AppsSettings } from './AppsSettings'
+import { EmailProvidersSettings } from './integrations/EmailProvidersSettings'
 import { LicenseContext, UNKNOWN_LICENSE } from '../../contexts/licenseState'
 import type { Integration, Workspace } from '../../services/api/types'
 import { api } from '../../services/api/client'
 
-// Every form of Settings › Integrations, seen from the API client: what each one renders, and the
+// Every integration form of Settings › Email sending and Settings › Apps, seen from the API client: what each one renders, and the
 // exact body it posts. The client is the only thing mocked, so the services between the form and
 // the request (workspaceService, emailService, ses, lists, webhook status) all run for real.
 vi.mock('../../services/api/client', () => ({
@@ -19,6 +20,12 @@ vi.mock('../../services/api/client', () => ({
 // The DKIM panel of the SMTP form reads the workspace's keys and links to Settings › Domains; it
 // has its own test (SMTPDkimPanel.test.tsx).
 vi.mock('./integrations/SMTPDkimPanel', () => ({ SMTPDkimPanel: () => null }))
+// The Apps note links to Email sending: a plain anchor stands in for the router's Link.
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children }: { children: React.ReactNode }) => <a href="#">{children}</a>,
+  useLocation: ({ select }: { select: (location: { hash: string; state: Record<string, string> }) => unknown }) =>
+    select({ hash: '', state: {} })
+}))
 
 i18n.loadAndActivate({ locale: 'en', messages: {} })
 
@@ -101,7 +108,9 @@ const renderPage = (integrations: Integration[] = [], settings: Record<string, u
       <ConfigProvider locale={enUS}>
         <App>
           <LicenseContext.Provider value={{ ...UNKNOWN_LICENSE, entitlements: null }}>
-            <Integrations workspace={workspace} onSave={onSave} loading={false} isOwner={isOwner} />
+            {/* Both pages, as an operator moves between them: each card is edited on its own page. */}
+            <EmailProvidersSettings workspace={workspace} onSave={onSave} isOwner={isOwner} />
+            <AppsSettings workspace={workspace} onSave={onSave} loading={false} isOwner={isOwner} />
           </LicenseContext.Provider>
         </App>
       </ConfigProvider>
@@ -121,9 +130,15 @@ const posted = (path: string) =>
     .map(([, body]) => body as Record<string, unknown>)
 
 const openFromCatalogue = async (entry: string) => {
-  fireEvent.click((await screen.findAllByRole('button', { name: /Add integration/ }))[0])
-  const catalogue = await screen.findByRole('dialog', { name: 'Add integration' })
-  fireEvent.click(within(catalogue).getByRole('button', { name: new RegExp(`^${entry}`) }))
+  // Supabase and Zapier are connected from their row on Apps; an email provider is picked in the
+  // catalogue of Email sending.
+  if (entry === 'Supabase' || entry === 'Zapier') {
+    fireEvent.click(await screen.findByRole('button', { name: `Connect ${entry}` }))
+  } else {
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Add provider' }))[0])
+    const catalogue = await screen.findByRole('dialog', { name: 'Add provider' })
+    fireEvent.click(within(catalogue).getByRole('button', { name: new RegExp(`^${entry}`) }))
+  }
   await waitFor(() => expect(document.querySelector('[data-drawer-title]')).not.toBeNull())
 }
 
@@ -963,7 +978,8 @@ describe('Zapier', () => {
       renderPage()
       await openFromCatalogue('Zapier')
       type('Label', 'Sales')
-      fireEvent.click(screen.getByRole('button', { name: /Connect Zapier/ }))
+      // The drawer's own button: the Apps row behind it carries the same name.
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Connect Zapier/ }))
 
       expect(await screen.findByLabelText('API key token')).toHaveValue('tok_once')
       expect(posted('/api/workspaces.connectZapier')).toEqual([{ workspace_id: 'ws1', label: 'Sales' }])
@@ -987,7 +1003,7 @@ describe('Zapier', () => {
       fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
       fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }))
       await screen.findByRole('button', { name: 'Save' })
-      expect(screen.queryByRole('button', { name: /Connect Zapier/ })).toBeNull()
+      expect(within(screen.getByRole('dialog')).queryByRole('button', { name: /Connect Zapier/ })).toBeNull()
       type('Label', 'Sales')
       save()
 

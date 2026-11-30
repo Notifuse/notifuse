@@ -41,7 +41,7 @@ export function SendingCard({ workspace, canConfigure }: SendingCardProps) {
       to="/console/workspace/$workspaceId/settings/$section"
       params={{
         workspaceId: workspace.id,
-        section: 'integrations'
+        section: 'email-sending'
       }}
     >
       {t`Configure`}

@@ -175,7 +175,7 @@ describe('GetStartedChecklist', () => {
     expect(primaries()).toHaveLength(1)
     const primary = primaries()[0]
     expect(primary).toHaveTextContent('Connect an email provider')
-    expect(primary.closest('a')).toHaveAttribute('href', '/console/workspace/ws1/settings/integrations')
+    expect(primary.closest('a')).toHaveAttribute('href', '/console/workspace/ws1/settings/email-sending')
     expect(within(step('provider')).getByRole('img', { name: 'Next step' })).toBeInTheDocument()
   })
 
@@ -189,7 +189,7 @@ describe('GetStartedChecklist', () => {
     renderList({ workspace: workspaceOf({ integrations: [ses([{ email: 'hello@acme.com', is_default: true }])] }) })
     expect(await screen.findByText('2 of 6 done')).toBeInTheDocument()
     expect(primaries()).toHaveLength(1)
-    expect(primaries()[0]).toHaveTextContent('Open integrations')
+    expect(primaries()[0]).toHaveTextContent('Open email sending')
     expect(within(step('sender')).getByRole('img', { name: 'Next step' })).toBeInTheDocument()
   })
 

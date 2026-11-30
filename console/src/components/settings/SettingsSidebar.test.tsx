@@ -5,6 +5,7 @@ import {
   SettingsSidebar,
   SETTINGS_SECTIONS,
   SETTINGS_GROUPS,
+  LEGACY_SETTINGS_SECTIONS,
   SettingsSection
 } from './SettingsSidebar'
 
@@ -30,15 +31,17 @@ const renderSidebar = ({
 }
 
 describe('SETTINGS_GROUPS', () => {
-  it('names the Sending group as a section, not as a state in progress', () => {
-    expect(SETTINGS_GROUPS[1].title.id).toBe(generateMessageId('Sending', 'section'))
+  // "Integrations" is also the name of a page in older versions: the context keeps the group's
+  // translation apart from any other "Integrations".
+  it('names the Integrations group as a section', () => {
+    expect(SETTINGS_GROUPS[1].title.id).toBe(generateMessageId('Integrations', 'section'))
   })
 
   // Written out rather than derived: this list is what makes a settings URL valid.
   it('groups the sections, each once, in menu order', () => {
     expect(SETTINGS_GROUPS.map((group) => [...group.sections])).toEqual([
       ['general', 'team'],
-      ['integrations', 'domains', 'webhooks', 'smtp-bridge'],
+      ['email-sending', 'webhooks', 'smtp-bridge', 'apps'],
       ['custom-fields', 'blog', 'web-analytics'],
       ['ai-assistant', 'mcp'],
       ['audit-logs', 'data-retention', 'licence', 'danger-zone']
@@ -46,10 +49,10 @@ describe('SETTINGS_GROUPS', () => {
     expect(SETTINGS_SECTIONS).toEqual([
       'general',
       'team',
-      'integrations',
-      'domains',
+      'email-sending',
       'webhooks',
       'smtp-bridge',
+      'apps',
       'custom-fields',
       'blog',
       'web-analytics',
@@ -61,22 +64,34 @@ describe('SETTINGS_GROUPS', () => {
       'danger-zone'
     ])
   })
+
+  // The old URLs lead to a section that exists, and none shadows a current section.
+  it('sends Domains to the DKIM section of Email sending, and Integrations to Email sending', () => {
+    expect(LEGACY_SETTINGS_SECTIONS).toEqual({
+      domains: { section: 'email-sending', hash: 'dkim' },
+      integrations: { section: 'email-sending' }
+    })
+    for (const [old, target] of Object.entries(LEGACY_SETTINGS_SECTIONS)) {
+      expect(SETTINGS_SECTIONS).not.toContain(old)
+      expect(SETTINGS_SECTIONS).toContain(target.section)
+    }
+  })
 })
 
 describe('SettingsSidebar', () => {
-  it('groups the entries under Workspace, Sending, Content, AI and Security', () => {
+  it('groups the entries under Workspace, Integrations, Content, AI and Security', () => {
     renderSidebar()
-    for (const title of ['Workspace', 'Sending', 'Content', 'AI', 'Security']) {
+    for (const title of ['Workspace', 'Integrations', 'Content', 'AI', 'Security']) {
       expect(screen.getByText(title)).toBeInTheDocument()
     }
     const labels = screen.getAllByRole('button').map((button) => button.textContent)
     expect(labels).toEqual([
       'General',
       'Team & API keys',
-      'Integrations',
-      'Domains',
+      'Email sending',
       'Webhooks',
       'SMTP bridge',
+      'Apps',
       'Custom fields',
       'Blog',
       'Web analytics',
@@ -95,7 +110,7 @@ describe('SettingsSidebar', () => {
       'aria-current',
       'page'
     )
-    expect(screen.getByRole('button', { name: 'Integrations' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('button', { name: 'Email sending' })).not.toHaveAttribute('aria-current')
     expect(screen.getByRole('button', { name: 'Danger zone' }).className).toContain(
       'text-danger-fg'
     )
@@ -112,8 +127,10 @@ describe('SettingsSidebar', () => {
 
   it('reports the section of the entry that was clicked', () => {
     const onSectionChange = renderSidebar()
-    fireEvent.click(screen.getByText('Integrations'))
-    expect(onSectionChange).toHaveBeenCalledWith('integrations')
+    fireEvent.click(screen.getByText('Email sending'))
+    expect(onSectionChange).toHaveBeenCalledWith('email-sending')
+    fireEvent.click(screen.getByText('Apps'))
+    expect(onSectionChange).toHaveBeenLastCalledWith('apps')
     fireEvent.click(screen.getByText('Assistant'))
     expect(onSectionChange).toHaveBeenLastCalledWith('ai-assistant')
     fireEvent.click(screen.getByText('MCP'))

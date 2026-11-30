@@ -127,7 +127,7 @@ export function UpcomingSends({
                       {' · '}
                       <Link
                         to="/console/workspace/$workspaceId/settings/$section"
-                        params={{ workspaceId, section: 'integrations' }}
+                        params={{ workspaceId, section: 'email-sending' }}
                       >
                         {t`Configure`}
                       </Link>

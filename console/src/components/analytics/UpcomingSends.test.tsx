@@ -214,7 +214,7 @@ describe('UpcomingSends', () => {
     renderCard({ marketingReady: false, canConfigure: true })
 
     expect(await screen.findByText(/^Sending it needs an email provider/)).toBeInTheDocument()
-    expect(screen.getByText('Configure').closest('a')).toHaveAttribute('href', '/settings/integrations')
+    expect(screen.getByText('Configure').closest('a')).toHaveAttribute('href', '/settings/email-sending')
   })
 
   it('offers no configure link to a member who is not an owner', async () => {

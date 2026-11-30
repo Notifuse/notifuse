@@ -263,7 +263,7 @@ describe('InboundWebhooksTab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Set up an email provider' }))
     expect(state.navigate).toHaveBeenLastCalledWith({
       to: '/console/workspace/$workspaceId/settings/$section',
-      params: { workspaceId: 'ws1', section: 'integrations' }
+      params: { workspaceId: 'ws1', section: 'email-sending' }
     })
     second.unmount()
 

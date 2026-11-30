@@ -13,12 +13,13 @@ const renderCatalogue = () => {
       <IntegrationCatalogue open onClose={vi.fn()} onSelect={onSelect} />
     </I18nProvider>
   )
-  return { onSelect, catalogue: screen.getByRole('dialog', { name: 'Add integration' }) }
+  return { onSelect, catalogue: screen.getByRole('dialog', { name: 'Add provider' }) }
 }
 
 describe('IntegrationCatalogue', () => {
-  // The AI models and Firecrawl are added from Settings › AI › Assistant.
-  it('offers the email providers and the connected apps, and no AI model nor Firecrawl', () => {
+  // Supabase and Zapier are connected from Settings › Apps, the AI models and Firecrawl from
+  // Settings › AI › Assistant.
+  it('offers the email providers alone, under Add provider', () => {
     const { catalogue } = renderCatalogue()
 
     const keys = Array.from(catalogue.querySelectorAll('[data-catalogue-entry]')).map((entry) =>
@@ -31,20 +32,17 @@ describe('IntegrationCatalogue', () => {
       'email-postmark',
       'email-mailgun',
       'email-mailjet',
-      'email-sendgrid',
-      'supabase',
-      'zapier'
+      'email-sendgrid'
     ])
-    expect(within(catalogue).queryByText('AI assistant')).toBeNull()
-    for (const name of [/^Anthropic/, /^OpenAI/, /^Google Gemini/, /^Firecrawl/]) {
+    for (const name of [/^Supabase/, /^Zapier/, /^Anthropic/, /^OpenAI/, /^Google Gemini/, /^Firecrawl/]) {
       expect(within(catalogue).queryByRole('button', { name })).toBeNull()
     }
   })
 
-  it('reports the entry picked', () => {
+  it('reports the provider picked', () => {
     const { catalogue, onSelect } = renderCatalogue()
 
-    fireEvent.click(within(catalogue).getByRole('button', { name: /^Zapier/ }))
-    expect(onSelect).toHaveBeenCalledWith({ type: 'zapier' })
+    fireEvent.click(within(catalogue).getByRole('button', { name: /^Postmark/ }))
+    expect(onSelect).toHaveBeenCalledWith({ type: 'email', kind: 'postmark' })
   })
 })

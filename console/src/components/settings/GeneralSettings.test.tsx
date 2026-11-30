@@ -186,53 +186,26 @@ describe('GeneralSettings', () => {
   })
 })
 
-describe('GeneralSettings email tracking', () => {
+describe('GeneralSettings and email tracking', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
-  const sentSettings = (): Record<string, unknown> =>
-    JSON.parse(JSON.stringify(vi.mocked(workspaceService.update).mock.calls[0][0].settings))
+  // Email tracking is set in Settings › Email sending now. General sends the whole settings
+  // object back, so a save here must carry the stored policy untouched, not reset it.
+  it('shows no tracking setting, and saves the stored tracking policy as it is', async () => {
+    const tracking = { opens_enabled: false, clicks_enabled: true, unknown_consent: 'no_track' }
+    renderComponent(true, makeWorkspace({ email_tracking_enabled: true, email_tracking: tracking }))
 
-  it('saves opens and clicks separately with the unknown-consent choice', async () => {
-    renderComponent(
-      true,
-      makeWorkspace({
-        email_tracking_enabled: true,
-        email_tracking: { opens_enabled: true, clicks_enabled: true, unknown_consent: 'track' }
-      })
-    )
-
-    fireEvent.click(screen.getByLabelText('Opens'))
-    fireEvent.click(screen.getByLabelText("Don't track"))
+    expect(screen.queryByLabelText('Opens')).toBeNull()
+    expect(screen.queryByLabelText('Clicks')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Renamed' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(workspaceService.update).toHaveBeenCalled())
-    expect(sentSettings().email_tracking).toEqual({
-      opens_enabled: false,
-      clicks_enabled: true,
-      unknown_consent: 'no_track'
-    })
-    expect(sentSettings().email_tracking_enabled).toBe(true)
-  })
-
-  it('reads a workspace saved with the single switch as both on, unknown tracked', async () => {
-    renderComponent(true, makeWorkspace({ email_tracking_enabled: true }))
-
-    expect(screen.getByLabelText('Opens')).toBeChecked()
-    expect(screen.getByLabelText('Clicks')).toBeChecked()
-    expect(screen.getByLabelText(/^Track$/i)).toBeChecked()
-  })
-
-  it('turns the single switch off when neither is tracked', async () => {
-    renderComponent(true, makeWorkspace({ email_tracking_enabled: true }))
-
-    fireEvent.click(screen.getByLabelText('Opens'))
-    fireEvent.click(screen.getByLabelText('Clicks'))
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-
-    await waitFor(() => expect(workspaceService.update).toHaveBeenCalled())
-    expect(sentSettings().email_tracking_enabled).toBe(false)
+    const sent = JSON.parse(JSON.stringify(vi.mocked(workspaceService.update).mock.calls[0][0].settings))
+    expect(sent.email_tracking).toEqual(tracking)
+    expect(sent.email_tracking_enabled).toBe(true)
   })
 })
 
@@ -249,11 +222,11 @@ describe('GeneralSettings rows', () => {
     return screen.findByLabelText('Logo URL')
   }
 
-  it('puts the settings in four panels', () => {
+  it('puts the settings in three panels', () => {
     renderComponent(true)
 
     const titles = Array.from(document.querySelectorAll('[data-panel-head] h3')).map((h) => h.textContent)
-    expect(titles).toEqual(['Workspace', 'Language & timezone', 'Email tracking', 'Custom domain'])
+    expect(titles).toEqual(['Workspace', 'Language & timezone', 'Custom domain'])
   })
 
   it('keeps the logo when saving without opening Replace', async () => {
@@ -323,15 +296,6 @@ describe('GeneralSettings rows', () => {
     expect(sentSettings().default_language).toBe('en')
   })
 
-  it('keeps the long consent text in the tooltip of its label', async () => {
-    renderComponent(true)
-
-    expect(screen.queryByText(/Italian Garante/)).toBeNull()
-    fireEvent.mouseEnter(screen.getByLabelText('About consent'))
-
-    expect(await screen.findByText(/Italian Garante/)).toBeInTheDocument()
-  })
-
   it('writes the DNS record for the domain typed', async () => {
     renderComponent(true)
 
@@ -359,7 +323,7 @@ describe('GeneralSettings rows', () => {
     const languages = screen.getByText('Supported languages').closest('[data-settings-row]') as HTMLElement
     expect(languages.textContent).toContain('English')
     expect(languages.textContent).toContain('French')
-    expect(screen.getAllByText('On')).toHaveLength(2)
+    expect(screen.queryByText('Opens')).toBeNull()
     expect(screen.getByText('Default (API endpoint)')).toBeInTheDocument()
   })
 })

@@ -97,6 +97,24 @@ describe('SaveBar', () => {
     expect(onSave).toHaveBeenCalledTimes(1)
   })
 
+  // A drawer or a modal over the page has its own form: Cmd+S typed there must not save the page.
+  it('leaves Cmd/Ctrl+S to a drawer or a modal open over the page', () => {
+    const { onSave } = renderBar()
+    for (const className of ['ant-drawer', 'ant-modal']) {
+      const overlay = document.createElement('div')
+      overlay.className = className
+      const input = document.createElement('input')
+      overlay.appendChild(input)
+      document.body.appendChild(overlay)
+      fireEvent.keyDown(input, { key: 's', metaKey: true })
+      overlay.remove()
+    }
+    expect(onSave).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(document.body, { key: 's', metaKey: true })
+    expect(onSave).toHaveBeenCalledTimes(1)
+  })
+
   it('releases the shortcut and the leave guard while the save is in flight', () => {
     // A second Cmd+S mid-request would submit the form twice.
     const { onSave } = renderBar({ saving: true })

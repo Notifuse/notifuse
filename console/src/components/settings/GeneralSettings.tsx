@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Form, Input, Select, App, Switch, Segmented, Tooltip } from 'antd'
-import { Info } from 'lucide-react'
+import { Form, Input, Select, App } from 'antd'
 import { useLingui } from '@lingui/react/macro'
 import { Workspace } from '../../services/api/types'
 import { workspaceService } from '../../services/api/workspace'
@@ -13,8 +12,6 @@ import { SettingsRow, SettingsRows } from './SettingsRow'
 import { KeyValueList, Mono, Panel, Pill } from '../layout'
 import { WorkspaceBadge } from '../../layouts/app-shell/WorkspaceSwitcher'
 import { WORKSPACE_NAME_MAX_LENGTH } from '../../constants/limits'
-import { getEmailTrackingPolicy, TRACKING_DOCS_URL } from '../../lib/emailTracking'
-import type { UnknownTrackingConsent } from '../../services/api/workspace'
 
 interface GeneralSettingsProps {
   workspace: Workspace | null
@@ -27,9 +24,6 @@ interface GeneralSettingsFormValues {
   website_url?: string
   logo_url?: string
   timezone: string
-  opens_tracking_enabled: boolean
-  clicks_tracking_enabled: boolean
-  unknown_consent: UnknownTrackingConsent
   custom_endpoint_url?: string
   languages?: string[]
   default_language?: string
@@ -41,15 +35,11 @@ interface GeneralSettingsFormValues {
  * loaded".
  */
 function toFormValues(workspace: Workspace | null): GeneralSettingsFormValues {
-  const tracking = getEmailTrackingPolicy(workspace?.settings)
   return {
     name: workspace?.name || '',
     website_url: workspace?.settings.website_url || '',
     logo_url: workspace?.settings.logo_url || '',
     timezone: workspace?.settings.timezone || 'UTC',
-    opens_tracking_enabled: tracking.opens_enabled,
-    clicks_tracking_enabled: tracking.clicks_enabled,
-    unknown_consent: tracking.unknown_consent,
     custom_endpoint_url: workspace?.settings.custom_endpoint_url || '',
     languages: workspace?.settings.languages || ['en'],
     default_language: workspace?.settings.default_language || 'en'
@@ -106,13 +96,6 @@ export function GeneralSettings({ workspace, onWorkspaceUpdate, isOwner }: Gener
           logo_url: (values.logo_url as string | null | undefined) || null,
           cover_url: workspace?.settings.cover_url || null,
           timezone: values.timezone,
-          // The single switch stays in step for readers that only know it.
-          email_tracking_enabled: values.opens_tracking_enabled || values.clicks_tracking_enabled,
-          email_tracking: {
-            opens_enabled: values.opens_tracking_enabled,
-            clicks_enabled: values.clicks_tracking_enabled,
-            unknown_consent: values.unknown_consent
-          },
           // Emptied means emptied. workspaces.update keeps every setting its body leaves
           // out, and undefined is dropped by JSON.stringify — so sending it restored the
           // very domain the operator was migrating off. An empty string is a value the
@@ -145,7 +128,6 @@ export function GeneralSettings({ workspace, onWorkspaceUpdate, isOwner }: Gener
     setFormTouched(true)
   }
 
-  const trackingPolicy = getEmailTrackingPolicy(workspace?.settings)
   const storedDomain = workspace?.settings.custom_endpoint_url || ''
   const watchedLanguages = Form.useWatch('languages', form)
   const watchedDomain = Form.useWatch('custom_endpoint_url', form)
@@ -154,27 +136,8 @@ export function GeneralSettings({ workspace, onWorkspaceUpdate, isOwner }: Gener
   const header = (
     <SettingsSectionHeader
       title={t`General`}
-      description={t`Workspace identity, languages and email tracking`}
+      description={t`Workspace identity, languages and custom domain`}
     />
-  )
-
-  const consentLabel = (
-    <span className="inline-flex items-center gap-1">
-      {t`Contacts without recorded consent`}
-      <Tooltip
-        title={t`A contact's own consent always wins. This choice applies to contacts whose consent to open and click tracking is not recorded. Some regulators, such as the Italian Garante and the French CNIL, expect tracking to require consent.`}
-      >
-        <Info size={13} aria-label={t`About consent`} className="text-ink-3" />
-      </Tooltip>
-    </span>
-  )
-  const consentHelp = (
-    <>
-      {t`A contact's own consent always wins.`}{' '}
-      <a href={TRACKING_DOCS_URL} target="_blank" rel="noopener noreferrer">
-        {t`Learn more`}
-      </a>
-    </>
   )
 
   const websiteHelp = t`Linked from the notification center and available to templates; also used to find your logo`
@@ -212,7 +175,6 @@ export function GeneralSettings({ workspace, onWorkspaceUpdate, isOwner }: Gener
     </div>
   )
 
-  const onOff = (enabled: boolean) => (enabled ? t`On` : t`Off`)
   const readValue = (value: ReactNode) => <div className="text-sm text-ink">{value}</div>
 
   if (!isOwner) {
@@ -271,27 +233,6 @@ export function GeneralSettings({ workspace, onWorkspaceUpdate, isOwner }: Gener
               help={t`For contacts without a known language`}
             >
               {readValue(languageLabel(settings?.default_language || 'en'))}
-            </SettingsRow>
-          </SettingsRows>
-        </Panel>
-        <Panel title={t`Email tracking`}>
-          <SettingsRows>
-            <SettingsRow
-              label={t`Opens`}
-              help={t`An invisible image in each email records when it is opened`}
-            >
-              {readValue(onOff(trackingPolicy.opens_enabled))}
-            </SettingsRow>
-            <SettingsRow
-              label={t`Clicks`}
-              help={t`Links go through a redirect that records each click`}
-            >
-              {readValue(onOff(trackingPolicy.clicks_enabled))}
-            </SettingsRow>
-            <SettingsRow label={consentLabel} help={consentHelp}>
-              {readValue(
-                trackingPolicy.unknown_consent === 'no_track' ? t`Not tracked` : t`Tracked`
-              )}
             </SettingsRow>
           </SettingsRows>
         </Panel>
@@ -414,41 +355,6 @@ export function GeneralSettings({ workspace, onWorkspaceUpdate, isOwner }: Gener
                     )}
                     showSearch
                     optionFilterProp="label"
-                  />
-                </Form.Item>
-              </SettingsRow>
-            </SettingsRows>
-          </Panel>
-
-          <Panel title={t`Email tracking`}>
-            <SettingsRows>
-              <SettingsRow
-                label={t`Opens`}
-                help={t`An invisible image in each email records when it is opened`}
-                htmlFor="opens_tracking_enabled"
-              >
-                <Form.Item name="opens_tracking_enabled" valuePropName="checked">
-                  <Switch />
-                </Form.Item>
-              </SettingsRow>
-
-              <SettingsRow
-                label={t`Clicks`}
-                help={t`Links go through a redirect that records each click`}
-                htmlFor="clicks_tracking_enabled"
-              >
-                <Form.Item name="clicks_tracking_enabled" valuePropName="checked">
-                  <Switch />
-                </Form.Item>
-              </SettingsRow>
-
-              <SettingsRow label={consentLabel} help={consentHelp}>
-                <Form.Item name="unknown_consent">
-                  <Segmented
-                    options={[
-                      { label: t`Track`, value: 'track' },
-                      { label: t`Don't track`, value: 'no_track' }
-                    ]}
                   />
                 </Form.Item>
               </SettingsRow>

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { MessageDescriptor } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
-import { BadgeCheck, Blocks, BookOpen, Braces, ChartLine, Globe, Hourglass, Mail, Plug, ScrollText, ShieldAlert, SlidersHorizontal, Sparkles, Users, Webhook } from 'lucide-react'
+import { BadgeCheck, Blocks, BookOpen, Braces, ChartLine, Hourglass, Mail, Plug, ScrollText, Send, ShieldAlert, SlidersHorizontal, Sparkles, Users, Webhook } from 'lucide-react'
 import { RailItem, RailSection } from '../layout'
 
 /**
@@ -12,7 +12,7 @@ import { RailItem, RailSection } from '../layout'
  */
 export const SETTINGS_GROUPS = [
   { title: msg`Workspace`, sections: ['general', 'team'] },
-  { title: msg({ message: 'Sending', context: 'section' }), sections: ['integrations', 'domains', 'webhooks', 'smtp-bridge'] },
+  { title: msg({ message: 'Integrations', context: 'section' }), sections: ['email-sending', 'webhooks', 'smtp-bridge', 'apps'] },
   { title: msg`Content`, sections: ['custom-fields', 'blog', 'web-analytics'] },
   { title: msg`AI`, sections: ['ai-assistant', 'mcp'] },
   // Licence is deployment-wide rather than workspace-wide, and rendered only for a root user —
@@ -27,6 +27,18 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = SETTINGS_GROUPS.fla
   (group) => group.sections
 )
 
+/**
+ * Sections that moved, and where their old URL now leads: bookmarks, the docs of earlier versions
+ * and links in emails keep working. Domains became the DKIM section of Email sending. Integrations
+ * leads to Email sending too: its links and bookmarks were almost all about an email provider, and
+ * Apps (Supabase, Zapier) is new.
+ */
+// eslint-disable-next-line react-refresh/only-export-components -- read by the settings page, which redirects the old URLs
+export const LEGACY_SETTINGS_SECTIONS: Readonly<Record<string, { section: SettingsSection; hash?: string }>> = {
+  domains: { section: 'email-sending', hash: 'dkim' },
+  integrations: { section: 'email-sending' }
+}
+
 /** The section `/settings` and an unknown section open. */
 export const DEFAULT_SETTINGS_SECTION: SettingsSection = 'general'
 
@@ -35,10 +47,10 @@ const ICON_SIZE = 15
 const ICONS: Record<SettingsSection, ReactNode> = {
   general: <SlidersHorizontal size={ICON_SIZE} />,
   team: <Users size={ICON_SIZE} />,
-  integrations: <Blocks size={ICON_SIZE} />,
-  domains: <Globe size={ICON_SIZE} />,
+  'email-sending': <Send size={ICON_SIZE} />,
   webhooks: <Webhook size={ICON_SIZE} />,
   'smtp-bridge': <Mail size={ICON_SIZE} />,
+  apps: <Blocks size={ICON_SIZE} />,
   'custom-fields': <Braces size={ICON_SIZE} />,
   blog: <BookOpen size={ICON_SIZE} />,
   'web-analytics': <ChartLine size={ICON_SIZE} />,
@@ -53,10 +65,10 @@ const ICONS: Record<SettingsSection, ReactNode> = {
 const LABELS: Record<SettingsSection, MessageDescriptor> = {
   general: msg`General`,
   team: msg`Team & API keys`,
-  integrations: msg`Integrations`,
-  domains: msg`Domains`,
+  'email-sending': msg`Email sending`,
   webhooks: msg`Webhooks`,
   'smtp-bridge': msg`SMTP bridge`,
+  apps: msg`Apps`,
   'custom-fields': msg`Custom fields`,
   blog: msg`Blog`,
   'web-analytics': msg`Web analytics`,

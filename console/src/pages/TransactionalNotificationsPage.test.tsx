@@ -467,7 +467,7 @@ describe('TransactionalNotificationsPage list', () => {
     state.settings = { timezone: 'Europe/Paris' }
     renderPage()
     expect(await screen.findByText(/No transactional email provider/)).toBeInTheDocument()
-    expect(screen.getByText('Open integrations')).toBeInTheDocument()
+    expect(screen.getByText('Open email sending')).toBeInTheDocument()
   })
 
   it('searches by name and by ID, and clears the search', async () => {

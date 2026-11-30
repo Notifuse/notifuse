@@ -69,6 +69,8 @@ export function SaveBar({
   useEffect(() => {
     if (!canSave) return
     const onKeyDown = (event: KeyboardEvent) => {
+      // A drawer or a modal over the page has its own form: the shortcut is not this bar's there.
+      if (event.target instanceof Element && event.target.closest('.ant-drawer, .ant-modal')) return
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
         event.preventDefault()
         onSaveRef.current()

@@ -192,7 +192,7 @@ function Dashboard({ workspaceId }: { workspaceId: string }) {
             ) : !marketingReady && isOwner ? (
               <ButtonLink
                 to="/console/workspace/$workspaceId/settings/$section"
-                params={{ workspaceId, section: 'integrations' }}
+                params={{ workspaceId, section: 'email-sending' }}
               >
                 {t`Connect an email provider`}
               </ButtonLink>

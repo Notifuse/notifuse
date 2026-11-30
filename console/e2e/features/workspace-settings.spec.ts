@@ -36,12 +36,19 @@ test.describe('Workspace Settings Feature', () => {
         .click()
       await expect(page).toHaveURL(/settings\/general/)
 
-      // Click on Integrations
+      // Click on Email sending
       await page
         .getByRole('navigation', { name: 'Settings' })
-        .getByRole('button', { name: 'Integrations', exact: true })
+        .getByRole('button', { name: 'Email sending', exact: true })
         .click()
-      await expect(page).toHaveURL(/settings\/integrations/)
+      await expect(page).toHaveURL(/settings\/email-sending/)
+
+      // Click on Apps
+      await page
+        .getByRole('navigation', { name: 'Settings' })
+        .getByRole('button', { name: 'Apps', exact: true })
+        .click()
+      await expect(page).toHaveURL(/settings\/apps/)
 
       // Click on Custom Fields
       await page
@@ -187,16 +194,60 @@ test.describe('Workspace Settings Feature', () => {
     })
   })
 
-  test.describe('Integrations Settings', () => {
-    test('loads integrations settings page', async ({ authenticatedPageWithData }) => {
+  test.describe('Email sending Settings', () => {
+    test('shows Who sends what, Providers, DKIM and Email tracking', async ({ authenticatedPageWithData }) => {
+      const page = authenticatedPageWithData
+
+      await page.goto(`/console/workspace/${WORKSPACE_ID}/settings/email-sending`)
+      await waitForLoading(page)
+
+      const content = page.locator('[data-rail-content]')
+      await expect(content.getByRole('heading', { name: 'Email sending', exact: true })).toBeVisible()
+      // A title's name starts with its text: DKIM and Email tracking carry the label of their tooltip.
+      for (const section of ['Who sends what', 'Providers', 'DKIM', 'Email tracking']) {
+        await expect(content.getByRole('heading', { level: 2, name: new RegExp(`^${section}`) })).toBeVisible()
+      }
+    })
+
+    test('no longer shows email tracking in General', async ({ authenticatedPageWithData }) => {
+      const page = authenticatedPageWithData
+
+      await page.goto(`/console/workspace/${WORKSPACE_ID}/settings/general`)
+      await waitForLoading(page)
+
+      const content = page.locator('[data-rail-content]')
+      await expect(content.getByRole('heading', { name: 'Custom domain', exact: true })).toBeVisible()
+      await expect(content.getByText('Opens', { exact: true })).toHaveCount(0)
+    })
+
+    // Bookmarks and the docs of earlier versions still name the old sections.
+    test('sends the old Domains URL to the DKIM section', async ({ authenticatedPageWithData }) => {
+      const page = authenticatedPageWithData
+
+      await page.goto(`/console/workspace/${WORKSPACE_ID}/settings/domains`)
+      await waitForLoading(page)
+
+      await expect(page).toHaveURL(/settings\/email-sending#dkim$/)
+      await expect(page.locator('section#dkim')).toBeInViewport()
+    })
+
+    test('sends the old Integrations URL to Email sending', async ({ authenticatedPageWithData }) => {
       const page = authenticatedPageWithData
 
       await page.goto(`/console/workspace/${WORKSPACE_ID}/settings/integrations`)
       await waitForLoading(page)
 
-      // Page should load
-      await expect(page.locator('body')).toBeVisible()
-      await expect(page).toHaveURL(/settings\/integrations/)
+      await expect(page).toHaveURL(/settings\/email-sending$/)
+    })
+
+    test('points from Apps to Email sending for the email providers', async ({ authenticatedPageWithData }) => {
+      const page = authenticatedPageWithData
+
+      await page.goto(`/console/workspace/${WORKSPACE_ID}/settings/apps`)
+      await waitForLoading(page)
+
+      await page.locator('[data-rail-content]').getByRole('link', { name: 'Email sending' }).click()
+      await expect(page).toHaveURL(/settings\/email-sending/)
     })
   })
 
@@ -319,8 +370,9 @@ test.describe('Workspace Settings Feature', () => {
         settingsSidebar.getByRole('button', { name: 'Team & API keys', exact: true })
       ).toBeVisible()
       await expect(
-        settingsSidebar.getByRole('button', { name: 'Integrations', exact: true })
+        settingsSidebar.getByRole('button', { name: 'Email sending', exact: true })
       ).toBeVisible()
+      await expect(settingsSidebar.getByRole('button', { name: 'Apps', exact: true })).toBeVisible()
       await expect(settingsSidebar.getByRole('button', { name: 'Blog', exact: true })).toBeVisible()
       await expect(
         settingsSidebar.getByRole('button', { name: 'Custom fields', exact: true })
