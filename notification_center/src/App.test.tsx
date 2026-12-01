@@ -5,6 +5,9 @@ import App from './App'
 import * as notificationCenterApi from './api/notification_center'
 import { mockURLSearchParams, testData } from './test/utils'
 
+// The list's row in the list of subscriptions, below any confirmation card
+const listRow = (listId: string) => document.querySelector(`[data-list-id="${listId}"]`)
+
 // Mock the API module
 vi.mock('./api/notification_center', () => ({
   getContactPreferences: vi.fn().mockResolvedValue({
@@ -135,7 +138,6 @@ describe('Notification Center App', () => {
         const prompt = await screen.findByTestId('confirm-unsubscribe')
         expect(within(prompt).getByText('Newsletter')).toBeInTheDocument()
         expect(within(prompt).getByText(/stop receiving emails from this list/i)).toBeInTheDocument()
-        // Named after the list: the list's row has an "Unsubscribe" button too
         expect(
           within(prompt).getByRole('button', { name: 'Unsubscribe: Newsletter' })
         ).toBeInTheDocument()
@@ -147,6 +149,47 @@ describe('Notification Center App', () => {
       } finally {
         vi.useRealTimers()
       }
+    })
+
+    // The card asks the question: the list's row, with its own button, would ask it a
+    // second time
+    it('shows the linked list only in the card, and the other lists below it', async () => {
+      const activeOn = (listId: string, listName: string) => ({
+        email: testData.contact.email,
+        list_id: listId,
+        list_name: listName,
+        status: 'active',
+        created_at: '2024-01-01T00:00:00Z',
+        updated_at: '2024-01-01T00:00:00Z',
+      })
+      vi.mocked(notificationCenterApi.getContactPreferences).mockResolvedValueOnce({
+        contact: testData.contact,
+        public_lists: [
+          { id: 'newsletter', name: 'Newsletter' },
+          { id: 'promotions', name: 'Promotions' },
+        ],
+        contact_lists: [activeOn('newsletter', 'Newsletter'), activeOn('promotions', 'Promotions')],
+      })
+      render(<App />)
+
+      const prompt = await screen.findByTestId('confirm-unsubscribe')
+      expect(screen.getAllByText('Newsletter')).toHaveLength(1)
+      expect(prompt).toContainElement(screen.getByText('Newsletter'))
+      expect(listRow('newsletter')).toBeNull()
+      expect(listRow('promotions')).not.toBeNull()
+      const rowButtons = screen
+        .getAllByRole('button', { name: /unsubscribe/i })
+        .filter((button) => !prompt.contains(button))
+      expect(rowButtons).toHaveLength(1)
+      expect(listRow('promotions')).toContainElement(rowButtons[0])
+    })
+
+    it('shows no empty list message while the only list is in the card', async () => {
+      render(<App />)
+
+      await screen.findByTestId('confirm-unsubscribe')
+      expect(listRow('newsletter')).toBeNull()
+      expect(screen.queryByText(/no subscriptions settings available/i)).not.toBeInTheDocument()
     })
 
     it('unsubscribes when the visitor confirms', async () => {
@@ -169,8 +212,10 @@ describe('Notification Center App', () => {
       const banner = screen.getByText(/unsubscribed from newsletter/i).closest('[role="status"]')
       expect(banner).not.toBeNull()
       expect(banner).toHaveFocus()
-      // The list's own row reflects the unsubscribe
-      expect(screen.getByRole('button', { name: /^subscribe$/i })).toBeInTheDocument()
+      // The list's row comes back below, unsubscribed
+      expect(listRow('newsletter')).toContainElement(
+        screen.getByRole('button', { name: /^subscribe$/i })
+      )
       expect(screen.queryByRole('button', { name: /^unsubscribe$/i })).not.toBeInTheDocument()
     })
 
@@ -227,6 +272,8 @@ describe('Notification Center App', () => {
       expect(await screen.findByText(/failed to unsubscribe/i)).toBeInTheDocument()
       expect(screen.getByText(/failed to unsubscribe/i).closest('[role="alert"]')).not.toBeNull()
       expect(screen.getByTestId('confirm-unsubscribe')).toBeInTheDocument()
+      // The card is still where to try again
+      expect(listRow('newsletter')).toBeNull()
     })
 
     it('tells a contact who already unsubscribed, instead of asking again', async () => {
@@ -288,6 +335,7 @@ describe('Notification Center App', () => {
       const prompt = await screen.findByTestId('confirm-unsubscribe')
       expect(within(prompt).getByText('Newsletter')).toBeInTheDocument()
       expect(screen.queryByText(/already unsubscribed/i)).not.toBeInTheDocument()
+      expect(listRow('newsletter')).toBeNull()
 
       await user.click(within(prompt).getByRole('button', { name: /unsubscribe/i }))
 
@@ -298,7 +346,7 @@ describe('Notification Center App', () => {
     })
 
     // Marketing emails reach a contact whose double opt-in is still pending, so the header
-    // link must let them out too: the row's own button would subscribe them instead
+    // link must let them out too
     it('asks a contact whose subscription is still pending, and unsubscribes on confirm', async () => {
       const user = userEvent.setup()
       vi.mocked(notificationCenterApi.getContactPreferences).mockResolvedValueOnce({
@@ -319,6 +367,9 @@ describe('Notification Center App', () => {
 
       const prompt = await screen.findByTestId('confirm-unsubscribe')
       expect(within(prompt).getByText('Newsletter')).toBeInTheDocument()
+      // No row offering to subscribe them beside a card asking them to leave
+      expect(listRow('newsletter')).toBeNull()
+      expect(screen.queryByRole('button', { name: /^subscribe$/i })).not.toBeInTheDocument()
 
       await user.click(within(prompt).getByRole('button', { name: /unsubscribe/i }))
 
@@ -353,66 +404,6 @@ describe('Notification Center App', () => {
         expect.objectContaining({ lids: ['vipcustomers'] })
       )
       expect(await screen.findByText(/unsubscribed successfully/i)).toBeInTheDocument()
-    })
-
-    it("dismisses the prompt when the visitor uses the list's own toggle instead", async () => {
-      const user = userEvent.setup()
-      render(<App />)
-
-      const prompt = await screen.findByTestId('confirm-unsubscribe')
-      const rowToggle = screen
-        .getAllByRole('button', { name: /unsubscribe/i })
-        .find((button) => !prompt.contains(button))
-      expect(rowToggle).toBeDefined()
-      await user.click(rowToggle!)
-
-      await waitFor(() => {
-        expect(notificationCenterApi.unsubscribeOneClick).toHaveBeenCalledTimes(1)
-      })
-      expect(screen.queryByTestId('confirm-unsubscribe')).not.toBeInTheDocument()
-
-      // Re-subscribing from the row must not bring the confirmation back
-      await user.click(await screen.findByRole('button', { name: /^subscribe$/i }))
-      await waitFor(() => {
-        expect(notificationCenterApi.subscribeToLists).toHaveBeenCalledTimes(1)
-      })
-      expect(screen.queryByTestId('confirm-unsubscribe')).not.toBeInTheDocument()
-    })
-
-    it("keeps the prompt when the list's own Unsubscribe fails", async () => {
-      const user = userEvent.setup()
-      vi.mocked(notificationCenterApi.unsubscribeOneClick).mockRejectedValueOnce(new Error('boom'))
-      render(<App />)
-
-      const prompt = await screen.findByTestId('confirm-unsubscribe')
-      const rowToggle = screen
-        .getAllByRole('button', { name: /unsubscribe/i })
-        .find((button) => !prompt.contains(button))
-      await user.click(rowToggle!)
-
-      expect(await screen.findByText(/failed to unsubscribe/i)).toBeInTheDocument()
-      expect(screen.getByTestId('confirm-unsubscribe')).toBeInTheDocument()
-    })
-
-    // A pending contact, or one not on the list, can choose the row's Subscribe instead:
-    // the question about leaving the list is then answered
-    it("dismisses the prompt when the visitor subscribes from the list's row instead", async () => {
-      const user = userEvent.setup()
-      vi.mocked(notificationCenterApi.getContactPreferences).mockResolvedValueOnce({
-        contact: testData.contact,
-        public_lists: [{ id: 'newsletter', name: 'Newsletter' }],
-        contact_lists: [],
-      })
-      render(<App />)
-
-      await screen.findByTestId('confirm-unsubscribe')
-      await user.click(screen.getByRole('button', { name: /^subscribe$/i }))
-
-      await waitFor(() => {
-        expect(screen.queryByTestId('confirm-unsubscribe')).not.toBeInTheDocument()
-      })
-      expect(notificationCenterApi.subscribeToLists).toHaveBeenCalledTimes(1)
-      expect(notificationCenterApi.unsubscribeOneClick).not.toHaveBeenCalled()
     })
   })
 
@@ -1152,6 +1143,42 @@ describe('Notification Center App', () => {
       }
     })
 
+    // The card asks the question: the list's row, whose Subscribe button sends the same
+    // request, would ask it a second time
+    it('shows the pending list only in the card, and the other lists below it', async () => {
+      vi.mocked(notificationCenterApi.getContactPreferences).mockResolvedValueOnce(
+        preferences(
+          [newsletter, { id: 'promotions', name: 'Promotions' }],
+          [
+            contactRow('newsletter', 'Newsletter', 'pending'),
+            contactRow('promotions', 'Promotions', 'active'),
+          ]
+        )
+      )
+      render(<App />)
+
+      const prompt = await screen.findByTestId('confirm-subscription')
+      expect(screen.getAllByText('Newsletter')).toHaveLength(1)
+      expect(prompt).toContainElement(screen.getByText('Newsletter'))
+      expect(listRow('newsletter')).toBeNull()
+      expect(screen.queryByText('pending')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /^subscribe$/i })).not.toBeInTheDocument()
+      expect(listRow('promotions')).toContainElement(
+        screen.getByRole('button', { name: /^unsubscribe$/i })
+      )
+    })
+
+    it('shows no empty list message while the only list is in the card', async () => {
+      vi.mocked(notificationCenterApi.getContactPreferences).mockResolvedValueOnce(
+        preferences([newsletter], [contactRow('newsletter', 'Newsletter', 'pending')])
+      )
+      render(<App />)
+
+      await screen.findByTestId('confirm-subscription')
+      expect(listRow('newsletter')).toBeNull()
+      expect(screen.queryByText(/no subscriptions settings available/i)).not.toBeInTheDocument()
+    })
+
     it('confirms when the visitor clicks, then shows the list as subscribed', async () => {
       const user = userEvent.setup()
       vi.mocked(notificationCenterApi.getContactPreferences)
@@ -1160,6 +1187,7 @@ describe('Notification Center App', () => {
       render(<App />)
 
       const prompt = await screen.findByTestId('confirm-subscription')
+      expect(listRow('newsletter')).toBeNull()
       await user.click(within(prompt).getByRole('button', { name: /confirm subscription/i }))
 
       expect(notificationCenterApi.subscribeToLists).toHaveBeenCalledTimes(1)
@@ -1178,8 +1206,10 @@ describe('Notification Center App', () => {
       expect(banner).not.toBeNull()
       expect(banner).toHaveFocus()
       expect(screen.queryByTestId('confirm-subscription')).not.toBeInTheDocument()
-      // The list's own row reflects the confirmation
-      expect(screen.getByRole('button', { name: /^unsubscribe$/i })).toBeInTheDocument()
+      // The list's row comes back below, subscribed
+      expect(listRow('newsletter')).toContainElement(
+        screen.getByRole('button', { name: /^unsubscribe$/i })
+      )
     })
 
     // The server answers success when it leaves the contact as they were, for example a
@@ -1199,7 +1229,9 @@ describe('Notification Center App', () => {
       expect(alert).toHaveFocus()
       expect(screen.queryByTestId('confirm-subscription')).not.toBeInTheDocument()
       expect(screen.queryByText(/subscription confirmed successfully/i)).not.toBeInTheDocument()
-      expect(screen.getByRole('button', { name: /^subscribe$/i })).toBeInTheDocument()
+      expect(listRow('newsletter')).toContainElement(
+        screen.getByRole('button', { name: /^subscribe$/i })
+      )
       expect(screen.queryByRole('button', { name: /^unsubscribe$/i })).not.toBeInTheDocument()
     })
 
@@ -1216,6 +1248,8 @@ describe('Notification Center App', () => {
 
       expect(await screen.findByText(/failed to confirm subscription/i)).toBeInTheDocument()
       expect(screen.getByTestId('confirm-subscription')).toBeInTheDocument()
+      // The card is still where to try again
+      expect(listRow('newsletter')).toBeNull()
       expect(notificationCenterApi.getContactPreferences).toHaveBeenCalledTimes(1)
     })
 
@@ -1268,6 +1302,8 @@ describe('Notification Center App', () => {
 
       expect(await screen.findByText(/failed to confirm subscription/i)).toBeInTheDocument()
       expect(screen.getByTestId('confirm-subscription')).toBeInTheDocument()
+      // The card is still where to try again
+      expect(listRow('newsletter')).toBeNull()
       expect(notificationCenterApi.getContactPreferences).toHaveBeenCalledTimes(1)
     })
 
@@ -1282,6 +1318,7 @@ describe('Notification Center App', () => {
 
       const prompt = await screen.findByTestId('confirm-subscription')
       expect(within(prompt).getByText('Newsletter')).toBeInTheDocument()
+      expect(listRow('newsletter')).toBeNull()
       expect(notificationCenterApi.subscribeToLists).not.toHaveBeenCalled()
     })
 
@@ -1312,8 +1349,8 @@ describe('Notification Center App', () => {
       expect(notificationCenterApi.subscribeToLists).not.toHaveBeenCalled()
     })
 
-    // The workspace started this double opt-in, so its contact may confirm it, though the
-    // private list's own row offers no Subscribe button
+    // The workspace started this double opt-in, so its contact may confirm it, though a
+    // private list's row offers no Subscribe button
     it('confirms a pending private list, whose row then offers Unsubscribe', async () => {
       const user = userEvent.setup()
       vi.mocked(notificationCenterApi.parseNotificationCenterParams).mockReturnValue({
@@ -1327,7 +1364,7 @@ describe('Notification Center App', () => {
 
       const prompt = await screen.findByTestId('confirm-subscription')
       expect(within(prompt).getByText('VIP')).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'pending' })).toBeDisabled()
+      expect(listRow('vip')).toBeNull()
 
       await user.click(within(prompt).getByRole('button', { name: /confirm subscription/i }))
 
@@ -1335,69 +1372,10 @@ describe('Notification Center App', () => {
       expect(notificationCenterApi.subscribeToLists).toHaveBeenCalledWith(
         expect.objectContaining({ list_ids: ['vip'] })
       )
+      expect(listRow('vip')).toContainElement(
+        screen.getByRole('button', { name: /^unsubscribe$/i })
+      )
       expect(screen.getByRole('button', { name: /^unsubscribe$/i })).toBeEnabled()
-    })
-
-    it("dismisses the prompt once the list's own Subscribe button went through", async () => {
-      const user = userEvent.setup()
-      vi.mocked(notificationCenterApi.getContactPreferences).mockResolvedValueOnce(
-        preferences([newsletter], [contactRow('newsletter', 'Newsletter', 'pending')])
-      )
-      render(<App />)
-
-      const prompt = await screen.findByTestId('confirm-subscription')
-      const rowButton = screen
-        .getAllByRole('button', { name: /subscri/i })
-        .find((button) => !prompt.contains(button))
-      expect(rowButton).toBeDefined()
-      await user.click(rowButton!)
-
-      await waitFor(() => {
-        expect(screen.queryByTestId('confirm-subscription')).not.toBeInTheDocument()
-      })
-      expect(notificationCenterApi.subscribeToLists).toHaveBeenCalledTimes(1)
-    })
-
-    // A contact removed from the list after a bounce: the server keeps the bounce and
-    // still answers success, and the preferences show no subscription
-    it("says so when the row's Subscribe went through but left the contact out", async () => {
-      const user = userEvent.setup()
-      vi.mocked(notificationCenterApi.getContactPreferences)
-        .mockResolvedValueOnce(preferences([newsletter], []))
-        .mockResolvedValueOnce(preferences([newsletter], []))
-      render(<App />)
-
-      const prompt = await screen.findByTestId('confirm-subscription')
-      const rowButton = screen
-        .getAllByRole('button', { name: /^subscribe$/i })
-        .find((button) => !prompt.contains(button))
-      await user.click(rowButton!)
-
-      expect(await screen.findByText(/failed to subscribe/i)).toBeInTheDocument()
-      expect(screen.queryByText(/successfully subscribed/i)).not.toBeInTheDocument()
-      expect(screen.getByRole('button', { name: /^subscribe$/i })).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: /^unsubscribe$/i })).not.toBeInTheDocument()
-    })
-
-    it("keeps the prompt and the pending status when the row's Subscribe fails", async () => {
-      const user = userEvent.setup()
-      vi.mocked(notificationCenterApi.getContactPreferences).mockResolvedValueOnce(
-        preferences([newsletter], [contactRow('newsletter', 'Newsletter', 'pending')])
-      )
-      vi.mocked(notificationCenterApi.subscribeToLists).mockRejectedValueOnce(new Error('boom'))
-      render(<App />)
-
-      const prompt = await screen.findByTestId('confirm-subscription')
-      const rowButton = screen
-        .getAllByRole('button', { name: /subscri/i })
-        .find((button) => !prompt.contains(button))
-      await user.click(rowButton!)
-
-      await waitFor(() => {
-        expect(notificationCenterApi.subscribeToLists).toHaveBeenCalledTimes(1)
-      })
-      expect(await screen.findByText('pending')).toBeInTheDocument()
-      expect(screen.getByTestId('confirm-subscription')).toBeInTheDocument()
     })
 
     it("clears the 'already subscribed' message when the visitor unsubscribes from the row", async () => {
@@ -1549,6 +1527,85 @@ describe('Notification Center App', () => {
       await waitFor(() => {
         expect(mockUnsubscribe).toHaveBeenCalled()
       })
+    })
+  })
+
+  // The preferences link, with no question asked: each list is changed from its own row
+  describe("A list's own button on the preferences page", () => {
+    const rowOn = (listId: string, listName: string, status: string) => ({
+      email: testData.contact.email,
+      list_id: listId,
+      list_name: listName,
+      status,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    })
+    const newsletter = { id: 'newsletter', name: 'Newsletter' }
+
+    beforeEach(() => {
+      const params = {
+        wid: testData.validParams.wid,
+        email: testData.validParams.email,
+        email_hmac: testData.validParams.email_hmac,
+      }
+      vi.mocked(notificationCenterApi.parseNotificationCenterParams).mockReturnValue(params)
+      mockURLSearchParams(params)
+    })
+
+    it('keeps a pending subscription pending when its Subscribe fails', async () => {
+      const user = userEvent.setup()
+      vi.mocked(notificationCenterApi.getContactPreferences).mockResolvedValueOnce({
+        contact: testData.contact,
+        public_lists: [newsletter],
+        contact_lists: [rowOn('newsletter', 'Newsletter', 'pending')],
+      })
+      vi.mocked(notificationCenterApi.subscribeToLists).mockRejectedValueOnce(new Error('boom'))
+      render(<App />)
+
+      await user.click(await screen.findByRole('button', { name: /^subscribe$/i }))
+
+      expect(await screen.findByText(/failed to subscribe/i)).toBeInTheDocument()
+      expect(listRow('newsletter')).toContainElement(screen.getByText('pending'))
+      expect(screen.getByRole('button', { name: /^subscribe$/i })).toBeEnabled()
+    })
+
+    // A contact removed from the list after a bounce: the server keeps the bounce and
+    // still answers success, and the preferences show no subscription
+    it('says so when the Subscribe went through but left the contact out', async () => {
+      const user = userEvent.setup()
+      vi.mocked(notificationCenterApi.subscribeToLists).mockResolvedValueOnce({ success: true })
+      vi.mocked(notificationCenterApi.getContactPreferences)
+        .mockResolvedValueOnce({ contact: testData.contact, public_lists: [newsletter], contact_lists: [] })
+        .mockResolvedValueOnce({ contact: testData.contact, public_lists: [newsletter], contact_lists: [] })
+      render(<App />)
+
+      await user.click(await screen.findByRole('button', { name: /^subscribe$/i }))
+
+      expect(await screen.findByText(/failed to subscribe/i)).toBeInTheDocument()
+      expect(screen.queryByText(/successfully subscribed/i)).not.toBeInTheDocument()
+      expect(listRow('newsletter')).toContainElement(
+        screen.getByRole('button', { name: /^subscribe$/i })
+      )
+      expect(screen.queryByRole('button', { name: /^unsubscribe$/i })).not.toBeInTheDocument()
+    })
+
+    it('keeps the contact subscribed when its Unsubscribe fails', async () => {
+      const user = userEvent.setup()
+      vi.mocked(notificationCenterApi.getContactPreferences).mockResolvedValueOnce({
+        contact: testData.contact,
+        public_lists: [newsletter],
+        contact_lists: [rowOn('newsletter', 'Newsletter', 'active')],
+      })
+      vi.mocked(notificationCenterApi.unsubscribeOneClick).mockRejectedValueOnce(new Error('boom'))
+      render(<App />)
+
+      await user.click(await screen.findByRole('button', { name: /^unsubscribe$/i }))
+
+      expect(await screen.findByText(/failed to unsubscribe/i)).toBeInTheDocument()
+      expect(listRow('newsletter')).toContainElement(
+        screen.getByRole('button', { name: /^unsubscribe$/i })
+      )
+      expect(screen.queryByRole('button', { name: /^subscribe$/i })).not.toBeInTheDocument()
     })
   })
 

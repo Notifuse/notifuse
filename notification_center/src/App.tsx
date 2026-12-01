@@ -503,10 +503,6 @@ function App() {
           throw new Error('Subscribe was not successful')
         }
 
-        // The list's own toggle answers a question the page asked about it, once the
-        // server accepted the request: on a failure the question stays
-        setPendingConfirmListId((pending) => (pending === listId ? null : pending))
-        setPendingUnsubscribeListId((pending) => (pending === listId ? null : pending))
         setResubscribeTokens((prev) => {
           if (!(listId in prev)) {
             return prev
@@ -584,10 +580,6 @@ function App() {
         if (!response.success) {
           throw new Error('Unsubscribe was not successful')
         }
-
-        // The list's own toggle answers a pending unsubscribe question for it, once the
-        // server accepted the request: on a failure the question stays
-        setPendingUnsubscribeListId((pending) => (pending === listId ? null : pending))
 
         const match = response.unsubscribed_lists?.find((l) => l.id === listId)
         if (match?.resubscribe_token) {
@@ -806,9 +798,6 @@ function App() {
         delete next[listId]
         return next
       })
-      setPendingConfirmListId((pending) => (pending === listId ? null : pending))
-      setPendingUnsubscribeListId((pending) => (pending === listId ? null : pending))
-
       if (options?.fromBanner) {
         focusConfirmationResultRef.current = true
         setConfirmationResult({
@@ -1027,6 +1016,11 @@ function App() {
   const pendingConfirmList: List | undefined = pendingConfirmListId
     ? allLists.find((list) => list.id === pendingConfirmListId)
     : undefined
+  // A list a card asks about is shown in the card only, until the card goes: its row
+  // below would ask the same question again, with a button of its own
+  const shownLists = allLists.filter(
+    (list) => list.id !== pendingConfirmList?.id && list.id !== pendingUnsubscribeList?.id
+  )
 
   return (
     <div className="min-h-screen flex flex-col bg-white">
@@ -1199,10 +1193,10 @@ function App() {
               )}
 
               {/* All Lists section with toggles - showing both public and private lists */}
-              {allLists.length > 0 && (
+              {shownLists.length > 0 && (
                 <div className="mb-6">
                   <div className="space-y-3">
-                    {allLists.map((list) => {
+                    {shownLists.map((list) => {
                       const isSubscribed = subscriptions[list.id] || false
                       const isActive = list.status === 'active'
                       const isPublic =

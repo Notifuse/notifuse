@@ -180,6 +180,10 @@ func TestNotificationCenterLinksBrowserE2E(t *testing.T) {
 		return `document.querySelector('[data-testid="` + testID + `"] button')`
 	}
 	resultShown := `!!document.querySelector('[role="status"]')`
+	// A list's row in the list of subscriptions, below the card
+	listRow := func(listID string) string {
+		return `document.querySelector('[data-list-id="` + listID + `"]')`
+	}
 
 	t.Run("the links of a broadcast ask before anything is written", func(t *testing.T) {
 		list, err := factory.CreateList(workspace.ID, testutil.WithListPublic(true), testutil.WithListDoubleOptin(false))
@@ -246,11 +250,14 @@ func TestNotificationCenterLinksBrowserE2E(t *testing.T) {
 		browser.navigate(t, pageLink(t, delivered[unsubscriber].HTML, "/notification-center", "unsubscribe"))
 		browser.waitFor(t, "!!"+card("confirm-unsubscribe"), "the unsubscribe question")
 		settle(t)
+		// The card asks the question: the list's row would ask it a second time
+		browser.waitFor(t, "!"+listRow(list.ID), "the list asked about shown in the card only")
 		assert.Equal(t, "active", listStatus(t, unsubscriber, list.ID), "opening the link unsubscribed the contact")
 		assert.Equal(t, messageState{}, lastMessage(t, unsubscriber))
 		requirePreferencesUntouched(t, unsubscriber)
 		browser.click(t, cardButton("confirm-unsubscribe"))
 		browser.waitFor(t, resultShown, "the unsubscribe result")
+		browser.waitFor(t, "!!"+listRow(list.ID), "the list's row back after the unsubscribe")
 		eventually(t, "the unsubscribe", func() bool { return listStatus(t, unsubscriber, list.ID) == "unsubscribed" })
 		state := lastMessage(t, unsubscriber)
 		assert.True(t, state.unsubscribed, "the email records the unsubscribe")
@@ -382,12 +389,14 @@ func TestNotificationCenterLinksBrowserE2E(t *testing.T) {
 			browser.navigate(t, pageLink(t, confirmations[tc.email].HTML, "/notification-center", "confirm"))
 			browser.waitFor(t, "!!"+card("confirm-subscription"), "the subscription question for "+tc.email)
 			settle(t)
+			browser.waitFor(t, "!"+listRow(list.ID), "the list asked about shown in the card only for "+tc.email)
 			assert.Equal(t, tc.before, listStatus(t, tc.email, list.ID), "opening the link changed the subscription of %s", tc.email)
 			assert.False(t, engaged(t, tc.email), "opening the link counted as engagement for %s", tc.email)
 			assert.False(t, lastMessage(t, tc.email).clicked)
 
 			browser.click(t, cardButton("confirm-subscription"))
 			browser.waitFor(t, resultShown, "the confirmation result for "+tc.email)
+			browser.waitFor(t, "!!"+listRow(list.ID), "the list's row back after the confirmation of "+tc.email)
 			eventually(t, "the confirmation of "+tc.email, func() bool { return listStatus(t, tc.email, list.ID) == "active" })
 			assert.True(t, engaged(t, tc.email), "the confirmation counts as engagement")
 			assert.False(t, lastMessage(t, tc.email).clicked, "the confirmation is not a click")
