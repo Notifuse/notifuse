@@ -1,10 +1,15 @@
-import React, { useState } from 'react'
+import React, { Suspense, lazy, useState } from 'react'
 import { Button } from 'antd'
 import { UploadOutlined } from '@ant-design/icons'
 import { useLingui } from '@lingui/react/macro'
 import { List } from '../../services/api/types'
-import { ContactsCsvUploadDrawer } from './ContactsCsvUploadDrawer'
 import { useQueryClient } from '@tanstack/react-query'
+
+// The provider sits on every workspace page; the drawer (CSV parsing, column mapping) loads only
+// when an import opens.
+const ContactsCsvUploadDrawer = lazy(() =>
+  import('./ContactsCsvUploadDrawer').then((module) => ({ default: module.ContactsCsvUploadDrawer }))
+)
 
 // Create a context for the singleton
 // eslint-disable-next-line react-refresh/only-export-components -- Context co-located with provider
@@ -73,15 +78,18 @@ export const ContactsCsvUploadProvider: React.FC<ContactsCsvUploadDrawerProvider
   return (
     <CsvUploadContext.Provider value={{ openDrawer, openDrawerWithSelectedList }}>
       {children}
+      {/* Mounted only while open, so each opening starts on the first step with no file. */}
       {drawerVisible && (
-        <ContactsCsvUploadDrawer
-          workspaceId={contextWorkspaceId}
-          lists={contextLists}
-          selectedList={selectedList}
-          onSuccess={handleImportSuccess}
-          isVisible={drawerVisible}
-          onClose={handleDrawerClose}
-        />
+        <Suspense fallback={null}>
+          <ContactsCsvUploadDrawer
+            workspaceId={contextWorkspaceId}
+            lists={contextLists}
+            selectedList={selectedList}
+            onSuccess={handleImportSuccess}
+            isVisible={drawerVisible}
+            onClose={handleDrawerClose}
+          />
+        </Suspense>
       )}
     </CsvUploadContext.Provider>
   )

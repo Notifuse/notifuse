@@ -44,7 +44,7 @@ vi.mock('../../services/api/analytics', async (importOriginal) => ({
 
 vi.mock('./useWebAnalytics', () => ({ useWebAnalytics: () => context }))
 
-vi.mock('echarts-for-react', () => ({
+vi.mock('../../lib/ReactECharts', () => ({
   default: (props: { option: CapturedOption; onEvents: { click: ClickHandler } }) => {
     captured.option = props.option
     captured.onEvents = props.onEvents

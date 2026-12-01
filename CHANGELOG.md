@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 
 - A new **Settings** → **Integrations** → **Email sending** page holds the email providers, the role each one sends for, the DKIM keys and email tracking. **Domains** and the tracking settings of **General** moved there, and Supabase and Zapier are now under **Apps**. Old links to these pages still work.
 - Opened from a confirmation or unsubscribe link, the notification center shows the list it asks about only in its question, with the contact's other lists below it. The list comes back below once the question is answered (#718).
+- The console opens faster: it loads each page when you first visit it, and the email, blog and automation editors when you open them.
 
 ## [45.0] - 2026-11-27
 

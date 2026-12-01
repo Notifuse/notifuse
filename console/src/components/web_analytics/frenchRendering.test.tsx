@@ -36,7 +36,7 @@ vi.mock('@tanstack/react-router', () => ({
   )
 }))
 
-vi.mock('echarts-for-react', () => ({
+vi.mock('../../lib/ReactECharts', () => ({
   default: ({ option }: { option: Record<string, unknown> }) => {
     captured.option = option
     return <div data-testid="echart" />

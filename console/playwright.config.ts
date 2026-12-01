@@ -9,6 +9,10 @@ export default defineConfig({
   workers: process.env.CI ? 2 : undefined,
   reporter: [['html'], ['list']],
   timeout: 30000,
+  // Pages load on demand, and the dev server sends a page as hundreds of separate modules: the
+  // first look at a page after page.goto waits for them (about 4 s for the automation editor on
+  // one worker), where the whole console used to load before goto returned.
+  expect: { timeout: 15000 },
   use: {
     baseURL: 'https://notifusedev.com:5173',
     trace: 'on-first-retry',

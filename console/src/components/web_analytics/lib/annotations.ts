@@ -1,4 +1,4 @@
-import { format } from 'echarts/core'
+import { format } from '../../../lib/echarts'
 import dayjs from '../../../lib/dayjs'
 import { ChartDataPoint, Granularity } from './types'
 

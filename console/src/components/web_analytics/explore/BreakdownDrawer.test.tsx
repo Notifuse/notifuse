@@ -43,7 +43,7 @@ vi.mock('../../../services/api/analytics', async (importOriginal) => ({
   AnalyticsService: { create: () => ({ query }) }
 }))
 vi.mock('../useWebAnalytics', () => ({ useWebAnalytics: () => context }))
-vi.mock('echarts-for-react', () => ({
+vi.mock('../../../lib/ReactECharts', () => ({
   default: (props: { option: CapturedOption }) => {
     captured.option = props.option
     return <div data-testid="echart" />
