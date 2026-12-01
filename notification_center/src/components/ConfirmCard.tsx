@@ -36,7 +36,7 @@ export function ConfirmCard({
         size="sm"
         onClick={onConfirm}
         disabled={processing}
-        // The list's own row has a button with the same label
+        // Named after the list, so the button reads on its own
         aria-label={listName ? `${buttonLabel}: ${listName}` : buttonLabel}
         className={`mt-3 cursor-pointer ${
           tone === 'danger'
