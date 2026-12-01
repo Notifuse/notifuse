@@ -507,8 +507,10 @@ func (w *EmailQueueWorker) processLane(workspace *domain.Workspace, integration 
 	var openedMu sync.Mutex
 	var openedErr *emailerror.ClassifiedError
 
-	// The generation of the round's first token. Once a throttle cuts the pace, the rows
-	// left wait for the next round, so they still go out in order.
+	// The generation of the round's first token. Once a throttle cuts the pace, the loop
+	// stops at its next check, and the rows still waiting for their token are left for a
+	// later round. A cut that lands between the check and the reservation below can give
+	// that one row a token at the new pace, so it can go out ahead of them.
 	var roundGeneration uint64
 	dispatched := false
 
