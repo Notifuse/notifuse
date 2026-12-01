@@ -11,8 +11,9 @@ const WORKSPACE = '/console/workspace/test-workspace'
 // change how an editor looks. Each editor's computed styles are compared with those of the build
 // that loaded everything at once: the snapshots were written by that build.
 //
-// Only properties that do not depend on how wide the text is, so the snapshots hold on any Linux
-// machine with Playwright's Chromium (the names end in -chromium-linux, as in CI).
+// Only properties that do not depend on how wide the text is. The browser's own stylesheet changes
+// between Chromium versions, so the snapshots hold for the Chromium this Playwright version installs
+// (`npx playwright install chromium`, as CI does), on Linux: their names end in -chromium-linux.
 const PROPERTIES = [
   'display',
   'position',

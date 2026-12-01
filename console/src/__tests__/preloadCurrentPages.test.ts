@@ -31,7 +31,13 @@ describe('preloadCurrentPages', () => {
   })
 
   it('leaves a page that fails to load to the router', async () => {
-    const failing = vi.fn(() => Promise.reject(new Error('gone')))
+    // A plain function: a vi.fn would attach its own handlers to the promise it returns, and so
+    // hide an unhandled rejection.
+    let calls = 0
+    const failing = () => {
+      calls++
+      return Promise.reject(new Error('gone'))
+    }
     const fake = {
       matchRoutes: () => [{ routeId: 'layout' }, { routeId: 'page' }],
       routesById: { layout: { options: { component: {} } }, page: { options: { component: { preload: failing } } } }
@@ -41,7 +47,7 @@ describe('preloadCurrentPages', () => {
     expect(() => preloadCurrentPages(fake, {})).not.toThrow()
     await new Promise((resolve) => setTimeout(resolve, 0))
     process.off('unhandledRejection', unhandled)
-    expect(failing).toHaveBeenCalledTimes(1)
+    expect(calls).toBe(1)
     expect(unhandled).not.toHaveBeenCalled()
   })
 })

@@ -39,6 +39,22 @@ describe('LazyLoadBoundary', () => {
     expect(await screen.findByText('custom fallback')).toBeInTheDocument()
   })
 
+  it('shows nothing with a null fallback', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const Broken = lazy(() => Promise.reject(new Error('gone')))
+    const { container } = render(
+      <LazyLoadBoundary fallback={null}>
+        <Suspense fallback={<p>loading</p>}>
+          <Broken />
+        </Suspense>
+      </LazyLoadBoundary>
+    )
+    await screen.findByText('loading')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await vi.waitFor(() => expect(screen.queryByText('loading')).toBeNull())
+    expect(container).toBeEmptyDOMElement()
+  })
+
   it('renders its children when they load', async () => {
     const Fine = lazy(() => Promise.resolve({ default: () => <p>loaded</p> }))
     render(
