@@ -104,6 +104,7 @@ func TestTurnstileService_Verify(t *testing.T) {
 		{"a token already used fails", http.StatusOK, `{"success":false,"error-codes":["timeout-or-duplicate"]}`, domain.ErrBotProtectionFailed},
 		{"a wrong secret key is a misconfiguration", http.StatusBadRequest, `{"success":false,"error-codes":["invalid-input-secret"]}`, domain.ErrBotProtectionMisconfigured},
 		{"a missing secret key is a misconfiguration", http.StatusBadRequest, `{"success":false,"error-codes":["missing-input-secret"]}`, domain.ErrBotProtectionMisconfigured},
+		{"a wrong secret key answered with 5xx is a misconfiguration", http.StatusBadGateway, `{"success":false,"error-codes":["invalid-input-secret"]}`, domain.ErrBotProtectionMisconfigured},
 		{"a wrong secret key answered with 200 is a misconfiguration", http.StatusOK, `{"success":false,"error-codes":["invalid-input-secret"]}`, domain.ErrBotProtectionMisconfigured},
 		{"a Cloudflare internal error is an outage", http.StatusOK, `{"success":false,"error-codes":["internal-error"]}`, domain.ErrBotProtectionUnavailable},
 		{"an unreadable answer is an outage", http.StatusOK, `not json`, domain.ErrBotProtectionUnavailable},

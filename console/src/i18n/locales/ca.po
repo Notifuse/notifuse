@@ -2124,7 +2124,7 @@ msgstr "Un recompte d'activitat passada inclou l'esdeveniment que dispara l'auto
 msgid "A featured article, two articles in a list and a quote."
 msgstr "Un article destacat, dos articles en llista i una cita."
 
-#: src/components/settings/SignupProtectionSettings.tsx:212
+#: src/components/settings/SignupProtectionSettings.tsx:219
 msgid "A form that posts without fetch calls window.NotifuseSubscribeProtection.getToken() and sends the token as bot_protection_token. Without it, its sign-ups are refused."
 msgstr "Un formulari que no envia amb fetch crida window.NotifuseSubscribeProtection.getToken() i envia el testimoni com a bot_protection_token. Sense això, les seves subscripcions es rebutgen."
 
@@ -2768,7 +2768,7 @@ msgstr "Afegiu elements fills per a components específics (mj-text, mj-button, 
 msgid "Add child elements like mj-font, mj-style, or mj-preview to configure email metadata."
 msgstr "Afegiu elements fills com mj-font, mj-style o mj-preview per configurar les metadades del correu."
 
-#: src/components/settings/SignupProtectionSettings.tsx:234
+#: src/components/settings/SignupProtectionSettings.tsx:251
 msgid "Add Cloudflare Turnstile integration"
 msgstr "Afegeix una integració de Cloudflare Turnstile"
 
@@ -2918,7 +2918,7 @@ msgstr "Afegeix l'script al teu lloc per comptar les visites i veure quins corre
 msgid "Add the server below to <0>.cursor/mcp.json</0> in your project, or to <1>~/.cursor/mcp.json</1> for every project, with the key in place of <2>YOUR_API_KEY</2>."
 msgstr "Afegiu el servidor següent a <0>.cursor/mcp.json</0> del vostre projecte, o a <1>~/.cursor/mcp.json</1> per a tots els projectes, amb la clau en lloc de <2>YOUR_API_KEY</2>."
 
-#: src/components/settings/SignupProtectionSettings.tsx:216
+#: src/components/settings/SignupProtectionSettings.tsx:224
 msgid "Add this tag to every page with a sign-up form that posts to {brand}:"
 msgstr "Afegeix aquesta etiqueta a cada pàgina amb un formulari de subscripció que envia a {brand}:"
 
@@ -4780,6 +4780,10 @@ msgstr "abans de la data"
 msgid "Before importing"
 msgstr "Abans d'importar"
 
+#: src/components/settings/SignupProtectionSettings.tsx:225
+msgid "Before turning the protection on, add the tag of the widget you will select to every page with a sign-up form that posts to {brand}:"
+msgstr "Abans d'activar la protecció, afegeix l'etiqueta del widget que seleccionaràs a cada pàgina amb un formulari de subscripció que envia a {brand}:"
+
 #: src/components/integrations/SupabaseIntegration.tsx:208
 msgid "Before User Created hook"
 msgstr "Hook abans de crear usuari"
@@ -6198,7 +6202,7 @@ msgstr "Comproveu la jerarquia MJML i que cada etiqueta estigui tancada."
 msgid "Check the server logs, then reload this page. Your configuration is already saved."
 msgstr "Reviseu els registres del servidor i després torneu a carregar aquesta pàgina. La configuració ja està desada."
 
-#: src/components/settings/SignupProtectionSettings.tsx:150
+#: src/components/settings/SignupProtectionSettings.tsx:157
 msgid "Check with Cloudflare Turnstile that a person, not a bot, signs up to your public lists."
 msgstr "Comprova amb Cloudflare Turnstile que qui se subscriu a les teves llistes públiques és una persona i no un bot."
 
@@ -6730,7 +6734,7 @@ msgstr "Voleu tancar sense desar?"
 msgid "Closed Captions (CC)"
 msgstr "Subtítols (CC)"
 
-#: src/components/settings/SignupProtectionSettings.tsx:186
+#: src/components/settings/SignupProtectionSettings.tsx:193
 msgid "Cloudflare Turnstile"
 msgstr "Cloudflare Turnstile"
 
@@ -7172,7 +7176,7 @@ msgstr "Confirma una baixa i enllaça a les preferències."
 
 #: src/components/settings/AIAssistantSettings.tsx:333
 #: src/components/settings/AppsSettings.tsx:336
-#: src/components/settings/SignupProtectionSettings.tsx:190
+#: src/components/settings/SignupProtectionSettings.tsx:197
 #: src/pages/OAuthAuthorizePage.tsx:518
 msgid "Connect"
 msgstr "Connectar"
@@ -7648,7 +7652,7 @@ msgstr "Precisió de les coordenades"
 msgid "Copied"
 msgstr "Copiat"
 
-#: src/components/settings/SignupProtectionSettings.tsx:88
+#: src/components/settings/SignupProtectionSettings.tsx:92
 msgid "Copied to clipboard"
 msgstr "Copiat al porta-retalls"
 
@@ -7659,7 +7663,7 @@ msgstr "Copiat al porta-retalls"
 #: src/components/logs/CodeBlock.tsx:33
 #: src/components/settings/MCPSettings.tsx:70
 #: src/components/settings/MCPSettings.tsx:344
-#: src/components/settings/SignupProtectionSettings.tsx:223
+#: src/components/settings/SignupProtectionSettings.tsx:238
 #: src/components/settings/WebhookDetail.tsx:382
 #: src/components/settings/ZapierSettings.tsx:193
 #: src/components/settings/ZapierSettings.tsx:262
@@ -8170,7 +8174,7 @@ msgstr "Crear una versió de tema"
 msgid "Create a transactional notification (choosing its template also needs Templates read)"
 msgstr "Crear una notificació transaccional (triar-ne la plantilla també necessita lectura de Plantilles)"
 
-#: src/components/settings/SignupProtectionSettings.tsx:197
+#: src/components/settings/SignupProtectionSettings.tsx:204
 msgid "Create a widget in your Cloudflare dashboard, allow your blog's domain and the domains of your other forms, then add its keys here."
 msgstr "Crea un widget al tauler de Cloudflare, autoritza el domini del teu blog i els dels teus altres formularis i després afegeix-hi aquí les claus."
 
@@ -10485,7 +10489,7 @@ msgstr "p. ex. welcome_series"
 #~ msgid "e.g., Active users only"
 #~ msgstr "p. ex., Només usuaris actius"
 
-#: src/components/integrations/TurnstileIntegration.tsx:78
+#: src/components/integrations/TurnstileIntegration.tsx:77
 msgid "e.g., Blog sign-ups"
 msgstr "p. ex., Subscripcions del blog"
 
@@ -10583,7 +10587,7 @@ msgstr "Cada variació conserva el remitent de la seva plantilla, tret que en tr
 #: src/components/settings/AIAssistantSettings.tsx:91
 #: src/components/settings/AppsSettings.tsx:70
 #: src/components/settings/integrations/EmailProviderCard.tsx:201
-#: src/components/settings/SignupProtectionSettings.tsx:133
+#: src/components/settings/SignupProtectionSettings.tsx:137
 #: src/components/settings/WebhookDetail.tsx:333
 #: src/components/templates/TemplateSettingsAside.tsx:144
 #: src/components/transactional/NotificationChecks.tsx:97
@@ -10687,7 +10691,7 @@ msgstr "Edita la categoria"
 #~ msgid "Edit Category"
 #~ msgstr "Editar categoria"
 
-#: src/components/settings/SignupProtectionSettings.tsx:234
+#: src/components/settings/SignupProtectionSettings.tsx:251
 msgid "Edit Cloudflare Turnstile integration"
 msgstr "Edita la integració de Cloudflare Turnstile"
 
@@ -12368,7 +12372,7 @@ msgstr "No s'ha pogut cancel·lar la difusió"
 msgid "Failed to change MCP access"
 msgstr "No s'ha pogut canviar l'accés MCP"
 
-#: src/components/settings/SignupProtectionSettings.tsx:81
+#: src/components/settings/SignupProtectionSettings.tsx:85
 msgid "Failed to change sign-up protection"
 msgstr "No s'ha pogut canviar la protecció de subscripcions"
 
@@ -12404,7 +12408,7 @@ msgstr "No s'ha pogut connectar Zapier"
 #: src/components/layout/Mono.tsx:24
 #: src/components/logs/CodeBlock.tsx:22
 #: src/components/settings/MCPSettings.tsx:163
-#: src/components/settings/SignupProtectionSettings.tsx:89
+#: src/components/settings/SignupProtectionSettings.tsx:93
 #: src/components/settings/WebhookDetail.tsx:216
 #: src/components/transactional/ApiCallPanel.tsx:41
 #: src/components/transactional/ApiCommandDrawer.tsx:97
@@ -12771,7 +12775,7 @@ msgstr "No s'ha pogut desar la retenció"
 msgid "Failed to save theme"
 msgstr "No s'ha pogut desar el tema"
 
-#: src/components/settings/SignupProtectionSettings.tsx:248
+#: src/components/settings/SignupProtectionSettings.tsx:265
 msgid "Failed to save Turnstile integration"
 msgstr "No s'ha pogut desar la integració de Turnstile"
 
@@ -13514,7 +13518,7 @@ msgstr "Oblida {0}"
 msgid "Format"
 msgstr "Format"
 
-#: src/components/settings/SignupProtectionSettings.tsx:211
+#: src/components/settings/SignupProtectionSettings.tsx:218
 msgid "Forms on other sites"
 msgstr "Formularis en altres llocs"
 
@@ -13568,7 +13572,7 @@ msgstr "De 0 a 500 px; 20 px per defecte."
 msgid "From an email"
 msgstr "Des d'un correu"
 
-#: src/components/integrations/TurnstileIntegration.tsx:88
+#: src/components/integrations/TurnstileIntegration.tsx:87
 msgid "From Cloudflare › Turnstile. Public: it is added to your pages"
 msgstr "A Cloudflare › Turnstile. Pública: s'afegeix a les teves pàgines"
 
@@ -13616,7 +13620,7 @@ msgstr "Des de platform.openai.com o la clau pròpia del vostre endpoint"
 msgid "From the moment you save"
 msgstr "Des del moment en què deses"
 
-#: src/components/integrations/TurnstileIntegration.tsx:100
+#: src/components/integrations/TurnstileIntegration.tsx:99
 msgid "From the same widget. {brand} checks each sign-up with it"
 msgstr "Del mateix widget. {brand} comprova cada subscripció amb ella"
 
@@ -15020,7 +15024,7 @@ msgid "In this email"
 msgstr "En aquest correu"
 
 #: src/components/settings/GeneralSettings.tsx:149
-#: src/components/settings/SignupProtectionSettings.tsx:123
+#: src/components/settings/SignupProtectionSettings.tsx:127
 msgid "In use"
 msgstr "En ús"
 
@@ -15200,7 +15204,7 @@ msgstr "Instal·lar el fragment de seguiment"
 #: src/components/integrations/FirecrawlIntegration.tsx:87
 #: src/components/integrations/LLMIntegration.tsx:176
 #: src/components/integrations/SupabaseIntegration.tsx:174
-#: src/components/integrations/TurnstileIntegration.tsx:74
+#: src/components/integrations/TurnstileIntegration.tsx:73
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:871
 msgid "Integration"
 msgstr "Integració"
@@ -16027,7 +16031,7 @@ msgstr "Deixeu-ho en blanc per mantenir el valor actual"
 msgid "Leave blank to keep the existing API key"
 msgstr "Deixeu en blanc per mantenir la clau API existent"
 
-#: src/components/integrations/TurnstileIntegration.tsx:105
+#: src/components/integrations/TurnstileIntegration.tsx:104
 msgid "Leave blank to keep the existing secret key"
 msgstr "Deixa-ho en blanc per conservar la clau secreta actual"
 
@@ -17688,7 +17692,7 @@ msgstr "N/D"
 #: src/components/integrations/FirecrawlIntegration.tsx:89
 #: src/components/integrations/LLMIntegration.tsx:179
 #: src/components/integrations/SupabaseIntegration.tsx:177
-#: src/components/integrations/TurnstileIntegration.tsx:76
+#: src/components/integrations/TurnstileIntegration.tsx:75
 #: src/components/lists/ListDrawer.tsx:404
 #: src/components/settings/AIAssistantSettings.tsx:102
 #: src/components/settings/DomainsSettings.tsx:340
@@ -18833,7 +18837,7 @@ msgstr "Sense proveïdor transaccional"
 msgid "No trigger configured"
 msgstr "No s'ha configurat cap disparador"
 
-#: src/components/settings/SignupProtectionSettings.tsx:200
+#: src/components/settings/SignupProtectionSettings.tsx:207
 msgid "No Turnstile widget connected yet"
 msgstr "Encara no hi ha cap widget de Turnstile connectat"
 
@@ -19478,7 +19482,7 @@ msgstr "desactivats"
 #: src/components/settings/data_retention/RetentionDefaultsSection.tsx:94
 #: src/components/settings/EmailTrackingSettings.tsx:138
 #: src/components/settings/MCPSettings.tsx:311
-#: src/components/settings/SignupProtectionSettings.tsx:93
+#: src/components/settings/SignupProtectionSettings.tsx:97
 #: src/components/setup/setupHooks.ts:54
 #: src/components/transactional/TransactionalDetail.tsx:373
 #: src/components/transactional/TransactionalDetail.tsx:412
@@ -19529,7 +19533,7 @@ msgid "On mobile, the image takes the full width even when a width is set."
 msgstr "Al mòbil, la imatge ocupa tota l'amplada encara que s'hagi definit una amplada."
 
 #: src/components/integrations/FirecrawlIntegration.tsx:89
-#: src/components/integrations/TurnstileIntegration.tsx:76
+#: src/components/integrations/TurnstileIntegration.tsx:75
 msgid "On the card"
 msgstr "A la targeta"
 
@@ -19677,7 +19681,7 @@ msgstr "Només els propietaris de l'espai de treball poden gestionar dominis"
 #: src/components/integrations/FirecrawlIntegration.tsx:54
 #: src/components/integrations/LLMIntegration.tsx:105
 #: src/components/integrations/SupabaseIntegration.tsx:86
-#: src/components/integrations/TurnstileIntegration.tsx:43
+#: src/components/integrations/TurnstileIntegration.tsx:42
 msgid "Only workspace owners can modify integrations"
 msgstr "Només els propietaris de l'espai de treball poden modificar integracions"
 
@@ -20957,7 +20961,7 @@ msgstr "Si us plau, introduïu una adreça de correu"
 #: src/components/integrations/FirecrawlIntegration.tsx:90
 #: src/components/integrations/LLMIntegration.tsx:183
 #: src/components/integrations/SupabaseIntegration.tsx:181
-#: src/components/integrations/TurnstileIntegration.tsx:77
+#: src/components/integrations/TurnstileIntegration.tsx:76
 msgid "Please enter integration name"
 msgstr "Si us plau, introduïu el nom de la integració"
 
@@ -20965,11 +20969,11 @@ msgstr "Si us plau, introduïu el nom de la integració"
 msgid "Please enter reading time"
 msgstr "Si us plau, introduïu el temps de lectura"
 
-#: src/components/integrations/TurnstileIntegration.tsx:106
+#: src/components/integrations/TurnstileIntegration.tsx:105
 msgid "Please enter the secret key"
 msgstr "Introdueix la clau secreta"
 
-#: src/components/integrations/TurnstileIntegration.tsx:93
+#: src/components/integrations/TurnstileIntegration.tsx:92
 msgid "Please enter the site key"
 msgstr "Introdueix la clau del lloc"
 
@@ -21540,7 +21544,7 @@ msgstr "Propietats"
 msgid "Property name"
 msgstr "Nom de la propietat"
 
-#: src/components/settings/SignupProtectionSettings.tsx:170
+#: src/components/settings/SignupProtectionSettings.tsx:177
 msgid "Protection"
 msgstr "Protecció"
 
@@ -21572,7 +21576,7 @@ msgstr "Llista pública"
 #~ msgid "Public lists are visible in the Notification Center for users to subscribe to"
 #~ msgstr "Les llistes públiques són visibles al Centre de notificacions perquè els usuaris s'hi subscriguin"
 
-#: src/components/settings/SignupProtectionSettings.tsx:93
+#: src/components/settings/SignupProtectionSettings.tsx:97
 msgid "Public sign-ups are not checked"
 msgstr "Les subscripcions públiques no es comproven"
 
@@ -22444,7 +22448,7 @@ msgstr "Torna a carregar la pàgina per actualitzar els teus blocs desats."
 #: src/components/settings/AIAssistantSettings.tsx:94
 #: src/components/settings/CustomFieldsConfiguration.tsx:171
 #: src/components/settings/LogoInput.tsx:111
-#: src/components/settings/SignupProtectionSettings.tsx:105
+#: src/components/settings/SignupProtectionSettings.tsx:109
 #: src/components/settings/WorkspaceMembers.tsx:208
 msgid "Remove"
 msgstr "Treure"
@@ -23510,7 +23514,7 @@ msgstr "Mode sandbox"
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:855
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:996
 #: src/components/settings/integrations/useIntegrationDrawers.tsx:94
-#: src/components/settings/SignupProtectionSettings.tsx:237
+#: src/components/settings/SignupProtectionSettings.tsx:254
 #: src/components/settings/SystemSettingsDrawer.tsx:299
 #: src/components/settings/WebhooksSettings.tsx:512
 #: src/components/web_analytics/annotations/AnnotationFormModal.tsx:136
@@ -23975,8 +23979,8 @@ msgstr "Clau d'accés secreta"
 msgid "Secret copied to clipboard"
 msgstr "Secret copiat al porta-retalls"
 
-#: src/components/integrations/TurnstileIntegration.tsx:99
-#: src/components/integrations/TurnstileIntegration.tsx:99
+#: src/components/integrations/TurnstileIntegration.tsx:98
+#: src/components/integrations/TurnstileIntegration.tsx:98
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:787
 #: src/components/settings/integrations/providerDetails.ts:30
 #: src/components/settings/integrations/providerDetails.ts:38
@@ -25647,17 +25651,17 @@ msgid "Sign-up"
 msgstr "Registre"
 
 #: src/components/settings/SettingsSidebar.tsx:78
-#: src/components/settings/SignupProtectionSettings.tsx:149
-#: src/components/settings/SignupProtectionSettings.tsx:175
-#: src/components/settings/SignupProtectionSettings.tsx:240
+#: src/components/settings/SignupProtectionSettings.tsx:156
+#: src/components/settings/SignupProtectionSettings.tsx:182
+#: src/components/settings/SignupProtectionSettings.tsx:257
 msgid "Sign-up protection"
 msgstr "Protecció de subscripcions"
 
-#: src/components/settings/SignupProtectionSettings.tsx:79
+#: src/components/settings/SignupProtectionSettings.tsx:83
 msgid "Sign-up protection turned off"
 msgstr "Protecció de subscripcions desactivada"
 
-#: src/components/settings/SignupProtectionSettings.tsx:79
+#: src/components/settings/SignupProtectionSettings.tsx:83
 msgid "Sign-up protection turned on"
 msgstr "Protecció de subscripcions activada"
 
@@ -25783,7 +25787,7 @@ msgstr "L'inici de sessió únic no està disponible temporalment. Proveu amb un
 msgid "Single sign-on requires a Notifuse {tier} licence."
 msgstr "L'inici de sessió únic requereix una llicència {tier} de Notifuse."
 
-#: src/components/integrations/TurnstileIntegration.tsx:87
+#: src/components/integrations/TurnstileIntegration.tsx:86
 msgid "Site key"
 msgstr "Clau del lloc"
 
@@ -27855,7 +27859,7 @@ msgstr "La importació s'executa al teu navegador: tancar el plafó o la pestany
 msgid "The inbound events email providers send back — bounces, complaints, deliveries and replies — as the raw rows the provider posted."
 msgstr "Els esdeveniments entrants que retornen els proveïdors de correu — rebots, queixes, lliuraments i respostes — tal com el proveïdor els va publicar, en files en brut."
 
-#: src/components/settings/SignupProtectionSettings.tsx:157
+#: src/components/settings/SignupProtectionSettings.tsx:164
 msgid "The integration selected to protect sign-ups no longer exists: every public sign-up is refused."
 msgstr "La integració triada per protegir les subscripcions ja no existeix: es rebutja tota subscripció pública."
 
@@ -29697,7 +29701,7 @@ msgstr "Activa'l per publicar articles a l'arrel del teu domini personalitzat"
 
 #: src/components/broadcasts/compose/ContentCard.tsx:90
 #: src/components/settings/BlogSettings.tsx:513
-#: src/components/settings/SignupProtectionSettings.tsx:161
+#: src/components/settings/SignupProtectionSettings.tsx:168
 #: src/components/two_factor/AccountSecurityPanel.tsx:139
 #: src/components/two_factor/AccountSecurityPanel.tsx:194
 msgid "Turn off"
@@ -29747,7 +29751,7 @@ msgstr "Activa l'autenticació de doble factor"
 msgid "Turn on two-factor authentication for your own account first, so you don't lock yourself out."
 msgstr "Activa primer l'autenticació de doble factor al teu compte perquè no et quedis sense accés."
 
-#: src/components/settings/SignupProtectionSettings.tsx:135
+#: src/components/settings/SignupProtectionSettings.tsx:139
 msgid "Turn sign-up protection off, or select another integration, first"
 msgstr "Desactiva primer la protecció de subscripcions o tria una altra integració"
 
@@ -29787,7 +29791,7 @@ msgstr "Desactivar el doble opt-in no canvia els contactes «Pendents»: continu
 msgid "Turning it back on restores existing connections: nothing is revoked."
 msgstr "Tornar-lo a activar restableix les connexions existents: no es revoca res."
 
-#: src/components/settings/SignupProtectionSettings.tsx:247
+#: src/components/settings/SignupProtectionSettings.tsx:264
 msgid "Turnstile integration saved successfully"
 msgstr "Integració de Turnstile desada"
 
@@ -31684,7 +31688,7 @@ msgstr "S'eliminen els mesos sencers més antics que aquest període."
 msgid "Why did traffic change?"
 msgstr "Per què ha canviat el trànsit?"
 
-#: src/components/integrations/TurnstileIntegration.tsx:84
+#: src/components/integrations/TurnstileIntegration.tsx:83
 msgid "Widget"
 msgstr "Widget"
 
@@ -32402,7 +32406,7 @@ msgstr "El teu administrador l'exigeix, així que no la pots desactivar."
 msgid "Your AWS credentials cannot create SES tenants. Grant ses:CreateTenant and ses:CreateTenantResourceAssociation, then save again."
 msgstr "Les vostres credencials d'AWS no poden crear tenants SES. Concediu ses:CreateTenant i ses:CreateTenantResourceAssociation, i torneu a desar."
 
-#: src/components/settings/SignupProtectionSettings.tsx:171
+#: src/components/settings/SignupProtectionSettings.tsx:178
 msgid "Your blog is protected automatically, within 5 minutes. After turning it on, sign up once on your blog: a wrong site key, or a domain Cloudflare does not allow, refuses everyone."
 msgstr "El teu blog queda protegit automàticament en menys de 5 minuts. Després d'activar-la, subscriu-te un cop al teu blog: una clau del lloc errònia, o un domini que Cloudflare no autoritza, fa que es rebutgi tothom."
 

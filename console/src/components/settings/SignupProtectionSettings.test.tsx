@@ -171,14 +171,37 @@ describe('Sign-up protection: forms on other sites', () => {
     )
   })
 
-  it('shows no tag while the protection is off', () => {
+  it('shows the tag of the only widget before the protection is on, so other sites can add it first', () => {
     renderPage([blogWidget])
+    const tags = [...block('other-sites').querySelectorAll('[data-protection-tag]')]
+    expect(tags.map((tag) => tag.getAttribute('data-protection-tag'))).toEqual(['int_t1'])
+    expect(tags[0].textContent).toContain('data-site-key="0x4AAA-blog"')
+    expect(within(block('other-sites')).queryByText('Blog widget')).toBeNull()
+  })
+
+  it('shows the tag of each widget, by name, while none is selected', () => {
+    renderPage([blogWidget, shopWidget])
+    const tags = [...block('other-sites').querySelectorAll('[data-protection-tag]')]
+    expect(tags.map((tag) => tag.getAttribute('data-protection-tag'))).toEqual(['int_t1', 'int_t2'])
+    expect(tags[1].textContent).toContain('data-site-key="0x4AAA-shop"')
+    expect(within(block('other-sites')).getByText('Shop widget')).toBeInTheDocument()
+  })
+
+  it('shows only the tag of the selected widget once the protection is on', () => {
+    renderPage([blogWidget, shopWidget], { bot_protection_integration_id: 'int_t2' })
+    const tags = [...block('other-sites').querySelectorAll('[data-protection-tag]')]
+    expect(tags.map((tag) => tag.getAttribute('data-protection-tag'))).toEqual(['int_t2'])
+  })
+
+  it('shows no tag without a widget', () => {
+    renderPage([])
     expect(block('other-sites')).toBeNull()
   })
 
   it('escapes the attributes, so a pasted tag stays one tag', () => {
-    expect(protectionTag(workspaceWith([]), '0x4"><script>&', 'https://api.acme.com')).toBe(
-      '<script src="https://api.acme.com/notification-center/subscribe-protection.js" data-workspace-id="ws1" data-site-key="0x4&quot;&gt;&lt;script&gt;&amp;" data-endpoint="https://api.acme.com" defer></script>'
+    const workspace = { ...workspaceWith([]), id: 'ws"1', settings: { custom_endpoint_url: 'https://news.acme.com/?a="&b' } }
+    expect(protectionTag(workspace as Workspace, '0x4"><script>&', 'https://api.acme.com/"x')).toBe(
+      '<script src="https://api.acme.com/&quot;x/notification-center/subscribe-protection.js" data-workspace-id="ws&quot;1" data-site-key="0x4&quot;&gt;&lt;script&gt;&amp;" data-endpoint="https://api.acme.com/&quot;x https://news.acme.com/?a=&quot;&amp;b" defer></script>'
     )
   })
 

@@ -143,9 +143,12 @@ export function SignupProtectionSettings({ workspace, onSave, isOwner }: SignupP
     )
   }
 
-  const tag = selected?.turnstile_settings?.site_key
-    ? protectionTag(workspace, selected.turnstile_settings.site_key, window.API_ENDPOINT)
-    : ''
+  // The tags other sites add: the selected widget's once the protection is on, and each widget's
+  // before, so that a form can carry its tag before the protection refuses sign-ups without one.
+  const tags = (selected ? [selected] : selectedMissing ? [] : turnstiles).flatMap((integration) => {
+    const siteKey = integration.turnstile_settings?.site_key
+    return siteKey ? [{ integration, tag: protectionTag(workspace, siteKey, window.API_ENDPOINT) }] : []
+  })
 
   return (
     <>
@@ -209,7 +212,7 @@ export function SignupProtectionSettings({ workspace, onSave, isOwner }: SignupP
         </Panel>
       </section>
 
-      {tag ? (
+      {tags.length > 0 ? (
         <section data-signup-protection-block="other-sites">
           <Panel
             title={t`Forms on other sites`}
@@ -217,16 +220,26 @@ export function SignupProtectionSettings({ workspace, onSave, isOwner }: SignupP
           >
             <div className="flex flex-col gap-2.5">
               <p className="m-0 text-xs text-ink-3">
-                {t`Add this tag to every page with a sign-up form that posts to ${brand}:`}
+                {selected
+                  ? t`Add this tag to every page with a sign-up form that posts to ${brand}:`
+                  : t`Before turning the protection on, add the tag of the widget you will select to every page with a sign-up form that posts to ${brand}:`}
               </p>
-              <pre data-protection-tag className="m-0 rounded-md border border-line-soft bg-subtle px-3.5 py-3 font-mono text-xs break-all whitespace-pre-wrap text-ink-2">
-                {tag}
-              </pre>
-              <span>
-                <Button size="small" icon={<Copy size={14} aria-hidden="true" />} onClick={() => copy(tag)}>
-                  {t`Copy`}
-                </Button>
-              </span>
+              {tags.map(({ integration, tag }) => (
+                <div key={integration.id} className="flex flex-col gap-2">
+                  {tags.length > 1 ? <span className="text-sm font-medium text-ink">{integration.name}</span> : null}
+                  <pre
+                    data-protection-tag={integration.id}
+                    className="m-0 rounded-md border border-line-soft bg-subtle px-3.5 py-3 font-mono text-xs break-all whitespace-pre-wrap text-ink-2"
+                  >
+                    {tag}
+                  </pre>
+                  <span>
+                    <Button size="small" icon={<Copy size={14} aria-hidden="true" />} onClick={() => copy(tag)}>
+                      {t`Copy`}
+                    </Button>
+                  </span>
+                </div>
+              ))}
             </div>
           </Panel>
         </section>

@@ -284,7 +284,7 @@ describe('getToken', () => {
     await expect(second).resolves.toBe('tok-2')
   })
 
-  it('gives up after the delay when Cloudflare never answers, and ignores its late token', async () => {
+  it('gives up after the delay when Cloudflare never answers, and renders no widget for the closed attempt', async () => {
     vi.useFakeTimers()
     const token = h.win.NotifuseSubscribeProtection!.getToken()
     await vi.advanceTimersByTimeAsync(TOKEN_TIMEOUT_MS - 1)
