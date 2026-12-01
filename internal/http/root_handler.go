@@ -363,9 +363,9 @@ func (h *RootHandler) serveConsole(w http.ResponseWriter, r *http.Request) {
 
 // consoleRelPath maps a cleaned, rooted console path to a name relative to
 // consoleDir. It refuses a backslash or a colon, which no build file name
-// holds. Windows already refuses both in filepath.Localize and os.Root (one is
-// a separator path.Clean does not see, the other names a drive or a stream);
-// refusing them here makes every platform answer alike.
+// holds. On Windows filepath.Localize already refuses both (one is a separator
+// path.Clean does not see, the other names a drive or a stream); refusing them
+// here makes every platform answer alike.
 func consoleRelPath(cleaned string) (string, bool) {
 	rel := strings.TrimPrefix(cleaned, "/")
 	if rel == "" {
@@ -384,8 +384,9 @@ func consoleRelPath(cleaned string) (string, bool) {
 // openConsoleFile opens the console file at a cleaned, rooted path when it is
 // a regular file inside consoleDir, and returns nil for anything else
 // (missing, a directory, unreadable, a name or symlink leading out of
-// consoleDir, or an absolute symlink). The size and date come from the open file itself, so they
-// describe the bytes that will be sent.
+// consoleDir, an absolute symlink, or no consoleDir at all). The size and date
+// come from the open file itself, so they describe the bytes that will be
+// sent.
 func (h *RootHandler) openConsoleFile(cleaned string) (*os.File, os.FileInfo) {
 	rel, ok := consoleRelPath(cleaned)
 	if !ok {

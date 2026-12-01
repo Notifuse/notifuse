@@ -2875,9 +2875,18 @@ func TestRootHandler_ServeConsoleKeepsSymlinksInside(t *testing.T) {
 }
 
 func TestRootHandler_ServeConsoleWithoutFolderServesNothing(t *testing.T) {
+	// The working directory holds a console of its own: an empty consoleDir
+	// must not be read as this one.
+	cwd := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(cwd, "index.html"), []byte("working-directory index"), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(cwd, "assets"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(cwd, "assets", "x.js"), []byte("working-directory asset"), 0o644))
+	t.Chdir(cwd)
+
 	h := newConsoleTestHandler("")
-	for _, target := range []string{"/console/", "/console/root_handler.go", "/console/etc/hostname"} {
+	for _, target := range []string{"/console/", "/console/index.html", "/console/assets/x.js"} {
 		rr := serveConsoleRequest(h, target, nil)
 		assert.Equal(t, http.StatusNotFound, rr.Code, target)
+		assert.NotContains(t, rr.Body.String(), "working-directory", target)
 	}
 }
