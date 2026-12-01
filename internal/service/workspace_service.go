@@ -14,6 +14,7 @@ import (
 
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/pkg/crypto"
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/Notifuse/notifuse/pkg/mailer"
 	"github.com/Notifuse/notifuse/pkg/trackingtoken"
@@ -38,17 +39,45 @@ type WorkspaceService struct {
 	supabaseService        *SupabaseService
 	secretKey              string
 	dnsVerificationService CustomDomainVerifier
-	blogService            *BlogService
+	blogService            blogCacheClearer
 	entitlements           domain.EntitlementProvider
 	invitationAuth         WorkspaceInvitationAuth
 	// dkimKeys drops the cached DKIM keys of a deleted workspace, so that a workspace
 	// created again under the same ID never signs with them.
 	dkimKeys interface{ Invalidate(workspaceID string) }
+	// turnstileSecrets asks Cloudflare whether it knows a Turnstile secret key before the
+	// key protects sign-ups. Nil means no check.
+	turnstileSecrets turnstileSecretChecker
+}
+
+// blogCacheClearer empties the cache of rendered blog pages. *BlogService is the production one.
+type blogCacheClearer interface {
+	ClearCache()
+}
+
+// turnstileSecretChecker reports domain.ErrBotProtectionMisconfigured for a Turnstile secret
+// key Cloudflare does not know. *TurnstileService is the production one.
+type turnstileSecretChecker interface {
+	CheckSecret(ctx context.Context, secret string) error
 }
 
 // SetDKIMKeyStore gives the service the key store EmailService signs with.
 func (s *WorkspaceService) SetDKIMKeyStore(store interface{ Invalidate(workspaceID string) }) {
 	s.dkimKeys = store
+}
+
+// SetTurnstileSecretChecker gives the service the check it runs on a Turnstile secret key
+// before the key protects sign-ups.
+func (s *WorkspaceService) SetTurnstileSecretChecker(checker turnstileSecretChecker) {
+	s.turnstileSecrets = checker
+}
+
+// clearBlogCache drops the cached blog pages, which carry the sign-up protection's site key.
+// The guard covers callers that pass an untyped nil for the blog service.
+func (s *WorkspaceService) clearBlogCache() {
+	if s.blogService != nil {
+		s.blogService.ClearCache()
+	}
 }
 
 // CustomDomainVerifier checks that a custom endpoint's domain points to this instance.
@@ -84,7 +113,7 @@ func NewWorkspaceService(
 	secretKey string,
 	supabaseService *SupabaseService,
 	dnsVerificationService CustomDomainVerifier,
-	blogService *BlogService,
+	blogService blogCacheClearer,
 	entitlements domain.EntitlementProvider,
 	invitationAuth WorkspaceInvitationAuth,
 ) *WorkspaceService {
@@ -1495,6 +1524,87 @@ func (s *WorkspaceService) SetMCPSettings(ctx context.Context, workspaceID strin
 	return stored, nil
 }
 
+// SetBotProtection selects the Turnstile integration that protects the workspace's public
+// sign-ups, or switches the protection off with an empty id (owners only). A selected
+// integration's secret key is checked with Cloudflare first, then the setting is written
+// alone and the cached blog pages, which carry the site key, are dropped.
+func (s *WorkspaceService) SetBotProtection(ctx context.Context, workspaceID, integrationID string) error {
+	ctx, _, userWorkspace, err := s.authService.AuthenticateUserForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return fmt.Errorf("failed to authenticate user: %w", err)
+	}
+	if userWorkspace.Role != "owner" {
+		return &domain.ErrUnauthorized{Message: "Only workspace owners can change sign-up protection"}
+	}
+
+	workspace, err := s.repo.GetByID(ctx, workspaceID)
+	if err != nil {
+		s.logger.WithField("workspace_id", workspaceID).WithField("error", err.Error()).Error("Failed to get existing workspace")
+		return err
+	}
+
+	notTurnstile := domain.ValidationError{Message: "integration_id is not a Cloudflare Turnstile integration of this workspace"}
+	if integrationID != "" {
+		integration := workspace.GetIntegrationByID(integrationID)
+		if integration == nil || integration.Type != domain.IntegrationTypeTurnstile || integration.TurnstileSettings == nil {
+			return notTurnstile
+		}
+		if err := s.checkTurnstileSecret(ctx, integration.TurnstileSettings); err != nil {
+			return err
+		}
+	}
+
+	if audit := domain.AuditFromContext(ctx); audit != nil {
+		audit.SetTarget(domain.AuditTargetWorkspace, workspaceID, workspace.Name)
+		audit.SetChanges(domain.AuditDiff(
+			map[string]any{"bot_protection_integration_id": workspace.Settings.BotProtectionIntegrationID},
+			map[string]any{"bot_protection_integration_id": integrationID},
+		))
+	}
+
+	// A targeted write: a full save would rewrite every other setting from this read.
+	written, err := s.repo.SetBotProtection(ctx, workspaceID, integrationID)
+	if err != nil {
+		s.logger.WithField("workspace_id", workspaceID).WithField("error", err.Error()).Error("Failed to update sign-up protection")
+		return err
+	}
+	if !written {
+		// The integration was deleted between the read and the write.
+		return notTurnstile
+	}
+
+	s.clearBlogCache()
+	return nil
+}
+
+// checkTurnstileSecret asks Cloudflare about the secret key of Turnstile settings, in clear or
+// encrypted. Only a key Cloudflare names wrong is refused; any other outcome, an outage
+// included, lets the key through.
+func (s *WorkspaceService) checkTurnstileSecret(ctx context.Context, settings *domain.TurnstileSettings) error {
+	if s.turnstileSecrets == nil {
+		return nil
+	}
+	secret := settings.SecretKey
+	if secret == "" && settings.EncryptedSecretKey != "" {
+		decrypted, err := crypto.DecryptFromHexString(settings.EncryptedSecretKey, s.secretKey)
+		if err != nil {
+			return domain.ValidationError{Message: "the Turnstile secret key cannot be read"}
+		}
+		secret = decrypted
+	}
+	if secret == "" {
+		return domain.ValidationError{Message: "the Turnstile integration has no secret key"}
+	}
+	err := s.turnstileSecrets.CheckSecret(ctx, secret)
+	if errors.Is(err, domain.ErrBotProtectionMisconfigured) {
+		return domain.ValidationError{Message: "Cloudflare rejected the secret key"}
+	}
+	if err != nil {
+		s.logger.WithField("error", err.Error()).Warn("Could not check a Turnstile secret key, accepting it")
+	}
+	return nil
+}
+
 // GetWorkspaceMembersWithEmail returns all users with emails for a workspace, verifying the requester has access
 func (s *WorkspaceService) GetWorkspaceMembersWithEmail(ctx context.Context, id string) ([]*domain.UserWorkspaceWithEmail, error) {
 	// Check if user has access to the workspace (platform admins get owner access via the override)
@@ -2423,6 +2533,8 @@ func (s *WorkspaceService) CreateIntegration(ctx context.Context, req domain.Cre
 		integration.LLMProvider = req.LLMProvider
 	case domain.IntegrationTypeFirecrawl:
 		integration.FirecrawlSettings = req.FirecrawlSettings
+	case domain.IntegrationTypeTurnstile:
+		integration.TurnstileSettings = req.TurnstileSettings
 	}
 
 	if err := s.addIntegration(ctx, req.WorkspaceID, integration); err != nil {
@@ -2929,6 +3041,23 @@ func (s *WorkspaceService) UpdateIntegration(ctx context.Context, req domain.Upd
 			// If no settings provided, preserve existing
 			updatedIntegration.FirecrawlSettings = existingIntegration.FirecrawlSettings
 		}
+	case domain.IntegrationTypeTurnstile:
+		if req.TurnstileSettings != nil {
+			settings := *req.TurnstileSettings
+			// An update that sends no secret key keeps the stored one.
+			if settings.SecretKey == "" && settings.EncryptedSecretKey == "" && existingIntegration.TurnstileSettings != nil {
+				settings.EncryptedSecretKey = existingIntegration.TurnstileSettings.EncryptedSecretKey
+			} else if workspace.Settings.BotProtectionIntegrationID == req.IntegrationID {
+				// A new secret key on the integration that protects sign-ups is checked before
+				// it replaces a working one.
+				if err := s.checkTurnstileSecret(ctx, &settings); err != nil {
+					return err
+				}
+			}
+			updatedIntegration.TurnstileSettings = &settings
+		} else {
+			updatedIntegration.TurnstileSettings = existingIntegration.TurnstileSettings
+		}
 	case domain.IntegrationTypeZapier:
 		// Server-owned, the same category as preserveDerivedSESFields above: the address was
 		// minted by ConnectZapier and UpdateIntegrationRequest has no field that could carry
@@ -2964,6 +3093,11 @@ func (s *WorkspaceService) UpdateIntegration(ctx context.Context, req domain.Upd
 		return err
 	}
 
+	// The cached blog pages carry the site key of the integration that protects sign-ups.
+	if workspace.Settings.BotProtectionIntegrationID == req.IntegrationID {
+		s.clearBlogCache()
+	}
+
 	return nil
 }
 
@@ -2993,6 +3127,18 @@ func (s *WorkspaceService) DeleteIntegration(ctx context.Context, workspaceID, i
 	if integration == nil {
 		s.logger.WithField("workspace_id", workspaceID).WithField("integration_id", integrationID).Error("Integration not found")
 		return fmt.Errorf("integration not found")
+	}
+
+	// Refused rather than clearing the reference, which would switch the protection off
+	// without anyone deciding it.
+	if workspace.Settings.BotProtectionIntegrationID == integrationID {
+		return &domain.InvalidStateError{
+			Entity: "integration",
+			ID:     integrationID,
+			Action: "delete",
+			Status: "in use",
+			Reason: "Disable sign-up protection first",
+		}
 	}
 
 	// Handle type-specific cleanup before removing the integration

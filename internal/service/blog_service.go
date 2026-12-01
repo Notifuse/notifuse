@@ -1118,6 +1118,16 @@ func (s *BlogService) ListThemes(ctx context.Context, params *domain.ListBlogThe
 // Blog Page Rendering
 // ====================
 
+// ClearCache drops every cached blog page. It is for callers outside blog writes, such as a
+// change of the sign-up protection whose site key the pages carry, and is safe on a service
+// built without a cache or logger.
+func (s *BlogService) ClearCache() {
+	if s == nil || s.cache == nil {
+		return
+	}
+	s.cache.Clear()
+}
+
 // invalidateBlogCaches clears all blog-related caches for a workspace
 // This should be called when blog content changes (publish/unpublish posts, publish themes)
 // categorySlug and postSlug are optional - when provided, invalidates the individual post page cache

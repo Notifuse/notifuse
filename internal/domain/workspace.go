@@ -1412,6 +1412,9 @@ type WorkspaceServiceInterface interface {
 	// SetMCPSettings switches MCP access to the workspace (owners only) and
 	// returns the stored settings.
 	SetMCPSettings(ctx context.Context, workspaceID string, settings *MCPSettings) (*MCPSettings, error)
+	// SetBotProtection selects the Turnstile integration that protects public sign-ups, or
+	// switches the protection off with an empty id (owners only).
+	SetBotProtection(ctx context.Context, workspaceID, integrationID string) error
 }
 
 // Request/Response types
