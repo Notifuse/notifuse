@@ -27,6 +27,14 @@ type ListService struct {
 	logger             logger.Logger
 	apiEndpoint        string
 	blogCache          cache.Cache
+	// botProtection checks the token of an anonymous public sign-up; nil checks nothing.
+	botProtection botProtectionVerifier
+}
+
+// botProtectionVerifier checks a public sign-up's Cloudflare Turnstile token against the
+// workspace's selected integration (TurnstileService).
+type botProtectionVerifier interface {
+	Verify(ctx context.Context, ws *domain.Workspace, token, remoteIP string) error
 }
 
 func NewListService(repo domain.ListRepository, workspaceRepo domain.WorkspaceRepository, contactListRepo domain.ContactListRepository, contactRepo domain.ContactRepository, messageHistoryRepo domain.MessageHistoryRepository, authService domain.AuthService, emailService domain.EmailServiceInterface, logger logger.Logger, apiEndpoint string, blogCache cache.Cache) *ListService {
@@ -521,6 +529,14 @@ func (s *ListService) SubscribeToListsWithResults(ctx context.Context, payload *
 		}
 
 		isAuthenticated = true
+	}
+
+	// An anonymous sign-up (no bearer token, no signature) passes the workspace's bot
+	// protection before anything about the contact is read or written.
+	if !hasBearerToken && payload.Contact.EmailHMAC == "" && s.botProtection != nil {
+		if err := s.botProtection.Verify(ctx, workspace, payload.BotProtectionToken, payload.RemoteIP); err != nil {
+			return nil, err
+		}
 	}
 
 	// get the lists
@@ -1145,4 +1161,10 @@ func (s *ListService) unsubscribeFromList(ctx context.Context, workspaceID, emai
 // SetEngagementRecorder supplies the recorder of the data retention engagement clock.
 func (s *ListService) SetEngagementRecorder(recorder *EngagementRecorder) {
 	s.engagement = recorder
+}
+
+// SetBotProtectionVerifier makes anonymous public sign-ups pass the workspace's Turnstile
+// check before anything is read or written about the contact.
+func (s *ListService) SetBotProtectionVerifier(verifier botProtectionVerifier) {
+	s.botProtection = verifier
 }

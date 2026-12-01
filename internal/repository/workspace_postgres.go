@@ -396,6 +396,46 @@ func (r *workspaceRepository) SetMCPSettings(ctx context.Context, workspaceID st
 // data_retention kept (or kept absent).
 const settingsKeepingDataRetention = `(CASE WHEN workspaces.settings ? 'data_retention' THEN jsonb_set($2::jsonb, '{data_retention}', workspaces.settings->'data_retention') ELSE $2::jsonb - 'data_retention' END)`
 
+// settingsKeepingSingleWriterKeys is settingsKeepingDataRetention with the stored
+// bot_protection_integration_id kept (or kept absent) too.
+const settingsKeepingSingleWriterKeys = `(CASE WHEN workspaces.settings ? 'bot_protection_integration_id' THEN jsonb_set(` + settingsKeepingDataRetention + `, '{bot_protection_integration_id}', workspaces.settings->'bot_protection_integration_id') ELSE ` + settingsKeepingDataRetention + ` - 'bot_protection_integration_id' END)`
+
+// SetBotProtection writes the Turnstile integration that public sign-ups must pass, alone and
+// in one statement, if integrationID is still a Turnstile integration of the workspace; an
+// empty integrationID switches the protection off. It reports false when the integration is
+// gone, so the caller does not select an integration that no longer exists.
+func (r *workspaceRepository) SetBotProtection(ctx context.Context, workspaceID, integrationID string) (bool, error) {
+	result, err := r.systemDB.ExecContext(ctx, `
+		UPDATE workspaces
+		SET settings = CASE WHEN $2::text = '' THEN COALESCE(settings, '{}'::jsonb) - 'bot_protection_integration_id'
+			ELSE jsonb_set(COALESCE(settings, '{}'::jsonb), '{bot_protection_integration_id}', to_jsonb($2::text)) END,
+			updated_at = $3
+		WHERE id = $1
+		  AND ($2::text = '' OR EXISTS (
+			SELECT 1 FROM jsonb_array_elements(COALESCE(integrations, '[]'::jsonb)) AS integration
+			WHERE integration->>'id' = $2::text AND integration->>'type' = 'turnstile'
+		  ))
+	`, workspaceID, integrationID, time.Now().UTC())
+	if err != nil {
+		return false, err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	if rows > 0 {
+		return true, nil
+	}
+	var exists bool
+	if err := r.systemDB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM workspaces WHERE id = $1)`, workspaceID).Scan(&exists); err != nil {
+		return false, err
+	}
+	if !exists {
+		return false, &domain.ErrWorkspaceNotFound{WorkspaceID: workspaceID}
+	}
+	return false, nil
+}
+
 // SetDataRetentionSettings writes the workspace's data retention settings alone, if the
 // stored ones are still at expectedRevision, and stamps the next revision. It reports false
 // when another write came first: the caller reads again. Two saves, or a save and the
@@ -445,21 +485,23 @@ func (r *workspaceRepository) Update(ctx context.Context, workspace *domain.Work
 		return err
 	}
 
-	// Three settings have a single writer each, so a save made from a copy read earlier
+	// Four settings have a single writer each, so a save made from a copy read earlier
 	// keeps their stored values: dkim_keys (UpdateDKIMKeys), so that a settings save
 	// cannot undo a key created, verified or downgraded meanwhile; mcp (SetMCPSettings),
 	// so that it cannot switch MCP back on; data_retention (SetDataRetentionSettings), so
-	// that it cannot undo a retention change or bring back a cancelled one. The row is re-read under its lock, so the
-	// values kept are the last committed ones.
+	// that it cannot undo a retention change or bring back a cancelled one;
+	// bot_protection_integration_id (SetBotProtection), so that it cannot switch sign-up
+	// protection back off or on. The row is re-read under its lock, so the values kept are
+	// the last committed ones.
 	query := `
 		UPDATE workspaces
 		SET name = $1,
 			settings = CASE
 				WHEN workspaces.settings ? 'dkim_keys'
 					THEN jsonb_set(
-						CASE WHEN workspaces.settings ? 'mcp' THEN jsonb_set(` + settingsKeepingDataRetention + `, '{mcp}', workspaces.settings->'mcp') ELSE ` + settingsKeepingDataRetention + ` - 'mcp' END,
+						CASE WHEN workspaces.settings ? 'mcp' THEN jsonb_set(` + settingsKeepingSingleWriterKeys + `, '{mcp}', workspaces.settings->'mcp') ELSE ` + settingsKeepingSingleWriterKeys + ` - 'mcp' END,
 						'{dkim_keys}', workspaces.settings->'dkim_keys', true)
-				ELSE (CASE WHEN workspaces.settings ? 'mcp' THEN jsonb_set(` + settingsKeepingDataRetention + `, '{mcp}', workspaces.settings->'mcp') ELSE ` + settingsKeepingDataRetention + ` - 'mcp' END) - 'dkim_keys'
+				ELSE (CASE WHEN workspaces.settings ? 'mcp' THEN jsonb_set(` + settingsKeepingSingleWriterKeys + `, '{mcp}', workspaces.settings->'mcp') ELSE ` + settingsKeepingSingleWriterKeys + ` - 'mcp' END) - 'dkim_keys'
 			END,
 			integrations = $3, updated_at = $4
 		WHERE id = $5
