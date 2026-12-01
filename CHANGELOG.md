@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 
 - A new **Settings** → **Integrations** → **Email sending** page holds the email providers, the role each one sends for, the DKIM keys and email tracking. **Domains** and the tracking settings of **General** moved there, and Supabase and Zapier are now under **Apps**. Old links to these pages still work.
 - Opened from a confirmation or unsubscribe link, the notification center shows the list it asks about only in its question, with the contact's other lists below it. The list comes back below once the question is answered (#718).
+- Security: public sign-up forms can be protected with Cloudflare Turnstile, in **Settings** → **Security** → **Sign-up protection**. Blog pages are protected with no theme change. Before turning it on, add the tag shown there to your sign-up forms on other sites. Confirmation emails to the same address are now spaced by 10 minutes, a list named twice in one sign-up counts once, and the default blog theme has a hidden field that turns bots away.
 
 ## [45.0] - 2026-11-27
 
