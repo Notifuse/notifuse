@@ -39,6 +39,8 @@ describe('ECharts by parts', () => {
         const text = args.map(String).join(' ')
         if (text.includes('[ECharts]')) warnings.push(text)
       }
+      // ECharts reports some missing parts through console.log (grid.containLabel, for one).
+      vi.spyOn(console, 'log').mockImplementation(record)
       vi.spyOn(console, 'warn').mockImplementation(record)
       vi.spyOn(console, 'error').mockImplementation(record)
       const chart = echarts.init(document.createElement('div'), undefined, { renderer: 'svg', width: 600, height: 300 })
@@ -84,6 +86,13 @@ describe('ECharts by parts', () => {
         series: [{ type: 'line', data: [1, 2], markLine: { data: [{ xAxis: 'a' }] } }]
       }],
       ['bar', { xAxis: { type: 'category', data: ['a'] }, yAxis: { type: 'value' }, series: [{ type: 'bar', data: [1] }] }],
+      // MetricChart and AutomatedTrafficWidget keep their axis labels inside the grid.
+      ['bar in a grid that contains its labels', {
+        grid: { containLabel: true },
+        xAxis: { type: 'category', data: ['a'] },
+        yAxis: { type: 'value' },
+        series: [{ type: 'bar', data: [1] }]
+      }],
       ['heatmap with a visual map', {
         xAxis: { type: 'category', data: ['a'] },
         yAxis: { type: 'category', data: ['b'] },

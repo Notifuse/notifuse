@@ -1,10 +1,16 @@
 import { describe, it, expect, vi } from 'vitest'
-import { clearPreloadFlag, handlePreloadError, PRELOAD_RELOAD_FLAG } from '../lib/preloadError'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  lazyRouteComponent
+} from '@tanstack/react-router'
+import { handlePreloadError, PRELOAD_RELOAD_KEY, RELOAD_WINDOW_MS, routerIsNavigating } from '../lib/preloadError'
 
 interface FakeStorage {
   getItem: (key: string) => string | null
   setItem: (key: string, value: string) => void
-  removeItem: (key: string) => void
 }
 
 function memoryStorage(initial: Record<string, string> = {}): FakeStorage & { data: Record<string, string> } {
@@ -14,9 +20,6 @@ function memoryStorage(initial: Record<string, string> = {}): FakeStorage & { da
     getItem: (key) => (key in data ? data[key] : null),
     setItem: (key, value) => {
       data[key] = value
-    },
-    removeItem: (key) => {
-      delete data[key]
     }
   }
 }
@@ -25,55 +28,99 @@ function throwingStorage(): FakeStorage {
   const fail = () => {
     throw new Error('storage disabled')
   }
-  return { getItem: fail, setItem: fail, removeItem: fail }
+  return { getItem: fail, setItem: fail }
 }
 
-const preloadEvent = () => new Event('vite:preloadError', { cancelable: true })
+const NOW = 1_800_000_000_000
 
 describe('handlePreloadError', () => {
-  it.each([
-    { flag: 'absent', storage: () => memoryStorage(), reloads: true },
-    { flag: 'set', storage: () => memoryStorage({ [PRELOAD_RELOAD_FLAG]: '1' }), reloads: false },
-    // Without storage nothing would stop a reload loop, so the error goes to the error boundary.
-    { flag: 'storage throws', storage: throwingStorage, reloads: false }
-  ])('when the flag is $flag, reloads: $reloads', ({ storage, reloads }) => {
-    const reload = vi.fn()
-    const event = preloadEvent()
-    handlePreloadError(event, { storage: storage(), reload })
+  // Every combination of: navigating or not, and when the last reload happened.
+  const lastReloads: Array<[string, Record<string, string>, boolean]> = [
+    ['never', {}, true],
+    ['just now', { [PRELOAD_RELOAD_KEY]: String(NOW - 1_000) }, false],
+    ['just inside the window', { [PRELOAD_RELOAD_KEY]: String(NOW - RELOAD_WINDOW_MS + 1) }, false],
+    ['at the end of the window', { [PRELOAD_RELOAD_KEY]: String(NOW - RELOAD_WINDOW_MS) }, true],
+    ['an hour ago', { [PRELOAD_RELOAD_KEY]: String(NOW - 3_600_000) }, true],
+    ['in the future (clock moved back)', { [PRELOAD_RELOAD_KEY]: String(NOW + 60_000) }, true],
+    ['unreadable', { [PRELOAD_RELOAD_KEY]: 'garbage' }, true]
+  ]
 
-    expect(reload).toHaveBeenCalledTimes(reloads ? 1 : 0)
-    // A prevented event resolves the import instead of throwing, so it is prevented only when the
-    // page is about to reload.
-    expect(event.defaultPrevented).toBe(reloads)
-  })
+  for (const navigating of [true, false]) {
+    it.each(lastReloads)(`navigating=${navigating}, last reload %s`, (_name, initial, reloadsWhenNavigating) => {
+      const storage = memoryStorage(initial)
+      const reload = vi.fn()
+      handlePreloadError({ storage, reload, isNavigating: () => navigating, now: () => NOW })
 
-  it('sets the flag before reloading', () => {
-    const storage = memoryStorage()
-    const reload = vi.fn(() => {
-      expect(storage.data[PRELOAD_RELOAD_FLAG]).toBe('1')
+      const reloads = navigating && reloadsWhenNavigating
+      expect(reload).toHaveBeenCalledTimes(reloads ? 1 : 0)
+      expect(storage.data[PRELOAD_RELOAD_KEY]).toBe(reloads ? String(NOW) : initial[PRELOAD_RELOAD_KEY])
     })
-    handlePreloadError(preloadEvent(), { storage, reload })
-    expect(reload).toHaveBeenCalled()
+  }
+
+  it('records the reload before reloading', () => {
+    const storage = memoryStorage()
+    const seen: Array<string | null> = []
+    handlePreloadError({
+      storage,
+      reload: () => seen.push(storage.getItem(PRELOAD_RELOAD_KEY)),
+      isNavigating: () => true,
+      now: () => NOW
+    })
+    expect(seen).toEqual([String(NOW)])
   })
 
-  it('reloads again after a successful load cleared the flag', () => {
+  it('reloads once when every load of the tab fails, then lets the error show', () => {
     const storage = memoryStorage()
     const reload = vi.fn()
-    handlePreloadError(preloadEvent(), { storage, reload })
-    clearPreloadFlag(storage)
-    handlePreloadError(preloadEvent(), { storage, reload })
-    expect(reload).toHaveBeenCalledTimes(2)
+    let now = NOW
+    // Each load of the new build fails again within a couple of seconds.
+    for (let load = 0; load < 5; load++) {
+      handlePreloadError({ storage, reload, isNavigating: () => true, now: () => now })
+      now += 2_000
+    }
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not reload without storage', () => {
+    const reload = vi.fn()
+    handlePreloadError({ storage: throwingStorage(), reload, isNavigating: () => true, now: () => NOW })
+    expect(reload).not.toHaveBeenCalled()
   })
 })
 
-describe('clearPreloadFlag', () => {
-  it('removes the flag', () => {
-    const storage = memoryStorage({ [PRELOAD_RELOAD_FLAG]: '1' })
-    clearPreloadFlag(storage)
-    expect(storage.data).toEqual({})
-  })
+describe('routerIsNavigating', () => {
+  it('is true for the first page and a navigation, false for a hover preload', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const root = createRootRoute()
+    const home = createRoute({ getParentRoute: () => root, path: '/', component: () => null })
+    const page = createRoute({
+      getParentRoute: () => root,
+      path: '/page',
+      component: lazyRouteComponent(() => gate.then(() => ({ default: () => null })))
+    })
+    const router = createRouter({
+      routeTree: root.addChildren([home, page]),
+      history: createMemoryHistory({ initialEntries: ['/'] })
+    })
+    const wait = () => new Promise((resolve) => setTimeout(resolve, 10))
 
-  it('ignores a storage that throws', () => {
-    expect(() => clearPreloadFlag(throwingStorage())).not.toThrow()
+    // Before the first page has shown, nothing on screen can be lost.
+    expect(routerIsNavigating(router)).toBe(true)
+    await router.load()
+    expect(routerIsNavigating(router)).toBe(false)
+
+    const preload = router.preloadRoute({ to: '/page' } as never)
+    await wait()
+    expect(routerIsNavigating(router)).toBe(false)
+
+    const navigation = router.navigate({ to: '/page' } as never)
+    await wait()
+    expect(routerIsNavigating(router)).toBe(true)
+
+    release()
+    await navigation
+    await preload
+    expect(routerIsNavigating(router)).toBe(false)
   })
 })

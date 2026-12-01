@@ -1,7 +1,8 @@
-// The console draws with ECharts by parts: only the charts and components below are registered,
-// about half the size of the whole package. A chart that needs another series type or component
-// adds it here, or it does not draw (src/lib/echarts.test.ts and e2e/charts-render.spec.ts check
-// the ones in use).
+// The console draws with ECharts by parts: only the charts, components and features below are
+// registered, well under the size of the whole package. A chart that needs another series type,
+// component or feature adds it here, or it does not draw as intended: src/lib/echarts.test.ts
+// draws one option per kind of chart in use, and e2e/charts-render.spec.ts the charts of three
+// pages in a browser.
 import * as echarts from 'echarts/core'
 import { BarChart, EffectScatterChart, HeatmapChart, LineChart, MapChart } from 'echarts/charts'
 import {
@@ -12,6 +13,8 @@ import {
   TooltipComponent,
   VisualMapComponent
 } from 'echarts/components'
+// grid.containLabel (MetricChart, AutomatedTrafficWidget) needs it since ECharts 6.
+import { LegacyGridContainLabel } from 'echarts/features'
 // Every chart asks for SVG (`opts={{ renderer: 'svg' }}`). Without this renderer registered, zrender
 // would draw with whichever other renderer is registered, silently.
 import { SVGRenderer } from 'echarts/renderers'
@@ -28,6 +31,7 @@ echarts.use([
   MarkLineComponent,
   TooltipComponent,
   VisualMapComponent,
+  LegacyGridContainLabel,
   SVGRenderer
 ])
 

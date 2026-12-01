@@ -2,6 +2,7 @@ import React, { Suspense, createContext, lazy, useContext, useState } from 'reac
 import { Modal, App, Button, Spin } from 'antd'
 import type { FileManagerSettings, StorageObject } from './interfaces'
 import { useLingui } from '@lingui/react/macro'
+import { LazyLoadBoundary } from '../common/LazyLoadBoundary'
 
 interface FileManagerContextValue {
   SelectFileButton: React.FC<SelectFileButtonProps>
@@ -167,9 +168,7 @@ export const FileManagerProvider: React.FC<FileManagerProviderProps> = ({
       {/* File Manager Modal */}
       <Modal
         title={
-          (currentOptions?.acceptFileType || 'image/*').startsWith('image/')
-            ? t`Choose an image`
-            : t`Choose a file`
+          (currentOptions?.acceptFileType || 'image/*').startsWith('image/') ? t`Choose an image` : t`Choose a file`
         }
         open={isModalVisible}
         onCancel={closeModal}
@@ -181,38 +180,40 @@ export const FileManagerProvider: React.FC<FileManagerProviderProps> = ({
         destroyOnHidden
       >
         {currentOptions && (
-          <Suspense
-            fallback={
-              <div className="flex justify-center py-16">
-                <Spin />
-              </div>
-            }
-          >
-            <FileManager
-              key={`filemanager-${readOnly}-${!!currentOptions}`}
-              mode="picker"
-              workspaceId={workspaceId}
-              settings={settings}
-              onUpdateSettings={onUpdateSettings}
-              onSelect={handleFileSelect}
-              onError={handleFileManagerError}
-              acceptFileType={currentOptions.acceptFileType || 'image/*'}
-              acceptItem={
-                currentOptions.acceptItem ||
-                ((item) => !item.is_folder && item.file_info?.content_type?.startsWith('image/'))
+          <LazyLoadBoundary>
+            <Suspense
+              fallback={
+                <div className="flex justify-center py-16">
+                  <Spin />
+                </div>
               }
-              height={600}
-              withSelection={true}
-              multiple={false}
-              settingsInfo={settingsInfo}
-              readOnly={readOnly}
-              canEditSettings={canEditSettings}
-              controlledPath={pickerPath}
-              onPathChange={setPickerPath}
-              targetLabel={currentOptions.targetLabel}
-              onCancel={closeModal}
-            />
-          </Suspense>
+            >
+              <FileManager
+                key={`filemanager-${readOnly}-${!!currentOptions}`}
+                mode="picker"
+                workspaceId={workspaceId}
+                settings={settings}
+                onUpdateSettings={onUpdateSettings}
+                onSelect={handleFileSelect}
+                onError={handleFileManagerError}
+                acceptFileType={currentOptions.acceptFileType || 'image/*'}
+                acceptItem={
+                  currentOptions.acceptItem ||
+                  ((item) => !item.is_folder && item.file_info?.content_type?.startsWith('image/'))
+                }
+                height={600}
+                withSelection={true}
+                multiple={false}
+                settingsInfo={settingsInfo}
+                readOnly={readOnly}
+                canEditSettings={canEditSettings}
+                controlledPath={pickerPath}
+                onPathChange={setPickerPath}
+                targetLabel={currentOptions.targetLabel}
+                onCancel={closeModal}
+              />
+            </Suspense>
+          </LazyLoadBoundary>
         )}
       </Modal>
 

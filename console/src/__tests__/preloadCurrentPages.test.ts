@@ -1,34 +1,47 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { preloadCurrentPages } from '../lib/preloadCurrentPages'
 import { router } from '../router'
 
+interface Preloadable {
+  preload: () => Promise<void>
+}
+
+const componentOf = (id: string): Preloadable =>
+  (router.routesById as Record<string, { options: { component: Preloadable } }>)[id].options.component
+
 describe('preloadCurrentPages', () => {
-  it('starts loading the page of the current URL before the router renders', async () => {
-    const page = { preload: vi.fn(() => Promise.resolve()) }
-    const layout = {}
-    const fake = {
-      state: { location: { pathname: '/console/workspace/w1/broadcasts' } },
-      matchRoutes: vi.fn(() => [{ routeId: 'layout' }, { routeId: 'page' }]),
-      routesById: { layout: { options: { component: layout } }, page: { options: { component: page } } }
-    }
-
-    await preloadCurrentPages(fake)
-
-    expect(fake.matchRoutes).toHaveBeenCalledWith(fake.state.location)
-    expect(page.preload).toHaveBeenCalledTimes(1)
+  afterEach(() => {
+    vi.restoreAllMocks()
   })
 
-  it('rejects when a page fails to load, so the caller keeps its reload guard', async () => {
-    const fake = {
-      state: { location: { pathname: '/x' } },
-      matchRoutes: () => [{ routeId: 'page' }],
-      routesById: { page: { options: { component: { preload: () => Promise.reject(new Error('gone')) } } } }
-    }
-    await expect(preloadCurrentPages(fake)).rejects.toThrow('gone')
+  it('starts loading the page of a workspace URL with the real router', () => {
+    const logs = componentOf('/console/workspace/$workspaceId/logs')
+    const broadcasts = componentOf('/console/workspace/$workspaceId/broadcasts')
+    const logsPreload = vi.spyOn(logs, 'preload').mockResolvedValue(undefined)
+    const broadcastsPreload = vi.spyOn(broadcasts, 'preload').mockResolvedValue(undefined)
+    const location = router.buildLocation({
+      to: '/console/workspace/$workspaceId/logs',
+      params: { workspaceId: 'w1' }
+    })
+
+    preloadCurrentPages(router, location)
+
+    expect(logsPreload).toHaveBeenCalledTimes(1)
+    expect(broadcastsPreload).not.toHaveBeenCalled()
   })
 
-  it('works with the real router on a workspace page', async () => {
-    window.history.replaceState(null, '', '/console/workspace/w1/logs')
-    await expect(preloadCurrentPages(router)).resolves.toBeUndefined()
+  it('leaves a page that fails to load to the router', async () => {
+    const failing = vi.fn(() => Promise.reject(new Error('gone')))
+    const fake = {
+      matchRoutes: () => [{ routeId: 'layout' }, { routeId: 'page' }],
+      routesById: { layout: { options: { component: {} } }, page: { options: { component: { preload: failing } } } }
+    }
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    expect(() => preloadCurrentPages(fake, {})).not.toThrow()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    process.off('unhandledRejection', unhandled)
+    expect(failing).toHaveBeenCalledTimes(1)
+    expect(unhandled).not.toHaveBeenCalled()
   })
 })

@@ -1,14 +1,17 @@
 import React, { Suspense, lazy, useState } from 'react'
-import { Button } from 'antd'
+import { Button, Modal } from 'antd'
 import { UploadOutlined } from '@ant-design/icons'
 import { useLingui } from '@lingui/react/macro'
 import { List } from '../../services/api/types'
 import { useQueryClient } from '@tanstack/react-query'
+import { LazyLoadBoundary, LazyLoadFailed } from '../common/LazyLoadBoundary'
 
 // The provider sits on every workspace page; the drawer (CSV parsing, column mapping) loads only
 // when an import opens.
 const ContactsCsvUploadDrawer = lazy(() =>
-  import('./ContactsCsvUploadDrawer').then((module) => ({ default: module.ContactsCsvUploadDrawer }))
+  import('./ContactsCsvUploadDrawer').then((module) => ({
+    default: module.ContactsCsvUploadDrawer
+  }))
 )
 
 // Create a context for the singleton
@@ -27,9 +30,7 @@ interface ContactsCsvUploadDrawerProviderProps {
   children: React.ReactNode
 }
 
-export const ContactsCsvUploadProvider: React.FC<ContactsCsvUploadDrawerProviderProps> = ({
-  children
-}) => {
+export const ContactsCsvUploadProvider: React.FC<ContactsCsvUploadDrawerProviderProps> = ({ children }) => {
   const [drawerVisible, setDrawerVisible] = useState(false)
   const [contextLists, setContextLists] = useState<List[]>([])
   const [contextWorkspaceId, setContextWorkspaceId] = useState<string>('')
@@ -41,12 +42,22 @@ export const ContactsCsvUploadProvider: React.FC<ContactsCsvUploadDrawerProvider
   const handleImportSuccess = () => {
     // Invalidate contacts, lists, and list-stats queries to trigger a refresh
     if (shouldRefreshOnClose && contextWorkspaceId) {
-      queryClient.invalidateQueries({ queryKey: ['contacts', contextWorkspaceId] })
-      queryClient.invalidateQueries({ queryKey: ['lists', contextWorkspaceId] })
-      queryClient.invalidateQueries({ queryKey: ['list-stats', contextWorkspaceId] })
+      queryClient.invalidateQueries({
+        queryKey: ['contacts', contextWorkspaceId]
+      })
+      queryClient.invalidateQueries({
+        queryKey: ['lists', contextWorkspaceId]
+      })
+      queryClient.invalidateQueries({
+        queryKey: ['list-stats', contextWorkspaceId]
+      })
       // An import can subscribe its contacts to lists: the Contacts rail's counts change too.
-      queryClient.invalidateQueries({ queryKey: ['lists-with-counts', contextWorkspaceId] })
-      queryClient.invalidateQueries({ queryKey: ['total-contacts', contextWorkspaceId] })
+      queryClient.invalidateQueries({
+        queryKey: ['lists-with-counts', contextWorkspaceId]
+      })
+      queryClient.invalidateQueries({
+        queryKey: ['total-contacts', contextWorkspaceId]
+      })
     }
   }
 
@@ -80,16 +91,24 @@ export const ContactsCsvUploadProvider: React.FC<ContactsCsvUploadDrawerProvider
       {children}
       {/* Mounted only while open, so each opening starts on the first step with no file. */}
       {drawerVisible && (
-        <Suspense fallback={null}>
-          <ContactsCsvUploadDrawer
-            workspaceId={contextWorkspaceId}
-            lists={contextLists}
-            selectedList={selectedList}
-            onSuccess={handleImportSuccess}
-            isVisible={drawerVisible}
-            onClose={handleDrawerClose}
-          />
-        </Suspense>
+        <LazyLoadBoundary
+          fallback={
+            <Modal open footer={null} onCancel={handleDrawerClose}>
+              <LazyLoadFailed />
+            </Modal>
+          }
+        >
+          <Suspense fallback={null}>
+            <ContactsCsvUploadDrawer
+              workspaceId={contextWorkspaceId}
+              lists={contextLists}
+              selectedList={selectedList}
+              onSuccess={handleImportSuccess}
+              isVisible={drawerVisible}
+              onClose={handleDrawerClose}
+            />
+          </Suspense>
+        </LazyLoadBoundary>
       )}
     </CsvUploadContext.Provider>
   )

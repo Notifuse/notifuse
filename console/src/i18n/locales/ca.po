@@ -2088,11 +2088,11 @@ msgstr "Encara hi ha una condició oberta, i es perdran els canvis fets des que 
 msgid "A confirmation email is sent before the subscription; the contact stays “Pending” until they click."
 msgstr "S'envia un correu de confirmació abans de la subscripció; el contacte queda «Pendent» fins que hi faci clic."
 
-#: src/components/settings/EmailTrackingSettings.tsx:129
+#: src/components/settings/EmailTrackingSettings.tsx:127
 msgid "A contact's own consent always wins."
 msgstr "El consentiment propi d'un contacte sempre preval."
 
-#: src/components/settings/EmailTrackingSettings.tsx:121
+#: src/components/settings/EmailTrackingSettings.tsx:119
 msgid "A contact's own consent always wins. This choice applies to contacts whose consent to open and click tracking is not recorded. Some regulators, such as the Italian Garante and the French CNIL, expect tracking to require consent."
 msgstr "El consentiment propi d'un contacte sempre preval. Aquesta opció s'aplica als contactes el consentiment dels quals al seguiment d'obertures i clics no està registrat. Algunes autoritats, com el Garante italià i la CNIL francesa, consideren que aquest seguiment requereix consentiment."
 
@@ -2376,7 +2376,7 @@ msgstr "Sobre {title}"
 msgid "About column mapping"
 msgstr "Sobre l'assignació de columnes"
 
-#: src/components/settings/EmailTrackingSettings.tsx:123
+#: src/components/settings/EmailTrackingSettings.tsx:121
 msgid "About consent"
 msgstr "Sobre el consentiment"
 
@@ -2392,7 +2392,7 @@ msgstr "Sobre les claus DKIM"
 msgid "About DKIM signing"
 msgstr "Sobre la signatura DKIM"
 
-#: src/components/settings/EmailTrackingSettings.tsx:108
+#: src/components/settings/EmailTrackingSettings.tsx:106
 msgid "About email tracking"
 msgstr "Sobre el seguiment dels correus"
 
@@ -2862,7 +2862,7 @@ msgstr "Afegir operació"
 msgid "Add path"
 msgstr "Afegir camí"
 
-#: src/components/settings/integrations/EmailProvidersSettings.tsx:99
+#: src/components/settings/integrations/EmailProvidersSettings.tsx:102
 #: src/components/settings/integrations/IntegrationCatalogue.tsx:106
 msgid "Add provider"
 msgstr "Afegir proveïdor"
@@ -3515,7 +3515,7 @@ msgstr "Falta una llista o un segment exempt, o s'està reconstruint"
 msgid "an integration"
 msgstr "una integració"
 
-#: src/components/settings/EmailTrackingSettings.tsx:135
+#: src/components/settings/EmailTrackingSettings.tsx:133
 msgid "An invisible image in each email records when it is opened"
 msgstr "Una imatge invisible a cada correu registra quan s'obre"
 
@@ -3867,7 +3867,7 @@ msgid "Applying your configuration"
 msgstr "S'està aplicant la configuració"
 
 #: src/components/settings/AppsSettings.tsx:286
-#: src/components/settings/SettingsSidebar.tsx:70
+#: src/components/settings/SettingsSidebar.tsx:71
 msgid "Apps"
 msgstr "Aplicacions"
 
@@ -3995,7 +3995,7 @@ msgstr "Segur que voleu seleccionar «{templateName}» com a guanyador? La difus
 msgid "Are you sure you want to unpublish this post?"
 msgstr "Esteu segur que voleu despublicar aquesta publicació?"
 
-#: src/components/file_manager/context.tsx:230
+#: src/components/file_manager/context.tsx:257
 msgid "Are you sure you want to use this file?"
 msgstr "Esteu segur que voleu utilitzar aquest fitxer?"
 
@@ -4095,7 +4095,7 @@ msgstr "Ha demanat un codi d'inici de sessió per a <0>{target}</0>"
 msgid "Assets"
 msgstr "Recursos"
 
-#: src/components/settings/SettingsSidebar.tsx:74
+#: src/components/settings/SettingsSidebar.tsx:75
 msgid "Assistant"
 msgstr "Assistent"
 
@@ -4211,7 +4211,7 @@ msgstr "Entrada d'auditoria"
 
 #: src/components/logs/labels.ts:24
 #: src/components/settings/audit_logs/AuditLogsSettings.tsx:31
-#: src/components/settings/SettingsSidebar.tsx:76
+#: src/components/settings/SettingsSidebar.tsx:77
 #: src/components/settings/SystemSettingsDrawer.tsx:788
 #: src/pages/LogsPage.tsx:94
 msgid "Audit log"
@@ -4949,7 +4949,7 @@ msgstr "Blocs"
 #: src/components/settings/BlogSettings.tsx:298
 #: src/components/settings/BlogSettings.tsx:312
 #: src/components/settings/permissionLabels.ts:14
-#: src/components/settings/SettingsSidebar.tsx:72
+#: src/components/settings/SettingsSidebar.tsx:73
 #: src/components/templates/templateCategories.ts:28
 #: src/layouts/app-shell/menuItems.ts:245
 #: src/pages/BlogPage.tsx:89
@@ -5751,7 +5751,7 @@ msgstr "No es pot provar al navegador"
 #: src/components/email_builder/ui/SaveBlockModal.tsx:98
 #: src/components/email_builder/ui/tiptap/components/TiptapToolbar.tsx:410
 #: src/components/file_manager/buttonSettings.tsx:303
-#: src/components/file_manager/context.tsx:215
+#: src/components/file_manager/context.tsx:242
 #: src/components/file_manager/DeleteFolderModal.tsx:61
 #: src/components/file_manager/FileExplorer.tsx:346
 #: src/components/file_manager/FileExplorer.tsx:415
@@ -6238,7 +6238,7 @@ msgstr "Trieu una data per programar"
 msgid "Choose a field"
 msgstr "Tria un camp"
 
-#: src/components/file_manager/context.tsx:169
+#: src/components/file_manager/context.tsx:184
 msgid "Choose a file"
 msgstr "Tria un fitxer"
 
@@ -6283,7 +6283,7 @@ msgstr "Tria un valor"
 msgid "Choose actions"
 msgstr "Tria accions"
 
-#: src/components/file_manager/context.tsx:168
+#: src/components/file_manager/context.tsx:183
 msgid "Choose an image"
 msgstr "Tria una imatge"
 
@@ -6567,8 +6567,8 @@ msgstr "Enllaços clicats"
 #: src/components/contacts/TrackingConsent.tsx:174
 #: src/components/contacts/TrackingConsent.tsx:177
 #: src/components/contacts/TrackingConsent.tsx:203
-#: src/components/settings/EmailTrackingSettings.tsx:150
-#: src/components/settings/EmailTrackingSettings.tsx:174
+#: src/components/settings/EmailTrackingSettings.tsx:148
+#: src/components/settings/EmailTrackingSettings.tsx:172
 #: src/components/transactional/TransactionalDetail.tsx:415
 #: src/components/transactional/TransactionalTable.tsx:212
 msgid "Clicks"
@@ -7485,7 +7485,7 @@ msgstr "Contactes que no han fet clic, respost, confirmat ni visitat durant aque
 #~ msgid "Contacts will be added to these lists on import (optional)"
 #~ msgstr "Els contactes s'afegiran a aquestes llistes en importar (opcional)"
 
-#: src/components/settings/EmailTrackingSettings.tsx:119
+#: src/components/settings/EmailTrackingSettings.tsx:117
 msgid "Contacts without recorded consent"
 msgstr "Contactes sense consentiment registrat"
 
@@ -8745,7 +8745,7 @@ msgstr "Etiqueta de camp personalitzat desada correctament"
 #: src/components/contacts/sheet/ContactProfileFields.tsx:155
 #: src/components/segment/segmentLabels.ts:204
 #: src/components/settings/CustomFieldsConfiguration.tsx:275
-#: src/components/settings/SettingsSidebar.tsx:71
+#: src/components/settings/SettingsSidebar.tsx:72
 msgid "Custom fields"
 msgstr "Camps personalitzats"
 
@@ -8915,7 +8915,7 @@ msgid "Daily"
 msgstr "Diari"
 
 #: src/components/settings/DeleteWorkspace.tsx:44
-#: src/components/settings/SettingsSidebar.tsx:79
+#: src/components/settings/SettingsSidebar.tsx:80
 msgid "Danger zone"
 msgstr "Zona de perill"
 
@@ -8953,7 +8953,7 @@ msgstr "Fluxos de dades"
 #: src/components/settings/data_retention/DataRetentionSettings.tsx:70
 #: src/components/settings/data_retention/RetentionDefaultsSection.tsx:46
 #: src/components/settings/LicenseSettings.tsx:140
-#: src/components/settings/SettingsSidebar.tsx:77
+#: src/components/settings/SettingsSidebar.tsx:78
 #: src/services/api/licenseErrors.ts:54
 msgid "Data retention"
 msgstr "Conservació de dades"
@@ -10195,7 +10195,7 @@ msgstr "No indexar i no seguir enllaços"
 msgid "Don't index, but follow links"
 msgstr "No indexar, però seguir enllaços"
 
-#: src/components/settings/EmailTrackingSettings.tsx:184
+#: src/components/settings/EmailTrackingSettings.tsx:182
 msgid "Don't track"
 msgstr "No fer seguiment"
 
@@ -11087,7 +11087,7 @@ msgid "Email providers, DKIM domains and tracking"
 msgstr "Proveïdors de correu, dominis DKIM i seguiment"
 
 #: src/components/settings/EmailSendingSettings.tsx:38
-#: src/components/settings/SettingsSidebar.tsx:67
+#: src/components/settings/SettingsSidebar.tsx:68
 msgid "Email sending"
 msgstr "Enviament de correus"
 
@@ -11160,7 +11160,7 @@ msgstr "Títol del correu"
 #~ msgstr "Configuració del títol del correu"
 
 #: src/components/segment/segmentLabels.ts:195
-#: src/components/settings/EmailTrackingSettings.tsx:107
+#: src/components/settings/EmailTrackingSettings.tsx:105
 msgid "Email tracking"
 msgstr "Seguiment dels correus"
 
@@ -11168,7 +11168,7 @@ msgstr "Seguiment dels correus"
 msgid "Email Tracking Consent"
 msgstr "Consentiment de seguiment d'emails"
 
-#: src/components/settings/EmailTrackingSettings.tsx:93
+#: src/components/settings/EmailTrackingSettings.tsx:91
 msgid "Email tracking settings saved"
 msgstr "Configuració del seguiment dels correus desada"
 
@@ -12678,7 +12678,7 @@ msgstr "No s'ha pogut desar el contacte"
 msgid "Failed to save contact. Please try again."
 msgstr "No s'ha pogut desar el contacte. Si us plau, torneu-ho a provar."
 
-#: src/components/settings/EmailTrackingSettings.tsx:96
+#: src/components/settings/EmailTrackingSettings.tsx:94
 msgid "Failed to save email tracking settings"
 msgstr "No s'ha pogut desar la configuració del seguiment dels correus"
 
@@ -12767,7 +12767,7 @@ msgstr "No s'ha pogut enviar el webhook de prova"
 msgid "Failed to send the broadcast back to draft"
 msgstr "No s'ha pogut tornar la difusió a esborrany"
 
-#: src/components/settings/integrations/EmailProvidersSettings.tsx:63
+#: src/components/settings/integrations/EmailProvidersSettings.tsx:66
 msgid "Failed to set default provider"
 msgstr "No s'ha pogut establir el proveïdor per defecte"
 
@@ -13017,7 +13017,7 @@ msgstr "El fitxer és massa gran. La mida màxima és d'1 MB."
 msgid "File Manager"
 msgstr "Gestor de fitxers"
 
-#: src/components/file_manager/context.tsx:112
+#: src/components/file_manager/context.tsx:126
 msgid "File manager error: "
 msgstr "Error del gestor de fitxers: "
 
@@ -13660,7 +13660,7 @@ msgid "gemini-4-argon or a custom model ID"
 msgstr "gemini-4-argon o un ID de model personalitzat"
 
 #: src/components/settings/GeneralSettings.tsx:138
-#: src/components/settings/SettingsSidebar.tsx:65
+#: src/components/settings/SettingsSidebar.tsx:66
 #: src/components/settings/SystemSettingsDrawer.tsx:313
 msgid "General"
 msgstr "General"
@@ -14757,7 +14757,7 @@ msgstr "Importació cancel·lada"
 msgid "Import contacts"
 msgstr "Importa contactes"
 
-#: src/components/contacts/ContactsCsvUploadProvider.tsx:105
+#: src/components/contacts/ContactsCsvUploadProvider.tsx:152
 msgid "Import Contacts from CSV"
 msgstr "Importar contactes des de CSV"
 
@@ -15154,7 +15154,7 @@ msgstr "ID de la integració"
 #~ msgid "Integration Name"
 #~ msgstr "Nom de la integració"
 
-#: src/components/settings/integrations/EmailProvidersSettings.tsx:70
+#: src/components/settings/integrations/EmailProvidersSettings.tsx:73
 msgid "Integration not found or not an email provider"
 msgstr "Integració no trobada o no és un proveïdor de correu"
 
@@ -15338,7 +15338,7 @@ msgstr "Adreça IP, correu de l'actor o ID de destinació"
 #~ msgstr "Les adreces IP no es desen mai — només s'utilitzen per a la cerca geogràfica. El país s'inclou sempre quan el seguiment geogràfic està activat."
 
 #: src/components/contacts/ContactsFilters.tsx:120
-#: src/components/file_manager/context.tsx:224
+#: src/components/file_manager/context.tsx:251
 msgid "is"
 msgstr "és"
 
@@ -15799,11 +15799,11 @@ msgstr "Idiomes"
 msgid "Languages come from the workspace settings."
 msgstr "Els idiomes vénen de la configuració de l’espai de treball."
 
-#: src/components/file_manager/context.tsx:210
+#: src/components/file_manager/context.tsx:237
 msgid "Large File Warning"
 msgstr "Avís de fitxer gran"
 
-#: src/components/file_manager/context.tsx:228
+#: src/components/file_manager/context.tsx:255
 msgid "Large images can significantly slow down email loading times for recipients, especially on mobile devices or slow connections."
 msgstr "Les imatges grans poden alentir significativament els temps de càrrega del correu per als destinataris, especialment en dispositius mòbils o connexions lentes."
 
@@ -15936,7 +15936,7 @@ msgid "Learn how to enable SMTP bridge"
 msgstr "Aprendre com activar la retransmissió SMTP"
 
 #: src/components/broadcasts/compose/TrackingCard.tsx:55
-#: src/components/settings/EmailTrackingSettings.tsx:131
+#: src/components/settings/EmailTrackingSettings.tsx:129
 msgid "Learn more"
 msgstr "Més informació"
 
@@ -16097,7 +16097,7 @@ msgstr "Biblioteca"
 #: src/components/logs/labels.ts:7
 #: src/components/settings/LicenseSettings.tsx:66
 #: src/components/settings/LicenseSettings.tsx:164
-#: src/components/settings/SettingsSidebar.tsx:78
+#: src/components/settings/SettingsSidebar.tsx:79
 msgid "Licence"
 msgstr "Llicència"
 
@@ -16266,7 +16266,7 @@ msgstr "Els enllaços es deixen tal com s'han escrit: sense seguiment ni paràme
 msgid "Links are never rewritten"
 msgstr "Els enllaços no es reescriuen mai"
 
-#: src/components/settings/EmailTrackingSettings.tsx:136
+#: src/components/settings/EmailTrackingSettings.tsx:134
 msgid "Links go through a redirect that records each click"
 msgstr "Els enllaços passen per una redirecció que registra cada clic"
 
@@ -17073,7 +17073,7 @@ msgstr "L'interval màxim és de 2 anys. Les dates es llegeixen en {timezone}."
 
 #: src/components/settings/MCPSettings.tsx:137
 #: src/components/settings/MCPSettings.tsx:295
-#: src/components/settings/SettingsSidebar.tsx:75
+#: src/components/settings/SettingsSidebar.tsx:76
 msgid "MCP"
 msgstr "MCP"
 
@@ -18240,7 +18240,7 @@ msgstr "sense adreça de correu"
 msgid "No email integrations available. Please configure one in Settings."
 msgstr "No hi ha integracions de correu disponibles. Si us plau, configureu-ne una a Configuració."
 
-#: src/components/settings/integrations/EmailProvidersSettings.tsx:123
+#: src/components/settings/integrations/EmailProvidersSettings.tsx:126
 #: src/components/settings/integrations/EmailRoles.tsx:71
 msgid "No email provider yet"
 msgstr "Encara no hi ha cap proveïdor de correu"
@@ -19051,7 +19051,7 @@ msgstr "No provada"
 
 #: src/components/broadcasts/detail/BroadcastAside.tsx:196
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:43
-#: src/components/settings/EmailTrackingSettings.tsx:154
+#: src/components/settings/EmailTrackingSettings.tsx:152
 #: src/components/transactional/TransactionalDetail.tsx:203
 #: src/components/transactional/TransactionalTable.tsx:61
 #: src/pages/TransactionalNotificationsPage.tsx:272
@@ -19393,7 +19393,7 @@ msgstr "desactivats"
 #: src/components/settings/data_retention/categoryText.ts:31
 #: src/components/settings/data_retention/DataRetentionSettings.tsx:164
 #: src/components/settings/data_retention/RetentionDefaultsSection.tsx:94
-#: src/components/settings/EmailTrackingSettings.tsx:140
+#: src/components/settings/EmailTrackingSettings.tsx:138
 #: src/components/settings/MCPSettings.tsx:311
 #: src/components/setup/setupHooks.ts:54
 #: src/components/transactional/TransactionalDetail.tsx:373
@@ -19428,7 +19428,7 @@ msgid "on"
 msgstr "activats"
 
 #: src/components/settings/BlogSettings.tsx:317
-#: src/components/settings/EmailTrackingSettings.tsx:140
+#: src/components/settings/EmailTrackingSettings.tsx:138
 #: src/components/settings/MCPSettings.tsx:311
 #: src/components/setup/setupHooks.ts:64
 #: src/components/transactional/TransactionalDetail.tsx:373
@@ -19808,8 +19808,8 @@ msgstr "Ha obert un correu"
 #: src/components/contacts/TrackingConsent.tsx:165
 #: src/components/contacts/TrackingConsent.tsx:168
 #: src/components/contacts/TrackingConsent.tsx:199
-#: src/components/settings/EmailTrackingSettings.tsx:147
-#: src/components/settings/EmailTrackingSettings.tsx:169
+#: src/components/settings/EmailTrackingSettings.tsx:145
+#: src/components/settings/EmailTrackingSettings.tsx:167
 #: src/components/transactional/TransactionalDetail.tsx:411
 #: src/components/transactional/TransactionalTable.tsx:206
 msgid "Opens"
@@ -21457,7 +21457,7 @@ msgstr "Esdeveniments del proveïdor"
 msgid "Provider's default sender"
 msgstr "Remitent per defecte del proveïdor"
 
-#: src/components/settings/integrations/EmailProvidersSettings.tsx:118
+#: src/components/settings/integrations/EmailProvidersSettings.tsx:121
 msgid "Providers"
 msgstr "Proveïdors"
 
@@ -22315,6 +22315,7 @@ msgstr "Rel"
 
 #: src/components/automations/AutomationEditor.tsx:413
 #: src/components/automations/AutomationEditor.tsx:551
+#: src/components/common/LazyLoadBoundary.tsx:15
 #: src/components/setup/SetupRestartView.tsx:95
 msgid "Reload"
 msgstr "Torna a carregar"
@@ -24410,8 +24411,8 @@ msgstr "Dimensions seleccionades, en ordre:"
 
 #. placeholder {0}: pendingFile.name
 #. placeholder {0}: selectedFile.name
-#: src/components/file_manager/context.tsx:86
-#: src/components/file_manager/context.tsx:96
+#: src/components/file_manager/context.tsx:100
+#: src/components/file_manager/context.tsx:110
 msgid "Selected: {0}"
 msgstr "Seleccionat: {0}"
 
@@ -25004,7 +25005,7 @@ msgstr "Defineix una prioritat per situar aquesta regla entre les altres."
 msgid "Set a priority to see which rules override this one"
 msgstr "Defineix una prioritat per veure quines regles prevalen sobre aquesta"
 
-#: src/components/settings/integrations/EmailProvidersSettings.tsx:58
+#: src/components/settings/integrations/EmailProvidersSettings.tsx:61
 msgid "Set as default marketing email provider"
 msgstr "Establir com a proveïdor de correu de màrqueting predeterminat"
 
@@ -25012,7 +25013,7 @@ msgstr "Establir com a proveïdor de correu de màrqueting predeterminat"
 #~ msgid "Set as default sender"
 #~ msgstr "Establir com a remitent predeterminat"
 
-#: src/components/settings/integrations/EmailProvidersSettings.tsx:59
+#: src/components/settings/integrations/EmailProvidersSettings.tsx:62
 msgid "Set as default transactional email provider"
 msgstr "Establir com a proveïdor de correu transaccional predeterminat"
 
@@ -25745,7 +25746,7 @@ msgstr "SMS"
 msgid "SMTP"
 msgstr "SMTP"
 
-#: src/components/settings/SettingsSidebar.tsx:69
+#: src/components/settings/SettingsSidebar.tsx:70
 #: src/components/settings/SMTPBridgeSettings.tsx:19
 #: src/components/setup/BridgePanel.tsx:30
 #: src/components/setup/setupHooks.ts:47
@@ -26756,7 +26757,7 @@ msgstr "Tipus de tasca"
 #~ msgid "Team"
 #~ msgstr "Equip"
 
-#: src/components/settings/SettingsSidebar.tsx:66
+#: src/components/settings/SettingsSidebar.tsx:67
 #: src/components/settings/WorkspaceMembers.tsx:518
 msgid "Team & API keys"
 msgstr "Equip i claus API"
@@ -27475,6 +27476,10 @@ msgstr "El període de comparació com a columnes addicionals"
 msgid "The confirmation email each new subscriber receives"
 msgstr "El correu de confirmació que rep cada nou subscriptor"
 
+#: src/components/common/LazyLoadBoundary.tsx:12
+msgid "The console may have been updated since this page opened. Save your work, then reload the page."
+msgstr "És possible que la consola s'hagi actualitzat des que es va obrir aquesta pàgina. Desa la feina i torna a carregar la pàgina."
+
 #: src/components/segment/form_leaf.tsx:691
 #: src/components/segment/form_leaf.tsx:879
 msgid "The contact"
@@ -27952,7 +27957,7 @@ msgstr "El segment s'ha actualitzat!"
 msgid "The segment is recomputed when you save."
 msgstr "El segment es recalcula en desar."
 
-#: src/components/file_manager/context.tsx:224
+#: src/components/file_manager/context.tsx:251
 msgid "The selected file"
 msgstr "El fitxer seleccionat"
 
@@ -28613,6 +28618,10 @@ msgstr "Aquesta pàgina se serveix des de {pageOrigin}, però aquesta instància
 #: src/components/templates/TemplateSelectorModal.tsx:397
 msgid "This pane shows the template you point at, with its subject, sender and languages."
 msgstr "Aquest panell mostra la plantilla que seleccioneu, amb l'assumpte, el remitent i els idiomes."
+
+#: src/components/common/LazyLoadBoundary.tsx:11
+msgid "This part could not load"
+msgstr "Aquesta part no s'ha pogut carregar"
 
 #: src/components/settings/PermissionsMatrix.tsx:83
 msgid "This permission gates no endpoint today."
@@ -29303,7 +29312,7 @@ msgstr "Valor total"
 msgid "Total value of the goals fired during the visit"
 msgstr "Valor total dels objectius assolits durant la visita"
 
-#: src/components/settings/EmailTrackingSettings.tsx:183
+#: src/components/settings/EmailTrackingSettings.tsx:181
 msgid "Track"
 msgstr "Fer seguiment"
 
@@ -29319,11 +29328,11 @@ msgstr "Fer seguiment"
 msgid "Track your website"
 msgstr "Fes el seguiment del teu lloc web"
 
-#: src/components/settings/EmailTrackingSettings.tsx:154
+#: src/components/settings/EmailTrackingSettings.tsx:152
 msgid "Tracked"
 msgstr "Amb seguiment"
 
-#: src/components/settings/EmailTrackingSettings.tsx:111
+#: src/components/settings/EmailTrackingSettings.tsx:109
 msgid "Tracked links use the custom domain set in General."
 msgstr "Els enllaços amb seguiment fan servir el domini personalitzat definit a General."
 
@@ -30309,7 +30318,7 @@ msgstr "Feu servir un URL absolut amb https://."
 msgid "Use another email"
 msgstr "Fes servir un altre correu"
 
-#: src/components/file_manager/context.tsx:218
+#: src/components/file_manager/context.tsx:245
 msgid "Use Anyway"
 msgstr "Utilitzar igualment"
 
@@ -31078,7 +31087,7 @@ msgstr "Accés al web"
 #: src/components/contacts/sheet/describeActivity.tsx:418
 #: src/components/logs/labels.ts:22
 #: src/components/settings/data_retention/categoryText.ts:11
-#: src/components/settings/SettingsSidebar.tsx:73
+#: src/components/settings/SettingsSidebar.tsx:74
 #: src/components/settings/WebAnalyticsSettings.tsx:201
 #: src/components/settings/WebAnalyticsSettings.tsx:264
 msgid "Web analytics"
@@ -31213,7 +31222,7 @@ msgid "Webhook URL"
 msgstr "URL del webhook"
 
 #: src/components/logs/labels.ts:13
-#: src/components/settings/SettingsSidebar.tsx:68
+#: src/components/settings/SettingsSidebar.tsx:69
 #: src/components/settings/WebhooksSettings.tsx:456
 msgid "Webhooks"
 msgstr "Webhooks"
@@ -31525,7 +31534,7 @@ msgstr "Qui pot fer què en aquest espai de treball"
 msgid "Who did what in this workspace: members, permissions, API keys, integrations, settings and content changes, with the address it came from and whether it was allowed."
 msgstr "Qui ha fet què en aquest workspace: membres, permisos, claus d'API, integracions, configuració i canvis de contingut, amb l'adreça d'origen i si estava permès."
 
-#: src/components/settings/integrations/EmailProvidersSettings.tsx:106
+#: src/components/settings/integrations/EmailProvidersSettings.tsx:109
 msgid "Who sends what"
 msgstr "Qui envia què"
 
@@ -32291,7 +32300,7 @@ msgstr "Es perdran els canvis."
 #~ msgid "Your data stays readable and available through the API. Scheduled sends, transactional email, webhooks and API keys keep working."
 #~ msgstr ""
 
-#: src/components/settings/EmailTrackingSettings.tsx:200
+#: src/components/settings/EmailTrackingSettings.tsx:198
 msgid "Your email tracking settings have not been saved. Leaving this page discards them."
 msgstr "La configuració del seguiment dels correus no s'ha desat. Si sortiu d'aquesta pàgina, es descartarà."
 

@@ -82,19 +82,20 @@ describe('ContactsCsvUploadProvider', () => {
         </ContactsCsvUploadProvider>
       </QueryClientProvider>
     )
-    const loadsBefore = captured.loads
     const mountsBefore = captured.mounts
     expect(screen.queryByText(/upload drawer/)).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'open' }))
     expect(await screen.findByText(`upload drawer ${mountsBefore + 1}`)).toBeInTheDocument()
+    const loadsAfterFirstOpening = captured.loads
 
     act(() => captured.onClose?.())
     expect(screen.queryByText(/upload drawer/)).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'open' }))
     expect(await screen.findByText(`upload drawer ${mountsBefore + 2}`)).toBeInTheDocument()
-    // The module is evaluated once in the whole file, at the first opening of the first test.
-    expect(captured.loads).toBe(loadsBefore)
+    // The module is evaluated at most once in the whole file, and not again at a second opening.
+    expect(captured.loads).toBe(1)
+    expect(captured.loads).toBe(loadsAfterFirstOpening)
   })
 })
