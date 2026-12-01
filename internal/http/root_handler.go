@@ -295,13 +295,14 @@ func (h *RootHandler) serveConsole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Cleaning a rooted path never climbs above its root, so the file named
-	// below always lies under consoleDir, whatever ".." the request carries.
+	// Cleaning a rooted path removes every "..", and the files are opened
+	// through an os.Root, which refuses any name, or symlink, that leads out of
+	// consoleDir.
 	requested := path.Clean("/" + strings.TrimPrefix(r.URL.Path, "/console"))
 	isAsset := requested == "/assets" || strings.HasPrefix(requested, "/assets/")
 
 	served := requested
-	file, info := openRegularFile(h.consoleFilePath(served))
+	file, info := h.openConsoleFile(served)
 	if file == nil {
 		if isAsset {
 			// No SPA fallback under /assets/: a chunk missing after a deploy
@@ -314,7 +315,7 @@ func (h *RootHandler) serveConsole(w http.ResponseWriter, r *http.Request) {
 		}
 		// Client-side routes, and directories, which are never listed.
 		served = "/index.html"
-		file, info = openRegularFile(h.consoleFilePath(served))
+		file, info = h.openConsoleFile(served)
 		if file == nil {
 			http.NotFound(w, r)
 			return
@@ -333,7 +334,14 @@ func (h *RootHandler) serveConsole(w http.ResponseWriter, r *http.Request) {
 
 	h.logger.WithField("original_path", r.URL.Path).WithField("served_path", served).Debug("Serving console")
 
-	if gz, gzInfo := openRegularFile(h.consoleFilePath(served) + ".gz"); gz != nil {
+	gz, gzInfo := h.openConsoleFile(served + ".gz")
+	if gz != nil && gzInfo.ModTime().Before(info.ModTime()) {
+		// Older than its file, which was edited after the build: it would send
+		// the previous content to every browser that accepts gzip.
+		_ = gz.Close()
+		gz = nil
+	}
+	if gz != nil {
 		defer func() { _ = gz.Close() }()
 		// Two representations share this URL from here on. Vary is added rather
 		// than set: the CORS middleware may already have written Vary: Origin.
@@ -352,16 +360,40 @@ func (h *RootHandler) serveConsole(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, served, info.ModTime(), file)
 }
 
-// consoleFilePath maps a cleaned, rooted console path to the file under consoleDir.
-func (h *RootHandler) consoleFilePath(cleaned string) string {
-	return filepath.Join(h.consoleDir, filepath.FromSlash(cleaned))
+// consoleRelPath maps a cleaned, rooted console path to a name relative to
+// consoleDir. It refuses a backslash or a colon, which no build file name
+// holds: on Windows the first is a separator path.Clean does not see, and the
+// second names a drive or a stream.
+func consoleRelPath(cleaned string) (string, bool) {
+	rel := strings.TrimPrefix(cleaned, "/")
+	if rel == "" {
+		rel = "."
+	}
+	if strings.ContainsAny(rel, `\:`) {
+		return "", false
+	}
+	local, err := filepath.Localize(rel)
+	if err != nil {
+		return "", false
+	}
+	return local, true
 }
 
-// openRegularFile opens name when it is a regular file, and returns nil for
-// anything else (missing, a directory, unreadable). The size and date come
-// from the open file itself, so they describe the bytes that will be sent.
-func openRegularFile(name string) (*os.File, os.FileInfo) {
-	f, err := os.Open(name)
+// openConsoleFile opens the console file at a cleaned, rooted path when it is
+// a regular file inside consoleDir, and returns nil for anything else
+// (missing, a directory, unreadable, or a name or symlink leading out of
+// consoleDir). The size and date come from the open file itself, so they
+// describe the bytes that will be sent.
+func (h *RootHandler) openConsoleFile(cleaned string) (*os.File, os.FileInfo) {
+	rel, ok := consoleRelPath(cleaned)
+	if !ok {
+		return nil, nil
+	}
+	dir := h.consoleDir
+	if dir == "" {
+		dir = "."
+	}
+	f, err := os.OpenInRoot(dir, rel)
 	if err != nil {
 		return nil, nil
 	}

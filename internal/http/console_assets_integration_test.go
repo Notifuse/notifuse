@@ -21,7 +21,8 @@ import (
 var entryChunkPattern = regexp.MustCompile(`<script[^>]+type="module"[^>]+src="/console/(assets/[^"]+\.js)"`)
 
 // TestConsoleAssetsFromBuildAreCompressedAndCached serves a real console build
-// through the real mux and an HTTP connection, so the precompression step of
+// through RootHandler's own routes on a ServeMux (without the app's
+// middleware) and an HTTP connection, so the precompression step of
 // the build and the handler are checked together. It needs console/dist
 // (`npm run build` in console/) and is skipped without it.
 func TestConsoleAssetsFromBuildAreCompressedAndCached(t *testing.T) {

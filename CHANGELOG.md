@@ -8,7 +8,7 @@ All notable changes to this project will be documented in this file.
 
 - A new **Settings** → **Integrations** → **Email sending** page holds the email providers, the role each one sends for, the DKIM keys and email tracking. **Domains** and the tracking settings of **General** moved there, and Supabase and Zapier are now under **Apps**. Old links to these pages still work.
 - Opened from a confirmation or unsubscribe link, the notification center shows the list it asks about only in its question, with the contact's other lists below it. The list comes back below once the question is answered (#718).
-- The console loads faster: the server sends its files compressed, and the browser keeps them in its cache until an upgrade changes them.
+- The console loads faster: the server sends its files compressed, and the browser keeps them in its cache until an upgrade changes them. A file missing after an upgrade now answers 404 instead of the console page.
 
 ## [45.0] - 2026-11-27
 

@@ -2467,8 +2467,10 @@ func newConsoleAssetsFixture(t *testing.T) consoleAssetsFixture {
 			"assets/dirgz-1.js":  []byte(strings.Repeat("console.log('dir gz');\n", 100)),
 			"assets/sub/deep.js": []byte("export {}\n"),
 			"fonts/inter.woff2":  []byte("not really a font"),
-			// The four bytes of an ICO header: nothing maps .ico in Go's own
-			// table, so its type is sniffed exactly as before this change.
+			// A legal name on Linux, a path on Windows: refused everywhere.
+			`assets/back\slash.js`: []byte("backslash-file"),
+			// The four bytes of an ICO header: its type comes from the host's
+			// MIME table when it maps .ico, and is sniffed otherwise, as before.
 			"favicon.ico": append([]byte{0x00, 0x00, 0x01, 0x00}, make([]byte, 60)...),
 		},
 	}
@@ -2654,7 +2656,7 @@ func TestRootHandler_ServeConsoleMissingAssets(t *testing.T) {
 			t.Run(path+" accept="+accept, func(t *testing.T) {
 				rr := serveConsoleRequest(h, path, map[string]string{"Accept-Encoding": accept})
 				assert.Equal(t, http.StatusNotFound, rr.Code)
-				assert.NotContains(t, rr.Header().Get("Cache-Control"), "immutable")
+				assert.Equal(t, "no-store", rr.Header().Get("Cache-Control"))
 				assert.NotContains(t, rr.Body.String(), "console index")
 				assert.NotContains(t, rr.Body.String(), "deep.js")
 				assert.Empty(t, rr.Header().Get("Content-Encoding"))
@@ -2702,8 +2704,9 @@ func TestRootHandler_ServeConsoleTraversal(t *testing.T) {
 	f := newConsoleAssetsFixture(t)
 	h := newConsoleTestHandler(f.consoleDir)
 
-	// Given straight to the handler: through the real mux Go answers these
-	// with a redirect to the cleaned path before the handler runs.
+	// Given straight to the handler. Through the mux, Go redirects the literal
+	// ".." forms to the cleaned path, but the encoded ones reach the handler
+	// decoded: TestRootHandler_ServeConsoleTraversalThroughRoutes sends those.
 	for _, target := range []string{
 		"/console/../secret.txt",
 		"/console/assets/../../secret.txt",
@@ -2729,4 +2732,93 @@ func TestRootHandler_ServeConsoleTraversal(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestConsoleRelPath(t *testing.T) {
+	for _, tc := range []struct {
+		cleaned string
+		rel     string
+		ok      bool
+	}{
+		{"/", ".", true},
+		{"/index.html", "index.html", true},
+		{"/assets/app-abc.js", filepath.FromSlash("assets/app-abc.js"), true},
+		// On Windows a backslash is a separator that path.Clean does not see,
+		// and a colon names a drive or a stream: neither is in a build's names.
+		{`/assets/..\..\..\.env`, "", false},
+		{`/assets/back\slash.js`, "", false},
+		{"/assets/c:secret", "", false},
+		{"/assets/\x00.js", "", false},
+	} {
+		t.Run(tc.cleaned, func(t *testing.T) {
+			rel, ok := consoleRelPath(tc.cleaned)
+			assert.Equal(t, tc.ok, ok)
+			assert.Equal(t, tc.rel, rel)
+		})
+	}
+}
+
+func TestRootHandler_ServeConsoleRefusesBackslashNames(t *testing.T) {
+	f := newConsoleAssetsFixture(t)
+	h := newConsoleTestHandler(f.consoleDir)
+
+	for _, target := range []string{"/console/assets/back%5cslash.js", "/console/assets/back%5Cslash.js"} {
+		rr := serveConsoleRequest(h, target, nil)
+		assert.Equal(t, http.StatusNotFound, rr.Code, target)
+		assert.NotContains(t, rr.Body.String(), "backslash-file", target)
+	}
+}
+
+func TestRootHandler_ServeConsoleTraversalThroughRoutes(t *testing.T) {
+	f := newConsoleAssetsFixture(t)
+	h := newConsoleTestHandler(f.consoleDir)
+	mux := http.NewServeMux()
+	h.RegisterRoutes(mux)
+
+	for _, target := range []string{
+		"/console/assets/..%2f..%2fsecret.txt",
+		"/console/assets/..%2F..%2F..%2Fsecret.txt",
+		"/console/assets/..%5c..%5csecret.txt",
+		"/console/..%2fsecret.txt",
+		"/console/assets/..%2f..%2f..%2f..%2fetc%2fpasswd",
+	} {
+		for _, accept := range []string{"", "gzip"} {
+			t.Run(target+" accept="+accept, func(t *testing.T) {
+				req := httptest.NewRequest(http.MethodGet, target, nil)
+				req.Header.Set("Accept-Encoding", accept)
+				rr := httptest.NewRecorder()
+				mux.ServeHTTP(rr, req)
+				body := string(decodedBody(t, rr))
+				assert.NotContains(t, body, "outside-the-console-dir")
+				assert.NotContains(t, body, "root:")
+				if rr.Code == http.StatusOK {
+					assert.Equal(t, string(f.files["index.html"]), body)
+				} else {
+					assert.Contains(t, []int{http.StatusNotFound, http.StatusMovedPermanently}, rr.Code)
+				}
+			})
+		}
+	}
+}
+
+func TestRootHandler_ServeConsoleIgnoresStaleGzip(t *testing.T) {
+	f := newConsoleAssetsFixture(t)
+	h := newConsoleTestHandler(f.consoleDir)
+
+	// An operator edits index.html after the build: its .gz is now older and
+	// would serve the previous page to every browser that accepts gzip.
+	edited := []byte("<!doctype html><html><body>" + strings.Repeat("edited index ", 200) + "</body></html>")
+	index := filepath.Join(f.consoleDir, "index.html")
+	require.NoError(t, os.WriteFile(index, edited, 0o644))
+	built := time.Now().Add(-time.Hour)
+	require.NoError(t, os.Chtimes(index+".gz", built, built))
+
+	rr := serveConsoleRequest(h, "/console/", map[string]string{"Accept-Encoding": "gzip"})
+	assert.Equal(t, http.StatusOK, rr.Code)
+	assert.Empty(t, rr.Header().Get("Content-Encoding"))
+	assert.Equal(t, edited, decodedBody(t, rr))
+
+	// A .gz as new as its file is still used.
+	rr = serveConsoleRequest(h, "/console/assets/app-abc.js", map[string]string{"Accept-Encoding": "gzip"})
+	assert.Equal(t, "gzip", rr.Header().Get("Content-Encoding"))
 }

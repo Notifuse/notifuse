@@ -21,6 +21,8 @@ on:
       - 'internal/http/root_handler.go'
       - 'internal/http/content_encoding.go'
       - 'internal/http/console_assets_integration_test.go'
+      - 'internal/http/root_handler_test.go'
+      - 'internal/http/root_handler_branding.go'
   pull_request:
     branches: [dev, main]
     paths:
@@ -32,6 +34,8 @@ on:
       - 'internal/http/root_handler.go'
       - 'internal/http/content_encoding.go'
       - 'internal/http/console_assets_integration_test.go'
+      - 'internal/http/root_handler_test.go'
+      - 'internal/http/root_handler_branding.go'
 
 jobs:
   # Type-check, lint and build run beside the unit tests rather than before them:
