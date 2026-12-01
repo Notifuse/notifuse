@@ -58,3 +58,8 @@ jobs:
       # What Dockerfile stage 2 runs (tsc -b -> vite build).
       - name: Production build
         run: npm run build
+
+      # The build writes two entry points into dist/. Without the protection script,
+      # serveNotificationCenter would answer its path with index.html.
+      - name: Check the build output
+        run: test -f dist/index.html && test -f dist/subscribe-protection.js
