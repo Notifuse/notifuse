@@ -261,7 +261,7 @@ export function AppsSettings({ workspace, onSave, loading, isOwner }: AppsSettin
   }
 
   // The email providers are in Settings › Email sending, the AI models and Firecrawl in
-  // Settings › AI › Assistant, Turnstile in Settings › Security › Sign-up protection.
+  // Settings › AI › Assistant, Turnstile in Settings › Security › Captcha.
   const appIntegrations = integrations.filter(
     (i) =>
       !(i.type === 'email' && i.email_provider) && i.type !== 'llm' && i.type !== 'firecrawl' && i.type !== 'turnstile'

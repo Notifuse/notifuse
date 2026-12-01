@@ -52,6 +52,7 @@ export function useIntegrationActions(
   const { t } = useLingui()
   const { message, modal } = App.useApp()
   const [saving, setSaving] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const workspaceId = workspace?.id ?? ''
 
   const refreshWorkspace = async () => {
@@ -104,6 +105,7 @@ export function useIntegrationActions(
   }
 
   const deleteIntegration = async (integrationId: string) => {
+    setDeleting(true)
     try {
       await workspaceService.deleteIntegration({ workspace_id: workspaceId, integration_id: integrationId })
       await refreshWorkspace()
@@ -111,6 +113,8 @@ export function useIntegrationActions(
     } catch (error) {
       console.error('Error deleting integration', error)
       message.error(refusalMessage(error) ?? t`Failed to delete integration`)
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -124,5 +128,5 @@ export function useIntegrationActions(
       onOk: () => deleteIntegration(integrationId)
     })
 
-  return { saving, setSaving, refreshWorkspace, saveIntegration, deleteIntegration, confirmDelete }
+  return { saving, setSaving, deleting, refreshWorkspace, saveIntegration, deleteIntegration, confirmDelete }
 }

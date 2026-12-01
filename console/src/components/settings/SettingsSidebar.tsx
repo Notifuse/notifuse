@@ -75,7 +75,7 @@ const LABELS: Record<SettingsSection, MessageDescriptor> = {
   'web-analytics': msg`Web analytics`,
   'ai-assistant': msg`Assistant`,
   mcp: msg`MCP`,
-  'signup-protection': msg`Sign-up protection`,
+  'signup-protection': msg`Captcha`,
   'audit-logs': msg`Audit log`,
   'data-retention': msg`Data retention`,
   licence: msg`Licence`,

@@ -278,7 +278,7 @@ export function WorkspaceSettingsPage() {
       case 'signup-protection':
         // An owner's decision: a wrong key refuses every public sign-up.
         return workspace && isOwner ? (
-          <SignupProtectionSettings workspace={workspace} onSave={handleWorkspaceUpdate} isOwner={isOwner} />
+          <SignupProtectionSettings workspace={workspace} onSave={handleWorkspaceUpdate} />
         ) : null
       case 'audit-logs':
         return workspace && isOwner ? (

@@ -397,7 +397,7 @@ func TestSubscribeBotProtection(t *testing.T) {
 			"integration_id": f.turnstile,
 		})
 		assert.Equal(t, http.StatusConflict, status)
-		assert.Contains(t, body["error"], "Disable sign-up protection first")
+		assert.Contains(t, body["error"], "Turn the captcha off first")
 		assert.NotNil(t, f.storedWorkspace().GetIntegrationByID(f.turnstile))
 	})
 

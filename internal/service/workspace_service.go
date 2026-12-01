@@ -1534,7 +1534,7 @@ func (s *WorkspaceService) SetBotProtection(ctx context.Context, workspaceID, in
 		return fmt.Errorf("failed to authenticate user: %w", err)
 	}
 	if userWorkspace.Role != "owner" {
-		return &domain.ErrUnauthorized{Message: "Only workspace owners can change sign-up protection"}
+		return &domain.ErrUnauthorized{Message: "Only workspace owners can change the captcha"}
 	}
 
 	workspace, err := s.repo.GetByID(ctx, workspaceID)
@@ -3137,7 +3137,7 @@ func (s *WorkspaceService) DeleteIntegration(ctx context.Context, workspaceID, i
 			ID:     integrationID,
 			Action: "delete",
 			Status: "in use",
-			Reason: "Disable sign-up protection first",
+			Reason: "Turn the captcha off first",
 		}
 	}
 

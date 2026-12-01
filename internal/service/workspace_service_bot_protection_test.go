@@ -96,6 +96,7 @@ func TestWorkspaceService_SetBotProtection(t *testing.T) {
 		err := f.service.SetBotProtection(context.Background(), botProtectionWorkspaceID, "t1")
 		var unauthorized *domain.ErrUnauthorized
 		require.ErrorAs(t, err, &unauthorized)
+		assert.Equal(t, "Only workspace owners can change the captcha", unauthorized.Message)
 		assert.Empty(t, f.checker.secrets)
 		assert.Zero(t, f.cache.clears)
 	})
@@ -368,7 +369,7 @@ func TestWorkspaceService_DeleteIntegration_BotProtection(t *testing.T) {
 		assert.Equal(t, "t1", invalidState.ID)
 		assert.Equal(t, "delete", invalidState.Action)
 		assert.Equal(t, "in use", invalidState.Status)
-		assert.Equal(t, "Disable sign-up protection first", invalidState.Reason)
+		assert.Equal(t, "Turn the captcha off first", invalidState.Reason)
 	})
 
 	t.Run("an integration nobody selected is deleted", func(t *testing.T) {

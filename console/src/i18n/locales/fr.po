@@ -2124,9 +2124,9 @@ msgstr "Un décompte d'activité passée inclut l'événement qui déclenche l'a
 msgid "A featured article, two articles in a list and a quote."
 msgstr "Un article à la une, deux articles en liste et une citation."
 
-#: src/components/settings/SignupProtectionSettings.tsx:219
-msgid "A form that posts without fetch calls window.NotifuseSubscribeProtection.getToken() and sends the token as bot_protection_token. Without it, its sign-ups are refused."
-msgstr "Un formulaire qui n'envoie pas avec fetch appelle window.NotifuseSubscribeProtection.getToken() et envoie le jeton dans bot_protection_token. Sans cela, ses inscriptions sont refusées."
+#: src/components/settings/SignupProtectionSettings.tsx:240
+msgid "A form that posts with fetch and a JSON body needs nothing else. A form that posts another way calls window.NotifuseSubscribeProtection.getToken() and sends the token as bot_protection_token. Once the captcha is on, sign-ups without a token are refused."
+msgstr "Un formulaire qui envoie avec fetch et un corps JSON n'a rien d'autre à faire. Un formulaire qui envoie autrement appelle window.NotifuseSubscribeProtection.getToken() et envoie le jeton dans bot_protection_token. Une fois le captcha activé, les inscriptions sans jeton sont refusées."
 
 #: src/components/segment/useSaveBlockerText.ts:10
 msgid "A group is empty: add a condition to it or remove it."
@@ -2768,7 +2768,7 @@ msgstr "Ajouter des éléments enfants pour des composants spécifiques (mj-text
 msgid "Add child elements like mj-font, mj-style, or mj-preview to configure email metadata."
 msgstr "Ajouter des éléments enfants comme mj-font, mj-style ou mj-preview pour configurer les métadonnées de l'email."
 
-#: src/components/settings/SignupProtectionSettings.tsx:251
+#: src/components/settings/SignupProtectionSettings.tsx:267
 msgid "Add Cloudflare Turnstile integration"
 msgstr "Ajouter une intégration Cloudflare Turnstile"
 
@@ -2918,13 +2918,9 @@ msgstr "Ajoutez le script à votre site pour compter les visites et voir quels e
 msgid "Add the server below to <0>.cursor/mcp.json</0> in your project, or to <1>~/.cursor/mcp.json</1> for every project, with the key in place of <2>YOUR_API_KEY</2>."
 msgstr "Ajoutez le serveur ci-dessous à <0>.cursor/mcp.json</0> dans votre projet, ou à <1>~/.cursor/mcp.json</1> pour tous vos projets, avec la clé à la place de <2>YOUR_API_KEY</2>."
 
-#: src/components/settings/SignupProtectionSettings.tsx:224
+#: src/components/settings/SignupProtectionSettings.tsx:245
 msgid "Add this tag to every page with a sign-up form that posts to {brand}:"
 msgstr "Ajoutez cette balise à chaque page dont un formulaire d'inscription envoie à {brand} :"
-
-#: src/components/settings/SignupProtectionSettings.tsx:214
-#~ msgid "Add this tag to every page with a sign-up form that posts to Notifuse:"
-#~ msgstr ""
 
 #: src/components/automations/nodeTypes.ts:30
 #: src/components/contacts/BulkActionsBar.tsx:88
@@ -4780,9 +4776,9 @@ msgstr "avant la date"
 msgid "Before importing"
 msgstr "Avant d'importer"
 
-#: src/components/settings/SignupProtectionSettings.tsx:225
-msgid "Before turning the protection on, add the tag of the widget you will select to every page with a sign-up form that posts to {brand}:"
-msgstr "Avant d'activer la protection, ajoutez la balise du widget que vous sélectionnerez à chaque page qui porte un formulaire d'inscription envoyant vers {brand} :"
+#: src/components/settings/SignupProtectionSettings.tsx:246
+msgid "Before turning the captcha on, add this tag to every page with a sign-up form that posts to {brand}:"
+msgstr "Avant d'activer le captcha, ajoutez cette balise à chaque page qui porte un formulaire d'inscription envoyant vers {brand} :"
 
 #: src/components/integrations/SupabaseIntegration.tsx:208
 msgid "Before User Created hook"
@@ -5795,7 +5791,7 @@ msgstr "Impossible à tester dans le navigateur"
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:931
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:993
 #: src/components/settings/integrations/TestEmailModal.tsx:68
-#: src/components/settings/integrations/useIntegrationActions.ts:122
+#: src/components/settings/integrations/useIntegrationActions.ts:126
 #: src/components/settings/MCPSettings.tsx:220
 #: src/components/settings/SystemSettingsDrawer.tsx:216
 #: src/components/settings/WebhookDetail.tsx:348
@@ -5947,6 +5943,21 @@ msgstr "Fonctionnalités"
 #: src/components/email_builder/ui/fields/FontFields.tsx:172
 msgid "Capitalize"
 msgstr "Majuscule"
+
+#: src/components/settings/SettingsSidebar.tsx:78
+#: src/components/settings/SignupProtectionSettings.tsx:162
+#: src/components/settings/SignupProtectionSettings.tsx:221
+#: src/components/settings/SignupProtectionSettings.tsx:273
+msgid "Captcha"
+msgstr "Captcha"
+
+#: src/components/settings/SignupProtectionSettings.tsx:88
+msgid "Captcha turned off"
+msgstr "Captcha désactivé"
+
+#: src/components/settings/SignupProtectionSettings.tsx:88
+msgid "Captcha turned on"
+msgstr "Captcha activé"
 
 #: src/components/email_builder/ui/fields/FontFields.tsx:315
 msgid "Case"
@@ -6101,6 +6112,10 @@ msgstr "A modifié la conservation du journal d'audit de <0>{target}</0>"
 msgid "Changed the blog settings of <0>{target}</0>"
 msgstr "A modifié les paramètres du blog de <0>{target}</0>"
 
+#: src/components/logs/auditPhrases.ts:128
+msgid "Changed the captcha of <0>{target}</0>"
+msgstr "A modifié le captcha de <0>{target}</0>"
+
 #: src/components/logs/auditPhrases.ts:55
 msgid "Changed the data retention policy of <0>{target}</0>"
 msgstr "A modifié la politique de conservation des données de <0>{target}</0>"
@@ -6120,10 +6135,6 @@ msgstr "A modifié l'accès MCP de <0>{target}</0>"
 #: src/components/logs/auditPhrases.ts:129
 msgid "Changed the permissions of <0>{target}</0>"
 msgstr "A modifié les permissions de <0>{target}</0>"
-
-#: src/components/logs/auditPhrases.ts:128
-msgid "Changed the sign-up protection of <0>{target}</0>"
-msgstr "A modifié la protection des inscriptions de <0>{target}</0>"
 
 #: src/components/logs/auditPhrases.ts:130
 msgid "Changed the web analytics settings of <0>{target}</0>"
@@ -6201,10 +6212,6 @@ msgstr "Vérifiez la hiérarchie MJML et que chaque balise est fermée."
 #: src/components/setup/SetupRestartView.tsx:88
 msgid "Check the server logs, then reload this page. Your configuration is already saved."
 msgstr "Consultez les journaux du serveur, puis rechargez cette page. Votre configuration est déjà enregistrée."
-
-#: src/components/settings/SignupProtectionSettings.tsx:157
-msgid "Check with Cloudflare Turnstile that a person, not a bot, signs up to your public lists."
-msgstr "Vérifier avec Cloudflare Turnstile que c'est une personne, et non un robot, qui s'inscrit à vos listes publiques."
 
 #: src/pages/OAuthAuthorizePage.tsx:212
 msgid "Check your connection, then try again."
@@ -6734,9 +6741,13 @@ msgstr "Fermer sans enregistrer ?"
 msgid "Closed Captions (CC)"
 msgstr "Sous-titres (CC)"
 
-#: src/components/settings/SignupProtectionSettings.tsx:193
+#: src/components/settings/SignupProtectionSettings.tsx:181
 msgid "Cloudflare Turnstile"
 msgstr "Cloudflare Turnstile"
+
+#: src/components/settings/SignupProtectionSettings.tsx:163
+msgid "Cloudflare Turnstile checks that a person, not a bot, signs up to your public lists. Most visitors have nothing to do."
+msgstr "Cloudflare Turnstile vérifie que c'est une personne, et non un robot, qui s'inscrit à vos listes publiques. La plupart des visiteurs n'ont rien à faire."
 
 #: src/components/blog/ThemeEditorDrawer.tsx:519
 #: src/components/email_builder/MjmlCodeEditor.tsx:681
@@ -7176,7 +7187,7 @@ msgstr "Confirme un désabonnement et renvoie vers les préférences."
 
 #: src/components/settings/AIAssistantSettings.tsx:333
 #: src/components/settings/AppsSettings.tsx:336
-#: src/components/settings/SignupProtectionSettings.tsx:197
+#: src/components/settings/SignupProtectionSettings.tsx:185
 #: src/pages/OAuthAuthorizePage.tsx:518
 msgid "Connect"
 msgstr "Connecter"
@@ -7201,6 +7212,10 @@ msgstr "Connecter {name} à {brand}"
 #: src/pages/OAuthAuthorizePage.tsx:360
 #~ msgid "Connect {name} to Notifuse"
 #~ msgstr "Connecter {name} à Notifuse"
+
+#: src/components/settings/SignupProtectionSettings.tsx:230
+msgid "Connect a Cloudflare Turnstile widget first"
+msgstr "Connectez d'abord un widget Cloudflare Turnstile"
 
 #: src/components/ai-assistant/AIAssistantChat.tsx:154
 msgid "Connect an AI model"
@@ -7652,7 +7667,7 @@ msgstr "Précision des coordonnées"
 msgid "Copied"
 msgstr "Copié"
 
-#: src/components/settings/SignupProtectionSettings.tsx:92
+#: src/components/settings/SignupProtectionSettings.tsx:97
 msgid "Copied to clipboard"
 msgstr "Copié dans le presse-papiers"
 
@@ -7663,7 +7678,7 @@ msgstr "Copié dans le presse-papiers"
 #: src/components/logs/CodeBlock.tsx:33
 #: src/components/settings/MCPSettings.tsx:70
 #: src/components/settings/MCPSettings.tsx:344
-#: src/components/settings/SignupProtectionSettings.tsx:238
+#: src/components/settings/SignupProtectionSettings.tsx:256
 #: src/components/settings/WebhookDetail.tsx:382
 #: src/components/settings/ZapierSettings.tsx:193
 #: src/components/settings/ZapierSettings.tsx:262
@@ -8174,7 +8189,7 @@ msgstr "Créer une version de thème"
 msgid "Create a transactional notification (choosing its template also needs Templates read)"
 msgstr "Créer une notification transactionnelle (choisir son modèle nécessite aussi la lecture Modèles d'email)"
 
-#: src/components/settings/SignupProtectionSettings.tsx:204
+#: src/components/settings/SignupProtectionSettings.tsx:193
 msgid "Create a widget in your Cloudflare dashboard, allow your blog's domain and the domains of your other forms, then add its keys here."
 msgstr "Créez un widget dans votre tableau de bord Cloudflare, autorisez le domaine de votre blog et ceux de vos autres formulaires, puis ajoutez ses clés ici."
 
@@ -9278,7 +9293,7 @@ msgstr "Le nœud Délai doit avoir une durée supérieure à 0"
 #: src/components/settings/integrations/EmailProviderCard.tsx:193
 #: src/components/settings/integrations/EmailProviderCard.tsx:231
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:930
-#: src/components/settings/integrations/useIntegrationActions.ts:121
+#: src/components/settings/integrations/useIntegrationActions.ts:125
 #: src/components/settings/WebhookDetail.tsx:339
 #: src/components/settings/WebhookDetail.tsx:347
 #: src/components/settings/WebhookDetail.tsx:354
@@ -9579,7 +9594,7 @@ msgstr "Supprimer cette connexion ?"
 
 #: src/components/settings/AppsSettings.tsx:142
 #: src/components/settings/integrations/EmailProviderCard.tsx:184
-#: src/components/settings/integrations/useIntegrationActions.ts:119
+#: src/components/settings/integrations/useIntegrationActions.ts:123
 msgid "Delete this integration?"
 msgstr "Supprimer cette intégration ?"
 
@@ -10587,7 +10602,7 @@ msgstr "Chaque variation garde l'expéditeur de son modèle, sauf si vous en cho
 #: src/components/settings/AIAssistantSettings.tsx:91
 #: src/components/settings/AppsSettings.tsx:70
 #: src/components/settings/integrations/EmailProviderCard.tsx:201
-#: src/components/settings/SignupProtectionSettings.tsx:137
+#: src/components/settings/SignupProtectionSettings.tsx:138
 #: src/components/settings/WebhookDetail.tsx:333
 #: src/components/templates/TemplateSettingsAside.tsx:144
 #: src/components/transactional/NotificationChecks.tsx:97
@@ -10691,7 +10706,7 @@ msgstr "Modifier la catégorie"
 #~ msgid "Edit Category"
 #~ msgstr "Modifier la catégorie"
 
-#: src/components/settings/SignupProtectionSettings.tsx:251
+#: src/components/settings/SignupProtectionSettings.tsx:267
 msgid "Edit Cloudflare Turnstile integration"
 msgstr "Modifier l'intégration Cloudflare Turnstile"
 
@@ -12372,9 +12387,9 @@ msgstr "Échec de l'annulation de la diffusion"
 msgid "Failed to change MCP access"
 msgstr "Impossible de modifier l'accès MCP"
 
-#: src/components/settings/SignupProtectionSettings.tsx:85
-msgid "Failed to change sign-up protection"
-msgstr "Impossible de modifier la protection des inscriptions"
+#: src/components/settings/SignupProtectionSettings.tsx:90
+msgid "Failed to change the captcha"
+msgstr "Impossible de modifier le captcha"
 
 #: src/components/broadcasts/ChangeVariationSenderModal.tsx:120
 msgid "Failed to change the sender"
@@ -12408,7 +12423,7 @@ msgstr "Échec de la connexion à Zapier"
 #: src/components/layout/Mono.tsx:24
 #: src/components/logs/CodeBlock.tsx:22
 #: src/components/settings/MCPSettings.tsx:163
-#: src/components/settings/SignupProtectionSettings.tsx:93
+#: src/components/settings/SignupProtectionSettings.tsx:98
 #: src/components/settings/WebhookDetail.tsx:216
 #: src/components/transactional/ApiCallPanel.tsx:41
 #: src/components/transactional/ApiCommandDrawer.tsx:97
@@ -12495,7 +12510,7 @@ msgstr "Échec de la suppression du fichier : "
 msgid "Failed to delete folder: "
 msgstr "Échec de la suppression du dossier : "
 
-#: src/components/settings/integrations/useIntegrationActions.ts:113
+#: src/components/settings/integrations/useIntegrationActions.ts:115
 msgid "Failed to delete integration"
 msgstr "Échec de la suppression de l'intégration"
 
@@ -12775,7 +12790,7 @@ msgstr "Échec de l'enregistrement de la rétention"
 msgid "Failed to save theme"
 msgstr "Échec de l'enregistrement du thème"
 
-#: src/components/settings/SignupProtectionSettings.tsx:265
+#: src/components/settings/SignupProtectionSettings.tsx:281
 msgid "Failed to save Turnstile integration"
 msgstr "Impossible d'enregistrer l'intégration Turnstile"
 
@@ -13518,7 +13533,7 @@ msgstr "Oublier {0}"
 msgid "Format"
 msgstr "Format"
 
-#: src/components/settings/SignupProtectionSettings.tsx:218
+#: src/components/settings/SignupProtectionSettings.tsx:239
 msgid "Forms on other sites"
 msgstr "Formulaires sur d'autres sites"
 
@@ -13623,10 +13638,6 @@ msgstr "Dès l'enregistrement"
 #: src/components/integrations/TurnstileIntegration.tsx:99
 msgid "From the same widget. {brand} checks each sign-up with it"
 msgstr "Du même widget. {brand} vérifie chaque inscription avec elle"
-
-#: src/components/integrations/TurnstileIntegration.tsx:98
-#~ msgid "From the same widget. Notifuse checks each sign-up with it"
-#~ msgstr ""
 
 #: src/components/email_builder/ui/HeadingStylesInput.tsx:108
 #: src/components/email_builder/ui/HeadingStylesInput.tsx:164
@@ -15024,7 +15035,7 @@ msgid "In this email"
 msgstr "Dans cet email"
 
 #: src/components/settings/GeneralSettings.tsx:149
-#: src/components/settings/SignupProtectionSettings.tsx:127
+#: src/components/settings/SignupProtectionSettings.tsx:110
 msgid "In use"
 msgstr "Utilisé"
 
@@ -15213,7 +15224,7 @@ msgstr "Intégration"
 msgid "Integration created successfully"
 msgstr "Intégration créée avec succès"
 
-#: src/components/settings/integrations/useIntegrationActions.ts:110
+#: src/components/settings/integrations/useIntegrationActions.ts:112
 msgid "Integration deleted successfully"
 msgstr "Intégration supprimée avec succès"
 
@@ -18837,10 +18848,6 @@ msgstr "Aucun fournisseur transactionnel"
 msgid "No trigger configured"
 msgstr "Aucun déclencheur configuré"
 
-#: src/components/settings/SignupProtectionSettings.tsx:207
-msgid "No Turnstile widget connected yet"
-msgstr "Aucun widget Turnstile connecté pour l'instant"
-
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:661
 msgid "No UTM"
 msgstr "Sans UTM"
@@ -19482,7 +19489,7 @@ msgstr "désactivés"
 #: src/components/settings/data_retention/RetentionDefaultsSection.tsx:94
 #: src/components/settings/EmailTrackingSettings.tsx:138
 #: src/components/settings/MCPSettings.tsx:311
-#: src/components/settings/SignupProtectionSettings.tsx:97
+#: src/components/settings/SignupProtectionSettings.tsx:227
 #: src/components/setup/setupHooks.ts:54
 #: src/components/transactional/TransactionalDetail.tsx:373
 #: src/components/transactional/TransactionalDetail.tsx:412
@@ -19518,6 +19525,7 @@ msgstr "activés"
 #: src/components/settings/BlogSettings.tsx:317
 #: src/components/settings/EmailTrackingSettings.tsx:138
 #: src/components/settings/MCPSettings.tsx:311
+#: src/components/settings/SignupProtectionSettings.tsx:227
 #: src/components/setup/setupHooks.ts:64
 #: src/components/transactional/TransactionalDetail.tsx:373
 #: src/components/two_factor/AccountSecurityPanel.tsx:163
@@ -21544,7 +21552,7 @@ msgstr "Propriétés"
 msgid "Property name"
 msgstr "Nom de la propriété"
 
-#: src/components/settings/SignupProtectionSettings.tsx:177
+#: src/components/settings/SignupProtectionSettings.tsx:215
 msgid "Protection"
 msgstr "Protection"
 
@@ -21575,10 +21583,6 @@ msgstr "Liste publique"
 #: src/components/lists/ListDrawer.tsx:246
 #~ msgid "Public lists are visible in the Notification Center for users to subscribe to"
 #~ msgstr "Les listes publiques sont visibles dans le centre de notifications pour que les utilisateurs puissent s'y abonner"
-
-#: src/components/settings/SignupProtectionSettings.tsx:97
-msgid "Public sign-ups are not checked"
-msgstr "Les inscriptions publiques ne sont pas vérifiées"
 
 #: src/pages/SetupWizard.tsx:385
 #~ msgid "Public URL where this Notifuse instance is accessible"
@@ -22448,7 +22452,7 @@ msgstr "Rechargez la page pour mettre à jour vos blocs enregistrés."
 #: src/components/settings/AIAssistantSettings.tsx:94
 #: src/components/settings/CustomFieldsConfiguration.tsx:171
 #: src/components/settings/LogoInput.tsx:111
-#: src/components/settings/SignupProtectionSettings.tsx:109
+#: src/components/settings/SignupProtectionSettings.tsx:105
 #: src/components/settings/WorkspaceMembers.tsx:208
 msgid "Remove"
 msgstr "Retirer"
@@ -23514,7 +23518,7 @@ msgstr "Mode bac à sable"
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:855
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:996
 #: src/components/settings/integrations/useIntegrationDrawers.tsx:94
-#: src/components/settings/SignupProtectionSettings.tsx:254
+#: src/components/settings/SignupProtectionSettings.tsx:270
 #: src/components/settings/SystemSettingsDrawer.tsx:299
 #: src/components/settings/WebhooksSettings.tsx:512
 #: src/components/web_analytics/annotations/AnnotationFormModal.tsx:136
@@ -25650,21 +25654,6 @@ msgstr "Page de connexion"
 msgid "Sign-up"
 msgstr "Inscription"
 
-#: src/components/settings/SettingsSidebar.tsx:78
-#: src/components/settings/SignupProtectionSettings.tsx:156
-#: src/components/settings/SignupProtectionSettings.tsx:182
-#: src/components/settings/SignupProtectionSettings.tsx:257
-msgid "Sign-up protection"
-msgstr "Protection des inscriptions"
-
-#: src/components/settings/SignupProtectionSettings.tsx:83
-msgid "Sign-up protection turned off"
-msgstr "Protection des inscriptions désactivée"
-
-#: src/components/settings/SignupProtectionSettings.tsx:83
-msgid "Sign-up protection turned on"
-msgstr "Protection des inscriptions activée"
-
 #: src/components/settings/integrations/SMTPDkimPanel.tsx:55
 msgid "Signed"
 msgstr "Signé"
@@ -27553,6 +27542,14 @@ msgstr "La diffusion ne sera pas envoyée à l'heure prévue. Elle redevient un 
 msgid "The broadcast will stop sending and can be resumed later."
 msgstr "La diffusion cessera d'envoyer et pourra être reprise plus tard."
 
+#: src/components/settings/SignupProtectionSettings.tsx:204
+msgid "The captcha uses {currentName}. Remove the other widgets."
+msgstr "Le captcha utilise {currentName}. Retirez les autres widgets."
+
+#: src/components/settings/SignupProtectionSettings.tsx:205
+msgid "The captcha will use {currentName}. Remove the other widgets."
+msgstr "Le captcha utilisera {currentName}. Retirez les autres widgets."
+
 #: src/components/updates/UpdateCard.tsx:48
 msgid "The card will come back with the next version. This choice applies to this browser."
 msgstr "La carte réapparaîtra à la prochaine version. Ce choix vaut pour ce navigateur."
@@ -27858,10 +27855,6 @@ msgstr "L'import s'exécute dans votre navigateur : fermer le panneau ou l'ongle
 #: src/services/api/permissions.ts:966
 msgid "The inbound events email providers send back — bounces, complaints, deliveries and replies — as the raw rows the provider posted."
 msgstr "Les événements entrants renvoyés par les fournisseurs d'email — rejets, plaintes, livraisons et réponses — sous la forme des lignes brutes postées par le fournisseur."
-
-#: src/components/settings/SignupProtectionSettings.tsx:164
-msgid "The integration selected to protect sign-ups no longer exists: every public sign-up is refused."
-msgstr "L'intégration choisie pour protéger les inscriptions n'existe plus : toutes les inscriptions publiques sont refusées."
 
 #. placeholder {0}: connected.email
 #: src/components/settings/ZapierSettings.tsx:249
@@ -28258,6 +28251,10 @@ msgstr "Le webhook cessera de recevoir des événements."
 msgid "The whole condition tree will be deleted."
 msgstr "L'ensemble de l'arbre de conditions sera supprimé."
 
+#: src/components/settings/SignupProtectionSettings.tsx:170
+msgid "The widget selected for the captcha no longer exists: every public sign-up is refused."
+msgstr "Le widget choisi pour le captcha n'existe plus : toutes les inscriptions publiques sont refusées."
+
 #: src/components/broadcasts/compose/useIssueText.ts:38
 msgid "the winner can't be sent automatically without tracking"
 msgstr "le gagnant ne peut pas être envoyé automatiquement sans suivi"
@@ -28395,7 +28392,7 @@ msgstr "Ce compte est déjà lié à une autre identité d'authentification uniq
 #: src/components/blog/DeletePostModal.tsx:36
 #: src/components/settings/DeleteWorkspace.tsx:44
 #: src/components/settings/integrations/EmailProviderCard.tsx:192
-#: src/components/settings/integrations/useIntegrationActions.ts:120
+#: src/components/settings/integrations/useIntegrationActions.ts:124
 #: src/components/settings/WebhookDetail.tsx:345
 #: src/components/web_analytics/annotations/AnnotationTable.tsx:30
 msgid "This action cannot be undone."
@@ -29701,7 +29698,7 @@ msgstr "Allumez-le pour publier des articles à la racine de votre domaine perso
 
 #: src/components/broadcasts/compose/ContentCard.tsx:90
 #: src/components/settings/BlogSettings.tsx:513
-#: src/components/settings/SignupProtectionSettings.tsx:168
+#: src/components/settings/SignupProtectionSettings.tsx:173
 #: src/components/two_factor/AccountSecurityPanel.tsx:139
 #: src/components/two_factor/AccountSecurityPanel.tsx:194
 msgid "Turn off"
@@ -29751,10 +29748,6 @@ msgstr "Activer la double authentification"
 msgid "Turn on two-factor authentication for your own account first, so you don't lock yourself out."
 msgstr "Activez d'abord la double authentification sur votre propre compte, pour ne pas vous bloquer l'accès."
 
-#: src/components/settings/SignupProtectionSettings.tsx:139
-msgid "Turn sign-up protection off, or select another integration, first"
-msgstr "Désactivez d'abord la protection des inscriptions, ou choisissez une autre intégration"
-
 #: src/components/broadcasts/compose/ContentCard.tsx:88
 msgid "Turn the A/B test off?"
 msgstr "Désactiver le test A/B ?"
@@ -29762,6 +29755,10 @@ msgstr "Désactiver le test A/B ?"
 #: src/services/api/permissions.ts:542
 msgid "Turn the blog on or off and change its title, SEO, pagination and feed settings"
 msgstr "Activer ou désactiver le blog et modifier son titre, son SEO, sa pagination et ses paramètres de flux"
+
+#: src/components/settings/SignupProtectionSettings.tsx:142
+msgid "Turn the captcha off first"
+msgstr "Désactivez d'abord le captcha"
 
 #: src/services/api/permissions.ts:868
 msgid "Turn web analytics on or off and change its allowed domains, filters, custom dimension labels and email-link identification"
@@ -29791,7 +29788,7 @@ msgstr "Désactiver le double opt-in ne change pas les contacts « En attente »
 msgid "Turning it back on restores existing connections: nothing is revoked."
 msgstr "Le réactiver rétablit les connexions existantes : rien n'est révoqué."
 
-#: src/components/settings/SignupProtectionSettings.tsx:264
+#: src/components/settings/SignupProtectionSettings.tsx:280
 msgid "Turnstile integration saved successfully"
 msgstr "Intégration Turnstile enregistrée"
 
@@ -31727,6 +31724,10 @@ msgstr "seront désabonnés de {0}"
 msgid "will be unsubscribed from the list you pick"
 msgstr "seront désabonnés de la liste choisie"
 
+#: src/components/settings/SignupProtectionSettings.tsx:112
+msgid "Will be used"
+msgstr "Sera utilisé"
+
 #. placeholder {0}: int(currentRow)
 #: src/components/contacts/ContactsCsvUploadDrawer.tsx:985
 #~ msgid "Will resume from row {0}"
@@ -32406,9 +32407,9 @@ msgstr "Votre administrateur l'exige, vous ne pouvez donc pas la désactiver."
 msgid "Your AWS credentials cannot create SES tenants. Grant ses:CreateTenant and ses:CreateTenantResourceAssociation, then save again."
 msgstr "Vos identifiants AWS ne peuvent pas créer de tenants SES. Accordez ses:CreateTenant et ses:CreateTenantResourceAssociation, puis enregistrez à nouveau."
 
-#: src/components/settings/SignupProtectionSettings.tsx:178
-msgid "Your blog is protected automatically, within 5 minutes. After turning it on, sign up once on your blog: a wrong site key, or a domain Cloudflare does not allow, refuses everyone."
-msgstr "Votre blog est protégé automatiquement, sous 5 minutes. Après l'activation, inscrivez-vous une fois sur votre blog : une clé de site erronée, ou un domaine que Cloudflare n'autorise pas, fait refuser tout le monde."
+#: src/components/settings/SignupProtectionSettings.tsx:216
+msgid "Your blog is protected automatically, with no theme change, within 5 minutes. After turning the captcha on, sign up once on your blog: a wrong site key, or a domain Cloudflare does not allow, refuses everyone."
+msgstr "Votre blog est protégé automatiquement, sans changer de thème, sous 5 minutes. Après avoir activé le captcha, inscrivez-vous une fois sur votre blog : une clé de site erronée, ou un domaine que Cloudflare n'autorise pas, fait refuser tout le monde."
 
 #: src/components/settings/BlogSettings.tsx:530
 msgid "Your blog settings have not been saved. Leaving this page discards them."

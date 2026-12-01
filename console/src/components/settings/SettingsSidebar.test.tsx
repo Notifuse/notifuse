@@ -98,7 +98,7 @@ describe('SettingsSidebar', () => {
       'Web analytics',
       'Assistant',
       'MCP',
-      'Sign-up protection',
+      'Captcha',
       'Audit log',
       'Data retention',
       'Licence',
@@ -147,9 +147,9 @@ describe('SettingsSidebar', () => {
   })
 
   // Retention and deletion are an owner's decisions; the licence covers the deployment, root only.
-  it('offers Sign-up protection, Audit log and Danger zone to owners, Licence to root', () => {
+  it('offers Captcha, Audit log and Danger zone to owners, Licence to root', () => {
     renderSidebar({ isOwner: true, isRoot: false })
-    expect(screen.getByText('Sign-up protection')).toBeInTheDocument()
+    expect(screen.getByText('Captcha')).toBeInTheDocument()
     expect(screen.getByText('Audit log')).toBeInTheDocument()
     expect(screen.getByText('Danger zone')).toBeInTheDocument()
     expect(screen.queryByText('Licence')).not.toBeInTheDocument()
@@ -160,7 +160,7 @@ describe('SettingsSidebar', () => {
     expect(screen.getByText('Security')).toBeInTheDocument()
     expect(screen.getByText('Licence')).toBeInTheDocument()
     expect(screen.queryByText('Audit log')).not.toBeInTheDocument()
-    expect(screen.queryByText('Sign-up protection')).not.toBeInTheDocument()
+    expect(screen.queryByText('Captcha')).not.toBeInTheDocument()
   })
 
   it('drops the Security group for a member who is neither owner nor root', () => {

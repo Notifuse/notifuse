@@ -91,11 +91,11 @@ func TestWorkspaceHandler_SetBotProtection(t *testing.T) {
 	t.Run("a member is refused with 403", func(t *testing.T) {
 		_, workspaceSvc, mux, secretKey, _ := setupTest(t)
 		workspaceSvc.EXPECT().SetBotProtection(gomock.Any(), "ws1", "t1").
-			Return(&domain.ErrUnauthorized{Message: "Only workspace owners can change sign-up protection"})
+			Return(&domain.ErrUnauthorized{Message: "Only workspace owners can change the captcha"})
 
 		rec := postWorkspaceRoute(mux, path, createTestToken(t, secretKey, "member"), `{"workspace_id":"ws1","integration_id":"t1"}`)
 		assert.Equal(t, http.StatusForbidden, rec.Code)
-		assert.Contains(t, rec.Body.String(), "Only workspace owners can change sign-up protection")
+		assert.Contains(t, rec.Body.String(), "Only workspace owners can change the captcha")
 	})
 
 	t.Run("a failure is a 500", func(t *testing.T) {
@@ -137,13 +137,13 @@ func TestWorkspaceHandler_TurnstileIntegration(t *testing.T) {
 	t.Run("deleting the integration that protects sign-ups is a 409 with the reason", func(t *testing.T) {
 		_, workspaceSvc, mux, secretKey, _ := setupTest(t)
 		workspaceSvc.EXPECT().DeleteIntegration(gomock.Any(), "ws1", "t1").Return(&domain.InvalidStateError{
-			Entity: "integration", ID: "t1", Action: "delete", Status: "in use", Reason: "Disable sign-up protection first",
+			Entity: "integration", ID: "t1", Action: "delete", Status: "in use", Reason: "Turn the captcha off first",
 		})
 
 		rec := postWorkspaceRoute(mux, "/api/workspaces.deleteIntegration", createTestToken(t, secretKey, "owner"),
 			`{"workspace_id":"ws1","integration_id":"t1"}`)
 		assert.Equal(t, http.StatusConflict, rec.Code)
-		assert.Contains(t, rec.Body.String(), "Disable sign-up protection first")
+		assert.Contains(t, rec.Body.String(), "Turn the captcha off first")
 	})
 
 	t.Run("an unexpected delete failure is still a 500", func(t *testing.T) {

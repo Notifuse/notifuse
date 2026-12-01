@@ -470,7 +470,7 @@ describe('Integration pages — blocks', () => {
     expect(screen.queryByText('Connected apps')).toBeNull()
   })
 
-  // Turnstile has its own page, Settings › Security › Sign-up protection.
+  // Turnstile has its own page, Settings › Security › Captcha.
   it('leaves a Turnstile integration out of Apps', async () => {
     const turnstile = {
       id: 'int_t1',
