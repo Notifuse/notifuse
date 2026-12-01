@@ -7,6 +7,7 @@ import { fileURLToPath } from 'url'
 import { dirname, resolve } from 'path'
 import { readFileSync } from 'fs'
 import path from 'path'
+import { precompress } from './scripts/precompress'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -34,6 +35,9 @@ export default defineConfig({
     // compile` exits 0 on the same error, and --strict would also fail on the
     // translations still missing.
     lingui({ macroTransform: true, failOnCompileError: true }),
+    // Writes a .gz beside each large text file of dist/, which the Go server sends to
+    // browsers that accept gzip (build only).
+    precompress(),
   ],
   server: {
     host: 'notifusedev.com',
