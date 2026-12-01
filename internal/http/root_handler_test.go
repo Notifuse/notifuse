@@ -2794,7 +2794,7 @@ func TestRootHandler_ServeConsoleTraversalThroughRoutes(t *testing.T) {
 				if rr.Code == http.StatusOK {
 					assert.Equal(t, string(f.files["index.html"]), body)
 				} else {
-					assert.Contains(t, []int{http.StatusNotFound, http.StatusMovedPermanently}, rr.Code)
+					assert.Equal(t, http.StatusNotFound, rr.Code)
 				}
 			})
 		}
@@ -2818,7 +2818,66 @@ func TestRootHandler_ServeConsoleIgnoresStaleGzip(t *testing.T) {
 	assert.Empty(t, rr.Header().Get("Content-Encoding"))
 	assert.Equal(t, edited, decodedBody(t, rr))
 
-	// A .gz as new as its file is still used.
+	// A .gz dated exactly like its file, as a copy that keeps only whole
+	// seconds often leaves them, is still used.
+	chunk := filepath.Join(f.consoleDir, "assets", "app-abc.js")
+	same := time.Now().Truncate(time.Second)
+	require.NoError(t, os.Chtimes(chunk, same, same))
+	require.NoError(t, os.Chtimes(chunk+".gz", same, same))
 	rr = serveConsoleRequest(h, "/console/assets/app-abc.js", map[string]string{"Accept-Encoding": "gzip"})
 	assert.Equal(t, "gzip", rr.Header().Get("Content-Encoding"))
+	assert.Equal(t, f.files["assets/app-abc.js"], decodedBody(t, rr))
+}
+
+func TestRootHandler_ServeConsoleKeepsSymlinksInside(t *testing.T) {
+	f := newConsoleAssetsFixture(t)
+	h := newConsoleTestHandler(f.consoleDir)
+	secret := filepath.Join(filepath.Dir(f.consoleDir), "secret.txt")
+
+	links := map[string]string{
+		"assets/rel-out.js": filepath.Join("..", "..", "secret.txt"),
+		"assets/abs-out.js": secret,
+		"up":                "..",
+		// Inside the folder, but absolute: refused like any absolute link.
+		"assets/abs-in.js": filepath.Join(f.consoleDir, "assets", "app-abc.js"),
+		// Inside the folder, relative: served.
+		"assets/rel-in.js": "app-abc.js",
+	}
+	for name, target := range links {
+		if err := os.Symlink(target, filepath.Join(f.consoleDir, filepath.FromSlash(name))); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+	}
+
+	for _, target := range []string{
+		"/console/assets/rel-out.js",
+		"/console/assets/abs-out.js",
+		"/console/up/secret.txt",
+		"/console/assets/abs-in.js",
+	} {
+		for _, accept := range []string{"", "gzip"} {
+			t.Run(target+" accept="+accept, func(t *testing.T) {
+				rr := serveConsoleRequest(h, target, map[string]string{"Accept-Encoding": accept})
+				body := string(decodedBody(t, rr))
+				assert.NotContains(t, body, "outside-the-console-dir")
+				if rr.Code == http.StatusOK {
+					assert.Equal(t, string(f.files["index.html"]), body)
+				} else {
+					assert.Equal(t, http.StatusNotFound, rr.Code)
+				}
+			})
+		}
+	}
+
+	rr := serveConsoleRequest(h, "/console/assets/rel-in.js", nil)
+	assert.Equal(t, http.StatusOK, rr.Code)
+	assert.Equal(t, f.files["assets/app-abc.js"], rr.Body.Bytes())
+}
+
+func TestRootHandler_ServeConsoleWithoutFolderServesNothing(t *testing.T) {
+	h := newConsoleTestHandler("")
+	for _, target := range []string{"/console/", "/console/root_handler.go", "/console/etc/hostname"} {
+		rr := serveConsoleRequest(h, target, nil)
+		assert.Equal(t, http.StatusNotFound, rr.Code, target)
+	}
 }

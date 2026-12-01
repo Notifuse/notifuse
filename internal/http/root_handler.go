@@ -296,8 +296,8 @@ func (h *RootHandler) serveConsole(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Cleaning a rooted path removes every "..", and the files are opened
-	// through an os.Root, which refuses any name, or symlink, that leads out of
-	// consoleDir.
+	// through an os.Root, which refuses a name or a symlink leading out of
+	// consoleDir, and any absolute symlink.
 	requested := path.Clean("/" + strings.TrimPrefix(r.URL.Path, "/console"))
 	isAsset := requested == "/assets" || strings.HasPrefix(requested, "/assets/")
 
@@ -336,8 +336,9 @@ func (h *RootHandler) serveConsole(w http.ResponseWriter, r *http.Request) {
 
 	gz, gzInfo := h.openConsoleFile(served + ".gz")
 	if gz != nil && gzInfo.ModTime().Before(info.ModTime()) {
-		// Older than its file, which was edited after the build: it would send
-		// the previous content to every browser that accepts gzip.
+		// Older than its file (edited after the build, or copied in a way that
+		// reset the dates): it may hold the previous content, so the file
+		// itself is sent.
 		_ = gz.Close()
 		gz = nil
 	}
@@ -362,8 +363,9 @@ func (h *RootHandler) serveConsole(w http.ResponseWriter, r *http.Request) {
 
 // consoleRelPath maps a cleaned, rooted console path to a name relative to
 // consoleDir. It refuses a backslash or a colon, which no build file name
-// holds: on Windows the first is a separator path.Clean does not see, and the
-// second names a drive or a stream.
+// holds. Windows already refuses both in filepath.Localize and os.Root (one is
+// a separator path.Clean does not see, the other names a drive or a stream);
+// refusing them here makes every platform answer alike.
 func consoleRelPath(cleaned string) (string, bool) {
 	rel := strings.TrimPrefix(cleaned, "/")
 	if rel == "" {
@@ -381,19 +383,18 @@ func consoleRelPath(cleaned string) (string, bool) {
 
 // openConsoleFile opens the console file at a cleaned, rooted path when it is
 // a regular file inside consoleDir, and returns nil for anything else
-// (missing, a directory, unreadable, or a name or symlink leading out of
-// consoleDir). The size and date come from the open file itself, so they
+// (missing, a directory, unreadable, a name or symlink leading out of
+// consoleDir, or an absolute symlink). The size and date come from the open file itself, so they
 // describe the bytes that will be sent.
 func (h *RootHandler) openConsoleFile(cleaned string) (*os.File, os.FileInfo) {
 	rel, ok := consoleRelPath(cleaned)
 	if !ok {
 		return nil, nil
 	}
-	dir := h.consoleDir
-	if dir == "" {
-		dir = "."
+	if h.consoleDir == "" {
+		return nil, nil
 	}
-	f, err := os.OpenInRoot(dir, rel)
+	f, err := os.OpenInRoot(h.consoleDir, rel)
 	if err != nil {
 		return nil, nil
 	}

@@ -99,7 +99,7 @@ func TestConsoleAssetsFromBuildAreCompressedAndCached(t *testing.T) {
 	t.Run("a chunk the build does not hold answers 404", func(t *testing.T) {
 		resp, body := get(t, "/console/assets/index-00000000.js", "gzip")
 		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
-		assert.NotContains(t, resp.Header.Get("Cache-Control"), "immutable")
+		assert.Equal(t, "no-store", resp.Header.Get("Cache-Control"))
 		assert.NotEqual(t, indexHTML, body)
 	})
 }
