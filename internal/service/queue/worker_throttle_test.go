@@ -192,17 +192,26 @@ func TestEmailQueueWorker_Throttle(t *testing.T) {
 
 func TestEmailQueueWorker_LaneThrottle(t *testing.T) {
 	t.Run("rows waiting for a token when the pace drops are not claimed, and the round stops", func(t *testing.T) {
-		// 600/min: a token every 100 ms, so the rows dispatched after the first are still
-		// waiting when its refusal cuts the pace.
-		lt := newLaneTest(t, DefaultWorkerConfig(), queuedRows("ses-1", 20)...)
-		lt.email.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).Return(sesThrottle).Times(1)
+		// 60/min: a token a second. The refusal of the first send waits until a second row
+		// has its token, so that row is still waiting for it when the pace is cut, and the
+		// next row, held until a send ends, reaches the loop's check only after the cut.
+		cfg := DefaultWorkerConfig()
+		cfg.RoundWindow = 3 * time.Second
+		cfg.SendConcurrency = 2
+		lt := newLaneTest(t, cfg, queuedRows("ses-1", 20)...)
+		lt.email.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).
+			DoAndReturn(func(context.Context, domain.SendEmailProviderRequest, bool) error {
+				assert.Eventually(t, func() bool { return lt.w.inFlight.Load() >= 2 }, 2*time.Second, time.Millisecond)
+				return sesThrottle
+			}).Times(1)
 
-		within(t, 5*time.Second, func() { lt.w.processWorkspace(sesWorkspaceAt(600)) })
+		within(t, 5*time.Second, func() { lt.w.processWorkspace(sesWorkspaceAt(60)) })
 
+		assert.Equal(t, []int{3}, lt.queue.fetchLimits("ses-1"))
 		assert.Equal(t, 1, lt.queue.claimCount("ses-1"))
 		assert.Equal(t, 1, lt.queue.releasedCount("ses-1"))
 		assert.Equal(t, 20, lt.queue.pending())
-		assert.Equal(t, 450, lt.w.rateLimiter.EffectivePerMinute("ses-1", 600))
+		assert.Equal(t, 45, lt.w.rateLimiter.EffectivePerMinute("ses-1", 60))
 	})
 
 	t.Run("the sends throttled together cut the pace once", func(t *testing.T) {
