@@ -245,7 +245,8 @@ export function AppsSettings({ workspace, onSave, loading, isOwner }: AppsSettin
       supabase: 'Supabase',
       llm: t`AI model`,
       firecrawl: 'Firecrawl',
-      zapier: 'Zapier'
+      zapier: 'Zapier',
+      turnstile: 'Cloudflare Turnstile'
     }
     const typeName = typeNames[integration.type] ?? integration.type
     return (
@@ -260,9 +261,10 @@ export function AppsSettings({ workspace, onSave, loading, isOwner }: AppsSettin
   }
 
   // The email providers are in Settings › Email sending, the AI models and Firecrawl in
-  // Settings › AI › Assistant.
+  // Settings › AI › Assistant, Turnstile in Settings › Security › Sign-up protection.
   const appIntegrations = integrations.filter(
-    (i) => !(i.type === 'email' && i.email_provider) && i.type !== 'llm' && i.type !== 'firecrawl'
+    (i) =>
+      !(i.type === 'email' && i.email_provider) && i.type !== 'llm' && i.type !== 'firecrawl' && i.type !== 'turnstile'
   )
 
   // Several connections of each are allowed, so Connect stays once one exists.

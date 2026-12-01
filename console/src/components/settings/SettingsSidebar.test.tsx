@@ -44,7 +44,7 @@ describe('SETTINGS_GROUPS', () => {
       ['email-sending', 'webhooks', 'smtp-bridge', 'apps'],
       ['custom-fields', 'blog', 'web-analytics'],
       ['ai-assistant', 'mcp'],
-      ['audit-logs', 'data-retention', 'licence', 'danger-zone']
+      ['signup-protection', 'audit-logs', 'data-retention', 'licence', 'danger-zone']
     ])
     expect(SETTINGS_SECTIONS).toEqual([
       'general',
@@ -58,6 +58,7 @@ describe('SETTINGS_GROUPS', () => {
       'web-analytics',
       'ai-assistant',
       'mcp',
+      'signup-protection',
       'audit-logs',
       'data-retention',
       'licence',
@@ -97,6 +98,7 @@ describe('SettingsSidebar', () => {
       'Web analytics',
       'Assistant',
       'MCP',
+      'Sign-up protection',
       'Audit log',
       'Data retention',
       'Licence',
@@ -145,8 +147,9 @@ describe('SettingsSidebar', () => {
   })
 
   // Retention and deletion are an owner's decisions; the licence covers the deployment, root only.
-  it('offers Audit log and Danger zone to owners, Licence to root', () => {
+  it('offers Sign-up protection, Audit log and Danger zone to owners, Licence to root', () => {
     renderSidebar({ isOwner: true, isRoot: false })
+    expect(screen.getByText('Sign-up protection')).toBeInTheDocument()
     expect(screen.getByText('Audit log')).toBeInTheDocument()
     expect(screen.getByText('Danger zone')).toBeInTheDocument()
     expect(screen.queryByText('Licence')).not.toBeInTheDocument()
@@ -157,6 +160,7 @@ describe('SettingsSidebar', () => {
     expect(screen.getByText('Security')).toBeInTheDocument()
     expect(screen.getByText('Licence')).toBeInTheDocument()
     expect(screen.queryByText('Audit log')).not.toBeInTheDocument()
+    expect(screen.queryByText('Sign-up protection')).not.toBeInTheDocument()
   })
 
   it('drops the Security group for a member who is neither owner nor root', () => {
