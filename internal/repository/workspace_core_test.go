@@ -38,7 +38,7 @@ const updateWorkspaceSQL = `(?s)UPDATE workspaces\s+SET name = \$1,\s+settings =
 
 const setMCPSettingsSQL = `UPDATE workspaces\s+SET settings = jsonb_set\(COALESCE\(settings, '\{\}'::jsonb\), '\{mcp\}', \$2::jsonb\), updated_at = \$3\s+WHERE id = \$1`
 
-const setBotProtectionSQL = `(?s)UPDATE workspaces\s+SET settings = CASE WHEN \$2::text = '' THEN COALESCE\(settings, '\{\}'::jsonb\) - 'bot_protection_integration_id'\s+ELSE jsonb_set\(COALESCE\(settings, '\{\}'::jsonb\), '\{bot_protection_integration_id\}', to_jsonb\(\$2::text\)\) END,\s+updated_at = \$3\s+WHERE id = \$1\s+AND \(\$2::text = '' OR EXISTS \(\s*SELECT 1 FROM jsonb_array_elements\(COALESCE\(integrations, '\[\]'::jsonb\)\) AS integration\s+WHERE integration->>'id' = \$2::text AND integration->>'type' = 'turnstile'\s*\)\)`
+const setBotProtectionSQL = `(?s)UPDATE workspaces\s+SET settings = CASE WHEN \$2::text = '' THEN COALESCE\(settings, '\{\}'::jsonb\) - 'bot_protection_integration_id'\s+ELSE jsonb_set\(COALESCE\(settings, '\{\}'::jsonb\), '\{bot_protection_integration_id\}', to_jsonb\(\$2::text\)\) END,\s+updated_at = \$3\s+WHERE id = \$1\s+AND \(\$2::text = '' OR EXISTS \(\s*SELECT 1 FROM jsonb_array_elements\(\s*CASE WHEN jsonb_typeof\(integrations\) = 'array' THEN integrations ELSE '\[\]'::jsonb END\s*\) AS integration\s+WHERE integration->>'id' = \$2::text AND integration->>'type' = 'turnstile'\s*\)\)`
 
 const workspaceExistsSQL = `SELECT EXISTS \(SELECT 1 FROM workspaces WHERE id = \$1\)`
 

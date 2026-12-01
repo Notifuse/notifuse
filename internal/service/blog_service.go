@@ -1888,9 +1888,6 @@ func blogTitleForDiscovery(ws *domain.Workspace) string {
 	return ws.Name
 }
 
-// workspaceBlogOrigin returns the public URL origin to use as the base for
-// absolute URL rewriting in feed output. Mirrors the fallback chain used in
-// domain.BuildBlogTemplateData (CustomEndpointURL > WebsiteURL).
 // injectSubscribeProtection adds the sign-up protection script to a rendered page when the
 // workspace protects its sign-ups. The script protects the subscribe requests sent to the
 // blog's own origin, the base_url the theme posts to.
@@ -1902,6 +1899,9 @@ func injectSubscribeProtection(html string, ws *domain.Workspace) string {
 	return liquid.InjectSubscribeProtectionScript(html, ws.ID, siteKey, strings.TrimRight(workspaceBlogOrigin(ws), "/"))
 }
 
+// workspaceBlogOrigin returns the public URL origin to use as the base for
+// absolute URL rewriting in feed output. Mirrors the fallback chain used in
+// domain.BuildBlogTemplateData (CustomEndpointURL > WebsiteURL).
 func workspaceBlogOrigin(ws *domain.Workspace) string {
 	if ws == nil {
 		return ""

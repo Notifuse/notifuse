@@ -20,7 +20,7 @@ func TestInjectSubscribeProtectionScript(t *testing.T) {
 		{"an upper-case closing body", "<BODY>x</BODY>", "<BODY>x" + protectionTag + "\n</BODY>"},
 		{"a mixed-case closing body", "<body>x</BoDy >", "<body>x" + protectionTag + "\n</BoDy >"},
 		{"appended without a closing body", "<p>fragment</p>", "<p>fragment</p>" + protectionTag + "\n"},
-		// "İ" lowers to more bytes, so a search on a lowered copy would cut at the wrong place.
+		// "İ" lowers to a different number of bytes, so a search on a lowered copy would cut at the wrong place.
 		{"a character whose lower case is longer", "<body>İİİ</body>", "<body>İİİ" + protectionTag + "\n</body>"},
 		{"invalid UTF-8 before the closing body", "<body>\xff\xfe</body>", "<body>\xff\xfe" + protectionTag + "\n</body>"},
 	}

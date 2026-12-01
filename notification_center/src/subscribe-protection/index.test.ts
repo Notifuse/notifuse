@@ -295,10 +295,11 @@ describe('getToken', () => {
     await vi.advanceTimersByTimeAsync(1)
     await expect(token).resolves.toBe('')
 
-    // Cloudflare loads after all: the late token of the closed attempt is not given to anyone.
+    // Cloudflare loads after all: no widget was rendered for the closed attempt, and the next
+    // attempt gets its own token.
     cloudflareLoads(h)
     await vi.advanceTimersByTimeAsync(0)
-    h.turnstile.options?.callback('late')
+    expect(h.turnstile.options ?? null).toBeNull()
     const next = h.win.NotifuseSubscribeProtection!.getToken()
     await vi.advanceTimersByTimeAsync(0)
     h.turnstile.options?.callback('tok-2')

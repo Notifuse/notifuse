@@ -33,6 +33,10 @@ const SCRIPT_PATH = '/notification-center/subscribe-protection.js'
 
 const trimSlash = (url: string) => url.replace(/\/+$/, '')
 
+/** Escapes a value for a double-quoted HTML attribute. */
+const attribute = (value: string) =>
+  value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
 /**
  * The tag a form on another site adds to send a token with its sign-ups: the script from the API
  * endpoint, protecting the sign-ups sent to the API endpoint and to the custom endpoint.
@@ -43,7 +47,7 @@ export function protectionTag(workspace: Workspace, siteKey: string, apiEndpoint
   const origins = [api]
   const custom = workspace.settings.custom_endpoint_url ? trimSlash(workspace.settings.custom_endpoint_url) : ''
   if (custom && custom !== api) origins.push(custom)
-  return `<script src="${api}${SCRIPT_PATH}" data-workspace-id="${workspace.id}" data-site-key="${siteKey}" data-endpoint="${origins.join(' ')}" defer></script>`
+  return `<script src="${attribute(api + SCRIPT_PATH)}" data-workspace-id="${attribute(workspace.id)}" data-site-key="${attribute(siteKey)}" data-endpoint="${attribute(origins.join(' '))}" defer></script>`
 }
 
 /**

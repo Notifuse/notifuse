@@ -24,7 +24,8 @@ const (
 	// turnstileMaxResponseBytes bounds what is read of Cloudflare's answer, a few hundred bytes.
 	turnstileMaxResponseBytes = 64 << 10
 	// turnstileSecretCheckResponse is the token sent to check a secret key alone: Cloudflare
-	// answers invalid-input-response with a good key and invalid-input-secret with a bad one.
+	// answers invalid-input-response (status 200) with a good key, and invalid-input-secret
+	// (status 400) with a bad one.
 	turnstileSecretCheckResponse = "notifuse-secret-check"
 )
 
@@ -114,29 +115,41 @@ func (s *TurnstileService) siteverify(ctx context.Context, secret, token, remote
 	}
 	defer func() { _ = response.Body.Close() }()
 
-	if response.StatusCode < 200 || response.StatusCode > 299 {
-		s.logger.WithField("status", response.StatusCode).Warn("Turnstile verification answered an error status")
-		return domain.ErrBotProtectionUnavailable
-	}
-
+	// Cloudflare answers a secret key it does not know with 400, the error code in the body:
+	// the body is read whatever the status.
 	body, err := io.ReadAll(io.LimitReader(response.Body, turnstileMaxResponseBytes+1))
 	if err != nil || len(body) > turnstileMaxResponseBytes {
 		return domain.ErrBotProtectionUnavailable
 	}
 	var answer turnstileVerifyResponse
-	if err := json.Unmarshal(body, &answer); err != nil {
+	parsed := json.Unmarshal(body, &answer) == nil
+	if parsed && hasSecretError(answer.ErrorCodes) {
+		return domain.ErrBotProtectionMisconfigured
+	}
+	if response.StatusCode < 200 || response.StatusCode > 299 {
+		s.logger.WithField("status", response.StatusCode).Warn("Turnstile verification answered an error status")
+		return domain.ErrBotProtectionUnavailable
+	}
+	if !parsed {
 		return domain.ErrBotProtectionUnavailable
 	}
 	if answer.Success {
 		return nil
 	}
 	for _, code := range answer.ErrorCodes {
-		switch code {
-		case "invalid-input-secret", "missing-input-secret":
-			return domain.ErrBotProtectionMisconfigured
-		case "internal-error":
+		if code == "internal-error" {
 			return domain.ErrBotProtectionUnavailable
 		}
 	}
 	return domain.ErrBotProtectionFailed
+}
+
+// hasSecretError reports whether Cloudflare names the secret key wrong or missing.
+func hasSecretError(codes []string) bool {
+	for _, code := range codes {
+		if code == "invalid-input-secret" || code == "missing-input-secret" {
+			return true
+		}
+	}
+	return false
 }

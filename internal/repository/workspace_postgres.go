@@ -412,7 +412,9 @@ func (r *workspaceRepository) SetBotProtection(ctx context.Context, workspaceID,
 			updated_at = $3
 		WHERE id = $1
 		  AND ($2::text = '' OR EXISTS (
-			SELECT 1 FROM jsonb_array_elements(COALESCE(integrations, '[]'::jsonb)) AS integration
+			SELECT 1 FROM jsonb_array_elements(
+				CASE WHEN jsonb_typeof(integrations) = 'array' THEN integrations ELSE '[]'::jsonb END
+			) AS integration
 			WHERE integration->>'id' = $2::text AND integration->>'type' = 'turnstile'
 		  ))
 	`, workspaceID, integrationID, time.Now().UTC())

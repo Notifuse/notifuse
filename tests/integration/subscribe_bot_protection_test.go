@@ -45,6 +45,7 @@ func newFakeCloudflare(t *testing.T) *fakeCloudflare {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case secret == "wrong-secret":
+			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(`{"success":false,"error-codes":["invalid-input-secret"]}`))
 		case token == "outage":
 			w.WriteHeader(http.StatusInternalServerError)
@@ -255,6 +256,33 @@ func TestSubscribeBotProtection(t *testing.T) {
 		assert.Empty(t, f.storedWorkspace().Settings.BotProtectionIntegrationID)
 	})
 
+	t.Run("the repository refuses an unknown id and an integration of another type", func(t *testing.T) {
+		var other string
+		for _, integration := range f.storedWorkspace().Integrations {
+			if integration.Type != domain.IntegrationTypeTurnstile {
+				other = integration.ID
+			}
+		}
+		require.NotEmpty(t, other, "the fixture has an email provider integration")
+		repo := f.suite.ServerManager.GetApp().GetWorkspaceRepository()
+		for _, id := range []string{"not-an-integration", other} {
+			written, err := repo.SetBotProtection(context.Background(), f.workspace.ID, id)
+			require.NoError(t, err)
+			assert.Falsef(t, written, "id %s", id)
+			assert.Empty(t, f.storedWorkspace().Settings.BotProtectionIntegrationID)
+		}
+
+		// A workspace created without integrations stores a JSON null, not an array.
+		bare, err := f.suite.DataFactory.CreateWorkspace()
+		require.NoError(t, err)
+		_, err = f.suite.ServerManager.GetApp().GetDB().ExecContext(context.Background(),
+			`UPDATE workspaces SET integrations = 'null'::jsonb WHERE id = $1`, bare.ID)
+		require.NoError(t, err)
+		written, err := repo.SetBotProtection(context.Background(), bare.ID, "not-an-integration")
+		require.NoError(t, err)
+		assert.False(t, written)
+	})
+
 	t.Run("switched on, the blog carries the script at once", func(t *testing.T) {
 		status, body := f.setProtection(f.turnstile)
 		require.Equalf(t, http.StatusOK, status, "setBotProtection: %v", body)
@@ -382,8 +410,31 @@ func TestSubscribeBotProtection(t *testing.T) {
 		assert.Equal(t, http.StatusOK, f.subscribe(email, nil).StatusCode)
 	})
 
-	t.Run("a workspace update without the setting does not add it", func(t *testing.T) {
-		require.NoError(t, f.suite.ServerManager.GetApp().GetWorkspaceRepository().Update(context.Background(), f.storedWorkspace()))
+	t.Run("a workspace update carrying the setting does not switch the protection on", func(t *testing.T) {
+		// A copy read while the protection was on, saved after it was switched off.
+		stale := f.storedWorkspace()
+		stale.Settings.BotProtectionIntegrationID = f.turnstile
+		require.NoError(t, f.suite.ServerManager.GetApp().GetWorkspaceRepository().Update(context.Background(), stale))
+		assert.Empty(t, f.storedWorkspace().Settings.BotProtectionIntegrationID)
+
+		// workspaces.update with the setting in its body.
+		current := f.storedWorkspace()
+		settings := map[string]interface{}{}
+		raw, err := json.Marshal(current.Settings)
+		require.NoError(t, err)
+		require.NoError(t, json.Unmarshal(raw, &settings))
+		// The factory's workspace has no languages, which workspaces.update requires.
+		settings["default_language"] = "en"
+		settings["languages"] = []string{"en"}
+		settings["bot_protection_integration_id"] = f.turnstile
+		status, body := f.post("/api/workspaces.update", map[string]interface{}{
+			"id":       current.ID,
+			"name":     current.Name,
+			"settings": settings,
+		})
+		require.Equalf(t, http.StatusOK, status, "workspaces.update: %v", body)
+		assert.Empty(t, f.storedWorkspace().Settings.BotProtectionIntegrationID)
+
 		db := f.suite.ServerManager.GetApp().GetDB()
 		var present bool
 		require.NoError(t, db.QueryRowContext(context.Background(),

@@ -55,7 +55,7 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      # What Dockerfile stage 2 runs (tsc -b -> vite build).
+      # What Dockerfile stage 2 runs (tsc -b -> vite build, then the protection script's vite build).
       - name: Production build
         run: npm run build
 

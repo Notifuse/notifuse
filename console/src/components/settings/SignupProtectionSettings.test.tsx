@@ -176,6 +176,12 @@ describe('Sign-up protection: forms on other sites', () => {
     expect(block('other-sites')).toBeNull()
   })
 
+  it('escapes the attributes, so a pasted tag stays one tag', () => {
+    expect(protectionTag(workspaceWith([]), '0x4"><script>&', 'https://api.acme.com')).toBe(
+      '<script src="https://api.acme.com/notification-center/subscribe-protection.js" data-workspace-id="ws1" data-site-key="0x4&quot;&gt;&lt;script&gt;&amp;" data-endpoint="https://api.acme.com" defer></script>'
+    )
+  })
+
   it('names the API endpoint alone without a custom endpoint', () => {
     expect(protectionTag(workspaceWith([]), '0x4AAA', 'https://api.acme.com/')).toBe(
       '<script src="https://api.acme.com/notification-center/subscribe-protection.js" data-workspace-id="ws1" data-site-key="0x4AAA" data-endpoint="https://api.acme.com" defer></script>'

@@ -45,6 +45,16 @@ func answer(body string) func(http.ResponseWriter, url.Values) {
 	}
 }
 
+// answerWithStatus answers with a status of its own, as Cloudflare does for a secret key it
+// does not know (400).
+func answerWithStatus(status int, body string) func(http.ResponseWriter, url.Values) {
+	return func(w http.ResponseWriter, _ url.Values) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}
+}
+
 func protectedWorkspace(secret string) *domain.Workspace {
 	return &domain.Workspace{
 		ID:       "ws1",
@@ -82,21 +92,28 @@ func TestTurnstileService_Verify(t *testing.T) {
 		assert.False(t, sent)
 	})
 
+	// Cloudflare answers a token it refuses with 200, and a secret key it does not know with
+	// 400, the error code in the body either way.
 	answers := []struct {
-		name string
-		body string
-		want error
+		name   string
+		status int
+		body   string
+		want   error
 	}{
-		{"a refused token fails", `{"success":false,"error-codes":["invalid-input-response"]}`, domain.ErrBotProtectionFailed},
-		{"a token already used fails", `{"success":false,"error-codes":["timeout-or-duplicate"]}`, domain.ErrBotProtectionFailed},
-		{"a wrong secret key is a misconfiguration", `{"success":false,"error-codes":["invalid-input-secret"]}`, domain.ErrBotProtectionMisconfigured},
-		{"a missing secret key is a misconfiguration", `{"success":false,"error-codes":["missing-input-secret"]}`, domain.ErrBotProtectionMisconfigured},
-		{"a Cloudflare internal error is an outage", `{"success":false,"error-codes":["internal-error"]}`, domain.ErrBotProtectionUnavailable},
-		{"an unreadable answer is an outage", `not json`, domain.ErrBotProtectionUnavailable},
+		{"a refused token fails", http.StatusOK, `{"success":false,"error-codes":["invalid-input-response"]}`, domain.ErrBotProtectionFailed},
+		{"a token already used fails", http.StatusOK, `{"success":false,"error-codes":["timeout-or-duplicate"]}`, domain.ErrBotProtectionFailed},
+		{"a wrong secret key is a misconfiguration", http.StatusBadRequest, `{"success":false,"error-codes":["invalid-input-secret"]}`, domain.ErrBotProtectionMisconfigured},
+		{"a missing secret key is a misconfiguration", http.StatusBadRequest, `{"success":false,"error-codes":["missing-input-secret"]}`, domain.ErrBotProtectionMisconfigured},
+		{"a wrong secret key answered with 200 is a misconfiguration", http.StatusOK, `{"success":false,"error-codes":["invalid-input-secret"]}`, domain.ErrBotProtectionMisconfigured},
+		{"a Cloudflare internal error is an outage", http.StatusOK, `{"success":false,"error-codes":["internal-error"]}`, domain.ErrBotProtectionUnavailable},
+		{"an unreadable answer is an outage", http.StatusOK, `not json`, domain.ErrBotProtectionUnavailable},
+		{"another refusal with an error status is an outage", http.StatusBadRequest, `{"success":false,"error-codes":["bad-request"]}`, domain.ErrBotProtectionUnavailable},
+		{"an unreadable error status is an outage", http.StatusBadRequest, `not json`, domain.ErrBotProtectionUnavailable},
+		{"a success with an error status is an outage", http.StatusBadGateway, `{"success":true}`, domain.ErrBotProtectionUnavailable},
 	}
 	for _, tc := range answers {
 		t.Run(tc.name, func(t *testing.T) {
-			fake := newFakeSiteverify(t, answer(tc.body))
+			fake := newFakeSiteverify(t, answerWithStatus(tc.status, tc.body))
 			err := newTestTurnstileService(fake.server.URL).Verify(ctx, protectedWorkspace("secret"), "token", "")
 			assert.ErrorIs(t, err, tc.want)
 		})
@@ -175,7 +192,7 @@ func TestTurnstileService_CheckSecret(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("a secret key Cloudflare rejects is a misconfiguration", func(t *testing.T) {
-		fake := newFakeSiteverify(t, answer(`{"success":false,"error-codes":["invalid-input-secret"]}`))
+		fake := newFakeSiteverify(t, answerWithStatus(http.StatusBadRequest, `{"success":false,"error-codes":["invalid-input-secret"]}`))
 		err := newTestTurnstileService(fake.server.URL).CheckSecret(ctx, "wrong")
 		assert.ErrorIs(t, err, domain.ErrBotProtectionMisconfigured)
 		form := fake.last.Load().(url.Values)
