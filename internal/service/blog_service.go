@@ -1361,6 +1361,7 @@ func (s *BlogService) RenderHomePage(ctx context.Context, workspaceID string, pa
 	}
 
 	html = liquid.InjectFeedDiscoveryTags(html, blogTitleForDiscovery(workspace), "")
+	html = injectSubscribeProtection(html, workspace)
 	return html, nil
 }
 
@@ -1534,6 +1535,7 @@ func (s *BlogService) RenderPostPage(ctx context.Context, workspaceID, categoryS
 	}
 
 	html = liquid.InjectFeedDiscoveryTags(html, blogTitleForDiscovery(workspace), categorySlug)
+	html = injectSubscribeProtection(html, workspace)
 	return html, nil
 }
 
@@ -1889,6 +1891,17 @@ func blogTitleForDiscovery(ws *domain.Workspace) string {
 // workspaceBlogOrigin returns the public URL origin to use as the base for
 // absolute URL rewriting in feed output. Mirrors the fallback chain used in
 // domain.BuildBlogTemplateData (CustomEndpointURL > WebsiteURL).
+// injectSubscribeProtection adds the sign-up protection script to a rendered page when the
+// workspace protects its sign-ups. The script protects the subscribe requests sent to the
+// blog's own origin, the base_url the theme posts to.
+func injectSubscribeProtection(html string, ws *domain.Workspace) string {
+	siteKey := ws.TurnstileSiteKey()
+	if siteKey == "" {
+		return html
+	}
+	return liquid.InjectSubscribeProtectionScript(html, ws.ID, siteKey, strings.TrimRight(workspaceBlogOrigin(ws), "/"))
+}
+
 func workspaceBlogOrigin(ws *domain.Workspace) string {
 	if ws == nil {
 		return ""
@@ -2055,5 +2068,6 @@ func (s *BlogService) RenderCategoryPage(ctx context.Context, workspaceID, categ
 	}
 
 	html = liquid.InjectFeedDiscoveryTags(html, blogTitleForDiscovery(workspace), categorySlug)
+	html = injectSubscribeProtection(html, workspace)
 	return html, nil
 }
