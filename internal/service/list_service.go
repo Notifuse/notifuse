@@ -293,6 +293,54 @@ func (step subscriptionStep) refused() bool {
 		domain.IsOptOutContactListStatus(step.existing.Status)
 }
 
+// doubleOptInResendCooldown is how long an anonymous resubmission waits before the
+// confirmation email of a list is sent again to the same address.
+const doubleOptInResendCooldown = 10 * time.Minute
+
+// uniqueListIDs returns ids without repeats, in the order of first appearance.
+func uniqueListIDs(ids []string) []string {
+	seen := make(map[string]struct{}, len(ids))
+	unique := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		unique = append(unique, id)
+	}
+	return unique
+}
+
+// recentConfirmationTemplates returns the confirmation templates that steps would resend and
+// that already went to the address within doubleOptInResendCooldown. It reads once per
+// template, before anything is sent: a read inside the send loop would find the email sent
+// for the first of two lists sharing a template and hold back the second list's, whose link
+// subscribes to that list. A failed read holds nothing back.
+func (s *ListService) recentConfirmationTemplates(ctx context.Context, workspaceID, email string, steps []subscriptionStep) map[string]bool {
+	recent := make(map[string]bool)
+	since := time.Now().UTC().Add(-doubleOptInResendCooldown)
+	for _, step := range steps {
+		if step.action != subscriptionResendConfirmation || step.list.DoubleOptInTemplate == nil {
+			continue
+		}
+		templateID := step.list.DoubleOptInTemplate.ID
+		if _, read := recent[templateID]; read {
+			continue
+		}
+		sent, err := s.messageHistoryRepo.HasRecentForTemplate(ctx, workspaceID, email, templateID, since)
+		if err != nil {
+			s.logger.WithFields(map[string]interface{}{
+				"workspace_id": workspaceID,
+				"template_id":  templateID,
+				"error":        err.Error(),
+			}).Warn("Failed to read recent confirmation emails, sending the confirmation")
+			sent = false
+		}
+		recent[templateID] = sent
+	}
+	return recent
+}
+
 // readMembership reads the contact's row on a list, nil when there is none. A contact
 // removed from the list is read too: the removal ends their membership, not the opt-out,
 // bounce or complaint on their row, which planSubscription must still see.
@@ -424,6 +472,9 @@ func (s *ListService) SubscribeToListsWithResults(ctx context.Context, payload *
 		// rather than a nil one, so the response shape does not change with it.
 		return []*domain.ContactList{}, nil
 	}
+
+	// A list named twice is one list: one membership, one confirmation email.
+	payload.ListIDs = uniqueListIDs(payload.ListIDs)
 
 	workspace, err := s.workspaceRepo.GetByID(ctx, payload.WorkspaceID)
 	if err != nil {
@@ -597,6 +648,9 @@ func (s *ListService) SubscribeToListsWithResults(ctx context.Context, payload *
 		}
 	}
 
+	// An anonymous resubmission resends the confirmation at most once per cooldown.
+	recentConfirmations := s.recentConfirmationTemplates(ctx, workspace.ID, payload.Contact.Email, steps)
+
 	for _, step := range steps {
 		list := step.list
 		listID := list.ID
@@ -666,6 +720,10 @@ func (s *ListService) SubscribeToListsWithResults(ctx context.Context, payload *
 			stored = existingCL
 		}
 		results = append(results, membershipResult(stored, list.Name))
+
+		if skipDBWrite && list.DoubleOptInTemplate != nil && recentConfirmations[list.DoubleOptInTemplate.ID] {
+			continue
+		}
 
 		marketingEmailProvider, integrationID, err := workspace.GetEmailProviderWithIntegrationID(true)
 		if err != nil {
