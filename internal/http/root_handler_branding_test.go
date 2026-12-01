@@ -210,5 +210,6 @@ func TestRootHandler_ConsoleIndexIsRevalidated(t *testing.T) {
 
 	asset := serve(h, http.MethodGet, "/console/assets/app.js")
 	assert.Equal(t, http.StatusOK, asset.Code)
-	assert.Empty(t, asset.Header().Get("Cache-Control"), "hashed assets keep their default caching")
+	// Unlike index.html, a hashed asset never changes under its URL.
+	assert.Equal(t, consoleAssetCacheControl, asset.Header().Get("Cache-Control"), "hashed assets are cached for good")
 }
