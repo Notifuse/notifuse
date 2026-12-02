@@ -77,8 +77,8 @@ function Dashboard({ workspaceId }: { workspaceId: string }) {
   if (!workspace) {
     return (
       <div className="text-center">
-        <h2>{t`Workspace not found`}</h2>
-        <p>{t`The requested workspace could not be found.`}</p>
+        <h2 data-unreset>{t`Workspace not found`}</h2>
+        <p data-unreset>{t`The requested workspace could not be found.`}</p>
       </div>
     )
   }
@@ -96,7 +96,7 @@ function Dashboard({ workspaceId }: { workspaceId: string }) {
 
   const header = (
     <div className="flex items-center justify-between gap-2">
-      <h1 className="m-0 text-title font-semibold text-ink">{t`Dashboard`}</h1>
+      <h1 data-unreset className="m-0 text-title font-semibold text-ink">{t`Dashboard`}</h1>
       {/* Before the first send there is no period to choose. */}
       {sendState !== 'never' ? (
         <MobileSegmented label={t`Period`} value={period} options={periodOptions} onChange={setPeriod} />

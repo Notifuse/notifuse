@@ -147,16 +147,16 @@ function BroadcastList({ workspace, canReadHistory }: { workspace: Workspace; ca
   const workspaceEmpty = list.isSuccess && !searchTerm && (allCount ?? list.total) === 0
   const openDetail = (id: string) => void navigate({ search: (previous) => ({ ...previous, broadcast: id }) })
 
-  const header = <h1 className="m-0 text-title font-semibold text-ink">{t`Broadcasts`}</h1>
+  const header = <h1 data-unreset className="m-0 text-title font-semibold text-ink">{t`Broadcasts`}</h1>
 
   if (list.isError && !list.data) {
     return (
       <div className="flex flex-col gap-3">
         {header}
         <div className="flex flex-col items-center gap-3 rounded-lg border border-line bg-surface px-4 py-8 text-center">
-          <p className="m-0 text-base font-medium text-ink">{t`Couldn't load the broadcasts`}</p>
+          <p data-unreset className="m-0 text-base font-medium text-ink">{t`Couldn't load the broadcasts`}</p>
           <button
-            data-plain-button=""
+            data-unreset
             type="button"
             onClick={() => void list.refetch()}
             className={`min-h-11 cursor-pointer rounded-md border border-line bg-surface px-4 text-base font-medium text-ink ${FOCUS_RING}`}
@@ -173,8 +173,8 @@ function BroadcastList({ workspace, canReadHistory }: { workspace: Workspace; ca
       <div className="flex flex-col gap-3">
         {header}
         <div className="flex flex-col items-center gap-1 rounded-lg border border-line bg-surface px-4 py-8 text-center">
-          <p className="m-0 text-base font-medium text-ink">{t`No broadcasts yet`}</p>
-          <p className="m-0 text-sm text-ink-3">{t`Send your first newsletter to a list`}</p>
+          <p data-unreset className="m-0 text-base font-medium text-ink">{t`No broadcasts yet`}</p>
+          <p data-unreset className="m-0 text-sm text-ink-3">{t`Send your first newsletter to a list`}</p>
         </div>
       </div>
     )
@@ -188,6 +188,7 @@ function BroadcastList({ workspace, canReadHistory }: { workspace: Workspace; ca
       <label className="flex min-h-11 items-center gap-2 rounded-md border border-line bg-surface px-3 focus-within:ring-2 focus-within:ring-primary-500/18">
         <Search size={18} aria-hidden="true" className="shrink-0 text-ink-4" />
         <input
+          data-unreset
           type="search"
           aria-label={t`Search by name`}
           placeholder={t`Search by name`}
@@ -203,7 +204,7 @@ function BroadcastList({ workspace, canReadHistory }: { workspace: Workspace; ca
           const pressed = filter.value === statusGroup
           return (
             <button
-              data-plain-button=""
+              data-unreset
               key={filter.value}
               type="button"
               aria-pressed={pressed}
@@ -224,7 +225,7 @@ function BroadcastList({ workspace, canReadHistory }: { workspace: Workspace; ca
       </div>
 
       {list.isLoading ? (
-        <ul data-testid="mobile-broadcasts-loading" aria-busy="true" className="m-0 flex list-none flex-col gap-2 p-0">
+        <ul data-unreset data-testid="mobile-broadcasts-loading" aria-busy="true" className="m-0 flex list-none flex-col gap-2 p-0">
           {[0, 1, 2, 3].map((key) => (
             <li key={key} className="flex flex-col gap-2 rounded-lg border border-line bg-surface px-3.5 py-3">
               <span className="h-3.5 w-40 rounded-sm bg-line" />
@@ -234,9 +235,9 @@ function BroadcastList({ workspace, canReadHistory }: { workspace: Workspace; ca
         </ul>
       ) : shown === 0 && hasActiveFilter ? (
         <div className="flex flex-col items-center gap-3 rounded-lg border border-line bg-surface px-4 py-8 text-center">
-          <p className="m-0 text-sm text-ink-3">{t`No broadcasts match`}</p>
+          <p data-unreset className="m-0 text-sm text-ink-3">{t`No broadcasts match`}</p>
           <button
-            data-plain-button=""
+            data-unreset
             type="button"
             onClick={clearFilters}
             className={`min-h-11 cursor-pointer rounded-md border border-line bg-surface px-4 text-base font-medium text-ink ${FOCUS_RING}`}
@@ -245,7 +246,7 @@ function BroadcastList({ workspace, canReadHistory }: { workspace: Workspace; ca
           </button>
         </div>
       ) : (
-        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+        <ul data-unreset className="m-0 flex list-none flex-col gap-2 p-0">
           {rows.map((row) => (
             <li key={row.id}>
               <BroadcastCard broadcast={row} workspace={workspace} pageStats={pageStats} onOpen={() => openDetail(row.id)} />
@@ -259,7 +260,7 @@ function BroadcastList({ workspace, canReadHistory }: { workspace: Workspace; ca
           <span>{t`${int(shown)} of ${plural(list.total, { one: '# broadcast', other: '# broadcasts' })}`}</span>
           {list.hasNextPage ? (
             <button
-              data-plain-button=""
+              data-unreset
               type="button"
               disabled={list.isFetchingNextPage}
               onClick={() => void list.fetchNextPage()}
@@ -327,7 +328,7 @@ function BroadcastCard({ broadcast, workspace, pageStats, onOpen }: BroadcastCar
 
   return (
     <button
-      data-plain-button=""
+      data-unreset
       type="button"
       onClick={onOpen}
       className={`flex w-full cursor-pointer flex-col gap-1.5 rounded-lg border border-line bg-surface px-3.5 py-3 text-left ${FOCUS_RING}`}

@@ -32,6 +32,18 @@ describe('route-level code splitting', () => {
     expect(eager).toEqual([])
   })
 
+  // An adaptive route always has a preload of its own: the views it switches between must be lazy too.
+  it('loads both views of an adaptive route on demand', () => {
+    const eager = Object.keys(router.routesById).flatMap((id) => {
+      const pages = componentOf(id)?.pages
+      if (!pages) return []
+      return Object.entries(pages)
+        .filter(([, view]) => view && typeof (view as Preloadable).preload !== 'function')
+        .map(([name]) => `${id} (${name})`)
+    })
+    expect(eager).toEqual([])
+  })
+
   it('keeps the layouts and the redirects in the entry chunk', () => {
     expect(componentOf('__root__')).toBe(RootLayout)
     expect(componentOf('/console/workspace/$workspaceId')).toBe(WorkspaceLayout)

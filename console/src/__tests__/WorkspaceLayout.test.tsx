@@ -724,12 +724,42 @@ describe('WorkspaceLayout on a phone', () => {
     expect(screen.getByRole('button', { name: 'Account menu' })).toBeInTheDocument()
   })
 
-  it('keeps the file manager provider mounted, so shared components can use it', async () => {
+  it('keeps the file manager provider mounted, read only, so shared components can use it', async () => {
     consoleMode.mode = 'mobile'
     fileManager.props = undefined
+    // Root may upload and change the storage settings on a computer: not from the mobile view.
     renderLayout()
     await screen.findByTestId('outlet')
-    expect(fileManager.props).toMatchObject({ workspaceId: 'ws1' })
+    await waitFor(() => expect(fileManager.props).toMatchObject({ workspaceId: 'ws1', readOnly: true, canEditSettings: false }))
+  })
+
+  it('says the shell could not load, with Reload, when its code is gone', async () => {
+    consoleMode.mode = 'mobile'
+    // React reports the error the boundary catches.
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.resetModules()
+    vi.doMock('../mobile/MobileShell', () => {
+      throw new Error('Failed to fetch dynamically imported module')
+    })
+    try {
+      // Fresh copies: the layout reads the shell's chunk, and the auth context must be the one it imports.
+      const { WorkspaceLayout: FreshLayout } = await import('../layouts/WorkspaceLayout')
+      const { AuthContext: FreshAuthContext, useAuth: freshUseAuth } = await import('../contexts/AuthContext')
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      render(
+        <QueryClientProvider client={client}>
+          <FreshAuthContext.Provider value={vi.mocked(freshUseAuth)()}>
+            <FreshLayout />
+          </FreshAuthContext.Provider>
+        </QueryClientProvider>
+      )
+      expect(await screen.findByText('This part could not load')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
+    } finally {
+      vi.doUnmock('../mobile/MobileShell')
+      vi.resetModules()
+      reported.mockRestore()
+    }
   })
 
   it('switches to the full console from the shell', async () => {

@@ -272,10 +272,17 @@ describe('MobileBroadcastDetail', () => {
     expect(state.linkCalls).toEqual([['ws1', 'b1', undefined]])
   })
 
-  it('reads no links for a broadcast sent without tracking or not started', async () => {
+  it('reads no links for a broadcast sent without tracking', async () => {
     state.data = data({ broadcast: broadcast({ tracking_mode: 'no_tracking' }) })
     renderDetail()
     await waitFor(() => expect(screen.getByRole('region', { name: 'Key figures' })).toBeInTheDocument())
+    expect(state.linkCalls).toEqual([])
+  })
+
+  it.each(['draft', 'scheduled'] as const)('reads no links for a %s broadcast, not started', async (status) => {
+    state.data = data({ broadcast: broadcast({ status }) })
+    renderDetail()
+    await waitFor(() => expect(screen.getByText(/Stats appear once/)).toBeInTheDocument())
     expect(state.linkCalls).toEqual([])
   })
 

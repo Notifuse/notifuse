@@ -91,7 +91,7 @@ describe('MobileDashboardPage', () => {
     expect((state.props.kpis.periods as DashboardPeriods).days).toBe(30)
   })
 
-  it('offers nothing to write: no configure link, no new broadcast', () => {
+  it('turns off the sending and upcoming configure links and the new broadcast button', () => {
     render(<MobileDashboardPage />)
     expect(state.props.sending.canConfigure).toBe(false)
     expect(state.props.upcoming.canCreate).toBe(false)

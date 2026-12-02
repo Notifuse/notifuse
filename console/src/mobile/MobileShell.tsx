@@ -16,6 +16,7 @@ import {
   Monitor,
   Send,
   Users,
+  X,
   type LucideIcon
 } from 'lucide-react'
 import type { UserPermissions } from '../services/api/types'
@@ -173,7 +174,7 @@ export function MobileShell({
         }}
       >
         <button
-          data-plain-button=""
+          data-unreset
           type="button"
           aria-label={t`Switch workspace`}
           onClick={() => setSheet('workspaces')}
@@ -184,7 +185,7 @@ export function MobileShell({
           <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-ink-3" />
         </button>
         <button
-          data-plain-button=""
+          data-unreset
           type="button"
           aria-label={t`Account menu`}
           onClick={() => setSheet('account')}
@@ -232,7 +233,7 @@ export function MobileShell({
             <div key={key} className="min-w-0 flex-1">
               {key === 'more' ? (
                 <button
-                  data-plain-button=""
+                  data-unreset
                   type="button"
                   aria-current={active ? 'page' : undefined}
                   aria-haspopup="dialog"
@@ -278,7 +279,7 @@ export function MobileShell({
               </NavLink>
             )
           })}
-          <p className="mx-2 mt-2 mb-0 text-xs text-ink-3">
+          <p data-unreset className="mx-2 mt-2 mb-0 text-xs text-ink-3">
             {t`Entries follow your rights: a page you cannot open is not listed.`}
           </p>
         </MobileSheet>
@@ -291,7 +292,7 @@ export function MobileShell({
             const selected = workspace.id === workspaceId
             return (
               <button
-                data-plain-button=""
+                data-unreset
                 key={workspace.id}
                 type="button"
                 aria-current={selected ? 'page' : undefined}
@@ -309,7 +310,7 @@ export function MobileShell({
               </button>
             )
           })}
-          <p className="mx-2 mt-2 mb-0 text-xs text-ink-3">{t`New workspaces are created from a computer.`}</p>
+          <p data-unreset className="mx-2 mt-2 mb-0 text-xs text-ink-3">{t`New workspaces are created from a computer.`}</p>
         </MobileSheet>
       ) : null}
 
@@ -323,16 +324,27 @@ export function MobileShell({
               {initialsFor(user)}
             </span>
             <div className="flex min-w-0 flex-col gap-0.5">
-              <h2 id="mobile-account-title" className="m-0 text-subtitle font-semibold text-ink">
+              <h2 data-unreset id="mobile-account-title" className="m-0 text-subtitle font-semibold text-ink">
                 {t`Your account`}
               </h2>
               <span className="truncate text-sm text-ink-2">{user?.email}</span>
             </div>
+            {/* VoiceOver has no backdrop to tap: the sheet closes from its own button too. */}
+            <button
+              data-unreset
+              type="button"
+              aria-label={t`Close`}
+              onClick={close}
+              className={`ml-auto grid size-11 shrink-0 cursor-pointer place-items-center self-start rounded-full border-0 bg-transparent text-ink-2 ${FOCUS_RING}`}
+            >
+              <X size={20} aria-hidden="true" />
+            </button>
           </div>
           <label className="flex min-h-14 items-center gap-3 px-2">
             <Languages size={20} aria-hidden="true" className="text-ink-2" />
             <span className="flex-1 text-subtitle font-medium text-ink">{t`Language`}</span>
             <select
+              data-unreset
               value={locale}
               onChange={(event) => changeLanguage(setLocale, event.target.value as Locale)}
               // text-touch (16px): iOS zooms into a field written smaller.
@@ -346,7 +358,7 @@ export function MobileShell({
             </select>
           </label>
           <button
-            data-plain-button=""
+            data-unreset
             type="button"
             onClick={() => {
               close()
@@ -363,7 +375,7 @@ export function MobileShell({
             </span>
           </button>
           <button
-            data-plain-button=""
+            data-unreset
             type="button"
             onClick={onSignout}
             className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border-0 bg-transparent px-2 text-left text-danger-fg ${FOCUS_RING}`}

@@ -103,7 +103,7 @@ describe('MobileShell', () => {
 
   it('colours its home-made buttons by their classes', () => {
     renderShell()
-    expect(within(bar()).getByRole('button', { name: 'More' })).toHaveAttribute('data-plain-button')
+    expect(within(bar()).getByRole('button', { name: 'More' })).toHaveAttribute('data-unreset')
   })
 
   it('colours the entries by their classes, not as links', () => {
@@ -247,6 +247,15 @@ describe('MobileShell', () => {
     expect(within(sheet).getByText('you@example.com')).toBeInTheDocument()
     await userEvent.click(within(sheet).getByRole('button', { name: /Full console/ }))
     expect(props.onFullConsole).toHaveBeenCalledTimes(1)
+  })
+
+  // VoiceOver has no backdrop to tap: every sheet has a button that closes it.
+  it('closes the account menu from its own button', async () => {
+    renderShell()
+    await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+    const sheet = screen.getByRole('dialog', { name: 'Your account' })
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog', { name: 'Your account' })).toBeNull()
   })
 
   it('signs out from the account menu', async () => {

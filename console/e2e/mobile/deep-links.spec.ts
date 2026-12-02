@@ -26,11 +26,32 @@ test.describe('Mobile deep links', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible()
   })
 
-  test('keeps the period and the status filter of a desktop link', async ({ authenticatedPageWithData: page }) => {
+  test('keeps the status filter of a desktop link', async ({ authenticatedPageWithData: page }) => {
     await page.goto(`${WORKSPACE}/broadcasts?status=sent`)
     await expect(page.getByRole('group', { name: 'Status' }).getByRole('button', { name: /^Sent/ })).toHaveAttribute(
       'aria-pressed',
       'true'
     )
   })
+
+  test('keeps the period of a desktop link', async ({ authenticatedPageWithData: page }) => {
+    await page.goto(`${WORKSPACE}/?period=7d`)
+    await expect(page.getByRole('group', { name: 'Period' }).getByRole('button', { name: '7 days' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+  })
+
+  // The redirect routes keep redirecting, to a page that has no mobile view yet.
+  for (const [path, title] of [
+    ['/settings', 'Settings'],
+    ['/web-analytics', 'Web Analytics']
+  ] as const) {
+    test(`follows the redirect of ${path} to its notice`, async ({ authenticatedPageWithData: page }) => {
+      await page.goto(`${WORKSPACE}${path}`)
+      await expect(page).not.toHaveURL(new RegExp(`${path}$`))
+      await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'This page is available on a computer' })).toBeVisible()
+    })
+  }
 })

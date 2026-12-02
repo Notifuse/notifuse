@@ -24,12 +24,16 @@ import { useAuditLogAccess } from '../hooks/useAuditLogAccess'
 import { canEditStorageSettings, canWriteFiles } from '../components/file_manager/fileRights'
 import { savedFileManagerSettings } from '../components/file_manager/settingsPayload'
 import { consoleModeStore, useConsoleMode } from '../mobile/consoleMode'
+import { LazyLoadBoundary } from '../components/common/LazyLoadBoundary'
 
 // The phone's shell loads on its own, so a computer's first load does not carry it. A phone asks for it as
 // soon as this module runs, alongside the page's own chunk.
 const loadMobileShell = () => import('../mobile/MobileShell')
 const MobileShell = lazy(() => loadMobileShell().then((module) => ({ default: module.MobileShell })))
-if (typeof window !== 'undefined' && consoleModeStore().getSnapshot().mode === 'mobile') void loadMobileShell()
+// A failed preload is not an error yet: the shell asks again when it renders, inside its boundary.
+if (typeof window !== 'undefined' && consoleModeStore().getSnapshot().mode === 'mobile') {
+  loadMobileShell().catch(() => undefined)
+}
 
 export type PageLayout = 'page' | 'rail'
 
@@ -151,39 +155,44 @@ export function WorkspaceLayout() {
 
   const menuItems = buildMenuItems({ hasAccess, workspaceId, i18n, canOpenLogs })
 
+  // The mobile view is read only: no upload and no storage settings, whatever the member's rights.
+  const mobile = consoleMode.mode === 'mobile'
   const page = (
     <FileManagerProvider
-      key={`fm-${workspaceId}-${filesReadOnly}`}
+      key={`fm-${workspaceId}-${filesReadOnly || mobile}`}
       workspaceId={workspaceId}
       settings={workspaces.find((w) => w.id === workspaceId)?.settings.file_manager}
       onUpdateSettings={handleUpdateWorkspaceSettings}
-      readOnly={filesReadOnly}
-      canEditSettings={canEditStorageSettings(role)}
+      readOnly={filesReadOnly || mobile}
+      canEditSettings={!mobile && canEditStorageSettings(role)}
     >
       <Outlet />
     </FileManagerProvider>
   )
 
-  if (consoleMode.mode === 'mobile') {
+  if (mobile) {
     // The two providers stay mounted: shared components call their hooks on mobile pages too.
     return (
       <ContactsCsvUploadProvider>
-        <Suspense fallback={<div className="min-h-screen bg-canvas" />}>
-          <MobileShell
-            workspaces={workspaces}
-            workspaceId={workspaceId}
-            onSelectWorkspace={handleWorkspaceChange}
-            user={user}
-            onSignout={signout}
-            onFullConsole={consoleMode.preferFull}
-            hasAccess={hasAccess}
-            canOpenLogs={canOpenLogs}
-            loadingPermissions={loadingPermissions}
-            currentPath={currentPath}
-          >
-            {page}
-          </MobileShell>
-        </Suspense>
+        {/* Its code can be gone after a deploy (a computer switching to the mobile view): say so, with Reload. */}
+        <LazyLoadBoundary>
+          <Suspense fallback={<div className="min-h-screen bg-canvas" />}>
+            <MobileShell
+              workspaces={workspaces}
+              workspaceId={workspaceId}
+              onSelectWorkspace={handleWorkspaceChange}
+              user={user}
+              onSignout={signout}
+              onFullConsole={consoleMode.preferFull}
+              hasAccess={hasAccess}
+              canOpenLogs={canOpenLogs}
+              loadingPermissions={loadingPermissions}
+              currentPath={currentPath}
+            >
+              {page}
+            </MobileShell>
+          </Suspense>
+        </LazyLoadBoundary>
       </ContactsCsvUploadProvider>
     )
   }

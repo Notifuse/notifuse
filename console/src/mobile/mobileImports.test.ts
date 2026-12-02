@@ -16,10 +16,20 @@ interface ImportStatement {
   specifier: string
 }
 
-/** Every import and re-export of a file; `import type` and `export type` erase at build. */
+/** Every import and re-export of a file, dynamic `import()` included; `import type` and `export type` erase at build. */
 function importsOf(file: string, code: string): ImportStatement[] {
   const pattern = /(?:^|\n)\s*(import|export)\s+(type\s+)?(?:[^'";]*?\s+from\s+)?['"]([^'"]+)['"]/g
-  return [...code.matchAll(pattern)].map((match) => ({ file, typeOnly: Boolean(match[2]), specifier: match[3] }))
+  const statements = [...code.matchAll(pattern)].map((match) => ({
+    file,
+    typeOnly: Boolean(match[2]),
+    specifier: match[3]
+  }))
+  const dynamic = [...code.matchAll(/\bimport\(\s*['"]([^'"]+)['"]\s*\)/g)].map((match) => ({
+    file,
+    typeOnly: false,
+    specifier: match[1]
+  }))
+  return [...statements, ...dynamic]
 }
 
 /** The module id the bundler would see, close enough for the patterns: absolute from the console, or node_modules. */
@@ -43,13 +53,15 @@ describe('mobile imports', () => {
       "import { a, type B } from '../services/api/x'",
       "import type { C } from '../services/api/y'",
       "export { d } from '../../pages/Z'",
-      "import '../side-effect'"
+      "import '../side-effect'",
+      "const Lazy = lazy(() => import('../services/api/w'))"
     ].join('\n')
     expect(importsOf('pages/P.tsx', sample).map((s) => [s.typeOnly, moduleId('pages/P.tsx', s.specifier)])).toEqual([
       [false, '/src/mobile/services/api/x'],
       [true, '/src/mobile/services/api/y'],
       [false, '/src/pages/Z'],
-      [false, '/src/mobile/side-effect']
+      [false, '/src/mobile/side-effect'],
+      [false, '/src/mobile/services/api/w']
     ])
   })
 
@@ -65,6 +77,13 @@ describe('mobile imports', () => {
 
   it('runs no mutation', () => {
     const offenders = sources.filter(([, code]) => /\buseMutation\b/.test(code)).map(([file]) => file)
+    expect(offenders).toEqual([])
+  })
+
+  it('sends no request of its own: no fetch, XMLHttpRequest or sendBeacon', () => {
+    const offenders = sources
+      .filter(([, code]) => /\bfetch\s*\(|\bXMLHttpRequest\b|\bsendBeacon\b/.test(code))
+      .map(([file]) => file)
     expect(offenders).toEqual([])
   })
 

@@ -180,13 +180,6 @@ a[data-plain-link]:active {
   color: revert-layer;
 }
 
-/* A home-made button marked data-plain-button takes the colour its Tailwind classes give it:
- * antd's global reset sets color: inherit on every button from an unlayered rule, which beats
- * a layered utility such as text-white or text-danger-fg. */
-button[data-plain-button] {
-  color: revert-layer;
-}
-
 /* A row's name that links to its sheet reads as the row's title, in ink: inside antd's App
  * every anchor takes colorLink from an unlayered rule, which beats a Tailwind text utility. */
 .ant-table-tbody a.row-title-link,

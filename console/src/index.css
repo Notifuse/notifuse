@@ -100,6 +100,16 @@ samp {
   font-weight: revert-layer;
 }
 
+/* The same reset gives input, button, select and textarea color, font-size and line-height: inherit
+   and margin 0, unlayered. A home-made control marked data-unreset takes its Tailwind classes instead:
+   a 16px field (below that iOS zooms in on focus), a white label on a coloured button. */
+:where(input, button, select, textarea)[data-unreset] {
+  margin: revert-layer;
+  color: revert-layer;
+  font-size: revert-layer;
+  line-height: revert-layer;
+}
+
 .drawer-body-no-padding .ant-drawer-body {
   padding: 0;
 }

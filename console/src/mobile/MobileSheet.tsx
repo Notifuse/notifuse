@@ -43,7 +43,7 @@ export function MobileSheet({ labelledBy, onClose, children }: MobileSheetProps)
         aria-modal="true"
         aria-labelledby={labelledBy}
         tabIndex={-1}
-        className="absolute inset-x-0 bottom-0 flex max-h-[85vh] flex-col gap-1 overflow-y-auto rounded-t-lg bg-surface pt-2 shadow-popup outline-none"
+        className="absolute inset-x-0 bottom-0 flex max-h-[85dvh] flex-col gap-1 overflow-y-auto rounded-t-lg bg-surface pt-2 shadow-popup outline-none"
         style={{
           paddingLeft: 'calc(12px + env(safe-area-inset-left))',
           paddingRight: 'calc(12px + env(safe-area-inset-right))',
@@ -62,11 +62,11 @@ export function MobileSheetHeader({ id, title, onClose }: { id: string; title: s
   const { t } = useLingui()
   return (
     <div className="flex items-center justify-between px-1">
-      <h2 id={id} className="m-0 text-subtitle font-semibold text-ink">
+      <h2 data-unreset id={id} className="m-0 text-subtitle font-semibold text-ink">
         {title}
       </h2>
       <button
-        data-plain-button=""
+        data-unreset
         type="button"
         aria-label={t`Close`}
         onClick={onClose}

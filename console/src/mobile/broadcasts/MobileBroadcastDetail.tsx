@@ -58,7 +58,7 @@ export function MobileBroadcastDetail({ workspace, permissions, broadcastId, onB
 
   const back = (
     <button
-      data-plain-button=""
+      data-unreset
       type="button"
       onClick={onBack}
       className={`-ml-1.5 flex min-h-11 cursor-pointer items-center gap-1 self-start border-0 bg-transparent px-1.5 text-sm font-medium text-primary-600 ${FOCUS_RING}`}
@@ -93,11 +93,11 @@ export function MobileBroadcastDetail({ workspace, permissions, broadcastId, onB
       <div className="flex flex-col gap-3">
         {back}
         <div className="flex flex-col items-center gap-3 rounded-lg border border-line bg-surface px-4 py-8 text-center">
-          <p className="m-0 text-base font-medium text-ink">
+          <p data-unreset className="m-0 text-base font-medium text-ink">
             {notFound ? t`Broadcast not found` : t`Couldn't load this broadcast`}
           </p>
           <button
-            data-plain-button=""
+            data-unreset
             type="button"
             onClick={notFound ? onBack : () => void broadcastQuery.refetch()}
             className={`min-h-11 cursor-pointer rounded-md border border-line bg-surface px-4 text-base font-medium text-ink ${FOCUS_RING}`}
@@ -158,7 +158,7 @@ export function MobileBroadcastDetail({ workspace, permissions, broadcastId, onB
       {back}
       <div className="-mt-2 flex flex-col gap-1">
         <div className="flex items-start justify-between gap-2">
-          <h1 className="m-0 min-w-0 text-title font-semibold break-words text-ink">{broadcast.name}</h1>
+          <h1 data-unreset className="m-0 min-w-0 text-title font-semibold break-words text-ink">{broadcast.name}</h1>
           <span className="flex shrink-0 items-center gap-1 pt-0.5">
             <BroadcastStatusPill broadcast={broadcast} verdict={verdict} l2Failed={stats?.total_failed} />
             {abEnabled ? (
@@ -168,7 +168,7 @@ export function MobileBroadcastDetail({ workspace, permissions, broadcastId, onB
             ) : null}
           </span>
         </div>
-        {statusMeta ? <p className="m-0 text-sm text-ink-2">{statusMeta}</p> : null}
+        {statusMeta ? <p data-unreset className="m-0 text-sm text-ink-2">{statusMeta}</p> : null}
       </div>
 
       {task?.error_message ? (
@@ -190,14 +190,14 @@ export function MobileBroadcastDetail({ workspace, permissions, broadcastId, onB
       ) : null}
 
       {!started ? (
-        <p className="m-0 rounded-lg border border-line bg-surface px-4 py-6 text-center text-sm text-ink-3">
+        <p data-unreset className="m-0 rounded-lg border border-line bg-surface px-4 py-6 text-center text-sm text-ink-3">
           {t`Stats appear once the broadcast starts sending`}
         </p>
       ) : canReadHistory ? (
         stats ? (
           <KeyFigures stats={stats} untracked={untracked} />
         ) : statsQuery.isError ? (
-          <p className="m-0 rounded-lg bg-warning-bg px-3.5 py-3 text-sm text-warning-fg">
+          <p data-unreset className="m-0 rounded-lg bg-warning-bg px-3.5 py-3 text-sm text-warning-fg">
             {t`Couldn't load the statistics of this broadcast`}
           </p>
         ) : (
@@ -218,10 +218,10 @@ export function MobileBroadcastDetail({ workspace, permissions, broadcastId, onB
 
       {links.length > 0 ? (
         <section aria-labelledby="mobile-broadcast-links" className={CARD}>
-          <h2 id="mobile-broadcast-links" className="m-0 text-subtitle font-semibold text-ink">
+          <h2 data-unreset id="mobile-broadcast-links" className="m-0 text-subtitle font-semibold text-ink">
             {t`Clicked links`}
           </h2>
-          <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+          <ul data-unreset className="m-0 flex list-none flex-col gap-1.5 p-0">
             {links.slice(0, LINKS_SHOWN).map((link) => (
               <li key={link.url} className="flex justify-between gap-2 text-sm">
                 <span className="min-w-0 truncate text-ink-2">{link.url}</span>
@@ -283,10 +283,10 @@ function Variants({ broadcast, testResults, variationStats }: VariantsProps) {
 
   return (
     <section aria-labelledby="mobile-broadcast-variants" className={CARD}>
-      <h2 id="mobile-broadcast-variants" className="m-0 text-subtitle font-semibold text-ink">
+      <h2 data-unreset id="mobile-broadcast-variants" className="m-0 text-subtitle font-semibold text-ink">
         {t`Variants`}
       </h2>
-      <ul className="m-0 flex list-none flex-col gap-2 p-0">
+      <ul data-unreset className="m-0 flex list-none flex-col gap-2 p-0">
         {variations.map((variation, index) => {
           const metrics = metricsOf(variation)
           const isWinner = !!winner && winner === variation.template_id
@@ -327,7 +327,7 @@ function Variants({ broadcast, testResults, variationStats }: VariantsProps) {
         })}
       </ul>
       {canSelectWinner(broadcast) ? (
-        <p className="m-0 text-xs text-ink-3">{t`The winner is picked from a computer.`}</p>
+        <p data-unreset className="m-0 text-xs text-ink-3">{t`The winner is picked from a computer.`}</p>
       ) : null}
     </section>
   )

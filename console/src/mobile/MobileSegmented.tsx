@@ -19,7 +19,7 @@ export function MobileSegmented<T extends string>({ label, value, options, onCha
         const pressed = option.value === value
         return (
           <button
-            data-plain-button=""
+            data-unreset
             key={option.value}
             type="button"
             aria-pressed={pressed}

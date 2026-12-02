@@ -30,6 +30,12 @@ describe('readApi', () => {
     expect(isReadOnly(endpoint)).toBe(false)
   })
 
+  // The shell's reads answer to no resource (user, licence, the workspaces one belongs to) or only to a read.
+  it.each(SHELL_ENDPOINTS.reads.map((endpoint) => [endpoint]))('the shell read %s is in no write list', (endpoint) => {
+    expect(writeEndpoints.has(endpoint)).toBe(false)
+    expect(SHELL_ENDPOINTS.writes as readonly string[]).not.toContain(endpoint)
+  })
+
   it('keeps the shell writes out of the page endpoints', () => {
     for (const endpoint of SHELL_ENDPOINTS.writes) {
       expect(MOBILE_ENDPOINTS as readonly string[]).not.toContain(endpoint)
