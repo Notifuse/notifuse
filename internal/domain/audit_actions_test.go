@@ -226,6 +226,12 @@ func TestAuditCatalogue_MCPSwitchIsAuditedLikeTheOtherWorkspaceSetters(t *testin
 	assert.False(t, excluded)
 }
 
+func TestAuditCatalogue_SignupProtectionIsAuditedLikeTheOtherWorkspaceSetters(t *testing.T) {
+	spec, ok := AuditedActions["workspaces.setBotProtection"]
+	require.True(t, ok, "switching sign-up protection off or on is an owner's control-plane change")
+	assert.Equal(t, AuditActionSpec{Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"}, spec)
+}
+
 // An MCP-only audited action is a route the API deliberately leaves
 // unrecorded: listed in AuditExcludedRoutes and never in AuditedActions, which
 // would give the same route two specs.

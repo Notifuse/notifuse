@@ -32,6 +32,11 @@ describe('AuditPhrase', () => {
     expect(container.querySelector('strong')).toHaveTextContent('Welcome')
   })
 
+  it('says the captcha of the workspace changed', () => {
+    const { container } = renderPhrase({ action: 'workspaces.setBotProtection', target_name: 'Acme', target_id: 'acme' })
+    expect(container).toHaveTextContent('Changed the captcha of Acme')
+  })
+
   it('shows the target id in the code typeface without a name', () => {
     const { container } = renderPhrase({ action: 'broadcasts.schedule', target_id: 'bc_42' })
     expect(container).toHaveTextContent('Scheduled the newsletter bc_42')

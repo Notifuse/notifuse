@@ -1217,7 +1217,8 @@ func TestListService_SubscribeToLists_StatusProtection(t *testing.T) {
 			Return(&domain.ContactList{Email: contactEmail, ListID: listID, Status: domain.ContactListStatusPending}, nil)
 		// DB write skipped.
 		mockContactListRepo.EXPECT().AddContactToList(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
-		// DOI email re-sent.
+		// No confirmation in the last ten minutes, so the DOI email is re-sent.
+		mockMessageHistoryRepo.EXPECT().HasRecentForTemplate(gomock.Any(), workspaceID, contactEmail, "doi-template", gomock.Any()).Return(false, nil)
 		mockEmailService.EXPECT().SendEmailForTemplate(gomock.Any(), gomock.Any()).Return(nil)
 
 		err := service.SubscribeToLists(ctx, anonPayload, false)
@@ -1289,6 +1290,7 @@ func TestListService_SubscribeToLists_StatusProtection(t *testing.T) {
 			Return(&domain.ContactList{Email: contactEmail, ListID: listID, Status: domain.ContactListStatusUnsubscribed}, nil)
 		mockContactListRepo.EXPECT().AddContactToList(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 		mockContactListRepo.EXPECT().ResubscribeContactToList(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+		mockMessageHistoryRepo.EXPECT().HasRecentForTemplate(gomock.Any(), workspaceID, contactEmail, "doi-template", gomock.Any()).Return(false, nil)
 		mockEmailService.EXPECT().SendEmailForTemplate(gomock.Any(), gomock.Any()).Return(nil)
 
 		results, err := service.SubscribeToListsWithResults(ctx, anonymous, false)
@@ -1445,6 +1447,7 @@ func TestListService_SubscribeToLists_StatusProtection(t *testing.T) {
 		mockContactListRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, contactEmail, listID).
 			Return(&domain.ContactList{Email: contactEmail, ListID: listID, Status: domain.ContactListStatusUnsubscribed}, nil)
 		mockContactListRepo.EXPECT().ResubscribeContactToList(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+		mockMessageHistoryRepo.EXPECT().HasRecentForTemplate(gomock.Any(), workspaceID, contactEmail, "doi-template", gomock.Any()).Return(false, nil)
 		mockEmailService.EXPECT().SendEmailForTemplate(gomock.Any(), gomock.Any()).Return(nil)
 
 		results, err := service.SubscribeToListsWithResults(ctx, &flagged, false)
