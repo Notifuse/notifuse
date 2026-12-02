@@ -160,8 +160,8 @@ func rewriteOpenAPISpec(spec []byte, version, apiEndpoint string) ([]byte, error
 }
 
 // instanceServerURL returns the canonical form of API_ENDPOINT, the address the
-// API is reached at (the document's paths already start with /api), when it is
-// an http(s) URL; config.js derives the console's endpoint the same way.
+// server is reached at and the base of every path in the document, when it is
+// an http(s) URL; config.js derives MCP_URL with the same function.
 func instanceServerURL(apiEndpoint string) (string, bool) {
 	if strings.TrimSpace(apiEndpoint) == "" {
 		return "", false
@@ -198,9 +198,9 @@ func jsonObjectValue(raw []byte, key string) (json.RawMessage, error) {
 
 // replaceJSONObjectKeys rewrites the JSON object raw compactly, in its own key
 // order, with the values of replacements in place of the existing ones; a
-// replacement whose key is absent is appended, in the order of keys. A key in
-// keys that the object holds twice is refused, since which value wins would be
-// up to the reader.
+// replacement whose key is absent is appended, in the order of keys. A key
+// being replaced that the object holds twice is refused, since which value wins
+// would be up to the reader.
 func replaceJSONObjectKeys(raw []byte, keys []string, replacements map[string]json.RawMessage) ([]byte, error) {
 	var buf bytes.Buffer
 	buf.WriteByte('{')

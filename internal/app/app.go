@@ -2066,12 +2066,9 @@ func (a *App) InitHandlers() error {
 	analyticsHandler.RegisterRoutes(a.mux)
 	webAnalyticsHandler.RegisterRoutes(a.mux)
 	// Public: the OpenAPI document of this build, naming this instance as its server.
-	// The build's version when the configuration carries none, as /api/user.me answers.
-	openAPIVersion := a.config.Version
-	if openAPIVersion == "" {
-		openAPIVersion = config.VERSION
-	}
-	httpHandler.NewOpenAPIHandler(notifuse.OpenAPISpec(), openAPIVersion, a.config.APIEndpoint, a.logger).RegisterRoutes(a.mux)
+	// The compiled version, as /api/user.me answers: the document describes the
+	// build, whatever the VERSION environment variable says.
+	httpHandler.NewOpenAPIHandler(notifuse.OpenAPISpec(), config.VERSION, a.config.APIEndpoint, a.logger).RegisterRoutes(a.mux)
 	usageHandler.RegisterRoutes(a.mux)
 	contactTimelineHandler.RegisterRoutes(a.mux)
 	segmentHandler.RegisterRoutes(a.mux)

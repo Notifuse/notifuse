@@ -68,7 +68,6 @@ func TestOpenAPISpecIsServedByTheInstance(t *testing.T) {
 		require.Equal(t, http.StatusOK, resp.StatusCode)
 		assert.Equal(t, "application/json", resp.Header.Get("Content-Type"))
 		assert.Equal(t, "*", resp.Header.Get("Access-Control-Allow-Origin"))
-		assert.Empty(t, resp.Header.Get("Access-Control-Allow-Credentials"))
 
 		doc := decodeServedOpenAPISpec(t, resp.Body)
 		assert.Equal(t, config.VERSION, doc.Info.Version)

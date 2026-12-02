@@ -17,16 +17,20 @@ import (
 // The instance publishes its OpenAPI document, naming its own version and
 // address, without authentication.
 func TestInitHandlersServesTheOpenAPISpec(t *testing.T) {
-	doc := servedOpenAPIDocument(t, "45.1", "https://emails.example.com")
-	assert.Equal(t, "45.1", doc.Info.Version)
+	doc := servedOpenAPIDocument(t, config.VERSION, "https://emails.example.com")
+	assert.Equal(t, config.VERSION, doc.Info.Version)
 	require.Len(t, doc.Servers, 1)
 	assert.Equal(t, "https://emails.example.com", doc.Servers[0].URL)
 }
 
-// A configuration without a version, as some callers build, still names the build's.
+// The document describes the build: a VERSION environment variable such as
+// "44.0-custom", or none at all, does not change the version it names.
 func TestInitHandlersServesTheOpenAPISpecWithTheBuildVersion(t *testing.T) {
+	for _, configured := range []string{"", "44.0-custom"} {
+		doc := servedOpenAPIDocument(t, configured, "")
+		assert.Equal(t, config.VERSION, doc.Info.Version, "configured version %q", configured)
+	}
 	doc := servedOpenAPIDocument(t, "", "")
-	assert.Equal(t, config.VERSION, doc.Info.Version)
 	require.Len(t, doc.Servers, 1)
 	assert.Equal(t, "https://{notifuseDomain}", doc.Servers[0].URL, "the document's own server without an API endpoint")
 }
