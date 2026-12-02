@@ -1,4 +1,23 @@
-export type Language = 'en' | 'fr' | 'es' | 'de' | 'zh' | 'hi' | 'ar' | 'pt' | 'ru' | 'ja' | 'pl'
+// The languages the notification center is translated into, and offers in its language menu.
+// Each one must also be a workspace content language (domain.SupportedLanguages), which a Go
+// test checks by reading this list.
+export const SUPPORTED_LANGUAGES = [
+  'en',
+  'fr',
+  'es',
+  'de',
+  'zh',
+  'hi',
+  'ar',
+  'pt',
+  'ru',
+  'ja',
+  'pl',
+  'cs',
+  'sk'
+] as const
+
+export type Language = (typeof SUPPORTED_LANGUAGES)[number]
 
 export interface TranslationObject {
   [key: string]: {
@@ -18,7 +37,9 @@ export const translations: TranslationObject = {
     pt: 'Carregando...',
     ru: 'Загрузка...',
     ja: '読み込み中...',
-    pl: 'Ładowanie...'
+    pl: 'Ładowanie...',
+    cs: 'Načítání...',
+    sk: 'Načítava sa...'
   },
   error: {
     en: 'Error',
@@ -31,7 +52,9 @@ export const translations: TranslationObject = {
     pt: 'Erro',
     ru: 'Ошибка',
     ja: 'エラー',
-    pl: 'Błąd'
+    pl: 'Błąd',
+    cs: 'Chyba',
+    sk: 'Chyba'
   },
   missingParameters: {
     en: 'Missing required parameters. Please check the URL.',
@@ -44,7 +67,9 @@ export const translations: TranslationObject = {
     pt: 'Parâmetros necessários ausentes. Por favor, verifique o URL.',
     ru: 'Отсутствуют необходимые параметры. Пожалуйста, проверьте URL.',
     ja: '必要なパラメータが不足しています。URLを確認してください。',
-    pl: 'Brakuje wymaganych parametrów. Sprawdź adres URL.'
+    pl: 'Brakuje wymaganych parametrów. Sprawdź adres URL.',
+    cs: 'Chybí povinné parametry. Zkontrolujte prosím adresu URL.',
+    sk: 'Chýbajú povinné parametre. Skontrolujte, prosím, adresu URL.'
   },
   emailSubscriptions: {
     en: 'Email Subscriptions',
@@ -57,7 +82,9 @@ export const translations: TranslationObject = {
     pt: 'Assinaturas de e-mail',
     ru: 'Подписки на электронную почту',
     ja: 'メール配信登録',
-    pl: 'Subskrypcje e-mail'
+    pl: 'Subskrypcje e-mail',
+    cs: 'E-mailové odběry',
+    sk: 'E-mailové odbery'
   },
   welcome: {
     en: 'Welcome,',
@@ -70,7 +97,9 @@ export const translations: TranslationObject = {
     pt: 'Bem-vindo,',
     ru: 'Добро пожаловать,',
     ja: 'ようこそ、',
-    pl: 'Witaj,'
+    pl: 'Witaj,',
+    cs: 'Vítejte,',
+    sk: 'Vitajte,'
   },
   processing: {
     en: 'Processing...',
@@ -83,7 +112,9 @@ export const translations: TranslationObject = {
     pt: 'Processando...',
     ru: 'Обработка...',
     ja: '処理中...',
-    pl: 'Przetwarzanie...'
+    pl: 'Przetwarzanie...',
+    cs: 'Zpracování...',
+    sk: 'Spracúva sa...'
   },
   subscribe: {
     en: 'Subscribe',
@@ -96,7 +127,9 @@ export const translations: TranslationObject = {
     pt: 'Assinar',
     ru: 'Подписаться',
     ja: '登録する',
-    pl: 'Subskrybuj'
+    pl: 'Subskrybuj',
+    cs: 'Přihlásit se k odběru',
+    sk: 'Prihlásiť sa na odber'
   },
   unsubscribe: {
     en: 'Unsubscribe',
@@ -109,7 +142,9 @@ export const translations: TranslationObject = {
     pt: 'Cancelar assinatura',
     ru: 'Отписаться',
     ja: '登録解除',
-    pl: 'Anuluj subskrypcję'
+    pl: 'Anuluj subskrypcję',
+    cs: 'Odhlásit odběr',
+    sk: 'Odhlásiť odber'
   },
   noSubscriptions: {
     en: 'No subscriptions settings available.',
@@ -122,7 +157,9 @@ export const translations: TranslationObject = {
     pt: 'Nenhuma configuração de assinatura disponível.',
     ru: 'Настройки подписок недоступны.',
     ja: '利用可能な購読設定はありません。',
-    pl: 'Brak dostępnych ustawień subskrypcji.'
+    pl: 'Brak dostępnych ustawień subskrypcji.',
+    cs: 'Nejsou k dispozici žádná nastavení odběru.',
+    sk: 'Nie sú k dispozícii žiadne nastavenia odberu.'
   },
   visitWebsite: {
     en: 'Visit our website',
@@ -135,7 +172,9 @@ export const translations: TranslationObject = {
     pt: 'Visite nosso site',
     ru: 'Посетите наш сайт',
     ja: 'ウェブサイトにアクセス',
-    pl: 'Odwiedź naszą stronę'
+    pl: 'Odwiedź naszą stronę',
+    cs: 'Navštivte náš web',
+    sk: 'Navštívte náš web'
   },
   successSubscribed: {
     en: 'Successfully subscribed',
@@ -148,7 +187,9 @@ export const translations: TranslationObject = {
     pt: 'Assinatura bem-sucedida',
     ru: 'Успешная подписка',
     ja: '登録が完了しました',
-    pl: 'Pomyślnie zasubskrybowano'
+    pl: 'Pomyślnie zasubskrybowano',
+    cs: 'Přihlášení k odběru proběhlo úspěšně',
+    sk: 'Prihlásenie na odber prebehlo úspešne'
   },
   successUnsubscribed: {
     en: 'Successfully unsubscribed',
@@ -161,7 +202,9 @@ export const translations: TranslationObject = {
     pt: 'Cancelamento bem-sucedido',
     ru: 'Успешная отписка',
     ja: '登録解除が完了しました',
-    pl: 'Pomyślnie anulowano subskrypcję'
+    pl: 'Pomyślnie anulowano subskrypcję',
+    cs: 'Odhlášení odběru proběhlo úspěšně',
+    sk: 'Odhlásenie odberu prebehlo úspešne'
   },
   failedSubscribe: {
     en: 'Failed to subscribe. Please try again.',
@@ -174,7 +217,9 @@ export const translations: TranslationObject = {
     pt: 'Falha na assinatura. Por favor, tente novamente.',
     ru: 'Не удалось подписаться. Пожалуйста, попробуйте снова.',
     ja: '登録に失敗しました。もう一度お試しください。',
-    pl: 'Nie udało się zasubskrybować. Spróbuj ponownie.'
+    pl: 'Nie udało się zasubskrybować. Spróbuj ponownie.',
+    cs: 'Přihlášení k odběru se nezdařilo. Zkuste to prosím znovu.',
+    sk: 'Prihlásenie na odber sa nepodarilo. Skúste to, prosím, znova.'
   },
   failedUnsubscribe: {
     en: 'Failed to unsubscribe. Please try again.',
@@ -187,7 +232,9 @@ export const translations: TranslationObject = {
     pt: 'Falha no cancelamento. Por favor, tente novamente.',
     ru: 'Не удалось отписаться. Пожалуйста, попробуйте снова.',
     ja: '登録解除に失敗しました。もう一度お試しください。',
-    pl: 'Nie udało się anulować subskrypcji. Spróbuj ponownie.'
+    pl: 'Nie udało się anulować subskrypcji. Spróbuj ponownie.',
+    cs: 'Odhlášení odběru se nezdařilo. Zkuste to prosím znovu.',
+    sk: 'Odhlásenie odberu sa nepodarilo. Skúste to, prosím, znova.'
   },
   failedToLoad: {
     en: 'Failed to load notifications',
@@ -200,7 +247,9 @@ export const translations: TranslationObject = {
     pt: 'Falha ao carregar notificações',
     ru: 'Не удалось загрузить уведомления',
     ja: '通知の読み込みに失敗しました',
-    pl: 'Nie udało się załadować powiadomień'
+    pl: 'Nie udało się załadować powiadomień',
+    cs: 'Oznámení se nepodařilo načíst',
+    sk: 'Oznámenia sa nepodarilo načítať'
   },
   successHeader: {
     en: '✓ Success!',
@@ -213,7 +262,9 @@ export const translations: TranslationObject = {
     pt: '✓ Sucesso!',
     ru: '✓ Успех!',
     ja: '✓ 成功！',
-    pl: '✓ Sukces!'
+    pl: '✓ Sukces!',
+    cs: '✓ Hotovo!',
+    sk: '✓ Hotovo!'
   },
   errorHeader: {
     en: '✗ Error',
@@ -226,7 +277,9 @@ export const translations: TranslationObject = {
     pt: '✗ Erro',
     ru: '✗ Ошибка',
     ja: '✗ エラー',
-    pl: '✗ Błąd'
+    pl: '✗ Błąd',
+    cs: '✗ Chyba',
+    sk: '✗ Chyba'
   },
   confirmSubscriptionSuccess: {
     en: 'Subscription confirmed successfully!',
@@ -239,7 +292,9 @@ export const translations: TranslationObject = {
     pt: 'Assinatura confirmada com sucesso!',
     ru: 'Подписка успешно подтверждена!',
     ja: '登録が正常に確認されました！',
-    pl: 'Subskrypcja potwierdzona pomyślnie!'
+    pl: 'Subskrypcja potwierdzona pomyślnie!',
+    cs: 'Odběr byl úspěšně potvrzen!',
+    sk: 'Odber bol úspešne potvrdený!'
   },
   confirmSubscriptionFailed: {
     en: 'Failed to confirm subscription',
@@ -252,7 +307,9 @@ export const translations: TranslationObject = {
     pt: 'Falha ao confirmar a assinatura',
     ru: 'Не удалось подтвердить подписку',
     ja: '登録の確認に失敗しました',
-    pl: 'Nie udało się potwierdzić subskrypcji'
+    pl: 'Nie udało się potwierdzić subskrypcji',
+    cs: 'Odběr se nepodařilo potvrdit',
+    sk: 'Odber sa nepodarilo potvrdiť'
   },
   unsubscribeSuccess: {
     en: 'You have been unsubscribed successfully.',
@@ -265,7 +322,9 @@ export const translations: TranslationObject = {
     pt: 'Você foi cancelado com sucesso.',
     ru: 'Вы успешно отписаны.',
     ja: '正常に登録解除されました。',
-    pl: 'Zostałeś pomyślnie wypisany.'
+    pl: 'Zostałeś pomyślnie wypisany.',
+    cs: 'Odběr byl úspěšně zrušen.',
+    sk: 'Odber bol úspešne zrušený.'
   },
   unsubscribeSuccessFromList: {
     en: 'You have been unsubscribed from {{listName}}.',
@@ -278,7 +337,9 @@ export const translations: TranslationObject = {
     pt: 'Você cancelou a assinatura de {{listName}}.',
     ru: 'Вы отписались от {{listName}}.',
     ja: '{{listName}}の登録を解除しました。',
-    pl: 'Zostałeś wypisany z listy {{listName}}.'
+    pl: 'Zostałeś wypisany z listy {{listName}}.',
+    cs: 'Odběr seznamu {{listName}} byl zrušen.',
+    sk: 'Odber zoznamu {{listName}} bol zrušený.'
   },
   clickedByMistake: {
     en: 'Clicked by mistake?',
@@ -291,7 +352,9 @@ export const translations: TranslationObject = {
     pt: 'Clicou por engano?',
     ru: 'Нажали по ошибке?',
     ja: '誤ってクリックしましたか？',
-    pl: 'Kliknięto przez pomyłkę?'
+    pl: 'Kliknięto przez pomyłkę?',
+    cs: 'Kliknutí omylem?',
+    sk: 'Klikli ste omylom?'
   },
   resubscribe: {
     en: 'Resubscribe',
@@ -304,7 +367,9 @@ export const translations: TranslationObject = {
     pt: 'Reinscrever-se',
     ru: 'Подписаться снова',
     ja: '再登録する',
-    pl: 'Subskrybuj ponownie'
+    pl: 'Subskrybuj ponownie',
+    cs: 'Znovu se přihlásit k odběru',
+    sk: 'Znova sa prihlásiť na odber'
   },
   resubscribeSuccess: {
     en: 'You have been resubscribed successfully.',
@@ -317,7 +382,9 @@ export const translations: TranslationObject = {
     pt: 'Você foi reinscrito com sucesso.',
     ru: 'Вы успешно подписались снова.',
     ja: '正常に再登録されました。',
-    pl: 'Zostałeś pomyślnie ponownie zapisany.'
+    pl: 'Zostałeś pomyślnie ponownie zapisany.',
+    cs: 'Odběr byl úspěšně obnoven.',
+    sk: 'Odber bol úspešne obnovený.'
   },
   resubscribeSuccessToList: {
     en: 'You have been resubscribed to {{listName}}.',
@@ -330,7 +397,9 @@ export const translations: TranslationObject = {
     pt: 'Você foi reinscrito em {{listName}}.',
     ru: 'Вы снова подписались на {{listName}}.',
     ja: '{{listName}}に再登録しました。',
-    pl: 'Zostałeś ponownie zapisany na listę {{listName}}.'
+    pl: 'Zostałeś ponownie zapisany na listę {{listName}}.',
+    cs: 'Odběr seznamu {{listName}} byl obnoven.',
+    sk: 'Odber zoznamu {{listName}} bol obnovený.'
   },
   resubscribeFailed: {
     en: 'Failed to resubscribe. Please try again.',
@@ -343,7 +412,9 @@ export const translations: TranslationObject = {
     pt: 'Falha ao reinscrever-se. Por favor, tente novamente.',
     ru: 'Не удалось подписаться снова. Пожалуйста, попробуйте ещё раз.',
     ja: '再登録に失敗しました。もう一度お試しください。',
-    pl: 'Nie udało się ponownie zasubskrybować. Spróbuj ponownie.'
+    pl: 'Nie udało się ponownie zasubskrybować. Spróbuj ponownie.',
+    cs: 'Obnovení odběru se nezdařilo. Zkuste to prosím znovu.',
+    sk: 'Obnovenie odberu sa nepodarilo. Skúste to, prosím, znova.'
   },
   unsubscribeFailed: {
     en: 'Failed to unsubscribe',
@@ -356,7 +427,9 @@ export const translations: TranslationObject = {
     pt: 'Falha ao cancelar a assinatura',
     ru: 'Не удалось отписаться',
     ja: '登録解除に失敗しました',
-    pl: 'Nie udało się wypisać'
+    pl: 'Nie udało się wypisać',
+    cs: 'Odhlášení odběru se nezdařilo',
+    sk: 'Odhlásenie odberu sa nepodarilo'
   },
   confirmUnsubscribePrompt: {
     en: 'Do you want to stop receiving emails from this list?',
@@ -369,7 +442,9 @@ export const translations: TranslationObject = {
     pt: 'Deseja deixar de receber e-mails desta lista?',
     ru: 'Вы хотите перестать получать письма из этого списка?',
     ja: 'このリストからのメールの受信を停止しますか？',
-    pl: 'Czy chcesz przestać otrzymywać e-maile z tej listy?'
+    pl: 'Czy chcesz przestać otrzymywać e-maile z tej listy?',
+    cs: 'Chcete přestat dostávat e-maily z tohoto seznamu?',
+    sk: 'Chcete prestať dostávať e-maily z tohto zoznamu?'
   },
   alreadyUnsubscribed: {
     en: 'You are already unsubscribed from this list.',
@@ -382,7 +457,9 @@ export const translations: TranslationObject = {
     pt: 'Você já cancelou a assinatura desta lista.',
     ru: 'Вы уже отписаны от этого списка.',
     ja: 'このリストの登録はすでに解除されています。',
-    pl: 'Jesteś już wypisany z tej listy.'
+    pl: 'Jesteś już wypisany z tej listy.',
+    cs: 'Odběr tohoto seznamu už máte zrušený.',
+    sk: 'Odber tohto zoznamu už máte zrušený.'
   },
   confirmSubscriptionPrompt: {
     en: 'Do you want to receive emails from this list?',
@@ -395,7 +472,9 @@ export const translations: TranslationObject = {
     pt: 'Deseja receber e-mails desta lista?',
     ru: 'Вы хотите получать письма из этого списка?',
     ja: 'このリストからのメールを受信しますか？',
-    pl: 'Czy chcesz otrzymywać e-maile z tej listy?'
+    pl: 'Czy chcesz otrzymywać e-maile z tej listy?',
+    cs: 'Chcete dostávat e-maily z tohoto seznamu?',
+    sk: 'Chcete dostávať e-maily z tohto zoznamu?'
   },
   confirmSubscriptionButton: {
     en: 'Confirm subscription',
@@ -408,7 +487,9 @@ export const translations: TranslationObject = {
     pt: 'Confirmar assinatura',
     ru: 'Подтвердить подписку',
     ja: '登録を確認する',
-    pl: 'Potwierdź subskrypcję'
+    pl: 'Potwierdź subskrypcję',
+    cs: 'Potvrdit odběr',
+    sk: 'Potvrdiť odber'
   },
   alreadySubscribed: {
     en: 'You are already subscribed to this list.',
@@ -421,7 +502,9 @@ export const translations: TranslationObject = {
     pt: 'Você já assina esta lista.',
     ru: 'Вы уже подписаны на этот список.',
     ja: 'このリストにはすでに登録されています。',
-    pl: 'Jesteś już zapisany na tę listę.'
+    pl: 'Jesteś już zapisany na tę listę.',
+    cs: 'Tento seznam už odebíráte.',
+    sk: 'Tento zoznam už odoberáte.'
   },
   unsubscribedStatus: {
     en: 'Unsubscribed',
@@ -434,7 +517,9 @@ export const translations: TranslationObject = {
     pt: 'Inscrição cancelada',
     ru: 'Подписка отменена',
     ja: '登録解除済み',
-    pl: 'Wypisano'
+    pl: 'Wypisano',
+    cs: 'Odhlášeno',
+    sk: 'Odhlásené'
   },
   emailTracking: {
     en: 'Email performance tracking',
@@ -447,7 +532,9 @@ export const translations: TranslationObject = {
     pt: 'Acompanhamento do desempenho dos e-mails',
     ru: 'Отслеживание эффективности писем',
     ja: 'メールの効果測定',
-    pl: 'Śledzenie skuteczności e-maili'
+    pl: 'Śledzenie skuteczności e-maili',
+    cs: 'Sledování úspěšnosti e-mailů',
+    sk: 'Sledovanie úspešnosti e-mailov'
   },
   emailTrackingIntro: {
     en: 'Choose whether we may record when you open our emails and click their links.',
@@ -460,7 +547,9 @@ export const translations: TranslationObject = {
     pt: 'Escolha se podemos registrar quando você abre nossos e-mails e clica em seus links.',
     ru: 'Выберите, можем ли мы фиксировать, когда вы открываете наши письма и переходите по ссылкам в них.',
     ja: 'メールの開封やリンクのクリックを記録してよいかを選択してください。',
-    pl: 'Wybierz, czy możemy rejestrować, kiedy otwierasz nasze e-maile i klikasz zawarte w nich linki.'
+    pl: 'Wybierz, czy możemy rejestrować, kiedy otwierasz nasze e-maile i klikasz zawarte w nich linki.',
+    cs: 'Vyberte, zda smíme zaznamenávat, kdy otevřete naše e-maily a kliknete na odkazy v nich.',
+    sk: 'Vyberte, či smieme zaznamenávať, kedy otvoríte naše e-maily a kliknete na odkazy v nich.'
   },
   openTracking: {
     en: 'Open tracking',
@@ -473,7 +562,9 @@ export const translations: TranslationObject = {
     pt: 'Rastreamento de aberturas',
     ru: 'Отслеживание открытий',
     ja: '開封のトラッキング',
-    pl: 'Śledzenie otwarć'
+    pl: 'Śledzenie otwarć',
+    cs: 'Sledování otevření',
+    sk: 'Sledovanie otvorení'
   },
   openTrackingDescription: {
     en: 'An invisible image in our emails records when you open them.',
@@ -486,7 +577,9 @@ export const translations: TranslationObject = {
     pt: 'Uma imagem invisível em nossos e-mails registra quando você os abre.',
     ru: 'Невидимое изображение в наших письмах фиксирует, когда вы их открываете.',
     ja: 'メール内の見えない画像が、メールを開いた時刻を記録します。',
-    pl: 'Niewidoczny obraz w naszych e-mailach rejestruje, kiedy je otwierasz.'
+    pl: 'Niewidoczny obraz w naszych e-mailach rejestruje, kiedy je otwierasz.',
+    cs: 'Neviditelný obrázek v našich e-mailech zaznamená, kdy je otevřete.',
+    sk: 'Neviditeľný obrázok v našich e-mailoch zaznamená, kedy ich otvoríte.'
   },
   clickTracking: {
     en: 'Click tracking',
@@ -499,7 +592,9 @@ export const translations: TranslationObject = {
     pt: 'Rastreamento de cliques',
     ru: 'Отслеживание кликов',
     ja: 'クリックのトラッキング',
-    pl: 'Śledzenie kliknięć'
+    pl: 'Śledzenie kliknięć',
+    cs: 'Sledování kliknutí',
+    sk: 'Sledovanie kliknutí'
   },
   clickTrackingDescription: {
     en: 'Links in our emails go through a redirect that records each click.',
@@ -512,7 +607,9 @@ export const translations: TranslationObject = {
     pt: 'Os links em nossos e-mails passam por um redirecionamento que registra cada clique.',
     ru: 'Ссылки в наших письмах проходят через перенаправление, которое фиксирует каждый клик.',
     ja: 'メール内のリンクは、クリックを記録するリダイレクトを経由します。',
-    pl: 'Linki w naszych e-mailach przechodzą przez przekierowanie, które rejestruje każde kliknięcie.'
+    pl: 'Linki w naszych e-mailach przechodzą przez przekierowanie, które rejestruje każde kliknięcie.',
+    cs: 'Odkazy v našich e-mailech vedou přes přesměrování, které zaznamená každé kliknutí.',
+    sk: 'Odkazy v našich e-mailoch vedú cez presmerovanie, ktoré zaznamená každé kliknutie.'
   },
   trackingOn: {
     en: 'On',
@@ -525,7 +622,9 @@ export const translations: TranslationObject = {
     pt: 'Ativado',
     ru: 'Включено',
     ja: 'オン',
-    pl: 'Włączone'
+    pl: 'Włączone',
+    cs: 'Zapnuto',
+    sk: 'Zapnuté'
   },
   trackingOff: {
     en: 'Off',
@@ -538,7 +637,9 @@ export const translations: TranslationObject = {
     pt: 'Desativado',
     ru: 'Выключено',
     ja: 'オフ',
-    pl: 'Wyłączone'
+    pl: 'Wyłączone',
+    cs: 'Vypnuto',
+    sk: 'Vypnuté'
   },
   trackingAllow: {
     en: 'Allow',
@@ -551,7 +652,9 @@ export const translations: TranslationObject = {
     pt: 'Permitir',
     ru: 'Разрешить',
     ja: '許可する',
-    pl: 'Zezwól'
+    pl: 'Zezwól',
+    cs: 'Povolit',
+    sk: 'Povoliť'
   },
   trackingStop: {
     en: 'Stop',
@@ -564,7 +667,9 @@ export const translations: TranslationObject = {
     pt: 'Parar',
     ru: 'Остановить',
     ja: '停止する',
-    pl: 'Zatrzymaj'
+    pl: 'Zatrzymaj',
+    cs: 'Zastavit',
+    sk: 'Zastaviť'
   },
   trackingSaved: {
     en: 'Your tracking choice has been saved',
@@ -577,7 +682,9 @@ export const translations: TranslationObject = {
     pt: 'Sua escolha de rastreamento foi salva',
     ru: 'Ваш выбор отслеживания сохранён',
     ja: 'トラッキングの選択を保存しました',
-    pl: 'Twój wybór dotyczący śledzenia został zapisany'
+    pl: 'Twój wybór dotyczący śledzenia został zapisany',
+    cs: 'Vaše nastavení sledování bylo uloženo',
+    sk: 'Vaše nastavenie sledovania bolo uložené'
   },
   trackingSaveFailed: {
     en: 'We could not save your tracking choice. Please try again.',
@@ -590,7 +697,9 @@ export const translations: TranslationObject = {
     pt: 'Não foi possível salvar sua escolha de rastreamento. Tente novamente.',
     ru: 'Не удалось сохранить ваш выбор отслеживания. Попробуйте ещё раз.',
     ja: 'トラッキングの選択を保存できませんでした。もう一度お試しください。',
-    pl: 'Nie udało się zapisać Twojego wyboru dotyczącego śledzenia. Spróbuj ponownie.'
+    pl: 'Nie udało się zapisać Twojego wyboru dotyczącego śledzenia. Spróbuj ponownie.',
+    cs: 'Vaše nastavení sledování se nepodařilo uložit. Zkuste to prosím znovu.',
+    sk: 'Vaše nastavenie sledovania sa nepodarilo uložiť. Skúste to, prosím, znova.'
   },
   trackingOptoutPrompt: {
     en: 'Do you want us to stop recording when you open our emails and click their links?',
@@ -603,7 +712,9 @@ export const translations: TranslationObject = {
     pt: 'Deseja que deixemos de registrar quando você abre nossos e-mails e clica em seus links?',
     ru: 'Хотите, чтобы мы перестали фиксировать, когда вы открываете наши письма и переходите по ссылкам в них?',
     ja: 'メールの開封やリンクのクリックの記録を停止しますか？',
-    pl: 'Czy chcesz, abyśmy przestali rejestrować, kiedy otwierasz nasze e-maile i klikasz zawarte w nich linki?'
+    pl: 'Czy chcesz, abyśmy przestali rejestrować, kiedy otwierasz nasze e-maile i klikasz zawarte w nich linki?',
+    cs: 'Chcete, abychom přestali zaznamenávat, kdy otevřete naše e-maily a kliknete na odkazy v nich?',
+    sk: 'Chcete, aby sme prestali zaznamenávať, kedy otvoríte naše e-maily a kliknete na odkazy v nich?'
   },
   trackingOptoutConfirm: {
     en: 'Stop tracking',
@@ -616,7 +727,9 @@ export const translations: TranslationObject = {
     pt: 'Parar o rastreamento',
     ru: 'Остановить отслеживание',
     ja: 'トラッキングを停止',
-    pl: 'Zatrzymaj śledzenie'
+    pl: 'Zatrzymaj śledzenie',
+    cs: 'Zastavit sledování',
+    sk: 'Zastaviť sledovanie'
   },
   trackingOptoutSuccess: {
     en: 'Opens and clicks of our emails are no longer tracked for you.',
@@ -629,7 +742,9 @@ export const translations: TranslationObject = {
     pt: 'As aberturas e os cliques dos nossos e-mails não são mais rastreados para você.',
     ru: 'Открытия и клики по нашим письмам больше не отслеживаются для вас.',
     ja: '今後、メールの開封とクリックはトラッキングされません。',
-    pl: 'Otwarcia i kliknięcia naszych e-maili nie są już dla Ciebie śledzone.'
+    pl: 'Otwarcia i kliknięcia naszych e-maili nie są już dla Ciebie śledzone.',
+    cs: 'Otevření a kliknutí v našich e-mailech už u vás nesledujeme.',
+    sk: 'Otvorenia a kliknutia v našich e-mailoch už u vás nesledujeme.'
   },
   trackingStatusOn: {
     en: 'Email performance tracking: on',
@@ -642,7 +757,9 @@ export const translations: TranslationObject = {
     pt: 'Acompanhamento do desempenho dos e-mails: ativo',
     ru: 'Отслеживание эффективности писем: включено',
     ja: 'メールの効果測定：オン',
-    pl: 'Śledzenie skuteczności e-maili: włączone'
+    pl: 'Śledzenie skuteczności e-maili: włączone',
+    cs: 'Sledování úspěšnosti e-mailů: zapnuto',
+    sk: 'Sledovanie úspešnosti e-mailov: zapnuté'
   },
   trackingStatusOff: {
     en: 'Email performance tracking: off',
@@ -655,7 +772,9 @@ export const translations: TranslationObject = {
     pt: 'Acompanhamento do desempenho dos e-mails: inativo',
     ru: 'Отслеживание эффективности писем: выключено',
     ja: 'メールの効果測定：オフ',
-    pl: 'Śledzenie skuteczności e-maili: wyłączone'
+    pl: 'Śledzenie skuteczności e-maili: wyłączone',
+    cs: 'Sledování úspěšnosti e-mailů: vypnuto',
+    sk: 'Sledovanie úspešnosti e-mailov: vypnuté'
   },
   trackingStatusPartial: {
     en: 'Email performance tracking: partly on',
@@ -668,7 +787,9 @@ export const translations: TranslationObject = {
     pt: 'Acompanhamento do desempenho dos e-mails: parcial',
     ru: 'Отслеживание эффективности писем: частично',
     ja: 'メールの効果測定：一部オン',
-    pl: 'Śledzenie skuteczności e-maili: częściowe'
+    pl: 'Śledzenie skuteczności e-maili: częściowe',
+    cs: 'Sledování úspěšnosti e-mailů: částečně zapnuto',
+    sk: 'Sledovanie úspešnosti e-mailov: čiastočne zapnuté'
   },
   trackingChange: {
     en: 'Change',
@@ -681,7 +802,9 @@ export const translations: TranslationObject = {
     pt: 'Alterar',
     ru: 'Изменить',
     ja: '変更',
-    pl: 'Zmień'
+    pl: 'Zmień',
+    cs: 'Změnit',
+    sk: 'Zmeniť'
   },
   close: {
     en: 'Close',
@@ -694,7 +817,9 @@ export const translations: TranslationObject = {
     pt: 'Fechar',
     ru: 'Закрыть',
     ja: '閉じる',
-    pl: 'Zamknij'
+    pl: 'Zamknij',
+    cs: 'Zavřít',
+    sk: 'Zavrieť'
   },
   cancel: {
     en: 'Cancel',
@@ -707,7 +832,9 @@ export const translations: TranslationObject = {
     pt: 'Cancelar',
     ru: 'Отмена',
     ja: 'キャンセル',
-    pl: 'Anuluj'
+    pl: 'Anuluj',
+    cs: 'Zrušit',
+    sk: 'Zrušiť'
   }
 }
 
@@ -716,21 +843,7 @@ export function getLanguage(): Language {
   const browserLang = navigator.language.split('-')[0].toLowerCase()
 
   // Check if browser language is supported
-  const supportedLanguages: Language[] = [
-    'en',
-    'fr',
-    'es',
-    'de',
-    'zh',
-    'hi',
-    'ar',
-    'pt',
-    'ru',
-    'ja',
-    'pl'
-  ]
-
-  if (supportedLanguages.includes(browserLang as Language)) {
+  if ((SUPPORTED_LANGUAGES as readonly string[]).includes(browserLang)) {
     return browserLang as Language
   }
 
