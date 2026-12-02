@@ -199,6 +199,21 @@ func (mr *MockMessageHistoryRepositoryMockRecorder) GetRecipients(arg0, arg1, ar
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetRecipients", reflect.TypeOf((*MockMessageHistoryRepository)(nil).GetRecipients), arg0, arg1, arg2)
 }
 
+// HasRecentForTemplate mocks base method.
+func (m *MockMessageHistoryRepository) HasRecentForTemplate(arg0 context.Context, arg1, arg2, arg3 string, arg4 time.Time) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "HasRecentForTemplate", arg0, arg1, arg2, arg3, arg4)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// HasRecentForTemplate indicates an expected call of HasRecentForTemplate.
+func (mr *MockMessageHistoryRepositoryMockRecorder) HasRecentForTemplate(arg0, arg1, arg2, arg3, arg4 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "HasRecentForTemplate", reflect.TypeOf((*MockMessageHistoryRepository)(nil).HasRecentForTemplate), arg0, arg1, arg2, arg3, arg4)
+}
+
 // ListMessages mocks base method.
 func (m *MockMessageHistoryRepository) ListMessages(arg0 context.Context, arg1, arg2 string, arg3 domain.MessageListParams) ([]*domain.MessageHistory, string, error) {
 	m.ctrl.T.Helper()

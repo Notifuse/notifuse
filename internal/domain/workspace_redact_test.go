@@ -28,6 +28,7 @@ const (
 	secretSupabaseAuthKey    = "SENTINEL-supabase-auth-signature-key"
 	secretSupabaseCreatedKey = "SENTINEL-supabase-created-signature-key"
 	secretFileManagerKey     = "SENTINEL-file-manager-secret-key"
+	secretTurnstileKey       = "SENTINEL-turnstile-secret-key"
 )
 
 // workspaceWithEverySecret builds a workspace carrying every plaintext credential
@@ -75,6 +76,7 @@ func workspaceWithEverySecret() *Workspace {
 					Gemini:    &GeminiSettings{APIKey: secretGeminiAPIKey},
 				},
 				FirecrawlSettings: &FirecrawlSettings{APIKey: secretFirecrawlAPIKey},
+				TurnstileSettings: &TurnstileSettings{SiteKey: "0x4AAA-public", SecretKey: secretTurnstileKey},
 				SupabaseSettings: &SupabaseIntegrationSettings{
 					AuthEmailHook:         SupabaseAuthEmailHookSettings{SignatureKey: secretSupabaseAuthKey},
 					BeforeUserCreatedHook: SupabaseUserCreatedHookSettings{SignatureKey: secretSupabaseCreatedKey},
@@ -91,7 +93,7 @@ func allSecretSentinels() []string {
 		secretMailgunAPIKey, secretMailjetAPIKey, secretMailjetSecretKey,
 		secretSendGridAPIKey, secretAnthropicAPIKey, secretOpenAIAPIKey,
 		secretGeminiAPIKey, secretFirecrawlAPIKey, secretSupabaseAuthKey,
-		secretSupabaseCreatedKey, secretFileManagerKey,
+		secretSupabaseCreatedKey, secretFileManagerKey, secretTurnstileKey,
 	}
 }
 
@@ -224,6 +226,7 @@ func TestWorkspaceRedact_ExposesLastFourCharactersAsHint(t *testing.T) {
 		{otherInt, "openai.api_key", secretOpenAIAPIKey},
 		{otherInt, "gemini.api_key", secretGeminiAPIKey},
 		{otherInt, "firecrawl.api_key", secretFirecrawlAPIKey},
+		{otherInt, "turnstile.secret_key", secretTurnstileKey},
 		{otherInt, "supabase.auth_email_hook.signature_key", secretSupabaseAuthKey},
 		{otherInt, "supabase.before_user_created_hook.signature_key", secretSupabaseCreatedKey},
 	}

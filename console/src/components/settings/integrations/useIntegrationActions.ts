@@ -3,10 +3,21 @@ import { App } from 'antd'
 import { useLingui } from '@lingui/react/macro'
 import type { Integration, Workspace } from '../../../services/api/types'
 import { workspaceService } from '../../../services/api/workspace'
+import { ApiError } from '../../../services/api/errors'
 import dayjs from '../../../lib/dayjs'
 
 /** The integrations whose drawer body builds the whole record, settings included. */
-export type BuiltIntegrationType = 'llm' | 'firecrawl' | 'supabase'
+export type BuiltIntegrationType = 'llm' | 'firecrawl' | 'supabase' | 'turnstile'
+
+/**
+ * The server's own sentence for a request it refused as the caller's (a 4xx): a secret key
+ * Cloudflare rejects, an integration still in use. Undefined for anything else, which keeps the
+ * page's generic message.
+ */
+export const refusalMessage = (error: unknown): string | undefined =>
+  error instanceof ApiError && error.status >= 400 && error.status < 500 && error.message
+    ? error.message
+    : undefined
 
 export interface SaveIntegrationOptions {
   /** Updates the integration when true, creates it otherwise. */
@@ -41,6 +52,7 @@ export function useIntegrationActions(
   const { t } = useLingui()
   const { message, modal } = App.useApp()
   const [saving, setSaving] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const workspaceId = workspace?.id ?? ''
 
   const refreshWorkspace = async () => {
@@ -62,7 +74,9 @@ export function useIntegrationActions(
           ? { llm_provider: integration.llm_provider }
           : type === 'firecrawl'
             ? { firecrawl_settings: integration.firecrawl_settings }
-            : { supabase_settings: integration.supabase_settings }
+            : type === 'turnstile'
+              ? { turnstile_settings: integration.turnstile_settings }
+              : { supabase_settings: integration.supabase_settings }
       if (editing) {
         await workspaceService.updateIntegration({
           workspace_id: workspaceId,
@@ -83,7 +97,7 @@ export function useIntegrationActions(
       message.success(success)
     } catch (error) {
       console.error(`Error saving ${type} integration:`, error)
-      message.error(failure)
+      message.error(refusalMessage(error) ?? failure)
       throw error
     } finally {
       setSaving(false)
@@ -91,13 +105,16 @@ export function useIntegrationActions(
   }
 
   const deleteIntegration = async (integrationId: string) => {
+    setDeleting(true)
     try {
       await workspaceService.deleteIntegration({ workspace_id: workspaceId, integration_id: integrationId })
       await refreshWorkspace()
       message.success(t`Integration deleted successfully`)
     } catch (error) {
       console.error('Error deleting integration', error)
-      message.error(t`Failed to delete integration`)
+      message.error(refusalMessage(error) ?? t`Failed to delete integration`)
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -111,5 +128,5 @@ export function useIntegrationActions(
       onOk: () => deleteIntegration(integrationId)
     })
 
-  return { saving, setSaving, refreshWorkspace, saveIntegration, deleteIntegration, confirmDelete }
+  return { saving, setSaving, deleting, refreshWorkspace, saveIntegration, deleteIntegration, confirmDelete }
 }

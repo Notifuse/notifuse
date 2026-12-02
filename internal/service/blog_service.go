@@ -1118,6 +1118,16 @@ func (s *BlogService) ListThemes(ctx context.Context, params *domain.ListBlogThe
 // Blog Page Rendering
 // ====================
 
+// ClearCache drops every cached blog page. It is for callers outside blog writes, such as a
+// change of the sign-up protection whose site key the pages carry, and is safe on a service
+// built without a cache or logger.
+func (s *BlogService) ClearCache() {
+	if s == nil || s.cache == nil {
+		return
+	}
+	s.cache.Clear()
+}
+
 // invalidateBlogCaches clears all blog-related caches for a workspace
 // This should be called when blog content changes (publish/unpublish posts, publish themes)
 // categorySlug and postSlug are optional - when provided, invalidates the individual post page cache
@@ -1351,6 +1361,7 @@ func (s *BlogService) RenderHomePage(ctx context.Context, workspaceID string, pa
 	}
 
 	html = liquid.InjectFeedDiscoveryTags(html, blogTitleForDiscovery(workspace), "")
+	html = injectSubscribeProtection(html, workspace)
 	return html, nil
 }
 
@@ -1524,6 +1535,7 @@ func (s *BlogService) RenderPostPage(ctx context.Context, workspaceID, categoryS
 	}
 
 	html = liquid.InjectFeedDiscoveryTags(html, blogTitleForDiscovery(workspace), categorySlug)
+	html = injectSubscribeProtection(html, workspace)
 	return html, nil
 }
 
@@ -1876,6 +1888,17 @@ func blogTitleForDiscovery(ws *domain.Workspace) string {
 	return ws.Name
 }
 
+// injectSubscribeProtection adds the sign-up protection script to a rendered page when the
+// workspace protects its sign-ups. The script protects the subscribe requests sent to the
+// blog's own origin, the base_url the theme posts to.
+func injectSubscribeProtection(html string, ws *domain.Workspace) string {
+	siteKey := ws.TurnstileSiteKey()
+	if siteKey == "" {
+		return html
+	}
+	return liquid.InjectSubscribeProtectionScript(html, ws.ID, siteKey, strings.TrimRight(workspaceBlogOrigin(ws), "/"))
+}
+
 // workspaceBlogOrigin returns the public URL origin to use as the base for
 // absolute URL rewriting in feed output. Mirrors the fallback chain used in
 // domain.BuildBlogTemplateData (CustomEndpointURL > WebsiteURL).
@@ -2045,5 +2068,6 @@ func (s *BlogService) RenderCategoryPage(ctx context.Context, workspaceID, categ
 	}
 
 	html = liquid.InjectFeedDiscoveryTags(html, blogTitleForDiscovery(workspace), categorySlug)
+	html = injectSubscribeProtection(html, workspace)
 	return html, nil
 }

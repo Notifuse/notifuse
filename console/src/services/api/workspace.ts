@@ -56,6 +56,11 @@ export interface WorkspaceSettings {
   audit_logs?: import('./audit_log').AuditLogSettings
   /** The owner switch for MCP; absent means MCP may reach the workspace. */
   mcp?: import('./mcp').MCPSettings
+  /**
+   * The Turnstile integration that protects public sign-ups; absent means no protection. Written
+   * only by workspaces.setBotProtection.
+   */
+  bot_protection_integration_id?: string
   default_language: string
   languages: string[]
 }
@@ -207,6 +212,7 @@ export type IntegrationType =
   | 'llm'
   | 'firecrawl'
   | 'zapier'
+  | 'turnstile'
 
 // LLM Provider types
 export type LLMProviderKind = 'anthropic' | 'openai' | 'gemini'
@@ -243,6 +249,16 @@ export interface FirecrawlSettings {
   api_key?: string
   encrypted_api_key?: string
   base_url?: string
+}
+
+/**
+ * A Cloudflare Turnstile widget that protects public sign-ups. The secret key is never served
+ * back: an update that leaves it out keeps the stored one.
+ */
+export interface TurnstileSettings {
+  site_key: string
+  secret_key?: string
+  encrypted_secret_key?: string
 }
 
 /**
@@ -283,6 +299,7 @@ export interface Integration {
   supabase_settings?: SupabaseIntegrationSettings
   llm_provider?: LLMProvider
   firecrawl_settings?: FirecrawlSettings
+  turnstile_settings?: TurnstileSettings
   zapier_settings?: ZapierSettings
   /**
    * Last few characters of each configured credential, keyed like
@@ -376,6 +393,7 @@ export interface CreateIntegrationRequest {
   supabase_settings?: SupabaseIntegrationSettings
   llm_provider?: LLMProvider
   firecrawl_settings?: FirecrawlSettings
+  turnstile_settings?: TurnstileSettings
 }
 
 export interface UpdateIntegrationRequest {
@@ -386,9 +404,20 @@ export interface UpdateIntegrationRequest {
   supabase_settings?: SupabaseIntegrationSettings
   llm_provider?: LLMProvider
   firecrawl_settings?: FirecrawlSettings
+  turnstile_settings?: TurnstileSettings
   // No zapier_settings, deliberately. The server rebuilds the integration from scratch on every
   // update and refills the settings from the stored record, so a field here could only express a
   // wipe of the minted address. Renaming a card is the whole of what an update does to one.
+}
+
+/** Selects the Turnstile integration that protects public sign-ups; an empty id switches it off. */
+export interface SetBotProtectionRequest {
+  workspace_id: string
+  integration_id: string
+}
+
+export interface SetBotProtectionResponse {
+  bot_protection_integration_id: string
 }
 
 export interface DeleteIntegrationRequest {
@@ -623,6 +652,9 @@ export const workspaceService = {
 
   deleteIntegration: (data: DeleteIntegrationRequest) =>
     api.post<DeleteIntegrationResponse>('/api/workspaces.deleteIntegration', data),
+
+  setBotProtection: (data: SetBotProtectionRequest) =>
+    api.post<SetBotProtectionResponse>('/api/workspaces.setBotProtection', data),
 
   // The label is trimmed here rather than at the one screen that calls this, because the server
   // takes it verbatim as the card's name and accepts a blank-looking one: "   " would mint a real

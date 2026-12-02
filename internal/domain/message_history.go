@@ -236,6 +236,11 @@ type MessageHistoryRepository interface {
 	// one, by the automation's current list
 	WasSentForList(ctx context.Context, workspaceID, messageID, email, listID string) (bool, error)
 
+	// HasRecentForTemplate reports whether an email built from templateID was sent to email
+	// at or after since, counting only sends that did not fail: a failed send must not hold
+	// back the next attempt. The double opt-in confirmation reads it to space its resends.
+	HasRecentForTemplate(ctx context.Context, workspaceID, email, templateID string, since time.Time) (bool, error)
+
 	// GetRecipientAndList returns who message id was sent to and the list it was sent for,
 	// read as WasSentForList reads it, so the automation's current list for an older
 	// automation message stored without one (nil for a transactional email). Only id,
