@@ -93,7 +93,7 @@ chmod +x deploy.sh
 ./deploy.sh
 ```
 
-The `go126` runtime builds the function with its own Go 1.26 patch release, which `go.mod` does not pin. After a deploy, open the build log in the region you deployed to (`deploy.sh` defaults to `europe-west1`): `gcloud functions describe notifuse-telemetry --region=REGION --project=YOUR_PROJECT_ID --format='value(buildConfig.build)'` names the build, and `gcloud builds log BUILD_ID --region=REGION --project=YOUR_PROJECT_ID` prints it, `BUILD_ID` being the last part of that name. Check that the Go version it reports is 1.26.10 or later, the first release with the standard-library security fixes this module needs. If it is older, deploy again once the runtime has been updated.
+The `go126` runtime builds the function with its own Go 1.26 patch release, which `go.mod` does not pin. After a deploy, open the build log in the region you deployed to (`deploy.sh` defaults to `europe-west1`): `gcloud functions describe notifuse-telemetry --region=REGION --project=YOUR_PROJECT_ID --format='value(buildConfig.build)'` names the build, and `gcloud builds log BUILD_ID --region=REGION --project=YOUR_PROJECT_ID` prints it, `BUILD_ID` being the last part of that name. Check that the Go version it reports is 1.26.11 or later, the first release with the standard-library security fixes this module needs. If it is older, deploy again once the runtime has been updated.
 
 ### Manual Deployment
 
