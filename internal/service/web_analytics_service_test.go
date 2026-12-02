@@ -740,3 +740,27 @@ func TestWebAnalyticsServiceTrackBuffersEverySpellingOfASessionIDAsOne(t *testin
 		}).Times(1)
 	svc.buffer.FlushAll(context.Background())
 }
+
+func TestWebSupportedLanguage(t *testing.T) {
+	tests := []struct {
+		tag  string
+		want string
+	}{
+		{"sk-SK", "sk"},
+		{"sk", "sk"},
+		{"cs-CZ", "cs"},
+		{"cs", "cs"},
+		{"pt-BR", "pt-BR"},
+		{"fr-FR", "fr"},
+		{" de ", "de"},
+		{"xx", ""},
+		{"xx-SK", ""},
+		{"", ""},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.tag, func(t *testing.T) {
+			assert.Equal(t, tc.want, webSupportedLanguage(tc.tag))
+		})
+	}
+}

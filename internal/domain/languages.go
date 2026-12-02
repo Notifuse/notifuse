@@ -30,6 +30,7 @@ var SupportedLanguages = map[string]string{
 	"pt-BR": "Portuguese (Brazil)",
 	"ro":    "Romanian",
 	"ru":    "Russian",
+	"sk":    "Slovak",
 	"sv":    "Swedish",
 	"th":    "Thai",
 	"tr":    "Turkish",
