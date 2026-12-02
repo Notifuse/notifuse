@@ -144,6 +144,10 @@ services:
         - action: rebuild
           path: ./pkg
         - action: rebuild
+          path: ./openapi.go
+        - action: rebuild
+          path: ./openapi.json
+        - action: rebuild
           path: ./console/src
         - action: rebuild
           path: ./notification_center/src

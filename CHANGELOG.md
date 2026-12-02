@@ -11,6 +11,7 @@ All notable changes to this project will be documented in this file.
 - Security: public sign-up forms can be protected with a captcha, Cloudflare Turnstile, in **Settings** → **Security** → **Captcha**. Most visitors have nothing to do. Blog pages are protected with no theme change. Before turning it on, add the tag shown there to your sign-up forms on other sites. A confirmation email is now resent to the same address at most once every 10 minutes, a list named twice in one sign-up counts once, and blog themes created from the default one have a hidden field that turns bots away.
 - The SMTP bridge keeps a client signed in when it greets again with `EHLO` after authenticating.
 - The notification center is now available in Czech and Slovak, and Slovak can be added to a workspace's languages (#708).
+- Each instance now publishes the OpenAPI document of the API it runs at `<API_ENDPOINT>/api/openapi.json`, with its own version and address, so client generators and API tools can read it from the instance (#724).
 
 ### Security
 
