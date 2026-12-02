@@ -99,6 +99,7 @@ msgstr "(Standard)"
 #: src/components/web_analytics/explore/ExploreSummary.tsx:73
 #: src/components/web_analytics/explore/ExploreTable.tsx:63
 #: src/components/web_analytics/tabs/ExploreTab.tsx:300
+#: src/mobile/webAnalytics/TopTable.tsx:27
 msgid "(empty)"
 msgstr "(leer)"
 
@@ -528,6 +529,16 @@ msgstr "{0} gilt nicht für diese Bedingung"
 #~ msgid "{0} emails successfully delivered (hidden from chart)"
 #~ msgstr "{0} E-Mails erfolgreich zugestellt (im Diagramm ausgeblendet)"
 
+#. placeholder {0}: int(stats.visits)
+#: src/mobile/automations/automationSteps.ts:122
+msgid "{0} entered"
+msgstr "{0} eingetreten"
+
+#. placeholder {0}: int(stats.failed_journeys)
+#: src/mobile/automations/automationSteps.ts:119
+msgid "{0} failed"
+msgstr "{0} fehlgeschlagen"
+
 #. placeholder {0}: dayjs(dateString).format('lll')
 #. placeholder {1}: currentWorkspace?.settings.timezone || 'UTC'
 #: src/components/webhooks/InboundWebhookEventsTab.tsx:339
@@ -538,6 +549,11 @@ msgstr "{0} gilt nicht für diese Bedingung"
 #: src/components/settings/audit_logs/AuditLogTable.tsx:176
 #~ msgid "{0} in {timezone}"
 #~ msgstr "{0} in {timezone}"
+
+#. placeholder {0}: int(totalQuery.data.total_contacts)
+#: src/mobile/pages/MobileContactsPage.tsx:112
+msgid "{0} in total"
+msgstr "{0} insgesamt"
 
 #. placeholder {0}: watched.reading_time_minutes
 #: src/components/blog/PostDrawer.tsx:1005
@@ -709,6 +725,10 @@ msgstr "{action} genau {count}-mal"
 #: src/components/broadcasts/compose/AudienceCard.tsx:38
 msgid "{active, plural, one {# active} other {# active}}"
 msgstr "{active, plural, one {# aktiv} other {# aktiv}}"
+
+#: src/mobile/pages/MobileAutomationsPage.tsx:205
+msgid "{active} in progress · {stepsText}"
+msgstr "{active} laufend · {stepsText}"
 
 #: src/components/settings/WorkspaceMembers.tsx:116
 msgid "{active} of {total} permissions granted"
@@ -949,6 +969,10 @@ msgstr "{count} Öffnungen von {recipients} Empfängern"
 msgid "{count} opens out of {tracked} tracked recipients ({recipients} sent)"
 msgstr "{count} Öffnungen von {tracked} erfassten Empfängern ({recipients} gesendet)"
 
+#: src/mobile/transactional/MobileTransactionalDetail.tsx:177
+msgid "{day}: {sends} sends"
+msgstr "{day}: {sends} Versände"
+
 #. placeholder {0}: points(change.points)
 #. placeholder {1}: points(change.points)
 #: src/pages/TransactionalNotificationsPage.tsx:287
@@ -1140,6 +1164,10 @@ msgstr "{field} beginnt mit {value}"
 msgid "{filled} of {total} filled"
 msgstr "{filled} von {total} ausgefüllt"
 
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:105
+msgid "{filterCount, plural, one {# filter from the link} other {# filters from the link}}"
+msgstr "{filterCount, plural, one {# Filter aus dem Link} other {# Filter aus dem Link}}"
+
 #: src/components/contacts/sheet/ContactMessagesTab.tsx:294
 msgid "{full} ({timezone})"
 msgstr "{full} ({timezone})"
@@ -1246,9 +1274,21 @@ msgstr "{LAST_SENT_DAYS, plural, one {Kein erfolgreicher Versand am letzten # Ta
 msgid "{leafCount, plural, one {# condition} other {# conditions}}"
 msgstr "{leafCount, plural, one {# Bedingung} other {# Bedingungen}}"
 
+#: src/mobile/pages/MobileLogsPage.tsx:271
+msgid "{linkFilters, plural, one {# filter from the link} other {# filters from the link}}"
+msgstr "{linkFilters, plural, one {# Filter aus dem Link} other {# Filter aus dem Link}}"
+
 #: src/pages/WebAnalyticsLivePage.tsx:137
 msgid "{liveSessions} live now"
 msgstr "{liveSessions} jetzt live"
+
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:99
+msgid "{liveText} live"
+msgstr "{liveText} live"
+
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:75
+msgid "{liveText} live now"
+msgstr "{liveText} jetzt live"
 
 #: src/components/contacts/csv-import/ColumnsStep.tsx:243
 msgid "{mapped, plural, one {# column mapped} other {# columns mapped}}"
@@ -1459,6 +1499,10 @@ msgstr "{providerName} · Standard-Absender {email}"
 msgid "{providerName} has no default sender"
 msgstr "{providerName} hat keinen Standard-Absender"
 
+#: src/mobile/automations/automationSteps.ts:144
+msgid "{reached} reached · {completed} completed"
+msgstr "{reached} erreicht · {completed} abgeschlossen"
+
 #: src/components/blog/PostDrawer.tsx:1082
 msgid "{readingTime} min read"
 msgstr "{readingTime} Min. Lesezeit"
@@ -1526,6 +1570,10 @@ msgstr "{senderId} (gelöscht)"
 msgid "{sent} of {total} sent"
 msgstr "{sent} von {total} gesendet"
 
+#: src/mobile/automations/automationSteps.ts:128
+msgid "{sent} sent · Open rate {opens} · Click rate {clicks}"
+msgstr "{sent} gesendet · Öffnungsrate {opens} · Klickrate {clicks}"
+
 #: src/components/email_builder/ui/fields/SettingsSections.tsx:76
 msgid "{setCount} set"
 msgstr "{setCount} festgelegt"
@@ -1544,6 +1592,7 @@ msgstr "{share} % erfasst"
 msgid "{shown, plural, one {{0} entry} other {{1} entries}}"
 msgstr "{shown, plural, one {{0} Eintrag} other {{1} Einträge}}"
 
+#: src/mobile/pages/MobileContactsPage.tsx:180
 #: src/pages/ContactsPage.tsx:509
 msgid "{shown, plural, one {# contact} other {# contacts}}"
 msgstr "{shown, plural, one {# Kontakt} other {# Kontakte}}"
@@ -1552,6 +1601,7 @@ msgstr "{shown, plural, one {# Kontakt} other {# Kontakte}}"
 msgid "{shown, plural, one {# message} other {# messages}}"
 msgstr "{shown, plural, one {# Nachricht} other {# Nachrichten}}"
 
+#: src/mobile/pages/MobileContactsPage.tsx:180
 #: src/pages/ContactsPage.tsx:512
 msgid "{shown, plural, one {#+ contact} other {#+ contacts}}"
 msgstr "{shown, plural, one {#+ Kontakt} other {#+ Kontakte}}"
@@ -1563,6 +1613,10 @@ msgstr "{shown} von {total} Vorlagen"
 #: src/components/broadcasts/detail/BroadcastRecipients.tsx:238
 msgid "{shownTotal, plural, one {Showing # recipient} other {Showing # recipients}}"
 msgstr "{shownTotal, plural, one {# Empfänger angezeigt} other {# Empfänger angezeigt}}"
+
+#: src/mobile/pages/MobileAutomationsPage.tsx:202
+msgid "{steps, plural, one {# step} other {# steps}}"
+msgstr "{steps, plural, one {# Schritt} other {# Schritte}}"
 
 #: src/components/segment/segmentSummary.ts:184
 msgid "{subject}: {aggregate} = {value}"
@@ -1673,6 +1727,10 @@ msgstr "{value} PP"
 #: src/components/layout/format.ts:48
 msgid "{value} pts"
 msgstr "{value} PP"
+
+#: src/mobile/automations/automationSteps.ts:133
+msgid "{waiting} waiting · {passed} passed"
+msgstr "{waiting} wartend · {passed} weiter"
 
 #: src/components/transactional/NotificationChecks.tsx:234
 msgid "{warnings, plural, one {# missing} other {# missing}}"
@@ -1961,7 +2019,9 @@ msgid "30 d"
 msgstr "30 T"
 
 #: src/components/logs/MessagesTab.tsx:139
+#: src/mobile/automations/MobileAutomationDetail.tsx:48
 #: src/mobile/pages/MobileDashboardPage.tsx:92
+#: src/mobile/pages/MobileTransactionalPage.tsx:59
 msgid "30 days"
 msgstr "30 Tage"
 
@@ -1998,6 +2058,10 @@ msgstr "587 für STARTTLS, 465 für TLS ab dem ersten Byte, 25 unverschlüsselt"
 msgid "6-digit code"
 msgstr "6-stelliger Code"
 
+#: src/mobile/pages/MobileTransactionalPage.tsx:60
+msgid "60 days"
+msgstr "60 Tage"
+
 #: src/components/email_builder/ui/fields/FontFields.tsx:148
 msgid "600 - Semi Bold"
 msgstr "600 - Halbfett"
@@ -2015,7 +2079,9 @@ msgstr "7 T"
 
 #: src/components/logs/MessagesTab.tsx:138
 #: src/components/settings/WebhookDetail.tsx:528
+#: src/mobile/automations/MobileAutomationDetail.tsx:48
 #: src/mobile/pages/MobileDashboardPage.tsx:91
+#: src/mobile/pages/MobileTransactionalPage.tsx:58
 msgid "7 days"
 msgstr "7 Tage"
 
@@ -2629,6 +2695,7 @@ msgstr "Aktive Filter"
 #: src/components/segment/form_leaf.tsx:489
 #: src/components/segment/input.tsx:66
 #: src/components/segment/table_tag.tsx:30
+#: src/mobile/contacts/MobileContactSheet.tsx:213
 msgid "Activity"
 msgstr "Aktivität"
 
@@ -2944,6 +3011,10 @@ msgstr "Fügen Sie den Server unten in <0>.cursor/mcp.json</0> Ihres Projekts ei
 #: src/components/settings/SignupProtectionSettings.tsx:245
 msgid "Add this tag to every page with a sign-up form that posts to {brand}:"
 msgstr "Fügen Sie dieses Tag jeder Seite hinzu, deren Anmeldeformular an {brand} sendet:"
+
+#: src/mobile/automations/automationSteps.ts:85
+msgid "Add to {list}"
+msgstr "Zu {list} hinzufügen"
 
 #: src/components/automations/nodeTypes.ts:30
 #: src/components/contacts/BulkActionsBar.tsx:88
@@ -3262,6 +3333,8 @@ msgstr "allen"
 #: src/components/templates/TemplateStartModal.tsx:159
 #: src/components/web_analytics/tabs/AnnotationsTab.tsx:122
 #: src/components/web_analytics/tabs/FiltersTab.tsx:170
+#: src/mobile/pages/MobileAutomationsPage.tsx:178
+#: src/mobile/pages/MobileLogsPage.tsx:165
 #: src/pages/AutomationsPage.tsx:137
 #: src/pages/TemplatesPage.tsx:154
 msgid "All"
@@ -3366,6 +3439,7 @@ msgstr "Alles erledigt"
 #: src/components/automations/stats/StatsControl.tsx:44
 #: src/components/logs/periodLabels.ts:15
 #: src/components/web_analytics/usePeriodLabels.ts:25
+#: src/mobile/automations/MobileAutomationDetail.tsx:48
 msgid "All time"
 msgstr "Gesamter Zeitraum"
 
@@ -3733,6 +3807,10 @@ msgstr "API- und Geheimschlüssel"
 #: src/components/transactional/ApiCallPanel.tsx:46
 msgid "API call"
 msgstr "API-Aufruf"
+
+#: src/mobile/transactional/MobileTransactionalDetail.tsx:84
+msgid "API code samples, preview and editing are on a computer."
+msgstr "API-Codebeispiele, Vorschau und Bearbeitung gibt es am Computer."
 
 #: src/components/transactional/ApiCommandDrawer.tsx:202
 #: src/components/transactional/TransactionalTable.tsx:337
@@ -4461,6 +4539,7 @@ msgid "Automation name"
 msgstr "Name der Automatisierung"
 
 #: src/components/automations/AutomationEditor.tsx:90
+#: src/mobile/pages/MobileAutomationsPage.tsx:94
 msgid "Automation not found"
 msgstr "Automatisierung nicht gefunden"
 
@@ -4487,11 +4566,18 @@ msgstr "Automatisierung erfolgreich aktualisiert"
 #: src/components/settings/permissionLabels.ts:15
 #: src/components/templates/DeleteTemplateModal.tsx:43
 #: src/layouts/app-shell/menuItems.ts:241
+#: src/mobile/automations/MobileAutomationDetail.tsx:53
 #: src/mobile/MobileShell.tsx:150
+#: src/mobile/pages/MobileAutomationsPage.tsx:59
+#: src/mobile/pages/MobileAutomationsPage.tsx:155
 #: src/pages/AutomationsPage.tsx:202
 #: src/services/api/errors.ts:107
 msgid "Automations"
 msgstr "Automatisierungen"
+
+#: src/mobile/pages/MobileAutomationsPage.tsx:124
+msgid "Automations are built on a computer"
+msgstr "Automatisierungen werden am Computer erstellt"
 
 #: src/services/api/permissions.ts:766
 msgid "Automations write is an indirect contact read that Contacts read cannot restrain: a webhook node sends the complete contact record to any URL the automation names, and nothing checks permissions while an automation runs. The same nodes add contacts to and remove them from lists, and send email, so this switch changes list membership and sends mail with no Lists or Transactional grant at all. Automations read returns a webhook node's full configuration, including the bearer secret saved on it."
@@ -4598,6 +4684,7 @@ msgid "Back to {workspaceName}"
 msgstr "Zurück zu {workspaceName}"
 
 #: src/components/automations/AutomationEditor.tsx:95
+#: src/mobile/pages/MobileAutomationsPage.tsx:94
 msgid "Back to automations"
 msgstr "Zurück zu den Automatisierungen"
 
@@ -4606,6 +4693,10 @@ msgstr "Zurück zu den Automatisierungen"
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:105
 msgid "Back to broadcasts"
 msgstr "Zurück zu den Kampagnen"
+
+#: src/mobile/contacts/MobileContactSheet.tsx:75
+msgid "Back to contacts"
+msgstr "Zurück zu den Kontakten"
 
 #: src/components/broadcasts/BroadcastsTable.tsx:206
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:384
@@ -4616,6 +4707,10 @@ msgstr "Zurück zum Entwurf"
 #: src/components/broadcasts/useBroadcastActions.tsx:177
 msgid "Back to draft?"
 msgstr "Zurück zum Entwurf?"
+
+#: src/mobile/logs/MobileMessageDetail.tsx:58
+msgid "Back to messages"
+msgstr "Zurück zu den Nachrichten"
 
 #: src/pages/AccountSecurityPage.tsx:40
 #~ msgid "Back to Notifuse"
@@ -4634,6 +4729,7 @@ msgid "Back to the settings"
 msgstr "Zurück zu den Einstellungen"
 
 #: src/components/transactional/TransactionalDetail.tsx:106
+#: src/mobile/transactional/MobileTransactionalDetail.tsx:54
 msgid "Back to Transactional"
 msgstr "Zurück zu Transaktional"
 
@@ -5201,6 +5297,7 @@ msgstr "Rückläufer-Diagnose"
 #: src/components/web_analytics/FilterBuilder.tsx:101
 #: src/components/web_analytics/tabs/DashboardTab.tsx:33
 #: src/components/web_analytics/web-analytics-ai-tools.ts:1116
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:131
 msgid "Bounce Rate"
 msgstr "Absprungrate"
 
@@ -5251,6 +5348,8 @@ msgstr "Rückläufer-Typ"
 #: src/components/transactional/RecentSends.tsx:40
 #: src/components/transactional/SendsPerDayChart.tsx:50
 #: src/components/transactional/TransactionalDetail.tsx:219
+#: src/mobile/logs/MobileMessageDetail.tsx:115
+#: src/mobile/pages/MobileLogsPage.tsx:169
 #: src/pages/TransactionalNotificationsPage.tsx:306
 #: src/pages/TransactionalNotificationsPage.tsx:312
 msgid "Bounced"
@@ -5716,6 +5815,7 @@ msgstr "Kampagne"
 
 #: src/components/web_analytics/goals/GoalDashboardDrawer.tsx:268
 #: src/components/web_analytics/tabs/DashboardTab.tsx:229
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:87
 #: src/pages/WebAnalyticsLivePage.tsx:199
 #: src/pages/WebAnalyticsLivePage.tsx:206
 msgid "Campaigns"
@@ -6224,6 +6324,7 @@ msgstr "Kanalgruppen"
 #: src/components/web_analytics/explore/ExploreTemplates.tsx:55
 #: src/components/web_analytics/goals/GoalDashboardDrawer.tsx:253
 #: src/components/web_analytics/tabs/DashboardTab.tsx:211
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:84
 #: src/pages/WebAnalyticsLivePage.tsx:216
 #: src/pages/WebAnalyticsLivePage.tsx:223
 msgid "Channels"
@@ -6464,6 +6565,10 @@ msgstr "Feld leeren"
 #: src/components/logs/MessagesTab.tsx:807
 #: src/components/logs/OutgoingWebhooksTab.tsx:240
 #: src/mobile/pages/MobileBroadcastsPage.tsx:245
+#: src/mobile/pages/MobileContactsPage.tsx:167
+#: src/mobile/pages/MobileLogsPage.tsx:201
+#: src/mobile/pages/MobileLogsPage.tsx:272
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:106
 #: src/pages/AutomationsPage.tsx:262
 #: src/pages/BroadcastsPage.tsx:327
 #: src/pages/ContactsPage.tsx:526
@@ -6523,6 +6628,7 @@ msgstr "Klickrate"
 #: src/components/broadcasts/detail/LinkStatsPanel.tsx:150
 #: src/components/contacts/sheet/ContactKpis.tsx:49
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:249
+#: src/mobile/transactional/MobileTransactionalDetail.tsx:132
 #: src/pages/TransactionalNotificationsPage.tsx:295
 msgid "Click rate"
 msgstr "Klickrate"
@@ -6574,6 +6680,9 @@ msgstr "Klicken Sie auf Fortsetzen, um die Verarbeitung fortzusetzen."
 #: src/components/messages/MessageHistoryTable.tsx:360
 #: src/components/transactional/RecentSends.tsx:42
 #: src/components/transactional/TransactionalDetail.tsx:218
+#: src/mobile/contacts/MobileContactSheet.tsx:125
+#: src/mobile/logs/MobileMessageDetail.tsx:118
+#: src/mobile/pages/MobileLogsPage.tsx:168
 msgid "Clicked"
 msgstr "Geklickt"
 
@@ -6832,6 +6941,10 @@ msgstr "{label} einklappen"
 #: src/layouts/app-shell/AppSidebar.tsx:148
 #~ msgid "Collapse sidebar"
 #~ msgstr "Seitenleiste einklappen"
+
+#: src/mobile/webAnalytics/MobileInstallGate.tsx:27
+msgid "Collection is off for this workspace. Turn it back on from a computer."
+msgstr "Die Erfassung ist für diesen Workspace ausgeschaltet. Schalten Sie sie am Computer wieder ein."
 
 #: src/components/blog_editor/menus/block-actions/BlockColorPopover.tsx:97
 #: src/components/email_builder/ui/fields/BackgroundFields.tsx:183
@@ -7481,6 +7594,7 @@ msgid "Contact is not subscribed to this list"
 msgstr "Kontakt ist nicht für diese Liste angemeldet"
 
 #: src/components/contacts/sheet/ContactDetailsBody.tsx:172
+#: src/mobile/contacts/MobileContactSheet.tsx:72
 msgid "Contact not found"
 msgstr "Kontakt nicht gefunden"
 
@@ -7533,7 +7647,10 @@ msgstr "Kontakt erfolgreich aktualisiert"
 #: src/components/settings/permissionLabels.ts:7
 #: src/components/settings/WebAnalyticsSettings.tsx:333
 #: src/layouts/app-shell/menuItems.ts:239
+#: src/mobile/contacts/MobileContactSheet.tsx:48
 #: src/mobile/MobileShell.tsx:147
+#: src/mobile/pages/MobileContactsPage.tsx:110
+#: src/mobile/pages/MobileContactsPage.tsx:120
 #: src/pages/ContactsPage.tsx:601
 #: src/services/api/errors.ts:99
 msgid "Contacts"
@@ -7542,6 +7659,10 @@ msgstr "Kontakte"
 #: src/components/contacts/csv-import/ColumnsStep.tsx:251
 msgid "Contacts already in the workspace are matched by email and updated"
 msgstr "Kontakte, die bereits im Workspace sind, werden per E-Mail erkannt und aktualisiert"
+
+#: src/mobile/pages/MobileContactsPage.tsx:174
+msgid "Contacts appear here once they are added"
+msgstr "Kontakte erscheinen hier, sobald sie hinzugefügt wurden"
 
 #: src/components/lists/ListDrawer.tsx:508
 msgid "Contacts can subscribe or unsubscribe from the notification center."
@@ -7934,6 +8055,10 @@ msgstr "Weitere Beiträge konnten nicht geladen werden"
 msgid "Couldn't load stats"
 msgstr "Statistiken konnten nicht geladen werden"
 
+#: src/mobile/contacts/MobileContactSheet.tsx:222
+msgid "Couldn't load the activity"
+msgstr "Die Aktivität konnte nicht geladen werden"
+
 #: src/components/logs/AuditLogTab.tsx:565
 msgid "Couldn't load the audit log"
 msgstr "Das Audit-Log konnte nicht geladen werden"
@@ -7942,6 +8067,7 @@ msgstr "Das Audit-Log konnte nicht geladen werden"
 msgid "Couldn't load the automation"
 msgstr "Die Automatisierung konnte nicht geladen werden"
 
+#: src/mobile/pages/MobileAutomationsPage.tsx:118
 #: src/pages/AutomationsPage.tsx:207
 msgid "Couldn't load the automations"
 msgstr "Die Automatisierungen konnten nicht geladen werden"
@@ -7954,6 +8080,10 @@ msgstr "Die Kampagnen konnten nicht geladen werden"
 #: src/components/settings/MCPSettings.tsx:289
 msgid "Couldn't load the connections."
 msgstr "Die Verbindungen konnten nicht geladen werden."
+
+#: src/mobile/pages/MobileContactsPage.tsx:160
+msgid "Couldn't load the contacts"
+msgstr "Die Kontakte konnten nicht geladen werden"
 
 #: src/components/logs/OutgoingWebhooksTab.tsx:228
 msgid "Couldn't load the deliveries"
@@ -7980,9 +8110,11 @@ msgid "Couldn't load the message"
 msgstr "Die Nachricht konnte nicht geladen werden"
 
 #: src/components/logs/MessagesTab.tsx:796
+#: src/mobile/pages/MobileLogsPage.tsx:194
 msgid "Couldn't load the messages"
 msgstr "Die Nachrichten konnten nicht geladen werden"
 
+#: src/mobile/pages/MobileTransactionalPage.tsx:149
 #: src/pages/TransactionalNotificationsPage.tsx:187
 msgid "Couldn't load the notifications"
 msgstr "Die Benachrichtigungen konnten nicht geladen werden"
@@ -7995,6 +8127,10 @@ msgstr "Die Beiträge konnten nicht geladen werden"
 #: src/components/broadcasts/detail/BroadcastRecipients.tsx:326
 msgid "Couldn't load the recipients"
 msgstr "Die Empfänger konnten nicht geladen werden"
+
+#: src/mobile/transactional/MobileTransactionalDetail.tsx:138
+msgid "Couldn't load the sends per day"
+msgstr "Die Versände pro Tag konnten nicht geladen werden"
 
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:385
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:201
@@ -8024,6 +8160,10 @@ msgstr "Die Webhook-Ereignisse konnten nicht geladen werden"
 msgid "Couldn't load the webhooks"
 msgstr "Die Webhooks konnten nicht geladen werden"
 
+#: src/mobile/pages/MobileAutomationsPage.tsx:88
+msgid "Couldn't load this automation"
+msgstr "Diese Automatisierung konnte nicht geladen werden"
+
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:95
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:126
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:97
@@ -8034,6 +8174,18 @@ msgstr "Diese Kampagne konnte nicht geladen werden"
 msgid "Couldn't load this connection request"
 msgstr "Diese Verbindungsanfrage konnte nicht geladen werden"
 
+#: src/mobile/contacts/MobileContactSheet.tsx:72
+msgid "Couldn't load this contact"
+msgstr "Dieser Kontakt konnte nicht geladen werden"
+
+#: src/mobile/logs/MobileMessageDetail.tsx:55
+msgid "Couldn't load this message"
+msgstr "Diese Nachricht konnte nicht geladen werden"
+
+#: src/mobile/transactional/MobileTransactionalDetail.tsx:51
+msgid "Couldn't load this notification"
+msgstr "Diese Benachrichtigung konnte nicht geladen werden"
+
 #: src/pages/TemplatesPage.tsx:210
 msgid "Couldn't load this template"
 msgstr "Diese Vorlage konnte nicht geladen werden"
@@ -8041,6 +8193,10 @@ msgstr "Diese Vorlage konnte nicht geladen werden"
 #: src/components/settings/WebhookDetail.tsx:429
 msgid "Couldn't load this webhook"
 msgstr "Dieser Webhook konnte nicht geladen werden"
+
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:153
+msgid "Couldn't load web analytics"
+msgstr "Die Web-Analyse konnte nicht geladen werden"
 
 #: src/components/broadcasts/detail/TemplatePreviewFrame.tsx:52
 msgid "Couldn't render the preview"
@@ -8104,6 +8260,7 @@ msgstr "Wird gezählt…"
 #: src/components/web_analytics/AutomatedTrafficWidget.tsx:82
 #: src/components/web_analytics/goals/GoalDashboardDrawer.tsx:296
 #: src/components/web_analytics/tabs/DashboardTab.tsx:249
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:113
 msgid "Countries"
 msgstr "Länder"
 
@@ -8477,6 +8634,8 @@ msgstr "Erstellen Sie Ihre erste Vorlage, um loszulegen"
 #: src/components/settings/WebhookDetail.tsx:505
 #: src/components/settings/WorkspaceMembers.tsx:321
 #: src/components/transactional/TransactionalDetail.tsx:431
+#: src/mobile/contacts/MobileContactSheet.tsx:154
+#: src/mobile/logs/MobileMessageDetail.tsx:112
 msgid "Created"
 msgstr "Erstellt"
 
@@ -9849,6 +10008,10 @@ msgstr "Wenn Sie diesen Webhook löschen, funktioniert der Zap, der ihn erstellt
 #: src/components/transactional/TransactionalDetail.tsx:216
 #: src/components/transactional/TransactionalTable.tsx:196
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:247
+#: src/mobile/logs/MobileMessageDetail.tsx:114
+#: src/mobile/pages/MobileLogsPage.tsx:166
+#: src/mobile/pages/MobileTransactionalPage.tsx:203
+#: src/mobile/transactional/MobileTransactionalDetail.tsx:130
 #: src/pages/TransactionalNotificationsPage.tsx:278
 #: src/pages/TransactionalNotificationsPage.tsx:284
 msgid "Delivered"
@@ -9955,6 +10118,7 @@ msgstr "Detail"
 
 #: src/components/blog/PostDrawer.tsx:850
 #: src/components/web_analytics/filters/FilterFormDrawer.tsx:198
+#: src/mobile/logs/MobileMessageDetail.tsx:169
 msgid "Details"
 msgstr "Details"
 
@@ -9990,6 +10154,8 @@ msgstr "Gerätekategorie des Besuchs"
 #: src/components/web_analytics/goals/GoalDashboardDrawer.tsx:290
 #: src/components/web_analytics/tabs/DashboardTab.tsx:270
 #: src/components/web_analytics/tabs/DashboardTab.tsx:274
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:85
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:114
 #: src/pages/WebAnalyticsLivePage.tsx:190
 #: src/pages/WebAnalyticsLivePage.tsx:195
 msgid "Devices"
@@ -10114,6 +10280,10 @@ msgstr "Trennen"
 #: src/components/logs/auditPhrases.ts:71
 msgid "Disconnected the application <0>{target}</0>"
 msgstr "Hat die Verbindung der Anwendung <0>{target}</0> getrennt"
+
+#: src/mobile/webAnalytics/MobileInstallGate.tsx:58
+msgid "Dismiss"
+msgstr "Ausblenden"
 
 #: src/components/contacts/visits/webVisitSource.ts:37
 msgid "Display"
@@ -10398,6 +10568,7 @@ msgstr "Fehlgeschlagene Zeilen herunterladen"
 #: src/components/blog/ThemeEditorDrawer.tsx:483
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:156
 #: src/components/templates/templateUsage.ts:83
+#: src/mobile/automations/automationSteps.ts:24
 msgid "Draft"
 msgstr "Entwurf"
 
@@ -10415,6 +10586,7 @@ msgid "Draft templates and broadcasts, update contacts and list subscriptions."
 msgstr "Vorlagen und Kampagnen entwerfen, Kontakte und Listenabonnements aktualisieren."
 
 #: src/components/blog/PostsTable.tsx:435
+#: src/mobile/pages/MobileAutomationsPage.tsx:181
 #: src/mobile/pages/MobileBroadcastsPage.tsx:119
 #: src/pages/AutomationsPage.tsx:140
 #: src/pages/BroadcastsPage.tsx:186
@@ -11896,6 +12068,11 @@ msgstr "gleich"
 msgid "equals"
 msgstr "ist gleich"
 
+#: src/mobile/logs/MobileMessageDetail.tsx:69
+#: src/mobile/pages/MobileLogsPage.tsx:297
+msgid "Erased contact"
+msgstr "Gelöschter Kontakt"
+
 #: src/components/web_analytics/explore/BreakdownTableCard.tsx:47
 msgid "error"
 msgstr "Fehler"
@@ -12042,6 +12219,7 @@ msgstr "Ereignistypen"
 #: src/components/messages/MessageHistoryTable.tsx:319
 #: src/components/settings/WebhookDetail.tsx:481
 #: src/components/settings/WebhooksSettings.tsx:328
+#: src/mobile/logs/MobileMessageDetail.tsx:129
 msgid "Events"
 msgstr "Ereignisse"
 
@@ -12273,6 +12451,10 @@ msgstr "Läuft ab:"
 msgid "Explore"
 msgstr "Erkunden"
 
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:116
+msgid "Explore, goals, filters and annotations are on a computer."
+msgstr "Erkunden, Ziele, Filter und Anmerkungen gibt es am Computer."
+
 #: src/components/contacts/ContactsViewHeader.tsx:91
 #: src/components/contacts/ExportContactsModal.tsx:367
 #: src/components/email_builder/MjmlCodeEditor.tsx:646
@@ -12346,6 +12528,7 @@ msgstr "Alle Kontakte werden exportiert"
 #: src/components/messages/MessageHistoryTable.tsx:180
 #: src/components/segment/segmentLabels.ts:18
 #: src/components/transactional/RecentSends.tsx:118
+#: src/mobile/logs/MobileMessageDetail.tsx:166
 msgid "External ID"
 msgstr "Externe ID"
 
@@ -12389,6 +12572,9 @@ msgstr "Sehr hoch"
 #: src/components/transactional/SendsPerDayChart.tsx:51
 #: src/components/transactional/TransactionalDetail.tsx:220
 #: src/components/web_analytics/lib/backfill.ts:32
+#: src/mobile/logs/MobileMessageDetail.tsx:113
+#: src/mobile/pages/MobileLogsPage.tsx:170
+#: src/mobile/pages/MobileTransactionalPage.tsx:205
 #: src/pages/TransactionalNotificationsPage.tsx:298
 msgid "Failed"
 msgstr "Fehlgeschlagen"
@@ -13242,6 +13428,8 @@ msgstr "Gefiltert nach"
 #: src/components/segment/form_leaf.tsx:634
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:348
 #: src/layouts/app-shell/menuItems.ts:237
+#: src/mobile/pages/MobileLogsPage.tsx:270
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:104
 #: src/pages/WebAnalyticsPage.tsx:99
 msgid "Filters"
 msgstr "Filter"
@@ -14377,6 +14565,7 @@ msgid "Historical sessions and goals were written with a different rule set."
 msgstr "Historische Sitzungen und Ziele wurden mit einem anderen Regelsatz geschrieben."
 
 #: src/components/broadcasts/detail/BroadcastAside.tsx:282
+#: src/mobile/logs/MobileMessageDetail.tsx:90
 msgid "History"
 msgstr "Verlauf"
 
@@ -14631,6 +14820,7 @@ msgstr "Symbole"
 #: src/components/lists/ListDrawer.tsx:446
 #: src/components/lists/ListDrawer.tsx:479
 #: src/components/messages/MessageHistoryTable.tsx:281
+#: src/mobile/logs/MobileMessageDetail.tsx:165
 msgid "ID"
 msgstr "ID"
 
@@ -15275,6 +15465,10 @@ msgstr "Lizenzschlüssel installieren"
 msgid "Install licence key"
 msgstr "Lizenzschlüssel installieren"
 
+#: src/mobile/webAnalytics/MobileInstallGate.tsx:23
+msgid "Install the tracking script on your site from a computer, then come back here to see your visitors."
+msgstr "Installieren Sie das Tracking-Skript am Computer auf Ihrer Website und kommen Sie dann hierher zurück, um Ihre Besucher zu sehen."
+
 #: src/components/web_analytics/InstallOverlay.tsx:68
 msgid "Install the tracking snippet"
 msgstr "Das Tracking-Snippet installieren"
@@ -15854,6 +16048,9 @@ msgstr "Schlüssel kopiert"
 #~ msgstr "Schlüssel für {createdDomain} erstellt. Veröffentlichen Sie seinen DNS-Eintrag, damit das Signieren beginnt."
 
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:253
+#: src/mobile/contacts/MobileContactSheet.tsx:122
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:165
+#: src/mobile/transactional/MobileTransactionalDetail.tsx:128
 msgid "Key figures"
 msgstr "Kennzahlen"
 
@@ -16723,6 +16920,11 @@ msgstr "Liste aktualisiert"
 #~ msgid "List:"
 #~ msgstr "Liste:"
 
+#. placeholder {0}: listsQuery.data?.lists.find((list) => list.id === listId)?.name ?? listId
+#: src/mobile/pages/MobileContactsPage.tsx:143
+msgid "List: {0}"
+msgstr "Liste: {0}"
+
 #: src/components/contacts/contactColumns.ts:60
 #: src/components/contacts/ContactsRail.tsx:75
 #: src/components/contacts/ContactsTable.tsx:235
@@ -16731,6 +16933,7 @@ msgstr "Liste aktualisiert"
 #: src/components/logs/labels.ts:17
 #: src/components/settings/permissionLabels.ts:8
 #: src/components/templates/DeleteTemplateModal.tsx:44
+#: src/mobile/contacts/MobileContactSheet.tsx:176
 #: src/services/api/errors.ts:100
 msgid "Lists"
 msgstr "Listen"
@@ -16752,6 +16955,11 @@ msgstr "Schreibrecht für Listen gewährt auch das Schreiben von Kontakten. Wer 
 #: src/components/templates/templateUsage.ts:90
 #: src/components/web_analytics/LiveButton.tsx:48
 #: src/layouts/app-shell/menuItems.ts:234
+#: src/mobile/automations/automationSteps.ts:22
+#: src/mobile/pages/MobileAutomationsPage.tsx:179
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:38
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:52
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:99
 #: src/pages/AutomationsPage.tsx:138
 #: src/pages/WebAnalyticsLivePage.tsx:122
 msgid "Live"
@@ -16782,6 +16990,9 @@ msgstr "{PAGE_SIZE} weitere laden"
 #: src/components/logs/InboundWebhooksTab.tsx:348
 #: src/components/logs/MessagesTab.tsx:864
 #: src/components/logs/OutgoingWebhooksTab.tsx:294
+#: src/mobile/contacts/MobileContactSheet.tsx:250
+#: src/mobile/pages/MobileContactsPage.tsx:202
+#: src/mobile/pages/MobileLogsPage.tsx:229
 msgid "Load more"
 msgstr "Mehr laden"
 
@@ -16907,6 +17118,8 @@ msgstr "Abmelden"
 
 #: src/layouts/app-shell/menuItems.ts:247
 #: src/mobile/MobileShell.tsx:152
+#: src/mobile/pages/MobileLogsPage.tsx:92
+#: src/mobile/pages/MobileLogsPage.tsx:240
 #: src/pages/LogsPage.tsx:59
 msgid "Logs"
 msgstr "Protokolle"
@@ -17133,6 +17346,7 @@ msgstr "Hat eine E-Mail als Spam markiert"
 #: src/components/logs/MessageDetail.tsx:440
 #: src/components/logs/MessagesTab.tsx:705
 #: src/components/logs/MessagesTab.tsx:941
+#: src/mobile/logs/MobileMessageDetail.tsx:116
 msgid "Marked as spam"
 msgstr "Als Spam markiert"
 
@@ -17309,6 +17523,7 @@ msgstr "Median {0}"
 #: src/components/web_analytics/FilterBuilder.tsx:102
 #: src/components/web_analytics/tabs/DashboardTab.tsx:34
 #: src/components/web_analytics/web-analytics-ai-tools.ts:1117
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:132
 msgid "Median Scroll Depth"
 msgstr "Mediane Scrolltiefe"
 
@@ -17337,6 +17552,7 @@ msgstr "Mediane Zeit auf der Seite"
 #: src/components/web_analytics/explore/ExploreSummary.tsx:52
 #: src/components/web_analytics/tabs/DashboardTab.tsx:32
 #: src/components/web_analytics/web-analytics-ai-tools.ts:1115
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:130
 msgid "Median TimeScore"
 msgstr "Medianer TimeScore"
 
@@ -17408,6 +17624,7 @@ msgid "Message ID"
 msgstr "Nachrichten-ID"
 
 #: src/components/logs/MessageDetail.tsx:99
+#: src/mobile/logs/MobileMessageDetail.tsx:55
 msgid "Message not found"
 msgstr "Nachricht nicht gefunden"
 
@@ -17421,6 +17638,7 @@ msgstr "Nachrichtenstream"
 #~ msgstr "Message Stream"
 
 #: src/components/contacts/sheet/ContactDetailsBody.tsx:326
+#: src/mobile/logs/MobileMessageDetail.tsx:35
 #: src/pages/LogsPage.tsx:91
 msgid "Messages"
 msgstr "Nachrichten"
@@ -17929,6 +18147,10 @@ msgstr "Mitglieder dieser Segmente nie löschen"
 msgid "Never run"
 msgstr "Nie ausgeführt"
 
+#: src/mobile/pages/MobileAutomationsPage.tsx:205
+msgid "Never started"
+msgstr "Nie gestartet"
+
 #: src/components/email_builder/ui/SavedBlockCard.tsx:207
 #: src/components/segment/SegmentDrawer.tsx:274
 #: src/components/templates/TemplateDrawerBar.tsx:35
@@ -18187,6 +18409,7 @@ msgid "No activity of this kind"
 msgstr "Keine Aktivität dieser Art"
 
 #: src/components/contacts/sheet/ContactActivityFeed.tsx:94
+#: src/mobile/contacts/MobileContactSheet.tsx:230
 msgid "No activity yet"
 msgstr "Noch keine Aktivität"
 
@@ -18219,10 +18442,12 @@ msgstr "Noch keine Attributionsregeln. Erstellen Sie die erste, um Ihre Traffic-
 msgid "No audit entries yet"
 msgstr "Noch keine Audit-Einträge"
 
+#: src/mobile/pages/MobileAutomationsPage.tsx:129
 #: src/pages/AutomationsPage.tsx:261
 msgid "No automations match"
 msgstr "Keine passenden Automatisierungen"
 
+#: src/mobile/pages/MobileAutomationsPage.tsx:124
 #: src/pages/AutomationsPage.tsx:216
 msgid "No automations yet"
 msgstr "Noch keine Automatisierungen"
@@ -18255,6 +18480,7 @@ msgstr "Noch keine Kampagnen"
 
 #: src/components/web_analytics/goals/GoalDashboardDrawer.tsx:265
 #: src/components/web_analytics/tabs/DashboardTab.tsx:226
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:89
 #: src/pages/WebAnalyticsLivePage.tsx:202
 msgid "No campaign data"
 msgstr "Keine Kampagnendaten"
@@ -18273,6 +18499,7 @@ msgstr "Noch keine Kategorien"
 msgid "No changes to save"
 msgstr "Keine Änderungen zu speichern"
 
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:84
 #: src/pages/WebAnalyticsLivePage.tsx:219
 msgid "No channel data"
 msgstr "Keine Kanaldaten"
@@ -18281,6 +18508,7 @@ msgstr "Keine Kanaldaten"
 msgid "No chart data"
 msgstr "Keine Diagrammdaten"
 
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:82
 #: src/pages/WebAnalyticsLivePage.tsx:167
 msgid "No city data"
 msgstr "Keine Stadtdaten"
@@ -18319,6 +18547,14 @@ msgstr "Noch keine Kontakte"
 msgid "No contacts in this list yet"
 msgstr "Noch keine Kontakte in dieser Liste"
 
+#: src/mobile/pages/MobileContactsPage.tsx:171
+msgid "No contacts in this view"
+msgstr "Keine Kontakte in dieser Ansicht"
+
+#: src/mobile/pages/MobileContactsPage.tsx:167
+msgid "No contacts match"
+msgstr "Keine passenden Kontakte"
+
 #: src/components/contacts/ExportContactsModal.tsx:217
 msgid "No contacts match the current filters"
 msgstr "Keine Kontakte entsprechen den aktuellen Filtern"
@@ -18331,6 +18567,7 @@ msgstr "Keine Kontakte entsprechen diesem Segment"
 msgid "No contacts match your filters"
 msgstr "Keine Kontakte entsprechen Ihren Filtern"
 
+#: src/mobile/pages/MobileContactsPage.tsx:174
 #: src/pages/ContactsPage.tsx:549
 msgid "No contacts yet"
 msgstr "Noch keine Kontakte"
@@ -18343,6 +18580,7 @@ msgstr "Noch kein Inhalt"
 #: src/components/web_analytics/CountryMapView.tsx:166
 #: src/components/web_analytics/goals/GoalDashboardDrawer.tsx:298
 #: src/components/web_analytics/tabs/DashboardTab.tsx:251
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:113
 msgid "No country data"
 msgstr "Keine Länderdaten"
 
@@ -18390,6 +18628,8 @@ msgid "No delivery events"
 msgstr "Keine Zustellungsereignisse"
 
 #: src/components/web_analytics/goals/GoalDashboardDrawer.tsx:287
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:85
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:114
 #: src/pages/WebAnalyticsLivePage.tsx:193
 msgid "No device data"
 msgstr "Keine Gerätedaten"
@@ -18599,6 +18839,14 @@ msgstr "Diesem Kontakt wurde noch keine Nachricht gesendet"
 msgid "No messages found"
 msgstr "Keine Nachrichten gefunden"
 
+#: src/mobile/pages/MobileLogsPage.tsx:203
+msgid "No messages in this period"
+msgstr "Keine Nachrichten in diesem Zeitraum"
+
+#: src/mobile/pages/MobileLogsPage.tsx:201
+msgid "No messages match"
+msgstr "Keine passenden Nachrichten"
+
 #: src/components/logs/MessagesTab.tsx:810
 msgid "No messages sent yet"
 msgstr "Noch keine Nachrichten gesendet"
@@ -18620,6 +18868,7 @@ msgid "No model yet"
 msgstr "Noch kein Modell"
 
 #: src/components/blog/AuthorsField.tsx:137
+#: src/mobile/pages/MobileContactsPage.tsx:239
 msgid "No name"
 msgstr "Kein Name"
 
@@ -18664,6 +18913,8 @@ msgstr "Keine andere Regel schreibt diese Dimensionen"
 msgid "No page data"
 msgstr "Keine Seitendaten"
 
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:81
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:111
 #: src/pages/WebAnalyticsLivePage.tsx:153
 msgid "No pages"
 msgstr "Keine Seiten"
@@ -18712,6 +18963,7 @@ msgstr "Kein Empfänger erhält das Öffnungspixel oder getrackte Links; UTM-Par
 msgid "No recipients at this step yet"
 msgstr "Noch keine Empfänger in diesem Schritt"
 
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:83
 #: src/pages/WebAnalyticsLivePage.tsx:176
 msgid "No referrers"
 msgstr "Keine Verweisquellen"
@@ -18795,6 +19047,7 @@ msgid "No senders configured"
 msgstr "Keine Absender konfiguriert"
 
 #: src/components/transactional/SendsPerDayChart.tsx:170
+#: src/mobile/transactional/MobileTransactionalDetail.tsx:158
 msgid "No sends in this period"
 msgstr "Keine Versände in diesem Zeitraum"
 
@@ -18843,6 +19096,10 @@ msgstr "Noch keine SMTP-Integration"
 #: src/components/web_analytics/goals/GoalDashboardDrawer.tsx:245
 msgid "No source data"
 msgstr "Keine Quellendaten"
+
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:112
+msgid "No sources"
+msgstr "Keine Quellen"
 
 #: src/components/templates/TemplatePreviewDrawer.tsx:444
 msgid "No specific details provided."
@@ -18933,6 +19190,10 @@ msgstr "Kein Anbieter für Transaktions-E-Mails. Benachrichtigungen können erst
 msgid "No transactional notifications found"
 msgstr "Keine transaktionalen Benachrichtigungen gefunden"
 
+#: src/mobile/pages/MobileTransactionalPage.tsx:157
+msgid "No transactional notifications yet"
+msgstr "Noch keine transaktionalen Benachrichtigungen"
+
 #: src/components/transactional/NotificationChecks.tsx:162
 msgid "No transactional provider"
 msgstr "Kein transaktionaler Anbieter"
@@ -18952,6 +19213,14 @@ msgstr "Keine gültige Adresse in dieser Spalte."
 #: src/components/contacts/csv-import/ColumnsStep.tsx:153
 msgid "No values in the first rows"
 msgstr "Keine Werte in den ersten Zeilen"
+
+#: src/mobile/webAnalytics/MobileInstallGate.tsx:34
+msgid "No visits in the last 24 hours"
+msgstr "Keine Besuche in den letzten 24 Stunden"
+
+#: src/mobile/webAnalytics/MobileInstallGate.tsx:30
+msgid "No visits received yet"
+msgstr "Noch keine Besuche empfangen"
 
 #: src/components/contacts/visits/ContactWebVisits.tsx:247
 msgid "No visits recorded for this contact"
@@ -19143,6 +19412,10 @@ msgstr "ist nicht gleich"
 #: src/components/web_analytics/lib/filterLabels.ts:17
 msgid "not in"
 msgstr "nicht in"
+
+#: src/mobile/contacts/MobileContactSheet.tsx:179
+msgid "Not in any list"
+msgstr "In keiner Liste"
 
 #: src/components/automations/edges/edgeLabel.ts:16
 msgid "Not in list"
@@ -19341,12 +19614,17 @@ msgid "Notification name must be at most {TRANSACTIONAL_NAME_MAX_LENGTH} charact
 msgstr "Benachrichtigungsname darf höchstens {TRANSACTIONAL_NAME_MAX_LENGTH} Zeichen lang sein"
 
 #: src/components/transactional/TransactionalDetail.tsx:105
+#: src/mobile/transactional/MobileTransactionalDetail.tsx:51
 msgid "Notification not found"
 msgstr "Benachrichtigung nicht gefunden"
 
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:198
 msgid "Notification updated successfully"
 msgstr "Benachrichtigung erfolgreich aktualisiert"
+
+#: src/mobile/pages/MobileTransactionalPage.tsx:158
+msgid "Notifications are created on a computer"
+msgstr "Benachrichtigungen werden am Computer erstellt"
 
 #: src/components/settings/integrations/EmailRoles.tsx:51
 msgid "Notifications sent through the API, Zapier or Supabase"
@@ -19905,6 +20183,8 @@ msgstr "Öffnungsrate"
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:65
 #: src/components/contacts/sheet/ContactKpis.tsx:43
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:248
+#: src/mobile/pages/MobileTransactionalPage.tsx:206
+#: src/mobile/transactional/MobileTransactionalDetail.tsx:131
 #: src/pages/TransactionalNotificationsPage.tsx:294
 msgid "Open rate"
 msgstr "Öffnungsrate"
@@ -19938,6 +20218,7 @@ msgid "Open the audit log"
 msgstr "Audit-Log öffnen"
 
 #: src/mobile/MobileDesktopOnly.tsx:35
+#: src/mobile/webAnalytics/MobileInstallGate.tsx:88
 msgid "Open the full console"
 msgstr "Vollständige Konsole öffnen"
 
@@ -19981,6 +20262,9 @@ msgstr "Webhook-Einstellungen öffnen"
 #: src/components/messages/MessageHistoryTable.tsx:352
 #: src/components/transactional/RecentSends.tsx:43
 #: src/components/transactional/TransactionalDetail.tsx:217
+#: src/mobile/contacts/MobileContactSheet.tsx:124
+#: src/mobile/logs/MobileMessageDetail.tsx:117
+#: src/mobile/pages/MobileLogsPage.tsx:167
 msgid "Opened"
 msgstr "Geöffnet"
 
@@ -20621,6 +20905,8 @@ msgstr "Pausieren Sie zuerst die Automatisierung"
 #: src/components/contacts/BulkUpdateDrawer.tsx:184
 #: src/components/contacts/ContactsCsvUploadDrawer.tsx:187
 #: src/components/templates/templateUsage.ts:86
+#: src/mobile/automations/automationSteps.ts:23
+#: src/mobile/pages/MobileAutomationsPage.tsx:180
 #: src/pages/AutomationsPage.tsx:139
 msgid "Paused"
 msgstr "Pausiert"
@@ -20736,7 +21022,11 @@ msgstr "Pro Empfänger"
 
 #: src/components/automations/stats/StatsControl.tsx:38
 #: src/components/logs/PeriodChip.tsx:44
+#: src/mobile/automations/MobileAutomationDetail.tsx:63
 #: src/mobile/pages/MobileDashboardPage.tsx:102
+#: src/mobile/pages/MobileLogsPage.tsx:243
+#: src/mobile/pages/MobileTransactionalPage.tsx:64
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:78
 msgid "Period"
 msgstr "Zeitraum"
 
@@ -21636,6 +21926,7 @@ msgstr "Produktankündigung"
 #: src/components/contacts/sheet/ContactActivityTab.tsx:38
 #: src/components/contacts/sheet/ContactProfileFields.tsx:145
 #: src/components/contacts/sheet/describeActivity.tsx:230
+#: src/mobile/contacts/MobileContactSheet.tsx:158
 msgid "Profile"
 msgstr "Profil"
 
@@ -21666,6 +21957,7 @@ msgid "Protection"
 msgstr "Schutz"
 
 #: src/components/settings/AIAssistantSettings.tsx:112
+#: src/mobile/logs/MobileMessageDetail.tsx:164
 msgid "Provider"
 msgstr "Anbieter"
 
@@ -22155,6 +22447,7 @@ msgid "Rebuilt the segment <0>{target}</0>"
 msgstr "Hat das Segment <0>{target}</0> neu berechnet"
 
 #: src/components/logs/InboundWebhooksTab.tsx:389
+#: src/mobile/contacts/MobileContactSheet.tsx:123
 msgid "Received"
 msgstr "Empfangen"
 
@@ -22628,6 +22921,10 @@ msgstr "Filter {field} entfernen"
 #: src/components/contacts/ContactsFilters.tsx:218
 msgid "Remove filter Segments"
 msgstr "Filter Segmente entfernen"
+
+#: src/mobile/automations/automationSteps.ts:89
+msgid "Remove from {list}"
+msgstr "Aus {list} entfernen"
 
 #: src/components/automations/nodeTypes.ts:31
 #: src/components/contacts/BulkActionsBar.tsx:90
@@ -23253,7 +23550,17 @@ msgstr "Hat die fehlgeschlagenen Sendungen des Newsletters <0>{target}</0> erneu
 #: src/components/transactional/LoadError.tsx:22
 #: src/components/web_analytics/explore/BreakdownTableCard.tsx:66
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:105
+#: src/mobile/contacts/MobileContactSheet.tsx:76
+#: src/mobile/contacts/MobileContactSheet.tsx:225
+#: src/mobile/logs/MobileMessageDetail.tsx:59
+#: src/mobile/pages/MobileAutomationsPage.tsx:89
+#: src/mobile/pages/MobileAutomationsPage.tsx:119
 #: src/mobile/pages/MobileBroadcastsPage.tsx:164
+#: src/mobile/pages/MobileContactsPage.tsx:161
+#: src/mobile/pages/MobileLogsPage.tsx:195
+#: src/mobile/pages/MobileTransactionalPage.tsx:150
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:155
+#: src/mobile/transactional/MobileTransactionalDetail.tsx:55
 #: src/pages/AutomationsPage.tsx:208
 #: src/pages/BroadcastsPage.tsx:245
 #: src/pages/TemplatesPage.tsx:516
@@ -23963,6 +24270,10 @@ msgstr "Suchen"
 msgid "Search a model"
 msgstr "Galerie durchsuchen"
 
+#: src/mobile/pages/MobileLogsPage.tsx:256
+msgid "Search a recipient"
+msgstr "Empfänger suchen"
+
 #: src/components/blog/category/CategoryChecks.tsx:33
 #: src/components/blog/post/PostChecks.tsx:13
 #: src/components/blog/PostDrawer.tsx:1113
@@ -23972,6 +24283,10 @@ msgstr "Suche und Teilen"
 #: src/components/logs/LogsSearchBox.tsx:104
 msgid "Search by"
 msgstr "Suchen nach"
+
+#: src/mobile/pages/MobileContactsPage.tsx:213
+msgid "Search by email or name"
+msgstr "Nach E-Mail oder Name suchen"
 
 #: src/mobile/pages/MobileBroadcastsPage.tsx:193
 #: src/mobile/pages/MobileBroadcastsPage.tsx:194
@@ -24262,6 +24577,11 @@ msgstr "Segmentbaum in Konsole protokolliert!"
 #: src/pages/DebugSegmentPage.tsx:45
 msgid "Segment tree reset"
 msgstr "Segmentbaum zurückgesetzt"
+
+#. placeholder {0}: segmentsQuery.data?.segments.find((segment) => segment.id === segmentId)?.name ?? segmentId
+#: src/mobile/pages/MobileContactsPage.tsx:145
+msgid "Segment: {0}"
+msgstr "Segment: {0}"
 
 #: src/components/broadcasts/compose/AudienceCard.tsx:91
 #: src/components/broadcasts/detail/BroadcastAside.tsx:144
@@ -24953,12 +25273,18 @@ msgstr "Test-Webhook wird gesendet..."
 msgid "Sending through this integration is unaffected, and a tenant that already exists keeps being used. Switching isolation on needs a licence."
 msgstr "Der Versand über diese Integration ist nicht betroffen, und ein bereits vorhandener Mandant wird weiter verwendet. Zum Einschalten der Isolierung ist eine Lizenz nötig."
 
+#: src/mobile/pages/MobileTransactionalPage.tsx:202
+#: src/mobile/transactional/MobileTransactionalDetail.tsx:129
+msgid "Sends"
+msgstr "Versände"
+
 #: src/components/analytics/GetStartedChecklist.tsx:257
 msgid "Sends as {marketing}"
 msgstr "Absender: {marketing}"
 
 #: src/components/transactional/SendsPerDayChart.tsx:192
 #: src/components/transactional/SendsPerDayChart.tsx:223
+#: src/mobile/transactional/MobileTransactionalDetail.tsx:135
 msgid "Sends per day"
 msgstr "Versände pro Tag"
 
@@ -25196,6 +25522,8 @@ msgstr "Sitzung"
 #: src/components/web_analytics/tabs/DashboardTab.tsx:115
 #: src/components/web_analytics/TrafficHeatmapWidget.tsx:56
 #: src/components/web_analytics/web-analytics-ai-tools.ts:1114
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:129
+#: src/mobile/webAnalytics/TopTable.tsx:38
 #: src/pages/WebAnalyticsLivePage.tsx:116
 msgid "Sessions"
 msgstr "Sitzungen"
@@ -25211,6 +25539,10 @@ msgstr "Sitzungen (Änderung %)"
 #: src/components/web_analytics/explore/CsvExportModal.tsx:51
 msgid "Sessions (previous)"
 msgstr "Sitzungen (vorheriger Zeitraum)"
+
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:78
+msgid "Sessions active in the last 30 minutes, refreshed every 10 seconds."
+msgstr "In den letzten 30 Minuten aktive Sitzungen, alle 10 Sekunden aktualisiert."
 
 #: src/components/broadcasts/BroadcastsTable.tsx:412
 msgid "Sessions from the broadcast's UTM campaign, from the day it was sent to 7 days after it completed."
@@ -25566,6 +25898,15 @@ msgstr "Minimum"
 #: src/components/settings/WebhookDetail.tsx:380
 msgid "Show"
 msgstr "Anzeigen"
+
+#: src/mobile/pages/MobileAutomationsPage.tsx:131
+msgid "Show all"
+msgstr "Alle anzeigen"
+
+#: src/mobile/pages/MobileContactsPage.tsx:148
+#: src/mobile/pages/MobileContactsPage.tsx:171
+msgid "Show all contacts"
+msgstr "Alle Kontakte anzeigen"
 
 #: src/components/web_analytics/filters/RuleEditorCards.tsx:85
 msgid "Show all rules"
@@ -26455,6 +26796,7 @@ msgstr "STARTTLS erforderlich"
 #: src/components/contacts/csv-import/contactFields.ts:36
 #: src/components/contacts/sheet/contactFieldLabels.ts:31
 #: src/components/segment/segmentLabels.ts:29
+#: src/mobile/pages/MobileLogsPage.tsx:260
 msgid "State"
 msgstr "Bundesland"
 
@@ -26484,6 +26826,7 @@ msgstr "Statistiken erscheinen, sobald der Versand der Kampagne beginnt"
 #: src/components/settings/WebAnalyticsSettings.tsx:281
 #: src/components/transactional/RecentSends.tsx:107
 #: src/components/web_analytics/filters/FilterTable.tsx:310
+#: src/mobile/pages/MobileAutomationsPage.tsx:176
 #: src/mobile/pages/MobileBroadcastsPage.tsx:202
 msgid "Status"
 msgstr "Status"
@@ -26491,6 +26834,10 @@ msgstr "Status"
 #: src/components/timeline/ContactTimeline.tsx:381
 #~ msgid "status changed"
 #~ msgstr "Status geändert"
+
+#: src/mobile/automations/automationSteps.ts:93
+msgid "Status in {list}"
+msgstr "Status in {list}"
 
 #: src/components/contacts/ContactsTable.tsx:214
 msgid "Status in list"
@@ -26511,6 +26858,7 @@ msgstr "Schrittstatus"
 #: src/components/automations/list/AutomationsTable.tsx:151
 #: src/components/blog/PostDrawer.tsx:848
 #: src/components/templates/TemplateDrawerBar.tsx:89
+#: src/mobile/automations/MobileAutomationDetail.tsx:68
 msgid "Steps"
 msgstr "Schritte"
 
@@ -27675,6 +28023,10 @@ msgstr "Die Kampagne wird nicht zum geplanten Zeitpunkt versendet. Sie wird wied
 msgid "The broadcast will stop sending and can be resumed later."
 msgstr "Die Kampagne stoppt das Senden und kann später fortgesetzt werden."
 
+#: src/mobile/automations/MobileAutomationDetail.tsx:106
+msgid "The canvas and the editor are on a computer."
+msgstr "Arbeitsfläche und Editor gibt es am Computer."
+
 #: src/components/settings/SignupProtectionSettings.tsx:204
 msgid "The captcha uses {currentName}. Remove the other widgets."
 msgstr "Das Captcha verwendet {currentName}. Entfernen Sie die anderen Widgets."
@@ -28066,6 +28418,10 @@ msgstr "Die Liste konnte nicht erstellt werden."
 msgid "The list could not be saved."
 msgstr "Die Liste konnte nicht gespeichert werden."
 
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:94
+msgid "The live map is on a computer."
+msgstr "Die Live-Karte gibt es am Computer."
+
 #: src/services/api/permissions.ts:962
 msgid "The log names every member's email and IP address and records refused actions. Grant read to the people who need to answer \"who did this\", not to everyone."
 msgstr "Das Log nennt E-Mail- und IP-Adresse jedes Mitglieds und hält verweigerte Aktionen fest. Gewähren Sie Lesezugriff den Personen, die „wer hat das getan“ beantworten müssen, nicht allen."
@@ -28326,6 +28682,10 @@ msgstr "Der von Ihnen geschriebene Text wird ersetzt."
 #: src/components/web_analytics/explore/CsvExportModal.tsx:156
 msgid "The top {MAX_ROWS} rows by session count"
 msgstr "Die obersten {MAX_ROWS} Zeilen nach Anzahl der Sitzungen"
+
+#: src/mobile/webAnalytics/MobileInstallGate.tsx:31
+msgid "The tracking script hasn't sent any visit yet. Check its installation from a computer."
+msgstr "Das Tracking-Skript hat noch keinen Besuch gesendet. Prüfen Sie die Installation am Computer."
 
 #: src/components/templates/gallery/labels.ts:36
 msgid "The transactional API"
@@ -29358,6 +29718,10 @@ msgstr "Privater TLS-Schlüssel ist erforderlich"
 msgid "To {recipient}"
 msgstr "An {recipient}"
 
+#: src/mobile/logs/MobileMessageDetail.tsx:82
+msgid "To {recipient} · {originLabel}"
+msgstr "An {recipient} · {originLabel}"
+
 #: src/components/templates/TemplateStartModal.tsx:296
 msgid "To choose"
 msgstr "Noch zu wählen"
@@ -29504,6 +29868,10 @@ msgstr "Oben Mitte"
 #~ msgid "Top Center"
 #~ msgstr "Oben Mitte"
 
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:82
+msgid "Top cities"
+msgstr "Top-Städte"
+
 #: src/pages/WebAnalyticsLivePage.tsx:164
 msgid "Top Cities"
 msgstr "Top-Städte"
@@ -29524,10 +29892,19 @@ msgstr "Oben links"
 #~ msgid "Top Left"
 #~ msgstr "Oben Links"
 
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:81
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:111
+msgid "Top pages"
+msgstr "Top-Seiten"
+
 #: src/components/web_analytics/tabs/DashboardTab.tsx:179
 #: src/pages/WebAnalyticsLivePage.tsx:150
 msgid "Top Pages"
 msgstr "Top-Seiten"
+
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:83
+msgid "Top referrers"
+msgstr "Top-Verweisquellen"
 
 #: src/pages/WebAnalyticsLivePage.tsx:173
 msgid "Top Referrers"
@@ -29540,6 +29917,10 @@ msgstr "Oben rechts"
 #: src/components/email_builder/ui/BackgroundInput.tsx:106
 #~ msgid "Top Right"
 #~ msgstr "Oben Rechts"
+
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:112
+msgid "Top sources"
+msgstr "Top-Quellen"
 
 #: src/components/web_analytics/goals/GoalDashboardDrawer.tsx:243
 #: src/components/web_analytics/tabs/DashboardTab.tsx:200
@@ -29692,6 +30073,9 @@ msgstr "Traffic-Typ"
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:363
 #: src/layouts/app-shell/menuItems.ts:242
 #: src/mobile/MobileShell.tsx:151
+#: src/mobile/pages/MobileTransactionalPage.tsx:78
+#: src/mobile/pages/MobileTransactionalPage.tsx:180
+#: src/mobile/transactional/MobileTransactionalDetail.tsx:41
 #: src/pages/TransactionalNotificationsPage.tsx:184
 #: src/pages/TransactionalNotificationsPage.tsx:220
 #: src/services/api/errors.ts:103
@@ -29996,6 +30380,10 @@ msgstr "Typ"
 msgid "Type {selectedCount} to confirm:"
 msgstr "Geben Sie {selectedCount} ein, um zu bestätigen:"
 
+#: src/mobile/pages/MobileLogsPage.tsx:257
+msgid "Type the whole email address"
+msgstr "Geben Sie die vollständige E-Mail-Adresse ein"
+
 #: src/components/timeline/ContactTimeline.tsx:795
 #~ msgid "Type:"
 #~ msgstr "Typ:"
@@ -30247,6 +30635,7 @@ msgstr "Von Liste abmelden"
 #: src/components/logs/MessagesTab.tsx:279
 #: src/components/messages/MessageHistoryTable.tsx:384
 #: src/components/transactional/RecentSends.tsx:41
+#: src/mobile/logs/MobileMessageDetail.tsx:119
 msgid "Unsubscribed"
 msgstr "Abgemeldet"
 
@@ -31102,6 +31491,7 @@ msgid "Video starts at this timestamp (MM:SS, HH:MM:SS, or seconds)"
 msgstr "Video beginnt bei diesem Zeitstempel (MM:SS, HH:MM:SS oder Sekunden)"
 
 #: src/components/blog/ThemeEditorDrawer.tsx:517
+#: src/mobile/pages/MobileContactsPage.tsx:148
 msgid "View"
 msgstr "Ansicht"
 
@@ -31317,6 +31707,18 @@ msgstr "vs. {previousLabel}"
 msgid "vs."
 msgstr "vs."
 
+#: src/mobile/automations/automationSteps.ts:80
+msgid "Wait {duration, plural, one {# day} other {# days}}"
+msgstr "{duration, plural, one {# Tag} other {# Tage}} warten"
+
+#: src/mobile/automations/automationSteps.ts:79
+msgid "Wait {duration, plural, one {# hour} other {# hours}}"
+msgstr "{duration, plural, one {# Stunde} other {# Stunden}} warten"
+
+#: src/mobile/automations/automationSteps.ts:78
+msgid "Wait {duration, plural, one {# minute} other {# minutes}}"
+msgstr "{duration, plural, one {# Minute} other {# Minuten}} warten"
+
 #: src/components/automations/config/DelayConfigForm.tsx:30
 msgid "Wait Duration"
 msgstr "Wartezeit"
@@ -31386,6 +31788,9 @@ msgstr "Web-Analyse"
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:345
 #: src/layouts/app-shell/menuItems.ts:233
 #: src/mobile/MobileShell.tsx:148
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:51
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:44
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:73
 #: src/pages/WebAnalyticsPage.tsx:96
 #: src/services/api/errors.ts:109
 msgid "Web Analytics"
@@ -31403,9 +31808,17 @@ msgstr "Die Web-Analyse ist nicht aktiviert"
 msgid "Web analytics is not set up on this workspace yet."
 msgstr "Die Web-Analyse ist in diesem Arbeitsbereich noch nicht eingerichtet."
 
+#: src/mobile/webAnalytics/MobileInstallGate.tsx:26
+msgid "Web analytics is turned off"
+msgstr "Die Web-Analyse ist ausgeschaltet"
+
 #: src/components/web_analytics/InstallOverlay.tsx:79
 msgid "Web analytics is turned off for this workspace. Turn it on in the workspace settings to start collecting traffic."
 msgstr "Die Web-Analyse ist für diesen Arbeitsbereich ausgeschaltet. Schalten Sie sie in den Arbeitsbereich-Einstellungen ein, um Traffic zu erfassen."
+
+#: src/mobile/webAnalytics/MobileInstallGate.tsx:22
+msgid "Web analytics isn't installed"
+msgstr "Die Web-Analyse ist nicht installiert"
 
 #: src/pages/WebAnalyticsSettingsPage.tsx:75
 #~ msgid "Web Analytics Settings"
@@ -31514,6 +31927,10 @@ msgstr "Webhook-URL"
 #: src/components/settings/WebhooksSettings.tsx:456
 msgid "Webhooks"
 msgstr "Webhooks"
+
+#: src/mobile/pages/MobileLogsPage.tsx:278
+msgid "Webhooks and the audit log are on a computer."
+msgstr "Webhooks und das Audit-Log gibt es am Computer."
 
 #: src/components/settings/integrations/EmailProviderCard.tsx:133
 msgid "Webhooks not registered"
@@ -32348,6 +32765,11 @@ msgstr "Sie haben keinen Schreibzugriff auf {resource}."
 msgid "You don't have a marketing email provider configured. Please set up an email provider in your workspace settings to send broadcasts."
 msgstr "Sie haben keinen Marketing-E-Mail-Anbieter konfiguriert. Bitte richten Sie einen E-Mail-Anbieter in Ihren Arbeitsbereich-Einstellungen ein, um Kampagnen zu senden."
 
+#: src/mobile/pages/MobileAutomationsPage.tsx:60
+msgid "You don't have access to automations"
+msgstr "Sie haben keinen Zugriff auf Automatisierungen"
+
+#: src/mobile/pages/MobileContactsPage.tsx:121
 #: src/pages/ContactsPage.tsx:473
 #: src/pages/ContactsPage.tsx:566
 msgid "You don't have access to contacts"
@@ -32360,6 +32782,19 @@ msgstr "Sie haben keinen Zugriff auf die Logs"
 #: src/pages/FileManagerPage.tsx:109
 msgid "You don't have access to the files"
 msgstr "Sie haben keinen Zugriff auf die Dateien"
+
+#: src/mobile/pages/MobileLogsPage.tsx:93
+msgid "You don't have access to the message logs"
+msgstr "Sie haben keinen Zugriff auf die Nachrichtenprotokolle"
+
+#: src/mobile/pages/MobileTransactionalPage.tsx:79
+msgid "You don't have access to transactional notifications"
+msgstr "Sie haben keinen Zugriff auf transaktionale Benachrichtigungen"
+
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:39
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:45
+msgid "You don't have access to web analytics"
+msgstr "Sie haben keinen Zugriff auf die Web-Analyse"
 
 #: src/components/settings/CustomFieldsConfiguration.tsx:165
 msgid "You don't have permission to manage custom fields"
@@ -32663,6 +33098,10 @@ msgstr "Ihre bisherigen Codes funktionieren nicht mehr. {brand} zeigt diese nur 
 #: src/pages/OAuthAuthorizePage.tsx:659
 msgid "Your session has expired. Sign in again to create a key here. The request stays open until it is 10 minutes old."
 msgstr "Ihre Sitzung ist abgelaufen. Melden Sie sich erneut an, um hier einen Schlüssel zu erstellen. Die Anfrage bleibt bis 10 Minuten nach ihrem Start offen."
+
+#: src/mobile/webAnalytics/MobileInstallGate.tsx:35
+msgid "Your site has sent visits before, but nothing since yesterday. Check the tracking script from a computer."
+msgstr "Ihre Website hat schon Besuche gesendet, seit gestern aber nichts mehr. Prüfen Sie das Tracking-Skript am Computer."
 
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:573
 msgid "Your SMTP server's name"
