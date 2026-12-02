@@ -35,6 +35,16 @@ test.describe('Mobile deep links', () => {
   })
 
   test('keeps the period of a desktop link', async ({ authenticatedPageWithData: page }) => {
+    // The mocks hold no message, and the dashboard offers no period before the first send: one message
+    // sent three days ago keeps the Period control on screen. Registered after the fixture's routes, so it
+    // answers first.
+    const sentAt = new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString()
+    await page.route('**/api/messages.list*', (route) =>
+      route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({ messages: [{ id: 'm-1', created_at: sentAt }], has_more: false })
+      })
+    )
     await page.goto(`${WORKSPACE}/?period=7d`)
     await expect(page.getByRole('group', { name: 'Period' }).getByRole('button', { name: '7 days' })).toHaveAttribute(
       'aria-pressed',

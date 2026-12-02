@@ -319,7 +319,7 @@ export function MobileShell({
           <div className="flex items-center gap-3 border-b border-line-soft px-2 pt-1 pb-3">
             <span
               aria-hidden="true"
-              className="grid size-10 place-items-center rounded-full bg-primary-100 text-base font-semibold text-primary-700"
+              className="grid size-10 shrink-0 place-items-center rounded-full bg-primary-100 text-base font-semibold text-primary-700"
             >
               {initialsFor(user)}
             </span>

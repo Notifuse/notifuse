@@ -30,6 +30,25 @@ describe('readApi', () => {
     expect(isReadOnly(endpoint)).toBe(false)
   })
 
+  // A new export of the read door, or a new shell read, is a change this test makes someone look at:
+  // the permission model holds no descriptor for the user, the licence or the workspaces one belongs to.
+  it('exports only the reads it is known for', async () => {
+    const door = await import('./readApi')
+    expect(Object.keys(door).sort()).toEqual([
+      'BROADCAST_STATUS_GROUPS',
+      'MOBILE_ENDPOINTS',
+      'SHELL_ENDPOINTS',
+      'getBroadcastLinkStats'
+    ])
+  })
+
+  it('lists exactly the shell reads and writes', () => {
+    expect(SHELL_ENDPOINTS).toEqual({
+      reads: ['/api/user.me', '/api/licence.get', '/api/workspaces.list', '/api/workspaces.members'],
+      writes: ['/api/user.updateLanguage', '/api/user.logout']
+    })
+  })
+
   // The shell's reads answer to no resource (user, licence, the workspaces one belongs to) or only to a read.
   it.each(SHELL_ENDPOINTS.reads.map((endpoint) => [endpoint]))('the shell read %s is in no write list', (endpoint) => {
     expect(writeEndpoints.has(endpoint)).toBe(false)
