@@ -211,6 +211,11 @@ type App struct {
 	dkimVerificationWorker           *service.DKIMVerificationWorker
 	// dkimResolver looks up DKIM records; nil means the system resolver.
 	dkimResolver dkim.TXTResolver
+	// turnstileVerifyURL is where Turnstile tokens are checked; empty means Cloudflare's.
+	turnstileVerifyURL string
+	// turnstileService checks the Turnstile tokens of public sign-ups and the secret keys
+	// that protect them.
+	turnstileService *service.TurnstileService
 	// handler is the mux wrapped in the audit middleware; see GetHandler.
 	handler http.Handler
 	// providers
@@ -293,6 +298,14 @@ func WithMockMailer(m mailer.Mailer) AppOption {
 func WithDKIMTXTResolver(resolver dkim.TXTResolver) AppOption {
 	return func(a *App) {
 		a.dkimResolver = resolver
+	}
+}
+
+// WithTurnstileVerifyURL makes Turnstile checks ask url instead of Cloudflare, so tests can
+// answer them.
+func WithTurnstileVerifyURL(url string) AppOption {
+	return func(a *App) {
+		a.turnstileVerifyURL = url
 	}
 }
 
@@ -1162,6 +1175,8 @@ func (a *App) InitServices() error {
 		a.blogCache,
 	)
 	a.listService.SetEngagementRecorder(a.engagementRecorder)
+	a.turnstileService = service.NewTurnstileService(nil, a.turnstileVerifyURL, a.logger)
+	a.listService.SetBotProtectionVerifier(a.turnstileService)
 
 	// Initialize DNS verification service (before workspace service)
 	a.dnsVerificationService = service.NewDNSVerificationService(
@@ -1368,6 +1383,7 @@ func (a *App) InitServices() error {
 		},
 	)
 	a.workspaceService.SetDKIMKeyStore(a.dkimKeyStore)
+	a.workspaceService.SetTurnstileSecretChecker(a.turnstileService)
 
 	// The OAuth authorization server of /mcp: an API key behind an OAuth page.
 	// It creates keys through the workspace service's rules, so it comes after it.

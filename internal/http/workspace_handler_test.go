@@ -80,6 +80,7 @@ var demoRestrictedWorkspaceRoutes = []string{
 	"/api/workspaces.setBlogSettings",
 	"/api/workspaces.setWebAnalyticsSettings",
 	"/api/workspaces.setMCPSettings",
+	"/api/workspaces.setBotProtection",
 	"/api/workspaces.createIntegration",
 	"/api/workspaces.updateIntegration",
 	"/api/workspaces.deleteIntegration",

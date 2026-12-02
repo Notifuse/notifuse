@@ -56,6 +56,11 @@ func (m *MockWorkspaceRepository) SetDataRetentionSettings(ctx context.Context, 
 	return args.Bool(0), args.Error(1)
 }
 
+func (m *MockWorkspaceRepository) SetBotProtection(ctx context.Context, workspaceID, integrationID string) (bool, error) {
+	args := m.Called(ctx, workspaceID, integrationID)
+	return args.Bool(0), args.Error(1)
+}
+
 func (m *MockWorkspaceRepository) GetByID(ctx context.Context, id string) (*domain.Workspace, error) {
 	args := m.Called(ctx, id)
 	ws, _ := args.Get(0).(*domain.Workspace)

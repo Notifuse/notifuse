@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { MessageDescriptor } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
-import { BadgeCheck, Blocks, BookOpen, Braces, ChartLine, Hourglass, Mail, Plug, ScrollText, Send, ShieldAlert, SlidersHorizontal, Sparkles, Users, Webhook } from 'lucide-react'
+import { BadgeCheck, Blocks, BookOpen, Braces, ChartLine, Hourglass, Mail, Plug, ScrollText, Send, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, Users, Webhook } from 'lucide-react'
 import { RailItem, RailSection } from '../layout'
 
 /**
@@ -18,7 +18,7 @@ export const SETTINGS_GROUPS = [
   // Licence is deployment-wide rather than workspace-wide, and rendered only for a root user —
   // but listed here unconditionally, because this list is what makes a URL valid and a root user
   // must be able to reach /settings/licence from the banner whatever workspace they are in.
-  { title: msg`Security`, sections: ['audit-logs', 'data-retention', 'licence', 'danger-zone'] }
+  { title: msg`Security`, sections: ['signup-protection', 'audit-logs', 'data-retention', 'licence', 'danger-zone'] }
 ] as const satisfies ReadonlyArray<{ title: MessageDescriptor; sections: readonly string[] }>
 
 export type SettingsSection = (typeof SETTINGS_GROUPS)[number]['sections'][number]
@@ -56,6 +56,7 @@ const ICONS: Record<SettingsSection, ReactNode> = {
   'web-analytics': <ChartLine size={ICON_SIZE} />,
   'ai-assistant': <Sparkles size={ICON_SIZE} />,
   mcp: <Plug size={ICON_SIZE} />,
+  'signup-protection': <ShieldCheck size={ICON_SIZE} />,
   'audit-logs': <ScrollText size={ICON_SIZE} />,
   'data-retention': <Hourglass size={ICON_SIZE} />,
   licence: <BadgeCheck size={ICON_SIZE} />,
@@ -74,6 +75,7 @@ const LABELS: Record<SettingsSection, MessageDescriptor> = {
   'web-analytics': msg`Web analytics`,
   'ai-assistant': msg`Assistant`,
   mcp: msg`MCP`,
+  'signup-protection': msg`Captcha`,
   'audit-logs': msg`Audit log`,
   'data-retention': msg`Data retention`,
   licence: msg`Licence`,
@@ -94,7 +96,13 @@ export function SettingsSidebar({ activeSection, onSectionChange, isOwner, isRoo
 
   const visible = (section: SettingsSection) => {
     // Retention and deletion are an owner's decisions; the log itself is read under Logs.
-    if (section === 'audit-logs' || section === 'data-retention' || section === 'danger-zone') return isOwner
+    if (
+      section === 'signup-protection' ||
+      section === 'audit-logs' ||
+      section === 'data-retention' ||
+      section === 'danger-zone'
+    )
+      return isOwner
     if (section === 'licence') return isRoot
     return true
   }

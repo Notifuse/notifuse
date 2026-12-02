@@ -2367,6 +2367,56 @@ func TestMessageHistoryRepository_WasSentForList(t *testing.T) {
 	})
 }
 
+// HasRecentForTemplate spaces the double opt-in confirmation's resends: it must count only
+// sends of that template to that address since the given instant, and leave out a send that
+// failed so that the next attempt goes out. The behaviour against real rows is covered by
+// TestDoubleOptInResendIsSpaced in tests/integration.
+func TestMessageHistoryRepository_HasRecentForTemplate(t *testing.T) {
+	mockWorkspaceRepo, repo, mock, db, cleanup := setupMessageHistoryTest(t)
+	defer cleanup()
+
+	ctx := context.Background()
+	workspaceID := "workspace-123"
+	since := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	query := `SELECT EXISTS \(\s*SELECT 1 FROM message_history\s+` +
+		`WHERE contact_email = \$1 AND template_id = \$2 AND created_at >= \$3 AND failed_at IS NULL\s*\)`
+
+	for _, recent := range []bool{true, false} {
+		t.Run(fmt.Sprintf("returns %v", recent), func(t *testing.T) {
+			mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), workspaceID).Return(db, nil)
+			mock.ExpectQuery(query).
+				WithArgs("test@example.com", "tpl-doi", since).
+				WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(recent))
+
+			got, err := repo.HasRecentForTemplate(ctx, workspaceID, "test@example.com", "tpl-doi", since)
+			require.NoError(t, err)
+			assert.Equal(t, recent, got)
+			require.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+
+	t.Run("query error", func(t *testing.T) {
+		mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), workspaceID).Return(db, nil)
+		mock.ExpectQuery(query).
+			WithArgs("test@example.com", "tpl-doi", since).
+			WillReturnError(errors.New("connection reset"))
+
+		got, err := repo.HasRecentForTemplate(ctx, workspaceID, "test@example.com", "tpl-doi", since)
+		require.Error(t, err)
+		assert.False(t, got)
+		assert.Contains(t, err.Error(), "connection reset")
+	})
+
+	t.Run("workspace connection error", func(t *testing.T) {
+		mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), workspaceID).Return(nil, errors.New("connection error"))
+
+		got, err := repo.HasRecentForTemplate(ctx, workspaceID, "test@example.com", "tpl-doi", since)
+		require.Error(t, err)
+		assert.False(t, got)
+		assert.Contains(t, err.Error(), "failed to get workspace connection")
+	})
+}
+
 // GetRecipientAndList reads the list an email was sent for as WasSentForList does: the list
 // stored on the message, or, for an older automation message stored without one, the
 // automation's current list. The behaviour against real rows is covered by
