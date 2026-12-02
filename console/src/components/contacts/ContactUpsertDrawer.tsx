@@ -525,6 +525,7 @@ export function ContactUpsertDrawer({
           <Alert
             description={t`If a contact with this email already exists, the provided fields will be overwritten. Fields not included in the form will remain unchanged.`}
             type="info"
+            showIcon
             style={{ marginBottom: '16px' }}
           />
         )}

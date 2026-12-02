@@ -111,6 +111,7 @@ export function BulkActionProgressModal({
         {isPaused && (
           <Alert
             type="warning"
+            showIcon
             title={t`Processing paused`}
             description={t`Click Resume to continue processing.`}
           />
@@ -118,6 +119,7 @@ export function BulkActionProgressModal({
         {progress.cancelled && (
           <Alert
             type="warning"
+            showIcon
             title={t`Operation cancelled`}
             description={t`Processing was stopped before completion.`}
           />

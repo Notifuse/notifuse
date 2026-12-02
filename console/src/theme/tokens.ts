@@ -76,6 +76,13 @@ export const colors = {
     warning: { bg: '#fff4e5', fg: '#b45309' },
     danger: { bg: '#fdecec', fg: '#b91c1c' }
   },
+  /** Notes (antd Alert): the background, the tile behind the mark, and the mark. */
+  notes: {
+    info: { bg: '#f4fdff', mark: '#dcfafe', fg: '#007595' },
+    success: { bg: '#f6fef8', mark: '#e2fce9', fg: '#008033' },
+    warning: { bg: '#fff9f3', mark: '#ffeddb', fg: '#c93400' },
+    danger: { bg: '#fff7f7', mark: '#ffe7e7', fg: '#bf0004' }
+  },
   /** ECharts series, read by the web analytics and dashboard charts. */
   chart: {
     primary: primary[500],

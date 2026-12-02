@@ -4,6 +4,7 @@ import { RouterProvider } from '@tanstack/react-router'
 import { I18nProvider } from '@lingui/react'
 import { router } from './router'
 import { antdTheme } from './theme/antdTheme'
+import { alertConfig } from './theme/alertConfig'
 import { AuthProvider } from './contexts/AuthContext'
 import { LicenseProvider } from './contexts/LicenseContext'
 import { LocaleProvider, useLocale, i18n } from './contexts/LocaleContext'
@@ -53,7 +54,7 @@ function AppContent() {
     // key={locale} forces I18nProvider and all children to remount when locale changes,
     // ensuring all components re-render with the new translations
     <I18nProvider i18n={i18n} key={locale}>
-      <ConfigProvider theme={antdTheme} locale={antdLocales[locale]}>
+      <ConfigProvider theme={antdTheme} alert={alertConfig} locale={antdLocales[locale]}>
         <AntApp>
           <RouterProvider router={router} />
         </AntApp>

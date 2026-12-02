@@ -335,7 +335,7 @@ export const TreeNodeInput = (props: TreeNodeInputProps) => {
       return (
         <div className="flex items-start gap-3 rounded-lg border border-line bg-surface p-3">
           <ConditionIcon tone="group" />
-          <Alert style={{ flex: 1 }} type="error" title={t`source ${source} not found`} />
+          <Alert style={{ flex: 1 }} type="error" showIcon title={t`source ${source} not found`} />
           {!isEditing && deleteButton(path, pathKey, false)}
         </div>
       )
