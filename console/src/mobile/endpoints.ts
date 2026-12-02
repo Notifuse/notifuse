@@ -14,7 +14,20 @@ export const MOBILE_ENDPOINTS = [
   '/api/broadcasts.get',
   '/api/broadcasts.getTestResults',
   '/api/messages.broadcastVariationStats',
-  '/api/messages.broadcastLinkStats'
+  '/api/messages.broadcastLinkStats',
+  // Contacts: the rows, the total, a contact, its activity, the names of the segments.
+  '/api/contacts.list',
+  '/api/contacts.count',
+  '/api/contacts.getByEmail',
+  '/api/timeline.list',
+  '/api/segments.list',
+  // Logs: the messages (messages.list above), the names of what sent them.
+  '/api/automations.list',
+  // Transactional: the notifications and one of them; their figures come from analytics.query.
+  '/api/transactional.list',
+  '/api/transactional.get',
+  // Automations: the list (automations.list above, with the names of lists and segments), each step's figures.
+  '/api/automations.nodeStats'
 ] as const
 
 /**

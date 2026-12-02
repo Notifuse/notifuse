@@ -19,6 +19,25 @@ test.describe('Mobile shell', () => {
     await expect(page.locator('aside')).toHaveCount(0)
   })
 
+  test('opens every entry of the bar and of the More sheet on its mobile view', async ({
+    authenticatedPageWithData: page
+  }) => {
+    await page.goto(`${WORKSPACE}/`)
+    for (const [entry, heading] of [
+      ['Contacts', 'Contacts'],
+      ['Analytics', 'Web Analytics']
+    ] as const) {
+      await bar(page).getByRole('link', { name: entry }).click()
+      await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible()
+    }
+    for (const entry of ['Automations', 'Transactional', 'Logs']) {
+      await bar(page).getByRole('button', { name: 'More' }).click()
+      await page.getByRole('dialog', { name: 'More' }).getByRole('link', { name: entry }).click()
+      await expect(page.getByRole('heading', { level: 1, name: entry })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'This page is available on a computer' })).toHaveCount(0)
+    }
+  })
+
   test('carries the home screen metas, Notifuse by default', async ({ authenticatedPageWithData: page }) => {
     await page.goto(`${WORKSPACE}/`)
     expect(await meta(page, 'viewport')).toContain('viewport-fit=cover')

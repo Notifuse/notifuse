@@ -1,14 +1,8 @@
 import { test, expect } from '../fixtures/auth'
 import type { Page } from '@playwright/test'
 import { MOBILE_ENDPOINTS, SHELL_ENDPOINTS } from '../../src/mobile/endpoints'
+import { MOBILE_PAGES, enableWebAnalytics } from './pages'
 
-const WORKSPACE = '/console/workspace/test-workspace'
-
-const PAGES = [
-  ['the dashboard', `${WORKSPACE}/`, 'Dashboard'],
-  ['the broadcasts', `${WORKSPACE}/broadcasts`, 'Broadcasts'],
-  ['a broadcast', `${WORKSPACE}/broadcasts?broadcast=bc-2`, 'Product Launch']
-] as const
 
 // The names the desktop gives its write actions.
 const WRITE_ACTION = /^(New|Create|Edit|Delete|Send|Schedule|Pause|Resume|Cancel|Import|Upload|Save)\b/i
@@ -23,8 +17,9 @@ function apiPaths(page: Page): string[] {
 }
 
 test.describe('Mobile pages are read only', () => {
-  for (const [name, url, heading] of PAGES) {
+  for (const [name, url, heading] of MOBILE_PAGES) {
     test(`${name} calls only the listed reads and offers no write`, async ({ authenticatedPageWithData: page }) => {
+      await enableWebAnalytics(page)
       const paths = apiPaths(page)
       await page.goto(url)
       await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible()
