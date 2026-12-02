@@ -81,6 +81,8 @@ COPY cmd/ cmd/
 COPY config/ config/
 COPY internal/ internal/
 COPY pkg/ pkg/
+# The root package embeds the bundled OpenAPI document served at /api/openapi.json.
+COPY openapi.go openapi.json ./
 
 # Build the application with CGO disabled (pure Go). GIT_COMMIT, passed by the Docker workflows, goes into
 # the binary so the startup log names the commit (config.GitCommit); empty when the argument is not given.
