@@ -1880,6 +1880,51 @@ describe('Notification Center App', () => {
         language: 'de',
       })
     })
+
+    it('shows the page in Slovak and saves Slovak when the visitor picks it', async () => {
+      const user = userEvent.setup()
+      vi.mocked(notificationCenterApi.getContactPreferences).mockResolvedValueOnce(preferences())
+      render(<App />)
+      await screen.findByText(/Welcome/i)
+
+      await user.click(screen.getByRole('button', { name: /select language/i }))
+      await user.click(screen.getByRole('menuitem', { name: 'Slovenčina' }))
+
+      expect(await screen.findByText('E-mailové odbery')).toBeInTheDocument()
+      expect(screen.getByText(/Vitajte,/)).toBeInTheDocument()
+      // Opening the menu was the first interaction, so the detected language went out first
+      await waitFor(() => {
+        expect(notificationCenterApi.updateContactPreferences).toHaveBeenCalledTimes(2)
+      })
+      expect(notificationCenterApi.updateContactPreferences).toHaveBeenLastCalledWith({
+        ...credentials,
+        language: 'sk',
+      })
+    })
+
+    it('shows the page in Czech to a Czech browser and saves Czech on the first click', async () => {
+      const browserLanguage = vi.spyOn(navigator, 'language', 'get').mockReturnValue('cs-CZ')
+      try {
+        const user = userEvent.setup()
+        vi.mocked(notificationCenterApi.getContactPreferences).mockResolvedValueOnce(preferences())
+        render(<App />)
+
+        expect(await screen.findByText('E-mailové odběry')).toBeInTheDocument()
+        expect(screen.getByText(/Vítejte,/)).toBeInTheDocument()
+
+        await user.click(document.body)
+        await waitFor(() => {
+          expect(notificationCenterApi.updateContactPreferences).toHaveBeenCalledTimes(1)
+        })
+        expect(notificationCenterApi.updateContactPreferences).toHaveBeenCalledWith({
+          ...credentials,
+          language: 'cs',
+          timezone: browserTimezone,
+        })
+      } finally {
+        browserLanguage.mockRestore()
+      }
+    })
   })
 
   describe('Error handling', () => {
