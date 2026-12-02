@@ -193,7 +193,7 @@ export function BulkActionsBar({
         destroyOnHidden
       >
         <div className="flex flex-col gap-4 py-4">
-          <Alert type="info" title={listPickerDescription} />
+          <Alert type="info" showIcon title={listPickerDescription} />
           <div className="flex flex-col gap-2">
             <Text>{t`Target list:`}</Text>
             <Select
@@ -209,6 +209,7 @@ export function BulkActionsBar({
           {skipsOptIn ? (
             <Alert
               type="warning"
+              showIcon
               title={t`${pickedListName} uses double opt-in, but no confirmation email is sent: these contacts are added as active, your choice to add them standing as their consent.`}
             />
           ) : null}
@@ -230,6 +231,7 @@ export function BulkActionsBar({
         <div className="flex flex-col gap-4 py-4">
           <Alert
             type="warning"
+            showIcon
             title={
               <Plural
                 value={selectedCount}

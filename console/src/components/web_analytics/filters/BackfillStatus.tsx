@@ -174,6 +174,7 @@ export function BackfillStatus(props: BackfillStatusProps) {
   return (
     <Alert
       type="info"
+      showIcon
       className="!mb-4"
       title={t`Rule changes only apply to new traffic`}
       description={
