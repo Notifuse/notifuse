@@ -182,6 +182,8 @@ paths:
     $ref: './paths/subscribe.yaml#/~1subscribe'
   /api/lists.subscribe:
     $ref: './paths/subscribe.yaml#/~1api~1lists.subscribe'
+  /api/workspaces.setBotProtection:
+    $ref: './paths/subscribe.yaml#/~1api~1workspaces.setBotProtection'
   /api/user.rootSignin:
     $ref: './paths/user.yaml#/~1api~1user.rootSignin'
 components:

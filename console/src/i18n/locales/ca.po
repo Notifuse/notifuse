@@ -1651,11 +1651,11 @@ msgstr "{value, plural, one {# mes} other {# mesos}}"
 msgid "{value, plural, one {# year} other {# years}}"
 msgstr "{value, plural, one {# any} other {# anys}}"
 
-#: src/components/layout/format.ts:46
+#: src/components/layout/format.ts:47
 msgid "{value} pt"
 msgstr "{value} p. p."
 
-#: src/components/layout/format.ts:47
+#: src/components/layout/format.ts:48
 msgid "{value} pts"
 msgstr "{value} p. p."
 
@@ -2123,6 +2123,10 @@ msgstr "Un recompte d'activitat passada inclou l'esdeveniment que dispara l'auto
 #: src/components/templates/gallery/labels.ts:18
 msgid "A featured article, two articles in a list and a quote."
 msgstr "Un article destacat, dos articles en llista i una cita."
+
+#: src/components/settings/SignupProtectionSettings.tsx:240
+msgid "A form that posts with fetch and a JSON body needs nothing else. A form that posts another way calls window.NotifuseSubscribeProtection.getToken() and sends the token as bot_protection_token. Once the captcha is on, sign-ups without a token are refused."
+msgstr "Un formulari que envia amb fetch i un cos JSON no necessita res més. Un formulari que envia d'una altra manera crida window.NotifuseSubscribeProtection.getToken() i envia el testimoni com a bot_protection_token. Un cop activat el captcha, es rebutgen les subscripcions sense testimoni."
 
 #: src/components/segment/useSaveBlockerText.ts:10
 msgid "A group is empty: add a condition to it or remove it."
@@ -2764,6 +2768,10 @@ msgstr "Afegiu elements fills per a components específics (mj-text, mj-button, 
 msgid "Add child elements like mj-font, mj-style, or mj-preview to configure email metadata."
 msgstr "Afegiu elements fills com mj-font, mj-style o mj-preview per configurar les metadades del correu."
 
+#: src/components/settings/SignupProtectionSettings.tsx:267
+msgid "Add Cloudflare Turnstile integration"
+msgstr "Afegeix una integració de Cloudflare Turnstile"
+
 #: src/components/email_builder/panels/TreePanel.tsx:152
 msgid "Add column in group"
 msgstr "Afegir columna al grup"
@@ -2909,6 +2917,10 @@ msgstr "Afegeix l'script al teu lloc per comptar les visites i veure quins corre
 #: src/components/settings/MCPSettings.tsx:204
 msgid "Add the server below to <0>.cursor/mcp.json</0> in your project, or to <1>~/.cursor/mcp.json</1> for every project, with the key in place of <2>YOUR_API_KEY</2>."
 msgstr "Afegiu el servidor següent a <0>.cursor/mcp.json</0> del vostre projecte, o a <1>~/.cursor/mcp.json</1> per a tots els projectes, amb la clau en lloc de <2>YOUR_API_KEY</2>."
+
+#: src/components/settings/SignupProtectionSettings.tsx:245
+msgid "Add this tag to every page with a sign-up form that posts to {brand}:"
+msgstr "Afegeix aquesta etiqueta a cada pàgina amb un formulari de subscripció que envia a {brand}:"
 
 #: src/components/automations/nodeTypes.ts:30
 #: src/components/contacts/BulkActionsBar.tsx:88
@@ -3594,7 +3606,7 @@ msgstr "Anotació actualitzada"
 
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:349
 #: src/layouts/app-shell/menuItems.ts:238
-#: src/pages/WebAnalyticsPage.tsx:99
+#: src/pages/WebAnalyticsPage.tsx:100
 msgid "Annotations"
 msgstr "Anotacions"
 
@@ -3866,8 +3878,8 @@ msgstr "Aplicar filtre"
 msgid "Applying your configuration"
 msgstr "S'està aplicant la configuració"
 
-#: src/components/settings/AppsSettings.tsx:286
-#: src/components/settings/SettingsSidebar.tsx:71
+#: src/components/settings/AppsSettings.tsx:288
+#: src/components/settings/SettingsSidebar.tsx:72
 msgid "Apps"
 msgstr "Aplicacions"
 
@@ -3995,7 +4007,7 @@ msgstr "Segur que voleu seleccionar «{templateName}» com a guanyador? La difus
 msgid "Are you sure you want to unpublish this post?"
 msgstr "Esteu segur que voleu despublicar aquesta publicació?"
 
-#: src/components/file_manager/context.tsx:257
+#: src/components/file_manager/context.tsx:242
 msgid "Are you sure you want to use this file?"
 msgstr "Esteu segur que voleu utilitzar aquest fitxer?"
 
@@ -4095,7 +4107,7 @@ msgstr "Ha demanat un codi d'inici de sessió per a <0>{target}</0>"
 msgid "Assets"
 msgstr "Recursos"
 
-#: src/components/settings/SettingsSidebar.tsx:75
+#: src/components/settings/SettingsSidebar.tsx:76
 msgid "Assistant"
 msgstr "Assistent"
 
@@ -4211,7 +4223,7 @@ msgstr "Entrada d'auditoria"
 
 #: src/components/logs/labels.ts:24
 #: src/components/settings/audit_logs/AuditLogsSettings.tsx:31
-#: src/components/settings/SettingsSidebar.tsx:77
+#: src/components/settings/SettingsSidebar.tsx:79
 #: src/components/settings/SystemSettingsDrawer.tsx:788
 #: src/pages/LogsPage.tsx:94
 msgid "Audit log"
@@ -4468,7 +4480,7 @@ msgstr "Disponible"
 msgid "Available after saving"
 msgstr "Disponible després de desar"
 
-#: src/components/settings/AppsSettings.tsx:315
+#: src/components/settings/AppsSettings.tsx:317
 msgid "Available apps"
 msgstr "Aplicacions disponibles"
 
@@ -4764,6 +4776,10 @@ msgstr "abans de la data"
 msgid "Before importing"
 msgstr "Abans d'importar"
 
+#: src/components/settings/SignupProtectionSettings.tsx:246
+msgid "Before turning the captcha on, add this tag to every page with a sign-up form that posts to {brand}:"
+msgstr "Abans d'activar el captcha, afegeix aquesta etiqueta a cada pàgina amb un formulari de subscripció que envia a {brand}:"
+
 #: src/components/integrations/SupabaseIntegration.tsx:208
 msgid "Before User Created hook"
 msgstr "Hook abans de crear usuari"
@@ -4949,7 +4965,7 @@ msgstr "Blocs"
 #: src/components/settings/BlogSettings.tsx:298
 #: src/components/settings/BlogSettings.tsx:312
 #: src/components/settings/permissionLabels.ts:14
-#: src/components/settings/SettingsSidebar.tsx:73
+#: src/components/settings/SettingsSidebar.tsx:74
 #: src/components/templates/templateCategories.ts:28
 #: src/layouts/app-shell/menuItems.ts:245
 #: src/pages/BlogPage.tsx:89
@@ -5751,7 +5767,7 @@ msgstr "No es pot provar al navegador"
 #: src/components/email_builder/ui/SaveBlockModal.tsx:98
 #: src/components/email_builder/ui/tiptap/components/TiptapToolbar.tsx:410
 #: src/components/file_manager/buttonSettings.tsx:303
-#: src/components/file_manager/context.tsx:242
+#: src/components/file_manager/context.tsx:227
 #: src/components/file_manager/DeleteFolderModal.tsx:61
 #: src/components/file_manager/FileExplorer.tsx:346
 #: src/components/file_manager/FileExplorer.tsx:415
@@ -5775,7 +5791,7 @@ msgstr "No es pot provar al navegador"
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:931
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:993
 #: src/components/settings/integrations/TestEmailModal.tsx:68
-#: src/components/settings/integrations/useIntegrationActions.ts:109
+#: src/components/settings/integrations/useIntegrationActions.ts:126
 #: src/components/settings/MCPSettings.tsx:220
 #: src/components/settings/SystemSettingsDrawer.tsx:216
 #: src/components/settings/WebhookDetail.tsx:348
@@ -5927,6 +5943,21 @@ msgstr "Funcionalitats"
 #: src/components/email_builder/ui/fields/FontFields.tsx:172
 msgid "Capitalize"
 msgstr "Capitalitzar"
+
+#: src/components/settings/SettingsSidebar.tsx:78
+#: src/components/settings/SignupProtectionSettings.tsx:162
+#: src/components/settings/SignupProtectionSettings.tsx:221
+#: src/components/settings/SignupProtectionSettings.tsx:273
+msgid "Captcha"
+msgstr "Captcha"
+
+#: src/components/settings/SignupProtectionSettings.tsx:88
+msgid "Captcha turned off"
+msgstr "Captcha desactivat"
+
+#: src/components/settings/SignupProtectionSettings.tsx:88
+msgid "Captcha turned on"
+msgstr "Captcha activat"
 
 #: src/components/email_builder/ui/fields/FontFields.tsx:315
 msgid "Case"
@@ -6081,6 +6112,10 @@ msgstr "Ha canviat la conservació del registre d'auditoria de <0>{target}</0>"
 msgid "Changed the blog settings of <0>{target}</0>"
 msgstr "Ha canviat la configuració del blog de <0>{target}</0>"
 
+#: src/components/logs/auditPhrases.ts:128
+msgid "Changed the captcha of <0>{target}</0>"
+msgstr "Ha canviat el captcha de <0>{target}</0>"
+
 #: src/components/logs/auditPhrases.ts:55
 msgid "Changed the data retention policy of <0>{target}</0>"
 msgstr "Ha canviat la política de conservació de dades de <0>{target}</0>"
@@ -6089,7 +6124,7 @@ msgstr "Ha canviat la política de conservació de dades de <0>{target}</0>"
 msgid "Changed the default data retention periods"
 msgstr "Ha canviat els períodes de conservació de dades per defecte"
 
-#: src/components/logs/auditPhrases.ts:142
+#: src/components/logs/auditPhrases.ts:143
 msgid "Changed the list status of the contact <0>{target}</0>"
 msgstr "Ha canviat l'estat a la llista del contacte <0>{target}</0>"
 
@@ -6097,11 +6132,11 @@ msgstr "Ha canviat l'estat a la llista del contacte <0>{target}</0>"
 msgid "Changed the MCP access of <0>{target}</0>"
 msgstr "Ha canviat l'accés MCP de <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:128
+#: src/components/logs/auditPhrases.ts:129
 msgid "Changed the permissions of <0>{target}</0>"
 msgstr "Ha canviat els permisos de <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:129
+#: src/components/logs/auditPhrases.ts:130
 msgid "Changed the web analytics settings of <0>{target}</0>"
 msgstr "Ha canviat la configuració de l'analítica web de <0>{target}</0>"
 
@@ -6191,7 +6226,7 @@ msgstr "Comprova: {0}"
 msgid "Checked {ago}"
 msgstr "Comprovat {ago}"
 
-#: src/components/logs/auditPhrases.ts:132
+#: src/components/logs/auditPhrases.ts:133
 msgid "Checked a DKIM record of <0>{target}</0>"
 msgstr "Ha comprovat un registre DKIM de <0>{target}</0>"
 
@@ -6238,7 +6273,7 @@ msgstr "Trieu una data per programar"
 msgid "Choose a field"
 msgstr "Tria un camp"
 
-#: src/components/file_manager/context.tsx:184
+#: src/components/file_manager/context.tsx:171
 msgid "Choose a file"
 msgstr "Tria un fitxer"
 
@@ -6283,7 +6318,7 @@ msgstr "Tria un valor"
 msgid "Choose actions"
 msgstr "Tria accions"
 
-#: src/components/file_manager/context.tsx:183
+#: src/components/file_manager/context.tsx:171
 msgid "Choose an image"
 msgstr "Tria una imatge"
 
@@ -6705,6 +6740,14 @@ msgstr "Voleu tancar sense desar?"
 #: src/components/blog_editor/components/youtube/YoutubeNodeView.tsx:394
 msgid "Closed Captions (CC)"
 msgstr "Subtítols (CC)"
+
+#: src/components/settings/SignupProtectionSettings.tsx:181
+msgid "Cloudflare Turnstile"
+msgstr "Cloudflare Turnstile"
+
+#: src/components/settings/SignupProtectionSettings.tsx:163
+msgid "Cloudflare Turnstile checks that a person, not a bot, signs up to your public lists. Most visitors have nothing to do."
+msgstr "Cloudflare Turnstile comprova que qui se subscriu a les teves llistes públiques és una persona i no un bot. La majoria dels visitants no han de fer res."
 
 #: src/components/blog/ThemeEditorDrawer.tsx:519
 #: src/components/email_builder/MjmlCodeEditor.tsx:681
@@ -7143,7 +7186,8 @@ msgid "Confirms an unsubscription and links to the preferences."
 msgstr "Confirma una baixa i enllaça a les preferències."
 
 #: src/components/settings/AIAssistantSettings.tsx:333
-#: src/components/settings/AppsSettings.tsx:334
+#: src/components/settings/AppsSettings.tsx:336
+#: src/components/settings/SignupProtectionSettings.tsx:185
 #: src/pages/OAuthAuthorizePage.tsx:518
 msgid "Connect"
 msgstr "Connectar"
@@ -7157,7 +7201,7 @@ msgstr "Connectar «{name}» a {brand}"
 #~ msgstr "Connectar «{name}» a Notifuse"
 
 #. placeholder {0}: app.name
-#: src/components/settings/AppsSettings.tsx:331
+#: src/components/settings/AppsSettings.tsx:333
 msgid "Connect {0}"
 msgstr "Connectar {0}"
 
@@ -7168,6 +7212,10 @@ msgstr "Connectar {name} a {brand}"
 #: src/pages/OAuthAuthorizePage.tsx:360
 #~ msgid "Connect {name} to Notifuse"
 #~ msgstr "Connectar {name} a Notifuse"
+
+#: src/components/settings/SignupProtectionSettings.tsx:230
+msgid "Connect a Cloudflare Turnstile widget first"
+msgstr "Connecta primer un widget de Cloudflare Turnstile"
 
 #: src/components/ai-assistant/AIAssistantChat.tsx:154
 msgid "Connect an AI model"
@@ -7216,11 +7264,11 @@ msgstr "Connectat"
 msgid "Connected applications"
 msgstr "Aplicacions connectades"
 
-#: src/components/settings/AppsSettings.tsx:308
+#: src/components/settings/AppsSettings.tsx:310
 msgid "Connected apps"
 msgstr "Aplicacions connectades"
 
-#: src/components/settings/AppsSettings.tsx:286
+#: src/components/settings/AppsSettings.tsx:288
 msgid "Connected services"
 msgstr "Serveis connectats"
 
@@ -7619,6 +7667,10 @@ msgstr "Precisió de les coordenades"
 msgid "Copied"
 msgstr "Copiat"
 
+#: src/components/settings/SignupProtectionSettings.tsx:97
+msgid "Copied to clipboard"
+msgstr "Copiat al porta-retalls"
+
 #: src/components/common/CodeSnippet.tsx:46
 #: src/components/layout/Mono.tsx:35
 #: src/components/layout/Mono.tsx:36
@@ -7626,6 +7678,7 @@ msgstr "Copiat"
 #: src/components/logs/CodeBlock.tsx:33
 #: src/components/settings/MCPSettings.tsx:70
 #: src/components/settings/MCPSettings.tsx:344
+#: src/components/settings/SignupProtectionSettings.tsx:256
 #: src/components/settings/WebhookDetail.tsx:382
 #: src/components/settings/ZapierSettings.tsx:193
 #: src/components/settings/ZapierSettings.tsx:262
@@ -8135,6 +8188,10 @@ msgstr "Crear una versió de tema"
 #: src/services/api/permissions.ts:685
 msgid "Create a transactional notification (choosing its template also needs Templates read)"
 msgstr "Crear una notificació transaccional (triar-ne la plantilla també necessita lectura de Plantilles)"
+
+#: src/components/settings/SignupProtectionSettings.tsx:193
+msgid "Create a widget in your Cloudflare dashboard, allow your blog's domain and the domains of your other forms, then add its keys here."
+msgstr "Crea un widget al tauler de Cloudflare, autoritza el domini del teu blog i els dels teus altres formularis i després afegeix-hi aquí les claus."
 
 #: src/components/settings/ZapierSettings.tsx:191
 #~ msgid "Create a Zapier API key"
@@ -8745,7 +8802,7 @@ msgstr "Etiqueta de camp personalitzat desada correctament"
 #: src/components/contacts/sheet/ContactProfileFields.tsx:155
 #: src/components/segment/segmentLabels.ts:204
 #: src/components/settings/CustomFieldsConfiguration.tsx:275
-#: src/components/settings/SettingsSidebar.tsx:72
+#: src/components/settings/SettingsSidebar.tsx:73
 msgid "Custom fields"
 msgstr "Camps personalitzats"
 
@@ -8915,7 +8972,7 @@ msgid "Daily"
 msgstr "Diari"
 
 #: src/components/settings/DeleteWorkspace.tsx:44
-#: src/components/settings/SettingsSidebar.tsx:80
+#: src/components/settings/SettingsSidebar.tsx:82
 msgid "Danger zone"
 msgstr "Zona de perill"
 
@@ -8953,7 +9010,7 @@ msgstr "Fluxos de dades"
 #: src/components/settings/data_retention/DataRetentionSettings.tsx:70
 #: src/components/settings/data_retention/RetentionDefaultsSection.tsx:46
 #: src/components/settings/LicenseSettings.tsx:140
-#: src/components/settings/SettingsSidebar.tsx:78
+#: src/components/settings/SettingsSidebar.tsx:80
 #: src/services/api/licenseErrors.ts:54
 msgid "Data retention"
 msgstr "Conservació de dades"
@@ -9236,7 +9293,7 @@ msgstr "El node de retard ha de tenir una durada superior a 0"
 #: src/components/settings/integrations/EmailProviderCard.tsx:193
 #: src/components/settings/integrations/EmailProviderCard.tsx:231
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:930
-#: src/components/settings/integrations/useIntegrationActions.ts:108
+#: src/components/settings/integrations/useIntegrationActions.ts:125
 #: src/components/settings/WebhookDetail.tsx:339
 #: src/components/settings/WebhookDetail.tsx:347
 #: src/components/settings/WebhookDetail.tsx:354
@@ -9537,7 +9594,7 @@ msgstr "Eliminar aquesta connexió?"
 
 #: src/components/settings/AppsSettings.tsx:142
 #: src/components/settings/integrations/EmailProviderCard.tsx:184
-#: src/components/settings/integrations/useIntegrationActions.ts:106
+#: src/components/settings/integrations/useIntegrationActions.ts:123
 msgid "Delete this integration?"
 msgstr "Eliminar aquesta integració?"
 
@@ -10447,6 +10504,10 @@ msgstr "p. ex. welcome_series"
 #~ msgid "e.g., Active users only"
 #~ msgstr "p. ex., Només usuaris actius"
 
+#: src/components/integrations/TurnstileIntegration.tsx:77
+msgid "e.g., Blog sign-ups"
+msgstr "p. ex., Subscripcions del blog"
+
 #: src/components/settings/CustomFieldsConfiguration.tsx:381
 msgid "e.g., Company Name, Industry, etc."
 msgstr "p. ex., Nom de l'empresa, Sector, etc."
@@ -10541,6 +10602,7 @@ msgstr "Cada variació conserva el remitent de la seva plantilla, tret que en tr
 #: src/components/settings/AIAssistantSettings.tsx:91
 #: src/components/settings/AppsSettings.tsx:70
 #: src/components/settings/integrations/EmailProviderCard.tsx:201
+#: src/components/settings/SignupProtectionSettings.tsx:138
 #: src/components/settings/WebhookDetail.tsx:333
 #: src/components/templates/TemplateSettingsAside.tsx:144
 #: src/components/transactional/NotificationChecks.tsx:97
@@ -10643,6 +10705,10 @@ msgstr "Edita la categoria"
 #: src/components/blog/CategoryDrawer.tsx:103
 #~ msgid "Edit Category"
 #~ msgstr "Editar categoria"
+
+#: src/components/settings/SignupProtectionSettings.tsx:267
+msgid "Edit Cloudflare Turnstile integration"
+msgstr "Edita la integració de Cloudflare Turnstile"
 
 #: src/components/email_builder/ui/CodeDrawerInput.tsx:123
 msgid "Edit Content"
@@ -11078,7 +11144,7 @@ msgstr "Proveïdor de correu obligatori"
 #~ msgid "Email providers and connected services"
 #~ msgstr "Proveïdors de correu i serveis connectats"
 
-#: src/components/settings/AppsSettings.tsx:293
+#: src/components/settings/AppsSettings.tsx:295
 msgid "Email providers are set up in <0>Email sending</0>."
 msgstr "Els proveïdors de correu es configuren a <0>Enviament de correus</0>."
 
@@ -11087,7 +11153,7 @@ msgid "Email providers, DKIM domains and tracking"
 msgstr "Proveïdors de correu, dominis DKIM i seguiment"
 
 #: src/components/settings/EmailSendingSettings.tsx:38
-#: src/components/settings/SettingsSidebar.tsx:68
+#: src/components/settings/SettingsSidebar.tsx:69
 msgid "Email sending"
 msgstr "Enviament de correus"
 
@@ -12141,7 +12207,7 @@ msgstr "Caduca:"
 #: src/components/web_analytics/explore/BreakdownDrawer.tsx:140
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:346
 #: src/layouts/app-shell/menuItems.ts:235
-#: src/pages/WebAnalyticsPage.tsx:96
+#: src/pages/WebAnalyticsPage.tsx:97
 msgid "Explore"
 msgstr "Explorar"
 
@@ -12182,7 +12248,7 @@ msgstr "Exportar el registre d'auditoria com a CSV o NDJSON"
 #~ msgstr "Exporta el filtre actual com a CSV o NDJSON, fins a {AUDIT_LOG_EXPORT_MAX_ROWS} files"
 
 #: src/components/web_analytics/explore/CsvExportModal.tsx:124
-#: src/pages/WebAnalyticsPage.tsx:125
+#: src/pages/WebAnalyticsPage.tsx:126
 msgid "Export to CSV"
 msgstr "Exportar a CSV"
 
@@ -12321,6 +12387,10 @@ msgstr "No s'ha pogut cancel·lar la difusió"
 msgid "Failed to change MCP access"
 msgstr "No s'ha pogut canviar l'accés MCP"
 
+#: src/components/settings/SignupProtectionSettings.tsx:90
+msgid "Failed to change the captcha"
+msgstr "No s'ha pogut canviar el captcha"
+
 #: src/components/broadcasts/ChangeVariationSenderModal.tsx:120
 msgid "Failed to change the sender"
 msgstr "No s'ha pogut canviar el remitent"
@@ -12353,6 +12423,7 @@ msgstr "No s'ha pogut connectar Zapier"
 #: src/components/layout/Mono.tsx:24
 #: src/components/logs/CodeBlock.tsx:22
 #: src/components/settings/MCPSettings.tsx:163
+#: src/components/settings/SignupProtectionSettings.tsx:98
 #: src/components/settings/WebhookDetail.tsx:216
 #: src/components/transactional/ApiCallPanel.tsx:41
 #: src/components/transactional/ApiCommandDrawer.tsx:97
@@ -12439,7 +12510,7 @@ msgstr "No s'ha pogut eliminar el fitxer: "
 msgid "Failed to delete folder: "
 msgstr "No s'ha pogut suprimir la carpeta: "
 
-#: src/components/settings/integrations/useIntegrationActions.ts:100
+#: src/components/settings/integrations/useIntegrationActions.ts:115
 msgid "Failed to delete integration"
 msgstr "No s'ha pogut eliminar la integració"
 
@@ -12538,7 +12609,7 @@ msgstr "No s'han pogut obtenir les dades: {0}"
 msgid "Failed to fetch setup status"
 msgstr "No s'ha pogut obtenir l'estat de configuració"
 
-#: src/pages/WorkspaceSettingsPage.tsx:172
+#: src/pages/WorkspaceSettingsPage.tsx:174
 msgid "Failed to fetch workspace members"
 msgstr "No s'han pogut obtenir els membres de l'espai de treball"
 
@@ -12718,6 +12789,10 @@ msgstr "No s'ha pogut desar la retenció"
 #: src/components/blog/ThemeEditorDrawer.tsx:292
 msgid "Failed to save theme"
 msgstr "No s'ha pogut desar el tema"
+
+#: src/components/settings/SignupProtectionSettings.tsx:281
+msgid "Failed to save Turnstile integration"
+msgstr "No s'ha pogut desar la integració de Turnstile"
 
 #: src/components/settings/WebhooksSettings.tsx:240
 msgid "Failed to save webhook subscription"
@@ -13017,7 +13092,7 @@ msgstr "El fitxer és massa gran. La mida màxima és d'1 MB."
 msgid "File Manager"
 msgstr "Gestor de fitxers"
 
-#: src/components/file_manager/context.tsx:126
+#: src/components/file_manager/context.tsx:116
 msgid "File manager error: "
 msgstr "Error del gestor de fitxers: "
 
@@ -13104,7 +13179,7 @@ msgstr "Filtrat per"
 #: src/components/segment/form_leaf.tsx:634
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:348
 #: src/layouts/app-shell/menuItems.ts:237
-#: src/pages/WebAnalyticsPage.tsx:98
+#: src/pages/WebAnalyticsPage.tsx:99
 msgid "Filters"
 msgstr "Filtres"
 
@@ -13458,6 +13533,10 @@ msgstr "Oblida {0}"
 msgid "Format"
 msgstr "Format"
 
+#: src/components/settings/SignupProtectionSettings.tsx:239
+msgid "Forms on other sites"
+msgstr "Formularis en altres llocs"
+
 #: src/components/settings/integrations/EmailProviderCard.tsx:256
 msgid "Forwards inbound replies to {brand} so automations can stop when a contact replies (Exit on reply). Registering webhooks creates the provider-side route; you must also point your domain's MX records at your email provider."
 msgstr "Reenvia les respostes entrants a {brand} perquè les automatitzacions es puguin aturar quan un contacte respon (Sortir en respondre). Registrar els webhooks crea la ruta al costat del proveïdor; també heu d'apuntar els registres MX del vostre domini al vostre proveïdor de correu."
@@ -13508,6 +13587,10 @@ msgstr "De 0 a 500 px; 20 px per defecte."
 msgid "From an email"
 msgstr "Des d'un correu"
 
+#: src/components/integrations/TurnstileIntegration.tsx:87
+msgid "From Cloudflare › Turnstile. Public: it is added to your pages"
+msgstr "A Cloudflare › Turnstile. Pública: s'afegeix a les teves pàgines"
+
 #: src/components/integrations/LLMIntegration.tsx:164
 msgid "From console.anthropic.com"
 msgstr "Des de console.anthropic.com"
@@ -13551,6 +13634,10 @@ msgstr "Des de platform.openai.com o la clau pròpia del vostre endpoint"
 #: src/components/web_analytics/filters/RuleEditorCards.tsx:381
 msgid "From the moment you save"
 msgstr "Des del moment en què deses"
+
+#: src/components/integrations/TurnstileIntegration.tsx:99
+msgid "From the same widget. {brand} checks each sign-up with it"
+msgstr "Del mateix widget. {brand} comprova cada subscripció amb ella"
 
 #: src/components/email_builder/ui/HeadingStylesInput.tsx:108
 #: src/components/email_builder/ui/HeadingStylesInput.tsx:164
@@ -13660,7 +13747,7 @@ msgid "gemini-4-argon or a custom model ID"
 msgstr "gemini-4-argon o un ID de model personalitzat"
 
 #: src/components/settings/GeneralSettings.tsx:138
-#: src/components/settings/SettingsSidebar.tsx:66
+#: src/components/settings/SettingsSidebar.tsx:67
 #: src/components/settings/SystemSettingsDrawer.tsx:313
 msgid "General"
 msgstr "General"
@@ -13893,7 +13980,7 @@ msgstr "Valor de l'objectiu"
 #: src/components/web_analytics/tabs/DashboardTab.tsx:295
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:347
 #: src/layouts/app-shell/menuItems.ts:236
-#: src/pages/WebAnalyticsPage.tsx:97
+#: src/pages/WebAnalyticsPage.tsx:98
 msgid "Goals"
 msgstr "Objectius"
 
@@ -14757,7 +14844,7 @@ msgstr "Importació cancel·lada"
 msgid "Import contacts"
 msgstr "Importa contactes"
 
-#: src/components/contacts/ContactsCsvUploadProvider.tsx:152
+#: src/components/contacts/ContactsCsvUploadProvider.tsx:132
 msgid "Import Contacts from CSV"
 msgstr "Importar contactes des de CSV"
 
@@ -14948,6 +15035,7 @@ msgid "In this email"
 msgstr "En aquest correu"
 
 #: src/components/settings/GeneralSettings.tsx:149
+#: src/components/settings/SignupProtectionSettings.tsx:110
 msgid "In use"
 msgstr "En ús"
 
@@ -15127,6 +15215,7 @@ msgstr "Instal·lar el fragment de seguiment"
 #: src/components/integrations/FirecrawlIntegration.tsx:87
 #: src/components/integrations/LLMIntegration.tsx:176
 #: src/components/integrations/SupabaseIntegration.tsx:174
+#: src/components/integrations/TurnstileIntegration.tsx:73
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:871
 msgid "Integration"
 msgstr "Integració"
@@ -15135,7 +15224,7 @@ msgstr "Integració"
 msgid "Integration created successfully"
 msgstr "Integració creada correctament"
 
-#: src/components/settings/integrations/useIntegrationActions.ts:97
+#: src/components/settings/integrations/useIntegrationActions.ts:112
 msgid "Integration deleted successfully"
 msgstr "Integració eliminada correctament"
 
@@ -15338,7 +15427,7 @@ msgstr "Adreça IP, correu de l'actor o ID de destinació"
 #~ msgstr "Les adreces IP no es desen mai — només s'utilitzen per a la cerca geogràfica. El país s'inclou sempre quan el seguiment geogràfic està activat."
 
 #: src/components/contacts/ContactsFilters.tsx:120
-#: src/components/file_manager/context.tsx:251
+#: src/components/file_manager/context.tsx:236
 msgid "is"
 msgstr "és"
 
@@ -15799,11 +15888,11 @@ msgstr "Idiomes"
 msgid "Languages come from the workspace settings."
 msgstr "Els idiomes vénen de la configuració de l’espai de treball."
 
-#: src/components/file_manager/context.tsx:237
+#: src/components/file_manager/context.tsx:222
 msgid "Large File Warning"
 msgstr "Avís de fitxer gran"
 
-#: src/components/file_manager/context.tsx:255
+#: src/components/file_manager/context.tsx:240
 msgid "Large images can significantly slow down email loading times for recipients, especially on mobile devices or slow connections."
 msgstr "Les imatges grans poden alentir significativament els temps de càrrega del correu per als destinataris, especialment en dispositius mòbils o connexions lentes."
 
@@ -15953,6 +16042,10 @@ msgstr "Deixeu-ho en blanc per mantenir el valor actual"
 msgid "Leave blank to keep the existing API key"
 msgstr "Deixeu en blanc per mantenir la clau API existent"
 
+#: src/components/integrations/TurnstileIntegration.tsx:104
+msgid "Leave blank to keep the existing secret key"
+msgstr "Deixa-ho en blanc per conservar la clau secreta actual"
+
 #: src/components/integrations/FirecrawlIntegration.tsx:114
 msgid "Leave blank to use the default Firecrawl API (api.firecrawl.dev)"
 msgstr "Deixeu en blanc per utilitzar l'API de Firecrawl per defecte (api.firecrawl.dev)"
@@ -16097,7 +16190,7 @@ msgstr "Biblioteca"
 #: src/components/logs/labels.ts:7
 #: src/components/settings/LicenseSettings.tsx:66
 #: src/components/settings/LicenseSettings.tsx:164
-#: src/components/settings/SettingsSidebar.tsx:79
+#: src/components/settings/SettingsSidebar.tsx:81
 msgid "Licence"
 msgstr "Llicència"
 
@@ -17073,7 +17166,7 @@ msgstr "L'interval màxim és de 2 anys. Les dates es llegeixen en {timezone}."
 
 #: src/components/settings/MCPSettings.tsx:137
 #: src/components/settings/MCPSettings.tsx:295
-#: src/components/settings/SettingsSidebar.tsx:76
+#: src/components/settings/SettingsSidebar.tsx:77
 msgid "MCP"
 msgstr "MCP"
 
@@ -17610,6 +17703,7 @@ msgstr "N/D"
 #: src/components/integrations/FirecrawlIntegration.tsx:89
 #: src/components/integrations/LLMIntegration.tsx:179
 #: src/components/integrations/SupabaseIntegration.tsx:177
+#: src/components/integrations/TurnstileIntegration.tsx:75
 #: src/components/lists/ListDrawer.tsx:404
 #: src/components/settings/AIAssistantSettings.tsx:102
 #: src/components/settings/DomainsSettings.tsx:340
@@ -19395,6 +19489,7 @@ msgstr "desactivats"
 #: src/components/settings/data_retention/RetentionDefaultsSection.tsx:94
 #: src/components/settings/EmailTrackingSettings.tsx:138
 #: src/components/settings/MCPSettings.tsx:311
+#: src/components/settings/SignupProtectionSettings.tsx:227
 #: src/components/setup/setupHooks.ts:54
 #: src/components/transactional/TransactionalDetail.tsx:373
 #: src/components/transactional/TransactionalDetail.tsx:412
@@ -19430,6 +19525,7 @@ msgstr "activats"
 #: src/components/settings/BlogSettings.tsx:317
 #: src/components/settings/EmailTrackingSettings.tsx:138
 #: src/components/settings/MCPSettings.tsx:311
+#: src/components/settings/SignupProtectionSettings.tsx:227
 #: src/components/setup/setupHooks.ts:64
 #: src/components/transactional/TransactionalDetail.tsx:373
 #: src/components/two_factor/AccountSecurityPanel.tsx:163
@@ -19445,6 +19541,7 @@ msgid "On mobile, the image takes the full width even when a width is set."
 msgstr "Al mòbil, la imatge ocupa tota l'amplada encara que s'hagi definit una amplada."
 
 #: src/components/integrations/FirecrawlIntegration.tsx:89
+#: src/components/integrations/TurnstileIntegration.tsx:75
 msgid "On the card"
 msgstr "A la targeta"
 
@@ -19592,6 +19689,7 @@ msgstr "Només els propietaris de l'espai de treball poden gestionar dominis"
 #: src/components/integrations/FirecrawlIntegration.tsx:54
 #: src/components/integrations/LLMIntegration.tsx:105
 #: src/components/integrations/SupabaseIntegration.tsx:86
+#: src/components/integrations/TurnstileIntegration.tsx:42
 msgid "Only workspace owners can modify integrations"
 msgstr "Només els propietaris de l'espai de treball poden modificar integracions"
 
@@ -20871,12 +20969,21 @@ msgstr "Si us plau, introduïu una adreça de correu"
 #: src/components/integrations/FirecrawlIntegration.tsx:90
 #: src/components/integrations/LLMIntegration.tsx:183
 #: src/components/integrations/SupabaseIntegration.tsx:181
+#: src/components/integrations/TurnstileIntegration.tsx:76
 msgid "Please enter integration name"
 msgstr "Si us plau, introduïu el nom de la integració"
 
 #: src/components/blog/PostDrawer.tsx:912
 msgid "Please enter reading time"
 msgstr "Si us plau, introduïu el temps de lectura"
+
+#: src/components/integrations/TurnstileIntegration.tsx:105
+msgid "Please enter the secret key"
+msgstr "Introdueix la clau secreta"
+
+#: src/components/integrations/TurnstileIntegration.tsx:92
+msgid "Please enter the site key"
+msgstr "Introdueix la clau del lloc"
 
 #: src/components/settings/GeneralSettings.tsx:270
 msgid "Please enter workspace name"
@@ -21444,6 +21551,10 @@ msgstr "Propietats"
 #: src/components/segment/input_event_property_filters.tsx:60
 msgid "Property name"
 msgstr "Nom de la propietat"
+
+#: src/components/settings/SignupProtectionSettings.tsx:215
+msgid "Protection"
+msgstr "Protecció"
 
 #: src/components/settings/AIAssistantSettings.tsx:112
 msgid "Provider"
@@ -22342,6 +22453,7 @@ msgstr "Torna a carregar la pàgina per actualitzar els teus blocs desats."
 #: src/components/settings/AIAssistantSettings.tsx:94
 #: src/components/settings/CustomFieldsConfiguration.tsx:171
 #: src/components/settings/LogoInput.tsx:111
+#: src/components/settings/SignupProtectionSettings.tsx:105
 #: src/components/settings/WorkspaceMembers.tsx:208
 msgid "Remove"
 msgstr "Treure"
@@ -23407,6 +23519,7 @@ msgstr "Mode sandbox"
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:855
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:996
 #: src/components/settings/integrations/useIntegrationDrawers.tsx:94
+#: src/components/settings/SignupProtectionSettings.tsx:270
 #: src/components/settings/SystemSettingsDrawer.tsx:299
 #: src/components/settings/WebhooksSettings.tsx:512
 #: src/components/web_analytics/annotations/AnnotationFormModal.tsx:136
@@ -23871,6 +23984,8 @@ msgstr "Clau d'accés secreta"
 msgid "Secret copied to clipboard"
 msgstr "Secret copiat al porta-retalls"
 
+#: src/components/integrations/TurnstileIntegration.tsx:98
+#: src/components/integrations/TurnstileIntegration.tsx:98
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:787
 #: src/components/settings/integrations/providerDetails.ts:30
 #: src/components/settings/integrations/providerDetails.ts:38
@@ -24411,8 +24526,8 @@ msgstr "Dimensions seleccionades, en ordre:"
 
 #. placeholder {0}: pendingFile.name
 #. placeholder {0}: selectedFile.name
+#: src/components/file_manager/context.tsx:90
 #: src/components/file_manager/context.tsx:100
-#: src/components/file_manager/context.tsx:110
 msgid "Selected: {0}"
 msgstr "Seleccionat: {0}"
 
@@ -24487,7 +24602,7 @@ msgstr "Envieu una notificació transaccional utilitzant TypeScript/JavaScript:"
 msgid "Send and delete"
 msgstr "Enviar i eliminar"
 
-#: src/components/settings/AppsSettings.tsx:274
+#: src/components/settings/AppsSettings.tsx:276
 msgid "Send auth emails, add new users as contacts"
 msgstr "Envia els correus d'autenticació i afegeix els nous usuaris com a contactes"
 
@@ -25235,7 +25350,7 @@ msgstr "S'està configurant…"
 #: src/components/transactional/NotificationChecks.tsx:74
 #: src/components/transactional/TransactionalDetail.tsx:482
 #: src/layouts/app-shell/menuItems.ts:248
-#: src/pages/WorkspaceSettingsPage.tsx:298
+#: src/pages/WorkspaceSettingsPage.tsx:305
 msgid "Settings"
 msgstr "Configuració"
 
@@ -25662,6 +25777,10 @@ msgstr "L'inici de sessió únic no està disponible temporalment. Proveu amb un
 msgid "Single sign-on requires a Notifuse {tier} licence."
 msgstr "L'inici de sessió únic requereix una llicència {tier} de Notifuse."
 
+#: src/components/integrations/TurnstileIntegration.tsx:86
+msgid "Site key"
+msgstr "Clau del lloc"
+
 #: src/components/contacts/sheet/activityLabel.ts:25
 msgid "Site visit"
 msgstr "Visita al lloc"
@@ -25746,7 +25865,7 @@ msgstr "SMS"
 msgid "SMTP"
 msgstr "SMTP"
 
-#: src/components/settings/SettingsSidebar.tsx:70
+#: src/components/settings/SettingsSidebar.tsx:71
 #: src/components/settings/SMTPBridgeSettings.tsx:19
 #: src/components/setup/BridgePanel.tsx:30
 #: src/components/setup/setupHooks.ts:47
@@ -26504,7 +26623,7 @@ msgstr "Subscrit de nou a {name}"
 msgid "Subscribed on: {0}"
 msgstr "Subscrit el: {0}"
 
-#: src/components/logs/auditPhrases.ts:143
+#: src/components/logs/auditPhrases.ts:144
 msgid "Subscribed the contact <0>{target}</0> to a list"
 msgstr "Ha subscrit el contacte <0>{target}</0> a una llista"
 
@@ -26757,7 +26876,7 @@ msgstr "Tipus de tasca"
 #~ msgid "Team"
 #~ msgstr "Equip"
 
-#: src/components/settings/SettingsSidebar.tsx:67
+#: src/components/settings/SettingsSidebar.tsx:68
 #: src/components/settings/WorkspaceMembers.tsx:518
 msgid "Team & API keys"
 msgstr "Equip i claus API"
@@ -27424,6 +27543,14 @@ msgstr "La difusió no s'enviarà a l'hora programada. Torna a ser un esborrany 
 msgid "The broadcast will stop sending and can be resumed later."
 msgstr "La difusió deixarà d'enviar i es pot reprendre més tard."
 
+#: src/components/settings/SignupProtectionSettings.tsx:204
+msgid "The captcha uses {currentName}. Remove the other widgets."
+msgstr "El captcha fa servir {currentName}. Treu els altres widgets."
+
+#: src/components/settings/SignupProtectionSettings.tsx:205
+msgid "The captcha will use {currentName}. Remove the other widgets."
+msgstr "El captcha farà servir {currentName}. Treu els altres widgets."
+
 #: src/components/updates/UpdateCard.tsx:48
 msgid "The card will come back with the next version. This choice applies to this browser."
 msgstr "La targeta tornarà a aparèixer amb la propera versió. Aquesta elecció s'aplica a aquest navegador."
@@ -27957,7 +28084,7 @@ msgstr "El segment s'ha actualitzat!"
 msgid "The segment is recomputed when you save."
 msgstr "El segment es recalcula en desar."
 
-#: src/components/file_manager/context.tsx:251
+#: src/components/file_manager/context.tsx:236
 msgid "The selected file"
 msgstr "El fitxer seleccionat"
 
@@ -28129,6 +28256,10 @@ msgstr "El webhook deixarà de rebre esdeveniments."
 msgid "The whole condition tree will be deleted."
 msgstr "S'eliminarà tot l'arbre de condicions."
 
+#: src/components/settings/SignupProtectionSettings.tsx:170
+msgid "The widget selected for the captcha no longer exists: every public sign-up is refused."
+msgstr "El widget triat per al captcha ja no existeix: es rebutja tota subscripció pública."
+
 #: src/components/broadcasts/compose/useIssueText.ts:38
 msgid "the winner can't be sent automatically without tracking"
 msgstr "el guanyador no es pot enviar automàticament sense seguiment"
@@ -28266,7 +28397,7 @@ msgstr "Aquest compte ja està vinculat a una identitat d'inici de sessió únic
 #: src/components/blog/DeletePostModal.tsx:36
 #: src/components/settings/DeleteWorkspace.tsx:44
 #: src/components/settings/integrations/EmailProviderCard.tsx:192
-#: src/components/settings/integrations/useIntegrationActions.ts:107
+#: src/components/settings/integrations/useIntegrationActions.ts:124
 #: src/components/settings/WebhookDetail.tsx:345
 #: src/components/web_analytics/annotations/AnnotationTable.tsx:30
 msgid "This action cannot be undone."
@@ -29532,7 +29663,7 @@ msgstr "Activar amb canvis de camp específics"
 msgid "Triggers and actions"
 msgstr "Activadors i accions"
 
-#: src/components/settings/AppsSettings.tsx:280
+#: src/components/settings/AppsSettings.tsx:282
 msgid "Triggers and actions in your Zaps"
 msgstr "Activadors i accions als vostres Zaps"
 
@@ -29576,6 +29707,7 @@ msgstr "Activa'l per publicar articles a l'arrel del teu domini personalitzat"
 
 #: src/components/broadcasts/compose/ContentCard.tsx:90
 #: src/components/settings/BlogSettings.tsx:513
+#: src/components/settings/SignupProtectionSettings.tsx:173
 #: src/components/two_factor/AccountSecurityPanel.tsx:139
 #: src/components/two_factor/AccountSecurityPanel.tsx:194
 msgid "Turn off"
@@ -29633,6 +29765,10 @@ msgstr "Voleu desactivar la prova A/B?"
 msgid "Turn the blog on or off and change its title, SEO, pagination and feed settings"
 msgstr "Activar o desactivar el blog i canviar-ne el títol, l'SEO, la paginació i la configuració del feed"
 
+#: src/components/settings/SignupProtectionSettings.tsx:142
+msgid "Turn the captcha off first"
+msgstr "Desactiva primer el captcha"
+
 #: src/services/api/permissions.ts:868
 msgid "Turn web analytics on or off and change its allowed domains, filters, custom dimension labels and email-link identification"
 msgstr "Activar o desactivar l'analítica web i canviar-ne els dominis permesos, els filtres, les etiquetes de dimensions personalitzades i la identificació per enllaç de correu"
@@ -29660,6 +29796,10 @@ msgstr "Desactivar el doble opt-in no canvia els contactes «Pendents»: continu
 #: src/components/settings/MCPSettings.tsx:351
 msgid "Turning it back on restores existing connections: nothing is revoked."
 msgstr "Tornar-lo a activar restableix les connexions existents: no es revoca res."
+
+#: src/components/settings/SignupProtectionSettings.tsx:280
+msgid "Turnstile integration saved successfully"
+msgstr "Integració de Turnstile desada"
 
 #: src/components/web_analytics/tabs/SettingsTab.tsx:144
 #~ msgid "Two decimals is roughly one kilometer."
@@ -29714,7 +29854,7 @@ msgstr "Escriviu {selectedCount} per confirmar:"
 #~ msgid "Type:"
 #~ msgstr "Tipus:"
 
-#: src/components/settings/AppsSettings.tsx:257
+#: src/components/settings/AppsSettings.tsx:258
 msgid "Type: {typeName}"
 msgstr "Tipus: {typeName}"
 
@@ -30127,7 +30267,7 @@ msgstr "Ha actualitzat l'entrada del blog <0>{target}</0>"
 msgid "Updated the blog theme <0>{target}</0>"
 msgstr "Ha actualitzat el tema del blog <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:131
+#: src/components/logs/auditPhrases.ts:132
 msgid "Updated the integration <0>{target}</0>"
 msgstr "Ha actualitzat la integració <0>{target}</0>"
 
@@ -30175,7 +30315,7 @@ msgstr "Ha actualitzat la notificació transaccional <0>{target}</0>"
 msgid "Updated the webhook <0>{target}</0>"
 msgstr "Ha actualitzat el webhook <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:130
+#: src/components/logs/auditPhrases.ts:131
 msgid "Updated the workspace settings of <0>{target}</0>"
 msgstr "Ha actualitzat la configuració de l'espai de treball <0>{target}</0>"
 
@@ -30318,7 +30458,7 @@ msgstr "Feu servir un URL absolut amb https://."
 msgid "Use another email"
 msgstr "Fes servir un altre correu"
 
-#: src/components/file_manager/context.tsx:245
+#: src/components/file_manager/context.tsx:230
 msgid "Use Anyway"
 msgstr "Utilitzar igualment"
 
@@ -31087,7 +31227,7 @@ msgstr "Accés al web"
 #: src/components/contacts/sheet/describeActivity.tsx:418
 #: src/components/logs/labels.ts:22
 #: src/components/settings/data_retention/categoryText.ts:11
-#: src/components/settings/SettingsSidebar.tsx:74
+#: src/components/settings/SettingsSidebar.tsx:75
 #: src/components/settings/WebAnalyticsSettings.tsx:201
 #: src/components/settings/WebAnalyticsSettings.tsx:264
 msgid "Web analytics"
@@ -31098,7 +31238,7 @@ msgstr "Analítica web"
 #: src/components/settings/WebAnalyticsSettings.tsx:212
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:345
 #: src/layouts/app-shell/menuItems.ts:233
-#: src/pages/WebAnalyticsPage.tsx:95
+#: src/pages/WebAnalyticsPage.tsx:96
 #: src/services/api/errors.ts:109
 msgid "Web Analytics"
 msgstr "Analítica web"
@@ -31222,7 +31362,7 @@ msgid "Webhook URL"
 msgstr "URL del webhook"
 
 #: src/components/logs/labels.ts:13
-#: src/components/settings/SettingsSidebar.tsx:69
+#: src/components/settings/SettingsSidebar.tsx:70
 #: src/components/settings/WebhooksSettings.tsx:456
 msgid "Webhooks"
 msgstr "Webhooks"
@@ -31554,6 +31694,10 @@ msgstr "S'eliminen els mesos sencers més antics que aquest període."
 msgid "Why did traffic change?"
 msgstr "Per què ha canviat el trànsit?"
 
+#: src/components/integrations/TurnstileIntegration.tsx:83
+msgid "Widget"
+msgstr "Widget"
+
 #: src/components/email_builder/blocks/MjBodyBlock.tsx:62
 #: src/components/email_builder/blocks/MjButtonBlock.tsx:282
 #: src/components/email_builder/blocks/MjColumnBlock.tsx:83
@@ -31588,6 +31732,10 @@ msgstr "es donaran de baixa de {0}"
 #: src/components/contacts/BulkUpdateDrawer.tsx:447
 msgid "will be unsubscribed from the list you pick"
 msgstr "es donaran de baixa de la llista que triïs"
+
+#: src/components/settings/SignupProtectionSettings.tsx:112
+msgid "Will be used"
+msgstr "Es farà servir"
 
 #. placeholder {0}: int(currentRow)
 #: src/components/contacts/ContactsCsvUploadDrawer.tsx:985
@@ -32267,6 +32415,10 @@ msgstr "El teu administrador l'exigeix, així que no la pots desactivar."
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:296
 msgid "Your AWS credentials cannot create SES tenants. Grant ses:CreateTenant and ses:CreateTenantResourceAssociation, then save again."
 msgstr "Les vostres credencials d'AWS no poden crear tenants SES. Concediu ses:CreateTenant i ses:CreateTenantResourceAssociation, i torneu a desar."
+
+#: src/components/settings/SignupProtectionSettings.tsx:216
+msgid "Your blog is protected automatically, with no theme change, within 5 minutes. After turning the captcha on, sign up once on your blog: a wrong site key, or a domain Cloudflare does not allow, refuses everyone."
+msgstr "El teu blog queda protegit automàticament, sense canviar de tema, en menys de 5 minuts. Després d'activar el captcha, subscriu-te un cop al teu blog: una clau del lloc errònia, o un domini que Cloudflare no autoritza, fa que es rebutgi tothom."
 
 #: src/components/settings/BlogSettings.tsx:530
 msgid "Your blog settings have not been saved. Leaving this page discards them."

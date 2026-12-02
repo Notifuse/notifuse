@@ -8,6 +8,7 @@ import { GeneralSettings } from '../components/settings/GeneralSettings'
 import { SMTPBridgeSettings } from '../components/settings/SMTPBridgeSettings'
 import { AppsSettings } from '../components/settings/AppsSettings'
 import { AIAssistantSettings } from '../components/settings/AIAssistantSettings'
+import { SignupProtectionSettings } from '../components/settings/SignupProtectionSettings'
 import { MCPSettings } from '../components/settings/MCPSettings'
 import { CustomFieldsConfiguration } from '../components/settings/CustomFieldsConfiguration'
 import { BlogSettings } from '../components/settings/BlogSettings'
@@ -56,6 +57,7 @@ const DEPENDS_ON_ROLE: ReadonlySet<SettingsSection> = new Set<SettingsSection>([
   'web-analytics',
   'ai-assistant',
   'mcp',
+  'signup-protection',
   'audit-logs',
   'data-retention',
   'danger-zone'
@@ -273,6 +275,11 @@ export function WorkspaceSettingsPage() {
             canManage={canManageWebAnalytics}
           />
         )
+      case 'signup-protection':
+        // An owner's decision: a wrong key refuses every public sign-up.
+        return workspace && isOwner ? (
+          <SignupProtectionSettings workspace={workspace} onSave={handleWorkspaceUpdate} />
+        ) : null
       case 'audit-logs':
         return workspace && isOwner ? (
           <AuditLogsSettings workspace={workspace} isOwner={isOwner} onWorkspaceUpdate={handleWorkspaceUpdate} />

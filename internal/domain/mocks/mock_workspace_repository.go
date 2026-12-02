@@ -418,6 +418,21 @@ func (mr *MockWorkspaceRepositoryMockRecorder) RemoveUserFromWorkspace(arg0, arg
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RemoveUserFromWorkspace", reflect.TypeOf((*MockWorkspaceRepository)(nil).RemoveUserFromWorkspace), arg0, arg1, arg2)
 }
 
+// SetBotProtection mocks base method.
+func (m *MockWorkspaceRepository) SetBotProtection(arg0 context.Context, arg1, arg2 string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SetBotProtection", arg0, arg1, arg2)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// SetBotProtection indicates an expected call of SetBotProtection.
+func (mr *MockWorkspaceRepositoryMockRecorder) SetBotProtection(arg0, arg1, arg2 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetBotProtection", reflect.TypeOf((*MockWorkspaceRepository)(nil).SetBotProtection), arg0, arg1, arg2)
+}
+
 // SetDataRetentionSettings mocks base method.
 func (m *MockWorkspaceRepository) SetDataRetentionSettings(arg0 context.Context, arg1 string, arg2 int, arg3 *domain.DataRetentionSettings) (bool, error) {
 	m.ctrl.T.Helper()

@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 
 - A new **Settings** → **Integrations** → **Email sending** page holds the email providers, the role each one sends for, the DKIM keys and email tracking. **Domains** and the tracking settings of **General** moved there, and Supabase and Zapier are now under **Apps**. Old links to these pages still work.
 - Opened from a confirmation or unsubscribe link, the notification center shows the list it asks about only in its question, with the contact's other lists below it. The list comes back below once the question is answered (#718).
+- Security: public sign-up forms can be protected with a captcha, Cloudflare Turnstile, in **Settings** → **Security** → **Captcha**. Most visitors have nothing to do. Blog pages are protected with no theme change. Before turning it on, add the tag shown there to your sign-up forms on other sites. A confirmation email is now resent to the same address at most once every 10 minutes, a list named twice in one sign-up counts once, and blog themes created from the default one have a hidden field that turns bots away.
 - The SMTP bridge keeps a client signed in when it greets again with `EHLO` after authenticating.
 - The notification center is now available in Czech and Slovak, and Slovak can be added to a workspace's languages (#708).
 - The console opens faster: it loads each page when you first visit it, instead of the whole console at once.

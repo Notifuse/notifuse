@@ -517,6 +517,14 @@ SubscribeToListsRequest:
       type: boolean
       default: false
       description: Set to `true` to subscribe a contact who unsubscribed from a list again. They become `active` with no confirmation email. Without it they stay `unsubscribed`. It never changes `bounced` or `complained`, and the public `/subscribe` endpoint ignores it.
+    honeypot:
+      type: string
+      description: The value of a form field hidden from people. A request where it is filled is answered as a success and nothing is written. Read by the public `/subscribe` endpoint only.
+      example: ''
+    bot_protection_token:
+      type: string
+      description: A Cloudflare Turnstile token, required by the public `/subscribe` endpoint for a request without `email_hmac` when the workspace protects its sign-ups. The script Notifuse adds to blog pages sends it. Read by `/subscribe` only.
+      example: 0.zrSnRHO7h0HwSjSCU8oyzbjEtD8p...
 
 SubscriptionContact:
   type: object

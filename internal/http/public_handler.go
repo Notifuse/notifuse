@@ -191,6 +191,16 @@ func (h *NotificationCenterHandler) handleSubscribe(w http.ResponseWriter, r *ht
 		return
 	}
 
+	clientIP := getClientIP(r)
+
+	// A filled honeypot is a bot: it is told the sign-up worked, and nothing is written. Before
+	// the rate limits, so that a bot spends none of the visitor's attempts.
+	if strings.TrimSpace(req.Honeypot) != "" {
+		h.logger.WithField("ip", clientIP).WithField("workspace_id", req.WorkspaceID).Info("Subscribe: honeypot filled, ignored")
+		writeJSON(w, http.StatusOK, map[string]interface{}{"success": true})
+		return
+	}
+
 	// Check rate limit by email
 	if h.rateLimiter != nil && !h.rateLimiter.Allow("subscribe:email", req.Contact.Email) {
 		retryAfter := h.rateLimiter.GetRemainingWindow("subscribe:email", req.Contact.Email)
@@ -201,7 +211,6 @@ func (h *NotificationCenterHandler) handleSubscribe(w http.ResponseWriter, r *ht
 	}
 
 	// Check rate limit by IP (prevents email-spam attacks)
-	clientIP := getClientIP(r)
 	if h.rateLimiter != nil && !h.rateLimiter.Allow("subscribe:ip", clientIP) {
 		retryAfter := h.rateLimiter.GetRemainingWindow("subscribe:ip", clientIP)
 		w.Header().Set("Retry-After", fmt.Sprintf("%d", retryAfter))
@@ -211,8 +220,13 @@ func (h *NotificationCenterHandler) handleSubscribe(w http.ResponseWriter, r *ht
 	}
 
 	fromAPI := false
+	// The address Cloudflare checks the token against; RemoteIP is never read from the body.
+	req.RemoteIP = clientIP
 
 	if err := h.listService.SubscribeToLists(r.Context(), &req, fromAPI); err != nil {
+		if h.writeBotProtectionError(w, err, req.WorkspaceID, clientIP) {
+			return
+		}
 		h.logger.WithField("error", err.Error()).Error("Failed to subscribe to lists")
 
 		// Return specific error for non-public lists (matches OpenAPI spec)
@@ -228,6 +242,37 @@ func (h *NotificationCenterHandler) handleSubscribe(w http.ResponseWriter, r *ht
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"success": true,
 	})
+}
+
+// Answers to a sign-up the protection refused. Published themes show the error field to the
+// visitor as it is, so it is a sentence; code is for scripts.
+const (
+	botProtectionFailedMessage      = "We could not verify that you are human. Please try again."
+	botProtectionUnavailableMessage = "Sign-up is temporarily unavailable. Please try again in a moment."
+	botProtectionRetryAfterSeconds  = "30"
+)
+
+// writeBotProtectionError answers a sign-up the protection refused, and reports whether err
+// was one. A visitor's refusal is logged at Info, an outage at Warn, and a misconfiguration,
+// which refuses every visitor until an owner fixes it, at Error.
+func (h *NotificationCenterHandler) writeBotProtectionError(w http.ResponseWriter, err error, workspaceID, clientIP string) bool {
+	log := h.logger.WithField("workspace_id", workspaceID).WithField("ip", clientIP).WithField("error", err.Error())
+	switch {
+	case errors.Is(err, domain.ErrBotProtectionRequired), errors.Is(err, domain.ErrBotProtectionFailed):
+		log.Info("Subscribe: sign-up protection refused the request")
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": botProtectionFailedMessage, "code": "bot_protection_failed"})
+	case errors.Is(err, domain.ErrBotProtectionUnavailable):
+		log.Warn("Subscribe: sign-up protection could not reach Cloudflare")
+		w.Header().Set("Retry-After", botProtectionRetryAfterSeconds)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": botProtectionUnavailableMessage, "code": "bot_protection_unavailable"})
+	case errors.Is(err, domain.ErrBotProtectionMisconfigured):
+		log.Error("Subscribe: sign-up protection is misconfigured, every public sign-up is refused")
+		w.Header().Set("Retry-After", botProtectionRetryAfterSeconds)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": botProtectionUnavailableMessage, "code": "bot_protection_unavailable"})
+	default:
+		return false
+	}
+	return true
 }
 
 // maxUnsubscribeBodyBytes caps the request body read by the unsubscribe handlers - the
