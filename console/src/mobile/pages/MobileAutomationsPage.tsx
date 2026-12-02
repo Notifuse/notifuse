@@ -15,7 +15,7 @@ import { MobileDesktopOnly } from '../MobileDesktopOnly'
 import { MobileAutomationDetail } from '../automations/MobileAutomationDetail'
 import { TriggerLine } from '../automations/TriggerLine'
 import { automationStatusLabel, stepsInOrder } from '../automations/automationSteps'
-import { FOCUS_RING, MobileChips, MobileSkeletonList, MobileStateCard, MobileTitle } from '../ui'
+import { FOCUS_RING, MobileChips, MobilePermissionsLoading, MobileSkeletonList, MobileStateCard, MobileTitle } from '../ui'
 
 const ROUTE = '/console/workspace/$workspaceId/automations'
 
@@ -32,7 +32,7 @@ export function MobileAutomationsPage() {
   const navigate = useNavigate({ from: ROUTE })
   const { preferFull } = useConsoleMode()
   const { workspaces } = useAuth()
-  const { permissions } = useWorkspacePermissions(workspaceId)
+  const { permissions, loading: permissionsLoading } = useWorkspacePermissions(workspaceId)
   const workspace = workspaces.find((candidate) => candidate.id === workspaceId)
   const canRead = Boolean(permissions?.automations?.read)
 
@@ -53,6 +53,7 @@ export function MobileAutomationsPage() {
 
   if (search.automation === 'new') return <MobileDesktopOnly onFullConsole={preferFull} />
   if (!workspace) return null
+  if (permissionsLoading) return <MobilePermissionsLoading title={t`Automations`} />
   if (!canRead) {
     return (
       <div className="flex flex-col gap-3">
@@ -66,7 +67,7 @@ export function MobileAutomationsPage() {
     void navigate({ search: (previous) => ({ ...previous, automation: undefined, stats: undefined, period: undefined }) })
 
   if (search.automation) {
-    const automation = list.data?.automations.find((candidate) => candidate.id === search.automation)
+    const automation = list.data?.automations?.find((candidate) => candidate.id === search.automation)
     if (automation) {
       return (
         <MobileAutomationDetail

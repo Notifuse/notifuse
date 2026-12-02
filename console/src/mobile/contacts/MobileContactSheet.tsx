@@ -127,13 +127,18 @@ function Figures({ stats }: FiguresProps) {
   )
 }
 
-/** A language's name in the console's language, else the code as stored. */
+/**
+ * A language's name in the console's language, capitalised as a name starts a row, else the code as
+ * stored.
+ */
 function languageName(code: string, locale: string): string {
+  let name: string | undefined
   try {
-    return new Intl.DisplayNames([locale], { type: 'language', fallback: 'none' }).of(code) || code
+    name = new Intl.DisplayNames([locale], { type: 'language', fallback: 'none' }).of(code)
   } catch {
-    return code
+    name = undefined
   }
+  return name ? name.charAt(0).toLocaleUpperCase(locale) + name.slice(1) : code
 }
 
 function Profile({ contact, timezone }: { contact: Contact; timezone: string }) {
@@ -145,8 +150,7 @@ function Profile({ contact, timezone }: { contact: Contact; timezone: string }) 
   const rows: { label: string; value: string }[] = []
   if (contact.country) rows.push({ label: labels.country, value: countryName(contact.country, i18n.locale) })
   if (contact.language) {
-    const language = languageName(contact.language, i18n.locale)
-    rows.push({ label: labels.language, value: language.charAt(0).toLocaleUpperCase(i18n.locale) + language.slice(1) })
+    rows.push({ label: labels.language, value: languageName(contact.language, i18n.locale) })
   }
   if (contact.timezone) rows.push({ label: labels.timezone, value: contact.timezone })
   if (contact.phone) rows.push({ label: labels.phone, value: contact.phone })

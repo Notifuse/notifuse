@@ -18,7 +18,7 @@ import { MobileDesktopOnly } from '../MobileDesktopOnly'
 import { MobileInstallGate } from '../webAnalytics/MobileInstallGate'
 import { TopTable } from '../webAnalytics/TopTable'
 import { liveRange, useLiveCount } from '../webAnalytics/live'
-import { FOCUS_RING, MobileFilterChip, MobileStateCard, MobileTitle } from '../ui'
+import { FOCUS_RING, MobileFilterChip, MobilePermissionsLoading, MobileStateCard, MobileTitle } from '../ui'
 
 const ROUTE = '/console/workspace/$workspaceId/web-analytics/$tab'
 const LIVE_REFRESH_MS = 15_000
@@ -33,11 +33,12 @@ export function MobileWebAnalyticsPage() {
   const { workspaceId, tab } = useParams({ from: ROUTE })
   const { preferFull } = useConsoleMode()
   const { workspaces } = useAuth()
-  const { permissions } = useWorkspacePermissions(workspaceId)
+  const { permissions, loading: permissionsLoading } = useWorkspacePermissions(workspaceId)
   const workspace = workspaces.find((candidate) => candidate.id === workspaceId)
 
   if (tab !== 'dashboard') return <MobileDesktopOnly onFullConsole={preferFull} />
   if (!workspace) return null
+  if (permissionsLoading) return <MobilePermissionsLoading title={t`Web Analytics`} />
   if (!permissions?.web_analytics?.read) {
     return (
       <div className="flex flex-col gap-3">
@@ -62,10 +63,10 @@ function Dashboard({ onFullConsole }: { onFullConsole: () => void }) {
   const { int } = useNumberFormat()
   const liveText = int(live ?? 0)
 
-  // The picker's presets; a custom range only when the link brought one, since a phone cannot pick one.
-  const presets: DatePreset[] = PRESET_GROUPS.flat().filter(
-    (preset) => preset !== 'custom' || context.period === 'custom'
-  )
+  // The desktop picker's presets, without the custom range a phone cannot pick, plus the period of
+  // the link when the picker does not list it (a custom range, or a preset only a link can carry).
+  const pickable: DatePreset[] = PRESET_GROUPS.flat().filter((preset) => preset !== 'custom')
+  const presets: DatePreset[] = pickable.includes(context.period) ? pickable : [...pickable, context.period]
   const filterCount = context.filters.length
 
   return (

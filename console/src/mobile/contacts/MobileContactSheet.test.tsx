@@ -167,6 +167,15 @@ describe('MobileContactSheet', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'claire.martin@example.com' })).toBeInTheDocument()
     const profile = screen.getByRole('region', { name: 'Profile' })
     expect(profile).toHaveTextContent('CountryAtlantis')
+    // The code as stored, not capitalised as a name would be.
+    expect(profile).toHaveTextContent('Languagezz-unknown-tag')
+  })
+
+  it('capitalises a language it can name', async () => {
+    state.getContact.mockResolvedValue({ contact: claire({ language: 'fr' }) })
+    renderSheet()
+    const profile = await screen.findByRole('region', { name: 'Profile' })
+    expect(profile).toHaveTextContent('LanguageFrench')
   })
 
   it('shows phone and external ID only when the contact has them', async () => {

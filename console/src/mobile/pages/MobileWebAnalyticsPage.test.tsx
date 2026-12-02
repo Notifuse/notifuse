@@ -32,6 +32,8 @@ const navigate = vi.hoisted(() =>
 const state = vi.hoisted(() => ({
   params: { workspaceId: 'ws1', tab: 'dashboard' } as Record<string, string>,
   permissions: {} as UserPermissions,
+  /** The permissions not answered yet: null with loading, as the real hook returns them. */
+  permissionsLoading: false,
   preferFull: vi.fn(),
   /** Undefined runs the real install probe. */
   install: undefined as InstallState | undefined,
@@ -58,7 +60,10 @@ vi.mock('../../contexts/AuthContext', () => ({
       { id: 'demo', name: 'Demo', created_at: '2026-01-01T00:00:00Z', settings: { timezone: 'UTC', web_analytics: { enabled: true } } }
     ]
   }),
-  useWorkspacePermissions: () => ({ permissions: state.permissions, loading: false })
+  useWorkspacePermissions: () => ({
+    permissions: state.permissionsLoading ? null : state.permissions,
+    loading: state.permissionsLoading
+  })
 }))
 vi.mock('../consoleMode', () => ({
   useConsoleMode: () => ({ mode: 'mobile', phone: true, preferFull: state.preferFull, preferAuto: vi.fn() }),
@@ -143,6 +148,7 @@ const reportQueries = () =>
   state.query.mock.calls.filter(([query]) => (query as AnalyticsQuery).filters?.[0]?.member !== 'updated_at')
 
 beforeEach(() => {
+  state.permissionsLoading = false
   url.set({})
   navigate.mockClear()
   localStorage.clear()
@@ -237,6 +243,21 @@ describe('MobileWebAnalyticsPage', () => {
     await waitFor(() => expect(period).toHaveValue('previous_91_days'))
   })
 
+  it('shows the period of a link even when the picker does not list it', async () => {
+    url.set({ period: 'previous_30_days' })
+    renderPage()
+    const period = await screen.findByRole('combobox', { name: 'Period' })
+    expect(period).toHaveValue('previous_30_days')
+    expect(within(period).getByRole('option', { name: 'Previous 30 days' })).toHaveProperty('selected', true)
+  })
+
+  it('offers only the picker presets when the link brings one of them', async () => {
+    url.set({ period: 'previous_28_days' })
+    renderPage()
+    const period = await screen.findByRole('combobox', { name: 'Period' })
+    expect(within(period).queryByRole('option', { name: 'Previous 30 days' })).not.toBeInTheDocument()
+  })
+
   it('keeps a custom range a link brought', async () => {
     url.set({ period: 'custom', customStart: '2026-11-01', customEnd: '2026-11-10' })
     renderPage()
@@ -299,11 +320,29 @@ describe('MobileWebAnalyticsPage', () => {
     expect(await screen.findByRole('heading', { name: "Web analytics isn't installed" })).toBeInTheDocument()
     unmount()
 
+    // The traffic probe (totals over the activity time, on the report client) finds no visit at all.
+    state.query.mockImplementation(async (query: AnalyticsQuery, workspaceId: string, client: string) => {
+      const probe = client === 'report' && !query.dimensions.length && query.filters?.[0]?.member === 'updated_at'
+      return probe ? { data: [{ sessions: 0 }] } : answer(query, workspaceId, client)
+    })
+    // A workspace that collects is probed, and says so.
+    state.webAnalytics = { enabled: true }
+    const probed = renderPage()
+    expect(await screen.findByRole('heading', { name: 'No visits received yet' })).toBeInTheDocument()
+    expect(state.query.mock.calls.some(([, workspaceId]) => workspaceId === 'ws1')).toBe(true)
+    probed.unmount()
+
+    // The demo is never probed for traffic, so the same answers leave its page in place.
+    state.query.mockClear()
     state.params = { workspaceId: 'demo', tab: 'dashboard' }
     renderPage()
     expect(await screen.findByRole('region', { name: 'Key figures' })).toBeInTheDocument()
-    // The demo is never probed for traffic.
     expect(document.querySelector('[data-install-state]')).toBeNull()
+    const demoProbes = state.query.mock.calls.filter(
+      ([query, , client]) =>
+        client === 'report' && !(query as AnalyticsQuery).dimensions.length && (query as AnalyticsQuery).filters?.[0]?.member === 'updated_at'
+    )
+    expect(demoProbes).toHaveLength(0)
   })
 
   it('says when the figures cannot load, and retries', async () => {
@@ -325,6 +364,14 @@ describe('MobileWebAnalyticsPage', () => {
     renderPage()
     fireEvent.click(screen.getByRole('button', { name: 'desktop only' }))
     expect(state.preferFull).toHaveBeenCalledTimes(1)
+    expect(state.query).not.toHaveBeenCalled()
+  })
+
+  it('waits for the permissions before saying there is no access, and asks nothing meanwhile', () => {
+    state.permissionsLoading = true
+    renderPage()
+    expect(screen.getByTestId('mobile-permissions-loading')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByText("You don't have access to web analytics")).not.toBeInTheDocument()
     expect(state.query).not.toHaveBeenCalled()
   })
 
@@ -400,6 +447,14 @@ describe('MobileWebAnalyticsLivePage', () => {
     renderPage(<MobileWebAnalyticsLivePage />)
     expect(await screen.findByRole('region', { name: 'No visits in the last 24 hours' })).toBeInTheDocument()
     expect(await screen.findByText('7 live now')).toBeInTheDocument()
+  })
+
+  it('waits for the permissions before saying there is no access', () => {
+    state.permissionsLoading = true
+    renderPage(<MobileWebAnalyticsLivePage />)
+    expect(screen.getByTestId('mobile-permissions-loading')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByText("You don't have access to web analytics")).not.toBeInTheDocument()
+    expect(state.query).not.toHaveBeenCalled()
   })
 
   it('says when the member cannot read web analytics', () => {

@@ -10,7 +10,7 @@ import { MobileInstallGate } from '../webAnalytics/MobileInstallGate'
 import { TopTable } from '../webAnalytics/TopTable'
 import { LIVE_TIME_DIMENSION, liveRange, useLiveCount } from '../webAnalytics/live'
 import type { LiveWindow } from '../webAnalytics/useTopRows'
-import { MobileBack, MobileStateCard, MobileTitle } from '../ui'
+import { MobileBack, MobilePermissionsLoading, MobileStateCard, MobileTitle } from '../ui'
 
 const ROUTE = '/console/workspace/$workspaceId/web-analytics/live'
 const REFRESH_MS = 10_000
@@ -27,11 +27,12 @@ export function MobileWebAnalyticsLivePage() {
   const { workspaceId } = useParams({ from: ROUTE })
   const { preferFull } = useConsoleMode()
   const { workspaces } = useAuth()
-  const { permissions } = useWorkspacePermissions(workspaceId)
+  const { permissions, loading: permissionsLoading } = useWorkspacePermissions(workspaceId)
   const navigate = useNavigate()
   const workspace = workspaces.find((candidate) => candidate.id === workspaceId)
 
   if (!workspace) return null
+  if (permissionsLoading) return <MobilePermissionsLoading title={t`Live`} />
   if (!permissions?.web_analytics?.read) {
     return (
       <div className="flex flex-col gap-3">

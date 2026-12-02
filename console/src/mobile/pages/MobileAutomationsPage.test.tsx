@@ -37,6 +37,8 @@ const state = vi.hoisted(() => ({
   nodeStatsArgs: [] as Record<string, unknown>[],
   nodeStats: undefined as Record<string, NodeStats> | undefined,
   permissions: {} as UserPermissions,
+  /** The permissions not answered yet: null with loading, as the real hook returns them. */
+  permissionsLoading: false,
   preferFull: vi.fn()
 }))
 
@@ -48,7 +50,10 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
 }))
 vi.mock('../../contexts/AuthContext', () => ({
   useAuth: () => ({ workspaces: [{ id: 'ws1', name: 'Acme', settings: { timezone: 'UTC' } }] }),
-  useWorkspacePermissions: () => ({ permissions: state.permissions, loading: false })
+  useWorkspacePermissions: () => ({
+    permissions: state.permissionsLoading ? null : state.permissions,
+    loading: state.permissionsLoading
+  })
 }))
 vi.mock('../consoleMode', () => ({
   useConsoleMode: () => ({ mode: 'mobile', phone: true, preferFull: state.preferFull, preferAuto: vi.fn() }),
@@ -139,6 +144,7 @@ function renderPage() {
 }
 
 beforeEach(() => {
+  state.permissionsLoading = false
   url.set({})
   navigate.mockClear()
   state.listAutomations.mockReset()
@@ -249,6 +255,14 @@ describe('MobileAutomationsPage, the list', () => {
     expect(await screen.findByRole('button', { name: /Welcome/ })).toBeInTheDocument()
   })
 
+  it('waits for the permissions before saying there is no access, and reads nothing meanwhile', () => {
+    state.permissionsLoading = true
+    renderPage()
+    expect(screen.getByTestId('mobile-permissions-loading')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByText("You don't have access to automations")).not.toBeInTheDocument()
+    expect(state.listAutomations).not.toHaveBeenCalled()
+  })
+
   it('reads nothing without automations.read and says so', () => {
     state.permissions = {} as UserPermissions
     renderPage()
@@ -345,6 +359,13 @@ describe('MobileAutomationsPage, an automation', () => {
     renderPage()
     await screen.findByRole('heading', { level: 1, name: 'Birthday' })
     expect(state.nodeStatsArgs.at(-1)).toMatchObject({ available: false, live: false })
+  })
+
+  it('says an automation is not found when the workspace has none, answered as null', async () => {
+    state.listAutomations.mockResolvedValue({ automations: null, journey_counts: null })
+    url.set({ automation: 'a1' })
+    renderPage()
+    expect(await screen.findByText('Automation not found')).toBeInTheDocument()
   })
 
   it('says an automation that does not exist is not found', async () => {

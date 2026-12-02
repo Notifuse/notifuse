@@ -19,7 +19,7 @@ import { statsOf, statsRates, type NotificationStats } from '../../components/tr
 import { useConsoleMode } from '../consoleMode'
 import { MobileDesktopOnly } from '../MobileDesktopOnly'
 import { MobileTransactionalDetail } from '../transactional/MobileTransactionalDetail'
-import { FOCUS_RING, MobileChips, MobileSkeletonList, MobileStateCard, MobileTitle } from '../ui'
+import { FOCUS_RING, MobileChips, MobilePermissionsLoading, MobileSkeletonList, MobileStateCard, MobileTitle } from '../ui'
 
 const ROUTE = '/console/workspace/$workspaceId/transactional-notifications'
 const PERIODS: TransactionalPeriod[] = ['7d', '30d', '60d']
@@ -72,6 +72,7 @@ export function MobileTransactionalPage() {
 
   if (search.new) return <MobileDesktopOnly onFullConsole={preferFull} />
   if (!workspace) return null
+  if (permissionsLoading) return <MobilePermissionsLoading title={t`Transactional`} />
   if (!canRead) {
     return (
       <div className="flex flex-col gap-3">

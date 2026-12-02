@@ -36,6 +36,8 @@ const state = vi.hoisted(() => ({
   stats: new Map<string, NotificationStats>(),
   statsError: false,
   permissions: {} as UserPermissions,
+  /** The permissions not answered yet: null with loading, as the real hook returns them. */
+  permissionsLoading: false,
   preferFull: vi.fn(),
   smtp: false
 }))
@@ -57,7 +59,10 @@ vi.mock('../../contexts/AuthContext', () => ({
       }
     ]
   }),
-  useWorkspacePermissions: () => ({ permissions: state.permissions, loading: false })
+  useWorkspacePermissions: () => ({
+    permissions: state.permissionsLoading ? null : state.permissions,
+    loading: state.permissionsLoading
+  })
 }))
 vi.mock('../consoleMode', () => ({
   useConsoleMode: () => ({ mode: 'mobile', phone: true, preferFull: state.preferFull, preferAuto: vi.fn() }),
@@ -126,6 +131,7 @@ function renderPage() {
 const lastStatsArgs = () => state.statsArgs.at(-1)!
 
 beforeEach(() => {
+  state.permissionsLoading = false
   url.set({})
   navigate.mockClear()
   state.list.mockReset()
@@ -210,6 +216,14 @@ describe('MobileTransactionalPage, the list', () => {
     expect(await screen.findByText("Couldn't load the notifications")).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(await screen.findByRole('button', { name: /Order shipped/ })).toBeInTheDocument()
+  })
+
+  it('waits for the permissions before saying there is no access, and reads nothing meanwhile', () => {
+    state.permissionsLoading = true
+    renderPage()
+    expect(screen.getByTestId('mobile-permissions-loading')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByText("You don't have access to transactional notifications")).not.toBeInTheDocument()
+    expect(state.list).not.toHaveBeenCalled()
   })
 
   it('reads nothing without transactional.read and says so', () => {

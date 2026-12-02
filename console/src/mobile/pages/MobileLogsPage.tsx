@@ -27,6 +27,7 @@ import {
   FOCUS_RING,
   MobileChips,
   MobileFilterChip,
+  MobilePermissionsLoading,
   MobileSearch,
   MobileSkeletonList,
   MobileStateCard,
@@ -80,12 +81,13 @@ export function MobileLogsPage() {
   const raw = useSearch({ strict: false }) as Record<string, unknown>
   const { preferFull } = useConsoleMode()
   const { workspaces } = useAuth()
-  const { permissions } = useWorkspacePermissions(workspaceId)
+  const { permissions, loading: permissionsLoading } = useWorkspacePermissions(workspaceId)
   const workspace = workspaces.find((candidate) => candidate.id === workspaceId)
   const { search, update } = useLogsUrl(workspaceId, 'messages')
 
   if (raw.tab !== undefined && raw.tab !== 'messages') return <MobileDesktopOnly onFullConsole={preferFull} />
   if (!workspace) return null
+  if (permissionsLoading) return <MobilePermissionsLoading title={t`Logs`} />
   if (!permissions?.message_history?.read) {
     return (
       <div className="flex flex-col gap-3">

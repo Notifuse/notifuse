@@ -23,9 +23,9 @@ export function useSenderNames(workspaceId: string, permissions?: UserPermission
     staleTime: FIVE_MINUTES
   })
   return (message: Pick<MessageHistory, 'broadcast_id' | 'automation_id'>): string | undefined => {
-    if (message.broadcast_id) return broadcasts.data?.broadcasts.find((item) => item.id === message.broadcast_id)?.name
+    if (message.broadcast_id) return broadcasts.data?.broadcasts?.find((item) => item.id === message.broadcast_id)?.name
     if (message.automation_id)
-      return automations.data?.automations.find((item) => item.id === message.automation_id)?.name
+      return automations.data?.automations?.find((item) => item.id === message.automation_id)?.name
     return undefined
   }
 }

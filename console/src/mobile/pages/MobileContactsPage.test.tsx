@@ -39,8 +39,12 @@ const state = vi.hoisted(() => ({
   total: 8932,
   countContacts: vi.fn(),
   permissions: {} as UserPermissions,
+  /** The permissions not answered yet: null with loading, as the real hook returns them. */
+  permissionsLoading: false,
   listsEnabled: [] as boolean[],
-  segmentsEnabled: [] as boolean[]
+  segmentsEnabled: [] as boolean[],
+  /** The lookups answer null, as the API encodes an empty list. */
+  nullLookups: false
 }))
 
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
@@ -51,7 +55,10 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
 }))
 vi.mock('../../contexts/AuthContext', () => ({
   useAuth: () => ({ workspaces: [{ id: 'ws1', name: 'Acme', settings: { timezone: 'UTC' } }] }),
-  useWorkspacePermissions: () => ({ permissions: state.permissions, loading: false })
+  useWorkspacePermissions: () => ({
+    permissions: state.permissionsLoading ? null : state.permissions,
+    loading: state.permissionsLoading
+  })
 }))
 vi.mock('../consoleMode', () => ({
   useConsoleMode: () => ({ mode: 'mobile', phone: true, preferFull: vi.fn(), preferAuto: vi.fn() }),
@@ -86,11 +93,13 @@ vi.mock('../../components/contacts/useContactsTableQuery', () => ({
 vi.mock('../../components/contacts/useContactsLookups', () => ({
   useListsQuery: (_ws: string, enabled = true) => {
     state.listsEnabled.push(enabled)
-    return { data: enabled ? { lists: [{ id: 'l1', name: 'Loyal customers' }] } : undefined }
+    if (!enabled) return { data: undefined }
+    return { data: { lists: state.nullLookups ? null : [{ id: 'l1', name: 'Loyal customers' }] } }
   },
   useSegmentsQuery: (_ws: string, enabled = true) => {
     state.segmentsEnabled.push(enabled)
-    return { data: enabled ? { segments: [{ id: 's1', name: 'Big spenders' }] } : undefined }
+    if (!enabled) return { data: undefined }
+    return { data: { segments: state.nullLookups ? null : [{ id: 's1', name: 'Big spenders' }] } }
   }
 }))
 
@@ -125,6 +134,7 @@ function renderPage() {
 const lastTableSearch = () => state.tableArgs[state.tableArgs.length - 1][1] as Record<string, unknown>
 
 beforeEach(() => {
+  state.permissionsLoading = false
   url.set({})
   navigate.mockClear()
   state.rows = [contact(), contact({ email: 'no.name@example.com', first_name: undefined, last_name: undefined })]
@@ -138,6 +148,7 @@ beforeEach(() => {
   state.permissions = allRights
   state.listsEnabled = []
   state.segmentsEnabled = []
+  state.nullLookups = false
 })
 
 describe('MobileContactsPage, the list', () => {
@@ -271,6 +282,35 @@ describe('MobileContactsPage, states', () => {
     expect(screen.getByText('No contacts in this view')).toBeInTheDocument()
     fireEvent.click(screen.getAllByRole('button', { name: 'Show all contacts' }).at(-1)!)
     expect(url.get().list_id).toBeUndefined()
+  })
+
+  it('waits for the permissions before saying there is no access, and reads nothing meanwhile', () => {
+    state.permissionsLoading = true
+    renderPage()
+    expect(screen.getByTestId('mobile-permissions-loading')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByText("You don't have access to contacts")).not.toBeInTheDocument()
+    expect(state.countContacts).not.toHaveBeenCalled()
+  })
+
+  it('opens no contact from a link without contacts.read', () => {
+    state.permissions = { lists: { read: true, write: false } } as UserPermissions
+    url.set({ contact: 'claire.martin@example.com', list_id: 'l1' })
+    renderPage()
+    expect(screen.getByText("You don't have access to contacts")).toBeInTheDocument()
+    expect(screen.queryByTestId('sheet')).not.toBeInTheDocument()
+    expect(state.listsEnabled.every((enabled) => !enabled)).toBe(true)
+  })
+
+  it('names the view by its id when the lists and segments answer null', () => {
+    state.permissions = allRights
+    state.nullLookups = true
+    url.set({ list_id: 'l1' })
+    const { unmount } = renderPage()
+    expect(screen.getByRole('group', { name: 'View' })).toHaveTextContent('List: l1')
+    unmount()
+    url.set({ segment_id: 's1' })
+    renderPage()
+    expect(screen.getByRole('group', { name: 'View' })).toHaveTextContent('Segment: s1')
   })
 
   it('reads nothing without contacts.read and says so', async () => {

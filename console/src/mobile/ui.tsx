@@ -164,6 +164,19 @@ export function MobileFilterChip({
   )
 }
 
+/**
+ * A page while the member's permissions are not answered yet: its title over grey rows, so that a
+ * member who may read it never sees « no access » first.
+ */
+export function MobilePermissionsLoading({ title }: { title: string }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <MobileTitle>{title}</MobileTitle>
+      <MobileSkeletonList testId="mobile-permissions-loading" />
+    </div>
+  )
+}
+
 /** Grey rows while a list loads. */
 export function MobileSkeletonList({ testId, rows = 4 }: { testId: string; rows?: number }) {
   return (

@@ -16,6 +16,7 @@ import { MobileContactSheet } from '../contacts/MobileContactSheet'
 import {
   FOCUS_RING,
   MobileFilterChip,
+  MobilePermissionsLoading,
   MobileSearch,
   MobileSkeletonList,
   MobileStateCard,
@@ -47,15 +48,18 @@ const ROW_FILTER_RESET: Partial<ContactsSearch> = {
  * and the sheet of the one in `?contact=`. Nothing is written here.
  */
 export function MobileContactsPage() {
+  const { t } = useLingui()
   const { workspaceId } = useParams({ from: ROUTE })
   const search = useSearch({ from: ROUTE }) as ContactsSearch
   const navigate = useNavigate({ from: ROUTE })
   const { workspaces } = useAuth()
-  const { permissions } = useWorkspacePermissions(workspaceId)
+  const { permissions, loading: permissionsLoading } = useWorkspacePermissions(workspaceId)
   const workspace = workspaces.find((candidate) => candidate.id === workspaceId)
 
   if (!workspace) return null
-  if (search.contact) {
+  if (permissionsLoading) return <MobilePermissionsLoading title={t`Contacts`} />
+  // Without contacts.read, a contact's link opens the list, which says so and reads nothing.
+  if (search.contact && permissions?.contacts?.read) {
     return (
       <MobileContactSheet
         key={search.contact}
@@ -89,8 +93,8 @@ function ContactList({ workspaceId }: { workspaceId: string }) {
     segment_id: segmentId
   })
 
-  const listsQuery = useListsQuery(workspaceId, canReadLists && Boolean(listId))
-  const segmentsQuery = useSegmentsQuery(workspaceId, canReadSegments && Boolean(segmentId))
+  const listsQuery = useListsQuery(workspaceId, canReadContacts && canReadLists && Boolean(listId))
+  const segmentsQuery = useSegmentsQuery(workspaceId, canReadContacts && canReadSegments && Boolean(segmentId))
   const totalQuery = useQuery({
     queryKey: ['total-contacts', workspaceId],
     queryFn: () => countContacts({ workspace_id: workspaceId }),
@@ -140,9 +144,9 @@ function ContactList({ workspaceId }: { workspaceId: string }) {
   const openContact = (email: string) => void navigate({ search: (previous) => ({ ...previous, contact: email }) })
 
   const viewText = listId
-    ? t`List: ${listsQuery.data?.lists.find((list) => list.id === listId)?.name ?? listId}`
+    ? t`List: ${listsQuery.data?.lists?.find((list) => list.id === listId)?.name ?? listId}`
     : segmentId
-      ? t`Segment: ${segmentsQuery.data?.segments.find((segment) => segment.id === segmentId)?.name ?? segmentId}`
+      ? t`Segment: ${segmentsQuery.data?.segments?.find((segment) => segment.id === segmentId)?.name ?? segmentId}`
       : undefined
   const viewChip = viewText ? (
     <MobileFilterChip groupLabel={t`View`} text={viewText} clearLabel={t`Show all contacts`} onClear={showAll} />

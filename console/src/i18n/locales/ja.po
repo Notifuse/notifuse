@@ -99,7 +99,7 @@ msgstr "（デフォルト）"
 #: src/components/web_analytics/explore/ExploreSummary.tsx:73
 #: src/components/web_analytics/explore/ExploreTable.tsx:63
 #: src/components/web_analytics/tabs/ExploreTab.tsx:300
-#: src/mobile/webAnalytics/TopTable.tsx:27
+#: src/mobile/webAnalytics/TopTable.tsx:28
 msgid "(empty)"
 msgstr "(空)"
 
@@ -475,7 +475,7 @@ msgstr "{0} 件クリック"
 #~ msgstr "{0}件のコンタクト"
 
 #. placeholder {0}: filter.field_name
-#: src/components/segment/FilterRow.tsx:75
+#: src/components/segment/FilterRow.tsx:76
 msgid "{0} does not apply to this condition"
 msgstr "{0} はこの条件には適用されません"
 
@@ -551,7 +551,7 @@ msgstr "{0} 件失敗"
 #~ msgstr "{timezone} の {0}"
 
 #. placeholder {0}: int(totalQuery.data.total_contacts)
-#: src/mobile/pages/MobileContactsPage.tsx:112
+#: src/mobile/pages/MobileContactsPage.tsx:116
 msgid "{0} in total"
 msgstr "合計 {0}"
 
@@ -726,7 +726,7 @@ msgstr "{action}（ちょうど {count} 回）"
 msgid "{active, plural, one {# active} other {# active}}"
 msgstr "{active, plural, one {有効 #} other {有効 #}}"
 
-#: src/mobile/pages/MobileAutomationsPage.tsx:205
+#: src/mobile/pages/MobileAutomationsPage.tsx:206
 msgid "{active} in progress · {stepsText}"
 msgstr "進行中 {active} · {stepsText}"
 
@@ -1164,7 +1164,7 @@ msgstr "{field} が {value} で始まる"
 msgid "{filled} of {total} filled"
 msgstr "{total} 件中 {filled} 件入力済み"
 
-#: src/mobile/pages/MobileWebAnalyticsPage.tsx:105
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:106
 msgid "{filterCount, plural, one {# filter from the link} other {# filters from the link}}"
 msgstr "{filterCount, plural, other {リンクからのフィルター # 件}}"
 
@@ -1274,7 +1274,7 @@ msgstr "{LAST_SENT_DAYS, plural, other {過去 #日間に成功した送信は�
 msgid "{leafCount, plural, one {# condition} other {# conditions}}"
 msgstr "{leafCount, plural, one {#件の条件} other {#件の条件}}"
 
-#: src/mobile/pages/MobileLogsPage.tsx:271
+#: src/mobile/pages/MobileLogsPage.tsx:273
 msgid "{linkFilters, plural, one {# filter from the link} other {# filters from the link}}"
 msgstr "{linkFilters, plural, other {リンクからのフィルター # 件}}"
 
@@ -1282,11 +1282,11 @@ msgstr "{linkFilters, plural, other {リンクからのフィルター # 件}}"
 msgid "{liveSessions} live now"
 msgstr "現在{liveSessions}件がライブ"
 
-#: src/mobile/pages/MobileWebAnalyticsPage.tsx:99
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:100
 msgid "{liveText} live"
 msgstr "ライブ {liveText}"
 
-#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:75
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:76
 msgid "{liveText} live now"
 msgstr "現在{liveText}件がライブ"
 
@@ -1470,7 +1470,7 @@ msgstr "{pending, plural, other {ダブルオプトインをオフにしても�
 msgid "{perMinuteText} emails/min"
 msgstr "{perMinuteText} 通/分"
 
-#: src/components/contacts/BulkActionsBar.tsx:212
+#: src/components/contacts/BulkActionsBar.tsx:213
 msgid "{pickedListName} uses double opt-in, but no confirmation email is sent: these contacts are added as active, your choice to add them standing as their consent."
 msgstr "{pickedListName} はダブルオプトインを使用していますが、確認メールは送信されません。これらのコンタクトはアクティブとして追加され、追加するというあなたの判断が本人の同意とみなされます。"
 
@@ -1553,7 +1553,7 @@ msgstr "{selectedCount, plural, one {#件のコンタクトを選択中} other {
 msgid "{selectedCount, plural, one {# selected} other {# selected}}"
 msgstr "{selectedCount, plural, one {#件選択中} other {#件選択中}}"
 
-#: src/components/contacts/BulkActionsBar.tsx:235
+#: src/components/contacts/BulkActionsBar.tsx:237
 msgid "{selectedCount, plural, one {This will permanently delete # contact. This action cannot be undone.} other {This will permanently delete # contacts. This action cannot be undone.}}"
 msgstr "{selectedCount, plural, one {#件のコンタクトを完全に削除します。この操作は取り消せません。} other {#件のコンタクトを完全に削除します。この操作は取り消せません。}}"
 
@@ -1592,7 +1592,7 @@ msgstr "{share}% をトラッキング"
 msgid "{shown, plural, one {{0} entry} other {{1} entries}}"
 msgstr "{shown, plural, other {{1} 件のエントリ}}"
 
-#: src/mobile/pages/MobileContactsPage.tsx:180
+#: src/mobile/pages/MobileContactsPage.tsx:184
 #: src/pages/ContactsPage.tsx:509
 msgid "{shown, plural, one {# contact} other {# contacts}}"
 msgstr "{shown, plural, one {#件のコンタクト} other {#件のコンタクト}}"
@@ -1601,7 +1601,7 @@ msgstr "{shown, plural, one {#件のコンタクト} other {#件のコンタク�
 msgid "{shown, plural, one {# message} other {# messages}}"
 msgstr "{shown, plural, other {#件のメッセージ}}"
 
-#: src/mobile/pages/MobileContactsPage.tsx:180
+#: src/mobile/pages/MobileContactsPage.tsx:184
 #: src/pages/ContactsPage.tsx:512
 msgid "{shown, plural, one {#+ contact} other {#+ contacts}}"
 msgstr "{shown, plural, one {#件以上のコンタクト} other {#件以上のコンタクト}}"
@@ -1614,7 +1614,7 @@ msgstr "{total} 件中 {shown} 件のテンプレート"
 msgid "{shownTotal, plural, one {Showing # recipient} other {Showing # recipients}}"
 msgstr "{shownTotal, plural, one {#件の宛先を表示} other {#件の宛先を表示}}"
 
-#: src/mobile/pages/MobileAutomationsPage.tsx:202
+#: src/mobile/pages/MobileAutomationsPage.tsx:203
 msgid "{steps, plural, one {# step} other {# steps}}"
 msgstr "{steps, plural, other {# ステップ}}"
 
@@ -2665,7 +2665,7 @@ msgstr "オートメーション <0>{target}</0> を有効にしました"
 msgid "active"
 msgstr "有効"
 
-#: src/components/automations/config/ListStatusBranchConfigForm.tsx:47
+#: src/components/automations/config/ListStatusBranchConfigForm.tsx:48
 #: src/components/automations/edges/edgeLabel.ts:17
 #: src/components/contacts/contactDisplay.ts:35
 #: src/components/lists/ListHeader.tsx:38
@@ -2695,7 +2695,7 @@ msgstr "アクティブフィルター"
 #: src/components/segment/form_leaf.tsx:489
 #: src/components/segment/input.tsx:66
 #: src/components/segment/table_tag.tsx:30
-#: src/mobile/contacts/MobileContactSheet.tsx:213
+#: src/mobile/contacts/MobileContactSheet.tsx:217
 msgid "Activity"
 msgstr "アクティビティ"
 
@@ -2792,7 +2792,7 @@ msgstr "アナリティクスのタイムラインに注釈を追加"
 msgid "Add an endpoint to receive real-time notifications when events occur in your workspace."
 msgstr "ワークスペースでイベントが発生したときにリアルタイム通知を受け取るエンドポイントを追加してください。"
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:575
+#: src/components/contacts/ContactUpsertDrawer.tsx:576
 msgid "Add an optional field"
 msgstr "オプションフィールドを追加"
 
@@ -3333,8 +3333,8 @@ msgstr "すべて"
 #: src/components/templates/TemplateStartModal.tsx:159
 #: src/components/web_analytics/tabs/AnnotationsTab.tsx:122
 #: src/components/web_analytics/tabs/FiltersTab.tsx:170
-#: src/mobile/pages/MobileAutomationsPage.tsx:178
-#: src/mobile/pages/MobileLogsPage.tsx:165
+#: src/mobile/pages/MobileAutomationsPage.tsx:179
+#: src/mobile/pages/MobileLogsPage.tsx:167
 #: src/pages/AutomationsPage.tsx:137
 #: src/pages/TemplatesPage.tsx:154
 msgid "All"
@@ -4087,7 +4087,7 @@ msgstr "{email} を削除してもよろしいですか？このAPIキーは完�
 #~ msgid "Are you sure you want to remove this custom field label?"
 #~ msgstr "このカスタムフィールドラベルを削除してもよろしいですか?"
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:557
+#: src/components/contacts/ContactUpsertDrawer.tsx:558
 msgid "Are you sure you want to remove this field?"
 msgstr "このフィールドを削除してもよろしいですか?"
 
@@ -4539,7 +4539,7 @@ msgid "Automation name"
 msgstr "オートメーション名"
 
 #: src/components/automations/AutomationEditor.tsx:90
-#: src/mobile/pages/MobileAutomationsPage.tsx:94
+#: src/mobile/pages/MobileAutomationsPage.tsx:95
 msgid "Automation not found"
 msgstr "オートメーションが見つかりません"
 
@@ -4568,14 +4568,15 @@ msgstr "オートメーションを更新しました"
 #: src/layouts/app-shell/menuItems.ts:241
 #: src/mobile/automations/MobileAutomationDetail.tsx:53
 #: src/mobile/MobileShell.tsx:150
-#: src/mobile/pages/MobileAutomationsPage.tsx:59
-#: src/mobile/pages/MobileAutomationsPage.tsx:155
+#: src/mobile/pages/MobileAutomationsPage.tsx:56
+#: src/mobile/pages/MobileAutomationsPage.tsx:60
+#: src/mobile/pages/MobileAutomationsPage.tsx:156
 #: src/pages/AutomationsPage.tsx:202
 #: src/services/api/errors.ts:107
 msgid "Automations"
 msgstr "オートメーション"
 
-#: src/mobile/pages/MobileAutomationsPage.tsx:124
+#: src/mobile/pages/MobileAutomationsPage.tsx:125
 msgid "Automations are built on a computer"
 msgstr "オートメーションはパソコンで作成します"
 
@@ -4684,7 +4685,7 @@ msgid "Back to {workspaceName}"
 msgstr "{workspaceName} に戻る"
 
 #: src/components/automations/AutomationEditor.tsx:95
-#: src/mobile/pages/MobileAutomationsPage.tsx:94
+#: src/mobile/pages/MobileAutomationsPage.tsx:95
 msgid "Back to automations"
 msgstr "オートメーション一覧に戻る"
 
@@ -5297,7 +5298,7 @@ msgstr "バウンスの診断"
 #: src/components/web_analytics/FilterBuilder.tsx:101
 #: src/components/web_analytics/tabs/DashboardTab.tsx:33
 #: src/components/web_analytics/web-analytics-ai-tools.ts:1116
-#: src/mobile/pages/MobileWebAnalyticsPage.tsx:131
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:132
 msgid "Bounce Rate"
 msgstr "バウンス率"
 
@@ -5349,7 +5350,7 @@ msgstr "バウンスの種類"
 #: src/components/transactional/SendsPerDayChart.tsx:50
 #: src/components/transactional/TransactionalDetail.tsx:219
 #: src/mobile/logs/MobileMessageDetail.tsx:115
-#: src/mobile/pages/MobileLogsPage.tsx:169
+#: src/mobile/pages/MobileLogsPage.tsx:171
 #: src/pages/TransactionalNotificationsPage.tsx:306
 #: src/pages/TransactionalNotificationsPage.tsx:312
 msgid "Bounced"
@@ -5385,7 +5386,7 @@ msgstr "バウンス"
 msgid "Branch"
 msgstr "分岐"
 
-#: src/components/automations/config/ListStatusBranchConfigForm.tsx:40
+#: src/components/automations/config/ListStatusBranchConfigForm.tsx:41
 msgid "Branch Logic"
 msgstr "分岐ロジック"
 
@@ -5815,7 +5816,7 @@ msgstr "キャンペーン"
 
 #: src/components/web_analytics/goals/GoalDashboardDrawer.tsx:268
 #: src/components/web_analytics/tabs/DashboardTab.tsx:229
-#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:87
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:88
 #: src/pages/WebAnalyticsLivePage.tsx:199
 #: src/pages/WebAnalyticsLivePage.tsx:206
 msgid "Campaigns"
@@ -6324,7 +6325,7 @@ msgstr "チャネルグループ"
 #: src/components/web_analytics/explore/ExploreTemplates.tsx:55
 #: src/components/web_analytics/goals/GoalDashboardDrawer.tsx:253
 #: src/components/web_analytics/tabs/DashboardTab.tsx:211
-#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:84
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:85
 #: src/pages/WebAnalyticsLivePage.tsx:216
 #: src/pages/WebAnalyticsLivePage.tsx:223
 msgid "Channels"
@@ -6565,10 +6566,10 @@ msgstr "フィールドをクリア"
 #: src/components/logs/MessagesTab.tsx:807
 #: src/components/logs/OutgoingWebhooksTab.tsx:240
 #: src/mobile/pages/MobileBroadcastsPage.tsx:245
-#: src/mobile/pages/MobileContactsPage.tsx:167
-#: src/mobile/pages/MobileLogsPage.tsx:201
-#: src/mobile/pages/MobileLogsPage.tsx:272
-#: src/mobile/pages/MobileWebAnalyticsPage.tsx:106
+#: src/mobile/pages/MobileContactsPage.tsx:171
+#: src/mobile/pages/MobileLogsPage.tsx:203
+#: src/mobile/pages/MobileLogsPage.tsx:274
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:107
 #: src/pages/AutomationsPage.tsx:262
 #: src/pages/BroadcastsPage.tsx:327
 #: src/pages/ContactsPage.tsx:526
@@ -6649,7 +6650,7 @@ msgstr "クリック率"
 #~ msgid "Click Resume to continue processing"
 #~ msgstr "再開をクリックして処理を続行"
 
-#: src/components/contacts/BulkActionProgressModal.tsx:115
+#: src/components/contacts/BulkActionProgressModal.tsx:116
 msgid "Click Resume to continue processing."
 msgstr "「再開」をクリックすると処理を続行します。"
 
@@ -6682,7 +6683,7 @@ msgstr "「再開」をクリックすると処理を続行します。"
 #: src/components/transactional/TransactionalDetail.tsx:218
 #: src/mobile/contacts/MobileContactSheet.tsx:125
 #: src/mobile/logs/MobileMessageDetail.tsx:118
-#: src/mobile/pages/MobileLogsPage.tsx:168
+#: src/mobile/pages/MobileLogsPage.tsx:170
 msgid "Clicked"
 msgstr "クリック済み"
 
@@ -7196,7 +7197,7 @@ msgstr "このセグメントを計算中…"
 
 #: src/components/email_builder/ui/DisplayConditionModal.tsx:364
 #: src/components/email_builder/ui/DisplayConditionSummary.tsx:107
-#: src/components/segment/FilterRow.tsx:203
+#: src/components/segment/FilterRow.tsx:205
 #: src/components/segment/input.tsx:523
 msgid "Condition"
 msgstr "条件"
@@ -7561,7 +7562,7 @@ msgstr "コンタクトを削除しました"
 msgid "Contact Email"
 msgstr "コンタクトメール"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:153
+#: src/components/broadcasts/RecipientFeedSettings.tsx:154
 msgid "Contact email (leave empty for random)"
 msgstr "コンタクトのメールアドレス (空欄の場合はランダム)"
 
@@ -7577,11 +7578,11 @@ msgstr "コンタクトメール:"
 msgid "Contact erased"
 msgstr "削除されたコンタクト"
 
-#: src/components/automations/config/ListStatusBranchConfigForm.tsx:47
+#: src/components/automations/config/ListStatusBranchConfigForm.tsx:48
 msgid "Contact has \"active\" subscription status"
 msgstr "コンタクトの購読ステータスが「アクティブ」"
 
-#: src/components/automations/config/ListStatusBranchConfigForm.tsx:50
+#: src/components/automations/config/ListStatusBranchConfigForm.tsx:51
 msgid "Contact has pending, unsubscribed, bounced, or complained status"
 msgstr "コンタクトのステータスが保留中、購読解除、バウンス、または苦情報告済み"
 
@@ -7589,7 +7590,7 @@ msgstr "コンタクトのステータスが保留中、購読解除、バウン
 #~ msgid "Contact identification"
 #~ msgstr "コンタクトの識別"
 
-#: src/components/automations/config/ListStatusBranchConfigForm.tsx:44
+#: src/components/automations/config/ListStatusBranchConfigForm.tsx:45
 msgid "Contact is not subscribed to this list"
 msgstr "コンタクトはこのリストを購読していません"
 
@@ -7649,8 +7650,9 @@ msgstr "コンタクトを更新しました"
 #: src/layouts/app-shell/menuItems.ts:239
 #: src/mobile/contacts/MobileContactSheet.tsx:48
 #: src/mobile/MobileShell.tsx:147
-#: src/mobile/pages/MobileContactsPage.tsx:110
-#: src/mobile/pages/MobileContactsPage.tsx:120
+#: src/mobile/pages/MobileContactsPage.tsx:60
+#: src/mobile/pages/MobileContactsPage.tsx:114
+#: src/mobile/pages/MobileContactsPage.tsx:124
 #: src/pages/ContactsPage.tsx:601
 #: src/services/api/errors.ts:99
 msgid "Contacts"
@@ -7660,7 +7662,7 @@ msgstr "コンタクト"
 msgid "Contacts already in the workspace are matched by email and updated"
 msgstr "ワークスペースに既にあるコンタクトはメールで照合され、更新されます"
 
-#: src/mobile/pages/MobileContactsPage.tsx:174
+#: src/mobile/pages/MobileContactsPage.tsx:178
 msgid "Contacts appear here once they are added"
 msgstr "コンタクトは追加されるとここに表示されます"
 
@@ -8055,7 +8057,7 @@ msgstr "これ以上記事を読み込めませんでした"
 msgid "Couldn't load stats"
 msgstr "統計を読み込めませんでした"
 
-#: src/mobile/contacts/MobileContactSheet.tsx:222
+#: src/mobile/contacts/MobileContactSheet.tsx:226
 msgid "Couldn't load the activity"
 msgstr "アクティビティを読み込めませんでした"
 
@@ -8067,7 +8069,7 @@ msgstr "監査ログを読み込めませんでした"
 msgid "Couldn't load the automation"
 msgstr "オートメーションを読み込めませんでした"
 
-#: src/mobile/pages/MobileAutomationsPage.tsx:118
+#: src/mobile/pages/MobileAutomationsPage.tsx:119
 #: src/pages/AutomationsPage.tsx:207
 msgid "Couldn't load the automations"
 msgstr "オートメーションを読み込めませんでした"
@@ -8081,7 +8083,7 @@ msgstr "ブロードキャストを読み込めませんでした"
 msgid "Couldn't load the connections."
 msgstr "接続を読み込めませんでした。"
 
-#: src/mobile/pages/MobileContactsPage.tsx:160
+#: src/mobile/pages/MobileContactsPage.tsx:164
 msgid "Couldn't load the contacts"
 msgstr "コンタクトを読み込めませんでした"
 
@@ -8110,11 +8112,11 @@ msgid "Couldn't load the message"
 msgstr "メッセージを読み込めませんでした"
 
 #: src/components/logs/MessagesTab.tsx:796
-#: src/mobile/pages/MobileLogsPage.tsx:194
+#: src/mobile/pages/MobileLogsPage.tsx:196
 msgid "Couldn't load the messages"
 msgstr "メッセージを読み込めませんでした"
 
-#: src/mobile/pages/MobileTransactionalPage.tsx:149
+#: src/mobile/pages/MobileTransactionalPage.tsx:150
 #: src/pages/TransactionalNotificationsPage.tsx:187
 msgid "Couldn't load the notifications"
 msgstr "通知を読み込めませんでした"
@@ -8160,7 +8162,7 @@ msgstr "Webhookイベントを読み込めませんでした"
 msgid "Couldn't load the webhooks"
 msgstr "Webhookを読み込めませんでした"
 
-#: src/mobile/pages/MobileAutomationsPage.tsx:88
+#: src/mobile/pages/MobileAutomationsPage.tsx:89
 msgid "Couldn't load this automation"
 msgstr "このオートメーションを読み込めませんでした"
 
@@ -8194,7 +8196,7 @@ msgstr "このテンプレートを読み込めませんでした"
 msgid "Couldn't load this webhook"
 msgstr "このWebhookを読み込めませんでした"
 
-#: src/mobile/pages/MobileWebAnalyticsPage.tsx:153
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:154
 msgid "Couldn't load web analytics"
 msgstr "Webアナリティクスを読み込めませんでした"
 
@@ -8260,7 +8262,7 @@ msgstr "集計中…"
 #: src/components/web_analytics/AutomatedTrafficWidget.tsx:82
 #: src/components/web_analytics/goals/GoalDashboardDrawer.tsx:296
 #: src/components/web_analytics/tabs/DashboardTab.tsx:249
-#: src/mobile/pages/MobileWebAnalyticsPage.tsx:113
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:114
 msgid "Countries"
 msgstr "国"
 
@@ -8634,7 +8636,7 @@ msgstr "最初のテンプレートを作成して始めましょう"
 #: src/components/settings/WebhookDetail.tsx:505
 #: src/components/settings/WorkspaceMembers.tsx:321
 #: src/components/transactional/TransactionalDetail.tsx:431
-#: src/mobile/contacts/MobileContactSheet.tsx:154
+#: src/mobile/contacts/MobileContactSheet.tsx:158
 #: src/mobile/logs/MobileMessageDetail.tsx:112
 msgid "Created"
 msgstr "作成日"
@@ -9252,7 +9254,7 @@ msgstr "送信するデータ"
 #: src/components/blog/PublishModal.tsx:131
 #: src/components/broadcasts/compose/SendingCard.tsx:95
 #: src/components/broadcasts/compose/SendingCard.tsx:97
-#: src/components/segment/FilterRow.tsx:163
+#: src/components/segment/FilterRow.tsx:165
 #: src/components/segment/input_event_property_filters.tsx:74
 #: src/components/settings/CustomFieldsConfiguration.tsx:60
 #: src/components/web_analytics/annotations/AnnotationFormModal.tsx:145
@@ -9482,7 +9484,7 @@ msgstr "遅延ノードの時間は0より大きくしてください"
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:233
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:233
 #: src/components/contacts/BulkActionsBar.tsx:167
-#: src/components/contacts/BulkActionsBar.tsx:223
+#: src/components/contacts/BulkActionsBar.tsx:224
 #: src/components/contacts/BulkUpdateDrawer.tsx:158
 #: src/components/contacts/ContactsTable.tsx:96
 #: src/components/contacts/ContactsTable.tsx:118
@@ -9677,7 +9679,7 @@ msgstr "コンタクトを削除"
 #~ msgid "Delete Contact"
 #~ msgstr "コンタクトを削除"
 
-#: src/components/contacts/BulkActionsBar.tsx:219
+#: src/components/contacts/BulkActionsBar.tsx:220
 #: src/components/contacts/BulkUpdateDrawer.tsx:311
 #: src/components/contacts/BulkUpdateDrawer.tsx:570
 #: src/pages/ContactsPage.tsx:245
@@ -10009,8 +10011,8 @@ msgstr "このWebhookを削除すると、これを作成したZapが動作し�
 #: src/components/transactional/TransactionalTable.tsx:196
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:247
 #: src/mobile/logs/MobileMessageDetail.tsx:114
-#: src/mobile/pages/MobileLogsPage.tsx:166
-#: src/mobile/pages/MobileTransactionalPage.tsx:203
+#: src/mobile/pages/MobileLogsPage.tsx:168
+#: src/mobile/pages/MobileTransactionalPage.tsx:204
 #: src/mobile/transactional/MobileTransactionalDetail.tsx:130
 #: src/pages/TransactionalNotificationsPage.tsx:278
 #: src/pages/TransactionalNotificationsPage.tsx:284
@@ -10154,8 +10156,8 @@ msgstr "訪問のデバイス種別"
 #: src/components/web_analytics/goals/GoalDashboardDrawer.tsx:290
 #: src/components/web_analytics/tabs/DashboardTab.tsx:270
 #: src/components/web_analytics/tabs/DashboardTab.tsx:274
-#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:85
-#: src/mobile/pages/MobileWebAnalyticsPage.tsx:114
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:86
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:115
 #: src/pages/WebAnalyticsLivePage.tsx:190
 #: src/pages/WebAnalyticsLivePage.tsx:195
 msgid "Devices"
@@ -10586,7 +10588,7 @@ msgid "Draft templates and broadcasts, update contacts and list subscriptions."
 msgstr "テンプレートとブロードキャストの下書き、コンタクトとリスト購読の更新。"
 
 #: src/components/blog/PostsTable.tsx:435
-#: src/mobile/pages/MobileAutomationsPage.tsx:181
+#: src/mobile/pages/MobileAutomationsPage.tsx:182
 #: src/mobile/pages/MobileBroadcastsPage.tsx:119
 #: src/pages/AutomationsPage.tsx:140
 #: src/pages/BroadcastsPage.tsx:186
@@ -11153,7 +11155,7 @@ msgstr "経過時間"
 #: src/components/automations/nodeTypes.ts:29
 #: src/components/contacts/BulkUpdateDrawer.tsx:621
 #: src/components/contacts/contactFilterFields.ts:22
-#: src/components/contacts/ContactUpsertDrawer.tsx:535
+#: src/components/contacts/ContactUpsertDrawer.tsx:536
 #: src/components/contacts/csv-import/contactFields.ts:48
 #: src/components/contacts/csv-import/ImportProgress.tsx:117
 #: src/components/contacts/ExportContactsModal.tsx:63
@@ -11288,7 +11290,7 @@ msgstr "メール送信失敗: {name}"
 msgid "Email Integration"
 msgstr "メール連携"
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:537
+#: src/components/contacts/ContactUpsertDrawer.tsx:538
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:1005
 msgid "Email is required"
 msgstr "メールは必須です"
@@ -11841,7 +11843,7 @@ msgstr "カスタムHTMLコードを入力。mj-headに配置する場合はCSS�
 msgid "Enter duration"
 msgstr "期間を入力"
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:541
+#: src/components/contacts/ContactUpsertDrawer.tsx:542
 #: src/components/settings/WorkspaceMembers.tsx:640
 msgid "Enter email address"
 msgstr "メールアドレスを入力"
@@ -12069,7 +12071,7 @@ msgid "equals"
 msgstr "等しい"
 
 #: src/mobile/logs/MobileMessageDetail.tsx:69
-#: src/mobile/pages/MobileLogsPage.tsx:297
+#: src/mobile/pages/MobileLogsPage.tsx:299
 msgid "Erased contact"
 msgstr "消去されたコンタクト"
 
@@ -12451,7 +12453,7 @@ msgstr "有効期限:"
 msgid "Explore"
 msgstr "探索"
 
-#: src/mobile/pages/MobileWebAnalyticsPage.tsx:116
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:117
 msgid "Explore, goals, filters and annotations are on a computer."
 msgstr "探索、目標、フィルター、注釈はパソコンで利用できます。"
 
@@ -12552,7 +12554,7 @@ msgstr "非常に高い"
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:131
 #: src/components/broadcasts/detail/BroadcastRecipients.tsx:178
 #: src/components/contacts/BulkActionProgressModal.tsx:106
-#: src/components/contacts/BulkActionProgressModal.tsx:146
+#: src/components/contacts/BulkActionProgressModal.tsx:148
 #: src/components/contacts/BulkUpdateDrawer.tsx:174
 #: src/components/contacts/BulkUpdateDrawer.tsx:553
 #: src/components/contacts/BulkUpdateDrawer.tsx:600
@@ -12573,8 +12575,8 @@ msgstr "非常に高い"
 #: src/components/transactional/TransactionalDetail.tsx:220
 #: src/components/web_analytics/lib/backfill.ts:32
 #: src/mobile/logs/MobileMessageDetail.tsx:113
-#: src/mobile/pages/MobileLogsPage.tsx:170
-#: src/mobile/pages/MobileTransactionalPage.tsx:205
+#: src/mobile/pages/MobileLogsPage.tsx:172
+#: src/mobile/pages/MobileTransactionalPage.tsx:206
 #: src/pages/TransactionalNotificationsPage.tsx:298
 msgid "Failed"
 msgstr "失敗"
@@ -13428,8 +13430,8 @@ msgstr "絞り込み条件"
 #: src/components/segment/form_leaf.tsx:634
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:348
 #: src/layouts/app-shell/menuItems.ts:237
-#: src/mobile/pages/MobileLogsPage.tsx:270
-#: src/mobile/pages/MobileWebAnalyticsPage.tsx:104
+#: src/mobile/pages/MobileLogsPage.tsx:272
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:105
 #: src/pages/WebAnalyticsPage.tsx:99
 msgid "Filters"
 msgstr "フィルター"
@@ -14560,7 +14562,7 @@ msgstr "優先度の高いルールから評価されます (0-1000)。同じデ
 msgid "Highest priority first"
 msgstr "優先度の高い順"
 
-#: src/components/web_analytics/filters/BackfillStatus.tsx:186
+#: src/components/web_analytics/filters/BackfillStatus.tsx:187
 msgid "Historical sessions and goals were written with a different rule set."
 msgstr "過去のセッションとゴールは、異なるルールセットで記録されています。"
 
@@ -16049,7 +16051,7 @@ msgstr "キーをコピーしました"
 
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:253
 #: src/mobile/contacts/MobileContactSheet.tsx:122
-#: src/mobile/pages/MobileWebAnalyticsPage.tsx:165
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:166
 #: src/mobile/transactional/MobileTransactionalDetail.tsx:128
 msgid "Key figures"
 msgstr "主要指標"
@@ -16343,7 +16345,7 @@ msgstr "空欄のままにするとテンプレートの送信者を使います
 msgid "Leave empty to trigger on any field change"
 msgstr "任意のフィールド変更でトリガーするには空のままにしてください"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:167
+#: src/components/broadcasts/RecipientFeedSettings.tsx:168
 msgid "Leave empty to use a random contact from the broadcast audience."
 msgstr "空欄にすると、ブロードキャストのオーディエンスからランダムなコンタクトが使用されます。"
 
@@ -16920,8 +16922,8 @@ msgstr "リストを更新しました"
 #~ msgid "List:"
 #~ msgstr "リスト:"
 
-#. placeholder {0}: listsQuery.data?.lists.find((list) => list.id === listId)?.name ?? listId
-#: src/mobile/pages/MobileContactsPage.tsx:143
+#. placeholder {0}: listsQuery.data?.lists?.find((list) => list.id === listId)?.name ?? listId
+#: src/mobile/pages/MobileContactsPage.tsx:147
 msgid "List: {0}"
 msgstr "リスト: {0}"
 
@@ -16933,7 +16935,7 @@ msgstr "リスト: {0}"
 #: src/components/logs/labels.ts:17
 #: src/components/settings/permissionLabels.ts:8
 #: src/components/templates/DeleteTemplateModal.tsx:44
-#: src/mobile/contacts/MobileContactSheet.tsx:176
+#: src/mobile/contacts/MobileContactSheet.tsx:180
 #: src/services/api/errors.ts:100
 msgid "Lists"
 msgstr "リスト"
@@ -16956,10 +16958,11 @@ msgstr "リストの書き込みは、コンタクトの書き込みも付与し
 #: src/components/web_analytics/LiveButton.tsx:48
 #: src/layouts/app-shell/menuItems.ts:234
 #: src/mobile/automations/automationSteps.ts:22
-#: src/mobile/pages/MobileAutomationsPage.tsx:179
-#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:38
-#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:52
-#: src/mobile/pages/MobileWebAnalyticsPage.tsx:99
+#: src/mobile/pages/MobileAutomationsPage.tsx:180
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:35
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:39
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:53
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:100
 #: src/pages/AutomationsPage.tsx:138
 #: src/pages/WebAnalyticsLivePage.tsx:122
 msgid "Live"
@@ -16990,9 +16993,9 @@ msgstr "さらに {PAGE_SIZE} 件読み込む"
 #: src/components/logs/InboundWebhooksTab.tsx:348
 #: src/components/logs/MessagesTab.tsx:864
 #: src/components/logs/OutgoingWebhooksTab.tsx:294
-#: src/mobile/contacts/MobileContactSheet.tsx:250
-#: src/mobile/pages/MobileContactsPage.tsx:202
-#: src/mobile/pages/MobileLogsPage.tsx:229
+#: src/mobile/contacts/MobileContactSheet.tsx:254
+#: src/mobile/pages/MobileContactsPage.tsx:206
+#: src/mobile/pages/MobileLogsPage.tsx:231
 msgid "Load more"
 msgstr "さらに読み込む"
 
@@ -17118,8 +17121,9 @@ msgstr "ログアウト"
 
 #: src/layouts/app-shell/menuItems.ts:247
 #: src/mobile/MobileShell.tsx:152
-#: src/mobile/pages/MobileLogsPage.tsx:92
-#: src/mobile/pages/MobileLogsPage.tsx:240
+#: src/mobile/pages/MobileLogsPage.tsx:90
+#: src/mobile/pages/MobileLogsPage.tsx:94
+#: src/mobile/pages/MobileLogsPage.tsx:242
 #: src/pages/LogsPage.tsx:59
 msgid "Logs"
 msgstr "ログ"
@@ -17523,7 +17527,7 @@ msgstr "中央値 {0}"
 #: src/components/web_analytics/FilterBuilder.tsx:102
 #: src/components/web_analytics/tabs/DashboardTab.tsx:34
 #: src/components/web_analytics/web-analytics-ai-tools.ts:1117
-#: src/mobile/pages/MobileWebAnalyticsPage.tsx:132
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:133
 msgid "Median Scroll Depth"
 msgstr "スクロール深度の中央値"
 
@@ -17552,7 +17556,7 @@ msgstr "ページ滞在時間の中央値"
 #: src/components/web_analytics/explore/ExploreSummary.tsx:52
 #: src/components/web_analytics/tabs/DashboardTab.tsx:32
 #: src/components/web_analytics/web-analytics-ai-tools.ts:1115
-#: src/mobile/pages/MobileWebAnalyticsPage.tsx:130
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:131
 msgid "Median TimeScore"
 msgstr "TimeScoreの中央値"
 
@@ -18147,7 +18151,7 @@ msgstr "これらのセグメントのメンバーは削除しない"
 msgid "Never run"
 msgstr "未実行"
 
-#: src/mobile/pages/MobileAutomationsPage.tsx:205
+#: src/mobile/pages/MobileAutomationsPage.tsx:206
 msgid "Never started"
 msgstr "未開始"
 
@@ -18369,7 +18373,7 @@ msgstr "次のステップ"
 #: src/components/broadcasts/useBroadcastActions.tsx:174
 #: src/components/broadcasts/useBroadcastActions.tsx:180
 #: src/components/broadcasts/useBroadcastActions.tsx:200
-#: src/components/contacts/ContactUpsertDrawer.tsx:560
+#: src/components/contacts/ContactUpsertDrawer.tsx:561
 #: src/components/contacts/SegmentDefinedBy.tsx:57
 #: src/components/logs/MessagesTab.tsx:370
 #: src/components/logs/MessagesTab.tsx:374
@@ -18409,7 +18413,7 @@ msgid "No activity of this kind"
 msgstr "この種類のアクティビティはありません"
 
 #: src/components/contacts/sheet/ContactActivityFeed.tsx:94
-#: src/mobile/contacts/MobileContactSheet.tsx:230
+#: src/mobile/contacts/MobileContactSheet.tsx:234
 msgid "No activity yet"
 msgstr "まだアクティビティはありません"
 
@@ -18442,17 +18446,17 @@ msgstr "アトリビューションルールはまだありません。最初の
 msgid "No audit entries yet"
 msgstr "監査エントリはまだありません"
 
-#: src/mobile/pages/MobileAutomationsPage.tsx:129
+#: src/mobile/pages/MobileAutomationsPage.tsx:130
 #: src/pages/AutomationsPage.tsx:261
 msgid "No automations match"
 msgstr "一致するオートメーションはありません"
 
-#: src/mobile/pages/MobileAutomationsPage.tsx:124
+#: src/mobile/pages/MobileAutomationsPage.tsx:125
 #: src/pages/AutomationsPage.tsx:216
 msgid "No automations yet"
 msgstr "オートメーションがまだありません"
 
-#: src/components/web_analytics/filters/BackfillStatus.tsx:183
+#: src/components/web_analytics/filters/BackfillStatus.tsx:184
 msgid "No backfill has run yet. Run one to apply these rules to historical sessions and goals."
 msgstr "バックフィルはまだ実行されていません。過去のセッションとゴールにこれらのルールを適用するには、バックフィルを実行してください。"
 
@@ -18480,7 +18484,7 @@ msgstr "ブロードキャストはまだありません"
 
 #: src/components/web_analytics/goals/GoalDashboardDrawer.tsx:265
 #: src/components/web_analytics/tabs/DashboardTab.tsx:226
-#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:89
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:90
 #: src/pages/WebAnalyticsLivePage.tsx:202
 msgid "No campaign data"
 msgstr "キャンペーンのデータがありません"
@@ -18499,7 +18503,7 @@ msgstr "カテゴリがまだありません"
 msgid "No changes to save"
 msgstr "保存する変更はありません"
 
-#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:84
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:85
 #: src/pages/WebAnalyticsLivePage.tsx:219
 msgid "No channel data"
 msgstr "チャネルのデータがありません"
@@ -18508,7 +18512,7 @@ msgstr "チャネルのデータがありません"
 msgid "No chart data"
 msgstr "チャートのデータがありません"
 
-#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:82
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:83
 #: src/pages/WebAnalyticsLivePage.tsx:167
 msgid "No city data"
 msgstr "都市のデータがありません"
@@ -18547,11 +18551,11 @@ msgstr "まだコンタクトがありません"
 msgid "No contacts in this list yet"
 msgstr "このリストにはまだコンタクトがいません"
 
-#: src/mobile/pages/MobileContactsPage.tsx:171
+#: src/mobile/pages/MobileContactsPage.tsx:175
 msgid "No contacts in this view"
 msgstr "このビューにコンタクトはありません"
 
-#: src/mobile/pages/MobileContactsPage.tsx:167
+#: src/mobile/pages/MobileContactsPage.tsx:171
 msgid "No contacts match"
 msgstr "一致するコンタクトはありません"
 
@@ -18567,7 +18571,7 @@ msgstr "このセグメントに一致するコンタクトはありません"
 msgid "No contacts match your filters"
 msgstr "フィルターに一致するコンタクトはありません"
 
-#: src/mobile/pages/MobileContactsPage.tsx:174
+#: src/mobile/pages/MobileContactsPage.tsx:178
 #: src/pages/ContactsPage.tsx:549
 msgid "No contacts yet"
 msgstr "まだコンタクトがありません"
@@ -18580,7 +18584,7 @@ msgstr "コンテンツはまだありません"
 #: src/components/web_analytics/CountryMapView.tsx:166
 #: src/components/web_analytics/goals/GoalDashboardDrawer.tsx:298
 #: src/components/web_analytics/tabs/DashboardTab.tsx:251
-#: src/mobile/pages/MobileWebAnalyticsPage.tsx:113
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:114
 msgid "No country data"
 msgstr "国のデータがありません"
 
@@ -18628,8 +18632,8 @@ msgid "No delivery events"
 msgstr "配信イベントはありません"
 
 #: src/components/web_analytics/goals/GoalDashboardDrawer.tsx:287
-#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:85
-#: src/mobile/pages/MobileWebAnalyticsPage.tsx:114
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:86
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:115
 #: src/pages/WebAnalyticsLivePage.tsx:193
 msgid "No device data"
 msgstr "デバイスのデータがありません"
@@ -18839,11 +18843,11 @@ msgstr "このコンタクトにはまだメッセージが送信されていま
 msgid "No messages found"
 msgstr "メッセージが見つかりません"
 
-#: src/mobile/pages/MobileLogsPage.tsx:203
+#: src/mobile/pages/MobileLogsPage.tsx:205
 msgid "No messages in this period"
 msgstr "この期間のメッセージはありません"
 
-#: src/mobile/pages/MobileLogsPage.tsx:201
+#: src/mobile/pages/MobileLogsPage.tsx:203
 msgid "No messages match"
 msgstr "一致するメッセージはありません"
 
@@ -18868,7 +18872,7 @@ msgid "No model yet"
 msgstr "モデルはまだありません"
 
 #: src/components/blog/AuthorsField.tsx:137
-#: src/mobile/pages/MobileContactsPage.tsx:239
+#: src/mobile/pages/MobileContactsPage.tsx:243
 msgid "No name"
 msgstr "名前なし"
 
@@ -18913,8 +18917,8 @@ msgstr "これらのディメンションに書き込むルールはほかにあ
 msgid "No page data"
 msgstr "ページのデータがありません"
 
-#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:81
-#: src/mobile/pages/MobileWebAnalyticsPage.tsx:111
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:82
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:112
 #: src/pages/WebAnalyticsLivePage.tsx:153
 msgid "No pages"
 msgstr "ページがありません"
@@ -18963,7 +18967,7 @@ msgstr "どの受信者にも開封ピクセルやトラッキングリンクは
 msgid "No recipients at this step yet"
 msgstr "この段階の宛先はまだいません"
 
-#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:83
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:84
 #: src/pages/WebAnalyticsLivePage.tsx:176
 msgid "No referrers"
 msgstr "リファラーがありません"
@@ -19097,7 +19101,7 @@ msgstr "SMTP 連携はまだありません"
 msgid "No source data"
 msgstr "ソースのデータがありません"
 
-#: src/mobile/pages/MobileWebAnalyticsPage.tsx:112
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:113
 msgid "No sources"
 msgstr "ソースがありません"
 
@@ -19190,7 +19194,7 @@ msgstr "トランザクションメールのプロバイダーがありません
 msgid "No transactional notifications found"
 msgstr "トランザクション通知が見つかりません"
 
-#: src/mobile/pages/MobileTransactionalPage.tsx:157
+#: src/mobile/pages/MobileTransactionalPage.tsx:158
 msgid "No transactional notifications yet"
 msgstr "トランザクション通知はまだありません"
 
@@ -19266,7 +19270,7 @@ msgstr "このキーは誰にも表示されません。この接続専用で、
 msgid "Non-active"
 msgstr "非アクティブ"
 
-#: src/components/automations/config/ListStatusBranchConfigForm.tsx:50
+#: src/components/automations/config/ListStatusBranchConfigForm.tsx:51
 msgid "Non-Active"
 msgstr "非アクティブ"
 
@@ -19413,7 +19417,7 @@ msgstr "等しくない"
 msgid "not in"
 msgstr "いずれにも一致しない"
 
-#: src/mobile/contacts/MobileContactSheet.tsx:179
+#: src/mobile/contacts/MobileContactSheet.tsx:183
 msgid "Not in any list"
 msgstr "どのリストにも含まれていません"
 
@@ -19421,7 +19425,7 @@ msgstr "どのリストにも含まれていません"
 msgid "Not in list"
 msgstr "リストにない"
 
-#: src/components/automations/config/ListStatusBranchConfigForm.tsx:44
+#: src/components/automations/config/ListStatusBranchConfigForm.tsx:45
 msgid "Not in List"
 msgstr "リストに含まれない"
 
@@ -19622,7 +19626,7 @@ msgstr "通知が見つかりません"
 msgid "Notification updated successfully"
 msgstr "通知を更新しました"
 
-#: src/mobile/pages/MobileTransactionalPage.tsx:158
+#: src/mobile/pages/MobileTransactionalPage.tsx:159
 msgid "Notifications are created on a computer"
 msgstr "通知はパソコンで作成します"
 
@@ -19726,7 +19730,7 @@ msgstr "今すぐ"
 msgid "Null"
 msgstr "Null"
 
-#: src/components/segment/FilterRow.tsx:162
+#: src/components/segment/FilterRow.tsx:164
 #: src/components/segment/input_event_property_filters.tsx:73
 #: src/components/settings/CustomFieldsConfiguration.tsx:59
 msgid "Number"
@@ -20183,7 +20187,7 @@ msgstr "開封率"
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:65
 #: src/components/contacts/sheet/ContactKpis.tsx:43
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:248
-#: src/mobile/pages/MobileTransactionalPage.tsx:206
+#: src/mobile/pages/MobileTransactionalPage.tsx:207
 #: src/mobile/transactional/MobileTransactionalDetail.tsx:131
 #: src/pages/TransactionalNotificationsPage.tsx:294
 msgid "Open rate"
@@ -20264,7 +20268,7 @@ msgstr "Webhook設定を開く"
 #: src/components/transactional/TransactionalDetail.tsx:217
 #: src/mobile/contacts/MobileContactSheet.tsx:124
 #: src/mobile/logs/MobileMessageDetail.tsx:117
-#: src/mobile/pages/MobileLogsPage.tsx:167
+#: src/mobile/pages/MobileLogsPage.tsx:169
 msgid "Opened"
 msgstr "開封済み"
 
@@ -20393,7 +20397,7 @@ msgstr "OS"
 msgid "Operating system used for the visit"
 msgstr "訪問に使われたOS"
 
-#: src/components/contacts/BulkActionProgressModal.tsx:121
+#: src/components/contacts/BulkActionProgressModal.tsx:123
 msgid "Operation cancelled"
 msgstr "操作をキャンセルしました"
 
@@ -20416,7 +20420,7 @@ msgid "Operations"
 msgstr "操作"
 
 #: src/components/email_builder/ui/DisplayConditionModal.tsx:236
-#: src/components/segment/FilterRow.tsx:107
+#: src/components/segment/FilterRow.tsx:109
 #: src/components/segment/input_event_property_filters.tsx:86
 #: src/components/web_analytics/filters/ConditionsBuilder.tsx:98
 msgid "Operator"
@@ -20830,7 +20834,7 @@ msgstr "ZapierでNotifuseアカウントを接続するときに、このURLを�
 msgid "Paste YouTube URL..."
 msgstr "YouTube URLを貼り付け..."
 
-#: src/components/segment/FilterRow.tsx:172
+#: src/components/segment/FilterRow.tsx:174
 #: src/components/segment/segmentLabels.ts:83
 msgid "Path"
 msgstr "パス"
@@ -20906,7 +20910,7 @@ msgstr "先にオートメーションを一時停止してください"
 #: src/components/contacts/ContactsCsvUploadDrawer.tsx:187
 #: src/components/templates/templateUsage.ts:86
 #: src/mobile/automations/automationSteps.ts:23
-#: src/mobile/pages/MobileAutomationsPage.tsx:180
+#: src/mobile/pages/MobileAutomationsPage.tsx:181
 #: src/pages/AutomationsPage.tsx:139
 msgid "Paused"
 msgstr "一時停止中"
@@ -21024,9 +21028,9 @@ msgstr "受信者ごと"
 #: src/components/logs/PeriodChip.tsx:44
 #: src/mobile/automations/MobileAutomationDetail.tsx:63
 #: src/mobile/pages/MobileDashboardPage.tsx:102
-#: src/mobile/pages/MobileLogsPage.tsx:243
+#: src/mobile/pages/MobileLogsPage.tsx:245
 #: src/mobile/pages/MobileTransactionalPage.tsx:64
-#: src/mobile/pages/MobileWebAnalyticsPage.tsx:78
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:79
 msgid "Period"
 msgstr "期間"
 
@@ -21311,7 +21315,7 @@ msgstr "URLを入力してください"
 msgid "Please enter a valid 6-digit code!"
 msgstr "有効な6桁のコードを入力してください！"
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:538
+#: src/components/contacts/ContactUpsertDrawer.tsx:539
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:1006
 msgid "Please enter a valid email"
 msgstr "有効なメールアドレスを入力してください"
@@ -21911,11 +21915,11 @@ msgstr "コンタクトを処理中"
 msgid "Processing contacts..."
 msgstr "コンタクトを処理中..."
 
-#: src/components/contacts/BulkActionProgressModal.tsx:114
+#: src/components/contacts/BulkActionProgressModal.tsx:115
 msgid "Processing paused"
 msgstr "処理を一時停止中"
 
-#: src/components/contacts/BulkActionProgressModal.tsx:122
+#: src/components/contacts/BulkActionProgressModal.tsx:124
 msgid "Processing was stopped before completion."
 msgstr "処理は完了前に停止されました。"
 
@@ -21926,7 +21930,7 @@ msgstr "製品のお知らせ"
 #: src/components/contacts/sheet/ContactActivityTab.tsx:38
 #: src/components/contacts/sheet/ContactProfileFields.tsx:145
 #: src/components/contacts/sheet/describeActivity.tsx:230
-#: src/mobile/contacts/MobileContactSheet.tsx:158
+#: src/mobile/contacts/MobileContactSheet.tsx:162
 msgid "Profile"
 msgstr "プロフィール"
 
@@ -22241,7 +22245,7 @@ msgstr "連携の同期タスクの状態と進捗を読み取る"
 #~ msgid "Read and write"
 #~ msgstr ""
 
-#: src/components/segment/FilterRow.tsx:186
+#: src/components/segment/FilterRow.tsx:188
 msgid "Read as"
 msgstr "型"
 
@@ -22910,7 +22914,7 @@ msgstr "カスタムフィールドラベルを削除"
 msgid "Remove dimension"
 msgstr "ディメンションを削除"
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:556
+#: src/components/contacts/ContactUpsertDrawer.tsx:557
 msgid "Remove field"
 msgstr "フィールドを削除"
 
@@ -23462,7 +23466,7 @@ msgstr "テストデータでの結果"
 #~ msgid "Results"
 #~ msgstr "結果"
 
-#: src/components/contacts/BulkActionProgressModal.tsx:128
+#: src/components/contacts/BulkActionProgressModal.tsx:130
 msgid "Results:"
 msgstr "結果:"
 
@@ -23551,15 +23555,15 @@ msgstr "ニュースレター <0>{target}</0> の失敗した送信を再試行�
 #: src/components/web_analytics/explore/BreakdownTableCard.tsx:66
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:105
 #: src/mobile/contacts/MobileContactSheet.tsx:76
-#: src/mobile/contacts/MobileContactSheet.tsx:225
+#: src/mobile/contacts/MobileContactSheet.tsx:229
 #: src/mobile/logs/MobileMessageDetail.tsx:59
-#: src/mobile/pages/MobileAutomationsPage.tsx:89
-#: src/mobile/pages/MobileAutomationsPage.tsx:119
+#: src/mobile/pages/MobileAutomationsPage.tsx:90
+#: src/mobile/pages/MobileAutomationsPage.tsx:120
 #: src/mobile/pages/MobileBroadcastsPage.tsx:164
-#: src/mobile/pages/MobileContactsPage.tsx:161
-#: src/mobile/pages/MobileLogsPage.tsx:195
-#: src/mobile/pages/MobileTransactionalPage.tsx:150
-#: src/mobile/pages/MobileWebAnalyticsPage.tsx:155
+#: src/mobile/pages/MobileContactsPage.tsx:165
+#: src/mobile/pages/MobileLogsPage.tsx:197
+#: src/mobile/pages/MobileTransactionalPage.tsx:151
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:156
 #: src/mobile/transactional/MobileTransactionalDetail.tsx:55
 #: src/pages/AutomationsPage.tsx:208
 #: src/pages/BroadcastsPage.tsx:245
@@ -23711,7 +23715,7 @@ msgstr "ルール"
 #~ msgid "Rule changes apply to new traffic immediately"
 #~ msgstr ""
 
-#: src/components/web_analytics/filters/BackfillStatus.tsx:178
+#: src/components/web_analytics/filters/BackfillStatus.tsx:179
 msgid "Rule changes only apply to new traffic"
 msgstr "ルールの変更は新しいトラフィックにのみ適用されます"
 
@@ -23784,8 +23788,8 @@ msgstr "`webhook_deliveries` スキーマに対して集計クエリを実行す
 msgid "Run an integration sync task immediately"
 msgstr "連携の同期タスクを直ちに実行する"
 
-#: src/components/web_analytics/filters/BackfillStatus.tsx:191
-#: src/components/web_analytics/filters/BackfillStatus.tsx:202
+#: src/components/web_analytics/filters/BackfillStatus.tsx:192
+#: src/components/web_analytics/filters/BackfillStatus.tsx:203
 msgid "Run backfill"
 msgstr "バックフィルを実行"
 
@@ -23802,7 +23806,7 @@ msgstr "再実行"
 #~ msgid "Run test"
 #~ msgstr "テストを実行"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:163
+#: src/components/broadcasts/RecipientFeedSettings.tsx:164
 msgid "Run Test"
 msgstr "テストを実行"
 
@@ -24270,7 +24274,7 @@ msgstr "検索"
 msgid "Search a model"
 msgstr "ギャラリーを検索"
 
-#: src/mobile/pages/MobileLogsPage.tsx:256
+#: src/mobile/pages/MobileLogsPage.tsx:258
 msgid "Search a recipient"
 msgstr "受信者を検索"
 
@@ -24284,7 +24288,7 @@ msgstr "検索と共有"
 msgid "Search by"
 msgstr "検索対象"
 
-#: src/mobile/pages/MobileContactsPage.tsx:213
+#: src/mobile/pages/MobileContactsPage.tsx:217
 msgid "Search by email or name"
 msgstr "メールまたは名前で検索"
 
@@ -24578,8 +24582,8 @@ msgstr "セグメントツリーがコンソールに記録されました！"
 msgid "Segment tree reset"
 msgstr "セグメントツリーをリセット"
 
-#. placeholder {0}: segmentsQuery.data?.segments.find((segment) => segment.id === segmentId)?.name ?? segmentId
-#: src/mobile/pages/MobileContactsPage.tsx:145
+#. placeholder {0}: segmentsQuery.data?.segments?.find((segment) => segment.id === segmentId)?.name ?? segmentId
+#: src/mobile/pages/MobileContactsPage.tsx:149
 msgid "Segment: {0}"
 msgstr "セグメント: {0}"
 
@@ -24643,7 +24647,7 @@ msgstr "カラムを選択してください"
 msgid "Select a custom date range"
 msgstr "カスタムの期間を選択"
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:578
+#: src/components/contacts/ContactUpsertDrawer.tsx:579
 msgid "Select a field"
 msgstr "フィールドを選択"
 
@@ -25273,7 +25277,7 @@ msgstr "テストWebhookを送信中..."
 msgid "Sending through this integration is unaffected, and a tenant that already exists keeps being used. Switching isolation on needs a licence."
 msgstr "この連携を使った送信には影響がなく、既存のテナントも引き続き使われます。分離をオンにするにはライセンスが必要です。"
 
-#: src/mobile/pages/MobileTransactionalPage.tsx:202
+#: src/mobile/pages/MobileTransactionalPage.tsx:203
 #: src/mobile/transactional/MobileTransactionalDetail.tsx:129
 msgid "Sends"
 msgstr "送信数"
@@ -25522,8 +25526,8 @@ msgstr "セッション"
 #: src/components/web_analytics/tabs/DashboardTab.tsx:115
 #: src/components/web_analytics/TrafficHeatmapWidget.tsx:56
 #: src/components/web_analytics/web-analytics-ai-tools.ts:1114
-#: src/mobile/pages/MobileWebAnalyticsPage.tsx:129
-#: src/mobile/webAnalytics/TopTable.tsx:38
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:130
+#: src/mobile/webAnalytics/TopTable.tsx:39
 #: src/pages/WebAnalyticsLivePage.tsx:116
 msgid "Sessions"
 msgstr "セッション"
@@ -25540,7 +25544,7 @@ msgstr "セッション (変化率 %)"
 msgid "Sessions (previous)"
 msgstr "セッション (前期間)"
 
-#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:78
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:79
 msgid "Sessions active in the last 30 minutes, refreshed every 10 seconds."
 msgstr "過去30分間にアクティブなセッション（10秒ごとに更新）。"
 
@@ -25899,12 +25903,12 @@ msgstr "最短"
 msgid "Show"
 msgstr "表示"
 
-#: src/mobile/pages/MobileAutomationsPage.tsx:131
+#: src/mobile/pages/MobileAutomationsPage.tsx:132
 msgid "Show all"
 msgstr "すべて表示"
 
-#: src/mobile/pages/MobileContactsPage.tsx:148
-#: src/mobile/pages/MobileContactsPage.tsx:171
+#: src/mobile/pages/MobileContactsPage.tsx:152
+#: src/mobile/pages/MobileContactsPage.tsx:175
 msgid "Show all contacts"
 msgstr "すべてのコンタクトを表示"
 
@@ -26289,7 +26293,7 @@ msgid "skip"
 msgstr "スキップ"
 
 #: src/components/contacts/BulkActionProgressModal.tsx:102
-#: src/components/contacts/BulkActionProgressModal.tsx:140
+#: src/components/contacts/BulkActionProgressModal.tsx:142
 #: src/components/contacts/BulkUpdateDrawer.tsx:173
 #: src/components/contacts/BulkUpdateDrawer.tsx:549
 #: src/components/contacts/BulkUpdateDrawer.tsx:601
@@ -26796,7 +26800,7 @@ msgstr "STARTTLS必須"
 #: src/components/contacts/csv-import/contactFields.ts:36
 #: src/components/contacts/sheet/contactFieldLabels.ts:31
 #: src/components/segment/segmentLabels.ts:29
-#: src/mobile/pages/MobileLogsPage.tsx:260
+#: src/mobile/pages/MobileLogsPage.tsx:262
 msgid "State"
 msgstr "都道府県"
 
@@ -26826,7 +26830,7 @@ msgstr "ブロードキャストの送信が始まると統計が表示されま
 #: src/components/settings/WebAnalyticsSettings.tsx:281
 #: src/components/transactional/RecentSends.tsx:107
 #: src/components/web_analytics/filters/FilterTable.tsx:310
-#: src/mobile/pages/MobileAutomationsPage.tsx:176
+#: src/mobile/pages/MobileAutomationsPage.tsx:177
 #: src/mobile/pages/MobileBroadcastsPage.tsx:202
 msgid "Status"
 msgstr "ステータス"
@@ -27159,7 +27163,7 @@ msgstr "{name} の購読を変更"
 msgid "Subscription to {name} updated"
 msgstr "{name} の購読を更新"
 
-#: src/components/contacts/BulkActionProgressModal.tsx:143
+#: src/components/contacts/BulkActionProgressModal.tsx:145
 #: src/components/logs/labels.ts:28
 msgid "Success"
 msgstr "成功"
@@ -27701,7 +27705,7 @@ msgstr "テスト終了まで {left}"
 msgid "Test failed"
 msgstr "テスト失敗"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:181
+#: src/components/broadcasts/RecipientFeedSettings.tsx:182
 msgid "Test Failed"
 msgstr "テスト失敗"
 
@@ -27718,7 +27722,7 @@ msgstr "サポート状況は異なるため、様々なメールクライアン
 #~ msgid "Test Integration"
 #~ msgstr "連携テスト"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:141
+#: src/components/broadcasts/RecipientFeedSettings.tsx:142
 msgid "Test Recipient Feed"
 msgstr "受信者フィードをテスト"
 
@@ -27754,7 +27758,7 @@ msgstr "テストパターン"
 msgid "Test Webhook"
 msgstr "Webhookをテスト"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:190
+#: src/components/broadcasts/RecipientFeedSettings.tsx:192
 msgid "Tested with:"
 msgstr "テスト対象:"
 
@@ -27769,7 +27773,7 @@ msgctxt "newsletter status"
 msgid "Testing"
 msgstr "テスト中"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:174
+#: src/components/broadcasts/RecipientFeedSettings.tsx:175
 msgid "Testing feed..."
 msgstr "フィードをテスト中..."
 
@@ -27784,7 +27788,7 @@ msgstr "テキスト"
 #: src/components/email_builder/blocks/MjSocialElementBlock.tsx:340
 #: src/components/email_builder/blocks/MjTextBlock.tsx:80
 #: src/components/email_builder/blocks/MjTextBlock.tsx:147
-#: src/components/segment/FilterRow.tsx:161
+#: src/components/segment/FilterRow.tsx:163
 #: src/components/segment/input_event_property_filters.tsx:72
 #: src/components/settings/CustomFieldsConfiguration.tsx:58
 msgid "Text"
@@ -28371,7 +28375,7 @@ msgstr "このキーには {workspaceName} のすべての権限があり、メ�
 msgid "The last backfill failed"
 msgstr "前回のバックフィルは失敗しました"
 
-#: src/components/web_analytics/filters/BackfillStatus.tsx:185
+#: src/components/web_analytics/filters/BackfillStatus.tsx:186
 msgid "The last backfill was cancelled. Run one to apply these rules to all historical sessions and goals."
 msgstr "前回のバックフィルはキャンセルされました。過去のすべてのセッションとゴールにこれらのルールを適用するには、バックフィルを実行してください。"
 
@@ -28418,7 +28422,7 @@ msgstr "リストを作成できませんでした。"
 msgid "The list could not be saved."
 msgstr "リストを保存できませんでした。"
 
-#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:94
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:95
 msgid "The live map is on a computer."
 msgstr "ライブマップはパソコンで利用できます。"
 
@@ -28463,7 +28467,7 @@ msgid "The only channel today"
 msgstr "現在唯一のチャネル"
 
 #. placeholder {0}: filter.operator
-#: src/components/segment/FilterRow.tsx:88
+#: src/components/segment/FilterRow.tsx:90
 msgid "The operator {0} is not supported here"
 msgstr "演算子 {0} はここでは使えません"
 
@@ -29868,7 +29872,7 @@ msgstr "上中央"
 #~ msgid "Top Center"
 #~ msgstr "上中央"
 
-#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:82
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:83
 msgid "Top cities"
 msgstr "上位都市"
 
@@ -29892,8 +29896,8 @@ msgstr "左上"
 #~ msgid "Top Left"
 #~ msgstr "左上"
 
-#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:81
-#: src/mobile/pages/MobileWebAnalyticsPage.tsx:111
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:82
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:112
 msgid "Top pages"
 msgstr "上位ページ"
 
@@ -29902,7 +29906,7 @@ msgstr "上位ページ"
 msgid "Top Pages"
 msgstr "上位ページ"
 
-#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:83
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:84
 msgid "Top referrers"
 msgstr "上位リファラー"
 
@@ -29918,7 +29922,7 @@ msgstr "右上"
 #~ msgid "Top Right"
 #~ msgstr "右上"
 
-#: src/mobile/pages/MobileWebAnalyticsPage.tsx:112
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:113
 msgid "Top sources"
 msgstr "上位ソース"
 
@@ -30073,8 +30077,9 @@ msgstr "トラフィックの種類"
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:363
 #: src/layouts/app-shell/menuItems.ts:242
 #: src/mobile/MobileShell.tsx:151
-#: src/mobile/pages/MobileTransactionalPage.tsx:78
-#: src/mobile/pages/MobileTransactionalPage.tsx:180
+#: src/mobile/pages/MobileTransactionalPage.tsx:75
+#: src/mobile/pages/MobileTransactionalPage.tsx:79
+#: src/mobile/pages/MobileTransactionalPage.tsx:181
 #: src/mobile/transactional/MobileTransactionalDetail.tsx:41
 #: src/pages/TransactionalNotificationsPage.tsx:184
 #: src/pages/TransactionalNotificationsPage.tsx:220
@@ -30376,11 +30381,11 @@ msgstr "タイプ"
 #~ msgid "type {rendererType} is not implemented"
 #~ msgstr "タイプ {rendererType} は実装されていません"
 
-#: src/components/contacts/BulkActionsBar.tsx:242
+#: src/components/contacts/BulkActionsBar.tsx:244
 msgid "Type {selectedCount} to confirm:"
 msgstr "確認のため{selectedCount}と入力してください:"
 
-#: src/mobile/pages/MobileLogsPage.tsx:257
+#: src/mobile/pages/MobileLogsPage.tsx:259
 msgid "Type the whole email address"
 msgstr "メールアドレスをすべて入力してください"
 
@@ -31491,7 +31496,7 @@ msgid "Video starts at this timestamp (MM:SS, HH:MM:SS, or seconds)"
 msgstr "動画はこのタイムスタンプから開始（MM:SS、HH:MM:SS、または秒）"
 
 #: src/components/blog/ThemeEditorDrawer.tsx:517
-#: src/mobile/pages/MobileContactsPage.tsx:148
+#: src/mobile/pages/MobileContactsPage.tsx:152
 msgid "View"
 msgstr "表示"
 
@@ -31788,9 +31793,10 @@ msgstr "Webアナリティクス"
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:345
 #: src/layouts/app-shell/menuItems.ts:233
 #: src/mobile/MobileShell.tsx:148
-#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:51
-#: src/mobile/pages/MobileWebAnalyticsPage.tsx:44
-#: src/mobile/pages/MobileWebAnalyticsPage.tsx:73
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:52
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:41
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:45
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:74
 #: src/pages/WebAnalyticsPage.tsx:96
 #: src/services/api/errors.ts:109
 msgid "Web Analytics"
@@ -31928,7 +31934,7 @@ msgstr "Webhook URL"
 msgid "Webhooks"
 msgstr "Webhooks"
 
-#: src/mobile/pages/MobileLogsPage.tsx:278
+#: src/mobile/pages/MobileLogsPage.tsx:280
 msgid "Webhooks and the audit log are on a computer."
 msgstr "Webhooksと監査ログはパソコンで利用できます。"
 
@@ -32664,7 +32670,7 @@ msgstr "年"
 #: src/components/blog/PostDrawer.tsx:587
 #: src/components/broadcasts/HeadersEditor.tsx:65
 #: src/components/broadcasts/useBroadcastActions.tsx:199
-#: src/components/contacts/ContactUpsertDrawer.tsx:559
+#: src/components/contacts/ContactUpsertDrawer.tsx:560
 #: src/components/contacts/SegmentDefinedBy.tsx:56
 #: src/components/logs/MessagesTab.tsx:370
 #: src/components/logs/MessagesTab.tsx:373
@@ -32765,11 +32771,11 @@ msgstr "{resource}への書き込みアクセス権がありません。"
 msgid "You don't have a marketing email provider configured. Please set up an email provider in your workspace settings to send broadcasts."
 msgstr "マーケティングメールプロバイダーが設定されていません。ブロードキャストを送信するには、ワークスペース設定でメールプロバイダーを設定してください。"
 
-#: src/mobile/pages/MobileAutomationsPage.tsx:60
+#: src/mobile/pages/MobileAutomationsPage.tsx:61
 msgid "You don't have access to automations"
 msgstr "オートメーションへのアクセス権がありません"
 
-#: src/mobile/pages/MobileContactsPage.tsx:121
+#: src/mobile/pages/MobileContactsPage.tsx:125
 #: src/pages/ContactsPage.tsx:473
 #: src/pages/ContactsPage.tsx:566
 msgid "You don't have access to contacts"
@@ -32783,16 +32789,16 @@ msgstr "ログへのアクセス権がありません"
 msgid "You don't have access to the files"
 msgstr "ファイルへのアクセス権がありません"
 
-#: src/mobile/pages/MobileLogsPage.tsx:93
+#: src/mobile/pages/MobileLogsPage.tsx:95
 msgid "You don't have access to the message logs"
 msgstr "メッセージログへのアクセス権がありません"
 
-#: src/mobile/pages/MobileTransactionalPage.tsx:79
+#: src/mobile/pages/MobileTransactionalPage.tsx:80
 msgid "You don't have access to transactional notifications"
 msgstr "トランザクション通知へのアクセス権がありません"
 
-#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:39
-#: src/mobile/pages/MobileWebAnalyticsPage.tsx:45
+#: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:40
+#: src/mobile/pages/MobileWebAnalyticsPage.tsx:46
 msgid "You don't have access to web analytics"
 msgstr "Webアナリティクスへのアクセス権がありません"
 

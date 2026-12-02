@@ -39,6 +39,8 @@ const state = vi.hoisted(() => ({
   listBroadcasts: vi.fn(),
   listAutomations: vi.fn(),
   permissions: {} as UserPermissions,
+  /** The permissions not answered yet: null with loading, as the real hook returns them. */
+  permissionsLoading: false,
   preferFull: vi.fn()
 }))
 
@@ -62,7 +64,10 @@ vi.mock('../../contexts/AuthContext', () => ({
       }
     ]
   }),
-  useWorkspacePermissions: () => ({ permissions: state.permissions, loading: false })
+  useWorkspacePermissions: () => ({
+    permissions: state.permissionsLoading ? null : state.permissions,
+    loading: state.permissionsLoading
+  })
 }))
 vi.mock('../consoleMode', () => ({
   useConsoleMode: () => ({ mode: 'mobile', phone: true, preferFull: state.preferFull, preferAuto: vi.fn() }),
@@ -111,6 +116,7 @@ function renderPage() {
 const lastListParams = () => state.listMessages.mock.calls.at(-1)![1] as Record<string, unknown>
 
 beforeEach(() => {
+  state.permissionsLoading = false
   vi.useRealTimers()
   url.set({})
   navigate.mockClear()
@@ -176,6 +182,20 @@ describe('MobileLogsPage, the messages', () => {
     expect(claire).toHaveTextContent('Newsletter · 09:11')
     expect(state.listBroadcasts).not.toHaveBeenCalled()
     expect(state.listAutomations).not.toHaveBeenCalled()
+  })
+
+  it('keeps the messages when the broadcasts and automations answer null, as for none', async () => {
+    state.listBroadcasts.mockResolvedValue({ broadcasts: null, total_count: 0 })
+    state.listAutomations.mockResolvedValue({ automations: null })
+    renderPage()
+    const claire = await screen.findByRole('button', { name: /claire\.martin@example\.com/ })
+    await waitFor(() => expect(state.listAutomations).toHaveBeenCalled())
+    await waitFor(() => expect(state.listBroadcasts).toHaveBeenCalled())
+    // Settled: both answered null, and the rows still read without a name.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(screen.getByRole('button', { name: /claire\.martin@example\.com/ })).toHaveTextContent('Newsletter · 09:11')
+    expect(screen.getByRole('button', { name: /lucas@example\.com/ })).toHaveTextContent('Automation')
+    expect(claire).toBeInTheDocument()
   })
 
   it('writes the period in the URL the desktop reads', async () => {
@@ -262,6 +282,14 @@ describe('MobileLogsPage, the messages', () => {
     renderPage()
     fireEvent.click(screen.getByRole('button', { name: 'desktop only' }))
     expect(state.preferFull).toHaveBeenCalled()
+    expect(state.listMessages).not.toHaveBeenCalled()
+  })
+
+  it('waits for the permissions before saying there is no access, and reads nothing meanwhile', () => {
+    state.permissionsLoading = true
+    renderPage()
+    expect(screen.getByTestId('mobile-permissions-loading')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByText("You don't have access to the message logs")).not.toBeInTheDocument()
     expect(state.listMessages).not.toHaveBeenCalled()
   })
 
