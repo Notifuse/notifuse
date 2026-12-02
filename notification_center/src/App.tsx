@@ -35,7 +35,9 @@ const languageNames: Record<Language, string> = {
   pt: 'Português',
   ru: 'Русский',
   ja: '日本語',
-  pl: 'Polski'
+  pl: 'Polski',
+  cs: 'Čeština',
+  sk: 'Slovenčina'
 }
 
 // The contact preference fields a write changes; absent fields are left as they are

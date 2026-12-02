@@ -5640,6 +5640,12 @@ func TestWorkspaceSettings_ValidateLanguages(t *testing.T) {
 			languages:   []string{"fr"},
 			wantErr:     false,
 		},
+		{
+			name:        "Slovak and Czech workspace",
+			defaultLang: "sk",
+			languages:   []string{"sk", "cs"},
+			wantErr:     false,
+		},
 	}
 
 	for _, tc := range tests {
