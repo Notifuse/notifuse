@@ -1,5 +1,5 @@
 import { ReactNode, useCallback, useMemo, useState } from 'react'
-import ReactECharts from 'echarts-for-react'
+import ReactECharts from '../../lib/ReactECharts'
 import { Empty, Spin } from 'antd'
 import { i18n } from '@lingui/core'
 import { useLingui } from '@lingui/react/macro'

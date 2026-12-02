@@ -25,7 +25,7 @@ let captured: {
     smooth?: boolean
   }[]
 } | null = null
-vi.mock('echarts-for-react', () => ({
+vi.mock('../../lib/ReactECharts', () => ({
   default: ({ option }: { option: typeof captured }) => {
     captured = option
     return <div data-testid="echart" />

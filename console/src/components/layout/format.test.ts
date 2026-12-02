@@ -26,6 +26,22 @@ describe('useNumberFormat', () => {
     expect(f.compact(2500)).toBe(`2,5${NBSP}k`)
   })
 
+  // A chart's option depends on these functions: new ones on every render would set the chart again
+  // each time its screen renders.
+  it('keeps the same functions from one render to the next, until the language changes', () => {
+    i18n.load('en', {})
+    i18n.activate('en')
+    const { result, rerender } = renderHook(() => useNumberFormat())
+    const first = result.current
+    rerender()
+    expect(result.current).toBe(first)
+    i18n.load('fr', {})
+    i18n.activate('fr')
+    rerender()
+    expect(result.current).not.toBe(first)
+    expect(result.current.int(1000)).toBe(`1${NNBSP}000`)
+  })
+
   it('formats in English', () => {
     const f = inLocale('en')
     expect(f.int(18342)).toBe('18,342')

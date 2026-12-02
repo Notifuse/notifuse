@@ -1651,11 +1651,11 @@ msgstr "{value, plural, one {# mois} other {# mois}}"
 msgid "{value, plural, one {# year} other {# years}}"
 msgstr "{value, plural, one {# an} other {# ans}}"
 
-#: src/components/layout/format.ts:46
+#: src/components/layout/format.ts:47
 msgid "{value} pt"
 msgstr "{value} pt"
 
-#: src/components/layout/format.ts:47
+#: src/components/layout/format.ts:48
 msgid "{value} pts"
 msgstr "{value} pts"
 
@@ -3606,7 +3606,7 @@ msgstr "Annotation mise à jour"
 
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:349
 #: src/layouts/app-shell/menuItems.ts:238
-#: src/pages/WebAnalyticsPage.tsx:99
+#: src/pages/WebAnalyticsPage.tsx:100
 msgid "Annotations"
 msgstr "Annotations"
 
@@ -4007,7 +4007,7 @@ msgstr "Voulez-vous vraiment choisir « {templateName} » comme gagnante ? La ne
 msgid "Are you sure you want to unpublish this post?"
 msgstr "Êtes-vous sûr de vouloir dépublier cet article ?"
 
-#: src/components/file_manager/context.tsx:230
+#: src/components/file_manager/context.tsx:242
 msgid "Are you sure you want to use this file?"
 msgstr "Êtes-vous sûr de vouloir utiliser ce fichier ?"
 
@@ -5767,7 +5767,7 @@ msgstr "Impossible à tester dans le navigateur"
 #: src/components/email_builder/ui/SaveBlockModal.tsx:98
 #: src/components/email_builder/ui/tiptap/components/TiptapToolbar.tsx:410
 #: src/components/file_manager/buttonSettings.tsx:303
-#: src/components/file_manager/context.tsx:215
+#: src/components/file_manager/context.tsx:227
 #: src/components/file_manager/DeleteFolderModal.tsx:61
 #: src/components/file_manager/FileExplorer.tsx:346
 #: src/components/file_manager/FileExplorer.tsx:415
@@ -6273,7 +6273,7 @@ msgstr "Choisissez une date pour programmer"
 msgid "Choose a field"
 msgstr "Choisir un champ"
 
-#: src/components/file_manager/context.tsx:169
+#: src/components/file_manager/context.tsx:171
 msgid "Choose a file"
 msgstr "Choisir un fichier"
 
@@ -6318,7 +6318,7 @@ msgstr "Choisir une valeur"
 msgid "Choose actions"
 msgstr "Choisir des actions"
 
-#: src/components/file_manager/context.tsx:168
+#: src/components/file_manager/context.tsx:171
 msgid "Choose an image"
 msgstr "Choisir une image"
 
@@ -12207,7 +12207,7 @@ msgstr "Expire :"
 #: src/components/web_analytics/explore/BreakdownDrawer.tsx:140
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:346
 #: src/layouts/app-shell/menuItems.ts:235
-#: src/pages/WebAnalyticsPage.tsx:96
+#: src/pages/WebAnalyticsPage.tsx:97
 msgid "Explore"
 msgstr "Explorer"
 
@@ -12248,7 +12248,7 @@ msgstr "Exporter le journal d'audit en CSV ou NDJSON"
 #~ msgstr "Exporter le filtre actuel en CSV ou NDJSON, jusqu’à {AUDIT_LOG_EXPORT_MAX_ROWS} lignes"
 
 #: src/components/web_analytics/explore/CsvExportModal.tsx:124
-#: src/pages/WebAnalyticsPage.tsx:125
+#: src/pages/WebAnalyticsPage.tsx:126
 msgid "Export to CSV"
 msgstr "Exporter en CSV"
 
@@ -13092,7 +13092,7 @@ msgstr "Le fichier est trop volumineux. La taille maximale est de 1 Mo."
 msgid "File Manager"
 msgstr "Gestionnaire de fichiers"
 
-#: src/components/file_manager/context.tsx:112
+#: src/components/file_manager/context.tsx:116
 msgid "File manager error: "
 msgstr "Erreur du gestionnaire de fichiers : "
 
@@ -13179,7 +13179,7 @@ msgstr "Filtré par"
 #: src/components/segment/form_leaf.tsx:634
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:348
 #: src/layouts/app-shell/menuItems.ts:237
-#: src/pages/WebAnalyticsPage.tsx:98
+#: src/pages/WebAnalyticsPage.tsx:99
 msgid "Filters"
 msgstr "Filtres"
 
@@ -13980,7 +13980,7 @@ msgstr "Valeur de l'objectif"
 #: src/components/web_analytics/tabs/DashboardTab.tsx:295
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:347
 #: src/layouts/app-shell/menuItems.ts:236
-#: src/pages/WebAnalyticsPage.tsx:97
+#: src/pages/WebAnalyticsPage.tsx:98
 msgid "Goals"
 msgstr "Objectifs"
 
@@ -14844,7 +14844,7 @@ msgstr "Importation annulée"
 msgid "Import contacts"
 msgstr "Importer des contacts"
 
-#: src/components/contacts/ContactsCsvUploadProvider.tsx:105
+#: src/components/contacts/ContactsCsvUploadProvider.tsx:132
 msgid "Import Contacts from CSV"
 msgstr "Importer des contacts depuis CSV"
 
@@ -15427,7 +15427,7 @@ msgstr "Adresse IP, email d'acteur ou ID de cible"
 #~ msgstr "Les adresses IP ne sont jamais stockées — elles servent uniquement à la recherche géographique. Le pays est toujours inclus lorsque le suivi géographique est activé."
 
 #: src/components/contacts/ContactsFilters.tsx:120
-#: src/components/file_manager/context.tsx:224
+#: src/components/file_manager/context.tsx:236
 msgid "is"
 msgstr "est"
 
@@ -15888,11 +15888,11 @@ msgstr "Langues"
 msgid "Languages come from the workspace settings."
 msgstr "Les langues viennent des paramètres de l’espace de travail."
 
-#: src/components/file_manager/context.tsx:210
+#: src/components/file_manager/context.tsx:222
 msgid "Large File Warning"
 msgstr "Avertissement de fichier volumineux"
 
-#: src/components/file_manager/context.tsx:228
+#: src/components/file_manager/context.tsx:240
 msgid "Large images can significantly slow down email loading times for recipients, especially on mobile devices or slow connections."
 msgstr "Les grandes images peuvent ralentir considérablement le chargement des emails pour les destinataires, surtout sur les appareils mobiles ou les connexions lentes."
 
@@ -22426,6 +22426,7 @@ msgstr "Rel"
 
 #: src/components/automations/AutomationEditor.tsx:413
 #: src/components/automations/AutomationEditor.tsx:551
+#: src/components/common/LazyLoadBoundary.tsx:15
 #: src/components/setup/SetupRestartView.tsx:95
 msgid "Reload"
 msgstr "Recharger"
@@ -24525,8 +24526,8 @@ msgstr "Dimensions sélectionnées, dans l'ordre :"
 
 #. placeholder {0}: pendingFile.name
 #. placeholder {0}: selectedFile.name
-#: src/components/file_manager/context.tsx:86
-#: src/components/file_manager/context.tsx:96
+#: src/components/file_manager/context.tsx:90
+#: src/components/file_manager/context.tsx:100
 msgid "Selected: {0}"
 msgstr "Sélectionné : {0}"
 
@@ -27602,6 +27603,10 @@ msgstr "La période de comparaison sous forme de colonnes supplémentaires"
 msgid "The confirmation email each new subscriber receives"
 msgstr "L'email de confirmation que reçoit chaque nouvel abonné"
 
+#: src/components/common/LazyLoadBoundary.tsx:12
+msgid "The console may have been updated since this page opened. Save your work, then reload the page."
+msgstr "La console a peut-être été mise à jour depuis l'ouverture de cette page. Enregistrez votre travail, puis rechargez la page."
+
 #: src/components/segment/form_leaf.tsx:691
 #: src/components/segment/form_leaf.tsx:879
 msgid "The contact"
@@ -28079,7 +28084,7 @@ msgstr "Le segment a été mis à jour !"
 msgid "The segment is recomputed when you save."
 msgstr "Le segment est recalculé à l'enregistrement."
 
-#: src/components/file_manager/context.tsx:224
+#: src/components/file_manager/context.tsx:236
 msgid "The selected file"
 msgstr "Le fichier sélectionné"
 
@@ -28744,6 +28749,10 @@ msgstr "Cette page est servie depuis {pageOrigin}, mais cette instance envoie se
 #: src/components/templates/TemplateSelectorModal.tsx:397
 msgid "This pane shows the template you point at, with its subject, sender and languages."
 msgstr "Ce panneau affiche le modèle que vous sélectionnez, avec son objet, son expéditeur et ses langues."
+
+#: src/components/common/LazyLoadBoundary.tsx:11
+msgid "This part could not load"
+msgstr "Cette partie n'a pas pu se charger"
 
 #: src/components/settings/PermissionsMatrix.tsx:83
 msgid "This permission gates no endpoint today."
@@ -30449,7 +30458,7 @@ msgstr "Utilisez une URL absolue en https://."
 msgid "Use another email"
 msgstr "Utiliser un autre email"
 
-#: src/components/file_manager/context.tsx:218
+#: src/components/file_manager/context.tsx:230
 msgid "Use Anyway"
 msgstr "Utiliser quand même"
 
@@ -31229,7 +31238,7 @@ msgstr "Analytique web"
 #: src/components/settings/WebAnalyticsSettings.tsx:212
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:345
 #: src/layouts/app-shell/menuItems.ts:233
-#: src/pages/WebAnalyticsPage.tsx:95
+#: src/pages/WebAnalyticsPage.tsx:96
 #: src/services/api/errors.ts:109
 msgid "Web Analytics"
 msgstr "Analyse web"

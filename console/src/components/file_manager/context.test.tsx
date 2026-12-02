@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import { App, ConfigProvider } from 'antd'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -39,6 +39,11 @@ const card = (key: string) => document.querySelector(`[data-file-card="${key}"]`
 const footer = () => document.querySelector('[data-picker-footer]') as HTMLElement
 
 describe('FileManagerProvider picker', () => {
+  // The picker loads the file manager on first open; evaluated here, it is ready within the waits.
+  beforeAll(async () => {
+    await import('./fileManager')
+  })
+
   beforeEach(() => {
     localStorage.clear()
     fakeFiles.reset([
