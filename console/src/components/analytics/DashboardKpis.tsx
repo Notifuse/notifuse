@@ -41,6 +41,8 @@ interface DashboardKpisProps {
    * from today only, that they show tomorrow. `counted` (the default) shows the figures.
    */
   sendState?: SendState
+  /** The most columns of the strip, for a phone. */
+  maxColumns?: number
 }
 
 const HOUR = 3_600_000
@@ -85,7 +87,8 @@ export function DashboardKpis({
   seriesError,
   seriesPlaceholder = false,
   onRetrySeries,
-  sendState = 'counted'
+  sendState = 'counted',
+  maxColumns
 }: DashboardKpisProps) {
   const { t } = useLingui()
   const { int, percent, points, compact } = useNumberFormat()
@@ -373,7 +376,7 @@ export function DashboardKpis({
     (!totals && !seriesError && sendState !== 'never') ||
     (canContacts && (contactsTotal.isLoading || contactsNew.isLoading)) ||
     (canWeb && webConfigured && visits.isLoading)
-  return <KpiStrip items={items} loading={loading} />
+  return <KpiStrip items={items} loading={loading} maxColumns={maxColumns} />
 }
 
 /** "+17.5 %" with a typographic minus, as the points of the rates. */

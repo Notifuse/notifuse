@@ -8,6 +8,7 @@ import { dirname, resolve } from 'path'
 import { readFileSync } from 'fs'
 import path from 'path'
 import { bundleBudget } from './scripts/bundleBudget'
+import { FORBIDDEN_MODULES, MOBILE_FORBIDDEN_MODULES } from './scripts/bundleRules'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -41,16 +42,8 @@ export default defineConfig({
     // Fails the build when the first load of the console grows back: an editor imported by a
     // shared file, or the entry chunk over its budget (scripts/bundleBudget.ts).
     bundleBudget({
-      forbidden: [
-        /\/node_modules\/(@tiptap|prosemirror-[^/]+|@xyflow|monaco-editor|@monaco-editor|emoji-mart|@emoji-mart|yjs|highlight\.js|lowlight)\//,
-        /\/src\/components\/(email_builder|blog_editor)\//,
-        /\/src\/components\/file_manager\/(fileManager|FileExplorer)\.tsx$/,
-        // templateCategories.ts is what the router's search parsing needs from templates.
-        /\/src\/components\/templates\/(?!templateCategories\.ts$)/,
-        /\/src\/components\/automations\/(AutomationEditor|AutomationFlowEditor|NodeConfigPanel|NodePalette)\.tsx$/,
-        /\/src\/components\/automations\/(nodes|config)\//,
-      ],
-      mobileForbidden: [],
+      forbidden: FORBIDDEN_MODULES,
+      mobileForbidden: MOBILE_FORBIDDEN_MODULES,
       maxEntryBytes: MAX_ENTRY_BYTES,
       mobilePagesDir: resolve(__dirname, 'src/mobile/pages') + '/',
       maxMobileBytes: 1_600_000,

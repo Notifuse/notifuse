@@ -1,0 +1,50 @@
+import { describe, expect, it, vi } from 'vitest'
+import { PERMISSION_DESCRIPTORS } from '../services/api/permissions'
+
+const client = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
+// The real client pulls the router and every page; the URL each function asks for is what counts.
+vi.mock('../services/api/client', () => ({ api: client, ApiError: class extends Error {} }))
+
+import { BROADCAST_STATUS_GROUPS, MOBILE_ENDPOINTS, SHELL_ENDPOINTS, getBroadcastLinkStats } from './readApi'
+
+const descriptors = Object.values(PERMISSION_DESCRIPTORS)
+const readEndpoints = new Set(descriptors.flatMap((d) => d.read.endpoints.map((e) => e.endpoint)))
+const writeEndpoints = new Set(descriptors.flatMap((d) => d.write.endpoints.map((e) => e.endpoint)))
+
+/** A read of the permission model: listed under some resource's read, and under no resource's write. */
+const isReadOnly = (endpoint: string) => readEndpoints.has(endpoint) && !writeEndpoints.has(endpoint)
+
+describe('readApi', () => {
+  it.each(MOBILE_ENDPOINTS.map((endpoint) => [endpoint]))('%s is a read endpoint and no write one', (endpoint) => {
+    expect(isReadOnly(endpoint)).toBe(true)
+  })
+
+  // The read lists hold endpoints that write: the "no write list" half is what keeps them out.
+  it.each([
+    ['/api/transactional.send'],
+    ['/api/transactional.create'],
+    ['/api/transactional.update'],
+    ['/api/broadcasts.sendToIndividual']
+  ])('refuses %s, listed under a read but also a write', (endpoint) => {
+    expect(readEndpoints.has(endpoint)).toBe(true)
+    expect(isReadOnly(endpoint)).toBe(false)
+  })
+
+  it('keeps the shell writes out of the page endpoints', () => {
+    for (const endpoint of SHELL_ENDPOINTS.writes) {
+      expect(MOBILE_ENDPOINTS as readonly string[]).not.toContain(endpoint)
+    }
+  })
+
+  it('reads the clicked links from the endpoint it lists', async () => {
+    client.get.mockResolvedValue({ link_stats: [] })
+    await getBroadcastLinkStats('ws1', 'b1')
+    const [url] = client.get.mock.calls[0] as [string]
+    expect(url.split('?')[0]).toBe('/api/messages.broadcastLinkStats')
+    expect(MOBILE_ENDPOINTS).toContain('/api/messages.broadcastLinkStats')
+  })
+
+  it('passes the status groups through unchanged', () => {
+    expect(BROADCAST_STATUS_GROUPS.sending).toContain('processing')
+  })
+})

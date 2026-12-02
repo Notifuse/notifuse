@@ -594,6 +594,10 @@ export const test = base.extend<{
       // The top frame only: the script also runs in every frame of the console's origin (the
       // thumbnail of a raw HTML block), which would clear the storage of the page under test
       if (window !== window.top) return
+      // The first document of the test only: a value the test writes (the console view chosen on a
+      // phone) must survive a reload. Each test has its own context, so it still starts clean.
+      if (sessionStorage.getItem('e2e-started')) return
+      sessionStorage.setItem('e2e-started', '1')
       // Clear storage first
       localStorage.clear()
       // Set required values
@@ -618,6 +622,10 @@ export const test = base.extend<{
       // The top frame only: the script also runs in every frame of the console's origin (the
       // thumbnail of a raw HTML block), which would clear the storage of the page under test
       if (window !== window.top) return
+      // The first document of the test only: a value the test writes (the console view chosen on a
+      // phone) must survive a reload. Each test has its own context, so it still starts clean.
+      if (sessionStorage.getItem('e2e-started')) return
+      sessionStorage.setItem('e2e-started', '1')
       // Clear storage first
       localStorage.clear()
       // Set required values

@@ -8,7 +8,17 @@
        resolved, so a branded instance never flashes the Notifuse icon. -->
   <meta name="msapplication-TileColor" content="#da532c" />
   <meta name="theme-color" content="#ffffff" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- The console is light only: iOS keeps dark status-bar text over the white bars in Dark Mode. -->
+  <meta name="color-scheme" content="light" />
+  <!-- viewport-fit=cover: without it iOS reports safe-area insets of 0, and the mobile view's bars
+       would sit under the home indicator. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <!-- Added to the home screen, the console opens without the browser's bars. Safari before 26
+       reads only the apple- name; the status bar stays above the page ("default"). The manifest
+       (display: standalone) and the apple-touch-icon are added by the bootstrap below. -->
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>Console</title>
   <style>
     body {
@@ -124,6 +134,12 @@
         addLink('mask-icon', '/console/safari-pinned-tab.svg', { color: '#5bbad5' });
       }
       addLink('manifest', '/console/instance.webmanifest');
+
+      // The name under the home screen icon: the instance's, as "Console | <name>" is too long there.
+      var appTitle = document.createElement('meta');
+      appTitle.name = 'apple-mobile-web-app-title';
+      appTitle.content = name;
+      document.head.appendChild(appTitle);
 
       var iconUrl = custom ? get('icon_url') : '';
       if (iconUrl) {

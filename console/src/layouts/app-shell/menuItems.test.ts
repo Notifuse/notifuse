@@ -8,6 +8,7 @@ import {
   firstAccessiblePage,
   firstPageOfGroup,
   homePage,
+  pageLabel,
   selectedMenuKey,
   type HasAccess,
   type MenuItem
@@ -274,5 +275,27 @@ describe('homePage', () => {
       target: { to: '/console/workspace/$workspaceId/settings', params: { workspaceId: 'ws1' } },
       label: 'Settings'
     })
+  })
+})
+
+describe('pageLabel', () => {
+  it.each([
+    ['/console/workspace/ws1', 'Dashboard'],
+    ['/console/workspace/ws1/analytics', 'Dashboard'],
+    ['/console/workspace/ws1/templates', 'Templates'],
+    ['/console/workspace/ws1/blog', 'Blog'],
+    ['/console/workspace/ws1/file-manager', 'File Manager'],
+    ['/console/workspace/ws1/settings/team', 'Settings'],
+    ['/console/workspace/ws1/settings/web-analytics', 'Settings'],
+    ['/console/workspace/ws1/web-analytics/goals', 'Web Analytics'],
+    ['/console/workspace/ws1/web-analytics/live', 'Web Analytics'],
+    ['/console/workspace/ws1/contacts', 'Contacts'],
+    ['/console/workspace/ws1/lists', 'Contacts'],
+    ['/console/workspace/ws1/broadcasts', 'Broadcasts'],
+    ['/console/workspace/ws1/automations', 'Automations'],
+    ['/console/workspace/ws1/transactional-notifications', 'Transactional'],
+    ['/console/workspace/ws1/logs', 'Logs']
+  ])('%s → %s', (pathname, label) => {
+    expect(pageLabel(pathname, i18n)).toBe(label)
   })
 })

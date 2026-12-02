@@ -157,6 +157,14 @@ beforeEach(() => {
 })
 
 describe('DashboardKpis', () => {
+  it('lays the strip out on at most maxColumns columns', async () => {
+    const { container } = renderKpis({ maxColumns: 2 })
+    await screen.findByText('18,342')
+    expect(container.querySelector<HTMLElement>('[data-kpi-grid]')?.style.gridTemplateColumns).toBe(
+      'repeat(2, minmax(0, 1fr))'
+    )
+  })
+
   it('shows contacts, sends, rates and visits with their change', async () => {
     renderKpis()
 

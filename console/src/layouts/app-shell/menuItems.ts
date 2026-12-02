@@ -260,6 +260,28 @@ const ENTRY_LABELS: Record<string, MessageDescriptor> = {
   settings: LABELS.settings
 }
 
+/** The name of the page each menu key opens, for a screen that needs the page's name without its menu. */
+const PAGE_LABELS: Record<string, MessageDescriptor> = {
+  analytics: LABELS.dashboard,
+  'web-analytics': LABELS.webAnalytics,
+  contacts: LABELS.contacts,
+  broadcasts: LABELS.broadcasts,
+  automations: LABELS.automations,
+  'transactional-notifications': LABELS.transactional,
+  templates: LABELS.templates,
+  blog: LABELS.blog,
+  'file-manager': LABELS.fileManager,
+  logs: LABELS.logs,
+  settings: LABELS.settings
+}
+
+/** The name of the page a path shows, as its menu entry names it. */
+export function pageLabel(pathname: string, i18n: I18n): string {
+  const key = selectedMenuKey(pathname)
+  const entry = key.startsWith('web-analytics-') ? 'web-analytics' : key
+  return i18n._(PAGE_LABELS[entry] ?? LABELS.dashboard)
+}
+
 // Written with createElement so this module stays a .ts file of plain functions (fast refresh
 // wants a .tsx file to export components only).
 function icon(Icon: LucideIcon): ReactNode {

@@ -121,7 +121,9 @@ export const typography = {
     base: 13,
     subtitle: 15,
     kpi: 17,
-    title: 18
+    title: 18,
+    /** A field on a phone: iOS zooms into one whose text is under 16px. */
+    touch: 16
   },
   lineHeight: {
     overline: 1.3,
@@ -131,7 +133,8 @@ export const typography = {
     base: 1.45,
     subtitle: 1.35,
     kpi: 1.35,
-    title: 1.3
+    title: 1.3,
+    touch: 1.25
   }
 } as const
 

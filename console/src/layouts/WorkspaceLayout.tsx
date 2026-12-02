@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { message, type MenuProps } from 'antd'
 import { Outlet, useMatches, useNavigate, useParams } from '@tanstack/react-router'
 import { useLingui } from '@lingui/react/macro'
@@ -23,6 +23,13 @@ import { useSidebarPinned } from './app-shell/useSidebarPinned'
 import { useAuditLogAccess } from '../hooks/useAuditLogAccess'
 import { canEditStorageSettings, canWriteFiles } from '../components/file_manager/fileRights'
 import { savedFileManagerSettings } from '../components/file_manager/settingsPayload'
+import { consoleModeStore, useConsoleMode } from '../mobile/consoleMode'
+
+// The phone's shell loads on its own, so a computer's first load does not carry it. A phone asks for it as
+// soon as this module runs, alongside the page's own chunk.
+const loadMobileShell = () => import('../mobile/MobileShell')
+const MobileShell = lazy(() => loadMobileShell().then((module) => ({ default: module.MobileShell })))
+if (typeof window !== 'undefined' && consoleModeStore().getSnapshot().mode === 'mobile') void loadMobileShell()
 
 export type PageLayout = 'page' | 'rail'
 
@@ -31,6 +38,7 @@ export function WorkspaceLayout() {
   const { workspaceId } = useParams({ from: '/console/workspace/$workspaceId' })
   const { signout, workspaces, user, refreshWorkspaces } = useAuth()
   const navigate = useNavigate()
+  const consoleMode = useConsoleMode()
   const [securityOpen, setSecurityOpen] = useState(false)
   // Keyed by the workspace: the layout stays mounted on a switch, and shows no entry until the new
   // workspace's permissions arrive.
@@ -143,6 +151,43 @@ export function WorkspaceLayout() {
 
   const menuItems = buildMenuItems({ hasAccess, workspaceId, i18n, canOpenLogs })
 
+  const page = (
+    <FileManagerProvider
+      key={`fm-${workspaceId}-${filesReadOnly}`}
+      workspaceId={workspaceId}
+      settings={workspaces.find((w) => w.id === workspaceId)?.settings.file_manager}
+      onUpdateSettings={handleUpdateWorkspaceSettings}
+      readOnly={filesReadOnly}
+      canEditSettings={canEditStorageSettings(role)}
+    >
+      <Outlet />
+    </FileManagerProvider>
+  )
+
+  if (consoleMode.mode === 'mobile') {
+    // The two providers stay mounted: shared components call their hooks on mobile pages too.
+    return (
+      <ContactsCsvUploadProvider>
+        <Suspense fallback={<div className="min-h-screen bg-canvas" />}>
+          <MobileShell
+            workspaces={workspaces}
+            workspaceId={workspaceId}
+            onSelectWorkspace={handleWorkspaceChange}
+            user={user}
+            onSignout={signout}
+            onFullConsole={consoleMode.preferFull}
+            hasAccess={hasAccess}
+            canOpenLogs={canOpenLogs}
+            loadingPermissions={loadingPermissions}
+            currentPath={currentPath}
+          >
+            {page}
+          </MobileShell>
+        </Suspense>
+      </ContactsCsvUploadProvider>
+    )
+  }
+
   return (
     <ContactsCsvUploadProvider>
       <div className="min-h-screen bg-canvas">
@@ -163,6 +208,8 @@ export function WorkspaceLayout() {
           role={role}
           onSignout={signout}
           onOpenAccountSecurity={() => setSecurityOpen(true)}
+          // On a phone that chose the full console, the way back to the mobile view.
+          onMobileView={consoleMode.phone ? consoleMode.preferAuto : undefined}
           home={homePage(userPermissions, loadingPermissions, workspaceId, i18n)}
         />
         <main
@@ -175,16 +222,7 @@ export function WorkspaceLayout() {
           style={{ paddingTop: withBannerOffset('0px') }}
         >
           <div data-page-content className={pageLayout === 'page' ? 'px-5 pt-4 pb-6' : undefined}>
-            <FileManagerProvider
-              key={`fm-${workspaceId}-${filesReadOnly}`}
-              workspaceId={workspaceId}
-              settings={workspaces.find((w) => w.id === workspaceId)?.settings.file_manager}
-              onUpdateSettings={handleUpdateWorkspaceSettings}
-              readOnly={filesReadOnly}
-              canEditSettings={canEditStorageSettings(role)}
-            >
-              <Outlet />
-            </FileManagerProvider>
+            {page}
           </div>
         </main>
         <AccountSecurityDrawer open={securityOpen} onClose={() => setSecurityOpen(false)} />
