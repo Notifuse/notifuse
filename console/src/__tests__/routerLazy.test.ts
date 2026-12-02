@@ -71,7 +71,8 @@ describe('route-level code splitting', () => {
       '/console/workspace/$workspaceId/analytics',
       '/console/workspace/$workspaceId/broadcasts',
       '/console/workspace/$workspaceId/contacts',
-      '/console/workspace/$workspaceId/logs'
+      '/console/workspace/$workspaceId/logs',
+      '/console/workspace/$workspaceId/transactional-notifications'
     ])
   })
 

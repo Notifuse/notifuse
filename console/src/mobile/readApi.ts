@@ -11,6 +11,7 @@ import { ApiError } from '../services/api/errors'
 import { contactsApi } from '../services/api/contacts'
 import { broadcastApi, type ListBroadcastsRequest } from '../services/api/broadcast'
 import { automationApi, type ListAutomationsRequest } from '../services/api/automation'
+import { transactionalNotificationsApi } from '../services/api/transactional_notifications'
 
 /** Whether a read failed because the thing asked for does not exist (a 404). */
 export const isNotFound = (error: unknown) => error instanceof ApiError && error.status === 404
@@ -28,3 +29,11 @@ export const listBroadcasts = (params: ListBroadcastsRequest) => broadcastApi.li
 
 /** The workspace's automations (automations.list). */
 export const listAutomations = (params: ListAutomationsRequest) => automationApi.list(params)
+
+/** The workspace's transactional notifications (transactional.list). */
+export const listTransactionalNotifications = (params: { workspace_id: string }) =>
+  transactionalNotificationsApi.list(params)
+
+/** One transactional notification (transactional.get). */
+export const getTransactionalNotification = (params: { workspace_id: string; id: string }) =>
+  transactionalNotificationsApi.get(params)

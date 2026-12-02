@@ -13,10 +13,12 @@ import {
   countContacts,
   getBroadcastLinkStats,
   getContactByEmail,
+  getTransactionalNotification,
   isNotFound,
   listAutomations,
   listBroadcasts,
-  listMessages
+  listMessages,
+  listTransactionalNotifications
 } from './readApi'
 
 const descriptors = Object.values(PERMISSION_DESCRIPTORS)
@@ -53,10 +55,12 @@ describe('readApi', () => {
       'countContacts',
       'getBroadcastLinkStats',
       'getContactByEmail',
+      'getTransactionalNotification',
       'isNotFound',
       'listAutomations',
       'listBroadcasts',
-      'listMessages'
+      'listMessages',
+      'listTransactionalNotifications'
     ])
   })
 
@@ -92,7 +96,9 @@ describe('readApi', () => {
     ['the contacts total', () => countContacts({ workspace_id: 'ws1' }), '/api/contacts.count'],
     ['the messages', () => listMessages('ws1', { limit: 1 }), '/api/messages.list'],
     ['the broadcasts', () => listBroadcasts({ workspace_id: 'ws1' }), '/api/broadcasts.list'],
-    ['the automations', () => listAutomations({ workspace_id: 'ws1' }), '/api/automations.list']
+    ['the automations', () => listAutomations({ workspace_id: 'ws1' }), '/api/automations.list'],
+    ['the notifications', () => listTransactionalNotifications({ workspace_id: 'ws1' }), '/api/transactional.list'],
+    ['a notification', () => getTransactionalNotification({ workspace_id: 'ws1', id: 'n1' }), '/api/transactional.get']
   ])('reads %s from the endpoint it lists', async (_name, read, endpoint) => {
     client.get.mockReset()
     client.get.mockResolvedValue({})

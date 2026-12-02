@@ -22,7 +22,10 @@ export const MOBILE_ENDPOINTS = [
   '/api/timeline.list',
   '/api/segments.list',
   // Logs: the messages (messages.list above), the names of what sent them.
-  '/api/automations.list'
+  '/api/automations.list',
+  // Transactional: the notifications and one of them; their figures come from analytics.query.
+  '/api/transactional.list',
+  '/api/transactional.get'
 ] as const
 
 /**
