@@ -24,6 +24,7 @@ import {
 } from "./components/web_analytics/context";
 import { createRouter, lazyRouteComponent } from "@tanstack/react-router";
 import { PagePending } from "./layouts/PagePending";
+import { adaptiveRouteComponent } from "./mobile/adaptiveRoute";
 import type { TrackingConsentFilter } from "./services/api/contacts";
 import {
   parseBlogSearch,
@@ -58,6 +59,23 @@ const WebAnalyticsLivePage = lazyRouteComponent(() => import("./pages/WebAnalyti
 const DebugSegmentPage = lazyRouteComponent(() => import("./pages/DebugSegmentPage"), "DebugSegmentPage");
 const BlogPage = lazyRouteComponent(() => import("./pages/BlogPage"), "BlogPage");
 const SetupWizard = lazyRouteComponent(() => import("./pages/SetupWizard"));
+const MobileDashboardPage = lazyRouteComponent(() => import("./mobile/pages/MobileDashboardPage"), "MobileDashboardPage");
+const MobileBroadcastsPage = lazyRouteComponent(() => import("./mobile/pages/MobileBroadcastsPage"), "MobileBroadcastsPage");
+
+// A workspace page on a phone: its mobile view, or a notice that it is for a computer (src/mobile).
+const AdaptiveDashboardPage = adaptiveRouteComponent({ desktop: AnalyticsPage, mobile: MobileDashboardPage });
+const AdaptiveBroadcastsPage = adaptiveRouteComponent({ desktop: BroadcastsPage, mobile: MobileBroadcastsPage });
+const AdaptiveAutomationsPage = adaptiveRouteComponent({ desktop: AutomationsPage });
+const AdaptiveFileManagerPage = adaptiveRouteComponent({ desktop: FileManagerPage });
+const AdaptiveTransactionalNotificationsPage = adaptiveRouteComponent({ desktop: TransactionalNotificationsPage });
+const AdaptiveLogsPage = adaptiveRouteComponent({ desktop: LogsPage });
+const AdaptiveContactsPage = adaptiveRouteComponent({ desktop: ContactsPage });
+const AdaptiveWorkspaceSettingsPage = adaptiveRouteComponent({ desktop: WorkspaceSettingsPage });
+const AdaptiveTemplatesPage = adaptiveRouteComponent({ desktop: TemplatesPage });
+const AdaptiveWebAnalyticsLivePage = adaptiveRouteComponent({ desktop: WebAnalyticsLivePage });
+const AdaptiveWebAnalyticsPage = adaptiveRouteComponent({ desktop: WebAnalyticsPage });
+const AdaptiveDebugSegmentPage = adaptiveRouteComponent({ desktop: DebugSegmentPage });
+const AdaptiveBlogPage = adaptiveRouteComponent({ desktop: BlogPage });
 
 export interface ContactsSearch {
   email?: string;
@@ -286,7 +304,7 @@ const workspaceRoute = createRoute({
 const workspaceIndexRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/",
-  component: AnalyticsPage,
+  component: AdaptiveDashboardPage,
   validateSearch: validateDashboardSearch,
 });
 
@@ -294,7 +312,7 @@ const workspaceIndexRoute = createRoute({
 const workspaceBroadcastsRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/broadcasts",
-  component: BroadcastsPage,
+  component: AdaptiveBroadcastsPage,
   staticData: { unpinSidebar: true },
   validateSearch: validateBroadcastsSearch,
 });
@@ -302,7 +320,7 @@ const workspaceBroadcastsRoute = createRoute({
 const workspaceAutomationsRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/automations",
-  component: AutomationsPage,
+  component: AdaptiveAutomationsPage,
   validateSearch: validateAutomationsSearch,
 });
 
@@ -323,7 +341,7 @@ const workspaceListsRoute = createRoute({
 export const workspaceFileManagerRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/file-manager",
-  component: FileManagerPage,
+  component: AdaptiveFileManagerPage,
   staticData: { layout: "rail" },
   validateSearch: parseFileManagerSearch,
 });
@@ -331,21 +349,21 @@ export const workspaceFileManagerRoute = createRoute({
 const workspaceTransactionalNotificationsRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/transactional-notifications",
-  component: TransactionalNotificationsPage,
+  component: AdaptiveTransactionalNotificationsPage,
   validateSearch: validateTransactionalSearch,
 });
 
 export const workspaceLogsRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/logs",
-  component: LogsPage,
+  component: AdaptiveLogsPage,
   validateSearch: parseLogsSearch,
 });
 
 export const workspaceContactsRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/contacts",
-  component: ContactsPage,
+  component: AdaptiveContactsPage,
   staticData: { layout: "rail", unpinSidebar: true },
   validateSearch: (search: Record<string, unknown>): ContactsSearch => {
     const listId = searchText(search.list_id);
@@ -417,7 +435,7 @@ const workspaceSettingsRedirectRoute = createRoute({
 const workspaceSettingsRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/settings/$section",
-  component: WorkspaceSettingsPage,
+  component: AdaptiveWorkspaceSettingsPage,
   validateSearch: parseSettingsSearch,
   staticData: { layout: "rail" },
 });
@@ -425,14 +443,14 @@ const workspaceSettingsRoute = createRoute({
 const workspaceTemplatesRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/templates",
-  component: TemplatesPage,
+  component: AdaptiveTemplatesPage,
   validateSearch: parseTemplatesSearch,
 });
 
 const workspaceAnalyticsRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/analytics",
-  component: AnalyticsPage,
+  component: AdaptiveDashboardPage,
   validateSearch: validateDashboardSearch,
 });
 
@@ -463,13 +481,13 @@ const workspaceWebAnalyticsRedirectRoute = createRoute({
 const workspaceWebAnalyticsLiveRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/web-analytics/live",
-  component: WebAnalyticsLivePage,
+  component: AdaptiveWebAnalyticsLivePage,
 });
 
 const workspaceWebAnalyticsRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/web-analytics/$tab",
-  component: WebAnalyticsPage,
+  component: AdaptiveWebAnalyticsPage,
   // An unknown section used to render the dashboard under whatever URL was
   // typed, so the address bar and the highlighted sidebar entry disagreed.
   // Rewrite it instead, and replace so Back leaves the section entirely.
@@ -520,13 +538,13 @@ const workspaceWebAnalyticsRoute = createRoute({
 const workspaceNewSegmentRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/debug-segment",
-  component: DebugSegmentPage,
+  component: AdaptiveDebugSegmentPage,
 });
 
 const workspaceBlogRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/blog",
-  component: BlogPage,
+  component: AdaptiveBlogPage,
   staticData: { layout: "rail" },
   validateSearch: parseBlogSearch,
 });

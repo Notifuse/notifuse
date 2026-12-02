@@ -33,6 +33,7 @@
   --text-subtitle: 15px;   --text-subtitle--line-height: 1.35;
   --text-kpi: 17px;        --text-kpi--line-height: 1.35;
   --text-title: 18px;      --text-title--line-height: 1.3;
+  --text-touch: 16px;      --text-touch--line-height: 1.25;
 
   --radius-xs: 3px; --radius-sm: 4px; --radius-md: 6px; --radius-lg: 8px;
   --shadow-card: 0 1px 2px rgb(17 19 30 / .04);
@@ -97,6 +98,16 @@ samp {
 :where(h1, h2, h3, h4, h5, h6, p, ol, ul, dl, dt, dd)[data-unreset] {
   margin: revert-layer;
   font-weight: revert-layer;
+}
+
+/* The same reset gives input, button, select and textarea color, font-size and line-height: inherit
+   and margin 0, unlayered. A home-made control marked data-unreset takes its Tailwind classes instead:
+   a 16px field (below that iOS zooms in on focus), a white label on a coloured button. */
+:where(input, button, select, textarea)[data-unreset] {
+  margin: revert-layer;
+  color: revert-layer;
+  font-size: revert-layer;
+  line-height: revert-layer;
 }
 
 .drawer-body-no-padding .ant-drawer-body {

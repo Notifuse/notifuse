@@ -58,6 +58,20 @@ describe('KpiStrip', () => {
     expect(cells[3].style.gridColumn).toBe('')
   })
 
+  it('never lays out more columns than maxColumns, even before the first measurement', () => {
+    const { container } = render(<KpiStrip items={items(6)} maxColumns={2} />)
+    expect(grid(container).style.gridTemplateColumns).toBe('repeat(2, minmax(0, 1fr))')
+    resizeTo(358)
+    expect(grid(container).style.gridTemplateColumns).toBe('repeat(2, minmax(0, 1fr))')
+  })
+
+  it('spans the last cell over the free column when maxColumns leaves one', () => {
+    const { container } = render(<KpiStrip items={items(5)} maxColumns={2} />)
+    resizeTo(358)
+    const cells = container.querySelectorAll<HTMLElement>('[data-kpi-cell]')
+    expect(cells[4].style.gridColumn).toBe('span 2 / span 2')
+  })
+
   it('does not stretch the last cell when the wrapped rows are full', () => {
     const { container } = render(<KpiStrip items={items(4)} />)
     resizeTo(400)

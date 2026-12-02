@@ -8,21 +8,28 @@ import { useFocusBack } from './useFocusBack'
 
 const NEW_WORKSPACE_KEY = '__new_workspace__'
 
-/** The workspace's logo, or its initial on the brand gradient. `large` is the 40px of the settings. */
+/**
+ * The workspace's logo, or its initial on the brand gradient. `large` is the 40px of the settings,
+ * `medium` the 32px of the mobile view.
+ */
 export function WorkspaceBadge({
   workspace,
   small,
+  medium,
   large
 }: {
   workspace?: Pick<Workspace, 'name'> & { settings?: Pick<Workspace['settings'], 'logo_url'> }
   small?: boolean
+  medium?: boolean
   large?: boolean
 }) {
   const size = small
     ? 'size-4.5 rounded-sm text-overline'
     : large
       ? 'size-10 rounded-md text-base'
-      : 'size-5 rounded-sm text-2xs'
+      : medium
+        ? 'size-8 rounded-md text-xs'
+        : 'size-5 rounded-sm text-2xs'
   const logo = workspace?.settings?.logo_url
   if (logo) {
     return (

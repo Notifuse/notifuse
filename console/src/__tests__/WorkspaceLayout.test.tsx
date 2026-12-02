@@ -84,6 +84,18 @@ vi.mock('../contexts/LocaleContext', () => ({
   useLocale: () => ({ locale: 'en', setLocale: vi.fn() })
 }))
 
+// The console's mode, read by the layout; desktop unless a test says otherwise.
+const consoleMode = vi.hoisted(() => ({
+  mode: 'desktop' as 'mobile' | 'desktop',
+  phone: false,
+  preferFull: vi.fn(),
+  preferAuto: vi.fn()
+}))
+vi.mock('../mobile/consoleMode', () => ({
+  useConsoleMode: () => consoleMode,
+  consoleModeStore: () => ({ getSnapshot: () => ({ mode: consoleMode.mode, phone: consoleMode.phone }) })
+}))
+
 const mockNavigate = vi.fn()
 
 // A fresh query cache per render, and the mocked auth value in the provider the permissions hook
@@ -123,6 +135,8 @@ const signInAsRoot = () => {
   vi.mocked(useNavigate).mockReturnValue(mockNavigate as never)
   vi.mocked(isRootUser).mockReturnValue(true)
   auditAccess.canRead = false
+  consoleMode.mode = 'desktop'
+  consoleMode.phone = false
   vi.mocked(useAuth).mockReturnValue({
     signout: vi.fn(),
     refreshWorkspaces: vi.fn(),
@@ -693,5 +707,87 @@ describe('WorkspaceLayout image pickers', () => {
     expect(saved).not.toHaveProperty('secret_key')
     expect(saved).not.toHaveProperty('has_secret_key')
     expect(saved).not.toHaveProperty('secret_key_hint')
+  })
+})
+
+describe('WorkspaceLayout on a phone', () => {
+  beforeEach(signInAsRoot)
+
+  it('renders the mobile shell around the page instead of the sidebar', async () => {
+    consoleMode.mode = 'mobile'
+    consoleMode.phone = true
+    const { container } = renderLayout()
+    // The shell loads on its own chunk.
+    expect(await screen.findByTestId('outlet')).toBeInTheDocument()
+    expect(container.querySelector('aside')).toBeNull()
+    expect(await screen.findByRole('link', { name: 'Dashboard' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Account menu' })).toBeInTheDocument()
+  })
+
+  it('keeps the file manager provider mounted, read only, so shared components can use it', async () => {
+    consoleMode.mode = 'mobile'
+    fileManager.props = undefined
+    // Root may upload and change the storage settings on a computer: not from the mobile view.
+    renderLayout()
+    await screen.findByTestId('outlet')
+    await waitFor(() => expect(fileManager.props).toMatchObject({ workspaceId: 'ws1', readOnly: true, canEditSettings: false }))
+  })
+
+  it('says the shell could not load, with Reload, when its code is gone', async () => {
+    consoleMode.mode = 'mobile'
+    // React reports the error the boundary catches.
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.resetModules()
+    vi.doMock('../mobile/MobileShell', () => {
+      throw new Error('Failed to fetch dynamically imported module')
+    })
+    try {
+      // Fresh copies: the layout reads the shell's chunk, and the auth context must be the one it imports.
+      const { WorkspaceLayout: FreshLayout } = await import('../layouts/WorkspaceLayout')
+      const { AuthContext: FreshAuthContext, useAuth: freshUseAuth } = await import('../contexts/AuthContext')
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      render(
+        <QueryClientProvider client={client}>
+          <FreshAuthContext.Provider value={vi.mocked(freshUseAuth)()}>
+            <FreshLayout />
+          </FreshAuthContext.Provider>
+        </QueryClientProvider>
+      )
+      expect(await screen.findByText('This part could not load')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
+    } finally {
+      vi.doUnmock('../mobile/MobileShell')
+      vi.resetModules()
+      reported.mockRestore()
+    }
+  })
+
+  it('switches to the full console from the shell', async () => {
+    consoleMode.mode = 'mobile'
+    renderLayout()
+    await userEvent.click(await screen.findByRole('button', { name: 'Account menu' }))
+    await userEvent.click(screen.getByRole('button', { name: /Full console/ }))
+    expect(consoleMode.preferFull).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the sidebar in desktop mode', () => {
+    const { container } = renderLayout()
+    expect(container.querySelector('aside')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'Account menu' })).toBeNull()
+  })
+
+  it('offers the mobile view in the account menu of a phone on the full console', async () => {
+    consoleMode.phone = true
+    renderLayout()
+    await userEvent.click(screen.getByRole('button', { name: /root@example.com/ }))
+    await userEvent.click(await screen.findByText('Mobile view'))
+    expect(consoleMode.preferAuto).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not offer the mobile view on a computer', async () => {
+    renderLayout()
+    await userEvent.click(screen.getByRole('button', { name: /root@example.com/ }))
+    await screen.findByText('Language')
+    expect(screen.queryByText('Mobile view')).toBeNull()
   })
 })

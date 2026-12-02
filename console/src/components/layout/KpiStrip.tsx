@@ -35,6 +35,8 @@ export interface KpiStripProps {
   loading?: boolean
   /** Neither border nor shadow, for a strip inside a card or a header. */
   embedded?: boolean
+  /** The most columns the strip lays out, for a narrow screen that knows its width (a phone). */
+  maxColumns?: number
 }
 
 /** Below this width a cell would cramp its value, and the strip wraps onto two rows. */
@@ -73,12 +75,14 @@ function useWrapped(cells: number) {
 }
 
 /** A row of KPIs, clickable or linked by arrows, that wraps onto two rows when narrow. */
-export function KpiStrip({ items, connector, aside, loading, embedded }: KpiStripProps) {
+export function KpiStrip({ items, connector, aside, loading, embedded, maxColumns }: KpiStripProps) {
   const count = items.length
   const { ref, wrapped } = useWrapped(count + (aside ? 1 : 0))
-  const columns = wrapped ? Math.ceil(count / 2) : count
+  const columns = Math.min(wrapped ? Math.ceil(count / 2) : count, maxColumns ?? Infinity)
   const remainder = count % columns
-  const arrows = connector === 'arrow' && !wrapped
+  // Several rows, whether the strip wrapped or maxColumns capped it.
+  const rows = columns < count
+  const arrows = connector === 'arrow' && !wrapped && !rows
 
   return (
     <div
@@ -96,7 +100,7 @@ export function KpiStrip({ items, connector, aside, loading, embedded }: KpiStri
         {items.map((item, index) => {
           const isLast = index === count - 1
           // The last cell takes the empty columns of the last row rather than leaving a grey gap.
-          const span = wrapped && isLast && remainder !== 0 ? columns - remainder + 1 : undefined
+          const span = rows && isLast && remainder !== 0 ? columns - remainder + 1 : undefined
           return (
             <KpiCell
               key={item.key}

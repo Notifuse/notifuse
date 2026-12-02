@@ -5,12 +5,9 @@ import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useLingui } from '@lingui/react/macro'
 import { Ellipsis, Pause, Play, RotateCcw, Send } from 'lucide-react'
 import { PageHeader, Panel, Pill } from '../../layout'
-import { ApiError } from '../../../services/api/client'
-import { broadcastApi, testEmailListProps, type Broadcast } from '../../../services/api/broadcast'
+import { testEmailListProps, type Broadcast } from '../../../services/api/broadcast'
 import { listsApi } from '../../../services/api/list'
 import { listSegments } from '../../../services/api/segment'
-import { getBroadcastStats } from '../../../services/api/messages_history'
-import { taskApi } from '../../../services/api/task'
 import { canSendTestEmail } from '../../../services/api/permissions'
 import type { Template } from '../../../services/api/template'
 import type { Workspace } from '../../../services/api/types'
@@ -25,7 +22,7 @@ import { canReadWebAnalytics, isSmtpMarketingProvider, workspaceTimezone } from 
 import { broadcastCampaign } from '../attribution'
 import { broadcastVisitsQuery, readBroadcastVisits } from '../broadcastAnalytics'
 import { runBroadcastQuery } from '../broadcastQueryClient'
-import { availableActions, deliveryVerdict, progressStatsFrom } from '../broadcastStatus'
+import { availableActions } from '../broadcastStatus'
 import { useBroadcastActions } from '../useBroadcastActions'
 import { scheduledInstant, useBroadcastDates } from '../useBroadcastDates'
 import { AbTestPanel } from './AbTestPanel'
@@ -37,14 +34,11 @@ import { BroadcastRecipients } from './BroadcastRecipients'
 import { EngagementChart } from './EngagementChart'
 import { LinkStatsPanel } from './LinkStatsPanel'
 import { senderKey, useSenderText } from './senderText'
-import { useVariationStats } from './useVariationStats'
+import { isNotFound, useBroadcastDetailData } from './useBroadcastDetailData'
 
-/** Refetch period of a broadcast that is sending or testing. */
-export const DETAIL_LIVE_REFETCH_MS = 30_000
+export { DETAIL_LIVE_REFETCH_MS } from './useBroadcastDetailData'
 const FIVE_MINUTES = 5 * 60_000
 const TEN_MINUTES = 10 * 60_000
-
-const TESTING_STATUSES: Broadcast['status'][] = ['testing', 'test_completed', 'winner_selected']
 
 export interface BroadcastDetailProps {
   workspace: Workspace
@@ -55,8 +49,6 @@ export interface BroadcastDetailProps {
   /** Closes the drawer: back from "not found", and after a delete. */
   onClose: () => void
 }
-
-const isNotFound = (error: unknown) => error instanceof ApiError && error.status === 404
 
 /** The body of the broadcast detail drawer, loaded by id. */
 export function BroadcastDetail({ workspace, permissions, broadcastId, onEdit, onClose }: BroadcastDetailProps) {
@@ -72,64 +64,25 @@ export function BroadcastDetail({ workspace, permissions, broadcastId, onEdit, o
   const actions = useBroadcastActions(ws)
   const [testTemplate, setTestTemplate] = useState<Template | null>(null)
   const [deleting, setDeleting] = useState<Broadcast | null>(null)
-  // The refetch rhythm follows the last verdict read, which needs F2 itself.
-  const [verdictSending, setVerdictSending] = useState(false)
   // The funnel step whose recipients are listed, once the user picks one. Before that the step
   // follows the broadcast, which loads after the first render.
   const [chosenStep, setChosenStep] = useState<RecipientStep | null>(null)
 
-  // F1
-  const broadcastQuery = useQuery({
-    queryKey: ['broadcast', ws, broadcastId],
-    queryFn: async () => (await broadcastApi.get({ workspace_id: ws, id: broadcastId, with_templates: true })).broadcast,
-    retry: (count, error) => !isNotFound(error) && count < 2,
-    refetchInterval: (query) => {
-      const status = query.state.data?.status
-      return status === 'testing' || status === 'processing' || status === 'winner_selected' || verdictSending
-        ? DETAIL_LIVE_REFETCH_MS
-        : false
-    }
-  })
-  const broadcast = broadcastQuery.data
-  const status = broadcast?.status
-  const started = !!broadcast && status !== 'draft' && status !== 'scheduled'
-  const live = status === 'testing' || status === 'processing' || status === 'winner_selected' || verdictSending
-  const refetchInterval = live ? DETAIL_LIVE_REFETCH_MS : (false as const)
-
-  // F3: the sending task, among the workspace's last 100.
-  const taskQuery = useQuery({
-    queryKey: ['task', ws, broadcastId],
-    queryFn: () => taskApi.findByBroadcastId(ws, broadcastId),
-    enabled: !!broadcast && status !== 'draft',
-    refetchInterval
-  })
-  const task = taskQuery.data
-
-  // F2
-  const statsQuery = useQuery({
-    queryKey: ['broadcast-stats', ws, broadcastId],
-    queryFn: () => getBroadcastStats(ws, broadcastId),
-    enabled: canReadHistory && started,
-    staleTime: live ? 0 : FIVE_MINUTES,
-    refetchInterval
-  })
-  const enqueued = task?.state?.send_broadcast?.enqueued_count
-  const progress = statsQuery.data ? progressStatsFrom(statsQuery.data, enqueued) : undefined
-  const verdict = progress ? deliveryVerdict(progress) : undefined
-  const sendingVerdict = status === 'processed' && verdict?.kind === 'sending'
-  if (sendingVerdict !== verdictSending) setVerdictSending(sendingVerdict)
-
-  const abEnabled = !!broadcast?.test_settings?.enabled
-  const testResultsQuery = useQuery({
-    queryKey: ['testResults', ws, broadcastId],
-    queryFn: () => broadcastApi.getTestResults({ workspace_id: ws, id: broadcastId }),
-    enabled: abEnabled && !!status && TESTING_STATUSES.includes(status),
-    refetchInterval
-  })
-  const testResults = testResultsQuery.data
-
-  // F4
-  const variationStats = useVariationStats(ws, broadcast, { enabled: canReadHistory && started, refetchInterval })
+  const {
+    broadcastQuery,
+    broadcast,
+    started,
+    live,
+    refetchInterval,
+    task,
+    statsQuery,
+    enqueued,
+    progress,
+    verdict,
+    abEnabled,
+    testResults,
+    variationStats
+  } = useBroadcastDetailData(ws, broadcastId, canReadHistory)
 
   // F6: the website visits the broadcast brought, over its attribution window.
   const campaign = broadcast ? broadcastCampaign(broadcast) : null

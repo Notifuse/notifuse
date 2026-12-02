@@ -22,7 +22,14 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] }
+      use: { ...devices['Desktop Chrome'] },
+      testIgnore: 'mobile/**'
+    },
+    {
+      // A phone: touch and a narrow viewport put the console in its mobile view (src/mobile/consoleMode.ts).
+      name: 'mobile-chromium',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+      testMatch: 'mobile/**/*.spec.ts'
     }
   ],
   webServer: {

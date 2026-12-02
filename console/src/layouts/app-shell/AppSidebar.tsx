@@ -40,6 +40,8 @@ export interface AppSidebarProps {
   onSignout: () => void
   /** Opens account security from the account menu. */
   onOpenAccountSecurity?: () => void
+  /** Switches a phone that chose the full console back to the mobile view. */
+  onMobileView?: () => void
   /** Where the logo leads, and its name; the workspace dashboard without one. */
   home?: { target: MenuTarget; label: string }
 }
@@ -70,6 +72,7 @@ export function AppSidebar({
   role,
   onSignout,
   onOpenAccountSecurity,
+  onMobileView,
   home
 }: AppSidebarProps) {
   const { t } = useLingui()
@@ -325,6 +328,7 @@ export function AppSidebar({
           collapsed={!expanded}
           onSignout={onSignout}
           onOpenSecurity={onOpenAccountSecurity}
+          onMobileView={onMobileView}
           onMenuOpenChange={menuOpenChange('account')}
           getPopupContainer={getPopupContainer}
         />

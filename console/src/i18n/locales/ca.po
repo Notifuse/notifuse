@@ -144,6 +144,11 @@ msgstr "{0, plural, one {{1} correu} other {{2} correus}}"
 msgid "{0, plural, one {{percent} % of {total} contact} other {{percent} % of {total} contacts}}"
 msgstr "{0, plural, one {{percent} % d'{total} contacte} other {{percent} % de {total} contactes}}"
 
+#. placeholder {0}: stats.sent
+#: src/mobile/pages/MobileBroadcastsPage.tsx:320
+msgid "{0, plural, one {{sent} recipient} other {{sent} recipients}}"
+msgstr "{0, plural, one {{sent} destinatari} other {{sent} destinataris}}"
+
 #. placeholder {0}: rows.length
 #: src/components/logs/InboundWebhooksTab.tsx:340
 msgid "{0, plural, one {{shown} event} other {{shown} events}}"
@@ -450,7 +455,7 @@ msgstr "{0} (audiència del broadcast)"
 #~ msgstr "{0} accions"
 
 #. placeholder {0}: percent(kpis.sent.broadcastShare, 0)
-#: src/components/analytics/DashboardKpis.tsx:287
+#: src/components/analytics/DashboardKpis.tsx:290
 msgid "{0} broadcasts"
 msgstr "{0} difusions"
 
@@ -542,6 +547,12 @@ msgstr "{0} no s'aplica a aquesta condició"
 #: src/components/settings/WebAnalyticsSettings.tsx:180
 #~ msgid "{0} months"
 #~ msgstr ""
+
+#. placeholder {0}: int(shown)
+#. placeholder {1}: list.total
+#: src/mobile/pages/MobileBroadcastsPage.tsx:260
+msgid "{0} of {1, plural, one {# broadcast} other {# broadcasts}}"
+msgstr "{0} de {1, plural, one {# difusió} other {# difusions}}"
 
 #. placeholder {0}: int(processed)
 #. placeholder {1}: int(enqueuedCount)
@@ -944,7 +955,7 @@ msgstr "{count} obertures de {tracked} destinataris seguits ({recipients} enviat
 msgid "{days, plural, one {{0} vs previous # day} other {{1} vs previous # days}}"
 msgstr "{days, plural, one {{0} vs # dia anterior} other {{1} vs # dies anteriors}}"
 
-#: src/components/analytics/DashboardKpis.tsx:203
+#: src/components/analytics/DashboardKpis.tsx:206
 msgid "{days, plural, one {{shown} vs prev. # d} other {{shown} vs prev. # d}}"
 msgstr "{days, plural, one {{shown} vs # d ant.} other {{shown} vs # d ant.}}"
 
@@ -954,11 +965,11 @@ msgstr "{days, plural, one {# dia} other {# dies}}"
 
 #. placeholder {0}: int(kpis.contacts.added)
 #. placeholder {1}: int(kpis.contacts.added)
-#: src/components/analytics/DashboardKpis.tsx:266
+#: src/components/analytics/DashboardKpis.tsx:269
 msgid "{days, plural, one {+{0} over # d} other {+{1} over # d}}"
 msgstr "{days, plural, one {+{0} en # d} other {+{1} en # d}}"
 
-#: src/components/analytics/DashboardKpis.tsx:260
+#: src/components/analytics/DashboardKpis.tsx:263
 msgid "{days, plural, one {Added in the last # day, today included} other {Added in the last # days, today included}}"
 msgstr "{days, plural, one {Afegits en l'últim # dia, avui inclòs} other {Afegits en els últims # dies, avui inclòs}}"
 
@@ -1511,6 +1522,10 @@ msgstr "{selectedCount, plural, one {Això eliminarà permanentment # contacte. 
 msgid "{senderId} (deleted)"
 msgstr "{senderId} (eliminat)"
 
+#: src/mobile/pages/MobileBroadcastsPage.tsx:314
+msgid "{sent} of {total} sent"
+msgstr "{sent} de {total} enviats"
+
 #: src/components/email_builder/ui/fields/SettingsSections.tsx:76
 msgid "{setCount} set"
 msgstr "{setCount} definits"
@@ -1946,6 +1961,7 @@ msgid "30 d"
 msgstr "30 d"
 
 #: src/components/logs/MessagesTab.tsx:139
+#: src/mobile/pages/MobileDashboardPage.tsx:92
 msgid "30 days"
 msgstr "30 dies"
 
@@ -1999,6 +2015,7 @@ msgstr "7 d"
 
 #: src/components/logs/MessagesTab.tsx:138
 #: src/components/settings/WebhookDetail.tsx:528
+#: src/mobile/pages/MobileDashboardPage.tsx:91
 msgid "7 days"
 msgstr "7 dies"
 
@@ -2020,6 +2037,7 @@ msgid "90 d"
 msgstr "90 d"
 
 #: src/components/logs/MessagesTab.tsx:140
+#: src/mobile/pages/MobileDashboardPage.tsx:94
 msgid "90 days"
 msgstr "90 dies"
 
@@ -2320,7 +2338,8 @@ msgstr "No es pot triar un espai de treball amb MCP desactivat. Activeu-lo prime
 #: src/components/analytics/UpcomingSends.tsx:157
 #: src/components/broadcasts/BroadcastsTable.tsx:309
 #: src/components/broadcasts/BroadcastsTable.tsx:314
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:372
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:325
+#: src/mobile/broadcasts/MobileBroadcastDetail.tsx:166
 msgid "A/B"
 msgstr "A/B"
 
@@ -2499,6 +2518,10 @@ msgstr "Compte"
 msgid "Account and security"
 msgstr "Compte i seguretat"
 
+#: src/mobile/MobileShell.tsx:190
+msgid "Account menu"
+msgstr "Menú del compte"
+
 #: src/components/two_factor/SetupWizard.tsx:189
 msgid "Account name in the app: {brand} ({account})"
 msgstr "Nom del compte a l'aplicació: {brand} ({account})"
@@ -2508,7 +2531,7 @@ msgstr "Nom del compte a l'aplicació: {brand} ({account})"
 #~ msgstr "Nom del compte a l'aplicació: Notifuse ({account})"
 
 #: src/components/two_factor/AccountSecurityDrawer.tsx:26
-#: src/layouts/app-shell/AccountMenu.tsx:88
+#: src/layouts/app-shell/AccountMenu.tsx:91
 #: src/pages/AccountSecurityPage.tsx:74
 msgid "Account security"
 msgstr "Seguretat del compte"
@@ -3128,7 +3151,7 @@ msgstr "Després del codi que t'enviem per correu, {brand} demana un segon codi 
 #~ msgid "After the code we email you, Notifuse asks for a second code from an authenticator app on your phone."
 #~ msgstr "Després del codi que t'enviem per correu, Notifuse demana un segon codi d'una aplicació d'autenticació al teu telèfon."
 
-#: src/components/analytics/DashboardKpis.tsx:208
+#: src/components/analytics/DashboardKpis.tsx:211
 msgid "After your first send"
 msgstr "Després del teu primer enviament"
 
@@ -3244,6 +3267,7 @@ msgstr "totes les"
 msgid "All"
 msgstr "Tot"
 
+#: src/mobile/pages/MobileBroadcastsPage.tsx:118
 #: src/pages/BroadcastsPage.tsx:185
 msgctxt "newsletter filter"
 msgid "All"
@@ -3550,6 +3574,10 @@ msgstr "Un propietari ha desactivat MCP en aquest espai de treball. Els assisten
 #: src/components/contacts/sheet/describeActivity.tsx:398
 msgid "an unknown page"
 msgstr "una pàgina desconeguda"
+
+#: src/mobile/MobileShell.tsx:155
+msgid "Analytics"
+msgstr "Analítica"
 
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:190
 msgid "Analytics Assistant"
@@ -4459,6 +4487,7 @@ msgstr "Automatització actualitzada correctament"
 #: src/components/settings/permissionLabels.ts:15
 #: src/components/templates/DeleteTemplateModal.tsx:43
 #: src/layouts/app-shell/menuItems.ts:241
+#: src/mobile/MobileShell.tsx:150
 #: src/pages/AutomationsPage.tsx:202
 #: src/services/api/errors.ts:107
 msgid "Automations"
@@ -4573,7 +4602,8 @@ msgid "Back to automations"
 msgstr "Torna a les automatitzacions"
 
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:93
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:168
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:121
+#: src/mobile/broadcasts/MobileBroadcastDetail.tsx:105
 msgid "Back to broadcasts"
 msgstr "Torna a les difusions"
 
@@ -4595,9 +4625,9 @@ msgstr "Tornar a esborrany?"
 msgid "Back to sign in"
 msgstr "Torna a l'inici de sessió"
 
-#: src/pages/WebAnalyticsLivePage.tsx:64
-#~ msgid "Back to the dashboard"
-#~ msgstr ""
+#: src/mobile/MobileDesktopOnly.tsx:43
+msgid "Back to the dashboard"
+msgstr "Torna al dashboard"
 
 #: src/components/settings/data_retention/RetentionPreviewModal.tsx:133
 msgid "Back to the settings"
@@ -5228,7 +5258,7 @@ msgstr "Rebotat"
 
 #. placeholder {0}: percent(delivered.bounceRate)
 #. placeholder {1}: percent(delivered.complaintRate ?? 0, 2)
-#: src/components/analytics/DashboardKpis.tsx:308
+#: src/components/analytics/DashboardKpis.tsx:311
 msgid "Bounced {0} · Spam {1}"
 msgstr "Rebots {0} · Spam {1}"
 
@@ -5248,6 +5278,7 @@ msgstr "Rebotats o fallats"
 #: src/components/broadcasts/BroadcastsTable.tsx:392
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:115
 #: src/components/transactional/TransactionalTable.tsx:228
+#: src/mobile/broadcasts/MobileBroadcastDetail.tsx:250
 msgid "Bounces"
 msgstr "Rebots"
 
@@ -5433,7 +5464,8 @@ msgid "Broadcast name"
 msgstr "Nom de la difusió"
 
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:93
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:167
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:120
+#: src/mobile/broadcasts/MobileBroadcastDetail.tsx:97
 msgid "Broadcast not found"
 msgstr "No s'ha trobat la difusió"
 
@@ -5453,6 +5485,9 @@ msgstr "Difusió: {0}"
 #: src/components/settings/permissionLabels.ts:10
 #: src/components/templates/DeleteTemplateModal.tsx:41
 #: src/layouts/app-shell/menuItems.ts:240
+#: src/mobile/broadcasts/MobileBroadcastDetail.tsx:67
+#: src/mobile/MobileShell.tsx:146
+#: src/mobile/pages/MobileBroadcastsPage.tsx:150
 #: src/pages/BroadcastsPage.tsx:257
 #: src/pages/BroadcastsPage.tsx:358
 #: src/services/api/errors.ts:102
@@ -5737,7 +5772,7 @@ msgstr "No es pot provar al navegador"
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:363
 #: src/components/broadcasts/compose/ContentCard.tsx:91
 #: src/components/broadcasts/DeleteBroadcastModal.tsx:48
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:345
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:298
 #: src/components/broadcasts/HeadersEditor.tsx:103
 #: src/components/broadcasts/useBroadcastActions.tsx:162
 #: src/components/broadcasts/useBroadcastActions.tsx:168
@@ -5882,6 +5917,7 @@ msgstr "Cancel·lar aquest canvi"
 msgid "Cancelled"
 msgstr "Cancel·lat"
 
+#: src/mobile/pages/MobileBroadcastsPage.tsx:143
 #: src/pages/BroadcastsPage.tsx:209
 msgctxt "newsletter filter"
 msgid "Cancelled"
@@ -6427,6 +6463,7 @@ msgstr "Esborrar camp"
 #: src/components/logs/InboundWebhooksTab.tsx:291
 #: src/components/logs/MessagesTab.tsx:807
 #: src/components/logs/OutgoingWebhooksTab.tsx:240
+#: src/mobile/pages/MobileBroadcastsPage.tsx:245
 #: src/pages/AutomationsPage.tsx:262
 #: src/pages/BroadcastsPage.tsx:327
 #: src/pages/ContactsPage.tsx:526
@@ -6478,13 +6515,14 @@ msgstr "Feu clic per veure opcions"
 msgid "click rate"
 msgstr "taxa de clics"
 
-#: src/components/analytics/DashboardKpis.tsx:316
+#: src/components/analytics/DashboardKpis.tsx:319
 #: src/components/broadcasts/BroadcastKpis.tsx:141
 #: src/components/broadcasts/BroadcastsTable.tsx:290
 #: src/components/broadcasts/compose/ContentCard.tsx:328
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:78
 #: src/components/broadcasts/detail/LinkStatsPanel.tsx:150
 #: src/components/contacts/sheet/ContactKpis.tsx:49
+#: src/mobile/broadcasts/MobileBroadcastDetail.tsx:249
 #: src/pages/TransactionalNotificationsPage.tsx:295
 msgid "Click rate"
 msgstr "Taxa de clics"
@@ -6587,6 +6625,7 @@ msgstr "L'enllaç clicat conté"
 
 #: src/components/broadcasts/detail/LinkStatsPanel.tsx:53
 #: src/components/broadcasts/detail/LinkStatsPanel.tsx:88
+#: src/mobile/broadcasts/MobileBroadcastDetail.tsx:222
 msgid "Clicked links"
 msgstr "Enllaços clicats"
 
@@ -6608,6 +6647,10 @@ msgstr "Enllaços clicats"
 #: src/components/transactional/TransactionalTable.tsx:212
 msgid "Clicks"
 msgstr "Clics"
+
+#: src/mobile/broadcasts/MobileBroadcastDetail.tsx:322
+msgid "Clicks {clicks}"
+msgstr "Clics {clicks}"
 
 #: src/components/analytics/OriginVolumeChart.tsx:65
 msgid "Clicks of the emails sent that day"
@@ -6723,6 +6766,8 @@ msgstr "Clonar plantilla"
 #: src/components/templates/ImportErrorsModal.tsx:36
 #: src/components/transactional/ApiCommandDrawer.tsx:212
 #: src/components/updates/UpdateDrawer.tsx:31
+#: src/mobile/MobileSheet.tsx:71
+#: src/mobile/MobileShell.tsx:336
 msgid "Close"
 msgstr "Tancar"
 
@@ -7477,8 +7522,8 @@ msgstr "Contacte actualitzat"
 msgid "Contact updated successfully"
 msgstr "Contacte actualitzat correctament"
 
-#: src/components/analytics/DashboardKpis.tsx:246
-#: src/components/analytics/DashboardKpis.tsx:254
+#: src/components/analytics/DashboardKpis.tsx:249
+#: src/components/analytics/DashboardKpis.tsx:257
 #: src/components/analytics/GetStartedChecklist.tsx:162
 #: src/components/contacts/BulkUpdateDrawer.tsx:256
 #: src/components/contacts/ContactDetailsDrawer.tsx:136
@@ -7488,6 +7533,7 @@ msgstr "Contacte actualitzat correctament"
 #: src/components/settings/permissionLabels.ts:7
 #: src/components/settings/WebAnalyticsSettings.tsx:333
 #: src/layouts/app-shell/menuItems.ts:239
+#: src/mobile/MobileShell.tsx:147
 #: src/pages/ContactsPage.tsx:601
 #: src/services/api/errors.ts:99
 msgid "Contacts"
@@ -7801,7 +7847,7 @@ msgid "Could not copy the redirect URI"
 msgstr "No s'ha pogut copiar l'URI de redirecció"
 
 #: src/components/analytics/BlockError.tsx:20
-#: src/components/analytics/DashboardKpis.tsx:194
+#: src/components/analytics/DashboardKpis.tsx:197
 #: src/components/contacts/BlockError.tsx:9
 msgid "Could not load"
 msgstr "No s'ha pogut carregar"
@@ -7900,6 +7946,7 @@ msgstr "No s'ha pogut carregar l'automatització"
 msgid "Couldn't load the automations"
 msgstr "No s'han pogut carregar les automatitzacions"
 
+#: src/mobile/pages/MobileBroadcastsPage.tsx:157
 #: src/pages/BroadcastsPage.tsx:244
 msgid "Couldn't load the broadcasts"
 msgstr "No s'han pogut carregar les difusions"
@@ -7949,7 +7996,8 @@ msgstr "No s'han pogut carregar els articles"
 msgid "Couldn't load the recipients"
 msgstr "No s'han pogut carregar els destinataris"
 
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:432
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:385
+#: src/mobile/broadcasts/MobileBroadcastDetail.tsx:201
 msgid "Couldn't load the statistics of this broadcast"
 msgstr "No s'han pogut carregar les estadístiques d'aquesta difusió"
 
@@ -7977,7 +8025,8 @@ msgid "Couldn't load the webhooks"
 msgstr "No s'han pogut carregar els webhooks"
 
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:95
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:173
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:126
+#: src/mobile/broadcasts/MobileBroadcastDetail.tsx:97
 msgid "Couldn't load this broadcast"
 msgstr "No s'ha pogut carregar aquesta difusió"
 
@@ -8040,7 +8089,7 @@ msgstr "Comptar els contactes que coincideixen amb una definició de segment arb
 msgid "Count the messages of the same filters, in total and by delivery and engagement status"
 msgstr "Comptar els missatges dels mateixos filtres, en total i per estat de lliurament i d'interacció"
 
-#: src/components/analytics/DashboardKpis.tsx:311
+#: src/components/analytics/DashboardKpis.tsx:314
 msgid "Counted from your providers' delivery webhooks"
 msgstr "Comptat a partir dels webhooks de lliurament dels teus proveïdors"
 
@@ -8591,7 +8640,7 @@ msgctxt "template selector"
 msgid "Current"
 msgstr "Actual"
 
-#: src/layouts/app-shell/AccountMenu.tsx:99
+#: src/layouts/app-shell/AccountMenu.tsx:102
 msgid "Current language"
 msgstr "Idioma actual"
 
@@ -8602,6 +8651,10 @@ msgstr "Camí actual"
 #: src/pages/DebugSegmentPage.tsx:89
 msgid "Current Segment Tree JSON"
 msgstr "JSON de l'arbre de segment actual"
+
+#: src/mobile/MobileShell.tsx:309
+msgid "Current workspace"
+msgstr "Espai de treball actual"
 
 #: src/components/settings/integrations/providerDetails.ts:93
 msgid "custom"
@@ -8982,8 +9035,10 @@ msgstr "Zona de perill"
 #~ msgid "Danger Zone"
 #~ msgstr "Zona de perill"
 
-#: src/layouts/app-shell/AppSidebar.tsx:253
+#: src/layouts/app-shell/AppSidebar.tsx:256
 #: src/layouts/app-shell/menuItems.ts:232
+#: src/mobile/MobileShell.tsx:145
+#: src/mobile/pages/MobileDashboardPage.tsx:99
 #: src/pages/AnalyticsPage.tsx:130
 #: src/pages/WebAnalyticsLivePage.tsx:127
 #: src/pages/WebAnalyticsLivePage.tsx:128
@@ -9265,8 +9320,8 @@ msgstr "El node de retard ha de tenir una durada superior a 0"
 #: src/components/blog/PostsTable.tsx:259
 #: src/components/broadcasts/BroadcastsTable.tsx:212
 #: src/components/broadcasts/DeleteBroadcastModal.tsx:58
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:280
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:280
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:233
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:233
 #: src/components/contacts/BulkActionsBar.tsx:167
 #: src/components/contacts/BulkActionsBar.tsx:223
 #: src/components/contacts/BulkUpdateDrawer.tsx:158
@@ -9767,9 +9822,9 @@ msgstr "Si elimineu aquest webhook, el Zap que l'ha creat deixarà de funcionar.
 #~ msgid "delivered"
 #~ msgstr "Lliurat"
 
-#: src/components/analytics/DashboardKpis.tsx:294
-#: src/components/analytics/DashboardKpis.tsx:296
+#: src/components/analytics/DashboardKpis.tsx:297
 #: src/components/analytics/DashboardKpis.tsx:299
+#: src/components/analytics/DashboardKpis.tsx:302
 #: src/components/automations/stats/EmailStepStats.tsx:76
 #: src/components/automations/stats/EmailStepStats.tsx:82
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:48
@@ -9793,6 +9848,7 @@ msgstr "Si elimineu aquest webhook, el Zap que l'ha creat deixarà de funcionar.
 #: src/components/transactional/SendsPerDayChart.tsx:49
 #: src/components/transactional/TransactionalDetail.tsx:216
 #: src/components/transactional/TransactionalTable.tsx:196
+#: src/mobile/broadcasts/MobileBroadcastDetail.tsx:247
 #: src/pages/TransactionalNotificationsPage.tsx:278
 #: src/pages/TransactionalNotificationsPage.tsx:284
 msgid "Delivered"
@@ -9830,7 +9886,7 @@ msgstr "ID del lliurament"
 #~ msgid "Delivery ID:"
 #~ msgstr "ID de lliurament:"
 
-#: src/components/analytics/DashboardKpis.tsx:303
+#: src/components/analytics/DashboardKpis.tsx:306
 #: src/components/contacts/sheet/MessageJourneySteps.tsx:85
 #: src/components/logs/MessagesTab.tsx:544
 #: src/components/logs/MessagesTab.tsx:936
@@ -10340,7 +10396,7 @@ msgstr "Baixa les files amb error"
 #: src/components/blog/PostDrawer.tsx:759
 #: src/components/blog/PostsTable.tsx:348
 #: src/components/blog/ThemeEditorDrawer.tsx:483
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:203
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:156
 #: src/components/templates/templateUsage.ts:83
 msgid "Draft"
 msgstr "Esborrany"
@@ -10359,6 +10415,7 @@ msgid "Draft templates and broadcasts, update contacts and list subscriptions."
 msgstr "Redactar plantilles i difusions, actualitzar contactes i subscripcions a llistes."
 
 #: src/components/blog/PostsTable.tsx:435
+#: src/mobile/pages/MobileBroadcastsPage.tsx:119
 #: src/pages/AutomationsPage.tsx:140
 #: src/pages/BroadcastsPage.tsx:186
 msgid "Drafts"
@@ -10593,7 +10650,7 @@ msgstr "Cada variació conserva el remitent de la seva plantilla, tret que en tr
 #: src/components/blog/PostsTable.tsx:234
 #: src/components/blog/PostsTable.tsx:238
 #: src/components/broadcasts/BroadcastsTable.tsx:198
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:308
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:261
 #: src/components/contacts/ContactsTable.tsx:93
 #: src/components/email_builder/EmailBuilder.tsx:1138
 #: src/components/email_builder/ui/DisplayConditionSummary.tsx:72
@@ -10888,6 +10945,7 @@ msgstr "Editat {0}"
 #~ msgstr "Editat {ago}"
 
 #: src/components/broadcasts/BroadcastsTable.tsx:120
+#: src/mobile/pages/MobileBroadcastsPage.tsx:297
 msgctxt "newsletter status"
 msgid "Edited {ago}"
 msgstr "Editat {ago}"
@@ -11304,9 +11362,9 @@ msgstr "No es poden enviar correus fins que en trieu un"
 msgid "Emails received"
 msgstr "Correus rebuts"
 
-#: src/components/analytics/DashboardKpis.tsx:280
-#: src/components/analytics/DashboardKpis.tsx:282
+#: src/components/analytics/DashboardKpis.tsx:283
 #: src/components/analytics/DashboardKpis.tsx:285
+#: src/components/analytics/DashboardKpis.tsx:288
 #: src/components/broadcasts/BroadcastKpis.tsx:136
 #: src/pages/TransactionalNotificationsPage.tsx:274
 msgid "Emails sent"
@@ -11774,6 +11832,10 @@ msgstr "Ha entrat a l’automatització {name}"
 #: src/components/timeline/ContactTimeline.tsx:1082
 #~ msgid "Entity ID:"
 #~ msgstr "ID de l'entitat:"
+
+#: src/mobile/MobileShell.tsx:283
+msgid "Entries follow your rights: a page you cannot open is not listed."
+msgstr "Les entrades segueixen els teus permisos: una pàgina que no pots obrir no hi apareix."
 
 #: src/components/settings/audit_logs/AuditLogRetentionCard.tsx:86
 msgid "Entries older than this are deleted once a day. Leave it empty for the deployment default ({AUDIT_LOG_DEFAULT_RETENTION_DAYS} days unless a root user changed it); 0 keeps every entry forever."
@@ -12336,6 +12398,7 @@ msgctxt "failures column"
 msgid "Failed"
 msgstr "Errors"
 
+#: src/mobile/pages/MobileBroadcastsPage.tsx:138
 #: src/pages/BroadcastsPage.tsx:205
 msgctxt "newsletter filter"
 msgid "Failed"
@@ -12951,7 +13014,7 @@ msgstr "No s'ha pogut actualitzar la configuració d'analítica web"
 msgid "Failed to update workspace settings"
 msgstr "No s'han pogut actualitzar els paràmetres de l'espai de treball"
 
-#: src/layouts/WorkspaceLayout.tsx:131
+#: src/layouts/WorkspaceLayout.tsx:143
 msgid "Failed to update workspace settings: {errorMessage}"
 msgstr "No s'han pogut actualitzar els paràmetres de l'espai de treball: {errorMessage}"
 
@@ -13644,7 +13707,7 @@ msgstr "Del mateix widget. {brand} comprova cada subscripció amb ella"
 msgid "From the text block"
 msgstr "La del bloc de text"
 
-#: src/components/analytics/DashboardKpis.tsx:211
+#: src/components/analytics/DashboardKpis.tsx:214
 msgid "From tomorrow"
 msgstr "A partir de demà"
 
@@ -13663,6 +13726,10 @@ msgstr "Accés complet"
 #: src/components/updates/UpdateDrawer.tsx:92
 msgid "Full changelog"
 msgstr "Registre de canvis complet"
+
+#: src/mobile/MobileShell.tsx:371
+msgid "Full console"
+msgstr "Consola completa"
 
 #: src/components/settings/BlogSettings.tsx:442
 #~ msgid "Full content"
@@ -15532,6 +15599,10 @@ msgstr "L'URL de l'emissor és obligatori"
 msgid "It goes live on your blog; the currently published theme will be unpublished automatically."
 msgstr "Es publica al teu blog; el tema publicat actualment es despublicarà automàticament."
 
+#: src/mobile/MobileDesktopOnly.tsx:27
+msgid "It has no mobile view yet. Open the full console to use it on this phone."
+msgstr "Encara no té vista mòbil. Obre la consola completa per fer-la servir en aquest telèfon."
+
 #: src/components/email_builder/panels/TextVersionPanel.tsx:128
 msgid "It is generated from the HTML at every send, so there is nothing to maintain. Its links are the links of the HTML, tracked the same way."
 msgstr "Es genera a partir de l'HTML a cada enviament, així que no cal mantenir res. Els seus enllaços són els de l'HTML, amb el mateix seguiment."
@@ -15782,6 +15853,10 @@ msgstr "Clau copiada"
 #~ msgid "Key created for {createdDomain}. Publish its DNS record to start signing."
 #~ msgstr "Clau creada per a {createdDomain}. Publiqueu el seu registre DNS per començar a signar."
 
+#: src/mobile/broadcasts/MobileBroadcastDetail.tsx:253
+msgid "Key figures"
+msgstr "Xifres clau"
+
 #: src/pages/OAuthAuthorizePage.tsx:710
 msgid "Key name"
 msgstr "Nom de la clau"
@@ -15867,7 +15942,8 @@ msgstr "URL d'aterratge"
 #: src/components/templates/TemplateSelectorModal.tsx:650
 #: src/components/web_analytics/lib/dimensions.ts:105
 #: src/components/web_analytics/lib/filterCatalog.ts:91
-#: src/layouts/app-shell/AccountMenu.tsx:93
+#: src/layouts/app-shell/AccountMenu.tsx:96
+#: src/mobile/MobileShell.tsx:345
 msgid "Language"
 msgstr "Idioma"
 
@@ -16457,11 +16533,11 @@ msgstr "Llista"
 msgid "List \"{0}\" deleted successfully"
 msgstr "Llista \"{0}\" eliminada correctament"
 
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:240
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:193
 msgid "List {listName}, unsubscribed excluded"
 msgstr "Llista {listName}, baixes excloses"
 
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:241
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:194
 msgid "List {listName}, unsubscribed included"
 msgstr "Llista {listName}, baixes incloses"
 
@@ -16694,6 +16770,7 @@ msgstr "Integració LLM desada correctament"
 msgid "Load {CONTACTS_PAGE_SIZE} more"
 msgstr "Carrega'n {CONTACTS_PAGE_SIZE} més"
 
+#: src/mobile/pages/MobileBroadcastsPage.tsx:269
 #: src/pages/BroadcastsPage.tsx:233
 msgid "Load {PAGE_SIZE} more"
 msgstr "Carrega'n {PAGE_SIZE} més"
@@ -16823,12 +16900,13 @@ msgstr "Previsualització del logotip"
 msgid "Logo URL"
 msgstr "URL del logotip"
 
-#: src/layouts/app-shell/AccountMenu.tsx:105
+#: src/layouts/app-shell/AccountMenu.tsx:111
 #: src/pages/AccountSecurityPage.tsx:67
 msgid "Logout"
 msgstr "Tancar sessió"
 
 #: src/layouts/app-shell/menuItems.ts:247
+#: src/mobile/MobileShell.tsx:152
 #: src/pages/LogsPage.tsx:59
 msgid "Logs"
 msgstr "Registres"
@@ -16930,7 +17008,8 @@ msgstr "Mailjet reescriu els enllaços de baixa, de manera que només pot enviar
 msgid "Main logo URL"
 msgstr "URL del logotip principal"
 
-#: src/layouts/app-shell/AppSidebar.tsx:297
+#: src/layouts/app-shell/AppSidebar.tsx:300
+#: src/mobile/MobileShell.tsx:215
 msgid "Main navigation"
 msgstr "Navegació principal"
 
@@ -17276,7 +17355,7 @@ msgstr "Mitjans"
 
 #: src/components/logs/auditDisplay.ts:20
 #: src/components/settings/WorkspaceMembers.tsx:263
-#: src/layouts/app-shell/AccountMenu.tsx:81
+#: src/layouts/app-shell/AccountMenu.tsx:84
 msgid "Member"
 msgstr "Membre"
 
@@ -17542,6 +17621,10 @@ msgstr "Previsualització mòbil i escriptori"
 #~ msgid "Mobile Breakpoint"
 #~ msgstr "Punt de ruptura mòbil"
 
+#: src/layouts/app-shell/AccountMenu.tsx:108
+msgid "Mobile view"
+msgstr "Vista mòbil"
+
 #: src/components/email_builder/panels/Preview.tsx:465
 msgid "Mobile view (400px)"
 msgstr "Vista mòbil (400px)"
@@ -17604,13 +17687,17 @@ msgstr "Mensual"
 msgid "months"
 msgstr "Mesos"
 
+#: src/mobile/MobileShell.tsx:149
+msgid "More"
+msgstr "Més"
+
 #: src/components/automations/AutomationEditor.tsx:519
 #: src/components/automations/list/AutomationsTable.tsx:296
 #: src/components/blog/CategoryDrawer.tsx:199
 #: src/components/blog/PostsTable.tsx:420
 #: src/components/broadcasts/BroadcastsTable.tsx:473
 #: src/components/broadcasts/detail/AbTestPanel.tsx:300
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:351
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:304
 #: src/components/contacts/ContactsViewHeader.tsx:134
 #: src/components/contacts/sheet/ContactDetailsBody.tsx:260
 #: src/components/file_manager/FileExplorer.tsx:1129
@@ -17998,12 +18085,16 @@ msgstr "Les visites noves ja no es reescriuen amb aquest filtre. Les anteriors c
 #~ msgid "New Window"
 #~ msgstr "Nova finestra"
 
-#: src/layouts/app-shell/WorkspaceSwitcher.tsx:99
+#: src/layouts/app-shell/WorkspaceSwitcher.tsx:106
 #: src/pages/CreateWorkspacePage.tsx:124
 #: src/pages/DashboardPage.tsx:60
 #: src/pages/DashboardPage.tsx:64
 msgid "New workspace"
 msgstr "Nou espai de treball"
+
+#: src/mobile/MobileShell.tsx:313
+msgid "New workspaces are created from a computer."
+msgstr "Els espais de treball nous es creen des d'un ordinador."
 
 #: src/components/logs/labels.ts:87
 #: src/components/logs/MessagesTab.tsx:294
@@ -18148,6 +18239,7 @@ msgstr "Encara no s'ha executat cap reompliment. Executeu-ne un per aplicar aque
 #~ msgid "No broadcasts found"
 #~ msgstr "No s'han trobat difusions"
 
+#: src/mobile/pages/MobileBroadcastsPage.tsx:238
 #: src/pages/BroadcastsPage.tsx:325
 msgid "No broadcasts match"
 msgstr "Cap difusió coincideix"
@@ -18156,6 +18248,7 @@ msgstr "Cap difusió coincideix"
 #~ msgid "No broadcasts match your filters"
 #~ msgstr "Cap difusió coincideix amb els vostres filtres"
 
+#: src/mobile/pages/MobileBroadcastsPage.tsx:176
 #: src/pages/BroadcastsPage.tsx:280
 msgid "No broadcasts yet"
 msgstr "Encara no hi ha difusions"
@@ -18292,7 +18385,7 @@ msgstr "Sense decoració"
 msgid "No default sender configured"
 msgstr "No s'ha configurat cap remitent per defecte"
 
-#: src/components/analytics/DashboardKpis.tsx:305
+#: src/components/analytics/DashboardKpis.tsx:308
 msgid "No delivery events"
 msgstr "Cap esdeveniment de lliurament"
 
@@ -19575,7 +19668,7 @@ msgstr "Una vegada"
 msgid "Once per contact"
 msgstr "Una vegada per contacte"
 
-#: src/components/analytics/DashboardKpis.tsx:358
+#: src/components/analytics/DashboardKpis.tsx:361
 msgid "Once your site is tracked"
 msgstr "Quan el teu lloc tingui seguiment"
 
@@ -19804,13 +19897,14 @@ msgstr "Obrir una entrada d'auditoria amb els seus canvis abans/després"
 msgid "open rate"
 msgstr "taxa d'obertura"
 
-#: src/components/analytics/DashboardKpis.tsx:315
+#: src/components/analytics/DashboardKpis.tsx:318
 #: src/components/automations/list/AutomationsTable.tsx:250
 #: src/components/broadcasts/BroadcastKpis.tsx:140
 #: src/components/broadcasts/BroadcastsTable.tsx:290
 #: src/components/broadcasts/compose/ContentCard.tsx:327
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:65
 #: src/components/contacts/sheet/ContactKpis.tsx:43
+#: src/mobile/broadcasts/MobileBroadcastDetail.tsx:248
 #: src/pages/TransactionalNotificationsPage.tsx:294
 msgid "Open rate"
 msgstr "Taxa d'obertura"
@@ -19818,6 +19912,10 @@ msgstr "Taxa d'obertura"
 #: src/components/broadcasts/UpsertBroadcastDrawer.tsx:58
 #~ msgid "Open Rate"
 #~ msgstr "Taxa d'obertura"
+
+#: src/mobile/pages/MobileBroadcastsPage.tsx:323
+msgid "Open rate {rate}"
+msgstr "Obertura {rate}"
 
 #: src/components/logs/OutgoingWebhooksTab.tsx:399
 msgid "Open subscription"
@@ -19838,6 +19936,10 @@ msgstr "Obrir el provador"
 #: src/components/settings/audit_logs/AuditLogsSettings.tsx:42
 msgid "Open the audit log"
 msgstr "Obre el registre d'auditoria"
+
+#: src/mobile/MobileDesktopOnly.tsx:35
+msgid "Open the full console"
+msgstr "Obre la consola completa"
 
 #: src/components/email_builder/ui/fields/DraftTextField.tsx:134
 msgid "Open the link"
@@ -19918,6 +20020,10 @@ msgstr "Obertures"
 #: src/components/logs/MessageDetail.tsx:622
 msgid "Opens {0} · clicks {1}"
 msgstr "Obertures {0} · clics {1}"
+
+#: src/mobile/broadcasts/MobileBroadcastDetail.tsx:322
+msgid "Opens {opens}"
+msgstr "Obertures {opens}"
 
 #: src/components/broadcasts/detail/BroadcastAside.tsx:195
 msgid "Opens and clicks"
@@ -20221,7 +20327,7 @@ msgid "Overwrite with mine"
 msgstr "Sobreescriure amb el meu"
 
 #: src/components/settings/WorkspaceMembers.tsx:84
-#: src/layouts/app-shell/AccountMenu.tsx:79
+#: src/layouts/app-shell/AccountMenu.tsx:82
 #: src/pages/OAuthAuthorizePage.tsx:329
 msgid "Owner"
 msgstr "Propietari"
@@ -20466,7 +20572,7 @@ msgstr "Accés d'estil de camí"
 #: src/components/broadcasts/BroadcastsTable.tsx:199
 #: src/components/broadcasts/BroadcastsTable.tsx:461
 #: src/components/broadcasts/BroadcastsTable.tsx:464
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:312
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:265
 #: src/components/contacts/BulkActionProgressModal.tsx:50
 #: src/components/contacts/BulkUpdateDrawer.tsx:215
 #: src/components/contacts/ContactsCsvUploadDrawer.tsx:221
@@ -20511,7 +20617,7 @@ msgstr "Primer posa en pausa l'automatització"
 #: src/components/automations/AutomationStatusPill.tsx:14
 #: src/components/broadcasts/detail/BroadcastAside.tsx:223
 #: src/components/broadcasts/detail/BroadcastAside.tsx:278
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:215
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:168
 #: src/components/contacts/BulkUpdateDrawer.tsx:184
 #: src/components/contacts/ContactsCsvUploadDrawer.tsx:187
 #: src/components/templates/templateUsage.ts:86
@@ -20532,7 +20638,8 @@ msgstr "Ha posat en pausa l'automatització <0>{target}</0>"
 msgid "Paused the newsletter <0>{target}</0>"
 msgstr "Ha posat en pausa el butlletí <0>{target}</0>"
 
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:215
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:168
+#: src/mobile/broadcasts/MobileBroadcastDetail.tsx:128
 msgid "Paused: {reason}"
 msgstr "En pausa: {reason}"
 
@@ -20629,6 +20736,7 @@ msgstr "Per destinatari"
 
 #: src/components/automations/stats/StatsControl.tsx:38
 #: src/components/logs/PeriodChip.tsx:44
+#: src/mobile/pages/MobileDashboardPage.tsx:102
 msgid "Period"
 msgstr "Període"
 
@@ -20776,7 +20884,7 @@ msgstr "Ha triat la versió guanyadora del butlletí <0>{target}</0>"
 msgid "Picked up {name}."
 msgstr "{name} agafat."
 
-#: src/layouts/app-shell/AppSidebar.tsx:182
+#: src/layouts/app-shell/AppSidebar.tsx:185
 msgid "Pin sidebar"
 msgstr "Fixar la barra lateral"
 
@@ -21541,6 +21649,7 @@ msgid "Profile updated: {diffs}"
 msgstr "Perfil actualitzat: {diffs}"
 
 #: src/components/broadcasts/detail/BroadcastAside.tsx:254
+#: src/mobile/broadcasts/MobileBroadcastDetail.tsx:181
 msgid "Progress"
 msgstr "Progrés"
 
@@ -22049,11 +22158,11 @@ msgstr "Ha recalculat el segment <0>{target}</0>"
 msgid "Received"
 msgstr "Rebut"
 
-#: src/components/analytics/DashboardKpis.tsx:316
+#: src/components/analytics/DashboardKpis.tsx:319
 msgid "Recent emails may still be clicked"
 msgstr "Els correus recents encara poden rebre clics"
 
-#: src/components/analytics/DashboardKpis.tsx:315
+#: src/components/analytics/DashboardKpis.tsx:318
 msgid "Recent emails may still be opened"
 msgstr "Els correus recents encara es poden obrir"
 
@@ -23061,7 +23170,7 @@ msgid "Results:"
 msgstr "Resultats:"
 
 #: src/components/broadcasts/BroadcastsTable.tsx:200
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:319
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:272
 #: src/components/contacts/BulkActionProgressModal.tsx:55
 #: src/components/contacts/BulkUpdateDrawer.tsx:232
 #: src/components/contacts/BulkUpdateDrawer.tsx:240
@@ -23119,14 +23228,14 @@ msgid "Retried the failed sends of the newsletter <0>{target}</0>"
 msgstr "Ha reintentat els enviaments fallits del butlletí <0>{target}</0>"
 
 #: src/components/analytics/BlockError.tsx:22
-#: src/components/analytics/DashboardKpis.tsx:196
+#: src/components/analytics/DashboardKpis.tsx:199
 #: src/components/automations/AutomationEditor.tsx:93
 #: src/components/automations/AutomationEditor.tsx:563
 #: src/components/automations/stats/EmailStepPreview.tsx:42
 #: src/components/blog/PostsTable.tsx:461
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:95
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:568
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:174
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:127
 #: src/components/broadcasts/detail/BroadcastRecipients.tsx:328
 #: src/components/contacts/BlockError.tsx:11
 #: src/components/file_manager/FileExplorer.tsx:825
@@ -23143,6 +23252,8 @@ msgstr "Ha reintentat els enviaments fallits del butlletí <0>{target}</0>"
 #: src/components/templates/TemplateSelectorModal.tsx:234
 #: src/components/transactional/LoadError.tsx:22
 #: src/components/web_analytics/explore/BreakdownTableCard.tsx:66
+#: src/mobile/broadcasts/MobileBroadcastDetail.tsx:105
+#: src/mobile/pages/MobileBroadcastsPage.tsx:164
 #: src/pages/AutomationsPage.tsx:208
 #: src/pages/BroadcastsPage.tsx:245
 #: src/pages/TemplatesPage.tsx:516
@@ -23151,7 +23262,7 @@ msgid "Retry"
 msgstr "Torna-ho a provar"
 
 #: src/components/broadcasts/BroadcastsTable.tsx:209
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:332
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:285
 #: src/components/contacts/BulkUpdateDrawer.tsx:242
 msgid "Retry failed"
 msgstr "Reintenta els fallats"
@@ -23247,7 +23358,7 @@ msgstr "De dreta a esquerra"
 msgid "Root"
 msgstr "Arrel"
 
-#: src/layouts/app-shell/AccountMenu.tsx:77
+#: src/layouts/app-shell/AccountMenu.tsx:80
 msgctxt "role"
 msgid "Root"
 msgstr "Administrador"
@@ -23755,10 +23866,11 @@ msgstr "Zona horària de la programació"
 #: src/components/blog/PostsTable.tsx:346
 #: src/components/blog/PostsTable.tsx:434
 #: src/components/broadcasts/compose/SendingCard.tsx:39
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:206
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:159
 msgid "Scheduled"
 msgstr "Programat"
 
+#: src/mobile/pages/MobileBroadcastsPage.tsx:122
 #: src/pages/BroadcastsPage.tsx:189
 msgctxt "newsletter filter"
 msgid "Scheduled"
@@ -23779,7 +23891,8 @@ msgid "Scheduled for {date}"
 msgstr "Programada per al {date}"
 
 #: src/components/broadcasts/compose/SendingCard.tsx:44
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:211
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:164
+#: src/mobile/broadcasts/MobileBroadcastDetail.tsx:124
 msgid "Scheduled for {date} at {time} {zone}"
 msgstr "Programada per al {date} a les {time} {zone}"
 
@@ -23860,6 +23973,8 @@ msgstr "Cerca i compartir"
 msgid "Search by"
 msgstr "Cerca per"
 
+#: src/mobile/pages/MobileBroadcastsPage.tsx:193
+#: src/mobile/pages/MobileBroadcastsPage.tsx:194
 #: src/pages/BroadcastsPage.tsx:305
 #: src/pages/BroadcastsPage.tsx:306
 msgid "Search by name"
@@ -24652,7 +24767,7 @@ msgstr "Envia ara"
 #~ msgstr "Enviar o programar difusió"
 
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:416
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:304
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:257
 #: src/components/settings/integrations/EmailProviderCard.tsx:352
 #: src/components/settings/WebhookDetail.tsx:326
 #: src/components/templates/TemplateDrawerBar.tsx:115
@@ -24715,6 +24830,7 @@ msgstr "Envieu notificacions transaccionals mitjançant relay SMTP. Perfecte per
 msgid "Send your first email"
 msgstr "Envia el teu primer correu"
 
+#: src/mobile/pages/MobileBroadcastsPage.tsx:177
 #: src/pages/BroadcastsPage.tsx:281
 msgid "Send your first newsletter to a list"
 msgstr "Envieu el vostre primer butlletí a una llista"
@@ -24775,6 +24891,7 @@ msgstr "SendGrid"
 #~ msgid "Sending"
 #~ msgstr "Enviant"
 
+#: src/mobile/pages/MobileBroadcastsPage.tsx:127
 #: src/pages/BroadcastsPage.tsx:194
 msgctxt "newsletter filter"
 msgid "Sending"
@@ -24819,7 +24936,8 @@ msgstr "Per enviar-la cal un proveïdor de correu"
 msgid "Sending rate"
 msgstr "Ritme d'enviament"
 
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:234
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:187
+#: src/mobile/broadcasts/MobileBroadcastDetail.tsx:151
 msgid "Sending since {since}"
 msgstr "S'envia des de {since}"
 
@@ -24871,6 +24989,7 @@ msgstr "Enviaments rebutjats pel proveïdor. Les sol·licituds rebutjades abans 
 msgid "Sent"
 msgstr "Enviat"
 
+#: src/mobile/pages/MobileBroadcastsPage.tsx:132
 #: src/pages/BroadcastsPage.tsx:199
 msgctxt "newsletter filter"
 msgid "Sent"
@@ -24922,7 +25041,8 @@ msgstr "Contingut enviat"
 msgid "Sent emails older than this are anonymized. The address and the content go; the counts in broadcast reports stay."
 msgstr "S'anonimitzen els correus enviats més antics que aquest període. L'adreça i el contingut desapareixen; les xifres dels informes de difusió es mantenen."
 
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:222
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:175
+#: src/mobile/broadcasts/MobileBroadcastDetail.tsx:135
 msgid "Sent on {date} at {time}"
 msgstr "Enviada el {date} a les {time}"
 
@@ -25294,7 +25414,7 @@ msgstr "Ha configurat aquesta instal·lació"
 msgid "Set up two-factor authentication"
 msgstr "Configurar l'autenticació de doble factor"
 
-#: src/components/analytics/DashboardKpis.tsx:365
+#: src/components/analytics/DashboardKpis.tsx:368
 #: src/components/analytics/GetStartedChecklist.tsx:233
 msgid "Set up web analytics"
 msgstr "Configura l'analítica web"
@@ -25392,7 +25512,7 @@ msgstr "Resum de la configuració"
 msgid "Setup was not saved"
 msgstr "La configuració no s'ha desat"
 
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:245
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:198
 msgid "Several senders"
 msgstr "Diversos remitents"
 
@@ -25642,6 +25762,10 @@ msgstr "Iniciar sessió amb SSO"
 #: src/components/two_factor/SetupWizard.tsx:225
 msgid "Sign me out of my other sessions"
 msgstr "Tanca les meves altres sessions"
+
+#: src/mobile/MobileShell.tsx:384
+msgid "Sign out"
+msgstr "Tancar sessió"
 
 #: src/components/logs/labels.ts:6
 msgid "Sign-in"
@@ -26338,7 +26462,8 @@ msgstr "Estat"
 msgid "Stats"
 msgstr "Estadístiques"
 
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:394
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:347
+#: src/mobile/broadcasts/MobileBroadcastDetail.tsx:194
 msgid "Stats appear once the broadcast starts sending"
 msgstr "Les estadístiques apareixen quan la difusió comença a enviar-se"
 
@@ -26359,6 +26484,7 @@ msgstr "Les estadístiques apareixen quan la difusió comença a enviar-se"
 #: src/components/settings/WebAnalyticsSettings.tsx:281
 #: src/components/transactional/RecentSends.tsx:107
 #: src/components/web_analytics/filters/FilterTable.tsx:310
+#: src/mobile/pages/MobileBroadcastsPage.tsx:202
 msgid "Status"
 msgstr "Estat"
 
@@ -26794,6 +26920,10 @@ msgstr "Canvieu al mode de vista prèvia per veure com es veurà el vostre corre
 msgid "Switch to Preview mode to see the breakpoint effects. The edit mode shows the raw structure, but only preview mode compiles the MJML template and renders the responsive behavior properly."
 msgstr "Canvieu al mode de vista prèvia per veure els efectes del punt de ruptura. El mode d'edició mostra l'estructura en brut, però només el mode de vista prèvia compila la plantilla MJML i renderitza correctament el comportament responsiu."
 
+#: src/mobile/MobileShell.tsx:179
+msgid "Switch workspace"
+msgstr "Canvia d'espai de treball"
+
 #: src/components/contacts/sheet/ContactDetailsBody.tsx:287
 #: src/components/logs/auditDisplay.ts:24
 #: src/components/logs/AuditLogTab.tsx:184
@@ -27210,6 +27340,8 @@ msgid "Test email sent successfully"
 msgstr "Correu de prova enviat correctament"
 
 #: src/components/broadcasts/BroadcastsTable.tsx:141
+#: src/mobile/broadcasts/MobileBroadcastDetail.tsx:140
+#: src/mobile/pages/MobileBroadcastsPage.tsx:307
 msgid "Test ends in {duration}"
 msgstr "La prova acaba d'aquí a {duration}"
 
@@ -27720,9 +27852,13 @@ msgstr "La versió de text personalitzada ({languages}) no té enllaç de confir
 msgid "The custom text version ({languages}) has no unsubscribe link. Add {UNSUBSCRIBE_VARIABLE} so recipients can unsubscribe."
 msgstr "La versió de text personalitzada ({languages}) no té enllaç per donar-se de baixa. Afegeix {UNSUBSCRIBE_VARIABLE} perquè els destinataris puguin donar-se de baixa."
 
-#: src/components/analytics/DashboardKpis.tsx:212
+#: src/components/analytics/DashboardKpis.tsx:215
 msgid "The dashboard counts complete days; today's emails show tomorrow"
 msgstr "El dashboard compta dies complets; els correus d'avui apareixen demà"
+
+#: src/mobile/MobileShell.tsx:373
+msgid "The desktop console on this phone. Come back with “Mobile view” in the account menu."
+msgstr "La consola d'escriptori en aquest telèfon. Torna amb «Vista mòbil» al menú del compte."
 
 #: src/components/settings/DomainsSettings.tsx:108
 msgid "The DNS lookup failed. Try again in a few minutes."
@@ -28044,6 +28180,7 @@ msgstr "La regió del vostre compte de SparkPost"
 msgid "The region or state"
 msgstr "La regió o l'estat"
 
+#: src/mobile/pages/MobileDashboardPage.tsx:81
 #: src/pages/AnalyticsPage.tsx:110
 msgid "The requested workspace could not be found."
 msgstr "No s'ha pogut trobar l'espai de treball sol·licitat."
@@ -28264,6 +28401,10 @@ msgstr "El widget triat per al captcha ja no existeix: es rebutja tota subscripc
 msgid "the winner can't be sent automatically without tracking"
 msgstr "el guanyador no es pot enviar automàticament sense seguiment"
 
+#: src/mobile/broadcasts/MobileBroadcastDetail.tsx:330
+msgid "The winner is picked from a computer."
+msgstr "El guanyador es tria des d'un ordinador."
+
 #: src/services/api/permissions.ts:1000
 msgid "The workspace record itself — its settings and its member roster — plus the custom contact field labels."
 msgstr "El registre de l'espai de treball mateix — la seva configuració i la seva llista de membres — més les etiquetes de camps de contacte personalitzats."
@@ -28467,7 +28608,7 @@ msgid "This broadcast failed due to an error. Check the logs for details."
 msgstr "Aquesta difusió ha fallat a causa d'un error. Consulteu els registres per als detalls."
 
 #: src/components/broadcasts/BroadcastsTable.tsx:422
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:197
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:150
 #: src/components/broadcasts/useBroadcastAnalyticsLinks.ts:75
 msgid "This broadcast has no UTM campaign, so its website traffic can't be identified"
 msgstr "Aquesta difusió no té cap campanya UTM, de manera que el seu trànsit web no es pot identificar"
@@ -28737,6 +28878,10 @@ msgstr "Aquesta marca notifuse:condition d'una exportació de {brand} no conté 
 #: src/components/timeline/WebPageDrawer.tsx:89
 msgid "This page cannot be previewed here"
 msgstr "Aquesta pàgina no es pot previsualitzar aquí"
+
+#: src/mobile/MobileDesktopOnly.tsx:24
+msgid "This page is available on a computer"
+msgstr "Aquesta pàgina està disponible en un ordinador"
 
 #: src/pages/SignInPage.tsx:292
 msgid "This page is served from {pageOrigin}, but this instance sends its requests to {unreachableEndpoint}, which did not answer. If {brand} has moved to {pageOrigin}, set the API_ENDPOINT environment variable to that address and restart the server."
@@ -29546,6 +29691,7 @@ msgstr "Tipus de trànsit"
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:363
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:363
 #: src/layouts/app-shell/menuItems.ts:242
+#: src/mobile/MobileShell.tsx:151
 #: src/pages/TransactionalNotificationsPage.tsx:184
 #: src/pages/TransactionalNotificationsPage.tsx:220
 #: src/services/api/errors.ts:103
@@ -29956,7 +30102,7 @@ msgstr "Dispositiu desconegut"
 #: src/components/contacts/bulk-update/useBulkUpdateRun.ts:92
 #: src/components/contacts/csv-import/useCsvImportRun.ts:169
 #: src/components/contacts/csv-import/useCsvImportRun.ts:175
-#: src/layouts/WorkspaceLayout.tsx:130
+#: src/layouts/WorkspaceLayout.tsx:142
 msgid "Unknown error"
 msgstr "Error desconegut"
 
@@ -29997,7 +30143,7 @@ msgstr "Segment desconegut ({id})"
 msgid "Unlimited"
 msgstr "Il·limitat"
 
-#: src/layouts/app-shell/AppSidebar.tsx:182
+#: src/layouts/app-shell/AppSidebar.tsx:185
 msgid "Unpin sidebar"
 msgstr "Deixar de fixar la barra lateral"
 
@@ -30879,6 +31025,7 @@ msgstr "Els pesos de les variants han de sumar 100 (ara {totalWeight})"
 
 #: src/components/broadcasts/BroadcastsTable.tsx:260
 #: src/components/broadcasts/compose/ContentCard.tsx:125
+#: src/mobile/broadcasts/MobileBroadcastDetail.tsx:287
 msgid "Variants"
 msgstr "Variants"
 
@@ -31028,7 +31175,7 @@ msgstr "Mostra l'article"
 #~ msgid "View Raw JSON"
 #~ msgstr "Veure JSON en brut"
 
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:263
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:216
 msgid "View sending logs"
 msgstr "Mostra els registres d'enviament"
 
@@ -31238,6 +31385,7 @@ msgstr "Analítica web"
 #: src/components/settings/WebAnalyticsSettings.tsx:212
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:345
 #: src/layouts/app-shell/menuItems.ts:233
+#: src/mobile/MobileShell.tsx:148
 #: src/pages/WebAnalyticsPage.tsx:96
 #: src/services/api/errors.ts:109
 msgid "Web Analytics"
@@ -31387,7 +31535,7 @@ msgstr "Webhooks registrats correctament"
 msgid "Website"
 msgstr "Lloc web"
 
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:269
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:222
 msgid "Website conversions"
 msgstr "Conversions del lloc web"
 
@@ -31409,7 +31557,7 @@ msgstr "Lloc web amb seguiment"
 
 #: src/components/broadcasts/BroadcastKpis.tsx:168
 #: src/components/broadcasts/BroadcastsTable.tsx:219
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:294
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:247
 msgid "Website traffic"
 msgstr "Trànsit del lloc web"
 
@@ -31445,9 +31593,9 @@ msgstr "Visita al lloc web: {pages}, {duration}"
 msgid "Website visitor analytics — sessions, page views and goals — the annotations drawn on those charts, and the historical backfill."
 msgstr "Analítica de visitants del lloc web — sessions, pàgines vistes i objectius —, les anotacions dibuixades en aquests gràfics i el reompliment històric."
 
-#: src/components/analytics/DashboardKpis.tsx:323
-#: src/components/analytics/DashboardKpis.tsx:331
-#: src/components/analytics/DashboardKpis.tsx:356
+#: src/components/analytics/DashboardKpis.tsx:326
+#: src/components/analytics/DashboardKpis.tsx:334
+#: src/components/analytics/DashboardKpis.tsx:359
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:98
 msgid "Website visits"
 msgstr "Visites al lloc web"
@@ -31748,6 +31896,7 @@ msgstr "Es farà servir"
 
 #: src/components/broadcasts/BroadcastsTable.tsx:274
 #: src/components/broadcasts/detail/AbTestPanel.tsx:145
+#: src/mobile/broadcasts/MobileBroadcastDetail.tsx:310
 msgctxt "newsletter A/B"
 msgid "Winner"
 msgstr "Guanyador"
@@ -31896,7 +32045,8 @@ msgstr "Funciona amb Anthropic, OpenAI o un endpoint compatible amb OpenAI, i Ge
 #: src/components/settings/GeneralSettings.tsx:264
 #: src/components/settings/permissionLabels.ts:12
 #: src/components/settings/SettingsSidebar.tsx:14
-#: src/layouts/app-shell/WorkspaceSwitcher.tsx:77
+#: src/layouts/app-shell/WorkspaceSwitcher.tsx:84
+#: src/mobile/MobileShell.tsx:184
 #: src/pages/OAuthAuthorizePage.tsx:677
 #: src/services/api/errors.ts:104
 msgid "Workspace"
@@ -31969,14 +32119,15 @@ msgstr "El nom de l'espai de treball ha de tenir almenys 3 caràcters"
 msgid "Workspace name must be at most {WORKSPACE_NAME_MAX_LENGTH} characters long"
 msgstr "El nom de l'espai de treball ha de tenir com a màxim {WORKSPACE_NAME_MAX_LENGTH} caràcters"
 
-#: src/layouts/WorkspaceLayout.tsx:109
+#: src/layouts/WorkspaceLayout.tsx:121
+#: src/mobile/pages/MobileDashboardPage.tsx:80
 #: src/pages/AnalyticsPage.tsx:109
 #: src/pages/FileManagerPage.tsx:52
 msgid "Workspace not found"
 msgstr "Espai de treball no trobat"
 
 #: src/components/settings/GeneralSettings.tsx:116
-#: src/layouts/WorkspaceLayout.tsx:127
+#: src/layouts/WorkspaceLayout.tsx:139
 msgid "Workspace settings updated successfully"
 msgstr "Configuració de l'espai de treball actualitzada correctament"
 
@@ -31993,6 +32144,7 @@ msgid "Workspace:"
 msgstr "Espai de treball:"
 
 #: src/components/settings/LicenseSettings.tsx:188
+#: src/mobile/MobileShell.tsx:290
 #: src/services/api/licenseErrors.ts:56
 msgid "Workspaces"
 msgstr "Espais de treball"
@@ -32235,7 +32387,7 @@ msgstr "No teniu permís d'escriptura per a automatitzacions"
 #: src/components/broadcasts/BroadcastsTable.tsx:91
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:369
 #: src/components/broadcasts/detail/AbTestPanel.tsx:207
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:180
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:133
 #: src/pages/BroadcastsPage.tsx:47
 msgid "You don't have write permission for broadcasts"
 msgstr "No teniu permís d'escriptura per a difusions"
@@ -32336,7 +32488,7 @@ msgstr "Necessites accés a l'historial de missatges per veure els correus d'aqu
 
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:408
 #: src/components/broadcasts/detail/AbTestPanel.tsx:274
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:301
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:254
 #: src/components/templates/CreateTemplateDrawer.tsx:908
 #: src/components/templates/SendTestEmailButton.tsx:25
 #: src/components/transactional/notificationRules.ts:49
@@ -32401,6 +32553,10 @@ msgstr "Heu estat convidat a unir-vos"
 #: src/pages/AccountSecurityPage.tsx:84
 msgid "Your {brand} administrator requires two-factor authentication."
 msgstr "L'administrador de {brand} exigeix l'autenticació de doble factor."
+
+#: src/mobile/MobileShell.tsx:328
+msgid "Your account"
+msgstr "El teu compte"
 
 #: src/components/two_factor/RootSessionRefused.tsx:21
 msgid "Your account has two-factor authentication, but you opened this session without it. System settings, the licence and the platform audit log need a session where you entered your authentication code."
