@@ -63,6 +63,9 @@ block of `src/index.css` repeats it (`src/theme/tailwindTheme.contract.test.ts` 
 - Text colours use `ink` to `ink-4` by role rather than `gray-*` (same colours, but `ink` says why).
 - No `!important` nor Tailwind `!` to force an antd component. When the theme cannot express something, the
   rule goes into `src/theme/antd-overrides.css` with its reason (`src/theme/antdOverrides.test.ts`).
+- A component's config on the root `ConfigProvider` (App.tsx) is part of the theme and lives in `src/theme/`.
+  The Alert's colours and marks are set there (`src/theme/alertConfig.tsx`) rather than as Alert tokens:
+  antd writes a component's colour tokens as CSS variables on it, which the buttons and tags inside inherit.
 - Repeated recipes (card header, pill, mini bar) are React components, not `@apply` classes.
 - Pill tones and other variants are written as complete class strings in a map: Tailwind only generates
   classes it finds whole in the source.

@@ -129,6 +129,7 @@ export function RecipientFeedSettings({
           <Alert
             description={t`This feature makes an HTTP request for each recipient before sending their email. This can significantly slow down broadcast processing. If the feed request fails after retries, the broadcast will pause automatically.`}
             type="info"
+            showIcon
           />
 
           <HeadersEditor
@@ -181,6 +182,7 @@ export function RecipientFeedSettings({
                       title={t`Test Failed`}
                       description={testResult.error}
                       type="error"
+                      showIcon
                       className="mb-2"
                     />
                   ) : (

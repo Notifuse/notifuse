@@ -121,6 +121,11 @@ describe('global antd rules', () => {
     expect(css).toMatch(/\.ant-table-tbody > tr\.is-hover > td\s*\{\s*background: var\(--ant-table-row-hover-bg\);/)
   })
 
+  it('leave notes to the root ConfigProvider: no Alert rule, so no border drawn over them', () => {
+    const css = stripComments(read('theme/antd-overrides.css'))
+    expect(css).not.toMatch(/\.ant-alert/)
+  })
+
   it('take the right border off the sidebar menu only', () => {
     const css = stripComments(read('theme/antd-overrides.css'))
     expect(css).toMatch(/\.app-sidebar-nav \.ant-menu-root\.ant-menu-inline\s*\{\s*border-inline-end: 0;/)

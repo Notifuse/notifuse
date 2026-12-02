@@ -7,7 +7,7 @@ import { ListStatusBranchConfigForm } from './ListStatusBranchConfigForm'
 vi.mock('../context', () => ({ useAutomation: () => ({ lists: [{ id: 'news', name: 'Newsletter' }] }) }))
 
 describe('ListStatusBranchConfigForm', () => {
-  it('explains the outputs in a plain info box, without an icon', () => {
+  it('explains the outputs in an info note, with its mark', () => {
     render(
       <I18nProvider i18n={i18n}>
         <ListStatusBranchConfigForm
@@ -17,7 +17,6 @@ describe('ListStatusBranchConfigForm', () => {
       </I18nProvider>
     )
     expect(screen.getByText('Branch Logic')).toBeInTheDocument()
-    expect(document.querySelector('.ant-alert')).toBeInTheDocument()
-    expect(document.querySelector('.ant-alert-icon')).toBeNull()
+    expect(document.querySelector('.ant-alert-info .ant-alert-icon')).toBeInTheDocument()
   })
 })

@@ -153,6 +153,13 @@ export const antdTheme: ThemeConfig = {
       defaultBg: c.fill,
       defaultColor: c.ink2
     },
+    // A note's shape. Its colours and its mark are set on the root ConfigProvider (theme/alertConfig.tsx):
+    // a status colour set here would also reach what the note holds.
+    Alert: {
+      borderRadius: radii.lg,
+      defaultPadding: '10px 12px',
+      withDescriptionPadding: '10px 12px'
+    },
     Timeline: {
       dotBg: c.surface
     },

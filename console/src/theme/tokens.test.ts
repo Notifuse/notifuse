@@ -30,6 +30,11 @@ describe('colour tokens', () => {
     expect(contrast(tone.fg, tone.bg)).toBeGreaterThanOrEqual(AA)
   })
 
+  it.each(Object.entries(colors.notes))('the %s note reads at AA: its mark on the tile, the text on the note', (_name, note) => {
+    expect(contrast(note.fg, note.mark)).toBeGreaterThanOrEqual(AA)
+    expect(contrast(colors.ink, note.bg)).toBeGreaterThanOrEqual(AA)
+  })
+
   it('white reads at AA on the primary button', () => {
     expect(contrast('#ffffff', colors.primary[500])).toBeGreaterThanOrEqual(AA)
   })

@@ -72,6 +72,7 @@ export function FilterRow({
         <Alert
           style={{ flex: 1 }}
           type="error"
+          showIcon
           title={t`${filter.field_name} does not apply to this condition`}
         />
         <DeleteButton onDelete={onDelete} />
@@ -85,6 +86,7 @@ export function FilterRow({
         <Alert
           style={{ flex: 1 }}
           type="error"
+          showIcon
           title={t`The operator ${filter.operator} is not supported here`}
         />
         <DeleteButton onDelete={onDelete} />

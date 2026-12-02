@@ -152,6 +152,16 @@ describe('antd theme', () => {
     expect(components.Timeline).toMatchObject({ dotBg: '#ffffff' })
   })
 
+  it('gives a note its radius and padding, and none of the status colours', () => {
+    // Only these: antd writes a colour token set here (colorError, colorInfoBg…) as a CSS variable on the
+    // Alert, which a danger button or a tag inside the note would inherit. alertConfig.tsx sets the colours.
+    expect(components.Alert).toEqual({
+      borderRadius: 8,
+      defaultPadding: '10px 12px',
+      withDescriptionPadding: '10px 12px'
+    })
+  })
+
   it('writes no colour literal: every value comes from tokens.ts', () => {
     const source = readFileSync(resolve(__dirname, 'antdTheme.ts'), 'utf8')
     expect(source).not.toMatch(/#[0-9a-f]{3,8}\b/i)

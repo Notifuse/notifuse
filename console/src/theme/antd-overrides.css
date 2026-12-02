@@ -106,28 +106,6 @@
   border-color: transparent !important;
 }
 
-/* Alerts: a coloured left border instead of antd's full outline. */
-.ant-alert {
-  border: none !important;
-  border-left: 3px solid transparent !important;
-}
-
-.ant-alert.ant-alert-info {
-  border-left-color: var(--ant-color-info) !important;
-}
-
-.ant-alert.ant-alert-success {
-  border-left-color: var(--ant-color-success) !important;
-}
-
-.ant-alert.ant-alert-warning {
-  border-left-color: var(--ant-color-warning) !important;
-}
-
-.ant-alert.ant-alert-error {
-  border-left-color: var(--ant-color-error) !important;
-}
-
 /* The required mark's own font increases the line height of the form item,
  * creating a discrepancy when using 2 columns. This mirrors antd's own selector
  * for the asterisk minus the generated hash class it scopes with: that hash
