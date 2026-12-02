@@ -8,6 +8,13 @@ All notable changes to this project will be documented in this file.
 
 - A new **Settings** → **Integrations** → **Email sending** page holds the email providers, the role each one sends for, the DKIM keys and email tracking. **Domains** and the tracking settings of **General** moved there, and Supabase and Zapier are now under **Apps**. Old links to these pages still work.
 - Opened from a confirmation or unsubscribe link, the notification center shows the list it asks about only in its question, with the contact's other lists below it. The list comes back below once the question is answered (#718).
+- The SMTP bridge keeps a client signed in when it greets again with `EHLO` after authenticating.
+
+### Security
+
+- The SMTP bridge moves to `go-smtp` 0.25.1, which restores its line length limit after each chunk of a `BDAT` transfer, so a signed-in client can no longer exhaust the server's memory.
+- The server is now built with Go 1.26.11 and `golang.org/x/net` 0.62.0, which fix a crash in its HTTP/1 server and slow HTML parsing on crafted input. Building from source now requires Go 1.26.11 or later; if a Docker build stops with “go.mod requires go >= 1.26.11”, run it again with `--pull` (for example `docker compose build --pull`).
+- The build tooling of the console, the notification center and the web analytics SDK moves to `minimatch` 11.0.10, `cross-spawn` 7.1.2, `ws` 8.23.1 and `terser` 5.51.4, clearing the open Dependabot and `npm audit` advisories. None of them runs in the shipped app.
 
 ## [45.0] - 2026-11-27
 
