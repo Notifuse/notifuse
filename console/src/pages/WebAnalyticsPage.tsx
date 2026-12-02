@@ -19,6 +19,7 @@ import { DashboardTab } from '../components/web_analytics/tabs/DashboardTab'
 import { FiltersTab } from '../components/web_analytics/tabs/FiltersTab'
 import { LiveButton } from '../components/web_analytics/LiveButton'
 import { PageHeader } from '../components/layout'
+import { LazyLoadBoundary } from '../components/common/LazyLoadBoundary'
 
 // Explore and Goals pull in the drill-down table and the goal drawer, neither
 // of which the landing section needs.
@@ -162,7 +163,9 @@ function WebAnalyticsSection(props: { tab: WebAnalyticsTab }) {
         </div>
       ) : null}
 
-      {panes[activeTab]}
+      {/* A tab whose code cannot load (the console was updated since the page opened) says so in
+          its place, and the toolbar stays. Keyed by tab, so that the next tab gets a fresh try. */}
+      <LazyLoadBoundary key={activeTab}>{panes[activeTab]}</LazyLoadBoundary>
     </div>
   )
 
@@ -203,9 +206,13 @@ function WebAnalyticsSection(props: { tab: WebAnalyticsTab }) {
           floats rather than taking layout space, so its position in this list is
           about ownership, not about where it appears. */}
       {workspace && settings?.enabled ? (
-        <Suspense fallback={null}>
-          <WebAnalyticsAIAssistant workspace={workspace} tab={activeTab} />
-        </Suspense>
+        // An assistant that cannot load leaves nothing behind: it floats over the page and
+        // holds no work yet.
+        <LazyLoadBoundary fallback={null}>
+          <Suspense fallback={null}>
+            <WebAnalyticsAIAssistant workspace={workspace} tab={activeTab} />
+          </Suspense>
+        </LazyLoadBoundary>
       ) : null}
     </div>
   )

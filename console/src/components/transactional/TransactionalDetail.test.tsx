@@ -43,7 +43,7 @@ vi.mock('../templates/compileTemplatePreview', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../templates/compileTemplatePreview')>()),
   compileTemplatePreview: compile
 }))
-vi.mock('echarts-for-react', () => ({ default: () => <div data-testid="echart" /> }))
+vi.mock('../../lib/ReactECharts', () => ({ default: () => <div data-testid="echart" /> }))
 
 import { TransactionalDetail, type TransactionalDetailProps } from './TransactionalDetail'
 import { ApiCommandDrawer } from './ApiCommandDrawer'

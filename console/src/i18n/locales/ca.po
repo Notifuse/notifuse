@@ -1651,11 +1651,11 @@ msgstr "{value, plural, one {# mes} other {# mesos}}"
 msgid "{value, plural, one {# year} other {# years}}"
 msgstr "{value, plural, one {# any} other {# anys}}"
 
-#: src/components/layout/format.ts:46
+#: src/components/layout/format.ts:47
 msgid "{value} pt"
 msgstr "{value} p. p."
 
-#: src/components/layout/format.ts:47
+#: src/components/layout/format.ts:48
 msgid "{value} pts"
 msgstr "{value} p. p."
 
@@ -3606,7 +3606,7 @@ msgstr "Anotació actualitzada"
 
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:349
 #: src/layouts/app-shell/menuItems.ts:238
-#: src/pages/WebAnalyticsPage.tsx:99
+#: src/pages/WebAnalyticsPage.tsx:100
 msgid "Annotations"
 msgstr "Anotacions"
 
@@ -4007,7 +4007,7 @@ msgstr "Segur que voleu seleccionar «{templateName}» com a guanyador? La difus
 msgid "Are you sure you want to unpublish this post?"
 msgstr "Esteu segur que voleu despublicar aquesta publicació?"
 
-#: src/components/file_manager/context.tsx:230
+#: src/components/file_manager/context.tsx:242
 msgid "Are you sure you want to use this file?"
 msgstr "Esteu segur que voleu utilitzar aquest fitxer?"
 
@@ -5767,7 +5767,7 @@ msgstr "No es pot provar al navegador"
 #: src/components/email_builder/ui/SaveBlockModal.tsx:98
 #: src/components/email_builder/ui/tiptap/components/TiptapToolbar.tsx:410
 #: src/components/file_manager/buttonSettings.tsx:303
-#: src/components/file_manager/context.tsx:215
+#: src/components/file_manager/context.tsx:227
 #: src/components/file_manager/DeleteFolderModal.tsx:61
 #: src/components/file_manager/FileExplorer.tsx:346
 #: src/components/file_manager/FileExplorer.tsx:415
@@ -6273,7 +6273,7 @@ msgstr "Trieu una data per programar"
 msgid "Choose a field"
 msgstr "Tria un camp"
 
-#: src/components/file_manager/context.tsx:169
+#: src/components/file_manager/context.tsx:171
 msgid "Choose a file"
 msgstr "Tria un fitxer"
 
@@ -6318,7 +6318,7 @@ msgstr "Tria un valor"
 msgid "Choose actions"
 msgstr "Tria accions"
 
-#: src/components/file_manager/context.tsx:168
+#: src/components/file_manager/context.tsx:171
 msgid "Choose an image"
 msgstr "Tria una imatge"
 
@@ -12207,7 +12207,7 @@ msgstr "Caduca:"
 #: src/components/web_analytics/explore/BreakdownDrawer.tsx:140
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:346
 #: src/layouts/app-shell/menuItems.ts:235
-#: src/pages/WebAnalyticsPage.tsx:96
+#: src/pages/WebAnalyticsPage.tsx:97
 msgid "Explore"
 msgstr "Explorar"
 
@@ -12248,7 +12248,7 @@ msgstr "Exportar el registre d'auditoria com a CSV o NDJSON"
 #~ msgstr "Exporta el filtre actual com a CSV o NDJSON, fins a {AUDIT_LOG_EXPORT_MAX_ROWS} files"
 
 #: src/components/web_analytics/explore/CsvExportModal.tsx:124
-#: src/pages/WebAnalyticsPage.tsx:125
+#: src/pages/WebAnalyticsPage.tsx:126
 msgid "Export to CSV"
 msgstr "Exportar a CSV"
 
@@ -13092,7 +13092,7 @@ msgstr "El fitxer és massa gran. La mida màxima és d'1 MB."
 msgid "File Manager"
 msgstr "Gestor de fitxers"
 
-#: src/components/file_manager/context.tsx:112
+#: src/components/file_manager/context.tsx:116
 msgid "File manager error: "
 msgstr "Error del gestor de fitxers: "
 
@@ -13179,7 +13179,7 @@ msgstr "Filtrat per"
 #: src/components/segment/form_leaf.tsx:634
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:348
 #: src/layouts/app-shell/menuItems.ts:237
-#: src/pages/WebAnalyticsPage.tsx:98
+#: src/pages/WebAnalyticsPage.tsx:99
 msgid "Filters"
 msgstr "Filtres"
 
@@ -13980,7 +13980,7 @@ msgstr "Valor de l'objectiu"
 #: src/components/web_analytics/tabs/DashboardTab.tsx:295
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:347
 #: src/layouts/app-shell/menuItems.ts:236
-#: src/pages/WebAnalyticsPage.tsx:97
+#: src/pages/WebAnalyticsPage.tsx:98
 msgid "Goals"
 msgstr "Objectius"
 
@@ -14844,7 +14844,7 @@ msgstr "Importació cancel·lada"
 msgid "Import contacts"
 msgstr "Importa contactes"
 
-#: src/components/contacts/ContactsCsvUploadProvider.tsx:105
+#: src/components/contacts/ContactsCsvUploadProvider.tsx:132
 msgid "Import Contacts from CSV"
 msgstr "Importar contactes des de CSV"
 
@@ -15427,7 +15427,7 @@ msgstr "Adreça IP, correu de l'actor o ID de destinació"
 #~ msgstr "Les adreces IP no es desen mai — només s'utilitzen per a la cerca geogràfica. El país s'inclou sempre quan el seguiment geogràfic està activat."
 
 #: src/components/contacts/ContactsFilters.tsx:120
-#: src/components/file_manager/context.tsx:224
+#: src/components/file_manager/context.tsx:236
 msgid "is"
 msgstr "és"
 
@@ -15888,11 +15888,11 @@ msgstr "Idiomes"
 msgid "Languages come from the workspace settings."
 msgstr "Els idiomes vénen de la configuració de l’espai de treball."
 
-#: src/components/file_manager/context.tsx:210
+#: src/components/file_manager/context.tsx:222
 msgid "Large File Warning"
 msgstr "Avís de fitxer gran"
 
-#: src/components/file_manager/context.tsx:228
+#: src/components/file_manager/context.tsx:240
 msgid "Large images can significantly slow down email loading times for recipients, especially on mobile devices or slow connections."
 msgstr "Les imatges grans poden alentir significativament els temps de càrrega del correu per als destinataris, especialment en dispositius mòbils o connexions lentes."
 
@@ -22426,6 +22426,7 @@ msgstr "Rel"
 
 #: src/components/automations/AutomationEditor.tsx:413
 #: src/components/automations/AutomationEditor.tsx:551
+#: src/components/common/LazyLoadBoundary.tsx:15
 #: src/components/setup/SetupRestartView.tsx:95
 msgid "Reload"
 msgstr "Torna a carregar"
@@ -24525,8 +24526,8 @@ msgstr "Dimensions seleccionades, en ordre:"
 
 #. placeholder {0}: pendingFile.name
 #. placeholder {0}: selectedFile.name
-#: src/components/file_manager/context.tsx:86
-#: src/components/file_manager/context.tsx:96
+#: src/components/file_manager/context.tsx:90
+#: src/components/file_manager/context.tsx:100
 msgid "Selected: {0}"
 msgstr "Seleccionat: {0}"
 
@@ -27602,6 +27603,10 @@ msgstr "El període de comparació com a columnes addicionals"
 msgid "The confirmation email each new subscriber receives"
 msgstr "El correu de confirmació que rep cada nou subscriptor"
 
+#: src/components/common/LazyLoadBoundary.tsx:12
+msgid "The console may have been updated since this page opened. Save your work, then reload the page."
+msgstr "És possible que la consola s'hagi actualitzat des que es va obrir aquesta pàgina. Desa la feina i torna a carregar la pàgina."
+
 #: src/components/segment/form_leaf.tsx:691
 #: src/components/segment/form_leaf.tsx:879
 msgid "The contact"
@@ -28079,7 +28084,7 @@ msgstr "El segment s'ha actualitzat!"
 msgid "The segment is recomputed when you save."
 msgstr "El segment es recalcula en desar."
 
-#: src/components/file_manager/context.tsx:224
+#: src/components/file_manager/context.tsx:236
 msgid "The selected file"
 msgstr "El fitxer seleccionat"
 
@@ -28744,6 +28749,10 @@ msgstr "Aquesta pàgina se serveix des de {pageOrigin}, però aquesta instància
 #: src/components/templates/TemplateSelectorModal.tsx:397
 msgid "This pane shows the template you point at, with its subject, sender and languages."
 msgstr "Aquest panell mostra la plantilla que seleccioneu, amb l'assumpte, el remitent i els idiomes."
+
+#: src/components/common/LazyLoadBoundary.tsx:11
+msgid "This part could not load"
+msgstr "Aquesta part no s'ha pogut carregar"
 
 #: src/components/settings/PermissionsMatrix.tsx:83
 msgid "This permission gates no endpoint today."
@@ -30449,7 +30458,7 @@ msgstr "Feu servir un URL absolut amb https://."
 msgid "Use another email"
 msgstr "Fes servir un altre correu"
 
-#: src/components/file_manager/context.tsx:218
+#: src/components/file_manager/context.tsx:230
 msgid "Use Anyway"
 msgstr "Utilitzar igualment"
 
@@ -31229,7 +31238,7 @@ msgstr "Analítica web"
 #: src/components/settings/WebAnalyticsSettings.tsx:212
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:345
 #: src/layouts/app-shell/menuItems.ts:233
-#: src/pages/WebAnalyticsPage.tsx:95
+#: src/pages/WebAnalyticsPage.tsx:96
 #: src/services/api/errors.ts:109
 msgid "Web Analytics"
 msgstr "Analítica web"

@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from 'react'
-import ReactECharts from 'echarts-for-react'
+import ReactECharts from '../../lib/ReactECharts'
 import { Empty, Segmented, Skeleton } from 'antd'
 import { useLingui } from '@lingui/react/macro'
 import { Panel, useNumberFormat } from '../layout'

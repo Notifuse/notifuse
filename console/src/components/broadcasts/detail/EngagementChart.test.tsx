@@ -13,7 +13,7 @@ interface DrawnOption {
   series: { data: (number | null)[]; markLine?: { data: { name: string }[] } }[]
 }
 const drawn = vi.hoisted(() => ({ option: null as DrawnOption | null }))
-vi.mock('echarts-for-react', () => ({
+vi.mock('../../../lib/ReactECharts', () => ({
   default: ({ option }: { option: DrawnOption }) => {
     drawn.option = option
     return <div data-testid="chart" />

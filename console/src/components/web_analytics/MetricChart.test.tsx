@@ -63,7 +63,7 @@ const { captured } = vi.hoisted(() => ({
   captured: { option: null as CapturedOption | null }
 }))
 
-vi.mock('echarts-for-react', () => ({
+vi.mock('../../lib/ReactECharts', () => ({
   default: (props: { option: unknown }) => {
     captured.option = props.option as CapturedOption
     return <div data-testid="chart" />

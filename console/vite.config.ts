@@ -8,6 +8,7 @@ import { dirname, resolve } from 'path'
 import { readFileSync } from 'fs'
 import path from 'path'
 import { precompress } from './scripts/precompress'
+import { bundleBudget } from './scripts/bundleBudget'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -16,6 +17,9 @@ const __dirname = dirname(__filename)
 // VITE_API_PROXY_TARGET points it elsewhere, which the proxy test does with a stub.
 const apiProxyTarget = process.env.VITE_API_PROXY_TARGET || 'https://localapi.notifuse.com:4000'
 const apiProxy = { target: apiProxyTarget, changeOrigin: true, secure: false }
+
+// The entry chunk and its static imports, measured after the split by page plus 5 %.
+const MAX_ENTRY_BYTES = 1_091_000
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -38,6 +42,23 @@ export default defineConfig({
     // Writes a .gz beside each large text file of dist/, which the Go server sends to
     // browsers that accept gzip (build only).
     precompress(),
+    // Fails the build when the first load of the console grows back: an editor imported by a
+    // shared file, or the entry chunk over its budget (scripts/bundleBudget.ts).
+    bundleBudget({
+      forbidden: [
+        /\/node_modules\/(@tiptap|prosemirror-[^/]+|@xyflow|monaco-editor|@monaco-editor|emoji-mart|@emoji-mart|yjs|highlight\.js|lowlight)\//,
+        /\/src\/components\/(email_builder|blog_editor)\//,
+        /\/src\/components\/file_manager\/(fileManager|FileExplorer)\.tsx$/,
+        // templateCategories.ts is what the router's search parsing needs from templates.
+        /\/src\/components\/templates\/(?!templateCategories\.ts$)/,
+        /\/src\/components\/automations\/(AutomationEditor|AutomationFlowEditor|NodeConfigPanel|NodePalette)\.tsx$/,
+        /\/src\/components\/automations\/(nodes|config)\//,
+      ],
+      mobileForbidden: [],
+      maxEntryBytes: MAX_ENTRY_BYTES,
+      mobilePagesDir: resolve(__dirname, 'src/mobile/pages') + '/',
+      maxMobileBytes: 1_600_000,
+    }),
   ],
   server: {
     host: 'notifusedev.com',

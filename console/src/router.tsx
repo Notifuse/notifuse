@@ -9,27 +9,9 @@ import {
 } from "@tanstack/react-router";
 import { RootLayout } from "./layouts/RootLayout";
 import { WorkspaceLayout } from "./layouts/WorkspaceLayout";
-import { SignInPage } from "./pages/SignInPage";
-import { LogoutPage } from "./pages/LogoutPage";
-import { AcceptInvitationPage } from "./pages/AcceptInvitationPage";
-import { OAuthAuthorizePage } from "./pages/OAuthAuthorizePage";
 import { parseSignInReturnTo, type SignInReturnTo } from "./components/two_factor/signInAgain";
-import { AccountSecurityPage } from "./pages/AccountSecurityPage";
-import { CreateWorkspacePage } from "./pages/CreateWorkspacePage";
-import { DashboardPage } from "./pages/DashboardPage";
-import { WorkspaceSettingsPage } from "./pages/WorkspaceSettingsPage";
-import { ContactsPage } from "./pages/ContactsPage";
-import { FileManagerPage } from "./pages/FileManagerPage";
-import { TemplatesPage } from "./pages/TemplatesPage";
-import { BroadcastsPage } from "./pages/BroadcastsPage";
-import { AutomationsPage } from "./pages/AutomationsPage";
-import { TransactionalNotificationsPage } from "./pages/TransactionalNotificationsPage";
 import { validateTransactionalSearch } from "./components/transactional/transactionalSearch";
-import { LogsPage } from "./pages/LogsPage";
-import { AnalyticsPage } from "./pages/AnalyticsPage";
 import { validateDashboardSearch } from "./components/analytics/dashboardSearch";
-import { WebAnalyticsPage } from "./pages/WebAnalyticsPage";
-import { WebAnalyticsLivePage } from "./pages/WebAnalyticsLivePage";
 import {
   DATE_PRESETS,
   type ComparisonMode,
@@ -40,10 +22,8 @@ import {
   WEB_ANALYTICS_TABS,
   type WebAnalyticsSearch,
 } from "./components/web_analytics/context";
-import { DebugSegmentPage } from "./pages/DebugSegmentPage";
-import { BlogPage } from "./pages/BlogPage";
-import SetupWizard from "./pages/SetupWizard";
-import { createRouter } from "@tanstack/react-router";
+import { createRouter, lazyRouteComponent } from "@tanstack/react-router";
+import { PagePending } from "./layouts/PagePending";
 import type { TrackingConsentFilter } from "./services/api/contacts";
 import {
   parseBlogSearch,
@@ -54,6 +34,30 @@ import {
 import { DEFAULT_SETTINGS_SECTION } from "./components/settings/SettingsSidebar";
 import { parseLogsSearch } from "./components/logs/logsSearch";
 export type { LogsSearch } from "./components/logs/logsSearch";
+
+// Every page loads on demand, the first time it is visited, so the entry chunk holds only the
+// layouts, the router and what they share: the editors, the settings and each screen stay out of it.
+const SignInPage = lazyRouteComponent(() => import("./pages/SignInPage"), "SignInPage");
+const LogoutPage = lazyRouteComponent(() => import("./pages/LogoutPage"), "LogoutPage");
+const AcceptInvitationPage = lazyRouteComponent(() => import("./pages/AcceptInvitationPage"), "AcceptInvitationPage");
+const OAuthAuthorizePage = lazyRouteComponent(() => import("./pages/OAuthAuthorizePage"), "OAuthAuthorizePage");
+const AccountSecurityPage = lazyRouteComponent(() => import("./pages/AccountSecurityPage"), "AccountSecurityPage");
+const CreateWorkspacePage = lazyRouteComponent(() => import("./pages/CreateWorkspacePage"), "CreateWorkspacePage");
+const DashboardPage = lazyRouteComponent(() => import("./pages/DashboardPage"), "DashboardPage");
+const WorkspaceSettingsPage = lazyRouteComponent(() => import("./pages/WorkspaceSettingsPage"), "WorkspaceSettingsPage");
+const ContactsPage = lazyRouteComponent(() => import("./pages/ContactsPage"), "ContactsPage");
+const FileManagerPage = lazyRouteComponent(() => import("./pages/FileManagerPage"), "FileManagerPage");
+const TemplatesPage = lazyRouteComponent(() => import("./pages/TemplatesPage"), "TemplatesPage");
+const BroadcastsPage = lazyRouteComponent(() => import("./pages/BroadcastsPage"), "BroadcastsPage");
+const AutomationsPage = lazyRouteComponent(() => import("./pages/AutomationsPage"), "AutomationsPage");
+const TransactionalNotificationsPage = lazyRouteComponent(() => import("./pages/TransactionalNotificationsPage"), "TransactionalNotificationsPage");
+const LogsPage = lazyRouteComponent(() => import("./pages/LogsPage"), "LogsPage");
+const AnalyticsPage = lazyRouteComponent(() => import("./pages/AnalyticsPage"), "AnalyticsPage");
+const WebAnalyticsPage = lazyRouteComponent(() => import("./pages/WebAnalyticsPage"), "WebAnalyticsPage");
+const WebAnalyticsLivePage = lazyRouteComponent(() => import("./pages/WebAnalyticsLivePage"), "WebAnalyticsLivePage");
+const DebugSegmentPage = lazyRouteComponent(() => import("./pages/DebugSegmentPage"), "DebugSegmentPage");
+const BlogPage = lazyRouteComponent(() => import("./pages/BlogPage"), "BlogPage");
+const SetupWizard = lazyRouteComponent(() => import("./pages/SetupWizard"));
 
 export interface ContactsSearch {
   email?: string;
@@ -561,6 +565,12 @@ const routeTree = rootRoute.addChildren([
 // Create and export the router with explicit type
 export const router = createRouter({
   routeTree,
+  // A hovered link starts loading its page, so the click rarely waits for it.
+  defaultPreload: "intent",
+  defaultPendingComponent: PagePending,
+  // A page cached or quick to load shows no spinner; one that shows stays long enough not to flash.
+  defaultPendingMs: 150,
+  defaultPendingMinMs: 200,
 });
 
 declare module "@tanstack/react-router" {

@@ -10,7 +10,7 @@ interface CapturedOption {
   tooltip: { formatter: (params: { dataIndex: number }[]) => string }
 }
 let captured: CapturedOption | null = null
-vi.mock('echarts-for-react', () => ({
+vi.mock('../../lib/ReactECharts', () => ({
   default: ({ option }: { option: CapturedOption }) => {
     captured = option
     return <div data-testid="echart" />

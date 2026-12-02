@@ -40,7 +40,7 @@ vi.mock('../../../services/api/analytics', async (importOriginal) => ({
   AnalyticsService: { create: () => ({ query }) }
 }))
 vi.mock('../useWebAnalytics', () => ({ useWebAnalytics: () => context }))
-vi.mock('echarts-for-react', () => ({ default: () => <div data-testid="echart" /> }))
+vi.mock('../../../lib/ReactECharts', () => ({ default: () => <div data-testid="echart" /> }))
 
 import { ExploreTab } from './ExploreTab'
 

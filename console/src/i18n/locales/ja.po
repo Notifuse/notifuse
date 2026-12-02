@@ -1651,11 +1651,11 @@ msgstr "{value, plural, other {#か月}}"
 msgid "{value, plural, one {# year} other {# years}}"
 msgstr "{value, plural, other {#年}}"
 
-#: src/components/layout/format.ts:46
+#: src/components/layout/format.ts:47
 msgid "{value} pt"
 msgstr "{value} pt"
 
-#: src/components/layout/format.ts:47
+#: src/components/layout/format.ts:48
 msgid "{value} pts"
 msgstr "{value} pt"
 
@@ -3606,7 +3606,7 @@ msgstr "注釈を更新しました"
 
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:349
 #: src/layouts/app-shell/menuItems.ts:238
-#: src/pages/WebAnalyticsPage.tsx:99
+#: src/pages/WebAnalyticsPage.tsx:100
 msgid "Annotations"
 msgstr "注釈"
 
@@ -4007,7 +4007,7 @@ msgstr "「{templateName}」を勝者に選びますか？ブロードキャス�
 msgid "Are you sure you want to unpublish this post?"
 msgstr "この投稿を非公開にしてもよろしいですか?"
 
-#: src/components/file_manager/context.tsx:230
+#: src/components/file_manager/context.tsx:242
 msgid "Are you sure you want to use this file?"
 msgstr "このファイルを使用しますか?"
 
@@ -5767,7 +5767,7 @@ msgstr "ブラウザでテストできません"
 #: src/components/email_builder/ui/SaveBlockModal.tsx:98
 #: src/components/email_builder/ui/tiptap/components/TiptapToolbar.tsx:410
 #: src/components/file_manager/buttonSettings.tsx:303
-#: src/components/file_manager/context.tsx:215
+#: src/components/file_manager/context.tsx:227
 #: src/components/file_manager/DeleteFolderModal.tsx:61
 #: src/components/file_manager/FileExplorer.tsx:346
 #: src/components/file_manager/FileExplorer.tsx:415
@@ -6273,7 +6273,7 @@ msgstr "予約する日付を選択してください"
 msgid "Choose a field"
 msgstr "フィールドを選択"
 
-#: src/components/file_manager/context.tsx:169
+#: src/components/file_manager/context.tsx:171
 msgid "Choose a file"
 msgstr "ファイルを選択"
 
@@ -6318,7 +6318,7 @@ msgstr "値を選択"
 msgid "Choose actions"
 msgstr "アクションを選択"
 
-#: src/components/file_manager/context.tsx:168
+#: src/components/file_manager/context.tsx:171
 msgid "Choose an image"
 msgstr "画像を選択"
 
@@ -12207,7 +12207,7 @@ msgstr "有効期限:"
 #: src/components/web_analytics/explore/BreakdownDrawer.tsx:140
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:346
 #: src/layouts/app-shell/menuItems.ts:235
-#: src/pages/WebAnalyticsPage.tsx:96
+#: src/pages/WebAnalyticsPage.tsx:97
 msgid "Explore"
 msgstr "探索"
 
@@ -12248,7 +12248,7 @@ msgstr "監査ログをCSVまたはNDJSONとしてエクスポート"
 #~ msgstr "現在のフィルターを CSV または NDJSON でエクスポート（最大 {AUDIT_LOG_EXPORT_MAX_ROWS} 行）"
 
 #: src/components/web_analytics/explore/CsvExportModal.tsx:124
-#: src/pages/WebAnalyticsPage.tsx:125
+#: src/pages/WebAnalyticsPage.tsx:126
 msgid "Export to CSV"
 msgstr "CSVにエクスポート"
 
@@ -13092,7 +13092,7 @@ msgstr "ファイルが大きすぎます。最大サイズは1MBです。"
 msgid "File Manager"
 msgstr "ファイルマネージャー"
 
-#: src/components/file_manager/context.tsx:112
+#: src/components/file_manager/context.tsx:116
 msgid "File manager error: "
 msgstr "ファイルマネージャーエラー: "
 
@@ -13179,7 +13179,7 @@ msgstr "絞り込み条件"
 #: src/components/segment/form_leaf.tsx:634
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:348
 #: src/layouts/app-shell/menuItems.ts:237
-#: src/pages/WebAnalyticsPage.tsx:98
+#: src/pages/WebAnalyticsPage.tsx:99
 msgid "Filters"
 msgstr "フィルター"
 
@@ -13980,7 +13980,7 @@ msgstr "ゴールの値"
 #: src/components/web_analytics/tabs/DashboardTab.tsx:295
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:347
 #: src/layouts/app-shell/menuItems.ts:236
-#: src/pages/WebAnalyticsPage.tsx:97
+#: src/pages/WebAnalyticsPage.tsx:98
 msgid "Goals"
 msgstr "ゴール"
 
@@ -14844,7 +14844,7 @@ msgstr "インポートがキャンセルされました"
 msgid "Import contacts"
 msgstr "コンタクトをインポート"
 
-#: src/components/contacts/ContactsCsvUploadProvider.tsx:105
+#: src/components/contacts/ContactsCsvUploadProvider.tsx:132
 msgid "Import Contacts from CSV"
 msgstr "CSVからコンタクトをインポート"
 
@@ -15427,7 +15427,7 @@ msgstr "IPアドレス、実行者のメールアドレス、または対象ID"
 #~ msgstr "IPアドレスは一切保存されません — 地域の判定にのみ使用されます。位置情報トラッキングが有効な場合、国は常に含まれます。"
 
 #: src/components/contacts/ContactsFilters.tsx:120
-#: src/components/file_manager/context.tsx:224
+#: src/components/file_manager/context.tsx:236
 msgid "is"
 msgstr "である"
 
@@ -15888,11 +15888,11 @@ msgstr "言語"
 msgid "Languages come from the workspace settings."
 msgstr "言語はワークスペースの設定から取得されます。"
 
-#: src/components/file_manager/context.tsx:210
+#: src/components/file_manager/context.tsx:222
 msgid "Large File Warning"
 msgstr "大きなファイルの警告"
 
-#: src/components/file_manager/context.tsx:228
+#: src/components/file_manager/context.tsx:240
 msgid "Large images can significantly slow down email loading times for recipients, especially on mobile devices or slow connections."
 msgstr "大きな画像は、特にモバイルデバイスや遅い接続では、受信者のメール読み込み時間を大幅に遅くする可能性があります。"
 
@@ -22426,6 +22426,7 @@ msgstr "Rel属性"
 
 #: src/components/automations/AutomationEditor.tsx:413
 #: src/components/automations/AutomationEditor.tsx:551
+#: src/components/common/LazyLoadBoundary.tsx:15
 #: src/components/setup/SetupRestartView.tsx:95
 msgid "Reload"
 msgstr "再読み込み"
@@ -24525,8 +24526,8 @@ msgstr "選択したディメンション (順序どおり):"
 
 #. placeholder {0}: pendingFile.name
 #. placeholder {0}: selectedFile.name
-#: src/components/file_manager/context.tsx:86
-#: src/components/file_manager/context.tsx:96
+#: src/components/file_manager/context.tsx:90
+#: src/components/file_manager/context.tsx:100
 msgid "Selected: {0}"
 msgstr "選択済み: {0}"
 
@@ -27602,6 +27603,10 @@ msgstr "比較期間を追加の列として表示"
 msgid "The confirmation email each new subscriber receives"
 msgstr "新しい購読者それぞれが受け取る確認メール"
 
+#: src/components/common/LazyLoadBoundary.tsx:12
+msgid "The console may have been updated since this page opened. Save your work, then reload the page."
+msgstr "このページを開いた後にコンソールが更新された可能性があります。作業内容を保存してから、ページを再読み込みしてください。"
+
 #: src/components/segment/form_leaf.tsx:691
 #: src/components/segment/form_leaf.tsx:879
 msgid "The contact"
@@ -28079,7 +28084,7 @@ msgstr "セグメントが更新されました！"
 msgid "The segment is recomputed when you save."
 msgstr "保存するとセグメントが再計算されます。"
 
-#: src/components/file_manager/context.tsx:224
+#: src/components/file_manager/context.tsx:236
 msgid "The selected file"
 msgstr "選択したファイル"
 
@@ -28744,6 +28749,10 @@ msgstr "このページは {pageOrigin} から配信されていますが、こ�
 #: src/components/templates/TemplateSelectorModal.tsx:397
 msgid "This pane shows the template you point at, with its subject, sender and languages."
 msgstr "このパネルには、選択したテンプレートの件名、送信者、言語が表示されます。"
+
+#: src/components/common/LazyLoadBoundary.tsx:11
+msgid "This part could not load"
+msgstr "この部分を読み込めませんでした"
 
 #: src/components/settings/PermissionsMatrix.tsx:83
 msgid "This permission gates no endpoint today."
@@ -30449,7 +30458,7 @@ msgstr "https:// で始まる絶対 URL を使ってください。"
 msgid "Use another email"
 msgstr "別のメールアドレスを使う"
 
-#: src/components/file_manager/context.tsx:218
+#: src/components/file_manager/context.tsx:230
 msgid "Use Anyway"
 msgstr "そのまま使用"
 
@@ -31229,7 +31238,7 @@ msgstr "Webアナリティクス"
 #: src/components/settings/WebAnalyticsSettings.tsx:212
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:345
 #: src/layouts/app-shell/menuItems.ts:233
-#: src/pages/WebAnalyticsPage.tsx:95
+#: src/pages/WebAnalyticsPage.tsx:96
 #: src/services/api/errors.ts:109
 msgid "Web Analytics"
 msgstr "Webアナリティクス"

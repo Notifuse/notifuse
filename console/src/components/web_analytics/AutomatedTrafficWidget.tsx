@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import ReactECharts from 'echarts-for-react'
+import ReactECharts from '../../lib/ReactECharts'
 import { Empty } from 'antd'
 import { useLingui } from '@lingui/react/macro'
 import { Pill } from '../layout'
@@ -268,7 +268,7 @@ function AutomatedTrafficTrend() {
           <Empty description={t`No data for this period`} image={Empty.PRESENTED_IMAGE_SIMPLE} />
         </div>
       ) : (
-        <ReactECharts option={option} style={{ height: CHART_HEIGHT }} notMerge />
+        <ReactECharts option={option} style={{ height: CHART_HEIGHT }} opts={{ renderer: 'svg' }} notMerge />
       )}
     </div>
   )
