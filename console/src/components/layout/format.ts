@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import type { I18n } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
@@ -53,7 +54,10 @@ export function numberFormat(locale: string, i18n: I18n): NumberFormat {
 /** Formatters in the console's current language. */
 export function useNumberFormat(): NumberFormat {
   const { i18n } = useLingui()
-  return numberFormat(i18n.locale, i18n)
+  const locale = i18n.locale
+  // The same functions until the language changes: a chart whose option depends on them is set only when
+  // its data changes, not on every render of its screen.
+  return useMemo(() => numberFormat(locale, i18n), [locale, i18n])
 }
 
 const MINUTE = 60_000
