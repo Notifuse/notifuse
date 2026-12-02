@@ -190,6 +190,19 @@ describe('MobileWebAnalyticsPage', () => {
     expect(state.installCalls.at(-1)).toEqual({ checkTraffic: true })
   })
 
+  it('scales every bar on the largest value, whatever the order of the rows', async () => {
+    state.query.mockImplementation(async (query: AnalyticsQuery, workspaceId: string, client: string) =>
+      query.dimensions[0] === 'device'
+        ? { data: [{ device: 'mobile', sessions: 200 }, { device: 'desktop', sessions: 400 }] }
+        : answer(query, workspaceId, client)
+    )
+    renderPage()
+    const devices = await screen.findByRole('region', { name: 'Devices' })
+    await waitFor(() => expect(within(devices).getByText('desktop')).toBeInTheDocument())
+    const bars = devices.querySelectorAll<HTMLElement>('[data-bar]')
+    expect([...bars].map((bar) => bar.style.width)).toEqual(['50%', '100%'])
+  })
+
   it('asks for every table under the page filters, and no table for a goal filter it cannot apply', async () => {
     url.set({
       filters: JSON.stringify([

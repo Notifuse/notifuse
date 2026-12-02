@@ -16,13 +16,14 @@ export interface TopTableProps {
   live?: LiveWindow
 }
 
-/** The first values of one dimension, each with its sessions and a bar scaled on the first. */
+/** The first values of one dimension, each with its sessions and a bar scaled on the largest. */
 export function TopTable({ title, dimension, emptyText, limit = 5, filters, live }: TopTableProps) {
   const { t, i18n } = useLingui()
   const { int } = useNumberFormat()
   const headingId = useId()
   const { rows, isLoading } = useTopRows(dimension, { limit, filters, live })
-  const lead = Number(rows[0]?.sessions ?? 0)
+  // Scaled on the largest rather than the first row, so no bar overflows its card whatever the order.
+  const lead = rows.reduce((max, row) => Math.max(max, Number(row.sessions ?? 0)), 0)
   const label = (row: DimensionRow) => {
     if (!row.dimension_value) return t`(empty)`
     // The SDK stores a country as its code ("FR").
