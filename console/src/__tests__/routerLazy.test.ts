@@ -69,6 +69,7 @@ describe('route-level code splitting', () => {
     expect(withMobile).toEqual([
       '/console/workspace/$workspaceId/',
       '/console/workspace/$workspaceId/analytics',
+      '/console/workspace/$workspaceId/automations',
       '/console/workspace/$workspaceId/broadcasts',
       '/console/workspace/$workspaceId/contacts',
       '/console/workspace/$workspaceId/logs',

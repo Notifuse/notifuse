@@ -25,7 +25,9 @@ export const MOBILE_ENDPOINTS = [
   '/api/automations.list',
   // Transactional: the notifications and one of them; their figures come from analytics.query.
   '/api/transactional.list',
-  '/api/transactional.get'
+  '/api/transactional.get',
+  // Automations: the list (automations.list above, with the names of lists and segments), each step's figures.
+  '/api/automations.nodeStats'
 ] as const
 
 /**

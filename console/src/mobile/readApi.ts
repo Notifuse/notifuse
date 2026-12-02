@@ -12,6 +12,7 @@ import { contactsApi } from '../services/api/contacts'
 import { broadcastApi, type ListBroadcastsRequest } from '../services/api/broadcast'
 import { automationApi, type ListAutomationsRequest } from '../services/api/automation'
 import { transactionalNotificationsApi } from '../services/api/transactional_notifications'
+import { listSegments as listSegmentsApi } from '../services/api/segment'
 
 /** Whether a read failed because the thing asked for does not exist (a 404). */
 export const isNotFound = (error: unknown) => error instanceof ApiError && error.status === 404
@@ -37,3 +38,6 @@ export const listTransactionalNotifications = (params: { workspace_id: string })
 /** One transactional notification (transactional.get). */
 export const getTransactionalNotification = (params: { workspace_id: string; id: string }) =>
   transactionalNotificationsApi.get(params)
+
+/** The workspace's segments (segments.list), for their names. */
+export const listSegments = (params: { workspace_id: string }) => listSegmentsApi(params)

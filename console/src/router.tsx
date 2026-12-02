@@ -63,12 +63,13 @@ const MobileDashboardPage = lazyRouteComponent(() => import("./mobile/pages/Mobi
 const MobileBroadcastsPage = lazyRouteComponent(() => import("./mobile/pages/MobileBroadcastsPage"), "MobileBroadcastsPage");
 const MobileContactsPage = lazyRouteComponent(() => import("./mobile/pages/MobileContactsPage"), "MobileContactsPage");
 const MobileLogsPage = lazyRouteComponent(() => import("./mobile/pages/MobileLogsPage"), "MobileLogsPage");
+const MobileAutomationsPage = lazyRouteComponent(() => import("./mobile/pages/MobileAutomationsPage"), "MobileAutomationsPage");
 const MobileTransactionalPage = lazyRouteComponent(() => import("./mobile/pages/MobileTransactionalPage"), "MobileTransactionalPage");
 
 // A workspace page on a phone: its mobile view, or a notice that it is for a computer (src/mobile).
 const AdaptiveDashboardPage = adaptiveRouteComponent({ desktop: AnalyticsPage, mobile: MobileDashboardPage });
 const AdaptiveBroadcastsPage = adaptiveRouteComponent({ desktop: BroadcastsPage, mobile: MobileBroadcastsPage });
-const AdaptiveAutomationsPage = adaptiveRouteComponent({ desktop: AutomationsPage });
+const AdaptiveAutomationsPage = adaptiveRouteComponent({ desktop: AutomationsPage, mobile: MobileAutomationsPage });
 const AdaptiveFileManagerPage = adaptiveRouteComponent({ desktop: FileManagerPage });
 const AdaptiveTransactionalNotificationsPage = adaptiveRouteComponent({ desktop: TransactionalNotificationsPage, mobile: MobileTransactionalPage });
 const AdaptiveLogsPage = adaptiveRouteComponent({ desktop: LogsPage, mobile: MobileLogsPage });

@@ -18,6 +18,7 @@ import {
   listAutomations,
   listBroadcasts,
   listMessages,
+  listSegments,
   listTransactionalNotifications
 } from './readApi'
 
@@ -60,6 +61,7 @@ describe('readApi', () => {
       'listAutomations',
       'listBroadcasts',
       'listMessages',
+      'listSegments',
       'listTransactionalNotifications'
     ])
   })
@@ -98,7 +100,8 @@ describe('readApi', () => {
     ['the broadcasts', () => listBroadcasts({ workspace_id: 'ws1' }), '/api/broadcasts.list'],
     ['the automations', () => listAutomations({ workspace_id: 'ws1' }), '/api/automations.list'],
     ['the notifications', () => listTransactionalNotifications({ workspace_id: 'ws1' }), '/api/transactional.list'],
-    ['a notification', () => getTransactionalNotification({ workspace_id: 'ws1', id: 'n1' }), '/api/transactional.get']
+    ['a notification', () => getTransactionalNotification({ workspace_id: 'ws1', id: 'n1' }), '/api/transactional.get'],
+    ['the segments', () => listSegments({ workspace_id: 'ws1' }), '/api/segments.list']
   ])('reads %s from the endpoint it lists', async (_name, read, endpoint) => {
     client.get.mockReset()
     client.get.mockResolvedValue({})
