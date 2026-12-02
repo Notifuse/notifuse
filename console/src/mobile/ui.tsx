@@ -106,7 +106,8 @@ export function MobileChips<T extends string>({
 }: {
   label: string
   options: ChipOption<T>[]
-  value: T
+  /** Undefined presses none: a state the chips cannot show. */
+  value: T | undefined
   onChange: (value: T) => void
 }) {
   return (

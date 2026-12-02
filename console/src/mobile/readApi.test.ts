@@ -13,7 +13,10 @@ import {
   countContacts,
   getBroadcastLinkStats,
   getContactByEmail,
-  isNotFound
+  isNotFound,
+  listAutomations,
+  listBroadcasts,
+  listMessages
 } from './readApi'
 
 const descriptors = Object.values(PERMISSION_DESCRIPTORS)
@@ -50,7 +53,10 @@ describe('readApi', () => {
       'countContacts',
       'getBroadcastLinkStats',
       'getContactByEmail',
-      'isNotFound'
+      'isNotFound',
+      'listAutomations',
+      'listBroadcasts',
+      'listMessages'
     ])
   })
 
@@ -83,7 +89,10 @@ describe('readApi', () => {
 
   it.each([
     ['a contact', () => getContactByEmail({ workspace_id: 'ws1', email: 'a@x.com' }), '/api/contacts.getByEmail'],
-    ['the contacts total', () => countContacts({ workspace_id: 'ws1' }), '/api/contacts.count']
+    ['the contacts total', () => countContacts({ workspace_id: 'ws1' }), '/api/contacts.count'],
+    ['the messages', () => listMessages('ws1', { limit: 1 }), '/api/messages.list'],
+    ['the broadcasts', () => listBroadcasts({ workspace_id: 'ws1' }), '/api/broadcasts.list'],
+    ['the automations', () => listAutomations({ workspace_id: 'ws1' }), '/api/automations.list']
   ])('reads %s from the endpoint it lists', async (_name, read, endpoint) => {
     client.get.mockReset()
     client.get.mockResolvedValue({})
