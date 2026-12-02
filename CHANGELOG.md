@@ -10,6 +10,7 @@ All notable changes to this project will be documented in this file.
 - Opened from a confirmation or unsubscribe link, the notification center shows the list it asks about only in its question, with the contact's other lists below it. The list comes back below once the question is answered (#718).
 - The SMTP bridge keeps a client signed in when it greets again with `EHLO` after authenticating.
 - The notification center is now available in Czech and Slovak, and Slovak can be added to a workspace's languages (#708).
+- Each instance now publishes the OpenAPI document of the API it runs at `<API_ENDPOINT>/api/openapi.json`, with its own version and address, so client generators and API tools can read it from the instance (#724).
 
 ### Security
 

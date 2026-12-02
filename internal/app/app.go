@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	notifuse "github.com/Notifuse/notifuse"
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/database"
 	"github.com/Notifuse/notifuse/internal/domain"
@@ -2064,6 +2065,13 @@ func (a *App) InitHandlers() error {
 	notificationCenterHandler.RegisterRoutes(a.mux)
 	analyticsHandler.RegisterRoutes(a.mux)
 	webAnalyticsHandler.RegisterRoutes(a.mux)
+	// Public: the OpenAPI document of this build, naming this instance as its server.
+	// The build's version when the configuration carries none, as /api/user.me answers.
+	openAPIVersion := a.config.Version
+	if openAPIVersion == "" {
+		openAPIVersion = config.VERSION
+	}
+	httpHandler.NewOpenAPIHandler(notifuse.OpenAPISpec(), openAPIVersion, a.config.APIEndpoint, a.logger).RegisterRoutes(a.mux)
 	usageHandler.RegisterRoutes(a.mux)
 	contactTimelineHandler.RegisterRoutes(a.mux)
 	segmentHandler.RegisterRoutes(a.mux)

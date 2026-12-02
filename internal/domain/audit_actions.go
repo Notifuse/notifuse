@@ -298,6 +298,7 @@ var AuditExcludedRoutes = map[string]struct{}{
 	"user.updateLanguage":          {},
 	"user.oidc.start":              {},
 	"demo.reset":                   {},
+	"openapi.json":                 {},
 	"demo.seed":                    {},
 	"detect-favicon":               {},
 	// The OAuth authorization page: a read, and a denial that creates nothing.

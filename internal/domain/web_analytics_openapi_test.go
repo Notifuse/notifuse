@@ -17,9 +17,9 @@ const openAPIBundlePath = "../../openapi.json"
 // TestOpenAPIWebTrackBoundsMatchConstants pins the /track bounds published in
 // openapi.json to the constants the server actually enforces.
 //
-// It exists because nothing else in this repository reads openapi.json: it is a
-// generated artifact whose only consumers are customers writing integrations
-// against it. Without this test, changing one of the constants below and
+// It exists because nothing else in this repository checks openapi.json: it is a
+// generated artifact, served as it is at /api/openapi.json, whose consumers are
+// customers writing integrations against it. Without this test, changing one of the constants below and
 // forgetting `make openapi-bundle` ships a spec that quietly disagrees with the
 // server, and the drift is discovered by whoever generated a client from it.
 //
