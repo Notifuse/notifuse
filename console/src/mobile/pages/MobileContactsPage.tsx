@@ -4,6 +4,7 @@ import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { useAuth, useWorkspacePermissions } from '../../contexts/AuthContext'
 import type { Contact } from '../../services/api/contacts'
+import type { UserPermissions } from '../../services/api/workspace'
 import type { ContactsSearch } from '../../router'
 import { countContacts } from '../readApi'
 import { useNumberFormat } from '../../components/layout/format'
@@ -70,15 +71,15 @@ export function MobileContactsPage() {
       />
     )
   }
-  return <ContactList workspaceId={workspaceId} />
+  return <ContactList workspaceId={workspaceId} permissions={permissions} />
 }
 
-function ContactList({ workspaceId }: { workspaceId: string }) {
+/** Given the page's permissions: a second caller of the hook would wait for its own answer, and say « no access » meanwhile. */
+function ContactList({ workspaceId, permissions }: { workspaceId: string; permissions: UserPermissions | null }) {
   const { t } = useLingui()
   const { int } = useNumberFormat()
   const search = useSearch({ from: ROUTE }) as ContactsSearch
   const navigate = useNavigate({ from: ROUTE })
-  const { permissions } = useWorkspacePermissions(workspaceId)
   const canReadContacts = Boolean(permissions?.contacts?.read)
   const canReadLists = Boolean(permissions?.lists?.read)
   const canReadSegments = Boolean(permissions?.segments?.read)

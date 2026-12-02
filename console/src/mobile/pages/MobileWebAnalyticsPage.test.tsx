@@ -99,6 +99,7 @@ vi.mock('../../components/web_analytics/lib/installStatus', async (importOrigina
   }
 })
 
+import { PRESET_GROUPS } from '../../components/web_analytics/lib/types'
 import { MobileWebAnalyticsPage } from './MobileWebAnalyticsPage'
 import { MobileWebAnalyticsLivePage } from './MobileWebAnalyticsLivePage'
 
@@ -251,11 +252,15 @@ describe('MobileWebAnalyticsPage', () => {
     expect(within(period).getByRole('option', { name: 'Previous 30 days' })).toHaveProperty('selected', true)
   })
 
-  it('offers only the picker presets when the link brings one of them', async () => {
+  it('offers only the picker presets, without the custom range, when the link brings one of them', async () => {
     url.set({ period: 'previous_28_days' })
     renderPage()
     const period = await screen.findByRole('combobox', { name: 'Period' })
-    expect(within(period).queryByRole('option', { name: 'Previous 30 days' })).not.toBeInTheDocument()
+    const offered = within(period)
+      .getAllByRole('option')
+      .map((option) => (option as HTMLOptionElement).value)
+    expect(offered).toEqual(PRESET_GROUPS.flat().filter((preset) => preset !== 'custom'))
+    expect(offered).not.toContain('previous_30_days')
   })
 
   it('keeps a custom range a link brought', async () => {

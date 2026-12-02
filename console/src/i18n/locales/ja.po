@@ -551,7 +551,7 @@ msgstr "{0} 件失敗"
 #~ msgstr "{timezone} の {0}"
 
 #. placeholder {0}: int(totalQuery.data.total_contacts)
-#: src/mobile/pages/MobileContactsPage.tsx:116
+#: src/mobile/pages/MobileContactsPage.tsx:117
 msgid "{0} in total"
 msgstr "合計 {0}"
 
@@ -1592,7 +1592,7 @@ msgstr "{share}% をトラッキング"
 msgid "{shown, plural, one {{0} entry} other {{1} entries}}"
 msgstr "{shown, plural, other {{1} 件のエントリ}}"
 
-#: src/mobile/pages/MobileContactsPage.tsx:184
+#: src/mobile/pages/MobileContactsPage.tsx:185
 #: src/pages/ContactsPage.tsx:509
 msgid "{shown, plural, one {# contact} other {# contacts}}"
 msgstr "{shown, plural, one {#件のコンタクト} other {#件のコンタクト}}"
@@ -1601,7 +1601,7 @@ msgstr "{shown, plural, one {#件のコンタクト} other {#件のコンタク�
 msgid "{shown, plural, one {# message} other {# messages}}"
 msgstr "{shown, plural, other {#件のメッセージ}}"
 
-#: src/mobile/pages/MobileContactsPage.tsx:184
+#: src/mobile/pages/MobileContactsPage.tsx:185
 #: src/pages/ContactsPage.tsx:512
 msgid "{shown, plural, one {#+ contact} other {#+ contacts}}"
 msgstr "{shown, plural, one {#件以上のコンタクト} other {#件以上のコンタクト}}"
@@ -6566,7 +6566,7 @@ msgstr "フィールドをクリア"
 #: src/components/logs/MessagesTab.tsx:807
 #: src/components/logs/OutgoingWebhooksTab.tsx:240
 #: src/mobile/pages/MobileBroadcastsPage.tsx:245
-#: src/mobile/pages/MobileContactsPage.tsx:171
+#: src/mobile/pages/MobileContactsPage.tsx:172
 #: src/mobile/pages/MobileLogsPage.tsx:203
 #: src/mobile/pages/MobileLogsPage.tsx:274
 #: src/mobile/pages/MobileWebAnalyticsPage.tsx:107
@@ -7650,9 +7650,9 @@ msgstr "コンタクトを更新しました"
 #: src/layouts/app-shell/menuItems.ts:239
 #: src/mobile/contacts/MobileContactSheet.tsx:48
 #: src/mobile/MobileShell.tsx:147
-#: src/mobile/pages/MobileContactsPage.tsx:60
-#: src/mobile/pages/MobileContactsPage.tsx:114
-#: src/mobile/pages/MobileContactsPage.tsx:124
+#: src/mobile/pages/MobileContactsPage.tsx:61
+#: src/mobile/pages/MobileContactsPage.tsx:115
+#: src/mobile/pages/MobileContactsPage.tsx:125
 #: src/pages/ContactsPage.tsx:601
 #: src/services/api/errors.ts:99
 msgid "Contacts"
@@ -7662,7 +7662,7 @@ msgstr "コンタクト"
 msgid "Contacts already in the workspace are matched by email and updated"
 msgstr "ワークスペースに既にあるコンタクトはメールで照合され、更新されます"
 
-#: src/mobile/pages/MobileContactsPage.tsx:178
+#: src/mobile/pages/MobileContactsPage.tsx:179
 msgid "Contacts appear here once they are added"
 msgstr "コンタクトは追加されるとここに表示されます"
 
@@ -8083,7 +8083,7 @@ msgstr "ブロードキャストを読み込めませんでした"
 msgid "Couldn't load the connections."
 msgstr "接続を読み込めませんでした。"
 
-#: src/mobile/pages/MobileContactsPage.tsx:164
+#: src/mobile/pages/MobileContactsPage.tsx:165
 msgid "Couldn't load the contacts"
 msgstr "コンタクトを読み込めませんでした"
 
@@ -16923,7 +16923,7 @@ msgstr "リストを更新しました"
 #~ msgstr "リスト:"
 
 #. placeholder {0}: listsQuery.data?.lists?.find((list) => list.id === listId)?.name ?? listId
-#: src/mobile/pages/MobileContactsPage.tsx:147
+#: src/mobile/pages/MobileContactsPage.tsx:148
 msgid "List: {0}"
 msgstr "リスト: {0}"
 
@@ -16994,7 +16994,7 @@ msgstr "さらに {PAGE_SIZE} 件読み込む"
 #: src/components/logs/MessagesTab.tsx:864
 #: src/components/logs/OutgoingWebhooksTab.tsx:294
 #: src/mobile/contacts/MobileContactSheet.tsx:254
-#: src/mobile/pages/MobileContactsPage.tsx:206
+#: src/mobile/pages/MobileContactsPage.tsx:207
 #: src/mobile/pages/MobileLogsPage.tsx:231
 msgid "Load more"
 msgstr "さらに読み込む"
@@ -18551,11 +18551,11 @@ msgstr "まだコンタクトがありません"
 msgid "No contacts in this list yet"
 msgstr "このリストにはまだコンタクトがいません"
 
-#: src/mobile/pages/MobileContactsPage.tsx:175
+#: src/mobile/pages/MobileContactsPage.tsx:176
 msgid "No contacts in this view"
 msgstr "このビューにコンタクトはありません"
 
-#: src/mobile/pages/MobileContactsPage.tsx:171
+#: src/mobile/pages/MobileContactsPage.tsx:172
 msgid "No contacts match"
 msgstr "一致するコンタクトはありません"
 
@@ -18571,7 +18571,7 @@ msgstr "このセグメントに一致するコンタクトはありません"
 msgid "No contacts match your filters"
 msgstr "フィルターに一致するコンタクトはありません"
 
-#: src/mobile/pages/MobileContactsPage.tsx:178
+#: src/mobile/pages/MobileContactsPage.tsx:179
 #: src/pages/ContactsPage.tsx:549
 msgid "No contacts yet"
 msgstr "まだコンタクトがありません"
@@ -18872,7 +18872,7 @@ msgid "No model yet"
 msgstr "モデルはまだありません"
 
 #: src/components/blog/AuthorsField.tsx:137
-#: src/mobile/pages/MobileContactsPage.tsx:243
+#: src/mobile/pages/MobileContactsPage.tsx:244
 msgid "No name"
 msgstr "名前なし"
 
@@ -23560,7 +23560,7 @@ msgstr "ニュースレター <0>{target}</0> の失敗した送信を再試行�
 #: src/mobile/pages/MobileAutomationsPage.tsx:90
 #: src/mobile/pages/MobileAutomationsPage.tsx:120
 #: src/mobile/pages/MobileBroadcastsPage.tsx:164
-#: src/mobile/pages/MobileContactsPage.tsx:165
+#: src/mobile/pages/MobileContactsPage.tsx:166
 #: src/mobile/pages/MobileLogsPage.tsx:197
 #: src/mobile/pages/MobileTransactionalPage.tsx:151
 #: src/mobile/pages/MobileWebAnalyticsPage.tsx:156
@@ -24288,7 +24288,7 @@ msgstr "検索と共有"
 msgid "Search by"
 msgstr "検索対象"
 
-#: src/mobile/pages/MobileContactsPage.tsx:217
+#: src/mobile/pages/MobileContactsPage.tsx:218
 msgid "Search by email or name"
 msgstr "メールまたは名前で検索"
 
@@ -24583,7 +24583,7 @@ msgid "Segment tree reset"
 msgstr "セグメントツリーをリセット"
 
 #. placeholder {0}: segmentsQuery.data?.segments?.find((segment) => segment.id === segmentId)?.name ?? segmentId
-#: src/mobile/pages/MobileContactsPage.tsx:149
+#: src/mobile/pages/MobileContactsPage.tsx:150
 msgid "Segment: {0}"
 msgstr "セグメント: {0}"
 
@@ -25907,8 +25907,8 @@ msgstr "表示"
 msgid "Show all"
 msgstr "すべて表示"
 
-#: src/mobile/pages/MobileContactsPage.tsx:152
-#: src/mobile/pages/MobileContactsPage.tsx:175
+#: src/mobile/pages/MobileContactsPage.tsx:153
+#: src/mobile/pages/MobileContactsPage.tsx:176
 msgid "Show all contacts"
 msgstr "すべてのコンタクトを表示"
 
@@ -31496,7 +31496,7 @@ msgid "Video starts at this timestamp (MM:SS, HH:MM:SS, or seconds)"
 msgstr "動画はこのタイムスタンプから開始（MM:SS、HH:MM:SS、または秒）"
 
 #: src/components/blog/ThemeEditorDrawer.tsx:517
-#: src/mobile/pages/MobileContactsPage.tsx:152
+#: src/mobile/pages/MobileContactsPage.tsx:153
 msgid "View"
 msgstr "表示"
 
@@ -32775,7 +32775,7 @@ msgstr "マーケティングメールプロバイダーが設定されていま
 msgid "You don't have access to automations"
 msgstr "オートメーションへのアクセス権がありません"
 
-#: src/mobile/pages/MobileContactsPage.tsx:125
+#: src/mobile/pages/MobileContactsPage.tsx:126
 #: src/pages/ContactsPage.tsx:473
 #: src/pages/ContactsPage.tsx:566
 msgid "You don't have access to contacts"

@@ -1,3 +1,4 @@
+import { i18n } from '@lingui/core'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -171,11 +172,19 @@ describe('MobileContactSheet', () => {
     expect(profile).toHaveTextContent('Languagezz-unknown-tag')
   })
 
-  it('capitalises a language it can name', async () => {
-    state.getContact.mockResolvedValue({ contact: claire({ language: 'fr' }) })
-    renderSheet()
-    const profile = await screen.findByRole('region', { name: 'Profile' })
-    expect(profile).toHaveTextContent('LanguageFrench')
+  it('capitalises a language it can name, in a console language that writes it in lower case', async () => {
+    // French names languages in lower case (« français »); the catalogue stays empty, so the labels
+    // keep their English source.
+    i18n.load('fr', {})
+    i18n.activate('fr')
+    try {
+      state.getContact.mockResolvedValue({ contact: claire({ language: 'fr' }) })
+      renderSheet()
+      const profile = await screen.findByRole('region', { name: 'Profile' })
+      expect(profile).toHaveTextContent('LanguageFrançais')
+    } finally {
+      i18n.activate('en')
+    }
   })
 
   it('shows phone and external ID only when the contact has them', async () => {

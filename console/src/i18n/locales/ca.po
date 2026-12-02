@@ -551,7 +551,7 @@ msgstr "{0} fallats"
 #~ msgstr "{0} a {timezone}"
 
 #. placeholder {0}: int(totalQuery.data.total_contacts)
-#: src/mobile/pages/MobileContactsPage.tsx:116
+#: src/mobile/pages/MobileContactsPage.tsx:117
 msgid "{0} in total"
 msgstr "{0} en total"
 
@@ -1592,7 +1592,7 @@ msgstr "{share} % amb seguiment"
 msgid "{shown, plural, one {{0} entry} other {{1} entries}}"
 msgstr "{shown, plural, one {{0} entrada} other {{1} entrades}}"
 
-#: src/mobile/pages/MobileContactsPage.tsx:184
+#: src/mobile/pages/MobileContactsPage.tsx:185
 #: src/pages/ContactsPage.tsx:509
 msgid "{shown, plural, one {# contact} other {# contacts}}"
 msgstr "{shown, plural, one {# contacte} other {# contactes}}"
@@ -1601,7 +1601,7 @@ msgstr "{shown, plural, one {# contacte} other {# contactes}}"
 msgid "{shown, plural, one {# message} other {# messages}}"
 msgstr "{shown, plural, one {# missatge} other {# missatges}}"
 
-#: src/mobile/pages/MobileContactsPage.tsx:184
+#: src/mobile/pages/MobileContactsPage.tsx:185
 #: src/pages/ContactsPage.tsx:512
 msgid "{shown, plural, one {#+ contact} other {#+ contacts}}"
 msgstr "{shown, plural, one {#+ contacte} other {#+ contactes}}"
@@ -6566,7 +6566,7 @@ msgstr "Esborrar camp"
 #: src/components/logs/MessagesTab.tsx:807
 #: src/components/logs/OutgoingWebhooksTab.tsx:240
 #: src/mobile/pages/MobileBroadcastsPage.tsx:245
-#: src/mobile/pages/MobileContactsPage.tsx:171
+#: src/mobile/pages/MobileContactsPage.tsx:172
 #: src/mobile/pages/MobileLogsPage.tsx:203
 #: src/mobile/pages/MobileLogsPage.tsx:274
 #: src/mobile/pages/MobileWebAnalyticsPage.tsx:107
@@ -7650,9 +7650,9 @@ msgstr "Contacte actualitzat correctament"
 #: src/layouts/app-shell/menuItems.ts:239
 #: src/mobile/contacts/MobileContactSheet.tsx:48
 #: src/mobile/MobileShell.tsx:147
-#: src/mobile/pages/MobileContactsPage.tsx:60
-#: src/mobile/pages/MobileContactsPage.tsx:114
-#: src/mobile/pages/MobileContactsPage.tsx:124
+#: src/mobile/pages/MobileContactsPage.tsx:61
+#: src/mobile/pages/MobileContactsPage.tsx:115
+#: src/mobile/pages/MobileContactsPage.tsx:125
 #: src/pages/ContactsPage.tsx:601
 #: src/services/api/errors.ts:99
 msgid "Contacts"
@@ -7662,7 +7662,7 @@ msgstr "Contactes"
 msgid "Contacts already in the workspace are matched by email and updated"
 msgstr "Els contactes que ja són a l'espai de treball s'identifiquen pel correu i s'actualitzen"
 
-#: src/mobile/pages/MobileContactsPage.tsx:178
+#: src/mobile/pages/MobileContactsPage.tsx:179
 msgid "Contacts appear here once they are added"
 msgstr "Els contactes apareixen aquí un cop s'afegeixen"
 
@@ -8083,7 +8083,7 @@ msgstr "No s'han pogut carregar les difusions"
 msgid "Couldn't load the connections."
 msgstr "No s'han pogut carregar les connexions."
 
-#: src/mobile/pages/MobileContactsPage.tsx:164
+#: src/mobile/pages/MobileContactsPage.tsx:165
 msgid "Couldn't load the contacts"
 msgstr "No s'han pogut carregar els contactes"
 
@@ -16923,7 +16923,7 @@ msgstr "Llista actualitzada"
 #~ msgstr "Llista:"
 
 #. placeholder {0}: listsQuery.data?.lists?.find((list) => list.id === listId)?.name ?? listId
-#: src/mobile/pages/MobileContactsPage.tsx:147
+#: src/mobile/pages/MobileContactsPage.tsx:148
 msgid "List: {0}"
 msgstr "Llista: {0}"
 
@@ -16994,7 +16994,7 @@ msgstr "Carrega'n {PAGE_SIZE} més"
 #: src/components/logs/MessagesTab.tsx:864
 #: src/components/logs/OutgoingWebhooksTab.tsx:294
 #: src/mobile/contacts/MobileContactSheet.tsx:254
-#: src/mobile/pages/MobileContactsPage.tsx:206
+#: src/mobile/pages/MobileContactsPage.tsx:207
 #: src/mobile/pages/MobileLogsPage.tsx:231
 msgid "Load more"
 msgstr "Carrega'n més"
@@ -18551,11 +18551,11 @@ msgstr "Encara no hi ha contactes"
 msgid "No contacts in this list yet"
 msgstr "Encara no hi ha contactes en aquesta llista"
 
-#: src/mobile/pages/MobileContactsPage.tsx:175
+#: src/mobile/pages/MobileContactsPage.tsx:176
 msgid "No contacts in this view"
 msgstr "No hi ha contactes en aquesta vista"
 
-#: src/mobile/pages/MobileContactsPage.tsx:171
+#: src/mobile/pages/MobileContactsPage.tsx:172
 msgid "No contacts match"
 msgstr "Cap contacte no coincideix"
 
@@ -18571,7 +18571,7 @@ msgstr "Cap contacte coincideix amb aquest segment"
 msgid "No contacts match your filters"
 msgstr "Cap contacte coincideix amb els teus filtres"
 
-#: src/mobile/pages/MobileContactsPage.tsx:178
+#: src/mobile/pages/MobileContactsPage.tsx:179
 #: src/pages/ContactsPage.tsx:549
 msgid "No contacts yet"
 msgstr "Encara no hi ha contactes"
@@ -18872,7 +18872,7 @@ msgid "No model yet"
 msgstr "Encara no hi ha cap model"
 
 #: src/components/blog/AuthorsField.tsx:137
-#: src/mobile/pages/MobileContactsPage.tsx:243
+#: src/mobile/pages/MobileContactsPage.tsx:244
 msgid "No name"
 msgstr "Sense nom"
 
@@ -23560,7 +23560,7 @@ msgstr "Ha reintentat els enviaments fallits del butlletí <0>{target}</0>"
 #: src/mobile/pages/MobileAutomationsPage.tsx:90
 #: src/mobile/pages/MobileAutomationsPage.tsx:120
 #: src/mobile/pages/MobileBroadcastsPage.tsx:164
-#: src/mobile/pages/MobileContactsPage.tsx:165
+#: src/mobile/pages/MobileContactsPage.tsx:166
 #: src/mobile/pages/MobileLogsPage.tsx:197
 #: src/mobile/pages/MobileTransactionalPage.tsx:151
 #: src/mobile/pages/MobileWebAnalyticsPage.tsx:156
@@ -24288,7 +24288,7 @@ msgstr "Cerca i compartir"
 msgid "Search by"
 msgstr "Cerca per"
 
-#: src/mobile/pages/MobileContactsPage.tsx:217
+#: src/mobile/pages/MobileContactsPage.tsx:218
 msgid "Search by email or name"
 msgstr "Cerca per correu o nom"
 
@@ -24583,7 +24583,7 @@ msgid "Segment tree reset"
 msgstr "Arbre del segment restablert"
 
 #. placeholder {0}: segmentsQuery.data?.segments?.find((segment) => segment.id === segmentId)?.name ?? segmentId
-#: src/mobile/pages/MobileContactsPage.tsx:149
+#: src/mobile/pages/MobileContactsPage.tsx:150
 msgid "Segment: {0}"
 msgstr "Segment: {0}"
 
@@ -25907,8 +25907,8 @@ msgstr "Mostrar"
 msgid "Show all"
 msgstr "Mostra-ho tot"
 
-#: src/mobile/pages/MobileContactsPage.tsx:152
-#: src/mobile/pages/MobileContactsPage.tsx:175
+#: src/mobile/pages/MobileContactsPage.tsx:153
+#: src/mobile/pages/MobileContactsPage.tsx:176
 msgid "Show all contacts"
 msgstr "Mostra tots els contactes"
 
@@ -31496,7 +31496,7 @@ msgid "Video starts at this timestamp (MM:SS, HH:MM:SS, or seconds)"
 msgstr "El vídeo comença en aquest temps (MM:SS, HH:MM:SS, o segons)"
 
 #: src/components/blog/ThemeEditorDrawer.tsx:517
-#: src/mobile/pages/MobileContactsPage.tsx:152
+#: src/mobile/pages/MobileContactsPage.tsx:153
 msgid "View"
 msgstr "Vista"
 
@@ -32775,7 +32775,7 @@ msgstr "No teniu cap proveïdor de correu de màrqueting configurat. Si us plau,
 msgid "You don't have access to automations"
 msgstr "No tens accés a les automatitzacions"
 
-#: src/mobile/pages/MobileContactsPage.tsx:125
+#: src/mobile/pages/MobileContactsPage.tsx:126
 #: src/pages/ContactsPage.tsx:473
 #: src/pages/ContactsPage.tsx:566
 msgid "You don't have access to contacts"

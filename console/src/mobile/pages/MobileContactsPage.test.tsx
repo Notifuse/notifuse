@@ -44,8 +44,20 @@ const state = vi.hoisted(() => ({
   listsEnabled: [] as boolean[],
   segmentsEnabled: [] as boolean[],
   /** The lookups answer null, as the API encodes an empty list. */
-  nullLookups: false
+  nullLookups: false,
+  /**
+   * Each caller of the permissions hook waits for an answer from its own start, as the real hook
+   * does: loading until `answerPermissions` answers the callers mounted by then.
+   */
+  perCaller: false,
+  waiting: new Set<() => void>()
 }))
+
+function answerPermissions() {
+  const waiting = [...state.waiting]
+  state.waiting.clear()
+  act(() => waiting.forEach((answer) => answer()))
+}
 
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-router')>()),
@@ -53,13 +65,23 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
   useSearch: () => useSyncExternalStore(url.subscribe, url.get),
   useNavigate: () => navigate
 }))
-vi.mock('../../contexts/AuthContext', () => ({
-  useAuth: () => ({ workspaces: [{ id: 'ws1', name: 'Acme', settings: { timezone: 'UTC' } }] }),
-  useWorkspacePermissions: () => ({
-    permissions: state.permissionsLoading ? null : state.permissions,
-    loading: state.permissionsLoading
-  })
-}))
+vi.mock('../../contexts/AuthContext', async () => {
+  const { useEffect, useState } = await import('react')
+  return {
+    useAuth: () => ({ workspaces: [{ id: 'ws1', name: 'Acme', settings: { timezone: 'UTC' } }] }),
+    useWorkspacePermissions: () => {
+      const [answered, setAnswered] = useState(!state.perCaller)
+      useEffect(() => {
+        if (answered) return
+        const answer = () => setAnswered(true)
+        state.waiting.add(answer)
+        return () => void state.waiting.delete(answer)
+      }, [answered])
+      const loading = state.permissionsLoading || !answered
+      return { permissions: loading ? null : state.permissions, loading }
+    }
+  }
+})
 vi.mock('../consoleMode', () => ({
   useConsoleMode: () => ({ mode: 'mobile', phone: true, preferFull: vi.fn(), preferAuto: vi.fn() }),
   consoleModeStore: () => ({ getSnapshot: () => ({ mode: 'mobile', phone: true }) })
@@ -149,6 +171,8 @@ beforeEach(() => {
   state.listsEnabled = []
   state.segmentsEnabled = []
   state.nullLookups = false
+  state.perCaller = false
+  state.waiting.clear()
 })
 
 describe('MobileContactsPage, the list', () => {
@@ -290,6 +314,15 @@ describe('MobileContactsPage, states', () => {
     expect(screen.getByTestId('mobile-permissions-loading')).toHaveAttribute('aria-busy', 'true')
     expect(screen.queryByText("You don't have access to contacts")).not.toBeInTheDocument()
     expect(state.countContacts).not.toHaveBeenCalled()
+  })
+
+  it('shows the list once the permissions answer, never « no access » to a member who may read it', () => {
+    state.perCaller = true
+    renderPage()
+    expect(screen.getByTestId('mobile-permissions-loading')).toBeInTheDocument()
+    answerPermissions()
+    expect(screen.queryByText("You don't have access to contacts")).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /claire\.martin@example\.com/ })).toBeInTheDocument()
   })
 
   it('opens no contact from a link without contacts.read', () => {

@@ -551,7 +551,7 @@ msgstr "{0} en échec"
 #~ msgstr "{0} à {timezone}"
 
 #. placeholder {0}: int(totalQuery.data.total_contacts)
-#: src/mobile/pages/MobileContactsPage.tsx:116
+#: src/mobile/pages/MobileContactsPage.tsx:117
 msgid "{0} in total"
 msgstr "{0} au total"
 
@@ -1592,7 +1592,7 @@ msgstr "{share} % trackés"
 msgid "{shown, plural, one {{0} entry} other {{1} entries}}"
 msgstr "{shown, plural, one {{0} entrée} other {{1} entrées}}"
 
-#: src/mobile/pages/MobileContactsPage.tsx:184
+#: src/mobile/pages/MobileContactsPage.tsx:185
 #: src/pages/ContactsPage.tsx:509
 msgid "{shown, plural, one {# contact} other {# contacts}}"
 msgstr "{shown, plural, one {# contact} other {# contacts}}"
@@ -1601,7 +1601,7 @@ msgstr "{shown, plural, one {# contact} other {# contacts}}"
 msgid "{shown, plural, one {# message} other {# messages}}"
 msgstr "{shown, plural, one {# message} other {# messages}}"
 
-#: src/mobile/pages/MobileContactsPage.tsx:184
+#: src/mobile/pages/MobileContactsPage.tsx:185
 #: src/pages/ContactsPage.tsx:512
 msgid "{shown, plural, one {#+ contact} other {#+ contacts}}"
 msgstr "{shown, plural, one {#+ contact} other {#+ contacts}}"
@@ -6566,7 +6566,7 @@ msgstr "Effacer le champ"
 #: src/components/logs/MessagesTab.tsx:807
 #: src/components/logs/OutgoingWebhooksTab.tsx:240
 #: src/mobile/pages/MobileBroadcastsPage.tsx:245
-#: src/mobile/pages/MobileContactsPage.tsx:171
+#: src/mobile/pages/MobileContactsPage.tsx:172
 #: src/mobile/pages/MobileLogsPage.tsx:203
 #: src/mobile/pages/MobileLogsPage.tsx:274
 #: src/mobile/pages/MobileWebAnalyticsPage.tsx:107
@@ -7650,9 +7650,9 @@ msgstr "Contact mis à jour avec succès"
 #: src/layouts/app-shell/menuItems.ts:239
 #: src/mobile/contacts/MobileContactSheet.tsx:48
 #: src/mobile/MobileShell.tsx:147
-#: src/mobile/pages/MobileContactsPage.tsx:60
-#: src/mobile/pages/MobileContactsPage.tsx:114
-#: src/mobile/pages/MobileContactsPage.tsx:124
+#: src/mobile/pages/MobileContactsPage.tsx:61
+#: src/mobile/pages/MobileContactsPage.tsx:115
+#: src/mobile/pages/MobileContactsPage.tsx:125
 #: src/pages/ContactsPage.tsx:601
 #: src/services/api/errors.ts:99
 msgid "Contacts"
@@ -7662,7 +7662,7 @@ msgstr "Contacts"
 msgid "Contacts already in the workspace are matched by email and updated"
 msgstr "Les contacts déjà présents dans l'espace de travail sont retrouvés par e-mail et mis à jour"
 
-#: src/mobile/pages/MobileContactsPage.tsx:178
+#: src/mobile/pages/MobileContactsPage.tsx:179
 msgid "Contacts appear here once they are added"
 msgstr "Les contacts apparaissent ici une fois ajoutés"
 
@@ -8083,7 +8083,7 @@ msgstr "Impossible de charger les newsletters"
 msgid "Couldn't load the connections."
 msgstr "Impossible de charger les connexions."
 
-#: src/mobile/pages/MobileContactsPage.tsx:164
+#: src/mobile/pages/MobileContactsPage.tsx:165
 msgid "Couldn't load the contacts"
 msgstr "Impossible de charger les contacts"
 
@@ -16923,7 +16923,7 @@ msgstr "Liste mise à jour"
 #~ msgstr "Liste :"
 
 #. placeholder {0}: listsQuery.data?.lists?.find((list) => list.id === listId)?.name ?? listId
-#: src/mobile/pages/MobileContactsPage.tsx:147
+#: src/mobile/pages/MobileContactsPage.tsx:148
 msgid "List: {0}"
 msgstr "Liste : {0}"
 
@@ -16994,7 +16994,7 @@ msgstr "Charger {PAGE_SIZE} de plus"
 #: src/components/logs/MessagesTab.tsx:864
 #: src/components/logs/OutgoingWebhooksTab.tsx:294
 #: src/mobile/contacts/MobileContactSheet.tsx:254
-#: src/mobile/pages/MobileContactsPage.tsx:206
+#: src/mobile/pages/MobileContactsPage.tsx:207
 #: src/mobile/pages/MobileLogsPage.tsx:231
 msgid "Load more"
 msgstr "Charger plus"
@@ -18551,11 +18551,11 @@ msgstr "Aucun contact pour l'instant"
 msgid "No contacts in this list yet"
 msgstr "Aucun contact dans cette liste pour l'instant"
 
-#: src/mobile/pages/MobileContactsPage.tsx:175
+#: src/mobile/pages/MobileContactsPage.tsx:176
 msgid "No contacts in this view"
 msgstr "Aucun contact dans cette vue"
 
-#: src/mobile/pages/MobileContactsPage.tsx:171
+#: src/mobile/pages/MobileContactsPage.tsx:172
 msgid "No contacts match"
 msgstr "Aucun contact ne correspond"
 
@@ -18571,7 +18571,7 @@ msgstr "Aucun contact ne correspond à ce segment"
 msgid "No contacts match your filters"
 msgstr "Aucun contact ne correspond à vos filtres"
 
-#: src/mobile/pages/MobileContactsPage.tsx:178
+#: src/mobile/pages/MobileContactsPage.tsx:179
 #: src/pages/ContactsPage.tsx:549
 msgid "No contacts yet"
 msgstr "Aucun contact pour l'instant"
@@ -18872,7 +18872,7 @@ msgid "No model yet"
 msgstr "Aucun modèle pour l'instant"
 
 #: src/components/blog/AuthorsField.tsx:137
-#: src/mobile/pages/MobileContactsPage.tsx:243
+#: src/mobile/pages/MobileContactsPage.tsx:244
 msgid "No name"
 msgstr "Pas de nom"
 
@@ -23560,7 +23560,7 @@ msgstr "A relancé les envois échoués de la newsletter <0>{target}</0>"
 #: src/mobile/pages/MobileAutomationsPage.tsx:90
 #: src/mobile/pages/MobileAutomationsPage.tsx:120
 #: src/mobile/pages/MobileBroadcastsPage.tsx:164
-#: src/mobile/pages/MobileContactsPage.tsx:165
+#: src/mobile/pages/MobileContactsPage.tsx:166
 #: src/mobile/pages/MobileLogsPage.tsx:197
 #: src/mobile/pages/MobileTransactionalPage.tsx:151
 #: src/mobile/pages/MobileWebAnalyticsPage.tsx:156
@@ -24288,7 +24288,7 @@ msgstr "Recherche et partage"
 msgid "Search by"
 msgstr "Rechercher par"
 
-#: src/mobile/pages/MobileContactsPage.tsx:217
+#: src/mobile/pages/MobileContactsPage.tsx:218
 msgid "Search by email or name"
 msgstr "Rechercher par e-mail ou nom"
 
@@ -24583,7 +24583,7 @@ msgid "Segment tree reset"
 msgstr "Arbre du segment réinitialisé"
 
 #. placeholder {0}: segmentsQuery.data?.segments?.find((segment) => segment.id === segmentId)?.name ?? segmentId
-#: src/mobile/pages/MobileContactsPage.tsx:149
+#: src/mobile/pages/MobileContactsPage.tsx:150
 msgid "Segment: {0}"
 msgstr "Segment : {0}"
 
@@ -25907,8 +25907,8 @@ msgstr "Afficher"
 msgid "Show all"
 msgstr "Tout afficher"
 
-#: src/mobile/pages/MobileContactsPage.tsx:152
-#: src/mobile/pages/MobileContactsPage.tsx:175
+#: src/mobile/pages/MobileContactsPage.tsx:153
+#: src/mobile/pages/MobileContactsPage.tsx:176
 msgid "Show all contacts"
 msgstr "Afficher tous les contacts"
 
@@ -31496,7 +31496,7 @@ msgid "Video starts at this timestamp (MM:SS, HH:MM:SS, or seconds)"
 msgstr "La vidéo démarre à cet horodatage (MM:SS, HH:MM:SS, ou secondes)"
 
 #: src/components/blog/ThemeEditorDrawer.tsx:517
-#: src/mobile/pages/MobileContactsPage.tsx:152
+#: src/mobile/pages/MobileContactsPage.tsx:153
 msgid "View"
 msgstr "Vue"
 
@@ -32775,7 +32775,7 @@ msgstr "Vous n'avez pas de fournisseur d'email marketing configuré. Veuillez co
 msgid "You don't have access to automations"
 msgstr "Vous n'avez pas accès aux automations"
 
-#: src/mobile/pages/MobileContactsPage.tsx:125
+#: src/mobile/pages/MobileContactsPage.tsx:126
 #: src/pages/ContactsPage.tsx:473
 #: src/pages/ContactsPage.tsx:566
 msgid "You don't have access to contacts"
