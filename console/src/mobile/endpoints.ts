@@ -14,7 +14,13 @@ export const MOBILE_ENDPOINTS = [
   '/api/broadcasts.get',
   '/api/broadcasts.getTestResults',
   '/api/messages.broadcastVariationStats',
-  '/api/messages.broadcastLinkStats'
+  '/api/messages.broadcastLinkStats',
+  // Contacts: the rows, the total, a contact, its activity, the names of the segments.
+  '/api/contacts.list',
+  '/api/contacts.count',
+  '/api/contacts.getByEmail',
+  '/api/timeline.list',
+  '/api/segments.list'
 ] as const
 
 /**

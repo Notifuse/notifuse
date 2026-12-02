@@ -62,14 +62,15 @@ describe('route-level code splitting', () => {
     expect(plain).toEqual([])
   })
 
-  it('has a mobile view for the dashboard and the broadcasts only, so far', () => {
+  it('has a mobile view for the pages a phone reads, and no other', () => {
     const withMobile = workspacePages()
       .filter((id) => componentOf(id)?.pages?.mobile)
       .sort()
     expect(withMobile).toEqual([
       '/console/workspace/$workspaceId/',
       '/console/workspace/$workspaceId/analytics',
-      '/console/workspace/$workspaceId/broadcasts'
+      '/console/workspace/$workspaceId/broadcasts',
+      '/console/workspace/$workspaceId/contacts'
     ])
   })
 

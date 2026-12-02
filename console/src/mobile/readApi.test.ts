@@ -5,7 +5,16 @@ const client = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
 // The real client pulls the router and every page; the URL each function asks for is what counts.
 vi.mock('../services/api/client', () => ({ api: client, ApiError: class extends Error {} }))
 
-import { BROADCAST_STATUS_GROUPS, MOBILE_ENDPOINTS, SHELL_ENDPOINTS, getBroadcastLinkStats } from './readApi'
+import { ApiError } from '../services/api/errors'
+import {
+  BROADCAST_STATUS_GROUPS,
+  MOBILE_ENDPOINTS,
+  SHELL_ENDPOINTS,
+  countContacts,
+  getBroadcastLinkStats,
+  getContactByEmail,
+  isNotFound
+} from './readApi'
 
 const descriptors = Object.values(PERMISSION_DESCRIPTORS)
 const readEndpoints = new Set(descriptors.flatMap((d) => d.read.endpoints.map((e) => e.endpoint)))
@@ -38,7 +47,10 @@ describe('readApi', () => {
       'BROADCAST_STATUS_GROUPS',
       'MOBILE_ENDPOINTS',
       'SHELL_ENDPOINTS',
-      'getBroadcastLinkStats'
+      'countContacts',
+      'getBroadcastLinkStats',
+      'getContactByEmail',
+      'isNotFound'
     ])
   })
 
@@ -67,6 +79,26 @@ describe('readApi', () => {
     const [url] = client.get.mock.calls[0] as [string]
     expect(url.split('?')[0]).toBe('/api/messages.broadcastLinkStats')
     expect(MOBILE_ENDPOINTS).toContain('/api/messages.broadcastLinkStats')
+  })
+
+  it.each([
+    ['a contact', () => getContactByEmail({ workspace_id: 'ws1', email: 'a@x.com' }), '/api/contacts.getByEmail'],
+    ['the contacts total', () => countContacts({ workspace_id: 'ws1' }), '/api/contacts.count']
+  ])('reads %s from the endpoint it lists', async (_name, read, endpoint) => {
+    client.get.mockReset()
+    client.get.mockResolvedValue({})
+    await read()
+    const [url] = client.get.mock.calls[0] as [string]
+    expect(url.split('?')[0]).toBe(endpoint)
+    expect(url).toContain('workspace_id=ws1')
+    expect(MOBILE_ENDPOINTS as readonly string[]).toContain(endpoint)
+  })
+
+  it('tells a 404 from other failures', () => {
+    expect(isNotFound(new ApiError('gone', 404))).toBe(true)
+    expect(isNotFound(new ApiError('down', 500))).toBe(false)
+    expect(isNotFound(new Error('offline'))).toBe(false)
+    expect(isNotFound(undefined)).toBe(false)
   })
 
   it('passes the status groups through unchanged', () => {

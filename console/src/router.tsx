@@ -61,6 +61,7 @@ const BlogPage = lazyRouteComponent(() => import("./pages/BlogPage"), "BlogPage"
 const SetupWizard = lazyRouteComponent(() => import("./pages/SetupWizard"));
 const MobileDashboardPage = lazyRouteComponent(() => import("./mobile/pages/MobileDashboardPage"), "MobileDashboardPage");
 const MobileBroadcastsPage = lazyRouteComponent(() => import("./mobile/pages/MobileBroadcastsPage"), "MobileBroadcastsPage");
+const MobileContactsPage = lazyRouteComponent(() => import("./mobile/pages/MobileContactsPage"), "MobileContactsPage");
 
 // A workspace page on a phone: its mobile view, or a notice that it is for a computer (src/mobile).
 const AdaptiveDashboardPage = adaptiveRouteComponent({ desktop: AnalyticsPage, mobile: MobileDashboardPage });
@@ -69,7 +70,7 @@ const AdaptiveAutomationsPage = adaptiveRouteComponent({ desktop: AutomationsPag
 const AdaptiveFileManagerPage = adaptiveRouteComponent({ desktop: FileManagerPage });
 const AdaptiveTransactionalNotificationsPage = adaptiveRouteComponent({ desktop: TransactionalNotificationsPage });
 const AdaptiveLogsPage = adaptiveRouteComponent({ desktop: LogsPage });
-const AdaptiveContactsPage = adaptiveRouteComponent({ desktop: ContactsPage });
+const AdaptiveContactsPage = adaptiveRouteComponent({ desktop: ContactsPage, mobile: MobileContactsPage });
 const AdaptiveWorkspaceSettingsPage = adaptiveRouteComponent({ desktop: WorkspaceSettingsPage });
 const AdaptiveTemplatesPage = adaptiveRouteComponent({ desktop: TemplatesPage });
 const AdaptiveWebAnalyticsLivePage = adaptiveRouteComponent({ desktop: WebAnalyticsLivePage });

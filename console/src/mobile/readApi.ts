@@ -7,4 +7,16 @@
 export { BROADCAST_STATUS_GROUPS } from '../services/api/broadcast'
 export { getBroadcastLinkStats } from '../services/api/messages_history'
 
+import { ApiError } from '../services/api/errors'
+import { contactsApi } from '../services/api/contacts'
+
+/** Whether a read failed because the thing asked for does not exist (a 404). */
+export const isNotFound = (error: unknown) => error instanceof ApiError && error.status === 404
+
+/** One contact, by email (contacts.getByEmail). */
+export const getContactByEmail = (params: { workspace_id: string; email: string }) => contactsApi.getByEmail(params)
+
+/** How many contacts the workspace holds (contacts.count). */
+export const countContacts = (params: { workspace_id: string }) => contactsApi.getTotalContacts(params)
+
 export { MOBILE_ENDPOINTS, SHELL_ENDPOINTS, type MobileEndpoint } from './endpoints'
