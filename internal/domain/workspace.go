@@ -180,6 +180,7 @@ const (
 	IntegrationTypeLLM       IntegrationType = "llm"
 	IntegrationTypeFirecrawl IntegrationType = "firecrawl"
 	IntegrationTypeZapier    IntegrationType = "zapier"
+	IntegrationTypeTurnstile IntegrationType = "turnstile"
 )
 
 // Integrations is a slice of Integration with database serialization methods
@@ -219,6 +220,7 @@ type Integration struct {
 	LLMProvider       *LLMProvider                 `json:"llm_provider,omitempty"`
 	FirecrawlSettings *FirecrawlSettings           `json:"firecrawl_settings,omitempty"`
 	ZapierSettings    *ZapierSettings              `json:"zapier_settings,omitempty"`
+	TurnstileSettings *TurnstileSettings           `json:"turnstile_settings,omitempty"`
 	// CredentialHints maps a credential to its last few characters, so an owner
 	// can tell which key is configured without the key being served. Computed by
 	// Redact at the API boundary and cleared by BeforeSave — never stored.
@@ -283,6 +285,13 @@ func (i *Integration) Validate(passphrase string) error {
 		if err := i.ZapierSettings.Validate(); err != nil {
 			return fmt.Errorf("invalid zapier settings: %w", err)
 		}
+	case IntegrationTypeTurnstile:
+		if i.TurnstileSettings == nil {
+			return fmt.Errorf("turnstile settings are required for turnstile integration")
+		}
+		if err := i.TurnstileSettings.Validate(passphrase); err != nil {
+			return fmt.Errorf("invalid turnstile settings: %w", err)
+		}
 	default:
 		return fmt.Errorf("unsupported integration type: %s", i.Type)
 	}
@@ -321,6 +330,12 @@ func (i *Integration) BeforeSave(secretkey string) error {
 				return fmt.Errorf("failed to encrypt firecrawl secret keys: %w", err)
 			}
 		}
+	case IntegrationTypeTurnstile:
+		if i.TurnstileSettings != nil {
+			if err := i.TurnstileSettings.EncryptSecretKeys(secretkey); err != nil {
+				return fmt.Errorf("failed to encrypt turnstile secret keys: %w", err)
+			}
+		}
 	}
 
 	return nil
@@ -350,6 +365,12 @@ func (i *Integration) AfterLoad(secretkey string) error {
 		if i.FirecrawlSettings != nil {
 			if err := i.FirecrawlSettings.DecryptSecretKeys(secretkey); err != nil {
 				return fmt.Errorf("failed to decrypt firecrawl secret keys: %w", err)
+			}
+		}
+	case IntegrationTypeTurnstile:
+		if i.TurnstileSettings != nil {
+			if err := i.TurnstileSettings.DecryptSecretKeys(secretkey); err != nil {
+				return fmt.Errorf("failed to decrypt turnstile secret keys: %w", err)
 			}
 		}
 	}
@@ -502,6 +523,12 @@ type WorkspaceSettings struct {
 	// MCP is the workspace's MCP switch; nil means enabled. Written only through
 	// workspaces.setMCPSettings: UpdateWorkspace never copies it from a body.
 	MCP *MCPSettings `json:"mcp,omitempty"`
+
+	// BotProtectionIntegrationID names the Cloudflare Turnstile integration that public
+	// sign-ups must pass; empty means they are not checked. Written only by
+	// WorkspaceRepository.SetBotProtection: UpdateWorkspace never copies it from a body, and
+	// Update keeps the stored value.
+	BotProtectionIntegrationID string `json:"bot_protection_integration_id,omitempty"`
 
 	// decoded secret key, not stored in the database
 	SecretKey string `json:"-"`
@@ -1180,6 +1207,10 @@ type WorkspaceRepository interface {
 	// SetDataRetentionSettings writes the data retention settings alone, if their stored
 	// revision is still expectedRevision; Update keeps the stored ones.
 	SetDataRetentionSettings(ctx context.Context, workspaceID string, expectedRevision int, settings *DataRetentionSettings) (bool, error)
+	// SetBotProtection writes the Turnstile integration that public sign-ups must pass alone,
+	// if it is still a Turnstile integration of the workspace ("" switches the protection
+	// off), and reports false when it is not; Update keeps the stored value.
+	SetBotProtection(ctx context.Context, workspaceID, integrationID string) (bool, error)
 	GetByID(ctx context.Context, id string) (*Workspace, error)
 	GetWorkspaceByCustomDomain(ctx context.Context, hostname string) (*Workspace, error)
 	// ListCustomEndpoints returns the custom endpoint URL of every workspace that has
@@ -1381,6 +1412,9 @@ type WorkspaceServiceInterface interface {
 	// SetMCPSettings switches MCP access to the workspace (owners only) and
 	// returns the stored settings.
 	SetMCPSettings(ctx context.Context, workspaceID string, settings *MCPSettings) (*MCPSettings, error)
+	// SetBotProtection selects the Turnstile integration that protects public sign-ups, or
+	// switches the protection off with an empty id (owners only).
+	SetBotProtection(ctx context.Context, workspaceID, integrationID string) error
 }
 
 // Request/Response types
@@ -1428,6 +1462,7 @@ type CreateIntegrationRequest struct {
 	SupabaseSettings  *SupabaseIntegrationSettings `json:"supabase_settings,omitempty"`  // For Supabase integrations
 	LLMProvider       *LLMProvider                 `json:"llm_provider,omitempty"`       // For LLM integrations
 	FirecrawlSettings *FirecrawlSettings           `json:"firecrawl_settings,omitempty"` // For Firecrawl integrations
+	TurnstileSettings *TurnstileSettings           `json:"turnstile_settings,omitempty"` // For Cloudflare Turnstile integrations
 }
 
 func (r *CreateIntegrationRequest) Validate(passphrase string) error {
@@ -1470,6 +1505,13 @@ func (r *CreateIntegrationRequest) Validate(passphrase string) error {
 		if err := r.FirecrawlSettings.Validate(passphrase); err != nil {
 			return fmt.Errorf("invalid firecrawl settings: %w", err)
 		}
+	case IntegrationTypeTurnstile:
+		if r.TurnstileSettings == nil {
+			return fmt.Errorf("turnstile settings are required for turnstile integration")
+		}
+		if err := r.TurnstileSettings.Validate(passphrase); err != nil {
+			return fmt.Errorf("invalid turnstile settings: %w", err)
+		}
 	case IntegrationTypeZapier:
 		// Cosmetic, not a gate: the default below rejects zapier just as firmly once the
 		// constant exists. This only trades "unsupported integration type" for a message
@@ -1496,6 +1538,7 @@ type UpdateIntegrationRequest struct {
 	SupabaseSettings  *SupabaseIntegrationSettings `json:"supabase_settings,omitempty"`  // For Supabase integrations
 	LLMProvider       *LLMProvider                 `json:"llm_provider,omitempty"`       // For LLM integrations
 	FirecrawlSettings *FirecrawlSettings           `json:"firecrawl_settings,omitempty"` // For Firecrawl integrations
+	TurnstileSettings *TurnstileSettings           `json:"turnstile_settings,omitempty"` // For Cloudflare Turnstile integrations
 
 	// providerOmitted records that the body named no provider. The three settings
 	// above are pointers, so nil already says that for them; Provider is a value,
@@ -1568,8 +1611,52 @@ func (r *UpdateIntegrationRequest) Validate(passphrase string) error {
 		if err := r.FirecrawlSettings.Validate(passphrase); err != nil {
 			return fmt.Errorf("invalid firecrawl settings: %w", err)
 		}
+	} else if r.TurnstileSettings != nil {
+		// The secret key may be left out: UpdateIntegration keeps the stored one.
+		if err := r.TurnstileSettings.ValidateForUpdate(passphrase); err != nil {
+			return fmt.Errorf("invalid turnstile settings: %w", err)
+		}
 	}
 
+	return nil
+}
+
+// BotProtectionIntegration returns the Cloudflare Turnstile integration that public sign-ups
+// must pass, or nil when none is selected or the one selected is missing, of another type,
+// or has no settings.
+func (w *Workspace) BotProtectionIntegration() *Integration {
+	if w == nil || w.Settings.BotProtectionIntegrationID == "" {
+		return nil
+	}
+	integration := w.GetIntegrationByID(w.Settings.BotProtectionIntegrationID)
+	if integration == nil || integration.Type != IntegrationTypeTurnstile || integration.TurnstileSettings == nil {
+		return nil
+	}
+	return integration
+}
+
+// TurnstileSiteKey returns the public site key of the selected Turnstile integration, or ""
+// when sign-ups are not protected. Never the secret key.
+func (w *Workspace) TurnstileSiteKey() string {
+	integration := w.BotProtectionIntegration()
+	if integration == nil {
+		return ""
+	}
+	return integration.TurnstileSettings.SiteKey
+}
+
+// SetBotProtectionRequest selects the Turnstile integration that public sign-ups must pass;
+// an empty IntegrationID switches the protection off.
+type SetBotProtectionRequest struct {
+	WorkspaceID   string `json:"workspace_id"`
+	IntegrationID string `json:"integration_id"`
+}
+
+func (r *SetBotProtectionRequest) Validate() error {
+	if r.WorkspaceID == "" {
+		return fmt.Errorf("workspace_id is required")
+	}
+	r.IntegrationID = strings.TrimSpace(r.IntegrationID)
 	return nil
 }
 

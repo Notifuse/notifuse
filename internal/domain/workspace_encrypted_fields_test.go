@@ -24,6 +24,7 @@ func TestEncryptedFieldPaths(t *testing.T) {
 		assert.Contains(t, integrations, "[].email_provider.smtp.encrypted_password")
 		assert.Contains(t, integrations, "[].supabase_settings.auth_email_hook.encrypted_signature_key")
 		assert.Contains(t, integrations, "[].llm_provider.anthropic.encrypted_api_key")
+		assert.Contains(t, integrations, "[].turnstile_settings.encrypted_secret_key")
 	})
 
 	t.Run("never enter free-form maps or values", func(t *testing.T) {

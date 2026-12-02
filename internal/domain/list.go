@@ -346,6 +346,15 @@ type SubscribeToListsRequest struct {
 	// double opt-in. Without it they stay unsubscribed. It clears an unsubscribe only,
 	// never a bounce or a complaint, and the public subscribe route ignores it.
 	Resubscribe bool `json:"resubscribe,omitempty"`
+	// Honeypot is the hidden field of a sign-up form, which only a bot fills. The public
+	// subscribe route drops a request that carries it; the authenticated route ignores it.
+	Honeypot string `json:"honeypot,omitempty"`
+	// BotProtectionToken is the Cloudflare Turnstile token of a sign-up form, checked on an
+	// anonymous public subscribe when the workspace protects its sign-ups.
+	BotProtectionToken string `json:"bot_protection_token,omitempty"`
+	// RemoteIP is the client address the public route saw, passed on to the token check.
+	// Set by the handler, never read from the body.
+	RemoteIP string `json:"-"`
 }
 
 func (r *SubscribeToListsRequest) Validate() (err error) {

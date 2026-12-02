@@ -643,6 +643,7 @@ const defaultTheme: ThemePreset = {
     <h3 class="mb-2">Stay curious.</h3>
     <form>
       <input type="email" placeholder="Enter your email" class="newsletter-input" required />
+      <input type="text" name="nf_hp" class="newsletter-hp" tabindex="-1" autocomplete="off" aria-hidden="true" />
       <button type="submit" class="newsletter-button">
         Subscribe
       </button>
@@ -1158,6 +1159,16 @@ h3 {
 
 .newsletter-form p {
   margin-bottom: var(--paragraph-margin-bottom);
+}
+
+/* A field left empty by people and filled by bots: off screen rather than display:none,
+   which some bots skip. */
+.newsletter-hp {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
 }
 
 .newsletter-input {
@@ -2351,9 +2362,10 @@ function preservePreviewParameter(previewVersion) {
  * Subscribe a contact to newsletter lists via Notifuse API
  * @param {string} email - Contact email address
  * @param {string} firstName - Contact first name (optional)
+ * @param {string} honeypot - The hidden field's value, empty for people
  * @returns {Promise<{success: boolean, data?: any, error?: string}>}
  */
-async function subscribeToNewsletter(email, firstName = null) {
+async function subscribeToNewsletter(email, firstName = null, honeypot = '') {
   try {
     const response = await fetch(\`\${NOTIFUSE_CONFIG.domain}/subscribe\`, {
       method: 'POST',
@@ -2366,7 +2378,8 @@ async function subscribeToNewsletter(email, firstName = null) {
           email: email,
           first_name: firstName || null
         },
-        list_ids: NOTIFUSE_CONFIG.listIds
+        list_ids: NOTIFUSE_CONFIG.listIds,
+        honeypot: honeypot
       })
     });
 
@@ -2486,7 +2499,8 @@ function initNewsletterForms() {
       setButtonLoading(submitButton, true);
 
       // Subscribe
-      const result = await subscribeToNewsletter(email);
+      const honeypotInput = form.querySelector('input[name="nf_hp"]');
+      const result = await subscribeToNewsletter(email, null, honeypotInput ? honeypotInput.value : '');
 
       // Reset loading state
       setButtonLoading(submitButton, false);

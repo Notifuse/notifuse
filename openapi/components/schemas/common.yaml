@@ -7,6 +7,20 @@ ErrorResponse:
   required:
     - error
 
+SubscribeErrorResponse:
+  type: object
+  description: An error of the public `/subscribe` endpoint. `error` is a sentence a form can show the visitor as it is; `code` names a sign-up protection refusal.
+  properties:
+    error:
+      type: string
+      description: Error message
+    code:
+      type: string
+      enum: [bot_protection_failed, bot_protection_unavailable]
+      description: Present when the sign-up protection refused the request. `bot_protection_failed` - the token is missing or was not accepted; a new one may pass. `bot_protection_unavailable` - the check cannot run now; retry later.
+  required:
+    - error
+
 PermissionErrorResponse:
   type: object
   description: Returned with a 403 when the user or API key lacks the permission the endpoint requires.

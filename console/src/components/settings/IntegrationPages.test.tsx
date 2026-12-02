@@ -470,6 +470,23 @@ describe('Integration pages — blocks', () => {
     expect(screen.queryByText('Connected apps')).toBeNull()
   })
 
+  // Turnstile has its own page, Settings › Security › Captcha.
+  it('leaves a Turnstile integration out of Apps', async () => {
+    const turnstile = {
+      id: 'int_t1',
+      name: 'Blog widget',
+      type: 'turnstile',
+      turnstile_settings: { site_key: '0x4AAA' },
+      created_at: '2026-11-12T10:00:00Z',
+      updated_at: '2026-11-12T10:00:00Z'
+    } as unknown as Integration
+    renderIntegrations({ page: 'apps', integrations: [turnstile] })
+
+    expect(await screen.findByRole('button', { name: 'Connect Supabase' })).toBeInTheDocument()
+    expect(screen.queryByText('Blog widget')).toBeNull()
+    expect(screen.queryByText('Connected apps')).toBeNull()
+  })
+
   it('offers only the email providers from Email sending', async () => {
     const user = userEvent.setup()
     renderIntegrations()

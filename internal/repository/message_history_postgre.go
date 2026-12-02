@@ -425,6 +425,27 @@ func (r *MessageHistoryRepository) WasSentForList(ctx context.Context, workspace
 	return sent, nil
 }
 
+// HasRecentForTemplate reports whether an email built from templateID was sent to email at
+// or after since. The row is written before the provider call and marked failed after it,
+// so a failed send is left out: it must not hold back the next attempt.
+func (r *MessageHistoryRepository) HasRecentForTemplate(ctx context.Context, workspaceID, email, templateID string, since time.Time) (bool, error) {
+	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
+	if err != nil {
+		return false, fmt.Errorf("failed to get workspace connection: %w", err)
+	}
+
+	query := `SELECT EXISTS (
+		SELECT 1 FROM message_history
+		WHERE contact_email = $1 AND template_id = $2 AND created_at >= $3 AND failed_at IS NULL
+	)`
+
+	var recent bool
+	if err := workspaceDB.QueryRowContext(ctx, query, email, templateID, since).Scan(&recent); err != nil {
+		return false, fmt.Errorf("failed to check recent sends of template %s: %w", templateID, err)
+	}
+	return recent, nil
+}
+
 // GetRecipientAndList returns who message id was sent to and the list it was sent for, read
 // as WasSentForList reads it: for an automation message stored without its list, the
 // automation's current list, which is not the email's when the automation was moved to

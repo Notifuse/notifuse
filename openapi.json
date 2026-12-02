@@ -8062,7 +8062,7 @@
     "/subscribe": {
       "post": {
         "summary": "Subscribe to email lists",
-        "description": "Subscribe a contact to one or more email lists. This is a public endpoint that doesn't require authentication.\n\n**Important:** This endpoint subscribes contacts to **public lists** only. To add a contact to a private list, use the authenticated `/api/lists.subscribe` endpoint with a bearer token. A valid `email_hmac` in the contact object only lets the contact confirm a pending double opt-in on a private list: it never adds them to one, nor back to one they left.\n\nIf the list has double opt-in enabled, a confirmation email will be sent.\n\nA contact who unsubscribed from a list stays unsubscribed after a request without `email_hmac`: when the list has a double opt-in template, they get the confirmation email, and its link subscribes them again. A request with a valid `email_hmac` subscribes them again at once. This endpoint ignores `resubscribe`.\n",
+        "description": "Subscribe a contact to one or more email lists. This is a public endpoint that doesn't require authentication.\n\n**Important:** This endpoint subscribes contacts to **public lists** only. To add a contact to a private list, use the authenticated `/api/lists.subscribe` endpoint with a bearer token. A valid `email_hmac` in the contact object only lets the contact confirm a pending double opt-in on a private list: it never adds them to one, nor back to one they left.\n\nIf the list has double opt-in enabled, a confirmation email will be sent.\n\nA contact who unsubscribed from a list stays unsubscribed after a request without `email_hmac`: when the list has a double opt-in template, they get the confirmation email, and its link subscribes them again. A request with a valid `email_hmac` subscribes them again at once. This endpoint ignores `resubscribe`.\n\nA list named twice in `list_ids` counts once. The confirmation email of a double opt-in list is sent at most once every 10 minutes to the same address.\n\n**Sign-up protection:** when the workspace protects its sign-ups with Cloudflare Turnstile, a request without `email_hmac` must carry a `bot_protection_token` Cloudflare accepts. A request whose `honeypot` is filled is answered with a success, and nothing is written.\n",
         "operationId": "subscribeToLists",
         "security": [],
         "requestBody": {
@@ -8098,7 +8098,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/SubscribeErrorResponse"
                 },
                 "examples": {
                   "missingWorkspaceId": {
@@ -8120,6 +8120,13 @@
                     "value": {
                       "error": "list is not public"
                     }
+                  },
+                  "botProtectionFailed": {
+                    "summary": "The sign-up protection token is missing or was not accepted",
+                    "value": {
+                      "error": "We could not verify that you are human. Please try again.",
+                      "code": "bot_protection_failed"
+                    }
                   }
                 }
               }
@@ -8137,6 +8144,29 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "The sign-up protection cannot check the request right now (Cloudflare unreachable, or the workspace's Turnstile integration is misconfigured). Retry after the delay in `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying",
+                "schema": {
+                  "type": "integer",
+                  "example": 30
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscribeErrorResponse"
+                },
+                "example": {
+                  "error": "Sign-up is temporarily unavailable. Please try again in a moment.",
+                  "code": "bot_protection_unavailable"
+                }
+              }
+            }
           }
         }
       }
@@ -8144,7 +8174,7 @@
     "/api/lists.subscribe": {
       "post": {
         "summary": "Subscribe to email lists (authenticated)",
-        "description": "Subscribe a contact to one or more email lists. This is an authenticated endpoint that requires a bearer token.\n\nUnlike the public `/subscribe` endpoint, this endpoint can subscribe contacts to **any list** (public or private) as long as the authenticated user has write permission on lists.\n\n**Note:** Authenticated requests skip double opt-in, since you may have collected consent outside Notifuse: a new or `pending` subscription is set to `active` whatever the list's setting.\n\nA contact who unsubscribed from a list stays `unsubscribed`. No email is sent, and `contact_lists` in the response reports that status. Send `resubscribe: true` to subscribe them again: they become `active` with no confirmation email, and the audit log records it. Do this only when the contact asked for it. Bounced and complained contacts are never changed.\n",
+        "description": "Subscribe a contact to one or more email lists. This is an authenticated endpoint that requires a bearer token.\n\nUnlike the public `/subscribe` endpoint, this endpoint can subscribe contacts to **any list** (public or private) as long as the authenticated user has write permission on lists.\n\n**Note:** Authenticated requests skip double opt-in, since you may have collected consent outside Notifuse: a new or `pending` subscription is set to `active` whatever the list's setting.\n\nA list named twice in `list_ids` counts once. `honeypot` and `bot_protection_token` are ignored.\n\nA contact who unsubscribed from a list stays `unsubscribed`. No email is sent, and `contact_lists` in the response reports that status. Send `resubscribe: true` to subscribe them again: they become `active` with no confirmation email, and the audit log records it. Do this only when the contact asked for it. Bounced and complained contacts are never changed.\n",
         "operationId": "subscribeToListsAuthenticated",
         "security": [
           {
@@ -8232,6 +8262,93 @@
                 },
                 "example": {
                   "error": "Failed to subscribe to lists"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces.setBotProtection": {
+      "post": {
+        "summary": "Set the sign-up protection",
+        "description": "Owners only. Selects the Cloudflare Turnstile integration that protects the public `/subscribe` endpoint of the workspace, or switches the protection off with an empty `integration_id`. The integration's secret key is checked with Cloudflare first: a key Cloudflare rejects is refused with a 400.\n\nOnce on, every anonymous request to `/subscribe` (without `email_hmac`) must carry a `bot_protection_token`. Blog pages get the script that adds it within 5 minutes. Forms on other sites must load the script before the protection is switched on. The integration in use cannot be deleted.\n",
+        "operationId": "setBotProtection",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "workspace_id"
+                ],
+                "properties": {
+                  "workspace_id": {
+                    "type": "string",
+                    "example": "ws_1234567890"
+                  },
+                  "integration_id": {
+                    "type": "string",
+                    "description": "The ID of a Turnstile integration of the workspace. Empty or absent switches the protection off.",
+                    "example": "3f9a1c02-7b4e-4c1d-9a55-0e2f6b8d1c44"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "bot_protection_integration_id": {
+                      "type": "string",
+                      "description": "The integration now in use, empty when the protection is off."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a Turnstile integration of the workspace, or a secret key Cloudflare rejects",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "validation error: Cloudflare rejected the secret key"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - invalid or missing authentication token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -9431,6 +9548,16 @@
             "type": "boolean",
             "default": false,
             "description": "Set to `true` to subscribe a contact who unsubscribed from a list again. They become `active` with no confirmation email. Without it they stay `unsubscribed`. It never changes `bounced` or `complained`, and the public `/subscribe` endpoint ignores it."
+          },
+          "honeypot": {
+            "type": "string",
+            "description": "The value of a form field hidden from people. A request where it is filled is answered as a success and nothing is written. Read by the public `/subscribe` endpoint only.",
+            "example": ""
+          },
+          "bot_protection_token": {
+            "type": "string",
+            "description": "A Cloudflare Turnstile token, required by the public `/subscribe` endpoint for a request without `email_hmac` when the workspace protects its sign-ups. The script Notifuse adds to blog pages sends it. Read by `/subscribe` only.",
+            "example": "0.zrSnRHO7h0HwSjSCU8oyzbjEtD8p..."
           }
         }
       },
@@ -14560,6 +14687,27 @@
         "required": [
           "error",
           "already_exists"
+        ]
+      },
+      "SubscribeErrorResponse": {
+        "type": "object",
+        "description": "An error of the public `/subscribe` endpoint. `error` is a sentence a form can show the visitor as it is; `code` names a sign-up protection refusal.",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error message"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "bot_protection_failed",
+              "bot_protection_unavailable"
+            ],
+            "description": "Present when the sign-up protection refused the request. `bot_protection_failed` - the token is missing or was not accepted; a new one may pass. `bot_protection_unavailable` - the check cannot run now; retry later."
+          }
+        },
+        "required": [
+          "error"
         ]
       }
     }

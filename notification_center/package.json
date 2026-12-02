@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && vite build -c vite.protection.config.ts",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest",

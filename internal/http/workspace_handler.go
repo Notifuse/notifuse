@@ -89,6 +89,7 @@ func (h *WorkspaceHandler) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("/api/workspaces.setWebAnalyticsSettings", restrictedInDemo(requireAuth(http.HandlerFunc(h.handleSetWebAnalyticsSettings))))
 	mux.Handle("/api/workspaces.setAuditLogSettings", restrictedInDemo(requireAuth(http.HandlerFunc(h.handleSetAuditLogSettings))))
 	mux.Handle("/api/workspaces.setMCPSettings", restrictedInDemo(requireAuth(http.HandlerFunc(h.handleSetMCPSettings))))
+	mux.Handle("/api/workspaces.setBotProtection", restrictedInDemo(requireAuth(http.HandlerFunc(h.handleSetBotProtection))))
 
 	// Public invitation routes (no authentication required)
 	mux.Handle("/api/workspaces.verifyInvitationToken", http.HandlerFunc(h.handleVerifyInvitationToken))
@@ -607,6 +608,38 @@ func (h *WorkspaceHandler) handleSetMCPSettings(w http.ResponseWriter, r *http.R
 	})
 }
 
+// handleSetBotProtection selects the Turnstile integration that protects public sign-ups,
+// or switches the protection off with an empty integration_id.
+func (h *WorkspaceHandler) handleSetBotProtection(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		WriteJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req domain.SetBotProtectionRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		WriteJSONError(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+	if err := req.Validate(); err != nil {
+		WriteJSONError(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	if err := h.workspaceService.SetBotProtection(r.Context(), req.WorkspaceID, req.IntegrationID); err != nil {
+		if writeServiceError(w, err, "Failed to set sign-up protection") {
+			return
+		}
+		h.logger.WithField("workspace_id", req.WorkspaceID).WithField("error", err.Error()).Error("Failed to set sign-up protection")
+		WriteJSONError(w, "Failed to set sign-up protection", http.StatusInternalServerError)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"bot_protection_integration_id": req.IntegrationID,
+	})
+}
+
 func (h *WorkspaceHandler) handleSetWebAnalyticsSettings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		WriteJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -880,6 +913,10 @@ func (h *WorkspaceHandler) handleUpdateIntegration(w http.ResponseWriter, r *htt
 		if writeStaleCredential(w, err) {
 			return
 		}
+		// A secret key Cloudflare rejects is a 400 with its message.
+		if writeServiceError(w, err, "Failed to update integration") {
+			return
+		}
 
 		WriteJSONError(w, "Failed to update integration", http.StatusInternalServerError)
 		return
@@ -925,6 +962,10 @@ func (h *WorkspaceHandler) handleDeleteIntegration(w http.ResponseWriter, r *htt
 		var unauthorized *domain.ErrUnauthorized
 		if errors.As(err, &unauthorized) {
 			WriteJSONError(w, unauthorized.Message, http.StatusForbidden)
+			return
+		}
+		// The integration that protects sign-ups is refused with a 409 and its reason.
+		if writeServiceError(w, err, "Failed to delete integration") {
 			return
 		}
 
