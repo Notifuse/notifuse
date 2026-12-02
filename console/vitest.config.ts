@@ -28,10 +28,29 @@ const poCatalogs: Plugin = {
 export default defineConfig({
   plugins: [react(), poCatalogs],
   test: {
-    environment: 'jsdom',
     globals: true,
-    setupFiles: ['./src/__tests__/setup.tsx'],
-    include: ['src/**/*.{test,spec}.{ts,tsx}', 'scripts/**/*.test.ts'],
+    // Two projects, since vitest 4 has no per-glob environment: the app's tests run in
+    // jsdom with the setup file, which writes to window at import; the build scripts
+    // under scripts/ run in node, where they run during `vite build`, without it.
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'console',
+          environment: 'jsdom',
+          setupFiles: ['./src/__tests__/setup.tsx'],
+          include: ['src/**/*.{test,spec}.{ts,tsx}'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'scripts',
+          environment: 'node',
+          include: ['scripts/**/*.test.ts'],
+        },
+      },
+    ],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],

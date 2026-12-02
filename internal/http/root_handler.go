@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"mime"
 	"net/http"
 	"os"
+	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -264,9 +267,19 @@ var noReferrerConsolePaths = map[string]bool{
 	"/console/signin/":          true,
 }
 
+// consoleAssetCacheControl is sent with every file under /console/assets/. Vite
+// names those files after a hash of their content, so a URL never changes
+// meaning and a browser may keep it for a year without asking again.
+const consoleAssetCacheControl = "public, max-age=31536000, immutable"
+
 // serveConsole handles serving static files, with a fallback for SPA routing.
 // No console page may be framed by another site, and a page whose URL names an
 // OAuth authorization request never sends it in a Referer.
+//
+// The build writes a gzip copy beside each large text file (console/scripts/
+// precompress.ts); a client that accepts gzip gets that copy, so a binary
+// without a compressing proxy in front of it no longer sends the console's
+// JavaScript uncompressed.
 func (h *RootHandler) serveConsole(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
 	w.Header().Set("X-Frame-Options", "DENY")
@@ -282,30 +295,147 @@ func (h *RootHandler) serveConsole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Strip /console prefix before serving files
-	originalPath := r.URL.Path
-	r.URL.Path = strings.TrimPrefix(r.URL.Path, "/console")
-	if r.URL.Path == "" {
-		r.URL.Path = "/"
-	}
+	// Cleaning a rooted path removes every "..", and the files are opened
+	// through an os.Root, which refuses a name or a symlink leading out of
+	// consoleDir, and any absolute symlink.
+	requested := path.Clean("/" + strings.TrimPrefix(r.URL.Path, "/console"))
+	isAsset := requested == "/assets" || strings.HasPrefix(requested, "/assets/")
 
-	// Create file server for console files
-	fs := http.FileServer(http.Dir(h.consoleDir))
-
-	path := h.consoleDir + r.URL.Path
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		// If the requested file doesn't exist, serve index.html for SPA routing
-		r.URL.Path = "/"
+	served := requested
+	file, info := h.openConsoleFile(served)
+	if file == nil {
+		if isAsset {
+			// No SPA fallback under /assets/: a chunk missing after a deploy
+			// must fail fast, and HTML must never be stored under a .js URL.
+			// no-store keeps a proxy from remembering the miss once a newer
+			// replica has the file.
+			w.Header().Set("Cache-Control", "no-store")
+			http.NotFound(w, r)
+			return
+		}
+		// Client-side routes, and directories, which are never listed.
+		served = "/index.html"
+		file, info = h.openConsoleFile(served)
+		if file == nil {
+			http.NotFound(w, r)
+			return
+		}
 	}
-	// index.html carries the inline bootstrap that paints the brand before React, so a browser
-	// revalidates it on every load and picks up a new build at once.
-	if r.URL.Path == "/" || r.URL.Path == "/index.html" {
+	defer func() { _ = file.Close() }()
+
+	switch {
+	case isAsset:
+		w.Header().Set("Cache-Control", consoleAssetCacheControl)
+	case served == "/index.html":
+		// index.html carries the inline bootstrap that paints the brand before React, so a
+		// browser revalidates it on every load and picks up a new build at once.
 		w.Header().Set("Cache-Control", "no-cache")
 	}
 
-	h.logger.WithField("original_path", originalPath).WithField("served_path", r.URL.Path).Debug("Serving console")
+	h.logger.WithField("original_path", r.URL.Path).WithField("served_path", served).Debug("Serving console")
 
-	fs.ServeHTTP(w, r)
+	gz, gzInfo := h.openConsoleFile(served + ".gz")
+	if gz != nil && gzInfo.ModTime().Before(info.ModTime()) {
+		// Older than its file (edited after the build, or copied in a way that
+		// reset the dates): it may hold the previous content, so the file
+		// itself is sent.
+		_ = gz.Close()
+		gz = nil
+	}
+	if gz != nil {
+		defer func() { _ = gz.Close() }()
+		// Two representations share this URL from here on. Vary is added rather
+		// than set: the CORS middleware may already have written Vary: Origin.
+		w.Header().Add("Vary", "Accept-Encoding")
+		contentType := mime.TypeByExtension(filepath.Ext(served))
+		if contentType != "" && acceptsGzip(r.Header.Get("Accept-Encoding")) {
+			serveGzipVariant(w, r, gz, gzInfo, contentType)
+			return
+		}
+		// Each encoding has its own tag, so a cache revalidating one body is
+		// never told it holds the other. http.ServeContent honours a tag set
+		// before it runs.
+		w.Header().Set("ETag", consoleETag(info, ""))
+	}
+
+	http.ServeContent(w, r, served, info.ModTime(), file)
+}
+
+// consoleRelPath maps a cleaned, rooted console path to a name relative to
+// consoleDir. It refuses a backslash or a colon, which no build file name
+// holds. On Windows filepath.Localize already refuses both (one is a separator
+// path.Clean does not see, the other names a drive or a stream); refusing them
+// here makes every platform answer alike.
+func consoleRelPath(cleaned string) (string, bool) {
+	rel := strings.TrimPrefix(cleaned, "/")
+	if rel == "" {
+		rel = "."
+	}
+	if strings.ContainsAny(rel, `\:`) {
+		return "", false
+	}
+	local, err := filepath.Localize(rel)
+	if err != nil {
+		return "", false
+	}
+	return local, true
+}
+
+// openConsoleFile opens the console file at a cleaned, rooted path when it is
+// a regular file inside consoleDir, and returns nil for anything else
+// (missing, a directory, unreadable, a name or symlink leading out of
+// consoleDir, an absolute symlink, or no consoleDir at all). The size and date
+// come from the open file itself, so they describe the bytes that will be
+// sent.
+func (h *RootHandler) openConsoleFile(cleaned string) (*os.File, os.FileInfo) {
+	rel, ok := consoleRelPath(cleaned)
+	if !ok {
+		return nil, nil
+	}
+	if h.consoleDir == "" {
+		return nil, nil
+	}
+	f, err := os.OpenInRoot(h.consoleDir, rel)
+	if err != nil {
+		return nil, nil
+	}
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		_ = f.Close()
+		return nil, nil
+	}
+	return f, info
+}
+
+// consoleETag builds a validator from the size and modification time of the
+// file sent, with a suffix naming the encoding.
+func consoleETag(info os.FileInfo, suffix string) string {
+	return fmt.Sprintf(`"%d-%d%s"`, info.Size(), info.ModTime().UnixNano(), suffix)
+}
+
+// serveGzipVariant writes the precompressed file as the gzip-encoded response.
+//
+// Like WebAnalyticsHandler.serveSDK, it does not use http.ServeContent, which
+// advertises Accept-Ranges and refuses to set Content-Length once
+// Content-Encoding is set. With no range advertised, net/http never answers a
+// 206 here, so a slice of the compressed body cannot be spliced into a
+// client's identity copy; the per-encoding ETag closes the same hole again.
+func serveGzipVariant(w http.ResponseWriter, r *http.Request, gz *os.File, gzInfo os.FileInfo, contentType string) {
+	etag := consoleETag(gzInfo, "-gz")
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("ETag", etag)
+
+	if etagMatches(r.Header.Get("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+
+	// After the 304 check: a 304 has no body to encode.
+	w.Header().Set("Content-Encoding", "gzip")
+	w.Header().Set("Content-Length", strconv.FormatInt(gzInfo.Size(), 10))
+	// CopyN holds the body to the length announced, should the file be
+	// rewritten while it is being sent.
+	_, _ = io.CopyN(w, gz, gzInfo.Size())
 }
 
 // serveNotificationCenter handles serving notification center static files, with a fallback for SPA routing

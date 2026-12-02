@@ -17,6 +17,12 @@ on:
       # the display condition cases shared with the Go evaluator
       - 'pkg/notifuse_mjml/testdata/**'
       - '.github/workflows/console.yml'
+      # the Go side of the console's caching and compression
+      - 'internal/http/root_handler.go'
+      - 'internal/http/content_encoding.go'
+      - 'internal/http/console_assets_integration_test.go'
+      - 'internal/http/root_handler_test.go'
+      - 'internal/http/root_handler_branding.go'
   pull_request:
     branches: [dev, main]
     paths:
@@ -24,6 +30,12 @@ on:
       # the display condition cases shared with the Go evaluator
       - 'pkg/notifuse_mjml/testdata/**'
       - '.github/workflows/console.yml'
+      # the Go side of the console's caching and compression
+      - 'internal/http/root_handler.go'
+      - 'internal/http/content_encoding.go'
+      - 'internal/http/console_assets_integration_test.go'
+      - 'internal/http/root_handler_test.go'
+      - 'internal/http/root_handler_branding.go'
 
 jobs:
   # Type-check, lint and build run beside the unit tests rather than before them:
@@ -67,6 +79,24 @@ jobs:
       # not compile (failOnCompileError in vite.config.ts).
       - name: Production build
         run: npm run build
+
+      # The Go server serves this build: the test checks, through a real HTTP
+      # connection, that the .gz files the build wrote are sent with the
+      # immutable cache header, and that index.html is revalidated. It skips
+      # itself without console/dist, so the step requires that it ran and passed.
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: 'go.mod'
+          cache: true
+
+      - name: Console assets served by the Go server
+        working-directory: ./
+        shell: bash
+        run: |
+          set -o pipefail
+          go test -tags integration -count=1 -v -run '^TestConsoleAssetsFromBuildAreCompressedAndCached$' ./internal/http/ 2>&1 | tee console-assets.txt
+          grep -q '^--- PASS: TestConsoleAssetsFromBuildAreCompressedAndCached ' console-assets.txt
 
   # The unit tests run as four jobs. Each test file re-imports the app and antd in
   # its own isolated worker, so the suite's time is mostly a per-file cost that a

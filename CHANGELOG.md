@@ -13,6 +13,7 @@ All notable changes to this project will be documented in this file.
 - The notification center is now available in Czech and Slovak, and Slovak can be added to a workspace's languages (#708).
 - Each instance now publishes the OpenAPI document of the API it runs at `<API_ENDPOINT>/api/openapi.json`, with its own version and address, so client generators and API tools can read it from the instance (#724).
 - The console opens faster: it loads each page when you first visit it, instead of the whole console at once.
+- The console loads faster: the server sends its files compressed, and the browser keeps them in its cache until an upgrade changes them. A script, stylesheet, font or bundled image of the build missing after an upgrade now answers 404 instead of the console page.
 
 ### Security
 
