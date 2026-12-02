@@ -1,6 +1,5 @@
 import { test, expect } from '../fixtures/auth'
-
-const WORKSPACE = '/console/workspace/test-workspace'
+import { WORKSPACE, enableWebAnalytics } from './pages'
 
 test.describe('Mobile deep links', () => {
   test('opens a broadcast from its desktop link', async ({ authenticatedPageWithData: page }) => {
@@ -52,15 +51,59 @@ test.describe('Mobile deep links', () => {
     )
   })
 
-  // The redirect routes keep redirecting, to a page that has no mobile view yet.
-  for (const [path, title] of [
-    ['/settings', 'Settings'],
-    ['/web-analytics', 'Web Analytics']
+  test('follows the redirect of /settings to its notice', async ({ authenticatedPageWithData: page }) => {
+    await page.goto(`${WORKSPACE}/settings`)
+    await expect(page).not.toHaveURL(/\/settings$/)
+    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'This page is available on a computer' })).toBeVisible()
+  })
+
+  test('follows the redirect of /web-analytics to the install notice of a workspace without it', async ({
+    authenticatedPageWithData: page
+  }) => {
+    await page.goto(`${WORKSPACE}/web-analytics`)
+    await expect(page).toHaveURL(/\/web-analytics\/dashboard/)
+    await expect(page.getByRole('heading', { level: 1, name: 'Web Analytics' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: "Web analytics isn't installed" })).toBeVisible()
+  })
+
+  test('opens the web analytics dashboard with the period of a desktop link, and its live page', async ({
+    authenticatedPageWithData: page
+  }) => {
+    await enableWebAnalytics(page)
+    await page.goto(`${WORKSPACE}/web-analytics/dashboard?period=previous_28_days`)
+    await expect(page.getByRole('combobox', { name: 'Period' })).toHaveValue('previous_28_days')
+    await expect(page.getByRole('region', { name: 'Key figures' })).toBeVisible()
+    await page.getByRole('link', { name: /live/ }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Live' })).toBeVisible()
+    await expect(page.getByText(/live now/)).toBeVisible()
+    await page.getByRole('button', { name: 'Web Analytics' }).click()
+    await expect(page).toHaveURL(/\/web-analytics\/dashboard/)
+  })
+
+  test('shows the desktop-only notice on a web analytics section for a computer', async ({
+    authenticatedPageWithData: page
+  }) => {
+    await page.goto(`${WORKSPACE}/web-analytics/explore`)
+    await expect(page.getByRole('heading', { name: 'This page is available on a computer' })).toBeVisible()
+  })
+
+  for (const [path, heading, back] of [
+    ['/contacts?contact=john%40example.com', 'John Doe', 'Contacts'],
+    ['/transactional-notifications?notification=transactional-1', 'Password Reset', 'Transactional'],
+    ['/automations?automation=auto-welcome', 'Welcome series', 'Automations']
   ] as const) {
-    test(`follows the redirect of ${path} to its notice`, async ({ authenticatedPageWithData: page }) => {
+    test(`opens ${path} from its desktop link, and goes back to its list`, async ({ authenticatedPageWithData: page }) => {
       await page.goto(`${WORKSPACE}${path}`)
-      await expect(page).not.toHaveURL(new RegExp(`${path}$`))
-      await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible()
+      await page.getByRole('button', { name: back }).click()
+      await expect(page.getByRole('heading', { level: 1, name: back })).toBeVisible()
+    })
+  }
+
+  for (const path of ['/automations?automation=new', '/transactional-notifications?new=true']) {
+    test(`shows the desktop-only notice to create from ${path}`, async ({ authenticatedPageWithData: page }) => {
+      await page.goto(`${WORKSPACE}${path}`)
       await expect(page.getByRole('heading', { name: 'This page is available on a computer' })).toBeVisible()
     })
   }
