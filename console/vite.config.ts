@@ -7,6 +7,7 @@ import { fileURLToPath } from 'url'
 import { dirname, resolve } from 'path'
 import { readFileSync } from 'fs'
 import path from 'path'
+import { precompress } from './scripts/precompress'
 import { bundleBudget } from './scripts/bundleBudget'
 import { FORBIDDEN_MODULES, MOBILE_FORBIDDEN_MODULES } from './scripts/bundleRules'
 
@@ -39,6 +40,9 @@ export default defineConfig({
     // compile` exits 0 on the same error, and --strict would also fail on the
     // translations still missing.
     lingui({ macroTransform: true, failOnCompileError: true }),
+    // Writes a .gz beside each large text file of dist/, which the Go server sends to
+    // browsers that accept gzip (build only).
+    precompress(),
     // Fails the build when the first load of the console grows back: an editor imported by a
     // shared file, or the entry chunk over its budget (scripts/bundleBudget.ts).
     bundleBudget({

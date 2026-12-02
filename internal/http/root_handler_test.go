@@ -7,10 +7,12 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -2426,4 +2428,465 @@ func TestRootHandler_BlogCacheTTL(t *testing.T) {
 		ttls := serve(t, func(time.Time) (*time.Time, error) { return nil, assert.AnError })
 		assert.Empty(t, ttls)
 	})
+}
+
+// consoleAssetsFixture is a console build in miniature: a hashed chunk with its
+// precompressed sibling, a stylesheet without one, an index.html with one, a
+// plain static file, a directory under /assets/, a directory outside it, and a
+// chunk whose ".gz" is a directory rather than a file.
+type consoleAssetsFixture struct {
+	consoleDir string
+	files      map[string][]byte // path under consoleDir -> original bytes
+}
+
+func gzipFixtureBytes(t *testing.T, data []byte) []byte {
+	t.Helper()
+	var buf strings.Builder
+	zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	require.NoError(t, err)
+	_, err = zw.Write(data)
+	require.NoError(t, err)
+	require.NoError(t, zw.Close())
+	return []byte(buf.String())
+}
+
+func newConsoleAssetsFixture(t *testing.T) consoleAssetsFixture {
+	t.Helper()
+	// The console sits one level down so a traversal that escaped it would
+	// reach secret.txt, which the traversal test looks for in every body.
+	root := t.TempDir()
+	consoleDir := filepath.Join(root, "console")
+	require.NoError(t, os.WriteFile(filepath.Join(root, "secret.txt"), []byte("outside-the-console-dir"), 0o644))
+
+	f := consoleAssetsFixture{
+		consoleDir: consoleDir,
+		files: map[string][]byte{
+			"index.html":         []byte("<!doctype html><html><body>" + strings.Repeat("console index ", 200) + "</body></html>"),
+			"assets/app-abc.js":  []byte(strings.Repeat("export const answer = 42;\n", 200)),
+			"assets/plain.css":   []byte(strings.Repeat("body { margin: 0; }\n", 100)),
+			"assets/dirgz-1.js":  []byte(strings.Repeat("console.log('dir gz');\n", 100)),
+			"assets/sub/deep.js": []byte("export {}\n"),
+			"fonts/inter.woff2":  []byte("not really a font"),
+			// A legal name on Linux, a path on Windows: refused everywhere.
+			`assets/back\slash.js`: []byte("backslash-file"),
+			// The four bytes of an ICO header: its type comes from the host's
+			// MIME table when it maps .ico, and is sniffed otherwise, as before.
+			"favicon.ico": append([]byte{0x00, 0x00, 0x01, 0x00}, make([]byte, 60)...),
+		},
+	}
+	for name, data := range f.files {
+		full := filepath.Join(consoleDir, filepath.FromSlash(name))
+		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o755))
+		require.NoError(t, os.WriteFile(full, data, 0o644))
+	}
+	for _, name := range []string{"index.html", "assets/app-abc.js"} {
+		full := filepath.Join(consoleDir, filepath.FromSlash(name))
+		require.NoError(t, os.WriteFile(full+".gz", gzipFixtureBytes(t, f.files[name]), 0o644))
+	}
+	require.NoError(t, os.MkdirAll(filepath.Join(consoleDir, "assets", "dirgz-1.js.gz"), 0o755))
+	return f
+}
+
+func newConsoleTestHandler(consoleDir string) *RootHandler {
+	isInstalled := true
+	return NewRootHandler(
+		consoleDir,
+		"notification_center_test",
+		logger.NewLogger(),
+		"https://api.example.com",
+		"1.0",
+		"root@example.com",
+		&isInstalled,
+		false,
+		"",
+		0,
+		"off",
+		nil,          // workspaceRepo
+		nil,          // blogService
+		nil,          // cache
+		nil,          // oidcEnabled
+		"",           // oidcButtonLabel
+		false,        // webhookAllowPrivateHosts
+		false, false, // mcpEnabled, isDemo
+	)
+}
+
+func serveConsoleRequest(h *RootHandler, target string, headers map[string]string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, target, nil)
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	rr := httptest.NewRecorder()
+	h.Handle(rr, req)
+	return rr
+}
+
+// decodedBody returns the body as the browser would see it: gunzipped when the
+// response says it is gzip-encoded.
+func decodedBody(t *testing.T, rr *httptest.ResponseRecorder) []byte {
+	t.Helper()
+	if rr.Header().Get("Content-Encoding") != "gzip" {
+		return rr.Body.Bytes()
+	}
+	zr, err := gzip.NewReader(strings.NewReader(rr.Body.String()))
+	require.NoError(t, err)
+	out, err := io.ReadAll(zr)
+	require.NoError(t, err)
+	return out
+}
+
+func varyHas(h http.Header, token string) bool {
+	for _, v := range h.Values("Vary") {
+		for _, part := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(part), token) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func TestRootHandler_ServeConsoleAssets(t *testing.T) {
+	f := newConsoleAssetsFixture(t)
+	h := newConsoleTestHandler(f.consoleDir)
+
+	const immutable = "public, max-age=31536000, immutable"
+
+	type pathCase struct {
+		path         string
+		file         string // file under consoleDir whose bytes are served
+		hasGz        bool
+		cacheControl string
+	}
+	paths := []pathCase{
+		{path: "/console/assets/app-abc.js", file: "assets/app-abc.js", hasGz: true, cacheControl: immutable},
+		{path: "/console/assets/plain.css", file: "assets/plain.css", hasGz: false, cacheControl: immutable},
+		{path: "/console/", file: "index.html", hasGz: true, cacheControl: "no-cache"},
+		{path: "/console", file: "index.html", hasGz: true, cacheControl: "no-cache"},
+		{path: "/console/broadcasts", file: "index.html", hasGz: true, cacheControl: "no-cache"},
+		{path: "/console/favicon.ico", file: "favicon.ico", hasGz: false, cacheControl: ""},
+		// A directory outside /assets/ is never listed: the SPA answers it.
+		{path: "/console/fonts/", file: "index.html", hasGz: true, cacheControl: "no-cache"},
+		// A ".gz" that is a directory is not a compressed variant.
+		{path: "/console/assets/dirgz-1.js", file: "assets/dirgz-1.js", hasGz: false, cacheControl: immutable},
+	}
+	encodings := []struct {
+		header string
+		gzip   bool
+	}{
+		{header: "", gzip: false},
+		{header: "gzip", gzip: true},
+		{header: "gzip;q=0", gzip: false},
+		{header: "br", gzip: false},
+		{header: "gzip, br", gzip: true},
+	}
+
+	for _, p := range paths {
+		for _, enc := range encodings {
+			t.Run(p.path+" accept="+enc.header, func(t *testing.T) {
+				headers := map[string]string{}
+				if enc.header != "" {
+					headers["Accept-Encoding"] = enc.header
+				}
+				rr := serveConsoleRequest(h, p.path, headers)
+				original := f.files[p.file]
+
+				require.Equal(t, http.StatusOK, rr.Code)
+				wantGzip := p.hasGz && enc.gzip
+				if wantGzip {
+					assert.Equal(t, "gzip", rr.Header().Get("Content-Encoding"))
+					// A byte range of the compressed body must never be spliced
+					// into a client's identity buffer, so none is advertised.
+					assert.Empty(t, rr.Header().Get("Accept-Ranges"))
+				} else {
+					assert.Empty(t, rr.Header().Get("Content-Encoding"))
+				}
+				assert.Equal(t, p.cacheControl, rr.Header().Get("Cache-Control"))
+
+				wantType := mime.TypeByExtension(filepath.Ext(p.file))
+				if wantType == "" {
+					wantType = http.DetectContentType(original)
+				}
+				assert.Equal(t, wantType, rr.Header().Get("Content-Type"))
+				assert.Equal(t, strconv.Itoa(rr.Body.Len()), rr.Header().Get("Content-Length"))
+				assert.Equal(t, p.hasGz, varyHas(rr.Header(), "Accept-Encoding"))
+				assert.Equal(t, original, decodedBody(t, rr))
+				// The framing headers stay on every console response.
+				assert.Equal(t, "DENY", rr.Header().Get("X-Frame-Options"))
+			})
+		}
+	}
+
+	t.Run("a range request on the compressed variant gets the whole body", func(t *testing.T) {
+		rr := serveConsoleRequest(h, "/console/assets/app-abc.js", map[string]string{
+			"Accept-Encoding": "gzip",
+			"Range":           "bytes=0-9",
+		})
+		require.Equal(t, http.StatusOK, rr.Code)
+		assert.Equal(t, "gzip", rr.Header().Get("Content-Encoding"))
+		assert.Equal(t, f.files["assets/app-abc.js"], decodedBody(t, rr))
+	})
+
+	t.Run("CORS Vary is kept beside Accept-Encoding", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/console/assets/app-abc.js", nil)
+		req.Header.Set("Accept-Encoding", "gzip")
+		rr := httptest.NewRecorder()
+		rr.Header().Add("Vary", "Origin")
+		h.Handle(rr, req)
+		assert.True(t, varyHas(rr.Header(), "Origin"))
+		assert.True(t, varyHas(rr.Header(), "Accept-Encoding"))
+	})
+}
+
+func TestRootHandler_ServeConsoleMissingAssets(t *testing.T) {
+	f := newConsoleAssetsFixture(t)
+	h := newConsoleTestHandler(f.consoleDir)
+
+	// A stale chunk after a deploy must fail fast rather than come back as the
+	// SPA's HTML under a .js URL, which a proxy could then keep for a year.
+	for _, path := range []string{
+		"/console/assets/missing-123.js",
+		"/console/assets/sub/",
+		"/console/assets/sub",
+		"/console/assets/",
+		"/console/assets",
+		"/console/assets/dirgz-1.js.gz",
+	} {
+		for _, accept := range []string{"", "gzip"} {
+			t.Run(path+" accept="+accept, func(t *testing.T) {
+				rr := serveConsoleRequest(h, path, map[string]string{"Accept-Encoding": accept})
+				assert.Equal(t, http.StatusNotFound, rr.Code)
+				assert.Equal(t, "no-store", rr.Header().Get("Cache-Control"))
+				assert.NotContains(t, rr.Body.String(), "console index")
+				assert.NotContains(t, rr.Body.String(), "deep.js")
+				assert.Empty(t, rr.Header().Get("Content-Encoding"))
+			})
+		}
+	}
+}
+
+func TestRootHandler_ServeConsoleETags(t *testing.T) {
+	f := newConsoleAssetsFixture(t)
+	h := newConsoleTestHandler(f.consoleDir)
+
+	for _, path := range []string{"/console/assets/app-abc.js", "/console/"} {
+		t.Run(path, func(t *testing.T) {
+			gz := serveConsoleRequest(h, path, map[string]string{"Accept-Encoding": "gzip"})
+			raw := serveConsoleRequest(h, path, nil)
+			gzETag, rawETag := gz.Header().Get("ETag"), raw.Header().Get("ETag")
+			require.NotEmpty(t, gzETag)
+			require.NotEmpty(t, rawETag)
+			assert.NotEqual(t, gzETag, rawETag)
+
+			// Each variant revalidates against its own tag.
+			rr := serveConsoleRequest(h, path, map[string]string{"Accept-Encoding": "gzip", "If-None-Match": gzETag})
+			assert.Equal(t, http.StatusNotModified, rr.Code)
+			assert.Empty(t, rr.Body.Bytes())
+			assert.True(t, varyHas(rr.Header(), "Accept-Encoding"))
+
+			rr = serveConsoleRequest(h, path, map[string]string{"If-None-Match": rawETag})
+			assert.Equal(t, http.StatusNotModified, rr.Code)
+
+			// A cache holding the compressed body must not be told it is the
+			// identity one, nor the other way round.
+			rr = serveConsoleRequest(h, path, map[string]string{"If-None-Match": gzETag})
+			assert.Equal(t, http.StatusOK, rr.Code)
+			assert.Equal(t, f.files[map[string]string{"/console/assets/app-abc.js": "assets/app-abc.js", "/console/": "index.html"}[path]], decodedBody(t, rr))
+
+			rr = serveConsoleRequest(h, path, map[string]string{"Accept-Encoding": "gzip", "If-None-Match": rawETag})
+			assert.Equal(t, http.StatusOK, rr.Code)
+			assert.Equal(t, "gzip", rr.Header().Get("Content-Encoding"))
+		})
+	}
+}
+
+func TestRootHandler_ServeConsoleTraversal(t *testing.T) {
+	f := newConsoleAssetsFixture(t)
+	h := newConsoleTestHandler(f.consoleDir)
+
+	// Given straight to the handler. Through the mux, Go redirects the literal
+	// ".." forms to the cleaned path, but the encoded ones reach the handler
+	// decoded: TestRootHandler_ServeConsoleTraversalThroughRoutes sends those.
+	for _, target := range []string{
+		"/console/../secret.txt",
+		"/console/assets/../../secret.txt",
+		"/console/assets/..%2f..%2fsecret.txt",
+		"/console/assets/..%2F..%2F..%2Fsecret.txt",
+		"/console/assets/../../etc/passwd",
+		"/console/assets/..%2f..%2f..%2f..%2fetc%2fpasswd",
+		"/console/assets/../../../../../../etc/passwd",
+		"/console/assets/..\\..\\secret.txt",
+	} {
+		for _, accept := range []string{"", "gzip"} {
+			t.Run(target+" accept="+accept, func(t *testing.T) {
+				rr := serveConsoleRequest(h, target, map[string]string{"Accept-Encoding": accept})
+				body := string(decodedBody(t, rr))
+				assert.NotContains(t, body, "outside-the-console-dir")
+				assert.NotContains(t, body, "root:")
+				// Whatever answers is the console's own index or a 404.
+				if rr.Code == http.StatusOK {
+					assert.Equal(t, string(f.files["index.html"]), body)
+				} else {
+					assert.Equal(t, http.StatusNotFound, rr.Code)
+				}
+			})
+		}
+	}
+}
+
+func TestConsoleRelPath(t *testing.T) {
+	for _, tc := range []struct {
+		cleaned string
+		rel     string
+		ok      bool
+	}{
+		{"/", ".", true},
+		{"/index.html", "index.html", true},
+		{"/assets/app-abc.js", filepath.FromSlash("assets/app-abc.js"), true},
+		// On Windows a backslash is a separator that path.Clean does not see,
+		// and a colon names a drive or a stream: neither is in a build's names.
+		{`/assets/..\..\..\.env`, "", false},
+		{`/assets/back\slash.js`, "", false},
+		{"/assets/c:secret", "", false},
+		{"/assets/\x00.js", "", false},
+	} {
+		t.Run(tc.cleaned, func(t *testing.T) {
+			rel, ok := consoleRelPath(tc.cleaned)
+			assert.Equal(t, tc.ok, ok)
+			assert.Equal(t, tc.rel, rel)
+		})
+	}
+}
+
+func TestRootHandler_ServeConsoleRefusesBackslashNames(t *testing.T) {
+	f := newConsoleAssetsFixture(t)
+	h := newConsoleTestHandler(f.consoleDir)
+
+	for _, target := range []string{"/console/assets/back%5cslash.js", "/console/assets/back%5Cslash.js"} {
+		rr := serveConsoleRequest(h, target, nil)
+		assert.Equal(t, http.StatusNotFound, rr.Code, target)
+		assert.NotContains(t, rr.Body.String(), "backslash-file", target)
+	}
+}
+
+func TestRootHandler_ServeConsoleTraversalThroughRoutes(t *testing.T) {
+	f := newConsoleAssetsFixture(t)
+	h := newConsoleTestHandler(f.consoleDir)
+	mux := http.NewServeMux()
+	h.RegisterRoutes(mux)
+
+	for _, target := range []string{
+		"/console/assets/..%2f..%2fsecret.txt",
+		"/console/assets/..%2F..%2F..%2Fsecret.txt",
+		"/console/assets/..%5c..%5csecret.txt",
+		"/console/..%2fsecret.txt",
+		"/console/assets/..%2f..%2f..%2f..%2fetc%2fpasswd",
+	} {
+		for _, accept := range []string{"", "gzip"} {
+			t.Run(target+" accept="+accept, func(t *testing.T) {
+				req := httptest.NewRequest(http.MethodGet, target, nil)
+				req.Header.Set("Accept-Encoding", accept)
+				rr := httptest.NewRecorder()
+				mux.ServeHTTP(rr, req)
+				body := string(decodedBody(t, rr))
+				assert.NotContains(t, body, "outside-the-console-dir")
+				assert.NotContains(t, body, "root:")
+				if rr.Code == http.StatusOK {
+					assert.Equal(t, string(f.files["index.html"]), body)
+				} else {
+					assert.Equal(t, http.StatusNotFound, rr.Code)
+				}
+			})
+		}
+	}
+}
+
+func TestRootHandler_ServeConsoleIgnoresStaleGzip(t *testing.T) {
+	f := newConsoleAssetsFixture(t)
+	h := newConsoleTestHandler(f.consoleDir)
+
+	// An operator edits index.html after the build: its .gz is now older and
+	// would serve the previous page to every browser that accepts gzip.
+	edited := []byte("<!doctype html><html><body>" + strings.Repeat("edited index ", 200) + "</body></html>")
+	index := filepath.Join(f.consoleDir, "index.html")
+	require.NoError(t, os.WriteFile(index, edited, 0o644))
+	built := time.Now().Add(-time.Hour)
+	require.NoError(t, os.Chtimes(index+".gz", built, built))
+
+	rr := serveConsoleRequest(h, "/console/", map[string]string{"Accept-Encoding": "gzip"})
+	assert.Equal(t, http.StatusOK, rr.Code)
+	assert.Empty(t, rr.Header().Get("Content-Encoding"))
+	assert.Equal(t, edited, decodedBody(t, rr))
+
+	// A .gz dated exactly like its file, as a copy that keeps only whole
+	// seconds often leaves them, is still used.
+	chunk := filepath.Join(f.consoleDir, "assets", "app-abc.js")
+	same := time.Now().Truncate(time.Second)
+	require.NoError(t, os.Chtimes(chunk, same, same))
+	require.NoError(t, os.Chtimes(chunk+".gz", same, same))
+	rr = serveConsoleRequest(h, "/console/assets/app-abc.js", map[string]string{"Accept-Encoding": "gzip"})
+	assert.Equal(t, "gzip", rr.Header().Get("Content-Encoding"))
+	assert.Equal(t, f.files["assets/app-abc.js"], decodedBody(t, rr))
+}
+
+func TestRootHandler_ServeConsoleKeepsSymlinksInside(t *testing.T) {
+	f := newConsoleAssetsFixture(t)
+	h := newConsoleTestHandler(f.consoleDir)
+	secret := filepath.Join(filepath.Dir(f.consoleDir), "secret.txt")
+
+	links := map[string]string{
+		"assets/rel-out.js": filepath.Join("..", "..", "secret.txt"),
+		"assets/abs-out.js": secret,
+		"up":                "..",
+		// Inside the folder, but absolute: refused like any absolute link.
+		"assets/abs-in.js": filepath.Join(f.consoleDir, "assets", "app-abc.js"),
+		// Inside the folder, relative: served.
+		"assets/rel-in.js": "app-abc.js",
+	}
+	for name, target := range links {
+		if err := os.Symlink(target, filepath.Join(f.consoleDir, filepath.FromSlash(name))); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+	}
+
+	for _, target := range []string{
+		"/console/assets/rel-out.js",
+		"/console/assets/abs-out.js",
+		"/console/up/secret.txt",
+		"/console/assets/abs-in.js",
+	} {
+		for _, accept := range []string{"", "gzip"} {
+			t.Run(target+" accept="+accept, func(t *testing.T) {
+				rr := serveConsoleRequest(h, target, map[string]string{"Accept-Encoding": accept})
+				body := string(decodedBody(t, rr))
+				assert.NotContains(t, body, "outside-the-console-dir")
+				if rr.Code == http.StatusOK {
+					assert.Equal(t, string(f.files["index.html"]), body)
+				} else {
+					assert.Equal(t, http.StatusNotFound, rr.Code)
+				}
+			})
+		}
+	}
+
+	rr := serveConsoleRequest(h, "/console/assets/rel-in.js", nil)
+	assert.Equal(t, http.StatusOK, rr.Code)
+	assert.Equal(t, f.files["assets/app-abc.js"], rr.Body.Bytes())
+}
+
+func TestRootHandler_ServeConsoleWithoutFolderServesNothing(t *testing.T) {
+	// The working directory holds a console of its own: an empty consoleDir
+	// must not be read as this one.
+	cwd := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(cwd, "index.html"), []byte("working-directory index"), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(cwd, "assets"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(cwd, "assets", "x.js"), []byte("working-directory asset"), 0o644))
+	t.Chdir(cwd)
+
+	h := newConsoleTestHandler("")
+	for _, target := range []string{"/console/", "/console/index.html", "/console/assets/x.js"} {
+		rr := serveConsoleRequest(h, target, nil)
+		assert.Equal(t, http.StatusNotFound, rr.Code, target)
+		assert.NotContains(t, rr.Body.String(), "working-directory", target)
+	}
 }
