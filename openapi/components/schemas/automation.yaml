@@ -4,16 +4,25 @@ Automation:
   properties:
     id:
       type: string
+      maxLength: 36
+      description: >
+        Chosen at creation. Use letters, digits, `_` and `-`: other characters are accepted at
+        creation and refused at activation.
       example: welcome-series
     workspace_id:
       type: string
       example: ws_1234567890
     name:
       type: string
+      maxLength: 255
       example: Welcome Series
     status:
       type: string
       enum: [draft, live, paused]
+      description: >
+        Changed only by `automations.activate` and `automations.pause`. Create stores `draft` and
+        update keeps the stored status, whatever the request carries; the field must still hold
+        one of these values.
       example: live
     list_id:
       type: string
@@ -50,7 +59,28 @@ AutomationTrigger:
   properties:
     event_kind:
       type: string
-      description: The timeline event kind, such as list.subscribed, custom_event or email.link_clicked.
+      enum:
+        - contact.created
+        - contact.updated
+        - contact.deleted
+        - list.subscribed
+        - list.unsubscribed
+        - list.confirmed
+        - list.resubscribed
+        - list.bounced
+        - list.complained
+        - list.pending
+        - list.removed
+        - segment.joined
+        - segment.left
+        - email.opened
+        - email.clicked
+        - email.bounced
+        - email.complained
+        - email.unsubscribed
+        - email.link_clicked
+        - custom_event
+      description: The timeline event that starts a journey. `list.*` events need `list_id`, `segment.*` events `segment_id`, `custom_event` `custom_event_name`.
       example: list.subscribed
     list_id:
       type: string
@@ -77,8 +107,10 @@ AutomationTrigger:
       description: For email.link_clicked, the template the email was sent with.
     conditions:
       type: object
+      allOf:
+        - $ref: './segment.yaml#/SegmentTreeNode'
       nullable: true
-      description: Conditions on the contact, in the segment condition format.
+      description: Conditions the contact must match for the event to start a journey, in the segment condition format. The `retention` source is refused here.
     frequency:
       type: string
       enum: [once, every_time]
@@ -86,19 +118,37 @@ AutomationTrigger:
 AutomationNode:
   type: object
   description: A step of the automation.
+  required: [id, automation_id, type, config]
   properties:
     id:
       type: string
+      maxLength: 36
       example: ws-email-welcome
     automation_id:
       type: string
+      description: The id of the automation the step belongs to; required on each step sent.
     type:
       type: string
       enum: [trigger, delay, email, branch, filter, add_to_list, remove_from_list, ab_test, webhook, list_status_branch]
     config:
       type: object
       additionalProperties: true
-      description: The step's settings, which depend on its type.
+      description: >
+        The step's settings, which depend on its type: see the `AutomationNodeConfig*` schemas.
+        A trigger step has none. Every config accepts a `description`. The settings are checked
+        when a journey runs the step, not by create, update or activate: a step missing one fails
+        on each contact that reaches it. A caller without the automations write permission reads
+        webhook steps without their `secret`.
+      anyOf:
+        - $ref: '#/AutomationNodeConfigDelay'
+        - $ref: '#/AutomationNodeConfigEmail'
+        - $ref: '#/AutomationNodeConfigBranch'
+        - $ref: '#/AutomationNodeConfigFilter'
+        - $ref: '#/AutomationNodeConfigAddToList'
+        - $ref: '#/AutomationNodeConfigRemoveFromList'
+        - $ref: '#/AutomationNodeConfigListStatusBranch'
+        - $ref: '#/AutomationNodeConfigABTest'
+        - $ref: '#/AutomationNodeConfigWebhook'
     next_node_id:
       type: string
       description: The next step, for steps that do not split.
@@ -305,3 +355,362 @@ NodeStatsResponse:
       description: The statistics of every step of the graph, keyed by node ID.
       additionalProperties:
         $ref: '#/NodeStats'
+
+AutomationNodeConfigDelay:
+  type: object
+  description: '`delay` - waits before the next step.'
+  properties:
+    description:
+      type: string
+    duration:
+      type: integer
+      minimum: 1
+    unit:
+      type: string
+      enum: [minutes, hours, days]
+  required: [duration, unit]
+
+AutomationNodeConfigEmail:
+  type: object
+  description: '`email` - sends a template to the contact. The automation needs a `list_id`.'
+  properties:
+    description:
+      type: string
+    template_id:
+      type: string
+    integration_id:
+      type: string
+      description: The email provider integration to send with. Without it, the workspace's marketing provider.
+    subject_override:
+      type: string
+    from_override:
+      type: string
+  required: [template_id]
+
+AutomationNodeConfigBranch:
+  type: object
+  description: '`branch` - sends the contact down the first path whose conditions match, or the default path.'
+  properties:
+    description:
+      type: string
+    paths:
+      type: array
+      items:
+        type: object
+        properties:
+          id:
+            type: string
+          name:
+            type: string
+          conditions:
+            $ref: './segment.yaml#/SegmentTreeNode'
+          next_node_id:
+            type: string
+    default_path_id:
+      type: string
+
+AutomationNodeConfigFilter:
+  type: object
+  description: '`filter` - continues when the contact matches the conditions, and goes to `exit_node_id` (or ends the journey when empty) otherwise.'
+  properties:
+    description:
+      type: string
+    conditions:
+      $ref: './segment.yaml#/SegmentTreeNode'
+    continue_node_id:
+      type: string
+    exit_node_id:
+      type: string
+
+AutomationNodeConfigAddToList:
+  type: object
+  description: '`add_to_list` - subscribes the contact to a list.'
+  properties:
+    description:
+      type: string
+    list_id:
+      type: string
+    status:
+      type: string
+      enum: [active, pending]
+    metadata:
+      type: object
+      additionalProperties: true
+  required: [list_id, status]
+
+AutomationNodeConfigRemoveFromList:
+  type: object
+  description: >
+    `remove_from_list` - takes the contact off a list without unsubscribing them: the membership is
+    removed and keeps its status, so the contact is not counted as unsubscribed.
+  properties:
+    description:
+      type: string
+    list_id:
+      type: string
+  required: [list_id]
+
+AutomationNodeConfigListStatusBranch:
+  type: object
+  description: '`list_status_branch` - goes one way or another by the contact''s status on a list.'
+  properties:
+    description:
+      type: string
+    list_id:
+      type: string
+    not_in_list_node_id:
+      type: string
+      description: Next step when the contact is not on the list.
+    active_node_id:
+      type: string
+      description: Next step when the status is `active`.
+    non_active_node_id:
+      type: string
+      description: Next step for any other status.
+  required: [list_id]
+
+AutomationNodeConfigABTest:
+  type: object
+  description: '`ab_test` - sends each contact down one variant at random, by weight.'
+  properties:
+    description:
+      type: string
+    variants:
+      type: array
+      minItems: 2
+      description: At least two variants, whose weights sum to 100.
+      items:
+        type: object
+        properties:
+          id:
+            type: string
+            example: A
+          name:
+            type: string
+            example: Control
+          weight:
+            type: integer
+            minimum: 1
+            maximum: 100
+          next_node_id:
+            type: string
+        required: [id, name, weight, next_node_id]
+  required: [variants]
+
+AutomationNodeConfigWebhook:
+  type: object
+  description: '`webhook` - posts the contact to a URL. An address on a private network is refused, unless the server sets `WEBHOOK_DELIVERY_ALLOW_PRIVATE_HOSTS`.'
+  properties:
+    description:
+      type: string
+    url:
+      type: string
+      format: uri
+    secret:
+      type: string
+      description: 'Sent as `Authorization: Bearer <secret>`. Left out for a caller without the automations write permission.'
+  required: [url]
+
+CreateAutomationRequest:
+  type: object
+  description: >
+    The automation is created as a `draft`. `status` must still hold `draft`, `live` or `paused`
+    (an empty one is refused), and is then ignored. A trigger on a list event
+    (`list.*`) needs its `list_id`, one on a segment event (`segment.*`) its `segment_id`. When
+    `nodes` is not empty, `root_node_id` names one of them.
+  properties:
+    workspace_id:
+      type: string
+      example: ws_1234567890
+    automation:
+      $ref: '#/Automation'
+  required: [workspace_id, automation]
+  example:
+    workspace_id: ws_1234567890
+    automation:
+      id: twenty-vip
+      name: Twenty · VIP list
+      status: draft
+      list_id: vip
+      trigger:
+        event_kind: segment.joined
+        segment_id: vip_customers
+        frequency: every_time
+      root_node_id: trigger
+      nodes:
+        - id: trigger
+          automation_id: twenty-vip
+          type: trigger
+          config: {}
+          next_node_id: add
+          position: { x: 0, y: 0 }
+        - id: add
+          automation_id: twenty-vip
+          type: add_to_list
+          config:
+            list_id: vip
+            status: active
+          position: { x: 0, y: 150 }
+
+UpdateAutomationRequest:
+  type: object
+  description: >
+    Replaces the automation with `automation`, matched by its `id`. Three omissions keep what is
+    stored rather than clearing it: no `nodes` key (or `null`) keeps the steps and the root step,
+    and no `exit_on_reply` or `list_id` key (or `null`) keeps those values. An empty `nodes` array
+    removes every step. `status` is kept as stored. Updating a live automation installs its new
+    trigger at once.
+  properties:
+    workspace_id:
+      type: string
+      example: ws_1234567890
+    automation:
+      $ref: '#/Automation'
+  required: [workspace_id, automation]
+
+AutomationIDRequest:
+  type: object
+  properties:
+    workspace_id:
+      type: string
+      example: ws_1234567890
+    automation_id:
+      type: string
+      example: welcome-series
+  required: [workspace_id, automation_id]
+
+AutomationResponse:
+  type: object
+  properties:
+    automation:
+      $ref: '#/Automation'
+
+AutomationDeletedListErrorResponse:
+  type: object
+  description: >
+    Returned with a 400 when the automation would be live on a list that was deleted or does not
+    exist. Change its list, or the steps that use it, first.
+  properties:
+    error:
+      type: string
+    lists:
+      type: array
+      items:
+        type: object
+        properties:
+          id:
+            type: string
+          name:
+            type: string
+          missing:
+            type: boolean
+            description: True when no list has this id, rather than a deleted one.
+  required: [error, lists]
+
+AutomationUpdateFailureResponse:
+  type: object
+  description: >
+    An update of a live automation that failed once stored. `paused` - the automation was paused
+    to undo it (`lists` then names the deleted lists that kept the previous version from going
+    back live). `running_previous_trigger` - the undo failed and the previous trigger still runs.
+  properties:
+    error:
+      type: string
+    paused:
+      type: boolean
+    lists:
+      type: array
+      items:
+        type: object
+        properties:
+          id:
+            type: string
+          name:
+            type: string
+          missing:
+            type: boolean
+    running_previous_trigger:
+      type: boolean
+  required: [error]
+
+ContactAutomation:
+  type: object
+  description: A contact's journey in an automation.
+  properties:
+    id:
+      type: string
+    automation_id:
+      type: string
+    contact_email:
+      type: string
+    current_node_id:
+      type: string
+      description: The step the journey is on.
+    status:
+      type: string
+      enum: [active, completed, exited, failed]
+    exit_reason:
+      type: string
+      description: Why the journey exited, such as `filter_rejected` or `unsubscribed`.
+    entered_at:
+      type: string
+      format: date-time
+    scheduled_at:
+      type: string
+      format: date-time
+      description: When the journey runs its next step.
+    context:
+      type: object
+      additionalProperties: true
+    retry_count:
+      type: integer
+    last_error:
+      type: string
+    last_retry_at:
+      type: string
+      format: date-time
+    max_retries:
+      type: integer
+
+NodeExecution:
+  type: object
+  description: One step a journey ran.
+  properties:
+    id:
+      type: string
+    contact_automation_id:
+      type: string
+    automation_id:
+      type: string
+    node_id:
+      type: string
+    node_type:
+      type: string
+      enum: [trigger, delay, email, branch, filter, add_to_list, remove_from_list, ab_test, webhook, list_status_branch]
+    action:
+      type: string
+      enum: [entered, processing, completed, failed, skipped]
+    entered_at:
+      type: string
+      format: date-time
+    completed_at:
+      type: string
+      format: date-time
+    duration_ms:
+      type: integer
+      format: int64
+    output:
+      type: object
+      additionalProperties: true
+    error:
+      type: string
+
+NodeExecutionsResponse:
+  type: object
+  properties:
+    contact_automation:
+      $ref: '#/ContactAutomation'
+    node_executions:
+      type: array
+      items:
+        $ref: '#/NodeExecution'

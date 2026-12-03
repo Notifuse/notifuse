@@ -1,0 +1,204 @@
+List:
+  type: object
+  description: A mailing list. Contacts subscribe to it, broadcasts send to it, and automations can add contacts to it or remove them.
+  properties:
+    id:
+      type: string
+      description: The list's identifier, chosen at creation and never changed.
+      example: newsletter
+    name:
+      type: string
+      example: Newsletter
+    is_double_optin:
+      type: boolean
+      description: Whether a new subscriber stays `pending` until they confirm through the double opt-in email.
+    is_public:
+      type: boolean
+      description: Whether the list is offered on the public subscription pages and accepts sign-ups from the public `/subscribe` endpoint. A private list is filled by API, import, automations or the console only.
+    description:
+      type: string
+      description: Shown on the public subscription pages when the list is public.
+    double_optin_template:
+      $ref: '#/TemplateReference'
+    created_at:
+      type: string
+      format: date-time
+    updated_at:
+      type: string
+      format: date-time
+    active_count:
+      type: integer
+      description: Number of active subscribers. Present only in `lists.list` called with `with_counts=true`.
+      example: 1204
+
+TemplateReference:
+  type: object
+  description: The template of the double opt-in confirmation email, required when `is_double_optin` is true.
+  properties:
+    id:
+      type: string
+      example: confirm-subscription
+    version:
+      type: integer
+      format: int64
+      minimum: 0
+      description: Stored with the list. The confirmation email is sent with the template's current version.
+      example: 0
+  required:
+    - id
+
+ListStats:
+  type: object
+  description: Subscription counts of the list by status. Contacts removed from the list are not counted.
+  properties:
+    total_active:
+      type: integer
+    total_pending:
+      type: integer
+    total_unsubscribed:
+      type: integer
+    total_bounced:
+      type: integer
+    total_complained:
+      type: integer
+
+CreateListRequest:
+  type: object
+  properties:
+    workspace_id:
+      type: string
+      example: ws_1234567890
+    id:
+      type: string
+      pattern: '^[a-zA-Z0-9]+$'
+      maxLength: 32
+      description: Letters and digits only. An id stays taken after its list is deleted.
+      example: newsletter
+    name:
+      type: string
+      maxLength: 255
+      example: Newsletter
+    is_double_optin:
+      type: boolean
+      default: false
+    is_public:
+      type: boolean
+      default: false
+    description:
+      type: string
+    double_optin_template:
+      $ref: '#/TemplateReference'
+  required:
+    - workspace_id
+    - id
+    - name
+
+UpdateListRequest:
+  type: object
+  description: >
+    Replaces the list's settings: every field is written, so send the ones you keep as well as the
+    ones you change. `is_double_optin` and `is_public` are required, and a `null` counts as absent,
+    so that a client which leaves them out cannot turn confirmed opt-in or public sign-ups off by
+    accident. An absent `description` or `double_optin_template` is cleared.
+  properties:
+    workspace_id:
+      type: string
+      example: ws_1234567890
+    id:
+      type: string
+      pattern: '^[a-zA-Z0-9]+$'
+      maxLength: 32
+      example: newsletter
+    name:
+      type: string
+      maxLength: 255
+      example: Newsletter
+    is_double_optin:
+      type: boolean
+    is_public:
+      type: boolean
+    description:
+      type: string
+    double_optin_template:
+      $ref: '#/TemplateReference'
+  required:
+    - workspace_id
+    - id
+    - name
+    - is_double_optin
+    - is_public
+
+DeleteListRequest:
+  type: object
+  properties:
+    workspace_id:
+      type: string
+      example: ws_1234567890
+    id:
+      type: string
+      example: newsletter
+  required:
+    - workspace_id
+    - id
+
+ListResponse:
+  type: object
+  properties:
+    list:
+      $ref: '#/List'
+
+ListListsResponse:
+  type: object
+  properties:
+    lists:
+      type: array
+      items:
+        $ref: '#/List'
+
+ListStatsResponse:
+  type: object
+  properties:
+    list_id:
+      type: string
+      example: newsletter
+    stats:
+      $ref: '#/ListStats'
+
+ListIdErrorResponse:
+  type: object
+  description: Returned with a 400 when the id of a new list is taken. `code` tells the two cases apart.
+  properties:
+    error:
+      type: string
+    code:
+      type: string
+      enum: [list_id_exists, list_id_deleted]
+      description: '`list_id_exists` - a list has this id. `list_id_deleted` - a deleted list had it, and an id is never reused.'
+  required:
+    - error
+    - code
+
+ListInUseErrorResponse:
+  type: object
+  description: >
+    Returned with a 409 when live automations use the list. Pause them or change their list first.
+    `automations` names them only for a caller who may read automations; anyone else gets an empty
+    array and the count.
+  properties:
+    error:
+      type: string
+    automations:
+      type: array
+      items:
+        type: object
+        properties:
+          id:
+            type: string
+          name:
+            type: string
+    automations_count:
+      type: integer
+  required:
+    - error
+    - automations
+    - automations_count

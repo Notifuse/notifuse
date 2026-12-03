@@ -1,0 +1,557 @@
+Segment:
+  type: object
+  description: >
+    A segment: the contacts that match its condition tree. Notifuse computes the membership in the
+    background after each creation, update or rebuild, keeps it current as contacts change, and
+    computes it again each day at 5 AM in the segment's time zone when the tree has relative dates
+    (`recompute_after`).
+  properties:
+    id:
+      type: string
+      example: active_buyers
+    name:
+      type: string
+      example: Active buyers
+    color:
+      type: string
+      description: The color the console shows the segment in.
+      example: blue
+    tree:
+      $ref: '#/SegmentTreeNode'
+    timezone:
+      type: string
+      description: The IANA time zone that relative dates in the tree are read in.
+      example: Europe/Paris
+    version:
+      type: integer
+      format: int64
+      description: Starts at 1 and goes up by one at each update.
+    status:
+      type: string
+      enum: [active, deleted, building]
+      description: '`building` - the membership is being computed, after a creation, an update or a rebuild. `active` - computed. `deleted` - deleted: `segments.list` leaves it out.'
+    generated_sql:
+      type: string
+      description: The query the tree compiles to.
+    generated_args:
+      type: array
+      items: {}
+      description: The arguments of `generated_sql`, in order.
+    recompute_after:
+      type: string
+      format: date-time
+      description: The next daily computation, for a tree with relative dates such as `in_the_last_days`.
+    db_created_at:
+      type: string
+      format: date-time
+    db_updated_at:
+      type: string
+      format: date-time
+    users_count:
+      type: integer
+      description: The number of contacts in the segment. Filled by `segments.list` with `with_count=true` and by `segments.get`.
+    last_error:
+      $ref: '#/SegmentLastError'
+    last_error_at:
+      type: string
+      format: date-time
+
+SegmentLastError:
+  type: object
+  description: >
+    The last failure of the segment's computation, until a computation succeeds. The membership may
+    be incomplete while it is set. A caller without the contacts read permission gets it without
+    `email`, `value` and `cause`.
+  properties:
+    kind:
+      type: string
+      enum: [value_conversion, other]
+      description: '`value_conversion` - a contact value the query could not convert to the type the condition compares it as.'
+    column:
+      type: string
+      example: custom_json_1
+    path:
+      type: array
+      items:
+        type: string
+      example: [renewed_at]
+    type:
+      type: string
+      description: The type the value was converted to, such as `date` or `number`.
+    email:
+      type: string
+      description: The contact holding the value.
+    value:
+      type: string
+      description: The value, cut after 120 characters.
+    cause:
+      type: string
+    source:
+      type: string
+      enum: [build, contact_queue]
+      description: The computation that failed. `build` - a full computation. `contact_queue` - the update of contacts that changed.
+
+SegmentValueErrorResponse:
+  type: object
+  description: >
+    Returned with a 422 when the segment's query met a contact value it cannot convert, such as
+    text in a custom JSON field the tree compares as a date. Retrying does not help: fix the value
+    or the condition.
+  properties:
+    error:
+      type: string
+    value_error:
+      type: object
+      properties:
+        column:
+          type: string
+          example: custom_json_1
+        path:
+          type: array
+          items:
+            type: string
+        type:
+          type: string
+          example: date
+        email:
+          type: string
+          description: The contact holding the value. Empty when unknown.
+        value:
+          type: string
+  required:
+    - error
+    - value_error
+
+SegmentTreeNode:
+  type: object
+  description: >
+    A node of a condition tree: a `branch` that combines other nodes with `and` or `or`, or a `leaf`
+    that holds one condition. Set the object that matches `kind`.
+  properties:
+    kind:
+      type: string
+      enum: [branch, leaf]
+    branch:
+      $ref: '#/SegmentTreeBranch'
+    leaf:
+      $ref: '#/SegmentTreeLeaf'
+  required:
+    - kind
+  example:
+    kind: branch
+    branch:
+      operator: and
+      leaves:
+        - kind: leaf
+          leaf:
+            source: contacts
+            contact:
+              filters:
+                - field_name: country
+                  field_type: string
+                  operator: equals
+                  string_values: [FR]
+        - kind: leaf
+          leaf:
+            source: contact_lists
+            contact_list:
+              operator: not_in
+              list_id: newsletter
+
+SegmentTreeBranch:
+  type: object
+  properties:
+    operator:
+      type: string
+      enum: [and, or]
+    leaves:
+      type: array
+      minItems: 1
+      items:
+        $ref: '#/SegmentTreeNode'
+  required:
+    - operator
+    - leaves
+
+SegmentTreeLeaf:
+  type: object
+  description: One condition. Set the object that matches `source`.
+  properties:
+    source:
+      type: string
+      enum: [contacts, contact_lists, contact_timeline, custom_events_goals, retention]
+      description: >
+        `contacts` - the contact's fields (`contact`). `contact_lists` - list membership
+        (`contact_list`). `contact_timeline` - events on the contact's timeline (`contact_timeline`).
+        `custom_events_goals` - goals of custom events (`custom_events_goal`). `retention` - contacts
+        the inactive-contact data retention will delete soon (`retention`).
+    contact:
+      type: object
+      properties:
+        filters:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/SegmentDimensionFilter'
+      required:
+        - filters
+    contact_list:
+      $ref: '#/SegmentContactListCondition'
+    contact_timeline:
+      $ref: '#/SegmentContactTimelineCondition'
+    custom_events_goal:
+      $ref: '#/SegmentCustomEventsGoalCondition'
+    retention:
+      $ref: '#/SegmentRetentionCondition'
+  required:
+    - source
+
+SegmentDimensionFilter:
+  type: object
+  description: >
+    A comparison on one field. `field_name` is a contact field: email, external_id, timezone,
+    language, first_name, last_name, phone, address_line_1, address_line_2, country, postcode,
+    state, job_title, custom_string_1 to 5, the tracking consent fields, custom_number_1 to 5,
+    created_at, updated_at, custom_datetime_1 to 5, or custom_json_1 to 5. In a timeline or goal
+    condition, it is a field of the event.
+  properties:
+    field_name:
+      type: string
+      example: country
+    field_type:
+      type: string
+      enum: [string, number, time, json]
+    operator:
+      type: string
+      enum:
+        - after_date
+        - before_date
+        - contains
+        - equals
+        - gt
+        - gte
+        - in_array
+        - in_date_range
+        - in_the_last_days
+        - is_not_set
+        - is_set
+        - lt
+        - lte
+        - not_contains
+        - not_equals
+        - not_in_date_range
+        - not_in_the_last_days
+    string_values:
+      type: array
+      items:
+        type: string
+      description: The values compared, for string and time fields (dates in RFC 3339), and the number of days for `in_the_last_days`.
+    number_values:
+      type: array
+      items:
+        type: number
+    json_path:
+      type: array
+      items:
+        type: string
+      description: For custom_json_1 to 5 only, the keys leading to the value inside the JSON.
+      example: [plan, renewed_at]
+  required:
+    - field_name
+    - field_type
+    - operator
+
+SegmentContactListCondition:
+  type: object
+  properties:
+    operator:
+      type: string
+      enum: [in, not_in]
+    list_id:
+      type: string
+      example: newsletter
+    status:
+      type: string
+      enum: [active, pending, unsubscribed, bounced, complained]
+      description: Only memberships in this status. Without it, any status.
+  required:
+    - operator
+    - list_id
+
+SegmentContactTimelineCondition:
+  type: object
+  description: Counts the contact's timeline events of one kind, such as `email.opened`, `email.clicked` or `list.subscribed`.
+  properties:
+    kind:
+      type: string
+      example: email.opened
+    count_operator:
+      type: string
+      enum: [at_least, at_most, exactly]
+    count_value:
+      type: integer
+      minimum: 0
+    template_id:
+      type: string
+      description: Email events only, the template the email was sent with.
+    broadcast_id:
+      type: string
+      description: Email events only, the broadcast that sent the email.
+    link_url:
+      type: string
+      description: For `email.clicked` only, text the clicked URL contains.
+    timeframe_operator:
+      type: string
+      enum: [anytime, in_date_range, before_date, after_date, in_the_last_days]
+    timeframe_values:
+      type: array
+      items:
+        type: string
+      description: The dates (RFC 3339), or the number of days, that `timeframe_operator` uses.
+    filters:
+      type: array
+      items:
+        $ref: '#/SegmentDimensionFilter'
+  required:
+    - kind
+    - count_operator
+    - count_value
+
+SegmentCustomEventsGoalCondition:
+  type: object
+  description: Aggregates the values of the contact's custom events that carry a goal, such as the sum of their purchases.
+  properties:
+    goal_type:
+      type: string
+      enum: [purchase, subscription, lead, signup, booking, trial, other, '*']
+      description: '`*` for any goal type.'
+    goal_name:
+      type: string
+    event_name:
+      type: string
+      example: shopify.order
+    aggregate_operator:
+      type: string
+      enum: [sum, count, avg, min, max]
+    operator:
+      type: string
+      enum: [gte, lte, eq, between]
+    value:
+      type: number
+    value_2:
+      type: number
+      description: The upper bound, required with `between`.
+    timeframe_operator:
+      type: string
+      enum: [anytime, in_the_last_days, in_date_range, before_date, after_date]
+    timeframe_values:
+      type: array
+      items:
+        type: string
+      description: Required unless `timeframe_operator` is `anytime`.
+    negate:
+      type: boolean
+      description: Match the contacts the condition does not match.
+    filters:
+      type: array
+      items:
+        $ref: '#/SegmentDimensionFilter'
+  required:
+    - goal_type
+    - aggregate_operator
+    - operator
+    - value
+    - timeframe_operator
+
+SegmentRetentionCondition:
+  type: object
+  description: The contacts the inactive-contact data retention will delete within `days`, by the policy in force when the segment is computed.
+  properties:
+    operator:
+      type: string
+      enum: [expires_within_days]
+    days:
+      type: integer
+      minimum: 1
+      maximum: 365
+  required:
+    - operator
+    - days
+
+CreateSegmentRequest:
+  type: object
+  properties:
+    workspace_id:
+      type: string
+      example: ws_1234567890
+    id:
+      type: string
+      pattern: '^[a-z0-9_]+$'
+      maxLength: 32
+      description: Lowercase letters, digits and underscores.
+      example: active_buyers
+    name:
+      type: string
+      maxLength: 255
+      example: Active buyers
+    color:
+      type: string
+      maxLength: 50
+      example: blue
+    timezone:
+      type: string
+      maxLength: 100
+      example: Europe/Paris
+    tree:
+      $ref: '#/SegmentTreeNode'
+  required:
+    - workspace_id
+    - id
+    - name
+    - color
+    - timezone
+    - tree
+
+UpdateSegmentRequest:
+  type: object
+  description: Replaces the segment's settings; every field is required. Each update raises `version` and computes the membership again, even when the tree is unchanged.
+  properties:
+    workspace_id:
+      type: string
+      example: ws_1234567890
+    id:
+      type: string
+      pattern: '^[a-z0-9_]+$'
+      maxLength: 32
+      example: active_buyers
+    name:
+      type: string
+      maxLength: 255
+    color:
+      type: string
+      maxLength: 50
+    timezone:
+      type: string
+      maxLength: 100
+    tree:
+      $ref: '#/SegmentTreeNode'
+  required:
+    - workspace_id
+    - id
+    - name
+    - color
+    - timezone
+    - tree
+
+DeleteSegmentRequest:
+  type: object
+  properties:
+    workspace_id:
+      type: string
+      example: ws_1234567890
+    id:
+      type: string
+      pattern: '^[a-z0-9_]+$'
+      maxLength: 32
+      example: active_buyers
+  required:
+    - workspace_id
+    - id
+
+RebuildSegmentRequest:
+  type: object
+  properties:
+    workspace_id:
+      type: string
+      example: ws_1234567890
+    segment_id:
+      type: string
+      example: active_buyers
+  required:
+    - workspace_id
+    - segment_id
+
+PreviewSegmentRequest:
+  type: object
+  properties:
+    workspace_id:
+      type: string
+      example: ws_1234567890
+    tree:
+      $ref: '#/SegmentTreeNode'
+    limit:
+      type: integer
+      description: Echoed in the response. Absent or 0 gives 10; a negative value or one above 100 gives 20.
+      example: 10
+  required:
+    - workspace_id
+    - tree
+
+PreviewSegmentResponse:
+  type: object
+  properties:
+    emails:
+      type: array
+      items:
+        type: string
+      description: 'Always empty: the preview counts the contacts and does not list them. Read a saved segment''s contacts with `segments.contacts`.'
+    total_count:
+      type: integer
+      description: Every contact matching the tree.
+    limit:
+      type: integer
+    generated_sql:
+      type: string
+    sql_args:
+      type: array
+      items: {}
+
+SegmentResponse:
+  type: object
+  properties:
+    segment:
+      $ref: '#/Segment'
+
+ListSegmentsResponse:
+  type: object
+  properties:
+    segments:
+      type: array
+      items:
+        $ref: '#/Segment'
+
+SegmentContactsResponse:
+  type: object
+  description: '`emails` without `expand`, `contacts` with `expand=contact`.'
+  properties:
+    emails:
+      type: array
+      nullable: true
+      description: '`null` when the page is empty.'
+      items:
+        type: string
+    contacts:
+      type: array
+      items:
+        type: object
+        properties:
+          contact:
+            $ref: './contact.yaml#/Contact'
+          matched_at:
+            type: string
+            format: date-time
+            description: When the contact entered the segment.
+    limit:
+      type: integer
+    offset:
+      type: integer
+
+RebuildSegmentResponse:
+  type: object
+  properties:
+    success:
+      type: boolean
+      example: true
+    message:
+      type: string
+      example: Segment rebuild has been queued

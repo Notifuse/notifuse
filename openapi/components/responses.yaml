@@ -1,0 +1,95 @@
+# Responses shared by the list, segment, automation and contact-list endpoints.
+
+BadRequest:
+  description: The request is invalid; `error` says which field and why
+  content:
+    application/json:
+      schema:
+        $ref: './schemas/common.yaml#/ErrorResponse'
+      example:
+        error: workspace_id is required
+
+Unauthorized:
+  description: Missing, invalid or revoked authentication
+  content:
+    application/json:
+      schema:
+        $ref: './schemas/common.yaml#/ErrorResponse'
+      example:
+        error: API key has been revoked
+
+Forbidden:
+  description: >
+    The user or API key lacks the permission the endpoint requires (the body then names the
+    resource and the access level), or does not belong to the workspace.
+  content:
+    application/json:
+      schema:
+        anyOf:
+          - $ref: './schemas/common.yaml#/PermissionErrorResponse'
+          - $ref: './schemas/common.yaml#/ErrorResponse'
+      examples:
+        permission:
+          value:
+            error: 'Insufficient permissions: write access to lists required'
+            resource: lists
+            permission: write
+        notAMember:
+          value:
+            error: You do not have access to this workspace
+
+ServerError:
+  description: Internal server error
+  content:
+    application/json:
+      schema:
+        $ref: './schemas/common.yaml#/ErrorResponse'
+
+Success:
+  description: Done
+  content:
+    application/json:
+      schema:
+        type: object
+        properties:
+          success:
+            type: boolean
+            example: true
+        required:
+          - success
+
+SegmentNotFound:
+  description: The segment does not exist
+  content:
+    application/json:
+      schema:
+        $ref: './schemas/common.yaml#/ErrorResponse'
+      example:
+        error: Segment not found
+
+SegmentValueError:
+  description: The query met a contact value it cannot convert
+  content:
+    application/json:
+      schema:
+        $ref: './schemas/segment.yaml#/SegmentValueErrorResponse'
+
+AutomationNotFound:
+  description: The automation does not exist or was deleted
+  content:
+    application/json:
+      schema:
+        $ref: './schemas/common.yaml#/ErrorResponse'
+      example:
+        error: Automation not found
+
+ForbiddenPermission:
+  description: The user or API key lacks the permission the endpoint requires
+  content:
+    application/json:
+      schema:
+        $ref: './schemas/common.yaml#/PermissionErrorResponse'
+      example:
+        error: 'Insufficient permissions: write access to automations required'
+        resource: automations
+        permission: write
