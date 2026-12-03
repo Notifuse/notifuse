@@ -293,10 +293,10 @@ SegmentContactTimelineCondition:
       minimum: 0
     template_id:
       type: string
-      description: Email events only, the template the email was sent with.
+      description: For `email.sent`, `email.opened`, `email.clicked`, `email.bounced`, `email.complained` and `email.unsubscribed` only, the template the email was sent with.
     broadcast_id:
       type: string
-      description: Email events only, the broadcast that sent the email.
+      description: For the same kinds as `template_id` only, the broadcast that sent the email.
     link_url:
       type: string
       description: For `email.clicked` only, text the clicked URL contains.
@@ -504,6 +504,8 @@ PreviewSegmentResponse:
       type: string
     sql_args:
       type: array
+      nullable: true
+      description: '`null` when the query takes no argument.'
       items: {}
 
 SegmentResponse:

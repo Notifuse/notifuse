@@ -2,6 +2,9 @@ package http
 
 import (
 	"encoding/json"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"regexp"
 	"sort"
@@ -77,4 +80,78 @@ func TestOpenAPIDocumentsEveryRouteOfTheseHandlers(t *testing.T) {
 	}
 	sort.Strings(unserved)
 	require.Empty(t, unserved, "openapi.json publishes routes these handlers do not serve")
+}
+
+var muxHandlerPattern = regexp.MustCompile(`\.Handle(?:Func)?\(\s*"(/api/[^"]+)"[^\n]*HandlerFunc\(h\.(\w+)\)`)
+
+// handlerMethods reads, for each method of the handler type in file, the
+// http.Method* constants its body refers to: the method its guard accepts.
+func handlerMethods(t *testing.T, file string) map[string][]string {
+	t.Helper()
+	parsed, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+	require.NoError(t, err)
+	methods := map[string][]string{}
+	for _, decl := range parsed.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Recv == nil || fn.Body == nil {
+			continue
+		}
+		seen := map[string]bool{}
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "http" && strings.HasPrefix(sel.Sel.Name, "Method") {
+				name := strings.ToLower(strings.TrimPrefix(sel.Sel.Name, "Method"))
+				if !seen[name] {
+					seen[name] = true
+					methods[fn.Name.Name] = append(methods[fn.Name.Name], name)
+				}
+			}
+			return true
+		})
+	}
+	return methods
+}
+
+// TestOpenAPIDocumentsTheMethodEachHandlerAccepts reads the method each route's
+// handler checks for in its source, and requires the bundle to publish that
+// method and no other on the path: the server answers any other one with 405,
+// so a client generated from a wrong method fails on every call.
+func TestOpenAPIDocumentsTheMethodEachHandlerAccepts(t *testing.T) {
+	raw, err := os.ReadFile("../../openapi.json")
+	require.NoError(t, err, "cannot read the generated OpenAPI bundle; run `make openapi-bundle`")
+
+	var spec struct {
+		Paths map[string]map[string]json.RawMessage `json:"paths"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &spec))
+
+	for _, file := range documentedHandlerFiles {
+		t.Run(file, func(t *testing.T) {
+			source, err := os.ReadFile(file)
+			require.NoError(t, err)
+			methods := handlerMethods(t, file)
+
+			routes := muxHandlerPattern.FindAllStringSubmatch(string(source), -1)
+			require.Len(t, routes, len(muxRoutePattern.FindAllStringSubmatch(string(source), -1)),
+				"%s registers a route whose handler this test cannot name; it would go unchecked", file)
+
+			for _, route := range routes {
+				path, handler := route[1], route[2]
+				accepted := methods[handler]
+				require.Lenf(t, accepted, 1, "%s: handler %s should check exactly one HTTP method, found %v", path, handler, accepted)
+
+				var published []string
+				for key := range spec.Paths[path] {
+					switch key {
+					case "get", "post", "put", "patch", "delete", "head", "options", "trace":
+						published = append(published, key)
+					}
+				}
+				require.Equalf(t, accepted, published, "%s: the handler accepts %s, but openapi.json publishes %v", path, strings.ToUpper(accepted[0]), published)
+			}
+		})
+	}
 }

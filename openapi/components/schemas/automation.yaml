@@ -1,13 +1,14 @@
 Automation:
   type: object
   description: An automation, its trigger and the steps of its graph.
+  required: [id, name, status, trigger]
   properties:
     id:
       type: string
       maxLength: 36
       description: >
-        Chosen at creation. Use letters, digits, `_` and `-`: other characters are accepted at
-        creation and refused at activation.
+        Chosen at creation. Use letters, digits, `_` and `-`, with at least one character that is
+        not `-`: other ids are accepted at creation and refused at activation.
       example: welcome-series
     workspace_id:
       type: string
@@ -26,11 +27,13 @@ Automation:
       example: live
     list_id:
       type: string
-      description: The list the automation sends to; empty when it has none.
+      nullable: true
+      description: The list the automation sends to; empty when it has none. In an update, an absent or `null` value keeps the stored one.
       example: newsletter
     exit_on_reply:
       type: boolean
-      description: Whether a reply from the contact ends their journey.
+      nullable: true
+      description: Whether a reply from the contact ends their journey. In an update, an absent or `null` value keeps the stored one.
     trigger:
       $ref: '#/AutomationTrigger'
     trigger_sql:
@@ -42,6 +45,8 @@ Automation:
       example: ws-trigger
     nodes:
       type: array
+      nullable: true
+      description: '`null` when the automation has no step. In an update, an absent or `null` value keeps the stored steps, and `[]` removes them.'
       items:
         $ref: '#/AutomationNode'
     stats:
@@ -56,6 +61,7 @@ Automation:
 AutomationTrigger:
   type: object
   description: The contact timeline event that starts a journey.
+  required: [event_kind, frequency]
   properties:
     event_kind:
       type: string
@@ -95,16 +101,24 @@ AutomationTrigger:
       type: array
       items:
         type: string
-      description: For contact.updated, the fields whose change starts a journey.
+      description: >
+        For contact.updated, the fields whose change starts a journey: external_id, timezone,
+        language, first_name, last_name, phone, address_line_1, address_line_2, country, postcode,
+        state, custom_string_1 to 5, custom_number_1 to 5, custom_datetime_1 to 5, custom_json_1 to
+        5, tracking_opens_consent or tracking_clicks_consent. Another field is refused at
+        activation.
     link_url:
       type: string
-      description: For email.link_clicked, text the clicked URL contains.
+      maxLength: 2048
+      description: For email.link_clicked only, text the clicked URL contains. No leading or trailing space.
     broadcast_id:
       type: string
-      description: For email.link_clicked, the broadcast that sent the email.
+      maxLength: 64
+      description: For email.link_clicked only, the broadcast that sent the email. No leading or trailing space.
     template_id:
       type: string
-      description: For email.link_clicked, the template the email was sent with.
+      maxLength: 64
+      description: For email.link_clicked only, the template the email was sent with. No leading or trailing space.
     conditions:
       type: object
       allOf:
@@ -135,10 +149,12 @@ AutomationNode:
       additionalProperties: true
       description: >
         The step's settings, which depend on its type: see the `AutomationNodeConfig*` schemas.
-        A trigger step has none. Every config accepts a `description`. The settings are checked
-        when a journey runs the step, not by create, update or activate: a step missing one fails
-        on each contact that reaches it. A caller without the automations write permission reads
-        webhook steps without their `secret`.
+        A trigger step has none. Every config accepts a `description`. Most settings are checked
+        only when a journey runs the step, so a step missing one fails on each contact that
+        reaches it. Create and update refuse an `add_to_list` status other than `active` or
+        `pending` and a webhook URL on a private network; activation refuses a list, named by an
+        `add_to_list` step, that does not exist or was deleted. A caller without the automations
+        write permission reads webhook steps without their `secret`.
       anyOf:
         - $ref: '#/AutomationNodeConfigDelay'
         - $ref: '#/AutomationNodeConfigEmail'
@@ -383,8 +399,10 @@ AutomationNodeConfigEmail:
       description: The email provider integration to send with. Without it, the workspace's marketing provider.
     subject_override:
       type: string
+      description: Stored with the step, not used when sending; the template's subject is sent.
     from_override:
       type: string
+      description: Stored with the step, not used when sending; the template's sender is used.
   required: [template_id]
 
 AutomationNodeConfigBranch:
@@ -436,6 +454,7 @@ AutomationNodeConfigAddToList:
     metadata:
       type: object
       additionalProperties: true
+      description: Stored with the step, not written to the membership.
   required: [list_id, status]
 
 AutomationNodeConfigRemoveFromList:
@@ -452,7 +471,7 @@ AutomationNodeConfigRemoveFromList:
 
 AutomationNodeConfigListStatusBranch:
   type: object
-  description: '`list_status_branch` - goes one way or another by the contact''s status on a list.'
+  description: '`list_status_branch` - goes one way or another by the contact''s status on a list. At least one of the three next steps is set.'
   properties:
     description:
       type: string
@@ -471,7 +490,7 @@ AutomationNodeConfigListStatusBranch:
 
 AutomationNodeConfigABTest:
   type: object
-  description: '`ab_test` - sends each contact down one variant at random, by weight.'
+  description: '`ab_test` - sends each contact down one variant, by weight. The choice is a hash of the email and the step id, so a contact who comes back takes the same variant.'
   properties:
     description:
       type: string
@@ -651,7 +670,7 @@ ContactAutomation:
       enum: [active, completed, exited, failed]
     exit_reason:
       type: string
-      description: Why the journey exited, such as `filter_rejected` or `unsubscribed`.
+      description: Why the journey exited, such as `unsubscribed` or `automation_deleted`.
     entered_at:
       type: string
       format: date-time
@@ -682,6 +701,7 @@ NodeExecution:
       type: string
     automation_id:
       type: string
+      description: Empty in `automations.nodeExecutions`; the journey's `automation_id` gives it.
     node_id:
       type: string
     node_type:
@@ -712,5 +732,7 @@ NodeExecutionsResponse:
       $ref: '#/ContactAutomation'
     node_executions:
       type: array
+      nullable: true
+      description: '`null` when the journey has not run a step yet.'
       items:
         $ref: '#/NodeExecution'

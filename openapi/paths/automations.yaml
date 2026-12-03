@@ -315,7 +315,9 @@
       changed here: use `automations.activate` and `automations.pause`.
 
       Updating a live automation installs its new trigger at once. If that fails after the change
-      was stored, the automation is paused to undo it, and the error says so (`paused: true`).
+      was stored, the previous version is put back, live. When even that cannot be done, the
+      automation is paused and the error says so (`paused: true`), or says that the previous
+      trigger still runs (`running_previous_trigger: true`).
 
       The response returns the automation as sent; read it with `automations.get` for its stored
       state.
@@ -407,9 +409,10 @@
       event starts a journey.
 
       Refused with a 400 for email steps without a `list_id`, a trigger that cannot be installed
-      (including an `id` with characters other than letters, digits, `_` and `-`), or a list it
-      needs that was deleted (the body then names the lists). Refused with a 409 when it is
-      already live. The settings of each step are not checked here, but when a journey runs it.
+      (including an `id` other than letters, digits, `_` and `-`, or one made only of `-`), or a
+      list it needs that does not exist or was deleted (the body then names the lists, marking
+      `missing` the ones that do not exist). Refused with a 409 when it is already live. Most
+      step settings are not checked here, but when a journey runs the step.
 
       Requires the automations write permission.
     operationId: activateAutomation

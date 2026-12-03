@@ -1,9 +1,11 @@
 package domain
 
 import (
+	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"net/url"
 	"os"
 	"regexp"
 	"sort"
@@ -202,6 +204,100 @@ func TestOpenAPIListRequestBoundsMatchValidation(t *testing.T) {
 	boundCheck(t, "list name", int(openAPINumberAt(t, spec, append(schema, "name", "maxLength"))), createWithName)
 }
 
+// openAPIQueryParamSchema returns the schema of one query parameter of a GET
+// route, which openAPIValueAt cannot reach because parameters are an array.
+func openAPIQueryParamSchema(t *testing.T, spec map[string]interface{}, route, name string) map[string]interface{} {
+	t.Helper()
+	params, ok := openAPIValueAt(t, spec, []string{"paths", route, "get", "parameters"}).([]interface{})
+	require.Truef(t, ok, "%s: parameters is not an array in openapi.json", route)
+	for _, raw := range params {
+		param, ok := raw.(map[string]interface{})
+		if ok && param["name"] == name {
+			schema, ok := param["schema"].(map[string]interface{})
+			require.Truef(t, ok, "%s: parameter %s has no schema", route, name)
+			return schema
+		}
+	}
+	require.Failf(t, "parameter not documented", "%s documents no %s parameter", route, name)
+	return nil
+}
+
+// The other list requests and the template reference carry the same id rules as
+// lists.create, each through its own validator: a bound changed in one of them
+// fails here rather than drifting from the reference on its own.
+func TestOpenAPIListSiblingBoundsMatchValidation(t *testing.T) {
+	spec := loadOpenAPIBundle(t)
+	schemas := []string{"components", "schemas"}
+	template := &TemplateReference{ID: "confirm", Version: 1}
+
+	updateWith := func(id, name string) error {
+		_, _, err := (&UpdateListRequest{WorkspaceID: "ws", ID: id, Name: name, IsDoubleOptin: true, DoubleOptInTemplate: template}).Validate()
+		return err
+	}
+	update := append(schemas, "UpdateListRequest", "properties")
+	withID := func(v string) error { return updateWith(v, "Newsletter") }
+	patternCheck(t, "lists.update id", openAPIStringAt(t, spec, append(update, "id", "pattern")), withID)
+	boundCheck(t, "lists.update id", int(openAPINumberAt(t, spec, append(update, "id", "maxLength"))), withID)
+	boundCheck(t, "lists.update name", int(openAPINumberAt(t, spec, append(update, "name", "maxLength"))),
+		func(v string) error { return updateWith("newsletter", v) })
+
+	deleteWith := func(id string) error {
+		_, err := (&DeleteListRequest{WorkspaceID: "ws", ID: id}).Validate()
+		return err
+	}
+	del := append(schemas, "DeleteListRequest", "properties")
+	patternCheck(t, "lists.delete id", openAPIStringAt(t, spec, append(del, "id", "pattern")), deleteWith)
+	boundCheck(t, "lists.delete id", int(openAPINumberAt(t, spec, append(del, "id", "maxLength"))), deleteWith)
+
+	getWith := func(id string) error {
+		return (&GetListRequest{}).FromURLParams(url.Values{"workspace_id": {"ws"}, "id": {id}})
+	}
+	param := openAPIQueryParamSchema(t, spec, "/api/lists.get", "id")
+	pattern, ok := param["pattern"].(string)
+	require.True(t, ok, "lists.get documents no pattern on id")
+	patternCheck(t, "lists.get id", pattern, getWith)
+	maxLength, err := param["maxLength"].(json.Number).Int64()
+	require.NoError(t, err)
+	boundCheck(t, "lists.get id", int(maxLength), getWith)
+
+	templateWith := func(id string) error { return (&TemplateReference{ID: id, Version: 1}).Validate() }
+	ref := append(schemas, "TemplateReference", "properties")
+	patternCheck(t, "template reference id", openAPIStringAt(t, spec, append(ref, "id", "pattern")), templateWith)
+	boundCheck(t, "template reference id", int(openAPINumberAt(t, spec, append(ref, "id", "maxLength"))), templateWith)
+}
+
+// segments.update and segments.delete validate their fields separately from
+// segments.create, so each is held to the reference on its own.
+func TestOpenAPISegmentSiblingBoundsMatchValidation(t *testing.T) {
+	spec := loadOpenAPIBundle(t)
+	leaf := &TreeNode{Kind: "leaf", Leaf: &TreeNodeLeaf{
+		Source:      "contact_lists",
+		ContactList: &ContactListCondition{Operator: "in", ListID: "newsletter"},
+	}}
+	update := func(id, name, color, timezone string) error {
+		_, _, err := (&UpdateSegmentRequest{WorkspaceID: "ws", ID: id, Name: name, Color: color, Timezone: timezone, Tree: leaf}).Validate()
+		return err
+	}
+	schema := []string{"components", "schemas", "UpdateSegmentRequest", "properties"}
+	withID := func(v string) error { return update(v, "Subscribers", "blue", "Europe/Paris") }
+	patternCheck(t, "segments.update id", openAPIStringAt(t, spec, append(schema, "id", "pattern")), withID)
+	boundCheck(t, "segments.update id", int(openAPINumberAt(t, spec, append(schema, "id", "maxLength"))), withID)
+	boundCheck(t, "segments.update name", int(openAPINumberAt(t, spec, append(schema, "name", "maxLength"))),
+		func(v string) error { return update("subscribers", v, "blue", "Europe/Paris") })
+	boundCheck(t, "segments.update color", int(openAPINumberAt(t, spec, append(schema, "color", "maxLength"))),
+		func(v string) error { return update("subscribers", "Subscribers", v, "Europe/Paris") })
+	boundCheck(t, "segments.update timezone", int(openAPINumberAt(t, spec, append(schema, "timezone", "maxLength"))),
+		func(v string) error { return update("subscribers", "Subscribers", "blue", v) })
+
+	deleteWith := func(id string) error {
+		_, _, err := (&DeleteSegmentRequest{WorkspaceID: "ws", ID: id}).Validate()
+		return err
+	}
+	del := []string{"components", "schemas", "DeleteSegmentRequest", "properties"}
+	patternCheck(t, "segments.delete id", openAPIStringAt(t, spec, append(del, "id", "pattern")), deleteWith)
+	boundCheck(t, "segments.delete id", int(openAPINumberAt(t, spec, append(del, "id", "maxLength"))), deleteWith)
+}
+
 func TestOpenAPISegmentRequestBoundsMatchValidation(t *testing.T) {
 	spec := loadOpenAPIBundle(t)
 	schema := []string{"components", "schemas", "CreateSegmentRequest", "properties"}
@@ -269,6 +365,22 @@ func TestOpenAPIAutomationBoundsMatchValidation(t *testing.T) {
 		}
 		require.Errorf(t, n.Validate(), "AutomationNode documents %s as required, but a step without it is accepted", field)
 	}
+
+	// The link click filters of a trigger.
+	trigger := []string{"components", "schemas", "AutomationTrigger", "properties"}
+	linkClicked := func(set func(*TimelineTriggerConfig, *string)) func(string) error {
+		return func(v string) error {
+			c := &TimelineTriggerConfig{EventKind: "email.link_clicked", Frequency: TriggerFrequencyOnce}
+			set(c, &v)
+			return c.Validate()
+		}
+	}
+	boundCheck(t, "trigger link_url", int(openAPINumberAt(t, spec, append(trigger, "link_url", "maxLength"))),
+		linkClicked(func(c *TimelineTriggerConfig, v *string) { c.LinkURL = v }))
+	boundCheck(t, "trigger broadcast_id", int(openAPINumberAt(t, spec, append(trigger, "broadcast_id", "maxLength"))),
+		linkClicked(func(c *TimelineTriggerConfig, v *string) { c.BroadcastID = v }))
+	boundCheck(t, "trigger template_id", int(openAPINumberAt(t, spec, append(trigger, "template_id", "maxLength"))),
+		linkClicked(func(c *TimelineTriggerConfig, v *string) { c.TemplateID = v }))
 }
 
 // segmentLeafWith builds the smallest valid tree that carries value in the given
@@ -352,28 +464,65 @@ func segmentTreeWith(field, value string) *TreeNode {
 	panic("no tree builder for " + field)
 }
 
-// TestOpenAPISegmentTreeEnumsAreAccepted puts every documented value of the
-// segment condition enums through the server's tree validation, and an unknown
-// value too, which must be refused: that second half proves the field is checked
-// at all, so the first half is not passing against a validator that ignores it.
-func TestOpenAPISegmentTreeEnumsAreAccepted(t *testing.T) {
-	spec := loadOpenAPIBundle(t)
+// domainStringLiterals returns every non-empty string literal written in the
+// package's non-test files: the switch cases, map keys and constants a validator
+// accepts are all among them, so a value the server starts accepting is a
+// candidate here before anyone documents it.
+func domainStringLiterals(t *testing.T) []string {
+	t.Helper()
+	fset := token.NewFileSet()
+	pkgs, err := parser.ParseDir(fset, ".", func(info os.FileInfo) bool {
+		return !strings.HasSuffix(info.Name(), "_test.go")
+	}, 0)
+	require.NoError(t, err)
+	seen := map[string]bool{}
+	for _, pkg := range pkgs {
+		for _, file := range pkg.Files {
+			ast.Inspect(file, func(n ast.Node) bool {
+				lit, ok := n.(*ast.BasicLit)
+				if !ok || lit.Kind != token.STRING {
+					return true
+				}
+				if v, err := strconv.Unquote(lit.Value); err == nil && v != "" {
+					seen[v] = true
+				}
+				return true
+			})
+		}
+	}
+	values := make([]string, 0, len(seen))
+	for v := range seen {
+		values = append(values, v)
+	}
+	sort.Strings(values)
+	return values
+}
 
-	fields := []string{
-		"SegmentTreeNode.kind",
-		"SegmentTreeBranch.operator",
-		"SegmentTreeLeaf.source",
-		"SegmentContactListCondition.operator",
-		"SegmentContactTimelineCondition.count_operator",
-		"SegmentContactTimelineCondition.timeframe_operator",
-		"SegmentCustomEventsGoalCondition.goal_type",
-		"SegmentCustomEventsGoalCondition.aggregate_operator",
-		"SegmentCustomEventsGoalCondition.operator",
-		"SegmentCustomEventsGoalCondition.timeframe_operator",
-		"SegmentDimensionFilter.field_type",
+// TestOpenAPISegmentTreeEnumsMatchValidation checks each segment condition enum
+// both ways. Every documented value passes the server's tree validation. And
+// every string the package spells out is put in the field: any value the
+// validator does not reject as unknown for that field must be documented, so a
+// value the server starts accepting fails this test until the reference lists it.
+func TestOpenAPISegmentTreeEnumsMatchValidation(t *testing.T) {
+	spec := loadOpenAPIBundle(t)
+	candidates := domainStringLiterals(t)
+
+	// The error each validator returns for a value it does not know.
+	unknownValue := map[string]string{
+		"SegmentTreeNode.kind":                                "invalid tree node kind",
+		"SegmentTreeBranch.operator":                          "invalid branch operator",
+		"SegmentTreeLeaf.source":                              "invalid source",
+		"SegmentContactListCondition.operator":                "invalid contact_list operator",
+		"SegmentContactTimelineCondition.count_operator":      "invalid count_operator",
+		"SegmentContactTimelineCondition.timeframe_operator":  "invalid timeframe_operator",
+		"SegmentCustomEventsGoalCondition.goal_type":          "invalid goal_type",
+		"SegmentCustomEventsGoalCondition.aggregate_operator": "invalid aggregate_operator",
+		"SegmentCustomEventsGoalCondition.operator":           "invalid operator",
+		"SegmentCustomEventsGoalCondition.timeframe_operator": "invalid timeframe_operator",
+		"SegmentDimensionFilter.field_type":                   "invalid field_type",
 	}
 
-	for _, field := range fields {
+	for field, rejection := range unknownValue {
 		t.Run(field, func(t *testing.T) {
 			parts := strings.SplitN(field, ".", 2)
 			values := openAPIStringsAt(t, spec, []string{"components", "schemas", parts[0], "properties", parts[1], "enum"})
@@ -381,9 +530,32 @@ func TestOpenAPISegmentTreeEnumsAreAccepted(t *testing.T) {
 			for _, value := range values {
 				require.NoErrorf(t, segmentTreeWith(field, value).Validate(), "%s documents %q, which the server refuses", field, value)
 			}
-			require.Errorf(t, segmentTreeWith(field, "not_a_documented_value").Validate(), "%s is not validated by the server, so its enum pins nothing", field)
+
+			err := segmentTreeWith(field, "not_a_documented_value").Validate()
+			require.Errorf(t, err, "%s is not validated by the server, so its enum pins nothing", field)
+			require.Containsf(t, err.Error(), rejection, "%s: the server's error for an unknown value changed, so this test no longer recognises it", field)
+
+			documented := map[string]bool{}
+			for _, value := range values {
+				documented[value] = true
+			}
+			for _, candidate := range candidates {
+				err := segmentTreeWith(field, candidate).Validate()
+				if err != nil && strings.Contains(err.Error(), rejection) {
+					continue
+				}
+				require.Truef(t, documented[candidate], "%s: the server accepts %q, which the reference does not document", field, candidate)
+			}
 		})
 	}
+}
+
+// The goal types a segment condition takes are the custom event goal types plus
+// "*" for all of them.
+func TestOpenAPISegmentGoalTypesMatchCustomEventGoalTypes(t *testing.T) {
+	spec := loadOpenAPIBundle(t)
+	documented := sortedCopy(openAPIStringsAt(t, spec, []string{"components", "schemas", "SegmentCustomEventsGoalCondition", "properties", "goal_type", "enum"}))
+	require.Equal(t, sortedCopy(append(append([]string{}, ValidGoalTypes...), "*")), documented)
 }
 
 // The trigger event kinds a client may send are the ones the server accepts: the
