@@ -401,6 +401,7 @@ Contact:
       example: '2023-04-22T15:45:00Z'
     contact_lists:
       type: array
+      nullable: true
       readOnly: true
       description: Lists the contact is subscribed to (read-only, included in GET responses only)
       items:
@@ -415,6 +416,7 @@ Contact:
           deleted_at: null
     contact_segments:
       type: array
+      nullable: true
       readOnly: true
       description: Segments the contact belongs to (read-only, included in GET responses only)
       items:
@@ -909,3 +911,35 @@ CountContactsResponse:
       type: integer
       description: Total number of contacts in the workspace
       example: 1523
+
+RemoveContactFromListRequest:
+  type: object
+  properties:
+    workspace_id:
+      type: string
+      example: ws_1234567890
+    email:
+      type: string
+      format: email
+      example: jane@example.com
+    list_id:
+      type: string
+      example: vip
+  required:
+    - workspace_id
+    - email
+    - list_id
+
+ContactListResponse:
+  type: object
+  properties:
+    contact_list:
+      $ref: '#/ContactList'
+
+ContactListsResponse:
+  type: object
+  properties:
+    contact_lists:
+      type: array
+      items:
+        $ref: '#/ContactList'

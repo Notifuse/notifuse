@@ -60,6 +60,56 @@ paths:
     $ref: './paths/automations.yaml#/~1api~1automations.list'
   /api/automations.nodeStats:
     $ref: './paths/automations.yaml#/~1api~1automations.nodeStats'
+  /api/lists.list:
+    $ref: './paths/lists.yaml#/~1api~1lists.list'
+  /api/lists.get:
+    $ref: './paths/lists.yaml#/~1api~1lists.get'
+  /api/lists.create:
+    $ref: './paths/lists.yaml#/~1api~1lists.create'
+  /api/lists.update:
+    $ref: './paths/lists.yaml#/~1api~1lists.update'
+  /api/lists.delete:
+    $ref: './paths/lists.yaml#/~1api~1lists.delete'
+  /api/lists.stats:
+    $ref: './paths/lists.yaml#/~1api~1lists.stats'
+  /api/segments.list:
+    $ref: './paths/segments.yaml#/~1api~1segments.list'
+  /api/segments.get:
+    $ref: './paths/segments.yaml#/~1api~1segments.get'
+  /api/segments.create:
+    $ref: './paths/segments.yaml#/~1api~1segments.create'
+  /api/segments.update:
+    $ref: './paths/segments.yaml#/~1api~1segments.update'
+  /api/segments.delete:
+    $ref: './paths/segments.yaml#/~1api~1segments.delete'
+  /api/segments.rebuild:
+    $ref: './paths/segments.yaml#/~1api~1segments.rebuild'
+  /api/segments.preview:
+    $ref: './paths/segments.yaml#/~1api~1segments.preview'
+  /api/segments.contacts:
+    $ref: './paths/segments.yaml#/~1api~1segments.contacts'
+  /api/automations.get:
+    $ref: './paths/automations.yaml#/~1api~1automations.get'
+  /api/automations.create:
+    $ref: './paths/automations.yaml#/~1api~1automations.create'
+  /api/automations.update:
+    $ref: './paths/automations.yaml#/~1api~1automations.update'
+  /api/automations.delete:
+    $ref: './paths/automations.yaml#/~1api~1automations.delete'
+  /api/automations.activate:
+    $ref: './paths/automations.yaml#/~1api~1automations.activate'
+  /api/automations.pause:
+    $ref: './paths/automations.yaml#/~1api~1automations.pause'
+  /api/automations.nodeExecutions:
+    $ref: './paths/automations.yaml#/~1api~1automations.nodeExecutions'
+  /api/contactLists.getByIDs:
+    $ref: './paths/contact-lists.yaml#/~1api~1contactLists.getByIDs'
+  /api/contactLists.getContactsByList:
+    $ref: './paths/contact-lists.yaml#/~1api~1contactLists.getContactsByList'
+  /api/contactLists.getListsByContact:
+    $ref: './paths/contact-lists.yaml#/~1api~1contactLists.getListsByContact'
+  /api/contactLists.removeContact:
+    $ref: './paths/contact-lists.yaml#/~1api~1contactLists.removeContact'
   /api/broadcasts.list:
     $ref: './paths/broadcasts.yaml#/~1api~1broadcasts.list'
   /api/broadcasts.estimateAudience:
@@ -195,6 +245,118 @@ components:
       $ref: './components/schemas/automation.yaml#/Automation'
     NodeStatsResponse:
       $ref: './components/schemas/automation.yaml#/NodeStatsResponse'
+    List:
+      $ref: './components/schemas/list.yaml#/List'
+    TemplateReference:
+      $ref: './components/schemas/list.yaml#/TemplateReference'
+    ListStats:
+      $ref: './components/schemas/list.yaml#/ListStats'
+    CreateListRequest:
+      $ref: './components/schemas/list.yaml#/CreateListRequest'
+    UpdateListRequest:
+      $ref: './components/schemas/list.yaml#/UpdateListRequest'
+    DeleteListRequest:
+      $ref: './components/schemas/list.yaml#/DeleteListRequest'
+    ListResponse:
+      $ref: './components/schemas/list.yaml#/ListResponse'
+    ListListsResponse:
+      $ref: './components/schemas/list.yaml#/ListListsResponse'
+    ListStatsResponse:
+      $ref: './components/schemas/list.yaml#/ListStatsResponse'
+    ListIdErrorResponse:
+      $ref: './components/schemas/list.yaml#/ListIdErrorResponse'
+    ListInUseErrorResponse:
+      $ref: './components/schemas/list.yaml#/ListInUseErrorResponse'
+    Segment:
+      $ref: './components/schemas/segment.yaml#/Segment'
+    SegmentLastError:
+      $ref: './components/schemas/segment.yaml#/SegmentLastError'
+    SegmentValueErrorResponse:
+      $ref: './components/schemas/segment.yaml#/SegmentValueErrorResponse'
+    SegmentTreeNode:
+      $ref: './components/schemas/segment.yaml#/SegmentTreeNode'
+    SegmentTreeBranch:
+      $ref: './components/schemas/segment.yaml#/SegmentTreeBranch'
+    SegmentTreeLeaf:
+      $ref: './components/schemas/segment.yaml#/SegmentTreeLeaf'
+    SegmentDimensionFilter:
+      $ref: './components/schemas/segment.yaml#/SegmentDimensionFilter'
+    SegmentContactListCondition:
+      $ref: './components/schemas/segment.yaml#/SegmentContactListCondition'
+    SegmentContactTimelineCondition:
+      $ref: './components/schemas/segment.yaml#/SegmentContactTimelineCondition'
+    SegmentCustomEventsGoalCondition:
+      $ref: './components/schemas/segment.yaml#/SegmentCustomEventsGoalCondition'
+    SegmentRetentionCondition:
+      $ref: './components/schemas/segment.yaml#/SegmentRetentionCondition'
+    CreateSegmentRequest:
+      $ref: './components/schemas/segment.yaml#/CreateSegmentRequest'
+    UpdateSegmentRequest:
+      $ref: './components/schemas/segment.yaml#/UpdateSegmentRequest'
+    DeleteSegmentRequest:
+      $ref: './components/schemas/segment.yaml#/DeleteSegmentRequest'
+    RebuildSegmentRequest:
+      $ref: './components/schemas/segment.yaml#/RebuildSegmentRequest'
+    PreviewSegmentRequest:
+      $ref: './components/schemas/segment.yaml#/PreviewSegmentRequest'
+    PreviewSegmentResponse:
+      $ref: './components/schemas/segment.yaml#/PreviewSegmentResponse'
+    SegmentResponse:
+      $ref: './components/schemas/segment.yaml#/SegmentResponse'
+    ListSegmentsResponse:
+      $ref: './components/schemas/segment.yaml#/ListSegmentsResponse'
+    SegmentContactsResponse:
+      $ref: './components/schemas/segment.yaml#/SegmentContactsResponse'
+    RebuildSegmentResponse:
+      $ref: './components/schemas/segment.yaml#/RebuildSegmentResponse'
+    AutomationTrigger:
+      $ref: './components/schemas/automation.yaml#/AutomationTrigger'
+    AutomationNode:
+      $ref: './components/schemas/automation.yaml#/AutomationNode'
+    AutomationNodeConfigDelay:
+      $ref: './components/schemas/automation.yaml#/AutomationNodeConfigDelay'
+    AutomationNodeConfigEmail:
+      $ref: './components/schemas/automation.yaml#/AutomationNodeConfigEmail'
+    AutomationNodeConfigBranch:
+      $ref: './components/schemas/automation.yaml#/AutomationNodeConfigBranch'
+    AutomationNodeConfigFilter:
+      $ref: './components/schemas/automation.yaml#/AutomationNodeConfigFilter'
+    AutomationNodeConfigAddToList:
+      $ref: './components/schemas/automation.yaml#/AutomationNodeConfigAddToList'
+    AutomationNodeConfigRemoveFromList:
+      $ref: './components/schemas/automation.yaml#/AutomationNodeConfigRemoveFromList'
+    AutomationNodeConfigListStatusBranch:
+      $ref: './components/schemas/automation.yaml#/AutomationNodeConfigListStatusBranch'
+    AutomationNodeConfigABTest:
+      $ref: './components/schemas/automation.yaml#/AutomationNodeConfigABTest'
+    AutomationNodeConfigWebhook:
+      $ref: './components/schemas/automation.yaml#/AutomationNodeConfigWebhook'
+    CreateAutomationRequest:
+      $ref: './components/schemas/automation.yaml#/CreateAutomationRequest'
+    UpdateAutomationRequest:
+      $ref: './components/schemas/automation.yaml#/UpdateAutomationRequest'
+    AutomationIDRequest:
+      $ref: './components/schemas/automation.yaml#/AutomationIDRequest'
+    AutomationResponse:
+      $ref: './components/schemas/automation.yaml#/AutomationResponse'
+    AutomationDeletedListErrorResponse:
+      $ref: './components/schemas/automation.yaml#/AutomationDeletedListErrorResponse'
+    AutomationUpdateFailureResponse:
+      $ref: './components/schemas/automation.yaml#/AutomationUpdateFailureResponse'
+    ContactAutomation:
+      $ref: './components/schemas/automation.yaml#/ContactAutomation'
+    NodeExecution:
+      $ref: './components/schemas/automation.yaml#/NodeExecution'
+    NodeExecutionsResponse:
+      $ref: './components/schemas/automation.yaml#/NodeExecutionsResponse'
+    RemoveContactFromListRequest:
+      $ref: './components/schemas/contact.yaml#/RemoveContactFromListRequest'
+    ContactListResponse:
+      $ref: './components/schemas/contact.yaml#/ContactListResponse'
+    ContactListsResponse:
+      $ref: './components/schemas/contact.yaml#/ContactListsResponse'
+    InvalidStateErrorResponse:
+      $ref: './components/schemas/common.yaml#/InvalidStateErrorResponse'
     ErrorResponse:
       $ref: './components/schemas/common.yaml#/ErrorResponse'
     PermissionErrorResponse:

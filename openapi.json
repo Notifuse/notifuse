@@ -2239,6 +2239,1642 @@
         }
       }
     },
+    "/api/lists.list": {
+      "get": {
+        "summary": "List lists",
+        "description": "Returns the workspace's lists, not the deleted ones.\n\nWith `with_counts=true`, each list also gives `active_count`, its number of active subscribers.\n\nRequires the lists read permission.\n",
+        "operationId": "listLists",
+        "tags": [
+          "Lists"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 20
+            },
+            "example": "ws_1234567890"
+          },
+          {
+            "name": "with_counts",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Adds `active_count` to each list."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The lists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListListsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/lists.get": {
+      "get": {
+        "summary": "Get a list",
+        "description": "Returns one list. A deleted list answers 404. Requires the lists read permission.",
+        "operationId": "getList",
+        "tags": [
+          "Lists"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "ws_1234567890"
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9]+$",
+              "maxLength": 32
+            },
+            "example": "newsletter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "The list does not exist or was deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "List not found"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/lists.create": {
+      "post": {
+        "summary": "Create a list",
+        "description": "Creates a list with the id you choose. A list starts empty: subscribe contacts with\n`lists.subscribe` or `contacts.import`, or let an automation's \"Add to list\" step fill it.\n\nA list with `is_double_optin: true` needs a `double_optin_template`. A private list\n(`is_public: false`, the default) is not offered on the subscription pages and refuses the public\n`/subscribe` endpoint.\n\nAn id stays taken once its list is deleted: the 400 then carries `code: list_id_deleted`.\n\nRequires the lists write permission.\n",
+        "operationId": "createList",
+        "tags": [
+          "Lists"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateListRequest"
+              },
+              "example": {
+                "workspace_id": "ws_1234567890",
+                "id": "customersnews",
+                "name": "Customers · product news",
+                "is_double_optin": false,
+                "is_public": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The list was created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid, or the id is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ListIdErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "invalidId": {
+                    "value": {
+                      "error": "invalid create list request: id must be alphanumeric"
+                    }
+                  },
+                  "idTaken": {
+                    "value": {
+                      "error": "List id already exists",
+                      "code": "list_id_exists"
+                    }
+                  },
+                  "idOfDeletedList": {
+                    "value": {
+                      "error": "List id belongs to a deleted list and cannot be reused. Choose another id",
+                      "code": "list_id_deleted"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/lists.update": {
+      "post": {
+        "summary": "Update a list",
+        "description": "Replaces the list's settings. Send every field, including `is_double_optin` and `is_public`,\nwhich are required so that leaving one out cannot turn it off. An absent `description` is\ncleared. Subscriptions are not touched.\n\nThe response returns the list as sent; read it with `lists.get` for its stored timestamps.\n\nRequires the lists write permission.\n",
+        "operationId": "updateList",
+        "tags": [
+          "Lists"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateListRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The list was updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "The list does not exist or was deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "List not found"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/lists.delete": {
+      "post": {
+        "summary": "Delete a list",
+        "description": "Deletes the list. Its id cannot be used again.\n\nIts memberships are removed with it. A list that a live automation needs is not deleted: the\nlist it sends emails to, triggers on (`list.*` events) or adds contacts to. The answer is\nthen a 409 naming those automations (by id and name for a caller who may read automations,\nby count otherwise). Pause them, or change their list, first. A list used only to remove\ncontacts, branch on a status or filter does not block the deletion.\n\nRequires the lists write permission.\n",
+        "operationId": "deleteList",
+        "tags": [
+          "Lists"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteListRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "The list does not exist or was deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "List not found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Live automations use the list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListInUseErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/lists.stats": {
+      "get": {
+        "summary": "Get list statistics",
+        "description": "Returns the list's subscriptions counted by status. Contacts removed from the list are not\ncounted. An unknown list returns zeros.\n\nRequires the lists read permission.\n",
+        "operationId": "getListStats",
+        "tags": [
+          "Lists"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "ws_1234567890"
+          },
+          {
+            "name": "list_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "newsletter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListStatsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/segments.list": {
+      "get": {
+        "summary": "List segments",
+        "description": "Returns the workspace's segments, not the deleted ones.\n\nWith `with_count=true`, each segment gives `users_count`, its number of contacts; otherwise\n`users_count` is 0. A caller without the contacts read permission gets each `last_error`\nwithout the contact's email, value and the database's message.\n\nRequires the segments read permission.\n",
+        "operationId": "listSegments",
+        "tags": [
+          "Segments"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "ws_1234567890"
+          },
+          {
+            "name": "with_count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Fills `users_count`. `true` or `1`; any other value counts as false."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The segments",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListSegmentsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/segments.get": {
+      "get": {
+        "summary": "Get a segment",
+        "description": "Returns one segment with its `users_count`, a deleted one too (with `status: deleted`).\nA caller without the contacts read permission\ngets its `last_error` without the contact's email, value and the database's message.\n\nRequires the segments read permission.\n",
+        "operationId": "getSegment",
+        "tags": [
+          "Segments"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "ws_1234567890"
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "active_buyers"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The segment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SegmentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SegmentNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/segments.create": {
+      "post": {
+        "summary": "Create a segment",
+        "description": "Creates a segment from a condition tree. It is returned with `status: building` and\n`version: 1`, and its membership is computed in the background; read it with `segments.get`\nuntil its status is `active`.\n\nThe tree is validated, then compiled: an unknown field or operator is refused with a 400.\nAn `id` already used, even by a deleted segment, is refused with a 409.\n\nRequires the segments write permission.\n",
+        "operationId": "createSegment",
+        "tags": [
+          "Segments"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSegmentRequest"
+              },
+              "example": {
+                "workspace_id": "ws_1234567890",
+                "id": "active_buyers",
+                "name": "Active buyers",
+                "color": "blue",
+                "timezone": "Europe/Paris",
+                "tree": {
+                  "kind": "leaf",
+                  "leaf": {
+                    "source": "custom_events_goals",
+                    "custom_events_goal": {
+                      "goal_type": "purchase",
+                      "aggregate_operator": "count",
+                      "operator": "gte",
+                      "value": 1,
+                      "timeframe_operator": "in_the_last_days",
+                      "timeframe_values": [
+                        "90"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The segment was created and its membership is being computed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SegmentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "A segment, possibly deleted, already has this id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlreadyExistsErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/segments.update": {
+      "post": {
+        "summary": "Update a segment",
+        "description": "Replaces the segment's name, color, time zone and tree; every field is required. Each update\nraises `version`, sets `status` to `building` and computes the membership again in the\nbackground, even when the tree is unchanged. The response gives the `users_count` from\nbefore that computation.\n\nRequires the segments write permission.\n",
+        "operationId": "updateSegment",
+        "tags": [
+          "Segments"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSegmentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The segment was updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SegmentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SegmentNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/segments.delete": {
+      "post": {
+        "summary": "Delete a segment",
+        "description": "Deletes the segment. `segments.list` no longer returns it. Deleting a segment already deleted\nsucceeds again; an id that never existed answers 404.\n\nRequires the segments write permission.\n",
+        "operationId": "deleteSegment",
+        "tags": [
+          "Segments"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteSegmentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SegmentNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/segments.rebuild": {
+      "post": {
+        "summary": "Rebuild a segment",
+        "description": "Sets the segment to `building` and queues a full computation of its membership. The answer\ncomes once the computation is queued, not once it is done.\n\nRequires the segments write permission.\n",
+        "operationId": "rebuildSegment",
+        "tags": [
+          "Segments"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RebuildSegmentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The computation is queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RebuildSegmentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SegmentNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/segments.preview": {
+      "post": {
+        "summary": "Count the contacts a tree matches",
+        "description": "Compiles a condition tree and counts the contacts it matches now, without saving a segment.\n`emails` is always empty.\n\nRequires the segments read and contacts read permissions.\n",
+        "operationId": "previewSegment",
+        "tags": [
+          "Segments"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewSegmentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewSegmentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/SegmentValueError"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/segments.contacts": {
+      "get": {
+        "summary": "List a segment's contacts",
+        "description": "Returns the contacts in the segment, the most recent to join first: their emails, or with\n`expand=contact` each contact record and when it joined. An unknown segment returns an\nempty page.\n\nRequires the segments read and contacts read permissions.\n",
+        "operationId": "getSegmentContacts",
+        "tags": [
+          "Segments"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "ws_1234567890"
+          },
+          {
+            "name": "segment_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "active_buyers"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "maximum": 100
+            },
+            "description": "Contacts per page, at most 100. A value that is not a positive integer gives 50."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "expand",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "contact"
+              ]
+            },
+            "description": "`contact` returns `contacts` with each contact record instead of `emails`. Any other value is refused with a 400."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the segment's contacts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SegmentContactsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/automations.get": {
+      "get": {
+        "summary": "Get an automation",
+        "description": "Returns one automation with its trigger and steps. A caller without the automations write\npermission reads webhook steps without their `secret`.\n\nRequires the automations read permission.\n",
+        "operationId": "getAutomation",
+        "tags": [
+          "Automations"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "ws_1234567890"
+          },
+          {
+            "name": "automation_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "welcome-series"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The automation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenPermission"
+          },
+          "404": {
+            "$ref": "#/components/responses/AutomationNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/automations.create": {
+      "post": {
+        "summary": "Create an automation",
+        "description": "Creates an automation as a `draft`: it starts no journey until `automations.activate`.\n\nThe trigger is a contact timeline event (`event_kind`): `list.*` events need the trigger's\n`list_id`, `segment.*` events its `segment_id`, `custom_event` its `custom_event_name`. An\nautomation with an email step needs a `list_id`. When `nodes` is not empty, `root_node_id`\nnames one of them, usually the `trigger` step.\n\nThe response returns the automation as sent, with `status: draft`; read it with\n`automations.get` for its stored timestamps.\n\nRequires the automations write permission.\n",
+        "operationId": "createAutomation",
+        "tags": [
+          "Automations"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAutomationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The automation was created as a draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenPermission"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/automations.update": {
+      "post": {
+        "summary": "Update an automation",
+        "description": "Replaces the automation, matched by `automation.id`. Send the whole automation: the fields\nyou keep as well as the ones you change. Omitting `nodes`, `exit_on_reply` or `list_id`\nkeeps what is stored; an empty `nodes` array removes every step. The status cannot be\nchanged here: use `automations.activate` and `automations.pause`.\n\nUpdating a live automation installs its new trigger at once. If that fails after the change\nwas stored, the previous version is put back, live. When even that cannot be done, the\nautomation is paused and the error says so (`paused: true`), or says that the previous\ntrigger still runs (`running_previous_trigger: true`).\n\nThe response returns the automation as sent; read it with `automations.get` for its stored\nstate.\n\nRequires the automations write permission.\n",
+        "operationId": "updateAutomation",
+        "tags": [
+          "Automations"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAutomationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The automation was updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The automation is invalid, its trigger cannot be installed, or it would be live on a deleted list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AutomationDeletedListErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AutomationUpdateFailureResponse"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenPermission"
+          },
+          "404": {
+            "$ref": "#/components/responses/AutomationNotFound"
+          },
+          "409": {
+            "description": "Another change to the automation's status landed first; read it again and retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error. When the change was stored and then undone, the body says what became of the automation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationUpdateFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/automations.delete": {
+      "post": {
+        "summary": "Delete an automation",
+        "description": "Deletes the automation, even a live one: its trigger is removed and its active journeys\nexit with `exit_reason: automation_deleted`. Pausing instead keeps the journeys where they\nare.\n\nRequires the automations write permission.\n",
+        "operationId": "deleteAutomation",
+        "tags": [
+          "Automations"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutomationIDRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenPermission"
+          },
+          "404": {
+            "$ref": "#/components/responses/AutomationNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/automations.activate": {
+      "post": {
+        "summary": "Activate an automation",
+        "description": "Installs the automation's trigger and sets it `live`: from then on, each matching timeline\nevent starts a journey.\n\nRefused with a 400 for email steps without a `list_id`, a trigger that cannot be installed\n(including an `id` other than letters, digits, `_` and `-`, or one made only of `-`), or a\nlist it needs that does not exist or was deleted (the body then names the lists, marking\n`missing` the ones that do not exist). Refused with a 409 when it is already live. Most\nstep settings are not checked here, but when a journey runs the step.\n\nRequires the automations write permission.\n",
+        "operationId": "activateAutomation",
+        "tags": [
+          "Automations"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutomationIDRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "400": {
+            "description": "The automation cannot go live",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AutomationDeletedListErrorResponse"
+                    }
+                  ]
+                },
+                "example": {
+                  "error": "cannot activate automation with email nodes when list_id is not set"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/AutomationNotFound"
+          },
+          "409": {
+            "description": "The automation is already live, or another status change landed first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidStateErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/automations.pause": {
+      "post": {
+        "summary": "Pause an automation",
+        "description": "Removes the automation's trigger and sets it `paused`: no new journey starts, and active\njourneys stay where they are. Pausing a paused automation is accepted. Refused with a 409\nfor a draft.\n\nRequires the automations write permission.\n",
+        "operationId": "pauseAutomation",
+        "tags": [
+          "Automations"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutomationIDRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/AutomationNotFound"
+          },
+          "409": {
+            "description": "The automation is a draft, or another status change landed first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidStateErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/automations.nodeExecutions": {
+      "get": {
+        "summary": "Get a contact's journey in an automation",
+        "description": "Returns the contact's latest journey in the automation and the steps it ran.\n\nRequires the automations read permission.\n",
+        "operationId": "getAutomationNodeExecutions",
+        "tags": [
+          "Automations"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "ws_1234567890"
+          },
+          {
+            "name": "automation_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "welcome-series"
+          },
+          {
+            "name": "email",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "email"
+            },
+            "example": "jane@example.com"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The journey and its steps",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeExecutionsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "The automation does not exist, or the contact never entered it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/contactLists.getByIDs": {
+      "get": {
+        "summary": "Get a contact's membership of a list",
+        "description": "Returns the contact's membership of the list, with its status. A contact never on the list,\nor removed from it, answers 404. `list_name` is not filled.\n\nRequires the lists read permission.\n",
+        "operationId": "getContactListByIDs",
+        "tags": [
+          "Contacts"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "ws_1234567890"
+          },
+          {
+            "name": "email",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "email"
+            },
+            "example": "jane@example.com"
+          },
+          {
+            "name": "list_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "newsletter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The membership",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "The contact is not on the list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "Contact list relationship not found"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/contactLists.getContactsByList": {
+      "get": {
+        "summary": "List a list's memberships",
+        "description": "Returns every membership of the list, whatever its status, the most recent first. Contacts\nremoved from the list are left out, and `list_name` is not filled. The response is not paginated: for a large list, use\n`contacts.list` with its `list_id` filter.\n\nRequires the lists read and contacts read permissions.\n",
+        "operationId": "getContactsByList",
+        "tags": [
+          "Contacts"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "ws_1234567890"
+          },
+          {
+            "name": "list_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9]+$"
+            },
+            "example": "newsletter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The list's memberships",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactListsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "The list does not exist or was deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/contactLists.getListsByContact": {
+      "get": {
+        "summary": "List a contact's memberships",
+        "description": "Returns the contact's memberships, whatever their status, the most recent first. Lists the\ncontact was removed from are left out, and `list_name` is not filled.\n\nRequires the lists read and contacts read permissions.\n",
+        "operationId": "getListsByContact",
+        "tags": [
+          "Contacts"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "ws_1234567890"
+          },
+          {
+            "name": "email",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "email"
+            },
+            "example": "jane@example.com"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The contact's memberships",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactListsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/contactLists.removeContact": {
+      "post": {
+        "summary": "Remove a contact from a list",
+        "description": "Takes the contact off the list without unsubscribing them. The membership is removed and\nkeeps its status: it no longer appears in the list's contacts or counts, and it is not\ncounted as an unsubscribe. To record an opt-out, set the status to\n`unsubscribed` with `contactLists.updateStatus` instead.\n\nSubscribing the contact again (`lists.subscribe`, `contacts.import`, an automation) brings the\nmembership back, unless its status was `unsubscribed`, `bounced` or `complained`. A contact\nnever on the list answers 404; removing one already removed succeeds.\n\nRequires the lists write and contacts write permissions.\n",
+        "operationId": "removeContactFromList",
+        "tags": [
+          "Contacts"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveContactFromListRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "The contact was never on the list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "contact list not found"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/broadcasts.list": {
       "get": {
         "summary": "List broadcasts",
@@ -8479,9 +10115,17 @@
       "Automation": {
         "type": "object",
         "description": "An automation, its trigger and the steps of its graph.",
+        "required": [
+          "id",
+          "name",
+          "status",
+          "trigger"
+        ],
         "properties": {
           "id": {
             "type": "string",
+            "maxLength": 36,
+            "description": "Chosen at creation. Use letters, digits, `_` and `-`, with at least one character that is not `-`: other ids are accepted at creation and refused at activation.\n",
             "example": "welcome-series"
           },
           "workspace_id": {
@@ -8490,6 +10134,7 @@
           },
           "name": {
             "type": "string",
+            "maxLength": 255,
             "example": "Welcome Series"
           },
           "status": {
@@ -8499,16 +10144,19 @@
               "live",
               "paused"
             ],
+            "description": "Changed only by `automations.activate` and `automations.pause`. Create stores `draft` and update keeps the stored status, whatever the request carries; the field must still hold one of these values.\n",
             "example": "live"
           },
           "list_id": {
             "type": "string",
-            "description": "The list the automation sends to; empty when it has none.",
+            "nullable": true,
+            "description": "The list the automation sends to; empty when it has none. In an update, an absent or `null` value keeps the stored one.",
             "example": "newsletter"
           },
           "exit_on_reply": {
             "type": "boolean",
-            "description": "Whether a reply from the contact ends their journey."
+            "nullable": true,
+            "description": "Whether a reply from the contact ends their journey. In an update, an absent or `null` value keeps the stored one."
           },
           "trigger": {
             "$ref": "#/components/schemas/AutomationTrigger"
@@ -8524,6 +10172,8 @@
           },
           "nodes": {
             "type": "array",
+            "nullable": true,
+            "description": "`null` when the automation has no step. In an update, an absent or `null` value keeps the stored steps, and `[]` removes them.",
             "items": {
               "$ref": "#/components/schemas/AutomationNode"
             }
@@ -8565,6 +10215,1869 @@
             }
           }
         }
+      },
+      "List": {
+        "type": "object",
+        "description": "A mailing list. Contacts subscribe to it, broadcasts send to it, and automations can add contacts to it or remove them.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The list's identifier, chosen at creation and never changed.",
+            "example": "newsletter"
+          },
+          "name": {
+            "type": "string",
+            "example": "Newsletter"
+          },
+          "is_double_optin": {
+            "type": "boolean",
+            "description": "Whether a new subscriber stays `pending` until they confirm through the double opt-in email."
+          },
+          "is_public": {
+            "type": "boolean",
+            "description": "Whether the list is offered on the public subscription pages and accepts sign-ups from the public `/subscribe` endpoint. A private list is filled by API, import, automations or the console only."
+          },
+          "description": {
+            "type": "string",
+            "description": "Shown on the public subscription pages when the list is public."
+          },
+          "double_optin_template": {
+            "$ref": "#/components/schemas/TemplateReference"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "active_count": {
+            "type": "integer",
+            "description": "Number of active subscribers. Present only in `lists.list` called with `with_counts=true`.",
+            "example": 1204
+          }
+        }
+      },
+      "TemplateReference": {
+        "type": "object",
+        "description": "The template of the double opt-in confirmation email, required when `is_double_optin` is true.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]+$",
+            "maxLength": 32,
+            "example": "confirm-subscription"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Stored with the list. The confirmation email is sent with the template's current version.",
+            "example": 0
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "ListStats": {
+        "type": "object",
+        "description": "Subscription counts of the list by status. Contacts removed from the list are not counted.",
+        "properties": {
+          "total_active": {
+            "type": "integer"
+          },
+          "total_pending": {
+            "type": "integer"
+          },
+          "total_unsubscribed": {
+            "type": "integer"
+          },
+          "total_bounced": {
+            "type": "integer"
+          },
+          "total_complained": {
+            "type": "integer"
+          }
+        }
+      },
+      "CreateListRequest": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "example": "ws_1234567890"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9]+$",
+            "maxLength": 32,
+            "description": "Letters and digits only. An id stays taken after its list is deleted.",
+            "example": "newsletter"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 255,
+            "example": "Newsletter"
+          },
+          "is_double_optin": {
+            "type": "boolean",
+            "default": false
+          },
+          "is_public": {
+            "type": "boolean",
+            "default": false
+          },
+          "description": {
+            "type": "string"
+          },
+          "double_optin_template": {
+            "$ref": "#/components/schemas/TemplateReference"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "id",
+          "name"
+        ]
+      },
+      "UpdateListRequest": {
+        "type": "object",
+        "description": "Replaces the list's settings: every field is written, so send the ones you keep as well as the ones you change. `is_double_optin` and `is_public` are required, and a `null` counts as absent, so that a client which leaves them out cannot turn confirmed opt-in or public sign-ups off by accident. An absent `description` or `double_optin_template` is cleared.\n",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "example": "ws_1234567890"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9]+$",
+            "maxLength": 32,
+            "example": "newsletter"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 255,
+            "example": "Newsletter"
+          },
+          "is_double_optin": {
+            "type": "boolean"
+          },
+          "is_public": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "double_optin_template": {
+            "$ref": "#/components/schemas/TemplateReference"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "id",
+          "name",
+          "is_double_optin",
+          "is_public"
+        ]
+      },
+      "DeleteListRequest": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "example": "ws_1234567890"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9]+$",
+            "maxLength": 32,
+            "example": "newsletter"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "id"
+        ]
+      },
+      "ListResponse": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "$ref": "#/components/schemas/List"
+          }
+        }
+      },
+      "ListListsResponse": {
+        "type": "object",
+        "properties": {
+          "lists": {
+            "type": "array",
+            "nullable": true,
+            "description": "`null` when the workspace has no list.",
+            "items": {
+              "$ref": "#/components/schemas/List"
+            }
+          }
+        }
+      },
+      "ListStatsResponse": {
+        "type": "object",
+        "properties": {
+          "list_id": {
+            "type": "string",
+            "example": "newsletter"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/ListStats"
+          }
+        }
+      },
+      "ListIdErrorResponse": {
+        "type": "object",
+        "description": "Returned with a 400 when the id of a new list is taken. `code` tells the two cases apart.",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "list_id_exists",
+              "list_id_deleted"
+            ],
+            "description": "`list_id_exists` - a list has this id. `list_id_deleted` - a deleted list had it, and an id is never reused."
+          }
+        },
+        "required": [
+          "error",
+          "code"
+        ]
+      },
+      "ListInUseErrorResponse": {
+        "type": "object",
+        "description": "Returned with a 409 when live automations use the list. Pause them or change their list first. `automations` names them only for a caller who may read automations; anyone else gets an empty array and the count.\n",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "automations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "automations_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "error",
+          "automations",
+          "automations_count"
+        ]
+      },
+      "Segment": {
+        "type": "object",
+        "description": "A segment: the contacts that match its condition tree. Notifuse computes the membership in the background after each creation, update or rebuild, keeps it current as contacts change, and computes it again each day at 5 AM in the segment's time zone when the tree has relative dates (`recompute_after`).\n",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "active_buyers"
+          },
+          "name": {
+            "type": "string",
+            "example": "Active buyers"
+          },
+          "color": {
+            "type": "string",
+            "description": "The color the console shows the segment in.",
+            "example": "blue"
+          },
+          "tree": {
+            "$ref": "#/components/schemas/SegmentTreeNode"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "The IANA time zone that relative dates in the tree are read in.",
+            "example": "Europe/Paris"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Starts at 1 and goes up by one at each update."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "deleted",
+              "building"
+            ],
+            "description": "`building` - the membership is being computed, after a creation, an update or a rebuild. `active` - computed. `deleted` - deleted: `segments.list` leaves it out."
+          },
+          "generated_sql": {
+            "type": "string",
+            "description": "The query the tree compiles to."
+          },
+          "generated_args": {
+            "type": "array",
+            "items": {},
+            "description": "The arguments of `generated_sql`, in order."
+          },
+          "recompute_after": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The next daily computation, for a tree with relative dates such as `in_the_last_days`."
+          },
+          "db_created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "db_updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "users_count": {
+            "type": "integer",
+            "description": "The number of contacts in the segment. Filled by `segments.list` with `with_count=true` and by `segments.get`."
+          },
+          "last_error": {
+            "$ref": "#/components/schemas/SegmentLastError"
+          },
+          "last_error_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SegmentLastError": {
+        "type": "object",
+        "description": "The last failure of the segment's computation, until a computation succeeds. The membership may be incomplete while it is set. A caller without the contacts read permission gets it without `email`, `value` and `cause`.\n",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "value_conversion",
+              "other"
+            ],
+            "description": "`value_conversion` - a contact value the query could not convert to the type the condition compares it as."
+          },
+          "column": {
+            "type": "string",
+            "example": "custom_json_1"
+          },
+          "path": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "renewed_at"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "description": "The type the value was converted to, such as `date` or `number`."
+          },
+          "email": {
+            "type": "string",
+            "description": "The contact holding the value."
+          },
+          "value": {
+            "type": "string",
+            "description": "The value, cut after 120 characters."
+          },
+          "cause": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "build",
+              "contact_queue"
+            ],
+            "description": "The computation that failed. `build` - a full computation. `contact_queue` - the update of contacts that changed."
+          }
+        }
+      },
+      "SegmentValueErrorResponse": {
+        "type": "object",
+        "description": "Returned with a 422 when the segment's query met a contact value it cannot convert, such as text in a custom JSON field the tree compares as a date. Retrying does not help: fix the value or the condition.\n",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "value_error": {
+            "type": "object",
+            "properties": {
+              "column": {
+                "type": "string",
+                "example": "custom_json_1"
+              },
+              "path": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "type": {
+                "type": "string",
+                "example": "date"
+              },
+              "email": {
+                "type": "string",
+                "description": "The contact holding the value. Empty when unknown."
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "required": [
+          "error",
+          "value_error"
+        ]
+      },
+      "SegmentTreeNode": {
+        "type": "object",
+        "description": "A node of a condition tree: a `branch` that combines other nodes with `and` or `or`, or a `leaf` that holds one condition. Set the object that matches `kind`.\n",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "branch",
+              "leaf"
+            ]
+          },
+          "branch": {
+            "$ref": "#/components/schemas/SegmentTreeBranch"
+          },
+          "leaf": {
+            "$ref": "#/components/schemas/SegmentTreeLeaf"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "example": {
+          "kind": "branch",
+          "branch": {
+            "operator": "and",
+            "leaves": [
+              {
+                "kind": "leaf",
+                "leaf": {
+                  "source": "contacts",
+                  "contact": {
+                    "filters": [
+                      {
+                        "field_name": "country",
+                        "field_type": "string",
+                        "operator": "equals",
+                        "string_values": [
+                          "FR"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "kind": "leaf",
+                "leaf": {
+                  "source": "contact_lists",
+                  "contact_list": {
+                    "operator": "not_in",
+                    "list_id": "newsletter"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "SegmentTreeBranch": {
+        "type": "object",
+        "properties": {
+          "operator": {
+            "type": "string",
+            "enum": [
+              "and",
+              "or"
+            ]
+          },
+          "leaves": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/SegmentTreeNode"
+            }
+          }
+        },
+        "required": [
+          "operator",
+          "leaves"
+        ]
+      },
+      "SegmentTreeLeaf": {
+        "type": "object",
+        "description": "One condition. Set the object that matches `source`.",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "contacts",
+              "contact_lists",
+              "contact_timeline",
+              "custom_events_goals",
+              "retention"
+            ],
+            "description": "`contacts` - the contact's fields (`contact`). `contact_lists` - list membership (`contact_list`). `contact_timeline` - events on the contact's timeline (`contact_timeline`). `custom_events_goals` - goals of custom events (`custom_events_goal`). `retention` - contacts the inactive-contact data retention will delete soon (`retention`).\n"
+          },
+          "contact": {
+            "type": "object",
+            "properties": {
+              "filters": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/components/schemas/SegmentDimensionFilter"
+                }
+              }
+            },
+            "required": [
+              "filters"
+            ]
+          },
+          "contact_list": {
+            "$ref": "#/components/schemas/SegmentContactListCondition"
+          },
+          "contact_timeline": {
+            "$ref": "#/components/schemas/SegmentContactTimelineCondition"
+          },
+          "custom_events_goal": {
+            "$ref": "#/components/schemas/SegmentCustomEventsGoalCondition"
+          },
+          "retention": {
+            "$ref": "#/components/schemas/SegmentRetentionCondition"
+          }
+        },
+        "required": [
+          "source"
+        ]
+      },
+      "SegmentDimensionFilter": {
+        "type": "object",
+        "description": "A comparison on one field. `field_name` is a contact field: email, external_id, timezone, language, first_name, last_name, phone, address_line_1, address_line_2, country, postcode, state, job_title, custom_string_1 to 5, the tracking consent fields, custom_number_1 to 5, created_at, updated_at, custom_datetime_1 to 5, or custom_json_1 to 5. In a timeline or goal condition, it is a field of the event.\n",
+        "properties": {
+          "field_name": {
+            "type": "string",
+            "example": "country"
+          },
+          "field_type": {
+            "type": "string",
+            "enum": [
+              "string",
+              "number",
+              "time",
+              "json"
+            ]
+          },
+          "operator": {
+            "type": "string",
+            "enum": [
+              "after_date",
+              "before_date",
+              "contains",
+              "equals",
+              "gt",
+              "gte",
+              "in_array",
+              "in_date_range",
+              "in_the_last_days",
+              "is_not_set",
+              "is_set",
+              "lt",
+              "lte",
+              "not_contains",
+              "not_equals",
+              "not_in_date_range",
+              "not_in_the_last_days"
+            ]
+          },
+          "string_values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The values compared, for string and time fields (dates in RFC 3339), and the number of days for `in_the_last_days`."
+          },
+          "number_values": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "json_path": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "For custom_json_1 to 5 only, the keys leading to the value inside the JSON.",
+            "example": [
+              "plan",
+              "renewed_at"
+            ]
+          }
+        },
+        "required": [
+          "field_name",
+          "field_type",
+          "operator"
+        ]
+      },
+      "SegmentContactListCondition": {
+        "type": "object",
+        "properties": {
+          "operator": {
+            "type": "string",
+            "enum": [
+              "in",
+              "not_in"
+            ]
+          },
+          "list_id": {
+            "type": "string",
+            "example": "newsletter"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "pending",
+              "unsubscribed",
+              "bounced",
+              "complained"
+            ],
+            "description": "Only memberships in this status. Without it, any status."
+          }
+        },
+        "required": [
+          "operator",
+          "list_id"
+        ]
+      },
+      "SegmentContactTimelineCondition": {
+        "type": "object",
+        "description": "Counts the contact's timeline events of one kind, such as `email.opened`, `email.clicked` or `list.subscribed`.",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "example": "email.opened"
+          },
+          "count_operator": {
+            "type": "string",
+            "enum": [
+              "at_least",
+              "at_most",
+              "exactly"
+            ]
+          },
+          "count_value": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "template_id": {
+            "type": "string",
+            "description": "For `email.sent`, `email.opened`, `email.clicked`, `email.bounced`, `email.complained` and `email.unsubscribed` only, the template the email was sent with."
+          },
+          "broadcast_id": {
+            "type": "string",
+            "description": "For the same kinds as `template_id` only, the broadcast that sent the email."
+          },
+          "link_url": {
+            "type": "string",
+            "description": "For `email.clicked` only, text the clicked URL contains."
+          },
+          "timeframe_operator": {
+            "type": "string",
+            "enum": [
+              "anytime",
+              "in_date_range",
+              "before_date",
+              "after_date",
+              "in_the_last_days"
+            ]
+          },
+          "timeframe_values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The dates (RFC 3339), or the number of days, that `timeframe_operator` uses."
+          },
+          "filters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SegmentDimensionFilter"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "count_operator",
+          "count_value"
+        ]
+      },
+      "SegmentCustomEventsGoalCondition": {
+        "type": "object",
+        "description": "Aggregates the values of the contact's custom events that carry a goal, such as the sum of their purchases.",
+        "properties": {
+          "goal_type": {
+            "type": "string",
+            "enum": [
+              "purchase",
+              "subscription",
+              "lead",
+              "signup",
+              "booking",
+              "trial",
+              "other",
+              "*"
+            ],
+            "description": "`*` for any goal type."
+          },
+          "goal_name": {
+            "type": "string"
+          },
+          "event_name": {
+            "type": "string",
+            "example": "shopify.order"
+          },
+          "aggregate_operator": {
+            "type": "string",
+            "enum": [
+              "sum",
+              "count",
+              "avg",
+              "min",
+              "max"
+            ]
+          },
+          "operator": {
+            "type": "string",
+            "enum": [
+              "gte",
+              "lte",
+              "eq",
+              "between"
+            ]
+          },
+          "value": {
+            "type": "number"
+          },
+          "value_2": {
+            "type": "number",
+            "description": "The upper bound, required with `between`."
+          },
+          "timeframe_operator": {
+            "type": "string",
+            "enum": [
+              "anytime",
+              "in_the_last_days",
+              "in_date_range",
+              "before_date",
+              "after_date"
+            ]
+          },
+          "timeframe_values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Required unless `timeframe_operator` is `anytime`."
+          },
+          "negate": {
+            "type": "boolean",
+            "description": "Match the contacts the condition does not match."
+          },
+          "filters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SegmentDimensionFilter"
+            }
+          }
+        },
+        "required": [
+          "goal_type",
+          "aggregate_operator",
+          "operator",
+          "value",
+          "timeframe_operator"
+        ]
+      },
+      "SegmentRetentionCondition": {
+        "type": "object",
+        "description": "The contacts the inactive-contact data retention will delete within `days`, by the policy in force when the segment is computed.",
+        "properties": {
+          "operator": {
+            "type": "string",
+            "enum": [
+              "expires_within_days"
+            ]
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          }
+        },
+        "required": [
+          "operator",
+          "days"
+        ]
+      },
+      "CreateSegmentRequest": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "example": "ws_1234567890"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]+$",
+            "maxLength": 32,
+            "description": "Lowercase letters, digits and underscores.",
+            "example": "active_buyers"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 255,
+            "example": "Active buyers"
+          },
+          "color": {
+            "type": "string",
+            "maxLength": 50,
+            "example": "blue"
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 100,
+            "example": "Europe/Paris"
+          },
+          "tree": {
+            "$ref": "#/components/schemas/SegmentTreeNode"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "id",
+          "name",
+          "color",
+          "timezone",
+          "tree"
+        ]
+      },
+      "UpdateSegmentRequest": {
+        "type": "object",
+        "description": "Replaces the segment's settings; every field is required. Each update raises `version` and computes the membership again, even when the tree is unchanged.",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "example": "ws_1234567890"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]+$",
+            "maxLength": 32,
+            "example": "active_buyers"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "color": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "tree": {
+            "$ref": "#/components/schemas/SegmentTreeNode"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "id",
+          "name",
+          "color",
+          "timezone",
+          "tree"
+        ]
+      },
+      "DeleteSegmentRequest": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "example": "ws_1234567890"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]+$",
+            "maxLength": 32,
+            "example": "active_buyers"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "id"
+        ]
+      },
+      "RebuildSegmentRequest": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "example": "ws_1234567890"
+          },
+          "segment_id": {
+            "type": "string",
+            "example": "active_buyers"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "segment_id"
+        ]
+      },
+      "PreviewSegmentRequest": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "example": "ws_1234567890"
+          },
+          "tree": {
+            "$ref": "#/components/schemas/SegmentTreeNode"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Echoed in the response. Absent or 0 gives 10; a negative value or one above 100 gives 20.",
+            "example": 10
+          }
+        },
+        "required": [
+          "workspace_id",
+          "tree"
+        ]
+      },
+      "PreviewSegmentResponse": {
+        "type": "object",
+        "properties": {
+          "emails": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Always empty: the preview counts the contacts and does not list them. Read a saved segment's contacts with `segments.contacts`."
+          },
+          "total_count": {
+            "type": "integer",
+            "description": "Every contact matching the tree."
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "generated_sql": {
+            "type": "string"
+          },
+          "sql_args": {
+            "type": "array",
+            "nullable": true,
+            "description": "`null` when the query takes no argument.",
+            "items": {}
+          }
+        }
+      },
+      "SegmentResponse": {
+        "type": "object",
+        "properties": {
+          "segment": {
+            "$ref": "#/components/schemas/Segment"
+          }
+        }
+      },
+      "ListSegmentsResponse": {
+        "type": "object",
+        "properties": {
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Segment"
+            }
+          }
+        }
+      },
+      "SegmentContactsResponse": {
+        "type": "object",
+        "description": "`emails` without `expand`, `contacts` with `expand=contact`.",
+        "properties": {
+          "emails": {
+            "type": "array",
+            "nullable": true,
+            "description": "`null` when the page is empty.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "contacts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "contact": {
+                  "$ref": "#/components/schemas/Contact"
+                },
+                "matched_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "When the contact entered the segment."
+                }
+              }
+            }
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          }
+        }
+      },
+      "RebuildSegmentResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Segment rebuild has been queued"
+          }
+        }
+      },
+      "AutomationTrigger": {
+        "type": "object",
+        "description": "The contact timeline event that starts a journey.",
+        "required": [
+          "event_kind",
+          "frequency"
+        ],
+        "properties": {
+          "event_kind": {
+            "type": "string",
+            "enum": [
+              "contact.created",
+              "contact.updated",
+              "contact.deleted",
+              "list.subscribed",
+              "list.unsubscribed",
+              "list.confirmed",
+              "list.resubscribed",
+              "list.bounced",
+              "list.complained",
+              "list.pending",
+              "list.removed",
+              "segment.joined",
+              "segment.left",
+              "email.opened",
+              "email.clicked",
+              "email.bounced",
+              "email.complained",
+              "email.unsubscribed",
+              "email.link_clicked",
+              "custom_event"
+            ],
+            "description": "The timeline event that starts a journey. `list.*` events need `list_id`, `segment.*` events `segment_id`, `custom_event` `custom_event_name`.",
+            "example": "list.subscribed"
+          },
+          "list_id": {
+            "type": "string",
+            "description": "For list events."
+          },
+          "segment_id": {
+            "type": "string",
+            "description": "For segment events."
+          },
+          "custom_event_name": {
+            "type": "string",
+            "description": "For custom_event."
+          },
+          "updated_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "For contact.updated, the fields whose change starts a journey: external_id, timezone, language, first_name, last_name, phone, address_line_1, address_line_2, country, postcode, state, custom_string_1 to 5, custom_number_1 to 5, custom_datetime_1 to 5, custom_json_1 to 5, tracking_opens_consent or tracking_clicks_consent. Another field is refused at activation.\n"
+          },
+          "link_url": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "For email.link_clicked only, text the clicked URL contains. No leading or trailing space."
+          },
+          "broadcast_id": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "For email.link_clicked only, the broadcast that sent the email. No leading or trailing space."
+          },
+          "template_id": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "For email.link_clicked only, the template the email was sent with. No leading or trailing space."
+          },
+          "conditions": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SegmentTreeNode"
+              }
+            ],
+            "nullable": true,
+            "description": "Conditions the contact must match for the event to start a journey, in the segment condition format. The `retention` source is refused here."
+          },
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "once",
+              "every_time"
+            ]
+          }
+        }
+      },
+      "AutomationNode": {
+        "type": "object",
+        "description": "A step of the automation.",
+        "required": [
+          "id",
+          "automation_id",
+          "type",
+          "config"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 36,
+            "example": "ws-email-welcome"
+          },
+          "automation_id": {
+            "type": "string",
+            "description": "The id of the automation the step belongs to; required on each step sent."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "trigger",
+              "delay",
+              "email",
+              "branch",
+              "filter",
+              "add_to_list",
+              "remove_from_list",
+              "ab_test",
+              "webhook",
+              "list_status_branch"
+            ]
+          },
+          "config": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The step's settings, which depend on its type: see the `AutomationNodeConfig*` schemas. A trigger step has none. Every config accepts a `description`. Most settings are checked only when a journey runs the step, so a step missing one fails on each contact that reaches it. Create and update refuse an `add_to_list` status other than `active` or `pending` and a webhook URL on a private network; activation refuses a list, named by an `add_to_list` step, that does not exist or was deleted. A caller without the automations write permission reads webhook steps without their `secret`.\n",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AutomationNodeConfigDelay"
+              },
+              {
+                "$ref": "#/components/schemas/AutomationNodeConfigEmail"
+              },
+              {
+                "$ref": "#/components/schemas/AutomationNodeConfigBranch"
+              },
+              {
+                "$ref": "#/components/schemas/AutomationNodeConfigFilter"
+              },
+              {
+                "$ref": "#/components/schemas/AutomationNodeConfigAddToList"
+              },
+              {
+                "$ref": "#/components/schemas/AutomationNodeConfigRemoveFromList"
+              },
+              {
+                "$ref": "#/components/schemas/AutomationNodeConfigListStatusBranch"
+              },
+              {
+                "$ref": "#/components/schemas/AutomationNodeConfigABTest"
+              },
+              {
+                "$ref": "#/components/schemas/AutomationNodeConfigWebhook"
+              }
+            ]
+          },
+          "next_node_id": {
+            "type": "string",
+            "description": "The next step, for steps that do not split."
+          },
+          "position": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              }
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AutomationNodeConfigDelay": {
+        "type": "object",
+        "description": "`delay` - waits before the next step.",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "duration": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "minutes",
+              "hours",
+              "days"
+            ]
+          }
+        },
+        "required": [
+          "duration",
+          "unit"
+        ]
+      },
+      "AutomationNodeConfigEmail": {
+        "type": "object",
+        "description": "`email` - sends a template to the contact. The automation needs a `list_id`.",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "template_id": {
+            "type": "string"
+          },
+          "integration_id": {
+            "type": "string",
+            "description": "The email provider integration to send with. Without it, the workspace's marketing provider."
+          },
+          "subject_override": {
+            "type": "string",
+            "description": "Stored with the step, not used when sending; the template's subject is sent."
+          },
+          "from_override": {
+            "type": "string",
+            "description": "Stored with the step, not used when sending; the template's sender is used."
+          }
+        },
+        "required": [
+          "template_id"
+        ]
+      },
+      "AutomationNodeConfigBranch": {
+        "type": "object",
+        "description": "`branch` - sends the contact down the first path whose conditions match, or the default path.",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "conditions": {
+                  "$ref": "#/components/schemas/SegmentTreeNode"
+                },
+                "next_node_id": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default_path_id": {
+            "type": "string"
+          }
+        }
+      },
+      "AutomationNodeConfigFilter": {
+        "type": "object",
+        "description": "`filter` - continues when the contact matches the conditions, and goes to `exit_node_id` (or ends the journey when empty) otherwise.",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "conditions": {
+            "$ref": "#/components/schemas/SegmentTreeNode"
+          },
+          "continue_node_id": {
+            "type": "string"
+          },
+          "exit_node_id": {
+            "type": "string"
+          }
+        }
+      },
+      "AutomationNodeConfigAddToList": {
+        "type": "object",
+        "description": "`add_to_list` - subscribes the contact to a list.",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "list_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "pending"
+            ]
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Stored with the step, not written to the membership."
+          }
+        },
+        "required": [
+          "list_id",
+          "status"
+        ]
+      },
+      "AutomationNodeConfigRemoveFromList": {
+        "type": "object",
+        "description": "`remove_from_list` - takes the contact off a list without unsubscribing them: the membership is removed and keeps its status, so the contact is not counted as unsubscribed.\n",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "list_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "list_id"
+        ]
+      },
+      "AutomationNodeConfigListStatusBranch": {
+        "type": "object",
+        "description": "`list_status_branch` - goes one way or another by the contact's status on a list. At least one of the three next steps is set.",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "list_id": {
+            "type": "string"
+          },
+          "not_in_list_node_id": {
+            "type": "string",
+            "description": "Next step when the contact is not on the list."
+          },
+          "active_node_id": {
+            "type": "string",
+            "description": "Next step when the status is `active`."
+          },
+          "non_active_node_id": {
+            "type": "string",
+            "description": "Next step for any other status."
+          }
+        },
+        "required": [
+          "list_id"
+        ]
+      },
+      "AutomationNodeConfigABTest": {
+        "type": "object",
+        "description": "`ab_test` - sends each contact down one variant, by weight. The choice is a hash of the email and the step id, so a contact who comes back takes the same variant.",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "variants": {
+            "type": "array",
+            "minItems": 2,
+            "description": "At least two variants, whose weights sum to 100.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "example": "A"
+                },
+                "name": {
+                  "type": "string",
+                  "example": "Control"
+                },
+                "weight": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100
+                },
+                "next_node_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "weight",
+                "next_node_id"
+              ]
+            }
+          }
+        },
+        "required": [
+          "variants"
+        ]
+      },
+      "AutomationNodeConfigWebhook": {
+        "type": "object",
+        "description": "`webhook` - posts the contact to a URL. An address on a private network is refused, unless the server sets `WEBHOOK_DELIVERY_ALLOW_PRIVATE_HOSTS`.",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "secret": {
+            "type": "string",
+            "description": "Sent as `Authorization: Bearer <secret>`. Left out for a caller without the automations write permission."
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "CreateAutomationRequest": {
+        "type": "object",
+        "description": "The automation is created as a `draft`. `status` must still hold `draft`, `live` or `paused` (an empty one is refused), and is then ignored. A trigger on a list event (`list.*`) needs its `list_id`, one on a segment event (`segment.*`) its `segment_id`. When `nodes` is not empty, `root_node_id` names one of them.\n",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "example": "ws_1234567890"
+          },
+          "automation": {
+            "$ref": "#/components/schemas/Automation"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "automation"
+        ],
+        "example": {
+          "workspace_id": "ws_1234567890",
+          "automation": {
+            "id": "twenty-vip",
+            "name": "Twenty · VIP list",
+            "status": "draft",
+            "list_id": "vip",
+            "trigger": {
+              "event_kind": "segment.joined",
+              "segment_id": "vip_customers",
+              "frequency": "every_time"
+            },
+            "root_node_id": "trigger",
+            "nodes": [
+              {
+                "id": "trigger",
+                "automation_id": "twenty-vip",
+                "type": "trigger",
+                "config": {},
+                "next_node_id": "add",
+                "position": {
+                  "x": 0,
+                  "y": 0
+                }
+              },
+              {
+                "id": "add",
+                "automation_id": "twenty-vip",
+                "type": "add_to_list",
+                "config": {
+                  "list_id": "vip",
+                  "status": "active"
+                },
+                "position": {
+                  "x": 0,
+                  "y": 150
+                }
+              }
+            ]
+          }
+        }
+      },
+      "UpdateAutomationRequest": {
+        "type": "object",
+        "description": "Replaces the automation with `automation`, matched by its `id`. Three omissions keep what is stored rather than clearing it: no `nodes` key (or `null`) keeps the steps and the root step, and no `exit_on_reply` or `list_id` key (or `null`) keeps those values. An empty `nodes` array removes every step. `status` is kept as stored. Updating a live automation installs its new trigger at once.\n",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "example": "ws_1234567890"
+          },
+          "automation": {
+            "$ref": "#/components/schemas/Automation"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "automation"
+        ]
+      },
+      "AutomationIDRequest": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "example": "ws_1234567890"
+          },
+          "automation_id": {
+            "type": "string",
+            "example": "welcome-series"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "automation_id"
+        ]
+      },
+      "AutomationResponse": {
+        "type": "object",
+        "properties": {
+          "automation": {
+            "$ref": "#/components/schemas/Automation"
+          }
+        }
+      },
+      "AutomationDeletedListErrorResponse": {
+        "type": "object",
+        "description": "Returned with a 400 when the automation would be live on a list that was deleted or does not exist. Change its list, or the steps that use it, first.\n",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "lists": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "missing": {
+                  "type": "boolean",
+                  "description": "True when no list has this id, rather than a deleted one."
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "error",
+          "lists"
+        ]
+      },
+      "AutomationUpdateFailureResponse": {
+        "type": "object",
+        "description": "An update of a live automation that failed once stored. `paused` - the automation was paused to undo it (`lists` then names the deleted lists that kept the previous version from going back live). `running_previous_trigger` - the undo failed and the previous trigger still runs.\n",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "lists": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "missing": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "running_previous_trigger": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "ContactAutomation": {
+        "type": "object",
+        "description": "A contact's journey in an automation.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "automation_id": {
+            "type": "string"
+          },
+          "contact_email": {
+            "type": "string"
+          },
+          "current_node_id": {
+            "type": "string",
+            "description": "The step the journey is on."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "completed",
+              "exited",
+              "failed"
+            ]
+          },
+          "exit_reason": {
+            "type": "string",
+            "description": "Why the journey exited, such as `unsubscribed` or `automation_deleted`."
+          },
+          "entered_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "scheduled_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the journey runs its next step."
+          },
+          "context": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "retry_count": {
+            "type": "integer"
+          },
+          "last_error": {
+            "type": "string"
+          },
+          "last_retry_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "max_retries": {
+            "type": "integer"
+          }
+        }
+      },
+      "NodeExecution": {
+        "type": "object",
+        "description": "One step a journey ran.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "contact_automation_id": {
+            "type": "string"
+          },
+          "automation_id": {
+            "type": "string",
+            "description": "Empty in `automations.nodeExecutions`; the journey's `automation_id` gives it."
+          },
+          "node_id": {
+            "type": "string"
+          },
+          "node_type": {
+            "type": "string",
+            "enum": [
+              "trigger",
+              "delay",
+              "email",
+              "branch",
+              "filter",
+              "add_to_list",
+              "remove_from_list",
+              "ab_test",
+              "webhook",
+              "list_status_branch"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "entered",
+              "processing",
+              "completed",
+              "failed",
+              "skipped"
+            ]
+          },
+          "entered_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "output": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "NodeExecutionsResponse": {
+        "type": "object",
+        "properties": {
+          "contact_automation": {
+            "$ref": "#/components/schemas/ContactAutomation"
+          },
+          "node_executions": {
+            "type": "array",
+            "nullable": true,
+            "description": "`null` when the journey has not run a step yet.",
+            "items": {
+              "$ref": "#/components/schemas/NodeExecution"
+            }
+          }
+        }
+      },
+      "RemoveContactFromListRequest": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "example": "ws_1234567890"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "jane@example.com"
+          },
+          "list_id": {
+            "type": "string",
+            "example": "vip"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "email",
+          "list_id"
+        ]
+      },
+      "ContactListResponse": {
+        "type": "object",
+        "properties": {
+          "contact_list": {
+            "$ref": "#/components/schemas/ContactList"
+          }
+        }
+      },
+      "ContactListsResponse": {
+        "type": "object",
+        "properties": {
+          "contact_lists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactList"
+            }
+          }
+        }
+      },
+      "InvalidStateErrorResponse": {
+        "type": "object",
+        "description": "Returned with a 409 when the object exists but its status refuses the action, such as scheduling a broadcast that is no longer a draft. Status is the status as it was read.",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error message"
+          },
+          "invalid_state": {
+            "type": "object",
+            "properties": {
+              "entity": {
+                "type": "string",
+                "example": "broadcast"
+              },
+              "id": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string",
+                "example": "schedule"
+              },
+              "status": {
+                "type": "string",
+                "example": "processing"
+              },
+              "reason": {
+                "type": "string",
+                "description": "What refused the action beyond the status, or what to do first. Absent when the status says it all.",
+                "example": "Cancel it first: cancelling empties its email queue."
+              }
+            }
+          }
+        },
+        "required": [
+          "error",
+          "invalid_state"
+        ]
       },
       "ErrorResponse": {
         "type": "object",
@@ -9167,6 +12680,7 @@
           },
           "contact_lists": {
             "type": "array",
+            "nullable": true,
             "readOnly": true,
             "description": "Lists the contact is subscribed to (read-only, included in GET responses only)",
             "items": {
@@ -9186,6 +12700,7 @@
           },
           "contact_segments": {
             "type": "array",
+            "nullable": true,
             "readOnly": true,
             "description": "Segments the contact belongs to (read-only, included in GET responses only)",
             "items": {
@@ -14088,112 +17603,6 @@
           }
         }
       },
-      "AutomationTrigger": {
-        "type": "object",
-        "description": "The contact timeline event that starts a journey.",
-        "properties": {
-          "event_kind": {
-            "type": "string",
-            "description": "The timeline event kind, such as list.subscribed, custom_event or email.link_clicked.",
-            "example": "list.subscribed"
-          },
-          "list_id": {
-            "type": "string",
-            "description": "For list events."
-          },
-          "segment_id": {
-            "type": "string",
-            "description": "For segment events."
-          },
-          "custom_event_name": {
-            "type": "string",
-            "description": "For custom_event."
-          },
-          "updated_fields": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "For contact.updated, the fields whose change starts a journey."
-          },
-          "link_url": {
-            "type": "string",
-            "description": "For email.link_clicked, text the clicked URL contains."
-          },
-          "broadcast_id": {
-            "type": "string",
-            "description": "For email.link_clicked, the broadcast that sent the email."
-          },
-          "template_id": {
-            "type": "string",
-            "description": "For email.link_clicked, the template the email was sent with."
-          },
-          "conditions": {
-            "type": "object",
-            "nullable": true,
-            "description": "Conditions on the contact, in the segment condition format."
-          },
-          "frequency": {
-            "type": "string",
-            "enum": [
-              "once",
-              "every_time"
-            ]
-          }
-        }
-      },
-      "AutomationNode": {
-        "type": "object",
-        "description": "A step of the automation.",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "ws-email-welcome"
-          },
-          "automation_id": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string",
-            "enum": [
-              "trigger",
-              "delay",
-              "email",
-              "branch",
-              "filter",
-              "add_to_list",
-              "remove_from_list",
-              "ab_test",
-              "webhook",
-              "list_status_branch"
-            ]
-          },
-          "config": {
-            "type": "object",
-            "additionalProperties": true,
-            "description": "The step's settings, which depend on its type."
-          },
-          "next_node_id": {
-            "type": "string",
-            "description": "The next step, for steps that do not split."
-          },
-          "position": {
-            "type": "object",
-            "properties": {
-              "x": {
-                "type": "number"
-              },
-              "y": {
-                "type": "number"
-              }
-            }
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
       "AutomationStats": {
         "type": "object",
         "description": "The automation's journey counters.",
@@ -14413,43 +17822,33 @@
           }
         }
       },
-      "InvalidStateErrorResponse": {
+      "AlreadyExistsErrorResponse": {
         "type": "object",
-        "description": "Returned with a 409 when the object exists but its status refuses the action, such as scheduling a broadcast that is no longer a draft. Status is the status as it was read.",
+        "description": "Returned with a 409 when a create or update uses an identifier that is already taken, such as a slug. `deleted` is true when the object holding it was deleted, since a deleted object keeps its identifier.",
         "properties": {
           "error": {
             "type": "string",
             "description": "Error message"
           },
-          "invalid_state": {
+          "already_exists": {
             "type": "object",
             "properties": {
               "entity": {
                 "type": "string",
-                "example": "broadcast"
+                "example": "blog_post"
               },
               "id": {
                 "type": "string"
               },
-              "action": {
-                "type": "string",
-                "example": "schedule"
-              },
-              "status": {
-                "type": "string",
-                "example": "processing"
-              },
-              "reason": {
-                "type": "string",
-                "description": "What refused the action beyond the status, or what to do first. Absent when the status says it all.",
-                "example": "Cancel it first: cancelling empties its email queue."
+              "deleted": {
+                "type": "boolean"
               }
             }
           }
         },
         "required": [
           "error",
-          "invalid_state"
+          "already_exists"
         ]
       },
       "UnscheduleBroadcastRequest": {
@@ -14660,35 +18059,6 @@
           }
         }
       },
-      "AlreadyExistsErrorResponse": {
-        "type": "object",
-        "description": "Returned with a 409 when a create or update uses an identifier that is already taken, such as a slug. `deleted` is true when the object holding it was deleted, since a deleted object keeps its identifier.",
-        "properties": {
-          "error": {
-            "type": "string",
-            "description": "Error message"
-          },
-          "already_exists": {
-            "type": "object",
-            "properties": {
-              "entity": {
-                "type": "string",
-                "example": "blog_post"
-              },
-              "id": {
-                "type": "string"
-              },
-              "deleted": {
-                "type": "boolean"
-              }
-            }
-          }
-        },
-        "required": [
-          "error",
-          "already_exists"
-        ]
-      },
       "SubscribeErrorResponse": {
         "type": "object",
         "description": "An error of the public `/subscribe` endpoint. `error` is a sentence a form can show the visitor as it is; `code` names a sign-up protection refusal.",
@@ -14709,6 +18079,145 @@
         "required": [
           "error"
         ]
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "The request is invalid; `error` says which field and why",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "example": {
+              "error": "workspace_id is required"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Missing, invalid or revoked authentication",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "example": {
+              "error": "API key has been revoked"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "The user or API key lacks the permission the endpoint requires (the body then names the resource and the access level), or does not belong to the workspace.\n",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PermissionErrorResponse"
+                },
+                {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              ]
+            },
+            "examples": {
+              "permission": {
+                "value": {
+                  "error": "Insufficient permissions: write access to lists required",
+                  "resource": "lists",
+                  "permission": "write"
+                }
+              },
+              "notAMember": {
+                "value": {
+                  "error": "You do not have access to this workspace"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ServerError": {
+        "description": "Internal server error",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "Success": {
+        "description": "Done",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": {
+                  "type": "boolean",
+                  "example": true
+                }
+              },
+              "required": [
+                "success"
+              ]
+            }
+          }
+        }
+      },
+      "SegmentNotFound": {
+        "description": "The segment does not exist",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "example": {
+              "error": "Segment not found"
+            }
+          }
+        }
+      },
+      "SegmentValueError": {
+        "description": "The query met a contact value it cannot convert",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SegmentValueErrorResponse"
+            }
+          }
+        }
+      },
+      "ForbiddenPermission": {
+        "description": "The user or API key lacks the permission the endpoint requires",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/PermissionErrorResponse"
+            },
+            "example": {
+              "error": "Insufficient permissions: write access to automations required",
+              "resource": "automations",
+              "permission": "write"
+            }
+          }
+        }
+      },
+      "AutomationNotFound": {
+        "description": "The automation does not exist or was deleted",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "example": {
+              "error": "Automation not found"
+            }
+          }
+        }
       }
     }
   }

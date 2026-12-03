@@ -1,0 +1,289 @@
+/api/lists.list:
+  get:
+    summary: List lists
+    description: |
+      Returns the workspace's lists, not the deleted ones.
+
+      With `with_counts=true`, each list also gives `active_count`, its number of active subscribers.
+
+      Requires the lists read permission.
+    operationId: listLists
+    tags: [Lists]
+    security:
+      - BearerAuth: []
+    parameters:
+      - name: workspace_id
+        in: query
+        required: true
+        schema:
+          type: string
+          maxLength: 20
+        example: ws_1234567890
+      - name: with_counts
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+        description: Adds `active_count` to each list.
+    responses:
+      '200':
+        description: The lists
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/list.yaml#/ListListsResponse'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/lists.get:
+  get:
+    summary: Get a list
+    description: Returns one list. A deleted list answers 404. Requires the lists read permission.
+    operationId: getList
+    tags: [Lists]
+    security:
+      - BearerAuth: []
+    parameters:
+      - name: workspace_id
+        in: query
+        required: true
+        schema:
+          type: string
+        example: ws_1234567890
+      - name: id
+        in: query
+        required: true
+        schema:
+          type: string
+          pattern: '^[a-zA-Z0-9]+$'
+          maxLength: 32
+        example: newsletter
+    responses:
+      '200':
+        description: The list
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/list.yaml#/ListResponse'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '404':
+        description: The list does not exist or was deleted
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+            example:
+              error: List not found
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/lists.create:
+  post:
+    summary: Create a list
+    description: |
+      Creates a list with the id you choose. A list starts empty: subscribe contacts with
+      `lists.subscribe` or `contacts.import`, or let an automation's "Add to list" step fill it.
+
+      A list with `is_double_optin: true` needs a `double_optin_template`. A private list
+      (`is_public: false`, the default) is not offered on the subscription pages and refuses the public
+      `/subscribe` endpoint.
+
+      An id stays taken once its list is deleted: the 400 then carries `code: list_id_deleted`.
+
+      Requires the lists write permission.
+    operationId: createList
+    tags: [Lists]
+    security:
+      - BearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/list.yaml#/CreateListRequest'
+          example:
+            workspace_id: ws_1234567890
+            id: customersnews
+            name: Customers · product news
+            is_double_optin: false
+            is_public: false
+    responses:
+      '201':
+        description: The list was created
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/list.yaml#/ListResponse'
+      '400':
+        description: The request is invalid, or the id is taken
+        content:
+          application/json:
+            schema:
+              anyOf:
+                - $ref: '../components/schemas/common.yaml#/ErrorResponse'
+                - $ref: '../components/schemas/list.yaml#/ListIdErrorResponse'
+            examples:
+              invalidId:
+                value:
+                  error: 'invalid create list request: id must be alphanumeric'
+              idTaken:
+                value:
+                  error: List id already exists
+                  code: list_id_exists
+              idOfDeletedList:
+                value:
+                  error: List id belongs to a deleted list and cannot be reused. Choose another id
+                  code: list_id_deleted
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/lists.update:
+  post:
+    summary: Update a list
+    description: |
+      Replaces the list's settings. Send every field, including `is_double_optin` and `is_public`,
+      which are required so that leaving one out cannot turn it off. An absent `description` is
+      cleared. Subscriptions are not touched.
+
+      The response returns the list as sent; read it with `lists.get` for its stored timestamps.
+
+      Requires the lists write permission.
+    operationId: updateList
+    tags: [Lists]
+    security:
+      - BearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/list.yaml#/UpdateListRequest'
+    responses:
+      '200':
+        description: The list was updated
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/list.yaml#/ListResponse'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '404':
+        description: The list does not exist or was deleted
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+            example:
+              error: List not found
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/lists.delete:
+  post:
+    summary: Delete a list
+    description: |
+      Deletes the list. Its id cannot be used again.
+
+      Its memberships are removed with it. A list that a live automation needs is not deleted: the
+      list it sends emails to, triggers on (`list.*` events) or adds contacts to. The answer is
+      then a 409 naming those automations (by id and name for a caller who may read automations,
+      by count otherwise). Pause them, or change their list, first. A list used only to remove
+      contacts, branch on a status or filter does not block the deletion.
+
+      Requires the lists write permission.
+    operationId: deleteList
+    tags: [Lists]
+    security:
+      - BearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/list.yaml#/DeleteListRequest'
+    responses:
+      '200':
+        $ref: '../components/responses.yaml#/Success'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '404':
+        description: The list does not exist or was deleted
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+            example:
+              error: List not found
+      '409':
+        description: Live automations use the list
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/list.yaml#/ListInUseErrorResponse'
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/lists.stats:
+  get:
+    summary: Get list statistics
+    description: |
+      Returns the list's subscriptions counted by status. Contacts removed from the list are not
+      counted. An unknown list returns zeros.
+
+      Requires the lists read permission.
+    operationId: getListStats
+    tags: [Lists]
+    security:
+      - BearerAuth: []
+    parameters:
+      - name: workspace_id
+        in: query
+        required: true
+        schema:
+          type: string
+        example: ws_1234567890
+      - name: list_id
+        in: query
+        required: true
+        schema:
+          type: string
+        example: newsletter
+    responses:
+      '200':
+        description: The counts
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/list.yaml#/ListStatsResponse'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'

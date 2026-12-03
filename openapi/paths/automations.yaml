@@ -220,3 +220,331 @@
           application/json:
             schema:
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
+
+/api/automations.get:
+  get:
+    summary: Get an automation
+    description: |
+      Returns one automation with its trigger and steps. A caller without the automations write
+      permission reads webhook steps without their `secret`.
+
+      Requires the automations read permission.
+    operationId: getAutomation
+    tags: [Automations]
+    security:
+      - BearerAuth: []
+    parameters:
+      - name: workspace_id
+        in: query
+        required: true
+        schema:
+          type: string
+        example: ws_1234567890
+      - name: automation_id
+        in: query
+        required: true
+        schema:
+          type: string
+        example: welcome-series
+    responses:
+      '200':
+        description: The automation
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/automation.yaml#/AutomationResponse'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/ForbiddenPermission'
+      '404':
+        $ref: '../components/responses.yaml#/AutomationNotFound'
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/automations.create:
+  post:
+    summary: Create an automation
+    description: |
+      Creates an automation as a `draft`: it starts no journey until `automations.activate`.
+
+      The trigger is a contact timeline event (`event_kind`): `list.*` events need the trigger's
+      `list_id`, `segment.*` events its `segment_id`, `custom_event` its `custom_event_name`. An
+      automation with an email step needs a `list_id`. When `nodes` is not empty, `root_node_id`
+      names one of them, usually the `trigger` step.
+
+      The response returns the automation as sent, with `status: draft`; read it with
+      `automations.get` for its stored timestamps.
+
+      Requires the automations write permission.
+    operationId: createAutomation
+    tags: [Automations]
+    security:
+      - BearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/automation.yaml#/CreateAutomationRequest'
+    responses:
+      '201':
+        description: The automation was created as a draft
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/automation.yaml#/AutomationResponse'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/ForbiddenPermission'
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/automations.update:
+  post:
+    summary: Update an automation
+    description: |
+      Replaces the automation, matched by `automation.id`. Send the whole automation: the fields
+      you keep as well as the ones you change. Omitting `nodes`, `exit_on_reply` or `list_id`
+      keeps what is stored; an empty `nodes` array removes every step. The status cannot be
+      changed here: use `automations.activate` and `automations.pause`.
+
+      Updating a live automation installs its new trigger at once. If that fails after the change
+      was stored, the previous version is put back, live. When even that cannot be done, the
+      automation is paused and the error says so (`paused: true`), or says that the previous
+      trigger still runs (`running_previous_trigger: true`).
+
+      The response returns the automation as sent; read it with `automations.get` for its stored
+      state.
+
+      Requires the automations write permission.
+    operationId: updateAutomation
+    tags: [Automations]
+    security:
+      - BearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/automation.yaml#/UpdateAutomationRequest'
+    responses:
+      '200':
+        description: The automation was updated
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/automation.yaml#/AutomationResponse'
+      '400':
+        description: The automation is invalid, its trigger cannot be installed, or it would be live on a deleted list
+        content:
+          application/json:
+            schema:
+              anyOf:
+                - $ref: '../components/schemas/common.yaml#/ErrorResponse'
+                - $ref: '../components/schemas/automation.yaml#/AutomationDeletedListErrorResponse'
+                - $ref: '../components/schemas/automation.yaml#/AutomationUpdateFailureResponse'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/ForbiddenPermission'
+      '404':
+        $ref: '../components/responses.yaml#/AutomationNotFound'
+      '409':
+        description: Another change to the automation's status landed first; read it again and retry
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+      '500':
+        description: Internal server error. When the change was stored and then undone, the body says what became of the automation.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/automation.yaml#/AutomationUpdateFailureResponse'
+
+/api/automations.delete:
+  post:
+    summary: Delete an automation
+    description: |
+      Deletes the automation, even a live one: its trigger is removed and its active journeys
+      exit with `exit_reason: automation_deleted`. Pausing instead keeps the journeys where they
+      are.
+
+      Requires the automations write permission.
+    operationId: deleteAutomation
+    tags: [Automations]
+    security:
+      - BearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/automation.yaml#/AutomationIDRequest'
+    responses:
+      '200':
+        $ref: '../components/responses.yaml#/Success'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/ForbiddenPermission'
+      '404':
+        $ref: '../components/responses.yaml#/AutomationNotFound'
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/automations.activate:
+  post:
+    summary: Activate an automation
+    description: |
+      Installs the automation's trigger and sets it `live`: from then on, each matching timeline
+      event starts a journey.
+
+      Refused with a 400 for email steps without a `list_id`, a trigger that cannot be installed
+      (including an `id` other than letters, digits, `_` and `-`, or one made only of `-`), or a
+      list it needs that does not exist or was deleted (the body then names the lists, marking
+      `missing` the ones that do not exist). Refused with a 409 when it is already live. Most
+      step settings are not checked here, but when a journey runs the step.
+
+      Requires the automations write permission.
+    operationId: activateAutomation
+    tags: [Automations]
+    security:
+      - BearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/automation.yaml#/AutomationIDRequest'
+    responses:
+      '200':
+        $ref: '../components/responses.yaml#/Success'
+      '400':
+        description: The automation cannot go live
+        content:
+          application/json:
+            schema:
+              anyOf:
+                - $ref: '../components/schemas/common.yaml#/ErrorResponse'
+                - $ref: '../components/schemas/automation.yaml#/AutomationDeletedListErrorResponse'
+            example:
+              error: cannot activate automation with email nodes when list_id is not set
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '404':
+        $ref: '../components/responses.yaml#/AutomationNotFound'
+      '409':
+        description: The automation is already live, or another status change landed first
+        content:
+          application/json:
+            schema:
+              anyOf:
+                - $ref: '../components/schemas/common.yaml#/InvalidStateErrorResponse'
+                - $ref: '../components/schemas/common.yaml#/ErrorResponse'
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/automations.pause:
+  post:
+    summary: Pause an automation
+    description: |
+      Removes the automation's trigger and sets it `paused`: no new journey starts, and active
+      journeys stay where they are. Pausing a paused automation is accepted. Refused with a 409
+      for a draft.
+
+      Requires the automations write permission.
+    operationId: pauseAutomation
+    tags: [Automations]
+    security:
+      - BearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/automation.yaml#/AutomationIDRequest'
+    responses:
+      '200':
+        $ref: '../components/responses.yaml#/Success'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '404':
+        $ref: '../components/responses.yaml#/AutomationNotFound'
+      '409':
+        description: The automation is a draft, or another status change landed first
+        content:
+          application/json:
+            schema:
+              anyOf:
+                - $ref: '../components/schemas/common.yaml#/InvalidStateErrorResponse'
+                - $ref: '../components/schemas/common.yaml#/ErrorResponse'
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/automations.nodeExecutions:
+  get:
+    summary: Get a contact's journey in an automation
+    description: |
+      Returns the contact's latest journey in the automation and the steps it ran.
+
+      Requires the automations read permission.
+    operationId: getAutomationNodeExecutions
+    tags: [Automations]
+    security:
+      - BearerAuth: []
+    parameters:
+      - name: workspace_id
+        in: query
+        required: true
+        schema:
+          type: string
+        example: ws_1234567890
+      - name: automation_id
+        in: query
+        required: true
+        schema:
+          type: string
+        example: welcome-series
+      - name: email
+        in: query
+        required: true
+        schema:
+          type: string
+          format: email
+        example: jane@example.com
+    responses:
+      '200':
+        description: The journey and its steps
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/automation.yaml#/NodeExecutionsResponse'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '404':
+        description: The automation does not exist, or the contact never entered it
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'

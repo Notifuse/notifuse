@@ -1,0 +1,355 @@
+/api/segments.list:
+  get:
+    summary: List segments
+    description: |
+      Returns the workspace's segments, not the deleted ones.
+
+      With `with_count=true`, each segment gives `users_count`, its number of contacts; otherwise
+      `users_count` is 0. A caller without the contacts read permission gets each `last_error`
+      without the contact's email, value and the database's message.
+
+      Requires the segments read permission.
+    operationId: listSegments
+    tags: [Segments]
+    security:
+      - BearerAuth: []
+    parameters:
+      - name: workspace_id
+        in: query
+        required: true
+        schema:
+          type: string
+        example: ws_1234567890
+      - name: with_count
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+        description: Fills `users_count`. `true` or `1`; any other value counts as false.
+    responses:
+      '200':
+        description: The segments
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/segment.yaml#/ListSegmentsResponse'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/segments.get:
+  get:
+    summary: Get a segment
+    description: |
+      Returns one segment with its `users_count`, a deleted one too (with `status: deleted`).
+      A caller without the contacts read permission
+      gets its `last_error` without the contact's email, value and the database's message.
+
+      Requires the segments read permission.
+    operationId: getSegment
+    tags: [Segments]
+    security:
+      - BearerAuth: []
+    parameters:
+      - name: workspace_id
+        in: query
+        required: true
+        schema:
+          type: string
+        example: ws_1234567890
+      - name: id
+        in: query
+        required: true
+        schema:
+          type: string
+        example: active_buyers
+    responses:
+      '200':
+        description: The segment
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/segment.yaml#/SegmentResponse'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '404':
+        $ref: '../components/responses.yaml#/SegmentNotFound'
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/segments.create:
+  post:
+    summary: Create a segment
+    description: |
+      Creates a segment from a condition tree. It is returned with `status: building` and
+      `version: 1`, and its membership is computed in the background; read it with `segments.get`
+      until its status is `active`.
+
+      The tree is validated, then compiled: an unknown field or operator is refused with a 400.
+      An `id` already used, even by a deleted segment, is refused with a 409.
+
+      Requires the segments write permission.
+    operationId: createSegment
+    tags: [Segments]
+    security:
+      - BearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/segment.yaml#/CreateSegmentRequest'
+          example:
+            workspace_id: ws_1234567890
+            id: active_buyers
+            name: Active buyers
+            color: blue
+            timezone: Europe/Paris
+            tree:
+              kind: leaf
+              leaf:
+                source: custom_events_goals
+                custom_events_goal:
+                  goal_type: purchase
+                  aggregate_operator: count
+                  operator: gte
+                  value: 1
+                  timeframe_operator: in_the_last_days
+                  timeframe_values: ['90']
+    responses:
+      '201':
+        description: The segment was created and its membership is being computed
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/segment.yaml#/SegmentResponse'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '409':
+        description: A segment, possibly deleted, already has this id
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/AlreadyExistsErrorResponse'
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/segments.update:
+  post:
+    summary: Update a segment
+    description: |
+      Replaces the segment's name, color, time zone and tree; every field is required. Each update
+      raises `version`, sets `status` to `building` and computes the membership again in the
+      background, even when the tree is unchanged. The response gives the `users_count` from
+      before that computation.
+
+      Requires the segments write permission.
+    operationId: updateSegment
+    tags: [Segments]
+    security:
+      - BearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/segment.yaml#/UpdateSegmentRequest'
+    responses:
+      '200':
+        description: The segment was updated
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/segment.yaml#/SegmentResponse'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '404':
+        $ref: '../components/responses.yaml#/SegmentNotFound'
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/segments.delete:
+  post:
+    summary: Delete a segment
+    description: |
+      Deletes the segment. `segments.list` no longer returns it. Deleting a segment already deleted
+      succeeds again; an id that never existed answers 404.
+
+      Requires the segments write permission.
+    operationId: deleteSegment
+    tags: [Segments]
+    security:
+      - BearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/segment.yaml#/DeleteSegmentRequest'
+    responses:
+      '200':
+        $ref: '../components/responses.yaml#/Success'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '404':
+        $ref: '../components/responses.yaml#/SegmentNotFound'
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/segments.rebuild:
+  post:
+    summary: Rebuild a segment
+    description: |
+      Sets the segment to `building` and queues a full computation of its membership. The answer
+      comes once the computation is queued, not once it is done.
+
+      Requires the segments write permission.
+    operationId: rebuildSegment
+    tags: [Segments]
+    security:
+      - BearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/segment.yaml#/RebuildSegmentRequest'
+    responses:
+      '200':
+        description: The computation is queued
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/segment.yaml#/RebuildSegmentResponse'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '404':
+        $ref: '../components/responses.yaml#/SegmentNotFound'
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/segments.preview:
+  post:
+    summary: Count the contacts a tree matches
+    description: |
+      Compiles a condition tree and counts the contacts it matches now, without saving a segment.
+      `emails` is always empty.
+
+      Requires the segments read and contacts read permissions.
+    operationId: previewSegment
+    tags: [Segments]
+    security:
+      - BearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/segment.yaml#/PreviewSegmentRequest'
+    responses:
+      '200':
+        description: The count
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/segment.yaml#/PreviewSegmentResponse'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '422':
+        $ref: '../components/responses.yaml#/SegmentValueError'
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/segments.contacts:
+  get:
+    summary: List a segment's contacts
+    description: |
+      Returns the contacts in the segment, the most recent to join first: their emails, or with
+      `expand=contact` each contact record and when it joined. An unknown segment returns an
+      empty page.
+
+      Requires the segments read and contacts read permissions.
+    operationId: getSegmentContacts
+    tags: [Segments]
+    security:
+      - BearerAuth: []
+    parameters:
+      - name: workspace_id
+        in: query
+        required: true
+        schema:
+          type: string
+        example: ws_1234567890
+      - name: segment_id
+        in: query
+        required: true
+        schema:
+          type: string
+        example: active_buyers
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 50
+          maximum: 100
+        description: Contacts per page, at most 100. A value that is not a positive integer gives 50.
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - name: expand
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: [contact]
+        description: '`contact` returns `contacts` with each contact record instead of `emails`. Any other value is refused with a 400.'
+    responses:
+      '200':
+        description: A page of the segment's contacts
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/segment.yaml#/SegmentContactsResponse'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
