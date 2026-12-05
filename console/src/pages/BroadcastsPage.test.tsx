@@ -98,7 +98,11 @@ vi.mock('../services/api/client', async () => ({
 }))
 vi.mock('../services/api/broadcast', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../services/api/broadcast')>()),
-  broadcastApi: { list: vi.fn(), estimateAudience: vi.fn(() => Promise.resolve({ count: 0 })) }
+  broadcastApi: {
+    list: vi.fn(),
+    estimateAudience: vi.fn(() => Promise.resolve({ count: 0 })),
+    delete: vi.fn(() => Promise.resolve({ success: true }))
+  }
 }))
 vi.mock('../services/api/list', () => ({
   listsApi: { list: vi.fn(() => Promise.resolve({ lists: [{ id: 'list1', name: 'Newsletter' }] })) }
@@ -260,6 +264,20 @@ describe('BroadcastsPage', () => {
 
     fireEvent.click(tab('Cancelled')!)
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ statuses: ['cancelled'] })))
+  })
+
+  it('deletes a cancelled broadcast from its row once confirmed, and reads the list again', async () => {
+    list.mockResolvedValue(page([broadcastOf('b1', { status: 'cancelled' })], 1, { cancelled: 1 }))
+    renderPage()
+    await screen.findByText('Broadcast b1')
+    fireEvent.click(within(row('Broadcast b1')).getByRole('button', { name: 'More actions' }))
+    fireEvent.click(await screen.findByText('Delete'))
+    await screen.findByText('Delete this broadcast?')
+    const calls = list.mock.calls.length
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(broadcastApi.delete).toHaveBeenCalledWith({ workspace_id: 'ws1', id: 'b1' }))
+    await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(calls))
+    expect(navigate).not.toHaveBeenCalledWith(expect.objectContaining({ search: expect.anything() }))
   })
 
   it('names its tabs in the newsletter filter context', async () => {

@@ -7,13 +7,12 @@ import { plural } from '@lingui/core/macro'
 import { Plus, RefreshCw, Search } from 'lucide-react'
 import { CountTabs, FullDrawer, PageHeader, Panel, TableToolbar, useNumberFormat, type CountTabOption } from '../components/layout'
 import { useAuth, useWorkspacePermissions } from '../contexts/AuthContext'
-import { BROADCAST_STATUS_GROUPS, type Broadcast } from '../services/api/broadcast'
+import { BROADCAST_STATUS_GROUPS } from '../services/api/broadcast'
 import { listsApi } from '../services/api/list'
 import { listSegments } from '../services/api/segment'
 import type { BroadcastsSearch } from '../router'
 import { BroadcastKpis } from '../components/broadcasts/BroadcastKpis'
 import { BroadcastsTable } from '../components/broadcasts/BroadcastsTable'
-import { DeleteBroadcastModal } from '../components/broadcasts/DeleteBroadcastModal'
 import { BroadcastDetail } from '../components/broadcasts/detail/BroadcastDetail'
 import { refreshBroadcastStats } from '../components/broadcasts/detail/refreshBroadcastStats'
 import { BroadcastCompose } from '../components/broadcasts/compose/BroadcastCompose'
@@ -117,7 +116,6 @@ export function BroadcastsPage() {
   })
 
   const actions = useBroadcastActions(workspaceId)
-  const [deleting, setDeleting] = useState<Broadcast | null>(null)
 
   // Drawers driven by the URL.
   const openDetail = (id: string, replace = false) =>
@@ -343,7 +341,7 @@ export function BroadcastsPage() {
                   onCompose={(b) => openCompose(b.id)}
                   onAction={(action, b) => actions.confirm(action, b)}
                   onOpenDetail={(b) => openDetail(b.id)}
-                  onDelete={setDeleting}
+                  onDelete={actions.remove}
                 />
               )}
             </Panel>
@@ -398,7 +396,6 @@ export function BroadcastsPage() {
         />
       ) : null}
 
-      <DeleteBroadcastModal broadcast={deleting} onClose={() => setDeleting(null)} onDelete={actions.remove} />
     </div>
   )
 }

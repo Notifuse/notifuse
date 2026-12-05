@@ -22,6 +22,16 @@ const refusedForSender = (error: unknown) =>
 const refusedAsStarted = (error: unknown) =>
   error instanceof ApiError && error.status === 400 && /started sending/i.test(error.message)
 
+// Statuses whose delete the server refuses only for emails still in the queue.
+const QUEUE_REFUSAL_STATUSES = ['draft', 'cancelled', 'failed', 'processed']
+
+// The status a 409 answer to broadcasts.delete read, from its invalid_state.
+const refusedDeleteStatus = (data: unknown): string | undefined => {
+  if (typeof data !== 'object' || data === null || !('invalid_state' in data)) return undefined
+  const state = (data as { invalid_state?: { status?: unknown } }).invalid_state
+  return typeof state?.status === 'string' && state.status !== '' ? state.status : undefined
+}
+
 /**
  * The lifecycle actions of a broadcast, with their current confirmations and messages. Each
  * success invalidates the broadcast, its stats, its task and every list of the workspace.
@@ -215,13 +225,38 @@ export function useBroadcastActions(workspaceId: string) {
     })
   }
 
-  /** Deletes a draft; the caller confirms with DeleteBroadcastModal. */
-  const remove = async (broadcast: Broadcast) => {
-    await broadcastApi.delete({ workspace_id: workspaceId, id: broadcast.id })
+  /**
+   * Deletes a draft, a cancelled or a failed broadcast; the caller confirms with DeleteBroadcastConfirm.
+   * Says why on failure and resolves to whether it was deleted.
+   */
+  const remove = async (broadcast: Broadcast): Promise<boolean> => {
+    try {
+      await broadcastApi.delete({ workspace_id: workspaceId, id: broadcast.id })
+    } catch (error) {
+      // The server refuses (409) a broadcast that can still send, naming the status it read.
+      const refusedStatus =
+        error instanceof ApiError && error.status === 409 ? refusedDeleteStatus(error.data) : undefined
+      if (refusedStatus === 'scheduled') {
+        message.error(t`This broadcast is scheduled. Send it back to draft or cancel it, then delete it.`)
+      } else if (refusedStatus !== undefined && QUEUE_REFUSAL_STATUSES.includes(refusedStatus)) {
+        // A status the server lets through to the queue check: emails of it are still in the queue.
+        message.error(t`This broadcast still has emails being sent. Try again once they have gone out.`)
+      } else if (refusedStatus !== undefined) {
+        message.error(t`This broadcast can still send. Cancel it, then delete it.`)
+      } else {
+        message.error(t`Failed to delete broadcast`)
+      }
+      // Read it again: its status or queue changed, or it is already gone (404).
+      invalidate(broadcast.id)
+      return false
+    }
     message.success(t`Broadcast "${broadcast.name}" deleted successfully`)
     // The detail of a deleted broadcast must not refetch into a 404 while it closes.
     queryClient.removeQueries({ queryKey: ['broadcast', workspaceId, broadcast.id] })
     queryClient.invalidateQueries({ queryKey: ['broadcasts', workspaceId] })
+    // Its campaign leaves the website traffic figures of the page.
+    queryClient.invalidateQueries({ queryKey: ['broadcast-campaigns', workspaceId] })
+    return true
   }
 
   return { confirm, run, selectWinner, remove, invalidate }

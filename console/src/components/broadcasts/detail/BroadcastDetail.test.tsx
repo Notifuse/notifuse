@@ -1,6 +1,6 @@
 import '../../../__tests__/resizeObserverMock'
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App as AntApp } from 'antd'
@@ -348,10 +348,90 @@ describe('BroadcastDetail', () => {
     onClose.mockImplementation(() => order.push('close'))
     await userEvent.click(await screen.findByRole('button', { name: 'More actions' }))
     await userEvent.click(await screen.findByText('Delete'))
-    const dialog = await screen.findByRole('dialog')
-    await userEvent.type(within(dialog).getByRole('textbox'), 'bc1')
-    await userEvent.click(within(dialog).getByRole('button', { name: /Delete/ }))
+    await screen.findByText('Delete this broadcast?')
+    expect(screen.getByText('This cannot be undone.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(order).toEqual(['close', 'delete']))
+  })
+
+  describe('delete', () => {
+    const openMenu = async () => {
+      await userEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+      await waitFor(() => expect(document.querySelector('.ant-dropdown')).not.toBeNull())
+    }
+
+    for (const status of ['cancelled', 'failed'] as const) {
+      it(`deletes a ${status} broadcast once confirmed, saying what is lost`, async () => {
+        ;(broadcastApi.get as Mock).mockResolvedValue({ broadcast: broadcastOf({ status }) })
+        ;(broadcastApi.delete as Mock).mockResolvedValue({ success: true })
+        const { onClose } = renderDetail()
+        await screen.findByText('1,000')
+        await openMenu()
+        await userEvent.click(await screen.findByText('Delete'))
+        await screen.findByText(
+          'The emails already sent and their logs are kept, but the broadcast and its statistics are deleted for good.'
+        )
+        await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+        await waitFor(() => expect(broadcastApi.delete).toHaveBeenCalledWith({ workspace_id: 'ws1', id: 'bc1' }))
+        expect(onClose).toHaveBeenCalled()
+      })
+    }
+
+    it('does not offer it while emails of the broadcast are still in the queue', async () => {
+      ;(broadcastApi.get as Mock).mockResolvedValue({ broadcast: broadcastOf({ status: 'failed' }) })
+      ;(getBroadcastStats as Mock).mockResolvedValue({
+        ...statsOf(),
+        queue: { pending: 2, processing: 0, paused: 0, failed_retrying: 0, failed_terminal: 0, sent: 998 }
+      })
+      renderDetail()
+      await screen.findByText('1,000')
+      if (screen.queryByRole('button', { name: 'More actions' })) await openMenu()
+      expect(screen.queryByText('Delete')).toBeNull()
+    })
+
+    it('does not open again by itself once a queue that filled empties', async () => {
+      const queued = (pending: number) => ({
+        ...statsOf(),
+        queue: { pending, processing: 0, paused: 0, failed_retrying: 0, failed_terminal: 0, sent: 1000 }
+      })
+      // A closed popover stays in the page with ant-popover-hidden: it is not destroyed when hidden.
+      const confirmClosed = () => {
+        const title = screen.queryByText('Delete this broadcast?')
+        return !title || !!title.closest('.ant-popover')?.className.includes('ant-popover-hidden')
+      }
+      ;(broadcastApi.get as Mock).mockResolvedValue({ broadcast: broadcastOf({ status: 'failed' }) })
+      const { client } = renderDetail()
+      await screen.findByText('1,000')
+      await openMenu()
+      await userEvent.click(await screen.findByText('Delete'))
+      await screen.findByText('Delete this broadcast?')
+      // A refetch sees its emails queued again: the confirmation goes.
+      ;(getBroadcastStats as Mock).mockResolvedValue(queued(2))
+      await client.invalidateQueries({ queryKey: ['broadcast-stats', 'ws1', 'bc1'] })
+      await waitFor(() => expect(confirmClosed()).toBe(true))
+      // The queue empties: nothing was clicked, so it stays closed.
+      ;(getBroadcastStats as Mock).mockResolvedValue(queued(0))
+      await client.invalidateQueries({ queryKey: ['broadcast-stats', 'ws1', 'bc1'] })
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(confirmClosed()).toBe(true)
+    })
+
+    it('does not offer it on a sent broadcast', async () => {
+      renderDetail()
+      await screen.findByText('1,000')
+      if (screen.queryByRole('button', { name: 'More actions' })) await openMenu()
+      expect(screen.queryByText('Delete')).toBeNull()
+    })
+
+    it('offers it disabled without write access', async () => {
+      ;(broadcastApi.get as Mock).mockResolvedValue({ broadcast: broadcastOf({ status: 'cancelled' }) })
+      renderDetail({ permissions: { ...allPermissions, broadcasts: { read: true, write: false } } as UserPermissions })
+      await screen.findByText('1,000')
+      await openMenu()
+      expect((await screen.findByText('Delete')).closest('li')).toHaveClass('ant-dropdown-menu-item-disabled')
+      await userEvent.click(screen.getByText('Delete'), { pointerEventsCheck: 0 })
+      expect(screen.queryByText('Delete this broadcast?')).toBeNull()
+    })
   })
 
   it('refetches the broadcast every 30 seconds while it sends', async () => {
