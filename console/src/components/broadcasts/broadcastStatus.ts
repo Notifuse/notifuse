@@ -216,6 +216,8 @@ export function availableActions(
       (status === 'processed' || status === 'failed') &&
       verdict?.kind === 'completedWithFailures' &&
       (progress?.failedTerminal ?? 0) > 0,
-    delete: status === 'draft'
+    // The server deletes a draft, a cancelled or a failed broadcast once none of its emails waits in
+    // the queue. A queue not read yet (the list does not follow cancelled rows) leaves it to decide.
+    delete: (status === 'draft' || status === 'cancelled' || status === 'failed') && !((progress?.inFlight ?? 0) > 0)
   }
 }

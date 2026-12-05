@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button, Dropdown, Popover, Table, Tooltip, type MenuProps } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { useLingui } from '@lingui/react/macro'
@@ -13,6 +13,7 @@ import type { Workspace } from '../../services/api/types'
 import type { UserPermissions } from '../../services/api/workspace'
 import { buildBroadcastAnalyticsLinks } from '../web_analytics/lib/broadcastLinks'
 import { BroadcastStatusPill } from './BroadcastStatusPill'
+import { DeleteBroadcastConfirm } from './DeleteBroadcastConfirm'
 import { VARIANT_LETTERS } from './compose/composeValues'
 import { availableActions, getRemainingTestTime } from './broadcastStatus'
 import { SendingProgress } from './SendingProgress'
@@ -47,7 +48,8 @@ export interface BroadcastsTableProps {
   onAction: (action: BroadcastAction, broadcast: Broadcast) => void
   /** "Retry failed…" of a row without a queue: the detail loads it and offers the action. */
   onOpenDetail: (broadcast: Broadcast) => void
-  onDelete: (broadcast: Broadcast) => void
+  /** Deletes the broadcast once confirmed; says why itself when it fails. */
+  onDelete: (broadcast: Broadcast) => Promise<unknown>
   footer?: ReactNode
 }
 
@@ -89,6 +91,8 @@ export function BroadcastsTable(props: BroadcastsTableProps) {
   const timezone = workspaceTimezone(workspace)
   const canWrite = Boolean(permissions?.broadcasts?.write)
   const noWrite = t`You don't have write permission for broadcasts`
+  // The row whose delete is being confirmed, by id: a refetched row keeps it.
+  const [deletingId, setDeletingId] = useState<string | null>(null)
 
   const statCell = (b: Broadcast, render: (s: NonNullable<ReturnType<PageStats['stats']['get']>>) => ReactNode) => {
     if (!isStarted(b) || !canReadHistory) return <span className="text-ink-4">—</span>
@@ -209,7 +213,7 @@ export function BroadcastsTable(props: BroadcastsTableProps) {
     if (actions.retryFailed) guarded('retry', t`Retry failed`, () => onAction('retryFailed', b))
     else if ((b.status === 'processed' || b.status === 'failed') && !verdict && l2Failed > 0)
       items.push({ key: 'retry-detail', label: t`Retry failed…`, onClick: () => onOpenDetail(b) })
-    if (actions.delete) guarded('delete', t`Delete`, () => onDelete(b), true)
+    if (actions.delete) guarded('delete', t`Delete`, () => setDeletingId(b.id), true)
     // No divider: a sent broadcast has no action above the link, which would leave it alone on top.
     if (traffic) {
       items.push({
@@ -441,8 +445,9 @@ export function BroadcastsTable(props: BroadcastsTableProps) {
     align: 'right',
     render: (_, b) => {
       const verdict = pageStats.verdicts.get(b.id)
-      const sendingNow = availableActions(b, verdict, pageStats.progress.get(b.id)).pause
-      // A cancelled broadcast that never started has nothing to offer: no "…" opening an empty menu.
+      const actions = availableActions(b, verdict, pageStats.progress.get(b.id))
+      const sendingNow = actions.pause
+      // A broadcast with nothing to offer (sent, without web analytics): no "…" opening an empty menu.
       const items = rowMenu(b)
       return (
         // The row opens on click: the actions keep their clicks.
@@ -469,9 +474,16 @@ export function BroadcastsTable(props: BroadcastsTableProps) {
             </Tooltip>
           ) : null}
           {items && items.length > 0 ? (
-            <Dropdown menu={{ items }} trigger={['click']} placement="bottomRight">
-              <Button type="text" aria-label={t`More actions`} icon={<Ellipsis size={14} aria-hidden="true" />} />
-            </Dropdown>
+            <DeleteBroadcastConfirm
+              // Closed as soon as the row can no longer be deleted (a refetch saw its queue fill).
+              broadcast={deletingId === b.id && actions.delete && canWrite ? b : null}
+              onClose={() => setDeletingId((current) => (current === b.id ? null : current))}
+              onDelete={onDelete}
+            >
+              <Dropdown menu={{ items }} trigger={['click']} placement="bottomRight">
+                <Button type="text" aria-label={t`More actions`} icon={<Ellipsis size={14} aria-hidden="true" />} />
+              </Dropdown>
+            </DeleteBroadcastConfirm>
           ) : null}
         </div>
       )

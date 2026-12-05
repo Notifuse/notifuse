@@ -88,10 +88,100 @@ describe('BroadcastsTable', () => {
     expect(onAction).toHaveBeenCalledWith('cancelOrDraft', scheduled)
   })
 
-  it('offers no "More actions" on a cancelled broadcast with nothing to do', () => {
+  it('offers no "More actions" on a sent broadcast with nothing to do', () => {
     // It used to open an empty menu.
-    renderTable({ rows: [broadcast({ status: 'cancelled' } as Partial<Broadcast>)], permissions: { broadcasts: { read: true, write: true } } as never })
+    renderTable({ rows: [broadcast({ status: 'processed' } as Partial<Broadcast>)], permissions: { broadcasts: { read: true, write: true } } as never })
     expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull()
+  })
+
+  describe('delete', () => {
+    const write = { broadcasts: { read: true, write: true } } as never
+    const queue = (inFlight: number): ProgressStats => ({
+      remaining: 0,
+      processed: 4,
+      enqueuedCount: 4,
+      sentCount: 4,
+      failedCount: 0,
+      inFlight
+    })
+    // A closed popover stays in the page, hidden, until its animation ends.
+    const confirmClosed = () => {
+      const title = screen.queryByText('Delete this broadcast?')
+      return !title || !!title.closest('.ant-popover')?.className.includes('ant-popover-hidden')
+    }
+    const chooseDelete = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+      fireEvent.click(await screen.findByText('Delete'))
+      return screen.findByText('Delete this broadcast?')
+    }
+
+    for (const status of ['cancelled', 'failed', 'draft'] as const) {
+      it(`deletes a ${status} broadcast once confirmed, without opening its row`, async () => {
+        const onDelete = vi.fn().mockResolvedValue(true)
+        const onOpen = vi.fn()
+        const row = broadcast({ status } as Partial<Broadcast>)
+        renderTable({ rows: [row], onDelete, onOpen, permissions: write })
+        await chooseDelete()
+        expect(onDelete).not.toHaveBeenCalled()
+        fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+        await waitFor(() => expect(onDelete).toHaveBeenCalledWith(row))
+        await waitFor(() => expect(confirmClosed()).toBe(true))
+        expect(onOpen).not.toHaveBeenCalled()
+      })
+    }
+
+    it('keeps the broadcast and its row closed on Cancel', async () => {
+      const onDelete = vi.fn()
+      const onOpen = vi.fn()
+      renderTable({ rows: [broadcast({ status: 'cancelled' } as Partial<Broadcast>)], onDelete, onOpen, permissions: write })
+      await chooseDelete()
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      await waitFor(() => expect(confirmClosed()).toBe(true))
+      expect(onDelete).not.toHaveBeenCalled()
+      expect(onOpen).not.toHaveBeenCalled()
+    })
+
+    it('says what is lost once a cancelled broadcast has sent', async () => {
+      renderTable({
+        rows: [broadcast({ status: 'cancelled', started_at: '2026-11-15T09:00:00Z' } as Partial<Broadcast>)],
+        permissions: write
+      })
+      await chooseDelete()
+      expect(
+        screen.getByText(
+          'The emails already sent and their logs are kept, but the broadcast and its statistics are deleted for good.'
+        )
+      ).toBeInTheDocument()
+    })
+
+    it('does not offer it while the broadcast still has emails in the queue', async () => {
+      const row = broadcast({ status: 'failed' } as Partial<Broadcast>)
+      renderTable({
+        rows: [row],
+        permissions: write,
+        pageStats: { ...props().pageStats, progress: new Map([[row.id, queue(2)]]) }
+      })
+      const more = screen.queryByRole('button', { name: 'More actions' })
+      if (more) {
+        fireEvent.click(more)
+        await waitFor(() => expect(document.querySelector('.ant-dropdown')).not.toBeNull())
+      }
+      expect(screen.queryByText('Delete')).toBeNull()
+    })
+
+    it('offers it disabled without write access', async () => {
+      const onDelete = vi.fn()
+      renderTable({
+        rows: [broadcast({ status: 'cancelled' } as Partial<Broadcast>)],
+        onDelete,
+        permissions: { broadcasts: { read: true, write: false } } as never
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+      const item = (await screen.findByText('Delete')).closest('li')
+      expect(item).toHaveClass('ant-dropdown-menu-item-disabled')
+      fireEvent.click(screen.getByText('Delete'))
+      expect(screen.queryByText('Delete this broadcast?')).toBeNull()
+    })
   })
 
   it('cancels a broadcast whose sending started straight from Cancel', async () => {

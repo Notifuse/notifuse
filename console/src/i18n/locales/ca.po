@@ -583,7 +583,7 @@ msgstr "{0} de {1, plural, one {# difusió} other {# difusions}}"
 #~ msgstr "{0} de {1} regles coincideixen"
 
 #. placeholder {0}: int(shown)
-#: src/pages/BroadcastsPage.tsx:230
+#: src/pages/BroadcastsPage.tsx:228
 msgid "{0} of {total, plural, one {# broadcast} other {# broadcasts}}"
 msgstr "{0} de {total, plural, one {# difusió} other {# difusions}}"
 
@@ -932,7 +932,7 @@ msgstr "{count, plural, one {# destinatari} other {# destinataris}}"
 msgid "{count, plural, one {# value} other {# values}}"
 msgstr "{count, plural, one {# valor} other {# valors}}"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:317
+#: src/components/broadcasts/BroadcastsTable.tsx:321
 msgid "{count, plural, one {A/B · # variant} other {A/B · # variants}}"
 msgstr "{count, plural, one {A/B · # variant} other {A/B · # variants}}"
 
@@ -1511,7 +1511,7 @@ msgstr "{readingTime} min de lectura"
 msgid "{regexCount, plural, one {The regular expression is valid} other {The # regular expressions are valid}}"
 msgstr "{regexCount, plural, one {L'expressió regular és vàlida} other {Les # expressions regulars són vàlides}}"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:67
+#: src/components/broadcasts/useBroadcastActions.tsx:77
 msgid "{requeued, plural, one {# recipient queued for another attempt} other {# recipients queued for another attempt}}"
 msgstr "{requeued, plural, one {# destinatari a la cua per a un altre intent} other {# destinataris a la cua per a un altre intent}}"
 
@@ -2376,7 +2376,7 @@ msgstr "Un PNG transparent és el que funciona millor. Es mostra al menú, a la 
 msgid "A value is required..."
 msgstr "Es requereix un valor..."
 
-#: src/components/broadcasts/useBroadcastActions.tsx:86
+#: src/components/broadcasts/useBroadcastActions.tsx:96
 msgid "A variation's sender is no longer one of the marketing integration's senders. Choose its sender again, then resume."
 msgstr "El remitent d'una variant ja no és un dels remitents de la integració de màrqueting. Torna a triar-ne el remitent i després reprèn."
 
@@ -2402,14 +2402,14 @@ msgid "A workspace with MCP off can't be picked. Switch it on in Settings › AI
 msgstr "No es pot triar un espai de treball amb MCP desactivat. Activeu-lo primer a Configuració › IA › MCP."
 
 #: src/components/analytics/UpcomingSends.tsx:157
-#: src/components/broadcasts/BroadcastsTable.tsx:309
-#: src/components/broadcasts/BroadcastsTable.tsx:314
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:325
+#: src/components/broadcasts/BroadcastsTable.tsx:313
+#: src/components/broadcasts/BroadcastsTable.tsx:318
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:337
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:166
 msgid "A/B"
 msgstr "A/B"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:310
+#: src/components/broadcasts/BroadcastsTable.tsx:314
 msgid "A/B · {winnerName}"
 msgstr "A/B · {winnerName}"
 
@@ -3341,7 +3341,7 @@ msgid "All"
 msgstr "Tot"
 
 #: src/mobile/pages/MobileBroadcastsPage.tsx:118
-#: src/pages/BroadcastsPage.tsx:185
+#: src/pages/BroadcastsPage.tsx:183
 msgctxt "newsletter filter"
 msgid "All"
 msgstr "Tot"
@@ -4008,8 +4008,8 @@ msgstr "Aplicacions"
 
 #. placeholder {0}: broadcast.name
 #: src/components/broadcasts/DeleteBroadcastModal.tsx:64
-msgid "Are you sure you want to delete the broadcast \"{0}\"?"
-msgstr "Esteu segur que voleu eliminar la difusió \"{0}\"?"
+#~ msgid "Are you sure you want to delete the broadcast \"{0}\"?"
+#~ msgstr "Esteu segur que voleu eliminar la difusió \"{0}\"?"
 
 #: src/components/blog/DeleteCategoryModal.tsx:34
 msgid "Are you sure you want to delete the category"
@@ -4104,7 +4104,7 @@ msgstr "Esteu segur que voleu treure aquest camp?"
 #~ msgid "Are you sure you want to select \"{templateName}\" as the winner? The broadcast will be sent to the remaining recipients."
 #~ msgstr "Segur que voleu seleccionar «{templateName}» com a guanyador? La difusió s'enviarà a la resta de destinataris."
 
-#: src/components/broadcasts/useBroadcastActions.tsx:195
+#: src/components/broadcasts/useBroadcastActions.tsx:205
 msgctxt "newsletter A/B"
 msgid "Are you sure you want to select \"{templateName}\" as the winner? The broadcast will be sent to the remaining recipients."
 msgstr "Segur que voleu seleccionar «{templateName}» com a guanyador? La difusió s'enviarà a la resta de destinataris."
@@ -4313,7 +4313,7 @@ msgstr "Regles d'atribució"
 #~ msgid "Attribution rules saved. Run a backfill to rewrite historical data."
 #~ msgstr ""
 
-#: src/components/broadcasts/BroadcastsTable.tsx:345
+#: src/components/broadcasts/BroadcastsTable.tsx:349
 #: src/components/broadcasts/compose/AudienceCard.tsx:61
 #: src/components/broadcasts/detail/BroadcastAside.tsx:138
 msgid "Audience"
@@ -4699,13 +4699,13 @@ msgstr "Torna a les difusions"
 msgid "Back to contacts"
 msgstr "Torna als contactes"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:206
+#: src/components/broadcasts/BroadcastsTable.tsx:210
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:384
-#: src/components/broadcasts/useBroadcastActions.tsx:133
+#: src/components/broadcasts/useBroadcastActions.tsx:143
 msgid "Back to draft"
 msgstr "Tornar a esborrany"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:177
+#: src/components/broadcasts/useBroadcastActions.tsx:187
 msgid "Back to draft?"
 msgstr "Tornar a esborrany?"
 
@@ -5375,7 +5375,7 @@ msgid "Bounced or failed"
 msgstr "Rebotats o fallats"
 
 #: src/components/broadcasts/BroadcastKpis.tsx:150
-#: src/components/broadcasts/BroadcastsTable.tsx:392
+#: src/components/broadcasts/BroadcastsTable.tsx:396
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:115
 #: src/components/transactional/TransactionalTable.tsx:228
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:250
@@ -5476,7 +5476,7 @@ msgid "broadcast"
 msgstr "difusió"
 
 #: src/components/automations/config/TriggerConfigForm.tsx:367
-#: src/components/broadcasts/BroadcastsTable.tsx:243
+#: src/components/broadcasts/BroadcastsTable.tsx:247
 #: src/components/messages/MessageHistoryTable.tsx:157
 #: src/components/messages/MessageHistoryTable.tsx:255
 #: src/components/segment/form_leaf.tsx:594
@@ -5493,7 +5493,7 @@ msgstr "Difusió"
 #~ msgstr "Difusió \"{0}\" cancel·lada correctament"
 
 #. placeholder {0}: broadcast.name
-#: src/components/broadcasts/useBroadcastActions.tsx:221
+#: src/components/broadcasts/useBroadcastActions.tsx:253
 msgid "Broadcast \"{0}\" deleted successfully"
 msgstr "Difusió \"{0}\" eliminada correctament"
 
@@ -5522,19 +5522,19 @@ msgstr "Difusió \"{0}\" eliminada correctament"
 #~ msgid "Broadcast \"{0}\" sending started"
 #~ msgstr "S'ha iniciat l'enviament de la difusió \"{0}\""
 
-#: src/components/broadcasts/useBroadcastActions.tsx:58
+#: src/components/broadcasts/useBroadcastActions.tsx:68
 msgid "Broadcast \"{name}\" cancelled successfully"
 msgstr "S'ha cancel·lat la difusió «{name}»"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:62
+#: src/components/broadcasts/useBroadcastActions.tsx:72
 msgid "Broadcast \"{name}\" is back to draft"
 msgstr "La difusió \"{name}\" ha tornat a esborrany"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:50
+#: src/components/broadcasts/useBroadcastActions.tsx:60
 msgid "Broadcast \"{name}\" paused successfully"
 msgstr "S'ha posat en pausa la difusió «{name}»"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:54
+#: src/components/broadcasts/useBroadcastActions.tsx:64
 msgid "Broadcast \"{name}\" resumed successfully"
 msgstr "S'ha reprès la difusió «{name}»"
 
@@ -5551,8 +5551,8 @@ msgstr "Difusió {today}"
 #~ msgstr "Difusió creada correctament"
 
 #: src/components/broadcasts/DeleteBroadcastModal.tsx:71
-msgid "Broadcast ID"
-msgstr "ID de difusió"
+#~ msgid "Broadcast ID"
+#~ msgstr "ID de difusió"
 
 #: src/pages/BroadcastsPage.tsx:1853
 #~ msgid "Broadcast ID copied to clipboard"
@@ -5588,8 +5588,8 @@ msgstr "Difusió: {0}"
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:67
 #: src/mobile/MobileShell.tsx:146
 #: src/mobile/pages/MobileBroadcastsPage.tsx:150
-#: src/pages/BroadcastsPage.tsx:257
-#: src/pages/BroadcastsPage.tsx:358
+#: src/pages/BroadcastsPage.tsx:255
+#: src/pages/BroadcastsPage.tsx:356
 #: src/services/api/errors.ts:102
 msgid "Broadcasts"
 msgstr "Difusions"
@@ -5867,17 +5867,17 @@ msgstr "No es pot provar al navegador"
 #: src/components/blog/RecentThemesTable.tsx:96
 #: src/components/blog/ThemeEditorDrawer.tsx:336
 #: src/components/blog/ThemeEditorDrawer.tsx:566
-#: src/components/broadcasts/BroadcastsTable.tsx:204
-#: src/components/broadcasts/BroadcastsTable.tsx:207
+#: src/components/broadcasts/BroadcastsTable.tsx:208
+#: src/components/broadcasts/BroadcastsTable.tsx:211
 #: src/components/broadcasts/ChangeVariationSenderModal.tsx:138
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:363
 #: src/components/broadcasts/compose/ContentCard.tsx:91
-#: src/components/broadcasts/DeleteBroadcastModal.tsx:48
+#: src/components/broadcasts/DeleteBroadcastConfirm.tsx:57
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:298
 #: src/components/broadcasts/HeadersEditor.tsx:103
-#: src/components/broadcasts/useBroadcastActions.tsx:162
-#: src/components/broadcasts/useBroadcastActions.tsx:168
-#: src/components/broadcasts/useBroadcastActions.tsx:186
+#: src/components/broadcasts/useBroadcastActions.tsx:172
+#: src/components/broadcasts/useBroadcastActions.tsx:178
+#: src/components/broadcasts/useBroadcastActions.tsx:196
 #: src/components/contacts/BulkActionProgressModal.tsx:60
 #: src/components/contacts/ContactsTable.tsx:119
 #: src/components/contacts/ContactsViewHeader.tsx:154
@@ -5976,7 +5976,7 @@ msgstr "Cancel·lar un reompliment en curs"
 msgid "Cancel backfill?"
 msgstr "Cancel·lar el reompliment?"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:143
+#: src/components/broadcasts/useBroadcastActions.tsx:153
 msgid "Cancel broadcast"
 msgstr "Cancel·lar la difusió"
 
@@ -5984,7 +5984,7 @@ msgstr "Cancel·lar la difusió"
 #~ msgid "Cancel Broadcast"
 #~ msgstr "Cancel·lar difusió"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:171
+#: src/components/broadcasts/useBroadcastActions.tsx:181
 msgid "Cancel broadcast?"
 msgstr "Cancel·lar la difusió?"
 
@@ -6000,7 +6000,7 @@ msgstr "Cancel·lar el canvi"
 msgid "Cancel the rule changes"
 msgstr "Cancel·la els canvis de la regla"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:121
+#: src/components/broadcasts/useBroadcastActions.tsx:131
 msgid "Cancel the scheduled send?"
 msgstr "Voleu cancel·lar l’enviament programat?"
 
@@ -6019,7 +6019,7 @@ msgid "Cancelled"
 msgstr "Cancel·lat"
 
 #: src/mobile/pages/MobileBroadcastsPage.tsx:143
-#: src/pages/BroadcastsPage.tsx:209
+#: src/pages/BroadcastsPage.tsx:207
 msgctxt "newsletter filter"
 msgid "Cancelled"
 msgstr "Cancel·lat"
@@ -6571,7 +6571,7 @@ msgstr "Esborrar camp"
 #: src/mobile/pages/MobileLogsPage.tsx:274
 #: src/mobile/pages/MobileWebAnalyticsPage.tsx:107
 #: src/pages/AutomationsPage.tsx:262
-#: src/pages/BroadcastsPage.tsx:327
+#: src/pages/BroadcastsPage.tsx:325
 #: src/pages/ContactsPage.tsx:526
 msgid "Clear filters"
 msgstr "Esborrar filtres"
@@ -6623,7 +6623,7 @@ msgstr "taxa de clics"
 
 #: src/components/analytics/DashboardKpis.tsx:319
 #: src/components/broadcasts/BroadcastKpis.tsx:141
-#: src/components/broadcasts/BroadcastsTable.tsx:290
+#: src/components/broadcasts/BroadcastsTable.tsx:294
 #: src/components/broadcasts/compose/ContentCard.tsx:328
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:78
 #: src/components/broadcasts/detail/LinkStatsPanel.tsx:150
@@ -6744,7 +6744,7 @@ msgstr "Enllaços clicats"
 #~ msgstr "Clics"
 
 #: src/components/analytics/OriginVolumeChart.tsx:191
-#: src/components/broadcasts/BroadcastsTable.tsx:363
+#: src/components/broadcasts/BroadcastsTable.tsx:367
 #: src/components/broadcasts/detail/AbTestPanel.tsx:171
 #: src/components/broadcasts/detail/EngagementChart.tsx:86
 #: src/components/contacts/TrackingConsent.tsx:32
@@ -7290,7 +7290,7 @@ msgstr "Configurar ara"
 #~ msgstr "Configureu webhooks sortints per rebre notificacions en temps real quan es produeixin esdeveniments al vostre espai de treball."
 
 #: src/components/broadcasts/compose/sendSummaryChecks.tsx:192
-#: src/pages/BroadcastsPage.tsx:267
+#: src/pages/BroadcastsPage.tsx:265
 msgid "Configure provider"
 msgstr "Configurar proveïdor"
 
@@ -8075,7 +8075,7 @@ msgid "Couldn't load the automations"
 msgstr "No s'han pogut carregar les automatitzacions"
 
 #: src/mobile/pages/MobileBroadcastsPage.tsx:157
-#: src/pages/BroadcastsPage.tsx:244
+#: src/pages/BroadcastsPage.tsx:242
 msgid "Couldn't load the broadcasts"
 msgstr "No s'han pogut carregar les difusions"
 
@@ -8134,7 +8134,7 @@ msgstr "No s'han pogut carregar els destinataris"
 msgid "Couldn't load the sends per day"
 msgstr "No s'han pogut carregar els enviaments per dia"
 
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:385
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:397
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:201
 msgid "Couldn't load the statistics of this broadcast"
 msgstr "No s'han pogut carregar les estadístiques d'aquesta difusió"
@@ -9479,8 +9479,8 @@ msgstr "El node de retard ha de tenir una durada superior a 0"
 #: src/components/blog/DeleteCategoryModal.tsx:29
 #: src/components/blog/DeletePostModal.tsx:29
 #: src/components/blog/PostsTable.tsx:259
-#: src/components/broadcasts/BroadcastsTable.tsx:212
-#: src/components/broadcasts/DeleteBroadcastModal.tsx:58
+#: src/components/broadcasts/BroadcastsTable.tsx:216
+#: src/components/broadcasts/DeleteBroadcastConfirm.tsx:56
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:233
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:233
 #: src/components/contacts/BulkActionsBar.tsx:167
@@ -9649,8 +9649,8 @@ msgid "Delete Block"
 msgstr "Eliminar bloc"
 
 #: src/components/broadcasts/DeleteBroadcastModal.tsx:43
-msgid "Delete broadcast"
-msgstr "Eliminar difusió"
+#~ msgid "Delete broadcast"
+#~ msgstr "Eliminar difusió"
 
 #: src/components/broadcasts/DeleteBroadcastModal.tsx:43
 #~ msgid "Delete Broadcast"
@@ -9799,6 +9799,10 @@ msgstr "Eliminar la notificació?"
 #: src/components/settings/WorkspaceMembers.tsx:203
 msgid "Delete this API key?"
 msgstr "Voleu eliminar aquesta clau API?"
+
+#: src/components/broadcasts/DeleteBroadcastConfirm.tsx:48
+msgid "Delete this broadcast?"
+msgstr "Vols eliminar aquesta difusió?"
 
 #: src/components/web_analytics/filters/ConditionsBuilder.tsx:118
 msgid "Delete this condition?"
@@ -10591,7 +10595,7 @@ msgstr "Redactar plantilles i difusions, actualitzar contactes i subscripcions a
 #: src/mobile/pages/MobileAutomationsPage.tsx:182
 #: src/mobile/pages/MobileBroadcastsPage.tsx:119
 #: src/pages/AutomationsPage.tsx:140
-#: src/pages/BroadcastsPage.tsx:186
+#: src/pages/BroadcastsPage.tsx:184
 msgid "Drafts"
 msgstr "Esborranys"
 
@@ -10823,7 +10827,7 @@ msgstr "Cada variació conserva el remitent de la seva plantilla, tret que en tr
 #: src/components/blog/BlogSidebar.tsx:119
 #: src/components/blog/PostsTable.tsx:234
 #: src/components/blog/PostsTable.tsx:238
-#: src/components/broadcasts/BroadcastsTable.tsx:198
+#: src/components/broadcasts/BroadcastsTable.tsx:202
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:261
 #: src/components/contacts/ContactsTable.tsx:93
 #: src/components/email_builder/EmailBuilder.tsx:1138
@@ -11118,7 +11122,7 @@ msgstr "Editat {0}"
 #~ msgid "Edited {ago}"
 #~ msgstr "Editat {ago}"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:120
+#: src/components/broadcasts/BroadcastsTable.tsx:124
 #: src/mobile/pages/MobileBroadcastsPage.tsx:297
 msgctxt "newsletter status"
 msgid "Edited {ago}"
@@ -11364,7 +11368,7 @@ msgstr "Previsualització del correu"
 #~ msgid "Email Provider Configuration Needed"
 #~ msgstr "Es necessita configuració del proveïdor de correu"
 
-#: src/pages/BroadcastsPage.tsx:263
+#: src/pages/BroadcastsPage.tsx:261
 msgid "Email Provider Required"
 msgstr "Proveïdor de correu obligatori"
 
@@ -11809,8 +11813,8 @@ msgid "Enter BCC email addresses"
 msgstr "Introduïu adreces de correu CCO"
 
 #: src/components/broadcasts/DeleteBroadcastModal.tsx:70
-msgid "Enter broadcast ID to confirm"
-msgstr "Introduïu l'ID de difusió per confirmar"
+#~ msgid "Enter broadcast ID to confirm"
+#~ msgstr "Introduïu l'ID de difusió per confirmar"
 
 #: src/components/email_builder/blocks/MjButtonBlock.tsx:178
 #~ msgid "Enter button link URL or {{ url }}"
@@ -12587,7 +12591,7 @@ msgid "Failed"
 msgstr "Errors"
 
 #: src/mobile/pages/MobileBroadcastsPage.tsx:138
-#: src/pages/BroadcastsPage.tsx:205
+#: src/pages/BroadcastsPage.tsx:203
 msgctxt "newsletter filter"
 msgid "Failed"
 msgstr "Fallat"
@@ -12630,7 +12634,7 @@ msgstr "No s'ha pogut afegir a la llista: {0}"
 #~ msgid "Failed to add to list: {error}"
 #~ msgstr "No s'ha pogut afegir a la llista: {error}"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:91
+#: src/components/broadcasts/useBroadcastActions.tsx:101
 msgid "Failed to cancel broadcast"
 msgstr "No s'ha pogut cancel·lar la difusió"
 
@@ -12741,7 +12745,7 @@ msgstr "No s'ha pogut crear l'espai de treball"
 msgid "Failed to delete automation"
 msgstr "No s'ha pogut eliminar l'automatització"
 
-#: src/components/broadcasts/DeleteBroadcastModal.tsx:33
+#: src/components/broadcasts/useBroadcastActions.tsx:247
 msgid "Failed to delete broadcast"
 msgstr "No s'ha pogut eliminar la difusió"
 
@@ -12904,7 +12908,7 @@ msgstr "No s'ha pogut carregar la configuració"
 msgid "Failed to pause automation"
 msgstr "No s'ha pogut pausar l'automatització"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:81
+#: src/components/broadcasts/useBroadcastActions.tsx:91
 msgid "Failed to pause broadcast"
 msgstr "No s'ha pogut pausar la difusió"
 
@@ -12980,11 +12984,11 @@ msgstr "Error en reenviar el codi màgic"
 msgid "Failed to reset two-factor authentication"
 msgstr "No s'ha pogut restablir l'autenticació de doble factor"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:87
+#: src/components/broadcasts/useBroadcastActions.tsx:97
 msgid "Failed to resume broadcast"
 msgstr "No s'ha pogut reprendre la difusió"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:103
+#: src/components/broadcasts/useBroadcastActions.tsx:113
 msgid "Failed to retry the recipients"
 msgstr "No s'han pogut reintentar els destinataris"
 
@@ -13065,7 +13069,7 @@ msgstr "No s'ha pogut programar la difusió"
 #~ msgid "Failed to select winner"
 #~ msgstr "No s'ha pogut seleccionar el guanyador"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:212
+#: src/components/broadcasts/useBroadcastActions.tsx:222
 msgctxt "newsletter A/B"
 msgid "Failed to select winner"
 msgstr "No s'ha pogut seleccionar el guanyador"
@@ -13089,7 +13093,7 @@ msgstr "No s'ha pogut enviar el correu de prova: {0}"
 msgid "Failed to send test webhook"
 msgstr "No s'ha pogut enviar el webhook de prova"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:97
+#: src/components/broadcasts/useBroadcastActions.tsx:107
 msgid "Failed to send the broadcast back to draft"
 msgstr "No s'ha pogut tornar la difusió a esborrany"
 
@@ -14851,7 +14855,6 @@ msgstr "ID copiat"
 msgid "ID derived from the name"
 msgstr "ID derivat del nom"
 
-#: src/components/broadcasts/DeleteBroadcastModal.tsx:76
 #: src/components/lists/DeleteListModal.tsx:154
 msgid "ID doesn't match"
 msgstr "L'ID no coincideix"
@@ -15811,7 +15814,7 @@ msgstr "Té més de 10 minuts, o ja s'ha fet servir o s'ha cancel·lat. No s'ha 
 msgid "It is more than 10 minutes old, or it was already used or cancelled. Nothing was shared with the application."
 msgstr "Té més de 10 minuts, o ja s'ha fet servir o s'ha cancel·lat. No s'ha compartit res amb l'aplicació."
 
-#: src/components/broadcasts/useBroadcastActions.tsx:135
+#: src/components/broadcasts/useBroadcastActions.tsx:145
 msgid "It is not sent at its scheduled time. You can edit it and schedule it again; its date is kept."
 msgstr "No s’envia a l’hora prevista. La podreu modificar i tornar a programar; se’n conserva la data."
 
@@ -15851,7 +15854,7 @@ msgstr "Es va aturar a la fila {row} de {total}. En reprendre es conserven l'ass
 msgid "It uses syntax only the server's regular expressions read, so the Quick test and the tester skip it."
 msgstr "Fa servir una sintaxi que només llegeixen les expressions regulars del servidor, així que la Prova ràpida i el provador l'ometen."
 
-#: src/components/broadcasts/useBroadcastActions.tsx:144
+#: src/components/broadcasts/useBroadcastActions.tsx:154
 msgid "It will never be sent. A cancelled broadcast can't be resumed."
 msgstr "No s’enviarà mai. Una difusió cancel·lada no es pot reprendre."
 
@@ -16982,7 +16985,7 @@ msgid "Load {CONTACTS_PAGE_SIZE} more"
 msgstr "Carrega'n {CONTACTS_PAGE_SIZE} més"
 
 #: src/mobile/pages/MobileBroadcastsPage.tsx:269
-#: src/pages/BroadcastsPage.tsx:233
+#: src/pages/BroadcastsPage.tsx:231
 msgid "Load {PAGE_SIZE} more"
 msgstr "Carrega'n {PAGE_SIZE} més"
 
@@ -17917,9 +17920,9 @@ msgstr "Més"
 #: src/components/automations/list/AutomationsTable.tsx:296
 #: src/components/blog/CategoryDrawer.tsx:199
 #: src/components/blog/PostsTable.tsx:420
-#: src/components/broadcasts/BroadcastsTable.tsx:473
+#: src/components/broadcasts/BroadcastsTable.tsx:484
 #: src/components/broadcasts/detail/AbTestPanel.tsx:300
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:304
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:315
 #: src/components/contacts/ContactsViewHeader.tsx:134
 #: src/components/contacts/sheet/ContactDetailsBody.tsx:260
 #: src/components/file_manager/FileExplorer.tsx:1129
@@ -18172,7 +18175,7 @@ msgstr "Bloc nou"
 #: src/components/analytics/GetStartedChecklist.tsx:222
 #: src/components/analytics/UpcomingSends.tsx:119
 #: src/pages/AnalyticsPage.tsx:190
-#: src/pages/BroadcastsPage.tsx:219
+#: src/pages/BroadcastsPage.tsx:217
 msgid "New broadcast"
 msgstr "Nova difusió"
 
@@ -18370,9 +18373,9 @@ msgstr "Següent pas"
 #: src/components/blog/PostDrawer.tsx:307
 #: src/components/blog/PostDrawer.tsx:588
 #: src/components/broadcasts/HeadersEditor.tsx:66
-#: src/components/broadcasts/useBroadcastActions.tsx:174
-#: src/components/broadcasts/useBroadcastActions.tsx:180
-#: src/components/broadcasts/useBroadcastActions.tsx:200
+#: src/components/broadcasts/useBroadcastActions.tsx:184
+#: src/components/broadcasts/useBroadcastActions.tsx:190
+#: src/components/broadcasts/useBroadcastActions.tsx:210
 #: src/components/contacts/ContactUpsertDrawer.tsx:561
 #: src/components/contacts/SegmentDefinedBy.tsx:57
 #: src/components/logs/MessagesTab.tsx:370
@@ -18469,7 +18472,7 @@ msgstr "Encara no s'ha executat cap reompliment. Executeu-ne un per aplicar aque
 #~ msgstr "No s'han trobat difusions"
 
 #: src/mobile/pages/MobileBroadcastsPage.tsx:238
-#: src/pages/BroadcastsPage.tsx:325
+#: src/pages/BroadcastsPage.tsx:323
 msgid "No broadcasts match"
 msgstr "Cap difusió coincideix"
 
@@ -18478,7 +18481,7 @@ msgstr "Cap difusió coincideix"
 #~ msgstr "Cap difusió coincideix amb els vostres filtres"
 
 #: src/mobile/pages/MobileBroadcastsPage.tsx:176
-#: src/pages/BroadcastsPage.tsx:280
+#: src/pages/BroadcastsPage.tsx:278
 msgid "No broadcasts yet"
 msgstr "Encara no hi ha difusions"
 
@@ -19142,7 +19145,7 @@ msgstr "Cap plantilla no coincideix amb «{typed}»"
 msgid "No template matches."
 msgstr "Cap plantilla no coincideix."
 
-#: src/components/broadcasts/BroadcastsTable.tsx:327
+#: src/components/broadcasts/BroadcastsTable.tsx:331
 #: src/components/broadcasts/detail/BroadcastAside.tsx:92
 #: src/components/templates/TemplateSelectorModal.tsx:241
 msgid "No template yet"
@@ -20182,7 +20185,7 @@ msgstr "taxa d'obertura"
 #: src/components/analytics/DashboardKpis.tsx:318
 #: src/components/automations/list/AutomationsTable.tsx:250
 #: src/components/broadcasts/BroadcastKpis.tsx:140
-#: src/components/broadcasts/BroadcastsTable.tsx:290
+#: src/components/broadcasts/BroadcastsTable.tsx:294
 #: src/components/broadcasts/compose/ContentCard.tsx:327
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:65
 #: src/components/contacts/sheet/ContactKpis.tsx:43
@@ -20289,7 +20292,7 @@ msgstr "Ha obert un correu"
 #~ msgstr "Obertures"
 
 #: src/components/analytics/OriginVolumeChart.tsx:190
-#: src/components/broadcasts/BroadcastsTable.tsx:350
+#: src/components/broadcasts/BroadcastsTable.tsx:354
 #: src/components/broadcasts/detail/AbTestPanel.tsx:170
 #: src/components/broadcasts/detail/EngagementChart.tsx:86
 #: src/components/contacts/TrackingConsent.tsx:29
@@ -20857,9 +20860,9 @@ msgstr "Accés d'estil de camí"
 
 #: src/components/automations/AutomationEditor.tsx:495
 #: src/components/automations/AutomationEditor.tsx:538
-#: src/components/broadcasts/BroadcastsTable.tsx:199
-#: src/components/broadcasts/BroadcastsTable.tsx:461
-#: src/components/broadcasts/BroadcastsTable.tsx:464
+#: src/components/broadcasts/BroadcastsTable.tsx:203
+#: src/components/broadcasts/BroadcastsTable.tsx:466
+#: src/components/broadcasts/BroadcastsTable.tsx:469
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:265
 #: src/components/contacts/BulkActionProgressModal.tsx:50
 #: src/components/contacts/BulkUpdateDrawer.tsx:215
@@ -20894,7 +20897,7 @@ msgstr "Pausar automatització?"
 #~ msgid "Pause Broadcast"
 #~ msgstr "Pausar difusió"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:159
+#: src/components/broadcasts/useBroadcastActions.tsx:169
 msgid "Pause broadcast?"
 msgstr "Pausar difusió?"
 
@@ -21145,7 +21148,7 @@ msgstr "Tria una acció i un fitxer per veure què canviarà."
 #~ msgstr "Tria com a guanyador"
 
 #: src/components/broadcasts/detail/AbTestPanel.tsx:214
-#: src/components/broadcasts/useBroadcastActions.tsx:194
+#: src/components/broadcasts/useBroadcastActions.tsx:204
 msgctxt "newsletter A/B"
 msgid "Pick as winner"
 msgstr "Tria com a guanyador"
@@ -22093,7 +22096,7 @@ msgstr "Codi QR per a la teva aplicació d'autenticació"
 #~ msgid "Querying {what}"
 #~ msgstr ""
 
-#: src/components/broadcasts/useBroadcastActions.tsx:172
+#: src/components/broadcasts/useBroadcastActions.tsx:182
 msgid "Queued emails will not be sent. In-flight sends will complete."
 msgstr "Els correus en cua no s'enviaran. Els enviaments en curs es completaran."
 
@@ -22503,7 +22506,7 @@ msgstr "Test del feed de destinatari completat amb èxit"
 msgid "recipient@example.com"
 msgstr "destinatari@exemple.com"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:347
+#: src/components/broadcasts/BroadcastsTable.tsx:351
 msgid "Recipients"
 msgstr "Destinataris"
 
@@ -22698,8 +22701,8 @@ msgstr "Actualitzar"
 #~ msgid "Refresh Broadcast"
 #~ msgstr "Actualitzar difusió"
 
-#: src/pages/BroadcastsPage.tsx:363
-#: src/pages/BroadcastsPage.tsx:366
+#: src/pages/BroadcastsPage.tsx:361
+#: src/pages/BroadcastsPage.tsx:364
 msgid "Refresh stats"
 msgstr "Actualitza les estadístiques"
 
@@ -23470,7 +23473,7 @@ msgstr "Resultat amb les dades de prova"
 msgid "Results:"
 msgstr "Resultats:"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:200
+#: src/components/broadcasts/BroadcastsTable.tsx:204
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:272
 #: src/components/contacts/BulkActionProgressModal.tsx:55
 #: src/components/contacts/BulkUpdateDrawer.tsx:232
@@ -23487,7 +23490,7 @@ msgstr "Reprendre una difusió pausada, continuant l'enviament"
 #~ msgid "Resume Broadcast"
 #~ msgstr "Reprendre difusió"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:165
+#: src/components/broadcasts/useBroadcastActions.tsx:175
 msgid "Resume broadcast?"
 msgstr "Reprendre difusió?"
 
@@ -23566,23 +23569,23 @@ msgstr "Ha reintentat els enviaments fallits del butlletí <0>{target}</0>"
 #: src/mobile/pages/MobileWebAnalyticsPage.tsx:156
 #: src/mobile/transactional/MobileTransactionalDetail.tsx:55
 #: src/pages/AutomationsPage.tsx:208
-#: src/pages/BroadcastsPage.tsx:245
+#: src/pages/BroadcastsPage.tsx:243
 #: src/pages/TemplatesPage.tsx:516
 #: src/pages/TransactionalNotificationsPage.tsx:189
 msgid "Retry"
 msgstr "Torna-ho a provar"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:209
+#: src/components/broadcasts/BroadcastsTable.tsx:213
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:285
 #: src/components/contacts/BulkUpdateDrawer.tsx:242
 msgid "Retry failed"
 msgstr "Reintenta els fallats"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:211
+#: src/components/broadcasts/BroadcastsTable.tsx:215
 msgid "Retry failed…"
 msgstr "Reintenta els fallats…"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:183
+#: src/components/broadcasts/useBroadcastActions.tsx:193
 msgid "Retry the failed recipients?"
 msgstr "Voleu reintentar els destinataris amb error?"
 
@@ -24182,7 +24185,7 @@ msgid "Scheduled"
 msgstr "Programat"
 
 #: src/mobile/pages/MobileBroadcastsPage.tsx:122
-#: src/pages/BroadcastsPage.tsx:189
+#: src/pages/BroadcastsPage.tsx:187
 msgctxt "newsletter filter"
 msgid "Scheduled"
 msgstr "Programat"
@@ -24294,8 +24297,8 @@ msgstr "Cerca per correu o nom"
 
 #: src/mobile/pages/MobileBroadcastsPage.tsx:193
 #: src/mobile/pages/MobileBroadcastsPage.tsx:194
-#: src/pages/BroadcastsPage.tsx:305
-#: src/pages/BroadcastsPage.tsx:306
+#: src/pages/BroadcastsPage.tsx:303
+#: src/pages/BroadcastsPage.tsx:304
 msgid "Search by name"
 msgstr "Cercar per nom"
 
@@ -24975,8 +24978,8 @@ msgstr "Seleccionat: {0}"
 #~ msgid "Selector"
 #~ msgstr "Selector"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:451
-#: src/components/broadcasts/BroadcastsTable.tsx:454
+#: src/components/broadcasts/BroadcastsTable.tsx:456
+#: src/components/broadcasts/BroadcastsTable.tsx:459
 msgid "Send"
 msgstr "Envia"
 
@@ -25155,7 +25158,7 @@ msgid "Send your first email"
 msgstr "Envia el teu primer correu"
 
 #: src/mobile/pages/MobileBroadcastsPage.tsx:177
-#: src/pages/BroadcastsPage.tsx:281
+#: src/pages/BroadcastsPage.tsx:279
 msgid "Send your first newsletter to a list"
 msgstr "Envieu el vostre primer butlletí a una llista"
 
@@ -25216,7 +25219,7 @@ msgstr "SendGrid"
 #~ msgstr "Enviant"
 
 #: src/mobile/pages/MobileBroadcastsPage.tsx:127
-#: src/pages/BroadcastsPage.tsx:194
+#: src/pages/BroadcastsPage.tsx:192
 msgctxt "newsletter filter"
 msgid "Sending"
 msgstr "Enviant"
@@ -25230,7 +25233,7 @@ msgid "Sending"
 msgstr "Enviant"
 
 #: src/components/analytics/SendingCard.tsx:54
-#: src/components/broadcasts/BroadcastsTable.tsx:346
+#: src/components/broadcasts/BroadcastsTable.tsx:350
 #: src/components/broadcasts/compose/SendingCard.tsx:47
 #: src/components/broadcasts/compose/SendingCard.tsx:85
 #: src/components/transactional/NotificationChecks.tsx:238
@@ -25320,7 +25323,7 @@ msgid "Sent"
 msgstr "Enviat"
 
 #: src/mobile/pages/MobileBroadcastsPage.tsx:132
-#: src/pages/BroadcastsPage.tsx:199
+#: src/pages/BroadcastsPage.tsx:197
 msgctxt "newsletter filter"
 msgid "Sent"
 msgstr "Enviat"
@@ -25548,7 +25551,7 @@ msgstr "Sessions (anterior)"
 msgid "Sessions active in the last 30 minutes, refreshed every 10 seconds."
 msgstr "Sessions actives en els darrers 30 minuts, actualitzades cada 10 segons."
 
-#: src/components/broadcasts/BroadcastsTable.tsx:412
+#: src/components/broadcasts/BroadcastsTable.tsx:416
 msgid "Sessions from the broadcast's UTM campaign, from the day it was sent to 7 days after it completed."
 msgstr "Sessions de la campanya UTM de la difusió, des del dia que es va enviar fins a 7 dies després d'acabar."
 
@@ -26258,7 +26261,7 @@ msgstr "Visita al lloc"
 msgid "Site visits"
 msgstr "Visites al lloc"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:413
+#: src/components/broadcasts/BroadcastsTable.tsx:417
 msgctxt "table column"
 msgid "Site visits"
 msgstr "Visites"
@@ -26808,7 +26811,7 @@ msgstr "Estat"
 msgid "Stats"
 msgstr "Estadístiques"
 
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:347
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:359
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:194
 msgid "Stats appear once the broadcast starts sending"
 msgstr "Les estadístiques apareixen quan la difusió comença a enviar-se"
@@ -26816,7 +26819,7 @@ msgstr "Les estadístiques apareixen quan la difusió comença a enviar-se"
 #: src/components/automations/list/AutomationsTable.tsx:118
 #: src/components/blog/PostsTable.tsx:337
 #: src/components/blog/RecentThemesTable.tsx:116
-#: src/components/broadcasts/BroadcastsTable.tsx:230
+#: src/components/broadcasts/BroadcastsTable.tsx:234
 #: src/components/broadcasts/detail/BroadcastAside.tsx:238
 #: src/components/contacts/csv-import/ColumnsStep.tsx:174
 #: src/components/logs/MessagesTab.tsx:679
@@ -27676,7 +27679,7 @@ msgstr "Dades de prova actualitzades correctament"
 msgid "Test deliveries are unavailable here: Zapier's hook URLs always answer with success, so a test would report a green tick even for a Zap that no longer exists."
 msgstr "Aquí no es poden fer lliuraments de prova: els URL de hook de Zapier sempre responen amb èxit, de manera que una prova mostraria un vist verd fins i tot per a un Zap que ja no existeix."
 
-#: src/components/broadcasts/BroadcastsTable.tsx:295
+#: src/components/broadcasts/BroadcastsTable.tsx:299
 #: src/components/broadcasts/compose/ContentCard.tsx:333
 #: src/components/broadcasts/compose/ContentCard.tsx:335
 msgid "Test duration (hours)"
@@ -27691,7 +27694,7 @@ msgstr "Durada de la prova (hores)"
 msgid "Test email sent successfully"
 msgstr "Correu de prova enviat correctament"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:141
+#: src/components/broadcasts/BroadcastsTable.tsx:145
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:140
 #: src/mobile/pages/MobileBroadcastsPage.tsx:307
 msgid "Test ends in {duration}"
@@ -27731,7 +27734,7 @@ msgstr "Provar el feed de destinatari"
 msgid "Test rule"
 msgstr "Provar la regla"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:282
+#: src/components/broadcasts/BroadcastsTable.tsx:286
 #: src/components/broadcasts/compose/ContentCard.tsx:287
 #: src/components/broadcasts/compose/ContentCard.tsx:294
 msgid "Test sample"
@@ -28015,15 +28018,15 @@ msgstr "No s'ha pogut desar la difusió"
 msgid "the broadcast has no name"
 msgstr "la difusió no té nom"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:166
+#: src/components/broadcasts/useBroadcastActions.tsx:176
 msgid "The broadcast will continue sending from where it was paused."
 msgstr "La difusió continuarà enviant des d'on es va pausar."
 
-#: src/components/broadcasts/useBroadcastActions.tsx:178
+#: src/components/broadcasts/useBroadcastActions.tsx:188
 msgid "The broadcast will not be sent at its scheduled time. It becomes a draft you can edit and schedule again, with its date kept."
 msgstr "La difusió no s'enviarà a l'hora programada. Torna a ser un esborrany que podeu editar i tornar a programar, i en conserva la data."
 
-#: src/components/broadcasts/useBroadcastActions.tsx:160
+#: src/components/broadcasts/useBroadcastActions.tsx:170
 msgid "The broadcast will stop sending and can be resumed later."
 msgstr "La difusió deixarà d'enviar i es pot reprendre més tard."
 
@@ -28259,6 +28262,10 @@ msgstr "L'estructura del correu no s'ha aplicat: la sol·licitud ha arribat sens
 #: src/components/automations/config/EmailConfigForm.tsx:86
 msgid "The email this step sends"
 msgstr "El correu que envia aquest pas"
+
+#: src/components/broadcasts/DeleteBroadcastConfirm.tsx:52
+msgid "The emails already sent and their logs are kept, but the broadcast and its statistics are deleted for good."
+msgstr "Els correus ja enviats i els seus registres es conserven, però la difusió i les seves estadístiques s'eliminen definitivament."
 
 #: src/components/logs/AuditLogTab.tsx:151
 #: src/components/settings/data_retention/DataRetentionSettings.tsx:298
@@ -28873,7 +28880,7 @@ msgstr "Continua donat de baixa. Torna'l a subscriure només si t'ho ha demanat.
 msgid "They unsubscribed from this list. Only re-subscribe them if they asked you to. They get no confirmation email."
 msgstr "S'ha donat de baixa d'aquesta llista. Torna'l a subscriure només si t'ho ha demanat. No rep cap correu de confirmació."
 
-#: src/components/broadcasts/useBroadcastActions.tsx:184
+#: src/components/broadcasts/useBroadcastActions.tsx:194
 msgid "They will be sent the same email again. Fix whatever the provider objected to first, or they will fail a second time."
 msgstr "Se'ls tornarà a enviar el mateix correu. Corregiu primer allò que el proveïdor ha rebutjat o tornarà a fallar."
 
@@ -28909,8 +28916,8 @@ msgid "This action cannot be undone."
 msgstr "Aquesta acció no es pot desfer."
 
 #: src/components/broadcasts/DeleteBroadcastModal.tsx:66
-msgid "This action cannot be undone. To confirm, please enter the broadcast ID:"
-msgstr "Aquesta acció no es pot desfer. Per confirmar, si us plau introduïu l'ID de la difusió:"
+#~ msgid "This action cannot be undone. To confirm, please enter the broadcast ID:"
+#~ msgstr "Aquesta acció no es pot desfer. Per confirmar, si us plau introduïu l'ID de la difusió:"
 
 #: src/components/lists/DeleteListModal.tsx:144
 msgid "This action cannot be undone. To confirm, please enter the list ID:"
@@ -28967,17 +28974,21 @@ msgstr "Aquest bloc"
 msgid "This block holds a Liquid block, which a condition could cut off from the rest of the email. Move the Liquid block out of it first."
 msgstr "Aquest bloc conté un bloc Liquid, que una condició podria separar de la resta del correu. Treu primer el bloc Liquid d'aquest bloc."
 
+#: src/components/broadcasts/useBroadcastActions.tsx:245
+msgid "This broadcast can still send. Cancel it, then delete it."
+msgstr "Aquesta difusió encara pot enviar. Cancel·la-la i després elimina-la."
+
 #: src/components/broadcasts/BroadcastStatusPill.tsx:85
 msgid "This broadcast failed due to an error. Check the logs for details."
 msgstr "Aquesta difusió ha fallat a causa d'un error. Consulteu els registres per als detalls."
 
-#: src/components/broadcasts/BroadcastsTable.tsx:422
+#: src/components/broadcasts/BroadcastsTable.tsx:426
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:150
 #: src/components/broadcasts/useBroadcastAnalyticsLinks.ts:75
 msgid "This broadcast has no UTM campaign, so its website traffic can't be identified"
 msgstr "Aquesta difusió no té cap campanya UTM, de manera que el seu trànsit web no es pot identificar"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:96
+#: src/components/broadcasts/useBroadcastActions.tsx:106
 msgid "This broadcast has started sending, so it can no longer go back to draft. Cancel it instead."
 msgstr "L'enviament d'aquesta difusió ja ha començat, així que ja no pot tornar a esborrany. Cancel·leu-la."
 
@@ -28993,14 +29004,23 @@ msgstr "Aquesta difusió ja no és un esborrany, així que no es pot editar aqu�
 msgid "This broadcast is scheduled and will start sending at the specified time."
 msgstr "Aquesta difusió està programada i començarà a enviar-se a l'hora especificada."
 
+#: src/components/broadcasts/useBroadcastActions.tsx:240
+msgid "This broadcast is scheduled. Send it back to draft or cancel it, then delete it."
+msgstr "Aquesta difusió està programada. Torna-la a esborrany o cancel·la-la i després elimina-la."
+
 #: src/components/broadcasts/useBroadcastAnalyticsLinks.ts:76
 msgid "This broadcast sets a fixed UTM content, so its variations can't be told apart in web analytics"
 msgstr "Aquesta difusió estableix un contingut UTM fix, de manera que les seves variacions no es poden distingir a l'analítica web"
+
+#: src/components/broadcasts/useBroadcastActions.tsx:243
+msgid "This broadcast still has emails being sent. Try again once they have gone out."
+msgstr "Aquesta difusió encara té correus en curs d'enviament. Torna-ho a provar quan s'hagin enviat."
 
 #: src/components/broadcasts/BroadcastStatusPill.tsx:81
 msgid "This broadcast was cancelled before completion."
 msgstr "Aquesta difusió es va cancel·lar abans de completar-se."
 
+#: src/components/broadcasts/DeleteBroadcastConfirm.tsx:53
 #: src/components/transactional/notificationRules.ts:91
 msgid "This cannot be undone."
 msgstr "Això no es pot desfer."
@@ -30592,7 +30612,7 @@ msgstr "sense establir"
 #~ msgid "Unsub"
 #~ msgstr "Donat de baixa"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:376
+#: src/components/broadcasts/BroadcastsTable.tsx:380
 msgid "Unsub."
 msgstr "Donat de baixa"
 
@@ -31417,7 +31437,7 @@ msgstr "Nom de la variant"
 msgid "Variant weights must sum to 100 (currently {totalWeight})"
 msgstr "Els pesos de les variants han de sumar 100 (ara {totalWeight})"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:260
+#: src/components/broadcasts/BroadcastsTable.tsx:264
 #: src/components/broadcasts/compose/ContentCard.tsx:125
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:287
 msgid "Variants"
@@ -31979,7 +31999,7 @@ msgid "Website tracked"
 msgstr "Lloc web amb seguiment"
 
 #: src/components/broadcasts/BroadcastKpis.tsx:168
-#: src/components/broadcasts/BroadcastsTable.tsx:219
+#: src/components/broadcasts/BroadcastsTable.tsx:223
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:247
 msgid "Website traffic"
 msgstr "Trànsit del lloc web"
@@ -32317,14 +32337,14 @@ msgstr "Es farà servir"
 #~ msgid "Winner"
 #~ msgstr "Guanyador"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:274
+#: src/components/broadcasts/BroadcastsTable.tsx:278
 #: src/components/broadcasts/detail/AbTestPanel.tsx:145
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:310
 msgctxt "newsletter A/B"
 msgid "Winner"
 msgstr "Guanyador"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:288
+#: src/components/broadcasts/BroadcastsTable.tsx:292
 #: src/components/broadcasts/compose/ContentCard.tsx:323
 msgid "Winner metric"
 msgstr "Mètrica del guanyador"
@@ -32346,7 +32366,7 @@ msgstr "Guanyador seleccionat"
 #~ msgid "Winner selected successfully! The broadcast will be sent to remaining recipients."
 #~ msgstr "Guanyador seleccionat correctament! La difusió s'enviarà als destinataris restants."
 
-#: src/components/broadcasts/useBroadcastActions.tsx:205
+#: src/components/broadcasts/useBroadcastActions.tsx:215
 msgctxt "newsletter A/B"
 msgid "Winner selected successfully! The broadcast will be sent to remaining recipients."
 msgstr "Guanyador seleccionat correctament! La difusió s'enviarà als destinataris restants."
@@ -32669,7 +32689,7 @@ msgstr "Anys"
 #: src/components/blog/PostDrawer.tsx:306
 #: src/components/blog/PostDrawer.tsx:587
 #: src/components/broadcasts/HeadersEditor.tsx:65
-#: src/components/broadcasts/useBroadcastActions.tsx:199
+#: src/components/broadcasts/useBroadcastActions.tsx:209
 #: src/components/contacts/ContactUpsertDrawer.tsx:560
 #: src/components/contacts/SegmentDefinedBy.tsx:56
 #: src/components/logs/MessagesTab.tsx:370
@@ -32691,11 +32711,11 @@ msgstr "Sí"
 msgid "Yes, activate"
 msgstr "Sí, activar"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:179
+#: src/components/broadcasts/useBroadcastActions.tsx:189
 msgid "Yes, back to draft"
 msgstr "Sí, torna a esborrany"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:173
+#: src/components/broadcasts/useBroadcastActions.tsx:183
 #: src/components/web_analytics/filters/BackfillStatus.tsx:99
 msgid "Yes, cancel"
 msgstr "Sí, cancel·la"
@@ -32716,15 +32736,15 @@ msgstr "Sí, eliminar"
 
 #: src/components/automations/AutomationEditor.tsx:389
 #: src/components/automations/list/AutomationsTable.tsx:78
-#: src/components/broadcasts/useBroadcastActions.tsx:161
+#: src/components/broadcasts/useBroadcastActions.tsx:171
 msgid "Yes, pause"
 msgstr "Sí, pausar"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:167
+#: src/components/broadcasts/useBroadcastActions.tsx:177
 msgid "Yes, resume"
 msgstr "Sí, reprendre"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:185
+#: src/components/broadcasts/useBroadcastActions.tsx:195
 msgid "Yes, retry"
 msgstr "Sí, reintenta"
 
@@ -32767,7 +32787,7 @@ msgstr "No teniu accés de lectura a {resource}."
 msgid "You do not have write access to {resource}."
 msgstr "No teniu accés d'escriptura a {resource}."
 
-#: src/pages/BroadcastsPage.tsx:264
+#: src/pages/BroadcastsPage.tsx:262
 msgid "You don't have a marketing email provider configured. Please set up an email provider in your workspace settings to send broadcasts."
 msgstr "No teniu cap proveïdor de correu de màrqueting configurat. Si us plau, configureu un proveïdor de correu a la configuració de l'espai de treball per enviar difusions."
 
@@ -32825,11 +32845,11 @@ msgstr "No teniu permís per veure els webhooks"
 msgid "You don't have write permission for automations"
 msgstr "No teniu permís d'escriptura per a automatitzacions"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:91
+#: src/components/broadcasts/BroadcastsTable.tsx:93
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:369
 #: src/components/broadcasts/detail/AbTestPanel.tsx:207
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:133
-#: src/pages/BroadcastsPage.tsx:47
+#: src/pages/BroadcastsPage.tsx:46
 msgid "You don't have write permission for broadcasts"
 msgstr "No teniu permís d'escriptura per a difusions"
 

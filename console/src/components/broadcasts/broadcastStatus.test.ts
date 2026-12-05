@@ -10,7 +10,7 @@ import {
   getRemainingTestTime,
   type ProgressStats
 } from './broadcastStatus'
-import type { Broadcast } from '../../services/api/broadcast'
+import type { Broadcast, BroadcastStatus } from '../../services/api/broadcast'
 import type { BroadcastStatsResult } from '../../services/api/messages_history'
 
 const broadcast = (over: Partial<Broadcast>): Broadcast =>
@@ -283,9 +283,45 @@ describe('availableActions', () => {
   it('offers resume and cancel when paused', () => {
     expect(on(availableActions({ status: 'paused' }))).toEqual(['resume', 'cancel'])
   })
+  // The server deletes a draft, a cancelled or a failed broadcast once no email of it waits in the
+  // queue, whatever its status; a progress not read yet offers it and leaves the server to decide.
+  describe('delete', () => {
+    const statuses = [
+      'draft',
+      'scheduled',
+      'processing',
+      'paused',
+      'processed',
+      'cancelled',
+      'failed',
+      'testing',
+      'test_completed',
+      'winner_selected',
+      '',
+      'unknown'
+    ] as const
+    const deletable = new Set<string>(['draft', 'cancelled', 'failed'])
+    const progresses: Array<[string, ProgressStats | undefined, boolean]> = [
+      ['no progress read', undefined, true],
+      ['an empty queue', { ...progress, inFlight: 0 }, true],
+      ['no queue counts and recipients left', { remaining: 4, processed: 0, enqueuedCount: 4, sentCount: 0, failedCount: 0 }, true],
+      ['emails still in the queue', { ...progress, inFlight: 3 }, false]
+    ]
+    for (const status of statuses) {
+      for (const [label, read, allowed] of progresses) {
+        const expected = deletable.has(status) && allowed
+        it(`${expected ? 'offers' : 'does not offer'} delete on "${status}" with ${label}`, () => {
+          const verdict = read?.inFlight ? sending : undefined
+          expect(
+            availableActions({ status: status as BroadcastStatus }, verdict, read).delete
+          ).toBe(expected)
+        })
+      }
+    }
+  })
   it('offers retry only for recipients given up on', () => {
     expect(on(availableActions({ status: 'processed' }, failed, progress))).toEqual(['retryFailed'])
-    expect(on(availableActions({ status: 'failed' }, failed, progress))).toEqual(['retryFailed'])
+    expect(on(availableActions({ status: 'failed' }, failed, progress))).toEqual(['retryFailed', 'delete'])
     expect(on(availableActions({ status: 'processed' }, failed, { ...progress, failedTerminal: 0 }))).toEqual([])
     expect(on(availableActions({ status: 'processed' }, { kind: 'complete' }, progress))).toEqual([])
   })

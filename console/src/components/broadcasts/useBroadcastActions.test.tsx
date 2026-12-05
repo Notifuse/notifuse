@@ -7,7 +7,7 @@ import { useBroadcastActions } from './useBroadcastActions'
 import { broadcastApi, type Broadcast } from '../../services/api/broadcast'
 import { ApiError } from '../../services/api/errors'
 
-vi.mock('../../services/api/broadcast', () => ({ broadcastApi: { resume: vi.fn(), unschedule: vi.fn(), cancel: vi.fn() } }))
+vi.mock('../../services/api/broadcast', () => ({ broadcastApi: { resume: vi.fn(), unschedule: vi.fn(), cancel: vi.fn(), delete: vi.fn() } }))
 
 const toasts = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }))
 // The confirmations are opened through App.useApp().modal: recorded, to render what they hold.
@@ -148,5 +148,97 @@ describe('useBroadcastActions cancel or back to draft', () => {
     openChoice()
     expect(broadcastApi.unschedule).not.toHaveBeenCalled()
     expect(broadcastApi.cancel).not.toHaveBeenCalled()
+  })
+})
+
+describe('useBroadcastActions delete', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  // A client of its own, to see what each delete reads again or drops.
+  const runRemove = async () => {
+    const client = new QueryClient()
+    const invalidated = vi.spyOn(client, 'invalidateQueries')
+    const removed = vi.spyOn(client, 'removeQueries')
+    const own = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>
+        <App>{children}</App>
+      </QueryClientProvider>
+    )
+    const { result } = renderHook(() => useBroadcastActions('ws1'), { wrapper: own })
+    let deleted: boolean | undefined
+    await act(async () => {
+      deleted = await result.current.remove(broadcast)
+    })
+    return {
+      deleted,
+      invalidated: invalidated.mock.calls.map(([filters]) => filters?.queryKey),
+      removed: removed.mock.calls.map(([filters]) => filters?.queryKey)
+    }
+  }
+  const refusedWith = (status: string) =>
+    new ApiError(`cannot delete broadcast b1: its status is ${status}`, 409, {
+      error: `cannot delete broadcast b1: its status is ${status}`,
+      invalid_state: { entity: 'broadcast', id: 'b1', action: 'delete', status }
+    })
+
+  it('deletes the broadcast, says so, drops its detail and reads the lists again', async () => {
+    vi.mocked(broadcastApi.delete).mockResolvedValueOnce({ success: true })
+    const { deleted, invalidated, removed } = await runRemove()
+    expect(broadcastApi.delete).toHaveBeenCalledWith({ workspace_id: 'ws1', id: 'b1' })
+    expect(deleted).toBe(true)
+    expect(toasts.success).toHaveBeenCalledWith('Broadcast "News" deleted successfully')
+    expect(removed).toContainEqual(['broadcast', 'ws1', 'b1'])
+    expect(invalidated).toContainEqual(['broadcasts', 'ws1'])
+    // Its campaign leaves the website traffic figures.
+    expect(invalidated).toContainEqual(['broadcast-campaigns', 'ws1'])
+  })
+
+  it('says a scheduled broadcast must go back to draft or be cancelled first', async () => {
+    vi.mocked(broadcastApi.delete).mockRejectedValueOnce(refusedWith('scheduled'))
+    const { deleted } = await runRemove()
+    expect(deleted).toBe(false)
+    expect(toasts.error).toHaveBeenCalledWith(
+      'This broadcast is scheduled. Send it back to draft or cancel it, then delete it.'
+    )
+  })
+
+  it('says the emails of a stopped broadcast are still going out', async () => {
+    for (const status of ['draft', 'cancelled', 'failed', 'processed']) {
+      vi.mocked(broadcastApi.delete).mockRejectedValueOnce(refusedWith(status))
+      const { deleted } = await runRemove()
+      expect(deleted).toBe(false)
+      expect(toasts.error).toHaveBeenLastCalledWith(
+        'This broadcast still has emails being sent. Try again once they have gone out.'
+      )
+    }
+  })
+
+  it('says a broadcast that can still send must be cancelled first', async () => {
+    for (const status of ['processing', 'paused', 'testing', 'test_completed', 'winner_selected']) {
+      vi.mocked(broadcastApi.delete).mockRejectedValueOnce(refusedWith(status))
+      await runRemove()
+      expect(toasts.error).toHaveBeenLastCalledWith('This broadcast can still send. Cancel it, then delete it.')
+    }
+  })
+
+  it('shows the generic sentence for any other failure, and reads everything again', async () => {
+    for (const error of [new ApiError('Failed to delete broadcast', 500), new ApiError('Broadcast not found', 404), new Error('offline')]) {
+      vi.mocked(broadcastApi.delete).mockRejectedValueOnce(error)
+      const { deleted, invalidated, removed } = await runRemove()
+      expect(deleted).toBe(false)
+      expect(toasts.error).toHaveBeenLastCalledWith('Failed to delete broadcast')
+      expect(removed).toEqual([])
+      expect(invalidated).toContainEqual(['broadcast', 'ws1', 'b1'])
+      expect(invalidated).toContainEqual(['broadcast-stats', 'ws1', 'b1'])
+      expect(invalidated).toContainEqual(['broadcasts', 'ws1'])
+    }
+  })
+
+  it('reads everything again after a refusal too', async () => {
+    vi.mocked(broadcastApi.delete).mockRejectedValueOnce(refusedWith('cancelled'))
+    const { invalidated } = await runRemove()
+    expect(invalidated).toContainEqual(['broadcast', 'ws1', 'b1'])
+    expect(invalidated).toContainEqual(['broadcast-stats', 'ws1', 'b1'])
+    expect(invalidated).toContainEqual(['broadcasts', 'ws1'])
   })
 })

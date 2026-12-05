@@ -5,7 +5,7 @@ import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useLingui } from '@lingui/react/macro'
 import { Ellipsis, Pause, Play, RotateCcw, Send } from 'lucide-react'
 import { PageHeader, Panel, Pill } from '../../layout'
-import { testEmailListProps, type Broadcast } from '../../../services/api/broadcast'
+import { testEmailListProps } from '../../../services/api/broadcast'
 import { listsApi } from '../../../services/api/list'
 import { listSegments } from '../../../services/api/segment'
 import { canSendTestEmail } from '../../../services/api/permissions'
@@ -16,7 +16,7 @@ import SendTemplateModal from '../../templates/SendTemplateModal'
 import { buildBroadcastAnalyticsLinks, broadcastAttributionWindow } from '../../web_analytics/lib/broadcastLinks'
 import { BroadcastStatusPill } from '../BroadcastStatusPill'
 import { ChangeVariationSenderModal } from '../ChangeVariationSenderModal'
-import { DeleteBroadcastModal } from '../DeleteBroadcastModal'
+import { DeleteBroadcastConfirm } from '../DeleteBroadcastConfirm'
 import { SendingProgress } from '../SendingProgress'
 import { canReadWebAnalytics, isSmtpMarketingProvider, workspaceTimezone } from '../access'
 import { broadcastCampaign } from '../attribution'
@@ -63,7 +63,7 @@ export function BroadcastDetail({ workspace, permissions, broadcastId, onEdit, o
   const senderText = useSenderText()
   const actions = useBroadcastActions(ws)
   const [testTemplate, setTestTemplate] = useState<Template | null>(null)
-  const [deleting, setDeleting] = useState<Broadcast | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   // The funnel step whose recipients are listed, once the user picks one. Before that the step
   // follows the broadcast, which loads after the first render.
   const [chosenStep, setChosenStep] = useState<RecipientStep | null>(null)
@@ -231,7 +231,7 @@ export function BroadcastDetail({ workspace, permissions, broadcastId, onEdit, o
       danger: true,
       disabled: !canWrite,
       label: canWrite ? t`Delete` : <Tooltip title={noWrite}>{t`Delete`}</Tooltip>,
-      onClick: () => setDeleting(broadcast)
+      onClick: () => setConfirmDelete(true)
     })
   }
 
@@ -300,9 +300,21 @@ export function BroadcastDetail({ workspace, permissions, broadcastId, onEdit, o
           )
         : null}
       {menu.length > 0 ? (
-        <Dropdown menu={{ items: menu }} trigger={['click']} placement="bottomRight">
-          <Button aria-label={t`More actions`} icon={<Ellipsis size={16} />} />
-        </Dropdown>
+        <DeleteBroadcastConfirm
+          // Closed as soon as the broadcast can no longer be deleted (a refetch saw its queue fill).
+          broadcast={confirmDelete && set.delete && canWrite ? broadcast : null}
+          onClose={() => setConfirmDelete(false)}
+          onDelete={async (b) => {
+            // Close first: the detail of a deleted broadcast must not refetch into a 404. A refusal
+            // is said by its toast, over the list.
+            onClose()
+            await actions.remove(b)
+          }}
+        >
+          <Dropdown menu={{ items: menu }} trigger={['click']} placement="bottomRight">
+            <Button aria-label={t`More actions`} icon={<Ellipsis size={16} />} />
+          </Dropdown>
+        </DeleteBroadcastConfirm>
       ) : null}
     </>
   )
@@ -430,15 +442,6 @@ export function BroadcastDetail({ workspace, permissions, broadcastId, onEdit, o
         canReadLists={!!permissions?.lists?.read}
         canReadContacts={!!permissions?.contacts?.read}
         {...testEmailListProps(broadcast)}
-      />
-      <DeleteBroadcastModal
-        broadcast={deleting}
-        onClose={() => setDeleting(null)}
-        onDelete={async (b) => {
-          // Close first: the detail of a deleted broadcast must not refetch into a 404.
-          onClose()
-          await actions.remove(b)
-        }}
       />
     </>
   )

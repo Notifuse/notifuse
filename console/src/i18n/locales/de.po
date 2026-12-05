@@ -583,7 +583,7 @@ msgstr "{0} von {1, plural, one {# Kampagne} other {# Kampagnen}}"
 #~ msgstr "{0} von {1} Regeln treffen zu"
 
 #. placeholder {0}: int(shown)
-#: src/pages/BroadcastsPage.tsx:230
+#: src/pages/BroadcastsPage.tsx:228
 msgid "{0} of {total, plural, one {# broadcast} other {# broadcasts}}"
 msgstr "{0} von {total, plural, one {# Kampagne} other {# Kampagnen}}"
 
@@ -932,7 +932,7 @@ msgstr "{count, plural, one {# Empfänger} other {# Empfänger}}"
 msgid "{count, plural, one {# value} other {# values}}"
 msgstr "{count, plural, one {# Wert} other {# Werte}}"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:317
+#: src/components/broadcasts/BroadcastsTable.tsx:321
 msgid "{count, plural, one {A/B · # variant} other {A/B · # variants}}"
 msgstr "{count, plural, one {A/B · # Variante} other {A/B · # Varianten}}"
 
@@ -1511,7 +1511,7 @@ msgstr "{readingTime} Min. Lesezeit"
 msgid "{regexCount, plural, one {The regular expression is valid} other {The # regular expressions are valid}}"
 msgstr "{regexCount, plural, one {Der reguläre Ausdruck ist gültig} other {Die # regulären Ausdrücke sind gültig}}"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:67
+#: src/components/broadcasts/useBroadcastActions.tsx:77
 msgid "{requeued, plural, one {# recipient queued for another attempt} other {# recipients queued for another attempt}}"
 msgstr "{requeued, plural, one {# Empfänger für einen weiteren Versuch eingereiht} other {# Empfänger für einen weiteren Versuch eingereiht}}"
 
@@ -2376,7 +2376,7 @@ msgstr "Ein transparentes PNG eignet sich am besten. Wird im Menü, auf der Anme
 msgid "A value is required..."
 msgstr "Ein Wert ist erforderlich..."
 
-#: src/components/broadcasts/useBroadcastActions.tsx:86
+#: src/components/broadcasts/useBroadcastActions.tsx:96
 msgid "A variation's sender is no longer one of the marketing integration's senders. Choose its sender again, then resume."
 msgstr "Der Absender einer Variante gehört nicht mehr zu den Absendern der Marketing-Integration. Wählen Sie seinen Absender erneut und setzen Sie dann fort."
 
@@ -2402,14 +2402,14 @@ msgid "A workspace with MCP off can't be picked. Switch it on in Settings › AI
 msgstr "Ein Arbeitsbereich mit ausgeschaltetem MCP kann nicht gewählt werden. Schalten Sie es zuerst unter Einstellungen › KI › MCP ein."
 
 #: src/components/analytics/UpcomingSends.tsx:157
-#: src/components/broadcasts/BroadcastsTable.tsx:309
-#: src/components/broadcasts/BroadcastsTable.tsx:314
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:325
+#: src/components/broadcasts/BroadcastsTable.tsx:313
+#: src/components/broadcasts/BroadcastsTable.tsx:318
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:337
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:166
 msgid "A/B"
 msgstr "A/B"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:310
+#: src/components/broadcasts/BroadcastsTable.tsx:314
 msgid "A/B · {winnerName}"
 msgstr "A/B · {winnerName}"
 
@@ -3341,7 +3341,7 @@ msgid "All"
 msgstr "Alle"
 
 #: src/mobile/pages/MobileBroadcastsPage.tsx:118
-#: src/pages/BroadcastsPage.tsx:185
+#: src/pages/BroadcastsPage.tsx:183
 msgctxt "newsletter filter"
 msgid "All"
 msgstr "Alle"
@@ -4008,8 +4008,8 @@ msgstr "Apps"
 
 #. placeholder {0}: broadcast.name
 #: src/components/broadcasts/DeleteBroadcastModal.tsx:64
-msgid "Are you sure you want to delete the broadcast \"{0}\"?"
-msgstr "Sind Sie sicher, dass Sie die Kampagne \\\"{0}\\\" löschen möchten?"
+#~ msgid "Are you sure you want to delete the broadcast \"{0}\"?"
+#~ msgstr "Sind Sie sicher, dass Sie die Kampagne \\\"{0}\\\" löschen möchten?"
 
 #: src/components/blog/DeleteCategoryModal.tsx:34
 msgid "Are you sure you want to delete the category"
@@ -4104,7 +4104,7 @@ msgstr "Sind Sie sicher, dass Sie dieses Feld entfernen möchten?"
 #~ msgid "Are you sure you want to select \"{templateName}\" as the winner? The broadcast will be sent to the remaining recipients."
 #~ msgstr "Möchten Sie „{templateName}“ wirklich als Gewinner auswählen? Die Kampagne wird an die übrigen Empfänger gesendet."
 
-#: src/components/broadcasts/useBroadcastActions.tsx:195
+#: src/components/broadcasts/useBroadcastActions.tsx:205
 msgctxt "newsletter A/B"
 msgid "Are you sure you want to select \"{templateName}\" as the winner? The broadcast will be sent to the remaining recipients."
 msgstr "Möchten Sie „{templateName}“ wirklich als Gewinner auswählen? Die Kampagne wird an die übrigen Empfänger gesendet."
@@ -4313,7 +4313,7 @@ msgstr "Attributionsregeln"
 #~ msgid "Attribution rules saved. Run a backfill to rewrite historical data."
 #~ msgstr ""
 
-#: src/components/broadcasts/BroadcastsTable.tsx:345
+#: src/components/broadcasts/BroadcastsTable.tsx:349
 #: src/components/broadcasts/compose/AudienceCard.tsx:61
 #: src/components/broadcasts/detail/BroadcastAside.tsx:138
 msgid "Audience"
@@ -4699,13 +4699,13 @@ msgstr "Zurück zu den Kampagnen"
 msgid "Back to contacts"
 msgstr "Zurück zu den Kontakten"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:206
+#: src/components/broadcasts/BroadcastsTable.tsx:210
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:384
-#: src/components/broadcasts/useBroadcastActions.tsx:133
+#: src/components/broadcasts/useBroadcastActions.tsx:143
 msgid "Back to draft"
 msgstr "Zurück zum Entwurf"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:177
+#: src/components/broadcasts/useBroadcastActions.tsx:187
 msgid "Back to draft?"
 msgstr "Zurück zum Entwurf?"
 
@@ -5375,7 +5375,7 @@ msgid "Bounced or failed"
 msgstr "Zurückgewiesen oder fehlgeschlagen"
 
 #: src/components/broadcasts/BroadcastKpis.tsx:150
-#: src/components/broadcasts/BroadcastsTable.tsx:392
+#: src/components/broadcasts/BroadcastsTable.tsx:396
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:115
 #: src/components/transactional/TransactionalTable.tsx:228
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:250
@@ -5476,7 +5476,7 @@ msgid "broadcast"
 msgstr "Kampagne"
 
 #: src/components/automations/config/TriggerConfigForm.tsx:367
-#: src/components/broadcasts/BroadcastsTable.tsx:243
+#: src/components/broadcasts/BroadcastsTable.tsx:247
 #: src/components/messages/MessageHistoryTable.tsx:157
 #: src/components/messages/MessageHistoryTable.tsx:255
 #: src/components/segment/form_leaf.tsx:594
@@ -5493,7 +5493,7 @@ msgstr "Kampagne"
 #~ msgstr "Kampagne \\\"{0}\\\" erfolgreich abgebrochen"
 
 #. placeholder {0}: broadcast.name
-#: src/components/broadcasts/useBroadcastActions.tsx:221
+#: src/components/broadcasts/useBroadcastActions.tsx:253
 msgid "Broadcast \"{0}\" deleted successfully"
 msgstr "Kampagne \\\"{0}\\\" erfolgreich gelöscht"
 
@@ -5522,19 +5522,19 @@ msgstr "Kampagne \\\"{0}\\\" erfolgreich gelöscht"
 #~ msgid "Broadcast \"{0}\" sending started"
 #~ msgstr "Versand der Kampagne \\\"{0}\\\" gestartet"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:58
+#: src/components/broadcasts/useBroadcastActions.tsx:68
 msgid "Broadcast \"{name}\" cancelled successfully"
 msgstr "Kampagne „{name}“ wurde abgebrochen"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:62
+#: src/components/broadcasts/useBroadcastActions.tsx:72
 msgid "Broadcast \"{name}\" is back to draft"
 msgstr "Die Kampagne \"{name}\" ist wieder ein Entwurf"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:50
+#: src/components/broadcasts/useBroadcastActions.tsx:60
 msgid "Broadcast \"{name}\" paused successfully"
 msgstr "Kampagne „{name}“ wurde pausiert"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:54
+#: src/components/broadcasts/useBroadcastActions.tsx:64
 msgid "Broadcast \"{name}\" resumed successfully"
 msgstr "Kampagne „{name}“ wurde fortgesetzt"
 
@@ -5551,8 +5551,8 @@ msgstr "Kampagne {today}"
 #~ msgstr "Kampagne erfolgreich erstellt"
 
 #: src/components/broadcasts/DeleteBroadcastModal.tsx:71
-msgid "Broadcast ID"
-msgstr "Kampagnen-ID"
+#~ msgid "Broadcast ID"
+#~ msgstr "Kampagnen-ID"
 
 #: src/pages/BroadcastsPage.tsx:1853
 #~ msgid "Broadcast ID copied to clipboard"
@@ -5588,8 +5588,8 @@ msgstr "Kampagne: {0}"
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:67
 #: src/mobile/MobileShell.tsx:146
 #: src/mobile/pages/MobileBroadcastsPage.tsx:150
-#: src/pages/BroadcastsPage.tsx:257
-#: src/pages/BroadcastsPage.tsx:358
+#: src/pages/BroadcastsPage.tsx:255
+#: src/pages/BroadcastsPage.tsx:356
 #: src/services/api/errors.ts:102
 msgid "Broadcasts"
 msgstr "Kampagnen"
@@ -5867,17 +5867,17 @@ msgstr "Im Browser nicht testbar"
 #: src/components/blog/RecentThemesTable.tsx:96
 #: src/components/blog/ThemeEditorDrawer.tsx:336
 #: src/components/blog/ThemeEditorDrawer.tsx:566
-#: src/components/broadcasts/BroadcastsTable.tsx:204
-#: src/components/broadcasts/BroadcastsTable.tsx:207
+#: src/components/broadcasts/BroadcastsTable.tsx:208
+#: src/components/broadcasts/BroadcastsTable.tsx:211
 #: src/components/broadcasts/ChangeVariationSenderModal.tsx:138
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:363
 #: src/components/broadcasts/compose/ContentCard.tsx:91
-#: src/components/broadcasts/DeleteBroadcastModal.tsx:48
+#: src/components/broadcasts/DeleteBroadcastConfirm.tsx:57
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:298
 #: src/components/broadcasts/HeadersEditor.tsx:103
-#: src/components/broadcasts/useBroadcastActions.tsx:162
-#: src/components/broadcasts/useBroadcastActions.tsx:168
-#: src/components/broadcasts/useBroadcastActions.tsx:186
+#: src/components/broadcasts/useBroadcastActions.tsx:172
+#: src/components/broadcasts/useBroadcastActions.tsx:178
+#: src/components/broadcasts/useBroadcastActions.tsx:196
 #: src/components/contacts/BulkActionProgressModal.tsx:60
 #: src/components/contacts/ContactsTable.tsx:119
 #: src/components/contacts/ContactsViewHeader.tsx:154
@@ -5976,7 +5976,7 @@ msgstr "Eine laufende Nacherfassung abbrechen"
 msgid "Cancel backfill?"
 msgstr "Nacherfassung abbrechen?"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:143
+#: src/components/broadcasts/useBroadcastActions.tsx:153
 msgid "Cancel broadcast"
 msgstr "Kampagne abbrechen"
 
@@ -5984,7 +5984,7 @@ msgstr "Kampagne abbrechen"
 #~ msgid "Cancel Broadcast"
 #~ msgstr "Kampagne abbrechen"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:171
+#: src/components/broadcasts/useBroadcastActions.tsx:181
 msgid "Cancel broadcast?"
 msgstr "Kampagne abbrechen?"
 
@@ -6000,7 +6000,7 @@ msgstr "Änderung abbrechen"
 msgid "Cancel the rule changes"
 msgstr "Änderungen an der Regel verwerfen"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:121
+#: src/components/broadcasts/useBroadcastActions.tsx:131
 msgid "Cancel the scheduled send?"
 msgstr "Geplanten Versand abbrechen?"
 
@@ -6019,7 +6019,7 @@ msgid "Cancelled"
 msgstr "Abgebrochen"
 
 #: src/mobile/pages/MobileBroadcastsPage.tsx:143
-#: src/pages/BroadcastsPage.tsx:209
+#: src/pages/BroadcastsPage.tsx:207
 msgctxt "newsletter filter"
 msgid "Cancelled"
 msgstr "Abgebrochen"
@@ -6571,7 +6571,7 @@ msgstr "Feld leeren"
 #: src/mobile/pages/MobileLogsPage.tsx:274
 #: src/mobile/pages/MobileWebAnalyticsPage.tsx:107
 #: src/pages/AutomationsPage.tsx:262
-#: src/pages/BroadcastsPage.tsx:327
+#: src/pages/BroadcastsPage.tsx:325
 #: src/pages/ContactsPage.tsx:526
 msgid "Clear filters"
 msgstr "Filter zurücksetzen"
@@ -6623,7 +6623,7 @@ msgstr "Klickrate"
 
 #: src/components/analytics/DashboardKpis.tsx:319
 #: src/components/broadcasts/BroadcastKpis.tsx:141
-#: src/components/broadcasts/BroadcastsTable.tsx:290
+#: src/components/broadcasts/BroadcastsTable.tsx:294
 #: src/components/broadcasts/compose/ContentCard.tsx:328
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:78
 #: src/components/broadcasts/detail/LinkStatsPanel.tsx:150
@@ -6744,7 +6744,7 @@ msgstr "Geklickte Links"
 #~ msgstr "Klicks"
 
 #: src/components/analytics/OriginVolumeChart.tsx:191
-#: src/components/broadcasts/BroadcastsTable.tsx:363
+#: src/components/broadcasts/BroadcastsTable.tsx:367
 #: src/components/broadcasts/detail/AbTestPanel.tsx:171
 #: src/components/broadcasts/detail/EngagementChart.tsx:86
 #: src/components/contacts/TrackingConsent.tsx:32
@@ -7290,7 +7290,7 @@ msgstr "Jetzt konfigurieren"
 #~ msgstr "Konfigurieren Sie ausgehende Webhooks, um Echtzeit-Benachrichtigungen zu erhalten, wenn Ereignisse in Ihrem Arbeitsbereich auftreten."
 
 #: src/components/broadcasts/compose/sendSummaryChecks.tsx:192
-#: src/pages/BroadcastsPage.tsx:267
+#: src/pages/BroadcastsPage.tsx:265
 msgid "Configure provider"
 msgstr "Anbieter konfigurieren"
 
@@ -8075,7 +8075,7 @@ msgid "Couldn't load the automations"
 msgstr "Die Automatisierungen konnten nicht geladen werden"
 
 #: src/mobile/pages/MobileBroadcastsPage.tsx:157
-#: src/pages/BroadcastsPage.tsx:244
+#: src/pages/BroadcastsPage.tsx:242
 msgid "Couldn't load the broadcasts"
 msgstr "Die Kampagnen konnten nicht geladen werden"
 
@@ -8134,7 +8134,7 @@ msgstr "Die Empfänger konnten nicht geladen werden"
 msgid "Couldn't load the sends per day"
 msgstr "Die Versände pro Tag konnten nicht geladen werden"
 
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:385
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:397
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:201
 msgid "Couldn't load the statistics of this broadcast"
 msgstr "Die Statistiken dieser Kampagne konnten nicht geladen werden"
@@ -9479,8 +9479,8 @@ msgstr "Im Verzögerungsknoten muss die Dauer größer als 0 sein"
 #: src/components/blog/DeleteCategoryModal.tsx:29
 #: src/components/blog/DeletePostModal.tsx:29
 #: src/components/blog/PostsTable.tsx:259
-#: src/components/broadcasts/BroadcastsTable.tsx:212
-#: src/components/broadcasts/DeleteBroadcastModal.tsx:58
+#: src/components/broadcasts/BroadcastsTable.tsx:216
+#: src/components/broadcasts/DeleteBroadcastConfirm.tsx:56
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:233
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:233
 #: src/components/contacts/BulkActionsBar.tsx:167
@@ -9649,8 +9649,8 @@ msgid "Delete Block"
 msgstr "Block löschen"
 
 #: src/components/broadcasts/DeleteBroadcastModal.tsx:43
-msgid "Delete broadcast"
-msgstr "Kampagne löschen"
+#~ msgid "Delete broadcast"
+#~ msgstr "Kampagne löschen"
 
 #: src/components/broadcasts/DeleteBroadcastModal.tsx:43
 #~ msgid "Delete Broadcast"
@@ -9799,6 +9799,10 @@ msgstr "Benachrichtigung löschen?"
 #: src/components/settings/WorkspaceMembers.tsx:203
 msgid "Delete this API key?"
 msgstr "Diesen API-Schlüssel löschen?"
+
+#: src/components/broadcasts/DeleteBroadcastConfirm.tsx:48
+msgid "Delete this broadcast?"
+msgstr "Diese Kampagne löschen?"
 
 #: src/components/web_analytics/filters/ConditionsBuilder.tsx:118
 msgid "Delete this condition?"
@@ -10591,7 +10595,7 @@ msgstr "Vorlagen und Kampagnen entwerfen, Kontakte und Listenabonnements aktuali
 #: src/mobile/pages/MobileAutomationsPage.tsx:182
 #: src/mobile/pages/MobileBroadcastsPage.tsx:119
 #: src/pages/AutomationsPage.tsx:140
-#: src/pages/BroadcastsPage.tsx:186
+#: src/pages/BroadcastsPage.tsx:184
 msgid "Drafts"
 msgstr "Entwürfe"
 
@@ -10823,7 +10827,7 @@ msgstr "Jede Variante behält den Absender ihrer Vorlage, es sei denn, Sie wähl
 #: src/components/blog/BlogSidebar.tsx:119
 #: src/components/blog/PostsTable.tsx:234
 #: src/components/blog/PostsTable.tsx:238
-#: src/components/broadcasts/BroadcastsTable.tsx:198
+#: src/components/broadcasts/BroadcastsTable.tsx:202
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:261
 #: src/components/contacts/ContactsTable.tsx:93
 #: src/components/email_builder/EmailBuilder.tsx:1138
@@ -11118,7 +11122,7 @@ msgstr "Bearbeitet {0}"
 #~ msgid "Edited {ago}"
 #~ msgstr "Bearbeitet {ago}"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:120
+#: src/components/broadcasts/BroadcastsTable.tsx:124
 #: src/mobile/pages/MobileBroadcastsPage.tsx:297
 msgctxt "newsletter status"
 msgid "Edited {ago}"
@@ -11364,7 +11368,7 @@ msgstr "E-Mail-Vorschau"
 #~ msgid "Email Provider Configuration Needed"
 #~ msgstr "E-Mail-Anbieter-Konfiguration erforderlich"
 
-#: src/pages/BroadcastsPage.tsx:263
+#: src/pages/BroadcastsPage.tsx:261
 msgid "Email Provider Required"
 msgstr "E-Mail-Anbieter erforderlich"
 
@@ -11809,8 +11813,8 @@ msgid "Enter BCC email addresses"
 msgstr "BCC-E-Mail-Adressen eingeben"
 
 #: src/components/broadcasts/DeleteBroadcastModal.tsx:70
-msgid "Enter broadcast ID to confirm"
-msgstr "Kampagnen-ID zur Bestätigung eingeben"
+#~ msgid "Enter broadcast ID to confirm"
+#~ msgstr "Kampagnen-ID zur Bestätigung eingeben"
 
 #: src/components/email_builder/blocks/MjButtonBlock.tsx:178
 #~ msgid "Enter button link URL or {{ url }}"
@@ -12587,7 +12591,7 @@ msgid "Failed"
 msgstr "Fehler"
 
 #: src/mobile/pages/MobileBroadcastsPage.tsx:138
-#: src/pages/BroadcastsPage.tsx:205
+#: src/pages/BroadcastsPage.tsx:203
 msgctxt "newsletter filter"
 msgid "Failed"
 msgstr "Fehlgeschlagen"
@@ -12630,7 +12634,7 @@ msgstr "Hinzufügen zur Liste fehlgeschlagen: {0}"
 #~ msgid "Failed to add to list: {error}"
 #~ msgstr "Zur Liste hinzufügen fehlgeschlagen: {error}"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:91
+#: src/components/broadcasts/useBroadcastActions.tsx:101
 msgid "Failed to cancel broadcast"
 msgstr "Abbrechen der Kampagne fehlgeschlagen"
 
@@ -12741,7 +12745,7 @@ msgstr "Erstellen des Arbeitsbereichs fehlgeschlagen"
 msgid "Failed to delete automation"
 msgstr "Löschen der Automatisierung fehlgeschlagen"
 
-#: src/components/broadcasts/DeleteBroadcastModal.tsx:33
+#: src/components/broadcasts/useBroadcastActions.tsx:247
 msgid "Failed to delete broadcast"
 msgstr "Löschen der Kampagne fehlgeschlagen"
 
@@ -12904,7 +12908,7 @@ msgstr "Laden der Einstellungen fehlgeschlagen"
 msgid "Failed to pause automation"
 msgstr "Pausieren der Automatisierung fehlgeschlagen"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:81
+#: src/components/broadcasts/useBroadcastActions.tsx:91
 msgid "Failed to pause broadcast"
 msgstr "Pausieren der Kampagne fehlgeschlagen"
 
@@ -12980,11 +12984,11 @@ msgstr "Magic-Code konnte nicht erneut gesendet werden"
 msgid "Failed to reset two-factor authentication"
 msgstr "Zwei-Faktor-Authentifizierung konnte nicht zurückgesetzt werden"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:87
+#: src/components/broadcasts/useBroadcastActions.tsx:97
 msgid "Failed to resume broadcast"
 msgstr "Fortsetzen der Kampagne fehlgeschlagen"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:103
+#: src/components/broadcasts/useBroadcastActions.tsx:113
 msgid "Failed to retry the recipients"
 msgstr "Empfänger konnten nicht erneut versendet werden"
 
@@ -13065,7 +13069,7 @@ msgstr "Planen der Kampagne fehlgeschlagen"
 #~ msgid "Failed to select winner"
 #~ msgstr "Auswahl des Gewinners fehlgeschlagen"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:212
+#: src/components/broadcasts/useBroadcastActions.tsx:222
 msgctxt "newsletter A/B"
 msgid "Failed to select winner"
 msgstr "Auswahl des Gewinners fehlgeschlagen"
@@ -13089,7 +13093,7 @@ msgstr "Senden der Test-E-Mail fehlgeschlagen: {0}"
 msgid "Failed to send test webhook"
 msgstr "Senden des Test-Webhooks fehlgeschlagen"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:97
+#: src/components/broadcasts/useBroadcastActions.tsx:107
 msgid "Failed to send the broadcast back to draft"
 msgstr "Die Kampagne konnte nicht zum Entwurf zurückgesetzt werden"
 
@@ -14851,7 +14855,6 @@ msgstr "ID kopiert"
 msgid "ID derived from the name"
 msgstr "ID aus dem Namen abgeleitet"
 
-#: src/components/broadcasts/DeleteBroadcastModal.tsx:76
 #: src/components/lists/DeleteListModal.tsx:154
 msgid "ID doesn't match"
 msgstr "ID stimmt nicht überein"
@@ -15811,7 +15814,7 @@ msgstr "Sie ist älter als 10 Minuten, oder sie wurde bereits verwendet oder abg
 msgid "It is more than 10 minutes old, or it was already used or cancelled. Nothing was shared with the application."
 msgstr "Sie ist älter als 10 Minuten, oder sie wurde bereits verwendet oder abgebrochen. Mit der Anwendung wurde nichts geteilt."
 
-#: src/components/broadcasts/useBroadcastActions.tsx:135
+#: src/components/broadcasts/useBroadcastActions.tsx:145
 msgid "It is not sent at its scheduled time. You can edit it and schedule it again; its date is kept."
 msgstr "Sie wird nicht zum geplanten Zeitpunkt gesendet. Sie können sie bearbeiten und erneut planen; das Datum bleibt erhalten."
 
@@ -15851,7 +15854,7 @@ msgstr "Er wurde bei Zeile {row} von {total} angehalten. Beim Fortsetzen bleiben
 msgid "It uses syntax only the server's regular expressions read, so the Quick test and the tester skip it."
 msgstr "Sie verwendet eine Syntax, die nur die regulären Ausdrücke des Servers lesen, daher überspringen der Schnelltest und der Tester sie."
 
-#: src/components/broadcasts/useBroadcastActions.tsx:144
+#: src/components/broadcasts/useBroadcastActions.tsx:154
 msgid "It will never be sent. A cancelled broadcast can't be resumed."
 msgstr "Sie wird nie gesendet. Eine abgebrochene Kampagne kann nicht fortgesetzt werden."
 
@@ -16982,7 +16985,7 @@ msgid "Load {CONTACTS_PAGE_SIZE} more"
 msgstr "{CONTACTS_PAGE_SIZE} weitere laden"
 
 #: src/mobile/pages/MobileBroadcastsPage.tsx:269
-#: src/pages/BroadcastsPage.tsx:233
+#: src/pages/BroadcastsPage.tsx:231
 msgid "Load {PAGE_SIZE} more"
 msgstr "{PAGE_SIZE} weitere laden"
 
@@ -17917,9 +17920,9 @@ msgstr "Mehr"
 #: src/components/automations/list/AutomationsTable.tsx:296
 #: src/components/blog/CategoryDrawer.tsx:199
 #: src/components/blog/PostsTable.tsx:420
-#: src/components/broadcasts/BroadcastsTable.tsx:473
+#: src/components/broadcasts/BroadcastsTable.tsx:484
 #: src/components/broadcasts/detail/AbTestPanel.tsx:300
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:304
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:315
 #: src/components/contacts/ContactsViewHeader.tsx:134
 #: src/components/contacts/sheet/ContactDetailsBody.tsx:260
 #: src/components/file_manager/FileExplorer.tsx:1129
@@ -18172,7 +18175,7 @@ msgstr "Neuer Block"
 #: src/components/analytics/GetStartedChecklist.tsx:222
 #: src/components/analytics/UpcomingSends.tsx:119
 #: src/pages/AnalyticsPage.tsx:190
-#: src/pages/BroadcastsPage.tsx:219
+#: src/pages/BroadcastsPage.tsx:217
 msgid "New broadcast"
 msgstr "Neue Kampagne"
 
@@ -18370,9 +18373,9 @@ msgstr "Nächster Schritt"
 #: src/components/blog/PostDrawer.tsx:307
 #: src/components/blog/PostDrawer.tsx:588
 #: src/components/broadcasts/HeadersEditor.tsx:66
-#: src/components/broadcasts/useBroadcastActions.tsx:174
-#: src/components/broadcasts/useBroadcastActions.tsx:180
-#: src/components/broadcasts/useBroadcastActions.tsx:200
+#: src/components/broadcasts/useBroadcastActions.tsx:184
+#: src/components/broadcasts/useBroadcastActions.tsx:190
+#: src/components/broadcasts/useBroadcastActions.tsx:210
 #: src/components/contacts/ContactUpsertDrawer.tsx:561
 #: src/components/contacts/SegmentDefinedBy.tsx:57
 #: src/components/logs/MessagesTab.tsx:370
@@ -18469,7 +18472,7 @@ msgstr "Es wurde noch keine Nacherfassung ausgeführt. Führen Sie eine aus, um 
 #~ msgstr "Keine Kampagnen gefunden"
 
 #: src/mobile/pages/MobileBroadcastsPage.tsx:238
-#: src/pages/BroadcastsPage.tsx:325
+#: src/pages/BroadcastsPage.tsx:323
 msgid "No broadcasts match"
 msgstr "Keine passenden Kampagnen"
 
@@ -18478,7 +18481,7 @@ msgstr "Keine passenden Kampagnen"
 #~ msgstr "Keine Kampagnen entsprechen Ihren Filtern"
 
 #: src/mobile/pages/MobileBroadcastsPage.tsx:176
-#: src/pages/BroadcastsPage.tsx:280
+#: src/pages/BroadcastsPage.tsx:278
 msgid "No broadcasts yet"
 msgstr "Noch keine Kampagnen"
 
@@ -19142,7 +19145,7 @@ msgstr "Keine Vorlage passt zu „{typed}“"
 msgid "No template matches."
 msgstr "Keine passende Vorlage."
 
-#: src/components/broadcasts/BroadcastsTable.tsx:327
+#: src/components/broadcasts/BroadcastsTable.tsx:331
 #: src/components/broadcasts/detail/BroadcastAside.tsx:92
 #: src/components/templates/TemplateSelectorModal.tsx:241
 msgid "No template yet"
@@ -20182,7 +20185,7 @@ msgstr "Öffnungsrate"
 #: src/components/analytics/DashboardKpis.tsx:318
 #: src/components/automations/list/AutomationsTable.tsx:250
 #: src/components/broadcasts/BroadcastKpis.tsx:140
-#: src/components/broadcasts/BroadcastsTable.tsx:290
+#: src/components/broadcasts/BroadcastsTable.tsx:294
 #: src/components/broadcasts/compose/ContentCard.tsx:327
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:65
 #: src/components/contacts/sheet/ContactKpis.tsx:43
@@ -20289,7 +20292,7 @@ msgstr "Hat eine E-Mail geöffnet"
 #~ msgstr "Öffnungen"
 
 #: src/components/analytics/OriginVolumeChart.tsx:190
-#: src/components/broadcasts/BroadcastsTable.tsx:350
+#: src/components/broadcasts/BroadcastsTable.tsx:354
 #: src/components/broadcasts/detail/AbTestPanel.tsx:170
 #: src/components/broadcasts/detail/EngagementChart.tsx:86
 #: src/components/contacts/TrackingConsent.tsx:29
@@ -20857,9 +20860,9 @@ msgstr "Pfadstil-Zugriff"
 
 #: src/components/automations/AutomationEditor.tsx:495
 #: src/components/automations/AutomationEditor.tsx:538
-#: src/components/broadcasts/BroadcastsTable.tsx:199
-#: src/components/broadcasts/BroadcastsTable.tsx:461
-#: src/components/broadcasts/BroadcastsTable.tsx:464
+#: src/components/broadcasts/BroadcastsTable.tsx:203
+#: src/components/broadcasts/BroadcastsTable.tsx:466
+#: src/components/broadcasts/BroadcastsTable.tsx:469
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:265
 #: src/components/contacts/BulkActionProgressModal.tsx:50
 #: src/components/contacts/BulkUpdateDrawer.tsx:215
@@ -20894,7 +20897,7 @@ msgstr "Automatisierung pausieren?"
 #~ msgid "Pause Broadcast"
 #~ msgstr "Kampagne pausieren"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:159
+#: src/components/broadcasts/useBroadcastActions.tsx:169
 msgid "Pause broadcast?"
 msgstr "Kampagne pausieren?"
 
@@ -21145,7 +21148,7 @@ msgstr "Wählen Sie eine Aktion und eine Datei, um zu sehen, was sich ändert."
 #~ msgstr "Als Gewinner wählen"
 
 #: src/components/broadcasts/detail/AbTestPanel.tsx:214
-#: src/components/broadcasts/useBroadcastActions.tsx:194
+#: src/components/broadcasts/useBroadcastActions.tsx:204
 msgctxt "newsletter A/B"
 msgid "Pick as winner"
 msgstr "Als Gewinner wählen"
@@ -22093,7 +22096,7 @@ msgstr "QR-Code für Ihre Authenticator-App"
 #~ msgid "Querying {what}"
 #~ msgstr ""
 
-#: src/components/broadcasts/useBroadcastActions.tsx:172
+#: src/components/broadcasts/useBroadcastActions.tsx:182
 msgid "Queued emails will not be sent. In-flight sends will complete."
 msgstr "Eingereihte E-Mails werden nicht gesendet. Laufende Sendevorgänge werden abgeschlossen."
 
@@ -22503,7 +22506,7 @@ msgstr "Feed-Test für Empfänger erfolgreich abgeschlossen"
 msgid "recipient@example.com"
 msgstr "empfaenger@beispiel.de"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:347
+#: src/components/broadcasts/BroadcastsTable.tsx:351
 msgid "Recipients"
 msgstr "Empfänger"
 
@@ -22698,8 +22701,8 @@ msgstr "Aktualisieren"
 #~ msgid "Refresh Broadcast"
 #~ msgstr "Kampagne aktualisieren"
 
-#: src/pages/BroadcastsPage.tsx:363
-#: src/pages/BroadcastsPage.tsx:366
+#: src/pages/BroadcastsPage.tsx:361
+#: src/pages/BroadcastsPage.tsx:364
 msgid "Refresh stats"
 msgstr "Statistiken aktualisieren"
 
@@ -23470,7 +23473,7 @@ msgstr "Ergebnis mit den Testdaten"
 msgid "Results:"
 msgstr "Ergebnisse:"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:200
+#: src/components/broadcasts/BroadcastsTable.tsx:204
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:272
 #: src/components/contacts/BulkActionProgressModal.tsx:55
 #: src/components/contacts/BulkUpdateDrawer.tsx:232
@@ -23487,7 +23490,7 @@ msgstr "Eine pausierte Kampagne fortsetzen und den Versand weiterführen"
 #~ msgid "Resume Broadcast"
 #~ msgstr "Kampagne fortsetzen"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:165
+#: src/components/broadcasts/useBroadcastActions.tsx:175
 msgid "Resume broadcast?"
 msgstr "Kampagne fortsetzen?"
 
@@ -23566,23 +23569,23 @@ msgstr "Hat die fehlgeschlagenen Sendungen des Newsletters <0>{target}</0> erneu
 #: src/mobile/pages/MobileWebAnalyticsPage.tsx:156
 #: src/mobile/transactional/MobileTransactionalDetail.tsx:55
 #: src/pages/AutomationsPage.tsx:208
-#: src/pages/BroadcastsPage.tsx:245
+#: src/pages/BroadcastsPage.tsx:243
 #: src/pages/TemplatesPage.tsx:516
 #: src/pages/TransactionalNotificationsPage.tsx:189
 msgid "Retry"
 msgstr "Erneut versuchen"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:209
+#: src/components/broadcasts/BroadcastsTable.tsx:213
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:285
 #: src/components/contacts/BulkUpdateDrawer.tsx:242
 msgid "Retry failed"
 msgstr "Fehlgeschlagene wiederholen"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:211
+#: src/components/broadcasts/BroadcastsTable.tsx:215
 msgid "Retry failed…"
 msgstr "Fehlgeschlagene wiederholen…"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:183
+#: src/components/broadcasts/useBroadcastActions.tsx:193
 msgid "Retry the failed recipients?"
 msgstr "Fehlgeschlagene Empfänger erneut versuchen?"
 
@@ -24182,7 +24185,7 @@ msgid "Scheduled"
 msgstr "Geplant"
 
 #: src/mobile/pages/MobileBroadcastsPage.tsx:122
-#: src/pages/BroadcastsPage.tsx:189
+#: src/pages/BroadcastsPage.tsx:187
 msgctxt "newsletter filter"
 msgid "Scheduled"
 msgstr "Geplant"
@@ -24294,8 +24297,8 @@ msgstr "Nach E-Mail oder Name suchen"
 
 #: src/mobile/pages/MobileBroadcastsPage.tsx:193
 #: src/mobile/pages/MobileBroadcastsPage.tsx:194
-#: src/pages/BroadcastsPage.tsx:305
-#: src/pages/BroadcastsPage.tsx:306
+#: src/pages/BroadcastsPage.tsx:303
+#: src/pages/BroadcastsPage.tsx:304
 msgid "Search by name"
 msgstr "Nach Name suchen"
 
@@ -24975,8 +24978,8 @@ msgstr "Ausgewählt: {0}"
 #~ msgid "Selector"
 #~ msgstr "Selektor"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:451
-#: src/components/broadcasts/BroadcastsTable.tsx:454
+#: src/components/broadcasts/BroadcastsTable.tsx:456
+#: src/components/broadcasts/BroadcastsTable.tsx:459
 msgid "Send"
 msgstr "Senden"
 
@@ -25155,7 +25158,7 @@ msgid "Send your first email"
 msgstr "Ihre erste E-Mail senden"
 
 #: src/mobile/pages/MobileBroadcastsPage.tsx:177
-#: src/pages/BroadcastsPage.tsx:281
+#: src/pages/BroadcastsPage.tsx:279
 msgid "Send your first newsletter to a list"
 msgstr "Senden Sie Ihren ersten Newsletter an eine Liste"
 
@@ -25216,7 +25219,7 @@ msgstr "SendGrid"
 #~ msgstr "Wird gesendet"
 
 #: src/mobile/pages/MobileBroadcastsPage.tsx:127
-#: src/pages/BroadcastsPage.tsx:194
+#: src/pages/BroadcastsPage.tsx:192
 msgctxt "newsletter filter"
 msgid "Sending"
 msgstr "Wird gesendet"
@@ -25230,7 +25233,7 @@ msgid "Sending"
 msgstr "Wird gesendet"
 
 #: src/components/analytics/SendingCard.tsx:54
-#: src/components/broadcasts/BroadcastsTable.tsx:346
+#: src/components/broadcasts/BroadcastsTable.tsx:350
 #: src/components/broadcasts/compose/SendingCard.tsx:47
 #: src/components/broadcasts/compose/SendingCard.tsx:85
 #: src/components/transactional/NotificationChecks.tsx:238
@@ -25320,7 +25323,7 @@ msgid "Sent"
 msgstr "Gesendet"
 
 #: src/mobile/pages/MobileBroadcastsPage.tsx:132
-#: src/pages/BroadcastsPage.tsx:199
+#: src/pages/BroadcastsPage.tsx:197
 msgctxt "newsletter filter"
 msgid "Sent"
 msgstr "Gesendet"
@@ -25548,7 +25551,7 @@ msgstr "Sitzungen (vorheriger Zeitraum)"
 msgid "Sessions active in the last 30 minutes, refreshed every 10 seconds."
 msgstr "In den letzten 30 Minuten aktive Sitzungen, alle 10 Sekunden aktualisiert."
 
-#: src/components/broadcasts/BroadcastsTable.tsx:412
+#: src/components/broadcasts/BroadcastsTable.tsx:416
 msgid "Sessions from the broadcast's UTM campaign, from the day it was sent to 7 days after it completed."
 msgstr "Sitzungen aus der UTM-Kampagne der Kampagne, vom Versandtag bis 7 Tage nach Abschluss."
 
@@ -26258,7 +26261,7 @@ msgstr "Website-Besuch"
 msgid "Site visits"
 msgstr "Website-Besuche"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:413
+#: src/components/broadcasts/BroadcastsTable.tsx:417
 msgctxt "table column"
 msgid "Site visits"
 msgstr "Besuche"
@@ -26808,7 +26811,7 @@ msgstr "Bundesland"
 msgid "Stats"
 msgstr "Statistiken"
 
-#: src/components/broadcasts/detail/BroadcastDetail.tsx:347
+#: src/components/broadcasts/detail/BroadcastDetail.tsx:359
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:194
 msgid "Stats appear once the broadcast starts sending"
 msgstr "Statistiken erscheinen, sobald der Versand der Kampagne beginnt"
@@ -26816,7 +26819,7 @@ msgstr "Statistiken erscheinen, sobald der Versand der Kampagne beginnt"
 #: src/components/automations/list/AutomationsTable.tsx:118
 #: src/components/blog/PostsTable.tsx:337
 #: src/components/blog/RecentThemesTable.tsx:116
-#: src/components/broadcasts/BroadcastsTable.tsx:230
+#: src/components/broadcasts/BroadcastsTable.tsx:234
 #: src/components/broadcasts/detail/BroadcastAside.tsx:238
 #: src/components/contacts/csv-import/ColumnsStep.tsx:174
 #: src/components/logs/MessagesTab.tsx:679
@@ -27676,7 +27679,7 @@ msgstr "Testdaten erfolgreich aktualisiert"
 msgid "Test deliveries are unavailable here: Zapier's hook URLs always answer with success, so a test would report a green tick even for a Zap that no longer exists."
 msgstr "Testzustellungen sind hier nicht verfügbar: Die Hook-URLs von Zapier antworten immer mit Erfolg, sodass ein Test selbst für einen nicht mehr existierenden Zap ein grünes Häkchen melden würde."
 
-#: src/components/broadcasts/BroadcastsTable.tsx:295
+#: src/components/broadcasts/BroadcastsTable.tsx:299
 #: src/components/broadcasts/compose/ContentCard.tsx:333
 #: src/components/broadcasts/compose/ContentCard.tsx:335
 msgid "Test duration (hours)"
@@ -27691,7 +27694,7 @@ msgstr "Testdauer (Stunden)"
 msgid "Test email sent successfully"
 msgstr "Test-E-Mail erfolgreich gesendet"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:141
+#: src/components/broadcasts/BroadcastsTable.tsx:145
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:140
 #: src/mobile/pages/MobileBroadcastsPage.tsx:307
 msgid "Test ends in {duration}"
@@ -27731,7 +27734,7 @@ msgstr "Empfänger-Feed testen"
 msgid "Test rule"
 msgstr "Regel testen"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:282
+#: src/components/broadcasts/BroadcastsTable.tsx:286
 #: src/components/broadcasts/compose/ContentCard.tsx:287
 #: src/components/broadcasts/compose/ContentCard.tsx:294
 msgid "Test sample"
@@ -28015,15 +28018,15 @@ msgstr "Die Kampagne konnte nicht gespeichert werden"
 msgid "the broadcast has no name"
 msgstr "die Kampagne hat keinen Namen"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:166
+#: src/components/broadcasts/useBroadcastActions.tsx:176
 msgid "The broadcast will continue sending from where it was paused."
 msgstr "Die Kampagne wird dort fortgesetzt, wo sie pausiert wurde."
 
-#: src/components/broadcasts/useBroadcastActions.tsx:178
+#: src/components/broadcasts/useBroadcastActions.tsx:188
 msgid "The broadcast will not be sent at its scheduled time. It becomes a draft you can edit and schedule again, with its date kept."
 msgstr "Die Kampagne wird nicht zum geplanten Zeitpunkt versendet. Sie wird wieder ein Entwurf, den Sie bearbeiten und erneut planen können; ihr Datum bleibt erhalten."
 
-#: src/components/broadcasts/useBroadcastActions.tsx:160
+#: src/components/broadcasts/useBroadcastActions.tsx:170
 msgid "The broadcast will stop sending and can be resumed later."
 msgstr "Die Kampagne stoppt das Senden und kann später fortgesetzt werden."
 
@@ -28259,6 +28262,10 @@ msgstr "Die E-Mail-Struktur wurde nicht übernommen: Die Anfrage kam ohne Baum a
 #: src/components/automations/config/EmailConfigForm.tsx:86
 msgid "The email this step sends"
 msgstr "Die E-Mail, die dieser Schritt sendet"
+
+#: src/components/broadcasts/DeleteBroadcastConfirm.tsx:52
+msgid "The emails already sent and their logs are kept, but the broadcast and its statistics are deleted for good."
+msgstr "Bereits gesendete E-Mails und ihre Protokolle bleiben erhalten, die Kampagne und ihre Statistiken werden jedoch endgültig gelöscht."
 
 #: src/components/logs/AuditLogTab.tsx:151
 #: src/components/settings/data_retention/DataRetentionSettings.tsx:298
@@ -28873,7 +28880,7 @@ msgstr "Der Kontakt bleibt abgemeldet. Melden Sie ihn nur erneut an, wenn er Sie
 msgid "They unsubscribed from this list. Only re-subscribe them if they asked you to. They get no confirmation email."
 msgstr "Der Kontakt hat sich von dieser Liste abgemeldet. Melden Sie ihn nur erneut an, wenn er Sie darum gebeten hat. Es wird keine Bestätigungs-E-Mail gesendet."
 
-#: src/components/broadcasts/useBroadcastActions.tsx:184
+#: src/components/broadcasts/useBroadcastActions.tsx:194
 msgid "They will be sent the same email again. Fix whatever the provider objected to first, or they will fail a second time."
 msgstr "Ihnen wird dieselbe E-Mail erneut gesendet. Behebe zuerst, was der Anbieter beanstandet hat, sonst schlägt es wieder fehl."
 
@@ -28909,8 +28916,8 @@ msgid "This action cannot be undone."
 msgstr "Diese Aktion kann nicht rückgängig gemacht werden."
 
 #: src/components/broadcasts/DeleteBroadcastModal.tsx:66
-msgid "This action cannot be undone. To confirm, please enter the broadcast ID:"
-msgstr "Diese Aktion kann nicht rückgängig gemacht werden. Zur Bestätigung geben Sie bitte die Kampagnen-ID ein:"
+#~ msgid "This action cannot be undone. To confirm, please enter the broadcast ID:"
+#~ msgstr "Diese Aktion kann nicht rückgängig gemacht werden. Zur Bestätigung geben Sie bitte die Kampagnen-ID ein:"
 
 #: src/components/lists/DeleteListModal.tsx:144
 msgid "This action cannot be undone. To confirm, please enter the list ID:"
@@ -28967,17 +28974,21 @@ msgstr "Dieser Block"
 msgid "This block holds a Liquid block, which a condition could cut off from the rest of the email. Move the Liquid block out of it first."
 msgstr "Dieser Block enthält einen Liquid-Block, den eine Bedingung vom Rest der E-Mail abtrennen könnte. Verschieben Sie den Liquid-Block zuerst aus diesem Block heraus."
 
+#: src/components/broadcasts/useBroadcastActions.tsx:245
+msgid "This broadcast can still send. Cancel it, then delete it."
+msgstr "Diese Kampagne kann noch senden. Brechen Sie sie ab und löschen Sie sie dann."
+
 #: src/components/broadcasts/BroadcastStatusPill.tsx:85
 msgid "This broadcast failed due to an error. Check the logs for details."
 msgstr "Diese Kampagne ist aufgrund eines Fehlers fehlgeschlagen. Einzelheiten finden Sie in den Protokollen."
 
-#: src/components/broadcasts/BroadcastsTable.tsx:422
+#: src/components/broadcasts/BroadcastsTable.tsx:426
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:150
 #: src/components/broadcasts/useBroadcastAnalyticsLinks.ts:75
 msgid "This broadcast has no UTM campaign, so its website traffic can't be identified"
 msgstr "Diese Kampagne hat keine UTM-Kampagne, daher kann ihr Website-Traffic nicht identifiziert werden"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:96
+#: src/components/broadcasts/useBroadcastActions.tsx:106
 msgid "This broadcast has started sending, so it can no longer go back to draft. Cancel it instead."
 msgstr "Der Versand dieser Kampagne hat begonnen, sie kann nicht mehr zum Entwurf zurück. Brechen Sie sie stattdessen ab."
 
@@ -28993,14 +29004,23 @@ msgstr "Diese Kampagne ist kein Entwurf mehr und kann hier nicht bearbeitet werd
 msgid "This broadcast is scheduled and will start sending at the specified time."
 msgstr "Diese Kampagne ist geplant und beginnt zur angegebenen Zeit mit dem Versand."
 
+#: src/components/broadcasts/useBroadcastActions.tsx:240
+msgid "This broadcast is scheduled. Send it back to draft or cancel it, then delete it."
+msgstr "Diese Kampagne ist geplant. Setzen Sie sie auf Entwurf zurück oder brechen Sie sie ab und löschen Sie sie dann."
+
 #: src/components/broadcasts/useBroadcastAnalyticsLinks.ts:76
 msgid "This broadcast sets a fixed UTM content, so its variations can't be told apart in web analytics"
 msgstr "Diese Kampagne setzt einen festen UTM-Content, daher können ihre Variationen in der Web-Analyse nicht unterschieden werden"
+
+#: src/components/broadcasts/useBroadcastActions.tsx:243
+msgid "This broadcast still has emails being sent. Try again once they have gone out."
+msgstr "Diese Kampagne hat noch E-Mails im Versand. Versuchen Sie es erneut, sobald sie versendet sind."
 
 #: src/components/broadcasts/BroadcastStatusPill.tsx:81
 msgid "This broadcast was cancelled before completion."
 msgstr "Diese Kampagne wurde vor dem Abschluss abgebrochen."
 
+#: src/components/broadcasts/DeleteBroadcastConfirm.tsx:53
 #: src/components/transactional/notificationRules.ts:91
 msgid "This cannot be undone."
 msgstr "Dies kann nicht rückgängig gemacht werden."
@@ -30592,7 +30612,7 @@ msgstr "nicht gesetzt"
 #~ msgid "Unsub"
 #~ msgstr "Abm."
 
-#: src/components/broadcasts/BroadcastsTable.tsx:376
+#: src/components/broadcasts/BroadcastsTable.tsx:380
 msgid "Unsub."
 msgstr "Abm."
 
@@ -31417,7 +31437,7 @@ msgstr "Variantenname"
 msgid "Variant weights must sum to 100 (currently {totalWeight})"
 msgstr "Die Gewichtungen der Varianten müssen zusammen 100 ergeben (aktuell {totalWeight})"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:260
+#: src/components/broadcasts/BroadcastsTable.tsx:264
 #: src/components/broadcasts/compose/ContentCard.tsx:125
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:287
 msgid "Variants"
@@ -31979,7 +31999,7 @@ msgid "Website tracked"
 msgstr "Website wird getrackt"
 
 #: src/components/broadcasts/BroadcastKpis.tsx:168
-#: src/components/broadcasts/BroadcastsTable.tsx:219
+#: src/components/broadcasts/BroadcastsTable.tsx:223
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:247
 msgid "Website traffic"
 msgstr "Website-Traffic"
@@ -32317,14 +32337,14 @@ msgstr "Wird künftig verwendet"
 #~ msgid "Winner"
 #~ msgstr "Gewinner"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:274
+#: src/components/broadcasts/BroadcastsTable.tsx:278
 #: src/components/broadcasts/detail/AbTestPanel.tsx:145
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:310
 msgctxt "newsletter A/B"
 msgid "Winner"
 msgstr "Gewinner"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:288
+#: src/components/broadcasts/BroadcastsTable.tsx:292
 #: src/components/broadcasts/compose/ContentCard.tsx:323
 msgid "Winner metric"
 msgstr "Gewinnerkennzahl"
@@ -32346,7 +32366,7 @@ msgstr "Gewinner ausgewählt"
 #~ msgid "Winner selected successfully! The broadcast will be sent to remaining recipients."
 #~ msgstr "Gewinner erfolgreich ausgewählt! Die Kampagne wird an die verbleibenden Empfänger gesendet."
 
-#: src/components/broadcasts/useBroadcastActions.tsx:205
+#: src/components/broadcasts/useBroadcastActions.tsx:215
 msgctxt "newsletter A/B"
 msgid "Winner selected successfully! The broadcast will be sent to remaining recipients."
 msgstr "Gewinner erfolgreich ausgewählt! Die Kampagne wird an die verbleibenden Empfänger gesendet."
@@ -32669,7 +32689,7 @@ msgstr "Jahre"
 #: src/components/blog/PostDrawer.tsx:306
 #: src/components/blog/PostDrawer.tsx:587
 #: src/components/broadcasts/HeadersEditor.tsx:65
-#: src/components/broadcasts/useBroadcastActions.tsx:199
+#: src/components/broadcasts/useBroadcastActions.tsx:209
 #: src/components/contacts/ContactUpsertDrawer.tsx:560
 #: src/components/contacts/SegmentDefinedBy.tsx:56
 #: src/components/logs/MessagesTab.tsx:370
@@ -32691,11 +32711,11 @@ msgstr "Ja"
 msgid "Yes, activate"
 msgstr "Ja, aktivieren"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:179
+#: src/components/broadcasts/useBroadcastActions.tsx:189
 msgid "Yes, back to draft"
 msgstr "Ja, zurück zum Entwurf"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:173
+#: src/components/broadcasts/useBroadcastActions.tsx:183
 #: src/components/web_analytics/filters/BackfillStatus.tsx:99
 msgid "Yes, cancel"
 msgstr "Ja, abbrechen"
@@ -32716,15 +32736,15 @@ msgstr "Ja, löschen"
 
 #: src/components/automations/AutomationEditor.tsx:389
 #: src/components/automations/list/AutomationsTable.tsx:78
-#: src/components/broadcasts/useBroadcastActions.tsx:161
+#: src/components/broadcasts/useBroadcastActions.tsx:171
 msgid "Yes, pause"
 msgstr "Ja, pausieren"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:167
+#: src/components/broadcasts/useBroadcastActions.tsx:177
 msgid "Yes, resume"
 msgstr "Ja, fortsetzen"
 
-#: src/components/broadcasts/useBroadcastActions.tsx:185
+#: src/components/broadcasts/useBroadcastActions.tsx:195
 msgid "Yes, retry"
 msgstr "Ja, erneut versuchen"
 
@@ -32767,7 +32787,7 @@ msgstr "Sie haben keinen Lesezugriff auf {resource}."
 msgid "You do not have write access to {resource}."
 msgstr "Sie haben keinen Schreibzugriff auf {resource}."
 
-#: src/pages/BroadcastsPage.tsx:264
+#: src/pages/BroadcastsPage.tsx:262
 msgid "You don't have a marketing email provider configured. Please set up an email provider in your workspace settings to send broadcasts."
 msgstr "Sie haben keinen Marketing-E-Mail-Anbieter konfiguriert. Bitte richten Sie einen E-Mail-Anbieter in Ihren Arbeitsbereich-Einstellungen ein, um Kampagnen zu senden."
 
@@ -32825,11 +32845,11 @@ msgstr "Sie haben keine Berechtigung, Webhooks anzusehen"
 msgid "You don't have write permission for automations"
 msgstr "Sie haben keine Schreibberechtigung für Automatisierungen"
 
-#: src/components/broadcasts/BroadcastsTable.tsx:91
+#: src/components/broadcasts/BroadcastsTable.tsx:93
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:369
 #: src/components/broadcasts/detail/AbTestPanel.tsx:207
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:133
-#: src/pages/BroadcastsPage.tsx:47
+#: src/pages/BroadcastsPage.tsx:46
 msgid "You don't have write permission for broadcasts"
 msgstr "Sie haben keine Schreibberechtigung für Kampagnen"
 
