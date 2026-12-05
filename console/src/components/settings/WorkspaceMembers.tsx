@@ -1,15 +1,13 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
   Table,
   Button,
-  Drawer,
   Form,
   Input,
   App,
   Alert,
-  Space,
   Tooltip,
   Popover,
   Dropdown,
@@ -17,28 +15,30 @@ import {
   Skeleton
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { AtSign, KeyRound, MoreHorizontal, Plus } from 'lucide-react'
+import { AtSign, Check, Copy, KeyRound, MoreHorizontal, Plus } from 'lucide-react'
 import { plural } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { WorkspaceMember, UserPermissions, StoredPermissions } from '../../services/api/types'
 import { workspaceService } from '../../services/api/workspace'
 import {
+  completePermissions,
   createEmptyPermissions,
-  createFullPermissions,
+  fullAccessGrant,
   grantsFullPermissions
 } from '../../services/api/permissions'
+import { copyToClipboard } from '../../lib/copyToClipboard'
 import { ApiError } from '../../services/api/client'
 import { isRootUser } from '../../services/api/auth'
+import { AccessEditor } from './AccessEditor'
+import { ApiKeyForm } from './ApiKeyForm'
 import { EditPermissionsDrawer } from './EditPermissionsDrawer'
 import { PermissionsMatrix } from './PermissionsMatrix'
-import { PermissionScopePresets } from './PermissionScopePresets'
 import { useLicense } from '../../hooks/useLicense'
-import { LicenceGateNotice } from '../license/LicenceGateNotice'
 import { SettingsSectionHeader } from './SettingsSectionHeader'
-import { Panel, Pill } from '../layout'
+import { FullDrawer, Panel, Pill } from '../layout'
 import { initialsFor } from '../../layouts/app-shell/gravatar'
 import { summarizeAccess } from './accessSummary'
-import { API_KEY_PREFIX_MAX_LENGTH, apiKeyDomain, finalApiKeyPrefix, toApiKeyPrefix } from './apiKeyPrefix'
+import { apiKeyDomain, finalApiKeyPrefix } from './apiKeyPrefix'
 import { PERMISSION_RESOURCE_LABELS } from './permissionLabels'
 import { isKnownOAuthClient, workspaceGrantsQuery, type OAuthGrant } from '../../services/api/mcp'
 
@@ -140,8 +140,9 @@ export function WorkspaceMembers({
   const [inviteDrawerOpen, setInviteDrawerOpen] = useState(false)
   const [inviteEmail, setInviteEmail] = useState('')
   const [inviting, setInviting] = useState(false)
-  const [invitePermissions, setInvitePermissions] =
-    useState<UserPermissions>(createFullPermissions)
+  const [invitePermissions, setInvitePermissions] = useState<UserPermissions>(() =>
+    fullAccessGrant()
+  )
   const { has } = useLicense()
   // Without the rbac licence the server accepts full access and refuses anything narrower, on
   // invitations and API keys alike: the choices that would narrow a set are greyed, and the
@@ -152,11 +153,16 @@ export function WorkspaceMembers({
   // API Key drawer states
   const [apiKeyDrawerOpen, setApiKeyDrawerOpen] = useState(false)
   const [apiKeyName, setApiKeyName] = useState('')
-  // Defaults to a full grant, which is what an unscoped key has always been.
-  const [apiKeyPermissions, setApiKeyPermissions] =
-    useState<UserPermissions>(createFullPermissions)
+  // Defaults to a full grant, normalised to all 15 resources with explicit booleans.
+  const [apiKeyPermissions, setApiKeyPermissions] = useState<UserPermissions>(() =>
+    fullAccessGrant()
+  )
   const [creatingApiKey, setCreatingApiKey] = useState(false)
   const [apiKeyToken, setApiKeyToken] = useState('')
+  const [createdKeyEmail, setCreatedKeyEmail] = useState('')
+  const [tokenCopied, setTokenCopied] = useState(false)
+  // Guards against showing a stale token step if the drawer was closed while createAPIKey was in flight.
+  const createRequestIdRef = useRef(0)
   const [, setRemovingMember] = useState(false)
   const [, setResendingInvitation] = useState(false)
 
@@ -353,6 +359,10 @@ export function WorkspaceMembers({
     { title: '', key: 'actions', width: 48, align: 'right', render: (_, member) => actionsFor(member) }
   ]
 
+  const closeInviteDrawer = () => {
+    setInviteDrawerOpen(false)
+  }
+
   const handleInvite = async () => {
     if (!inviteEmail.trim()) {
       message.error(t`Please enter an email address`)
@@ -365,12 +375,13 @@ export function WorkspaceMembers({
       await workspaceService.inviteMember({
         workspace_id: workspaceId,
         email: inviteEmail,
-        permissions: invitePermissions
+        permissions: completePermissions(invitePermissions)
       })
 
       message.success(t`Invitation sent to ${inviteEmail}`)
       setInviteDrawerOpen(false)
       setInviteEmail('')
+      setInvitePermissions(fullAccessGrant())
 
       // Refresh the members list
       onMembersChange()
@@ -378,7 +389,8 @@ export function WorkspaceMembers({
       if (error instanceof ApiError && error.status === 403 && error.message.includes('team member limit')) {
         message.error(t`Team member limit reached. Please upgrade your plan to add more members.`)
       } else {
-        const msg = error instanceof Error ? error.message : t`Failed to invite member`
+        const msg =
+          error instanceof Error && error.message ? error.message : t`Failed to invite member`
         message.error(msg)
       }
     } finally {
@@ -393,32 +405,56 @@ export function WorkspaceMembers({
       return
     }
 
+    const requestId = ++createRequestIdRef.current
     setCreatingApiKey(true)
     try {
       const response = await workspaceService.createAPIKey({
         workspace_id: workspaceId,
         email_prefix: prefix,
-        permissions: apiKeyPermissions
+        permissions: completePermissions(apiKeyPermissions)
       })
 
-      setApiKeyToken(response.token)
-      message.success(t`API key created successfully`)
-
-      // Refresh the members list
+      // Refresh the members list even if the drawer was closed mid-request.
       onMembersChange()
+      if (createRequestIdRef.current !== requestId) return
+
+      setApiKeyToken(response.token)
+      setCreatedKeyEmail(response.email || `${prefix}@${domainName}`)
+      setTokenCopied(false)
+      message.success(t`API key created successfully`)
     } catch (error: unknown) {
+      if (createRequestIdRef.current !== requestId) return
       console.error('Failed to create API key', error)
-      message.error((error as Error).message || t`Failed to create API key`)
+      message.error(
+        error instanceof Error && error.message ? error.message : t`Failed to create API key`
+      )
     } finally {
-      setCreatingApiKey(false)
+      if (createRequestIdRef.current === requestId) {
+        setCreatingApiKey(false)
+      }
+    }
+  }
+
+  const handleCopyToken = async () => {
+    if (!apiKeyToken) return
+    const copied = await copyToClipboard(apiKeyToken)
+    if (copied) {
+      setTokenCopied(true)
+      message.success(t`API token copied to clipboard`)
+    } else {
+      message.error(t`Failed to copy API token`)
     }
   }
 
   const resetApiKeyDrawer = () => {
+    createRequestIdRef.current += 1
     setApiKeyDrawerOpen(false)
+    setCreatingApiKey(false)
     setApiKeyName('')
     setApiKeyToken('')
-    setApiKeyPermissions(createFullPermissions())
+    setCreatedKeyEmail('')
+    setTokenCopied(false)
+    setApiKeyPermissions(fullAccessGrant())
   }
 
   // The server mints the address as `prefix@{apiHost}` — the workspace id is not part of it, so
@@ -605,151 +641,164 @@ export function WorkspaceMembers({
         )}
       </Panel>
 
-      {/* Drawers rather than modals: the permissions matrix carries fourteen expandable rows, and
-          an expanded one lists every endpoint the permission gates — Contacts alone gates 23. */}
-      <Drawer
-        title={t`Invite member`}
+      {/* Full-width drawers spreading grouped permissions across 3 balanced columns, with each
+          resource's endpoint catalogue shown in a Popover. */}
+      <FullDrawer
         open={inviteDrawerOpen}
-        onClose={() => setInviteDrawerOpen(false)}
-        placement="right"
-        size={720}
-        styles={{ wrapper: { maxWidth: '100%' } }}
-        footer={
-          <div className="flex justify-end">
-            <Space>
-              <Button onClick={() => setInviteDrawerOpen(false)}>{t`Cancel`}</Button>
-              <Button
-                type="primary"
-                onClick={handleInvite}
-                loading={inviting}
-                disabled={rbacLocked && !grantsFullPermissions(invitePermissions)}
-              >
-                {t`Send invitation`}
-              </Button>
-            </Space>
-          </div>
+        onClose={closeInviteDrawer}
+        backLabel={t`Team & API keys`}
+        copyLink={false}
+        ariaLabel={t`Invite member`}
+        barTitle={
+          <span data-drawer-title className="truncate text-sm font-semibold text-ink">
+            {t`Invite member`}
+          </span>
+        }
+        topActions={
+          <>
+            <Button onClick={closeInviteDrawer}>{t`Cancel`}</Button>
+            <Button
+              type="primary"
+              onClick={handleInvite}
+              loading={inviting}
+              disabled={rbacLocked && !grantsFullPermissions(invitePermissions)}
+            >
+              {t`Send invitation`}
+            </Button>
+          </>
         }
       >
-        <Form layout="vertical">
-          <Form.Item
-            label={t`Email address`}
-            required
-            rules={[{ required: true, message: t`Please enter an email address` }]}
-          >
-            <Input
-              placeholder={t`Enter email address`}
-              value={inviteEmail}
-              onChange={(e) => setInviteEmail(e.target.value)}
-            />
-          </Form.Item>
+        <section
+          aria-label={t`Invitation`}
+          className="w-full rounded-lg border border-line bg-surface px-6 py-5 shadow-card"
+        >
+          <Form layout="vertical" component="div">
+            <div className="max-w-[440px]">
+              <Form.Item
+                label={t`Email address`}
+                htmlFor="invite-member-email"
+                required
+              >
+                <Input
+                  id="invite-member-email"
+                  placeholder={t`Enter email address`}
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                />
+              </Form.Item>
+            </div>
 
-          <Form.Item label={t`Permissions`}>
             {/* An invite starts from a full grant, which is never gated, so it can be sent as it
                 is without the licence; only narrowing it needs one. */}
-            <LicenceGateNotice feature="rbac" workspaceId={workspaceId} />
-            <PermissionScopePresets
+            <AccessEditor
               value={invitePermissions}
               onChange={setInvitePermissions}
+              help={t`An invitation starts with full access.`}
               fullAccessOnly={rbacLocked}
+              columns={3}
             />
-            <PermissionsMatrix
-              value={invitePermissions}
-              onChange={setInvitePermissions}
-              fullAccessOnly={rbacLocked}
-            />
-          </Form.Item>
-        </Form>
-      </Drawer>
+          </Form>
+        </section>
+      </FullDrawer>
 
-      <Drawer
-        title={t`Create API Key`}
+      <FullDrawer
         open={apiKeyDrawerOpen}
         onClose={resetApiKeyDrawer}
-        placement="right"
-        size={720}
-        styles={{ wrapper: { maxWidth: '100%' } }}
+        backLabel={t`Team & API keys`}
+        copyLink={false}
+        ariaLabel={t`Create API Key`}
+        barTitle={
+          <span data-drawer-title className="truncate text-sm font-semibold text-ink">
+            {t`Create API Key`}
+          </span>
+        }
         // Two states share the drawer: the creation form, then the one-time token. Once the
-        // token is on screen there is nothing left to submit or to cancel, so the footer
+        // token is on screen there is nothing left to submit or to cancel, so topActions
         // collapses to a single Close — which is also what discards the token.
-        footer={
-          <div className="flex justify-end">
-            {apiKeyToken ? (
-              <Button type="primary" onClick={resetApiKeyDrawer}>
-                {t`Close`}
+        topActions={
+          apiKeyToken ? (
+            <Button type="primary" onClick={resetApiKeyDrawer}>
+              {t`Close`}
+            </Button>
+          ) : (
+            <>
+              <Button onClick={resetApiKeyDrawer}>{t`Cancel`}</Button>
+              <Button
+                type="primary"
+                onClick={handleCreateApiKey}
+                loading={creatingApiKey}
+                disabled={rbacLocked && !grantsFullPermissions(apiKeyPermissions)}
+              >
+                {t`Create API Key`}
               </Button>
-            ) : (
-              <Space>
-                <Button onClick={resetApiKeyDrawer}>{t`Cancel`}</Button>
-                <Button
-                  type="primary"
-                  onClick={handleCreateApiKey}
-                  loading={creatingApiKey}
-                  disabled={rbacLocked && !grantsFullPermissions(apiKeyPermissions)}
-                >
-                  {t`Create API Key`}
-                </Button>
-              </Space>
-            )}
-          </div>
+            </>
+          )
         }
       >
         {!apiKeyToken ? (
-          <Form layout="vertical">
-            <Form.Item
-              label={t`API Key Name`}
-              required
-              rules={[{ required: true, message: t`Please enter an API key name` }]}
-            >
-              <Space.Compact style={{ width: '100%' }}>
-                <Input
-                  value={apiKeyName}
-                  onChange={(e) => setApiKeyName(toApiKeyPrefix(e.target.value))}
-                  maxLength={API_KEY_PREFIX_MAX_LENGTH}
-                  style={{ flex: 1 }}
-                />
-                <Button disabled style={{ pointerEvents: 'none', color: 'rgba(0, 0, 0, 0.88)' }}>
-                  {'@' + domainName}
-                </Button>
-              </Space.Compact>
-            </Form.Item>
-
-            <Form.Item label={t`Permissions`}>
+          <section
+            aria-label={t`Key settings`}
+            className="w-full rounded-lg border border-line bg-surface px-6 py-5 shadow-card"
+          >
+            <Form layout="vertical" component="div">
               {/* Same rule as the invitation: a key starts from full access, which is never
                   gated; scoping it down needs the licence. */}
-              <LicenceGateNotice feature="rbac" workspaceId={workspaceId} />
-              <PermissionScopePresets
-                value={apiKeyPermissions}
-                onChange={setApiKeyPermissions}
+              <ApiKeyForm
+                name={apiKeyName}
+                onNameChange={setApiKeyName}
+                permissions={apiKeyPermissions}
+                onPermissionsChange={setApiKeyPermissions}
+                fieldId="create-api-key-name"
+                accessHelp={t`A new key starts with full access.`}
                 fullAccessOnly={rbacLocked}
+                columns={3}
               />
-              <PermissionsMatrix
-                value={apiKeyPermissions}
-                onChange={setApiKeyPermissions}
-                fullAccessOnly={rbacLocked}
-              />
-            </Form.Item>
-          </Form>
-        ) : (
-          <>
-            <Alert
-              title={t`API Key Created Successfully`}
-              description={t`This token will only be displayed once. Please save it in a secure location. It cannot be retrieved again.`}
-              type="warning"
-              showIcon
-              style={{ marginBottom: 16 }}
-            />
-            <Form layout="vertical">
-              <Form.Item label={t`API Token`}>
-                <Input.TextArea
-                  value={apiKeyToken}
-                  autoSize={{ minRows: 3, maxRows: 5 }}
-                  readOnly
-                />
-              </Form.Item>
             </Form>
-          </>
+          </section>
+        ) : (
+          <div className="mx-auto w-full max-w-[720px]">
+            <section
+              aria-label={t`API key created`}
+              className="flex flex-col gap-4 rounded-lg border border-line bg-surface px-6 py-5 shadow-card"
+            >
+              {createdKeyEmail ? (
+                <div className="font-mono text-xs text-ink-2">{createdKeyEmail}</div>
+              ) : null}
+              <Alert
+                title={t`API Key Created Successfully`}
+                description={t`This token will only be displayed once. Please save it in a secure location. It cannot be retrieved again.`}
+                type="warning"
+                showIcon
+              />
+              <Form layout="vertical" component="div">
+                <Form.Item label={t`API Token`} htmlFor="created-api-key-token">
+                  <div className="flex items-start gap-2">
+                    <Input.TextArea
+                      id="created-api-key-token"
+                      value={apiKeyToken}
+                      autoSize={{ minRows: 3, maxRows: 5 }}
+                      readOnly
+                    />
+                    <Button
+                      type={tokenCopied ? 'default' : 'primary'}
+                      icon={
+                        tokenCopied ? (
+                          <Check size={14} aria-hidden="true" />
+                        ) : (
+                          <Copy size={14} aria-hidden="true" />
+                        )
+                      }
+                      onClick={handleCopyToken}
+                    >
+                      {tokenCopied ? t`Copied` : t`Copy`}
+                    </Button>
+                  </div>
+                </Form.Item>
+              </Form>
+            </section>
+          </div>
         )}
-      </Drawer>
+      </FullDrawer>
 
       <EditPermissionsDrawer
         open={permissionsDrawerOpen}

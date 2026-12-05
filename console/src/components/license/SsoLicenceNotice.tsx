@@ -1,46 +1,28 @@
 import { useLingui } from '@lingui/react/macro'
 import { useLicense } from '../../hooks/useLicense'
 import { LicenceBlock } from './LicenceBlock'
+import { LICENSE_REQUIRED_TIER } from '../../types/license'
 
 /**
  * Told to an operator who has switched single sign-on on without a licence that covers it.
  *
- * SSO is the one licensed capability with no control of its own to refuse. The other three
- * answer a 402 the moment somebody presses the button, and the console explains the refusal on
- * the spot; the SSO gate simply stops offering the button on the sign-in page. That is
- * deliberate — the sign-in page is unauthenticated, and an error there naming a licence would
- * publish this deployment's commercial status to anyone who loaded it — but it leaves an
- * operator who just switched SSO on watching nothing happen at all.
- *
- * So it is said here, in the drawer where they switched it on, to the only audience that can
- * act on it. It leads with what still works, because the failure being described is a button
- * that is missing, not a login that is broken: magic-code sign-in is unconditional, every SSO
- * account carries a verified email address, and a session already minted is unaffected.
- *
- * It lives in this directory, with the rest of the licence surface, rather than inline in the
- * drawer.
+ * SSO is the one licensed capability with no control of its own to refuse: the sign-in page is
+ * unauthenticated, so the SSO gate simply hides the button instead of publishing the deployment's
+ * commercial status. This block tells the operator right in the drawer where they switched it on.
  */
-export function SsoLicenceNotice({
-  oidcEnabled,
-  workspaceId
-}: {
-  oidcEnabled: boolean
-  /** Where the block's one button routes; the drawer sits outside any workspace route. */
-  workspaceId?: string
-}) {
+export function SsoLicenceNotice({ oidcEnabled }: { oidcEnabled: boolean }) {
   const { t } = useLingui()
   const { has } = useLicense()
 
-  // has() answers true for an unknown licence, the way every advisory read in this console
-  // does: a deployment that has paid must never be told it has not because the console was
-  // not told anything.
+  // has() answers true for an unknown licence, like every advisory read in this console.
   if (!oidcEnabled || has('sso')) return null
+
+  const tier = LICENSE_REQUIRED_TIER.sso
 
   return (
     <LicenceBlock
-      title={t`Single sign-on is switched on, and this deployment's licence does not include it.`}
-      description={t`The SSO button stays hidden on the sign-in page until a licence covering it is installed. Everyone signs in with a login code in the meantime — nobody is locked out, and no session was ended.`}
-      workspaceId={workspaceId}
+      title={t`Single sign-on needs an ${tier} licence.`}
+      description={t`The SSO button stays hidden; everyone signs in with a login code.`}
     />
   )
 }

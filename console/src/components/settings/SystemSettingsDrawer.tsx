@@ -44,7 +44,7 @@ import { waitForRestart } from './waitForRestart'
 
 const { Text, Title } = Typography
 
-export function SystemSettingsDrawer({ workspaceId }: { workspaceId?: string } = {}) {
+export function SystemSettingsDrawer() {
   const { t } = useLingui()
   const brand = useBrandName()
   const { message, modal } = App.useApp()
@@ -356,7 +356,6 @@ export function SystemSettingsDrawer({ workspaceId }: { workspaceId?: string } =
               form={form}
               stored={storedBranding}
               brandingError={brandingError}
-              workspaceId={workspaceId}
               onBrandingEdited={() => setBrandingEdited(true)}
             />
 
@@ -614,7 +613,7 @@ export function SystemSettingsDrawer({ workspaceId }: { workspaceId?: string } =
 
             {/* SSO (OIDC) */}
             <Title level={5}>{t`SSO (OpenID Connect)`}</Title>
-            <SsoLicenceNotice oidcEnabled={!!oidcEnabled} workspaceId={workspaceId} />
+            <SsoLicenceNotice oidcEnabled={!!oidcEnabled} />
             <Row gutter={16}>
               <Col span={6}>
                 <Form.Item

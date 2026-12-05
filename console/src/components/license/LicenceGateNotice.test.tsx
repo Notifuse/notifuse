@@ -2,7 +2,13 @@ import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { LicenseContext, LicenseContextValue, UNKNOWN_LICENSE } from '../../contexts/licenseState'
 import { LicenceGateNotice } from './LicenceGateNotice'
-import type { Entitlements, LicenseFeature } from '../../types/license'
+import {
+  LICENSE_FEATURES,
+  LICENSE_PRICING_URL,
+  LICENSE_REQUIRED_TIER,
+  type Entitlements,
+  type LicenseFeature
+} from '../../types/license'
 
 const entitlements = (features: Entitlements['features']): Entitlements => ({
   tier: 'Studio',
@@ -14,16 +20,14 @@ const entitlements = (features: Entitlements['features']): Entitlements => ({
   expires_at: '2027-01-01T00:00:00Z'
 })
 
-// `where` is an object rather than an optional string: passing undefined to a defaulted
-// parameter takes the default, so "no workspace" needs its own spelling.
 const renderNotice = (
   feature: LicenseFeature,
   value: Partial<LicenseContextValue> = {},
-  where: { workspaceId?: string } = { workspaceId: 'ws1' }
+  extra?: string
 ) =>
   render(
     <LicenseContext.Provider value={{ ...UNKNOWN_LICENSE, ...value }}>
-      <LicenceGateNotice feature={feature} workspaceId={where.workspaceId} />
+      <LicenceGateNotice feature={feature} extra={extra} />
     </LicenseContext.Provider>
   )
 
@@ -31,46 +35,42 @@ describe('LicenceGateNotice', () => {
   it('names the capability and the plan, and leads with what still works', () => {
     renderNotice('rbac', { entitlements: entitlements(['template_i18n']) })
 
-    expect(
-      screen.getByText('Custom permissions require a Notifuse Studio licence.')
-    ).toBeInTheDocument()
-    // A full grant is never gated, and the person reading this needs to know that before they
-    // are told what to buy.
-    expect(screen.getByText(/can still be given full access/i)).toBeInTheDocument()
+    expect(screen.getByText('Custom permissions need a Studio licence.')).toBeInTheDocument()
+    expect(screen.getByText(/Full access is always available\./i)).toBeInTheDocument()
   })
 
-  it('names the plan from the table the server also uses', () => {
-    renderNotice('sso', { entitlements: entitlements(['rbac']) })
+  it.each(LICENSE_FEATURES)(
+    'renders a single external See licences link and names the tier from LICENSE_REQUIRED_TIER for %s',
+    (feature) => {
+      renderNotice(feature, { entitlements: entitlements([]), canManageLicense: false })
 
-    expect(
-      screen.getByText('Single sign-on requires a Notifuse Enterprise licence.')
-    ).toBeInTheDocument()
-  })
+      const tier = LICENSE_REQUIRED_TIER[feature]
+      expect(screen.getByRole('note').textContent).toContain(`${tier} licence.`)
+      const link = screen.getByRole('link', { name: 'See licences' })
+      expect(link).toHaveAttribute('href', LICENSE_PRICING_URL)
+      expect(link).toHaveAttribute('target', '_blank')
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+      expect(screen.queryByRole('button', { name: 'Licence settings' })).not.toBeInTheDocument()
+    }
+  )
 
   it('sells custom branding from the Agency plan and says the saved brand is kept', () => {
     renderNotice('branding', { entitlements: entitlements(['rbac', 'template_i18n']) })
 
-    expect(
-      screen.getByText('Custom branding requires a Notifuse Agency licence.')
-    ).toBeInTheDocument()
+    expect(screen.getByText('Custom branding needs an Agency licence.')).toBeInTheDocument()
     expect(screen.getByText(/saved brand comes back/i)).toBeInTheDocument()
   })
 
-  it('offers one button, to the workspace licence settings, whoever is looking', () => {
-    // The licence page already offers root the key box and the price list, and already tells a
-    // member who to ask; the block repeats neither, and never shows "Buy" to someone who cannot
-    // install what they would buy.
-    renderNotice('rbac', { entitlements: entitlements([]), canManageLicense: false })
+  it('renders an optional extra line inside the block', () => {
+    renderNotice(
+      'rbac',
+      { entitlements: entitlements([]) },
+      'This grant is narrower than full access. Choose Full access to save it.'
+    )
 
-    expect(screen.getByRole('button', { name: 'Licence settings' })).toBeInTheDocument()
-    expect(screen.queryByText('Buy a licence')).not.toBeInTheDocument()
-    expect(screen.queryByText(/ask the person who runs/i)).not.toBeInTheDocument()
-  })
-
-  it('offers no button without a workspace to route through', () => {
-    renderNotice('rbac', { entitlements: entitlements([]) }, {})
-
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(
+      screen.getByText('This grant is narrower than full access. Choose Full access to save it.')
+    ).toBeInTheDocument()
   })
 
   it('says nothing when the licence covers the capability', () => {

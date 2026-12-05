@@ -15,19 +15,16 @@ import {
   type OAuthAuthorizationRequest,
   type OAuthRedirect
 } from '../services/api/mcp'
-import { createFullPermissions, grantsFullPermissions } from '../services/api/permissions'
+import {
+  completePermissions,
+  fullAccessGrant,
+  grantsFullPermissions
+} from '../services/api/permissions'
 import type { UserPermissions } from '../services/api/types'
 import { InstanceLogo } from '../components/brand/InstanceLogo'
 import { KeyValueList, Mono, Pill, type KeyValueItem } from '../components/layout'
-import { LicenceGateNotice } from '../components/license/LicenceGateNotice'
-import { PermissionScopePresets } from '../components/settings/PermissionScopePresets'
-import { PermissionsMatrix } from '../components/settings/PermissionsMatrix'
-import {
-  API_KEY_PREFIX_MAX_LENGTH,
-  apiKeyDomain,
-  finalApiKeyPrefix,
-  toApiKeyPrefix
-} from '../components/settings/apiKeyPrefix'
+import { ApiKeyForm } from '../components/settings/ApiKeyForm'
+import { finalApiKeyPrefix, toApiKeyPrefix } from '../components/settings/apiKeyPrefix'
 import { oauthAuthorizeReturnPath, type OAuthAuthorizeReturnPath } from '../components/two_factor/signInAgain'
 
 /**
@@ -548,14 +545,13 @@ function CreateKeySection({
     () => workspaces.find((workspace) => !workspace.mcp_disabled)?.id
   )
   const [keyName, setKeyName] = useState(() => toApiKeyPrefix(name))
-  const [permissions, setPermissions] = useState<UserPermissions>(createFullPermissions)
+  const [permissions, setPermissions] = useState<UserPermissions>(() => fullAccessGrant())
   const [creating, setCreating] = useState(false)
   const [nameError, setNameError] = useState<string | null>(null)
   const [workspaceError, setWorkspaceError] = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [block, setBlock] = useState<ShortcutBlock | null>(null)
 
-  const domainName = apiKeyDomain(window.API_ENDPOINT)
   const workspace = workspaces.find((candidate) => candidate.id === workspaceId)
   const anyDisabled = workspaces.some((candidate) => candidate.mcp_disabled)
 
@@ -577,7 +573,7 @@ function CreateKeySection({
             request_id: request.request_id,
             workspace_id: workspace.id,
             name: prefix,
-            permissions
+            permissions: completePermissions(permissions)
           })
         )
       } catch (error) {
@@ -706,42 +702,34 @@ function CreateKeySection({
               />
             </Form.Item>
 
-            <Form.Item
-              label={t`Key name`}
-              htmlFor="oauth-key-name"
-              required
-              validateStatus={nameError ? 'error' : undefined}
-              help={nameError ?? undefined}
-            >
-              <Input
-                id="oauth-key-name"
-                value={keyName}
-                onChange={(event) => {
-                  setKeyName(toApiKeyPrefix(event.target.value))
-                  setNameError(null)
-                }}
-                maxLength={API_KEY_PREFIX_MAX_LENGTH}
-                suffix={<span className="text-ink-3">{'@' + domainName}</span>}
-              />
-            </Form.Item>
-
-            <Form.Item label={t`Permissions`}>
-              <LicenceGateNotice feature="rbac" workspaceId={workspace?.id} />
-              {rbacLocked ? (
-                <div className="mb-4">
+            <ApiKeyForm
+              name={keyName}
+              onNameChange={(nextName) => {
+                setKeyName(nextName)
+                setNameError(null)
+              }}
+              permissions={permissions}
+              onPermissionsChange={setPermissions}
+              fieldId="oauth-key-name"
+              nameError={nameError}
+              fullAccessOnly={rbacLocked}
+              accessNotice={
+                rbacLocked ? (
                   <Alert
                     type="warning"
                     showIcon
                     title={t`The assistant gets every right its key has.`}
                     description={t`Without a licence that includes custom permissions, every key has full access: the assistant can send emails, change templates and delete contacts.`}
                   />
-                </div>
-              ) : null}
-              <PermissionScopePresets value={permissions} onChange={setPermissions} fullAccessOnly={rbacLocked} />
-              <PermissionsMatrix value={permissions} onChange={setPermissions} fullAccessOnly={rbacLocked} />
-            </Form.Item>
+                ) : null
+              }
+            />
 
-            {formError ? <Alert type="error" showIcon title={formError} /> : null}
+            {formError ? (
+              <div className="mt-4">
+                <Alert type="error" showIcon title={formError} />
+              </div>
+            ) : null}
           </Form>
         )}
       </div>

@@ -129,7 +129,7 @@ msgstr "(originale: {original})"
 msgid "(unknown)"
 msgstr "(sconosciuto)"
 
-#: src/components/settings/WorkspaceMembers.tsx:274
+#: src/components/settings/WorkspaceMembers.tsx:280
 msgid "(you)"
 msgstr "(tu)"
 
@@ -766,7 +766,7 @@ msgstr "{brand} {latest} è disponibile"
 msgid "{brand} creates the key. You publish one DNS record."
 msgstr "{brand} crea la chiave. Tu pubblichi un record DNS."
 
-#: src/pages/OAuthAuthorizePage.tsx:162
+#: src/pages/OAuthAuthorizePage.tsx:159
 msgid "{brand} did not open the application's address"
 msgstr "{brand} non ha aperto l'indirizzo dell'applicazione"
 
@@ -774,7 +774,7 @@ msgstr "{brand} non ha aperto l'indirizzo dell'applicazione"
 msgid "{brand} disabled this webhook automatically"
 msgstr "{brand} ha disabilitato automaticamente questo webhook"
 
-#: src/pages/OAuthAuthorizePage.tsx:338
+#: src/pages/OAuthAuthorizePage.tsx:335
 msgid "{brand} does not know this application. Its name was chosen by whoever published it, at the address below."
 msgstr "{brand} non conosce questa applicazione. Il suo nome l'ha scelto chi la pubblica, all'indirizzo qui sotto."
 
@@ -997,7 +997,7 @@ msgstr "{days, plural, one {+{0} in # g} other {+{1} in # g}}"
 msgid "{days, plural, one {Added in the last # day, today included} other {Added in the last # days, today included}}"
 msgstr "{days, plural, one {Aggiunti nell'ultimo # giorno, oggi incluso} other {Aggiunti negli ultimi # giorni, oggi incluso}}"
 
-#: src/components/settings/WorkspaceMembers.tsx:257
+#: src/components/settings/WorkspaceMembers.tsx:263
 msgid "{days, plural, one {expires in # day} other {expires in # days}}"
 msgstr "{days, plural, one {scade tra # giorno} other {scade tra # giorni}}"
 
@@ -1370,7 +1370,7 @@ msgstr "{n} varianti, test sul {p} % per {h} h"
 msgid "{name} ({weight} %)"
 msgstr "{name} ({weight} %)"
 
-#: src/pages/OAuthAuthorizePage.tsx:163
+#: src/pages/OAuthAuthorizePage.tsx:160
 msgid "{name} asked to return to an address that is not a web page."
 msgstr "{name} ha chiesto di tornare a un indirizzo che non è una pagina web."
 
@@ -1406,11 +1406,11 @@ msgstr "{name} non è stato rilasciato sull’email."
 msgid "{name} was not inserted: {reason}."
 msgstr "{name} non è stato inserito: {reason}."
 
-#: src/pages/OAuthAuthorizePage.tsx:340
+#: src/pages/OAuthAuthorizePage.tsx:337
 msgid "{name} will work with an API key of its own. Create it here, or paste one you already have."
 msgstr "{name} lavorerà con una propria API Key. Creala qui, o incollane una che hai già."
 
-#: src/pages/OAuthAuthorizePage.tsx:341
+#: src/pages/OAuthAuthorizePage.tsx:338
 msgid "{name} will work with the API key you give here, in that key's workspace and with that key's access."
 msgstr "{name} lavorerà con l'API Key che inserisci qui, nel workspace di quella chiave e con il suo accesso."
 
@@ -2115,7 +2115,7 @@ msgstr "900 - Nero"
 msgid "A branch condition is required..."
 msgstr "È richiesta una condizione di diramazione..."
 
-#: src/components/settings/BrandingSettings.tsx:241
+#: src/components/settings/BrandingSettings.tsx:238
 msgid "A brand name is required when a logo or an icon is set."
 msgstr "Un nome del marchio è obbligatorio quando è impostato un logo o un'icona."
 
@@ -2228,7 +2228,7 @@ msgstr "un'intestazione del feed di dati per destinatario non ha nome o valore"
 msgid "A key with full access lets the assistant send emails, change templates and delete contacts."
 msgstr "Una chiave con accesso completo permette all'assistente di inviare email, modificare template ed eliminare contatti."
 
-#: src/components/settings/BrandingSettings.tsx:301
+#: src/components/settings/BrandingSettings.tsx:298
 msgid "A large landscape image works best. Shown behind the sign-in, invitation and workspace pages."
 msgstr "Un'immagine grande in orizzontale è la scelta migliore. Viene mostrata dietro le pagine di accesso, di invito e dei workspace."
 
@@ -2277,6 +2277,10 @@ msgstr "Un multiplo della dimensione del carattere, una percentuale o pixel."
 msgid "A name replaces custom_N in dashboards, the explore picker and attribution rules"
 msgstr "Un nome sostituisce custom_N nelle dashboard, nel selettore di esplorazione e nelle regole di attribuzione"
 
+#: src/components/settings/WorkspaceMembers.tsx:752
+msgid "A new key starts with full access."
+msgstr "Una nuova chiave parte con accesso completo."
+
 #: src/components/blog/ThemeEditorDrawer.tsx:556
 msgid "A newer draft was found in local storage. Would you like to restore it or discard it?"
 msgstr "È stata trovata una bozza più recente nella memoria locale. Vuoi ripristinarla o scartarla?"
@@ -2297,13 +2301,13 @@ msgstr "Un codice monouso per accedere o confermare un'azione."
 msgid "A period is shorter than its category allows"
 msgstr "Un periodo è più breve di quanto consente la sua categoria"
 
-#: src/components/settings/WorkspaceMembers.tsx:296
+#: src/components/settings/WorkspaceMembers.tsx:302
 msgid "A platform admin reaches every workspace without joining it"
 msgstr "Un amministratore della piattaforma accede a tutti i workspace senza unirsi a essi"
 
 #: src/components/license/LicenceGateNotice.tsx:71
-msgid "A policy already saved keeps running. Switching a category off and removing an exemption are always allowed. Anything else needs a licence."
-msgstr "Una regola già salvata continua ad applicarsi. Disattivare una categoria e togliere un'esenzione è sempre consentito. Per tutto il resto serve una licenza."
+#~ msgid "A policy already saved keeps running. Switching a category off and removing an exemption are always allowed. Anything else needs a licence."
+#~ msgstr "Una regola già salvata continua ad applicarsi. Disattivare una categoria e togliere un'esenzione è sempre consentito. Per tutto il resto serve una licenza."
 
 #. placeholder {0}: csvData.fileName
 #: src/components/contacts/BulkUpdateDrawer.tsx:414
@@ -2348,7 +2352,7 @@ msgstr "Un segmento ha già l'ID {id}: cambia il nome."
 #~ msgid "A send-only key really is send-only, and this is new in 39.0: /api/transactional.send still creates the recipient contact, but without Contacts write it stores nothing beyond the email address, and without Contacts read it refuses cc and bcc outright — the subject line is rendered against each recipient's whole record. The SMTP bridge is a second front door to the same switch, so this is also exactly what the SMTP username can do. Note that the write verb sends real mail from three separate endpoints, including one that only claims to \"test\" a provider."
 #~ msgstr "Una chiave di solo invio è davvero di solo invio, e questa è una novità della 39.0: /api/transactional.send crea comunque il contatto destinatario, ma senza Scrittura Contatti non memorizza nulla oltre all'indirizzo email, e senza Lettura Contatti rifiuta del tutto cc e bcc — l'oggetto viene renderizzato sull'intero record di ciascun destinatario. Il bridge SMTP è una seconda porta d'ingresso sullo stesso interruttore, quindi questo è esattamente anche ciò che può fare il nome utente SMTP. Nota che il verbo di scrittura invia email reali da tre endpoint distinti, incluso uno che dichiara soltanto di \"testare\" un provider."
 
-#: src/services/api/permissions.ts:709
+#: src/services/api/permissions.ts:741
 msgid "A send-only key really is send-only, and this is new in 39.0: /api/transactional.send still creates the recipient contact, but without Contacts write it stores nothing beyond the email address, and without Contacts read it refuses cc and bcc outright — the subject line is rendered against each recipient's whole record. The SMTP bridge is a second front door to the same switch, so this is also exactly what the SMTP username can do. Note that the write verb sends real mail from two endpoints, /api/transactional.send and /api/transactional.testTemplate, as well as the SMTP bridge. Testing an email provider (/api/email.testProvider) is owner-only and consults no permission."
 msgstr "Una chiave di solo invio è davvero di solo invio, e questa è una novità della 39.0: /api/transactional.send crea comunque il contatto destinatario, ma senza Scrittura Contatti non memorizza nulla oltre all'indirizzo email, e senza Lettura Contatti rifiuta del tutto cc e bcc — l'oggetto viene renderizzato sull'intero record di ciascun destinatario. Il bridge SMTP è una seconda porta d'ingresso sullo stesso interruttore, quindi questo è esattamente anche ciò che può fare il nome utente SMTP. Nota che il verbo di scrittura invia email reali da due endpoint, /api/transactional.send e /api/transactional.testTemplate, oltre che dal bridge SMTP. Testare un provider email (/api/email.testProvider) è riservato ai proprietari e non consulta alcun permesso."
 
@@ -2360,11 +2364,11 @@ msgstr "Un aggiornamento di spedizione con il corriere e il link di tracciamento
 msgid "A square image, shown next to the workspace name"
 msgstr "Un’immagine quadrata, mostrata accanto al nome del workspace"
 
-#: src/components/settings/BrandingSettings.tsx:287
+#: src/components/settings/BrandingSettings.tsx:284
 msgid "A square PNG works best. Shown in the folded menu and as the browser icon."
 msgstr "Un PNG quadrato è la scelta migliore. Viene mostrata nel menu ridotto e come icona del browser."
 
-#: src/components/settings/BrandingSettings.tsx:276
+#: src/components/settings/BrandingSettings.tsx:273
 msgid "A transparent PNG works best. Shown in the menu, on the sign-in page and while the console loads."
 msgstr "Un PNG trasparente è la scelta migliore. Viene mostrato nel menu, nella pagina di accesso e durante il caricamento della console."
 
@@ -2397,7 +2401,7 @@ msgctxt "newsletter status"
 msgid "A winner has been selected. Emails are being sent to the remaining recipients."
 msgstr "È stato selezionato un vincitore. Le email sono in fase di invio ai restanti destinatari."
 
-#: src/pages/OAuthAuthorizePage.tsx:682
+#: src/pages/OAuthAuthorizePage.tsx:678
 msgid "A workspace with MCP off can't be picked. Switch it on in Settings › AI › MCP first."
 msgstr "Un workspace con MCP disattivato non si può scegliere. Attivalo prima in Impostazioni › IA › MCP."
 
@@ -2558,9 +2562,10 @@ msgstr "Accetta invito"
 msgid "Accepted the invitation <0>{target}</0>"
 msgstr "Ha accettato l'invito <0>{target}</0>"
 
+#: src/components/settings/AccessEditor.tsx:69
 #: src/components/settings/MCPSettings.tsx:255
-#: src/components/settings/WorkspaceMembers.tsx:288
-#: src/components/settings/WorkspaceMembers.tsx:319
+#: src/components/settings/WorkspaceMembers.tsx:294
+#: src/components/settings/WorkspaceMembers.tsx:325
 msgid "Access"
 msgstr "Accesso"
 
@@ -2618,7 +2623,7 @@ msgstr "Azione"
 #: src/components/automations/nodeTypes.ts:42
 #: src/components/blog/RecentThemesTable.tsx:173
 #: src/components/settings/CustomFieldsConfiguration.tsx:225
-#: src/components/settings/WorkspaceMembers.tsx:244
+#: src/components/settings/WorkspaceMembers.tsx:250
 #: src/components/transactional/TransactionalTable.tsx:274
 msgid "Actions"
 msgstr "Azioni"
@@ -2784,7 +2789,7 @@ msgstr "Aggiungi un mittente per vedere se il suo dominio è firmato."
 msgid "Add a webhook"
 msgstr "Aggiungi un webhook"
 
-#: src/services/api/permissions.ts:856
+#: src/services/api/permissions.ts:888
 msgid "Add an annotation to the analytics timeline"
 msgstr "Aggiungi un'annotazione alla timeline delle analytics"
 
@@ -3466,7 +3471,7 @@ msgstr "Consenti connessioni MCP"
 msgid "Allowed domains"
 msgstr "Domini consentiti"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:735
+#: src/components/settings/SystemSettingsDrawer.tsx:734
 #: src/components/setup/SsoPanel.tsx:165
 #: src/components/setup/SsoPanel.tsx:178
 msgid "Allowed email domains"
@@ -3589,7 +3594,7 @@ msgstr "Una chiamata API può scegliere un altro mittente con email_options.send
 msgid "An API call can set email_options.reply_to. A translation can use another one."
 msgstr "Una chiamata API può impostare email_options.reply_to. Una traduzione può usarne un altro."
 
-#: src/pages/OAuthAuthorizePage.tsx:587
+#: src/pages/OAuthAuthorizePage.tsx:583
 msgid "An API key already uses this name, here or in another workspace. Pick another name."
 msgstr "Un'API Key usa già questo nome, qui o in un altro workspace. Scegli un altro nome."
 
@@ -3628,6 +3633,10 @@ msgstr "un'integrazione"
 #: src/components/settings/EmailTrackingSettings.tsx:133
 msgid "An invisible image in each email records when it is opened"
 msgstr "Un’immagine invisibile in ogni email registra quando viene aperta"
+
+#: src/components/settings/WorkspaceMembers.tsx:696
+msgid "An invitation starts with full access."
+msgstr "Un invito parte con accesso completo."
 
 #: src/components/templates/gallery/labels.ts:12
 msgid "An invitation to join a team or a space."
@@ -3712,7 +3721,7 @@ msgstr "Annotazione aggiornata"
 msgid "Annotations"
 msgstr "Annotazioni"
 
-#: src/services/api/permissions.ts:884
+#: src/services/api/permissions.ts:916
 msgid "Annotations have no permission of their own: they deliberately answer to this switch, so a Web Analytics grant is also the right to write on the shared timeline everyone reads. Write reaches workspace configuration too — /api/workspaces.setWebAnalyticsSettings answers to Web Analytics write rather than Workspace write, including the email-link identification setting that ties recipients to their browsing. The public /track collector is governed by nothing at all: it accepts data without any authentication, and no grant here changes that."
 msgstr "Le annotazioni non hanno un permesso proprio: rispondono deliberatamente a questo interruttore, quindi una concessione Web Analytics è anche il diritto di scrivere sulla timeline condivisa che tutti leggono. La scrittura raggiunge anche la configurazione del workspace — /api/workspaces.setWebAnalyticsSettings risponde alla scrittura Web Analytics anziché alla scrittura Workspace, inclusa l'impostazione di identificazione tramite link email che collega i destinatari alla loro navigazione. Il collector pubblico /track non è governato da nulla: accetta dati senza alcuna autenticazione, e nessuna concessione qui cambia questo."
 
@@ -3872,7 +3881,7 @@ msgstr "L'identificatore API deve essere di al massimo {TRANSACTIONAL_ID_MAX_LEN
 #: src/components/settings/integrations/providerDetails.ts:39
 #: src/components/settings/MCPSettings.tsx:233
 #: src/components/settings/ZapierSettings.tsx:261
-#: src/pages/OAuthAuthorizePage.tsx:481
+#: src/pages/OAuthAuthorizePage.tsx:478
 msgid "API key"
 msgstr "API Key"
 
@@ -3890,15 +3899,16 @@ msgstr "API Key (inizia con SG.)"
 msgid "API key address"
 msgstr "Indirizzo della API Key"
 
+#: src/components/settings/WorkspaceMembers.tsx:761
 #: src/components/settings/ZapierSettings.tsx:241
 msgid "API key created"
 msgstr "API Key creata"
 
-#: src/components/settings/WorkspaceMembers.tsx:405
+#: src/components/settings/WorkspaceMembers.tsx:424
 msgid "API key created successfully"
 msgstr "API key creata con successo"
 
-#: src/components/settings/WorkspaceMembers.tsx:735
+#: src/components/settings/WorkspaceMembers.tsx:768
 msgid "API Key Created Successfully"
 msgstr "API Key creata con successo"
 
@@ -3907,8 +3917,8 @@ msgstr "API Key creata con successo"
 #~ msgstr "Nome della API Key"
 
 #: src/components/settings/WorkspaceMembers.tsx:699
-msgid "API Key Name"
-msgstr "Nome API Key"
+#~ msgid "API Key Name"
+#~ msgstr "Nome API Key"
 
 #: src/components/settings/ZapierSettings.tsx:258
 msgid "API key token"
@@ -3919,13 +3929,17 @@ msgid "API key, US or EU"
 msgstr "API Key, US o EU"
 
 #: src/components/logs/labels.ts:11
-#: src/components/settings/WorkspaceMembers.tsx:561
+#: src/components/settings/WorkspaceMembers.tsx:597
 msgid "API keys"
 msgstr "API Key"
 
-#: src/components/settings/WorkspaceMembers.tsx:742
+#: src/components/settings/WorkspaceMembers.tsx:774
 msgid "API Token"
 msgstr "API Token"
+
+#: src/components/settings/WorkspaceMembers.tsx:443
+msgid "API token copied to clipboard"
+msgstr "Token API copiato negli appunti"
 
 #: src/components/settings/ZapierSettings.tsx:184
 #: src/components/settings/ZapierSettings.tsx:190
@@ -3934,7 +3948,7 @@ msgid "API URL"
 msgstr "URL API"
 
 #: src/components/settings/MCPSettings.tsx:238
-#: src/pages/OAuthAuthorizePage.tsx:301
+#: src/pages/OAuthAuthorizePage.tsx:298
 msgid "Application"
 msgstr "Applicazione"
 
@@ -3954,7 +3968,7 @@ msgstr "Si applica a ogni icona; il bordo proprio di un'icona ha la precedenza."
 msgid "Applies to every icon; an icon's own settings win."
 msgstr "Si applica a ogni icona; le impostazioni proprie di un'icona hanno la precedenza."
 
-#: src/components/settings/SystemSettingsDrawer.tsx:794
+#: src/components/settings/SystemSettingsDrawer.tsx:793
 msgid "Applies to every workspace that has not set its own retention, and to deployment-level entries such as sign-ins. 0 keeps every entry forever."
 msgstr "Si applica a ogni workspace che non ha impostato una propria conservazione e alle voci a livello di deployment, come gli accessi. 0 conserva ogni voce per sempre."
 
@@ -4020,7 +4034,7 @@ msgstr "Sei sicuro di voler eliminare la categoria"
 #~ msgid "Are you sure you want to delete the invitation for {0}?"
 #~ msgstr "Sei sicuro di voler eliminare l'invito per {0}?"
 
-#: src/components/settings/WorkspaceMembers.tsx:219
+#: src/components/settings/WorkspaceMembers.tsx:225
 msgid "Are you sure you want to delete the invitation for {email}?"
 msgstr "Vuoi davvero eliminare l’invito per {email}?"
 
@@ -4071,11 +4085,11 @@ msgstr "Sei sicuro di voler pubblicare il tema v{0}? Questo lo renderà attivo s
 #~ msgid "Are you sure you want to remove {0}?{1}"
 #~ msgstr "Sei sicuro di voler rimuovere {0}?{1}"
 
-#: src/components/settings/WorkspaceMembers.tsx:207
+#: src/components/settings/WorkspaceMembers.tsx:213
 msgid "Are you sure you want to remove {email}?"
 msgstr "Vuoi davvero rimuovere {email}?"
 
-#: src/components/settings/WorkspaceMembers.tsx:206
+#: src/components/settings/WorkspaceMembers.tsx:212
 msgid "Are you sure you want to remove {email}? This API key will be permanently deleted."
 msgstr "Vuoi davvero rimuovere {email}? Questa API Key verrà eliminata definitivamente."
 
@@ -4316,6 +4330,7 @@ msgstr "Regole di attribuzione"
 #: src/components/broadcasts/BroadcastsTable.tsx:345
 #: src/components/broadcasts/compose/AudienceCard.tsx:61
 #: src/components/broadcasts/detail/BroadcastAside.tsx:138
+#: src/services/api/permissions.ts:77
 msgid "Audience"
 msgstr "Pubblico"
 
@@ -4330,7 +4345,7 @@ msgstr "Voce di audit"
 #: src/components/logs/labels.ts:24
 #: src/components/settings/audit_logs/AuditLogsSettings.tsx:31
 #: src/components/settings/SettingsSidebar.tsx:79
-#: src/components/settings/SystemSettingsDrawer.tsx:788
+#: src/components/settings/SystemSettingsDrawer.tsx:787
 #: src/pages/LogsPage.tsx:94
 msgid "Audit log"
 msgstr "Registro di audit"
@@ -4349,9 +4364,13 @@ msgstr "Registri di audit"
 msgid "Audit Logs"
 msgstr "Registri di audit"
 
+#: src/components/license/LicenceGateNotice.tsx:43
+msgid "Audit logs need an {tier} licence."
+msgstr "I registri di audit richiedono una licenza {tier}."
+
 #: src/components/license/LicenceGateNotice.tsx:56
-msgid "Audit logs require a Notifuse {tier} licence."
-msgstr "I registri di audit richiedono una licenza Notifuse {tier}."
+#~ msgid "Audit logs require a Notifuse {tier} licence."
+#~ msgstr "I registri di audit richiedono una licenza Notifuse {tier}."
 
 #: src/components/logs/labels.ts:78
 msgid "Auth email"
@@ -4440,7 +4459,7 @@ msgstr "Automatico"
 msgid "Auto-create accounts on first sign-in"
 msgstr "Crea automaticamente gli account al primo accesso"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:725
+#: src/components/settings/SystemSettingsDrawer.tsx:724
 msgid "Auto-create users"
 msgstr "Creazione automatica utenti"
 
@@ -4517,7 +4536,7 @@ msgstr "Automazione creata con successo"
 msgid "Automation deleted successfully"
 msgstr "Automazione eliminata con successo"
 
-#: src/services/api/permissions.ts:713
+#: src/services/api/permissions.ts:745
 msgid "Automation flows — their triggers, nodes and per-contact execution history."
 msgstr "I flussi di automazione — i loro trigger, i nodi e la cronologia di esecuzione per ogni contatto."
 
@@ -4580,7 +4599,7 @@ msgstr "Automazioni"
 msgid "Automations are built on a computer"
 msgstr "Le automazioni si creano su un computer"
 
-#: src/services/api/permissions.ts:766
+#: src/services/api/permissions.ts:798
 msgid "Automations write is an indirect contact read that Contacts read cannot restrain: a webhook node sends the complete contact record to any URL the automation names, and nothing checks permissions while an automation runs. The same nodes add contacts to and remove them from lists, and send email, so this switch changes list membership and sends mail with no Lists or Transactional grant at all. Automations read returns a webhook node's full configuration, including the bearer secret saved on it."
 msgstr "La scrittura Automazioni è una lettura indiretta dei contatti che la lettura Contatti non può limitare: un nodo webhook invia il record contatto completo a qualsiasi URL indicato dall'automazione, e nulla controlla i permessi mentre un'automazione è in esecuzione. Gli stessi nodi aggiungono e rimuovono contatti dalle liste e inviano email, quindi questo interruttore modifica l'appartenenza alle liste e invia posta senza alcuna concessione Liste o Transazionale. La lettura Automazioni restituisce la configurazione completa di un nodo webhook, incluso il bearer secret salvato su di esso."
 
@@ -4775,7 +4794,7 @@ msgstr "Colore di sfondo"
 #~ msgid "Background Image"
 #~ msgstr "Immagine di sfondo"
 
-#: src/components/settings/BrandingSettings.tsx:300
+#: src/components/settings/BrandingSettings.tsx:297
 msgid "Background image URL"
 msgstr "URL dell'immagine di sfondo"
 
@@ -4820,7 +4839,7 @@ msgstr "Base URL"
 #~ msgid "Base URL (Optional)"
 #~ msgstr "URL base (Opzionale)"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:591
+#: src/components/settings/SystemSettingsDrawer.tsx:590
 msgid "Base64 encoded TLS certificate"
 msgstr "Certificato TLS codificato in Base64"
 
@@ -4828,7 +4847,7 @@ msgstr "Certificato TLS codificato in Base64"
 #~ msgid "Base64 encoded TLS certificate. Run: cat fullchain.pem | base64 -w 0"
 #~ msgstr "Certificato TLS codificato in Base64. Esegui: cat fullchain.pem | base64 -w 0"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:606
+#: src/components/settings/SystemSettingsDrawer.tsx:605
 msgid "Base64 encoded TLS private key"
 msgstr "Chiave privata TLS codificata in Base64"
 
@@ -5100,7 +5119,7 @@ msgstr "Blocchi"
 msgid "Blog"
 msgstr "Blog"
 
-#: src/services/api/permissions.ts:462
+#: src/services/api/permissions.ts:494
 msgid "Blog categories, posts and themes, plus the workspace-level blog configuration."
 msgstr "Categorie, post e temi del blog, oltre alla configurazione del blog a livello di workspace."
 
@@ -5132,7 +5151,7 @@ msgstr "Stile del blog e impostazioni SEO"
 #~ msgid "Blog Title"
 #~ msgstr "Titolo blog"
 
-#: src/services/api/permissions.ts:562
+#: src/services/api/permissions.ts:594
 msgid "Blog write publishes JavaScript on your own domain. A theme carries its own `scripts.js`, and /api/blogThemes.publish makes it live for every visitor of the blog's custom domain — so this switch is the right to run any script on your site, not just to edit content. It also reaches workspace configuration: /api/workspaces.setBlogSettings answers to Blog write rather than Workspace write, so whoever you hand the blog to can also switch the blog feature itself on or off."
 msgstr "La scrittura Blog pubblica JavaScript sul tuo dominio. Un tema porta con sé il proprio `scripts.js`, e /api/blogThemes.publish lo rende attivo per ogni visitatore del dominio personalizzato del blog — quindi questo interruttore è il diritto di eseguire qualsiasi script sul tuo sito, non solo di modificare i contenuti. Raggiunge anche la configurazione del workspace: /api/workspaces.setBlogSettings risponde alla scrittura Blog anziché alla scrittura Workspace, quindi chi riceve il blog può anche attivare o disattivare la funzionalità blog stessa."
 
@@ -5390,16 +5409,16 @@ msgstr "Diramazione"
 msgid "Branch Logic"
 msgstr "Logica di diramazione"
 
-#: src/components/settings/BrandingSettings.tsx:286
+#: src/components/settings/BrandingSettings.tsx:283
 msgid "Brand icon URL"
 msgstr "URL dell'icona del marchio"
 
-#: src/components/settings/BrandingSettings.tsx:224
-#: src/components/settings/BrandingSettings.tsx:255
+#: src/components/settings/BrandingSettings.tsx:221
+#: src/components/settings/BrandingSettings.tsx:252
 msgid "Brand name"
 msgstr "Nome del marchio"
 
-#: src/components/settings/BrandingSettings.tsx:200
+#: src/components/settings/BrandingSettings.tsx:197
 msgid "Branding"
 msgstr "Marchio"
 
@@ -5441,11 +5460,11 @@ msgstr "Larghezza del breakpoint"
 #~ msgid "Breakpoint Width"
 #~ msgstr "Larghezza breakpoint"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:546
+#: src/components/settings/SystemSettingsDrawer.tsx:545
 msgid "Bridge Domain"
 msgstr "Dominio bridge"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:560
+#: src/components/settings/SystemSettingsDrawer.tsx:559
 msgid "Bridge Port"
 msgstr "Porta bridge"
 
@@ -5618,7 +5637,7 @@ msgstr "Broadcast o Transazionale"
 msgid "Broadcasts that may still send, transactional notifications, automations and double opt-in lists. Broadcasts already sent and segment filters on a template aren't counted."
 msgstr "Broadcast che possono ancora essere inviati, notifiche transazionali, automazioni e liste con double opt-in. I broadcast già inviati e i filtri di segmento che fanno riferimento a un template non vengono conteggiati."
 
-#: src/services/api/permissions.ts:664
+#: src/services/api/permissions.ts:696
 msgid "Broadcasts write sends. The same switch that lets someone draft a campaign lets them push it to the entire audience — through /api/broadcasts.schedule, and again through /api/tasks.trigger and /api/tasks.reset on the underlying send task. Note that Broadcasts read does NOT give delivery statistics: open/click/bounce numbers come from /api/messages.broadcastStats and siblings, which are gated on Message History read. It also does not grant the recipient list — that is Contacts read."
 msgstr "La scrittura Broadcast invia. Lo stesso interruttore che permette a qualcuno di redigere una campagna gli permette di inviarla all'intero pubblico — tramite /api/broadcasts.schedule, e di nuovo tramite /api/tasks.trigger e /api/tasks.reset sul task di invio sottostante. Nota che la lettura Broadcast NON dà le statistiche di consegna: i numeri di aperture, click e bounce provengono da /api/messages.broadcastStats e affini, che sono governati dalla lettura Cronologia Messaggi. Non concede nemmeno la lista dei destinatari — quella è la lettura Contatti."
 
@@ -5630,7 +5649,7 @@ msgstr "Suddiviso per"
 msgid "Browse"
 msgstr "Sfoglia"
 
-#: src/services/api/permissions.ts:946
+#: src/services/api/permissions.ts:978
 msgid "Browse and filter the audit log, including every member's email address and IP address"
 msgstr "Sfogliare e filtrare il registro di audit, inclusi l'indirizzo email e l'IP di ogni membro"
 
@@ -5673,7 +5692,7 @@ msgstr "Consulta, filtra ed esporta il registro in Log → Registro di audit."
 msgid "Browser"
 msgstr "Browser"
 
-#: src/components/settings/BrandingSettings.tsx:324
+#: src/components/settings/BrandingSettings.tsx:321
 msgid "Browser tab"
 msgstr "Scheda del browser"
 
@@ -5708,11 +5727,11 @@ msgstr "Crea segmenti di contatti complessi utilizzando la logica AND/OR con fil
 #~ msgid "Building segment"
 #~ msgstr "Costruzione segmento"
 
-#: src/services/api/permissions.ts:211
+#: src/services/api/permissions.ts:243
 msgid "Bulk create contacts and overwrite every field of every contact in the payload"
 msgstr "Crea contatti in blocco e sovrascrivi ogni campo di ogni contatto contenuto nel payload"
 
-#: src/services/api/permissions.ts:223
+#: src/services/api/permissions.ts:255
 msgid "Bulk record custom events against contacts"
 msgstr "Registra eventi personalizzati in blocco sui contatti"
 
@@ -5774,7 +5793,7 @@ msgstr "Altezza del pulsante"
 msgid "Button label"
 msgstr "Etichetta del pulsante"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:697
+#: src/components/settings/SystemSettingsDrawer.tsx:696
 msgid "Button Label"
 msgstr "Etichetta pulsante"
 
@@ -5922,7 +5941,7 @@ msgstr "Impossibile da testare nel browser"
 #: src/components/settings/DomainsSettings.tsx:128
 #: src/components/settings/DomainsSettings.tsx:147
 #: src/components/settings/DomainsSettings.tsx:446
-#: src/components/settings/EditPermissionsDrawer.tsx:129
+#: src/components/settings/EditPermissionsDrawer.tsx:122
 #: src/components/settings/integrations/EmailProviderCard.tsx:194
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:931
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:993
@@ -5934,10 +5953,10 @@ msgstr "Impossibile da testare nel browser"
 #: src/components/settings/WebhookDetail.tsx:578
 #: src/components/settings/WebhookDetail.tsx:597
 #: src/components/settings/WebhooksSettings.tsx:510
-#: src/components/settings/WorkspaceMembers.tsx:209
-#: src/components/settings/WorkspaceMembers.tsx:221
-#: src/components/settings/WorkspaceMembers.tsx:620
-#: src/components/settings/WorkspaceMembers.tsx:682
+#: src/components/settings/WorkspaceMembers.tsx:215
+#: src/components/settings/WorkspaceMembers.tsx:227
+#: src/components/settings/WorkspaceMembers.tsx:659
+#: src/components/settings/WorkspaceMembers.tsx:725
 #: src/components/templates/CreateTemplateDrawer.tsx:928
 #: src/components/templates/DeleteTemplateModal.tsx:115
 #: src/components/templates/SendTemplateModal.tsx:319
@@ -5958,17 +5977,17 @@ msgstr "Impossibile da testare nel browser"
 #: src/components/web_analytics/filters/FilterTable.tsx:356
 #: src/components/web_analytics/filters/OperationsBuilder.tsx:122
 #: src/components/web_analytics/toolbar.tsx:94
-#: src/pages/OAuthAuthorizePage.tsx:515
-#: src/pages/OAuthAuthorizePage.tsx:620
-#: src/pages/OAuthAuthorizePage.tsx:752
+#: src/pages/OAuthAuthorizePage.tsx:512
+#: src/pages/OAuthAuthorizePage.tsx:616
+#: src/pages/OAuthAuthorizePage.tsx:740
 msgid "Cancel"
 msgstr "Annulla"
 
-#: src/services/api/permissions.ts:627
+#: src/services/api/permissions.ts:659
 msgid "Cancel a broadcast"
 msgstr "Annulla un broadcast"
 
-#: src/services/api/permissions.ts:852
+#: src/services/api/permissions.ts:884
 msgid "Cancel a running backfill"
 msgstr "Annulla un backfill in esecuzione"
 
@@ -6045,7 +6064,7 @@ msgstr "Ha annullato la newsletter <0>{target}</0>"
 msgid "Cancelled the web analytics backfill"
 msgstr "Ha annullato il recupero dell'analisi web"
 
-#: src/pages/OAuthAuthorizePage.tsx:138
+#: src/pages/OAuthAuthorizePage.tsx:135
 msgid "Cancelled. Returning you to {name}…"
 msgstr "Annullato. Ritorno a {name}…"
 
@@ -6183,31 +6202,31 @@ msgstr "Al centro a destra"
 msgid "Change"
 msgstr "Cambia"
 
-#: src/services/api/permissions.ts:355
+#: src/services/api/permissions.ts:387
 msgid "Change a contact's subscription status on a list (also needs Contacts write)"
 msgstr "Modifica lo stato di iscrizione di un contatto a una lista (richiede anche Scrittura Contatti)"
 
-#: src/services/api/permissions.ts:227
+#: src/services/api/permissions.ts:259
 msgid "Change a contact's subscription status on a list (also needs Lists write)"
 msgstr "Modifica lo stato di iscrizione di un contatto a una lista (richiede anche Scrittura Liste)"
 
-#: src/services/api/permissions.ts:346
+#: src/services/api/permissions.ts:378
 msgid "Change a list's settings, including its double opt-in and public flag"
 msgstr "Modifica le impostazioni di una lista, inclusi il double opt-in e il flag pubblico"
 
-#: src/services/api/permissions.ts:434
+#: src/services/api/permissions.ts:466
 msgid "Change a reusable template block, which changes every template that embeds it"
 msgstr "Modifica un blocco template riutilizzabile, il che modifica ogni template che lo incorpora"
 
-#: src/services/api/permissions.ts:280
+#: src/services/api/permissions.ts:312
 msgid "Change a segment's definition"
 msgstr "Modifica la definizione di un segmento"
 
-#: src/services/api/permissions.ts:921
+#: src/services/api/permissions.ts:953
 msgid "Change a subscription, including where it posts and which events it carries"
 msgstr "Modifica una subscription, incluso dove invia i dati e quali eventi trasporta"
 
-#: src/services/api/permissions.ts:425
+#: src/services/api/permissions.ts:457
 msgid "Change a template's content, in any language"
 msgstr "Modifica il contenuto di un template, in qualsiasi lingua"
 
@@ -6339,7 +6358,7 @@ msgstr "Canali"
 msgid "Check for updates"
 msgstr "Verifica aggiornamenti"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:776
+#: src/components/settings/SystemSettingsDrawer.tsx:775
 msgid "Check for Updates"
 msgstr "Controlla aggiornamenti"
 
@@ -6351,7 +6370,7 @@ msgstr "Controlla la gerarchia MJML e che ogni tag sia chiuso."
 msgid "Check the server logs, then reload this page. Your configuration is already saved."
 msgstr "Controlla i log del server, poi ricarica questa pagina. La configurazione è già salvata."
 
-#: src/pages/OAuthAuthorizePage.tsx:212
+#: src/pages/OAuthAuthorizePage.tsx:209
 msgid "Check your connection, then try again."
 msgstr "Controlla la connessione, poi riprova."
 
@@ -6532,7 +6551,7 @@ msgstr "claude.ai e ChatGPT ne hanno bisogno."
 #: src/components/contacts/InlineEditableField.tsx:306
 #: src/components/email_builder/ui/fields/ColorField.tsx:175
 #: src/components/file_manager/FileExplorer.tsx:764
-#: src/components/settings/BrandingSettings.tsx:136
+#: src/components/settings/BrandingSettings.tsx:133
 msgid "Clear"
 msgstr "Cancella"
 
@@ -6540,7 +6559,7 @@ msgstr "Cancella"
 msgid "Clear {ariaLabel}"
 msgstr "Cancella {ariaLabel}"
 
-#: src/components/settings/BrandingSettings.tsx:134
+#: src/components/settings/BrandingSettings.tsx:131
 msgid "Clear {label}"
 msgstr "Cancella {label}"
 
@@ -6548,6 +6567,7 @@ msgstr "Cancella {label}"
 #: src/components/logs/InboundWebhooksTab.tsx:188
 #: src/components/logs/MessagesTab.tsx:505
 #: src/components/logs/OutgoingWebhooksTab.tsx:148
+#: src/components/settings/AccessEditor.tsx:117
 #: src/components/settings/WebhooksSettings.tsx:562
 msgid "Clear all"
 msgstr "Cancella tutto"
@@ -6804,7 +6824,7 @@ msgstr "I clic non erano tracciati"
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:650
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:666
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:668
-#: src/components/settings/SystemSettingsDrawer.tsx:650
+#: src/components/settings/SystemSettingsDrawer.tsx:649
 #: src/components/setup/SsoPanel.tsx:78
 msgid "Client ID"
 msgstr "Client ID"
@@ -6822,7 +6842,7 @@ msgid "Client secret"
 msgstr "Client secret"
 
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:675
-#: src/components/settings/SystemSettingsDrawer.tsx:660
+#: src/components/settings/SystemSettingsDrawer.tsx:659
 msgid "Client Secret"
 msgstr "Client Secret"
 
@@ -6872,7 +6892,7 @@ msgstr "Clona template"
 #: src/components/logs/MessageDetail.tsx:100
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:838
 #: src/components/settings/WebhookDetail.tsx:594
-#: src/components/settings/WorkspaceMembers.tsx:678
+#: src/components/settings/WorkspaceMembers.tsx:721
 #: src/components/templates/ImportErrorsModal.tsx:36
 #: src/components/transactional/ApiCommandDrawer.tsx:212
 #: src/components/updates/UpdateDrawer.tsx:31
@@ -7044,7 +7064,7 @@ msgstr "Le colonne con il nome di un campo contatto vengono associate automatica
 msgid "Comma-separated values"
 msgstr "Valori separati da virgole"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:746
+#: src/components/settings/SystemSettingsDrawer.tsx:745
 msgid "Comma-separated. Only these domains may auto-create accounts."
 msgstr "Separati da virgole. Solo questi domini possono creare automaticamente gli account."
 
@@ -7052,7 +7072,7 @@ msgstr "Separati da virgole. Solo questi domini possono creare automaticamente g
 msgid "Common ports: 587 (STARTTLS), 465 (implicit TLS), 25 (unencrypted)."
 msgstr "Porte comuni: 587 (STARTTLS), 465 (TLS implicito), 25 (non cifrato)."
 
-#: src/components/settings/SystemSettingsDrawer.tsx:418
+#: src/components/settings/SystemSettingsDrawer.tsx:417
 msgid "Common ports: 587 (TLS), 465 (SSL), 25 (unencrypted)"
 msgstr "Porte comuni: 587 (TLS), 465 (SSL), 25 (non criptato)"
 
@@ -7080,7 +7100,7 @@ msgstr "Confronto — {detail}"
 msgid "Compilation Results"
 msgstr "Risultati compilazione"
 
-#: src/services/api/permissions.ts:388
+#: src/services/api/permissions.ts:420
 msgid "Compile MJML to HTML with test data"
 msgstr "Compila MJML in HTML con dati di test"
 
@@ -7319,7 +7339,7 @@ msgstr "Configurazione {0}"
 msgid "Confirm"
 msgstr "Conferma"
 
-#: src/services/api/permissions.ts:183
+#: src/services/api/permissions.ts:215
 msgid "Confirm a contact exists and list everything it is subscribed to (also needs Lists read)"
 msgstr "Verifica che un contatto esista ed elenca tutto ciò a cui è iscritto (richiede anche Lettura Liste)"
 
@@ -7347,11 +7367,11 @@ msgstr "Conferma una disiscrizione e rimanda alle preferenze."
 #: src/components/settings/AIAssistantSettings.tsx:333
 #: src/components/settings/AppsSettings.tsx:336
 #: src/components/settings/SignupProtectionSettings.tsx:185
-#: src/pages/OAuthAuthorizePage.tsx:518
+#: src/pages/OAuthAuthorizePage.tsx:515
 msgid "Connect"
 msgstr "Collega"
 
-#: src/pages/OAuthAuthorizePage.tsx:363
+#: src/pages/OAuthAuthorizePage.tsx:360
 msgid "Connect \"{name}\" to {brand}"
 msgstr "Collega «{name}» a {brand}"
 
@@ -7364,7 +7384,7 @@ msgstr "Collega «{name}» a {brand}"
 msgid "Connect {0}"
 msgstr "Collega {0}"
 
-#: src/pages/OAuthAuthorizePage.tsx:363
+#: src/pages/OAuthAuthorizePage.tsx:360
 msgid "Connect {name} to {brand}"
 msgstr "Collega {name} a {brand}"
 
@@ -7419,7 +7439,7 @@ msgctxt "status"
 msgid "Connected"
 msgstr "Collegato"
 
-#: src/components/settings/WorkspaceMembers.tsx:329
+#: src/components/settings/WorkspaceMembers.tsx:335
 msgid "Connected applications"
 msgstr "Applicazioni collegate"
 
@@ -7447,7 +7467,7 @@ msgstr "Ha collegato Zapier come integrazione <0>{target}</0>"
 #~ msgid "Connected Zapier with the API key <0>{target}</0>"
 #~ msgstr "Ha collegato Zapier con l'API Key <0>{target}</0>"
 
-#: src/pages/OAuthAuthorizePage.tsx:138
+#: src/pages/OAuthAuthorizePage.tsx:135
 msgid "Connected. Returning you to {name}…"
 msgstr "Collegato. Ritorno a {name}…"
 
@@ -7613,7 +7633,7 @@ msgstr "Proprietà contatto"
 msgid "Contact re-subscribed"
 msgstr "Contatto iscritto di nuovo"
 
-#: src/services/api/permissions.ts:138
+#: src/services/api/permissions.ts:170
 msgid "Contact records and their fields, contact timelines, and custom events recorded against contacts."
 msgstr "I record dei contatti e i loro campi, le cronologie dei contatti e gli eventi personalizzati registrati sui contatti."
 
@@ -7769,6 +7789,7 @@ msgstr "contiene"
 #: src/components/templates/TemplateSettingsAside.tsx:140
 #: src/components/templates/TemplateTranslationsTab.tsx:424
 #: src/layouts/app-shell/menuItems.ts:243
+#: src/services/api/permissions.ts:78
 msgid "Content"
 msgstr "Contenuto"
 
@@ -7833,6 +7854,7 @@ msgstr "Precisione delle coordinate"
 #: src/components/settings/MCPSettings.tsx:342
 #: src/components/settings/MCPSettings.tsx:434
 #: src/components/settings/MCPSettings.tsx:440
+#: src/components/settings/WorkspaceMembers.tsx:793
 msgid "Copied"
 msgstr "Copiato"
 
@@ -7849,6 +7871,7 @@ msgstr "Copiato negli appunti"
 #: src/components/settings/MCPSettings.tsx:344
 #: src/components/settings/SignupProtectionSettings.tsx:256
 #: src/components/settings/WebhookDetail.tsx:382
+#: src/components/settings/WorkspaceMembers.tsx:793
 #: src/components/settings/ZapierSettings.tsx:193
 #: src/components/settings/ZapierSettings.tsx:262
 #: src/components/setup/SsoPanel.tsx:116
@@ -8020,7 +8043,7 @@ msgstr "Impossibile caricare questo report"
 msgid "Could not read the licence state"
 msgstr "Impossibile leggere lo stato della licenza"
 
-#: src/pages/OAuthAuthorizePage.tsx:292
+#: src/pages/OAuthAuthorizePage.tsx:289
 msgid "Couldn't cancel the request. Try again."
 msgstr "Impossibile annullare la richiesta. Riprova."
 
@@ -8028,11 +8051,11 @@ msgstr "Impossibile annullare la richiesta. Riprova."
 msgid "Couldn't check where this template is used"
 msgstr "Impossibile verificare dove viene usato questo modello"
 
-#: src/pages/OAuthAuthorizePage.tsx:469
+#: src/pages/OAuthAuthorizePage.tsx:466
 msgid "Couldn't connect. Try again in a moment."
 msgstr "Impossibile collegarsi. Riprova tra un momento."
 
-#: src/pages/OAuthAuthorizePage.tsx:598
+#: src/pages/OAuthAuthorizePage.tsx:594
 msgid "Couldn't create the key. Try again."
 msgstr "Impossibile creare la chiave. Riprova."
 
@@ -8103,7 +8126,7 @@ msgstr "Impossibile caricare i domini"
 msgid "Couldn't load the files"
 msgstr "Impossibile caricare i file"
 
-#: src/components/settings/WorkspaceMembers.tsx:539
+#: src/components/settings/WorkspaceMembers.tsx:575
 msgid "Couldn't load the members"
 msgstr "Impossibile caricare i membri"
 
@@ -8172,7 +8195,7 @@ msgstr "Impossibile caricare questa automazione"
 msgid "Couldn't load this broadcast"
 msgstr "Impossibile caricare questo broadcast"
 
-#: src/pages/OAuthAuthorizePage.tsx:209
+#: src/pages/OAuthAuthorizePage.tsx:206
 msgid "Couldn't load this connection request"
 msgstr "Impossibile caricare questa richiesta di connessione"
 
@@ -8219,31 +8242,31 @@ msgstr "conteggio"
 msgid "Count"
 msgstr "Conteggio"
 
-#: src/services/api/permissions.ts:147
+#: src/services/api/permissions.ts:179
 msgid "Count every contact in the workspace"
 msgstr "Conta ogni contatto del workspace"
 
-#: src/services/api/permissions.ts:483
+#: src/services/api/permissions.ts:515
 msgid "Count posts by status and by category"
 msgstr "Contare gli articoli per stato e per categoria"
 
-#: src/services/api/permissions.ts:384
+#: src/services/api/permissions.ts:416
 msgid "Count the broadcasts, transactional notifications, automations and lists using each template, among those the member may read"
 msgstr "Contare le campagne, le notifiche transazionali, le automazioni e le liste che usano ogni modello, tra quelle che il membro può leggere"
 
-#: src/services/api/permissions.ts:256
+#: src/services/api/permissions.ts:288
 msgid "Count the contacts an arbitrary, unsaved segment tree would match (also needs Contacts read)"
 msgstr "Conta i contatti che corrisponderebbero a un albero di segmento arbitrario e non salvato (richiede anche Lettura Contatti)"
 
-#: src/services/api/permissions.ts:583
+#: src/services/api/permissions.ts:615
 msgid "Count the contacts an audience would reach (lists and, for segments, segments read too)"
 msgstr "Contare i contatti che un pubblico raggiungerebbe (lettura delle liste e, per i segmenti, anche dei segmenti)"
 
-#: src/services/api/permissions.ts:171
+#: src/services/api/permissions.ts:203
 msgid "Count the contacts matching an arbitrary segment definition (also needs Segments read)"
 msgstr "Conta i contatti che corrispondono a una definizione di segmento arbitraria (richiede anche Lettura Segmenti)"
 
-#: src/services/api/permissions.ts:779
+#: src/services/api/permissions.ts:811
 msgid "Count the messages of the same filters, in total and by delivery and engagement status"
 msgstr "Contare i messaggi degli stessi filtri, in totale e per stato di consegna e di interazione"
 
@@ -8316,7 +8339,7 @@ msgstr "I conteggi possono includere click di scanner di sicurezza automatici e 
 msgid "Cover"
 msgstr "Cover"
 
-#: src/services/api/permissions.ts:458
+#: src/services/api/permissions.ts:490
 msgid "Covers more than templates: reusable blocks answer to the same switch, and editing a block edits every template that embeds it. Blocks are kept with the workspace's own settings, so their content also comes back from /api/workspaces.get and from /api/workspaces.list, which needs no permission at all — Templates read is not the only way to see block content. And /api/templates.compile only checks this grant for calls arriving over the API; when the workspace compiles a template for itself, nothing is checked."
 msgstr "Copre più dei soli template: i blocchi riutilizzabili rispondono allo stesso interruttore, e modificare un blocco modifica ogni template che lo incorpora. I blocchi sono conservati insieme alle impostazioni del workspace, quindi il loro contenuto viene restituito anche da /api/workspaces.get e da /api/workspaces.list, che non richiede alcun permesso — la lettura Template non è l'unico modo per vedere il contenuto dei blocchi. Inoltre /api/templates.compile controlla questa concessione solo per le chiamate che arrivano tramite API; quando il workspace compila un template per sé stesso, non viene controllato nulla."
 
@@ -8326,15 +8349,15 @@ msgstr "Copre più dei soli template: i blocchi riutilizzabili rispondono allo s
 msgid "Create"
 msgstr "Crea"
 
-#: src/services/api/permissions.ts:507
+#: src/services/api/permissions.ts:539
 msgid "Create a blog category"
 msgstr "Crea una categoria del blog"
 
-#: src/services/api/permissions.ts:607
+#: src/services/api/permissions.ts:639
 msgid "Create a broadcast"
 msgstr "Crea un broadcast"
 
-#: src/services/api/permissions.ts:207
+#: src/services/api/permissions.ts:239
 msgid "Create a contact or overwrite its fields"
 msgstr "Crea un contatto o sovrascrivi i suoi campi"
 
@@ -8342,8 +8365,8 @@ msgstr "Crea un contatto o sovrascrivi i suoi campi"
 msgid "Create a custom report"
 msgstr "Crea un report personalizzato"
 
-#: src/services/api/permissions.ts:446
-#: src/services/api/permissions.ts:550
+#: src/services/api/permissions.ts:478
+#: src/services/api/permissions.ts:582
 msgid "Create a folder in the workspace's storage (Templates or Blog write allows it)"
 msgstr "Crea una cartella nello storage del workspace (Scrittura Template o Blog lo consente)"
 
@@ -8352,12 +8375,12 @@ msgstr "Crea una cartella nello storage del workspace (Scrittura Template o Blog
 #~ msgid "Create a key for this agent"
 #~ msgstr "Crea una chiave per questo agente"
 
-#: src/pages/OAuthAuthorizePage.tsx:392
-#: src/pages/OAuthAuthorizePage.tsx:635
+#: src/pages/OAuthAuthorizePage.tsx:389
+#: src/pages/OAuthAuthorizePage.tsx:631
 msgid "Create a key for this assistant"
 msgstr "Crea una chiave per questo assistente"
 
-#: src/services/api/permissions.ts:343
+#: src/services/api/permissions.ts:375
 msgid "Create a list"
 msgstr "Crea una lista"
 
@@ -8365,27 +8388,27 @@ msgstr "Crea una lista"
 #~ msgid "Create a notification"
 #~ msgstr "Crea una notifica"
 
-#: src/services/api/permissions.ts:517
+#: src/services/api/permissions.ts:549
 msgid "Create a post"
 msgstr "Crea un post"
 
-#: src/services/api/permissions.ts:430
+#: src/services/api/permissions.ts:462
 msgid "Create a reusable template block"
 msgstr "Crea un blocco template riutilizzabile"
 
-#: src/services/api/permissions.ts:276
+#: src/services/api/permissions.ts:308
 msgid "Create a segment and start its first build"
 msgstr "Crea un segmento e avvia la sua prima compilazione"
 
-#: src/services/api/permissions.ts:917
+#: src/services/api/permissions.ts:949
 msgid "Create a subscription that POSTs the workspace's events to any URL"
 msgstr "Crea una subscription che invia in POST gli eventi del workspace a qualsiasi URL"
 
-#: src/services/api/permissions.ts:422
+#: src/services/api/permissions.ts:454
 msgid "Create a template"
 msgstr "Crea un template"
 
-#: src/services/api/permissions.ts:530
+#: src/services/api/permissions.ts:562
 msgid "Create a theme version"
 msgstr "Crea una versione del tema"
 
@@ -8393,7 +8416,7 @@ msgstr "Crea una versione del tema"
 #~ msgid "Create a transactional notification"
 #~ msgstr "Crea una notifica transazionale"
 
-#: src/services/api/permissions.ts:685
+#: src/services/api/permissions.ts:717
 msgid "Create a transactional notification (choosing its template also needs Templates read)"
 msgstr "Crea una notifica transazionale (sceglierne il template richiede anche la Lettura Template)"
 
@@ -8413,7 +8436,7 @@ msgstr "Crea una API Key per Claude Code in <0>Team e API Key</0>."
 msgid "Create an API key for Cursor in <0>Team & API keys</0>."
 msgstr "Crea una API Key per Cursor in <0>Team e API Key</0>."
 
-#: src/services/api/permissions.ts:746
+#: src/services/api/permissions.ts:778
 msgid "Create an automation, including webhook, email and list nodes"
 msgstr "Crea un'automazione, inclusi i nodi webhook, email e lista"
 
@@ -8429,8 +8452,9 @@ msgstr "Creare un tenant SES per questa integrazione?"
 #~ msgid "Create and manage your blog content"
 #~ msgstr "Crea e gestisci i contenuti del tuo blog"
 
-#: src/components/settings/WorkspaceMembers.tsx:665
-#: src/components/settings/WorkspaceMembers.tsx:689
+#: src/components/settings/WorkspaceMembers.tsx:709
+#: src/components/settings/WorkspaceMembers.tsx:712
+#: src/components/settings/WorkspaceMembers.tsx:732
 msgid "Create API Key"
 msgstr "Crea chiave API"
 
@@ -8458,8 +8482,8 @@ msgstr "Crea primo tema"
 msgid "Create key"
 msgstr "Crea chiave"
 
-#: src/pages/OAuthAuthorizePage.tsx:619
-#: src/pages/OAuthAuthorizePage.tsx:760
+#: src/pages/OAuthAuthorizePage.tsx:615
+#: src/pages/OAuthAuthorizePage.tsx:748
 msgid "Create key and connect"
 msgstr "Crea la chiave e collega"
 
@@ -8517,7 +8541,7 @@ msgstr "Crea notifica"
 msgid "Create Notification"
 msgstr "Crea notifica"
 
-#: src/pages/OAuthAuthorizePage.tsx:506
+#: src/pages/OAuthAuthorizePage.tsx:503
 msgid "Create one in Settings › Team & API keys. Give {name} a key of its own, with only the permissions it needs. {brand} never shows this key to {name}."
 msgstr "Creane una in Impostazioni › Team e API Key. Dai a {name} una chiave tutta sua, con solo i permessi che servono. {brand} non mostra mai questa chiave a {name}."
 
@@ -8525,7 +8549,7 @@ msgstr "Creane una in Impostazioni › Team e API Key. Dai a {name} una chiave t
 #~ msgid "Create one in Settings › Team & API keys. Give {name} a key of its own, with only the permissions it needs. Notifuse never shows this key to {name}."
 #~ msgstr "Creane una in Impostazioni › Team e API Key. Dai a {name} una chiave tutta sua, con solo i permessi che servono. Notifuse non mostra mai questa chiave a {name}."
 
-#: src/pages/OAuthAuthorizePage.tsx:507
+#: src/pages/OAuthAuthorizePage.tsx:504
 msgid "Create one in Settings › Team & API keys. The application gets this key's workspace and access. Give it a key of its own."
 msgstr "Creane una in Impostazioni › Team e API Key. L'applicazione ottiene il workspace e l'accesso di questa chiave. Dalle una chiave tutta sua."
 
@@ -8634,7 +8658,7 @@ msgstr "Crea il tuo primo template per iniziare"
 #: src/components/logs/OutgoingWebhooksTab.tsx:408
 #: src/components/settings/DomainsSettings.tsx:354
 #: src/components/settings/WebhookDetail.tsx:505
-#: src/components/settings/WorkspaceMembers.tsx:321
+#: src/components/settings/WorkspaceMembers.tsx:327
 #: src/components/transactional/TransactionalDetail.tsx:431
 #: src/mobile/contacts/MobileContactSheet.tsx:158
 #: src/mobile/logs/MobileMessageDetail.tsx:112
@@ -8825,6 +8849,7 @@ msgstr "personalizzato"
 #: src/components/email_builder/panels/TextVersionPanel.tsx:168
 #: src/components/email_builder/panels/TextVersionPanel.tsx:326
 #: src/components/email_builder/ui/fields/BackgroundFields.tsx:322
+#: src/components/settings/AccessEditor.tsx:107
 #: src/components/templates/TemplatePreviewDrawer.tsx:235
 #: src/components/web_analytics/filters/TestFilterPanel.tsx:116
 #: src/components/web_analytics/lib/filterCatalog.ts:36
@@ -8892,9 +8917,13 @@ msgstr "Dimensione dello sfondo personalizzata"
 msgid "Custom branding"
 msgstr "Marchio personalizzato"
 
+#: src/components/license/LicenceGateNotice.tsx:46
+msgid "Custom branding needs an {tier} licence."
+msgstr "Il marchio personalizzato richiede una licenza {tier}."
+
 #: src/components/license/LicenceGateNotice.tsx:59
-msgid "Custom branding requires a Notifuse {tier} licence."
-msgstr "Il marchio personalizzato richiede una licenza Notifuse {tier}."
+#~ msgid "Custom branding requires a Notifuse {tier} licence."
+#~ msgstr "Il marchio personalizzato richiede una licenza Notifuse {tier}."
 
 #: src/components/email_builder/blocks/MjStyleBlock.tsx:185
 msgctxt "email block"
@@ -9032,7 +9061,7 @@ msgstr "Font personalizzato"
 msgid "Custom header"
 msgstr "Header personalizzato"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:511
+#: src/components/settings/SystemSettingsDrawer.tsx:510
 msgid "Custom hostname used in SMTP EHLO/HELO command. Leave empty to use default."
 msgstr "Hostname personalizzato usato nel comando SMTP EHLO/HELO. Lascia vuoto per usare quello predefinito."
 
@@ -9116,9 +9145,13 @@ msgstr "Permessi personalizzati"
 msgid "Custom permissions (RBAC)"
 msgstr "Permessi personalizzati (RBAC)"
 
+#: src/components/license/LicenceGateNotice.tsx:40
+msgid "Custom permissions need a {tier} licence."
+msgstr "I permessi personalizzati richiedono una licenza {tier}."
+
 #: src/components/license/LicenceGateNotice.tsx:53
-msgid "Custom permissions require a Notifuse {tier} licence."
-msgstr "I permessi personalizzati richiedono una licenza Notifuse {tier}."
+#~ msgid "Custom permissions require a Notifuse {tier} licence."
+#~ msgstr "I permessi personalizzati richiedono una licenza Notifuse {tier}."
 
 #: src/components/logs/periodLabels.ts:16
 #: src/components/web_analytics/usePeriodLabels.ts:26
@@ -9235,9 +9268,13 @@ msgstr "Conservazione dei dati"
 msgid "Data retention defaults saved"
 msgstr "Valori predefiniti di conservazione salvati"
 
+#: src/components/license/LicenceGateNotice.tsx:45
+msgid "Data retention policies need an {tier} licence."
+msgstr "Le regole di conservazione dei dati richiedono una licenza {tier}."
+
 #: src/components/license/LicenceGateNotice.tsx:58
-msgid "Data retention policies require a Notifuse {tier} licence."
-msgstr "Le regole di conservazione dei dati richiedono una licenza Notifuse {tier}."
+#~ msgid "Data retention policies require a Notifuse {tier} licence."
+#~ msgstr "Le regole di conservazione dei dati richiedono una licenza Notifuse {tier}."
 
 #: src/components/settings/data_retention/RetentionPreviewModal.tsx:58
 msgid "Data retention policy saved"
@@ -9371,7 +9408,7 @@ msgstr "Marketing predefinito"
 msgid "Default periods for every workspace. A workspace that sets its own period keeps it. A default that deletes more waits 7 days, and the owners of the workspaces it reaches get an email."
 msgstr "Periodi predefiniti per ogni workspace. Un workspace che imposta il proprio periodo lo mantiene. Un valore predefinito che elimina di più attende 7 giorni, e i proprietari dei workspace interessati ricevono un'email."
 
-#: src/components/settings/SystemSettingsDrawer.tsx:792
+#: src/components/settings/SystemSettingsDrawer.tsx:791
 msgid "Default retention (days)"
 msgstr "Conservazione predefinita (giorni)"
 
@@ -9513,8 +9550,8 @@ msgstr "Il nodo Ritardo deve avere una durata maggiore di 0"
 #: src/components/settings/WebhookDetail.tsx:339
 #: src/components/settings/WebhookDetail.tsx:347
 #: src/components/settings/WebhookDetail.tsx:354
-#: src/components/settings/WorkspaceMembers.tsx:208
-#: src/components/settings/WorkspaceMembers.tsx:220
+#: src/components/settings/WorkspaceMembers.tsx:214
+#: src/components/settings/WorkspaceMembers.tsx:226
 #: src/components/transactional/TransactionalDetail.tsx:333
 #: src/components/transactional/TransactionalTable.tsx:306
 #: src/components/web_analytics/annotations/AnnotationTable.tsx:84
@@ -9549,68 +9586,68 @@ msgstr "Eliminare \"{name}\" dalla libreria?"
 #~ msgid "Delete {name}"
 #~ msgstr "Elimina {name}"
 
-#: src/services/api/permissions.ts:880
+#: src/services/api/permissions.ts:912
 msgid "Delete a backfill task"
 msgstr "Elimina un task di backfill"
 
-#: src/services/api/permissions.ts:635
+#: src/services/api/permissions.ts:667
 msgid "Delete a broadcast"
 msgstr "Elimina un broadcast"
 
-#: src/services/api/permissions.ts:515
+#: src/services/api/permissions.ts:547
 msgid "Delete a category"
 msgstr "Elimina una categoria"
 
-#: src/services/api/permissions.ts:454
-#: src/services/api/permissions.ts:558
+#: src/services/api/permissions.ts:486
+#: src/services/api/permissions.ts:590
 msgid "Delete a folder and its files from the workspace's storage (Templates or Blog write allows it)"
 msgstr "Elimina una cartella e i suoi file dallo storage del workspace (Scrittura Template o Blog lo consente)"
 
-#: src/services/api/permissions.ts:348
+#: src/services/api/permissions.ts:380
 msgid "Delete a list"
 msgstr "Elimina una lista"
 
-#: src/services/api/permissions.ts:519
+#: src/services/api/permissions.ts:551
 msgid "Delete a post"
 msgstr "Elimina un post"
 
-#: src/services/api/permissions.ts:438
+#: src/services/api/permissions.ts:470
 msgid "Delete a reusable template block"
 msgstr "Elimina un blocco template riutilizzabile"
 
-#: src/services/api/permissions.ts:284
+#: src/services/api/permissions.ts:316
 msgid "Delete a segment"
 msgstr "Elimina un segmento"
 
-#: src/services/api/permissions.ts:300
+#: src/services/api/permissions.ts:332
 msgid "Delete a segment build/recompute task"
 msgstr "Elimina un task di compilazione/ricalcolo di un segmento"
 
-#: src/services/api/permissions.ts:661
+#: src/services/api/permissions.ts:693
 msgid "Delete a send task"
 msgstr "Elimina un task di invio"
 
-#: src/services/api/permissions.ts:925
+#: src/services/api/permissions.ts:957
 msgid "Delete a subscription"
 msgstr "Elimina una subscription"
 
-#: src/services/api/permissions.ts:427
+#: src/services/api/permissions.ts:459
 msgid "Delete a template"
 msgstr "Elimina un template"
 
-#: src/services/api/permissions.ts:693
+#: src/services/api/permissions.ts:725
 msgid "Delete a transactional notification"
 msgstr "Elimina una notifica transazionale"
 
-#: src/services/api/permissions.ts:864
+#: src/services/api/permissions.ts:896
 msgid "Delete an annotation"
 msgstr "Elimina un'annotazione"
 
-#: src/services/api/permissions.ts:754
+#: src/services/api/permissions.ts:786
 msgid "Delete an automation and exit every contact currently in it"
 msgstr "Elimina un'automazione e fa uscire ogni contatto attualmente al suo interno"
 
-#: src/services/api/permissions.ts:1041
+#: src/services/api/permissions.ts:1073
 msgid "Delete an integration sync task"
 msgstr "Elimina un task di sincronizzazione di un'integrazione"
 
@@ -9697,8 +9734,8 @@ msgstr "Elimina edge"
 msgid "Delete file (Read-only mode)"
 msgstr "Elimina file (modalità sola lettura)"
 
-#: src/services/api/permissions.ts:450
-#: src/services/api/permissions.ts:554
+#: src/services/api/permissions.ts:482
+#: src/services/api/permissions.ts:586
 msgid "Delete files from the workspace's storage (Templates or Blog write allows it)"
 msgstr "Elimina file dallo storage del workspace (Scrittura Template o Blog lo consente)"
 
@@ -9720,12 +9757,12 @@ msgstr "Elimina cartella (modalità sola lettura)"
 msgid "Delete header"
 msgstr "Elimina header"
 
-#: src/components/settings/WorkspaceMembers.tsx:218
-#: src/components/settings/WorkspaceMembers.tsx:232
+#: src/components/settings/WorkspaceMembers.tsx:224
+#: src/components/settings/WorkspaceMembers.tsx:238
 msgid "Delete invitation"
 msgstr "Elimina invito"
 
-#: src/components/settings/WorkspaceMembers.tsx:237
+#: src/components/settings/WorkspaceMembers.tsx:243
 msgid "Delete key"
 msgstr "Elimina chiave"
 
@@ -9796,7 +9833,7 @@ msgstr "Eliminare la chiave di {domain}?"
 msgid "Delete the notification?"
 msgstr "Eliminare la notifica?"
 
-#: src/components/settings/WorkspaceMembers.tsx:203
+#: src/components/settings/WorkspaceMembers.tsx:209
 msgid "Delete this API key?"
 msgstr "Eliminare questa API Key?"
 
@@ -9959,7 +9996,7 @@ msgstr "Ha eliminato il webhook <0>{target}</0>"
 msgid "Deleted the workspace <0>{target}</0>"
 msgstr "Ha eliminato il workspace <0>{target}</0>"
 
-#: src/components/settings/WorkspaceMembers.tsx:565
+#: src/components/settings/WorkspaceMembers.tsx:601
 msgid "Deleting a key also ends the assistant connections made with it."
 msgstr "Eliminare una chiave chiude anche le connessioni degli assistenti fatte con essa."
 
@@ -9967,7 +10004,7 @@ msgstr "Eliminare una chiave chiude anche le connessioni degli assistenti fatte 
 msgid "Deleting revokes the API key this connection minted, so any Zap still using it stops working. This action cannot be undone."
 msgstr "L'eliminazione revoca la API Key creata da questa connessione, quindi ogni Zap che la usa ancora smette di funzionare. Questa azione non può essere annullata."
 
-#: src/pages/OAuthAuthorizePage.tsx:345
+#: src/pages/OAuthAuthorizePage.tsx:342
 msgid "Deleting the key in {brand} ends this connection. An owner can also revoke it in Settings › AI › MCP."
 msgstr "Eliminare la chiave in {brand} chiude questa connessione. Un proprietario può anche revocarla in Impostazioni › IA › MCP."
 
@@ -10645,7 +10682,7 @@ msgstr "Durata"
 msgid "Duration (ms)"
 msgstr "Durata (ms)"
 
-#: src/services/api/permissions.ts:243
+#: src/services/api/permissions.ts:275
 msgid "Dynamic segment definitions, their compiled queries, and the background tasks that build them."
 msgstr "Le definizioni dei segmenti dinamici, le loro query compilate e i task in background che li costruiscono."
 
@@ -10872,11 +10909,11 @@ msgstr "Modifica integrazione {name}"
 msgid "Edit {providerName} integration"
 msgstr "Modifica integrazione {providerName}"
 
-#: src/services/api/permissions.ts:611
+#: src/services/api/permissions.ts:643
 msgid "Edit a broadcast, including its audience and templates"
 msgstr "Modifica un broadcast, incluso il suo pubblico e i suoi template"
 
-#: src/services/api/permissions.ts:534
+#: src/services/api/permissions.ts:566
 msgid "Edit a theme version, including its scripts.js"
 msgstr "Modifica una versione del tema, incluso il suo scripts.js"
 
@@ -10884,7 +10921,7 @@ msgstr "Modifica una versione del tema, incluso il suo scripts.js"
 #~ msgid "Edit a transactional notification"
 #~ msgstr "Modifica una notifica transazionale"
 
-#: src/services/api/permissions.ts:689
+#: src/services/api/permissions.ts:721
 msgid "Edit a transactional notification (an edit that sends its channels, which the console does unless an integration manages the notification, also needs Templates read)"
 msgstr "Modifica una notifica transazionale (una modifica che invia i suoi canali, come fa la console a meno che un'integrazione gestisca la notifica, richiede anche la Lettura Template)"
 
@@ -10896,15 +10933,15 @@ msgstr "Modifica testo alternativo"
 msgid "Edit annotation"
 msgstr "Modifica annotazione"
 
-#: src/services/api/permissions.ts:860
+#: src/services/api/permissions.ts:892
 msgid "Edit any annotation"
 msgstr "Modifica qualsiasi annotazione"
 
-#: src/services/api/permissions.ts:750
+#: src/services/api/permissions.ts:782
 msgid "Edit any automation's nodes, including where its webhook nodes post"
 msgstr "Modifica i nodi di qualsiasi automazione, incluso dove i suoi nodi webhook inviano i dati"
 
-#: src/services/api/permissions.ts:518
+#: src/services/api/permissions.ts:550
 msgid "Edit any post"
 msgstr "Modifica qualsiasi post"
 
@@ -10992,12 +11029,12 @@ msgstr "Modifica notifica"
 msgid "Edit Notification"
 msgstr "Modifica notifica"
 
-#: src/components/settings/WorkspaceMembers.tsx:235
+#: src/components/settings/WorkspaceMembers.tsx:241
 msgid "Edit permissions"
 msgstr "Modifica permessi"
 
-#. placeholder {0}: member?.email
-#: src/components/settings/EditPermissionsDrawer.tsx:120
+#. placeholder {0}: member.email
+#: src/components/settings/EditPermissionsDrawer.tsx:106
 msgid "Edit Permissions for {0}"
 msgstr "Modifica permessi per {0}"
 
@@ -11135,7 +11172,7 @@ msgstr "Modalità editor"
 msgid "EHLO hostname"
 msgstr "Hostname EHLO"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:509
+#: src/components/settings/SystemSettingsDrawer.tsx:508
 msgid "EHLO Hostname"
 msgstr "Hostname EHLO"
 
@@ -11185,7 +11222,7 @@ msgstr "Email"
 #~ msgid "Email (Required)"
 #~ msgstr "Email (richiesta)"
 
-#: src/components/settings/WorkspaceMembers.tsx:635
+#: src/components/settings/WorkspaceMembers.tsx:678
 msgid "Email address"
 msgstr "Indirizzo email"
 
@@ -11440,7 +11477,7 @@ msgstr "Template email"
 msgid "Email template updated"
 msgstr "Template email aggiornato"
 
-#: src/services/api/permissions.ts:371
+#: src/services/api/permissions.ts:403
 msgid "Email templates in every language, and the reusable template blocks stored on the workspace."
 msgstr "I template email in ogni lingua e i blocchi template riutilizzabili memorizzati nel workspace."
 
@@ -11614,7 +11651,7 @@ msgstr "Abilita sottotitoli per impostazione predefinita"
 msgid "Enable it to see which rules would override it."
 msgstr "Abilitala per vedere quali regole prevarrebbero su di essa."
 
-#: src/services/api/permissions.ts:929
+#: src/services/api/permissions.ts:961
 msgid "Enable or disable a subscription"
 msgstr "Abilita o disabilita una subscription"
 
@@ -11646,7 +11683,7 @@ msgstr "Attivare questa regola?"
 msgid "Enable this translation to edit it."
 msgstr "Attiva questa traduzione per modificarla."
 
-#: src/components/settings/SystemSettingsDrawer.tsx:432
+#: src/components/settings/SystemSettingsDrawer.tsx:431
 msgid "Enable TLS encryption for SMTP connection"
 msgstr "Abilita crittografia TLS per connessione SMTP"
 
@@ -11670,8 +11707,8 @@ msgstr "Abilita webhook"
 #: src/components/settings/AppsSettings.tsx:180
 #: src/components/settings/BlogSettings.tsx:241
 #: src/components/settings/integrations/providerDetails.ts:54
-#: src/components/settings/SystemSettingsDrawer.tsx:536
-#: src/components/settings/SystemSettingsDrawer.tsx:621
+#: src/components/settings/SystemSettingsDrawer.tsx:535
+#: src/components/settings/SystemSettingsDrawer.tsx:620
 #: src/components/settings/WebAnalyticsSettings.tsx:216
 #: src/components/web_analytics/filters/FilterFormDrawer.tsx:219
 msgid "Enabled"
@@ -11698,7 +11735,13 @@ msgstr "Endpoint"
 msgid "Endpoint URL"
 msgstr "URL endpoint"
 
-#: src/components/settings/PermissionsMatrix.tsx:217
+#. placeholder {0}: record.label
+#: src/components/settings/PermissionsMatrix.tsx:173
+#: src/components/settings/PermissionsMatrix.tsx:205
+#~ msgid "Endpoints gated by {0}"
+#~ msgstr ""
+
+#: src/components/settings/PermissionsMatrix.tsx:319
 msgid "Endpoints gated by {label}"
 msgstr "Endpoint protetti da {label}"
 
@@ -11844,7 +11887,7 @@ msgid "Enter duration"
 msgstr "Inserisci durata"
 
 #: src/components/contacts/ContactUpsertDrawer.tsx:542
-#: src/components/settings/WorkspaceMembers.tsx:640
+#: src/components/settings/WorkspaceMembers.tsx:684
 msgid "Enter email address"
 msgstr "Inserisci indirizzo email"
 
@@ -12043,11 +12086,11 @@ msgstr "Tipo di ingresso"
 #~ msgid "Entry:"
 #~ msgstr "Ingresso:"
 
-#: src/services/api/permissions.ts:329
+#: src/services/api/permissions.ts:361
 msgid "Enumerate every subscriber address on a list (also needs Contacts read)"
 msgstr "Elenca ogni indirizzo iscritto a una lista (richiede anche Lettura Contatti)"
 
-#: src/services/api/permissions.ts:179
+#: src/services/api/permissions.ts:211
 msgid "Enumerate every subscriber address on a list (also needs Lists read)"
 msgstr "Elenca ogni indirizzo iscritto a una lista (richiede anche Lettura Liste)"
 
@@ -12274,8 +12317,8 @@ msgid "Every imported contact is added to these lists."
 msgstr "Ogni contatto importato viene aggiunto a queste liste."
 
 #: src/components/license/LicenceGateNotice.tsx:66
-msgid "Every member keeps the access they have, and any member can still be given full access. Only a narrower grant needs a licence."
-msgstr "Ogni membro mantiene l'accesso che ha, e a qualsiasi membro puoi ancora dare l'accesso completo. Solo una concessione più ristretta richiede una licenza."
+#~ msgid "Every member keeps the access they have, and any member can still be given full access. Only a narrower grant needs a licence."
+#~ msgstr "Ogni membro mantiene l'accesso che ha, e a qualsiasi membro puoi ancora dare l'accesso completo. Solo una concessione più ristretta richiede una licenza."
 
 #. placeholder {0}: context.minSessions
 #: src/components/web_analytics/explore/ExploreTable.tsx:233
@@ -12298,8 +12341,12 @@ msgstr "Ogni volta"
 #~ msgstr "Tutti i workspace più gli eventi a livello di deployment: accessi, licenza, impostazioni di sistema. Visibile solo agli utenti root."
 
 #: src/components/license/LicenceGateNotice.tsx:68
-msgid "Everyone signs in with a login code in the meantime; nobody is locked out."
-msgstr "Nel frattempo tutti accedono con un codice di accesso, quindi nessuno resta escluso."
+#~ msgid "Everyone signs in with a login code in the meantime; nobody is locked out."
+#~ msgstr "Nel frattempo tutti accedono con un codice di accesso, quindi nessuno resta escluso."
+
+#: src/components/license/LicenceGateNotice.tsx:53
+msgid "Everyone signs in with a login code meanwhile."
+msgstr "Nel frattempo tutti accedono con un codice di accesso."
 
 #: src/pages/LogsPage.tsx:60
 msgid "Everything sent, received and changed in this workspace"
@@ -12336,6 +12383,10 @@ msgstr "Valore esatto"
 #: src/components/segment/segmentLabels.ts:308
 msgid "exactly"
 msgstr "esattamente"
+
+#: src/components/settings/PermissionDetailsPanel.test.tsx:64
+#~ msgid "Example scope."
+#~ msgstr ""
 
 #: src/components/blog/PostDrawer.tsx:955
 msgid "Excerpt"
@@ -12485,7 +12536,7 @@ msgstr "Esporta HTML"
 msgid "Export MJML"
 msgstr "Esporta MJML"
 
-#: src/services/api/permissions.ts:954
+#: src/services/api/permissions.ts:986
 msgid "Export the audit log as CSV or NDJSON"
 msgstr "Esportare il registro di audit in CSV o NDJSON"
 
@@ -12667,6 +12718,10 @@ msgstr "Impossibile completare la configurazione"
 msgid "Failed to connect Zapier"
 msgstr "Impossibile collegare Zapier"
 
+#: src/components/settings/WorkspaceMembers.tsx:445
+msgid "Failed to copy API token"
+msgstr "Impossibile copiare il token API"
+
 #: src/components/automations/AutomationEditor.tsx:429
 #: src/components/common/CodeSnippet.tsx:35
 #: src/components/file_manager/FileExplorer.tsx:317
@@ -12683,7 +12738,7 @@ msgstr "Impossibile collegare Zapier"
 msgid "Failed to copy to clipboard"
 msgstr "Impossibile copiare negli appunti"
 
-#: src/components/settings/WorkspaceMembers.tsx:411
+#: src/components/settings/WorkspaceMembers.tsx:429
 msgid "Failed to create API key"
 msgstr "Impossibile creare la chiave API"
 
@@ -12765,7 +12820,7 @@ msgstr "Impossibile eliminare la cartella: "
 msgid "Failed to delete integration"
 msgstr "Impossibile eliminare l'integrazione"
 
-#: src/components/settings/WorkspaceMembers.tsx:462
+#: src/components/settings/WorkspaceMembers.tsx:498
 msgid "Failed to delete invitation"
 msgstr "Impossibile eliminare l'invito"
 
@@ -12876,7 +12931,7 @@ msgstr "Impossibile importare il template. Controlla il formato del file."
 msgid "Failed to install the licence key"
 msgstr "Impossibile installare la chiave di licenza"
 
-#: src/components/settings/WorkspaceMembers.tsx:381
+#: src/components/settings/WorkspaceMembers.tsx:393
 msgid "Failed to invite member"
 msgstr "Impossibile invitare il membro"
 
@@ -12956,7 +13011,7 @@ msgstr "Impossibile registrare i webhook"
 msgid "Failed to remove custom field label"
 msgstr "Impossibile rimuovere l'etichetta del campo personalizzato"
 
-#: src/components/settings/WorkspaceMembers.tsx:443
+#: src/components/settings/WorkspaceMembers.tsx:479
 msgid "Failed to remove member"
 msgstr "Impossibile rimuovere il membro"
 
@@ -12968,7 +13023,7 @@ msgstr "Impossibile rinominare il blocco"
 msgid "Failed to render preview"
 msgstr "Impossibile renderizzare l'anteprima"
 
-#: src/components/settings/WorkspaceMembers.tsx:495
+#: src/components/settings/WorkspaceMembers.tsx:531
 msgid "Failed to resend invitation"
 msgstr "Impossibile inviare nuovamente l'invito"
 
@@ -13167,7 +13222,7 @@ msgstr "Impossibile aggiornare le impostazioni del file manager"
 msgid "Failed to update notification: {0}"
 msgstr "Impossibile aggiornare la notifica: {0}"
 
-#: src/components/settings/EditPermissionsDrawer.tsx:109
+#: src/components/settings/EditPermissionsDrawer.tsx:99
 msgid "Failed to update permissions"
 msgstr "Impossibile aggiornare i permessi"
 
@@ -13245,7 +13300,7 @@ msgstr "Immagine in evidenza"
 #~ msgid "Featured Image URL"
 #~ msgstr "URL Immagine in Evidenza"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:763
+#: src/components/settings/SystemSettingsDrawer.tsx:762
 msgid "Features"
 msgstr "Funzionalità"
 
@@ -13473,7 +13528,7 @@ msgstr "Trova questo in Google Cloud Console > APIs & Services > Credentials"
 msgid "Finer precision needs Region or City on"
 msgstr "Una precisione maggiore richiede regione o città"
 
-#: src/pages/OAuthAuthorizePage.tsx:149
+#: src/pages/OAuthAuthorizePage.tsx:146
 msgid "Finish connecting in the browser you started in"
 msgstr "Completa la connessione nel browser in cui l'hai iniziata"
 
@@ -13481,11 +13536,11 @@ msgstr "Completa la connessione nel browser in cui l'hai iniziata"
 msgid "Finished journeys older than this are deleted. Contacts are never enrolled twice in a one-time automation."
 msgstr "I percorsi conclusi più vecchi di questo periodo vengono eliminati. Un contatto non viene mai iscritto due volte a un'automazione a esecuzione singola."
 
-#: src/services/api/permissions.ts:651
+#: src/services/api/permissions.ts:683
 msgid "Fire a test data-feed request for a named recipient"
 msgstr "Invia una richiesta di test del data feed per un destinatario specificato"
 
-#: src/services/api/permissions.ts:933
+#: src/services/api/permissions.ts:965
 msgid "Fire a test delivery at the subscription's URL — write, not read, because it makes the server call out"
 msgstr "Invia una consegna di prova all'URL della subscription — scrittura, non lettura, perché costringe il server a effettuare una chiamata in uscita"
 
@@ -13590,7 +13645,7 @@ msgstr "Fisso una volta salvato il template"
 #~ msgid "Flow Stats: {0}"
 #~ msgstr "Statistiche Flusso: {0}"
 
-#: src/components/settings/BrandingSettings.tsx:321
+#: src/components/settings/BrandingSettings.tsx:318
 msgid "Folded menu"
 msgstr "Menu ridotto"
 
@@ -13765,7 +13820,7 @@ msgstr "Per tutto il blog: il tema scrive questo tag robots su ogni pagina"
 msgid "for tracking (not available in templates)."
 msgstr "per il tracciamento (non disponibile nei template)."
 
-#: src/services/api/permissions.ts:288
+#: src/services/api/permissions.ts:320
 msgid "Force a full rebuild of a segment"
 msgstr "Forza una ricostruzione completa di un segmento"
 
@@ -13852,7 +13907,7 @@ msgstr "Da console.anthropic.com"
 msgid "From email"
 msgstr "Email del mittente"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:476
+#: src/components/settings/SystemSettingsDrawer.tsx:475
 msgid "From Email"
 msgstr "Email Mittente"
 
@@ -13872,7 +13927,7 @@ msgstr "Da Google AI Studio"
 msgid "From name"
 msgstr "Nome del mittente"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:492
+#: src/components/settings/SystemSettingsDrawer.tsx:491
 msgid "From Name"
 msgstr "Nome Mittente"
 
@@ -13905,6 +13960,7 @@ msgstr "Da domani"
 #~ msgid "From:"
 #~ msgstr "Da:"
 
+#: src/components/settings/AccessEditor.tsx:82
 #: src/components/settings/WorkspaceMembers.tsx:98
 msgid "Full access"
 msgstr "Accesso completo"
@@ -13912,6 +13968,10 @@ msgstr "Accesso completo"
 #: src/components/settings/WorkspaceMembers.tsx:146
 #~ msgid "Full Access"
 #~ msgstr "Accesso Completo"
+
+#: src/components/license/LicenceGateNotice.tsx:51
+msgid "Full access is always available."
+msgstr "L'accesso completo è sempre disponibile."
 
 #: src/components/updates/UpdateDrawer.tsx:92
 msgid "Full changelog"
@@ -14079,11 +14139,11 @@ msgstr "Geografia"
 msgid "Get started"
 msgstr "Per iniziare"
 
-#: src/pages/OAuthAuthorizePage.tsx:617
+#: src/pages/OAuthAuthorizePage.tsx:613
 msgid "Give {name} full access?"
 msgstr "Dare a {name} l'accesso completo?"
 
-#: src/components/settings/WorkspaceMembers.tsx:586
+#: src/components/settings/WorkspaceMembers.tsx:622
 msgid "Give each AI assistant its own key, so you can tell its actions apart and revoke it alone."
 msgstr "Dai a ogni assistente IA la sua chiave, così puoi distinguerne le azioni e revocarla da sola."
 
@@ -14128,16 +14188,16 @@ msgstr "Risposta del feed globale"
 #~ msgid "Global feed URL is required when enabled"
 #~ msgstr "L'URL del feed globale è richiesto quando abilitato"
 
-#: src/pages/OAuthAuthorizePage.tsx:153
+#: src/pages/OAuthAuthorizePage.tsx:150
 msgid "Go back to {name} and connect again from this browser."
 msgstr "Torna a {name} e collegati di nuovo da questo browser."
 
-#: src/pages/OAuthAuthorizePage.tsx:164
-#: src/pages/OAuthAuthorizePage.tsx:180
+#: src/pages/OAuthAuthorizePage.tsx:161
+#: src/pages/OAuthAuthorizePage.tsx:177
 msgid "Go back to {name} and connect again."
 msgstr "Torna a {name} e collegati di nuovo."
 
-#: src/pages/OAuthAuthorizePage.tsx:187
+#: src/pages/OAuthAuthorizePage.tsx:184
 msgid "Go back to your application and connect again."
 msgstr "Torna alla tua applicazione e collegati di nuovo."
 
@@ -14306,8 +14366,8 @@ msgid "gpt-6.1-sol, gpt-6-astra, gpt-6.1-terra, or the name your endpoint uses"
 msgstr "gpt-6.1-sol, gpt-6-astra, gpt-6.1-terra o il nome usato dal tuo endpoint"
 
 #: src/components/settings/PermissionScopePresets.tsx:44
-msgid "Grant all"
-msgstr "Concedi tutto"
+#~ msgid "Grant all"
+#~ msgstr "Concedi tutto"
 
 #: src/components/contacts/TrackingConsent.tsx:12
 #: src/components/contacts/trackingConsentOptions.ts:10
@@ -14534,7 +14594,7 @@ msgstr "Nascondi"
 msgid "Hide done steps"
 msgstr "Nascondi i passaggi completati"
 
-#: src/components/settings/BrandingSettings.tsx:261
+#: src/components/settings/BrandingSettings.tsx:258
 msgid "Hide help menu"
 msgstr "Nascondi il menu Aiuto"
 
@@ -14571,7 +14631,7 @@ msgstr "Le sessioni e gli obiettivi storici sono stati scritti con un diverso in
 msgid "History"
 msgstr "Cronologia"
 
-#: src/services/api/permissions.ts:992
+#: src/services/api/permissions.ts:1024
 msgid "Hold a streaming conversation with the workspace's configured LLM provider, spending its credits"
 msgstr "Intrattieni una conversazione in streaming con il provider LLM configurato nel workspace, consumandone i crediti"
 
@@ -15516,6 +15576,7 @@ msgstr "Integrazione aggiornata con successo"
 
 #: src/components/logs/labels.ts:12
 #: src/components/settings/integrations/IntegrationDrawer.tsx:27
+#: src/services/api/permissions.ts:87
 msgid "Integrations"
 msgstr "Integrazioni"
 
@@ -15528,7 +15589,7 @@ msgstr "Integrazioni"
 msgid "Invalid display condition"
 msgstr "Condizione di visualizzazione non valida"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:480
+#: src/components/settings/SystemSettingsDrawer.tsx:479
 msgid "Invalid email"
 msgstr "Email non valida"
 
@@ -15619,20 +15680,24 @@ msgstr "Formato URL non valido. Usa un URL valido o un'espressione Liquid come {
 msgid "Invalid YouTube URL"
 msgstr "URL YouTube non valido"
 
+#: src/components/settings/WorkspaceMembers.tsx:672
+msgid "Invitation"
+msgstr "Invito"
+
 #: src/pages/AcceptInvitationPage.tsx:89
 #: src/pages/AcceptInvitationPage.tsx:112
 msgid "Invitation accepted successfully! Welcome to the workspace."
 msgstr "Invito accettato con successo! Benvenuto nello spazio di lavoro."
 
-#: src/components/settings/WorkspaceMembers.tsx:458
+#: src/components/settings/WorkspaceMembers.tsx:494
 msgid "Invitation deleted successfully"
 msgstr "Invito eliminato con successo"
 
-#: src/components/settings/WorkspaceMembers.tsx:254
+#: src/components/settings/WorkspaceMembers.tsx:260
 msgid "Invitation expired"
 msgstr "Invito scaduto"
 
-#: src/components/settings/WorkspaceMembers.tsx:488
+#: src/components/settings/WorkspaceMembers.tsx:524
 msgid "Invitation resent to {email}"
 msgstr "Invito inviato nuovamente a {email}"
 
@@ -15640,19 +15705,20 @@ msgstr "Invito inviato nuovamente a {email}"
 #~ msgid "Invitation sent"
 #~ msgstr "Invito inviato"
 
-#: src/components/settings/WorkspaceMembers.tsx:258
+#: src/components/settings/WorkspaceMembers.tsx:264
 msgid "Invitation sent {sent}, {expires}"
 msgstr "Invito inviato {sent}, {expires}"
 
-#: src/components/settings/WorkspaceMembers.tsx:371
+#: src/components/settings/WorkspaceMembers.tsx:381
 msgid "Invitation sent to {inviteEmail}"
 msgstr "Invito inviato a {inviteEmail}"
 
-#: src/components/settings/WorkspaceMembers.tsx:531
+#: src/components/settings/WorkspaceMembers.tsx:567
 msgid "Invite"
 msgstr "Invita"
 
-#: src/components/settings/WorkspaceMembers.tsx:611
+#: src/components/settings/WorkspaceMembers.tsx:651
+#: src/components/settings/WorkspaceMembers.tsx:654
 msgid "Invite member"
 msgstr "Invita membro"
 
@@ -15782,7 +15848,7 @@ msgstr "isolato"
 msgid "isolation requested but not provisioned"
 msgstr "isolamento richiesto ma non provisionato"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:631
+#: src/components/settings/SystemSettingsDrawer.tsx:630
 #: src/components/setup/SsoPanel.tsx:66
 msgid "Issuer URL"
 msgstr "URL dell'issuer"
@@ -15803,11 +15869,11 @@ msgstr "Non ha ancora una vista mobile. Apri la console completa per usarla su q
 msgid "It is generated from the HTML at every send, so there is nothing to maintain. Its links are the links of the HTML, tracked the same way."
 msgstr "Viene generata dall'HTML a ogni invio, quindi non c'è nulla da mantenere. I suoi link sono quelli dell'HTML, tracciati allo stesso modo."
 
-#: src/pages/OAuthAuthorizePage.tsx:178
+#: src/pages/OAuthAuthorizePage.tsx:175
 msgid "It is more than 10 minutes old, or it was already used or cancelled. Nothing was shared with {name}."
 msgstr "Ha più di 10 minuti, oppure è già stata usata o annullata. Nulla è stato condiviso con {name}."
 
-#: src/pages/OAuthAuthorizePage.tsx:185
+#: src/pages/OAuthAuthorizePage.tsx:182
 msgid "It is more than 10 minutes old, or it was already used or cancelled. Nothing was shared with the application."
 msgstr "Ha più di 10 minuti, oppure è già stata usata o annullata. Nulla è stato condiviso con l'applicazione."
 
@@ -15909,7 +15975,7 @@ msgstr "Unisciti"
 #~ msgstr "iscritto"
 
 #: src/components/automations/describeTrigger.ts:48
-#: src/components/settings/WorkspaceMembers.tsx:290
+#: src/components/settings/WorkspaceMembers.tsx:296
 msgid "Joined"
 msgstr "Iscritto"
 
@@ -16056,7 +16122,7 @@ msgstr "Chiave copiata"
 msgid "Key figures"
 msgstr "Dati chiave"
 
-#: src/pages/OAuthAuthorizePage.tsx:710
+#: src/components/settings/ApiKeyForm.tsx:67
 msgid "Key name"
 msgstr "Nome della chiave"
 
@@ -16067,6 +16133,10 @@ msgstr "Chiave di {domain} eliminata"
 #: src/components/segment/input_json_path.tsx:88
 msgid "key or index"
 msgstr "chiave o indice"
+
+#: src/components/settings/WorkspaceMembers.tsx:740
+msgid "Key settings"
+msgstr "Impostazioni della chiave"
 
 #: src/components/seo/SeoCards.tsx:33
 #: src/components/settings/BlogSettings.tsx:464
@@ -16333,7 +16403,7 @@ msgstr "Lascia vuoto per un server che accetta email senza login"
 msgid "Leave empty for full container width"
 msgstr "Lascia vuoto per la larghezza completa del contenitore"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:681
+#: src/components/settings/SystemSettingsDrawer.tsx:680
 msgid "Leave empty to derive it from the API endpoint. Set it when the callback is reached through a proxy or a vanity domain."
 msgstr "Lascia vuoto per derivarla dall'API Endpoint. Impostala quando il callback passa da un proxy o da un dominio personalizzato."
 
@@ -16474,12 +16544,12 @@ msgid "Licence key installed"
 msgstr "Chiave di licenza installata"
 
 #: src/components/license/LicenceBlock.tsx:63
-msgid "Licence settings"
-msgstr "Impostazioni della licenza"
+#~ msgid "Licence settings"
+#~ msgstr "Impostazioni della licenza"
 
 #: src/components/license/LicenceBlock.tsx:55
-msgid "Licensed capability"
-msgstr "Funzionalità con licenza"
+#~ msgid "Licensed capability"
+#~ msgstr "Funzionalità con licenza"
 
 #. placeholder {0}: entitlements.org
 #: src/components/settings/LicenseSettings.tsx:159
@@ -16744,15 +16814,15 @@ msgstr "Lista {listName}, disiscritti inclusi"
 msgid "List at least one domain to enable web analytics"
 msgstr "Elenca almeno un dominio per abilitare le web analytics"
 
-#: src/services/api/permissions.ts:718
+#: src/services/api/permissions.ts:750
 msgid "List automations with their complete node graphs"
 msgstr "Elenca le automazioni con i loro grafi di nodi completi"
 
-#: src/services/api/permissions.ts:467
+#: src/services/api/permissions.ts:499
 msgid "List blog categories"
 msgstr "Elenca le categorie del blog"
 
-#: src/services/api/permissions.ts:475
+#: src/services/api/permissions.ts:507
 msgid "List blog posts, including unpublished drafts"
 msgstr "Elenca i post del blog, incluse le bozze non pubblicate"
 
@@ -16760,7 +16830,7 @@ msgstr "Elenca i post del blog, incluse le bozze non pubblicate"
 msgid "List Bounced"
 msgstr "Rimbalzo nella lista"
 
-#: src/services/api/permissions.ts:571
+#: src/services/api/permissions.ts:603
 msgid "List broadcasts with their audience and schedule"
 msgstr "Elenca i broadcast con il loro pubblico e la loro pianificazione"
 
@@ -16772,7 +16842,7 @@ msgstr "Reclamo nella lista"
 msgid "List Confirmed"
 msgstr "Confermato nella lista"
 
-#: src/services/api/permissions.ts:143
+#: src/services/api/permissions.ts:175
 msgid "List contacts with their full profile fields"
 msgstr "Elenca i contatti con tutti i campi del loro profilo"
 
@@ -16784,15 +16854,15 @@ msgstr "Lista creata"
 #~ msgid "List created successfully"
 #~ msgstr "Lista creata con successo"
 
-#: src/services/api/permissions.ts:167
+#: src/services/api/permissions.ts:199
 msgid "List custom events recorded against contacts"
 msgstr "Elenca gli eventi personalizzati registrati sui contatti"
 
-#: src/services/api/permissions.ts:313
+#: src/services/api/permissions.ts:345
 msgid "List every list and its settings, including double opt-in and template configuration"
 msgstr "Elenca ogni lista e le sue impostazioni, inclusi il double opt-in e la configurazione dei template"
 
-#: src/services/api/permissions.ts:333
+#: src/services/api/permissions.ts:365
 msgid "List everything one contact is subscribed to (also needs Contacts read)"
 msgstr "Elenca tutto ciò a cui è iscritto un singolo contatto (richiede anche Lettura Contatti)"
 
@@ -16821,11 +16891,11 @@ msgstr "Rimosso dalla lista"
 msgid "List Resubscribed"
 msgstr "Reiscritto alla lista"
 
-#: src/services/api/permissions.ts:248
+#: src/services/api/permissions.ts:280
 msgid "List segments with their full definition trees"
 msgstr "Elenca i segmenti con i loro alberi di definizione completi"
 
-#: src/services/api/permissions.ts:775
+#: src/services/api/permissions.ts:807
 msgid "List sent messages with their recipient address, delivery and engagement timestamps, and the data each was rendered with"
 msgstr "Elenca i messaggi inviati con l'indirizzo del destinatario, i timestamp di consegna e di interazione e i dati con cui ciascuno è stato renderizzato"
 
@@ -16855,44 +16925,44 @@ msgstr "Sottoscrizione lista"
 #~ msgid "List Subscriptions"
 #~ msgstr "Sottoscrizioni Liste"
 
-#: src/services/api/permissions.ts:893
+#: src/services/api/permissions.ts:925
 msgid "List subscriptions with their target URL, event types and filters"
 msgstr "Elenca le subscription con il loro URL di destinazione, i tipi di evento e i filtri"
 
-#: src/services/api/permissions.ts:376
+#: src/services/api/permissions.ts:408
 msgid "List templates with their full MJML bodies"
 msgstr "Elenca i template con i loro corpi MJML completi"
 
-#: src/services/api/permissions.ts:824
+#: src/services/api/permissions.ts:856
 msgid "List the annotations drawn on the analytics timeline"
 msgstr "Elenca le annotazioni tracciate sulla timeline delle analytics"
 
-#: src/services/api/permissions.ts:260
+#: src/services/api/permissions.ts:292
 msgid "List the email addresses currently in a segment (also needs Contacts read)"
 msgstr "Elenca gli indirizzi email attualmente presenti in un segmento (richiede anche Lettura Contatti)"
 
-#: src/services/api/permissions.ts:175
+#: src/services/api/permissions.ts:207
 msgid "List the email addresses inside a segment (also needs Segments read)"
 msgstr "Elenca gli indirizzi email all'interno di un segmento (richiede anche Lettura Segmenti)"
 
-#: src/services/api/permissions.ts:971
+#: src/services/api/permissions.ts:1003
 msgid "List the raw provider callbacks, including recipient addresses and provider diagnostics"
 msgstr "Elenca le callback grezze del provider, inclusi gli indirizzi dei destinatari e le diagnostiche del provider"
 
-#: src/services/api/permissions.ts:1009
+#: src/services/api/permissions.ts:1041
 msgid "List the whole team — members, owners, API keys and pending invitations; without it the answer is degraded to your own row rather than refused"
 msgstr "Elenca l'intero team — membri, proprietari, API key e inviti in sospeso; senza questo permesso la risposta viene ridotta alla tua sola riga anziché rifiutata"
 
-#: src/services/api/permissions.ts:400
-#: src/services/api/permissions.ts:499
+#: src/services/api/permissions.ts:432
+#: src/services/api/permissions.ts:531
 msgid "List the workspace's files (any Templates or Blog access allows it)"
 msgstr "Elenca i file del workspace (qualsiasi accesso a Template o Blog lo consente)"
 
-#: src/services/api/permissions.ts:392
+#: src/services/api/permissions.ts:424
 msgid "List the workspace's reusable template blocks"
 msgstr "Elenca i blocchi template riutilizzabili del workspace"
 
-#: src/services/api/permissions.ts:487
+#: src/services/api/permissions.ts:519
 msgid "List theme versions"
 msgstr "Elenca le versioni del tema"
 
@@ -16900,7 +16970,7 @@ msgstr "Elenca le versioni del tema"
 msgid "List to Check"
 msgstr "Lista da Controllare"
 
-#: src/services/api/permissions.ts:673
+#: src/services/api/permissions.ts:705
 msgid "List transactional notification definitions"
 msgstr "Elenca le definizioni delle notifiche transazionali"
 
@@ -16948,7 +17018,7 @@ msgstr "Liste e segmenti"
 #~ msgid "Lists refreshed"
 #~ msgstr "Liste aggiornate"
 
-#: src/services/api/permissions.ts:367
+#: src/services/api/permissions.ts:399
 msgid "Lists write also grants contact writing. Subscribing an address through `/api/lists.subscribe` creates or overwrites that contact's whole record, with every field the request carries and without needing Contacts write — so anyone holding only Lists write can still rewrite contact data. It can also subscribe someone to a list that is not public. Read is not confined to list settings either: through /api/contactLists.* it lists the addresses of a list's members, which is why those two endpoints additionally require Contacts read."
 msgstr "La scrittura Liste concede anche la scrittura dei contatti. Iscrivere un indirizzo tramite `/api/lists.subscribe` crea o sovrascrive l'intero record di quel contatto, con ogni campo trasportato dalla richiesta e senza bisogno della scrittura Contatti — quindi chi possiede solo la scrittura Liste può comunque riscrivere i dati dei contatti. Può inoltre iscrivere qualcuno a una lista che non è pubblica. Nemmeno la lettura si limita alle impostazioni delle liste: tramite /api/contactLists.* elenca gli indirizzi dei membri di una lista, ed è per questo che quei due endpoint richiedono in aggiunta la lettura Contatti."
 
@@ -17015,7 +17085,7 @@ msgstr "Carica altra attività"
 msgid "Load saved template"
 msgstr "Carica template salvato"
 
-#: src/services/api/permissions.ts:1029
+#: src/services/api/permissions.ts:1061
 msgid "Load the workspace record, which read or write both admit"
 msgstr "Carica il record del workspace, cosa che ammettono sia la lettura sia la scrittura"
 
@@ -17128,11 +17198,11 @@ msgstr "Esci"
 msgid "Logs"
 msgstr "Log"
 
-#: src/services/api/permissions.ts:151
+#: src/services/api/permissions.ts:183
 msgid "Look up a contact's complete record by email address"
 msgstr "Cerca il record completo di un contatto tramite indirizzo email"
 
-#: src/services/api/permissions.ts:155
+#: src/services/api/permissions.ts:187
 msgid "Look up a contact's complete record by your own external ID"
 msgstr "Cerca il record completo di un contatto tramite il tuo ID esterno"
 
@@ -17201,7 +17271,7 @@ msgstr "Mailgun (mxa.mailgun.org / mxb.mailgun.org)"
 msgid "Mailing list"
 msgstr "Lista di distribuzione"
 
-#: src/services/api/permissions.ts:308
+#: src/services/api/permissions.ts:340
 msgid "Mailing lists, their settings and statistics, and contact-to-list membership rows."
 msgstr "Le mailing list, le loro impostazioni e statistiche, e le righe di appartenenza dei contatti alle liste."
 
@@ -17221,7 +17291,7 @@ msgstr "Mailjet riscrive i link di disiscrizione, quindi può inviare solo email
 #~ msgid "Main logo for your blog. Recommended size: 200x50px or similar aspect ratio"
 #~ msgstr "Logo principale per il tuo blog. Dimensione consigliata: 200x50px o proporzioni simili"
 
-#: src/components/settings/BrandingSettings.tsx:275
+#: src/components/settings/BrandingSettings.tsx:272
 msgid "Main logo URL"
 msgstr "URL del logo principale"
 
@@ -17230,11 +17300,11 @@ msgstr "URL del logo principale"
 msgid "Main navigation"
 msgstr "Navigazione principale"
 
-#: src/services/api/permissions.ts:538
+#: src/services/api/permissions.ts:570
 msgid "Make a theme version live on the blog's public domain, replacing the current one"
 msgstr "Rendi attiva una versione del tema sul dominio pubblico del blog, sostituendo quella attuale"
 
-#: src/services/api/permissions.ts:758
+#: src/services/api/permissions.ts:790
 msgid "Make an automation live and install its database trigger, so contacts begin flowing through it"
 msgstr "Rendi attiva un'automazione e installa il suo trigger sul database, così i contatti iniziano a fluirvi attraverso"
 
@@ -17258,7 +17328,7 @@ msgstr "Fa sì che il wrapper si estenda su tutta la larghezza del viewport dell
 msgid "Manage"
 msgstr "Gestisci"
 
-#: src/components/settings/WorkspaceMembers.tsx:571
+#: src/components/settings/WorkspaceMembers.tsx:607
 msgid "Manage connections"
 msgstr "Gestisci le connessioni"
 
@@ -17364,7 +17434,7 @@ msgstr "Segnalato come spam: {name}"
 msgid "Marketing"
 msgstr "Marketing"
 
-#: src/services/api/permissions.ts:566
+#: src/services/api/permissions.ts:598
 msgid "Marketing campaigns: their drafts, A/B variations, data feeds, schedules and send lifecycle."
 msgstr "Le campagne marketing: le loro bozze, le variazioni A/B, i data feed, le pianificazioni e il ciclo di vita dell'invio."
 
@@ -17471,15 +17541,15 @@ msgstr "MCP"
 msgid "MCP is not available on the demo."
 msgstr "MCP non è disponibile nella demo."
 
-#: src/pages/OAuthAuthorizePage.tsx:199
+#: src/pages/OAuthAuthorizePage.tsx:196
 msgid "MCP is not available on this server"
 msgstr "MCP non è disponibile su questo server"
 
-#: src/pages/OAuthAuthorizePage.tsx:465
+#: src/pages/OAuthAuthorizePage.tsx:462
 msgid "MCP is switched off in this key's workspace. An owner can switch it on in Settings › AI › MCP."
 msgstr "MCP è disattivato nel workspace di questa chiave. Un proprietario può attivarlo in Impostazioni › IA › MCP."
 
-#: src/pages/OAuthAuthorizePage.tsx:590
+#: src/pages/OAuthAuthorizePage.tsx:586
 msgid "MCP is switched off in this workspace. Switch it on in Settings › AI › MCP, or pick another workspace."
 msgstr "MCP è disattivato in questo workspace. Attivalo in Impostazioni › IA › MCP, o scegli un altro workspace."
 
@@ -17487,7 +17557,7 @@ msgstr "MCP è disattivato in questo workspace. Attivalo in Impostazioni › IA 
 msgid "MCP is turned off on this instance. The administrator enables it with <0>MCP_ENABLED=true</0>."
 msgstr "MCP è disattivato su questa istanza. L'amministratore lo attiva con <0>MCP_ENABLED=true</0>."
 
-#: src/pages/OAuthAuthorizePage.tsx:700
+#: src/pages/OAuthAuthorizePage.tsx:696
 msgid "MCP off"
 msgstr "MCP disattivato"
 
@@ -17574,17 +17644,17 @@ msgid "Mediums"
 msgstr "Mezzi"
 
 #: src/components/logs/auditDisplay.ts:20
-#: src/components/settings/WorkspaceMembers.tsx:263
+#: src/components/settings/WorkspaceMembers.tsx:269
 #: src/layouts/app-shell/AccountMenu.tsx:84
 msgid "Member"
 msgstr "Membro"
 
-#: src/components/settings/WorkspaceMembers.tsx:439
+#: src/components/settings/WorkspaceMembers.tsx:475
 msgid "Member removed successfully"
 msgstr "Membro rimosso con successo"
 
 #: src/components/logs/labels.ts:10
-#: src/components/settings/WorkspaceMembers.tsx:522
+#: src/components/settings/WorkspaceMembers.tsx:558
 msgid "Members"
 msgstr "Membri"
 
@@ -17966,8 +18036,8 @@ msgstr "Pagine più viste"
 msgid "Moved block {blockId} to {newParentId}"
 msgstr "Blocco {blockId} spostato in {newParentId}"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:635
-#: src/components/settings/SystemSettingsDrawer.tsx:677
+#: src/components/settings/SystemSettingsDrawer.tsx:634
+#: src/components/settings/SystemSettingsDrawer.tsx:676
 #: src/components/setup/SsoPanel.tsx:70
 msgid "Must be a valid https URL"
 msgstr "Deve essere un URL https valido"
@@ -18022,7 +18092,7 @@ msgstr "N/D"
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:873
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:1011
 #: src/components/settings/WebhooksSettings.tsx:531
-#: src/components/settings/WorkspaceMembers.tsx:310
+#: src/components/settings/WorkspaceMembers.tsx:316
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:395
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:395
 #: src/components/web_analytics/filters/FilterFormDrawer.tsx:204
@@ -18215,7 +18285,7 @@ msgstr "Nuova cartella"
 msgid "New folder (Read-only mode)"
 msgstr "Nuova cartella (modalità sola lettura)"
 
-#: src/components/settings/WorkspaceMembers.tsx:579
+#: src/components/settings/WorkspaceMembers.tsx:615
 msgid "New key"
 msgstr "Nuova chiave"
 
@@ -18381,7 +18451,7 @@ msgstr "Prossimo passaggio"
 #: src/components/settings/integrations/EmailProviderCard.tsx:176
 #: src/components/settings/integrations/EmailRoles.tsx:35
 #: src/components/settings/integrations/providerDetails.ts:63
-#: src/components/settings/PermissionsMatrix.tsx:194
+#: src/components/settings/PermissionsMatrix.tsx:273
 #: src/components/settings/WebhookDetail.tsx:292
 #: src/components/settings/WebhookDetail.tsx:396
 #: src/components/web_analytics/filters/BackfillStatus.tsx:100
@@ -18430,7 +18500,7 @@ msgstr "Nessuna risposta è stata restituita. Riprova."
 msgid "No API key"
 msgstr "Nessuna API Key"
 
-#: src/components/settings/WorkspaceMembers.tsx:595
+#: src/components/settings/WorkspaceMembers.tsx:631
 msgid "No API keys yet. Create one to call the API or connect Zapier."
 msgstr "Ancora nessuna API Key. Creane una per chiamare l’API o collegare Zapier."
 
@@ -18831,7 +18901,7 @@ msgstr "Nessun provider email di marketing"
 msgid "No match"
 msgstr "Nessuna corrispondenza"
 
-#: src/components/settings/WorkspaceMembers.tsx:554
+#: src/components/settings/WorkspaceMembers.tsx:590
 msgid "No members found"
 msgstr "Nessun membro trovato"
 
@@ -19258,7 +19328,7 @@ msgstr "Ancora nessun webhook"
 msgid "No workspaces"
 msgstr "Nessuno spazio di lavoro"
 
-#: src/pages/OAuthAuthorizePage.tsx:637
+#: src/pages/OAuthAuthorizePage.tsx:633
 msgid "Nobody sees this key. It serves only this connection, and you can delete it later in Team & API keys."
 msgstr "Nessuno vede questa chiave. Serve solo a questa connessione, e puoi eliminarla più tardi in Team e API Key."
 
@@ -19293,7 +19363,7 @@ msgstr "nessuno"
 msgid "None"
 msgstr "Nessuno"
 
-#: src/components/settings/WorkspaceMembers.tsx:335
+#: src/components/settings/WorkspaceMembers.tsx:341
 msgctxt "connected applications"
 msgid "None"
 msgstr "Nessuna"
@@ -19587,10 +19657,14 @@ msgid "Nothing in this period"
 msgstr "Niente in questo periodo"
 
 #: src/components/license/LicenceGateNotice.tsx:69
-msgid "Nothing is being recorded, and nothing is refused: this page, the export and the retention setting stay available, and entries recorded while a licence covered audit logs stay readable."
-msgstr "Nulla viene registrato e nulla viene rifiutato: questa pagina, l'esportazione e l'impostazione di conservazione restano disponibili, e le voci registrate mentre una licenza copriva i registri di audit restano leggibili."
+#~ msgid "Nothing is being recorded, and nothing is refused: this page, the export and the retention setting stay available, and entries recorded while a licence covered audit logs stay readable."
+#~ msgstr "Nulla viene registrato e nulla viene rifiutato: questa pagina, l'esportazione e l'impostazione di conservazione restano disponibili, e le voci registrate mentre una licenza copriva i registri di audit restano leggibili."
 
-#: src/pages/OAuthAuthorizePage.tsx:200
+#: src/components/license/LicenceGateNotice.tsx:54
+msgid "Nothing is recorded meanwhile; past entries stay readable."
+msgstr "Nel frattempo non viene registrato nulla; le voci passate restano leggibili."
+
+#: src/pages/OAuthAuthorizePage.tsx:197
 msgid "Nothing was shared with the application. The server's administrator can turn it on."
 msgstr "Nulla è stato condiviso con l'applicazione. L'amministratore del server può attivarlo."
 
@@ -19958,7 +20032,7 @@ msgstr "Quando il tuo sito sarà tracciato"
 msgid "One column holds the email addresses"
 msgstr "Una colonna contiene gli indirizzi email"
 
-#: src/services/api/permissions.ts:996
+#: src/services/api/permissions.ts:1028
 msgid "One endpoint, but it is the whole assistant: /api/llm.chat streams through the workspace's own provider integration, on the workspace's own billing. When a Firecrawl integration is configured it also lets the assistant run the scrape and search tools from the server, so this grant reaches the open web through your credentials."
 msgstr "Un solo endpoint, ma è l'intero assistente: /api/llm.chat trasmette in streaming attraverso l'integrazione del provider configurata nel workspace, sulla fatturazione del workspace stesso. Quando è configurata un'integrazione Firecrawl, permette inoltre all'assistente di eseguire dal server gli strumenti di scraping e di ricerca, quindi questa concessione raggiunge il web aperto tramite le tue credenziali."
 
@@ -20045,7 +20119,7 @@ msgstr "È consentito solo un breakpoint per template email"
 msgid "Only owners can see the connections."
 msgstr "Solo i proprietari possono vedere le connessioni."
 
-#: src/components/settings/EditPermissionsDrawer.tsx:36
+#: src/components/settings/EditPermissionsDrawer.tsx:34
 msgid "Only the root account sees this. Use it when {memberEmail} has lost both their phone and their recovery codes."
 msgstr "Solo l'account root vede questa sezione. Usala quando {memberEmail} ha perso sia il telefono sia i codici di recupero."
 
@@ -20163,7 +20237,7 @@ msgstr "Apri in web analytics"
 msgid "Open its page"
 msgstr "Apri la pagina"
 
-#: src/components/settings/BrandingSettings.tsx:318
+#: src/components/settings/BrandingSettings.tsx:315
 msgid "Open menu"
 msgstr "Menu aperto"
 
@@ -20171,7 +20245,7 @@ msgstr "Menu aperto"
 msgid "Open on web"
 msgstr "Apri sul web"
 
-#: src/services/api/permissions.ts:950
+#: src/services/api/permissions.ts:982
 msgid "Open one audit entry with its before/after changes"
 msgstr "Aprire una voce di audit con le sue modifiche prima/dopo"
 
@@ -20430,6 +20504,10 @@ msgstr "Operatore"
 msgid "Opt-in"
 msgstr "Opt-in"
 
+#: src/services/api/permissions.ts:93
+msgid "Opt-in, never part of full access"
+msgstr "Opzionale, mai parte dell'accesso completo"
+
 #: src/components/contacts/sheet/describeActivity.tsx:186
 msgid "Opt-out on {name} kept from before the contact was deleted"
 msgstr "Disiscrizione da {name} conservata da prima dell'eliminazione del contatto"
@@ -20441,9 +20519,9 @@ msgstr "opzionale"
 #: src/components/analytics/GetStartedChecklist.tsx:367
 #: src/components/analytics/GetStartedChecklist.tsx:387
 #: src/components/contacts/csv-import/ColumnsStep.tsx:215
-#: src/components/settings/SystemSettingsDrawer.tsx:454
-#: src/components/settings/SystemSettingsDrawer.tsx:467
-#: src/components/settings/SystemSettingsDrawer.tsx:522
+#: src/components/settings/SystemSettingsDrawer.tsx:453
+#: src/components/settings/SystemSettingsDrawer.tsx:466
+#: src/components/settings/SystemSettingsDrawer.tsx:521
 #: src/components/setup/SmtpPanel.tsx:195
 #: src/components/setup/SmtpPanel.tsx:204
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:601
@@ -20568,7 +20646,7 @@ msgstr "Altro obiettivo"
 #~ msgid "Other integrations"
 #~ msgstr "Altre integrazioni"
 
-#: src/services/api/permissions.ts:888
+#: src/services/api/permissions.ts:920
 msgid "Outbound webhook subscriptions — where the workspace POSTs its own events — and their delivery log."
 msgstr "Le subscription webhook in uscita — dove il workspace invia in POST i propri eventi — e il loro log di consegna."
 
@@ -20616,11 +20694,11 @@ msgstr "Sovrascrivi con la mia versione"
 
 #: src/components/settings/WorkspaceMembers.tsx:84
 #: src/layouts/app-shell/AccountMenu.tsx:82
-#: src/pages/OAuthAuthorizePage.tsx:329
+#: src/pages/OAuthAuthorizePage.tsx:326
 msgid "Owner"
 msgstr "Proprietario"
 
-#: src/pages/OAuthAuthorizePage.tsx:396
+#: src/pages/OAuthAuthorizePage.tsx:393
 msgid "Owner? Sign in to create a key here"
 msgstr "Proprietario? Accedi per creare una chiave qui"
 
@@ -20803,9 +20881,9 @@ msgstr "Incolla <0>{url}</0> come URL e seleziona <1>Connect</1>."
 #~ msgid "Paste a licence key first"
 #~ msgstr ""
 
-#: src/pages/OAuthAuthorizePage.tsx:627
-#: src/pages/OAuthAuthorizePage.tsx:651
-#: src/pages/OAuthAuthorizePage.tsx:670
+#: src/pages/OAuthAuthorizePage.tsx:623
+#: src/pages/OAuthAuthorizePage.tsx:647
+#: src/pages/OAuthAuthorizePage.tsx:666
 msgid "Paste an existing key"
 msgstr "Incolla una chiave esistente"
 
@@ -20867,11 +20945,11 @@ msgstr "Accesso path-style"
 msgid "Pause"
 msgstr "Pausa"
 
-#: src/services/api/permissions.ts:619
+#: src/services/api/permissions.ts:651
 msgid "Pause a broadcast mid-send"
 msgstr "Metti in pausa un broadcast durante l'invio"
 
-#: src/services/api/permissions.ts:762
+#: src/services/api/permissions.ts:794
 msgid "Pause a live automation"
 msgstr "Metti in pausa un'automazione attiva"
 
@@ -21050,7 +21128,7 @@ msgstr "Periodo — {detail}"
 msgid "Periods"
 msgstr "Periodi"
 
-#: src/services/api/permissions.ts:215
+#: src/services/api/permissions.ts:247
 msgid "Permanently delete any contact"
 msgstr "Elimina definitivamente qualsiasi contatto"
 
@@ -21064,13 +21142,11 @@ msgstr "Dettaglio dei permessi"
 #~ msgid "Permission Details"
 #~ msgstr "Dettagli Permessi"
 
-#: src/components/settings/WorkspaceMembers.tsx:646
-#: src/components/settings/WorkspaceMembers.tsx:716
-#: src/pages/OAuthAuthorizePage.tsx:728
+#: src/components/settings/EditPermissionsDrawer.tsx:135
 msgid "Permissions"
 msgstr "Permessi"
 
-#: src/components/settings/EditPermissionsDrawer.tsx:96
+#: src/components/settings/EditPermissionsDrawer.tsx:91
 msgid "Permissions updated successfully"
 msgstr "Permessi aggiornati con successo"
 
@@ -21131,7 +21207,7 @@ msgctxt "newsletter status"
 msgid "Pick a winner"
 msgstr "Scegli un vincitore"
 
-#: src/pages/OAuthAuthorizePage.tsx:693
+#: src/pages/OAuthAuthorizePage.tsx:689
 msgid "Pick a workspace"
 msgstr "Scegli un workspace"
 
@@ -21166,7 +21242,7 @@ msgstr "Scegli le dimensioni per cui suddividere questa riga: ognuna ha la propr
 msgid "Pick the suggestion, or type any Gemini model ID"
 msgstr "Scegli il suggerimento o digita qualsiasi ID di modello Gemini"
 
-#: src/services/api/permissions.ts:643
+#: src/services/api/permissions.ts:675
 msgid "Pick the winning A/B variation and send it to the remaining audience"
 msgstr "Scegli la variazione A/B vincente e inviala al pubblico rimanente"
 
@@ -21194,11 +21270,11 @@ msgstr "Testo in chiaro (sicuro solo dietro un proxy che termina il TLS)"
 msgid "Plan"
 msgstr "Piano"
 
-#: src/components/settings/WorkspaceMembers.tsx:277
+#: src/components/settings/WorkspaceMembers.tsx:283
 msgid "Platform admin"
 msgstr "Amministratore della piattaforma"
 
-#: src/components/settings/EditPermissionsDrawer.tsx:34
+#: src/components/settings/EditPermissionsDrawer.tsx:32
 msgid "Platform administrator"
 msgstr "Amministratore della piattaforma"
 
@@ -21352,9 +21428,8 @@ msgstr "Inserisci un nome spazio di lavoro"
 msgid "Please enter an API identifier"
 msgstr "Inserisci un identificatore API"
 
-#: src/components/settings/WorkspaceMembers.tsx:392
-#: src/components/settings/WorkspaceMembers.tsx:701
-#: src/pages/OAuthAuthorizePage.tsx:566
+#: src/components/settings/WorkspaceMembers.tsx:404
+#: src/pages/OAuthAuthorizePage.tsx:562
 msgid "Please enter an API key name"
 msgstr "Inserisci un nome per la chiave API"
 
@@ -21363,8 +21438,7 @@ msgstr "Inserisci un nome per la chiave API"
 msgid "Please enter an automation name"
 msgstr "Inserisci un nome automation"
 
-#: src/components/settings/WorkspaceMembers.tsx:358
-#: src/components/settings/WorkspaceMembers.tsx:637
+#: src/components/settings/WorkspaceMembers.tsx:368
 msgid "Please enter an email address"
 msgstr "Inserisci un indirizzo email"
 
@@ -21513,6 +21587,10 @@ msgstr "Seleziona o inserisci un modello"
 #~ msgid "Please upload a CSV file with email addresses"
 #~ msgstr "Carica un file CSV con indirizzi email"
 
+#: src/components/settings/PermissionDetailsPanel.tsx:124
+#~ msgid "Point at an area, or select it, to see the API calls its Read and Write switches allow."
+#~ msgstr "Passa su un'area o selezionala per vedere le chiamate API consentite dai suoi interruttori Lettura e Scrittura."
+
 #: src/components/email_builder/blocks/MjFontBlock.tsx:57
 msgid "Popular Google Font"
 msgstr "Font Google popolare"
@@ -21528,8 +21606,8 @@ msgstr "Porta"
 #~ msgid "Port for the SMTP bridge server (default: 587)"
 #~ msgstr "Porta per il server relay SMTP (predefinita: 587)"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:414
-#: src/components/settings/SystemSettingsDrawer.tsx:567
+#: src/components/settings/SystemSettingsDrawer.tsx:413
+#: src/components/settings/SystemSettingsDrawer.tsx:566
 msgid "Port must be 1-65535"
 msgstr "La porta deve essere compresa tra 1 e 65535"
 
@@ -21673,7 +21751,7 @@ msgstr "Premi Invio per confermare, Esc per annullare"
 #: src/components/file_manager/FileExplorer.tsx:1154
 #: src/components/segment/SegmentCountCard.tsx:132
 #: src/components/seo/SeoPreview.tsx:36
-#: src/components/settings/BrandingSettings.tsx:312
+#: src/components/settings/BrandingSettings.tsx:309
 #: src/components/templates/TemplateSelectorInput.tsx:244
 #: src/components/templates/TemplateSelectorInput.tsx:292
 #: src/components/templates/TemplateSelectorModal.tsx:368
@@ -21688,7 +21766,7 @@ msgstr "Anteprima"
 #~ msgid "Preview (first 10 emails)"
 #~ msgstr "Anteprima (prime 10 email)"
 
-#: src/services/api/permissions.ts:304
+#: src/services/api/permissions.ts:336
 msgid "Preview accepts any definition sent to it, not just a saved segment, so anyone holding it together with Contacts read can ask counting questions about contact attributes, list membership, custom events and timeline — one count at a time, on any condition they like. Segments read alone cannot reach it. Segment permissions also quietly decide who may run three kinds of background task on the shared /api/tasks.* endpoints."
 msgstr "L'anteprima accetta qualsiasi definizione le venga inviata, non solo un segmento salvato, quindi chi la possiede insieme alla lettura Contatti può porre domande di conteggio su attributi dei contatti, appartenenza alle liste, eventi personalizzati e cronologia — un conteggio alla volta, su qualsiasi condizione voglia. La sola lettura Segmenti non può raggiungerla. I permessi sui segmenti decidono inoltre, in modo poco appariscente, chi può eseguire tre tipi di task in background sugli endpoint condivisi /api/tasks.*."
 
@@ -22010,7 +22088,7 @@ msgstr "Pubblicazione"
 msgid "Publish"
 msgstr "Pubblica"
 
-#: src/services/api/permissions.ts:522
+#: src/services/api/permissions.ts:554
 msgid "Publish a post to the live blog"
 msgstr "Pubblica un post sul blog attivo"
 
@@ -22056,7 +22134,7 @@ msgstr "Pubblicato · firma attiva"
 msgid "Published {0} · Updated {updatedAt} in {timezone}"
 msgstr "Pubblicato {0} · Aggiornato {updatedAt} ({timezone})"
 
-#: src/pages/OAuthAuthorizePage.tsx:319
+#: src/pages/OAuthAuthorizePage.tsx:316
 msgid "Published at"
 msgstr "Pubblicata su"
 
@@ -22211,33 +22289,33 @@ msgid "Reached"
 msgstr "Raggiunti"
 
 #: src/components/settings/MCPSettings.tsx:493
-#: src/components/settings/PermissionsMatrix.tsx:101
-#: src/components/settings/PermissionsMatrix.tsx:194
-#: src/components/settings/PermissionsMatrix.tsx:244
+#: src/components/settings/PermissionDetails.tsx:64
+#: src/components/settings/PermissionsMatrix.tsx:273
+#: src/components/settings/PermissionsMatrix.tsx:358
 msgid "Read"
 msgstr "Lettura"
 
-#: src/services/api/permissions.ts:840
+#: src/services/api/permissions.ts:872
 msgid "Read a backfill task's state and progress"
 msgstr "Leggi lo stato e l'avanzamento di un task di backfill"
 
-#: src/services/api/permissions.ts:783
+#: src/services/api/permissions.ts:815
 msgid "Read a broadcast's delivered, open, click, bounce and complaint counts"
 msgstr "Leggi i conteggi di consegne, aperture, click, bounce e reclami di un broadcast"
 
-#: src/services/api/permissions.ts:321
+#: src/services/api/permissions.ts:353
 msgid "Read a list's subscriber counts by status"
 msgstr "Leggi i conteggi degli iscritti di una lista per stato"
 
-#: src/services/api/permissions.ts:599
+#: src/services/api/permissions.ts:631
 msgid "Read a send task's progress"
 msgstr "Leggi l'avanzamento di un task di invio"
 
-#: src/services/api/permissions.ts:579
+#: src/services/api/permissions.ts:611
 msgid "Read A/B test results for a broadcast"
 msgstr "Leggi i risultati del test A/B di un broadcast"
 
-#: src/services/api/permissions.ts:1017
+#: src/services/api/permissions.ts:1049
 msgid "Read an integration sync task's state and progress"
 msgstr "Leggi lo stato e l'avanzamento di un task di sincronizzazione di un'integrazione"
 
@@ -22253,91 +22331,92 @@ msgstr "Letto come"
 msgid "Read by screen readers, and shown when the image does not load."
 msgstr "Letto dagli screen reader e mostrato quando l'immagine non si carica."
 
-#: src/services/api/permissions.ts:979
+#: src/services/api/permissions.ts:1011
 msgid "Read is not a summary: these are the provider's own payloads, so the rows carry recipient addresses and provider diagnostics. That is why membership alone is not enough for them."
 msgstr "La lettura non è un riepilogo: questi sono i payload stessi del provider, quindi le righe contengono gli indirizzi dei destinatari e le diagnostiche del provider. È per questo che la sola appartenenza al workspace non basta per accedervi."
 
-#: src/services/api/permissions.ts:828
+#: src/services/api/permissions.ts:860
 msgid "Read one annotation"
 msgstr "Leggi una singola annotazione"
 
-#: src/services/api/permissions.ts:722
+#: src/services/api/permissions.ts:754
 msgid "Read one automation's full node configuration, including webhook node URLs and bearer secrets"
 msgstr "Leggi la configurazione completa dei nodi di una singola automazione, inclusi gli URL dei nodi webhook e i bearer secret"
 
-#: src/services/api/permissions.ts:575
+#: src/services/api/permissions.ts:607
 msgid "Read one broadcast's full configuration"
 msgstr "Leggi la configurazione completa di un singolo broadcast"
 
-#: src/services/api/permissions.ts:471
+#: src/services/api/permissions.ts:503
 msgid "Read one category by ID or slug"
 msgstr "Leggi una singola categoria per ID o slug"
 
-#: src/services/api/permissions.ts:159
+#: src/services/api/permissions.ts:191
 msgid "Read one contact's full activity timeline"
 msgstr "Leggi la cronologia completa delle attività di un singolo contatto"
 
-#: src/services/api/permissions.ts:325
+#: src/services/api/permissions.ts:357
 msgid "Read one contact's membership row on one list"
 msgstr "Leggi la riga di appartenenza di un singolo contatto a una singola lista"
 
-#: src/services/api/permissions.ts:163
+#: src/services/api/permissions.ts:195
 msgid "Read one custom event recorded against a contact"
 msgstr "Leggi un singolo evento personalizzato registrato su un contatto"
 
-#: src/services/api/permissions.ts:317
+#: src/services/api/permissions.ts:349
 msgid "Read one list's full settings"
 msgstr "Leggi le impostazioni complete di una singola lista"
 
-#: src/services/api/permissions.ts:726
+#: src/services/api/permissions.ts:758
 msgid "Read one named contact's journey through an automation, node by node"
 msgstr "Leggi il percorso di un singolo contatto specificato attraverso un'automazione, nodo per nodo"
 
-#: src/services/api/permissions.ts:479
+#: src/services/api/permissions.ts:511
 msgid "Read one post, including unpublished drafts"
 msgstr "Leggi un singolo post, incluse le bozze non pubblicate"
 
-#: src/services/api/permissions.ts:396
+#: src/services/api/permissions.ts:428
 msgid "Read one reusable template block"
 msgstr "Leggi un singolo blocco template riutilizzabile"
 
-#: src/services/api/permissions.ts:268
+#: src/services/api/permissions.ts:300
 msgid "Read one segment build/recompute task's state and progress"
 msgstr "Leggi lo stato e l'avanzamento di un singolo task di compilazione/ricalcolo di un segmento"
 
-#: src/services/api/permissions.ts:252
+#: src/services/api/permissions.ts:284
 msgid "Read one segment's definition and generated SQL"
 msgstr "Leggi la definizione e l'SQL generato di un singolo segmento"
 
-#: src/services/api/permissions.ts:897
+#: src/services/api/permissions.ts:929
 msgid "Read one subscription; its signing secret is redacted unless you own the workspace"
 msgstr "Leggi una singola subscription; il suo segreto di firma è oscurato a meno che tu non sia proprietario del workspace"
 
-#: src/services/api/permissions.ts:380
+#: src/services/api/permissions.ts:412
 msgid "Read one template, at any stored version"
 msgstr "Leggi un singolo template, in qualsiasi versione memorizzata"
 
-#: src/services/api/permissions.ts:491
+#: src/services/api/permissions.ts:523
 msgid "Read one theme version, including its scripts.js"
 msgstr "Leggi una singola versione del tema, incluso il suo scripts.js"
 
-#: src/services/api/permissions.ts:677
+#: src/services/api/permissions.ts:709
 msgid "Read one transactional notification's channel and template configuration"
 msgstr "Leggi la configurazione del canale e del template di una singola notifica transazionale"
 
+#: src/components/settings/AccessEditor.tsx:93
 #: src/components/web_analytics/filters/FilterFormDrawer.tsx:131
 msgid "Read only"
 msgstr "Sola lettura"
 
-#: src/services/api/permissions.ts:791
+#: src/services/api/permissions.ts:823
 msgid "Read per-link click counts for one broadcast template"
 msgstr "Leggi i conteggi dei click per singolo link di un template di broadcast"
 
-#: src/services/api/permissions.ts:495
+#: src/services/api/permissions.ts:527
 msgid "Read the currently published theme"
 msgstr "Leggi il tema attualmente pubblicato"
 
-#: src/services/api/permissions.ts:901
+#: src/services/api/permissions.ts:933
 msgid "Read the delivery log, including each event payload and the endpoint's response status and body"
 msgstr "Leggi il log di consegna, incluso il payload di ogni evento e lo stato e il corpo della risposta dell'endpoint"
 
@@ -22345,32 +22424,32 @@ msgstr "Leggi il log di consegna, incluso il payload di ogni evento e lo stato e
 msgid "Read the latest post from this broadcast."
 msgstr "Leggi l'ultimo post da questo broadcast."
 
-#: src/services/api/permissions.ts:832
+#: src/services/api/permissions.ts:864
 msgid "Read the progress of the historical backfill"
 msgstr "Leggi l'avanzamento del backfill storico"
 
-#: src/services/api/permissions.ts:730
+#: src/services/api/permissions.ts:762
 msgid "Read the results of each step of an automation; its email figures also need Message history read"
 msgstr "Leggere i risultati di ogni passaggio di un'automazione; i dati email richiedono anche la lettura della cronologia messaggi"
 
-#: src/services/api/permissions.ts:787
+#: src/services/api/permissions.ts:819
 msgid "Read the same counts for one A/B variation"
 msgstr "Leggi gli stessi conteggi per una singola variazione A/B"
 
-#: src/services/api/permissions.ts:416
+#: src/services/api/permissions.ts:448
 msgid "Read the template a broadcast sends to one named address (also needs Broadcasts write)"
 msgstr "Leggere il template che un broadcast invia a un indirizzo specifico (richiede anche la scrittura dei broadcast)"
 
-#: src/services/api/permissions.ts:404
+#: src/services/api/permissions.ts:436
 msgid "Read the template a test email is sent from (also needs Transactional write)"
 msgstr "Leggi il template da cui viene inviata un'email di test (richiede anche Scrittura Transazionale)"
 
-#: src/services/api/permissions.ts:408
-#: src/services/api/permissions.ts:412
+#: src/services/api/permissions.ts:440
+#: src/services/api/permissions.ts:444
 msgid "Read the template of a transactional notification when creating it, or when editing it with its channels, which the console sends unless an integration manages the notification (also needs Transactional write)"
 msgstr "Leggi il template di una notifica transazionale alla creazione, o quando la si modifica con i suoi canali, che la console invia a meno che un'integrazione gestisca la notifica (richiede anche Scrittura Transazionale)"
 
-#: src/services/api/permissions.ts:1005
+#: src/services/api/permissions.ts:1037
 msgid "Read the workspace record and its settings; Workspace write alone also passes, so someone who may only edit can still load what they are editing"
 msgstr "Leggi il record del workspace e le sue impostazioni; anche la sola scrittura Workspace è sufficiente, così chi può soltanto modificare può comunque caricare ciò che sta modificando"
 
@@ -22546,7 +22625,7 @@ msgstr "Record mancante {failures}/{DKIM_DOWNGRADE_THRESHOLD} · firma ancora at
 msgid "record name"
 msgstr "il nome del record"
 
-#: src/services/api/permissions.ts:219
+#: src/services/api/permissions.ts:251
 msgid "Record or overwrite a custom event on a contact"
 msgstr "Registra o sovrascrivi un evento personalizzato su un contatto"
 
@@ -22608,7 +22687,7 @@ msgstr "Codici di recupero copiati"
 msgid "Red"
 msgstr "Rosso"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:675
+#: src/components/settings/SystemSettingsDrawer.tsx:674
 #: src/components/setup/SsoPanel.tsx:101
 #: src/components/setup/SsoPanel.tsx:107
 #: src/components/setup/SsoPanel.tsx:114
@@ -22703,7 +22782,7 @@ msgstr "Aggiorna"
 msgid "Refresh stats"
 msgstr "Aggiorna statistiche"
 
-#: src/services/api/permissions.ts:647
+#: src/services/api/permissions.ts:679
 msgid "Refresh the broadcast's data feed by calling the configured external URL"
 msgstr "Aggiorna il data feed del broadcast chiamando l'URL esterno configurato"
 
@@ -22860,7 +22939,7 @@ msgstr "Ricarica la pagina per aggiornare i tuoi blocchi salvati."
 #: src/components/settings/CustomFieldsConfiguration.tsx:171
 #: src/components/settings/LogoInput.tsx:111
 #: src/components/settings/SignupProtectionSettings.tsx:105
-#: src/components/settings/WorkspaceMembers.tsx:208
+#: src/components/settings/WorkspaceMembers.tsx:214
 msgid "Remove"
 msgstr "Rimuovi"
 
@@ -22893,11 +22972,11 @@ msgstr "Rimuovi {name}"
 msgid "Remove {name} filter"
 msgstr "Rimuovi il filtro {name}"
 
-#: src/services/api/permissions.ts:359
+#: src/services/api/permissions.ts:391
 msgid "Remove a contact from a list (also needs Contacts write)"
 msgstr "Rimuovi un contatto da una lista (richiede anche Scrittura Contatti)"
 
-#: src/services/api/permissions.ts:231
+#: src/services/api/permissions.ts:263
 msgid "Remove a contact from a list (also needs Lists write)"
 msgstr "Rimuovi un contatto da una lista (richiede anche Scrittura Liste)"
 
@@ -22949,7 +23028,7 @@ msgstr "Rimuovi dalla lista"
 msgid "Remove from List node must have a list selected"
 msgstr "Il nodo Rimuovi dalla lista deve avere una lista selezionata"
 
-#: src/components/settings/WorkspaceMembers.tsx:238
+#: src/components/settings/WorkspaceMembers.tsx:244
 msgid "Remove from workspace"
 msgstr "Rimuovi dal workspace"
 
@@ -22961,7 +23040,7 @@ msgstr "Rimuovi etichetta"
 msgid "Remove Link"
 msgstr "Rimuovi Link"
 
-#: src/components/settings/WorkspaceMembers.tsx:203
+#: src/components/settings/WorkspaceMembers.tsx:209
 msgid "Remove member"
 msgstr "Rimuovi membro"
 
@@ -22970,7 +23049,7 @@ msgstr "Rimuovi membro"
 msgid "Remove sender {0}"
 msgstr "Rimuovi mittente {0}"
 
-#: src/components/settings/BrandingSettings.tsx:73
+#: src/components/settings/BrandingSettings.tsx:70
 msgid "Remove the backslashes from this URL."
 msgstr "Rimuovi le barre rovesciate da questo URL."
 
@@ -22978,11 +23057,11 @@ msgstr "Rimuovi le barre rovesciate da questo URL."
 msgid "Remove the condition"
 msgstr "Rimuovi la condizione"
 
-#: src/components/settings/BrandingSettings.tsx:71
+#: src/components/settings/BrandingSettings.tsx:68
 msgid "Remove the control characters from this URL."
 msgstr "Rimuovi i caratteri di controllo da questo URL."
 
-#: src/components/settings/BrandingSettings.tsx:67
+#: src/components/settings/BrandingSettings.tsx:64
 msgid "Remove the control or invisible characters."
 msgstr "Rimuovi i caratteri di controllo o invisibili."
 
@@ -22990,15 +23069,15 @@ msgstr "Rimuovi i caratteri di controllo o invisibili."
 msgid "Remove the display condition?"
 msgstr "Rimuovere la condizione di visualizzazione?"
 
-#: src/components/settings/BrandingSettings.tsx:74
+#: src/components/settings/BrandingSettings.tsx:71
 msgid "Remove the part after # from this URL."
 msgstr "Rimuovi la parte dopo # da questo URL."
 
-#: src/components/settings/BrandingSettings.tsx:72
+#: src/components/settings/BrandingSettings.tsx:69
 msgid "Remove the spaces from this URL."
 msgstr "Rimuovi gli spazi da questo URL."
 
-#: src/components/settings/BrandingSettings.tsx:76
+#: src/components/settings/BrandingSettings.tsx:73
 msgid "Remove the user name or password from this URL."
 msgstr "Rimuovi il nome utente o la password da questo URL."
 
@@ -23068,7 +23147,7 @@ msgstr "Ha rimosso il membro <0>{target}</0>"
 msgid "Removes the contacts and their history. Cannot be undone."
 msgstr "Rimuove i contatti e la loro cronologia. Non si può annullare."
 
-#: src/components/settings/BrandingSettings.tsx:264
+#: src/components/settings/BrandingSettings.tsx:261
 msgid "Removes the Help menu, whose links lead to Notifuse, from the sidebar."
 msgstr "Rimuove dalla barra laterale il menu Aiuto, i cui link portano a Notifuse."
 
@@ -23081,11 +23160,11 @@ msgstr "Rinomina"
 msgid "Rename custom field"
 msgstr "Rinomina campo personalizzato"
 
-#: src/services/api/permissions.ts:511
+#: src/services/api/permissions.ts:543
 msgid "Rename or re-slug a category"
 msgstr "Rinomina una categoria o cambiane lo slug"
 
-#: src/services/api/permissions.ts:1025
+#: src/services/api/permissions.ts:1057
 msgid "Rename the workspace's custom contact field labels"
 msgstr "Rinomina le etichette dei campi contatto personalizzati del workspace"
 
@@ -23235,6 +23314,10 @@ msgstr "Segnala un problema"
 #~ msgid "Report grouped by {dimensions}"
 #~ msgstr ""
 
+#: src/services/api/permissions.ts:84
+msgid "Reporting"
+msgstr "Report"
+
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:454
 #: src/components/settings/integrations/providerDetails.ts:108
 #: src/components/settings/integrations/providerDetails.ts:117
@@ -23267,9 +23350,9 @@ msgstr "Richiedi l'autenticazione a due fattori a tutti"
 
 #: src/components/contacts/csv-import/ColumnsStep.tsx:87
 #: src/components/settings/SystemSettingsDrawer.tsx:342
-#: src/components/settings/SystemSettingsDrawer.tsx:395
-#: src/components/settings/SystemSettingsDrawer.tsx:409
-#: src/components/settings/SystemSettingsDrawer.tsx:479
+#: src/components/settings/SystemSettingsDrawer.tsx:394
+#: src/components/settings/SystemSettingsDrawer.tsx:408
+#: src/components/settings/SystemSettingsDrawer.tsx:478
 msgid "Required"
 msgstr "Obbligatorio"
 
@@ -23282,19 +23365,19 @@ msgstr "Obbligatorio"
 msgid "Required to create the notification"
 msgstr "Necessario per creare la notifica"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:740
+#: src/components/settings/SystemSettingsDrawer.tsx:739
 msgid "Required when auto-create is enabled"
 msgstr "Obbligatorio quando la creazione automatica è abilitata"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:548
-#: src/components/settings/SystemSettingsDrawer.tsx:585
-#: src/components/settings/SystemSettingsDrawer.tsx:600
+#: src/components/settings/SystemSettingsDrawer.tsx:547
+#: src/components/settings/SystemSettingsDrawer.tsx:584
+#: src/components/settings/SystemSettingsDrawer.tsx:599
 msgid "Required when bridge is enabled"
 msgstr "Obbligatorio quando il bridge è abilitato"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:634
-#: src/components/settings/SystemSettingsDrawer.tsx:652
-#: src/components/settings/SystemSettingsDrawer.tsx:662
+#: src/components/settings/SystemSettingsDrawer.tsx:633
+#: src/components/settings/SystemSettingsDrawer.tsx:651
+#: src/components/settings/SystemSettingsDrawer.tsx:661
 msgid "Required when SSO is enabled"
 msgstr "Obbligatorio quando l'SSO è abilitato"
 
@@ -23306,7 +23389,7 @@ msgstr "Richiede un padding"
 msgid "Resend code"
 msgstr "Reinvia codice"
 
-#: src/components/settings/WorkspaceMembers.tsx:231
+#: src/components/settings/WorkspaceMembers.tsx:237
 msgid "Resend invitation"
 msgstr "Reinvia invito"
 
@@ -23328,23 +23411,23 @@ msgstr "Ripristina {label} al valore predefinito"
 msgid "Reset {label} to the inherited value"
 msgstr "Reimposta {label} al valore ereditato"
 
-#: src/services/api/permissions.ts:876
+#: src/services/api/permissions.ts:908
 msgid "Reset a backfill task so it re-runs from the start"
 msgstr "Reimposta un task di backfill in modo che venga rieseguito dall'inizio"
 
-#: src/services/api/permissions.ts:296
+#: src/services/api/permissions.ts:328
 msgid "Reset a segment task's progress so it re-runs from the start"
 msgstr "Reimposta l'avanzamento di un task di segmento in modo che venga rieseguito dall'inizio"
 
-#: src/services/api/permissions.ts:659
+#: src/services/api/permissions.ts:691
 msgid "Reset a send task, so a broadcast re-sends from the start"
 msgstr "Reimposta un task di invio, in modo che un broadcast venga inviato di nuovo dall'inizio"
 
-#: src/services/api/permissions.ts:1037
+#: src/services/api/permissions.ts:1069
 msgid "Reset an integration sync task so it re-runs from the start"
 msgstr "Reimposta un task di sincronizzazione di un'integrazione in modo che venga rieseguito dall'inizio"
 
-#: src/components/settings/BrandingSettings.tsx:314
+#: src/components/settings/BrandingSettings.tsx:311
 msgid "Reset branding"
 msgstr "Reimposta il marchio"
 
@@ -23399,7 +23482,7 @@ msgstr "Risolto"
 #: src/components/logs/AuditEntryDetail.tsx:147
 #: src/components/logs/AuditLogTab.tsx:408
 #: src/components/logs/AuditLogTab.tsx:509
-#: src/components/settings/PermissionsMatrix.tsx:237
+#: src/components/settings/PermissionsMatrix.tsx:345
 msgid "Resource"
 msgstr "Risorsa"
 
@@ -23479,7 +23562,7 @@ msgstr "Risultati:"
 msgid "Resume"
 msgstr "Riprendi"
 
-#: src/services/api/permissions.ts:623
+#: src/services/api/permissions.ts:655
 msgid "Resume a paused broadcast, continuing the send"
 msgstr "Riprendi un broadcast in pausa, continuando l'invio"
 
@@ -23549,7 +23632,7 @@ msgstr "Ha ritentato gli invii non riusciti della newsletter <0>{target}</0>"
 #: src/components/settings/DomainsSettings.tsx:286
 #: src/components/settings/WebhookDetail.tsx:433
 #: src/components/settings/WebhooksSettings.tsx:398
-#: src/components/settings/WorkspaceMembers.tsx:540
+#: src/components/settings/WorkspaceMembers.tsx:576
 #: src/components/templates/TemplateSelectorModal.tsx:234
 #: src/components/transactional/LoadError.tsx:22
 #: src/components/web_analytics/explore/BreakdownTableCard.tsx:66
@@ -23599,7 +23682,7 @@ msgstr "Riprova con un file corretto"
 msgid "Retrying"
 msgstr "Nuovo tentativo"
 
-#: src/pages/OAuthAuthorizePage.tsx:320
+#: src/pages/OAuthAuthorizePage.tsx:317
 msgid "Returns to"
 msgstr "Torna a"
 
@@ -23613,8 +23696,8 @@ msgid "Revoke"
 msgstr "Revoca"
 
 #: src/components/settings/PermissionScopePresets.tsx:54
-msgid "Revoke all"
-msgstr "Revoca tutto"
+#~ msgid "Revoke all"
+#~ msgstr "Revoca tutto"
 
 #: src/components/settings/MCPSettings.tsx:216
 msgid "Revoke this connection?"
@@ -23752,39 +23835,39 @@ msgstr "Regole che scrivono anche {dimensionList}"
 msgid "Run"
 msgstr "Esecuzione"
 
-#: src/services/api/permissions.ts:872
+#: src/services/api/permissions.ts:904
 msgid "Run a backfill task immediately"
 msgstr "Esegui immediatamente un task di backfill"
 
-#: src/services/api/permissions.ts:292
+#: src/services/api/permissions.ts:324
 msgid "Run a segment build/recompute task immediately"
 msgstr "Esegui immediatamente un task di compilazione/ricalcolo di un segmento"
 
-#: src/services/api/permissions.ts:734
+#: src/services/api/permissions.ts:766
 msgid "Run aggregate queries over the `automation_node_executions` schema"
 msgstr "Esegui query aggregate sullo schema `automation_node_executions`"
 
-#: src/services/api/permissions.ts:587
+#: src/services/api/permissions.ts:619
 msgid "Run aggregate queries over the `broadcasts` schema"
 msgstr "Esegui query aggregate sullo schema `broadcasts`"
 
-#: src/services/api/permissions.ts:187
+#: src/services/api/permissions.ts:219
 msgid "Run aggregate queries over the `contacts` schema"
 msgstr "Esegui query aggregate sullo schema `contacts`"
 
-#: src/services/api/permissions.ts:795
+#: src/services/api/permissions.ts:827
 msgid "Run aggregate queries over the `message_history` and `email_queue` schemas"
 msgstr "Esegui query aggregate sugli schemi `message_history` ed `email_queue`"
 
-#: src/services/api/permissions.ts:816
+#: src/services/api/permissions.ts:848
 msgid "Run aggregate queries over the `web_sessions`, `web_pages` and `web_goals` schemas"
 msgstr "Esegui query aggregate sugli schemi `web_sessions`, `web_pages` e `web_goals`"
 
-#: src/services/api/permissions.ts:905
+#: src/services/api/permissions.ts:937
 msgid "Run aggregate queries over the `webhook_deliveries` schema"
 msgstr "Esegui query aggregate sullo schema `webhook_deliveries`"
 
-#: src/services/api/permissions.ts:1033
+#: src/services/api/permissions.ts:1065
 msgid "Run an integration sync task immediately"
 msgstr "Esegui immediatamente un task di sincronizzazione di un'integrazione"
 
@@ -24009,7 +24092,7 @@ msgstr "Salva per importazione successiva"
 msgid "Save or discard your changes first"
 msgstr "Salva o annulla prima le modifiche"
 
-#: src/components/settings/EditPermissionsDrawer.tsx:136
+#: src/components/settings/EditPermissionsDrawer.tsx:129
 msgid "Save Permissions"
 msgstr "Salva Permessi"
 
@@ -24128,9 +24211,17 @@ msgstr "I blocchi salvati possono essere usati in tutti i template del workspace
 msgid "Saved on its own: the server does not restart."
 msgstr "Salvato a parte: il server non si riavvia."
 
+#: src/components/license/LicenceGateNotice.tsx:56
+msgid "Saved policies keep running; switching a category off stays allowed."
+msgstr "Le regole salvate continuano a funzionare; disattivare una categoria resta consentito."
+
 #: src/components/logs/auditPhrases.ts:79
 msgid "Saved the block <0>{target}</0>"
 msgstr "Ha salvato il blocco <0>{target}</0>"
+
+#: src/components/license/LicenceGateNotice.tsx:55
+msgid "Saved translations keep being sent."
+msgstr "Le traduzioni salvate continuano a essere inviate."
 
 #: src/components/settings/data_retention/RetentionPreviewModal.tsx:57
 msgid "Saved. The change that deletes more takes effect in 7 days."
@@ -24165,7 +24256,7 @@ msgstr "Pianifica"
 #~ msgid "Schedule for later delivery"
 #~ msgstr "Pianifica per consegna successiva"
 
-#: src/services/api/permissions.ts:615
+#: src/services/api/permissions.ts:647
 msgid "Schedule or immediately send a broadcast to its entire audience"
 msgstr "Pianifica o invia immediatamente un broadcast al suo intero pubblico"
 
@@ -24225,7 +24316,7 @@ msgstr "Ha programmato la newsletter <0>{target}</0>"
 msgid "Scheduled today"
 msgstr "Pianificato oggi"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:710
+#: src/components/settings/SystemSettingsDrawer.tsx:709
 #: src/components/setup/SsoPanel.tsx:136
 msgid "Scopes"
 msgstr "Scope"
@@ -24473,7 +24564,7 @@ msgstr "Sicurezza"
 msgid "Security:"
 msgstr "Sicurezza:"
 
-#: src/services/api/permissions.ts:595
+#: src/services/api/permissions.ts:627
 msgid "See broadcast send tasks; a listing that names no type is narrowed to the types you may read"
 msgstr "Visualizza i task di invio dei broadcast; un elenco che non specifica alcun tipo viene ristretto ai tipi che puoi leggere"
 
@@ -24485,31 +24576,35 @@ msgstr "Visualizza i task di invio dei broadcast; un elenco che non specifica al
 msgid "See in preview"
 msgstr "Vedi nell'anteprima"
 
-#: src/services/api/permissions.ts:1013
+#: src/services/api/permissions.ts:1045
 msgid "See integration sync tasks; a listing that names no type is narrowed to the types you may read"
 msgstr "Visualizza i task di sincronizzazione delle integrazioni; un elenco che non specifica alcun tipo viene ristretto ai tipi che puoi leggere"
 
-#: src/services/api/permissions.ts:264
+#: src/components/license/LicenceBlock.tsx:47
+msgid "See licences"
+msgstr "Vedi licenze"
+
+#: src/services/api/permissions.ts:296
 msgid "See segment build and recompute tasks; a listing that names no type is narrowed to the types you may read"
 msgstr "Visualizza i task di compilazione e ricalcolo dei segmenti; un elenco che non specifica alcun tipo viene ristretto ai tipi che puoi leggere"
 
-#: src/services/api/permissions.ts:738
+#: src/services/api/permissions.ts:770
 msgid "See the `automation_node_executions` schema listed in the queryable catalogue"
 msgstr "Visualizza lo schema `automation_node_executions` elencato nel catalogo interrogabile"
 
-#: src/services/api/permissions.ts:591
+#: src/services/api/permissions.ts:623
 msgid "See the `broadcasts` schema listed in the queryable catalogue"
 msgstr "Visualizza lo schema `broadcasts` elencato nel catalogo interrogabile"
 
-#: src/services/api/permissions.ts:191
+#: src/services/api/permissions.ts:223
 msgid "See the `contacts` schema listed in the queryable catalogue (the listing is filtered to what you may read, never refused)"
 msgstr "Visualizza lo schema `contacts` elencato nel catalogo interrogabile (l'elenco viene filtrato in base a ciò che puoi leggere, mai rifiutato)"
 
-#: src/services/api/permissions.ts:799
+#: src/services/api/permissions.ts:831
 msgid "See the `message_history` and `email_queue` schemas listed in the queryable catalogue"
 msgstr "Visualizza gli schemi `message_history` ed `email_queue` elencati nel catalogo interrogabile"
 
-#: src/services/api/permissions.ts:909
+#: src/services/api/permissions.ts:941
 msgid "See the `webhook_deliveries` schema listed in the queryable catalogue"
 msgstr "Visualizza lo schema `webhook_deliveries` elencato nel catalogo interrogabile"
 
@@ -24521,11 +24616,11 @@ msgstr "vedi gli errori qui sotto"
 msgid "See the query"
 msgstr "Vedi la query"
 
-#: src/services/api/permissions.ts:820
+#: src/services/api/permissions.ts:852
 msgid "See the web analytics schemas listed in the queryable catalogue"
 msgstr "Visualizza gli schemi delle web analytics elencati nel catalogo interrogabile"
 
-#: src/services/api/permissions.ts:836
+#: src/services/api/permissions.ts:868
 msgid "See web analytics backfill tasks; a listing that names no type is narrowed to the types you may read"
 msgstr "Visualizza i task di backfill delle web analytics; un elenco che non specifica alcun tipo viene ristretto ai tipi che puoi leggere"
 
@@ -24980,7 +25075,7 @@ msgstr "Selezionato: {0}"
 msgid "Send"
 msgstr "Invia"
 
-#: src/services/api/permissions.ts:639
+#: src/services/api/permissions.ts:671
 msgid "Send a broadcast to one named address"
 msgstr "Invia un broadcast a un singolo indirizzo specificato"
 
@@ -24988,7 +25083,7 @@ msgstr "Invia un broadcast a un singolo indirizzo specificato"
 #~ msgid "Send a real test email through a chosen integration and sender; cc or bcc additionally needs Contacts read"
 #~ msgstr "Invia una vera email di test tramite un'integrazione e un mittente scelti; cc o bcc richiedono in aggiunta la Lettura Contatti"
 
-#: src/services/api/permissions.ts:701
+#: src/services/api/permissions.ts:733
 msgid "Send a real test email through a chosen integration and sender; it also needs Templates read, cc or bcc additionally needs Contacts read, and sending it for a list additionally needs Lists read"
 msgstr "Invia una vera email di test tramite un'integrazione e un mittente scelti; richiede anche la Lettura Template, cc o bcc richiedono in aggiunta la Lettura Contatti, e l'invio per una lista la Lettura Liste"
 
@@ -24996,11 +25091,11 @@ msgstr "Invia una vera email di test tramite un'integrazione e un mittente scelt
 #~ msgid "Send a real test email through the workspace's stored provider credentials"
 #~ msgstr "Invia una vera email di test tramite le credenziali del provider memorizzate nel workspace"
 
-#: src/services/api/permissions.ts:697
+#: src/services/api/permissions.ts:729
 msgid "Send a real transactional email to any address; adding cc or bcc additionally needs Contacts read, and writing contact fields beyond the recipient's email additionally needs Contacts write"
 msgstr "Invia una vera email transazionale a qualsiasi indirizzo; aggiungere cc o bcc richiede in aggiunta la Lettura Contatti, e scrivere campi del contatto oltre all'email del destinatario richiede in aggiunta la Scrittura Contatti"
 
-#: src/services/api/permissions.ts:631
+#: src/services/api/permissions.ts:663
 msgid "Send a scheduled broadcast back to draft, before it starts sending"
 msgstr "Riportare in bozza un broadcast programmato, prima che inizi l'invio"
 
@@ -25009,7 +25104,7 @@ msgstr "Riportare in bozza un broadcast programmato, prima che inizi l'invio"
 msgid "Send a test email"
 msgstr "Invia un’email di prova"
 
-#: src/services/api/permissions.ts:337
+#: src/services/api/permissions.ts:369
 msgid "Send a test email for a list, with that list's working unsubscribe links (also needs Transactional write)"
 msgstr "Invia un'email di test per una lista, con i link di disiscrizione funzionanti di quella lista (richiede anche Scrittura Transazionale)"
 
@@ -25017,7 +25112,7 @@ msgstr "Invia un'email di test per una lista, con i link di disiscrizione funzio
 msgid "Send a test email using this template to verify how it will look."
 msgstr "Invia un'email di test utilizzando questo template per verificare come apparirà."
 
-#: src/services/api/permissions.ts:705
+#: src/services/api/permissions.ts:737
 msgid "Send a transactional notification by SMTP using the key's API email address as the username — the same gate as /api/transactional.send"
 msgstr "Invia una notifica transazionale via SMTP usando l'indirizzo email API della chiave come nome utente — lo stesso controllo di /api/transactional.send"
 
@@ -25057,7 +25152,7 @@ msgstr "Invia email e aggiorna liste quando i contatti fanno qualcosa"
 msgid "Send emails, start automations, cancel broadcasts, delete objects. These tools are flagged so clients can ask you to confirm."
 msgstr "Inviare email, avviare automazioni, annullare broadcast, eliminare oggetti. Questi strumenti sono contrassegnati perché i client possano chiederti conferma."
 
-#: src/components/settings/WorkspaceMembers.tsx:627
+#: src/components/settings/WorkspaceMembers.tsx:666
 msgid "Send invitation"
 msgstr "Invia invito"
 
@@ -25202,16 +25297,7 @@ msgstr "Mittenti"
 msgid "SendGrid"
 msgstr "SendGrid"
 
-#: src/components/analytics/SendingCard.tsx:39
-#: src/components/broadcasts/BroadcastsTable.tsx:268
-#: src/components/broadcasts/BroadcastStatusPill.tsx:39
-#: src/components/broadcasts/BroadcastStatusPill.tsx:43
-#: src/components/broadcasts/BroadcastStatusPill.tsx:51
-#: src/components/broadcasts/compose/SendingCard.tsx:44
-#: src/components/broadcasts/compose/SendingCard.tsx:82
-#: src/components/settings/SettingsSidebar.tsx:27
-#: src/components/templates/templateUsage.ts:83
-#: src/pages/BroadcastsPage.tsx:184
+#: src/services/api/permissions.ts:79
 #~ msgid "Sending"
 #~ msgstr "Invio in corso"
 
@@ -25234,6 +25320,7 @@ msgstr "Invio in corso"
 #: src/components/broadcasts/compose/SendingCard.tsx:47
 #: src/components/broadcasts/compose/SendingCard.tsx:85
 #: src/components/transactional/NotificationChecks.tsx:238
+#: src/services/api/permissions.ts:81
 msgctxt "section"
 msgid "Sending"
 msgstr "Invio"
@@ -25274,8 +25361,12 @@ msgid "Sending test webhook..."
 msgstr "Invio webhook di test..."
 
 #: src/components/license/LicenceGateNotice.tsx:67
-msgid "Sending through this integration is unaffected, and a tenant that already exists keeps being used. Switching isolation on needs a licence."
-msgstr "L'invio tramite questa integrazione continua a funzionare, e un tenant già esistente resta in uso. Per attivare l'isolamento serve una licenza."
+#~ msgid "Sending through this integration is unaffected, and a tenant that already exists keeps being used. Switching isolation on needs a licence."
+#~ msgstr "L'invio tramite questa integrazione continua a funzionare, e un tenant già esistente resta in uso. Per attivare l'isolamento serve una licenza."
+
+#: src/components/license/LicenceGateNotice.tsx:52
+msgid "Sending through this integration is unaffected."
+msgstr "L'invio tramite questa integrazione non è interessato."
 
 #: src/mobile/pages/MobileTransactionalPage.tsx:203
 #: src/mobile/transactional/MobileTransactionalDetail.tsx:129
@@ -25504,9 +25595,13 @@ msgstr "Tenant SES"
 msgid "SES tenant isolation"
 msgstr "Isolamento del tenant SES"
 
+#: src/components/license/LicenceGateNotice.tsx:41
+msgid "SES tenant isolation needs a {tier} licence."
+msgstr "L'isolamento del tenant SES richiede una licenza {tier}."
+
 #: src/components/license/LicenceGateNotice.tsx:54
-msgid "SES tenant isolation requires a Notifuse {tier} licence."
-msgstr "L'isolamento del tenant SES richiede una licenza Notifuse {tier}."
+#~ msgid "SES tenant isolation requires a Notifuse {tier} licence."
+#~ msgstr "L'isolamento del tenant SES richiede una licenza Notifuse {tier}."
 
 #: src/components/contacts/visits/ContactWebVisits.tsx:259
 #: src/components/web_analytics/explore/BreakdownModal.tsx:38
@@ -25639,11 +25734,11 @@ msgstr "Impostato dalla variabile d'ambiente REQUIRE_TWO_FACTOR. Modificala lì 
 #~ msgid "Set by the REQUIRE_TWO_FACTOR environment variable. Change it there and restart Notifuse."
 #~ msgstr "Impostato dalla variabile d'ambiente REQUIRE_TWO_FACTOR. Modificala lì e riavvia Notifuse."
 
-#: src/services/api/permissions.ts:199
+#: src/services/api/permissions.ts:231
 msgid "Set cc or bcc on a test send (also needs Transactional write)"
 msgstr "Imposta cc o bcc su un invio di test (richiede anche Scrittura Transazionale)"
 
-#: src/services/api/permissions.ts:195
+#: src/services/api/permissions.ts:227
 msgid "Set cc or bcc on a transactional send, which renders the subject against those recipients' whole records (also needs Transactional write)"
 msgstr "Imposta cc o bcc su un invio transazionale, il che fa renderizzare l'oggetto sull'intero record di quei destinatari (richiede anche Scrittura Transazionale)"
 
@@ -25746,7 +25841,7 @@ msgstr "Ha configurato questa installazione"
 #~ msgid "Set up this Notifuse installation"
 #~ msgstr "Ha configurato questa installazione di Notifuse"
 
-#: src/pages/OAuthAuthorizePage.tsx:649
+#: src/pages/OAuthAuthorizePage.tsx:645
 msgid "Set up two-factor authentication"
 msgstr "Configura l'autenticazione a due fattori"
 
@@ -26021,7 +26116,7 @@ msgstr "Mostrato negli elenchi di articoli, e come descrizione se manca la meta 
 msgid "Shown in the assistant's model picker"
 msgstr "Mostrato nel selettore del modello dell'assistente"
 
-#: src/components/settings/BrandingSettings.tsx:227
+#: src/components/settings/BrandingSettings.tsx:224
 msgid "Shown in the browser tab, in the menu when there is no logo, and in the emails this instance sends."
 msgstr "Mostrato nella scheda del browser, nel menu quando non c'è un logo e nelle email inviate da questa istanza."
 
@@ -26062,7 +26157,7 @@ msgid "Sign In"
 msgstr "Accedi"
 
 #: src/components/two_factor/RootSessionRefused.tsx:25
-#: src/pages/OAuthAuthorizePage.tsx:667
+#: src/pages/OAuthAuthorizePage.tsx:663
 msgid "Sign in again"
 msgstr "Accedi di nuovo"
 
@@ -26098,7 +26193,7 @@ msgstr "Accedi di nuovo per reimpostare l'autenticazione a due fattori: serve un
 msgid "Sign in with {rootEmail}."
 msgstr "Accedi con {rootEmail}."
 
-#: src/components/settings/SystemSettingsDrawer.tsx:703
+#: src/components/settings/SystemSettingsDrawer.tsx:702
 #: src/components/setup/SsoPanel.tsx:97
 #: src/pages/SignInPage.tsx:353
 msgid "Sign in with SSO"
@@ -26116,7 +26211,7 @@ msgstr "Esci"
 msgid "Sign-in"
 msgstr "Accesso"
 
-#: src/components/settings/BrandingSettings.tsx:336
+#: src/components/settings/BrandingSettings.tsx:333
 msgid "Sign-in page"
 msgstr "Pagina di accesso"
 
@@ -26136,7 +26231,7 @@ msgstr "Firmato · record mancante {failures}/{DKIM_DOWNGRADE_THRESHOLD}"
 msgid "Signed an upload URL for <0>{target}</0>"
 msgstr "Ha firmato un URL di caricamento per <0>{target}</0>"
 
-#: src/pages/OAuthAuthorizePage.tsx:325
+#: src/pages/OAuthAuthorizePage.tsx:322
 msgid "Signed in as"
 msgstr "Accesso effettuato come"
 
@@ -26235,16 +26330,21 @@ msgid "Single sign-on failed. Please try again or use a magic code."
 msgstr "Il single sign-on non è riuscito. Riprova o usa un codice magico."
 
 #: src/components/license/SsoLicenceNotice.tsx:41
-msgid "Single sign-on is switched on, and this deployment's licence does not include it."
-msgstr "Il single sign-on è attivo, ma la licenza di questo deployment non lo include."
+#~ msgid "Single sign-on is switched on, and this deployment's licence does not include it."
+#~ msgstr "Il single sign-on è attivo, ma la licenza di questo deployment non lo include."
 
 #: src/pages/SignInPage.tsx:160
 msgid "Single sign-on is temporarily unavailable. Please try a magic code."
 msgstr "Il single sign-on è temporaneamente non disponibile. Prova con un codice magico."
 
+#: src/components/license/LicenceGateNotice.tsx:42
+#: src/components/license/SsoLicenceNotice.tsx:24
+msgid "Single sign-on needs an {tier} licence."
+msgstr "Il single sign-on richiede una licenza {tier}."
+
 #: src/components/license/LicenceGateNotice.tsx:55
-msgid "Single sign-on requires a Notifuse {tier} licence."
-msgstr "Il single sign-on richiede una licenza Notifuse {tier}."
+#~ msgid "Single sign-on requires a Notifuse {tier} licence."
+#~ msgstr "Il single sign-on richiede una licenza Notifuse {tier}."
 
 #: src/components/integrations/TurnstileIntegration.tsx:86
 msgid "Site key"
@@ -26341,7 +26441,7 @@ msgstr "SMTP"
 msgid "SMTP bridge"
 msgstr "Bridge SMTP"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:532
+#: src/components/settings/SystemSettingsDrawer.tsx:531
 msgid "SMTP Bridge"
 msgstr "Relay SMTP"
 
@@ -26393,7 +26493,7 @@ msgstr "Guide SMTP:"
 msgid "SMTP host"
 msgstr "Host SMTP"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:393
+#: src/components/settings/SystemSettingsDrawer.tsx:392
 msgid "SMTP Host"
 msgstr "Host SMTP"
 
@@ -26401,7 +26501,7 @@ msgstr "Host SMTP"
 msgid "SMTP host is required"
 msgstr "Host SMTP richiesto"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:461
+#: src/components/settings/SystemSettingsDrawer.tsx:460
 msgid "SMTP Password"
 msgstr "Password SMTP"
 
@@ -26409,7 +26509,7 @@ msgstr "Password SMTP"
 msgid "SMTP port"
 msgstr "Porta SMTP"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:406
+#: src/components/settings/SystemSettingsDrawer.tsx:405
 msgid "SMTP Port"
 msgstr "Porta SMTP"
 
@@ -26447,7 +26547,7 @@ msgstr "Utente SMTP"
 #~ msgid "SMTP User"
 #~ msgstr "Utente SMTP"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:448
+#: src/components/settings/SystemSettingsDrawer.tsx:447
 msgid "SMTP Username"
 msgstr "Nome utente SMTP"
 
@@ -26658,7 +26758,7 @@ msgstr "Dividi"
 msgid "SQL Arguments:"
 msgstr "Argomenti SQL:"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:616
+#: src/components/settings/SystemSettingsDrawer.tsx:615
 msgid "SSO (OpenID Connect)"
 msgstr "SSO (OpenID Connect)"
 
@@ -26670,11 +26770,11 @@ msgstr "Il valore standard è 480px per la maggior parte dei client email"
 #~ msgid "Start"
 #~ msgstr "Inizia"
 
-#: src/services/api/permissions.ts:655
+#: src/services/api/permissions.ts:687
 msgid "Start a broadcast send task immediately"
 msgstr "Avvia immediatamente un task di invio di un broadcast"
 
-#: src/services/api/permissions.ts:848
+#: src/services/api/permissions.ts:880
 msgid "Start a historical backfill of web analytics data"
 msgstr "Avvia un backfill storico dei dati delle web analytics"
 
@@ -27045,11 +27145,11 @@ msgstr "Invio della richiesta batch al server..."
 msgid "Subscribe"
 msgstr "Iscriviti"
 
-#: src/services/api/permissions.ts:351
+#: src/services/api/permissions.ts:383
 msgid "Subscribe an address to any list, public or not — and create or overwrite that contact's record in the same call"
 msgstr "Iscrivi un indirizzo a qualsiasi lista, pubblica o meno — e crea o sovrascrivi il record di quel contatto nella stessa chiamata"
 
-#: src/services/api/permissions.ts:363
+#: src/services/api/permissions.ts:395
 msgid "Subscribe imported contacts to lists — required only when the import names lists (also needs Contacts write)"
 msgstr "Iscrivi i contatti importati alle liste — necessario solo quando l'importazione specifica delle liste (richiede anche Scrittura Contatti)"
 
@@ -27300,7 +27400,7 @@ msgstr "Caratteri di sistema"
 msgid "System Settings"
 msgstr "Impostazioni di sistema"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:379
+#: src/components/settings/SystemSettingsDrawer.tsx:378
 msgid "System SMTP"
 msgstr "SMTP di sistema"
 
@@ -27313,7 +27413,7 @@ msgstr "Indice dei contenuti"
 msgid "Tags"
 msgstr "Tag"
 
-#: src/services/api/permissions.ts:526
+#: src/services/api/permissions.ts:558
 msgid "Take a published post off the live blog"
 msgstr "Rimuovi un post pubblicato dal blog attivo"
 
@@ -27358,8 +27458,11 @@ msgstr "Tipo di attività"
 #~ msgid "Team"
 #~ msgstr "Team"
 
+#: src/components/settings/EditPermissionsDrawer.tsx:112
 #: src/components/settings/SettingsSidebar.tsx:68
-#: src/components/settings/WorkspaceMembers.tsx:518
+#: src/components/settings/WorkspaceMembers.tsx:554
+#: src/components/settings/WorkspaceMembers.tsx:649
+#: src/components/settings/WorkspaceMembers.tsx:707
 msgid "Team & API keys"
 msgstr "Team e API Key"
 
@@ -27367,7 +27470,7 @@ msgstr "Team e API Key"
 msgid "Team invitation"
 msgstr "Invito al team"
 
-#: src/components/settings/WorkspaceMembers.tsx:379
+#: src/components/settings/WorkspaceMembers.tsx:390
 msgid "Team member limit reached. Please upgrade your plan to add more members."
 msgstr "Limite di membri del team raggiunto. Aggiorna il tuo piano per aggiungere altri membri."
 
@@ -27375,7 +27478,7 @@ msgstr "Limite di membri del team raggiunto. Aggiorna il tuo piano per aggiunger
 msgid "Technical performance insights"
 msgstr "Approfondimenti sulle prestazioni tecniche"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:767
+#: src/components/settings/SystemSettingsDrawer.tsx:766
 msgid "Telemetry"
 msgstr "Telemetria"
 
@@ -27523,9 +27626,13 @@ msgstr "Template impostato"
 msgid "Template translations"
 msgstr "Traduzioni dei template"
 
+#: src/components/license/LicenceGateNotice.tsx:44
+msgid "Template translations need a {tier} licence."
+msgstr "Le traduzioni dei template richiedono una licenza {tier}."
+
 #: src/components/license/LicenceGateNotice.tsx:57
-msgid "Template translations require a Notifuse {tier} licence."
-msgstr "Le traduzioni dei template richiedono una licenza Notifuse {tier}."
+#~ msgid "Template translations require a Notifuse {tier} licence."
+#~ msgstr "Le traduzioni dei template richiedono una licenza Notifuse {tier}."
 
 #: src/components/templates/CreateTemplateDrawer.tsx:350
 #~ msgid "Template updated successfully"
@@ -27656,7 +27763,7 @@ msgstr "Test completato"
 msgid "Test connection"
 msgstr "Verifica la connessione"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:387
+#: src/components/settings/SystemSettingsDrawer.tsx:386
 msgid "Test Connection"
 msgstr "Testa connessione"
 
@@ -27939,7 +28046,7 @@ msgstr "L'indirizzo del file CSS del font, o un output Liquid."
 msgid "The address you give your assistant."
 msgstr "L'indirizzo da dare al tuo assistente."
 
-#: src/services/api/permissions.ts:983
+#: src/services/api/permissions.ts:1015
 msgid "The AI assistant: chat over the workspace's configured LLM integration, and the server-side tools it may call."
 msgstr "L'assistente AI: la chat tramite l'integrazione LLM configurata nel workspace e gli strumenti lato server che può richiamare."
 
@@ -27952,7 +28059,7 @@ msgid "The API identifier is not valid"
 msgstr "L'identificatore API non è valido"
 
 #: src/components/settings/MCPSettings.tsx:403
-#: src/pages/OAuthAuthorizePage.tsx:735
+#: src/pages/OAuthAuthorizePage.tsx:721
 msgid "The assistant gets every right its key has."
 msgstr "L'assistente ottiene tutti i diritti della sua chiave."
 
@@ -28317,6 +28424,10 @@ msgstr "il feed di dati globale non ha un URL"
 msgid "the global data feed URL must start with https:// or http://, without query or fragment"
 msgstr "l'URL del feed di dati globale deve iniziare con https:// o http://, senza query né frammento"
 
+#: src/components/settings/EditPermissionsDrawer.tsx:141
+msgid "The grant this member holds today, as stored."
+msgstr "I permessi attualmente salvati per questo membro."
+
 #: src/components/settings/BlogSettings.tsx:390
 msgid "The home page headline, and the name in the footer"
 msgstr "Il titolo della home page e il nome nel piè di pagina"
@@ -28349,7 +28460,7 @@ msgstr "blocco Immagine"
 msgid "The import runs in your browser: closing the drawer or the tab stops it, and you can resume it later from the same file."
 msgstr "L'importazione viene eseguita nel tuo browser: chiudere il pannello o la scheda la interrompe, e potrai riprenderla più tardi dallo stesso file."
 
-#: src/services/api/permissions.ts:966
+#: src/services/api/permissions.ts:998
 msgid "The inbound events email providers send back — bounces, complaints, deliveries and replies — as the raw rows the provider posted."
 msgstr "Gli eventi in entrata che i provider email restituiscono — bounce, reclami, consegne e risposte — sotto forma di righe grezze inviate dal provider."
 
@@ -28367,9 +28478,13 @@ msgstr "La API Key è elencata in Impostazioni → Team e API Key come {0}, dove
 msgid "The key of {domain} changed during the check. The list shows its current state."
 msgstr "La chiave di {domain} è cambiata durante la verifica. L'elenco mostra il suo stato attuale."
 
-#: src/pages/OAuthAuthorizePage.tsx:618
+#: src/pages/OAuthAuthorizePage.tsx:614
 msgid "The key will have every right in {workspaceName}, sending emails and deleting contacts included. It goes to the application published at {clientHost}."
 msgstr "La chiave avrà tutti i diritti in {workspaceName}, compresi l'invio di email e l'eliminazione di contatti. Va all'applicazione pubblicata su {clientHost}."
+
+#: src/components/settings/ApiKeyForm.tsx:74
+msgid "The key's address in the team list and the audit log. Lowercase letters, digits, hyphens and underscores."
+msgstr "L'indirizzo della chiave nell'elenco del team e nel registro di audit. Lettere minuscole, cifre, trattini e trattini bassi."
 
 #: src/components/web_analytics/filters/BackfillStatus.tsx:140
 msgid "The last backfill failed"
@@ -28426,7 +28541,7 @@ msgstr "Impossibile salvare la lista."
 msgid "The live map is on a computer."
 msgstr "La mappa in tempo reale è su un computer."
 
-#: src/services/api/permissions.ts:962
+#: src/services/api/permissions.ts:994
 msgid "The log names every member's email and IP address and records refused actions. Grant read to the people who need to answer \"who did this\", not to everyone."
 msgstr "Il registro riporta email e IP di ogni membro e annota le azioni rifiutate. Concedi la lettura a chi deve rispondere a «chi l'ha fatto», non a tutti."
 
@@ -28471,7 +28586,7 @@ msgstr "L'unico canale per ora"
 msgid "The operator {0} is not supported here"
 msgstr "L'operatore {0} non è supportato qui"
 
-#: src/services/api/permissions.ts:770
+#: src/services/api/permissions.ts:802
 msgid "The outbound message log: every email the workspace sent, its delivery status, and the engagement counted against it."
 msgstr "Il log dei messaggi in uscita: ogni email inviata dal workspace, il suo stato di consegna e le interazioni conteggiate su di essa."
 
@@ -28553,7 +28668,7 @@ msgstr "La risposta è stata troncata perché ha raggiunto il limite di token. R
 msgid "The rows sent so far stay imported. Drop the same file again to resume where it stopped."
 msgstr "Le righe già inviate restano importate. Trascina di nuovo lo stesso file per riprendere da dove si è fermata."
 
-#: src/components/settings/BrandingSettings.tsx:213
+#: src/components/settings/BrandingSettings.tsx:210
 msgid "The saved branding cannot be read"
 msgstr "Il marchio salvato non è leggibile"
 
@@ -28624,8 +28739,12 @@ msgid "The site refuses to be displayed inside another page, which is a common s
 msgstr "Il sito rifiuta di essere visualizzato all'interno di un'altra pagina, il che è un'impostazione di sicurezza comune. Aprilo in una nuova scheda per vederlo."
 
 #: src/components/license/SsoLicenceNotice.tsx:42
-msgid "The SSO button stays hidden on the sign-in page until a licence covering it is installed. Everyone signs in with a login code in the meantime — nobody is locked out, and no session was ended."
-msgstr "Il pulsante SSO resta nascosto nella pagina di accesso finché non viene installata una licenza che lo include. Nel frattempo tutti accedono con un codice di accesso: nessuno resta escluso e nessuna sessione è stata chiusa."
+#~ msgid "The SSO button stays hidden on the sign-in page until a licence covering it is installed. Everyone signs in with a login code in the meantime — nobody is locked out, and no session was ended."
+#~ msgstr "Il pulsante SSO resta nascosto nella pagina di accesso finché non viene installata una licenza che lo include. Nel frattempo tutti accedono con un codice di accesso: nessuno resta escluso e nessuna sessione è stata chiusa."
+
+#: src/components/license/SsoLicenceNotice.tsx:25
+msgid "The SSO button stays hidden; everyone signs in with a login code."
+msgstr "Il pulsante SSO resta nascosto; tutti accedono con un codice di accesso."
 
 #: src/components/automations/config/AddToListConfigForm.tsx:51
 msgid "The status to assign when adding to the list"
@@ -28769,7 +28888,7 @@ msgstr "il vincitore non può essere inviato automaticamente senza tracciamento"
 msgid "The winner is picked from a computer."
 msgstr "Il vincitore si sceglie da un computer."
 
-#: src/services/api/permissions.ts:1000
+#: src/services/api/permissions.ts:1032
 msgid "The workspace record itself — its settings and its member roster — plus the custom contact field labels."
 msgstr "Il record del workspace stesso — le sue impostazioni e l'elenco dei suoi membri — più le etichette dei campi contatto personalizzati."
 
@@ -28777,7 +28896,7 @@ msgstr "Il record del workspace stesso — le sue impostazioni e l'elenco dei su
 msgid "The workspace settings have been updated!"
 msgstr "Le impostazioni del workspace sono state aggiornate!"
 
-#: src/services/api/permissions.ts:941
+#: src/services/api/permissions.ts:973
 msgid "The workspace's audit log: who changed what, from where, and whether it was allowed. Owners always read it; a member or an API key reads it only with this grant."
 msgstr "Il registro di audit del workspace: chi ha modificato cosa, da dove e se era consentito. I proprietari lo leggono sempre; un membro o una chiave API solo con questo permesso."
 
@@ -28825,7 +28944,7 @@ msgstr "Tema v{themeVersion}"
 msgid "Themes"
 msgstr "Temi"
 
-#: src/services/api/permissions.ts:960
+#: src/services/api/permissions.ts:992
 msgid "There is nothing to write: the log is append-only, and the retention setting is owner-only. The switch is granted and locked for the same reason as the other unenforced verbs."
 msgstr "Non c'è nulla da scrivere: il registro è di sola aggiunta e la conservazione è riservata ai proprietari. L'interruttore è concesso e bloccato per lo stesso motivo degli altri verbi non applicati."
 
@@ -28930,7 +29049,7 @@ msgstr "Questa azione non può essere annullata. Per confermare, inserisci l'ID 
 msgid "This address has a % not followed by two hexadecimal digits. The server cannot read it and stores an empty landing domain and path, as filled here."
 msgstr "Questo indirizzo contiene un % non seguito da due cifre esadecimali. Il server non può leggerlo e salva un dominio e un percorso di atterraggio vuoti, come compilati qui."
 
-#: src/components/settings/BrandingSettings.tsx:79
+#: src/components/settings/BrandingSettings.tsx:76
 msgid "This address is private or reserved. Use a public one."
 msgstr "Questo indirizzo è privato o riservato. Usane uno pubblico."
 
@@ -28942,7 +29061,7 @@ msgstr "Questa annotazione è stata creata automaticamente all'avvio di un broad
 #~ msgid "This appears in browser tabs when viewing the email in a web browser and in some email clients. It's typically the same as or related to your email subject line."
 #~ msgstr "Questo appare nelle schede del browser quando si visualizza l'email in un browser web e in alcuni client email. Di solito è uguale o correlato all'oggetto dell'email."
 
-#: src/pages/OAuthAuthorizePage.tsx:375
+#: src/pages/OAuthAuthorizePage.tsx:372
 msgid "This application returns to a program on your own computer. Connect only if you started this connection yourself, just now."
 msgstr "Questa applicazione torna a un programma sul tuo computer. Collegati solo se hai appena avviato tu questa connessione."
 
@@ -29017,7 +29136,7 @@ msgstr "Questo viene dai valori predefiniti del deployment, impostati dall'ammin
 msgid "This connection no longer exists"
 msgstr "Questa connessione non esiste più"
 
-#: src/pages/OAuthAuthorizePage.tsx:174
+#: src/pages/OAuthAuthorizePage.tsx:171
 msgid "This connection request can't continue"
 msgstr "Questa richiesta di connessione non può proseguire"
 
@@ -29091,6 +29210,10 @@ msgstr "Questo file è stato importato in parte il {date}"
 msgid "This file was partly processed on {savedOn}"
 msgstr "Questo file è stato elaborato in parte il {savedOn}"
 
+#: src/components/settings/AccessEditor.tsx:127
+msgid "This grant is narrower than full access. Choose Full access to save it."
+msgstr "Questi permessi sono più ristretti dell'accesso completo. Scegli Accesso completo per salvare."
+
 #: src/components/integrations/SupabaseIntegration.tsx:245
 #~ msgid "This hook never blocks Supabase user creation for errors. However, if 'Reject Disposable Email Addresses' is enabled and a disposable email is detected, the user signup will be rejected by Supabase."
 #~ msgstr "Questo hook non blocca mai la creazione di utenti Supabase in caso di errori. Tuttavia, se 'Rifiuta indirizzi email usa e getta' è abilitato e viene rilevata un'email usa e getta, la registrazione dell'utente verrà rifiutata da Supabase."
@@ -29107,7 +29230,7 @@ msgstr "Questo ID sarà utilizzato negli URL e nelle richieste API. Può contene
 #~ msgid "This ID will be used when triggering the notification via API"
 #~ msgstr "Questo ID sarà utilizzato quando si attiva la notifica tramite API"
 
-#: src/components/settings/BrandingSettings.tsx:204
+#: src/components/settings/BrandingSettings.tsx:201
 msgid "This identity applies to the whole instance and to everyone who uses it."
 msgstr "Questa identità vale per tutta l'istanza e per tutte le persone che la usano."
 
@@ -29116,9 +29239,13 @@ msgstr "Questa identità vale per tutta l'istanza e per tutte le persone che la 
 msgid "This image couldn't be loaded"
 msgstr "Impossibile caricare questa immagine"
 
-#: src/components/settings/BrandingSettings.tsx:170
+#: src/components/settings/BrandingSettings.tsx:167
 msgid "This image did not load in your browser. You can still save it."
 msgstr "Questa immagine non si è caricata nel tuo browser. Puoi comunque salvarla."
+
+#: src/components/license/LicenceGateNotice.tsx:57
+msgid "This instance shows the Notifuse identity; your saved brand comes back with a licence."
+msgstr "Questa istanza mostra l'identità Notifuse; il tuo marchio salvato torna con una licenza."
 
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:837
 msgid "This integration is not created yet."
@@ -29136,7 +29263,7 @@ msgstr "Questa integrazione verrà rimossa a breve: SparkPost non accetta più n
 msgid "This invitation link is invalid or has expired."
 msgstr "Questo link di invito non è valido o è scaduto."
 
-#: src/pages/OAuthAuthorizePage.tsx:462
+#: src/pages/OAuthAuthorizePage.tsx:459
 msgid "This is not a {brand} API key, or the key was deleted. Sign-in links and invitations don't work here. Create a key in Settings › Team & API keys."
 msgstr "Non è un'API Key di {brand}, oppure la chiave è stata eliminata. I link di accesso e gli inviti non funzionano qui. Crea una chiave in Impostazioni › Team e API Key."
 
@@ -29152,7 +29279,7 @@ msgstr "Questo non è un indirizzo web. Incolla un link come https://example.com
 msgid "This is the ID that will be used as the utm_content parameter in the links URL to track the template"
 msgstr "Questo è l'ID che verrà utilizzato come parametro utm_content negli URL dei link per tracciare il template"
 
-#: src/services/api/permissions.ts:807
+#: src/services/api/permissions.ts:839
 msgid "This is where delivery statistics live, not under Broadcasts: a key that may create and send a broadcast still cannot read its open, click or bounce numbers without Message History read. The log carries recipient addresses and the rendered message data, so it is contact data by another name."
 msgstr "È qui che risiedono le statistiche di consegna, non sotto Broadcast: una chiave che può creare e inviare un broadcast non può comunque leggerne i numeri di aperture, click o bounce senza la lettura Cronologia Messaggi. Il log contiene gli indirizzi dei destinatari e i dati con cui il messaggio è stato renderizzato, quindi sono dati dei contatti sotto un altro nome."
 
@@ -29263,11 +29390,11 @@ msgstr "Questo pannello mostra il template che selezioni, con oggetto, mittente 
 msgid "This part could not load"
 msgstr "Impossibile caricare questa parte"
 
-#: src/components/settings/PermissionsMatrix.tsx:83
+#: src/components/settings/PermissionDetails.tsx:46
 msgid "This permission gates no endpoint today."
 msgstr "Oggi questo permesso non protegge alcun endpoint."
 
-#: src/components/settings/PermissionsMatrix.tsx:185
+#: src/components/settings/PermissionsMatrix.tsx:263
 msgid "This permission is not enforced yet, so it is always granted. It cannot be turned off."
 msgstr "Questo permesso non è ancora applicato, quindi è sempre concesso. Non può essere disattivato."
 
@@ -29300,7 +29427,7 @@ msgstr "Questa espressione regolare usa una sintassi che il browser non può ese
 msgid "This removes the contacts and their history from the workspace. It cannot be undone."
 msgstr "Questo rimuove i contatti e la loro cronologia dallo spazio di lavoro. Non si può annullare."
 
-#: src/pages/OAuthAuthorizePage.tsx:151
+#: src/pages/OAuthAuthorizePage.tsx:148
 msgid "This request was started in another browser. A connection can only be finished where it began, so that nobody can send you a link to approve their request."
 msgstr "Questa richiesta è stata avviata in un altro browser. Una connessione si può completare solo dove è iniziata, così nessuno può mandarti un link che approva la sua richiesta."
 
@@ -29337,7 +29464,7 @@ msgstr "Questo segmento non esiste più"
 msgid "This sender is no longer one of the marketing email integration's. Choose another one or clear the field to use the template's."
 msgstr "Questo mittente non fa più parte dell'integrazione email di marketing. Scegline un altro o svuota il campo per usare quello del template."
 
-#: src/pages/OAuthAuthorizePage.tsx:645
+#: src/pages/OAuthAuthorizePage.tsx:641
 msgid "This server requires two-factor authentication before you can create a key. You can still paste an existing key."
 msgstr "Questo server richiede l'autenticazione a due fattori prima di creare una chiave. Puoi comunque incollare una chiave esistente."
 
@@ -29413,29 +29540,33 @@ msgstr "Questo testo non viene aggiornato quando modifichi l'email."
 msgid "This token is displayed once and cannot be retrieved again. Copy it now and paste it into Zapier."
 msgstr "Questo token viene mostrato una sola volta e non potrà essere recuperato nuovamente. Copialo ora e incollalo in Zapier."
 
-#: src/components/settings/WorkspaceMembers.tsx:736
+#: src/components/settings/WorkspaceMembers.tsx:769
 msgid "This token will only be displayed once. Please save it in a secure location. It cannot be retrieved again."
 msgstr "Questo token verrà mostrato solo una volta. Salvalo in un luogo sicuro. Non potrà essere recuperato nuovamente."
 
-#: src/components/settings/BrandingSettings.tsx:83
+#: src/components/settings/BrandingSettings.tsx:80
 msgid "This URL is not valid."
 msgstr "Questo URL non è valido."
 
-#: src/components/settings/BrandingSettings.tsx:70
+#: src/components/settings/BrandingSettings.tsx:67
 msgid "This URL is too long."
 msgstr "Questo URL è troppo lungo."
 
-#: src/services/api/permissions.ts:986
+#: src/services/api/permissions.ts:1018
 msgid "This verb gates nothing today. /api/llm.chat is the only LLM endpoint and it answers to LLM write, so there is nothing left for read to govern. The switch is granted and locked rather than denied, because storing it as \"off\" would be permanent: filling in a missing permission only ever adds what a grant lacks, so nothing would widen it if a later release gives this verb something real to gate."
 msgstr "Oggi questo verbo non protegge nulla. /api/llm.chat è l'unico endpoint LLM e risponde alla scrittura LLM, quindi non resta nulla che la lettura possa governare. L'interruttore è concesso e bloccato anziché negato, perché memorizzarlo come \"disattivato\" sarebbe permanente: il completamento di un permesso mancante aggiunge sempre e solo ciò che manca a una concessione, quindi nulla la amplierebbe se una versione futura desse a questo verbo qualcosa di reale da proteggere."
 
-#: src/services/api/permissions.ts:805
+#: src/services/api/permissions.ts:837
 msgid "This verb gates nothing today. Every message history call the API offers is a read, and rows are written by the sending pipeline itself, never by anything you can call. The switch is granted and locked rather than denied, because storing it as \"off\" would be permanent: filling in a missing permission only ever adds what a grant lacks, so nothing would widen it if a later release gives this verb something real to gate."
 msgstr "Oggi questo verbo non protegge nulla. Ogni chiamata alla cronologia messaggi offerta dall'API è una lettura, e le righe vengono scritte dalla pipeline di invio stessa, mai da qualcosa che tu possa richiamare. L'interruttore è concesso e bloccato anziché negato, perché memorizzarlo come \"disattivato\" sarebbe permanente: il completamento di un permesso mancante aggiunge sempre e solo ciò che manca a una concessione, quindi nulla la amplierebbe se una versione futura desse a questo verbo qualcosa di reale da proteggere."
 
+#: src/services/api/permissions.ts:1009
+msgid "This verb gates nothing today. Exactly one inbound webhook event call is permission-checked and it is a read; the rows themselves arrive on the provider callback routes /webhooks/email and /webhooks/email/inbound, which carry no workspace session and so consult no grant. The switch is granted and locked for the same reason as the other unenforced verbs."
+msgstr "Oggi questo verbo non protegge nulla. Esattamente una chiamata relativa agli eventi webhook in entrata è soggetta al controllo dei permessi ed è una lettura; le righe stesse arrivano sulle route di callback del provider /webhooks/email e /webhooks/email/inbound, che non portano alcuna sessione del workspace e quindi non consultano alcuna concessione. L'interruttore è concesso e bloccato per lo stesso motivo degli altri verbi non applicati."
+
 #: src/services/api/permissions.ts:977
-msgid "This verb gates nothing today. Exactly one inbound webhook event call is permission-checked and it is a read; the rows themselves arrive on the provider callback routes /webhooks/email and /webhooks/email/inbound, which carry no workspace session and so consult no grant. Unlike the two verbs the matrix locks on, this one is still yours to switch — turning it off simply changes nothing today."
-msgstr "Oggi questo verbo non protegge nulla. Esattamente una chiamata relativa agli eventi webhook in entrata è soggetta al controllo dei permessi ed è una lettura; le righe stesse arrivano sulle route di callback del provider /webhooks/email e /webhooks/email/inbound, che non portano alcuna sessione del workspace e quindi non consultano alcuna concessione. A differenza dei due verbi che la matrice blocca su attivo, questo resta a tua disposizione — disattivarlo semplicemente non cambia nulla oggi."
+#~ msgid "This verb gates nothing today. Exactly one inbound webhook event call is permission-checked and it is a read; the rows themselves arrive on the provider callback routes /webhooks/email and /webhooks/email/inbound, which carry no workspace session and so consult no grant. Unlike the two verbs the matrix locks on, this one is still yours to switch — turning it off simply changes nothing today."
+#~ msgstr "Oggi questo verbo non protegge nulla. Esattamente una chiamata relativa agli eventi webhook in entrata è soggetta al controllo dei permessi ed è una lettura; le righe stesse arrivano sulle route di callback del provider /webhooks/email e /webhooks/email/inbound, che non portano alcuna sessione del workspace e quindi non consultano alcuna concessione. A differenza dei due verbi che la matrice blocca su attivo, questo resta a tua disposizione — disattivarlo semplicemente non cambia nulla oggi."
 
 #: src/components/web_analytics/filters/ConditionResultRow.tsx:57
 msgid "This visit: {visitValue}"
@@ -29690,7 +29821,7 @@ msgstr "TLS"
 msgid "TLS certificate (Base64)"
 msgstr "Certificato TLS (Base64)"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:583
+#: src/components/settings/SystemSettingsDrawer.tsx:582
 msgid "TLS Certificate (Base64)"
 msgstr "Certificato TLS (Base64)"
 
@@ -29702,7 +29833,7 @@ msgstr "Il certificato TLS è obbligatorio"
 #~ msgid "TLS Enabled"
 #~ msgstr "TLS abilitato"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:598
+#: src/components/settings/SystemSettingsDrawer.tsx:597
 msgid "TLS Key (Base64)"
 msgstr "Chiave TLS (Base64)"
 
@@ -29742,7 +29873,7 @@ msgstr "Per inserire un blocco senza trascinarlo, usa il suo pulsante Inserisci.
 msgid "to prevent duplicate sends"
 msgstr "per prevenire invii duplicati"
 
-#: src/components/settings/BrandingSettings.tsx:214
+#: src/components/settings/BrandingSettings.tsx:211
 msgid "To replace it, save new branding values or clear them. Saving other settings leaves it as it is."
 msgstr "Per sostituirlo, salva nuovi valori del marchio o cancellali. Salvare altre impostazioni lo lascia com'è."
 
@@ -29808,7 +29939,7 @@ msgstr "Attiva/disattiva didascalia"
 msgid "Token"
 msgstr "Token"
 
-#: src/pages/OAuthAuthorizePage.tsx:467
+#: src/pages/OAuthAuthorizePage.tsx:464
 msgid "Too many attempts from this address. Wait a minute, then try again."
 msgstr "Troppi tentativi da questo indirizzo. Aspetta un minuto, poi riprova."
 
@@ -30103,7 +30234,7 @@ msgstr "Email transazionali"
 msgid "Transactional notification"
 msgstr "Notifica transazionale"
 
-#: src/services/api/permissions.ts:668
+#: src/services/api/permissions.ts:700
 msgid "Transactional notification definitions and every path that actually sends an email through the workspace's provider credentials."
 msgstr "Le definizioni delle notifiche transazionali e ogni percorso che invia effettivamente un'email tramite le credenziali del provider del workspace."
 
@@ -30157,8 +30288,8 @@ msgid "Translations"
 msgstr "Traduzioni"
 
 #: src/components/license/LicenceGateNotice.tsx:70
-msgid "Translations already saved keep being sent, and switching one off is always allowed. Adding or editing one needs a licence."
-msgstr "Le traduzioni già salvate continuano a essere inviate, e disattivarne una è sempre consentito. Per aggiungerne o modificarne una serve una licenza."
+#~ msgid "Translations already saved keep being sent, and switching one off is always allowed. Adding or editing one needs a licence."
+#~ msgstr "Le traduzioni già salvate continuano a essere inviate, e disattivarne una è sempre consentito. Per aggiungerne o modificarne una serve una licenza."
 
 #: src/components/email_builder/blocks/MjDividerBlock.tsx:143
 #: src/components/email_builder/blocks/MjSpacerBlock.tsx:88
@@ -30211,7 +30342,7 @@ msgstr "vero"
 #~ msgstr "Prova a modificare la ricerca o il filtro di stato"
 
 #: src/components/two_factor/SetupWizard.tsx:159
-#: src/pages/OAuthAuthorizePage.tsx:210
+#: src/pages/OAuthAuthorizePage.tsx:207
 msgid "Try again"
 msgstr "Riprova"
 
@@ -30296,7 +30427,7 @@ msgstr "Attiva prima l'autenticazione a due fattori sul tuo account, così non r
 msgid "Turn the A/B test off?"
 msgstr "Disattivare il test A/B?"
 
-#: src/services/api/permissions.ts:542
+#: src/services/api/permissions.ts:574
 msgid "Turn the blog on or off and change its title, SEO, pagination and feed settings"
 msgstr "Attiva o disattiva il blog e modifica il suo titolo, la SEO, la paginazione e le impostazioni dei feed"
 
@@ -30304,7 +30435,7 @@ msgstr "Attiva o disattiva il blog e modifica il suo titolo, la SEO, la paginazi
 msgid "Turn the captcha off first"
 msgstr "Disattiva prima il captcha"
 
-#: src/services/api/permissions.ts:868
+#: src/services/api/permissions.ts:900
 msgid "Turn web analytics on or off and change its allowed domains, filters, custom dimension labels and email-link identification"
 msgstr "Attiva o disattiva le web analytics e modifica i suoi domini consentiti, i filtri, le etichette delle dimensioni personalizzate e l'identificazione tramite link email"
 
@@ -30340,7 +30471,7 @@ msgstr "Integrazione Turnstile salvata"
 #~ msgid "Two decimals is roughly one kilometer."
 #~ msgstr ""
 
-#: src/components/settings/EditPermissionsDrawer.tsx:33
+#: src/components/settings/EditPermissionsDrawer.tsx:31
 #: src/components/two_factor/AccountSecurityPanel.tsx:145
 #: src/components/two_factor/AccountSecurityPanel.tsx:161
 #: src/pages/AcceptInvitationPage.tsx:127
@@ -30480,7 +30611,7 @@ msgstr "I click unici contano ogni destinatario una volta per link — chi clicc
 #: src/components/settings/MCPSettings.tsx:245
 #: src/components/transactional/TransactionalDetail.tsx:424
 #: src/components/web_analytics/LiveSessionMap.tsx:57
-#: src/pages/OAuthAuthorizePage.tsx:311
+#: src/pages/OAuthAuthorizePage.tsx:308
 msgid "Unknown"
 msgstr "Sconosciuto"
 
@@ -30873,8 +31004,8 @@ msgstr "Aggiornamenti e telemetria"
 msgid "Upload"
 msgstr "Carica"
 
-#: src/services/api/permissions.ts:442
-#: src/services/api/permissions.ts:546
+#: src/services/api/permissions.ts:474
+#: src/services/api/permissions.ts:578
 msgid "Upload a file to the workspace's storage (Templates or Blog write allows it)"
 msgstr "Carica un file nello storage del workspace (Scrittura Template o Blog lo consente)"
 
@@ -30965,7 +31096,7 @@ msgid "Use"
 msgstr "Usa"
 
 #: src/components/settings/audit_logs/AuditLogRetentionCard.tsx:109
-#: src/components/settings/SystemSettingsDrawer.tsx:802
+#: src/components/settings/SystemSettingsDrawer.tsx:801
 msgid "Use 0 to keep forever, or a value between {AUDIT_LOG_MIN_RETENTION_DAYS} and {AUDIT_LOG_MAX_RETENTION_DAYS}"
 msgstr "Usa 0 per conservare per sempre, oppure un valore tra {AUDIT_LOG_MIN_RETENTION_DAYS} e {AUDIT_LOG_MAX_RETENTION_DAYS}"
 
@@ -30977,7 +31108,7 @@ msgstr "Usa 0 per conservare per sempre, oppure un valore tra {AUDIT_LOG_MIN_RET
 msgid "Use a different email"
 msgstr "Usa un'email diversa"
 
-#: src/components/settings/BrandingSettings.tsx:82
+#: src/components/settings/BrandingSettings.tsx:79
 msgid "Use a public domain name."
 msgstr "Usa un nome di dominio pubblico."
 
@@ -30990,7 +31121,7 @@ msgstr "Usa invece un codice di recupero"
 msgid "Use a tenant you manage yourself. Requires a configuration set associated with it in AWS."
 msgstr "Usa un tenant che gestisci tu stesso. Richiede un configuration set a esso associato in AWS."
 
-#: src/components/settings/BrandingSettings.tsx:75
+#: src/components/settings/BrandingSettings.tsx:72
 msgid "Use an absolute https:// URL."
 msgstr "Usa un URL assoluto con https://."
 
@@ -31002,7 +31133,7 @@ msgstr "Usa un'altra email"
 msgid "Use Anyway"
 msgstr "Usa comunque"
 
-#: src/components/settings/BrandingSettings.tsx:66
+#: src/components/settings/BrandingSettings.tsx:63
 msgid "Use at most {MAX_BRAND_NAME_CODE_POINTS} characters."
 msgstr "Usa al massimo {MAX_BRAND_NAME_CODE_POINTS} caratteri."
 
@@ -31038,7 +31169,7 @@ msgstr "Usa URL in stile path (bucket nel percorso invece che nel sottodominio)"
 #~ msgid "Use recipient timezone"
 #~ msgstr "Usa fuso orario del destinatario"
 
-#: src/components/settings/BrandingSettings.tsx:80
+#: src/components/settings/BrandingSettings.tsx:77
 msgid "Use the ASCII form of the domain (it starts with xn--)."
 msgstr "Usa la forma ASCII del dominio (inizia con xn--)."
 
@@ -31055,7 +31186,7 @@ msgstr "Usare la versione automatica?"
 msgid "Use the default ({0})"
 msgstr "Usa il valore predefinito ({0})"
 
-#: src/components/settings/BrandingSettings.tsx:77
+#: src/components/settings/BrandingSettings.tsx:74
 msgid "Use the default HTTPS port."
 msgstr "Usa la porta HTTPS predefinita."
 
@@ -31092,7 +31223,7 @@ msgstr "Usa questo template"
 #~ msgstr "Usa questo tema"
 
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:595
-#: src/components/settings/SystemSettingsDrawer.tsx:431
+#: src/components/settings/SystemSettingsDrawer.tsx:430
 #: src/components/setup/SmtpPanel.tsx:180
 #: src/components/setup/SmtpPanel.tsx:184
 msgid "Use TLS"
@@ -31757,7 +31888,7 @@ msgstr "Attenzione"
 msgid "Was sent an email"
 msgstr "Gli è stata inviata un’email"
 
-#: src/components/settings/PermissionsMatrix.tsx:107
+#: src/components/settings/PermissionDetails.tsx:74
 msgid "Watch out"
 msgstr "Attenzione"
 
@@ -32012,7 +32143,7 @@ msgstr "Visita al sito: {pages}"
 msgid "Website visit: {pages}, {duration}"
 msgstr "Visita al sito: {pages}, {duration}"
 
-#: src/services/api/permissions.ts:811
+#: src/services/api/permissions.ts:843
 msgid "Website visitor analytics — sessions, page views and goals — the annotations drawn on those charts, and the historical backfill."
 msgstr "Le analytics dei visitatori del sito web — sessioni, visualizzazioni di pagina e obiettivi — le annotazioni tracciate su quei grafici e il backfill storico."
 
@@ -32237,7 +32368,7 @@ msgstr "Quali pagine di atterraggio generano più sessioni, e quali hanno la fre
 #~ msgid "Which provider sends what"
 #~ msgstr "Quale provider invia cosa"
 
-#: src/components/settings/WorkspaceMembers.tsx:518
+#: src/components/settings/WorkspaceMembers.tsx:554
 msgid "Who can do what in this workspace"
 msgstr "Chi può fare cosa in questo workspace"
 
@@ -32429,13 +32560,13 @@ msgid "Within"
 msgstr "All'interno di"
 
 #: src/components/settings/MCPSettings.tsx:407
-#: src/pages/OAuthAuthorizePage.tsx:736
+#: src/pages/OAuthAuthorizePage.tsx:722
 msgid "Without a licence that includes custom permissions, every key has full access: the assistant can send emails, change templates and delete contacts."
 msgstr "Senza una licenza che includa i permessi personalizzati, ogni chiave ha accesso completo: l'assistente può inviare email, modificare template ed eliminare contatti."
 
 #: src/components/license/LicenceGateNotice.tsx:72
-msgid "Without a licence, this instance shows the Notifuse identity. Your saved brand comes back when a licence covers it."
-msgstr "Senza licenza, questa istanza mostra l'identità Notifuse. Il tuo marchio salvato torna quando una licenza lo copre."
+#~ msgid "Without a licence, this instance shows the Notifuse identity. Your saved brand comes back when a licence covers it."
+#~ msgstr "Senza licenza, questa istanza mostra l'identità Notifuse. Il tuo marchio salvato torna quando una licenza lo copre."
 
 #: src/components/templates/SendTemplateModal.tsx:382
 msgid "Without a list, the test email has no working unsubscribe link and no List-Unsubscribe header."
@@ -32470,8 +32601,9 @@ msgstr "Funziona con Anthropic, OpenAI o un endpoint compatibile con OpenAI, e G
 #: src/components/settings/SettingsSidebar.tsx:14
 #: src/layouts/app-shell/WorkspaceSwitcher.tsx:84
 #: src/mobile/MobileShell.tsx:184
-#: src/pages/OAuthAuthorizePage.tsx:677
+#: src/pages/OAuthAuthorizePage.tsx:673
 #: src/services/api/errors.ts:104
+#: src/services/api/permissions.ts:90
 msgid "Workspace"
 msgstr "Workspace"
 
@@ -32558,7 +32690,7 @@ msgstr "Impostazioni workspace aggiornate con successo"
 #~ msgid "Workspace write is far narrower than its name: the only workspace endpoint it gates is /api/workspaces.setCustomFieldLabels. Renaming or deleting the workspace, and creating, updating or deleting an integration, are owner-only and consult no permission at all — granting this does not confer them, and an owner has them without it. /api/workspaces.list is not gated either: it returns the workspaces you belong to whatever this switch says. Two settings endpoints that look like workspace configuration answer elsewhere — /api/workspaces.setBlogSettings to Blog write, and /api/workspaces.setWebAnalyticsSettings to Web Analytics write."
 #~ msgstr "La scrittura Workspace è molto più ristretta di quanto suggerisca il nome: l'unico endpoint del workspace che protegge è /api/workspaces.setCustomFieldLabels. Rinominare o eliminare il workspace, e creare, aggiornare o eliminare un'integrazione, sono operazioni riservate ai proprietari e non consultano alcun permesso — concedere questo permesso non le conferisce, e un proprietario le possiede anche senza. Nemmeno /api/workspaces.list è protetto: restituisce i workspace a cui appartieni qualunque cosa dica questo interruttore. Due endpoint di impostazioni che sembrano configurazione del workspace rispondono altrove — /api/workspaces.setBlogSettings alla scrittura Blog e /api/workspaces.setWebAnalyticsSettings alla scrittura Web Analytics."
 
-#: src/services/api/permissions.ts:1045
+#: src/services/api/permissions.ts:1077
 msgid "Workspace write is far narrower than its name: the only workspace endpoint it gates is /api/workspaces.setCustomFieldLabels. Renaming or deleting the workspace, creating, updating or deleting an integration, and testing an email provider, are owner-only and consult no permission at all — granting this does not confer them, and an owner has them without it. /api/workspaces.list is not gated either: it returns the workspaces you belong to whatever this switch says. Two settings endpoints that look like workspace configuration answer elsewhere — /api/workspaces.setBlogSettings to Blog write, and /api/workspaces.setWebAnalyticsSettings to Web Analytics write."
 msgstr "La scrittura Workspace è molto più ristretta di quanto suggerisca il nome: l'unico endpoint del workspace che protegge è /api/workspaces.setCustomFieldLabels. Rinominare o eliminare il workspace, creare, aggiornare o eliminare un'integrazione, e testare un provider email, sono operazioni riservate ai proprietari e non consultano alcun permesso — concedere questo permesso non le conferisce, e un proprietario le possiede anche senza. Nemmeno /api/workspaces.list è protetto: restituisce i workspace a cui appartieni qualunque cosa dica questo interruttore. Due endpoint di impostazioni che sembrano configurazione del workspace rispondono altrove — /api/workspaces.setBlogSettings alla scrittura Blog e /api/workspaces.setWebAnalyticsSettings alla scrittura Web Analytics."
 
@@ -32591,21 +32723,25 @@ msgstr "Contenitore wrapper"
 
 #: src/components/blog/PostDrawer.tsx:851
 #: src/components/settings/MCPSettings.tsx:501
-#: src/components/settings/PermissionsMatrix.tsx:102
-#: src/components/settings/PermissionsMatrix.tsx:194
-#: src/components/settings/PermissionsMatrix.tsx:251
+#: src/components/settings/PermissionDetails.tsx:65
+#: src/components/settings/PermissionsMatrix.tsx:273
+#: src/components/settings/PermissionsMatrix.tsx:366
 msgid "Write"
 msgstr "Scrittura"
 
-#: src/services/api/permissions.ts:235
+#: src/services/api/permissions.ts:267
 msgid "Write contact fields beyond the recipient's email address; without it the send still creates the recipient but carries only the email (also needs Transactional write)"
 msgstr "Scrivi campi del contatto oltre all'indirizzo email del destinatario; senza questo permesso l'invio crea comunque il destinatario ma porta con sé solo l'email (richiede anche Scrittura Transazionale)"
 
-#: src/services/api/permissions.ts:937
+#: src/services/api/permissions.ts:969
 msgid "Write decides where the workspace's event stream goes: create and update both accept any URL, and the delivery log that read opens carries the event payloads themselves. Two neighbours on the same routes answer to something else — /api/webhookSubscriptions.regenerateSecret is owner-only whatever this switch says, and /api/webhookSubscriptions.eventTypes is a fixed catalogue that checks nothing at all. Reading a subscription hides its signing secret from everyone but an owner."
 msgstr "La scrittura decide dove va il flusso di eventi del workspace: sia la creazione sia l'aggiornamento accettano qualsiasi URL, e il log di consegna che la lettura apre contiene i payload stessi degli eventi. Due endpoint vicini sulle stesse route rispondono ad altro — /api/webhookSubscriptions.regenerateSecret è riservato ai proprietari qualunque cosa dica questo interruttore, e /api/webhookSubscriptions.eventTypes è un catalogo fisso che non controlla nulla. La lettura di una subscription nasconde il suo segreto di firma a chiunque non sia un proprietario."
 
-#: src/services/api/permissions.ts:239
+#: src/components/settings/AccessEditor.tsx:143
+msgid "Write includes deleting. A greyed switch that stays on is not enforced yet, so it is always granted."
+msgstr "La scrittura include l'eliminazione. Un interruttore disattivato che rimane acceso non è ancora applicato, quindi è sempre concesso."
+
+#: src/services/api/permissions.ts:271
 msgid "Write includes permanent deletion and bulk overwriting: `/api/contacts.import` overwrites every field each row carries, so a single call can rewrite your whole contact database. This is not \"can add contacts\". Read also covers custom events and the contact timeline, which the name does not suggest. Two other grants reach contact data without this one: Lists write on its own lets anyone create or overwrite a complete contact record through `/api/lists.subscribe`, and Automations write can send the complete contact record to any URL through a webhook node."
 msgstr "La scrittura include l'eliminazione definitiva e la sovrascrittura in blocco: `/api/contacts.import` sovrascrive ogni campo trasportato da ciascuna riga, quindi una singola chiamata può riscrivere l'intero database dei contatti. Non si tratta di \"può aggiungere contatti\". La lettura copre anche gli eventi personalizzati e la cronologia del contatto, cosa che il nome non lascia intuire. Altre due concessioni raggiungono i dati dei contatti senza questa: la sola scrittura Liste permette a chiunque di creare o sovrascrivere un record contatto completo tramite `/api/lists.subscribe`, e la scrittura Automazioni può inviare il record contatto completo a qualsiasi URL tramite un nodo webhook."
 
@@ -32613,11 +32749,11 @@ msgstr "La scrittura include l'eliminazione definitiva e la sovrascrittura in bl
 msgid "Write MJML markup with Liquid template tags. This content is injected directly into the email and processed by the Liquid engine before MJML compilation. Use for-loops, conditionals, and variables to generate dynamic structural content."
 msgstr "Scrivi markup MJML con tag di template Liquid. Questo contenuto viene iniettato direttamente nell'email ed elaborato dal motore Liquid prima della compilazione MJML. Usa cicli for, condizionali e variabili per generare contenuti strutturali dinamici."
 
-#: src/components/settings/BrandingSettings.tsx:81
+#: src/components/settings/BrandingSettings.tsx:78
 msgid "Write the IPv4 address as four numbers from 0 to 255."
 msgstr "Scrivi l'indirizzo IPv4 come quattro numeri da 0 a 255."
 
-#: src/components/settings/BrandingSettings.tsx:78
+#: src/components/settings/BrandingSettings.tsx:75
 msgid "Write the IPv6 address in its short form, without a zone."
 msgstr "Scrivi l'indirizzo IPv6 nella sua forma breve, senza zona."
 
@@ -32747,7 +32883,7 @@ msgstr "Ieri {time}"
 msgid "Yesterday, {time}"
 msgstr "Ieri, {time}"
 
-#: src/pages/OAuthAuthorizePage.tsx:140
+#: src/pages/OAuthAuthorizePage.tsx:137
 msgid "You can close this page if nothing happens."
 msgstr "Puoi chiudere questa pagina se non succede nulla."
 
@@ -33101,7 +33237,7 @@ msgstr "I tuoi codici precedenti non funzionano più. {brand} mostra questi solo
 #~ msgid "Your previous codes no longer work. This is the only time Notifuse shows these."
 #~ msgstr "I tuoi codici precedenti non funzionano più. Notifuse mostra questi solo adesso."
 
-#: src/pages/OAuthAuthorizePage.tsx:659
+#: src/pages/OAuthAuthorizePage.tsx:655
 msgid "Your session has expired. Sign in again to create a key here. The request stays open until it is 10 minutes old."
 msgstr "La sessione è scaduta. Accedi di nuovo per creare una chiave qui. La richiesta resta aperta fino a 10 minuti dal suo avvio."
 

@@ -89,7 +89,7 @@ describe('TemplateTranslationsTab under an unlicensed deployment', () => {
     renderTab(['rbac'], { fr: saved, de: unsaved })
 
     expect(
-      screen.getByText('Template translations require a Notifuse Studio licence.')
+      screen.getByText('Template translations need a Studio licence.')
     ).toBeInTheDocument()
     expect(switchFor('de')).toBeDisabled()
   })
@@ -105,7 +105,7 @@ describe('TemplateTranslationsTab under an unlicensed deployment', () => {
   it('locks nothing when the licence covers translations', () => {
     renderTab(['template_i18n'], { fr: saved, de: unsaved })
 
-    expect(screen.queryByText(/requires? a Notifuse/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/needs? an? .* licence/i)).not.toBeInTheDocument()
     expect(switchFor('de')).toBeEnabled()
     expect(screen.getByDisplayValue('Bonjour')).toBeEnabled()
   })

@@ -56,7 +56,7 @@ export function DashboardPage() {
               {/* Root only, and no licence gate stands in front of it: system settings is
                   where SSO is switched on and off, and it is where a deployment running SSO
                   without a licence for it is told so. */}
-              <SystemSettingsDrawer workspaceId={workspaces[0]?.id} />
+              <SystemSettingsDrawer />
               <Tooltip title={t`New workspace`}>
                 <Button
                   type="primary"

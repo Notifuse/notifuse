@@ -1,30 +1,28 @@
-import { useState } from 'react'
-import type { ReactNode } from 'react'
-import { Switch, Table, Tag, Tooltip } from 'antd'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { Popover, Switch, Table, Tag, Tooltip } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faChevronRight } from '@fortawesome/free-solid-svg-icons'
-import { Trans, useLingui } from '@lingui/react/macro'
+import { Info } from 'lucide-react'
+import { useLingui } from '@lingui/react/macro'
 import { PERMISSION_RESOURCE_LABELS } from './permissionLabels'
+import { PermissionDetailsContent } from './PermissionDetails'
 import {
   ALL_PERMISSION_RESOURCES,
   OPT_IN_PERMISSION_RESOURCES,
-  createEmptyPermissions,
-  grantUnenforcedPermissions,
+  PERMISSION_DESCRIPTORS,
+  PERMISSION_GROUPS,
+  completePermissions,
   grantsFullPermissions,
-  isPermissionEnforced,
-  PERMISSION_DESCRIPTORS
+  isPermissionEnforced
 } from '../../services/api/permissions'
 import type {
-  PermissionDescriptor,
+  PermissionGroup,
   PermissionResource,
   PermissionType,
-  PermissionVerbDetail,
   StoredPermissions,
   UserPermissions
 } from '../../services/api/permissions'
 
-interface PermissionsMatrixProps {
+export interface PermissionsMatrixProps {
   // A received map: it may be partial, empty or null. Every resource it leaves out is denied.
   value: StoredPermissions | null | undefined
   // Omit to render the grant read-only. The handler always receives a complete map.
@@ -36,83 +34,62 @@ interface PermissionsMatrixProps {
   // switch then stays live only when flipping it leaves the set at full access — turning on the
   // verb that completes it, or an opt-in grant on top of it — and every other switch is greyed.
   fullAccessOnly?: boolean
+  /**
+   * Editable layout: 3 spreads the grouped permissions across 3 balanced columns (full-width
+   * drawers, no vertical scroll on desktop); 1 keeps a single table (compact hosts like OAuth).
+   */
+  columns?: 1 | 3
   className?: string
 }
 
-interface MatrixRow {
+interface ResourceRow {
+  kind: 'resource'
   key: PermissionResource
-  resource: string
+  resource: PermissionResource
+  label: string
   read: boolean
   write: boolean
 }
 
-// One verb's worth of the expanded row: the endpoints it gates, or the reason it gates none.
-function PermissionVerbSection({
-  heading,
-  detail
-}: {
-  heading: ReactNode
-  detail: PermissionVerbDetail
-}) {
-  const { i18n } = useLingui()
-
-  return (
-    <section className="mt-3">
-      <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-500 m-0">
-        {heading}
-      </h4>
-      {detail.endpoints.length > 0 ? (
-        <ul className="mt-1 mb-0 pl-0 list-none space-y-1">
-          {detail.endpoints.map((entry) => (
-            <li key={entry.endpoint} className="text-xs leading-snug text-gray-700">
-              {/* The endpoint is an identifier, never translated — and it is plain selectable
-                  text, so it can be copied straight into whatever is being scoped. */}
-              <code className="font-mono whitespace-nowrap text-gray-900 bg-gray-100 rounded px-1 py-px select-text">
-                {entry.endpoint}
-              </code>
-              <span className="mx-1 text-gray-400">—</span>
-              {i18n._(entry.action)}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mt-1 mb-0 text-xs leading-snug text-gray-600 italic">
-          {detail.note ? (
-            i18n._(detail.note)
-          ) : (
-            <Trans>This permission gates no endpoint today.</Trans>
-          )}
-        </p>
-      )}
-    </section>
-  )
+interface GroupHeaderRow {
+  kind: 'group'
+  key: string
+  label: string
 }
 
-// Deliberately unsized: this renders inside an expanded table row, in normal document flow, so it
-// is the host drawer's body that scrolls. A height cap and a fixed width here would only
-// reintroduce a second scroll region inside the first.
-function PermissionDetails({ descriptor }: { descriptor: PermissionDescriptor }) {
-  const { i18n } = useLingui()
+type MatrixRow = ResourceRow | GroupHeaderRow
 
-  return (
-    <div>
-      <p className="m-0 text-xs leading-snug text-gray-700">{i18n._(descriptor.scope)}</p>
+const HOVER_OPEN_DELAY_MS = 120
+const HOVER_CLOSE_DELAY_MS = 180
 
-      <PermissionVerbSection heading={<Trans>Read</Trans>} detail={descriptor.read} />
-      <PermissionVerbSection heading={<Trans>Write</Trans>} detail={descriptor.write} />
+/**
+ * Splits PERMISSION_GROUPS into 3 contiguous, balanced columns so every column holds roughly the
+ * same number of rows (5 + 5 + 5 for the current 15 resources) while keeping group order intact.
+ */
+function partitionIntoThreeColumns(groups: readonly PermissionGroup[]): PermissionGroup[][] {
+  if (groups.length <= 3) return groups.map((group) => [group])
+  const weights = groups.map((group) => group.resources.length + 1)
+  const total = weights.reduce((sum, weight) => sum + weight, 0)
 
-      {descriptor.caveat && (
-        <div className="mt-3 border-l-2 border-amber-400 bg-amber-50 rounded-r px-2 py-1.5">
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-amber-700 m-0">
-            <Trans>Watch out</Trans>
-          </h4>
-          <p className="mt-1 mb-0 text-xs leading-snug text-amber-900">
-            {i18n._(descriptor.caveat)}
-          </p>
-        </div>
-      )}
-    </div>
-  )
+  let bestSplit: [number, number] = [1, 2]
+  let bestMax = Infinity
+  let w1 = 0
+  for (let i = 1; i <= groups.length - 2; i++) {
+    w1 += weights[i - 1]
+    let w2 = 0
+    for (let j = i + 1; j <= groups.length - 1; j++) {
+      w2 += weights[j - 1]
+      const w3 = total - w1 - w2
+      const peak = Math.max(w1, w2, w3)
+      if (peak < bestMax) {
+        bestMax = peak
+        bestSplit = [i, j]
+      }
+    }
+  }
+
+  const [first, second] = bestSplit
+  return [groups.slice(0, first), groups.slice(first, second), groups.slice(second)]
 }
 
 export function PermissionsMatrix({
@@ -120,42 +97,143 @@ export function PermissionsMatrix({
   onChange,
   className,
   disabled = false,
-  fullAccessOnly = false
+  fullAccessOnly = false,
+  columns: columnCount = 1
 }: PermissionsMatrixProps) {
   const { t, i18n } = useLingui()
   const editable = Boolean(onChange)
+  const popoverIdPrefix = useId()
 
-  // One row at a time. Several resources gate two dozen endpoints — Contacts alone gates 23 — so
-  // letting them stack would bury the switches being compared under a wall of text and leave the
-  // host drawer scrolling for pages. Opening a row therefore closes the previous one.
-  const [expandedResource, setExpandedResource] = useState<PermissionResource | null>(null)
+  // Controlled popover state: hover previews (with short delays so moving the pointer into the
+  // popover keeps it open to scroll/copy endpoints), click/Enter/Space pins and unpins cleanly
+  // without rc-trigger's hover+click toggle conflict, Escape closes the popover before any host
+  // drawer, and clicking outside dismisses a pinned popover.
+  const [hoveredResource, setHoveredResource] = useState<PermissionResource | null>(null)
+  const [pinnedResource, setPinnedResource] = useState<PermissionResource | null>(null)
+  const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const resourceLabel = (resource: PermissionResource) => i18n._(PERMISSION_RESOURCE_LABELS[resource])
+  const activePopover = pinnedResource ?? hoveredResource
 
-  // The canonical resource list drives the rows, never the keys of `value`: a resource the stored
-  // map omits still gets a row, which is what makes it grantable instead of frozen at denied.
-  // Opt-in resources come last: they are never part of full access, so a row of their own
-  // makes the grant a visible decision rather than something a full set implied.
-  const rows: MatrixRow[] = [...ALL_PERMISSION_RESOURCES, ...OPT_IN_PERMISSION_RESOURCES].map((resource) => {
+  const clearTimers = useCallback(() => {
+    if (openTimerRef.current !== null) {
+      clearTimeout(openTimerRef.current)
+      openTimerRef.current = null
+    }
+    if (closeTimerRef.current !== null) {
+      clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+  }, [])
+
+  useEffect(() => clearTimers, [clearTimers])
+
+  // Escape closes an open popover first without closing a host FullDrawer; clicking outside the
+  // trigger or popover dismisses a pinned popover.
+  useEffect(() => {
+    if (!activePopover) return
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.stopPropagation()
+      clearTimers()
+      setPinnedResource(null)
+      setHoveredResource(null)
+    }
+
+    const onMouseDown = (event: MouseEvent) => {
+      if (!pinnedResource) return
+      const target = event.target as HTMLElement | null
+      if (!target) return
+      if (target.closest('.ant-popover') || target.closest('[data-permission-detail-trigger]')) {
+        return
+      }
+      clearTimers()
+      setPinnedResource(null)
+      setHoveredResource(null)
+    }
+
+    // Capture phase ensures Escape is handled before rc-drawer's bubble/window Escape listener.
+    window.addEventListener('keydown', onKeyDown, true)
+    document.addEventListener('mousedown', onMouseDown)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true)
+      document.removeEventListener('mousedown', onMouseDown)
+    }
+  }, [activePopover, pinnedResource, clearTimers])
+
+  const scheduleHoverOpen = (resource: PermissionResource) => {
+    clearTimers()
+    if (pinnedResource !== null) return
+    openTimerRef.current = setTimeout(() => {
+      setHoveredResource(resource)
+      openTimerRef.current = null
+    }, HOVER_OPEN_DELAY_MS)
+  }
+
+  const cancelHoverClose = () => {
+    if (closeTimerRef.current !== null) {
+      clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+  }
+
+  const scheduleHoverClose = () => {
+    if (openTimerRef.current !== null) {
+      clearTimeout(openTimerRef.current)
+      openTimerRef.current = null
+    }
+    if (pinnedResource !== null) return
+    cancelHoverClose()
+    closeTimerRef.current = setTimeout(() => {
+      setHoveredResource(null)
+      closeTimerRef.current = null
+    }, HOVER_CLOSE_DELAY_MS)
+  }
+
+  const togglePin = (resource: PermissionResource) => {
+    clearTimers()
+    if (pinnedResource === resource) {
+      setPinnedResource(null)
+      setHoveredResource(null)
+    } else {
+      setPinnedResource(resource)
+      setHoveredResource(null)
+    }
+  }
+
+  const resourceLabel = (resource: PermissionResource) =>
+    i18n._(PERMISSION_RESOURCE_LABELS[resource])
+
+  const buildResourceRow = (resource: PermissionResource): ResourceRow => {
     const granted = value?.[resource] ?? { read: false, write: false }
     return {
+      kind: 'resource',
       key: resource,
-      resource: resourceLabel(resource),
+      resource,
+      label: resourceLabel(resource),
       read: granted.read || (editable && !isPermissionEnforced(resource, 'read')),
       write: granted.write || (editable && !isPermissionEnforced(resource, 'write'))
     }
-  })
+  }
 
-  // The set a flip would produce. Built from the rows rather than from `value`, so a resource the
-  // stored map omitted is sent explicitly denied instead of silently dropped. Shared by the change
-  // and by the full-access test, so a greyed switch is exactly one whose change would be refused.
-  const flipped = (resource: PermissionResource, type: PermissionType, checked: boolean) => {
-    const next = createEmptyPermissions()
-    for (const row of rows) {
-      next[row.key] = { read: row.read, write: row.write }
-    }
+  const buildGroupRows = (groups: readonly PermissionGroup[]): MatrixRow[] =>
+    groups.flatMap<MatrixRow>((group) => [
+      { kind: 'group', key: `group:${group.key}`, label: i18n._(group.label) },
+      ...group.resources.map(buildResourceRow)
+    ])
+
+  // The set a flip would produce, normalised to all 15 resources with explicit booleans and
+  // unenforced verbs granted. Shared by onChange and by the full-access test so a greyed switch
+  // is always one whose flip would be refused.
+  const flipped = (
+    resource: PermissionResource,
+    type: PermissionType,
+    checked: boolean
+  ): UserPermissions => {
+    const next = completePermissions(value)
     next[resource] = { ...next[resource], [type]: checked }
-    return grantUnenforcedPermissions(next)
+    return completePermissions(next)
   }
 
   const setPermission = (resource: PermissionResource, type: PermissionType, checked: boolean) => {
@@ -163,71 +241,101 @@ export function PermissionsMatrix({
     onChange(flipped(resource, type, checked))
   }
 
-  const renderSwitch =
-    (type: PermissionType) => (checked: boolean, record: MatrixRow) => {
-      const narrows =
-        fullAccessOnly && !grantsFullPermissions(flipped(record.key, type, !checked))
-      const control = (
-        <Switch
-          checked={checked}
-          disabled={disabled || narrows || !isPermissionEnforced(record.key, type)}
-          onChange={(next) => setPermission(record.key, type, next)}
-          size="small"
-        />
-      )
+  const renderSwitch = (type: PermissionType, record: ResourceRow) => {
+    const checked = type === 'read' ? record.read : record.write
+    const narrows =
+      fullAccessOnly && !grantsFullPermissions(flipped(record.resource, type, !checked))
+    const control = (
+      <Switch
+        checked={checked}
+        disabled={disabled || narrows || !isPermissionEnforced(record.resource, type)}
+        onChange={(next) => setPermission(record.resource, type, next)}
+        size="small"
+      />
+    )
 
-      if (isPermissionEnforced(record.key, type)) {
-        return control
-      }
-
-      return (
-        <Tooltip
-          title={t`This permission is not enforced yet, so it is always granted. It cannot be turned off.`}
-        >
-          <span className="inline-block">{control}</span>
-        </Tooltip>
-      )
+    if (isPermissionEnforced(record.resource, type)) {
+      return control
     }
 
-  const renderTag = (type: PermissionType) => (granted: boolean) => (
+    return (
+      <Tooltip
+        title={t`This permission is not enforced yet, so it is always granted. It cannot be turned off.`}
+      >
+        {/* A disabled control gets no hover events, so the span hosts the tooltip trigger. */}
+        <span className="inline-block">{control}</span>
+      </Tooltip>
+    )
+  }
+
+  const renderTag = (type: PermissionType, granted: boolean) => (
     <Tag color={granted ? 'green' : 'red'}>
       {granted ? (type === 'read' ? t`Read` : t`Write`) : t`No`}
     </Tag>
   )
 
-  // The endpoint list opens as an expanded row rather than an overlay: it is far too long to be
-  // popover-shaped, and in normal flow it can never land off-screen the way an overlay anchored to
-  // a row halfway down a drawer did.
-  //
-  // Chevron and label are one button, not two controls that happen to do the same thing: the
-  // resource name is the obvious thing to click, and a screen reader should meet a single
-  // expander per row carrying the row's own accessible name. The switches sit in their own
-  // cells, outside this button, so operating one never toggles the row.
-  //
-  // Only on the editable matrix. The read-only one is itself the body of a hover Popover on the
-  // Team page (the permission-count tag in WorkspaceMembers), and a click-to-expand inside a
-  // hover overlay is unusable — the overlay closes the moment the pointer leaves the tag.
-  const renderResource = (label: string, record: MatrixRow) => {
-    const expanded = expandedResource === record.key
+  const popoverPlacement =
+    columnCount === 1 ||
+    (typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(max-width: 639px)').matches)
+      ? 'bottomLeft'
+      : 'right'
+
+  // Editable rows open their endpoint catalogue in a controlled Popover on hover (preview) or
+  // click/Enter/Space (pinned). The popover is capped in height, keyboard-scrollable (tabIndex=0)
+  // and flips inside the viewport so long lists (Contacts, Broadcasts) stay readable and selectable.
+  const renderResourceButton = (record: ResourceRow) => {
+    const { label, resource } = record
+    const isOpen = activePopover === resource
+    const isPinned = pinnedResource === resource
+    const popoverId = `${popoverIdPrefix}-${resource}`
 
     return (
-      <button
-        type="button"
-        aria-expanded={expanded}
-        aria-label={t`Endpoints gated by ${label}`}
-        onClick={() => setExpandedResource(expanded ? null : record.key)}
-        // The negative margin buys a target taller and wider than the text without moving the
-        // text itself, so the column stays aligned with the header and with the switches.
-        className="group inline-flex items-center gap-2 text-left cursor-pointer border-0 bg-transparent -m-1 p-1"
+      <Popover
+        trigger={[]}
+        open={isOpen}
+        placement={popoverPlacement}
+        title={<span className="text-sm font-semibold text-ink">{label}</span>}
+        content={
+          <div
+            id={popoverId}
+            tabIndex={0}
+            onMouseEnter={cancelHoverClose}
+            onMouseLeave={scheduleHoverClose}
+            className="max-h-[min(65vh,520px)] w-[440px] max-w-[calc(100vw-2rem)] overflow-y-auto pr-1"
+          >
+            <PermissionDetailsContent descriptor={PERMISSION_DESCRIPTORS[resource]} />
+          </div>
+        }
       >
-        <FontAwesomeIcon
-          icon={faChevronRight}
-          className={`text-xs text-gray-400 transition-transform group-hover:text-gray-600 ${
-            expanded ? 'rotate-90' : ''
+        <button
+          type="button"
+          data-unreset
+          data-permission-detail-trigger
+          aria-expanded={isOpen}
+          aria-haspopup="dialog"
+          aria-controls={isOpen ? popoverId : undefined}
+          aria-label={t`Endpoints gated by ${label}`}
+          onMouseEnter={() => scheduleHoverOpen(resource)}
+          onMouseLeave={scheduleHoverClose}
+          onClick={() => togglePin(resource)}
+          className={`group inline-flex w-full cursor-pointer items-center gap-1.5 rounded-sm border-0 bg-transparent px-1 py-0.5 text-left text-sm ${
+            isPinned ? 'font-medium text-primary-700' : 'text-ink hover:text-primary-700'
           }`}
-        />
-        <span>{label}</span>
-      </button>
+        >
+          <span>{label}</span>
+          <Info
+            size={12}
+            aria-hidden="true"
+            className={
+              isPinned
+                ? 'shrink-0 text-primary-500'
+                : 'shrink-0 text-ink-4 group-hover:text-primary-500'
+            }
+          />
+        </button>
+      </Popover>
     )
   }
 
@@ -235,67 +343,106 @@ export function PermissionsMatrix({
     ? [
         {
           title: t`Resource`,
-          dataIndex: 'resource',
           key: 'resource',
-          width: '40%',
-          render: renderResource
+          onCell: (row) => (row.kind === 'group' ? { colSpan: 3 } : {}),
+          render: (_, row) =>
+            row.kind === 'group' ? (
+              <span className="text-overline font-semibold uppercase tracking-wider text-ink-3">
+                {row.label}
+              </span>
+            ) : (
+              renderResourceButton(row)
+            )
         },
         {
           title: t`Read`,
-          dataIndex: 'read',
           key: 'read',
-          width: '30%',
-          render: renderSwitch('read')
+          width: 68,
+          align: 'center',
+          onCell: (row) => (row.kind === 'group' ? { colSpan: 0 } : {}),
+          render: (_, row) => (row.kind === 'resource' ? renderSwitch('read', row) : null)
         },
         {
           title: t`Write`,
-          dataIndex: 'write',
           key: 'write',
-          width: '30%',
-          render: renderSwitch('write')
+          width: 68,
+          align: 'center',
+          onCell: (row) => (row.kind === 'group' ? { colSpan: 0 } : {}),
+          render: (_, row) => (row.kind === 'resource' ? renderSwitch('write', row) : null)
         }
       ]
     : [
         {
-          dataIndex: 'resource',
+          dataIndex: 'label',
           key: 'resource',
           width: 120
         },
         {
-          dataIndex: 'read',
           key: 'read',
           width: 60,
-          render: renderTag('read')
+          render: (_, row) => (row.kind === 'resource' ? renderTag('read', row.read) : null)
         },
         {
-          dataIndex: 'write',
           key: 'write',
           width: 60,
-          render: renderTag('write')
+          render: (_, row) => (row.kind === 'resource' ? renderTag('write', row.write) : null)
         }
       ]
 
-  return (
-    <Table
-      dataSource={rows}
-      columns={columns}
-      pagination={false}
-      showHeader={editable}
-      size="small"
-      // No expand column of its own: the chevron lives in the resource cell, next to the label it
-      // belongs to, instead of adding a near-empty first column to a three-column table.
-      expandable={
-        editable
-          ? {
-              expandedRowKeys: expandedResource ? [expandedResource] : [],
-              showExpandColumn: false,
-              expandedRowRender: (record: MatrixRow) => (
-                <PermissionDetails descriptor={PERMISSION_DESCRIPTORS[record.key]} />
-              )
-            }
-          : undefined
-      }
-      className={className ?? (editable ? 'border border-gray-200 rounded-md' : 'min-w-64')}
-    />
+  // Read-only mode (the compact hover Popover on the Team page) stays flat with no group headers,
+  // no buttons, no nested Popovers, and never forces unenforced verbs to true.
+  if (!editable) {
+    const flatRows = [...ALL_PERMISSION_RESOURCES, ...OPT_IN_PERMISSION_RESOURCES].map(
+      buildResourceRow
+    )
+    return (
+      <Table
+        dataSource={flatRows}
+        columns={columns}
+        pagination={false}
+        showHeader={false}
+        size="small"
+        className={className ?? 'min-w-64'}
+      />
+    )
+  }
+
+  const renderEditableTable = (
+    groups: readonly PermissionGroup[],
+    key?: string,
+    extraClassName?: string
+  ) => (
+    <div
+      key={key}
+      className={`overflow-hidden rounded-md border border-line bg-surface ${extraClassName ?? ''}`}
+    >
+      <Table
+        dataSource={buildGroupRows(groups)}
+        columns={columns}
+        pagination={false}
+        showHeader
+        size="small"
+        rowClassName={(row) => (row.kind === 'group' ? 'app-permissions-group-row' : '')}
+      />
+    </div>
   )
+
+  if (columnCount === 3) {
+    const columnGroups = partitionIntoThreeColumns(PERMISSION_GROUPS)
+    return (
+      <div
+        data-permissions-columns="3"
+        className={`grid grid-cols-1 items-start gap-4 md:grid-cols-2 lg:grid-cols-3 ${className ?? ''}`}
+      >
+        {columnGroups.map((groups) =>
+          renderEditableTable(
+            groups,
+            groups.map((group) => group.key).join('-')
+          )
+        )}
+      </div>
+    )
+  }
+
+  return renderEditableTable(PERMISSION_GROUPS, undefined, className)
 }

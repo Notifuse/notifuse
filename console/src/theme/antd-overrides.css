@@ -178,3 +178,10 @@ a[data-plain-link]:active {
   padding: 0;
   height: auto;
 }
+
+/* Group divider rows inside the editable PermissionsMatrix: paint with the table header fill and
+   suppress row hover tint so non-interactive group headings do not light up under the pointer. */
+.ant-table-tbody > tr.app-permissions-group-row > td,
+.ant-table-tbody > tr.app-permissions-group-row:hover > td {
+  background: var(--ant-table-header-bg);
+}

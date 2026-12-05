@@ -31,8 +31,6 @@ interface BrandingSettingsProps {
   stored: StoredBranding
   /** Set when the stored brand cannot be read; a save that sets or clears the brand replaces it. */
   brandingError?: string
-  /** The workspace the licence notice links its button to. */
-  workspaceId?: string
   /** Called when a button sets the brand fields (Clear, Reset branding), which antd does not count as touching them. */
   onBrandingEdited?: () => void
 }
@@ -43,7 +41,6 @@ export function BrandingSettings({
   form,
   stored,
   brandingError,
-  workspaceId,
   onBrandingEdited
 }: BrandingSettingsProps) {
   const { t } = useLingui()
@@ -216,7 +213,7 @@ export function BrandingSettings({
         </div>
       ) : null}
 
-      <LicenceGateNotice feature="branding" workspaceId={workspaceId} />
+      <LicenceGateNotice feature="branding" />
 
       <Row gutter={16}>
         <Col span={12}>

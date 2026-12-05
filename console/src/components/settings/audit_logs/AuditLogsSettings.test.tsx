@@ -72,13 +72,13 @@ describe("AuditLogsSettings", () => {
     licence.licensed = false;
     renderSettings(true);
     expect(
-      screen.getByText(/Audit logs require a Notifuse Enterprise licence/),
+      screen.getByText(/Audit logs need an Enterprise licence/),
     ).toBeInTheDocument();
   });
 
   it("hides the notice when licensed", () => {
     renderSettings(true);
-    expect(screen.queryByText(/require a Notifuse/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/need an Enterprise licence/)).not.toBeInTheDocument();
   });
 
   it("links to the Logs page audit tab", () => {

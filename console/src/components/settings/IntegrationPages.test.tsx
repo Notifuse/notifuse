@@ -233,7 +233,7 @@ describe('Email sending — SES tenant isolation', () => {
     await openSESDrawer({ licensedFor: ['rbac'] })
 
     expect(
-      screen.getByText('SES tenant isolation requires a Notifuse Studio licence.')
+      screen.getByText('SES tenant isolation needs a Studio licence.')
     ).toBeInTheDocument()
     expect(isolationSwitch()).toBeDisabled()
   })
@@ -241,7 +241,7 @@ describe('Email sending — SES tenant isolation', () => {
   it('leaves the switch live when the licence covers tenant isolation', async () => {
     await openSESDrawer({ licensedFor: ['ses_tenant'] })
 
-    expect(screen.queryByText(/requires? a Notifuse/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/needs? an? .* licence/i)).not.toBeInTheDocument()
     expect(isolationSwitch()).toBeEnabled()
   })
 

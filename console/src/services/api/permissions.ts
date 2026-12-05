@@ -59,17 +59,49 @@ export const ALL_PERMISSION_RESOURCES: PermissionResource[] = [
   "workspace",
 ];
 
+export interface PermissionGroup {
+  readonly key: string;
+  readonly label: MessageDescriptor;
+  readonly resources: readonly PermissionResource[];
+}
+
 // Mirrors domain.OptInPermissionResources: resources a member holds only when an owner grants
 // them on purpose. Deliberately absent from ALL_PERMISSION_RESOURCES, which is what "full
 // access" means — createFullPermissions builds it, the Full Access tag checks it — so that an
 // existing full-access member is neither widened nor narrowed by a resource added later.
 export const OPT_IN_PERMISSION_RESOURCES: PermissionResource[] = ["audit_logs"];
 
+// Editable-matrix grouping, following the order of ALL_PERMISSION_RESOURCES plus the opt-in group
+// built from OPT_IN_PERMISSION_RESOURCES so adding a new opt-in resource never needs hard-coding.
+export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
+  { key: "audience", label: msg`Audience`, resources: ["contacts", "segments", "lists"] },
+  { key: "content", label: msg`Content`, resources: ["templates", "blog"] },
+  {
+    key: "sending",
+    label: msg({ message: "Sending", context: "section" }),
+    resources: ["broadcasts", "transactional", "automations"],
+  },
+  { key: "reporting", label: msg`Reporting`, resources: ["message_history", "web_analytics"] },
+  {
+    key: "integrations",
+    label: msg`Integrations`,
+    resources: ["webhook_subscriptions", "webhook_events", "llm"],
+  },
+  { key: "workspace", label: msg`Workspace`, resources: ["workspace"] },
+  {
+    key: "opt_in",
+    label: msg`Opt-in, never part of full access`,
+    resources: OPT_IN_PERMISSION_RESOURCES,
+  },
+];
+
 export type PermissionType = "read" | "write";
 
 /**
- * The verbs no gate can enforce as the API stands: `/api/llm.chat` is the only LLM route, and all
- * four message-history service methods are reads.
+ * The verbs no gate can enforce as the API stands: `llm.read` (`/api/llm.chat` is the only LLM
+ * route), `message_history.write` (every message-history method is a read), `webhook_events.write`
+ * (inbound provider callbacks carry no workspace session), and `audit_logs.write` (the log is
+ * append-only).
  *
  * The matrix renders them granted and locked rather than denied, because a stored `false` here is
  * permanent: every permission backfill only ever adds the keys a row is missing, so nothing would
@@ -105,7 +137,7 @@ export interface PermissionEndpoint {
  * What one verb of one resource gates.
  *
  * `endpoints` is empty exactly when the verb gates nothing today, and `note` then says why in
- * plain words — an empty section would read as an omission, and for the two verbs the matrix
+ * plain words — an empty section would read as an omission, and for the four verbs the matrix
  * renders granted-and-locked the owner is owed the reason they cannot turn them off.
  */
 export interface PermissionVerbDetail {
@@ -974,7 +1006,7 @@ export const PERMISSION_DESCRIPTORS: Record<
     },
     write: {
       endpoints: [],
-      note: msg`This verb gates nothing today. Exactly one inbound webhook event call is permission-checked and it is a read; the rows themselves arrive on the provider callback routes /webhooks/email and /webhooks/email/inbound, which carry no workspace session and so consult no grant. Unlike the two verbs the matrix locks on, this one is still yours to switch — turning it off simply changes nothing today.`,
+      note: msg`This verb gates nothing today. Exactly one inbound webhook event call is permission-checked and it is a read; the rows themselves arrive on the provider callback routes /webhooks/email and /webhooks/email/inbound, which carry no workspace session and so consult no grant. The switch is granted and locked for the same reason as the other unenforced verbs.`,
     },
     caveat: msg`Read is not a summary: these are the provider's own payloads, so the rows carry recipient addresses and provider diagnostics. That is why membership alone is not enough for them.`,
   },
@@ -1113,6 +1145,87 @@ export function grantUnenforcedPermissions(
     granted[resource] = { ...granted[resource], [type]: true };
   }
   return granted;
+}
+
+/**
+ * Normalises a partial, empty or null permission map to all canonical and opt-in resources with
+ * explicit booleans, then grants every unenforced verb. Applied to every set the access drawers
+ * build or send so untouched sets never omit opt-in resources or freeze an unenforced verb off.
+ */
+export function completePermissions(
+  permissions?: StoredPermissions | null,
+): UserPermissions {
+  const completed = {} as UserPermissions;
+  for (const resource of [
+    ...ALL_PERMISSION_RESOURCES,
+    ...OPT_IN_PERMISSION_RESOURCES,
+  ]) {
+    const granted = permissions?.[resource];
+    completed[resource] = {
+      read: Boolean(granted?.read),
+      write: Boolean(granted?.write),
+    };
+  }
+  return grantUnenforcedPermissions(completed);
+}
+
+/**
+ * Full access over the canonical resources, preserving any opt-in grant the current set already
+ * holds, then normalised to all resources with explicit booleans and unenforced verbs granted.
+ */
+export function fullAccessGrant(
+  current?: StoredPermissions | null,
+): UserPermissions {
+  const next: StoredPermissions = createFullPermissions();
+  for (const resource of OPT_IN_PERMISSION_RESOURCES) {
+    const granted = current?.[resource];
+    if (granted) next[resource] = { ...granted };
+  }
+  return completePermissions(next);
+}
+
+/**
+ * Read-only preset: every enforced read on the canonical resources granted, every enforced write
+ * denied (on canonical and opt-in resources alike), opt-in reads left as they are, and unenforced
+ * verbs granted.
+ */
+export function readOnlyGrant(
+  current?: StoredPermissions | null,
+): UserPermissions {
+  const next: StoredPermissions = {};
+  for (const resource of ALL_PERMISSION_RESOURCES) {
+    next[resource] = { read: true, write: false };
+  }
+  for (const resource of OPT_IN_PERMISSION_RESOURCES) {
+    next[resource] = {
+      read: Boolean(current?.[resource]?.read),
+      write: false,
+    };
+  }
+  return completePermissions(next);
+}
+
+/**
+ * Whether a set matches the Read-only preset on enforced verbs only: every enforced read on the
+ * canonical resources is granted, and every enforced write (canonical and opt-in) is denied.
+ * Unenforced verbs are ignored so a stored map with e.g. `message_history.write: false` still
+ * reads as Read only, and opt-in reads may be either on or off.
+ */
+export function isReadOnlyGrant(
+  permissions: StoredPermissions | null | undefined,
+): boolean {
+  const canonicalMatches = ALL_PERMISSION_RESOURCES.every((resource) => {
+    const granted = permissions?.[resource];
+    const readOk = !isPermissionEnforced(resource, "read") || Boolean(granted?.read);
+    const writeOk = !isPermissionEnforced(resource, "write") || !granted?.write;
+    return readOk && writeOk;
+  });
+  if (!canonicalMatches) return false;
+
+  return OPT_IN_PERMISSION_RESOURCES.every((resource) => {
+    const granted = permissions?.[resource];
+    return !isPermissionEnforced(resource, "write") || !granted?.write;
+  });
 }
 
 function buildPermissions(granted: boolean): UserPermissions {

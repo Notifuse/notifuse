@@ -440,7 +440,7 @@ const TemplateTranslationsTab: React.FC<TemplateTranslationsTabProps> = ({
 
   return (
     <div className="p-6">
-      <LicenceGateNotice feature="template_i18n" workspaceId={workspace.id} className="mb-4" />
+      <LicenceGateNotice feature="template_i18n" className="mb-4" />
       <div className="flex items-start gap-4">
         {/* The workspace's languages, each switched on or off; a click shows one in the detail */}
         <aside className="flex w-72 shrink-0 flex-col gap-0.5 rounded-lg border border-line bg-surface p-3">

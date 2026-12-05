@@ -96,7 +96,7 @@ function renderDrawer(license: Partial<LicenseContextValue> = {}) {
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <LicenseContext.Provider value={{ ...UNKNOWN_LICENSE, ...license }}>
           <App>
-            <SystemSettingsDrawer workspaceId="ws1" />
+            <SystemSettingsDrawer />
           </App>
         </LicenseContext.Provider>
       </QueryClientProvider>
@@ -271,7 +271,7 @@ describe('SystemSettingsDrawer — Branding', { timeout: 20000 }, () => {
       mockGet({ branding_name: 'Acme', branding_hide_help_menu: false })
       await openDrawer(renderDrawer({ entitlements: grant(['rbac']), refresh: vi.fn() }))
 
-      expect(screen.getByText('Custom branding requires a Notifuse Agency licence.')).toBeInTheDocument()
+      expect(screen.getByText('Custom branding needs an Agency licence.')).toBeInTheDocument()
       expect(screen.getByLabelText('Main logo URL')).toBeDisabled()
       expect(screen.getByLabelText('Background image URL')).toBeDisabled()
       expect(screen.getByLabelText('Brand name')).toHaveAttribute('readonly')
@@ -294,7 +294,7 @@ describe('SystemSettingsDrawer — Branding', { timeout: 20000 }, () => {
           <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
             <LicenseContext.Provider value={{ ...UNKNOWN_LICENSE, entitlements: grant(['rbac']), refresh }}>
               <App>
-                <SystemSettingsDrawer workspaceId="ws1" />
+                <SystemSettingsDrawer />
               </App>
             </LicenseContext.Provider>
           </QueryClientProvider>

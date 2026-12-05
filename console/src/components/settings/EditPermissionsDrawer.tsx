@@ -1,17 +1,15 @@
 import { useState, useEffect } from 'react'
-import { Drawer, Button, Space, App } from 'antd'
+import { Button, App } from 'antd'
 import { useLingui } from '@lingui/react/macro'
 import { WorkspaceMember, UserPermissions } from '../../services/api/types'
 import { workspaceService } from '../../services/api/workspace'
 import {
-  createEmptyPermissions,
-  grantUnenforcedPermissions,
+  completePermissions,
   grantsFullPermissions
 } from '../../services/api/permissions'
-import { PermissionsMatrix } from './PermissionsMatrix'
-import { PermissionScopePresets } from './PermissionScopePresets'
+import { FullDrawer } from '../layout'
+import { AccessEditor } from './AccessEditor'
 import { useLicense } from '../../hooks/useLicense'
-import { LicenceGateNotice } from '../license/LicenceGateNotice'
 import { useOptionalAuth } from '../../contexts/AuthContext'
 import { isRootUser } from '../../services/api/auth'
 import { ResetTwoFactorButton } from '../two_factor/ResetTwoFactorButton'
@@ -49,10 +47,11 @@ export function EditPermissionsDrawer({
   onSuccess
 }: EditPermissionsDrawerProps) {
   const { t } = useLingui()
-  const [permissions, setPermissions] = useState<UserPermissions>(createEmptyPermissions)
+  const [permissions, setPermissions] = useState<UserPermissions>(() => completePermissions())
   const [saving, setSaving] = useState(false)
   const { message } = App.useApp()
   const user = useOptionalAuth()?.user
+
   // The root user resets a person's two-factor authentication: never their own, never an API
   // key's (keys have none), never a pending invitation's.
   const canResetTwoFactor =
@@ -60,11 +59,11 @@ export function EditPermissionsDrawer({
     member?.type === 'user' &&
     !member.invitation_id &&
     member.user_id !== user?.id
+
   // Advisory, like every licence read in the console: the server still answers 402, and the
   // catch below still shows its sentence. Without the rbac licence the server accepts full access
-  // and refuses anything narrower, so the editor offers exactly that: Grant all stays live, the
-  // choices that would narrow the set are greyed, and Save waits until the set is full access —
-  // which is how a member holding a restricted set is put back on full access once the key lapsed.
+  // and refuses anything narrower, so Full access stays live, the choices that would narrow the
+  // set are greyed, and Save waits until the set is full access.
   const { has } = useLicense()
   const locked = !has('rbac')
   const savable = !locked || grantsFullPermissions(permissions)
@@ -72,13 +71,9 @@ export function EditPermissionsDrawer({
   // Initialize permissions when the drawer opens
   useEffect(() => {
     if (member && open) {
-      // Use permissions from member data. The stored map may be partial or null, and a resource
-      // it does not mention is denied — which is what the empty base spells out, and what keeps
-      // the matrix from rendering a subset the owner could then never widen. The unenforceable
-      // verbs are granted on the way in, so saving an untouched form cannot freeze them at false.
-      setPermissions(
-        grantUnenforcedPermissions({ ...createEmptyPermissions(), ...member.permissions })
-      )
+      // Normalise to all 15 resources with explicit booleans and unenforced verbs granted, so
+      // saving an untouched form never omits opt-in resources or freezes unenforced verbs off.
+      setPermissions(completePermissions(member.permissions))
     }
   }, [member, open])
 
@@ -90,7 +85,7 @@ export function EditPermissionsDrawer({
       await workspaceService.setUserPermissions({
         workspace_id: workspaceId,
         user_id: member.user_id,
-        permissions: permissions
+        permissions: completePermissions(permissions)
       })
 
       message.success(t`Permissions updated successfully`)
@@ -98,13 +93,8 @@ export function EditPermissionsDrawer({
       onClose()
     } catch (error) {
       console.error('Failed to update permissions', error)
-      // The server's sentence, not a fixed one. client.ts has already turned a 403 into a
-      // permission message and a 402 into the licence one by the time it lands here, and
-      // this is the surface where that matters most: granular permissions are a licensed
-      // capability and this drawer is the capability. Discarding the message showed the
-      // single most-hit paid gate as "Failed to update permissions" — a bug report rather
-      // than something to buy, with nothing anywhere else in the console mentioning a
-      // licence. The same shape WorkspaceMembers and Integrations already use.
+      // Keep the server's sentence verbatim (402 licence refusal, 403 permission denial),
+      // falling back only when the failure carries no message.
       message.error(
         error instanceof Error && error.message ? error.message : t`Failed to update permissions`
       )
@@ -113,47 +103,49 @@ export function EditPermissionsDrawer({
     }
   }
 
+  const title = member ? t`Edit Permissions for ${member.email}` : ''
+
   return (
-    // A drawer rather than a modal: the matrix carries fourteen expandable rows, and an expanded
-    // one lists every endpoint the permission gates — far more than a centred dialog can hold.
-    <Drawer
-      title={t`Edit Permissions for ${member?.email}`}
+    <FullDrawer
       open={open}
       onClose={onClose}
-      placement="right"
-      size={720}
-      styles={{ wrapper: { maxWidth: '100%' } }}
-      footer={
-        <div className="flex justify-end">
-          <Space>
-            <Button onClick={onClose}>{t`Cancel`}</Button>
-            <Button
-              type="primary"
-              onClick={handleSavePermissions}
-              loading={saving}
-              disabled={!savable}
-            >
-              {t`Save Permissions`}
-            </Button>
-          </Space>
-        </div>
+      backLabel={t`Team & API keys`}
+      copyLink={false}
+      ariaLabel={title}
+      barTitle={
+        <span data-drawer-title className="truncate text-sm font-semibold text-ink">
+          {title}
+        </span>
+      }
+      topActions={
+        <>
+          <Button onClick={onClose}>{t`Cancel`}</Button>
+          <Button
+            type="primary"
+            onClick={handleSavePermissions}
+            loading={saving}
+            disabled={!savable}
+          >
+            {t`Save Permissions`}
+          </Button>
+        </>
       }
     >
-      <LicenceGateNotice feature="rbac" workspaceId={workspaceId} />
-      <PermissionScopePresets
-        value={permissions}
-        onChange={setPermissions}
-        fullAccessOnly={locked}
-      />
-      <PermissionsMatrix
-        value={permissions}
-        onChange={setPermissions}
-        fullAccessOnly={locked}
-        className="border border-gray-200 rounded-md"
-      />
-      {canResetTwoFactor && member ? (
-        <ResetTwoFactorSection memberEmail={member.email} userId={member.user_id} />
-      ) : null}
-    </Drawer>
+      <section
+        aria-label={t`Permissions`}
+        className="w-full rounded-lg border border-line bg-surface px-6 py-5 shadow-card"
+      >
+        <AccessEditor
+          value={permissions}
+          onChange={setPermissions}
+          help={t`The grant this member holds today, as stored.`}
+          fullAccessOnly={locked}
+          columns={3}
+        />
+        {canResetTwoFactor && member ? (
+          <ResetTwoFactorSection memberEmail={member.email} userId={member.user_id} />
+        ) : null}
+      </section>
+    </FullDrawer>
   )
 }

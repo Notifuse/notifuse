@@ -62,7 +62,7 @@ describe('RetentionDefaultsSection', () => {
     renderSection(true)
     expect(await screen.findByRole('switch', { name: /Message history/ })).toBeEnabled()
     expect(screen.getByRole('switch', { name: /Inactive contacts/ })).toBeDisabled()
-    expect(screen.getByText('Data retention policies require a Notifuse Enterprise licence.')).toBeInTheDocument()
+    expect(screen.getByText('Data retention policies need an Enterprise licence.')).toBeInTheDocument()
   })
 
   it('saves every category, a switched-off one as 0', async () => {
