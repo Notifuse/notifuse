@@ -132,6 +132,9 @@ export function BroadcastDetail({ workspace, permissions, broadcastId, onEdit, o
   const canWrite = !!permissions?.broadcasts?.write
   const noWrite = t`You don't have write permission for broadcasts`
   const set = availableActions(broadcast, verdict, progress)
+  // A confirmation the broadcast no longer allows (a refetch saw its queue fill) is dropped, not
+  // only hidden: it must not open again by itself once the queue empties.
+  if (confirmDelete && !(set.delete && canWrite)) setConfirmDelete(false)
   const variations = broadcast.test_settings?.variations ?? []
   const smtp = isSmtpMarketingProvider(workspace)
   const untracked = broadcast.tracking_mode === 'no_tracking'

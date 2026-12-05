@@ -104,7 +104,7 @@ describe('BroadcastsTable', () => {
       failedCount: 0,
       inFlight
     })
-    // A closed popover stays in the page, hidden, until its animation ends.
+    // A closed popover stays in the page with ant-popover-hidden: it is not destroyed when hidden.
     const confirmClosed = () => {
       const title = screen.queryByText('Delete this broadcast?')
       return !title || !!title.closest('.ant-popover')?.className.includes('ant-popover-hidden')
@@ -167,6 +167,28 @@ describe('BroadcastsTable', () => {
         await waitFor(() => expect(document.querySelector('.ant-dropdown')).not.toBeNull())
       }
       expect(screen.queryByText('Delete')).toBeNull()
+    })
+
+    it('does not open again by itself once a queue that filled empties', async () => {
+      const row = broadcast({ status: 'failed' } as Partial<Broadcast>)
+      const withQueue = (inFlight: number) => ({ ...props().pageStats, progress: new Map([[row.id, queue(inFlight)]]) })
+      const view = renderTable({ rows: [row], permissions: write, pageStats: withQueue(0) })
+      await chooseDelete()
+      // A refetch sees its emails queued again (Retry failed from another tab): the confirmation goes.
+      view.rerender(
+        <App>
+          <BroadcastsTable {...props({ rows: [row], permissions: write, pageStats: withQueue(2) })} />
+        </App>
+      )
+      await waitFor(() => expect(confirmClosed()).toBe(true))
+      // The queue empties: nothing was clicked, so it stays closed.
+      view.rerender(
+        <App>
+          <BroadcastsTable {...props({ rows: [row], permissions: write, pageStats: withQueue(0) })} />
+        </App>
+      )
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(confirmClosed()).toBe(true)
     })
 
     it('offers it disabled without write access', async () => {

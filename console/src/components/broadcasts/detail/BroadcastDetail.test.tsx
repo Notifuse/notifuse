@@ -389,6 +389,33 @@ describe('BroadcastDetail', () => {
       expect(screen.queryByText('Delete')).toBeNull()
     })
 
+    it('does not open again by itself once a queue that filled empties', async () => {
+      const queued = (pending: number) => ({
+        ...statsOf(),
+        queue: { pending, processing: 0, paused: 0, failed_retrying: 0, failed_terminal: 0, sent: 1000 }
+      })
+      // A closed popover stays in the page with ant-popover-hidden: it is not destroyed when hidden.
+      const confirmClosed = () => {
+        const title = screen.queryByText('Delete this broadcast?')
+        return !title || !!title.closest('.ant-popover')?.className.includes('ant-popover-hidden')
+      }
+      ;(broadcastApi.get as Mock).mockResolvedValue({ broadcast: broadcastOf({ status: 'failed' }) })
+      const { client } = renderDetail()
+      await screen.findByText('1,000')
+      await openMenu()
+      await userEvent.click(await screen.findByText('Delete'))
+      await screen.findByText('Delete this broadcast?')
+      // A refetch sees its emails queued again: the confirmation goes.
+      ;(getBroadcastStats as Mock).mockResolvedValue(queued(2))
+      await client.invalidateQueries({ queryKey: ['broadcast-stats', 'ws1', 'bc1'] })
+      await waitFor(() => expect(confirmClosed()).toBe(true))
+      // The queue empties: nothing was clicked, so it stays closed.
+      ;(getBroadcastStats as Mock).mockResolvedValue(queued(0))
+      await client.invalidateQueries({ queryKey: ['broadcast-stats', 'ws1', 'bc1'] })
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(confirmClosed()).toBe(true)
+    })
+
     it('does not offer it on a sent broadcast', async () => {
       renderDetail()
       await screen.findByText('1,000')

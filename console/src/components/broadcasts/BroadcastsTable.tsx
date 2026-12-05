@@ -93,6 +93,16 @@ export function BroadcastsTable(props: BroadcastsTableProps) {
   const noWrite = t`You don't have write permission for broadcasts`
   // The row whose delete is being confirmed, by id: a refetched row keeps it.
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  // A confirmation its row no longer allows (gone, or a refetch saw its queue fill) is dropped, not
+  // only hidden: it must not open again by itself once the queue empties or the row comes back.
+  if (deletingId !== null) {
+    const deleting = rows.find((b) => b.id === deletingId)
+    const allowed =
+      canWrite &&
+      !!deleting &&
+      availableActions(deleting, pageStats.verdicts.get(deleting.id), pageStats.progress.get(deleting.id)).delete
+    if (!allowed) setDeletingId(null)
+  }
 
   const statCell = (b: Broadcast, render: (s: NonNullable<ReturnType<PageStats['stats']['get']>>) => ReactNode) => {
     if (!isStarted(b) || !canReadHistory) return <span className="text-ink-4">—</span>

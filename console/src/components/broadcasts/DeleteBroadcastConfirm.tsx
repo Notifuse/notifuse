@@ -58,11 +58,11 @@ export function DeleteBroadcastConfirm({ broadcast, onClose, onDelete, children 
       okButtonProps={{ danger: true, loading: deleting }}
       cancelButtonProps={{ disabled: deleting }}
       placement="bottomRight"
-      // Not returned: the confirmation stays open, its button loading, until the delete ends.
+      // Not returned: confirm() keeps the confirmation open and its button loading (the close antd
+      // asks for in the same click is ignored while it runs), and closes it once the delete ends.
+      // A returned promise would let antd close it a second time.
+      // Cancel closes through onOpenChange, as Escape and a click outside do.
       onConfirm={() => void confirm()}
-      onCancel={() => {
-        if (!running.current) onClose()
-      }}
     >
       <span className="inline-flex">{children}</span>
     </Popconfirm>

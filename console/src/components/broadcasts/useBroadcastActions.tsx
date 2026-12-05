@@ -29,7 +29,7 @@ const QUEUE_REFUSAL_STATUSES = ['draft', 'cancelled', 'failed', 'processed']
 const refusedDeleteStatus = (data: unknown): string | undefined => {
   if (typeof data !== 'object' || data === null || !('invalid_state' in data)) return undefined
   const state = (data as { invalid_state?: { status?: unknown } }).invalid_state
-  return typeof state?.status === 'string' ? state.status : undefined
+  return typeof state?.status === 'string' && state.status !== '' ? state.status : undefined
 }
 
 /**
@@ -239,7 +239,7 @@ export function useBroadcastActions(workspaceId: string) {
       if (refusedStatus === 'scheduled') {
         message.error(t`This broadcast is scheduled. Send it back to draft or cancel it, then delete it.`)
       } else if (refusedStatus !== undefined && QUEUE_REFUSAL_STATUSES.includes(refusedStatus)) {
-        // A status that never sends again: only emails still in its queue keep it.
+        // A status the server lets through to the queue check: emails of it are still in the queue.
         message.error(t`This broadcast still has emails being sent. Try again once they have gone out.`)
       } else if (refusedStatus !== undefined) {
         message.error(t`This broadcast can still send. Cancel it, then delete it.`)

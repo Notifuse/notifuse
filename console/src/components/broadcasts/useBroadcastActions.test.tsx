@@ -202,7 +202,7 @@ describe('useBroadcastActions delete', () => {
     )
   })
 
-  it('says the emails of a stopped broadcast are still going out', async () => {
+  it('says emails are still going out when the server refused for the queue alone', async () => {
     for (const status of ['draft', 'cancelled', 'failed', 'processed']) {
       vi.mocked(broadcastApi.delete).mockRejectedValueOnce(refusedWith(status))
       const { deleted } = await runRemove()
@@ -232,6 +232,13 @@ describe('useBroadcastActions delete', () => {
       expect(invalidated).toContainEqual(['broadcast-stats', 'ws1', 'b1'])
       expect(invalidated).toContainEqual(['broadcasts', 'ws1'])
     }
+  })
+
+  it('shows the generic sentence for a refusal that names no status', async () => {
+    vi.mocked(broadcastApi.delete).mockRejectedValueOnce(refusedWith(''))
+    const { deleted } = await runRemove()
+    expect(deleted).toBe(false)
+    expect(toasts.error).toHaveBeenLastCalledWith('Failed to delete broadcast')
   })
 
   it('reads everything again after a refusal too', async () => {
