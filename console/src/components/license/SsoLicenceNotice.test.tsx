@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { LicenseContext, LicenseContextValue, UNKNOWN_LICENSE } from '../../contexts/licenseState'
 import { SsoLicenceNotice } from './SsoLicenceNotice'
-import type { Entitlements } from '../../types/license'
+import { LICENSE_PRICING_URL, type Entitlements } from '../../types/license'
 
 const entitlements = (features: Entitlements['features']): Entitlements => ({
   tier: 'studio',
@@ -17,23 +17,25 @@ const entitlements = (features: Entitlements['features']): Entitlements => ({
 const renderNotice = (oidcEnabled: boolean, value: Partial<LicenseContextValue> = {}) =>
   render(
     <LicenseContext.Provider value={{ ...UNKNOWN_LICENSE, ...value }}>
-      <SsoLicenceNotice oidcEnabled={oidcEnabled} workspaceId="ws1" />
+      <SsoLicenceNotice oidcEnabled={oidcEnabled} />
     </LicenseContext.Provider>
   )
 
-const notice = () => screen.queryByText(/licence does not include it/i)
+const notice = () => screen.queryByText('Single sign-on needs an Enterprise licence.')
 
 describe('SsoLicenceNotice', () => {
   it('says so when SSO is on and the licence does not cover it', () => {
     renderNotice(true, { entitlements: entitlements(['rbac', 'ses_tenant']) })
 
     expect(notice()).toBeInTheDocument()
-    // What still works comes before what to buy: the failure being described is a missing
-    // button, not a broken login, and an operator reading this needs to know that first.
-    expect(screen.getByText(/nobody is locked out/i)).toBeInTheDocument()
-    // The same block, and the same one button, as every other licence message in the console.
-    expect(screen.getByRole('button', { name: 'Licence settings' })).toBeInTheDocument()
-    expect(screen.queryByText('Buy a licence')).not.toBeInTheDocument()
+    expect(
+      screen.getByText(/The SSO button stays hidden; everyone signs in with a login code\./i)
+    ).toBeInTheDocument()
+    const link = screen.getByRole('link', { name: 'See licences' })
+    expect(link).toHaveAttribute('href', LICENSE_PRICING_URL)
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(screen.queryByRole('button', { name: 'Licence settings' })).not.toBeInTheDocument()
   })
 
   it('says nothing when the licence covers SSO', () => {

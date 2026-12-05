@@ -1,11 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { App as AntApp } from 'antd'
 import { EditPermissionsDrawer } from './EditPermissionsDrawer'
 import type { WorkspaceMember } from '../../services/api/types'
 import { LicenseContext, UNKNOWN_LICENSE } from '../../contexts/licenseState'
 import type { Entitlements } from '../../types/license'
-import { ALL_PERMISSION_RESOURCES } from '../../services/api/permissions'
+import {
+  ALL_PERMISSION_RESOURCES,
+  OPT_IN_PERMISSION_RESOURCES,
+  readOnlyGrant
+} from '../../services/api/permissions'
 
 const { setUserPermissions } = vi.hoisted(() => ({ setUserPermissions: vi.fn() }))
 
@@ -49,9 +53,38 @@ async function save() {
  * permissions" showed the most-hit paid gate as a malfunction, with nothing anywhere else in
  * the console mentioning a licence at all — so the operator files a bug instead of buying.
  */
-describe('EditPermissionsDrawer error reporting', () => {
+describe('EditPermissionsDrawer error reporting and shell', () => {
   beforeEach(() => {
     setUserPermissions.mockReset()
+  })
+
+  it('opens as a FullDrawer with the title as aria-label, no copy-link button, and 3 balanced columns', () => {
+    const onClose = vi.fn()
+    render(
+      <AntApp>
+        <EditPermissionsDrawer
+          open
+          member={member}
+          workspaceId="ws1"
+          onClose={onClose}
+          onSuccess={vi.fn()}
+        />
+      </AntApp>
+    )
+
+    const dialog = screen.getByRole('dialog', { name: 'Edit Permissions for member@example.com' })
+    expect(dialog.className).toContain('ant-drawer-section')
+    expect(within(dialog).queryByRole('button', { name: /copy link/i })).not.toBeInTheDocument()
+    expect(dialog.querySelector('[data-permissions-columns="3"]')).not.toBeNull()
+    expect(dialog.querySelectorAll('table')).toHaveLength(3)
+
+    // Opening a resource popover and pressing Escape closes the popover without closing the drawer.
+    const contactsButton = within(dialog).getByRole('button', { name: 'Endpoints gated by Contacts' })
+    fireEvent.click(contactsButton)
+    expect(contactsButton).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(contactsButton).toHaveAttribute('aria-expanded', 'false')
+    expect(onClose).not.toHaveBeenCalled()
   })
 
   it('shows the licence refusal the server explained', async () => {
@@ -101,7 +134,7 @@ describe('EditPermissionsDrawer error reporting', () => {
 
 /**
  * The same gate, met before Save instead of after it. Without the rbac licence the server accepts
- * full access and refuses any narrower set, so the drawer offers exactly that: Grant all stays
+ * full access and refuses any narrower set, so the drawer offers exactly that: Full access stays
  * live, every choice that would narrow the grant is greyed, and Save is enabled only while the
  * set is full access.
  */
@@ -119,6 +152,11 @@ describe('EditPermissionsDrawer under an unlicensed deployment', () => {
   const restrictedMember = {
     ...member,
     permissions: { contacts: { read: true, write: false } }
+  } as unknown as WorkspaceMember
+
+  const readOnlyMember = {
+    ...member,
+    permissions: readOnlyGrant()
   } as unknown as WorkspaceMember
 
   const fullMember = {
@@ -157,21 +195,42 @@ describe('EditPermissionsDrawer under an unlicensed deployment', () => {
     setUserPermissions.mockResolvedValue({ status: 'success' })
   })
 
-  it('says what to buy, and blocks saving a restricted member as they are', () => {
+  it('says what to buy, shows the lapsed-grant hint, and blocks saving a restricted member as they are', () => {
     renderUnder(['template_i18n'], restrictedMember)
 
+    expect(screen.getByText('Custom permissions need a Studio licence.')).toBeInTheDocument()
     expect(
-      screen.getByText('Custom permissions require a Notifuse Studio licence.')
+      screen.getByText('This grant is narrower than full access. Choose Full access to save it.')
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /save permissions/i })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Revoke all' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Grant all' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Clear all' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Read only' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Full access' })).toBeEnabled()
   })
 
-  it('puts a restricted member back on full access with Grant all', async () => {
+  it('keeps Save disabled for a Read only member under a lapsed licence, and enables it after Full access', async () => {
+    renderUnder(['template_i18n'], readOnlyMember)
+
+    expect(screen.getByRole('button', { name: 'Read only' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /save permissions/i })).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Full access' }))
+    const saveButton = screen.getByRole('button', { name: /save permissions/i })
+    expect(saveButton).toBeEnabled()
+    fireEvent.click(saveButton)
+
+    await waitFor(() => expect(setUserPermissions).toHaveBeenCalled())
+    const { permissions } = setUserPermissions.mock.calls[0][0]
+    expect(Object.keys(permissions).sort()).toEqual(
+      [...ALL_PERMISSION_RESOURCES, ...OPT_IN_PERMISSION_RESOURCES].sort()
+    )
+    expect(permissions.audit_logs).toEqual({ read: false, write: true })
+  })
+
+  it('puts a restricted member back on full access with Full access', async () => {
     renderUnder(['template_i18n'], restrictedMember)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Grant all' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Full access' }))
     const saveButton = screen.getByRole('button', { name: /save permissions/i })
     expect(saveButton).toBeEnabled()
     fireEvent.click(saveButton)
@@ -181,6 +240,7 @@ describe('EditPermissionsDrawer under an unlicensed deployment', () => {
     for (const resource of ALL_PERMISSION_RESOURCES) {
       expect(permissions[resource]).toEqual({ read: true, write: true })
     }
+    expect(permissions.audit_logs).toEqual({ read: false, write: true })
   })
 
   it('greys every switch that would narrow a full grant, and lets it be saved', () => {
@@ -211,15 +271,15 @@ describe('EditPermissionsDrawer under an unlicensed deployment', () => {
     expect(screen.getByRole('button', { name: /save permissions/i })).toBeEnabled()
   })
 
-  // Grant all keeps the opt-in grants the member already holds: replacing the map would strip
+  // Full access keeps the opt-in grants the member already holds: replacing the map would strip
   // Audit logs read from them without anybody choosing to.
-  it('keeps an opt-in grant when Grant all is pressed', async () => {
+  it('keeps an opt-in grant when Full access is pressed', async () => {
     renderUnder(['template_i18n'], {
       ...member,
       permissions: { contacts: { read: true, write: false }, audit_logs: { read: true, write: true } }
     } as unknown as WorkspaceMember)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Grant all' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Full access' }))
     fireEvent.click(screen.getByRole('button', { name: /save permissions/i }))
 
     await waitFor(() => expect(setUserPermissions).toHaveBeenCalled())
@@ -231,9 +291,10 @@ describe('EditPermissionsDrawer under an unlicensed deployment', () => {
   it('leaves everything live when the licence covers custom permissions', () => {
     renderUnder(['rbac'], restrictedMember)
 
-    expect(screen.queryByText(/requires? a Notifuse/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/needs? an? .* licence/i)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /save permissions/i })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Revoke all' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Clear all' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Read only' })).toBeEnabled()
     expect(switchFor('lists', 'read').disabled).toBe(false)
   })
 })

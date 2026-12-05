@@ -331,7 +331,7 @@ function DataRetentionForm({ workspaceId, isOwner, view }: FormProps) {
 
   return (
     <div className="flex flex-col gap-5">
-      <LicenceGateNotice feature="data_retention" workspaceId={workspaceId} className="" />
+      <LicenceGateNotice feature="data_retention" className="" />
       {view.pending_at ? (
         <Alert
           type="warning"

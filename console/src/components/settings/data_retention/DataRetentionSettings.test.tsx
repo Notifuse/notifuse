@@ -126,7 +126,7 @@ describe('DataRetentionSettings', () => {
     mockServer(baseView())
     renderSection(true, [])
     const contacts = await waitFor(() => rowOf('Inactive contacts'))
-    expect(screen.getByText('Data retention policies require a Notifuse Enterprise licence.')).toBeInTheDocument()
+    expect(screen.getByText('Data retention policies need an Enterprise licence.')).toBeInTheDocument()
     expect(within(contacts).getByRole('switch')).toBeEnabled()
     expect(within(contacts).getByRole('spinbutton')).toBeDisabled()
     expect(within(rowOf('Message history')).getByRole('switch')).toBeDisabled()
@@ -139,7 +139,7 @@ describe('DataRetentionSettings', () => {
     mockServer(baseView())
     renderSection(true, ['data_retention'])
     await waitFor(() => rowOf('Inactive contacts'))
-    expect(screen.queryByText('Data retention policies require a Notifuse Enterprise licence.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Data retention policies need an Enterprise licence.')).not.toBeInTheDocument()
     expect(within(rowOf('Message history')).getByRole('switch')).toBeEnabled()
   })
 

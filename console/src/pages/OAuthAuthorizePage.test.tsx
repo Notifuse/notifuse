@@ -11,9 +11,8 @@ import { api } from '../services/api/client'
 import { ApiError } from '../services/api/errors'
 import type { OAuthAuthorizationRequest } from '../services/api/mcp'
 import {
-  createEmptyPermissions,
-  createFullPermissions,
-  grantUnenforcedPermissions
+  completePermissions,
+  createFullPermissions
 } from '../services/api/permissions'
 
 // The page seen from the API client: only the client is mocked, so oauthApi runs for real and the
@@ -402,7 +401,7 @@ describe('OAuthAuthorizePage: the owner shortcut', () => {
         request_id: 'req1',
         workspace_id: 'ws3',
         name: 'claude',
-        permissions: createFullPermissions()
+        permissions: completePermissions(createFullPermissions())
       })
     )
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://claude.ai/api/mcp/auth_callback?code=c1'))
@@ -415,7 +414,7 @@ describe('OAuthAuthorizePage: the owner shortcut', () => {
     await screen.findByText('Create a key for this assistant')
 
     fireEvent.change(screen.getByLabelText('Key name'), { target: { value: 'Claude Marketing!' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke all' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }))
     fireEvent.click(screen.getByRole('button', { name: 'Create key and connect' }))
 
     await waitFor(() =>
@@ -423,7 +422,7 @@ describe('OAuthAuthorizePage: the owner shortcut', () => {
         request_id: 'req1',
         workspace_id: 'ws1',
         name: 'claude_marketing',
-        permissions: grantUnenforcedPermissions(createEmptyPermissions())
+        permissions: completePermissions()
       })
     )
     expect(confirmDialog()).toBeNull()
@@ -441,7 +440,8 @@ describe('OAuthAuthorizePage: the owner shortcut', () => {
         'Without a licence that includes custom permissions, every key has full access: the assistant can send emails, change templates and delete contacts.'
       )
     ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Revoke all' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Clear all' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Read only' })).toBeDisabled()
   })
 
   it('shows a taken name on the name field', async () => {
@@ -450,7 +450,7 @@ describe('OAuthAuthorizePage: the owner shortcut', () => {
     renderPage()
     await screen.findByText('Create a key for this assistant')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke all' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }))
     fireEvent.click(screen.getByRole('button', { name: 'Create key and connect' }))
 
     const error = await screen.findByText(/An API key already uses this name/)
@@ -472,7 +472,7 @@ describe('OAuthAuthorizePage: the owner shortcut', () => {
     renderPage()
     await screen.findByText('Create a key for this assistant')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke all' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }))
     fireEvent.click(screen.getByRole('button', { name: 'Create key and connect' }))
 
     expect(await screen.findByText(/requires two-factor authentication before you can create a key/)).toBeInTheDocument()
@@ -489,7 +489,7 @@ describe('OAuthAuthorizePage: the owner shortcut', () => {
     renderPage()
     await screen.findByText('Create a key for this assistant')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke all' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }))
     fireEvent.click(screen.getByRole('button', { name: 'Create key and connect' }))
 
     expect(await screen.findByText(/Your session has expired/)).toBeInTheDocument()

@@ -31,7 +31,7 @@ export function AuditLogsSettings({
         title={t`Audit log`}
         description={t`Who did what in this workspace: members, permissions, API keys, integrations, settings and content changes, with the address it came from and whether it was allowed.`}
       />
-      <LicenceGateNotice feature="audit_logs" workspaceId={workspace.id} />
+      <LicenceGateNotice feature="audit_logs" />
       <div className="flex items-center gap-3">
         <Text type="secondary">{t`Browse, filter and export the log under Logs → Audit log.`}</Text>
         <Link

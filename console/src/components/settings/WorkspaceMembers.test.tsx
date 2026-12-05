@@ -143,10 +143,8 @@ const chooseInMenu = async (item: string) => {
   fireEvent.click(await screen.findByRole('menuitem', { name: item }))
 }
 
-// Every host of the editable matrix is a Drawer: the matrix carries fourteen expandable rows and
-// an expanded one lists every endpoint the permission gates, which no centred dialog holds. antd
-// gives the drawer panel role=dialog and labels it with its title, so the role query still names
-// the host — the class assertion is what keeps a silent slide back to Modal from passing.
+// Every host of the editable matrix is a FullDrawer: antd gives the drawer panel role=dialog and
+// labels it via ariaLabel, and the bar holds the primary/cancel actions instead of a footer.
 const openDrawer = async (name: string) => {
   const drawer = await screen.findByRole('dialog', { name })
   expect(drawer.className).toContain('ant-drawer-section')
@@ -154,10 +152,10 @@ const openDrawer = async (name: string) => {
   return drawer as HTMLElement
 }
 
-const footerOf = (drawer: HTMLElement) => {
-  const footer = drawer.querySelector('.ant-drawer-footer')
-  expect(footer).not.toBeNull()
-  return footer as HTMLElement
+const barOf = (drawer: HTMLElement) => {
+  const bar = drawer.querySelector('[data-drawer-bar]')
+  expect(bar).not.toBeNull()
+  return bar as HTMLElement
 }
 
 const openPermissionsEditor = async (member: WorkspaceMember) => {
@@ -167,7 +165,7 @@ const openPermissionsEditor = async (member: WorkspaceMember) => {
 }
 
 const matrixRows = (dialog: HTMLElement) =>
-  Array.from(dialog.querySelectorAll('tbody tr[data-row-key]'))
+  Array.from(dialog.querySelectorAll('tbody tr[data-row-key]:not([data-row-key^="group:"])'))
 
 // The Read switch is the first of the row, the Write switch the second.
 const switchesFor = (dialog: HTMLElement, resource: PermissionResource) => {
@@ -275,7 +273,7 @@ describe('WorkspaceMembers access column', () => {
     expect(rowFor(member).textContent).toContain('Full access')
   })
 
-  it('shows No access for the set Revoke all saves, without details', () => {
+  it('shows No access for the set Clear all saves, without details', () => {
     const member = apiKeyRow(grantUnenforcedPermissions(createEmptyPermissions()))
     renderMembers([member])
 
@@ -490,7 +488,7 @@ describe('WorkspaceMembers tables', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Invite' }))
     const drawer = await openDrawer('Invite member')
     fireEvent.change(within(drawer).getByRole('textbox'), { target: { value: 'new@example.com' } })
-    fireEvent.click(within(footerOf(drawer)).getByRole('button', { name: 'Send invitation' }))
+    fireEvent.click(within(barOf(drawer)).getByRole('button', { name: 'Send invitation' }))
 
     expect(
       await screen.findByText('Team member limit reached. Please upgrade your plan to add more members.')
@@ -605,7 +603,7 @@ describe('create API key drawer', () => {
     fireEvent.click(switchesFor(drawer, 'contacts').write)
     fireEvent.click(switchesFor(drawer, 'broadcasts').read)
     fireEvent.click(
-      within(footerOf(drawer)).getByRole('button', {
+      within(barOf(drawer)).getByRole('button', {
         name: 'Create API Key'
       })
     )
@@ -627,7 +625,7 @@ describe('create API key drawer', () => {
     fireEvent.change(input, { target: { value: 'Website-Signup' } })
     expect(input).toHaveValue('website-signup')
     fireEvent.click(
-      within(footerOf(drawer)).getByRole('button', {
+      within(barOf(drawer)).getByRole('button', {
         name: 'Create API Key'
       })
     )
@@ -642,7 +640,7 @@ describe('create API key drawer', () => {
     const input = within(drawer).getByRole('textbox')
     fireEvent.change(input, { target: { value: 'website ' } })
     expect(input).toHaveValue('website_')
-    fireEvent.click(within(footerOf(drawer)).getByRole('button', { name: 'Create API Key' }))
+    fireEvent.click(within(barOf(drawer)).getByRole('button', { name: 'Create API Key' }))
 
     await waitFor(() => expect(api.createAPIKey).toHaveBeenCalled())
     expect(api.createAPIKey.mock.calls[0][0].email_prefix).toBe('website')
@@ -662,12 +660,12 @@ describe('create API key drawer', () => {
     const scoped: PermissionResource[] = ['webhook_subscriptions', 'contacts', 'lists']
 
     fireEvent.change(within(drawer).getByRole('textbox'), { target: { value: 'zapier' } })
-    fireEvent.click(within(drawer).getByRole('button', { name: 'Revoke all' }))
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Clear all' }))
     for (const resource of scoped) {
       fireEvent.click(switchesFor(drawer, resource).read)
       fireEvent.click(switchesFor(drawer, resource).write)
     }
-    fireEvent.click(within(footerOf(drawer)).getByRole('button', { name: 'Create API Key' }))
+    fireEvent.click(within(barOf(drawer)).getByRole('button', { name: 'Create API Key' }))
 
     await waitFor(() => expect(api.createAPIKey).toHaveBeenCalled())
     const { permissions } = api.createAPIKey.mock.calls[0][0]
@@ -688,9 +686,9 @@ describe('create API key drawer', () => {
     const drawer = await openCreateApiKey()
 
     fireEvent.change(within(drawer).getByRole('textbox'), { target: { value: 'sender' } })
-    fireEvent.click(within(drawer).getByRole('button', { name: 'Revoke all' }))
-    fireEvent.click(within(drawer).getByRole('button', { name: 'Grant all' }))
-    fireEvent.click(within(footerOf(drawer)).getByRole('button', { name: 'Create API Key' }))
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Clear all' }))
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Full access' }))
+    fireEvent.click(within(barOf(drawer)).getByRole('button', { name: 'Create API Key' }))
 
     await waitFor(() => expect(api.createAPIKey).toHaveBeenCalled())
     const { permissions } = api.createAPIKey.mock.calls[0][0]
@@ -707,17 +705,18 @@ describe('create API key drawer', () => {
     const drawer = await openDrawer('Create API Key')
 
     expect(
-      within(drawer).getByText('Custom permissions require a Notifuse Studio licence.')
+      within(drawer).getByText('Custom permissions need a Studio licence.')
     ).toBeInTheDocument()
     for (const resource of ALL_PERMISSION_RESOURCES) {
       const { read, write } = switchesFor(drawer, resource)
       expect(read.disabled).toBe(true)
       expect(write.disabled).toBe(true)
     }
-    expect(within(drawer).getByRole('button', { name: 'Revoke all' })).toBeDisabled()
+    expect(within(drawer).getByRole('button', { name: 'Clear all' })).toBeDisabled()
+    expect(within(drawer).getByRole('button', { name: 'Read only' })).toBeDisabled()
 
     fireEvent.change(within(drawer).getByRole('textbox'), { target: { value: 'sender' } })
-    const create = within(footerOf(drawer)).getByRole('button', { name: 'Create API Key' })
+    const create = within(barOf(drawer)).getByRole('button', { name: 'Create API Key' })
     expect(create).toBeEnabled()
     fireEvent.click(create)
 
@@ -726,6 +725,7 @@ describe('create API key drawer', () => {
     for (const resource of ALL_PERMISSION_RESOURCES) {
       expect(permissions[resource]).toEqual({ read: true, write: true })
     }
+    expect(permissions.audit_logs).toEqual({ read: false, write: true })
   })
 
   it('leaves the key matrix live when the licence covers custom permissions', async () => {
@@ -733,34 +733,158 @@ describe('create API key drawer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'New key' }))
     const drawer = await openDrawer('Create API Key')
 
-    expect(within(drawer).queryByText(/requires? a Notifuse/i)).not.toBeInTheDocument()
+    expect(within(drawer).queryByText(/needs? an? .* licence/i)).not.toBeInTheDocument()
     expect(switchesFor(drawer, 'contacts').write.disabled).toBe(false)
-    expect(within(drawer).getByRole('button', { name: 'Revoke all' })).toBeEnabled()
+    expect(within(drawer).getByRole('button', { name: 'Clear all' })).toBeEnabled()
+    expect(within(drawer).getByRole('button', { name: 'Read only' })).toBeEnabled()
   })
 
   it('advertises the address the server actually mints, without a workspace id in it', async () => {
     const drawer = await openCreateApiKey()
 
-    // The suffix sits in a disabled button beside the prefix field.
     expect(within(drawer).getByText('@api.example.com')).toBeInTheDocument()
     expect(drawer.textContent).not.toContain('ws1.api.example.com')
+    expect(within(barOf(drawer)).queryByRole('button', { name: /copy link/i })).toBeNull()
   })
 
-  it('swaps the drawer footer for a single Close once the one-time token is shown', async () => {
+  it('sends all 15 resources with explicit booleans on an untouched key and refreshes immediately', async () => {
+    const onMembersChange = vi.fn()
+    renderMembers([], undefined, { onMembersChange })
+    fireEvent.click(screen.getByRole('button', { name: 'New key' }))
+    const drawer = await openDrawer('Create API Key')
+
+    fireEvent.change(within(drawer).getByRole('textbox'), { target: { value: 'untouched' } })
+    fireEvent.click(within(barOf(drawer)).getByRole('button', { name: 'Create API Key' }))
+
+    await waitFor(() => expect(api.createAPIKey).toHaveBeenCalled())
+    const { permissions } = api.createAPIKey.mock.calls[0][0]
+    expect(Object.keys(permissions).sort()).toEqual(
+      [...ALL_PERMISSION_RESOURCES, ...OPT_IN_PERMISSION_RESOURCES].sort()
+    )
+    expect(permissions.audit_logs).toEqual({ read: false, write: true })
+    // Refreshes immediately on creation without waiting for Close.
+    expect(onMembersChange).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses an empty or punctuation-only key name and surfaces server creation errors', async () => {
     const drawer = await openCreateApiKey()
 
+    fireEvent.change(within(drawer).getByRole('textbox'), { target: { value: ' _ - ' } })
+    fireEvent.click(within(barOf(drawer)).getByRole('button', { name: 'Create API Key' }))
+    expect(await screen.findByText('Please enter an API key name')).toBeInTheDocument()
+    expect(api.createAPIKey).not.toHaveBeenCalled()
+
+    api.createAPIKey.mockRejectedValueOnce(new Error('Key name already taken'))
+    fireEvent.change(within(drawer).getByRole('textbox'), { target: { value: 'dup' } })
+    fireEvent.click(within(barOf(drawer)).getByRole('button', { name: 'Create API Key' }))
+    expect(await screen.findByText('Key name already taken')).toBeInTheDocument()
+
+    api.createAPIKey.mockRejectedValueOnce(new Error(''))
+    fireEvent.click(within(barOf(drawer)).getByRole('button', { name: 'Create API Key' }))
+    expect(await screen.findByText('Failed to create API key')).toBeInTheDocument()
+  })
+
+  it('swaps the drawer bar actions for Close, hides the permissions grid, and lets the user copy the one-time token', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+
+    const drawer = await openCreateApiKey()
+    expect(drawer.querySelector('[data-permissions-columns="3"]')).not.toBeNull()
+
     fireEvent.change(within(drawer).getByRole('textbox'), { target: { value: 'sender' } })
-    fireEvent.click(within(footerOf(drawer)).getByRole('button', { name: 'Create API Key' }))
+    fireEvent.click(within(barOf(drawer)).getByRole('button', { name: 'Create API Key' }))
 
     await waitFor(() => expect(api.createAPIKey).toHaveBeenCalled())
     // The token replaces the form, so the only textbox left is the one holding it.
     await waitFor(() => expect(within(drawer).getByRole('textbox')).toHaveValue('tok'))
 
-    // Nothing is left to submit or to cancel: one button, and it says Close.
-    const footer = footerOf(drawer)
-    expect(within(footer).getAllByRole('button')).toHaveLength(1)
-    expect(within(footer).getByRole('button', { name: 'Close' })).toBeInTheDocument()
+    expect(within(drawer).getByText('API Key Created Successfully')).toBeInTheDocument()
+    expect(within(drawer).getByText('sender@api.example.com')).toBeInTheDocument()
+    expect(drawer.querySelector('[data-permissions-columns="3"]')).toBeNull()
     expect(within(drawer).queryByRole('table')).toBeNull()
+
+    // Copy button copies the token and switches to Copied.
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Copy' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('tok'))
+    expect(await within(drawer).findByRole('button', { name: 'Copied' })).toBeInTheDocument()
+
+    // Nothing is left to submit or to cancel in the drawer bar: Close action + Back + Close cross.
+    const bar = barOf(drawer)
+    expect(within(bar).queryByRole('button', { name: 'Cancel' })).toBeNull()
+    expect(within(bar).queryByRole('button', { name: 'Create API Key' })).toBeNull()
+    expect(within(bar).queryByRole('button', { name: /copy link/i })).toBeNull()
+    const closeButtons = within(bar).getAllByRole('button', { name: 'Close' })
+    expect(closeButtons).toHaveLength(2)
+
+    // Closing resets name, token, and permissions back to full access on reopen (P18).
+    fireEvent.click(closeButtons[0])
+    fireEvent.click(screen.getByRole('button', { name: 'New key' }))
+    const reopened = await openDrawer('Create API Key')
+    expect(within(reopened).getByRole('textbox')).toHaveValue('')
+    expect(within(reopened).getByRole('button', { name: 'Full access' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+  })
+
+  it('resets typed name and scoped permissions when Cancel is clicked on Create API Key', async () => {
+    const drawer = await openCreateApiKey()
+
+    fireEvent.change(within(drawer).getByRole('textbox'), { target: { value: 'draft_key' } })
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Read only' }))
+    fireEvent.click(within(barOf(drawer)).getByRole('button', { name: 'Cancel' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'New key' }))
+    const reopened = await openDrawer('Create API Key')
+    expect(within(reopened).getByRole('textbox')).toHaveValue('')
+    expect(within(reopened).getByRole('button', { name: 'Full access' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+  })
+
+  it('does not leak the token screen on reopen if the drawer was closed while creation was in flight', async () => {
+    let resolveCreate!: (value: { token: string; email: string }) => void
+    api.createAPIKey.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveCreate = resolve
+      })
+    )
+    const onMembersChange = vi.fn()
+    renderMembers([], undefined, { onMembersChange })
+    fireEvent.click(screen.getByRole('button', { name: 'New key' }))
+    const drawer = await openDrawer('Create API Key')
+
+    fireEvent.change(within(drawer).getByRole('textbox'), { target: { value: 'slow_key' } })
+    fireEvent.click(within(barOf(drawer)).getByRole('button', { name: 'Create API Key' }))
+    // Close before the API responds.
+    fireEvent.click(within(barOf(drawer)).getByRole('button', { name: 'Cancel' }))
+
+    resolveCreate({ token: 'late-tok', email: 'slow_key@api.example.com' })
+    await waitFor(() => expect(onMembersChange).toHaveBeenCalledTimes(1))
+
+    // Reopening starts fresh on the form, never on the stale token view.
+    fireEvent.click(screen.getByRole('button', { name: 'New key' }))
+    const reopened = await openDrawer('Create API Key')
+    expect(within(reopened).queryByText('API Key Created Successfully')).toBeNull()
+    expect(within(reopened).getByRole('textbox')).toHaveValue('')
+  })
+
+  it('reports a copy failure when neither Clipboard API nor selection copy succeeds', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+      configurable: true
+    })
+    const execCommand = vi.fn().mockReturnValue(false)
+    Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true })
+
+    const drawer = await openCreateApiKey()
+    fireEvent.change(within(drawer).getByRole('textbox'), { target: { value: 'sender' } })
+    fireEvent.click(within(barOf(drawer)).getByRole('button', { name: 'Create API Key' }))
+    await waitFor(() => expect(within(drawer).getByRole('textbox')).toHaveValue('tok'))
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Copy' }))
+    expect(await screen.findByText('Failed to copy API token')).toBeInTheDocument()
   })
 })
 
@@ -778,16 +902,76 @@ describe('invite member drawer', () => {
     const drawer = await openInvite(['template_i18n'])
 
     expect(
-      within(drawer).getByText('Custom permissions require a Notifuse Studio licence.')
+      within(drawer).getByText('Custom permissions need a Studio licence.')
     ).toBeInTheDocument()
     for (const resource of ALL_PERMISSION_RESOURCES) {
       const { read, write } = switchesFor(drawer, resource)
       expect(read.disabled).toBe(true)
       expect(write.disabled).toBe(true)
     }
-    expect(within(drawer).getByRole('button', { name: 'Revoke all' })).toBeDisabled()
-    expect(within(drawer).getByRole('button', { name: 'Grant all' })).toBeEnabled()
-    expect(within(footerOf(drawer)).getByRole('button', { name: 'Send invitation' })).toBeEnabled()
+    expect(within(drawer).getByRole('button', { name: 'Clear all' })).toBeDisabled()
+    expect(within(drawer).getByRole('button', { name: 'Read only' })).toBeDisabled()
+    expect(within(drawer).getByRole('button', { name: 'Full access' })).toBeEnabled()
+    expect(within(barOf(drawer)).getByRole('button', { name: 'Send invitation' })).toBeEnabled()
+    expect(within(barOf(drawer)).queryByRole('button', { name: /copy link/i })).toBeNull()
+  })
+
+  it('sends all 15 resources on an untouched invite, resets permissions after success (F2), and validates empty email', async () => {
+    const drawer = await openInvite()
+
+    // Empty email refused locally.
+    fireEvent.click(within(barOf(drawer)).getByRole('button', { name: 'Send invitation' }))
+    expect(await screen.findByText('Please enter an email address')).toBeInTheDocument()
+    expect(api.inviteMember).not.toHaveBeenCalled()
+
+    // Scope down and send first invite.
+    fireEvent.change(within(drawer).getByRole('textbox'), { target: { value: 'first@example.com' } })
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Read only' }))
+    fireEvent.click(within(barOf(drawer)).getByRole('button', { name: 'Send invitation' }))
+    await waitFor(() => expect(api.inviteMember).toHaveBeenCalledTimes(1))
+    expect(api.inviteMember.mock.calls[0][0].permissions.contacts).toEqual({ read: true, write: false })
+
+    // Reopen Invite: F2 resets invitePermissions back to full access (all 15 resources).
+    fireEvent.click(screen.getByRole('button', { name: 'Invite' }))
+    const reopened = await openDrawer('Invite member')
+    expect(within(reopened).getByRole('button', { name: 'Full access' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    fireEvent.change(within(reopened).getByRole('textbox'), { target: { value: 'second@example.com' } })
+    fireEvent.click(within(barOf(reopened)).getByRole('button', { name: 'Send invitation' }))
+    await waitFor(() => expect(api.inviteMember).toHaveBeenCalledTimes(2))
+    const secondPerms = api.inviteMember.mock.calls[1][0].permissions
+    expect(Object.keys(secondPerms).sort()).toEqual(
+      [...ALL_PERMISSION_RESOURCES, ...OPT_IN_PERMISSION_RESOURCES].sort()
+    )
+    expect(secondPerms.contacts).toEqual({ read: true, write: true })
+    expect(secondPerms.audit_logs).toEqual({ read: false, write: true })
+  })
+
+  it('keeps the typed email and scoped grant when Cancel is clicked on Invite member (P19)', async () => {
+    const drawer = await openInvite()
+
+    fireEvent.change(within(drawer).getByRole('textbox'), { target: { value: 'draft@example.com' } })
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Read only' }))
+    fireEvent.click(within(barOf(drawer)).getByRole('button', { name: 'Cancel' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Invite' }))
+    const reopened = await openDrawer('Invite member')
+    expect(within(reopened).getByRole('textbox')).toHaveValue('draft@example.com')
+    expect(within(reopened).getByRole('button', { name: 'Read only' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+  })
+
+  it('falls back to Failed to invite member when an invite error has no message (F4)', async () => {
+    api.inviteMember.mockRejectedValueOnce(new Error(''))
+    const drawer = await openInvite()
+
+    fireEvent.change(within(drawer).getByRole('textbox'), { target: { value: 'err@example.com' } })
+    fireEvent.click(within(barOf(drawer)).getByRole('button', { name: 'Send invitation' }))
+    expect(await screen.findByText('Failed to invite member')).toBeInTheDocument()
   })
 
   it('sends a grant naming every canonical resource', async () => {
@@ -797,7 +981,7 @@ describe('invite member drawer', () => {
       target: { value: 'member@example.com' }
     })
     fireEvent.click(switchesFor(drawer, 'webhook_subscriptions').write)
-    fireEvent.click(within(footerOf(drawer)).getByRole('button', { name: 'Send invitation' }))
+    fireEvent.click(within(barOf(drawer)).getByRole('button', { name: 'Send invitation' }))
 
     await waitFor(() => expect(api.inviteMember).toHaveBeenCalled())
     const { permissions } = api.inviteMember.mock.calls[0][0]

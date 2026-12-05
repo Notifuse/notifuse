@@ -664,7 +664,7 @@ export function AuditLogTab({ workspaceId, timezone, isRoot }: AuditLogTabProps)
 
   return (
     <div className="flex flex-col gap-3">
-      <LicenceGateNotice feature="audit_logs" workspaceId={workspaceId} />
+      <LicenceGateNotice feature="audit_logs" />
       <Panel flush footer={footer}>
         {toolbar}
         {body}

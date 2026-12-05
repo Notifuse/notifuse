@@ -458,7 +458,7 @@ export function EmailProviderDrawer({
             help={t`Its own SES reputation and suppression list, so another workspace's bounces can't pause this one`}
             htmlFor="ses_tenant_isolation_enabled"
           >
-            <LicenceGateNotice feature="ses_tenant" workspaceId={workspace.id} className="mb-2" />
+            <LicenceGateNotice feature="ses_tenant" className="mb-2" />
             <Form.Item
               name={['ses', 'tenant_isolation_enabled']}
               valuePropName="checked"

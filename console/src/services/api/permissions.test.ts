@@ -3,11 +3,16 @@ import {
   ALL_PERMISSION_RESOURCES,
   OPT_IN_PERMISSION_RESOURCES,
   PERMISSION_DESCRIPTORS,
+  PERMISSION_GROUPS,
+  completePermissions,
   createEmptyPermissions,
   createFullPermissions,
+  fullAccessGrant,
   grantUnenforcedPermissions,
   grantsFullPermissions,
   isPermissionEnforced,
+  isReadOnlyGrant,
+  readOnlyGrant,
   ENFORCED_PERMISSION_VERBS,
   countEnforcedGrants,
   canSendTestEmail,
@@ -58,7 +63,7 @@ describe('countEnforcedGrants', () => {
     )
   })
 
-  it('counts nothing for the set Revoke all saves', () => {
+  it('counts nothing for the set Clear all saves', () => {
     expect(countEnforcedGrants(grantUnenforcedPermissions(createEmptyPermissions()))).toBe(0)
   })
 
@@ -262,5 +267,81 @@ describe('message history catalogue', () => {
   it('lists the message counts under read', () => {
     const endpoints = PERMISSION_DESCRIPTORS.message_history.read.endpoints.map((e) => e.endpoint)
     expect(endpoints).toContain('/api/messages.count')
+  })
+})
+
+describe('PERMISSION_GROUPS', () => {
+  it('groups every canonical and opt-in resource in order without omitting or repeating any', () => {
+    const flattened = PERMISSION_GROUPS.flatMap((group) => group.resources)
+    expect(flattened).toEqual([...ALL_PERMISSION_RESOURCES, ...OPT_IN_PERMISSION_RESOURCES])
+    expect(PERMISSION_GROUPS.at(-1)?.resources).toEqual(OPT_IN_PERMISSION_RESOURCES)
+  })
+})
+
+describe('completePermissions and fullAccessGrant', () => {
+  const allKeys = [...ALL_PERMISSION_RESOURCES, ...OPT_IN_PERMISSION_RESOURCES].sort()
+
+  it('normalises partial, empty, null and undefined maps to 15 resources with explicit booleans', () => {
+    for (const input of [undefined, null, {}, createEmptyPermissions(), { contacts: { read: true, write: false } }]) {
+      const completed = completePermissions(input)
+      expect(Object.keys(completed).sort()).toEqual(allKeys)
+      for (const resource of allKeys) {
+        expect(typeof completed[resource].read).toBe('boolean')
+        expect(typeof completed[resource].write).toBe('boolean')
+        if (!isPermissionEnforced(resource, 'read')) expect(completed[resource].read).toBe(true)
+        if (!isPermissionEnforced(resource, 'write')) expect(completed[resource].write).toBe(true)
+      }
+    }
+    expect(completePermissions().audit_logs).toEqual({ read: false, write: true })
+  })
+
+  it('builds a complete 15-resource full-access map while preserving opt-in grants', () => {
+    const plain = fullAccessGrant()
+    expect(Object.keys(plain).sort()).toEqual(allKeys)
+    expect(grantsFullPermissions(plain)).toBe(true)
+    expect(plain.audit_logs).toEqual({ read: false, write: true })
+
+    const withOptIn = fullAccessGrant({ audit_logs: { read: true, write: false } })
+    expect(withOptIn.audit_logs).toEqual({ read: true, write: true })
+  })
+})
+
+describe('readOnlyGrant and isReadOnlyGrant', () => {
+  const allKeys = [...ALL_PERMISSION_RESOURCES, ...OPT_IN_PERMISSION_RESOURCES].sort()
+
+  it('grants enforced canonical reads, denies enforced writes, grants unenforced verbs, and keeps opt-in reads', () => {
+    const off = readOnlyGrant()
+    expect(Object.keys(off).sort()).toEqual(allKeys)
+    for (const resource of ALL_PERMISSION_RESOURCES) {
+      expect(off[resource].read).toBe(true)
+      expect(off[resource].write).toBe(!isPermissionEnforced(resource, 'write'))
+    }
+    expect(off.audit_logs).toEqual({ read: false, write: true })
+    expect(isReadOnlyGrant(off)).toBe(true)
+    expect(grantsFullPermissions(off)).toBe(false)
+
+    const withAuditRead = readOnlyGrant({ audit_logs: { read: true, write: false } })
+    expect(withAuditRead.audit_logs).toEqual({ read: true, write: true })
+    expect(isReadOnlyGrant(withAuditRead)).toBe(true)
+  })
+
+  it('ignores unenforced verbs when checking isReadOnlyGrant on legacy stored maps', () => {
+    const legacy = {
+      ...readOnlyGrant(),
+      message_history: { read: true, write: false },
+      webhook_events: { read: true, write: false },
+      llm: { read: false, write: false },
+      audit_logs: { read: false, write: false }
+    }
+    expect(isReadOnlyGrant(legacy)).toBe(true)
+  })
+
+  it('is false for full access, partial read-only, empty, null and undefined maps', () => {
+    expect(isReadOnlyGrant(completePermissions(createFullPermissions()))).toBe(false)
+    expect(isReadOnlyGrant({ contacts: { read: true, write: false } })).toBe(false)
+    expect(isReadOnlyGrant(completePermissions())).toBe(false)
+    expect(isReadOnlyGrant({})).toBe(false)
+    expect(isReadOnlyGrant(null)).toBe(false)
+    expect(isReadOnlyGrant(undefined)).toBe(false)
   })
 })
