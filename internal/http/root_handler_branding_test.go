@@ -2,6 +2,9 @@ package http
 
 import (
 	"encoding/json"
+	"fmt"
+	"image/color"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -212,4 +215,42 @@ func TestRootHandler_ConsoleIndexIsRevalidated(t *testing.T) {
 	assert.Equal(t, http.StatusOK, asset.Code)
 	// Unlike index.html, a hashed asset never changes under its URL.
 	assert.Equal(t, consoleAssetCacheControl, asset.Header().Get("Cache-Control"), "hashed assets are cached for good")
+}
+
+// The default manifest icons are what Android and desktop browsers put on a home screen or a
+// shelf. They must be opaque, since a launcher fills transparency with its own colour, and keep a
+// white margin around the logo, so the platform's own corner mask never cuts into it.
+func TestInstanceManifest_DefaultIconsAreOpaqueWhiteWithAMargin(t *testing.T) {
+	icons := instanceManifest(branding.Resolve(branding.Branding{})).Icons
+	require.NotEmpty(t, icons)
+	for _, icon := range icons {
+		t.Run(icon.Src, func(t *testing.T) {
+			require.True(t, strings.HasPrefix(icon.Src, "/console/"), icon.Src)
+			f, err := os.Open(filepath.Join("..", "..", "console", "public", strings.TrimPrefix(icon.Src, "/console/")))
+			require.NoError(t, err)
+			defer f.Close()
+			img, err := png.Decode(f)
+			require.NoError(t, err)
+
+			b := img.Bounds()
+			assert.Equal(t, icon.Sizes, fmt.Sprintf("%dx%d", b.Dx(), b.Dy()))
+			band := b.Dx() * 12 / 100
+			nonWhite := 0
+			for y := b.Min.Y; y < b.Max.Y; y++ {
+				for x := b.Min.X; x < b.Max.X; x++ {
+					c := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA)
+					require.Equal(t, uint8(255), c.A, "transparent pixel at %d,%d", x, y)
+					white := c.R >= 250 && c.G >= 250 && c.B >= 250
+					if !white {
+						nonWhite++
+					}
+					inBand := x-b.Min.X < band || b.Max.X-1-x < band || y-b.Min.Y < band || b.Max.Y-1-y < band
+					if inBand {
+						require.True(t, white, "pixel at %d,%d in the margin is %v", x, y, c)
+					}
+				}
+			}
+			assert.Greater(t, nonWhite, b.Dx()*b.Dy()*5/100, "the logo is missing")
+		})
+	}
 }
