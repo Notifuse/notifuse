@@ -738,7 +738,7 @@ msgstr "{active} permissions accordées sur {total}"
 msgid "{apiKeys, plural, one {# API key} other {# API keys}}"
 msgstr "{apiKeys, plural, one {# clé API} other {# clés API}}"
 
-#: src/components/settings/MCPSettings.tsx:217
+#: src/components/settings/MCPSettings.tsx:225
 msgid "{application} loses the access it has through the key {key}. The key keeps working."
 msgstr "{application} perd l'accès qu'elle a par la clé {key}. La clé continue de fonctionner."
 
@@ -774,7 +774,7 @@ msgstr "{brand} n'a pas ouvert l'adresse de l'application"
 msgid "{brand} disabled this webhook automatically"
 msgstr "{brand} a désactivé ce webhook automatiquement"
 
-#: src/pages/OAuthAuthorizePage.tsx:335
+#: src/pages/OAuthAuthorizePage.tsx:347
 msgid "{brand} does not know this application. Its name was chosen by whoever published it, at the address below."
 msgstr "{brand} ne connaît pas cette application. Son nom a été choisi par celui qui la publie, à l'adresse ci-dessous."
 
@@ -790,11 +790,11 @@ msgstr "{brand} lit l'activité passée dans l'historique. Tant que ce n'est pas
 msgid "{brand} is still reading past activity from history: until it finishes, this condition matches nobody."
 msgstr "{brand} lit encore l'activité passée dans l'historique : d'ici là, cette condition ne correspond à personne."
 
-#: src/components/settings/MCPSettings.tsx:187
+#: src/components/settings/MCPSettings.tsx:193
 msgid "{brand} opens and asks for an API key. Paste the key you created for ChatGPT."
 msgstr "{brand} s'ouvre et demande une clé API. Collez la clé créée pour ChatGPT."
 
-#: src/components/settings/MCPSettings.tsx:180
+#: src/components/settings/MCPSettings.tsx:186
 msgid "{brand} opens and asks for an API key. Paste the key you created for Claude."
 msgstr "{brand} s'ouvre et demande une clé API. Collez la clé créée pour Claude."
 
@@ -1406,13 +1406,17 @@ msgstr "{name} n’a pas été déposé sur l’email."
 msgid "{name} was not inserted: {reason}."
 msgstr "{name} n’a pas été inséré : {reason}."
 
-#: src/pages/OAuthAuthorizePage.tsx:337
+#: src/pages/OAuthAuthorizePage.tsx:349
 msgid "{name} will work with an API key of its own. Create it here, or paste one you already have."
 msgstr "{name} utilisera sa propre clé API. Créez-la ici, ou collez une clé que vous avez déjà."
 
-#: src/pages/OAuthAuthorizePage.tsx:338
+#: src/pages/OAuthAuthorizePage.tsx:352
 msgid "{name} will work with the API key you give here, in that key's workspace and with that key's access."
 msgstr "{name} utilisera la clé API que vous saisissez ici, dans l'espace de travail de cette clé et avec ses accès."
+
+#: src/pages/OAuthAuthorizePage.tsx:351
+msgid "{name} will work with the API key you give here, which must belong to the workspace in the connector's address, and with that key's access."
+msgstr "{name} utilisera la clé API que vous saisissez ici, qui doit appartenir à l'espace de travail de l'adresse du connecteur, et avec ses accès."
 
 #: src/components/settings/CustomFieldsConfiguration.tsx:282
 msgid "{named} of {total} slots named"
@@ -1900,7 +1904,7 @@ msgid "</{tag}> closes no open tag."
 msgstr "</{tag}> ne ferme aucune balise ouverte."
 
 #. placeholder {0}: window.API_ENDPOINT
-#: src/components/settings/MCPSettings.tsx:378
+#: src/components/settings/MCPSettings.tsx:386
 msgid "<0>API_ENDPOINT</0> must use https and have no path. It is <1>{0}</1>."
 msgstr "<0>API_ENDPOINT</0> doit utiliser https et n'avoir aucun chemin. Il vaut <1>{0}</1>."
 
@@ -2224,7 +2228,7 @@ msgstr "un en-tête du flux de données global n'a pas de nom ou de valeur"
 msgid "a header of the per-recipient data feed has no name or value"
 msgstr "un en-tête du flux de données par destinataire n'a pas de nom ou de valeur"
 
-#: src/components/settings/MCPSettings.tsx:406
+#: src/components/settings/MCPSettings.tsx:414
 msgid "A key with full access lets the assistant send emails, change templates and delete contacts."
 msgstr "Une clé avec un accès complet permet à l'assistant d'envoyer des emails, de modifier les modèles et de supprimer des contacts."
 
@@ -2401,7 +2405,7 @@ msgctxt "newsletter status"
 msgid "A winner has been selected. Emails are being sent to the remaining recipients."
 msgstr "Une gagnante a été choisie. Les emails partent vers les destinataires restants."
 
-#: src/pages/OAuthAuthorizePage.tsx:678
+#: src/pages/OAuthAuthorizePage.tsx:696
 msgid "A workspace with MCP off can't be picked. Switch it on in Settings › AI › MCP first."
 msgstr "Un espace de travail où MCP est désactivé ne peut pas être choisi. Activez-le d'abord dans Paramètres › IA › MCP."
 
@@ -2563,7 +2567,7 @@ msgid "Accepted the invitation <0>{target}</0>"
 msgstr "A accepté l'invitation <0>{target}</0>"
 
 #: src/components/settings/AccessEditor.tsx:69
-#: src/components/settings/MCPSettings.tsx:255
+#: src/components/settings/MCPSettings.tsx:263
 #: src/components/settings/WorkspaceMembers.tsx:294
 #: src/components/settings/WorkspaceMembers.tsx:325
 msgid "Access"
@@ -3009,7 +3013,7 @@ msgstr "Ajoutez le domaine de vos expéditeurs pour signer leurs emails avec DKI
 msgid "Add the script to your site to count visits and see which emails bring people back."
 msgstr "Ajoutez le script à votre site pour compter les visites et voir quels emails font revenir les visiteurs."
 
-#: src/components/settings/MCPSettings.tsx:204
+#: src/components/settings/MCPSettings.tsx:210
 msgid "Add the server below to <0>.cursor/mcp.json</0> in your project, or to <1>~/.cursor/mcp.json</1> for every project, with the key in place of <2>YOUR_API_KEY</2>."
 msgstr "Ajoutez le serveur ci-dessous à <0>.cursor/mcp.json</0> dans votre projet, ou à <1>~/.cursor/mcp.json</1> pour tous vos projets, avec la clé à la place de <2>YOUR_API_KEY</2>."
 
@@ -3457,8 +3461,8 @@ msgstr "Tous les emails transactionnels (notifications, réinitialisations de mo
 msgid "All variants must be connected. Missing: {missing}"
 msgstr "Toutes les variantes doivent être connectées. Manquantes : {missing}"
 
-#: src/components/settings/MCPSettings.tsx:302
-#: src/components/settings/MCPSettings.tsx:308
+#: src/components/settings/MCPSettings.tsx:310
+#: src/components/settings/MCPSettings.tsx:316
 msgid "Allow MCP connections"
 msgstr "Autoriser les connexions MCP"
 
@@ -3594,7 +3598,7 @@ msgstr "Un appel API peut choisir un autre expéditeur avec email_options.sender
 msgid "An API call can set email_options.reply_to. A translation can use another one."
 msgstr "Un appel API peut définir email_options.reply_to. Une traduction peut en utiliser un autre."
 
-#: src/pages/OAuthAuthorizePage.tsx:583
+#: src/pages/OAuthAuthorizePage.tsx:601
 msgid "An API key already uses this name, here or in another workspace. Pick another name."
 msgstr "Une clé API porte déjà ce nom, ici ou dans un autre espace de travail. Choisissez un autre nom."
 
@@ -3650,7 +3654,7 @@ msgstr "Une adresse IP et un ID de cible doivent correspondre exactement ; un em
 msgid "An open never counts. Clicks, replies, confirmations, a contact's own subscriptions and identified visits always do."
 msgstr "Une ouverture ne compte jamais. Les clics, les réponses, les confirmations, les inscriptions faites par le contact lui-même et les visites identifiées comptent toujours."
 
-#: src/components/settings/MCPSettings.tsx:319
+#: src/components/settings/MCPSettings.tsx:327
 msgid "An owner turned off MCP for this workspace. Connected assistants get no answer until it is turned back on."
 msgstr "Un propriétaire a désactivé MCP pour cet espace de travail. Les assistants connectés n'obtiennent plus de réponse jusqu'à sa réactivation."
 
@@ -3879,9 +3883,9 @@ msgstr "L'identifiant API doit comporter au plus {TRANSACTIONAL_ID_MAX_LENGTH} c
 #: src/components/settings/integrations/providerDetails.ts:36
 #: src/components/settings/integrations/providerDetails.ts:37
 #: src/components/settings/integrations/providerDetails.ts:39
-#: src/components/settings/MCPSettings.tsx:233
+#: src/components/settings/MCPSettings.tsx:241
 #: src/components/settings/ZapierSettings.tsx:261
-#: src/pages/OAuthAuthorizePage.tsx:478
+#: src/pages/OAuthAuthorizePage.tsx:496
 msgid "API key"
 msgstr "Clé API"
 
@@ -3947,8 +3951,8 @@ msgstr "Jeton API copié dans le presse-papiers"
 msgid "API URL"
 msgstr "URL de l'API"
 
-#: src/components/settings/MCPSettings.tsx:238
-#: src/pages/OAuthAuthorizePage.tsx:298
+#: src/components/settings/MCPSettings.tsx:246
+#: src/pages/OAuthAuthorizePage.tsx:301
 msgid "Application"
 msgstr "Application"
 
@@ -3968,7 +3972,7 @@ msgstr "S'applique à chaque icône ; la bordure propre d'une icône l'emporte."
 msgid "Applies to every icon; an icon's own settings win."
 msgstr "S'applique à chaque icône ; les réglages propres d'une icône l'emportent."
 
-#: src/components/settings/SystemSettingsDrawer.tsx:793
+#: src/components/settings/SystemSettingsDrawer.tsx:795
 msgid "Applies to every workspace that has not set its own retention, and to deployment-level entries such as sign-ins. 0 keeps every entry forever."
 msgstr "S'applique à chaque workspace qui n'a pas défini sa propre rétention, et aux entrées au niveau du déploiement comme les connexions. 0 conserve chaque entrée pour toujours."
 
@@ -4231,11 +4235,11 @@ msgstr "Ressources"
 msgid "Assistant"
 msgstr "Assistant"
 
-#: src/components/settings/MCPSettings.tsx:464
+#: src/components/settings/MCPSettings.tsx:472
 msgid "Assistants connected through the connection page. Revoking one keeps its key; deleting the key ends all its connections."
 msgstr "Assistants connectés par la page de connexion. En révoquer un garde sa clé ; supprimer la clé met fin à toutes ses connexions."
 
-#: src/components/settings/MCPSettings.tsx:461
+#: src/components/settings/MCPSettings.tsx:469
 msgid "Assistants that send the key in a header (Claude Code, Cursor) are not listed here: they use the key directly."
 msgstr "Les assistants qui envoient la clé dans un en-tête (Claude Code, Cursor) ne figurent pas ici : ils utilisent la clé directement."
 
@@ -4345,7 +4349,7 @@ msgstr "Entrée d'audit"
 #: src/components/logs/labels.ts:24
 #: src/components/settings/audit_logs/AuditLogsSettings.tsx:31
 #: src/components/settings/SettingsSidebar.tsx:79
-#: src/components/settings/SystemSettingsDrawer.tsx:787
+#: src/components/settings/SystemSettingsDrawer.tsx:789
 #: src/pages/LogsPage.tsx:94
 msgid "Audit log"
 msgstr "Journal d'audit"
@@ -4607,7 +4611,7 @@ msgstr "L'écriture Automations est une lecture indirecte des contacts que la le
 msgid "available"
 msgstr "disponible"
 
-#: src/components/settings/MCPSettings.tsx:368
+#: src/components/settings/MCPSettings.tsx:376
 msgid "Available"
 msgstr "Disponible"
 
@@ -5825,7 +5829,7 @@ msgstr "Par défaut, {brand} garde pendant 3 ans une trace codée des listes don
 msgid "Call identify() once you know who the visitor is. The signature must be computed on your server with your workspace secret key — the tracking endpoint is public, so an unsigned address is ignored."
 msgstr "Appelez identify() dès que vous savez qui est le visiteur. La signature doit être calculée sur votre serveur avec la clé secrète de votre espace de travail — l'endpoint de suivi est public, une adresse non signée est donc ignorée."
 
-#: src/components/settings/MCPSettings.tsx:328
+#: src/components/settings/MCPSettings.tsx:336
 msgid "Calls to this workspace answer \"not found\" while the switch is off."
 msgstr "Les appels vers cet espace de travail répondent \"introuvable\" tant que l'interrupteur est désactivé."
 
@@ -5947,7 +5951,7 @@ msgstr "Impossible à tester dans le navigateur"
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:993
 #: src/components/settings/integrations/TestEmailModal.tsx:68
 #: src/components/settings/integrations/useIntegrationActions.ts:126
-#: src/components/settings/MCPSettings.tsx:220
+#: src/components/settings/MCPSettings.tsx:228
 #: src/components/settings/SystemSettingsDrawer.tsx:216
 #: src/components/settings/WebhookDetail.tsx:348
 #: src/components/settings/WebhookDetail.tsx:578
@@ -5977,9 +5981,9 @@ msgstr "Impossible à tester dans le navigateur"
 #: src/components/web_analytics/filters/FilterTable.tsx:356
 #: src/components/web_analytics/filters/OperationsBuilder.tsx:122
 #: src/components/web_analytics/toolbar.tsx:94
-#: src/pages/OAuthAuthorizePage.tsx:512
-#: src/pages/OAuthAuthorizePage.tsx:616
-#: src/pages/OAuthAuthorizePage.tsx:740
+#: src/pages/OAuthAuthorizePage.tsx:530
+#: src/pages/OAuthAuthorizePage.tsx:634
+#: src/pages/OAuthAuthorizePage.tsx:758
 msgid "Cancel"
 msgstr "Annuler"
 
@@ -6358,7 +6362,7 @@ msgstr "Canaux"
 msgid "Check for updates"
 msgstr "Vérifier les mises à jour"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:775
+#: src/components/settings/SystemSettingsDrawer.tsx:776
 msgid "Check for Updates"
 msgstr "Vérifier les mises à jour"
 
@@ -6531,7 +6535,7 @@ msgstr "La ville est désactivée : les coordonnées sont enregistrées à la pr
 msgid "City precision needs City on"
 msgstr "La précision ville demande la ville activée"
 
-#: src/components/settings/MCPSettings.tsx:383
+#: src/components/settings/MCPSettings.tsx:391
 msgid "Claude Code and Cursor can still connect with the key in a header."
 msgstr "Claude Code et Cursor peuvent toujours se connecter avec la clé dans un en-tête."
 
@@ -6543,7 +6547,7 @@ msgstr "Claude Code et Cursor peuvent toujours se connecter avec la clé dans un
 msgid "Claude models"
 msgstr "Modèles Claude"
 
-#: src/components/settings/MCPSettings.tsx:358
+#: src/components/settings/MCPSettings.tsx:366
 msgid "claude.ai and ChatGPT need it."
 msgstr "claude.ai et ChatGPT en ont besoin."
 
@@ -7367,11 +7371,11 @@ msgstr "Confirme un désabonnement et renvoie vers les préférences."
 #: src/components/settings/AIAssistantSettings.tsx:333
 #: src/components/settings/AppsSettings.tsx:336
 #: src/components/settings/SignupProtectionSettings.tsx:185
-#: src/pages/OAuthAuthorizePage.tsx:515
+#: src/pages/OAuthAuthorizePage.tsx:533
 msgid "Connect"
 msgstr "Connecter"
 
-#: src/pages/OAuthAuthorizePage.tsx:360
+#: src/pages/OAuthAuthorizePage.tsx:374
 msgid "Connect \"{name}\" to {brand}"
 msgstr "Connecter « {name} » à {brand}"
 
@@ -7384,7 +7388,7 @@ msgstr "Connecter « {name} » à {brand}"
 msgid "Connect {0}"
 msgstr "Connecter {0}"
 
-#: src/pages/OAuthAuthorizePage.tsx:360
+#: src/pages/OAuthAuthorizePage.tsx:374
 msgid "Connect {name} to {brand}"
 msgstr "Connecter {name} à {brand}"
 
@@ -7400,7 +7404,7 @@ msgstr "Connectez d'abord un widget Cloudflare Turnstile"
 msgid "Connect an AI model"
 msgstr "Connecter un modèle d'IA"
 
-#: src/components/settings/MCPSettings.tsx:392
+#: src/components/settings/MCPSettings.tsx:400
 msgid "Connect an assistant"
 msgstr "Connecter un assistant"
 
@@ -7430,7 +7434,7 @@ msgstr "Connecter Zapier"
 #: src/components/settings/AIAssistantSettings.tsx:137
 #: src/components/settings/AppsSettings.tsx:211
 #: src/components/settings/AppsSettings.tsx:233
-#: src/components/settings/MCPSettings.tsx:263
+#: src/components/settings/MCPSettings.tsx:271
 msgid "Connected"
 msgstr "Connecté le"
 
@@ -7493,11 +7497,11 @@ msgstr "Connexion"
 msgid "Connection Details"
 msgstr "Détails de connexion"
 
-#: src/components/settings/MCPSettings.tsx:355
+#: src/components/settings/MCPSettings.tsx:363
 msgid "Connection page"
 msgstr "Page de connexion"
 
-#: src/components/settings/MCPSettings.tsx:119
+#: src/components/settings/MCPSettings.tsx:122
 msgid "Connection revoked"
 msgstr "Connexion révoquée"
 
@@ -7506,7 +7510,7 @@ msgstr "Connexion révoquée"
 msgid "Connection Type"
 msgstr "Type de connexion"
 
-#: src/components/settings/MCPSettings.tsx:455
+#: src/components/settings/MCPSettings.tsx:463
 msgid "Connections"
 msgstr "Connexions"
 
@@ -7726,7 +7730,7 @@ msgstr "Contacts qui n'ont ni cliqué, ni répondu, ni confirmé, ni visité pen
 msgid "Contacts without recorded consent"
 msgstr "Contacts sans consentement enregistré"
 
-#: src/components/settings/MCPSettings.tsx:496
+#: src/components/settings/MCPSettings.tsx:504
 msgid "Contacts, lists, segments, templates, broadcasts, message history and analytics."
 msgstr "Contacts, listes, segments, modèles, newsletters, historique des messages et statistiques."
 
@@ -7851,9 +7855,9 @@ msgstr "Précision des coordonnées"
 #: src/components/common/CodeSnippet.tsx:46
 #: src/components/layout/Mono.tsx:23
 #: src/components/logs/CodeBlock.tsx:21
-#: src/components/settings/MCPSettings.tsx:342
-#: src/components/settings/MCPSettings.tsx:434
-#: src/components/settings/MCPSettings.tsx:440
+#: src/components/settings/MCPSettings.tsx:350
+#: src/components/settings/MCPSettings.tsx:442
+#: src/components/settings/MCPSettings.tsx:448
 #: src/components/settings/WorkspaceMembers.tsx:793
 msgid "Copied"
 msgstr "Copié"
@@ -7867,8 +7871,8 @@ msgstr "Copié dans le presse-papiers"
 #: src/components/layout/Mono.tsx:36
 #: src/components/lists/ListDrawer.tsx:485
 #: src/components/logs/CodeBlock.tsx:33
-#: src/components/settings/MCPSettings.tsx:70
-#: src/components/settings/MCPSettings.tsx:344
+#: src/components/settings/MCPSettings.tsx:73
+#: src/components/settings/MCPSettings.tsx:352
 #: src/components/settings/SignupProtectionSettings.tsx:256
 #: src/components/settings/WebhookDetail.tsx:382
 #: src/components/settings/WorkspaceMembers.tsx:793
@@ -7917,15 +7921,15 @@ msgstr "Copier le lien"
 msgid "Copy secret"
 msgstr "Copier le secret"
 
-#: src/components/settings/MCPSettings.tsx:439
+#: src/components/settings/MCPSettings.tsx:447
 msgid "Copy the command"
 msgstr "Copier la commande"
 
-#: src/components/settings/MCPSettings.tsx:433
+#: src/components/settings/MCPSettings.tsx:441
 msgid "Copy the configuration"
 msgstr "Copier la configuration"
 
-#: src/components/settings/MCPSettings.tsx:341
+#: src/components/settings/MCPSettings.tsx:349
 msgid "Copy the MCP server URL"
 msgstr "Copier l'URL du serveur MCP"
 
@@ -8051,11 +8055,11 @@ msgstr "Impossible d'annuler la demande. Réessayez."
 msgid "Couldn't check where this template is used"
 msgstr "Impossible de vérifier où ce modèle est utilisé"
 
-#: src/pages/OAuthAuthorizePage.tsx:466
+#: src/pages/OAuthAuthorizePage.tsx:484
 msgid "Couldn't connect. Try again in a moment."
 msgstr "Connexion impossible. Réessayez dans un instant."
 
-#: src/pages/OAuthAuthorizePage.tsx:594
+#: src/pages/OAuthAuthorizePage.tsx:612
 msgid "Couldn't create the key. Try again."
 msgstr "Impossible de créer la clé. Réessayez."
 
@@ -8102,7 +8106,7 @@ msgstr "Impossible de charger les automations"
 msgid "Couldn't load the broadcasts"
 msgstr "Impossible de charger les newsletters"
 
-#: src/components/settings/MCPSettings.tsx:289
+#: src/components/settings/MCPSettings.tsx:297
 msgid "Couldn't load the connections."
 msgstr "Impossible de charger les connexions."
 
@@ -8375,8 +8379,8 @@ msgstr "Créer un dossier dans le stockage de l'espace de travail (l'écriture M
 #~ msgid "Create a key for this agent"
 #~ msgstr "Créer une clé pour cet agent"
 
-#: src/pages/OAuthAuthorizePage.tsx:389
-#: src/pages/OAuthAuthorizePage.tsx:631
+#: src/pages/OAuthAuthorizePage.tsx:403
+#: src/pages/OAuthAuthorizePage.tsx:649
 msgid "Create a key for this assistant"
 msgstr "Créer une clé pour cet assistant"
 
@@ -8428,11 +8432,11 @@ msgstr "Créez un widget dans votre tableau de bord Cloudflare, autorisez le dom
 #~ msgid "Create a Zapier API key"
 #~ msgstr "Créer une clé API Zapier"
 
-#: src/components/settings/MCPSettings.tsx:190
+#: src/components/settings/MCPSettings.tsx:196
 msgid "Create an API key for Claude Code in <0>Team & API keys</0>."
 msgstr "Créez une clé API pour Claude Code dans <0>Équipe et clés API</0>."
 
-#: src/components/settings/MCPSettings.tsx:201
+#: src/components/settings/MCPSettings.tsx:207
 msgid "Create an API key for Cursor in <0>Team & API keys</0>."
 msgstr "Créez une clé API pour Cursor dans <0>Équipe et clés API</0>."
 
@@ -8482,8 +8486,8 @@ msgstr "Créer le premier thème"
 msgid "Create key"
 msgstr "Créer la clé"
 
-#: src/pages/OAuthAuthorizePage.tsx:615
-#: src/pages/OAuthAuthorizePage.tsx:748
+#: src/pages/OAuthAuthorizePage.tsx:633
+#: src/pages/OAuthAuthorizePage.tsx:766
 msgid "Create key and connect"
 msgstr "Créer la clé et connecter"
 
@@ -8541,7 +8545,7 @@ msgstr "Créer la notification"
 msgid "Create Notification"
 msgstr "Créer une notification"
 
-#: src/pages/OAuthAuthorizePage.tsx:503
+#: src/pages/OAuthAuthorizePage.tsx:521
 msgid "Create one in Settings › Team & API keys. Give {name} a key of its own, with only the permissions it needs. {brand} never shows this key to {name}."
 msgstr "Créez-en une dans Paramètres › Équipe et clés API. Donnez à {name} une clé rien qu'à lui, avec les seules permissions dont il a besoin. {brand} ne montre jamais cette clé à {name}."
 
@@ -8549,7 +8553,7 @@ msgstr "Créez-en une dans Paramètres › Équipe et clés API. Donnez à {name
 #~ msgid "Create one in Settings › Team & API keys. Give {name} a key of its own, with only the permissions it needs. Notifuse never shows this key to {name}."
 #~ msgstr "Créez-en une dans Paramètres › Équipe et clés API. Donnez à {name} une clé rien qu'à lui, avec les seules permissions dont il a besoin. Notifuse ne montre jamais cette clé à {name}."
 
-#: src/pages/OAuthAuthorizePage.tsx:504
+#: src/pages/OAuthAuthorizePage.tsx:522
 msgid "Create one in Settings › Team & API keys. The application gets this key's workspace and access. Give it a key of its own."
 msgstr "Créez-en une dans Paramètres › Équipe et clés API. L'application obtient l'espace de travail et les accès de cette clé. Donnez-lui une clé rien qu'à elle."
 
@@ -9408,7 +9412,7 @@ msgstr "Marketing par défaut"
 msgid "Default periods for every workspace. A workspace that sets its own period keeps it. A default that deletes more waits 7 days, and the owners of the workspaces it reaches get an email."
 msgstr "Durées par défaut de tous les espaces de travail. Un espace de travail qui fixe sa propre durée la garde. Une valeur par défaut qui supprime davantage attend 7 jours, et les propriétaires des espaces de travail concernés reçoivent un email."
 
-#: src/components/settings/SystemSettingsDrawer.tsx:791
+#: src/components/settings/SystemSettingsDrawer.tsx:793
 msgid "Default retention (days)"
 msgstr "Rétention par défaut (jours)"
 
@@ -10008,7 +10012,7 @@ msgstr "Supprimer une clé met aussi fin aux connexions d'assistants faites avec
 msgid "Deleting revokes the API key this connection minted, so any Zap still using it stops working. This action cannot be undone."
 msgstr "La suppression révoque la clé API créée par cette connexion : tout Zap qui l'utilise encore cesse de fonctionner. Cette action est irréversible."
 
-#: src/pages/OAuthAuthorizePage.tsx:342
+#: src/pages/OAuthAuthorizePage.tsx:356
 msgid "Deleting the key in {brand} ends this connection. An owner can also revoke it in Settings › AI › MCP."
 msgstr "Supprimer la clé dans {brand} met fin à cette connexion. Un propriétaire peut aussi la révoquer dans Paramètres › IA › MCP."
 
@@ -10624,7 +10628,7 @@ msgstr "Brouillon"
 msgid "Draft restored from local storage"
 msgstr "Brouillon restauré depuis le stockage local"
 
-#: src/components/settings/MCPSettings.tsx:504
+#: src/components/settings/MCPSettings.tsx:512
 msgid "Draft templates and broadcasts, update contacts and list subscriptions."
 msgstr "Rédiger des modèles et des newsletters, mettre à jour les contacts et les abonnements aux listes."
 
@@ -12280,7 +12284,7 @@ msgstr "Les événements plus anciens que cette durée sont supprimés. Un évé
 msgid "Every \"set\" operation needs a value"
 msgstr "Chaque opération « définir » nécessite une valeur"
 
-#: src/components/settings/MCPSettings.tsx:395
+#: src/components/settings/MCPSettings.tsx:403
 msgid "Every assistant needs an API key. Create one per assistant in <0>Team & API keys</0>, with only the permissions it needs."
 msgstr "Chaque assistant a besoin d'une clé API. Créez-en une par assistant dans <0>Équipe et clés API</0>, avec seulement les permissions dont il a besoin."
 
@@ -12689,7 +12693,7 @@ msgstr "Échec de l'ajout à la liste : {0}"
 msgid "Failed to cancel broadcast"
 msgstr "Échec de l'annulation de la diffusion"
 
-#: src/components/settings/MCPSettings.tsx:112
+#: src/components/settings/MCPSettings.tsx:115
 msgid "Failed to change MCP access"
 msgstr "Impossible de modifier l'accès MCP"
 
@@ -12732,7 +12736,7 @@ msgstr "Échec de la copie du jeton API"
 #: src/components/layout/DrawerControls.tsx:88
 #: src/components/layout/Mono.tsx:24
 #: src/components/logs/CodeBlock.tsx:22
-#: src/components/settings/MCPSettings.tsx:163
+#: src/components/settings/MCPSettings.tsx:166
 #: src/components/settings/SignupProtectionSettings.tsx:98
 #: src/components/settings/WebhookDetail.tsx:216
 #: src/components/transactional/ApiCallPanel.tsx:41
@@ -13047,7 +13051,7 @@ msgstr "Échec de la reprise de la diffusion"
 msgid "Failed to retry the recipients"
 msgstr "Échec de la relance des destinataires"
 
-#: src/components/settings/MCPSettings.tsx:126
+#: src/components/settings/MCPSettings.tsx:129
 msgid "Failed to revoke the connection"
 msgstr "Impossible de révoquer la connexion"
 
@@ -14143,7 +14147,7 @@ msgstr "Géographie"
 msgid "Get started"
 msgstr "Premiers pas"
 
-#: src/pages/OAuthAuthorizePage.tsx:613
+#: src/pages/OAuthAuthorizePage.tsx:631
 msgid "Give {name} full access?"
 msgstr "Donner un accès complet à {name} ?"
 
@@ -15284,15 +15288,19 @@ msgstr "En ligne"
 msgid "In any of: {segmentNames}"
 msgstr "Dans l'un de : {segmentNames}"
 
-#: src/components/settings/MCPSettings.tsx:183
+#: src/components/settings/MCPSettings.tsx:189
 msgid "In ChatGPT, open the connector settings and create a connector."
 msgstr "Dans ChatGPT, ouvrez les réglages des connecteurs et créez un connecteur."
 
-#: src/components/settings/MCPSettings.tsx:196
-msgid "In Claude Code, run <0>/mcp</0> to check that notifuse is connected."
-msgstr "Dans Claude Code, lancez <0>/mcp</0> pour vérifier que notifuse est connecté."
+#: src/components/settings/MCPSettings.tsx:202
+msgid "In Claude Code, run <0>/mcp</0> to check that <1>{name}</1> is connected."
+msgstr "Dans Claude Code, lancez <0>/mcp</0> pour vérifier que <1>{name}</1> est connecté."
 
-#: src/components/settings/MCPSettings.tsx:176
+#: src/components/settings/MCPSettings.tsx:198
+#~ msgid "In Claude Code, run <0>/mcp</0> to check that notifuse is connected."
+#~ msgstr "Dans Claude Code, lancez <0>/mcp</0> pour vérifier que notifuse est connecté."
+
+#: src/components/settings/MCPSettings.tsx:182
 msgid "In claude.ai, open the connector settings and add a custom connector."
 msgstr "Dans claude.ai, ouvrez les réglages des connecteurs et ajoutez un connecteur personnalisé."
 
@@ -15325,9 +15333,13 @@ msgstr "En cours"
 #~ msgid "in recipients timezone"
 #~ msgstr "dans le fuseau horaire des destinataires"
 
-#: src/components/settings/MCPSettings.tsx:208
-msgid "In the Cursor settings, check that notifuse is listed under MCP."
-msgstr "Dans les réglages de Cursor, vérifiez que notifuse figure sous MCP."
+#: src/components/settings/MCPSettings.tsx:214
+msgid "In the Cursor settings, check that <0>{name}</0> is listed under MCP."
+msgstr "Dans les réglages de Cursor, vérifiez que <0>{name}</0> figure sous MCP."
+
+#: src/components/settings/MCPSettings.tsx:210
+#~ msgid "In the Cursor settings, check that notifuse is listed under MCP."
+#~ msgstr "Dans les réglages de Cursor, vérifiez que notifuse figure sous MCP."
 
 #: src/components/settings/BlogSettings.tsx:395
 msgid "In the header. Without one, the workspace logo"
@@ -16345,7 +16357,7 @@ msgstr "Dernière réussite"
 msgid "Last updated first"
 msgstr "Les plus récemment modifiés d'abord"
 
-#: src/components/settings/MCPSettings.tsx:268
+#: src/components/settings/MCPSettings.tsx:276
 msgid "Last used"
 msgstr "Dernière utilisation"
 
@@ -16492,11 +16504,11 @@ msgstr "inférieur à"
 msgid "less than or equal to"
 msgstr "inférieur ou égal à"
 
-#: src/components/settings/MCPSettings.tsx:138
+#: src/components/settings/MCPSettings.tsx:141
 msgid "Let an AI assistant such as Claude, ChatGPT or Cursor read and work in this workspace through the Model Context Protocol."
 msgstr "Permettez à un assistant IA comme Claude, ChatGPT ou Cursor de lire et de travailler dans cet espace de travail grâce au Model Context Protocol."
 
-#: src/components/settings/MCPSettings.tsx:296
+#: src/components/settings/MCPSettings.tsx:304
 msgid "Let an AI assistant such as Claude, ChatGPT or Cursor read and work in this workspace through the Model Context Protocol. Each assistant connects with an API key and gets exactly that key's access."
 msgstr "Permettez à un assistant IA comme Claude, ChatGPT ou Cursor de lire et de travailler dans cet espace de travail grâce au Model Context Protocol. Chaque assistant se connecte avec une clé API et obtient exactement l'accès de cette clé."
 
@@ -17536,13 +17548,13 @@ msgstr "La plage maximale est de 2 ans"
 msgid "Maximum range is 2 years. Dates are read in {timezone}."
 msgstr "La plage maximale est de 2 ans. Les dates sont interprétées dans le fuseau {timezone}."
 
-#: src/components/settings/MCPSettings.tsx:137
-#: src/components/settings/MCPSettings.tsx:295
+#: src/components/settings/MCPSettings.tsx:140
+#: src/components/settings/MCPSettings.tsx:303
 #: src/components/settings/SettingsSidebar.tsx:77
 msgid "MCP"
 msgstr "MCP"
 
-#: src/components/settings/MCPSettings.tsx:146
+#: src/components/settings/MCPSettings.tsx:149
 msgid "MCP is not available on the demo."
 msgstr "MCP n'est pas disponible sur la démo."
 
@@ -17550,31 +17562,31 @@ msgstr "MCP n'est pas disponible sur la démo."
 msgid "MCP is not available on this server"
 msgstr "MCP n'est pas disponible sur ce serveur"
 
-#: src/pages/OAuthAuthorizePage.tsx:462
+#: src/pages/OAuthAuthorizePage.tsx:476
 msgid "MCP is switched off in this key's workspace. An owner can switch it on in Settings › AI › MCP."
 msgstr "MCP est désactivé dans l'espace de travail de cette clé. Un propriétaire peut l'activer dans Paramètres › IA › MCP."
 
-#: src/pages/OAuthAuthorizePage.tsx:586
+#: src/pages/OAuthAuthorizePage.tsx:604
 msgid "MCP is switched off in this workspace. Switch it on in Settings › AI › MCP, or pick another workspace."
 msgstr "MCP est désactivé dans cet espace de travail. Activez-le dans Paramètres › IA › MCP, ou choisissez un autre espace de travail."
 
-#: src/components/settings/MCPSettings.tsx:148
+#: src/components/settings/MCPSettings.tsx:151
 msgid "MCP is turned off on this instance. The administrator enables it with <0>MCP_ENABLED=true</0>."
 msgstr "MCP est désactivé sur cette instance. L'administrateur l'active avec <0>MCP_ENABLED=true</0>."
 
-#: src/pages/OAuthAuthorizePage.tsx:696
+#: src/pages/OAuthAuthorizePage.tsx:714
 msgid "MCP off"
 msgstr "MCP désactivé"
 
-#: src/components/settings/MCPSettings.tsx:324
+#: src/components/settings/MCPSettings.tsx:332
 msgid "MCP server URL"
 msgstr "URL du serveur MCP"
 
-#: src/components/settings/MCPSettings.tsx:108
+#: src/components/settings/MCPSettings.tsx:111
 msgid "MCP turned off for this workspace"
 msgstr "MCP désactivé pour cet espace de travail"
 
-#: src/components/settings/MCPSettings.tsx:108
+#: src/components/settings/MCPSettings.tsx:111
 msgid "MCP turned on for this workspace"
 msgstr "MCP activé pour cet espace de travail"
 
@@ -18210,7 +18222,7 @@ msgid "Network"
 msgstr "Réseau"
 
 #: src/components/settings/DomainsSettings.tsx:214
-#: src/components/settings/MCPSettings.tsx:270
+#: src/components/settings/MCPSettings.tsx:278
 msgid "Never"
 msgstr "Jamais"
 
@@ -18606,7 +18618,7 @@ msgstr "Pas de conditions"
 #~ msgid "No connected app yet"
 #~ msgstr "Aucune application connectée pour l'instant"
 
-#: src/components/settings/MCPSettings.tsx:478
+#: src/components/settings/MCPSettings.tsx:486
 msgid "No connections yet"
 msgstr "Aucune connexion pour l'instant"
 
@@ -19333,7 +19345,7 @@ msgstr "Aucun webhook pour l'instant"
 msgid "No workspaces"
 msgstr "Aucun espace de travail"
 
-#: src/pages/OAuthAuthorizePage.tsx:633
+#: src/pages/OAuthAuthorizePage.tsx:651
 msgid "Nobody sees this key. It serves only this connection, and you can delete it later in Team & API keys."
 msgstr "Personne ne voit cette clé. Elle ne sert qu'à cette connexion, et vous pourrez la supprimer plus tard dans Équipe et clés API."
 
@@ -19942,7 +19954,7 @@ msgstr "désactivés"
 #: src/components/settings/data_retention/DataRetentionSettings.tsx:164
 #: src/components/settings/data_retention/RetentionDefaultsSection.tsx:94
 #: src/components/settings/EmailTrackingSettings.tsx:138
-#: src/components/settings/MCPSettings.tsx:311
+#: src/components/settings/MCPSettings.tsx:319
 #: src/components/settings/SignupProtectionSettings.tsx:227
 #: src/components/setup/setupHooks.ts:54
 #: src/components/transactional/TransactionalDetail.tsx:373
@@ -19978,7 +19990,7 @@ msgstr "activés"
 
 #: src/components/settings/BlogSettings.tsx:317
 #: src/components/settings/EmailTrackingSettings.tsx:138
-#: src/components/settings/MCPSettings.tsx:311
+#: src/components/settings/MCPSettings.tsx:319
 #: src/components/settings/SignupProtectionSettings.tsx:227
 #: src/components/setup/setupHooks.ts:64
 #: src/components/transactional/TransactionalDetail.tsx:373
@@ -20071,7 +20083,7 @@ msgstr "Seul un administrateur de l'instance peut consulter ou installer la clé
 msgid "Only an owner can change the storage settings"
 msgstr "Seul un propriétaire peut modifier les paramètres de stockage"
 
-#: src/components/settings/MCPSettings.tsx:167
+#: src/components/settings/MCPSettings.tsx:170
 msgid "Only an owner can change this."
 msgstr "Seul un propriétaire peut le modifier."
 
@@ -20120,7 +20132,7 @@ msgstr "Seuls les caractères alphanumériques minuscules, le tiret bas et le ti
 msgid "Only one breakpoint per email template is allowed"
 msgstr "Un seul point de rupture par modèle d'email est autorisé"
 
-#: src/components/settings/MCPSettings.tsx:288
+#: src/components/settings/MCPSettings.tsx:296
 msgid "Only owners can see the connections."
 msgstr "Seuls les propriétaires peuvent voir les connexions."
 
@@ -20699,15 +20711,15 @@ msgstr "Écraser avec ma version"
 
 #: src/components/settings/WorkspaceMembers.tsx:84
 #: src/layouts/app-shell/AccountMenu.tsx:82
-#: src/pages/OAuthAuthorizePage.tsx:326
+#: src/pages/OAuthAuthorizePage.tsx:338
 msgid "Owner"
 msgstr "Propriétaire"
 
-#: src/pages/OAuthAuthorizePage.tsx:393
+#: src/pages/OAuthAuthorizePage.tsx:407
 msgid "Owner? Sign in to create a key here"
 msgstr "Propriétaire ? Connectez-vous pour créer une clé ici"
 
-#: src/components/settings/MCPSettings.tsx:457
+#: src/components/settings/MCPSettings.tsx:465
 msgid "Owners"
 msgstr "Propriétaires"
 
@@ -20874,11 +20886,11 @@ msgstr "L'activité passée a été lue dans l'historique : les contacts inactif
 msgid "Past sessions"
 msgstr "Sessions passées"
 
-#: src/components/settings/MCPSettings.tsx:184
+#: src/components/settings/MCPSettings.tsx:190
 msgid "Paste <0>{url}</0> as its URL and choose OAuth as its authentication."
 msgstr "Collez <0>{url}</0> comme URL et choisissez OAuth comme authentification."
 
-#: src/components/settings/MCPSettings.tsx:177
+#: src/components/settings/MCPSettings.tsx:183
 msgid "Paste <0>{url}</0> as its URL and select <1>Connect</1>."
 msgstr "Collez <0>{url}</0> comme URL et sélectionnez <1>Connect</1>."
 
@@ -20886,9 +20898,9 @@ msgstr "Collez <0>{url}</0> comme URL et sélectionnez <1>Connect</1>."
 #~ msgid "Paste a licence key first"
 #~ msgstr "Collez d'abord une clé de licence"
 
-#: src/pages/OAuthAuthorizePage.tsx:623
-#: src/pages/OAuthAuthorizePage.tsx:647
-#: src/pages/OAuthAuthorizePage.tsx:666
+#: src/pages/OAuthAuthorizePage.tsx:641
+#: src/pages/OAuthAuthorizePage.tsx:665
+#: src/pages/OAuthAuthorizePage.tsx:684
 msgid "Paste an existing key"
 msgstr "Coller une clé existante"
 
@@ -21212,7 +21224,7 @@ msgctxt "newsletter status"
 msgid "Pick a winner"
 msgstr "Choisir une gagnante"
 
-#: src/pages/OAuthAuthorizePage.tsx:689
+#: src/pages/OAuthAuthorizePage.tsx:707
 msgid "Pick a workspace"
 msgstr "Choisissez un espace de travail"
 
@@ -21434,7 +21446,7 @@ msgid "Please enter an API identifier"
 msgstr "Veuillez entrer un identifiant API"
 
 #: src/components/settings/WorkspaceMembers.tsx:404
-#: src/pages/OAuthAuthorizePage.tsx:562
+#: src/pages/OAuthAuthorizePage.tsx:580
 msgid "Please enter an API key name"
 msgstr "Veuillez entrer un nom de clé API"
 
@@ -22139,7 +22151,7 @@ msgstr "Publié · signature active"
 msgid "Published {0} · Updated {updatedAt} in {timezone}"
 msgstr "Publié {0} · Mis à jour {updatedAt} ({timezone})"
 
-#: src/pages/OAuthAuthorizePage.tsx:316
+#: src/pages/OAuthAuthorizePage.tsx:319
 msgid "Published at"
 msgstr "Publiée sur"
 
@@ -22293,7 +22305,7 @@ msgstr "Toucher votre audience"
 msgid "Reached"
 msgstr "Atteints"
 
-#: src/components/settings/MCPSettings.tsx:493
+#: src/components/settings/MCPSettings.tsx:501
 #: src/components/settings/PermissionDetails.tsx:64
 #: src/components/settings/PermissionsMatrix.tsx:273
 #: src/components/settings/PermissionsMatrix.tsx:358
@@ -23687,7 +23699,7 @@ msgstr "Réessayer avec un fichier corrigé"
 msgid "Retrying"
 msgstr "Nouvel essai"
 
-#: src/pages/OAuthAuthorizePage.tsx:317
+#: src/pages/OAuthAuthorizePage.tsx:320
 msgid "Returns to"
 msgstr "Retour vers"
 
@@ -23695,8 +23707,8 @@ msgstr "Retour vers"
 msgid "Reusable class"
 msgstr "Classe réutilisable"
 
-#: src/components/settings/MCPSettings.tsx:218
-#: src/components/settings/MCPSettings.tsx:278
+#: src/components/settings/MCPSettings.tsx:226
+#: src/components/settings/MCPSettings.tsx:286
 msgid "Revoke"
 msgstr "Révoquer"
 
@@ -23704,7 +23716,7 @@ msgstr "Révoquer"
 #~ msgid "Revoke all"
 #~ msgstr "Tout révoquer"
 
-#: src/components/settings/MCPSettings.tsx:216
+#: src/components/settings/MCPSettings.tsx:224
 msgid "Revoke this connection?"
 msgstr "Révoquer cette connexion ?"
 
@@ -23898,7 +23910,7 @@ msgstr "Relancer"
 msgid "Run Test"
 msgstr "Lancer le test"
 
-#: src/components/settings/MCPSettings.tsx:193
+#: src/components/settings/MCPSettings.tsx:199
 msgid "Run the command below in a terminal, with the key in place of <0>YOUR_API_KEY</0>."
 msgstr "Lancez la commande ci-dessous dans un terminal, avec la clé à la place de <0>YOUR_API_KEY</0>."
 
@@ -25138,7 +25150,7 @@ msgstr "Envoyer une notification transactionnelle avec Python :"
 msgid "Send a transactional notification using TypeScript/JavaScript:"
 msgstr "Envoyer une notification transactionnelle avec TypeScript/JavaScript :"
 
-#: src/components/settings/MCPSettings.tsx:509
+#: src/components/settings/MCPSettings.tsx:517
 msgid "Send and delete"
 msgstr "Envoi et suppression"
 
@@ -25154,7 +25166,7 @@ msgstr "Hook d'envoi d'email"
 msgid "Send emails and update lists when contacts do something"
 msgstr "Envoyez des e-mails et mettez à jour des listes quand vos contacts agissent"
 
-#: src/components/settings/MCPSettings.tsx:512
+#: src/components/settings/MCPSettings.tsx:520
 msgid "Send emails, start automations, cancel broadcasts, delete objects. These tools are flagged so clients can ask you to confirm."
 msgstr "Envoyer des emails, lancer des automations, annuler des newsletters, supprimer des objets. Ces outils sont signalés pour que les clients puissent vous demander de confirmer."
 
@@ -25847,7 +25859,7 @@ msgstr "A configuré cette installation"
 #~ msgid "Set up this Notifuse installation"
 #~ msgstr "A configuré cette installation de Notifuse"
 
-#: src/pages/OAuthAuthorizePage.tsx:645
+#: src/pages/OAuthAuthorizePage.tsx:663
 msgid "Set up two-factor authentication"
 msgstr "Configurer la double authentification"
 
@@ -26163,7 +26175,7 @@ msgid "Sign In"
 msgstr "Connexion"
 
 #: src/components/two_factor/RootSessionRefused.tsx:25
-#: src/pages/OAuthAuthorizePage.tsx:663
+#: src/pages/OAuthAuthorizePage.tsx:681
 msgid "Sign in again"
 msgstr "Se reconnecter"
 
@@ -26237,7 +26249,7 @@ msgstr "Signé · enregistrement absent {failures}/{DKIM_DOWNGRADE_THRESHOLD}"
 msgid "Signed an upload URL for <0>{target}</0>"
 msgstr "A signé une URL d'envoi pour <0>{target}</0>"
 
-#: src/pages/OAuthAuthorizePage.tsx:322
+#: src/pages/OAuthAuthorizePage.tsx:334
 msgid "Signed in as"
 msgstr "Connecté en tant que"
 
@@ -28049,8 +28061,12 @@ msgid "The address of the font's CSS file, or a Liquid output."
 msgstr "L'adresse du fichier CSS de la police, ou une sortie Liquid."
 
 #: src/components/settings/MCPSettings.tsx:327
-msgid "The address you give your assistant."
-msgstr "L'adresse que vous donnez à votre assistant."
+#~ msgid "The address you give your assistant."
+#~ msgstr "L'adresse que vous donnez à votre assistant."
+
+#: src/components/settings/MCPSettings.tsx:335
+msgid "The address you give your assistant. Each workspace has its own."
+msgstr "L'adresse que vous donnez à votre assistant. Chaque espace de travail a la sienne."
 
 #: src/services/api/permissions.ts:1015
 msgid "The AI assistant: chat over the workspace's configured LLM integration, and the server-side tools it may call."
@@ -28064,8 +28080,8 @@ msgstr "L'endpoint de l'API a changé. Après le redémarrage, la console sera a
 msgid "The API identifier is not valid"
 msgstr "L'identifiant API n'est pas valide"
 
-#: src/components/settings/MCPSettings.tsx:403
-#: src/pages/OAuthAuthorizePage.tsx:721
+#: src/components/settings/MCPSettings.tsx:411
+#: src/pages/OAuthAuthorizePage.tsx:739
 msgid "The assistant gets every right its key has."
 msgstr "L'assistant obtient tous les droits de sa clé."
 
@@ -28488,7 +28504,7 @@ msgstr "La clé apparaît dans Paramètres → Équipe et clés API sous le nom 
 msgid "The key of {domain} changed during the check. The list shows its current state."
 msgstr "La clé de {domain} a changé pendant la vérification. La liste affiche son état actuel."
 
-#: src/pages/OAuthAuthorizePage.tsx:614
+#: src/pages/OAuthAuthorizePage.tsx:632
 msgid "The key will have every right in {workspaceName}, sending emails and deleting contacts included. It goes to the application published at {clientHost}."
 msgstr "La clé aura tous les droits dans {workspaceName}, y compris l'envoi d'emails et la suppression de contacts. Elle revient à l'application publiée sur {clientHost}."
 
@@ -29071,7 +29087,7 @@ msgstr "Cette annotation a été créée automatiquement au démarrage d'une dif
 #~ msgid "This appears in browser tabs when viewing the email in a web browser and in some email clients. It's typically the same as or related to your email subject line."
 #~ msgstr "Ceci apparaît dans les onglets du navigateur lors de la visualisation de l'email dans un navigateur web et dans certains clients email. C'est généralement identique ou lié à votre ligne d'objet."
 
-#: src/pages/OAuthAuthorizePage.tsx:372
+#: src/pages/OAuthAuthorizePage.tsx:386
 msgid "This application returns to a program on your own computer. Connect only if you started this connection yourself, just now."
 msgstr "Cette application revient vers un programme sur votre propre ordinateur. Ne connectez que si vous venez de lancer cette connexion vous-même."
 
@@ -29155,7 +29171,7 @@ msgstr "Cette catégorie n'est pas encore créée."
 msgid "This comes from the deployment defaults, set by the administrator of this installation."
 msgstr "Cela vient des valeurs par défaut du déploiement, fixées par l'administrateur de cette installation."
 
-#: src/components/settings/MCPSettings.tsx:123
+#: src/components/settings/MCPSettings.tsx:126
 msgid "This connection no longer exists"
 msgstr "Cette connexion n'existe plus"
 
@@ -29286,7 +29302,7 @@ msgstr "Cette intégration sera bientôt supprimée : SparkPost n'accepte plus d
 msgid "This invitation link is invalid or has expired."
 msgstr "Ce lien d'invitation est invalide ou a expiré."
 
-#: src/pages/OAuthAuthorizePage.tsx:459
+#: src/pages/OAuthAuthorizePage.tsx:473
 msgid "This is not a {brand} API key, or the key was deleted. Sign-in links and invitations don't work here. Create a key in Settings › Team & API keys."
 msgstr "Ce n'est pas une clé API {brand}, ou la clé a été supprimée. Les liens de connexion et les invitations ne marchent pas ici. Créez une clé dans Paramètres › Équipe et clés API."
 
@@ -29313,6 +29329,10 @@ msgstr "Ceci est votre arborescence de structure de contenu. Vous pouvez glisser
 #: src/components/templates/CreateTemplateDrawer.tsx:1495
 msgid "This is your visual email editor. Click on any element in your email to select it. Selected elements will be highlighted with a blue border and show editing options."
 msgstr "Ceci est votre éditeur d'email visuel. Cliquez sur n'importe quel élément de votre email pour le sélectionner. Les éléments sélectionnés seront surlignés avec une bordure bleue et afficheront les options d'édition."
+
+#: src/pages/OAuthAuthorizePage.tsx:479
+msgid "This key belongs to another workspace than the one in the connector's address. Paste a key of that workspace, or connect with the address shown in that workspace's Settings › AI › MCP."
+msgstr "Cette clé appartient à un autre espace de travail que celui de l'adresse du connecteur. Collez une clé de cet espace de travail, ou connectez-vous avec l'adresse affichée dans Paramètres › IA › MCP de cet espace de travail."
 
 #: src/components/settings/LicenseSettings.tsx:60
 #~ msgid "This licence covers the whole deployment — one database, however many containers serve the API."
@@ -29487,7 +29507,7 @@ msgstr "Ce segment n'existe plus"
 msgid "This sender is no longer one of the marketing email integration's. Choose another one or clear the field to use the template's."
 msgstr "Cet expéditeur ne fait plus partie de l'intégration email marketing. Choisissez-en un autre ou videz le champ pour garder celui du modèle."
 
-#: src/pages/OAuthAuthorizePage.tsx:641
+#: src/pages/OAuthAuthorizePage.tsx:659
 msgid "This server requires two-factor authentication before you can create a key. You can still paste an existing key."
 msgstr "Ce serveur exige la double authentification avant de créer une clé. Vous pouvez toujours coller une clé existante."
 
@@ -29962,7 +29982,7 @@ msgstr "Afficher/masquer la légende"
 msgid "Token"
 msgstr "Jeton"
 
-#: src/pages/OAuthAuthorizePage.tsx:464
+#: src/pages/OAuthAuthorizePage.tsx:482
 msgid "Too many attempts from this address. Wait a minute, then try again."
 msgstr "Trop de tentatives depuis cette adresse. Attendez une minute, puis réessayez."
 
@@ -30482,7 +30502,7 @@ msgstr "A activé ou désactivé le webhook <0>{target}</0>"
 msgid "Turning double opt-in off does not change the “Pending” contacts: they stay pending until they confirm."
 msgstr "Désactiver le double opt-in ne change pas les contacts « En attente » : ils le restent jusqu'à leur confirmation."
 
-#: src/components/settings/MCPSettings.tsx:351
+#: src/components/settings/MCPSettings.tsx:359
 msgid "Turning it back on restores existing connections: nothing is revoked."
 msgstr "Le réactiver rétablit les connexions existantes : rien n'est révoqué."
 
@@ -30551,7 +30571,7 @@ msgstr "Saisissez l'adresse e-mail complète"
 msgid "Type: {typeName}"
 msgstr "Type : {typeName}"
 
-#: src/components/settings/MCPSettings.tsx:364
+#: src/components/settings/MCPSettings.tsx:372
 msgid "Unavailable"
 msgstr "Indisponible"
 
@@ -30631,10 +30651,10 @@ msgstr "Les clics uniques comptent chaque destinataire une fois par lien — que
 #: src/components/contacts/ContactUpsertDrawer.tsx:434
 #: src/components/contacts/TrackingConsent.tsx:14
 #: src/components/contacts/trackingConsentOptions.ts:16
-#: src/components/settings/MCPSettings.tsx:245
+#: src/components/settings/MCPSettings.tsx:253
 #: src/components/transactional/TransactionalDetail.tsx:424
 #: src/components/web_analytics/LiveSessionMap.tsx:57
-#: src/pages/OAuthAuthorizePage.tsx:308
+#: src/pages/OAuthAuthorizePage.tsx:311
 msgid "Unknown"
 msgstr "Inconnu"
 
@@ -31119,7 +31139,7 @@ msgid "Use"
 msgstr "Utiliser"
 
 #: src/components/settings/audit_logs/AuditLogRetentionCard.tsx:109
-#: src/components/settings/SystemSettingsDrawer.tsx:801
+#: src/components/settings/SystemSettingsDrawer.tsx:803
 msgid "Use 0 to keep forever, or a value between {AUDIT_LOG_MIN_RETENTION_DAYS} and {AUDIT_LOG_MAX_RETENTION_DAYS}"
 msgstr "Utilisez 0 pour conserver pour toujours, ou une valeur entre {AUDIT_LOG_MIN_RETENTION_DAYS} et {AUDIT_LOG_MAX_RETENTION_DAYS}"
 
@@ -32220,7 +32240,7 @@ msgstr "Ce qu'un lecteur de flux montre de chaque article"
 #~ msgid "What a licence includes"
 #~ msgstr "Ce qu'inclut une licence"
 
-#: src/components/settings/MCPSettings.tsx:487
+#: src/components/settings/MCPSettings.tsx:495
 msgid "What an assistant can do"
 msgstr "Ce qu'un assistant peut faire"
 
@@ -32315,11 +32335,11 @@ msgstr "Quand elle s'applique"
 #~ msgid "When off (recommended), only already-invited users can sign in via SSO. When on, a verified email in an allowed domain creates an account automatically."
 #~ msgstr "Lorsque cette option est désactivée (recommandé), seuls les utilisateurs déjà invités peuvent se connecter via le SSO. Lorsqu'elle est activée, un email vérifié appartenant à un domaine autorisé crée automatiquement un compte."
 
-#: src/components/settings/MCPSettings.tsx:170
+#: src/components/settings/MCPSettings.tsx:173
 msgid "When off, no assistant reaches this workspace, whatever key it uses."
 msgstr "Désactivé, aucun assistant n'atteint cet espace de travail, quelle que soit sa clé."
 
-#: src/components/settings/MCPSettings.tsx:169
+#: src/components/settings/MCPSettings.tsx:172
 msgid "When off, no assistant reaches this workspace. Nothing is revoked."
 msgstr "Désactivé, aucun assistant n'atteint cet espace de travail. Rien n'est révoqué."
 
@@ -32351,7 +32371,7 @@ msgstr "Quand envoyer"
 msgid "When you select a block, its settings appear here. Modify colors, text, spacing, alignment, and other properties to customize your email design."
 msgstr "Lorsque vous sélectionnez un bloc, ses paramètres apparaissent ici. Modifiez les couleurs, le texte, l'espacement, l'alignement et d'autres propriétés pour personnaliser le design de votre email."
 
-#: src/components/settings/MCPSettings.tsx:359
+#: src/components/settings/MCPSettings.tsx:367
 msgid "Where claude.ai and ChatGPT ask for the API key."
 msgstr "Là où claude.ai et ChatGPT demandent la clé API."
 
@@ -32562,7 +32582,7 @@ msgstr "avec les propriétés"
 msgid "with status"
 msgstr "avec statut"
 
-#: src/components/settings/MCPSettings.tsx:488
+#: src/components/settings/MCPSettings.tsx:496
 msgid "With the audit log licence, every action that is not a read is logged under the key that made it."
 msgstr "Avec la licence du journal d'audit, chaque action autre qu'une lecture est journalisée sous la clé qui l'a faite."
 
@@ -32582,8 +32602,8 @@ msgstr "Avec :"
 msgid "Within"
 msgstr "Dans"
 
-#: src/components/settings/MCPSettings.tsx:407
-#: src/pages/OAuthAuthorizePage.tsx:722
+#: src/components/settings/MCPSettings.tsx:415
+#: src/pages/OAuthAuthorizePage.tsx:740
 msgid "Without a licence that includes custom permissions, every key has full access: the assistant can send emails, change templates and delete contacts."
 msgstr "Sans une licence qui inclut les permissions personnalisées, chaque clé a un accès complet : l'assistant peut envoyer des emails, modifier les modèles et supprimer des contacts."
 
@@ -32624,7 +32644,8 @@ msgstr "Fonctionne avec Anthropic, OpenAI ou un endpoint compatible OpenAI, et G
 #: src/components/settings/SettingsSidebar.tsx:14
 #: src/layouts/app-shell/WorkspaceSwitcher.tsx:84
 #: src/mobile/MobileShell.tsx:185
-#: src/pages/OAuthAuthorizePage.tsx:673
+#: src/pages/OAuthAuthorizePage.tsx:325
+#: src/pages/OAuthAuthorizePage.tsx:691
 #: src/services/api/errors.ts:104
 #: src/services/api/permissions.ts:90
 msgid "Workspace"
@@ -32745,7 +32766,7 @@ msgid "Wrapper container"
 msgstr "Conteneur wrapper"
 
 #: src/components/blog/PostDrawer.tsx:851
-#: src/components/settings/MCPSettings.tsx:501
+#: src/components/settings/MCPSettings.tsx:509
 #: src/components/settings/PermissionDetails.tsx:65
 #: src/components/settings/PermissionsMatrix.tsx:273
 #: src/components/settings/PermissionsMatrix.tsx:366
@@ -33260,7 +33281,7 @@ msgstr "Vos anciens codes ne fonctionnent plus. {brand} n'affiche ceux-ci qu'une
 #~ msgid "Your previous codes no longer work. This is the only time Notifuse shows these."
 #~ msgstr "Vos anciens codes ne fonctionnent plus. Notifuse n'affiche ceux-ci qu'une seule fois, maintenant."
 
-#: src/pages/OAuthAuthorizePage.tsx:655
+#: src/pages/OAuthAuthorizePage.tsx:673
 msgid "Your session has expired. Sign in again to create a key here. The request stays open until it is 10 minutes old."
 msgstr "Votre session a expiré. Reconnectez-vous pour créer une clé ici. La demande reste ouverte pendant 10 minutes après son début."
 

@@ -45,12 +45,13 @@ func apiKeyToken(t *testing.T, userID string) string {
 // AuthService, over a mock of its account lookup; OAuth access tokens through
 // a mock of the OAuth service.
 type mcpHandlerFixture struct {
-	handler   *MCPHandler
-	accounts  *mocks.MockAuthRepository
-	oauth     *mocks.MockOAuthService
-	limiter   *ratelimiter.RateLimiter
-	reached   int
-	reachedCx context.Context
+	handler     *MCPHandler
+	accounts    *mocks.MockAuthRepository
+	memberships *mocks.MockWorkspaceRepository
+	oauth       *mocks.MockOAuthService
+	limiter     *ratelimiter.RateLimiter
+	reached     int
+	reachedCx   context.Context
 }
 
 func newMCPKeyAuth(accounts domain.AuthRepository) *service.AuthService {
@@ -63,7 +64,7 @@ func newMCPKeyAuth(accounts domain.AuthRepository) *service.AuthService {
 func newMCPHandlerFixture(t *testing.T, edit func(*MCPHandlerConfig)) *mcpHandlerFixture {
 	t.Helper()
 	ctrl := gomock.NewController(t)
-	f := &mcpHandlerFixture{accounts: mocks.NewMockAuthRepository(ctrl), oauth: mocks.NewMockOAuthService(ctrl), limiter: ratelimiter.NewRateLimiter()}
+	f := &mcpHandlerFixture{accounts: mocks.NewMockAuthRepository(ctrl), memberships: mocks.NewMockWorkspaceRepository(ctrl), oauth: mocks.NewMockOAuthService(ctrl), limiter: ratelimiter.NewRateLimiter()}
 	t.Cleanup(f.limiter.Stop)
 	f.limiter.SetPolicy(MCPAuthFailRateLimitNamespace, 60, time.Minute)
 	f.oauth.EXPECT().Unavailable().Return("").AnyTimes()
@@ -72,6 +73,7 @@ func newMCPHandlerFixture(t *testing.T, edit func(*MCPHandlerConfig)) *mcpHandle
 		APIEndpoint: func() string { return "https://notifuse.example.com" },
 		Auth:        newMCPKeyAuth(f.accounts),
 		OAuth:       f.oauth,
+		Memberships: f.memberships,
 		RateLimiter: f.limiter,
 		Server: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			f.reached++
@@ -197,12 +199,16 @@ func TestMCPHandler_HostCheck(t *testing.T) {
 	})
 }
 
+// A path under /mcp that is not a workspace MCP URL answers JSON naming both
+// forms, before any credential is read.
 func TestMCPHandler_PathsUnderMCPAnswerJSON(t *testing.T) {
 	f := newMCPHandlerFixture(t, nil)
-	for _, path := range []string{"/mcp/", "/mcp/tools"} {
+	for _, path := range []string{"/mcp/", "/mcp/a-b", "/mcp/a/b", "/mcp/ws1/", "/mcp/%77s1", "/mcp/a1b2c3d4e5f6g7h8i9j0k"} {
 		w := f.serve(mcpRequest{path: path, authorization: "Bearer " + apiKeyToken(t, "key-1")})
 		assert.Equal(t, http.StatusNotFound, w.Code, path)
-		assert.Equal(t, "https://notifuse.example.com/mcp", decodeJSONBody(t, w)["mcp_url"], path)
+		body := decodeJSONBody(t, w)
+		assert.Equal(t, "https://notifuse.example.com/mcp", body["mcp_url"], path)
+		assert.Equal(t, "https://notifuse.example.com/mcp/<workspace_id>", body["workspace_mcp_url"], path)
 	}
 	assert.Equal(t, 0, f.reached)
 }
@@ -402,6 +408,8 @@ func TestMCPHandler_ServesALoopbackConnectionWithTheCanonicalHost(t *testing.T) 
 	assert.Contains(t, string(body), `"supportedVersions"`)
 }
 
+const mcpTestResource = "https://notifuse.example.com/mcp"
+
 const mcpTestPRM = `resource_metadata="https://notifuse.example.com/.well-known/oauth-protected-resource/mcp", scope="mcp"`
 
 // An OAuth access token reaches the server as its grant's key: the key's
@@ -409,7 +417,7 @@ const mcpTestPRM = `resource_metadata="https://notifuse.example.com/.well-known/
 func TestMCPHandler_AnOAuthAccessTokenReachesTheServerAsItsKey(t *testing.T) {
 	f := newMCPHandlerFixture(t, nil)
 	const token = "nfmcp_at_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"
-	f.oauth.EXPECT().ResolveAccessToken(gomock.Any(), token).Return(&domain.OAuthAccess{
+	f.oauth.EXPECT().ResolveAccessToken(gomock.Any(), token, mcpTestResource).Return(&domain.OAuthAccess{
 		Grant: &domain.OAuthGrant{ID: "grant-1", APIKeyUserID: "key-1", ClientName: "Claude"},
 		Key:   &domain.User{ID: "key-1", Type: domain.UserTypeAPIKey},
 	}, nil)
@@ -441,7 +449,7 @@ func TestMCPHandler_RefusalsNameTheProtectedResourceMetadata(t *testing.T) {
 
 	t.Run("an access token that does not resolve", func(t *testing.T) {
 		f := newMCPHandlerFixture(t, nil)
-		f.oauth.EXPECT().ResolveAccessToken(gomock.Any(), token).Return(nil, domain.ErrOAuthInvalidToken)
+		f.oauth.EXPECT().ResolveAccessToken(gomock.Any(), token, mcpTestResource).Return(nil, domain.ErrOAuthInvalidToken)
 		w := f.serve(mcpRequest{authorization: "Bearer " + token})
 		assert.Equal(t, http.StatusUnauthorized, w.Code)
 		assert.Equal(t, "Bearer "+mcpTestPRM+`, error="invalid_token"`, w.Header().Get("WWW-Authenticate"))
@@ -467,7 +475,7 @@ func TestMCPHandler_RefusalsNameTheProtectedResourceMetadata(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		unavailable := mocks.NewMockOAuthService(ctrl)
 		unavailable.EXPECT().Unavailable().Return("API_ENDPOINT is not https").AnyTimes()
-		unavailable.EXPECT().ResolveAccessToken(gomock.Any(), token).Return(nil, domain.ErrOAuthInvalidToken)
+		unavailable.EXPECT().ResolveAccessToken(gomock.Any(), token, mcpTestResource).Return(nil, domain.ErrOAuthInvalidToken)
 		f := newMCPHandlerFixture(t, func(cfg *MCPHandlerConfig) { cfg.OAuth = unavailable })
 		w := f.serve(mcpRequest{})
 		assert.Equal(t, "Bearer", w.Header().Get("WWW-Authenticate"))
@@ -482,7 +490,7 @@ func TestMCPHandler_RefusalsNameTheProtectedResourceMetadata(t *testing.T) {
 func TestMCPHandler_AnAccessTokenThatCannotBeCheckedIsA500(t *testing.T) {
 	f := newMCPHandlerFixture(t, nil)
 	const token = "nfmcp_at_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"
-	f.oauth.EXPECT().ResolveAccessToken(gomock.Any(), token).Return(nil, errors.New("connection refused"))
+	f.oauth.EXPECT().ResolveAccessToken(gomock.Any(), token, mcpTestResource).Return(nil, errors.New("connection refused"))
 	w := f.serve(mcpRequest{authorization: "Bearer " + token})
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 	assert.Empty(t, w.Header().Get("WWW-Authenticate"))

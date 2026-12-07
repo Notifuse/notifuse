@@ -171,18 +171,18 @@ func (mr *MockOAuthServiceMockRecorder) Refresh(arg0, arg1, arg2 interface{}) *g
 }
 
 // ResolveAccessToken mocks base method.
-func (m *MockOAuthService) ResolveAccessToken(arg0 context.Context, arg1 string) (*domain.OAuthAccess, error) {
+func (m *MockOAuthService) ResolveAccessToken(arg0 context.Context, arg1, arg2 string) (*domain.OAuthAccess, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ResolveAccessToken", arg0, arg1)
+	ret := m.ctrl.Call(m, "ResolveAccessToken", arg0, arg1, arg2)
 	ret0, _ := ret[0].(*domain.OAuthAccess)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // ResolveAccessToken indicates an expected call of ResolveAccessToken.
-func (mr *MockOAuthServiceMockRecorder) ResolveAccessToken(arg0, arg1 interface{}) *gomock.Call {
+func (mr *MockOAuthServiceMockRecorder) ResolveAccessToken(arg0, arg1, arg2 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ResolveAccessToken", reflect.TypeOf((*MockOAuthService)(nil).ResolveAccessToken), arg0, arg1)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ResolveAccessToken", reflect.TypeOf((*MockOAuthService)(nil).ResolveAccessToken), arg0, arg1, arg2)
 }
 
 // Revoke mocks base method.

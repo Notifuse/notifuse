@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [45.2] - WIP
 
+### Improvements
+
+- Each workspace now has its own MCP server URL, `<API_ENDPOINT>/mcp/<workspace ID>`, shown in **Settings** → **AI** → **MCP**, so several workspaces of one instance can be connected in the same assistant, one connector each. A connector on a workspace URL only reaches that workspace, and only accepts its API keys. Connectors already set up on `/mcp` keep working.
+
 ### Fixes
 
 - The Notifuse icon on an iPhone or Android home screen now has a white background and a margin around the logo, where iOS showed it on black with its edges cut off. The browser tab icon sits on a white tile, readable on a dark tab bar. Where the console is already on a home screen, remove it and add it again to get the new icon.

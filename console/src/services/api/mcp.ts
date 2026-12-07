@@ -110,7 +110,9 @@ export interface OAuthAuthorizationRequest {
   /** The browser returns to a program on this computer (127.0.0.1, [::1], localhost). */
   loopback_redirect: boolean
   expires_at: string
-  /** Only for a console session that owns workspaces. */
+  /** The workspace the connector's address names (/mcp/<workspace ID>): only a key of it is accepted. */
+  workspace_id?: string
+  /** Only for a console session that owns workspaces; only the connector's workspace when it names one. */
   owned_workspaces?: OAuthOwnedWorkspace[]
 }
 
@@ -143,6 +145,7 @@ export const OAUTH_ERROR = {
   browserMismatch: 'oauth_browser_mismatch',
   notAnAPIKey: 'oauth_not_an_api_key',
   workspaceMCPDisabled: 'oauth_workspace_mcp_disabled',
+  wrongWorkspace: 'oauth_wrong_workspace',
   keyNameTaken: 'oauth_key_name_taken',
   rateLimited: 'rate_limited',
   twoFactorRequired: 'two_factor_required'

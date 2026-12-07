@@ -1388,6 +1388,63 @@ func TestAuthService_AuthenticateUserForWorkspace_MCPReachability(t *testing.T) 
 	})
 }
 
+func TestAuthService_AuthenticateUserForWorkspace_WorkspaceURLReachesItsWorkspaceOnly(t *testing.T) {
+	// A caller of /mcp/<workspace ID> reaches that workspace only, even where
+	// its key holds another membership, and even from a context that already
+	// caches another workspace.
+	const keyUserID = "key-user"
+	keyUser := &domain.User{ID: keyUserID, Email: "key@api.example.com", Type: domain.UserTypeAPIKey}
+	member := func(workspaceID string) *domain.UserWorkspace {
+		return &domain.UserWorkspace{UserID: keyUserID, WorkspaceID: workspaceID, Role: "member"}
+	}
+	pinned := func(workspaceID string) context.Context {
+		return domain.WithMCPCaller(apiKeyContext(keyUserID), &domain.MCPCaller{Kind: domain.MCPCredentialOAuth, APIKeyUserID: keyUserID, WorkspaceID: workspaceID})
+	}
+
+	t.Run("the URL's workspace is reachable", func(t *testing.T) {
+		mockAuthRepo, mockWorkspaceRepo, svc := newWorkspaceAuthService(t, "")
+		mockAuthRepo.EXPECT().GetUserByID(gomock.Any(), keyUserID).Return(keyUser, nil)
+		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), "workspaceA").Return(&domain.Workspace{ID: "workspaceA"}, nil)
+		mockWorkspaceRepo.EXPECT().GetUserWorkspace(gomock.Any(), keyUserID, "workspaceA").Return(member("workspaceA"), nil)
+
+		_, _, membership, err := svc.AuthenticateUserForWorkspace(pinned("workspaceA"), "workspaceA")
+		require.NoError(t, err)
+		require.Equal(t, "workspaceA", membership.WorkspaceID)
+	})
+
+	t.Run("another workspace of the key answers as one it is not a member of, with no read", func(t *testing.T) {
+		_, _, svc := newWorkspaceAuthService(t, "")
+		ctx := pinned("workspaceA")
+		newCtx, user, membership, err := svc.AuthenticateUserForWorkspace(ctx, "workspaceB")
+		require.ErrorIs(t, err, domain.ErrUserNotInWorkspace)
+		require.Equal(t, "user is not a member of the workspace", err.Error())
+		require.Nil(t, user)
+		require.Nil(t, membership)
+		require.Equal(t, ctx, newCtx)
+	})
+
+	t.Run("a cached membership of another workspace does not get past the URL", func(t *testing.T) {
+		_, _, svc := newWorkspaceAuthService(t, "")
+		ctx := context.WithValue(pinned("workspaceA"), domain.WorkspaceUserKey("workspaceB"), keyUser)
+		ctx = context.WithValue(ctx, domain.WorkspaceMembershipKey("workspaceB"), member("workspaceB"))
+
+		_, _, membership, err := svc.AuthenticateUserForWorkspace(ctx, "workspaceB")
+		require.ErrorIs(t, err, domain.ErrUserNotInWorkspace)
+		require.Nil(t, membership)
+	})
+
+	t.Run("on /mcp the key reaches each of its workspaces", func(t *testing.T) {
+		mockAuthRepo, mockWorkspaceRepo, svc := newWorkspaceAuthService(t, "")
+		mockAuthRepo.EXPECT().GetUserByID(gomock.Any(), keyUserID).Return(keyUser, nil)
+		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), "workspaceB").Return(&domain.Workspace{ID: "workspaceB"}, nil)
+		mockWorkspaceRepo.EXPECT().GetUserWorkspace(gomock.Any(), keyUserID, "workspaceB").Return(member("workspaceB"), nil)
+
+		_, _, membership, err := svc.AuthenticateUserForWorkspace(pinned(""), "workspaceB")
+		require.NoError(t, err)
+		require.Equal(t, "workspaceB", membership.WorkspaceID)
+	})
+}
+
 func TestAuthService_AuthenticateUserForWorkspace_SwitchOnlyHidesFromMCP(t *testing.T) {
 	// Without an MCP caller, a switched-off workspace authenticates as before:
 	// the switch hides the workspace from MCP and nothing else.

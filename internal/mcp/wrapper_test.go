@@ -238,6 +238,28 @@ func TestWrapper_OAuthCallerIsAuditedAsOAuth(t *testing.T) {
 	assert.Equal(t, "Claude", row.Metadata["oauth_client"])
 }
 
+// A caller of a workspace MCP URL is audited in that workspace, even for a
+// call refused before the workspace is authenticated, whatever other
+// memberships its key holds.
+func TestWrapper_WorkspaceURLCallerIsAuditedInItsWorkspace(t *testing.T) {
+	f := newFixture(t, fakeTool("fake_delete", ClassDestructive, []Pair{contactsWritePair}, "contacts.delete", nil))
+	f.caller = &domain.MCPCaller{Kind: domain.MCPCredentialOAuth, APIKeyUserID: testKeyID, GrantID: "grant-1", WorkspaceID: testWorkspaceID}
+	f.workspaces.EXPECT().GetUserWorkspaces(gomock.Any(), testKeyID).
+		Return([]*domain.UserWorkspace{{UserID: testKeyID, WorkspaceID: "other"}, {UserID: testKeyID, WorkspaceID: testWorkspaceID}}, nil).AnyTimes()
+	f.auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "other").Return(nil, nil, nil, domain.ErrUserNotInWorkspace).AnyTimes()
+	var rows []domain.AuditLog
+	f.recorder.EXPECT().Record(gomock.Any(), gomock.Any()).Do(func(_ context.Context, row *domain.AuditLog) {
+		rows = append(rows, *row)
+	}).AnyTimes()
+
+	assert.True(t, f.callTool("fake_delete", map[string]any{"workspace_id": "other"}).IsError)
+	assert.True(t, f.callTool("fake_delete", map[string]any{"workspace_id": testWorkspaceID, "note": 3}).IsError)
+	require.Len(t, rows, 2)
+	for _, row := range rows {
+		assert.Equal(t, testWorkspaceID, row.WorkspaceID)
+	}
+}
+
 func TestWrapper_PermissionRefusalIsAuditedWithTheGrant(t *testing.T) {
 	f := newFixture(t, fakeTool("fake_delete", ClassDestructive, []Pair{contactsWritePair}, "contacts.delete", nil))
 	f.reachable(contactsRead())

@@ -172,11 +172,16 @@ func (s *OAuthService) CreateAuthorizationRequest(ctx context.Context, p domain.
 	if err := domain.ValidateCodeChallenge(p.CodeChallenge, p.CodeChallengeMethod); err != nil {
 		return nil, refuse(domain.OAuthAuthorizeInvalidPKCE, err.Error())
 	}
+	// The resource is /mcp or a workspace MCP URL. Whether that workspace
+	// exists is not looked up here: an anonymous caller learns nothing, and the
+	// authorization page accepts a key of that workspace only.
 	resource := endpoint.MCPURL()
 	if p.Resource != "" {
-		if canonical, err := domain.CanonicalResource(p.Resource); err != nil || canonical != resource {
-			return nil, refuse(domain.OAuthAuthorizeInvalidResource, "resource must be "+resource)
+		canonical, err := domain.CanonicalResource(p.Resource)
+		if _, ok := endpoint.MCPResourceWorkspace(canonical); err != nil || !ok {
+			return nil, refuse(domain.OAuthAuthorizeInvalidResource, "resource must be "+resource+" or "+resource+"/<workspace_id>")
 		}
+		resource = canonical
 	}
 
 	now := s.now()
@@ -339,8 +344,31 @@ func (s *OAuthService) GetAuthorizationRequest(ctx context.Context, requestID st
 	if err != nil {
 		return nil, err
 	}
+	// A workspace MCP URL offers the owner shortcut for that workspace alone.
+	if view.WorkspaceID = s.pinnedWorkspace(request); view.WorkspaceID != "" {
+		pinned := []domain.OAuthOwnedWorkspace{}
+		for _, workspace := range owned {
+			if workspace.ID == view.WorkspaceID {
+				pinned = append(pinned, workspace)
+			}
+		}
+		owned = pinned
+	}
 	view.OwnedWorkspaces = owned
 	return view, nil
+}
+
+// pinnedWorkspace is the workspace a request's resource names, "" for /mcp.
+// The resource was validated when the request was stored; one that no longer
+// reads as an MCP URL of this endpoint (API_ENDPOINT changed) pins nothing
+// here, and its code is refused at the token endpoint.
+func (s *OAuthService) pinnedWorkspace(request *domain.OAuthAuthorizationRequest) string {
+	endpoint, err := s.endpoint()
+	if err != nil {
+		return ""
+	}
+	id, _ := endpoint.MCPResourceWorkspace(request.Resource)
+	return id
 }
 
 // ownedWorkspaces lists what a console session owns; nothing for any other
@@ -473,6 +501,20 @@ func (s *OAuthService) ApproveWithKey(ctx context.Context, req domain.OAuthAppro
 		return nil, domain.ErrOAuthNotAnAPIKey
 	}
 	membership := memberships[0]
+	// A workspace MCP URL takes the key's membership in that workspace, and a
+	// key without one is refused before anything about its own workspace.
+	if pinned := s.pinnedWorkspace(request); pinned != "" {
+		membership = nil
+		for _, candidate := range memberships {
+			if candidate.WorkspaceID == pinned {
+				membership = candidate
+				break
+			}
+		}
+		if membership == nil {
+			return nil, domain.ErrOAuthWrongWorkspace
+		}
+	}
 	workspace, err := s.workspaces.GetByID(ctx, membership.WorkspaceID)
 	if err != nil {
 		return nil, err
@@ -515,6 +557,9 @@ func (s *OAuthService) CreateKeyAndApprove(ctx context.Context, req domain.OAuth
 	request, err := s.boundRequest(ctx, req.RequestID, req.BrowserBinding, now)
 	if err != nil {
 		return nil, err
+	}
+	if pinned := s.pinnedWorkspace(request); pinned != "" && pinned != req.WorkspaceID {
+		return nil, domain.ErrOAuthWrongWorkspace
 	}
 	workspace, err := s.workspaces.GetByID(ctx, req.WorkspaceID)
 	if err != nil {
@@ -649,6 +694,13 @@ func issuePair(ctx context.Context, tx domain.OAuthStore, grant *domain.OAuthGra
 	}, refreshHash, nil
 }
 
+// validMCPResource reports whether a stored resource is one of this
+// endpoint's MCP URLs: /mcp or a workspace MCP URL.
+func validMCPResource(endpoint domain.CanonicalEndpoint, resource string) bool {
+	_, ok := endpoint.MCPResourceWorkspace(resource)
+	return ok
+}
+
 // resourceMatches checks a resource sent to the token endpoint against the
 // grant's, canonically; an omitted one is the grant's.
 func resourceMatches(sent, bound string) bool {
@@ -724,7 +776,7 @@ func (s *OAuthService) ExchangeCode(ctx context.Context, req domain.OAuthCodeExc
 			refusal = domain.NewOAuthInvalidGrant("redirect_uri differs from the authorization request's")
 		case !domain.VerifyCodeVerifier(req.CodeVerifier, code.CodeChallenge):
 			refusal = domain.NewOAuthInvalidGrant("code_verifier does not match the code challenge")
-		case code.Resource != endpoint.MCPURL() || !resourceMatches(req.Resource, code.Resource):
+		case !validMCPResource(endpoint, code.Resource) || !resourceMatches(req.Resource, code.Resource):
 			refusal = domain.NewOAuthInvalidGrant("resource does not match the authorization's")
 		}
 		if refusal != nil {
@@ -740,6 +792,10 @@ func (s *OAuthService) ExchangeCode(ctx context.Context, req domain.OAuthCodeExc
 		}
 		if grant.Revoked() {
 			refusal = domain.NewOAuthInvalidGrant("the authorization was revoked")
+			return nil
+		}
+		if grant.Resource != code.Resource || !endpoint.GrantResourceValid(grant.Resource, grant.WorkspaceID) {
+			refusal = domain.NewOAuthInvalidGrant("resource does not match the authorization's")
 			return nil
 		}
 		if response, _, err = issuePair(ctx, tx, grant, now); err != nil {
@@ -815,7 +871,7 @@ func (s *OAuthService) Refresh(ctx context.Context, req domain.OAuthRefresh, met
 			refusal = domain.NewOAuthInvalidGrant("the refresh token was issued to another client")
 		case grant.Revoked():
 			refusal = domain.NewOAuthInvalidGrant("the authorization was revoked")
-		case grant.Resource != endpoint.MCPURL() || !resourceMatches(req.Resource, grant.Resource):
+		case !endpoint.GrantResourceValid(grant.Resource, grant.WorkspaceID) || !resourceMatches(req.Resource, grant.Resource):
 			// After an API_ENDPOINT change, so the client starts again rather
 			// than loop.
 			refusal = domain.NewOAuthInvalidGrant("the authorization is for another resource")
@@ -940,12 +996,14 @@ func (s *OAuthService) Revoke(ctx context.Context, req domain.OAuthTokenRevocati
 	return nil
 }
 
-// ResolveAccessToken resolves the bearer of an /mcp request: a live access
-// token (kind access, not invalidated, not expired), its grant (not revoked,
-// bound to the current resource) and the grant's key, loaded as a header key
-// is. Any refusal is domain.ErrOAuthInvalidToken; another error means the
-// token could not be checked.
-func (s *OAuthService) ResolveAccessToken(ctx context.Context, token string) (*domain.OAuthAccess, error) {
+// ResolveAccessToken resolves the bearer of an MCP request made on resource,
+// the canonical URL of the request (/mcp or a workspace MCP URL): a live
+// access token (kind access, not invalidated, not expired), its grant (not
+// revoked, bound to that very resource, a workspace MCP URL naming the
+// grant's own workspace) and the grant's key, loaded as a header key is. Any
+// refusal is domain.ErrOAuthInvalidToken, and leaves the grant's last use
+// alone; another error means the token could not be checked.
+func (s *OAuthService) ResolveAccessToken(ctx context.Context, token, resource string) (*domain.OAuthAccess, error) {
 	endpoint, err := s.endpoint()
 	if err != nil {
 		return nil, domain.ErrOAuthInvalidToken
@@ -958,7 +1016,7 @@ func (s *OAuthService) ResolveAccessToken(ctx context.Context, token string) (*d
 	if err != nil {
 		return nil, err
 	}
-	if grant.Resource != endpoint.MCPURL() {
+	if grant.Resource != resource || !endpoint.GrantResourceValid(grant.Resource, grant.WorkspaceID) {
 		return nil, domain.ErrOAuthInvalidToken
 	}
 	keyCtx := context.WithValue(ctx, domain.UserIDKey, grant.APIKeyUserID)

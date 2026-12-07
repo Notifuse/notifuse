@@ -347,15 +347,19 @@ type OAuthAuthorizationStarted struct {
 
 // OAuthAuthorizationRequestView is what the authorization page shows.
 type OAuthAuthorizationRequestView struct {
-	RequestID        string                `json:"request_id"`
-	ClientID         string                `json:"client_id"`
-	ClientName       string                `json:"client_name"`
-	ClientHost       string                `json:"client_host"`
-	KnownClient      bool                  `json:"known_client"`
-	RedirectHost     string                `json:"redirect_host"`
-	LoopbackRedirect bool                  `json:"loopback_redirect"`
-	ExpiresAt        time.Time             `json:"expires_at"`
-	OwnedWorkspaces  []OAuthOwnedWorkspace `json:"owned_workspaces,omitempty"`
+	RequestID        string    `json:"request_id"`
+	ClientID         string    `json:"client_id"`
+	ClientName       string    `json:"client_name"`
+	ClientHost       string    `json:"client_host"`
+	KnownClient      bool      `json:"known_client"`
+	RedirectHost     string    `json:"redirect_host"`
+	LoopbackRedirect bool      `json:"loopback_redirect"`
+	ExpiresAt        time.Time `json:"expires_at"`
+	// WorkspaceID is the workspace the connector's URL names, empty for /mcp.
+	// The page then accepts a key of that workspace only, and the owner
+	// shortcut lists it alone.
+	WorkspaceID     string                `json:"workspace_id,omitempty"`
+	OwnedWorkspaces []OAuthOwnedWorkspace `json:"owned_workspaces,omitempty"`
 }
 
 // OAuthOwnedWorkspace is a workspace the signed-in caller owns, for the
@@ -448,7 +452,9 @@ type OAuthService interface {
 	ExchangeCode(ctx context.Context, req OAuthCodeExchange, meta OAuthCallMeta) (*OAuthTokenResponse, error)
 	Refresh(ctx context.Context, req OAuthRefresh, meta OAuthCallMeta) (*OAuthTokenResponse, error)
 	Revoke(ctx context.Context, req OAuthTokenRevocation, meta OAuthCallMeta) error
-	ResolveAccessToken(ctx context.Context, token string) (*OAuthAccess, error)
+	// ResolveAccessToken resolves an access token presented on resource, the
+	// canonical URL of the MCP request.
+	ResolveAccessToken(ctx context.Context, token, resource string) (*OAuthAccess, error)
 	ListWorkspaceGrants(ctx context.Context, workspaceID string) ([]*OAuthGrantListItem, error)
 	RevokeGrant(ctx context.Context, grantID string, meta OAuthCallMeta) error
 	RunMaintenance(ctx context.Context) (*OAuthPurgeResult, error)
@@ -521,6 +527,10 @@ var (
 	// of an API key, here or in another workspace: key addresses are unique
 	// across the deployment.
 	ErrOAuthKeyNameTaken = errors.New("an API key already uses this name: pick another name")
+	// ErrOAuthWrongWorkspace: the connector's URL names a workspace, and the
+	// key pasted on the page, or the workspace picked for the owner shortcut,
+	// is another one.
+	ErrOAuthWrongWorkspace = errors.New("this API key belongs to another workspace than the one in the connector's URL: paste a key of that workspace, or connect with this workspace's MCP URL")
 	// ErrOAuthWorkspaceMCPDisabled: the key's workspace has MCP switched off.
 	ErrOAuthWorkspaceMCPDisabled = errors.New("AI assistants (MCP) are switched off for this workspace")
 	// ErrOAuthInvalidToken: an access token /mcp cannot accept: unknown, not an

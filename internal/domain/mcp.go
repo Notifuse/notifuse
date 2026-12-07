@@ -51,12 +51,15 @@ const (
 
 // MCPCaller identifies a request that came through the MCP endpoint. Both
 // credential kinds resolve to an API key account; GrantID and ClientName are
-// set for OAuth only.
+// set for OAuth only. WorkspaceID is the workspace a workspace MCP URL
+// (/mcp/<workspace ID>) names, empty on /mcp: when set, the caller reaches
+// that workspace only.
 type MCPCaller struct {
 	Kind         MCPCredentialKind
 	APIKeyUserID string
 	GrantID      string
 	ClientName   string
+	WorkspaceID  string
 }
 
 // mcpCallerContextKey is unexported so that only WithMCPCaller can place a

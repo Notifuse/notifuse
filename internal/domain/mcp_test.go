@@ -50,6 +50,13 @@ func TestMCPCallerContext(t *testing.T) {
 		assert.Equal(t, "Claude", got.ClientName)
 	})
 
+	t.Run("a caller of a workspace MCP URL carries its workspace", func(t *testing.T) {
+		ctx := WithMCPCaller(context.Background(), &MCPCaller{Kind: MCPCredentialHeader, APIKeyUserID: "key-user", WorkspaceID: "ws1"})
+		got := MCPCallerFromContext(ctx)
+		require.NotNil(t, got)
+		assert.Equal(t, "ws1", got.WorkspaceID)
+	})
+
 	t.Run("a same-named string key does not stand for the caller", func(t *testing.T) {
 		ctx := context.WithValue(context.Background(), contextKey("mcp_caller"), &MCPCaller{Kind: MCPCredentialHeader})
 		assert.Nil(t, MCPCallerFromContext(ctx))

@@ -1265,7 +1265,7 @@ func TestAppInitHandlers(t *testing.T) {
 
 	// /mcp is mounted inside the mux, and with MCP_ENABLED off it answers a JSON
 	// 404 rather than the console redirect the root handler gives unknown paths.
-	for route, wantPattern := range map[string]string{"/mcp": "/mcp", "/mcp/": "/mcp/", "/mcp/x": "/mcp/"} {
+	for route, wantPattern := range map[string]string{"/mcp": "/mcp", "/mcp/": "/mcp/", "/mcp/x": "/mcp/", "/mcp/ws1": "/mcp/"} {
 		_, pattern := mux.Handler(httptest.NewRequest(http.MethodPost, route, nil))
 		assert.Equal(t, wantPattern, pattern, "Route should be registered: %s", route)
 	}
@@ -1277,20 +1277,21 @@ func TestAppInitHandlers(t *testing.T) {
 	// The OAuth authorization server and its discovery documents are mounted
 	// too, and answer a JSON 404 while MCP_ENABLED is off.
 	for route, wantPattern := range map[string]string{
-		"/oauth/authorize":                          "/oauth/authorize",
-		"/oauth/token":                              "/oauth/token",
-		"/oauth/revoke":                             "/oauth/revoke",
-		"/oauth/register":                           "/oauth/",
-		"/.well-known/oauth-protected-resource":     "/.well-known/oauth-protected-resource",
-		"/.well-known/oauth-protected-resource/mcp": "/.well-known/oauth-protected-resource/",
-		"/.well-known/oauth-authorization-server":   "/.well-known/oauth-authorization-server",
-		"/.well-known/openid-configuration":         "/.well-known/openid-configuration",
-		"/api/oauth.getAuthorizationRequest":        "/api/oauth.getAuthorizationRequest",
-		"/api/oauth.approveWithKey":                 "/api/oauth.approveWithKey",
-		"/api/oauth.createKeyAndApprove":            "/api/oauth.createKeyAndApprove",
-		"/api/oauth.deny":                           "/api/oauth.deny",
-		"/api/oauth.listWorkspaceGrants":            "/api/oauth.listWorkspaceGrants",
-		"/api/oauth.revokeGrant":                    "/api/oauth.revokeGrant",
+		"/oauth/authorize":                              "/oauth/authorize",
+		"/oauth/token":                                  "/oauth/token",
+		"/oauth/revoke":                                 "/oauth/revoke",
+		"/oauth/register":                               "/oauth/",
+		"/.well-known/oauth-protected-resource":         "/.well-known/oauth-protected-resource",
+		"/.well-known/oauth-protected-resource/mcp":     "/.well-known/oauth-protected-resource/",
+		"/.well-known/oauth-protected-resource/mcp/ws1": "/.well-known/oauth-protected-resource/",
+		"/.well-known/oauth-authorization-server":       "/.well-known/oauth-authorization-server",
+		"/.well-known/openid-configuration":             "/.well-known/openid-configuration",
+		"/api/oauth.getAuthorizationRequest":            "/api/oauth.getAuthorizationRequest",
+		"/api/oauth.approveWithKey":                     "/api/oauth.approveWithKey",
+		"/api/oauth.createKeyAndApprove":                "/api/oauth.createKeyAndApprove",
+		"/api/oauth.deny":                               "/api/oauth.deny",
+		"/api/oauth.listWorkspaceGrants":                "/api/oauth.listWorkspaceGrants",
+		"/api/oauth.revokeGrant":                        "/api/oauth.revokeGrant",
 	} {
 		_, pattern := mux.Handler(httptest.NewRequest(http.MethodGet, route, nil))
 		assert.Equal(t, wantPattern, pattern, "Route should be registered: %s", route)

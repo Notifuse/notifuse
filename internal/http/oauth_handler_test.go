@@ -175,6 +175,43 @@ func TestOAuthHandler_ProtectedResourceMetadata(t *testing.T) {
 	assert.Equal(t, "application/json", w.Header().Get("Content-Type"))
 }
 
+// A workspace MCP URL has its own document, at the well-known path inserted
+// before its path (RFC 9728 §3.1), naming it as the resource.
+func TestOAuthHandler_ProtectedResourceMetadata_WorkspaceURL(t *testing.T) {
+	f := newOAuthHandlerFixture(t, nil)
+	for path, resource := range map[string]string{
+		"/.well-known/oauth-protected-resource/mcp/ws1": "https://notifuse.example.com/mcp/ws1",
+		"/.well-known/oauth-protected-resource/mcp/WS1": "https://notifuse.example.com/mcp/WS1",
+	} {
+		w := f.serve(oauthRequest{path: path, origin: "https://claude.ai"})
+		require.Equal(t, http.StatusOK, w.Code, path)
+		assert.JSONEq(t, `{
+			"resource": "`+resource+`",
+			"authorization_servers": ["https://notifuse.example.com"],
+			"scopes_supported": ["mcp"],
+			"bearer_methods_supported": ["header"]
+		}`, w.Body.String(), path)
+		assert.Equal(t, "*", w.Header().Get("Access-Control-Allow-Origin"), path)
+	}
+	for _, path := range []string{
+		"/.well-known/oauth-protected-resource/mcp/",
+		"/.well-known/oauth-protected-resource/mcp/a-b",
+		"/.well-known/oauth-protected-resource/mcp/ws1/",
+		"/.well-known/oauth-protected-resource/mcp/a/b",
+		"/.well-known/oauth-protected-resource/mcp/%77s1",
+		"/.well-known/oauth-protected-resource/mcpws1",
+		"/.well-known/oauth-protected-resource/",
+	} {
+		w := f.serve(oauthRequest{path: path})
+		assert.Equal(t, http.StatusNotFound, w.Code, path)
+		assert.Equal(t, "application/json", w.Header().Get("Content-Type"), path)
+	}
+	assert.Equal(t, "https://notifuse.example.com/.well-known/oauth-protected-resource/mcp/ws1",
+		WorkspaceProtectedResourceMetadataURL(domain.CanonicalEndpoint{Origin: "https://notifuse.example.com"}, "ws1"))
+	assert.Equal(t, "https://notifuse.example.com/.well-known/oauth-protected-resource/mcp",
+		WorkspaceProtectedResourceMetadataURL(domain.CanonicalEndpoint{Origin: "https://notifuse.example.com"}, ""))
+}
+
 func TestOAuthHandler_AuthorizationServerMetadata(t *testing.T) {
 	f := newOAuthHandlerFixture(t, nil)
 	w := f.serve(oauthRequest{path: "/.well-known/oauth-authorization-server"})
@@ -598,6 +635,7 @@ func TestOAuthHandler_ConsoleErrorCodes(t *testing.T) {
 		{domain.ErrOAuthBrowserMismatch, http.StatusForbidden, "oauth_browser_mismatch"},
 		{domain.ErrOAuthNotAnAPIKey, http.StatusBadRequest, "oauth_not_an_api_key"},
 		{domain.ErrOAuthWorkspaceMCPDisabled, http.StatusConflict, "oauth_workspace_mcp_disabled"},
+		{domain.ErrOAuthWrongWorkspace, http.StatusBadRequest, "oauth_wrong_workspace"},
 		{domain.ErrOAuthKeyNameTaken, http.StatusConflict, "oauth_key_name_taken"},
 	} {
 		f := newOAuthHandlerFixture(t, nil)

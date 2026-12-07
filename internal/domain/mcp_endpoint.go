@@ -83,10 +83,64 @@ func (c CanonicalEndpoint) MatchesHost(requestHost string) bool {
 	return requestHost == c.Host
 }
 
-// MCPURL is the canonical URL of the MCP endpoint, which is also the
-// resource every OAuth grant is bound to.
+// MCPURL is the canonical URL of the instance's MCP endpoint, which is also
+// the resource an OAuth grant made through it is bound to.
 func (c CanonicalEndpoint) MCPURL() string {
 	return c.URL + MCPPath
+}
+
+// WorkspaceMCPURL is the MCP URL of one workspace, MCPURL followed by
+// "/<workspace ID>". A client may hold one connection per URL, so each
+// workspace gets its own. An empty ID gives MCPURL.
+func (c CanonicalEndpoint) WorkspaceMCPURL(workspaceID string) string {
+	if workspaceID == "" {
+		return c.MCPURL()
+	}
+	return c.MCPURL() + "/" + workspaceID
+}
+
+// MCPResourceWorkspace reads a canonical resource (CanonicalResource) as one
+// of the MCP URLs: MCPURL gives "" and true, WorkspaceMCPURL of a valid
+// workspace ID gives that ID and true, anything else false. IDs compare
+// exactly: a workspace ID keeps its case.
+func (c CanonicalEndpoint) MCPResourceWorkspace(resource string) (string, bool) {
+	if resource == c.MCPURL() {
+		return "", true
+	}
+	id, found := strings.CutPrefix(resource, c.MCPURL()+"/")
+	if !found || !ValidMCPWorkspaceID(id) {
+		return "", false
+	}
+	return id, true
+}
+
+// GrantResourceValid reports whether a grant, or a code, bound to resource
+// may be used on this endpoint by a key of workspaceID: the resource is
+// MCPURL, or the MCP URL of that very workspace.
+func (c CanonicalEndpoint) GrantResourceValid(resource, workspaceID string) bool {
+	id, ok := c.MCPResourceWorkspace(resource)
+	return ok && (id == "" || id == workspaceID)
+}
+
+// MCPPathWorkspace reads an escaped request path as one of the MCP paths:
+// MCPPath gives "" and true, MCPPath + "/<valid workspace ID>" gives that ID
+// and true, anything else false. Given the escaped path, a percent-encoded ID
+// is refused, as it is in a resource.
+func MCPPathWorkspace(escapedPath string) (string, bool) {
+	if escapedPath == MCPPath {
+		return "", true
+	}
+	id, found := strings.CutPrefix(escapedPath, MCPPath+"/")
+	if !found || !ValidMCPWorkspaceID(id) {
+		return "", false
+	}
+	return id, true
+}
+
+// ValidMCPWorkspaceID reports whether id can be a workspace ID, under the
+// rule every workspace was created with.
+func ValidMCPWorkspaceID(id string) bool {
+	return validateWorkspaceID(id) == nil
 }
 
 // OAuthUnavailableReason says why the authorization server cannot run on this
