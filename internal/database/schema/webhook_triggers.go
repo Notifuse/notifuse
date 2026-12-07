@@ -25,8 +25,8 @@ package schema
 // transaction commits. An already-attached trigger picks up the new body on its
 // next invocation without being touched.
 //
-// The one trigger a migration attaches is webhook_templates (WebhookTemplatesTrigger,
-// v46), because it did not exist before: it goes on templates, whose writes are
+// The one trigger a migration has attached since v19 is webhook_templates
+// (WebhookTemplatesTrigger, v46), because it did not exist before: it goes on templates, whose writes are
 // rare and made by people, never by a send, which only reads them.
 func WebhookTriggerFunctions() []string {
 	return []string{

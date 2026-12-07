@@ -46,7 +46,7 @@ func managerOneVersionBehind(t *testing.T) (*Manager, sqlmock.Sqlmock, *sql.DB, 
 
 // latestWorkspaceMigrationVersion is the highest registered migration that updates the
 // workspace databases: these tests drive the dispatch window through that migration. A
-// migration registered after it (v46 while 46.0 is being assembled) is expected by
+// migration registered after it, one that updates the system database only, is expected by
 // expectLaterMigrations.
 func latestWorkspaceMigrationVersion(t *testing.T) float64 {
 	t.Helper()
