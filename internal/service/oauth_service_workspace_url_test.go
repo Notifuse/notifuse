@@ -83,6 +83,7 @@ func TestOAuthService_WorkspaceURL_AuthorizationRequest(t *testing.T) {
 			requireAuthorizeReason(t, err, domain.OAuthAuthorizeInvalidResource)
 			assert.Contains(t, err.Error(), oauthTestResource+"/<workspace_id>", sent)
 			assert.Empty(t, e.repo.requests, sent)
+			assert.Zero(t, e.ws.lookups.Load(), sent)
 		}
 	})
 
@@ -90,6 +91,7 @@ func TestOAuthService_WorkspaceURL_AuthorizationRequest(t *testing.T) {
 		e := newOAuthTestEnv(t)
 		started := e.authorizeFor("https://notifuse.example.com/mcp/nope")
 		assert.Equal(t, "https://notifuse.example.com/mcp/nope", e.repo.request(started.RequestID).Resource)
+		assert.Zero(t, e.ws.lookups.Load(), "no workspace is looked up")
 	})
 }
 
@@ -166,6 +168,8 @@ func TestOAuthService_WorkspaceURL_ApproveWithKey(t *testing.T) {
 	})
 
 	t.Run("a key with several memberships is bound to the URL's workspace", func(t *testing.T) {
+		// The fake lists memberships in ID order: ws1 comes first, so the
+		// connection on ws2's URL shows the pinned membership is taken.
 		e := newOAuthTestEnv(t)
 		e.addKey("key-both", "key-both-token", "ws2", "ws1")
 		for _, ws := range []string{"ws1", "ws2"} {

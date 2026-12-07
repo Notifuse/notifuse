@@ -38,11 +38,14 @@ type MCPClient = 'claude-ai' | 'chatgpt' | 'claude-code' | 'cursor'
 /** The name of an API key: createAPIKey builds its address from the name typed. */
 const keyName = (email: string) => email.split('@')[0]
 
-const claudeCodeCommand = (url: string) =>
-  `claude mcp add --transport http notifuse ${url} \\\n  --header "Authorization: Bearer YOUR_API_KEY"`
+/** The server's name in Claude Code and Cursor: one per workspace, so that a second workspace adds a server. */
+const serverName = (workspaceId: string) => `notifuse-${workspaceId}`
 
-const cursorConfig = (url: string) =>
-  JSON.stringify({ mcpServers: { notifuse: { url, headers: { Authorization: 'Bearer YOUR_API_KEY' } } } }, null, 2)
+const claudeCodeCommand = (name: string, url: string) =>
+  `claude mcp add --transport http ${name} ${url} \\\n  --header "Authorization: Bearer YOUR_API_KEY"`
+
+const cursorConfig = (name: string, url: string) =>
+  JSON.stringify({ mcpServers: { [name]: { url, headers: { Authorization: 'Bearer YOUR_API_KEY' } } } }, null, 2)
 
 /** A link to Settings › Team & API keys, where the keys are created. */
 function TeamLink({ workspaceId, children }: { workspaceId: string; children: ReactNode }) {
@@ -172,6 +175,7 @@ export function MCPSettings({ workspace, members, isOwner, onWorkspaceUpdate }: 
   // Each workspace has its own address, so an assistant that keeps one connection per address can connect several.
   const workspaceMcpUrl = mcpUrl ? `${mcpUrl}/${workspace.id}` : ''
   const url = workspaceMcpUrl || '-'
+  const name = serverName(workspace.id)
 
   const steps: Record<MCPClient, ReactNode[]> = {
     'claude-ai': [
@@ -196,7 +200,7 @@ export function MCPSettings({ workspace, members, isOwner, onWorkspaceUpdate }: 
         Run the command below in a terminal, with the key in place of <Mono>YOUR_API_KEY</Mono>.
       </Trans>,
       <Trans key="3">
-        In Claude Code, run <Mono>/mcp</Mono> to check that notifuse is connected.
+        In Claude Code, run <Mono>/mcp</Mono> to check that <Mono>{name}</Mono> is connected.
       </Trans>
     ],
     cursor: [
@@ -207,7 +211,9 @@ export function MCPSettings({ workspace, members, isOwner, onWorkspaceUpdate }: 
         Add the server below to <Mono>.cursor/mcp.json</Mono> in your project, or to <Mono>~/.cursor/mcp.json</Mono> for
         every project, with the key in place of <Mono>YOUR_API_KEY</Mono>.
       </Trans>,
-      <Trans key="3">In the Cursor settings, check that notifuse is listed under MCP.</Trans>
+      <Trans key="3">
+        In the Cursor settings, check that <Mono>{name}</Mono> is listed under MCP.
+      </Trans>
     ]
   }
 
@@ -431,13 +437,13 @@ export function MCPSettings({ workspace, members, isOwner, onWorkspaceUpdate }: 
               <div className="flex flex-col gap-2 border-t border-line-soft pt-3">
                 {client === 'cursor' ? (
                   <CodeBlock
-                    code={cursorConfig(url)}
+                    code={cursorConfig(name, url)}
                     copyLabel={t`Copy the configuration`}
                     onCopy={(text) => copy(text, t`Copied`)}
                   />
                 ) : (
                   <CodeBlock
-                    code={claudeCodeCommand(url)}
+                    code={claudeCodeCommand(name, url)}
                     copyLabel={t`Copy the command`}
                     onCopy={(text) => copy(text, t`Copied`)}
                   />

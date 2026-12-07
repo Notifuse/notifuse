@@ -156,7 +156,10 @@ func (s *Server) newAuditRecord(ctx context.Context, call *Call) *domain.AuditRe
 	if call.Caller.Kind == domain.MCPCredentialOAuth && call.Caller.ClientName != "" {
 		record.AddMetadata("oauth_client", call.Caller.ClientName)
 	}
-	if memberships, err := s.deps.Workspaces.GetUserWorkspaces(ctx, call.Caller.APIKeyUserID); err == nil && len(memberships) > 0 {
+	// A workspace MCP URL names the only workspace the caller reaches.
+	if call.Caller.WorkspaceID != "" {
+		record.SetWorkspace(call.Caller.WorkspaceID)
+	} else if memberships, err := s.deps.Workspaces.GetUserWorkspaces(ctx, call.Caller.APIKeyUserID); err == nil && len(memberships) > 0 {
 		record.SetWorkspace(memberships[0].WorkspaceID)
 	}
 	return record

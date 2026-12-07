@@ -305,13 +305,23 @@ describe('MCP settings: connecting an assistant', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Claude Code' }))
     expect(
-      within(block('connect')).getByText(/claude mcp add --transport http notifuse https:\/\/notifuse\.acme\.io\/mcp\/ws1 /)
+      within(block('connect')).getByText(/claude mcp add --transport http notifuse-ws1 https:\/\/notifuse\.acme\.io\/mcp\/ws1 /)
     ).toBeInTheDocument()
     expect(within(block('connect')).queryByText(/instead/)).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('tab', { name: 'Cursor' }))
     expect(steps()).toContain('.cursor/mcp.json')
     expect(within(block('connect')).getByText(/"mcpServers"/)).toBeInTheDocument()
+    // One server per workspace: a second workspace adds its own entry.
+    expect(within(block('connect')).getByText(/"notifuse-ws1"/)).toBeInTheDocument()
+    expect(steps()).toContain('check that notifuse-ws1 is listed under MCP')
+  })
+
+  it('shows no URL and no copy button while the server has none', () => {
+    window.MCP_URL = undefined
+    renderPage()
+    expect(within(block('access')).getByText('-')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Copy the MCP server URL' })).not.toBeInTheDocument()
   })
 
   it('copies the command with the URL', async () => {
@@ -320,7 +330,7 @@ describe('MCP settings: connecting an assistant', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy the command' }))
     await waitFor(() =>
       expect(copyToClipboard).toHaveBeenCalledWith(
-        'claude mcp add --transport http notifuse https://notifuse.acme.io/mcp/ws1 \\\n  --header "Authorization: Bearer YOUR_API_KEY"'
+        'claude mcp add --transport http notifuse-ws1 https://notifuse.acme.io/mcp/ws1 \\\n  --header "Authorization: Bearer YOUR_API_KEY"'
       )
     )
   })

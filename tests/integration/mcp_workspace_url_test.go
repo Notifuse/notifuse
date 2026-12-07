@@ -222,6 +222,14 @@ func TestMCPWorkspaceURLConnectsEachWorkspaceSeparately(t *testing.T) {
 		onInstance := &mcpClient{t: t, url: base, token: tokenBoth}
 		assert.ElementsMatch(t, []string{workspaceA.ID, workspaceB.ID}, workspaceIDs(t, onInstance.call("list_workspaces", `{}`)), "on /mcp the key sees both")
 
+		// On B's URL too: the key was created in A, which the database lists first.
+		onB := &mcpClient{t: t, url: base, token: c.connectResource(urlB, tokenBoth, "both-b").AccessToken, path: pathB}
+		assert.Equal(t, []string{workspaceB.ID}, workspaceIDs(t, onB.call("list_workspaces", `{}`)), "the grant is B's, not the key's first workspace")
+		var grantWorkspace string
+		require.NoError(t, suite.DBManager.GetDB().QueryRow(
+			`SELECT workspace_id FROM oauth_grants WHERE api_key_user_id = $1 AND resource = $2`, both.ID, urlB).Scan(&grantWorkspace))
+		assert.Equal(t, workspaceB.ID, grantWorkspace)
+
 		for _, credential := range map[string]string{
 			"an API key":     tokenBoth,
 			"an OAuth token": c.connectResource(urlA, tokenBoth, "both").AccessToken,

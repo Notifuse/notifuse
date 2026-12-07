@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
@@ -692,9 +694,12 @@ func (a *fakeOAuthAuth) InvalidateSecretCache() {}
 type fakeOAuthWorkspaces struct {
 	auth       *fakeOAuthAuth
 	workspaces map[string]*domain.Workspace
+	// lookups counts GetByID calls.
+	lookups atomic.Int64
 }
 
 func (w *fakeOAuthWorkspaces) GetByID(ctx context.Context, id string) (*domain.Workspace, error) {
+	w.lookups.Add(1)
 	workspace, ok := w.workspaces[id]
 	if !ok {
 		return nil, &domain.ErrWorkspaceNotFound{WorkspaceID: id}
@@ -716,6 +721,9 @@ func (w *fakeOAuthWorkspaces) GetUserWorkspaces(ctx context.Context, userID stri
 		out = append(out, &membership)
 	}
 	w.auth.repo.mu.Unlock()
+	// In workspace ID order, so that a test sees the same first membership on
+	// every run.
+	sort.Slice(out, func(i, j int) bool { return out[i].WorkspaceID < out[j].WorkspaceID })
 	return out, nil
 }
 
