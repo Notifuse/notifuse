@@ -43,6 +43,10 @@ func TestWebhookEventTypes_ContainsExpectedEvents(t *testing.T) {
 		"custom_event.created",
 		"custom_event.updated",
 		"custom_event.deleted",
+		// Template events
+		"template.created",
+		"template.updated",
+		"template.deleted",
 	}
 
 	for _, expected := range expectedEvents {
@@ -346,6 +350,7 @@ func TestWebhookEventTypes_GroupedByCategory(t *testing.T) {
 	assert.Equal(t, 2, categories["segment"], "Should have 2 segment events")
 	assert.Equal(t, 7, categories["email"], "Should have 7 email events")
 	assert.Equal(t, 3, categories["custom_event"], "Should have 3 custom_event events")
+	assert.Equal(t, 3, categories["template"], "Should have 3 template events")
 }
 
 func TestValidateWebhookSubscriptionSource(t *testing.T) {

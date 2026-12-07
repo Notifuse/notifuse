@@ -193,6 +193,11 @@ var WebhookEventTypes = []string{
 	"custom_event.created",
 	"custom_event.updated",
 	"custom_event.deleted",
+	// Template events: a template saved for the first time, a new version saved,
+	// a template deleted (once per template, whatever its number of versions)
+	"template.created",
+	"template.updated",
+	"template.deleted",
 }
 
 // WebhookSubscriptionRepository defines the interface for webhook subscription data access
