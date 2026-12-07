@@ -425,6 +425,71 @@ func TestSettingsHandler_Get_EnvOverrides(t *testing.T) {
 	assert.False(t, response.EnvOverrides["smtp_password"])
 }
 
+// TELEMETRY and CHECK_FOR_UPDATES win over the stored switches at boot. The panel must show
+// the value the instance runs with and say the environment sets it; with the variables unset,
+// it shows the stored switches and leaves them editable.
+func TestSettingsHandler_Get_FeatureSwitchesFollowTheEnvironment(t *testing.T) {
+	cases := []struct {
+		name           string
+		env            *service.EnvironmentConfig
+		wantTelemetry  bool
+		wantUpdates    bool
+		wantOverridden bool
+	}{
+		{name: "variables set to false over stored true", env: &service.EnvironmentConfig{Telemetry: "false", CheckForUpdates: "false"}, wantTelemetry: false, wantUpdates: false, wantOverridden: true},
+		{name: "variables set to true", env: &service.EnvironmentConfig{Telemetry: "true", CheckForUpdates: "true"}, wantTelemetry: true, wantUpdates: true, wantOverridden: true},
+		{name: "variables unset", env: &service.EnvironmentConfig{}, wantTelemetry: true, wantUpdates: true, wantOverridden: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			settingRepo := newMockSettingRepository()
+			settingService := service.NewSettingService(settingRepo, nil)
+			userSvc := newMockUserServiceForSettings()
+			setupService := service.NewSetupService(
+				settingService,
+				&service.UserService{},
+				newMockUserRepository(),
+				logger.NewLogger(),
+				testSecretKey,
+				nil,
+				tc.env,
+			)
+			handler := NewSettingsHandler(
+				setupService,
+				settingService,
+				userSvc,
+				func() ([]byte, error) { return []byte("test-jwt-secret"), nil },
+				logger.NewLogger(),
+				testSecretKey,
+				testRootEmail,
+				newMockAppShutdowner(),
+				newMockLicenseService(),
+				&sessionViaUserService{users: userSvc},
+				&stubTwoFactor{},
+				"",
+			)
+			userSvc.users["root-user-id"] = &domain.User{ID: "root-user-id", Email: testRootEmail, Type: domain.UserTypeUser}
+
+			ctx := context.Background()
+			_ = settingRepo.Set(ctx, "is_installed", "true")
+			_ = settingRepo.Set(ctx, "telemetry_enabled", "true")
+			_ = settingRepo.Set(ctx, "check_for_updates", "true")
+
+			req := reqWithUserContext(httptest.NewRequest(http.MethodGet, "/api/settings.get", nil), "root-user-id")
+			w := httptest.NewRecorder()
+			handler.handleGet(w, req)
+			require.Equal(t, http.StatusOK, w.Code)
+
+			var response SystemSettingsResponse
+			require.NoError(t, json.NewDecoder(w.Body).Decode(&response))
+			assert.Equal(t, tc.wantTelemetry, response.Settings.TelemetryEnabled)
+			assert.Equal(t, tc.wantUpdates, response.Settings.CheckForUpdates)
+			assert.Equal(t, tc.wantOverridden, response.EnvOverrides["telemetry_enabled"])
+			assert.Equal(t, tc.wantOverridden, response.EnvOverrides["check_for_updates"])
+		})
+	}
+}
+
 // When ROOT_EMAIL is set via env var, the displayed value must reflect the live
 // resolved config (which prefers the env var), not the value persisted to the DB at
 // install time. Simulates an operator adding a second root email and restarting: the

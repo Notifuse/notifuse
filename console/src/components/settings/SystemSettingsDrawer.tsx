@@ -766,8 +766,9 @@ export function SystemSettingsDrawer() {
                   label={t`Telemetry`}
                   name="telemetry_enabled"
                   valuePropName="checked"
+                  extra={renderEnvHint('telemetry_enabled')}
                 >
-                  <Switch />
+                  <Switch disabled={isOverridden('telemetry_enabled')} />
                 </Form.Item>
               </Col>
               <Col span={12}>
@@ -775,8 +776,9 @@ export function SystemSettingsDrawer() {
                   label={t`Check for Updates`}
                   name="check_for_updates"
                   valuePropName="checked"
+                  extra={renderEnvHint('check_for_updates')}
                 >
-                  <Switch />
+                  <Switch disabled={isOverridden('check_for_updates')} />
                 </Form.Item>
               </Col>
             </Row>

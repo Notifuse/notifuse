@@ -118,6 +118,23 @@ describe('SystemSettingsDrawer — SSO section', () => {
     expect(screen.getAllByText('Set by environment variable').length).toBeGreaterThan(0)
   })
 
+  it('locks the telemetry and update check switches when the environment sets them', async () => {
+    mockGet({ check_for_updates: true })
+    await openDrawer(renderDrawer())
+
+    const updates = await screen.findByLabelText('Check for Updates')
+    expect(updates).toBeDisabled()
+    expect(screen.getByLabelText('Telemetry')).not.toBeDisabled()
+  })
+
+  it('leaves the telemetry and update check switches editable without environment variables', async () => {
+    mockGet()
+    await openDrawer(renderDrawer())
+
+    expect(await screen.findByLabelText('Check for Updates')).not.toBeDisabled()
+    expect(screen.getByLabelText('Telemetry')).not.toBeDisabled()
+  })
+
   it('renders the client secret as a masked password input', async () => {
     mockGet()
     await openDrawer(renderDrawer())

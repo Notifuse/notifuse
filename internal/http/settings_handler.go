@@ -514,6 +514,14 @@ func (h *SettingsHandler) handleGet(w http.ResponseWriter, r *http.Request) {
 		if envOverrides["oidc_client_secret"] {
 			oidcSecret = env.OIDCClientSecret
 		}
+		// TELEMETRY and CHECK_FOR_UPDATES win over the stored switches at boot, so the
+		// panel shows the value the instance runs with, not a stored one that does nothing.
+		if envOverrides["telemetry_enabled"] {
+			settings.TelemetryEnabled = env.Telemetry == "true"
+		}
+		if envOverrides["check_for_updates"] {
+			settings.CheckForUpdates = env.CheckForUpdates == "true"
+		}
 	}
 
 	// Mask sensitive fields based on the effective (post-override) value

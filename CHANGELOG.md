@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [45.2] - WIP
+
+### Fixes
+
+- The system settings now show the value of the `TELEMETRY` and `CHECK_FOR_UPDATES` environment variables and lock their switches, as they do for the other settings set by the environment. They showed the stored value, so **Check for Updates** could look on while the instance ran with it off.
+
 ## [45.1] - 2026-12-07
 
 ### Improvements
