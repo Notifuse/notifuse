@@ -189,7 +189,7 @@ func (e *oauthTestEnv) refresh(refreshToken string) (*domain.OAuthTokenResponse,
 }
 
 func (e *oauthTestEnv) resolves(accessToken string) bool {
-	_, err := e.svc.ResolveAccessToken(context.Background(), accessToken)
+	_, err := e.svc.ResolveAccessToken(context.Background(), accessToken, oauthTestResource)
 	if err != nil && !errors.Is(err, domain.ErrOAuthInvalidToken) {
 		e.t.Fatalf("unexpected resolution error: %v", err)
 	}
@@ -945,7 +945,7 @@ func TestOAuthService_ExchangeCode(t *testing.T) {
 	assert.NotContains(t, string(stored), tokens.AccessToken, "tokens are stored hashed")
 	assert.NotContains(t, string(stored), tokens.RefreshToken)
 
-	access2, err := e.svc.ResolveAccessToken(context.Background(), tokens.AccessToken)
+	access2, err := e.svc.ResolveAccessToken(context.Background(), tokens.AccessToken, oauthTestResource)
 	require.NoError(t, err)
 	assert.Equal(t, oauthTestKeyID, access2.Key.ID)
 	assert.Equal(t, domain.UserTypeAPIKey, access2.Key.Type)
@@ -1262,18 +1262,18 @@ func TestOAuthService_ResolveAccessToken(t *testing.T) {
 	e := newOAuthTestEnv(t)
 	tokens := e.connect()
 
-	access, err := e.svc.ResolveAccessToken(context.Background(), tokens.AccessToken)
+	access, err := e.svc.ResolveAccessToken(context.Background(), tokens.AccessToken, oauthTestResource)
 	require.NoError(t, err)
 	assert.Equal(t, e.repo.onlyGrant().ID, access.Grant.ID)
 	assert.Equal(t, "agent@notifuse.example.com", access.Key.Email)
 
 	e.auth.accounts[oauthTestKeyID] = &domain.User{ID: oauthTestKeyID, Email: "renamed@notifuse.example.com", Type: domain.UserTypeAPIKey}
-	access, err = e.svc.ResolveAccessToken(context.Background(), tokens.AccessToken)
+	access, err = e.svc.ResolveAccessToken(context.Background(), tokens.AccessToken, oauthTestResource)
 	require.NoError(t, err)
 	assert.Equal(t, "renamed@notifuse.example.com", access.Key.Email)
 
 	e.auth.accounts[oauthTestKeyID] = &domain.User{ID: oauthTestKeyID, Type: domain.UserTypeUser}
-	_, err = e.svc.ResolveAccessToken(context.Background(), tokens.AccessToken)
+	_, err = e.svc.ResolveAccessToken(context.Background(), tokens.AccessToken, oauthTestResource)
 	assert.ErrorIs(t, err, domain.ErrOAuthInvalidToken, "an OAuth token never resolves to a person's account")
 
 	assert.False(t, e.resolves(tokens.RefreshToken), "a refresh token is no access token")

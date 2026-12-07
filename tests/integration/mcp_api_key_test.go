@@ -36,6 +36,8 @@ type mcpClient struct {
 	t     *testing.T
 	url   string
 	token string
+	// path is the MCP path, /mcp when empty.
+	path string
 }
 
 type mcpRPCResponse struct {
@@ -56,7 +58,11 @@ func (c *mcpClient) post(method, name, params string) mcpRPCResponse {
 		params += ","
 	}
 	body := fmt.Sprintf(`{"jsonrpc":"2.0","id":7,"method":%q,"params":{%s%s}}`, method, params, mcpMeta)
-	req, err := http.NewRequest(http.MethodPost, c.url+"/mcp", strings.NewReader(body))
+	path := c.path
+	if path == "" {
+		path = "/mcp"
+	}
+	req, err := http.NewRequest(http.MethodPost, c.url+path, strings.NewReader(body))
 	require.NoError(c.t, err)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")

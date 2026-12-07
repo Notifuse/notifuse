@@ -169,7 +169,9 @@ export function MCPSettings({ workspace, members, isOwner, onWorkspaceUpdate }: 
       ? t`When off, no assistant reaches this workspace. Nothing is revoked.`
       : t`When off, no assistant reaches this workspace, whatever key it uses.`
 
-  const url = mcpUrl || '-'
+  // Each workspace has its own address, so an assistant that keeps one connection per address can connect several.
+  const workspaceMcpUrl = mcpUrl ? `${mcpUrl}/${workspace.id}` : ''
+  const url = workspaceMcpUrl || '-'
 
   const steps: Record<MCPClient, ReactNode[]> = {
     'claude-ai': [
@@ -324,7 +326,7 @@ export function MCPSettings({ workspace, members, isOwner, onWorkspaceUpdate }: 
               label={t`MCP server URL`}
               help={
                 enabled
-                  ? t`The address you give your assistant.`
+                  ? t`The address you give your assistant. Each workspace has its own.`
                   : t`Calls to this workspace answer "not found" while the switch is off.`
               }
             >
@@ -335,11 +337,11 @@ export function MCPSettings({ workspace, members, isOwner, onWorkspaceUpdate }: 
                 >
                   <span className="truncate font-mono text-xs text-ink-2">{url}</span>
                 </div>
-                {mcpUrl ? (
+                {workspaceMcpUrl ? (
                   <Button
                     icon={<Copy size={14} aria-hidden="true" />}
                     aria-label={t`Copy the MCP server URL`}
-                    onClick={() => copy(mcpUrl, t`Copied`)}
+                    onClick={() => copy(workspaceMcpUrl, t`Copied`)}
                   >
                     {t`Copy`}
                   </Button>

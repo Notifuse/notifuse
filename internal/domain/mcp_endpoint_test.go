@@ -82,3 +82,101 @@ func TestCanonicalResource(t *testing.T) {
 		assert.Error(t, err, raw)
 	}
 }
+
+func TestValidMCPWorkspaceID(t *testing.T) {
+	for id, want := range map[string]bool{
+		"abc":                   true,
+		"ABC1":                  true,
+		"a1b2c3d4e5f6g7h8i9j0":  true,
+		"a1b2c3d4e5f6g7h8i9j0k": false,
+		"":                      false,
+		"a-b":                   false,
+		"a/b":                   false,
+		"a b":                   false,
+		"%61":                   false,
+		"é":                     false,
+	} {
+		assert.Equal(t, want, ValidMCPWorkspaceID(id), id)
+	}
+}
+
+func TestMCPPathWorkspace(t *testing.T) {
+	type result struct {
+		id string
+		ok bool
+	}
+	for path, want := range map[string]result{
+		"/mcp":                       {"", true},
+		"/mcp/abc":                   {"abc", true},
+		"/mcp/ABC1":                  {"ABC1", true},
+		"/mcp/a1b2c3d4e5f6g7h8i9j0":  {"a1b2c3d4e5f6g7h8i9j0", true},
+		"/mcp/a1b2c3d4e5f6g7h8i9j0k": {"", false},
+		"/mcp/":                      {"", false},
+		"/mcp/abc/":                  {"", false},
+		"/mcp/a/b":                   {"", false},
+		"/mcp/a-b":                   {"", false},
+		"/mcp/%61":                   {"", false},
+		"/mcpx":                      {"", false},
+		"/mcpabc":                    {"", false},
+		"":                           {"", false},
+		"/":                          {"", false},
+	} {
+		id, ok := MCPPathWorkspace(path)
+		assert.Equal(t, want, result{id, ok}, path)
+	}
+}
+
+func TestCanonicalEndpoint_WorkspaceMCPURLs(t *testing.T) {
+	endpoint, err := CanonicalAPIEndpoint("https://notifuse.example.com")
+	require.NoError(t, err)
+	assert.Equal(t, "https://notifuse.example.com/mcp/abc", endpoint.WorkspaceMCPURL("abc"))
+	assert.Equal(t, "https://notifuse.example.com/mcp", endpoint.WorkspaceMCPURL(""), "no workspace: the instance URL")
+}
+
+func TestCanonicalEndpoint_MCPResourceWorkspace(t *testing.T) {
+	endpoint, err := CanonicalAPIEndpoint("https://notifuse.example.com")
+	require.NoError(t, err)
+	type result struct {
+		id string
+		ok bool
+	}
+	for resource, want := range map[string]result{
+		"https://notifuse.example.com/mcp":                       {"", true},
+		"https://notifuse.example.com/mcp/abc":                   {"abc", true},
+		"https://notifuse.example.com/mcp/ABC1":                  {"ABC1", true},
+		"https://notifuse.example.com/mcp/":                      {"", false},
+		"https://notifuse.example.com/mcp/a/b":                   {"", false},
+		"https://notifuse.example.com/mcp/a-b":                   {"", false},
+		"https://notifuse.example.com/mcp/%61bc":                 {"", false},
+		"https://notifuse.example.com/mcp/a1b2c3d4e5f6g7h8i9j0k": {"", false},
+		"https://notifuse.example.com/mcpabc":                    {"", false},
+		"https://other.example.com/mcp/abc":                      {"", false},
+		"http://notifuse.example.com/mcp/abc":                    {"", false},
+		"https://notifuse.example.com/notifuse/mcp/abc":          {"", false},
+		"": {"", false},
+	} {
+		id, ok := endpoint.MCPResourceWorkspace(resource)
+		assert.Equal(t, want, result{id, ok}, resource)
+	}
+}
+
+func TestCanonicalEndpoint_GrantResourceValid(t *testing.T) {
+	endpoint, err := CanonicalAPIEndpoint("https://notifuse.example.com")
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		resource, workspaceID string
+		want                  bool
+	}{
+		{"https://notifuse.example.com/mcp", "abc", true},
+		{"https://notifuse.example.com/mcp", "", true},
+		{"https://notifuse.example.com/mcp/abc", "abc", true},
+		{"https://notifuse.example.com/mcp/abc", "other", false},
+		{"https://notifuse.example.com/mcp/ABC", "abc", false},
+		{"https://notifuse.example.com/mcp/abc", "", false},
+		{"https://other.example.com/mcp", "abc", false},
+		{"https://notifuse.example.com/mcp/a-b", "a-b", false},
+		{"", "abc", false},
+	} {
+		assert.Equal(t, tc.want, endpoint.GrantResourceValid(tc.resource, tc.workspaceID), "%s for %q", tc.resource, tc.workspaceID)
+	}
+}

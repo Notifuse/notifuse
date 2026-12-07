@@ -192,7 +192,7 @@ describe('MCP settings: access', () => {
     expect(block('connections')).toBeNull()
     expect(api.get).not.toHaveBeenCalled()
     // The rest of the page is theirs too.
-    expect(within(block('access')).getByText('https://notifuse.acme.io/mcp')).toBeInTheDocument()
+    expect(within(block('access')).getByText('https://notifuse.acme.io/mcp/ws1')).toBeInTheDocument()
     expect(block('connect')).not.toBeNull()
   })
 
@@ -206,10 +206,11 @@ describe('MCP settings: access', () => {
     ).toBeInTheDocument()
   })
 
-  it('copies the MCP server URL', async () => {
+  it("copies the workspace's own MCP server URL", async () => {
     renderPage()
+    expect(screen.getByText('The address you give your assistant. Each workspace has its own.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Copy the MCP server URL' }))
-    await waitFor(() => expect(copyToClipboard).toHaveBeenCalledWith('https://notifuse.acme.io/mcp'))
+    await waitFor(() => expect(copyToClipboard).toHaveBeenCalledWith('https://notifuse.acme.io/mcp/ws1'))
     expect(await screen.findByText('Copied')).toBeInTheDocument()
   })
 
@@ -294,7 +295,7 @@ describe('MCP settings: connecting an assistant', () => {
     renderPage()
     const steps = () => (document.querySelector('[data-mcp-steps]') as HTMLElement).textContent
     expect(steps()).toContain('In claude.ai, open the connector settings and add a custom connector.')
-    expect(steps()).toContain('Paste https://notifuse.acme.io/mcp as its URL')
+    expect(steps()).toContain('Paste https://notifuse.acme.io/mcp/ws1 as its URL')
     // claude.ai and ChatGPT connect through the connection page: no header command under them.
     expect(within(block('connect')).queryByText(/claude mcp add/)).not.toBeInTheDocument()
 
@@ -304,7 +305,7 @@ describe('MCP settings: connecting an assistant', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Claude Code' }))
     expect(
-      within(block('connect')).getByText(/claude mcp add --transport http notifuse https:\/\/notifuse\.acme\.io\/mcp/)
+      within(block('connect')).getByText(/claude mcp add --transport http notifuse https:\/\/notifuse\.acme\.io\/mcp\/ws1 /)
     ).toBeInTheDocument()
     expect(within(block('connect')).queryByText(/instead/)).not.toBeInTheDocument()
 
@@ -319,7 +320,7 @@ describe('MCP settings: connecting an assistant', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy the command' }))
     await waitFor(() =>
       expect(copyToClipboard).toHaveBeenCalledWith(
-        'claude mcp add --transport http notifuse https://notifuse.acme.io/mcp \\\n  --header "Authorization: Bearer YOUR_API_KEY"'
+        'claude mcp add --transport http notifuse https://notifuse.acme.io/mcp/ws1 \\\n  --header "Authorization: Bearer YOUR_API_KEY"'
       )
     )
   })

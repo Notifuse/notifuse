@@ -250,6 +250,12 @@ describe('OAuthAuthorizePage: pasting a key', () => {
   it.each([
     ['text that is not a key, or a deleted key', 400, 'oauth_not_an_api_key', /This is not a Notifuse API key, or the key was deleted/],
     ["a key whose workspace has MCP off", 409, 'oauth_workspace_mcp_disabled', /MCP is switched off in this key's workspace/],
+    [
+      "a key of another workspace than the connector's address",
+      400,
+      'oauth_wrong_workspace',
+      /This key belongs to another workspace than the one in the connector's address/
+    ],
     ['too many attempts', 429, 'rate_limited', /Too many attempts from this address/]
   ])('explains %s under the field and keeps the request', async (_label, status, code, text) => {
     loadWith(claude())
@@ -264,6 +270,24 @@ describe('OAuthAuthorizePage: pasting a key', () => {
     expect(screen.getByLabelText('API key')).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByRole('button', { name: 'Connect' })).toBeInTheDocument()
     expect(assign).not.toHaveBeenCalled()
+  })
+
+  it("names the workspace of the connector's address", async () => {
+    loadWith(claude({ workspace_id: 'ws9' }))
+    renderPage()
+    await screen.findByLabelText('API key')
+    expect(screen.getByText('Workspace')).toBeInTheDocument()
+    expect(screen.getByText('ws9')).toBeInTheDocument()
+    expect(screen.getByText(/which must belong to the workspace in the connector's address/)).toBeInTheDocument()
+  })
+
+  it("gives the name of the connector's workspace to its owner", async () => {
+    loadWith(claude({ workspace_id: 'ws1', owned_workspaces: [{ id: 'ws1', name: 'Acme', mcp_disabled: false }] }))
+    renderPage()
+    // The details row, beside the shortcut's workspace field.
+    await waitFor(() => expect(screen.getAllByText('Workspace').length).toBeGreaterThan(1))
+    expect(screen.getAllByText('Acme').length).toBeGreaterThan(0)
+    expect(screen.queryByText('ws1')).not.toBeInTheDocument()
   })
 
   it('ends the page when the request is gone', async () => {

@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [45.2] - WIP
 
+### Improvements
+
+- Each workspace now has its own MCP server URL, `<API_ENDPOINT>/mcp/<workspace ID>`, shown in **Settings** → **AI** → **MCP**, so several workspaces of one instance can be connected in the same assistant, one connector each. A connector on a workspace URL only reaches that workspace, and only accepts its API keys. Connectors already set up on `/mcp` keep working.
+
 ### Fixes
 
 - The system settings now show the value of the `TELEMETRY` and `CHECK_FOR_UPDATES` environment variables and lock their switches, as they do for the other settings set by the environment. They showed the stored value, so **Check for Updates** could look on while the instance ran with it off.

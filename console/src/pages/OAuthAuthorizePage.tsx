@@ -292,6 +292,9 @@ function AuthorizeForm({ request, onEnd }: AuthorizeFormProps) {
       }
     })
 
+  // Named only for an owner of it: the page gives no workspace name to anyone else.
+  const pinnedWorkspaceName = ownedWorkspaces.find((workspace) => workspace.id === request.workspace_id)?.name
+
   const details: KeyValueItem[] = [
     {
       key: 'application',
@@ -315,6 +318,15 @@ function AuthorizeForm({ request, onEnd }: AuthorizeFormProps) {
       ? []
       : [{ key: 'published', label: t`Published at`, value: <Mono>{request.client_host}</Mono> }]),
     { key: 'returns', label: t`Returns to`, value: <Mono>{request.redirect_host}</Mono> },
+    ...(request.workspace_id
+      ? [
+          {
+            key: 'workspace',
+            label: t`Workspace`,
+            value: pinnedWorkspaceName ? <span>{pinnedWorkspaceName}</span> : <Mono>{request.workspace_id}</Mono>
+          }
+        ]
+      : []),
     ...(mode === 'create' && user?.email
       ? [
           {
@@ -335,7 +347,9 @@ function AuthorizeForm({ request, onEnd }: AuthorizeFormProps) {
     ? t`${brand} does not know this application. Its name was chosen by whoever published it, at the address below.`
     : mode === 'create'
       ? t`${name} will work with an API key of its own. Create it here, or paste one you already have.`
-      : t`${name} will work with the API key you give here, in that key's workspace and with that key's access.`
+      : request.workspace_id
+        ? t`${name} will work with the API key you give here, which must belong to the workspace in the connector's address, and with that key's access.`
+        : t`${name} will work with the API key you give here, in that key's workspace and with that key's access.`
 
   return (
     <Frame
@@ -460,6 +474,10 @@ function PasteKeySection({
           )
         } else if (code === OAUTH_ERROR.workspaceMCPDisabled) {
           setKeyError(t`MCP is switched off in this key's workspace. An owner can switch it on in Settings › AI › MCP.`)
+        } else if (code === OAUTH_ERROR.wrongWorkspace) {
+          setKeyError(
+            t`This key belongs to another workspace than the one in the connector's address. Paste a key of that workspace, or connect with the address shown in that workspace's Settings › AI › MCP.`
+          )
         } else if (code === OAUTH_ERROR.rateLimited) {
           setKeyError(t`Too many attempts from this address. Wait a minute, then try again.`)
         } else {

@@ -200,8 +200,15 @@ func (s *AuthService) AuthenticateAPIKeyToken(ctx context.Context, token string)
 // When the context carries an MCPCaller, the workspace must also be reachable
 // over MCP: a membership row and the workspace's MCP switch on. A nonexistent
 // workspace, a missing membership and a switched-off workspace then all answer
-// ErrUserNotInWorkspace, so an MCP client cannot tell them apart.
+// ErrUserNotInWorkspace, so an MCP client cannot tell them apart. A caller
+// that came through a workspace MCP URL (/mcp/<workspace ID>) gets the same
+// answer for any other workspace, before anything is read or taken from the
+// context's cache.
 func (s *AuthService) AuthenticateUserForWorkspace(ctx context.Context, workspaceID string) (context.Context, *domain.User, *domain.UserWorkspace, error) {
+	if caller := domain.MCPCallerFromContext(ctx); caller != nil && caller.WorkspaceID != "" && caller.WorkspaceID != workspaceID {
+		return ctx, nil, nil, domain.ErrUserNotInWorkspace
+	}
+
 	// Check if user is already set in context for this workspace. The membership
 	// is cached per workspace and must name this one: a context authenticated
 	// against several workspaces holds one membership for each.

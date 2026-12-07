@@ -2148,6 +2148,7 @@ func (a *App) InitHandlers() error {
 		AllowedOrigins: a.config.MCP.AllowedOrigins,
 		Auth:           a.authService,
 		OAuth:          a.oauthService,
+		Memberships:    a.workspaceRepo,
 		RateLimiter:    a.rateLimiter,
 		Server:         mcpServer.Handler(),
 	}).RegisterRoutes(a.mux)

@@ -181,7 +181,18 @@ func callMeta(w http.ResponseWriter, r *http.Request) domain.OAuthCallMeta {
 // ProtectedResourceMetadataURL is the URL of the protected resource metadata
 // of /mcp (RFC 9728), which a 401 on /mcp names in resource_metadata.
 func ProtectedResourceMetadataURL(endpoint domain.CanonicalEndpoint) string {
-	return endpoint.Origin + middleware.OAuthProtectedResourcePath + domain.MCPPath
+	return WorkspaceProtectedResourceMetadataURL(endpoint, "")
+}
+
+// WorkspaceProtectedResourceMetadataURL is the URL of the protected resource
+// metadata of a workspace MCP URL, the well-known path inserted before the
+// resource's path (RFC 9728 §3.1); /mcp's for an empty ID.
+func WorkspaceProtectedResourceMetadataURL(endpoint domain.CanonicalEndpoint, workspaceID string) string {
+	path := domain.MCPPath
+	if workspaceID != "" {
+		path += "/" + workspaceID
+	}
+	return endpoint.Origin + middleware.OAuthProtectedResourcePath + path
 }
 
 // protectedResourceMetadata answers GET /.well-known/oauth-protected-resource
@@ -191,8 +202,16 @@ func (h *OAuthHandler) protectedResourceMetadata(w http.ResponseWriter, r *http.
 	if middleware.ApplyOAuthCORS(w, r) {
 		return
 	}
-	if r.URL.Path != middleware.OAuthProtectedResourcePath && r.URL.Path != middleware.OAuthProtectedResourcePath+domain.MCPPath {
-		WriteJSONError(w, "not found: the protected resource metadata is at "+ProtectedResourceMetadataURL(endpoint), http.StatusNotFound)
+	// The root document describes /mcp; under it, the path of /mcp or of a
+	// workspace MCP URL, read escaped as the /mcp handler reads it.
+	workspaceID, ok := "", true
+	if path := r.URL.EscapedPath(); path != middleware.OAuthProtectedResourcePath {
+		resourcePath, found := strings.CutPrefix(path, middleware.OAuthProtectedResourcePath)
+		workspaceID, ok = domain.MCPPathWorkspace(resourcePath)
+		ok = ok && found
+	}
+	if !ok {
+		WriteJSONError(w, "not found: the protected resource metadata is at "+ProtectedResourceMetadataURL(endpoint)+", or "+ProtectedResourceMetadataURL(endpoint)+"/<workspace_id> for one workspace", http.StatusNotFound)
 		return
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -200,7 +219,7 @@ func (h *OAuthHandler) protectedResourceMetadata(w http.ResponseWriter, r *http.
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"resource":                 endpoint.MCPURL(),
+		"resource":                 endpoint.WorkspaceMCPURL(workspaceID),
 		"authorization_servers":    []string{endpoint.URL},
 		"scopes_supported":         []string{domain.OAuthScope},
 		"bearer_methods_supported": []string{"header"},
@@ -558,6 +577,7 @@ const (
 	oauthBrowserMismatchCode       = "oauth_browser_mismatch"
 	oauthNotAnAPIKeyCode           = "oauth_not_an_api_key"
 	oauthWorkspaceMCPDisabledCode  = "oauth_workspace_mcp_disabled"
+	oauthWrongWorkspaceCode        = "oauth_wrong_workspace"
 	oauthKeyNameTakenCode          = "oauth_key_name_taken"
 	oauthGrantNotFoundCode         = "oauth_grant_not_found"
 	oauthTooManyApprovalsCode      = "rate_limited"
@@ -581,6 +601,8 @@ func (h *OAuthHandler) writeConsoleError(w http.ResponseWriter, err error, actio
 		code(http.StatusBadRequest, oauthNotAnAPIKeyCode)
 	case errors.Is(err, domain.ErrOAuthWorkspaceMCPDisabled):
 		code(http.StatusConflict, oauthWorkspaceMCPDisabledCode)
+	case errors.Is(err, domain.ErrOAuthWrongWorkspace):
+		code(http.StatusBadRequest, oauthWrongWorkspaceCode)
 	case errors.Is(err, domain.ErrOAuthKeyNameTaken):
 		code(http.StatusConflict, oauthKeyNameTakenCode)
 	case errors.Is(err, domain.ErrOAuthGrantNotFound):
