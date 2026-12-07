@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [45.1] - WIP
+## [45.1] - 2026-12-07
 
 ### Improvements
 

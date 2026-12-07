@@ -2,8 +2,8 @@ publiccodeYmlVersion: "0.5"
 name: Notifuse
 url: "https://github.com/Notifuse/notifuse.git"
 landingURL: "https://www.notifuse.com"
-softwareVersion: "45.0"
-releaseDate: "2026-11-27"
+softwareVersion: "45.1"
+releaseDate: "2026-12-07"
 logo: console/public/logo.png
 platforms:
   - web
