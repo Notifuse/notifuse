@@ -27,11 +27,16 @@ class FakeTurnstile implements TurnstileApi {
   container: HTMLElement | null = null
   executions = 0
   resets = 0
+  renders = 0
+  removed: string[] = []
 
   render(container: HTMLElement, options: TurnstileRenderOptions): string {
     this.container = container
     this.options = options
-    return 'widget-1'
+    return `widget-${++this.renders}`
+  }
+  remove(widgetId: string): void {
+    this.removed.push(widgetId)
   }
   execute(): void {
     this.executions++
@@ -329,6 +334,18 @@ describe('getToken', () => {
     await expect(token).resolves.toBe('tok-1')
   })
 
+  it('shows the widget in the bottom right corner when no form is being sent', async () => {
+    const token = h.win.NotifuseSubscribeProtection!.getToken()
+    await flush()
+    cloudflareLoads(h)
+    await flush()
+    const container = h.turnstile.container as HTMLElement
+    expect(container.parentElement).toBe(document.body)
+    expect(container.style.position).toBe('fixed')
+    h.turnstile.options?.callback('tok-1')
+    await expect(token).resolves.toBe('tok-1')
+  })
+
   it('gives up on an interaction after the longer delay', async () => {
     vi.useFakeTimers()
     const token = h.win.NotifuseSubscribeProtection!.getToken()
@@ -346,6 +363,120 @@ describe('getToken', () => {
     await vi.advanceTimersByTimeAsync(0)
     h.turnstile.options?.callback('tok-2')
     await expect(next).resolves.toBe('tok-2')
+  })
+})
+
+describe('where the widget shows', () => {
+  let h: Harness
+
+  beforeEach(() => {
+    h = harness()
+    install(h.env, config)
+  })
+
+  afterEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  function form(id: string, align = ''): { form: HTMLFormElement; input: HTMLInputElement; after: HTMLElement } {
+    const section = document.createElement('section')
+    section.style.textAlign = align
+    const f = document.createElement('form')
+    f.id = id
+    const input = document.createElement('input')
+    input.type = 'email'
+    f.appendChild(input)
+    const after = document.createElement('p')
+    after.textContent = 'No spam'
+    section.append(f, after)
+    document.body.appendChild(section)
+    return { form: f, input, after }
+  }
+
+  // Sends a sign-up and lets the wrapper ask for a token; the request itself is returned in an
+  // object, since an async function would wait for a promise it returns.
+  async function send(): Promise<{ sent: Promise<Response> }> {
+    const sent = h.win.fetch('https://blog.example.com/subscribe', { method: 'POST', body: body() })
+    await flush()
+    return { sent }
+  }
+
+  it('shows it right under the form being sent, lined up like its text', async () => {
+    const page = form('newsletter', 'center')
+    page.input.focus()
+    const { sent: sent } = await send()
+    cloudflareLoads(h)
+    await flush()
+
+    const container = h.turnstile.container as HTMLElement
+    expect(page.form.nextElementSibling).toBe(container)
+    expect(container.nextElementSibling).toBe(page.after)
+    expect(container.style.position).toBe('')
+    expect(container.style.justifyContent).toBe('center')
+    expect(container.style.display).toBe('none')
+
+    h.turnstile.options?.['before-interactive-callback']()
+    expect(container.style.display).toBe('flex')
+    h.turnstile.options?.['after-interactive-callback']()
+    expect(container.style.display).toBe('none')
+    h.turnstile.options?.callback('tok-1')
+    await sent
+    expect(sentBody(h).bot_protection_token).toBe('tok-1')
+  })
+
+  it('keeps the last form the visitor used when the focus has left it', async () => {
+    const page = form('newsletter')
+    page.input.focus()
+    page.input.blur()
+    expect(document.activeElement).toBe(document.body)
+    const { sent: sent } = await send()
+    cloudflareLoads(h)
+    await flush()
+
+    const container = h.turnstile.container as HTMLElement
+    expect(page.form.nextElementSibling).toBe(container)
+    expect(container.style.justifyContent).toBe('flex-start')
+    h.turnstile.options?.callback('tok-1')
+    await sent
+  })
+
+  it('moves under another form when that one is sent, removing the first widget', async () => {
+    const top = form('top')
+    const footer = form('footer', 'right')
+    top.input.focus()
+    const { sent: first } = await send()
+    cloudflareLoads(h)
+    await flush()
+    const firstContainer = h.turnstile.container as HTMLElement
+    h.turnstile.options?.callback('tok-1')
+    await first
+
+    footer.input.focus()
+    const { sent: second } = await send()
+    const secondContainer = h.turnstile.container as HTMLElement
+    expect(h.turnstile.removed).toEqual(['widget-1'])
+    expect(firstContainer.isConnected).toBe(false)
+    expect(footer.form.nextElementSibling).toBe(secondContainer)
+    expect(secondContainer.style.justifyContent).toBe('flex-end')
+    h.turnstile.options?.callback('tok-2')
+    await second
+    expect(sentBody(h, 1).bot_protection_token).toBe('tok-2')
+  })
+
+  it('reuses the widget for the same form', async () => {
+    const page = form('newsletter')
+    page.input.focus()
+    const { sent: first } = await send()
+    cloudflareLoads(h)
+    await flush()
+    h.turnstile.options?.callback('tok-1')
+    await first
+
+    const { sent: second } = await send()
+    expect(h.turnstile.renders).toBe(1)
+    expect(h.turnstile.removed).toEqual([])
+    h.turnstile.options?.callback('tok-2')
+    await second
   })
 })
 

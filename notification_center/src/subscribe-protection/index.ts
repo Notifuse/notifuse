@@ -3,7 +3,8 @@
 // Served at /notification-center/subscribe-protection.js and added to blog pages when the
 // workspace protects its public sign-ups with Cloudflare Turnstile. It adds a Turnstile token
 // to the JSON POSTs a page sends to /subscribe, and exposes
-// window.NotifuseSubscribeProtection.getToken() for forms that post another way.
+// window.NotifuseSubscribeProtection.getToken() for forms that post another way. When
+// Cloudflare asks the visitor to interact, its widget shows under the form being sent.
 //
 // Configuration is read from the script tag:
 //   data-workspace-id  the workspace whose sign-ups are protected
@@ -38,6 +39,7 @@ export interface TurnstileApi {
   render(container: HTMLElement, options: TurnstileRenderOptions): string | undefined
   execute(widgetId: string): void
   reset(widgetId: string): void
+  remove?(widgetId: string): void
 }
 
 export interface ProtectionApi {
@@ -151,12 +153,25 @@ interface Attempt {
   timer: unknown
 }
 
-/** Gets one Turnstile token at a time from a single invisible widget. */
-function createTokenProvider(config: ProtectionConfig, env: Environment) {
+/** How a widget placed under a form lines up: like the form's text. */
+function alignment(form: Element): string {
+  const align = form.ownerDocument.defaultView?.getComputedStyle(form).textAlign ?? ''
+  if (align === 'center') return 'center'
+  if (align === 'right' || align === 'end') return 'flex-end'
+  return 'flex-start'
+}
+
+/**
+ * Gets one Turnstile token at a time from a single invisible widget. targetForm names the
+ * form being sent: the widget, when Cloudflare asks the visitor to interact, shows under it,
+ * and in the bottom right corner of the page when there is none.
+ */
+function createTokenProvider(config: ProtectionConfig, env: Environment, targetForm: () => Element | null) {
   let loading: Promise<TurnstileApi | null> | null = null
   let api: TurnstileApi | null = null
   let widgetId: string | null = null
   let container: HTMLElement | null = null
+  let widgetForm: Element | null = null
   let attempts = 0
   let current: Attempt | null = null
   // The attempt the widget is executing for; a callback for any other is ignored.
@@ -181,7 +196,7 @@ function createTokenProvider(config: ProtectionConfig, env: Environment) {
   }
 
   function show(visible: boolean): void {
-    if (container) container.style.display = visible ? 'block' : 'none'
+    if (container) container.style.display = visible ? (widgetForm ? 'flex' : 'block') : 'none'
   }
 
   function reset(): void {
@@ -214,12 +229,29 @@ function createTokenProvider(config: ProtectionConfig, env: Environment) {
     }
   }
 
-  function ensureWidget(turnstile: TurnstileApi): string | null {
-    if (widgetId !== null) return widgetId
+  function ensureWidget(turnstile: TurnstileApi, form: Element | null): string | null {
+    if (widgetId !== null && widgetForm === form) return widgetId
+    if (widgetId !== null) {
+      // Another form is sent: the widget moves under it. An iframe cannot be moved without
+      // reloading, so the old widget is removed and a new one rendered.
+      try {
+        turnstile.remove?.(widgetId)
+      } catch {
+        // Nothing left to remove.
+      }
+      container?.remove()
+      widgetId = null
+    }
     container = env.document.createElement('div')
     container.setAttribute('data-notifuse-subscribe-protection', '')
-    container.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483647;display:none'
-    env.document.body.appendChild(container)
+    widgetForm = form
+    if (form) {
+      container.style.cssText = `display:none;justify-content:${alignment(form)};margin-top:12px`
+      form.insertAdjacentElement('afterend', container)
+    } else {
+      container.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483647;display:none'
+      env.document.body.appendChild(container)
+    }
     widgetId =
       turnstile.render(container, {
         sitekey: config.siteKey,
@@ -257,7 +289,7 @@ function createTokenProvider(config: ProtectionConfig, env: Environment) {
         }
         try {
           api = turnstile
-          const widget = ensureWidget(turnstile)
+          const widget = ensureWidget(turnstile, targetForm())
           if (widget === null) {
             close(id, '')
             return
@@ -295,7 +327,15 @@ export function install(env: Environment, config: ProtectionConfig | null): void
     return
   }
 
-  const provider = createTokenProvider(config, env)
+  // The form being sent: the one holding the focus, or else the last one the visitor used (a
+  // click on a button does not focus it in every browser, and a page may blur its form).
+  let lastForm: Element | null = null
+  const targetForm = (): Element | null => {
+    const active = env.document.activeElement?.closest('form') ?? null
+    if (active) return active
+    return lastForm?.isConnected ? lastForm : null
+  }
+  const provider = createTokenProvider(config, env, targetForm)
   const originalFetch = env.window.fetch
   // Called with the window as its receiver, which the browser's fetch requires.
   const send = (input: RequestInfo | URL, init?: RequestInit) => originalFetch.call(env.window, input, init)
@@ -307,13 +347,16 @@ export function install(env: Environment, config: ProtectionConfig | null): void
     )
   }) as typeof fetch
 
-  const onFocus = (event: Event) => {
-    if (event.target instanceof Element && event.target.closest('form')) {
-      env.document.removeEventListener('focusin', onFocus)
+  let preloaded = false
+  env.document.addEventListener('focusin', (event: Event) => {
+    const form = event.target instanceof Element ? event.target.closest('form') : null
+    if (!form) return
+    lastForm = form
+    if (!preloaded) {
+      preloaded = true
       provider.preload()
     }
-  }
-  env.document.addEventListener('focusin', onFocus)
+  })
 
   env.window.NotifuseSubscribeProtection = { getToken: provider.getToken }
 }
