@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixes
 
+- The Notifuse icon on an iPhone or Android home screen now has a white background and a margin around the logo, where iOS showed it on black with its edges cut off. The browser tab icon sits on a white tile, readable on a dark tab bar. Where the console is already on a home screen, remove it and add it again to get the new icon.
 - The system settings now show the value of the `TELEMETRY` and `CHECK_FOR_UPDATES` environment variables and lock their switches, as they do for the other settings set by the environment. They showed the stored value, so **Check for Updates** could look on while the instance ran with it off.
 
 ## [45.1] - 2026-12-07
