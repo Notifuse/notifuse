@@ -222,7 +222,8 @@ func TestMCPWorkspaceURLConnectsEachWorkspaceSeparately(t *testing.T) {
 		onInstance := &mcpClient{t: t, url: base, token: tokenBoth}
 		assert.ElementsMatch(t, []string{workspaceA.ID, workspaceB.ID}, workspaceIDs(t, onInstance.call("list_workspaces", `{}`)), "on /mcp the key sees both")
 
-		// On B's URL too: the key was created in A, which the database lists first.
+		// On B's URL too: whichever membership the database lists first, one of
+		// the two connections (B here, A below) is on the other workspace.
 		onB := &mcpClient{t: t, url: base, token: c.connectResource(urlB, tokenBoth, "both-b").AccessToken, path: pathB}
 		assert.Equal(t, []string{workspaceB.ID}, workspaceIDs(t, onB.call("list_workspaces", `{}`)), "the grant is B's, not the key's first workspace")
 		var grantWorkspace string

@@ -308,11 +308,12 @@ describe('MCP settings: connecting an assistant', () => {
       within(block('connect')).getByText(/claude mcp add --transport http notifuse-ws1 https:\/\/notifuse\.acme\.io\/mcp\/ws1 /)
     ).toBeInTheDocument()
     expect(within(block('connect')).queryByText(/instead/)).not.toBeInTheDocument()
+    expect(steps()).toContain('check that notifuse-ws1 is connected')
 
     fireEvent.click(screen.getByRole('tab', { name: 'Cursor' }))
     expect(steps()).toContain('.cursor/mcp.json')
     expect(within(block('connect')).getByText(/"mcpServers"/)).toBeInTheDocument()
-    // One server per workspace: a second workspace adds its own entry.
+    // The server is named after the workspace.
     expect(within(block('connect')).getByText(/"notifuse-ws1"/)).toBeInTheDocument()
     expect(steps()).toContain('check that notifuse-ws1 is listed under MCP')
   })

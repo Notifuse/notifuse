@@ -19,7 +19,8 @@ import (
 // middleware applies the mcp limit (server.go).
 //
 //  2. for a tool that is not a read, a new audit row, with the actor from the
-//     MCPCaller and the key's own workspace until a call names another;
+//     MCPCaller and the key's own workspace until a call names another (the
+//     URL's workspace for a workspace MCP URL, where no call can name another);
 //  3. argument validation against the tool's schema;
 //  4. for every tool but list_workspaces, AuthenticateUserForWorkspace on the
 //     workspace_id, which applies the MCP reachability rule;
@@ -141,8 +142,9 @@ func precheck(tool *Tool, args map[string]any, user *domain.User, membership *do
 }
 
 // newAuditRecord opens the row of a tool that is not a read. The workspace is
-// the key's own until AuthenticateUserForWorkspace names the one called, so
-// a call refused before that is still recorded where the key's owner looks.
+// the URL's for a workspace MCP URL; otherwise the key's own until
+// AuthenticateUserForWorkspace names the one called. Either way, a call
+// refused before that is still recorded where the key's owner looks.
 func (s *Server) newAuditRecord(ctx context.Context, call *Call) *domain.AuditRecord {
 	meta := RequestMetaFromContext(ctx)
 	record := domain.NewAuditRecord(meta.IP, meta.UserAgent, meta.RequestID)
