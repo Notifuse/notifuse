@@ -822,6 +822,9 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 		schema.WebhookCustomEventsTriggerFunction(),
 		`DROP TRIGGER IF EXISTS webhook_custom_events ON custom_events`,
 		`CREATE TRIGGER webhook_custom_events AFTER INSERT OR UPDATE ON custom_events FOR EACH ROW EXECUTE FUNCTION webhook_custom_events_trigger()`,
+		// Trigger 6: templates table - template.created, template.updated, template.deleted
+		schema.WebhookTemplatesTriggerFunction(),
+		schema.WebhookTemplatesTrigger,
 		// Automation enrolment functions, shared with the v44 migration so an upgraded
 		// workspace and a fresh one enrol identically: the five-argument one the generated
 		// triggers call, then the four-argument relay to it.

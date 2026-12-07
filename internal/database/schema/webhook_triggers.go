@@ -1,6 +1,6 @@
 package schema
 
-// The five outbound webhook trigger functions live here, rather than inline in
+// The outbound webhook trigger functions live here, rather than inline in
 // the workspace initializer, because two independent paths install them: the
 // new-workspace path (internal/database/init.go) and the migration that
 // reinstalls them on every existing workspace. A body that drifts between those
@@ -24,6 +24,10 @@ package schema
 // inside a migration would block every customer write until the migration
 // transaction commits. An already-attached trigger picks up the new body on its
 // next invocation without being touched.
+//
+// The one trigger a migration attaches is webhook_templates (WebhookTemplatesTrigger,
+// v46), because it did not exist before: it goes on templates, whose writes are
+// rare and made by people, never by a send, which only reads them.
 func WebhookTriggerFunctions() []string {
 	return []string{
 		WebhookContactsTriggerFunction(),
@@ -31,6 +35,7 @@ func WebhookTriggerFunctions() []string {
 		WebhookContactSegmentsTriggerFunction(),
 		WebhookMessageHistoryTriggerFunction(),
 		WebhookCustomEventsTriggerFunction(),
+		WebhookTemplatesTriggerFunction(),
 	}
 }
 
@@ -521,6 +526,74 @@ func WebhookCustomEventsTriggerFunction() string {
 					INSERT INTO webhook_deliveries (id, subscription_id, event_type, payload, status, attempts, max_attempts, next_attempt_at)
 					VALUES (gen_random_uuid()::text, sub.id, event_kind, payload, 'pending', 0, 10, NOW());
 				END IF;
+			END LOOP;
+			RETURN NEW;
+		END;
+		$$ LANGUAGE plpgsql`
+}
+
+// WebhookTemplatesTrigger attaches webhook_templates_trigger to templates, for
+// the workspace initializer and the v46 migration alike.
+//
+// CREATE OR REPLACE TRIGGER rather than DROP TRIGGER IF EXISTS and CREATE
+// TRIGGER: it takes a SHARE ROW EXCLUSIVE lock on templates, also when it
+// replaces the trigger, which holds back template writes and no read. Dropping
+// an existing trigger takes ACCESS EXCLUSIVE, so a second run of the migration
+// would hold back every send reading its template until the migration commits.
+//
+// UPDATE OF deleted_at: templates are versioned by appending rows, so the only
+// UPDATE that is an event is the soft delete.
+const WebhookTemplatesTrigger = "CREATE OR REPLACE TRIGGER webhook_templates AFTER INSERT OR UPDATE OF deleted_at ON templates FOR EACH ROW EXECUTE FUNCTION webhook_templates_trigger()"
+
+// WebhookTemplatesTriggerFunction returns the trigger function that fans
+// templates rows out as template.created, template.updated and template.deleted.
+//
+// A template is a set of versions, one row each, that only ever grows:
+// templates.create inserts the first one, every save inserts the next one, and a
+// deletion stamps deleted_at on all of them in one UPDATE. So an INSERT is a
+// creation when no other version of the id exists and a new version otherwise,
+// and a deletion is reported by the latest version only, once per template. The
+// latest-version guard counts deleted versions too: when it runs, the UPDATE has
+// already stamped every one of them.
+//
+// The payload is the whole row under "template", like contacts and custom
+// events: one key per column, unset ones present and null.
+func WebhookTemplatesTriggerFunction() string {
+	return `CREATE OR REPLACE FUNCTION webhook_templates_trigger()
+		RETURNS TRIGGER AS $$
+		DECLARE
+			sub RECORD;
+			event_kind VARCHAR(50);
+			payload JSONB;
+		BEGIN
+			IF TG_OP = 'INSERT' THEN
+				IF EXISTS (SELECT 1 FROM templates WHERE id = NEW.id AND version <> NEW.version) THEN
+					event_kind := 'template.updated';
+				ELSE
+					event_kind := 'template.created';
+				END IF;
+			ELSIF TG_OP = 'UPDATE' THEN
+				IF NOT (OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL) THEN
+					RETURN NEW;
+				END IF;
+				-- One event per template: the older versions of a deletion return here.
+				IF EXISTS (SELECT 1 FROM templates WHERE id = NEW.id AND version > NEW.version) THEN
+					RETURN NEW;
+				END IF;
+				event_kind := 'template.deleted';
+			ELSE
+				RETURN COALESCE(NEW, OLD);
+			END IF;
+
+			payload := jsonb_build_object('template', to_jsonb(NEW));
+
+			-- Insert webhook deliveries for matching subscriptions
+			FOR sub IN
+				SELECT id FROM webhook_subscriptions
+				WHERE enabled = true AND event_kind = ANY(ARRAY(SELECT jsonb_array_elements_text(settings->'event_types')))
+			LOOP
+				INSERT INTO webhook_deliveries (id, subscription_id, event_type, payload, status, attempts, max_attempts, next_attempt_at)
+				VALUES (gen_random_uuid()::text, sub.id, event_kind, payload, 'pending', 0, 10, NOW());
 			END LOOP;
 			RETURN NEW;
 		END;
