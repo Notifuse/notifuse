@@ -144,13 +144,22 @@ function ContactList({ workspaceId, permissions }: { workspaceId: string; permis
   }
   const openContact = (email: string) => void navigate({ search: (previous) => ({ ...previous, contact: email }) })
 
-  const viewText = listId
-    ? t`List: ${listsQuery.data?.lists?.find((list) => list.id === listId)?.name ?? listId}`
+  const view = listId
+    ? { label: t`List`, name: listsQuery.data?.lists?.find((list) => list.id === listId)?.name ?? listId }
     : segmentId
-      ? t`Segment: ${segmentsQuery.data?.segments?.find((segment) => segment.id === segmentId)?.name ?? segmentId}`
+      ? {
+          label: t`Segment`,
+          name: segmentsQuery.data?.segments?.find((segment) => segment.id === segmentId)?.name ?? segmentId
+        }
       : undefined
-  const viewChip = viewText ? (
-    <MobileFilterChip groupLabel={t`View`} text={viewText} clearLabel={t`Show all contacts`} onClear={showAll} />
+  const viewChip = view ? (
+    <MobileFilterChip
+      groupLabel={t`View`}
+      label={view.label}
+      text={view.name}
+      clearLabel={t`Show all contacts`}
+      onClear={showAll}
+    />
   ) : null
 
   const rows = table.data?.contacts ?? []
@@ -171,7 +180,7 @@ function ContactList({ workspaceId, permissions }: { workspaceId: string; permis
       if (filtered) {
         return <MobileStateCard title={t`No contacts match`} action={{ label: t`Clear filters`, onClick: clearFilters }} />
       }
-      if (viewText) {
+      if (view) {
         return (
           <MobileStateCard title={t`No contacts in this view`} action={{ label: t`Show all contacts`, onClick: showAll }} />
         )

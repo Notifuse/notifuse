@@ -244,7 +244,8 @@ describe('MobileContactsPage, views and filters', () => {
     renderPage()
     expect(lastTableSearch()).toMatchObject({ list_id: 'l1' })
     const chip = screen.getByRole('group', { name: 'View' })
-    expect(chip).toHaveTextContent('List: Loyal customers')
+    expect(within(chip).getByText('List')).toBeInTheDocument()
+    expect(within(chip).getByText('Loyal customers')).toBeInTheDocument()
     fireEvent.click(within(chip).getByRole('button', { name: 'Show all contacts' }))
     expect(url.get()).toMatchObject({ list_id: undefined, contact_list_status: undefined })
   })
@@ -253,7 +254,9 @@ describe('MobileContactsPage, views and filters', () => {
     url.set({ segment_id: 's1' })
     renderPage()
     expect(lastTableSearch()).toMatchObject({ segment_id: 's1' })
-    expect(screen.getByRole('group', { name: 'View' })).toHaveTextContent('Segment: Big spenders')
+    const chip = screen.getByRole('group', { name: 'View' })
+    expect(within(chip).getByText('Segment')).toBeInTheDocument()
+    expect(within(chip).getByText('Big spenders')).toBeInTheDocument()
   })
 
   it('falls back to every contact when a list or segment is not readable', () => {
@@ -339,11 +342,11 @@ describe('MobileContactsPage, states', () => {
     state.nullLookups = true
     url.set({ list_id: 'l1' })
     const { unmount } = renderPage()
-    expect(screen.getByRole('group', { name: 'View' })).toHaveTextContent('List: l1')
+    expect(within(screen.getByRole('group', { name: 'View' })).getByText('l1')).toBeInTheDocument()
     unmount()
     url.set({ segment_id: 's1' })
     renderPage()
-    expect(screen.getByRole('group', { name: 'View' })).toHaveTextContent('Segment: s1')
+    expect(within(screen.getByRole('group', { name: 'View' })).getByText('s1')).toBeInTheDocument()
   })
 
   it('reads nothing without contacts.read and says so', async () => {

@@ -29,6 +29,7 @@ import {
   MobileFilterChip,
   MobilePermissionsLoading,
   MobileSearch,
+  MobileSelect,
   MobileSkeletonList,
   MobileStateCard,
   MobileTitle,
@@ -240,19 +241,12 @@ function MessageList({ workspace, permissions }: { workspace: Workspace; permiss
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
         <MobileTitle>{t`Logs`}</MobileTitle>
-        <select
-          data-unreset
-          aria-label={t`Period`}
+        <MobileSelect<LivePeriod>
+          label={t`Period`}
           value={period}
-          onChange={(event) => update({ period: event.target.value as LivePeriod, from: undefined, to: undefined })}
-          className={`min-h-9 cursor-pointer rounded-full border border-line bg-surface px-3 text-touch text-ink-2 ${FOCUS_RING}`}
-        >
-          {periods.map((value) => (
-            <option key={value} value={value}>
-              {periodLabels[value]}
-            </option>
-          ))}
-        </select>
+          options={periods.map((value) => ({ value, label: periodLabels[value] }))}
+          onChange={(value) => update({ period: value, from: undefined, to: undefined })}
+        />
       </div>
       <div className="flex flex-col gap-1">
         <MobileSearch label={t`Search a recipient`} value={recipient} onChange={setRecipient} onEnter={flushRecipient} />

@@ -1,12 +1,71 @@
 import type { ReactNode } from 'react'
-import { ChevronLeft, Search, X } from 'lucide-react'
+import { ChevronDown, ChevronLeft, Search, X } from 'lucide-react'
 
 // The pieces the mobile pages repeat: the back link, the search box, a state card, a chip row, a
 // skeleton list. Each mobile page writes its own text; these only carry the look.
+//
+// The controls stay native buttons and selects, sized for a finger, and take the desktop's look: the
+// light primary track of antd's Segmented (CountTabs), the filled grey of the web analytics period
+// button, the white box of the logs FilterChip.
 
 export const FOCUS_RING = 'focus-visible:ring-2 focus-visible:ring-primary-500/18 focus-visible:outline-none'
 export const CARD = 'flex flex-col gap-2 rounded-lg border border-line bg-surface px-3.5 py-3'
 export const SECONDARY_BUTTON = `min-h-11 cursor-pointer rounded-md border border-line bg-surface px-4 text-base font-medium text-ink disabled:opacity-60 ${FOCUS_RING}`
+
+/** The desktop Segmented's track: light primary, the pressed item raised on a white chip. */
+export const SEGMENT_TRACK = 'inline-flex rounded-md bg-primary-100 p-0.5'
+
+const SEGMENT_ITEM = `inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-sm border-0 px-3 text-base font-medium whitespace-nowrap ${FOCUS_RING}`
+
+/** An item of the track, by whether it is pressed. */
+export const SEGMENT_ITEM_CLASS = {
+  pressed: `${SEGMENT_ITEM} bg-surface text-ink shadow-card`,
+  idle: `${SEGMENT_ITEM} bg-transparent text-ink-2`
+} as const
+
+export interface MobileSelectOption<T extends string> {
+  value: T
+  label: string
+}
+
+/**
+ * A native select (the phone opens its own picker) drawn as the desktop's filled grey button, written
+ * at 16px: iOS zooms into a field written smaller.
+ */
+export function MobileSelect<T extends string>({
+  label,
+  value,
+  options,
+  onChange
+}: {
+  label: string
+  value: T
+  options: MobileSelectOption<T>[]
+  onChange: (value: T) => void
+}) {
+  return (
+    <span className="relative inline-flex min-w-0">
+      <select
+        data-unreset
+        aria-label={label}
+        value={value}
+        onChange={(event) => onChange(event.target.value as T)}
+        className={`min-h-10 min-w-0 cursor-pointer appearance-none rounded-md border-0 bg-ink/5 py-0 pr-9 pl-3 text-touch font-medium text-ink ${FOCUS_RING}`}
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      <ChevronDown
+        size={16}
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-ink-3"
+      />
+    </span>
+  )
+}
 
 export function MobileTitle({ children }: { children: ReactNode }) {
   return (
@@ -97,7 +156,10 @@ export interface ChipOption<T extends string> {
   count?: string
 }
 
-/** A row of chips, one pressed; it bleeds into the right gutter so a chip cut by the edge says it scrolls. */
+/**
+ * A row of filters, one pressed, on the desktop Segmented's track. The row bleeds into the right
+ * gutter, so an item cut by the edge says it scrolls.
+ */
 export function MobileChips<T extends string>({
   label,
   options,
@@ -111,55 +173,64 @@ export function MobileChips<T extends string>({
   onChange: (value: T) => void
 }) {
   return (
-    <div role="group" aria-label={label} className="-mr-4 flex gap-1.5 overflow-x-auto pr-4">
-      {options.map((option) => {
-        const pressed = option.value === value
-        return (
-          <button
-            data-unreset
-            key={option.value}
-            type="button"
-            aria-pressed={pressed}
-            onClick={() => onChange(option.value)}
-            className={`min-h-9 shrink-0 cursor-pointer rounded-full border px-3 text-sm font-medium whitespace-nowrap ${FOCUS_RING} ${
-              pressed ? 'border-primary-300 bg-primary-100 text-primary-600' : 'border-line bg-surface text-ink-2'
-            }`}
-          >
-            {option.label}
-            {option.count !== undefined ? <span className="ml-1 tabular-nums opacity-70">{option.count}</span> : null}
-          </button>
-        )
-      })}
+    <div className="-mr-4 overflow-x-auto pr-4">
+      <div role="group" aria-label={label} className={SEGMENT_TRACK}>
+        {options.map((option) => {
+          const pressed = option.value === value
+          return (
+            <button
+              data-unreset
+              key={option.value}
+              type="button"
+              aria-pressed={pressed}
+              onClick={() => onChange(option.value)}
+              className={SEGMENT_ITEM_CLASS[pressed ? 'pressed' : 'idle']}
+            >
+              {option.label}
+              {option.count !== undefined ? (
+                <span className={`font-normal tabular-nums ${pressed ? 'text-ink-2' : 'text-ink-3'}`}>{option.count}</span>
+              ) : null}
+            </button>
+          )
+        })}
+      </div>
     </div>
   )
 }
 
-/** A filter that came with the link, shown as a pressed chip with a control that removes it. */
+/**
+ * A filter that came with the link, drawn as the desktop's filter chip (a grey label, then the value)
+ * with a control beside it that removes it.
+ */
 export function MobileFilterChip({
   groupLabel,
+  label,
   text,
   clearLabel,
   onClear
 }: {
   groupLabel: string
+  /** What the filter is on ("List"), written in grey before its value. */
+  label?: string
   text: string
   clearLabel: string
   onClear: () => void
 }) {
   return (
-    <div role="group" aria-label={groupLabel} className="flex">
-      <span className="flex min-h-9 max-w-full items-center gap-1 rounded-full border border-primary-300 bg-primary-100 pl-3 text-sm font-medium text-primary-600">
-        <span className="min-w-0 truncate">{text}</span>
-        <button
-          data-unreset
-          type="button"
-          aria-label={clearLabel}
-          onClick={onClear}
-          className={`grid size-9 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-transparent text-primary-600 ${FOCUS_RING}`}
-        >
-          <X size={16} aria-hidden="true" />
-        </button>
+    <div role="group" aria-label={groupLabel} className="flex min-w-0 items-center gap-0.5">
+      <span className="flex min-h-9 min-w-0 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-base">
+        {label ? <span className="shrink-0 text-ink-3">{label}</span> : null}
+        <span className="min-w-0 truncate text-ink">{text}</span>
       </span>
+      <button
+        data-unreset
+        type="button"
+        aria-label={clearLabel}
+        onClick={onClear}
+        className={`grid size-9 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-ink-4 ${FOCUS_RING}`}
+      >
+        <X size={16} aria-hidden="true" />
+      </button>
     </div>
   )
 }

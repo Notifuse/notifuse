@@ -18,6 +18,7 @@ import type { Workspace } from '../../services/api/types'
 import { useConsoleMode } from '../consoleMode'
 import { MobileDesktopOnly } from '../MobileDesktopOnly'
 import { MobileBroadcastDetail } from '../broadcasts/MobileBroadcastDetail'
+import { MobileChips } from '../ui'
 
 type StatusGroup = 'all' | keyof typeof BROADCAST_STATUS_GROUPS
 
@@ -198,31 +199,18 @@ function BroadcastList({ workspace, canReadHistory }: { workspace: Workspace; ca
           className="min-w-0 flex-1 border-0 bg-transparent text-touch text-ink outline-none"
         />
       </label>
-      {/* Bleeds into the right gutter so a chip cut by the edge says the row scrolls. */}
-      <div role="group" aria-label={t`Status`} className="-mr-4 flex gap-1.5 overflow-x-auto pr-4">
-        {filters.map((filter) => {
-          const pressed = filter.value === statusGroup
-          return (
-            <button
-              data-unreset
-              key={filter.value}
-              type="button"
-              aria-pressed={pressed}
-              onClick={() =>
-                void navigate({
-                  search: (previous) => ({ ...previous, status: filter.value === 'all' ? undefined : filter.value })
-                })
-              }
-              className={`min-h-9 shrink-0 cursor-pointer rounded-full border px-3 text-sm font-medium whitespace-nowrap ${FOCUS_RING} ${
-                pressed ? 'border-primary-300 bg-primary-100 text-primary-600' : 'border-line bg-surface text-ink-2'
-              }`}
-            >
-              {filter.label}
-              {filter.count !== undefined ? <span className="ml-1 tabular-nums opacity-70">{int(filter.count)}</span> : null}
-            </button>
-          )
-        })}
-      </div>
+      <MobileChips
+        label={t`Status`}
+        options={filters.map((filter) => ({
+          value: filter.value,
+          label: filter.label,
+          count: filter.count !== undefined ? int(filter.count) : undefined
+        }))}
+        value={statusGroup}
+        onChange={(value) =>
+          void navigate({ search: (previous) => ({ ...previous, status: value === 'all' ? undefined : value }) })
+        }
+      />
 
       {list.isLoading ? (
         <ul data-unreset data-testid="mobile-broadcasts-loading" aria-busy="true" className="m-0 flex list-none flex-col gap-2 p-0">

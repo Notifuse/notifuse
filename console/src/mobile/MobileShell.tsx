@@ -29,6 +29,7 @@ import { LANGUAGES, changeLanguage } from '../i18n/languages'
 import type { Locale } from '../i18n'
 import { currentNavKey, mobileNav, type MobileMoreKey, type MobileNavKey } from './mobileNav'
 import { MobileSheet, MobileSheetHeader } from './MobileSheet'
+import { MobileSelect } from './ui'
 
 /** The bottom bar's height above the safe area, which the page leaves free at its end. */
 const BOTTOM_BAR_HEIGHT = '64px'
@@ -340,23 +341,18 @@ export function MobileShell({
               <X size={20} aria-hidden="true" />
             </button>
           </div>
-          <label className="flex min-h-14 items-center gap-3 px-2">
+          <div className="flex min-h-14 items-center gap-3 px-2">
             <Languages size={20} aria-hidden="true" className="text-ink-2" />
-            <span className="flex-1 text-subtitle font-medium text-ink">{t`Language`}</span>
-            <select
-              data-unreset
+            <span aria-hidden="true" className="flex-1 text-subtitle font-medium text-ink">
+              {t`Language`}
+            </span>
+            <MobileSelect<Locale>
+              label={t`Language`}
               value={locale}
-              onChange={(event) => changeLanguage(setLocale, event.target.value as Locale)}
-              // text-touch (16px): iOS zooms into a field written smaller.
-              className="min-h-10 rounded-md border border-line bg-surface px-2 text-touch text-ink"
-            >
-              {LANGUAGES.map((language) => (
-                <option key={language.locale} value={language.locale}>
-                  {language.name}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={LANGUAGES.map((language) => ({ value: language.locale, label: language.name }))}
+              onChange={(value) => changeLanguage(setLocale, value)}
+            />
+          </div>
           <button
             data-unreset
             type="button"

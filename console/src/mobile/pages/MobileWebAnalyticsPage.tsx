@@ -18,7 +18,7 @@ import { MobileDesktopOnly } from '../MobileDesktopOnly'
 import { MobileInstallGate } from '../webAnalytics/MobileInstallGate'
 import { TopTable } from '../webAnalytics/TopTable'
 import { liveRange, useLiveCount } from '../webAnalytics/live'
-import { FOCUS_RING, MobileFilterChip, MobilePermissionsLoading, MobileStateCard, MobileTitle } from '../ui'
+import { FOCUS_RING, MobileFilterChip, MobilePermissionsLoading, MobileSelect, MobileStateCard, MobileTitle } from '../ui'
 
 const ROUTE = '/console/workspace/$workspaceId/web-analytics/$tab'
 const LIVE_REFRESH_MS = 15_000
@@ -74,19 +74,12 @@ function Dashboard({ onFullConsole }: { onFullConsole: () => void }) {
       <MobileTitle>{t`Web Analytics`}</MobileTitle>
       <MobileInstallGate onFullConsole={onFullConsole}>
         <div className="flex items-center justify-between gap-2">
-          <select
-            data-unreset
-            aria-label={t`Period`}
+          <MobileSelect<DatePreset>
+            label={t`Period`}
             value={context.period}
-            onChange={(event) => context.setPeriod(event.target.value as DatePreset)}
-            className={`min-h-9 min-w-0 cursor-pointer rounded-full border border-line bg-surface px-3 text-touch text-ink-2 ${FOCUS_RING}`}
-          >
-            {presets.map((preset) => (
-              <option key={preset} value={preset}>
-                {periodLabels[preset]}
-              </option>
-            ))}
-          </select>
+            options={presets.map((preset) => ({ value: preset, label: periodLabels[preset] }))}
+            onChange={context.setPeriod}
+          />
           <Link
             to="/console/workspace/$workspaceId/web-analytics/live"
             params={{ workspaceId: context.workspaceId }}

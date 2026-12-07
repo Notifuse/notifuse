@@ -1,3 +1,5 @@
+import { SEGMENT_ITEM_CLASS, SEGMENT_TRACK } from './ui'
+
 export interface MobileSegmentedOption<T extends string> {
   value: T
   label: string
@@ -11,10 +13,10 @@ export interface MobileSegmentedProps<T extends string> {
   onChange: (value: T) => void
 }
 
-/** A row of toggle buttons sized for a finger, the pressed one raised on a white chip. */
+/** A row of toggle buttons sized for a finger, on the desktop Segmented's track. */
 export function MobileSegmented<T extends string>({ label, value, options, onChange }: MobileSegmentedProps<T>) {
   return (
-    <div role="group" aria-label={label} className="flex shrink-0 rounded-lg bg-fill p-0.5">
+    <div role="group" aria-label={label} className={`shrink-0 ${SEGMENT_TRACK}`}>
       {options.map((option) => {
         const pressed = option.value === value
         return (
@@ -24,9 +26,7 @@ export function MobileSegmented<T extends string>({ label, value, options, onCha
             type="button"
             aria-pressed={pressed}
             onClick={() => onChange(option.value)}
-            className={`min-h-9 cursor-pointer rounded-md border-0 px-3 text-base focus-visible:ring-2 focus-visible:ring-primary-500/18 focus-visible:outline-none ${
-              pressed ? 'bg-surface font-semibold text-ink shadow-card' : 'bg-transparent font-medium text-ink-2'
-            }`}
+            className={SEGMENT_ITEM_CLASS[pressed ? 'pressed' : 'idle']}
           >
             {option.label}
           </button>
