@@ -22,7 +22,8 @@ All notable changes to this project will be documented in this file.
 
 - The SMTP bridge moves to `go-smtp` 0.25.1, which restores its line length limit after each chunk of a `BDAT` transfer, so a signed-in client can no longer exhaust the server's memory.
 - The server is now built with Go 1.26.11 and `golang.org/x/net` 0.62.0, which fix a crash in its HTTP/1 server and slow HTML parsing on crafted input. Building from source now requires Go 1.26.11 or later; if a Docker build stops with “go.mod requires go >= 1.26.11”, run it again with `--pull` (for example `docker compose build --pull`).
-- The build tooling of the console, the notification center and the web analytics SDK moves to `minimatch` 11.0.10, `cross-spawn` 7.1.2, `ws` 8.23.1 and `terser` 5.51.4, clearing the open Dependabot and `npm audit` advisories. None of them runs in the shipped app.
+- The console moves to `dompurify` 3.5.1, which closes two `SAFE_FOR_TEMPLATES` bypasses on reparsed HTML.
+- The build tooling of the console, the notification center and the web analytics SDK moves to `minimatch` 11.0.10, `cross-spawn` 7.1.2, `ws` 8.23.1, `terser` 5.51.4 and `@rollup/plugin-commonjs` 29.1.0 (dropping `glob`), clearing the open Dependabot and `npm audit` advisories. None of them runs in the shipped app.
 
 ## [45.0] - 2026-11-27
 
