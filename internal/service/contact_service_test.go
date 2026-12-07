@@ -472,6 +472,20 @@ func TestContactService_UpsertContact(t *testing.T) {
 		assert.Contains(t, result.Error, "repo error")
 	})
 
+	t.Run("external_id held by another contact travels typed on Err", func(t *testing.T) {
+		taken := &domain.ErrContactExternalIDTaken{ExternalID: "user-42"}
+		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, userWorkspace, nil)
+		mockRepo.EXPECT().UpsertContact(ctx, workspaceID, contact).Return(false, taken)
+		mockLogger.EXPECT().WithField("email", contact.Email).Return(mockLogger)
+		mockLogger.EXPECT().Error(gomock.Any())
+
+		result := service.UpsertContact(ctx, workspaceID, contact)
+		assert.Equal(t, domain.UpsertContactOperationError, result.Action)
+		assert.Equal(t, taken.Error(), result.Error)
+		var got *domain.ErrContactExternalIDTaken
+		require.ErrorAs(t, result.Err, &got)
+	})
+
 	t.Run("validation error", func(t *testing.T) {
 		invalidContact := &domain.Contact{
 			Email: "", // Empty email should fail validation

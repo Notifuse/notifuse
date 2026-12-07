@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -614,6 +615,11 @@ func (s *ContactService) UpsertContact(ctx context.Context, workspaceID string, 
 	if err != nil {
 		operation.Action = domain.UpsertContactOperationError
 		operation.Error = err.Error()
+		// A conflict on external_id travels typed, so the handler can answer 409.
+		var taken *domain.ErrContactExternalIDTaken
+		if errors.As(err, &taken) {
+			operation.Err = err
+		}
 		s.logger.WithField("email", contact.Email).Error(fmt.Sprintf("Failed to upsert contact: %v", err))
 		return operation
 	}

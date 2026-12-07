@@ -1082,6 +1082,16 @@ func trimUnicodeSpace(s string) string {
 	return strings.TrimFunc(s, unicode.IsSpace)
 }
 
+// ErrContactExternalIDTaken is returned by a write that would give a contact an external_id
+// another contact already holds. external_id is unique among contacts since 46.0.
+type ErrContactExternalIDTaken struct {
+	ExternalID string
+}
+
+func (e *ErrContactExternalIDTaken) Error() string {
+	return fmt.Sprintf("external_id %q already belongs to another contact", e.ExternalID)
+}
+
 // NormalizeEmail normalizes an email address by trimming whitespace and converting to lowercase.
 // This ensures consistent storage and lookups regardless of input case.
 func NormalizeEmail(email string) string {

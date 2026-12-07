@@ -229,6 +229,13 @@ func writeServiceError(w http.ResponseWriter, err error, fallback string) bool {
 		WriteJSONError(w, "Webhook subscription not found", http.StatusNotFound)
 		return true
 	}
+	// external_id is unique among contacts: a write bringing one another contact holds is a
+	// conflict the caller resolves, not a fault of the request's shape.
+	var externalIDTaken *domain.ErrContactExternalIDTaken
+	if errors.As(err, &externalIDTaken) {
+		WriteJSONError(w, externalIDTaken.Error(), http.StatusConflict)
+		return true
+	}
 	var listNotFound *domain.ErrListNotFound
 	if errors.As(err, &listNotFound) {
 		WriteJSONError(w, listNotFound.Error(), http.StatusNotFound)

@@ -14,6 +14,7 @@ import (
 	"encoding/base64"
 
 	sq "github.com/Masterminds/squirrel"
+	"github.com/Notifuse/notifuse/internal/database/schema"
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/lib/pq"
 )
@@ -86,7 +87,7 @@ func contactInsertArgs(contact *domain.Contact, now time.Time) []interface{} {
 
 	return []interface{}{
 		contact.Email,
-		contactToNullString(contact.ExternalID),
+		contactExternalIDArg(contact.ExternalID),
 		contactToNullString(contact.Timezone),
 		contactToNullString(contact.Language),
 		contactToNullString(contact.FirstName),
@@ -632,15 +633,43 @@ func (r *contactRepository) DeleteContact(ctx context.Context, workspaceID strin
 //
 // The lookup locks the existing row FOR UPDATE, but a new address has no row to lock: two
 // calls that create the same contact at the same time both find nothing and both insert, and
-// the second insert fails on contacts_pkey once the first commits. That call then runs again
+// the second insert fails on contacts_email_key once the first commits. That call then runs again
 // and finds the row, so it updates the contact the first one created instead of failing.
 func (r *contactRepository) UpsertContact(ctx context.Context, workspaceID string, contact *domain.Contact) (isNew bool, err error) {
 	isNew, err = r.upsertContactOnce(ctx, workspaceID, contact)
-	var pqErr *pq.Error
-	if err != nil && errors.As(err, &pqErr) && pqErr.Code == "23505" && pqErr.Constraint == "contacts_pkey" {
-		return r.upsertContactOnce(ctx, workspaceID, contact)
+	if contactUniqueViolation(err) == contactConflictEmail {
+		isNew, err = r.upsertContactOnce(ctx, workspaceID, contact)
+	}
+	if contactUniqueViolation(err) == contactConflictExternalID {
+		return false, &domain.ErrContactExternalIDTaken{ExternalID: contactExternalIDArg(contact.ExternalID).String}
 	}
 	return isNew, err
+}
+
+// contactConflict is the unique constraint of contacts a write ran into.
+type contactConflict int
+
+const (
+	contactConflictNone contactConflict = iota
+	// contactConflictEmail: another write created the same address first.
+	contactConflictEmail
+	// contactConflictExternalID: another contact holds the external_id.
+	contactConflictExternalID
+)
+
+// contactUniqueViolation tells which unique constraint of contacts err violates, if any.
+func contactUniqueViolation(err error) contactConflict {
+	var pqErr *pq.Error
+	if err == nil || !errors.As(err, &pqErr) || pqErr.Code != "23505" {
+		return contactConflictNone
+	}
+	switch pqErr.Constraint {
+	case schema.ContactsEmailKeyName:
+		return contactConflictEmail
+	case schema.ContactsExternalIDKeyName:
+		return contactConflictExternalID
+	}
+	return contactConflictNone
 }
 
 func (r *contactRepository) upsertContactOnce(ctx context.Context, workspaceID string, contact *domain.Contact) (isNew bool, err error) {
@@ -698,13 +727,7 @@ func (r *contactRepository) upsertContactOnce(ctx context.Context, workspaceID s
 		var customJSON1SQL, customJSON2SQL, customJSON3SQL, customJSON4SQL, customJSON5SQL sql.NullString
 
 		// String fields
-		if contact.ExternalID != nil {
-			if !contact.ExternalID.IsNull {
-				externalIDSQL = sql.NullString{String: contact.ExternalID.String, Valid: true}
-			} else {
-				externalIDSQL = sql.NullString{Valid: false}
-			}
-		}
+		externalIDSQL = contactExternalIDArg(contact.ExternalID)
 		if contact.Timezone != nil {
 			if !contact.Timezone.IsNull {
 				timezoneSQL = sql.NullString{String: contact.Timezone.String, Valid: true}
@@ -1003,7 +1026,7 @@ func (r *contactRepository) upsertContactOnce(ctx context.Context, workspaceID s
 		// Execute the insert query within the transaction
 		_, err = tx.ExecContext(ctx, insertQuery, insertArgs...)
 		if err != nil {
-			// UpsertContact runs again on a contacts_pkey violation: see there.
+			// UpsertContact runs again on a contacts_email_key violation: see there.
 			return false, fmt.Errorf("failed to insert contact: %w", err)
 		}
 
@@ -1036,11 +1059,7 @@ func (r *contactRepository) upsertContactOnce(ctx context.Context, workspaceID s
 		var customJSON1SQL, customJSON2SQL, customJSON3SQL, customJSON4SQL, customJSON5SQL sql.NullString
 
 		// Convert external ID, timezone, language
-		if existingContact.ExternalID != nil {
-			if !existingContact.ExternalID.IsNull {
-				externalIDSQL = sql.NullString{String: existingContact.ExternalID.String, Valid: true}
-			}
-		}
+		externalIDSQL = contactExternalIDArg(existingContact.ExternalID)
 		if existingContact.Timezone != nil {
 			if !existingContact.Timezone.IsNull {
 				timezoneSQL = sql.NullString{String: existingContact.Timezone.String, Valid: true}
@@ -1305,6 +1324,16 @@ func (r *contactRepository) upsertContactOnce(ctx context.Context, workspaceID s
 	}
 
 	return isNew, nil
+}
+
+// contactExternalIDArg is the value stored in contacts.external_id. An empty external_id is
+// no key and is stored as NULL, which the unique index on the column leaves out, so any
+// number of contacts can be without one.
+func contactExternalIDArg(n *domain.NullableString) sql.NullString {
+	if n == nil || n.IsNull || n.String == "" {
+		return sql.NullString{}
+	}
+	return sql.NullString{String: n.String, Valid: true}
 }
 
 func contactToNullString(n *domain.NullableString) sql.NullString {

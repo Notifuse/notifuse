@@ -822,3 +822,17 @@ func TestWriteServiceError_TypedRequestErrors(t *testing.T) {
 		})
 	}
 }
+
+// An external_id another contact holds is a conflict the caller can resolve: 409, with the
+// external_id named, and the same through a wrap.
+func TestWriteServiceError_ContactExternalIDTaken(t *testing.T) {
+	for _, err := range []error{
+		&domain.ErrContactExternalIDTaken{ExternalID: "user-42"},
+		fmt.Errorf("failed to upsert contact: %w", &domain.ErrContactExternalIDTaken{ExternalID: "user-42"}),
+	} {
+		rr := httptest.NewRecorder()
+		require.True(t, writeServiceError(rr, err, "fallback"))
+		assert.Equal(t, http.StatusConflict, rr.Code)
+		assert.Contains(t, rr.Body.String(), `external_id \"user-42\" already belongs to another contact`)
+	}
+}

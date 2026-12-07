@@ -519,6 +519,9 @@ func (s *ListService) SubscribeToListsWithResults(ctx context.Context, payload *
 		// A public form or a signed link: the server labels the consent change and
 		// dates it now, so the caller can neither name another source nor backdate it.
 		payload.Contact.ImposeTrackingConsentSource(domain.TrackingConsentSourceSubscribeForm)
+		// external_id is unique among contacts: a caller with no credential could take
+		// another contact's first and make the workspace's own writes for it fail.
+		payload.Contact.ExternalID = nil
 	}
 
 	if !hasBearerToken && payload.Contact.EmailHMAC != "" {
