@@ -2142,6 +2142,96 @@ func TestTransactionalNotificationService_SendNotification(t *testing.T) {
 		assert.Contains(t, err.Error(), "failed to upsert contact")
 	})
 
+	// An id that is nobody's and identifiers that designate different contacts stay typed
+	// through the send, so the API answers 404 and 409 rather than a failed send.
+	for _, identityErr := range []error{
+		domain.ErrContactNotFound,
+		&domain.ErrContactIdentityConflict{Lookup: domain.ContactUpsertLookup{
+			ID: "0f8fad5b-d9cb-469f-a165-70867728950e", ByID: "0f8fad5b-d9cb-469f-a165-70867728950e",
+			Email: "other@example.com", ByEmail: "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+		}},
+	} {
+		identityErr := identityErr
+		t.Run("Error_ContactIdentity_"+identityErr.Error(), func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+
+			mockRepo := mocks.NewMockTransactionalNotificationRepository(ctrl)
+			mockMsgHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+			mockTemplateService := mocks.NewMockTemplateService(ctrl)
+			mockContactService := mocks.NewMockContactService(ctrl)
+			mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
+			mockLogger := pkgmocks.NewMockLogger(ctrl)
+			mockWorkspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+			mockAuthService := mocks.NewMockAuthService(ctrl)
+
+			// Create a stub logger that simply returns itself for chaining calls
+			mockLogger.EXPECT().WithFields(gomock.Any()).Return(mockLogger).AnyTimes()
+			mockLogger.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(mockLogger).AnyTimes()
+			mockLogger.EXPECT().Debug(gomock.Any()).AnyTimes()
+			mockLogger.EXPECT().Info(gomock.Any()).AnyTimes()
+			mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
+
+			service := &TransactionalNotificationService{
+				transactionalRepo:  mockRepo,
+				messageHistoryRepo: mockMsgHistoryRepo,
+				templateService:    mockTemplateService,
+				contactService:     mockContactService,
+				emailService:       mockEmailService,
+				logger:             mockLogger,
+				workspaceRepo:      mockWorkspaceRepo,
+				apiEndpoint:        "https://api.example.com",
+				authService:        mockAuthService,
+			}
+
+			params := domain.TransactionalNotificationSendParams{
+				ID:      notificationID,
+				Contact: contact,
+			}
+
+			// Expect auth service to authenticate the user
+			mockAuthService.EXPECT().
+				AuthenticateUserForWorkspace(gomock.Any(), workspace).
+				Return(ctx, &domain.User{ID: "user-123"}, &domain.UserWorkspace{
+					UserID:      "user-123",
+					WorkspaceID: workspace,
+					Role:        "member",
+					Permissions: domain.UserPermissions{
+						domain.PermissionResourceTransactional: {Read: true, Write: true},
+						domain.PermissionResourceContacts:      {Read: true, Write: true},
+					},
+				}, nil)
+
+			// Get the workspace
+			mockWorkspaceRepo.EXPECT().
+				GetByID(gomock.Any(), workspace).
+				Return(workspaceObj, nil)
+
+			// Get the notification
+			mockRepo.EXPECT().
+				Get(gomock.Any(), workspace, notificationID).
+				Return(notification, nil)
+
+			// Contact upsert fails
+			mockContactService.EXPECT().
+				UpsertContact(gomock.Any(), workspace, contact).
+				Return(domain.UpsertContactOperation{
+					Email:  contact.Email,
+					Action: domain.UpsertContactOperationError,
+					Error:  identityErr.Error(),
+					Err:    identityErr,
+				})
+
+			// Call the method
+			messageID, err := service.SendNotification(ctx, workspace, params)
+
+			// Assertions
+			require.Error(t, err)
+			require.Empty(t, messageID)
+			assert.ErrorIs(t, err, identityErr)
+		})
+	}
+
 	t.Run("Error_ContactNotFoundAfterUpsert", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()

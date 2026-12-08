@@ -226,3 +226,134 @@ func TestBroadcastRoutesDesignateTheContactByID(t *testing.T) {
 	require.NoError(t, f.db.QueryRowContext(context.Background(), `SELECT count(*) FROM message_history`).Scan(&messages))
 	assert.Zero(t, messages)
 }
+
+// A transactional send designates its contact by its id: an id that is nobody's is a 404,
+// and an id beside the address of another contact a 409. Nothing is sent or recorded.
+func TestTransactionalSendDesignatesTheContactByID(t *testing.T) {
+	f := newContactIdentityFixture(t)
+
+	ann, bob := f.email("ann"), f.email("bob")
+	annID := f.created(fmt.Sprintf(`{"email": %q}`, ann))
+	bobID := f.created(fmt.Sprintf(`{"email": %q}`, bob))
+
+	_, err := f.factory.SetupWorkspaceWithSMTPProvider(f.workspace.ID)
+	require.NoError(t, err)
+	notification, err := f.factory.CreateTransactionalNotification(f.workspace.ID)
+	require.NoError(t, err)
+
+	send := func(contact map[string]interface{}) (int, string) {
+		return f.postStatus("/api/transactional.send", map[string]interface{}{
+			"notification": map[string]interface{}{
+				"id":       notification.ID,
+				"contact":  contact,
+				"channels": []string{"email"},
+			},
+		})
+	}
+
+	t.Run("an id that is nobody's is a 404", func(t *testing.T) {
+		status, raw := send(map[string]interface{}{"id": uuid.New().String(), "email": f.email("new")})
+		assert.Equal(t, http.StatusNotFound, status, raw)
+	})
+
+	t.Run("an id beside another contact's address is a 409", func(t *testing.T) {
+		status, raw := send(map[string]interface{}{"id": annID, "email": bob})
+		assert.Equal(t, http.StatusConflict, status, raw)
+		assert.Contains(t, raw, annID)
+		assert.Contains(t, raw, bobID)
+	})
+
+	ctx := context.Background()
+	var messages, contacts int
+	require.NoError(t, f.db.QueryRowContext(ctx, `SELECT count(*) FROM message_history`).Scan(&messages))
+	assert.Zero(t, messages)
+	require.NoError(t, f.db.QueryRowContext(ctx, `SELECT count(*) FROM contacts`).Scan(&contacts))
+	assert.Equal(t, 2, contacts, "neither request created a contact")
+	stored, found := f.byID(annID)
+	require.True(t, found)
+	assert.Equal(t, ann, stored.Email)
+}
+
+// Every route that designates a contact by its id answers the same way: an id that is
+// nobody's is a 404, and an id beside the address of another contact a 409.
+func TestRoutesThatDesignateAContactAnswerNotFoundAndConflict(t *testing.T) {
+	f := newContactIdentityFixture(t)
+
+	ann, bob := f.email("ann"), f.email("bob")
+	annID := f.created(fmt.Sprintf(`{"email": %q}`, ann))
+	f.created(fmt.Sprintf(`{"email": %q}`, bob))
+	unknown := uuid.New().String()
+
+	list, err := f.factory.CreateList(f.workspace.ID)
+	require.NoError(t, err)
+	automation, err := f.factory.CreateAutomation(f.workspace.ID)
+	require.NoError(t, err)
+
+	// request sends the route with the contact designated by id, and by email when one is given.
+	type route struct {
+		name    string
+		request func(contactID, email string) (int, string)
+	}
+	query := func(endpoint, emailParam string, extra map[string]string) func(string, string) (int, string) {
+		return func(contactID, email string) (int, string) {
+			params := map[string]string{"contact_id": contactID}
+			if email != "" {
+				params[emailParam] = email
+			}
+			for k, v := range extra {
+				params[k] = v
+			}
+			return f.getStatus(endpoint, params)
+		}
+	}
+	routes := []route{
+		{"timeline.list", query("/api/timeline.list", "email", nil)},
+		{"customEvents.list", query("/api/customEvents.list", "email", nil)},
+		{"automations.nodeExecutions", query("/api/automations.nodeExecutions", "email", map[string]string{"automation_id": automation.ID})},
+		{"customEvents.upsert", func(contactID, email string) (int, string) {
+			fields := map[string]interface{}{"contact_id": contactID, "event_name": "orders/paid", "external_id": "order-" + uuid.New().String()[:8]}
+			if email != "" {
+				fields["email"] = email
+			}
+			return f.postStatus("/api/customEvents.upsert", fields)
+		}},
+		{"lists.subscribe", func(contactID, email string) (int, string) {
+			contact := map[string]interface{}{"id": contactID}
+			if email != "" {
+				contact["email"] = email
+			}
+			return f.postStatus("/api/lists.subscribe", map[string]interface{}{"contact": contact, "list_ids": []string{list.ID}})
+		}},
+	}
+
+	for _, r := range routes {
+		t.Run(r.name+": an id that is nobody's is a 404", func(t *testing.T) {
+			status, raw := r.request(unknown, "")
+			assert.Equal(t, http.StatusNotFound, status, raw)
+		})
+		t.Run(r.name+": an id beside another contact's address is a 409", func(t *testing.T) {
+			status, raw := r.request(annID, bob)
+			assert.Equal(t, http.StatusConflict, status, raw)
+		})
+	}
+
+	t.Run("customEvents.import reports an id that is nobody's on its event", func(t *testing.T) {
+		status, raw := f.postStatus("/api/customEvents.import", map[string]interface{}{
+			"events": []map[string]interface{}{
+				{"contact_id": unknown, "event_name": "orders/paid", "external_id": "order-" + uuid.New().String()[:8]},
+			},
+		})
+		assert.Equal(t, http.StatusNotFound, status, raw)
+	})
+
+	// Nothing was written for a request that designated no contact.
+	ctx := context.Background()
+	var events, memberships int
+	require.NoError(t, f.db.QueryRowContext(ctx, `SELECT count(*) FROM custom_events`).Scan(&events))
+	assert.Zero(t, events)
+	require.NoError(t, f.db.QueryRowContext(ctx, `SELECT count(*) FROM contact_lists`).Scan(&memberships))
+	assert.Zero(t, memberships)
+	stored, found := f.byID(annID)
+	require.True(t, found)
+	assert.Equal(t, ann, stored.Email)
+}

@@ -679,6 +679,11 @@ func (s *TransactionalNotificationService) SendNotificationWithResult(
 	contactOperation := s.contactService.UpsertContact(contactCtx, workspaceID, upsertTarget, upsertOptions...)
 	if contactOperation.Action == domain.UpsertContactOperationError {
 		err := fmt.Errorf("failed to upsert contact: %s", contactOperation.Error)
+		// An id that designates nobody and identifiers of different contacts stay typed:
+		// the caller answers them as such, not as a failed send.
+		if isContactIdentityError(contactOperation.Err) {
+			err = fmt.Errorf("failed to upsert contact: %w", contactOperation.Err)
+		}
 		tracing.MarkSpanError(ctx, err)
 		return domain.TransactionalSendResult{}, err
 	}
