@@ -36,7 +36,7 @@ func (r *customEventRepository) Upsert(ctx context.Context, workspaceID string, 
 	// Updates when: new occurred_at is more recent OR deleted_at changed
 	contact := customEventContactRef(event)
 	var contactFound bool
-	err = db.QueryRowContext(ctx, upsertCustomEventQuery(contact), upsertCustomEventArgs(event, contact, propertiesJSON, propertiesProvided)...).Scan(&contactFound)
+	err = db.QueryRowContext(ctx, upsertCustomEventQuery(customEventTarget(event, contact)), upsertCustomEventArgs(event, contact, propertiesJSON, propertiesProvided)...).Scan(&contactFound)
 	if err != nil {
 		return fmt.Errorf("failed to upsert custom event: %w", err)
 	}
@@ -54,6 +54,21 @@ func customEventContactRef(event *domain.CustomEvent) string {
 		return event.ContactID
 	}
 	return domain.NormalizeEmail(event.Email)
+}
+
+// customEventTarget is the condition that the contacts row aliased c is the one the event is
+// written to: the one its id designates, or the one that holds its email. A deletion that
+// gives an email alone hides the stored event where it is: on the contact that has it,
+// whatever address that contact holds now, and on the holder of the email only when no event
+// is stored yet. Recorded under an address its contact has since left, the event would
+// otherwise stay live, or move to the contact that took the address.
+func customEventTarget(event *domain.CustomEvent, contact string) string {
+	if event.DeletedAt == nil || domain.IsContactID(contact) {
+		return contactIs(contact, "$3")
+	}
+	return `c.id = COALESCE(
+				(SELECT e.contact_id FROM custom_events e WHERE e.event_name = $1 AND e.external_id = $2),
+				(SELECT h.id FROM contacts h WHERE h.email = $3))`
 }
 
 // upsertCustomEventArgs are the arguments of upsertCustomEventQuery, in its order.
@@ -101,14 +116,14 @@ func upsertCustomEventArgs(event *domain.CustomEvent, contact string, properties
 // import entry's source describes the entry rather than the resource it names. A
 // row's origin is set by the write that created it and never moved afterwards.
 //
-// The event is written from the contact itself, the one contact ($3) designates by its id or
-// by the email it holds, locked FOR KEY SHARE: an event racing the contact's deletion either
+// The event is written from the contact itself, the one target designates (see
+// customEventTarget), locked FOR KEY SHARE: an event racing the contact's deletion either
 // waits for it and then finds no contact, or is written before it and erased with the rest. The
 // statement answers whether that contact exists; without one it writes nothing.
-func upsertCustomEventQuery(contact string) string {
+func upsertCustomEventQuery(target string) string {
 	return `
 		WITH target AS (
-			SELECT c.id FROM contacts c WHERE ` + contactIs(contact, "$3") + ` FOR KEY SHARE
+			SELECT c.id FROM contacts c WHERE ` + target + ` FOR KEY SHARE
 		), written AS (
 			INSERT INTO custom_events (
 				event_name, external_id, contact_id, properties, occurred_at,
@@ -255,7 +270,7 @@ func (r *customEventRepository) BatchUpsert(ctx context.Context, workspaceID str
 		// An event whose contact does not exist is skipped: the statement writes nothing.
 		contact := customEventContactRef(event)
 		var contactFound bool
-		err = tx.QueryRowContext(ctx, upsertCustomEventQuery(contact),
+		err = tx.QueryRowContext(ctx, upsertCustomEventQuery(customEventTarget(event, contact)),
 			upsertCustomEventArgs(event, contact, propertiesJSON, propertiesProvided)...).Scan(&contactFound)
 		if err != nil {
 			return fmt.Errorf("failed to upsert event %s: %w", event.ExternalID, err)

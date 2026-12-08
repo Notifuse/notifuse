@@ -109,8 +109,9 @@ func (s *CustomEventService) UpsertEvent(ctx context.Context, req *domain.Upsert
 	}
 
 	if err := s.repo.Upsert(ctx, req.WorkspaceID, event); err != nil {
-		// An event belongs to a contact: nobody holds the address, so there is no event to
-		// hide, and the deletion has nothing left to do.
+		// A deletion by email hides the stored event on its contact (see the repository):
+		// without one, no event is stored and nobody holds the address, so the deletion has
+		// nothing left to do.
 		contactGone := errors.Is(err, domain.ErrContactNotFound)
 		if !contactGone || req.DeletedAt == nil {
 			s.logger.WithFields(map[string]interface{}{
@@ -171,6 +172,14 @@ func (s *CustomEventService) describeStoredEvent(
 			written.Properties = rowBeforeDeletion.Properties
 		}
 		written.Source = rowBeforeDeletion.Source
+		// A deletion by email leaves the event on the contact that has it, at the address
+		// that contact holds now; one by id names the contact without its address.
+		if written.ContactID == "" {
+			written.ContactID = rowBeforeDeletion.ContactID
+			written.Email = rowBeforeDeletion.Email
+		} else if written.Email == "" && written.ContactID == rowBeforeDeletion.ContactID {
+			written.Email = rowBeforeDeletion.Email
+		}
 	}
 	if written.Properties == nil {
 		// Nothing stored to preserve, so the row went in carrying an empty object.

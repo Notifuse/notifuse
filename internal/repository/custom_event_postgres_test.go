@@ -938,7 +938,8 @@ func TestCustomEventRepository_BatchUpsert_SkipsEventsWithoutContact(t *testing.
 	}
 
 	mock.ExpectBegin()
-	mock.ExpectQuery(`FROM contacts c WHERE c\.email = \$3 FOR KEY SHARE`).
+	// A deletion by email targets the contact the stored event has, or else the holder of the email.
+	mock.ExpectQuery(`FROM contacts c WHERE c\.id = COALESCE\(\s*\(SELECT e\.contact_id FROM custom_events e WHERE e\.event_name = \$1 AND e\.external_id = \$2\),\s*\(SELECT h\.id FROM contacts h WHERE h\.email = \$3\)\) FOR KEY SHARE`).
 		WithArgs("purchase", "gone_1", "nobody@example.com", sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), false).
 		WillReturnRows(contactFound(false))
