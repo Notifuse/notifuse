@@ -182,6 +182,60 @@ describe.each([['unsubscribe'], ['confirm_unsubscribe']])(
         }
       )
 
+      // The unsubscribe and its undo act on the contact the message was sent to: the
+      // holder's lists stay as the server keeps them.
+      it.each([['bounced'], ['complained']])(
+        'keeps the holder %s on the list once the visitor confirms',
+        async (holderStatus) => {
+          const user = userEvent.setup()
+          vi.mocked(notificationCenterApi.getContactPreferences).mockResolvedValue({
+            contact: testData.contact,
+            public_lists: [{ id: 'newsletter', name: 'Newsletter' }],
+            contact_lists: [row('newsletter', holderStatus)],
+            message_recipient: { list_id: 'newsletter', list_name: 'Newsletter', can_unsubscribe: true },
+          })
+          render(<App />)
+
+          const prompt = await screen.findByTestId('confirm-unsubscribe')
+          await user.click(within(prompt).getByRole('button', { name: /unsubscribe/i }))
+          expect(await screen.findByText(/unsubscribed from newsletter/i)).toBeInTheDocument()
+
+          const holderRow = document.querySelector('[data-list-id="newsletter"]') as HTMLElement
+          // Its badge, and a button that cannot subscribe it
+          expect(within(holderRow).getAllByText(holderStatus)).toHaveLength(2)
+          expect(within(holderRow).getByRole('button')).toBeDisabled()
+        }
+      )
+
+      it('shows the holder as the server keeps it after the undo', async () => {
+        const user = userEvent.setup()
+        const holderUnsubscribed = {
+          contact: testData.contact,
+          public_lists: [{ id: 'newsletter', name: 'Newsletter' }],
+          contact_lists: [row('newsletter', 'unsubscribed')],
+          message_recipient: { list_id: 'newsletter', list_name: 'Newsletter', can_unsubscribe: true },
+        }
+        vi.mocked(notificationCenterApi.getContactPreferences).mockResolvedValue(holderUnsubscribed)
+        vi.mocked(notificationCenterApi.unsubscribeOneClick).mockResolvedValue({
+          success: true,
+          unsubscribed_lists: [{ id: 'newsletter', name: 'Newsletter', resubscribe_token: 'undo-token' }],
+        })
+        render(<App />)
+
+        const prompt = await screen.findByTestId('confirm-unsubscribe')
+        await user.click(within(prompt).getByRole('button', { name: /unsubscribe/i }))
+        const undo = await screen.findByTestId('undo-unsubscribe')
+        await user.click(within(undo).getByRole('button', { name: /^resubscribe$/i }))
+
+        expect(notificationCenterApi.resubscribeToList).toHaveBeenCalledWith(
+          expect.objectContaining({ lid: 'newsletter', token: 'undo-token' })
+        )
+        // The undo restored the contact the message was sent to; the holder stays unsubscribed.
+        await vi.waitFor(() => expect(notificationCenterApi.getContactPreferences).toHaveBeenCalledTimes(2))
+        const holderRow = document.querySelector('[data-list-id="newsletter"]') as HTMLElement
+        expect(within(holderRow).getByRole('button', { name: /subscribe/i })).toHaveTextContent(/^subscribe$/i)
+      })
+
       it('asks once when both can be unsubscribed', async () => {
         vi.mocked(notificationCenterApi.getContactPreferences).mockResolvedValue({
           contact: testData.contact,

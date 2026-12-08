@@ -696,8 +696,14 @@ function App() {
         (isPublic && existing?.status !== 'bounced' && existing?.status !== 'complained')
 
       setSubscriptions((prev) => ({ ...prev, [listId]: false }))
+      // A bounce or a complaint stays: the link of a message sent to a contact that has left
+      // the address unsubscribes that contact, never the one that holds the address now.
       setAllLists((prev) =>
-        prev.map((list) => (list.id === listId ? { ...list, status: 'unsubscribed' } : list))
+        prev.map((list) =>
+          list.id === listId && (list.status === 'active' || list.status === 'pending')
+            ? { ...list, status: 'unsubscribed' }
+            : list
+        )
       )
       setPendingUnsubscribeListId(null)
       focusConfirmationResultRef.current = true
@@ -815,6 +821,11 @@ function App() {
           toast.error(t('resubscribeFailed'))
           return
         }
+      } else if (notificationData?.contact && notificationData.message_recipient?.list_id === listId) {
+        // The message of the link was sent to a contact that has left the address: the undo
+        // restores that contact, and the lists shown are the holder's, read again as the
+        // server keeps them.
+        await reloadAfterSubscribe(params, listId)
       } else {
         setSubscriptions((prev) => ({ ...prev, [listId]: true }))
         setAllLists((prev) => {
