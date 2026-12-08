@@ -70,8 +70,8 @@ type DataRetentionService struct {
 	// entitlements answers whether this deployment may configure a policy (G7).
 	entitlements domain.EntitlementProvider
 	tasks        backfillTasks
-	logger     logger.Logger
-	now        func() time.Time
+	logger       logger.Logger
+	now          func() time.Time
 }
 
 // NewDataRetentionService creates the service.

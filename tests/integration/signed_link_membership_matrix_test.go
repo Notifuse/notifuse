@@ -230,9 +230,9 @@ func TestSignedLinkMembershipStateMatrix(t *testing.T) {
 			"removed complained":   {http.StatusOK, "removed complained"},
 		},
 		true: { // public
-			"none":                 {http.StatusOK, "active"},
-			"active":               {http.StatusOK, "active"},
-			"pending":              {http.StatusOK, "active"},
+			"none":    {http.StatusOK, "active"},
+			"active":  {http.StatusOK, "active"},
+			"pending": {http.StatusOK, "active"},
 			// A signed request is the contact's own: it brings them back at once, as the
 			// confirmation click of a double opt-in would.
 			"unsubscribed":         {http.StatusOK, "active"},

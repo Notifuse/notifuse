@@ -37,8 +37,8 @@ func TestWebAnalyticsBridgeExactlyOnce(t *testing.T) {
 
 	workspace, err := suite.DataFactory.CreateWorkspace(func(w *domain.Workspace) {
 		w.Settings.WebAnalytics = &domain.WebAnalyticsSettings{
-			Enabled:              true,
-			Filters:              domain.DefaultWebFilters(),
+			Enabled: true,
+			Filters: domain.DefaultWebFilters(),
 		}
 	})
 	require.NoError(t, err)
