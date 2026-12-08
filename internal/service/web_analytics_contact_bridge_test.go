@@ -14,6 +14,7 @@ import (
 	"github.com/Notifuse/notifuse/pkg/cache"
 	pkgmocks "github.com/Notifuse/notifuse/pkg/mocks"
 	"github.com/golang/mock/gomock"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -30,8 +31,11 @@ import (
 //     caller will never offer again — which covers both "written" and "can never
 //     be written". A goal absent from it comes back on the next flush, because the
 //     SDK re-sends its whole cumulative action list.
-//   - The bridge links, it never creates. An address that is not a contact yet is
-//     left for a later flush, in case the visitor identifies mid-visit.
+//   - The bridge links, it never creates. A goal that names no contact is left
+//     for a later flush, in case the visitor identifies mid-visit, and so is one
+//     whose contact is gone.
+//   - A goal names its contact by id. The tests still speak of contacts by their
+//     address: bridgeContactID gives each address its contact's id.
 
 const bridgeTestWorkspace = "ws-1"
 
@@ -96,18 +100,25 @@ func (h *bridgeHarness) inserted() []*domain.CustomEvent {
 	return all
 }
 
-// contactExists arms the lookup for an address, once per distinct address: the
-// bridge caches definitive answers for 60s and the clock is frozen.
+// bridgeContactID is the id of the contact that holds an address in these
+// tests: the same address always gives the same id.
+func bridgeContactID(email string) string {
+	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("contact:"+email)).String()
+}
+
+// contactExists arms the lookup of the contact that holds an address, once per
+// distinct contact: the bridge caches definitive answers for 60s and the clock
+// is frozen.
 func (h *bridgeHarness) contactExists(email string) {
 	h.contacts.EXPECT().
-		GetContactByEmail(gomock.Any(), bridgeTestWorkspace, email).
-		Return(&domain.Contact{Email: email}, nil).
+		GetContactByID(gomock.Any(), bridgeTestWorkspace, bridgeContactID(email)).
+		Return(&domain.Contact{ID: bridgeContactID(email), Email: email}, nil).
 		Times(1)
 }
 
 func (h *bridgeHarness) contactMissing(email string) {
 	h.contacts.EXPECT().
-		GetContactByEmail(gomock.Any(), bridgeTestWorkspace, email).
+		GetContactByID(gomock.Any(), bridgeTestWorkspace, bridgeContactID(email)).
 		Return(nil, domain.ErrContactNotFound).
 		Times(1)
 }
@@ -123,6 +134,10 @@ func (h *bridgeHarness) goalAt(name, email string, offset time.Duration) *domain
 		ClientTsMs:   h.now.Add(offset).UnixMilli(),
 		GoalAt:       h.now.Add(offset),
 		ContactEmail: strptr(email),
+		ContactID:    strptr(""),
+	}
+	if email != "" {
+		g.ContactID = strptr(bridgeContactID(email))
 	}
 	return g
 }
@@ -169,6 +184,7 @@ func TestWebAnalyticsContactBridgeSkipsAnonymousGoals(t *testing.T) {
 
 	noEmail := h.goalAt("purchase", "", 0)
 	noEmail.ContactEmail = nil
+	noEmail.ContactID = nil
 	empty := h.goalAt("purchase", "", 0)
 
 	written := h.bridge.EmitGoals(context.Background(), bridgeTestWorkspace, []*domain.WebGoal{noEmail, empty})
@@ -304,7 +320,7 @@ func TestWebAnalyticsContactBridgeCapIsPerSessionNotPerBatch(t *testing.T) {
 
 	var sawQuiet bool
 	for _, e := range h.inserted() {
-		if e.Email == "quiet@example.com" {
+		if e.ContactID == bridgeContactID("quiet@example.com") {
 			sawQuiet = true
 		}
 	}
@@ -451,7 +467,8 @@ func TestWebAnalyticsContactBridgeStampsSource(t *testing.T) {
 	require.Len(t, h.inserted(), 1)
 	event := h.inserted()[0]
 	assert.Equal(t, "web_analytics", event.Source)
-	assert.Equal(t, "a@example.com", event.Email)
+	assert.Equal(t, bridgeContactID("a@example.com"), event.ContactID, "the event names the contact the visit was identified as")
+	assert.Empty(t, event.Email, "and not an address the contact may no longer hold")
 	require.NotNil(t, event.GoalName)
 	assert.Equal(t, "purchase", *event.GoalName, "GoalName carries the NORMALIZED name, matching EventName")
 }
@@ -501,17 +518,17 @@ func TestWebAnalyticsContactBridgeEmitGoalsGuards(t *testing.T) {
 	})
 }
 
-// --- webContactExists --------------------------------------------------------
+// --- lookupWebContact --------------------------------------------------------
 
 // Only a definitive answer is cached. Caching a transient failure would drop
 // every identity for that address for the whole TTL over one blip.
-func TestWebContactExistsCachesOnlyDefinitiveAnswers(t *testing.T) {
+func TestLookupWebContactCachesOnlyDefinitiveAnswers(t *testing.T) {
 	t.Run("a hit is cached", func(t *testing.T) {
 		h := newBridgeForTest(t)
 		h.contactExists("a@example.com") // Times(1)
 
 		for i := 0; i < 3; i++ {
-			assert.True(t, h.bridge.contactExists(context.Background(), bridgeTestWorkspace, "a@example.com"))
+			assert.True(t, h.bridge.contactExists(context.Background(), bridgeTestWorkspace, bridgeContactID("a@example.com")))
 		}
 	})
 
@@ -520,38 +537,38 @@ func TestWebContactExistsCachesOnlyDefinitiveAnswers(t *testing.T) {
 		h.contactMissing("ghost@example.com") // Times(1)
 
 		for i := 0; i < 3; i++ {
-			assert.False(t, h.bridge.contactExists(context.Background(), bridgeTestWorkspace, "ghost@example.com"))
+			assert.False(t, h.bridge.contactExists(context.Background(), bridgeTestWorkspace, bridgeContactID("ghost@example.com")))
 		}
 	})
 
 	t.Run("sql.ErrNoRows counts as definitive", func(t *testing.T) {
 		h := newBridgeForTest(t)
 		h.contacts.EXPECT().
-			GetContactByEmail(gomock.Any(), bridgeTestWorkspace, "ghost@example.com").
+			GetContactByID(gomock.Any(), bridgeTestWorkspace, bridgeContactID("ghost@example.com")).
 			Return(nil, sql.ErrNoRows).
 			Times(1)
 
 		for i := 0; i < 2; i++ {
-			assert.False(t, h.bridge.contactExists(context.Background(), bridgeTestWorkspace, "ghost@example.com"))
+			assert.False(t, h.bridge.contactExists(context.Background(), bridgeTestWorkspace, bridgeContactID("ghost@example.com")))
 		}
 	})
 
 	t.Run("a transient error is not cached", func(t *testing.T) {
 		h := newBridgeForTest(t)
 		h.contacts.EXPECT().
-			GetContactByEmail(gomock.Any(), bridgeTestWorkspace, "a@example.com").
+			GetContactByID(gomock.Any(), bridgeTestWorkspace, bridgeContactID("a@example.com")).
 			Return(nil, errors.New("connection refused")).
 			Times(3)
 
 		for i := 0; i < 3; i++ {
-			assert.False(t, h.bridge.contactExists(context.Background(), bridgeTestWorkspace, "a@example.com"))
+			assert.False(t, h.bridge.contactExists(context.Background(), bridgeTestWorkspace, bridgeContactID("a@example.com")))
 		}
 	})
 }
 
-// The cache key must separate prefix, workspace and address, or one workspace's
+// The cache key must separate prefix, workspace and contact, or one workspace's
 // answer would satisfy another's lookup.
-func TestWebContactExistsKeyIsolation(t *testing.T) {
+func TestLookupWebContactKeyIsolation(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
@@ -561,28 +578,64 @@ func TestWebContactExistsKeyIsolation(t *testing.T) {
 
 	repo.EXPECT().
 		GetContactByEmail(gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(&domain.Contact{}, nil).
+		Return(&domain.Contact{ID: bridgeContactID("a@example.com"), Email: "a@example.com"}, nil).
 		Times(3)
 
 	ctx := context.Background()
-	assert.True(t, webContactExists(ctx, c, repo, "bridge:", "ws-1", "a@example.com"))
-	assert.True(t, webContactExists(ctx, c, repo, "identity:", "ws-1", "a@example.com"), "a different prefix must miss")
-	assert.True(t, webContactExists(ctx, c, repo, "bridge:", "ws-2", "a@example.com"), "a different workspace must miss")
+	found := func(prefix, workspaceID string) bool {
+		_, ok := lookupWebContact(ctx, c, repo, prefix, workspaceID, "a@example.com")
+		return ok
+	}
+	assert.True(t, found("bridge:", "ws-1"))
+	assert.True(t, found("identity:", "ws-1"), "a different prefix must miss")
+	assert.True(t, found("bridge:", "ws-2"), "a different workspace must miss")
 
 	// The first key is now warm and must not hit the repository again.
-	assert.True(t, webContactExists(ctx, c, repo, "bridge:", "ws-1", "a@example.com"))
+	assert.True(t, found("bridge:", "ws-1"))
 }
 
-func TestWebContactExistsGuards(t *testing.T) {
+// A contact is designated by its id or by the address it holds, and either way
+// the answer is its id and the address it holds now.
+func TestLookupWebContactByIDAndByAddress(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	repo := mocks.NewMockContactRepository(ctrl)
+	c := cache.NewInMemoryCache(5 * time.Minute)
+	defer c.Stop()
+
+	id := bridgeContactID("old@example.com")
+	stored := &domain.Contact{ID: id, Email: "new@example.com"}
+	repo.EXPECT().GetContactByID(gomock.Any(), "ws-1", id).Return(stored, nil).Times(1)
+	repo.EXPECT().GetContactByEmail(gomock.Any(), "ws-1", "new@example.com").Return(stored, nil).Times(1)
+
+	ctx := context.Background()
+	want := domain.WebIdentity{Email: "new@example.com", ContactID: id}
+
+	byID, ok := lookupWebContact(ctx, c, repo, "wa:", "ws-1", id)
+	require.True(t, ok)
+	assert.Equal(t, want, byID, "the address is the one the contact holds now, not the one it was known by")
+
+	byAddress, ok := lookupWebContact(ctx, c, repo, "wa:", "ws-1", "new@example.com")
+	require.True(t, ok)
+	assert.Equal(t, want, byAddress)
+}
+
+func TestLookupWebContactGuards(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
 	c := cache.NewInMemoryCache(time.Minute)
 	defer c.Stop()
 
-	assert.False(t, webContactExists(context.Background(), c, nil, "bridge:", "ws-1", "a@example.com"))
-	assert.False(t, webContactExists(context.Background(), nil,
-		mocks.NewMockContactRepository(ctrl), "bridge:", "ws-1", "a@example.com"))
+	_, ok := lookupWebContact(context.Background(), c, nil, "bridge:", "ws-1", "a@example.com")
+	assert.False(t, ok)
+	_, ok = lookupWebContact(context.Background(), nil,
+		mocks.NewMockContactRepository(ctrl), "bridge:", "ws-1", "a@example.com")
+	assert.False(t, ok)
+	_, ok = lookupWebContact(context.Background(), c,
+		mocks.NewMockContactRepository(ctrl), "bridge:", "ws-1", "")
+	assert.False(t, ok, "nobody is designated by an empty reference")
 }
 
 // --- Goal type ---------------------------------------------------------------

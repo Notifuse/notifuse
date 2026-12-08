@@ -260,6 +260,19 @@ func (s *stampedIdentity) only(t *testing.T) *domain.WebSession {
 	return s.sessions[0]
 }
 
+// webTestContactID is the id of the contact these tests identify a beat as.
+const webTestContactID = "00000000-0000-4000-8000-000000000001"
+
+// expectContactCreatedByBeat arms the two reads of a beat that creates its
+// contact: the lookup that finds nobody at the address, then the read that
+// brings back the id the database gave the new contact.
+func expectContactCreatedByBeat(repo *mocks.MockContactRepository, email string) {
+	missing := repo.EXPECT().GetContactByEmail(gomock.Any(), "ws1", email).
+		Return(nil, domain.ErrContactNotFound).Times(1)
+	repo.EXPECT().GetContactByEmail(gomock.Any(), "ws1", email).
+		Return(&domain.Contact{ID: webTestContactID, Email: email}, nil).Times(1).After(missing)
+}
+
 // TestWebAnalyticsIdentityCreatesContact covers the reversal of the original
 // "known contacts only" gate: a signature proves the customer's own server
 // vouched for the address, so an address it names becomes a contact.
@@ -285,8 +298,7 @@ func TestWebAnalyticsIdentityCreatesContact(t *testing.T) {
 		svc, contactRepo, _, buffer, stamped := newWebAnalyticsIdentityService(t, settings, secretKey)
 		payload := identifiedPayload(t, "visitor@example.com")
 
-		contactRepo.EXPECT().GetContactByEmail(gomock.Any(), "ws1", "visitor@example.com").
-			Return(nil, domain.ErrContactNotFound).Times(1)
+		expectContactCreatedByBeat(contactRepo, "visitor@example.com")
 		var created *domain.Contact
 		contactRepo.EXPECT().CreateContactIfAbsent(gomock.Any(), "ws1", gomock.Any()).
 			DoAndReturn(func(_ context.Context, _ string, c *domain.Contact) (bool, error) {
@@ -302,6 +314,8 @@ func TestWebAnalyticsIdentityCreatesContact(t *testing.T) {
 		session := stamped.only(t)
 		require.NotNil(t, session.ContactEmail, "the beat must carry the identity it just created")
 		assert.Equal(t, "visitor@example.com", *session.ContactEmail)
+		require.NotNil(t, session.ContactID, "and the id the database gave the contact")
+		assert.Equal(t, webTestContactID, *session.ContactID)
 	})
 
 	t.Run("an existing contact is never modified", func(t *testing.T) {
@@ -309,7 +323,7 @@ func TestWebAnalyticsIdentityCreatesContact(t *testing.T) {
 		payload := identifiedPayload(t, "known@example.com")
 
 		contactRepo.EXPECT().GetContactByEmail(gomock.Any(), "ws1", "known@example.com").
-			Return(&domain.Contact{Email: "known@example.com"}, nil).Times(1)
+			Return(&domain.Contact{ID: webTestContactID, Email: "known@example.com"}, nil).Times(1)
 		// No CreateContactIfAbsent and no UpsertContact expectation: gomock fails
 		// the test if either is called. A beat must never rewrite a stored profile.
 
@@ -363,8 +377,7 @@ func TestWebAnalyticsIdentityCreatesContact(t *testing.T) {
 		// test that passes for a reason other than its name is worth naming.
 		payload.Attributes.Timezone = "Europe/Paris"
 
-		contactRepo.EXPECT().GetContactByEmail(gomock.Any(), "ws1", "verbose@example.com").
-			Return(nil, domain.ErrContactNotFound).Times(1)
+		expectContactCreatedByBeat(contactRepo, "verbose@example.com")
 		var created *domain.Contact
 		contactRepo.EXPECT().CreateContactIfAbsent(gomock.Any(), "ws1", gomock.Any()).
 			DoAndReturn(func(_ context.Context, _ string, c *domain.Contact) (bool, error) {
@@ -391,8 +404,7 @@ func TestWebAnalyticsIdentityCreatesContact(t *testing.T) {
 		payload := identifiedPayload(t, "brasileira@example.com")
 		payload.Attributes.Language = "pt-BR"
 
-		contactRepo.EXPECT().GetContactByEmail(gomock.Any(), "ws1", "brasileira@example.com").
-			Return(nil, domain.ErrContactNotFound).Times(1)
+		expectContactCreatedByBeat(contactRepo, "brasileira@example.com")
 		var created *domain.Contact
 		contactRepo.EXPECT().CreateContactIfAbsent(gomock.Any(), "ws1", gomock.Any()).
 			DoAndReturn(func(_ context.Context, _ string, c *domain.Contact) (bool, error) {
@@ -411,8 +423,7 @@ func TestWebAnalyticsIdentityCreatesContact(t *testing.T) {
 		payload := identifiedPayload(t, "klingon@example.com")
 		payload.Attributes.Language = "tlh"
 
-		contactRepo.EXPECT().GetContactByEmail(gomock.Any(), "ws1", "klingon@example.com").
-			Return(nil, domain.ErrContactNotFound).Times(1)
+		expectContactCreatedByBeat(contactRepo, "klingon@example.com")
 		var created *domain.Contact
 		contactRepo.EXPECT().CreateContactIfAbsent(gomock.Any(), "ws1", gomock.Any()).
 			DoAndReturn(func(_ context.Context, _ string, c *domain.Contact) (bool, error) {
@@ -435,8 +446,7 @@ func TestWebAnalyticsIdentityCreatesContact(t *testing.T) {
 		payload := identifiedPayload(t, "zoned@example.com")
 		payload.Attributes.Timezone = "Local"
 
-		contactRepo.EXPECT().GetContactByEmail(gomock.Any(), "ws1", "zoned@example.com").
-			Return(nil, domain.ErrContactNotFound).Times(1)
+		expectContactCreatedByBeat(contactRepo, "zoned@example.com")
 		var created *domain.Contact
 		contactRepo.EXPECT().CreateContactIfAbsent(gomock.Any(), "ws1", gomock.Any()).
 			DoAndReturn(func(_ context.Context, _ string, c *domain.Contact) (bool, error) {
@@ -455,8 +465,7 @@ func TestWebAnalyticsIdentityCreatesContact(t *testing.T) {
 		payload := identifiedPayload(t, "parisian@example.com")
 		payload.Attributes.Timezone = "Europe/Paris"
 
-		contactRepo.EXPECT().GetContactByEmail(gomock.Any(), "ws1", "parisian@example.com").
-			Return(nil, domain.ErrContactNotFound).Times(1)
+		expectContactCreatedByBeat(contactRepo, "parisian@example.com")
 		var created *domain.Contact
 		contactRepo.EXPECT().CreateContactIfAbsent(gomock.Any(), "ws1", gomock.Any()).
 			DoAndReturn(func(_ context.Context, _ string, c *domain.Contact) (bool, error) {
@@ -483,6 +492,99 @@ func TestWebAnalyticsIdentityCreatesContact(t *testing.T) {
 
 		buffer.FlushAll(context.Background())
 		assert.Nil(t, stamped.only(t).ContactEmail, "a forged signature must not identify anyone")
+	})
+}
+
+// TestWebAnalyticsIdentityFromEmailLink covers the identity a tracked link of an
+// email carries. A link of an email sent to a contact since 46.0 names that
+// contact: the visit is the contact's whatever address it holds when the link
+// is opened, and nobody's once the contact is gone. A link sent before names an
+// address, and identifies whoever holds it.
+func TestWebAnalyticsIdentityFromEmailLink(t *testing.T) {
+	const secretKey = "workspace-secret-key-for-identify"
+	settings := &domain.WebAnalyticsSettings{Enabled: true, Filters: domain.DefaultWebFilters()}
+	receivedAt := time.Now().UTC()
+
+	linkPayload := func(t *testing.T, email, contactID string) *domain.WebTrackPayload {
+		t.Helper()
+		token, err := domain.BuildWebIdentifyToken(email, contactID, secretKey, domain.WebIdentifyTokenTTL, receivedAt)
+		require.NoError(t, err)
+		payload := webTrackTestPayload(t, receivedAt)
+		payload.IdentifyToken = &token
+		return payload
+	}
+
+	t.Run("a link that names a contact identifies it at the address it holds now", func(t *testing.T) {
+		svc, contactRepo, _, buffer, stamped := newWebAnalyticsIdentityService(t, settings, secretKey)
+		payload := linkPayload(t, "old@example.com", webTestContactID)
+
+		// The contact changed address after the email was sent.
+		contactRepo.EXPECT().GetContactByID(gomock.Any(), "ws1", webTestContactID).
+			Return(&domain.Contact{ID: webTestContactID, Email: "new@example.com"}, nil).Times(1)
+		// Nobody is looked up, and nobody created, at the address the email went to.
+		contactRepo.EXPECT().GetContactByEmail(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+		contactRepo.EXPECT().CreateContactIfAbsent(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+
+		require.NoError(t, svc.Track(context.Background(), payload, domain.WebRequestMeta{ReceivedAt: receivedAt}))
+
+		buffer.FlushAll(context.Background())
+		session := stamped.only(t)
+		require.NotNil(t, session.ContactID)
+		assert.Equal(t, webTestContactID, *session.ContactID)
+		require.NotNil(t, session.ContactEmail)
+		assert.Equal(t, "new@example.com", *session.ContactEmail)
+	})
+
+	t.Run("a link that names a contact that is gone identifies nobody and creates nobody", func(t *testing.T) {
+		svc, contactRepo, _, buffer, stamped := newWebAnalyticsIdentityService(t, settings, secretKey)
+		payload := linkPayload(t, "gone@example.com", webTestContactID)
+
+		contactRepo.EXPECT().GetContactByID(gomock.Any(), "ws1", webTestContactID).
+			Return(nil, domain.ErrContactNotFound).Times(1)
+		// Not the holder of the address either: another contact may hold it now.
+		contactRepo.EXPECT().GetContactByEmail(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+		contactRepo.EXPECT().CreateContactIfAbsent(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+
+		require.NoError(t, svc.Track(context.Background(), payload, domain.WebRequestMeta{ReceivedAt: receivedAt}),
+			"the visit is still recorded, anonymous")
+
+		buffer.FlushAll(context.Background())
+		session := stamped.only(t)
+		assert.Nil(t, session.ContactID)
+		assert.Nil(t, session.ContactEmail)
+	})
+
+	t.Run("a link sent before 46.0 identifies the holder of its address", func(t *testing.T) {
+		svc, contactRepo, _, buffer, stamped := newWebAnalyticsIdentityService(t, settings, secretKey)
+		payload := linkPayload(t, "holder@example.com", "")
+
+		contactRepo.EXPECT().GetContactByEmail(gomock.Any(), "ws1", "holder@example.com").
+			Return(&domain.Contact{ID: webTestContactID, Email: "holder@example.com"}, nil).Times(1)
+		contactRepo.EXPECT().CreateContactIfAbsent(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+
+		require.NoError(t, svc.Track(context.Background(), payload, domain.WebRequestMeta{ReceivedAt: receivedAt}))
+
+		buffer.FlushAll(context.Background())
+		session := stamped.only(t)
+		require.NotNil(t, session.ContactID)
+		assert.Equal(t, webTestContactID, *session.ContactID)
+		require.NotNil(t, session.ContactEmail)
+		assert.Equal(t, "holder@example.com", *session.ContactEmail)
+	})
+
+	t.Run("a link sent before 46.0 to an address nobody holds creates its contact, as a signed identify does", func(t *testing.T) {
+		svc, contactRepo, _, buffer, stamped := newWebAnalyticsIdentityService(t, settings, secretKey)
+		payload := linkPayload(t, "nobody@example.com", "")
+
+		expectContactCreatedByBeat(contactRepo, "nobody@example.com")
+		contactRepo.EXPECT().CreateContactIfAbsent(gomock.Any(), "ws1", gomock.Any()).Return(true, nil).Times(1)
+
+		require.NoError(t, svc.Track(context.Background(), payload, domain.WebRequestMeta{ReceivedAt: receivedAt}))
+
+		buffer.FlushAll(context.Background())
+		session := stamped.only(t)
+		require.NotNil(t, session.ContactID)
+		assert.Equal(t, webTestContactID, *session.ContactID)
 	})
 }
 

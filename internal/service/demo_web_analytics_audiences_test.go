@@ -38,6 +38,7 @@ func TestDemoWebAnalyticsAudiences(t *testing.T) {
 		// walked deterministically instead of sampled.
 		age := math.Sqrt((float64(i)+0.5)/contacts) * float64(demoWebAnalyticsDays) * 24
 		identities = append(identities, demoIdentity{
+			ContactID:  bridgeContactID(fmt.Sprintf("contact%d@example.com", i)),
 			Email:      fmt.Sprintf("contact%d@example.com", i),
 			KnownSince: now.Add(-time.Duration(age) * time.Hour),
 		})

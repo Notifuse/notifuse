@@ -51,10 +51,11 @@ const MAX_IDENTITY_EMAIL_CHARS = 255;
 const MAX_IDENTITY_HMAC_BYTES = 64;
 // Must equal WebTrackMaxIdentifyTokenLength exactly, and it is the one of the
 // three that is derived rather than declared, so it moves when the address
-// bound moves. Server-side it reads 2 * (28 + 29 + 6 * 255): a token is the hex
+// bound moves. Server-side it reads 2 * (28 + 72 + 6 * 255): a token is the hex
 // of a 12-byte GCM nonce, the ciphertext and a 16-byte tag, over a JSON payload
-// of {"e":"<address>","x":<expiry>,"v":1}, where encoding/json may spend six
-// characters on one address byte.
+// of {"e":"<address>","x":<expiry>,"v":2,"c":"<contact id>"}, where
+// encoding/json may spend six characters on one address byte. The contact id
+// is what a token minted since 46.0 carries beside the address.
 //
 // A LOWER value here is not the safe direction. Every gate in this file exists
 // because the server drops an over-long credential in silence — the beat still
@@ -63,7 +64,7 @@ const MAX_IDENTITY_HMAC_BYTES = 64;
 // on tokens the server would have read: at 512 the SDK discarded the mint of
 // any address past ~199 characters, including the ordinary 624-character token
 // of a 255-character address.
-const MAX_IDENTITY_TOKEN_BYTES = 3174;
+const MAX_IDENTITY_TOKEN_BYTES = 3260;
 
 /**
  * Whether every credential in an identity is inside the bounds the server will

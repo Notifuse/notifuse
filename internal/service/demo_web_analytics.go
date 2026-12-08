@@ -197,7 +197,7 @@ func (s *DemoService) projectDemoNavigation(
 ) {
 	identified := make([]*domain.WebSession, 0, len(sessions))
 	for _, session := range sessions {
-		if session.ContactEmail == nil || *session.ContactEmail == "" {
+		if session.ContactID == nil || *session.ContactID == "" {
 			continue // anonymous: there is no timeline to write it to
 		}
 		if session.CreatedAt.Before(from) {
@@ -237,7 +237,7 @@ func (s *DemoService) seedDemoWebGoalEvents(
 
 	events := make([]*domain.CustomEvent, 0, len(goals))
 	for _, goal := range goals {
-		if goal.ContactEmail == nil || *goal.ContactEmail == "" {
+		if goal.ContactID == nil || *goal.ContactID == "" {
 			continue // anonymous: nothing to attach it to
 		}
 		eventName := normalizeWebGoalEventName(goal.GoalName)
@@ -310,7 +310,7 @@ func (s *DemoService) enableDemoWebAnalytics(
 // demoContactIdentities returns the seeded contacts, used as visitor ids so the
 // analytics and the email side of the demo describe the same people.
 //
-// The creation date travels with the address: the generator will not attribute
+// The creation date travels with the contact: the generator will not attribute
 // a visit to somebody who was not a contact yet.
 func (s *DemoService) demoContactIdentities(ctx context.Context, workspaceID string) ([]demoIdentity, error) {
 	response, err := s.contactService.GetContacts(ctx, &domain.GetContactsRequest{
@@ -323,10 +323,11 @@ func (s *DemoService) demoContactIdentities(ctx context.Context, workspaceID str
 
 	identities := make([]demoIdentity, 0, len(response.Contacts))
 	for _, contact := range response.Contacts {
-		if contact.Email == "" {
+		if contact.Email == "" || contact.ID == "" {
 			continue
 		}
 		identities = append(identities, demoIdentity{
+			ContactID:  contact.ID,
 			Email:      contact.Email,
 			KnownSince: contact.CreatedAt.UTC(),
 		})

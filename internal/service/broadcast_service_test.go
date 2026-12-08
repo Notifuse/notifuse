@@ -368,7 +368,7 @@ func TestBroadcastService_SendToIndividual_NeverMintsIdentityToken(t *testing.T)
 		Enabled:        true,
 		AllowedDomains: []string{"example.com", "*.example.com"},
 	}
-	probe, err := domain.BuildWebIdentifyToken(recipient, secretKey, domain.WebIdentifyTokenTTL, time.Now().UTC())
+	probe, err := domain.BuildWebIdentifyToken(recipient, "", secretKey, domain.WebIdentifyTokenTTL, time.Now().UTC())
 	require.NoError(t, err, "these settings must be able to mint, or this test pins nothing")
 	require.NotEmpty(t, probe)
 

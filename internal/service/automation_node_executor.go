@@ -519,6 +519,7 @@ func (e *EmailNodeExecutor) buildTrackingSettings(
 	if wa := workspace.Settings.WebAnalytics; decision.Identify && wa.CanIdentifyFromEmailLinks() {
 		token, err := domain.BuildWebIdentifyToken(
 			params.ContactData.Email,
+			params.ContactData.ID,
 			workspace.Settings.SecretKey,
 			domain.WebIdentifyTokenTTL,
 			time.Now().UTC(),

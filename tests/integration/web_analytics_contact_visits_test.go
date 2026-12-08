@@ -65,8 +65,8 @@ func TestWebAnalyticsContactVisits(t *testing.T) {
 		s := session{id: waUUIDv7At(at, salt), date: at.Format(time.DateOnly), at: at}
 		_, err := wsDB.Exec(`
 			INSERT INTO web_sessions (session_date, id, beat_seq, created_at, updated_at, duration_ms, pageview_count,
-				landing_path, channel, channel_group, goal_count, goal_value, contact_email)
-			VALUES ($1, $2, 1, $3, $3, $4, 1, '/', $5, $5, $6, $7, $8)`,
+				landing_path, channel, channel_group, goal_count, goal_value, contact_email, contact_id)
+			VALUES ($1, $2, 1, $3, $3, $4, 1, '/', $5, $5, $6, $7, $8, (SELECT id FROM contacts WHERE email = $8))`,
 			s.date, s.id, at, durationMs, channelGroup, goals, goalValue, email)
 		require.NoError(t, err)
 		return s
@@ -74,15 +74,15 @@ func TestWebAnalyticsContactVisits(t *testing.T) {
 	insertPage := func(s session, tab int, enteredAt time.Time, path string, email interface{}) {
 		t.Helper()
 		_, err := wsDB.Exec(`
-			INSERT INTO web_pages (session_date, session_id, tab_id, page_number, path, entered_at, exited_at, duration_ms, contact_email)
-			VALUES ($1, $2, $3, 1, $4, $5, $5, 1000, $6)`, s.date, s.id, tab, path, enteredAt, email)
+			INSERT INTO web_pages (session_date, session_id, tab_id, page_number, path, entered_at, exited_at, duration_ms, contact_email, contact_id)
+			VALUES ($1, $2, $3, 1, $4, $5, $5, 1000, $6::text, (SELECT id FROM contacts WHERE email = $6::text))`, s.date, s.id, tab, path, enteredAt, email)
 		require.NoError(t, err)
 	}
 	insertGoal := func(s session, tab int, at time.Time, name string, value float64, email string) {
 		t.Helper()
 		_, err := wsDB.Exec(`
-			INSERT INTO web_goals (session_date, session_id, tab_id, goal_name, client_ts_ms, beat_seq, goal_at, goal_value, path, contact_email)
-			VALUES ($1, $2, $3, $4, $5, 1, $6, $7, '/signup', $8)`, s.date, s.id, tab, name, at.UnixMilli(), at, value, email)
+			INSERT INTO web_goals (session_date, session_id, tab_id, goal_name, client_ts_ms, beat_seq, goal_at, goal_value, path, contact_email, contact_id)
+			VALUES ($1, $2, $3, $4, $5, 1, $6, $7, '/signup', $8, (SELECT id FROM contacts WHERE email = $8))`, s.date, s.id, tab, name, at.UnixMilli(), at, value, email)
 		require.NoError(t, err)
 	}
 
@@ -189,6 +189,44 @@ func TestWebAnalyticsContactVisits(t *testing.T) {
 		assert.Equal(t, int64(2), got.Goals[0].TabID)
 	})
 
+	t.Run("what another contact did in a shared session is left out of the visit", func(t *testing.T) {
+		// One browser, two people: the session passed from bob to ann, and what bob
+		// did there is his. The session is ann's now, and lists her pages only.
+		shared := insertSession(0x35, ann, now.Add(-4*time.Hour), 20000, "organic", 2, 30)
+		insertPage(shared, 0, shared.at, "/account/bob", bob)
+		insertPage(shared, 1, shared.at.Add(time.Minute), "/account/ann", ann)
+		insertGoal(shared, 0, shared.at.Add(30*time.Second), "bob_goal", 10, bob)
+		insertGoal(shared, 1, shared.at.Add(2*time.Minute), "ann_goal", 20, ann)
+		defer func() {
+			for _, table := range []string{"web_goals", "web_pages"} {
+				_, err := wsDB.Exec(`DELETE FROM `+table+` WHERE session_id = $1`, shared.id)
+				require.NoError(t, err)
+			}
+			_, err := wsDB.Exec(`DELETE FROM web_sessions WHERE id = $1`, shared.id)
+			require.NoError(t, err)
+		}()
+
+		var got domain.ContactSessionPagesResponse
+		status, raw := get(t, "/api/webAnalytics.contactSessionPages", map[string]string{
+			"email": ann, "session_id": shared.id, "session_date": shared.date,
+		}, &got)
+		require.Equal(t, http.StatusOK, status, raw)
+		require.Len(t, got.Pages, 1, raw)
+		assert.Equal(t, "/account/ann", got.Pages[0].Path)
+		require.Len(t, got.Goals, 1, raw)
+		assert.Equal(t, "ann_goal", got.Goals[0].GoalName)
+
+		var list visits
+		status, raw = get(t, "/api/webAnalytics.contactVisits", map[string]string{"email": ann, "limit": "50"}, &list)
+		require.Equal(t, http.StatusOK, status, raw)
+		for _, listed := range list.Sessions {
+			if listed.ID == shared.id {
+				require.NotNil(t, listed.FirstGoalName)
+				assert.Equal(t, "ann_goal", *listed.FirstGoalName, "the first goal of her visit is hers, not the one bob reached before")
+			}
+		}
+	})
+
 	t.Run("another contact's email returns nothing for that session", func(t *testing.T) {
 		_, raw := get(t, "/api/webAnalytics.contactSessionPages", map[string]string{
 			"email": bob, "session_id": latest.id, "session_date": latest.date,
@@ -223,6 +261,38 @@ func TestWebAnalyticsContactVisits(t *testing.T) {
 
 		status, _ := get(t, "/api/webAnalytics.contactVisits", map[string]string{"email": ann}, nil)
 		assert.Equal(t, http.StatusForbidden, status)
+	})
+
+	t.Run("the visits stay the contact's when it changes address", func(t *testing.T) {
+		const renamed = "ann.renamed@example.com"
+		_, err := wsDB.Exec(`UPDATE contacts SET email = $1 WHERE email = $2`, renamed, ann)
+		require.NoError(t, err)
+		defer func() {
+			_, err := wsDB.Exec(`UPDATE contacts SET email = $1 WHERE email = $2`, ann, renamed)
+			require.NoError(t, err)
+		}()
+
+		var got visits
+		status, raw := get(t, "/api/webAnalytics.contactVisits", map[string]string{"email": renamed}, &got)
+		require.Equal(t, http.StatusOK, status, raw)
+		require.NotNil(t, got.Summary)
+		assert.Equal(t, 3, got.Summary.Sessions, "the rows still carry the address she held then, and are hers by her id")
+		assert.Equal(t, []string{latest.id, middle.id, oldest.id}, ids(got.Sessions))
+
+		var pages domain.ContactSessionPagesResponse
+		status, raw = get(t, "/api/webAnalytics.contactSessionPages", map[string]string{
+			"email": renamed, "session_id": latest.id, "session_date": latest.date,
+		}, &pages)
+		require.Equal(t, http.StatusOK, status, raw)
+		assert.Len(t, pages.Pages, 3)
+
+		// Nobody holds the address she left: it designates nobody, not her past visits.
+		var none visits
+		status, raw = get(t, "/api/webAnalytics.contactVisits", map[string]string{"email": ann}, &none)
+		require.Equal(t, http.StatusOK, status, raw)
+		require.NotNil(t, none.Summary)
+		assert.Equal(t, 0, none.Summary.Sessions)
+		assert.Empty(t, none.Sessions)
 	})
 
 	t.Run("web analytics disabled is a 400", func(t *testing.T) {

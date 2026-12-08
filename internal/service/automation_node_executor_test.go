@@ -4263,7 +4263,7 @@ func TestEmailNodeExecutor_Execute_WebIdentity(t *testing.T) {
 		resolved, ok := domain.ResolveWebIdentity(
 			&domain.WebTrackPayload{IdentifyToken: &match[1]}, secretKey, time.Now())
 		require.True(t, ok, "the token must resolve against the workspace secret")
-		assert.Equal(t, "recipient@example.com", resolved)
+		assert.Equal(t, "recipient@example.com", resolved.Email)
 	})
 
 	t.Run("Leaves a link to an undeclared domain untouched", func(t *testing.T) {
@@ -4332,12 +4332,12 @@ func TestEmailNodeExecutor_Execute_WebIdentity(t *testing.T) {
 		alice, ok := domain.ResolveWebIdentity(
 			&domain.WebTrackPayload{IdentifyToken: &aliceMatch[1]}, secretKey, time.Now())
 		require.True(t, ok)
-		assert.Equal(t, "alice@example.com", alice)
+		assert.Equal(t, "alice@example.com", alice.Email)
 
 		bob, ok := domain.ResolveWebIdentity(
 			&domain.WebTrackPayload{IdentifyToken: &bobMatch[1]}, secretKey, time.Now())
 		require.True(t, ok)
-		assert.Equal(t, "bob@example.com", bob)
+		assert.Equal(t, "bob@example.com", bob.Email)
 	})
 }
 
@@ -4411,7 +4411,7 @@ func TestEmailNodeExecutor_buildTrackingSettings_WebIdentityGate(t *testing.T) {
 		resolved, ok := domain.ResolveWebIdentity(
 			&domain.WebTrackPayload{IdentifyToken: &settings.IdentifyToken}, secretKey, time.Now())
 		require.True(t, ok, "the minted token must resolve against the workspace secret")
-		assert.Equal(t, "recipient@example.com", resolved)
+		assert.Equal(t, "recipient@example.com", resolved.Email)
 
 		// The token travels with the hosts it may be handed to, and only those.
 		assert.Equal(t, []string{"shop.example.com", "*.eu.example.com"}, settings.IdentifyAllowedHosts)

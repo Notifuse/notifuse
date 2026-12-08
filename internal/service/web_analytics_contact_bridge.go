@@ -108,7 +108,7 @@ func (b *WebAnalyticsContactBridge) EmitGoals(ctx context.Context, workspaceID s
 			written[goal] = true // a hostile session must not be retried forever
 			continue
 		}
-		if goal.ContactEmail == nil || *goal.ContactEmail == "" {
+		if goal.ContactID == nil || *goal.ContactID == "" {
 			continue // anonymous: nothing to attach it to
 		}
 		// Too old, or a name with nothing usable in it, can never become
@@ -130,7 +130,7 @@ func (b *WebAnalyticsContactBridge) EmitGoals(ctx context.Context, workspaceID s
 			written[goal] = true
 			continue
 		}
-		if !b.contactExists(ctx, workspaceID, *goal.ContactEmail) {
+		if !b.contactExists(ctx, workspaceID, *goal.ContactID) {
 			continue // decision: link only, never create
 		}
 
@@ -204,7 +204,9 @@ func buildWebGoalCustomEvent(goal *domain.WebGoal, eventName string, occurredAt 
 	event := &domain.CustomEvent{
 		// The web_goals primary key, so a replay is naturally idempotent.
 		ExternalID: fmt.Sprintf("%s:%d:%s:%d", goal.SessionID, goal.TabID, goal.GoalName, goal.ClientTsMs),
-		Email:      *goal.ContactEmail,
+		// The contact the visit was identified as, by its id: the event stays
+		// with it whatever address it holds when the write lands.
+		ContactID:  *goal.ContactID,
 		EventName:  eventName,
 		Properties: properties,
 		// The client's own timestamp, not the skew-corrected GoalAt: skew is
@@ -238,44 +240,57 @@ func buildWebGoalCustomEvent(goal *domain.WebGoal, eventName string, occurredAt 
 	return event
 }
 
-func (b *WebAnalyticsContactBridge) contactExists(ctx context.Context, workspaceID, email string) bool {
-	return webContactExists(ctx, b.contactCache, b.contactRepo, "bridge:", workspaceID, email)
+// contactExists reports whether the contact a goal names is still there.
+func (b *WebAnalyticsContactBridge) contactExists(ctx context.Context, workspaceID, contactID string) bool {
+	_, found := lookupWebContact(ctx, b.contactCache, b.contactRepo, "bridge:", workspaceID, contactID)
+	return found
 }
 
-// webContactExists answers "is this address a contact?" with a short-lived
-// cache, and is deliberately not written with cache.GetOrSet.
+// lookupWebContact resolves a contact, designated by its id or by the address
+// it holds, to its id and its current address, with a short-lived cache. It is
+// deliberately not written with cache.GetOrSet.
 //
 // GetOrSet runs its loader while holding the cache's process-wide write lock, so
 // a workspace database that is merely slow would stall identity resolution for
 // every workspace on the box. It also has no way to distinguish "looked up,
-// absent" from "could not look up": returning false for a transient error would
-// cache that answer, dropping every identity for that address for the whole TTL
-// over one blip. Only a definitive answer is cached; an error costs the identity
-// on this beat alone.
-func webContactExists(
+// absent" from "could not look up": returning "absent" for a transient error
+// would cache that answer, dropping every identity of that contact for the whole
+// TTL over one blip. Only a definitive answer is cached; an error costs the
+// identity on this beat alone.
+func lookupWebContact(
 	ctx context.Context,
 	c *cache.InMemoryCache,
 	repo domain.ContactRepository,
-	keyPrefix, workspaceID, email string,
-) bool {
-	if repo == nil || c == nil {
-		return false
+	keyPrefix, workspaceID, ref string,
+) (domain.WebIdentity, bool) {
+	if repo == nil || c == nil || ref == "" {
+		return domain.WebIdentity{}, false
 	}
-	key := keyPrefix + workspaceID + ":" + email
+	key := keyPrefix + workspaceID + ":" + ref
 	if cached, found := c.Get(key); found {
-		exists, _ := cached.(bool)
-		return exists
+		// The zero identity is a remembered absence.
+		identity, _ := cached.(domain.WebIdentity)
+		return identity, identity.ContactID != ""
 	}
 
 	// Outside any cache lock.
-	contact, err := repo.GetContactByEmail(ctx, workspaceID, email)
+	var contact *domain.Contact
+	var err error
+	if domain.IsContactID(ref) {
+		contact, err = repo.GetContactByID(ctx, workspaceID, ref)
+	} else {
+		contact, err = repo.GetContactByEmail(ctx, workspaceID, ref)
+	}
 	definitivelyAbsent := errors.Is(err, domain.ErrContactNotFound) || errors.Is(err, sql.ErrNoRows)
 	if err != nil && !definitivelyAbsent {
-		return false // transient (or a cancelled beat): do not remember it
+		return domain.WebIdentity{}, false // transient (or a cancelled beat): do not remember it
 	}
-	exists := err == nil && contact != nil
-	c.Set(key, exists, webBridgeContactCacheTTL)
-	return exists
+	identity := domain.WebIdentity{}
+	if err == nil && contact != nil && contact.ID != "" {
+		identity = domain.WebIdentity{Email: contact.Email, ContactID: contact.ID}
+	}
+	c.Set(key, identity, webBridgeContactCacheTTL)
+	return identity, identity.ContactID != ""
 }
 
 // normalizeWebGoalEventName maps an arbitrary client string onto the charset

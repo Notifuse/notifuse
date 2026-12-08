@@ -538,13 +538,13 @@ func TestWebAnalyticsNavigationTimeline(t *testing.T) {
 				sessionID = fmt.Sprintf("%s%04x", sessionID[:len(sessionID)-4], i)
 
 				_, err := wsDB.Exec(`
-					INSERT INTO web_sessions (session_date, id, created_at, updated_at, contact_email, pageview_count, duration_ms)
-					VALUES ($1, $2, $3, $3, $4, 1, 1000)`,
+					INSERT INTO web_sessions (session_date, id, created_at, updated_at, contact_email, contact_id, pageview_count, duration_ms)
+					VALUES ($1, $2, $3, $3, $4, (SELECT id FROM contacts WHERE email = $4), 1, 1000)`,
 					sessionDate, sessionID, day.Add(-time.Duration(i+1)*time.Minute), email)
 				require.NoError(t, err)
 				_, err = wsDB.Exec(`
-					INSERT INTO web_pages (session_date, session_id, tab_id, page_number, path, entered_at, exited_at, duration_ms, contact_email)
-					VALUES ($1, $2, 1, 1, $3, $4, $5, 1000, $6)`,
+					INSERT INTO web_pages (session_date, session_id, tab_id, page_number, path, entered_at, exited_at, duration_ms, contact_email, contact_id)
+					VALUES ($1, $2, 1, 1, $3, $4, $5, 1000, $6, (SELECT id FROM contacts WHERE email = $6))`,
 					sessionDate, sessionID, fmt.Sprintf("/bulk-%d-%d", dayIndex, i),
 					day.Add(-time.Duration(i+1)*time.Minute), day.Add(-time.Duration(i)*time.Minute), email)
 				require.NoError(t, err)
@@ -561,7 +561,7 @@ func TestWebAnalyticsNavigationTimeline(t *testing.T) {
 			"every session of every date must be projected, across chunk boundaries")
 		assert.Equal(t, len(days)*perDate, countRows(t, email, "web.pageview"))
 
-		// One queue row, not one per chunk: the queue upserts on email.
+		// One queue row, not one per chunk: the queue upserts on the contact.
 		var queued int
 		require.NoError(t, wsDB.QueryRow(
 			`SELECT count(*) FROM contact_segment_queue WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email).Scan(&queued))
@@ -626,21 +626,22 @@ func TestWebAnalyticsNavigationTimeline(t *testing.T) {
 	})
 
 	t.Run("a deleted contact gets no rows even while the web rows still name them", func(t *testing.T) {
-		// The erasure guard. AnonymizeContact clears contact_email on the analytics
-		// rows, but a beat buffered before the deletion still carries the address —
-		// so the projection joins contacts rather than trusting the row.
+		// The erasure guard. AnonymizeContact clears the contact on the analytics
+		// rows, but a beat buffered before the deletion still names it — so the
+		// projection joins contacts rather than trusting the row.
 		const email = "erased@example.com"
+		const erasedID = "0190d5a4-1c2b-4000-8000-0000000000e5"
 		sessionID := waUUIDv7At(now.Add(-9*time.Minute), 0xB6)
 
 		_, err := wsDB.Exec(`
-			INSERT INTO web_sessions (session_date, id, created_at, updated_at, contact_email, pageview_count, duration_ms)
-			VALUES ($1, $2, $3, $3, $4, 1, 1000)`,
-			now.Format("2006-01-02"), sessionID, now.Add(-8*time.Minute), email)
+			INSERT INTO web_sessions (session_date, id, created_at, updated_at, contact_email, contact_id, pageview_count, duration_ms)
+			VALUES ($1, $2, $3, $3, $4, $5, 1, 1000)`,
+			now.Format("2006-01-02"), sessionID, now.Add(-8*time.Minute), email, erasedID)
 		require.NoError(t, err)
 		_, err = wsDB.Exec(`
-			INSERT INTO web_pages (session_date, session_id, tab_id, page_number, path, entered_at, exited_at, duration_ms, contact_email)
-			VALUES ($1, $2, 1, 1, '/ghost', $3, $4, 1000, $5)`,
-			now.Format("2006-01-02"), sessionID, now.Add(-8*time.Minute), now.Add(-7*time.Minute), email)
+			INSERT INTO web_pages (session_date, session_id, tab_id, page_number, path, entered_at, exited_at, duration_ms, contact_email, contact_id)
+			VALUES ($1, $2, 1, 1, '/ghost', $3, $4, 1000, $5, $6)`,
+			now.Format("2006-01-02"), sessionID, now.Add(-8*time.Minute), now.Add(-7*time.Minute), email, erasedID)
 		require.NoError(t, err)
 
 		require.NoError(t, suite.ServerManager.GetApp().GetWebAnalyticsRepository().
@@ -650,8 +651,17 @@ func TestWebAnalyticsNavigationTimeline(t *testing.T) {
 				ContactEmail: &[]string{email}[0],
 			}}))
 
-		assert.Equal(t, 0, countRows(t, email, "web.pageview"))
-		assert.Equal(t, 0, countRows(t, email, "web.session"))
+		// Counted by the id the rows name and by the session, not through the
+		// contact's address: nobody holds it, so that count is zero whatever was
+		// written.
+		var written, queued int
+		require.NoError(t, wsDB.QueryRow(
+			`SELECT count(*) FROM contact_timeline
+			 WHERE contact_id = $1 OR entity_id = $2 OR entity_id LIKE $2 || ':%'`, erasedID, sessionID).Scan(&written))
+		assert.Equal(t, 0, written)
+		require.NoError(t, wsDB.QueryRow(
+			`SELECT count(*) FROM contact_segment_queue WHERE contact_id = $1`, erasedID).Scan(&queued))
+		assert.Equal(t, 0, queued, "a contact that is gone is not queued for segment recomputation")
 	})
 }
 

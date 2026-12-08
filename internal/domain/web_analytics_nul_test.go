@@ -265,7 +265,7 @@ func TestResolveWebIdentityRefusesNUL(t *testing.T) {
 	})
 
 	t.Run("an email-click token naming one identifies no one", func(t *testing.T) {
-		token, err := BuildWebIdentifyToken(email, secret, WebIdentifyTokenTTL, now)
+		token, err := BuildWebIdentifyToken(email, "", secret, WebIdentifyTokenTTL, now)
 		require.NoError(t, err)
 		_, ok := ResolveWebIdentity(&WebTrackPayload{IdentifyToken: &token}, secret, now)
 		assert.False(t, ok)
@@ -276,6 +276,6 @@ func TestResolveWebIdentityRefusesNUL(t *testing.T) {
 		hmacHex := ComputeWebIdentifyHMAC(clean, secret)
 		got, ok := ResolveWebIdentity(&WebTrackPayload{ContactEmail: &clean, ContactEmailHMAC: &hmacHex}, secret, now)
 		require.True(t, ok)
-		assert.Equal(t, clean, got)
+		assert.Equal(t, WebIdentity{Email: clean}, got)
 	})
 }

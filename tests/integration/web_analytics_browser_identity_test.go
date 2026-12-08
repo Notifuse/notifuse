@@ -228,8 +228,12 @@ func runBrowserIdentifyToken(t *testing.T, suite *testutil.IntegrationTestSuite,
 	buffer := suite.ServerManager.GetApp().GetWebAnalyticsBuffer()
 	flush := func() { buffer.FlushAll(context.Background()) }
 
+	// The token of a link in an email sent to the contact: it names the contact
+	// as well as the address.
+	var contactID string
+	require.NoError(t, wsDB.QueryRow(`SELECT id::text FROM contacts WHERE email = $1`, contactEmail).Scan(&contactID))
 	token, err := domain.BuildWebIdentifyToken(
-		contactEmail, workspace.Settings.SecretKey, 30*24*time.Hour, time.Now().UTC())
+		contactEmail, contactID, workspace.Settings.SecretKey, 30*24*time.Hour, time.Now().UTC())
 	require.NoError(t, err)
 	require.NotEmpty(t, token)
 

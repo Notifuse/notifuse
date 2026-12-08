@@ -81,7 +81,7 @@ func (s *queueMessageSender) SendToRecipient(
 	workspaceDefaultLanguage string,
 ) error {
 	// Build the email payload
-	entry, err := s.buildQueueEntry(ctx, workspaceID, integrationID, workspaceSecretKey, endpoint, decision, webAnalytics, broadcast, messageID, email, template, data, emailProvider, contactLanguage, workspaceDefaultLanguage)
+	entry, err := s.buildQueueEntry(ctx, workspaceID, integrationID, workspaceSecretKey, endpoint, decision, webAnalytics, broadcast, messageID, email, "", template, data, emailProvider, contactLanguage, workspaceDefaultLanguage)
 	if err != nil {
 		return err
 	}
@@ -250,7 +250,7 @@ func (s *queueMessageSender) SendBatch(
 		}
 
 		// Build queue entry
-		entry, err := s.buildQueueEntry(ctx, workspaceID, integrationID, workspaceSecretKey, endpoint, decision, webAnalytics, broadcast, messageID, recipient.Contact.Email, template, data, emailProvider, contactLanguage, workspaceDefaultLanguage)
+		entry, err := s.buildQueueEntry(ctx, workspaceID, integrationID, workspaceSecretKey, endpoint, decision, webAnalytics, broadcast, messageID, recipient.Contact.Email, recipient.Contact.ID, template, data, emailProvider, contactLanguage, workspaceDefaultLanguage)
 		if err != nil {
 			s.logger.WithFields(map[string]interface{}{
 				"broadcast_id": broadcastID,
@@ -311,6 +311,7 @@ func (s *queueMessageSender) buildQueueEntry(
 	broadcast *domain.Broadcast,
 	messageID string,
 	email string,
+	contactID string,
 	template *domain.Template,
 	data map[string]interface{},
 	emailProvider *domain.EmailProvider,
@@ -337,7 +338,7 @@ func (s *queueMessageSender) buildQueueEntry(
 	var identifyAllowedHosts []string
 	if decision.Identify {
 		var identifyErr error
-		identifyToken, identifyAllowedHosts, identifyErr = mintIdentifyToken(email, workspaceSecretKey, webAnalytics)
+		identifyToken, identifyAllowedHosts, identifyErr = mintIdentifyToken(email, contactID, workspaceSecretKey, webAnalytics)
 		if identifyErr != nil {
 			s.logger.WithFields(map[string]interface{}{
 				"broadcast_id": broadcast.ID,

@@ -290,17 +290,18 @@ type ContactSessionPagesResponse struct {
 	GoalsTruncated bool `json:"goals_truncated"`
 }
 
-// WebAnalyticsContactVisitsRepository reads one contact's web sessions. Every email is
-// normalized by the caller.
+// WebAnalyticsContactVisitsRepository reads one contact's web sessions: those that name it,
+// whatever address it held when it made them. contact designates it by its id, or by the
+// email it holds, normalized by the caller; an email nobody holds designates nobody.
 type WebAnalyticsContactVisitsRepository interface {
 	// ContactVisitsSummary summarizes all of the contact's sessions.
-	ContactVisitsSummary(ctx context.Context, workspaceID string, email string) (*ContactVisitsSummary, error)
+	ContactVisitsSummary(ctx context.Context, workspaceID string, contact string) (*ContactVisitsSummary, error)
 	// ListContactSessions returns a page of the contact's sessions, newest first, and the
 	// cursor of the next page ("" on the last one).
-	ListContactSessions(ctx context.Context, workspaceID string, email string, filter string, limit int, cursor string) ([]ContactVisitSession, string, error)
+	ListContactSessions(ctx context.Context, workspaceID string, contact string, filter string, limit int, cursor string) ([]ContactVisitSession, string, error)
 	// ContactSessionPages returns the pages and goals of one session, empty unless the
 	// session belongs to the contact.
-	ContactSessionPages(ctx context.Context, workspaceID string, email string, sessionDate string, sessionID string) (*ContactSessionPagesResponse, error)
+	ContactSessionPages(ctx context.Context, workspaceID string, contact string, sessionDate string, sessionID string) (*ContactSessionPagesResponse, error)
 }
 
 // WebAnalyticsContactVisitsService serves a contact's web visits to the console.

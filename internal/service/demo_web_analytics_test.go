@@ -104,7 +104,9 @@ func demoWebSession(t *testing.T, createdAt time.Time, email string) *domain.Web
 		CreatedAt:   createdAt,
 	}
 	if email != "" {
+		contactID := bridgeContactID(email)
 		session.ContactEmail = &email
+		session.ContactID = &contactID
 	}
 	return session
 }
@@ -220,7 +222,9 @@ func TestDemoSeedWebGoalEvents(t *testing.T) {
 			Properties: map[string]string{"product": "iPhone 17 Pro"},
 		}
 		if email != "" {
+			contactID := bridgeContactID(email)
 			g.ContactEmail = &email
+			g.ContactID = &contactID
 		}
 		return g
 	}
@@ -244,7 +248,7 @@ func TestDemoSeedWebGoalEvents(t *testing.T) {
 
 		require.Len(t, written, 2, "the anonymous goal has no contact to attach to")
 		assert.Equal(t, "add_to_cart", written[0].EventName)
-		assert.Equal(t, "ada@example.com", written[0].Email)
+		assert.Equal(t, bridgeContactID("ada@example.com"), written[0].ContactID)
 		assert.Equal(t, "web_analytics", written[0].Source)
 		require.NotNil(t, written[1].GoalType)
 		assert.Equal(t, domain.GoalTypePurchase, *written[1].GoalType)

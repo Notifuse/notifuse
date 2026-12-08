@@ -282,13 +282,13 @@ func (s *WebAnalyticsService) Track(ctx context.Context, payload *domain.WebTrac
 		}
 	}
 
-	contactEmail := s.resolveContactIdentity(ctx, payload, resolved.SecretKey, meta.ClientIP, webContactSeed{
+	contact := s.resolveContactIdentity(ctx, payload, resolved.SecretKey, meta.ClientIP, webContactSeed{
 		Country:  geoResult.Country,
 		Language: payload.Attributes.Language,
 		Timezone: payload.Attributes.Timezone,
 	})
 
-	session, pages, goals, err := BuildWebRows(payload, settings, geoResult, receivedAt, contactEmail)
+	session, pages, goals, err := BuildWebRows(payload, settings, geoResult, receivedAt, contact)
 	if err != nil {
 		return &ErrWebTrackInvalidPayload{Err: err}
 	}
@@ -377,7 +377,17 @@ type webContactSeed struct {
 }
 
 // resolveContactIdentity verifies the beat's credential and resolves it to a
-// contact, creating one when the address is not held yet.
+// contact: its id, and the address it holds now. What the credential proves
+// decides how.
+//
+// A token that names a contact (a link of an email sent to it since 46.0) is
+// resolved by that contact's id. The visit is the contact's whatever address it
+// holds now, and a contact that is gone gives no identity: nothing is created,
+// and the holder of the address the token was minted for is not identified in
+// its place.
+//
+// A signed identify() and a token minted before 46.0 prove an address. The
+// identity is the contact that holds it, created when nobody does.
 //
 // Creating is safe precisely because of what the credential is: an HMAC over the
 // workspace secret, or a token Notifuse itself minted. Only the customer's own
@@ -388,19 +398,25 @@ type webContactSeed struct {
 // created contact joins no list.
 //
 // The cost of this decision, stated where it is taken: erasure no longer holds
-// by construction. A deleted contact whose browser still holds the credential is
-// re-created by its next beat, and only the customer can stop that by no longer
-// calling identify() for the address.
+// by construction for an address. A deleted contact whose browser still holds a
+// signed address is re-created by its next beat, and only the customer can stop
+// that by no longer calling identify() for the address.
 //
 // Every outcome is a silent drop of the IDENTITY only: a bad credential, a
 // throttle or a database hiccup must never cost the visitor their pageview.
-func (s *WebAnalyticsService) resolveContactIdentity(ctx context.Context, payload *domain.WebTrackPayload, secretKey, clientIP string, seed webContactSeed) *string {
-	email, ok := domain.ResolveWebIdentity(payload, secretKey, s.nowFn())
+func (s *WebAnalyticsService) resolveContactIdentity(ctx context.Context, payload *domain.WebTrackPayload, secretKey, clientIP string, seed webContactSeed) *domain.WebIdentity {
+	identity, ok := domain.ResolveWebIdentity(payload, secretKey, s.nowFn())
 	if !ok {
 		return nil
 	}
 	if s.contactRepo == nil {
 		return nil
+	}
+	// What designates the contact: its id when the credential names one, the
+	// address otherwise.
+	ref := identity.Email
+	if identity.ContactID != "" {
+		ref = identity.ContactID
 	}
 
 	// Throttle the IDENTIFIED path only, and before the contact lookup so an
@@ -409,7 +425,7 @@ func (s *WebAnalyticsService) resolveContactIdentity(ctx context.Context, payloa
 	// identity, never the beat — and never a 429, which the SDK would queue for
 	// retry against something retrying cannot fix.
 	if s.rateLimiter != nil {
-		if !s.rateLimiter.Allow(webIdentifyEmailLimit, payload.WorkspaceID+"|"+email) {
+		if !s.rateLimiter.Allow(webIdentifyEmailLimit, payload.WorkspaceID+"|"+ref) {
 			return nil
 		}
 		if clientIP != "" && !s.rateLimiter.Allow(webIdentifyIPLimit, clientIP) {
@@ -418,22 +434,32 @@ func (s *WebAnalyticsService) resolveContactIdentity(ctx context.Context, payloa
 	}
 
 	// An identified visitor beats every 10-30s, so this must not be a query per
-	// beat. The TTL bounds how long a freshly created contact stays unrecognised
-	// and how long a deleted one keeps resolving. Shares the helper with the
-	// bridge so both treat a transient lookup failure the same way: costly for
-	// this beat, never remembered.
-	if webContactExists(ctx, s.workspaceCache, s.contactRepo, "wa:contact:", payload.WorkspaceID, email) {
-		return &email
+	// beat. The TTL bounds how long a freshly created contact stays unrecognised,
+	// how long a deleted one keeps resolving and how long a contact that changed
+	// address keeps its old one on its rows. Shares the helper with the bridge so
+	// both treat a transient lookup failure the same way: costly for this beat,
+	// never remembered.
+	if contact, found := lookupWebContact(ctx, s.workspaceCache, s.contactRepo, webIdentityCachePrefix, payload.WorkspaceID, ref); found {
+		return &contact
 	}
-	if !s.createContact(ctx, payload.WorkspaceID, email, seed) {
+	if identity.ContactID != "" {
 		return nil
 	}
-	return &email
+	contact, created := s.createContact(ctx, payload.WorkspaceID, identity.Email, seed)
+	if !created {
+		return nil
+	}
+	return &contact
 }
 
-// createContact adds the verified address, reporting whether it may now be used
-// as an identity. Returns false for every uncertain outcome, so a session is
-// only ever stamped with an address the database actually holds.
+// webIdentityCachePrefix keys the contacts the track path resolved, in the
+// cache it shares with the workspace settings.
+const webIdentityCachePrefix = "wa:contact:"
+
+// createContact adds the verified address and returns the contact that holds
+// it, reporting whether it may now be used as an identity. Returns false for
+// every uncertain outcome, so a session is only ever stamped with a contact the
+// database actually holds.
 //
 // Creating a contact here is not silent, and that was accepted rather than
 // overlooked: the contacts INSERT fires the change trigger, which writes a
@@ -443,7 +469,7 @@ func (s *WebAnalyticsService) resolveContactIdentity(ctx context.Context, payloa
 // contacts and a redefinition of the trigger; the judgement is that a signed
 // identify() is as deliberate an act as an API contact.create, and firing the
 // onboarding is usually the intent.
-func (s *WebAnalyticsService) createContact(ctx context.Context, workspaceID, email string, seed webContactSeed) bool {
+func (s *WebAnalyticsService) createContact(ctx context.Context, workspaceID, email string, seed webContactSeed) (domain.WebIdentity, bool) {
 	// Keyed per workspace, not per address: the limits upstream bound how often
 	// ONE address beats, which a caller minting a fresh address per request never
 	// trips. This is the only thing standing between a leaked workspace secret and
@@ -451,7 +477,7 @@ func (s *WebAnalyticsService) createContact(ctx context.Context, workspaceID, em
 	if s.rateLimiter != nil && !s.rateLimiter.Allow(webIdentifyCreateLimit, workspaceID) {
 		s.logger.WithField("workspace_id", workspaceID).
 			Warn("Web analytics identify: contact creation throttled, identity dropped for this beat")
-		return false
+		return domain.WebIdentity{}, false
 	}
 
 	// Each seed field is dropped rather than truncated when it does not fit its
@@ -493,7 +519,7 @@ func (s *WebAnalyticsService) createContact(ctx context.Context, workspaceID, em
 	if err := contact.Validate(); err != nil {
 		s.logger.WithField("workspace_id", workspaceID).WithField("error", err.Error()).
 			Warn("Web analytics identify: refusing to create an invalid contact")
-		return false
+		return domain.WebIdentity{}, false
 	}
 
 	// The boolean is deliberately discarded: false means a concurrent beat won the
@@ -501,10 +527,13 @@ func (s *WebAnalyticsService) createContact(ctx context.Context, workspaceID, em
 	if _, err := s.contactRepo.CreateContactIfAbsent(ctx, workspaceID, contact); err != nil {
 		s.logger.WithField("workspace_id", workspaceID).WithField("error", err.Error()).
 			Error("Web analytics identify: failed to create the contact")
-		return false
+		return domain.WebIdentity{}, false
 	}
-	s.workspaceCache.Set("wa:contact:"+workspaceID+":"+email, true, webBridgeContactCacheTTL)
-	return true
+	// The database gave the contact its id, and a concurrent beat may have been
+	// the one that created it: either way the stored row is read back. The
+	// absence remembered by the lookup that led here is dropped first.
+	s.workspaceCache.Delete(webIdentityCachePrefix + workspaceID + ":" + email)
+	return lookupWebContact(ctx, s.workspaceCache, s.contactRepo, webIdentityCachePrefix, workspaceID, email)
 }
 
 // InvalidateWorkspaceCache drops the cached settings of one workspace (used

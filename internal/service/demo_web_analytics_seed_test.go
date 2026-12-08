@@ -134,8 +134,17 @@ func TestProjectDemoNavigation_Filtering(t *testing.T) {
 	email := "person@example.com"
 	recent := from.Add(24 * time.Hour)
 
+	// A session that names the contact holding the address, or nobody.
 	session := func(contactEmail *string, created time.Time) *domain.WebSession {
-		return &domain.WebSession{ContactEmail: contactEmail, CreatedAt: created}
+		s := &domain.WebSession{ContactEmail: contactEmail, CreatedAt: created}
+		if contactEmail != nil {
+			contactID := ""
+			if *contactEmail != "" {
+				contactID = bridgeContactID(*contactEmail)
+			}
+			s.ContactID = &contactID
+		}
+		return s
 	}
 
 	t.Run("only identified, in-window sessions are projected", func(t *testing.T) {
@@ -174,13 +183,14 @@ func TestSeedDemoWebGoalEvents(t *testing.T) {
 
 	t.Run("identified goals become BatchInsertNew custom events", func(t *testing.T) {
 		svc, _, _, customRepo := demoWebAnalyticsSvc(t)
+		contactID := bridgeContactID(email)
 		goal := &domain.WebGoal{
-			ContactEmail: &email, GoalName: "Purchase", ClientTsMs: 1_780_000_000_000,
+			ContactEmail: &email, ContactID: &contactID, GoalName: "Purchase", ClientTsMs: 1_780_000_000_000,
 		}
 		customRepo.EXPECT().BatchInsertNew(gomock.Any(), "ws-1", gomock.Any()).
 			DoAndReturn(func(_ context.Context, _ string, events []*domain.CustomEvent) error {
 				require.Len(t, events, 1)
-				assert.Equal(t, "buyer@example.com", events[0].Email)
+				assert.Equal(t, bridgeContactID("buyer@example.com"), events[0].ContactID)
 				assert.NotEmpty(t, events[0].EventName)
 				return nil
 			}).Times(1)
@@ -290,15 +300,16 @@ func TestDemoContactIdentities(t *testing.T) {
 			Return(ctx, &domain.User{ID: "u1"}, &domain.UserWorkspace{Role: "owner"}, nil).Times(1)
 		contactRepo.EXPECT().GetContacts(gomock.Any(), gomock.Any()).
 			Return(&domain.GetContactsResponse{Contacts: []*domain.Contact{
-				{Email: "a@example.com", CreatedAt: created},
-				{Email: "", CreatedAt: created},
-				{Email: "b@example.com", CreatedAt: created},
+				{ID: bridgeContactID("a@example.com"), Email: "a@example.com", CreatedAt: created},
+				{ID: bridgeContactID(""), Email: "", CreatedAt: created},
+				{ID: bridgeContactID("b@example.com"), Email: "b@example.com", CreatedAt: created},
 			}}, nil).Times(1)
 
 		identities, err := svc.demoContactIdentities(ctx, "ws-1")
 		require.NoError(t, err)
 		require.Len(t, identities, 2, "the blank address is not a visitor")
 		assert.Equal(t, "a@example.com", identities[0].Email)
+		assert.Equal(t, bridgeContactID("a@example.com"), identities[0].ContactID, "a visit names its contact by id")
 		assert.Equal(t, time.UTC, identities[0].KnownSince.Location())
 		assert.Equal(t, 10, identities[0].KnownSince.Hour(), "12:00 at UTC+2 is 10:00 UTC")
 	})

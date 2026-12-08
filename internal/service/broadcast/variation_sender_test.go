@@ -76,7 +76,7 @@ func TestQueueMessageSender_VariationSender(t *testing.T) {
 			"https://api.example.com").(*queueMessageSender)
 
 		entry, err := qms.buildQueueEntry(context.Background(), "workspace-1", "integration-1", "", "https://api.test.com",
-			testTrackingDecision(true), nil, broadcastWithVariationSender(f.promos.ID), "msg-1", "to@example.com",
+			testTrackingDecision(true), nil, broadcastWithVariationSender(f.promos.ID), "msg-1", "to@example.com", "",
 			f.template, map[string]interface{}{}, f.provider, "", "")
 
 		require.NoError(t, err)
@@ -92,7 +92,7 @@ func TestQueueMessageSender_VariationSender(t *testing.T) {
 			"https://api.example.com").(*queueMessageSender)
 
 		entry, err := qms.buildQueueEntry(context.Background(), "workspace-1", "integration-1", "", "https://api.test.com",
-			testTrackingDecision(true), nil, broadcastWithVariationSender(""), "msg-1", "to@example.com",
+			testTrackingDecision(true), nil, broadcastWithVariationSender(""), "msg-1", "to@example.com", "",
 			f.template, map[string]interface{}{}, f.provider, "", "")
 
 		require.NoError(t, err)

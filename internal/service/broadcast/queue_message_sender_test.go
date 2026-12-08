@@ -1321,7 +1321,7 @@ func TestQueueMessageSender_BuildQueueEntry(t *testing.T) {
 			testTrackingDecision(true), nil,
 			broadcast,
 			"msg-123",
-			"john@example.com",
+			"john@example.com", "",
 			template,
 			data,
 			emailProvider,
@@ -1384,7 +1384,7 @@ func TestQueueMessageSender_BuildQueueEntry(t *testing.T) {
 			testTrackingDecision(true), nil,
 			broadcast,
 			"msg-123",
-			"test@example.com",
+			"test@example.com", "",
 			template,
 			data,
 			emailProvider,
@@ -1423,7 +1423,7 @@ func TestQueueMessageSender_BuildQueueEntry(t *testing.T) {
 			testTrackingDecision(true), nil,
 			broadcast,
 			"msg-123",
-			"test@example.com",
+			"test@example.com", "",
 			template,
 			nil,
 			emailProvider,
@@ -1466,7 +1466,7 @@ func TestQueueMessageSender_BuildQueueEntry(t *testing.T) {
 			testTrackingDecision(true), nil,
 			broadcast,
 			"msg-123",
-			"test@example.com",
+			"test@example.com", "",
 			template,
 			map[string]interface{}{},
 			emailProvider,
@@ -1519,7 +1519,7 @@ func TestQueueMessageSender_BuildQueueEntry(t *testing.T) {
 			testTrackingDecision(true), nil,
 			broadcast,
 			"msg-123",
-			"mario@example.com",
+			"mario@example.com", "",
 			template,
 			map[string]interface{}{},
 			emailProvider,
@@ -1582,11 +1582,11 @@ func TestQueueMessageSender_ABVariantsPerRecipientUTMContent(t *testing.T) {
 	templateB := createTestTemplateWithLink("template-b", emailSender.ID)
 
 	entryA, err := qms.buildQueueEntry(context.Background(), "workspace-1", "integration-1", "",
-		endpoint, testTrackingDecision(true), nil, broadcast, "msg-1", "recipient1@example.com", templateA,
+		endpoint, testTrackingDecision(true), nil, broadcast, "msg-1", "recipient1@example.com", "", templateA,
 		map[string]interface{}{}, emailProvider, "", "")
 	require.NoError(t, err)
 	entryB, err := qms.buildQueueEntry(context.Background(), "workspace-1", "integration-1", "",
-		endpoint, testTrackingDecision(true), nil, broadcast, "msg-2", "recipient2@example.com", templateB,
+		endpoint, testTrackingDecision(true), nil, broadcast, "msg-2", "recipient2@example.com", "", templateB,
 		map[string]interface{}{}, emailProvider, "", "")
 	require.NoError(t, err)
 
@@ -1641,7 +1641,7 @@ func TestQueueMessageSender_BuildQueueEntry_NilUTMParameters(t *testing.T) {
 	template := createTestTemplateWithLink("template-1", emailSender.ID)
 
 	entry, err := qms.buildQueueEntry(context.Background(), "workspace-1", "integration-1", "",
-		"https://api.test.com", testTrackingDecision(true), nil, broadcast, "msg-1", "recipient@example.com", template,
+		"https://api.test.com", testTrackingDecision(true), nil, broadcast, "msg-1", "recipient@example.com", "", template,
 		map[string]interface{}{}, emailProvider, "", "")
 	require.NoError(t, err)
 	require.NotNil(t, entry)
@@ -1691,7 +1691,7 @@ func enqueueBatchTrackedLinks(t *testing.T, secretKey string, webAnalytics *doma
 	recipients := make([]*domain.ContactWithList, 0, len(emails))
 	for _, email := range emails {
 		recipients = append(recipients, &domain.ContactWithList{
-			Contact:  &domain.Contact{Email: email},
+			Contact:  &domain.Contact{ID: webIdentityTestContactID(email), Email: email},
 			ListID:   "list-1",
 			ListName: "Test List",
 		})
@@ -1759,8 +1759,8 @@ func TestQueueMessageSender_SendBatch_WebIdentityTokenIsPerRecipient(t *testing.
 	queries := enqueueBatchTrackedLinks(t, webIdentityTestSecret, webAnalytics,
 		[]string{"recipient1@example.com", "recipient2@example.com"})
 
-	assertIdentifies(t, queries[0].Get(domain.WebIdentifyQueryParam), "recipient1@example.com")
-	assertIdentifies(t, queries[1].Get(domain.WebIdentifyQueryParam), "recipient2@example.com")
+	assertIdentifiesContact(t, queries[0].Get(domain.WebIdentifyQueryParam), "recipient1@example.com")
+	assertIdentifiesContact(t, queries[1].Get(domain.WebIdentifyQueryParam), "recipient2@example.com")
 }
 
 // TestQueueMessageSender_SendBatch_WebIdentityGateClosed mirrors the direct
@@ -1928,7 +1928,7 @@ func TestQueueMessageSender_ListUnsubscribeHeaderFollowsExcludeUnsubscribed(t *t
 				}
 				entry, err := sender.buildQueueEntry(
 					context.Background(), "workspace-1", "integration-1", "", "https://api.example.com",
-					testTrackingDecision(true), nil, broadcastFor(tc.excludeUnsubscribed), "msg-1", "user@example.com",
+					testTrackingDecision(true), nil, broadcastFor(tc.excludeUnsubscribed), "msg-1", "user@example.com", "",
 					template, data, emailProvider, "", "",
 				)
 
@@ -2058,7 +2058,7 @@ func TestQueueMessageSender_BuildQueueEntry_TranslationSender(t *testing.T) {
 
 	for contactLanguage, want := range map[string]domain.EmailSender{"fr": frenchSender, "de": templateSender, "": templateSender} {
 		entry, err := qms.buildQueueEntry(context.Background(), "workspace-1", "integration-1", "",
-			"https://api.test.com", testTrackingDecision(true), nil, broadcast, "msg-1", "recipient@example.com", template,
+			"https://api.test.com", testTrackingDecision(true), nil, broadcast, "msg-1", "recipient@example.com", "", template,
 			map[string]interface{}{}, emailProvider, contactLanguage, "en")
 		require.NoError(t, err, contactLanguage)
 		assert.Equal(t, want.Email, entry.Payload.FromAddress, "contact language %q", contactLanguage)
@@ -2094,7 +2094,7 @@ func TestQueueMessageSender_BuildQueueEntry_RecordsTheRenderedLanguage(t *testin
 
 	for contactLanguage, want := range map[string]string{"fr": "fr", "de": "", "": "", "en": ""} {
 		entry, err := qms.buildQueueEntry(context.Background(), "workspace-1", "integration-1", "",
-			"https://api.test.com", testTrackingDecision(true), nil, broadcast, "msg-1", "recipient@example.com", template,
+			"https://api.test.com", testTrackingDecision(true), nil, broadcast, "msg-1", "recipient@example.com", "", template,
 			map[string]interface{}{}, emailProvider, contactLanguage, "en")
 		require.NoError(t, err, contactLanguage)
 		require.NotNil(t, entry.Payload.RenderedLanguage, contactLanguage)

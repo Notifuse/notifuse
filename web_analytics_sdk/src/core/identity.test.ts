@@ -22,11 +22,13 @@ vi.mock('../utils/utm', () => ({
 // That bound is derived, not chosen: a token is the hex of (12-byte GCM nonce ‖
 // ciphertext ‖ 16-byte tag) over a JSON payload carrying the address, and
 // encoding/json can spend six characters on a single address byte, so
-// 2 * (28 + 29 + 6 * 255) = 3174. Real mints land well below it — a plain
-// 255-character address produces 624 characters, an address of all "&" produces
-// 3054 — but every one of those is over the 512 this file used to assert, which
+// 2 * (28 + 72 + 6 * 255) = 3260, the 72 being the JSON around the address,
+// with the contact id a token carries since 46.0. Real mints land well below
+// it — a plain 255-character address produces 710 characters; only an address
+// of all "&" reaches the bound — but every one of those is over the 512 this
+// file used to assert, which
 // is the silent identity loss these boundary tests exist to catch.
-const MAX_TOKEN_BYTES = 3174;
+const MAX_TOKEN_BYTES = 3260;
 
 const createMockStorage = () => {
   const store: Record<string, string> = {};
