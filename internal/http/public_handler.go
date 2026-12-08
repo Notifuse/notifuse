@@ -190,6 +190,12 @@ func (h *NotificationCenterHandler) handleSubscribe(w http.ResponseWriter, r *ht
 		WriteJSONError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	// A public form designates its contact by the email alone: an id or an external_id
+	// does not stand in for it here.
+	if strings.TrimSpace(req.Contact.Email) == "" {
+		WriteJSONError(w, "email is required", http.StatusBadRequest)
+		return
+	}
 
 	clientIP := getClientIP(r)
 

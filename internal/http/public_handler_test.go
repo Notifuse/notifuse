@@ -255,6 +255,30 @@ func TestNotificationCenterHandler_handleSubscribe(t *testing.T) {
 			expectedResponse:   `{"error":"workspace_id is required"}`,
 		},
 		{
+			// A public form designates a contact by its email alone: an id or an external_id
+			// without an email is a client error, answered before the service is called.
+			name:   "a contact with an external_id and no email",
+			method: http.MethodPost,
+			requestBody: map[string]interface{}{
+				"workspace_id": "ws123", "list_ids": []string{"list1"},
+				"contact": map[string]interface{}{"external_id": "crm-1"},
+			},
+			setupMock:          func() {},
+			expectedStatusCode: http.StatusBadRequest,
+			expectedResponse:   `{"error":"email is required"}`,
+		},
+		{
+			name:   "a contact with an id and no email",
+			method: http.MethodPost,
+			requestBody: map[string]interface{}{
+				"workspace_id": "ws123", "list_ids": []string{"list1"},
+				"contact": map[string]interface{}{"id": "0197a3f2-6c1e-7b4a-9d2f-3e5a8c7b1d40"},
+			},
+			setupMock:          func() {},
+			expectedStatusCode: http.StatusBadRequest,
+			expectedResponse:   `{"error":"email is required"}`,
+		},
+		{
 			name:        "service returns error",
 			method:      http.MethodPost,
 			requestBody: validRequest,
