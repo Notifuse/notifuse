@@ -379,6 +379,7 @@ func TestSetContactListStatus_ByContactID(t *testing.T) {
 		f.captureAudit()
 		f.memberships.EXPECT().GetContactListIncludingRemoved(gomock.Any(), testWorkspaceID, testContactID, "news").
 			Return(nil, &domain.ErrContactListNotFound{Message: "contact list not found"})
+		f.contactRows.EXPECT().GetContactByID(gomock.Any(), testWorkspaceID, testContactID).Return(nil, domain.ErrContactNotFound)
 		toolErr := f.callTool("set_contact_list_status", map[string]any{"workspace_id": testWorkspaceID, "contact_id": testContactID, "list_id": "news", "status": "unsubscribed"}).errorOf(t)
 		assert.Equal(t, CodeNotFound, toolErr.Code)
 	})
@@ -453,4 +454,70 @@ func TestTrackCustomEvent_NamesTheContact(t *testing.T) {
 	}).decode(t, &out)
 	assert.Equal(t, testContactID, out.Event.ContactID)
 	assert.Equal(t, testContactID, audit.last(t).Metadata[domain.AuditContactIDKey])
+}
+
+// Off the list, the call still answers for the contact it designates: an id nobody has is a
+// contact not found, an id and the address of another contact a conflict, and only a contact
+// that exists, as designated, is "not on this list".
+func TestMembershipToolsOffTheListAnswerForTheContact(t *testing.T) {
+	offList := []struct {
+		name string
+		row  func() (*domain.ContactList, error)
+	}{
+		{"no row", func() (*domain.ContactList, error) {
+			return nil, &domain.ErrContactListNotFound{Message: "contact list not found"}
+		}},
+		{"a row removed without an opt-out", func() (*domain.ContactList, error) {
+			row := membershipRowOf(testContactID, domain.ContactListStatusActive)
+			removed := row.UpdatedAt
+			row.DeletedAt = &removed
+			return row, nil
+		}},
+	}
+	tools := map[string]map[string]any{
+		"set_contact_list_status":  {"list_id": "news", "status": "unsubscribed"},
+		"remove_contact_from_list": {"list_id": "news"},
+	}
+	for tool, base := range tools {
+		for _, off := range offList {
+			args := func(extra map[string]any) map[string]any {
+				out := map[string]any{"workspace_id": testWorkspaceID}
+				for k, v := range base {
+					out[k] = v
+				}
+				for k, v := range extra {
+					out[k] = v
+				}
+				return out
+			}
+			setup := func(t *testing.T) *fixture {
+				f := newFixture(t)
+				f.reachable(listsAndContactsWrite())
+				f.captureAudit()
+				f.memberships.EXPECT().GetContactListIncludingRemoved(gomock.Any(), testWorkspaceID, testContactID, "news").Return(off.row())
+				return f
+			}
+
+			t.Run(tool+", "+off.name+": an id nobody has", func(t *testing.T) {
+				f := setup(t)
+				f.contactRows.EXPECT().GetContactByID(gomock.Any(), testWorkspaceID, testContactID).Return(nil, domain.ErrContactNotFound)
+				toolErr := f.callTool(tool, args(map[string]any{"contact_id": testContactID})).errorOf(t)
+				assert.Equal(t, ToolError{Code: CodeNotFound, Message: "contact not found"}, toolErr)
+			})
+
+			t.Run(tool+", "+off.name+": an id and the address of another contact", func(t *testing.T) {
+				f := setup(t)
+				f.contactRows.EXPECT().GetContactByID(gomock.Any(), testWorkspaceID, testContactID).Return(janeWithID(), nil)
+				toolErr := f.callTool(tool, args(map[string]any{"contact_id": testContactID, "email": "bob@example.com"})).errorOf(t)
+				assert.Equal(t, CodeConflict, toolErr.Code)
+			})
+
+			t.Run(tool+", "+off.name+": the contact of the id", func(t *testing.T) {
+				f := setup(t)
+				f.contactRows.EXPECT().GetContactByID(gomock.Any(), testWorkspaceID, testContactID).Return(janeWithID(), nil)
+				toolErr := f.callTool(tool, args(map[string]any{"contact_id": testContactID, "email": "jane@example.com"})).errorOf(t)
+				assert.Equal(t, ToolError{Code: CodeNotFound, Message: "the contact is not on this list"}, toolErr)
+			})
+		}
+	}
 }

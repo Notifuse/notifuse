@@ -645,7 +645,7 @@ func (s *Server) setContactListStatus(ctx context.Context, call *Call) (any, err
 	}
 	call.Audit.AddMetadata("previous_status", previous)
 	if !onList {
-		return nil, contactNotOnList()
+		return nil, s.offTheList(ctx, call, args.Contact)
 	}
 
 	result, err := s.deps.ContactLists.UpdateContactListStatus(ctx, call.WorkspaceID, args.Contact, args.ListID, membership.Status, req.Resubscribe)
@@ -669,6 +669,28 @@ func (s *Server) setContactListStatus(ctx context.Context, call *Call) (any, err
 
 func contactNotOnList() *ToolError {
 	return &ToolError{Code: CodeNotFound, Message: "the contact is not on this list"}
+}
+
+// offTheList answers a call that finds its contact off the list. It still answers for the
+// contact it designates by its id, as the service would have: an id nobody has is a contact
+// not found, and an id given with the address of another contact a conflict.
+func (s *Server) offTheList(ctx context.Context, call *Call, designation domain.ContactDesignation) error {
+	if designation.ContactID != "" {
+		contact, err := s.deps.ContactRows.GetContactByID(ctx, call.WorkspaceID, designation.ContactID)
+		if errors.Is(err, domain.ErrContactNotFound) || (err == nil && contact == nil) {
+			return domain.ErrContactNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if designation.Email != "" && domain.NormalizeEmail(designation.Email) != domain.NormalizeEmail(contact.Email) {
+			return &domain.ErrContactIdentityConflict{
+				Lookup:        domain.ContactUpsertLookup{ID: designation.ContactID, ByID: contact.ID, Email: designation.Email},
+				RenameRefused: true,
+			}
+		}
+	}
+	return contactNotOnList()
 }
 
 func (s *Server) removeContactFromListTool() *Tool {
@@ -730,7 +752,7 @@ func (s *Server) removeContactFromList(ctx context.Context, call *Call) (any, er
 	}
 	call.Audit.AddMetadata("previous_status", previous)
 	if !onList {
-		return nil, contactNotOnList()
+		return nil, s.offTheList(ctx, call, args.Contact)
 	}
 	if err := s.deps.ContactLists.RemoveContactFromList(ctx, call.WorkspaceID, args.Contact, args.ListID); err != nil {
 		return nil, err
