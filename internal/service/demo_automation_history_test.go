@@ -28,6 +28,7 @@ func demoTestCohort(size int) []demoCohortMember {
 	cohort := make([]demoCohortMember, 0, size)
 	for i := 0; i < size; i++ {
 		cohort = append(cohort, demoCohortMember{
+			ContactID:  fmt.Sprintf("id-%04d", i),
 			Email:      fmt.Sprintf("contact%04d@example.com", i),
 			ListStatus: statuses[i%len(statuses)],
 			FirstName:  fmt.Sprintf("First%04d", i),
@@ -98,13 +99,13 @@ func TestDemoJourneys_LeaveExitReasonNullUnlessTheGuardStoppedThem(t *testing.T)
 	}
 }
 
-// contact_automations has UNIQUE(automation_id, contact_email, entered_at). The generator must
+// contact_automations has UNIQUE(automation_id, contact_id, entered_at). The generator must
 // guarantee distinct timestamps rather than rely on luck.
 func TestDemoJourneys_HaveDistinctEnrollmentTimes(t *testing.T) {
 	for _, automation := range demoAutomations("ws1") {
 		seen := map[string]bool{}
 		for _, j := range demoTestJourneys(t, automation, 300) {
-			key := j.Email + "|" + j.EnteredAt.Format(time.RFC3339Nano)
+			key := j.ContactID + "|" + j.EnteredAt.Format(time.RFC3339Nano)
 			assert.False(t, seen[key], "%s enrolls %s twice at the same instant", automation.ID, j.Email)
 			seen[key] = true
 		}
@@ -224,6 +225,7 @@ func TestDemoJourneys_AreDeterministic(t *testing.T) {
 		for i := range first {
 			// The row id is a fresh uuid by design; everything that lands in a column is not.
 			assert.Equal(t, first[i].Email, second[i].Email)
+			assert.Equal(t, first[i].ContactID, second[i].ContactID)
 			assert.Equal(t, first[i].Status, second[i].Status)
 			assert.Equal(t, first[i].EnteredAt, second[i].EnteredAt)
 			assert.Equal(t, first[i].CurrentNodeID, second[i].CurrentNodeID)
@@ -383,7 +385,11 @@ func TestDemoAutomationCohortSQL(t *testing.T) {
 		for _, id := range []string{demoAutomationWelcome, demoAutomationCartRecovery, demoAutomationPostPurchase, demoAutomationVIPConcierge, demoAutomationWinback} {
 			query, _ := demoAutomationCohortSQL(id)
 			assert.Contains(t, query, demoCohortNames, id)
-			assert.Contains(t, query, "LEFT JOIN contacts c ON c.email = src.email", id)
+			// Its members are designated by contact id, and their email comes from their contact.
+			assert.Contains(t, query, "SELECT c.id, c.email,", id)
+			assert.Contains(t, query, "JOIN contacts c ON c.id = src.contact_id", id)
+			assert.Contains(t, query, "cl.contact_id = src.contact_id", id)
+			assert.NotContains(t, query, "src.email", id)
 		}
 	})
 
@@ -548,16 +554,16 @@ func TestSeedDemoAutomationHistory_Orchestration(t *testing.T) {
 		require.NoError(t, err)
 		defer func() { _ = db.Close() }()
 		mock.ExpectQuery(regexp.QuoteMeta("FROM contact_lists")).
-			WillReturnRows(sqlmock.NewRows([]string{"email", "status", "first_name", "last_name"}).
-				AddRow("a@example.com", "active", "Ann", "Lee").
-				AddRow("b@example.com", "unsubscribed", "", ""))
+			WillReturnRows(sqlmock.NewRows([]string{"id", "email", "status", "first_name", "last_name"}).
+				AddRow("id-a", "a@example.com", "active", "Ann", "Lee").
+				AddRow("id-b", "b@example.com", "unsubscribed", "", ""))
 
 		svc := &DemoService{logger: logger.NewLoggerWithLevel("disabled")}
 		cohort, err := svc.loadDemoCohort(ctx, db, demoAutomationWelcome)
 		require.NoError(t, err)
 		assert.Equal(t, []demoCohortMember{
-			{Email: "a@example.com", ListStatus: "active", FirstName: "Ann", LastName: "Lee"},
-			{Email: "b@example.com", ListStatus: "unsubscribed"},
+			{ContactID: "id-a", Email: "a@example.com", ListStatus: "active", FirstName: "Ann", LastName: "Lee"},
+			{ContactID: "id-b", Email: "b@example.com", ListStatus: "unsubscribed"},
 		}, cohort)
 	})
 }
@@ -677,8 +683,11 @@ func TestDemoJourneyMessages(t *testing.T) {
 		journeys := demoTestJourneys(t, automation, 200)
 		messages := demoJourneyMessages(automation, journeys, rand.New(rand.NewSource(1)), now)
 		names := map[string]interface{}{}
+		contactIDs := map[string]string{}
 		for _, j := range journeys {
 			names[j.Email] = j.FirstName
+			require.NotEmpty(t, j.ContactID, "a journey is keyed by the id of its cohort member")
+			contactIDs[j.Email] = j.ContactID
 		}
 
 		queued := map[string]string{}
@@ -704,6 +713,9 @@ func TestDemoJourneyMessages(t *testing.T) {
 			contact, _ := m.MessageData.Data["contact"].(map[string]interface{})
 			require.NotNil(t, contact)
 			assert.Equal(t, names[m.ContactEmail], contact["first_name"], m.ContactEmail)
+			// The message names its contact: its sheet lists it whatever email the contact holds later.
+			require.NotNil(t, m.ContactID, m.ContactEmail)
+			assert.Equal(t, contactIDs[m.ContactEmail], *m.ContactID)
 			assert.NotEmpty(t, contact["first_name"])
 			if m.OpenedAt != nil {
 				opened++

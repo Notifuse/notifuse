@@ -1799,6 +1799,16 @@ func notificationIDOf(messageType string) *string {
 	return &id
 }
 
+// demoMessageContactID is the contact a seeded message names, as a send names the contact it
+// went to: the contact's sheet lists its messages by it.
+func demoMessageContactID(contact *domain.Contact) *string {
+	if contact.ID == "" {
+		return nil
+	}
+	id := contact.ID
+	return &id
+}
+
 // generateTransactionalMessageHistoryForContact creates a realistic transactional message history record for a contact
 // Transactional messages have no broadcast ID and different engagement patterns
 // Engagement rates: 0.5% hard bounces, the rest delivered, 60% open rate, 20% click rate.
@@ -1831,6 +1841,7 @@ func (s *DemoService) generateTransactionalMessageHistoryForContact(contact *dom
 	message := &domain.MessageHistory{
 		ID:                          messageID,
 		ContactEmail:                contact.Email,
+		ContactID:                   demoMessageContactID(contact),
 		BroadcastID:                 nil, // Transactional messages have no broadcast ID
 		TemplateID:                  templateID,
 		TransactionalNotificationID: notificationIDOf(messageType),
@@ -1913,6 +1924,7 @@ func (s *DemoService) generateMessageHistoryForContact(contact *domain.Contact, 
 	message := &domain.MessageHistory{
 		ID:              messageID,
 		ContactEmail:    contact.Email,
+		ContactID:       demoMessageContactID(contact),
 		BroadcastID:     &broadcastID,
 		ListID:          &listID,
 		TemplateID:      templateID,

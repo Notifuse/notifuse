@@ -61,6 +61,26 @@ func TestDemoMessageHistory_NoEventInTheFuture(t *testing.T) {
 	require.Positive(t, complaints, "no complaint drawn: the check above saw none")
 }
 
+// A seeded message names the contact it went to, as a real send does: the contact's sheet lists
+// its messages by that id, and a complaint or a hard bounce reaches the contact's own list rows.
+func TestDemoMessages_NameTheirContact(t *testing.T) {
+	svc := &DemoService{}
+	now := time.Now().UTC()
+	contact := &domain.Contact{ID: "0190a1b2-c3d4-7e5f-8a6b-0c1d2e3f4a5b", Email: "ana@example.com"}
+
+	newsletter, _ := svc.generateMessageHistoryForContact(contact, "newsletter-weekly", 1, &domain.Broadcast{ID: "bc-1"}, now.AddDate(0, 0, -3), now)
+	require.NotNil(t, newsletter.ContactID)
+	require.Equal(t, contact.ID, *newsletter.ContactID)
+
+	transactional, _ := svc.generateTransactionalMessageHistoryForContact(contact, "welcome-email", 1, "welcome", now.Add(-2*time.Hour), now)
+	require.NotNil(t, transactional.ContactID)
+	require.Equal(t, contact.ID, *transactional.ContactID)
+
+	// A contact without an id (none is read that way) leaves the message without one, not with "".
+	orphan, _ := svc.generateMessageHistoryForContact(&domain.Contact{Email: "ana@example.com"}, "newsletter-weekly", 1, &domain.Broadcast{ID: "bc-1"}, now.AddDate(0, 0, -3), now)
+	require.Nil(t, orphan.ContactID)
+}
+
 // A broadcast's message stores the list it went to, as a real send does: its complaint or hard
 // bounce then sets the contact's status on that list (apply_message_status_to_contact_lists).
 func TestDemoBroadcastMessages_CarryTheirList(t *testing.T) {

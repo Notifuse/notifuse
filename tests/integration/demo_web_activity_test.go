@@ -67,11 +67,19 @@ func TestDemoWebActivityOnTheContactTimeline(t *testing.T) {
 
 	const abandoner = "abandoner@example.com"
 	const buyer = "buyer@example.com"
+	// A visit names its contact by id, with the address the contact held then.
+	contactIDs := map[string]string{}
 	for _, email := range []string{abandoner, buyer} {
-		_, err := suite.DataFactory.CreateContact(workspace.ID, func(c *domain.Contact) {
+		contact, err := suite.DataFactory.CreateContact(workspace.ID, func(c *domain.Contact) {
 			c.Email = email
 		})
 		require.NoError(t, err, "contact %s", email)
+		require.NotEmpty(t, contact.ID, "contact %s", email)
+		contactIDs[email] = contact.ID
+	}
+	contactID := func(email string) *string {
+		id := contactIDs[email]
+		return &id
 	}
 
 	// The demo's generator shape, hand-built: one identified visit of two pages,
@@ -89,6 +97,7 @@ func TestDemoWebActivityOnTheContactTimeline(t *testing.T) {
 			GoalCount:     goalCount, GoalValue: goalValue,
 			Device: "desktop", Country: "US",
 			ContactEmail: &email,
+			ContactID:    contactID(email),
 		}
 	}
 
@@ -99,12 +108,14 @@ func TestDemoWebActivityOnTheContactTimeline(t *testing.T) {
 				Path: "/iphone-17-pro/", EnteredAt: visitAt, ExitedAt: visitAt.Add(3 * time.Minute),
 				DurationMs: 180000, MaxScroll: 80, IsLanding: true, EntryType: "navigation",
 				ContactEmail: &email,
+				ContactID:    contactID(email),
 			},
 			{
 				SessionDate: sessionDate, SessionID: s.ID, TabID: 1, PageNumber: 2,
 				Path: "/shop/", EnteredAt: visitAt.Add(3 * time.Minute), ExitedAt: visitAt.Add(4 * time.Minute),
 				DurationMs: 60000, MaxScroll: 40, IsExit: true, EntryType: "spa",
 				ContactEmail: &email,
+				ContactID:    contactID(email),
 			},
 		}
 	}
@@ -118,6 +129,7 @@ func TestDemoWebActivityOnTheContactTimeline(t *testing.T) {
 			Device: "desktop", Country: "US",
 			Properties:   map[string]string{"product": "iPhone 17 Pro"},
 			ContactEmail: &email,
+			ContactID:    contactID(email),
 		}
 	}
 
