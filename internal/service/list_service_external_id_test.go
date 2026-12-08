@@ -303,3 +303,83 @@ func TestListService_SubscribeToLists_PublicFormWritesTheRowsOfTheKnownContactBy
 		WorkspaceID: workspaceID, Contact: domain.Contact{Email: email}, ListIDs: []string{"list1"},
 	}, false))
 }
+
+// A request refused on every list it names writes no contact, but answers its identifiers as
+// the upsert would have: identifiers of different contacts are a conflict, whether or not the
+// contact is then written.
+func TestListService_SubscribeToLists_RefusedRequestStillAnswersAnIdentityConflict(t *testing.T) {
+	const workspaceID = "workspace123"
+	const otherID = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c"
+	stored := &domain.Contact{ID: subscribeTestContactID, Email: "old@example.com"}
+	other := &domain.Contact{ID: otherID, Email: "taken@example.com"}
+
+	cases := []struct {
+		name     string
+		request  domain.Contact
+		expect   func(m listConsentMocks)
+		conflict bool
+	}{
+		{
+			name:    "an id and the email of another contact",
+			request: domain.Contact{ID: subscribeTestContactID, Email: "taken@example.com"},
+			expect: func(m listConsentMocks) {
+				m.contactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, subscribeTestContactID).Return(stored, nil)
+				m.contactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "taken@example.com").Return(other, nil)
+			},
+			conflict: true,
+		},
+		{
+			name:    "an external_id and the email of another contact",
+			request: domain.Contact{Email: "taken@example.com", ExternalID: &domain.NullableString{String: "user-42"}},
+			expect: func(m listConsentMocks) {
+				m.contactRepo.EXPECT().GetContactByExternalID(gomock.Any(), workspaceID, "user-42").Return(stored, nil)
+				m.contactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "taken@example.com").Return(other, nil)
+			},
+			conflict: true,
+		},
+		{
+			name:    "an id and the external_id of another contact",
+			request: domain.Contact{ID: subscribeTestContactID, ExternalID: &domain.NullableString{String: "user-43"}},
+			expect: func(m listConsentMocks) {
+				m.contactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, subscribeTestContactID).Return(stored, nil)
+				m.contactRepo.EXPECT().GetContactByExternalID(gomock.Any(), workspaceID, "user-43").Return(other, nil)
+			},
+			conflict: true,
+		},
+		{
+			name:    "an id and an email nobody holds",
+			request: domain.Contact{ID: subscribeTestContactID, Email: "free@example.com"},
+			expect: func(m listConsentMocks) {
+				m.contactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, subscribeTestContactID).Return(stored, nil)
+				m.contactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "free@example.com").Return(nil, domain.ErrContactNotFound)
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+			svc, m := newListConsentService(ctrl)
+			m.contactWriter(workspaceID)
+			m.repo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{{ID: "news", Name: "News"}}, nil)
+			tc.expect(m)
+			// The contact left the list: the request, without the resubscribe flag, is refused there.
+			m.contactList.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, subscribeTestContactID, "news").
+				Return(&domain.ContactList{ContactID: subscribeTestContactID, Email: "old@example.com", ListID: "news", Status: domain.ContactListStatusUnsubscribed}, nil)
+			m.contactRepo.EXPECT().UpsertContact(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+
+			results, err := svc.SubscribeToListsWithResults(context.Background(), &domain.SubscribeToListsRequest{
+				WorkspaceID: workspaceID, Contact: tc.request, ListIDs: []string{"news"},
+			}, true)
+			if tc.conflict {
+				var conflict *domain.ErrContactIdentityConflict
+				require.ErrorAs(t, err, &conflict)
+				return
+			}
+			require.NoError(t, err)
+			require.Len(t, results, 1)
+			assert.Equal(t, domain.ContactListStatusUnsubscribed, results[0].Status)
+		})
+	}
+}

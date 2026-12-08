@@ -377,6 +377,41 @@ func (s *ListService) designatedContact(ctx context.Context, workspaceID string,
 	return found, nil
 }
 
+// checkDesignation tells whether the identifiers of a request designate the one contact
+// designatedID, found by its id or, without one, by its external_id, as ResolveContactUpsert
+// decides: the email and the external_id it gives designate that contact or nobody.
+func (s *ListService) checkDesignation(ctx context.Context, workspaceID string, given *domain.Contact, designatedID string) error {
+	l := domain.ContactUpsertLookup{ID: given.ID, Email: domain.NormalizeEmail(given.Email)}
+	if given.ID != "" {
+		l.ByID = designatedID
+	}
+	if given.HasExternalID() {
+		l.ExternalID = given.ExternalID.String
+		if given.ID == "" {
+			l.ByExternalID = designatedID
+		} else {
+			holder, err := s.contactRepo.GetContactByExternalID(ctx, workspaceID, l.ExternalID)
+			if err != nil && !errors.Is(err, domain.ErrContactNotFound) {
+				return fmt.Errorf("failed to get contact: %w", err)
+			}
+			if holder != nil {
+				l.ByExternalID = holder.ID
+			}
+		}
+	}
+	if l.Email != "" {
+		holder, err := s.contactRepo.GetContactByEmail(ctx, workspaceID, l.Email)
+		if err != nil && !errors.Is(err, domain.ErrContactNotFound) {
+			return fmt.Errorf("failed to get contact: %w", err)
+		}
+		if holder != nil {
+			l.ByEmail = holder.ID
+		}
+	}
+	_, err := domain.ResolveContactUpsert(l, true)
+	return err
+}
+
 // subscribedContact reads the contact a reference designates: by its id, or by the email it
 // holds.
 func (s *ListService) subscribedContact(ctx context.Context, workspaceID, contactRef string) (*domain.Contact, error) {
@@ -707,6 +742,14 @@ func (s *ListService) SubscribeToListsWithResults(ctx context.Context, payload *
 		}
 		if !steps[i].refused() {
 			refused = false
+		}
+	}
+
+	// A request refused on every list writes no contact, but its identifiers are answered as
+	// the upsert would have answered them: identifiers of different contacts are a conflict.
+	if designated && refused {
+		if err := s.checkDesignation(ctx, workspace.ID, &payload.Contact, contactRef); err != nil {
+			return nil, err
 		}
 	}
 
