@@ -2,11 +2,13 @@ package integration
 
 import (
 	"context"
+	"encoding/json"
 	"database/sql"
 	"os"
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -64,6 +66,30 @@ func insertV45Contact(t *testing.T, db *sql.DB, email string) {
 	require.NoError(t, err)
 }
 
+// insertV45Message writes an email sent to email, as the queue worker of 45 stored it, and
+// returns its id.
+func insertV45Message(t *testing.T, db *sql.DB, email string) string {
+	t.Helper()
+	id := uuid.New().String()
+	_, err := db.Exec(`
+		INSERT INTO message_history (id, contact_email, template_id, template_version, channel, message_data, sent_at)
+		VALUES ($1, $2, 'tpl-v45', 1, 'email', '{}'::jsonb, NOW())`, id, email)
+	require.NoError(t, err)
+	return id
+}
+
+// insertV45Segment writes an active segment of every contact, compiled as 45 compiled it, and
+// returns its id.
+func insertV45Segment(t *testing.T, db *sql.DB, id string) string {
+	t.Helper()
+	_, err := db.Exec(`
+		INSERT INTO segments (id, name, color, tree, timezone, version, status, generated_sql, generated_args, db_created_at, db_updated_at)
+		VALUES ($1, $1, '#00BFFF', '{"kind":"leaf","leaf":{"source":"contacts","contact":{"filters":[{"field_name":"email","field_type":"string","operator":"is_set"}]}}}'::jsonb,
+			'UTC', 1, 'active', 'SELECT email FROM contacts WHERE email IS NOT NULL', '[]'::jsonb, NOW(), NOW())`, id)
+	require.NoError(t, err)
+	return id
+}
+
 // insertV45TimelineEvent writes a timeline entry of a message, as the factory's
 // CreateContactTimelineEvent does on the current schema.
 func insertV45TimelineEvent(t *testing.T, db *sql.DB, email, kind string, changes string) {
@@ -98,6 +124,39 @@ func seedWithoutTriggers(t *testing.T, db *sql.DB, statements ...string) {
 
 // runV46Workspace runs the workspace part of v46 the way the manager does: in one
 // transaction, committed when it succeeds.
+// insertV45Automation writes a live automation as 45 stored it, its nodes in the row. It
+// installs no trigger: see installOldAutomationTrigger.
+func insertV45Automation(t *testing.T, db *sql.DB, workspaceID, id, listID string, trigger map[string]interface{}, rootID string, nodes []map[string]interface{}) {
+	t.Helper()
+	triggerJSON, err := json.Marshal(trigger)
+	require.NoError(t, err)
+	nodesJSON, err := json.Marshal(nodes)
+	require.NoError(t, err)
+	_, err = db.Exec(`
+		INSERT INTO automations (id, workspace_id, name, status, list_id, trigger_config, root_node_id, nodes)
+		VALUES ($1, $2, $1, 'live', NULLIF($3, ''), $4, $5, $6)`,
+		id, workspaceID, listID, triggerJSON, rootID, nodesJSON)
+	require.NoError(t, err)
+}
+
+// installOldAutomationTrigger installs, for an automation of a workspace keyed by email, the
+// trigger a version before 46 generated: a WHEN clause (when) and a body (body) that reads
+// NEW.email. The function and the trigger take the generator's name for the automation.
+func installOldAutomationTrigger(t *testing.T, db *sql.DB, automationID, when, body string) {
+	t.Helper()
+	name := strings.ToLower("automation_trigger_" + strings.ReplaceAll(automationID, "-", ""))
+	_, err := db.Exec(`CREATE OR REPLACE FUNCTION ` + name + `() RETURNS TRIGGER AS $fn$
+		BEGIN
+			` + body + `
+			RETURN NEW;
+		END;
+		$fn$ LANGUAGE plpgsql`)
+	require.NoError(t, err)
+	_, err = db.Exec(`CREATE TRIGGER ` + name + ` AFTER INSERT ON contact_timeline
+		FOR EACH ROW WHEN (` + when + `) EXECUTE FUNCTION ` + name + `()`)
+	require.NoError(t, err)
+}
+
 func runV46Workspace(t *testing.T, db *sql.DB, workspace *domain.Workspace) error {
 	t.Helper()
 	ctx := context.Background()
@@ -423,6 +482,9 @@ func TestV46ContactIdentityConvertsAWorkspace(t *testing.T) {
 		body := queryString(t, db, `SELECT prosrc FROM pg_proc WHERE proname = 'automation_trigger_liveplain'`)
 		assert.Contains(t, body, "NEW.contact_id")
 		assert.NotContains(t, body, "NEW.email")
+		// A trigger installed before 44 enrolled without the event that fired it; the
+		// rebuilt one passes it.
+		assert.Contains(t, body, "'entity_id', NEW.entity_id")
 		// The stored configuration of live-narrow no longer names the field its trigger
 		// filtered on: rebuilding it would enrol on every update. It is paused instead.
 		assert.Equal(t, []string{"live-narrow paused", "live-plain live", "live-unarmed live", "paused-stale paused"},

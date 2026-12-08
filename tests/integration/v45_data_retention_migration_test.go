@@ -7,8 +7,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"net/http"
 	"regexp"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -65,23 +65,12 @@ func TestV45DataRetentionMigration(t *testing.T) {
 	suite := testutil.NewIntegrationTestSuite(t, appFactory)
 	defer func() { suite.Cleanup() }()
 
-	factory := suite.DataFactory
-	client := suite.APIClient
 	bg := context.Background()
 
-	user, err := factory.CreateUser()
-	require.NoError(t, err)
-	migrated, err := factory.CreateWorkspace()
-	require.NoError(t, err)
-	fresh, err := factory.CreateWorkspace()
-	require.NoError(t, err)
-	require.NoError(t, factory.AddUserToWorkspace(user.ID, migrated.ID, "owner"))
-	require.NoError(t, client.Login(user.Email, "password"))
-	client.SetWorkspaceID(migrated.ID)
-	db, err := factory.GetWorkspaceDB(migrated.ID)
-	require.NoError(t, err)
-	freshDB, err := factory.GetWorkspaceDB(fresh.ID)
-	require.NoError(t, err)
+	// Both workspaces have the schema of 45: one is put back in its state before 45 and
+	// migrated, the other stands for a workspace created at 45.
+	migrated, db := newV45Workspace(t, suite)
+	fresh, freshDB := newV45Workspace(t, suite)
 
 	// --- pre-45 state ----------------------------------------------------------------
 	for _, statement := range append([]string{
@@ -170,29 +159,57 @@ func TestV45DataRetentionMigration(t *testing.T) {
 	assert.False(t, same, "each workspace has its own key")
 
 	// --- and it behaves as one: a deleted contact's unsubscribe comes back -----------
-	list, err := factory.CreateList(migrated.ID)
-	require.NoError(t, err)
+	// The deletion of 45 recorded the contact's opt-outs as hashes before deleting it; the
+	// contact created again at the address gets them back from the restore trigger.
 	email := fmt.Sprintf("v45-%s@example.com", strings.ToLower(uuid.New().String()[:8]))
-	_, err = factory.CreateContact(migrated.ID, testutil.WithContactEmail(email))
-	require.NoError(t, err)
-	_, err = factory.CreateContactList(migrated.ID, testutil.WithContactListEmail(email),
-		testutil.WithContactListListID(list.ID), testutil.WithContactListStatus(domain.ContactListStatusUnsubscribed))
-	require.NoError(t, err)
+	const listID = "v45list"
+	for _, statement := range []string{
+		`INSERT INTO lists (id, name, is_double_optin, is_public, created_at, updated_at) VALUES ('` + listID + `', 'V45', false, false, NOW(), NOW())`,
+		`INSERT INTO contacts (email) VALUES ('` + email + `')`,
+		`INSERT INTO contact_lists (email, list_id, status) VALUES ('` + email + `', '` + listID + `', 'unsubscribed')`,
+		`INSERT INTO contact_opt_out_hashes (email_hash, list_id, status, opted_out_at, source)
+			SELECT contact_opt_out_hash(email), list_id, status, updated_at, 'delete' FROM contact_lists WHERE email = '` + email + `'`,
+		`DELETE FROM contact_lists WHERE email = '` + email + `'`,
+		`DELETE FROM contacts WHERE email = '` + email + `'`,
+		`INSERT INTO contacts (email) VALUES ('` + email + `')`,
+	} {
+		_, err := db.ExecContext(bg, statement)
+		require.NoError(t, err, statement)
+	}
 
-	resp, err := client.Post("/api/contacts.delete", map[string]interface{}{"workspace_id": migrated.ID, "email": email})
+	var status string
+	require.NoError(t, db.QueryRowContext(bg, `SELECT status FROM contact_lists WHERE email = $1 AND list_id = $2`, email, listID).Scan(&status))
+	assert.Equal(t, "unsubscribed", status)
+
+	// --- and after the upgrade to 46, through the API, as a customer uses it ----------
+	require.NoError(t, runV46Workspace(t, db, migrated))
+	factory := suite.DataFactory
+	client := suite.APIClient
+	user, err := factory.CreateUser()
+	require.NoError(t, err)
+	require.NoError(t, factory.AddUserToWorkspace(user.ID, migrated.ID, "owner"))
+	require.NoError(t, client.Login(user.Email, "password"))
+	client.SetWorkspaceID(migrated.ID)
+
+	again := fmt.Sprintf("v45-api-%s@example.com", strings.ToLower(uuid.New().String()[:8]))
+	_, err = factory.CreateContact(migrated.ID, testutil.WithContactEmail(again))
+	require.NoError(t, err)
+	_, err = factory.CreateContactList(migrated.ID, testutil.WithContactListEmail(again),
+		testutil.WithContactListListID(listID), testutil.WithContactListStatus(domain.ContactListStatusUnsubscribed))
+	require.NoError(t, err)
+	resp, err := client.Post("/api/contacts.delete", map[string]interface{}{"workspace_id": migrated.ID, "email": again})
 	require.NoError(t, err)
 	_ = resp.Body.Close()
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 	resp, err = client.Post("/api/contacts.upsert", map[string]interface{}{
-		"workspace_id": migrated.ID, "contact": map[string]interface{}{"email": email},
+		"workspace_id": migrated.ID, "contact": map[string]interface{}{"email": again},
 	})
 	require.NoError(t, err)
 	_ = resp.Body.Close()
 	require.Equal(t, http.StatusOK, resp.StatusCode)
-
-	var status string
-	require.NoError(t, db.QueryRowContext(bg, `SELECT status FROM contact_lists WHERE email = $1 AND list_id = $2`, email, list.ID).Scan(&status))
-	assert.Equal(t, "unsubscribed", status)
+	require.NoError(t, db.QueryRowContext(bg, `SELECT status FROM contact_lists
+		WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`, again, listID).Scan(&status))
+	assert.Equal(t, "unsubscribed", status, "the unsubscribe of a deleted contact comes back on the upgraded workspace")
 }
 
 // retentionMarker reads data_retention_state: "missing", "not ready" or "ready".

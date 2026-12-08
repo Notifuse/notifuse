@@ -338,6 +338,13 @@ func TestSegmentValueErrors(t *testing.T) {
 			}
 		}
 		filter := service.NewFilterNodeExecutor(service.NewQueryBuilder(), wsRepo)
+		// The executors read the contact by its id, as the journey loads it.
+		contactOf := func(t *testing.T, email string) *domain.Contact {
+			t.Helper()
+			var id string
+			require.NoError(t, db.QueryRowContext(ctx, `SELECT id::text FROM contacts WHERE email = $1`, email).Scan(&id))
+			return &domain.Contact{ID: id, Email: email}
+		}
 		runFilter := func(t *testing.T, email string, conditions map[string]interface{}) bool {
 			t.Helper()
 			result, err := filter.Execute(ctx, service.NodeExecutionParams{
@@ -345,7 +352,7 @@ func TestSegmentValueErrors(t *testing.T) {
 				Node: &domain.AutomationNode{ID: "f", Type: domain.NodeTypeFilter, Config: map[string]interface{}{
 					"continue_node_id": "yes", "exit_node_id": "no", "conditions": conditions,
 				}},
-				ContactData: &domain.Contact{Email: email},
+				ContactData: contactOf(t, email),
 			})
 			require.NoError(t, err, "the step never fails on the value")
 			return result.Output["filter_passed"].(bool)
@@ -366,7 +373,7 @@ func TestSegmentValueErrors(t *testing.T) {
 				},
 				"default_path_id": "other",
 			}},
-			ContactData: &domain.Contact{Email: bad},
+			ContactData: contactOf(t, bad),
 		})
 		require.NoError(t, err)
 		assert.Equal(t, "default", result.Output["path_taken"])

@@ -315,7 +315,17 @@ func TestV39WebhookTriggerFiltersAgainstRealPostgres(t *testing.T) {
 	ctx := context.Background()
 	factory := suite.DataFactory
 
-	workspace, db := newV45Workspace(t, suite)
+	// The triggers of a workspace created today, keyed by contact id.
+	workspace, err := factory.CreateWorkspace()
+	require.NoError(t, err)
+	db, err := factory.GetWorkspaceDB(workspace.ID)
+	require.NoError(t, err)
+	newContact := func(t *testing.T, email string) string {
+		t.Helper()
+		contact, err := factory.CreateContact(workspace.ID, testutil.WithContactEmail(email))
+		require.NoError(t, err)
+		return contact.ID
+	}
 
 	// Two lists and two segments, so "watching one" is distinguishable from
 	// "watching everything".
@@ -356,10 +366,9 @@ func TestV39WebhookTriggerFiltersAgainstRealPostgres(t *testing.T) {
 			subID := fmt.Sprintf("sub-shape-%02d", i)
 			email := fmt.Sprintf("shape%02d@example.com", i)
 
-			_, err := factory.CreateContact(workspace.ID, testutil.WithContactEmail(email))
-			require.NoError(t, err)
+			contactID := newContact(t, email)
 
-			_, err = db.ExecContext(ctx, `
+			_, err := db.ExecContext(ctx, `
 				INSERT INTO webhook_subscriptions (id, name, url, secret, settings, enabled)
 				VALUES ($1, $2, 'https://example.com/hook', 'whsec_x', $3::jsonb, true)`,
 				subID, tc.name, tc.settings)
@@ -369,18 +378,18 @@ func TestV39WebhookTriggerFiltersAgainstRealPostgres(t *testing.T) {
 			// this is what fails — the contact never joins the list, and the
 			// webhook is the least of it.
 			_, err = db.ExecContext(ctx, `
-				INSERT INTO contact_lists (email, list_id, status, created_at, updated_at)
-				VALUES ($1, 'list-watched', 'active', NOW(), NOW())`, email)
+				INSERT INTO contact_lists (contact_id, list_id, status, created_at, updated_at)
+				VALUES ($1, 'list-watched', 'active', NOW(), NOW())`, contactID)
 			require.NoError(t, err, "the list trigger must not fail the customer's write")
 
 			// And a real DELETE, which is the segment trigger's other branch: NEW
 			// is unassigned there, so every read has to come through COALESCE.
 			_, err = db.ExecContext(ctx, `
-				INSERT INTO contact_segments (email, segment_id, version, matched_at)
-				VALUES ($1, 'seg-watched', 1, NOW())`, email)
+				INSERT INTO contact_segments (contact_id, segment_id, version, matched_at)
+				VALUES ($1, 'seg-watched', 1, NOW())`, contactID)
 			require.NoError(t, err)
 			_, err = db.ExecContext(ctx, `
-				DELETE FROM contact_segments WHERE email = $1 AND segment_id = 'seg-watched'`, email)
+				DELETE FROM contact_segments WHERE contact_id = $1 AND segment_id = 'seg-watched'`, contactID)
 			require.NoError(t, err, "the segment trigger must not fail the customer's write")
 
 			countFor := func(eventType string) int {
@@ -409,19 +418,17 @@ func TestV39WebhookTriggerFiltersAgainstRealPostgres(t *testing.T) {
 	// scalar and rolls back the customer's events.track write, not just the
 	// webhook.
 	t.Run("a JSON null custom event filter does not fail the customer's write", func(t *testing.T) {
-		email := "customevent@example.com"
-		_, err := factory.CreateContact(workspace.ID, testutil.WithContactEmail(email))
-		require.NoError(t, err)
+		contactID := newContact(t, "customevent@example.com")
 
-		_, err = db.ExecContext(ctx, `
+		_, err := db.ExecContext(ctx, `
 			INSERT INTO webhook_subscriptions (id, name, url, secret, settings, enabled)
 			VALUES ('sub-null-filters', 'Null filters', 'https://example.com/hook', 'whsec_x', $1::jsonb, true)`,
 			`{"event_types":["custom_event.created"],"custom_event_filters":{"goal_types":null,"event_names":null}}`)
 		require.NoError(t, err)
 
 		_, err = db.ExecContext(ctx, `
-			INSERT INTO custom_events (event_name, external_id, email, properties, occurred_at)
-			VALUES ('purchase', 'ext-null-filter', $1, '{}'::jsonb, NOW())`, email)
+			INSERT INTO custom_events (event_name, external_id, contact_id, properties, occurred_at)
+			VALUES ('purchase', 'ext-null-filter', $1, '{}'::jsonb, NOW())`, contactID)
 		require.NoError(t, err,
 			"a null filter must read as no filter, not raise inside the customer's transaction")
 

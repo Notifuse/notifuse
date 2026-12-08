@@ -107,7 +107,7 @@ func TestNotificationCenterLinksBrowserE2E(t *testing.T) {
 	engaged := func(t *testing.T, email string) bool {
 		t.Helper()
 		var ok bool
-		require.NoError(t, db.QueryRowContext(bg, `SELECT EXISTS (SELECT 1 FROM contact_engagement WHERE email = $1)`, email).Scan(&ok))
+		require.NoError(t, db.QueryRowContext(bg, `SELECT EXISTS (SELECT 1 FROM contact_engagement ce JOIN contacts c ON c.id = ce.contact_id WHERE c.email = $1)`, email).Scan(&ok))
 		return ok
 	}
 	eventually := func(t *testing.T, what string, condition func() bool) {

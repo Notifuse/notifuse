@@ -310,7 +310,7 @@ func TestNotificationCenterResubscribeUndo(t *testing.T) {
 		// Verify EngagementRecorder.Touch recorded engagement for the contact.
 		var lastEngagedAt time.Time
 		require.NoError(t, db.QueryRowContext(ctx,
-			`SELECT last_engaged_at FROM contact_engagement WHERE email = $1`, email).Scan(&lastEngagedAt))
+			`SELECT ce.last_engaged_at FROM contact_engagement ce JOIN contacts c ON c.id = ce.contact_id WHERE c.email = $1`, email).Scan(&lastEngagedAt))
 		assert.False(t, lastEngagedAt.Before(startedAt), "engagement clock must be touched on undo resubscribe")
 
 		// Cycle check: a second unsubscribe mints a fresh undo token and allows a second undo.

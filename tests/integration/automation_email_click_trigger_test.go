@@ -25,9 +25,9 @@ import (
 // kind "email.clicked" (uniformized with the console's trigger event kind), so the trigger
 // WHEN clause matches the row directly.
 //
-// The subtests cover a freshly-activated automation firing, the v36 migration healing a
-// stale suffixed WHEN clause, v36 leaving a conditions-bearing automation alone, and v38
-// regenerating that same automation so its conditions are finally enforced.
+// The subtests cover a freshly-activated automation firing, v36 leaving a conditions-bearing
+// automation alone, and the upgrade to 46 rebuilding a stale suffixed WHEN clause and the
+// trigger of an automation whose conditions were never enforced.
 func TestAutomationEmailClickTrigger(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -174,49 +174,6 @@ func TestAutomationEmailClickTrigger(t *testing.T) {
 		require.NotNil(t, ca, "contact should be enrolled after an email click")
 	})
 
-	t.Run("MigrationHealsBrokenTrigger", func(t *testing.T) {
-		automationID := createLiveClickAutomation(t, "Email Click Heal E2E")
-
-		// Simulate a stale pre-uniformization trigger: re-install it with the old suffixed
-		// WHEN clause ("click_email"), which no longer matches the dot-notation timeline rows.
-		name := triggerName(automationID)
-		_, err := workspaceDB.ExecContext(context.Background(), fmt.Sprintf(
-			`DROP TRIGGER IF EXISTS %s ON contact_timeline;
-			 CREATE TRIGGER %s AFTER INSERT ON contact_timeline FOR EACH ROW
-			 WHEN (NEW.kind = 'click_email') EXECUTE FUNCTION %s()`, name, name, name))
-		require.NoError(t, err)
-		require.Contains(t, triggerDef(t, automationID), "click_email", "stale trigger should be installed")
-
-		// Run the v36 workspace migration, which regenerates the trigger.
-		require.NoError(t, runMigration(t))
-
-		healed := triggerDef(t, automationID)
-		assert.Contains(t, healed, "email.clicked", "migration should heal the WHEN clause")
-		assert.NotContains(t, healed, "click_email", "migration should remove the old suffixed kind")
-
-		// End-to-end: the healed trigger now enrolls on a click.
-		email := "email-click-heal@example.com"
-		_, err = factory.CreateContact(workspaceID, testutil.WithContactEmail(email))
-		require.NoError(t, err)
-
-		insertClick(t, email)
-
-		ca := waitForEnrollment(t, factory, workspaceID, automationID, email, 3*time.Second)
-		require.NotNil(t, ca, "contact should be enrolled after the migration heals the trigger")
-	})
-
-	// runV38Migration executes v38 the same way, for the same reason: it guards each
-	// automation it regenerates with a SAVEPOINT.
-	runV38Migration := func(t *testing.T) error {
-		tx, err := workspaceDB.BeginTx(context.Background(), nil)
-		require.NoError(t, err)
-		if mErr := (&migrations.V38Migration{}).UpdateWorkspace(context.Background(), &config.Config{}, workspace, tx); mErr != nil {
-			_ = tx.Rollback()
-			return mErr
-		}
-		return tx.Commit()
-	}
-
 	// injectTriggerConditions writes a condition tree into the stored trigger config, the
 	// way an API update did before updates regenerated the trigger, leaving the installed
 	// trigger enforcing nothing.
@@ -258,42 +215,75 @@ func TestAutomationEmailClickTrigger(t *testing.T) {
 		require.Equal(t, beforeSrc, functionSource(t, automationID), "v36 must leave the trigger function as it found it")
 	})
 
-	// The repair: v38 regenerates the automation v36 skipped, moving the conditions into
-	// the trigger function body where PostgreSQL accepts them.
-	t.Run("V38HealsAutomationWithConditions", func(t *testing.T) {
-		automationID := createLiveClickAutomation(t, "Email Click V38 Heal E2E")
-		injectTriggerConditions(t, automationID, "Matcher")
+	// The repair, which v36 and v38 made until 46.0 and the upgrade to 46 makes now: every
+	// installed trigger is rebuilt from its automation's stored configuration, so a stale
+	// suffixed WHEN clause listens for the timeline kind again, and conditions an update left
+	// out of the installed trigger are enforced inside its function.
+	t.Run("UpgradeHealsStaleTriggers", func(t *testing.T) {
+		old, db := newV45Workspace(t, suite)
+		ctx := context.Background()
+		const conditions = `{"kind":"leaf","leaf":{"source":"contacts","contact":{"filters":[{"field_name":"first_name","field_type":"string","operator":"equals","string_values":["Matcher"]}]}}}`
+		_, err := db.ExecContext(ctx, `
+			INSERT INTO automations (id, workspace_id, name, status, trigger_config, root_node_id) VALUES
+				('staleclick', $1, 'Stale click', 'live', '{"event_kind":"email.clicked","frequency":"once"}', 'n1'),
+				('unenforced', $1, 'Unenforced', 'live', jsonb_build_object('event_kind', 'email.clicked', 'frequency', 'once', 'conditions', $2::jsonb), 'n1')`,
+			old.ID, conditions)
+		require.NoError(t, err)
+		// The triggers of before: a WHEN on the old suffixed kind, and a body that checks
+		// no condition.
+		for id, when := range map[string]string{"staleclick": "click_email", "unenforced": "email.clicked"} {
+			_, err = db.ExecContext(ctx, `CREATE FUNCTION automation_trigger_`+id+`() RETURNS TRIGGER AS $$
+				BEGIN
+					PERFORM automation_enroll_contact('`+id+`', NEW.email, 'n1', 'once', '{}'::jsonb);
+					RETURN NEW;
+				END; $$ LANGUAGE plpgsql`)
+			require.NoError(t, err)
+			_, err = db.ExecContext(ctx, `CREATE TRIGGER automation_trigger_`+id+` AFTER INSERT ON contact_timeline
+				FOR EACH ROW WHEN (NEW.kind = '`+when+`') EXECUTE FUNCTION automation_trigger_`+id+`()`)
+			require.NoError(t, err)
+		}
 
-		require.NotContains(t, functionSource(t, automationID), "IF (",
-			"the installed trigger should not enforce the conditions before the migration")
+		require.NoError(t, runV46Workspace(t, db, old))
+		require.NoError(t, testutil.InstallTestContactID(db), "the factory's fixtures on the upgraded workspace")
 
-		require.NoError(t, runV38Migration(t))
+		definition := func(t *testing.T, id string) (string, string) {
+			t.Helper()
+			var def, src string
+			require.NoError(t, db.QueryRowContext(ctx, `
+				SELECT pg_get_triggerdef(t.oid), p.prosrc FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
+				WHERE t.tgname = $1 AND NOT t.tgisinternal`, "automation_trigger_"+id).Scan(&def, &src))
+			return def, src
+		}
+		staleDef, _ := definition(t, "staleclick")
+		assert.Contains(t, staleDef, "email.clicked", "the upgrade heals the WHEN clause")
+		assert.NotContains(t, staleDef, "click_email")
 
-		healed := functionSource(t, automationID)
-		assert.Contains(t, healed, "IF (", "conditions should now be evaluated inside the function")
-		assert.Contains(t, healed, "EXISTS (SELECT 1 FROM contacts", "the compiled condition should be in the body")
-		assert.NotContains(t, triggerDef(t, automationID), "(SELECT",
+		unenforcedDef, unenforcedSrc := definition(t, "unenforced")
+		assert.Contains(t, unenforcedSrc, "IF (", "conditions are now evaluated inside the function")
+		assert.Contains(t, unenforcedSrc, "EXISTS (SELECT 1 FROM contacts", "the compiled condition is in the body")
+		assert.NotContains(t, unenforcedDef, "(SELECT",
 			"a subquery in the WHEN clause is what PostgreSQL rejects (SQLSTATE 0A000)")
 
-		// End to end: only the contact the condition describes is enrolled.
-		matching := "email-click-v38-match@example.com"
-		_, err := factory.CreateContact(workspaceID, testutil.WithContactEmail(matching),
-			testutil.WithContactName("Matcher", "Last"))
+		// End to end, on the upgraded workspace: a click enrols in the healed automation, and
+		// only the contact the condition describes in the other one.
+		matching := "email-click-upgrade-match@example.com"
+		_, err = factory.CreateContact(old.ID, testutil.WithContactEmail(matching), testutil.WithContactName("Matcher", "Last"))
 		require.NoError(t, err)
-
-		other := "email-click-v38-other@example.com"
-		_, err = factory.CreateContact(workspaceID, testutil.WithContactEmail(other),
-			testutil.WithContactName("Someone", "Else"))
+		other := "email-click-upgrade-other@example.com"
+		_, err = factory.CreateContact(old.ID, testutil.WithContactEmail(other), testutil.WithContactName("Someone", "Else"))
 		require.NoError(t, err)
+		for _, email := range []string{matching, other} {
+			require.NoError(t, factory.CreateContactTimelineEvent(old.ID, email, "email.clicked",
+				map[string]interface{}{"clicked_at": time.Now().UTC().Format(time.RFC3339)}))
+		}
 
-		insertClick(t, matching)
-		insertClick(t, other)
-
-		require.NotNil(t, waitForEnrollment(t, factory, workspaceID, automationID, matching, 3*time.Second),
-			"the contact matching the condition should be enrolled")
-
-		ca, err := factory.FindContactAutomation(workspaceID, automationID, other)
+		require.NotNil(t, waitForEnrollment(t, factory, old.ID, "staleclick", matching, 3*time.Second),
+			"the healed trigger enrols on a click")
+		require.NotNil(t, waitForEnrollment(t, factory, old.ID, "staleclick", other, 3*time.Second))
+		require.NotNil(t, waitForEnrollment(t, factory, old.ID, "unenforced", matching, 3*time.Second),
+			"the contact matching the condition is enrolled")
+		ca, err := factory.FindContactAutomation(old.ID, "unenforced", other)
 		require.NoError(t, err)
-		assert.Nil(t, ca, "the contact failing the condition should not be enrolled")
+		assert.Nil(t, ca, "the contact failing the condition is not enrolled")
 	})
 }

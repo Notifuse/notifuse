@@ -344,6 +344,11 @@ func TestAutomationUnsubscribeAsDelivered(t *testing.T) {
 
 	t.Run("contact erased after delivery: one-click POST succeeds and stores nothing", func(t *testing.T) {
 		email, msg := deliver(t, automation, false)
+		// Read before the deletion: afterwards the address designates nobody, and a row
+		// written for the erased contact could only be found by its id.
+		var contactID string
+		require.NoError(t, workspaceDB.QueryRowContext(context.Background(),
+			`SELECT id::text FROM contacts WHERE email = $1`, email).Scan(&contactID))
 		resp, err := client.Post("/api/contacts.delete", map[string]interface{}{
 			"workspace_id": workspace.ID,
 			"email":        email,
@@ -357,8 +362,8 @@ func TestAutomationUnsubscribeAsDelivered(t *testing.T) {
 		oneClick := requestListUnsubscribeURL(t, http.MethodPost, listUnsubscribeURL(t, msg), contentType, body)
 
 		assert.Equal(t, http.StatusOK, oneClick.StatusCode)
-		assert.Zero(t, countRows(t, `SELECT COUNT(*) FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email),
-			"the erased address must not be stored again")
+		assert.Zero(t, countRows(t, `SELECT COUNT(*) FROM contact_lists WHERE contact_id = $1::uuid`, contactID),
+			"the erased contact must not be stored again")
 		assert.Zero(t, countRows(t, `SELECT COUNT(*) FROM contacts WHERE email = $1`, email))
 		// Erasure keeps the message with the address redacted. Marking it would still fire
 		// its email.unsubscribed webhook, which names the message.

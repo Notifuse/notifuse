@@ -468,14 +468,18 @@ func TestMailjetUnsubscribeWebhook(t *testing.T) {
 	t.Run("a contact erased since the email: no list row is stored, and the email is not marked", func(t *testing.T) {
 		email := recipient["erased"]
 		messageID := edgeMessageIDs[email]
+		// Read before the deletion: afterwards the address designates nobody.
+		var contactID string
+		require.NoError(t, db.QueryRowContext(bg, `SELECT id::text FROM contacts WHERE email = $1`, email).Scan(&contactID))
 		post(t, "/api/contacts.delete", map[string]interface{}{"workspace_id": workspace.ID, "email": email})
 
 		reportUnsub(t, messageID, email)
 
 		var n int
 		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT COUNT(*) FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) OR email = 'DELETED_EMAIL'`, email).Scan(&n))
-		assert.Zero(t, n, "neither the erased address nor its redacted stand-in has a list row")
+			`SELECT (SELECT COUNT(*) FROM contact_lists WHERE contact_id = $1::uuid) + (SELECT COUNT(*) FROM contacts WHERE email = $2)`,
+			contactID, email).Scan(&n))
+		assert.Zero(t, n, "the erased contact has no list row, and its address no contact")
 		assert.Equal(t, marks{}, marksOf(t, messageID))
 	})
 

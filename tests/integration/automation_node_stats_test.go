@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -171,7 +172,7 @@ func TestAutomationNodeStats(t *testing.T) {
 		node(automationB, webhook, "webhook", map[string]interface{}{"url": receiver.URL}, ""),
 	})
 
-	suffix := shortuuid.New()
+	suffix := strings.ToLower(shortuuid.New()) // addresses are stored in lower case
 	fr1, fr2, de1, retry := "fr1-"+suffix+"@example.com", "fr2-"+suffix+"@example.com", "de1-"+suffix+"@example.com", "retry-"+suffix+"@example.com"
 	for email, country := range map[string]string{fr1: "FR", fr2: "FR", de1: "DE", retry: "DE"} {
 		_, err := factory.CreateContact(workspace.ID, testutil.WithContactEmail(email), testutil.WithContactCountry(country))
@@ -415,7 +416,7 @@ func TestAutomationNodeStats(t *testing.T) {
 	}
 	enrol := func(t *testing.T, eventName string) string {
 		t.Helper()
-		email := eventName + "-" + shortuuid.New() + "@example.com"
+		email := strings.ToLower(eventName + "-" + shortuuid.New() + "@example.com")
 		_, err := factory.CreateContact(workspace.ID, testutil.WithContactEmail(email))
 		require.NoError(t, err)
 		_, err = factory.CreateContactList(workspace.ID, testutil.WithContactListEmail(email),

@@ -6,13 +6,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/app"
-	"github.com/Notifuse/notifuse/internal/migrations"
 	"github.com/Notifuse/notifuse/tests/testutil"
 	"github.com/google/uuid"
 	shortuuid "github.com/lithammer/shortuuid/v4"
@@ -281,38 +279,61 @@ func TestAutomationEnrolmentDuplicates(t *testing.T) {
 		assert.Equal(t, 0, journeys(t, automationID, elsewhere), "a contact outside the condition is not enrolled")
 	})
 
-	// A workspace upgraded to 44 has triggers whose bodies were installed before it: they enrol on
-	// every row of the kind until v44 replaces them.
-	t.Run("v44 stops a trigger installed before it from starting on an update", func(t *testing.T) {
+	// A workspace upgraded from before 44 has triggers whose body enrols on every row of the
+	// kind, the updates of an event included. The upgrade to 46 rebuilds every trigger with the
+	// generator of this version, which enrols on the event's insertion only.
+	t.Run("a trigger installed before 44 no longer starts on an update once the upgrade rebuilds it", func(t *testing.T) {
+		old, db := newV45Workspace(t, suite)
+		require.NoError(t, factory.AddUserToWorkspace(user.ID, old.ID, "owner"))
 		eventName := newEventName("renewal")
-		automationID := liveAutomation(t, eventName, "every_time", nil)
-		function := strings.ToLower("automation_trigger_" + strings.ReplaceAll(automationID, "-", ""))
-
+		automationID, triggerNodeID := shortuuid.New(), shortuuid.New()
+		insertV45Automation(t, db, old.ID, automationID, "",
+			map[string]interface{}{"event_kind": "custom_event", "custom_event_name": eventName, "frequency": "every_time"},
+			triggerNodeID, []map[string]interface{}{
+				{"id": triggerNodeID, "automation_id": automationID, "type": "trigger", "config": map[string]interface{}{},
+					"position": map[string]interface{}{"x": 0, "y": 0}},
+			})
 		// The body every trigger had before 44.0, written by hand rather than generated.
-		_, err := workspaceDB.ExecContext(ctx, fmt.Sprintf(`CREATE OR REPLACE FUNCTION %s() RETURNS TRIGGER AS $$
-BEGIN
-    PERFORM automation_enroll_contact('%s', NEW.contact_id, (SELECT root_node_id FROM automations WHERE id = '%s'), 'every_time', NULL);
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql`, function, automationID, automationID))
-		require.NoError(t, err)
+		installOldAutomationTrigger(t, db, automationID, "NEW.kind = 'custom_event."+eventName+"'",
+			fmt.Sprintf(`PERFORM automation_enroll_contact('%s', NEW.email, '%s', 'every_time', NULL);`, automationID, triggerNodeID))
 
 		email := newEmail("renewal")
+		insertV45Contact(t, db, email)
 		externalID := "r-" + uuid.New().String()[:8]
 		recorded := time.Now().UTC().Add(-3 * time.Hour).Truncate(time.Second)
-		upsert(t, map[string]interface{}{"email": email, "event_name": eventName, "external_id": externalID,
-			"occurred_at": recorded.Format(time.RFC3339)})
-		upsert(t, map[string]interface{}{"email": email, "event_name": eventName, "external_id": externalID,
-			"occurred_at": recorded.Add(time.Hour).Format(time.RFC3339)})
-		require.Equal(t, 2, journeys(t, automationID, email), "a body from before 44 enrols on the update")
-
-		tx, err := workspaceDB.BeginTx(ctx, nil)
+		_, err := db.Exec(`INSERT INTO custom_events (event_name, external_id, email, occurred_at) VALUES ($1, $2, $3, $4)`,
+			eventName, externalID, email, recorded)
 		require.NoError(t, err)
-		require.NoError(t, (&migrations.V44Migration{}).UpdateWorkspace(ctx, &config.Config{}, workspace, tx))
-		require.NoError(t, tx.Commit())
+		_, err = db.Exec(`UPDATE custom_events SET occurred_at = $3, updated_at = NOW() WHERE event_name = $1 AND external_id = $2`,
+			eventName, externalID, recorded.Add(time.Hour))
+		require.NoError(t, err)
+		require.Equal(t, []string{"2"}, queryStrings(t, db,
+			`SELECT COUNT(*)::text FROM contact_automations WHERE automation_id = $1 AND contact_email = $2`, automationID, email),
+			"a body from before 44 enrols on the update")
 
-		upsert(t, map[string]interface{}{"email": email, "event_name": eventName, "external_id": externalID,
-			"occurred_at": recorded.Add(2 * time.Hour).Format(time.RFC3339)})
-		assert.Equal(t, 2, journeys(t, automationID, email), "after v44 the update starts nothing")
+		require.NoError(t, runV46Workspace(t, db, old))
+
+		client.SetWorkspaceID(old.ID)
+		defer client.SetWorkspaceID(workspace.ID)
+		resp, err := client.Post("/api/customEvents.upsert", map[string]interface{}{
+			"workspace_id": old.ID, "email": email, "event_name": eventName, "external_id": externalID,
+			"occurred_at": recorded.Add(2 * time.Hour).Format(time.RFC3339),
+		})
+		require.NoError(t, err)
+		body := readBody(resp)
+		require.Less(t, resp.StatusCode, 300, "customEvents.upsert: %s", body)
+		assert.Equal(t, []string{"2"}, queryStrings(t, db, `SELECT COUNT(*)::text FROM contact_automations
+			WHERE automation_id = $1 AND contact_id = (SELECT id FROM contacts WHERE email = $2)`, automationID, email),
+			"after the upgrade the update starts nothing")
+
+		resp, err = client.Post("/api/customEvents.upsert", map[string]interface{}{
+			"workspace_id": old.ID, "email": email, "event_name": eventName, "external_id": "r-new-" + uuid.New().String()[:8],
+		})
+		require.NoError(t, err)
+		body = readBody(resp)
+		require.Less(t, resp.StatusCode, 300, "customEvents.upsert: %s", body)
+		assert.Equal(t, []string{"3"}, queryStrings(t, db, `SELECT COUNT(*)::text FROM contact_automations
+			WHERE automation_id = $1 AND contact_id = (SELECT id FROM contacts WHERE email = $2)`, automationID, email),
+			"a new event still starts a journey")
 	})
 }

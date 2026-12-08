@@ -29,21 +29,16 @@ func TestV44MigrationRemovesTheInstanceOwnLinks(t *testing.T) {
 	})
 	defer suite.Cleanup()
 
-	factory := suite.DataFactory
 	ctx := context.Background()
 
 	workspace, db := newV45Workspace(t, suite)
 	endpoint := "https://Links.Brand.example"
 	workspace.Settings.CustomEndpointURL = &endpoint
 
-	template, err := factory.CreateTemplate(workspace.ID)
-	require.NoError(t, err)
-	mixed, err := factory.CreateMessageHistory(workspace.ID, testutil.WithMessageTemplate(template.ID))
-	require.NoError(t, err)
-	onlyOwn, err := factory.CreateMessageHistory(workspace.ID, testutil.WithMessageTemplate(template.ID))
-	require.NoError(t, err)
-	untouched, err := factory.CreateMessageHistory(workspace.ID, testutil.WithMessageTemplate(template.ID))
-	require.NoError(t, err)
+	message := func() struct{ ID string } {
+		return struct{ ID string }{ID: insertV45Message(t, db, "v44-links@example.test")}
+	}
+	mixed, onlyOwn, untouched := message(), message(), message()
 
 	link := `{"count": 1, "verified": true}`
 	seed := func(id, links string) {
@@ -153,7 +148,6 @@ func TestV44MigrationPurgeEdgeCases(t *testing.T) {
 	})
 	defer suite.Cleanup()
 
-	factory := suite.DataFactory
 	ctx := context.Background()
 	link := `{"count": 1, "verified": true}`
 
@@ -164,16 +158,13 @@ func TestV44MigrationPurgeEdgeCases(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			workspace, db := newV45Workspace(t, suite)
-			template, err := factory.CreateTemplate(workspace.ID)
-			require.NoError(t, err)
 
 			seed := func(links string) string {
 				t.Helper()
-				m, err := factory.CreateMessageHistory(workspace.ID, testutil.WithMessageTemplate(template.ID))
+				id := insertV45Message(t, db, "v44-edges@example.test")
+				_, err := db.ExecContext(ctx, `UPDATE message_history SET clicked_links = $2::jsonb, updated_at = '2026-01-02T03:04:05Z' WHERE id = $1`, id, links)
 				require.NoError(t, err)
-				_, err = db.ExecContext(ctx, `UPDATE message_history SET clicked_links = $2::jsonb, updated_at = '2026-01-02T03:04:05Z' WHERE id = $1`, m.ID, links)
-				require.NoError(t, err)
-				return m.ID
+				return id
 			}
 			mixed := seed(`{
 				"https://brand.co/unsubscribe?email=a@b.c": ` + link + `,

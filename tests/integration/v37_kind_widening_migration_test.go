@@ -37,15 +37,13 @@ func TestV37KindWideningMigration(t *testing.T) {
 	})
 	defer suite.Cleanup()
 
-	factory := suite.DataFactory
 	ctx := context.Background()
 
 	workspace, workspaceDB := newV45Workspace(t, suite)
 	var err error
 
 	email := "v37@example.com"
-	_, err = factory.CreateContact(workspace.ID, testutil.WithContactEmail(email))
-	require.NoError(t, err)
+	insertV45Contact(t, workspaceDB, email)
 
 	// Put the column back to its pre-37 width.
 	_, err = workspaceDB.ExecContext(ctx,
@@ -91,26 +89,14 @@ func TestV37KindWideningMigration(t *testing.T) {
 		assert.Equal(t, "custom_event."+longName, kind, "the kind must not be truncated")
 	})
 
-	t.Run("the stored segment query is recompiled to the parameterized form", func(t *testing.T) {
+	// v37 recompiled this segment until 46.0. The query builder of today writes for the
+	// schema keyed by contact id, which this database does not have yet: v46, which always
+	// runs after v37, recompiles every segment (TestV46ContactIdentityConvertsAWorkspace).
+	t.Run("the stored segment query is left for v46 to recompile", func(t *testing.T) {
 		var genSQL sql.NullString
-		var argsJSON []byte
 		require.NoError(t, workspaceDB.QueryRowContext(ctx,
-			`SELECT generated_sql, generated_args FROM segments WHERE id = $1`, segmentID).
-			Scan(&genSQL, &argsJSON))
-
-		assert.NotContains(t, genSQL.String, "ct.changes->'",
-			"the change key must no longer be spliced into the SQL text")
-		assert.Contains(t, genSQL.String, "ct.changes->$2->>'new'",
-			"the change key must be bound as an argument")
-		assert.Contains(t, string(argsJSON), "goal_type",
-			"the key must now travel as an argument")
-
-		// The repaired query must still run, and still mean the same thing.
-		var args []interface{}
-		require.NoError(t, json.Unmarshal(argsJSON, &args))
-		rows, err := workspaceDB.QueryContext(ctx, genSQL.String, args...)
-		require.NoError(t, err, "the recompiled query must execute")
-		_ = rows.Close()
+			`SELECT generated_sql FROM segments WHERE id = $1`, segmentID).Scan(&genSQL))
+		assert.Equal(t, vulnerableSQL, genSQL.String)
 	})
 
 	t.Run("a segment whose tree cannot compile keeps its stored query", func(t *testing.T) {
@@ -132,6 +118,36 @@ func TestV37KindWideningMigration(t *testing.T) {
 		require.NoError(t, workspaceDB.QueryRowContext(ctx,
 			`SELECT generated_sql FROM segments WHERE id = $1`, segmentID).Scan(&after))
 		assert.Equal(t, before, after)
+	})
+
+	// What v37 did until 46.0, the upgrade does now, for the segment whose tree compiles.
+	t.Run("the upgrade to 46 recompiles the stored segment query to the parameterized form", func(t *testing.T) {
+		// The upgrade refuses a segment whose tree no longer compiles, and names it.
+		err := runV46Workspace(t, workspaceDB, workspace)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), brokenID)
+		_, err = workspaceDB.ExecContext(ctx, `DELETE FROM segments WHERE id = $1`, brokenID)
+		require.NoError(t, err)
+		require.NoError(t, runV46Workspace(t, workspaceDB, workspace))
+
+		var genSQL sql.NullString
+		var argsJSON []byte
+		require.NoError(t, workspaceDB.QueryRowContext(ctx,
+			`SELECT generated_sql, generated_args FROM segments WHERE id = $1`, segmentID).
+			Scan(&genSQL, &argsJSON))
+		assert.NotContains(t, genSQL.String, "ct.changes->'",
+			"the change key must no longer be spliced into the SQL text")
+		assert.Contains(t, genSQL.String, "ct.changes->$2->>'new'",
+			"the change key must be bound as an argument")
+		assert.Contains(t, string(argsJSON), "goal_type",
+			"the key must now travel as an argument")
+
+		// The repaired query must still run, and still mean the same thing.
+		var args []interface{}
+		require.NoError(t, json.Unmarshal(argsJSON, &args))
+		rows, err := workspaceDB.QueryContext(ctx, genSQL.String, args...)
+		require.NoError(t, err, "the recompiled query must execute")
+		_ = rows.Close()
 	})
 }
 
@@ -231,7 +247,6 @@ func TestV37KindWideningWithDependentTriggers(t *testing.T) {
 	})
 	defer suite.Cleanup()
 
-	factory := suite.DataFactory
 	ctx := context.Background()
 
 	workspace, workspaceDB := newV45Workspace(t, suite)
@@ -240,8 +255,7 @@ func TestV37KindWideningWithDependentTriggers(t *testing.T) {
 	email := "v37triggers@example.com"
 	// Created before the automation trigger exists: contact.created would otherwise try to
 	// enroll the contact into an automation that has no row in the automations table.
-	_, err = factory.CreateContact(workspace.ID, testutil.WithContactEmail(email))
-	require.NoError(t, err)
+	insertV45Contact(t, workspaceDB, email)
 
 	// Put the column back to its pre-37 width.
 	_, err = workspaceDB.ExecContext(ctx,

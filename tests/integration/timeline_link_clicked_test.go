@@ -501,22 +501,39 @@ func TestTimelineLinkClicked(t *testing.T) {
 	})
 
 	t.Run("v44 brings the link step to a workspace that ran 43", func(t *testing.T) {
-		// The body a workspace at 42 or 43 runs: the shared one without the link step.
+		// A workspace at 43, on the schema keyed by email the upgrade still finds: the
+		// running code writes for contacts keyed by id, so the click is written in SQL.
+		old, db := newV45Workspace(t, suite)
 		linkStep := regexp.MustCompile(`(?s)\n\s*` + regexp.QuoteMeta(schema.LinkClickedStepAnchor) + `\n.*?ORDER BY e\.key;\s*END IF;`)
-		_, err := workspaceDB.ExecContext(ctx, linkStep.ReplaceAllString(schema.TrackMessageHistoryChangesFunction(), ""))
+		_, err := db.ExecContext(ctx, linkStep.ReplaceAllString(schema.TrackMessageHistoryChangesFunction(), ""))
 		require.NoError(t, err)
 
-		msg := newMessage(t, "upgrade@link.test")
-		click(t, msg.ID, urlA, true)
-		require.Empty(t, linkEntries(t, msg.ID), "before v44 no entry is written")
+		insertV45Contact(t, db, "upgrade@link.test")
+		messageID := insertV45Message(t, db, "upgrade@link.test")
+		clickLink := func(t *testing.T, url string) {
+			t.Helper()
+			_, err := db.ExecContext(ctx, `
+				UPDATE message_history SET clicked_at = NOW(), updated_at = NOW(),
+				       clicked_links = COALESCE(clicked_links, '{}'::jsonb) || jsonb_build_object($2::text, jsonb_build_object('count', 1, 'verified', true))
+				WHERE id = $1`, messageID, url)
+			require.NoError(t, err)
+		}
+		entries := func(t *testing.T) []string {
+			t.Helper()
+			return queryStrings(t, db, `SELECT email || ' ' || (changes->'clicked_url'->>'new') FROM contact_timeline
+				WHERE entity_id = $1 AND kind = 'email.link_clicked' ORDER BY 1`, messageID)
+		}
 
-		tx, err := workspaceDB.BeginTx(ctx, nil)
+		clickLink(t, urlA)
+		require.Empty(t, entries(t), "before v44 no entry is written")
+
+		tx, err := db.BeginTx(ctx, nil)
 		require.NoError(t, err)
-		require.NoError(t, (&migrations.V44Migration{}).UpdateWorkspace(ctx, &config.Config{}, workspace, tx))
+		require.NoError(t, (&migrations.V44Migration{}).UpdateWorkspace(ctx, &config.Config{}, old, tx))
 		require.NoError(t, tx.Commit())
 
-		click(t, msg.ID, urlB, true)
-		assert.Equal(t, []string{urlB}, urls(linkEntries(t, msg.ID)),
+		clickLink(t, urlB)
+		assert.Equal(t, []string{"upgrade@link.test " + urlB}, entries(t),
 			"clicks before the upgrade are not replayed; the next new link writes its entry")
 	})
 }

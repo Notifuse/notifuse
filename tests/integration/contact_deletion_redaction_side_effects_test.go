@@ -85,7 +85,7 @@ func TestMessageHistoryRedactionFiresNoTriggerFanout(t *testing.T) {
 				(id, contact_email, contact_id, broadcast_id, list_id, template_id, template_version, channel,
 				 status_info, message_data, clicked_links, sent_at, delivered_at, opened_at,
 				 clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at)
-			VALUES ($1, $2, test_contact_id($2), 'b-1', 'list1', 'tpl-1', 1, 'email', 'ok', $3::jsonb, $4::jsonb,
+			VALUES ($1, $2::text, test_contact_id($2::text), 'b-1', 'list1', 'tpl-1', 1, 'email', 'ok', $3::jsonb, $4::jsonb,
 			        NOW(), NOW(), NOW(), NOW(), NOW(), NOW(), NOW(), NOW(), NOW())`,
 			id, email,
 			fmt.Sprintf(`{"data":{"contact":{"email":%q}},"unsubscribe_url":"https://x/u?email=%s"}`, email, email),

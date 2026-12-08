@@ -27,7 +27,6 @@ func TestV44OrphanSegmentMembershipsMigration(t *testing.T) {
 
 	suite := testutil.NewIntegrationTestSuite(t, appFactory)
 	defer func() { suite.Cleanup() }()
-	factory := suite.DataFactory
 	ctx := context.Background()
 
 	workspace, db := newV45Workspace(t, suite)
@@ -35,10 +34,8 @@ func TestV44OrphanSegmentMembershipsMigration(t *testing.T) {
 
 	const kept = "v44-kept@example.test"
 	const gone = "v44-gone@example.test"
-	_, err = factory.CreateContact(workspace.ID, testutil.WithContactEmail(kept))
-	require.NoError(t, err)
-	segment, err := factory.CreateSegment(workspace.ID)
-	require.NoError(t, err)
+	insertV45Contact(t, db, kept)
+	segment := struct{ ID string }{ID: insertV45Segment(t, db, "v44orphans")}
 
 	_, err = db.ExecContext(ctx, `
 		INSERT INTO webhook_subscriptions (id, name, url, secret, settings, enabled)

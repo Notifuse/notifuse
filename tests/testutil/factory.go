@@ -115,6 +115,13 @@ func (tdf *TestDataFactory) CreateWorkspace(opts ...WorkspaceOption) (*domain.Wo
 	return workspace, nil
 }
 
+// InstallTestContactID installs test_contact_id in a workspace database whose schema a test
+// replaced after CreateWorkspace, such as one upgraded from an older schema.
+func InstallTestContactID(db *sql.DB) error {
+	_, err := db.ExecContext(context.Background(), testContactIDFunction)
+	return err
+}
+
 // testContactIDFunction installs test_contact_id(email) in a test workspace: the id of the
 // contact that holds the email, created first when nobody does. Fixtures written in SQL use
 // it for the rows that belong to a contact (timeline, events, journeys), which carry the
@@ -150,6 +157,9 @@ func (tdf *TestDataFactory) CreateContact(workspaceID string, opts ...ContactOpt
 	for _, opt := range opts {
 		opt(contact)
 	}
+	// Stored as Validate stores it, so the fixtures that find a contact by its address
+	// (test_contact_id) find this one.
+	contact.Email = domain.NormalizeEmail(contact.Email)
 
 	// Use UpsertContact since that's the method available in the repository
 	_, err := tdf.contactRepo.UpsertContact(context.Background(), workspaceID, contact)
@@ -396,6 +406,8 @@ func (tdf *TestDataFactory) CreateContactList(workspaceID string, opts ...Contac
 	for _, opt := range opts {
 		opt(contactList)
 	}
+	// The address as CreateContact stores it.
+	contactList.Email = domain.NormalizeEmail(contactList.Email)
 
 	err := tdf.contactListRepo.AddContactToList(context.Background(), workspaceID, contactList)
 	if err != nil {
@@ -412,7 +424,7 @@ func (tdf *TestDataFactory) ContactListRepository() domain.ContactListRepository
 
 // UpdateContactListStatus updates a contact's status on a list
 func (tdf *TestDataFactory) UpdateContactListStatus(workspaceID, email, listID string, status domain.ContactListStatus) error {
-	return tdf.contactListRepo.UpdateContactListStatus(context.Background(), workspaceID, email, listID, status)
+	return tdf.contactListRepo.UpdateContactListStatus(context.Background(), workspaceID, domain.NormalizeEmail(email), listID, status)
 }
 
 // CreateContactTimelineEvent creates a timeline event for a contact
@@ -575,7 +587,7 @@ func (tdf *TestDataFactory) GetContactTimelineEvents(workspaceID, email, kind st
 	query := `
 		SELECT id, (SELECT c.email FROM contacts c WHERE c.id = contact_timeline.contact_id), operation, entity_type, kind, entity_id, changes, created_at
 		FROM contact_timeline
-		WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = $2
+		WHERE contact_id = (SELECT id FROM contacts WHERE email = lower($1)) AND kind = $2
 		ORDER BY created_at DESC
 	`
 
@@ -2643,7 +2655,7 @@ func (tdf *TestDataFactory) GetContactAutomation(workspaceID, automationID, emai
 		SELECT id, automation_id, COALESCE((SELECT c.email FROM contacts c WHERE c.id = contact_automations.contact_id), ''), current_node_id, status,
 		       entered_at, scheduled_at, context, retry_count, last_error, last_retry_at, max_retries, exit_reason
 		FROM contact_automations
-		WHERE automation_id = $1 AND contact_id = (SELECT id FROM contacts WHERE email = $2)
+		WHERE automation_id = $1 AND contact_id = (SELECT id FROM contacts WHERE email = lower($2))
 		ORDER BY entered_at DESC
 		LIMIT 1
 	`, automationID, email).Scan(
@@ -2830,7 +2842,7 @@ func (tdf *TestDataFactory) GetTriggerLogEntry(workspaceID, automationID, email 
 
 	var exists bool
 	err = workspaceDB.QueryRowContext(context.Background(), `
-		SELECT EXISTS(SELECT 1 FROM automation_trigger_log WHERE automation_id = $1 AND contact_id = (SELECT id FROM contacts WHERE email = $2))
+		SELECT EXISTS(SELECT 1 FROM automation_trigger_log WHERE automation_id = $1 AND contact_id = (SELECT id FROM contacts WHERE email = lower($2)))
 	`, automationID, email).Scan(&exists)
 	if err != nil {
 		return false, fmt.Errorf("failed to check trigger log: %w", err)

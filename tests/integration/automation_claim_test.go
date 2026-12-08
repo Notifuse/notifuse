@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -108,7 +109,8 @@ func TestAutomationClaim(t *testing.T) {
 		t.Helper()
 		emails := make([]string, n)
 		for i := range emails {
-			emails[i] = eventName + "-" + shortuuid.New() + "@example.com"
+			// Stored as the contact holds it: lower case.
+			emails[i] = strings.ToLower(eventName + "-" + shortuuid.New() + "@example.com")
 			_, err := factory.CreateContact(workspace.ID, testutil.WithContactEmail(emails[i]))
 			require.NoError(t, err)
 			_, err = factory.CreateContactList(workspace.ID, testutil.WithContactListEmail(emails[i]),
