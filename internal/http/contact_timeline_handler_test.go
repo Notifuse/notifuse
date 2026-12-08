@@ -90,7 +90,7 @@ func TestContactTimelineHandler_handleList(t *testing.T) {
 			},
 		}
 		mockService.EXPECT().
-			List(gomock.Any(), "ws1", "user@example.com", 10, (*string)(nil), []string(nil)).
+			List(gomock.Any(), "ws1", domain.ContactDesignation{Email: "user@example.com"}, 10, (*string)(nil), []string(nil)).
 			Return(entries, &cursor, nil)
 
 		handler.handleList(w, req)
@@ -119,7 +119,7 @@ func TestContactTimelineHandler_handleList(t *testing.T) {
 
 		entries := []*domain.ContactTimelineEntry{}
 		mockService.EXPECT().
-			List(gomock.Any(), "ws1", "user@example.com", 50, &cursor, []string(nil)).
+			List(gomock.Any(), "ws1", domain.ContactDesignation{Email: "user@example.com"}, 50, &cursor, []string(nil)).
 			Return(entries, nil, nil)
 
 		handler.handleList(w, req)
@@ -153,14 +153,14 @@ func TestContactTimelineHandler_handleList(t *testing.T) {
 		assert.Contains(t, w.Body.String(), "workspace_id is required")
 	})
 
-	t.Run("Error - Missing email", func(t *testing.T) {
+	t.Run("Error - Missing contact_id and email", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/timeline.list?workspace_id=ws1", nil)
 		w := httptest.NewRecorder()
 
 		handler.handleList(w, req)
 
 		assert.Equal(t, http.StatusBadRequest, w.Code)
-		assert.Contains(t, w.Body.String(), "email is required")
+		assert.Contains(t, w.Body.String(), "contact_id or email is required")
 	})
 
 	t.Run("Error - Invalid limit", func(t *testing.T) {
@@ -217,7 +217,7 @@ func TestContactTimelineHandler_handleList(t *testing.T) {
 			Return(context.Background(), &domain.User{ID: "user1"}, &domain.UserWorkspace{WorkspaceID: "ws1"}, nil)
 
 		mockService.EXPECT().
-			List(gomock.Any(), "ws1", "user@example.com", 50, (*string)(nil), []string(nil)).
+			List(gomock.Any(), "ws1", domain.ContactDesignation{Email: "user@example.com"}, 50, (*string)(nil), []string(nil)).
 			Return(nil, nil, assert.AnError)
 
 		mockLogger.EXPECT().Error(gomock.Any())
@@ -237,7 +237,7 @@ func TestContactTimelineHandler_handleList(t *testing.T) {
 			Return(context.Background(), &domain.User{ID: "user1"}, &domain.UserWorkspace{WorkspaceID: "ws1"}, nil)
 
 		mockService.EXPECT().
-			List(gomock.Any(), "ws1", "user@example.com", 50, (*string)(nil), []string(nil)).
+			List(gomock.Any(), "ws1", domain.ContactDesignation{Email: "user@example.com"}, 50, (*string)(nil), []string(nil)).
 			Return(nil, nil, domain.NewPermissionError(
 				domain.PermissionResourceContacts,
 				domain.PermissionTypeRead,
@@ -264,7 +264,7 @@ func TestContactTimelineHandler_handleList(t *testing.T) {
 			AuthenticateUserForWorkspace(gomock.Any(), "ws1").
 			Return(context.Background(), &domain.User{ID: "user1"}, &domain.UserWorkspace{WorkspaceID: "ws1"}, nil)
 		mockService.EXPECT().
-			List(gomock.Any(), "ws1", "user@example.com", 50, (*string)(nil), []string{"contact", "message_history"}).
+			List(gomock.Any(), "ws1", domain.ContactDesignation{Email: "user@example.com"}, 50, (*string)(nil), []string{"contact", "message_history"}).
 			Return([]*domain.ContactTimelineEntry{}, nil, nil)
 
 		handler.handleList(w, req)
@@ -309,4 +309,78 @@ func TestContactTimelineHandler_RegisterRoutes(t *testing.T) {
 
 	// Should not be 404 (route exists)
 	assert.NotEqual(t, http.StatusNotFound, w.Code)
+}
+
+// The timeline is asked for a contact by its id as well as by its email: an id nobody has
+// answers 404, and an id given with an email its contact does not hold answers 409.
+func TestContactTimelineHandler_DesignatesTheContactByID(t *testing.T) {
+	const contactID = "0198c0de-0000-7000-8000-00000000000a"
+
+	setup := func(t *testing.T) (*mocks.MockContactTimelineService, *ContactTimelineHandler) {
+		ctrl := gomock.NewController(t)
+		t.Cleanup(ctrl.Finish)
+		mockService := mocks.NewMockContactTimelineService(ctrl)
+		mockAuthService := mocks.NewMockAuthService(ctrl)
+		mockLogger := pkgmocks.NewMockLogger(ctrl)
+		mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
+		mockTracer := pkgmocks.NewMockTracer(ctrl)
+		mockSpan := &trace.Span{}
+		mockTracer.EXPECT().StartSpan(gomock.Any(), gomock.Any()).Return(context.Background(), mockSpan).AnyTimes()
+		mockTracer.EXPECT().EndSpan(mockSpan, nil).AnyTimes()
+		mockTracer.EXPECT().MarkSpanError(gomock.Any(), gomock.Any()).AnyTimes()
+		mockAuthService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws1").
+			Return(context.Background(), &domain.User{ID: "user1"}, &domain.UserWorkspace{WorkspaceID: "ws1"}, nil).AnyTimes()
+		handler := NewContactTimelineHandlerWithTracer(mockService, mockAuthService,
+			func() ([]byte, error) { return []byte("test-jwt-secret-key-for-testing-32bytes"), nil }, mockLogger, mockTracer)
+		return mockService, handler
+	}
+	get := func(handler *ContactTimelineHandler, query string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		handler.handleList(w, httptest.NewRequest(http.MethodGet, "/api/timeline.list?"+query, nil))
+		return w
+	}
+
+	t.Run("contact_id is passed on, and each entry gives it back with the email", func(t *testing.T) {
+		mockService, handler := setup(t)
+		mockService.EXPECT().
+			List(gomock.Any(), "ws1", domain.ContactDesignation{ContactID: contactID}, 50, (*string)(nil), []string(nil)).
+			Return([]*domain.ContactTimelineEntry{{ID: "e1", ContactID: contactID, Email: "user@example.com", Kind: "contact.created"}}, nil, nil)
+
+		w := get(handler, "workspace_id=ws1&contact_id="+contactID)
+
+		require.Equal(t, http.StatusOK, w.Code)
+		var response struct {
+			Timeline []map[string]interface{} `json:"timeline"`
+		}
+		require.NoError(t, json.NewDecoder(w.Body).Decode(&response))
+		require.Len(t, response.Timeline, 1)
+		assert.Equal(t, contactID, response.Timeline[0]["contact_id"])
+		assert.Equal(t, "user@example.com", response.Timeline[0]["email"])
+	})
+
+	t.Run("an id nobody has answers 404", func(t *testing.T) {
+		mockService, handler := setup(t)
+		mockService.EXPECT().List(gomock.Any(), "ws1", gomock.Any(), 50, gomock.Any(), gomock.Any()).Return(nil, nil, domain.ErrContactNotFound)
+
+		assert.Equal(t, http.StatusNotFound, get(handler, "workspace_id=ws1&contact_id="+contactID).Code)
+	})
+
+	t.Run("an id and an email that designate different contacts answer 409", func(t *testing.T) {
+		mockService, handler := setup(t)
+		mockService.EXPECT().
+			List(gomock.Any(), "ws1", domain.ContactDesignation{ContactID: contactID, Email: "other@example.com"}, 50, gomock.Any(), gomock.Any()).
+			Return(nil, nil, &domain.ErrContactIdentityConflict{
+				Lookup:        domain.ContactUpsertLookup{ID: contactID, ByID: contactID, Email: "other@example.com"},
+				RenameRefused: true,
+			})
+
+		assert.Equal(t, http.StatusConflict, get(handler, "workspace_id=ws1&contact_id="+contactID+"&email=other@example.com").Code)
+	})
+
+	t.Run("a contact_id that is not an id answers 400", func(t *testing.T) {
+		_, handler := setup(t)
+		w := get(handler, "workspace_id=ws1&contact_id=42")
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.Contains(t, w.Body.String(), "invalid contact_id format")
+	})
 }

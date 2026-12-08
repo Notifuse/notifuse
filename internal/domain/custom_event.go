@@ -41,8 +41,12 @@ var GoalTypesRequiringValue = []string{
 // CustomEvent represents the current state of an external resource
 // Note: ExternalID is the primary key and represents the unique identifier
 // from the external system (e.g., "shopify_order_12345", "stripe_pi_abc123")
+//
+// An event belongs to a contact. A write designates it by ContactID or by Email (the contact
+// that holds the address); a read gives both, the email being the one the contact holds now.
 type CustomEvent struct {
 	ExternalID    string                 `json:"external_id"` // Primary key: external system's unique ID
+	ContactID     string                 `json:"contact_id,omitempty"`
 	Email         string                 `json:"email"`
 	EventName     string                 `json:"event_name"`               // Generic: "shopify.order", "stripe.payment"
 	Properties    map[string]interface{} `json:"properties"`               // Current state of the resource
@@ -71,8 +75,8 @@ func (e *CustomEvent) Validate() error {
 	if len(e.ExternalID) > 255 {
 		return fmt.Errorf("external_id must be 255 characters or less")
 	}
-	if e.Email == "" {
-		return fmt.Errorf("email is required")
+	if err := validateContactIDOrEmail(&e.ContactID, e.Email); err != nil {
+		return err
 	}
 	if e.EventName == "" {
 		return fmt.Errorf("event_name is required")
@@ -132,6 +136,11 @@ func (e *CustomEvent) Validate() error {
 	return nil
 }
 
+// Contact is the contact the event designates.
+func (e *CustomEvent) Contact() ContactDesignation {
+	return ContactDesignation{ContactID: e.ContactID, Email: e.Email}
+}
+
 // IsDeleted returns true if the event has been soft-deleted
 func (e *CustomEvent) IsDeleted() bool {
 	return e.DeletedAt != nil
@@ -146,7 +155,8 @@ func (e *CustomEvent) IsDeleted() bool {
 // the second — and only the nil must be allowed to reach the repository untouched.
 type UpsertCustomEventRequest struct {
 	WorkspaceID   string                 `json:"workspace_id"`
-	Email         string                 `json:"email"`
+	ContactID     string                 `json:"contact_id,omitempty"` // The contact, by its id
+	Email         string                 `json:"email"`                // or by the email it holds
 	EventName     string                 `json:"event_name"`
 	ExternalID    string                 `json:"external_id"` // Required: unique external resource ID
 	Properties    map[string]interface{} `json:"properties"`
@@ -166,8 +176,8 @@ func (r *UpsertCustomEventRequest) Validate() error {
 	if r.WorkspaceID == "" {
 		return fmt.Errorf("workspace_id is required")
 	}
-	if r.Email == "" {
-		return fmt.Errorf("email is required")
+	if err := validateContactIDOrEmail(&r.ContactID, r.Email); err != nil {
+		return err
 	}
 	if r.EventName == "" {
 		return fmt.Errorf("event_name is required")
@@ -240,7 +250,8 @@ func (r *ImportCustomEventsRequest) Validate() error {
 // ListCustomEventsRequest represents query parameters for listing custom events
 type ListCustomEventsRequest struct {
 	WorkspaceID string
-	Email       string
+	ContactID   string  // The contact, by its id
+	Email       string  // or by the email it holds
 	EventName   *string // Optional filter by event name
 	Limit       int
 	Offset      int
@@ -250,8 +261,13 @@ func (r *ListCustomEventsRequest) Validate() error {
 	if r.WorkspaceID == "" {
 		return fmt.Errorf("workspace_id is required")
 	}
-	if r.Email == "" && r.EventName == nil {
-		return fmt.Errorf("either email or event_name is required")
+	if r.ContactID == "" && r.Email == "" && r.EventName == nil {
+		return fmt.Errorf("either contact_id, email or event_name is required")
+	}
+	if r.ContactID != "" {
+		if err := validateContactIDOrEmail(&r.ContactID, r.Email); err != nil {
+			return err
+		}
 	}
 	if r.Limit <= 0 {
 		r.Limit = 50 // Default
@@ -267,7 +283,12 @@ func (r *ListCustomEventsRequest) Validate() error {
 
 // CustomEventRepository defines persistence methods
 type CustomEventRepository interface {
+	// Upsert writes the event for the contact it designates (its ContactID, else the contact
+	// that holds its Email). It returns ErrContactNotFound, and writes nothing, when that
+	// contact does not exist: an event never outlives its contact.
 	Upsert(ctx context.Context, workspaceID string, event *CustomEvent) error
+	// BatchUpsert writes each event as Upsert does, in one transaction, and skips the events
+	// whose contact does not exist.
 	BatchUpsert(ctx context.Context, workspaceID string, events []*CustomEvent) error
 	// BatchInsertNew writes only events that do not already exist, leaving any
 	// existing row completely untouched. Required for immutable event sources:
@@ -277,9 +298,11 @@ type CustomEventRepository interface {
 	// 44.0, re-enrol the contact in any matching automation).
 	BatchInsertNew(ctx context.Context, workspaceID string, events []*CustomEvent) error
 	GetByID(ctx context.Context, workspaceID, eventName, externalID string) (*CustomEvent, error)
-	ListByEmail(ctx context.Context, workspaceID, email string, limit int, offset int) ([]*CustomEvent, error)
+	// ListByContact lists the events of a contact, designated by its id or by the email it holds.
+	ListByContact(ctx context.Context, workspaceID, contact string, limit int, offset int) ([]*CustomEvent, error)
 	ListByEventName(ctx context.Context, workspaceID, eventName string, limit int, offset int) ([]*CustomEvent, error)
-	DeleteForEmail(ctx context.Context, workspaceID, email string) error
+	// DeleteForEmail deletes the events of a contact, designated by its id or by the email it holds.
+	DeleteForEmail(ctx context.Context, workspaceID, contact string) error
 }
 
 // CustomEventService defines business logic

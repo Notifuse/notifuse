@@ -108,7 +108,7 @@ func TestCustomEvent_Validate(t *testing.T) {
 				Source:     "api",
 			},
 			wantErr: true,
-			errMsg:  "email is required",
+			errMsg:  "contact_id or email is required",
 		},
 		{
 			name: "missing event_name",
@@ -271,7 +271,7 @@ func TestUpsertCustomEventRequest_Validate(t *testing.T) {
 				ExternalID:  "test_123",
 			},
 			wantErr: true,
-			errMsg:  "email is required",
+			errMsg:  "contact_id or email is required",
 		},
 		{
 			name: "missing event_name",
@@ -535,12 +535,32 @@ func TestListCustomEventsRequest_Validate(t *testing.T) {
 			errMsg:  "workspace_id is required",
 		},
 		{
-			name: "missing both email and event_name",
+			name: "missing contact_id, email and event_name",
 			req: ListCustomEventsRequest{
 				WorkspaceID: "workspace_123",
 			},
 			wantErr: true,
-			errMsg:  "either email or event_name is required",
+			errMsg:  "either contact_id, email or event_name is required",
+		},
+		{
+			name: "valid request with contact_id, written in its canonical form",
+			req: ListCustomEventsRequest{
+				WorkspaceID: "workspace_123",
+				ContactID:   " 0198C0DE-0000-7000-8000-00000000000A ",
+			},
+			wantErr: false,
+			check: func(t *testing.T, req ListCustomEventsRequest) {
+				assert.Equal(t, "0198c0de-0000-7000-8000-00000000000a", req.ContactID)
+			},
+		},
+		{
+			name: "contact_id that is not an id",
+			req: ListCustomEventsRequest{
+				WorkspaceID: "workspace_123",
+				ContactID:   "user@example.com",
+			},
+			wantErr: true,
+			errMsg:  "invalid contact_id format",
 		},
 	}
 
@@ -670,5 +690,41 @@ func TestCustomEvent_ValidateKeepsPropertiesAbsenceIntact(t *testing.T) {
 		require.NoError(t, event.Validate())
 		require.NotNil(t, event.Properties)
 		assert.Empty(t, event.Properties)
+	})
+}
+
+// An event and a request to write one designate their contact by its id, by an email or by
+// both; the id is checked and written in its canonical form.
+func TestCustomEvent_ValidateAcceptsAContactID(t *testing.T) {
+	const contactID = "0198c0de-0000-7000-8000-00000000000a"
+
+	t.Run("an event with a contact id and no email", func(t *testing.T) {
+		event := CustomEvent{ExternalID: "order_1", ContactID: " 0198C0DE-0000-7000-8000-00000000000A", EventName: "purchase", OccurredAt: time.Now()}
+		require.NoError(t, event.Validate())
+		assert.Equal(t, contactID, event.ContactID)
+		assert.Equal(t, ContactDesignation{ContactID: contactID}, event.Contact())
+	})
+
+	t.Run("an event whose contact id is not an id", func(t *testing.T) {
+		event := CustomEvent{ExternalID: "order_1", ContactID: "not-an-id", Email: "user@example.com", EventName: "purchase", OccurredAt: time.Now()}
+		require.EqualError(t, event.Validate(), "invalid contact_id format")
+	})
+
+	t.Run("a request with a contact id and no email", func(t *testing.T) {
+		req := UpsertCustomEventRequest{WorkspaceID: "ws", ContactID: "0198C0DE-0000-7000-8000-00000000000A", EventName: "purchase", ExternalID: "order_1"}
+		require.NoError(t, req.Validate())
+		assert.Equal(t, contactID, req.ContactID)
+	})
+
+	t.Run("a request with both keeps both", func(t *testing.T) {
+		req := UpsertCustomEventRequest{WorkspaceID: "ws", ContactID: contactID, Email: "user@example.com", EventName: "purchase", ExternalID: "order_1"}
+		require.NoError(t, req.Validate())
+		assert.Equal(t, contactID, req.ContactID)
+		assert.Equal(t, "user@example.com", req.Email)
+	})
+
+	t.Run("a request whose contact id is not an id", func(t *testing.T) {
+		req := UpsertCustomEventRequest{WorkspaceID: "ws", ContactID: "42", EventName: "purchase", ExternalID: "order_1"}
+		require.EqualError(t, req.Validate(), "invalid contact_id format")
 	})
 }

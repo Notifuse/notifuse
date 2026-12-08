@@ -158,7 +158,7 @@ func (s *Server) getContactTimeline(ctx context.Context, call *Call) (any, error
 	if slices.Contains(serviceTypes, domain.TimelineEntityInboundWebhookEvent) {
 		serviceTypes = append(serviceTypes, domain.TimelineEntityWebhookEvent)
 	}
-	entries, next, err := s.deps.Timeline.List(ctx, call.WorkspaceID, email, limit, apiCursor, serviceTypes)
+	entries, next, err := s.deps.Timeline.List(ctx, call.WorkspaceID, domain.ContactDesignation{Email: email}, limit, apiCursor, serviceTypes)
 	if err != nil {
 		return nil, err
 	}

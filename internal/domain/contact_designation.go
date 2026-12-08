@@ -30,3 +30,17 @@ func (d *ContactDesignation) Validate() error {
 	}
 	return nil
 }
+
+// validateContactIDOrEmail checks that a request designates a contact by its id, by an email
+// or by both, and writes the id in its canonical form. The email's form is not checked: these
+// requests took any email before contacts had an id, and one nobody holds designates nobody.
+func validateContactIDOrEmail(contactID *string, email string) error {
+	*contactID = strings.ToLower(strings.TrimSpace(*contactID))
+	if *contactID == "" && email == "" {
+		return fmt.Errorf("contact_id or email is required")
+	}
+	if *contactID != "" && !IsContactID(*contactID) {
+		return fmt.Errorf("invalid contact_id format")
+	}
+	return nil
+}

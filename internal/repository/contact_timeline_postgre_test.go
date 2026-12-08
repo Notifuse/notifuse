@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -20,6 +21,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+const timelineContactID = "0198c0de-0000-7000-8000-00000000000a"
 
 func TestContactTimelineRepository_List(t *testing.T) {
 	ctrl := gomock.NewController(t)
@@ -47,9 +50,9 @@ func TestContactTimelineRepository_List(t *testing.T) {
 		entityData1 := []byte(`{"email":"user@example.com","first_name":"John","last_name":"Doe"}`)
 		entityData2 := []byte(`{"email":"user@example.com","first_name":"Jane","last_name":"Doe"}`)
 
-		rows := sqlmock.NewRows([]string{"id", "email", "operation", "entity_type", "kind", "changes", "entity_id", "created_at", "db_created_at", "entity_data"}).
-			AddRow("entry1", email, "insert", "contact", "insert_contact", nil, nil, now, dbNow, entityData1).
-			AddRow("entry2", email, "update", "contact", "update_contact", []byte(`{"first_name":{"old":"John","new":"Jane"}}`), nil, now.Add(-1*time.Hour), dbNow.Add(-1*time.Hour), entityData2)
+		rows := sqlmock.NewRows([]string{"id", "contact_id", "email", "operation", "entity_type", "kind", "changes", "entity_id", "created_at", "db_created_at", "entity_data"}).
+			AddRow("entry1", timelineContactID, email, "insert", "contact", "insert_contact", nil, nil, now, dbNow, entityData1).
+			AddRow("entry2", timelineContactID, email, "update", "contact", "update_contact", []byte(`{"first_name":{"old":"John","new":"Jane"}}`), nil, now.Add(-1*time.Hour), dbNow.Add(-1*time.Hour), entityData2)
 
 		mock.ExpectQuery("SELECT(.+)FROM contact_timeline ct(.+)").
 			WithArgs(email, sqlmock.AnyArg()).
@@ -88,8 +91,8 @@ func TestContactTimelineRepository_List(t *testing.T) {
 
 		entityData := []byte(`{"email":"user@example.com","first_name":"Jane","last_name":"Doe"}`)
 		dbNow := time.Now()
-		rows := sqlmock.NewRows([]string{"id", "email", "operation", "entity_type", "kind", "changes", "entity_id", "created_at", "db_created_at", "entity_data"}).
-			AddRow("entry2", email, "update", "contact", "update_contact", []byte(`{"first_name":{"old":"John","new":"Jane"}}`), nil, cursorTime.Add(-1*time.Minute), dbNow, entityData)
+		rows := sqlmock.NewRows([]string{"id", "contact_id", "email", "operation", "entity_type", "kind", "changes", "entity_id", "created_at", "db_created_at", "entity_data"}).
+			AddRow("entry2", timelineContactID, email, "update", "contact", "update_contact", []byte(`{"first_name":{"old":"John","new":"Jane"}}`), nil, cursorTime.Add(-1*time.Minute), dbNow, entityData)
 
 		// The query uses email, cursorTime (twice for the OR condition), cursorID, and limit
 		mock.ExpectQuery("SELECT(.+)FROM contact_timeline ct(.+)").
@@ -119,9 +122,9 @@ func TestContactTimelineRepository_List(t *testing.T) {
 		dbNow := time.Now()
 		entityData := []byte(`{"email":"user@example.com","first_name":"Test","last_name":"User"}`)
 		// Return limit + 1 entries to trigger next cursor
-		rows := sqlmock.NewRows([]string{"id", "email", "operation", "entity_type", "kind", "changes", "entity_id", "created_at", "db_created_at", "entity_data"})
+		rows := sqlmock.NewRows([]string{"id", "contact_id", "email", "operation", "entity_type", "kind", "changes", "entity_id", "created_at", "db_created_at", "entity_data"})
 		for i := 0; i <= 10; i++ {
-			rows.AddRow(fmt.Sprintf("entry%d", i), email, "insert", "contact", "insert_contact", nil, nil, now.Add(-time.Duration(i)*time.Hour), dbNow.Add(-time.Duration(i)*time.Hour), entityData)
+			rows.AddRow(fmt.Sprintf("entry%d", i), timelineContactID, email, "insert", "contact", "insert_contact", nil, nil, now.Add(-time.Duration(i)*time.Hour), dbNow.Add(-time.Duration(i)*time.Hour), entityData)
 		}
 
 		mock.ExpectQuery("SELECT(.+)FROM contact_timeline ct(.+)").
@@ -149,8 +152,8 @@ func TestContactTimelineRepository_List(t *testing.T) {
 		now := time.Now()
 		dbNow := time.Now()
 		entityData := []byte(`{"id":"list123","name":"Test List","status":"active"}`)
-		rows := sqlmock.NewRows([]string{"id", "email", "operation", "entity_type", "kind", "changes", "entity_id", "created_at", "db_created_at", "entity_data"}).
-			AddRow("entry1", email, "insert", "contact_list", "insert_contact_list", []byte(`{"list_id":{"new":"list123"},"status":{"new":"active"}}`), listID, now, dbNow, entityData)
+		rows := sqlmock.NewRows([]string{"id", "contact_id", "email", "operation", "entity_type", "kind", "changes", "entity_id", "created_at", "db_created_at", "entity_data"}).
+			AddRow("entry1", timelineContactID, email, "insert", "contact_list", "insert_contact_list", []byte(`{"list_id":{"new":"list123"},"status":{"new":"active"}}`), listID, now, dbNow, entityData)
 
 		mock.ExpectQuery("SELECT(.+)FROM contact_timeline ct(.+)").
 			WithArgs(email, sqlmock.AnyArg()).
@@ -178,7 +181,7 @@ func TestContactTimelineRepository_List(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		rows := sqlmock.NewRows([]string{"id", "email", "operation", "entity_type", "kind", "changes", "entity_id", "created_at", "db_created_at", "entity_data"})
+		rows := sqlmock.NewRows([]string{"id", "contact_id", "email", "operation", "entity_type", "kind", "changes", "entity_id", "created_at", "db_created_at", "entity_data"})
 
 		mock.ExpectQuery("SELECT(.+)FROM contact_timeline ct(.+)").
 			WithArgs(email, sqlmock.AnyArg()).
@@ -202,7 +205,7 @@ func TestContactTimelineRepository_List(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		rows := sqlmock.NewRows([]string{"id", "email", "operation", "entity_type", "kind", "changes", "entity_id", "created_at", "db_created_at", "entity_data"})
+		rows := sqlmock.NewRows([]string{"id", "contact_id", "email", "operation", "entity_type", "kind", "changes", "entity_id", "created_at", "db_created_at", "entity_data"})
 
 		mock.ExpectQuery("SELECT(.+)FROM contact_timeline ct(.+)").
 			WithArgs(email, sqlmock.AnyArg()).
@@ -226,7 +229,7 @@ func TestContactTimelineRepository_List(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		rows := sqlmock.NewRows([]string{"id", "email", "operation", "entity_type", "kind", "changes", "entity_id", "created_at", "db_created_at", "entity_data"})
+		rows := sqlmock.NewRows([]string{"id", "contact_id", "email", "operation", "entity_type", "kind", "changes", "entity_id", "created_at", "db_created_at", "entity_data"})
 
 		mock.ExpectQuery("SELECT(.+)FROM contact_timeline ct(.+)").
 			WithArgs(email, sqlmock.AnyArg()).
@@ -352,8 +355,8 @@ func TestContactTimelineRepository_List(t *testing.T) {
 
 		now := time.Now()
 		dbNow := time.Now()
-		rows := sqlmock.NewRows([]string{"id", "email", "operation", "entity_type", "kind", "changes", "entity_id", "created_at", "db_created_at", "entity_data"}).
-			AddRow("entry1", email, "update", "contact", "update_contact", []byte(`{invalid json}`), nil, now, dbNow, nil)
+		rows := sqlmock.NewRows([]string{"id", "contact_id", "email", "operation", "entity_type", "kind", "changes", "entity_id", "created_at", "db_created_at", "entity_data"}).
+			AddRow("entry1", timelineContactID, email, "update", "contact", "update_contact", []byte(`{invalid json}`), nil, now, dbNow, nil)
 
 		mock.ExpectQuery("SELECT(.+)FROM contact_timeline ct(.+)").
 			WithArgs(email, sqlmock.AnyArg()).
@@ -379,8 +382,8 @@ func TestContactTimelineRepository_List(t *testing.T) {
 
 		now := time.Now()
 		dbNow := time.Now()
-		rows := sqlmock.NewRows([]string{"id", "email", "operation", "entity_type", "kind", "changes", "entity_id", "created_at", "db_created_at", "entity_data"}).
-			AddRow("entry1", email, "insert", "contact", "insert_contact", nil, nil, now, dbNow, []byte(`{invalid json}`))
+		rows := sqlmock.NewRows([]string{"id", "contact_id", "email", "operation", "entity_type", "kind", "changes", "entity_id", "created_at", "db_created_at", "entity_data"}).
+			AddRow("entry1", timelineContactID, email, "insert", "contact", "insert_contact", nil, nil, now, dbNow, []byte(`{invalid json}`))
 
 		mock.ExpectQuery("SELECT(.+)FROM contact_timeline ct(.+)").
 			WithArgs(email, sqlmock.AnyArg()).
@@ -557,7 +560,7 @@ func TestContactTimelineRepository_DeleteForEmail(t *testing.T) {
 
 func TestContactTimelineRepository_List_EntityTypeFilter(t *testing.T) {
 	ctx := context.Background()
-	columns := []string{"id", "email", "operation", "entity_type", "kind", "changes", "entity_id", "created_at", "db_created_at", "entity_data"}
+	columns := []string{"id", "contact_id", "email", "operation", "entity_type", "kind", "changes", "entity_id", "created_at", "db_created_at", "entity_data"}
 	run := func(t *testing.T, filter domain.TimelineEntityTypeFilter, cursor *string, pattern string, args ...driver.Value) {
 		t.Helper()
 		ctrl := gomock.NewController(t)
@@ -576,19 +579,19 @@ func TestContactTimelineRepository_List_EntityTypeFilter(t *testing.T) {
 
 	t.Run("Only keeps the listed types", func(t *testing.T) {
 		run(t, domain.TimelineEntityTypeFilter{Only: []string{"contact", "message_history"}}, nil,
-			regexp.QuoteMeta(`WHERE ct.email = $1 AND ct.entity_type = ANY($2) ORDER BY ct.created_at DESC, ct.id DESC LIMIT $3`),
+			regexp.QuoteMeta(`WHERE ct.contact_id = (SELECT designated.id FROM contacts designated WHERE designated.email = $1) AND ct.entity_type = ANY($2) ORDER BY ct.created_at DESC, ct.id DESC LIMIT $3`),
 			"a@example.com", pq.StringArray{"contact", "message_history"}, 21)
 	})
 
 	t.Run("Except drops the listed types", func(t *testing.T) {
 		run(t, domain.TimelineEntityTypeFilter{Except: []string{"web_session", "web_page"}}, nil,
-			regexp.QuoteMeta(`WHERE ct.email = $1 AND ct.entity_type <> ALL($2) ORDER BY`),
+			regexp.QuoteMeta(`WHERE ct.contact_id = (SELECT designated.id FROM contacts designated WHERE designated.email = $1) AND ct.entity_type <> ALL($2) ORDER BY`),
 			"a@example.com", pq.StringArray{"web_session", "web_page"}, 21)
 	})
 
 	t.Run("no filter adds no condition", func(t *testing.T) {
 		run(t, domain.TimelineEntityTypeFilter{}, nil,
-			regexp.QuoteMeta(`WHERE ct.email = $1 ORDER BY ct.created_at DESC, ct.id DESC LIMIT $2`),
+			regexp.QuoteMeta(`WHERE ct.contact_id = (SELECT designated.id FROM contacts designated WHERE designated.email = $1) ORDER BY ct.created_at DESC, ct.id DESC LIMIT $2`),
 			"a@example.com", 21)
 	})
 
@@ -596,7 +599,7 @@ func TestContactTimelineRepository_List_EntityTypeFilter(t *testing.T) {
 		at := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
 		cursor := encodeCursor(at, "e9")
 		run(t, domain.TimelineEntityTypeFilter{Only: []string{"contact"}}, &cursor,
-			regexp.QuoteMeta(`WHERE ct.email = $1 AND ct.entity_type = ANY($2) AND (ct.created_at < $3 OR (ct.created_at = $4 AND ct.id < $5)) ORDER BY ct.created_at DESC, ct.id DESC LIMIT $6`),
+			regexp.QuoteMeta(`WHERE ct.contact_id = (SELECT designated.id FROM contacts designated WHERE designated.email = $1) AND ct.entity_type = ANY($2) AND (ct.created_at < $3 OR (ct.created_at = $4 AND ct.id < $5)) ORDER BY ct.created_at DESC, ct.id DESC LIMIT $6`),
 			"a@example.com", pq.StringArray{"contact"}, at, at, "e9", 21)
 	})
 }
@@ -604,7 +607,7 @@ func TestContactTimelineRepository_List_EntityTypeFilter(t *testing.T) {
 func TestContactTimelineRepository_List_DecryptsMessageData(t *testing.T) {
 	ctx := context.Background()
 	const secretKey = "timeline-test-secret-key"
-	columns := []string{"id", "email", "operation", "entity_type", "kind", "changes", "entity_id", "created_at", "db_created_at", "entity_data"}
+	columns := []string{"id", "contact_id", "email", "operation", "entity_type", "kind", "changes", "entity_id", "created_at", "db_created_at", "entity_data"}
 
 	// The data as message history stores it: encrypted at rest.
 	stored, err := encryptMessageData(domain.MessageData{
@@ -649,8 +652,8 @@ func TestContactTimelineRepository_List_DecryptsMessageData(t *testing.T) {
 	t.Run("a message's data comes decrypted, as messages.list gives it, with one key load per page", func(t *testing.T) {
 		keys := &keyLoader{key: secretKey}
 		entries := list(t, loader(keys), sqlmock.NewRows(columns).
-			AddRow("e1", "a@example.com", "insert", "message_history", "insert_message_history", nil, "m1", now, now, messageEntity(stored)).
-			AddRow("e2", "a@example.com", "insert", "message_history", "insert_message_history", nil, "m1", now, now, messageEntity(stored)))
+			AddRow("e1", timelineContactID, "a@example.com", "insert", "message_history", "insert_message_history", nil, "m1", now, now, messageEntity(stored)).
+			AddRow("e2", timelineContactID, "a@example.com", "insert", "message_history", "insert_message_history", nil, "m1", now, now, messageEntity(stored)))
 		require.Len(t, entries, 2)
 		assert.Equal(t, 1, keys.calls)
 		assert.Equal(t, entries[0].EntityData["message_data"], entries[1].EntityData["message_data"])
@@ -665,16 +668,16 @@ func TestContactTimelineRepository_List_DecryptsMessageData(t *testing.T) {
 		plain := map[string]interface{}{"data": map[string]interface{}{"name": "Ann"}}
 		keys := &keyLoader{key: secretKey}
 		entries := list(t, loader(keys), sqlmock.NewRows(columns).
-			AddRow("e1", "a@example.com", "insert", "message_history", "insert_message_history", nil, "m1", now, now, messageEntity(plain)).
-			AddRow("e2", "a@example.com", "insert", "contact", "insert_contact", nil, nil, now, now, []byte(`{"email":"a@example.com"}`)))
+			AddRow("e1", timelineContactID, "a@example.com", "insert", "message_history", "insert_message_history", nil, "m1", now, now, messageEntity(plain)).
+			AddRow("e2", timelineContactID, "a@example.com", "insert", "contact", "insert_contact", nil, nil, now, now, []byte(`{"email":"a@example.com"}`)))
 		assert.Equal(t, plain, entries[0].EntityData["message_data"])
 		assert.Equal(t, 0, keys.calls, "nothing to decrypt: the workspace key is not loaded")
 	})
 
 	t.Run("data that cannot be decrypted is left out, not shown encrypted, and the timeline still answers", func(t *testing.T) {
 		entries := list(t, loader(&keyLoader{key: "another-key"}), sqlmock.NewRows(columns).
-			AddRow("e1", "a@example.com", "insert", "message_history", "insert_message_history", nil, "m1", now, now, messageEntity(stored)).
-			AddRow("e2", "a@example.com", "insert", "contact", "insert_contact", nil, nil, now, now, []byte(`{"email":"a@example.com"}`)))
+			AddRow("e1", timelineContactID, "a@example.com", "insert", "message_history", "insert_message_history", nil, "m1", now, now, messageEntity(stored)).
+			AddRow("e2", timelineContactID, "a@example.com", "insert", "contact", "insert_contact", nil, nil, now, now, []byte(`{"email":"a@example.com"}`)))
 		require.Len(t, entries, 2)
 		_, present := entries[0].EntityData["message_data"]
 		assert.False(t, present)
@@ -684,9 +687,9 @@ func TestContactTimelineRepository_List_DecryptsMessageData(t *testing.T) {
 	t.Run("a key that cannot be loaded leaves the messages' data out, and the timeline still answers", func(t *testing.T) {
 		keys := &keyLoader{err: assert.AnError}
 		entries := list(t, loader(keys), sqlmock.NewRows(columns).
-			AddRow("e1", "a@example.com", "insert", "message_history", "insert_message_history", nil, "m1", now, now, messageEntity(stored)).
-			AddRow("e2", "a@example.com", "insert", "message_history", "insert_message_history", nil, "m1", now, now, messageEntity(stored)).
-			AddRow("e3", "a@example.com", "insert", "contact", "insert_contact", nil, nil, now, now, []byte(`{"email":"a@example.com"}`)))
+			AddRow("e1", timelineContactID, "a@example.com", "insert", "message_history", "insert_message_history", nil, "m1", now, now, messageEntity(stored)).
+			AddRow("e2", timelineContactID, "a@example.com", "insert", "message_history", "insert_message_history", nil, "m1", now, now, messageEntity(stored)).
+			AddRow("e3", timelineContactID, "a@example.com", "insert", "contact", "insert_contact", nil, nil, now, now, []byte(`{"email":"a@example.com"}`)))
 		require.Len(t, entries, 3)
 		for _, entry := range entries[:2] {
 			_, present := entry.EntityData["message_data"]
@@ -698,8 +701,134 @@ func TestContactTimelineRepository_List_DecryptsMessageData(t *testing.T) {
 
 	t.Run("no loader: encrypted data is left out rather than shown encrypted", func(t *testing.T) {
 		entries := list(t, nil, sqlmock.NewRows(columns).
-			AddRow("e1", "a@example.com", "insert", "message_history", "insert_message_history", nil, "m1", now, now, messageEntity(stored)))
+			AddRow("e1", timelineContactID, "a@example.com", "insert", "message_history", "insert_message_history", nil, "m1", now, now, messageEntity(stored)))
 		_, present := entries[0].EntityData["message_data"]
 		assert.False(t, present)
+	})
+}
+
+// An entry belongs to a contact: the timeline is read through it, by its id or by the email it
+// holds, and each entry gives the contact's id and the email it holds now.
+func TestContactTimelineRepository_List_ByContact(t *testing.T) {
+	ctx := context.Background()
+	columns := []string{"id", "contact_id", "email", "operation", "entity_type", "kind", "changes", "entity_id", "created_at", "db_created_at", "entity_data"}
+	now := time.Now()
+	list := func(t *testing.T, contact, pattern string, arg driver.Value) []*domain.ContactTimelineEntry {
+		t.Helper()
+		ctrl := gomock.NewController(t)
+		workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+		db, mock, err := sqlmock.New()
+		require.NoError(t, err)
+		defer func() { _ = db.Close() }()
+		workspaceRepo.EXPECT().GetConnection(ctx, "ws").Return(db, nil)
+		mock.ExpectQuery(strings.ReplaceAll(regexp.QuoteMeta(pattern), " ", `\s+`)).WithArgs(arg, 21).
+			WillReturnRows(sqlmock.NewRows(columns).
+				AddRow("e1", timelineContactID, "renamed@example.com", "update", "contact", "contact.updated", nil, nil, now, now, nil))
+		entries, _, err := NewContactTimelineRepository(workspaceRepo).List(ctx, "ws", nil, contact, 20, nil, domain.TimelineEntityTypeFilter{})
+		require.NoError(t, err)
+		require.NoError(t, mock.ExpectationsWereMet())
+		return entries
+	}
+
+	t.Run("by id, whatever email the contact holds now", func(t *testing.T) {
+		entries := list(t, timelineContactID,
+			`FROM contact_timeline ct JOIN contacts c ON c.id = ct.contact_id LEFT JOIN contact_lists cl ON ct.entity_type = 'contact_list' AND ct.entity_id = cl.list_id AND cl.contact_id = ct.contact_id`,
+			timelineContactID)
+		require.Len(t, entries, 1)
+		assert.Equal(t, timelineContactID, entries[0].ContactID)
+		assert.Equal(t, "renamed@example.com", entries[0].Email)
+	})
+
+	t.Run("the id is matched on the entry's own column", func(t *testing.T) {
+		list(t, timelineContactID, `WHERE ct.contact_id = $1::uuid ORDER BY ct.created_at DESC, ct.id DESC LIMIT $2`, timelineContactID)
+	})
+
+	t.Run("an email is normalised, as contacts hold it", func(t *testing.T) {
+		list(t, "Renamed@Example.COM",
+			`WHERE ct.contact_id = (SELECT designated.id FROM contacts designated WHERE designated.email = $1) ORDER BY`,
+			"renamed@example.com")
+	})
+}
+
+// An entry is written from its contact, and nothing is written when the contact does not exist.
+func TestContactTimelineRepository_Create_WritesFromTheContact(t *testing.T) {
+	ctx := context.Background()
+	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	automationID := "auto-1"
+	newEntry := func() *domain.ContactTimelineEntry {
+		return &domain.ContactTimelineEntry{
+			Operation: "update", EntityType: "automation", Kind: "automation.end", EntityID: &automationID,
+			Changes: map[string]interface{}{"exit_reason": map[string]interface{}{"new": "completed"}}, CreatedAt: at,
+		}
+	}
+	create := func(t *testing.T, entry *domain.ContactTimelineEntry, pattern string, contact driver.Value, result driver.Result, execErr error) error {
+		t.Helper()
+		ctrl := gomock.NewController(t)
+		workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+		db, mock, err := sqlmock.New()
+		require.NoError(t, err)
+		defer func() { _ = db.Close() }()
+		workspaceRepo.EXPECT().GetConnection(ctx, "ws").Return(db, nil)
+		expected := mock.ExpectExec(strings.ReplaceAll(regexp.QuoteMeta(pattern), " ", `\s+`)).
+			WithArgs(contact, "update", "automation", "automation.end", &automationID, []byte(`{"exit_reason":{"new":"completed"}}`), at)
+		if execErr != nil {
+			expected.WillReturnError(execErr)
+		} else {
+			expected.WillReturnResult(result)
+		}
+		err = NewContactTimelineRepository(workspaceRepo).Create(ctx, "ws", entry)
+		require.NoError(t, mock.ExpectationsWereMet())
+		return err
+	}
+
+	t.Run("by the contact's id", func(t *testing.T) {
+		entry := newEntry()
+		entry.ContactID = timelineContactID
+		entry.Email = "a@example.com"
+		require.NoError(t, create(t, entry,
+			`INSERT INTO contact_timeline (contact_id, operation, entity_type, kind, entity_id, changes, created_at) SELECT c.id, $2, $3, $4, $5, $6::jsonb, $7::timestamptz FROM contacts c WHERE c.id = $1::uuid FOR KEY SHARE`,
+			timelineContactID, sqlmock.NewResult(0, 1), nil))
+	})
+
+	t.Run("by the email the contact holds, normalised", func(t *testing.T) {
+		entry := newEntry()
+		entry.Email = "A@Example.com"
+		require.NoError(t, create(t, entry, `FROM contacts c WHERE c.email = $1 FOR KEY SHARE`, "a@example.com", sqlmock.NewResult(0, 1), nil))
+	})
+
+	t.Run("no contact: nothing is written, and that is not an error", func(t *testing.T) {
+		entry := newEntry()
+		entry.Email = "nobody@example.com"
+		require.NoError(t, create(t, entry, `FROM contacts c WHERE c.email = $1 FOR KEY SHARE`, "nobody@example.com", sqlmock.NewResult(0, 0), nil))
+	})
+
+	t.Run("a failed insert is reported", func(t *testing.T) {
+		entry := newEntry()
+		entry.ContactID = timelineContactID
+		err := create(t, entry, `INSERT INTO contact_timeline`, timelineContactID, nil, errors.New("insert exploded"))
+		require.ErrorContains(t, err, "failed to create timeline entry")
+	})
+}
+
+func TestContactTimelineRepository_DeleteForEmail_ByContact(t *testing.T) {
+	ctx := context.Background()
+	remove := func(t *testing.T, contact, pattern string) {
+		t.Helper()
+		ctrl := gomock.NewController(t)
+		workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+		db, mock, err := sqlmock.New()
+		require.NoError(t, err)
+		defer func() { _ = db.Close() }()
+		workspaceRepo.EXPECT().GetConnection(ctx, "ws").Return(db, nil)
+		mock.ExpectExec(regexp.QuoteMeta(pattern)).WithArgs(contact).WillReturnResult(sqlmock.NewResult(0, 2))
+		require.NoError(t, NewContactTimelineRepository(workspaceRepo).DeleteForEmail(ctx, "ws", contact))
+		require.NoError(t, mock.ExpectationsWereMet())
+	}
+
+	t.Run("by id", func(t *testing.T) {
+		remove(t, timelineContactID, `DELETE FROM contact_timeline WHERE contact_id = $1::uuid`)
+	})
+	t.Run("by the email the contact holds", func(t *testing.T) {
+		remove(t, "a@example.com", `DELETE FROM contact_timeline WHERE contact_id = (SELECT designated.id FROM contacts designated WHERE designated.email = $1)`)
 	})
 }

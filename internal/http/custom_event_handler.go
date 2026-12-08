@@ -58,7 +58,7 @@ func (h *CustomEventHandler) UpsertCustomEvent(w http.ResponseWriter, r *http.Re
 	event, err := h.service.UpsertEvent(r.Context(), &req)
 	if err != nil {
 		h.logger.WithField("error", err.Error()).Error("Failed to upsert custom event")
-		if writePermissionError(w, err) {
+		if writeServiceError(w, err, "Insufficient permissions") {
 			return
 		}
 		if _, ok := err.(domain.ValidationError); ok {
@@ -93,7 +93,7 @@ func (h *CustomEventHandler) ImportCustomEvents(w http.ResponseWriter, r *http.R
 	eventIDs, err := h.service.ImportEvents(r.Context(), &req)
 	if err != nil {
 		h.logger.WithField("error", err.Error()).Error("Failed to import custom events")
-		if writePermissionError(w, err) {
+		if writeServiceError(w, err, "Insufficient permissions") {
 			return
 		}
 		if _, ok := err.(domain.ValidationError); ok {
@@ -141,6 +141,7 @@ func (h *CustomEventHandler) GetCustomEvent(w http.ResponseWriter, r *http.Reque
 // GET /api/customEvents.list
 func (h *CustomEventHandler) ListCustomEvents(w http.ResponseWriter, r *http.Request) {
 	workspaceID := r.URL.Query().Get("workspace_id")
+	contactID := r.URL.Query().Get("contact_id")
 	email := r.URL.Query().Get("email")
 	eventName := r.URL.Query().Get("event_name")
 
@@ -149,8 +150,8 @@ func (h *CustomEventHandler) ListCustomEvents(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	if email == "" && eventName == "" {
-		WriteJSONError(w, "either email or event_name is required", http.StatusBadRequest)
+	if contactID == "" && email == "" && eventName == "" {
+		WriteJSONError(w, "either contact_id, email or event_name is required", http.StatusBadRequest)
 		return
 	}
 
@@ -171,6 +172,7 @@ func (h *CustomEventHandler) ListCustomEvents(w http.ResponseWriter, r *http.Req
 
 	req := &domain.ListCustomEventsRequest{
 		WorkspaceID: workspaceID,
+		ContactID:   contactID,
 		Email:       email,
 		Limit:       limit,
 		Offset:      offset,
@@ -183,7 +185,7 @@ func (h *CustomEventHandler) ListCustomEvents(w http.ResponseWriter, r *http.Req
 	events, err := h.service.ListEvents(r.Context(), req)
 	if err != nil {
 		h.logger.WithField("error", err.Error()).Error("Failed to list custom events")
-		if writePermissionError(w, err) {
+		if writeServiceError(w, err, "Insufficient permissions") {
 			return
 		}
 		if _, ok := err.(domain.ValidationError); ok {

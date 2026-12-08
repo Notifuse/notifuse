@@ -89,7 +89,7 @@ type CustomEventService interface {
 
 // TimelineService is the part of the contact timeline service the tools call.
 type TimelineService interface {
-	List(ctx context.Context, workspaceID string, email string, limit int, cursor *string, entityTypes []string) ([]*domain.ContactTimelineEntry, *string, error)
+	List(ctx context.Context, workspaceID string, contact domain.ContactDesignation, limit int, cursor *string, entityTypes []string) ([]*domain.ContactTimelineEntry, *string, error)
 }
 
 // ListService is the part of the list service the tools call.

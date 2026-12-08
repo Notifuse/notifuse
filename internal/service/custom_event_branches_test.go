@@ -71,10 +71,12 @@ func TestCustomEventService_ImportEvents_Branches(t *testing.T) {
 	})
 
 	t.Run("zero fields default to the import instant and source api", func(t *testing.T) {
-		repo, _, authService, service, ctrl := setupCustomEventServiceTest(t)
+		repo, contactRepo, authService, service, ctrl := setupCustomEventServiceTest(t)
 		defer ctrl.Finish()
 		authService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws-1").
 			Return(ctx, &domain.User{ID: "user-1"}, customEventAuth(ctx, true, true), nil).Times(1)
+		contactRepo.EXPECT().GetContactByEmail(gomock.Any(), "ws-1", "a@example.com").
+			Return(&domain.Contact{Email: "a@example.com"}, nil).Times(1)
 		before := time.Now()
 		repo.EXPECT().BatchUpsert(gomock.Any(), "ws-1", gomock.Any()).
 			DoAndReturn(func(_ context.Context, _ string, events []*domain.CustomEvent) error {
@@ -96,10 +98,12 @@ func TestCustomEventService_ImportEvents_Branches(t *testing.T) {
 	})
 
 	t.Run("batch failure is wrapped with the operation", func(t *testing.T) {
-		repo, _, authService, service, ctrl := setupCustomEventServiceTest(t)
+		repo, contactRepo, authService, service, ctrl := setupCustomEventServiceTest(t)
 		defer ctrl.Finish()
 		authService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws-1").
 			Return(ctx, &domain.User{ID: "user-1"}, customEventAuth(ctx, true, true), nil).Times(1)
+		contactRepo.EXPECT().GetContactByEmail(gomock.Any(), "ws-1", "a@example.com").
+			Return(&domain.Contact{Email: "a@example.com"}, nil).Times(1)
 		sentinel := errors.New("insert failed")
 		repo.EXPECT().BatchUpsert(gomock.Any(), "ws-1", gomock.Any()).Return(sentinel).Times(1)
 
@@ -139,7 +143,7 @@ func TestCustomEventService_ListEvents_Branches(t *testing.T) {
 			Return(ctx, &domain.User{ID: "user-1"}, customEventAuth(ctx, true, false), nil).Times(1)
 
 		_, err := service.ListEvents(ctx, &domain.ListCustomEventsRequest{WorkspaceID: "ws-1"})
-		require.EqualError(t, err, "validation error: invalid request: either email or event_name is required")
+		require.EqualError(t, err, "validation error: invalid request: either contact_id, email or event_name is required")
 		var validationErr domain.ValidationError
 		assert.ErrorAs(t, err, &validationErr)
 	})

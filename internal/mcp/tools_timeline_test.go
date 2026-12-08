@@ -72,7 +72,7 @@ func TestGetContactTimeline_Projection(t *testing.T) {
 	f := newFixture(t)
 	f.reachable(domain.UserPermissions{domain.PermissionResourceContacts: {Read: true}, domain.PermissionResourceMessageHistory: {Read: true}})
 	f.expectContact("jane@example.com")
-	f.timeline.EXPECT().List(gomock.Any(), testWorkspaceID, "jane@example.com", 20, nil, nil).
+	f.timeline.EXPECT().List(gomock.Any(), testWorkspaceID, domain.ContactDesignation{Email: "jane@example.com"}, 20, nil, nil).
 		Return([]*domain.ContactTimelineEntry{messageEntry(), {
 			ID: "2a", Email: "jane@example.com", Operation: "insert", EntityType: "contact_list", Kind: "list.subscribed",
 			Changes: map[string]any{"status": map[string]any{"new": "active"}}, EntityID: strPtr("news"),
@@ -123,7 +123,7 @@ func TestGetContactTimeline_OmittedEntityTypes(t *testing.T) {
 			f := newFixture(t)
 			f.reachable(tc.permissions)
 			f.expectContact("jane@example.com")
-			f.timeline.EXPECT().List(gomock.Any(), testWorkspaceID, "jane@example.com", 20, nil, gomock.Any()).Return([]*domain.ContactTimelineEntry{}, nil, nil)
+			f.timeline.EXPECT().List(gomock.Any(), testWorkspaceID, domain.ContactDesignation{Email: "jane@example.com"}, 20, nil, gomock.Any()).Return([]*domain.ContactTimelineEntry{}, nil, nil)
 
 			args := map[string]any{"workspace_id": testWorkspaceID, "email": "jane@example.com"}
 			if tc.asked != nil {
@@ -146,7 +146,7 @@ func TestGetContactTimeline_EntityTypesSentToTheService(t *testing.T) {
 	f := newFixture(t)
 	f.reachable(contactsRead())
 	f.expectContact("jane@example.com")
-	f.timeline.EXPECT().List(gomock.Any(), testWorkspaceID, "jane@example.com", 5, nil,
+	f.timeline.EXPECT().List(gomock.Any(), testWorkspaceID, domain.ContactDesignation{Email: "jane@example.com"}, 5, nil,
 		[]string{"contact_list", "custom_event", "inbound_webhook_event", "webhook_event"}).
 		Return([]*domain.ContactTimelineEntry{}, nil, nil)
 
@@ -189,7 +189,7 @@ func TestGetContactTimeline_Cursor(t *testing.T) {
 	apiCursor := base64.StdEncoding.EncodeToString([]byte("2026-11-20T10:00:00Z|" + timelineEntryID))
 	f.contacts.EXPECT().GetContactByEmail(gomock.Any(), testWorkspaceID, "jane@example.com").Return(&domain.Contact{Email: "jane@example.com"}, nil).Times(2)
 
-	f.timeline.EXPECT().List(gomock.Any(), testWorkspaceID, "jane@example.com", 1, nil, []string{"custom_event"}).
+	f.timeline.EXPECT().List(gomock.Any(), testWorkspaceID, domain.ContactDesignation{Email: "jane@example.com"}, 1, nil, []string{"custom_event"}).
 		Return([]*domain.ContactTimelineEntry{messageEntry()}, &apiCursor, nil)
 	var first struct {
 		NextCursor string `json:"next_cursor"`
@@ -199,8 +199,8 @@ func TestGetContactTimeline_Cursor(t *testing.T) {
 	require.NotEmpty(t, first.NextCursor)
 	assert.NotEqual(t, apiCursor, first.NextCursor, "the API cursor is wrapped")
 
-	f.timeline.EXPECT().List(gomock.Any(), testWorkspaceID, "jane@example.com", 1, gomock.Any(), []string{"custom_event"}).
-		DoAndReturn(func(_ context.Context, _, _ string, _ int, cursor *string, _ []string) ([]*domain.ContactTimelineEntry, *string, error) {
+	f.timeline.EXPECT().List(gomock.Any(), testWorkspaceID, domain.ContactDesignation{Email: "jane@example.com"}, 1, gomock.Any(), []string{"custom_event"}).
+		DoAndReturn(func(_ context.Context, _ string, _ domain.ContactDesignation, _ int, cursor *string, _ []string) ([]*domain.ContactTimelineEntry, *string, error) {
 			require.NotNil(t, cursor)
 			assert.Equal(t, apiCursor, *cursor)
 			return []*domain.ContactTimelineEntry{}, nil, nil
@@ -260,7 +260,7 @@ func TestGetContactTimeline_CapsFreeText(t *testing.T) {
 			"type": "bounce", "bounce_diagnostic": "550 " + strings.Repeat("d", 2100), "template_version": float64(2),
 		},
 	}
-	f.timeline.EXPECT().List(gomock.Any(), testWorkspaceID, "jane@example.com", 20, nil, nil).Return([]*domain.ContactTimelineEntry{bounce}, nil, nil)
+	f.timeline.EXPECT().List(gomock.Any(), testWorkspaceID, domain.ContactDesignation{Email: "jane@example.com"}, 20, nil, nil).Return([]*domain.ContactTimelineEntry{bounce}, nil, nil)
 
 	var out struct {
 		Entries []map[string]json.RawMessage `json:"entries"`
@@ -283,7 +283,7 @@ func TestGetContactTimeline_ServiceErrorsAreMapped(t *testing.T) {
 		f := newFixture(t)
 		f.reachable(contactsRead())
 		f.expectContact("jane@example.com")
-		f.timeline.EXPECT().List(gomock.Any(), testWorkspaceID, "jane@example.com", 20, nil, nil).Return(nil, nil, errors.New("failed to query timeline on db-host-7"))
+		f.timeline.EXPECT().List(gomock.Any(), testWorkspaceID, domain.ContactDesignation{Email: "jane@example.com"}, 20, nil, nil).Return(nil, nil, errors.New("failed to query timeline on db-host-7"))
 		toolErr := f.callTool("get_contact_timeline", map[string]any{"workspace_id": testWorkspaceID, "email": "jane@example.com"}).errorOf(t)
 		assert.Equal(t, ToolError{Code: CodeInternal, Message: "internal error"}, toolErr)
 	})

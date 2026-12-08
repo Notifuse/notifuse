@@ -30,7 +30,7 @@ func TestContactTimelineService_List(t *testing.T) {
 	// No expectation: this member cannot read message history, so no entry needs the
 	// workspace's key and the workspace is never loaded.
 	mockWorkspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
-	service := NewContactTimelineService(mockRepo, mockAuthService, mockWorkspaceRepo, pkgmocks.NewMockLogger(ctrl))
+	service := NewContactTimelineService(mockRepo, mocks.NewMockContactRepository(ctrl), mockAuthService, mockWorkspaceRepo, pkgmocks.NewMockLogger(ctrl))
 
 	ctx := context.Background()
 	workspaceID := "ws123"
@@ -85,7 +85,7 @@ func TestContactTimelineService_List(t *testing.T) {
 			List(ctx, workspaceID, gomock.Nil(), email, limit, (*string)(nil), readableByContactsOnly).
 			Return(expectedEntries, &cursor, nil)
 
-		entries, nextCursor, err := service.List(ctx, workspaceID, email, limit, nil, nil)
+		entries, nextCursor, err := service.List(ctx, workspaceID, domain.ContactDesignation{Email: email}, limit, nil, nil)
 
 		require.NoError(t, err)
 		assert.Len(t, entries, 2)
@@ -121,7 +121,7 @@ func TestContactTimelineService_List(t *testing.T) {
 			List(ctx, workspaceID, gomock.Nil(), email, limit, &cursor, readableByContactsOnly).
 			Return(expectedEntries, nil, nil)
 
-		entries, _, err := service.List(ctx, workspaceID, email, limit, &cursor, nil)
+		entries, _, err := service.List(ctx, workspaceID, domain.ContactDesignation{Email: email}, limit, &cursor, nil)
 
 		require.NoError(t, err)
 		assert.Len(t, entries, 1)
@@ -138,7 +138,7 @@ func TestContactTimelineService_List(t *testing.T) {
 			List(ctx, workspaceID, gomock.Nil(), email, limit, (*string)(nil), readableByContactsOnly).
 			Return(expectedEntries, nil, nil)
 
-		entries, _, err := service.List(ctx, workspaceID, email, limit, nil, nil)
+		entries, _, err := service.List(ctx, workspaceID, domain.ContactDesignation{Email: email}, limit, nil, nil)
 
 		require.NoError(t, err)
 		assert.Empty(t, entries)
@@ -169,7 +169,7 @@ func TestContactTimelineService_List(t *testing.T) {
 			List(ctx, workspaceID, gomock.Nil(), email, limit, (*string)(nil), readableByContactsOnly).
 			Return(expectedEntries, nil, nil)
 
-		entries, _, err := service.List(ctx, workspaceID, email, limit, nil, nil)
+		entries, _, err := service.List(ctx, workspaceID, domain.ContactDesignation{Email: email}, limit, nil, nil)
 
 		require.NoError(t, err)
 		assert.Len(t, entries, 1)
@@ -183,7 +183,7 @@ func TestContactTimelineService_List(t *testing.T) {
 			List(ctx, workspaceID, gomock.Nil(), email, limit, (*string)(nil), readableByContactsOnly).
 			Return(nil, nil, assert.AnError)
 
-		entries, nextCursor, err := service.List(ctx, workspaceID, email, limit, nil, nil)
+		entries, nextCursor, err := service.List(ctx, workspaceID, domain.ContactDesignation{Email: email}, limit, nil, nil)
 
 		assert.Error(t, err)
 		assert.Nil(t, entries)
@@ -206,7 +206,7 @@ func TestContactTimelineService_List(t *testing.T) {
 			List(ctx, workspaceID, gomock.Nil(), email, customLimit, (*string)(nil), readableByContactsOnly).
 			Return(expectedEntries, nil, nil)
 
-		entries, _, err := service.List(ctx, workspaceID, email, customLimit, nil, nil)
+		entries, _, err := service.List(ctx, workspaceID, domain.ContactDesignation{Email: email}, customLimit, nil, nil)
 
 		require.NoError(t, err)
 		assert.Len(t, entries, 1)
@@ -222,7 +222,7 @@ func TestNewContactTimelineService(t *testing.T) {
 	mockAuthService := mocks.NewMockAuthService(ctrl)
 	mockWorkspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
 
-	service := NewContactTimelineService(mockRepo, mockAuthService, mockWorkspaceRepo, pkgmocks.NewMockLogger(ctrl))
+	service := NewContactTimelineService(mockRepo, mocks.NewMockContactRepository(ctrl), mockAuthService, mockWorkspaceRepo, pkgmocks.NewMockLogger(ctrl))
 
 	assert.NotNil(t, service)
 	assert.IsType(t, &ContactTimelineService{}, service)
@@ -245,7 +245,7 @@ func TestContactTimelineService_PermissionEnforcement(t *testing.T) {
 	mockRepo := mocks.NewMockContactTimelineRepository(ctrl)
 	mockAuthService := mocks.NewMockAuthService(ctrl)
 	// No expectation: nothing past the refusal reads the workspace.
-	service := NewContactTimelineService(mockRepo, mockAuthService, mocks.NewMockWorkspaceRepository(ctrl), pkgmocks.NewMockLogger(ctrl))
+	service := NewContactTimelineService(mockRepo, mocks.NewMockContactRepository(ctrl), mockAuthService, mocks.NewMockWorkspaceRepository(ctrl), pkgmocks.NewMockLogger(ctrl))
 
 	ctx := context.Background()
 
@@ -261,7 +261,7 @@ func TestContactTimelineService_PermissionEnforcement(t *testing.T) {
 			},
 		}, nil)
 
-	entries, nextCursor, err := service.List(ctx, "ws123", "user@example.com", 50, nil, nil)
+	entries, nextCursor, err := service.List(ctx, "ws123", domain.ContactDesignation{Email: "user@example.com"}, 50, nil, nil)
 
 	require.Error(t, err)
 
@@ -280,7 +280,7 @@ func TestContactTimelineService_List_AuthenticationError(t *testing.T) {
 	mockRepo := mocks.NewMockContactTimelineRepository(ctrl)
 	mockAuthService := mocks.NewMockAuthService(ctrl)
 	// No expectation: nothing past the refusal reads the workspace.
-	service := NewContactTimelineService(mockRepo, mockAuthService, mocks.NewMockWorkspaceRepository(ctrl), pkgmocks.NewMockLogger(ctrl))
+	service := NewContactTimelineService(mockRepo, mocks.NewMockContactRepository(ctrl), mockAuthService, mocks.NewMockWorkspaceRepository(ctrl), pkgmocks.NewMockLogger(ctrl))
 
 	ctx := context.Background()
 
@@ -288,7 +288,7 @@ func TestContactTimelineService_List_AuthenticationError(t *testing.T) {
 		AuthenticateUserForWorkspace(ctx, "ws123").
 		Return(ctx, nil, nil, assert.AnError)
 
-	entries, nextCursor, err := service.List(ctx, "ws123", "user@example.com", 50, nil, nil)
+	entries, nextCursor, err := service.List(ctx, "ws123", domain.ContactDesignation{Email: "user@example.com"}, 50, nil, nil)
 
 	assert.Error(t, err)
 	assert.Nil(t, entries)
@@ -324,7 +324,7 @@ func TestContactTimelineService_List_EntityTypes(t *testing.T) {
 		// No GetByID expectation unless a case expects message entries: loading the workspace
 		// for a timeline that cannot return a message fails the test.
 		workspaces := mocks.NewMockWorkspaceRepository(ctrl)
-		svc := NewContactTimelineService(repo, auth, workspaces, pkgmocks.NewMockLogger(ctrl))
+		svc := NewContactTimelineService(repo, mocks.NewMockContactRepository(ctrl), auth, workspaces, pkgmocks.NewMockLogger(ctrl))
 		return svc, fixture{repo: repo, workspaces: workspaces}
 	}
 	// expect sets the repository call. When message entries can come back, the repository gets
@@ -349,48 +349,48 @@ func TestContactTimelineService_List_EntityTypes(t *testing.T) {
 	t.Run("full permissions and no type: no filter", func(t *testing.T) {
 		svc, f := setup(t, full)
 		expect(f, domain.TimelineEntityTypeFilter{})
-		_, _, err := svc.List(ctx, "ws", "a@example.com", 20, nil, nil)
+		_, _, err := svc.List(ctx, "ws", domain.ContactDesignation{Email: "a@example.com"}, 20, nil, nil)
 		require.NoError(t, err)
 	})
 
 	t.Run("full permissions keep the requested types", func(t *testing.T) {
 		svc, f := setup(t, full)
 		expect(f, domain.TimelineEntityTypeFilter{Only: []string{"web_page", "message_history"}})
-		_, _, err := svc.List(ctx, "ws", "a@example.com", 20, nil, []string{"web_page", "message_history"})
+		_, _, err := svc.List(ctx, "ws", domain.ContactDesignation{Email: "a@example.com"}, 20, nil, []string{"web_page", "message_history"})
 		require.NoError(t, err)
 	})
 
 	t.Run("without message_history.read and no type: message and provider entries denied", func(t *testing.T) {
 		svc, f := setup(t, without(domain.PermissionResourceMessageHistory))
 		expect(f, domain.TimelineEntityTypeFilter{Except: []string{"message_history", "inbound_webhook_event", "webhook_event"}})
-		_, _, err := svc.List(ctx, "ws", "a@example.com", 20, nil, nil)
+		_, _, err := svc.List(ctx, "ws", domain.ContactDesignation{Email: "a@example.com"}, 20, nil, nil)
 		require.NoError(t, err)
 	})
 
 	t.Run("without message_history.read, requested message entries removed", func(t *testing.T) {
 		svc, f := setup(t, without(domain.PermissionResourceMessageHistory))
 		expect(f, domain.TimelineEntityTypeFilter{Only: []string{"contact"}})
-		_, _, err := svc.List(ctx, "ws", "a@example.com", 20, nil, []string{"message_history", "contact", "inbound_webhook_event"})
+		_, _, err := svc.List(ctx, "ws", domain.ContactDesignation{Email: "a@example.com"}, 20, nil, []string{"message_history", "contact", "inbound_webhook_event"})
 		require.NoError(t, err)
 	})
 
 	t.Run("message entries not requested: no workspace load", func(t *testing.T) {
 		svc, f := setup(t, full)
 		expect(f, domain.TimelineEntityTypeFilter{Only: []string{"contact", "web_page"}})
-		_, _, err := svc.List(ctx, "ws", "a@example.com", 20, nil, []string{"contact", "web_page"})
+		_, _, err := svc.List(ctx, "ws", domain.ContactDesignation{Email: "a@example.com"}, 20, nil, []string{"contact", "web_page"})
 		require.NoError(t, err)
 	})
 
 	t.Run("without web_analytics.read, website entries removed", func(t *testing.T) {
 		svc, f := setup(t, without(domain.PermissionResourceWebAnalytics))
 		expect(f, domain.TimelineEntityTypeFilter{Except: []string{"web_session", "web_page"}})
-		_, _, err := svc.List(ctx, "ws", "a@example.com", 20, nil, nil)
+		_, _, err := svc.List(ctx, "ws", domain.ContactDesignation{Email: "a@example.com"}, 20, nil, nil)
 		require.NoError(t, err)
 	})
 
 	t.Run("every requested type removed: empty list, no cursor, repository not called", func(t *testing.T) {
 		svc, _ := setup(t, without(domain.PermissionResourceWebAnalytics))
-		entries, cursor, err := svc.List(ctx, "ws", "a@example.com", 20, nil, []string{"web_session", "web_page"})
+		entries, cursor, err := svc.List(ctx, "ws", domain.ContactDesignation{Email: "a@example.com"}, 20, nil, []string{"web_session", "web_page"})
 		require.NoError(t, err)
 		assert.NotNil(t, entries)
 		assert.Empty(t, entries)
@@ -399,7 +399,7 @@ func TestContactTimelineService_List_EntityTypes(t *testing.T) {
 
 	t.Run("without contacts.read still refused, whatever the types", func(t *testing.T) {
 		svc, _ := setup(t, without(domain.PermissionResourceContacts))
-		_, _, err := svc.List(ctx, "ws", "a@example.com", 20, nil, []string{"contact"})
+		_, _, err := svc.List(ctx, "ws", domain.ContactDesignation{Email: "a@example.com"}, 20, nil, []string{"contact"})
 		var permErr *domain.PermissionError
 		require.ErrorAs(t, err, &permErr)
 		assert.Equal(t, domain.PermissionResourceContacts, permErr.Resource)
@@ -447,9 +447,67 @@ func TestContactTimelineService_List_WorkspaceError(t *testing.T) {
 			return listed, nil, nil
 		})
 
-	entries, nextCursor, err := NewContactTimelineService(repo, auth, workspaces, mockLogger).List(ctx, "ws", "a@example.com", 20, nil, nil)
+	entries, nextCursor, err := NewContactTimelineService(repo, mocks.NewMockContactRepository(ctrl), auth, workspaces, mockLogger).List(ctx, "ws", domain.ContactDesignation{Email: "a@example.com"}, 20, nil, nil)
 
 	require.NoError(t, err, "a failed workspace load must not fail the timeline")
 	assert.Equal(t, listed, entries)
 	assert.Nil(t, nextCursor)
+}
+
+// The timeline of a contact designated by its id: the contact must exist and hold the email
+// given with it, and the entries are then read by the id.
+func TestContactTimelineService_List_DesignatesTheContactByID(t *testing.T) {
+	const contactID = "0198c0de-0000-7000-8000-00000000000a"
+	ctx := context.Background()
+
+	setup := func(t *testing.T) (*mocks.MockContactTimelineRepository, *mocks.MockContactRepository, *ContactTimelineService) {
+		ctrl := gomock.NewController(t)
+		t.Cleanup(ctrl.Finish)
+		repo := mocks.NewMockContactTimelineRepository(ctrl)
+		contacts := mocks.NewMockContactRepository(ctrl)
+		auth := mocks.NewMockAuthService(ctrl)
+		auth.EXPECT().AuthenticateUserForWorkspace(ctx, "ws").Return(ctx, &domain.User{ID: "u"}, &domain.UserWorkspace{
+			UserID: "u", WorkspaceID: "ws", Role: "member",
+			Permissions: domain.UserPermissions{domain.PermissionResourceContacts: {Read: true}},
+		}, nil)
+		return repo, contacts, NewContactTimelineService(repo, contacts, auth, mocks.NewMockWorkspaceRepository(ctrl), pkgmocks.NewMockLogger(ctrl))
+	}
+
+	t.Run("the entries are read by the id", func(t *testing.T) {
+		repo, contacts, svc := setup(t)
+		contacts.EXPECT().GetContactByID(gomock.Any(), "ws", contactID).Return(&domain.Contact{ID: contactID, Email: "a@example.com"}, nil)
+		want := []*domain.ContactTimelineEntry{{ID: "e1", ContactID: contactID, Email: "a@example.com"}}
+		repo.EXPECT().List(ctx, "ws", gomock.Nil(), contactID, 20, (*string)(nil), readableByContactsOnly).Return(want, nil, nil)
+
+		entries, _, err := svc.List(ctx, "ws", domain.ContactDesignation{ContactID: contactID, Email: "A@example.com"}, 20, nil, nil)
+		require.NoError(t, err)
+		assert.Equal(t, want, entries)
+	})
+
+	t.Run("an id nobody has is not found, and nothing is read", func(t *testing.T) {
+		_, contacts, svc := setup(t)
+		contacts.EXPECT().GetContactByID(gomock.Any(), "ws", contactID).Return(nil, domain.ErrContactNotFound)
+
+		_, _, err := svc.List(ctx, "ws", domain.ContactDesignation{ContactID: contactID}, 20, nil, nil)
+		require.ErrorIs(t, err, domain.ErrContactNotFound)
+	})
+
+	t.Run("an id given with an email its contact does not hold is a conflict", func(t *testing.T) {
+		_, contacts, svc := setup(t)
+		contacts.EXPECT().GetContactByID(gomock.Any(), "ws", contactID).Return(&domain.Contact{ID: contactID, Email: "a@example.com"}, nil)
+
+		_, _, err := svc.List(ctx, "ws", domain.ContactDesignation{ContactID: contactID, Email: "b@example.com"}, 20, nil, nil)
+		var conflict *domain.ErrContactIdentityConflict
+		require.ErrorAs(t, err, &conflict)
+	})
+
+	t.Run("an email alone is matched as it is, without reading the contact", func(t *testing.T) {
+		repo, _, svc := setup(t)
+		repo.EXPECT().List(ctx, "ws", gomock.Nil(), "nobody@example.com", 20, (*string)(nil), readableByContactsOnly).
+			Return([]*domain.ContactTimelineEntry{}, nil, nil)
+
+		entries, _, err := svc.List(ctx, "ws", domain.ContactDesignation{Email: "nobody@example.com"}, 20, nil, nil)
+		require.NoError(t, err)
+		assert.Empty(t, entries)
+	})
 }

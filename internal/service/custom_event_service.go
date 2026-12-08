@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -51,28 +52,25 @@ func (s *CustomEventService) UpsertEvent(ctx context.Context, req *domain.Upsert
 		return nil, domain.NewValidationError(fmt.Sprintf("invalid request: %s", err.Error()))
 	}
 
-	// Verify contact exists (or create if it doesn't) - only if not soft-deleting
 	// The address is normalised, as every other path stores it: a raw "Bob@Example.com"
-	// would be a second contact, its events would sit under an address the contact's
-	// timeline, segments and deletion never match, and it would miss the opt-outs a deleted
-	// contact left as hashes for "bob@example.com".
-	req.Email = domain.NormalizeEmail(req.Email)
+	// would designate nobody, where the contact holds "bob@example.com".
+	if req.Email != "" {
+		req.Email = domain.NormalizeEmail(req.Email)
+	}
 
-	if req.DeletedAt == nil {
-		contact, err := s.contactRepo.GetContactByEmail(ctx, req.WorkspaceID, req.Email)
-		if err != nil {
-			// Create contact if it doesn't exist
-			contact = &domain.Contact{
-				Email:     req.Email,
-				CreatedAt: time.Now(),
-				UpdatedAt: time.Now(),
-			}
-			_, err = s.contactRepo.UpsertContact(ctx, req.WorkspaceID, contact)
-			if err != nil {
-				return nil, fmt.Errorf("failed to create contact for custom event: %w", err)
-			}
+	// With an id, the contact must exist and hold the email given with it. With an email
+	// alone, the contact is created when nobody holds the address, unless the request
+	// soft-deletes the event: a deletion creates nobody.
+	contactRef, err := designatedContactRef(ctx, s.contactRepo, req.WorkspaceID, domain.ContactDesignation{ContactID: req.ContactID, Email: req.Email})
+	if err != nil {
+		return nil, err
+	}
+	if req.ContactID != "" {
+		req.ContactID = contactRef
+	} else if req.DeletedAt == nil {
+		if err := s.ensureContactAt(ctx, req.WorkspaceID, req.Email); err != nil {
+			return nil, err
 		}
-		_ = contact // suppress unused warning
 	}
 
 	// Create or update custom event
@@ -84,6 +82,7 @@ func (s *CustomEventService) UpsertEvent(ctx context.Context, req *domain.Upsert
 
 	event := &domain.CustomEvent{
 		ExternalID:    req.ExternalID,
+		ContactID:     req.ContactID,
 		Email:         req.Email,
 		EventName:     req.EventName,
 		Properties:    req.Properties,
@@ -110,11 +109,16 @@ func (s *CustomEventService) UpsertEvent(ctx context.Context, req *domain.Upsert
 	}
 
 	if err := s.repo.Upsert(ctx, req.WorkspaceID, event); err != nil {
-		s.logger.WithFields(map[string]interface{}{
-			"error":      err.Error(),
-			"event_name": event.EventName,
-		}).Error("Failed to upsert custom event")
-		return nil, fmt.Errorf("failed to upsert custom event: %w", err)
+		// An event belongs to a contact: nobody holds the address, so there is no event to
+		// hide, and the deletion has nothing left to do.
+		contactGone := errors.Is(err, domain.ErrContactNotFound)
+		if !contactGone || req.DeletedAt == nil {
+			s.logger.WithFields(map[string]interface{}{
+				"error":      err.Error(),
+				"event_name": event.EventName,
+			}).Error("Failed to upsert custom event")
+			return nil, fmt.Errorf("failed to upsert custom event: %w", err)
+		}
 	}
 
 	action := "upserted"
@@ -175,6 +179,23 @@ func (s *CustomEventService) describeStoredEvent(
 	return written
 }
 
+// ensureContactAt creates the contact at an address nobody holds, so that the event written
+// next has a contact to belong to.
+func (s *CustomEventService) ensureContactAt(ctx context.Context, workspaceID, email string) error {
+	if _, err := s.contactRepo.GetContactByEmail(ctx, workspaceID, email); err == nil {
+		return nil
+	}
+	contact := &domain.Contact{
+		Email:     email,
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
+	}
+	if _, err := s.contactRepo.UpsertContact(ctx, workspaceID, contact); err != nil {
+		return fmt.Errorf("failed to create contact for custom event: %w", err)
+	}
+	return nil
+}
+
 func (s *CustomEventService) ImportEvents(ctx context.Context, req *domain.ImportCustomEventsRequest) ([]string, error) {
 	var err error
 	ctx, _, userWorkspace, err := s.authService.AuthenticateUserForWorkspace(ctx, req.WorkspaceID)
@@ -221,6 +242,31 @@ func (s *CustomEventService) ImportEvents(ctx context.Context, req *domain.Impor
 		if err := event.Validate(); err != nil {
 			return nil, domain.NewValidationError(fmt.Sprintf("invalid event at index %d: %s", i, err.Error()))
 		}
+	}
+
+	// Each event gets its contact: the one its id designates, which must exist and hold the
+	// email given with it, or the one that holds its email, created when nobody does. An event
+	// marked deleted creates nobody, and is skipped by the write when it has no contact.
+	ensured := map[string]bool{}
+	for i, event := range req.Events {
+		if event.Email != "" {
+			event.Email = domain.NormalizeEmail(event.Email)
+		}
+		contactRef, err := designatedContactRef(ctx, s.contactRepo, req.WorkspaceID, event.Contact())
+		if err != nil {
+			return nil, fmt.Errorf("event at index %d: %w", i, err)
+		}
+		if event.ContactID != "" {
+			event.ContactID = contactRef
+			continue
+		}
+		if event.DeletedAt != nil || ensured[event.Email] {
+			continue
+		}
+		if err := s.ensureContactAt(ctx, req.WorkspaceID, event.Email); err != nil {
+			return nil, fmt.Errorf("event at index %d: %w", i, err)
+		}
+		ensured[event.Email] = true
 	}
 
 	// Batch upsert (supports goal fields and soft-delete)
@@ -284,13 +330,17 @@ func (s *CustomEventService) ListEvents(ctx context.Context, req *domain.ListCus
 		return nil, domain.NewValidationError(fmt.Sprintf("invalid request: %s", err.Error()))
 	}
 
-	// Query by email or event name
-	if req.Email != "" {
-		return s.repo.ListByEmail(ctx, req.WorkspaceID, req.Email, req.Limit, req.Offset)
+	// Query by contact or event name
+	if req.ContactID != "" || req.Email != "" {
+		contactRef, err := designatedContactRef(ctx, s.contactRepo, req.WorkspaceID, domain.ContactDesignation{ContactID: req.ContactID, Email: req.Email})
+		if err != nil {
+			return nil, err
+		}
+		return s.repo.ListByContact(ctx, req.WorkspaceID, contactRef, req.Limit, req.Offset)
 	}
 	if req.EventName != nil {
 		return s.repo.ListByEventName(ctx, req.WorkspaceID, *req.EventName, req.Limit, req.Offset)
 	}
 
-	return nil, fmt.Errorf("either email or event_name must be provided")
+	return nil, fmt.Errorf("either contact_id, email or event_name must be provided")
 }

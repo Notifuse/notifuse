@@ -13,9 +13,12 @@ import (
 //go:generate mockgen -destination mocks/mock_contact_timeline_service.go -package mocks github.com/Notifuse/notifuse/internal/domain ContactTimelineService
 //go:generate mockgen -destination mocks/mock_contact_timeline_repository.go -package mocks github.com/Notifuse/notifuse/internal/domain ContactTimelineRepository
 
-// ContactTimelineEntry represents a timeline entry for a contact
+// ContactTimelineEntry represents a timeline entry for a contact. An entry belongs to a
+// contact: one to write designates it by ContactID or by Email (the contact that holds the
+// address); one that is read gives both, the email being the one the contact holds now.
 type ContactTimelineEntry struct {
 	ID          string                 `json:"id"`
+	ContactID   string                 `json:"contact_id,omitempty"`
 	Email       string                 `json:"email"`
 	Operation   string                 `json:"operation"`   // 'insert', 'update', 'delete'
 	EntityType  string                 `json:"entity_type"` // 'contact', 'contact_list', 'message_history'
@@ -72,7 +75,8 @@ type TimelineSecretKeyLoader func(ctx context.Context) (string, error)
 // TimelineListRequest represents the request parameters for listing timeline entries
 type TimelineListRequest struct {
 	WorkspaceID string
-	Email       string
+	ContactID   string // The contact, by its id
+	Email       string // or by the email it holds
 	Limit       int
 	Cursor      *string
 	// EntityTypes keeps only these entity types; empty keeps all.
@@ -85,13 +89,18 @@ type TimelineListResponse struct {
 	NextCursor *string                 `json:"next_cursor,omitempty"`
 }
 
+// Contact is the contact whose timeline the request asks for.
+func (r *TimelineListRequest) Contact() ContactDesignation {
+	return ContactDesignation{ContactID: r.ContactID, Email: r.Email}
+}
+
 // Validate validates the timeline list request
 func (r *TimelineListRequest) Validate() error {
 	if r.WorkspaceID == "" {
 		return fmt.Errorf("workspace_id is required")
 	}
-	if r.Email == "" {
-		return fmt.Errorf("email is required")
+	if err := validateContactIDOrEmail(&r.ContactID, r.Email); err != nil {
+		return err
 	}
 	if r.Limit < 0 {
 		return fmt.Errorf("limit must be non-negative")
@@ -110,6 +119,7 @@ func (r *TimelineListRequest) Validate() error {
 // FromQuery parses query parameters into a TimelineListRequest
 func (r *TimelineListRequest) FromQuery(query url.Values) error {
 	r.WorkspaceID = query.Get("workspace_id")
+	r.ContactID = query.Get("contact_id")
 	r.Email = query.Get("email")
 
 	// Parse limit with default value
@@ -139,21 +149,28 @@ func (r *TimelineListRequest) FromQuery(query url.Values) error {
 
 // ContactTimelineRepository defines methods for contact timeline persistence
 type ContactTimelineRepository interface {
-	// Create inserts a new timeline entry
+	// Create inserts a new timeline entry for the contact it designates (its ContactID, else
+	// the contact that holds its Email). It writes nothing when that contact does not exist:
+	// an entry never outlives its contact.
 	Create(ctx context.Context, workspaceID string, entry *ContactTimelineEntry) error
-	// List retrieves timeline entries for a contact, restricted by filter. loadSecretKey gives the
-	// key that decrypts the message_data a message_history entry carries, as message history's own
-	// reads do; nil when no such entry can be returned.
-	List(ctx context.Context, workspaceID string, loadSecretKey TimelineSecretKeyLoader, email string, limit int, cursor *string, filter TimelineEntityTypeFilter) ([]*ContactTimelineEntry, *string, error)
-	// DeleteForEmail deletes all timeline entries for a contact
-	DeleteForEmail(ctx context.Context, workspaceID string, email string) error
+	// List retrieves timeline entries for a contact, designated by its id or by the email it
+	// holds, restricted by filter. loadSecretKey gives the key that decrypts the message_data a
+	// message_history entry carries, as message history's own reads do; nil when no such entry
+	// can be returned.
+	List(ctx context.Context, workspaceID string, loadSecretKey TimelineSecretKeyLoader, contact string, limit int, cursor *string, filter TimelineEntityTypeFilter) ([]*ContactTimelineEntry, *string, error)
+	// DeleteForEmail deletes all timeline entries of a contact, designated by its id or by the
+	// email it holds.
+	DeleteForEmail(ctx context.Context, workspaceID string, contact string) error
 }
 
 // ContactTimelineService defines business logic for contact timeline
 type ContactTimelineService interface {
-	// List retrieves timeline entries for a contact with pagination. A non-empty entityTypes
-	// keeps only those types; entries the caller may not read are dropped either way.
-	List(ctx context.Context, workspaceID string, email string, limit int, cursor *string, entityTypes []string) ([]*ContactTimelineEntry, *string, error)
+	// List retrieves timeline entries for a contact with pagination. The contact is designated
+	// by its id, by the email it holds or by both: an id nobody has is ErrContactNotFound, and
+	// an id given with an email its contact does not hold is an *ErrContactIdentityConflict. A
+	// non-empty entityTypes keeps only those types; entries the caller may not read are dropped
+	// either way.
+	List(ctx context.Context, workspaceID string, contact ContactDesignation, limit int, cursor *string, entityTypes []string) ([]*ContactTimelineEntry, *string, error)
 }
 
 // TimelineEntityPermissions names, for the entity types that carry more than the contact,

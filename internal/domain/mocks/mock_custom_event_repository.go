@@ -92,19 +92,19 @@ func (mr *MockCustomEventRepositoryMockRecorder) GetByID(arg0, arg1, arg2, arg3 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetByID", reflect.TypeOf((*MockCustomEventRepository)(nil).GetByID), arg0, arg1, arg2, arg3)
 }
 
-// ListByEmail mocks base method.
-func (m *MockCustomEventRepository) ListByEmail(arg0 context.Context, arg1, arg2 string, arg3, arg4 int) ([]*domain.CustomEvent, error) {
+// ListByContact mocks base method.
+func (m *MockCustomEventRepository) ListByContact(arg0 context.Context, arg1, arg2 string, arg3, arg4 int) ([]*domain.CustomEvent, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ListByEmail", arg0, arg1, arg2, arg3, arg4)
+	ret := m.ctrl.Call(m, "ListByContact", arg0, arg1, arg2, arg3, arg4)
 	ret0, _ := ret[0].([]*domain.CustomEvent)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// ListByEmail indicates an expected call of ListByEmail.
-func (mr *MockCustomEventRepositoryMockRecorder) ListByEmail(arg0, arg1, arg2, arg3, arg4 interface{}) *gomock.Call {
+// ListByContact indicates an expected call of ListByContact.
+func (mr *MockCustomEventRepositoryMockRecorder) ListByContact(arg0, arg1, arg2, arg3, arg4 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListByEmail", reflect.TypeOf((*MockCustomEventRepository)(nil).ListByEmail), arg0, arg1, arg2, arg3, arg4)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListByContact", reflect.TypeOf((*MockCustomEventRepository)(nil).ListByContact), arg0, arg1, arg2, arg3, arg4)
 }
 
 // ListByEventName mocks base method.
