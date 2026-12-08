@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"regexp"
@@ -9,8 +10,11 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/Notifuse/notifuse/internal/database/schema"
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/domain/mocks"
 	"github.com/Notifuse/notifuse/internal/repository/testutil"
+	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -59,6 +63,7 @@ func TestEmailQueueRepository_Enqueue(t *testing.T) {
 				sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 				sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 				sqlmock.AnyArg(), sqlmock.AnyArg(),
+				nil, // contact_id: the recipient is not a contact
 			).
 			WillReturnResult(sqlmock.NewResult(1, 1))
 		mock.ExpectCommit()
@@ -140,7 +145,7 @@ func TestEmailQueueRepository_Enqueue(t *testing.T) {
 				sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 				sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 				3, // max_attempts default
-				sqlmock.AnyArg(), sqlmock.AnyArg(),
+				sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			).
 			WillReturnResult(sqlmock.NewResult(1, 1))
 		mock.ExpectCommit()
@@ -181,7 +186,7 @@ func TestEmailQueueRepository_Enqueue(t *testing.T) {
 var emailQueueRowColumns = []string{
 	"id", "status", "priority", "source_type", "source_id", "integration_id", "provider_kind",
 	"contact_email", "message_id", "template_id", "payload", "attempts", "max_attempts",
-	"last_error", "next_retry_at", "created_at", "updated_at", "processed_at",
+	"last_error", "next_retry_at", "created_at", "updated_at", "processed_at", "contact_id",
 }
 
 func TestEmailQueueRepository_FetchPendingForIntegration(t *testing.T) {
@@ -199,11 +204,11 @@ func TestEmailQueueRepository_FetchPendingForIntegration(t *testing.T) {
 		rows := sqlmock.NewRows(emailQueueRowColumns).AddRow(
 			"entry-1", "pending", 1, "broadcast", "bcast-1", "integ-1", "smtp",
 			"user@example.com", "msg-1", "tpl-1", payloadJSON, 0, 3,
-			nil, nil, now, now, nil,
+			nil, nil, now, now, nil, nil,
 		).AddRow(
 			"entry-2", "failed", 5, "automation", "auto-1", "integ-1", "smtp",
 			"user2@example.com", "msg-2", "tpl-2", payloadJSON, 1, 3,
-			"timeout", now, now, now, nil,
+			"timeout", now, now, now, nil, nil,
 		)
 
 		mock.ExpectQuery(`SELECT .+ FROM email_queue WHERE id IN`).
@@ -262,7 +267,7 @@ func TestEmailQueueRepository_FetchPendingForIntegration(t *testing.T) {
 			WillReturnRows(sqlmock.NewRows(emailQueueRowColumns).AddRow(
 				"stuck-entry", "processing", 1, "broadcast", "bcast-1", "integ-1", "smtp",
 				"user@example.com", "msg-1", "tpl-1", payloadJSON, 1, 3,
-				"previous error", nil, stuckTime, stuckTime, nil,
+				"previous error", nil, stuckTime, stuckTime, nil, nil,
 			))
 
 		entries, err := repo.FetchPendingForIntegration(ctx, "workspace-123", "integ-1", 10)
@@ -299,7 +304,7 @@ func TestEmailQueueRepository_FetchPendingForIntegration(t *testing.T) {
 			WillReturnRows(sqlmock.NewRows(emailQueueRowColumns).AddRow(
 				"entry-1", "pending", 1, "broadcast", "bcast-1", "integ-1", "smtp",
 				"user@example.com", "msg-1", "tpl-1", []byte("not json"), 0, 3,
-				nil, nil, now, now, nil,
+				nil, nil, now, now, nil, nil,
 			))
 
 		entries, err := repo.FetchPendingForIntegration(ctx, "workspace-123", "integ-1", 10)
@@ -321,7 +326,7 @@ func TestEmailQueueRepository_FetchPendingForIntegration(t *testing.T) {
 			WillReturnRows(sqlmock.NewRows(emailQueueRowColumns).AddRow(
 				"entry-1", "pending", 1, "broadcast", "bcast-1", "integ-1", "smtp",
 				"user@example.com", "msg-1", "tpl-1", payloadJSON, 0, 3,
-				nil, nil, now, now, nil,
+				nil, nil, now, now, nil, nil,
 			).RowError(0, errors.New("connection reset")))
 
 		entries, err := repo.FetchPendingForIntegration(ctx, "workspace-123", "integ-1", 10)
@@ -358,7 +363,7 @@ func TestEmailQueueRepository_FetchPendingOrphans(t *testing.T) {
 			WillReturnRows(sqlmock.NewRows(emailQueueRowColumns).AddRow(
 				"orphan-1", "pending", 5, "broadcast", "bcast-1", "deleted-integ", "ses",
 				"user@example.com", "msg-1", "tpl-1", payloadJSON, 0, 3,
-				nil, nil, now, now, nil,
+				nil, nil, now, now, nil, nil,
 			))
 
 		entries, err := repo.FetchPendingOrphans(ctx, "workspace-123", []string{"integ-1", "integ-2"}, 50)
@@ -668,11 +673,12 @@ func TestEmailQueueRepository_GetBySourceID(t *testing.T) {
 		rows := sqlmock.NewRows([]string{
 			"id", "status", "priority", "source_type", "source_id", "integration_id", "provider_kind",
 			"contact_email", "message_id", "template_id", "payload", "attempts", "max_attempts",
-			"last_error", "next_retry_at", "created_at", "updated_at", "processed_at",
+			"last_error", "next_retry_at", "created_at", "updated_at", "processed_at", "contact_id",
 		}).AddRow(
 			"entry-1", "pending", 5, "broadcast", "bcast-123", "integ-1", "smtp",
 			"user@example.com", "msg-1", "tpl-1", payloadJSON, 0, 3,
 			nil, nil, now, now, nil,
+			nil, // contact_id
 		)
 
 		mock.ExpectQuery(`SELECT .+ FROM email_queue WHERE source_type = \$1 AND source_id = \$2`).
@@ -694,7 +700,7 @@ func TestEmailQueueRepository_GetBySourceID(t *testing.T) {
 		rows := sqlmock.NewRows([]string{
 			"id", "status", "priority", "source_type", "source_id", "integration_id", "provider_kind",
 			"contact_email", "message_id", "template_id", "payload", "attempts", "max_attempts",
-			"last_error", "next_retry_at", "created_at", "updated_at", "processed_at",
+			"last_error", "next_retry_at", "created_at", "updated_at", "processed_at", "contact_id",
 		})
 
 		mock.ExpectQuery(`SELECT .+ FROM email_queue WHERE source_type = \$1 AND source_id = \$2`).
@@ -1342,5 +1348,178 @@ func TestEmailQueueRepository_TerminalRowsSurvive(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, int64(4), deleted)
 		require.NoError(t, mock.ExpectationsWereMet())
+	})
+}
+
+func TestEmailQueueRepository_KeepsTheContactOfAnEntry(t *testing.T) {
+	ctx := context.Background()
+	const contactID = "0190a1b2-0000-7000-8000-00000000000a"
+
+	t.Run("an entry is queued with its contact", func(t *testing.T) {
+		db, mock, cleanup := testutil.SetupMockDB(t)
+		defer cleanup()
+		repo := NewEmailQueueRepositoryWithDB(db)
+
+		id := contactID
+		entry := &domain.EmailQueueEntry{
+			ID: "entry-1", SourceType: domain.EmailQueueSourceBroadcast, SourceID: "bcast-1",
+			ContactID: &id, ContactEmail: "user@example.com", MessageID: "msg-1",
+		}
+		args := make([]driver.Value, 16)
+		for i := range args {
+			args[i] = sqlmock.AnyArg()
+		}
+		args[7] = "user@example.com"
+		args[15] = &id
+
+		mock.ExpectBegin()
+		mock.ExpectExec(`INSERT INTO email_queue \(.+,contact_id\) VALUES`).WithArgs(args...).
+			WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectCommit()
+
+		require.NoError(t, repo.Enqueue(ctx, "workspace-123", []*domain.EmailQueueEntry{entry}))
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("a fetched entry carries its contact, or none", func(t *testing.T) {
+		db, mock, cleanup := testutil.SetupMockDB(t)
+		defer cleanup()
+		repo := NewEmailQueueRepositoryWithDB(db)
+
+		now := time.Now().UTC()
+		payloadJSON, _ := json.Marshal(domain.EmailQueuePayload{FromAddress: "sender@example.com"})
+		mock.ExpectQuery(`SELECT .+, contact_id\s+FROM email_queue\s+WHERE source_type = \$1 AND source_id = \$2`).
+			WithArgs(domain.EmailQueueSourceBroadcast, "bcast-1").
+			WillReturnRows(sqlmock.NewRows(emailQueueRowColumns).
+				AddRow("entry-1", "pending", 5, "broadcast", "bcast-1", "integ-1", "smtp",
+					"user@example.com", "msg-1", "tpl-1", payloadJSON, 0, 3, nil, nil, now, now, nil, contactID).
+				AddRow("entry-2", "pending", 5, "broadcast", "bcast-1", "integ-1", "smtp",
+					"other@example.com", "msg-2", "tpl-1", payloadJSON, 0, 3, nil, nil, now, now, nil, nil))
+
+		entries, err := repo.GetBySourceID(ctx, "workspace-123", domain.EmailQueueSourceBroadcast, "bcast-1")
+		require.NoError(t, err)
+		require.Len(t, entries, 2)
+		require.NotNil(t, entries[0].ContactID)
+		assert.Equal(t, contactID, *entries[0].ContactID)
+		assert.Nil(t, entries[1].ContactID)
+	})
+}
+
+func TestEmailQueueRepository_DropIfRecipientChanged(t *testing.T) {
+	ctx := context.Background()
+	contactID := "0190a1b2-0000-7000-8000-00000000000a"
+	entry := func() *domain.EmailQueueEntry {
+		return &domain.EmailQueueEntry{ID: "entry-1", ContactID: &contactID, ContactEmail: "user@example.com", MessageID: "msg-1"}
+	}
+	dropSQL := `DELETE FROM email_queue q\s+WHERE q.id = \$1 AND q.contact_id IS NOT NULL\s+AND NOT EXISTS \(\s*` +
+		`SELECT 1 FROM contacts c WHERE c.id = q.contact_id AND lower\(c.email\) = lower\(q.contact_email\)\s*\)\s+RETURNING q.message_id`
+	emptySQL := `UPDATE message_history\s+SET message_data = '\{\}'::jsonb, clicked_links = NULL, channel_options = NULL, status_info = NULL, attachments = NULL\s+WHERE id = \$1`
+
+	t.Run("an entry without a contact is never dropped, and nothing is read", func(t *testing.T) {
+		db, mock, cleanup := testutil.SetupMockDB(t)
+		defer cleanup()
+
+		dropped, err := NewEmailQueueRepositoryWithDB(db).DropIfRecipientChanged(ctx, "workspace-123",
+			&domain.EmailQueueEntry{ID: "entry-1", ContactEmail: "user@example.com", MessageID: "msg-1"})
+		require.NoError(t, err)
+		assert.False(t, dropped)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("the contact still holds the address: the entry stays", func(t *testing.T) {
+		db, mock, cleanup := testutil.SetupMockDB(t)
+		defer cleanup()
+
+		mock.ExpectBegin()
+		mock.ExpectQuery(dropSQL).WithArgs("entry-1").WillReturnRows(sqlmock.NewRows([]string{"message_id"}))
+		mock.ExpectRollback()
+
+		dropped, err := NewEmailQueueRepositoryWithDB(db).DropIfRecipientChanged(ctx, "workspace-123", entry())
+		require.NoError(t, err)
+		assert.False(t, dropped)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("the contact is gone or moved: the entry goes and its message is emptied without a timeline entry", func(t *testing.T) {
+		db, mock, cleanup := testutil.SetupMockDB(t)
+		defer cleanup()
+
+		mock.ExpectBegin()
+		mock.ExpectQuery(dropSQL).WithArgs("entry-1").WillReturnRows(sqlmock.NewRows([]string{"message_id"}).AddRow("msg-1"))
+		// For the transaction only: a session setting would stay on the pooled connection.
+		mock.ExpectExec(`SELECT set_config\(\$1, 'on', true\)`).WithArgs(schema.HistoryRedactionGUC).
+			WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectExec(emptySQL).WithArgs("msg-1").WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectCommit()
+
+		dropped, err := NewEmailQueueRepositoryWithDB(db).DropIfRecipientChanged(ctx, "workspace-123", entry())
+		require.NoError(t, err)
+		assert.True(t, dropped)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("a failure at any step keeps the entry", func(t *testing.T) {
+		boom := errors.New("boom")
+		steps := []string{"begin", "drop", "setting", "empty", "commit"}
+		for failAt, step := range steps {
+			t.Run(step, func(t *testing.T) {
+				db, mock, cleanup := testutil.SetupMockDB(t)
+				defer cleanup()
+
+				for i := 0; i <= failAt; i++ {
+					failed := i == failAt
+					switch steps[i] {
+					case "begin":
+						if failed {
+							mock.ExpectBegin().WillReturnError(boom)
+						} else {
+							mock.ExpectBegin()
+						}
+					case "drop":
+						query := mock.ExpectQuery(dropSQL).WithArgs("entry-1")
+						if failed {
+							query.WillReturnError(boom)
+						} else {
+							query.WillReturnRows(sqlmock.NewRows([]string{"message_id"}).AddRow("msg-1"))
+						}
+					case "setting":
+						exec := mock.ExpectExec(`SELECT set_config`).WithArgs(schema.HistoryRedactionGUC)
+						if failed {
+							exec.WillReturnError(boom)
+						} else {
+							exec.WillReturnResult(sqlmock.NewResult(0, 0))
+						}
+					case "empty":
+						exec := mock.ExpectExec(emptySQL).WithArgs("msg-1")
+						if failed {
+							exec.WillReturnError(boom)
+						} else {
+							exec.WillReturnResult(sqlmock.NewResult(0, 1))
+						}
+					case "commit":
+						mock.ExpectCommit().WillReturnError(boom)
+					}
+				}
+				if step != "begin" && step != "commit" {
+					mock.ExpectRollback()
+				}
+
+				dropped, err := NewEmailQueueRepositoryWithDB(db).DropIfRecipientChanged(ctx, "workspace-123", entry())
+				require.ErrorIs(t, err, boom)
+				assert.False(t, dropped)
+				require.NoError(t, mock.ExpectationsWereMet())
+			})
+		}
+	})
+
+	t.Run("no connection to the workspace", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+		workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+		workspaceRepo.EXPECT().GetConnection(gomock.Any(), "workspace-123").Return(nil, errors.New("no connection"))
+
+		dropped, err := NewEmailQueueRepository(workspaceRepo).DropIfRecipientChanged(ctx, "workspace-123", entry())
+		require.Error(t, err)
+		assert.False(t, dropped)
 	})
 }

@@ -136,12 +136,12 @@ func (s *InboundWebhookEventService) ProcessInboundReply(ctx context.Context, wo
 		return nil
 	}
 
-	// Match the reply to a contact (and, via Message-ID, an exact automation).
-	contactEmail, automationID, err := s.matchReply(ctx, workspaceID, reply)
+	// Match the reply to the email it answers (and, via it, a contact and an exact automation).
+	answered, err := s.matchReply(ctx, workspaceID, reply)
 	if err != nil {
 		return err // real error → non-2xx → provider retries
 	}
-	if contactEmail == "" {
+	if answered == nil || answered.ContactEmail == "" {
 		// An SES-style In-Reply-To that matched no stored send is logged at WARN so the miss is
 		// observable. It is almost always a reply to mail we didn't send/track (a transactional
 		// email, or a pruned history row), but it could in theory be the narrow send→store race
@@ -161,6 +161,17 @@ func (s *InboundWebhookEventService) ProcessInboundReply(ctx context.Context, wo
 			WithField("sender", reply.FromEmail).
 			Info("Ignoring inbound reply from unknown contact")
 		return nil
+	}
+
+	// The reply is the contact's the email was sent to, whatever address that contact
+	// holds now. An email that names no contact, sent before contacts had an id to one
+	// that was not a contact then, leaves the reply to whoever holds its address.
+	contactEmail, automationID := answered.ContactEmail, answered.AutomationID
+	contactRef := contactEmail
+	var contactID *string
+	if answered.ContactID != nil && *answered.ContactID != "" {
+		contactID = answered.ContactID
+		contactRef = *contactID
 	}
 
 	// Record the event (the type drives the timeline kind via the DB trigger).
@@ -189,6 +200,7 @@ func (s *InboundWebhookEventService) ProcessInboundReply(ctx context.Context, wo
 		reply.ReceivedAt,
 		compactReplyPayload(reply, parser.Source()),
 	)
+	event.ContactID = contactID
 	inserted, err := s.repo.StoreReplyEvent(ctx, workspaceID, event)
 	if err != nil {
 		return fmt.Errorf("failed to store inbound reply event: %w", err)
@@ -196,7 +208,7 @@ func (s *InboundWebhookEventService) ProcessInboundReply(ctx context.Context, wo
 
 	// A person who wrote back engaged; a mail server's auto-reply did not.
 	if class == domain.ReplyGenuine {
-		s.engagement.Touch(ctx, workspaceID, contactEmail, reply.ReceivedAt)
+		s.engagement.Touch(ctx, workspaceID, contactRef, reply.ReceivedAt)
 	}
 
 	// Only a genuine human reply exits the journey, and only when this reply was NEWLY
@@ -205,12 +217,12 @@ func (s *InboundWebhookEventService) ProcessInboundReply(ctx context.Context, wo
 	// is also bounded to journeys entered before the reply was received (you cannot reply to
 	// an email from a journey instance that did not exist yet).
 	if class == domain.ReplyGenuine && inserted {
-		n, err := s.automationRepo.ExitContactJourneysOnReply(ctx, workspaceID, contactEmail, automationID, "replied", reply.ReceivedAt)
+		n, err := s.automationRepo.ExitContactJourneysOnReply(ctx, workspaceID, contactRef, automationID, "replied", reply.ReceivedAt)
 		if err != nil {
 			return fmt.Errorf("failed to exit journeys on reply: %w", err)
 		}
 		s.logger.WithField("workspace_id", workspaceID).
-			WithField("contact", contactEmail).
+			WithField("contact", contactRef).
 			WithField("exited", n).
 			Info("Processed inbound reply")
 	}
@@ -232,9 +244,10 @@ func replyHasSESShapedThreading(reply *domain.InboundReply) bool {
 	return false
 }
 
-// matchReply resolves the contact and the exact automation for a reply, strictly via
-// RFC threading headers (In-Reply-To / References) matched against the Message-ID we
-// stored at send time. Returns an empty contactEmail when no stored send is referenced.
+// matchReply finds the email a reply answers, strictly via RFC threading headers
+// (In-Reply-To / References) matched against the Message-ID we stored at send time. The
+// email gives the address it was sent to, the contact it was sent to and its exact
+// automation. Returns nil when no stored send is referenced.
 //
 // The previous sender-address fallback was removed deliberately: matching by the From
 // address alone cannot tell which send was replied to, so it over-exited every flagged
@@ -242,7 +255,7 @@ func replyHasSESShapedThreading(reply *domain.InboundReply) bool {
 // Replies that carry no usable threading header are intended to be recovered by a
 // header-independent but send-precise signal (a per-send Reply-To/VERP token, or a body
 // watermark) so the exit stays scoped to the exact send — not yet implemented.
-func (s *InboundWebhookEventService) matchReply(ctx context.Context, workspaceID string, reply *domain.InboundReply) (string, *string, error) {
+func (s *InboundWebhookEventService) matchReply(ctx context.Context, workspaceID string, reply *domain.InboundReply) (*domain.MessageHistory, error) {
 	threaded := append([]string{reply.InReplyTo}, reply.References...)
 	candidates := make([]string, 0, len(threaded)*2)
 	for _, mid := range threaded {
@@ -260,13 +273,13 @@ func (s *InboundWebhookEventService) matchReply(ctx context.Context, workspaceID
 	for _, mid := range candidates {
 		mh, err := s.messageHistoryRepo.GetBySMTPMessageID(ctx, workspaceID, mid)
 		if err != nil {
-			return "", nil, fmt.Errorf("failed to look up message by smtp_message_id: %w", err)
+			return nil, fmt.Errorf("failed to look up message by smtp_message_id: %w", err)
 		}
 		if mh != nil {
-			return mh.ContactEmail, mh.AutomationID, nil
+			return mh, nil
 		}
 	}
-	return "", nil, nil
+	return nil, nil
 }
 
 // compactReplyPayload serializes only the canonical reply fields (no body) for

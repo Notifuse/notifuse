@@ -3092,3 +3092,16 @@ func TestGetContactsRequest_FromQueryParams_Search(t *testing.T) {
 		require.Error(t, err)
 	})
 }
+
+func TestContact_IDPointer(t *testing.T) {
+	var none *Contact
+	assert.Nil(t, none.IDPointer())
+	assert.Nil(t, (&Contact{Email: "a@example.com"}).IDPointer(), "a value without an id names no contact")
+
+	contact := &Contact{ID: "00000000-0000-4000-8000-000000000001", Email: "a@example.com"}
+	id := contact.IDPointer()
+	require.NotNil(t, id)
+	assert.Equal(t, contact.ID, *id)
+	*id = "changed"
+	assert.Equal(t, "00000000-0000-4000-8000-000000000001", contact.ID, "the pointer is a copy")
+}

@@ -736,6 +736,7 @@ func (s *messageSender) SendBatch(ctx context.Context, workspaceID string, integ
 		message := &domain.MessageHistory{
 			ID:              messageID,
 			ContactEmail:    contact.Email,
+			ContactID:       contact.IDPointer(),
 			BroadcastID:     &broadcastID,
 			ListID:          &listID,
 			TemplateID:      templateID,

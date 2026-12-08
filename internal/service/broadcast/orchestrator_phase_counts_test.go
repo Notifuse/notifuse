@@ -102,7 +102,7 @@ func TestOrchestrator_Process_StoresABPhaseCountsOnTheBroadcast(t *testing.T) {
 			TestPhaseCompleted: true,
 			RecipientOffset:    2,
 			EnqueuedCount:      2,
-			LastProcessedEmail: "b@example.com",
+			LastProcessedID:    testContactID(2),
 		})
 
 		allDone, err := m.orchestrator(nil).Process(context.Background(), task, time.Now().Add(30*time.Second))

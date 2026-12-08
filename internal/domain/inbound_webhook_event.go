@@ -22,7 +22,7 @@ var (
 	ErrWebhookProviderUnsupported = errors.New("webhook: the integration is not an email provider that sends events")
 	// ErrWebhookPayloadInvalid wraps the error of a provider's parser that refused the
 	// payload of the email provider webhook.
-	ErrWebhookPayloadInvalid = errors.New("webhook: invalid payload")
+	ErrWebhookPayloadInvalid      = errors.New("webhook: invalid payload")
 	ErrInboundProviderUnsupported = errors.New("inbound: provider does not support inbound replies")
 	// ErrInboundControlMessage signals that a ReplyParser handled a provider control
 	// message (e.g. an SNS subscription confirmation) rather than a real reply. The caller
@@ -117,9 +117,15 @@ type InboundWebhookEvent struct {
 	Source         WebhookSource  `json:"source"`
 	IntegrationID  string         `json:"integration_id"`
 	RecipientEmail string         `json:"recipient_email"`
-	MessageID      *string        `json:"message_id,omitempty"`
-	Timestamp      time.Time      `json:"timestamp"`
-	RawPayload     string         `json:"raw_payload"`
+	// ContactID is the contact the event is about. An event is stored with the contact that
+	// holds RecipientEmail at that moment, or with none when nobody does. A caller that
+	// knows the contact, as a reply knows the contact of the email it answers, names it
+	// here before storing: the event then goes to that contact whatever address it holds
+	// now, and to none when that contact is gone.
+	ContactID  *string   `json:"contact_id,omitempty"`
+	MessageID  *string   `json:"message_id,omitempty"`
+	Timestamp  time.Time `json:"timestamp"`
+	RawPayload string    `json:"raw_payload"`
 
 	// Bounce specific fields
 	BounceType       string `json:"bounce_type,omitempty"`

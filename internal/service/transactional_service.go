@@ -685,11 +685,17 @@ func (s *TransactionalNotificationService) SendNotificationWithResult(
 
 	tracing.AddAttribute(ctx, "contact.operation", string(contactOperation.Action))
 
-	// Get the contact with complete information
-	contact, err := s.contactService.GetContactByEmail(contactCtx, workspaceID, params.Contact.Email)
-	if err != nil {
-		tracing.MarkSpanError(ctx, err)
-		return domain.TransactionalSendResult{}, fmt.Errorf("contact not found after upsert: %w", err)
+	// The email goes to the contact the upsert wrote, as it was stored. The upsert read it
+	// back by its id; when that read failed it is read again, by id as well: the email of
+	// the request can designate another contact by now, or nobody when the request moved
+	// the contact to another address.
+	contact := contactOperation.Contact
+	if contact == nil {
+		contact, err = s.contactService.GetContactByID(contactCtx, workspaceID, contactOperation.ContactID)
+		if err != nil {
+			tracing.MarkSpanError(ctx, err)
+			return domain.TransactionalSendResult{}, fmt.Errorf("contact not found after upsert: %w", err)
+		}
 	}
 
 	// Determine which channels to send through
@@ -1012,12 +1018,14 @@ func (s *TransactionalNotificationService) TestTemplate(ctx context.Context, wor
 		return fmt.Errorf("failed to upsert contact: %s", contactOperation.Error)
 	}
 
-	// Get the full contact record (same pattern as SendNotification)
-	contact, err := s.contactService.GetContactByEmail(contactCtx, workspaceID, recipientEmail)
-	if err != nil {
+	// The full contact record, as the upsert stored it (same pattern as SendNotification)
+	contact := contactOperation.Contact
+	if contact == nil {
 		// Fallback to minimal contact - test emails should still work. Its address is
-		// stored the way the contact's is, so the history and the links agree.
+		// stored the way the contact's is, so the history and the links agree. It
+		// keeps the id the upsert returned, so the message names its contact.
 		contact = &domain.Contact{
+			ID:    contactOperation.ContactID,
 			Email: domain.NormalizeEmail(recipientEmail),
 		}
 	}
@@ -1175,6 +1183,7 @@ func (s *TransactionalNotificationService) TestTemplate(ctx context.Context, wor
 		ID:              messageID,
 		ExternalID:      nil, // No external ID for test messages
 		ContactEmail:    contact.Email,
+		ContactID:       contact.IDPointer(),
 		ListID:          historyListID,
 		TemplateID:      templateID,
 		TemplateVersion: template.Version,

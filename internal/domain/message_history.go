@@ -127,6 +127,7 @@ type MessageHistory struct {
 	ExternalID                  *string              `json:"external_id,omitempty"`     // For idempotency checks
 	SMTPMessageID               *string              `json:"smtp_message_id,omitempty"` // Recipient-visible RFC Message-ID for reply matching; set only for exit_on_reply sends
 	ContactEmail                string               `json:"contact_email"`
+	ContactID                   *string              `json:"contact_id,omitempty"` // Contact the message was sent to; nil when the recipient is not a contact, or no longer is one
 	BroadcastID                 *string              `json:"broadcast_id,omitempty"`
 	AutomationID                *string              `json:"automation_id,omitempty"`                 // Automation this message was sent from (nullable for broadcasts/transactional)
 	TransactionalNotificationID *string              `json:"transactional_notification_id,omitempty"` // Transactional notification this message was sent from

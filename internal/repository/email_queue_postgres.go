@@ -4,11 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	sq "github.com/Masterminds/squirrel"
+	"github.com/Notifuse/notifuse/internal/database/schema"
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/google/uuid"
 	"github.com/lib/pq"
@@ -88,7 +90,7 @@ func (r *EmailQueueRepository) EnqueueTx(ctx context.Context, tx *sql.Tx, entrie
 			"id", "status", "priority", "source_type", "source_id",
 			"integration_id", "provider_kind", "contact_email", "message_id",
 			"template_id", "payload", "attempts", "max_attempts",
-			"created_at", "updated_at",
+			"created_at", "updated_at", "contact_id",
 		)
 
 	for _, entry := range entries {
@@ -120,7 +122,7 @@ func (r *EmailQueueRepository) EnqueueTx(ctx context.Context, tx *sql.Tx, entrie
 			entry.ID, entry.Status, entry.Priority, entry.SourceType, entry.SourceID,
 			entry.IntegrationID, entry.ProviderKind, entry.ContactEmail, entry.MessageID,
 			entry.TemplateID, payloadJSON, entry.Attempts, entry.MaxAttempts,
-			entry.CreatedAt, entry.UpdatedAt,
+			entry.CreatedAt, entry.UpdatedAt, entry.ContactID,
 		)
 	}
 
@@ -165,7 +167,7 @@ var (
 
 const emailQueueEntryColumns = `id, status, priority, source_type, source_id, integration_id, provider_kind,
 		       contact_email, message_id, template_id, payload, attempts, max_attempts,
-		       last_error, next_retry_at, created_at, updated_at, processed_at`
+		       last_error, next_retry_at, created_at, updated_at, processed_at, contact_id`
 
 // dueRowsSQL selects up to $2 due rows that match filter, oldest first within
 // priority. Each branch reads its own index in order and stops at its limit.
@@ -383,6 +385,68 @@ func (r *EmailQueueRepository) Delete(ctx context.Context, workspaceID string, e
 	return nil
 }
 
+// dropChangedRecipientSQL deletes the entry $1 when its contact is gone or holds another
+// address, and returns the message it was for. The addresses are compared without their
+// case: one that differs by its case alone is the same mailbox.
+const dropChangedRecipientSQL = `
+	DELETE FROM email_queue q
+	WHERE q.id = $1 AND q.contact_id IS NOT NULL
+	AND NOT EXISTS (
+		SELECT 1 FROM contacts c WHERE c.id = q.contact_id AND lower(c.email) = lower(q.contact_email)
+	)
+	RETURNING q.message_id`
+
+// emptyUnsentMessageSQL empties the personal content of the message $1, the fields an erasure
+// empties (MessageHistoryRepository.DeleteForContact). The address, the contact, the list and
+// the message's identifiers stay: an earlier attempt may have been delivered, and what comes
+// back for it must still find the row.
+const emptyUnsentMessageSQL = `
+	UPDATE message_history
+	SET message_data = '{}'::jsonb, clicked_links = NULL, channel_options = NULL, status_info = NULL, attachments = NULL
+	WHERE id = $1`
+
+// DropIfRecipientChanged removes an entry whose contact is gone or changed address.
+func (r *EmailQueueRepository) DropIfRecipientChanged(ctx context.Context, workspaceID string, entry *domain.EmailQueueEntry) (bool, error) {
+	if entry.ContactID == nil {
+		return false, nil
+	}
+
+	db, err := r.getDB(ctx, workspaceID)
+	if err != nil {
+		return false, fmt.Errorf("failed to get database connection: %w", err)
+	}
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var messageID string
+	err = tx.QueryRowContext(ctx, dropChangedRecipientSQL, entry.ID).Scan(&messageID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("failed to check the recipient of queue entry %s: %w", entry.ID, err)
+	}
+
+	// The setting lasts for this transaction only (third argument), never for the
+	// session, which would stay on a pooled connection: under it the message's trigger
+	// writes no timeline entry, which would copy the old status_info.
+	if _, err := tx.ExecContext(ctx, `SELECT set_config($1, 'on', true)`, schema.HistoryRedactionGUC); err != nil {
+		return false, fmt.Errorf("failed to prepare the message of queue entry %s: %w", entry.ID, err)
+	}
+	if _, err := tx.ExecContext(ctx, emptyUnsentMessageSQL, messageID); err != nil {
+		return false, fmt.Errorf("failed to empty the message of queue entry %s: %w", entry.ID, err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("failed to drop queue entry %s: %w", entry.ID, err)
+	}
+	return true, nil
+}
+
 // ListActiveSourcesByIntegration returns the sources still riding on one integration.
 // Covered by idx_email_queue_integration (integration_id, status).
 func (r *EmailQueueRepository) ListActiveSourcesByIntegration(ctx context.Context, workspaceID string, sourceType domain.EmailQueueSourceType, integrationID string) ([]string, error) {
@@ -541,9 +605,7 @@ func (r *EmailQueueRepository) GetBySourceID(ctx context.Context, workspaceID st
 	}
 
 	query := `
-		SELECT id, status, priority, source_type, source_id, integration_id, provider_kind,
-		       contact_email, message_id, template_id, payload, attempts, max_attempts,
-		       last_error, next_retry_at, created_at, updated_at, processed_at
+		SELECT ` + emailQueueEntryColumns + `
 		FROM email_queue
 		WHERE source_type = $1 AND source_id = $2
 		ORDER BY created_at ASC
@@ -757,6 +819,7 @@ func scanEmailQueueEntry(rows *sql.Rows) (*domain.EmailQueueEntry, error) {
 		&entry.IntegrationID, &entry.ProviderKind, &entry.ContactEmail, &entry.MessageID,
 		&entry.TemplateID, &payloadJSON, &entry.Attempts, &entry.MaxAttempts,
 		&lastError, &nextRetryAt, &entry.CreatedAt, &entry.UpdatedAt, &processedAt,
+		&entry.ContactID,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to scan email queue entry: %w", err)

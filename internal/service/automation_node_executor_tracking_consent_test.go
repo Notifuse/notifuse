@@ -38,6 +38,7 @@ func TestEmailNodeExecutor_Execute_RecordsTrackedFlags(t *testing.T) {
 	})
 
 	contact := &domain.Contact{
+		ID:                   testContactIDFor("recipient@example.com"),
 		Email:                "recipient@example.com",
 		TrackingOpensConsent: &domain.NullableString{String: domain.TrackingConsentDenied},
 	}
@@ -56,6 +57,10 @@ func TestEmailNodeExecutor_Execute_RecordsTrackedFlags(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NotNil(t, entry)
+	// The entry names the contact the email was built for, with the address it holds.
+	require.NotNil(t, entry.ContactID)
+	assert.Equal(t, contact.ID, *entry.ContactID)
+	assert.Equal(t, contact.Email, entry.ContactEmail)
 	require.NotNil(t, entry.Payload.OpensTracked)
 	require.NotNil(t, entry.Payload.ClicksTracked)
 	assert.False(t, *entry.Payload.OpensTracked)

@@ -127,6 +127,7 @@ func scanMessage(scanner interface {
 		&message.UpdatedAt,
 		&message.OpensTracked,
 		&message.ClicksTracked,
+		&message.ContactID,
 	)
 
 	if err != nil {
@@ -148,7 +149,7 @@ func messageHistorySelectFields() string {
 	return `id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version,
 			channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at,
 			failed_at, opened_at, clicked_at, bounced_at, complained_at,
-			unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked`
+			unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id`
 }
 
 // An open or a click is recorded only when the email carried the pixel or the
@@ -178,6 +179,49 @@ func storedExternalID(externalID *string) *string {
 	return externalID
 }
 
+// insertMessageHistorySQL writes a message. $28 is the contact it was sent to, NULL when the
+// recipient is not a contact.
+//
+// The contact is locked FOR KEY SHARE until the statement commits. A deletion of that contact
+// therefore waits for the message, and its erasure, which runs after the contact row is gone,
+// reaches it by contact_id. When the contact is already gone, the erasure may have run: the
+// message is written as the erasure would have left it (DeleteForContact), with neither the
+// address, the contact id nor the personal content, so that nothing depends on a later purge.
+// Such a row writes no timeline entry: it names no contact.
+const insertMessageHistorySQL = `
+		WITH recipient AS MATERIALIZED (
+			SELECT c.id FROM contacts c WHERE c.id = $28::uuid FOR KEY SHARE
+		), written AS (
+			SELECT ($28::uuid IS NULL OR EXISTS (SELECT 1 FROM recipient)) AS kept
+		)
+		INSERT INTO message_history (
+			id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version,
+			channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at,
+			failed_at, opened_at, clicked_at, bounced_at, complained_at,
+			unsubscribed_at, created_at, updated_at, smtp_message_id, opens_tracked, clicks_tracked, contact_id
+		) VALUES (
+			$1, $2, CASE WHEN (SELECT kept FROM written) THEN $3 ELSE '` + redactedContactEmail + `' END, $4, $5, $6, $7, $8, $9,
+			$10, CASE WHEN (SELECT kept FROM written) THEN LEFT($11, 255) END,
+			CASE WHEN (SELECT kept FROM written) THEN $12::jsonb ELSE '{}'::jsonb END,
+			CASE WHEN (SELECT kept FROM written) THEN $13::jsonb END,
+			CASE WHEN (SELECT kept FROM written) THEN $14::jsonb END, $15, $16,
+			$17, $18, $19, $20, $21,
+			$22, $23, $24, $25, $26, $27, (SELECT id FROM recipient)
+		)
+	`
+
+// upsertMessageHistorySQL is insertMessageHistorySQL for a message that may already have its
+// row: the outcome of the attempt replaces the one the row held.
+const upsertMessageHistorySQL = insertMessageHistorySQL + `
+		ON CONFLICT (id) DO UPDATE SET
+			failed_at = EXCLUDED.failed_at,
+			status_info = EXCLUDED.status_info,
+			updated_at = EXCLUDED.updated_at,
+			smtp_message_id = COALESCE(EXCLUDED.smtp_message_id, message_history.smtp_message_id),
+			opens_tracked = COALESCE(EXCLUDED.opens_tracked, message_history.opens_tracked),
+			clicks_tracked = COALESCE(EXCLUDED.clicks_tracked, message_history.clicks_tracked)
+	`
+
 func (r *MessageHistoryRepository) Create(ctx context.Context, workspaceID string, secretKey string, message *domain.MessageHistory) error {
 	// Get the workspace database connection
 	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
@@ -199,23 +243,9 @@ func (r *MessageHistoryRepository) Create(ctx context.Context, workspaceID strin
 
 	externalID := storedExternalID(message.ExternalID)
 
-	query := `
-		INSERT INTO message_history (
-			id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version,
-			channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at,
-			failed_at, opened_at, clicked_at, bounced_at, complained_at,
-			unsubscribed_at, created_at, updated_at, smtp_message_id, opens_tracked, clicks_tracked
-		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9,
-			$10, LEFT($11, 255), $12, $13, $14, $15, $16,
-			$17, $18, $19, $20, $21,
-			$22, $23, $24, $25, $26, $27
-		)
-	`
-
 	_, err = workspaceDB.ExecContext(
 		ctx,
-		query,
+		insertMessageHistorySQL,
 		message.ID,
 		externalID,
 		message.ContactEmail,
@@ -243,6 +273,7 @@ func (r *MessageHistoryRepository) Create(ctx context.Context, workspaceID strin
 		message.SMTPMessageID,
 		message.OpensTracked,
 		message.ClicksTracked,
+		message.ContactID,
 	)
 
 	if err != nil {
@@ -279,30 +310,9 @@ func (r *MessageHistoryRepository) Upsert(ctx context.Context, workspaceID strin
 		attachmentsJSON = message.Attachments
 	}
 
-	query := `
-		INSERT INTO message_history (
-			id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version,
-			channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at,
-			failed_at, opened_at, clicked_at, bounced_at, complained_at,
-			unsubscribed_at, created_at, updated_at, smtp_message_id, opens_tracked, clicks_tracked
-		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9,
-			$10, LEFT($11, 255), $12, $13, $14, $15, $16,
-			$17, $18, $19, $20, $21,
-			$22, $23, $24, $25, $26, $27
-		)
-		ON CONFLICT (id) DO UPDATE SET
-			failed_at = EXCLUDED.failed_at,
-			status_info = EXCLUDED.status_info,
-			updated_at = EXCLUDED.updated_at,
-			smtp_message_id = COALESCE(EXCLUDED.smtp_message_id, message_history.smtp_message_id),
-			opens_tracked = COALESCE(EXCLUDED.opens_tracked, message_history.opens_tracked),
-			clicks_tracked = COALESCE(EXCLUDED.clicks_tracked, message_history.clicks_tracked)
-	`
-
 	_, err = workspaceDB.ExecContext(
 		ctx,
-		query,
+		upsertMessageHistorySQL,
 		message.ID,
 		storedExternalID(message.ExternalID),
 		message.ContactEmail,
@@ -330,6 +340,7 @@ func (r *MessageHistoryRepository) Upsert(ctx context.Context, workspaceID strin
 		message.SMTPMessageID,
 		message.OpensTracked,
 		message.ClicksTracked,
+		message.ContactID,
 	)
 
 	if err != nil {
@@ -379,12 +390,12 @@ func (r *MessageHistoryRepository) GetBySMTPMessageID(ctx context.Context, works
 		return nil, fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 
-	query := `SELECT id, contact_email, automation_id FROM message_history
+	query := `SELECT id, contact_email, automation_id, contact_id FROM message_history
 		WHERE smtp_message_id = $1 ORDER BY created_at DESC LIMIT 1`
 
 	message := &domain.MessageHistory{SMTPMessageID: &smtpMessageID}
 	err = workspaceDB.QueryRowContext(ctx, query, smtpMessageID).
-		Scan(&message.ID, &message.ContactEmail, &message.AutomationID)
+		Scan(&message.ID, &message.ContactEmail, &message.AutomationID, &message.ContactID)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil // no stored send with this Message-ID → caller treats the reply as unmatched
@@ -1023,7 +1034,7 @@ func (r *MessageHistoryRepository) ListMessages(ctx context.Context, workspaceID
 		"id", "external_id", "contact_email", "broadcast_id", "automation_id", "transactional_notification_id", "list_id", "template_id", "template_version",
 		"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 		"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
-		"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked",
+		"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
 	).From("message_history")
 
 	queryBuilder = applyMessageFilters(queryBuilder, params.Filter())
@@ -1132,7 +1143,7 @@ func (r *MessageHistoryRepository) ListMessages(ctx context.Context, workspaceID
 			&message.SentAt, &deliveredAt, &failedAt, &openedAt,
 			&clickedAt, &bouncedAt, &complainedAt, &unsubscribedAt,
 			&message.CreatedAt, &message.UpdatedAt,
-			&message.OpensTracked, &message.ClicksTracked,
+			&message.OpensTracked, &message.ClicksTracked, &message.ContactID,
 		)
 
 		if err != nil {

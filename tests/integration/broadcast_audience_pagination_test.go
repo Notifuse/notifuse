@@ -20,8 +20,8 @@ import (
 // GetContactsForBroadcast bounds a later page by the cursor on contacts, on contact_lists
 // and, for an audience narrowed to segments, on contact_segments, so the planner can start
 // each scan at the cursor instead of reading every row before it. The extra bounds must not
-// change which contacts a page returns: every recipient comes back once, in email order,
-// and nobody else does, even with contacts of another list, removed members, bounced
+// change which contacts a page returns: every recipient comes back once, in contact id
+// order, and nobody else does, even with contacts of another list, removed members, bounced
 // members and, for a broadcast that leaves them out, unsubscribed members sorting between
 // them. A contact in several of the audience's segments comes back once too, and
 // CountContactsForBroadcast counts what the pages return.
@@ -102,13 +102,16 @@ func TestBroadcastAudiencePagination_Integration(t *testing.T) {
 			contacts, err := contactRepo.GetContactsForBroadcast(ctx, workspace.ID, audience, pageSize, cursor)
 			require.NoError(t, err)
 			if len(contacts) == 0 {
+				// The pages come in contact id order: sorted by email to compare them.
+				sort.Strings(got)
 				return got
 			}
 			for _, c := range contacts {
 				assert.Equal(t, list.ID, c.ListID, "each recipient comes with the broadcast's list")
+				require.Greater(t, c.Contact.ID, cursor, "pages are in contact id order, each after its cursor")
+				cursor = c.Contact.ID
 				got = append(got, c.Contact.Email)
 			}
-			cursor = contacts[len(contacts)-1].Contact.Email
 		}
 		require.FailNow(t, "paging never reached an empty page")
 		return nil
@@ -139,7 +142,7 @@ func TestBroadcastAudiencePagination_Integration(t *testing.T) {
 	t.Run("a list", func(t *testing.T) {
 		audience := domain.AudienceSettings{List: list.ID, ExcludeUnsubscribed: true}
 		got := pageThrough(t, audience, 2)
-		assert.Equal(t, recipients, got, "every recipient once, in email order, and nobody else")
+		assert.Equal(t, recipients, got, "every recipient once, and nobody else")
 		assert.Equal(t, len(got), counted(t, audience))
 
 		audience.ExcludeUnsubscribed = false
@@ -168,7 +171,7 @@ func TestBroadcastAudiencePagination_Integration(t *testing.T) {
 
 		audience := domain.AudienceSettings{List: list.ID, Segments: []string{segmentID}, ExcludeUnsubscribed: true}
 		got := pageThrough(t, audience, 2)
-		assert.Equal(t, inSegment, got, "every recipient in the segment once, in email order, and nobody else")
+		assert.Equal(t, inSegment, got, "every recipient in the segment once, and nobody else")
 		assert.Equal(t, len(got), counted(t, audience))
 
 		audience.ExcludeUnsubscribed = false
@@ -221,7 +224,7 @@ func TestBroadcastAudiencePagination_Integration(t *testing.T) {
 		require.LessOrEqual(t, len(inEither)+len(inBoth), 50)
 		for _, pageSize := range []int{2, 50} {
 			got := pageThrough(t, audience, pageSize)
-			assert.Equal(t, inEither, got, "pages of %d: every recipient in either segment once, in email order", pageSize)
+			assert.Equal(t, inEither, got, "pages of %d: every recipient in either segment once", pageSize)
 		}
 		assert.Equal(t, len(inEither), counted(t, audience), "a contact in both segments is counted once")
 

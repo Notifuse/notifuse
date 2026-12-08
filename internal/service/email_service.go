@@ -714,6 +714,7 @@ func (s *EmailService) SendEmailForTemplate(ctx context.Context, request domain.
 		ID:                          request.MessageID,
 		ExternalID:                  request.ExternalID,
 		ContactEmail:                request.Contact.Email,
+		ContactID:                   request.Contact.IDPointer(),
 		AutomationID:                request.AutomationID,
 		TransactionalNotificationID: request.TransactionalNotificationID,
 		TemplateID:                  request.TemplateConfig.TemplateID,

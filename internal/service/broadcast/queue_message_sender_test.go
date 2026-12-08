@@ -399,9 +399,10 @@ func TestQueueMessageSender_SendBatch(t *testing.T) {
 			},
 		}
 
+		const firstContactID = "00000000-0000-4000-8000-000000000001"
 		recipients := []*domain.ContactWithList{
 			{
-				Contact: &domain.Contact{Email: "user1@example.com"},
+				Contact: &domain.Contact{ID: firstContactID, Email: "user1@example.com"},
 				ListID:  "list-1",
 			},
 			{
@@ -415,7 +416,13 @@ func TestQueueMessageSender_SendBatch(t *testing.T) {
 
 		mockQueueRepo.EXPECT().Enqueue(gomock.Any(), "workspace-1", gomock.Any()).
 			DoAndReturn(func(ctx context.Context, workspaceID string, entries []*domain.EmailQueueEntry) error {
-				assert.Len(t, entries, 2)
+				require.Len(t, entries, 2)
+				// Each entry names the contact it was built for, with the address it holds:
+				// the worker does not send it once that contact is gone or has moved.
+				assert.Equal(t, "user1@example.com", entries[0].ContactEmail)
+				require.NotNil(t, entries[0].ContactID)
+				assert.Equal(t, firstContactID, *entries[0].ContactID)
+				assert.Nil(t, entries[1].ContactID, "a recipient without an id names no contact")
 				return nil
 			})
 

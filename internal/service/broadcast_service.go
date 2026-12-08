@@ -1742,6 +1742,7 @@ func (s *BroadcastService) SendToIndividual(ctx context.Context, request *domain
 	message := &domain.MessageHistory{
 		ID:              messageID,
 		ContactEmail:    request.RecipientEmail,
+		ContactID:       contact.IDPointer(),
 		ListID:          &listID,
 		TemplateID:      template.ID,
 		TemplateVersion: template.Version,

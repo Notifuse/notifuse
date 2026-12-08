@@ -420,6 +420,7 @@ func (e *EmailNodeExecutor) Execute(ctx context.Context, params NodeExecutionPar
 		SourceID:      params.Automation.ID,
 		IntegrationID: integrationID,
 		ProviderKind:  emailProvider.Kind,
+		ContactID:     params.ContactData.IDPointer(),
 		ContactEmail:  params.ContactData.Email,
 		MessageID:     messageID,
 		TemplateID:    config.TemplateID,

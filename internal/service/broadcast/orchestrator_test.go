@@ -1996,9 +1996,10 @@ func TestBroadcastOrchestrator_Process_ABTestWinnerPhaseProcessesRemainingRecipi
 
 	// Setup recipients: winner phase should fetch using cursor (after test phase processed 1 recipient)
 	// This is the key part of the test - ensuring the winner phase processes the remaining recipient
-	// With cursor-based pagination, we use LastProcessedEmail instead of offset
+	// With cursor-based pagination, we use LastProcessedID instead of offset
 	recipient := &domain.ContactWithList{
 		Contact: &domain.Contact{
+			ID:    testContactID(2),
 			Email: "recipient2@example.com",
 		},
 		ListID: "list-1",
@@ -2007,8 +2008,8 @@ func TestBroadcastOrchestrator_Process_ABTestWinnerPhaseProcessesRemainingRecipi
 		gomock.Any(),
 		"workspace-123",
 		bcast.Audience,
-		1,                        // limit: remaining recipients in phase
-		"recipient1@example.com", // cursor: last email processed in test phase
+		1,                // limit: remaining recipients in phase
+		testContactID(1), // cursor: last contact processed in test phase
 	).Return([]*domain.ContactWithList{recipient}, nil)
 
 	// Mock successful sending
@@ -2069,7 +2070,7 @@ func TestBroadcastOrchestrator_Process_ABTestWinnerPhaseProcessesRemainingRecipi
 	// Create task that simulates resuming after test phase completion
 	// This is the key: RecipientOffset=1 means test phase already processed 1 recipient
 	// Phase="test" but winner is already selected, so should transition to "winner"
-	// LastProcessedEmail stores the cursor for DB pagination
+	// LastProcessedID stores the cursor for DB pagination
 	task := &domain.Task{
 		ID:          "task-123",
 		WorkspaceID: "workspace-123",
@@ -2078,12 +2079,12 @@ func TestBroadcastOrchestrator_Process_ABTestWinnerPhaseProcessesRemainingRecipi
 		State: &domain.TaskState{
 			SendBroadcast: &domain.SendBroadcastState{
 				BroadcastID:               "broadcast-123",
-				TotalRecipients:           2,                        // Total of 2 recipients
-				TestPhaseRecipientCount:   1,                        // Test phase processes 1 recipient (50% of 2)
-				WinnerPhaseRecipientCount: 1,                        // Winner phase should process remaining 1 recipient
-				RecipientOffset:           1,                        // Test phase already processed 1 recipient (progress counter)
-				LastProcessedEmail:        "recipient1@example.com", // Cursor for DB pagination
-				EnqueuedCount:             1,                        // Test phase sent to 1 recipient
+				TotalRecipients:           2,                // Total of 2 recipients
+				TestPhaseRecipientCount:   1,                // Test phase processes 1 recipient (50% of 2)
+				WinnerPhaseRecipientCount: 1,                // Winner phase should process remaining 1 recipient
+				RecipientOffset:           1,                // Test phase already processed 1 recipient (progress counter)
+				LastProcessedID:           testContactID(1), // Cursor for DB pagination
+				EnqueuedCount:             1,                // Test phase sent to 1 recipient
 				FailedCount:               0,
 				Phase:                     "test", // Should transition to "winner" when processing starts
 				TestPhaseCompleted:        true,
@@ -2958,22 +2959,22 @@ func TestBroadcastOrchestrator_Process_PartialBatchCursorUpdate(t *testing.T) {
 
 	// Mock recipients - first batch: 5 contacts fetched
 	recipients1 := []*domain.ContactWithList{
-		{Contact: &domain.Contact{Email: "user1@example.com"}, ListID: "list-1"},
-		{Contact: &domain.Contact{Email: "user2@example.com"}, ListID: "list-1"},
-		{Contact: &domain.Contact{Email: "user3@example.com"}, ListID: "list-1"},
-		{Contact: &domain.Contact{Email: "user4@example.com"}, ListID: "list-1"},
-		{Contact: &domain.Contact{Email: "user5@example.com"}, ListID: "list-1"},
+		{Contact: &domain.Contact{ID: testContactID(1), Email: "user1@example.com"}, ListID: "list-1"},
+		{Contact: &domain.Contact{ID: testContactID(2), Email: "user2@example.com"}, ListID: "list-1"},
+		{Contact: &domain.Contact{ID: testContactID(3), Email: "user3@example.com"}, ListID: "list-1"},
+		{Contact: &domain.Contact{ID: testContactID(4), Email: "user4@example.com"}, ListID: "list-1"},
+		{Contact: &domain.Contact{ID: testContactID(5), Email: "user5@example.com"}, ListID: "list-1"},
 	}
 	// Second batch: remaining 2 contacts (user4, user5) - fetched after cursor user3
 	recipients2 := []*domain.ContactWithList{
-		{Contact: &domain.Contact{Email: "user4@example.com"}, ListID: "list-1"},
-		{Contact: &domain.Contact{Email: "user5@example.com"}, ListID: "list-1"},
+		{Contact: &domain.Contact{ID: testContactID(4), Email: "user4@example.com"}, ListID: "list-1"},
+		{Contact: &domain.Contact{ID: testContactID(5), Email: "user5@example.com"}, ListID: "list-1"},
 	}
 
 	// First fetch: empty cursor, get 5 contacts
 	mockContactRepo.EXPECT().GetContactsForBroadcast(gomock.Any(), "workspace-123", testBroadcast.Audience, 5, "").Return(recipients1, nil)
 	// Second fetch: cursor at user3 (after partial first batch), get remaining 2 contacts
-	mockContactRepo.EXPECT().GetContactsForBroadcast(gomock.Any(), "workspace-123", testBroadcast.Audience, 2, "user3@example.com").Return(recipients2, nil)
+	mockContactRepo.EXPECT().GetContactsForBroadcast(gomock.Any(), "workspace-123", testBroadcast.Audience, 2, testContactID(3)).Return(recipients2, nil)
 
 	// Mock SendBatch - first call: simulates partial completion (3 of 5 sent)
 	mockMessageSender.EXPECT().SendBatch(
@@ -3072,18 +3073,19 @@ func TestBroadcastOrchestrator_Process_PartialBatchCursorUpdate(t *testing.T) {
 	// Task should be done since all contacts were eventually sent
 	assert.True(t, done, "Task should be complete after all contacts sent")
 
-	// The key test is that the second GetContactsForBroadcast call received cursor "user3@example.com"
-	// This proves the fix works: after partial batch (3 of 5 sent), cursor was correctly set to user3
-	// (the last PROCESSED contact), not user5 (the last FETCHED contact).
-	// If the bug was still present, the second call would have received cursor "user5@example.com"
+	// The key test is that the second GetContactsForBroadcast call received the id of user3 as
+	// its cursor. This proves the fix works: after partial batch (3 of 5 sent), cursor was
+	// correctly set to user3 (the last PROCESSED contact), not user5 (the last FETCHED contact).
+	// If the bug was still present, the second call would have received the id of user5
 	// and would have failed because there's no mock for that.
 
 	// Also verify final state
 	require.NotNil(t, savedState, "State should have been saved")
 	require.NotNil(t, savedState.SendBroadcast, "SendBroadcast state should exist")
 	// Final cursor should be at user5 (last contact)
-	assert.Equal(t, "user5@example.com", savedState.SendBroadcast.LastProcessedEmail,
+	assert.Equal(t, testContactID(5), savedState.SendBroadcast.LastProcessedID,
 		"Final cursor should be at the last processed contact (user5)")
+	assert.Empty(t, savedState.SendBroadcast.LastProcessedEmail, "the cursor is the contact's id, never its address")
 	// Total processed should be 5 (3 from first batch + 2 from second batch)
 	assert.Equal(t, int64(5), savedState.SendBroadcast.RecipientOffset,
 		"RecipientOffset should reflect all processed contacts (5)")

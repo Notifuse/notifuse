@@ -60,7 +60,8 @@ func NewQueueMessageSender(
 	}
 }
 
-// SendToRecipient enqueues a message for a single recipient
+// SendToRecipient enqueues a message for a single recipient. It is given an address, not a
+// contact: the entry names none, and is sent without the recipient being checked again.
 func (s *queueMessageSender) SendToRecipient(
 	ctx context.Context,
 	workspaceID string,
@@ -260,6 +261,9 @@ func (s *queueMessageSender) SendBatch(
 			buildErrors++
 			continue
 		}
+		// The email was built for this contact, at the address it holds now: the worker
+		// does not send it once the contact is gone or has moved to another address.
+		entry.ContactID = recipient.Contact.IDPointer()
 
 		entries = append(entries, entry)
 	}

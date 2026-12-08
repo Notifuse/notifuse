@@ -164,6 +164,16 @@ func (c *Contact) Reference() string {
 	return c.Email
 }
 
+// IDPointer is the contact's id for a record that notes the contact it is about, nil for a
+// value that carries no id: a recipient that is not a contact.
+func (c *Contact) IDPointer() *string {
+	if c == nil || c.ID == "" {
+		return nil
+	}
+	id := c.ID
+	return &id
+}
+
 // IsContactID tells whether s has the form of a contact id, a UUID in its canonical
 // 36-character form.
 func IsContactID(s string) bool {

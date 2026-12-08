@@ -176,8 +176,7 @@ func TestTransactionalNotificationService_SendNotification_SendTimeSender(t *tes
 	t.Run("the chosen sender reaches the email service", func(t *testing.T) {
 		service, m := setup(t)
 		m.contactService.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).
-			Return(domain.UpsertContactOperation{Email: recipientEmail, Action: domain.UpsertContactOperationUpdate})
-		m.contactService.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, recipientEmail).Return(&domain.Contact{Email: recipientEmail}, nil)
+			Return(domain.UpsertContactOperation{Contact: &domain.Contact{Email: recipientEmail}, Email: recipientEmail, Action: domain.UpsertContactOperationUpdate})
 		m.msgHistoryRepo.EXPECT().GetByExternalID(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 		m.emailService.EXPECT().SendEmailForTemplate(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, req domain.SendEmailRequest) error {
 			assert.Equal(t, chosen.ID, req.EmailOptions.SenderID)
@@ -196,7 +195,6 @@ func TestTransactionalNotificationService_SendNotification_SendTimeSender(t *tes
 		t.Run("an unknown sender is refused before the contact is touched, "+name, func(t *testing.T) {
 			service, m := setup(t)
 			m.contactService.EXPECT().UpsertContact(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
-			m.contactService.EXPECT().GetContactByEmail(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 			m.msgHistoryRepo.EXPECT().GetByExternalID(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 			m.emailService.EXPECT().SendEmailForTemplate(gomock.Any(), gomock.Any()).Times(0)
 

@@ -356,6 +356,24 @@ func (tdf *TestDataFactory) CreateMessageHistory(workspaceID string, opts ...Mes
 		return nil, fmt.Errorf("failed to get workspace: %w", err)
 	}
 
+	// Every send names the contact it goes to. A message the test gave no contact names
+	// the one that holds its address, and none when nobody does.
+	if message.ContactID == nil {
+		workspaceDB, err := tdf.GetWorkspaceDB(workspaceID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get workspace database: %w", err)
+		}
+		var contactID string
+		err = workspaceDB.QueryRowContext(context.Background(),
+			`SELECT id::text FROM contacts WHERE email = $1`, message.ContactEmail).Scan(&contactID)
+		switch {
+		case err == nil:
+			message.ContactID = &contactID
+		case !errors.Is(err, sql.ErrNoRows):
+			return nil, fmt.Errorf("failed to look up the contact of the message: %w", err)
+		}
+	}
+
 	err = tdf.messageHistoryRepo.Create(context.Background(), workspaceID, workspace.Settings.SecretKey, message)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create message history via repository: %w", err)

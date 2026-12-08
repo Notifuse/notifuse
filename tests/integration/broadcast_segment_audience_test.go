@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"testing"
 	"time"
 
@@ -115,15 +116,43 @@ func TestBroadcastSegmentAudience_Integration(t *testing.T) {
 
 	s := seedSegmentAudience(t, factory, workspace.ID)
 
-	recipients := func(t *testing.T, audience domain.AudienceSettings, limit int, afterEmail string) []string {
+	// page returns one page of the audience after a contact id: its emails, sorted to
+	// compare them, and the id of its last contact, which is the cursor of the next page.
+	// A page comes in contact id order.
+	page := func(t *testing.T, audience domain.AudienceSettings, limit int, afterID string) ([]string, string) {
 		t.Helper()
-		contacts, err := contactRepo.GetContactsForBroadcast(ctx, workspace.ID, audience, limit, afterEmail)
+		contacts, err := contactRepo.GetContactsForBroadcast(ctx, workspace.ID, audience, limit, afterID)
 		require.NoError(t, err)
 		emails := make([]string, 0, len(contacts))
+		last := afterID
 		for _, c := range contacts {
+			require.Greater(t, c.Contact.ID, last, "a page is in contact id order, after its cursor")
+			last = c.Contact.ID
 			emails = append(emails, c.Contact.Email)
 		}
+		sort.Strings(emails)
+		return emails, last
+	}
+	recipients := func(t *testing.T, audience domain.AudienceSettings, limit int) []string {
+		t.Helper()
+		emails, _ := page(t, audience, limit, "")
 		return emails
+	}
+	// pagesOfOne walks the audience one contact at a time and returns its emails, sorted.
+	pagesOfOne := func(t *testing.T, audience domain.AudienceSettings, want int) []string {
+		t.Helper()
+		var paged []string
+		cursor := ""
+		for i := 0; i < want; i++ {
+			var emails []string
+			emails, cursor = page(t, audience, 1, cursor)
+			require.Len(t, emails, 1)
+			paged = append(paged, emails[0])
+		}
+		rest, _ := page(t, audience, 1, cursor)
+		assert.Empty(t, rest, "nothing after the last recipient")
+		sort.Strings(paged)
+		return paged
 	}
 	counted := func(t *testing.T, audience domain.AudienceSettings) int {
 		t.Helper()
@@ -139,28 +168,26 @@ func TestBroadcastSegmentAudience_Integration(t *testing.T) {
 	})
 
 	t.Run("a contact in both segments is returned once", func(t *testing.T) {
-		assert.Equal(t, []string{s.alice, s.bob}, recipients(t, both, 100, ""))
+		assert.Equal(t, []string{s.alice, s.bob}, recipients(t, both, 100))
 	})
 
 	t.Run("pages of one return each recipient once, then nothing", func(t *testing.T) {
-		assert.Equal(t, []string{s.alice}, recipients(t, both, 1, ""))
-		assert.Equal(t, []string{s.bob}, recipients(t, both, 1, s.alice))
-		assert.Empty(t, recipients(t, both, 1, s.bob))
+		assert.Equal(t, []string{s.alice, s.bob}, pagesOfOne(t, both, 2))
 	})
 
 	t.Run("one segment", func(t *testing.T) {
 		audience := domain.AudienceSettings{List: s.listID, Segments: []string{s.a}, ExcludeUnsubscribed: true}
-		assert.Equal(t, []string{s.alice, s.bob}, recipients(t, audience, 100, ""))
+		assert.Equal(t, []string{s.alice, s.bob}, recipients(t, audience, 100))
 		assert.Equal(t, 2, counted(t, audience))
 	})
 
 	t.Run("a broadcast that keeps unsubscribed contacts adds the unsubscribed member", func(t *testing.T) {
 		audience := domain.AudienceSettings{List: s.listID, Segments: []string{s.a}, ExcludeUnsubscribed: false}
-		assert.Equal(t, []string{s.alice, s.bob, s.erin}, recipients(t, audience, 100, ""))
+		assert.Equal(t, []string{s.alice, s.bob, s.erin}, recipients(t, audience, 100))
 		assert.Equal(t, 3, counted(t, audience))
 
 		audience.Segments = []string{s.a, s.b}
-		assert.Equal(t, []string{s.alice, s.bob, s.erin}, recipients(t, audience, 100, ""))
+		assert.Equal(t, []string{s.alice, s.bob, s.erin}, recipients(t, audience, 100))
 		assert.Equal(t, 3, counted(t, audience))
 	})
 
@@ -168,20 +195,11 @@ func TestBroadcastSegmentAudience_Integration(t *testing.T) {
 	t.Run("segments without a list return every contact in either segment once", func(t *testing.T) {
 		audience := domain.AudienceSettings{Segments: []string{s.a, s.b}}
 		want := []string{s.alice, s.bob, s.dave, s.erin}
-		assert.Equal(t, want, recipients(t, audience, 100, ""))
+		assert.Equal(t, want, recipients(t, audience, 100))
 		assert.Equal(t, 4, counted(t, audience))
 
 		// Pages of one: each later page is bounded by its cursor
-		var paged []string
-		cursor := ""
-		for range want {
-			page := recipients(t, audience, 1, cursor)
-			require.Len(t, page, 1)
-			paged = append(paged, page[0])
-			cursor = page[0]
-		}
-		assert.Equal(t, want, paged)
-		assert.Empty(t, recipients(t, audience, 1, cursor))
+		assert.Equal(t, want, pagesOfOne(t, audience, len(want)))
 	})
 }
 

@@ -93,8 +93,7 @@ func TestTransactionalNotificationService_TestTemplate_CustomText(t *testing.T) 
 				}},
 			}, nil)
 			mockContactService.EXPECT().UpsertContact(gomock.Any(), "ws", gomock.Any()).
-				Return(domain.UpsertContactOperation{Email: "a@e.com", Action: domain.UpsertContactOperationUpdate})
-			mockContactService.EXPECT().GetContactByEmail(gomock.Any(), "ws", "a@e.com").Return(&domain.Contact{Email: "a@e.com"}, nil)
+				Return(domain.UpsertContactOperation{Contact: &domain.Contact{Email: "a@e.com"}, Email: "a@e.com", Action: domain.UpsertContactOperationUpdate})
 			mockTemplateService.EXPECT().CompileTemplate(gomock.Any(), gomock.Any()).
 				DoAndReturn(func(_ context.Context, req domain.CompileTemplateRequest) (*domain.CompileTemplateResponse, error) {
 					assert.Equal(t, tc.wantReqText, req.Text)
