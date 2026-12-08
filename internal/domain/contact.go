@@ -102,10 +102,29 @@ type Contact struct {
 }
 
 // Validate ensures that the contact has all required fields
+// ErrContactIDNotUUID: the id given for a contact is not a UUID, so it cannot be a contact's.
+var ErrContactIDNotUUID = errors.New("id must be a UUID")
+
+// ValidateBeforeRights validates a contact for a request whose caller's rights are not known
+// yet (lists.subscribe, transactional.send): an id that is not a UUID, beside an email, is left
+// as given, since a caller that designates contacts by their email alone ignores it. The step
+// that knows the rights refuses it for a caller that may designate a contact by its id.
+func (c *Contact) ValidateBeforeRights() error {
+	err := c.Validate()
+	if !errors.Is(err, ErrContactIDNotUUID) || NormalizeEmail(c.Email) == "" {
+		return err
+	}
+	given := c.ID
+	c.ID = ""
+	err = c.Validate()
+	c.ID = given
+	return err
+}
+
 func (c *Contact) Validate() error {
 	c.ID = strings.ToLower(strings.TrimSpace(c.ID))
 	if c.ID != "" && !IsContactID(c.ID) {
-		return fmt.Errorf("id must be a UUID")
+		return ErrContactIDNotUUID
 	}
 	// Normalize email to lowercase
 	c.Email = NormalizeEmail(c.Email)

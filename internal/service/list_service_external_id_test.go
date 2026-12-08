@@ -383,3 +383,26 @@ func TestListService_SubscribeToLists_RefusedRequestStillAnswersAnIdentityConfli
 		})
 	}
 }
+
+// An id that is not a UUID can be no contact's: a caller that may designate a contact by its
+// id is refused, before anything is read; any other caller ignores it.
+func TestListService_SubscribeToLists_AnIDThatIsNotAUUID(t *testing.T) {
+	const workspaceID = "workspace123"
+
+	t.Run("a contact writer is refused", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+		svc, m := newListConsentService(ctrl)
+		m.contactWriter(workspaceID)
+		m.repo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{{ID: "news", Name: "News"}}, nil).AnyTimes()
+		m.contactRepo.EXPECT().GetContactByID(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+		m.contactRepo.EXPECT().UpsertContact(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+
+		err := svc.SubscribeToLists(context.Background(), &domain.SubscribeToListsRequest{
+			WorkspaceID: workspaceID,
+			Contact:     domain.Contact{ID: "crm-42", Email: "ann@example.com"},
+			ListIDs:     []string{"news"},
+		}, true)
+		assert.ErrorIs(t, err, domain.ErrContactIDNotUUID)
+	})
+}

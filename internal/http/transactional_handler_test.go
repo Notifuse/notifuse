@@ -2142,6 +2142,7 @@ func TestTransactionalNotificationHandler_HandleSend_ContactIdentityErrors(t *te
 			},
 		}), http.StatusConflict},
 		{"an external_id nobody holds and no email", fmt.Errorf("failed to upsert contact: %w", domain.ErrContactEmailRequired), http.StatusBadRequest},
+		{"an id that is not a UUID, from a key that may designate by id", fmt.Errorf("failed to upsert contact: %w", domain.ErrContactIDNotUUID), http.StatusBadRequest},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)

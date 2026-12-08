@@ -247,6 +247,10 @@ func writeServiceError(w http.ResponseWriter, err error, fallback string) bool {
 		WriteJSONError(w, "Contact not found", http.StatusNotFound)
 		return true
 	}
+	if errors.Is(err, domain.ErrContactIDNotUUID) {
+		WriteJSONError(w, domain.ErrContactIDNotUUID.Error(), http.StatusBadRequest)
+		return true
+	}
 	if errors.Is(err, domain.ErrContactEmailRequired) {
 		WriteJSONError(w, domain.ErrContactEmailRequired.Error(), http.StatusBadRequest)
 		return true

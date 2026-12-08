@@ -251,11 +251,12 @@ func (h *TransactionalNotificationHandler) handleSend(w http.ResponseWriter, r *
 		}
 		// The contact the send designates: an id that is nobody's is a 404, identifiers of
 		// different contacts a 409, and an external_id nobody holds without an email to
-		// create a contact a 400. Before the "not found" text match below, which would
+		// create a contact, or an id that is not a UUID, a 400. Before the "not found" text match below, which would
 		// answer the first as a 400.
 		var identityConflict *domain.ErrContactIdentityConflict
 		if errors.Is(err, domain.ErrContactNotFound) || errors.Is(err, domain.ErrContactUpsertConflict) ||
-			errors.Is(err, domain.ErrContactEmailRequired) || errors.As(err, &identityConflict) {
+			errors.Is(err, domain.ErrContactEmailRequired) || errors.Is(err, domain.ErrContactIDNotUUID) ||
+			errors.As(err, &identityConflict) {
 			if writeServiceError(w, err, "Failed to send notification") {
 				return
 			}

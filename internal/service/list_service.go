@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
@@ -680,6 +681,10 @@ func (s *ListService) SubscribeToListsWithResults(ctx context.Context, payload *
 	// rows are read by its id, whatever email the request gives it.
 	designated := false
 	if canDesignate {
+		// An id that is not a UUID is no contact's: the request validation left it for here.
+		if payload.Contact.ID != "" && !domain.IsContactID(strings.ToLower(strings.TrimSpace(payload.Contact.ID))) {
+			return nil, domain.ErrContactIDNotUUID
+		}
 		contact, err := s.designatedContact(ctx, workspace.ID, &payload.Contact)
 		if err != nil {
 			return nil, err

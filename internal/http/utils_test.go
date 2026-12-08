@@ -850,6 +850,7 @@ func TestWriteServiceError_ContactWriteRefusals(t *testing.T) {
 		{"concurrent writes", domain.ErrContactUpsertConflict, http.StatusConflict, "try again"},
 		{"unknown id", domain.ErrContactNotFound, http.StatusNotFound, "Contact not found"},
 		{"creation without email", domain.ErrContactEmailRequired, http.StatusBadRequest, "email is required to create a contact"},
+		{"an id that is not a UUID", fmt.Errorf("wrapped: %w", domain.ErrContactIDNotUUID), http.StatusBadRequest, "id must be a UUID"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, err := range []error{tc.err, fmt.Errorf("failed to upsert contact: %w", tc.err)} {

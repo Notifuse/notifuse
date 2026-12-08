@@ -279,6 +279,22 @@ func TestNotificationCenterHandler_handleSubscribe(t *testing.T) {
 			expectedResponse:   `{"error":"email is required"}`,
 		},
 		{
+			// The form ignores an id: one that is not a UUID, beside an email, is no error.
+			name:   "a contact with an id that is not a UUID and an email",
+			method: http.MethodPost,
+			requestBody: map[string]interface{}{
+				"workspace_id": "ws123", "list_ids": []string{"list1"},
+				"contact": map[string]interface{}{"id": "crm-42", "email": "ann@example.com"},
+			},
+			setupMock: func() {
+				mockListService.EXPECT().
+					SubscribeToLists(gomock.Any(), gomock.Any(), false).
+					Return(nil)
+			},
+			expectedStatusCode: http.StatusOK,
+			expectedResponse:   `{"success":true}`,
+		},
+		{
 			name:        "service returns error",
 			method:      http.MethodPost,
 			requestBody: validRequest,

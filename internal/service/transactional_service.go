@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -676,6 +677,11 @@ func (s *TransactionalNotificationService) SendNotificationWithResult(
 		}
 		upsertTarget = &domain.Contact{Email: params.Contact.Email}
 		upsertOptions = append(upsertOptions, domain.ContactUpsertEmailOnly())
+	} else if params.Contact.ID != "" && !domain.IsContactID(strings.ToLower(strings.TrimSpace(params.Contact.ID))) {
+		// An id that is not a UUID is no contact's: the request validation left it for here,
+		// where the rights are known.
+		tracing.MarkSpanError(ctx, domain.ErrContactIDNotUUID)
+		return domain.TransactionalSendResult{}, fmt.Errorf("failed to upsert contact: %w", domain.ErrContactIDNotUUID)
 	} else if params.Contact.ProvidesTrackingConsent() && domain.TrackingConsentValue(params.Contact.TrackingConsentSource) == "" {
 		withSource := *params.Contact
 		withSource.TrackingConsentSource = &domain.NullableString{String: domain.TrackingConsentSourceAPI}
