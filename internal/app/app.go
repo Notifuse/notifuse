@@ -1432,10 +1432,17 @@ func (a *App) InitServices() error {
 	)
 
 	// Initialize and register contact segment queue task processor
+	// The background work on companies (deletions in batches) runs in the same task.
+	companyBackgroundWorker := service.NewCompanyBackgroundWorker(
+		repository.NewCompanyBackgroundRepository(a.workspaceRepo),
+		a.logger,
+		service.DefaultCompanyBackgroundAttemptTimeout,
+	)
 	contactSegmentQueueTaskProcessor := service.NewContactSegmentQueueTaskProcessor(
 		contactSegmentQueueProcessor,
 		a.taskRepo,
 		a.logger,
+		service.WithCompanyBackgroundWorker(companyBackgroundWorker),
 	)
 	a.taskService.RegisterProcessor(contactSegmentQueueTaskProcessor)
 

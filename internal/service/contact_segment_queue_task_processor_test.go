@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	pkgmocks "github.com/Notifuse/notifuse/pkg/mocks"
 	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestNewContactSegmentQueueTaskProcessor(t *testing.T) {
@@ -289,4 +291,71 @@ func TestContactSegmentQueueTaskProcessor_Process_GetQueueSizeError(t *testing.T
 	assert.NoError(t, err)
 	assert.False(t, completed)
 	assert.Equal(t, float64(0), task.Progress, "Progress should be reset")
+}
+
+func newBackgroundTaskProcessor(t *testing.T) (*ContactSegmentQueueTaskProcessor, *mocks.MockContactSegmentQueueRepository, *mocks.MockWorkspaceRepository, *mocks.MockCompanyBackgroundRepository) {
+	ctrl := gomock.NewController(t)
+	queueRepo := mocks.NewMockContactSegmentQueueRepository(ctrl)
+	workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	bgRepo := mocks.NewMockCompanyBackgroundRepository(ctrl)
+	log := pkgmocks.NewMockLogger(ctrl)
+	log.EXPECT().WithFields(gomock.Any()).Return(log).AnyTimes()
+	log.EXPECT().Info(gomock.Any()).AnyTimes()
+	log.EXPECT().Error(gomock.Any()).AnyTimes()
+	log.EXPECT().Warn(gomock.Any()).AnyTimes()
+	queueProcessor := NewContactSegmentQueueProcessor(queueRepo, mocks.NewMockSegmentRepository(ctrl), mocks.NewMockContactRepository(ctrl), workspaceRepo, log)
+	worker := NewCompanyBackgroundWorker(bgRepo, log, 0)
+	p := NewContactSegmentQueueTaskProcessor(queueProcessor, mocks.NewMockTaskRepository(ctrl), log, WithCompanyBackgroundWorker(worker))
+	return p, queueRepo, workspaceRepo, bgRepo
+}
+
+// A pass makes one background attempt before its first batch, then one after each batch,
+// and at most K of them that are not empty.
+func TestContactSegmentQueueTaskProcessor_BackgroundAttemptsBeforeTheFirstBatchAndAtMostK(t *testing.T) {
+	p, queueRepo, workspaceRepo, bgRepo := newBackgroundTaskProcessor(t)
+	p.sleep = func(time.Duration) { time.Sleep(time.Millisecond) }
+	var calls []string
+	workspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws").DoAndReturn(func(context.Context, string) (*sql.DB, error) {
+		calls = append(calls, "batch")
+		return nil, errors.New("no connection")
+	}).AnyTimes()
+	queueRepo.EXPECT().GetQueueSize(gomock.Any(), "ws").Return(5, nil).AnyTimes()
+	bgRepo.EXPECT().RunCompanyDeletionAttempt(gomock.Any(), "ws", gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(context.Context, string, *domain.CompanyDeletionCursor, []string, time.Duration) (domain.CompanyDeletionAttempt, error) {
+			calls = append(calls, "background")
+			return domain.CompanyDeletionAttempt{Outcome: domain.CompanyBackgroundDone, Tried: &domain.CompanyDeletionCursor{ID: "c"}}, nil
+		}).Times(companyBackgroundAttemptsPerPass)
+
+	task := &domain.Task{ID: "t", WorkspaceID: "ws"}
+	_, err := p.Process(context.Background(), task, time.Now().Add(6*time.Second+500*time.Millisecond))
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, len(calls), 2*companyBackgroundAttemptsPerPass)
+	assert.Equal(t, []string{"background", "batch", "background", "batch"}, calls[:4])
+}
+
+// With the queue and the background work empty the pass sleeps, then tries the background
+// work again.
+func TestContactSegmentQueueTaskProcessor_SleepsOnlyWhenTheBackgroundIsEmptyToo(t *testing.T) {
+	p, queueRepo, workspaceRepo, bgRepo := newBackgroundTaskProcessor(t)
+	var slept []time.Duration
+	p.sleep = func(d time.Duration) { slept = append(slept, d) }
+	workspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws").Return(nil, errors.New("no connection")).AnyTimes()
+	empty := domain.CompanyDeletionAttempt{Outcome: domain.CompanyBackgroundEmpty}
+	gomock.InOrder(
+		bgRepo.EXPECT().RunCompanyDeletionAttempt(gomock.Any(), "ws", gomock.Any(), gomock.Any(), gomock.Any()).
+			Return(domain.CompanyDeletionAttempt{Outcome: domain.CompanyBackgroundDone, Tried: &domain.CompanyDeletionCursor{ID: "c"}}, nil),
+		queueRepo.EXPECT().GetQueueSize(gomock.Any(), "ws").Return(0, nil),
+		bgRepo.EXPECT().RunCompanyDeletionAttempt(gomock.Any(), "ws", gomock.Any(), gomock.Any(), gomock.Any()).
+			Return(domain.CompanyDeletionAttempt{Outcome: domain.CompanyBackgroundDone, Tried: &domain.CompanyDeletionCursor{ID: "c"}}, nil),
+		queueRepo.EXPECT().GetQueueSize(gomock.Any(), "ws").Return(0, nil),
+		bgRepo.EXPECT().RunCompanyDeletionAttempt(gomock.Any(), "ws", gomock.Any(), gomock.Any(), gomock.Any()).Return(empty, nil),
+		queueRepo.EXPECT().GetQueueSize(gomock.Any(), "ws").Return(0, nil),
+		bgRepo.EXPECT().RunCompanyDeletionAttempt(gomock.Any(), "ws", gomock.Any(), gomock.Any(), gomock.Any()).Return(empty, nil),
+		queueRepo.EXPECT().GetQueueSize(gomock.Any(), "ws").Return(0, errors.New("stop")),
+	)
+	task := &domain.Task{ID: "t", WorkspaceID: "ws"}
+	_, err := p.Process(context.Background(), task, time.Now().Add(50*time.Second))
+	require.NoError(t, err)
+	assert.Equal(t, []time.Duration{100 * time.Millisecond, 10 * time.Second, 10 * time.Second}, slept,
+		"a pause while the background had work, a sleep once it was empty, and an attempt again after the sleep")
 }
