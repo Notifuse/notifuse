@@ -85,6 +85,7 @@ func expectLatestPrecheck(t *testing.T, mock sqlmock.Sqlmock) {
 	_, prechecks := m.(MigrationPrechecker)
 	require.True(t, prechecks, "the latest workspace migration no longer has a precheck: stop expecting it here")
 	mock.ExpectBegin()
+	mock.ExpectExec(regexp.QuoteMeta(liftIdleTimeout)).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectQuery("FROM workspaces").WillReturnRows(
 		sqlmock.NewRows([]string{"id", "name", "settings", "integrations", "created_at", "updated_at"}))
 	mock.ExpectRollback()

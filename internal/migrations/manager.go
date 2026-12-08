@@ -441,6 +441,11 @@ func (m *Manager) runPrechecks(ctx context.Context, cfg *config.Config, db *sql.
 		return fmt.Errorf("failed to start the precheck transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	// The transaction stays open, idle, while every workspace is checked on its own
+	// connection, which can take long: the timeout that ends an idle transaction is lifted.
+	if _, err := tx.ExecContext(ctx, liftIdleTimeout); err != nil {
+		return fmt.Errorf("failed to start the precheck transaction: %w", err)
+	}
 
 	workspaces, err := m.getAllWorkspaces(ctx, db)
 	if err != nil {
@@ -474,6 +479,10 @@ func (m *Manager) runPrechecks(ctx context.Context, cfg *config.Config, db *sql.
 	}
 	return nil
 }
+
+// liftIdleTimeout lifts, for the transaction it runs in, the timeout that ends a transaction
+// left idle.
+const liftIdleTimeout = `SET LOCAL idle_in_transaction_session_timeout = 0`
 
 // executeMigration runs a single migration
 func (m *Manager) executeMigration(ctx context.Context, cfg *config.Config, db *sql.DB, migration MajorMigrationInterface) error {
