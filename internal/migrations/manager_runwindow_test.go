@@ -46,7 +46,7 @@ func managerOneVersionBehind(t *testing.T) (*Manager, sqlmock.Sqlmock, *sql.DB, 
 
 // latestWorkspaceMigrationVersion is the highest registered migration that updates the
 // workspace databases: these tests drive the dispatch window through that migration. A
-// migration registered after it is expected by
+// migration registered after it, one that updates the system database only, is expected by
 // expectLaterMigrations.
 func latestWorkspaceMigrationVersion(t *testing.T) float64 {
 	t.Helper()
@@ -75,14 +75,13 @@ func expectLaterMigrations(t *testing.T, mock sqlmock.Sqlmock, after float64) {
 }
 
 // expectLatestSystemUpdate expects the system update of the latest workspace migration, v46,
-// which has none: it changes the workspace databases only. A migration that adds a system part
-// expects its statements here.
+// which has none so far. A project that adds a system part to v46 adds its statements here.
 func expectLatestSystemUpdate(t *testing.T, mock sqlmock.Sqlmock) {
 	t.Helper()
 	m, ok := GetRegisteredMigration(latestWorkspaceMigrationVersion(t))
 	require.True(t, ok)
 	require.Equal(t, 46.0, m.GetMajorVersion(), "the latest workspace migration moved: expect its system SQL here")
-	require.False(t, m.HasSystemUpdate())
+	require.False(t, m.HasSystemUpdate(), "v46 gained a system part: expect its statements here")
 }
 
 func TestManager_RunMigrations_WindowFailures(t *testing.T) {
@@ -141,14 +140,14 @@ func TestManager_RunMigrations_WindowFailures(t *testing.T) {
 		sentinel := errors.New("cannot replace function")
 		expectWorkspaceHoldsTables(wsMock, true)
 		wsMock.ExpectBegin()
-		wsMock.ExpectExec(regexp.QuoteMeta(contactIDWorkspaceV46Statements()[0])).WillReturnError(sentinel)
+		wsMock.ExpectExec(regexp.QuoteMeta(templateWebhooksWorkspaceV46Statements()[0])).WillReturnError(sentinel)
 		wsMock.ExpectRollback()
 		mock.ExpectRollback() // the migration lock
 
 		err = manager.RunMigrations(ctx, cfg, db)
 		require.ErrorContains(t, err, fmt.Sprintf("migration failed for version %.0f:", migrationVersion))
 		require.ErrorContains(t, err, "workspace migration failed for workspace ws-1:")
-		require.ErrorContains(t, err, "contact id (v46):")
+		require.ErrorContains(t, err, "template webhooks (v46):")
 		assert.ErrorIs(t, err, sentinel)
 		require.NoError(t, mock.ExpectationsWereMet())
 		require.NoError(t, wsMock.ExpectationsWereMet())

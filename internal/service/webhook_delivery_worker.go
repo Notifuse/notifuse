@@ -1300,7 +1300,8 @@ func signPayload(msgID string, timestamp int64, payload []byte, secret []byte) s
 // for that table builds — webhook_contacts_trigger,
 // webhook_contact_lists_trigger, webhook_contact_segments_trigger and
 // webhook_message_history_trigger in internal/database/init.go, and
-// WebhookCustomEventsTriggerFunction in internal/database/schema. Keys therefore
+// WebhookCustomEventsTriggerFunction and WebhookTemplatesTriggerFunction in
+// internal/database/schema. Keys therefore
 // match the real event down to their absence: a field invented here is a field
 // the console's Test button teaches a user to map and that arrives empty on
 // every genuine delivery, and a Zapier app whose sample records come from this
@@ -1358,6 +1359,11 @@ func buildTestPayload(eventType, brand string) map[string]interface{} {
 		// to_jsonb(NEW): the whole custom_events row, same rule as contacts.
 		return map[string]interface{}{
 			"custom_event": testCustomEventRecord(now),
+		}
+	case "template":
+		// to_jsonb(NEW): the whole templates row, same rule as contacts.
+		return map[string]interface{}{
+			"template": testTemplateRecord(now, action),
 		}
 	default:
 		// "test" and anything unrecognised. No trigger produces these, so there
@@ -1472,6 +1478,42 @@ func testCustomEventRecord(now string) map[string]interface{} {
 		"deleted_at":     nil,
 		"created_at":     now,
 		"updated_at":     now,
+	}
+}
+
+// testTemplateRecord is one templates row as to_jsonb renders it: every column,
+// unset ones present and null. A new version is what template.updated reports,
+// and only a deletion sets deleted_at.
+func testTemplateRecord(now, action string) map[string]interface{} {
+	version := 1
+	if action == "updated" {
+		version = 2
+	}
+	var deletedAt interface{}
+	if action == "deleted" {
+		deletedAt = now
+	}
+	return map[string]interface{}{
+		"id":       "test_template_345",
+		"name":     "Test Welcome Email",
+		"version":  version,
+		"channel":  "email",
+		"category": "transactional",
+		"email": map[string]interface{}{
+			"sender_id":          "test_sender_678",
+			"subject":            "Welcome, {{ contact.first_name }}",
+			"compiled_preview":   "<mjml><mj-body><mj-section><mj-column><mj-text>Welcome</mj-text></mj-column></mj-section></mj-body></mjml>",
+			"visual_editor_tree": map[string]interface{}{"id": "root", "type": "mjml"},
+		},
+		"web":               nil,
+		"template_macro_id": nil,
+		"integration_id":    nil,
+		"test_data":         map[string]interface{}{"contact": map[string]interface{}{"first_name": "Jane"}},
+		"settings":          nil,
+		"translations":      map[string]interface{}{},
+		"created_at":        now,
+		"updated_at":        now,
+		"deleted_at":        deletedAt,
 	}
 }
 

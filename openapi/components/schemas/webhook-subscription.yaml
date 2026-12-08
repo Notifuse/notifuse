@@ -236,6 +236,10 @@ WebhookEventType:
     - custom_event.created
     - custom_event.updated
     - custom_event.deleted
+    # Template events
+    - template.created
+    - template.updated
+    - template.deleted
 
 # Request/Response schemas
 

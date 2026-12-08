@@ -25,7 +25,7 @@
 
 services:
   api:
-    image: notifuse/notifuse:${NOTIFUSE_VERSION:-v45.2}
+    image: notifuse/notifuse:${NOTIFUSE_VERSION:-v46.0}
     build:
       context: .
       dockerfile: Dockerfile

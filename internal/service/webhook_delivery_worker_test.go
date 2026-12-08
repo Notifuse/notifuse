@@ -2302,6 +2302,9 @@ func TestBuildTestPayload(t *testing.T) {
 		{"email.bounced", emailKeys},
 		{"custom_event.created", []string{"custom_event"}},
 		{"custom_event.deleted", []string{"custom_event"}},
+		{"template.created", []string{"template"}},
+		{"template.updated", []string{"template"}},
+		{"template.deleted", []string{"template"}},
 	}
 
 	for _, tc := range cases {
@@ -2340,6 +2343,39 @@ func TestBuildTestPayload(t *testing.T) {
 			"deleted_at", "created_at", "updated_at",
 		}
 		assert.ElementsMatch(t, expected, keysOf(event))
+	})
+
+	t.Run("the template object carries every templates column", func(t *testing.T) {
+		template, ok := buildTestPayload("template.created", "Notifuse")["template"].(map[string]interface{})
+		require.True(t, ok)
+
+		// to_jsonb(NEW) in webhook_templates_trigger: one key per column of the
+		// templates table, unset ones present and null.
+		expected := []string{
+			"id", "name", "version", "channel", "email", "web", "category",
+			"template_macro_id", "integration_id", "test_data", "settings", "translations",
+			"created_at", "updated_at", "deleted_at",
+		}
+		assert.ElementsMatch(t, expected, keysOf(template))
+	})
+
+	// Only a deletion sets deleted_at: the trigger reports the row it fired on.
+	t.Run("deleted_at is set on template.deleted only", func(t *testing.T) {
+		for _, eventType := range []string{"template.created", "template.updated"} {
+			template := buildTestPayload(eventType, "Notifuse")["template"].(map[string]interface{})
+			require.Contains(t, template, "deleted_at")
+			assert.Nil(t, template["deleted_at"], eventType)
+		}
+		deleted := buildTestPayload("template.deleted", "Notifuse")["template"].(map[string]interface{})
+		assert.NotNil(t, deleted["deleted_at"])
+	})
+
+	// A new version is what template.updated reports, so its sample is not the first one.
+	t.Run("template.updated reports a later version than template.created", func(t *testing.T) {
+		created := buildTestPayload("template.created", "Notifuse")["template"].(map[string]interface{})
+		updated := buildTestPayload("template.updated", "Notifuse")["template"].(map[string]interface{})
+		assert.Equal(t, 1, created["version"])
+		assert.Greater(t, updated["version"], created["version"])
 	})
 
 	// The trigger derives the event kind from the transition, so the pair is not
