@@ -286,13 +286,13 @@ func seedZapierSampleEvents(t *testing.T, db *sql.DB) {
 		VALUES ($1, $2, '#4F46E5', '{}'::jsonb, 'UTC', 1, 'active', $3::timestamptz, $3::timestamptz)`,
 		zapierSampleSegmentID, zapierSampleSegmentName, zapierSampleInstant)
 
-	exec(`INSERT INTO contact_segments (email, segment_id, version, matched_at, computed_at)
-		VALUES ($1, $2, 1, $3::timestamptz, $3::timestamptz)`,
+	exec(`INSERT INTO contact_segments (contact_id, segment_id, version, matched_at, computed_at)
+		SELECT id, $2, 1, $3::timestamptz, $3::timestamptz FROM contacts WHERE email = $1`,
 		zapierSampleEmail, zapierSampleSegmentID, zapierSampleInstant)
 
 	// Leaving a segment is a DELETE of the membership row, so the payload is built
 	// from OLD and there is no row left behind for any read endpoint to return.
-	exec(`DELETE FROM contact_segments WHERE email = $1 AND segment_id = $2`,
+	exec(`DELETE FROM contact_segments WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND segment_id = $2`,
 		zapierSampleEmail, zapierSampleSegmentID)
 }
 

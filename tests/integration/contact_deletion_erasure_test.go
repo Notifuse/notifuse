@@ -109,13 +109,13 @@ func TestContactDeletionErasure(t *testing.T) {
 			ON CONFLICT (id) DO NOTHING`)
 		require.NoError(t, err)
 		_, err = wsDB.Exec(`
-			INSERT INTO contact_segments (email, segment_id, version, matched_at)
-			VALUES ($1, 'seg-1', 1, NOW())`, email)
+			INSERT INTO contact_segments (contact_id, segment_id, version, matched_at)
+			SELECT id, 'seg-1', 1, NOW() FROM contacts WHERE email = $1`, email)
 		require.NoError(t, err)
 
 		_, err = wsDB.Exec(`
-			INSERT INTO contact_segment_queue (email, queued_at) VALUES ($1, NOW())
-			ON CONFLICT (email) DO NOTHING`, email)
+			INSERT INTO contact_segment_queue (contact_id, queued_at) SELECT id, NOW() FROM contacts WHERE email = $1
+			ON CONFLICT (contact_id) DO NOTHING`, email)
 		require.NoError(t, err)
 
 		_, err = wsDB.Exec(`
@@ -188,9 +188,9 @@ func TestContactDeletionErasure(t *testing.T) {
 			"returned verbatim by inboundWebhookEvents.list"},
 		{"custom_events.email", `SELECT count(*) FROM custom_events WHERE email = $1`,
 			"NOT NULL, so it cannot be anonymised in place — the row has to go"},
-		{"contact_segments.email", `SELECT count(*) FROM contact_segments WHERE email = $1`,
+		{"contact_segments.email", `SELECT count(*) FROM contact_segments WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`,
 			"segments.contacts returns these as a bare list of addresses"},
-		{"contact_segment_queue.email", `SELECT count(*) FROM contact_segment_queue WHERE email = $1`, ""},
+		{"contact_segment_queue.email", `SELECT count(*) FROM contact_segment_queue WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, ""},
 		{"contact_timeline.email", `SELECT count(*) FROM contact_timeline WHERE email = $1`, ""},
 		{"email_queue.contact_email", `SELECT count(*) FROM email_queue WHERE contact_email = $1`,
 			"the only residue that keeps actively MAILING the erased person"},
@@ -313,7 +313,7 @@ func TestContactDeletionErasure(t *testing.T) {
 	t.Run("the segment purge did not resurrect the address", func(t *testing.T) {
 		assert.Zero(t, count(t, `SELECT count(*) FROM contact_timeline WHERE email = $1 AND kind = 'segment.left'`, victim),
 			"the segment purge ran after the timeline purge, so its trigger re-inserted the address")
-		assert.Zero(t, count(t, `SELECT count(*) FROM contact_segment_queue WHERE email = $1`, victim),
+		assert.Zero(t, count(t, `SELECT count(*) FROM contact_segment_queue WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, victim),
 			"the queue purge ran before the cascade that creates the row")
 	})
 }

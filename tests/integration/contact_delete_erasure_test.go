@@ -288,7 +288,7 @@ func TestContactDeleteErasure(t *testing.T) {
 		require.Equal(t, http.StatusOK, resp.StatusCode)
 		_ = resp.Body.Close()
 
-		_, err = db.ExecContext(ctx, `INSERT INTO contact_segments (email, segment_id, version, matched_at) VALUES ($1, $2, 1, NOW())`, email, segment.ID)
+		_, err = db.ExecContext(ctx, `INSERT INTO contact_segments (contact_id, segment_id, version, matched_at) SELECT id, $2, 1, NOW() FROM contacts WHERE email = $1`, email, segment.ID)
 		require.NoError(t, err)
 
 		deleteContact(t, email, false)

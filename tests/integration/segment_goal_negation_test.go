@@ -725,7 +725,7 @@ func TestNegatedSegmentBuildsMembership(t *testing.T) {
 	require.NoError(t, err)
 
 	rows, err := workspaceDB.QueryContext(ctx,
-		`SELECT email FROM contact_segments WHERE segment_id = $1 ORDER BY email`, segmentID)
+		`SELECT c.email FROM contact_segments cs JOIN contacts c ON c.id = cs.contact_id WHERE cs.segment_id = $1 ORDER BY c.email`, segmentID)
 	require.NoError(t, err)
 	defer func() { _ = rows.Close() }()
 

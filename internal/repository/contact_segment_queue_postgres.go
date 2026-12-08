@@ -18,18 +18,18 @@ func NewContactSegmentQueueRepository(workspaceRepo domain.WorkspaceRepository) 
 	}
 }
 
-// RemoveFromQueue removes an email from the queue after processing
-func (r *contactSegmentQueueRepository) RemoveFromQueue(ctx context.Context, workspaceID string, email string) error {
+// RemoveFromQueue removes a contact from the queue, designated by its id or by the email it holds
+func (r *contactSegmentQueueRepository) RemoveFromQueue(ctx context.Context, workspaceID string, contact string) error {
 	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
 		return fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 
-	query := `DELETE FROM contact_segment_queue WHERE email = $1`
+	query := `DELETE FROM contact_segment_queue WHERE contact_id = ` + contactIDOf(contact, "$1")
 
-	_, err = workspaceDB.ExecContext(ctx, query, email)
+	_, err = workspaceDB.ExecContext(ctx, query, contact)
 	if err != nil {
-		return fmt.Errorf("failed to remove email from queue: %w", err)
+		return fmt.Errorf("failed to remove contact from queue: %w", err)
 	}
 
 	return nil

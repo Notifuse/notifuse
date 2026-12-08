@@ -223,7 +223,7 @@ func (tdf *TestDataFactory) CreateBroadcast(workspaceID string, opts ...Broadcas
 func (tdf *TestDataFactory) CreateSegment(workspaceID string) (*domain.Segment, error) {
 	segmentID := fmt.Sprintf("seg%s", uuid.New().String()[:8])
 	now := time.Now().UTC()
-	sql := "SELECT email FROM contacts WHERE 1=1"
+	sql := "SELECT id FROM contacts WHERE 1=1"
 
 	segment := &domain.Segment{
 		ID:    segmentID,

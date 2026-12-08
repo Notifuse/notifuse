@@ -103,3 +103,42 @@ func TestSegmentLastError_JSONRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(nilPath), `"path":[]`)
 }
+
+// The contact a value error names is known by its id, which the computations work with, and by
+// its email, which a person reads.
+func TestSegmentValueError_NamesTheContactByItsID(t *testing.T) {
+	const contactID = "0190a000-0000-7000-8000-0000000000c1"
+
+	t.Run("the id travels with the email to the API and to the segment's record", func(t *testing.T) {
+		valueErr := &SegmentValueError{Column: "custom_json_1", Path: []string{"renewed_at"}, Type: SegmentValueTypeDate,
+			ContactID: contactID, Email: "jane@example.com", Value: "2026-02-30", Cause: "out of range"}
+
+		raw, err := json.Marshal(valueErr)
+		require.NoError(t, err)
+		assert.JSONEq(t, `{"column":"custom_json_1","path":["renewed_at"],"type":"date","contact_id":"`+contactID+`","email":"jane@example.com","value":"2026-02-30"}`, string(raw))
+
+		lastErr := valueErr.LastError(SegmentLastErrorSourceContactQueue)
+		assert.Equal(t, contactID, lastErr.ContactID)
+		assert.Equal(t, "jane@example.com", lastErr.Email)
+
+		stored, err := json.Marshal(lastErr)
+		require.NoError(t, err)
+		var decoded SegmentLastError
+		require.NoError(t, json.Unmarshal(stored, &decoded))
+		assert.Equal(t, *lastErr, decoded)
+	})
+
+	t.Run("a contact whose email could not be read is still a culprit, named by its id", func(t *testing.T) {
+		err := &SegmentValueError{Column: "custom_json_2", Path: []string{"score"}, Type: SegmentValueTypeNumber,
+			ContactID: contactID, Value: "high"}
+		assert.True(t, err.HasCulprit())
+		assert.Equal(t, `custom_json_2.score: contact `+contactID+` holds "high", which is not a valid number`, err.Error())
+	})
+
+	t.Run("a record written before contacts had an id reads back without one", func(t *testing.T) {
+		var decoded SegmentLastError
+		require.NoError(t, json.Unmarshal([]byte(`{"kind":"value_conversion","column":"custom_json_1","path":["renewed_at"],"type":"date","email":"jane@example.com","value":"2026-02-30","cause":"x","source":"contact_queue"}`), &decoded))
+		assert.Equal(t, "", decoded.ContactID)
+		assert.Equal(t, "jane@example.com", decoded.Email)
+	})
+}

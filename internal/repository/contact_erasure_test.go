@@ -124,11 +124,27 @@ func TestSegmentRepositoryDeleteForEmailRemovesEverySegmentMembership(t *testing
 
 	repo := NewSegmentRepository(workspaceRepo)
 
-	mock.ExpectExec(regexp.QuoteMeta(`DELETE FROM contact_segments WHERE email = $1`)).
+	mock.ExpectExec(regexp.QuoteMeta(`DELETE FROM contact_segments WHERE contact_id = (SELECT designated.id FROM contacts designated WHERE designated.email = $1)`)).
 		WithArgs("gone@example.com").
 		WillReturnResult(sqlmock.NewResult(0, 4))
 
 	require.NoError(t, repo.DeleteForEmail(context.Background(), "ws-1", "gone@example.com"))
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+// A contact designated by its id loses its memberships whatever address it holds.
+func TestSegmentRepositoryDeleteForEmailByContactID(t *testing.T) {
+	workspaceRepo, mock, _, cleanup := erasureMocks(t)
+	defer cleanup()
+
+	repo := NewSegmentRepository(workspaceRepo)
+	const contactID = "0190a000-0000-7000-8000-0000000005ea"
+
+	mock.ExpectExec(regexp.QuoteMeta(`DELETE FROM contact_segments WHERE contact_id = $1::uuid`)).
+		WithArgs(contactID).
+		WillReturnResult(sqlmock.NewResult(0, 2))
+
+	require.NoError(t, repo.DeleteForEmail(context.Background(), "ws-1", contactID))
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 

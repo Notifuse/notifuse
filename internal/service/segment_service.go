@@ -599,8 +599,9 @@ func (s *SegmentService) diagnosePreviewError(ctx context.Context, workspaceID s
 	return diagnoseSegmentValue(diagCtx, workspaceDB, tree, cause, nil)
 }
 
-// GetSegmentContacts retrieves contacts that belong to a segment
-func (s *SegmentService) GetSegmentContacts(ctx context.Context, workspaceID, segmentID string, limit, offset int) ([]string, error) {
+// GetSegmentContacts retrieves the members of a segment: each one's id, and its email, read
+// through the contact.
+func (s *SegmentService) GetSegmentContacts(ctx context.Context, workspaceID, segmentID string, limit, offset int) ([]*domain.SegmentMember, error) {
 	ctx, userWorkspace, err := s.authorize(ctx, workspaceID, false)
 	if err != nil {
 		return nil, err
@@ -631,10 +632,11 @@ func (s *SegmentService) GetSegmentContacts(ctx context.Context, workspaceID, se
 	// Query contact_segments table. Order by matched_at (when the contact joined the
 	// segment) — contact_segments has no created_at column, so ordering by it errored.
 	query := `
-		SELECT email
-		FROM contact_segments
-		WHERE segment_id = $1
-		ORDER BY matched_at DESC
+		SELECT cs.contact_id::text, c.email
+		FROM contact_segments cs
+		JOIN contacts c ON c.id = cs.contact_id
+		WHERE cs.segment_id = $1
+		ORDER BY cs.matched_at DESC
 		LIMIT $2 OFFSET $3
 	`
 
@@ -644,20 +646,20 @@ func (s *SegmentService) GetSegmentContacts(ctx context.Context, workspaceID, se
 	}
 	defer func() { _ = rows.Close() }()
 
-	var emails []string
+	var members []*domain.SegmentMember
 	for rows.Next() {
-		var email string
-		if err := rows.Scan(&email); err != nil {
-			return nil, fmt.Errorf("failed to scan email: %w", err)
+		member := &domain.SegmentMember{}
+		if err := rows.Scan(&member.ContactID, &member.Email); err != nil {
+			return nil, fmt.Errorf("failed to scan segment member: %w", err)
 		}
-		emails = append(emails, email)
+		members = append(members, member)
 	}
 
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("error iterating segment contacts: %w", err)
 	}
 
-	return emails, nil
+	return members, nil
 }
 
 // GetSegmentContactDetails retrieves the contacts belonging to a segment as whole

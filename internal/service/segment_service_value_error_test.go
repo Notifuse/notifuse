@@ -37,16 +37,16 @@ func TestSegmentService_PreviewSegmentValueError(t *testing.T) {
 		db, mock := newDiagnosisMock(t)
 		repo.EXPECT().PreviewSegment(ctx, "w1", gomock.Any(), gomock.Any(), 10).Return(0, conversionErr)
 		workspaceRepo.EXPECT().GetConnection(ctx, "w1").Return(db, nil)
-		mock.ExpectQuery(`SELECT email, ` + renewedText + ` FROM contacts WHERE ` + renewedText + ` IS NOT NULL AND NOT pg_input_is_valid(` + renewedText + `, 'timestamptz') AND ` + renewedText + ` = $1 LIMIT 1`).
+		mock.ExpectQuery(`SELECT id::text, email, ` + renewedText + ` FROM contacts WHERE ` + renewedText + ` IS NOT NULL AND NOT pg_input_is_valid(` + renewedText + `, 'timestamptz') AND ` + renewedText + ` = $1 LIMIT 1`).
 			WithArgs("2026-02-30").
-			WillReturnRows(sqlmock.NewRows([]string{"email", "v"}).AddRow("jane@example.com", "2026-02-30"))
+			WillReturnRows(sqlmock.NewRows([]string{"id", "email", "v"}).AddRow(diagContactID, "jane@example.com", "2026-02-30"))
 
 		response, err := svc.PreviewSegment(ctx, "w1", renewedAfterTree(), 10)
 		assert.Nil(t, response)
 		var valueErr *domain.SegmentValueError
 		require.True(t, errors.As(err, &valueErr), "got %v", err)
 		assert.Equal(t, &domain.SegmentValueError{Column: "custom_json_1", Path: []string{"renewed_at"},
-			Type: domain.SegmentValueTypeDate, Email: "jane@example.com", Value: "2026-02-30", Cause: outOfRange.Message}, valueErr)
+			Type: domain.SegmentValueTypeDate, ContactID: diagContactID, Email: "jane@example.com", Value: "2026-02-30", Cause: outOfRange.Message}, valueErr)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
@@ -92,7 +92,7 @@ func segmentWithLastError() *domain.Segment {
 		Status: string(domain.SegmentStatusActive),
 		LastError: &domain.SegmentLastError{
 			Kind: domain.SegmentLastErrorKindValueConversion, Column: "custom_json_1", Path: []string{"renewed_at"},
-			Type: domain.SegmentValueTypeDate, Email: "jane@example.com", Value: "2026-02-30",
+			Type: domain.SegmentValueTypeDate, ContactID: diagContactID, Email: "jane@example.com", Value: "2026-02-30",
 			Cause: outOfRange.Message, Source: domain.SegmentLastErrorSourceBuild,
 		},
 		LastErrorAt: &at,

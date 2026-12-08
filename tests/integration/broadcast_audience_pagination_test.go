@@ -123,7 +123,7 @@ func TestBroadcastAudiencePagination_Integration(t *testing.T) {
 	addToSegment := func(t *testing.T, segmentID string, i int) {
 		t.Helper()
 		_, err := db.ExecContext(ctx,
-			`INSERT INTO contact_segments (email, segment_id, version, matched_at) VALUES ($1, $2, 1, NOW())`,
+			`INSERT INTO contact_segments (contact_id, segment_id, version, matched_at) SELECT id, $2, 1, NOW() FROM contacts WHERE email = $1`,
 			email(i), segmentID)
 		require.NoError(t, err)
 	}

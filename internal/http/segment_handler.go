@@ -314,20 +314,30 @@ func (h *SegmentHandler) handleGetContacts(w http.ResponseWriter, r *http.Reques
 	}
 
 	// expand is opt-in: absent, the response stays the bare email list every
-	// existing caller reads. An unrecognized value is rejected rather than ignored,
-	// so a typo cannot silently hand back the smaller shape.
+	// existing caller reads, beside the ids of the same members. An unrecognized
+	// value is rejected rather than ignored, so a typo cannot silently hand back
+	// the smaller shape.
 	switch expand := r.URL.Query().Get("expand"); expand {
 	case "":
-		emails, err := h.service.GetSegmentContacts(r.Context(), workspaceID, segmentID, limit, offset)
+		members, err := h.service.GetSegmentContacts(r.Context(), workspaceID, segmentID, limit, offset)
 		if err != nil {
 			h.writeGetContactsError(w, err)
 			return
 		}
 
+		// One entry per member in both lists, in the same order: contact_ids[i] holds emails[i].
+		contactIDs := make([]string, 0, len(members))
+		emails := make([]string, 0, len(members))
+		for _, member := range members {
+			contactIDs = append(contactIDs, member.ContactID)
+			emails = append(emails, member.Email)
+		}
+
 		writeJSON(w, http.StatusOK, map[string]interface{}{
-			"emails": emails,
-			"limit":  limit,
-			"offset": offset,
+			"contact_ids": contactIDs,
+			"emails":      emails,
+			"limit":       limit,
+			"offset":      offset,
 		})
 	case "contact":
 		contacts, err := h.service.GetSegmentContactDetails(r.Context(), workspaceID, segmentID, limit, offset)

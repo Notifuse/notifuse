@@ -324,7 +324,7 @@ func TestDemoWebActivityOnTheContactTimeline(t *testing.T) {
 		// it stay stale until something unrelated touches the contact.
 		var queued int
 		require.NoError(t, wsDB.QueryRow(
-			`SELECT count(*) FROM contact_segment_queue WHERE email = ANY($1)`,
+			`SELECT count(*) FROM contact_segment_queue WHERE contact_id IN (SELECT id FROM contacts WHERE email = ANY($1))`,
 			pq.Array([]string{abandoner, buyer})).Scan(&queued))
 		assert.Equal(t, 2, queued, "one row per contact, deduped by the queue's upsert")
 	})

@@ -111,7 +111,7 @@ func TestSegmentValueErrors(t *testing.T) {
 		require.Equal(t, http.StatusUnprocessableEntity, status, "%v", body)
 		assert.Equal(t, map[string]interface{}{
 			"column": "custom_json_1", "path": []interface{}{"renewed_at"}, "type": "date",
-			"email": bad, "value": "2026-02-30",
+			"contact_id": contactIDByEmail(t, db, bad), "email": bad, "value": "2026-02-30",
 		}, body["value_error"])
 		assert.Equal(t, fmt.Sprintf(`custom_json_1.renewed_at: contact %s holds "2026-02-30", which is not a valid date`, bad), body["error"])
 	})
@@ -132,7 +132,7 @@ func TestSegmentValueErrors(t *testing.T) {
 		require.True(t, ok, "the segment carries its last error: %v", segment)
 		assert.Equal(t, map[string]interface{}{
 			"kind": "value_conversion", "column": "custom_json_1", "path": []interface{}{"renewed_at"}, "type": "date",
-			"email": bad, "value": "2026-02-30", "cause": `date/time field value out of range: "2026-02-30"`,
+			"contact_id": contactIDByEmail(t, db, bad), "email": bad, "value": "2026-02-30", "cause": `date/time field value out of range: "2026-02-30"`,
 			"source": "build",
 		}, lastErr)
 		at, ok := segment["last_error_at"].(string)
@@ -169,7 +169,7 @@ func TestSegmentValueErrors(t *testing.T) {
 		segID := insertJSONDateSegment(t, db, "valred"+tag)
 		_, err := segmentRepo.SetSegmentLastError(ctx, ws, segID, 1, &domain.SegmentLastError{
 			Kind: domain.SegmentLastErrorKindValueConversion, Column: "custom_json_1", Path: []string{"renewed_at"},
-			Type: domain.SegmentValueTypeDate, Email: bad, Value: "2026-02-30", Cause: "out of range",
+			Type: domain.SegmentValueTypeDate, ContactID: contactIDByEmail(t, db, bad), Email: bad, Value: "2026-02-30", Cause: "out of range",
 			Source: domain.SegmentLastErrorSourceBuild,
 		})
 		require.NoError(t, err)
@@ -199,6 +199,7 @@ func TestSegmentValueErrors(t *testing.T) {
 			}
 			if lastErr, ok := seg["last_error"].(map[string]interface{}); ok {
 				assert.Empty(t, lastErr["email"], "no segment names a contact to this member")
+				assert.NotContains(t, lastErr, "contact_id", "nor gives its id")
 			}
 		}
 		assert.True(t, found)
@@ -211,7 +212,7 @@ func TestSegmentValueErrors(t *testing.T) {
 	t.Run("the queue keeps the contact's other segments up to date and lets it go", func(t *testing.T) {
 		qtag := tag[:4]
 		jsonSeg := insertJSONDateSegment(t, db, "valq"+qtag)
-		plainSeg := createSegmentWithSQL(t, db, "valp"+qtag, "SELECT email FROM contacts WHERE email LIKE $1",
+		plainSeg := createSegmentWithSQL(t, db, "valp"+qtag, "SELECT id FROM contacts WHERE email LIKE $1",
 			domain.JSONArray{"value-%-" + tag + "@example.com"}, string(domain.SegmentStatusActive))
 		// The bad contact was a member of the date segment before its value went bad: the queue
 		// must neither remove it nor add it.
@@ -235,22 +236,31 @@ func TestSegmentValueErrors(t *testing.T) {
 		require.NotNil(t, lastErr)
 		assert.Equal(t, domain.SegmentLastErrorKindValueConversion, lastErr.Kind)
 		assert.Equal(t, domain.SegmentLastErrorSourceContactQueue, lastErr.Source)
+		assert.Equal(t, contactIDByEmail(t, db, bad), lastErr.ContactID)
 		assert.Equal(t, bad, lastErr.Email)
 		assert.Equal(t, "2026-02-30", lastErr.Value)
 		assert.Nil(t, storedLastError(t, db, plainSeg))
 
-		// Fixing the value clears the error on the contact's next pass, without a rebuild.
-		setRenewedAt(t, db, bad, "2026-03-01")
-		defer setRenewedAt(t, db, bad, "2026-02-30")
+		// The contact changes its email, then its value is fixed: the error names the contact by
+		// its id, so its next pass still clears it, without a rebuild.
+		renamed := fmt.Sprintf("value-renamed-%s@example.com", tag)
+		_, err = db.ExecContext(ctx, `UPDATE contacts SET email = $1 WHERE email = $2`, renamed, bad)
+		require.NoError(t, err)
+		defer func() {
+			_, err := db.ExecContext(ctx, `UPDATE contacts SET email = $1 WHERE email = $2`, bad, renamed)
+			require.NoError(t, err)
+			setRenewedAt(t, db, bad, "2026-02-30")
+		}()
+		setRenewedAt(t, db, renamed, "2026-03-01")
 		_, err = db.ExecContext(ctx, `DELETE FROM contact_segment_queue`)
 		require.NoError(t, err)
-		enqueueAged(t, db, bad)
+		enqueueAged(t, db, renamed)
 		count, err = processor.ProcessQueue(ctx, ws)
 		require.NoError(t, err)
 		assert.Equal(t, 1, count)
 		assert.Nil(t, storedLastError(t, db, jsonSeg), "the error naming the contact is cleared")
-		assert.Equal(t, 1, memberCount(t, db, bad, jsonSeg))
-		assert.Equal(t, 1, memberCount(t, db, bad, plainSeg))
+		assert.Equal(t, 1, memberCount(t, db, renamed, jsonSeg))
+		assert.Equal(t, 1, memberCount(t, db, renamed, plainSeg))
 
 		// Both segments out of the way for the subtests that follow.
 		require.NoError(t, segmentRepo.DeleteSegment(ctx, ws, jsonSeg))
@@ -263,7 +273,8 @@ func TestSegmentValueErrors(t *testing.T) {
 		defer setRenewedAt(t, db, bad, "2026-02-30")
 		segID := insertJSONDateSegment(t, db, "valver"+tag)
 		queueErr := &domain.SegmentLastError{Kind: domain.SegmentLastErrorKindValueConversion, Column: "custom_json_1",
-			Path: []string{"renewed_at"}, Type: domain.SegmentValueTypeDate, Email: bad, Value: "2026-02-30",
+			Path: []string{"renewed_at"}, Type: domain.SegmentValueTypeDate,
+			ContactID: contactIDByEmail(t, db, bad), Email: bad, Value: "2026-02-30",
 			Cause: "out of range", Source: domain.SegmentLastErrorSourceContactQueue}
 
 		written, err := segmentRepo.SetSegmentLastError(ctx, ws, segID, 1, queueErr)
@@ -271,13 +282,14 @@ func TestSegmentValueErrors(t *testing.T) {
 		assert.True(t, written)
 
 		other := *queueErr
+		other.ContactID = contactIDByEmail(t, db, good)
 		other.Email = good
 		written, err = segmentRepo.SetSegmentLastError(ctx, ws, segID, 1, &other)
 		require.NoError(t, err)
 		assert.False(t, written, "the first error recorded stays")
 		assert.Equal(t, bad, storedLastError(t, db, segID).Email)
 
-		cleared, err := segmentRepo.ClearSegmentLastErrorForEmail(ctx, ws, segID, 1, good)
+		cleared, err := segmentRepo.ClearSegmentLastErrorForContact(ctx, ws, segID, 1, contactIDByEmail(t, db, good))
 		require.NoError(t, err)
 		assert.False(t, cleared, "another contact's pass does not clear it")
 

@@ -82,8 +82,8 @@ func seedSegmentAudience(t *testing.T, factory *testutil.TestDataFactory, worksp
 		}
 		for _, segmentID := range c.segments {
 			_, err := db.Exec(`
-				INSERT INTO contact_segments (email, segment_id, version, matched_at)
-				VALUES ($1, $2, 1, NOW())`, c.email, segmentID)
+				INSERT INTO contact_segments (contact_id, segment_id, version, matched_at)
+				SELECT id, $2, 1, NOW() FROM contacts WHERE email = $1`, c.email, segmentID)
 			require.NoError(t, err)
 		}
 	}

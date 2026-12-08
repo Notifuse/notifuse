@@ -2660,7 +2660,6 @@ func TestContactRepository_Count(t *testing.T) {
 }
 
 func TestContactRepository_GetBatchForSegment(t *testing.T) {
-	// Test contactRepository.GetBatchForSegment - this was at 0% coverage
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
@@ -2672,23 +2671,22 @@ func TestContactRepository_GetBatchForSegment(t *testing.T) {
 
 	ctx := context.Background()
 	workspaceID := "workspace123"
+	const query = `SELECT id::text FROM contacts ORDER BY id ASC LIMIT \$1 OFFSET \$2`
 
-	t.Run("Success - Returns emails", func(t *testing.T) {
+	t.Run("Success - Returns the contact ids in id order", func(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectQuery(`SELECT email FROM contacts ORDER BY email ASC LIMIT \$1 OFFSET \$2`).
+		mock.ExpectQuery(query).
 			WithArgs(10, int64(0)).
-			WillReturnRows(sqlmock.NewRows([]string{"email"}).
-				AddRow("test1@example.com").
-				AddRow("test2@example.com"))
+			WillReturnRows(sqlmock.NewRows([]string{"id"}).
+				AddRow(batchContactC).
+				AddRow(batchContactD))
 
-		emails, err := repo.GetBatchForSegment(ctx, workspaceID, 0, 10)
+		ids, err := repo.GetBatchForSegment(ctx, workspaceID, 0, 10)
 		assert.NoError(t, err)
-		assert.Len(t, emails, 2)
-		assert.Equal(t, "test1@example.com", emails[0])
-		assert.Equal(t, "test2@example.com", emails[1])
+		assert.Equal(t, []string{batchContactC, batchContactD}, ids)
 		assert.NoError(t, mock.ExpectationsWereMet())
 	})
 
@@ -2697,13 +2695,13 @@ func TestContactRepository_GetBatchForSegment(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectQuery(`SELECT email FROM contacts ORDER BY email ASC LIMIT \$1 OFFSET \$2`).
+		mock.ExpectQuery(query).
 			WithArgs(10, int64(100)).
-			WillReturnRows(sqlmock.NewRows([]string{"email"}))
+			WillReturnRows(sqlmock.NewRows([]string{"id"}))
 
-		emails, err := repo.GetBatchForSegment(ctx, workspaceID, 100, 10)
+		ids, err := repo.GetBatchForSegment(ctx, workspaceID, 100, 10)
 		assert.NoError(t, err)
-		assert.Empty(t, emails)
+		assert.Empty(t, ids)
 		assert.NoError(t, mock.ExpectationsWereMet())
 	})
 
@@ -2712,9 +2710,9 @@ func TestContactRepository_GetBatchForSegment(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(nil, errors.New("connection error"))
 
-		emails, err := repo.GetBatchForSegment(ctx, workspaceID, 0, 10)
+		ids, err := repo.GetBatchForSegment(ctx, workspaceID, 0, 10)
 		assert.Error(t, err)
-		assert.Nil(t, emails)
+		assert.Nil(t, ids)
 		assert.Contains(t, err.Error(), "failed to get workspace connection")
 	})
 
@@ -2723,16 +2721,23 @@ func TestContactRepository_GetBatchForSegment(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectQuery(`SELECT email FROM contacts ORDER BY email ASC LIMIT \$1 OFFSET \$2`).
+		mock.ExpectQuery(query).
 			WithArgs(10, int64(0)).
 			WillReturnError(errors.New("query error"))
 
-		emails, err := repo.GetBatchForSegment(ctx, workspaceID, 0, 10)
+		ids, err := repo.GetBatchForSegment(ctx, workspaceID, 0, 10)
 		assert.Error(t, err)
-		assert.Nil(t, emails)
-		assert.Contains(t, err.Error(), "failed to query emails")
+		assert.Nil(t, ids)
+		assert.Contains(t, err.Error(), "failed to query contact ids")
 	})
 }
+
+// The contacts the segment batch tests page through, by id, in id order.
+const (
+	batchContactB = "0190a000-0000-7000-8000-00000000ba0b"
+	batchContactC = "0190a000-0000-7000-8000-00000000ba0c"
+	batchContactD = "0190a000-0000-7000-8000-00000000ba0d"
+)
 
 func TestContactRepository_GetBatchForSegmentAfter(t *testing.T) {
 	ctrl := gomock.NewController(t)
@@ -2746,66 +2751,68 @@ func TestContactRepository_GetBatchForSegmentAfter(t *testing.T) {
 
 	ctx := context.Background()
 	workspaceID := "workspace123"
-	const query = `SELECT email FROM contacts WHERE email > \$1 ORDER BY email ASC LIMIT \$2`
+	const query = `SELECT id::text FROM contacts WHERE id > \$1::uuid ORDER BY id ASC LIMIT \$2`
+	// An empty cursor has no uuid to compare with: the first page is read without one.
+	const firstPage = `SELECT id::text FROM contacts ORDER BY id ASC LIMIT \$1$`
 
-	t.Run("Success - Returns the emails after the cursor", func(t *testing.T) {
+	t.Run("Success - Returns the contacts after the cursor", func(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
 
 		mock.ExpectQuery(query).
-			WithArgs("b@example.com", 10).
-			WillReturnRows(sqlmock.NewRows([]string{"email"}).
-				AddRow("c@example.com").
-				AddRow("d@example.com"))
+			WithArgs(batchContactB, 10).
+			WillReturnRows(sqlmock.NewRows([]string{"id"}).
+				AddRow(batchContactC).
+				AddRow(batchContactD))
 
-		emails, err := repo.GetBatchForSegmentAfter(ctx, workspaceID, "b@example.com", 10)
+		ids, err := repo.GetBatchForSegmentAfter(ctx, workspaceID, batchContactB, 10)
 		assert.NoError(t, err)
-		assert.Equal(t, []string{"c@example.com", "d@example.com"}, emails)
+		assert.Equal(t, []string{batchContactC, batchContactD}, ids)
 		assert.NoError(t, mock.ExpectationsWereMet())
 	})
 
-	t.Run("Success - Empty cursor starts from the first email", func(t *testing.T) {
+	t.Run("Success - Empty cursor starts from the first contact", func(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
 
-		mock.ExpectQuery(query).
-			WithArgs("", 10).
-			WillReturnRows(sqlmock.NewRows([]string{"email"}))
+		mock.ExpectQuery(firstPage).
+			WithArgs(10).
+			WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(batchContactB))
 
-		emails, err := repo.GetBatchForSegmentAfter(ctx, workspaceID, "", 10)
+		ids, err := repo.GetBatchForSegmentAfter(ctx, workspaceID, "", 10)
 		assert.NoError(t, err)
-		assert.Empty(t, emails)
+		assert.Equal(t, []string{batchContactB}, ids)
 		assert.NoError(t, mock.ExpectationsWereMet())
 	})
 
 	t.Run("Error - Connection error", func(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(nil, errors.New("connection error"))
 
-		emails, err := repo.GetBatchForSegmentAfter(ctx, workspaceID, "", 10)
+		ids, err := repo.GetBatchForSegmentAfter(ctx, workspaceID, "", 10)
 		assert.Error(t, err)
-		assert.Nil(t, emails)
+		assert.Nil(t, ids)
 		assert.Contains(t, err.Error(), "failed to get workspace connection")
 	})
 
 	t.Run("Error - Query error", func(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
 
-		mock.ExpectQuery(query).WithArgs("", 10).WillReturnError(errors.New("query error"))
+		mock.ExpectQuery(firstPage).WithArgs(10).WillReturnError(errors.New("query error"))
 
-		emails, err := repo.GetBatchForSegmentAfter(ctx, workspaceID, "", 10)
+		ids, err := repo.GetBatchForSegmentAfter(ctx, workspaceID, "", 10)
 		assert.Error(t, err)
-		assert.Nil(t, emails)
-		assert.Contains(t, err.Error(), "failed to query emails")
+		assert.Nil(t, ids)
+		assert.Contains(t, err.Error(), "failed to query contact ids")
 	})
 
 	t.Run("Error - Scan error", func(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
 
 		mock.ExpectQuery(query).
-			WithArgs("", 10).
-			WillReturnRows(sqlmock.NewRows([]string{"email"}).AddRow(nil))
+			WithArgs(batchContactB, 10).
+			WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(nil))
 
-		emails, err := repo.GetBatchForSegmentAfter(ctx, workspaceID, "", 10)
+		ids, err := repo.GetBatchForSegmentAfter(ctx, workspaceID, batchContactB, 10)
 		assert.Error(t, err)
-		assert.Nil(t, emails)
+		assert.Nil(t, ids)
 	})
 }
 

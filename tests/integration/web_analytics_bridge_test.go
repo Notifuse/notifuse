@@ -112,7 +112,7 @@ func TestWebAnalyticsBridgeExactlyOnce(t *testing.T) {
 			`SELECT count(*) FROM contact_timeline WHERE email = $1 AND kind = $2`,
 			email, "custom_event."+eventName).Scan(&timeline))
 		require.NoError(t, wsDB.QueryRow(
-			`SELECT count(*) FROM contact_segment_queue WHERE email = $1`, email).Scan(&queue))
+			`SELECT count(*) FROM contact_segment_queue WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email).Scan(&queue))
 		return
 	}
 

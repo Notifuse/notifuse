@@ -226,7 +226,7 @@ func TestWebhookAPIParity(t *testing.T) {
 	t.Run("Segment Triggers Match segments.contacts", func(t *testing.T) {
 		exec(`INSERT INTO segments (id, name, color, tree, timezone, version, status)
 			VALUES ($1, $2, '#4F46E5', '{}'::jsonb, 'UTC', 1, 'active')`, segmentID, segmentName)
-		exec(`INSERT INTO contact_segments (email, segment_id, version, matched_at) VALUES ($1, $2, 1, NOW())`,
+		exec(`INSERT INTO contact_segments (contact_id, segment_id, version, matched_at) SELECT id, $2, 1, NOW() FROM contacts WHERE email = $1`,
 			email, segmentID)
 
 		joined := deliveryFor("segment.joined")
@@ -257,7 +257,7 @@ func TestWebhookAPIParity(t *testing.T) {
 			canonicalContactFromAPI(t, contact),
 			"the contact nested in segments.contacts is shaped differently from the one contacts.list returns")
 
-		exec(`DELETE FROM contact_segments WHERE email = $1 AND segment_id = $2`, email, segmentID)
+		exec(`DELETE FROM contact_segments WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND segment_id = $2`, email, segmentID)
 
 		left := deliveryFor("segment.left")
 		require.Equal(t, email, left["email"])

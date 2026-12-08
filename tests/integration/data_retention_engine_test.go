@@ -130,7 +130,7 @@ func TestDataRetentionEngine(t *testing.T) {
 	_, err = db.ExecContext(bg, `INSERT INTO segments (id, name, color, tree, timezone, version, status, generated_sql, generated_args)
 		VALUES ('seg-retention', 'All', 'blue', '{}'::jsonb, 'UTC', 1, 'active', 'SELECT 1', '[]'::jsonb)`)
 	require.NoError(t, err)
-	_, err = db.ExecContext(bg, `INSERT INTO contact_segments (email, segment_id, version, matched_at) VALUES ($1, 'seg-retention', 1, NOW())`, unsubscribed)
+	_, err = db.ExecContext(bg, `INSERT INTO contact_segments (contact_id, segment_id, version, matched_at) SELECT id, 'seg-retention', 1, NOW() FROM contacts WHERE email = $1`, unsubscribed)
 	require.NoError(t, err)
 	_, err = db.ExecContext(bg, `INSERT INTO webhook_subscriptions (id, name, url, secret, settings, enabled)
 		VALUES ('sub-retention', 'crm', 'https://crm.example.com/hook', 'whsec_x', $1::jsonb, true)`,

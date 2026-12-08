@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DATA-DOG/go-sqlmock"
+
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/domain/mocks"
 	pkgmocks "github.com/Notifuse/notifuse/pkg/mocks"
@@ -1056,6 +1058,39 @@ func TestSegmentService_GetSegmentContacts(t *testing.T) {
 		assert.Error(t, err)
 		assert.Nil(t, emails)
 	})
+}
+
+// The members of a segment are read through the contact: each one comes with its id and with the
+// email it holds now.
+func TestSegmentService_GetSegmentContactsReadsMembersThroughTheContact(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockWorkspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	service := NewSegmentService(mocks.NewMockSegmentRepository(ctrl), mockWorkspaceRepo, mocks.NewMockTaskService(ctrl),
+		newPermissiveAuthService(ctrl), pkgmocks.NewMockLogger(ctrl))
+	ctx := context.Background()
+
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	mockWorkspaceRepo.EXPECT().GetConnection(ctx, "workspace123").Return(db, nil)
+
+	const first = "0190a000-0000-7000-8000-000000000001"
+	const second = "0190a000-0000-7000-8000-000000000002"
+	mock.ExpectQuery(`SELECT cs\.contact_id::text, c\.email\s+FROM contact_segments cs\s+JOIN contacts c ON c\.id = cs\.contact_id\s+WHERE cs\.segment_id = \$1\s+ORDER BY cs\.matched_at DESC\s+LIMIT \$2 OFFSET \$3`).
+		WithArgs("segment1", 50, 10).
+		WillReturnRows(sqlmock.NewRows([]string{"contact_id", "email"}).
+			AddRow(first, "jane@example.com").
+			AddRow(second, "joe@example.com"))
+
+	members, err := service.GetSegmentContacts(ctx, "workspace123", "segment1", 50, 10)
+	require.NoError(t, err)
+	assert.Equal(t, []*domain.SegmentMember{
+		{ContactID: first, Email: "jane@example.com"},
+		{ContactID: second, Email: "joe@example.com"},
+	}, members)
+	require.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestSegmentService_GetSegmentContactDetails(t *testing.T) {

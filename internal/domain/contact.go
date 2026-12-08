@@ -921,13 +921,14 @@ type ContactRepository interface {
 	// Count returns the total number of contacts in a workspace
 	Count(ctx context.Context, workspaceID string) (int, error)
 
-	// GetBatchForSegment retrieves a batch of email addresses for segment processing
+	// GetBatchForSegment retrieves a batch of contact ids for segment processing, in id order
 	GetBatchForSegment(ctx context.Context, workspaceID string, offset int64, limit int) ([]string, error)
 
-	// GetBatchForSegmentAfter retrieves up to limit email addresses greater than afterEmail, in
-	// email order. Paging by the last email seen, rather than by offset, keeps a contact deleted
-	// or created mid-scan from shifting the window and making the scan skip another contact.
-	GetBatchForSegmentAfter(ctx context.Context, workspaceID string, afterEmail string, limit int) ([]string, error)
+	// GetBatchForSegmentAfter retrieves up to limit contact ids greater than afterContactID, in
+	// id order; an empty afterContactID starts from the first contact. Paging by the last id
+	// seen, rather than by offset, keeps a contact deleted or created mid-scan from shifting the
+	// window and making the scan skip another contact, and an id never changes.
+	GetBatchForSegmentAfter(ctx context.Context, workspaceID string, afterContactID string, limit int) ([]string, error)
 
 	// MarkEmailsAsBounced flips contact_lists.status to 'bounced' on every row
 	// of the contact that holds each given email when it runs, except where the

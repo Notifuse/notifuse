@@ -169,14 +169,14 @@ func TestTimelineLinkClicked(t *testing.T) {
 
 		// The contact's segments are recomputed for the second link too: before, nothing
 		// queued them, since clicked_at was already set.
-		_, err := workspaceDB.ExecContext(ctx, `DELETE FROM contact_segment_queue WHERE email = $1`, email)
+		_, err := workspaceDB.ExecContext(ctx, `DELETE FROM contact_segment_queue WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email)
 		require.NoError(t, err)
 		click(t, msg.ID, urlB, true)
 		assert.Equal(t, []string{urlB, urlA}, urls(linkEntries(t, msg.ID)), "ordered by URL")
 		assert.Equal(t, 1, countKind(t, msg.ID, "email.clicked"), "email.clicked stays one per email")
 		var queued int
 		require.NoError(t, workspaceDB.QueryRowContext(ctx,
-			`SELECT count(*) FROM contact_segment_queue WHERE email = $1`, email).Scan(&queued))
+			`SELECT count(*) FROM contact_segment_queue WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email).Scan(&queued))
 		assert.Equal(t, 1, queued, "the second link queues the contact for segment recomputation")
 
 		// And the existing "Click email" condition with a link filter matches it.

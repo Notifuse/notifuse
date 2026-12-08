@@ -259,17 +259,17 @@ func TestGapGetBatchForSegmentRowErrors(t *testing.T) {
 	t.Run("scan error is wrapped with exact args pinned", func(t *testing.T) {
 		repo, mock, cleanup := newRepo(t)
 		defer cleanup()
-		mock.ExpectQuery(`SELECT email FROM contacts ORDER BY email ASC LIMIT \$1 OFFSET \$2`).WithArgs(5, int64(10)).
-			WillReturnRows(sqlmock.NewRows([]string{"email", "extra"}).AddRow("a@example.com", "unexpected"))
+		mock.ExpectQuery(`SELECT id::text FROM contacts ORDER BY id ASC LIMIT \$1 OFFSET \$2`).WithArgs(5, int64(10)).
+			WillReturnRows(sqlmock.NewRows([]string{"id", "extra"}).AddRow("0190a000-0000-7000-8000-00000000000a", "unexpected"))
 		_, err := repo.GetBatchForSegment(context.Background(), "ws-1", 10, 5)
-		require.ErrorContains(t, err, "failed to scan email:")
+		require.ErrorContains(t, err, "failed to scan contact id:")
 	})
 	t.Run("iteration error after a good row is wrapped", func(t *testing.T) {
 		repo, mock, cleanup := newRepo(t)
 		defer cleanup()
 		sentinel := errors.New("cursor lost")
-		mock.ExpectQuery(`SELECT email`).WithArgs(5, int64(0)).
-			WillReturnRows(sqlmock.NewRows([]string{"email"}).AddRow("a@example.com").RowError(0, sentinel))
+		mock.ExpectQuery(`SELECT id::text`).WithArgs(5, int64(0)).
+			WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("0190a000-0000-7000-8000-00000000000a").RowError(0, sentinel))
 		_, err := repo.GetBatchForSegment(context.Background(), "ws-1", 0, 5)
 		require.ErrorContains(t, err, "error iterating rows:")
 		assert.ErrorIs(t, err, sentinel)

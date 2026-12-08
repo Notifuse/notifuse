@@ -1185,8 +1185,8 @@ func (r *contactRepository) Count(ctx context.Context, workspaceID string) (int,
 	return count, nil
 }
 
-// GetBatchForSegment retrieves a batch of email addresses for segment processing
-// Optimized to only fetch emails instead of full contact objects
+// GetBatchForSegment retrieves a batch of contact ids for segment processing, in id order.
+// Only the ids are fetched, not the full contacts.
 func (r *contactRepository) GetBatchForSegment(ctx context.Context, workspaceID string, offset int64, limit int) ([]string, error) {
 	db, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
@@ -1194,70 +1194,63 @@ func (r *contactRepository) GetBatchForSegment(ctx context.Context, workspaceID 
 	}
 
 	query := `
-		SELECT email 
-		FROM contacts 
-		ORDER BY email ASC 
+		SELECT id::text
+		FROM contacts
+		ORDER BY id ASC
 		LIMIT $1 OFFSET $2
 	`
 
-	rows, err := db.QueryContext(ctx, query, limit, offset)
-	if err != nil {
-		return nil, fmt.Errorf("failed to query emails: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	emails := make([]string, 0, limit)
-	for rows.Next() {
-		var email string
-		if err := rows.Scan(&email); err != nil {
-			return nil, fmt.Errorf("failed to scan email: %w", err)
-		}
-		emails = append(emails, email)
-	}
-
-	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("error iterating rows: %w", err)
-	}
-
-	return emails, nil
+	return scanContactIDs(db.QueryContext(ctx, query, limit, offset))
 }
 
-// GetBatchForSegmentAfter retrieves up to limit email addresses greater than afterEmail, in email
-// order. A scan paged this way is not shifted by contacts deleted or created behind its cursor.
-func (r *contactRepository) GetBatchForSegmentAfter(ctx context.Context, workspaceID string, afterEmail string, limit int) ([]string, error) {
+// GetBatchForSegmentAfter retrieves up to limit contact ids greater than afterContactID, in id
+// order; an empty afterContactID starts from the first contact. A scan paged this way is not
+// shifted by contacts deleted or created behind its cursor, nor by a contact whose email changes.
+func (r *contactRepository) GetBatchForSegmentAfter(ctx context.Context, workspaceID string, afterContactID string, limit int) ([]string, error) {
 	db, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 
-	query := `
-		SELECT email
+	if afterContactID == "" {
+		return scanContactIDs(db.QueryContext(ctx, `
+		SELECT id::text
 		FROM contacts
-		WHERE email > $1
-		ORDER BY email ASC
-		LIMIT $2
-	`
+		ORDER BY id ASC
+		LIMIT $1
+	`, limit))
+	}
 
-	rows, err := db.QueryContext(ctx, query, afterEmail, limit)
+	return scanContactIDs(db.QueryContext(ctx, `
+		SELECT id::text
+		FROM contacts
+		WHERE id > $1::uuid
+		ORDER BY id ASC
+		LIMIT $2
+	`, afterContactID, limit))
+}
+
+// scanContactIDs reads the single id column of a query's rows.
+func scanContactIDs(rows *sql.Rows, err error) ([]string, error) {
 	if err != nil {
-		return nil, fmt.Errorf("failed to query emails: %w", err)
+		return nil, fmt.Errorf("failed to query contact ids: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	emails := make([]string, 0, limit)
+	ids := make([]string, 0)
 	for rows.Next() {
-		var email string
-		if err := rows.Scan(&email); err != nil {
-			return nil, fmt.Errorf("failed to scan email: %w", err)
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("failed to scan contact id: %w", err)
 		}
-		emails = append(emails, email)
+		ids = append(ids, id)
 	}
 
 	if err = rows.Err(); err != nil {
 		return nil, fmt.Errorf("error iterating rows: %w", err)
 	}
 
-	return emails, nil
+	return ids, nil
 }
 
 // MarkEmailsAsBounced flips contact_lists.status='bounced' on every row of the

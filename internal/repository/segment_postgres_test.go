@@ -21,6 +21,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// segmentTestContactID is the contact the membership tests write, by id.
+const segmentTestContactID = "0190a000-0000-7000-8000-0000000005e9"
+
 // Test helper: creates a simple valid tree for testing
 func validTestTree() *domain.TreeNode {
 	return &domain.TreeNode{
@@ -222,7 +225,7 @@ func TestSegmentRepository_GetSegmentByID(t *testing.T) {
 		SELECT 
 			s.id, s.name, s.color, s.tree, s.timezone, s.version, s.status,
 			s.generated_sql, s.generated_args, s.recompute_after, s.db_created_at, s.db_updated_at,
-			COALESCE(COUNT(cs.email), 0) as users_count,
+			COALESCE(COUNT(cs.contact_id), 0) as users_count,
 			s.last_error, s.last_error_at
 		FROM segments s
 		LEFT JOIN contact_segments cs ON s.id = cs.segment_id AND s.version = cs.version
@@ -246,7 +249,7 @@ func TestSegmentRepository_GetSegmentByID(t *testing.T) {
 		SELECT 
 			s.id, s.name, s.color, s.tree, s.timezone, s.version, s.status,
 			s.generated_sql, s.generated_args, s.recompute_after, s.db_created_at, s.db_updated_at,
-			COALESCE(COUNT(cs.email), 0) as users_count,
+			COALESCE(COUNT(cs.contact_id), 0) as users_count,
 			s.last_error, s.last_error_at
 		FROM segments s
 		LEFT JOIN contact_segments cs ON s.id = cs.segment_id AND s.version = cs.version
@@ -264,7 +267,7 @@ func TestSegmentRepository_GetSegmentByID(t *testing.T) {
 		SELECT 
 			s.id, s.name, s.color, s.tree, s.timezone, s.version, s.status,
 			s.generated_sql, s.generated_args, s.recompute_after, s.db_created_at, s.db_updated_at,
-			COALESCE(COUNT(cs.email), 0) as users_count,
+			COALESCE(COUNT(cs.contact_id), 0) as users_count,
 			s.last_error, s.last_error_at
 		FROM segments s
 	`)).WillReturnError(errors.New("database error"))
@@ -333,7 +336,7 @@ func TestSegmentRepository_GetSegments(t *testing.T) {
 		SELECT 
 			s.id, s.name, s.color, s.tree, s.timezone, s.version, s.status,
 			s.generated_sql, s.generated_args, s.recompute_after, s.db_created_at, s.db_updated_at,
-			COALESCE(COUNT(cs.email), 0) as users_count,
+			COALESCE(COUNT(cs.contact_id), 0) as users_count,
 			s.last_error, s.last_error_at
 		FROM segments s
 		LEFT JOIN contact_segments cs ON s.id = cs.segment_id AND s.version = cs.version
@@ -576,19 +579,30 @@ func TestSegmentRepository_AddContactToSegment(t *testing.T) {
 
 	t.Run("successful addition", func(t *testing.T) {
 		sqlMock.ExpectExec(regexp.QuoteMeta(`
-		INSERT INTO contact_segments (email, segment_id, version, matched_at, computed_at)
-		VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (email, segment_id)
+		INSERT INTO contact_segments (contact_id, segment_id, version, matched_at, computed_at)
+		SELECT c.id, $2, $3, $4, $5 FROM contacts c WHERE c.id = $1::uuid
+		ON CONFLICT (contact_id, segment_id)
 		DO UPDATE SET version = GREATEST(contact_segments.version, EXCLUDED.version), computed_at = $5
 	`)).WithArgs(
-			"test@example.com",
+			segmentTestContactID,
 			"seg123",
 			int64(1),
 			sqlmock.AnyArg(), // matched_at
 			sqlmock.AnyArg(), // computed_at
 		).WillReturnResult(sqlmock.NewResult(1, 1))
 
-		err := repo.AddContactToSegment(context.Background(), "workspace123", "test@example.com", "seg123", 1)
+		err := repo.AddContactToSegment(context.Background(), "workspace123", segmentTestContactID, "seg123", 1)
+		require.NoError(t, err)
+	})
+
+	// The row is written from the contact itself, so a contact deleted since it was read
+	// writes nothing instead of failing on the foreign key.
+	t.Run("a contact that no longer exists writes nothing", func(t *testing.T) {
+		sqlMock.ExpectExec(regexp.QuoteMeta(`SELECT c.id, $2, $3, $4, $5 FROM contacts c WHERE c.id = $1::uuid`)).
+			WithArgs(segmentTestContactID, "seg123", int64(1), sqlmock.AnyArg(), sqlmock.AnyArg()).
+			WillReturnResult(sqlmock.NewResult(0, 0))
+
+		err := repo.AddContactToSegment(context.Background(), "workspace123", segmentTestContactID, "seg123", 1)
 		require.NoError(t, err)
 	})
 
@@ -597,7 +611,7 @@ func TestSegmentRepository_AddContactToSegment(t *testing.T) {
 		INSERT INTO contact_segments
 	`)).WillReturnError(errors.New("database error"))
 
-		err := repo.AddContactToSegment(context.Background(), "workspace123", "test@example.com", "seg123", 1)
+		err := repo.AddContactToSegment(context.Background(), "workspace123", segmentTestContactID, "seg123", 1)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to add contact to segment")
 	})
@@ -617,11 +631,11 @@ func TestSegmentRepository_RemoveContactFromSegment(t *testing.T) {
 		AnyTimes()
 
 	t.Run("successful removal", func(t *testing.T) {
-		sqlMock.ExpectExec(regexp.QuoteMeta(`DELETE FROM contact_segments WHERE email = $1 AND segment_id = $2`)).
-			WithArgs("test@example.com", "seg123").
+		sqlMock.ExpectExec(regexp.QuoteMeta(`DELETE FROM contact_segments WHERE contact_id = $1::uuid AND segment_id = $2`)).
+			WithArgs(segmentTestContactID, "seg123").
 			WillReturnResult(sqlmock.NewResult(0, 1))
 
-		err := repo.RemoveContactFromSegment(context.Background(), "workspace123", "test@example.com", "seg123")
+		err := repo.RemoveContactFromSegment(context.Background(), "workspace123", segmentTestContactID, "seg123")
 		require.NoError(t, err)
 	})
 
@@ -629,7 +643,7 @@ func TestSegmentRepository_RemoveContactFromSegment(t *testing.T) {
 		sqlMock.ExpectExec(regexp.QuoteMeta(`DELETE FROM contact_segments`)).
 			WillReturnError(errors.New("database error"))
 
-		err := repo.RemoveContactFromSegment(context.Background(), "workspace123", "test@example.com", "seg123")
+		err := repo.RemoveContactFromSegment(context.Background(), "workspace123", segmentTestContactID, "seg123")
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to remove contact from segment")
 	})
@@ -712,7 +726,7 @@ func TestSegmentRepository_GetContactSegments(t *testing.T) {
 			s.last_error, s.last_error_at
 		FROM segments s
 		INNER JOIN contact_segments cs ON s.id = cs.segment_id AND s.version = cs.version
-		WHERE cs.email = $1 AND s.status = 'active'
+		WHERE cs.contact_id = (SELECT designated.id FROM contacts designated WHERE designated.email = $1) AND s.status = 'active'
 		ORDER BY s.name ASC
 	`)).WithArgs("test@example.com").WillReturnRows(rows)
 
@@ -723,6 +737,20 @@ func TestSegmentRepository_GetContactSegments(t *testing.T) {
 		assert.Equal(t, testSegment.Name, segments[0].Name)
 		assert.Nil(t, segments[0].LastError, "a contact's segments carry no last error")
 		assert.Nil(t, segments[0].LastErrorAt)
+	})
+
+	t.Run("a contact designated by its id", func(t *testing.T) {
+		rows := sqlmock.NewRows([]string{
+			"id", "name", "color", "tree", "timezone", "version", "status",
+			"generated_sql", "generated_args", "recompute_after", "db_created_at", "db_updated_at", "users_count", "last_error", "last_error_at",
+		})
+
+		sqlMock.ExpectQuery(regexp.QuoteMeta(`WHERE cs.contact_id = $1::uuid AND s.status = 'active'`)).
+			WithArgs(segmentTestContactID).WillReturnRows(rows)
+
+		segments, err := repo.GetContactSegments(context.Background(), "workspace123", segmentTestContactID)
+		require.NoError(t, err)
+		assert.Len(t, segments, 0)
 	})
 
 	t.Run("no segments found", func(t *testing.T) {
@@ -739,7 +767,7 @@ func TestSegmentRepository_GetContactSegments(t *testing.T) {
 			s.last_error, s.last_error_at
 		FROM segments s
 		INNER JOIN contact_segments cs ON s.id = cs.segment_id AND s.version = cs.version
-		WHERE cs.email = $1 AND s.status = 'active'
+		WHERE cs.contact_id = (SELECT designated.id FROM contacts designated WHERE designated.email = $1) AND s.status = 'active'
 		ORDER BY s.name ASC
 	`)).WillReturnRows(rows)
 
@@ -1177,7 +1205,7 @@ func TestSegmentRepository_GetSegmentContactDetails(t *testing.T) {
 		// The ORDER BY is what makes this endpoint answer "who joined lately", and
 		// the email tiebreaker is what keeps a limit/offset walk stable across pages
 		// when a segment build stamps many rows with the same matched_at.
-		sqlMock.ExpectQuery(regexp.QuoteMeta(`ORDER BY cs.matched_at DESC, cs.email ASC`)).
+		sqlMock.ExpectQuery(regexp.QuoteMeta(`ORDER BY cs.matched_at DESC, c.email ASC, c.id ASC`)).
 			WithArgs("seg123", 50, 0).
 			WillReturnRows(rows)
 
@@ -1207,7 +1235,7 @@ func TestSegmentRepository_GetSegmentContactDetails(t *testing.T) {
 		segmentContactDetailRow(rows, "joined@example.com", now, now)
 
 		sqlMock.ExpectQuery(regexp.QuoteMeta(`FROM contact_segments cs
-		JOIN contacts c ON c.email = cs.email
+		JOIN contacts c ON c.id = cs.contact_id
 		WHERE cs.segment_id = $1`)).
 			WithArgs("seg123", 50, 0).
 			WillReturnRows(rows)
@@ -1662,10 +1690,10 @@ const clearSegmentLastErrorSQL = `
 		UPDATE segments
 		SET last_error = NULL, last_error_at = NULL
 		WHERE id = $1 AND version = $2
-			AND last_error->>'source' = 'contact_queue' AND last_error->>'email' = $3
+			AND last_error->>'source' = 'contact_queue' AND last_error->>'contact_id' = $3
 	`
 
-func TestSegmentRepository_ClearSegmentLastErrorForEmail(t *testing.T) {
+func TestSegmentRepository_ClearSegmentLastErrorForContact(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		affected int64
@@ -1679,10 +1707,10 @@ func TestSegmentRepository_ClearSegmentLastErrorForEmail(t *testing.T) {
 			mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), "workspace123").Return(db, nil)
 
 			sqlMock.ExpectExec("^"+regexp.QuoteMeta(strings.TrimSpace(clearSegmentLastErrorSQL))+"$").
-				WithArgs("seg1", int64(2), "jane@example.com").
+				WithArgs("seg1", int64(2), segmentTestContactID).
 				WillReturnResult(sqlmock.NewResult(0, tc.affected))
 
-			cleared, err := repo.ClearSegmentLastErrorForEmail(context.Background(), "workspace123", "seg1", 2, "jane@example.com")
+			cleared, err := repo.ClearSegmentLastErrorForContact(context.Background(), "workspace123", "seg1", 2, segmentTestContactID)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, cleared)
 			require.NoError(t, sqlMock.ExpectationsWereMet())
@@ -1696,7 +1724,7 @@ func TestSegmentRepository_ClearSegmentLastErrorForEmail(t *testing.T) {
 		defer func() { _ = db.Close() }()
 		mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), "workspace123").Return(db, nil)
 		sqlMock.ExpectExec("UPDATE segments").WillReturnError(errors.New("boom"))
-		_, err = repo.ClearSegmentLastErrorForEmail(context.Background(), "workspace123", "seg1", 2, "jane@example.com")
+		_, err = repo.ClearSegmentLastErrorForContact(context.Background(), "workspace123", "seg1", 2, segmentTestContactID)
 		require.Error(t, err)
 	})
 }

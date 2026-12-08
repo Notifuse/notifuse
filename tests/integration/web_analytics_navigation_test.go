@@ -459,14 +459,14 @@ func TestWebAnalyticsNavigationTimeline(t *testing.T) {
 
 		drain := func(t *testing.T) {
 			t.Helper()
-			_, err := wsDB.Exec(`DELETE FROM contact_segment_queue WHERE email = $1`, email)
+			_, err := wsDB.Exec(`DELETE FROM contact_segment_queue WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email)
 			require.NoError(t, err)
 		}
 		queued := func(t *testing.T) int {
 			t.Helper()
 			var n int
 			require.NoError(t, wsDB.QueryRow(
-				`SELECT count(*) FROM contact_segment_queue WHERE email = $1`, email).Scan(&n))
+				`SELECT count(*) FROM contact_segment_queue WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email).Scan(&n))
 			return n
 		}
 
@@ -564,7 +564,7 @@ func TestWebAnalyticsNavigationTimeline(t *testing.T) {
 		// One queue row, not one per chunk: the queue upserts on email.
 		var queued int
 		require.NoError(t, wsDB.QueryRow(
-			`SELECT count(*) FROM contact_segment_queue WHERE email = $1`, email).Scan(&queued))
+			`SELECT count(*) FROM contact_segment_queue WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email).Scan(&queued))
 		assert.Equal(t, 1, queued)
 
 		// And re-running the whole thing changes nothing.

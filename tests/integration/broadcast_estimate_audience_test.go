@@ -88,7 +88,7 @@ func TestBroadcastEstimateAudience(t *testing.T) {
 			testutil.WithContactListStatus(c.status))
 		require.NoError(t, err)
 		if c.inSegment {
-			_, err := db.Exec(`INSERT INTO contact_segments (email, segment_id, version, matched_at) VALUES ($1, $2, 1, NOW())`,
+			_, err := db.Exec(`INSERT INTO contact_segments (contact_id, segment_id, version, matched_at) SELECT id, $2, 1, NOW() FROM contacts WHERE email = $1`,
 				email(c.name), segmentA)
 			require.NoError(t, err)
 		}

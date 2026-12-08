@@ -814,7 +814,7 @@ func TestSegment_RedactForContactsAccess(t *testing.T) {
 	t.Run("blanks what quotes the contact", func(t *testing.T) {
 		original := &SegmentLastError{
 			Kind: SegmentLastErrorKindValueConversion, Column: "custom_json_1", Path: []string{"renewed_at"},
-			Type: SegmentValueTypeDate, Email: "jane@example.com", Value: "2026-02-30",
+			Type: SegmentValueTypeDate, ContactID: "0190a000-0000-7000-8000-0000000000c1", Email: "jane@example.com", Value: "2026-02-30",
 			Cause: `date/time field value out of range: "2026-02-30"`, Source: SegmentLastErrorSourceContactQueue,
 		}
 		segment := &Segment{ID: "s1", LastError: original}
@@ -825,6 +825,7 @@ func TestSegment_RedactForContactsAccess(t *testing.T) {
 			Type: SegmentValueTypeDate, Source: SegmentLastErrorSourceContactQueue,
 		}, segment.LastError)
 		assert.Equal(t, "jane@example.com", original.Email, "the error it was read from is left alone")
+		assert.Equal(t, "0190a000-0000-7000-8000-0000000000c1", original.ContactID)
 	})
 
 	t.Run("nothing to redact", func(t *testing.T) {

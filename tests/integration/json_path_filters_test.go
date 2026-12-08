@@ -257,7 +257,7 @@ func TestJSONPathFiltersMigration(t *testing.T) {
 		members := func(t *testing.T, id string) []string {
 			t.Helper()
 			// Every version: a member the rebuild did not rewrite must be gone, not merely stale.
-			rows, err := db.QueryContext(bg, `SELECT email FROM contact_segments WHERE segment_id = $1`, id)
+			rows, err := db.QueryContext(bg, `SELECT c.email FROM contact_segments cs JOIN contacts c ON c.id = cs.contact_id WHERE cs.segment_id = $1`, id)
 			require.NoError(t, err)
 			defer rows.Close()
 			var emails []string
