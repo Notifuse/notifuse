@@ -6,7 +6,12 @@ import { plural } from '@lingui/core/macro'
 import type { List } from '../../../services/api/types'
 import dayjs from '../../../lib/dayjs'
 import { HelpTip, Mono, Panel, Pill, useNumberFormat } from '../../layout'
-import { assignColumn, type ColumnMappings, type ContactImportField } from './contactFields'
+import {
+  assignColumn,
+  hasIdentifierColumn,
+  type ColumnMappings,
+  type ContactImportField
+} from './contactFields'
 import type { SavedImport } from './importProgressStore'
 
 const SAMPLE_COUNT = 3
@@ -82,6 +87,7 @@ export function ColumnsStep({
   const mapped = columnRows.filter((row) => row.field).length
   const ignored = columnRows.filter((row) => !row.field)
   const emailMapped = !!mappings.email
+  const identifierMapped = hasIdentifierColumn(mappings)
 
   const groups: Array<{ key: ContactImportField['group']; label: string }> = [
     { key: 'required', label: t`Required` },
@@ -234,9 +240,11 @@ export function ColumnsStep({
           <ul data-unreset aria-label={t`Before importing`} className="m-0 flex list-none flex-col gap-1 p-0">
             {emailMapped ? (
               <CheckItem icon="ok">{t`Email column mapped`}</CheckItem>
+            ) : identifierMapped ? (
+              <CheckItem icon="info">{t`No Email column: rows only update the contacts their ID or external ID designates`}</CheckItem>
             ) : (
               <li>
-                <Alert type="warning" showIcon title={t`Map a column to Email to import`} />
+                <Alert type="warning" showIcon title={t`Map a column to Email, Contact ID or External ID to import`} />
               </li>
             )}
             <CheckItem icon="ok">
@@ -248,7 +256,7 @@ export function ColumnsStep({
                 <span className="text-ink-3"> · {ignored.map((row) => row.header).join(', ')}</span>
               </CheckItem>
             ) : null}
-            <CheckItem icon="info">{t`Contacts already in the workspace are matched by email and updated`}</CheckItem>
+            <CheckItem icon="info">{t`Contacts already in the workspace are matched by ID, email or external ID and updated`}</CheckItem>
           </ul>
         </Panel>
       </aside>

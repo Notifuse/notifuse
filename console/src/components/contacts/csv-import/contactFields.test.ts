@@ -3,6 +3,8 @@ import { renderHook } from '@testing-library/react'
 import {
   assignColumn,
   autoMapColumns,
+  designatesContact,
+  hasIdentifierColumn,
   mappingsForHeaders,
   rowToContact,
   useContactImportFields,
@@ -26,7 +28,9 @@ describe('useContactImportFields', () => {
     const { result } = renderHook(() => useContactImportFields('ws1'))
     const list = result.current
     expect(list[0]).toEqual({ key: 'email', label: 'Email', group: 'required' })
-    expect(list.filter((f) => f.group === 'basic')).toHaveLength(14)
+    // The contact's id is offered among them: a row can designate its contact by it.
+    expect(list.filter((f) => f.group === 'basic').map((f) => f.key)).toContain('id')
+    expect(list.find((f) => f.key === 'id')?.label).toBe('Contact ID')
     expect(list.filter((f) => f.group === 'custom')).toHaveLength(20)
     expect(list.find((f) => f.key === 'custom_string_1')?.label).toBe('Company')
   })
@@ -39,6 +43,37 @@ describe('autoMapColumns', () => {
       first_name: 'first name',
       custom_string_1: 'company'
     })
+  })
+})
+
+describe('the contact id column', () => {
+  const withID: ContactImportField[] = [...fields, { key: 'id', label: 'Contact ID', group: 'basic' }]
+
+  it('is mapped from « contact_id » or its label, never from a bare « id »', () => {
+    expect(autoMapColumns(['id', 'email'], withID)).toEqual({ email: 'email' })
+    expect(autoMapColumns(['contact_id'], withID)).toEqual({ id: 'contact_id' })
+    expect(autoMapColumns(['Contact ID'], withID)).toEqual({ id: 'Contact ID' })
+  })
+})
+
+describe('hasIdentifierColumn', () => {
+  it('asks for a column that designates the contact: email, contact id or external ID', () => {
+    expect(hasIdentifierColumn({ email: 'Email' })).toBe(true)
+    expect(hasIdentifierColumn({ id: 'contact_id' })).toBe(true)
+    expect(hasIdentifierColumn({ external_id: 'ref' })).toBe(true)
+    expect(hasIdentifierColumn({ first_name: 'Name' })).toBe(false)
+    expect(hasIdentifierColumn({})).toBe(false)
+  })
+})
+
+describe('designatesContact', () => {
+  it('holds for a row with an email, an id or an external ID, blank cells aside', () => {
+    expect(designatesContact({ email: 'a@x.co' })).toBe(true)
+    expect(designatesContact({ id: '00000000-0000-4000-8000-00000000000a' })).toBe(true)
+    expect(designatesContact({ external_id: 'crm-1' })).toBe(true)
+    expect(designatesContact({ email: '  ', first_name: 'Ann' })).toBe(false)
+    expect(designatesContact({ email: null, external_id: null } as never)).toBe(false)
+    expect(designatesContact({})).toBe(false)
   })
 })
 

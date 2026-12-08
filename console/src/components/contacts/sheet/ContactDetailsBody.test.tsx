@@ -22,11 +22,15 @@ vi.mock('../../../services/api/contacts', () => ({
       return { contact }
     }),
     // As the server answers: the stored row, where a NULL field is absent (omitempty).
-    upsert: vi.fn(async ({ contact }: { contact: Record<string, unknown> & { email: string } }) => {
-      const stored = { ...state.contacts[contact.email], ...contact }
+    upsert: vi.fn(async ({ contact }: { contact: Record<string, unknown> & { id?: string; email?: string } }) => {
+      // The contact the request designates: by its id, else by its email.
+      const current = contact.id
+        ? Object.values(state.contacts).find((c) => c.id === contact.id)
+        : state.contacts[contact.email!]
+      const stored = { ...current, ...contact }
       return {
         action: 'update',
-        email: contact.email,
+        email: stored.email as string,
         contact: Object.fromEntries(Object.entries(stored).filter(([, value]) => value !== null))
       }
     })
@@ -38,7 +42,9 @@ vi.mock('./useContactSheetQueries', () => ({
 }))
 vi.mock('./ContactKpis', () => ({ ContactKpis: () => <div>kpis</div> }))
 vi.mock('./ContactActivityTab', () => ({ ContactActivityTab: () => <div>activity tab</div> }))
-vi.mock('./ContactMessagesTab', () => ({ ContactMessagesTab: () => <div>messages tab</div> }))
+vi.mock('./ContactMessagesTab', () => ({
+  ContactMessagesTab: ({ contactId }: { contactId?: string }) => <div data-contact-id={contactId}>messages tab</div>
+}))
 vi.mock('../visits/ContactWebVisits', () => ({ ContactWebVisits: () => <div>visits tab</div> }))
 vi.mock('../TrackingConsent', () => ({ TrackingConsentEditor: () => null }))
 vi.mock('./ContactListsCard', () => ({
@@ -126,6 +132,34 @@ describe('ContactDetailsBody', () => {
     expect(screen.getByText('ann@x.com')).toBeInTheDocument()
     expect(screen.getByText('CTO')).toBeInTheDocument()
     expect(screen.queryByText('Joann')).toBeNull()
+  })
+
+  it('saves a field by the id of the contact, whose table row may still show an older email', async () => {
+    state.contacts['ann@x.com'].id = 'id-ann'
+    queryClient.setQueryData(['contacts', 'ws', { limit: 50 }], {
+      contacts: [
+        { id: 'id-ann', email: 'ann@old.example', first_name: 'Old' },
+        { id: 'id-jo', email: 'joann@x.com' }
+      ]
+    })
+    renderBody()
+    fireEvent.click(await screen.findByRole('button', { name: 'save first name' }))
+    // No email in the request: an email alone would create a contact if this one changed address.
+    await waitFor(() =>
+      expect(contactsApi.upsert).toHaveBeenCalledWith({
+        workspace_id: 'ws',
+        contact: { id: 'id-ann', first_name: 'Ann' }
+      })
+    )
+    await waitFor(() => {
+      const table = queryClient.getQueryData<{ contacts: Record<string, unknown>[] }>([
+        'contacts',
+        'ws',
+        { limit: 50 }
+      ])
+      expect(table?.contacts[0]).toMatchObject({ id: 'id-ann', email: 'ann@x.com', first_name: 'Ann' })
+      expect(table?.contacts[1]).toEqual({ id: 'id-jo', email: 'joann@x.com' })
+    })
   })
 
   it('saves a field on the contact it shows, and updates the table rows', async () => {
@@ -253,6 +287,13 @@ describe('ContactDetailsBody', () => {
     renderBody()
     expect(await screen.findByRole('tab', { name: /Messages\s*12/ })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: /Web visits\s*4/ })).toBeInTheDocument()
+  })
+
+  it('gives the Messages tab the id of the contact, to list what it received at any address', async () => {
+    state.contacts['ann@x.com'].id = 'id-ann'
+    renderBody()
+    fireEvent.click(await screen.findByRole('tab', { name: /Messages/ }))
+    expect(await screen.findByText('messages tab')).toHaveAttribute('data-contact-id', 'id-ann')
   })
 
   it('hides Messages without message history read', async () => {

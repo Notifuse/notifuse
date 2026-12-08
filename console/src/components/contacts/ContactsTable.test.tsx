@@ -11,8 +11,10 @@ import { DEFAULT_VISIBLE_COLUMNS } from './contactColumns'
 
 const workspace = { id: 'ws', settings: { timezone: 'UTC' } } as unknown as Workspace
 
+// Rows are keyed by the contact's id, which its email does not tell.
 const contact = (patch: Partial<Contact> & { email: string }): Contact =>
   ({
+    id: `id-${patch.email.split('@')[0]}`,
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
     contact_lists: [],
@@ -57,7 +59,7 @@ function renderTable(props: Partial<ContactsTableProps> = {}) {
         segments={segments}
         permissions={createFullPermissions()}
         visibleColumns={DEFAULT_VISIBLE_COLUMNS}
-        selectedEmails={[]}
+        selectedIds={[]}
         emptyText="No contacts yet"
         {...handlers}
         {...props}
@@ -190,10 +192,22 @@ describe('ContactsTable', () => {
   it('opens the contact on a row click, and only selects from the checkbox', () => {
     const { onOpen, onSelectionChange } = renderTable()
     fireEvent.click(screen.getByText('Ann Lee'))
-    expect(onOpen).toHaveBeenCalledWith('ann@example.com')
+    expect(onOpen).toHaveBeenCalledWith('id-ann')
     fireEvent.click(within(row('ann@example.com')).getByRole('checkbox'))
-    expect(onSelectionChange).toHaveBeenCalledWith(['ann@example.com'])
+    expect(onSelectionChange).toHaveBeenCalledWith(['id-ann'])
     expect(onOpen).toHaveBeenCalledTimes(1)
+  })
+
+  it('checks the rows selected by id, whatever email they hold now', () => {
+    renderTable({
+      selectedIds: ['id-ann'],
+      contacts: [
+        contact({ id: 'id-ann', email: 'ann.lee@example.org' } as Partial<Contact> & { email: string }),
+        contact({ email: 'bo@example.com' })
+      ]
+    })
+    expect(within(row('ann.lee@example.org')).getByRole('checkbox')).toBeChecked()
+    expect(within(row('bo@example.com')).getByRole('checkbox')).not.toBeChecked()
   })
 
   it('edits or deletes from the row menu without opening the contact', async () => {
@@ -212,7 +226,7 @@ describe('ContactsTable', () => {
     const deleteButton = within(await screen.findByRole('tooltip')).getByRole('button', { name: 'Delete' })
     expect(deleteButton.className).toContain('ant-btn-dangerous')
     fireEvent.click(deleteButton)
-    expect(onDelete).toHaveBeenCalledWith('ann@example.com', false)
+    expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ id: 'id-ann', email: 'ann@example.com' }), false)
     fireEvent.click(actions)
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }))
     expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ email: 'ann@example.com' }))

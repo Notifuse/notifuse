@@ -31,7 +31,21 @@ export interface ListContactsRequest {
 export type TrackingConsent = 'granted' | 'denied'
 export type TrackingConsentFilter = TrackingConsent | 'unknown'
 
+/** What designates one contact in a request: its id, or the email it holds. */
+export type ContactDesignation = { contact_id: string; email?: undefined } | { email: string; contact_id?: undefined }
+
+const CONTACT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Tells a contact's id from an email: the contact sheet's URL holds either. */
+export const isContactID = (value: string): boolean => CONTACT_ID.test(value)
+
+/** The designation of a contact the console holds: by its id, which its email may no longer match. */
+export const designationOf = (contact: { id?: string; email: string }): ContactDesignation =>
+  contact.id ? { contact_id: contact.id } : { email: contact.email }
+
 export interface Contact {
+  /** Never changes, while the email and the external ID can. */
+  id: string
   email: string
   external_id?: string
   timezone?: string
@@ -82,6 +96,7 @@ export interface Contact {
   updated_at: string
 
   contact_lists: {
+    contact_id?: string
     email: string
     list_id: string
     status: string
@@ -110,6 +125,8 @@ export enum UpsertContactOperationAction {
 
 export interface UpsertContactOperation {
   action: UpsertContactOperationAction
+  /** The contact created or updated; absent on an error. */
+  contact_id?: string
   email?: string
   error?: string
   /** The stored row read back after the write (contacts.upsert). */
@@ -186,17 +203,26 @@ export const contactsApi = {
     })
   },
 
-  delete: async (params: {
-    workspace_id: string
-    email: string
-    /** Also forget the contact's unsubscribes, bounces and complaints (kept as hashes otherwise). */
-    forget_opt_outs?: boolean
-  }): Promise<DeleteContactResponse> => {
+  delete: async (
+    params: {
+      workspace_id: string
+      /** Also forget the contact's unsubscribes, bounces and complaints (kept as hashes otherwise). */
+      forget_opt_outs?: boolean
+    } & ContactDesignation
+  ): Promise<DeleteContactResponse> => {
     return api.post('/api/contacts.delete', {
       workspace_id: params.workspace_id,
-      email: params.email,
+      ...(params.contact_id ? { contact_id: params.contact_id } : { email: params.email }),
       ...(params.forget_opt_outs ? { forget_opt_outs: true } : {})
     })
+  },
+
+  // The contact that has this id, with its lists and segments; 404 when absent.
+  getByID: async (params: { workspace_id: string; id: string }): Promise<{ contact: Contact }> => {
+    const searchParams = new URLSearchParams()
+    searchParams.append('workspace_id', params.workspace_id)
+    searchParams.append('id', params.id)
+    return api.get<{ contact: Contact }>(`/api/contacts.getByID?${searchParams.toString()}`)
   },
 
   // Exact match on the normalized email, with the contact's lists and segments; 404 when absent.

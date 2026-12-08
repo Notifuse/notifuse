@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { contactsApi, type Contact } from '../../../services/api/contacts'
-import { rowToContact, type ColumnMappings } from './contactFields'
+import { designatesContact, rowToContact, type ColumnMappings } from './contactFields'
 import { forgetImport, saveImport } from './importProgressStore'
 
 export const IMPORT_BATCH_SIZE = 100
@@ -130,12 +130,16 @@ export function useCsvImportRun({ workspaceId, onImported }: { workspaceId: stri
         const failures: ImportFailure[] = []
         for (let rowIndex = live.row; rowIndex < end; rowIndex++) {
           const contact = rowToContact(rows[rowIndex], headers, mappings)
-          if (contact.email) sent.push({ contact, rowIndex })
-          else failures.push({ rowIndex, line: rowIndex + 2, email: '', error: t`no email address` })
+          // A row without an email still designates a contact by its id or its external ID.
+          if (designatesContact(contact)) sent.push({ contact, rowIndex })
+          else failures.push({ rowIndex, line: rowIndex + 2, email: '', error: t`no email, contact ID or external ID` })
         }
 
         // The server keeps the last row of an email repeated in the batch and answers for it only.
-        live.merged += sent.length - new Set(sent.map((s) => s.contact.email)).size
+        // A batch with a row that carries an id, or no email, is applied row by row instead: every
+        // row is answered, and nothing is merged.
+        const rowByRow = sent.some((s) => !!s.contact.id || !s.contact.email)
+        if (!rowByRow) live.merged += sent.length - new Set(sent.map((s) => s.contact.email)).size
 
         if (sent.length > 0) {
           try {

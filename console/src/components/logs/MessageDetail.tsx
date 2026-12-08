@@ -339,7 +339,9 @@ function LoadedMessage({
         void navigate({
           to: '/console/workspace/$workspaceId/contacts',
           params: { workspaceId },
-          search: { contact: message.contact_email }
+          // By the contact's id when the message names it: the address it was sent to may no
+          // longer be the contact's.
+          search: { contact: message.contact_id ?? message.contact_email }
         })
       }
     >

@@ -6,6 +6,8 @@
 
 export { BROADCAST_STATUS_GROUPS } from '../services/api/broadcast'
 export { getBroadcastLinkStats, listMessages } from '../services/api/messages_history'
+// Tells a contact's id from an email: `?contact=` holds either. No request.
+export { isContactID } from '../services/api/contacts'
 
 import { ApiError } from '../services/api/errors'
 import { contactsApi } from '../services/api/contacts'
@@ -19,6 +21,9 @@ export const isNotFound = (error: unknown) => error instanceof ApiError && error
 
 /** One contact, by email (contacts.getByEmail). */
 export const getContactByEmail = (params: { workspace_id: string; email: string }) => contactsApi.getByEmail(params)
+
+/** One contact, by its id (contacts.getByID). */
+export const getContactByID = (params: { workspace_id: string; id: string }) => contactsApi.getByID(params)
 
 /** How many contacts the workspace holds (contacts.count). */
 export const countContacts = (params: { workspace_id: string }) => contactsApi.getTotalContacts(params)

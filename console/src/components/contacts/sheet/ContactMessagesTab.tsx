@@ -27,6 +27,8 @@ const FIVE_MINUTES = 5 * 60 * 1000
 export interface ContactMessagesTabProps {
   workspace: Workspace
   email: string
+  /** The contact's id: with it the tab lists the messages sent to every address the contact held. */
+  contactId?: string
   permissions: UserPermissions | null
   /** The contact's timezone, else the workspace's. */
   timezone: string
@@ -170,11 +172,18 @@ function variationOf(broadcast: Broadcast | undefined, message: MessageHistory):
 }
 
 /** Every message sent to the contact: what it was, its journey and when it was sent. */
-export function ContactMessagesTab({ workspace, email, permissions, timezone, total }: ContactMessagesTabProps) {
+export function ContactMessagesTab({
+  workspace,
+  email,
+  contactId,
+  permissions,
+  timezone,
+  total
+}: ContactMessagesTabProps) {
   const { t, i18n } = useLingui()
   const { int } = useNumberFormat()
   const dayLabel = useDayLabel(timezone)
-  const messages = useContactMessages(workspace.id, email, true)
+  const messages = useContactMessages(workspace.id, email, true, contactId)
   const workspaceId = workspace.id
 
   // The message whose email is previewed: opened from its row or from its icon.

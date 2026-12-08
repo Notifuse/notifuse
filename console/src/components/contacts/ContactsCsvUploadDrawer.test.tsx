@@ -210,11 +210,27 @@ describe('ContactsCsvUploadDrawer', () => {
     expect(importButton()).toBeEnabled()
   })
 
+  it('lets a file without an Email column import once a column designates the contacts', async () => {
+    csv(['ref', 'nom'], [['crm-1', 'Anna']])
+    renderDrawer()
+    await uploadCsv()
+    expect(await screen.findByText('Map a column to Email, Contact ID or External ID to import')).toBeInTheDocument()
+    expect(importButton()).toBeDisabled()
+
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Field for the column ref' }))
+    await userEvent.click(await screen.findByTitle('External ID'))
+    expect(importButton()).toBeEnabled()
+    expect(
+      screen.getByText('No Email column: rows only update the contacts their ID or external ID designates')
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Email column mapped')).toBeNull()
+  })
+
   it('keeps Import disabled until a column is mapped to Email', async () => {
     csv(['adresse', 'nom'], [['a@b.co', 'Anna']])
     renderDrawer()
     await uploadCsv()
-    expect(await screen.findByText('Map a column to Email to import')).toBeInTheDocument()
+    expect(await screen.findByText('Map a column to Email, Contact ID or External ID to import')).toBeInTheDocument()
     expect(importButton()).toBeDisabled()
 
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Field for the column adresse' }))

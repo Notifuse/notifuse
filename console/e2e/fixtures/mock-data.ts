@@ -36,7 +36,7 @@ export const mockUserMeResponse = {
 // unconditionally, so a contact without it crashes the whole table.
 export const mockContacts = [
   {
-    id: 'contact-1',
+    id: '00000000-0000-4000-8000-000000000001',
     email: 'john@example.com',
     external_id: 'ext-1',
     first_name: 'John',
@@ -65,7 +65,7 @@ export const mockContacts = [
     ]
   },
   {
-    id: 'contact-2',
+    id: '00000000-0000-4000-8000-000000000002',
     email: 'jane@example.com',
     external_id: 'ext-2',
     first_name: 'Jane',
@@ -101,7 +101,7 @@ export const mockContacts = [
     ]
   },
   {
-    id: 'contact-3',
+    id: '00000000-0000-4000-8000-000000000003',
     email: 'bob@example.com',
     external_id: 'ext-3',
     first_name: 'Bob',

@@ -502,6 +502,18 @@ describe('MessageDetail', () => {
     expect(await screen.findByRole('button', { name: /Open contact/ })).toBeDisabled()
   })
 
+  it('opens the contact by its id when the message names it: its address may have changed since', async () => {
+    state.listMessages.mockResolvedValue({
+      messages: [message({ contact_id: '00000000-0000-4000-8000-00000000000a' })],
+      has_more: false
+    })
+    renderDetail()
+    await userEvent.click(await screen.findByRole('button', { name: /Open contact/ }))
+    expect(state.navigate).toHaveBeenCalledWith(
+      expect.objectContaining({ search: { contact: '00000000-0000-4000-8000-00000000000a' } })
+    )
+  })
+
   it('links to what sent the message, as text without its read right', async () => {
     state.listMessages.mockResolvedValue({
       messages: [message({ automation_id: 'a1' })],

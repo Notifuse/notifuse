@@ -26,6 +26,12 @@ describe('listMessages', () => {
     expect(query.get('limit')).toBe('10')
   })
 
+  it('sends the contact id filter', async () => {
+    await listMessages('ws1', { contact_id: '00000000-0000-4000-8000-00000000000a' })
+    expect(sentQuery().get('contact_id')).toBe('00000000-0000-4000-8000-00000000000a')
+    expect(sentQuery().has('contact_email')).toBe(false)
+  })
+
   it('leaves the filter out when it is not set', async () => {
     await listMessages('ws1', { limit: 10 })
     expect(sentQuery().has('transactional_notification_id')).toBe(false)

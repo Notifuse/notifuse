@@ -15,7 +15,10 @@ interface NavigateCall {
 }
 
 const state = vi.hoisted(() => {
+  // A contact's id never changes; its email can.
+  const idOf = (email: string) => `id-${email.split('@')[0]}`
   const contact = (email: string) => ({
+    id: idOf(email),
     email,
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
@@ -28,7 +31,7 @@ const state = vi.hoisted(() => {
     flush: vi.fn(),
     permissions: null as UserPermissions | null,
     permissionsLoading: false,
-    contacts: [] as { email: string }[],
+    contacts: [] as { id: string; email: string }[],
     nextCursor: undefined as string | undefined,
     lists: [] as Record<string, unknown>[],
     segments: [] as Record<string, unknown>[],
@@ -79,30 +82,34 @@ vi.mock('../components/contacts/ContactsTable', async () => {
   return {
     ...actual,
     ContactsTable: (props: {
-      contacts: { email: string }[]
-      selectedEmails: string[]
+      contacts: { id: string; email: string }[]
+      selectedIds: string[]
       emptyText: ReactNode
-      onOpen: (email: string) => void
-      onSelectionChange: (emails: string[]) => void
-      onDelete: (email: string) => void
+      onOpen: (id: string) => void
+      onSelectionChange: (ids: string[]) => void
+      onEdit: (contact: { id: string; email: string }) => void
+      onDelete: (contact: { id: string; email: string }) => void
     }) =>
       props.contacts.length === 0 ? (
         <div>{props.emptyText}</div>
       ) : (
         <div data-rows={props.contacts.length}>
           {props.contacts.slice(0, 3).map((row) => (
-            <div key={row.email} data-row={row.email}>
-              <button type="button" onClick={() => props.onOpen(row.email)}>
+            <div key={row.id} data-row={row.id}>
+              <button type="button" onClick={() => props.onOpen(row.id)}>
                 {row.email}
               </button>
               <input
                 type="checkbox"
                 aria-label={`select ${row.email}`}
-                checked={props.selectedEmails.includes(row.email)}
-                onChange={() => props.onSelectionChange([...props.selectedEmails, row.email])}
+                checked={props.selectedIds.includes(row.id)}
+                onChange={() => props.onSelectionChange([...props.selectedIds, row.id])}
               />
+              <button type="button" onClick={() => props.onEdit(row)}>
+                edit {row.email}
+              </button>
               {/* The row's popconfirm, already confirmed. */}
-              <button type="button" onClick={() => props.onDelete(row.email)}>
+              <button type="button" onClick={() => props.onDelete(row)}>
                 delete {row.email}
               </button>
             </div>
@@ -113,21 +120,32 @@ vi.mock('../components/contacts/ContactsTable', async () => {
 })
 vi.mock('../components/contacts/ContactDetailsDrawer', () => ({
   ContactDetailsDrawer: (props: {
-    email?: string
+    // What the URL holds: the contact's id, or an email in an older link.
+    contact?: string
     viewName: string
     exactTotal?: number
-    onDelete: (email: string) => void
-    onNavigate: (email: string) => void
+    onDelete: (contact: { id?: string; email: string }) => void
+    onNavigate: (id: string) => void
     onLoadMore: () => void
     onClose: () => void
   }) =>
-    props.email ? (
+    props.contact ? (
       <div data-testid="sheet">
-        {props.email} · {props.viewName} · {String(props.exactTotal)}
-        <button type="button" onClick={() => props.onDelete(props.email!)}>
+        {props.contact} · {props.viewName} · {String(props.exactTotal)}
+        <button
+          type="button"
+          onClick={() =>
+            // The sheet names the contact it resolved: by id, or by the email of an older link.
+            props.onDelete(
+              props.contact!.includes('@')
+                ? { email: props.contact! }
+                : { id: props.contact, email: `${props.contact!.slice(3)}@example.com` }
+            )
+          }
+        >
           delete from sheet
         </button>
-        <button type="button" onClick={() => props.onNavigate('bob@example.com')}>
+        <button type="button" onClick={() => props.onNavigate('id-bob')}>
           next contact
         </button>
         <button type="button" onClick={() => props.onLoadMore()}>
@@ -140,8 +158,23 @@ vi.mock('../components/contacts/ContactDetailsDrawer', () => ({
     ) : null
 }))
 vi.mock('../components/contacts/ContactUpsertDrawer', () => ({
-  ContactUpsertDrawer: ({ buttonProps }: { buttonProps?: { buttonContent?: ReactNode } }) =>
-    buttonProps ? <button type="button">{buttonProps.buttonContent}</button> : null
+  ContactUpsertDrawer: ({
+    buttonProps,
+    contact,
+    onContactUpdate
+  }: {
+    buttonProps?: { buttonContent?: ReactNode }
+    contact?: { id: string; email: string }
+    onContactUpdate?: (contact: { id: string; email: string }) => void
+  }) =>
+    buttonProps ? (
+      <button type="button">{buttonProps.buttonContent}</button>
+    ) : contact ? (
+      // The edit drawer, saved with another email for the same contact.
+      <button type="button" onClick={() => onContactUpdate?.({ ...contact, email: `new-${contact.email}` })}>
+        save {contact.email} with a new email
+      </button>
+    ) : null
 }))
 vi.mock('../components/contacts/BulkUpdateDrawer', () => ({
   BulkUpdateDrawer: ({ open }: { open?: boolean }) => (open ? <div>bulk update drawer</div> : null)
@@ -184,11 +217,12 @@ vi.mock('../components/lists/ListDrawer', () => ({
     ) : null
 }))
 
-vi.mock('../services/api/contacts', () => ({
+vi.mock('../services/api/contacts', async () => ({
+  ...(await vi.importActual<typeof import('../services/api/contacts')>('../services/api/contacts')),
   contactsApi: {
     list: vi.fn(async () => ({ contacts: [...state.contacts], next_cursor: state.nextCursor })),
-    delete: vi.fn(async ({ email }: { email: string }) => {
-      state.contacts = state.contacts.filter((c) => c.email !== email)
+    delete: vi.fn(async ({ contact_id, email }: { contact_id?: string; email?: string }) => {
+      state.contacts = state.contacts.filter((c) => (contact_id ? c.id !== contact_id : c.email !== email))
       return {}
     }),
     getTotalContacts: vi.fn(async () => ({ total_contacts: 1288 })),
@@ -226,7 +260,8 @@ vi.mock('../services/api/template', () => ({
 }))
 
 import { ContactsPage } from './ContactsPage'
-import { contactsApi } from '../services/api/contacts'
+import { contactsApi, type BatchImportContactsResponse } from '../services/api/contacts'
+import { contactListApi } from '../services/api/contact_list'
 import { deleteSegment, rebuildSegment } from '../services/api/segment'
 
 let queryClient: QueryClient
@@ -450,7 +485,7 @@ describe('ContactsPage', () => {
       const before = calls[0].search(state.search)
       expect(before).toMatchObject({ search: 'bob' })
       expect(before.contact).toBeUndefined()
-      expect(calls[1].search(before)).toMatchObject({ search: 'bob', contact: 'bob@example.com' })
+      expect(calls[1].search(before)).toMatchObject({ search: 'bob', contact: 'id-bob' })
       // The replace reaches the browser before the push: a push in the same tick would take its place
       const [replaceAt, pushAt] = state.navigate.mock.invocationCallOrder
       expect(state.flush).toHaveBeenCalledTimes(1)
@@ -522,18 +557,19 @@ describe('ContactsPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'bob@example.com' }))
       const { search, replace } = lastNavigation()
       expect(replace).toBe(false)
-      expect(search).toMatchObject({ contact: 'bob@example.com' })
+      // The URL holds the contact's id: the link still opens it once its email has changed.
+      expect(search).toMatchObject({ contact: 'id-bob' })
       rerender(search)
-      expect(screen.getByTestId('sheet')).toHaveTextContent('bob@example.com · All contacts · 1288')
+      expect(screen.getByTestId('sheet')).toHaveTextContent('id-bob · All contacts · 1288')
       expect(screen.getByText('1 contact selected')).toBeInTheDocument()
       expect(contactsApi.list).toHaveBeenCalledTimes(1)
     })
 
     it('walks the sheet and loads more rows in place', async () => {
-      renderPage({ contact: 'alice@example.com' })
+      renderPage({ contact: 'id-alice' })
       fireEvent.click(await screen.findByRole('button', { name: 'next contact' }))
       expect(lastNavigation()).toEqual({
-        search: expect.objectContaining({ contact: 'bob@example.com' }),
+        search: expect.objectContaining({ contact: 'id-bob' }),
         replace: true
       })
       fireEvent.click(screen.getByRole('button', { name: 'load more contacts' }))
@@ -833,9 +869,7 @@ describe('ContactsPage', () => {
       fireEvent.click(screen.getByLabelText('select bob@example.com'))
       await screen.findByText('2 contacts selected')
       fireEvent.click(screen.getByRole('button', { name: 'delete alice@example.com' }))
-      await waitFor(() =>
-        expect(contactsApi.delete).toHaveBeenCalledWith({ workspace_id: 'ws', email: 'alice@example.com' })
-      )
+      await waitFor(() => expect(contactsApi.delete).toHaveBeenCalledWith({ workspace_id: 'ws', contact_id: 'id-alice' }))
       expect(await screen.findByText('1 contact selected')).toBeInTheDocument()
     })
 
@@ -846,12 +880,14 @@ describe('ContactsPage', () => {
       const other = ['contacts', 'ws', { limit: 100 }]
       // Kept without an observer (the client collects at once otherwise)
       queryClient.setQueryDefaults(other, { gcTime: Infinity })
-      queryClient.setQueryData(other, { contacts: [{ email: 'alice@example.com' }, { email: 'bob@example.com' }] })
+      queryClient.setQueryData(other, {
+        contacts: [state.contact('alice@example.com'), state.contact('bob@example.com')]
+      })
       vi.mocked(contactsApi.delete).mockImplementationOnce(() => new Promise(() => {}))
       fireEvent.click(screen.getByRole('button', { name: 'delete alice@example.com' }))
       await waitFor(() =>
         expect(queryClient.getQueryData<{ contacts: { email: string }[] }>(other)?.contacts).toEqual([
-          { email: 'bob@example.com' }
+          state.contact('bob@example.com')
         ])
       )
       await waitFor(() =>
@@ -890,9 +926,23 @@ describe('ContactsPage', () => {
     })
 
     it('closes the sheet of a contact deleted from it, with no second confirmation', async () => {
-      renderPage({ contact: 'alice@example.com' })
+      renderPage({ contact: 'id-alice' })
       fireEvent.click(await screen.findByRole('button', { name: 'delete from sheet' }))
       expect(screen.queryByRole('dialog')).toBeNull()
+      await waitFor(() => expect(contactsApi.delete).toHaveBeenCalledWith({ workspace_id: 'ws', contact_id: 'id-alice' }))
+      await waitFor(() =>
+        expect(lastNavigation()).toEqual({
+          search: expect.objectContaining({ contact: undefined }),
+          replace: true
+        })
+      )
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'alice@example.com' })).toBeNull())
+    })
+
+    // An older link names the contact by its email: the sheet deletes by it, and closes all the same.
+    it('deletes by email the contact of a sheet opened by a link that names an email', async () => {
+      renderPage({ contact: 'alice@example.com' })
+      fireEvent.click(await screen.findByRole('button', { name: 'delete from sheet' }))
       await waitFor(() =>
         expect(contactsApi.delete).toHaveBeenCalledWith({ workspace_id: 'ws', email: 'alice@example.com' })
       )
@@ -900,6 +950,102 @@ describe('ContactsPage', () => {
         expect(lastNavigation()).toEqual({
           search: expect.objectContaining({ contact: undefined }),
           replace: true
+        })
+      )
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'alice@example.com' })).toBeNull())
+    })
+  })
+
+  describe('a contact whose email changes', () => {
+    it('shows the new email in its row at once, and keeps the contact selected', async () => {
+      renderPage()
+      fireEvent.click(await screen.findByLabelText('select alice@example.com'))
+      await screen.findByText('1 contact selected')
+      vi.mocked(contactsApi.list).mockImplementationOnce(() => new Promise(() => {}))
+      fireEvent.click(screen.getByRole('button', { name: 'edit alice@example.com' }))
+      fireEvent.click(screen.getByRole('button', { name: 'save alice@example.com with a new email' }))
+      expect(await screen.findByRole('button', { name: 'new-alice@example.com' })).toBeInTheDocument()
+      expect(screen.getByLabelText('select new-alice@example.com')).toBeChecked()
+      expect(screen.getByText('1 contact selected')).toBeInTheDocument()
+    })
+  })
+
+  describe('bulk actions', () => {
+    const select = async (...emails: string[]) => {
+      for (const email of emails) fireEvent.click(await screen.findByLabelText(`select ${email}`))
+    }
+    const pickList = async (name: string) => {
+      const dialog = await screen.findByRole('dialog')
+      fireEvent.mouseDown(within(dialog).getByRole('combobox'))
+      fireEvent.click(await screen.findByTitle(name))
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+    }
+
+    it('deletes the selected contacts by id, and reports each one by its email', async () => {
+      vi.mocked(contactsApi.delete).mockImplementation(async ({ contact_id }) => {
+        if (contact_id === 'id-bob') throw new Error('boom')
+        return { success: true }
+      })
+      renderPage()
+      await select('alice@example.com', 'bob@example.com')
+      fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+      const dialog = await screen.findByRole('dialog')
+      fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: '2' } })
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+      await waitFor(() => expect(contactsApi.delete).toHaveBeenCalledTimes(2))
+      expect(vi.mocked(contactsApi.delete).mock.calls.map(([params]) => params)).toEqual([
+        { workspace_id: 'ws', contact_id: 'id-alice', forget_opt_outs: false },
+        { workspace_id: 'ws', contact_id: 'id-bob', forget_opt_outs: false }
+      ])
+      expect(await screen.findByText('Operation complete')).toBeInTheDocument()
+      const report = screen.getByText('Results:').parentElement!.parentElement!
+      expect(within(report).getByText('alice@example.com')).toBeInTheDocument()
+      expect(within(report).getByText('bob@example.com')).toBeInTheDocument()
+      expect(within(report).queryByText(/id-/)).toBeNull()
+    })
+
+    it('adds the selected contacts to a list by id, a refused one told by its place in the answer', async () => {
+      // The second row is refused: an error carries no contact id, only its place.
+      vi.mocked(contactsApi.batchImport).mockResolvedValue({
+        operations: [
+          { email: 'alice@example.com', contact_id: 'id-alice', action: 'update' },
+          { email: '', action: 'error', error: 'contact not found' }
+        ]
+      } as BatchImportContactsResponse)
+      renderPage()
+      await select('alice@example.com', 'bob@example.com')
+      fireEvent.click(await screen.findByRole('button', { name: 'Add to list' }))
+      await pickList('Beta testers')
+      await waitFor(() =>
+        expect(contactsApi.batchImport).toHaveBeenCalledWith({
+          workspace_id: 'ws',
+          contacts: [{ id: 'id-alice' }, { id: 'id-bob' }],
+          subscribe_to_lists: ['beta']
+        })
+      )
+      expect(await screen.findByText('Operation complete')).toBeInTheDocument()
+      expect(screen.getByText('Successful: 1')).toBeInTheDocument()
+      expect(screen.getByText('Failed: 1')).toBeInTheDocument()
+      const report = screen.getByText('Results:').parentElement!.parentElement!
+      expect(within(report).getByText('alice@example.com')).toBeInTheDocument()
+      expect(within(report).getByText('bob@example.com')).toBeInTheDocument()
+    })
+
+    it.each([
+      ['Remove from list', 'removeContact', {}],
+      ['Unsubscribe from list', 'updateStatus', { status: 'unsubscribed' }]
+    ] as const)('%s designates each selected contact by its id', async (label, method, extra) => {
+      vi.mocked(contactListApi[method]).mockResolvedValue({ success: true })
+      renderPage()
+      await select('alice@example.com')
+      fireEvent.click(await screen.findByRole('button', { name: label }))
+      await pickList('Beta testers')
+      await waitFor(() =>
+        expect(contactListApi[method]).toHaveBeenCalledWith({
+          workspace_id: 'ws',
+          contact_id: 'id-alice',
+          list_id: 'beta',
+          ...extra
         })
       )
     })

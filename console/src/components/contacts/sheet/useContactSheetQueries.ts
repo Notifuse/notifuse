@@ -69,12 +69,20 @@ export function useContactVisits(
   })
 }
 
-/** The contact's messages, page by page, for the Messages tab. */
-export function useContactMessages(workspaceId: string, email: string, enabled: boolean) {
+/**
+ * The contact's messages, page by page, for the Messages tab. With the contact's id, the messages
+ * it received at every address it held; without it, those sent to this address.
+ */
+export function useContactMessages(workspaceId: string, email: string, enabled: boolean, contactId?: string) {
   return useInfiniteQuery({
-    queryKey: ['message_history', workspaceId, email],
+    // The email first: the sheet's refresh invalidates by it.
+    queryKey: ['message_history', workspaceId, email, contactId ?? null],
     queryFn: ({ pageParam }) =>
-      listMessages(workspaceId, { contact_email: email, limit: MESSAGES_PAGE_SIZE, cursor: pageParam }),
+      listMessages(workspaceId, {
+        ...(contactId ? { contact_id: contactId } : { contact_email: email }),
+        limit: MESSAGES_PAGE_SIZE,
+        cursor: pageParam
+      }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor || undefined,
     enabled

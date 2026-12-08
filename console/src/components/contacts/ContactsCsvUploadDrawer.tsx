@@ -11,6 +11,7 @@ import { buildCsv, downloadCsv } from '../../lib/csv'
 import { FullDrawer, Pill, StepTrail, useNumberFormat } from '../layout'
 import {
   autoMapColumns,
+  hasIdentifierColumn,
   mappingsForHeaders,
   useContactImportFields,
   type ColumnMappings
@@ -127,7 +128,7 @@ export function ContactsCsvUploadDrawer({
           },
           onResume: () => {
             const kept = mappingsForHeaders(saved.mappings, csv.headers)
-            if (!kept.email) {
+            if (!hasIdentifierColumn(kept)) {
               message.warning(t`The saved column mapping does not fit this file: map the columns, then import.`)
               forgetImport(workspaceId, csv.fileName)
               setSaved(null)
@@ -206,7 +207,7 @@ export function ContactsCsvUploadDrawer({
       return (
         <Button
           type="primary"
-          disabled={!mappings.email || permissionsLoading}
+          disabled={!hasIdentifierColumn(mappings) || permissionsLoading}
           onClick={() => startImport(0, mappings, effectiveListIds)}
         >
           {plural(rowsToImport, { one: 'Import # contact', other: `Import ${importLabel} contacts` })}

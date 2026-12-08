@@ -5,56 +5,56 @@ const rows = ['a@x.com', 'b@x.com', 'c@x.com']
 
 describe('contactNavigation', () => {
   it('moves to both neighbours from the middle of the loaded rows', () => {
-    expect(contactNavigation({ emails: rows, email: 'b@x.com', hasMore: false })).toEqual({
+    expect(contactNavigation({ keys: rows, key: 'b@x.com', hasMore: false })).toEqual({
       position: 2,
       total: 3,
       more: false,
-      prevEmail: 'a@x.com',
-      nextEmail: 'c@x.com',
+      prevKey: 'a@x.com',
+      nextKey: 'c@x.com',
       needsMore: false
     })
   })
 
   it('has no previous on the first contact', () => {
-    const nav = contactNavigation({ emails: rows, email: 'a@x.com', hasMore: false })
-    expect(nav.prevEmail).toBeUndefined()
-    expect(nav.nextEmail).toBe('b@x.com')
+    const nav = contactNavigation({ keys: rows, key: 'a@x.com', hasMore: false })
+    expect(nav.prevKey).toBeUndefined()
+    expect(nav.nextKey).toBe('b@x.com')
   })
 
   it('loads more before moving on from the last loaded contact while a cursor remains', () => {
-    const nav = contactNavigation({ emails: rows, email: 'c@x.com', hasMore: true })
-    expect(nav.nextEmail).toBeUndefined()
+    const nav = contactNavigation({ keys: rows, key: 'c@x.com', hasMore: true })
+    expect(nav.nextKey).toBeUndefined()
     expect(nav.needsMore).toBe(true)
-    expect(nav.prevEmail).toBe('b@x.com')
+    expect(nav.prevKey).toBe('b@x.com')
   })
 
   it('stops at the last contact without a cursor, or at the row limit', () => {
-    const nav = contactNavigation({ emails: rows, email: 'c@x.com', hasMore: false })
-    expect(nav.nextEmail).toBeUndefined()
+    const nav = contactNavigation({ keys: rows, key: 'c@x.com', hasMore: false })
+    expect(nav.nextKey).toBeUndefined()
     expect(nav.needsMore).toBe(false)
   })
 
   it('has no position for a contact outside the loaded rows', () => {
-    const nav = contactNavigation({ emails: rows, email: 'z@x.com', hasMore: true, exactTotal: 9 })
+    const nav = contactNavigation({ keys: rows, key: 'z@x.com', hasMore: true, exactTotal: 9 })
     expect(nav).toEqual({ needsMore: false })
   })
 
   it('shows the exact total of the view when known', () => {
-    const nav = contactNavigation({ emails: rows, email: 'b@x.com', hasMore: true, exactTotal: 1288 })
+    const nav = contactNavigation({ keys: rows, key: 'b@x.com', hasMore: true, exactTotal: 1288 })
     expect(nav.total).toBe(1288)
     expect(nav.more).toBe(false)
   })
 
   it('never shows a total below the loaded rows', () => {
-    const nav = contactNavigation({ emails: rows, email: 'b@x.com', hasMore: false, exactTotal: 2 })
+    const nav = contactNavigation({ keys: rows, key: 'b@x.com', hasMore: false, exactTotal: 2 })
     expect(nav.total).toBe(3)
   })
 
   it('counts the loaded rows, with a plus while a cursor remains, without an exact total', () => {
-    const more = contactNavigation({ emails: rows, email: 'b@x.com', hasMore: true })
+    const more = contactNavigation({ keys: rows, key: 'b@x.com', hasMore: true })
     expect(more.total).toBe(3)
     expect(more.more).toBe(true)
-    const done = contactNavigation({ emails: rows, email: 'b@x.com', hasMore: false })
+    const done = contactNavigation({ keys: rows, key: 'b@x.com', hasMore: false })
     expect(done.more).toBe(false)
   })
 })

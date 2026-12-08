@@ -27,6 +27,7 @@ import { CountriesFormOptions } from '../../lib/countries_timezones'
 import { Languages } from '../../lib/languages'
 import { TIMEZONE_OPTIONS } from '../../lib/timezones'
 import { Contact, UpsertContactOperationAction } from '../../services/api/contacts'
+import { ApiError } from '../../services/api/errors'
 import { contactsApi } from '../../services/api/contacts'
 import dayjs from '../../lib/dayjs'
 import type { Dayjs } from 'dayjs'
@@ -292,6 +293,9 @@ export function ContactUpsertDrawer({
       Object.keys(values).forEach((key) => {
         contactData[key as keyof typeof contactData] = values[key] as never
       })
+      // An edited contact is designated by its id: the email of the form then becomes its
+      // email, where an email alone would create another contact.
+      if (contact?.id) contactData.id = contact.id
 
       // Convert dayjs objects to strings for API submission and parse JSON
       selectedFields.forEach((field) => {
@@ -348,28 +352,29 @@ export function ContactUpsertDrawer({
 
       // Fetch updated contact data
       if (onSuccess || onContactUpdate) {
-        // After successful addition, fetch the latest contact data to pass to the parent
-        contactsApi
-          .list({
-            workspace_id: workspace.id,
-            email: contactData.email,
-            with_contact_lists: true,
-            limit: 1
+        // After a successful save, read the contact as stored, with its lists, for the parent:
+        // by its id, which the save returned, whatever email it holds now.
+        const saved = response.contact_id
+          ? contactsApi.getByID({ workspace_id: workspace.id, id: response.contact_id }).then((r) => r.contact)
+          : contactsApi
+              .list({ workspace_id: workspace.id, email: contactData.email, with_contact_lists: true, limit: 1 })
+              .then((r) => r.contacts?.[0])
+        saved
+          .then((stored) => {
+            if (!stored) return
+            if (onSuccess) onSuccess(stored)
+            if (onContactUpdate) onContactUpdate(stored)
           })
-          .then((response) => {
-            if (response.contacts && response.contacts.length > 0) {
-              if (onSuccess) {
-                onSuccess(response.contacts[0])
-              }
-              if (onContactUpdate) {
-                onContactUpdate(response.contacts[0])
-              }
-            }
-          })
+          .catch((error) => console.error('Failed to read the saved contact:', error))
       }
     } catch (error) {
       console.error('Failed to upsert contact:', error)
-      message.error(t`Failed to save contact. Please try again.`)
+      // The email or the external ID of the form is another contact's.
+      if (error instanceof ApiError && error.status === 409) {
+        message.error(t`Another contact already has this email or external ID.`)
+      } else {
+        message.error(t`Failed to save contact. Please try again.`)
+      }
     } finally {
       setLoading(false)
     }
@@ -520,7 +525,7 @@ export function ContactUpsertDrawer({
           </Space>
         }
       >
-        {/* With the email locked to this contact there is no other contact to overwrite. */}
+        {/* An edited contact is designated by its id: there is no other contact to overwrite. */}
         {contact ? null : (
           <Alert
             description={t`If a contact with this email already exists, the provided fields will be overwritten. Fields not included in the form will remain unchanged.`}
@@ -539,7 +544,7 @@ export function ContactUpsertDrawer({
                 { type: 'email', message: t`Please enter a valid email` }
               ]}
             >
-              <Input placeholder={t`Enter email address`} disabled={!!contact} />
+              <Input placeholder={t`Enter email address`} disabled={!!contact && !contact.id} />
             </Form.Item>
 
             {selectedFields.map((field) => {

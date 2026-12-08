@@ -103,13 +103,64 @@ describe('useCsvImportRun', () => {
     const { result } = renderHook(() => useCsvImportRun({ workspaceId: 'ws1' }))
     await act(async () => result.current.start(input(0, { rows })))
 
-    // The row without an email is not sent: index 2 of the batch is the file's fourth row.
+    // The row that designates no contact is not sent: index 2 of the batch is the file's fourth row.
     expect(batchImport.mock.calls[0][0].contacts.map((c) => c.email)).toEqual(['a@x.co', 'b@x.co', 'c@x'])
     expect(result.current.state).toMatchObject({ created: 1, updated: 1, failed: 2 })
     expect(result.current.state.failures).toEqual([
-      { rowIndex: 1, line: 3, email: '', error: 'no email address' },
+      { rowIndex: 1, line: 3, email: '', error: 'no email, contact ID or external ID' },
       { rowIndex: 3, line: 5, email: 'c@x', error: 'invalid email' }
     ])
+  })
+
+  it('sends a row without an email that carries an external ID or a contact id, its failure on its own line', async () => {
+    const id = '00000000-0000-4000-8000-00000000000a'
+    // Rows without an email are applied one by one, in order: an error names its row by index.
+    batchImport.mockResolvedValue({
+      operations: [
+        { email: 'a@x.co', contact_id: 'id-a', action: 'update' },
+        { email: 'b@x.co', contact_id: id, action: 'update' },
+        { email: '', action: 'error', error: 'failed to upsert contact at index 2: contact not found' }
+      ]
+    } as BatchImportContactsResponse)
+    const headers = ['email', 'ref', 'contact_id', 'name']
+    const rows = [
+      ['', 'crm-1', '', 'Ann'],
+      ['', '', id, 'Bo'],
+      ['', 'crm-9', '', 'Cy'],
+      ['', '', '', 'Di']
+    ]
+    const mappings = { email: 'email', external_id: 'ref', id: 'contact_id', first_name: 'name' }
+    const { result } = renderHook(() => useCsvImportRun({ workspaceId: 'ws1' }))
+    await act(async () => result.current.start(input(0, { headers, rows, mappings })))
+
+    expect(batchImport.mock.calls[0][0].contacts).toEqual([
+      { email: null, external_id: 'crm-1', id: null, first_name: 'Ann' },
+      { email: null, external_id: null, id, first_name: 'Bo' },
+      { email: null, external_id: 'crm-9', id: null, first_name: 'Cy' }
+    ])
+    expect(result.current.state).toMatchObject({ updated: 2, failed: 2, merged: 0 })
+    expect(result.current.state.failures).toEqual([
+      { rowIndex: 2, line: 4, email: '', error: 'contact not found' },
+      { rowIndex: 3, line: 5, email: '', error: 'no email, contact ID or external ID' }
+    ])
+  })
+
+  it('counts no merged row in a batch the server applies row by row', async () => {
+    // A row with a contact id makes the server answer every row: the email repeated is two answers.
+    batchImport.mockResolvedValue({
+      operations: [
+        { email: 'a@x.co', action: 'create' },
+        { email: 'b@x.co', action: 'update' },
+        { email: 'a@x.co', action: 'update' }
+      ]
+    } as BatchImportContactsResponse)
+    const headers = ['email', 'contact_id']
+    const rows = [['a@x.co', ''], ['b@x.co', '00000000-0000-4000-8000-00000000000b'], ['a@x.co', '']]
+    const { result } = renderHook(() => useCsvImportRun({ workspaceId: 'ws1' }))
+    await act(async () =>
+      result.current.start(input(0, { headers, rows, mappings: { email: 'email', id: 'contact_id' } }))
+    )
+    expect(result.current.state).toMatchObject({ created: 1, updated: 2, merged: 0, failed: 0, row: 3 })
   })
 
   it('counts the rows the server merged into a later row of the same email', async () => {

@@ -19,6 +19,7 @@ export const MOBILE_ENDPOINTS = [
   '/api/contacts.list',
   '/api/contacts.count',
   '/api/contacts.getByEmail',
+  '/api/contacts.getByID',
   '/api/timeline.list',
   '/api/segments.list',
   // Logs: the messages (messages.list above), the names of what sent them.

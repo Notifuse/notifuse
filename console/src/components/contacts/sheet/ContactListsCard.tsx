@@ -5,7 +5,7 @@ import type { MenuProps } from 'antd'
 import { List as ListIcon, MoreHorizontal, Plus } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
 import dayjs from '../../../lib/dayjs'
-import type { Contact } from '../../../services/api/contacts'
+import { designationOf, type Contact } from '../../../services/api/contacts'
 import { contactListApi } from '../../../services/api/contact_list'
 import { listsApi } from '../../../services/api/list'
 import type { Segment } from '../../../services/api/segment'
@@ -91,7 +91,7 @@ export function ContactListsCard({
     mutationFn: (values: { listId: string; status: string; resubscribe?: boolean }) =>
       contactListApi.updateStatus({
         workspace_id: workspace.id,
-        email: contact.email,
+        ...designationOf(contact),
         list_id: values.listId,
         status: values.status,
         ...(values.resubscribe ? { resubscribe: true } : {})
@@ -106,7 +106,7 @@ export function ContactListsCard({
 
   const remove = useMutation({
     mutationFn: (listId: string) =>
-      contactListApi.removeContact({ workspace_id: workspace.id, email: contact.email, list_id: listId }),
+      contactListApi.removeContact({ workspace_id: workspace.id, ...designationOf(contact), list_id: listId }),
     onSuccess: () => {
       message.success(t`Contact removed from the list`)
       onChanged()

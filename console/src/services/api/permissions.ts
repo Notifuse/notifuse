@@ -187,6 +187,10 @@ export const PERMISSION_DESCRIPTORS: Record<
           action: msg`Look up a contact's complete record by your own external ID`,
         },
         {
+          endpoint: "/api/contacts.getByID",
+          action: msg`Look up a contact's complete record by its ID`,
+        },
+        {
           endpoint: "/api/timeline.list",
           action: msg`Read one contact's full activity timeline`,
         },

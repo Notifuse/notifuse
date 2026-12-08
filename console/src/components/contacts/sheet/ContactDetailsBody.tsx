@@ -136,7 +136,13 @@ export function ContactDetailsBody({
 
   // Writes several fields in one upsert, so they make one change in the activity.
   const saveFields = async (fields: FieldValues) => {
-    const response = await contactsApi.upsert({ workspace_id: workspaceId, contact: { email, ...fields } })
+    // By its id once it is known: an email-only upsert would create a contact if this one
+    // changed address since the sheet opened.
+    const loaded = contactQuery.data
+    const response = await contactsApi.upsert({
+      workspace_id: workspaceId,
+      contact: loaded?.id ? { id: loaded.id, ...fields } : { email, ...fields }
+    })
     if (response.action === 'error') throw new Error(response.error || t`Failed to update field`)
     const stored = response.contact
     if (stored) {
@@ -157,7 +163,14 @@ export function ContactDetailsBody({
       })
       queryClient.setQueryData<Contact>(contactKey(workspaceId, email), (old) => (old ? merge(old) : old))
       queryClient.setQueriesData<ContactsTableData>({ queryKey: ['contacts', workspaceId] }, (old) =>
-        old ? { ...old, contacts: old.contacts.map((row) => (row.email === email ? merge(row) : row)) } : old
+        old
+          ? {
+              ...old,
+              contacts: old.contacts.map((row) =>
+                (loaded?.id ? row.id === loaded.id : row.email === email) ? merge(row) : row
+              )
+            }
+          : old
       )
     } else {
       queryClient.invalidateQueries({ queryKey: contactKey(workspaceId, email) })
@@ -328,6 +341,7 @@ export function ContactDetailsBody({
                         <ContactMessagesTab
                           workspace={workspace}
                           email={email}
+                          contactId={contact.id}
                           permissions={permissions}
                           timezone={timezone}
                           total={messagesCount}
