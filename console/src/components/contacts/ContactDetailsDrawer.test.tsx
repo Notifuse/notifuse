@@ -212,6 +212,23 @@ describe('ContactDetailsDrawer', () => {
     expect(contactsApi.getByID).toHaveBeenCalledWith({ workspace_id: 'ws', id: id('b') })
   })
 
+  // An older link names an email, and the row read earlier for that email is a contact that has
+  // since left it: once the body says so, that row is no longer the contact of the link, even
+  // while the rows cannot be read again. The sheet and its delete go by the email alone.
+  it('leaves a stale row of an email link aside, even when the rows fail to load again', async () => {
+    const onDelete = vi.fn()
+    renderPage({ contact: 'a@x.com', search: { limit: 3 }, exactTotal: 3, onDelete })
+    // The row loaded: the body has its id.
+    const markStale = await screen.findByRole('button', { name: `stale ${id('a')}` })
+    state.fail = true
+    fireEvent.click(markStale)
+    await waitFor(() => expect(screen.queryByRole('button', { name: `stale ${id('a')}` })).toBeNull())
+    expect(screen.getByTestId('body')).toHaveTextContent('a@x.com')
+    fireEvent.click(screen.getByRole('button', { name: 'delete a@x.com' }))
+    expect(onDelete).toHaveBeenLastCalledWith({ email: 'a@x.com' }, true)
+    expect(contactsApi.getByID).not.toHaveBeenCalled()
+  })
+
   it('waits for a contact read by id, and says when the id is nobody’s', async () => {
     let answer: (error: Error) => void = () => {}
     vi.mocked(contactsApi.getByID).mockImplementation(

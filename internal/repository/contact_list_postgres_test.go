@@ -685,7 +685,7 @@ func TestContactListRepository_MarkContactListUnsubscribed(t *testing.T) {
 	// removed, and whose own WHERE keeps a bounce or complaint, so one saved concurrently
 	// is never overwritten by a read-then-write. A zero reference time is sent as NULL,
 	// which drops the updated_at condition.
-	query := `^UPDATE contact_lists SET status = 'unsubscribed', updated_at = \$1 WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$2\) AND list_id = \$3 AND status NOT IN \('bounced', 'complained'\) AND \(\$4::timestamptz IS NULL OR updated_at <= \$4::timestamptz\)$`
+	query := `^UPDATE contact_lists SET status = 'unsubscribed', updated_at = \$1 WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$2 FOR KEY SHARE\) AND list_id = \$3 AND status NOT IN \('bounced', 'complained'\) AND \(\$4::timestamptz IS NULL OR updated_at <= \$4::timestamptz\)$`
 
 	t.Run("a row takes the opt-out", func(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
@@ -775,7 +775,7 @@ func TestContactListRepository_RemoveContactFromList(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectExec(`UPDATE contact_lists SET deleted_at = \$1 WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$2\) AND list_id = \$3`).
+		mock.ExpectExec(`UPDATE contact_lists SET deleted_at = \$1 WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$2 FOR KEY SHARE\) AND list_id = \$3`).
 			WithArgs(sqlmock.AnyArg(), email, listID).
 			WillReturnResult(sqlmock.NewResult(1, 1))
 
@@ -788,7 +788,7 @@ func TestContactListRepository_RemoveContactFromList(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectExec(`UPDATE contact_lists SET deleted_at = \$1 WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$2\) AND list_id = \$3`).
+		mock.ExpectExec(`UPDATE contact_lists SET deleted_at = \$1 WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$2 FOR KEY SHARE\) AND list_id = \$3`).
 			WithArgs(sqlmock.AnyArg(), email, listID).
 			WillReturnResult(sqlmock.NewResult(0, 0))
 
@@ -812,7 +812,7 @@ func TestContactListRepository_RemoveContactFromList(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectExec(`UPDATE contact_lists SET deleted_at = \$1 WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$2\) AND list_id = \$3`).
+		mock.ExpectExec(`UPDATE contact_lists SET deleted_at = \$1 WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$2 FOR KEY SHARE\) AND list_id = \$3`).
 			WithArgs(sqlmock.AnyArg(), email, listID).
 			WillReturnError(errors.New("execution error"))
 
@@ -827,7 +827,7 @@ func TestContactListRepository_RemoveContactFromList(t *testing.T) {
 			Return(db, nil)
 
 		result := sqlmock.NewErrorResult(errors.New("rows affected error"))
-		mock.ExpectExec(`UPDATE contact_lists SET deleted_at = \$1 WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$2\) AND list_id = \$3`).
+		mock.ExpectExec(`UPDATE contact_lists SET deleted_at = \$1 WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$2 FOR KEY SHARE\) AND list_id = \$3`).
 			WithArgs(sqlmock.AnyArg(), email, listID).
 			WillReturnResult(result)
 
@@ -850,7 +850,7 @@ func TestContactListRepository_DeleteForEmail(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectExec(`DELETE FROM contact_lists WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$1\)`).
+		mock.ExpectExec(`DELETE FROM contact_lists WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$1 FOR KEY SHARE\)`).
 			WithArgs(email).
 			WillReturnResult(sqlmock.NewResult(0, 2))
 
@@ -863,7 +863,7 @@ func TestContactListRepository_DeleteForEmail(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectExec(`DELETE FROM contact_lists WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$1\)`).
+		mock.ExpectExec(`DELETE FROM contact_lists WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$1 FOR KEY SHARE\)`).
 			WithArgs(email).
 			WillReturnResult(sqlmock.NewResult(0, 0))
 
@@ -886,7 +886,7 @@ func TestContactListRepository_DeleteForEmail(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectExec(`DELETE FROM contact_lists WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$1\)`).
+		mock.ExpectExec(`DELETE FROM contact_lists WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$1 FOR KEY SHARE\)`).
 			WithArgs(email).
 			WillReturnError(errors.New("execution error"))
 
@@ -900,7 +900,7 @@ func TestContactListRepository_DeleteForEmail(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectExec(`DELETE FROM contact_lists WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$1\)`).
+		mock.ExpectExec(`DELETE FROM contact_lists WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$1 FOR KEY SHARE\)`).
 			WithArgs(email).
 			WillReturnResult(sqlmock.NewErrorResult(errors.New("rows affected error")))
 
@@ -1014,7 +1014,7 @@ func TestContactListRepository_RestoreUnsubscribedContactList(t *testing.T) {
 		mockWorkspaceRepo, repo, mock, db, cleanup := setupContactListTest(t)
 		defer cleanup()
 		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
-		mock.ExpectExec(`(?s)UPDATE contact_lists\s+SET status = \$4, updated_at = \$1\s+WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$2\) AND list_id = \$3`+guards).
+		mock.ExpectExec(`(?s)UPDATE contact_lists\s+SET status = \$4, updated_at = \$1\s+WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$2 FOR KEY SHARE\) AND list_id = \$3`+guards).
 			WithArgs(sqlmock.AnyArg(), email, listID, "active", nil).
 			WillReturnResult(sqlmock.NewResult(0, 1))
 
@@ -1081,7 +1081,7 @@ func TestContactListRepository_UnsubscribeActiveOrPendingContactList(t *testing.
 		mockWorkspaceRepo, repo, mock, db, cleanup := setupContactListTest(t)
 		defer cleanup()
 		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
-		mock.ExpectQuery(statement(`\(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$2\)`)).
+		mock.ExpectQuery(statement(`\(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$2 FOR KEY SHARE\)`)).
 			WithArgs(sqlmock.AnyArg(), email, listID).
 			WillReturnRows(sqlmock.NewRows([]string{"contact_id", "status", "updated_at"}).AddRow(contactListTestID, "pending", stored))
 

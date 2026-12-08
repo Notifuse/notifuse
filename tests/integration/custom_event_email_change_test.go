@@ -95,3 +95,69 @@ func TestCustomEventDeletionByAnAddressTheContactLeftHidesTheEventWhereItIs(t *t
 		})
 	}
 }
+
+// A deletion answers with the event as it is stored: on the contact it was written to, at the
+// address that contact holds. That holds when the request names the contact by its id alone,
+// when no live event was stored before, and when the same deletion is sent again.
+func TestCustomEventDeletionAnswersTheContactItIsStoredOn(t *testing.T) {
+	f := newContactIdentityFixture(t)
+	deletedAt := time.Now().UTC().Format(time.RFC3339)
+
+	type answer struct {
+		Event struct {
+			ContactID string `json:"contact_id"`
+			Email     string `json:"email"`
+		} `json:"event"`
+	}
+	send := func(event map[string]interface{}) answer {
+		t.Helper()
+		status, raw := f.postStatus("/api/customEvents.upsert", event)
+		require.Equal(t, http.StatusOK, status, raw)
+		var a answer
+		require.NoError(t, json.Unmarshal([]byte(raw), &a), raw)
+		return a
+	}
+	deleteEvent := func(designation map[string]interface{}, externalID string) answer {
+		t.Helper()
+		event := map[string]interface{}{"event_name": "purchase", "external_id": externalID, "deleted_at": deletedAt}
+		for k, v := range designation {
+			event[k] = v
+		}
+		return send(event)
+	}
+
+	t.Run("by id, of an event not stored yet, then again", func(t *testing.T) {
+		email := strings.ToLower(f.email("byid-new"))
+		id := f.created(fmt.Sprintf(`{"email": %q}`, email))
+		for range 2 {
+			a := deleteEvent(map[string]interface{}{"contact_id": id}, "ord-byid-new")
+			assert.Equal(t, id, a.Event.ContactID)
+			assert.Equal(t, email, a.Event.Email)
+		}
+	})
+
+	t.Run("by id, of an event stored on another contact", func(t *testing.T) {
+		first := strings.ToLower(f.email("byid-first"))
+		f.created(fmt.Sprintf(`{"email": %q}`, first))
+		send(map[string]interface{}{"email": first, "event_name": "purchase", "external_id": "ord-byid-other"})
+		second := strings.ToLower(f.email("byid-second"))
+		secondID := f.created(fmt.Sprintf(`{"email": %q}`, second))
+
+		a := deleteEvent(map[string]interface{}{"contact_id": secondID}, "ord-byid-other")
+		assert.Equal(t, secondID, a.Event.ContactID)
+		assert.Equal(t, second, a.Event.Email)
+	})
+
+	t.Run("by the address the contact left, sent again", func(t *testing.T) {
+		old, moved := strings.ToLower(f.email("again-old")), strings.ToLower(f.email("again-moved"))
+		id := f.created(fmt.Sprintf(`{"email": %q}`, old))
+		send(map[string]interface{}{"email": old, "event_name": "purchase", "external_id": "ord-again"})
+		require.Equal(t, http.StatusOK, f.upsert(fmt.Sprintf(`{"id": %q, "email": %q}`, id, moved)).Status)
+
+		for range 2 {
+			a := deleteEvent(map[string]interface{}{"email": old}, "ord-again")
+			assert.Equal(t, id, a.Event.ContactID)
+			assert.Equal(t, moved, a.Event.Email)
+		}
+	})
+}

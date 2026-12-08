@@ -77,10 +77,13 @@ export function ContactDetailsDrawer({
 
   const queryClient = useQueryClient()
   const rows = table.data?.contacts ?? []
-  const row = contact ? rows.find((r) => r.id === contact || r.email === contact) : undefined
   // The body found that the email of a loaded row is no longer this contact's (it changed
-  // address elsewhere since the rows were read): the contact is read by its id again.
+  // address elsewhere since the rows were read): the contact is read by its id again. For a
+  // link that names an email, that row is left aside: the email goes on designating its holder.
   const [staleFor, setStaleFor] = useState<string | null>(null)
+  const row = contact
+    ? rows.find((r) => r.id === contact || (r.email === contact && r.id !== staleFor))
+    : undefined
   const stale = !!contact && staleFor === contact
   // An id the loaded rows do not hold (a link, a row the filters leave out): the contact is read
   // for the email it holds now, which is what the sheet's queries go by. Not before the rows have

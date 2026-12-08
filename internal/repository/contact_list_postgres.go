@@ -34,6 +34,17 @@ func contactIDOf(ref, placeholder string) string {
 	return "(SELECT designated.id FROM contacts designated WHERE designated.email = " + placeholder + ")"
 }
 
+// lockedContactIDOf is contactIDOf for a statement that writes the contact's rows: the
+// contact that holds the email is locked FOR KEY SHARE, as writeContactList locks it. A write
+// that names an address while its contact moves away from it waits for the move, then finds
+// nobody there, instead of changing the rows of the contact at the address it moves to.
+func lockedContactIDOf(ref, placeholder string) string {
+	if domain.IsContactID(ref) {
+		return placeholder + "::uuid"
+	}
+	return "(SELECT designated.id FROM contacts designated WHERE designated.email = " + placeholder + " FOR KEY SHARE)"
+}
+
 // contactIs is the SQL condition that the contacts row aliased c is the one ref designates.
 func contactIs(ref, placeholder string) string {
 	if domain.IsContactID(ref) {
@@ -151,7 +162,7 @@ func (r *contactListRepository) RestoreUnsubscribedContactList(ctx context.Conte
 	query := `
 		UPDATE contact_lists
 		SET status = $4, updated_at = $1
-		WHERE contact_id = ` + contactIDOf(contact, "$2") + ` AND list_id = $3
+		WHERE contact_id = ` + lockedContactIDOf(contact, "$2") + ` AND list_id = $3
 		AND status = 'unsubscribed'
 		AND deleted_at IS NULL
 		AND ($5::timestamptz IS NULL OR updated_at = $5::timestamptz)
@@ -181,7 +192,7 @@ func unsubscribeActiveOrPendingSQL(contact string) string {
 		WITH ended AS (
 			SELECT cl.contact_id, cl.status
 			FROM contact_lists cl
-			WHERE cl.contact_id = ` + contactIDOf(contact, "$2") + ` AND cl.list_id = $3
+			WHERE cl.contact_id = ` + lockedContactIDOf(contact, "$2") + ` AND cl.list_id = $3
 			AND cl.status IN ('active', 'pending')
 			AND cl.deleted_at IS NULL
 			FOR UPDATE
@@ -471,7 +482,7 @@ func (r *contactListRepository) UpdateContactListStatus(ctx context.Context, wor
 	query := `
 		UPDATE contact_lists
 		SET status = $1, updated_at = $2, deleted_at = NULL
-		WHERE contact_id = ` + contactIDOf(contact, "$3") + ` AND list_id = $4
+		WHERE contact_id = ` + lockedContactIDOf(contact, "$3") + ` AND list_id = $4
 		AND (
 			status = $1
 			OR status NOT IN ('unsubscribed', 'bounced', 'complained')
@@ -533,7 +544,7 @@ func (r *contactListRepository) MarkContactListUnsubscribed(ctx context.Context,
 	query := `
 		UPDATE contact_lists
 		SET status = 'unsubscribed', updated_at = $1
-		WHERE contact_id = ` + contactIDOf(contact, "$2") + ` AND list_id = $3
+		WHERE contact_id = ` + lockedContactIDOf(contact, "$2") + ` AND list_id = $3
 		AND status NOT IN ('bounced', 'complained')
 		AND ($4::timestamptz IS NULL OR updated_at <= $4::timestamptz)
 	`
@@ -564,7 +575,7 @@ func (r *contactListRepository) RemoveContactFromList(ctx context.Context, works
 		return fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 
-	query := `UPDATE contact_lists SET deleted_at = $1 WHERE contact_id = ` + contactIDOf(contact, "$2") + ` AND list_id = $3`
+	query := `UPDATE contact_lists SET deleted_at = $1 WHERE contact_id = ` + lockedContactIDOf(contact, "$2") + ` AND list_id = $3`
 
 	result, err := workspaceDB.ExecContext(ctx, query, time.Now().UTC(), contact, listID)
 	if err != nil {
@@ -591,7 +602,7 @@ func (r *contactListRepository) DeleteForEmail(ctx context.Context, workspaceID,
 		return fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 
-	query := `DELETE FROM contact_lists WHERE contact_id = ` + contactIDOf(contact, "$1")
+	query := `DELETE FROM contact_lists WHERE contact_id = ` + lockedContactIDOf(contact, "$1")
 
 	result, err := workspaceDB.ExecContext(ctx, query, contact)
 	if err != nil {

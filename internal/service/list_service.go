@@ -1036,14 +1036,6 @@ func (s *ListService) unsubscribeFromLists(ctx context.Context, payload *domain.
 		return nil, fmt.Errorf("failed to get lists: %w", err)
 	}
 
-	// The link reaches the contact that holds its address now and, when its message was
-	// sent to a contact that has changed address since, that contact too, for the list of
-	// the message alone.
-	renamed, err := s.renamedRecipient(ctx, workspace.ID, payload.MessageID, payload.Email)
-	if err != nil {
-		return nil, fmt.Errorf("failed to unsubscribe from list: %w", err)
-	}
-
 	// Process each list for unsubscription
 	recorded := false
 	var results []domain.UnsubscribedListResult
@@ -1067,7 +1059,13 @@ func (s *ListService) unsubscribeFromLists(ctx context.Context, payload *domain.
 		// The rows an undo can put back, and whether the holder's is one of them.
 		var ended []domain.ListUnsubscription
 		holderEnded := false
-		for _, contactRef := range renamed.targets(payload.Email, listID) {
+		// The link reaches the contact that holds its address now and, when its message was
+		// sent to a contact that has changed address since, that contact too, for the list of
+		// the message alone. That contact is read once the holder's opt-out is written: see
+		// laterTargets.
+		targets := []string{payload.Email}
+		for i := 0; i < len(targets); i++ {
+			contactRef := targets[i]
 			targetRecorded := false
 			if withUndoResults && !hasBearerToken {
 				transition, atomicErr := s.contactListRepo.UnsubscribeActiveOrPendingContactList(ctx, workspace.ID, contactRef, listID)
@@ -1094,6 +1092,11 @@ func (s *ListService) unsubscribeFromLists(ctx context.Context, payload *domain.
 				}
 			}
 			recorded = recorded || targetRecorded
+			if i == 0 {
+				if targets, err = s.laterTargets(ctx, workspace.ID, payload.MessageID, payload.Email, listID); err != nil {
+					return nil, fmt.Errorf("failed to unsubscribe from list: %w", err)
+				}
+			}
 		}
 
 		if len(ended) > 0 {
@@ -1157,6 +1160,19 @@ func (r renamedRecipient) targets(email, listID string) []string {
 		return []string{email, r.contactID}
 	}
 	return []string{email}
+}
+
+// laterTargets returns the contacts an unsubscribe from listID by a link to email reaches, read
+// once the opt-out of the holder of the address is written. The first write of that opt-out
+// waits for a change of address the holder is making, so a contact that has left the address
+// by then is read here: read before, a move that commits during the holder's opt-out would
+// leave that contact out of both.
+func (s *ListService) laterTargets(ctx context.Context, workspaceID, messageID, email, listID string) ([]string, error) {
+	renamed, err := s.renamedRecipient(ctx, workspaceID, messageID, email)
+	if err != nil {
+		return nil, err
+	}
+	return renamed.targets(email, listID), nil
 }
 
 // renamedRecipient reads the second target of a link that names a message.
@@ -1299,13 +1315,16 @@ func (s *ListService) UnsubscribeFromMessageList(ctx context.Context, workspaceI
 		}
 		return fmt.Errorf("failed to get list: %w", err)
 	}
-	renamed, err := s.renamedRecipient(ctx, workspaceID, messageID, email)
-	if err != nil {
-		return err
-	}
-	for _, contactRef := range renamed.targets(email, listID) {
-		if _, err := s.unsubscribeFromList(ctx, workspaceID, contactRef, email, listID, messageID, unchangedSince); err != nil {
+	targets := []string{email}
+	for i := 0; i < len(targets); i++ {
+		if _, err := s.unsubscribeFromList(ctx, workspaceID, targets[i], email, listID, messageID, unchangedSince); err != nil {
 			return err
+		}
+		if i == 0 {
+			var err error
+			if targets, err = s.laterTargets(ctx, workspaceID, messageID, email, listID); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

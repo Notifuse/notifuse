@@ -42,9 +42,14 @@ const (
 	customEventOtherContactID = "0198c0de-0000-7000-8000-00000000000b"
 )
 
-// contactFound is what an upsert answers: whether the contact the event designates exists.
+// contactFound is what an upsert answers: the id and the address of the contact the event
+// was written to, or nothing when the contact it designates does not exist.
 func contactFound(found bool) *sqlmock.Rows {
-	return sqlmock.NewRows([]string{"exists"}).AddRow(found)
+	rows := sqlmock.NewRows([]string{"id", "email"})
+	if found {
+		return rows.AddRow(customEventContactID, "user@example.com")
+	}
+	return rows.AddRow(nil, nil)
 }
 
 func TestCustomEventRepository_Upsert(t *testing.T) {
@@ -96,6 +101,23 @@ func TestCustomEventRepository_Upsert(t *testing.T) {
 
 		err := repo.Upsert(ctx, workspaceID, event)
 		require.NoError(t, err)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	// The statement answers with the contact it wrote the event to, which an event given by
+	// id alone, or deleted where it is stored, cannot state itself.
+	t.Run("the event carries the id and the address of the contact it was written to", func(t *testing.T) {
+		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
+		deletedAt := now
+		byID := &domain.CustomEvent{
+			ExternalID: "order_9", ContactID: customEventContactID, EventName: "orders/fulfilled",
+			OccurredAt: now, Source: "api", DeletedAt: &deletedAt,
+		}
+		mock.ExpectQuery(`INSERT INTO custom_events`).WillReturnRows(contactFound(true))
+
+		require.NoError(t, repo.Upsert(ctx, workspaceID, byID))
+		assert.Equal(t, customEventContactID, byID.ContactID)
+		assert.Equal(t, "user@example.com", byID.Email)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
@@ -878,7 +900,7 @@ func TestCustomEventRepository_Upsert_WritesFromTheContact(t *testing.T) {
 
 		event := newEvent()
 		event.Email = "Bob@Example.COM"
-		mock.ExpectQuery(`WITH target AS \(\s*SELECT c\.id FROM contacts c WHERE c\.email = \$3 FOR KEY SHARE\s*\), written AS \(\s*INSERT INTO custom_events \(\s*event_name, external_id, contact_id,`).
+		mock.ExpectQuery(`WITH target AS \(\s*SELECT c\.id, c\.email FROM contacts c WHERE c\.email = \$3 FOR KEY SHARE\s*\), written AS \(\s*INSERT INTO custom_events \(\s*event_name, external_id, contact_id,`).
 			WithArgs("purchase", "order_1", "bob@example.com", sqlmock.AnyArg(), now, "api", nil, nil, nil, nil, nil,
 				sqlmock.AnyArg(), sqlmock.AnyArg(), true).
 			WillReturnRows(contactFound(true))
@@ -895,7 +917,7 @@ func TestCustomEventRepository_Upsert_WritesFromTheContact(t *testing.T) {
 		event := newEvent()
 		event.ContactID = customEventContactID
 		event.Email = "bob@example.com"
-		mock.ExpectQuery(`SELECT c\.id FROM contacts c WHERE c\.id = \$3::uuid FOR KEY SHARE`).
+		mock.ExpectQuery(`SELECT c\.id, c\.email FROM contacts c WHERE c\.id = \$3::uuid FOR KEY SHARE`).
 			WithArgs("purchase", "order_1", customEventContactID, sqlmock.AnyArg(), now, "api", nil, nil, nil, nil, nil,
 				sqlmock.AnyArg(), sqlmock.AnyArg(), true).
 			WillReturnRows(contactFound(true))
@@ -918,10 +940,10 @@ func TestCustomEventRepository_Upsert_WritesFromTheContact(t *testing.T) {
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
-	t.Run("the statement ends on whether the contact exists", func(t *testing.T) {
+	t.Run("the statement ends on the contact it wrote to, or NULLs", func(t *testing.T) {
 		query := upsertCustomEventQuery("bob@example.com")
 		assert.Regexp(t, `SELECT \$1, \$2, target\.id, `, query, "the row takes its contact from the locked contact")
-		assert.Regexp(t, `SELECT EXISTS \(SELECT 1 FROM target\)\s*$`, query)
+		assert.Regexp(t, `SELECT \(SELECT id::text FROM target\), \(SELECT email FROM target\)\s*$`, query)
 	})
 }
 

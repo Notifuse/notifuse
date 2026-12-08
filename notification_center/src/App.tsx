@@ -696,8 +696,9 @@ function App() {
         (isPublic && existing?.status !== 'bounced' && existing?.status !== 'complained')
 
       setSubscriptions((prev) => ({ ...prev, [listId]: false }))
-      // A bounce or a complaint stays: the link of a message sent to a contact that has left
-      // the address unsubscribes that contact, never the one that holds the address now.
+      // Only an active or pending row moves to unsubscribed, as on the server; a bounce or a
+      // complaint stays. A link sent to a contact that has left the address unsubscribes that
+      // contact and the holder alike.
       setAllLists((prev) =>
         prev.map((list) =>
           list.id === listId && (list.status === 'active' || list.status === 'pending')
@@ -823,8 +824,8 @@ function App() {
         }
       } else if (notificationData?.contact && notificationData.message_recipient?.list_id === listId) {
         // The message of the link was sent to a contact that has left the address: the undo
-        // restores that contact, and the lists shown are the holder's, read again as the
-        // server keeps them.
+        // restores the rows the token carries, and the lists shown are the holder's, read again
+        // as the server keeps them.
         await reloadAfterSubscribe(params, listId)
       } else {
         setSubscriptions((prev) => ({ ...prev, [listId]: true }))

@@ -2,8 +2,8 @@ package integration
 
 import (
 	"context"
-	"encoding/json"
 	"database/sql"
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
@@ -122,8 +122,6 @@ func seedWithoutTriggers(t *testing.T, db *sql.DB, statements ...string) {
 	require.NoError(t, tx.Commit())
 }
 
-// runV46Workspace runs the workspace part of v46 the way the manager does: in one
-// transaction, committed when it succeeds.
 // insertV45Automation writes a live automation as 45 stored it, its nodes in the row. It
 // installs no trigger: see installOldAutomationTrigger.
 func insertV45Automation(t *testing.T, db *sql.DB, workspaceID, id, listID string, trigger map[string]interface{}, rootID string, nodes []map[string]interface{}) {
@@ -157,6 +155,8 @@ func installOldAutomationTrigger(t *testing.T, db *sql.DB, automationID, when, b
 	require.NoError(t, err)
 }
 
+// runV46Workspace runs the workspace part of v46 the way the manager does: in one
+// transaction, committed when it succeeds.
 func runV46Workspace(t *testing.T, db *sql.DB, workspace *domain.Workspace) error {
 	t.Helper()
 	ctx := context.Background()

@@ -220,6 +220,8 @@ func TestListService_UnsubscribeFromListsWithResults_UndoTokens(t *testing.T) {
 
 	t.Run("failures are returned", func(t *testing.T) {
 		f := newFixture(t)
+		f.contactList.EXPECT().UnsubscribeActiveOrPendingContactList(gomock.Any(), workspaceID, email, "vip").
+			Return(&domain.ListUnsubscription{ContactID: undoHolderID, PreviousStatus: domain.ContactListStatusActive, At: at}, nil)
 		f.messages.EXPECT().GetRenamedRecipient(gomock.Any(), workspaceID, "msg-1", email).Return("", "", errors.New("boom"))
 		_, err := f.svc.UnsubscribeFromListsWithResults(ctx, request("msg-1"), false)
 		require.ErrorContains(t, err, "failed to unsubscribe from list")
@@ -483,12 +485,16 @@ func TestListService_UnsubscribeFromMessageList_ReachesTheContactTheEmailWasSent
 		return svc, lists, contactList, messages
 	}
 
-	t.Run("both contacts, for the list of the message", func(t *testing.T) {
+	// The contact the email was sent to is read once the holder's opt-out is written, which
+	// waits for a change of address the holder is making: one that commits meanwhile is seen.
+	t.Run("both contacts, for the list of the message, the second read after the first is written", func(t *testing.T) {
 		svc, lists, contactList, messages := newService(t)
 		lists.EXPECT().GetListByID(gomock.Any(), workspaceID, "vip").Return(&domain.List{ID: "vip"}, nil)
-		messages.EXPECT().GetRenamedRecipient(gomock.Any(), workspaceID, "msg-1", email).Return(undoRenamedID, "vip", nil)
-		contactList.EXPECT().MarkContactListUnsubscribed(gomock.Any(), workspaceID, email, "vip", since).Return(true, nil)
-		contactList.EXPECT().MarkContactListUnsubscribed(gomock.Any(), workspaceID, undoRenamedID, "vip", since).Return(true, nil)
+		gomock.InOrder(
+			contactList.EXPECT().MarkContactListUnsubscribed(gomock.Any(), workspaceID, email, "vip", since).Return(true, nil),
+			messages.EXPECT().GetRenamedRecipient(gomock.Any(), workspaceID, "msg-1", email).Return(undoRenamedID, "vip", nil),
+			contactList.EXPECT().MarkContactListUnsubscribed(gomock.Any(), workspaceID, undoRenamedID, "vip", since).Return(true, nil),
+		)
 
 		require.NoError(t, svc.UnsubscribeFromMessageList(ctx, workspaceID, email, "vip", "msg-1", since))
 	})
@@ -511,11 +517,11 @@ func TestListService_UnsubscribeFromMessageList_ReachesTheContactTheEmailWasSent
 	t.Run("failures are returned", func(t *testing.T) {
 		svc, lists, contactList, messages := newService(t)
 		lists.EXPECT().GetListByID(gomock.Any(), workspaceID, "vip").Return(&domain.List{ID: "vip"}, nil)
+		contactList.EXPECT().MarkContactListUnsubscribed(gomock.Any(), workspaceID, email, "vip", since).Return(true, nil)
 		messages.EXPECT().GetRenamedRecipient(gomock.Any(), workspaceID, "msg-1", email).Return("", "", errors.New("boom"))
 		require.Error(t, svc.UnsubscribeFromMessageList(ctx, workspaceID, email, "vip", "msg-1", since))
 
 		lists.EXPECT().GetListByID(gomock.Any(), workspaceID, "vip").Return(&domain.List{ID: "vip"}, nil)
-		messages.EXPECT().GetRenamedRecipient(gomock.Any(), workspaceID, "msg-1", email).Return("", "", nil)
 		contactList.EXPECT().MarkContactListUnsubscribed(gomock.Any(), workspaceID, email, "vip", since).Return(false, errors.New("boom"))
 		require.Error(t, svc.UnsubscribeFromMessageList(ctx, workspaceID, email, "vip", "msg-1", since))
 	})

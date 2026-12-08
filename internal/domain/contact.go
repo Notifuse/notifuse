@@ -101,7 +101,6 @@ type Contact struct {
 	EmailHMAC string `json:"email_hmac,omitempty"`
 }
 
-// Validate ensures that the contact has all required fields
 // ErrContactIDNotUUID: the id given for a contact is not a UUID, so it cannot be a contact's.
 var ErrContactIDNotUUID = errors.New("id must be a UUID")
 
@@ -121,6 +120,7 @@ func (c *Contact) ValidateBeforeRights() error {
 	return err
 }
 
+// Validate ensures that the contact has all required fields
 func (c *Contact) Validate() error {
 	c.ID = strings.ToLower(strings.TrimSpace(c.ID))
 	if c.ID != "" && !IsContactID(c.ID) {
