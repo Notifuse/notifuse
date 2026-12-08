@@ -314,6 +314,7 @@ func TestManager_RunMigrations_SkipsAnEmptyWorkspaceAndStampsTheVersion(t *testi
 	againMock.ExpectClose()
 	conn.script("empty", connectorAnswer{db: first}, connectorAnswer{db: again})
 
+	expectLatestPrecheck(t, mock)
 	mock.ExpectBegin()
 	expectLatestSystemUpdate(t, mock)
 	expectWorkspaceRows(mock, "empty")
