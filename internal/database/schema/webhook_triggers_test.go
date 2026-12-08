@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The five function names the workspace initializer attaches triggers to. A
+// The function names the workspace initializer attaches triggers to. A
 // generator that renamed its function would install a second function under the
 // new name and leave every existing trigger pointing at the stale old one, which
 // no test that only reads the generated string would otherwise notice.
@@ -20,6 +20,7 @@ var webhookTriggerFunctionNames = []string{
 	"webhook_contact_segments_trigger",
 	"webhook_message_history_trigger",
 	"webhook_custom_events_trigger",
+	"webhook_templates_trigger",
 }
 
 func webhookTriggerBodies(t *testing.T) map[string]string {
@@ -88,8 +89,8 @@ func TestWebhookTriggerFunctions_CarryNoTriggerAttachment(t *testing.T) {
 	}
 }
 
-// The subscription lookup is the fan-out predicate, and it is identical in all
-// five bodies on purpose. This is the test that catches the tempting wrong fix
+// The subscription lookup is the fan-out predicate, and it is identical in every
+// body on purpose. This is the test that catches the tempting wrong fix
 // for id filtering: pushing `settings->'list_ids' ? NEW.list_id` into this
 // WHERE clause silently drops every subscription that has no list_ids key, which
 // is every subscription that exists today.
@@ -257,13 +258,13 @@ func TestWebhookTriggerFunctions_OnlyListAndSegmentTriggersFilterOnIDs(t *testin
 	}
 }
 
-// contacts and message_history carry no per-subscription filter of any kind:
+// contacts, message_history and templates carry no per-subscription filter of any kind:
 // every subscription matching the event type gets the delivery. custom_events is
 // excluded because custom_event_filters is its own, older feature.
 func TestWebhookTriggerFunctions_UnfilteredTriggersEnqueueForEveryMatch(t *testing.T) {
 	bodies := webhookTriggerBodies(t)
 
-	for _, name := range []string{"webhook_contacts_trigger", "webhook_message_history_trigger"} {
+	for _, name := range []string{"webhook_contacts_trigger", "webhook_message_history_trigger", "webhook_templates_trigger"} {
 		sql := bodies[name]
 		assert.NotContainsf(t, sql, "should_deliver",
 			"%s must enqueue for every matching subscription", name)
@@ -548,4 +549,60 @@ func TestWebhookCustomEventsTriggerFunction_FiltersAreUnchanged(t *testing.T) {
 	// collapses the two and changes which subscriptions match.
 	assert.Contains(t, sql, "event_kind := 'custom_event.deleted';")
 	assert.Contains(t, sql, "subscribed_event_type := 'custom_event.created';")
+}
+
+// ---------------------------------------------------------------------------
+// templates: created, updated and deleted out of an append-only version table
+// ---------------------------------------------------------------------------
+
+// A template is versioned by appending rows: a save inserts the next version,
+// so an INSERT is a creation only when no other version of the id exists.
+// Deciding on version = 1 would call a template created again if a caller ever
+// inserted its first row at another version.
+func TestWebhookTemplatesTriggerFunction_TellsACreationFromANewVersion(t *testing.T) {
+	sql := WebhookTemplatesTriggerFunction()
+
+	assert.Contains(t, sql, "event_kind := 'template.created';")
+	assert.Contains(t, sql, "event_kind := 'template.updated';")
+	assert.Contains(t, sql, "IF EXISTS (SELECT 1 FROM templates WHERE id = NEW.id AND version <> NEW.version) THEN")
+	assert.NotContains(t, sql, "NEW.version = 1")
+}
+
+// DeleteTemplate soft-deletes every version in one UPDATE, so the trigger fires
+// once per version. Only the latest one reports the deletion. Its guard must not
+// look at deleted_at: by the time the trigger runs, the UPDATE has stamped every
+// version, so a guard reading "the latest live version" would find none and
+// report nothing at all.
+func TestWebhookTemplatesTriggerFunction_ReportsADeletionOnceOnTheLatestVersion(t *testing.T) {
+	sql := WebhookTemplatesTriggerFunction()
+
+	assert.Contains(t, sql, "event_kind := 'template.deleted';")
+	assert.Contains(t, sql, "IF NOT (OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL) THEN")
+
+	latest := "IF EXISTS (SELECT 1 FROM templates WHERE id = NEW.id AND version > NEW.version) THEN"
+	assert.Contains(t, sql, latest)
+	assert.NotContains(t, strings.Split(sql, "\n")[lineContaining(t, sql, latest)], "deleted_at",
+		"the latest-version guard must count deleted versions too")
+
+	// The older versions of a deletion return before the payload is built and
+	// the subscriptions are read, so they cost one indexed lookup each.
+	assert.Less(t, lineContaining(t, sql, latest), lineContaining(t, sql, "to_jsonb(NEW)"))
+	assert.Less(t, lineContaining(t, sql, latest), lineContaining(t, sql, "FROM webhook_subscriptions"))
+}
+
+// The payload is the whole row under one key, like contacts and custom events.
+func TestWebhookTemplatesTriggerFunction_SendsTheWholeRow(t *testing.T) {
+	assert.Contains(t, WebhookTemplatesTriggerFunction(), "payload := jsonb_build_object('template', to_jsonb(NEW));")
+}
+
+// The trigger fires on inserts and on updates of deleted_at only: the other
+// columns are never updated in place, and an UPDATE that does not set deleted_at
+// is no event. CREATE OR REPLACE TRIGGER takes a SHARE ROW EXCLUSIVE lock, which
+// blocks template writes and no read. Dropping an existing trigger takes ACCESS
+// EXCLUSIVE, which would block the reads of every send for as long as a second
+// run of the migration holds it.
+func TestWebhookTemplatesTrigger_AttachesWithoutDroppingOnInsertsAndDeletions(t *testing.T) {
+	assert.Equal(t,
+		"CREATE OR REPLACE TRIGGER webhook_templates AFTER INSERT OR UPDATE OF deleted_at ON templates FOR EACH ROW EXECUTE FUNCTION webhook_templates_trigger()",
+		WebhookTemplatesTrigger)
 }

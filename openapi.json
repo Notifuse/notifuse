@@ -16382,7 +16382,10 @@
           "email.unsubscribed",
           "custom_event.created",
           "custom_event.updated",
-          "custom_event.deleted"
+          "custom_event.deleted",
+          "template.created",
+          "template.updated",
+          "template.deleted"
         ]
       },
       "CustomEventFilters": {

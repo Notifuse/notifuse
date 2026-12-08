@@ -520,6 +520,33 @@ func TestInitializeWorkspaceDatabase_InstallsSharedMessageHistoryFunctions(t *te
 	}
 }
 
+// A fresh workspace gets the template webhook trigger from the same shared text
+// as the v46 migration, after the templates table it attaches to.
+func TestInitializeWorkspaceDatabase_InstallsTheTemplateWebhookTrigger(t *testing.T) {
+	rec := recordWorkspaceSchema(t)
+	for _, want := range []string{schema.WebhookTemplatesTriggerFunction(), schema.WebhookTemplatesTrigger} {
+		count := 0
+		for _, stmt := range rec.issued {
+			if stmt == want {
+				count++
+			}
+		}
+		assert.Equal(t, 1, count, "must be issued once, verbatim: %s", want)
+	}
+
+	index := func(needle string) int {
+		for i, stmt := range rec.issued {
+			if strings.Contains(stmt, needle) {
+				return i
+			}
+		}
+		t.Fatalf("no statement containing %q", needle)
+		return -1
+	}
+	assert.Less(t, index("CREATE TABLE IF NOT EXISTS templates"), index(schema.WebhookTemplatesTrigger))
+	assert.Less(t, index("CREATE OR REPLACE FUNCTION webhook_templates_trigger()"), index(schema.WebhookTemplatesTrigger))
+}
+
 // A fresh workspace has no trigger of its own for complaints and bounces: the timeline
 // trigger sets the list status itself, before it writes any timeline entry. A separate
 // trigger is what deadlocked with imports before 42 (see

@@ -1,0 +1,66 @@
+package migrations
+
+import (
+	"context"
+	"regexp"
+	"testing"
+
+	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/Notifuse/notifuse/config"
+	"github.com/Notifuse/notifuse/internal/domain"
+)
+
+func TestV46Migration_Metadata(t *testing.T) {
+	m := &V46Migration{}
+	assert.Equal(t, 46.0, m.GetMajorVersion())
+	assert.False(t, m.ShouldRestartServer())
+}
+
+func TestV46Migration_IsRegistered(t *testing.T) {
+	migration, ok := GetRegisteredMigration(46.0)
+	require.True(t, ok, "v46 must be registered, or the version stamp never reaches 46")
+	assert.IsType(t, &V46Migration{}, migration)
+}
+
+func TestV46Migration_IsWhatLetsTheStampReachFortySix(t *testing.T) {
+	var selected []float64
+	for _, m := range GetRegisteredMigrations() {
+		v := m.GetMajorVersion()
+		if v > 45.0 && v <= 46.0 {
+			selected = append(selected, v)
+		}
+	}
+	assert.Equal(t, []float64{46.0}, selected,
+		"a database stamped 45 upgrading to a 46.0 build must select exactly one migration")
+}
+
+// The system database has nothing to do in 46.0 so far: UpdateSystem issues no statement.
+func TestV46Migration_UpdateSystem_DoesNothing(t *testing.T) {
+	m := &V46Migration{}
+	assert.False(t, m.HasSystemUpdate())
+
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	require.NoError(t, m.UpdateSystem(context.Background(), &config.Config{}, db))
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+// The workspace part is the template webhooks (v46_template_webhooks_test.go pins its
+// statements). Each project that adds a part to v46 adds its expectations here.
+func TestV46Migration_Parts(t *testing.T) {
+	m := &V46Migration{}
+	assert.True(t, m.HasWorkspaceUpdate())
+
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	for _, statement := range templateWebhooksWorkspaceV46Statements() {
+		mock.ExpectExec(regexp.QuoteMeta(statement)).WillReturnResult(sqlmock.NewResult(0, 0))
+	}
+	require.NoError(t, m.UpdateWorkspace(context.Background(), &config.Config{}, &domain.Workspace{ID: "ws1"}, db))
+	assert.NoError(t, mock.ExpectationsWereMet())
+}

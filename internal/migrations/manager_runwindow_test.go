@@ -11,7 +11,6 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/Notifuse/notifuse/config"
-	"github.com/Notifuse/notifuse/internal/database/schema"
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -47,7 +46,7 @@ func managerOneVersionBehind(t *testing.T) (*Manager, sqlmock.Sqlmock, *sql.DB, 
 
 // latestWorkspaceMigrationVersion is the highest registered migration that updates the
 // workspace databases: these tests drive the dispatch window through that migration. A
-// migration registered after it (v45 while 45.0 is being assembled) is expected by
+// migration registered after it, one that updates the system database only, is expected by
 // expectLaterMigrations.
 func latestWorkspaceMigrationVersion(t *testing.T) float64 {
 	t.Helper()
@@ -75,25 +74,14 @@ func expectLaterMigrations(t *testing.T, mock sqlmock.Sqlmock, after float64) {
 	}
 }
 
-// expectLatestSystemUpdate expects the system update of the latest workspace migration, v45, in
-// UpdateSystem's order: the two-factor authentication tables (schema.TwoFactorTableDefinitions),
-// then the data retention part (one engagement backfill task per workspace), then the OAuth
-// tables of MCP access. Each project that adds a system part to v45 adds its statements here.
+// expectLatestSystemUpdate expects the system update of the latest workspace migration, v46,
+// which has none so far. A project that adds a system part to v46 adds its statements here.
 func expectLatestSystemUpdate(t *testing.T, mock sqlmock.Sqlmock) {
 	t.Helper()
 	m, ok := GetRegisteredMigration(latestWorkspaceMigrationVersion(t))
 	require.True(t, ok)
-	require.Equal(t, 45.0, m.GetMajorVersion(), "the latest workspace migration moved: expect its system SQL here")
-	require.True(t, m.HasSystemUpdate())
-	for _, statement := range schema.TwoFactorTableDefinitions() {
-		mock.ExpectExec(regexp.QuoteMeta(statement)).WillReturnResult(sqlmock.NewResult(0, 0))
-	}
-	for _, statement := range dataRetentionSystemV45Statements() {
-		mock.ExpectExec(regexp.QuoteMeta(statement)).WillReturnResult(sqlmock.NewResult(0, 0))
-	}
-	for _, statement := range oauthSystemV45Statements() {
-		mock.ExpectExec(regexp.QuoteMeta(statement)).WillReturnResult(sqlmock.NewResult(0, 0))
-	}
+	require.Equal(t, 46.0, m.GetMajorVersion(), "the latest workspace migration moved: expect its system SQL here")
+	require.False(t, m.HasSystemUpdate(), "v46 gained a system part: expect its statements here")
 }
 
 func TestManager_RunMigrations_WindowFailures(t *testing.T) {
@@ -152,14 +140,14 @@ func TestManager_RunMigrations_WindowFailures(t *testing.T) {
 		sentinel := errors.New("cannot replace function")
 		expectWorkspaceHoldsTables(wsMock, true)
 		wsMock.ExpectBegin()
-		wsMock.ExpectExec("CREATE OR REPLACE FUNCTION track_message_history_changes").WillReturnError(sentinel)
+		wsMock.ExpectExec(regexp.QuoteMeta(templateWebhooksWorkspaceV46Statements()[0])).WillReturnError(sentinel)
 		wsMock.ExpectRollback()
 		mock.ExpectRollback() // the migration lock
 
 		err = manager.RunMigrations(ctx, cfg, db)
 		require.ErrorContains(t, err, fmt.Sprintf("migration failed for version %.0f:", migrationVersion))
 		require.ErrorContains(t, err, "workspace migration failed for workspace ws-1:")
-		require.ErrorContains(t, err, "data retention (v45):")
+		require.ErrorContains(t, err, "template webhooks (v46):")
 		assert.ErrorIs(t, err, sentinel)
 		require.NoError(t, mock.ExpectationsWereMet())
 		require.NoError(t, wsMock.ExpectationsWereMet())

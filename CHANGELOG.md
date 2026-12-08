@@ -2,10 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
-## [45.2] - WIP
+## [46.0] - WIP
 
 ### Improvements
 
+- Webhook subscriptions can now receive template events: `template.created`, `template.updated` when a new version is saved, and `template.deleted`, once per template. The payload carries the whole template, and the web templates behind blog posts send these events too.
 - Each workspace now has its own MCP server URL, `<API_ENDPOINT>/mcp/<workspace ID>`, shown in **Settings** → **AI** → **MCP**, so several workspaces of one instance can be connected in the same assistant, one connector each. A connector on a workspace URL only reaches that workspace, and only accepts its API keys. Connectors already set up on `/mcp` keep working.
 
 ### Fixes
