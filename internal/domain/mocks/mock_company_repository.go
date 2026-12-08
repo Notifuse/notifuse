@@ -35,6 +35,21 @@ func (m *MockCompanyRepository) EXPECT() *MockCompanyRepositoryMockRecorder {
 	return m.recorder
 }
 
+// CompanyStats mocks base method.
+func (m *MockCompanyRepository) CompanyStats(arg0 context.Context, arg1 string, arg2 []string) (map[string]domain.CompanyStats, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CompanyStats", arg0, arg1, arg2)
+	ret0, _ := ret[0].(map[string]domain.CompanyStats)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CompanyStats indicates an expected call of CompanyStats.
+func (mr *MockCompanyRepositoryMockRecorder) CompanyStats(arg0, arg1, arg2 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CompanyStats", reflect.TypeOf((*MockCompanyRepository)(nil).CompanyStats), arg0, arg1, arg2)
+}
+
 // FindVisibleCompanyDomains mocks base method.
 func (m *MockCompanyRepository) FindVisibleCompanyDomains(arg0 context.Context, arg1 string, arg2 []string) (map[string]bool, error) {
 	m.ctrl.T.Helper()
@@ -63,6 +78,37 @@ func (m *MockCompanyRepository) GetCompany(arg0 context.Context, arg1 string, ar
 func (mr *MockCompanyRepositoryMockRecorder) GetCompany(arg0, arg1, arg2 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetCompany", reflect.TypeOf((*MockCompanyRepository)(nil).GetCompany), arg0, arg1, arg2)
+}
+
+// ListCompanies mocks base method.
+func (m *MockCompanyRepository) ListCompanies(arg0 context.Context, arg1 string, arg2 domain.CompanyListQuery) ([]*domain.Company, string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListCompanies", arg0, arg1, arg2)
+	ret0, _ := ret[0].([]*domain.Company)
+	ret1, _ := ret[1].(string)
+	ret2, _ := ret[2].(error)
+	return ret0, ret1, ret2
+}
+
+// ListCompanies indicates an expected call of ListCompanies.
+func (mr *MockCompanyRepositoryMockRecorder) ListCompanies(arg0, arg1, arg2 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListCompanies", reflect.TypeOf((*MockCompanyRepository)(nil).ListCompanies), arg0, arg1, arg2)
+}
+
+// MarkCompanyDeleting mocks base method.
+func (m *MockCompanyRepository) MarkCompanyDeleting(arg0 context.Context, arg1, arg2 string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "MarkCompanyDeleting", arg0, arg1, arg2)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// MarkCompanyDeleting indicates an expected call of MarkCompanyDeleting.
+func (mr *MockCompanyRepositoryMockRecorder) MarkCompanyDeleting(arg0, arg1, arg2 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MarkCompanyDeleting", reflect.TypeOf((*MockCompanyRepository)(nil).MarkCompanyDeleting), arg0, arg1, arg2)
 }
 
 // UpsertCompany mocks base method.

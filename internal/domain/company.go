@@ -70,6 +70,18 @@ type Company struct {
 	// PrimaryDomain designates, in a request, the domain to make primary; in a response it is
 	// the primary domain.
 	PrimaryDomain string `json:"primary_domain,omitempty"`
+
+	// Stats, in a response that asks for them, are the figures of the company's card. A
+	// request ignores them.
+	Stats *CompanyStats `json:"stats,omitempty"`
+}
+
+// CompanyStats are the figures of a company's card, over the contacts linked to it.
+type CompanyStats struct {
+	ContactCount int `json:"contact_count"`
+	// PrimaryContactCount counts the contacts whose effective primary company it is.
+	PrimaryContactCount int        `json:"primary_contact_count"`
+	LastLinkedAt        *time.Time `json:"last_linked_at,omitempty"`
 }
 
 // NewCompanyID returns a new company id: a random UUID v4 without dashes.
