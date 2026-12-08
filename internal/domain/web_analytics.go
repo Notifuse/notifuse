@@ -1406,12 +1406,12 @@ type WebAnalyticsRepository interface {
 	// flushes deadlock-free, and auto-create missing monthly partitions once.
 	FlushBatch(ctx context.Context, workspaceID string, sessions []*WebSession, pages []*WebPage, goals []*WebGoal) error
 
-	// AnonymizeContact clears the stored identity for one address across all
-	// three tables, so deleting a contact actually erases the link to their
-	// browsing. The rows themselves stay: they are anonymous analytics once the
+	// AnonymizeContact clears the stored identity (address and contact id) on the
+	// rows an erasure reaches (ErasureScope) across all three tables, so deleting a
+	// contact actually erases the link to their browsing. The rows themselves stay: they are anonymous analytics once the
 	// address is gone, and deleting them would silently rewrite historical
 	// traffic totals.
-	AnonymizeContact(ctx context.Context, workspaceID string, email string) error
+	AnonymizeContact(ctx context.Context, workspaceID string, scope ErasureScope) error
 
 	// ProjectContactNavigation refreshes the contact timeline from the given
 	// sessions' persisted rows: one entry per pageview, one per session, for

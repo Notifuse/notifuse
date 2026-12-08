@@ -533,6 +533,20 @@ func EmailsOfContacts(contactIDsQuery string) string {
 	return "SELECT email FROM contacts WHERE id IN (" + contactIDsQuery + ")"
 }
 
+// ContactIDOf returns the id of the contact that holds an email in a workspace.
+func (tdf *TestDataFactory) ContactIDOf(workspaceID, email string) (string, error) {
+	workspaceDB, err := tdf.workspaceRepo.GetConnection(context.Background(), workspaceID)
+	if err != nil {
+		return "", fmt.Errorf("failed to get workspace database: %w", err)
+	}
+	var id string
+	if err := workspaceDB.QueryRowContext(context.Background(),
+		`SELECT id::text FROM contacts WHERE email = lower($1)`, email).Scan(&id); err != nil {
+		return "", fmt.Errorf("failed to read the id of contact %s: %w", email, err)
+	}
+	return id, nil
+}
+
 // GetContactTimelineEvents retrieves timeline events for a contact filtered by kind
 func (tdf *TestDataFactory) GetContactTimelineEvents(workspaceID, email, kind string) ([]TimelineEventResult, error) {
 	workspaceDB, err := tdf.workspaceRepo.GetConnection(context.Background(), workspaceID)

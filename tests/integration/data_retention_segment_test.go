@@ -80,7 +80,7 @@ func TestDataRetentionExpiringSoonSegment(t *testing.T) {
 	_, err = factory.CreateContactList(workspace.ID, testutil.WithContactListEmail(exempt), testutil.WithContactListListID(vip.ID))
 	require.NoError(t, err)
 	require.NoError(t, factory.CreateCustomEvent(workspace.ID, designated, "purchase", map[string]interface{}{}))
-	_, err = db.ExecContext(bg, `UPDATE custom_events SET occurred_at = $2 WHERE email = $1`, designated, ago(10))
+	_, err = db.ExecContext(bg, `UPDATE custom_events SET occurred_at = $2 WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, designated, ago(10))
 	require.NoError(t, err)
 
 	// A segment that uses the condition, to see it queued for a rebuild.
@@ -142,17 +142,20 @@ func TestDataRetentionExpiringSoonSegment(t *testing.T) {
 			EngagementEventNames: policy.EngagementEventNames, Limit: 1000,
 		})
 		require.NoError(t, err)
-		rows, err := db.QueryContext(bg, `SELECT email FROM contacts WHERE contact_retention_expires_at(email) <= NOW() ORDER BY email`)
+		// The purge lists contacts by id, in id order.
+		rows, err := db.QueryContext(bg, `SELECT id::text FROM contacts WHERE contact_retention_expires_at(id) <= NOW() ORDER BY id`)
 		require.NoError(t, err)
 		var byFunction []string
 		for rows.Next() {
-			var address string
-			require.NoError(t, rows.Scan(&address))
-			byFunction = append(byFunction, address)
+			var id string
+			require.NoError(t, rows.Scan(&id))
+			byFunction = append(byFunction, id)
 		}
 		_ = rows.Close()
 		assert.Equal(t, listed, byFunction)
-		assert.Equal(t, []string{expired}, listed)
+		expiredID, err := factory.ContactIDOf(workspace.ID, expired)
+		require.NoError(t, err)
+		assert.Equal(t, []string{expiredID}, listed)
 	})
 
 	t.Run("expiring within 30 days: the due contact, the expired one, and the floor's", func(t *testing.T) {

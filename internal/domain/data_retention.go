@@ -446,9 +446,9 @@ type ExpiredContactsQuery struct {
 	ExemptListIDs        []string
 	ExemptSegmentIDs     []string
 	EngagementEventNames []string
-	// AfterEmail and Limit page through the contacts in email order.
-	AfterEmail string
-	Limit      int
+	// AfterContactID and Limit page through the contacts in id order.
+	AfterContactID string
+	Limit          int
 }
 
 // RetentionContactFloor: a contact is never deleted as inactive less than this long after
@@ -462,25 +462,25 @@ const RetentionContactFloor = 7 * 24 * time.Hour
 // workspace. Every statement that deletes runs with notifuse.retention_purge on, in a
 // transaction of a bounded number of rows.
 type DataRetentionRepository interface {
-	// ListExpiredContacts returns the addresses of contacts whose D5 clock is before the
-	// query's date, outside the exemptions and past the floor, in email order.
+	// ListExpiredContacts returns the ids of contacts whose D5 clock is before the query's
+	// date, outside the exemptions and past the floor, in id order.
 	ListExpiredContacts(ctx context.Context, workspaceID string, q ExpiredContactsQuery) ([]string, error)
 	// CountExpiredContacts counts them, and the opt-outs that would be kept as hashes.
 	CountExpiredContacts(ctx context.Context, workspaceID string, q ExpiredContactsQuery) (contacts int64, optOuts int64, err error)
-	// DeleteExpiredContacts deletes, in one transaction, those of the given contacts that are
-	// still expired, with their list rows (their opt-outs kept as hashes), segment
-	// memberships and queued mail, and puts each one on the erasure queue for the rest of
-	// its history. It returns the addresses deleted and the opt-outs kept.
-	DeleteExpiredContacts(ctx context.Context, workspaceID, runID string, q ExpiredContactsQuery, emails []string) (deleted []string, optOutsKept int64, err error)
-	// ErasureQueue returns up to limit addresses waiting for their history to be erased.
-	ErasureQueue(ctx context.Context, workspaceID string, limit int) ([]string, error)
-	// Dequeue removes an address from the erasure queue.
-	Dequeue(ctx context.Context, workspaceID, email string) error
-	// Requeue moves an address whose erasure failed to the back of the queue, so it does not
+	// DeleteExpiredContacts deletes, in one transaction, those of the given contacts (by id)
+	// that are still expired, with their list rows (their opt-outs kept as hashes), segment
+	// memberships and queued mail, and writes for each one an erasure request, which keeps
+	// its id and its address for the rest of its history. A request the contact already had
+	// (a manual deletion given up earlier) is taken over. It returns the ids deleted and the
+	// opt-outs kept.
+	DeleteExpiredContacts(ctx context.Context, workspaceID, runID string, q ExpiredContactsQuery, contactIDs []string) (deleted []string, optOutsKept int64, err error)
+	// ErasureQueue returns up to limit erasure requests to finish, oldest first. A request
+	// whose contact still exists (a manual deletion that has not reached the contact row)
+	// is left out before the limit applies, so such requests never hide the others.
+	ErasureQueue(ctx context.Context, workspaceID string, limit int) ([]ErasureRequest, error)
+	// Requeue moves a request whose erasure failed to the back of the queue, so it does not
 	// hold up the others; the next run tries it again.
-	Requeue(ctx context.Context, workspaceID, email string) error
-	// ContactExists reports whether a contact with that address exists (again).
-	ContactExists(ctx context.Context, workspaceID, email string) (bool, error)
+	Requeue(ctx context.Context, workspaceID, requestID string) error
 
 	// PurgeCategory deletes or redacts up to limit rows of a category older than before
 	// (inactive contacts and web analytics have their own methods). It returns the rows

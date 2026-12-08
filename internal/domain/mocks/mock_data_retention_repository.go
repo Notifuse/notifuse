@@ -51,21 +51,6 @@ func (mr *MockDataRetentionRepositoryMockRecorder) BackfillCompleted(arg0, arg1 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "BackfillCompleted", reflect.TypeOf((*MockDataRetentionRepository)(nil).BackfillCompleted), arg0, arg1)
 }
 
-// ContactExists mocks base method.
-func (m *MockDataRetentionRepository) ContactExists(arg0 context.Context, arg1, arg2 string) (bool, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ContactExists", arg0, arg1, arg2)
-	ret0, _ := ret[0].(bool)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// ContactExists indicates an expected call of ContactExists.
-func (mr *MockDataRetentionRepositoryMockRecorder) ContactExists(arg0, arg1, arg2 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ContactExists", reflect.TypeOf((*MockDataRetentionRepository)(nil).ContactExists), arg0, arg1, arg2)
-}
-
 // CountCategory mocks base method.
 func (m *MockDataRetentionRepository) CountCategory(arg0 context.Context, arg1 string, arg2 domain.RetentionCategory, arg3 time.Time) (int64, error) {
 	m.ctrl.T.Helper()
@@ -128,20 +113,6 @@ func (mr *MockDataRetentionRepositoryMockRecorder) DeleteExpiredContacts(arg0, a
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteExpiredContacts", reflect.TypeOf((*MockDataRetentionRepository)(nil).DeleteExpiredContacts), arg0, arg1, arg2, arg3, arg4)
 }
 
-// Dequeue mocks base method.
-func (m *MockDataRetentionRepository) Dequeue(arg0 context.Context, arg1, arg2 string) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Dequeue", arg0, arg1, arg2)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// Dequeue indicates an expected call of Dequeue.
-func (mr *MockDataRetentionRepositoryMockRecorder) Dequeue(arg0, arg1, arg2 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Dequeue", reflect.TypeOf((*MockDataRetentionRepository)(nil).Dequeue), arg0, arg1, arg2)
-}
-
 // DropWebAnalyticsMonth mocks base method.
 func (m *MockDataRetentionRepository) DropWebAnalyticsMonth(arg0 context.Context, arg1 string, arg2, arg3 time.Time) error {
 	m.ctrl.T.Helper()
@@ -157,10 +128,10 @@ func (mr *MockDataRetentionRepositoryMockRecorder) DropWebAnalyticsMonth(arg0, a
 }
 
 // ErasureQueue mocks base method.
-func (m *MockDataRetentionRepository) ErasureQueue(arg0 context.Context, arg1 string, arg2 int) ([]string, error) {
+func (m *MockDataRetentionRepository) ErasureQueue(arg0 context.Context, arg1 string, arg2 int) ([]domain.ErasureRequest, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ErasureQueue", arg0, arg1, arg2)
-	ret0, _ := ret[0].([]string)
+	ret0, _ := ret[0].([]domain.ErasureRequest)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }

@@ -156,7 +156,7 @@ func messageHistorySelectFields() string {
 // contact has not refused since. The redirect itself is never blocked.
 //
 // Nor is anything recorded on a message whose contact was erased: the redaction cleared
-// its clicked_links (see DeleteForEmail), and a later open or click would write
+// its clicked_links (see DeleteForContact), and a later open or click would write
 // timeline entries under the placeholder address, which no purge reaches, put the clicked
 // URL back on the row, and start automations for the placeholder.
 const (
@@ -1601,8 +1601,8 @@ func (r *MessageHistoryRepository) GetBroadcastLinkStats(ctx context.Context, wo
 // redactedContactEmail replaces the address on the messages of an erased contact
 const redactedContactEmail = "DELETED_EMAIL"
 
-// DeleteForEmail redacts the email address in all message history records for a specific email
-func (r *MessageHistoryRepository) DeleteForEmail(ctx context.Context, workspaceID, email string) error {
+// DeleteForContact redacts the messages an erasure reaches (domain.ErasureScope).
+func (r *MessageHistoryRepository) DeleteForContact(ctx context.Context, workspaceID string, scope domain.ErasureScope) error {
 	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
 		return fmt.Errorf("failed to get workspace connection: %w", err)
@@ -1624,37 +1624,43 @@ func (r *MessageHistoryRepository) DeleteForEmail(ctx context.Context, workspace
 	// channel_options (cc, bcc, reply-to, subject), status_info (bounce and send
 	// errors quote the recipient) and attachments go too. track_message_history_changes
 	// returns early on a DELETED_EMAIL row, so clearing status_info copies nothing into
-	// the timeline.
+	// the timeline. The contact id goes with the address: it names nobody any more, and a
+	// second pass over the same contact does not read the row again.
 	//
-	// The attachment files only this contact received are deleted in the same
-	// statement: a file is stored once by checksum and can be shared by many messages,
-	// so one still referenced by another message, or by a queued email (whose payload
-	// names it and which reads it at send time), is kept. The CTEs see the rows as they
-	// were before the update, hence the contact_email <> $2 on the other messages.
-	query := `WITH contact_files AS (
+	// The attachment files only these messages held are deleted in the same statement:
+	// a file is stored once by checksum and can be shared by many messages, so one still
+	// referenced by a message outside those redacted (by their exact ids), or by a queued
+	// email (whose payload names it and which reads it at send time), is kept. The CTEs
+	// see the rows as they were before the update.
+	args := &statementArgs{}
+	redacted := args.add(redactedContactEmail)
+	query := `WITH doomed AS (
+			SELECT mh.id FROM message_history mh
+			WHERE ` + erasureScopeCondition(scope, "mh", "contact_email", args) + `
+		), contact_files AS (
 			SELECT DISTINCT elem->>'checksum' AS checksum
-			FROM message_history mh,
+			FROM message_history mh
+			JOIN doomed d ON d.id = mh.id,
 				jsonb_array_elements(CASE WHEN jsonb_typeof(mh.attachments) = 'array' THEN mh.attachments ELSE '[]'::jsonb END) elem
-			WHERE mh.contact_email = $2
 		), redacted AS (
-			UPDATE message_history
-			SET contact_email = $1, clicked_links = NULL, message_data = '{}'::jsonb,
+			UPDATE message_history mh
+			SET contact_email = ` + redacted + `, contact_id = NULL, clicked_links = NULL, message_data = '{}'::jsonb,
 				channel_options = NULL, status_info = NULL, attachments = NULL
-			WHERE contact_email = $2
+			FROM doomed d WHERE mh.id = d.id
 		)
 		DELETE FROM message_attachments a
 		USING contact_files f
 		WHERE a.checksum = f.checksum
 		AND NOT EXISTS (
 			SELECT 1 FROM message_history other
-			WHERE other.contact_email <> $2
+			WHERE other.id NOT IN (SELECT id FROM doomed)
 			AND other.attachments @> jsonb_build_array(jsonb_build_object('checksum', a.checksum))
 		)
 		AND NOT EXISTS (
 			SELECT 1 FROM email_queue q WHERE strpos(q.payload::text, a.checksum) > 0
 		)`
 
-	if _, err := workspaceDB.ExecContext(ctx, query, redactedContactEmail, email); err != nil {
+	if _, err := workspaceDB.ExecContext(ctx, query, args.values...); err != nil {
 		return fmt.Errorf("failed to redact email in message history: %w", err)
 	}
 

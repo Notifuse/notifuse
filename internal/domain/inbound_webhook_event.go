@@ -328,12 +328,13 @@ type InboundWebhookEventRepository interface {
 	// ListEvents retrieves all inbound webhook events for a workspace
 	ListEvents(ctx context.Context, workspaceID string, params InboundWebhookEventListParams) (*InboundWebhookEventListResult, error)
 
-	// DeleteForEmail redacts a contact out of every inbound webhook event.
+	// DeleteForContact redacts a contact out of the inbound webhook events an erasure
+	// reaches (ErasureScope).
 	//
 	// It does NOT delete the rows, despite the name: the events are provider
-	// facts about deliverability, not contact data, so the address and the raw
-	// payload are cleared and the rows stay.
-	DeleteForEmail(ctx context.Context, workspaceID, email string) error
+	// facts about deliverability, not contact data, so the address, the contact id and
+	// the raw payload are cleared and the rows stay.
+	DeleteForContact(ctx context.Context, workspaceID string, scope ErasureScope) error
 
 	// CountConsecutiveSoftBounces returns, for each given recipient email, the
 	// number of emails sent to it with a countable bounce recorded since that

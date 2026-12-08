@@ -265,8 +265,11 @@ type MessageHistoryRepository interface {
 	// address an erasure redacted: they name no one.
 	GetRecipients(ctx context.Context, workspaceID string, ids []string) (map[string]string, error)
 
-	// DeleteForEmail deletes all message history records for a specific email
-	DeleteForEmail(ctx context.Context, workspaceID, email string) error
+	// DeleteForContact redacts the messages an erasure reaches (ErasureScope): the rows
+	// stay, for the statistics that read their dates, without their address, their
+	// contact id or their content. An attachment file is deleted with them unless a
+	// message outside those redacted, or a queued email, still names it.
+	DeleteForContact(ctx context.Context, workspaceID string, scope ErasureScope) error
 }
 
 // BroadcastDeliveryStats pairs what message history knows about a broadcast with

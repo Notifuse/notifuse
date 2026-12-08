@@ -519,8 +519,8 @@ func (r *inboundWebhookEventRepository) CountConsecutiveSoftBounces(ctx context.
 	return result, nil
 }
 
-// DeleteForEmail redacts the email address in all inbound webhook events for a specific email
-func (r *inboundWebhookEventRepository) DeleteForEmail(ctx context.Context, workspaceID, email string) error {
+// DeleteForContact redacts the inbound webhook events an erasure reaches (domain.ErasureScope).
+func (r *inboundWebhookEventRepository) DeleteForContact(ctx context.Context, workspaceID string, scope domain.ErasureScope) error {
 	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
 		return fmt.Errorf("failed to get workspace connection: %w", err)
@@ -539,10 +539,15 @@ func (r *inboundWebhookEventRepository) DeleteForEmail(ctx context.Context, work
 	//
 	// bounce_diagnostic goes too: the receiving server's text often quotes the
 	// recipient ("550 5.1.1 <a@b.c>: user unknown").
-	redactedEmail := redactedContactEmail
-	query := `UPDATE inbound_webhook_events SET recipient_email = $1, raw_payload = '{}', bounce_diagnostic = NULL WHERE recipient_email = $2`
+	//
+	// The contact id goes with the address: it names nobody any more.
+	args := &statementArgs{}
+	redacted := args.add(redactedContactEmail)
+	query := `UPDATE inbound_webhook_events e
+		SET recipient_email = ` + redacted + `, contact_id = NULL, raw_payload = '{}', bounce_diagnostic = NULL
+		WHERE ` + erasureScopeCondition(scope, "e", "recipient_email", args)
 
-	result, err := workspaceDB.ExecContext(ctx, query, redactedEmail, email)
+	result, err := workspaceDB.ExecContext(ctx, query, args.values...)
 	if err != nil {
 		return fmt.Errorf("failed to redact email in inbound webhook events: %w", err)
 	}

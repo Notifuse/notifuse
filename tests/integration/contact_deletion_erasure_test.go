@@ -174,37 +174,51 @@ func TestContactDeletionErasure(t *testing.T) {
 
 	// --- Every column that can hold the address, and how it must end up --------
 
+	// A probe counts the rows of one column for one contact. byID: the table keeps the
+	// contact's id, read before the deletion, since no address is left to find it by.
 	type probe struct {
 		what  string
 		query string
 		why   string
+		byID  bool
 	}
 	probes := []probe{
-		{"message_history.contact_email", `SELECT count(*) FROM message_history WHERE contact_email = $1`, ""},
+		{"message_history.contact_email", `SELECT count(*) FROM message_history WHERE contact_email = $1`, "", false},
 		{"message_history.message_data", `SELECT count(*) FROM message_history WHERE message_data::text LIKE '%' || $1 || '%'`,
-			"the blob is decrypted and returned by messages.list"},
-		{"inbound_webhook_events.recipient_email", `SELECT count(*) FROM inbound_webhook_events WHERE recipient_email = $1`, ""},
+			"the blob is decrypted and returned by messages.list", false},
+		{"inbound_webhook_events.recipient_email", `SELECT count(*) FROM inbound_webhook_events WHERE recipient_email = $1`, "", false},
 		{"inbound_webhook_events.raw_payload", `SELECT count(*) FROM inbound_webhook_events WHERE raw_payload LIKE '%' || $1 || '%'`,
-			"returned verbatim by inboundWebhookEvents.list"},
-		{"custom_events.email", `SELECT count(*) FROM custom_events WHERE email = $1`,
-			"NOT NULL, so it cannot be anonymised in place — the row has to go"},
-		{"contact_segments.email", `SELECT count(*) FROM contact_segments WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`,
-			"segments.contacts returns these as a bare list of addresses"},
-		{"contact_segment_queue.email", `SELECT count(*) FROM contact_segment_queue WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, ""},
-		{"contact_timeline.email", `SELECT count(*) FROM contact_timeline WHERE email = $1`, ""},
+			"returned verbatim by inboundWebhookEvents.list", false},
+		{"custom_events.contact_id", `SELECT count(*) FROM custom_events WHERE contact_id = $1::uuid`,
+			"NOT NULL, so it cannot be anonymised in place — the row has to go", true},
+		{"contact_segments.contact_id", `SELECT count(*) FROM contact_segments WHERE contact_id = $1::uuid`,
+			"segments.contacts returns these as a bare list of addresses", true},
+		{"contact_segment_queue.contact_id", `SELECT count(*) FROM contact_segment_queue WHERE contact_id = $1::uuid`, "", true},
+		{"contact_timeline.contact_id", `SELECT count(*) FROM contact_timeline WHERE contact_id = $1::uuid`, "", true},
 		{"email_queue.contact_email", `SELECT count(*) FROM email_queue WHERE contact_email = $1`,
-			"the only residue that keeps actively MAILING the erased person"},
-		{"email_queue.payload", `SELECT count(*) FROM email_queue WHERE payload::text LIKE '%' || $1 || '%'`, ""},
-		{"contacts.email", `SELECT count(*) FROM contacts WHERE email = $1`, ""},
+			"the only residue that keeps actively MAILING the erased person", false},
+		{"email_queue.payload", `SELECT count(*) FROM email_queue WHERE payload::text LIKE '%' || $1 || '%'`, "", false},
+		{"contacts.email", `SELECT count(*) FROM contacts WHERE email = $1`, "", false},
+		{"contacts.id", `SELECT count(*) FROM contacts WHERE id = $1::uuid`, "", true},
 		{"web_sessions.contact_email", `SELECT count(*) FROM web_sessions WHERE contact_email = $1`,
-			"anonymised, not deleted: the traffic stays as anonymous"},
-		{"web_goals.contact_email", `SELECT count(*) FROM web_goals WHERE contact_email = $1`, ""},
+			"anonymised, not deleted: the traffic stays as anonymous", false},
+		{"web_goals.contact_email", `SELECT count(*) FROM web_goals WHERE contact_email = $1`, "", false},
 	}
 
-	count := func(t *testing.T, query, email string) int {
+	// The ids are read before the deletion.
+	contactIDs := map[string]string{}
+	for _, email := range []string{victim, bystander} {
+		contactIDs[email], err = suite.DataFactory.ContactIDOf(workspace.ID, email)
+		require.NoError(t, err)
+	}
+	count := func(t *testing.T, p probe, email string) int {
 		t.Helper()
+		arg := email
+		if p.byID {
+			arg = contactIDs[email]
+		}
 		var n int
-		require.NoError(t, wsDB.QueryRow(query, email).Scan(&n))
+		require.NoError(t, wsDB.QueryRow(p.query, arg).Scan(&n), p.what)
 		return n
 	}
 
@@ -212,7 +226,7 @@ func TestContactDeletionErasure(t *testing.T) {
 	// the wrong reason.
 	t.Run("the fixture really carries the address everywhere", func(t *testing.T) {
 		for _, p := range probes {
-			assert.Positive(t, count(t, p.query, victim), "%s was never seeded", p.what)
+			assert.Positive(t, count(t, p, victim), "%s was never seeded", p.what)
 		}
 	})
 
@@ -228,7 +242,7 @@ func TestContactDeletionErasure(t *testing.T) {
 	t.Run("no column holds the deleted address", func(t *testing.T) {
 		for _, p := range probes {
 			t.Run(p.what, func(t *testing.T) {
-				n := count(t, p.query, victim)
+				n := count(t, p, victim)
 				msg := p.what + " still carries the deleted address"
 				if p.why != "" {
 					msg += " — " + p.why
@@ -244,7 +258,7 @@ func TestContactDeletionErasure(t *testing.T) {
 			if p.what == "web_sessions.contact_email" || p.what == "web_goals.contact_email" {
 				continue // only the victim has web analytics rows
 			}
-			assert.Positive(t, count(t, p.query, bystander), "%s lost the bystander's data", p.what)
+			assert.Positive(t, count(t, p, bystander), "%s lost the bystander's data", p.what)
 		}
 	})
 
@@ -310,10 +324,28 @@ func TestContactDeletionErasure(t *testing.T) {
 			"purging custom_events must not look like creating them")
 	})
 
+	// The request written at the start of the deletion is what a retry or the daily run
+	// would finish from: it is removed once everything is erased, and only then.
+	t.Run("the erasure request is removed once the deletion is complete", func(t *testing.T) {
+		var requests int
+		require.NoError(t, wsDB.QueryRow(`SELECT count(*) FROM data_retention_erasure_queue`).Scan(&requests))
+		assert.Zero(t, requests)
+	})
+
+	// The segment.left event the deletion sends still tells subscribers which address
+	// left, although the contact row was already gone when the membership was removed.
+	t.Run("segment.left names the contact that left, by id and by address", func(t *testing.T) {
+		var id, email string
+		require.NoError(t, wsDB.QueryRow(
+			`SELECT payload->>'contact_id', payload->>'email' FROM webhook_deliveries WHERE event_type = 'segment.left'`).Scan(&id, &email))
+		assert.Equal(t, contactIDs[victim], id)
+		assert.Equal(t, victim, email)
+	})
+
 	t.Run("the segment purge did not resurrect the address", func(t *testing.T) {
-		assert.Zero(t, count(t, `SELECT count(*) FROM contact_timeline WHERE email = $1 AND kind = 'segment.left'`, victim),
-			"the segment purge ran after the timeline purge, so its trigger re-inserted the address")
-		assert.Zero(t, count(t, `SELECT count(*) FROM contact_segment_queue WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, victim),
+		assert.Zero(t, count(t, probe{query: `SELECT count(*) FROM contact_timeline WHERE contact_id = $1::uuid AND kind = 'segment.left'`, byID: true}, victim),
+			"the segment purge ran after the timeline purge, so its trigger re-inserted the contact")
+		assert.Zero(t, count(t, probe{query: `SELECT count(*) FROM contact_segment_queue WHERE contact_id = $1::uuid`, byID: true}, victim),
 			"the queue purge ran before the cascade that creates the row")
 	})
 }

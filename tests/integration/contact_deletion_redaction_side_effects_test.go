@@ -82,10 +82,10 @@ func TestMessageHistoryRedactionFiresNoTriggerFanout(t *testing.T) {
 		id := uuid.NewSHA1(uuid.NameSpaceOID, []byte("msg:"+email)).String()
 		_, err := wsDB.Exec(`
 			INSERT INTO message_history
-				(id, contact_email, broadcast_id, list_id, template_id, template_version, channel,
+				(id, contact_email, contact_id, broadcast_id, list_id, template_id, template_version, channel,
 				 status_info, message_data, clicked_links, sent_at, delivered_at, opened_at,
 				 clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at)
-			VALUES ($1, $2, 'b-1', 'list1', 'tpl-1', 1, 'email', 'ok', $3::jsonb, $4::jsonb,
+			VALUES ($1, $2, test_contact_id($2), 'b-1', 'list1', 'tpl-1', 1, 'email', 'ok', $3::jsonb, $4::jsonb,
 			        NOW(), NOW(), NOW(), NOW(), NOW(), NOW(), NOW(), NOW(), NOW())`,
 			id, email,
 			fmt.Sprintf(`{"data":{"contact":{"email":%q}},"unsubscribe_url":"https://x/u?email=%s"}`, email, email),
@@ -127,7 +127,11 @@ func TestMessageHistoryRedactionFiresNoTriggerFanout(t *testing.T) {
 
 	timelineBefore := count(t, `SELECT count(*) FROM contact_timeline`)
 	deliveriesBefore := count(t, `SELECT count(*) FROM webhook_deliveries`)
-	bystanderTimelineBefore := count(t, `SELECT count(*) FROM contact_timeline WHERE email = $1`, bystander)
+	const timelineOf = `SELECT count(*) FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`
+	bystanderTimelineBefore := count(t, timelineOf, bystander)
+	require.Positive(t, count(t, timelineOf, victim), "the control failed: the seeded send wrote no timeline entry")
+	victimID, err := suite.DataFactory.ContactIDOf(workspace.ID, victim)
+	require.NoError(t, err)
 
 	// --- Delete ---------------------------------------------------------------
 
@@ -145,7 +149,7 @@ func TestMessageHistoryRedactionFiresNoTriggerFanout(t *testing.T) {
 	t.Run("the row is redacted in place", func(t *testing.T) {
 		assert.Equal(t, 1, count(t,
 			`SELECT count(*) FROM message_history WHERE id = $1 AND contact_email = 'DELETED_EMAIL'
-			   AND message_data = '{}'::jsonb AND clicked_links IS NULL`, victimMsgID),
+			   AND contact_id IS NULL AND message_data = '{}'::jsonb AND clicked_links IS NULL`, victimMsgID),
 			"the erasure did not land as an in-place redaction")
 	})
 
@@ -171,11 +175,11 @@ func TestMessageHistoryRedactionFiresNoTriggerFanout(t *testing.T) {
 	})
 
 	t.Run("the timeline trigger wrote nothing", func(t *testing.T) {
-		assert.Zero(t, count(t, `SELECT count(*) FROM contact_timeline WHERE email = 'DELETED_EMAIL'`),
-			"the redaction UPDATE fired track_message_history_changes, filing rows under the redacted name")
+		assert.Zero(t, count(t, `SELECT count(*) FROM contact_timeline WHERE contact_id = $1::uuid OR entity_id = $2`, victimID, victimMsgID),
+			"the redaction UPDATE fired track_message_history_changes, filing rows for the erased contact")
 		assert.Zero(t, count(t, `SELECT count(*) FROM contact_timeline WHERE kind LIKE '%.updated'`),
 			"the redaction UPDATE looked like a status change to the timeline trigger")
-		assert.Equal(t, bystanderTimelineBefore, count(t, `SELECT count(*) FROM contact_timeline WHERE email = $1`, bystander),
+		assert.Equal(t, bystanderTimelineBefore, count(t, timelineOf, bystander),
 			"the erasure moved another contact's timeline")
 		assert.LessOrEqual(t, count(t, `SELECT count(*) FROM contact_timeline`), timelineBefore,
 			"the erasure grew the timeline instead of shrinking it")

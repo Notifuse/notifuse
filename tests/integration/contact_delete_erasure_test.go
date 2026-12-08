@@ -115,7 +115,7 @@ func TestContactDeleteErasure(t *testing.T) {
 	}
 	timelineKinds := func(t *testing.T, email string) []string {
 		t.Helper()
-		rows, err := db.QueryContext(ctx, `SELECT kind FROM contact_timeline WHERE email = $1 ORDER BY created_at, kind`, email)
+		rows, err := db.QueryContext(ctx, `SELECT kind FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) ORDER BY created_at, kind`, email)
 		require.NoError(t, err)
 		defer func() { _ = rows.Close() }()
 		var kinds []string
@@ -290,12 +290,14 @@ func TestContactDeleteErasure(t *testing.T) {
 
 		_, err = db.ExecContext(ctx, `INSERT INTO contact_segments (contact_id, segment_id, version, matched_at) SELECT id, $2, 1, NOW() FROM contacts WHERE email = $1`, email, segment.ID)
 		require.NoError(t, err)
+		contactID, err := factory.ContactIDOf(workspace.ID, email)
+		require.NoError(t, err)
 
 		deleteContact(t, email, false)
 
 		var journeys, logs int
-		require.NoError(t, db.QueryRowContext(ctx, `SELECT COUNT(*) FROM contact_automations WHERE contact_email = $1`, email).Scan(&journeys))
-		require.NoError(t, db.QueryRowContext(ctx, `SELECT COUNT(*) FROM automation_trigger_log WHERE contact_email = $1`, email).Scan(&logs))
+		require.NoError(t, db.QueryRowContext(ctx, `SELECT COUNT(*) FROM contact_automations WHERE contact_id = $1::uuid`, contactID).Scan(&journeys))
+		require.NoError(t, db.QueryRowContext(ctx, `SELECT COUNT(*) FROM automation_trigger_log WHERE contact_id = $1::uuid`, contactID).Scan(&logs))
 		assert.Zero(t, journeys)
 		assert.Zero(t, logs)
 		assert.Empty(t, scanWorkspaceForText(t, db, email))

@@ -102,6 +102,12 @@ func TestDataRetentionEngine(t *testing.T) {
 	}
 	_, err = factory.CreateContact(workspace.ID, testutil.WithContactEmail(imported))
 	require.NoError(t, err)
+	// The ids of the contacts the run deletes, read while they exist.
+	deletedIDs := map[string]string{}
+	for _, address := range []string{opener, unsubscribed, undesignated, reimported} {
+		deletedIDs[address], err = factory.ContactIDOf(workspace.ID, address)
+		require.NoError(t, err)
+	}
 	_, err = db.ExecContext(bg, `UPDATE contacts SET created_at = '2019-01-01' WHERE email = $1`, imported)
 	require.NoError(t, err)
 
@@ -110,7 +116,7 @@ func TestDataRetentionEngine(t *testing.T) {
 	require.NoError(t, err)
 	_, err = db.ExecContext(bg, `UPDATE message_history SET opened_at = NOW() - INTERVAL '2 days' WHERE id = $1`, message.ID)
 	require.NoError(t, err)
-	_, err = db.ExecContext(bg, `INSERT INTO contact_engagement (email, last_engaged_at) VALUES ($1, NOW() - INTERVAL '10 days')`, clicker)
+	_, err = db.ExecContext(bg, `INSERT INTO contact_engagement (contact_id, last_engaged_at) VALUES (test_contact_id($1), NOW() - INTERVAL '10 days')`, clicker)
 	require.NoError(t, err)
 
 	vip, err := factory.CreateList(workspace.ID)
@@ -253,8 +259,8 @@ func TestDataRetentionEngine(t *testing.T) {
 		var queued, timeline, mine int
 		require.NoError(t, db.QueryRowContext(bg, `SELECT COUNT(*) FROM data_retention_erasure_queue`).Scan(&queued))
 		assert.Zero(t, queued, "the history of the deleted contacts is erased in the same run")
-		require.NoError(t, db.QueryRowContext(bg, `SELECT COUNT(*) FROM contact_timeline WHERE email = ANY($1)`,
-			fmt.Sprintf("{%s,%s,%s,%s}", opener, unsubscribed, undesignated, reimported)).Scan(&timeline))
+		require.NoError(t, db.QueryRowContext(bg, `SELECT COUNT(*) FROM contact_timeline WHERE contact_id = ANY($1::uuid[])`,
+			fmt.Sprintf("{%s,%s,%s,%s}", deletedIDs[opener], deletedIDs[unsubscribed], deletedIDs[undesignated], deletedIDs[reimported])).Scan(&timeline))
 		assert.Zero(t, timeline)
 		require.NoError(t, db.QueryRowContext(bg, `SELECT COUNT(*) FROM message_history WHERE id = $1 AND contact_email = 'DELETED_EMAIL'`, message.ID).Scan(&mine))
 		assert.Equal(t, 1, mine, "the message is redacted, not deleted")
@@ -270,7 +276,7 @@ func TestDataRetentionEngine(t *testing.T) {
 		require.NoError(t, db.QueryRowContext(bg, `SELECT COUNT(*), MAX(payload::text) FROM webhook_deliveries
 			WHERE event_type = 'contact.deleted' AND payload->'contact'->>'email' = $1`, unsubscribed).Scan(&deleted, &payload))
 		assert.Equal(t, 1, deleted)
-		assert.JSONEq(t, fmt.Sprintf(`{"contact": {"email": %q}}`, unsubscribed), payload, "the address only (D8)")
+		assert.JSONEq(t, fmt.Sprintf(`{"contact": {"id": %q, "email": %q}}`, deletedIDs[unsubscribed], unsubscribed), payload, "the id and the address only (D8)")
 
 		var runs int
 		var results string
@@ -405,7 +411,7 @@ func TestDataRetentionCategories(t *testing.T) {
 	}
 	exec(t, `UPDATE contacts SET created_at = $2, db_created_at = $2 WHERE email = $1`, folded, days(730))
 	exec(t, `UPDATE contacts SET created_at = $2, db_created_at = $2 WHERE email = $1`, live, days(730))
-	exec(t, `INSERT INTO contact_engagement (email, last_engaged_at) VALUES ($1, NOW())`, live)
+	exec(t, `INSERT INTO contact_engagement (contact_id, last_engaged_at) VALUES (test_contact_id($1), NOW())`, live)
 
 	// Message history: an old bounced message quoting the address, and a recent one.
 	oldMessage, err := factory.CreateMessageHistory(workspace.ID, testutil.WithMessageHistoryContactEmail(live), testutil.WithMessageHistoryTemplateID("tpl-cat"))
@@ -424,7 +430,7 @@ func TestDataRetentionCategories(t *testing.T) {
 	}
 	require.NoError(t, factory.CreateCustomEvent(workspace.ID, folded, "purchase", map[string]interface{}{}))
 	require.NoError(t, factory.CreateCustomEvent(workspace.ID, live, "crm_sync", map[string]interface{}{}))
-	exec(t, `UPDATE custom_events SET occurred_at = $2 WHERE email = $1`, folded, days(400))
+	exec(t, `UPDATE custom_events SET occurred_at = $2 WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, folded, days(400))
 	exec(t, `INSERT INTO automations (id, workspace_id, name, status, trigger_config) VALUES ('auto-cat', $1, 'Welcome', 'live', '{}')`, workspace.ID)
 	for i, row := range []struct {
 		status string
@@ -500,10 +506,10 @@ func TestDataRetentionCategories(t *testing.T) {
 		assert.Equal(t, 1, count(t, `SELECT COUNT(*) FROM contact_automations WHERE id = 'journey-2'`), "recent")
 	})
 	t.Run("custom events: old ones go; a designated one is folded into the engagement date first", func(t *testing.T) {
-		assert.Zero(t, count(t, `SELECT COUNT(*) FROM custom_events WHERE email = $1`, folded))
-		assert.Equal(t, 1, count(t, `SELECT COUNT(*) FROM custom_events WHERE email = $1`, live), "recent")
+		assert.Zero(t, count(t, `SELECT COUNT(*) FROM custom_events WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, folded))
+		assert.Equal(t, 1, count(t, `SELECT COUNT(*) FROM custom_events WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, live), "recent")
 		var engaged time.Time
-		require.NoError(t, db.QueryRowContext(bg, `SELECT last_engaged_at FROM contact_engagement WHERE email = $1`, folded).Scan(&engaged))
+		require.NoError(t, db.QueryRowContext(bg, `SELECT last_engaged_at FROM contact_engagement WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, folded).Scan(&engaged))
 		assert.WithinDuration(t, days(400), engaged, time.Minute)
 
 		// The next run: without the fold, the contact's clock would be its collection, two

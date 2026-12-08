@@ -102,7 +102,7 @@ func TestDataRetentionEngagementClock(t *testing.T) {
 	engagedAt := func(t *testing.T, email string) *time.Time {
 		t.Helper()
 		var at time.Time
-		err := db.QueryRowContext(bg, `SELECT last_engaged_at FROM contact_engagement WHERE email = $1`, email).Scan(&at)
+		err := db.QueryRowContext(bg, `SELECT last_engaged_at FROM contact_engagement WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email).Scan(&at)
 		if err == sql.ErrNoRows {
 			return nil
 		}
@@ -421,10 +421,10 @@ func TestDataRetentionEngagementClock(t *testing.T) {
 			require.NoError(t, err)
 		}
 		// Recorded live since the upgrade: the backfill must not move it back.
-		_, err = db.ExecContext(bg, `INSERT INTO contact_engagement (email, last_engaged_at) VALUES ($1, $2)`, newer, day(1))
+		_, err = db.ExecContext(bg, `INSERT INTO contact_engagement (contact_id, last_engaged_at) VALUES (test_contact_id($1), $2)`, newer, day(1))
 		require.NoError(t, err)
 		// The silent contact may have been touched by nothing; make sure it starts empty.
-		_, err = db.ExecContext(bg, `DELETE FROM contact_engagement WHERE email = ANY($1)`,
+		_, err = db.ExecContext(bg, `DELETE FROM contact_engagement WHERE contact_id IN (SELECT id FROM contacts WHERE email = ANY($1))`,
 			fmt.Sprintf("{%s,%s,%s,%s,%s,%s,%s,%s}", clicked, replied, visited, confirmed, silent, perLink, unsubscribeOnly, refused))
 		require.NoError(t, err)
 

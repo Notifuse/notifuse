@@ -367,7 +367,10 @@ func TestTimelineLinkClicked(t *testing.T) {
 		msg := newMessage(t, email)
 		// The anonymisation the contact erasure runs on its message history.
 		historyRepo := repository.NewMessageHistoryRepository(suite.ServerManager.GetApp().GetWorkspaceRepository())
-		require.NoError(t, historyRepo.DeleteForEmail(ctx, workspaceID, email))
+		contactID, err := factory.ContactIDOf(workspaceID, email)
+		require.NoError(t, err)
+		require.NoError(t, historyRepo.DeleteForContact(ctx, workspaceID,
+			domain.ErasureScope{ContactID: contactID, Email: email, ContactAlive: true}))
 		var redacted string
 		require.NoError(t, workspaceDB.QueryRowContext(ctx,
 			`SELECT contact_email FROM message_history WHERE id = $1`, msg.ID).Scan(&redacted))

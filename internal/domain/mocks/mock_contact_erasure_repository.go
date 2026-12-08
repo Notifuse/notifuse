@@ -36,62 +36,77 @@ func (m *MockContactErasureRepository) EXPECT() *MockContactErasureRepositoryMoc
 	return m.recorder
 }
 
-// DeleteEngagementForEmail mocks base method.
-func (m *MockContactErasureRepository) DeleteEngagementForEmail(arg0 context.Context, arg1, arg2 string) error {
+// CloseRequest mocks base method.
+func (m *MockContactErasureRepository) CloseRequest(arg0 context.Context, arg1, arg2 string) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "DeleteEngagementForEmail", arg0, arg1, arg2)
+	ret := m.ctrl.Call(m, "CloseRequest", arg0, arg1, arg2)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
-// DeleteEngagementForEmail indicates an expected call of DeleteEngagementForEmail.
-func (mr *MockContactErasureRepositoryMockRecorder) DeleteEngagementForEmail(arg0, arg1, arg2 interface{}) *gomock.Call {
+// CloseRequest indicates an expected call of CloseRequest.
+func (mr *MockContactErasureRepositoryMockRecorder) CloseRequest(arg0, arg1, arg2 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteEngagementForEmail", reflect.TypeOf((*MockContactErasureRepository)(nil).DeleteEngagementForEmail), arg0, arg1, arg2)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CloseRequest", reflect.TypeOf((*MockContactErasureRepository)(nil).CloseRequest), arg0, arg1, arg2)
 }
 
-// DeleteJourneysForEmail mocks base method.
-func (m *MockContactErasureRepository) DeleteJourneysForEmail(arg0 context.Context, arg1, arg2 string) error {
+// DeleteContact mocks base method.
+func (m *MockContactErasureRepository) DeleteContact(arg0 context.Context, arg1 string, arg2 domain.ErasureRequest, arg3 bool, arg4 domain.OptOutHashSource) (string, bool, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "DeleteJourneysForEmail", arg0, arg1, arg2)
+	ret := m.ctrl.Call(m, "DeleteContact", arg0, arg1, arg2, arg3, arg4)
+	ret0, _ := ret[0].(string)
+	ret1, _ := ret[1].(bool)
+	ret2, _ := ret[2].(error)
+	return ret0, ret1, ret2
+}
+
+// DeleteContact indicates an expected call of DeleteContact.
+func (mr *MockContactErasureRepositoryMockRecorder) DeleteContact(arg0, arg1, arg2, arg3, arg4 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteContact", reflect.TypeOf((*MockContactErasureRepository)(nil).DeleteContact), arg0, arg1, arg2, arg3, arg4)
+}
+
+// DeleteEngagement mocks base method.
+func (m *MockContactErasureRepository) DeleteEngagement(arg0 context.Context, arg1, arg2 string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteEngagement", arg0, arg1, arg2)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
-// DeleteJourneysForEmail indicates an expected call of DeleteJourneysForEmail.
-func (mr *MockContactErasureRepositoryMockRecorder) DeleteJourneysForEmail(arg0, arg1, arg2 interface{}) *gomock.Call {
+// DeleteEngagement indicates an expected call of DeleteEngagement.
+func (mr *MockContactErasureRepositoryMockRecorder) DeleteEngagement(arg0, arg1, arg2 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteJourneysForEmail", reflect.TypeOf((*MockContactErasureRepository)(nil).DeleteJourneysForEmail), arg0, arg1, arg2)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteEngagement", reflect.TypeOf((*MockContactErasureRepository)(nil).DeleteEngagement), arg0, arg1, arg2)
 }
 
-// DeleteListRowsKeepingOptOuts mocks base method.
-func (m *MockContactErasureRepository) DeleteListRowsKeepingOptOuts(arg0 context.Context, arg1, arg2 string, arg3 domain.OptOutHashSource) (int64, error) {
+// DeleteJourneys mocks base method.
+func (m *MockContactErasureRepository) DeleteJourneys(arg0 context.Context, arg1, arg2 string) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "DeleteListRowsKeepingOptOuts", arg0, arg1, arg2, arg3)
+	ret := m.ctrl.Call(m, "DeleteJourneys", arg0, arg1, arg2)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteJourneys indicates an expected call of DeleteJourneys.
+func (mr *MockContactErasureRepositoryMockRecorder) DeleteJourneys(arg0, arg1, arg2 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteJourneys", reflect.TypeOf((*MockContactErasureRepository)(nil).DeleteJourneys), arg0, arg1, arg2)
+}
+
+// DeleteWebhookDeliveries mocks base method.
+func (m *MockContactErasureRepository) DeleteWebhookDeliveries(arg0 context.Context, arg1 string, arg2 domain.ErasureScope) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteWebhookDeliveries", arg0, arg1, arg2)
 	ret0, _ := ret[0].(int64)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// DeleteListRowsKeepingOptOuts indicates an expected call of DeleteListRowsKeepingOptOuts.
-func (mr *MockContactErasureRepositoryMockRecorder) DeleteListRowsKeepingOptOuts(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
+// DeleteWebhookDeliveries indicates an expected call of DeleteWebhookDeliveries.
+func (mr *MockContactErasureRepositoryMockRecorder) DeleteWebhookDeliveries(arg0, arg1, arg2 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteListRowsKeepingOptOuts", reflect.TypeOf((*MockContactErasureRepository)(nil).DeleteListRowsKeepingOptOuts), arg0, arg1, arg2, arg3)
-}
-
-// DeleteWebhookDeliveriesForEmail mocks base method.
-func (m *MockContactErasureRepository) DeleteWebhookDeliveriesForEmail(arg0 context.Context, arg1, arg2 string) (int64, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "DeleteWebhookDeliveriesForEmail", arg0, arg1, arg2)
-	ret0, _ := ret[0].(int64)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// DeleteWebhookDeliveriesForEmail indicates an expected call of DeleteWebhookDeliveriesForEmail.
-func (mr *MockContactErasureRepositoryMockRecorder) DeleteWebhookDeliveriesForEmail(arg0, arg1, arg2 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteWebhookDeliveriesForEmail", reflect.TypeOf((*MockContactErasureRepository)(nil).DeleteWebhookDeliveriesForEmail), arg0, arg1, arg2)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteWebhookDeliveries", reflect.TypeOf((*MockContactErasureRepository)(nil).DeleteWebhookDeliveries), arg0, arg1, arg2)
 }
 
 // ForgetOptOutHashes mocks base method.
@@ -108,6 +123,36 @@ func (mr *MockContactErasureRepositoryMockRecorder) ForgetOptOutHashes(arg0, arg
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ForgetOptOutHashes", reflect.TypeOf((*MockContactErasureRepository)(nil).ForgetOptOutHashes), arg0, arg1, arg2)
 }
 
+// OpenRequest mocks base method.
+func (m *MockContactErasureRepository) OpenRequest(arg0 context.Context, arg1, arg2, arg3 string) (*domain.ErasureRequest, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "OpenRequest", arg0, arg1, arg2, arg3)
+	ret0, _ := ret[0].(*domain.ErasureRequest)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// OpenRequest indicates an expected call of OpenRequest.
+func (mr *MockContactErasureRepositoryMockRecorder) OpenRequest(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "OpenRequest", reflect.TypeOf((*MockContactErasureRepository)(nil).OpenRequest), arg0, arg1, arg2, arg3)
+}
+
+// OpenRequestForAddress mocks base method.
+func (m *MockContactErasureRepository) OpenRequestForAddress(arg0 context.Context, arg1, arg2 string) (*domain.ErasureRequest, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "OpenRequestForAddress", arg0, arg1, arg2)
+	ret0, _ := ret[0].(*domain.ErasureRequest)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// OpenRequestForAddress indicates an expected call of OpenRequestForAddress.
+func (mr *MockContactErasureRepositoryMockRecorder) OpenRequestForAddress(arg0, arg1, arg2 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "OpenRequestForAddress", reflect.TypeOf((*MockContactErasureRepository)(nil).OpenRequestForAddress), arg0, arg1, arg2)
+}
+
 // PurgeOptOutHashes mocks base method.
 func (m *MockContactErasureRepository) PurgeOptOutHashes(arg0 context.Context, arg1 string, arg2 time.Time) (int64, error) {
 	m.ctrl.T.Helper()
@@ -121,4 +166,19 @@ func (m *MockContactErasureRepository) PurgeOptOutHashes(arg0 context.Context, a
 func (mr *MockContactErasureRepositoryMockRecorder) PurgeOptOutHashes(arg0, arg1, arg2 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PurgeOptOutHashes", reflect.TypeOf((*MockContactErasureRepository)(nil).PurgeOptOutHashes), arg0, arg1, arg2)
+}
+
+// ResumableRequests mocks base method.
+func (m *MockContactErasureRepository) ResumableRequests(arg0 context.Context, arg1 string, arg2 domain.ContactDesignation) ([]domain.ErasureRequest, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ResumableRequests", arg0, arg1, arg2)
+	ret0, _ := ret[0].([]domain.ErasureRequest)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ResumableRequests indicates an expected call of ResumableRequests.
+func (mr *MockContactErasureRepositoryMockRecorder) ResumableRequests(arg0, arg1, arg2 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ResumableRequests", reflect.TypeOf((*MockContactErasureRepository)(nil).ResumableRequests), arg0, arg1, arg2)
 }

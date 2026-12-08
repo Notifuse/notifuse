@@ -2255,64 +2255,65 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 	})
 }
 
-func TestMessageHistoryRepository_DeleteForEmail(t *testing.T) {
+func TestMessageHistoryRepository_DeleteForContact(t *testing.T) {
 	mockWorkspaceRepo, repo, mock, db, cleanup := setupMessageHistoryTest(t)
 	defer cleanup()
 
 	ctx := context.Background()
 	workspaceID := "workspace-123"
-	email := "test@example.com"
 
-	t.Run("successful deletion", func(t *testing.T) {
-		mockWorkspaceRepo.EXPECT().
-			GetConnection(gomock.Any(), workspaceID).
-			Return(db, nil)
+	// The messages the scope reaches are listed once; the redaction and the attachment
+	// files both go by that list, so a file another contact's message still names is kept.
+	statement := func(scope domain.ErasureScope) (string, []driver.Value) {
+		condition, args := erasureScopeSQL(scope, "mh", "contact_email", "DELETED_EMAIL")
+		return `(?s)WITH doomed AS \(\s+SELECT mh.id FROM message_history mh\s+WHERE ` + condition +
+			`\s+\), contact_files AS .*JOIN doomed d ON d.id = mh.id.*` +
+			`UPDATE message_history mh\s+SET contact_email = \$1, contact_id = NULL, clicked_links = NULL, message_data = '\{\}'::jsonb,` +
+			`\s+channel_options = NULL, status_info = NULL, attachments = NULL\s+FROM doomed d WHERE mh.id = d.id` +
+			`.*DELETE FROM message_attachments a.*other.id NOT IN \(SELECT id FROM doomed\).*FROM email_queue q`, args
+	}
 
-		mock.ExpectExec(`(?s)WITH contact_files AS .*WHERE mh.contact_email = \$2.*UPDATE message_history\s+SET contact_email = \$1, clicked_links = NULL, message_data = '\{\}'::jsonb,\s+channel_options = NULL, status_info = NULL, attachments = NULL\s+WHERE contact_email = \$2.*DELETE FROM message_attachments a.*other.contact_email <> \$2.*FROM email_queue q`).
-			WithArgs("DELETED_EMAIL", email).
-			WillReturnResult(sqlmock.NewResult(0, 3)) // 3 rows affected
+	t.Run("redacts the messages of a contact that is gone", func(t *testing.T) {
+		mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), workspaceID).Return(db, nil)
+		query, args := statement(erasureScopeGone)
+		mock.ExpectExec(query).WithArgs(args...).WillReturnResult(sqlmock.NewResult(0, 3))
 
-		err := repo.DeleteForEmail(ctx, workspaceID, email)
-		require.NoError(t, err)
+		require.NoError(t, repo.DeleteForContact(ctx, workspaceID, erasureScopeGone))
+	})
+
+	t.Run("redacts the messages of a contact that still exists", func(t *testing.T) {
+		mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), workspaceID).Return(db, nil)
+		query, args := statement(erasureScopeAlive)
+		mock.ExpectExec(query).WithArgs(args...).WillReturnResult(sqlmock.NewResult(0, 3))
+
+		require.NoError(t, repo.DeleteForContact(ctx, workspaceID, erasureScopeAlive))
 	})
 
 	t.Run("no rows affected", func(t *testing.T) {
-		mockWorkspaceRepo.EXPECT().
-			GetConnection(gomock.Any(), workspaceID).
-			Return(db, nil)
+		mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), workspaceID).Return(db, nil)
+		query, args := statement(erasureScopeGone)
+		mock.ExpectExec(query).WithArgs(args...).WillReturnResult(sqlmock.NewResult(0, 0))
 
-		mock.ExpectExec(`(?s)WITH contact_files AS .*WHERE mh.contact_email = \$2.*UPDATE message_history\s+SET contact_email = \$1, clicked_links = NULL, message_data = '\{\}'::jsonb,\s+channel_options = NULL, status_info = NULL, attachments = NULL\s+WHERE contact_email = \$2.*DELETE FROM message_attachments a.*other.contact_email <> \$2.*FROM email_queue q`).
-			WithArgs("DELETED_EMAIL", email).
-			WillReturnResult(sqlmock.NewResult(0, 0)) // 0 rows affected
-
-		err := repo.DeleteForEmail(ctx, workspaceID, email)
-		require.NoError(t, err) // Should not error even if no rows affected
+		require.NoError(t, repo.DeleteForContact(ctx, workspaceID, erasureScopeGone)) // not an error
 	})
 
 	t.Run("workspace connection error", func(t *testing.T) {
-		mockWorkspaceRepo.EXPECT().
-			GetConnection(gomock.Any(), workspaceID).
-			Return(nil, errors.New("connection error"))
+		mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), workspaceID).Return(nil, errors.New("connection error"))
 
-		err := repo.DeleteForEmail(ctx, workspaceID, email)
+		err := repo.DeleteForContact(ctx, workspaceID, erasureScopeGone)
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "failed to get workspace connection")
 	})
 
 	t.Run("execution error", func(t *testing.T) {
-		mockWorkspaceRepo.EXPECT().
-			GetConnection(gomock.Any(), workspaceID).
-			Return(db, nil)
+		mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), workspaceID).Return(db, nil)
+		query, args := statement(erasureScopeGone)
+		mock.ExpectExec(query).WithArgs(args...).WillReturnError(errors.New("execution error"))
 
-		mock.ExpectExec(`(?s)WITH contact_files AS .*WHERE mh.contact_email = \$2.*UPDATE message_history\s+SET contact_email = \$1, clicked_links = NULL, message_data = '\{\}'::jsonb,\s+channel_options = NULL, status_info = NULL, attachments = NULL\s+WHERE contact_email = \$2.*DELETE FROM message_attachments a.*other.contact_email <> \$2.*FROM email_queue q`).
-			WithArgs("DELETED_EMAIL", email).
-			WillReturnError(errors.New("execution error"))
-
-		err := repo.DeleteForEmail(ctx, workspaceID, email)
+		err := repo.DeleteForContact(ctx, workspaceID, erasureScopeGone)
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "failed to redact email in message history")
 	})
-
 }
 
 // WasSentForList decides whether an unsubscribe link may record an opt-out for a contact

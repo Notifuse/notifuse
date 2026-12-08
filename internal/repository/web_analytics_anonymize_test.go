@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Notifuse/notifuse/internal/database/schema"
+	"github.com/Notifuse/notifuse/internal/domain"
 )
 
 // AnonymizeContact erases a deleted contact's email from every web-analytics
@@ -18,24 +19,39 @@ import (
 // behind permanently, because the ingest upsert's COALESCE can never clear it.
 
 func TestWebAnalyticsRepository_AnonymizeContact(t *testing.T) {
-	t.Run("blank email is a no-op (a blank match would anonymize the wrong rows)", func(t *testing.T) {
+	t.Run("a scope with neither contact nor address is a no-op (a blank match would anonymize the wrong rows)", func(t *testing.T) {
 		repo, mock, cleanup := newWebAnalyticsRepoForTest(t)
 		defer cleanup()
 		for _, email := range []string{"", "   ", "\t\n"} {
-			require.NoError(t, repo.AnonymizeContact(t.Context(), waTestWorkspace, email), "email %q", email)
+			require.NoError(t, repo.AnonymizeContact(t.Context(), waTestWorkspace, domain.ErasureScope{Email: email}), "email %q", email)
 		}
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
-	t.Run("every web table is nulled for exactly that email", func(t *testing.T) {
+	t.Run("every web table loses the address and the contact id on the rows the scope reaches", func(t *testing.T) {
 		repo, mock, cleanup := newWebAnalyticsRepoForTest(t)
 		defer cleanup()
+		condition, args := erasureScopeSQL(erasureScopeGone, "w", "contact_email")
 		for _, table := range schema.WebAnalyticsTableNames {
-			mock.ExpectExec(regexp.QuoteMeta(fmt.Sprintf("UPDATE %s SET contact_email = NULL WHERE contact_email = $1", table))).
-				WithArgs("gone@example.com").
+			mock.ExpectExec(`^` + regexp.QuoteMeta(fmt.Sprintf("UPDATE %s w SET contact_email = NULL, contact_id = NULL WHERE ", table)) + condition + `$`).
+				WithArgs(args...).
 				WillReturnResult(sqlmock.NewResult(0, 2))
 		}
-		require.NoError(t, repo.AnonymizeContact(t.Context(), waTestWorkspace, "gone@example.com"))
+		require.NoError(t, repo.AnonymizeContact(t.Context(), waTestWorkspace, erasureScopeGone))
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("a request that names no contact reaches the rows by the address nobody holds", func(t *testing.T) {
+		repo, mock, cleanup := newWebAnalyticsRepoForTest(t)
+		defer cleanup()
+		scope := domain.ErasureScope{Email: "gone@example.com"}
+		condition, args := erasureScopeSQL(scope, "w", "contact_email")
+		for _, table := range schema.WebAnalyticsTableNames {
+			mock.ExpectExec(regexp.QuoteMeta("UPDATE "+table+" w ") + `.* WHERE ` + condition + `$`).
+				WithArgs(args...).
+				WillReturnResult(sqlmock.NewResult(0, 0))
+		}
+		require.NoError(t, repo.AnonymizeContact(t.Context(), waTestWorkspace, scope))
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
@@ -50,7 +66,7 @@ func TestWebAnalyticsRepository_AnonymizeContact(t *testing.T) {
 		mock.ExpectExec(regexp.QuoteMeta("UPDATE " + schema.WebAnalyticsTableNames[1])).
 			WillReturnError(sentinel)
 
-		err := repo.AnonymizeContact(t.Context(), waTestWorkspace, "gone@example.com")
+		err := repo.AnonymizeContact(t.Context(), waTestWorkspace, erasureScopeGone)
 		require.ErrorContains(t, err, "failed to anonymize "+schema.WebAnalyticsTableNames[1]+":")
 		assert.ErrorIs(t, err, sentinel)
 		require.NoError(t, mock.ExpectationsWereMet(),

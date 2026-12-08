@@ -693,11 +693,19 @@ type GetContactByExternalIDRequest struct {
 
 type DeleteContactRequest struct {
 	WorkspaceID string `json:"workspace_id" valid:"required"`
-	Email       string `json:"email" valid:"required,email"`
+	// ContactID and Email designate the contact: one of them, or both. An email alone
+	// also finishes the erasure of a contact already deleted at that address.
+	ContactID string `json:"contact_id,omitempty"`
+	Email     string `json:"email,omitempty"`
 	// ForgetOptOuts also forgets the contact's unsubscribes, bounces and complaints,
 	// which are otherwise kept as hashes for three years and put back if the address
 	// returns. For test data, or a request that nothing at all remain.
 	ForgetOptOuts bool `json:"forget_opt_outs,omitempty"`
+}
+
+// Contact is the contact the request designates.
+func (r *DeleteContactRequest) Contact() ContactDesignation {
+	return ContactDesignation{ContactID: r.ContactID, Email: r.Email}
 }
 
 // DeleteContactOptions are the choices a deletion offers.
@@ -710,10 +718,10 @@ func (r *DeleteContactRequest) Validate() error {
 	if r.WorkspaceID == "" {
 		return fmt.Errorf("workspace_id is required")
 	}
-	if r.Email == "" {
-		return fmt.Errorf("email is required")
+	if err := validateContactIDOrEmail(&r.ContactID, r.Email); err != nil {
+		return err
 	}
-	if !govalidator.IsEmail(r.Email) {
+	if r.Email != "" && !govalidator.IsEmail(r.Email) {
 		return fmt.Errorf("invalid email format")
 	}
 	return nil
@@ -847,8 +855,11 @@ type ContactService interface {
 	// GetContacts retrieves contacts with filters and pagination
 	GetContacts(ctx context.Context, req *GetContactsRequest) (*GetContactsResponse, error)
 
-	// DeleteContact deletes a contact by email
-	DeleteContact(ctx context.Context, workspaceID string, email string, opts DeleteContactOptions) error
+	// DeleteContact deletes the contact a designation names and erases what it left. An
+	// email nobody holds is not an error: the erasure of a contact already deleted at that
+	// address is finished. An id nobody has, with no erasure left to finish, is
+	// ErrContactNotFound.
+	DeleteContact(ctx context.Context, workspaceID string, contact ContactDesignation, opts DeleteContactOptions) error
 
 	// BatchImportContacts imports a batch of contacts (create or update)
 	BatchImportContacts(ctx context.Context, workspaceID string, contacts []*Contact, listIDs []string) *BatchImportContactsResponse

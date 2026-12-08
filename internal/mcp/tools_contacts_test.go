@@ -555,7 +555,7 @@ func TestDeleteContact_KeepsTheOptOutHashes(t *testing.T) {
 	f.reachable(contactsWrite())
 	f.captureAudit()
 	f.contactRows.EXPECT().GetContactByEmail(gomock.Any(), testWorkspaceID, "jane@example.com").Return(sampleContact(), nil)
-	f.contacts.EXPECT().DeleteContact(gomock.Any(), testWorkspaceID, "jane@example.com", domain.DeleteContactOptions{ForgetOptOuts: false}).Return(nil)
+	f.contacts.EXPECT().DeleteContact(gomock.Any(), testWorkspaceID, domain.ContactDesignation{Email: "jane@example.com"}, domain.DeleteContactOptions{ForgetOptOuts: false}).Return(nil)
 
 	result := f.callTool("delete_contact", map[string]any{"workspace_id": testWorkspaceID, "email": "Jane@Example.com"})
 	require.False(t, result.IsError, string(result.StructuredContent))
@@ -587,7 +587,7 @@ func TestDeleteContact_ErrorsAreMapped(t *testing.T) {
 	f.reachable(contactsWrite())
 	audit := f.captureAudit()
 	f.contactRows.EXPECT().GetContactByEmail(gomock.Any(), testWorkspaceID, "jane@example.com").Return(sampleContact(), nil)
-	f.contacts.EXPECT().DeleteContact(gomock.Any(), testWorkspaceID, "jane@example.com", domain.DeleteContactOptions{}).
+	f.contacts.EXPECT().DeleteContact(gomock.Any(), testWorkspaceID, domain.ContactDesignation{Email: "jane@example.com"}, domain.DeleteContactOptions{}).
 		Return(errors.New("failed to delete queued emails: timeout"))
 
 	toolErr := f.callTool("delete_contact", map[string]any{"workspace_id": testWorkspaceID, "email": "jane@example.com"}).errorOf(t)

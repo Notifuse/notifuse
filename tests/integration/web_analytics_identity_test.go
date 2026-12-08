@@ -313,8 +313,13 @@ func TestWebAnalyticsIdentityCreatesUnknownContact(t *testing.T) {
 		identifiedBeat(t, sessionID, contact.Email, 1)
 		require.NotNil(t, stored(t, sessionID), "precondition: the session is identified")
 
+		contactID, err := suite.DataFactory.ContactIDOf(workspace.ID, contact.Email)
+		require.NoError(t, err)
+		// The scope of a deletion's first pass: the contact still exists, so its rows are
+		// reached by its id, and by its address while it holds it.
 		require.NoError(t, suite.ServerManager.GetApp().GetWebAnalyticsRepository().
-			AnonymizeContact(context.Background(), workspace.ID, contact.Email))
+			AnonymizeContact(context.Background(), workspace.ID,
+				domain.ErasureScope{ContactID: contactID, Email: contact.Email, ContactAlive: true}))
 
 		assert.Nil(t, stored(t, sessionID), "the session must no longer name the deleted contact")
 		var pages, goals int

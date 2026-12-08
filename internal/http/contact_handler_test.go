@@ -490,7 +490,7 @@ func TestContactHandler_HandleDelete(t *testing.T) {
 				Email:       "test@example.com",
 			},
 			setupMock: func(m *mocks.MockContactService) {
-				m.EXPECT().DeleteContact(gomock.Any(), "workspace123", "test@example.com", domain.DeleteContactOptions{}).Return(nil)
+				m.EXPECT().DeleteContact(gomock.Any(), "workspace123", domain.ContactDesignation{Email: "test@example.com"}, domain.DeleteContactOptions{}).Return(nil)
 			},
 			expectedStatus:  http.StatusOK,
 			expectedMessage: "Contact deleted successfully",
@@ -503,7 +503,7 @@ func TestContactHandler_HandleDelete(t *testing.T) {
 				Email:       "nonexistent@example.com",
 			},
 			setupMock: func(m *mocks.MockContactService) {
-				m.EXPECT().DeleteContact(gomock.Any(), "workspace123", "nonexistent@example.com", domain.DeleteContactOptions{}).Return(fmt.Errorf("contact not found"))
+				m.EXPECT().DeleteContact(gomock.Any(), "workspace123", domain.ContactDesignation{Email: "nonexistent@example.com"}, domain.DeleteContactOptions{}).Return(fmt.Errorf("contact not found"))
 			},
 			expectedStatus:  http.StatusNotFound,
 			expectedMessage: "Contact not found",
@@ -516,7 +516,7 @@ func TestContactHandler_HandleDelete(t *testing.T) {
 				Email:       "error@example.com",
 			},
 			setupMock: func(m *mocks.MockContactService) {
-				m.EXPECT().DeleteContact(gomock.Any(), "workspace123", "error@example.com", domain.DeleteContactOptions{}).Return(errors.New("service error"))
+				m.EXPECT().DeleteContact(gomock.Any(), "workspace123", domain.ContactDesignation{Email: "error@example.com"}, domain.DeleteContactOptions{}).Return(errors.New("service error"))
 			},
 			expectedStatus:  http.StatusInternalServerError,
 			expectedMessage: "Failed to delete contact",
@@ -542,7 +542,84 @@ func TestContactHandler_HandleDelete(t *testing.T) {
 				// No setup needed for this test
 			},
 			expectedStatus:  http.StatusBadRequest,
-			expectedMessage: "email is required",
+			expectedMessage: "contact_id or email is required",
+		},
+		{
+			name:   "Delete Contact By ID",
+			method: http.MethodPost,
+			reqBody: domain.DeleteContactRequest{
+				WorkspaceID: "workspace123",
+				ContactID:   "0190A1B2-0000-7000-8000-00000000000A",
+			},
+			setupMock: func(m *mocks.MockContactService) {
+				// The id reaches the service in its canonical form.
+				m.EXPECT().DeleteContact(gomock.Any(), "workspace123",
+					domain.ContactDesignation{ContactID: "0190a1b2-0000-7000-8000-00000000000a"}, domain.DeleteContactOptions{}).Return(nil)
+			},
+			expectedStatus: http.StatusOK,
+		},
+		{
+			name:   "Delete Contact By ID And Email",
+			method: http.MethodPost,
+			reqBody: domain.DeleteContactRequest{
+				WorkspaceID: "workspace123",
+				ContactID:   "0190a1b2-0000-7000-8000-00000000000a",
+				Email:       "test@example.com",
+			},
+			setupMock: func(m *mocks.MockContactService) {
+				m.EXPECT().DeleteContact(gomock.Any(), "workspace123",
+					domain.ContactDesignation{ContactID: "0190a1b2-0000-7000-8000-00000000000a", Email: "test@example.com"},
+					domain.DeleteContactOptions{}).Return(nil)
+			},
+			expectedStatus: http.StatusOK,
+		},
+		{
+			name:   "Delete Contact By An ID Nobody Has",
+			method: http.MethodPost,
+			reqBody: domain.DeleteContactRequest{
+				WorkspaceID: "workspace123",
+				ContactID:   "0190a1b2-0000-7000-8000-00000000000a",
+			},
+			setupMock: func(m *mocks.MockContactService) {
+				m.EXPECT().DeleteContact(gomock.Any(), "workspace123", gomock.Any(), domain.DeleteContactOptions{}).
+					Return(domain.ErrContactNotFound)
+			},
+			expectedStatus:  http.StatusNotFound,
+			expectedMessage: "Contact not found",
+		},
+		{
+			name:   "Delete Contact By ID With Another Contact's Email",
+			method: http.MethodPost,
+			reqBody: domain.DeleteContactRequest{
+				WorkspaceID: "workspace123",
+				ContactID:   "0190a1b2-0000-7000-8000-00000000000a",
+				Email:       "other@example.com",
+			},
+			setupMock: func(m *mocks.MockContactService) {
+				m.EXPECT().DeleteContact(gomock.Any(), "workspace123", gomock.Any(), domain.DeleteContactOptions{}).
+					Return(&domain.ErrContactIdentityConflict{
+						Lookup:        domain.ContactUpsertLookup{ID: "0190a1b2-0000-7000-8000-00000000000a", ByID: "0190a1b2-0000-7000-8000-00000000000a", Email: "other@example.com"},
+						RenameRefused: true,
+					})
+			},
+			expectedStatus: http.StatusConflict,
+			expectedMessage: (&domain.ErrContactIdentityConflict{
+				Lookup:        domain.ContactUpsertLookup{ID: "0190a1b2-0000-7000-8000-00000000000a", ByID: "0190a1b2-0000-7000-8000-00000000000a", Email: "other@example.com"},
+				RenameRefused: true,
+			}).Error(),
+		},
+		{
+			name:   "Invalid Contact ID",
+			method: http.MethodPost,
+			reqBody: domain.DeleteContactRequest{
+				WorkspaceID: "workspace123",
+				ContactID:   "not-an-id",
+			},
+			setupMock: func(m *mocks.MockContactService) {
+				// No setup needed for this test
+			},
+			expectedStatus:  http.StatusBadRequest,
+			expectedMessage: "invalid contact_id format",
 		},
 		{
 			name:   "Method Not Allowed",
@@ -982,7 +1059,7 @@ func TestContactHandler_PermissionDenied(t *testing.T) {
 		{
 			name: "Delete",
 			setupMock: func(m *mocks.MockContactService) {
-				m.EXPECT().DeleteContact(gomock.Any(), "workspace123", "test@example.com", domain.DeleteContactOptions{}).
+				m.EXPECT().DeleteContact(gomock.Any(), "workspace123", domain.ContactDesignation{Email: "test@example.com"}, domain.DeleteContactOptions{}).
 					Return(wrapped(domain.PermissionResourceContacts, domain.PermissionTypeWrite))
 			},
 			serve: func(h *ContactHandler, w http.ResponseWriter) {
@@ -1416,7 +1493,7 @@ func TestContactHandler_HandleDelete_ForgetOptOuts(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mockService, _, handler := setupContactHandlerTest(t)
-			mockService.EXPECT().DeleteContact(gomock.Any(), "workspace123", "test@example.com",
+			mockService.EXPECT().DeleteContact(gomock.Any(), "workspace123", domain.ContactDesignation{Email: "test@example.com"},
 				domain.DeleteContactOptions{ForgetOptOuts: tc.want}).Return(nil)
 
 			req := httptest.NewRequest(http.MethodPost, "/api/contacts.delete", strings.NewReader(tc.body))

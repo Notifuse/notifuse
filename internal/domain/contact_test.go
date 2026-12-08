@@ -1374,53 +1374,38 @@ func TestGetContactsRequest_Validate(t *testing.T) {
 }
 
 func TestDeleteContactRequest_Validate(t *testing.T) {
+	const contactID = "0190a1b2-0000-7000-8000-00000000000a"
 	tests := []struct {
 		name    string
 		request *DeleteContactRequest
-		wantErr bool
+		wantErr string
 	}{
-		{
-			name: "valid request",
-			request: &DeleteContactRequest{
-				WorkspaceID: "workspace123",
-				Email:       "test@example.com",
-			},
-			wantErr: false,
-		},
-		{
-			name: "missing workspace ID",
-			request: &DeleteContactRequest{
-				Email: "test@example.com",
-			},
-			wantErr: true,
-		},
-		{
-			name: "missing email",
-			request: &DeleteContactRequest{
-				WorkspaceID: "workspace123",
-			},
-			wantErr: true,
-		},
-		{
-			name: "invalid email format",
-			request: &DeleteContactRequest{
-				WorkspaceID: "workspace123",
-				Email:       "invalid-email",
-			},
-			wantErr: true,
-		},
+		{name: "by email", request: &DeleteContactRequest{WorkspaceID: "workspace123", Email: "test@example.com"}},
+		{name: "by contact id", request: &DeleteContactRequest{WorkspaceID: "workspace123", ContactID: contactID}},
+		{name: "by contact id and email", request: &DeleteContactRequest{WorkspaceID: "workspace123", ContactID: contactID, Email: "test@example.com"}},
+		{name: "missing workspace ID", request: &DeleteContactRequest{Email: "test@example.com"}, wantErr: "workspace_id is required"},
+		{name: "neither contact id nor email", request: &DeleteContactRequest{WorkspaceID: "workspace123"}, wantErr: "contact_id or email is required"},
+		{name: "invalid email format", request: &DeleteContactRequest{WorkspaceID: "workspace123", Email: "invalid-email"}, wantErr: "invalid email format"},
+		{name: "invalid email beside a contact id", request: &DeleteContactRequest{WorkspaceID: "workspace123", ContactID: contactID, Email: "invalid-email"}, wantErr: "invalid email format"},
+		{name: "invalid contact id", request: &DeleteContactRequest{WorkspaceID: "workspace123", ContactID: "not-an-id"}, wantErr: "invalid contact_id format"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			err := tt.request.Validate()
-			if tt.wantErr {
-				assert.Error(t, err)
+			if tt.wantErr != "" {
+				assert.EqualError(t, err, tt.wantErr)
 			} else {
 				assert.NoError(t, err)
 			}
 		})
 	}
+
+	t.Run("the contact id is written in its canonical form, and the designation carries both", func(t *testing.T) {
+		request := &DeleteContactRequest{WorkspaceID: "workspace123", ContactID: " 0190A1B2-0000-7000-8000-00000000000A ", Email: "test@example.com"}
+		require.NoError(t, request.Validate())
+		assert.Equal(t, ContactDesignation{ContactID: contactID, Email: "test@example.com"}, request.Contact())
+	})
 }
 
 func TestBatchImportContactsRequest_Validate(t *testing.T) {

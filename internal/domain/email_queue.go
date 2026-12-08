@@ -269,8 +269,8 @@ type EmailQueueRepository interface {
 	// DeleteBySourceTx is the transactional variant of DeleteBySource.
 	DeleteBySourceTx(ctx context.Context, tx *sql.Tx, sourceType EmailQueueSourceType, sourceID string) (int64, error)
 
-	// DeleteForEmail removes every queued email addressed to a contact, so that
-	// deleting the contact also stops mail already waiting to go out to them.
+	// DeleteForContact removes the queued emails an erasure reaches (ErasureScope), so
+	// that deleting the contact also stops mail already waiting to go out to them.
 	// Returns the number of rows deleted.
 	//
 	// Unlike DeleteBySource this does NOT spare 'processing' entries. There the
@@ -278,7 +278,7 @@ type EmailQueueRepository interface {
 	// would not: a worker that dies mid-send leaves the row in 'processing', and
 	// the worker's fetch reclaims anything stuck there for more than two minutes, which
 	// would then send to the address we were asked to erase.
-	DeleteForEmail(ctx context.Context, workspaceID string, email string) (int64, error)
+	DeleteForContact(ctx context.Context, workspaceID string, scope ErasureScope) (int64, error)
 }
 
 // getEmailQueueRetryBase returns the base retry interval for exponential backoff.

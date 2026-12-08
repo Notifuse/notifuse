@@ -56,7 +56,7 @@ type ContactService interface {
 	GetContactByExternalID(ctx context.Context, workspaceID string, externalID string) (*domain.Contact, error)
 	CountContacts(ctx context.Context, workspaceID string) (int, error)
 	UpsertContact(ctx context.Context, workspaceID string, contact *domain.Contact, opts ...domain.ContactUpsertOption) domain.UpsertContactOperation
-	DeleteContact(ctx context.Context, workspaceID string, email string, opts domain.DeleteContactOptions) error
+	DeleteContact(ctx context.Context, workspaceID string, contact domain.ContactDesignation, opts domain.DeleteContactOptions) error
 }
 
 // ContactReader reads a contact row without a permission check of its own.

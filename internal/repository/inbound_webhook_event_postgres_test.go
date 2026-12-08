@@ -492,7 +492,7 @@ func TestInboundWebhookEventRepository_StoreEvent(t *testing.T) {
 	})
 }
 
-func TestInboundWebhookEventRepository_DeleteForEmail(t *testing.T) {
+func TestInboundWebhookEventRepository_DeleteForContact(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
@@ -505,8 +505,9 @@ func TestInboundWebhookEventRepository_DeleteForEmail(t *testing.T) {
 
 	ctx := context.Background()
 	workspaceID := "ws-123"
-	email := "test@example.com"
-	redactedEmail := "DELETED_EMAIL"
+	// The rows are redacted, with the contact id they carried, where the scope reaches them.
+	condition, args := erasureScopeSQL(erasureScopeGone, "e", "recipient_email", "DELETED_EMAIL")
+	redaction := `UPDATE inbound_webhook_events e\s+SET recipient_email = \$1, contact_id = NULL, raw_payload = '\{\}', bounce_diagnostic = NULL\s+WHERE ` + condition + `$`
 
 	t.Run("successful redaction", func(t *testing.T) {
 		// Set up the workspace connection expectation
@@ -514,11 +515,11 @@ func TestInboundWebhookEventRepository_DeleteForEmail(t *testing.T) {
 			GetConnection(gomock.Any(), workspaceID).
 			Return(db, nil)
 
-		mock.ExpectExec(`UPDATE inbound_webhook_events SET recipient_email = \$1, raw_payload = '\{\}', bounce_diagnostic = NULL WHERE recipient_email = \$2`).
-			WithArgs(redactedEmail, email).
+		mock.ExpectExec(redaction).
+			WithArgs(args...).
 			WillReturnResult(sqlmock.NewResult(0, 3))
 
-		err := repo.DeleteForEmail(ctx, workspaceID, email)
+		err := repo.DeleteForContact(ctx, workspaceID, erasureScopeGone)
 		assert.NoError(t, err)
 
 		// Verify all expectations were met
@@ -536,11 +537,11 @@ func TestInboundWebhookEventRepository_DeleteForEmail(t *testing.T) {
 			GetConnection(gomock.Any(), workspaceID).
 			Return(db2, nil)
 
-		mock2.ExpectExec(`UPDATE inbound_webhook_events SET recipient_email = \$1, raw_payload = '\{\}', bounce_diagnostic = NULL WHERE recipient_email = \$2`).
-			WithArgs(redactedEmail, email).
+		mock2.ExpectExec(redaction).
+			WithArgs(args...).
 			WillReturnResult(sqlmock.NewResult(0, 0))
 
-		err := repo.DeleteForEmail(ctx, workspaceID, email)
+		err := repo.DeleteForContact(ctx, workspaceID, erasureScopeGone)
 		assert.NoError(t, err)
 
 		// Verify all expectations were met
@@ -553,7 +554,7 @@ func TestInboundWebhookEventRepository_DeleteForEmail(t *testing.T) {
 			GetConnection(gomock.Any(), workspaceID).
 			Return(nil, errors.New("connection error"))
 
-		err := repo.DeleteForEmail(ctx, workspaceID, email)
+		err := repo.DeleteForContact(ctx, workspaceID, erasureScopeGone)
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to get workspace connection")
 	})
@@ -569,11 +570,11 @@ func TestInboundWebhookEventRepository_DeleteForEmail(t *testing.T) {
 			GetConnection(gomock.Any(), workspaceID).
 			Return(db3, nil)
 
-		mock3.ExpectExec(`UPDATE inbound_webhook_events SET recipient_email = \$1, raw_payload = '\{\}', bounce_diagnostic = NULL WHERE recipient_email = \$2`).
-			WithArgs(redactedEmail, email).
+		mock3.ExpectExec(redaction).
+			WithArgs(args...).
 			WillReturnError(errors.New("execution error"))
 
-		err := repo.DeleteForEmail(ctx, workspaceID, email)
+		err := repo.DeleteForContact(ctx, workspaceID, erasureScopeGone)
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to redact email in inbound webhook events")
 	})
@@ -589,14 +590,32 @@ func TestInboundWebhookEventRepository_DeleteForEmail(t *testing.T) {
 			GetConnection(gomock.Any(), workspaceID).
 			Return(db4, nil)
 
-		mock4.ExpectExec(`UPDATE inbound_webhook_events SET recipient_email = \$1, raw_payload = '\{\}', bounce_diagnostic = NULL WHERE recipient_email = \$2`).
-			WithArgs(redactedEmail, email).
+		mock4.ExpectExec(redaction).
+			WithArgs(args...).
 			WillReturnResult(sqlmock.NewErrorResult(errors.New("rows affected error")))
 
-		err := repo.DeleteForEmail(ctx, workspaceID, email)
+		err := repo.DeleteForContact(ctx, workspaceID, erasureScopeGone)
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to get affected rows")
 	})
+}
+
+// The first pass of a deletion runs while the contact still exists: a row without a contact
+// id is reached by the address only while that contact holds it.
+func TestInboundWebhookEventRepository_DeleteForContact_WhileTheContactExists(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	mockWorkspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws-123").Return(db, nil)
+
+	condition, args := erasureScopeSQL(erasureScopeAlive, "e", "recipient_email", "DELETED_EMAIL")
+	mock.ExpectExec(`WHERE ` + condition + `$`).WithArgs(args...).WillReturnResult(sqlmock.NewResult(0, 1))
+
+	require.NoError(t, NewInboundWebhookEventRepository(mockWorkspaceRepo).DeleteForContact(context.Background(), "ws-123", erasureScopeAlive))
+	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestCountConsecutiveSoftBounces_NoPriorDelivery(t *testing.T) {

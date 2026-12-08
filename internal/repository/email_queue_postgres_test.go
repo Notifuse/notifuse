@@ -1010,10 +1010,10 @@ func TestEmailQueueRepository_DeleteBySourceTx(t *testing.T) {
 	})
 }
 
-func TestEmailQueueRepository_DeleteForEmail(t *testing.T) {
+func TestEmailQueueRepository_DeleteForContact(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("deletes every queued email for the address, whatever its status", func(t *testing.T) {
+	t.Run("deletes every queued email the scope reaches, whatever its status", func(t *testing.T) {
 		db, mock, cleanup := testutil.SetupMockDB(t)
 		defer cleanup()
 
@@ -1022,13 +1022,31 @@ func TestEmailQueueRepository_DeleteForEmail(t *testing.T) {
 		// Deliberately unfiltered by status, unlike DeleteBySource. A 'processing'
 		// row left behind is reclaimed by the worker's stuck-entry clause after
 		// two minutes and sent to the address we were asked to erase.
-		mock.ExpectExec(`DELETE FROM email_queue\s+WHERE contact_email = \$1`).
-			WithArgs("deleted@example.com").
+		condition, args := erasureScopeSQL(erasureScopeGone, "q", "contact_email")
+		mock.ExpectExec(`^DELETE FROM email_queue q WHERE ` + condition + `$`).
+			WithArgs(args...).
 			WillReturnResult(sqlmock.NewResult(0, 3))
 
-		n, err := repo.DeleteForEmail(ctx, "workspace-123", "deleted@example.com")
+		n, err := repo.DeleteForContact(ctx, "workspace-123", erasureScopeGone)
 		require.NoError(t, err)
 		assert.Equal(t, int64(3), n)
+		assert.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("while the contact exists, a row without a contact id is reached only if the contact holds the address", func(t *testing.T) {
+		db, mock, cleanup := testutil.SetupMockDB(t)
+		defer cleanup()
+
+		repo := NewEmailQueueRepositoryWithDB(db)
+
+		condition, args := erasureScopeSQL(erasureScopeAlive, "q", "contact_email")
+		mock.ExpectExec(`^DELETE FROM email_queue q WHERE ` + condition + `$`).
+			WithArgs(args...).
+			WillReturnResult(sqlmock.NewResult(0, 1))
+
+		n, err := repo.DeleteForContact(ctx, "workspace-123", erasureScopeAlive)
+		require.NoError(t, err)
+		assert.Equal(t, int64(1), n)
 		assert.NoError(t, mock.ExpectationsWereMet())
 	})
 
@@ -1039,10 +1057,9 @@ func TestEmailQueueRepository_DeleteForEmail(t *testing.T) {
 		repo := NewEmailQueueRepositoryWithDB(db)
 
 		mock.ExpectExec(`DELETE FROM email_queue`).
-			WithArgs("nobody@example.com").
 			WillReturnResult(sqlmock.NewResult(0, 0))
 
-		n, err := repo.DeleteForEmail(ctx, "workspace-123", "nobody@example.com")
+		n, err := repo.DeleteForContact(ctx, "workspace-123", erasureScopeGone)
 		require.NoError(t, err)
 		assert.Equal(t, int64(0), n)
 	})
@@ -1056,7 +1073,7 @@ func TestEmailQueueRepository_DeleteForEmail(t *testing.T) {
 		mock.ExpectExec(`DELETE FROM email_queue`).
 			WillReturnError(errors.New("db down"))
 
-		_, err := repo.DeleteForEmail(ctx, "workspace-123", "deleted@example.com")
+		_, err := repo.DeleteForContact(ctx, "workspace-123", erasureScopeGone)
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to delete queue entries for contact")
 	})

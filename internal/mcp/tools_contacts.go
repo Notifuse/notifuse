@@ -714,7 +714,7 @@ func (s *Server) deleteContact(ctx context.Context, call *Call) (any, error) {
 	}
 	// The opt-outs stay as hashes: forgetting them is left to a person, in the
 	// console or the API.
-	if err := s.deps.Contacts.DeleteContact(ctx, call.WorkspaceID, email, domain.DeleteContactOptions{}); err != nil {
+	if err := s.deps.Contacts.DeleteContact(ctx, call.WorkspaceID, domain.ContactDesignation{Email: email}, domain.DeleteContactOptions{}); err != nil {
 		return nil, err
 	}
 	return deleteContactOutput{Workspace: call.WorkspaceRef(), Deleted: true, Email: email}, nil
