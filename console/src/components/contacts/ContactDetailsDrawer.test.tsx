@@ -41,7 +41,17 @@ vi.mock('./sheet/ContactSheetTopActions', () => ({
   )
 }))
 vi.mock('./sheet/ContactDetailsBody', () => ({
-  ContactDetailsBody: ({ email }: { email: string }) => <div data-testid="body">{email}</div>
+  ContactDetailsBody: ({ email, id, onStale }: { email: string; id?: string; onStale?: (id: string) => void }) => (
+    <div>
+      <div data-testid="body">{email}</div>
+      {/* What the body does when the row's email no longer designates the contact of its id. */}
+      {id && onStale && (
+        <button type="button" onClick={() => onStale(id)}>
+          stale {id}
+        </button>
+      )}
+    </div>
+  )
 }))
 
 import { contactsApi } from '../../services/api/contacts'
@@ -188,6 +198,18 @@ describe('ContactDetailsDrawer', () => {
     })
     await waitFor(() => expect(screen.getByTestId('body')).toHaveTextContent('new@x.com'))
     expect(position()).toBe('2 of 3')
+  })
+
+  // The table's rows were read before the contact changed address: the body says so, and the sheet
+  // reads the contact by its id, then shows it at its address of now.
+  it('reads the contact by its id when the body says the row is stale', async () => {
+    vi.mocked(contactsApi.getByID).mockResolvedValue({ contact: { id: id('b'), email: 'moved@x.com' } as Contact })
+    renderPage({ contact: id('b'), search: { limit: 3 }, exactTotal: 3 })
+    await waitFor(() => expect(screen.getByTestId('body')).toHaveTextContent('b@x.com'))
+    expect(contactsApi.getByID).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: `stale ${id('b')}` }))
+    await waitFor(() => expect(screen.getByTestId('body')).toHaveTextContent('moved@x.com'))
+    expect(contactsApi.getByID).toHaveBeenCalledWith({ workspace_id: 'ws', id: id('b') })
   })
 
   it('waits for a contact read by id, and says when the id is nobody’s', async () => {

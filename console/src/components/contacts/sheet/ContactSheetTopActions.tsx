@@ -9,6 +9,8 @@ import { ForgetOptOutsCheckbox } from '../ForgetOptOutsCheckbox'
 
 export interface ContactSheetTopActionsProps {
   workspaceId: string
+  /** The contact's id, when known: Refresh reads the contact by it too. */
+  id?: string
   email: string
   canWriteContacts: boolean
   /** Deletes the contact: the popover here is the only confirmation. */
@@ -18,6 +20,7 @@ export interface ContactSheetTopActionsProps {
 /** Refresh and Delete of the contact sheet, as icons in the drawer bar. */
 export function ContactSheetTopActions({
   workspaceId,
+  id,
   email,
   canWriteContacts,
   onDelete
@@ -38,7 +41,8 @@ export function ContactSheetTopActions({
       ['contact_timeline', workspaceId, email],
       ['message_history', workspaceId, email],
       ['contact-message-stats', workspaceId, email],
-      ['contact-visits', workspaceId, email]
+      ['contact-visits', workspaceId, email],
+      ...(id ? [['contact-by-id', workspaceId, id]] : [])
     ]) {
       queryClient.invalidateQueries({ queryKey })
     }

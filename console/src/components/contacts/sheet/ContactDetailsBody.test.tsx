@@ -76,14 +76,18 @@ const workspace = (webAnalytics = true) =>
 
 let queryClient: QueryClient
 
-function renderBody(props: { email?: string; permissions?: UserPermissions; webAnalytics?: boolean } = {}) {
+function renderBody(
+  props: { id?: string; email?: string; permissions?: UserPermissions; webAnalytics?: boolean; onStale?: () => void } = {}
+) {
   const onClose = vi.fn()
   render(
     <QueryClientProvider client={queryClient}>
       <App>
         <ContactDetailsBody
           workspace={workspace(props.webAnalytics ?? true)}
+          id={props.id}
           email={props.email ?? 'ann@x.com'}
+          onStale={props.onStale}
           lists={[]}
           segments={[]}
           permissions={props.permissions ?? createFullPermissions()}
@@ -223,6 +227,32 @@ describe('ContactDetailsBody', () => {
     expect(
       queryClient.getQueryData<Record<string, unknown>>(contactKey('ws', 'ann@x.com'))?.job_title
     ).toBeNull()
+  })
+
+  // The email came from rows read before the contact changed address: another contact holds it
+  // now, or nobody. Neither is shown, and the drawer is told to read the contact by its id.
+  it('shows nobody else when the email no longer designates the contact of its id', async () => {
+    state.contacts['ann@x.com'].id = '00000000-0000-4000-8000-0000000000aa'
+    const onStale = vi.fn()
+    renderBody({ id: '00000000-0000-4000-8000-0000000000ff', email: 'ann@x.com', onStale })
+    await waitFor(() => expect(onStale).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText('Ann Lee')).toBeNull()
+    expect(screen.queryByText('Contact not found')).toBeNull()
+  })
+
+  it('shows the contact its email designates when that is the contact of its id', async () => {
+    state.contacts['ann@x.com'].id = '00000000-0000-4000-8000-0000000000aa'
+    const onStale = vi.fn()
+    renderBody({ id: '00000000-0000-4000-8000-0000000000aa', email: 'ann@x.com', onStale })
+    expect(await screen.findByRole('heading', { name: 'Ann Lee' })).toBeInTheDocument()
+    expect(onStale).not.toHaveBeenCalled()
+  })
+
+  it('asks for the contact by its id when its email designates nobody now', async () => {
+    const onStale = vi.fn()
+    renderBody({ id: '00000000-0000-4000-8000-0000000000ff', email: 'nobody@x.com', onStale })
+    await waitFor(() => expect(onStale).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText('Contact not found')).toBeNull()
   })
 
   it('says the contact was not found, with a Close button', async () => {

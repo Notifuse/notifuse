@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Skeleton } from 'antd'
 import { useLingui } from '@lingui/react/macro'
 import { contactsApi, isContactID } from '../../services/api/contacts'
@@ -75,27 +75,44 @@ export function ContactDetailsDrawer({
   // walking the sheet reads the cache and never runs contacts.list again.
   const table = useContactsTableQuery(workspace.id, tableSearch, { enabled: tableEnabled })
 
+  const queryClient = useQueryClient()
   const rows = table.data?.contacts ?? []
   const row = contact ? rows.find((r) => r.id === contact || r.email === contact) : undefined
+  // The body found that the email of a loaded row is no longer this contact's (it changed
+  // address elsewhere since the rows were read): the contact is read by its id again.
+  const [staleFor, setStaleFor] = useState<string | null>(null)
+  const stale = !!contact && staleFor === contact
   // An id the loaded rows do not hold (a link, a row the filters leave out): the contact is read
   // for the email it holds now, which is what the sheet's queries go by. Not before the rows have
   // answered: they hold most contacts a sheet opens on.
   const lookup = useQuery({
     queryKey: ['contact-by-id', workspace.id, contact],
     queryFn: async () => (await contactsApi.getByID({ workspace_id: workspace.id, id: contact! })).contact,
-    enabled: !!contact && isContactID(contact) && !row && !table.isLoading,
+    enabled: !!contact && isContactID(contact) && (!row || stale) && !table.isLoading,
     // An id that is nobody's answers 404 at once; any other failure offers Retry.
     retry: false
   })
   const resolved: ShownContact | undefined = !contact
     ? undefined
-    : row
-      ? { id: row.id, email: row.email }
-      : !isContactID(contact)
-        ? { email: contact }
-        : lookup.data
-          ? { id: lookup.data.id, email: lookup.data.email }
-          : undefined
+    : stale
+      ? lookup.data
+        ? { id: lookup.data.id, email: lookup.data.email }
+        : undefined
+      : row
+        ? { id: row.id, email: row.email }
+        : !isContactID(contact)
+          ? { email: contact }
+          : lookup.data
+            ? { id: lookup.data.id, email: lookup.data.email }
+            : undefined
+  // Once the rows, read again, agree with the contact read by id, they are used again.
+  // State adjusted during render, as for lastShown below.
+  if (stale && row && lookup.data && !lookup.isFetching && row.email === lookup.data.email) setStaleFor(null)
+  const onStale = (staleID: string) => {
+    setStaleFor(staleID)
+    queryClient.invalidateQueries({ queryKey: ['contact-by-id', workspace.id, staleID] })
+    queryClient.invalidateQueries({ queryKey: ['contacts', workspace.id] })
+  }
 
   // While the drawer closes, keep showing the contact it showed, not an empty body.
   // State adjusted during render (React's pattern for deriving from a changed prop).
@@ -192,6 +209,7 @@ export function ContactDetailsDrawer({
           <ContactSheetTopActions
             key={shown.email}
             workspaceId={workspace.id}
+            id={shown.id}
             email={shown.email}
             canWriteContacts={!!permissions?.contacts?.write}
             onDelete={(_email, forgetOptOuts) => onDelete(shown, forgetOptOuts)}
@@ -203,7 +221,9 @@ export function ContactDetailsDrawer({
         <ContactDetailsBody
           key={shown.email}
           workspace={workspace}
+          id={shown.id}
           email={shown.email}
+          onStale={shown.id ? () => onStale(shown.id!) : undefined}
           lists={lists}
           segments={segments}
           permissions={permissions}
