@@ -330,6 +330,56 @@ func TestContactImportAppliesRowsInOrderByAnyIdentifier(t *testing.T) {
 		assert.False(t, ok)
 	})
 
+	t.Run("a row that moves a contact by its external_id, and a row of the same email after it", func(t *testing.T) {
+		// The first row moves the contact to a new address; the second, by that address alone,
+		// is the same contact. Merging the two rows by email would create a second contact.
+		before, after, externalID := f.email("moved-from"), f.email("moved-to"), "move-"+f.run
+		id := f.created(fmt.Sprintf(`{"email": %q, "external_id": %q}`, before, externalID))
+
+		operations := importRows(t, fmt.Sprintf(`[
+			{"email": %q, "external_id": %q, "first_name": "Ada"},
+			{"email": %q, "last_name": "Lovelace"}
+		]`, after, externalID, after))
+
+		require.Len(t, operations, 2)
+		assert.Equal(t, []string{"update", "update"}, []string{operations[0].Action, operations[1].Action})
+		assert.Equal(t, id, operations[0].ContactID)
+		assert.Equal(t, id, operations[1].ContactID)
+		stored, ok := f.byEmail(after)
+		require.True(t, ok)
+		assert.Equal(t, storedContact{ID: id, Email: after, ExternalID: externalID, FirstName: "Ada"}, stored)
+		var last sql.NullString
+		require.NoError(t, f.db.QueryRow(`SELECT last_name FROM contacts WHERE id = $1::uuid`, id).Scan(&last))
+		assert.Equal(t, "Lovelace", last.String, "the second row was applied to the same contact")
+		_, ok = f.byEmail(before)
+		assert.False(t, ok, "the contact left its address and nobody was created there")
+	})
+
+	t.Run("a row that moves a contact by its external_id, and a row that takes the address it left", func(t *testing.T) {
+		// Applied in the order of the file: the first row moves the contact, the second creates
+		// a new contact at the address now free. Applied in one statement, the second row would
+		// take over the contact by its old address.
+		before, after := f.email("swap-from"), f.email("swap-to")
+		first, second := "swap-1-"+f.run, "swap-2-"+f.run
+		id := f.created(fmt.Sprintf(`{"email": %q, "external_id": %q, "first_name": "Alice"}`, before, first))
+
+		operations := importRows(t, fmt.Sprintf(`[
+			{"email": %q, "external_id": %q, "first_name": "Alice"},
+			{"email": %q, "external_id": %q, "first_name": "Bob"}
+		]`, after, first, before, second))
+
+		require.Len(t, operations, 2)
+		assert.Equal(t, "update", operations[0].Action)
+		assert.Equal(t, id, operations[0].ContactID)
+		assert.Equal(t, "create", operations[1].Action)
+		assert.NotEqual(t, id, operations[1].ContactID)
+		stored, _ := f.byID(id)
+		assert.Equal(t, storedContact{ID: id, Email: after, ExternalID: first, FirstName: "Alice"}, stored)
+		created, ok := f.byEmail(before)
+		require.True(t, ok)
+		assert.Equal(t, storedContact{ID: operations[1].ContactID, Email: before, ExternalID: second, FirstName: "Bob"}, created)
+	})
+
 	t.Run("a row without an email writes the contact its id or external_id designates", func(t *testing.T) {
 		email, externalID := f.email("kept"), "kept-"+f.run
 		id := f.created(fmt.Sprintf(`{"email": %q, "external_id": %q}`, email, externalID))
@@ -558,7 +608,9 @@ func TestImportDuringUpsertKeepsUniqueIdentifiers(t *testing.T) {
 	answer := f.upsert(fmt.Sprintf(`{"email": %q, "external_id": %q, "first_name": "Late"}`, email, externalID))
 	repository.SetContactUpsertAfterLookupHook(nil)
 
-	require.Equal(t, int32(1), reached.Load(), "the import ran between the lookup and the insert; the second run stopped at its lookup")
+	// The upsert's lookup, then the import's first row, which carries an external_id and so
+	// goes through the same upsert, row by row; the upsert's second run stopped at its lookup.
+	require.Equal(t, int32(2), reached.Load(), "the import ran between the lookup and the insert")
 	require.Equalf(t, http.StatusOK, importStatus, "contacts.import: %s", importBody)
 	require.Equalf(t, http.StatusConflict, answer.Status, "%s", answer.Raw)
 

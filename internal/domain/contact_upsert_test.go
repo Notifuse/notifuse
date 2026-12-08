@@ -235,6 +235,24 @@ func TestContactWithoutNullsDropsEveryFieldGivenAsNull(t *testing.T) {
 	}
 }
 
+// An empty external_id is stored as none, so in a merge it is a field not given, as it is in
+// the import's single statement: the stored external_id stays.
+func TestContactWithoutNullsDropsAnEmptyExternalID(t *testing.T) {
+	for _, raw := range []string{`""`, `"   "`} {
+		given, err := FromJSON(`{"email": "a@example.com", "external_id": ` + raw + `, "first_name": "Ada"}`)
+		require.NoError(t, err)
+		require.NotNil(t, given.ExternalID, raw)
+
+		kept := given.WithoutNulls()
+		assert.Nil(t, kept.ExternalID, raw)
+		assert.Equal(t, "Ada", kept.FirstName.String)
+	}
+
+	given, err := FromJSON(`{"email": "a@example.com", "external_id": "crm-1"}`)
+	require.NoError(t, err)
+	assert.Equal(t, "crm-1", given.WithoutNulls().ExternalID.String, "a filled external_id is kept")
+}
+
 // A contact is designated to a repository by its id, or by its email when the value
 // carries none.
 func TestContactReference(t *testing.T) {

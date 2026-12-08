@@ -163,6 +163,23 @@ describe('useCsvImportRun', () => {
     expect(result.current.state).toMatchObject({ created: 1, updated: 2, merged: 0, failed: 0, row: 3 })
   })
 
+  it('counts no merged row in a batch with an external ID, which the server applies row by row', async () => {
+    // An external ID can move a contact to the email of its row: the server answers every row.
+    batchImport.mockResolvedValue({
+      operations: [
+        { email: 'a@x.co', action: 'update' },
+        { email: 'a@x.co', action: 'update' }
+      ]
+    } as BatchImportContactsResponse)
+    const headers = ['email', 'external_id']
+    const rows = [['a@x.co', 'crm-1'], ['a@x.co', '']]
+    const { result } = renderHook(() => useCsvImportRun({ workspaceId: 'ws1' }))
+    await act(async () =>
+      result.current.start(input(0, { headers, rows, mappings: { email: 'email', external_id: 'external_id' } }))
+    )
+    expect(result.current.state).toMatchObject({ updated: 2, merged: 0, failed: 0, row: 2 })
+  })
+
   it('counts the rows the server merged into a later row of the same email', async () => {
     batchImport.mockResolvedValue({
       operations: [

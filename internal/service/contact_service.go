@@ -606,12 +606,13 @@ func (s *ContactService) BatchImportContacts(ctx context.Context, workspaceID st
 	}
 
 	// A contact is designated by its email in the bulk statement. A row that carries an
-	// id, or no email, designates its contact otherwise: the whole import is then applied
-	// row by row, in the order of the file, so that two rows designating the same contact
-	// are applied one after the other and the last one wins.
+	// id, an external_id, or no email, may designate its contact otherwise (an external_id
+	// can move a contact to the email of the row, and free the address another row takes):
+	// the whole import is then applied row by row, in the order of the file, so that two
+	// rows designating the same contact are applied one after the other and the last one wins.
 	rowByRow := false
 	for _, contact := range validContacts {
-		if contact.ID != "" || contact.Email == "" {
+		if contact.ID != "" || contact.Email == "" || contact.HasExternalID() {
 			rowByRow = true
 			break
 		}

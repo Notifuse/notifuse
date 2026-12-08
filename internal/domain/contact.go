@@ -140,8 +140,13 @@ func (c *Contact) HasExternalID() bool {
 
 // WithoutNulls returns a copy of the contact where every field given as null is a field
 // not given: merged into a stored contact, it keeps the stored value instead of erasing it.
+// An empty external_id, stored as none, is a field not given too, as in the import's single
+// statement.
 func (c *Contact) WithoutNulls() *Contact {
 	kept := *c
+	if kept.ExternalID != nil && !kept.HasExternalID() {
+		kept.ExternalID = nil
+	}
 	fields := reflect.ValueOf(&kept).Elem()
 	for i := 0; i < fields.NumField(); i++ {
 		field := fields.Field(i)

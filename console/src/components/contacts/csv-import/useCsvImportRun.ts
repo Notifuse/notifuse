@@ -136,9 +136,11 @@ export function useCsvImportRun({ workspaceId, onImported }: { workspaceId: stri
         }
 
         // The server keeps the last row of an email repeated in the batch and answers for it only.
-        // A batch with a row that carries an id, or no email, is applied row by row instead: every
-        // row is answered, and nothing is merged.
-        const rowByRow = sent.some((s) => !!s.contact.id || !s.contact.email)
+        // A batch with a row that carries an id, an external ID, or no email, is applied row by
+        // row instead: every row is answered, and nothing is merged.
+        const rowByRow = sent.some(
+          (s) => !!s.contact.id || !!s.contact.external_id?.trim() || !s.contact.email
+        )
         if (!rowByRow) live.merged += sent.length - new Set(sent.map((s) => s.contact.email)).size
 
         if (sent.length > 0) {
