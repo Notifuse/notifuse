@@ -8,6 +8,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -58,6 +59,10 @@ type Company struct {
 	CustomJSON3 *NullableJSON `json:"custom_json_3,omitempty"`
 	CustomJSON4 *NullableJSON `json:"custom_json_4,omitempty"`
 	CustomJSON5 *NullableJSON `json:"custom_json_5,omitempty"`
+
+	// CreatedAt and UpdatedAt are set by the server.
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 
 	// Domains, in a request, replaces the company's list when given (nil leaves it alone, an
 	// empty list removes every domain). In a response it lists them, the primary one first.
