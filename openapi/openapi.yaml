@@ -50,6 +50,8 @@ paths:
     $ref: './paths/contacts.yaml#/~1api~1contacts.getByEmail'
   /api/contacts.getByExternalID:
     $ref: './paths/contacts.yaml#/~1api~1contacts.getByExternalID'
+  /api/contacts.getByID:
+    $ref: './paths/contacts.yaml#/~1api~1contacts.getByID'
   /api/contacts.import:
     $ref: './paths/contacts.yaml#/~1api~1contacts.import'
   /api/contacts.delete:

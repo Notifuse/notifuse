@@ -957,6 +957,29 @@
               }
             }
           },
+          "404": {
+            "description": "The contact `id` given is no contact's. Nothing is sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "Contact not found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The contact's `id`, `email` and `external_id` designate different contacts. Nothing is sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "The email cannot be built from the template and the data of the send: a Liquid error,\nsuch as a filter that fails or a comparison of a text with a number, or an MJML error.\nNothing is sent. The template or the data has to change; sending again fails the same way.\n",
             "content": {
@@ -1339,7 +1362,7 @@
     "/api/contacts.upsert": {
       "post": {
         "summary": "Create or update a contact",
-        "description": "Creates a new contact or updates an existing one. Contacts are matched **by email address only** — the email is the contact's unique identifier. `external_id` is stored but never used for matching, so sending an existing `external_id` with a new email address creates a second contact.\n\nTo change a contact's email address: upsert a contact with the new email and the full profile, re-create its list subscriptions (preserving unsubscribed/bounced/complained statuses — do not reset opt-outs), then delete the contact with the old email using `contacts.delete`. Message history and segment memberships are keyed to the email address and are not transferred.\n\nReturns information about whether the contact was created or updated.\n",
+        "description": "Creates a new contact or updates an existing one. A contact has an `id` that never changes, an `email` and an optional `external_id`, each unique in the workspace. The request designates its contact by any of the three:\n\n- none of them is a contact's: a contact is created, which needs an `email`;\n- they designate one contact: it is updated. An `email` or an `external_id` given that nobody holds becomes that contact's;\n- they designate different contacts: the request is refused with a 409 that says which identifier is which contact's;\n- an `id` that is no contact's is refused with a 404, whatever else is given.\n\nTo change a contact's email address, send its `id` or its `external_id` with the new `email`. The contact keeps its list subscriptions, message history, timeline and segment memberships. A request with an `email` alone never changes an address: an email nobody holds creates a contact.\n\nReturns whether the contact was created or updated, its `contact_id` and the contact as stored.\n",
         "operationId": "upsertContact",
         "security": [
           {
@@ -1389,6 +1412,12 @@
                     "value": {
                       "error": "contact is required"
                     }
+                  },
+                  "emailToCreate": {
+                    "summary": "No identifier given is a contact's, and there is no email to create one",
+                    "value": {
+                      "error": "email is required to create a contact"
+                    }
                   }
                 }
               }
@@ -1400,6 +1429,32 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The `id` given is no contact's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "Contact not found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The identifiers given designate different contacts. Nothing is written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "the identifiers given designate different contacts: id \"0f8fad5b-d9cb-469f-a165-70867728950e\" is contact 0f8fad5b-d9cb-469f-a165-70867728950e, email \"other@example.com\" is contact 7c9e6679-7425-40de-944b-e07fc1f90ae7"
                 }
               }
             }
@@ -1527,7 +1582,7 @@
     "/api/contacts.getByExternalID": {
       "get": {
         "summary": "Get a contact by external ID",
-        "description": "Retrieves a contact by their external ID within a specific workspace. The response always includes the contact's list subscriptions with their status (active, pending, unsubscribed, bounced, complained).\n\nNote that `external_id` is not unique — if several contacts share the same external ID, only one of them is returned (which one is not defined). Contacts are uniquely identified by email address.\n",
+        "description": "Retrieves a contact by their external ID within a specific workspace. The response always includes the contact's list subscriptions with their status (active, pending, unsubscribed, bounced, complained).\n\nAn `external_id` is unique in the workspace: at most one contact holds it.\n",
         "operationId": "getContactByExternalID",
         "security": [
           {
@@ -1630,10 +1685,117 @@
         }
       }
     },
+    "/api/contacts.getByID": {
+      "get": {
+        "summary": "Get a contact by id",
+        "description": "Retrieves a contact by its id. The id of a contact never changes, while its email and its `external_id` can. The response always includes the contact's list subscriptions with their status (active, pending, unsubscribed, bounced, complained).",
+        "operationId": "getContactByID",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The ID of the workspace",
+            "example": "ws_1234567890"
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The id of the contact",
+            "example": "0f8fad5b-d9cb-469f-a165-70867728950e"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contact found successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "contact": {
+                      "$ref": "#/components/schemas/Contact"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - missing parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "missingWorkspaceId": {
+                    "value": {
+                      "error": "Missing workspace ID"
+                    }
+                  },
+                  "missingId": {
+                    "value": {
+                      "error": "Missing contact id"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - invalid or missing authentication token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Contact not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "Contact not found"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/contacts.import": {
       "post": {
         "summary": "Batch import contacts",
-        "description": "Creates or updates multiple contacts in a single batch operation. This is significantly more efficient than individual upsert operations. Optionally subscribes all contacts to specified lists.",
+        "description": "Creates or updates multiple contacts in a single batch operation. This is significantly more efficient than individual upsert operations. Optionally subscribes all contacts to specified lists.\n\nEach entry designates its contact as `contacts.upsert` does, by `id`, `email` or `external_id`, and can change the email of an existing contact. An entry whose `id` is no contact's, or whose identifiers designate different contacts, is reported as an `error` operation; the other entries are still written.\n",
         "operationId": "batchImportContacts",
         "security": [
           {
@@ -1719,7 +1881,7 @@
     "/api/contacts.delete": {
       "post": {
         "summary": "Delete a contact",
-        "description": "Deletes a contact from the workspace by email address. This action is permanent and cannot be undone.\n\nThe contact, their list subscriptions, timeline, custom events, segment memberships and automation journeys are deleted. Their messages are kept for newsletter statistics, with the address, the message data, cc, bcc, subject and error texts removed. Attachment files that only this contact received are deleted.\n\nThe lists the contact unsubscribed from, bounced on or complained about are remembered for 3 years as a keyed hash of the address, with nothing else. If the address comes back (an import, an upsert, a form), those statuses are put back on the lists that still exist. Set `forget_opt_outs` to `true` to keep nothing.\n",
+        "description": "Deletes a contact from the workspace, designated by `contact_id` or by `email`. This action is permanent and cannot be undone.\n\nThe contact, their list subscriptions, timeline, custom events, segment memberships and automation journeys are deleted. Their messages are kept for newsletter statistics, with the address, the message data, cc, bcc, subject and error texts removed. Attachment files that only this contact received are deleted.\n\nThe lists the contact unsubscribed from, bounced on or complained about are remembered for 3 years as a keyed hash of the address, with nothing else. If the address comes back (an import, an upsert, a form), those statuses are put back on the lists that still exist. Set `forget_opt_outs` to `true` to keep nothing.\n",
         "operationId": "deleteContact",
         "security": [
           {
@@ -1767,9 +1929,14 @@
                       "error": "workspace_id is required"
                     }
                   },
-                  "missingEmail": {
+                  "missingContact": {
                     "value": {
-                      "error": "email is required"
+                      "error": "contact_id or email is required"
+                    }
+                  },
+                  "invalidContactId": {
+                    "value": {
+                      "error": "invalid contact_id format"
                     }
                   },
                   "invalidEmail": {
@@ -1792,7 +1959,7 @@
             }
           },
           "404": {
-            "description": "Contact not found",
+            "description": "`contact_id` is no contact's. An `email` nobody holds is not an error: the answer is a 200.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1803,6 +1970,9 @@
                 }
               }
             }
+          },
+          "409": {
+            "$ref": "#/components/responses/ContactIdentityConflict"
           },
           "500": {
             "description": "Internal server error",
@@ -1864,9 +2034,9 @@
                       "error": "workspace_id is required"
                     }
                   },
-                  "missingEmail": {
+                  "missingContact": {
                     "value": {
-                      "error": "email is required"
+                      "error": "contact_id or email is required"
                     }
                   },
                   "missingListId": {
@@ -1894,7 +2064,7 @@
             }
           },
           "404": {
-            "description": "Contact list relationship not found",
+            "description": "Contact list relationship not found, or `contact_id` is no contact's",
             "content": {
               "application/json": {
                 "schema": {
@@ -1907,7 +2077,7 @@
             }
           },
           "409": {
-            "description": "The contact opted out of the list and the change would undo it",
+            "description": "The contact opted out of the list and the change would undo it. Also returned, with `error` alone, when `contact_id` and `email` are both given and are not the same contact's.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3057,7 +3227,7 @@
     "/api/segments.contacts": {
       "get": {
         "summary": "List a segment's contacts",
-        "description": "Returns the contacts in the segment, the most recent to join first: their emails, or with\n`expand=contact` each contact record and when it joined. An unknown segment returns an\nempty page.\n\nRequires the segments read and contacts read permissions.\n",
+        "description": "Returns the contacts in the segment, the most recent to join first: their ids and emails, or with\n`expand=contact` each contact record and when it joined. An unknown segment returns an\nempty page.\n\nRequires the segments read and contacts read permissions.\n",
         "operationId": "getSegmentContacts",
         "tags": [
           "Segments"
@@ -3117,7 +3287,7 @@
                 "contact"
               ]
             },
-            "description": "`contact` returns `contacts` with each contact record instead of `emails`. Any other value is refused with a 400."
+            "description": "`contact` returns `contacts` with each contact record instead of `contact_ids` and `emails`. Any other value is refused with a 400."
           }
         ],
         "responses": {
@@ -3562,13 +3732,25 @@
             "example": "welcome-series"
           },
           {
+            "name": "contact_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The contact's id. Give it, the `email`, or both when they are the same contact's.",
+            "example": "0f8fad5b-d9cb-469f-a165-70867728950e"
+          },
+          {
             "name": "email",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string",
               "format": "email"
             },
+            "description": "The email the contact holds.",
             "example": "jane@example.com"
           }
         ],
@@ -3593,7 +3775,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "The automation does not exist, or the contact never entered it",
+            "description": "The automation does not exist, the contact never entered it, or `contact_id` is no contact's",
             "content": {
               "application/json": {
                 "schema": {
@@ -3601,6 +3783,9 @@
                 }
               }
             }
+          },
+          "409": {
+            "$ref": "#/components/responses/ContactIdentityConflict"
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -3632,13 +3817,25 @@
             "example": "ws_1234567890"
           },
           {
+            "name": "contact_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The contact's id. Give it, the `email`, or both when they are the same contact's.",
+            "example": "0f8fad5b-d9cb-469f-a165-70867728950e"
+          },
+          {
             "name": "email",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string",
               "format": "email"
             },
+            "description": "The email the contact holds.",
             "example": "jane@example.com"
           },
           {
@@ -3672,7 +3869,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "The contact is not on the list",
+            "description": "The contact is not on the list, or `contact_id` is no contact's",
             "content": {
               "application/json": {
                 "schema": {
@@ -3683,6 +3880,9 @@
                 }
               }
             }
+          },
+          "409": {
+            "$ref": "#/components/responses/ContactIdentityConflict"
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -3784,13 +3984,25 @@
             "example": "ws_1234567890"
           },
           {
+            "name": "contact_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The contact's id. Give it, the `email`, or both when they are the same contact's.",
+            "example": "0f8fad5b-d9cb-469f-a165-70867728950e"
+          },
+          {
             "name": "email",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string",
               "format": "email"
             },
+            "description": "The email the contact holds.",
             "example": "jane@example.com"
           }
         ],
@@ -3813,6 +4025,12 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ContactNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ContactIdentityConflict"
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -3857,7 +4075,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "The contact was never on the list",
+            "description": "The contact was never on the list, or `contact_id` is no contact's",
             "content": {
               "application/json": {
                 "schema": {
@@ -3868,6 +4086,9 @@
                 }
               }
             }
+          },
+          "409": {
+            "$ref": "#/components/responses/ContactIdentityConflict"
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -5011,7 +5232,7 @@
             }
           },
           "404": {
-            "description": "Broadcast not found",
+            "description": "Broadcast not found, or `contact_id` is no contact's",
             "content": {
               "application/json": {
                 "schema": {
@@ -5019,6 +5240,9 @@
                 }
               }
             }
+          },
+          "409": {
+            "$ref": "#/components/responses/ContactIdentityConflict"
           },
           "422": {
             "description": "The email cannot be built from the template and the recipient's data: a Liquid error,\nsuch as a filter that fails or a comparison of a text with a number, or an MJML error.\nNothing is sent. The template or the data has to change; sending again fails the same way.\n",
@@ -5481,6 +5705,9 @@
                 }
               }
             }
+          },
+          "409": {
+            "$ref": "#/components/responses/ContactIdentityConflict"
           },
           "500": {
             "description": "Internal server error",
@@ -9810,7 +10037,7 @@
     "/api/lists.subscribe": {
       "post": {
         "summary": "Subscribe to email lists (authenticated)",
-        "description": "Subscribe a contact to one or more email lists. This is an authenticated endpoint that requires a bearer token.\n\nUnlike the public `/subscribe` endpoint, this endpoint can subscribe contacts to **any list** (public or private) as long as the authenticated user has write permission on lists.\n\n**Note:** Authenticated requests skip double opt-in, since you may have collected consent outside Notifuse: a new or `pending` subscription is set to `active` whatever the list's setting.\n\nA list named twice in `list_ids` counts once. `honeypot` and `bot_protection_token` are ignored.\n\nA contact who unsubscribed from a list stays `unsubscribed`. No email is sent, and `contact_lists` in the response reports that status. Send `resubscribe: true` to subscribe them again: they become `active` with no confirmation email, and the audit log records it. Do this only when the contact asked for it. Bounced and complained contacts are never changed.\n",
+        "description": "Subscribe a contact to one or more email lists. This is an authenticated endpoint that requires a bearer token.\n\nUnlike the public `/subscribe` endpoint, this endpoint can subscribe contacts to **any list** (public or private) as long as the authenticated user has write permission on lists.\n\n**Note:** Authenticated requests skip double opt-in, since you may have collected consent outside Notifuse: a new or `pending` subscription is set to `active` whatever the list's setting.\n\nA list named twice in `list_ids` counts once. `honeypot` and `bot_protection_token` are ignored.\n\nWith an API key that has the contacts write permission, the contact can be designated by its `id` or its `external_id` instead of its email, as in `contacts.upsert`: an `email` given with them becomes the contact's email, an `id` that is no contact's is refused with a 404, and identifiers of different contacts with a 409. Without that permission, `id` and `external_id` are ignored and an `email` is required.\n\nA contact who unsubscribed from a list stays `unsubscribed`. No email is sent, and `contact_lists` in the response reports that status. Send `resubscribe: true` to subscribe them again: they become `active` with no confirmation email, and the audit log records it. Do this only when the contact asked for it. Bounced and complained contacts are never changed.\n",
         "operationId": "subscribeToListsAuthenticated",
         "security": [
           {
@@ -9881,6 +10108,29 @@
           },
           "401": {
             "description": "Unauthorized - invalid or missing authentication token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The contact `id` given is no contact's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "Contact not found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The contact's `id`, `email` and `external_id` designate different contacts. Nothing is written.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10562,7 +10812,7 @@
       },
       "SegmentLastError": {
         "type": "object",
-        "description": "The last failure of the segment's computation, until a computation succeeds. The membership may be incomplete while it is set. A caller without the contacts read permission gets it without `email`, `value` and `cause`.\n",
+        "description": "The last failure of the segment's computation, until a computation succeeds. The membership may be incomplete while it is set. A caller without the contacts read permission gets it without `contact_id`, `email`, `value` and `cause`.\n",
         "properties": {
           "kind": {
             "type": "string",
@@ -10589,9 +10839,14 @@
             "type": "string",
             "description": "The type the value was converted to, such as `date` or `number`."
           },
+          "contact_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The id of the contact holding the value."
+          },
           "email": {
             "type": "string",
-            "description": "The contact holding the value."
+            "description": "The email of the contact holding the value."
           },
           "value": {
             "type": "string",
@@ -11235,12 +11490,19 @@
       },
       "SegmentContactsResponse": {
         "type": "object",
-        "description": "`emails` without `expand`, `contacts` with `expand=contact`.",
+        "description": "`contact_ids` and `emails` without `expand`, `contacts` with `expand=contact`.",
         "properties": {
+          "contact_ids": {
+            "type": "array",
+            "description": "The ids of the contacts of the page, in the same order as `emails`.",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
           "emails": {
             "type": "array",
-            "nullable": true,
-            "description": "`null` when the page is empty.",
+            "description": "The email each contact of the page holds now.",
             "items": {
               "type": "string"
             }
@@ -11871,8 +12133,14 @@
           "automation_id": {
             "type": "string"
           },
+          "contact_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The contact's id."
+          },
           "contact_email": {
-            "type": "string"
+            "type": "string",
+            "description": "The email the contact holds now."
           },
           "current_node_id": {
             "type": "string",
@@ -12005,6 +12273,12 @@
             "type": "string",
             "example": "ws_1234567890"
           },
+          "contact_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The contact's id. Give it, the `email`, or both when they are the same contact's.",
+            "example": "0f8fad5b-d9cb-469f-a165-70867728950e"
+          },
           "email": {
             "type": "string",
             "format": "email",
@@ -12017,7 +12291,6 @@
         },
         "required": [
           "workspace_id",
-          "email",
           "list_id"
         ]
       },
@@ -12323,7 +12596,12 @@
             "example": "txn_12345"
           },
           "contact": {
-            "$ref": "#/components/schemas/Contact"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ContactInput"
+              }
+            ],
+            "description": "The recipient, created or updated before the send. With the contacts write permission it can be designated by its `id` or its `external_id` instead of its email, as in `contacts.upsert`, and the email goes to the address the contact then holds. Without that permission only `email` is read."
           },
           "channels": {
             "type": "array",
@@ -12437,19 +12715,26 @@
       "Contact": {
         "type": "object",
         "required": [
+          "id",
           "email"
         ],
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The contact's id, assigned by Notifuse. It never changes, while the email and the `external_id` can.",
+            "example": "0f8fad5b-d9cb-469f-a165-70867728950e"
+          },
           "email": {
             "type": "string",
             "format": "email",
-            "description": "Email address of the contact. This is the contact's unique identifier.",
+            "description": "Email address of the contact, unique in the workspace.",
             "example": "user@example.com"
           },
           "external_id": {
             "type": "string",
             "nullable": true,
-            "description": "Identifier for the contact in your own system. Not unique — several contacts may share the same external_id.",
+            "description": "Identifier for the contact in your own system, unique in the workspace.",
             "example": "user_12345"
           },
           "timezone": {
@@ -12711,20 +12996,24 @@
       },
       "ContactInput": {
         "type": "object",
-        "required": [
-          "email"
-        ],
+        "description": "A contact to create or update. It is designated by `id`, `email` or `external_id`: at least one of them. A new contact needs an `email`.",
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The contact's id, as Notifuse returned it. It designates an existing contact; an id that is no contact's is refused with a 404. Never set on a new contact — Notifuse assigns it.",
+            "example": "0f8fad5b-d9cb-469f-a165-70867728950e"
+          },
           "email": {
             "type": "string",
             "format": "email",
-            "description": "Email address of the contact. This is the contact's unique identifier — upserts always match contacts by email address.",
+            "description": "Email address of the contact, unique in the workspace. Required to create a contact. Given with the `id` or the `external_id` of an existing contact, it becomes that contact's email.",
             "example": "user@example.com"
           },
           "external_id": {
             "type": "string",
             "nullable": true,
-            "description": "Optional identifier for the contact in your own system (e.g. your user ID). Stored and searchable, but not unique and never used to match contacts during upserts — sending an existing external_id with a new email address creates a second contact.",
+            "description": "Optional identifier for the contact in your own system (e.g. your user ID), unique in the workspace. It designates the contact that holds it; given with the `id` or the `email` of a contact that has another one, it becomes that contact's `external_id`.",
             "example": "user_12345"
           },
           "timezone": {
@@ -12948,10 +13237,16 @@
       "ContactList": {
         "type": "object",
         "properties": {
+          "contact_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The contact's id",
+            "example": "0f8fad5b-d9cb-469f-a165-70867728950e"
+          },
           "email": {
             "type": "string",
             "format": "email",
-            "description": "Email address of the contact",
+            "description": "Email address the contact holds now",
             "example": "user@example.com"
           },
           "list_id": {
@@ -13000,10 +13295,16 @@
       "ContactSegment": {
         "type": "object",
         "properties": {
+          "contact_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The contact's id",
+            "example": "0f8fad5b-d9cb-469f-a165-70867728950e"
+          },
           "email": {
             "type": "string",
             "format": "email",
-            "description": "Email address of the contact",
+            "description": "Email address the contact holds now",
             "example": "user@example.com"
           },
           "segment_id": {
@@ -13078,10 +13379,14 @@
       },
       "SubscriptionContact": {
         "type": "object",
-        "required": [
-          "email"
-        ],
+        "description": "The contact to subscribe. The public `/subscribe` endpoint designates it by its `email`, which it requires, and ignores `id` and `external_id`. `/api/lists.subscribe` called with an API key that has the contacts write permission also accepts `id` or `external_id` in place of the email, as `contacts.upsert` does.",
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The id of an existing contact. `/api/lists.subscribe` with the contacts write permission only; ignored otherwise.",
+            "example": "0f8fad5b-d9cb-469f-a165-70867728950e"
+          },
           "email": {
             "type": "string",
             "format": "email",
@@ -13096,7 +13401,7 @@
           "external_id": {
             "type": "string",
             "nullable": true,
-            "description": "Optional identifier for the contact in your own system. Not unique — contacts are identified by email address.",
+            "description": "Optional identifier for the contact in your own system, unique in the workspace. `/api/lists.subscribe` with the contacts write permission only; ignored otherwise.",
             "example": "user_12345"
           },
           "timezone": {
@@ -13328,11 +13633,25 @@
       "UpsertContactResponse": {
         "type": "object",
         "properties": {
+          "contact_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The id of the contact created or updated",
+            "example": "0f8fad5b-d9cb-469f-a165-70867728950e"
+          },
           "email": {
             "type": "string",
             "format": "email",
-            "description": "Email address of the contact",
+            "description": "Email address of the contact after the write",
             "example": "user@example.com"
+          },
+          "contact": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Contact"
+              }
+            ],
+            "description": "The contact as stored after the write."
           },
           "action": {
             "type": "string",
@@ -13354,15 +13673,21 @@
       },
       "DeleteContactRequest": {
         "type": "object",
+        "description": "The contact is designated by `contact_id`, by `email`, or by both when they are the same contact's.",
         "required": [
-          "workspace_id",
-          "email"
+          "workspace_id"
         ],
         "properties": {
           "workspace_id": {
             "type": "string",
             "description": "The ID of the workspace",
             "example": "ws_1234567890"
+          },
+          "contact_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The id of the contact to delete",
+            "example": "0f8fad5b-d9cb-469f-a165-70867728950e"
           },
           "email": {
             "type": "string",
@@ -13391,7 +13716,7 @@
           },
           "contacts": {
             "type": "array",
-            "description": "Array of contacts to import (create or update)",
+            "description": "Array of contacts to import (create or update). An entry without an `email` must carry the `id` or the `external_id` of an existing contact. Entries that designate the same contact are applied in order.",
             "items": {
               "$ref": "#/components/schemas/ContactInput"
             },
@@ -13443,10 +13768,16 @@
       "UpsertContactOperation": {
         "type": "object",
         "properties": {
+          "contact_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The id of the contact created or updated. Absent on an error.",
+            "example": "0f8fad5b-d9cb-469f-a165-70867728950e"
+          },
           "email": {
             "type": "string",
             "format": "email",
-            "description": "Email address of the contact",
+            "description": "Email address of the contact after the write. On an error, the email the entry gave, which is empty when it designated its contact by `id` or `external_id`.",
             "example": "user@example.com"
           },
           "action": {
@@ -13471,7 +13802,6 @@
         "type": "object",
         "required": [
           "workspace_id",
-          "email",
           "list_id",
           "status"
         ],
@@ -13480,6 +13810,12 @@
             "type": "string",
             "description": "The ID of the workspace",
             "example": "ws_1234567890"
+          },
+          "contact_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The contact's id. Give it, the `email`, or both when they are the same contact's.",
+            "example": "0f8fad5b-d9cb-469f-a165-70867728950e"
           },
           "email": {
             "type": "string",
@@ -14224,10 +14560,10 @@
       },
       "SendToIndividualRequest": {
         "type": "object",
+        "description": "The recipient is `recipient_email`, or the contact `contact_id` designates, at the email it holds.",
         "required": [
           "workspace_id",
-          "broadcast_id",
-          "recipient_email"
+          "broadcast_id"
         ],
         "properties": {
           "workspace_id": {
@@ -14243,8 +14579,14 @@
           "recipient_email": {
             "type": "string",
             "format": "email",
-            "description": "Email address to send test to",
+            "description": "Email address to send test to. Required without `contact_id`.",
             "example": "test@example.com"
+          },
+          "contact_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The id of the contact to send the test to, at the email it holds. With `recipient_email` as well, both must be the same contact's.",
+            "example": "0f8fad5b-d9cb-469f-a165-70867728950e"
           },
           "template_id": {
             "type": "string",
@@ -14607,8 +14949,14 @@
           "contact_email": {
             "type": "string",
             "format": "email",
-            "description": "Optional email of a specific contact to test with. If not provided, uses a random contact from the audience.",
+            "description": "Optional email of a specific contact to test with. If neither it nor `contact_id` is provided, uses a random contact from the audience.",
             "example": "john@example.com"
+          },
+          "contact_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Optional id of a specific contact to test with. With `contact_email` as well, both must be the same contact's.",
+            "example": "0f8fad5b-d9cb-469f-a165-70867728950e"
           },
           "url": {
             "type": "string",
@@ -15927,10 +16275,16 @@
             "example": "shopify_order_12345",
             "maxLength": 255
           },
+          "contact_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The id of the contact the event belongs to",
+            "example": "0f8fad5b-d9cb-469f-a165-70867728950e"
+          },
           "email": {
             "type": "string",
             "format": "email",
-            "description": "Contact email address",
+            "description": "The email that contact holds now",
             "example": "customer@example.com"
           },
           "properties": {
@@ -16040,8 +16394,7 @@
               "description": "Each entry is an upsert on the (event_name, external_id) pair, not an append: an entry naming a resource that already exists updates it. Fields the entry leaves out keep the value already stored, so a partial entry is a safe way to correct one attribute. The exception is properties, which is replaced wholesale whenever the entry includes it.",
               "required": [
                 "event_name",
-                "external_id",
-                "email"
+                "external_id"
               ],
               "properties": {
                 "event_name": {
@@ -16057,10 +16410,16 @@
                   "example": "shopify_order_12345",
                   "maxLength": 255
                 },
+                "contact_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "The id of the contact the event belongs to. Give it, the `email`, or both when they are the same contact's.",
+                  "example": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                },
                 "email": {
                   "type": "string",
                   "format": "email",
-                  "description": "Contact email address",
+                  "description": "Contact email address. An email nobody holds creates the contact.",
                   "example": "customer@example.com"
                 },
                 "properties": {
@@ -18085,6 +18444,19 @@
       }
     },
     "responses": {
+      "ContactIdentityConflict": {
+        "description": "`contact_id` and `email` were both given and are not the same contact's. The message says which contact the id designates.\n",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "example": {
+              "error": "id \"0f8fad5b-d9cb-469f-a165-70867728950e\" is contact 0f8fad5b-d9cb-469f-a165-70867728950e, whose email is not \"other@example.com\", and this request cannot change the email of a contact"
+            }
+          }
+        }
+      },
       "BadRequest": {
         "description": "The request is invalid; `error` says which field and why",
         "content": {
@@ -18218,6 +18590,19 @@
             },
             "example": {
               "error": "Automation not found"
+            }
+          }
+        }
+      },
+      "ContactNotFound": {
+        "description": "`contact_id` is no contact's",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "example": {
+              "error": "Contact not found"
             }
           }
         }

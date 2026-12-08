@@ -743,11 +743,13 @@
             schema:
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
       '404':
-        description: Broadcast not found
+        description: Broadcast not found, or `contact_id` is no contact's
         content:
           application/json:
             schema:
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
+      '409':
+        $ref: '../components/responses.yaml#/ContactIdentityConflict'
       '422':
         description: |
           The email cannot be built from the template and the recipient's data: a Liquid error,
@@ -1038,6 +1040,8 @@
               contactNotFound:
                 value:
                   error: Contact not found
+      '409':
+        $ref: '../components/responses.yaml#/ContactIdentityConflict'
       '500':
         description: Internal server error
         content:

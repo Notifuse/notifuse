@@ -550,10 +550,10 @@ DeleteBroadcastRequest:
 
 SendToIndividualRequest:
   type: object
+  description: The recipient is `recipient_email`, or the contact `contact_id` designates, at the email it holds.
   required:
     - workspace_id
     - broadcast_id
-    - recipient_email
   properties:
     workspace_id:
       type: string
@@ -566,8 +566,13 @@ SendToIndividualRequest:
     recipient_email:
       type: string
       format: email
-      description: Email address to send test to
+      description: Email address to send test to. Required without `contact_id`.
       example: test@example.com
+    contact_id:
+      type: string
+      format: uuid
+      description: The id of the contact to send the test to, at the email it holds. With `recipient_email` as well, both must be the same contact's.
+      example: 0f8fad5b-d9cb-469f-a165-70867728950e
     template_id:
       type: string
       description: Optional specific template variation to send
@@ -857,8 +862,13 @@ TestRecipientFeedRequest:
     contact_email:
       type: string
       format: email
-      description: Optional email of a specific contact to test with. If not provided, uses a random contact from the audience.
+      description: Optional email of a specific contact to test with. If neither it nor `contact_id` is provided, uses a random contact from the audience.
       example: john@example.com
+    contact_id:
+      type: string
+      format: uuid
+      description: Optional id of a specific contact to test with. With `contact_email` as well, both must be the same contact's.
+      example: 0f8fad5b-d9cb-469f-a165-70867728950e
     url:
       type: string
       format: uri

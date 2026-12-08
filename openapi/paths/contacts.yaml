@@ -246,11 +246,16 @@
   post:
     summary: Create or update a contact
     description: |
-      Creates a new contact or updates an existing one. Contacts are matched **by email address only** — the email is the contact's unique identifier. `external_id` is stored but never used for matching, so sending an existing `external_id` with a new email address creates a second contact.
+      Creates a new contact or updates an existing one. A contact has an `id` that never changes, an `email` and an optional `external_id`, each unique in the workspace. The request designates its contact by any of the three:
 
-      To change a contact's email address: upsert a contact with the new email and the full profile, re-create its list subscriptions (preserving unsubscribed/bounced/complained statuses — do not reset opt-outs), then delete the contact with the old email using `contacts.delete`. Message history and segment memberships are keyed to the email address and are not transferred.
+      - none of them is a contact's: a contact is created, which needs an `email`;
+      - they designate one contact: it is updated. An `email` or an `external_id` given that nobody holds becomes that contact's;
+      - they designate different contacts: the request is refused with a 409 that says which identifier is which contact's;
+      - an `id` that is no contact's is refused with a 404, whatever else is given.
 
-      Returns information about whether the contact was created or updated.
+      To change a contact's email address, send its `id` or its `external_id` with the new `email`. The contact keeps its list subscriptions, message history, timeline and segment memberships. A request with an `email` alone never changes an address: an email nobody holds creates a contact.
+
+      Returns whether the contact was created or updated, its `contact_id` and the contact as stored.
     operationId: upsertContact
     security:
       - BearerAuth: []
@@ -283,12 +288,99 @@
               missingContact:
                 value:
                   error: contact is required
+              emailToCreate:
+                summary: No identifier given is a contact's, and there is no email to create one
+                value:
+                  error: email is required to create a contact
       '401':
         description: Unauthorized - invalid or missing authentication token
         content:
           application/json:
             schema:
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
+      '404':
+        description: The `id` given is no contact's
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+            example:
+              error: Contact not found
+      '409':
+        description: The identifiers given designate different contacts. Nothing is written.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+            example:
+              error: 'the identifiers given designate different contacts: id "0f8fad5b-d9cb-469f-a165-70867728950e" is contact 0f8fad5b-d9cb-469f-a165-70867728950e, email "other@example.com" is contact 7c9e6679-7425-40de-944b-e07fc1f90ae7'
+      '500':
+        description: Internal server error
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+
+/api/contacts.getByID:
+  get:
+    summary: Get a contact by id
+    description: Retrieves a contact by its id. The id of a contact never changes, while its email and its `external_id` can. The response always includes the contact's list subscriptions with their status (active, pending, unsubscribed, bounced, complained).
+    operationId: getContactByID
+    security:
+      - BearerAuth: []
+    parameters:
+      - name: workspace_id
+        in: query
+        required: true
+        schema:
+          type: string
+        description: The ID of the workspace
+        example: ws_1234567890
+      - name: id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The id of the contact
+        example: 0f8fad5b-d9cb-469f-a165-70867728950e
+    responses:
+      '200':
+        description: Contact found successfully
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                contact:
+                  $ref: '../components/schemas/contact.yaml#/Contact'
+      '400':
+        description: Bad request - missing parameters
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+            examples:
+              missingWorkspaceId:
+                value:
+                  error: Missing workspace ID
+              missingId:
+                value:
+                  error: Missing contact id
+      '401':
+        description: Unauthorized - invalid or missing authentication token
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+      '404':
+        description: Contact not found
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+            example:
+              error: Contact not found
       '500':
         description: Internal server error
         content:
@@ -369,7 +461,7 @@
     description: |
       Retrieves a contact by their external ID within a specific workspace. The response always includes the contact's list subscriptions with their status (active, pending, unsubscribed, bounced, complained).
 
-      Note that `external_id` is not unique — if several contacts share the same external ID, only one of them is returned (which one is not defined). Contacts are uniquely identified by email address.
+      An `external_id` is unique in the workspace: at most one contact holds it.
     operationId: getContactByExternalID
     security:
       - BearerAuth: []
@@ -435,7 +527,10 @@
 /api/contacts.import:
   post:
     summary: Batch import contacts
-    description: Creates or updates multiple contacts in a single batch operation. This is significantly more efficient than individual upsert operations. Optionally subscribes all contacts to specified lists.
+    description: |
+      Creates or updates multiple contacts in a single batch operation. This is significantly more efficient than individual upsert operations. Optionally subscribes all contacts to specified lists.
+
+      Each entry designates its contact as `contacts.upsert` does, by `id`, `email` or `external_id`, and can change the email of an existing contact. An entry whose `id` is no contact's, or whose identifiers designate different contacts, is reported as an `error` operation; the other entries are still written.
     operationId: batchImportContacts
     security:
       - BearerAuth: []
@@ -488,7 +583,7 @@
   post:
     summary: Delete a contact
     description: |
-      Deletes a contact from the workspace by email address. This action is permanent and cannot be undone.
+      Deletes a contact from the workspace, designated by `contact_id` or by `email`. This action is permanent and cannot be undone.
 
       The contact, their list subscriptions, timeline, custom events, segment memberships and automation journeys are deleted. Their messages are kept for newsletter statistics, with the address, the message data, cc, bcc, subject and error texts removed. Attachment files that only this contact received are deleted.
 
@@ -524,9 +619,12 @@
               missingWorkspaceId:
                 value:
                   error: workspace_id is required
-              missingEmail:
+              missingContact:
                 value:
-                  error: email is required
+                  error: contact_id or email is required
+              invalidContactId:
+                value:
+                  error: invalid contact_id format
               invalidEmail:
                 value:
                   error: invalid email format
@@ -537,13 +635,15 @@
             schema:
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
       '404':
-        description: Contact not found
+        description: '`contact_id` is no contact''s. An `email` nobody holds is not an error: the answer is a 200.'
         content:
           application/json:
             schema:
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
             example:
               error: Contact not found
+      '409':
+        $ref: '../components/responses.yaml#/ContactIdentityConflict'
       '500':
         description: Internal server error
         content:

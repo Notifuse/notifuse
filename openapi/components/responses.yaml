@@ -93,3 +93,23 @@ ForbiddenPermission:
         error: 'Insufficient permissions: write access to automations required'
         resource: automations
         permission: write
+
+ContactNotFound:
+  description: '`contact_id` is no contact''s'
+  content:
+    application/json:
+      schema:
+        $ref: './schemas/common.yaml#/ErrorResponse'
+      example:
+        error: Contact not found
+
+ContactIdentityConflict:
+  description: >
+    `contact_id` and `email` were both given and are not the same contact's. The message says which
+    contact the id designates.
+  content:
+    application/json:
+      schema:
+        $ref: './schemas/common.yaml#/ErrorResponse'
+      example:
+        error: 'id "0f8fad5b-d9cb-469f-a165-70867728950e" is contact 0f8fad5b-d9cb-469f-a165-70867728950e, whose email is not "other@example.com", and this request cannot change the email of a contact'

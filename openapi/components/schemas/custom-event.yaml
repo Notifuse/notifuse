@@ -19,10 +19,15 @@ CustomEvent:
       description: External system identifier for this event
       example: shopify_order_12345
       maxLength: 255
+    contact_id:
+      type: string
+      format: uuid
+      description: The id of the contact the event belongs to
+      example: 0f8fad5b-d9cb-469f-a165-70867728950e
     email:
       type: string
       format: email
-      description: Contact email address
+      description: The email that contact holds now
       example: customer@example.com
     properties:
       type: object
@@ -138,7 +143,6 @@ ImportCustomEventsRequest:
         required:
           - event_name
           - external_id
-          - email
         properties:
           event_name:
             type: string
@@ -151,10 +155,15 @@ ImportCustomEventsRequest:
             description: External system identifier
             example: shopify_order_12345
             maxLength: 255
+          contact_id:
+            type: string
+            format: uuid
+            description: The id of the contact the event belongs to. Give it, the `email`, or both when they are the same contact's.
+            example: 0f8fad5b-d9cb-469f-a165-70867728950e
           email:
             type: string
             format: email
-            description: Contact email address
+            description: Contact email address. An email nobody holds creates the contact.
             example: customer@example.com
           properties:
             type: object

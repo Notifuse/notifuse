@@ -35,9 +35,9 @@
               missingWorkspaceId:
                 value:
                   error: workspace_id is required
-              missingEmail:
+              missingContact:
                 value:
-                  error: email is required
+                  error: contact_id or email is required
               missingListId:
                 value:
                   error: list_id is required
@@ -51,7 +51,7 @@
             schema:
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
       '404':
-        description: Contact list relationship not found
+        description: Contact list relationship not found, or `contact_id` is no contact's
         content:
           application/json:
             schema:
@@ -59,7 +59,9 @@
             example:
               error: contact list not found
       '409':
-        description: The contact opted out of the list and the change would undo it
+        description: >-
+          The contact opted out of the list and the change would undo it. Also returned, with `error` alone, when
+          `contact_id` and `email` are both given and are not the same contact's.
         content:
           application/json:
             schema:
@@ -104,12 +106,21 @@
         schema:
           type: string
         example: ws_1234567890
+      - name: contact_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+        description: The contact's id. Give it, the `email`, or both when they are the same contact's.
+        example: 0f8fad5b-d9cb-469f-a165-70867728950e
       - name: email
         in: query
-        required: true
+        required: false
         schema:
           type: string
           format: email
+        description: The email the contact holds.
         example: jane@example.com
       - name: list_id
         in: query
@@ -131,13 +142,15 @@
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
       '404':
-        description: The contact is not on the list
+        description: The contact is not on the list, or `contact_id` is no contact's
         content:
           application/json:
             schema:
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
             example:
               error: Contact list relationship not found
+      '409':
+        $ref: '../components/responses.yaml#/ContactIdentityConflict'
       '500':
         $ref: '../components/responses.yaml#/ServerError'
 
@@ -209,12 +222,21 @@
         schema:
           type: string
         example: ws_1234567890
+      - name: contact_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+        description: The contact's id. Give it, the `email`, or both when they are the same contact's.
+        example: 0f8fad5b-d9cb-469f-a165-70867728950e
       - name: email
         in: query
-        required: true
+        required: false
         schema:
           type: string
           format: email
+        description: The email the contact holds.
         example: jane@example.com
     responses:
       '200':
@@ -229,6 +251,10 @@
         $ref: '../components/responses.yaml#/Unauthorized'
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
+      '404':
+        $ref: '../components/responses.yaml#/ContactNotFound'
+      '409':
+        $ref: '../components/responses.yaml#/ContactIdentityConflict'
       '500':
         $ref: '../components/responses.yaml#/ServerError'
 
@@ -266,12 +292,14 @@
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
       '404':
-        description: The contact was never on the list
+        description: The contact was never on the list, or `contact_id` is no contact's
         content:
           application/json:
             schema:
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
             example:
               error: contact list not found
+      '409':
+        $ref: '../components/responses.yaml#/ContactIdentityConflict'
       '500':
         $ref: '../components/responses.yaml#/ServerError'

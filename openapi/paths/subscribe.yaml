@@ -93,6 +93,8 @@
 
       A list named twice in `list_ids` counts once. `honeypot` and `bot_protection_token` are ignored.
 
+      With an API key that has the contacts write permission, the contact can be designated by its `id` or its `external_id` instead of its email, as in `contacts.upsert`: an `email` given with them becomes the contact's email, an `id` that is no contact's is refused with a 404, and identifiers of different contacts with a 409. Without that permission, `id` and `external_id` are ignored and an `email` is required.
+
       A contact who unsubscribed from a list stays `unsubscribed`. No email is sent, and `contact_lists` in the response reports that status. Send `resubscribe: true` to subscribe them again: they become `active` with no confirmation email, and the audit log records it. Do this only when the contact asked for it. Bounced and complained contacts are never changed.
     operationId: subscribeToListsAuthenticated
     security:
@@ -138,6 +140,20 @@
                   error: list_ids is required
       '401':
         description: Unauthorized - invalid or missing authentication token
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+      '404':
+        description: The contact `id` given is no contact's
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+            example:
+              error: Contact not found
+      '409':
+        description: The contact's `id`, `email` and `external_id` designate different contacts. Nothing is written.
         content:
           application/json:
             schema:
