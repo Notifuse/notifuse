@@ -59,8 +59,25 @@ func NormalizeCompanyDomain(raw string) (string, error) {
 	if rest, ok := strings.CutPrefix(normalized, "www."); ok && strings.Contains(rest, ".") {
 		normalized = rest
 	}
-	if _, ok := freeMailDomains[normalized]; ok || disposable_emails.IsDisposableEmail(normalized) {
+	if isSharedMailDomain(normalized) {
 		return "", ErrFreeMailCompanyDomain
 	}
 	return normalized, nil
+}
+
+// CompanyDomainOfEmail returns the domain of an email address that a company could own, for
+// matching it exactly against company domains. It is false when the address has no full domain,
+// or when its domain is a webmail, an internet provider's mail or a disposable domain. Unlike
+// NormalizeCompanyDomain it keeps "www.": jean@www.acme.com does not belong to acme.com.
+func CompanyDomainOfEmail(email string) (string, bool) {
+	d := EmailDomain(email)
+	if d == "" || isSharedMailDomain(d) {
+		return "", false
+	}
+	return d, true
+}
+
+func isSharedMailDomain(normalized string) bool {
+	_, ok := freeMailDomains[normalized]
+	return ok || disposable_emails.IsDisposableEmail(normalized)
 }

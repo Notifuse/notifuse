@@ -77,3 +77,49 @@ func TestFreeMailDomainsAreNormalized(t *testing.T) {
 		assert.Equal(t, d, got)
 	}
 }
+
+func TestCompanyDomainOfEmail(t *testing.T) {
+	cases := []struct {
+		name   string
+		email  string
+		domain string
+		ok     bool
+	}{
+		{"company domain", "jean@acme.com", "acme.com", true},
+		{"upper case", "Jean@ACME.com", "acme.com", true},
+		{"internationalized domain, punycode form", "jean@bücher.de", "xn--bcher-kva.de", true},
+		{"subdomain kept as is", "jean@eu.acme.com", "eu.acme.com", true},
+		{"www kept as is", "jean@www.acme.com", "www.acme.com", true},
+		{"trailing dot dropped", "jean@acme.com.", "acme.com", true},
+		{"webmail", "jean@gmail.com", "", false},
+		{"webmail in upper case", "jean@GMAIL.COM", "", false},
+		{"internet provider mail", "jean@wanadoo.fr", "", false},
+		{"disposable domain", "jean@0-180.com", "", false},
+		{"underscore in a label", "jean@acme_corp.com", "", false},
+		{"IP address literal", "jean@[192.168.0.1]", "", false},
+		{"bare IP address", "jean@192.168.0.1", "", false},
+		{"domain without a dot", "jean@localhost", "", false},
+		{"no at sign", "jean.acme.com", "", false},
+		{"nothing after the at sign", "jean@", "", false},
+		{"empty", "", "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := CompanyDomainOfEmail(tc.email)
+			assert.Equal(t, tc.ok, ok)
+			assert.Equal(t, tc.domain, got)
+		})
+	}
+}
+
+func TestCompanyDomainOfEmailFindsWhatACompanyCanOwn(t *testing.T) {
+	// A domain found from an email must be one NormalizeCompanyDomain stores as is, or the
+	// exact match against company_domains would never find it.
+	for _, email := range []string{"jean@acme.com", "Jean@ACME.com", "jean@bücher.de", "jean@eu.acme.com", "jean@acme.com."} {
+		got, ok := CompanyDomainOfEmail(email)
+		require.True(t, ok, email)
+		stored, err := NormalizeCompanyDomain(got)
+		require.NoError(t, err, email)
+		assert.Equal(t, got, stored, email)
+	}
+}
