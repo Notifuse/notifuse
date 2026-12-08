@@ -8,7 +8,6 @@ import (
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/database/schema"
 	"github.com/Notifuse/notifuse/internal/domain"
-	"github.com/Notifuse/notifuse/internal/service"
 )
 
 // V38Migration adds the web analytics tables to every workspace database:
@@ -138,35 +137,13 @@ func (m *V38Migration) UpdateWorkspace(ctx context.Context, cfg *config.Config, 
 		}
 	}
 
-	if err := m.healAutomationTriggerConditions(ctx, db); err != nil {
-		return fmt.Errorf("v38: failed to heal automation trigger conditions for workspace %s: %w", workspace.ID, err)
-	}
-
+	// Until 46.0 the installed trigger of every live automation was rebuilt here from its
+	// stored configuration, with the generator of the running binary: conditions used to be
+	// dropped at activation, and an update never regenerated the trigger. That generator now
+	// writes triggers for the schema keyed by contacts.id, which this database does not have
+	// yet: the contact identity part of v46, which always runs after this migration, makes the
+	// same repair when it regenerates every installed trigger.
 	return nil
-}
-
-// healAutomationTriggerConditions rebuilds the installed trigger of every live automation
-// from the configuration actually stored against it.
-//
-// Two ways a workspace arrives here with a trigger that does not implement its automation.
-// Trigger conditions used to compile into the CREATE TRIGGER ... WHEN clause as subqueries,
-// which PostgreSQL rejects outright, so an automation carrying them was activated without
-// them and edited afterwards — leaving a trigger that enrols every matching contact and
-// enforces nothing. And updates never regenerated the trigger at all, so editing an event
-// kind, list, segment or updated_fields on a live automation left it firing on the old one.
-// Both are invisible from here on, because a change is now detected by comparing the
-// incoming row against the stored row, and a stale trigger makes neither of them disagree.
-//
-// Repair-only, deliberately: an automation with no installed trigger is skipped rather than
-// armed. Rows created directly with status 'live' — which the API used to accept without ever
-// running DDL — have never fired in their life, and starting them here, mid-migration and
-// carrying every unrelated edit made since, would not be a repair.
-func (m *V38Migration) healAutomationTriggerConditions(ctx context.Context, db DBExecutor) error {
-	// The bodies as v38 shipped them: the four-argument enrolment, which is the one v38
-	// installs. v44 replaces their bodies again to pass the event.
-	generator := service.NewAutomationTriggerGenerator(service.NewQueryBuilder()).WithoutTriggerEvent()
-	_, err := regenerateAutomationTriggers(ctx, db, generator, "v38", "v38_automation_conditions", false)
-	return err
 }
 
 func init() {

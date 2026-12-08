@@ -270,7 +270,7 @@ func TestAutomationTriggerGenerator_Generate(t *testing.T) {
 		// compiled into the function body instead, where PostgreSQL allows subqueries.
 		assert.Contains(t, result.WHENClause, "NEW.kind = 'contact.created'")
 		assert.NotContains(t, result.WHENClause, "EXISTS")
-		assert.Contains(t, result.ConditionGuard, "EXISTS (SELECT 1 FROM contacts WHERE email = NEW.email")
+		assert.Contains(t, result.ConditionGuard, "EXISTS (SELECT 1 FROM contacts WHERE id = NEW.contact_id")
 		assert.Contains(t, result.FunctionBody, result.ConditionGuard)
 		// Values are embedded, not placeholders
 		assert.Contains(t, result.ConditionGuard, "country = 'US'")
@@ -307,7 +307,7 @@ func TestAutomationTriggerGenerator_Generate(t *testing.T) {
 		assert.Contains(t, result.WHENClause, "NEW.kind = 'email.clicked'")
 		assert.NotContains(t, result.WHENClause, "contact_lists")
 		assert.Contains(t, result.ConditionGuard, "EXISTS (SELECT 1 FROM contact_lists cl")
-		assert.Contains(t, result.ConditionGuard, "cl.email = NEW.email")
+		assert.Contains(t, result.ConditionGuard, "cl.contact_id = NEW.contact_id")
 		assert.Contains(t, result.ConditionGuard, "'premium_members'") // Embedded value
 		assert.Contains(t, result.FunctionBody, result.ConditionGuard)
 		// A contact removed from the list is not a member: the guard and its validation
@@ -421,10 +421,10 @@ func TestAutomationTriggerGenerator_Generate(t *testing.T) {
 		require.NotNil(t, result)
 
 		// Check function body contains all parameters (no list_id - it's only for unsubscribe URLs)
-		assert.Contains(t, result.FunctionBody, "'auto123'")     // automation ID
-		assert.Contains(t, result.FunctionBody, "'rootnode789'") // root node ID
-		assert.Contains(t, result.FunctionBody, "'once'")        // frequency
-		assert.Contains(t, result.FunctionBody, "NEW.email")     // email reference
+		assert.Contains(t, result.FunctionBody, "'auto123'")      // automation ID
+		assert.Contains(t, result.FunctionBody, "'rootnode789'")  // root node ID
+		assert.Contains(t, result.FunctionBody, "'once'")         // frequency
+		assert.Contains(t, result.FunctionBody, "NEW.contact_id") // contact reference
 		assert.Contains(t, result.FunctionBody, "LANGUAGE plpgsql")
 		// Verify list_id is NOT in the function body
 		assert.NotContains(t, result.FunctionBody, "'mylist456'")
@@ -953,7 +953,7 @@ RETURNS TRIGGER AS $$
 BEGIN
     PERFORM automation_enroll_contact(
         'golden1',
-        NEW.email,
+        NEW.contact_id,
         'rootnode1',
         'once',
         jsonb_build_object(
@@ -1017,16 +1017,16 @@ func TestAutomationTriggerGenerator_ValidationQuery(t *testing.T) {
 		assert.Empty(t, result.ValidationQuery)
 	})
 
-	t.Run("plans the same expression against a literal email", func(t *testing.T) {
-		// NEW.email only resolves inside a trigger, so the probe swaps it for a literal and
+	t.Run("plans the same expression against a literal contact id", func(t *testing.T) {
+		// NEW.contact_id only resolves inside a trigger, so the probe swaps it for a literal and
 		// lets EXPLAIN resolve every other column without reading a row.
 		result, err := gen.Generate(automationWithConditions("probe1", contactsLeaf("US")))
 		require.NoError(t, err)
 
 		assert.True(t, strings.HasPrefix(result.ValidationQuery, "EXPLAIN SELECT ("),
 			"validation query must be plannable on its own, got: %s", result.ValidationQuery)
-		assert.Contains(t, result.ValidationQuery, "''::text")
-		assert.NotContains(t, result.ValidationQuery, "NEW.email")
+		assert.Contains(t, result.ValidationQuery, "NULL::uuid")
+		assert.NotContains(t, result.ValidationQuery, "NEW.contact_id")
 		assert.Contains(t, result.ValidationQuery, "country = 'US'")
 	})
 }
@@ -1519,22 +1519,6 @@ func TestAutomationTriggerGenerator_GuardedEnrolmentPassesTheEvent(t *testing.T)
 	assert.Less(t, payloadIdx, endIfIdx)
 }
 
-// v38 runs before v44 installs the five-argument enrolment: the triggers it regenerates must call
-// the four-argument one, or every write that fires them fails until v44 commits.
-func TestAutomationTriggerGenerator_WithoutTriggerEventCallsTheFourArgumentEnrolment(t *testing.T) {
-	gen := NewAutomationTriggerGenerator(NewQueryBuilder()).WithoutTriggerEvent()
-	name := "cart_abandoned"
-	result, err := gen.Generate(&domain.Automation{
-		ID:         "old1",
-		RootNodeID: "root1",
-		Trigger:    &domain.TimelineTriggerConfig{EventKind: "custom_event", CustomEventName: &name, Frequency: domain.TriggerFrequencyOnce},
-	})
-	require.NoError(t, err)
-	assert.Contains(t, result.FunctionBody, "'root1',\n        'once'\n    );")
-	assert.NotContains(t, result.FunctionBody, "jsonb_build_object")
-	assert.NotContains(t, result.FunctionBody, "custom_events")
-}
-
 // customEventAutomation is an every_time automation on a custom event, with optional conditions.
 func customEventAutomation(id string, conditions *domain.TreeNode) *domain.Automation {
 	name := "order_placed"
@@ -1600,12 +1584,4 @@ func TestAutomationTriggerGenerator_OtherKindsDoNotCheckTheOperation(t *testing.
 		require.NoErrorf(t, err, trigger.EventKind)
 		assert.NotContainsf(t, result.FunctionBody, "NEW.operation", trigger.EventKind)
 	}
-}
-
-// The pre-44 generator keeps the bodies as v38 shipped them; v44 replaces them right after.
-func TestAutomationTriggerGenerator_WithoutTriggerEventKeepsThePre44CustomEventBody(t *testing.T) {
-	gen := NewAutomationTriggerGenerator(NewQueryBuilder()).WithoutTriggerEvent()
-	result, err := gen.Generate(customEventAutomation("old1", nil))
-	require.NoError(t, err)
-	assert.NotContains(t, result.FunctionBody, "NEW.operation")
 }

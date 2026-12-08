@@ -1,7 +1,8 @@
-// Command regen-json-filters brings one workspace database already at 44.0 up to the way 44.0
-// compiles a value read inside a custom JSON column, and the way its defensive casts test the
-// conversion. v44 does it for a database migrated to 44 after this change; one migrated before it
-// (a preview or demo instance that ran an earlier 44.0 build) never runs v44 again.
+// Command regen-json-filters recompiles, in one workspace database already at 46.0, the stored
+// query of every segment and the trigger function of every live automation, with the query
+// builder and the trigger generator of this build. A migration does it for a database it
+// upgrades; a database already at the version that changed how a condition compiles (a preview or
+// demo instance that ran an earlier build of the same version) never runs that migration again.
 //
 // Deploy the fixed code first: an instance still running the old code compiles the old form again
 // whenever an automation is activated or a segment saved. Then, for each workspace database:
@@ -12,6 +13,9 @@
 // and marking for a rebuild those that changed (the recompute check rebuilds them within minutes),
 // then replaces the function body of every live automation's trigger. It prints what it changed
 // and what it left as it was, with why. A rerun changes nothing.
+//
+// It refuses a database below 46.0: the queries and bodies it writes read contacts by their id,
+// which such a database does not have yet.
 package main
 
 import (
@@ -23,6 +27,7 @@ import (
 	"os"
 	"sort"
 
+	"github.com/Notifuse/notifuse/internal/database/schema"
 	"github.com/Notifuse/notifuse/internal/migrations"
 	_ "github.com/lib/pq"
 )
@@ -72,16 +77,18 @@ func regenerate(ctx context.Context, db *sql.DB, out io.Writer) error {
 	if _, err := tx.ExecContext(ctx, `SET LOCAL lock_timeout = '5s'`); err != nil {
 		return fmt.Errorf("cannot set the lock timeout: %w", err)
 	}
-	// The bodies the current generator builds call the five-argument automation_enroll_contact,
-	// which v44 installs. On a database below 44 they would install without complaint (a function
-	// body's callees are not checked) and then abort every write to contact_timeline.
-	var at44 bool
+	// What the current builder and generator write reads contacts by id and calls the enrolment
+	// function that takes one, which the contact identity part of v46 installs. On a database
+	// below 46 the bodies would install without complaint (a function body's callees and columns
+	// are not checked) and then abort every write to contact_timeline, and every segment query
+	// would fail.
+	var at46 bool
 	if err := tx.QueryRowContext(ctx,
-		`SELECT to_regprocedure('automation_enroll_contact(varchar,varchar,varchar,varchar,jsonb)') IS NOT NULL`).Scan(&at44); err != nil {
+		`SELECT to_regprocedure('`+schema.AutomationEnrollContactSignatureV46+`') IS NOT NULL`).Scan(&at46); err != nil {
 		return fmt.Errorf("cannot check the database version: %w", err)
 	}
-	if !at44 {
-		return fmt.Errorf("this database is not at 44.0 yet: start Notifuse 44.0 on it, which migrates it, instead of running this command")
+	if !at46 {
+		return fmt.Errorf("this database is not at 46.0 yet: start Notifuse 46.0 on it, which migrates it, instead of running this command")
 	}
 	segments, err := migrations.RegenerateSegmentSQL(ctx, tx)
 	if err != nil {

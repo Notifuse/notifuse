@@ -2,11 +2,8 @@ package migrations
 
 import (
 	"context"
-	"database/sql/driver"
-	"encoding/json"
 	"errors"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
@@ -16,19 +13,6 @@ import (
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/domain"
 )
-
-// parameterizedSQL asserts the regenerated segment query binds the timeline change key instead
-// of splicing it into the SQL text — the whole point of the recompile. sqlmock only compares the
-// statement prefix, so without a real matcher here the migration could write anything at all.
-type parameterizedSQL struct{}
-
-func (parameterizedSQL) Match(v driver.Value) bool {
-	s, ok := v.(string)
-	if !ok {
-		return false
-	}
-	return strings.Contains(s, "ct.changes->$2->>'new'") && !strings.Contains(s, "ct.changes->'")
-}
 
 func TestV37Migration_Metadata(t *testing.T) {
 	m := &V37Migration{}
@@ -60,8 +44,6 @@ func TestV37Migration_UpdateWorkspace_WidensKindColumn(t *testing.T) {
 	defer db.Close()
 
 	mock.ExpectExec("SET LOCAL statement_timeout").WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectQuery("SELECT id, tree FROM segments").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "tree"}))
 	expectKindWidth(mock, 50)
 	expectNoDependentTriggers(mock)
 	mock.ExpectExec("ALTER TABLE contact_timeline").WillReturnResult(sqlmock.NewResult(0, 0))
@@ -71,73 +53,15 @@ func TestV37Migration_UpdateWorkspace_WidensKindColumn(t *testing.T) {
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
-func TestV37Migration_RecompilesSegmentWithInterpolatedTimelineKey(t *testing.T) {
-	db, mock, err := sqlmock.New()
-	require.NoError(t, err)
-	defer db.Close()
-
-	tree := &domain.TreeNode{
-		Kind: "leaf",
-		Leaf: &domain.TreeNodeLeaf{
-			Source: "contact_timeline",
-			ContactTimeline: &domain.ContactTimelineCondition{
-				Kind:          "custom_event.purchase",
-				CountOperator: "at_least",
-				CountValue:    1,
-				Filters: []*domain.DimensionFilter{
-					{FieldName: "goal_value", FieldType: "number", Operator: "gte", NumberValues: []float64{100}},
-				},
-			},
-		},
-	}
-	treeJSON, err := json.Marshal(tree)
-	require.NoError(t, err)
-
-	mock.ExpectExec("SET LOCAL statement_timeout").WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectQuery("SELECT id, tree FROM segments").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "tree"}).AddRow("seg1", treeJSON))
-	mock.ExpectExec("UPDATE segments SET generated_sql").
-		WithArgs(parameterizedSQL{}, sqlmock.AnyArg(), "seg1").
-		WillReturnResult(sqlmock.NewResult(0, 1))
-	expectKindWidth(mock, 50)
-	expectNoDependentTriggers(mock)
-	mock.ExpectExec("ALTER TABLE contact_timeline").WillReturnResult(sqlmock.NewResult(0, 0))
-
-	m := &V37Migration{}
-	require.NoError(t, m.UpdateWorkspace(context.Background(), &config.Config{}, &domain.Workspace{ID: "ws1"}, db))
-	require.NoError(t, mock.ExpectationsWereMet())
-}
-
-func TestV37Migration_SkipsSegmentWithUnparseableTree(t *testing.T) {
+// The segments whose stored query spliced a timeline change key into its text were recompiled
+// here until 46.0. The contact identity part of v46 recompiles every segment, so v37 must not
+// read or write a segment: sqlmock fails any statement a test does not expect.
+func TestV37Migration_LeavesSegmentQueriesToV46(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer db.Close()
 
 	mock.ExpectExec("SET LOCAL statement_timeout").WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectQuery("SELECT id, tree FROM segments").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "tree"}).AddRow("seg1", []byte("{not json")))
-	expectKindWidth(mock, 50)
-	expectNoDependentTriggers(mock)
-	mock.ExpectExec("ALTER TABLE contact_timeline").WillReturnResult(sqlmock.NewResult(0, 0))
-	// No UPDATE expected: a tree that cannot be decoded must not blank the stored query, and it
-	// must not abort the migration either (that would block server startup).
-
-	m := &V37Migration{}
-	require.NoError(t, m.UpdateWorkspace(context.Background(), &config.Config{}, &domain.Workspace{ID: "ws1"}, db))
-	require.NoError(t, mock.ExpectationsWereMet())
-}
-
-func TestV37Migration_SkipsSegmentWhoseTreeNoLongerCompiles(t *testing.T) {
-	db, mock, err := sqlmock.New()
-	require.NoError(t, err)
-	defer db.Close()
-
-	// Valid JSON, invalid tree (a leaf with no source), so BuildSQL fails.
-	treeJSON := []byte(`{"kind":"leaf","leaf":{}}`)
-
-	mock.ExpectExec("SET LOCAL statement_timeout").WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectQuery("SELECT id, tree FROM segments").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "tree"}).AddRow("seg1", treeJSON))
 	expectKindWidth(mock, 50)
 	expectNoDependentTriggers(mock)
 	mock.ExpectExec("ALTER TABLE contact_timeline").WillReturnResult(sqlmock.NewResult(0, 0))
@@ -179,8 +103,6 @@ func TestV37Migration_RecreatesTriggersDependingOnKind(t *testing.T) {
 	defer db.Close()
 
 	mock.ExpectExec("SET LOCAL statement_timeout").WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectQuery("SELECT id, tree FROM segments").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "tree"}))
 	expectKindWidth(mock, 50)
 	mock.ExpectQuery("FROM pg_trigger").
 		WillReturnRows(sqlmock.NewRows([]string{"tgname", "tgenabled", "tgdef"}).
@@ -206,8 +128,6 @@ func TestV37Migration_PreservesDisabledTriggerState(t *testing.T) {
 		`FOR EACH ROW WHEN (((new.kind)::text = 'contact.created'::text)) EXECUTE FUNCTION probe()`
 
 	mock.ExpectExec("SET LOCAL statement_timeout").WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectQuery("SELECT id, tree FROM segments").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "tree"}))
 	expectKindWidth(mock, 50)
 	mock.ExpectQuery("FROM pg_trigger").
 		WillReturnRows(sqlmock.NewRows([]string{"tgname", "tgenabled", "tgdef"}).
@@ -232,8 +152,6 @@ func TestV37Migration_FailsWhenTriggerCannotBeRecreated(t *testing.T) {
 	defer db.Close()
 
 	mock.ExpectExec("SET LOCAL statement_timeout").WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectQuery("SELECT id, tree FROM segments").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "tree"}))
 	expectKindWidth(mock, 50)
 	mock.ExpectQuery("FROM pg_trigger").
 		WillReturnRows(sqlmock.NewRows([]string{"tgname", "tgenabled", "tgdef"}).
@@ -258,8 +176,6 @@ func TestV37Migration_LeavesAnAlreadyWidenedColumnAlone(t *testing.T) {
 	defer db.Close()
 
 	mock.ExpectExec("SET LOCAL statement_timeout").WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectQuery("SELECT id, tree FROM segments").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "tree"}))
 	expectKindWidth(mock, 150)
 	// Nothing else: a workspace that is already at the target width must not have its triggers
 	// dropped and recreated, nor take the exclusive lock an ALTER needs. This happens on every
@@ -276,8 +192,6 @@ func TestV37Migration_LeavesAColumnWithNoLengthLimitAlone(t *testing.T) {
 	defer db.Close()
 
 	mock.ExpectExec("SET LOCAL statement_timeout").WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectQuery("SELECT id, tree FROM segments").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "tree"}))
 	expectKindTypmod(mock, -1)
 	// atttypmod -1 means no declared length, i.e. TEXT or an unqualified VARCHAR — already able to
 	// hold anything the timeline triggers write. Narrowing it to VARCHAR(150) would fail outright

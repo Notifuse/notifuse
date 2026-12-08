@@ -11,7 +11,6 @@ import (
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/database/schema"
 	"github.com/Notifuse/notifuse/internal/domain"
-	"github.com/Notifuse/notifuse/internal/service"
 	"github.com/Notifuse/notifuse/pkg/trackingtoken"
 )
 
@@ -388,16 +387,12 @@ func (m *V44Migration) UpdateWorkspace(ctx context.Context, cfg *config.Config, 
 			return fmt.Errorf("v44: failed to %s for workspace %s: %w", stmt.step, workspace.ID, err)
 		}
 	}
-	// Then, once the five-argument enrolment exists: every live automation's trigger
-	// function is replaced by one that passes the event, bodies only (see the type comment).
-	generator := service.NewAutomationTriggerGenerator(service.NewQueryBuilder())
-	if _, err := regenerateAutomationTriggers(ctx, db, generator, "v44", "v44_automation_trigger_bodies", true); err != nil {
-		return fmt.Errorf("v44: failed to pass the trigger event in automation triggers for workspace %s: %w", workspace.ID, err)
-	}
-	// Then the segments whose stored query the same change alters (see the type comment).
-	if _, err := RegenerateSegmentSQL(ctx, db); err != nil {
-		return fmt.Errorf("v44: failed to recompile the segment queries for workspace %s: %w", workspace.ID, err)
-	}
+	// Until 46.0 two regenerations ran here with the generators of the running binary: the
+	// body of every live automation's trigger, so that it passes the event that fired it,
+	// and the stored query of every segment. Those generators now write for the schema keyed
+	// by contacts.id, which this database does not have yet: the contact identity part of
+	// v46, which always runs after this migration, regenerates every installed trigger and
+	// recompiles every segment, marking each one for a rebuild.
 	// Then the columns keeping a segment's last failure (see the type comment).
 	if _, err := db.ExecContext(ctx, v44SegmentLastErrorSQL); err != nil {
 		return fmt.Errorf("v44: failed to add segments.last_error and last_error_at for workspace %s: %w", workspace.ID, err)

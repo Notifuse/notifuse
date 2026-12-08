@@ -6,11 +6,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"strings"
 
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/domain"
-	"github.com/Notifuse/notifuse/internal/service"
 )
 
 // V36Migration uniformizes the message_history contact_timeline kinds to dot notation.
@@ -289,31 +287,17 @@ func (m *V36Migration) migrateSegmentTrees(ctx context.Context, db DBExecutor) e
 		return nil
 	}
 
-	qb := service.NewQueryBuilder()
+	// Only the tree is rewritten. The compiled query (generated_sql, generated_args) was
+	// rebuilt here too until 46.0, with the query builder of the running binary. That builder
+	// now writes queries for the schema keyed by contacts.id, which this database does not
+	// have yet: the contact identity part of v46, which always runs after this migration,
+	// recompiles every segment from its tree.
 	for _, u := range updates {
 		treeJSON, err := json.Marshal(u.tree)
 		if err != nil {
 			continue
 		}
-		// Regenerate the compiled query: recomputation runs generated_sql with generated_args,
-		// whose bound values embed the (now renamed) kind literal.
-		sqlQuery, args, buildErr := qb.BuildSQL(&u.tree)
-		if buildErr != nil {
-			// Validation of the email-scoped kinds and link_url is parallel between the legacy
-			// and dotted names, so a tree that was valid before the rename stays valid after
-			// it. A BuildSQL failure here therefore means the tree was already invalid (would
-			// have failed on the pre-migration name too), so skipping it strands nothing that
-			// worked before. Skip rather than abort the whole migration.
-			continue
-		}
-		argsJSON, err := json.Marshal(args)
-		if err != nil {
-			continue
-		}
-		if _, err := db.ExecContext(ctx, `
-			UPDATE segments SET tree = $1, generated_sql = $2, generated_args = $3
-			WHERE id = $4
-		`, treeJSON, sqlQuery, argsJSON, u.id); err != nil {
+		if _, err := db.ExecContext(ctx, `UPDATE segments SET tree = $1 WHERE id = $2`, treeJSON, u.id); err != nil {
 			return fmt.Errorf("v36: failed to update segment %s: %w", u.id, err)
 		}
 	}
@@ -435,9 +419,8 @@ func (m *V36Migration) migrateAutomations(ctx context.Context, db DBExecutor) er
 		return nil
 	}
 
-	generator := service.NewAutomationTriggerGenerator(service.NewQueryBuilder())
 	for _, a := range automations {
-		// Step 1: rewrite timeline kinds embedded anywhere in trigger_config and nodes
+		// Rewrite timeline kinds embedded anywhere in trigger_config and nodes
 		// (trigger.Conditions, branch paths, and filter conditions all reuse the segment tree).
 		newTriggerConfig, tcChanged := rewriteTimelineKindsInJSON(a.triggerConfig)
 		newNodes, nodesChanged := rewriteTimelineKindsInJSON(a.nodes)
@@ -448,61 +431,12 @@ func (m *V36Migration) migrateAutomations(ctx context.Context, db DBExecutor) er
 				return fmt.Errorf("v36: failed to update automation %s: %w", a.id, err)
 			}
 		}
-
-		// Step 2: regenerate the installed trigger of LIVE email.* automations so the WHEN
-		// clause matches the renamed base kind. Only live automations have an installed
-		// trigger; non-email base kinds are unchanged, so they need no regeneration.
-		// Trigger-level Conditions compile to a subquery WHEN (rejected by PostgreSQL), so
-		// such an automation's installed trigger never enforced them — leave it.
-		if a.status != "live" {
-			continue
-		}
-		var trigger domain.TimelineTriggerConfig
-		if unmarshalErr := json.Unmarshal(newTriggerConfig, &trigger); unmarshalErr != nil {
-			// Unparseable trigger config — the base trigger was already unusable; skip regen.
-			continue
-		}
-		if !strings.HasPrefix(trigger.EventKind, "email.") || trigger.Conditions != nil {
-			continue
-		}
-
-		automation := &domain.Automation{ID: a.id, RootNodeID: a.rootNodeID, Trigger: &trigger}
-		triggerSQL, genErr := generator.Generate(automation)
-		if genErr != nil {
-			// Incomplete/corrupt automation config — skip rather than abort.
-			continue
-		}
-
-		// Guard each automation's DDL with a savepoint so an unexpected CREATE failure rolls
-		// back just this automation (restoring its original trigger) instead of poisoning the
-		// whole transaction and aborting startup.
-		if _, err := db.ExecContext(ctx, "SAVEPOINT v36_regen"); err != nil {
-			return fmt.Errorf("v36: failed to create savepoint: %w", err)
-		}
-
-		regenFailed := false
-		// Same order as AutomationRepository.CreateAutomationTrigger:
-		// drop trigger, drop function, create function, create trigger.
-		for _, stmt := range []string{
-			triggerSQL.DropTrigger,
-			triggerSQL.DropFunction,
-			triggerSQL.FunctionBody,
-			triggerSQL.TriggerDDL,
-		} {
-			if _, execErr := db.ExecContext(ctx, stmt); execErr != nil {
-				regenFailed = true
-				break
-			}
-		}
-
-		if regenFailed {
-			if _, err := db.ExecContext(ctx, "ROLLBACK TO SAVEPOINT v36_regen"); err != nil {
-				return fmt.Errorf("v36: failed to roll back savepoint: %w", err)
-			}
-		}
-		if _, err := db.ExecContext(ctx, "RELEASE SAVEPOINT v36_regen"); err != nil {
-			return fmt.Errorf("v36: failed to release savepoint: %w", err)
-		}
+		// Until 46.0 the installed trigger of a live email.* automation was regenerated here,
+		// with the generator of the running binary, so that its WHEN clause matched the
+		// renamed kind. That generator now writes triggers for the schema keyed by
+		// contacts.id, which this database does not have yet: the contact identity part of
+		// v46, which always runs after this migration, regenerates every installed trigger
+		// from the configuration rewritten above.
 	}
 
 	return nil

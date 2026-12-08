@@ -43,7 +43,7 @@ func TestRun_RegeneratesInOneTransaction(t *testing.T) {
 
 	mock.ExpectBegin()
 	mock.ExpectExec(regexp.QuoteMeta(`SET LOCAL lock_timeout = '5s'`)).WillReturnResult(sqlmock.NewResult(0, 0))
-	expectAt44(mock, true)
+	expectAt46(mock, true)
 	mock.ExpectQuery(regexp.QuoteMeta(`SELECT id, tree, generated_sql, generated_args FROM segments`)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "tree", "generated_sql", "generated_args"}).
 			AddRow("garbled", []byte(`not json`), "SELECT 1", []byte(`[]`)))
@@ -67,7 +67,7 @@ func TestRun_RollsBackOnAnError(t *testing.T) {
 
 	mock.ExpectBegin()
 	mock.ExpectExec(regexp.QuoteMeta(`SET LOCAL lock_timeout = '5s'`)).WillReturnResult(sqlmock.NewResult(0, 0))
-	expectAt44(mock, true)
+	expectAt46(mock, true)
 	mock.ExpectQuery(regexp.QuoteMeta(`SELECT id, tree, generated_sql, generated_args FROM segments`)).
 		WillReturnError(errors.New("canceling statement due to lock timeout"))
 	mock.ExpectRollback()
@@ -81,26 +81,29 @@ func TestRun_RollsBackOnAnError(t *testing.T) {
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
-func expectAt44(mock sqlmock.Sqlmock, at44 bool) {
-	mock.ExpectQuery(regexp.QuoteMeta(`SELECT to_regprocedure('automation_enroll_contact(varchar,varchar,varchar,varchar,jsonb)') IS NOT NULL`)).
-		WillReturnRows(sqlmock.NewRows([]string{"at44"}).AddRow(at44))
+// expectAt46 answers the version check: whether the enrolment function that takes a contact id,
+// which the contact identity part of v46 installs, exists.
+func expectAt46(mock sqlmock.Sqlmock, at46 bool) {
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT to_regprocedure('automation_enroll_contact(varchar,uuid,varchar,varchar,jsonb)') IS NOT NULL`)).
+		WillReturnRows(sqlmock.NewRows([]string{"at46"}).AddRow(at46))
 }
 
-// On a database below 44 the new bodies would call an enrolment function that does not exist
-// yet, and abort every contact write: the command refuses and changes nothing.
-func TestRun_RefusesADatabaseBelow44(t *testing.T) {
+// On a database below 46, 44 and 45 included, the enrolment function still takes an email: the
+// new queries and bodies would read columns that do not exist yet, and abort every contact
+// write. The command refuses and changes nothing.
+func TestRun_RefusesADatabaseBelow46(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 
 	mock.ExpectBegin()
 	mock.ExpectExec(regexp.QuoteMeta(`SET LOCAL lock_timeout = '5s'`)).WillReturnResult(sqlmock.NewResult(0, 0))
-	expectAt44(mock, false)
+	expectAt46(mock, false)
 	mock.ExpectRollback()
 
 	var out, errOut bytes.Buffer
 	code := run([]string{"-dsn", "postgres://x"}, &out, &errOut, func(string) (*sql.DB, error) { return db, nil })
 
 	assert.Equal(t, 1, code)
-	assert.Contains(t, errOut.String(), "not at 44.0 yet")
+	assert.Contains(t, errOut.String(), "not at 46.0 yet")
 	require.NoError(t, mock.ExpectationsWereMet())
 }

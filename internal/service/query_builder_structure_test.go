@@ -115,10 +115,10 @@ func TestBuildSQL_GoalConditions(t *testing.T) {
 			GoalType: "purchase", TimeframeOperator: "anytime", AggregateOperator: "sum", Operator: "gte", Value: 250,
 		}))
 		require.NoError(t, err)
-		assert.Contains(t, sql, "EXISTS (SELECT 1 FROM custom_events ce WHERE ce.email = contacts.email")
+		assert.Contains(t, sql, "EXISTS (SELECT 1 FROM custom_events ce WHERE ce.contact_id = contacts.id")
 		assert.Contains(t, sql, "ce.deleted_at IS NULL", "soft-deleted events never count")
 		assert.Contains(t, sql, "ce.goal_type = $1")
-		assert.Contains(t, sql, "GROUP BY ce.email HAVING COALESCE(SUM(ce.goal_value), 0) >= $2")
+		assert.Contains(t, sql, "GROUP BY ce.contact_id HAVING COALESCE(SUM(ce.goal_value), 0) >= $2")
 		assert.Equal(t, []interface{}{"purchase", 250.0}, args)
 	})
 
@@ -192,7 +192,7 @@ func TestBuildTriggerCondition_Basics(t *testing.T) {
 	qb := NewQueryBuilder()
 
 	t.Run("nil tree means no filter", func(t *testing.T) {
-		cond, args, err := qb.BuildTriggerCondition(nil, "NEW.email")
+		cond, args, err := qb.BuildTriggerCondition(nil, "NEW.contact_id")
 		require.NoError(t, err)
 		assert.Equal(t, "", cond)
 		assert.Nil(t, args)
@@ -207,9 +207,9 @@ func TestBuildTriggerCondition_Basics(t *testing.T) {
 				},
 			}},
 		}
-		cond, args, err := qb.BuildTriggerCondition(tree, "NEW.email")
+		cond, args, err := qb.BuildTriggerCondition(tree, "NEW.contact_id")
 		require.NoError(t, err)
-		assert.Contains(t, cond, "NEW.email")
+		assert.Contains(t, cond, "NEW.contact_id")
 		assert.Equal(t, []interface{}{"FR"}, args)
 	})
 }

@@ -3,7 +3,6 @@ package migrations
 import (
 	"context"
 	"encoding/json"
-	"strings"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
@@ -224,8 +223,9 @@ func TestV36Migration_UpdateWorkspace_RewritesSegmentTree(t *testing.T) {
 	require.NoError(t, err)
 	defer db.Close()
 
-	// A stored segment filtering on the legacy click_email kind must be rewritten (tree +
-	// regenerated compiled query) so it keeps matching after the timeline rename.
+	// A stored segment filtering on the legacy click_email kind gets its tree rewritten. Its
+	// compiled query is left alone: the contact identity part of v46 recompiles every segment
+	// from its tree.
 	tree := domain.TreeNode{
 		Kind: "branch",
 		Branch: &domain.TreeNodeBranch{
@@ -243,8 +243,8 @@ func TestV36Migration_UpdateWorkspace_RewritesSegmentTree(t *testing.T) {
 
 	segRows := sqlmock.NewRows([]string{"id", "tree"}).AddRow("seg1", treeJSON)
 	expectV36Preamble(mock, segRows)
-	mock.ExpectExec("UPDATE segments SET tree").
-		WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), "seg1").
+	mock.ExpectExec(`^UPDATE segments SET tree = \$1 WHERE id = \$2$`).
+		WithArgs(sqlmock.AnyArg(), "seg1").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("SELECT id, status, root_node_id, trigger_config").
 		WillReturnRows(sqlmock.NewRows([]string{"id", "status", "root_node_id", "trigger_config", "nodes"}))
@@ -279,174 +279,27 @@ func TestV36Migration_UpdateWorkspace_LeavesUnrelatedSegmentUntouched(t *testing
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
-func TestV36Migration_UpdateWorkspace_RegeneratesEmailTrigger(t *testing.T) {
-	m := &V36Migration{}
-	cfg := &config.Config{}
-	workspace := &domain.Workspace{ID: "ws1"}
+// The installed trigger of a live email.* automation was regenerated here until 46.0. The
+// contact identity part of v46 now regenerates every installed trigger, so v36 issues no DDL
+// for an automation, whatever its kind: sqlmock fails any statement a test does not expect.
+func TestV36Migration_UpdateWorkspace_LeavesInstalledTriggersToV46(t *testing.T) {
+	for _, kind := range []string{"email.clicked", "email.delivered", "contact.created"} {
+		t.Run(kind, func(t *testing.T) {
+			db, mock, err := sqlmock.New()
+			require.NoError(t, err)
+			defer db.Close()
 
-	// Capture the function body v36 installs. v36 only ever regenerates automations without
-	// trigger conditions, and moving conditions into the function body must not have changed
-	// what that case emits.
-	var functionBody string
-	matcher := sqlmock.QueryMatcherFunc(func(expectedSQL, actualSQL string) error {
-		if strings.HasPrefix(actualSQL, "CREATE OR REPLACE FUNCTION automation_trigger_clickauto") {
-			functionBody = actualSQL
-		}
-		return sqlmock.QueryMatcherRegexp.Match(expectedSQL, actualSQL)
-	})
+			expectV36Preamble(mock, emptySegmentRows())
 
-	db, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(matcher))
-	require.NoError(t, err)
-	defer db.Close()
+			rows := sqlmock.NewRows([]string{"id", "status", "root_node_id", "trigger_config", "nodes"}).
+				AddRow("liveauto", "live", "node1", triggerConfigJSON(t, kind), []byte("[]"))
+			mock.ExpectQuery("SELECT id, status, root_node_id, trigger_config").WillReturnRows(rows)
 
-	expectV36Preamble(mock, emptySegmentRows())
-
-	rows := sqlmock.NewRows([]string{"id", "status", "root_node_id", "trigger_config", "nodes"}).
-		AddRow("clickauto", "live", "node1", triggerConfigJSON(t, "email.clicked"), []byte("[]"))
-	mock.ExpectQuery("SELECT id, status, root_node_id, trigger_config").WillReturnRows(rows)
-
-	// Each automation's DDL is wrapped in a savepoint. The CREATE TRIGGER must now reference
-	// the dotted timeline kind (email.clicked) verbatim — the translation map is gone.
-	mock.ExpectExec("SAVEPOINT v36_regen").WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectExec("DROP TRIGGER IF EXISTS automation_trigger_clickauto").
-		WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectExec("DROP FUNCTION IF EXISTS automation_trigger_clickauto").
-		WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectExec("CREATE OR REPLACE FUNCTION automation_trigger_clickauto").
-		WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectExec("NEW.kind = 'email.clicked'").
-		WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectExec("RELEASE SAVEPOINT v36_regen").WillReturnResult(sqlmock.NewResult(0, 0))
-
-	err = m.UpdateWorkspace(context.Background(), cfg, workspace, db)
-	assert.NoError(t, err)
-	assert.NoError(t, mock.ExpectationsWereMet())
-
-	// No conditions means no guard at all, not an always-true one: the body enrolls
-	// unconditionally, exactly as it did before conditions moved into the function body.
-	require.NotEmpty(t, functionBody)
-	assert.NotContains(t, functionBody, "IF ")
-	assert.NotContains(t, functionBody, "EXISTS")
-}
-
-func TestV36Migration_UpdateWorkspace_SkipsAutomationWithConditions(t *testing.T) {
-	m := &V36Migration{}
-	cfg := &config.Config{}
-	workspace := &domain.Workspace{ID: "ws1"}
-
-	db, mock, err := sqlmock.New()
-	require.NoError(t, err)
-	defer db.Close()
-
-	expectV36Preamble(mock, emptySegmentRows())
-
-	// A live email.clicked automation that carries trigger-level Conditions would compile
-	// to a WHEN clause with a subquery, which Postgres rejects. It must be skipped (no
-	// regeneration statements) so the migration cannot fail and block startup.
-	cfgJSON, err := json.Marshal(domain.TimelineTriggerConfig{
-		EventKind:  "email.clicked",
-		Frequency:  domain.TriggerFrequencyEveryTime,
-		Conditions: &domain.TreeNode{Kind: "leaf", Leaf: &domain.TreeNodeLeaf{Source: "contacts"}},
-	})
-	require.NoError(t, err)
-
-	rows := sqlmock.NewRows([]string{"id", "status", "root_node_id", "trigger_config", "nodes"}).
-		AddRow("condauto", "live", "node1", cfgJSON, []byte("[]"))
-	mock.ExpectQuery("SELECT id, status, root_node_id, trigger_config").WillReturnRows(rows)
-	// No SAVEPOINT / DDL expected — the automation is skipped.
-
-	err = m.UpdateWorkspace(context.Background(), cfg, workspace, db)
-	assert.NoError(t, err)
-	assert.NoError(t, mock.ExpectationsWereMet())
-}
-
-func TestV36Migration_UpdateWorkspace_RegenFailureIsSkippedNotFatal(t *testing.T) {
-	m := &V36Migration{}
-	cfg := &config.Config{}
-	workspace := &domain.Workspace{ID: "ws1"}
-
-	db, mock, err := sqlmock.New()
-	require.NoError(t, err)
-	defer db.Close()
-
-	expectV36Preamble(mock, emptySegmentRows())
-
-	rows := sqlmock.NewRows([]string{"id", "status", "root_node_id", "trigger_config", "nodes"}).
-		AddRow("failauto", "live", "node1", triggerConfigJSON(t, "email.clicked"), []byte("[]"))
-	mock.ExpectQuery("SELECT id, status, root_node_id, trigger_config").WillReturnRows(rows)
-
-	// CREATE TRIGGER fails; the savepoint is rolled back and released, and the migration
-	// still succeeds (the automation is left as-is rather than aborting the whole run).
-	mock.ExpectExec("SAVEPOINT v36_regen").WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectExec("DROP TRIGGER IF EXISTS automation_trigger_failauto").
-		WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectExec("DROP FUNCTION IF EXISTS automation_trigger_failauto").
-		WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectExec("CREATE OR REPLACE FUNCTION automation_trigger_failauto").
-		WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectExec("NEW.kind = 'email.clicked'").
-		WillReturnError(assert.AnError)
-	mock.ExpectExec("ROLLBACK TO SAVEPOINT v36_regen").WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectExec("RELEASE SAVEPOINT v36_regen").WillReturnResult(sqlmock.NewResult(0, 0))
-
-	err = m.UpdateWorkspace(context.Background(), cfg, workspace, db)
-	assert.NoError(t, err, "a single automation's regen failure must not fail the migration")
-	assert.NoError(t, mock.ExpectationsWereMet())
-}
-
-func TestV36Migration_UpdateWorkspace_SkipsNonEmailTriggers(t *testing.T) {
-	m := &V36Migration{}
-	cfg := &config.Config{}
-	workspace := &domain.Workspace{ID: "ws1"}
-
-	db, mock, err := sqlmock.New()
-	require.NoError(t, err)
-	defer db.Close()
-
-	expectV36Preamble(mock, emptySegmentRows())
-
-	// A live contact.created automation is unaffected by the rename and must be left
-	// untouched (no regeneration statements issued).
-	rows := sqlmock.NewRows([]string{"id", "status", "root_node_id", "trigger_config", "nodes"}).
-		AddRow("contactauto", "live", "node1", triggerConfigJSON(t, "contact.created"), []byte("[]"))
-	mock.ExpectQuery("SELECT id, status, root_node_id, trigger_config").WillReturnRows(rows)
-
-	err = m.UpdateWorkspace(context.Background(), cfg, workspace, db)
-	assert.NoError(t, err)
-	assert.NoError(t, mock.ExpectationsWereMet())
-}
-
-func TestV36Migration_UpdateWorkspace_UnmappedEmailKindRegeneratesVerbatim(t *testing.T) {
-	m := &V36Migration{}
-	cfg := &config.Config{}
-	workspace := &domain.Workspace{ID: "ws1"}
-
-	db, mock, err := sqlmock.New()
-	require.NoError(t, err)
-	defer db.Close()
-
-	expectV36Preamble(mock, emptySegmentRows())
-
-	// email.delivered is not a valid automation kind anymore, but a legacy live automation
-	// could still carry it; v36 regenerates it verbatim (still inert) without failing.
-	rows := sqlmock.NewRows([]string{"id", "status", "root_node_id", "trigger_config", "nodes"}).
-		AddRow("delivauto", "live", "node1", triggerConfigJSON(t, "email.delivered"), []byte("[]"))
-	mock.ExpectQuery("SELECT id, status, root_node_id, trigger_config").WillReturnRows(rows)
-
-	mock.ExpectExec("SAVEPOINT v36_regen").WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectExec("DROP TRIGGER IF EXISTS automation_trigger_delivauto").
-		WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectExec("DROP FUNCTION IF EXISTS automation_trigger_delivauto").
-		WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectExec("CREATE OR REPLACE FUNCTION automation_trigger_delivauto").
-		WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectExec("NEW.kind = 'email.delivered'").
-		WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectExec("RELEASE SAVEPOINT v36_regen").WillReturnResult(sqlmock.NewResult(0, 0))
-
-	err = m.UpdateWorkspace(context.Background(), cfg, workspace, db)
-	assert.NoError(t, err)
-	assert.NoError(t, mock.ExpectationsWereMet())
+			err = (&V36Migration{}).UpdateWorkspace(context.Background(), &config.Config{}, &domain.Workspace{ID: "ws1"}, db)
+			assert.NoError(t, err)
+			assert.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
 }
 
 func TestV36Migration_UpdateWorkspace_NoLiveAutomations(t *testing.T) {
