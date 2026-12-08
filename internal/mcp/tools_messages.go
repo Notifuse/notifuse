@@ -45,6 +45,7 @@ func (s *Server) searchMessagesTool() *Tool {
 			"properties": map[string]any{
 				"workspace_id":                  map[string]any{"type": "string", "description": "Workspace ID from list_workspaces."},
 				"contact_email":                 map[string]any{"type": "string", "description": "Only messages sent to this email address."},
+				"contact_id":                    map[string]any{"type": "string", "description": "Only messages sent to this contact, whatever address it held then. The contact's ID, as get_contact returns it."},
 				"message_id":                    map[string]any{"type": "string", "description": "Only the message with this ID."},
 				"external_id":                   map[string]any{"type": "string", "description": "Only the message sent with this external ID (the idempotency key of a transactional send)."},
 				"origin":                        map[string]any{"type": "string", "enum": domain.MessageOrigins, "description": "Only messages sent by a broadcast, an automation, a transactional notification, or anything else (template tests, double opt-in confirmations)."},
@@ -73,6 +74,7 @@ func (s *Server) searchMessagesTool() *Tool {
 
 type searchMessagesArgs struct {
 	ContactEmail                string `json:"contact_email"`
+	ContactID                   string `json:"contact_id"`
 	MessageID                   string `json:"message_id"`
 	ExternalID                  string `json:"external_id"`
 	Origin                      string `json:"origin"`
@@ -96,6 +98,7 @@ type messageSummary struct {
 	ID                          string     `json:"id"`
 	ExternalID                  *string    `json:"external_id"`
 	ContactEmail                string     `json:"contact_email"`
+	ContactID                   *string    `json:"contact_id"`
 	Origin                      string     `json:"origin"`
 	BroadcastID                 *string    `json:"broadcast_id"`
 	AutomationID                *string    `json:"automation_id"`
@@ -138,12 +141,14 @@ func (s *Server) searchMessages(ctx context.Context, call *Call) (any, error) {
 		return nil, toolErr
 	}
 	args.ContactEmail = domain.NormalizeEmail(args.ContactEmail)
+	args.ContactID = strings.ToLower(strings.TrimSpace(args.ContactID))
 
 	// The request is decoded from JSON, as every service request built from
 	// tool arguments is. Empty arguments are left out.
 	request := map[string]any{"limit": limit}
 	for key, value := range map[string]string{
 		"contact_email":                 args.ContactEmail,
+		"contact_id":                    args.ContactID,
 		"id":                            args.MessageID,
 		"external_id":                   args.ExternalID,
 		"origin":                        args.Origin,
@@ -283,6 +288,7 @@ func summarizeMessage(message *domain.MessageHistory) messageSummary {
 		CreatedAt:     message.CreatedAt,
 	}
 	out.ContactEmail = out.Text("contact_email", message.ContactEmail)
+	out.ContactID = message.ContactID
 	if message.ExternalID != nil {
 		externalID := out.Text("external_id", *message.ExternalID)
 		out.ExternalID = &externalID

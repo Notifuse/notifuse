@@ -867,14 +867,19 @@ func TestInboundWebhookEventRepository_ListEvents_Source(t *testing.T) {
 		"bounce_type", "bounce_category", "bounce_diagnostic", "complaint_feedback_type",
 		"created_at",
 	}
+	const contactID = "0190d5a4-1c2b-4000-8000-0000000000a1"
 	for _, tc := range []struct {
-		name   string
-		source domain.WebhookSource
-		query  string
-		args   []driver.Value
+		name    string
+		source  domain.WebhookSource
+		contact string
+		email   string
+		query   string
+		args    []driver.Value
 	}{
-		{"with source", domain.WebhookSourcePostmark, `FROM inbound_webhook_events WHERE source = \$1 ORDER BY`, []driver.Value{"postmark"}},
-		{"without source", "", `FROM inbound_webhook_events ORDER BY`, nil},
+		{"with source", domain.WebhookSourcePostmark, "", "", `FROM inbound_webhook_events WHERE source = \$1 ORDER BY`, []driver.Value{"postmark"}},
+		{"without source", "", "", "", `FROM inbound_webhook_events ORDER BY`, nil},
+		{"of one contact", "", contactID, "", `FROM inbound_webhook_events WHERE contact_id = \$1::uuid ORDER BY`, []driver.Value{contactID}},
+		{"of one contact at one address", "", contactID, "old@example.com", `FROM inbound_webhook_events WHERE recipient_email = \$1 AND contact_id = \$2::uuid ORDER BY`, []driver.Value{"old@example.com", contactID}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
@@ -894,7 +899,7 @@ func TestInboundWebhookEventRepository_ListEvents_Source(t *testing.T) {
 			}
 			expect.WillReturnRows(sqlmock.NewRows(columns))
 
-			_, err = repo.ListEvents(context.Background(), "ws-123", domain.InboundWebhookEventListParams{Limit: 10, Source: tc.source})
+			_, err = repo.ListEvents(context.Background(), "ws-123", domain.InboundWebhookEventListParams{Limit: 10, Source: tc.source, ContactID: tc.contact, RecipientEmail: tc.email})
 			require.NoError(t, err)
 			require.NoError(t, mock.ExpectationsWereMet())
 		})

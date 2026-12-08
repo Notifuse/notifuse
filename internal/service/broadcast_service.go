@@ -1566,11 +1566,24 @@ func (s *BroadcastService) SendToIndividual(ctx context.Context, request *domain
 		return err
 	}
 
-	// Fetch the contact if it exists, but don't fail if not found
-	contact, contactErr := s.contactRepo.GetContactByEmail(ctx, request.WorkspaceID, request.RecipientEmail)
-	if contactErr != nil {
-		// Just log the error, don't return it
-		s.logger.Info("Contact not found, using email address only")
+	// The recipient: the contact an id designates, at the address it holds now, or an
+	// address, with the contact that holds it when somebody does.
+	recipient := request.RecipientEmail
+	var contact *domain.Contact
+	if request.ContactID != "" {
+		contact, err = designatedContact(ctx, s.contactRepo, request.WorkspaceID, domain.ContactDesignation{ContactID: request.ContactID, Email: request.RecipientEmail})
+		if err != nil {
+			return err
+		}
+		recipient = contact.Email
+	} else {
+		var contactErr error
+		contact, contactErr = s.contactRepo.GetContactByEmail(ctx, request.WorkspaceID, request.RecipientEmail)
+		if contactErr != nil {
+			// Just log the error, don't return it
+			contact = nil
+			s.logger.Info("Contact not found, using email address only")
+		}
 	}
 
 	// Fetch the template with latest version
@@ -1714,7 +1727,7 @@ func (s *BroadcastService) SendToIndividual(ctx context.Context, request *domain
 		MessageID:     messageID,
 		FromAddress:   emailSender.Email,
 		FromName:      emailSender.Name,
-		To:            request.RecipientEmail,
+		To:            recipient,
 		Subject:       subject,
 		Content:       *compiledTemplate.HTML,
 		TextContent:   compiledTemplate.CustomText(),
@@ -1741,7 +1754,7 @@ func (s *BroadcastService) SendToIndividual(ctx context.Context, request *domain
 	listID := broadcast.Audience.List
 	message := &domain.MessageHistory{
 		ID:              messageID,
-		ContactEmail:    request.RecipientEmail,
+		ContactEmail:    recipient,
 		ContactID:       contact.IDPointer(),
 		ListID:          &listID,
 		TemplateID:      template.ID,
@@ -2120,7 +2133,13 @@ func (s *BroadcastService) TestRecipientFeed(ctx context.Context, request *domai
 	var contact *domain.Contact
 	var contactEmail string
 
-	if request.ContactEmail != "" {
+	if request.ContactID != "" {
+		contact, err = designatedContact(ctx, s.contactRepo, request.WorkspaceID, domain.ContactDesignation{ContactID: request.ContactID, Email: request.ContactEmail})
+		if err != nil {
+			return nil, err
+		}
+		contactEmail = contact.Email
+	} else if request.ContactEmail != "" {
 		// Use the specified contact
 		contact, err = s.contactRepo.GetContactByEmail(ctx, request.WorkspaceID, request.ContactEmail)
 		if err != nil {

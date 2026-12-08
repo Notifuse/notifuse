@@ -238,6 +238,10 @@ func (r *inboundWebhookEventRepository) ListEvents(ctx context.Context, workspac
 		queryBuilder = queryBuilder.Where(sq.Eq{"recipient_email": params.RecipientEmail})
 	}
 
+	if params.ContactID != "" {
+		queryBuilder = queryBuilder.Where(sq.Expr("contact_id = ?::uuid", params.ContactID))
+	}
+
 	if params.MessageID != "" {
 		queryBuilder = queryBuilder.Where(sq.Eq{"message_id": params.MessageID})
 	}

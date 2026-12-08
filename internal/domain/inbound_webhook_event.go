@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/asaskevich/govalidator"
@@ -193,8 +194,11 @@ type InboundWebhookEventListParams struct {
 	// Filters
 	EventType      EmailEventType `json:"event_type,omitempty"`
 	RecipientEmail string         `json:"recipient_email,omitempty"`
-	MessageID      string         `json:"message_id,omitempty"`
-	Source         WebhookSource  `json:"source,omitempty"`
+	// ContactID keeps the events of one contact, whatever address they name:
+	// RecipientEmail stays a filter on the address, and both apply when both are given.
+	ContactID string        `json:"contact_id,omitempty"`
+	MessageID string        `json:"message_id,omitempty"`
+	Source    WebhookSource `json:"source,omitempty"`
 
 	// Time range filters
 	TimestampAfter  *time.Time `json:"timestamp_after,omitempty"`
@@ -208,6 +212,7 @@ func (p *InboundWebhookEventListParams) FromQuery(query url.Values) error {
 	p.WorkspaceID = query.Get("workspace_id")
 	p.EventType = EmailEventType(query.Get("event_type"))
 	p.RecipientEmail = query.Get("recipient_email")
+	p.ContactID = query.Get("contact_id")
 	p.MessageID = query.Get("message_id")
 	p.Source = WebhookSource(query.Get("source"))
 
@@ -273,6 +278,11 @@ func (p *InboundWebhookEventListParams) Validate() error {
 	// Validate contact email if provided
 	if p.RecipientEmail != "" && !govalidator.IsEmail(p.RecipientEmail) {
 		return fmt.Errorf("invalid contact email format")
+	}
+
+	p.ContactID = strings.ToLower(strings.TrimSpace(p.ContactID))
+	if p.ContactID != "" && !IsContactID(p.ContactID) {
+		return fmt.Errorf("invalid contact_id format")
 	}
 
 	// Validate time ranges

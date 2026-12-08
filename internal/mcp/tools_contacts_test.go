@@ -380,7 +380,7 @@ func TestCountContacts_ErrorsAreMapped(t *testing.T) {
 func TestUpsertContact_Definition(t *testing.T) {
 	tool := catalogueTool(t, "upsert_contact")
 	assertWriteTool(t, tool, "upsert_contact", ClassWriteOpenWorld, writeHints{destructive: false, openWorld: true, idempotent: true},
-		[]Pair{{Resource: "contacts", Verb: "write"}}, "contacts.upsert", []string{"workspace_id", "email"})
+		[]Pair{{Resource: "contacts", Verb: "write"}}, "contacts.upsert", []string{"workspace_id"})
 	properties := tool.InputSchema["properties"].(map[string]any)
 	clearable := properties["clear_fields"].(map[string]any)["items"].(map[string]any)["enum"]
 	assert.Equal(t, []string{
@@ -545,9 +545,9 @@ func TestUpsertContact_AuditRow(t *testing.T) {
 func TestDeleteContact_Definition(t *testing.T) {
 	tool := catalogueTool(t, "delete_contact")
 	assertWriteTool(t, tool, "delete_contact", ClassDestructive, writeHints{destructive: true, openWorld: false, idempotent: true},
-		[]Pair{{Resource: "contacts", Verb: "write"}}, "contacts.delete", []string{"workspace_id", "email"})
+		[]Pair{{Resource: "contacts", Verb: "write"}}, "contacts.delete", []string{"workspace_id"})
 	// Erasing the opt-out hashes too stays a person's decision.
-	assert.Equal(t, []string{"email", "workspace_id"}, sortedKeys(tool.InputSchema["properties"].(map[string]any)))
+	assert.Equal(t, []string{"contact_id", "email", "workspace_id"}, sortedKeys(tool.InputSchema["properties"].(map[string]any)))
 }
 
 func TestDeleteContact_KeepsTheOptOutHashes(t *testing.T) {

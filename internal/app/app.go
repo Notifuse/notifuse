@@ -2004,6 +2004,7 @@ func (a *App) InitHandlers() error {
 	).WithContactVisits(service.NewWebAnalyticsContactVisitsService(
 		repository.NewWebAnalyticsContactVisitsRepository(a.workspaceRepo),
 		a.workspaceRepo,
+		a.contactRepo,
 		a.authService,
 	))
 	usageHandler := httpHandler.NewUsageHandler(

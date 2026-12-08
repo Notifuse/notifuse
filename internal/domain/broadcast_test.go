@@ -1330,7 +1330,7 @@ func TestSendToIndividualRequest_Validate(t *testing.T) {
 				BroadcastID: "broadcast123",
 			},
 			wantErr: true,
-			errMsg:  "recipient_email is required",
+			errMsg:  "recipient_email or contact_id is required",
 		},
 	}
 

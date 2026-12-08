@@ -747,8 +747,9 @@ func (h *BroadcastHandler) HandleTestRecipientFeed(w http.ResponseWriter, r *htt
 
 	response, err := h.service.TestRecipientFeed(r.Context(), &req)
 	if err != nil {
-		// Check for specific error types
-		if writePermissionError(w, err) {
+		// Check for specific error types: a permission error, or a contact id that
+		// designates nobody (404) or a contact that does not hold the address given (409).
+		if writeServiceError(w, err, "Failed to test recipient feed") {
 			return
 		}
 		if _, ok := err.(*domain.ErrBroadcastNotFound); ok {

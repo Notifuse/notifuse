@@ -59,7 +59,7 @@ func TestAutomationTools_Definitions(t *testing.T) {
 	automations := []Pair{{Resource: "automations", Verb: "read"}}
 	assertReadTool(t, catalogueTool(t, "list_automations"), "list_automations", automations, []string{"workspace_id"})
 	assertReadTool(t, catalogueTool(t, "get_automation"), "get_automation", automations, []string{"workspace_id", "automation_id"})
-	assertReadTool(t, catalogueTool(t, "get_automation_journey"), "get_automation_journey", automations, []string{"workspace_id", "automation_id", "email"})
+	assertReadTool(t, catalogueTool(t, "get_automation_journey"), "get_automation_journey", automations, []string{"workspace_id", "automation_id"})
 	assertReadTool(t, catalogueTool(t, "get_automation_stats"), "get_automation_stats", automations, []string{"workspace_id", "automation_id"})
 }
 

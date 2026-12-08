@@ -41,10 +41,12 @@ const (
 // ContactVisitsRequest is the query of webAnalytics.contactVisits.
 type ContactVisitsRequest struct {
 	WorkspaceID string
-	Email       string
-	Filter      string
-	Limit       int
-	Cursor      string
+	// The contact, designated by its id, by the address it holds or by both.
+	ContactID string
+	Email     string
+	Filter    string
+	Limit     int
+	Cursor    string
 }
 
 // FromQuery reads the request, applies the defaults and validates it.
@@ -55,6 +57,7 @@ func (r *ContactVisitsRequest) FromQuery(query url.Values) error {
 		return err
 	}
 	r.Email = email
+	r.ContactID = query.Get("contact_id")
 	r.Filter = query.Get("filter")
 	if r.Filter == "" {
 		r.Filter = ContactVisitsFilterAll
@@ -76,7 +79,7 @@ func (r *ContactVisitsRequest) Validate() error {
 	if r.WorkspaceID == "" {
 		return fmt.Errorf("workspace_id is required")
 	}
-	if err := validateContactVisitsEmail(r.Email); err != nil {
+	if err := validateContactVisitsContact(&r.ContactID, r.Email); err != nil {
 		return err
 	}
 	switch r.Filter {
@@ -116,10 +119,15 @@ func checkContactVisitsEmailBytes(email string) error {
 	return nil
 }
 
-// validateContactVisitsEmail checks the email of a request built without FromQuery too.
-func validateContactVisitsEmail(email string) error {
+// validateContactVisitsContact checks how a visits request designates its contact, of a
+// request built without FromQuery too: by its id, by an address or by both. It writes the
+// id in its canonical form.
+func validateContactVisitsContact(contactID *string, email string) error {
+	if err := validateContactIDOrEmail(contactID, email); err != nil {
+		return err
+	}
 	if email == "" {
-		return fmt.Errorf("email is required")
+		return nil
 	}
 	if err := checkContactVisitsEmailBytes(email); err != nil {
 		return err
@@ -161,8 +169,10 @@ func DecodeContactVisitsCursor(cursor string) (time.Time, string, error) {
 // ContactSessionPagesRequest is the query of webAnalytics.contactSessionPages.
 type ContactSessionPagesRequest struct {
 	WorkspaceID string
-	Email       string
-	SessionID   string
+	// The contact, designated by its id, by the address it holds or by both.
+	ContactID string
+	Email     string
+	SessionID string
 	// SessionDate is the session's YYYY-MM-DD partition date, as contactVisits returns it.
 	SessionDate string
 }
@@ -175,6 +185,7 @@ func (r *ContactSessionPagesRequest) FromQuery(query url.Values) error {
 		return err
 	}
 	r.Email = email
+	r.ContactID = query.Get("contact_id")
 	r.SessionID = query.Get("session_id")
 	r.SessionDate = query.Get("session_date")
 	return r.Validate()
@@ -185,7 +196,7 @@ func (r *ContactSessionPagesRequest) Validate() error {
 	if r.WorkspaceID == "" {
 		return fmt.Errorf("workspace_id is required")
 	}
-	if err := validateContactVisitsEmail(r.Email); err != nil {
+	if err := validateContactVisitsContact(&r.ContactID, r.Email); err != nil {
 		return err
 	}
 	if r.SessionID == "" {

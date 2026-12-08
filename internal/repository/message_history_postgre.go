@@ -823,6 +823,10 @@ func applyMessageFilters(queryBuilder sq.SelectBuilder, params domain.MessageFil
 		queryBuilder = queryBuilder.Where(sq.Eq{"contact_email": params.ContactEmail})
 	}
 
+	if params.ContactID != "" {
+		queryBuilder = queryBuilder.Where(sq.Expr("contact_id = ?::uuid", params.ContactID))
+	}
+
 	if params.BroadcastID != "" {
 		queryBuilder = queryBuilder.Where(sq.Eq{"broadcast_id": params.BroadcastID})
 	}

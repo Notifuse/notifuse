@@ -228,6 +228,9 @@ func (r *RecipientFeedSettings) Scan(value interface{}) error {
 
 // RecipientFeedContact represents contact information sent in the recipient feed request
 type RecipientFeedContact struct {
+	// ID is the contact's id, which stays the same when its email changes. Empty for
+	// the sample contact of a feed test.
+	ID           string `json:"id,omitempty"`
 	Email        string `json:"email"`
 	ExternalID   string `json:"external_id,omitempty"`
 	Timezone     string `json:"timezone,omitempty"`
@@ -379,6 +382,7 @@ func NullableStringValue(ns *NullableString) string {
 // BuildRecipientFeedContact builds a RecipientFeedContact from a Contact
 func BuildRecipientFeedContact(c *Contact) RecipientFeedContact {
 	rfc := RecipientFeedContact{
+		ID:            c.ID,
 		Email:         c.Email,
 		ExternalID:    NullableStringValue(c.ExternalID),
 		Timezone:      NullableStringValue(c.Timezone),

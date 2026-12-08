@@ -102,10 +102,17 @@ func TestSendToIndividualRequest_Validate(t *testing.T) {
 	require.EqualError(t, (&SendToIndividualRequest{}).Validate(), "workspace_id is required")
 	require.EqualError(t, (&SendToIndividualRequest{WorkspaceID: "ws-1"}).Validate(), "broadcast_id is required")
 	require.EqualError(t, (&SendToIndividualRequest{WorkspaceID: "ws-1", BroadcastID: "b-1"}).Validate(),
-		"recipient_email is required")
+		"recipient_email or contact_id is required")
 	require.NoError(t, (&SendToIndividualRequest{
 		WorkspaceID: "ws-1", BroadcastID: "b-1", RecipientEmail: "a@example.com",
 	}).Validate())
+
+	byID := &SendToIndividualRequest{WorkspaceID: "ws-1", BroadcastID: "b-1", ContactID: " 0190D5A4-1C2B-4000-8000-0000000000A1 "}
+	require.NoError(t, byID.Validate())
+	require.Equal(t, "0190d5a4-1c2b-4000-8000-0000000000a1", byID.ContactID)
+	require.EqualError(t, (&SendToIndividualRequest{
+		WorkspaceID: "ws-1", BroadcastID: "b-1", ContactID: "a@example.com",
+	}).Validate(), "invalid contact_id format")
 }
 
 func TestSelectWinnerAndGetTestResults_Validate(t *testing.T) {

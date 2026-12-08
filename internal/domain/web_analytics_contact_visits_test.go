@@ -203,3 +203,50 @@ func TestContactSessionPagesResponse_JSON(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"pages":[],"goals":[],"pages_truncated":false,"goals_truncated":true}`, string(data))
 }
+
+// A visits request designates the contact by its id, by its address or by both.
+func TestContactVisitsRequests_ContactID(t *testing.T) {
+	const contactID = "0190d5a4-1c2b-4000-8000-0000000000a1"
+	session := url.Values{"session_id": {"0190d5a4-1c2b-7000-8000-000000000001"}, "session_date": {"2026-11-03"}}
+	query := func(extra url.Values) url.Values {
+		q := url.Values{"workspace_id": {"ws1"}}
+		for _, values := range []url.Values{session, extra} {
+			for key, value := range values {
+				q[key] = value
+			}
+		}
+		return q
+	}
+
+	t.Run("the id alone, in its canonical form", func(t *testing.T) {
+		var visits ContactVisitsRequest
+		require.NoError(t, visits.FromQuery(query(url.Values{"contact_id": {" 0190D5A4-1C2B-4000-8000-0000000000A1 "}})))
+		assert.Equal(t, contactID, visits.ContactID)
+		assert.Empty(t, visits.Email)
+
+		var pages ContactSessionPagesRequest
+		require.NoError(t, pages.FromQuery(query(url.Values{"contact_id": {contactID}})))
+		assert.Equal(t, contactID, pages.ContactID)
+	})
+
+	t.Run("the id and the address", func(t *testing.T) {
+		var visits ContactVisitsRequest
+		require.NoError(t, visits.FromQuery(query(url.Values{"contact_id": {contactID}, "email": {"Ann@Example.com"}})))
+		assert.Equal(t, contactID, visits.ContactID)
+		assert.Equal(t, "ann@example.com", visits.Email)
+	})
+
+	t.Run("neither", func(t *testing.T) {
+		var visits ContactVisitsRequest
+		assert.EqualError(t, visits.FromQuery(query(nil)), "contact_id or email is required")
+		var pages ContactSessionPagesRequest
+		assert.EqualError(t, pages.FromQuery(query(nil)), "contact_id or email is required")
+	})
+
+	t.Run("an id that is not one", func(t *testing.T) {
+		var visits ContactVisitsRequest
+		assert.EqualError(t, visits.FromQuery(query(url.Values{"contact_id": {"ann@example.com"}})), "invalid contact_id format")
+		var pages ContactSessionPagesRequest
+		assert.EqualError(t, pages.FromQuery(query(url.Values{"contact_id": {"0190d5a4"}})), "invalid contact_id format")
+	})
+}

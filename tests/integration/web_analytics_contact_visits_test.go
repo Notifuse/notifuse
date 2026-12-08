@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -293,6 +294,55 @@ func TestWebAnalyticsContactVisits(t *testing.T) {
 		require.NotNil(t, none.Summary)
 		assert.Equal(t, 0, none.Summary.Sessions)
 		assert.Empty(t, none.Sessions)
+	})
+
+	t.Run("the contact's id designates it like its email", func(t *testing.T) {
+		var annID string
+		require.NoError(t, wsDB.QueryRow(`SELECT id::text FROM contacts WHERE email = $1`, ann).Scan(&annID))
+
+		var got visits
+		status, raw := get(t, "/api/webAnalytics.contactVisits", map[string]string{"contact_id": annID}, &got)
+		require.Equal(t, http.StatusOK, status, raw)
+		require.NotNil(t, got.Summary)
+		assert.Equal(t, 3, got.Summary.Sessions)
+		assert.Equal(t, []string{latest.id, middle.id, oldest.id}, ids(got.Sessions))
+
+		var pages domain.ContactSessionPagesResponse
+		status, raw = get(t, "/api/webAnalytics.contactSessionPages", map[string]string{
+			"contact_id": annID, "session_id": latest.id, "session_date": latest.date,
+		}, &pages)
+		require.Equal(t, http.StatusOK, status, raw)
+		assert.Len(t, pages.Pages, 3)
+
+		// With her own address beside her id, the same answer.
+		status, raw = get(t, "/api/webAnalytics.contactVisits", map[string]string{"contact_id": annID, "email": ann}, &got)
+		require.Equal(t, http.StatusOK, status, raw)
+		assert.Equal(t, 3, got.Summary.Sessions)
+
+		for _, endpoint := range []struct {
+			name   string
+			params func() map[string]string
+		}{
+			{"/api/webAnalytics.contactVisits", func() map[string]string { return map[string]string{} }},
+			{"/api/webAnalytics.contactSessionPages", func() map[string]string {
+				return map[string]string{"session_id": latest.id, "session_date": latest.date}
+			}},
+		} {
+			unknown := endpoint.params()
+			unknown["contact_id"] = uuid.New().String()
+			status, raw = get(t, endpoint.name, unknown, nil)
+			assert.Equal(t, http.StatusNotFound, status, "%s: an id that is nobody's: %s", endpoint.name, raw)
+
+			conflict := endpoint.params()
+			conflict["contact_id"], conflict["email"] = annID, bob
+			status, raw = get(t, endpoint.name, conflict, nil)
+			assert.Equal(t, http.StatusConflict, status, "%s: an id beside another contact's address: %s", endpoint.name, raw)
+
+			malformed := endpoint.params()
+			malformed["contact_id"] = "not-an-id"
+			status, raw = get(t, endpoint.name, malformed, nil)
+			assert.Equal(t, http.StatusBadRequest, status, "%s: %s", endpoint.name, raw)
+		}
 	})
 
 	t.Run("web analytics disabled is a 400", func(t *testing.T) {

@@ -418,14 +418,24 @@ const membershipStatusNone = "none"
 // change, as lists.subscribe reads it: a removed row counts only for the
 // opt-out it keeps. Read before the write, so a change made in between is not
 // seen; the audit row records it as a best estimate.
-func (s *Server) previousMembershipStatus(ctx context.Context, workspaceID, email, listID string) (status string, onList bool, err error) {
-	row, err := s.deps.Memberships.GetContactListIncludingRemoved(ctx, workspaceID, email, listID)
+//
+// The row names its contact, which the audit row keeps: the id, and the address when
+// the call designated the contact by its id alone.
+func (s *Server) previousMembershipStatus(ctx context.Context, call *Call, args *subscriptionArgs) (status string, onList bool, err error) {
+	row, err := s.deps.Memberships.GetContactListIncludingRemoved(ctx, call.WorkspaceID, contactRef(args.Contact), args.ListID)
 	var missing *domain.ErrContactListNotFound
 	if errors.As(err, &missing) {
 		return membershipStatusNone, false, nil
 	}
 	if err != nil {
 		return "", false, err
+	}
+	call.Audit.NameContact(row.ContactID, row.Email)
+	if args.ContactID == "" {
+		args.ContactID = row.ContactID
+	}
+	if args.Email == "" {
+		args.Email = row.Email
 	}
 	if row.DeletedAt != nil {
 		if domain.IsOptOutContactListStatus(row.Status) {
@@ -436,28 +446,32 @@ func (s *Server) previousMembershipStatus(ctx context.Context, workspaceID, emai
 	return string(row.Status), true, nil
 }
 
-// subscriptionArgs are the arguments of the subscription tools.
+// subscriptionArgs are the arguments of the subscription tools. Contact is the contact
+// as the call designates it; ContactID and Email are what the tool answers, completed
+// from the membership once it is read.
 type subscriptionArgs struct {
+	ContactID   string `json:"contact_id"`
 	Email       string `json:"email"`
 	ListID      string `json:"list_id"`
 	Status      string `json:"status"`
 	Resubscribe bool   `json:"resubscribe"`
+
+	Contact domain.ContactDesignation `json:"-"`
 }
 
 // subscriptionChange starts the audit row of a subscription tool and returns
-// its normalized email.
+// its arguments, with the contact's id in its canonical form and its email normalized.
 func subscriptionChange(call *Call) (subscriptionArgs, *ToolError) {
 	var args subscriptionArgs
 	if err := call.DecodeArgs(&args); err != nil {
 		return args, validationError("invalid arguments: %v", err)
 	}
-	email, toolErr := emailArgument(args.Email)
+	designation, toolErr := contactArgument(call.Args)
 	if toolErr != nil {
 		return args, toolErr
 	}
-	args.Email = email
-	call.Audit.SetTarget(domain.AuditTargetContact, email, "")
-	call.Audit.AddMetadata("email", email)
+	args.Contact, args.ContactID, args.Email = designation, designation.ContactID, designation.Email
+	auditContactArgument(call, designation)
 	call.Audit.AddMetadata("list_id", args.ListID)
 	if _, given := call.Args["resubscribe"]; given {
 		call.Audit.AddMetadata("resubscribe", args.Resubscribe)
@@ -503,6 +517,7 @@ func (s *Server) subscribeContactToListTool() *Tool {
 
 type subscriptionOutput struct {
 	Workspace      WorkspaceRef `json:"workspace"`
+	ContactID      string       `json:"contact_id,omitempty"`
 	Email          string       `json:"email"`
 	ListID         string       `json:"list_id"`
 	ListName       string       `json:"list_name,omitempty"`
@@ -520,7 +535,7 @@ func (s *Server) subscribeContactToList(ctx context.Context, call *Call) (any, e
 	var req domain.SubscribeToListsRequest
 	if err := requestFromJSON(map[string]any{
 		"workspace_id": call.WorkspaceID,
-		"contact":      map[string]any{"email": args.Email},
+		"contact":      contactRequestFields(map[string]any{}, args.Contact, "id"),
 		"list_ids":     []string{args.ListID},
 		"resubscribe":  args.Resubscribe,
 	}, &req); err != nil {
@@ -530,7 +545,7 @@ func (s *Server) subscribeContactToList(ctx context.Context, call *Call) (any, e
 		return nil, validationError("%v", err)
 	}
 
-	previous, _, err := s.previousMembershipStatus(ctx, call.WorkspaceID, args.Email, args.ListID)
+	previous, _, err := s.previousMembershipStatus(ctx, call, &args)
 	if err != nil {
 		return nil, err
 	}
@@ -542,7 +557,7 @@ func (s *Server) subscribeContactToList(ctx context.Context, call *Call) (any, e
 	if err != nil {
 		return nil, err
 	}
-	out := subscriptionOutput{Workspace: call.WorkspaceRef(), Email: args.Email, ListID: args.ListID, PreviousStatus: previous}
+	out := subscriptionOutput{Workspace: call.WorkspaceRef(), ContactID: args.ContactID, Email: args.Email, ListID: args.ListID, PreviousStatus: previous}
 	if len(memberships) == 0 {
 		// A disposable address: dropped without a word, as the API does.
 		out.Dropped = true
@@ -550,6 +565,15 @@ func (s *Server) subscribeContactToList(ctx context.Context, call *Call) (any, e
 		return out, nil
 	}
 	membership := memberships[0]
+	// The membership names the contact it was written for: a new one, or one whose
+	// address the call changed.
+	call.Audit.NameContact(membership.ContactID, membership.Email)
+	if membership.ContactID != "" {
+		out.ContactID = membership.ContactID
+	}
+	if membership.Email != "" {
+		out.Email = membership.Email
+	}
 	call.Audit.AddMetadata("new_status", string(membership.Status))
 	if domain.IsOptOutContactListStatus(membership.Status) {
 		return nil, &domain.ErrContactListOptedOut{Status: membership.Status}
@@ -567,6 +591,7 @@ func (s *Server) setContactListStatusTool() *Tool {
 			"An active or pending membership can take any status. The change sends no email, but an active contact receives the list's broadcasts. " +
 			"An unsubscribed contact can only become bounced or complained, or active again when resubscribe is true. A bounced contact can only become complained, and a complained one never changes. " +
 			"A refused change answers invalid_state with the contact's status, and a contact not on the list answers not_found. " +
+			"Give contact_id or email. With both, the contact must hold this address, or the call answers a conflict. " +
 			"Calling it again with the same arguments changes nothing more.",
 		Class:      ClassWriteOpenWorld,
 		Idempotent: boolPtr(true),
@@ -579,7 +604,8 @@ func (s *Server) setContactListStatusTool() *Tool {
 			"type": "object",
 			"properties": map[string]any{
 				"workspace_id": map[string]any{"type": "string", "description": "Workspace ID from list_workspaces."},
-				"email":        map[string]any{"type": "string", "description": "The contact's email address."},
+				"contact_id":   map[string]any{"type": "string", "description": contactIDDescription},
+				"email":        map[string]any{"type": "string", "description": contactEmailDescription},
 				"list_id":      map[string]any{"type": "string", "description": "The list's ID."},
 				"status": map[string]any{
 					"type": "string",
@@ -587,7 +613,7 @@ func (s *Server) setContactListStatusTool() *Tool {
 				},
 				"resubscribe": map[string]any{"type": "boolean", "description": resubscribeDescription + " Only with status active."},
 			},
-			"required":             []string{"workspace_id", "email", "list_id", "status"},
+			"required":             []string{"workspace_id", "list_id", "status"},
 			"additionalProperties": false,
 		},
 		Handler: s.setContactListStatus,
@@ -600,13 +626,12 @@ func (s *Server) setContactListStatus(ctx context.Context, call *Call) (any, err
 		return nil, toolErr
 	}
 	var req domain.UpdateContactListStatusRequest
-	if err := requestFromJSON(map[string]any{
+	if err := requestFromJSON(contactRequestFields(map[string]any{
 		"workspace_id": call.WorkspaceID,
-		"email":        args.Email,
 		"list_id":      args.ListID,
 		"status":       args.Status,
 		"resubscribe":  args.Resubscribe,
-	}, &req); err != nil {
+	}, args.Contact, "contact_id"), &req); err != nil {
 		return nil, err
 	}
 	_, membership, err := req.Validate()
@@ -614,7 +639,7 @@ func (s *Server) setContactListStatus(ctx context.Context, call *Call) (any, err
 		return nil, validationError("%v", err)
 	}
 
-	previous, onList, err := s.previousMembershipStatus(ctx, call.WorkspaceID, args.Email, args.ListID)
+	previous, onList, err := s.previousMembershipStatus(ctx, call, &args)
 	if err != nil {
 		return nil, err
 	}
@@ -623,7 +648,7 @@ func (s *Server) setContactListStatus(ctx context.Context, call *Call) (any, err
 		return nil, contactNotOnList()
 	}
 
-	result, err := s.deps.ContactLists.UpdateContactListStatus(ctx, call.WorkspaceID, domain.ContactDesignation{Email: args.Email}, args.ListID, membership.Status, req.Resubscribe)
+	result, err := s.deps.ContactLists.UpdateContactListStatus(ctx, call.WorkspaceID, args.Contact, args.ListID, membership.Status, req.Resubscribe)
 	if err != nil {
 		return nil, err
 	}
@@ -634,6 +659,7 @@ func (s *Server) setContactListStatus(ctx context.Context, call *Call) (any, err
 	call.Audit.AddMetadata("new_status", args.Status)
 	return subscriptionOutput{
 		Workspace:      call.WorkspaceRef(),
+		ContactID:      args.ContactID,
 		Email:          args.Email,
 		ListID:         args.ListID,
 		Status:         args.Status,
@@ -652,6 +678,7 @@ func (s *Server) removeContactFromListTool() *Tool {
 		Description: "Ends a contact's membership of a list. The contact stops receiving the list's broadcasts. " +
 			"Its status on the list is kept, so a contact who unsubscribed, bounced or complained keeps that status if added back. " +
 			"Confirm with the user first. " +
+			"Give contact_id or email. With both, the contact must hold this address, or the call answers a conflict. " +
 			"Returns not_found when the contact is not on the list, which is also what a repeated call answers.",
 		Class: ClassDestructive,
 		Pairs: []Pair{
@@ -663,10 +690,11 @@ func (s *Server) removeContactFromListTool() *Tool {
 			"type": "object",
 			"properties": map[string]any{
 				"workspace_id": map[string]any{"type": "string", "description": "Workspace ID from list_workspaces."},
-				"email":        map[string]any{"type": "string", "description": "The contact's email address."},
+				"contact_id":   map[string]any{"type": "string", "description": contactIDDescription},
+				"email":        map[string]any{"type": "string", "description": contactEmailDescription},
 				"list_id":      map[string]any{"type": "string", "description": "The list's ID."},
 			},
-			"required":             []string{"workspace_id", "email", "list_id"},
+			"required":             []string{"workspace_id", "list_id"},
 			"additionalProperties": false,
 		},
 		Handler: s.removeContactFromList,
@@ -676,6 +704,7 @@ func (s *Server) removeContactFromListTool() *Tool {
 type removeContactFromListOutput struct {
 	Workspace WorkspaceRef `json:"workspace"`
 	Removed   bool         `json:"removed"`
+	ContactID string       `json:"contact_id,omitempty"`
 	Email     string       `json:"email"`
 	ListID    string       `json:"list_id"`
 	Status    string       `json:"status"`
@@ -687,7 +716,7 @@ func (s *Server) removeContactFromList(ctx context.Context, call *Call) (any, er
 		return nil, toolErr
 	}
 	var req domain.RemoveContactFromListRequest
-	if err := requestFromJSON(map[string]any{"workspace_id": call.WorkspaceID, "email": args.Email, "list_id": args.ListID}, &req); err != nil {
+	if err := requestFromJSON(contactRequestFields(map[string]any{"workspace_id": call.WorkspaceID, "list_id": args.ListID}, args.Contact, "contact_id"), &req); err != nil {
 		return nil, err
 	}
 	if err := req.Validate(); err != nil {
@@ -695,7 +724,7 @@ func (s *Server) removeContactFromList(ctx context.Context, call *Call) (any, er
 	}
 	// The service answers success for a membership already removed, and
 	// removes it again: read first, so a repeated call answers not_found.
-	previous, onList, err := s.previousMembershipStatus(ctx, call.WorkspaceID, args.Email, args.ListID)
+	previous, onList, err := s.previousMembershipStatus(ctx, call, &args)
 	if err != nil {
 		return nil, err
 	}
@@ -703,10 +732,10 @@ func (s *Server) removeContactFromList(ctx context.Context, call *Call) (any, er
 	if !onList {
 		return nil, contactNotOnList()
 	}
-	if err := s.deps.ContactLists.RemoveContactFromList(ctx, call.WorkspaceID, domain.ContactDesignation{Email: args.Email}, args.ListID); err != nil {
+	if err := s.deps.ContactLists.RemoveContactFromList(ctx, call.WorkspaceID, args.Contact, args.ListID); err != nil {
 		return nil, err
 	}
-	return removeContactFromListOutput{Workspace: call.WorkspaceRef(), Removed: true, Email: args.Email, ListID: args.ListID, Status: previous}, nil
+	return removeContactFromListOutput{Workspace: call.WorkspaceRef(), Removed: true, ContactID: args.ContactID, Email: args.Email, ListID: args.ListID, Status: previous}, nil
 }
 
 // valueOr is the value of an optional argument, or fallback when it is absent.

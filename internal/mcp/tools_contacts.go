@@ -93,6 +93,7 @@ type contactListSummary struct {
 // contactSummary is the projection search_contacts returns. email_hmac signs
 // notification-center links, so it is never part of it.
 type contactSummary struct {
+	ID         string                `json:"id,omitempty"`
 	Email      string                `json:"email"`
 	ExternalID string                `json:"external_id,omitempty"`
 	FirstName  string                `json:"first_name,omitempty"`
@@ -213,6 +214,7 @@ func summarizeContact(contact *domain.Contact, includeLists bool) contactSummary
 		}
 		return summary.Text(path, value.String)
 	}
+	summary.ID = contact.ID
 	summary.Email = summary.Text("email", contact.Email)
 	summary.ExternalID = text("external_id", contact.ExternalID)
 	summary.FirstName = text("first_name", contact.FirstName)
@@ -250,7 +252,7 @@ func (s *Server) getContactTool() *Tool {
 		Name:  "get_contact",
 		Title: "Get contact",
 		Description: "Reads one contact with every field, its list memberships (list, status and dates), and the IDs of the segments it is in. " +
-			"Give either email or external_id, not both. external_id is not unique: when several contacts share one, the first match is returned. " +
+			"Give exactly one of contact_id, email or external_id. The contact's id stays the same when its email changes, so keep it to find the contact again. " +
 			"Long text fields are cut at 2000 characters and named in truncated_fields. A custom JSON field longer than that is null.",
 		Class: ClassRead,
 		Pairs: []Pair{{Resource: domain.PermissionResourceContacts, Verb: domain.PermissionTypeRead}},
@@ -258,8 +260,9 @@ func (s *Server) getContactTool() *Tool {
 			"type": "object",
 			"properties": map[string]any{
 				"workspace_id": map[string]any{"type": "string", "description": "Workspace ID from list_workspaces."},
-				"email":        map[string]any{"type": "string", "description": "The contact's email address. Give email or external_id, not both."},
-				"external_id":  map[string]any{"type": "string", "description": "The contact's ID in your own system, matched exactly. Give email or external_id, not both."},
+				"contact_id":   map[string]any{"type": "string", "description": contactIDDescription},
+				"email":        map[string]any{"type": "string", "description": "The contact's email address."},
+				"external_id":  map[string]any{"type": "string", "description": "The contact's ID in your own system, matched exactly."},
 			},
 			"required":             []string{"workspace_id"},
 			"additionalProperties": false,
@@ -269,6 +272,7 @@ func (s *Server) getContactTool() *Tool {
 }
 
 type getContactArgs struct {
+	ContactID  string `json:"contact_id"`
 	Email      string `json:"email"`
 	ExternalID string `json:"external_id"`
 }
@@ -285,6 +289,7 @@ type contactMembership struct {
 // contact but email_hmac, which signs notification-center links. Null fields
 // are left out.
 type contactFull struct {
+	ID           string `json:"id,omitempty"`
 	Email        string `json:"email"`
 	ExternalID   string `json:"external_id,omitempty"`
 	FirstName    string `json:"first_name,omitempty"`
@@ -348,15 +353,28 @@ func (s *Server) getContact(ctx context.Context, call *Call) (any, error) {
 		return nil, validationError("invalid arguments: %v", err)
 	}
 	email := domain.NormalizeEmail(args.Email)
-	if (email == "") == (args.ExternalID == "") {
-		return nil, validationError("give either email or external_id, not both")
+	contactID := strings.ToLower(strings.TrimSpace(args.ContactID))
+	given := 0
+	for _, value := range []string{contactID, email, args.ExternalID} {
+		if value != "" {
+			given++
+		}
+	}
+	if given != 1 {
+		return nil, validationError("give exactly one of contact_id, email or external_id")
+	}
+	if contactID != "" && !domain.IsContactID(contactID) {
+		return nil, validationError("%s", contactIDFormatMessage)
 	}
 
 	var contact *domain.Contact
 	var err error
-	if email != "" {
+	switch {
+	case contactID != "":
+		contact, err = s.deps.Contacts.GetContactByID(ctx, call.WorkspaceID, contactID)
+	case email != "":
 		contact, err = s.deps.Contacts.GetContactByEmail(ctx, call.WorkspaceID, email)
-	} else {
+	default:
 		contact, err = s.deps.Contacts.GetContactByExternalID(ctx, call.WorkspaceID, args.ExternalID)
 	}
 	if err != nil {
@@ -406,6 +424,7 @@ func projectContact(contact *domain.Contact) contactFull {
 		return data
 	}
 
+	out.ID = contact.ID
 	out.Email = out.Text("email", contact.Email)
 	out.ExternalID = text("external_id", contact.ExternalID)
 	out.FirstName = text("first_name", contact.FirstName)
@@ -525,6 +544,74 @@ func contactClearableFields() []string {
 	return slices.Concat(contactTextFields, contactNumberFields, contactDatetimeFields, contactJSONFields, contactConsentFields)
 }
 
+// contactIDDescription describes the contact_id argument of the tools that act on one
+// contact.
+const contactIDDescription = "The contact's ID, as get_contact and search_contacts return it. It stays the same when the contact's email changes."
+
+// contactEmailDescription describes the email argument of a tool that also takes
+// contact_id.
+const contactEmailDescription = "The contact's email address. Give contact_id or email. With both, the contact must hold this address."
+
+const contactIDFormatMessage = "contact_id must be a contact ID, as get_contact returns it"
+
+// contactArgument reads the contact_id and email arguments of a tool that acts on one
+// contact: at least one of them, each in its form, before any service call. The id is
+// written in its canonical form and the email normalized.
+func contactArgument(args map[string]any) (domain.ContactDesignation, *ToolError) {
+	rawID, _ := args["contact_id"].(string)
+	rawEmail, _ := args["email"].(string)
+	designation := domain.ContactDesignation{ContactID: strings.ToLower(strings.TrimSpace(rawID))}
+	if designation.ContactID != "" && !domain.IsContactID(designation.ContactID) {
+		return designation, validationError("%s", contactIDFormatMessage)
+	}
+	if strings.TrimSpace(rawEmail) == "" {
+		if designation.ContactID == "" {
+			return designation, validationError("give contact_id or email")
+		}
+		return designation, nil
+	}
+	email, toolErr := emailArgument(rawEmail)
+	if toolErr != nil {
+		return designation, toolErr
+	}
+	designation.Email = email
+	return designation, nil
+}
+
+// contactRef is what a reader takes to designate the contact: its id when the call gives
+// one, its email otherwise.
+func contactRef(designation domain.ContactDesignation) string {
+	if designation.ContactID != "" {
+		return designation.ContactID
+	}
+	return designation.Email
+}
+
+// contactRequestFields adds to a request built from tool arguments the fields that
+// designate its contact, the ones not given left out.
+func contactRequestFields(fields map[string]any, designation domain.ContactDesignation, idKey string) map[string]any {
+	if designation.ContactID != "" {
+		fields[idKey] = designation.ContactID
+	}
+	if designation.Email != "" {
+		fields["email"] = designation.Email
+	}
+	return fields
+}
+
+// auditContactArgument starts the audit row of a tool with the contact its call
+// designates: the email as the target when one is given, the id in the metadata.
+func auditContactArgument(call *Call, designation domain.ContactDesignation) {
+	if designation.Email != "" {
+		call.Audit.SetTarget(domain.AuditTargetContact, designation.Email, "")
+		call.Audit.AddMetadata("email", designation.Email)
+	}
+	if designation.ContactID != "" {
+		call.Audit.SetTarget(domain.AuditTargetContact, "", "")
+		call.Audit.AddMetadata(domain.AuditContactIDKey, designation.ContactID)
+	}
+}
+
 // emailArgument normalizes an email argument and checks its form, before any
 // service call: several paths compare addresses verbatim.
 func emailArgument(raw string) (string, *ToolError) {
@@ -537,14 +624,15 @@ func emailArgument(raw string) (string, *ToolError) {
 
 func (s *Server) upsertContactTool() *Tool {
 	descriptions := map[string]string{
-		"external_id": "Your own ID for the contact.",
+		"external_id": "Your own ID for the contact, unique in the workspace. Without id, it designates the contact that already has it.",
 		"language":    "Language code, for example en or fr.",
 		"timezone":    "IANA time zone name, for example Europe/Paris.",
 		"country":     "Country code, for example FR.",
 	}
 	properties := map[string]any{
 		"workspace_id": map[string]any{"type": "string", "description": "Workspace ID from list_workspaces."},
-		"email":        map[string]any{"type": "string", "description": "The contact's email address. A contact is created when none has it."},
+		"id":           map[string]any{"type": "string", "description": "The ID of the contact to update, as get_contact and search_contacts return it. With it, a different email changes the contact's address."},
+		"email":        map[string]any{"type": "string", "description": "The contact's email address. A contact is created when none has it. Required unless id or external_id designates an existing contact."},
 	}
 	for _, field := range contactTextFields {
 		property := map[string]any{"type": "string"}
@@ -573,7 +661,10 @@ func (s *Server) upsertContactTool() *Tool {
 	return &Tool{
 		Name:  "upsert_contact",
 		Title: "Create or update contact",
-		Description: "Creates a contact, or updates the one with this email. " +
+		Description: "Creates a contact, or updates the one designated by id, by external_id or by email, in that order. " +
+			"A contact designated by id or external_id takes the email you give as its new address. " +
+			"When the identifiers designate two different contacts, the call answers a conflict and changes nothing. " +
+			"A contact is created only with an email. " +
 			"Only the fields you give change; the others keep their stored value. Use clear_fields to empty a field. " +
 			"get_workspace_overview gives the labels of the custom fields in custom_field_labels. " +
 			"Creating or changing a contact can start automations, which may send emails. " +
@@ -586,7 +677,7 @@ func (s *Server) upsertContactTool() *Tool {
 		InputSchema: map[string]any{
 			"type":                 "object",
 			"properties":           properties,
-			"required":             []string{"workspace_id", "email"},
+			"required":             []string{"workspace_id"},
 			"additionalProperties": false,
 		},
 		Handler: s.upsertContact,
@@ -600,13 +691,26 @@ type upsertContactOutput struct {
 }
 
 func (s *Server) upsertContact(ctx context.Context, call *Call) (any, error) {
+	// An email creates a contact or designates one; an id or an external_id can only
+	// designate one, so one of the three is needed.
 	rawEmail, _ := call.Args["email"].(string)
-	email, toolErr := emailArgument(rawEmail)
-	if toolErr != nil {
-		return nil, toolErr
+	rawID, _ := call.Args["id"].(string)
+	externalID, _ := call.Args["external_id"].(string)
+	contactID := strings.ToLower(strings.TrimSpace(rawID))
+	if contactID != "" && !domain.IsContactID(contactID) {
+		return nil, validationError("id must be a contact ID, as get_contact returns it")
 	}
-	call.Audit.SetTarget(domain.AuditTargetContact, email, "")
-	call.Audit.AddMetadata("email", email)
+	var email string
+	if strings.TrimSpace(rawEmail) != "" || (contactID == "" && externalID == "") {
+		var toolErr *ToolError
+		if email, toolErr = emailArgument(rawEmail); toolErr != nil {
+			if strings.TrimSpace(rawEmail) == "" {
+				return nil, validationError("give email, id or external_id")
+			}
+			return nil, toolErr
+		}
+	}
+	auditContactArgument(call, domain.ContactDesignation{ContactID: contactID, Email: email})
 
 	// The contact is decoded from a JSON object, as contacts.upsert decodes
 	// its body: a given field is written, a null one emptied, an absent one
@@ -617,7 +721,14 @@ func (s *Server) upsertContact(ctx context.Context, call *Call) (any, error) {
 			fields[key] = value
 		}
 	}
-	fields["email"] = email
+	delete(fields, "email")
+	delete(fields, "id")
+	if email != "" {
+		fields["email"] = email
+	}
+	if contactID != "" {
+		fields["id"] = contactID
+	}
 	cleared, _ := call.Args["clear_fields"].([]any)
 	for _, item := range cleared {
 		field, _ := item.(string)
@@ -652,6 +763,8 @@ func (s *Server) upsertContact(ctx context.Context, call *Call) (any, error) {
 		return nil, errors.New("upsert failed")
 	}
 	call.Audit.AddMetadata("action", operation.Action)
+	// The contact as written: its id, and the address it holds now when the call gave none.
+	call.Audit.NameContact(operation.ContactID, operation.Email)
 	out := upsertContactOutput{Workspace: call.WorkspaceRef(), Action: operation.Action}
 	if operation.Contact != nil {
 		projected := projectContact(operation.Contact)
@@ -667,8 +780,9 @@ func (s *Server) deleteContactTool() *Tool {
 		Description: "Deletes a contact and everything about it: its message history, timeline, list memberships, custom events, automation journeys and queued emails. " +
 			"Its web analytics visits are kept without the address. " +
 			"The contact's unsubscribes, bounces and complaints are kept as hashes, so a later import does not subscribe it again. " +
-			"This cannot be undone: confirm the address with the user first. " +
-			"Returns not_found when no contact has this email, which is also what a repeated call answers.",
+			"This cannot be undone: confirm the contact with the user first. " +
+			"Give contact_id or email. With both, the contact must hold this address, or the call answers a conflict. " +
+			"Returns not_found when nobody is designated, which is also what a repeated call answers.",
 		Class:       ClassDestructive,
 		Pairs:       []Pair{{Resource: domain.PermissionResourceContacts, Verb: domain.PermissionTypeWrite}},
 		AuditAction: "contacts.delete",
@@ -676,9 +790,10 @@ func (s *Server) deleteContactTool() *Tool {
 			"type": "object",
 			"properties": map[string]any{
 				"workspace_id": map[string]any{"type": "string", "description": "Workspace ID from list_workspaces."},
+				"contact_id":   map[string]any{"type": "string", "description": "The ID of the contact to delete, as get_contact and search_contacts return it."},
 				"email":        map[string]any{"type": "string", "description": "The email address of the contact to delete."},
 			},
-			"required":             []string{"workspace_id", "email"},
+			"required":             []string{"workspace_id"},
 			"additionalProperties": false,
 		},
 		Handler: s.deleteContact,
@@ -688,19 +803,24 @@ func (s *Server) deleteContactTool() *Tool {
 type deleteContactOutput struct {
 	Workspace WorkspaceRef `json:"workspace"`
 	Deleted   bool         `json:"deleted"`
+	ContactID string       `json:"contact_id,omitempty"`
 	Email     string       `json:"email"`
 }
 
 func (s *Server) deleteContact(ctx context.Context, call *Call) (any, error) {
-	rawEmail, _ := call.Args["email"].(string)
-	email, toolErr := emailArgument(rawEmail)
+	designation, toolErr := contactArgument(call.Args)
 	if toolErr != nil {
 		return nil, toolErr
 	}
-	call.Audit.SetTarget(domain.AuditTargetContact, email, "")
+	if designation.Email != "" {
+		call.Audit.SetTarget(domain.AuditTargetContact, designation.Email, "")
+	}
+	if designation.ContactID != "" {
+		call.Audit.AddMetadata(domain.AuditContactIDKey, designation.ContactID)
+	}
 
 	var req domain.DeleteContactRequest
-	if err := requestFromJSON(map[string]any{"workspace_id": call.WorkspaceID, "email": email}, &req); err != nil {
+	if err := requestFromJSON(contactRequestFields(map[string]any{"workspace_id": call.WorkspaceID}, designation, "contact_id"), &req); err != nil {
 		return nil, err
 	}
 	if err := req.Validate(); err != nil {
@@ -709,15 +829,32 @@ func (s *Server) deleteContact(ctx context.Context, call *Call) (any, error) {
 	// The service answers success for an address with no contact, so that an
 	// interrupted erasure can be finished. A repeated call here answers
 	// not_found instead, and deletes nothing.
-	if _, err := s.deps.ContactRows.GetContactByEmail(ctx, call.WorkspaceID, email); err != nil {
+	var contact *domain.Contact
+	var err error
+	if designation.ContactID != "" {
+		contact, err = s.deps.ContactRows.GetContactByID(ctx, call.WorkspaceID, designation.ContactID)
+	} else {
+		contact, err = s.deps.ContactRows.GetContactByEmail(ctx, call.WorkspaceID, designation.Email)
+	}
+	if err != nil {
 		return nil, err
 	}
+	if contact == nil {
+		return nil, domain.ErrContactNotFound
+	}
+	// The address the contact holds is kept in the audit row: once deleted, its id
+	// designates nobody.
+	call.Audit.NameContact(contact.ID, contact.Email)
 	// The opt-outs stay as hashes: forgetting them is left to a person, in the
 	// console or the API.
-	if err := s.deps.Contacts.DeleteContact(ctx, call.WorkspaceID, domain.ContactDesignation{Email: email}, domain.DeleteContactOptions{}); err != nil {
+	if err := s.deps.Contacts.DeleteContact(ctx, call.WorkspaceID, designation, domain.DeleteContactOptions{}); err != nil {
 		return nil, err
 	}
-	return deleteContactOutput{Workspace: call.WorkspaceRef(), Deleted: true, Email: email}, nil
+	out := deleteContactOutput{Workspace: call.WorkspaceRef(), Deleted: true, ContactID: contact.ID, Email: contact.Email}
+	if out.Email == "" {
+		out.Email = designation.Email
+	}
+	return out, nil
 }
 
 func (s *Server) trackCustomEventTool() *Tool {
@@ -761,6 +898,7 @@ func (s *Server) trackCustomEventTool() *Tool {
 type customEventOutput struct {
 	EventName  string    `json:"event_name"`
 	ExternalID string    `json:"external_id"`
+	ContactID  string    `json:"contact_id,omitempty"`
 	Email      string    `json:"email"`
 	OccurredAt time.Time `json:"occurred_at"`
 	Properties any       `json:"properties"`
@@ -810,11 +948,13 @@ func (s *Server) trackCustomEvent(ctx context.Context, call *Call) (any, error) 
 	if err != nil {
 		return nil, err
 	}
+	call.Audit.NameContact(event.ContactID, event.Email)
 	return trackCustomEventOutput{Workspace: call.WorkspaceRef(), Event: projectCustomEvent(event)}, nil
 }
 
 func projectCustomEvent(event *domain.CustomEvent) customEventOutput {
 	out := customEventOutput{
+		ContactID:  event.ContactID,
 		OccurredAt: event.OccurredAt,
 		GoalType:   event.GoalType,
 		GoalValue:  event.GoalValue,

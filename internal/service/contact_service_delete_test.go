@@ -207,12 +207,20 @@ func TestContactService_DeleteContact(t *testing.T) {
 
 	t.Run("by id, the contact is read by its id in lower case", func(t *testing.T) {
 		h := newDeletionHarness(t)
+		record := domain.NewAuditRecord("", "", "")
+		h.ctx = domain.WithAuditRecord(h.ctx, record)
 		h.authenticated()
 		calls := []*gomock.Call{h.contacts.EXPECT().GetContactByID(h.ctx, deletionWorkspace, deletedContactID).Return(h.contact(), nil)}
 		gomock.InOrder(append(calls, h.expectDeletion(false, deletedEmail, -1)...)...)
 
 		require.NoError(t, h.service.DeleteContact(h.ctx, deletionWorkspace,
 			domain.ContactDesignation{ContactID: "0190A1B2-0000-7000-8000-0000000000D1"}, domain.DeleteContactOptions{}))
+
+		// The audit record keeps the address the deleted contact held, and its id.
+		event, _ := record.Finalize(200)
+		assert.Equal(t, domain.AuditTargetContact, event.TargetType)
+		assert.Equal(t, deletedEmail, event.TargetID)
+		assert.Equal(t, deletedContactID, event.Metadata[domain.AuditContactIDKey])
 	})
 
 	t.Run("by id with the email the contact holds, whatever its case", func(t *testing.T) {

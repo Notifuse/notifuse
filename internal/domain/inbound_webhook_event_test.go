@@ -249,6 +249,24 @@ func TestInboundWebhookEventListParams_Validate(t *testing.T) {
 			errorMsg:    "workspace_id is required",
 		},
 		{
+			name: "a contact id beside the address",
+			params: InboundWebhookEventListParams{
+				WorkspaceID:    "workspace-123",
+				RecipientEmail: "test@example.com",
+				ContactID:      "0190D5A4-1C2B-4000-8000-0000000000A1",
+			},
+			expectError: false,
+		},
+		{
+			name: "a contact id that is not one",
+			params: InboundWebhookEventListParams{
+				WorkspaceID: "workspace-123",
+				ContactID:   "test@example.com",
+			},
+			expectError: true,
+			errorMsg:    "invalid contact_id format",
+		},
+		{
 			name: "negative limit",
 			params: InboundWebhookEventListParams{
 				WorkspaceID: "workspace-123",

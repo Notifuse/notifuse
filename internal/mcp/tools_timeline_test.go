@@ -48,7 +48,7 @@ func messageEntry() *domain.ContactTimelineEntry {
 
 func TestGetContactTimeline_Definition(t *testing.T) {
 	tool := catalogueTool(t, "get_contact_timeline")
-	assertReadTool(t, tool, "get_contact_timeline", []Pair{{Resource: "contacts", Verb: "read"}}, []string{"workspace_id", "email"})
+	assertReadTool(t, tool, "get_contact_timeline", []Pair{{Resource: "contacts", Verb: "read"}}, []string{"workspace_id"})
 	items := tool.InputSchema["properties"].(map[string]any)["entity_types"].(map[string]any)["items"].(map[string]any)
 	assert.Equal(t, []string{
 		"contact", "contact_list", "contact_segment", "message_history", "custom_event",

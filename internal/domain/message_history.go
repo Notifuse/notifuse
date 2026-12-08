@@ -323,7 +323,8 @@ type MessageListParams struct {
 	ExternalID     string `json:"external_id,omitempty"`     // filter by external ID
 	ListID         string `json:"list_id,omitempty"`         // filter by list ID (array contains)
 	Channel        string `json:"channel,omitempty"`         // email, sms, push, etc.
-	ContactEmail   string `json:"contact_email,omitempty"`   // filter by contact
+	ContactEmail   string `json:"contact_email,omitempty"`   // filter by the address the message was sent to
+	ContactID      string `json:"contact_id,omitempty"`      // filter by the contact the message was sent to
 	BroadcastID    string `json:"broadcast_id,omitempty"`    // filter by broadcast
 	AutomationID   string `json:"automation_id,omitempty"`   // filter by automation
 	TemplateID     string `json:"template_id,omitempty"`     // filter by template
@@ -404,7 +405,7 @@ func (p *MessageListParams) Validate() error {
 	// every matching row: no index serves these orders, so an indexed filter must narrow
 	// the rows first.
 	if !p.DefaultOrder() && p.Filter().RequireBound() != nil {
-		return fmt.Errorf("order_by and order need created_after or an indexed filter: id, contact_email, broadcast_id, automation_id, transactional_notification_id or template_id")
+		return fmt.Errorf("order_by and order need created_after or an indexed filter: id, contact_email, contact_id, broadcast_id, automation_id, transactional_notification_id or template_id")
 	}
 
 	return p.Filter().Validate()

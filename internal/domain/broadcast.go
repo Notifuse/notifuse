@@ -1111,7 +1111,10 @@ type SendToIndividualRequest struct {
 	WorkspaceID    string `json:"workspace_id"`
 	BroadcastID    string `json:"broadcast_id"`
 	RecipientEmail string `json:"recipient_email"`
-	TemplateID     string `json:"template_id,omitempty"`
+	// ContactID designates the recipient by its contact id: the email goes to the address
+	// that contact holds. Given with RecipientEmail, the contact must hold that address.
+	ContactID  string `json:"contact_id,omitempty"`
+	TemplateID string `json:"template_id,omitempty"`
 }
 
 // Validate validates the send to individual request
@@ -1124,8 +1127,12 @@ func (r *SendToIndividualRequest) Validate() error {
 		return fmt.Errorf("broadcast_id is required")
 	}
 
-	if r.RecipientEmail == "" {
-		return fmt.Errorf("recipient_email is required")
+	r.ContactID = strings.ToLower(strings.TrimSpace(r.ContactID))
+	if r.RecipientEmail == "" && r.ContactID == "" {
+		return fmt.Errorf("recipient_email or contact_id is required")
+	}
+	if r.ContactID != "" && !IsContactID(r.ContactID) {
+		return fmt.Errorf("invalid contact_id format")
 	}
 
 	return nil
@@ -1412,11 +1419,14 @@ func (e *ErrContactNotFoundForFeed) Error() string {
 
 // TestRecipientFeedRequest defines the request to test recipient feed
 type TestRecipientFeedRequest struct {
-	WorkspaceID  string           `json:"workspace_id"`
-	BroadcastID  string           `json:"broadcast_id"`
-	ContactEmail string           `json:"contact_email,omitempty"`
-	URL          string           `json:"url"`
-	Headers      []DataFeedHeader `json:"headers"`
+	WorkspaceID  string `json:"workspace_id"`
+	BroadcastID  string `json:"broadcast_id"`
+	ContactEmail string `json:"contact_email,omitempty"`
+	// ContactID designates the contact to test with by its id. Given with ContactEmail,
+	// the contact must hold that address.
+	ContactID string           `json:"contact_id,omitempty"`
+	URL       string           `json:"url"`
+	Headers   []DataFeedHeader `json:"headers"`
 }
 
 // Validate validates the test recipient feed request
@@ -1427,6 +1437,11 @@ func (r *TestRecipientFeedRequest) Validate() error {
 
 	if r.BroadcastID == "" {
 		return fmt.Errorf("broadcast_id is required")
+	}
+
+	r.ContactID = strings.ToLower(strings.TrimSpace(r.ContactID))
+	if r.ContactID != "" && !IsContactID(r.ContactID) {
+		return fmt.Errorf("invalid contact_id format")
 	}
 
 	if r.URL == "" {

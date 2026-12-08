@@ -248,6 +248,7 @@ func (s *ContactService) DeleteContact(ctx context.Context, workspaceID string, 
 	if contact == nil {
 		return s.finishDeletionOfGoneContact(ctx, workspaceID, designation, opts)
 	}
+	domain.AuditFromContext(ctx).NameContact(contact.ID, contact.Email)
 
 	// The request first: once the contact row is gone, it is what keeps the contact's id
 	// and address, for the rest of this deletion and for whoever finishes it if it stops.

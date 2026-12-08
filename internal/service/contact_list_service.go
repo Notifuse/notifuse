@@ -231,6 +231,7 @@ func (s *ContactListService) UpdateContactListStatus(ctx context.Context, worksp
 		}
 		return nil, fmt.Errorf("contact list not found: %w", err)
 	}
+	audit.NameContact(existing.ContactID, existing.Email)
 
 	if resubscribe && domain.IsOptOutContactListStatus(existing.Status) {
 		// A console user may clear a bounce (the mailbox was fixed); an API key only an

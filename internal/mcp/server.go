@@ -53,6 +53,7 @@ type WorkspaceReader interface {
 type ContactService interface {
 	GetContacts(ctx context.Context, req *domain.GetContactsRequest) (*domain.GetContactsResponse, error)
 	GetContactByEmail(ctx context.Context, workspaceID string, email string) (*domain.Contact, error)
+	GetContactByID(ctx context.Context, workspaceID string, id string) (*domain.Contact, error)
 	GetContactByExternalID(ctx context.Context, workspaceID string, externalID string) (*domain.Contact, error)
 	CountContacts(ctx context.Context, workspaceID string) (int, error)
 	UpsertContact(ctx context.Context, workspaceID string, contact *domain.Contact, opts ...domain.ContactUpsertOption) domain.UpsertContactOperation
@@ -65,6 +66,7 @@ type ContactService interface {
 // nothing then and still answers success.
 type ContactReader interface {
 	GetContactByEmail(ctx context.Context, workspaceID string, email string) (*domain.Contact, error)
+	GetContactByID(ctx context.Context, workspaceID string, id string) (*domain.Contact, error)
 }
 
 // MembershipReader reads a contact's row on a list, a removed one included,
@@ -73,7 +75,7 @@ type ContactReader interface {
 // before the change that their audit row records, and remove_contact_from_list
 // to answer not_found when there is nothing to remove.
 type MembershipReader interface {
-	GetContactListIncludingRemoved(ctx context.Context, workspaceID string, email, listID string) (*domain.ContactList, error)
+	GetContactListIncludingRemoved(ctx context.Context, workspaceID string, contact, listID string) (*domain.ContactList, error)
 }
 
 // ContactListService is the part of the contact list service the tools call.

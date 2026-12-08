@@ -155,6 +155,7 @@ func TestMessageFilter_RequireBound(t *testing.T) {
 			"created_after":                 {CreatedAfter: &after},
 			"id":                            {ID: "m1"},
 			"contact_email":                 {ContactEmail: "a@example.com"},
+			"contact_id":                    {ContactID: "0190d5a4-1c2b-4000-8000-0000000000a1"},
 			"broadcast_id":                  {BroadcastID: "b1"},
 			"automation_id":                 {AutomationID: "a1"},
 			"transactional_notification_id": {TransactionalNotificationID: "t1"},
@@ -162,6 +163,37 @@ func TestMessageFilter_RequireBound(t *testing.T) {
 		} {
 			assert.NoError(t, f.RequireBound(), name)
 		}
+	})
+}
+
+func TestMessageFilter_ContactID(t *testing.T) {
+	const contactID = "0190d5a4-1c2b-4000-8000-0000000000a1"
+
+	t.Run("read from the query in its canonical form", func(t *testing.T) {
+		var f MessageFilter
+		require.NoError(t, f.FromQuery(url.Values{"contact_id": {" 0190D5A4-1C2B-4000-8000-0000000000A1 "}}))
+		assert.Equal(t, contactID, f.ContactID)
+		assert.NoError(t, f.Validate())
+	})
+
+	t.Run("given with an address, both filter", func(t *testing.T) {
+		var params MessageListParams
+		require.NoError(t, params.FromQuery(url.Values{"contact_id": {contactID}, "contact_email": {"a@example.com"}}))
+		assert.Equal(t, contactID, params.ContactID)
+		assert.Equal(t, "a@example.com", params.ContactEmail)
+	})
+
+	t.Run("refused when it is not a contact id", func(t *testing.T) {
+		for _, value := range []string{"a@example.com", "0190d5a4", "0190d5a41c2b400080000000000000a1"} {
+			err := MessageFilter{ContactID: value}.Validate()
+			require.Error(t, err, value)
+			assert.Equal(t, "invalid contact_id format", err.Error(), value)
+		}
+	})
+
+	t.Run("bounds a sorted list", func(t *testing.T) {
+		p := MessageListParams{OrderBy: "opened_at", ContactID: contactID}
+		assert.NoError(t, p.Validate())
 	})
 }
 

@@ -1362,6 +1362,25 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 		assert.Equal(t, "email", messages[0].Channel)
 	})
 
+	t.Run("the contact id filters beside the address", func(t *testing.T) {
+		const contactID = "0190d5a4-1c2b-4000-8000-0000000000a1"
+		mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), workspaceID).Return(db, nil).Times(2)
+
+		mock.ExpectQuery(`FROM message_history WHERE contact_id = \$1::uuid ORDER BY created_at DESC, id DESC LIMIT 11`).
+			WithArgs(contactID).
+			WillReturnRows(sqlmock.NewRows([]string{"id"}))
+		messages, _, err := repo.ListMessages(ctx, workspaceID, testSecretKey, domain.MessageListParams{Limit: 10, ContactID: contactID})
+		require.NoError(t, err)
+		assert.Empty(t, messages)
+
+		mock.ExpectQuery(`FROM message_history WHERE contact_email = \$1 AND contact_id = \$2::uuid ORDER BY created_at DESC, id DESC LIMIT 11`).
+			WithArgs("old@example.com", contactID).
+			WillReturnRows(sqlmock.NewRows([]string{"id"}))
+		messages, _, err = repo.ListMessages(ctx, workspaceID, testSecretKey, domain.MessageListParams{Limit: 10, ContactID: contactID, ContactEmail: "old@example.com"})
+		require.NoError(t, err)
+		assert.Empty(t, messages)
+	})
+
 	t.Run("successful listing with contact email filter", func(t *testing.T) {
 		params := domain.MessageListParams{
 			Limit:        10,

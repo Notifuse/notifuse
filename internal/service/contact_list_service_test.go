@@ -609,3 +609,33 @@ func TestContactListService_UpdateContactListStatus_ResubscribeLosesRace(t *test
 	require.ErrorAs(t, err, &optedOut)
 	assert.Equal(t, domain.ContactListStatusComplained, optedOut.Status)
 }
+
+// A status change that designates its contact by id names it in the audit record: the
+// address it holds as the target, the id beside it.
+func TestContactListService_UpdateContactListStatus_AuditNamesTheContact(t *testing.T) {
+	const (
+		workspaceID = "workspace123"
+		contactID   = "0190d5a4-1c2b-4000-8000-0000000000a1"
+		listID      = "list123"
+	)
+	mockRepo, mockAuthService, mockContactRepo, _, service, ctrl := setupTest(t)
+	defer ctrl.Finish()
+
+	record := domain.NewAuditRecord("", "", "")
+	ctx := domain.WithAuditRecord(context.Background(), record)
+	mockAuthService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), workspaceID).
+		Return(ctx, &domain.User{Type: domain.UserTypeAPIKey}, contactListFullAccess(), nil)
+	mockContactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, contactID).
+		Return(&domain.Contact{ID: contactID, Email: "ann@example.com"}, nil)
+	mockRepo.EXPECT().GetContactListByIDs(gomock.Any(), workspaceID, contactID, listID).
+		Return(&domain.ContactList{ContactID: contactID, Email: "ann@example.com", ListID: listID, Status: domain.ContactListStatusActive}, nil)
+	mockRepo.EXPECT().UpdateContactListStatus(gomock.Any(), workspaceID, contactID, listID, domain.ContactListStatusUnsubscribed).Return(nil)
+
+	_, err := service.UpdateContactListStatus(ctx, workspaceID, domain.ContactDesignation{ContactID: contactID}, listID, domain.ContactListStatusUnsubscribed, false)
+	require.NoError(t, err)
+
+	event, _ := record.Finalize(200)
+	assert.Equal(t, domain.AuditTargetContact, event.TargetType)
+	assert.Equal(t, "ann@example.com", event.TargetID)
+	assert.Equal(t, contactID, event.Metadata[domain.AuditContactIDKey])
+}
