@@ -33,6 +33,8 @@ import (
 //     refuses to start on a workspace with duplicated external_id values, a broadcast that is
 //     sending or a segment that no longer compiles (v46_contact_id_precheck.go). It runs
 //     first in the workspace update: the parts after it see the converted schema.
+//   - companies (workspace, after contact identity): companies, company_domains and
+//     contact_companies, which names the contact by its id (v46_companies.go).
 //   - template webhooks (workspace, last): the trigger on templates that sends
 //     template.created, template.updated and template.deleted to the webhook subscriptions
 //     (v46_template_webhooks.go).
@@ -60,6 +62,11 @@ func (m *V46Migration) UpdateWorkspace(ctx context.Context, cfg *config.Config, 
 	// Contact identity: contacts.id and contact_id everywhere (v46_contact_id.go). First, so
 	// that the parts after it see the converted schema.
 	if err := applyContactIdentityWorkspaceV46(ctx, workspace, db); err != nil {
+		return err
+	}
+	// Companies: the tables of companies, their domains and the links of contacts to them
+	// (v46_companies.go). After contact identity, whose contacts.id the links name.
+	if err := applyCompaniesWorkspaceV46(ctx, db); err != nil {
 		return err
 	}
 	// Template webhooks: the trigger on templates (v46_template_webhooks.go). Last, so that
