@@ -27,9 +27,10 @@ import (
 // from it, so without this backfill every non-owner member would be locked out
 // of the feature (owners bypass the map entirely).
 //
-// Finally it regenerates the installed trigger of live automations whose trigger
-// carries conditions, which until now were compiled into the CREATE TRIGGER WHEN
-// clause and therefore never enforced. See healAutomationTriggerConditions.
+// Until 46.0 it also regenerated the installed trigger of live automations whose
+// trigger carries conditions, which were compiled into the CREATE TRIGGER WHEN clause
+// and therefore never enforced. v46, which always runs after it, now regenerates every
+// installed trigger.
 type V38Migration struct{}
 
 func (m *V38Migration) GetMajorVersion() float64 { return 38.0 }

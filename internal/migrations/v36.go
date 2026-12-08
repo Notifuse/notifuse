@@ -35,9 +35,9 @@ import (
 //  2. Rewrite existing contact_timeline rows carrying a legacy kind (one bulk UPDATE; the
 //     heaviest step on large timelines). No trigger fires from it: both triggers on
 //     contact_timeline are AFTER INSERT only, so an UPDATE of kind cannot cascade.
-//  3. Rewrite stored segment definitions (segments.tree) that reference a renamed kind and
-//     regenerate their compiled generated_sql/generated_args — segment recomputation runs the
-//     compiled query, whose bound args embed the old literal, so the tree alone is not enough.
+//  3. Rewrite stored segment definitions (segments.tree) that reference a renamed kind. Their
+//     compiled generated_sql/generated_args, whose bound args embed the old literal, are
+//     recompiled from the tree by v46, which always runs after this migration.
 //  4. Rewrite timeline-kind literals embedded in every live automation's trigger_config and
 //     node conditions — branch/filter nodes reuse the segment condition system, so they can
 //     reference contact_timeline kinds and are evaluated at runtime via the query builder —

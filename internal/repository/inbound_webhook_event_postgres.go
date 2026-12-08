@@ -123,9 +123,10 @@ func inboundEventArgs(event *domain.InboundWebhookEvent, createdAt time.Time) []
 }
 
 // storeInboundEventsSQL returns the insert of the events given as VALUES rows, each noted
-// with its contact: the one the caller named if it still exists, otherwise the contact that
-// holds the event's address when the statement runs, or none. The timeline trigger writes
-// an entry for an event that has a contact.
+// with its contact: the one the caller named, or none when that contact no longer exists;
+// for an event that names none, the contact that holds the event's address when the
+// statement runs, or none. The timeline trigger writes an entry for an event that has a
+// contact.
 //
 // The contact rows are locked FOR KEY SHARE, in id order: a deletion of the contact racing
 // this insert either waits for it and then erases the event with the rest, or commits

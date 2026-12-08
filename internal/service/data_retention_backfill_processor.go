@@ -26,8 +26,8 @@ const dataRetentionBackfillSlice = 20 * time.Second
 
 // DataRetentionBackfillProcessor reads the engagement of a workspace's existing contacts back
 // from their history, once, after the upgrade to 45 (one task per workspace, queued by the v45
-// system migration), then marks the workspace ready. It walks the contacts in email order,
-// a batch per step, and resumes from the last email after a restart or a timeout.
+// system migration), then marks the workspace ready. It walks the contacts in id order, a
+// batch per step, and resumes after the last id it read after a restart or a timeout.
 type DataRetentionBackfillProcessor struct {
 	engagement domain.ContactEngagementRepository
 	taskRepo   domain.TaskRepository

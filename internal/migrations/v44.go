@@ -19,9 +19,10 @@ import (
 // broadcasts that started without a start date, removes the segment memberships of deleted
 // contacts and the instance's own links recorded in clicked_links, recounts the exited
 // journeys of each automation, passes the event that started a journey to its emails, marks
-// processed the scheduled A/B broadcasts sent before 44 that stayed scheduled, recompiles the
-// segments whose stored query changed, adds segments.last_error and last_error_at, and adds
-// broadcasts.test_paused_seconds.
+// processed the scheduled A/B broadcasts sent before 44 that stayed scheduled, adds
+// segments.last_error and last_error_at, and adds broadcasts.test_paused_seconds. It
+// recompiled the segments and regenerated the automation triggers until 46.0; v46, which
+// always runs after it, now does both.
 //
 // track_message_history_changes() is reinstalled from the shared schema package. It now
 // writes an email.link_clicked entry, with the URL, each time a click records a link of

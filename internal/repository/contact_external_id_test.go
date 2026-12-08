@@ -41,9 +41,9 @@ func TestContactInsertArgsStoresEmptyExternalIDAsNull(t *testing.T) {
 	assert.Equal(t, sql.NullString{}, args[1])
 }
 
-// A unique violation on contacts is told apart by its constraint: the email key makes the
-// upsert run again, the external_id key is a conflict with another contact, and anything
-// else is passed on as it is.
+// A unique violation on contacts is told apart by its constraint: on the email key or on the
+// external_id key, another contact took the identifier first and the upsert runs again;
+// anything else is passed on as it is.
 func TestContactUniqueViolation(t *testing.T) {
 	cases := []struct {
 		name string

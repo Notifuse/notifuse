@@ -23,10 +23,9 @@ import (
 //
 // Part 2 — segment membership is computed from the stored segments.generated_sql, not from the
 // tree, so a fix in the query builder only reaches segments that are saved again afterwards.
-// Timeline dimension filters used to interpolate their field_name straight into the SQL text;
-// segments compiled before the fix keep that SQL until they are re-saved. Every segment whose
-// stored query carries the interpolated form is recompiled from its tree so the parameterized
-// form takes effect immediately.
+// Timeline dimension filters used to interpolate their field_name straight into the SQL text.
+// This migration recompiled the segments that kept that form until 46.0; v46, which always
+// runs after it, now recompiles every segment from its tree.
 type V37Migration struct{}
 
 func (m *V37Migration) GetMajorVersion() float64 { return 37.0 }

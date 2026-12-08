@@ -252,8 +252,8 @@ type AutomationTriggerResult struct {
 }
 
 // RegenerateAutomationTriggerBodies replaces the function body of every live automation's trigger
-// with what the current generator builds, as v44 does, and returns the automations left as they
-// were, with why. For cmd/regen-json-filters, on a database already at 44: run inside a
+// with what the current generator builds, as v46 does, and returns the automations left as they
+// were, with why. For cmd/regen-json-filters, on a database already at 46: run inside a
 // transaction, since it uses savepoints.
 func RegenerateAutomationTriggerBodies(ctx context.Context, db DBExecutor) (AutomationTriggerResult, error) {
 	generator := service.NewAutomationTriggerGenerator(service.NewQueryBuilder())

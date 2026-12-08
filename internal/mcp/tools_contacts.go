@@ -624,7 +624,7 @@ func emailArgument(raw string) (string, *ToolError) {
 
 func (s *Server) upsertContactTool() *Tool {
 	descriptions := map[string]string{
-		"external_id": "Your own ID for the contact, unique in the workspace. Without id, it designates the contact that already has it.",
+		"external_id": "Your own ID for the contact, unique in the workspace. It designates the contact that already has it; one nobody has becomes the external ID of the contact the other identifiers designate.",
 		"language":    "Language code, for example en or fr.",
 		"timezone":    "IANA time zone name, for example Europe/Paris.",
 		"country":     "Country code, for example FR.",
@@ -632,7 +632,7 @@ func (s *Server) upsertContactTool() *Tool {
 	properties := map[string]any{
 		"workspace_id": map[string]any{"type": "string", "description": "Workspace ID from list_workspaces."},
 		"id":           map[string]any{"type": "string", "description": "The ID of the contact to update, as get_contact and search_contacts return it. With it, a different email changes the contact's address."},
-		"email":        map[string]any{"type": "string", "description": "The contact's email address. A contact is created when none has it. Required unless id or external_id designates an existing contact."},
+		"email":        map[string]any{"type": "string", "description": "The contact's email address. When no identifier designates an existing contact, a contact is created with it. Required unless id or external_id designates an existing contact."},
 	}
 	for _, field := range contactTextFields {
 		property := map[string]any{"type": "string"}
@@ -661,7 +661,7 @@ func (s *Server) upsertContactTool() *Tool {
 	return &Tool{
 		Name:  "upsert_contact",
 		Title: "Create or update contact",
-		Description: "Creates a contact, or updates the one designated by id, by external_id or by email, in that order. " +
+		Description: "Creates a contact, or updates the one its id, external_id and email designate. " +
 			"A contact designated by id or external_id takes the email you give as its new address. " +
 			"When the identifiers designate two different contacts, the call answers a conflict and changes nothing. " +
 			"A contact is created only with an email. " +
