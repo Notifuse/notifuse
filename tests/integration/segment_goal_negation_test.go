@@ -66,10 +66,9 @@ func TestSegmentGoalNegation(t *testing.T) {
 
 	seedPurchase := func(email string, daysAgo int, sku string, amount float64) {
 		_, err := workspaceDB.ExecContext(ctx, `
-			INSERT INTO custom_events
-				(event_name, external_id, email, properties, occurred_at, source,
+			INSERT INTO custom_events (event_name, external_id, contact_id, properties, occurred_at, source,
 				 goal_name, goal_type, goal_value)
-			VALUES ($1, $2, $3, $4, $5, 'test', 'checkout', 'purchase', $6)`,
+			VALUES ($1, $2, test_contact_id($3), $4, $5, 'test', 'checkout', 'purchase', $6)`,
 			"shopify.order",
 			fmt.Sprintf("ext_%s_%d", strings.Split(email, "@")[0], daysAgo),
 			email,
@@ -105,7 +104,7 @@ func TestSegmentGoalNegation(t *testing.T) {
 		}
 		require.NoError(t, json.NewDecoder(resp.Body).Decode(&result))
 
-		rows, err := workspaceDB.QueryContext(ctx, result.GeneratedSQL, result.SQLArgs...)
+		rows, err := workspaceDB.QueryContext(ctx, testutil.EmailsOfContacts(result.GeneratedSQL), result.SQLArgs...)
 		require.NoError(t, err, "the compiled query must execute: %s", result.GeneratedSQL)
 		defer func() { _ = rows.Close() }()
 
@@ -238,9 +237,8 @@ func TestSegmentGoalNegation(t *testing.T) {
 		// the whole segment down, and only when the plan happens to scan that row — an
 		// intermittent failure surfacing long after the event was written.
 		_, err := workspaceDB.ExecContext(ctx, `
-			INSERT INTO custom_events
-				(event_name, external_id, email, properties, occurred_at, source, goal_type, goal_value)
-			VALUES ('support.ticket', 'offtype', $1, '{"renewed_at": "soon"}', NOW(), 'test', 'lead', 1)`,
+			INSERT INTO custom_events (event_name, external_id, contact_id, properties, occurred_at, source, goal_type, goal_value)
+			VALUES ('support.ticket', 'offtype', test_contact_id($1), '{"renewed_at": "soon"}', NOW(), 'test', 'lead', 1)`,
 			"never@goal.com")
 		require.NoError(t, err)
 
@@ -317,11 +315,11 @@ func TestSegmentGoalNegation(t *testing.T) {
 
 	t.Run("a soft-deleted event counts as not having happened", func(t *testing.T) {
 		_, err := workspaceDB.ExecContext(ctx,
-			`UPDATE custom_events SET deleted_at = NOW() WHERE email = $1`, "recent@goal.com")
+			`UPDATE custom_events SET deleted_at = NOW() WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, "recent@goal.com")
 		require.NoError(t, err)
 		defer func() {
 			_, err := workspaceDB.ExecContext(ctx,
-				`UPDATE custom_events SET deleted_at = NULL WHERE email = $1`, "recent@goal.com")
+				`UPDATE custom_events SET deleted_at = NULL WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, "recent@goal.com")
 			require.NoError(t, err)
 		}()
 
@@ -420,7 +418,7 @@ func TestCustomEventLongNameIsRecorded(t *testing.T) {
 
 	var kind string
 	require.NoError(t, workspaceDB.QueryRowContext(context.Background(),
-		`SELECT kind FROM contact_timeline WHERE email = $1 AND entity_type = 'custom_event'`,
+		`SELECT kind FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND entity_type = 'custom_event'`,
 		"long@event.com").Scan(&kind))
 
 	require.Equal(t, "custom_event."+longName, kind, "the kind must be stored whole, not truncated")
@@ -457,9 +455,8 @@ func TestAutomationFilterNodeNegatedGoal(t *testing.T) {
 
 	seed := func(email string, daysAgo int) {
 		_, err := workspaceDB.ExecContext(ctx, `
-			INSERT INTO custom_events
-				(event_name, external_id, email, properties, occurred_at, source, goal_type, goal_value)
-			VALUES ('shopify.order', $1, $2, '{}', $3, 'test', 'purchase', 10)`,
+			INSERT INTO custom_events (event_name, external_id, contact_id, properties, occurred_at, source, goal_type, goal_value)
+			VALUES ('shopify.order', $1, test_contact_id($2), '{}', $3, 'test', 'purchase', 10)`,
 			fmt.Sprintf("auto_%s_%d", strings.Split(email, "@")[0], daysAgo),
 			email, time.Now().UTC().AddDate(0, 0, -daysAgo))
 		require.NoError(t, err)
@@ -501,10 +498,13 @@ func TestAutomationFilterNodeNegatedGoal(t *testing.T) {
 	}
 
 	passed := func(t *testing.T, email string) bool {
+		// A run reads the contact by id before its steps, so a step always has the id.
+		var contactID string
+		require.NoError(t, workspaceDB.QueryRowContext(ctx, `SELECT id::text FROM contacts WHERE email = $1`, email).Scan(&contactID))
 		result, err := executor.Execute(ctx, service.NodeExecutionParams{
 			WorkspaceID: workspace.ID,
 			Node:        node,
-			ContactData: &domain.Contact{Email: email},
+			ContactData: &domain.Contact{ID: contactID, Email: email},
 		})
 		require.NoError(t, err)
 		require.NotNil(t, result.NextNodeID)
@@ -675,9 +675,8 @@ func TestNegatedSegmentBuildsMembership(t *testing.T) {
 		daysAgo int
 	}{{"recent@build.com", 3}, {"lapsed@build.com", 100}} {
 		_, err = workspaceDB.ExecContext(ctx, `
-			INSERT INTO custom_events
-				(event_name, external_id, email, properties, occurred_at, source, goal_type, goal_value)
-			VALUES ('shopify.order', $1, $2, '{}', $3, 'test', 'purchase', 10)`,
+			INSERT INTO custom_events (event_name, external_id, contact_id, properties, occurred_at, source, goal_type, goal_value)
+			VALUES ('shopify.order', $1, test_contact_id($2), '{}', $3, 'test', 'purchase', 10)`,
 			"build_"+seed.email, seed.email, time.Now().UTC().AddDate(0, 0, -seed.daysAgo))
 		require.NoError(t, err)
 	}
@@ -792,9 +791,8 @@ func TestNegatedSegmentPartitionsContacts(t *testing.T) {
 			continue
 		}
 		_, err = workspaceDB.ExecContext(ctx, `
-			INSERT INTO custom_events
-				(event_name, external_id, email, properties, occurred_at, source, goal_type, goal_value)
-			VALUES ('purchase', $1, $2, '{}', $3, 'demo', 'purchase', 25)`,
+			INSERT INTO custom_events (event_name, external_id, contact_id, properties, occurred_at, source, goal_type, goal_value)
+			VALUES ('purchase', $1, test_contact_id($2), '{}', $3, 'demo', 'purchase', 25)`,
 			"part_"+s.email, s.email, time.Now().UTC().AddDate(0, 0, -s.daysAgo))
 		require.NoError(t, err)
 	}

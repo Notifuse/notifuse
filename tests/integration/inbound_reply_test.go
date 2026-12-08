@@ -126,8 +126,8 @@ func TestInboundReplyDetection(t *testing.T) {
 			autoID, workspace.ID, "auto "+autoID, exitOnReply)
 		require.NoError(t, err)
 		_, err = wdb.Exec(
-			`INSERT INTO contact_automations (id, automation_id, contact_email, status, entered_at)
-			 VALUES ($1, $2, $3, 'active', NOW() - INTERVAL '1 hour')`,
+			`INSERT INTO contact_automations (id, automation_id, contact_id, status, entered_at)
+			 VALUES ($1, $2, test_contact_id($3), 'active', NOW() - INTERVAL '1 hour')`,
 			"ca-"+autoID, autoID, email)
 		require.NoError(t, err)
 	}
@@ -327,8 +327,8 @@ func TestInboundReplyDetection(t *testing.T) {
 
 		// Re-enroll: a fresh active instance #2, entered before the replay's received time.
 		_, err = wdb.Exec(
-			`INSERT INTO contact_automations (id, automation_id, contact_email, status, entered_at)
-			 VALUES ($1, $2, $3, 'active', NOW() - INTERVAL '1 minute')`,
+			`INSERT INTO contact_automations (id, automation_id, contact_id, status, entered_at)
+			 VALUES ($1, $2, test_contact_id($3), 'active', NOW() - INTERVAL '1 minute')`,
 			"ca2-"+autoA, autoA, email)
 		require.NoError(t, err)
 

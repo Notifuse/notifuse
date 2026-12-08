@@ -308,7 +308,7 @@ func TestAutomationClaim(t *testing.T) {
 			var status string
 			var due bool
 			require.NoError(t, db.QueryRowContext(ctx, `SELECT status, scheduled_at IS NOT NULL AND scheduled_at <= NOW()
-				FROM contact_automations WHERE automation_id = $1 AND contact_email = $2`, automationID, email).Scan(&status, &due))
+				FROM contact_automations WHERE automation_id = $1 AND contact_id = (SELECT id FROM contacts WHERE email = $2)`, automationID, email).Scan(&status, &due))
 			if email == first {
 				assert.False(t, status == "active" && due, "the journey that was running is held by its claim, or has ended")
 				continue

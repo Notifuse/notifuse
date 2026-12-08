@@ -251,8 +251,8 @@ func TestMCPAPIKey(t *testing.T) {
 	workspaceDB, err := factory.GetWorkspaceDB(workspace.ID)
 	require.NoError(t, err)
 	journeyID := shortuuid.New()
-	_, err = workspaceDB.Exec(`INSERT INTO contact_automations (id, automation_id, contact_email, current_node_id, status, context, last_error)
-		VALUES ($1, $2, $3, $4, 'active', '{"trigger":{"kind":"contact.created"}}', 'webhook returned 502')`,
+	_, err = workspaceDB.Exec(`INSERT INTO contact_automations (id, automation_id, contact_id, current_node_id, status, context, last_error)
+		VALUES ($1, $2, test_contact_id($3), $4, 'active', '{"trigger":{"kind":"contact.created"}}', 'webhook returned 502')`,
 		journeyID, automationID, jane.Email, webhookNodeID)
 	require.NoError(t, err)
 	_, err = workspaceDB.Exec(`INSERT INTO automation_node_executions (id, contact_automation_id, automation_id, node_id, node_type, action, output, error)

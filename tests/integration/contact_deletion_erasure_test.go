@@ -98,8 +98,8 @@ func TestContactDeletionErasure(t *testing.T) {
 		require.NoError(t, err)
 
 		_, err = wsDB.Exec(`
-			INSERT INTO custom_events (external_id, email, event_name, properties, occurred_at, source, created_at, updated_at)
-			VALUES ($1, $2, 'shopify.order', '{}'::jsonb, NOW(), 'api', NOW(), NOW())`,
+			INSERT INTO custom_events (external_id, contact_id, event_name, properties, occurred_at, source, created_at, updated_at)
+			VALUES ($1, test_contact_id($2), 'shopify.order', '{}'::jsonb, NOW(), 'api', NOW(), NOW())`,
 			"ce-"+email, email)
 		require.NoError(t, err)
 
@@ -119,8 +119,8 @@ func TestContactDeletionErasure(t *testing.T) {
 		require.NoError(t, err)
 
 		_, err = wsDB.Exec(`
-			INSERT INTO contact_timeline (id, email, operation, entity_type, kind, entity_id, changes, created_at)
-			VALUES ($1, $2, 'insert', 'contact', 'contact.created', 'x', '{}'::jsonb, NOW())`,
+			INSERT INTO contact_timeline (id, contact_id, operation, entity_type, kind, entity_id, changes, created_at)
+			VALUES ($1, test_contact_id($2), 'insert', 'contact', 'contact.created', 'x', '{}'::jsonb, NOW())`,
 			uuidFor(email, "tl"), email)
 		require.NoError(t, err)
 

@@ -144,7 +144,7 @@ func TestDemoWebActivityOnTheContactTimeline(t *testing.T) {
 		t.Helper()
 		var n int
 		require.NoError(t, wsDB.QueryRow(
-			`SELECT count(*) FROM contact_timeline WHERE email = $1 AND kind = $2`, email, kind).Scan(&n))
+			`SELECT count(*) FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = $2`, email, kind).Scan(&n))
 		return n
 	}
 
@@ -160,7 +160,7 @@ func TestDemoWebActivityOnTheContactTimeline(t *testing.T) {
 		var createdAt time.Time
 		require.NoError(t, wsDB.QueryRow(`
 			SELECT created_at FROM contact_timeline
-			WHERE email = $1 AND kind = 'web.session'`, abandoner).Scan(&createdAt))
+			WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = 'web.session'`, abandoner).Scan(&createdAt))
 		assert.WithinDuration(t, visitAt, createdAt.UTC(), time.Second)
 	})
 
@@ -173,7 +173,7 @@ func TestDemoWebActivityOnTheContactTimeline(t *testing.T) {
 		require.NoError(t, wsDB.QueryRow(`
 			SELECT changes->'landing_domain'->>'new', changes->'path'->>'new'
 			FROM contact_timeline
-			WHERE email = $1 AND kind = 'web.pageview' AND changes->'path'->>'new' = '/shop/'`,
+			WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = 'web.pageview' AND changes->'path'->>'new' = '/shop/'`,
 			abandoner).Scan(&domain, &path))
 
 		assert.Equal(t, "www.apple.com", domain)
@@ -186,7 +186,7 @@ func TestDemoWebActivityOnTheContactTimeline(t *testing.T) {
 		require.NoError(t, wsDB.QueryRow(`
 			SELECT changes->'landing_path'->>'new', changes->'exit_path'->>'new',
 			       (changes->'pageview_count'->>'new')::int, (changes->'duration_ms'->>'new')::int
-			FROM contact_timeline WHERE email = $1 AND kind = 'web.session'`,
+			FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = 'web.session'`,
 			abandoner).Scan(&landing, &exit, &pageviews, &duration))
 
 		assert.Equal(t, "/iphone-17-pro/", landing)
@@ -228,7 +228,7 @@ func TestDemoWebActivityOnTheContactTimeline(t *testing.T) {
 		var createdAt time.Time
 		require.NoError(t, wsDB.QueryRow(`
 			SELECT created_at FROM contact_timeline
-			WHERE email = $1 AND kind = 'custom_event.add_to_cart'`, abandoner).Scan(&createdAt))
+			WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = 'custom_event.add_to_cart'`, abandoner).Scan(&createdAt))
 		assert.WithinDuration(t, visitAt.Add(2*time.Minute), createdAt.UTC(), time.Second)
 
 		assert.Equal(t, 1, countRows(t, buyer, "custom_event.purchase"))
@@ -287,7 +287,7 @@ func TestDemoWebActivityOnTheContactTimeline(t *testing.T) {
 			sql, args, err := service.NewQueryBuilder().BuildSQL(tree)
 			require.NoError(t, err)
 
-			rows, err := wsDB.Query(sql, args...)
+			rows, err := wsDB.Query(testutil.EmailsOfContacts(sql), args...)
 			require.NoError(t, err, "sql: %s", sql)
 			defer func() { _ = rows.Close() }()
 

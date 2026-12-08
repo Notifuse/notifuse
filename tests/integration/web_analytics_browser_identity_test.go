@@ -195,7 +195,7 @@ func runBrowserIdentifyCall(t *testing.T, suite *testutil.IntegrationTestSuite, 
 	bridged := func() int {
 		var events int
 		require.NoError(t, wsDB.QueryRow(
-			`SELECT count(*) FROM custom_events WHERE email = $1 AND event_name = $2`,
+			`SELECT count(*) FROM custom_events WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND event_name = $2`,
 			contactEmail, "browser_identify").Scan(&events))
 		return events
 	}
@@ -207,7 +207,7 @@ func runBrowserIdentifyCall(t *testing.T, suite *testutil.IntegrationTestSuite, 
 	var source string
 	var goalValue *float64
 	require.NoError(t, wsDB.QueryRow(
-		`SELECT source, goal_value FROM custom_events WHERE email = $1 AND event_name = $2`,
+		`SELECT source, goal_value FROM custom_events WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND event_name = $2`,
 		contactEmail, "browser_identify").Scan(&source, &goalValue))
 	assert.Equal(t, "web_analytics", source, "the source distinguishes bridged goals from API ones")
 	require.NotNil(t, goalValue)

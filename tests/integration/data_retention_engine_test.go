@@ -417,8 +417,8 @@ func TestDataRetentionCategories(t *testing.T) {
 
 	// Timeline, inbound events, custom events, automation journeys, deliveries, failed emails.
 	for _, age := range []int{200, 10} {
-		exec(t, `INSERT INTO contact_timeline (email, operation, entity_type, kind, entity_id, changes, created_at)
-			VALUES ($1, 'insert', 'contact', 'contact.updated', $2, '{}'::jsonb, $3)`, live, fmt.Sprintf("age-%d", age), days(age))
+		exec(t, `INSERT INTO contact_timeline (contact_id, operation, entity_type, kind, entity_id, changes, created_at)
+			VALUES (test_contact_id($1), 'insert', 'contact', 'contact.updated', $2, '{}'::jsonb, $3)`, live, fmt.Sprintf("age-%d", age), days(age))
 		exec(t, `INSERT INTO inbound_webhook_events (id, type, source, integration_id, recipient_email, timestamp, raw_payload, created_at)
 			VALUES (gen_random_uuid(), 'delivered', 'ses', 'int-1', $1, $2, '{}', $2)`, live, days(age))
 	}
@@ -430,7 +430,7 @@ func TestDataRetentionCategories(t *testing.T) {
 		status string
 		age    int
 	}{{"completed", 200}, {"active", 200}, {"completed", 10}} {
-		exec(t, `INSERT INTO contact_automations (id, automation_id, contact_email, status, entered_at) VALUES ($1, 'auto-cat', $2, $3, $4)`,
+		exec(t, `INSERT INTO contact_automations (id, automation_id, contact_id, status, entered_at) VALUES ($1, 'auto-cat', test_contact_id($2), $3, $4)`,
 			fmt.Sprintf("journey-%d", i), live, row.status, days(row.age))
 	}
 	exec(t, `INSERT INTO webhook_subscriptions (id, name, url, secret, settings, enabled)

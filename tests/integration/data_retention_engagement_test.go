@@ -416,8 +416,8 @@ func TestDataRetentionEngagementClock(t *testing.T) {
 			{silent, "contact_list", "list.subscribed", day(10)},
 			{silent, "message_history", "email.opened", day(10)},
 		} {
-			_, err := db.ExecContext(bg, `INSERT INTO contact_timeline (id, email, operation, entity_type, kind, entity_id, changes, created_at)
-				VALUES ($1, $2, 'insert', $3, $4, 'x', '{}'::jsonb, $5)`, uuid.New().String(), row.email, row.entityType, row.kind, row.at)
+			_, err := db.ExecContext(bg, `INSERT INTO contact_timeline (id, contact_id, operation, entity_type, kind, entity_id, changes, created_at)
+				VALUES ($1, test_contact_id($2), 'insert', $3, $4, 'x', '{}'::jsonb, $5)`, uuid.New().String(), row.email, row.entityType, row.kind, row.at)
 			require.NoError(t, err)
 		}
 		// Recorded live since the upgrade: the backfill must not move it back.

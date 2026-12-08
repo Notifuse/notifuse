@@ -110,7 +110,7 @@ func TestDataRetentionExpiringSoonSegment(t *testing.T) {
 		var preview domain.PreviewSegmentResponse
 		require.NoError(t, json.Unmarshal(raw, &preview))
 		// The preview counts; the addresses come from running the SQL it compiled, unchanged.
-		rows, err := db.QueryContext(bg, preview.GeneratedSQL, preview.SQLArgs...)
+		rows, err := db.QueryContext(bg, testutil.EmailsOfContacts(preview.GeneratedSQL), preview.SQLArgs...)
 		require.NoError(t, err)
 		var out []string
 		for rows.Next() {

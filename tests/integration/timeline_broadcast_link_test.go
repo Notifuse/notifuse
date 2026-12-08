@@ -76,7 +76,7 @@ func TestTimelineBroadcastLinkSegment(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		rows, err := workspaceDB.QueryContext(ctx, sql, args...)
+		rows, err := workspaceDB.QueryContext(ctx, testutil.EmailsOfContacts(sql), args...)
 		require.NoError(t, err, "generated broadcast/link segment SQL must execute: %s", sql)
 		defer rows.Close()
 

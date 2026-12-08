@@ -373,7 +373,7 @@ func TestWebAnalyticsEmailIdentify(t *testing.T) {
 		bridged := func() int {
 			var n int
 			require.NoError(t, wsDB.QueryRow(
-				`SELECT count(*) FROM custom_events WHERE email = $1 AND event_name = $2`,
+				`SELECT count(*) FROM custom_events WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND event_name = $2`,
 				contactEmail, "email_link_signup").Scan(&n))
 			return n
 		}
@@ -382,7 +382,7 @@ func TestWebAnalyticsEmailIdentify(t *testing.T) {
 
 		var source string
 		require.NoError(t, wsDB.QueryRow(
-			`SELECT source FROM custom_events WHERE email = $1 AND event_name = $2`,
+			`SELECT source FROM custom_events WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND event_name = $2`,
 			contactEmail, "email_link_signup").Scan(&source))
 		assert.Equal(t, "web_analytics", source, "the source distinguishes bridged goals from API ones")
 	})

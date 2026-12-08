@@ -91,7 +91,7 @@ func TestWebhookRedelivery(t *testing.T) {
 		t.Helper()
 		var n int
 		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT COUNT(*) FROM contact_timeline WHERE email = $1 AND entity_type = 'inbound_webhook_event'`, email).Scan(&n))
+			`SELECT COUNT(*) FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND entity_type = 'inbound_webhook_event'`, email).Scan(&n))
 		return n
 	}
 	statusOf := func(t *testing.T, email string) domain.ContactListStatus {

@@ -220,7 +220,7 @@ func TestAutomationNodeStats(t *testing.T) {
 	t.Run("after the retry succeeds: completed, no longer retrying", func(t *testing.T) {
 		var caID string
 		require.NoError(t, db.QueryRowContext(ctx,
-			`SELECT id FROM contact_automations WHERE automation_id = $1 AND contact_email = $2`, automationB, retry).Scan(&caID))
+			`SELECT id FROM contact_automations WHERE automation_id = $1 AND contact_id = (SELECT id FROM contacts WHERE email = $2)`, automationB, retry).Scan(&caID))
 		// The executor writes the journey's retry schedule after the failed attempt's row:
 		// wait for that write (its retry count), or it would replace the schedule set here.
 		require.Eventually(t, func() bool {
@@ -299,7 +299,7 @@ func TestAutomationNodeStats(t *testing.T) {
 	t.Run("an email still in the queue is queued; a permanent failure and a cancelled send are not sent", func(t *testing.T) {
 		var caID string
 		require.NoError(t, db.QueryRowContext(ctx,
-			`SELECT id FROM contact_automations WHERE automation_id = $1 AND contact_email = $2`, automationA, fr1).Scan(&caID))
+			`SELECT id FROM contact_automations WHERE automation_id = $1 AND contact_id = (SELECT id FROM contacts WHERE email = $2)`, automationA, fr1).Scan(&caID))
 		// Three more email-1 executions of the same journey, each with a message ID the
 		// message history does not have.
 		for _, messageID := range []string{"queued-" + suffix, "permanent-" + suffix, "cancelled-" + suffix} {
@@ -428,7 +428,7 @@ func TestAutomationNodeStats(t *testing.T) {
 		t.Helper()
 		var id string
 		require.Eventually(t, func() bool {
-			return db.QueryRowContext(ctx, `SELECT id FROM contact_automations WHERE automation_id = $1 AND contact_email = $2`,
+			return db.QueryRowContext(ctx, `SELECT id FROM contact_automations WHERE automation_id = $1 AND contact_id = (SELECT id FROM contacts WHERE email = $2)`,
 				automationID, email).Scan(&id) == nil
 		}, 30*time.Second, 100*time.Millisecond, "the journey of %s", email)
 		return id
@@ -607,8 +607,8 @@ func TestAutomationNodeStats(t *testing.T) {
 			node(automationE, armB, "delay", map[string]interface{}{"duration": 1, "unit": "days"}, ""),
 		})
 		caID := shortuuid.New()
-		_, err := db.ExecContext(ctx, `INSERT INTO contact_automations (id, automation_id, contact_email, status, entered_at)
-			VALUES ($1, $2, $3, 'completed', NOW())`, caID, automationE, "sql-"+suffix+"@example.com")
+		_, err := db.ExecContext(ctx, `INSERT INTO contact_automations (id, automation_id, contact_id, status, entered_at)
+			VALUES ($1, $2, test_contact_id($3), 'completed', NOW())`, caID, automationE, "sql-"+suffix+"@example.com")
 		require.NoError(t, err)
 		insert := func(nodeID, nodeType, output string) {
 			_, err := db.ExecContext(ctx, `INSERT INTO automation_node_executions
@@ -640,8 +640,8 @@ func TestAutomationNodeStats(t *testing.T) {
 		root := statsAt(t, automationA, nil, nil).Nodes[triggerA].Visits
 		caID := shortuuid.New()
 		// As the enrollment function writes it, due tomorrow so the scheduler leaves it alone.
-		_, err := db.ExecContext(ctx, `INSERT INTO contact_automations (id, automation_id, contact_email, current_node_id, status, entered_at, scheduled_at)
-			VALUES ($1, $2, $3, $4, 'active', NOW(), NOW() + INTERVAL '1 day')`, caID, automationA, "pending-"+suffix+"@example.com", triggerA)
+		_, err := db.ExecContext(ctx, `INSERT INTO contact_automations (id, automation_id, contact_id, current_node_id, status, entered_at, scheduled_at)
+			VALUES ($1, $2, test_contact_id($3), $4, 'active', NOW(), NOW() + INTERVAL '1 day')`, caID, automationA, "pending-"+suffix+"@example.com", triggerA)
 		require.NoError(t, err)
 		_, err = db.ExecContext(ctx, `INSERT INTO automation_node_executions (id, contact_automation_id, automation_id, node_id, node_type, action, entered_at, output)
 			VALUES ($1, $2, $3, $4, 'trigger', 'entered', NOW(), '{}'::jsonb)`, shortuuid.New(), caID, automationA, triggerA)

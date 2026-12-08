@@ -414,7 +414,8 @@ func GenerateRandomString(length int) string {
 
 // GenerateTestEmail generates a test email address
 func GenerateTestEmail() string {
-	return fmt.Sprintf("test-%s@example.com", GenerateRandomString(8))
+	// Lower case, as a contact's email is stored: test SQL finds the contact by this value.
+	return fmt.Sprintf("test-%s@example.com", strings.ToLower(GenerateRandomString(8)))
 }
 
 // CreateTestLogger creates a logger for testing

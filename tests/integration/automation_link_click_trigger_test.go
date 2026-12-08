@@ -145,7 +145,7 @@ func TestAutomationLinkClickTrigger(t *testing.T) {
 		t.Helper()
 		var n int
 		require.NoError(t, workspaceDB.QueryRowContext(ctx,
-			`SELECT count(*) FROM contact_automations WHERE automation_id = $1 AND contact_email = $2`,
+			`SELECT count(*) FROM contact_automations WHERE automation_id = $1 AND contact_id = (SELECT id FROM contacts WHERE email = $2)`,
 			automationID, email).Scan(&n))
 		return n
 	}

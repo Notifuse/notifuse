@@ -277,7 +277,7 @@ func TestAnalyticsAutomationExecutionMeasures(t *testing.T) {
 	require.Equal(t, string(domain.ContactListStatusUnsubscribed), *ca.ExitReason)
 	require.Eventually(t, func() bool {
 		var n int
-		require.NoError(t, db.QueryRowContext(ctx, `SELECT retry_count FROM contact_automations WHERE automation_id = $1 AND contact_email = $2`,
+		require.NoError(t, db.QueryRowContext(ctx, `SELECT retry_count FROM contact_automations WHERE automation_id = $1 AND contact_id = (SELECT id FROM contacts WHERE email = $2)`,
 			automationID, member).Scan(&n))
 		return n == 1
 	}, 30*time.Second, 100*time.Millisecond, "the failed attempt persisted")
@@ -321,7 +321,7 @@ func TestAnalyticsAutomationExecutionMeasures(t *testing.T) {
 		// inserted as those versions wrote it. It goes on one of the automation's steps,
 		// because the step statistics report only those.
 		var caID string
-		require.NoError(t, db.QueryRowContext(ctx, `SELECT id FROM contact_automations WHERE automation_id = $1 AND contact_email = $2`,
+		require.NoError(t, db.QueryRowContext(ctx, `SELECT id FROM contact_automations WHERE automation_id = $1 AND contact_id = (SELECT id FROM contacts WHERE email = $2)`,
 			automationID, member).Scan(&caID))
 		_, err := db.ExecContext(ctx, `INSERT INTO automation_node_executions
 			(id, contact_automation_id, automation_id, node_id, node_type, action, entered_at, completed_at, output)

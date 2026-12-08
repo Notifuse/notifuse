@@ -202,13 +202,13 @@ func TestContactDeleteErasure(t *testing.T) {
 		automation, err := factory.CreateAutomation(workspace.ID)
 		require.NoError(t, err)
 		journeyID := uuid.New().String()
-		_, err = db.ExecContext(ctx, `INSERT INTO contact_automations (id, automation_id, contact_email, status, context) VALUES ($1, $2, $3, 'completed', $4::jsonb)`,
+		_, err = db.ExecContext(ctx, `INSERT INTO contact_automations (id, automation_id, contact_id, status, context) VALUES ($1, $2, test_contact_id($3), 'completed', $4::jsonb)`,
 			journeyID, automation.ID, email, fmt.Sprintf(`{"trigger_event":{"email":%q}}`, email))
 		require.NoError(t, err)
 		_, err = db.ExecContext(ctx, `INSERT INTO automation_node_executions (id, contact_automation_id, automation_id, node_id, node_type, action, output) VALUES ($1, $2, $3, 'n1', 'email', 'completed', $4::jsonb)`,
 			uuid.New().String(), journeyID, automation.ID, fmt.Sprintf(`{"to":%q}`, email))
 		require.NoError(t, err)
-		_, err = db.ExecContext(ctx, `INSERT INTO automation_trigger_log (id, automation_id, contact_email) VALUES ($1, $2, $3)`,
+		_, err = db.ExecContext(ctx, `INSERT INTO automation_trigger_log (id, automation_id, contact_id) VALUES ($1, $2, test_contact_id($3))`,
 			uuid.New().String(), automation.ID, email)
 		require.NoError(t, err)
 

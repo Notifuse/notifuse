@@ -748,7 +748,7 @@ func testTimelineIntegration(t *testing.T, client *testutil.APIClient, workspace
 		err = db.QueryRow(`
 			SELECT COUNT(*)
 			FROM contact_timeline
-			WHERE email = $1
+			WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)
 			AND entity_type = 'custom_event'
 			AND kind = $2
 		`, strings.ToLower(email), expectedKind).Scan(&count)
@@ -760,7 +760,7 @@ func testTimelineIntegration(t *testing.T, client *testutil.APIClient, workspace
 		err = db.QueryRow(`
 			SELECT entity_type, kind, operation
 			FROM contact_timeline
-			WHERE email = $1
+			WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)
 			AND entity_type = 'custom_event'
 			AND kind = $2
 			ORDER BY created_at DESC
@@ -815,7 +815,7 @@ func testTimelineIntegration(t *testing.T, client *testutil.APIClient, workspace
 		err = db.QueryRow(`
 			SELECT COUNT(*)
 			FROM contact_timeline
-			WHERE email = $1
+			WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)
 			AND entity_type = 'custom_event'
 			AND kind = $2
 		`, strings.ToLower(email), expectedKind).Scan(&count)
@@ -827,7 +827,7 @@ func testTimelineIntegration(t *testing.T, client *testutil.APIClient, workspace
 		err = db.QueryRow(`
 			SELECT EXISTS(
 				SELECT 1 FROM contact_timeline
-				WHERE email = $1
+				WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)
 				AND entity_type = 'custom_event'
 				AND kind = $2
 				AND operation = 'update'
@@ -1003,7 +1003,7 @@ func testPartialUpsert(t *testing.T, client *testutil.APIClient, workspaceID str
 		err = db.QueryRow(`
 			SELECT changes->'properties'
 			FROM contact_timeline
-			WHERE email = $1 AND entity_type = 'custom_event' AND entity_id = $2 AND operation = 'update'
+			WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND entity_type = 'custom_event' AND entity_id = $2 AND operation = 'update'
 			ORDER BY created_at DESC
 			LIMIT 1
 		`, strings.ToLower(email), externalID).Scan(&propertyDiff)
@@ -1104,8 +1104,8 @@ func testPartialUpsert(t *testing.T, client *testutil.APIClient, workspaceID str
 		require.Equal(t, http.StatusOK, seed.StatusCode)
 
 		_, err = db.Exec(`
-			INSERT INTO custom_events (event_name, external_id, email, properties, occurred_at, source)
-			VALUES ($1, $2, $3, $4, $5, 'web_analytics')
+			INSERT INTO custom_events (event_name, external_id, contact_id, properties, occurred_at, source)
+			VALUES ($1, $2, test_contact_id($3), $4, $5, 'web_analytics')
 		`, eventName, externalID, email, `{"page":"/pricing"}`, time.Now().Add(-3*time.Hour))
 		require.NoError(t, err)
 

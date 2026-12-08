@@ -439,7 +439,7 @@ func TestRemovedContactListMembership(t *testing.T) {
 		membershipRows := func() int {
 			var n int
 			require.NoError(t, db.QueryRowContext(context.Background(),
-				`SELECT COUNT(*) FROM contact_timeline WHERE email = $1 AND entity_type = 'contact_list'`,
+				`SELECT COUNT(*) FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND entity_type = 'contact_list'`,
 				again).Scan(&n))
 			return n
 		}
@@ -705,7 +705,7 @@ func b24TimelineInserts(t *testing.T, db *sql.DB, email, kind, listID string) in
 	var n int
 	require.NoError(t, db.QueryRowContext(context.Background(),
 		`SELECT COUNT(*) FROM contact_timeline
-		 WHERE email = $1 AND kind = $2 AND entity_id = $3 AND operation = 'insert'`,
+		 WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = $2 AND entity_id = $3 AND operation = 'insert'`,
 		email, kind, listID).Scan(&n))
 	return n
 }

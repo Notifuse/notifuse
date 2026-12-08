@@ -119,7 +119,7 @@ func TestWebAnalyticsNavigationTimeline(t *testing.T) {
 		t.Helper()
 		var n int
 		require.NoError(t, wsDB.QueryRow(
-			`SELECT count(*) FROM contact_timeline WHERE email = $1 AND kind = $2`, email, kind).Scan(&n))
+			`SELECT count(*) FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = $2`, email, kind).Scan(&n))
 		return n
 	}
 
@@ -141,7 +141,7 @@ func TestWebAnalyticsNavigationTimeline(t *testing.T) {
 		var createdAt time.Time
 		require.NoError(t, wsDB.QueryRow(`
 			SELECT changes->'path'->>'new', created_at
-			FROM contact_timeline WHERE email = $1 AND kind = 'web.pageview'
+			FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = 'web.pageview'
 			ORDER BY created_at ASC LIMIT 1`, email).Scan(&path, &createdAt))
 		assert.Equal(t, "/pricing", path)
 		assert.WithinDuration(t, now.Add(-8*time.Minute), createdAt, time.Second)
@@ -153,7 +153,7 @@ func TestWebAnalyticsNavigationTimeline(t *testing.T) {
 		require.NoError(t, wsDB.QueryRow(`
 			SELECT (changes->'max_scroll'->>'new')::int, (changes->'duration_ms'->>'new')::int
 			FROM contact_timeline
-			WHERE email = $1 AND kind = 'web.pageview' AND changes->'path'->>'new' = '/pricing'`,
+			WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = 'web.pageview' AND changes->'path'->>'new' = '/pricing'`,
 			email).Scan(&scroll, &duration))
 		assert.Equal(t, 88, scroll)
 		assert.Equal(t, 60000, duration)
@@ -170,7 +170,7 @@ func TestWebAnalyticsNavigationTimeline(t *testing.T) {
 		var pageviews int
 		require.NoError(t, wsDB.QueryRow(`
 			SELECT id::text, (changes->'pageview_count'->>'new')::int
-			FROM contact_timeline WHERE email = $1 AND kind = 'web.session'`, email).Scan(&id, &pageviews))
+			FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = 'web.session'`, email).Scan(&id, &pageviews))
 		assert.Equal(t, 1, pageviews, "the visit is visible while it is still going")
 
 		// Two more beats, each re-sending the whole cumulative session.
@@ -188,7 +188,7 @@ func TestWebAnalyticsNavigationTimeline(t *testing.T) {
 		var afterPageviews, afterDuration int
 		require.NoError(t, wsDB.QueryRow(`
 			SELECT id::text, (changes->'pageview_count'->>'new')::int, (changes->'duration_ms'->>'new')::int
-			FROM contact_timeline WHERE email = $1 AND kind = 'web.session'`, email).
+			FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = 'web.session'`, email).
 			Scan(&afterID, &afterPageviews, &afterDuration))
 		assert.Equal(t, id, afterID, "three beats must update one row, not append three")
 		assert.Equal(t, 3, afterPageviews)
@@ -204,7 +204,7 @@ func TestWebAnalyticsNavigationTimeline(t *testing.T) {
 		var exitPath string
 		require.NoError(t, wsDB.QueryRow(`
 			SELECT changes->'path'->>'new' FROM contact_timeline
-			WHERE email = $1 AND kind = 'web.pageview' AND (changes->'is_exit'->>'new')::boolean`,
+			WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = 'web.pageview' AND (changes->'is_exit'->>'new')::boolean`,
 			email).Scan(&exitPath))
 		assert.Equal(t, "/signup", exitPath)
 	})
@@ -225,7 +225,7 @@ func TestWebAnalyticsNavigationTimeline(t *testing.T) {
 
 		rows, err := wsDB.Query(`
 			SELECT changes->'path'->>'new', changes->'entry_type'->>'new'
-			FROM contact_timeline WHERE email = $1 AND kind = 'web.pageview'`, email)
+			FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = 'web.pageview'`, email)
 		require.NoError(t, err)
 		defer rows.Close()
 		got := map[string]string{}
@@ -259,7 +259,7 @@ func TestWebAnalyticsNavigationTimeline(t *testing.T) {
 
 		var ids []string
 		rows, err := wsDB.Query(
-			`SELECT id::text FROM contact_timeline WHERE email = $1 AND kind = 'web.pageview' ORDER BY created_at`, email)
+			`SELECT id::text FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = 'web.pageview' ORDER BY created_at`, email)
 		require.NoError(t, err)
 		for rows.Next() {
 			var id string
@@ -277,7 +277,7 @@ func TestWebAnalyticsNavigationTimeline(t *testing.T) {
 		assert.Equal(t, 1, countRows(t, email, "web.session"))
 		var afterIDs []string
 		rows, err = wsDB.Query(
-			`SELECT id::text FROM contact_timeline WHERE email = $1 AND kind = 'web.pageview' ORDER BY created_at`, email)
+			`SELECT id::text FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = 'web.pageview' ORDER BY created_at`, email)
 		require.NoError(t, err)
 		for rows.Next() {
 			var id string
@@ -486,7 +486,7 @@ func TestWebAnalyticsNavigationTimeline(t *testing.T) {
 		var duration, scroll int
 		require.NoError(t, wsDB.QueryRow(`
 			SELECT (changes->'duration_ms'->>'new')::int, (changes->'max_scroll'->>'new')::int
-			FROM contact_timeline WHERE email = $1 AND kind = 'web.pageview'`,
+			FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = 'web.pageview'`,
 			email).Scan(&duration, &scroll))
 		assert.Equal(t, 240000, duration, "and the value it is re-evaluated against is the current one")
 		assert.Equal(t, 90, scroll)
@@ -601,7 +601,7 @@ func TestWebAnalyticsNavigationTimeline(t *testing.T) {
 		var exitPath string
 		require.NoError(t, wsDB.QueryRow(`
 			SELECT (changes->'pageview_count'->>'new')::int, changes->'exit_path'->>'new'
-			FROM contact_timeline WHERE email = $1 AND kind = 'web.session'`, email).Scan(&pageviews, &exitPath))
+			FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = 'web.session'`, email).Scan(&pageviews, &exitPath))
 		assert.Equal(t, 2, pageviews, "the summary must not freeze at the last identified beat")
 		assert.Equal(t, "/logout", exitPath)
 	})
@@ -721,7 +721,7 @@ func TestWebAnalyticsNavigationNeedsNoSetting(t *testing.T) {
 		t.Helper()
 		var n int
 		require.NoError(t, wsDB.QueryRow(
-			`SELECT count(*) FROM contact_timeline WHERE email = $1 AND kind IN ('web.pageview', 'web.session')`,
+			`SELECT count(*) FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind IN ('web.pageview', 'web.session')`,
 			email).Scan(&n))
 		return n
 	}

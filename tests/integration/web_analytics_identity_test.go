@@ -244,7 +244,7 @@ func TestWebAnalyticsIdentityCreatesUnknownContact(t *testing.T) {
 		// through the ordinary path and is visible in the drawer like any other.
 		var timelineRows int
 		require.NoError(t, wsDB.QueryRow(
-			`SELECT count(*) FROM contact_timeline WHERE email = $1 AND kind = 'contact.created'`,
+			`SELECT count(*) FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = 'contact.created'`,
 			"stranger@example.com").Scan(&timelineRows))
 		assert.Equal(t, 1, timelineRows)
 
@@ -257,7 +257,7 @@ func TestWebAnalyticsIdentityCreatesUnknownContact(t *testing.T) {
 		assert.Equal(t, 1, contacts, "repeat beats must not re-create the contact")
 		var updatedRows int
 		require.NoError(t, wsDB.QueryRow(
-			`SELECT count(*) FROM contact_timeline WHERE email = $1 AND kind = 'contact.updated'`,
+			`SELECT count(*) FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = 'contact.updated'`,
 			"stranger@example.com").Scan(&updatedRows))
 		assert.Equal(t, 0, updatedRows, "a beat must never look like a profile edit")
 	})

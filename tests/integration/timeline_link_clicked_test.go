@@ -112,7 +112,8 @@ func TestTimelineLinkClicked(t *testing.T) {
 	linkEntries := func(t *testing.T, messageID string) []linkClickEntry {
 		t.Helper()
 		rows, err := workspaceDB.QueryContext(ctx, `
-			SELECT email, changes->'clicked_url'->>'new', changes->'broadcast_id'->>'new',
+			SELECT (SELECT c.email FROM contacts c WHERE c.id = contact_timeline.contact_id),
+			       changes->'clicked_url'->>'new', changes->'broadcast_id'->>'new',
 			       changes->'template_id'->>'new', changes->'automation_id'->>'new'
 			FROM contact_timeline
 			WHERE entity_id = $1 AND kind = 'email.link_clicked'
@@ -190,7 +191,7 @@ func TestTimelineLinkClicked(t *testing.T) {
 			},
 		}})
 		require.NoError(t, err)
-		rows, err := workspaceDB.QueryContext(ctx, segmentSQL, args...)
+		rows, err := workspaceDB.QueryContext(ctx, testutil.EmailsOfContacts(segmentSQL), args...)
 		require.NoError(t, err)
 		defer rows.Close()
 		found := false

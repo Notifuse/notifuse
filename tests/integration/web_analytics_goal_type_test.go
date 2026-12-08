@@ -105,7 +105,7 @@ func TestBridgedGoalIsSegmentable(t *testing.T) {
 
 		var eventGoalType *string
 		require.NoError(t, wsDB.QueryRow(
-			`SELECT goal_type FROM custom_events WHERE email = 'buyer@example.com' AND event_name = 'purchase'`,
+			`SELECT goal_type FROM custom_events WHERE contact_id = (SELECT id FROM contacts WHERE email = 'buyer@example.com') AND event_name = 'purchase'`,
 		).Scan(&eventGoalType))
 		require.NotNil(t, eventGoalType, "a NULL here is invisible to every goal segment condition")
 		assert.Equal(t, "purchase", *eventGoalType)
@@ -116,7 +116,7 @@ func TestBridgedGoalIsSegmentable(t *testing.T) {
 		var matches int
 		require.NoError(t, wsDB.QueryRow(`
 			SELECT count(*) FROM custom_events ce
-			WHERE ce.email = 'buyer@example.com' AND ce.goal_type IS NOT NULL`).Scan(&matches))
+			WHERE ce.contact_id = (SELECT id FROM contacts WHERE email = 'buyer@example.com') AND ce.goal_type IS NOT NULL`).Scan(&matches))
 		assert.Positive(t, matches, "this is the assertion that was impossible before S2")
 	})
 
@@ -124,7 +124,7 @@ func TestBridgedGoalIsSegmentable(t *testing.T) {
 		var matches int
 		require.NoError(t, wsDB.QueryRow(`
 			SELECT count(*) FROM custom_events ce
-			WHERE ce.email = 'buyer@example.com' AND ce.goal_type = $1`, "purchase").Scan(&matches))
+			WHERE ce.contact_id = (SELECT id FROM contacts WHERE email = 'buyer@example.com') AND ce.goal_type = $1`, "purchase").Scan(&matches))
 		assert.Positive(t, matches)
 	})
 
@@ -155,7 +155,7 @@ func TestBridgedGoalIsSegmentable(t *testing.T) {
 
 		var eventGoalType *string
 		require.NoError(t, wsDB.QueryRow(
-			`SELECT goal_type FROM custom_events WHERE email = 'buyer@example.com' AND event_name = 'untyped'`,
+			`SELECT goal_type FROM custom_events WHERE contact_id = (SELECT id FROM contacts WHERE email = 'buyer@example.com') AND event_name = 'untyped'`,
 		).Scan(&eventGoalType))
 		require.NotNil(t, eventGoalType, "NULL would make the conversion unsegmentable")
 		assert.Equal(t, domain.GoalTypeOther, *eventGoalType)

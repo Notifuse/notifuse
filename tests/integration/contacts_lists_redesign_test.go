@@ -266,8 +266,8 @@ func TestContactsListsRedesign(t *testing.T) {
 		require.NoError(t, err)
 		defer func() { _, _ = conn.ExecContext(ctx, `RESET TIME ZONE`) }()
 		entityID := uuid.NewString()
-		_, err = conn.ExecContext(ctx, `INSERT INTO contact_timeline (email, operation, entity_type, kind, entity_id, created_at)
-			VALUES ('ann@example.com', 'insert', 'custom_event', 'custom_event.tz_probe', $1, '2026-01-15 09:00:00')`, entityID)
+		_, err = conn.ExecContext(ctx, `INSERT INTO contact_timeline (contact_id, operation, entity_type, kind, entity_id, created_at)
+			VALUES (test_contact_id('ann@example.com'), 'insert', 'custom_event', 'custom_event.tz_probe', $1, '2026-01-15 09:00:00')`, entityID)
 		require.NoError(t, err)
 
 		var body struct {

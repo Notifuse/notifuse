@@ -51,8 +51,8 @@ func TestTimelineDimensionFilterExecutes(t *testing.T) {
 	// trigger writes in production.
 	seed := func(email string, changesJSON string) {
 		_, err := workspaceDB.ExecContext(ctx,
-			`INSERT INTO contact_timeline (email, operation, entity_type, kind, changes, created_at)
-			 VALUES ($1, 'insert', 'custom_event', 'custom_event.purchase', $2::jsonb, NOW())`,
+			`INSERT INTO contact_timeline (contact_id, operation, entity_type, kind, changes, created_at)
+			 VALUES (test_contact_id($1), 'insert', 'custom_event', 'custom_event.purchase', $2::jsonb, NOW())`,
 			email, changesJSON)
 		require.NoError(t, err)
 	}
@@ -79,7 +79,7 @@ func TestTimelineDimensionFilterExecutes(t *testing.T) {
 		sql, args, err := qb.BuildSQL(tree)
 		require.NoError(t, err)
 
-		rows, err := workspaceDB.QueryContext(ctx, sql, args...)
+		rows, err := workspaceDB.QueryContext(ctx, testutil.EmailsOfContacts(sql), args...)
 		require.NoError(t, err, "generated timeline-filter SQL must execute: %s", sql)
 		defer rows.Close()
 

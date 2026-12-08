@@ -140,7 +140,7 @@ func TestListPendingWebhookOnResubscribe(t *testing.T) {
 		t.Helper()
 		var n int
 		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT COUNT(*) FROM contact_timeline WHERE email = $1 AND entity_id = $2 AND kind = 'list.pending'`,
+			`SELECT COUNT(*) FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND entity_id = $2 AND kind = 'list.pending'`,
 			email, listID).Scan(&n))
 		return n
 	}

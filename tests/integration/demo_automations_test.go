@@ -90,8 +90,8 @@ func TestDemoAutomationsSeedRealHistory(t *testing.T) {
 	// sunset flow has anyone to enroll.
 	_, err = wsDB.ExecContext(ctx, `
 		UPDATE custom_events SET occurred_at = NOW() - INTERVAL '200 days'
-		WHERE event_name = 'purchase' AND email IN (
-			SELECT email FROM custom_events WHERE event_name = 'purchase' ORDER BY email LIMIT $1
+		WHERE event_name = 'purchase' AND contact_id IN (
+			SELECT contact_id FROM custom_events WHERE event_name = 'purchase' ORDER BY contact_id LIMIT $1
 		)`, population/6)
 	require.NoError(t, err)
 

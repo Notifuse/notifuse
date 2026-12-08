@@ -492,7 +492,7 @@ func TestNotificationCenterLinksBrowserE2E(t *testing.T) {
 		assert.True(t, lastMessage(t, privateUser).unsubscribed, "message_history.unsubscribed_at remains intact after undo")
 		var resubTimelineCount int
 		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT COUNT(*) FROM contact_timeline WHERE email = $1 AND entity_id = $2 AND kind = 'list.resubscribed'`,
+			`SELECT COUNT(*) FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND entity_id = $2 AND kind = 'list.resubscribed'`,
 			privateUser, privateList.ID).Scan(&resubTimelineCount))
 		assert.Equal(t, 1, resubTimelineCount, "contact_timeline records list.resubscribed")
 

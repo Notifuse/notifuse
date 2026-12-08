@@ -104,8 +104,35 @@ func (tdf *TestDataFactory) CreateWorkspace(opts ...WorkspaceOption) (*domain.Wo
 		return nil, fmt.Errorf("failed to create workspace via repository: %w", err)
 	}
 
+	workspaceDB, err := tdf.workspaceRepo.GetConnection(context.Background(), workspace.ID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get workspace database: %w", err)
+	}
+	if _, err := workspaceDB.ExecContext(context.Background(), testContactIDFunction); err != nil {
+		return nil, fmt.Errorf("failed to install test_contact_id: %w", err)
+	}
+
 	return workspace, nil
 }
+
+// testContactIDFunction installs test_contact_id(email) in a test workspace: the id of the
+// contact that holds the email, created first when nobody does. Fixtures written in SQL use
+// it for the rows that belong to a contact (timeline, events, journeys), which carry the
+// contact's id and cannot be written for nobody.
+const testContactIDFunction = `
+CREATE OR REPLACE FUNCTION test_contact_id(p_email text) RETURNS uuid AS $$
+DECLARE
+	v_id uuid;
+BEGIN
+	SELECT id INTO v_id FROM contacts WHERE email = lower(p_email);
+	IF v_id IS NULL THEN
+		INSERT INTO contacts (email) VALUES (lower(p_email))
+		ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
+		RETURNING id INTO v_id;
+	END IF;
+	RETURN v_id;
+END;
+$$ LANGUAGE plpgsql`
 
 // CreateContact creates a test contact using the contact repository
 func (tdf *TestDataFactory) CreateContact(workspaceID string, opts ...ContactOption) (*domain.Contact, error) {
@@ -399,8 +426,8 @@ func (tdf *TestDataFactory) CreateContactTimelineEvent(workspaceID, email, kind 
 	// Insert timeline event directly into workspace database
 	// The table has: email, operation, entity_type, kind, changes, entity_id, created_at
 	query := `
-		INSERT INTO contact_timeline (email, operation, entity_type, kind, changes, entity_id, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		INSERT INTO contact_timeline (contact_id, operation, entity_type, kind, changes, entity_id, created_at)
+		VALUES (test_contact_id($1), $2, $3, $4, $5, $6, $7)
 	`
 
 	_, err = workspaceDB.ExecContext(context.Background(), query, email, "insert", entityType, kind, metadataJSON, entityID, time.Now().UTC())
@@ -439,8 +466,8 @@ func (tdf *TestDataFactory) CreateContactTimelineEventAt(workspaceID, email, kin
 
 	// Insert timeline event directly into workspace database
 	query := `
-		INSERT INTO contact_timeline (email, operation, entity_type, kind, changes, entity_id, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		INSERT INTO contact_timeline (contact_id, operation, entity_type, kind, changes, entity_id, created_at)
+		VALUES (test_contact_id($1), $2, $3, $4, $5, $6, $7)
 	`
 
 	_, err = workspaceDB.ExecContext(context.Background(), query, email, "insert", entityType, kind, metadataJSON, entityID, createdAt)
@@ -473,8 +500,8 @@ func (tdf *TestDataFactory) CreateCustomEvent(workspaceID, email, eventName stri
 	// with kind = 'custom_event.<event_name>' and entity_type = 'custom_event'
 	// Schema: event_name, external_id (PK), email, properties, occurred_at, source
 	query := `
-		INSERT INTO custom_events (event_name, external_id, email, properties, occurred_at, source)
-		VALUES ($1, $2, $3, $4, $5, 'test')
+		INSERT INTO custom_events (event_name, external_id, contact_id, properties, occurred_at, source)
+		VALUES ($1, $2, test_contact_id($3), $4, $5, 'test')
 	`
 
 	externalID := fmt.Sprintf("test_%s", uuid.New().String()[:8])
@@ -499,6 +526,13 @@ type TimelineEventResult struct {
 	CreatedAt  time.Time
 }
 
+// EmailsOfContacts wraps a query that selects contact ids, as the segment query builder
+// compiles them, into one that gives the email each of those contacts holds. The wrapped
+// query keeps its placeholders, so it runs with the same arguments.
+func EmailsOfContacts(contactIDsQuery string) string {
+	return "SELECT email FROM contacts WHERE id IN (" + contactIDsQuery + ")"
+}
+
 // GetContactTimelineEvents retrieves timeline events for a contact filtered by kind
 func (tdf *TestDataFactory) GetContactTimelineEvents(workspaceID, email, kind string) ([]TimelineEventResult, error) {
 	workspaceDB, err := tdf.workspaceRepo.GetConnection(context.Background(), workspaceID)
@@ -507,9 +541,9 @@ func (tdf *TestDataFactory) GetContactTimelineEvents(workspaceID, email, kind st
 	}
 
 	query := `
-		SELECT id, email, operation, entity_type, kind, entity_id, changes, created_at
+		SELECT id, (SELECT c.email FROM contacts c WHERE c.id = contact_timeline.contact_id), operation, entity_type, kind, entity_id, changes, created_at
 		FROM contact_timeline
-		WHERE email = $1 AND kind = $2
+		WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = $2
 		ORDER BY created_at DESC
 	`
 
@@ -2574,10 +2608,10 @@ func (tdf *TestDataFactory) GetContactAutomation(workspaceID, automationID, emai
 	var lastError, exitReason sql.NullString
 
 	err = workspaceDB.QueryRowContext(context.Background(), `
-		SELECT id, automation_id, contact_email, current_node_id, status,
+		SELECT id, automation_id, COALESCE((SELECT c.email FROM contacts c WHERE c.id = contact_automations.contact_id), ''), current_node_id, status,
 		       entered_at, scheduled_at, context, retry_count, last_error, last_retry_at, max_retries, exit_reason
 		FROM contact_automations
-		WHERE automation_id = $1 AND contact_email = $2
+		WHERE automation_id = $1 AND contact_id = (SELECT id FROM contacts WHERE email = $2)
 		ORDER BY entered_at DESC
 		LIMIT 1
 	`, automationID, email).Scan(
@@ -2615,7 +2649,7 @@ func (tdf *TestDataFactory) GetAllContactAutomations(workspaceID, automationID s
 	}
 
 	rows, err := workspaceDB.QueryContext(context.Background(), `
-		SELECT id, automation_id, contact_email, current_node_id, status,
+		SELECT id, automation_id, COALESCE((SELECT c.email FROM contacts c WHERE c.id = contact_automations.contact_id), ''), current_node_id, status,
 		       entered_at, scheduled_at, context, retry_count, last_error, last_retry_at, max_retries
 		FROM contact_automations
 		WHERE automation_id = $1
@@ -2764,7 +2798,7 @@ func (tdf *TestDataFactory) GetTriggerLogEntry(workspaceID, automationID, email 
 
 	var exists bool
 	err = workspaceDB.QueryRowContext(context.Background(), `
-		SELECT EXISTS(SELECT 1 FROM automation_trigger_log WHERE automation_id = $1 AND contact_email = $2)
+		SELECT EXISTS(SELECT 1 FROM automation_trigger_log WHERE automation_id = $1 AND contact_id = (SELECT id FROM contacts WHERE email = $2))
 	`, automationID, email).Scan(&exists)
 	if err != nil {
 		return false, fmt.Errorf("failed to check trigger log: %w", err)

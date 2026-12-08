@@ -106,10 +106,10 @@ func TestWebAnalyticsBridgeExactlyOnce(t *testing.T) {
 	counts := func(t *testing.T, email, eventName string) (events, timeline, queue int) {
 		t.Helper()
 		require.NoError(t, wsDB.QueryRow(
-			`SELECT count(*) FROM custom_events WHERE email = $1 AND event_name = $2`,
+			`SELECT count(*) FROM custom_events WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND event_name = $2`,
 			email, eventName).Scan(&events))
 		require.NoError(t, wsDB.QueryRow(
-			`SELECT count(*) FROM contact_timeline WHERE email = $1 AND kind = $2`,
+			`SELECT count(*) FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = $2`,
 			email, "custom_event."+eventName).Scan(&timeline))
 		require.NoError(t, wsDB.QueryRow(
 			`SELECT count(*) FROM contact_segment_queue WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email).Scan(&queue))
@@ -144,7 +144,7 @@ func TestWebAnalyticsBridgeExactlyOnce(t *testing.T) {
 		var value *float64
 		var source string
 		require.NoError(t, wsDB.QueryRow(
-			`SELECT goal_value, source FROM custom_events WHERE email = $1 AND event_name = 'purchase'`,
+			`SELECT goal_value, source FROM custom_events WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND event_name = 'purchase'`,
 			"buyer@example.com").Scan(&value, &source))
 		require.NotNil(t, value)
 		assert.InDelta(t, 49.9, *value, 0.01)
@@ -231,8 +231,8 @@ func TestWebAnalyticsBridgeExactlyOnce(t *testing.T) {
 		// zero-check precisely so it cannot contaminate it.
 		const controlExternalID = "api-purchase-control"
 		_, err := wsDB.Exec(`
-			INSERT INTO custom_events (event_name, external_id, email, occurred_at, source, goal_value)
-			VALUES ($1, $2, $3, $4, 'api', 49.9)`,
+			INSERT INTO custom_events (event_name, external_id, contact_id, occurred_at, source, goal_value)
+			VALUES ($1, $2, test_contact_id($3), $4, 'api', 49.9)`,
 			"purchase", controlExternalID, "buyer@example.com", now)
 		require.NoError(t, err)
 

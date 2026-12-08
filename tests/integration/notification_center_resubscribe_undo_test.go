@@ -260,7 +260,7 @@ func TestNotificationCenterResubscribeUndo(t *testing.T) {
 		// Verify contact_timeline recorded the exact ordered sequence:
 		// list.subscribed -> list.unsubscribed -> list.resubscribed.
 		rows, err := db.QueryContext(ctx,
-			`SELECT kind, changes FROM contact_timeline WHERE email = $1 AND entity_id = $2 ORDER BY created_at ASC, id ASC`,
+			`SELECT kind, changes FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND entity_id = $2 ORDER BY created_at ASC, id ASC`,
 			email, privateList.ID)
 		require.NoError(t, err)
 		defer func() { _ = rows.Close() }()

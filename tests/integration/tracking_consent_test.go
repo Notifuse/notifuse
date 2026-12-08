@@ -130,7 +130,7 @@ func TestTrackingConsent_ContactAPI(t *testing.T) {
 
 		var consentEntries int
 		require.NoError(t, db.QueryRowContext(ctx,
-			`SELECT COUNT(*) FROM contact_timeline WHERE email = $1 AND kind = 'contact.updated' AND changes ? 'tracking_opens_consent'`,
+			`SELECT COUNT(*) FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = 'contact.updated' AND changes ? 'tracking_opens_consent'`,
 			denier).Scan(&consentEntries))
 		assert.Zero(t, consentEntries, "the first write was the insert; the repeat changed nothing")
 	})
@@ -167,7 +167,7 @@ func TestTrackingConsent_ContactAPI(t *testing.T) {
 
 		var changes []byte
 		require.NoError(t, db.QueryRowContext(ctx,
-			`SELECT changes FROM contact_timeline WHERE email = $1 AND kind = 'contact.updated' AND changes ? 'tracking_clicks_consent'
+			`SELECT changes FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = 'contact.updated' AND changes ? 'tracking_clicks_consent'
 			 ORDER BY created_at DESC LIMIT 1`, unknown).Scan(&changes))
 		var parsed map[string]map[string]interface{}
 		require.NoError(t, json.Unmarshal(changes, &parsed))
@@ -262,7 +262,7 @@ func TestTrackingConsent_ContactAPI(t *testing.T) {
 		t.Helper()
 		var n int
 		require.NoError(t, db.QueryRowContext(ctx,
-			`SELECT COUNT(*) FROM contact_timeline WHERE email = $1 AND kind = 'contact.updated'
+			`SELECT COUNT(*) FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = 'contact.updated'
 			   AND changes ?| array['tracking_opens_consent', 'tracking_clicks_consent', 'tracking_consent_source', 'tracking_consent_updated_at']`,
 			email).Scan(&n))
 		return n
