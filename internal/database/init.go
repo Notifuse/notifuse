@@ -701,6 +701,9 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 		// contact identity part of the v46 migration.
 		schema.AutomationEnrollContactFunctionV46(),
 	}
+	// Timeline and webhooks of the links of contacts to companies, and webhooks of companies
+	// (shared with the companies part of the v46 migration).
+	triggerQueries = append(triggerQueries, schema.ContactCompanyTriggerStatements()...)
 
 	return []workspaceSchemaGroup{
 		{failure: "failed to create workspace table", statements: queries},

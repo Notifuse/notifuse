@@ -142,6 +142,11 @@ func (r *ContactTimelineRepository) List(ctx context.Context, workspaceID string
 				SELECT json_build_object('id', a.id, 'name', a.name, 'status', a.status)
 				FROM automations a WHERE a.id = ct.entity_id
 			)
+			-- A company being deleted is invisible: its entries keep the name in changes.
+			WHEN ct.entity_type = 'contact_company' THEN (
+				SELECT json_build_object('id', co.id, 'name', co.name)
+				FROM companies co WHERE co.id = ct.entity_id AND co.deleting_at IS NULL
+			)
 				ELSE NULL
 			END as entity_data
 		FROM contact_timeline ct

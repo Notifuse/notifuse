@@ -198,6 +198,16 @@ var WebhookEventTypes = []string{
 	"template.created",
 	"template.updated",
 	"template.deleted",
+	// Company events: a company created, its fields changed, a company deleted (once,
+	// when its deletion starts)
+	"company.created",
+	"company.updated",
+	"company.deleted",
+	// Links of contacts to companies: a link written, its role or primary flag changed,
+	// a link removed
+	"company.linked",
+	"company.link_updated",
+	"company.unlinked",
 }
 
 // WebhookSubscriptionRepository defines the interface for webhook subscription data access

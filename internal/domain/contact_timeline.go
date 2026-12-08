@@ -44,6 +44,9 @@ const (
 	TimelineEntityAutomation   = "automation"
 	TimelineEntityWebSession   = "web_session"
 	TimelineEntityWebPage      = "web_page"
+	// TimelineEntityContactCompany is a link of the contact to a company: its entity_id is
+	// the company's id.
+	TimelineEntityContactCompany = "contact_company"
 )
 
 // TimelineEntityTypes lists every entity type timeline.list can filter on.
@@ -58,6 +61,7 @@ var TimelineEntityTypes = []string{
 	TimelineEntityAutomation,
 	TimelineEntityWebSession,
 	TimelineEntityWebPage,
+	TimelineEntityContactCompany,
 }
 
 // TimelineEntityTypeFilter restricts the entries a timeline query returns: Only keeps

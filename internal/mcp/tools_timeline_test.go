@@ -52,7 +52,7 @@ func TestGetContactTimeline_Definition(t *testing.T) {
 	items := tool.InputSchema["properties"].(map[string]any)["entity_types"].(map[string]any)["items"].(map[string]any)
 	assert.Equal(t, []string{
 		"contact", "contact_list", "contact_segment", "message_history", "custom_event",
-		"inbound_webhook_event", "automation", "web_session", "web_page",
+		"inbound_webhook_event", "automation", "web_session", "web_page", "contact_company",
 	}, items["enum"])
 }
 

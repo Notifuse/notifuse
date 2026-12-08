@@ -15,9 +15,11 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain"
 )
 
-// The companies part runs the DDL a new workspace runs.
+// The companies part runs the DDL a new workspace runs: the tables, then the triggers of the
+// links and the companies.
 func TestCompaniesWorkspaceV46Statements(t *testing.T) {
-	assert.Equal(t, schema.CompaniesTableDefinitions(), companiesWorkspaceV46Statements())
+	want := append(schema.CompaniesTableDefinitions(), schema.ContactCompanyTriggerStatements()...)
+	assert.Equal(t, want, companiesWorkspaceV46Statements())
 }
 
 func TestApplyCompaniesWorkspaceV46(t *testing.T) {
