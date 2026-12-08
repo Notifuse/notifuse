@@ -88,7 +88,8 @@ func TestApplyMessageStatusToContactListsFunctionV46_GoesToTheHolderOfTheAddress
 
 	assert.Contains(t, sql, "p_email VARCHAR, p_list_id VARCHAR, p_complained_at TIMESTAMPTZ, p_bounced_at TIMESTAMPTZ",
 		"the signature of 45 is kept, so the function is replaced in place")
-	assert.Contains(t, sql, "SELECT c.id INTO v_contact_id FROM contacts c WHERE c.email = p_email;")
+	assert.Contains(t, sql, "SELECT c.id INTO v_contact_id FROM contacts c WHERE c.email = p_email FOR KEY SHARE;",
+		"the holder is locked, so a change of address or a deletion cannot cross the write")
 	assert.Contains(t, sql, "IF v_contact_id IS NULL THEN\n\t\t\t\tRETURN;")
 	assert.Equal(t, 2, strings.Count(sql, "WHERE contact_id = v_contact_id"))
 	assert.Equal(t, 2, strings.Count(sql, "WHERE EXISTS (SELECT 1 FROM contacts c WHERE c.id = v_contact_id AND c.email = p_email)"),

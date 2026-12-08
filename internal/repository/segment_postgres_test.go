@@ -580,7 +580,7 @@ func TestSegmentRepository_AddContactToSegment(t *testing.T) {
 	t.Run("successful addition", func(t *testing.T) {
 		sqlMock.ExpectExec(regexp.QuoteMeta(`
 		INSERT INTO contact_segments (contact_id, segment_id, version, matched_at, computed_at)
-		SELECT c.id, $2, $3, $4, $5 FROM contacts c WHERE c.id = $1::uuid
+		SELECT c.id, $2, $3, $4, $5 FROM contacts c WHERE c.id = $1::uuid FOR KEY SHARE
 		ON CONFLICT (contact_id, segment_id)
 		DO UPDATE SET version = GREATEST(contact_segments.version, EXCLUDED.version), computed_at = $5
 	`)).WithArgs(

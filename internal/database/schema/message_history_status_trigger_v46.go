@@ -15,8 +15,8 @@ const HistoryRedactionOn = `current_setting('` + HistoryRedactionGUC + `', true)
 // describes, for the contact that holds the message's address when the complaint or the
 // bounce is recorded: a bounce is about the address, and the provider reports nothing else.
 // A contact who has since moved to another address is not touched, and when nobody holds the
-// address nothing is written. The row is written only while that contact still holds the
-// address, which the insert checks again.
+// address nothing is written. The contact row is locked FOR KEY SHARE until the end of the
+// transaction, so a change of address or a deletion of that contact cannot cross the write.
 func ApplyMessageStatusToContactListsFunctionV46() string {
 	return `CREATE OR REPLACE FUNCTION apply_message_status_to_contact_lists(
 			p_email VARCHAR, p_list_id VARCHAR, p_complained_at TIMESTAMPTZ, p_bounced_at TIMESTAMPTZ)
@@ -28,8 +28,10 @@ func ApplyMessageStatusToContactListsFunctionV46() string {
 				RETURN;
 			END IF;
 
-			-- The contact holding the message's address now. No one holds it: nothing to set
-			SELECT c.id INTO v_contact_id FROM contacts c WHERE c.email = p_email;
+			-- The contact holding the message's address now. No one holds it: nothing to set.
+			-- The row is locked FOR KEY SHARE: a change of address or a deletion running beside
+			-- is waited for, and then the contact no longer holds the address
+			SELECT c.id INTO v_contact_id FROM contacts c WHERE c.email = p_email FOR KEY SHARE;
 			IF v_contact_id IS NULL THEN
 				RETURN;
 			END IF;

@@ -331,8 +331,9 @@ func (r *segmentRepository) DeleteSegment(ctx context.Context, workspaceID strin
 // version would otherwise rewrite, at the old version, a row the rebuild had already written at
 // the new one, and the rebuild's RemoveOldMemberships would then delete a contact that matches.
 //
-// The row is written from the contact itself: a contact deleted since the caller read it gets no
-// membership, where a foreign key violation would fail the whole batch.
+// The row is written from the contact itself, locked FOR KEY SHARE: a contact deleted since the
+// caller read it gets no membership, and a deletion running beside is waited for, so no
+// membership is written behind it (contact_segments has no foreign key to contacts).
 func (r *segmentRepository) AddContactToSegment(ctx context.Context, workspaceID string, contactID string, segmentID string, version int64) error {
 	// Get the workspace database connection
 	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
@@ -342,7 +343,7 @@ func (r *segmentRepository) AddContactToSegment(ctx context.Context, workspaceID
 
 	query := `
 		INSERT INTO contact_segments (contact_id, segment_id, version, matched_at, computed_at)
-		SELECT c.id, $2, $3, $4, $5 FROM contacts c WHERE c.id = $1::uuid
+		SELECT c.id, $2, $3, $4, $5 FROM contacts c WHERE c.id = $1::uuid FOR KEY SHARE
 		ON CONFLICT (contact_id, segment_id)
 		DO UPDATE SET version = GREATEST(contact_segments.version, EXCLUDED.version), computed_at = $5
 	`

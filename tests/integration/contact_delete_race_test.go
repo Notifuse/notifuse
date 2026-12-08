@@ -306,3 +306,48 @@ func TestListSubscribeDuringDeleteLeavesNoMembership(t *testing.T) {
 		"no membership survives the deletion")
 	assert.Zero(t, f.count(t, `SELECT COUNT(*) FROM contacts WHERE id = $1::uuid OR email = $2`, id, email))
 }
+
+// A segment match written while its contact is being deleted must wait for the deletion and
+// then find nobody: a membership written beside the deletion would survive it, count in the
+// segment, and announce the erased contact to webhook subscribers.
+//
+// The deletion is stopped inside the statement that deletes the contact row.
+func TestSegmentMatchDuringDeleteLeavesNoMembership(t *testing.T) {
+	testutil.SkipIfShort(t)
+	testutil.SetupTestEnvironment()
+	defer testutil.CleanupTestEnvironment()
+
+	suite := testutil.NewIntegrationTestSuite(t, func(cfg *config.Config) testutil.AppInterface { return app.NewApp(cfg) })
+	defer func() { suite.Cleanup() }()
+	f := newDeletionFixture(t, suite)
+	segments := repository.NewSegmentRepository(suite.ServerManager.GetApp().GetWorkspaceRepository())
+	f.exec(t, `UPDATE webhook_subscriptions SET settings = '{"event_types": ["contact.deleted", "segment.left", "segment.joined"]}'::jsonb
+		WHERE id = 'sub-erasure'`)
+
+	id, _ := f.newContact(t, "leaving")
+
+	row := holdRows(t, f.ctx, f.db, "contacts", "DELETE", uuidIs("OLD.id", id))
+	deleted := f.deleteBeside(t, map[string]interface{}{"contact_id": id})
+	row.waitHeld("the deletion should stop while it deletes the contact row")
+
+	matched := make(chan error, 1)
+	go func() { matched <- segments.AddContactToSegment(f.ctx, f.workspaceID, id, "seg-erasure", 1) }()
+
+	require.Eventually(t, func() bool { return f.waitingOn("INSERT INTO contact_segments") == 1 },
+		30*time.Second, 20*time.Millisecond, "the segment match should wait for the deletion")
+	select {
+	case err := <-matched:
+		t.Fatalf("the segment match finished while the deletion held the contact: %v", err)
+	default:
+	}
+
+	row.open()
+	got := <-deleted
+	require.Equal(t, http.StatusOK, got.status, got.body)
+	assert.NoError(t, <-matched, "the match skips a contact that is gone")
+
+	assert.Zero(t, f.count(t, `SELECT COUNT(*) FROM contact_segments WHERE contact_id = $1::uuid`, id),
+		"no membership survives the deletion")
+	assert.Zero(t, f.count(t, `SELECT COUNT(*) FROM webhook_deliveries WHERE event_type = 'segment.joined'`),
+		"nobody is told the erased contact joined the segment")
+}

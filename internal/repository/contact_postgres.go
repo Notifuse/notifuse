@@ -1257,7 +1257,8 @@ func scanContactIDs(rows *sql.Rows, err error) ([]string, error) {
 // contact that holds each given email when it runs, except rows already in a
 // terminal status ('complained' or 'bounced'). A provider reports an address:
 // when nobody holds it any more, nothing is written, and a contact that left it
-// for another address keeps its statuses. A row whose contact was removed from the list takes the bounce
+// for another address keeps its statuses. The holders are locked FOR KEY SHARE,
+// so a change of address running beside is waited for, and then skipped. A row whose contact was removed from the list takes the bounce
 // too and stays removed: a removal doesn't end a bounce, and the automation
 // email gate reads a removed row's status. The track_contact_list_changes
 // trigger emits list.bounced for a row still on the list; a removed row's
@@ -1273,12 +1274,14 @@ func (r *contactRepository) MarkEmailsAsBounced(ctx context.Context, workspaceID
 	}
 
 	const query = `
+WITH holders AS (
+	SELECT c.id FROM contacts c WHERE c.email = ANY($1) ORDER BY c.id FOR KEY SHARE
+)
 UPDATE contact_lists AS cl
    SET status = 'bounced',
        updated_at = $2
-  FROM contacts c
- WHERE c.email = ANY($1)
-   AND cl.contact_id = c.id
+  FROM holders c
+ WHERE cl.contact_id = c.id
    AND cl.status NOT IN ('complained', 'bounced')`
 
 	if _, err := workspaceDB.ExecContext(ctx, query, pq.Array(emails), at); err != nil {
@@ -1311,13 +1314,19 @@ func (r *contactRepository) MarkEmailsAsBouncedUnchangedSince(ctx context.Contex
 	}
 
 	const query = `
+WITH holders AS (
+	SELECT c.id, r.since
+	  FROM unnest($1::text[], $2::timestamptz[]) AS r(email, since)
+	  JOIN contacts c ON c.email = r.email
+	 ORDER BY c.id
+	   FOR KEY SHARE OF c
+)
 UPDATE contact_lists AS cl
    SET status = 'bounced',
        updated_at = $3
-  FROM unnest($1::text[], $2::timestamptz[]) AS r(email, since)
-  JOIN contacts c ON c.email = r.email
+  FROM holders c
  WHERE cl.contact_id = c.id
-   AND cl.updated_at <= r.since
+   AND cl.updated_at <= c.since
    AND cl.status NOT IN ('complained', 'bounced')`
 
 	if _, err := workspaceDB.ExecContext(ctx, query, pq.Array(emails), pq.Array(times), at); err != nil {
@@ -1350,11 +1359,17 @@ func (r *contactRepository) MarkEmailsAsBouncedAt(ctx context.Context, workspace
 	}
 
 	const query = `
+WITH holders AS (
+	SELECT c.id, r.at
+	  FROM unnest($1::text[], $2::timestamptz[]) AS r(email, at)
+	  JOIN contacts c ON c.email = r.email
+	 ORDER BY c.id
+	   FOR KEY SHARE OF c
+)
 UPDATE contact_lists AS cl
    SET status = 'bounced',
-       updated_at = r.at
-  FROM unnest($1::text[], $2::timestamptz[]) AS r(email, at)
-  JOIN contacts c ON c.email = r.email
+       updated_at = c.at
+  FROM holders c
  WHERE cl.contact_id = c.id
    AND cl.status NOT IN ('complained', 'bounced')`
 

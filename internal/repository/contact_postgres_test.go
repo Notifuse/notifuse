@@ -2831,7 +2831,7 @@ func TestMarkEmailsAsBounced_FlipsActiveLists(t *testing.T) {
 	emails := []string{"a@example.com", "b@example.com"}
 
 	// Every row of the two emails flips to bounced, except a complained or bounced one
-	mock.ExpectExec(`^UPDATE contact_lists AS cl SET status = 'bounced', updated_at = \$2 FROM contacts c WHERE c\.email = ANY\(\$1\) AND cl\.contact_id = c\.id AND cl\.status NOT IN \('complained', 'bounced'\)$`).
+	mock.ExpectExec(`^WITH holders AS \( SELECT c\.id FROM contacts c WHERE c\.email = ANY\(\$1\) ORDER BY c\.id FOR KEY SHARE \) UPDATE contact_lists AS cl SET status = 'bounced', updated_at = \$2 FROM holders c WHERE cl\.contact_id = c\.id AND cl\.status NOT IN \('complained', 'bounced'\)$`).
 		WithArgs(sqlmock.AnyArg(), at).
 		WillReturnResult(sqlmock.NewResult(0, 4))
 

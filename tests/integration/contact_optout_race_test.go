@@ -12,6 +12,7 @@ import (
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/app"
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/repository"
 	"github.com/Notifuse/notifuse/tests/testutil"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -297,4 +298,80 @@ func TestOptOutRestoreDuringEmailChangeKeepsSuppression(t *testing.T) {
 		assert.Equal(t, "unsubscribed", f.listStatus(t, newcomer))
 		assert.Zero(t, f.hashes(t, old))
 	})
+}
+
+// A hard bounce or a complaint recorded while its contact moves away from the reported
+// address must not follow the contact to its new address: the writer waits for the change
+// of address, then finds nobody at the reported address and writes nothing.
+//
+// The change of address is stopped inside the timeline entry it writes, after the trigger
+// that keeps the opt-outs of the address left has locked the contact's list rows.
+func TestBounceDuringEmailChangeKeepsContactActiveAtNewAddress(t *testing.T) {
+	testutil.SkipIfShort(t)
+	testutil.SetupTestEnvironment()
+	defer testutil.CleanupTestEnvironment()
+
+	suite := testutil.NewIntegrationTestSuite(t, func(cfg *config.Config) testutil.AppInterface { return app.NewApp(cfg) })
+	defer func() { suite.Cleanup() }()
+	f := newDeletionFixture(t, suite)
+	contacts := repository.NewContactRepository(suite.ServerManager.GetApp().GetWorkspaceRepository())
+
+	writers := []struct {
+		name  string
+		write func(email string) error
+	}{
+		{"bounce", func(email string) error {
+			return contacts.MarkEmailsAsBounced(f.ctx, f.workspaceID, []string{email}, time.Now().UTC())
+		}},
+		{"bounce at its own time", func(email string) error {
+			return contacts.MarkEmailsAsBouncedAt(f.ctx, f.workspaceID, map[string]time.Time{email: time.Now().UTC()})
+		}},
+		{"bounce of rows unchanged since", func(email string) error {
+			return contacts.MarkEmailsAsBouncedUnchangedSince(f.ctx, f.workspaceID,
+				map[string]time.Time{email: time.Now().UTC().Add(time.Hour)}, time.Now().UTC())
+		}},
+		{"complaint on a message", func(email string) error {
+			_, err := f.db.ExecContext(f.ctx, `SELECT apply_message_status_to_contact_lists($1, $2, NOW(), NULL)`, email, f.listID)
+			return err
+		}},
+		{"bounce on a message", func(email string) error {
+			_, err := f.db.ExecContext(f.ctx, `SELECT apply_message_status_to_contact_lists($1, $2, NULL, NOW())`, email, f.listID)
+			return err
+		}},
+	}
+
+	for _, writer := range writers {
+		t.Run(writer.name, func(t *testing.T) {
+			id, before := f.newContact(t, "moving")
+			f.subscribe(t, id, "active")
+			after := "new-" + before
+
+			change := holdRows(t, f.ctx, f.db, "contact_timeline", "INSERT",
+				uuidIs("NEW.contact_id", id)+" AND "+textIs("NEW.kind", "contact.updated"))
+			moved := make(chan int, 1)
+			go func() {
+				status, _ := f.rename(t, id, after)
+				moved <- status
+			}()
+			change.waitHeld("the change of address should stop inside its timeline entry")
+
+			written := make(chan error, 1)
+			go func() { written <- writer.write(before) }()
+			require.Eventually(t, func() bool {
+				var n int
+				_ = f.db.QueryRowContext(f.ctx, `SELECT count(*) FROM pg_stat_activity
+					WHERE datname = current_database() AND wait_event_type = 'Lock'
+					  AND (query LIKE '%contact_lists%' OR query LIKE '%apply_message_status%') AND pid <> pg_backend_pid()`).Scan(&n)
+				return n == 1
+			}, 30*time.Second, 20*time.Millisecond, "the writer should wait for the change of address")
+
+			change.open()
+			require.Equal(t, http.StatusOK, <-moved)
+			require.NoError(t, <-written)
+
+			assert.Equal(t, id, f.contactAt(t, after))
+			assert.Equal(t, "active", f.listStatus(t, id), "the contact keeps its status at its new address")
+			assert.Empty(t, f.contactAt(t, before), "nobody holds the reported address")
+		})
+	}
 }
