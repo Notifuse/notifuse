@@ -255,6 +255,18 @@ func writeServiceError(w http.ResponseWriter, err error, fallback string) bool {
 		WriteJSONError(w, domain.ErrContactEmailRequired.Error(), http.StatusBadRequest)
 		return true
 	}
+	// Company errors. The message is the sentinel's own text, never the wrapped error's,
+	// which can name internal ids.
+	if errors.Is(err, domain.ErrCompanyNotFound) {
+		WriteJSONError(w, "Company not found", http.StatusNotFound)
+		return true
+	}
+	for _, c := range companyServiceErrors {
+		if errors.Is(err, c.err) {
+			WriteJSONError(w, c.err.Error(), c.status)
+			return true
+		}
+	}
 	var listNotFound *domain.ErrListNotFound
 	if errors.As(err, &listNotFound) {
 		WriteJSONError(w, listNotFound.Error(), http.StatusNotFound)
@@ -358,4 +370,25 @@ func sessionCheckStatus(err error) int {
 		return http.StatusUnauthorized
 	}
 	return http.StatusInternalServerError
+}
+
+// companyServiceErrors maps the company and link errors a service returns to a status:
+// 400 for a request that cannot succeed as written, 404 for a link that does not exist,
+// 409 for a write that met a concurrent one and can be retried.
+var companyServiceErrors = []struct {
+	err    error
+	status int
+}{
+	{domain.ErrContactNotLinked, http.StatusNotFound},
+	{domain.ErrCompanyNameRequired, http.StatusBadRequest},
+	{domain.ErrFreeMailCompanyDomain, http.StatusBadRequest},
+	{domain.ErrPrimaryDomainNotOwned, http.StatusBadRequest},
+	{domain.ErrInvalidCompanyCursor, http.StatusBadRequest},
+	{domain.ErrDuplicateCompany, http.StatusBadRequest},
+	{domain.ErrMultiplePrimaryCompanies, http.StatusBadRequest},
+	{domain.ErrTooManyCompanies, http.StatusBadRequest},
+	{domain.ErrCompanyIdentityConflict, http.StatusConflict},
+	{domain.ErrCompanyConflict, http.StatusConflict},
+	{domain.ErrCompanyAliasConflict, http.StatusConflict},
+	{domain.ErrContactLinkRetryable, http.StatusConflict},
 }

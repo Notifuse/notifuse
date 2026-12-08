@@ -1055,6 +1055,10 @@ func (a *App) InitServices() error {
 		a.logger,
 	)
 	a.contactService.SetErasureRepository(a.contactErasureRepo)
+	a.contactService.SetCompanyRepositories(
+		repository.NewCompanyRepository(a.workspaceRepo),
+		repository.NewContactCompanyRepository(a.workspaceRepo),
+	)
 
 	// Data retention: the policies, their daily run (from the Lot 0 worker) and the
 	// erasure of the history of the contacts it deletes. Only the saves ask the licence (G7).

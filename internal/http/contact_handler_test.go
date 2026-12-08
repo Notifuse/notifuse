@@ -702,7 +702,7 @@ func TestContactHandler_HandleImport(t *testing.T) {
 			},
 			setupMock: func(m *mocks.MockContactService) {
 				m.EXPECT().
-					BatchImportContacts(gomock.Any(), "workspace123", gomock.Any(), gomock.Any()).
+					BatchImportContacts(gomock.Any(), "workspace123", gomock.Any(), gomock.Any(), gomock.Any()).
 					Return(&domain.BatchImportContactsResponse{
 						Operations: []*domain.UpsertContactOperation{
 							{
@@ -731,7 +731,7 @@ func TestContactHandler_HandleImport(t *testing.T) {
 			},
 			setupMock: func(m *mocks.MockContactService) {
 				m.EXPECT().
-					BatchImportContacts(gomock.Any(), "workspace123", gomock.Any(), gomock.Any()).
+					BatchImportContacts(gomock.Any(), "workspace123", gomock.Any(), gomock.Any(), gomock.Any()).
 					Return(&domain.BatchImportContactsResponse{
 						Error: "service error",
 					})
@@ -1078,7 +1078,7 @@ func TestContactHandler_PermissionDenied(t *testing.T) {
 			name: "Import",
 			setupMock: func(m *mocks.MockContactService) {
 				permErr := denial(domain.PermissionResourceContacts, domain.PermissionTypeWrite)
-				m.EXPECT().BatchImportContacts(gomock.Any(), "workspace123", gomock.Any(), gomock.Any()).
+				m.EXPECT().BatchImportContacts(gomock.Any(), "workspace123", gomock.Any(), gomock.Any(), gomock.Any()).
 					Return(&domain.BatchImportContactsResponse{Error: permErr.Error(), Err: permErr})
 			},
 			serve: func(h *ContactHandler, w http.ResponseWriter) {
@@ -1099,7 +1099,7 @@ func TestContactHandler_PermissionDenied(t *testing.T) {
 			name: "ImportToLists",
 			setupMock: func(m *mocks.MockContactService) {
 				permErr := denial(domain.PermissionResourceLists, domain.PermissionTypeWrite)
-				m.EXPECT().BatchImportContacts(gomock.Any(), "workspace123", gomock.Any(), []string{"list123"}).
+				m.EXPECT().BatchImportContacts(gomock.Any(), "workspace123", gomock.Any(), []string{"list123"}, domain.ContactImportOptions{}).
 					Return(&domain.BatchImportContactsResponse{Error: permErr.Error(), Err: permErr})
 			},
 			serve: func(h *ContactHandler, w http.ResponseWriter) {
@@ -1448,7 +1448,7 @@ func TestContactHandler_AuthenticationFailureStatus(t *testing.T) {
 			name: "contacts.import",
 			body: `{"workspace_id":"workspace123","contacts":[{"email":"contact1@example.com"}]}`,
 			setupMock: func(m *mocks.MockContactService, authErr error) {
-				m.EXPECT().BatchImportContacts(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).
+				m.EXPECT().BatchImportContacts(gomock.Any(), workspaceID, gomock.Any(), gomock.Any(), gomock.Any()).
 					Return(&domain.BatchImportContactsResponse{
 						Error: fmt.Sprintf("failed to authenticate user: %v", authErr),
 						Err:   authErr,

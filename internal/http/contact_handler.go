@@ -285,7 +285,9 @@ func (h *ContactHandler) handleImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result := h.service.BatchImportContacts(r.Context(), workspaceID, contacts, req.SubscribeToLists)
+	result := h.service.BatchImportContacts(r.Context(), workspaceID, contacts, req.SubscribeToLists, domain.ContactImportOptions{
+		LinkCompaniesByEmailDomain: req.LinkCompaniesByEmailDomain,
+	})
 	if result.Error != "" {
 		h.logger.WithField("error", result.Error).Error("Failed to import contacts")
 		// The import reports its refusal through the response rather than an error
