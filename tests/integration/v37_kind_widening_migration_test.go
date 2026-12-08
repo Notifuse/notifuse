@@ -40,11 +40,8 @@ func TestV37KindWideningMigration(t *testing.T) {
 	factory := suite.DataFactory
 	ctx := context.Background()
 
-	workspace, err := factory.CreateWorkspace()
-	require.NoError(t, err)
-
-	workspaceDB, err := factory.GetWorkspaceDB(workspace.ID)
-	require.NoError(t, err)
+	workspace, workspaceDB := newV45Workspace(t, suite)
+	var err error
 
 	email := "v37@example.com"
 	_, err = factory.CreateContact(workspace.ID, testutil.WithContactEmail(email))
@@ -237,11 +234,8 @@ func TestV37KindWideningWithDependentTriggers(t *testing.T) {
 	factory := suite.DataFactory
 	ctx := context.Background()
 
-	workspace, err := factory.CreateWorkspace()
-	require.NoError(t, err)
-
-	workspaceDB, err := factory.GetWorkspaceDB(workspace.ID)
-	require.NoError(t, err)
+	workspace, workspaceDB := newV45Workspace(t, suite)
+	var err error
 
 	email := "v37triggers@example.com"
 	// Created before the automation trigger exists: contact.created would otherwise try to

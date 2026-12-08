@@ -2,8 +2,11 @@ package migrations
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/Notifuse/notifuse/internal/domain"
@@ -83,7 +86,11 @@ func precheckContactIdentityV46(ctx context.Context, systemDB DBQuerier, workspa
 	if err != nil {
 		return nil, err
 	}
-	inFlight, err := v46BroadcastsInFlight(ctx, workspaceDB, shape, workspace.ID, started)
+	finished, err := v46BroadcastsFinishedBefore44(ctx, systemDB, workspace.ID)
+	if err != nil {
+		return nil, err
+	}
+	inFlight, err := v46BroadcastsInFlight(ctx, workspaceDB, shape, workspace.ID, started, finished)
 	if err != nil {
 		return nil, err
 	}
@@ -189,6 +196,42 @@ func v46BroadcastsWithAStartedTask(ctx context.Context, systemDB DBQuerier, work
 	return ids, nil
 }
 
+// v46BroadcastsFinishedBefore44 returns, for a database below 44.0, the broadcasts whose send
+// task completed with no phase (v44FinishedSendsSQL). Before 44.0 a scheduled A/B broadcast
+// sent every variation to its whole audience, completed its task and stayed scheduled: 44.0
+// marks those processed, in the same upgrade and before the conversion runs. They are sent,
+// not sending, and nothing an operator could do with the previous version would finish them.
+func v46BroadcastsFinishedBefore44(ctx context.Context, systemDB DBQuerier, workspaceID string) ([]string, error) {
+	var version sql.NullString
+	err := systemDB.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = 'db_version'`).Scan(&version)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("failed to read the version of the database: %w", err)
+	}
+	if number, err := strconv.ParseFloat(strings.TrimSpace(version.String), 64); err != nil || number >= 44 {
+		// At 44.0 or above the repair already ran. A version that cannot be read excuses
+		// nothing: every broadcast is checked.
+		return nil, nil
+	}
+
+	rows, err := systemDB.QueryContext(ctx, `SELECT broadcast_id FROM (`+v44FinishedSendsSQL+`) finished WHERE workspace_id = $1 ORDER BY broadcast_id`, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the sends finished before 44.0 of workspace %s: %w", workspaceID, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("failed to read a send finished before 44.0 of workspace %s: %w", workspaceID, err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to read the sends finished before 44.0 of workspace %s: %w", workspaceID, err)
+	}
+	return ids, nil
+}
+
 // The statuses of a broadcast that is sending, and those of one that will not send again.
 // 'sending' and 'sent' are the names 'processing' and 'processed' had before 21.0.
 const (
@@ -202,7 +245,9 @@ const (
 //   - 'queue': emails of it are still in the queue to be sent or retried, whatever its
 //     status (a processed broadcast still drains its queue);
 //   - 'started': it is not finished and its sending started (started_at, an email queued or
-//     sent, or its task, whose broadcasts are given as $1).
+//     sent, or its task, whose broadcasts are given as $1). The scheduled broadcasts given as
+//     $2 are left out: 44.0 marks them processed before the conversion runs
+//     (v46BroadcastsFinishedBefore44).
 func v46BroadcastsInFlightSQL(shape v46ContactIdentityShape) string {
 	unfinished, queued := "FALSE", "FALSE"
 	if shape.emailQueue {
@@ -224,6 +269,7 @@ func v46BroadcastsInFlightSQL(shape v46ContactIdentityShape) string {
 			       CASE WHEN b.status IN (` + v46BroadcastSendingStatuses + `) THEN 'sending'
 			            WHEN ` + unfinished + ` THEN 'queue'
 			            WHEN b.status NOT IN (` + v46BroadcastTerminalStatuses + `)
+			                 AND NOT (b.status = 'scheduled' AND b.id = ANY($2::text[]))
 			                 AND (` + startedAt + ` OR ` + queued + ` OR ` + sent + ` OR b.id = ANY($1::text[])) THEN 'started'
 			       END AS why
 			FROM broadcasts b
@@ -233,13 +279,15 @@ func v46BroadcastsInFlightSQL(shape v46ContactIdentityShape) string {
 }
 
 // v46BroadcastsInFlight reports the broadcasts that are sending. startedTasks are the
-// broadcasts whose task, in the system database, shows a started send; the replay inside the
-// workspace transaction has no access to it and passes none.
-func v46BroadcastsInFlight(ctx context.Context, db DBQuerier, shape v46ContactIdentityShape, workspaceID string, startedTasks []string) ([]string, error) {
+// broadcasts whose task, in the system database, shows a started send, and finishedBefore44
+// those 44.0 is about to mark processed; the replay inside the workspace transaction has no
+// access to the system database and passes neither, 44.0 having run by then.
+func v46BroadcastsInFlight(ctx context.Context, db DBQuerier, shape v46ContactIdentityShape, workspaceID string, startedTasks, finishedBefore44 []string) ([]string, error) {
 	if !shape.broadcasts {
 		return nil, nil
 	}
-	rows, err := db.QueryContext(ctx, v46BroadcastsInFlightSQL(shape), pq.Array(startedTasks))
+	// Empty arrays, never NULL: "id = ANY(NULL)" is unknown, and would hide a broadcast.
+	rows, err := db.QueryContext(ctx, v46BroadcastsInFlightSQL(shape), pq.Array(v46NonNil(startedTasks)), pq.Array(v46NonNil(finishedBefore44)))
 	if err != nil {
 		return nil, fmt.Errorf("failed to look for broadcasts that are sending: %w", err)
 	}
@@ -269,6 +317,13 @@ func v46BroadcastsInFlight(ctx context.Context, db DBQuerier, shape v46ContactId
 		return nil, fmt.Errorf("failed to read the broadcasts that are sending: %w", err)
 	}
 	return reasons, nil
+}
+
+func v46NonNil(values []string) []string {
+	if values == nil {
+		return []string{}
+	}
+	return values
 }
 
 // v46SegmentsThatDoNotCompile reports the segments whose conditions the query builder of this

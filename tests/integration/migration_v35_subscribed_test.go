@@ -33,12 +33,8 @@ func TestV35MigrationSubscribedRepair(t *testing.T) {
 
 	user, err := factory.CreateUser()
 	require.NoError(t, err)
-	workspace, err := factory.CreateWorkspace()
-	require.NoError(t, err)
+	workspace, db := newV45Workspace(t, suite)
 	require.NoError(t, factory.AddUserToWorkspace(user.ID, workspace.ID, "owner"))
-
-	db, err := factory.GetWorkspaceDB(workspace.ID)
-	require.NoError(t, err)
 
 	// --- Seed the corruption exactly as the bug produced it ---
 

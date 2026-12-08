@@ -58,10 +58,8 @@ func TestV43TrackingConsentMigration(t *testing.T) {
 	factory := suite.DataFactory
 	bg := context.Background()
 
-	workspace, err := factory.CreateWorkspace()
-	require.NoError(t, err)
-	db, err := factory.GetWorkspaceDB(workspace.ID)
-	require.NoError(t, err)
+	workspace, db := newV45Workspace(t, suite)
+	var err error
 
 	tag := uuid.New().String()[:8]
 	email := fmt.Sprintf("v43-%s@example.com", tag)

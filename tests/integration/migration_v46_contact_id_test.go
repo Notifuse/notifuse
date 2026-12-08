@@ -58,6 +58,30 @@ func applyV45Schema(t *testing.T, db *sql.DB) {
 	require.True(t, keyedByEmail, "the fixture must build a workspace keyed by email")
 }
 
+// The rows of a workspace of 45 are written in SQL: the test factory writes through the
+// repositories of this version, which read and write the schema of 46.
+
+func insertV45Contact(t *testing.T, db *sql.DB, email string) {
+	t.Helper()
+	_, err := db.Exec(`INSERT INTO contacts (email) VALUES ($1)`, email)
+	require.NoError(t, err)
+}
+
+// insertV45TimelineEvent writes a timeline entry of a message, as the factory's
+// CreateContactTimelineEvent does on the current schema.
+func insertV45TimelineEvent(t *testing.T, db *sql.DB, email, kind string, changes string) {
+	t.Helper()
+	_, err := db.Exec(`
+		INSERT INTO contact_timeline (email, operation, entity_type, kind, changes, created_at)
+		VALUES ($1, 'insert', 'message_history', $2, $3::jsonb, NOW())`, email, kind, changes)
+	require.NoError(t, err)
+}
+
+func countV45TimelineEvents(t *testing.T, db *sql.DB, email, kind string) int {
+	t.Helper()
+	return queryInt(t, db, `SELECT count(*) FROM contact_timeline WHERE email = $1 AND kind = $2`, email, kind)
+}
+
 // seedWithoutTriggers runs statements with every trigger and foreign key check off: the way
 // to write rows the application of 45 could no longer write, but that older versions left.
 func seedWithoutTriggers(t *testing.T, db *sql.DB, statements ...string) {

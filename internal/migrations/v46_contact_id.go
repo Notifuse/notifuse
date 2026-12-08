@@ -527,13 +527,14 @@ func (c *v46ContactIdentity) run() error {
 // checkAgain replays, under the locks, the checks that depend on rows an instance of the
 // previous version could still write. The task check is not replayed: the workspace
 // migration has no connection to the system database, and a send that started since the
-// precheck shows in the broadcast's status, its queue or its history.
+// precheck shows in the broadcast's status, its queue or its history. The scheduled A/B
+// broadcasts sent before 44.0, which the precheck let through, are processed by now.
 func (c *v46ContactIdentity) checkAgain(shape v46ContactIdentityShape) error {
 	reasons, err := v46DuplicateExternalIDs(c.ctx, c.db, shape, c.workspaceID)
 	if err != nil {
 		return err
 	}
-	inFlight, err := v46BroadcastsInFlight(c.ctx, c.db, shape, c.workspaceID, nil)
+	inFlight, err := v46BroadcastsInFlight(c.ctx, c.db, shape, c.workspaceID, nil, nil)
 	if err != nil {
 		return err
 	}

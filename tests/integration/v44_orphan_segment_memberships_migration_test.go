@@ -30,10 +30,8 @@ func TestV44OrphanSegmentMembershipsMigration(t *testing.T) {
 	factory := suite.DataFactory
 	ctx := context.Background()
 
-	workspace, err := factory.CreateWorkspace()
-	require.NoError(t, err)
-	db, err := factory.GetWorkspaceDB(workspace.ID)
-	require.NoError(t, err)
+	workspace, db := newV45Workspace(t, suite)
+	var err error
 
 	const kept = "v44-kept@example.test"
 	const gone = "v44-gone@example.test"

@@ -147,10 +147,7 @@ func TestV44BroadcastStartedAtBackfill(t *testing.T) {
 	factory := suite.DataFactory
 	ctx := context.Background()
 
-	workspace, err := factory.CreateWorkspace()
-	require.NoError(t, err)
-	db, err := factory.GetWorkspaceDB(workspace.ID)
-	require.NoError(t, err)
+	workspace, db := newV45Workspace(t, suite)
 	template, err := factory.CreateTemplate(workspace.ID)
 	require.NoError(t, err)
 
@@ -242,10 +239,7 @@ func TestBroadcastStartedAtSurvivesAnOlderCopy(t *testing.T) {
 	ctx := context.Background()
 	repo := suite.ServerManager.GetApp().GetBroadcastRepository()
 
-	workspace, err := factory.CreateWorkspace()
-	require.NoError(t, err)
-	db, err := factory.GetWorkspaceDB(workspace.ID)
-	require.NoError(t, err)
+	workspace, db := newV45Workspace(t, suite)
 	stamped := time.Now().UTC().Truncate(time.Microsecond)
 
 	for name, write := range map[string]func(b *domain.Broadcast) error{

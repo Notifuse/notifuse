@@ -34,10 +34,8 @@ func TestV39WebhookContactsFunctionBeforeV43(t *testing.T) {
 	factory := suite.DataFactory
 	bg := context.Background()
 
-	workspace, err := factory.CreateWorkspace()
-	require.NoError(t, err)
-	db, err := factory.GetWorkspaceDB(workspace.ID)
-	require.NoError(t, err)
+	workspace, db := newV45Workspace(t, suite)
+	var err error
 
 	email := fmt.Sprintf("v39-contacts-%s@example.com", uuid.New().String()[:8])
 	_, err = factory.CreateContact(workspace.ID, testutil.WithContactEmail(email))

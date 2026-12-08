@@ -13,7 +13,6 @@ import (
 	"github.com/Notifuse/notifuse/internal/app"
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/migrations"
-	"github.com/Notifuse/notifuse/internal/service"
 	"github.com/Notifuse/notifuse/tests/testutil"
 )
 
@@ -24,9 +23,10 @@ import (
 //
 //   - contact_timeline rows carrying a legacy kind (click_email / open_email /
 //     insert_message_history) are rewritten to the dotted kind; unrelated kinds are untouched.
-//   - a stored segment filtering on the legacy kind has BOTH its tree and its compiled
-//     generated_sql/generated_args rewritten (recomputation runs the compiled query, whose
-//     bound args embed the old literal, so the tree alone is not enough).
+//   - a stored segment filtering on the legacy kind has its tree rewritten. Its compiled
+//     query, whose bound args embed the old literal, is left to 46.0, which recompiles every
+//     segment once contacts have an id: the query builder of this version writes queries by
+//     contact id, which the workspace cannot run before.
 func TestV36DotNotationDataMigration(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -37,24 +37,15 @@ func TestV36DotNotationDataMigration(t *testing.T) {
 	})
 	defer suite.Cleanup()
 
-	factory := suite.DataFactory
-
-	workspace, err := factory.CreateWorkspace()
-	require.NoError(t, err)
-	workspaceID := workspace.ID
-
-	workspaceDB, err := factory.GetWorkspaceDB(workspaceID)
-	require.NoError(t, err)
+	workspace, workspaceDB := newV45Workspace(t, suite)
 
 	email := "v36-migrate@example.com"
-	_, err = factory.CreateContact(workspaceID, testutil.WithContactEmail(email))
-	require.NoError(t, err)
+	insertV45Contact(t, workspaceDB, email)
 
 	// Seed legacy timeline rows plus one dot-notation row (list.subscribed) that must NOT change.
-	require.NoError(t, factory.CreateContactTimelineEvent(workspaceID, email, "click_email", map[string]interface{}{"n": 1}))
-	require.NoError(t, factory.CreateContactTimelineEvent(workspaceID, email, "open_email", map[string]interface{}{"n": 1}))
-	require.NoError(t, factory.CreateContactTimelineEvent(workspaceID, email, "insert_message_history", map[string]interface{}{"n": 1}))
-	require.NoError(t, factory.CreateContactTimelineEvent(workspaceID, email, "list.subscribed", map[string]interface{}{"n": 1}))
+	for _, kind := range []string{"click_email", "open_email", "insert_message_history", "list.subscribed"} {
+		insertV45TimelineEvent(t, workspaceDB, email, kind, `{"n": 1}`)
+	}
 
 	// Seed a live segment that filters on the legacy click_email kind, compiling its stored
 	// query exactly as the service would have — so generated_args embeds "click_email".
@@ -95,22 +86,15 @@ func TestV36DotNotationDataMigration(t *testing.T) {
 			{"open_email", "email.opened"},
 			{"insert_message_history", "email.sent"},
 		} {
-			renamed, err := factory.GetContactTimelineEvents(workspaceID, email, tc.newKind)
-			require.NoError(t, err)
-			assert.Len(t, renamed, 1, "expected one %q row after migration", tc.newKind)
-
-			old, err := factory.GetContactTimelineEvents(workspaceID, email, tc.oldKind)
-			require.NoError(t, err)
-			assert.Empty(t, old, "no %q rows should remain", tc.oldKind)
+			assert.Equal(t, 1, countV45TimelineEvents(t, workspaceDB, email, tc.newKind), "expected one %q row after migration", tc.newKind)
+			assert.Zero(t, countV45TimelineEvents(t, workspaceDB, email, tc.oldKind), "no %q rows should remain", tc.oldKind)
 		}
 
 		// A non-message_history dot kind must be left untouched.
-		unchanged, err := factory.GetContactTimelineEvents(workspaceID, email, "list.subscribed")
-		require.NoError(t, err)
-		assert.Len(t, unchanged, 1, "list.subscribed must be untouched")
+		assert.Equal(t, 1, countV45TimelineEvents(t, workspaceDB, email, "list.subscribed"), "list.subscribed must be untouched")
 	})
 
-	t.Run("segment tree and compiled query are rewritten", func(t *testing.T) {
+	t.Run("segment tree is rewritten, its compiled query left to 46", func(t *testing.T) {
 		var treeJSON, argsJSON []byte
 		var genSQL sql.NullString
 		err := workspaceDB.QueryRowContext(context.Background(),
@@ -125,10 +109,7 @@ func TestV36DotNotationDataMigration(t *testing.T) {
 		assert.Equal(t, "email.clicked", tree.Branch.Leaves[0].Leaf.ContactTimeline.Kind,
 			"stored tree kind must be renamed")
 
-		// The compiled query's bound args are what recomputation runs, so the old literal must
-		// be gone from them and the new one present.
-		assert.Contains(t, string(argsJSON), "email.clicked", "generated_args must bind the new kind")
-		assert.NotContains(t, string(argsJSON), "click_email", "generated_args must not bind the old kind")
+		assert.Contains(t, string(argsJSON), "click_email", "v36 no longer recompiles: the stored query is as it was")
 	})
 
 	t.Run("automation trigger_config and node conditions are rewritten", func(t *testing.T) {
@@ -143,6 +124,23 @@ func TestV36DotNotationDataMigration(t *testing.T) {
 		assert.NotContains(t, string(triggerConfig), "click_email")
 		assert.Contains(t, string(nodes), "email.opened", "filter node condition must be renamed")
 		assert.NotContains(t, string(nodes), "open_email")
+	})
+
+	// The upgrade always goes on to 46.0, which compiles the renamed tree.
+	t.Run("46 recompiles the segment from the renamed tree", func(t *testing.T) {
+		require.NoError(t, runV46Workspace(t, workspaceDB, workspace))
+
+		var genSQL string
+		var argsJSON []byte
+		require.NoError(t, workspaceDB.QueryRowContext(context.Background(),
+			`SELECT generated_sql, generated_args FROM segments WHERE id = $1`, segmentID).Scan(&genSQL, &argsJSON))
+		// The compiled query's bound args are what recomputation runs, so the old literal must
+		// be gone from them and the new one present.
+		assert.Contains(t, string(argsJSON), "email.clicked", "generated_args must bind the new kind")
+		assert.NotContains(t, string(argsJSON), "click_email", "generated_args must not bind the old kind")
+		assert.Contains(t, genSQL, "SELECT id FROM contacts")
+		assert.Equal(t, []string{email}, queryStrings(t, workspaceDB,
+			`SELECT email FROM contacts WHERE id IN (`+genSQL+`)`, segmentArgs(t, string(argsJSON))...))
 	})
 }
 
@@ -174,12 +172,13 @@ func seedLegacyAutomation(t *testing.T, workspaceDB *sql.DB) string {
 }
 
 // seedLegacySegment inserts a segment whose stored tree and compiled generated_sql/args are
-// built exactly as the service would have before the rename, and returns its id.
+// as the service wrote them before the rename, and returns its id.
 func seedLegacySegment(t *testing.T, workspaceDB *sql.DB, tree *domain.TreeNode) string {
 	t.Helper()
 
-	sqlQuery, args, err := service.NewQueryBuilder().BuildSQL(tree)
-	require.NoError(t, err)
+	// The query the builder of 35 compiled from this tree: by email.
+	sqlQuery := `SELECT email FROM contacts WHERE (SELECT COUNT(*) FROM contact_timeline ct WHERE ct.email = contacts.email AND ct.kind = $1) >= $2`
+	args := []interface{}{"click_email", 1}
 
 	treeMap, err := tree.ToMapOfAny()
 	require.NoError(t, err)

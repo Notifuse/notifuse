@@ -44,11 +44,8 @@ func TestV39WebhookLifecycleMigration(t *testing.T) {
 	ctx := context.Background()
 	factory := suite.DataFactory
 
-	workspace, err := factory.CreateWorkspace()
-	require.NoError(t, err)
-
-	db, err := factory.GetWorkspaceDB(workspace.ID)
-	require.NoError(t, err)
+	workspace, db := newV45Workspace(t, suite)
+	var err error
 
 	// ---------------------------------------------------------------------
 	// Put the workspace back to its pre-v39 shape.
@@ -318,11 +315,7 @@ func TestV39WebhookTriggerFiltersAgainstRealPostgres(t *testing.T) {
 	ctx := context.Background()
 	factory := suite.DataFactory
 
-	workspace, err := factory.CreateWorkspace()
-	require.NoError(t, err)
-
-	db, err := factory.GetWorkspaceDB(workspace.ID)
-	require.NoError(t, err)
+	workspace, db := newV45Workspace(t, suite)
 
 	// Two lists and two segments, so "watching one" is distinguishable from
 	// "watching everything".

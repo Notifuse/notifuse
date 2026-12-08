@@ -26,13 +26,10 @@ func TestV44MessageHistoryIndexesMigration(t *testing.T) {
 
 	suite := testutil.NewIntegrationTestSuite(t, appFactory)
 	defer func() { suite.Cleanup() }()
-	factory := suite.DataFactory
 	ctx := context.Background()
 
-	workspace, err := factory.CreateWorkspace()
-	require.NoError(t, err)
-	workspaceDB, err := factory.GetWorkspaceDB(workspace.ID)
-	require.NoError(t, err)
+	workspace, workspaceDB := newV45Workspace(t, suite)
+	var err error
 
 	flags := map[string]string{
 		"idx_message_history_failed_recent":     "failed_at",

@@ -2,6 +2,7 @@ package migrations
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"regexp"
 	"strings"
@@ -198,7 +199,8 @@ func TestPrecheckContactIdentityV46_GivesEveryReason(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"external_id", "count", "total"}).AddRow("crm-1", 2, 1))
 	systemMock.ExpectQuery(`SELECT DISTINCT broadcast_id\s+FROM tasks`).WithArgs("ws1").
 		WillReturnRows(sqlmock.NewRows([]string{"broadcast_id"}).AddRow("b-task"))
-	mock.ExpectQuery(regexp.QuoteMeta(v46BroadcastsInFlightSQL(v46ShapeOf45))).WithArgs(`{"b-task"}`).
+	expectV46DatabaseVersion(systemMock, "45")
+	mock.ExpectQuery(regexp.QuoteMeta(v46BroadcastsInFlightSQL(v46ShapeOf45))).WithArgs(`{"b-task"}`, "{}").
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "status", "why"}).
 			AddRow("b-queue", "Drain", "processed", "queue").
 			AddRow("b-send", "Launch", "processing", "sending").
@@ -283,6 +285,8 @@ func TestV46BroadcastsInFlightSQL_ReadsOnlyWhatExists(t *testing.T) {
 	assert.NotContains(t, early, "started_at")
 	assert.NotContains(t, early, "message_history")
 	assert.Contains(t, early, `b.id = ANY($1::text[])`)
+	// A scheduled broadcast 44.0 is about to mark processed is not one that started.
+	assert.Contains(t, early, `AND NOT (b.status = 'scheduled' AND b.id = ANY($2::text[]))`)
 	assert.Contains(t, early, `b.status IN (`+v46BroadcastSendingStatuses+`) THEN 'sending'`)
 
 	full := v46BroadcastsInFlightSQL(v46ShapeOf45)
@@ -294,10 +298,65 @@ func TestV46BroadcastsInFlightSQL_ReadsOnlyWhatExists(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
-	reasons, err := v46BroadcastsInFlight(context.Background(), db, v46ContactIdentityShape{contacts: true}, "ws1", nil)
+	reasons, err := v46BroadcastsInFlight(context.Background(), db, v46ContactIdentityShape{contacts: true}, "ws1", nil, nil)
 	require.NoError(t, err)
 	assert.Empty(t, reasons, "a workspace without broadcasts has none sending")
 	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func expectV46DatabaseVersion(mock sqlmock.Sqlmock, version string) {
+	mock.ExpectQuery(`SELECT value FROM settings WHERE key = 'db_version'`).
+		WillReturnRows(sqlmock.NewRows([]string{"value"}).AddRow(version))
+}
+
+// Only a database below 44.0 has sends that 44.0 is about to mark processed.
+func TestV46BroadcastsFinishedBefore44(t *testing.T) {
+	finishedSends := `SELECT broadcast_id FROM \(SELECT workspace_id, broadcast_id,.*COALESCE\(state->'send_broadcast'->>'phase', ''\) = ''\) finished WHERE workspace_id = \$1 ORDER BY broadcast_id`
+
+	t.Run("below 44 they are read for the workspace", func(t *testing.T) {
+		db, mock, err := sqlmock.New()
+		require.NoError(t, err)
+		defer func() { _ = db.Close() }()
+		expectV46DatabaseVersion(mock, "43")
+		mock.ExpectQuery(`(?s)` + finishedSends).WithArgs("ws1").
+			WillReturnRows(sqlmock.NewRows([]string{"broadcast_id"}).AddRow("b1").AddRow("b2"))
+		ids, err := v46BroadcastsFinishedBefore44(context.Background(), db, "ws1")
+		require.NoError(t, err)
+		assert.Equal(t, []string{"b1", "b2"}, ids)
+		assert.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	for name, version := range map[string]string{"at 44": "44", "at 45": "45", "a version that is no number": "abc", "an empty version": ""} {
+		t.Run(name+" none is excused", func(t *testing.T) {
+			db, mock, err := sqlmock.New()
+			require.NoError(t, err)
+			defer func() { _ = db.Close() }()
+			expectV46DatabaseVersion(mock, version)
+			ids, err := v46BroadcastsFinishedBefore44(context.Background(), db, "ws1")
+			require.NoError(t, err)
+			assert.Empty(t, ids)
+			assert.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+
+	t.Run("no recorded version: none is excused", func(t *testing.T) {
+		db, mock, err := sqlmock.New()
+		require.NoError(t, err)
+		defer func() { _ = db.Close() }()
+		mock.ExpectQuery(`SELECT value FROM settings WHERE key = 'db_version'`).WillReturnError(sql.ErrNoRows)
+		ids, err := v46BroadcastsFinishedBefore44(context.Background(), db, "ws1")
+		require.NoError(t, err)
+		assert.Empty(t, ids)
+	})
+
+	t.Run("a version that cannot be read is an error", func(t *testing.T) {
+		db, mock, err := sqlmock.New()
+		require.NoError(t, err)
+		defer func() { _ = db.Close() }()
+		mock.ExpectQuery(`SELECT value FROM settings WHERE key = 'db_version'`).WillReturnError(errors.New("connection reset"))
+		_, err = v46BroadcastsFinishedBefore44(context.Background(), db, "ws1")
+		require.Error(t, err)
+	})
 }
 
 func TestV46SegmentCompileProblem(t *testing.T) {
@@ -340,7 +399,7 @@ func TestApplyContactIdentityWorkspaceV46_StopsWhenTheWorkspaceChangedSinceThePr
 	mock.ExpectQuery(`FROM contacts\s+WHERE external_id <> ''`).
 		WillReturnRows(sqlmock.NewRows([]string{"external_id", "count", "total"}))
 	// No task check here: the workspace transaction cannot read the system database.
-	mock.ExpectQuery(regexp.QuoteMeta(v46BroadcastsInFlightSQL(v46ShapeOf45))).WithArgs(nil).
+	mock.ExpectQuery(regexp.QuoteMeta(v46BroadcastsInFlightSQL(v46ShapeOf45))).WithArgs("{}", "{}").
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "status", "why"}).AddRow("b1", "Launch", "processing", "sending"))
 
 	err = applyContactIdentityWorkspaceV46(context.Background(), &domain.Workspace{ID: "ws1"}, db)

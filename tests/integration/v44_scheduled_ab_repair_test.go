@@ -10,11 +10,11 @@ import (
 	"time"
 
 	"github.com/Notifuse/notifuse/config"
-	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/migrations"
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/Notifuse/notifuse/tests/testutil"
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -23,6 +23,10 @@ import (
 // its task with no phase and stayed scheduled. The upgrade, run by the migration manager from
 // 43, marks it processed, completed when its task did and started at its first message. Other
 // scheduled broadcasts are left as they are. The workspace database's sessions are not in UTC.
+//
+// The upgrade goes on to 46.0, which does not start while a broadcast is sending: the
+// broadcast sent before 44 does not stop it, since 44.0 finishes it on the way, but a scheduled
+// broadcast with emails already sent and no finished task does, until it is cancelled.
 //
 // Plan: Notifuse/architecture plans/notifuse/fix-scheduled-ab-repair-and-pause-clock-plan.md
 func TestV44RepairsTheScheduledABBroadcastsSentBefore44(t *testing.T) {
@@ -33,15 +37,9 @@ func TestV44RepairsTheScheduledABBroadcastsSentBefore44(t *testing.T) {
 	suite := testutil.NewIntegrationTestSuite(t, appFactory)
 	defer func() { suite.Cleanup() }()
 	ctx := context.Background()
-	factory := suite.DataFactory
 	systemDB := suite.DBManager.GetDB()
 
-	workspace, err := factory.CreateWorkspace()
-	require.NoError(t, err)
-	wsDB, err := factory.GetWorkspaceDB(workspace.ID)
-	require.NoError(t, err)
-	template, err := factory.CreateTemplate(workspace.ID)
-	require.NoError(t, err)
+	workspace, wsDB := newV45Workspace(t, suite)
 
 	var wsName, sysName string
 	require.NoError(t, wsDB.QueryRow(`SELECT current_database()`).Scan(&wsName))
@@ -54,21 +52,23 @@ func TestV44RepairsTheScheduledABBroadcastsSentBefore44(t *testing.T) {
 	firstMessage := time.Now().UTC().Add(-48 * time.Hour).Truncate(time.Microsecond)
 	taskDone := time.Now().UTC().Add(-47 * time.Hour).Truncate(time.Microsecond)
 
-	abScheduled := func() string {
+	// A scheduled A/B broadcast as a workspace of 43 holds it, with or without emails sent.
+	abScheduled := func(name string, sent bool) string {
 		t.Helper()
-		b, err := factory.CreateBroadcast(workspace.ID, testutil.WithBroadcastStatus(domain.BroadcastStatusScheduled),
-			func(b *domain.Broadcast) {
-				b.TestSettings = domain.BroadcastTestSettings{Enabled: true, SamplePercentage: 20, Variations: []domain.BroadcastVariation{
-					{VariationName: "A", TemplateID: template.ID}, {VariationName: "B", TemplateID: template.ID},
-				}}
-			})
+		id := uuid.New().String()
+		_, err := wsDB.Exec(`
+			INSERT INTO broadcasts (id, workspace_id, name, status, audience, schedule, test_settings, created_at, updated_at)
+			VALUES ($1, $2, $3, 'scheduled', '{}', '{}',
+			        '{"enabled": true, "sample_percentage": 20, "variations": [{"variation_name": "A", "template_id": "tpl"}, {"variation_name": "B", "template_id": "tpl"}]}',
+			        NOW(), NOW())`, id, workspace.ID, name)
 		require.NoError(t, err)
-		_, err = factory.CreateMessageHistory(workspace.ID, testutil.WithMessageTemplate(template.ID), testutil.WithMessageBroadcast(b.ID),
-			func(m *domain.MessageHistory) {
-				m.CreatedAt, m.SentAt, m.UpdatedAt = firstMessage, firstMessage, firstMessage
-			})
-		require.NoError(t, err)
-		return b.ID
+		if sent {
+			seedWithoutTriggers(t, wsDB, fmt.Sprintf(`
+				INSERT INTO message_history (id, contact_email, broadcast_id, template_id, template_version, channel, message_data, sent_at, created_at, updated_at)
+				VALUES ('%s', 'ada@example.test', '%s', 'tpl', 1, 'email', '{}', '%[3]s', '%[3]s', '%[3]s')`,
+				uuid.New().String(), id, firstMessage.Format(time.RFC3339Nano)))
+		}
+		return id
 	}
 	task := func(broadcastID, status, phase string, completedAt *time.Time) {
 		t.Helper()
@@ -79,43 +79,65 @@ func TestV44RepairsTheScheduledABBroadcastsSentBefore44(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	sentBefore44 := abScheduled()
+	sentBefore44 := abScheduled("Sent before 44", true)
 	task(sentBefore44, "completed", "", &taskDone)
-	stillToSend := abScheduled()
+	stillToSend := abScheduled("Still to send", false)
 	task(stillToSend, "pending", "", nil)
-	underWay := abScheduled()
+	underWay := abScheduled("Under way", true)
 	task(underWay, "completed", "test", &taskDone)
-	noTask := abScheduled()
+	noTask := abScheduled("No task", true)
 
 	// The manager migrates every registered workspace: this test's is the only one with a database.
-	_, err = systemDB.Exec(`DELETE FROM workspaces WHERE id <> $1`, workspace.ID)
+	_, err := systemDB.Exec(`DELETE FROM workspaces WHERE id <> $1`, workspace.ID)
 	require.NoError(t, err)
 	cfg := &config.Config{Database: *suite.DBManager.GetConfig(), Security: config.SecurityConfig{SecretKey: "test-secret-key-for-migration"}}
-	for run := 1; run <= 2; run++ {
+	upgradeFrom43 := func() error {
 		_, err := systemDB.Exec(`UPDATE settings SET value = '43' WHERE key = 'db_version'`)
 		require.NoError(t, err)
 		err = migrations.NewManager(logger.NewLoggerWithLevel("disabled")).RunMigrations(ctx, cfg, systemDB)
-		if err != nil && err != migrations.ErrRestartRequired {
-			require.NoError(t, err, "run %d", run)
+		if err == migrations.ErrRestartRequired {
+			return nil
 		}
+		return err
+	}
+	row := func(id string) (status string, completedAt, startedAt sql.NullTime) {
+		t.Helper()
+		require.NoError(t, wsDB.QueryRow(`SELECT status, completed_at, started_at FROM broadcasts WHERE id = $1`, id).
+			Scan(&status, &completedAt, &startedAt))
+		return
+	}
 
-		row := func(id string) (status string, completedAt, startedAt sql.NullTime) {
-			t.Helper()
-			require.NoError(t, wsDB.QueryRow(`SELECT status, completed_at, started_at FROM broadcasts WHERE id = $1`, id).
-				Scan(&status, &completedAt, &startedAt))
-			return
-		}
-		status, completedAt, startedAt := row(sentBefore44)
-		assert.Equal(t, "processed", status, "run %d: the broadcast sent before 44 is processed", run)
-		require.True(t, completedAt.Valid, "run %d", run)
-		assert.True(t, taskDone.Equal(completedAt.Time), "run %d: completed when its task did: got %s, want %s", run, completedAt.Time, taskDone)
-		require.True(t, startedAt.Valid, "run %d", run)
-		assert.True(t, firstMessage.Equal(startedAt.Time), "run %d: started at its first message", run)
+	// With emails sent and no finished send, a broadcast is sending: the upgrade does not
+	// start, and changes nothing. The one sent before 44 and the one still to send do not
+	// stop it.
+	err = upgradeFrom43()
+	var refusal *migrations.PrecheckError
+	require.ErrorAs(t, err, &refusal)
+	require.Len(t, refusal.Reasons, 2)
+	stopped := refusal.Reasons[0] + refusal.Reasons[1]
+	assert.Contains(t, stopped, `broadcast "Under way"`)
+	assert.Contains(t, stopped, `broadcast "No task"`)
+	status, _, _ := row(sentBefore44)
+	assert.Equal(t, "scheduled", status, "a refused upgrade changes nothing")
 
-		for name, id := range map[string]string{"a send still to run": stillToSend, "a send with a phase": underWay, "no task": noTask} {
-			status, completedAt, _ := row(id)
-			assert.Equal(t, "scheduled", status, "run %d: %s is left scheduled", run, name)
-			assert.False(t, completedAt.Valid, "run %d: %s", run, name)
-		}
+	// The operator cancels them with the previous version, and starts again.
+	_, err = wsDB.Exec(`UPDATE broadcasts SET status = 'cancelled' WHERE id = ANY($1)`, pq.Array([]string{underWay, noTask}))
+	require.NoError(t, err)
+	require.NoError(t, upgradeFrom43())
+
+	status, completedAt, startedAt := row(sentBefore44)
+	assert.Equal(t, "processed", status, "the broadcast sent before 44 is processed")
+	require.True(t, completedAt.Valid)
+	assert.True(t, taskDone.Equal(completedAt.Time), "completed when its task did: got %s, want %s", completedAt.Time, taskDone)
+	require.True(t, startedAt.Valid)
+	assert.True(t, firstMessage.Equal(startedAt.Time), "started at its first message")
+
+	status, completedAt, _ = row(stillToSend)
+	assert.Equal(t, "scheduled", status, "a send still to run is left scheduled")
+	assert.False(t, completedAt.Valid)
+	for name, id := range map[string]string{"a send with a phase": underWay, "no task": noTask} {
+		status, completedAt, _ := row(id)
+		assert.Equal(t, "cancelled", status, "%s is left as the operator put it", name)
+		assert.False(t, completedAt.Valid, name)
 	}
 }

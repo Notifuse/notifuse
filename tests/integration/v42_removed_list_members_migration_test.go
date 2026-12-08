@@ -49,14 +49,10 @@ func TestV42RemovedListMembersMigration(t *testing.T) {
 
 	user, err := factory.CreateUser()
 	require.NoError(t, err)
-	workspace, err := factory.CreateWorkspace()
-	require.NoError(t, err)
+	workspace, db := newV45Workspace(t, suite)
 	require.NoError(t, factory.AddUserToWorkspace(user.ID, workspace.ID, "owner"))
 	require.NoError(t, client.Login(user.Email, "password"))
 	client.SetWorkspaceID(workspace.ID)
-
-	db, err := factory.GetWorkspaceDB(workspace.ID)
-	require.NoError(t, err)
 
 	wsRepo := suite.ServerManager.GetApp().GetWorkspaceRepository()
 	processor := service.NewContactSegmentQueueProcessor(

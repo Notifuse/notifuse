@@ -32,13 +32,9 @@ func TestV44MigrationRemovesTheInstanceOwnLinks(t *testing.T) {
 	factory := suite.DataFactory
 	ctx := context.Background()
 
-	workspace, err := factory.CreateWorkspace()
-	require.NoError(t, err)
+	workspace, db := newV45Workspace(t, suite)
 	endpoint := "https://Links.Brand.example"
 	workspace.Settings.CustomEndpointURL = &endpoint
-
-	db, err := factory.GetWorkspaceDB(workspace.ID)
-	require.NoError(t, err)
 
 	template, err := factory.CreateTemplate(workspace.ID)
 	require.NoError(t, err)
@@ -167,10 +163,7 @@ func TestV44MigrationPurgeEdgeCases(t *testing.T) {
 			name = "standard_conforming_strings off"
 		}
 		t.Run(name, func(t *testing.T) {
-			workspace, err := factory.CreateWorkspace()
-			require.NoError(t, err)
-			db, err := factory.GetWorkspaceDB(workspace.ID)
-			require.NoError(t, err)
+			workspace, db := newV45Workspace(t, suite)
 			template, err := factory.CreateTemplate(workspace.ID)
 			require.NoError(t, err)
 
