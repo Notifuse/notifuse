@@ -171,8 +171,11 @@ func runWorkspaceSchema(ctx context.Context, tx *sql.Tx) error {
 func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 	// Create workspace tables
 	queries := []string{
+		// A contact is known by its id. Its address and its external_id are unique and can
+		// change (contacts_email_key here, contacts_external_id_key with the indexes below).
 		`CREATE TABLE IF NOT EXISTS contacts (
-			email VARCHAR(255) PRIMARY KEY,
+			id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			email VARCHAR(255) NOT NULL CONSTRAINT ` + schema.ContactsEmailKeyName + ` UNIQUE,
 			external_id VARCHAR(255),
 			timezone VARCHAR(50),
 			language VARCHAR(50),
@@ -215,7 +218,6 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 			tracking_consent_updated_at TIMESTAMPTZ,
 			tracking_consent_source VARCHAR(50)
 		)`,
-		`CREATE INDEX IF NOT EXISTS idx_contacts_external_id ON contacts(external_id)`,
 		`CREATE TABLE IF NOT EXISTS lists (
 			id VARCHAR(32) PRIMARY KEY,
 			name VARCHAR(255) NOT NULL,
@@ -228,13 +230,13 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 			deleted_at TIMESTAMP WITH TIME ZONE
 		)`,
 		`CREATE TABLE IF NOT EXISTS contact_lists (
-			email VARCHAR(255) NOT NULL,
+			contact_id UUID NOT NULL,
 			list_id VARCHAR(32) NOT NULL,
 			status VARCHAR(20) NOT NULL,
 			created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			deleted_at TIMESTAMP WITH TIME ZONE,
-			PRIMARY KEY (email, list_id)
+			PRIMARY KEY (contact_id, list_id)
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_contact_lists_list_id ON contact_lists(list_id)`,
 		`CREATE TABLE IF NOT EXISTS templates (
@@ -285,7 +287,10 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 		)`,
 		`CREATE TABLE IF NOT EXISTS message_history (
 			id VARCHAR(255) NOT NULL PRIMARY KEY,
+			-- The address the message was sent to, and the contact it was sent to, when
+			-- the address was a contact
 			contact_email VARCHAR(255) NOT NULL,
+			contact_id UUID,
 			external_id VARCHAR(255),
 			smtp_message_id VARCHAR(255),
 			broadcast_id VARCHAR(255),
@@ -344,6 +349,7 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 			source VARCHAR(50) NOT NULL,
 			integration_id VARCHAR(255) NOT NULL,
 			recipient_email VARCHAR(255) NOT NULL,
+			contact_id UUID,
 			message_id VARCHAR(255),
 			timestamp TIMESTAMP WITH TIME ZONE NOT NULL,
 			raw_payload TEXT NOT NULL,
@@ -361,7 +367,7 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 		`CREATE INDEX IF NOT EXISTS idx_broadcasts_status_testing ON broadcasts(status) WHERE status IN ('testing', 'test_completed', 'winner_selected')`,
 		`CREATE TABLE IF NOT EXISTS contact_timeline (
 			id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-			email VARCHAR(255) NOT NULL,
+			contact_id UUID NOT NULL,
 			operation VARCHAR(20) NOT NULL,
 			entity_type VARCHAR(50) NOT NULL,
 			-- Wide enough for the longest kind the triggers build: 'custom_event.' plus an
@@ -373,7 +379,6 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 			created_at TIMESTAMP WITH TIME ZONE NOT NULL,
 			db_created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)`,
-		`CREATE INDEX IF NOT EXISTS idx_contact_timeline_email_created_at ON contact_timeline(email, created_at DESC, id DESC)`,
 		`CREATE INDEX IF NOT EXISTS idx_contact_timeline_kind ON contact_timeline(kind)`,
 		`CREATE INDEX IF NOT EXISTS idx_contact_timeline_entity_id ON contact_timeline(entity_id) WHERE entity_id IS NOT NULL`,
 		`CREATE TABLE IF NOT EXISTS segments (
@@ -394,17 +399,17 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_segments_status ON segments(status)`,
 		`CREATE TABLE IF NOT EXISTS contact_segments (
-			email VARCHAR(255) NOT NULL,
+			contact_id UUID NOT NULL,
 			segment_id VARCHAR(32) NOT NULL,
 			version INTEGER NOT NULL,
 			matched_at TIMESTAMP WITH TIME ZONE NOT NULL,
 			computed_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			PRIMARY KEY (email, segment_id)
+			PRIMARY KEY (contact_id, segment_id)
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_contact_segments_segment_id ON contact_segments(segment_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_contact_segments_version ON contact_segments(segment_id, version)`,
 		`CREATE TABLE IF NOT EXISTS contact_segment_queue (
-			email VARCHAR(255) PRIMARY KEY,
+			contact_id UUID PRIMARY KEY,
 			queued_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_contact_segment_queue_queued_at ON contact_segment_queue(queued_at ASC)`,
@@ -451,7 +456,7 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 		`CREATE TABLE IF NOT EXISTS custom_events (
 			event_name VARCHAR(100) NOT NULL,
 			external_id VARCHAR(255) NOT NULL,
-			email VARCHAR(255) NOT NULL,
+			contact_id UUID NOT NULL,
 			properties JSONB NOT NULL DEFAULT '{}'::jsonb,
 			occurred_at TIMESTAMPTZ NOT NULL,
 			source VARCHAR(50) NOT NULL DEFAULT 'api',
@@ -467,12 +472,9 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 			updated_at TIMESTAMPTZ DEFAULT NOW(),
 			PRIMARY KEY (event_name, external_id)
 		)`,
-		`CREATE INDEX IF NOT EXISTS idx_custom_events_email ON custom_events(email, occurred_at DESC) WHERE deleted_at IS NULL`,
 		`CREATE INDEX IF NOT EXISTS idx_custom_events_external_id ON custom_events(external_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_custom_events_integration_id ON custom_events(integration_id) WHERE integration_id IS NOT NULL`,
 		`CREATE INDEX IF NOT EXISTS idx_custom_events_properties ON custom_events USING GIN (properties jsonb_path_ops)`,
-		`CREATE INDEX IF NOT EXISTS idx_custom_events_goal_type ON custom_events(email, goal_type, occurred_at DESC) WHERE goal_type IS NOT NULL AND deleted_at IS NULL`,
-		`CREATE INDEX IF NOT EXISTS idx_custom_events_purchases ON custom_events(email, goal_value, occurred_at) WHERE goal_type = 'purchase' AND deleted_at IS NULL`,
 		`CREATE INDEX IF NOT EXISTS idx_custom_events_deleted ON custom_events(deleted_at) WHERE deleted_at IS NOT NULL`,
 		// Webhook subscriptions table
 		`CREATE TABLE IF NOT EXISTS webhook_subscriptions (
@@ -563,7 +565,7 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 		`CREATE TABLE IF NOT EXISTS contact_automations (
 			id VARCHAR(36) PRIMARY KEY,
 			automation_id VARCHAR(36) NOT NULL REFERENCES automations(id),
-			contact_email VARCHAR(255) NOT NULL,
+			contact_id UUID NOT NULL,
 			current_node_id VARCHAR(36),
 			status VARCHAR(20) DEFAULT 'active',
 			exit_reason VARCHAR(50),
@@ -574,11 +576,10 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 			last_error TEXT,
 			last_retry_at TIMESTAMPTZ,
 			max_retries INTEGER DEFAULT 3,
-			UNIQUE(automation_id, contact_email, entered_at)
+			CONSTRAINT ` + schema.ContactAutomationsJourneyKey + ` UNIQUE (automation_id, contact_id, entered_at)
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_contact_automations_scheduled ON contact_automations(scheduled_at) WHERE status = 'active' AND scheduled_at IS NOT NULL`,
 		`CREATE INDEX IF NOT EXISTS idx_contact_automations_automation ON contact_automations(automation_id, status)`,
-		`CREATE INDEX IF NOT EXISTS idx_contact_automations_email ON contact_automations(contact_email, status)`,
 		`CREATE TABLE IF NOT EXISTS automation_node_executions (
 			id VARCHAR(36) PRIMARY KEY,
 			contact_automation_id VARCHAR(36) NOT NULL REFERENCES contact_automations(id) ON DELETE CASCADE,
@@ -597,12 +598,11 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 		`CREATE TABLE IF NOT EXISTS automation_trigger_log (
 			id VARCHAR(36) PRIMARY KEY,
 			automation_id VARCHAR(36) NOT NULL REFERENCES automations(id),
-			contact_email VARCHAR(255) NOT NULL,
+			contact_id UUID NOT NULL,
 			triggered_at TIMESTAMPTZ DEFAULT NOW(),
-			UNIQUE(automation_id, contact_email)
+			CONSTRAINT ` + schema.AutomationTriggerLogContactKey + ` UNIQUE (automation_id, contact_id)
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_trigger_log_automation ON automation_trigger_log(automation_id, triggered_at DESC)`,
-		`CREATE INDEX IF NOT EXISTS idx_trigger_log_contact ON automation_trigger_log(contact_email, automation_id)`,
 		// Email queue tables (V21 migration)
 		`CREATE TABLE IF NOT EXISTS email_queue (
 			id VARCHAR(36) PRIMARY KEY,
@@ -613,6 +613,7 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 			integration_id VARCHAR(36) NOT NULL,
 			provider_kind VARCHAR(20) NOT NULL,
 			contact_email VARCHAR(255) NOT NULL,
+			contact_id UUID,
 			message_id VARCHAR(100) NOT NULL,
 			template_id VARCHAR(36) NOT NULL,
 			payload JSONB NOT NULL,
@@ -630,6 +631,8 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 		`CREATE INDEX IF NOT EXISTS idx_email_queue_source ON email_queue(source_type, source_id, status)`,
 		`CREATE INDEX IF NOT EXISTS idx_email_queue_integration ON email_queue(integration_id, status)`,
 	}
+	// The indexes by contact, shared with the contact identity part of the v46 migration.
+	queries = append(queries, schema.ContactIDIndexesV46()...)
 
 	// The current and next monthly web analytics partitions, so ingestion works
 	// immediately; the maintenance worker keeps creating them afterwards.
@@ -642,150 +645,19 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 
 	// Create trigger functions and triggers for contact timeline
 	triggerQueries := []string{
-		// Contact changes trigger function, shared with the v43 migration so a
-		// fresh workspace and an upgraded one record the same changes.
-		schema.TrackContactChangesFunction(),
-		// Contact list changes trigger function - uses semantic event kinds (list.subscribed, list.confirmed, etc.),
-		// shared with the v42 migration so a fresh workspace and an upgraded one record the same events.
-		schema.TrackContactListChangesFunction(),
-		// Complaint and hard bounce list status, then the message history changes trigger
-		// function that applies it before writing the timeline. The first is shared with the
-		// v42 migration, the second with v44, so a fresh workspace and an upgraded one record
-		// the same statuses and the same link clicks.
-		schema.ApplyMessageStatusToContactListsFunction(),
-		schema.TrackMessageHistoryChangesFunction(),
-		// Inbound webhook event changes trigger function
-		`CREATE OR REPLACE FUNCTION track_inbound_webhook_event_changes()
-		RETURNS TRIGGER AS $$
-		DECLARE
-			changes_json JSONB := '{}'::jsonb;
-			entity_id_value VARCHAR(255);
-			kind_value VARCHAR(50);
-		BEGIN
-			-- Use message_id if available, otherwise use inbound webhook event id
-			entity_id_value := COALESCE(NEW.message_id, NEW.id::text);
-
-			-- Reply / auto-reply events get dedicated timeline kinds so automations
-			-- can react to them (stop-on-reply); other inbound events keep the generic kind.
-			IF NEW.type = 'reply' THEN
-				kind_value := 'email.replied';
-			ELSIF NEW.type = 'auto_reply' THEN
-				kind_value := 'email.auto_reply';
-			ELSE
-				kind_value := 'insert_inbound_webhook_event';
-			END IF;
-
-			changes_json := jsonb_build_object('type', jsonb_build_object('new', NEW.type), 'source', jsonb_build_object('new', NEW.source));
-			IF NEW.bounce_type IS NOT NULL AND NEW.bounce_type != '' THEN changes_json := changes_json || jsonb_build_object('bounce_type', jsonb_build_object('new', NEW.bounce_type)); END IF;
-			IF NEW.bounce_category IS NOT NULL AND NEW.bounce_category != '' THEN changes_json := changes_json || jsonb_build_object('bounce_category', jsonb_build_object('new', NEW.bounce_category)); END IF;
-			IF NEW.bounce_diagnostic IS NOT NULL AND NEW.bounce_diagnostic != '' THEN changes_json := changes_json || jsonb_build_object('bounce_diagnostic', jsonb_build_object('new', NEW.bounce_diagnostic)); END IF;
-			IF NEW.complaint_feedback_type IS NOT NULL AND NEW.complaint_feedback_type != '' THEN changes_json := changes_json || jsonb_build_object('complaint_feedback_type', jsonb_build_object('new', NEW.complaint_feedback_type)); END IF;
-			INSERT INTO contact_timeline (email, operation, entity_type, kind, entity_id, changes, created_at)
-			VALUES (NEW.recipient_email, 'insert', 'inbound_webhook_event', kind_value, entity_id_value, changes_json, CURRENT_TIMESTAMP);
-			RETURN NEW;
-		END;
-		$$ LANGUAGE plpgsql;`,
-		// Contact segment changes trigger function (a retention purge writes nothing)
-		schema.TrackContactSegmentChangesFunction(),
-		// Contact timeline queue trigger function
-		`CREATE OR REPLACE FUNCTION queue_contact_for_segment_recomputation()
-		RETURNS TRIGGER AS $$
-		BEGIN
-			-- Skip re-queue when the timeline event is itself a segment
-			-- membership change. The queue worker writes contact_segments,
-			-- which fires track_contact_segment_changes (inserts a
-			-- contact_timeline row with kind='segment.joined'/'segment.left'),
-			-- which would re-enter this function and re-queue the same
-			-- contact for re-processing — a self-loop that also contends
-			-- with concurrent open-tracking writes on the contact_segment_queue
-			-- (email) row lock and prevents batches from completing.
-			IF NEW.kind IN ('segment.joined', 'segment.left') THEN
-				RETURN NEW;
-			END IF;
-
-			-- Queue the contact for segment recomputation
-			INSERT INTO contact_segment_queue (email, queued_at)
-			VALUES (NEW.email, CURRENT_TIMESTAMP)
-			ON CONFLICT (email) DO UPDATE SET queued_at = EXCLUDED.queued_at;
-			RETURN NEW;
-		END;
-		$$ LANGUAGE plpgsql;`,
-		// Custom event changes trigger function
-		`CREATE OR REPLACE FUNCTION track_custom_event_timeline()
-		RETURNS TRIGGER AS $$
-		DECLARE
-			timeline_operation TEXT;
-			changes_json JSONB;
-			property_key TEXT;
-			property_diff JSONB;
-			kind_value TEXT;
-		BEGIN
-			IF TG_OP = 'INSERT' THEN
-				timeline_operation := 'insert';
-				kind_value := 'custom_event.' || NEW.event_name;
-				changes_json := jsonb_build_object(
-					'event_name', jsonb_build_object('new', NEW.event_name),
-					'external_id', jsonb_build_object('new', NEW.external_id)
-				);
-				-- Add goal fields if present
-				IF NEW.goal_type IS NOT NULL THEN
-					changes_json := changes_json || jsonb_build_object('goal_type', jsonb_build_object('new', NEW.goal_type));
-				END IF;
-				IF NEW.goal_value IS NOT NULL THEN
-					changes_json := changes_json || jsonb_build_object('goal_value', jsonb_build_object('new', NEW.goal_value));
-				END IF;
-				IF NEW.goal_name IS NOT NULL THEN
-					changes_json := changes_json || jsonb_build_object('goal_name', jsonb_build_object('new', NEW.goal_name));
-				END IF;
-			ELSIF TG_OP = 'UPDATE' THEN
-				timeline_operation := 'update';
-				kind_value := 'custom_event.' || NEW.event_name;
-				property_diff := '{}'::jsonb;
-				FOR property_key IN
-					SELECT DISTINCT key
-					FROM (
-						SELECT key FROM jsonb_object_keys(OLD.properties) AS key
-						UNION
-						SELECT key FROM jsonb_object_keys(NEW.properties) AS key
-					) AS all_keys
-				LOOP
-					IF (OLD.properties->property_key) IS DISTINCT FROM (NEW.properties->property_key) THEN
-						property_diff := property_diff || jsonb_build_object(
-							property_key,
-							jsonb_build_object(
-								'old', OLD.properties->property_key,
-								'new', NEW.properties->property_key
-							)
-						);
-					END IF;
-				END LOOP;
-				changes_json := jsonb_build_object(
-					'properties', property_diff,
-					'occurred_at', jsonb_build_object(
-						'old', OLD.occurred_at,
-						'new', NEW.occurred_at
-					)
-				);
-				-- Add goal fields if changed
-				IF OLD.goal_type IS DISTINCT FROM NEW.goal_type THEN
-					changes_json := changes_json || jsonb_build_object('goal_type', jsonb_build_object('old', OLD.goal_type, 'new', NEW.goal_type));
-				END IF;
-				IF OLD.goal_value IS DISTINCT FROM NEW.goal_value THEN
-					changes_json := changes_json || jsonb_build_object('goal_value', jsonb_build_object('old', OLD.goal_value, 'new', NEW.goal_value));
-				END IF;
-				IF OLD.goal_name IS DISTINCT FROM NEW.goal_name THEN
-					changes_json := changes_json || jsonb_build_object('goal_name', jsonb_build_object('old', OLD.goal_name, 'new', NEW.goal_name));
-				END IF;
-			END IF;
-			INSERT INTO contact_timeline (
-				email, operation, entity_type, kind, entity_id, changes, created_at
-			) VALUES (
-				NEW.email, timeline_operation, 'custom_event', kind_value,
-				NEW.external_id, changes_json, NEW.occurred_at
-			);
-			RETURN NEW;
-		END;
-		$$ LANGUAGE plpgsql;`,
+		// The timeline functions, shared with the contact identity part of the v46
+		// migration so a fresh workspace and an upgraded one record the same entries.
+		// The list status of a complaint or a hard bounce is installed before the message
+		// history function that applies it.
+		schema.TrackContactChangesFunctionV46(),
+		schema.TrackContactListChangesFunctionV46(),
+		schema.ApplyMessageStatusToContactListsFunctionV46(),
+		schema.TrackMessageHistoryChangesFunctionV46(),
+		schema.TrackInboundWebhookEventChangesFunctionV46(),
+		// A retention purge writes nothing
+		schema.TrackContactSegmentChangesFunctionV46(),
+		schema.QueueContactForSegmentRecomputationFunctionV46(),
+		schema.TrackCustomEventTimelineFunctionV46(),
 		// Create triggers
 		`DROP TRIGGER IF EXISTS contact_changes_trigger ON contacts`,
 		`CREATE TRIGGER contact_changes_trigger AFTER INSERT OR UPDATE ON contacts FOR EACH ROW EXECUTE FUNCTION track_contact_changes()`,
@@ -803,39 +675,37 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 		`CREATE TRIGGER custom_event_timeline_trigger AFTER INSERT OR UPDATE ON custom_events FOR EACH ROW EXECUTE FUNCTION track_custom_event_timeline()`,
 		// Webhook trigger functions for outgoing webhooks
 		// Trigger 1: contacts table - contact.created, contact.updated, contact.deleted
-		schema.WebhookContactsTriggerFunction(),
+		schema.WebhookContactsTriggerFunctionV46(),
 		`DROP TRIGGER IF EXISTS webhook_contacts ON contacts`,
 		`CREATE TRIGGER webhook_contacts AFTER INSERT OR UPDATE OR DELETE ON contacts FOR EACH ROW EXECUTE FUNCTION webhook_contacts_trigger()`,
 		// Trigger 2: contact_lists table - list events
-		schema.WebhookContactListsTriggerFunction(),
+		schema.WebhookContactListsTriggerFunctionV46(),
 		`DROP TRIGGER IF EXISTS webhook_contact_lists ON contact_lists`,
 		`CREATE TRIGGER webhook_contact_lists AFTER INSERT OR UPDATE ON contact_lists FOR EACH ROW EXECUTE FUNCTION webhook_contact_lists_trigger()`,
 		// Trigger 3: contact_segments table - segment events
-		schema.WebhookContactSegmentsTriggerFunction(),
+		schema.WebhookContactSegmentsTriggerFunctionV46(),
 		`DROP TRIGGER IF EXISTS webhook_contact_segments ON contact_segments`,
 		`CREATE TRIGGER webhook_contact_segments AFTER INSERT OR DELETE ON contact_segments FOR EACH ROW EXECUTE FUNCTION webhook_contact_segments_trigger()`,
 		// Trigger 4: message_history table - email events
-		schema.WebhookMessageHistoryTriggerFunction(),
+		schema.WebhookMessageHistoryTriggerFunctionV46(),
 		`DROP TRIGGER IF EXISTS webhook_message_history ON message_history`,
 		`CREATE TRIGGER webhook_message_history AFTER INSERT OR UPDATE ON message_history FOR EACH ROW EXECUTE FUNCTION webhook_message_history_trigger()`,
 		// Trigger 5: custom_events table - custom events with filtering
-		schema.WebhookCustomEventsTriggerFunction(),
+		schema.WebhookCustomEventsTriggerFunctionV46(),
 		`DROP TRIGGER IF EXISTS webhook_custom_events ON custom_events`,
 		`CREATE TRIGGER webhook_custom_events AFTER INSERT OR UPDATE ON custom_events FOR EACH ROW EXECUTE FUNCTION webhook_custom_events_trigger()`,
 		// Trigger 6: templates table - template.created, template.updated, template.deleted
 		schema.WebhookTemplatesTriggerFunction(),
 		schema.WebhookTemplatesTrigger,
-		// Automation enrolment functions, shared with the v44 migration so an upgraded
-		// workspace and a fresh one enrol identically: the five-argument one the generated
-		// triggers call, then the four-argument relay to it.
-		schema.AutomationEnrollContactWithTriggerFunction(),
-		schema.AutomationEnrollContactRelayFunction(),
+		// The enrolment function the generated automation triggers call, shared with the
+		// contact identity part of the v46 migration.
+		schema.AutomationEnrollContactFunctionV46(),
 	}
 
 	return []workspaceSchemaGroup{
 		{failure: "failed to create workspace table", statements: queries},
 		// Web analytics: partitioned parents (shared DDL with the v38 migration).
-		{failure: "failed to create web analytics table", statements: schema.WebAnalyticsTableDefinitions()},
+		{failure: "failed to create web analytics table", statements: schema.WebAnalyticsTableDefinitionsV46()},
 		// Annotations: dated markers drawn over the analytics charts (shared DDL with
 		// the v38 migration). Not partitioned, so no partition bootstrap.
 		{failure: "failed to create annotations table", statements: schema.AnnotationsTableDefinitions()},
@@ -846,13 +716,14 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 		{failure: "failed to create web analytics partition", statements: partitions},
 		{failure: "failed to create workspace triggers", statements: triggerQueries},
 		// The opt-outs of deleted contacts, kept as hashes, and the trigger that restores
-		// them when the address returns (shared DDL with the v45 migration). Last: the
-		// trigger is on contacts and writes contact_lists, whose triggers must exist.
-		{failure: "failed to create contact opt-out hashes", statements: schema.ContactOptOutStatements()},
+		// them when the address returns or a contact takes it (shared with the contact
+		// identity part of the v46 migration). Last: the triggers are on contacts and write
+		// contact_lists, whose triggers must exist.
+		{failure: "failed to create contact opt-out hashes", statements: schema.ContactOptOutStatementsV46()},
 		// The engagement clock of the data retention plan, and its readiness marker, set
 		// at once: a new workspace has no history to read back.
-		{failure: "failed to create contact engagement", statements: append(schema.ContactEngagementStatements(), schema.NewWorkspaceDataRetentionMarker)},
-		{failure: "failed to create data retention tables", statements: append(append(schema.DataRetentionStatements(), schema.DataRetentionMirrorStatements()...), schema.ContactRetentionExpiresAtFunction())},
+		{failure: "failed to create contact engagement", statements: append(schema.ContactEngagementStatementsV46(), schema.NewWorkspaceDataRetentionMarker)},
+		{failure: "failed to create data retention tables", statements: append(append(schema.DataRetentionStatementsV46(), schema.DataRetentionMirrorStatements()...), schema.ContactRetentionExpiresAtFunctionV46())},
 	}
 }
 

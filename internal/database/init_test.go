@@ -488,7 +488,7 @@ func recordWorkspaceSchema(t *testing.T) *workspaceStatementRecorder {
 func TestInitializeWorkspaceDatabase_InstallsSharedContactListTimelineFunction(t *testing.T) {
 	rec := recordWorkspaceSchema(t)
 	issued := rec.statementContaining(t, "CREATE OR REPLACE FUNCTION track_contact_list_changes()")
-	assert.Equal(t, schema.TrackContactListChangesFunction(), issued)
+	assert.Equal(t, schema.TrackContactListChangesFunctionV46(), issued)
 
 	count := 0
 	for _, stmt := range rec.issued {
@@ -505,8 +505,8 @@ func TestInitializeWorkspaceDatabase_InstallsSharedContactListTimelineFunction(t
 func TestInitializeWorkspaceDatabase_InstallsSharedMessageHistoryFunctions(t *testing.T) {
 	rec := recordWorkspaceSchema(t)
 	for header, body := range map[string]string{
-		"CREATE OR REPLACE FUNCTION apply_message_status_to_contact_lists(": schema.ApplyMessageStatusToContactListsFunction(),
-		"CREATE OR REPLACE FUNCTION track_message_history_changes()":        schema.TrackMessageHistoryChangesFunction(),
+		"CREATE OR REPLACE FUNCTION apply_message_status_to_contact_lists(": schema.ApplyMessageStatusToContactListsFunctionV46(),
+		"CREATE OR REPLACE FUNCTION track_message_history_changes()":        schema.TrackMessageHistoryChangesFunctionV46(),
 	} {
 		assert.Equal(t, body, rec.statementContaining(t, header))
 

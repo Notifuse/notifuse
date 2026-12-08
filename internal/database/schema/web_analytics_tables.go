@@ -189,6 +189,92 @@ func WebAnalyticsTableDefinitions() []string {
 	}
 }
 
+// WebAnalyticsContactIDIndexesV46 are the indexes on the contact a visit belongs to, created
+// on the partitioned parents, which builds them on every partition. A new workspace and the
+// contact identity part of v46 run the same statements.
+func WebAnalyticsContactIDIndexesV46() []string {
+	return []string{
+		`CREATE INDEX IF NOT EXISTS idx_web_sessions_contact_id ON web_sessions (contact_id) WHERE contact_id IS NOT NULL`,
+		`CREATE INDEX IF NOT EXISTS idx_web_pages_contact_id ON web_pages (contact_id) WHERE contact_id IS NOT NULL`,
+		`CREATE INDEX IF NOT EXISTS idx_web_goals_contact_id ON web_goals (contact_id) WHERE contact_id IS NOT NULL`,
+	}
+}
+
+// WebAnalyticsTableDefinitionsV46 returns the DDL creating the three partitioned parents and
+// their (cascading) indexes on the schema keyed by contacts.id: the tables of
+// WebAnalyticsTableDefinitions, each with the id of the contact beside the address it had at
+// the time of the visit. Idempotent; PostgreSQL 16+ syntax only.
+func WebAnalyticsTableDefinitionsV46() []string {
+	statements := []string{
+		`CREATE TABLE IF NOT EXISTS web_sessions (
+	session_date DATE NOT NULL,
+	id UUID NOT NULL,
+	beat_seq BIGINT NOT NULL DEFAULT 0,
+	created_at TIMESTAMPTZ NOT NULL,
+	updated_at TIMESTAMPTZ NOT NULL,
+	duration_ms INTEGER NOT NULL DEFAULT 0,
+	pageview_count SMALLINT NOT NULL DEFAULT 1,
+	median_page_duration_ms INTEGER NOT NULL DEFAULT 0,
+	max_scroll SMALLINT NOT NULL DEFAULT 0,
+	goal_count SMALLINT NOT NULL DEFAULT 0,
+	goal_value REAL NOT NULL DEFAULT 0,
+	exit_path TEXT NOT NULL DEFAULT '',` +
+			webAnalyticsAttributionColumns + `
+	contact_id UUID,
+	sdk_version TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY (session_date, id)
+) PARTITION BY RANGE (session_date)`,
+
+		`CREATE INDEX IF NOT EXISTS idx_web_sessions_created_at_brin ON web_sessions USING BRIN (created_at)`,
+		`CREATE INDEX IF NOT EXISTS idx_web_sessions_contact_email ON web_sessions (contact_email) WHERE contact_email IS NOT NULL`,
+		WebSessionsUpdatedAtIndex,
+
+		`CREATE TABLE IF NOT EXISTS web_pages (
+	session_date DATE NOT NULL,
+	session_id UUID NOT NULL,
+	tab_id BIGINT NOT NULL DEFAULT 0,
+	page_number SMALLINT NOT NULL,
+	beat_seq BIGINT NOT NULL DEFAULT 0,
+	path TEXT NOT NULL DEFAULT '',
+	entered_at TIMESTAMPTZ NOT NULL,
+	exited_at TIMESTAMPTZ NOT NULL,
+	duration_ms INTEGER NOT NULL DEFAULT 0,
+	max_scroll SMALLINT NOT NULL DEFAULT 0,
+	is_landing BOOLEAN NOT NULL DEFAULT FALSE,
+	is_exit BOOLEAN NOT NULL DEFAULT FALSE,
+	entry_type TEXT NOT NULL DEFAULT 'navigation',
+	contact_email TEXT,
+	contact_id UUID,
+	PRIMARY KEY (session_date, session_id, tab_id, page_number)
+) PARTITION BY RANGE (session_date)`,
+
+		`CREATE INDEX IF NOT EXISTS idx_web_pages_entered_at_brin ON web_pages USING BRIN (entered_at)`,
+		`CREATE INDEX IF NOT EXISTS idx_web_pages_contact_email ON web_pages (contact_email) WHERE contact_email IS NOT NULL`,
+
+		`CREATE TABLE IF NOT EXISTS web_goals (
+	session_date DATE NOT NULL,
+	session_id UUID NOT NULL,
+	tab_id BIGINT NOT NULL DEFAULT 0,
+	goal_name TEXT NOT NULL,
+	client_ts_ms BIGINT NOT NULL,
+	beat_seq BIGINT NOT NULL DEFAULT 0,
+	goal_at TIMESTAMPTZ NOT NULL,
+	goal_value REAL NOT NULL DEFAULT 0,
+	goal_type TEXT NOT NULL DEFAULT '',
+	path TEXT NOT NULL DEFAULT '',
+	page_number SMALLINT NOT NULL DEFAULT 1,
+	properties JSONB,` +
+			webAnalyticsAttributionColumns + `
+	contact_id UUID,
+	PRIMARY KEY (session_date, session_id, tab_id, goal_name, client_ts_ms)
+) PARTITION BY RANGE (session_date)`,
+
+		`CREATE INDEX IF NOT EXISTS idx_web_goals_goal_at_brin ON web_goals USING BRIN (goal_at)`,
+		`CREATE INDEX IF NOT EXISTS idx_web_goals_contact_email ON web_goals (contact_email) WHERE contact_email IS NOT NULL`,
+	}
+	return append(statements, WebAnalyticsContactIDIndexesV46()...)
+}
+
 var webAnalyticsPartitionNameRe = regexp.MustCompile(`^(web_sessions|web_pages|web_goals)_y(\d{4})m(\d{2})$`)
 
 // WebAnalyticsPartitionName returns the monthly partition name for a parent
