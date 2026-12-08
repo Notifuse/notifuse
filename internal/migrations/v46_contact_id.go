@@ -539,10 +539,16 @@ func (c *v46ContactIdentity) checkAgain(shape v46ContactIdentityShape) error {
 		return err
 	}
 	if reasons = append(reasons, inFlight...); len(reasons) > 0 {
-		return fmt.Errorf("the workspace changed since it was checked, nothing was changed in it: %s", strings.Join(reasons, " "))
+		return fmt.Errorf("the workspace changed since it was checked, nothing was changed in it: %s %s", strings.Join(reasons, " "), v46StoppedMidwayAdvice)
 	}
 	return nil
 }
+
+// v46StoppedMidwayAdvice ends a refusal raised while the conversion runs: the workspaces
+// converted before stay converted, and the system database still says the previous version,
+// which would start on them and fail.
+const v46StoppedMidwayAdvice = "Workspaces converted before this one stay converted, so do not start the previous version of Notifuse on these databases: " +
+	"stop every instance of the previous version, restore the backup made before the upgrade, settle the above with the previous version, then start the upgrade again."
 
 // noteAndDropAutomationTriggers returns the live automations that had a trigger installed,
 // with its definition, and drops every generated trigger and function.
@@ -813,7 +819,7 @@ func (c *v46ContactIdentity) recompileSegments() error {
 		for _, id := range ids {
 			problems = append(problems, fmt.Sprintf("segment %s: %s", id, result.Skipped[id]))
 		}
-		return fmt.Errorf("recompile the segments: %s. With the previous version of Notifuse, correct or delete them, then start the upgrade again", strings.Join(problems, "; "))
+		return fmt.Errorf("recompile the segments: %s. Correct or delete these segments. %s", strings.Join(problems, "; "), v46StoppedMidwayAdvice)
 	}
 	_, err = c.exec("note the contact on the segments' last errors", `
 		UPDATE segments s

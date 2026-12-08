@@ -366,6 +366,16 @@ func TestV46SegmentCompileProblem(t *testing.T) {
 	// A tree still in the names of before 36.0 compiles once renamed, as v36 leaves it.
 	assert.Empty(t, v46SegmentCompileProblem(qb, []byte(
 		`{"kind":"leaf","leaf":{"source":"contact_timeline","contact_timeline":{"kind":"click_email","count_operator":"at_least","count_value":1}}}`)))
+	// A tree stored before 18.0 names its leaf's source "table", as v18 finds it (stored as
+	// jsonb, with a space after each colon): it compiles once renamed, as v18 leaves it.
+	assert.Empty(t, v46SegmentCompileProblem(qb, []byte(
+		`{"kind": "leaf", "leaf": {"table": "contacts", "contact": {"filters": [{"field_name": "country", "field_type": "string", "operator": "equals", "string_values": ["FR"]}]}}}`)))
+	// v18 deletes the segments on the contact columns it drops: nothing to report about them.
+	assert.Empty(t, v46SegmentCompileProblem(qb, []byte(
+		`{"kind": "leaf", "leaf": {"table": "contacts", "contact": {"filters": [{"field_name": "orders_count", "field_type": "number", "operator": "gt", "number_values": [1]}]}}}`)))
+	// After 18.0 these names are columns no longer: the tree is reported.
+	assert.NotEmpty(t, v46SegmentCompileProblem(qb, []byte(
+		`{"kind": "leaf", "leaf": {"source": "contacts", "contact": {"filters": [{"field_name": "orders_count", "field_type": "number", "operator": "gt", "number_values": [1]}]}}}`)))
 	assert.Contains(t, v46SegmentCompileProblem(qb, []byte(`{not json`)), "its conditions are not valid JSON")
 	assert.NotEmpty(t, v46SegmentCompileProblem(qb, []byte(`{"kind":"leaf"}`)))
 	assert.NotEmpty(t, v46SegmentCompileProblem(qb, []byte(
@@ -405,6 +415,9 @@ func TestApplyContactIdentityWorkspaceV46_StopsWhenTheWorkspaceChangedSinceThePr
 	err = applyContactIdentityWorkspaceV46(context.Background(), &domain.Workspace{ID: "ws1"}, db)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "contact identity (v46): the workspace changed since it was checked, nothing was changed in it: workspace ws1: broadcast \"Launch\"")
+	// Workspaces converted before this one stay converted: the previous version must not
+	// start on these databases until the backup is restored.
+	assert.Contains(t, err.Error(), v46StoppedMidwayAdvice)
 	assert.NoError(t, mock.ExpectationsWereMet(), "nothing runs after the refusal")
 }
 

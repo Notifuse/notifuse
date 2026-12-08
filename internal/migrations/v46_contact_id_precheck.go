@@ -331,8 +331,9 @@ func v46NonNil(values []string) []string {
 // query reads contacts by their address: a segment that does not compile would be left with
 // a query that cannot run, and a segment has no status to say so.
 //
-// A database below 36.0 still names timeline kinds the old way in its trees; v36 renames them
-// before the conversion runs, so the check applies the same renaming first.
+// A database below 36.0 still names timeline kinds the old way in its trees, and one below
+// 18.0 names a leaf's source "table"; v18 and v36 rewrite them before the conversion runs, so
+// the check applies the same rewrites first.
 func v46SegmentsThatDoNotCompile(ctx context.Context, db DBQuerier, shape v46ContactIdentityShape, workspaceID string) ([]string, error) {
 	if !shape.segments {
 		return nil, nil
@@ -364,8 +365,24 @@ func v46SegmentsThatDoNotCompile(ctx context.Context, db DBQuerier, shape v46Con
 	return reasons, nil
 }
 
+// v46Pre18TreeKey is the key v18 renames to "source" in every stored tree: a tree that still
+// has it was stored before 18.0.
+const v46Pre18TreeKey = `"table":`
+
 // v46SegmentCompileProblem says why a stored tree does not compile, or nothing when it does.
+// It first rewrites the tree as the migrations between the stored version and 46.0 will: a
+// tree stored before 18.0 gets v18's rename, and a segment v18 deletes (it reads a contact
+// column v18 drops) has nothing to report. v19's rewrite of webhook_event matches no text
+// stored as jsonb, so it changes nothing and is not replayed.
 func v46SegmentCompileProblem(qb *service.QueryBuilder, treeJSON []byte) string {
+	if text := string(treeJSON); strings.Contains(text, v46Pre18TreeKey) {
+		for _, dropped := range []string{"lifetime_value", "orders_count", "last_order_at"} {
+			if strings.Contains(text, dropped) {
+				return ""
+			}
+		}
+		treeJSON = []byte(strings.ReplaceAll(text, v46Pre18TreeKey, `"source":`))
+	}
 	var tree domain.TreeNode
 	if err := json.Unmarshal(treeJSON, &tree); err != nil {
 		return fmt.Sprintf("its conditions are not valid JSON (%v)", err)
