@@ -21,7 +21,7 @@ func TestNormalizeCompanyDomain(t *testing.T) {
 		{"acme.com.", "acme.com"},
 		{"shop.acme.co.uk", "shop.acme.co.uk"},
 		{"bücher.de", "xn--bcher-kva.de"},
-		{"www.com", "www.com"},
+		{"www.io", "www.io"},
 	}
 	for _, tt := range valid {
 		t.Run(tt.in, func(t *testing.T) {
@@ -50,5 +50,30 @@ func TestNormalizeCompanyDomain(t *testing.T) {
 			_, err := NormalizeCompanyDomain(in)
 			assert.Error(t, err)
 		})
+	}
+}
+
+func TestNormalizeCompanyDomainRefusesFreeMailDomains(t *testing.T) {
+	for _, in := range []string{"gmail.com", "GMAIL.com", "https://www.gmail.com", "googlemail.com", "outlook.com", "hotmail.fr", "yahoo.com", "icloud.com", "orange.fr", "free.fr", "laposte.net", "gmx.de", "web.de", "proton.me", "naver.com", "163.com", "yopmail.com"} {
+		t.Run(in, func(t *testing.T) {
+			_, err := NormalizeCompanyDomain(in)
+			assert.ErrorIs(t, err, ErrFreeMailCompanyDomain)
+		})
+	}
+	// A company of its own under a webmail provider's name, or a subdomain, is a domain like
+	// any other: only the exact webmail domains are refused.
+	for _, in := range []string{"mail.acme.com", "gmail.company.com", "orange.com", "acme.fr"} {
+		t.Run("accepted "+in, func(t *testing.T) {
+			_, err := NormalizeCompanyDomain(in)
+			assert.NoError(t, err)
+		})
+	}
+}
+
+func TestFreeMailDomainsAreNormalized(t *testing.T) {
+	for d := range freeMailDomains {
+		got, err := NormalizeDKIMDomain(d)
+		require.NoError(t, err, d)
+		assert.Equal(t, d, got)
 	}
 }
