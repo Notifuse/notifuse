@@ -58,7 +58,7 @@ func TestContactListRepository_AddContactToList(t *testing.T) {
 
 		// The contact that holds the email gets the row. An unsubscribed row is kept, like a
 		// bounced or complained one.
-		mock.ExpectQuery(`(?s)WITH target AS \(\s+SELECT c\.id, c\.email FROM contacts c WHERE c\.email = \$1\s+\).*INSERT INTO contact_lists \(contact_id, list_id, status, created_at, updated_at, deleted_at\)\s+SELECT target\.id, .* FROM target\s+ON CONFLICT \(contact_id, list_id\) DO UPDATE.*WHERE contact_lists.status NOT IN \('unsubscribed', 'bounced', 'complained'\)`).
+		mock.ExpectQuery(`(?s)WITH target AS \(\s+SELECT c\.id, c\.email FROM contacts c WHERE c\.email = \$1 FOR KEY SHARE\s+\).*INSERT INTO contact_lists \(contact_id, list_id, status, created_at, updated_at, deleted_at\)\s+SELECT target\.id, .* FROM target\s+ON CONFLICT \(contact_id, list_id\) DO UPDATE.*WHERE contact_lists.status NOT IN \('unsubscribed', 'bounced', 'complained'\)`).
 			WithArgs(contactList.Email, contactList.ListID, contactList.Status, sqlmock.AnyArg(), sqlmock.AnyArg()).
 			WillReturnRows(sqlmock.NewRows([]string{"id", "email", "written"}).AddRow(contactListTestID, "test@example.com", 1))
 
@@ -72,7 +72,7 @@ func TestContactListRepository_AddContactToList(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
 
 		byID := &domain.ContactList{ContactID: contactListTestID, Email: "stale@example.com", ListID: "list123", Status: domain.ContactListStatusActive}
-		mock.ExpectQuery(`(?s)WITH target AS \(\s+SELECT c\.id, c\.email FROM contacts c WHERE c\.id = \$1::uuid\s+\)`).
+		mock.ExpectQuery(`(?s)WITH target AS \(\s+SELECT c\.id, c\.email FROM contacts c WHERE c\.id = \$1::uuid FOR KEY SHARE\s+\)`).
 			WithArgs(contactListTestID, "list123", domain.ContactListStatusActive, sqlmock.AnyArg(), sqlmock.AnyArg()).
 			WillReturnRows(sqlmock.NewRows([]string{"id", "email", "written"}).AddRow(contactListTestID, "current@example.com", 1))
 
@@ -928,7 +928,7 @@ func TestContactListRepository_BulkAddContactsToLists(t *testing.T) {
 
 		// One statement writes the cross-product of the contacts that exist and the lists,
 		// in the order of the contact ids, and keeps an opted-out row.
-		mock.ExpectExec(`(?s)INSERT INTO contact_lists \(contact_id, list_id, status, created_at, updated_at, deleted_at\)\s+SELECT c\.id, l\.list_id, .*FROM contacts c CROSS JOIN unnest\(\$2::text\[\]\) AS l\(list_id\)\s+WHERE c\.id = ANY\(\$1::uuid\[\]\)\s+ORDER BY c\.id, l\.list_id\s+ON CONFLICT \(contact_id, list_id\) DO UPDATE.*WHERE contact_lists.status NOT IN \('unsubscribed', 'bounced', 'complained'\)`).
+		mock.ExpectExec(`(?s)INSERT INTO contact_lists \(contact_id, list_id, status, created_at, updated_at, deleted_at\)\s+SELECT c\.id, l\.list_id, .*FROM contacts c CROSS JOIN unnest\(\$2::text\[\]\) AS l\(list_id\)\s+WHERE c\.id = ANY\(\$1::uuid\[\]\)\s+ORDER BY c\.id, l\.list_id\s+FOR KEY SHARE OF c\s+ON CONFLICT \(contact_id, list_id\) DO UPDATE.*WHERE contact_lists.status NOT IN \('unsubscribed', 'bounced', 'complained'\)`).
 			WithArgs(pq.Array(emails), pq.Array(listIDs), status, sqlmock.AnyArg()).
 			WillReturnResult(sqlmock.NewResult(4, 4))
 

@@ -10,6 +10,8 @@ import (
 
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/app"
+	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/repository"
 	"github.com/Notifuse/notifuse/tests/testutil"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -244,4 +246,63 @@ func TestAddressReuseKeepsNewHolderDataOnErasure(t *testing.T) {
 	f.dailyRun(t)
 	assert.Equal(t, holderRows, f.rowsNaming(t, holderID))
 	assert.Equal(t, oneRowPerAddressTable, f.addressRows(t, email, holderID))
+}
+
+// A subscription written while its contact is being deleted must wait for the deletion and
+// then find nobody: a membership written beside the deletion would survive it, since no
+// later erasure pass deletes list rows.
+//
+// The deletion is stopped inside the statement that deletes the contact row: it holds the
+// row and has already deleted the contact's list rows.
+func TestListSubscribeDuringDeleteLeavesNoMembership(t *testing.T) {
+	testutil.SkipIfShort(t)
+	testutil.SetupTestEnvironment()
+	defer testutil.CleanupTestEnvironment()
+
+	suite := testutil.NewIntegrationTestSuite(t, func(cfg *config.Config) testutil.AppInterface { return app.NewApp(cfg) })
+	defer func() { suite.Cleanup() }()
+	f := newDeletionFixture(t, suite)
+	lists := repository.NewContactListRepository(suite.ServerManager.GetApp().GetWorkspaceRepository())
+
+	id, email := f.newContact(t, "leaving")
+	other, err := suite.DataFactory.CreateList(f.workspaceID)
+	require.NoError(t, err)
+
+	row := holdRows(t, f.ctx, f.db, "contacts", "DELETE", uuidIs("OLD.id", id))
+	deleted := f.deleteBeside(t, map[string]interface{}{"contact_id": id})
+	row.waitHeld("the deletion should stop while it deletes the contact row")
+
+	added := make(chan error, 1)
+	go func() {
+		now := time.Now().UTC()
+		added <- lists.AddContactToList(f.ctx, f.workspaceID, &domain.ContactList{
+			ContactID: id, ListID: f.listID, Status: domain.ContactListStatusActive, CreatedAt: now, UpdatedAt: now,
+		})
+	}()
+	bulk := make(chan error, 1)
+	go func() {
+		bulk <- lists.BulkAddContactsToLists(f.ctx, f.workspaceID, []string{id}, []string{other.ID}, domain.ContactListStatusActive)
+	}()
+
+	require.Eventually(t, func() bool { return f.waitingOn("FOR KEY SHARE") == 2 },
+		30*time.Second, 20*time.Millisecond, "both subscriptions should wait for the deletion")
+	select {
+	case err := <-added:
+		t.Fatalf("the subscription finished while the deletion held the contact: %v", err)
+	case err := <-bulk:
+		t.Fatalf("the bulk subscription finished while the deletion held the contact: %v", err)
+	case got := <-deleted:
+		t.Fatalf("the deletion finished while its row statement was held: %d %s", got.status, got.body)
+	default:
+	}
+
+	row.open()
+	got := <-deleted
+	require.Equal(t, http.StatusOK, got.status, got.body)
+	assert.ErrorIs(t, <-added, domain.ErrContactNotFound, "the subscription finds nobody once the deletion is done")
+	assert.NoError(t, <-bulk, "the bulk subscription skips a contact that is gone")
+
+	assert.Zero(t, f.count(t, `SELECT COUNT(*) FROM contact_lists WHERE contact_id = $1::uuid`, id),
+		"no membership survives the deletion")
+	assert.Zero(t, f.count(t, `SELECT COUNT(*) FROM contacts WHERE id = $1::uuid OR email = $2`, id, email))
 }

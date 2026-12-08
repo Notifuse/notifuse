@@ -55,12 +55,14 @@ const contactListColumns = `cl.contact_id::text, c.email, cl.list_id, cl.status,
 
 // writeContactList runs an insert of contactList guarded by onConflict, for the contact
 // the row designates, and reports whether a row was written. The contact must exist: a
-// row is never written for an id or an email nobody has.
+// row is never written for an id or an email nobody has. The contact row is locked FOR KEY
+// SHARE, so that a deletion of the contact waits for this write, or this write for the
+// deletion, which then leaves nobody to write for.
 func writeContactList(ctx context.Context, db *sql.DB, contactList *domain.ContactList, onConflict string, extra ...interface{}) (bool, error) {
 	ref := contactListRef(contactList)
 	query := `
 		WITH target AS (
-			SELECT c.id, c.email FROM contacts c WHERE ` + contactIs(ref, "$1") + `
+			SELECT c.id, c.email FROM contacts c WHERE ` + contactIs(ref, "$1") + ` FOR KEY SHARE
 		), written AS (
 			INSERT INTO contact_lists (contact_id, list_id, status, created_at, updated_at, deleted_at)
 			SELECT target.id, $2::text, $3::text, $4::timestamptz, $5::timestamptz, NULL FROM target
@@ -220,14 +222,17 @@ func (r *contactListRepository) UnsubscribeActiveOrPendingContactList(ctx contex
 }
 
 // bulkAddContactsToListsSQL adds each contact of $1 to each list of $2. The contacts are
-// read from contacts, so one deleted since the caller learned its id gets no row, and they
-// are taken in the order of their id, as every writer of several contacts takes them.
+// read from contacts and locked FOR KEY SHARE, so one deleted since the caller learned its
+// id gets no row, and a deletion running beside waits for this write or makes it skip the
+// contact. They are taken in the order of their id, as every writer of several contacts
+// takes them.
 const bulkAddContactsToListsSQL = `
 	INSERT INTO contact_lists (contact_id, list_id, status, created_at, updated_at, deleted_at)
 	SELECT c.id, l.list_id, $3::text, $4::timestamptz, $4::timestamptz, NULL
 	FROM contacts c CROSS JOIN unnest($2::text[]) AS l(list_id)
 	WHERE c.id = ANY($1::uuid[])
 	ORDER BY c.id, l.list_id
+	FOR KEY SHARE OF c
 	ON CONFLICT (contact_id, list_id) DO UPDATE
 	SET status = EXCLUDED.status, updated_at = EXCLUDED.updated_at, deleted_at = NULL
 	WHERE contact_lists.status NOT IN ('unsubscribed', 'bounced', 'complained')`
