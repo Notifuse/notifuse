@@ -236,6 +236,8 @@ func (r *dataRetentionRepository) DeleteExpiredContacts(ctx context.Context, wor
 		for _, statement := range []string{
 			`DELETE FROM contact_segments WHERE contact_id = ANY($1::uuid[])`,
 			`DELETE FROM contacts WHERE id = ANY($1::uuid[])`,
+			// Their links to companies, under the same locks; the purge records no timeline.
+			`DELETE FROM contact_companies WHERE contact_id = ANY($1::uuid[])`,
 		} {
 			if _, err := tx.ExecContext(ctx, statement, doomed); err != nil {
 				return fmt.Errorf("failed to delete expired contacts: %w", err)

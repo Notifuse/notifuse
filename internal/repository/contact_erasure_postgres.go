@@ -171,6 +171,11 @@ func (r *contactErasureRepository) DeleteContact(ctx context.Context, workspaceI
 	if _, err := tx.ExecContext(ctx, `DELETE FROM contacts WHERE id = $1::uuid`, request.ContactID); err != nil {
 		return "", false, fmt.Errorf("failed to delete contact: %w", err)
 	}
+	// Its links to companies go in the same transaction, under the contact's lock: a link
+	// writer that comes after finds no contact, so no link is left behind.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM contact_companies WHERE contact_id = $1::uuid`, request.ContactID); err != nil {
+		return "", false, fmt.Errorf("failed to delete the contact's company links: %w", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return "", false, fmt.Errorf("failed to delete contact: %w", err)
 	}

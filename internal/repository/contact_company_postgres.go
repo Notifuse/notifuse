@@ -291,6 +291,7 @@ func (r *contactCompanyRepository) writeContactLinksOnce(ctx context.Context, db
 			return result, linkRetryable(fmt.Errorf("failed to remove a link: %w", err))
 		}
 	}
+	contactLinksBeforeCommit(ctx, result.ContactID)
 	if err := tx.Commit(); err != nil {
 		return result, linkRetryable(fmt.Errorf("failed to commit the links: %w", err))
 	}
