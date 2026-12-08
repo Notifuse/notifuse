@@ -3089,7 +3089,7 @@ func TestBulkUpsertContactsLocksAndWritesExistingContactsInTheOrderOfTheirID(t *
 	workspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws").Return(db, nil).AnyTimes()
 	repo := NewContactRepository(workspaceRepo)
 
-	given := []string{"new-1@example.com", "zoe@example.com", "new-2@example.com", "adam@example.com"}
+	given := []string{"new-2@example.com", "zoe@example.com", "new-1@example.com", "adam@example.com"}
 	contacts := make([]*domain.Contact, len(given))
 	for i, email := range given {
 		contacts[i] = &domain.Contact{Email: email}
@@ -3101,6 +3101,8 @@ func TestBulkUpsertContactsLocksAndWritesExistingContactsInTheOrderOfTheirID(t *
 		WithArgs(pq.Array(given)).
 		WillReturnRows(sqlmock.NewRows([]string{"email"}).AddRow("zoe@example.com").AddRow("adam@example.com"))
 
+	// The contacts to create come last, in the order of their email: two imports creating
+	// the same contacts create them in the same order.
 	written := []string{"zoe@example.com", "adam@example.com", "new-1@example.com", "new-2@example.com"}
 	args := make([]driver.Value, len(written)*contactInsertFieldCount)
 	for i := range args {
@@ -3125,6 +3127,52 @@ func TestBulkUpsertContactsLocksAndWritesExistingContactsInTheOrderOfTheirID(t *
 	}
 	assert.Equal(t, given[0], contacts[0].Email, "the slice of the caller keeps its order")
 	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+// A deadlock ends the bulk statement when a contact created at one of its addresses after
+// the lock is taken out of the order of the ids. Like an external_id another contact holds,
+// it is a conflict the caller gets past by applying the rows one by one.
+func TestBulkUpsertContactsReportsADeadlockAsAConflictToApplyRowByRow(t *testing.T) {
+	deadlock := &pq.Error{Code: "40P01", Message: "deadlock detected"}
+	lock := `SELECT c\.email FROM contacts c`
+	rows := func() *sqlmock.Rows { return sqlmock.NewRows([]string{"email"}) }
+
+	for name, expect := range map[string]func(mock sqlmock.Sqlmock){
+		"while locking the contacts": func(mock sqlmock.Sqlmock) {
+			mock.ExpectQuery(lock).WillReturnError(deadlock)
+		},
+		"while reading the locked contacts": func(mock sqlmock.Sqlmock) {
+			mock.ExpectQuery(lock).WillReturnRows(rows().AddRow("a@example.com").RowError(0, deadlock))
+		},
+		"in the statement": func(mock sqlmock.Sqlmock) {
+			mock.ExpectQuery(lock).WillReturnRows(rows())
+			mock.ExpectQuery(`INSERT INTO contacts`).WillReturnError(deadlock)
+		},
+		"while reading what the statement wrote": func(mock sqlmock.Sqlmock) {
+			mock.ExpectQuery(lock).WillReturnRows(rows())
+			mock.ExpectQuery(`INSERT INTO contacts`).WillReturnRows(sqlmock.NewRows([]string{"id", "email", "is_new"}).
+				AddRow("0190a1b2-0000-7000-8000-000000000001", "a@example.com", true).RowError(0, deadlock))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db, mock, cleanup := setupMockDB(t)
+			defer cleanup()
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+			workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+			workspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws").Return(db, nil).AnyTimes()
+			repo := NewContactRepository(workspaceRepo)
+
+			mock.ExpectBegin()
+			expect(mock)
+			mock.ExpectRollback()
+
+			results, err := repo.BulkUpsertContacts(context.Background(), "ws", []*domain.Contact{{Email: "a@example.com"}})
+			require.ErrorIs(t, err, domain.ErrContactUpsertConflict)
+			assert.Nil(t, results)
+			assert.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
 }
 
 func TestBulkUpsertContactsReturnsAFailureToLockTheContacts(t *testing.T) {

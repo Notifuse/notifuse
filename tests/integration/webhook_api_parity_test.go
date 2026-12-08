@@ -172,7 +172,7 @@ func TestWebhookAPIParity(t *testing.T) {
 
 		setStatus := func(status string) {
 			t.Helper()
-			exec(`UPDATE contact_lists SET status = $3, updated_at = NOW() WHERE email = $1 AND list_id = $2`,
+			exec(`UPDATE contact_lists SET status = $3, updated_at = NOW() WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`,
 				email, listID, status)
 		}
 
@@ -206,7 +206,7 @@ func TestWebhookAPIParity(t *testing.T) {
 				"contacts.list can now report a previous status, so the canonical shape should use it")
 		}
 
-		exec(`INSERT INTO contact_lists (email, list_id, status) VALUES ($1, $2, 'active')`, email, listID)
+		exec(`INSERT INTO contact_lists (contact_id, list_id, status) SELECT id, $2, 'active' FROM contacts WHERE email = $1`, email, listID)
 		assertMembershipParity("list.subscribed", "active", nil)
 
 		// active -> pending emits list.pending, which this subscription leaves out,

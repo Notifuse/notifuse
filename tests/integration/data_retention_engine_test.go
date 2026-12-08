@@ -298,7 +298,7 @@ func TestDataRetentionEngine(t *testing.T) {
 		})
 		require.Equal(t, http.StatusOK, status, "%v", body)
 		var st string
-		require.NoError(t, db.QueryRowContext(bg, `SELECT status FROM contact_lists WHERE email = $1 AND list_id = $2`, unsubscribed, newsletter.ID).Scan(&st))
+		require.NoError(t, db.QueryRowContext(bg, `SELECT status FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`, unsubscribed, newsletter.ID).Scan(&st))
 		assert.Equal(t, "unsubscribed", st)
 	})
 

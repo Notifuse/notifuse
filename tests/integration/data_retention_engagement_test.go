@@ -258,7 +258,7 @@ func TestDataRetentionEngagementClock(t *testing.T) {
 		_, confirm := listAction(t, confirmingMsg.HTML, "confirm")
 		publicSubscribe(t, doubleOptin.ID, map[string]interface{}{"email": confirm.Get("email"), "email_hmac": confirm.Get("email_hmac")})
 		var status string
-		require.NoError(t, db.QueryRowContext(bg, `SELECT status FROM contact_lists WHERE email = $1 AND list_id = $2`, confirming, doubleOptin.ID).Scan(&status))
+		require.NoError(t, db.QueryRowContext(bg, `SELECT status FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`, confirming, doubleOptin.ID).Scan(&status))
 		require.Equal(t, "active", status)
 		requireEngaged(t, confirming)
 

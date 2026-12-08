@@ -182,7 +182,7 @@ func TestNotificationCenterResubscribeUndo(t *testing.T) {
 		var status string
 		var deletedAt sql.NullTime
 		err := db.QueryRowContext(ctx,
-			`SELECT status, deleted_at FROM contact_lists WHERE email = $1 AND list_id = $2`,
+			`SELECT status, deleted_at FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`,
 			email, listID).Scan(&status, &deletedAt)
 		require.NoError(t, err)
 		return status, deletedAt.Valid
@@ -388,7 +388,7 @@ func TestNotificationCenterResubscribeUndo(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, rCode)
 
 		// Expired token -> 400
-		expiredTok, err := domain.MintResubscribeTokenAt(workspace.Settings.SecretKey, workspace.ID, removedEmail, privateList.ID, time.Now().UTC().Add(-2*time.Hour))
+		expiredTok, err := domain.MintAddressResubscribeTokenAt(workspace.Settings.SecretKey, workspace.ID, removedEmail, privateList.ID, time.Now().UTC().Add(-2*time.Hour))
 		require.NoError(t, err)
 		rCode, _, _ = postResubscribe(t, workspace.ID, removedEmail, removedSigned.Get("email_hmac"), privateList.ID, expiredTok, "198.51.100.22")
 		assert.Equal(t, http.StatusBadRequest, rCode)
@@ -423,7 +423,7 @@ func TestNotificationCenterResubscribeUndo(t *testing.T) {
 		require.Len(t, res.UnsubscribedLists, 1)
 		compTok := res.UnsubscribedLists[0].ResubscribeToken
 
-		_, err = db.ExecContext(ctx, `UPDATE contact_lists SET status = 'complained' WHERE email = $1 AND list_id = $2`, complainedEmail, privateList.ID)
+		_, err = db.ExecContext(ctx, `UPDATE contact_lists SET status = 'complained' WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`, complainedEmail, privateList.ID)
 		require.NoError(t, err)
 
 		rCode, _, _ = postResubscribe(t, workspace.ID, complainedEmail, complainedSigned.Get("email_hmac"), privateList.ID, compTok, "198.51.100.24")
@@ -471,7 +471,7 @@ func TestNotificationCenterResubscribeUndo(t *testing.T) {
 		require.NoError(t, err)
 
 		hm := domain.ComputeEmailHMAC(rlEmail, workspace.Settings.SecretKey)
-		tok, err := domain.MintResubscribeToken(workspace.Settings.SecretKey, workspace.ID, rlEmail, privateList.ID)
+		tok, err := domain.MintAddressResubscribeTokenAt(workspace.Settings.SecretKey, workspace.ID, rlEmail, privateList.ID, time.Now().UTC())
 		require.NoError(t, err)
 
 		// subscribe:email policy allows 10 requests per minute; the 11th must return 429 + Retry-After.

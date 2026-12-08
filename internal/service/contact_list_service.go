@@ -35,7 +35,7 @@ func NewContactListService(
 	}
 }
 
-func (s *ContactListService) GetContactListByIDs(ctx context.Context, workspaceID string, email, listID string) (*domain.ContactList, error) {
+func (s *ContactListService) GetContactListByIDs(ctx context.Context, workspaceID string, contact domain.ContactDesignation, listID string) (*domain.ContactList, error) {
 	var err error
 	var userWorkspace *domain.UserWorkspace
 	ctx, _, userWorkspace, err = s.authService.AuthenticateUserForWorkspace(ctx, workspaceID)
@@ -51,12 +51,17 @@ func (s *ContactListService) GetContactListByIDs(ctx context.Context, workspaceI
 		)
 	}
 
-	contactList, err := s.repo.GetContactListByIDs(ctx, workspaceID, email, listID)
+	contactRef, err := designatedContactRef(ctx, s.contactRepo, workspaceID, contact)
+	if err != nil {
+		return nil, err
+	}
+
+	contactList, err := s.repo.GetContactListByIDs(ctx, workspaceID, contactRef, listID)
 	if err != nil {
 		if _, ok := err.(*domain.ErrContactListNotFound); ok {
 			return nil, err
 		}
-		s.logger.WithField("email", email).
+		s.logger.WithField("contact", contactRef).
 			WithField("list_id", listID).
 			Error(fmt.Sprintf("Failed to get contact list: %v", err))
 		return nil, fmt.Errorf("failed to get contact list: %w", err)
@@ -107,8 +112,7 @@ func (s *ContactListService) GetContactsByListID(ctx context.Context, workspaceI
 	return contactLists, nil
 }
 
-func (s *ContactListService) GetListsByEmail(ctx context.Context, workspaceID string, email string) ([]*domain.ContactList, error) {
-	// Verify contact exists by email
+func (s *ContactListService) GetListsByContact(ctx context.Context, workspaceID string, contact domain.ContactDesignation) ([]*domain.ContactList, error) {
 	var err error
 	var userWorkspace *domain.UserWorkspace
 	ctx, _, userWorkspace, err = s.authService.AuthenticateUserForWorkspace(ctx, workspaceID)
@@ -134,14 +138,21 @@ func (s *ContactListService) GetListsByEmail(ctx context.Context, workspaceID st
 		)
 	}
 
-	_, err = s.contactRepo.GetContactByEmail(ctx, workspaceID, email)
+	contactRef, err := designatedContactRef(ctx, s.contactRepo, workspaceID, contact)
 	if err != nil {
-		return nil, fmt.Errorf("contact not found: %w", err)
+		return nil, err
 	}
 
-	contactLists, err := s.repo.GetListsByEmail(ctx, workspaceID, email)
+	// An email alone: verify that a contact holds it
+	if contact.ContactID == "" {
+		if _, err = s.contactRepo.GetContactByEmail(ctx, workspaceID, contact.Email); err != nil {
+			return nil, fmt.Errorf("contact not found: %w", err)
+		}
+	}
+
+	contactLists, err := s.repo.GetListsByEmail(ctx, workspaceID, contactRef)
 	if err != nil {
-		s.logger.WithField("email", email).
+		s.logger.WithField("contact", contactRef).
 			Error(fmt.Sprintf("Failed to get lists for contact: %v", err))
 		return nil, fmt.Errorf("failed to get lists for contact: %w", err)
 	}
@@ -154,7 +165,7 @@ func (s *ContactListService) GetListsByEmail(ctx context.Context, workspaceID st
 // (domain.ContactListStatusTransitionAllowed). With resubscribe, the row goes back to
 // active from unsubscribed, and from bounced for a console user (a mailbox fixed since),
 // never from complained. The route is audited only when that happens.
-func (s *ContactListService) UpdateContactListStatus(ctx context.Context, workspaceID string, email, listID string, status domain.ContactListStatus, resubscribe bool) (*domain.UpdateContactListStatusResult, error) {
+func (s *ContactListService) UpdateContactListStatus(ctx context.Context, workspaceID string, contact domain.ContactDesignation, listID string, status domain.ContactListStatus, resubscribe bool) (*domain.UpdateContactListStatusResult, error) {
 	// Marks the audit record when the contact actually leaves an opt-out: the handler
 	// keeps the entry only then.
 	audit := domain.AuditFromContext(ctx)
@@ -192,11 +203,24 @@ func (s *ContactListService) UpdateContactListStatus(ctx context.Context, worksp
 		)
 	}
 
-	existing, err := s.repo.GetContactListByIDs(ctx, workspaceID, email, listID)
+	// The rows are read and written by the contact's id when the request gives one, so
+	// that every statement below acts on the same contact whatever email it holds.
+	contactRef, err := designatedContactRef(ctx, s.contactRepo, workspaceID, contact)
+	if err != nil {
+		return nil, err
+	}
+	row := func(status domain.ContactListStatus) *domain.ContactList {
+		if domain.IsContactID(contactRef) {
+			return &domain.ContactList{ContactID: contactRef, ListID: listID, Status: status}
+		}
+		return &domain.ContactList{Email: contactRef, ListID: listID, Status: status}
+	}
+
+	existing, err := s.repo.GetContactListByIDs(ctx, workspaceID, contactRef, listID)
 	if err != nil {
 		// If contact is not in the list, return success with message
 		if _, ok := err.(*domain.ErrContactListNotFound); ok {
-			s.logger.WithField("email", email).
+			s.logger.WithField("contact", contactRef).
 				WithField("list_id", listID).
 				Info("Contact not in list, treating as successful operation")
 			return &domain.UpdateContactListStatusResult{
@@ -216,18 +240,14 @@ func (s *ContactListService) UpdateContactListStatus(ctx context.Context, worksp
 			(existing.Status == domain.ContactListStatusBounced && !clearBounce) {
 			return nil, &domain.ErrContactListOptedOut{Status: existing.Status}
 		}
-		written, err := s.repo.ResubscribeContactToList(ctx, workspaceID, &domain.ContactList{
-			Email:  email,
-			ListID: listID,
-			Status: domain.ContactListStatusActive,
-		}, clearBounce)
+		written, err := s.repo.ResubscribeContactToList(ctx, workspaceID, row(domain.ContactListStatusActive), clearBounce)
 		if err != nil {
 			return nil, fmt.Errorf("failed to resubscribe contact to list: %w", err)
 		}
 		if !written {
 			// A complaint (or, for an API key, a bounce) was recorded since the read. The
 			// row may also have been removed meanwhile, so it is read whatever deleted_at.
-			stored, err := s.repo.GetContactListIncludingRemoved(ctx, workspaceID, email, listID)
+			stored, err := s.repo.GetContactListIncludingRemoved(ctx, workspaceID, contactRef, listID)
 			if err != nil {
 				return nil, fmt.Errorf("failed to read contact list: %w", err)
 			}
@@ -245,13 +265,13 @@ func (s *ContactListService) UpdateContactListStatus(ctx context.Context, worksp
 		return nil, &domain.ErrContactListOptedOut{Status: existing.Status}
 	}
 
-	if err := s.repo.UpdateContactListStatus(ctx, workspaceID, email, listID, status); err != nil {
+	if err := s.repo.UpdateContactListStatus(ctx, workspaceID, contactRef, listID, status); err != nil {
 		var optedOut *domain.ErrContactListOptedOut
 		if errors.As(err, &optedOut) {
 			// Opted out since the read above.
 			return nil, err
 		}
-		s.logger.WithField("email", email).
+		s.logger.WithField("contact", contactRef).
 			WithField("list_id", listID).
 			Error(fmt.Sprintf("Failed to update contact list status: %v", err))
 		return nil, fmt.Errorf("failed to update contact list status: %w", err)
@@ -264,7 +284,7 @@ func (s *ContactListService) UpdateContactListStatus(ctx context.Context, worksp
 	}, nil
 }
 
-func (s *ContactListService) RemoveContactFromList(ctx context.Context, workspaceID string, email, listID string) error {
+func (s *ContactListService) RemoveContactFromList(ctx context.Context, workspaceID string, contact domain.ContactDesignation, listID string) error {
 	var err error
 	var userWorkspace *domain.UserWorkspace
 	ctx, _, userWorkspace, err = s.authService.AuthenticateUserForWorkspace(ctx, workspaceID)
@@ -290,8 +310,13 @@ func (s *ContactListService) RemoveContactFromList(ctx context.Context, workspac
 		)
 	}
 
-	if err := s.repo.RemoveContactFromList(ctx, workspaceID, email, listID); err != nil {
-		s.logger.WithField("email", email).
+	contactRef, err := designatedContactRef(ctx, s.contactRepo, workspaceID, contact)
+	if err != nil {
+		return err
+	}
+
+	if err := s.repo.RemoveContactFromList(ctx, workspaceID, contactRef, listID); err != nil {
+		s.logger.WithField("contact", contactRef).
 			WithField("list_id", listID).
 			Error(fmt.Sprintf("Failed to remove contact from list: %v", err))
 		return fmt.Errorf("failed to remove contact from list: %w", err)

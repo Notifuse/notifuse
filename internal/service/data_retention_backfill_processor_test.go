@@ -39,28 +39,28 @@ func TestDataRetentionBackfillProcessor(t *testing.T) {
 		p, engagement, taskRepo := newDataRetentionBackfillTest(t)
 		task := &domain.Task{ID: "t1", WorkspaceID: "ws"}
 		gomock.InOrder(
-			engagement.EXPECT().BackfillBatch(ctx, "ws", "", dataRetentionBackfillBatch).Return("m@x", int64(2000), int64(300), nil),
+			engagement.EXPECT().BackfillBatch(ctx, "ws", "", dataRetentionBackfillBatch).Return("0190a1b2-0000-7000-8000-00000000000a", int64(2000), int64(300), nil),
 			taskRepo.EXPECT().SaveState(ctx, "ws", "t1", gomock.Any(), gomock.Any()).Return(nil),
-			engagement.EXPECT().BackfillBatch(ctx, "ws", "m@x", dataRetentionBackfillBatch).Return("z@x", int64(10), int64(1), nil),
+			engagement.EXPECT().BackfillBatch(ctx, "ws", "0190a1b2-0000-7000-8000-00000000000a", dataRetentionBackfillBatch).Return("0190a1b2-0000-7000-8000-00000000000c", int64(10), int64(1), nil),
 			taskRepo.EXPECT().SaveState(ctx, "ws", "t1", gomock.Any(), gomock.Any()).Return(nil),
-			engagement.EXPECT().BackfillBatch(ctx, "ws", "z@x", dataRetentionBackfillBatch).Return("", int64(0), int64(0), nil),
+			engagement.EXPECT().BackfillBatch(ctx, "ws", "0190a1b2-0000-7000-8000-00000000000c", dataRetentionBackfillBatch).Return("", int64(0), int64(0), nil),
 			engagement.EXPECT().CompleteBackfill(ctx, "ws").Return(nil),
 		)
 		done, err := p.Process(ctx, task, later)
 		require.NoError(t, err)
 		assert.True(t, done)
 		state := task.State.DataRetentionBackfill
-		assert.Equal(t, "z@x", state.AfterEmail)
+		assert.Equal(t, "0190a1b2-0000-7000-8000-00000000000c", state.AfterContactID)
 		assert.Equal(t, int64(2010), state.Contacts)
 		assert.Equal(t, int64(301), state.Engaged)
 	})
 
-	t.Run("resumes after the saved email", func(t *testing.T) {
+	t.Run("resumes after the saved contact", func(t *testing.T) {
 		p, engagement, _ := newDataRetentionBackfillTest(t)
 		task := &domain.Task{ID: "t1", WorkspaceID: "ws", State: &domain.TaskState{
-			DataRetentionBackfill: &domain.DataRetentionBackfillState{AfterEmail: "k@x", Contacts: 5},
+			DataRetentionBackfill: &domain.DataRetentionBackfillState{AfterContactID: "0190a1b2-0000-7000-8000-000000000009", Contacts: 5},
 		}}
-		engagement.EXPECT().BackfillBatch(ctx, "ws", "k@x", dataRetentionBackfillBatch).Return("", int64(0), int64(0), nil)
+		engagement.EXPECT().BackfillBatch(ctx, "ws", "0190a1b2-0000-7000-8000-000000000009", dataRetentionBackfillBatch).Return("", int64(0), int64(0), nil)
 		engagement.EXPECT().CompleteBackfill(ctx, "ws").Return(nil)
 		done, err := p.Process(ctx, task, later)
 		require.NoError(t, err)
@@ -87,13 +87,13 @@ func TestDataRetentionBackfillProcessor(t *testing.T) {
 			engagement.EXPECT().BackfillBatch(ctx, "ws", "", dataRetentionBackfillBatch).DoAndReturn(
 				func(context.Context, string, string, int) (string, int64, int64, error) {
 					clock = clock.Add(15 * time.Second)
-					return "m@x", int64(1000), int64(10), nil
+					return "0190a1b2-0000-7000-8000-00000000000a", int64(1000), int64(10), nil
 				}),
 			taskRepo.EXPECT().SaveState(ctx, "ws", "t1", gomock.Any(), gomock.Any()).Return(nil),
-			engagement.EXPECT().BackfillBatch(ctx, "ws", "m@x", dataRetentionBackfillBatch).DoAndReturn(
+			engagement.EXPECT().BackfillBatch(ctx, "ws", "0190a1b2-0000-7000-8000-00000000000a", dataRetentionBackfillBatch).DoAndReturn(
 				func(context.Context, string, string, int) (string, int64, int64, error) {
 					clock = clock.Add(15 * time.Second)
-					return "t@x", int64(1000), int64(10), nil
+					return "0190a1b2-0000-7000-8000-00000000000b", int64(1000), int64(10), nil
 				}),
 			taskRepo.EXPECT().SaveState(ctx, "ws", "t1", gomock.Any(), gomock.Any()).Return(nil),
 			taskRepo.EXPECT().SaveState(ctx, "ws", "t1", gomock.Any(), gomock.Any()).Return(nil),
@@ -101,7 +101,7 @@ func TestDataRetentionBackfillProcessor(t *testing.T) {
 		done, err := p.Process(ctx, task, clock.Add(time.Hour))
 		require.NoError(t, err)
 		assert.False(t, done, "re-queued, not finished")
-		assert.Equal(t, "t@x", task.State.DataRetentionBackfill.AfterEmail)
+		assert.Equal(t, "0190a1b2-0000-7000-8000-00000000000b", task.State.DataRetentionBackfill.AfterContactID)
 		assert.Equal(t, int64(2000), task.State.DataRetentionBackfill.Contacts)
 	})
 

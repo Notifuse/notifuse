@@ -116,17 +116,19 @@ func TestScanContactList(t *testing.T) {
 			// Create mock scanner
 			scanner := &contactListMockScanner{
 				data: []interface{}{
-					"test@example.com", // Email
-					"list123",          // ListID
-					status,             // Status
-					now,                // CreatedAt
-					now,                // UpdatedAt
+					"0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", // ContactID
+					"test@example.com",                     // Email
+					"list123",                              // ListID
+					status,                                 // Status
+					now,                                    // CreatedAt
+					now,                                    // UpdatedAt
 				},
 			}
 
 			// Test successful scan
 			contactList, err := domain.ScanContactList(scanner)
 			assert.NoError(t, err)
+			assert.Equal(t, "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", contactList.ContactID)
 			assert.Equal(t, "test@example.com", contactList.Email)
 			assert.Equal(t, "list123", contactList.ListID)
 			assert.Equal(t, domain.ContactListStatus(status), contactList.Status)

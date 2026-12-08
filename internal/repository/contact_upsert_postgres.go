@@ -87,6 +87,12 @@ func contactUniqueViolation(err error) contactConflict {
 	return contactConflictNone
 }
 
+// contactDeadlock tells whether PostgreSQL ended the transaction of err to break a deadlock.
+func contactDeadlock(err error) bool {
+	var pqErr *pq.Error
+	return err != nil && errors.As(err, &pqErr) && pqErr.Code == "40P01"
+}
+
 // contactUpsertLookupSQL reads, in one statement and so from one snapshot, the contact each
 // identifier designates. An identifier not given is NULL and designates nobody.
 const contactUpsertLookupSQL = `SELECT
@@ -159,7 +165,8 @@ func (r *contactRepository) upsertContactOnce(ctx context.Context, workspaceDB *
 //     another attempt would meet again.
 //
 // The options are those of UpsertContact: with ContactUpsertEmailOnly the id and the
-// external_id of contact are dropped.
+// external_id of contact are dropped, and with ContactUpsertKeepNulls a field given as null
+// keeps the value stored.
 func UpsertContactInTx(ctx context.Context, tx *sql.Tx, contact *domain.Contact, opts ...domain.ContactUpsertOption) (isNew bool, err error) {
 	options := domain.ApplyContactUpsertOptions(opts...)
 	if options.EmailOnly {
@@ -191,7 +198,11 @@ func upsertContactInTx(ctx context.Context, tx *sql.Tx, contact *domain.Contact,
 		isNew = true
 	} else {
 		contactUpsertBeforeLock(ctx, decision.ContactID)
-		id, email, err = updateContactUnderLock(ctx, tx, decision.ContactID, lookup, contact)
+		update := contact
+		if options.KeepNulls {
+			update = contact.WithoutNulls()
+		}
+		id, email, err = updateContactUnderLock(ctx, tx, decision.ContactID, lookup, update)
 	}
 	if err != nil {
 		return false, err

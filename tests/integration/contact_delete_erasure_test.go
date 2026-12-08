@@ -100,7 +100,7 @@ func TestContactDeleteErasure(t *testing.T) {
 	listStatus := func(t *testing.T, email, listID string) string {
 		t.Helper()
 		var status string
-		err := db.QueryRowContext(ctx, `SELECT status FROM contact_lists WHERE email = $1 AND list_id = $2`, email, listID).Scan(&status)
+		err := db.QueryRowContext(ctx, `SELECT status FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`, email, listID).Scan(&status)
 		if err == sql.ErrNoRows {
 			return "none"
 		}

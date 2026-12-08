@@ -2321,6 +2321,59 @@ func TestMessageHistoryRepository_DeleteForEmail(t *testing.T) {
 // for older automation messages stored without one. The behaviour against real rows
 // (stored list, NULL fallback, automation moved to another list) is covered by
 // TestAutomationComplaintRecordedOnList in tests/integration.
+// The second target of an unsubscribe link: the contact noted on its message, when the
+// message went to the address of the link, carries its own list, and that contact exists
+// and holds another address now.
+func TestMessageHistoryRepository_GetRenamedRecipient(t *testing.T) {
+	mockWorkspaceRepo, repo, mock, db, cleanup := setupMessageHistoryTest(t)
+	defer cleanup()
+
+	ctx := context.Background()
+	workspaceID := "workspace-123"
+	const contactID = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
+	query := `SELECT mh\.contact_id::text, mh\.list_id\s+FROM message_history mh\s+` +
+		`JOIN contacts c ON c\.id = mh\.contact_id\s+` +
+		`WHERE mh\.id = \$1 AND mh\.contact_email = \$2 AND mh\.list_id IS NOT NULL AND c\.email <> \$2`
+
+	t.Run("returns the contact and the list of the message", func(t *testing.T) {
+		mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), workspaceID).Return(db, nil)
+		mock.ExpectQuery(query).WithArgs("msg-1", "old@example.com").
+			WillReturnRows(sqlmock.NewRows([]string{"contact_id", "list_id"}).AddRow(contactID, "list-1"))
+
+		gotContact, gotList, err := repo.GetRenamedRecipient(ctx, workspaceID, "msg-1", "old@example.com")
+		require.NoError(t, err)
+		assert.Equal(t, contactID, gotContact)
+		assert.Equal(t, "list-1", gotList)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("no such contact is nobody, not an error", func(t *testing.T) {
+		mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), workspaceID).Return(db, nil)
+		mock.ExpectQuery(query).WithArgs("msg-1", "old@example.com").
+			WillReturnRows(sqlmock.NewRows([]string{"contact_id", "list_id"}))
+
+		gotContact, gotList, err := repo.GetRenamedRecipient(ctx, workspaceID, "msg-1", "old@example.com")
+		require.NoError(t, err)
+		assert.Empty(t, gotContact)
+		assert.Empty(t, gotList)
+	})
+
+	t.Run("query error", func(t *testing.T) {
+		mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), workspaceID).Return(db, nil)
+		mock.ExpectQuery(query).WillReturnError(errors.New("connection reset"))
+
+		_, _, err := repo.GetRenamedRecipient(ctx, workspaceID, "msg-1", "old@example.com")
+		require.ErrorContains(t, err, "connection reset")
+	})
+
+	t.Run("workspace connection error", func(t *testing.T) {
+		mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), workspaceID).Return(nil, errors.New("connection error"))
+
+		_, _, err := repo.GetRenamedRecipient(ctx, workspaceID, "msg-1", "old@example.com")
+		require.ErrorContains(t, err, "failed to get workspace connection")
+	})
+}
+
 func TestMessageHistoryRepository_WasSentForList(t *testing.T) {
 	mockWorkspaceRepo, repo, mock, db, cleanup := setupMessageHistoryTest(t)
 	defer cleanup()

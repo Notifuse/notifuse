@@ -1486,6 +1486,7 @@ describe('Notification Center App', () => {
           workspace_id: testData.validParams.wid,
           email: testData.validParams.email,
           email_hmac: testData.validParams.email_hmac,
+          mid: testData.validParams.mid,
         })
       })
     })

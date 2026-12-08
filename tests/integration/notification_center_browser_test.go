@@ -80,7 +80,7 @@ func TestNotificationCenterLinksBrowserE2E(t *testing.T) {
 		t.Helper()
 		var status string
 		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT status FROM contact_lists WHERE email = $1 AND list_id = $2`, email, listID).Scan(&status))
+			`SELECT status FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`, email, listID).Scan(&status))
 		return status
 	}
 	type messageState struct{ opened, clicked, unsubscribed bool }

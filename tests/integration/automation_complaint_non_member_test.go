@@ -149,7 +149,7 @@ func TestAutomationComplaintFromContactNotOnList(t *testing.T) {
 		var status string
 		var deletedAt sql.NullTime
 		err := db.QueryRowContext(bg,
-			`SELECT status, deleted_at FROM contact_lists WHERE email = $1 AND list_id = $2`,
+			`SELECT status, deleted_at FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`,
 			email, list.ID).Scan(&status, &deletedAt)
 		if err == sql.ErrNoRows {
 			return nil
@@ -400,7 +400,7 @@ func TestAutomationComplaintFromContactNotOnList(t *testing.T) {
 		var status string
 		var deletedAt sql.NullTime
 		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT status, deleted_at FROM contact_lists WHERE email = $1 AND list_id = $2`,
+			`SELECT status, deleted_at FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`,
 			complained, doiList.ID).Scan(&status, &deletedAt))
 		assert.Equal(t, string(domain.ContactListStatusComplained), status)
 		assert.True(t, deletedAt.Valid, "the contact stays removed")
@@ -434,7 +434,7 @@ func TestAutomationComplaintFromContactNotOnList(t *testing.T) {
 
 		var n int
 		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT COUNT(*) FROM contact_lists WHERE email = $1 OR email = 'DELETED_EMAIL'`, email).Scan(&n))
+			`SELECT COUNT(*) FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) OR email = 'DELETED_EMAIL'`, email).Scan(&n))
 		assert.Zero(t, n, "neither the erased address nor its redacted stand-in is stored")
 	})
 }
@@ -535,7 +535,7 @@ func TestMessageStatusRecordsTheListRow(t *testing.T) {
 		t.Helper()
 		var r listRow
 		var deletedAt sql.NullTime
-		err := db.QueryRowContext(bg, `SELECT status, deleted_at FROM contact_lists WHERE email = $1 AND list_id = $2`,
+		err := db.QueryRowContext(bg, `SELECT status, deleted_at FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`,
 			email, listID).Scan(&r.status, &deletedAt)
 		if err == sql.ErrNoRows {
 			return nil
@@ -547,7 +547,7 @@ func TestMessageStatusRecordsTheListRow(t *testing.T) {
 	rows := func(t *testing.T, email string) int {
 		t.Helper()
 		var n int
-		require.NoError(t, db.QueryRowContext(bg, `SELECT COUNT(*) FROM contact_lists WHERE email = $1`, email).Scan(&n))
+		require.NoError(t, db.QueryRowContext(bg, `SELECT COUNT(*) FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email).Scan(&n))
 		return n
 	}
 	// messageHistoryTriggers lists the triggers of message_history in the order PostgreSQL
@@ -811,8 +811,7 @@ func TestMessageStatusRecordsTheListRow(t *testing.T) {
 				subscribeDone <- err
 				return
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO contact_lists (email, list_id, status)
-				VALUES ($1, $2, 'active')`, email, list.ID); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO contact_lists (contact_id, list_id, status) SELECT id, $2, 'active' FROM contacts WHERE email = $1`, email, list.ID); err != nil {
 				_ = tx.Rollback()
 				subscribeDone <- err
 				return
@@ -877,7 +876,7 @@ func TestMessageStatusRecordsTheListRow(t *testing.T) {
 		addRow(t, member, list.ID, domain.ContactListStatusActive)
 		removed := newContact(t)
 		addRow(t, removed, list.ID, domain.ContactListStatusActive)
-		exec(t, `UPDATE contact_lists SET deleted_at = NOW() WHERE email = $1 AND list_id = $2`, removed, list.ID)
+		exec(t, `UPDATE contact_lists SET deleted_at = NOW() WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`, removed, list.ID)
 
 		complain(t, message(t, member, list.ID, nil))
 		bounce(t, message(t, removed, list.ID, nil))
@@ -947,7 +946,7 @@ func TestMessageStatusRecordsTheListRow(t *testing.T) {
 		email := newContact(t)
 		addRow(t, email, list.ID, domain.ContactListStatusComplained)
 		addRow(t, email, other.ID, domain.ContactListStatusComplained)
-		exec(t, `UPDATE contact_lists SET deleted_at = NOW() WHERE email = $1 AND list_id = $2`, email, other.ID)
+		exec(t, `UPDATE contact_lists SET deleted_at = NOW() WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`, email, other.ID)
 		addRow(t, email, third.ID, domain.ContactListStatusActive)
 
 		require.NoError(t, suite.ServerManager.GetApp().GetContactRepository().

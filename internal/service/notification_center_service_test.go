@@ -26,7 +26,7 @@ func TestNotificationCenterService_GetContactPreferences_ListsTheContactCanActOn
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockWorkspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
 	mockListRepo := mocks.NewMockListRepository(ctrl)
-	service := NewNotificationCenterService(mockContactRepo, mockWorkspaceRepo, mockListRepo, pkgmocks.NewMockLogger(ctrl))
+	service := NewNotificationCenterService(mockContactRepo, mockWorkspaceRepo, mockListRepo, nil, nil, pkgmocks.NewMockLogger(ctrl))
 
 	email := "user@example.com"
 	row := func(listID string, status domain.ContactListStatus) *domain.ContactList {
@@ -61,7 +61,7 @@ func TestNotificationCenterService_GetContactPreferences_ListsTheContactCanActOn
 	}, nil)
 
 	resp, err := service.GetContactPreferences(context.Background(), "workspace-123", email,
-		crypto.ComputeHMAC256([]byte(email), "test-secret-key"))
+		crypto.ComputeHMAC256([]byte(email), "test-secret-key"), "")
 	require.NoError(t, err)
 
 	listIDs := func(rows []*domain.ContactList) []string {
@@ -91,7 +91,7 @@ func NewTestNotificationCenterService(
 	mockHMACVerifier func(email string, providedHMAC string, secretKey string) bool,
 ) *TestNotificationCenterService {
 	return &TestNotificationCenterService{
-		NotificationCenterService: NewNotificationCenterService(contactRepo, workspaceRepo, listRepo, logger),
+		NotificationCenterService: NewNotificationCenterService(contactRepo, workspaceRepo, listRepo, nil, nil, logger),
 		mockHMACVerifier:          mockHMACVerifier,
 	}
 }
@@ -534,11 +534,13 @@ func TestNotificationCenterService_GetContactPreferences(t *testing.T) {
 				mockContactRepo,
 				mockWorkspaceRepo,
 				mockListRepo,
+				nil,
+				nil,
 				mockLogger,
 			)
 
 			// Call the method under test
-			result, err := service.GetContactPreferences(context.Background(), tc.workspaceID, tc.email, tc.emailHMAC)
+			result, err := service.GetContactPreferences(context.Background(), tc.workspaceID, tc.email, tc.emailHMAC, "")
 
 			// Verify expectations
 			if tc.expectedError != "" {
@@ -842,6 +844,8 @@ func TestNotificationCenterService_UpdateContactPreferences(t *testing.T) {
 				mockContactRepo,
 				mockWorkspaceRepo,
 				mockListRepo,
+				nil,
+				nil,
 				mockLogger,
 			)
 

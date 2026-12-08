@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"regexp"
 	"testing"
 	"time"
 
@@ -13,9 +12,13 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/domain/mocks"
 	"github.com/golang/mock/gomock"
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// contactListTestID is the id of the contact the rows of these tests belong to.
+const contactListTestID = "0190a1b2-0000-7000-8000-00000000000c"
 
 func setupContactListTest(t *testing.T) (*mocks.MockWorkspaceRepository, *contactListRepository, sqlmock.Sqlmock, *sql.DB, func()) {
 	ctrl := gomock.NewController(t)
@@ -53,13 +56,37 @@ func TestContactListRepository_AddContactToList(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		// An unsubscribed row is kept, like a bounced or complained one.
-		mock.ExpectExec(`(?s)INSERT INTO contact_lists.*WHERE contact_lists.status NOT IN \('unsubscribed', 'bounced', 'complained'\)`).
+		// The contact that holds the email gets the row. An unsubscribed row is kept, like a
+		// bounced or complained one.
+		mock.ExpectQuery(`(?s)WITH target AS \(\s+SELECT c\.id, c\.email FROM contacts c WHERE c\.email = \$1\s+\).*INSERT INTO contact_lists \(contact_id, list_id, status, created_at, updated_at, deleted_at\)\s+SELECT target\.id, .* FROM target\s+ON CONFLICT \(contact_id, list_id\) DO UPDATE.*WHERE contact_lists.status NOT IN \('unsubscribed', 'bounced', 'complained'\)`).
 			WithArgs(contactList.Email, contactList.ListID, contactList.Status, sqlmock.AnyArg(), sqlmock.AnyArg()).
-			WillReturnResult(sqlmock.NewResult(1, 1))
+			WillReturnRows(sqlmock.NewRows([]string{"id", "email", "written"}).AddRow(contactListTestID, "test@example.com", 1))
 
 		err := repo.AddContactToList(ctx, workspaceID, contactList)
 		require.NoError(t, err)
+		assert.Equal(t, contactListTestID, contactList.ContactID, "the row carries the contact it was written for")
+		contactList.ContactID = ""
+	})
+
+	t.Run("a row that names its contact by id is written for that contact", func(t *testing.T) {
+		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
+
+		byID := &domain.ContactList{ContactID: contactListTestID, Email: "stale@example.com", ListID: "list123", Status: domain.ContactListStatusActive}
+		mock.ExpectQuery(`(?s)WITH target AS \(\s+SELECT c\.id, c\.email FROM contacts c WHERE c\.id = \$1::uuid\s+\)`).
+			WithArgs(contactListTestID, "list123", domain.ContactListStatusActive, sqlmock.AnyArg(), sqlmock.AnyArg()).
+			WillReturnRows(sqlmock.NewRows([]string{"id", "email", "written"}).AddRow(contactListTestID, "current@example.com", 1))
+
+		require.NoError(t, repo.AddContactToList(ctx, workspaceID, byID))
+		assert.Equal(t, "current@example.com", byID.Email, "the email is the one the contact holds")
+	})
+
+	t.Run("nobody designated: no row, and the caller is told", func(t *testing.T) {
+		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
+		mock.ExpectQuery(`WITH target AS`).
+			WillReturnRows(sqlmock.NewRows([]string{"id", "email", "written"}))
+
+		err := repo.AddContactToList(ctx, workspaceID, contactList)
+		require.ErrorIs(t, err, domain.ErrContactNotFound)
 	})
 
 	t.Run("workspace connection error", func(t *testing.T) {
@@ -77,7 +104,7 @@ func TestContactListRepository_AddContactToList(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectExec(`INSERT INTO contact_lists`).
+		mock.ExpectQuery(`INSERT INTO contact_lists`).
 			WithArgs(contactList.Email, contactList.ListID, contactList.Status, sqlmock.AnyArg(), sqlmock.AnyArg()).
 			WillReturnError(errors.New("execution error"))
 
@@ -101,10 +128,10 @@ func TestContactListRepository_GetContactListByIDs(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		rows := sqlmock.NewRows([]string{"email", "list_id", "status", "created_at", "updated_at", "deleted_at"}).
-			AddRow(email, listID, domain.ContactListStatusActive, time.Now(), time.Now(), nil)
+		rows := sqlmock.NewRows([]string{"contact_id", "email", "list_id", "status", "created_at", "updated_at", "deleted_at"}).
+			AddRow(contactListTestID, email, listID, domain.ContactListStatusActive, time.Now(), time.Now(), nil)
 
-		mock.ExpectQuery(`SELECT email, list_id, status, created_at, updated_at, deleted_at`).
+		mock.ExpectQuery(`SELECT cl\.contact_id::text, c\.email, cl\.list_id, cl\.status, cl\.created_at, cl\.updated_at, cl\.deleted_at`).
 			WithArgs(email, listID).
 			WillReturnRows(rows)
 
@@ -120,7 +147,7 @@ func TestContactListRepository_GetContactListByIDs(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectQuery(`SELECT email, list_id, status, created_at, updated_at, deleted_at`).
+		mock.ExpectQuery(`SELECT cl\.contact_id::text, c\.email, cl\.list_id, cl\.status, cl\.created_at, cl\.updated_at, cl\.deleted_at`).
 			WithArgs(email, listID).
 			WillReturnError(sql.ErrNoRows)
 
@@ -146,10 +173,10 @@ func TestContactListRepository_GetContactListByIDs(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		rows := sqlmock.NewRows([]string{"email", "list_id", "status", "created_at", "updated_at", "deleted_at"}).
-			AddRow(nil, nil, nil, nil, nil, nil) // Invalid data to cause scan error
+		rows := sqlmock.NewRows([]string{"contact_id", "email", "list_id", "status", "created_at", "updated_at", "deleted_at"}).
+			AddRow(nil, nil, nil, nil, nil, nil, nil) // Invalid data to cause scan error
 
-		mock.ExpectQuery(`SELECT email, list_id, status, created_at, updated_at, deleted_at`).
+		mock.ExpectQuery(`SELECT cl\.contact_id::text, c\.email, cl\.list_id, cl\.status, cl\.created_at, cl\.updated_at, cl\.deleted_at`).
 			WithArgs(email, listID).
 			WillReturnRows(rows)
 
@@ -235,15 +262,15 @@ func TestContactListRepository_GetContactListIncludingRemoved(t *testing.T) {
 	email := "test@example.com"
 	listID := "list123"
 	// Anchored, so a deleted_at filter added to the query fails the test
-	query := `^SELECT email, list_id, status, created_at, updated_at, deleted_at FROM contact_lists WHERE email = \$1 AND list_id = \$2$`
+	query := `^SELECT cl\.contact_id::text, c\.email, cl\.list_id, cl\.status, cl\.created_at, cl\.updated_at, cl\.deleted_at FROM contact_lists cl JOIN contacts c ON c\.id = cl\.contact_id WHERE c\.email = \$1 AND cl\.list_id = \$2$`
 
 	t.Run("a removed row is returned with its removal", func(t *testing.T) {
 		removedAt := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
 		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
 		mock.ExpectQuery(query).
 			WithArgs(email, listID).
-			WillReturnRows(sqlmock.NewRows([]string{"email", "list_id", "status", "created_at", "updated_at", "deleted_at"}).
-				AddRow(email, listID, domain.ContactListStatusComplained, time.Now(), time.Now(), removedAt))
+			WillReturnRows(sqlmock.NewRows([]string{"contact_id", "email", "list_id", "status", "created_at", "updated_at", "deleted_at"}).
+				AddRow(contactListTestID, email, listID, domain.ContactListStatusComplained, time.Now(), time.Now(), removedAt))
 
 		result, err := repo.GetContactListIncludingRemoved(ctx, workspaceID, email, listID)
 		require.NoError(t, err)
@@ -260,8 +287,8 @@ func TestContactListRepository_GetContactListIncludingRemoved(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
 		mock.ExpectQuery(query).
 			WithArgs(email, listID).
-			WillReturnRows(sqlmock.NewRows([]string{"email", "list_id", "status", "created_at", "updated_at", "deleted_at"}).
-				AddRow(email, listID, domain.ContactListStatusActive, time.Now(), time.Now(), nil))
+			WillReturnRows(sqlmock.NewRows([]string{"contact_id", "email", "list_id", "status", "created_at", "updated_at", "deleted_at"}).
+				AddRow(contactListTestID, email, listID, domain.ContactListStatusActive, time.Now(), time.Now(), nil))
 
 		result, err := repo.GetContactListIncludingRemoved(ctx, workspaceID, email, listID)
 		require.NoError(t, err)
@@ -317,10 +344,10 @@ func TestContactListRepository_GetContactsByListID(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		rows := sqlmock.NewRows([]string{"email", "list_id", "status", "created_at", "updated_at", "deleted_at"}).
-			AddRow("test@example.com", listID, domain.ContactListStatusActive, time.Now(), time.Now(), nil)
+		rows := sqlmock.NewRows([]string{"contact_id", "email", "list_id", "status", "created_at", "updated_at", "deleted_at"}).
+			AddRow(contactListTestID, "test@example.com", listID, domain.ContactListStatusActive, time.Now(), time.Now(), nil)
 
-		mock.ExpectQuery(`SELECT email, list_id, status, created_at, updated_at, deleted_at`).
+		mock.ExpectQuery(`SELECT cl\.contact_id::text, c\.email, cl\.list_id, cl\.status, cl\.created_at, cl\.updated_at, cl\.deleted_at`).
 			WithArgs(listID).
 			WillReturnRows(rows)
 
@@ -335,7 +362,7 @@ func TestContactListRepository_GetContactsByListID(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectQuery(`SELECT email, list_id, status, created_at, updated_at, deleted_at`).
+		mock.ExpectQuery(`SELECT cl\.contact_id::text, c\.email, cl\.list_id, cl\.status, cl\.created_at, cl\.updated_at, cl\.deleted_at`).
 			WithArgs(listID).
 			WillReturnError(errors.New("query error"))
 
@@ -361,9 +388,9 @@ func TestContactListRepository_GetContactsByListID(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		rows := sqlmock.NewRows([]string{"email", "list_id", "status", "created_at", "updated_at", "deleted_at"})
+		rows := sqlmock.NewRows([]string{"contact_id", "email", "list_id", "status", "created_at", "updated_at", "deleted_at"})
 
-		mock.ExpectQuery(`SELECT email, list_id, status, created_at, updated_at, deleted_at`).
+		mock.ExpectQuery(`SELECT cl\.contact_id::text, c\.email, cl\.list_id, cl\.status, cl\.created_at, cl\.updated_at, cl\.deleted_at`).
 			WithArgs(listID).
 			WillReturnRows(rows)
 
@@ -377,10 +404,10 @@ func TestContactListRepository_GetContactsByListID(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		rows := sqlmock.NewRows([]string{"email", "list_id", "status", "created_at", "updated_at", "deleted_at"}).
-			AddRow(nil, nil, nil, nil, nil, nil) // Invalid data to cause scan error
+		rows := sqlmock.NewRows([]string{"contact_id", "email", "list_id", "status", "created_at", "updated_at", "deleted_at"}).
+			AddRow(nil, nil, nil, nil, nil, nil, nil) // Invalid data to cause scan error
 
-		mock.ExpectQuery(`SELECT email, list_id, status, created_at, updated_at, deleted_at`).
+		mock.ExpectQuery(`SELECT cl\.contact_id::text, c\.email, cl\.list_id, cl\.status, cl\.created_at, cl\.updated_at, cl\.deleted_at`).
 			WithArgs(listID).
 			WillReturnRows(rows)
 
@@ -404,10 +431,10 @@ func TestContactListRepository_GetListsByEmail(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		rows := sqlmock.NewRows([]string{"email", "list_id", "status", "created_at", "updated_at", "deleted_at"}).
-			AddRow(email, "list123", domain.ContactListStatusActive, time.Now(), time.Now(), nil)
+		rows := sqlmock.NewRows([]string{"contact_id", "email", "list_id", "status", "created_at", "updated_at", "deleted_at"}).
+			AddRow(contactListTestID, email, "list123", domain.ContactListStatusActive, time.Now(), time.Now(), nil)
 
-		mock.ExpectQuery(`SELECT email, list_id, status, created_at, updated_at, deleted_at`).
+		mock.ExpectQuery(`SELECT cl\.contact_id::text, c\.email, cl\.list_id, cl\.status, cl\.created_at, cl\.updated_at, cl\.deleted_at`).
 			WithArgs(email).
 			WillReturnRows(rows)
 
@@ -422,7 +449,7 @@ func TestContactListRepository_GetListsByEmail(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectQuery(`SELECT email, list_id, status, created_at, updated_at, deleted_at`).
+		mock.ExpectQuery(`SELECT cl\.contact_id::text, c\.email, cl\.list_id, cl\.status, cl\.created_at, cl\.updated_at, cl\.deleted_at`).
 			WithArgs(email).
 			WillReturnError(errors.New("query error"))
 
@@ -448,9 +475,9 @@ func TestContactListRepository_GetListsByEmail(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		rows := sqlmock.NewRows([]string{"email", "list_id", "status", "created_at", "updated_at", "deleted_at"})
+		rows := sqlmock.NewRows([]string{"contact_id", "email", "list_id", "status", "created_at", "updated_at", "deleted_at"})
 
-		mock.ExpectQuery(`SELECT email, list_id, status, created_at, updated_at, deleted_at`).
+		mock.ExpectQuery(`SELECT cl\.contact_id::text, c\.email, cl\.list_id, cl\.status, cl\.created_at, cl\.updated_at, cl\.deleted_at`).
 			WithArgs(email).
 			WillReturnRows(rows)
 
@@ -464,10 +491,10 @@ func TestContactListRepository_GetListsByEmail(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		rows := sqlmock.NewRows([]string{"email", "list_id", "status", "created_at", "updated_at", "deleted_at"}).
-			AddRow(nil, nil, nil, nil, nil, nil) // Invalid data to cause scan error
+		rows := sqlmock.NewRows([]string{"contact_id", "email", "list_id", "status", "created_at", "updated_at", "deleted_at"}).
+			AddRow(nil, nil, nil, nil, nil, nil, nil) // Invalid data to cause scan error
 
-		mock.ExpectQuery(`SELECT email, list_id, status, created_at, updated_at, deleted_at`).
+		mock.ExpectQuery(`SELECT cl\.contact_id::text, c\.email, cl\.list_id, cl\.status, cl\.created_at, cl\.updated_at, cl\.deleted_at`).
 			WithArgs(email).
 			WillReturnRows(rows)
 
@@ -485,37 +512,40 @@ func TestContactListRepository_ResubscribeContactToList(t *testing.T) {
 	ctx := context.Background()
 	workspaceID := "workspace123"
 	// No guard on unsubscribed; a bounce only with clearBounce; never a complaint.
-	guard := `(?s)INSERT INTO contact_lists.*ON CONFLICT \(email, list_id\) DO UPDATE.*WHERE contact_lists.status <> 'complained'\s+AND \(contact_lists.status <> 'bounced' OR \$6\)`
+	guard := `(?s)INSERT INTO contact_lists.*ON CONFLICT \(contact_id, list_id\) DO UPDATE.*WHERE contact_lists.status <> 'complained' AND \(contact_lists.status <> 'bounced' OR \$6::boolean\)`
+	written := func(count int) *sqlmock.Rows {
+		return sqlmock.NewRows([]string{"id", "email", "written"}).AddRow(contactListTestID, "test@example.com", count)
+	}
 
 	for _, clearBounce := range []bool{false, true} {
 		t.Run(fmt.Sprintf("writes, clearBounce=%v", clearBounce), func(t *testing.T) {
 			mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
-			mock.ExpectExec(guard).
+			mock.ExpectQuery(guard).
 				WithArgs("test@example.com", "list123", domain.ContactListStatusActive, sqlmock.AnyArg(), sqlmock.AnyArg(), clearBounce).
-				WillReturnResult(sqlmock.NewResult(0, 1))
+				WillReturnRows(written(1))
 
-			written, err := repo.ResubscribeContactToList(ctx, workspaceID, &domain.ContactList{
+			wrote, err := repo.ResubscribeContactToList(ctx, workspaceID, &domain.ContactList{
 				Email: "test@example.com", ListID: "list123", Status: domain.ContactListStatusActive,
 			}, clearBounce)
 			require.NoError(t, err)
-			assert.True(t, written)
+			assert.True(t, wrote)
 		})
 	}
 
 	t.Run("a row the guard kept reports false", func(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
-		mock.ExpectExec(guard).WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectQuery(guard).WillReturnRows(written(0))
 
-		written, err := repo.ResubscribeContactToList(ctx, workspaceID, &domain.ContactList{
+		wrote, err := repo.ResubscribeContactToList(ctx, workspaceID, &domain.ContactList{
 			Email: "test@example.com", ListID: "list123", Status: domain.ContactListStatusPending,
 		}, false)
 		require.NoError(t, err)
-		assert.False(t, written)
+		assert.False(t, wrote)
 	})
 
 	t.Run("execution error", func(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
-		mock.ExpectExec(guard).WillReturnError(errors.New("boom"))
+		mock.ExpectQuery(guard).WillReturnError(errors.New("boom"))
 
 		_, err := repo.ResubscribeContactToList(ctx, workspaceID, &domain.ContactList{Email: "a@example.com", ListID: "l"}, false)
 		require.Error(t, err)
@@ -556,7 +586,7 @@ func TestContactListRepository_UpdateContactListStatus(t *testing.T) {
 		mock.ExpectExec(`UPDATE contact_lists`).
 			WithArgs(status, sqlmock.AnyArg(), email, listID).
 			WillReturnResult(sqlmock.NewResult(0, 0))
-		mock.ExpectQuery(`SELECT status FROM contact_lists WHERE email = \$1 AND list_id = \$2`).
+		mock.ExpectQuery(`SELECT status FROM contact_lists WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$1\) AND list_id = \$2`).
 			WithArgs(email, listID).
 			WillReturnError(sql.ErrNoRows)
 
@@ -655,7 +685,7 @@ func TestContactListRepository_MarkContactListUnsubscribed(t *testing.T) {
 	// removed, and whose own WHERE keeps a bounce or complaint, so one saved concurrently
 	// is never overwritten by a read-then-write. A zero reference time is sent as NULL,
 	// which drops the updated_at condition.
-	query := `^UPDATE contact_lists SET status = 'unsubscribed', updated_at = \$1 WHERE email = \$2 AND list_id = \$3 AND status NOT IN \('bounced', 'complained'\) AND \(\$4::timestamptz IS NULL OR updated_at <= \$4::timestamptz\)$`
+	query := `^UPDATE contact_lists SET status = 'unsubscribed', updated_at = \$1 WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$2\) AND list_id = \$3 AND status NOT IN \('bounced', 'complained'\) AND \(\$4::timestamptz IS NULL OR updated_at <= \$4::timestamptz\)$`
 
 	t.Run("a row takes the opt-out", func(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
@@ -745,7 +775,7 @@ func TestContactListRepository_RemoveContactFromList(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectExec(`UPDATE contact_lists SET deleted_at = (.+) WHERE email = (.+) AND list_id = (.+)`).
+		mock.ExpectExec(`UPDATE contact_lists SET deleted_at = \$1 WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$2\) AND list_id = \$3`).
 			WithArgs(sqlmock.AnyArg(), email, listID).
 			WillReturnResult(sqlmock.NewResult(1, 1))
 
@@ -758,7 +788,7 @@ func TestContactListRepository_RemoveContactFromList(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectExec(`UPDATE contact_lists SET deleted_at = (.+) WHERE email = (.+) AND list_id = (.+)`).
+		mock.ExpectExec(`UPDATE contact_lists SET deleted_at = \$1 WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$2\) AND list_id = \$3`).
 			WithArgs(sqlmock.AnyArg(), email, listID).
 			WillReturnResult(sqlmock.NewResult(0, 0))
 
@@ -782,7 +812,7 @@ func TestContactListRepository_RemoveContactFromList(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectExec(`UPDATE contact_lists SET deleted_at = (.+) WHERE email = (.+) AND list_id = (.+)`).
+		mock.ExpectExec(`UPDATE contact_lists SET deleted_at = \$1 WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$2\) AND list_id = \$3`).
 			WithArgs(sqlmock.AnyArg(), email, listID).
 			WillReturnError(errors.New("execution error"))
 
@@ -797,7 +827,7 @@ func TestContactListRepository_RemoveContactFromList(t *testing.T) {
 			Return(db, nil)
 
 		result := sqlmock.NewErrorResult(errors.New("rows affected error"))
-		mock.ExpectExec(`UPDATE contact_lists SET deleted_at = (.+) WHERE email = (.+) AND list_id = (.+)`).
+		mock.ExpectExec(`UPDATE contact_lists SET deleted_at = \$1 WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$2\) AND list_id = \$3`).
 			WithArgs(sqlmock.AnyArg(), email, listID).
 			WillReturnResult(result)
 
@@ -820,7 +850,7 @@ func TestContactListRepository_DeleteForEmail(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectExec(`DELETE FROM contact_lists WHERE email = \$1`).
+		mock.ExpectExec(`DELETE FROM contact_lists WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$1\)`).
 			WithArgs(email).
 			WillReturnResult(sqlmock.NewResult(0, 2))
 
@@ -833,7 +863,7 @@ func TestContactListRepository_DeleteForEmail(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectExec(`DELETE FROM contact_lists WHERE email = \$1`).
+		mock.ExpectExec(`DELETE FROM contact_lists WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$1\)`).
 			WithArgs(email).
 			WillReturnResult(sqlmock.NewResult(0, 0))
 
@@ -856,7 +886,7 @@ func TestContactListRepository_DeleteForEmail(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectExec(`DELETE FROM contact_lists WHERE email = \$1`).
+		mock.ExpectExec(`DELETE FROM contact_lists WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$1\)`).
 			WithArgs(email).
 			WillReturnError(errors.New("execution error"))
 
@@ -870,7 +900,7 @@ func TestContactListRepository_DeleteForEmail(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectExec(`DELETE FROM contact_lists WHERE email = \$1`).
+		mock.ExpectExec(`DELETE FROM contact_lists WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$1\)`).
 			WithArgs(email).
 			WillReturnResult(sqlmock.NewErrorResult(errors.New("rows affected error")))
 
@@ -887,7 +917,7 @@ func TestContactListRepository_BulkAddContactsToLists(t *testing.T) {
 
 	ctx := context.Background()
 	workspaceID := "workspace123"
-	emails := []string{"test1@example.com", "test2@example.com"}
+	emails := []string{"0190a1b2-0000-7000-8000-000000000001", "0190a1b2-0000-7000-8000-000000000002"}
 	listIDs := []string{"list1", "list2"}
 	status := domain.ContactListStatusActive
 
@@ -896,19 +926,31 @@ func TestContactListRepository_BulkAddContactsToLists(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		// Expect INSERT with cross-product (2 emails * 2 lists = 4 rows)
-		// Note: deleted_at is NULL in SQL, not a parameter, so only 5 args per row
-		mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO contact_lists (email, list_id, status, created_at, updated_at, deleted_at) VALUES`)).
-			WithArgs(
-				emails[0], listIDs[0], status, sqlmock.AnyArg(), sqlmock.AnyArg(),
-				emails[0], listIDs[1], status, sqlmock.AnyArg(), sqlmock.AnyArg(),
-				emails[1], listIDs[0], status, sqlmock.AnyArg(), sqlmock.AnyArg(),
-				emails[1], listIDs[1], status, sqlmock.AnyArg(), sqlmock.AnyArg(),
-			).
+		// One statement writes the cross-product of the contacts that exist and the lists,
+		// in the order of the contact ids, and keeps an opted-out row.
+		mock.ExpectExec(`(?s)INSERT INTO contact_lists \(contact_id, list_id, status, created_at, updated_at, deleted_at\)\s+SELECT c\.id, l\.list_id, .*FROM contacts c CROSS JOIN unnest\(\$2::text\[\]\) AS l\(list_id\)\s+WHERE c\.id = ANY\(\$1::uuid\[\]\)\s+ORDER BY c\.id, l\.list_id\s+ON CONFLICT \(contact_id, list_id\) DO UPDATE.*WHERE contact_lists.status NOT IN \('unsubscribed', 'bounced', 'complained'\)`).
+			WithArgs(pq.Array(emails), pq.Array(listIDs), status, sqlmock.AnyArg()).
 			WillReturnResult(sqlmock.NewResult(4, 4))
 
 		err := repo.BulkAddContactsToLists(ctx, workspaceID, emails, listIDs, status)
 		require.NoError(t, err)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("more rows than one statement may write are written in batches", func(t *testing.T) {
+		many := make([]string, domain.BulkListAssignMaxRows/len(listIDs)+1)
+		for i := range many {
+			many[i] = fmt.Sprintf("0190a1b2-0000-7000-8000-%012d", i)
+		}
+		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
+		mock.ExpectExec(`INSERT INTO contact_lists`).
+			WithArgs(pq.Array(many[:len(many)-1]), pq.Array(listIDs), status, sqlmock.AnyArg()).
+			WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectExec(`INSERT INTO contact_lists`).
+			WithArgs(pq.Array(many[len(many)-1:]), pq.Array(listIDs), status, sqlmock.AnyArg()).
+			WillReturnResult(sqlmock.NewResult(0, 0))
+
+		require.NoError(t, repo.BulkAddContactsToLists(ctx, workspaceID, many, listIDs, status))
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
@@ -947,81 +989,146 @@ func TestContactListRepository_BulkAddContactsToLists(t *testing.T) {
 }
 
 func TestContactListRepository_RestoreUnsubscribedContactList(t *testing.T) {
-	mockWorkspaceRepo, repo, mock, db, cleanup := setupContactListTest(t)
-	defer cleanup()
-
 	ctx := context.Background()
 	workspaceID := "workspace123"
 	email := "alice@example.com"
 	listID := "vip"
+	leftAt := time.Date(2026, 12, 8, 10, 0, 0, 123456000, time.UTC)
+	guards := `\s+AND status = 'unsubscribed'\s+AND deleted_at IS NULL\s+AND \(\$5::timestamptz IS NULL OR updated_at = \$5::timestamptz\)`
 
-	t.Run("atomically restores only a non-removed unsubscribed row", func(t *testing.T) {
-		mockWorkspaceRepo.EXPECT().
-			GetConnection(ctx, workspaceID).
-			Return(db, nil)
-
-		mock.ExpectExec(`(?s)UPDATE contact_lists\s+SET status = 'active', updated_at = \$1\s+WHERE email = \$2 AND list_id = \$3\s+AND status = 'unsubscribed'\s+AND deleted_at IS NULL`).
-			WithArgs(sqlmock.AnyArg(), email, listID).
+	t.Run("a row designated by its contact id goes back to the status the unsubscribe ended, if nothing wrote it since", func(t *testing.T) {
+		mockWorkspaceRepo, repo, mock, db, cleanup := setupContactListTest(t)
+		defer cleanup()
+		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
+		mock.ExpectExec(`(?s)UPDATE contact_lists\s+SET status = \$4, updated_at = \$1\s+WHERE contact_id = \$2::uuid AND list_id = \$3`+guards).
+			WithArgs(sqlmock.AnyArg(), contactListTestID, listID, "pending", leftAt).
 			WillReturnResult(sqlmock.NewResult(0, 1))
 
-		restored, err := repo.RestoreUnsubscribedContactList(ctx, workspaceID, email, listID)
+		restored, err := repo.RestoreUnsubscribedContactList(ctx, workspaceID, contactListTestID, listID, domain.ContactListStatusPending, leftAt)
 		require.NoError(t, err)
 		assert.True(t, restored)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
-	t.Run("returns false when row was removed, bounced, complained, or missing", func(t *testing.T) {
-		mockWorkspaceRepo.EXPECT().
-			GetConnection(ctx, workspaceID).
-			Return(db, nil)
+	t.Run("an address designates its holder, and no time sets no condition on the last write", func(t *testing.T) {
+		mockWorkspaceRepo, repo, mock, db, cleanup := setupContactListTest(t)
+		defer cleanup()
+		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
+		mock.ExpectExec(`(?s)UPDATE contact_lists\s+SET status = \$4, updated_at = \$1\s+WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$2\) AND list_id = \$3`+guards).
+			WithArgs(sqlmock.AnyArg(), email, listID, "active", nil).
+			WillReturnResult(sqlmock.NewResult(0, 1))
 
-		mock.ExpectExec(`(?s)UPDATE contact_lists.*AND status = 'unsubscribed'.*AND deleted_at IS NULL`).
-			WithArgs(sqlmock.AnyArg(), email, listID).
-			WillReturnResult(sqlmock.NewResult(0, 0))
+		restored, err := repo.RestoreUnsubscribedContactList(ctx, workspaceID, email, listID, domain.ContactListStatusActive, time.Time{})
+		require.NoError(t, err)
+		assert.True(t, restored)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
 
-		restored, err := repo.RestoreUnsubscribedContactList(ctx, workspaceID, email, listID)
+	t.Run("returns false when row was removed, bounced, complained, written since, or missing", func(t *testing.T) {
+		mockWorkspaceRepo, repo, mock, db, cleanup := setupContactListTest(t)
+		defer cleanup()
+		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
+		mock.ExpectExec(`UPDATE contact_lists`).WillReturnResult(sqlmock.NewResult(0, 0))
+
+		restored, err := repo.RestoreUnsubscribedContactList(ctx, workspaceID, email, listID, domain.ContactListStatusActive, leftAt)
 		require.NoError(t, err)
 		assert.False(t, restored)
-		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("a status an unsubscribe cannot have ended is refused without a query", func(t *testing.T) {
+		_, repo, _, _, cleanup := setupContactListTest(t)
+		defer cleanup()
+		for _, status := range []domain.ContactListStatus{domain.ContactListStatusUnsubscribed, domain.ContactListStatusBounced, domain.ContactListStatusComplained, ""} {
+			restored, err := repo.RestoreUnsubscribedContactList(ctx, workspaceID, email, listID, status, leftAt)
+			require.Error(t, err, string(status))
+			assert.False(t, restored)
+		}
+	})
+
+	t.Run("failures are returned", func(t *testing.T) {
+		mockWorkspaceRepo, repo, mock, db, cleanup := setupContactListTest(t)
+		defer cleanup()
+		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(nil, errors.New("no connection"))
+		_, err := repo.RestoreUnsubscribedContactList(ctx, workspaceID, email, listID, domain.ContactListStatusActive, leftAt)
+		require.ErrorContains(t, err, "failed to get workspace connection")
+
+		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
+		mock.ExpectExec(`UPDATE contact_lists`).WillReturnError(errors.New("boom"))
+		_, err = repo.RestoreUnsubscribedContactList(ctx, workspaceID, email, listID, domain.ContactListStatusActive, leftAt)
+		require.ErrorContains(t, err, "failed to restore unsubscribed contact list")
+
+		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
+		mock.ExpectExec(`UPDATE contact_lists`).WillReturnResult(sqlmock.NewErrorResult(errors.New("no count")))
+		_, err = repo.RestoreUnsubscribedContactList(ctx, workspaceID, email, listID, domain.ContactListStatusActive, leftAt)
+		require.ErrorContains(t, err, "failed to get affected rows")
 	})
 }
 
 func TestContactListRepository_UnsubscribeActiveOrPendingContactList(t *testing.T) {
-	mockWorkspaceRepo, repo, mock, db, cleanup := setupContactListTest(t)
-	defer cleanup()
-
 	ctx := context.Background()
 	workspaceID := "workspace123"
 	email := "alice@example.com"
 	listID := "vip"
+	statement := func(contact string) string {
+		return `(?s)WITH ended AS \(\s+SELECT cl\.contact_id, cl\.status\s+FROM contact_lists cl\s+WHERE cl\.contact_id = ` + contact + ` AND cl\.list_id = \$3` +
+			`\s+AND cl\.status IN \('active', 'pending'\)\s+AND cl\.deleted_at IS NULL\s+FOR UPDATE\s+\)` +
+			`\s+UPDATE contact_lists cl\s+SET status = 'unsubscribed', updated_at = \$1\s+FROM ended\s+WHERE cl\.contact_id = ended\.contact_id AND cl\.list_id = \$3` +
+			`\s+RETURNING cl\.contact_id::text, ended\.status, cl\.updated_at`
+	}
+	stored := time.Date(2026, 12, 8, 10, 0, 0, 123456000, time.UTC)
 
-	t.Run("atomically transitions only a non-removed active or pending row to unsubscribed", func(t *testing.T) {
-		mockWorkspaceRepo.EXPECT().
-			GetConnection(ctx, workspaceID).
-			Return(db, nil)
-
-		mock.ExpectExec(`(?s)UPDATE contact_lists\s+SET status = 'unsubscribed', updated_at = \$1\s+WHERE email = \$2 AND list_id = \$3\s+AND status IN \('active', 'pending'\)\s+AND deleted_at IS NULL`).
+	t.Run("ends the row of the holder of an address and returns what an undo needs", func(t *testing.T) {
+		mockWorkspaceRepo, repo, mock, db, cleanup := setupContactListTest(t)
+		defer cleanup()
+		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
+		mock.ExpectQuery(statement(`\(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$2\)`)).
 			WithArgs(sqlmock.AnyArg(), email, listID).
-			WillReturnResult(sqlmock.NewResult(0, 1))
+			WillReturnRows(sqlmock.NewRows([]string{"contact_id", "status", "updated_at"}).AddRow(contactListTestID, "pending", stored))
 
-		transitioned, err := repo.UnsubscribeActiveOrPendingContactList(ctx, workspaceID, email, listID)
+		ended, err := repo.UnsubscribeActiveOrPendingContactList(ctx, workspaceID, email, listID)
 		require.NoError(t, err)
-		assert.True(t, transitioned)
+		require.NotNil(t, ended)
+		assert.Equal(t, domain.ListUnsubscription{ContactID: contactListTestID, PreviousStatus: domain.ContactListStatusPending, At: stored}, *ended)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
-	t.Run("returns false when row was already unsubscribed, removed, bounced, complained, or missing", func(t *testing.T) {
-		mockWorkspaceRepo.EXPECT().
-			GetConnection(ctx, workspaceID).
-			Return(db, nil)
+	t.Run("ends the row of a contact designated by its id", func(t *testing.T) {
+		mockWorkspaceRepo, repo, mock, db, cleanup := setupContactListTest(t)
+		defer cleanup()
+		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
+		mock.ExpectQuery(statement(`\$2::uuid`)).
+			WithArgs(sqlmock.AnyArg(), contactListTestID, listID).
+			WillReturnRows(sqlmock.NewRows([]string{"contact_id", "status", "updated_at"}).AddRow(contactListTestID, "active", stored))
 
-		mock.ExpectExec(`(?s)UPDATE contact_lists.*AND status IN \('active', 'pending'\).*AND deleted_at IS NULL`).
-			WithArgs(sqlmock.AnyArg(), email, listID).
-			WillReturnResult(sqlmock.NewResult(0, 0))
-
-		transitioned, err := repo.UnsubscribeActiveOrPendingContactList(ctx, workspaceID, email, listID)
+		ended, err := repo.UnsubscribeActiveOrPendingContactList(ctx, workspaceID, contactListTestID, listID)
 		require.NoError(t, err)
-		assert.False(t, transitioned)
+		require.NotNil(t, ended)
+		assert.Equal(t, domain.ContactListStatusActive, ended.PreviousStatus)
 		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("returns nothing when row was already unsubscribed, removed, bounced, complained, or missing", func(t *testing.T) {
+		mockWorkspaceRepo, repo, mock, db, cleanup := setupContactListTest(t)
+		defer cleanup()
+		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
+		mock.ExpectQuery(`UPDATE contact_lists cl`).WillReturnRows(sqlmock.NewRows([]string{"contact_id", "status", "updated_at"}))
+
+		ended, err := repo.UnsubscribeActiveOrPendingContactList(ctx, workspaceID, email, listID)
+		require.NoError(t, err)
+		assert.Nil(t, ended)
+	})
+
+	t.Run("failures are returned", func(t *testing.T) {
+		mockWorkspaceRepo, repo, mock, db, cleanup := setupContactListTest(t)
+		defer cleanup()
+		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(nil, errors.New("no connection"))
+		_, err := repo.UnsubscribeActiveOrPendingContactList(ctx, workspaceID, email, listID)
+		require.ErrorContains(t, err, "failed to get workspace connection")
+
+		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
+		mock.ExpectQuery(`UPDATE contact_lists cl`).WillReturnError(errors.New("boom"))
+		ended, err := repo.UnsubscribeActiveOrPendingContactList(ctx, workspaceID, email, listID)
+		require.ErrorContains(t, err, "failed to unsubscribe active or pending contact list")
+		assert.Nil(t, ended)
 	})
 }

@@ -50,7 +50,7 @@ func (h *ContactListHandler) handleGetByIDs(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	contactList, err := h.service.GetContactListByIDs(r.Context(), req.WorkspaceID, req.Email, req.ListID)
+	contactList, err := h.service.GetContactListByIDs(r.Context(), req.WorkspaceID, req.Contact(), req.ListID)
 	if err != nil {
 		if writeServiceError(w, err, "You do not have access to this workspace") {
 			return
@@ -110,7 +110,7 @@ func (h *ContactListHandler) handleGetListsByContact(w http.ResponseWriter, r *h
 		return
 	}
 
-	contactLists, err := h.service.GetListsByEmail(r.Context(), req.WorkspaceID, req.Email)
+	contactLists, err := h.service.GetListsByContact(r.Context(), req.WorkspaceID, req.Contact())
 	if err != nil {
 		if writeServiceError(w, err, "You do not have access to this workspace") {
 			return
@@ -150,7 +150,7 @@ func (h *ContactListHandler) handleUpdateStatus(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	result, err := h.service.UpdateContactListStatus(r.Context(), workspaceID, contactList.Email, contactList.ListID, contactList.Status, req.Resubscribe)
+	result, err := h.service.UpdateContactListStatus(r.Context(), workspaceID, req.Contact(), contactList.ListID, contactList.Status, req.Resubscribe)
 	if err != nil {
 		if writeServiceError(w, err, "You do not have access to this workspace") {
 			return
@@ -196,7 +196,7 @@ func (h *ContactListHandler) handleRemoveContact(w http.ResponseWriter, r *http.
 		return
 	}
 
-	err := h.service.RemoveContactFromList(r.Context(), req.WorkspaceID, req.Email, req.ListID)
+	err := h.service.RemoveContactFromList(r.Context(), req.WorkspaceID, req.Contact(), req.ListID)
 	if err != nil {
 		if writeServiceError(w, err, "You do not have access to this workspace") {
 			return

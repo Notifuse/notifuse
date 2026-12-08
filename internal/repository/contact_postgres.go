@@ -746,11 +746,28 @@ func (r *contactRepository) CreateContactIfAbsent(ctx context.Context, workspace
 	return affected > 0, nil
 }
 
+// bulkUpsertError wraps a failure of the bulk statement. Two of them the caller can get past
+// by applying the rows one by one, and they are domain.ErrContactUpsertConflict:
+//
+//   - a unique violation: one row carries an external_id another contact holds, and which
+//     one cannot be told from here;
+//   - a deadlock: the contacts to update are locked in the order of their id before the
+//     statement, but a contact created at one of its addresses since then is locked by the
+//     statement itself, out of that order. A row applied on its own holds one contact at a
+//     time, and cannot be part of such a cycle.
+func bulkUpsertError(what string, err error) error {
+	if contactUniqueViolation(err) != contactConflictNone || contactDeadlock(err) {
+		return fmt.Errorf("%w: %v", domain.ErrContactUpsertConflict, err)
+	}
+	return fmt.Errorf("%s: %w", what, err)
+}
+
 const lockContactsByEmailSQL = `SELECT c.email FROM contacts c WHERE c.email = ANY($1) ORDER BY c.id FOR UPDATE`
 
 // lockContactsInIDOrder locks the stored contacts that hold the emails of contacts, in the
 // order of their id, and returns contacts in the order a bulk write must follow: those
-// that exist, in the order of their id, then the others in the order given.
+// that exist, in the order of their id, then the others in the order of their email, so
+// that two imports creating the same contacts create them in the same order.
 func lockContactsInIDOrder(ctx context.Context, tx *sql.Tx, contacts []*domain.Contact) ([]*domain.Contact, error) {
 	emails := make([]string, len(contacts))
 	for i, contact := range contacts {
@@ -758,7 +775,7 @@ func lockContactsInIDOrder(ctx context.Context, tx *sql.Tx, contacts []*domain.C
 	}
 	rows, err := tx.QueryContext(ctx, lockContactsByEmailSQL, pq.Array(emails))
 	if err != nil {
-		return nil, fmt.Errorf("failed to lock the contacts to update: %w", err)
+		return nil, bulkUpsertError("failed to lock the contacts to update", err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -771,7 +788,7 @@ func lockContactsInIDOrder(ctx context.Context, tx *sql.Tx, contacts []*domain.C
 		rank[email] = len(rank)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("failed to lock the contacts to update: %w", err)
+		return nil, bulkUpsertError("failed to lock the contacts to update", err)
 	}
 
 	ordered := make([]*domain.Contact, len(contacts))
@@ -782,7 +799,10 @@ func lockContactsInIDOrder(ctx context.Context, tx *sql.Tx, contacts []*domain.C
 		if iExists != jExists {
 			return iExists
 		}
-		return iExists && ri < rj
+		if !iExists {
+			return ordered[i].Email < ordered[j].Email
+		}
+		return ri < rj
 	})
 	return ordered, nil
 }
@@ -904,12 +924,7 @@ func (r *contactRepository) BulkUpsertContacts(ctx context.Context, workspaceID 
 	// Execute the bulk upsert
 	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
-		// One row carries an external_id another contact holds: which one cannot be
-		// told from here, so the caller applies the rows one by one.
-		if contactUniqueViolation(err) != contactConflictNone {
-			return nil, fmt.Errorf("%w: %v", domain.ErrContactUpsertConflict, err)
-		}
-		return nil, fmt.Errorf("failed to execute bulk upsert: %w", err)
+		return nil, bulkUpsertError("failed to execute bulk upsert", err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -931,10 +946,7 @@ func (r *contactRepository) BulkUpsertContacts(ctx context.Context, workspaceID 
 	}
 
 	if err := rows.Err(); err != nil {
-		if contactUniqueViolation(err) != contactConflictNone {
-			return nil, fmt.Errorf("%w: %v", domain.ErrContactUpsertConflict, err)
-		}
-		return nil, fmt.Errorf("error iterating results: %w", err)
+		return nil, bulkUpsertError("error iterating results", err)
 	}
 
 	// Commit the transaction

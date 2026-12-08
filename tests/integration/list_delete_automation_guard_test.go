@@ -398,7 +398,7 @@ func TestListDeletionGuardedByLiveAutomations(t *testing.T) {
 		var memberStatus string
 		var memberRemoved bool
 		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT status, deleted_at IS NOT NULL FROM contact_lists WHERE email = $1 AND list_id = $2`,
+			`SELECT status, deleted_at IS NOT NULL FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`,
 			member, listID).Scan(&memberStatus, &memberRemoved))
 		assert.Equal(t, string(domain.ContactListStatusActive), memberStatus)
 		assert.False(t, memberRemoved, "the member must still be on the list")

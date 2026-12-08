@@ -18,6 +18,7 @@ func upsertOptions(want domain.ContactUpsertOptions) gomock.Matcher {
 var (
 	emailOnlyUpsert = upsertOptions(domain.ContactUpsertOptions{EmailOnly: true})
 	noRenameUpsert  = upsertOptions(domain.ContactUpsertOptions{NoRename: true})
+	keepNullsUpsert = upsertOptions(domain.ContactUpsertOptions{KeepNulls: true})
 )
 
 type upsertOptionsMatcher struct{ want domain.ContactUpsertOptions }

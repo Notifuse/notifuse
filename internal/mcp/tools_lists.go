@@ -623,7 +623,7 @@ func (s *Server) setContactListStatus(ctx context.Context, call *Call) (any, err
 		return nil, contactNotOnList()
 	}
 
-	result, err := s.deps.ContactLists.UpdateContactListStatus(ctx, call.WorkspaceID, args.Email, args.ListID, membership.Status, req.Resubscribe)
+	result, err := s.deps.ContactLists.UpdateContactListStatus(ctx, call.WorkspaceID, domain.ContactDesignation{Email: args.Email}, args.ListID, membership.Status, req.Resubscribe)
 	if err != nil {
 		return nil, err
 	}
@@ -703,7 +703,7 @@ func (s *Server) removeContactFromList(ctx context.Context, call *Call) (any, er
 	if !onList {
 		return nil, contactNotOnList()
 	}
-	if err := s.deps.ContactLists.RemoveContactFromList(ctx, call.WorkspaceID, args.Email, args.ListID); err != nil {
+	if err := s.deps.ContactLists.RemoveContactFromList(ctx, call.WorkspaceID, domain.ContactDesignation{Email: args.Email}, args.ListID); err != nil {
 		return nil, err
 	}
 	return removeContactFromListOutput{Workspace: call.WorkspaceRef(), Removed: true, Email: args.Email, ListID: args.ListID, Status: previous}, nil

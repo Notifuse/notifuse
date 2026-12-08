@@ -224,7 +224,7 @@ func TestWebhookRedelivery(t *testing.T) {
 		require.NoError(t, db.QueryRowContext(bg,
 			`SELECT created_at FROM inbound_webhook_events WHERE message_id = $1`, messageID).Scan(&storedAt))
 		_, err := db.ExecContext(bg,
-			`UPDATE contact_lists SET status = 'active', updated_at = $3 WHERE email = $1 AND list_id = $2`,
+			`UPDATE contact_lists SET status = 'active', updated_at = $3 WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`,
 			email, list.ID, storedAt.Add(-time.Second))
 		require.NoError(t, err)
 		_, err = db.ExecContext(bg, `UPDATE message_history SET unsubscribed_at = NULL WHERE id = $1`, messageID)

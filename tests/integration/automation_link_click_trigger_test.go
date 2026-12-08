@@ -137,7 +137,7 @@ func TestAutomationLinkClickTrigger(t *testing.T) {
 	inDripList := func(email string) bool {
 		var status sql.NullString
 		err := workspaceDB.QueryRowContext(ctx,
-			`SELECT status FROM contact_lists WHERE email = $1 AND list_id = $2 AND deleted_at IS NULL`,
+			`SELECT status FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2 AND deleted_at IS NULL`,
 			email, dripList.ID).Scan(&status)
 		return err == nil && status.String == "active"
 	}

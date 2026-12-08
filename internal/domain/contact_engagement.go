@@ -12,11 +12,11 @@ import (
 const DataRetentionBackfillTaskType = "data_retention_backfill"
 
 // DataRetentionBackfillState is the resumable state of that task: the contacts are walked
-// in email order, a batch per step.
+// in the order of their id, a batch per step.
 type DataRetentionBackfillState struct {
-	AfterEmail string `json:"after_email,omitempty"` // the last email of the last batch done
-	Contacts   int64  `json:"contacts"`              // contacts walked so far
-	Engaged    int64  `json:"engaged"`               // engagement rows written so far
+	AfterContactID string `json:"after_contact_id,omitempty"` // the last contact of the last batch done
+	Contacts       int64  `json:"contacts"`                   // contacts walked so far
+	Engaged        int64  `json:"engaged"`                    // engagement rows written so far
 }
 
 // ContactEngagementRepository records when a contact last did something themselves (the
@@ -24,20 +24,22 @@ type DataRetentionBackfillState struct {
 // it back, and only touches contacts that exist: an engagement arriving after a deletion
 // recreates nothing.
 type ContactEngagementRepository interface {
-	// Touch records engagement for an address at a time (capped at now).
-	Touch(ctx context.Context, workspaceID, email string, at time.Time) error
+	// Touch records engagement for a contact at a time (capped at now). The contact is a
+	// contact id, or an email: the contact that holds it when the statement runs.
+	Touch(ctx context.Context, workspaceID, contact string, at time.Time) error
 
-	// TouchForMessage records engagement for the recipient of a message.
+	// TouchForMessage records engagement for the contact noted on a message.
 	TouchForMessage(ctx context.Context, workspaceID, messageID string, at time.Time) error
 
 	// TouchForWebSessions records engagement for the contacts identified on web sessions,
 	// at each session's last activity.
 	TouchForWebSessions(ctx context.Context, workspaceID string, sessions []*WebSession) error
 
-	// BackfillBatch reads the engagement of up to limit contacts after afterEmail (in email
-	// order) back from history and records it. It returns the last email of the batch, the
-	// number of contacts walked and of rows written. Zero contacts walked means done.
-	BackfillBatch(ctx context.Context, workspaceID, afterEmail string, limit int) (lastEmail string, contacts int64, engaged int64, err error)
+	// BackfillBatch reads the engagement of up to limit contacts after afterContactID (in the
+	// order of their id) back from history and records it. It returns the last contact id of
+	// the batch, the number of contacts walked and of rows written. Zero contacts walked
+	// means done.
+	BackfillBatch(ctx context.Context, workspaceID, afterContactID string, limit int) (lastContactID string, contacts int64, engaged int64, err error)
 
 	// CompleteBackfill marks the workspace ready (data_retention_state).
 	CompleteBackfill(ctx context.Context, workspaceID string) error

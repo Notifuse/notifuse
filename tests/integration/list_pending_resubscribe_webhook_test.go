@@ -130,7 +130,7 @@ func TestListPendingWebhookOnResubscribe(t *testing.T) {
 		var got string
 		var deletedAt sql.NullTime
 		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT status, deleted_at FROM contact_lists WHERE email = $1 AND list_id = $2`,
+			`SELECT status, deleted_at FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`,
 			email, list.ID).Scan(&got, &deletedAt))
 		require.Equal(t, status, got)
 		require.False(t, deletedAt.Valid, "the contact is on the list")
@@ -240,8 +240,7 @@ func TestListPendingWebhookOnResubscribe(t *testing.T) {
 					email := fmt.Sprintf("matrix-%s-%s-%s-%s@example.com", strings.ReplaceAll(row.name, " ", ""), from, to, tag)
 
 					_, err := db.ExecContext(bg, `
-						INSERT INTO contact_lists (email, list_id, status, deleted_at)
-						VALUES ($1, $2, $3, CASE WHEN $4 THEN NOW() END)`,
+						INSERT INTO contact_lists (contact_id, list_id, status, deleted_at) SELECT id, $2, $3, CASE WHEN $4 THEN NOW() END FROM contacts WHERE email = $1`,
 						email, matrixList.ID, from, row.removedBefore)
 					require.NoError(t, err)
 					// An insert records list.pending on both for a pending row, and on neither for another.

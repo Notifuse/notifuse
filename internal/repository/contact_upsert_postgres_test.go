@@ -136,6 +136,53 @@ func TestUpsertContactUpdatesTheContactItsEmailDesignates(t *testing.T) {
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
+// An import row applied on its own writes the fields it fills: a field given as null keeps
+// the value stored, the external_id included, where an upsert without the option erases it.
+func TestUpsertContactKeepsStoredValuesWhereAnImportRowGivesNull(t *testing.T) {
+	repo, mock := newUpsertRepo(t)
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	contact := &domain.Contact{
+		Email:      "known@example.com",
+		ExternalID: &domain.NullableString{IsNull: true},
+		FirstName:  &domain.NullableString{IsNull: true},
+		Timezone:   &domain.NullableString{IsNull: true},
+		LastName:   &domain.NullableString{String: "Lovelace"},
+	}
+
+	mock.ExpectBegin()
+	expectUpsertLookup(mock, "", "known@example.com", "", "", upsertContactA, "")
+	mock.ExpectQuery(upsertLockSQL).WithArgs(upsertContactA).
+		WillReturnRows(storedContactRow(upsertContactA, "known@example.com", "ext-stored", at))
+	expectUpsertLookup(mock, "", "known@example.com", "", "", upsertContactA, "")
+
+	written := map[string]driver.Value{}
+	for column := range contactUpdateValues(&domain.Contact{}, at) {
+		written[column] = sqlmock.AnyArg()
+	}
+	written["external_id"] = sql.NullString{String: "ext-stored", Valid: true}
+	written["first_name"] = sql.NullString{String: "Stored", Valid: true}
+	written["timezone"] = sql.NullString{String: "Europe/Paris", Valid: true}
+	written["last_name"] = sql.NullString{String: "Lovelace", Valid: true}
+	columns := make([]string, 0, len(written))
+	for column := range written {
+		columns = append(columns, column)
+	}
+	sort.Strings(columns)
+	args := make([]driver.Value, 0, len(columns)+1)
+	for _, column := range columns {
+		args = append(args, written[column])
+	}
+	args = append(args, upsertContactA)
+	mock.ExpectExec(upsertUpdateSQL).WithArgs(args...).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+
+	isNew, err := repo.UpsertContact(context.Background(), "ws", contact, domain.ContactUpsertKeepNulls())
+	require.NoError(t, err)
+	assert.False(t, isNew)
+	assert.True(t, contact.FirstName.IsNull, "the contact of the caller keeps what it gave")
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
 func TestUpsertContactChangesTheEmailOfAContactFoundByItsID(t *testing.T) {
 	for name, by := range map[string]struct {
 		contact                    *domain.Contact

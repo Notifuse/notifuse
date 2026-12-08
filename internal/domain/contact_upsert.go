@@ -149,6 +149,10 @@ type ContactUpsertOptions struct {
 	// NoRename: the caller may designate a contact by its id or external_id, but not change
 	// its email.
 	NoRename bool
+	// KeepNulls: a field given as null keeps the value stored, as a field not given does.
+	// An import applies it: its bulk statement writes only the fields a row fills, and a
+	// row applied on its own must write the same.
+	KeepNulls bool
 }
 
 // ContactUpsertOption sets one of the ContactUpsertOptions.
@@ -164,6 +168,12 @@ func ContactUpsertEmailOnly() ContactUpsertOption {
 // contact imported earlier under another address.
 func ContactUpsertNoRename() ContactUpsertOption {
 	return func(o *ContactUpsertOptions) { o.NoRename = true }
+}
+
+// ContactUpsertKeepNulls is for an import row applied on its own: a null (an empty cell of
+// a CSV file) erases nothing.
+func ContactUpsertKeepNulls() ContactUpsertOption {
+	return func(o *ContactUpsertOptions) { o.KeepNulls = true }
 }
 
 // ApplyContactUpsertOptions folds options into their settings.

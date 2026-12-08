@@ -30,6 +30,7 @@ type contactIdentityFixture struct {
 	factory   *testutil.TestDataFactory
 	workspace *domain.Workspace
 	db        *sql.DB
+	serverURL string
 	run       string
 }
 
@@ -59,7 +60,8 @@ func newContactIdentityFixture(t *testing.T) *contactIdentityFixture {
 
 	return &contactIdentityFixture{
 		t: t, client: suite.APIClient, factory: suite.DataFactory, workspace: workspace, db: db,
-		run: strings.ToLower(uuid.New().String()[:8]),
+		serverURL: suite.ServerManager.GetURL(),
+		run:       strings.ToLower(uuid.New().String()[:8]),
 	}
 }
 
@@ -357,6 +359,28 @@ func TestContactImportAppliesRowsInOrderByAnyIdentifier(t *testing.T) {
 		assert.Equal(t, "By external id", stored.FirstName)
 		_, ok := f.byEmail(f.email("ghost"))
 		assert.False(t, ok, "the row of the unknown id created nobody")
+	})
+
+	t.Run("a null in a row applied one by one keeps the stored value, as it does in one statement", func(t *testing.T) {
+		email := f.email("nulls")
+		id := f.created(fmt.Sprintf(`{"email": %q, "first_name": "Stored"}`, email))
+
+		// The id sends the import row by row.
+		operations := importRows(t, fmt.Sprintf(`[{"id": %q, "first_name": null, "last_name": "Given"}]`, id))
+		require.Len(t, operations, 1)
+		assert.Equal(t, "update", operations[0].Action)
+
+		var first, last sql.NullString
+		require.NoError(t, f.db.QueryRow(`SELECT first_name, last_name FROM contacts WHERE id = $1::uuid`, id).Scan(&first, &last))
+		assert.Equal(t, "Stored", first.String)
+		assert.Equal(t, "Given", last.String)
+
+		// contacts.upsert still erases a field given as null.
+		answer := f.upsert(fmt.Sprintf(`{"id": %q, "first_name": null}`, id))
+		require.Equalf(t, http.StatusOK, answer.Status, "%s", answer.Raw)
+		require.NoError(t, f.db.QueryRow(`SELECT first_name, last_name FROM contacts WHERE id = $1::uuid`, id).Scan(&first, &last))
+		assert.False(t, first.Valid)
+		assert.Equal(t, "Given", last.String)
 	})
 
 	t.Run("existing and new contacts of one statement come back in the order of the file", func(t *testing.T) {

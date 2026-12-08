@@ -551,7 +551,9 @@ func (s *ContactService) BatchImportContacts(ctx context.Context, workspaceID st
 			for i := from; i < to; i++ {
 				contact := validContacts[i]
 				requestEmail := contact.Email
-				isNew, err := s.repo.UpsertContact(ctx, workspaceID, contact)
+				// As in the bulk statement, a row writes the fields it fills: an empty
+				// cell, sent as null, erases nothing.
+				isNew, err := s.repo.UpsertContact(ctx, workspaceID, contact, domain.ContactUpsertKeepNulls())
 				if err != nil {
 					response.Operations = append(response.Operations, &domain.UpsertContactOperation{
 						Email:  requestEmail,
@@ -586,8 +588,10 @@ func (s *ContactService) BatchImportContacts(ctx context.Context, workspaceID st
 
 			bulkResults, err := s.repo.BulkUpsertContacts(ctx, workspaceID, chunk)
 			if errors.Is(err, domain.ErrContactUpsertConflict) {
-				// One row of the chunk carries an external_id another contact holds: the
-				// bulk statement cannot say which, nor whether it renames that contact.
+				// One row of the chunk carries an external_id another contact holds (the
+				// bulk statement cannot say which, nor whether it renames that contact),
+				// or the statement was ended to break a deadlock with another writer of
+				// the same contacts.
 				upsertRows(chunkStart, chunkEnd)
 				continue
 			}
@@ -621,12 +625,13 @@ func (s *ContactService) BatchImportContacts(ctx context.Context, workspaceID st
 
 		// If listIDs were provided, bulk subscribe successfully upserted contacts to lists
 		if len(listIDs) > 0 && len(allResults) > 0 {
-			emails := make([]string, len(allResults))
+			// By id: the contacts just written, whatever email they hold by now.
+			contactIDs := make([]string, len(allResults))
 			for i, result := range allResults {
-				emails[i] = result.Email
+				contactIDs[i] = result.ID
 			}
 
-			err := s.contactListRepo.BulkAddContactsToLists(ctx, workspaceID, emails, listIDs, domain.ContactListStatusActive)
+			err := s.contactListRepo.BulkAddContactsToLists(ctx, workspaceID, contactIDs, listIDs, domain.ContactListStatusActive)
 			if err != nil {
 				s.logger.Error(fmt.Sprintf("Failed to bulk add contacts to lists: %v", err))
 			}

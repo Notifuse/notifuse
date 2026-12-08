@@ -1319,6 +1319,8 @@ func (a *App) InitServices() error {
 		a.contactRepo,
 		a.workspaceRepo,
 		a.listRepo,
+		a.messageHistoryRepo,
+		a.contactListRepo,
 		a.logger,
 	)
 

@@ -360,6 +360,11 @@ func (tdf *TestDataFactory) CreateContactList(workspaceID string, opts ...Contac
 	return contactList, nil
 }
 
+// ContactListRepository is the repository the factory writes list memberships with.
+func (tdf *TestDataFactory) ContactListRepository() domain.ContactListRepository {
+	return tdf.contactListRepo
+}
+
 // UpdateContactListStatus updates a contact's status on a list
 func (tdf *TestDataFactory) UpdateContactListStatus(workspaceID, email, listID string, status domain.ContactListStatus) error {
 	return tdf.contactListRepo.UpdateContactListStatus(context.Background(), workspaceID, email, listID, status)

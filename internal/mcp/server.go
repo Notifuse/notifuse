@@ -78,8 +78,8 @@ type MembershipReader interface {
 
 // ContactListService is the part of the contact list service the tools call.
 type ContactListService interface {
-	UpdateContactListStatus(ctx context.Context, workspaceID string, email, listID string, status domain.ContactListStatus, resubscribe bool) (*domain.UpdateContactListStatusResult, error)
-	RemoveContactFromList(ctx context.Context, workspaceID string, email, listID string) error
+	UpdateContactListStatus(ctx context.Context, workspaceID string, contact domain.ContactDesignation, listID string, status domain.ContactListStatus, resubscribe bool) (*domain.UpdateContactListStatusResult, error)
+	RemoveContactFromList(ctx context.Context, workspaceID string, contact domain.ContactDesignation, listID string) error
 }
 
 // CustomEventService is the part of the custom event service the tools call.

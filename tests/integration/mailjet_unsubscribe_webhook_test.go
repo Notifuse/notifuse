@@ -177,7 +177,7 @@ func TestMailjetUnsubscribeWebhook(t *testing.T) {
 		var status string
 		var deletedAt sql.NullTime
 		err := db.QueryRowContext(bg,
-			`SELECT status, deleted_at FROM contact_lists WHERE email = $1 AND list_id = $2`,
+			`SELECT status, deleted_at FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`,
 			email, listID).Scan(&status, &deletedAt)
 		if err == sql.ErrNoRows {
 			return nil
@@ -474,7 +474,7 @@ func TestMailjetUnsubscribeWebhook(t *testing.T) {
 
 		var n int
 		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT COUNT(*) FROM contact_lists WHERE email = $1 OR email = 'DELETED_EMAIL'`, email).Scan(&n))
+			`SELECT COUNT(*) FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) OR email = 'DELETED_EMAIL'`, email).Scan(&n))
 		assert.Zero(t, n, "neither the erased address nor its redacted stand-in has a list row")
 		assert.Equal(t, marks{}, marksOf(t, messageID))
 	})

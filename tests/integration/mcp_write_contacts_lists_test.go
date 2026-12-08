@@ -83,7 +83,7 @@ func TestMCPWriteToolsContactsAndLists(t *testing.T) {
 		t.Helper()
 		var status string
 		var removed bool
-		err := db.QueryRow(`SELECT status, deleted_at IS NOT NULL FROM contact_lists WHERE email = $1 AND list_id = $2`, email, listID).Scan(&status, &removed)
+		err := db.QueryRow(`SELECT status, deleted_at IS NOT NULL FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`, email, listID).Scan(&status, &removed)
 		if err == sql.ErrNoRows {
 			return "none"
 		}

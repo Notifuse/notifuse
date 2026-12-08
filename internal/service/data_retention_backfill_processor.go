@@ -62,9 +62,9 @@ func (p *DataRetentionBackfillProcessor) Process(ctx context.Context, task *doma
 		now := p.now()
 		if timeoutAt.Sub(now) < dataRetentionBackfillTimeoutMargin || now.Sub(started) >= dataRetentionBackfillSlice {
 			p.saveProgress(ctx, task, state)
-			return false, nil // re-queued; resumes after the saved email
+			return false, nil // re-queued; resumes after the saved contact
 		}
-		last, contacts, engaged, err := p.engagement.BackfillBatch(ctx, task.WorkspaceID, state.AfterEmail, dataRetentionBackfillBatch)
+		last, contacts, engaged, err := p.engagement.BackfillBatch(ctx, task.WorkspaceID, state.AfterContactID, dataRetentionBackfillBatch)
 		if err != nil {
 			p.saveProgress(ctx, task, state)
 			return false, fmt.Errorf("failed to backfill contact engagement: %w", err)
@@ -72,7 +72,7 @@ func (p *DataRetentionBackfillProcessor) Process(ctx context.Context, task *doma
 		if contacts == 0 {
 			break
 		}
-		state.AfterEmail = last
+		state.AfterContactID = last
 		state.Contacts += contacts
 		state.Engaged += engaged
 		p.saveProgress(ctx, task, state)

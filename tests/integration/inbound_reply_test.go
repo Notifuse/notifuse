@@ -279,7 +279,7 @@ func TestInboundReplyDetection(t *testing.T) {
 
 		var status string
 		require.NoError(t, wdb.QueryRow(
-			`SELECT status FROM contact_lists WHERE email = $1 AND list_id = $2`, email, list.ID).Scan(&status))
+			`SELECT status FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`, email, list.ID).Scan(&status))
 		assert.Equal(t, string(domain.ContactListStatusActive), status, "a STOP reply changes no list subscription")
 	})
 

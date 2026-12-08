@@ -236,6 +236,12 @@ type MessageHistoryRepository interface {
 	// one, by the automation's current list
 	WasSentForList(ctx context.Context, workspaceID, messageID, email, listID string) (bool, error)
 
+	// GetRenamedRecipient returns the contact message messageID was sent to and the list
+	// written on the message, when it went to email and that contact still exists but no
+	// longer holds email. Both are empty otherwise: no such message, no contact noted on
+	// it, a contact deleted since, no list on the message, or a contact still at email.
+	GetRenamedRecipient(ctx context.Context, workspaceID, messageID, email string) (contactID, listID string, err error)
+
 	// HasRecentForTemplate reports whether an email built from templateID was sent to email
 	// at or after since, counting only sends that did not fail: a failed send must not hold
 	// back the next attempt. The double opt-in confirmation reads it to space its resends.

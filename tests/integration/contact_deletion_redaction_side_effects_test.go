@@ -92,7 +92,7 @@ func TestMessageHistoryRedactionFiresNoTriggerFanout(t *testing.T) {
 			fmt.Sprintf(`[{"url":"https://x/o?email=%s","count":1}]`, email))
 		require.NoError(t, err)
 
-		_, err = wsDB.Exec(`INSERT INTO contact_lists (email, list_id, status) VALUES ($1, 'list1', 'active')`, email)
+		_, err = wsDB.Exec(`INSERT INTO contact_lists (contact_id, list_id, status) SELECT id, 'list1', 'active' FROM contacts WHERE email = $1`, email)
 		require.NoError(t, err)
 		return id
 	}
@@ -198,7 +198,7 @@ func TestMessageHistoryRedactionFiresNoTriggerFanout(t *testing.T) {
 	t.Run("the subscription-status trigger stayed put", func(t *testing.T) {
 		var status string
 		require.NoError(t, wsDB.QueryRow(
-			`SELECT status FROM contact_lists WHERE email = $1 AND list_id = 'list1'`, bystander).Scan(&status))
+			`SELECT status FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = 'list1'`, bystander).Scan(&status))
 		assert.Equal(t, "active", status,
 			"the redaction UPDATE looked like a complaint or a bounce and re-graded a subscription")
 	})

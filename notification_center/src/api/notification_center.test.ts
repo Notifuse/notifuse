@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { parseNotificationCenterParams, resubscribeToList } from './notification_center'
+import {
+  getContactPreferences,
+  parseNotificationCenterParams,
+  resubscribeToList
+} from './notification_center'
 import { api } from './client'
 import { mockURLSearchParams } from '../test/utils'
 
@@ -55,5 +59,33 @@ describe('resubscribeToList', () => {
 
     expect(postSpy).toHaveBeenCalledWith('/resubscribe', payload)
     expect(result).toEqual({ success: true, list: { id: 'vip', name: 'VIP' } })
+  })
+})
+
+describe('getContactPreferences', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  // The server reads the message as "mid" (NotificationCenterRequest.FromURLValues)
+  it('passes the message of the link on, when there is one', async () => {
+    const getSpy = vi.spyOn(api, 'get').mockResolvedValue({})
+
+    await getContactPreferences({
+      workspace_id: 'ws123',
+      email: 'test@example.com',
+      email_hmac: 'deadbeef',
+      mid: 'msg-1',
+    })
+    await getContactPreferences({ workspace_id: 'ws123', email: 'test@example.com', email_hmac: 'deadbeef' })
+
+    expect(getSpy).toHaveBeenNthCalledWith(
+      1,
+      '/preferences?workspace_id=ws123&email=test%40example.com&email_hmac=deadbeef&mid=msg-1'
+    )
+    expect(getSpy).toHaveBeenNthCalledWith(
+      2,
+      '/preferences?workspace_id=ws123&email=test%40example.com&email_hmac=deadbeef'
+    )
   })
 })

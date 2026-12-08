@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -170,4 +171,74 @@ func TestApplyContactUpsertOptions(t *testing.T) {
 	assert.Equal(t, ContactUpsertOptions{EmailOnly: true}, ApplyContactUpsertOptions(ContactUpsertEmailOnly()))
 	assert.Equal(t, ContactUpsertOptions{NoRename: true}, ApplyContactUpsertOptions(ContactUpsertNoRename()))
 	assert.Equal(t, ContactUpsertOptions{EmailOnly: true, NoRename: true}, ApplyContactUpsertOptions(ContactUpsertEmailOnly(), nil, ContactUpsertNoRename()))
+	assert.Equal(t, ContactUpsertOptions{KeepNulls: true}, ApplyContactUpsertOptions(ContactUpsertKeepNulls()))
+}
+
+// A field given as null becomes a field not given, whatever its type, so that merging the
+// contact erases nothing; what the contact fills is kept, and the contact given is not
+// changed.
+func TestContactWithoutNullsDropsEveryFieldGivenAsNull(t *testing.T) {
+	given, err := FromJSON(`{
+		"email": "a@example.com",
+		"external_id": null,
+		"first_name": null,
+		"last_name": "Lovelace",
+		"custom_number_1": null,
+		"custom_number_2": 7,
+		"custom_datetime_1": null,
+		"custom_json_1": null,
+		"custom_json_2": {"k": "v"},
+		"tracking_opens_consent": null,
+		"tracking_clicks_consent": "denied"
+	}`)
+	require.NoError(t, err)
+	require.NotNil(t, given.FirstName, "a JSON null is a field given as null")
+	require.True(t, given.FirstName.IsNull)
+
+	kept := given.WithoutNulls()
+
+	assert.Equal(t, "a@example.com", kept.Email)
+	assert.Nil(t, kept.ExternalID)
+	assert.Nil(t, kept.FirstName)
+	assert.Nil(t, kept.CustomNumber1)
+	assert.Nil(t, kept.CustomDatetime1)
+	assert.Nil(t, kept.CustomJSON1)
+	assert.Nil(t, kept.TrackingOpensConsent)
+	assert.Equal(t, "Lovelace", kept.LastName.String)
+	assert.Equal(t, float64(7), kept.CustomNumber2.Float64)
+	assert.NotNil(t, kept.CustomJSON2)
+	assert.Equal(t, "denied", kept.TrackingClicksConsent.String)
+	assert.NotNil(t, given.FirstName, "the contact given keeps its nulls")
+
+	// Every nullable field is covered: a contact whose fields are all null keeps none.
+	all := reflect.ValueOf(&Contact{}).Elem()
+	nullable := 0
+	for i := 0; i < all.NumField(); i++ {
+		field := all.Field(i)
+		if field.Kind() != reflect.Ptr || field.Type().Elem().Kind() != reflect.Struct {
+			continue
+		}
+		if _, ok := field.Type().Elem().FieldByName("IsNull"); !ok {
+			continue
+		}
+		value := reflect.New(field.Type().Elem())
+		value.Elem().FieldByName("IsNull").SetBool(true)
+		field.Set(value)
+		nullable++
+	}
+	require.Positive(t, nullable)
+	stripped := reflect.ValueOf(all.Addr().Interface().(*Contact).WithoutNulls()).Elem()
+	for i := 0; i < stripped.NumField(); i++ {
+		if field := stripped.Field(i); field.Kind() == reflect.Ptr {
+			assert.True(t, field.IsNil(), stripped.Type().Field(i).Name)
+		}
+	}
+}
+
+// A contact is designated to a repository by its id, or by its email when the value
+// carries none.
+func TestContactReference(t *testing.T) {
+	const id = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
+	assert.Equal(t, id, (&Contact{ID: id, Email: "a@example.com"}).Reference())
+	assert.Equal(t, "a@example.com", (&Contact{Email: "a@example.com"}).Reference())
 }

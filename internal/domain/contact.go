@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -135,6 +136,32 @@ func (c *Contact) Validate() error {
 // empty one is no key.
 func (c *Contact) HasExternalID() bool {
 	return c.ExternalID != nil && !c.ExternalID.IsNull && c.ExternalID.String != ""
+}
+
+// WithoutNulls returns a copy of the contact where every field given as null is a field
+// not given: merged into a stored contact, it keeps the stored value instead of erasing it.
+func (c *Contact) WithoutNulls() *Contact {
+	kept := *c
+	fields := reflect.ValueOf(&kept).Elem()
+	for i := 0; i < fields.NumField(); i++ {
+		field := fields.Field(i)
+		if field.Kind() != reflect.Ptr || field.IsNil() || field.Elem().Kind() != reflect.Struct {
+			continue
+		}
+		if isNull := field.Elem().FieldByName("IsNull"); isNull.IsValid() && isNull.Kind() == reflect.Bool && isNull.Bool() {
+			field.Set(reflect.Zero(field.Type()))
+		}
+	}
+	return &kept
+}
+
+// Reference designates the contact to a repository that takes a contact reference: its id,
+// or its email for a value that carries no id (the contact that holds that email).
+func (c *Contact) Reference() string {
+	if c.ID != "" {
+		return c.ID
+	}
+	return c.Email
 }
 
 // IsContactID tells whether s has the form of a contact id, a UUID in its canonical

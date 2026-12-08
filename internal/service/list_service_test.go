@@ -25,6 +25,8 @@ func TestListService_CreateList(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 	apiEndpoint := "https://api.example.com"
@@ -171,6 +173,8 @@ func TestListService_GetListByID(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 	apiEndpoint := "https://api.example.com"
@@ -265,6 +269,8 @@ func TestListService_GetLists(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 	apiEndpoint := "https://api.example.com"
@@ -336,6 +342,8 @@ func TestListService_UpdateList(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 	apiEndpoint := "https://api.example.com"
@@ -458,6 +466,8 @@ func TestListService_DeleteList(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 	apiEndpoint := "https://api.example.com"
@@ -588,6 +598,8 @@ func TestListService_GetListStats(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 	apiEndpoint := "https://api.example.com"
@@ -661,6 +673,8 @@ func TestListService_SubscribeToLists(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 	apiEndpoint := "https://api.example.com"
@@ -1107,6 +1121,8 @@ func TestListService_SubscribeToLists_StatusProtection(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 	apiEndpoint := "https://api.example.com"
@@ -1808,6 +1824,8 @@ func TestListService_UnsubscribeFromLists(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 	apiEndpoint := "https://api.example.com"
@@ -2159,6 +2177,7 @@ func TestListService_UnsubscribeFromLists_RowStates(t *testing.T) {
 		}
 		f.service = NewListService(listRepo, workspaceRepo, f.contactListRepo, f.contactRepo, f.messageHistoryRepo,
 			mocks.NewMockAuthService(ctrl), mocks.NewMockEmailServiceInterface(ctrl), f.logger, "https://api.example.com", pkgmocks.NewMockCache(ctrl))
+		f.messageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 
 		workspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
 		listRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{{ID: listID, Name: "Test List"}}, nil)
@@ -2518,6 +2537,7 @@ func TestListService_UnsubscribeFromMessageList(t *testing.T) {
 		}
 		f.service = NewListService(f.listRepo, mocks.NewMockWorkspaceRepository(ctrl), f.contactListRepo, f.contactRepo, f.messageHistory,
 			mocks.NewMockAuthService(ctrl), mocks.NewMockEmailServiceInterface(ctrl), f.logger, "https://api.example.com", pkgmocks.NewMockCache(ctrl))
+		f.messageHistory.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 		return f
 	}
 	listExists := func(f fixture) {
@@ -2670,6 +2690,8 @@ func TestListService_SubscribeToLists_UnauthExistingContactSkipsUpsert(t *testin
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 	apiEndpoint := "https://api.example.com"
@@ -2710,6 +2732,8 @@ func TestListService_SubscribeToLists_DoubleOptInEmailSent(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 	apiEndpoint := "https://api.example.com"
@@ -2786,6 +2810,8 @@ func TestListService_SubscribeToLists_GetEmailProviderError(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 	apiEndpoint := "https://api.example.com"
@@ -2849,6 +2875,8 @@ func newSubscribeResultsService(ctrl *gomock.Controller) (*ListService, *mocks.M
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockAuthService := mocks.NewMockAuthService(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 

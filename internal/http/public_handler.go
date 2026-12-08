@@ -105,7 +105,7 @@ func (h *NotificationCenterHandler) handleGetPreferences(w http.ResponseWriter, 
 	// the page asks the visitor, and POSTs /subscribe only when they click.
 
 	// Get notification center data for the contact
-	response, err := h.service.GetContactPreferences(r.Context(), req.WorkspaceID, req.Email, req.EmailHMAC)
+	response, err := h.service.GetContactPreferences(r.Context(), req.WorkspaceID, req.Email, req.EmailHMAC, req.MessageID)
 	if err != nil {
 		if strings.Contains(err.Error(), "invalid email verification") {
 			WriteJSONError(w, "Unauthorized: invalid verification", http.StatusUnauthorized)

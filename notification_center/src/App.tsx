@@ -249,12 +249,44 @@ function App() {
           return
         }
 
-        // Load notification center data
+        // Load notification center data. The message of the link tells the server which
+        // contact it was sent to, in case that contact has changed its email since.
         const data = await getContactPreferences({
           workspace_id: params.wid,
           email: params.email,
-          email_hmac: params.email_hmac
+          email_hmac: params.email_hmac,
+          ...(params.mid ? { mid: params.mid } : {})
         })
+
+        const isUnsubscribeLink =
+          (params.action === 'unsubscribe' || params.action === 'confirm_unsubscribe') &&
+          !!params.lid
+        // The contact the message was sent to, when it has left the address of the link:
+        // only the unsubscribe link of that message, for its own list, reaches it
+        const recipient =
+          isUnsubscribeLink && data.message_recipient?.list_id === params.lid
+            ? data.message_recipient
+            : null
+
+        // Nobody holds the address of the link. The page then only offers to unsubscribe
+        // the contact the message was sent to, and shows nothing of a contact.
+        if (!data.contact) {
+          if (!recipient || !params.lid) {
+            throw new Error('Contact not found')
+          }
+          setNotificationData({ message_recipient: recipient })
+          if (recipient.can_unsubscribe) {
+            setPendingUnsubscribeListId(params.lid)
+          } else {
+            setConfirmationResult({
+              success: true,
+              messageKey: 'alreadyUnsubscribed',
+              listId: params.lid
+            })
+          }
+          setLoading(false)
+          return
+        }
         setNotificationData(data)
 
         // Auto-detect browser language and timezone, sync if different from contact
@@ -300,12 +332,18 @@ function App() {
         // link when it is opened rather than one-click POSTed (the server redirects the
         // GET). Email security scanners open every link of an email, in a real browser
         // too, so nothing is unsubscribed until the visitor confirms.
-        if ((params.action === 'unsubscribe' || params.action === 'confirm_unsubscribe') && params.lid) {
+        if (isUnsubscribeLink && params.lid) {
           // Automations also email contacts who aren't on their list, with that list's
           // header link, so a contact with no row on the list is asked too, and so is one
-          // whose double opt-in is still pending, whom marketing emails reach as well
+          // whose double opt-in is still pending, whom marketing emails reach as well.
+          // The contact the message was sent to is asked through the same card.
           const row = data.contact_lists?.find((cl) => cl.list_id === params.lid)
-          if (initialSubscriptions[params.lid] || !row || row.status === 'pending') {
+          if (
+            initialSubscriptions[params.lid] ||
+            !row ||
+            row.status === 'pending' ||
+            recipient?.can_unsubscribe
+          ) {
             setPendingUnsubscribeListId(params.lid)
           } else if (
             combinedLists.find((list) => list.id === params.lid)?.status === 'unsubscribed'
@@ -648,7 +686,11 @@ function App() {
 
       const existing = allLists.find((list) => list.id === listId)
       const isPublic = notificationData?.public_lists?.some((l) => l.id === listId) ?? false
-      const listName = match?.name || existing?.name
+      const recipientList = notificationData?.message_recipient
+      const listName =
+        match?.name ||
+        existing?.name ||
+        (recipientList?.list_id === listId ? recipientList.list_name : undefined)
       const canResubscribe =
         Boolean(match?.resubscribe_token) ||
         (isPublic && existing?.status !== 'bounced' && existing?.status !== 'complained')
@@ -1011,7 +1053,10 @@ function App() {
   const pendingUnsubscribeList: List | undefined = pendingUnsubscribeListId
     ? (allLists.find((list) => list.id === pendingUnsubscribeListId) ?? {
         id: pendingUnsubscribeListId,
-        name: ''
+        name:
+          notificationData?.message_recipient?.list_id === pendingUnsubscribeListId
+            ? (notificationData.message_recipient.list_name ?? '')
+            : ''
       })
     : undefined
   // The confirmation link is only offered for a list the page shows
@@ -1023,6 +1068,8 @@ function App() {
   const shownLists = allLists.filter(
     (list) => list.id !== pendingConfirmList?.id && list.id !== pendingUnsubscribeList?.id
   )
+  // Without a holder of the address, the page is the unsubscribe of one message alone
+  const contact = notificationData?.contact
 
   return (
     <div className="min-h-screen flex flex-col bg-white">
@@ -1106,12 +1153,15 @@ function App() {
         <div className="w-full max-w-[600px]">
           {notificationData && (
             <>
-              <div className="mb-6 mt-4">
-                <div className="text-md font-medium">
-                  {t('welcome')}{' '}
-                  {notificationData.contact.first_name || notificationData.contact.email}
+              {contact ? (
+                <div className="mb-6 mt-4">
+                  <div className="text-md font-medium">
+                    {t('welcome')} {contact.first_name || contact.email}
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="mt-4" />
+              )}
 
               {/* Confirmation result */}
               {confirmationResult && (
@@ -1195,7 +1245,7 @@ function App() {
               )}
 
               {/* All Lists section with toggles - showing both public and private lists */}
-              {shownLists.length > 0 && (
+              {contact && shownLists.length > 0 && (
                 <div className="mb-6">
                   <div className="space-y-3">
                     {shownLists.map((list) => {
@@ -1280,7 +1330,7 @@ function App() {
               )}
 
               {/* Empty state when no lists */}
-              {allLists.length === 0 && (
+              {contact && allLists.length === 0 && (
                 <p className="text-center text-gray-500 py-4">{t('noSubscriptions')}</p>
               )}
 

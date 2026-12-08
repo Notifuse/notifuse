@@ -861,15 +861,15 @@ func TestContactService_BatchImportContacts_WithBulkOperations(t *testing.T) {
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, userWorkspace, nil)
 
 		mockRepo.EXPECT().BulkUpsertContacts(ctx, workspaceID, contacts).Return([]domain.BulkUpsertResult{
-			{Email: "test1@example.com", IsNew: true},
-			{Email: "test2@example.com", IsNew: true},
+			{ID: "0190a1b2-0000-7000-8000-000000000001", Email: "test1@example.com", IsNew: true},
+			{ID: "0190a1b2-0000-7000-8000-000000000002", Email: "test2@example.com", IsNew: true},
 		}, nil)
 
-		// Expect bulk list subscription
+		// The contacts just written are subscribed by their ids
 		mockContactListRepo.EXPECT().BulkAddContactsToLists(
 			ctx,
 			workspaceID,
-			[]string{"test1@example.com", "test2@example.com"},
+			[]string{"0190a1b2-0000-7000-8000-000000000001", "0190a1b2-0000-7000-8000-000000000002"},
 			listIDs,
 			domain.ContactListStatusActive,
 		).Return(nil)
@@ -1207,6 +1207,68 @@ func TestContactService_BatchImportContacts_Chunking(t *testing.T) {
 		}
 		assert.Equal(t, 500, errorCount, "failed chunk should produce 500 error operations")
 		assert.Equal(t, 1, successCount, "successful chunk should produce 1 success operation")
+	})
+}
+
+// An import is applied row by row, in the order of the file, when a row designates its
+// contact otherwise than by its email, and a chunk is when its bulk statement meets a
+// conflict. A row applied on its own writes what the bulk statement would: a null erases
+// nothing. Its error is the error of that row alone.
+func TestContactService_BatchImportContacts_RowByRow(t *testing.T) {
+	const workspaceID = "workspace123"
+	ctx := context.Background()
+	writer := &domain.UserWorkspace{
+		UserID: "user123", WorkspaceID: workspaceID, Role: "admin",
+		Permissions: domain.UserPermissions{domain.PermissionResourceContacts: {Read: true, Write: true}},
+	}
+	const firstID, secondID = "0190a1b2-0000-7000-8000-000000000001", "0190a1b2-0000-7000-8000-000000000002"
+
+	t.Run("a row that carries an id makes every row applied on its own, in order", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+		service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
+		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, writer, nil)
+
+		byEmail := &domain.Contact{Email: "a@example.com"}
+		byID := &domain.Contact{ID: firstID, Email: "moved@example.com"}
+		refused := &domain.Contact{ExternalID: &domain.NullableString{String: "ext-9"}}
+		gomock.InOrder(
+			mockRepo.EXPECT().UpsertContact(ctx, workspaceID, byEmail, keepNullsUpsert).DoAndReturn(storesContactAs(secondID, "")),
+			mockRepo.EXPECT().UpsertContact(ctx, workspaceID, byID, keepNullsUpsert).DoAndReturn(updatesContactAs(firstID, "")),
+			mockRepo.EXPECT().UpsertContact(ctx, workspaceID, refused, keepNullsUpsert).Return(false, domain.ErrContactEmailRequired),
+		)
+
+		response := service.BatchImportContacts(ctx, workspaceID, []*domain.Contact{byEmail, byID, refused}, nil)
+
+		require.Len(t, response.Operations, 3)
+		assert.Equal(t, domain.UpsertContactOperationCreate, response.Operations[0].Action)
+		assert.Equal(t, secondID, response.Operations[0].ContactID)
+		assert.Equal(t, domain.UpsertContactOperationUpdate, response.Operations[1].Action)
+		assert.Equal(t, firstID, response.Operations[1].ContactID)
+		assert.Equal(t, domain.UpsertContactOperationError, response.Operations[2].Action)
+		assert.Contains(t, response.Operations[2].Error, "index 2")
+	})
+
+	t.Run("a chunk whose bulk statement meets a conflict is applied row by row", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+		service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
+		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, writer, nil)
+
+		first := &domain.Contact{Email: "a@example.com"}
+		second := &domain.Contact{Email: "b@example.com"}
+		gomock.InOrder(
+			mockRepo.EXPECT().BulkUpsertContacts(ctx, workspaceID, gomock.Any()).
+				Return(nil, fmt.Errorf("%w: deadlock detected", domain.ErrContactUpsertConflict)),
+			mockRepo.EXPECT().UpsertContact(ctx, workspaceID, first, keepNullsUpsert).DoAndReturn(updatesContactAs(firstID, "")),
+			mockRepo.EXPECT().UpsertContact(ctx, workspaceID, second, keepNullsUpsert).DoAndReturn(storesContactAs(secondID, "")),
+		)
+
+		response := service.BatchImportContacts(ctx, workspaceID, []*domain.Contact{first, second}, nil)
+
+		require.Len(t, response.Operations, 2)
+		assert.Equal(t, domain.UpsertContactOperationUpdate, response.Operations[0].Action)
+		assert.Equal(t, domain.UpsertContactOperationCreate, response.Operations[1].Action)
 	})
 }
 

@@ -162,10 +162,10 @@ func messageHistorySelectFields() string {
 const (
 	opensRecordableCondition = `opens_tracked IS NOT FALSE
 			AND message_history.contact_email <> '` + redactedContactEmail + `'
-			AND NOT EXISTS (SELECT 1 FROM contacts c WHERE c.email = message_history.contact_email AND c.tracking_opens_consent = 'denied')`
+			AND NOT EXISTS (SELECT 1 FROM contacts c WHERE c.id = message_history.contact_id AND c.tracking_opens_consent = 'denied')`
 	clicksRecordableCondition = `clicks_tracked IS NOT FALSE
 			AND message_history.contact_email <> '` + redactedContactEmail + `'
-			AND NOT EXISTS (SELECT 1 FROM contacts c WHERE c.email = message_history.contact_email AND c.tracking_clicks_consent = 'denied')`
+			AND NOT EXISTS (SELECT 1 FROM contacts c WHERE c.id = message_history.contact_id AND c.tracking_clicks_consent = 'denied')`
 )
 
 // Create adds a new message history record
@@ -423,6 +423,33 @@ func (r *MessageHistoryRepository) WasSentForList(ctx context.Context, workspace
 		return false, fmt.Errorf("failed to check the list of message %s: %w", messageID, err)
 	}
 	return sent, nil
+}
+
+// GetRenamedRecipient returns the contact message id was sent to, and the list written on
+// the message, when the message went to email, that contact still exists and it no longer
+// holds email: the contact an unsubscribe link of this message reaches besides the holder
+// of its address. Only the message's own list_id counts: the list of its automation, read
+// where a message stored none, may not be the one it was sent for. Both are empty when
+// there is no such contact.
+func (r *MessageHistoryRepository) GetRenamedRecipient(ctx context.Context, workspaceID, messageID, email string) (contactID, listID string, err error) {
+	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
+	if err != nil {
+		return "", "", fmt.Errorf("failed to get workspace connection: %w", err)
+	}
+
+	query := `SELECT mh.contact_id::text, mh.list_id
+		FROM message_history mh
+		JOIN contacts c ON c.id = mh.contact_id
+		WHERE mh.id = $1 AND mh.contact_email = $2 AND mh.list_id IS NOT NULL AND c.email <> $2`
+
+	err = workspaceDB.QueryRowContext(ctx, query, messageID, email).Scan(&contactID, &listID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", nil
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("failed to read the recipient of message %s: %w", messageID, err)
+	}
+	return contactID, listID, nil
 }
 
 // HasRecentForTemplate reports whether an email built from templateID was sent to email at

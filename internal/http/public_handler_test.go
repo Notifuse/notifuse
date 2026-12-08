@@ -110,7 +110,7 @@ func TestNotificationCenterHandler_handleNotificationCenter(t *testing.T) {
 			queryParams: "?email=test@example.com&email_hmac=invalid&workspace_id=ws123",
 			setupMock: func() {
 				mockService.EXPECT().
-					GetContactPreferences(gomock.Any(), "ws123", "test@example.com", "invalid").
+					GetContactPreferences(gomock.Any(), "ws123", "test@example.com", "invalid", "").
 					Return(nil, errors.New("invalid email verification"))
 			},
 			expectedStatusCode: http.StatusUnauthorized,
@@ -122,7 +122,7 @@ func TestNotificationCenterHandler_handleNotificationCenter(t *testing.T) {
 			queryParams: "?email=test@example.com&email_hmac=valid&workspace_id=ws123",
 			setupMock: func() {
 				mockService.EXPECT().
-					GetContactPreferences(gomock.Any(), "ws123", "test@example.com", "valid").
+					GetContactPreferences(gomock.Any(), "ws123", "test@example.com", "valid", "").
 					Return(nil, errors.New("contact not found"))
 			},
 			expectedStatusCode: http.StatusNotFound,
@@ -134,11 +134,25 @@ func TestNotificationCenterHandler_handleNotificationCenter(t *testing.T) {
 			queryParams: "?email=test@example.com&email_hmac=valid&workspace_id=ws123",
 			setupMock: func() {
 				mockService.EXPECT().
-					GetContactPreferences(gomock.Any(), "ws123", "test@example.com", "valid").
+					GetContactPreferences(gomock.Any(), "ws123", "test@example.com", "valid", "").
 					Return(nil, errors.New("database error"))
 			},
 			expectedStatusCode: http.StatusInternalServerError,
 			expectedResponse:   `{"error":"Failed to get contact preferences"}`,
+		},
+		{
+			name:        "the message of the link is passed on, and the list of its recipient answered",
+			method:      http.MethodGet,
+			queryParams: "?email=test@example.com&email_hmac=valid&workspace_id=ws123&mid=msg-1",
+			setupMock: func() {
+				mockService.EXPECT().
+					GetContactPreferences(gomock.Any(), "ws123", "test@example.com", "valid", "msg-1").
+					Return(&domain.ContactPreferencesResponse{
+						MessageRecipient: &domain.MessageRecipientList{ListID: "list1", CanUnsubscribe: true},
+					}, nil)
+			},
+			expectedStatusCode: http.StatusOK,
+			expectedResponse:   `{"contact":null,"public_lists":null,"contact_lists":null,"logo_url":"","website_url":"","message_recipient":{"list_id":"list1","can_unsubscribe":true}}`,
 		},
 		{
 			name:        "successful request",
@@ -153,7 +167,7 @@ func TestNotificationCenterHandler_handleNotificationCenter(t *testing.T) {
 					WebsiteURL:   "https://example.com",
 				}
 				mockService.EXPECT().
-					GetContactPreferences(gomock.Any(), "ws123", "test@example.com", "valid").
+					GetContactPreferences(gomock.Any(), "ws123", "test@example.com", "valid", "").
 					Return(response, nil)
 			},
 			expectedStatusCode: http.StatusOK,

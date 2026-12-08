@@ -267,8 +267,7 @@ func seedZapierSampleEvents(t *testing.T, db *sql.DB) {
 	}
 
 	// list.subscribed fires on the INSERT of an active membership.
-	exec(`INSERT INTO contact_lists (email, list_id, status, created_at, updated_at)
-		VALUES ($1, $2, 'active', $3::timestamptz, $3::timestamptz)`,
+	exec(`INSERT INTO contact_lists (contact_id, list_id, status, created_at, updated_at) SELECT id, $2, 'active', $3::timestamptz, $3::timestamptz FROM contacts WHERE email = $1`,
 		zapierSampleEmail, zapierSampleListID, zapierSampleInstant)
 
 	// active -> pending emits list.pending, which no v1 trigger subscribes to, so

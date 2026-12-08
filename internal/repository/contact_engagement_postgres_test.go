@@ -31,26 +31,43 @@ func setupContactEngagementTest(t *testing.T) (domain.ContactEngagementRepositor
 
 // Every write keeps the later date, skips a move under an hour, caps a future date at now,
 // and only touches a contact that exists.
-const engagementUpsertPattern = `.*ON CONFLICT \(email\) DO UPDATE SET last_engaged_at = EXCLUDED.last_engaged_at\s+` +
+const engagementUpsertPattern = `.*ON CONFLICT \(contact_id\) DO UPDATE SET last_engaged_at = EXCLUDED.last_engaged_at\s+` +
 	`WHERE EXCLUDED.last_engaged_at > contact_engagement.last_engaged_at \+ INTERVAL '1 hour'`
 
-func TestContactEngagementRepository_Touch(t *testing.T) {
-	repo, mock := setupContactEngagementTest(t)
-	at := time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC)
-	mock.ExpectExec(`(?s)INSERT INTO contact_engagement \(email, last_engaged_at\)\s+SELECT c.email, LEAST\(\$2::timestamptz, NOW\(\)\) FROM contacts c WHERE c.email = \$1 FOR KEY SHARE`+engagementUpsertPattern).
-		WithArgs("a@example.com", at).WillReturnResult(sqlmock.NewResult(0, 1))
-	require.NoError(t, repo.Touch(context.Background(), "ws", "a@example.com", at))
+const engagementTestContactID = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
 
-	mock.ExpectExec(`INSERT INTO contact_engagement`).WillReturnError(errors.New("boom"))
-	assert.Error(t, repo.Touch(context.Background(), "ws", "a@example.com", at))
+func TestContactEngagementRepository_Touch(t *testing.T) {
+	at := time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC)
+
+	t.Run("an email designates the contact that holds it", func(t *testing.T) {
+		repo, mock := setupContactEngagementTest(t)
+		mock.ExpectExec(`(?s)INSERT INTO contact_engagement \(contact_id, last_engaged_at\)\s+SELECT c.id, LEAST\(\$2::timestamptz, NOW\(\)\) FROM contacts c WHERE c.email = \$1 FOR KEY SHARE`+engagementUpsertPattern).
+			WithArgs("a@example.com", at).WillReturnResult(sqlmock.NewResult(0, 1))
+		require.NoError(t, repo.Touch(context.Background(), "ws", "a@example.com", at))
+	})
+
+	t.Run("an id designates its contact", func(t *testing.T) {
+		repo, mock := setupContactEngagementTest(t)
+		mock.ExpectExec(`(?s)INSERT INTO contact_engagement \(contact_id, last_engaged_at\)\s+SELECT c.id, LEAST\(\$2::timestamptz, NOW\(\)\) FROM contacts c WHERE c.id = \$1::uuid FOR KEY SHARE`+engagementUpsertPattern).
+			WithArgs(engagementTestContactID, at).WillReturnResult(sqlmock.NewResult(0, 1))
+		require.NoError(t, repo.Touch(context.Background(), "ws", engagementTestContactID, at))
+	})
+
+	t.Run("a failure is returned", func(t *testing.T) {
+		repo, mock := setupContactEngagementTest(t)
+		mock.ExpectExec(`INSERT INTO contact_engagement`).WillReturnError(errors.New("boom"))
+		assert.Error(t, repo.Touch(context.Background(), "ws", "a@example.com", at))
+	})
 }
 
+// The engagement of a click goes to the contact noted on the message, locked FOR KEY SHARE,
+// and the refusal of click tracking is read on that contact too.
 func TestContactEngagementRepository_TouchForMessage(t *testing.T) {
 	repo, mock := setupContactEngagementTest(t)
 	at := time.Now()
-	mock.ExpectExec(`(?s)INSERT INTO contact_engagement .*FROM message_history\s+WHERE message_history.id = \$1`+
-		`.*AND EXISTS \(SELECT 1 FROM contacts c WHERE c.email = message_history.contact_email FOR KEY SHARE\)`+
-		`.*clicks_tracked IS NOT FALSE.*tracking_clicks_consent = 'denied'`+engagementUpsertPattern).
+	mock.ExpectExec(`(?s)INSERT INTO contact_engagement \(contact_id, last_engaged_at\)\s+SELECT engaged.id, .*FROM message_history\s+`+
+		`JOIN contacts engaged ON engaged.id = message_history.contact_id\s+WHERE message_history.id = \$1`+
+		`.*clicks_tracked IS NOT FALSE.*c.id = message_history.contact_id AND c.tracking_clicks_consent = 'denied'\)\s+FOR KEY SHARE OF engaged`+engagementUpsertPattern).
 		WithArgs("msg-1", at).WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, repo.TouchForMessage(context.Background(), "ws", "msg-1", at))
 }
@@ -61,7 +78,7 @@ func TestContactEngagementRepository_TouchForWebSessions(t *testing.T) {
 		day1 := time.Date(2026, 11, 22, 0, 0, 0, 0, time.UTC)
 		day2 := time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC)
 		statement := `(?s)INSERT INTO contact_engagement .*FROM web_sessions s\s+WHERE s.session_date = \$1\s+AND s.id = ANY\(\$2::uuid\[\]\)` +
-			`.*AND EXISTS \(SELECT 1 FROM contacts c WHERE c.email = s.contact_email FOR KEY SHARE\).*ORDER BY s.contact_email` + engagementUpsertPattern
+			`.*AND s.contact_id IS NOT NULL\s+AND EXISTS \(SELECT 1 FROM contacts c WHERE c.id = s.contact_id FOR KEY SHARE\)\s+GROUP BY s.contact_id\s+ORDER BY s.contact_id` + engagementUpsertPattern
 		mock.ExpectExec(statement).WithArgs(day1, `{"a"}`).WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectExec(statement).WithArgs(day2, `{"b","c"}`).WillReturnResult(sqlmock.NewResult(0, 2))
 
@@ -77,31 +94,48 @@ func TestContactEngagementRepository_TouchForWebSessions(t *testing.T) {
 }
 
 func TestContactEngagementRepository_BackfillBatch(t *testing.T) {
-	statement := `(?s)WITH batch AS \(\s*SELECT email FROM contacts WHERE email > \$1 ORDER BY email LIMIT \$2` +
+	statement := `(?s)WITH batch AS \(\s*SELECT id FROM contacts\s+WHERE \$1::text = '' OR id > NULLIF\(\$1::text, ''\)::uuid\s+ORDER BY id LIMIT \$2` +
 		`.*clicks AS .*jsonb_each\(mh.clicked_links\).*NOT LIKE '%/notification-center%'.*ELSE mh.clicked_at END` +
-		`.*WHERE mh.clicked_at IS NOT NULL\s+AND NOT EXISTS .*tracking_clicks_consent = 'denied'` +
-		`.*actions AS .*WHERE t.kind IN \('email.replied', 'list.confirmed'\) OR t.entity_type = 'web_session'` +
-		`.*SELECT email, at FROM merged ORDER BY email.*SET last_engaged_at = GREATEST\(contact_engagement.last_engaged_at, EXCLUDED.last_engaged_at\)`
+		`.*JOIN batch b ON b.id = mh.contact_id\s+WHERE mh.clicked_at IS NOT NULL\s+AND NOT EXISTS .*c.id = mh.contact_id AND c.tracking_clicks_consent = 'denied'` +
+		`.*actions AS .*JOIN batch b ON b.id = t.contact_id\s+WHERE t.kind IN \('email.replied', 'list.confirmed'\) OR t.entity_type = 'web_session'` +
+		`.*SELECT contact_id, at FROM merged ORDER BY contact_id\s+ON CONFLICT \(contact_id\) DO UPDATE\s+SET last_engaged_at = GREATEST\(contact_engagement.last_engaged_at, EXCLUDED.last_engaged_at\)` +
+		`.*SELECT \(SELECT id::text FROM batch ORDER BY id DESC LIMIT 1\)`
+	const last = "0190a1b2-c3d4-7e5f-8a9b-ffffffffffff"
 
 	t.Run("returns the cursor and the counts", func(t *testing.T) {
 		repo, mock := setupContactEngagementTest(t)
-		mock.ExpectQuery(statement).WithArgs("m@example.com", 500).
-			WillReturnRows(sqlmock.NewRows([]string{"max", "contacts", "engaged"}).AddRow("z@example.com", 500, 120))
-		last, contacts, engaged, err := repo.BackfillBatch(context.Background(), "ws", "m@example.com", 500)
+		mock.ExpectQuery(statement).WithArgs(engagementTestContactID, 500).
+			WillReturnRows(sqlmock.NewRows([]string{"last", "contacts", "engaged"}).AddRow(last, 500, 120))
+		got, contacts, engaged, err := repo.BackfillBatch(context.Background(), "ws", engagementTestContactID, 500)
 		require.NoError(t, err)
-		assert.Equal(t, "z@example.com", last)
+		assert.Equal(t, last, got)
 		assert.Equal(t, int64(500), contacts)
 		assert.Equal(t, int64(120), engaged)
 	})
 
+	t.Run("the first batch starts before every contact", func(t *testing.T) {
+		repo, mock := setupContactEngagementTest(t)
+		mock.ExpectQuery(statement).WithArgs("", 500).
+			WillReturnRows(sqlmock.NewRows([]string{"last", "contacts", "engaged"}).AddRow(last, 3, 0))
+		_, contacts, _, err := repo.BackfillBatch(context.Background(), "ws", "", 500)
+		require.NoError(t, err)
+		assert.Equal(t, int64(3), contacts)
+	})
+
 	t.Run("an empty batch is the end", func(t *testing.T) {
 		repo, mock := setupContactEngagementTest(t)
-		mock.ExpectQuery(statement).WithArgs("z@example.com", 500).
-			WillReturnRows(sqlmock.NewRows([]string{"max", "contacts", "engaged"}).AddRow(nil, 0, 0))
-		last, contacts, _, err := repo.BackfillBatch(context.Background(), "ws", "z@example.com", 500)
+		mock.ExpectQuery(statement).WithArgs(last, 500).
+			WillReturnRows(sqlmock.NewRows([]string{"last", "contacts", "engaged"}).AddRow(nil, 0, 0))
+		got, contacts, _, err := repo.BackfillBatch(context.Background(), "ws", last, 500)
 		require.NoError(t, err)
-		assert.Empty(t, last)
+		assert.Empty(t, got)
 		assert.Zero(t, contacts)
+	})
+
+	t.Run("a cursor that is not a contact id reads nothing", func(t *testing.T) {
+		repo, _ := setupContactEngagementTest(t)
+		_, _, _, err := repo.BackfillBatch(context.Background(), "ws", "m@example.com", 500)
+		assert.ErrorContains(t, err, "is not a contact id")
 	})
 }
 
