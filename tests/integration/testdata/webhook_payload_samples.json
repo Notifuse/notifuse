@@ -36,6 +36,7 @@
           "external_id": "crm-4815",
           "first_name": "Bob",
           "full_name": "Bob Sample",
+          "id": "0197a3f2-6c1e-7b4a-9d2f-3e5a8c7b1d40",
           "job_title": "Head of Coffee",
           "language": "en",
           "last_name": "Sample",
@@ -91,6 +92,7 @@
           "external_id": "crm-4815",
           "first_name": "Bob",
           "full_name": "Bob Sample",
+          "id": "0197a3f2-6c1e-7b4a-9d2f-3e5a8c7b1d40",
           "job_title": "VP of Coffee",
           "language": "en",
           "last_name": "Sample",
@@ -112,6 +114,7 @@
     },
     "list.confirmed": {
       "data": {
+        "contact_id": "0197a3f2-6c1e-7b4a-9d2f-3e5a8c7b1d40",
         "email": "bob.sample@example.com",
         "list_id": "zapsamplelist",
         "list_name": "Product Updates",
@@ -125,6 +128,7 @@
     },
     "list.resubscribed": {
       "data": {
+        "contact_id": "0197a3f2-6c1e-7b4a-9d2f-3e5a8c7b1d40",
         "email": "bob.sample@example.com",
         "list_id": "zapsamplelist",
         "list_name": "Product Updates",
@@ -138,6 +142,7 @@
     },
     "list.subscribed": {
       "data": {
+        "contact_id": "0197a3f2-6c1e-7b4a-9d2f-3e5a8c7b1d40",
         "email": "bob.sample@example.com",
         "list_id": "zapsamplelist",
         "list_name": "Product Updates",
@@ -151,6 +156,7 @@
     },
     "list.unsubscribed": {
       "data": {
+        "contact_id": "0197a3f2-6c1e-7b4a-9d2f-3e5a8c7b1d40",
         "email": "bob.sample@example.com",
         "list_id": "zapsamplelist",
         "list_name": "Product Updates",
@@ -164,6 +170,7 @@
     },
     "segment.joined": {
       "data": {
+        "contact_id": "0197a3f2-6c1e-7b4a-9d2f-3e5a8c7b1d40",
         "email": "bob.sample@example.com",
         "segment_id": "zapsampleseg",
         "segment_name": "Recent Buyers"
@@ -175,6 +182,7 @@
     },
     "segment.left": {
       "data": {
+        "contact_id": "0197a3f2-6c1e-7b4a-9d2f-3e5a8c7b1d40",
         "email": "bob.sample@example.com",
         "segment_id": "zapsampleseg",
         "segment_name": "Recent Buyers"

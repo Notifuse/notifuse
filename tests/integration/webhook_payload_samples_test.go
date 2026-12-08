@@ -58,6 +58,7 @@ const (
 // contains representative values a Zap author can recognise, and so two runs
 // produce the same bytes. Nothing here is a real address or a real person.
 const (
+	zapierSampleContactID   = "0197a3f2-6c1e-7b4a-9d2f-3e5a8c7b1d40"
 	zapierSampleEmail       = "bob.sample@example.com"
 	zapierSampleListID      = "zapsamplelist"
 	zapierSampleListName    = "Product Updates"
@@ -237,18 +238,18 @@ func seedZapierSampleEvents(t *testing.T, db *sql.DB) {
 	// arrived. The custom slots are left NULL deliberately and separately: the app
 	// strips them from its contact samples, because their labels are per-workspace.
 	exec(`INSERT INTO contacts (
-			email, external_id, timezone, language,
+			id, email, external_id, timezone, language,
 			first_name, last_name, full_name, phone, country, job_title,
 			address_line_1, address_line_2, postcode, state,
 			custom_string_1, custom_number_1, custom_datetime_1, custom_json_1,
 			created_at, updated_at, db_created_at, db_updated_at
 		) VALUES (
-			$1, 'crm-4815', 'Europe/Paris', 'en',
+			$3::uuid, $1, 'crm-4815', 'Europe/Paris', 'en',
 			'Bob', 'Sample', 'Bob Sample', '+33123456789', 'FR', 'Head of Coffee',
 			'12 Rue du Café', 'Apt 4', '75011', 'Île-de-France',
 			'gold', 149.5, $2::timestamptz, '{"plan":"pro","seats":3}'::jsonb,
 			$2::timestamptz, $2::timestamptz, $2::timestamptz, $2::timestamptz
-		)`, zapierSampleEmail, zapierSampleInstant)
+		)`, zapierSampleEmail, zapierSampleInstant, zapierSampleContactID)
 
 	// contact.updated is suppressed unless one of the columns the trigger compares
 	// actually changed, so this has to be a real change to a compared column.
@@ -262,7 +263,7 @@ func seedZapierSampleEvents(t *testing.T, db *sql.DB) {
 	setListStatus := func(status string) {
 		t.Helper()
 		exec(`UPDATE contact_lists SET status = $3, updated_at = $4::timestamptz
-			WHERE email = $1 AND list_id = $2`,
+			WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`,
 			zapierSampleEmail, zapierSampleListID, status, zapierSampleInstant)
 	}
 

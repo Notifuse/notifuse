@@ -151,6 +151,9 @@ func TestWebhookFunctionsV46_KeepTheAddressAndAddTheContactID(t *testing.T) {
 	assert.Contains(t, WebhookContactsTriggerFunctionV46(), "IF NEW.email IS NOT DISTINCT FROM OLD.email AND",
 		"a change of address is reported as contact.updated")
 	assert.Contains(t, WebhookContactsTriggerFunctionV46(), "jsonb_build_object('id', OLD.id, 'email', OLD.email)")
+	assert.Contains(t, WebhookContactsTriggerFunctionV46(),
+		"IF NEW.email IS DISTINCT FROM OLD.email THEN\n\t\t\t\t\tpayload := payload || jsonb_build_object('previous_email', OLD.email);",
+		"a change of address names the address the contact left")
 
 	lists := WebhookContactListsTriggerFunctionV46()
 	assert.Contains(t, lists, "'contact_id', NEW.contact_id,")

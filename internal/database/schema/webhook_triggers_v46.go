@@ -17,7 +17,7 @@ func webhookContactEmail(contactID string) string {
 
 // WebhookContactsTriggerFunctionV46 returns webhook_contacts_trigger(): contact.created,
 // contact.updated and contact.deleted. The contact object carries id, and a change of email
-// is a change reported as contact.updated.
+// is a change reported as contact.updated, with the address left as previous_email.
 func WebhookContactsTriggerFunctionV46() string {
 	return `CREATE OR REPLACE FUNCTION webhook_contacts_trigger()
 		RETURNS TRIGGER AS $$
@@ -90,6 +90,14 @@ func WebhookContactsTriggerFunctionV46() string {
 				payload := jsonb_build_object(
 					'contact', to_jsonb(contact_record)
 				);
+			END IF;
+
+			-- A change of address also names the address the contact left, for subscribers
+			-- that file contacts under their address
+			IF TG_OP = 'UPDATE' THEN
+				IF NEW.email IS DISTINCT FROM OLD.email THEN
+					payload := payload || jsonb_build_object('previous_email', OLD.email);
+				END IF;
 			END IF;
 
 			-- Insert webhook deliveries for matching subscriptions
