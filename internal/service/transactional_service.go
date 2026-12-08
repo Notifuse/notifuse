@@ -668,6 +668,12 @@ func (s *TransactionalNotificationService) SendNotificationWithResult(
 	upsertTarget := params.Contact
 	var upsertOptions []domain.ContactUpsertOption
 	if !hasContactsWrite {
+		// Its email is then all that designates it: without one the send designates nobody,
+		// which the caller corrects, rather than a failed send.
+		if domain.NormalizeEmail(params.Contact.Email) == "" {
+			tracing.MarkSpanError(ctx, domain.ErrContactEmailRequired)
+			return domain.TransactionalSendResult{}, fmt.Errorf("failed to upsert contact: %w", domain.ErrContactEmailRequired)
+		}
 		upsertTarget = &domain.Contact{Email: params.Contact.Email}
 		upsertOptions = append(upsertOptions, domain.ContactUpsertEmailOnly())
 	} else if params.Contact.ProvidesTrackingConsent() && domain.TrackingConsentValue(params.Contact.TrackingConsentSource) == "" {
