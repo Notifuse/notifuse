@@ -11,20 +11,30 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain"
 )
 
-// external_id is unique among contacts: only the workspace's own calls (a bearer token) may
-// set it. A public form needs no credential, so a visitor could otherwise take another
-// contact's external_id first and make the workspace's later writes for it fail.
-func TestListService_SubscribeToLists_ExternalIDOnlyFromTheWorkspace(t *testing.T) {
+// A contact is designated by its id, its email or its external_id, and the email of a contact
+// found by its id or external_id changes. Only a workspace's own call that may write
+// contacts has that power: a public form needs no credential, and a visitor could otherwise
+// take over another contact, or take its external_id first. Every other caller designates
+// the contact by its email alone.
+func TestListService_SubscribeToLists_OnlyAContactWriterDesignatesByIDOrExternalID(t *testing.T) {
 	const workspaceID = "workspace123"
 	const email = "new@example.com"
 
+	listsOnly := domain.UserPermissions{domain.PermissionResourceLists: {Read: true, Write: true}}
+	listsAndContacts := domain.UserPermissions{
+		domain.PermissionResourceLists:    {Read: true, Write: true},
+		domain.PermissionResourceContacts: {Read: true, Write: true},
+	}
+
 	cases := []struct {
-		name   string
-		bearer bool
-		want   *domain.NullableString
+		name        string
+		bearer      bool
+		permissions domain.UserPermissions
+		want        domain.ContactUpsertOptions
 	}{
-		{name: "public form drops it", want: nil},
-		{name: "API key keeps it", bearer: true, want: &domain.NullableString{String: "user-42"}},
+		{name: "a public form designates by email alone", want: domain.ContactUpsertOptions{EmailOnly: true}},
+		{name: "an API key that cannot write contacts designates by email alone", bearer: true, permissions: listsOnly, want: domain.ContactUpsertOptions{EmailOnly: true}},
+		{name: "an API key that writes contacts designates by any identifier", bearer: true, permissions: listsAndContacts, want: domain.ContactUpsertOptions{}},
 	}
 
 	for _, tc := range cases {
@@ -36,17 +46,16 @@ func TestListService_SubscribeToLists_ExternalIDOnlyFromTheWorkspace(t *testing.
 			m.workspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(&domain.Workspace{ID: workspaceID, Settings: domain.WorkspaceSettings{SecretKey: "k"}}, nil)
 			if tc.bearer {
 				m.auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), workspaceID).Return(context.Background(), &domain.User{ID: "u", Type: domain.UserTypeAPIKey}, &domain.UserWorkspace{
-					UserID: "u", WorkspaceID: workspaceID, Role: "member",
-					Permissions: domain.UserPermissions{domain.PermissionResourceLists: {Read: true, Write: true}},
+					UserID: "u", WorkspaceID: workspaceID, Role: "member", Permissions: tc.permissions,
 				}, nil)
 			} else {
 				m.contactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, email).Return(nil, nil)
 			}
 
-			var upserted *domain.Contact
-			m.contactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).DoAndReturn(func(_ context.Context, _ string, c *domain.Contact) (bool, error) {
-				copied := *c
-				upserted = &copied
+			var got *domain.ContactUpsertOptions
+			m.contactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _ string, _ *domain.Contact, opts ...domain.ContactUpsertOption) (bool, error) {
+				options := domain.ApplyContactUpsertOptions(opts...)
+				got = &options
 				return true, nil
 			})
 			m.repo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{{ID: "list1", Name: "News", IsPublic: true}}, nil)
@@ -60,8 +69,8 @@ func TestListService_SubscribeToLists_ExternalIDOnlyFromTheWorkspace(t *testing.
 				ListIDs:     []string{"list1"},
 			}, tc.bearer)
 			require.NoError(t, err)
-			require.NotNil(t, upserted)
-			assert.Equal(t, tc.want, upserted.ExternalID)
+			require.NotNil(t, got)
+			assert.Equal(t, tc.want, *got)
 		})
 	}
 }

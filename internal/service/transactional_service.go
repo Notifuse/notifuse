@@ -662,16 +662,21 @@ func (s *TransactionalNotificationService) SendNotificationWithResult(
 	// With contacts:write, a tracking consent in the body is recorded like any other
 	// field. The upsert runs as a system call, which ContactService does not attribute,
 	// so the source defaults to "api" here when the caller gave none.
+	//
+	// Without contacts:write the recipient is also designated by its email alone: an id
+	// or an external_id in the body is neither looked up nor written.
 	upsertTarget := params.Contact
+	var upsertOptions []domain.ContactUpsertOption
 	if !hasContactsWrite {
 		upsertTarget = &domain.Contact{Email: params.Contact.Email}
+		upsertOptions = append(upsertOptions, domain.ContactUpsertEmailOnly())
 	} else if params.Contact.ProvidesTrackingConsent() && domain.TrackingConsentValue(params.Contact.TrackingConsentSource) == "" {
 		withSource := *params.Contact
 		withSource.TrackingConsentSource = &domain.NullableString{String: domain.TrackingConsentSourceAPI}
 		upsertTarget = &withSource
 	}
 
-	contactOperation := s.contactService.UpsertContact(contactCtx, workspaceID, upsertTarget)
+	contactOperation := s.contactService.UpsertContact(contactCtx, workspaceID, upsertTarget, upsertOptions...)
 	if contactOperation.Action == domain.UpsertContactOperationError {
 		err := fmt.Errorf("failed to upsert contact: %s", contactOperation.Error)
 		tracing.MarkSpanError(ctx, err)

@@ -139,9 +139,15 @@ func toToolError(err error) *ToolError {
 	if errors.As(err, &exists) {
 		return &ToolError{Code: CodeConflict, Message: exists.Error()}
 	}
-	var externalIDTaken *domain.ErrContactExternalIDTaken
-	if errors.As(err, &externalIDTaken) {
-		return &ToolError{Code: CodeConflict, Message: externalIDTaken.Error()}
+	var identityConflict *domain.ErrContactIdentityConflict
+	if errors.As(err, &identityConflict) {
+		return &ToolError{Code: CodeConflict, Message: identityConflict.Error()}
+	}
+	if errors.Is(err, domain.ErrContactUpsertConflict) {
+		return &ToolError{Code: CodeConflict, Message: domain.ErrContactUpsertConflict.Error()}
+	}
+	if errors.Is(err, domain.ErrContactEmailRequired) {
+		return &ToolError{Code: CodeValidation, Message: domain.ErrContactEmailRequired.Error()}
 	}
 	var listExists *domain.ErrListExists
 	if errors.As(err, &listExists) {

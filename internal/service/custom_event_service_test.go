@@ -543,7 +543,7 @@ func TestCustomEventService_UpsertEvent_NormalisesTheContactItCreates(t *testing
 	}, nil)
 	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), "ws", "bob@example.com").Return(nil, domain.ErrContactNotFound)
 	mockContactRepo.EXPECT().UpsertContact(gomock.Any(), "ws", gomock.Any()).
-		DoAndReturn(func(_ context.Context, _ string, contact *domain.Contact) (bool, error) {
+		DoAndReturn(func(_ context.Context, _ string, contact *domain.Contact, _ ...domain.ContactUpsertOption) (bool, error) {
 			assert.Equal(t, "bob@example.com", contact.Email)
 			return true, nil
 		})

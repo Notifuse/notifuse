@@ -895,8 +895,8 @@ func newParityDeps(t *testing.T, ctrl *gomock.Controller, workspace *domain.Work
 		workspaceRepo.EXPECT().GetByID(gomock.Any(), workspace.ID).Return(workspace, nil)
 		transactionalRepo.EXPECT().Get(gomock.Any(), workspace.ID, notification.ID).Return(notification, nil)
 		contactService.EXPECT().
-			UpsertContact(gomock.Any(), workspace.ID, gomock.Any()).
-			DoAndReturn(func(_ context.Context, _ string, contact *domain.Contact) domain.UpsertContactOperation {
+			UpsertContact(gomock.Any(), workspace.ID, gomock.Any(), gomock.Any()).
+			DoAndReturn(func(_ context.Context, _ string, contact *domain.Contact, _ ...domain.ContactUpsertOption) domain.UpsertContactOperation {
 				deps.upsertedContact = contact
 				return domain.UpsertContactOperation{Action: domain.UpsertContactOperationUpdate}
 			})

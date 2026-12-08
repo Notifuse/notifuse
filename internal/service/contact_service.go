@@ -81,6 +81,44 @@ func NewContactService(
 	}
 }
 
+// GetContactByID retrieves a contact by its id, which stays the same when its email changes.
+func (s *ContactService) GetContactByID(ctx context.Context, workspaceID string, id string) (*domain.Contact, error) {
+	id = strings.ToLower(strings.TrimSpace(id))
+
+	// Check if this is a system call (e.g., the send that follows an upsert)
+	isSystemCall := ctx.Value(domain.SystemCallKey) != nil
+
+	// Only authenticate and check permissions for non-system calls
+	if !isSystemCall {
+		var err error
+		var userWorkspace *domain.UserWorkspace
+		ctx, _, userWorkspace, err = s.authService.AuthenticateUserForWorkspace(ctx, workspaceID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to authenticate user: %w", err)
+		}
+
+		// Check permission for reading contacts
+		if !userWorkspace.HasPermission(domain.PermissionResourceContacts, domain.PermissionTypeRead) {
+			return nil, domain.NewPermissionError(
+				domain.PermissionResourceContacts,
+				domain.PermissionTypeRead,
+				"Insufficient permissions: read access to contacts required",
+			)
+		}
+	}
+
+	contact, err := s.repo.GetContactByID(ctx, workspaceID, id)
+	if err != nil {
+		if errors.Is(err, domain.ErrContactNotFound) {
+			return nil, err
+		}
+		s.logger.WithField("contact_id", id).Error(fmt.Sprintf("Failed to get contact by id: %v", err))
+		return nil, fmt.Errorf("failed to get contact by id: %w", err)
+	}
+
+	return contact, nil
+}
+
 func (s *ContactService) GetContactByEmail(ctx context.Context, workspaceID string, email string) (*domain.Contact, error) {
 	// Normalize email for consistent lookups
 	email = domain.NormalizeEmail(email)
@@ -468,10 +506,22 @@ func (s *ContactService) BatchImportContacts(ctx context.Context, workspaceID st
 		}
 	}
 
+	// A contact is designated by its email in the bulk statement. A row that carries an
+	// id, or no email, designates its contact otherwise: the whole import is then applied
+	// row by row, in the order of the file, so that two rows designating the same contact
+	// are applied one after the other and the last one wins.
+	rowByRow := false
+	for _, contact := range validContacts {
+		if contact.ID != "" || contact.Email == "" {
+			rowByRow = true
+			break
+		}
+	}
+
 	// Deduplicate contacts by email - keep the last occurrence
 	// This prevents PostgreSQL "ON CONFLICT DO UPDATE cannot affect row a second time" error
 	// when the same email appears multiple times in a single batch
-	if len(validContacts) > 1 {
+	if !rowByRow && len(validContacts) > 1 {
 		lastIndex := make(map[string]int, len(validContacts))
 		for i, c := range validContacts {
 			lastIndex[c.Email] = i
@@ -495,14 +545,52 @@ func (s *ContactService) BatchImportContacts(ctx context.Context, workspaceID st
 	if len(validContacts) > 0 {
 		allResults := make([]domain.BulkUpsertResult, 0, len(validContacts))
 
+		// upsertRows applies rows [from, to) one by one. An error is the error of its row
+		// alone: the rows before and after it are written.
+		upsertRows := func(from, to int) {
+			for i := from; i < to; i++ {
+				contact := validContacts[i]
+				requestEmail := contact.Email
+				isNew, err := s.repo.UpsertContact(ctx, workspaceID, contact)
+				if err != nil {
+					response.Operations = append(response.Operations, &domain.UpsertContactOperation{
+						Email:  requestEmail,
+						Action: domain.UpsertContactOperationError,
+						Error:  fmt.Sprintf("failed to upsert contact at index %d: %v", validContactIndices[i], err),
+					})
+					continue
+				}
+				action := domain.UpsertContactOperationCreate
+				if !isNew {
+					action = domain.UpsertContactOperationUpdate
+				}
+				response.Operations = append(response.Operations, &domain.UpsertContactOperation{
+					ContactID: contact.ID,
+					Email:     contact.Email,
+					Action:    action,
+				})
+				allResults = append(allResults, domain.BulkUpsertResult{ID: contact.ID, Email: contact.Email, IsNew: isNew})
+			}
+		}
+
 		for chunkStart := 0; chunkStart < len(validContacts); chunkStart += domain.BulkImportChunkSize {
 			chunkEnd := chunkStart + domain.BulkImportChunkSize
 			if chunkEnd > len(validContacts) {
 				chunkEnd = len(validContacts)
 			}
+			if rowByRow {
+				upsertRows(chunkStart, chunkEnd)
+				continue
+			}
 			chunk := validContacts[chunkStart:chunkEnd]
 
 			bulkResults, err := s.repo.BulkUpsertContacts(ctx, workspaceID, chunk)
+			if errors.Is(err, domain.ErrContactUpsertConflict) {
+				// One row of the chunk carries an external_id another contact holds: the
+				// bulk statement cannot say which, nor whether it renames that contact.
+				upsertRows(chunkStart, chunkEnd)
+				continue
+			}
 			if err != nil {
 				s.logger.Error(fmt.Sprintf("Bulk upsert failed for chunk %d-%d: %v", chunkStart, chunkEnd-1, err))
 				for i := chunkStart; i < chunkEnd; i++ {
@@ -522,8 +610,9 @@ func (s *ContactService) BatchImportContacts(ctx context.Context, workspaceID st
 					action = domain.UpsertContactOperationUpdate
 				}
 				operation := &domain.UpsertContactOperation{
-					Email:  result.Email,
-					Action: action,
+					ContactID: result.ID,
+					Email:     result.Email,
+					Action:    action,
 				}
 				response.Operations = append(response.Operations, operation)
 			}
@@ -555,7 +644,7 @@ func (s *ContactService) BatchImportContacts(ctx context.Context, workspaceID st
 	return response
 }
 
-func (s *ContactService) UpsertContact(ctx context.Context, workspaceID string, contact *domain.Contact) domain.UpsertContactOperation {
+func (s *ContactService) UpsertContact(ctx context.Context, workspaceID string, contact *domain.Contact, opts ...domain.ContactUpsertOption) domain.UpsertContactOperation {
 	operation := domain.UpsertContactOperation{
 		Email:  contact.Email,
 		Action: domain.UpsertContactOperationCreate,
@@ -611,13 +700,13 @@ func (s *ContactService) UpsertContact(ctx context.Context, workspaceID string, 
 	// CreatedAt and UpdatedAt are optional - if not provided, DB will use CURRENT_TIMESTAMP
 	// If provided, the values will be used (allows historical imports)
 
-	isNew, err := s.repo.UpsertContact(ctx, workspaceID, contact)
+	isNew, err := s.repo.UpsertContact(ctx, workspaceID, contact, opts...)
 	if err != nil {
 		operation.Action = domain.UpsertContactOperationError
 		operation.Error = err.Error()
-		// A conflict on external_id travels typed, so the handler can answer 409.
-		var taken *domain.ErrContactExternalIDTaken
-		if errors.As(err, &taken) {
+		// An id that designates nobody and a conflict between identifiers travel typed, so
+		// the handler can answer 404 and 409.
+		if isContactIdentityError(err) {
 			operation.Err = err
 		}
 		s.logger.WithField("email", contact.Email).Error(fmt.Sprintf("Failed to upsert contact: %v", err))
@@ -627,21 +716,36 @@ func (s *ContactService) UpsertContact(ctx context.Context, workspaceID string, 
 	if !isNew {
 		operation.Action = domain.UpsertContactOperationUpdate
 	}
+	// The repository left the id and the email of the stored row on the contact.
+	operation.ContactID = contact.ID
+	operation.Email = contact.Email
 
 	// Read the row back so the caller learns what was actually stored. The
 	// repository merges an update field by field and the database fills in the
 	// timestamps, so the struct passed in describes the request, not the result.
+	// By id: the email of the request can designate another contact by now.
 	// Best effort on purpose: the write is committed by now, and turning a failed
 	// read into an error would report a successful upsert as a failure and invite
 	// the caller to retry it.
-	stored, err := s.repo.GetContactByEmail(ctx, workspaceID, contact.Email)
+	stored, err := s.repo.GetContactByID(ctx, workspaceID, contact.ID)
 	if err != nil {
-		s.logger.WithField("email", contact.Email).Error(fmt.Sprintf("Failed to read back upserted contact: %v", err))
+		s.logger.WithField("contact_id", contact.ID).Error(fmt.Sprintf("Failed to read back upserted contact: %v", err))
 	} else {
 		operation.Contact = stored
 	}
 
 	return operation
+}
+
+// isContactIdentityError tells whether err says that the identifiers of an upsert do not
+// designate one contact the request may write: errors a caller acts on, each with its own
+// status.
+func isContactIdentityError(err error) bool {
+	var conflict *domain.ErrContactIdentityConflict
+	return errors.As(err, &conflict) ||
+		errors.Is(err, domain.ErrContactUpsertConflict) ||
+		errors.Is(err, domain.ErrContactNotFound) ||
+		errors.Is(err, domain.ErrContactEmailRequired)
 }
 
 func (s *ContactService) CountContacts(ctx context.Context, workspaceID string) (int, error) {

@@ -406,7 +406,7 @@ func TestUpsertContact_BuildsTheContactFromTheGivenKeysOnly(t *testing.T) {
 	f.captureAudit()
 	var sent *domain.Contact
 	f.contacts.EXPECT().UpsertContact(gomock.Any(), testWorkspaceID, gomock.Any()).
-		DoAndReturn(func(_ context.Context, _ string, contact *domain.Contact) domain.UpsertContactOperation {
+		DoAndReturn(func(_ context.Context, _ string, contact *domain.Contact, _ ...domain.ContactUpsertOption) domain.UpsertContactOperation {
 			sent = contact
 			return domain.UpsertContactOperation{Email: contact.Email, Action: domain.UpsertContactOperationUpdate, Contact: fullContact()}
 		})

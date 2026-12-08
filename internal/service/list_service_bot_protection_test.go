@@ -71,7 +71,7 @@ func TestSubscribeToListsWithResults_BotProtection(t *testing.T) {
 		verifier := &fakeBotProtection{err: domain.ErrBotProtectionRequired}
 		f.service.SetBotProtectionVerifier(verifier)
 		f.lists([]*domain.List{doiList("doi", "tpl")}, map[string]*domain.ContactList{"doi": pendingRow("doi")})
-		f.contactRepo.EXPECT().UpsertContact(gomock.Any(), doiResendWorkspaceID, gomock.Any()).Return(false, nil)
+		f.contactRepo.EXPECT().UpsertContact(gomock.Any(), doiResendWorkspaceID, gomock.Any(), gomock.Any()).Return(false, nil)
 		f.contactRepo.EXPECT().GetContactByEmail(gomock.Any(), doiResendWorkspaceID, doiResendEmail).Return(&domain.Contact{Email: doiResendEmail}, nil).AnyTimes()
 		f.contactListRepo.EXPECT().AddContactToList(gomock.Any(), doiResendWorkspaceID, gomock.Any()).Return(nil)
 		f.sends()

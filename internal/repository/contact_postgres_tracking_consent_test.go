@@ -155,10 +155,11 @@ func TestBulkUpsertContacts_TrackingConsentMerge(t *testing.T) {
 	repo := NewContactRepository(workspaceRepo)
 
 	mock.ExpectBegin()
+	expectBulkContactLock(mock)
 	mock.ExpectQuery(regexp.QuoteMeta(`tracking_opens_consent = CASE WHEN EXCLUDED.tracking_opens_consent IS NOT NULL THEN EXCLUDED.tracking_opens_consent ELSE contacts.tracking_opens_consent END`) +
 		`.*` + regexp.QuoteMeta(`tracking_consent_updated_at = CASE WHEN `+bulkTrackingConsentChanged+` THEN COALESCE(EXCLUDED.tracking_consent_updated_at, NOW()) ELSE contacts.tracking_consent_updated_at END`) +
 		`.*` + regexp.QuoteMeta(`tracking_consent_source = CASE WHEN `+bulkTrackingConsentChanged+` THEN EXCLUDED.tracking_consent_source ELSE contacts.tracking_consent_source END`)).
-		WillReturnRows(sqlmock.NewRows([]string{"email", "is_new"}).AddRow("a@example.com", false))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "email", "is_new"}).AddRow("0190a1b2-0000-7000-8000-000000000001", "a@example.com", false))
 	mock.ExpectCommit()
 
 	_, err := repo.BulkUpsertContacts(context.Background(), "ws", []*domain.Contact{{

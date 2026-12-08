@@ -62,6 +62,9 @@ func ContactListStatusTransitionAllowed(from, to ContactListStatus) bool {
 
 // ContactList represents the relationship between a contact and a list
 type ContactList struct {
+	// ContactID is the contact the row belongs to. Email is that contact's email, read
+	// through the contact: the row itself is keyed by the id.
+	ContactID string            `json:"contact_id,omitempty"`
 	Email     string            `json:"email"`
 	ListID    string            `json:"list_id"`
 	ListName  string            `json:"list_name"`

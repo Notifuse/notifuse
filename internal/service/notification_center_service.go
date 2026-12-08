@@ -158,7 +158,8 @@ func (s *NotificationCenterService) UpdateContactPreferences(ctx context.Context
 		contact.Timezone = &domain.NullableString{String: req.Timezone, IsNull: false}
 	}
 
-	_, err = s.contactRepo.UpsertContact(ctx, req.WorkspaceID, contact)
+	// The holder of a signed link is designated by its email alone.
+	_, err = s.contactRepo.UpsertContact(ctx, req.WorkspaceID, contact, domain.ContactUpsertEmailOnly())
 	if err != nil {
 		s.logger.Error(fmt.Sprintf("Failed to upsert contact preferences: %v", err))
 		return fmt.Errorf("failed to update contact preferences: %w", err)

@@ -31,7 +31,8 @@ func TestMarkEmailsAsBouncedUnchangedSince(t *testing.T) {
 		// row changed after it, or already complained or bounced, keeps its status.
 		mock.ExpectExec(`^UPDATE contact_lists AS cl SET status = 'bounced', updated_at = \$3 `+
 			`FROM unnest\(\$1::text\[\], \$2::timestamptz\[\]\) AS r\(email, since\) `+
-			`WHERE cl.email = r.email AND cl.updated_at <= r.since `+
+			`JOIN contacts c ON c\.email = r\.email `+
+			`WHERE cl\.contact_id = c\.id AND cl\.updated_at <= r\.since `+
 			`AND cl.status NOT IN \('complained', 'bounced'\)$`).
 			WithArgs(
 				pq.Array([]string{"a@example.com", "b@example.com"}),
@@ -93,7 +94,8 @@ func TestMarkEmailsAsBouncedAt(t *testing.T) {
 		// Paired in email order, in UTC; a complained or bounced row keeps its status.
 		mock.ExpectExec(`^UPDATE contact_lists AS cl SET status = 'bounced', updated_at = r.at `+
 			`FROM unnest\(\$1::text\[\], \$2::timestamptz\[\]\) AS r\(email, at\) `+
-			`WHERE cl.email = r.email AND cl.status NOT IN \('complained', 'bounced'\)$`).
+			`JOIN contacts c ON c\.email = r\.email `+
+			`WHERE cl\.contact_id = c\.id AND cl\.status NOT IN \('complained', 'bounced'\)$`).
 			WithArgs(
 				pq.Array([]string{"a@example.com", "b@example.com"}),
 				pq.Array([]string{atA.Format(time.RFC3339Nano), atB.UTC().Format(time.RFC3339Nano)}),

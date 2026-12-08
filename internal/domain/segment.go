@@ -69,6 +69,9 @@ func (s *Segment) RedactForContactsAccess() {
 
 // ContactSegment represents the relationship between a contact and a segment
 type ContactSegment struct {
+	// ContactID is the contact in the segment. Email is that contact's email, read
+	// through the contact.
+	ContactID  string    `json:"contact_id,omitempty"`
 	Email      string    `json:"email"`
 	SegmentID  string    `json:"segment_id"`
 	Version    int64     `json:"version"`

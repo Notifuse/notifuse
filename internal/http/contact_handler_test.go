@@ -1426,3 +1426,80 @@ func TestContactHandler_HandleDelete_ForgetOptOuts(t *testing.T) {
 		})
 	}
 }
+
+func TestContactHandler_HandleGetByID(t *testing.T) {
+	const contactID = "0190a1b2-0000-7000-8000-00000000000a"
+	testCases := []struct {
+		name           string
+		method         string
+		query          string
+		setupMock      func(*mocks.MockContactService)
+		expectedStatus int
+		expectedBody   string
+	}{
+		{
+			name:   "the contact is returned with its id",
+			method: http.MethodGet,
+			query:  "workspace_id=workspace123&id=" + contactID,
+			setupMock: func(m *mocks.MockContactService) {
+				m.EXPECT().GetContactByID(gomock.Any(), "workspace123", contactID).
+					Return(&domain.Contact{ID: contactID, Email: "test@example.com"}, nil)
+			},
+			expectedStatus: http.StatusOK,
+			expectedBody:   `"id":"` + contactID + `"`,
+		},
+		{
+			name:   "an id nobody has is not found",
+			method: http.MethodGet,
+			query:  "workspace_id=workspace123&id=" + contactID,
+			setupMock: func(m *mocks.MockContactService) {
+				m.EXPECT().GetContactByID(gomock.Any(), "workspace123", contactID).
+					Return(nil, fmt.Errorf("lookup: %w", domain.ErrContactNotFound))
+			},
+			expectedStatus: http.StatusNotFound,
+			expectedBody:   "Contact not found",
+		},
+		{
+			name:   "a caller without read access to contacts is refused",
+			method: http.MethodGet,
+			query:  "workspace_id=workspace123&id=" + contactID,
+			setupMock: func(m *mocks.MockContactService) {
+				m.EXPECT().GetContactByID(gomock.Any(), "workspace123", contactID).
+					Return(nil, domain.NewPermissionError(domain.PermissionResourceContacts, domain.PermissionTypeRead, "no"))
+			},
+			expectedStatus: http.StatusForbidden,
+		},
+		{
+			name:   "a read failure is an internal error",
+			method: http.MethodGet,
+			query:  "workspace_id=workspace123&id=" + contactID,
+			setupMock: func(m *mocks.MockContactService) {
+				m.EXPECT().GetContactByID(gomock.Any(), "workspace123", contactID).
+					Return(nil, errors.New("service error"))
+			},
+			expectedStatus: http.StatusInternalServerError,
+			expectedBody:   "Failed to get contact by id",
+		},
+		{name: "the id is required", method: http.MethodGet, query: "workspace_id=workspace123", expectedStatus: http.StatusBadRequest, expectedBody: "Missing contact id"},
+		{name: "the workspace is required", method: http.MethodGet, query: "id=" + contactID, expectedStatus: http.StatusBadRequest, expectedBody: "Missing workspace ID"},
+		{name: "only GET is allowed", method: http.MethodPost, query: "workspace_id=workspace123&id=" + contactID, expectedStatus: http.StatusMethodNotAllowed},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mockService, _, handler := setupContactHandlerTest(t)
+			if tc.setupMock != nil {
+				tc.setupMock(mockService)
+			}
+
+			req := httptest.NewRequest(tc.method, "/api/contacts.getByID?"+tc.query, nil)
+			rr := httptest.NewRecorder()
+			handler.handleGetByID(rr, req)
+
+			assert.Equal(t, tc.expectedStatus, rr.Code)
+			if tc.expectedBody != "" {
+				assert.Contains(t, rr.Body.String(), tc.expectedBody)
+			}
+		})
+	}
+}

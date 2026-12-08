@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -412,12 +413,13 @@ func TestContactService_UpsertContact(t *testing.T) {
 			DBCreatedAt: time.Now().UTC(),
 		}
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, userWorkspace, nil)
-		mockRepo.EXPECT().UpsertContact(ctx, workspaceID, contact).Return(true, nil)
-		mockRepo.EXPECT().GetContactByEmail(ctx, workspaceID, contact.Email).Return(stored, nil)
+		mockRepo.EXPECT().UpsertContact(ctx, workspaceID, contact).DoAndReturn(storesContactAs(storedID, ""))
+		mockRepo.EXPECT().GetContactByID(ctx, workspaceID, storedID).Return(stored, nil)
 
 		result := service.UpsertContact(ctx, workspaceID, contact)
 		assert.Equal(t, domain.UpsertContactOperationCreate, result.Action)
 		assert.Empty(t, result.Error)
+		assert.Equal(t, storedID, result.ContactID)
 		assert.Same(t, stored, result.Contact)
 	})
 
@@ -427,8 +429,8 @@ func TestContactService_UpsertContact(t *testing.T) {
 			FirstName: &domain.NullableString{String: "Kept from an earlier write"},
 		}
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, userWorkspace, nil)
-		mockRepo.EXPECT().UpsertContact(ctx, workspaceID, contact).Return(false, nil)
-		mockRepo.EXPECT().GetContactByEmail(ctx, workspaceID, contact.Email).Return(stored, nil)
+		mockRepo.EXPECT().UpsertContact(ctx, workspaceID, contact).DoAndReturn(updatesContactAs(storedID, ""))
+		mockRepo.EXPECT().GetContactByID(ctx, workspaceID, storedID).Return(stored, nil)
 
 		result := service.UpsertContact(ctx, workspaceID, contact)
 		assert.Equal(t, domain.UpsertContactOperationUpdate, result.Action)
@@ -436,11 +438,42 @@ func TestContactService_UpsertContact(t *testing.T) {
 		assert.Same(t, stored, result.Contact)
 	})
 
+	// The email of the request can designate another contact by the time the row is read
+	// back: the read goes by the id the write returned, and the operation reports the
+	// email the contact has after the write.
+	t.Run("a contact designated by its id is read back by that id, under its stored email", func(t *testing.T) {
+		byID := &domain.Contact{ID: storedID, FirstName: &domain.NullableString{String: "Ada"}}
+		stored := &domain.Contact{ID: storedID, Email: "stored@example.com"}
+		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, userWorkspace, nil)
+		mockRepo.EXPECT().UpsertContact(ctx, workspaceID, byID).DoAndReturn(updatesContactAs(storedID, "stored@example.com"))
+		mockRepo.EXPECT().GetContactByID(ctx, workspaceID, storedID).Return(stored, nil)
+
+		result := service.UpsertContact(ctx, workspaceID, byID)
+		assert.Equal(t, domain.UpsertContactOperationUpdate, result.Action)
+		assert.Equal(t, storedID, result.ContactID)
+		assert.Equal(t, "stored@example.com", result.Email)
+		assert.Same(t, stored, result.Contact)
+	})
+
+	t.Run("the options of the caller reach the repository", func(t *testing.T) {
+		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, userWorkspace, nil)
+		mockRepo.EXPECT().UpsertContact(ctx, workspaceID, contact, gomock.Any()).DoAndReturn(
+			func(_ context.Context, _ string, c *domain.Contact, opts ...domain.ContactUpsertOption) (bool, error) {
+				assert.True(t, domain.ApplyContactUpsertOptions(opts...).NoRename)
+				c.ID = storedID
+				return false, nil
+			})
+		mockRepo.EXPECT().GetContactByID(ctx, workspaceID, storedID).Return(&domain.Contact{ID: storedID}, nil)
+
+		result := service.UpsertContact(ctx, workspaceID, contact, domain.ContactUpsertNoRename())
+		assert.Equal(t, domain.UpsertContactOperationUpdate, result.Action)
+	})
+
 	t.Run("read-back failure leaves the successful write reported as a success", func(t *testing.T) {
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, userWorkspace, nil)
-		mockRepo.EXPECT().UpsertContact(ctx, workspaceID, contact).Return(true, nil)
-		mockRepo.EXPECT().GetContactByEmail(ctx, workspaceID, contact.Email).Return(nil, errors.New("read error"))
-		mockLogger.EXPECT().WithField("email", contact.Email).Return(mockLogger)
+		mockRepo.EXPECT().UpsertContact(ctx, workspaceID, contact).DoAndReturn(storesContactAs(storedID, ""))
+		mockRepo.EXPECT().GetContactByID(ctx, workspaceID, storedID).Return(nil, errors.New("read error"))
+		mockLogger.EXPECT().WithField("contact_id", storedID).Return(mockLogger)
 		mockLogger.EXPECT().Error("Failed to read back upserted contact: read error")
 
 		result := service.UpsertContact(ctx, workspaceID, contact)
@@ -472,19 +505,29 @@ func TestContactService_UpsertContact(t *testing.T) {
 		assert.Contains(t, result.Error, "repo error")
 	})
 
-	t.Run("external_id held by another contact travels typed on Err", func(t *testing.T) {
-		taken := &domain.ErrContactExternalIDTaken{ExternalID: "user-42"}
-		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, userWorkspace, nil)
-		mockRepo.EXPECT().UpsertContact(ctx, workspaceID, contact).Return(false, taken)
-		mockLogger.EXPECT().WithField("email", contact.Email).Return(mockLogger)
-		mockLogger.EXPECT().Error(gomock.Any())
+	// The errors a caller acts on travel typed on Err, so the handler can answer 404 or 409.
+	for name, refusal := range map[string]error{
+		"identifiers that designate two contacts": &domain.ErrContactIdentityConflict{Lookup: domain.ContactUpsertLookup{
+			Email: "test@example.com", ByEmail: storedID, ExternalID: "user-42", ByExternalID: "0190a1b2-0000-7000-8000-00000000000b",
+		}},
+		"a write that kept meeting concurrent ones": domain.ErrContactUpsertConflict,
+		"an id that designates nobody":              domain.ErrContactNotFound,
+		"nobody designated and no email":            domain.ErrContactEmailRequired,
+	} {
+		t.Run(name+" travels typed on Err", func(t *testing.T) {
+			mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, userWorkspace, nil)
+			mockRepo.EXPECT().UpsertContact(ctx, workspaceID, contact).Return(false, refusal)
+			mockLogger.EXPECT().WithField("email", contact.Email).Return(mockLogger)
+			mockLogger.EXPECT().Error(gomock.Any())
 
-		result := service.UpsertContact(ctx, workspaceID, contact)
-		assert.Equal(t, domain.UpsertContactOperationError, result.Action)
-		assert.Equal(t, taken.Error(), result.Error)
-		var got *domain.ErrContactExternalIDTaken
-		require.ErrorAs(t, result.Err, &got)
-	})
+			result := service.UpsertContact(ctx, workspaceID, contact)
+			assert.Equal(t, domain.UpsertContactOperationError, result.Action)
+			assert.Equal(t, refusal.Error(), result.Error)
+			require.ErrorIs(t, result.Err, refusal)
+			assert.Empty(t, result.ContactID)
+			assert.Nil(t, result.Contact)
+		})
+	}
 
 	t.Run("validation error", func(t *testing.T) {
 		invalidContact := &domain.Contact{
@@ -527,15 +570,16 @@ func TestContactService_UpsertContactWithPartialUpdates(t *testing.T) {
 
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, userWorkspace, nil)
 		mockRepo.EXPECT().UpsertContact(ctx, workspaceID, gomock.Any()).DoAndReturn(
-			func(ctx context.Context, workspaceID string, contact *domain.Contact) (bool, error) {
+			func(ctx context.Context, workspaceID string, contact *domain.Contact, _ ...domain.ContactUpsertOption) (bool, error) {
 				// Verify that contact has CreatedAt and UpdatedAt set
 				assert.NotZero(t, contact.CreatedAt.Unix())
 				assert.NotZero(t, contact.UpdatedAt.Unix())
 				assert.Equal(t, "minimal@example.com", contact.Email)
+				contact.ID = storedID
 				return true, nil
 			})
 
-		mockRepo.EXPECT().GetContactByEmail(ctx, workspaceID, "minimal@example.com").Return(&domain.Contact{Email: "minimal@example.com"}, nil)
+		mockRepo.EXPECT().GetContactByID(ctx, workspaceID, storedID).Return(&domain.Contact{Email: "minimal@example.com"}, nil)
 
 		result := service.UpsertContact(ctx, workspaceID, minimalContact)
 		assert.Equal(t, domain.UpsertContactOperationCreate, result.Action)
@@ -552,7 +596,7 @@ func TestContactService_UpsertContactWithPartialUpdates(t *testing.T) {
 
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, userWorkspace, nil)
 		mockRepo.EXPECT().UpsertContact(ctx, workspaceID, gomock.Any()).DoAndReturn(
-			func(ctx context.Context, workspaceID string, contact *domain.Contact) (bool, error) {
+			func(ctx context.Context, workspaceID string, contact *domain.Contact, _ ...domain.ContactUpsertOption) (bool, error) {
 				// Verify that only the specified fields are set
 				assert.NotZero(t, contact.CreatedAt.Unix())
 				assert.NotZero(t, contact.UpdatedAt.Unix())
@@ -565,10 +609,11 @@ func TestContactService_UpsertContactWithPartialUpdates(t *testing.T) {
 				assert.Nil(t, contact.ExternalID)
 				assert.Nil(t, contact.Phone)
 				assert.Nil(t, contact.CustomJSON1)
+				contact.ID = storedID
 				return false, nil
 			})
 
-		mockRepo.EXPECT().GetContactByEmail(ctx, workspaceID, "partial@example.com").Return(&domain.Contact{Email: "partial@example.com"}, nil)
+		mockRepo.EXPECT().GetContactByID(ctx, workspaceID, storedID).Return(&domain.Contact{Email: "partial@example.com"}, nil)
 
 		result := service.UpsertContact(ctx, workspaceID, partialContact)
 		assert.Equal(t, domain.UpsertContactOperationUpdate, result.Action)
@@ -588,7 +633,7 @@ func TestContactService_UpsertContactWithPartialUpdates(t *testing.T) {
 
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, userWorkspace, nil)
 		mockRepo.EXPECT().UpsertContact(ctx, workspaceID, gomock.Any()).DoAndReturn(
-			func(ctx context.Context, workspaceID string, contact *domain.Contact) (bool, error) {
+			func(ctx context.Context, workspaceID string, contact *domain.Contact, _ ...domain.ContactUpsertOption) (bool, error) {
 				// Verify that JSON field is properly set
 				assert.NotZero(t, contact.CreatedAt.Unix())
 				assert.NotZero(t, contact.UpdatedAt.Unix())
@@ -599,10 +644,11 @@ func TestContactService_UpsertContactWithPartialUpdates(t *testing.T) {
 				// Other fields should be nil
 				assert.Nil(t, contact.FirstName)
 				assert.Nil(t, contact.LastName)
+				contact.ID = storedID
 				return true, nil
 			})
 
-		mockRepo.EXPECT().GetContactByEmail(ctx, workspaceID, "json@example.com").Return(&domain.Contact{Email: "json@example.com"}, nil)
+		mockRepo.EXPECT().GetContactByID(ctx, workspaceID, storedID).Return(&domain.Contact{Email: "json@example.com"}, nil)
 
 		result := service.UpsertContact(ctx, workspaceID, jsonContact)
 		assert.Equal(t, domain.UpsertContactOperationCreate, result.Action)
@@ -619,7 +665,7 @@ func TestContactService_UpsertContactWithPartialUpdates(t *testing.T) {
 
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, userWorkspace, nil)
 		mockRepo.EXPECT().UpsertContact(ctx, workspaceID, gomock.Any()).DoAndReturn(
-			func(ctx context.Context, workspaceID string, contact *domain.Contact) (bool, error) {
+			func(ctx context.Context, workspaceID string, contact *domain.Contact, _ ...domain.ContactUpsertOption) (bool, error) {
 				// Verify that null fields are properly set
 				assert.NotZero(t, contact.CreatedAt.Unix())
 				assert.NotZero(t, contact.UpdatedAt.Unix())
@@ -631,10 +677,11 @@ func TestContactService_UpsertContactWithPartialUpdates(t *testing.T) {
 				assert.Nil(t, contact.CustomJSON1.Data)
 				// Other fields should be nil
 				assert.Nil(t, contact.LastName)
+				contact.ID = storedID
 				return false, nil
 			})
 
-		mockRepo.EXPECT().GetContactByEmail(ctx, workspaceID, "null@example.com").Return(&domain.Contact{Email: "null@example.com"}, nil)
+		mockRepo.EXPECT().GetContactByID(ctx, workspaceID, storedID).Return(&domain.Contact{Email: "null@example.com"}, nil)
 
 		result := service.UpsertContact(ctx, workspaceID, contactWithNulls)
 		assert.Equal(t, domain.UpsertContactOperationUpdate, result.Action)
@@ -1743,4 +1790,109 @@ func TestContactService_EraseHistoryOfDeletedContact(t *testing.T) {
 		erasure.EXPECT().DeleteWebhookDeliveriesForEmail(ctx, workspaceID, email).Return(int64(0), nil),
 	)
 	require.NoError(t, service.EraseHistoryOfDeletedContact(ctx, workspaceID, email))
+}
+
+// storedID is the id the mocked repository gives the contact it writes.
+const storedID = "0190a1b2-0000-7000-8000-00000000000a"
+
+// storesContactAs mocks a repository upsert that created the contact: like the real one, it
+// leaves on the contact the id, and the email when one is given, of the stored row.
+func storesContactAs(id, email string) func(context.Context, string, *domain.Contact, ...domain.ContactUpsertOption) (bool, error) {
+	return func(_ context.Context, _ string, c *domain.Contact, _ ...domain.ContactUpsertOption) (bool, error) {
+		c.ID = id
+		if email != "" {
+			c.Email = email
+		}
+		return true, nil
+	}
+}
+
+// updatesContactAs is storesContactAs for an upsert that found the contact.
+func updatesContactAs(id, email string) func(context.Context, string, *domain.Contact, ...domain.ContactUpsertOption) (bool, error) {
+	return func(ctx context.Context, ws string, c *domain.Contact, opts ...domain.ContactUpsertOption) (bool, error) {
+		_, err := storesContactAs(id, email)(ctx, ws, c, opts...)
+		return false, err
+	}
+}
+
+func TestContactService_GetContactByID(t *testing.T) {
+	const workspaceID = "workspace123"
+	reader := &domain.UserWorkspace{
+		UserID: "user123", WorkspaceID: workspaceID, Role: "member",
+		Permissions: domain.UserPermissions{domain.PermissionResourceContacts: {Read: true}},
+	}
+	stored := &domain.Contact{ID: storedID, Email: "stored@example.com"}
+
+	t.Run("a member who reads contacts gets the contact, by its id in lower case", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
+		ctx := context.Background()
+		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, reader, nil)
+		mockRepo.EXPECT().GetContactByID(ctx, workspaceID, storedID).Return(stored, nil)
+
+		got, err := service.GetContactByID(ctx, workspaceID, "  "+strings.ToUpper(storedID)+" ")
+		require.NoError(t, err)
+		assert.Same(t, stored, got)
+	})
+
+	t.Run("a caller that is not authenticated reads nothing", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		service, _, _, mockAuthService, _, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
+		ctx := context.Background()
+		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, nil, nil, errors.New("auth error"))
+
+		got, err := service.GetContactByID(ctx, workspaceID, storedID)
+		require.ErrorContains(t, err, "failed to authenticate user")
+		assert.Nil(t, got)
+	})
+
+	t.Run("a member who cannot read contacts is refused", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		service, _, _, mockAuthService, _, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
+		ctx := context.Background()
+		blind := &domain.UserWorkspace{UserID: "user123", WorkspaceID: workspaceID, Role: "member", Permissions: domain.UserPermissions{}}
+		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, blind, nil)
+
+		got, err := service.GetContactByID(ctx, workspaceID, storedID)
+		var permission *domain.PermissionError
+		require.ErrorAs(t, err, &permission)
+		assert.Nil(t, got)
+	})
+
+	t.Run("a system call reads without a user", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		service, mockRepo, _, _, _, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
+		ctx := context.WithValue(context.Background(), domain.SystemCallKey, true)
+		mockRepo.EXPECT().GetContactByID(ctx, workspaceID, storedID).Return(stored, nil)
+
+		got, err := service.GetContactByID(ctx, workspaceID, storedID)
+		require.NoError(t, err)
+		assert.Same(t, stored, got)
+	})
+
+	t.Run("an id nobody has is not found, and is not logged as a failure", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
+		ctx := context.Background()
+		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, reader, nil)
+		mockRepo.EXPECT().GetContactByID(ctx, workspaceID, storedID).Return(nil, domain.ErrContactNotFound)
+
+		got, err := service.GetContactByID(ctx, workspaceID, storedID)
+		require.ErrorIs(t, err, domain.ErrContactNotFound)
+		assert.Nil(t, got)
+	})
+
+	t.Run("a read failure is logged and returned", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _, mockLogger := createContactServiceWithMocks(ctrl)
+		ctx := context.Background()
+		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, reader, nil)
+		mockRepo.EXPECT().GetContactByID(ctx, workspaceID, storedID).Return(nil, errors.New("connection reset"))
+		mockLogger.EXPECT().WithField("contact_id", storedID).Return(mockLogger)
+		mockLogger.EXPECT().Error(gomock.Any())
+
+		got, err := service.GetContactByID(ctx, workspaceID, storedID)
+		require.ErrorContains(t, err, "failed to get contact by id: connection reset")
+		assert.Nil(t, got)
+	})
 }

@@ -349,6 +349,7 @@ var AuditExcludedRoutes = map[string]struct{}{
 	"contacts.count":                   {},
 	"contacts.getByEmail":              {},
 	"contacts.getByExternalID":         {},
+	"contacts.getByID":                 {},
 	"customEvents.get":                 {},
 	"dataRetention.exportRuns":         {}, // counts only, never an address
 	"dataRetention.get":                {},

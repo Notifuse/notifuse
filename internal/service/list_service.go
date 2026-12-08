@@ -632,8 +632,15 @@ func (s *ListService) SubscribeToListsWithResults(ctx context.Context, payload *
 	}
 
 	if canUpsert && !refused {
-		// upsert the contact
-		if _, err := s.contactRepo.UpsertContact(ctx, workspace.ID, &payload.Contact); err != nil {
+		// upsert the contact. Only an API token that may write contacts designates one
+		// by its id or external_id, and so can change its email: the form, a signed
+		// link and a token without that right designate it by its email alone.
+		var upsertOptions []domain.ContactUpsertOption
+		if !hasBearerToken || userWorkspace == nil ||
+			!userWorkspace.HasPermission(domain.PermissionResourceContacts, domain.PermissionTypeWrite) {
+			upsertOptions = append(upsertOptions, domain.ContactUpsertEmailOnly())
+		}
+		if _, err := s.contactRepo.UpsertContact(ctx, workspace.ID, &payload.Contact, upsertOptions...); err != nil {
 			s.logger.WithField("email", payload.Contact.Email).Error(fmt.Sprintf("Failed to upsert contact: %v", err))
 			return nil, fmt.Errorf("failed to upsert contact: %w", err)
 		}

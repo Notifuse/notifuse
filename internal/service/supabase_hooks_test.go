@@ -403,8 +403,8 @@ func TestProcessUserCreatedHook_NeverBlocksSignup(t *testing.T) {
 		f.expectWorkspace(ws)
 		id, ts, sig := signSupabasePayload(t, supabaseTestSecret, payload)
 		f.expectStoredEvent()
-		f.contactService.EXPECT().UpsertContact(gomock.Any(), "ws-1", gomock.Any()).
-			DoAndReturn(func(_ context.Context, _ string, contact *domain.Contact) domain.UpsertContactOperation {
+		f.contactService.EXPECT().UpsertContact(gomock.Any(), "ws-1", gomock.Any(), noRenameUpsert).
+			DoAndReturn(func(_ context.Context, _ string, contact *domain.Contact, _ ...domain.ContactUpsertOption) domain.UpsertContactOperation {
 				assert.Equal(t, "person@example.com", contact.Email)
 				return domain.UpsertContactOperation{Action: domain.UpsertContactOperationCreate}
 			}).Times(1)
@@ -416,7 +416,7 @@ func TestProcessUserCreatedHook_NeverBlocksSignup(t *testing.T) {
 		f.expectWorkspace(supabaseWorkspace(supabaseTestSecret))
 		id, ts, sig := signSupabasePayload(t, supabaseTestSecret, payload)
 		f.expectStoredEvent()
-		f.contactService.EXPECT().UpsertContact(gomock.Any(), "ws-1", gomock.Any()).
+		f.contactService.EXPECT().UpsertContact(gomock.Any(), "ws-1", gomock.Any(), noRenameUpsert).
 			Return(domain.UpsertContactOperation{
 				Action: domain.UpsertContactOperationError, Error: "insert failed",
 			}).Times(1)
@@ -430,7 +430,7 @@ func TestProcessUserCreatedHook_NeverBlocksSignup(t *testing.T) {
 		f.expectWorkspace(ws)
 		id, ts, sig := signSupabasePayload(t, supabaseTestSecret, payload)
 		f.expectStoredEvent()
-		f.contactService.EXPECT().UpsertContact(gomock.Any(), "ws-1", gomock.Any()).
+		f.contactService.EXPECT().UpsertContact(gomock.Any(), "ws-1", gomock.Any(), noRenameUpsert).
 			Return(domain.UpsertContactOperation{Action: domain.UpsertContactOperationCreate}).Times(1)
 		f.listRepo.EXPECT().GetListByID(gomock.Any(), "ws-1", "list-ok").
 			Return(&domain.List{ID: "list-ok", Name: "Newsletter"}, nil).Times(1)

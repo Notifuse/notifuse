@@ -204,9 +204,12 @@ func TestGapCreateTxExecAndNodeExecUnmarshal(t *testing.T) {
 
 // --- contact_postgres.go gaps ---
 
+// gapContactID is the id of the contact gapContactRow returns.
+const gapContactID = "0190a1b2-0000-7000-8000-000000000001"
+
 func gapContactRow(email string, now time.Time) *sqlmock.Rows {
-	cols := []string{"email", "external_id", "timezone", "language", "first_name", "last_name", "full_name", "phone", "address_line_1", "address_line_2", "country", "postcode", "state", "job_title", "custom_string_1", "custom_string_2", "custom_string_3", "custom_string_4", "custom_string_5", "custom_number_1", "custom_number_2", "custom_number_3", "custom_number_4", "custom_number_5", "custom_datetime_1", "custom_datetime_2", "custom_datetime_3", "custom_datetime_4", "custom_datetime_5", "custom_json_1", "custom_json_2", "custom_json_3", "custom_json_4", "custom_json_5", "created_at", "updated_at", "db_created_at", "db_updated_at", "tracking_opens_consent", "tracking_clicks_consent", "tracking_consent_updated_at", "tracking_consent_source"}
-	return sqlmock.NewRows(cols).AddRow(email, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, now, now, now, now, nil, nil, nil, nil)
+	cols := []string{"id", "email", "external_id", "timezone", "language", "first_name", "last_name", "full_name", "phone", "address_line_1", "address_line_2", "country", "postcode", "state", "job_title", "custom_string_1", "custom_string_2", "custom_string_3", "custom_string_4", "custom_string_5", "custom_number_1", "custom_number_2", "custom_number_3", "custom_number_4", "custom_number_5", "custom_datetime_1", "custom_datetime_2", "custom_datetime_3", "custom_datetime_4", "custom_datetime_5", "custom_json_1", "custom_json_2", "custom_json_3", "custom_json_4", "custom_json_5", "created_at", "updated_at", "db_created_at", "db_updated_at", "tracking_opens_consent", "tracking_clicks_consent", "tracking_consent_updated_at", "tracking_consent_source"}
+	return sqlmock.NewRows(cols).AddRow(gapContactID, email, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, now, now, now, now, nil, nil, nil, nil)
 }
 
 func TestGapCreateContactIfAbsentErrors(t *testing.T) {
@@ -285,7 +288,7 @@ func TestGapFetchContactSegmentAndNotFound(t *testing.T) {
 	}
 	primeContactAndLists := func(mock sqlmock.Sqlmock, email string) {
 		mock.ExpectQuery(`SELECT ` + contactColumnsPattern + ` FROM contacts c`).WithArgs(email).WillReturnRows(gapContactRow(email, now))
-		mock.ExpectQuery(`FROM contact_lists`).WithArgs(email).
+		mock.ExpectQuery(`FROM contact_lists`).WithArgs(gapContactID).
 			WillReturnRows(sqlmock.NewRows([]string{"list_id", "status", "created_at", "updated_at", "deleted_at", "list_name"}))
 	}
 	t.Run("segments query failure runs after lists and is wrapped", func(t *testing.T) {
@@ -293,7 +296,7 @@ func TestGapFetchContactSegmentAndNotFound(t *testing.T) {
 		defer cleanup()
 		primeContactAndLists(mock, "a@example.com")
 		sentinel := errors.New("segments down")
-		mock.ExpectQuery(`FROM contact_segments`).WithArgs("a@example.com").WillReturnError(sentinel)
+		mock.ExpectQuery(`FROM contact_segments`).WithArgs(gapContactID).WillReturnError(sentinel)
 		_, err := repo.GetContactByEmail(context.Background(), "ws-1", "a@example.com")
 		require.ErrorContains(t, err, "failed to fetch contact segments:")
 		assert.ErrorIs(t, err, sentinel)
@@ -303,7 +306,7 @@ func TestGapFetchContactSegmentAndNotFound(t *testing.T) {
 		repo, mock, cleanup := newRepo(t)
 		defer cleanup()
 		primeContactAndLists(mock, "a@example.com")
-		mock.ExpectQuery(`FROM contact_segments`).WithArgs("a@example.com").
+		mock.ExpectQuery(`FROM contact_segments`).WithArgs(gapContactID).
 			WillReturnRows(sqlmock.NewRows([]string{"segment_id"}).AddRow("only-one"))
 		_, err := repo.GetContactByEmail(context.Background(), "ws-1", "a@example.com")
 		require.ErrorContains(t, err, "failed to scan contact segment:")
@@ -311,7 +314,7 @@ func TestGapFetchContactSegmentAndNotFound(t *testing.T) {
 	t.Run("missing contact maps to ErrContactNotFound and fetches nothing else", func(t *testing.T) {
 		repo, mock, cleanup := newRepo(t)
 		defer cleanup()
-		cols := []string{"email", "external_id", "timezone", "language", "first_name", "last_name", "full_name", "phone", "address_line_1", "address_line_2", "country", "postcode", "state", "job_title", "custom_string_1", "custom_string_2", "custom_string_3", "custom_string_4", "custom_string_5", "custom_number_1", "custom_number_2", "custom_number_3", "custom_number_4", "custom_number_5", "custom_datetime_1", "custom_datetime_2", "custom_datetime_3", "custom_datetime_4", "custom_datetime_5", "custom_json_1", "custom_json_2", "custom_json_3", "custom_json_4", "custom_json_5", "created_at", "updated_at", "db_created_at", "db_updated_at", "tracking_opens_consent", "tracking_clicks_consent", "tracking_consent_updated_at", "tracking_consent_source"}
+		cols := []string{"id", "email", "external_id", "timezone", "language", "first_name", "last_name", "full_name", "phone", "address_line_1", "address_line_2", "country", "postcode", "state", "job_title", "custom_string_1", "custom_string_2", "custom_string_3", "custom_string_4", "custom_string_5", "custom_number_1", "custom_number_2", "custom_number_3", "custom_number_4", "custom_number_5", "custom_datetime_1", "custom_datetime_2", "custom_datetime_3", "custom_datetime_4", "custom_datetime_5", "custom_json_1", "custom_json_2", "custom_json_3", "custom_json_4", "custom_json_5", "created_at", "updated_at", "db_created_at", "db_updated_at", "tracking_opens_consent", "tracking_clicks_consent", "tracking_consent_updated_at", "tracking_consent_source"}
 		mock.ExpectQuery(`FROM contacts c`).WithArgs("ghost@example.com").WillReturnRows(sqlmock.NewRows(cols))
 		_, err := repo.GetContactByEmail(context.Background(), "ws-1", "ghost@example.com")
 		require.ErrorIs(t, err, domain.ErrContactNotFound)

@@ -28,8 +28,14 @@ var (
 
 // Contact represents a contact in the system
 type Contact struct {
-	// Required fields
-	Email string `json:"email" valid:"required,email"`
+	// ID identifies the contact for as long as it exists: the database assigns it when the
+	// contact is created and it never changes, while the email can. In an upsert it
+	// designates the contact to update.
+	ID string `json:"id,omitempty" valid:"optional"`
+
+	// Email is unique among contacts and required to create one. An upsert that designates
+	// its contact by id or external_id can leave it out, or give a new one.
+	Email string `json:"email" valid:"optional,email"`
 
 	// Optional fields
 	ExternalID   *NullableString `json:"external_id,omitempty" valid:"optional"`
@@ -96,14 +102,18 @@ type Contact struct {
 
 // Validate ensures that the contact has all required fields
 func (c *Contact) Validate() error {
-	// Email is required
-	if c.Email == "" {
-		return fmt.Errorf("email is required")
+	c.ID = strings.ToLower(strings.TrimSpace(c.ID))
+	if c.ID != "" && !IsContactID(c.ID) {
+		return fmt.Errorf("id must be a UUID")
 	}
 	// Normalize email to lowercase
 	c.Email = NormalizeEmail(c.Email)
-	// Email must be valid
-	if !govalidator.IsEmail(c.Email) {
+	if c.Email == "" {
+		// An email is what creates a contact; an id or an external_id can only designate one.
+		if c.ID == "" && !c.HasExternalID() {
+			return fmt.Errorf("email is required")
+		}
+	} else if !govalidator.IsEmail(c.Email) {
 		return fmt.Errorf("invalid email format")
 	}
 	c.TrackingOpensConsent = canonicalTrackingConsent(c.TrackingOpensConsent)
@@ -119,6 +129,18 @@ func (c *Contact) Validate() error {
 	}
 
 	return nil
+}
+
+// HasExternalID tells whether the contact carries an external_id that can designate it: an
+// empty one is no key.
+func (c *Contact) HasExternalID() bool {
+	return c.ExternalID != nil && !c.ExternalID.IsNull && c.ExternalID.String != ""
+}
+
+// IsContactID tells whether s has the form of a contact id, a UUID in its canonical
+// 36-character form.
+func IsContactID(s string) bool {
+	return len(s) == 36 && govalidator.IsUUID(s)
 }
 
 // canonicalTrackingConsent trims a consent value and reads an empty one as
@@ -203,6 +225,7 @@ func ComputeEmailHMAC(email string, secretKey string) string {
 
 // For database scanning
 type dbContact struct {
+	ID         string
 	Email      string
 	ExternalID sql.NullString
 	Timezone   sql.NullString
@@ -262,6 +285,7 @@ func ScanContact(scanner interface {
 
 	// Try to scan with contact list fields first
 	err := scanner.Scan(
+		&dbc.ID,
 		&dbc.Email,
 		&dbc.ExternalID,
 		&dbc.Timezone,
@@ -312,6 +336,7 @@ func ScanContact(scanner interface {
 
 	// Convert to domain model
 	c := &Contact{
+		ID:          dbc.ID,
 		Email:       dbc.Email,
 		CreatedAt:   dbc.CreatedAt,
 		UpdatedAt:   dbc.UpdatedAt,
@@ -753,6 +778,10 @@ const (
 )
 
 type UpsertContactOperation struct {
+	// ContactID is the id of the contact created or updated; empty on an error.
+	ContactID string `json:"contact_id,omitempty"`
+	// Email is the email of the contact after the write. On an error it is the email the
+	// request gave, which is empty when the request designated its contact otherwise.
 	Email  string `json:"email"`
 	Action string `json:"action"` // create or update or error
 	Error  string `json:"error,omitempty"`
@@ -779,6 +808,9 @@ type UpsertContactOperation struct {
 
 // ContactService provides operations for managing contacts
 type ContactService interface {
+	// GetContactByID retrieves a contact by its id
+	GetContactByID(ctx context.Context, workspaceID string, id string) (*Contact, error)
+
 	// GetContactByEmail retrieves a contact by email
 	GetContactByEmail(ctx context.Context, workspaceID string, email string) (*Contact, error)
 
@@ -794,8 +826,9 @@ type ContactService interface {
 	// BatchImportContacts imports a batch of contacts (create or update)
 	BatchImportContacts(ctx context.Context, workspaceID string, contacts []*Contact, listIDs []string) *BatchImportContactsResponse
 
-	// UpsertContact creates a new contact or updates an existing one
-	UpsertContact(ctx context.Context, workspaceID string, contact *Contact) UpsertContactOperation
+	// UpsertContact creates a new contact or updates the one its identifiers designate
+	// (ResolveContactUpsert). The options narrow what the caller may designate and change.
+	UpsertContact(ctx context.Context, workspaceID string, contact *Contact, opts ...ContactUpsertOption) UpsertContactOperation
 
 	// CountContacts returns the total number of contacts in a workspace
 	CountContacts(ctx context.Context, workspaceID string) (int, error)
@@ -804,11 +837,16 @@ type ContactService interface {
 // ContactRepository is the interface for contact operations
 // BulkUpsertResult represents the result of a single contact upsert operation in a bulk operation
 type BulkUpsertResult struct {
+	ID    string
 	Email string
 	IsNew bool // true if inserted, false if updated
 }
 
 type ContactRepository interface {
+	// GetContactByID retrieves a contact by its id. An id that is not a UUID designates
+	// nobody: ErrContactNotFound.
+	GetContactByID(ctx context.Context, workspaceID, id string) (*Contact, error)
+
 	// GetContactByEmail retrieves a contact by email
 	GetContactByEmail(ctx context.Context, workspaceID, email string) (*Contact, error)
 
@@ -821,8 +859,17 @@ type ContactRepository interface {
 	// DeleteContact deletes a contact
 	DeleteContact(ctx context.Context, workspaceID string, email string) error
 
-	// UpsertContact creates or updates a contact
-	UpsertContact(ctx context.Context, workspaceID string, contact *Contact) (bool, error)
+	// UpsertContact creates the contact, or updates the one its id, email and external_id
+	// designate, and reports whether it created one. On success contact carries the id and
+	// the email of the stored row, which is how a caller reads it back: the email of the
+	// request can designate someone else a moment later.
+	//
+	// An id that designates nobody is ErrContactNotFound; identifiers that designate
+	// several contacts, or a change of email the options refuse, are an
+	// *ErrContactIdentityConflict; a write that keeps meeting concurrent ones is an
+	// *ErrContactIdentityConflict without detail, or ErrContactUpsertConflict for a caller
+	// that cannot change an email.
+	UpsertContact(ctx context.Context, workspaceID string, contact *Contact, opts ...ContactUpsertOption) (bool, error)
 
 	// CreateContactIfAbsent inserts the contact and reports whether it landed,
 	// leaving an existing row untouched. For callers that may only ever ADD a
@@ -830,12 +877,16 @@ type ContactRepository interface {
 	// rewrite a stored profile by naming its address.
 	CreateContactIfAbsent(ctx context.Context, workspaceID string, contact *Contact) (bool, error)
 
-	// BulkUpsertContacts creates or updates multiple contacts in a single operation
+	// BulkUpsertContacts creates or updates multiple contacts in a single operation. Its
+	// contacts are designated by their email alone: none may carry an id, and an
+	// external_id another contact holds fails the whole operation with
+	// ErrContactUpsertConflict, for the caller to apply the contacts one by one.
 	BulkUpsertContacts(ctx context.Context, workspaceID string, contacts []*Contact) ([]BulkUpsertResult, error)
 
-	// GetContactsForBroadcast retrieves contacts based on broadcast audience settings
-	// Uses cursor-based pagination: afterEmail is the last email from the previous batch (empty for first batch)
-	GetContactsForBroadcast(ctx context.Context, workspaceID string, audience AudienceSettings, limit int, afterEmail string) ([]*ContactWithList, error)
+	// GetContactsForBroadcast retrieves contacts based on broadcast audience settings, in the
+	// order of their ids. afterID is the id of the last contact of the previous batch (empty
+	// for the first batch): a contact whose email changes during the send is served once.
+	GetContactsForBroadcast(ctx context.Context, workspaceID string, audience AudienceSettings, limit int, afterID string) ([]*ContactWithList, error)
 
 	// CountContactsForBroadcast counts contacts based on broadcast audience settings
 	CountContactsForBroadcast(ctx context.Context, workspaceID string, audience AudienceSettings) (int, error)
@@ -852,7 +903,8 @@ type ContactRepository interface {
 	GetBatchForSegmentAfter(ctx context.Context, workspaceID string, afterEmail string, limit int) ([]string, error)
 
 	// MarkEmailsAsBounced flips contact_lists.status to 'bounced' on every row
-	// each given email has, except where the row is already 'bounced' or
+	// of the contact that holds each given email when it runs, except where the
+	// row is already 'bounced' or
 	// 'complained'. The row of a contact removed from a list takes the bounce
 	// too and stays removed. The track_contact_list_changes trigger emits
 	// list.bounced for a row still on the list; a removed row's bounce records
@@ -890,19 +942,23 @@ func FromJSON(data interface{}) (*Contact, error) {
 		return nil, fmt.Errorf("unsupported data type: %T", data)
 	}
 
-	// Extract required fields and normalize email for consistent storage and lookups
+	// The identifiers: an id, an email, an external_id, at least one. The email is
+	// normalized for consistent storage and lookups.
+	id := strings.ToLower(strings.TrimSpace(jsonResult.Get("id").String()))
+	if id != "" && !IsContactID(id) {
+		return nil, fmt.Errorf("id must be a UUID")
+	}
 	email := NormalizeEmail(jsonResult.Get("email").String())
 	if email == "" {
-		return nil, fmt.Errorf("email is required")
-	}
-
-	// Validate email format
-	if !govalidator.IsEmail(email) {
+		if id == "" && strings.TrimSpace(jsonResult.Get("external_id").String()) == "" {
+			return nil, fmt.Errorf("email is required")
+		}
+	} else if !govalidator.IsEmail(email) {
 		return nil, fmt.Errorf("invalid email format")
 	}
 
-	// Create the contact with required fields
 	contact := &Contact{
+		ID:    id,
 		Email: email,
 	}
 
@@ -1080,16 +1136,6 @@ func FromJSON(data interface{}) (*Contact, error) {
 // This is important for CSV imports where NBSP characters can prevent email delivery.
 func trimUnicodeSpace(s string) string {
 	return strings.TrimFunc(s, unicode.IsSpace)
-}
-
-// ErrContactExternalIDTaken is returned by a write that would give a contact an external_id
-// another contact already holds. external_id is unique among contacts since 46.0.
-type ErrContactExternalIDTaken struct {
-	ExternalID string
-}
-
-func (e *ErrContactExternalIDTaken) Error() string {
-	return fmt.Sprintf("external_id %q already belongs to another contact", e.ExternalID)
 }
 
 // NormalizeEmail normalizes an email address by trimming whitespace and converting to lowercase.

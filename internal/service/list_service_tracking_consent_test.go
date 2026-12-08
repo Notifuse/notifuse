@@ -77,7 +77,7 @@ func TestListService_SubscribeToLists_TrackingConsentSource(t *testing.T) {
 			}
 
 			var upserted *domain.Contact
-			m.contactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).DoAndReturn(func(_ context.Context, _ string, c *domain.Contact) (bool, error) {
+			m.contactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _ string, c *domain.Contact, _ ...domain.ContactUpsertOption) (bool, error) {
 				copied := *c
 				upserted = &copied
 				return true, nil
@@ -156,7 +156,7 @@ func TestListService_SubscribeToLists_DoubleOptInFollowsTrackingConsent(t *testi
 				m.contactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, email).Return(nil, nil),
 				m.contactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, email).Return(&domain.Contact{Email: email, TrackingClicksConsent: tc.consent}, nil),
 			)
-			m.contactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
+			m.contactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(true, nil)
 			m.repo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{{
 				ID: "list1", Name: "News", IsPublic: true, IsDoubleOptin: true,
 				DoubleOptInTemplate: &domain.TemplateReference{ID: "doi", Version: 1},

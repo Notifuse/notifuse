@@ -108,6 +108,21 @@ func (mr *MockContactServiceMockRecorder) GetContactByExternalID(arg0, arg1, arg
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetContactByExternalID", reflect.TypeOf((*MockContactService)(nil).GetContactByExternalID), arg0, arg1, arg2)
 }
 
+// GetContactByID mocks base method.
+func (m *MockContactService) GetContactByID(arg0 context.Context, arg1, arg2 string) (*domain.Contact, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetContactByID", arg0, arg1, arg2)
+	ret0, _ := ret[0].(*domain.Contact)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetContactByID indicates an expected call of GetContactByID.
+func (mr *MockContactServiceMockRecorder) GetContactByID(arg0, arg1, arg2 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetContactByID", reflect.TypeOf((*MockContactService)(nil).GetContactByID), arg0, arg1, arg2)
+}
+
 // GetContacts mocks base method.
 func (m *MockContactService) GetContacts(arg0 context.Context, arg1 *domain.GetContactsRequest) (*domain.GetContactsResponse, error) {
 	m.ctrl.T.Helper()
@@ -124,15 +139,20 @@ func (mr *MockContactServiceMockRecorder) GetContacts(arg0, arg1 interface{}) *g
 }
 
 // UpsertContact mocks base method.
-func (m *MockContactService) UpsertContact(arg0 context.Context, arg1 string, arg2 *domain.Contact) domain.UpsertContactOperation {
+func (m *MockContactService) UpsertContact(arg0 context.Context, arg1 string, arg2 *domain.Contact, arg3 ...domain.ContactUpsertOption) domain.UpsertContactOperation {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UpsertContact", arg0, arg1, arg2)
+	varargs := []interface{}{arg0, arg1, arg2}
+	for _, a := range arg3 {
+		varargs = append(varargs, a)
+	}
+	ret := m.ctrl.Call(m, "UpsertContact", varargs...)
 	ret0, _ := ret[0].(domain.UpsertContactOperation)
 	return ret0
 }
 
 // UpsertContact indicates an expected call of UpsertContact.
-func (mr *MockContactServiceMockRecorder) UpsertContact(arg0, arg1, arg2 interface{}) *gomock.Call {
+func (mr *MockContactServiceMockRecorder) UpsertContact(arg0, arg1, arg2 interface{}, arg3 ...interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpsertContact", reflect.TypeOf((*MockContactService)(nil).UpsertContact), arg0, arg1, arg2)
+	varargs := append([]interface{}{arg0, arg1, arg2}, arg3...)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpsertContact", reflect.TypeOf((*MockContactService)(nil).UpsertContact), varargs...)
 }

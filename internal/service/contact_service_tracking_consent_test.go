@@ -48,11 +48,12 @@ func TestContactService_UpsertContact_TrackingConsentSource(t *testing.T) {
 
 			contact := &domain.Contact{Email: "a@example.com", TrackingOpensConsent: tc.consent, TrackingConsentSource: tc.source}
 			var written *domain.Contact
-			mockRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).DoAndReturn(func(_ context.Context, _ string, c *domain.Contact) (bool, error) {
+			mockRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).DoAndReturn(func(_ context.Context, _ string, c *domain.Contact, _ ...domain.ContactUpsertOption) (bool, error) {
 				written = c
+				c.ID = storedID
 				return true, nil
 			})
-			mockRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, contact.Email).Return(contact, nil)
+			mockRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, storedID).Return(contact, nil)
 
 			result := service.UpsertContact(ctx, workspaceID, contact)
 			require.Empty(t, result.Error)

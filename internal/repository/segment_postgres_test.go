@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"github.com/google/uuid"
 	"regexp"
 	"strings"
 	"testing"
@@ -1129,12 +1130,14 @@ func segmentContactDetailRow(rows *sqlmock.Rows, email string, ts time.Time, mat
 	return rows.AddRow(values...)
 }
 
-// contactRowValues returns one contact row in contactColumns order: the email,
+// contactRowValues returns one contact row in contactColumns order: an id, the email,
 // the four timestamps set to ts, and every nullable field NULL.
 func contactRowValues(email string, ts time.Time) []driver.Value {
 	values := make([]driver.Value, 0, len(contactColumns)+1)
 	for _, column := range contactColumns {
 		switch column {
+		case "id":
+			values = append(values, uuid.NewSHA1(uuid.Nil, []byte(email)).String())
 		case "email":
 			values = append(values, email)
 		case "created_at", "updated_at", "db_created_at", "db_updated_at":

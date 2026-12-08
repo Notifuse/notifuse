@@ -4146,8 +4146,8 @@ func TestTransactionalNotificationService_SendOnlyKey(t *testing.T) {
 		}, nil)
 
 		m.contactService.EXPECT().
-			UpsertContact(gomock.Any(), workspaceID, contact).
-			DoAndReturn(func(ctx context.Context, _ string, _ *domain.Contact) domain.UpsertContactOperation {
+			UpsertContact(gomock.Any(), workspaceID, contact, emailOnlyUpsert).
+			DoAndReturn(func(ctx context.Context, _ string, _ *domain.Contact, _ ...domain.ContactUpsertOption) domain.UpsertContactOperation {
 				assertSystemScoped(t, ctx)
 				return domain.UpsertContactOperation{Email: recipientEmail, Action: domain.UpsertContactOperationUpdate}
 			})
@@ -4215,7 +4215,7 @@ func TestTransactionalNotificationService_SendOnlyKey(t *testing.T) {
 
 		m.contactService.EXPECT().
 			UpsertContact(gomock.Any(), workspaceID, gomock.Any()).
-			DoAndReturn(func(ctx context.Context, _ string, _ *domain.Contact) domain.UpsertContactOperation {
+			DoAndReturn(func(ctx context.Context, _ string, _ *domain.Contact, _ ...domain.ContactUpsertOption) domain.UpsertContactOperation {
 				assertSystemScoped(t, ctx)
 				return domain.UpsertContactOperation{Email: recipientEmail, Action: domain.UpsertContactOperationUpdate}
 			})
@@ -4370,11 +4370,13 @@ func TestTransactionalNotificationService_ContactScopeContainment(t *testing.T) 
 		m.emailService.EXPECT().SendEmailForTemplate(gomock.Any(), gomock.Any()).Return(nil)
 	}
 
-	// expectContactCalls records the contact the upsert actually received.
-	expectContactCalls := func(m *serviceMocksForSendOnly, upserted **domain.Contact) {
+	// expectContactCalls records the contact the upsert actually received, and wants the
+	// upsert called with the options that amount to options.
+	anyIdentifier := upsertOptions(domain.ContactUpsertOptions{})
+	expectContactCalls := func(m *serviceMocksForSendOnly, upserted **domain.Contact, options gomock.Matcher) {
 		m.contactService.EXPECT().
-			UpsertContact(gomock.Any(), workspaceID, gomock.Any()).
-			DoAndReturn(func(_ context.Context, _ string, contact *domain.Contact) domain.UpsertContactOperation {
+			UpsertContact(gomock.Any(), workspaceID, gomock.Any(), options).
+			DoAndReturn(func(_ context.Context, _ string, contact *domain.Contact, _ ...domain.ContactUpsertOption) domain.UpsertContactOperation {
 				*upserted = contact
 				return domain.UpsertContactOperation{Email: recipientEmail, Action: domain.UpsertContactOperationUpdate}
 			})
@@ -4398,7 +4400,8 @@ func TestTransactionalNotificationService_ContactScopeContainment(t *testing.T) 
 		expectSendPath(m)
 
 		var upserted *domain.Contact
-		expectContactCalls(m, &upserted)
+		// A key that cannot write contacts designates the recipient by its email alone.
+		expectContactCalls(m, &upserted, emailOnlyUpsert)
 
 		messageID, err := service.SendNotification(ctx, workspaceID, domain.TransactionalNotificationSendParams{
 			ID:      notificationID,
@@ -4465,7 +4468,7 @@ func TestTransactionalNotificationService_ContactScopeContainment(t *testing.T) 
 		expectSendPath(m)
 
 		var upserted *domain.Contact
-		expectContactCalls(m, &upserted)
+		expectContactCalls(m, &upserted, anyIdentifier)
 
 		posted := newPostedContact()
 		messageID, err := service.SendNotification(ctx, workspaceID, domain.TransactionalNotificationSendParams{
@@ -4488,7 +4491,7 @@ func TestTransactionalNotificationService_ContactScopeContainment(t *testing.T) 
 		expectSendPath(m)
 
 		var upserted *domain.Contact
-		expectContactCalls(m, &upserted)
+		expectContactCalls(m, &upserted, anyIdentifier)
 
 		// The context Supabase and any other system caller build. The auth service mock
 		// carries no expectation, so gomock fails if the bypass is lost.

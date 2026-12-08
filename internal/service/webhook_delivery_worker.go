@@ -1330,22 +1330,25 @@ func buildTestPayload(eventType, brand string) map[string]interface{} {
 	case "list":
 		status, previousStatus := testListStatuses(action)
 		return map[string]interface{}{
-			"email":     "test@example.com",
-			"list_id":   "test_list_456",
-			"list_name": "Test Newsletter",
-			"status":    status,
+			"contact_id": testContactID,
+			"email":      "test@example.com",
+			"list_id":    "test_list_456",
+			"list_name":  "Test Newsletter",
+			"status":     status,
 			// Always present, null when the membership row was inserted straight
 			// at its status rather than transitioning into it.
 			"previous_status": previousStatus,
 		}
 	case "segment":
 		return map[string]interface{}{
+			"contact_id":   testContactID,
 			"email":        "test@example.com",
 			"segment_id":   "test_segment_789",
 			"segment_name": "Test Segment",
 		}
 	case "email":
 		return map[string]interface{}{
+			"contact_id":   testContactID,
 			"email":        "test@example.com",
 			"message_id":   "test_msg_789",
 			"template_id":  "test_template_345",
@@ -1406,10 +1409,14 @@ func testListStatuses(action string) (string, interface{}) {
 	}
 }
 
+// testContactID is the id of the contact of every sample payload.
+const testContactID = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
+
 // testContactRecord mirrors to_jsonb() over a contacts row: every column, with
 // the ones a typical contact leaves unset present and null.
 func testContactRecord(now string) map[string]interface{} {
 	return map[string]interface{}{
+		"id":                testContactID,
 		"email":             "test@example.com",
 		"external_id":       "ext_456",
 		"timezone":          "Europe/Paris",
@@ -1461,6 +1468,7 @@ func testCustomEventRecord(now string) map[string]interface{} {
 	return map[string]interface{}{
 		"event_name":  "test_purchase",
 		"external_id": "test_event_012",
+		"contact_id":  testContactID,
 		"email":       "test@example.com",
 		"properties": map[string]interface{}{
 			"product_id": "prod_123",
