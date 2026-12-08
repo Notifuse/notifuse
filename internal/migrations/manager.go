@@ -54,6 +54,8 @@ type Manager struct {
 	repairInitTimeout  time.Duration
 	// codeVersion returns this build's version; nil means GetCurrentCodeVersion.
 	codeVersion func() (float64, error)
+	// registered returns the migrations this build knows; nil means GetRegisteredMigrations.
+	registered func() []MajorMigrationInterface
 }
 
 const (
@@ -346,6 +348,9 @@ func (m *Manager) runMigrations(ctx context.Context, cfg *config.Config, db *sql
 
 	// Get all registered migrations
 	registeredMigrations := GetRegisteredMigrations()
+	if m.registered != nil {
+		registeredMigrations = m.registered()
+	}
 
 	// Find migrations that need to be executed
 	var migrationsToRun []MajorMigrationInterface
@@ -363,14 +368,28 @@ func (m *Manager) runMigrations(ctx context.Context, cfg *config.Config, db *sql
 
 	m.logger.WithField("count", len(migrationsToRun)).Info("Migrations to execute")
 
+	// Every pending migration is asked first whether it can start, on every workspace,
+	// before the first one writes: an upgrade across several versions is refused whole,
+	// not left between two of them.
+	if err := m.runPrechecks(ctx, cfg, db, migrationsToRun); err != nil {
+		return err
+	}
+
 	// Track if any migration requires a restart
 	requiresRestart := false
 
-	// Execute migrations in order
+	// Execute migrations in order. The version is recorded after each one, not after the
+	// series: a run that stops in a later migration starts again from that migration, and
+	// never runs an earlier one a second time on workspaces it has already converted.
+	stamped := currentDBVersion
 	for _, migration := range migrationsToRun {
 		if err := m.executeMigration(ctx, cfg, db, migration); err != nil {
 			return fmt.Errorf("migration failed for version %.0f: %w", migration.GetMajorVersion(), err)
 		}
+		if err := m.SetCurrentDBVersion(ctx, db, migration.GetMajorVersion()); err != nil {
+			return fmt.Errorf("failed to record database version %.0f after its migration: %w", migration.GetMajorVersion(), err)
+		}
+		stamped = migration.GetMajorVersion()
 
 		// Check if this migration requires a restart
 		if migration.ShouldRestartServer() {
@@ -378,9 +397,11 @@ func (m *Manager) runMigrations(ctx context.Context, cfg *config.Config, db *sql
 		}
 	}
 
-	// Update database version after successful migrations
-	if err := m.SetCurrentDBVersion(ctx, db, currentCodeVersion); err != nil {
-		return fmt.Errorf("failed to update database version after migrations: %w", err)
+	// A code version above the last migration (a version without one) is recorded too.
+	if stamped != currentCodeVersion {
+		if err := m.SetCurrentDBVersion(ctx, db, currentCodeVersion); err != nil {
+			return fmt.Errorf("failed to update database version after migrations: %w", err)
+		}
 	}
 
 	m.logger.WithField("version", fmt.Sprintf("%.0f", currentCodeVersion)).Info("Migration process completed successfully")
@@ -391,6 +412,66 @@ func (m *Manager) runMigrations(ctx context.Context, cfg *config.Config, db *sql
 		return ErrRestartRequired
 	}
 
+	return nil
+}
+
+// runPrechecks calls the precheck of each pending migration that has one, on every
+// workspace whose database holds tables, and returns a PrecheckError carrying every
+// reason given. It reaches the workspaces the way executeMigration does
+// (connectForMigration): an empty workspace database is skipped, a missing one is an
+// error. It writes nothing: its system transaction is read-only and rolled back, and a
+// precheck receives connections it can only query.
+func (m *Manager) runPrechecks(ctx context.Context, cfg *config.Config, db *sql.DB, pending []MajorMigrationInterface) error {
+	type prechecked struct {
+		version float64
+		check   MigrationPrechecker
+	}
+	var checks []prechecked
+	for _, migration := range pending {
+		if check, ok := migration.(MigrationPrechecker); ok {
+			checks = append(checks, prechecked{migration.GetMajorVersion(), check})
+		}
+	}
+	if len(checks) == 0 {
+		return nil
+	}
+
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return fmt.Errorf("failed to start the precheck transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	workspaces, err := m.getAllWorkspaces(ctx, db)
+	if err != nil {
+		return fmt.Errorf("failed to get workspaces for the prechecks: %w", err)
+	}
+
+	var reasons []string
+	for i := range workspaces {
+		workspace := &workspaces[i]
+		workspaceDB, migrate, err := m.connectForMigration(ctx, cfg, tx, workspace.ID)
+		if err != nil {
+			return err
+		}
+		if !migrate {
+			continue
+		}
+		for _, c := range checks {
+			found, err := c.check.Precheck(ctx, cfg, db, workspace, workspaceDB)
+			if err != nil {
+				_ = workspaceDB.Close()
+				return fmt.Errorf("precheck of migration %.0f failed for workspace %s: %w", c.version, workspace.ID, err)
+			}
+			reasons = append(reasons, found...)
+		}
+		_ = workspaceDB.Close()
+	}
+
+	if len(reasons) > 0 {
+		m.logger.WithField("reasons", len(reasons)).Error("The upgrade cannot start: nothing was changed")
+		return &PrecheckError{Reasons: reasons}
+	}
 	return nil
 }
 
