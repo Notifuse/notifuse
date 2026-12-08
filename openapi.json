@@ -8508,7 +8508,7 @@
                   },
                   "missingRequiredFields": {
                     "value": {
-                      "error": "event_name, external_id, and email are required for each event"
+                      "error": "contact_id or email is required"
                     }
                   }
                 }
@@ -8534,6 +8534,29 @@
                 },
                 "example": {
                   "error": "contacts:write permission required"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "An event's `contact_id` is no contact's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "Contact not found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An event gives a `contact_id` and an `email` that are not the same contact's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -10888,6 +10911,11 @@
               "type": {
                 "type": "string",
                 "example": "date"
+              },
+              "contact_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The id of the contact holding the value. Absent when unknown."
               },
               "email": {
                 "type": "string",

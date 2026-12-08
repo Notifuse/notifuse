@@ -117,6 +117,10 @@ SegmentValueErrorResponse:
         type:
           type: string
           example: date
+        contact_id:
+          type: string
+          format: uuid
+          description: The id of the contact holding the value. Absent when unknown.
         email:
           type: string
           description: The contact holding the value. Empty when unknown.
