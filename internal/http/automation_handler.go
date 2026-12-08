@@ -478,9 +478,10 @@ func (h *AutomationHandler) handleGetContactNodeExecutions(w http.ResponseWriter
 		return
 	}
 
-	contactAutomation, nodeExecutions, err := h.service.GetContactNodeExecutions(r.Context(), req.WorkspaceID, req.AutomationID, req.Email)
+	contactAutomation, nodeExecutions, err := h.service.GetContactNodeExecutions(r.Context(), req.WorkspaceID, req.AutomationID, req.Contact())
 	if err != nil {
-		// An unknown or deleted automation, or a contact it never enrolled: 404.
+		// An unknown or deleted automation, a contact it never enrolled or a contact_id nobody
+		// has: 404. A contact_id given with an email its contact does not hold: 409.
 		if writeServiceError(w, err, "Failed to get contact node executions") {
 			return
 		}

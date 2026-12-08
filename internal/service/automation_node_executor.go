@@ -254,7 +254,7 @@ func (e *EmailNodeExecutor) Execute(ctx context.Context, params NodeExecutionPar
 		contactList, clErr := e.contactListRepo.GetContactListIncludingRemoved(
 			ctx,
 			params.WorkspaceID,
-			params.ContactData.Email,
+			params.ContactData.Reference(),
 			params.Automation.ListID,
 		)
 		if clErr != nil {
@@ -616,7 +616,7 @@ func (e *BranchNodeExecutor) Execute(ctx context.Context, params NodeExecutionPa
 			continue
 		}
 
-		matches, err := e.evaluateConditionsWithDB(ctx, db, params.ContactData.Email, path.Conditions)
+		matches, err := e.evaluateConditionsWithDB(ctx, db, params.ContactData.ID, path.Conditions)
 		if err != nil {
 			return nil, fmt.Errorf("failed to evaluate path %s: %w", path.ID, err)
 		}
@@ -662,18 +662,18 @@ func (e *BranchNodeExecutor) Execute(ctx context.Context, params NodeExecutionPa
 // A custom JSON value that cannot be converted reads as missing (BuildDefensiveSQL), as in
 // trigger conditions: raising would only burn the journey's retries on a value that will not
 // change by itself.
-func (e *BranchNodeExecutor) evaluateConditionsWithDB(ctx context.Context, db *sql.DB, email string, conditions *domain.TreeNode) (bool, error) {
+func (e *BranchNodeExecutor) evaluateConditionsWithDB(ctx context.Context, db *sql.DB, contactID string, conditions *domain.TreeNode) (bool, error) {
 	// Build SQL using QueryBuilder (same as segments/triggers)
 	sqlStr, args, err := e.queryBuilder.BuildDefensiveSQL(conditions)
 	if err != nil {
 		return false, err
 	}
 
-	// Wrap in EXISTS with email filter
+	// Wrap in EXISTS, restricted to the contact
 	// The QueryBuilder returns a SELECT ... FROM contacts ... WHERE ... query
-	// We need to add the email filter
-	checkSQL := fmt.Sprintf("SELECT EXISTS (%s AND email = $%d)", sqlStr, len(args)+1)
-	args = append(args, email)
+	// We need to add the contact's id
+	checkSQL := fmt.Sprintf("SELECT EXISTS (%s AND id = $%d::uuid)", sqlStr, len(args)+1)
+	args = append(args, contactID)
 
 	var exists bool
 	err = db.QueryRowContext(ctx, checkSQL, args...).Scan(&exists)
@@ -746,7 +746,7 @@ func (e *FilterNodeExecutor) Execute(ctx context.Context, params NodeExecutionPa
 	}
 
 	// Evaluate conditions using database query
-	matches, err := e.evaluateConditionsWithDB(ctx, db, params.ContactData.Email, config.Conditions)
+	matches, err := e.evaluateConditionsWithDB(ctx, db, params.ContactData.ID, config.Conditions)
 	if err != nil {
 		return nil, fmt.Errorf("failed to evaluate filter: %w", err)
 	}
@@ -786,14 +786,14 @@ func (e *FilterNodeExecutor) Execute(ctx context.Context, params NodeExecutionPa
 
 // evaluateConditionsWithDB uses QueryBuilder to check if contact matches conditions, a custom
 // JSON value that cannot be converted reading as missing (see BranchNodeExecutor's).
-func (e *FilterNodeExecutor) evaluateConditionsWithDB(ctx context.Context, db *sql.DB, email string, conditions *domain.TreeNode) (bool, error) {
+func (e *FilterNodeExecutor) evaluateConditionsWithDB(ctx context.Context, db *sql.DB, contactID string, conditions *domain.TreeNode) (bool, error) {
 	sqlStr, args, err := e.queryBuilder.BuildDefensiveSQL(conditions)
 	if err != nil {
 		return false, err
 	}
 
-	checkSQL := fmt.Sprintf("SELECT EXISTS (%s AND email = $%d)", sqlStr, len(args)+1)
-	args = append(args, email)
+	checkSQL := fmt.Sprintf("SELECT EXISTS (%s AND id = $%d::uuid)", sqlStr, len(args)+1)
+	args = append(args, contactID)
 
 	var exists bool
 	err = db.QueryRowContext(ctx, checkSQL, args...).Scan(&exists)
@@ -846,6 +846,7 @@ func (e *AddToListNodeExecutor) Execute(ctx context.Context, params NodeExecutio
 	// Add contact to list
 	now := time.Now().UTC()
 	contactList := &domain.ContactList{
+		ContactID: params.Contact.ContactID,
 		Email:     params.Contact.ContactEmail,
 		ListID:    config.ListID,
 		Status:    domain.ContactListStatus(config.Status),
@@ -868,7 +869,7 @@ func (e *AddToListNodeExecutor) Execute(ctx context.Context, params NodeExecutio
 	}
 	// Read back, so the run shows a contact the node left opted out rather than the status
 	// it asked for. Best effort: the write is done, and a failed read must not replay it.
-	stored, readErr := e.contactListRepo.GetContactListIncludingRemoved(ctx, params.WorkspaceID, contactList.Email, config.ListID)
+	stored, readErr := e.contactListRepo.GetContactListIncludingRemoved(ctx, params.WorkspaceID, params.Contact.ContactRef(), config.ListID)
 	if readErr == nil && stored != nil && domain.IsOptOutContactListStatus(stored.Status) {
 		output["status"] = string(stored.Status)
 		output["skipped"] = "opted_out"
@@ -925,7 +926,7 @@ func (e *RemoveFromListNodeExecutor) Execute(ctx context.Context, params NodeExe
 	}
 
 	// Remove contact from list
-	err = e.contactListRepo.RemoveContactFromList(ctx, params.WorkspaceID, params.Contact.ContactEmail, config.ListID)
+	err = e.contactListRepo.RemoveContactFromList(ctx, params.WorkspaceID, params.Contact.ContactRef(), config.ListID)
 	if err != nil {
 		// A contact that was never in the list is already where this step wants it.
 		var notFound *domain.ErrContactListNotFound
@@ -999,7 +1000,7 @@ func (e *ListStatusBranchNodeExecutor) Execute(ctx context.Context, params NodeE
 	contactList, err := e.contactListRepo.GetContactListByIDs(
 		ctx,
 		params.WorkspaceID,
-		params.Contact.ContactEmail,
+		params.Contact.ContactRef(),
 		config.ListID,
 	)
 
@@ -1301,6 +1302,7 @@ func buildWebhookPayload(contact *domain.Contact, automation *domain.Automation,
 	}
 
 	if contact != nil {
+		payload["contact_id"] = contact.ID
 		payload["email"] = contact.Email
 		payload["contact"] = contact
 	}

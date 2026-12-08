@@ -49,7 +49,7 @@ func TestEmailNodeExecutor_Execute_RecordsTrackedFlags(t *testing.T) {
 			NextNodeID: strPtr("next_node"),
 			Config:     map[string]interface{}{"template_id": "tpl123"},
 		},
-		Contact:     &domain.ContactAutomation{ID: "ca1", ContactEmail: contact.Email},
+		Contact:     &domain.ContactAutomation{ID: "ca1", ContactID: testContactIDFor(contact.Email), ContactEmail: contact.Email},
 		ContactData: contact,
 		Automation:  &domain.Automation{ID: "auto1", Name: "Test Automation"},
 	})

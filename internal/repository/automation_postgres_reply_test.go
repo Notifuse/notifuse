@@ -24,7 +24,7 @@ func TestAutomationRepository_ExitContactJourneysOnReply(t *testing.T) {
 	// the exits counted per automation, the automation rows locked in id order (no deadlock
 	// between two reply exits, nor with the enrollment of a single event), stats guarded
 	// against a JSON null or scalar.
-	const exitPredicates = `(?s)WITH exited AS \(\s*UPDATE contact_automations\s+SET status = 'exited', scheduled_at = NULL, exit_reason = \$1.*WHERE contact_email = \$2.*status = 'active'.*entered_at < \$3.*exit_on_reply = TRUE AND deleted_at IS NULL`
+	const exitPredicates = `(?s)WITH exited AS \(\s*UPDATE contact_automations\s+SET status = 'exited', scheduled_at = NULL, exit_reason = \$1.*WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$2\)\s+AND status = 'active'.*entered_at < \$3.*exit_on_reply = TRUE AND deleted_at IS NULL`
 	const statsUpdate = `.*RETURNING automation_id.*COUNT\(\*\) AS n FROM exited GROUP BY automation_id.*ORDER BY a\.id FOR UPDATE OF a.*UPDATE automations a\s+SET stats = \(CASE WHEN jsonb_typeof\(a\.stats\) = 'object' THEN a\.stats ELSE '\{\}'::jsonb END\) \|\|\s*jsonb_build_object\('exited', COALESCE\(\(CASE WHEN jsonb_typeof\(a\.stats\) = 'object' THEN a\.stats->>'exited' END\)::int, 0\) \+ c\.n\),\s*updated_at = \$4.*RETURNING c\.n`
 
 	t.Run("with automation id scopes to that automation and raises its exited count", func(t *testing.T) {

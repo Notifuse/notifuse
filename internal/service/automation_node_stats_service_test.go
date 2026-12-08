@@ -28,7 +28,7 @@ func newNodeStatsServiceMocks(t *testing.T) *nodeStatsServiceMocks {
 		repo: mocks.NewMockAutomationRepository(ctrl),
 		auth: mocks.NewMockAuthService(ctrl),
 	}
-	m.svc = NewAutomationService(m.repo, m.auth, pkgmocks.NewMockLogger(ctrl), false)
+	m.svc = NewAutomationService(m.repo, mocks.NewMockContactRepository(ctrl), m.auth, pkgmocks.NewMockLogger(ctrl), false)
 	return m
 }
 

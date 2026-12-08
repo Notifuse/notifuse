@@ -447,7 +447,7 @@ func (s *Server) getAutomationJourney(ctx context.Context, call *Call) (any, err
 		return nil, validationError("email is required")
 	}
 
-	journey, steps, err := s.deps.Automations.GetContactNodeExecutions(ctx, call.WorkspaceID, args.AutomationID, email)
+	journey, steps, err := s.deps.Automations.GetContactNodeExecutions(ctx, call.WorkspaceID, args.AutomationID, domain.ContactDesignation{Email: email})
 	if err != nil {
 		var notFound *domain.ErrNotFound
 		if errors.As(err, &notFound) && notFound.Entity == "contact_automation" {

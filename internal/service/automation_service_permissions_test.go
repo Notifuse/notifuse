@@ -46,7 +46,7 @@ func automationServiceCalls() []automationServiceCall {
 			return err
 		}},
 		{"GetContactNodeExecutions", domain.PermissionTypeRead, func(s *AutomationService, ctx context.Context, ws string) error {
-			_, _, err := s.GetContactNodeExecutions(ctx, ws, "auto-1", "contact@example.com")
+			_, _, err := s.GetContactNodeExecutions(ctx, ws, "auto-1", domain.ContactDesignation{Email: "contact@example.com"})
 			return err
 		}},
 	}
@@ -87,7 +87,7 @@ func TestAutomationService_RefusesMembersWithoutPermission(t *testing.T) {
 				ctrl := gomock.NewController(t)
 				repo := mocks.NewMockAutomationRepository(ctrl)
 				authService := mocks.NewMockAuthService(ctrl)
-				service := NewAutomationService(repo, authService, pkgmocks.NewMockLogger(ctrl), false)
+				service := NewAutomationService(repo, mocks.NewMockContactRepository(ctrl), authService, pkgmocks.NewMockLogger(ctrl), false)
 				ctx := context.Background()
 				authService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), workspaceID).Return(ctx, &domain.User{ID: "user-1"},
 					&domain.UserWorkspace{UserID: "user-1", WorkspaceID: workspaceID, Role: "member", Permissions: member.permissions}, nil)
@@ -111,7 +111,7 @@ func TestAutomationService_AuthenticationFailure(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			authService := mocks.NewMockAuthService(ctrl)
-			service := NewAutomationService(mocks.NewMockAutomationRepository(ctrl), authService, pkgmocks.NewMockLogger(ctrl), false)
+			service := NewAutomationService(mocks.NewMockAutomationRepository(ctrl), mocks.NewMockContactRepository(ctrl), authService, pkgmocks.NewMockLogger(ctrl), false)
 			ctx := context.Background()
 			authService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "workspace-123").Return(ctx, nil, nil, errors.New("token expired"))
 

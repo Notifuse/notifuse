@@ -230,6 +230,7 @@ func TestAutomationScheduler_ProcessBatchOnInterval(t *testing.T) {
 			ContactAutomation: domain.ContactAutomation{
 				ID:            "ca1",
 				AutomationID:  "auto1",
+				ContactID:     testContactIDFor("test@example.com"),
 				ContactEmail:  "test@example.com",
 				CurrentNodeID: &nodeID,
 				Status:        domain.ContactAutomationStatusActive,
@@ -276,7 +277,7 @@ func TestAutomationScheduler_ProcessBatchOnInterval(t *testing.T) {
 	// Setup expectations for processing contacts
 	mockAutomationRepo.EXPECT().RenewContactAutomationClaim(gomock.Any(), "ws1", "ca1", gomock.Any(), inTickResumeLease).Return(true, nil).AnyTimes()
 	mockAutomationRepo.EXPECT().GetByID(gomock.Any(), "ws1", "auto1").Return(automation, nil).AnyTimes()
-	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), "ws1", "test@example.com").Return(contact, nil).AnyTimes()
+	mockContactRepo.EXPECT().GetContactByID(gomock.Any(), "ws1", testContactIDFor("test@example.com")).Return(contact, nil).AnyTimes()
 	mockAutomationRepo.EXPECT().CreateNodeExecution(gomock.Any(), "ws1", gomock.Any()).Return(nil).AnyTimes()
 	mockAutomationRepo.EXPECT().GetNodeExecutions(gomock.Any(), "ws1", gomock.Any()).Return([]*domain.NodeExecution{}, nil).AnyTimes()
 	mockAutomationRepo.EXPECT().UpdateContactAutomation(gomock.Any(), "ws1", gomock.Any()).Return(nil).AnyTimes()

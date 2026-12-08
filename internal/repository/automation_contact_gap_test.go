@@ -20,10 +20,10 @@ import (
 // Gap tests pin error branches left uncovered in automation_postgres.go and
 // contact_postgres.go. Names use the TestGap prefix to avoid collisions.
 
-var gapCACols = []string{"id", "automation_id", "contact_email", "current_node_id", "status", "exit_reason", "entered_at", "scheduled_at", "context", "retry_count", "last_error", "last_retry_at", "max_retries"}
+var gapCACols = []string{"id", "automation_id", "contact_id", "contact_email", "current_node_id", "status", "exit_reason", "entered_at", "scheduled_at", "context", "retry_count", "last_error", "last_retry_at", "max_retries"}
 
 func gapCARow(id string, ctxJSON []byte, now time.Time) []driver.Value {
-	return []driver.Value{id, "auto-1", "a@example.com", "n1", "active", nil, now, nil, ctxJSON, int64(0), nil, nil, int64(3)}
+	return []driver.Value{id, "auto-1", journeyContactID, "a@example.com", "n1", "active", nil, now, nil, ctxJSON, int64(0), nil, nil, int64(3)}
 }
 
 func TestGapGetContactAutomationTxErrors(t *testing.T) {
@@ -32,7 +32,7 @@ func TestGapGetContactAutomationTxErrors(t *testing.T) {
 	t.Run("generic query error is wrapped, not mistaken for not-found", func(t *testing.T) {
 		_, mock, repo := setupAutomationMock(t)
 		sentinel := errors.New("conn dropped")
-		mock.ExpectQuery(regexp.QuoteMeta("SELECT id, automation_id, contact_email, current_node_id, status, exit_reason, entered_at, scheduled_at, context, retry_count, last_error, last_retry_at, max_retries FROM contact_automations WHERE id = $1")).
+		mock.ExpectQuery(regexp.QuoteMeta("SELECT id, automation_id, contact_id::text, COALESCE((SELECT jc.email FROM contacts jc WHERE jc.id = contact_automations.contact_id), '') AS contact_email, current_node_id, status, exit_reason, entered_at, scheduled_at, context, retry_count, last_error, last_retry_at, max_retries FROM contact_automations WHERE id = $1")).
 			WithArgs("ca-1").WillReturnError(sentinel)
 		ca, err := repo.GetContactAutomationTx(ctx, nil, "ws-1", "ca-1")
 		assert.Nil(t, ca)
@@ -59,14 +59,14 @@ func TestGapGetContactAutomationTxErrors(t *testing.T) {
 	})
 }
 
-func TestGapGetContactAutomationByEmailErrors(t *testing.T) {
+func TestGapGetContactAutomationByContactErrors(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	t.Run("not found is an ErrNotFound naming the email", func(t *testing.T) {
 		_, mock, repo := setupAutomationMock(t)
 		mock.ExpectQuery("FROM contact_automations").WithArgs("auto-1", "ghost@example.com").
 			WillReturnRows(sqlmock.NewRows(gapCACols))
-		_, err := repo.GetContactAutomationByEmail(ctx, "ws-1", "auto-1", "ghost@example.com")
+		_, err := repo.GetContactAutomationByContact(ctx, "ws-1", "auto-1", "ghost@example.com")
 		var notFound *domain.ErrNotFound
 		require.ErrorAs(t, err, &notFound)
 		assert.Equal(t, domain.ErrNotFound{Entity: "contact_automation", ID: "ghost@example.com"}, *notFound)
@@ -75,14 +75,14 @@ func TestGapGetContactAutomationByEmailErrors(t *testing.T) {
 		_, mock, repo := setupAutomationMock(t)
 		sentinel := errors.New("timeout")
 		mock.ExpectQuery("FROM contact_automations").WillReturnError(sentinel)
-		_, err := repo.GetContactAutomationByEmail(ctx, "ws-1", "auto-1", "a@example.com")
-		require.ErrorContains(t, err, "failed to get contact automation by email:")
+		_, err := repo.GetContactAutomationByContact(ctx, "ws-1", "auto-1", "a@example.com")
+		require.ErrorContains(t, err, "failed to get contact automation by contact:")
 		assert.ErrorIs(t, err, sentinel)
 
 		_, mock2, repo2 := setupAutomationMock(t)
 		mock2.ExpectQuery("FROM contact_automations").
 			WillReturnRows(sqlmock.NewRows(gapCACols).AddRow(gapCARow("ca-1", []byte(`{bad`), now)...))
-		_, err = repo2.GetContactAutomationByEmail(ctx, "ws-1", "auto-1", "a@example.com")
+		_, err = repo2.GetContactAutomationByContact(ctx, "ws-1", "auto-1", "a@example.com")
 		require.ErrorContains(t, err, "failed to unmarshal context:")
 		_ = mock
 	})

@@ -652,6 +652,7 @@ func validContactAutomation() *ContactAutomation {
 	return &ContactAutomation{
 		ID:            "ca123",
 		AutomationID:  "auto123",
+		ContactID:     "7f9c2e4a-1b3d-4c5e-8f6a-0b1c2d3e4f5a",
 		ContactEmail:  "test@example.com",
 		CurrentNodeID: &nodeID,
 		Status:        ContactAutomationStatusActive,
@@ -695,24 +696,34 @@ func TestContactAutomation_Validate(t *testing.T) {
 			errMsg:  "automation_id is required",
 		},
 		{
+			name: "empty contact id",
+			ca: func() *ContactAutomation {
+				ca := validContactAutomation()
+				ca.ContactID = ""
+				return ca
+			}(),
+			wantErr: true,
+			errMsg:  "contact_id is required",
+		},
+		{
+			name: "contact id that is not a UUID",
+			ca: func() *ContactAutomation {
+				ca := validContactAutomation()
+				ca.ContactID = "test@example.com"
+				return ca
+			}(),
+			wantErr: true,
+			errMsg:  "invalid contact_id format",
+		},
+		{
+			// The email is read from the contact: a journey whose contact is gone has none.
 			name: "empty contact email",
 			ca: func() *ContactAutomation {
 				ca := validContactAutomation()
 				ca.ContactEmail = ""
 				return ca
 			}(),
-			wantErr: true,
-			errMsg:  "contact_email is required",
-		},
-		{
-			name: "invalid email format",
-			ca: func() *ContactAutomation {
-				ca := validContactAutomation()
-				ca.ContactEmail = "invalid-email"
-				return ca
-			}(),
-			wantErr: true,
-			errMsg:  "invalid email format",
+			wantErr: false,
 		},
 		{
 			name: "invalid status",
@@ -2359,4 +2370,12 @@ func TestAutomation_WithoutWebhookSecrets(t *testing.T) {
 		assert.Nil(t, none.WithoutWebhookSecrets())
 		assert.Nil(t, (&Automation{ID: "empty"}).WithoutWebhookSecrets().Nodes)
 	})
+}
+
+func TestContactAutomation_ContactRef(t *testing.T) {
+	ca := validContactAutomation()
+	assert.Equal(t, ca.ContactID, ca.ContactRef(), "a journey designates its contact by id")
+
+	ca.ContactID = ""
+	assert.Equal(t, "test@example.com", ca.ContactRef(), "without an id, by the email it carries")
 }

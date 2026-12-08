@@ -109,7 +109,7 @@ func (mr *MockAutomationServiceMockRecorder) Get(arg0, arg1, arg2 interface{}) *
 }
 
 // GetContactNodeExecutions mocks base method.
-func (m *MockAutomationService) GetContactNodeExecutions(arg0 context.Context, arg1, arg2, arg3 string) (*domain.ContactAutomation, []*domain.NodeExecution, error) {
+func (m *MockAutomationService) GetContactNodeExecutions(arg0 context.Context, arg1, arg2 string, arg3 domain.ContactDesignation) (*domain.ContactAutomation, []*domain.NodeExecution, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "GetContactNodeExecutions", arg0, arg1, arg2, arg3)
 	ret0, _ := ret[0].(*domain.ContactAutomation)

@@ -16,6 +16,7 @@ import (
 // AutomationService handles automation business logic
 type AutomationService struct {
 	repo        domain.AutomationRepository
+	contactRepo domain.ContactRepository
 	authService domain.AuthService
 	logger      logger.Logger
 	// allowPrivateWebhookHosts mirrors WEBHOOK_DELIVERY_ALLOW_PRIVATE_HOSTS. It only
@@ -27,12 +28,14 @@ type AutomationService struct {
 // NewAutomationService creates a new AutomationService
 func NewAutomationService(
 	repo domain.AutomationRepository,
+	contactRepo domain.ContactRepository,
 	authService domain.AuthService,
 	logger logger.Logger,
 	allowPrivateWebhookHosts bool,
 ) *AutomationService {
 	return &AutomationService{
 		repo:                     repo,
+		contactRepo:              contactRepo,
 		authService:              authService,
 		logger:                   logger,
 		allowPrivateWebhookHosts: allowPrivateWebhookHosts,
@@ -577,7 +580,7 @@ func (s *AutomationService) Pause(ctx context.Context, workspaceID, automationID
 }
 
 // GetContactNodeExecutions retrieves the node executions of a contact through an automation
-func (s *AutomationService) GetContactNodeExecutions(ctx context.Context, workspaceID, automationID, email string) (*domain.ContactAutomation, []*domain.NodeExecution, error) {
+func (s *AutomationService) GetContactNodeExecutions(ctx context.Context, workspaceID, automationID string, contact domain.ContactDesignation) (*domain.ContactAutomation, []*domain.NodeExecution, error) {
 	ctx, _, userWorkspace, err := s.authService.AuthenticateUserForWorkspace(ctx, workspaceID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to authenticate: %w", err)
@@ -597,8 +600,15 @@ func (s *AutomationService) GetContactNodeExecutions(ctx context.Context, worksp
 		return nil, nil, fmt.Errorf("failed to get automation: %w", err)
 	}
 
+	// With an id, the contact must exist and hold the email given with it. An email alone is
+	// matched as it is: an address nobody holds has no journey.
+	contactRef, err := designatedContactRef(ctx, s.contactRepo, workspaceID, contact)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	// Get the contact automation record
-	contactAutomation, err := s.repo.GetContactAutomationByEmail(ctx, workspaceID, automationID, email)
+	contactAutomation, err := s.repo.GetContactAutomationByContact(ctx, workspaceID, automationID, contactRef)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to get contact automation: %w", err)
 	}

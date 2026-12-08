@@ -153,13 +153,13 @@ func TestAutomationRepository_UpdateContactAutomationIfActive(t *testing.T) {
 func scheduledRow(id, email string, entered time.Time) []driver.Value {
 	nodeID := "node-1"
 	return []driver.Value{
-		id, "auto-1", email, nodeID, string(domain.ContactAutomationStatusActive),
+		id, "auto-1", journeyContactID, email, nodeID, string(domain.ContactAutomationStatusActive),
 		nil, entered, entered, []byte(`{"step":1}`), 0, nil, nil, 3,
 	}
 }
 
 var scheduledCols = []string{
-	"id", "automation_id", "contact_email", "current_node_id", "status",
+	"id", "automation_id", "contact_id", "contact_email", "current_node_id", "status",
 	"exit_reason", "entered_at", "scheduled_at", "context", "retry_count",
 	"last_error", "last_retry_at", "max_retries",
 }
@@ -285,10 +285,10 @@ func TestAutomationRepository_ClaimScheduledContactAutomationsGlobal(t *testing.
 // zero-row update to not-found.
 func TestAutomationRepository_ListAndUpdateContactAutomations(t *testing.T) {
 	ctx := context.Background()
-	cols := []string{"id", "automation_id", "contact_email", "current_node_id", "status", "exit_reason", "entered_at", "scheduled_at", "context", "retry_count", "last_error", "last_retry_at", "max_retries"}
+	cols := []string{"id", "automation_id", "contact_id", "contact_email", "current_node_id", "status", "exit_reason", "entered_at", "scheduled_at", "context", "retry_count", "last_error", "last_retry_at", "max_retries"}
 	now := time.Now().Truncate(time.Second)
 	row := func(id, status string) []driver.Value {
-		return []driver.Value{id, "auto-1", "a@example.com", "n1", status, nil, now, nil, []byte(`{"k":1}`), int64(0), nil, nil, int64(3)}
+		return []driver.Value{id, "auto-1", journeyContactID, "a@example.com", "n1", status, nil, now, nil, []byte(`{"k":1}`), int64(0), nil, nil, int64(3)}
 	}
 
 	t.Run("filter reaches both queries and rows decode", func(t *testing.T) {

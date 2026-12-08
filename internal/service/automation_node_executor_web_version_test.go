@@ -45,7 +45,7 @@ func TestEmailNodeExecutor_Execute_RecordsRenderDataForTheWebVersion(t *testing.
 			ID: "email_node1", Type: domain.NodeTypeEmail, NextNodeID: strPtr("next_node"),
 			Config: map[string]interface{}{"template_id": "tpl123"},
 		},
-		Contact:     &domain.ContactAutomation{ID: "ca1", ContactEmail: "recipient@example.com"},
+		Contact:     &domain.ContactAutomation{ID: "ca1", ContactID: testContactIDFor("recipient@example.com"), ContactEmail: "recipient@example.com"},
 		ContactData: &domain.Contact{Email: "recipient@example.com"},
 		Automation:  &domain.Automation{ID: "auto1", Name: "Welcome", ListID: "list1"},
 	})

@@ -160,10 +160,13 @@ func (e *AutomationExecutor) execute(ctx context.Context, stop <-chan struct{}, 
 	}
 
 	// Get contact data once (outside loop) - only if we have nodes to process
-	contactData, err := e.contactRepo.GetContactByEmail(ctx, workspaceID, contactAutomation.ContactEmail)
+	// The journey belongs to a contact, by its id: the contact is read as it is now, and its
+	// email is the one this run uses, whatever it was when the journey started.
+	contactData, err := e.contactRepo.GetContactByID(ctx, workspaceID, contactAutomation.ContactID)
 	if err != nil {
 		return e.handleError(ctx, workspaceID, contactAutomation, automation, err, "failed to get contact")
 	}
+	contactAutomation.ContactEmail = contactData.Email
 
 	// LOOP: Process nodes until delay, completion, or max iterations
 	const maxNodesPerTick = 10
@@ -670,6 +673,7 @@ func (e *AutomationExecutor) buildContextFromNodeExecutions(ctx context.Context,
 // createAutomationEndEvent creates an automation.end timeline event when a contact exits an automation
 func (e *AutomationExecutor) createAutomationEndEvent(ctx context.Context, workspaceID string, ca *domain.ContactAutomation, exitReason string) {
 	entry := &domain.ContactTimelineEntry{
+		ContactID:  ca.ContactID,
 		Email:      ca.ContactEmail,
 		Operation:  "update",
 		EntityType: "automation",

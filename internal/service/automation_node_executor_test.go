@@ -136,6 +136,7 @@ func TestDelayNodeExecutor_Execute(t *testing.T) {
 			},
 			Contact: &domain.ContactAutomation{
 				ID:           "ca1",
+				ContactID:    testContactIDFor("test@example.com"),
 				ContactEmail: "test@example.com",
 			},
 		}
@@ -260,6 +261,7 @@ func TestTriggerNodeExecutor_Execute(t *testing.T) {
 			},
 			Contact: &domain.ContactAutomation{
 				ID:           "ca1",
+				ContactID:    testContactIDFor("test@example.com"),
 				ContactEmail: "test@example.com",
 			},
 		}
@@ -286,6 +288,7 @@ func TestTriggerNodeExecutor_Execute(t *testing.T) {
 			},
 			Contact: &domain.ContactAutomation{
 				ID:           "ca1",
+				ContactID:    testContactIDFor("test@example.com"),
 				ContactEmail: "test@example.com",
 			},
 		}
@@ -518,6 +521,7 @@ func TestEmailNodeExecutor_Execute_Success(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    "recipient@example.com",
 			ContactEmail: "recipient@example.com",
 		},
 		ContactData: &domain.Contact{
@@ -567,6 +571,7 @@ func TestEmailNodeExecutor_Execute_NilContactData(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    "recipient@example.com",
 			ContactEmail: "recipient@example.com",
 		},
 		ContactData: nil, // Missing contact data
@@ -606,6 +611,7 @@ func TestEmailNodeExecutor_Execute_NilAutomation(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    "recipient@example.com",
 			ContactEmail: "recipient@example.com",
 		},
 		ContactData: &domain.Contact{
@@ -644,6 +650,7 @@ func TestEmailNodeExecutor_Execute_InvalidConfig(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    "recipient@example.com",
 			ContactEmail: "recipient@example.com",
 		},
 		ContactData: &domain.Contact{
@@ -689,6 +696,7 @@ func TestEmailNodeExecutor_Execute_WorkspaceNotFound(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    "recipient@example.com",
 			ContactEmail: "recipient@example.com",
 		},
 		ContactData: &domain.Contact{
@@ -741,6 +749,7 @@ func TestEmailNodeExecutor_Execute_NoEmailProvider(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    "recipient@example.com",
 			ContactEmail: "recipient@example.com",
 		},
 		ContactData: &domain.Contact{
@@ -801,6 +810,7 @@ func TestEmailNodeExecutor_Execute_EnqueueFailed(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    "recipient@example.com",
 			ContactEmail: "recipient@example.com",
 		},
 		ContactData: &domain.Contact{
@@ -865,6 +875,7 @@ func TestEmailNodeExecutor_Execute_WithCustomEndpoint(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    "recipient@example.com",
 			ContactEmail: "recipient@example.com",
 		},
 		ContactData: &domain.Contact{
@@ -958,6 +969,7 @@ func TestEmailNodeExecutor_Execute_WithIntegrationOverride(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    "recipient@example.com",
 			ContactEmail: "recipient@example.com",
 		},
 		ContactData: &domain.Contact{
@@ -1008,6 +1020,7 @@ func TestEmailNodeExecutor_Execute_IntegrationOverrideNotFound(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    "recipient@example.com",
 			ContactEmail: "recipient@example.com",
 		},
 		ContactData: &domain.Contact{
@@ -1062,6 +1075,7 @@ func TestEmailNodeExecutor_Execute_IntegrationOverrideNotEmailType(t *testing.T)
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    "recipient@example.com",
 			ContactEmail: "recipient@example.com",
 		},
 		ContactData: &domain.Contact{
@@ -1148,7 +1162,7 @@ func TestEmailNodeExecutor_Execute_SignsTrackedLinks(t *testing.T) {
 			NextNodeID: strPtr("next_node"),
 			Config:     map[string]interface{}{"template_id": "tpl123"},
 		},
-		Contact:     &domain.ContactAutomation{ID: "ca1", ContactEmail: "recipient@example.com"},
+		Contact:     &domain.ContactAutomation{ID: "ca1", ContactID: testContactIDFor("recipient@example.com"), ContactEmail: "recipient@example.com"},
 		ContactData: &domain.Contact{Email: "recipient@example.com"},
 		Automation:  &domain.Automation{ID: "auto1", Name: "Test Automation"},
 	}
@@ -1229,6 +1243,7 @@ func TestEmailNodeExecutor_Execute_PreservesReplyTo(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    "recipient@example.com",
 			ContactEmail: "recipient@example.com",
 		},
 		ContactData: &domain.Contact{
@@ -1307,6 +1322,7 @@ func TestEmailNodeExecutor_Execute_GeneratesTemplateURLs(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    "recipient@example.com",
 			ContactEmail: "recipient@example.com",
 		},
 		ContactData: &domain.Contact{
@@ -1370,6 +1386,7 @@ func TestEmailNodeExecutor_Execute_NoListID_StillWorks(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    "recipient@example.com",
 			ContactEmail: "recipient@example.com",
 		},
 		ContactData: &domain.Contact{
@@ -1428,6 +1445,7 @@ func TestEmailNodeExecutor_Execute_ListRepoError(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    "recipient@example.com",
 			ContactEmail: "recipient@example.com",
 		},
 		ContactData: &domain.Contact{
@@ -1511,7 +1529,7 @@ func TestEmailNodeExecutor_Execute_MarketingEmail_UnsubscribedContact(t *testing
 			NextNodeID: strPtr("next_node"),
 			Config:     map[string]interface{}{"template_id": "tpl123"},
 		},
-		Contact:     &domain.ContactAutomation{ID: "ca1", ContactEmail: "recipient@example.com"},
+		Contact:     &domain.ContactAutomation{ID: "ca1", ContactID: testContactIDFor("recipient@example.com"), ContactEmail: "recipient@example.com"},
 		ContactData: &domain.Contact{Email: "recipient@example.com"},
 		Automation:  &domain.Automation{ID: "auto1", Name: "Test Automation", ListID: "list1"},
 	}
@@ -1561,7 +1579,7 @@ func TestEmailNodeExecutor_Execute_MarketingEmail_BouncedContact(t *testing.T) {
 			NextNodeID: strPtr("next_node"),
 			Config:     map[string]interface{}{"template_id": "tpl123"},
 		},
-		Contact:     &domain.ContactAutomation{ID: "ca1", ContactEmail: "recipient@example.com"},
+		Contact:     &domain.ContactAutomation{ID: "ca1", ContactID: testContactIDFor("recipient@example.com"), ContactEmail: "recipient@example.com"},
 		ContactData: &domain.Contact{Email: "recipient@example.com"},
 		Automation:  &domain.Automation{ID: "auto1", Name: "Test Automation", ListID: "list1"},
 	}
@@ -1608,7 +1626,7 @@ func TestEmailNodeExecutor_Execute_MarketingEmail_ComplainedContact(t *testing.T
 			NextNodeID: strPtr("next_node"),
 			Config:     map[string]interface{}{"template_id": "tpl123"},
 		},
-		Contact:     &domain.ContactAutomation{ID: "ca1", ContactEmail: "recipient@example.com"},
+		Contact:     &domain.ContactAutomation{ID: "ca1", ContactID: testContactIDFor("recipient@example.com"), ContactEmail: "recipient@example.com"},
 		ContactData: &domain.Contact{Email: "recipient@example.com"},
 		Automation:  &domain.Automation{ID: "auto1", Name: "Test Automation", ListID: "list1"},
 	}
@@ -1658,7 +1676,7 @@ func TestEmailNodeExecutor_Execute_MarketingEmail_ActiveContact(t *testing.T) {
 			NextNodeID: strPtr("next_node"),
 			Config:     map[string]interface{}{"template_id": "tpl123"},
 		},
-		Contact:     &domain.ContactAutomation{ID: "ca1", ContactEmail: "recipient@example.com"},
+		Contact:     &domain.ContactAutomation{ID: "ca1", ContactID: testContactIDFor("recipient@example.com"), ContactEmail: "recipient@example.com"},
 		ContactData: &domain.Contact{Email: "recipient@example.com"},
 		Automation:  &domain.Automation{ID: "auto1", Name: "Test Automation", ListID: "list1"},
 	}
@@ -1705,7 +1723,7 @@ func TestEmailNodeExecutor_Execute_MarketingEmail_ContactNotInList(t *testing.T)
 			NextNodeID: strPtr("next_node"),
 			Config:     map[string]interface{}{"template_id": "tpl123"},
 		},
-		Contact:     &domain.ContactAutomation{ID: "ca1", ContactEmail: "recipient@example.com"},
+		Contact:     &domain.ContactAutomation{ID: "ca1", ContactID: testContactIDFor("recipient@example.com"), ContactEmail: "recipient@example.com"},
 		ContactData: &domain.Contact{Email: "recipient@example.com"},
 		Automation:  &domain.Automation{ID: "auto1", Name: "Test Automation", ListID: "list1"},
 	}
@@ -1778,7 +1796,7 @@ func TestEmailNodeExecutor_Execute_MarketingEmail_RemovedContact(t *testing.T) {
 					NextNodeID: strPtr("next_node"),
 					Config:     map[string]interface{}{"template_id": "tpl123"},
 				},
-				Contact:     &domain.ContactAutomation{ID: "ca1", ContactEmail: "recipient@example.com"},
+				Contact:     &domain.ContactAutomation{ID: "ca1", ContactID: testContactIDFor("recipient@example.com"), ContactEmail: "recipient@example.com"},
 				ContactData: &domain.Contact{Email: "recipient@example.com"},
 				Automation:  &domain.Automation{ID: "auto1", Name: "Test Automation", ListID: "list1"},
 			}
@@ -1832,7 +1850,7 @@ func TestEmailNodeExecutor_Execute_MarketingEmail_NoListID(t *testing.T) {
 			NextNodeID: strPtr("next_node"),
 			Config:     map[string]interface{}{"template_id": "tpl123"},
 		},
-		Contact:     &domain.ContactAutomation{ID: "ca1", ContactEmail: "recipient@example.com"},
+		Contact:     &domain.ContactAutomation{ID: "ca1", ContactID: testContactIDFor("recipient@example.com"), ContactEmail: "recipient@example.com"},
 		ContactData: &domain.Contact{Email: "recipient@example.com"},
 		Automation:  &domain.Automation{ID: "auto1", Name: "Test Automation", ListID: ""},
 	}
@@ -1875,7 +1893,7 @@ func TestEmailNodeExecutor_Execute_TransactionalEmail_UnsubscribedContact(t *tes
 			NextNodeID: strPtr("next_node"),
 			Config:     map[string]interface{}{"template_id": "tpl123"},
 		},
-		Contact:     &domain.ContactAutomation{ID: "ca1", ContactEmail: "recipient@example.com"},
+		Contact:     &domain.ContactAutomation{ID: "ca1", ContactID: testContactIDFor("recipient@example.com"), ContactEmail: "recipient@example.com"},
 		ContactData: &domain.Contact{Email: "recipient@example.com"},
 		Automation:  &domain.Automation{ID: "auto1", Name: "Test Automation", ListID: "list1"},
 	}
@@ -1919,7 +1937,7 @@ func TestEmailNodeExecutor_Execute_UnsubscribeCategoryEmail_UnsubscribedContact(
 			NextNodeID: strPtr("next_node"),
 			Config:     map[string]interface{}{"template_id": "tpl123"},
 		},
-		Contact:     &domain.ContactAutomation{ID: "ca1", ContactEmail: "recipient@example.com"},
+		Contact:     &domain.ContactAutomation{ID: "ca1", ContactID: testContactIDFor("recipient@example.com"), ContactEmail: "recipient@example.com"},
 		ContactData: &domain.Contact{Email: "recipient@example.com"},
 		Automation:  &domain.Automation{ID: "auto1", Name: "Test Automation", ListID: "list1"},
 	}
@@ -1965,7 +1983,7 @@ func TestEmailNodeExecutor_Execute_BlogEmail_UnsubscribedContact(t *testing.T) {
 			NextNodeID: strPtr("next_node"),
 			Config:     map[string]interface{}{"template_id": "tpl123"},
 		},
-		Contact:     &domain.ContactAutomation{ID: "ca1", ContactEmail: "recipient@example.com"},
+		Contact:     &domain.ContactAutomation{ID: "ca1", ContactID: testContactIDFor("recipient@example.com"), ContactEmail: "recipient@example.com"},
 		ContactData: &domain.Contact{Email: "recipient@example.com"},
 		Automation:  &domain.Automation{ID: "auto1", Name: "Test Automation", ListID: "list1"},
 	}
@@ -2008,7 +2026,7 @@ func TestEmailNodeExecutor_Execute_MarketingEmail_ContactListRepoError(t *testin
 			NextNodeID: strPtr("next_node"),
 			Config:     map[string]interface{}{"template_id": "tpl123"},
 		},
-		Contact:     &domain.ContactAutomation{ID: "ca1", ContactEmail: "recipient@example.com"},
+		Contact:     &domain.ContactAutomation{ID: "ca1", ContactID: testContactIDFor("recipient@example.com"), ContactEmail: "recipient@example.com"},
 		ContactData: &domain.Contact{Email: "recipient@example.com"},
 		Automation:  &domain.Automation{ID: "auto1", Name: "Test Automation", ListID: "list1"},
 	}
@@ -2578,7 +2596,7 @@ func TestAddToListNodeExecutor_Execute_Success(t *testing.T) {
 		AddContactToList(gomock.Any(), "ws1", gomock.Any()).
 		Return(nil)
 	mockContactListRepo.EXPECT().
-		GetContactListIncludingRemoved(gomock.Any(), "ws1", "test@example.com", "list123").
+		GetContactListIncludingRemoved(gomock.Any(), "ws1", testContactIDFor("test@example.com"), "list123").
 		Return(&domain.ContactList{Status: domain.ContactListStatusActive}, nil)
 
 	executor := NewAddToListNodeExecutor(mockContactListRepo)
@@ -2596,6 +2614,7 @@ func TestAddToListNodeExecutor_Execute_Success(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    testContactIDFor("test@example.com"),
 			ContactEmail: "test@example.com",
 		},
 	}
@@ -2620,7 +2639,7 @@ func TestAddToListNodeExecutor_Execute_OptedOutContactIsLeftAlone(t *testing.T) 
 		WorkspaceID: "ws1",
 		Node: &domain.AutomationNode{ID: "add_to_list1", Type: domain.NodeTypeAddToList, NextNodeID: strPtr("next_node"),
 			Config: map[string]interface{}{"list_id": "list123", "status": "active"}},
-		Contact: &domain.ContactAutomation{ID: "ca1", ContactEmail: "test@example.com"},
+		Contact: &domain.ContactAutomation{ID: "ca1", ContactID: testContactIDFor("test@example.com"), ContactEmail: "test@example.com"},
 	}
 	for _, stored := range []domain.ContactListStatus{
 		domain.ContactListStatusUnsubscribed, domain.ContactListStatusBounced, domain.ContactListStatusComplained,
@@ -2629,7 +2648,7 @@ func TestAddToListNodeExecutor_Execute_OptedOutContactIsLeftAlone(t *testing.T) 
 			ctrl := gomock.NewController(t)
 			repo := mocks.NewMockContactListRepository(ctrl)
 			repo.EXPECT().AddContactToList(gomock.Any(), "ws1", gomock.Any()).Return(nil)
-			repo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), "ws1", "test@example.com", "list123").
+			repo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), "ws1", testContactIDFor("test@example.com"), "list123").
 				Return(&domain.ContactList{Status: stored}, nil)
 			repo.EXPECT().ResubscribeContactToList(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 
@@ -2645,7 +2664,7 @@ func TestAddToListNodeExecutor_Execute_OptedOutContactIsLeftAlone(t *testing.T) 
 		ctrl := gomock.NewController(t)
 		repo := mocks.NewMockContactListRepository(ctrl)
 		repo.EXPECT().AddContactToList(gomock.Any(), "ws1", gomock.Any()).Return(nil)
-		repo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), "ws1", "test@example.com", "list123").
+		repo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), "ws1", testContactIDFor("test@example.com"), "list123").
 			Return(nil, errors.New("connection reset"))
 
 		result, err := NewAddToListNodeExecutor(repo).Execute(context.Background(), params)
@@ -2681,6 +2700,7 @@ func TestAddToListNodeExecutor_Execute_RepositoryError(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    testContactIDFor("test@example.com"),
 			ContactEmail: "test@example.com",
 		},
 	}
@@ -2711,6 +2731,7 @@ func TestAddToListNodeExecutor_Execute_InvalidConfig(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    testContactIDFor("test@example.com"),
 			ContactEmail: "test@example.com",
 		},
 	}
@@ -2736,7 +2757,7 @@ func TestRemoveFromListNodeExecutor_Execute_Success(t *testing.T) {
 
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactListRepo.EXPECT().
-		RemoveContactFromList(gomock.Any(), "ws1", "test@example.com", "list123").
+		RemoveContactFromList(gomock.Any(), "ws1", testContactIDFor("test@example.com"), "list123").
 		Return(nil)
 
 	executor := NewRemoveFromListNodeExecutor(mockContactListRepo)
@@ -2753,6 +2774,7 @@ func TestRemoveFromListNodeExecutor_Execute_Success(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    testContactIDFor("test@example.com"),
 			ContactEmail: "test@example.com",
 		},
 	}
@@ -2775,7 +2797,7 @@ func TestRemoveFromListNodeExecutor_Execute_NotInList(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	// A contact with no row for the list is already where the step wants it: success.
 	mockContactListRepo.EXPECT().
-		RemoveContactFromList(gomock.Any(), "ws1", "test@example.com", "list123").
+		RemoveContactFromList(gomock.Any(), "ws1", testContactIDFor("test@example.com"), "list123").
 		Return(&domain.ErrContactListNotFound{Message: "contact list not found"})
 
 	executor := NewRemoveFromListNodeExecutor(mockContactListRepo)
@@ -2797,7 +2819,7 @@ func TestRemoveFromListNodeExecutor_Execute_RepositoryError(t *testing.T) {
 
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactListRepo.EXPECT().
-		RemoveContactFromList(gomock.Any(), "ws1", "test@example.com", "list123").
+		RemoveContactFromList(gomock.Any(), "ws1", testContactIDFor("test@example.com"), "list123").
 		Return(errors.New("connection reset"))
 
 	executor := NewRemoveFromListNodeExecutor(mockContactListRepo)
@@ -2821,6 +2843,7 @@ func removeFromListParams() NodeExecutionParams {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    testContactIDFor("test@example.com"),
 			ContactEmail: "test@example.com",
 		},
 	}
@@ -2845,6 +2868,7 @@ func TestRemoveFromListNodeExecutor_Execute_InvalidConfig(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    testContactIDFor("test@example.com"),
 			ContactEmail: "test@example.com",
 		},
 	}
@@ -2919,7 +2943,7 @@ func TestListStatusBranchNodeExecutor_Execute_NotInList(t *testing.T) {
 
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactListRepo.EXPECT().
-		GetContactListByIDs(gomock.Any(), "ws1", "test@example.com", "list123").
+		GetContactListByIDs(gomock.Any(), "ws1", testContactIDFor("test@example.com"), "list123").
 		Return(nil, &domain.ErrContactListNotFound{Message: "not found"})
 
 	executor := NewListStatusBranchNodeExecutor(mockContactListRepo)
@@ -2938,6 +2962,7 @@ func TestListStatusBranchNodeExecutor_Execute_NotInList(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    testContactIDFor("test@example.com"),
 			ContactEmail: "test@example.com",
 		},
 	}
@@ -2960,7 +2985,7 @@ func TestListStatusBranchNodeExecutor_Execute_ActiveStatus(t *testing.T) {
 
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactListRepo.EXPECT().
-		GetContactListByIDs(gomock.Any(), "ws1", "test@example.com", "list123").
+		GetContactListByIDs(gomock.Any(), "ws1", testContactIDFor("test@example.com"), "list123").
 		Return(&domain.ContactList{
 			Email:  "test@example.com",
 			ListID: "list123",
@@ -2983,6 +3008,7 @@ func TestListStatusBranchNodeExecutor_Execute_ActiveStatus(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    testContactIDFor("test@example.com"),
 			ContactEmail: "test@example.com",
 		},
 	}
@@ -3012,7 +3038,7 @@ func TestListStatusBranchNodeExecutor_Execute_NonActiveStatuses(t *testing.T) {
 
 			mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 			mockContactListRepo.EXPECT().
-				GetContactListByIDs(gomock.Any(), "ws1", "test@example.com", "list123").
+				GetContactListByIDs(gomock.Any(), "ws1", testContactIDFor("test@example.com"), "list123").
 				Return(&domain.ContactList{
 					Email:  "test@example.com",
 					ListID: "list123",
@@ -3035,6 +3061,7 @@ func TestListStatusBranchNodeExecutor_Execute_NonActiveStatuses(t *testing.T) {
 				},
 				Contact: &domain.ContactAutomation{
 					ID:           "ca1",
+					ContactID:    testContactIDFor("test@example.com"),
 					ContactEmail: "test@example.com",
 				},
 			}
@@ -3057,7 +3084,7 @@ func TestListStatusBranchNodeExecutor_Execute_RepositoryError(t *testing.T) {
 
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactListRepo.EXPECT().
-		GetContactListByIDs(gomock.Any(), "ws1", "test@example.com", "list123").
+		GetContactListByIDs(gomock.Any(), "ws1", testContactIDFor("test@example.com"), "list123").
 		Return(nil, errors.New("database connection error"))
 
 	executor := NewListStatusBranchNodeExecutor(mockContactListRepo)
@@ -3076,6 +3103,7 @@ func TestListStatusBranchNodeExecutor_Execute_RepositoryError(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    testContactIDFor("test@example.com"),
 			ContactEmail: "test@example.com",
 		},
 	}
@@ -3105,6 +3133,7 @@ func TestListStatusBranchNodeExecutor_Execute_InvalidConfig(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    testContactIDFor("test@example.com"),
 			ContactEmail: "test@example.com",
 		},
 	}
@@ -3121,7 +3150,7 @@ func TestListStatusBranchNodeExecutor_Execute_EmptyBranchCompletes(t *testing.T)
 
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactListRepo.EXPECT().
-		GetContactListByIDs(gomock.Any(), "ws1", "test@example.com", "list123").
+		GetContactListByIDs(gomock.Any(), "ws1", testContactIDFor("test@example.com"), "list123").
 		Return(nil, &domain.ErrContactListNotFound{Message: "not found"})
 
 	executor := NewListStatusBranchNodeExecutor(mockContactListRepo)
@@ -3140,6 +3169,7 @@ func TestListStatusBranchNodeExecutor_Execute_EmptyBranchCompletes(t *testing.T)
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    testContactIDFor("test@example.com"),
 			ContactEmail: "test@example.com",
 		},
 	}
@@ -3256,6 +3286,7 @@ func TestABTestNodeExecutor_Execute_DeterministicAssignment(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    testContactIDFor("test@example.com"),
 			ContactEmail: "test@example.com",
 		},
 	}
@@ -3306,6 +3337,7 @@ func TestABTestNodeExecutor_Execute_DifferentEmails(t *testing.T) {
 			},
 			Contact: &domain.ContactAutomation{
 				ID:           "ca1",
+				ContactID:    testContactIDFor(fmt.Sprintf("user%d@example.com", i)),
 				ContactEmail: fmt.Sprintf("user%d@example.com", i),
 			},
 		}
@@ -3349,6 +3381,7 @@ func TestABTestNodeExecutor_Execute_OutputContainsVariantInfo(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    testContactIDFor("test@example.com"),
 			ContactEmail: "test@example.com",
 		},
 	}
@@ -3377,6 +3410,7 @@ func TestABTestNodeExecutor_Execute_InvalidConfig(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    testContactIDFor("test@example.com"),
 			ContactEmail: "test@example.com",
 		},
 	}
@@ -3416,6 +3450,7 @@ func TestABTestNodeExecutor_Execute_DifferentNodeID(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    testContactIDFor("test@example.com"),
 			ContactEmail: "test@example.com",
 		},
 	}
@@ -3444,6 +3479,7 @@ func TestABTestNodeExecutor_Execute_DifferentNodeID(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    testContactIDFor("test@example.com"),
 			ContactEmail: "test@example.com",
 		},
 	}
@@ -3530,6 +3566,7 @@ func TestBuildWebhookPayload(t *testing.T) {
 	t.Run("builds payload with contact and automation", func(t *testing.T) {
 		firstName := &domain.NullableString{String: "John", IsNull: false}
 		contact := &domain.Contact{
+			ID:        testContactIDFor("john@example.com"),
 			Email:     "john@example.com",
 			FirstName: firstName,
 		}
@@ -3541,6 +3578,7 @@ func TestBuildWebhookPayload(t *testing.T) {
 
 		payload := buildWebhookPayload(contact, automation, "node123")
 
+		assert.Equal(t, testContactIDFor("john@example.com"), payload["contact_id"])
 		assert.Equal(t, "john@example.com", payload["email"])
 		assert.Equal(t, "auto123", payload["automation_id"])
 		assert.Equal(t, "Test Automation", payload["automation_name"])
@@ -3557,6 +3595,7 @@ func TestBuildWebhookPayload(t *testing.T) {
 
 		payload := buildWebhookPayload(nil, automation, "node123")
 
+		assert.NotContains(t, payload, "contact_id")
 		assert.NotContains(t, payload, "email")
 		assert.NotContains(t, payload, "contact")
 		assert.Equal(t, "auto123", payload["automation_id"])
@@ -3609,6 +3648,7 @@ func TestWebhookNodeExecutor_Execute_Success(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    testContactIDFor("test@example.com"),
 			ContactEmail: "test@example.com",
 		},
 		ContactData: &domain.Contact{
@@ -3663,6 +3703,7 @@ func TestWebhookNodeExecutor_Execute_WithSecret(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    testContactIDFor("test@example.com"),
 			ContactEmail: "test@example.com",
 		},
 		ContactData: &domain.Contact{
@@ -3706,6 +3747,7 @@ func TestWebhookNodeExecutor_Execute_4xxError(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    testContactIDFor("test@example.com"),
 			ContactEmail: "test@example.com",
 		},
 		ContactData: &domain.Contact{
@@ -3750,6 +3792,7 @@ func TestWebhookNodeExecutor_Execute_5xxError(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    testContactIDFor("test@example.com"),
 			ContactEmail: "test@example.com",
 		},
 		ContactData: &domain.Contact{
@@ -3795,6 +3838,7 @@ func TestWebhookNodeExecutor_Execute_NonJSONResponse(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    testContactIDFor("test@example.com"),
 			ContactEmail: "test@example.com",
 		},
 		ContactData: &domain.Contact{
@@ -3833,6 +3877,7 @@ func TestWebhookNodeExecutor_Execute_InvalidConfig(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    testContactIDFor("test@example.com"),
 			ContactEmail: "test@example.com",
 		},
 		ContactData: &domain.Contact{
@@ -3876,6 +3921,7 @@ func TestWebhookNodeExecutor_Execute_EmptyResponse(t *testing.T) {
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    testContactIDFor("test@example.com"),
 			ContactEmail: "test@example.com",
 		},
 		ContactData: &domain.Contact{
@@ -3978,6 +4024,7 @@ func enqueueAutomationEmail(t *testing.T, webAnalytics *domain.WebAnalyticsSetti
 		},
 		Contact: &domain.ContactAutomation{
 			ID:           "ca1",
+			ContactID:    testContactIDFor(contactEmail),
 			ContactEmail: contactEmail,
 		},
 		ContactData: &domain.Contact{Email: contactEmail},
@@ -4005,7 +4052,7 @@ func webhookNodeTestParams(config map[string]interface{}) NodeExecutionParams {
 			NextNodeID: strPtr("next_node"),
 			Config:     config,
 		},
-		Contact:     &domain.ContactAutomation{ID: "ca1", ContactEmail: "test@example.com"},
+		Contact:     &domain.ContactAutomation{ID: "ca1", ContactID: testContactIDFor("test@example.com"), ContactEmail: "test@example.com"},
 		ContactData: &domain.Contact{Email: "test@example.com"},
 		Automation:  &domain.Automation{ID: "auto1", Name: "Test Automation"},
 	}
@@ -4508,7 +4555,7 @@ func TestEmailNodeExecutor_Execute_TranslationSender(t *testing.T) {
 					ID: "email_node1", Type: domain.NodeTypeEmail, NextNodeID: strPtr("next_node"),
 					Config: map[string]interface{}{"template_id": "tpl123"},
 				},
-				Contact:     &domain.ContactAutomation{ID: "ca1", ContactEmail: "recipient@example.com"},
+				Contact:     &domain.ContactAutomation{ID: "ca1", ContactID: testContactIDFor("recipient@example.com"), ContactEmail: "recipient@example.com"},
 				ContactData: contact,
 				Automation:  &domain.Automation{ID: "auto1", Name: "Test Automation", ListID: "list1"},
 			})
@@ -4566,7 +4613,7 @@ func TestEmailNodeExecutor_Execute_RecordsTheRenderedLanguage(t *testing.T) {
 					ID: "email_node1", Type: domain.NodeTypeEmail, NextNodeID: strPtr("next_node"),
 					Config: map[string]interface{}{"template_id": "tpl123"},
 				},
-				Contact:     &domain.ContactAutomation{ID: "ca1", ContactEmail: "recipient@example.com"},
+				Contact:     &domain.ContactAutomation{ID: "ca1", ContactID: testContactIDFor("recipient@example.com"), ContactEmail: "recipient@example.com"},
 				ContactData: contact,
 				Automation:  &domain.Automation{ID: "auto1", Name: "Test Automation", ListID: "list1"},
 			})
@@ -4583,7 +4630,7 @@ func TestListNodeExecutors_CancelledRunFailsTheStep(t *testing.T) {
 			WorkspaceID: "ws1",
 			Node: &domain.AutomationNode{ID: "n1", Type: nodeType, NextNodeID: strPtr("next_node"),
 				Config: map[string]interface{}{"list_id": "list123", "status": "active"}},
-			Contact: &domain.ContactAutomation{ID: "ca1", ContactEmail: "test@example.com"},
+			Contact: &domain.ContactAutomation{ID: "ca1", ContactID: testContactIDFor("test@example.com"), ContactEmail: "test@example.com"},
 		}
 	}
 	steps := map[string]struct {
@@ -4596,7 +4643,7 @@ func TestListNodeExecutors_CancelledRunFailsTheStep(t *testing.T) {
 			return NewAddToListNodeExecutor(repo).Execute(ctx, p)
 		}},
 		"remove_from_list": {domain.NodeTypeRemoveFromList, func(repo *mocks.MockContactListRepository, ctx context.Context, cancel context.CancelFunc, p NodeExecutionParams) (*NodeExecutionResult, error) {
-			repo.EXPECT().RemoveContactFromList(gomock.Any(), "ws1", "test@example.com", "list123").DoAndReturn(
+			repo.EXPECT().RemoveContactFromList(gomock.Any(), "ws1", testContactIDFor("test@example.com"), "list123").DoAndReturn(
 				func(context.Context, string, string, string) error { cancel(); return context.Canceled })
 			return NewRemoveFromListNodeExecutor(repo).Execute(ctx, p)
 		}},
@@ -4675,7 +4722,7 @@ func TestEmailNodeExecutor_Execute_PassesTheTriggerEvent(t *testing.T) {
 					NextNodeID: strPtr("next_node"),
 					Config:     map[string]interface{}{"template_id": "tpl123"},
 				},
-				Contact:     &domain.ContactAutomation{ID: "ca1", ContactEmail: "recipient@example.com", Context: tc.context},
+				Contact:     &domain.ContactAutomation{ID: "ca1", ContactID: testContactIDFor("recipient@example.com"), ContactEmail: "recipient@example.com", Context: tc.context},
 				ContactData: &domain.Contact{Email: "recipient@example.com"},
 				Automation:  &domain.Automation{ID: "auto1", Name: "Cart reminder"},
 			})
@@ -4720,7 +4767,7 @@ func jsonDateConditionMap(operator string, values ...string) map[string]interfac
 // « not in the last N days ») is pinned by the integration test of segment value errors.
 func TestBranchAndFilterNodes_CastJSONValuesDefensively(t *testing.T) {
 	defensive := castTimestamp(`(custom_json_1['renewed_at'] #>> '{}')`, castDefensively)
-	expected := regexp.QuoteMeta("SELECT EXISTS (SELECT email FROM contacts WHERE (" + defensive + " > $1) AND email = $2)")
+	expected := regexp.QuoteMeta("SELECT EXISTS (SELECT id FROM contacts WHERE (" + defensive + " > $1) AND id = $2::uuid)")
 
 	t.Run("filter", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
@@ -4729,7 +4776,7 @@ func TestBranchAndFilterNodes_CastJSONValuesDefensively(t *testing.T) {
 		defer db.Close()
 		workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
 		workspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws1").Return(db, nil)
-		mock.ExpectQuery("^"+expected+"$").WithArgs(sqlmock.AnyArg(), "test@example.com").
+		mock.ExpectQuery("^"+expected+"$").WithArgs(sqlmock.AnyArg(), testContactIDFor("test@example.com")).
 			WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(false))
 
 		result, err := NewFilterNodeExecutor(NewQueryBuilder(), workspaceRepo).Execute(context.Background(), NodeExecutionParams{
@@ -4738,7 +4785,7 @@ func TestBranchAndFilterNodes_CastJSONValuesDefensively(t *testing.T) {
 				"continue_node_id": "continue_node", "exit_node_id": "exit_node",
 				"conditions": jsonDateConditionMap("after_date", "2026-01-01T00:00:00Z"),
 			}},
-			ContactData: &domain.Contact{Email: "test@example.com"},
+			ContactData: &domain.Contact{ID: testContactIDFor("test@example.com"), Email: "test@example.com"},
 		})
 		require.NoError(t, err)
 		assert.Equal(t, "exit_node", *result.NextNodeID)
@@ -4752,7 +4799,7 @@ func TestBranchAndFilterNodes_CastJSONValuesDefensively(t *testing.T) {
 		defer db.Close()
 		workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
 		workspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws1").Return(db, nil)
-		mock.ExpectQuery("^"+expected+"$").WithArgs(sqlmock.AnyArg(), "test@example.com").
+		mock.ExpectQuery("^"+expected+"$").WithArgs(sqlmock.AnyArg(), testContactIDFor("test@example.com")).
 			WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
 
 		result, err := NewBranchNodeExecutor(NewQueryBuilder(), workspaceRepo).Execute(context.Background(), NodeExecutionParams{
@@ -4765,7 +4812,7 @@ func TestBranchAndFilterNodes_CastJSONValuesDefensively(t *testing.T) {
 				},
 				"default_path_id": "p2",
 			}},
-			ContactData: &domain.Contact{Email: "test@example.com"},
+			ContactData: &domain.Contact{ID: testContactIDFor("test@example.com"), Email: "test@example.com"},
 		})
 		require.NoError(t, err)
 		assert.Equal(t, "renewed_node", *result.NextNodeID)

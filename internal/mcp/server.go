@@ -204,7 +204,7 @@ type AutomationService interface {
 	List(ctx context.Context, workspaceID string, filter domain.AutomationFilter) ([]*domain.Automation, int, error)
 	Get(ctx context.Context, workspaceID, automationID string) (*domain.Automation, error)
 	CountJourneys(ctx context.Context, workspaceID string, automationIDs []string) (map[string]domain.JourneyCounts, error)
-	GetContactNodeExecutions(ctx context.Context, workspaceID, automationID, email string) (*domain.ContactAutomation, []*domain.NodeExecution, error)
+	GetContactNodeExecutions(ctx context.Context, workspaceID, automationID string, contact domain.ContactDesignation) (*domain.ContactAutomation, []*domain.NodeExecution, error)
 	GetNodeStats(ctx context.Context, workspaceID, automationID string, since, until *time.Time) (*domain.NodeStatsResponse, error)
 	Activate(ctx context.Context, workspaceID, automationID string) error
 	Pause(ctx context.Context, workspaceID, automationID string) error

@@ -82,7 +82,7 @@ func TestAutomationService_Create(t *testing.T) {
 	mockAuthService := mocks.NewMockAuthService(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 
-	service := NewAutomationService(mockRepo, mockAuthService, mockLogger, false)
+	service := NewAutomationService(mockRepo, mocks.NewMockContactRepository(ctrl), mockAuthService, mockLogger, false)
 
 	ctx := context.Background()
 	workspaceID := "workspace-123"
@@ -157,7 +157,7 @@ func TestAutomationService_Get(t *testing.T) {
 	mockAuthService := mocks.NewMockAuthService(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 
-	service := NewAutomationService(mockRepo, mockAuthService, mockLogger, false)
+	service := NewAutomationService(mockRepo, mocks.NewMockContactRepository(ctrl), mockAuthService, mockLogger, false)
 
 	ctx := context.Background()
 	workspaceID := "workspace-123"
@@ -213,7 +213,7 @@ func TestAutomationService_List(t *testing.T) {
 	mockAuthService := mocks.NewMockAuthService(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 
-	service := NewAutomationService(mockRepo, mockAuthService, mockLogger, false)
+	service := NewAutomationService(mockRepo, mocks.NewMockContactRepository(ctrl), mockAuthService, mockLogger, false)
 
 	ctx := context.Background()
 	workspaceID := "workspace-123"
@@ -260,7 +260,7 @@ func TestAutomationService_Update(t *testing.T) {
 	mockAuthService := mocks.NewMockAuthService(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 
-	service := NewAutomationService(mockRepo, mockAuthService, mockLogger, false)
+	service := NewAutomationService(mockRepo, mocks.NewMockContactRepository(ctrl), mockAuthService, mockLogger, false)
 
 	ctx := context.Background()
 	workspaceID := "workspace-123"
@@ -624,7 +624,7 @@ func TestAutomationService_WebhookNodeTargets(t *testing.T) {
 		ctx := context.Background()
 		auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), workspaceID).
 			Return(ctx, &domain.User{}, automationTransitionUserWorkspace(workspaceID), nil).AnyTimes()
-		return NewAutomationService(repo, auth, pkgmocks.NewMockLogger(ctrl), allowPrivateWebhookHosts), repo, ctx
+		return NewAutomationService(repo, mocks.NewMockContactRepository(ctrl), auth, pkgmocks.NewMockLogger(ctrl), allowPrivateWebhookHosts), repo, ctx
 	}
 
 	// createTestAutomationService names "node-root" as the root, so the trigger
@@ -788,7 +788,7 @@ func TestAutomationService_Update_OmittedNodesKeepTheStoredWorkflow(t *testing.T
 	mockAuthService := mocks.NewMockAuthService(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 
-	service := NewAutomationService(mockRepo, mockAuthService, mockLogger, false)
+	service := NewAutomationService(mockRepo, mocks.NewMockContactRepository(ctrl), mockAuthService, mockLogger, false)
 
 	ctx := context.Background()
 	workspaceID := "workspace-123"
@@ -925,7 +925,7 @@ func TestAutomationService_Delete(t *testing.T) {
 	mockAuthService := mocks.NewMockAuthService(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 
-	service := NewAutomationService(mockRepo, mockAuthService, mockLogger, false)
+	service := NewAutomationService(mockRepo, mocks.NewMockContactRepository(ctrl), mockAuthService, mockLogger, false)
 
 	ctx := context.Background()
 	workspaceID := "workspace-123"
@@ -997,7 +997,7 @@ func TestAutomationService_Activate(t *testing.T) {
 	mockAuthService := mocks.NewMockAuthService(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 
-	service := NewAutomationService(mockRepo, mockAuthService, mockLogger, false)
+	service := NewAutomationService(mockRepo, mocks.NewMockContactRepository(ctrl), mockAuthService, mockLogger, false)
 
 	ctx := context.Background()
 	workspaceID := "workspace-123"
@@ -1259,7 +1259,7 @@ func TestAutomationService_Pause(t *testing.T) {
 	mockAuthService := mocks.NewMockAuthService(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 
-	service := NewAutomationService(mockRepo, mockAuthService, mockLogger, false)
+	service := NewAutomationService(mockRepo, mocks.NewMockContactRepository(ctrl), mockAuthService, mockLogger, false)
 
 	ctx := context.Background()
 	workspaceID := "workspace-123"
@@ -1312,7 +1312,7 @@ func TestAutomationService_GetContactNodeExecutions(t *testing.T) {
 	mockAuthService := mocks.NewMockAuthService(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 
-	service := NewAutomationService(mockRepo, mockAuthService, mockLogger, false)
+	service := NewAutomationService(mockRepo, mocks.NewMockContactRepository(ctrl), mockAuthService, mockLogger, false)
 
 	ctx := context.Background()
 	workspaceID := "workspace-123"
@@ -1323,6 +1323,7 @@ func TestAutomationService_GetContactNodeExecutions(t *testing.T) {
 		contactAutomation := &domain.ContactAutomation{
 			ID:           "ca-123",
 			AutomationID: automationID,
+			ContactID:    testContactIDFor(email),
 			ContactEmail: email,
 			Status:       domain.ContactAutomationStatusActive,
 		}
@@ -1344,10 +1345,10 @@ func TestAutomationService_GetContactNodeExecutions(t *testing.T) {
 		}
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), workspaceID).Return(ctx, &domain.User{}, userWorkspace, nil)
 		mockRepo.EXPECT().GetByID(ctx, workspaceID, automationID).Return(createTestAutomationService(automationID, workspaceID), nil)
-		mockRepo.EXPECT().GetContactAutomationByEmail(ctx, workspaceID, automationID, email).Return(contactAutomation, nil)
+		mockRepo.EXPECT().GetContactAutomationByContact(ctx, workspaceID, automationID, email).Return(contactAutomation, nil)
 		mockRepo.EXPECT().GetNodeExecutions(ctx, workspaceID, "ca-123").Return(nodeExecutions, nil)
 
-		ca, entries, err := service.GetContactNodeExecutions(ctx, workspaceID, automationID, email)
+		ca, entries, err := service.GetContactNodeExecutions(ctx, workspaceID, automationID, domain.ContactDesignation{Email: email})
 		assert.NoError(t, err)
 		assert.NotNil(t, ca)
 		assert.Equal(t, email, ca.ContactEmail)
@@ -1357,7 +1358,7 @@ func TestAutomationService_GetContactNodeExecutions(t *testing.T) {
 	t.Run("authentication failure", func(t *testing.T) {
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), workspaceID).Return(ctx, nil, nil, errors.New("auth error"))
 
-		ca, entries, err := service.GetContactNodeExecutions(ctx, workspaceID, automationID, email)
+		ca, entries, err := service.GetContactNodeExecutions(ctx, workspaceID, automationID, domain.ContactDesignation{Email: email})
 		assert.Error(t, err)
 		assert.Nil(t, ca)
 		assert.Nil(t, entries)
@@ -1372,13 +1373,56 @@ func TestAutomationService_GetContactNodeExecutions(t *testing.T) {
 		}
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), workspaceID).Return(ctx, &domain.User{}, userWorkspace, nil)
 		mockRepo.EXPECT().GetByID(ctx, workspaceID, automationID).Return(createTestAutomationService(automationID, workspaceID), nil)
-		mockRepo.EXPECT().GetContactAutomationByEmail(ctx, workspaceID, automationID, email).
+		mockRepo.EXPECT().GetContactAutomationByContact(ctx, workspaceID, automationID, email).
 			Return(nil, &domain.ErrNotFound{Entity: "contact_automation", ID: email})
 
-		ca, entries, err := service.GetContactNodeExecutions(ctx, workspaceID, automationID, email)
+		ca, entries, err := service.GetContactNodeExecutions(ctx, workspaceID, automationID, domain.ContactDesignation{Email: email})
 		assert.Nil(t, ca)
 		assert.Nil(t, entries)
 		requireNotFound(t, err, "contact_automation", email)
+	})
+
+	// By contact id, the contact must exist; its journey is then read by that id.
+	t.Run("a contact id designates the contact", func(t *testing.T) {
+		contactID := testContactIDFor(email)
+		svc, repo, contactRepo, auth := newNodeExecutionsService(t)
+		auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), workspaceID).
+			Return(ctx, &domain.User{}, automationTransitionUserWorkspace(workspaceID), nil)
+		repo.EXPECT().GetByID(ctx, workspaceID, automationID).Return(createTestAutomationService(automationID, workspaceID), nil)
+		contactRepo.EXPECT().GetContactByID(ctx, workspaceID, contactID).Return(&domain.Contact{ID: contactID, Email: email}, nil)
+		repo.EXPECT().GetContactAutomationByContact(ctx, workspaceID, automationID, contactID).
+			Return(&domain.ContactAutomation{ID: "ca-123", ContactID: contactID, ContactEmail: email}, nil)
+		repo.EXPECT().GetNodeExecutions(ctx, workspaceID, "ca-123").Return(nil, nil)
+
+		ca, _, err := svc.GetContactNodeExecutions(ctx, workspaceID, automationID, domain.ContactDesignation{ContactID: contactID})
+		require.NoError(t, err)
+		assert.Equal(t, contactID, ca.ContactID)
+	})
+
+	t.Run("a contact id nobody has is not found, and no journey is read", func(t *testing.T) {
+		contactID := testContactIDFor(email)
+		svc, repo, contactRepo, auth := newNodeExecutionsService(t)
+		auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), workspaceID).
+			Return(ctx, &domain.User{}, automationTransitionUserWorkspace(workspaceID), nil)
+		repo.EXPECT().GetByID(ctx, workspaceID, automationID).Return(createTestAutomationService(automationID, workspaceID), nil)
+		contactRepo.EXPECT().GetContactByID(ctx, workspaceID, contactID).Return(nil, domain.ErrContactNotFound)
+
+		_, _, err := svc.GetContactNodeExecutions(ctx, workspaceID, automationID, domain.ContactDesignation{ContactID: contactID})
+		require.ErrorIs(t, err, domain.ErrContactNotFound)
+	})
+
+	t.Run("a contact id given with an email its contact does not hold is a conflict", func(t *testing.T) {
+		contactID := testContactIDFor(email)
+		svc, repo, contactRepo, auth := newNodeExecutionsService(t)
+		auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), workspaceID).
+			Return(ctx, &domain.User{}, automationTransitionUserWorkspace(workspaceID), nil)
+		repo.EXPECT().GetByID(ctx, workspaceID, automationID).Return(createTestAutomationService(automationID, workspaceID), nil)
+		contactRepo.EXPECT().GetContactByID(ctx, workspaceID, contactID).Return(&domain.Contact{ID: contactID, Email: email}, nil)
+
+		_, _, err := svc.GetContactNodeExecutions(ctx, workspaceID, automationID,
+			domain.ContactDesignation{ContactID: contactID, Email: "other@example.com"})
+		var conflict *domain.ErrContactIdentityConflict
+		require.ErrorAs(t, err, &conflict)
 	})
 
 	// An unknown or deleted automation (GetByID excludes deleted ones) is not found before any
@@ -1393,13 +1437,26 @@ func TestAutomationService_GetContactNodeExecutions(t *testing.T) {
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), workspaceID).Return(ctx, &domain.User{}, userWorkspace, nil)
 		mockRepo.EXPECT().GetByID(ctx, workspaceID, automationID).
 			Return(nil, &domain.ErrNotFound{Entity: "automation", ID: automationID})
-		mockRepo.EXPECT().GetContactAutomationByEmail(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+		mockRepo.EXPECT().GetContactAutomationByContact(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 
-		ca, entries, err := service.GetContactNodeExecutions(ctx, workspaceID, automationID, email)
+		ca, entries, err := service.GetContactNodeExecutions(ctx, workspaceID, automationID, domain.ContactDesignation{Email: email})
 		assert.Nil(t, ca)
 		assert.Nil(t, entries)
 		requireNotFound(t, err, "automation", automationID)
 	})
+}
+
+// newNodeExecutionsService gives a subtest its own strict mocks: a journey read the service
+// must not make fails the test.
+func newNodeExecutionsService(t *testing.T) (*AutomationService, *mocks.MockAutomationRepository, *mocks.MockContactRepository, *mocks.MockAuthService) {
+	t.Helper()
+	ctrl := gomock.NewController(t)
+	t.Cleanup(ctrl.Finish)
+
+	repo := mocks.NewMockAutomationRepository(ctrl)
+	contactRepo := mocks.NewMockContactRepository(ctrl)
+	auth := mocks.NewMockAuthService(ctrl)
+	return NewAutomationService(repo, contactRepo, auth, pkgmocks.NewMockLogger(ctrl), false), repo, contactRepo, auth
 }
 
 // newAutomationTransitionMocks gives each subtest its own controller so an expectation set
@@ -1412,7 +1469,7 @@ func newAutomationTransitionMocks(t *testing.T) (*AutomationService, *mocks.Mock
 	repo := mocks.NewMockAutomationRepository(ctrl)
 	auth := mocks.NewMockAuthService(ctrl)
 	log := pkgmocks.NewMockLogger(ctrl)
-	return NewAutomationService(repo, auth, log, false), repo, auth, log
+	return NewAutomationService(repo, mocks.NewMockContactRepository(ctrl), auth, log, false), repo, auth, log
 }
 
 func automationTransitionUserWorkspace(workspaceID string) *domain.UserWorkspace {
@@ -1992,7 +2049,7 @@ func TestAutomationService_Update_OmittedExitOnReplyKeepsTheStoredSetting(t *tes
 	mockAuthService := mocks.NewMockAuthService(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 
-	service := NewAutomationService(mockRepo, mockAuthService, mockLogger, false)
+	service := NewAutomationService(mockRepo, mocks.NewMockContactRepository(ctrl), mockAuthService, mockLogger, false)
 
 	ctx := context.Background()
 	workspaceID := "workspace-123"
@@ -2113,7 +2170,7 @@ func TestAutomationService_Update_OmittedListIDKeepsTheStoredList(t *testing.T) 
 	mockAuthService := mocks.NewMockAuthService(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 
-	service := NewAutomationService(mockRepo, mockAuthService, mockLogger, false)
+	service := NewAutomationService(mockRepo, mocks.NewMockContactRepository(ctrl), mockAuthService, mockLogger, false)
 
 	ctx := context.Background()
 	workspaceID := "workspace-123"

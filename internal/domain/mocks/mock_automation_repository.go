@@ -268,19 +268,19 @@ func (mr *MockAutomationRepositoryMockRecorder) GetContactAutomation(arg0, arg1,
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetContactAutomation", reflect.TypeOf((*MockAutomationRepository)(nil).GetContactAutomation), arg0, arg1, arg2)
 }
 
-// GetContactAutomationByEmail mocks base method.
-func (m *MockAutomationRepository) GetContactAutomationByEmail(arg0 context.Context, arg1, arg2, arg3 string) (*domain.ContactAutomation, error) {
+// GetContactAutomationByContact mocks base method.
+func (m *MockAutomationRepository) GetContactAutomationByContact(arg0 context.Context, arg1, arg2, arg3 string) (*domain.ContactAutomation, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetContactAutomationByEmail", arg0, arg1, arg2, arg3)
+	ret := m.ctrl.Call(m, "GetContactAutomationByContact", arg0, arg1, arg2, arg3)
 	ret0, _ := ret[0].(*domain.ContactAutomation)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// GetContactAutomationByEmail indicates an expected call of GetContactAutomationByEmail.
-func (mr *MockAutomationRepositoryMockRecorder) GetContactAutomationByEmail(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
+// GetContactAutomationByContact indicates an expected call of GetContactAutomationByContact.
+func (mr *MockAutomationRepositoryMockRecorder) GetContactAutomationByContact(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetContactAutomationByEmail", reflect.TypeOf((*MockAutomationRepository)(nil).GetContactAutomationByEmail), arg0, arg1, arg2, arg3)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetContactAutomationByContact", reflect.TypeOf((*MockAutomationRepository)(nil).GetContactAutomationByContact), arg0, arg1, arg2, arg3)
 }
 
 // GetContactAutomationTx mocks base method.

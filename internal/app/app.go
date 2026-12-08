@@ -1479,6 +1479,7 @@ func (a *App) InitServices() error {
 	// automations take.
 	a.automationService = service.NewAutomationService(
 		a.automationRepo,
+		a.contactRepo,
 		a.authService,
 		a.logger,
 		a.config.Webhook.AllowPrivateDeliveryHosts,

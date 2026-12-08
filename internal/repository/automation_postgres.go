@@ -576,13 +576,19 @@ func (r *AutomationRepository) UpdateContactAutomationIfActive(ctx context.Conte
 // exitOnReplyAttempts times. A stats value that is not a JSON object (JSON null, a
 // scalar) is replaced by one, since concatenating to it would store an array that
 // the automation no longer loads.
-func (r *AutomationRepository) ExitContactJourneysOnReply(ctx context.Context, workspaceID, contactEmail string, automationID *string, reason string, before time.Time) (int, error) {
+//
+// The contact is designated by its id, or by the email it holds.
+func (r *AutomationRepository) ExitContactJourneysOnReply(ctx context.Context, workspaceID, contact string, automationID *string, reason string, before time.Time) (int, error) {
 	db, err := r.getDB(ctx, workspaceID)
 	if err != nil {
 		return 0, fmt.Errorf("failed to get database connection: %w", err)
 	}
 
-	args := []interface{}{reason, contactEmail, before, time.Now().UTC()}
+	// Contacts hold their email normalised.
+	if !domain.IsContactID(contact) {
+		contact = domain.NormalizeEmail(contact)
+	}
+	args := []interface{}{reason, contact, before, time.Now().UTC()}
 	automationFilter := ""
 	if automationID != nil && *automationID != "" {
 		automationFilter = "\n\t\t\t  AND automation_id = $5"
@@ -593,7 +599,7 @@ func (r *AutomationRepository) ExitContactJourneysOnReply(ctx context.Context, w
 		WITH exited AS (
 			UPDATE contact_automations
 			SET status = 'exited', scheduled_at = NULL, exit_reason = $1
-			WHERE contact_email = $2
+			WHERE contact_id = %s
 			  AND status = 'active'
 			  AND entered_at < $3
 			  AND automation_id IN (
@@ -612,7 +618,7 @@ func (r *AutomationRepository) ExitContactJourneysOnReply(ctx context.Context, w
 			updated_at = $4
 		FROM counts c JOIN locked l ON l.id = c.automation_id
 		WHERE a.id = c.automation_id
-		RETURNING c.n`, automationFilter)
+		RETURNING c.n`, contactIDOf(contact, "$2"), automationFilter)
 
 	var total int
 	attempt := 1
@@ -924,6 +930,22 @@ func (r *AutomationRepository) DropAutomationTriggerWithLockTimeout(ctx context.
 
 // Contact automation operations
 
+// journeyContactEmail is the SQL expression of the email the contact of a journey holds now,
+// journeys being the name or alias of contact_automations: a journey carries its contact's id.
+// It is empty once the contact is gone, until the erasure deletes the journey.
+func journeyContactEmail(journeys string) string {
+	return "COALESCE((SELECT jc.email FROM contacts jc WHERE jc.id = " + journeys + ".contact_id), '')"
+}
+
+// contactAutomationColumns are the columns of a journey read from contact_automations, in
+// scan order.
+var contactAutomationColumns = []string{
+	"id", "automation_id", "contact_id::text", journeyContactEmail("contact_automations") + " AS contact_email",
+	"current_node_id", "status",
+	"exit_reason", "entered_at", "scheduled_at", "context", "retry_count", "last_error",
+	"last_retry_at", "max_retries",
+}
+
 // GetContactAutomation retrieves a contact automation by ID
 func (r *AutomationRepository) GetContactAutomation(ctx context.Context, workspaceID, id string) (*domain.ContactAutomation, error) {
 	return r.GetContactAutomationTx(ctx, nil, workspaceID, id)
@@ -932,11 +954,7 @@ func (r *AutomationRepository) GetContactAutomation(ctx context.Context, workspa
 // GetContactAutomationTx retrieves a contact automation by ID within a transaction
 func (r *AutomationRepository) GetContactAutomationTx(ctx context.Context, tx *sql.Tx, workspaceID, id string) (*domain.ContactAutomation, error) {
 	query, args, err := automationPsql.
-		Select(
-			"id", "automation_id", "contact_email", "current_node_id", "status",
-			"exit_reason", "entered_at", "scheduled_at", "context", "retry_count", "last_error",
-			"last_retry_at", "max_retries",
-		).
+		Select(contactAutomationColumns...).
 		From("contact_automations").
 		Where(sq.Eq{"id": id}).
 		ToSql()
@@ -961,7 +979,7 @@ func (r *AutomationRepository) GetContactAutomationTx(ctx context.Context, tx *s
 	var contextJSON []byte
 
 	err = queryer.QueryRowContext(ctx, query, args...).Scan(
-		&ca.ID, &ca.AutomationID, &ca.ContactEmail, &ca.CurrentNodeID, &ca.Status,
+		&ca.ID, &ca.AutomationID, &ca.ContactID, &ca.ContactEmail, &ca.CurrentNodeID, &ca.Status,
 		&ca.ExitReason, &ca.EnteredAt, &ca.ScheduledAt, &contextJSON, &ca.RetryCount, &ca.LastError,
 		&ca.LastRetryAt, &ca.MaxRetries,
 	)
@@ -981,21 +999,24 @@ func (r *AutomationRepository) GetContactAutomationTx(ctx context.Context, tx *s
 	return &ca, nil
 }
 
-// GetContactAutomationByEmail retrieves a contact automation by automation ID and email
-func (r *AutomationRepository) GetContactAutomationByEmail(ctx context.Context, workspaceID, automationID, email string) (*domain.ContactAutomation, error) {
+// GetContactAutomationByContact retrieves the latest journey of a contact through an
+// automation. The contact is designated by its id, or by the email it holds.
+func (r *AutomationRepository) GetContactAutomationByContact(ctx context.Context, workspaceID, automationID, contact string) (*domain.ContactAutomation, error) {
 	db, err := r.getDB(ctx, workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get database connection: %w", err)
 	}
 
+	// Contacts hold their email normalised.
+	if !domain.IsContactID(contact) {
+		contact = domain.NormalizeEmail(contact)
+	}
+
 	query, args, err := automationPsql.
-		Select(
-			"id", "automation_id", "contact_email", "current_node_id", "status",
-			"exit_reason", "entered_at", "scheduled_at", "context", "retry_count", "last_error",
-			"last_retry_at", "max_retries",
-		).
+		Select(contactAutomationColumns...).
 		From("contact_automations").
-		Where(sq.Eq{"automation_id": automationID, "contact_email": email}).
+		Where(sq.Eq{"automation_id": automationID}).
+		Where(sq.Expr("contact_id = "+contactIDOf(contact, "?"), contact)).
 		OrderBy("entered_at DESC").
 		Limit(1).
 		ToSql()
@@ -1007,15 +1028,15 @@ func (r *AutomationRepository) GetContactAutomationByEmail(ctx context.Context, 
 	var contextJSON []byte
 
 	err = db.QueryRowContext(ctx, query, args...).Scan(
-		&ca.ID, &ca.AutomationID, &ca.ContactEmail, &ca.CurrentNodeID, &ca.Status,
+		&ca.ID, &ca.AutomationID, &ca.ContactID, &ca.ContactEmail, &ca.CurrentNodeID, &ca.Status,
 		&ca.ExitReason, &ca.EnteredAt, &ca.ScheduledAt, &contextJSON, &ca.RetryCount, &ca.LastError,
 		&ca.LastRetryAt, &ca.MaxRetries,
 	)
 	if err == sql.ErrNoRows {
-		return nil, &domain.ErrNotFound{Entity: "contact_automation", ID: email}
+		return nil, &domain.ErrNotFound{Entity: "contact_automation", ID: contact}
 	}
 	if err != nil {
-		return nil, fmt.Errorf("failed to get contact automation by email: %w", err)
+		return nil, fmt.Errorf("failed to get contact automation by contact: %w", err)
 	}
 
 	if len(contextJSON) > 0 {
@@ -1040,8 +1061,13 @@ func (r *AutomationRepository) ListContactAutomations(ctx context.Context, works
 	if filter.AutomationID != "" {
 		whereClause = append(whereClause, sq.Eq{"automation_id": filter.AutomationID})
 	}
-	if filter.ContactEmail != "" {
-		whereClause = append(whereClause, sq.Eq{"contact_email": filter.ContactEmail})
+	if filter.Contact != "" {
+		// Contacts hold their email normalised.
+		contact := filter.Contact
+		if !domain.IsContactID(contact) {
+			contact = domain.NormalizeEmail(contact)
+		}
+		whereClause = append(whereClause, sq.Expr("contact_id = "+contactIDOf(contact, "?"), contact))
 	}
 	if len(filter.Status) > 0 {
 		statuses := make([]string, len(filter.Status))
@@ -1071,11 +1097,7 @@ func (r *AutomationRepository) ListContactAutomations(ctx context.Context, works
 
 	// Data query
 	dataQuery := automationPsql.
-		Select(
-			"id", "automation_id", "contact_email", "current_node_id", "status",
-			"exit_reason", "entered_at", "scheduled_at", "context", "retry_count", "last_error",
-			"last_retry_at", "max_retries",
-		).
+		Select(contactAutomationColumns...).
 		From("contact_automations").
 		Where(whereClause).
 		OrderBy("entered_at DESC")
@@ -1104,7 +1126,7 @@ func (r *AutomationRepository) ListContactAutomations(ctx context.Context, works
 		var contextJSON []byte
 
 		err := rows.Scan(
-			&ca.ID, &ca.AutomationID, &ca.ContactEmail, &ca.CurrentNodeID, &ca.Status,
+			&ca.ID, &ca.AutomationID, &ca.ContactID, &ca.ContactEmail, &ca.CurrentNodeID, &ca.Status,
 			&ca.ExitReason, &ca.EnteredAt, &ca.ScheduledAt, &contextJSON, &ca.RetryCount, &ca.LastError,
 			&ca.LastRetryAt, &ca.MaxRetries,
 		)
@@ -1187,7 +1209,9 @@ func (r *AutomationRepository) UpdateContactAutomationTx(ctx context.Context, tx
 }
 
 // claimedContactAutomationColumns are the columns a claim returns, in scan order.
-const claimedContactAutomationColumns = `ca.id, ca.automation_id, ca.contact_email, ca.current_node_id, ca.status,
+const claimedContactAutomationColumns = `ca.id, ca.automation_id, ca.contact_id::text AS contact_id,
+		       COALESCE((SELECT jc.email FROM contacts jc WHERE jc.id = ca.contact_id), '') AS contact_email,
+		       ca.current_node_id, ca.status,
 		       ca.exit_reason, ca.entered_at, ca.scheduled_at, ca.context, ca.retry_count, ca.last_error,
 		       ca.last_retry_at, ca.max_retries`
 
@@ -1223,7 +1247,7 @@ func (r *AutomationRepository) ClaimScheduledContactAutomations(ctx context.Cont
 			WHERE ca.id = picked.id
 			RETURNING ` + claimedContactAutomationColumns + `, picked.due_at
 		)
-		SELECT id, automation_id, contact_email, current_node_id, status,
+		SELECT id, automation_id, contact_id, contact_email, current_node_id, status,
 		       exit_reason, entered_at, scheduled_at, context, retry_count, last_error,
 		       last_retry_at, max_retries
 		FROM claimed
@@ -1242,7 +1266,7 @@ func (r *AutomationRepository) ClaimScheduledContactAutomations(ctx context.Cont
 		var contextJSON []byte
 
 		err := rows.Scan(
-			&ca.ID, &ca.AutomationID, &ca.ContactEmail, &ca.CurrentNodeID, &ca.Status,
+			&ca.ID, &ca.AutomationID, &ca.ContactID, &ca.ContactEmail, &ca.CurrentNodeID, &ca.Status,
 			&ca.ExitReason, &ca.EnteredAt, &ca.ScheduledAt, &contextJSON, &ca.RetryCount, &ca.LastError,
 			&ca.LastRetryAt, &ca.MaxRetries,
 		)

@@ -763,11 +763,11 @@ func TestAutomationRepository_GetContactAutomation(t *testing.T) {
 
 	// Test successful retrieval
 	rows := sqlmock.NewRows([]string{
-		"id", "automation_id", "contact_email", "current_node_id", "status",
+		"id", "automation_id", "contact_id", "contact_email", "current_node_id", "status",
 		"exit_reason", "entered_at", "scheduled_at", "context", "retry_count", "last_error",
 		"last_retry_at", "max_retries",
 	}).AddRow(
-		id, "auto-123", "test@example.com", "node-1", "active",
+		id, "auto-123", journeyContactID, "test@example.com", "node-1", "active",
 		nil, now, now, contextJSON, 0, nil, nil, 3,
 	)
 
@@ -795,7 +795,7 @@ func TestAutomationRepository_GetContactAutomation(t *testing.T) {
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
-func TestAutomationRepository_GetContactAutomationByEmail(t *testing.T) {
+func TestAutomationRepository_GetContactAutomationByContact(t *testing.T) {
 	db, mock, repo := setupAutomationMock(t)
 	defer func() { _ = db.Close() }()
 
@@ -809,19 +809,19 @@ func TestAutomationRepository_GetContactAutomationByEmail(t *testing.T) {
 
 	// Test successful retrieval
 	rows := sqlmock.NewRows([]string{
-		"id", "automation_id", "contact_email", "current_node_id", "status",
+		"id", "automation_id", "contact_id", "contact_email", "current_node_id", "status",
 		"exit_reason", "entered_at", "scheduled_at", "context", "retry_count", "last_error",
 		"last_retry_at", "max_retries",
 	}).AddRow(
-		"ca-123", automationID, email, nil, "active",
+		"ca-123", automationID, journeyContactID, email, nil, "active",
 		nil, now, nil, contextJSON, 0, nil, nil, 3,
 	)
 
-	mock.ExpectQuery("SELECT .* FROM contact_automations WHERE automation_id = .* AND contact_email = .*").
+	mock.ExpectQuery(`SELECT .* FROM contact_automations WHERE automation_id = \$1 AND contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$2\) ORDER BY entered_at DESC LIMIT 1`).
 		WithArgs(automationID, email).
 		WillReturnRows(rows)
 
-	ca, err := repo.GetContactAutomationByEmail(ctx, workspaceID, automationID, email)
+	ca, err := repo.GetContactAutomationByContact(ctx, workspaceID, automationID, email)
 	assert.NoError(t, err)
 	assert.NotNil(t, ca)
 	assert.Equal(t, email, ca.ContactEmail)
@@ -853,14 +853,14 @@ func TestAutomationRepository_ListContactAutomations(t *testing.T) {
 
 	// Test data query
 	rows := sqlmock.NewRows([]string{
-		"id", "automation_id", "contact_email", "current_node_id", "status",
+		"id", "automation_id", "contact_id", "contact_email", "current_node_id", "status",
 		"exit_reason", "entered_at", "scheduled_at", "context", "retry_count", "last_error",
 		"last_retry_at", "max_retries",
 	}).AddRow(
-		"ca-1", "auto-123", "user1@example.com", nil, "active",
+		"ca-1", "auto-123", journeyContactID, "user1@example.com", nil, "active",
 		nil, now, nil, contextJSON, 0, nil, nil, 3,
 	).AddRow(
-		"ca-2", "auto-123", "user2@example.com", nil, "active",
+		"ca-2", "auto-123", journeyContactID, "user2@example.com", nil, "active",
 		nil, now, nil, contextJSON, 0, nil, nil, 3,
 	)
 
@@ -938,7 +938,7 @@ func TestAutomationRepository_ClaimScheduledContactAutomations(t *testing.T) {
 
 	contextJSON, _ := json.Marshal(map[string]interface{}{})
 	columns := []string{
-		"id", "automation_id", "contact_email", "current_node_id", "status",
+		"id", "automation_id", "contact_id", "contact_email", "current_node_id", "status",
 		"exit_reason", "entered_at", "scheduled_at", "context", "retry_count", "last_error",
 		"last_retry_at", "max_retries",
 	}
@@ -953,7 +953,7 @@ func TestAutomationRepository_ClaimScheduledContactAutomations(t *testing.T) {
 	claim := now.Add(lease)
 	mock.ExpectQuery(claimQuery).WithArgs(limit, lease.Milliseconds()).
 		WillReturnRows(sqlmock.NewRows(columns).AddRow(
-			"ca-1", "auto-123", "user1@example.com", "node-1", "active",
+			"ca-1", "auto-123", journeyContactID, "user1@example.com", "node-1", "active",
 			nil, now, claim, contextJSON, 0, nil, nil, 3,
 		))
 
@@ -1483,12 +1483,12 @@ func TestAutomationRepository_ClaimScheduledContactAutomations_ContextNotAnObjec
 
 	now := time.Now().UTC()
 	columns := []string{
-		"id", "automation_id", "contact_email", "current_node_id", "status",
+		"id", "automation_id", "contact_id", "contact_email", "current_node_id", "status",
 		"exit_reason", "entered_at", "scheduled_at", "context", "retry_count", "last_error",
 		"last_retry_at", "max_retries",
 	}
 	row := func(id string, context []byte) []driver.Value {
-		return []driver.Value{id, "auto-1", id + "@example.com", "node-1", "active", nil, now, now, context, 0, nil, nil, 3}
+		return []driver.Value{id, "auto-1", journeyContactID, id + "@example.com", "node-1", "active", nil, now, now, context, 0, nil, nil, 3}
 	}
 	mock.ExpectQuery("WITH picked AS").WillReturnRows(sqlmock.NewRows(columns).
 		AddRow(row("ca-1", []byte(`{"a":1}`))...).
