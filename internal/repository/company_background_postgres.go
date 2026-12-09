@@ -183,6 +183,7 @@ func (r *companyBackgroundRepository) deleteBatchOnce(ctx context.Context, db *s
 	if err := rows.Err(); err != nil {
 		return out, fmt.Errorf("failed to read the company's links: %w", err)
 	}
+	companyDeletionAfterLinkRead(ctx, picked.ID, ids)
 
 	if len(ids) > 0 {
 		// The contacts in id order, as every writer of several contacts takes them, then the
