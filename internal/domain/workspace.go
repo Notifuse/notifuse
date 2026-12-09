@@ -499,16 +499,16 @@ type WorkspaceSettings struct {
 	// webhook_deliveries, and there are no block rows to trigger on. Adding them
 	// would mean inserting deliveries from the service layer — a second, parallel
 	// mechanism — so it is a deliberate initiative, not an oversight to patch.
-	TemplateBlocks    []TemplateBlock       `json:"template_blocks,omitempty"`
-	CustomEndpointURL *string               `json:"custom_endpoint_url,omitempty"`
-	CustomFieldLabels map[string]string     `json:"custom_field_labels,omitempty"`
+	TemplateBlocks    []TemplateBlock   `json:"template_blocks,omitempty"`
+	CustomEndpointURL *string           `json:"custom_endpoint_url,omitempty"`
+	CustomFieldLabels map[string]string `json:"custom_field_labels,omitempty"`
 	// CompanyCustomFieldLabels names the custom fields of companies. Written only through
 	// workspaces.setCompanyCustomFieldLabels: UpdateWorkspace never copies it from a body,
 	// and Update keeps the stored value.
-	CompanyCustomFieldLabels map[string]string `json:"company_custom_field_labels,omitempty"`
-	BlogEnabled       bool                  `json:"blog_enabled"`            // Enable blog feature at workspace level
-	BlogSettings      *BlogSettings         `json:"blog_settings,omitempty"` // Blog styling and SEO settings
-	WebAnalytics      *WebAnalyticsSettings `json:"web_analytics,omitempty"` // Web analytics configuration
+	CompanyCustomFieldLabels map[string]string     `json:"company_custom_field_labels,omitempty"`
+	BlogEnabled              bool                  `json:"blog_enabled"`            // Enable blog feature at workspace level
+	BlogSettings             *BlogSettings         `json:"blog_settings,omitempty"` // Blog styling and SEO settings
+	WebAnalytics             *WebAnalyticsSettings `json:"web_analytics,omitempty"` // Web analytics configuration
 	// AuditLogs is the per-workspace audit retention; nil means the deployment
 	// default. Written only through workspaces.setAuditLogSettings and preserved
 	// across a partial workspaces.update like the other owner-only settings.

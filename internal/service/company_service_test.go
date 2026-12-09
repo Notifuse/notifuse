@@ -54,15 +54,24 @@ func TestCompanyServicePermissions(t *testing.T) {
 	ctx := context.Background()
 	link := domain.CompanyLinkRequest{WorkspaceID: "ws", Company: domain.CompanyRef{ID: "co"}, Contacts: []domain.CompanyLinkContact{{Email: "a@b.io"}}}
 	reads := map[string]func(*CompanyService) error{
-		"list": func(s *CompanyService) error { _, err := s.ListCompanies(ctx, "ws", domain.CompanyListQuery{}); return err },
-		"get":  func(s *CompanyService) error { _, err := s.GetCompany(ctx, "ws", domain.CompanyLookup{ID: "co"}); return err },
+		"list": func(s *CompanyService) error {
+			_, err := s.ListCompanies(ctx, "ws", domain.CompanyListQuery{})
+			return err
+		},
+		"get": func(s *CompanyService) error {
+			_, err := s.GetCompany(ctx, "ws", domain.CompanyLookup{ID: "co"})
+			return err
+		},
 		"contacts": func(s *CompanyService) error {
 			_, err := s.ListCompanyContacts(ctx, "ws", domain.CompanyContactsQuery{CompanyID: "co"})
 			return err
 		},
 	}
 	writes := map[string]func(*CompanyService) error{
-		"upsert": func(s *CompanyService) error { _, _, err := s.UpsertCompany(ctx, "ws", &domain.Company{Name: "A"}); return err },
+		"upsert": func(s *CompanyService) error {
+			_, _, err := s.UpsertCompany(ctx, "ws", &domain.Company{Name: "A"})
+			return err
+		},
 		"delete": func(s *CompanyService) error { return s.DeleteCompany(ctx, "ws", "co") },
 		"import": func(s *CompanyService) error {
 			_, err := s.ImportCompanies(ctx, "ws", []json.RawMessage{json.RawMessage(`{"name":"A"}`)})
