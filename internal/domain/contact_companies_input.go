@@ -68,6 +68,14 @@ func parseContactCompanyEntry(i int, item gjson.Result) (ContactCompanyEntry, er
 	if entry.Company.Domain, err = str("domain"); err != nil {
 		return entry, err
 	}
+	// A company read from a contact carries its company_id with its external_id and domain:
+	// the most precise identifier designates it, so that a read contact can be sent back.
+	switch {
+	case entry.Company.ID != "":
+		entry.Company.ExternalID, entry.Company.Domain = "", ""
+	case entry.Company.ExternalID != "":
+		entry.Company.Domain = ""
+	}
 	if role := item.Get("role"); role.Exists() {
 		switch role.Type {
 		case gjson.Null:

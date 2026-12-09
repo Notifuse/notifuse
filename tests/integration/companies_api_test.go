@@ -243,6 +243,16 @@ func TestContactReadsCarryTheirCompanies(t *testing.T) {
 		assert.Equal(t, true, c["is_primary"])
 		assert.Equal(t, true, c["primary_explicit"])
 	}
+	// A contact as read can be sent back unchanged: each company is designated by its company_id.
+	code, body = h.get("/api/contacts.getByEmail", map[string]string{"email": "ada@acme.com"})
+	require.Equal(t, http.StatusOK, code, body)
+	readCompanies := body["contact"].(map[string]any)["companies"]
+	code, body = h.post("/api/contacts.upsert", map[string]any{"contact": map[string]any{"email": "ada@acme.com", "companies": readCompanies}})
+	require.Equal(t, http.StatusOK, code, "a read contact sent back is accepted: %v", body)
+	code, body = h.get("/api/contacts.getByEmail", map[string]string{"email": "ada@acme.com"})
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, readCompanies, body["contact"].(map[string]any)["companies"], "sending a read contact back leaves its links as they were")
+
 	code, body = h.get("/api/contacts.getByEmail", map[string]string{"email": "bob@beta.io"})
 	require.Equal(t, http.StatusOK, code, body)
 	assert.Equal(t, []any{}, body["contact"].(map[string]any)["companies"], "a contact with no company has an empty list")
