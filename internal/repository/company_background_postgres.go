@@ -95,6 +95,7 @@ func (r *companyBackgroundRepository) RunCompanyDeletionAttempt(ctx context.Cont
 			if err := canStart(ctx); err != nil {
 				return result, nil
 			}
+			companyDeletionBeforeFinalize(ctx, batch.Tried.ID)
 			finalized, err := r.finalize(ctx, db, batch.Tried.ID, statementTimeout)
 			if err != nil {
 				// The empty batch is committed; the end step is tried again later.
