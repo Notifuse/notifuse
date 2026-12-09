@@ -209,6 +209,14 @@ ContactInput:
     custom_json_5:
       description: >-
         Custom JSON field 5. Any JSON value the jsonb column can hold.
+    companies:
+      type: array
+      maxItems: 50
+      description: >-
+        Companies to link the contact to, added to its links or updating them; a company left out keeps its link.
+        Each company must exist. A contact can be linked to at most 50 companies.
+      items:
+        $ref: './company.yaml#/ContactCompanyInput'
 
 # Contact is used for response objects (GET requests)
 # It includes read-only fields like timestamps, contact_lists, and contact_segments
@@ -844,6 +852,12 @@ BatchImportContactsRequest:
       example:
         - newsletter
         - product_updates
+    link_companies_by_email_domain:
+      type: boolean
+      default: false
+      description: >-
+        Links each contact that has an email and no `companies` field to the existing company that owns the domain of
+        that email, if any. No company is created. Such a link becomes the contact's main company when it had none.
 
 BatchImportContactsResponse:
   type: object
@@ -947,9 +961,9 @@ ListContactsResponse:
   properties:
     contacts:
       type: array
-      description: Array of contacts matching the query
+      description: Array of contacts matching the query. Each has `companies` only with `with_companies=true`.
       items:
-        $ref: '#/Contact'
+        $ref: './company.yaml#/ContactWithCompanies'
     next_cursor:
       type: string
       nullable: true

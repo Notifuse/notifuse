@@ -12,6 +12,8 @@
 
       **Contact lists**: By default, `contact_lists` is not included in the response. Set `with_contact_lists=true` to include the contact's list subscriptions.
 
+      **Companies**: Use `company_id` to list the contacts linked to a company. Set `with_companies=true` to give each contact its `companies`, the main one first.
+
       **Pagination**: Uses cursor-based pagination. Use the `next_cursor` from the response to fetch the next page.
     operationId: listContacts
     security:
@@ -138,6 +140,21 @@
         example:
           - premium_users
           - active_buyers
+      - name: company_id
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 32
+        description: Only the contacts linked to this company.
+        example: 4f1c2b0e9d8a4c7b8e6f5a4b3c2d1e0f
+      - name: with_companies
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+        description: Gives each contact its `companies`.
       - name: with_contact_lists
         in: query
         required: false
@@ -353,7 +370,7 @@
               type: object
               properties:
                 contact:
-                  $ref: '../components/schemas/contact.yaml#/Contact'
+                  $ref: '../components/schemas/company.yaml#/ContactWithCompanies'
       '400':
         description: Bad request - missing parameters
         content:
@@ -420,7 +437,7 @@
               type: object
               properties:
                 contact:
-                  $ref: '../components/schemas/contact.yaml#/Contact'
+                  $ref: '../components/schemas/company.yaml#/ContactWithCompanies'
       '400':
         description: Bad request - missing parameters
         content:
@@ -489,7 +506,7 @@
               type: object
               properties:
                 contact:
-                  $ref: '../components/schemas/contact.yaml#/Contact'
+                  $ref: '../components/schemas/company.yaml#/ContactWithCompanies'
       '400':
         description: Bad request - missing parameters
         content:

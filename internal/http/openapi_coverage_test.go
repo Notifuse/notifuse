@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The route half of the OpenAPI drift guard for the list, segment, automation and
-// contact-list handlers. openapi.json is what customers generate their clients from
+// The route half of the OpenAPI drift guard for the list, segment, automation,
+// contact-list and company handlers. openapi.json is what customers generate their clients from
 // and what the API reference renders, and a route these handlers register without
 // a path item there is one an integration cannot find. Reading the handler source
 // rather than a hand-kept table is the point: a route added to one of these files
@@ -30,13 +30,14 @@ var documentedHandlerFiles = []string{
 	"segment_handler.go",
 	"automation_handler.go",
 	"contact_list_handler.go",
+	"company_handler.go",
 }
 
 var muxRoutePattern = regexp.MustCompile(`\.Handle(?:Func)?\(\s*"(/api/[^"]+)"`)
 
 // documentedRoutePrefixes are the route families these handlers own, for the
 // reverse check: a path the bundle publishes under one of them must be served.
-var documentedRoutePrefixes = []string{"/api/lists.", "/api/segments.", "/api/automations.", "/api/contactLists."}
+var documentedRoutePrefixes = []string{"/api/lists.", "/api/segments.", "/api/automations.", "/api/contactLists.", "/api/companies."}
 
 func TestOpenAPIDocumentsEveryRouteOfTheseHandlers(t *testing.T) {
 	raw, err := os.ReadFile("../../openapi.json")

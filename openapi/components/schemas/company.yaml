@@ -1,0 +1,676 @@
+# A company: an organisation contacts are linked to, many-to-many, each link with a role.
+CompanyInput:
+  type: object
+  description: >-
+    A company to create or update. It is designated by `id`, else `external_id`, else the first of its `domains`;
+    a company none of them designates is created, and needs a `name`. A field left out keeps its stored value, and a
+    field given as null is cleared.
+  properties:
+    id:
+      type: string
+      maxLength: 32
+      description: The company's id, as Notifuse returned it. Designates an existing company; never set on a new one.
+      example: 4f1c2b0e9d8a4c7b8e6f5a4b3c2d1e0f
+    external_id:
+      type: string
+      maxLength: 255
+      nullable: true
+      description: The company's identifier in your own system, unique in the workspace. An empty text clears it.
+      example: crm-acme
+    name:
+      type: string
+      maxLength: 255
+      description: The company's name. Required to create a company.
+      example: Acme
+    domains:
+      type: array
+      maxItems: 100
+      items:
+        type: string
+      description: >-
+        The company's email domains, such as `acme.com`. Given, it replaces the whole stored list; an empty list removes
+        every domain. Domains are normalized (lowercase, no `www.`, scheme, path or port). A domain belongs to one
+        company: one held by another company answers 409. Free email domains such as `gmail.com` are refused.
+      example: [acme.com, acme.fr]
+    primary_domain:
+      type: string
+      description: The domain to show first, one of the company's domains. Defaults to the first one.
+      example: acme.com
+    industry:
+      type: string
+      maxLength: 100
+      nullable: true
+      description: The company's industry.
+    employee_count:
+      type: integer
+      minimum: 0
+      maximum: 2147483647
+      nullable: true
+      description: Number of employees, a whole number from 0 to 2147483647.
+    annual_revenue:
+      type: number
+      nullable: true
+      description: Annual revenue, a plain number with no currency.
+    phone:
+      type: string
+      maxLength: 50
+      nullable: true
+      description: Phone number.
+    address_line_1:
+      type: string
+      maxLength: 255
+      nullable: true
+      description: First line of the address.
+    address_line_2:
+      type: string
+      maxLength: 255
+      nullable: true
+      description: Second line of the address.
+    postcode:
+      type: string
+      maxLength: 20
+      nullable: true
+      description: Postcode.
+    city:
+      type: string
+      maxLength: 100
+      nullable: true
+      description: City.
+    state:
+      type: string
+      maxLength: 100
+      nullable: true
+      description: State or region.
+    country:
+      type: string
+      maxLength: 100
+      nullable: true
+      description: Country.
+    custom_string_1:
+      type: string
+      maxLength: 255
+      nullable: true
+      description: Custom text field 1. Its label is in the workspace setting `company_custom_field_labels`.
+    custom_string_2:
+      type: string
+      maxLength: 255
+      nullable: true
+      description: Custom text field 2. Its label is in the workspace setting `company_custom_field_labels`.
+    custom_string_3:
+      type: string
+      maxLength: 255
+      nullable: true
+      description: Custom text field 3. Its label is in the workspace setting `company_custom_field_labels`.
+    custom_string_4:
+      type: string
+      maxLength: 255
+      nullable: true
+      description: Custom text field 4. Its label is in the workspace setting `company_custom_field_labels`.
+    custom_string_5:
+      type: string
+      maxLength: 255
+      nullable: true
+      description: Custom text field 5. Its label is in the workspace setting `company_custom_field_labels`.
+    custom_number_1:
+      type: number
+      nullable: true
+      description: Custom number field 1.
+    custom_number_2:
+      type: number
+      nullable: true
+      description: Custom number field 2.
+    custom_number_3:
+      type: number
+      nullable: true
+      description: Custom number field 3.
+    custom_number_4:
+      type: number
+      nullable: true
+      description: Custom number field 4.
+    custom_number_5:
+      type: number
+      nullable: true
+      description: Custom number field 5.
+    custom_datetime_1:
+      type: string
+      format: date-time
+      nullable: true
+      description: Custom date field 1.
+    custom_datetime_2:
+      type: string
+      format: date-time
+      nullable: true
+      description: Custom date field 2.
+    custom_datetime_3:
+      type: string
+      format: date-time
+      nullable: true
+      description: Custom date field 3.
+    custom_datetime_4:
+      type: string
+      format: date-time
+      nullable: true
+      description: Custom date field 4.
+    custom_datetime_5:
+      type: string
+      format: date-time
+      nullable: true
+      description: Custom date field 5.
+    custom_json_1:
+      description: Custom JSON field 1. Any JSON value, or null to clear it.
+    custom_json_2:
+      description: Custom JSON field 2. Any JSON value, or null to clear it.
+    custom_json_3:
+      description: Custom JSON field 3. Any JSON value, or null to clear it.
+    custom_json_4:
+      description: Custom JSON field 4. Any JSON value, or null to clear it.
+    custom_json_5:
+      description: Custom JSON field 5. Any JSON value, or null to clear it.
+
+CompanyStats:
+  type: object
+  readOnly: true
+  description: The figures of a company, over the contacts linked to it.
+  properties:
+    contact_count:
+      type: integer
+      description: How many contacts are linked to the company.
+    primary_contact_count:
+      type: integer
+      description: How many of them have it as their main company.
+    last_linked_at:
+      type: string
+      format: date-time
+      description: When a contact was last linked to it.
+
+Company:
+  type: object
+  description: A company as Notifuse stores it.
+  properties:
+    id:
+      type: string
+      description: The company's id.
+      example: 4f1c2b0e9d8a4c7b8e6f5a4b3c2d1e0f
+    external_id:
+      type: string
+      nullable: true
+      example: crm-acme
+    name:
+      type: string
+      example: Acme
+    domains:
+      type: array
+      items:
+        type: string
+      description: The company's domains, the primary one first.
+      example: [acme.com, acme.fr]
+    primary_domain:
+      type: string
+      example: acme.com
+    industry:
+      type: string
+      maxLength: 100
+      nullable: true
+      description: The company's industry.
+    employee_count:
+      type: integer
+      minimum: 0
+      maximum: 2147483647
+      nullable: true
+      description: Number of employees, a whole number from 0 to 2147483647.
+    annual_revenue:
+      type: number
+      nullable: true
+      description: Annual revenue, a plain number with no currency.
+    phone:
+      type: string
+      maxLength: 50
+      nullable: true
+      description: Phone number.
+    address_line_1:
+      type: string
+      maxLength: 255
+      nullable: true
+      description: First line of the address.
+    address_line_2:
+      type: string
+      maxLength: 255
+      nullable: true
+      description: Second line of the address.
+    postcode:
+      type: string
+      maxLength: 20
+      nullable: true
+      description: Postcode.
+    city:
+      type: string
+      maxLength: 100
+      nullable: true
+      description: City.
+    state:
+      type: string
+      maxLength: 100
+      nullable: true
+      description: State or region.
+    country:
+      type: string
+      maxLength: 100
+      nullable: true
+      description: Country.
+    custom_string_1:
+      type: string
+      maxLength: 255
+      nullable: true
+      description: Custom text field 1. Its label is in the workspace setting `company_custom_field_labels`.
+    custom_string_2:
+      type: string
+      maxLength: 255
+      nullable: true
+      description: Custom text field 2. Its label is in the workspace setting `company_custom_field_labels`.
+    custom_string_3:
+      type: string
+      maxLength: 255
+      nullable: true
+      description: Custom text field 3. Its label is in the workspace setting `company_custom_field_labels`.
+    custom_string_4:
+      type: string
+      maxLength: 255
+      nullable: true
+      description: Custom text field 4. Its label is in the workspace setting `company_custom_field_labels`.
+    custom_string_5:
+      type: string
+      maxLength: 255
+      nullable: true
+      description: Custom text field 5. Its label is in the workspace setting `company_custom_field_labels`.
+    custom_number_1:
+      type: number
+      nullable: true
+      description: Custom number field 1.
+    custom_number_2:
+      type: number
+      nullable: true
+      description: Custom number field 2.
+    custom_number_3:
+      type: number
+      nullable: true
+      description: Custom number field 3.
+    custom_number_4:
+      type: number
+      nullable: true
+      description: Custom number field 4.
+    custom_number_5:
+      type: number
+      nullable: true
+      description: Custom number field 5.
+    custom_datetime_1:
+      type: string
+      format: date-time
+      nullable: true
+      description: Custom date field 1.
+    custom_datetime_2:
+      type: string
+      format: date-time
+      nullable: true
+      description: Custom date field 2.
+    custom_datetime_3:
+      type: string
+      format: date-time
+      nullable: true
+      description: Custom date field 3.
+    custom_datetime_4:
+      type: string
+      format: date-time
+      nullable: true
+      description: Custom date field 4.
+    custom_datetime_5:
+      type: string
+      format: date-time
+      nullable: true
+      description: Custom date field 5.
+    custom_json_1:
+      description: Custom JSON field 1. Any JSON value, or null to clear it.
+    custom_json_2:
+      description: Custom JSON field 2. Any JSON value, or null to clear it.
+    custom_json_3:
+      description: Custom JSON field 3. Any JSON value, or null to clear it.
+    custom_json_4:
+      description: Custom JSON field 4. Any JSON value, or null to clear it.
+    custom_json_5:
+      description: Custom JSON field 5. Any JSON value, or null to clear it.
+    stats:
+      $ref: '#/CompanyStats'
+    created_at:
+      type: string
+      format: date-time
+    updated_at:
+      type: string
+      format: date-time
+
+CompanyRef:
+  type: object
+  description: One company, designated by exactly one of `company_id`, `external_id` or `domain`.
+  properties:
+    company_id:
+      type: string
+      example: 4f1c2b0e9d8a4c7b8e6f5a4b3c2d1e0f
+    external_id:
+      type: string
+      example: crm-acme
+    domain:
+      type: string
+      description: One of the company's domains.
+      example: acme.com
+
+UpsertCompanyRequest:
+  type: object
+  required: [workspace_id, company]
+  properties:
+    workspace_id:
+      type: string
+      example: ws_1234567890
+    company:
+      $ref: '#/CompanyInput'
+
+UpsertCompanyResponse:
+  type: object
+  properties:
+    company:
+      $ref: '#/Company'
+    created:
+      type: boolean
+      description: True when the company was created, false when an existing one was updated.
+
+CompanyResponse:
+  type: object
+  properties:
+    company:
+      $ref: '#/Company'
+
+ListCompaniesResponse:
+  type: object
+  properties:
+    companies:
+      type: array
+      items:
+        $ref: '#/Company'
+    next_cursor:
+      type: string
+      description: The cursor of the next page; absent on the last page.
+
+DeleteCompanyRequest:
+  type: object
+  required: [workspace_id, id]
+  properties:
+    workspace_id:
+      type: string
+      example: ws_1234567890
+    id:
+      type: string
+      description: The id of the company to delete.
+      example: 4f1c2b0e9d8a4c7b8e6f5a4b3c2d1e0f
+
+DeleteCompanyResponse:
+  type: object
+  properties:
+    status:
+      type: string
+      enum: [deleting]
+      description: The company is hidden at once; its links to contacts are removed in the background.
+
+ImportCompaniesRequest:
+  type: object
+  required: [workspace_id, companies]
+  properties:
+    workspace_id:
+      type: string
+      example: ws_1234567890
+    companies:
+      type: array
+      minItems: 1
+      maxItems: 1000
+      items:
+        $ref: '#/CompanyInput'
+
+CompanyImportResult:
+  type: object
+  properties:
+    index:
+      type: integer
+      description: The position of the company in the request, from 0.
+    action:
+      type: string
+      enum: [create, update, error]
+    company_id:
+      type: string
+    error:
+      type: string
+      description: Why the row was not written, when `action` is `error`.
+
+ImportCompaniesResponse:
+  type: object
+  properties:
+    results:
+      type: array
+      description: One result per company of the request, in its order.
+      items:
+        $ref: '#/CompanyImportResult'
+
+CompanyLinkContact:
+  type: object
+  description: One contact, by `contact_id`, by `email`, or by both when they are the same contact's.
+  properties:
+    contact_id:
+      type: string
+      format: uuid
+      example: 0f8fad5b-d9cb-469f-a165-70867728950e
+    email:
+      type: string
+      format: email
+      example: ada@acme.com
+
+CompanyLinkRequest:
+  allOf:
+    - $ref: '#/CompanyRef'
+    - type: object
+      required: [workspace_id, contacts]
+      properties:
+        workspace_id:
+          type: string
+          example: ws_1234567890
+        contacts:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items:
+            $ref: '#/CompanyLinkContact'
+
+LinkContactsRequest:
+  allOf:
+    - $ref: '#/CompanyLinkRequest'
+    - type: object
+      properties:
+        role:
+          type: string
+          maxLength: 100
+          nullable: true
+          description: The contacts' role at the company. Left out, each link keeps its role; null clears it.
+          example: CTO
+        set_primary:
+          type: boolean
+          description: True makes the company each contact's main one.
+
+CompanyLinkResult:
+  type: object
+  properties:
+    contact_id:
+      type: string
+      format: uuid
+    email:
+      type: string
+      format: email
+    status:
+      type: string
+      enum: [linked, updated, unchanged, unlinked, not_linked, contact_not_found, contact_identity_conflict, too_many_companies, error]
+      description: >-
+        What happened to this contact. `contact_identity_conflict`: the `contact_id` and the `email` are two
+        contacts'. `too_many_companies`: the contact is already linked to 50 companies.
+    error:
+      type: string
+      description: Why the write failed, when `status` is `error`. A message ending in "try again" can be retried.
+
+CompanyLinkResponse:
+  type: object
+  properties:
+    results:
+      type: array
+      description: One result per contact of the request, in its order.
+      items:
+        $ref: '#/CompanyLinkResult'
+
+SetPrimaryCompanyRequest:
+  allOf:
+    - $ref: '#/CompanyRef'
+    - type: object
+      required: [workspace_id]
+      description: The contact is designated by `contact_id`, by `email`, or by both when they are the same contact's.
+      properties:
+        workspace_id:
+          type: string
+          example: ws_1234567890
+        contact_id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+
+CompanyContact:
+  type: object
+  description: A contact linked to a company.
+  properties:
+    contact_id:
+      type: string
+      format: uuid
+    email:
+      type: string
+      format: email
+    first_name:
+      type: string
+      nullable: true
+    last_name:
+      type: string
+      nullable: true
+    role:
+      type: string
+      nullable: true
+      description: The contact's role at the company.
+    is_primary:
+      type: boolean
+      description: True when the company is the contact's main one.
+    primary_explicit:
+      type: boolean
+      description: True when the company was made the main one explicitly, false when it is the oldest link.
+    source:
+      type: string
+      enum: [api, console, import, mcp]
+      description: How the link was created.
+    created_at:
+      type: string
+      format: date-time
+      description: When the link was created.
+
+CompanyContactsResponse:
+  type: object
+  properties:
+    contacts:
+      type: array
+      items:
+        $ref: '#/CompanyContact'
+    next_cursor:
+      type: string
+      description: The cursor of the next page; absent on the last page.
+
+ContactCompanyInput:
+  type: object
+  description: >-
+    A company to link the contact to, designated by exactly one of `company_id`, `external_id` or `domain`. The
+    `companies` field adds links or updates them, and never removes one.
+  properties:
+    company_id:
+      type: string
+    external_id:
+      type: string
+    domain:
+      type: string
+      example: acme.com
+    role:
+      type: string
+      maxLength: 100
+      nullable: true
+      description: The contact's role at the company. Left out, the link keeps its role; null clears it.
+      example: CTO
+    set_primary:
+      type: boolean
+      description: True makes this company the contact's main one. A contact's first company is its main one.
+
+ContactCompany:
+  type: object
+  readOnly: true
+  description: A company the contact is linked to.
+  properties:
+    company_id:
+      type: string
+    external_id:
+      type: string
+      nullable: true
+    name:
+      type: string
+    domain:
+      type: string
+      nullable: true
+      description: The company's primary domain.
+    role:
+      type: string
+      nullable: true
+    is_primary:
+      type: boolean
+      description: True for the contact's main company.
+    primary_explicit:
+      type: boolean
+      description: True when it was made the main company explicitly, false when it is the oldest link.
+    source:
+      type: string
+      enum: [api, console, import, mcp]
+    created_at:
+      type: string
+      format: date-time
+
+ContactWithCompanies:
+  allOf:
+    - $ref: './contact.yaml#/Contact'
+    - type: object
+      properties:
+        companies:
+          type: array
+          description: The contact's companies, the main one first. Empty when it has none.
+          items:
+            $ref: '#/ContactCompany'
+
+SetCompanyCustomFieldLabelsRequest:
+  type: object
+  required: [workspace_id, company_custom_field_labels]
+  properties:
+    workspace_id:
+      type: string
+      example: ws_1234567890
+    company_custom_field_labels:
+      type: object
+      description: >-
+        The labels of the companies' custom fields, by field name (`custom_string_1` to `custom_json_5`). Replaces
+        the stored labels; an empty object removes them.
+      additionalProperties:
+        type: string
+        maxLength: 100
+      example:
+        custom_string_1: Sector
+        custom_number_1: Headcount

@@ -1,0 +1,534 @@
+/api/companies.list:
+  get:
+    summary: List companies
+    description: |
+      Returns the workspace's companies, most recently created first, a page at a time. `search` matches part of the
+      name; `domain` and `external_id` find one company. Pass `next_cursor` back as `cursor` for the next page.
+
+      Companies follow the contacts permissions: this route requires the contacts read permission.
+    operationId: listCompanies
+    tags: [Companies]
+    security:
+      - BearerAuth: []
+    parameters:
+      - name: workspace_id
+        in: query
+        required: true
+        schema:
+          type: string
+        example: ws_1234567890
+      - name: search
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Part of the company's name.
+      - name: domain
+        in: query
+        required: false
+        schema:
+          type: string
+        description: One of the company's domains.
+      - name: external_id
+        in: query
+        required: false
+        schema:
+          type: string
+        description: The company's identifier in your own system.
+      - name: with_stats
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+        description: Adds `stats` to each company.
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+        description: Companies per page, 1 to 100.
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+        description: The `next_cursor` of the previous page.
+    responses:
+      '200':
+        description: A page of companies
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/company.yaml#/ListCompaniesResponse'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/companies.get:
+  get:
+    summary: Get a company
+    description: |
+      Returns one company with its `stats`, designated by exactly one of `id`, `external_id` or `domain`. Requires the
+      contacts read permission.
+    operationId: getCompany
+    tags: [Companies]
+    security:
+      - BearerAuth: []
+    parameters:
+      - name: workspace_id
+        in: query
+        required: true
+        schema:
+          type: string
+        example: ws_1234567890
+      - name: id
+        in: query
+        required: false
+        schema:
+          type: string
+        description: The company's id.
+      - name: external_id
+        in: query
+        required: false
+        schema:
+          type: string
+        description: The company's identifier in your own system.
+      - name: domain
+        in: query
+        required: false
+        schema:
+          type: string
+        description: One of the company's domains.
+    responses:
+      '200':
+        description: The company
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/company.yaml#/CompanyResponse'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '404':
+        description: The company does not exist or is being deleted
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+            example:
+              error: Company not found
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/companies.contacts:
+  get:
+    summary: List a company's contacts
+    description: |
+      Returns the contacts linked to a company, ordered by contact id, a page at a time, each with its role and whether
+      the company is its main one. Pass `next_cursor` back as `cursor` for the next page. Requires the contacts read
+      permission.
+    operationId: listCompanyContacts
+    tags: [Companies]
+    security:
+      - BearerAuth: []
+    parameters:
+      - name: workspace_id
+        in: query
+        required: true
+        schema:
+          type: string
+        example: ws_1234567890
+      - name: company_id
+        in: query
+        required: true
+        schema:
+          type: string
+        example: 4f1c2b0e9d8a4c7b8e6f5a4b3c2d1e0f
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          default: 50
+        description: Contacts per page, 1 to 1000.
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+        description: The `next_cursor` of the previous page.
+    responses:
+      '200':
+        description: A page of the company's contacts
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/company.yaml#/CompanyContactsResponse'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '404':
+        description: The company does not exist or is being deleted
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+            example:
+              error: Company not found
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/companies.upsert:
+  post:
+    summary: Create or update a company
+    description: |
+      Creates a company, or updates the one its `id`, else its `external_id`, else the first of its `domains` designates.
+      A field left out keeps its stored value, and a field given as null is cleared. `domains`, when given, replaces the
+      whole list. Fires the `company.created` or `company.updated` webhook.
+
+      Requires the contacts write permission.
+    operationId: upsertCompany
+    tags: [Companies]
+    security:
+      - BearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/company.yaml#/UpsertCompanyRequest'
+          example:
+            workspace_id: ws_1234567890
+            company:
+              name: Acme
+              external_id: crm-acme
+              domains: [acme.com, acme.fr]
+              city: Lyon
+    responses:
+      '200':
+        description: The company as stored
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/company.yaml#/UpsertCompanyResponse'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '409':
+        description: The company or one of its domains belongs to another company, or changed during the request
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+            example:
+              error: 'domain acme.com belongs to another company'
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/companies.delete:
+  post:
+    summary: Delete a company
+    description: |
+      Deletes a company. It is hidden at once and the `company.deleted` webhook fires; its links to contacts are
+      removed in the background, and the contacts stay. A company already being deleted answers 200.
+
+      Requires the contacts write permission.
+    operationId: deleteCompany
+    tags: [Companies]
+    security:
+      - BearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/company.yaml#/DeleteCompanyRequest'
+    responses:
+      '200':
+        description: The deletion has started
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/company.yaml#/DeleteCompanyResponse'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '404':
+        description: The company does not exist or is being deleted
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+            example:
+              error: Company not found
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/companies.import:
+  post:
+    summary: Import companies
+    description: |
+      Creates or updates up to 1000 companies, each as `companies.upsert` would, one at a time. A row that fails does
+      not stop the others: each gets its own result.
+
+      Requires the contacts write permission.
+    operationId: importCompanies
+    tags: [Companies]
+    security:
+      - BearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/company.yaml#/ImportCompaniesRequest'
+    responses:
+      '200':
+        description: One result per company
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/company.yaml#/ImportCompaniesResponse'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/companies.link:
+  post:
+    summary: Link contacts to a company
+    description: |
+      Links up to 1000 contacts to one company, or updates their links. Each contact is written on its own, in the order
+      of the request, and gets its own result. A contact's first company becomes its main one; `set_primary` makes this
+      company the main one. A contact can be linked to at most 50 companies.
+
+      An unknown company fails the whole call with 404. Requires the contacts write permission.
+    operationId: linkCompanyContacts
+    tags: [Companies]
+    security:
+      - BearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/company.yaml#/LinkContactsRequest'
+          example:
+            workspace_id: ws_1234567890
+            domain: acme.com
+            role: CTO
+            contacts:
+              - email: ada@acme.com
+              - contact_id: 0f8fad5b-d9cb-469f-a165-70867728950e
+    responses:
+      '200':
+        description: One result per contact
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/company.yaml#/CompanyLinkResponse'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '404':
+        description: The company does not exist or is being deleted
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+            example:
+              error: Company not found
+      '503':
+        description: The links kept meeting concurrent writes; the call can be retried
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+            example:
+              error: "the contact's companies could not be written because of concurrent writes: try again"
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/companies.unlink:
+  post:
+    summary: Unlink contacts from a company
+    description: |
+      Removes the links of up to 1000 contacts to one company; the contacts and the company stay. When it was a contact's
+      main company, its oldest remaining company becomes the main one.
+
+      An unknown company fails the whole call with 404. Requires the contacts write permission.
+    operationId: unlinkCompanyContacts
+    tags: [Companies]
+    security:
+      - BearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/company.yaml#/CompanyLinkRequest'
+    responses:
+      '200':
+        description: One result per contact
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/company.yaml#/CompanyLinkResponse'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '404':
+        description: The company does not exist or is being deleted
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+            example:
+              error: Company not found
+      '503':
+        description: The links kept meeting concurrent writes; the call can be retried
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+            example:
+              error: "the contact's companies could not be written because of concurrent writes: try again"
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/companies.setPrimary:
+  post:
+    summary: Set a contact's main company
+    description: |
+      Makes a company the contact's main one. The contact must already be linked to it.
+
+      Requires the contacts write permission.
+    operationId: setPrimaryCompany
+    tags: [Companies]
+    security:
+      - BearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/company.yaml#/SetPrimaryCompanyRequest'
+    responses:
+      '200':
+        description: The contact's result
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/company.yaml#/CompanyLinkResult'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '404':
+        description: The contact or the company does not exist, or the contact is not linked to the company
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+            example:
+              error: the contact is not linked to this company
+      '409':
+        description: The `contact_id` and the `email` are two different contacts
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+            example:
+              error: contact identity conflict
+      '503':
+        description: The links kept meeting concurrent writes; the call can be retried
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+            example:
+              error: "the contact's companies could not be written because of concurrent writes: try again"
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/workspaces.setCompanyCustomFieldLabels:
+  post:
+    summary: Name the companies' custom fields
+    description: |
+      Sets the labels the console and the MCP tools show for the companies' custom fields. Only this route writes them:
+      `workspaces.update` keeps the stored labels.
+
+      Requires the workspace write permission.
+    operationId: setCompanyCustomFieldLabels
+    tags: [Workspaces]
+    security:
+      - BearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/company.yaml#/SetCompanyCustomFieldLabelsRequest'
+    responses:
+      '200':
+        description: The labels were saved
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum: [success]
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '404':
+        description: The workspace does not exist
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+            example:
+              error: workspace not found
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
