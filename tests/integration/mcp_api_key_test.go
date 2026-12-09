@@ -323,7 +323,8 @@ func TestMCPAPIKey(t *testing.T) {
 		assert.Equal(t, []string{"create_list", "delete_list", "list_analytics_schemas", "list_lists", "list_workspaces", "query_analytics", "update_list"},
 			listsOnly.toolNames())
 		assert.Equal(t, []string{
-			"count_contacts", "get_contact", "get_contact_timeline", "list_analytics_schemas", "list_workspaces", "query_analytics", "search_contacts",
+			"count_contacts", "get_company", "get_contact", "get_contact_timeline", "list_analytics_schemas", "list_companies",
+			"list_workspaces", "query_analytics", "search_contacts",
 		}, contactsOnly.toolNames())
 		// preview_segment also needs contacts:read.
 		assert.Equal(t, []string{"get_segment", "list_analytics_schemas", "list_segments", "list_workspaces", "query_analytics"}, segmentsOnly.toolNames())
@@ -1175,14 +1176,14 @@ var allTools = []string{
 	"create_segment", "create_template", "create_transactional_notification", "delete_automation", "delete_blog_post",
 	"delete_broadcast", "delete_contact", "delete_list", "delete_segment", "delete_template", "delete_transactional_notification",
 	"get_automation", "get_automation_journey", "get_automation_stats", "get_blog_post", "get_broadcast", "get_broadcast_report",
-	"get_contact", "get_contact_timeline", "get_segment", "get_template", "get_transactional_notification",
-	"get_workspace_overview", "list_analytics_schemas", "list_automations", "list_blog_categories", "list_blog_posts",
-	"list_broadcasts", "list_lists", "list_segments", "list_templates", "list_transactional_notifications", "list_workspaces",
+	"get_company", "get_contact", "get_contact_timeline", "get_segment", "get_template", "get_transactional_notification",
+	"get_workspace_overview", "link_contact_to_company", "list_analytics_schemas", "list_automations", "list_blog_categories",
+	"list_blog_posts", "list_broadcasts", "list_companies", "list_lists", "list_segments", "list_templates", "list_transactional_notifications", "list_workspaces",
 	"pause_automation", "pause_broadcast", "preview_segment", "publish_blog_post", "query_analytics", "remove_contact_from_list",
 	"render_template", "resume_broadcast", "schedule_broadcast", "search_contacts", "search_messages", "select_broadcast_winner",
 	"send_broadcast_to_contact", "send_template_test", "send_transactional", "set_contact_list_status", "subscribe_contact_to_list",
-	"track_custom_event", "unpublish_blog_post", "unschedule_broadcast", "update_blog_post", "update_broadcast", "update_list", "update_segment",
-	"update_template", "update_transactional_notification", "upsert_contact",
+	"track_custom_event", "unlink_contact_from_company", "unpublish_blog_post", "unschedule_broadcast", "update_blog_post", "update_broadcast", "update_list", "update_segment",
+	"update_template", "update_transactional_notification", "upsert_company", "upsert_contact",
 }
 
 type bearerTransport struct {
