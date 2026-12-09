@@ -29,7 +29,10 @@ func newCompanyContactService(t *testing.T, user *domain.User) (*ContactService,
 	service.SetCompanyRepositories(m.companies, m.links)
 	uw := &domain.UserWorkspace{UserID: "u", WorkspaceID: "ws", Role: "member",
 		Permissions: domain.UserPermissions{domain.PermissionResourceContacts: {Read: true, Write: true}}}
-	auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws").Return(context.Background(), user, uw, nil).AnyTimes()
+	auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws").DoAndReturn(
+		func(ctx context.Context, _ string) (context.Context, *domain.User, *domain.UserWorkspace, error) {
+			return ctx, user, uw, nil
+		}).AnyTimes()
 	return service, m
 }
 
@@ -167,9 +170,15 @@ func TestBatchImportContactsWithCompanies(t *testing.T) {
 	t.Run("the option's read error fails the call before any write", func(t *testing.T) {
 		service, m := newCompanyContactService(t, person)
 		m.companies.EXPECT().FindVisibleCompanyDomains(gomock.Any(), "ws", []string{"acme.com"}).Return(nil, errors.New("boom"))
-		resp := service.BatchImportContacts(context.Background(), "ws", []*domain.Contact{{Email: "ada@acme.com"}}, nil, domain.ContactImportOptions{LinkCompaniesByEmailDomain: true})
-		assert.Contains(t, resp.Error, "failed to read the companies' domains")
+		record := domain.NewAuditRecord("", "", "")
+		ctx := domain.WithAuditRecord(context.Background(), record)
+		resp := service.BatchImportContacts(ctx, "ws", []*domain.Contact{{Email: "ada@acme.com"}}, nil, domain.ContactImportOptions{LinkCompaniesByEmailDomain: true})
+		assert.Equal(t, "failed to read the companies' domains", resp.Error, "the database error stays in the log")
 		assert.Empty(t, resp.Operations)
+		assert.True(t, record.Failed(), "the audit row records the refusal")
+		event, _ := record.Finalize(500)
+		assert.Equal(t, "import_refused", event.Metadata["reason"])
+		assert.Equal(t, 1, event.Metadata["count"])
 	})
 
 	t.Run("without a found domain the call keeps the bulk path", func(t *testing.T) {

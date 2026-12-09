@@ -703,7 +703,9 @@ func (s *ContactService) BatchImportContacts(ctx context.Context, workspaceID st
 			return s.companyRepo.FindVisibleCompanyDomains(ctx, workspaceID, domains)
 		})
 		if err != nil {
-			response.Error = fmt.Sprintf("failed to read the companies' domains: %v", err)
+			s.logger.WithField("workspace_id", workspaceID).Error(fmt.Sprintf("Failed to read the companies' domains for an import: %v", err))
+			response.Error = "failed to read the companies' domains"
+			auditImport(ctx, contacts, listIDs, response)
 			return response
 		}
 		for i, d := range derived {
@@ -859,6 +861,12 @@ func (s *ContactService) BatchImportContacts(ctx context.Context, workspaceID st
 		}
 	}
 
+	auditImport(ctx, contacts, listIDs, response)
+	return response
+}
+
+// auditImport records on the audit row what an import was asked to write, and its refusal.
+func auditImport(ctx context.Context, contacts []*domain.Contact, listIDs []string, response *domain.BatchImportContactsResponse) {
 	if audit := domain.AuditFromContext(ctx); audit != nil {
 		audit.AddMetadata("count", len(contacts))
 		audit.AddMetadata("list_ids", listIDs)
@@ -866,8 +874,6 @@ func (s *ContactService) BatchImportContacts(ctx context.Context, workspaceID st
 			audit.Fail("import_refused")
 		}
 	}
-
-	return response
 }
 
 func (s *ContactService) UpsertContact(ctx context.Context, workspaceID string, contact *domain.Contact, opts ...domain.ContactUpsertOption) domain.UpsertContactOperation {
