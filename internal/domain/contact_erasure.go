@@ -28,34 +28,85 @@ func OptOutHashExpiry(now time.Time) time.Time {
 	return now.AddDate(-OptOutHashRetentionYears, 0, 0)
 }
 
+// ErasureRequest is a row of the erasure queue: a contact whose deletion has started and
+// whose rows are still being erased. Once the contact row is gone it is what keeps the
+// contact's id and the address it held. A request written before 46.0, or for an address
+// no contact holds, has no ContactID.
+type ErasureRequest struct {
+	ID        string
+	Email     string
+	ContactID string
+}
+
+// Scope is what finishing the request erases in the tables that keep an address.
+func (r ErasureRequest) Scope() ErasureScope {
+	return ErasureScope{ContactID: r.ContactID, Email: r.Email}
+}
+
+// ErasureScope says which rows an erasure reaches in a table that keeps an address beside a
+// contact id (queued emails, message history, provider events, web analytics rows).
+//
+// While the contact still exists (ContactAlive, the steps before its row is deleted): the
+// rows noted with its id, and the rows noted with no contact at its address, as long as
+// the contact still holds that address when the statement runs.
+//
+// Once the contact row is gone: the rows noted with its id, and the rows at the address
+// noted with no contact, or with a contact that no longer exists, as long as no contact
+// holds the address. The rows of another contact that took the address carry that
+// contact's id and are never reached. Without a ContactID, only that second part applies.
+type ErasureScope struct {
+	ContactID    string
+	Email        string
+	ContactAlive bool
+}
+
 // ContactErasureRepository holds the erasure steps of a contact that span tables no other
-// repository owns: their automation journeys, the webhook deliveries that carry their
-// address, and the hashes that keep their opt-outs once they are deleted.
+// repository owns: the erasure requests, the transaction that deletes the contact row, their
+// automation journeys, the webhook deliveries that carry them, and the hashes that keep
+// their opt-outs once they are deleted.
 type ContactErasureRepository interface {
-	// DeleteListRowsKeepingOptOuts deletes the contact's contact_lists rows and, in the same
-	// statement, copies the unsubscribed, bounced and complained ones, removed ones included,
-	// into contact_opt_out_hashes under the keyed hash of the address. One statement, so an
-	// opt-out written while the contact is being deleted is either deleted with its hash or
-	// not deleted at all. A hash already there for a list takes the newer status. It reports
-	// how many hashes it wrote.
-	DeleteListRowsKeepingOptOuts(ctx context.Context, workspaceID, email string, source OptOutHashSource) (int64, error)
+	// OpenRequest writes the erasure request of a contact that is about to be deleted. A
+	// request already there for that contact (a deletion given up earlier) is taken over,
+	// and its address set to the one given.
+	OpenRequest(ctx context.Context, workspaceID, contactID, email string) (*ErasureRequest, error)
+
+	// OpenRequestForAddress writes an erasure request for an address no contact holds.
+	OpenRequestForAddress(ctx context.Context, workspaceID, email string) (*ErasureRequest, error)
+
+	// ResumableRequests returns the requests a deletion can finish, none of which names a
+	// contact that still exists: the request of the contact id when the designation gives
+	// one, otherwise every request at the address, and only if no contact holds it.
+	ResumableRequests(ctx context.Context, workspaceID string, contact ContactDesignation) ([]ErasureRequest, error)
+
+	// CloseRequest removes a request whose erasure is finished.
+	CloseRequest(ctx context.Context, workspaceID, requestID string) error
+
+	// DeleteContact deletes the contact row of a request, in one transaction: the row is
+	// locked and its address read again under the lock (it may have changed since the
+	// request was written); the contact's list rows are deleted, their unsubscribed, bounced
+	// and complained ones (removed ones included) copied to contact_opt_out_hashes under the
+	// keyed hash of that address, or, with forgetOptOuts, the hashes of that address
+	// forgotten; the request takes that address; the contact row goes. It returns the
+	// address, and false when the contact was already gone.
+	DeleteContact(ctx context.Context, workspaceID string, request ErasureRequest, forgetOptOuts bool, source OptOutHashSource) (email string, deleted bool, err error)
 
 	// ForgetOptOutHashes deletes every hash kept for the address, such as one an earlier
 	// attempt to delete the contact recorded: forget_opt_outs keeps nothing.
 	ForgetOptOutHashes(ctx context.Context, workspaceID, email string) error
 
-	// DeleteJourneysForEmail deletes the contact's automation journeys (their step
-	// executions cascade) and their automation_trigger_log rows.
-	DeleteJourneysForEmail(ctx context.Context, workspaceID, email string) error
+	// DeleteJourneys deletes the contact's automation journeys (their step executions
+	// cascade) and their automation_trigger_log rows.
+	DeleteJourneys(ctx context.Context, workspaceID, contactID string) error
 
-	// DeleteEngagementForEmail deletes the contact's engagement row (the data retention
-	// clock), so a contact created again later does not inherit it.
-	DeleteEngagementForEmail(ctx context.Context, workspaceID, email string) error
+	// DeleteEngagement deletes the contact's engagement row (the data retention clock).
+	DeleteEngagement(ctx context.Context, workspaceID, contactID string) error
 
-	// DeleteWebhookDeliveriesForEmail deletes the webhook deliveries whose payload carries
-	// the address, whatever their status, except the two kinds the deletion itself sends,
-	// contact.deleted and segment.left: they are how subscribers learn of it.
-	DeleteWebhookDeliveriesForEmail(ctx context.Context, workspaceID, email string) (int64, error)
+	// DeleteWebhookDeliveries deletes the webhook deliveries that carry the contact,
+	// whatever their status, except the two kinds the deletion itself sends, contact.deleted
+	// and segment.left: they are how subscribers learn of it. A payload that carries a
+	// contact id is chosen by it alone; one written before 46.0, which carries none, by its
+	// address, and only if no contact holds that address.
+	DeleteWebhookDeliveries(ctx context.Context, workspaceID string, scope ErasureScope) (int64, error)
 
 	// PurgeOptOutHashes deletes the hashes recorded before recordedBefore, and those of
 	// lists that were deleted since. It reports how many it deleted.

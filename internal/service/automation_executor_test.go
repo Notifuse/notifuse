@@ -60,6 +60,7 @@ func TestAutomationExecutor_Execute_HappyPath(t *testing.T) {
 	contactAutomation := &domain.ContactAutomation{
 		ID:            "ca1",
 		AutomationID:  automationID,
+		ContactID:     testContactIDFor("test@example.com"),
 		ContactEmail:  "test@example.com",
 		CurrentNodeID: &nodeID,
 		Status:        domain.ContactAutomationStatusActive,
@@ -89,7 +90,7 @@ func TestAutomationExecutor_Execute_HappyPath(t *testing.T) {
 
 	// Set expectations
 	mockAutomationRepo.EXPECT().GetByID(gomock.Any(), workspaceID, automationID).Return(automation, nil)
-	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "test@example.com").Return(contact, nil)
+	mockContactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, testContactIDFor("test@example.com")).Return(contact, nil)
 	mockAutomationRepo.EXPECT().CreateNodeExecution(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
 	mockAutomationRepo.EXPECT().GetNodeExecutions(gomock.Any(), workspaceID, "ca1").Return([]*domain.NodeExecution{}, nil)
 	mockAutomationRepo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
@@ -124,6 +125,7 @@ func TestAutomationExecutor_Execute_AutomationPaused(t *testing.T) {
 	contactAutomation := &domain.ContactAutomation{
 		ID:            "ca1",
 		AutomationID:  "auto1",
+		ContactID:     testContactIDFor("test@example.com"),
 		ContactEmail:  "test@example.com",
 		CurrentNodeID: &nodeID,
 		Status:        domain.ContactAutomationStatusActive,
@@ -166,6 +168,7 @@ func TestAutomationExecutor_Execute_NoCurrentNode(t *testing.T) {
 	contactAutomation := &domain.ContactAutomation{
 		ID:            "ca1",
 		AutomationID:  "auto1",
+		ContactID:     testContactIDFor("test@example.com"),
 		ContactEmail:  "test@example.com",
 		CurrentNodeID: nil, // No current node
 		Status:        domain.ContactAutomationStatusActive,
@@ -207,6 +210,7 @@ func TestAutomationExecutor_Execute_AutomationNotFound(t *testing.T) {
 	contactAutomation := &domain.ContactAutomation{
 		ID:            "ca1",
 		AutomationID:  "auto1",
+		ContactID:     testContactIDFor("test@example.com"),
 		ContactEmail:  "test@example.com",
 		CurrentNodeID: &nodeID,
 		Status:        domain.ContactAutomationStatusActive,
@@ -247,6 +251,7 @@ func TestAutomationExecutor_Execute_NodeNotFound(t *testing.T) {
 	contactAutomation := &domain.ContactAutomation{
 		ID:            "ca1",
 		AutomationID:  "auto1",
+		ContactID:     testContactIDFor("test@example.com"),
 		ContactEmail:  "test@example.com",
 		CurrentNodeID: &nodeID,
 		Status:        domain.ContactAutomationStatusActive,
@@ -264,7 +269,7 @@ func TestAutomationExecutor_Execute_NodeNotFound(t *testing.T) {
 	contact := &domain.Contact{Email: "test@example.com"}
 
 	mockAutomationRepo.EXPECT().GetByID(gomock.Any(), workspaceID, "auto1").Return(automation, nil)
-	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "test@example.com").Return(contact, nil)
+	mockContactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, testContactIDFor("test@example.com")).Return(contact, nil)
 	mockAutomationRepo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
 	mockAutomationRepo.EXPECT().IncrementAutomationStat(gomock.Any(), workspaceID, "auto1", "exited").Return(nil)
 	mockTimelineRepo.EXPECT().Create(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
@@ -299,6 +304,7 @@ func TestAutomationExecutor_Execute_UnsupportedNodeType(t *testing.T) {
 	contactAutomation := &domain.ContactAutomation{
 		ID:            "ca1",
 		AutomationID:  "auto1",
+		ContactID:     testContactIDFor("test@example.com"),
 		ContactEmail:  "test@example.com",
 		CurrentNodeID: &nodeID,
 		Status:        domain.ContactAutomationStatusActive,
@@ -320,7 +326,7 @@ func TestAutomationExecutor_Execute_UnsupportedNodeType(t *testing.T) {
 	contact := &domain.Contact{Email: "test@example.com"}
 
 	mockAutomationRepo.EXPECT().GetByID(gomock.Any(), workspaceID, "auto1").Return(automation, nil)
-	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "test@example.com").Return(contact, nil)
+	mockContactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, testContactIDFor("test@example.com")).Return(contact, nil)
 	mockAutomationRepo.EXPECT().CreateNodeExecution(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
 	mockAutomationRepo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
 
@@ -359,6 +365,7 @@ func TestAutomationExecutor_Execute_TerminalNode(t *testing.T) {
 	contactAutomation := &domain.ContactAutomation{
 		ID:            "ca1",
 		AutomationID:  "auto1",
+		ContactID:     testContactIDFor("test@example.com"),
 		ContactEmail:  "test@example.com",
 		CurrentNodeID: &nodeID,
 		Status:        domain.ContactAutomationStatusActive,
@@ -387,7 +394,7 @@ func TestAutomationExecutor_Execute_TerminalNode(t *testing.T) {
 	}
 
 	mockAutomationRepo.EXPECT().GetByID(gomock.Any(), workspaceID, "auto1").Return(automation, nil)
-	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "test@example.com").Return(contact, nil)
+	mockContactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, testContactIDFor("test@example.com")).Return(contact, nil)
 	mockAutomationRepo.EXPECT().CreateNodeExecution(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
 	mockAutomationRepo.EXPECT().GetNodeExecutions(gomock.Any(), workspaceID, "ca1").Return([]*domain.NodeExecution{}, nil)
 	// AddToList executor adds contact to list
@@ -427,6 +434,7 @@ func TestAutomationExecutor_Execute_MaxRetriesExceeded(t *testing.T) {
 	contactAutomation := &domain.ContactAutomation{
 		ID:            "ca1",
 		AutomationID:  "auto1",
+		ContactID:     testContactIDFor("test@example.com"),
 		ContactEmail:  "test@example.com",
 		CurrentNodeID: &nodeID,
 		Status:        domain.ContactAutomationStatusActive,
@@ -478,6 +486,7 @@ func TestAutomationExecutor_ProcessBatch(t *testing.T) {
 			ContactAutomation: domain.ContactAutomation{
 				ID:            "ca1",
 				AutomationID:  "auto1",
+				ContactID:     testContactIDFor("test1@example.com"),
 				ContactEmail:  "test1@example.com",
 				CurrentNodeID: &nodeID,
 				Status:        domain.ContactAutomationStatusActive,
@@ -489,6 +498,7 @@ func TestAutomationExecutor_ProcessBatch(t *testing.T) {
 			ContactAutomation: domain.ContactAutomation{
 				ID:            "ca2",
 				AutomationID:  "auto1",
+				ContactID:     testContactIDFor("test2@example.com"),
 				ContactEmail:  "test2@example.com",
 				CurrentNodeID: &nodeID,
 				Status:        domain.ContactAutomationStatusActive,
@@ -526,7 +536,7 @@ func TestAutomationExecutor_ProcessBatch(t *testing.T) {
 
 	// For first contact
 	mockAutomationRepo.EXPECT().GetByID(gomock.Any(), workspaceID, "auto1").Return(automation, nil)
-	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "test1@example.com").Return(contact1, nil)
+	mockContactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, testContactIDFor("test1@example.com")).Return(contact1, nil)
 	mockAutomationRepo.EXPECT().CreateNodeExecution(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
 	mockAutomationRepo.EXPECT().GetNodeExecutions(gomock.Any(), workspaceID, "ca1").Return([]*domain.NodeExecution{}, nil)
 	mockContactListRepo.EXPECT().AddContactToList(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
@@ -539,7 +549,7 @@ func TestAutomationExecutor_ProcessBatch(t *testing.T) {
 
 	// For second contact
 	mockAutomationRepo.EXPECT().GetByID(gomock.Any(), workspaceID, "auto1").Return(automation, nil)
-	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "test2@example.com").Return(contact2, nil)
+	mockContactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, testContactIDFor("test2@example.com")).Return(contact2, nil)
 	mockAutomationRepo.EXPECT().CreateNodeExecution(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
 	mockAutomationRepo.EXPECT().GetNodeExecutions(gomock.Any(), workspaceID, "ca2").Return([]*domain.NodeExecution{}, nil)
 	mockContactListRepo.EXPECT().AddContactToList(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
@@ -606,6 +616,7 @@ func TestAutomationExecutor_ProcessBatch_PartialFailure(t *testing.T) {
 			ContactAutomation: domain.ContactAutomation{
 				ID:            "ca1",
 				AutomationID:  "auto1",
+				ContactID:     testContactIDFor("test1@example.com"),
 				ContactEmail:  "test1@example.com",
 				CurrentNodeID: &nodeID,
 				Status:        domain.ContactAutomationStatusActive,
@@ -618,6 +629,7 @@ func TestAutomationExecutor_ProcessBatch_PartialFailure(t *testing.T) {
 			ContactAutomation: domain.ContactAutomation{
 				ID:            "ca2",
 				AutomationID:  "auto1",
+				ContactID:     testContactIDFor("test2@example.com"),
 				ContactEmail:  "test2@example.com",
 				CurrentNodeID: &nodeID,
 				Status:        domain.ContactAutomationStatusActive,
@@ -653,13 +665,13 @@ func TestAutomationExecutor_ProcessBatch_PartialFailure(t *testing.T) {
 
 	// First contact fails
 	mockAutomationRepo.EXPECT().GetByID(gomock.Any(), workspaceID, "auto1").Return(automation, nil)
-	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "test1@example.com").Return(nil, errors.New("contact not found"))
+	mockContactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, testContactIDFor("test1@example.com")).Return(nil, errors.New("contact not found"))
 	mockAutomationRepo.EXPECT().CreateNodeExecution(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
 	mockAutomationRepo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
 
 	// Second contact succeeds
 	mockAutomationRepo.EXPECT().GetByID(gomock.Any(), workspaceID, "auto1").Return(automation, nil)
-	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "test2@example.com").Return(contact2, nil)
+	mockContactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, testContactIDFor("test2@example.com")).Return(contact2, nil)
 	mockAutomationRepo.EXPECT().CreateNodeExecution(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
 	mockAutomationRepo.EXPECT().GetNodeExecutions(gomock.Any(), workspaceID, "ca2").Return([]*domain.NodeExecution{}, nil)
 	mockContactListRepo.EXPECT().AddContactToList(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
@@ -695,6 +707,7 @@ func TestAutomationExecutor_handleError_Retry(t *testing.T) {
 	ca := &domain.ContactAutomation{
 		ID:            "ca1",
 		AutomationID:  "auto1",
+		ContactID:     testContactIDFor("test@example.com"),
 		ContactEmail:  "test@example.com",
 		CurrentNodeID: &nodeID,
 		Status:        domain.ContactAutomationStatusActive,
@@ -736,6 +749,7 @@ func TestAutomationExecutor_handleError_MaxRetriesExceeded(t *testing.T) {
 	ca := &domain.ContactAutomation{
 		ID:            "ca1",
 		AutomationID:  "auto1",
+		ContactID:     testContactIDFor("test@example.com"),
 		ContactEmail:  "test@example.com",
 		CurrentNodeID: &nodeID,
 		Status:        domain.ContactAutomationStatusActive,
@@ -765,6 +779,7 @@ func TestAutomationExecutor_createNodeExecution(t *testing.T) {
 	ca := &domain.ContactAutomation{
 		ID:           "ca1",
 		AutomationID: "auto1",
+		ContactID:    testContactIDFor("test@example.com"),
 		ContactEmail: "test@example.com",
 	}
 
@@ -1062,6 +1077,7 @@ func TestAutomationExecutor_Execute_PassesExecutionContext(t *testing.T) {
 	contactAutomation := &domain.ContactAutomation{
 		ID:            "ca1",
 		AutomationID:  "auto1",
+		ContactID:     testContactIDFor("test@example.com"),
 		ContactEmail:  "test@example.com",
 		CurrentNodeID: &nodeID,
 		Status:        domain.ContactAutomationStatusActive,
@@ -1098,7 +1114,7 @@ func TestAutomationExecutor_Execute_PassesExecutionContext(t *testing.T) {
 	}
 
 	mockAutomationRepo.EXPECT().GetByID(gomock.Any(), workspaceID, "auto1").Return(automation, nil)
-	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "test@example.com").Return(contact, nil)
+	mockContactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, testContactIDFor("test@example.com")).Return(contact, nil)
 	mockAutomationRepo.EXPECT().CreateNodeExecution(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
 	mockAutomationRepo.EXPECT().GetNodeExecutions(gomock.Any(), workspaceID, "ca1").Return(previousExecutions, nil)
 	mockAutomationRepo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
@@ -1185,6 +1201,7 @@ func TestAutomationExecutor_Execute_WebhookNode_Success(t *testing.T) {
 	contactAutomation := &domain.ContactAutomation{
 		ID:            "ca1",
 		AutomationID:  automationID,
+		ContactID:     testContactIDFor("test@example.com"),
 		ContactEmail:  "test@example.com",
 		CurrentNodeID: &nodeID,
 		Status:        domain.ContactAutomationStatusActive,
@@ -1214,7 +1231,7 @@ func TestAutomationExecutor_Execute_WebhookNode_Success(t *testing.T) {
 
 	// Set expectations
 	mockAutomationRepo.EXPECT().GetByID(gomock.Any(), workspaceID, automationID).Return(automation, nil)
-	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "test@example.com").Return(contact, nil)
+	mockContactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, testContactIDFor("test@example.com")).Return(contact, nil)
 	mockAutomationRepo.EXPECT().CreateNodeExecution(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
 	mockAutomationRepo.EXPECT().GetNodeExecutions(gomock.Any(), workspaceID, "ca1").Return([]*domain.NodeExecution{}, nil)
 	mockAutomationRepo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
@@ -1275,6 +1292,7 @@ func TestAutomationExecutor_Execute_WebhookNode_WithSecret(t *testing.T) {
 	contactAutomation := &domain.ContactAutomation{
 		ID:            "ca1",
 		AutomationID:  "auto1",
+		ContactID:     testContactIDFor("test@example.com"),
 		ContactEmail:  "test@example.com",
 		CurrentNodeID: &nodeID,
 		Status:        domain.ContactAutomationStatusActive,
@@ -1301,7 +1319,7 @@ func TestAutomationExecutor_Execute_WebhookNode_WithSecret(t *testing.T) {
 	contact := &domain.Contact{Email: "test@example.com"}
 
 	mockAutomationRepo.EXPECT().GetByID(gomock.Any(), workspaceID, "auto1").Return(automation, nil)
-	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "test@example.com").Return(contact, nil)
+	mockContactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, testContactIDFor("test@example.com")).Return(contact, nil)
 	mockAutomationRepo.EXPECT().CreateNodeExecution(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
 	mockAutomationRepo.EXPECT().GetNodeExecutions(gomock.Any(), workspaceID, "ca1").Return([]*domain.NodeExecution{}, nil)
 	mockAutomationRepo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
@@ -1346,6 +1364,7 @@ func TestAutomationExecutor_Execute_WebhookNode_ServerError_TriggersRetry(t *tes
 	contactAutomation := &domain.ContactAutomation{
 		ID:            "ca1",
 		AutomationID:  "auto1",
+		ContactID:     testContactIDFor("test@example.com"),
 		ContactEmail:  "test@example.com",
 		CurrentNodeID: &nodeID,
 		Status:        domain.ContactAutomationStatusActive,
@@ -1371,7 +1390,7 @@ func TestAutomationExecutor_Execute_WebhookNode_ServerError_TriggersRetry(t *tes
 	contact := &domain.Contact{Email: "test@example.com"}
 
 	mockAutomationRepo.EXPECT().GetByID(gomock.Any(), workspaceID, "auto1").Return(automation, nil)
-	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "test@example.com").Return(contact, nil)
+	mockContactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, testContactIDFor("test@example.com")).Return(contact, nil)
 	mockAutomationRepo.EXPECT().CreateNodeExecution(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
 	mockAutomationRepo.EXPECT().GetNodeExecutions(gomock.Any(), workspaceID, "ca1").Return([]*domain.NodeExecution{}, nil)
 	// Node execution is updated with failure before error handling
@@ -1425,6 +1444,7 @@ func TestAutomationExecutor_Execute_WebhookNode_PrivateTargetRefused_IsRetried(t
 	contactAutomation := &domain.ContactAutomation{
 		ID:            "ca1",
 		AutomationID:  "auto1",
+		ContactID:     testContactIDFor("test@example.com"),
 		ContactEmail:  "test@example.com",
 		CurrentNodeID: &nodeID,
 		Status:        domain.ContactAutomationStatusActive,
@@ -1443,7 +1463,7 @@ func TestAutomationExecutor_Execute_WebhookNode_PrivateTargetRefused_IsRetried(t
 	}
 
 	mockAutomationRepo.EXPECT().GetByID(gomock.Any(), workspaceID, "auto1").Return(automation, nil)
-	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "test@example.com").Return(&domain.Contact{Email: "test@example.com"}, nil)
+	mockContactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, testContactIDFor("test@example.com")).Return(&domain.Contact{Email: "test@example.com"}, nil)
 	mockAutomationRepo.EXPECT().CreateNodeExecution(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
 	mockAutomationRepo.EXPECT().GetNodeExecutions(gomock.Any(), workspaceID, "ca1").Return([]*domain.NodeExecution{}, nil)
 	var failed *domain.NodeExecution
@@ -1504,6 +1524,7 @@ func TestAutomationExecutor_Execute_WebhookNode_ClientError_TriggersRetry(t *tes
 	contactAutomation := &domain.ContactAutomation{
 		ID:            "ca1",
 		AutomationID:  "auto1",
+		ContactID:     testContactIDFor("test@example.com"),
 		ContactEmail:  "test@example.com",
 		CurrentNodeID: &nodeID,
 		Status:        domain.ContactAutomationStatusActive,
@@ -1529,7 +1550,7 @@ func TestAutomationExecutor_Execute_WebhookNode_ClientError_TriggersRetry(t *tes
 	contact := &domain.Contact{Email: "test@example.com"}
 
 	mockAutomationRepo.EXPECT().GetByID(gomock.Any(), workspaceID, "auto1").Return(automation, nil)
-	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "test@example.com").Return(contact, nil)
+	mockContactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, testContactIDFor("test@example.com")).Return(contact, nil)
 	mockAutomationRepo.EXPECT().CreateNodeExecution(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
 	mockAutomationRepo.EXPECT().GetNodeExecutions(gomock.Any(), workspaceID, "ca1").Return([]*domain.NodeExecution{}, nil)
 	// Node execution is updated with failure before error handling
@@ -1580,6 +1601,7 @@ func TestAutomationExecutor_Execute_WebhookNode_TerminalNode(t *testing.T) {
 	contactAutomation := &domain.ContactAutomation{
 		ID:            "ca1",
 		AutomationID:  "auto1",
+		ContactID:     testContactIDFor("test@example.com"),
 		ContactEmail:  "test@example.com",
 		CurrentNodeID: &nodeID,
 		Status:        domain.ContactAutomationStatusActive,
@@ -1605,7 +1627,7 @@ func TestAutomationExecutor_Execute_WebhookNode_TerminalNode(t *testing.T) {
 	contact := &domain.Contact{Email: "test@example.com"}
 
 	mockAutomationRepo.EXPECT().GetByID(gomock.Any(), workspaceID, "auto1").Return(automation, nil)
-	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "test@example.com").Return(contact, nil)
+	mockContactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, testContactIDFor("test@example.com")).Return(contact, nil)
 	mockAutomationRepo.EXPECT().CreateNodeExecution(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
 	mockAutomationRepo.EXPECT().GetNodeExecutions(gomock.Any(), workspaceID, "ca1").Return([]*domain.NodeExecution{}, nil)
 	mockAutomationRepo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
@@ -1658,6 +1680,7 @@ func TestAutomationExecutor_Execute_WebhookNode_ResponseStoredInContext(t *testi
 	contactAutomation := &domain.ContactAutomation{
 		ID:            "ca1",
 		AutomationID:  "auto1",
+		ContactID:     testContactIDFor("test@example.com"),
 		ContactEmail:  "test@example.com",
 		CurrentNodeID: &nodeID,
 		Status:        domain.ContactAutomationStatusActive,
@@ -1685,7 +1708,7 @@ func TestAutomationExecutor_Execute_WebhookNode_ResponseStoredInContext(t *testi
 	// Capture the node execution that's updated
 	var capturedNodeExecution *domain.NodeExecution
 	mockAutomationRepo.EXPECT().GetByID(gomock.Any(), workspaceID, "auto1").Return(automation, nil)
-	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "test@example.com").Return(contact, nil)
+	mockContactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, testContactIDFor("test@example.com")).Return(contact, nil)
 	mockAutomationRepo.EXPECT().CreateNodeExecution(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
 	mockAutomationRepo.EXPECT().GetNodeExecutions(gomock.Any(), workspaceID, "ca1").Return([]*domain.NodeExecution{}, nil)
 	mockAutomationRepo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
@@ -1761,6 +1784,7 @@ func TestAutomationExecutor_Execute_LoopMultipleNonDelayNodes(t *testing.T) {
 	contactAutomation := &domain.ContactAutomation{
 		ID:            "ca1",
 		AutomationID:  "auto1",
+		ContactID:     testContactIDFor("test@example.com"),
 		ContactEmail:  "test@example.com",
 		CurrentNodeID: &node1ID,
 		Status:        domain.ContactAutomationStatusActive,
@@ -1781,7 +1805,7 @@ func TestAutomationExecutor_Execute_LoopMultipleNonDelayNodes(t *testing.T) {
 	contact := &domain.Contact{Email: "test@example.com"}
 
 	mockAutomationRepo.EXPECT().GetByID(gomock.Any(), workspaceID, "auto1").Return(automation, nil)
-	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "test@example.com").Return(contact, nil)
+	mockContactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, testContactIDFor("test@example.com")).Return(contact, nil)
 	// 3 nodes = 3 CreateNodeExecution calls
 	mockAutomationRepo.EXPECT().CreateNodeExecution(gomock.Any(), workspaceID, gomock.Any()).Return(nil).Times(3)
 	mockAutomationRepo.EXPECT().GetNodeExecutions(gomock.Any(), workspaceID, "ca1").Return([]*domain.NodeExecution{}, nil).Times(3)
@@ -1851,6 +1875,7 @@ func TestAutomationExecutor_Execute_LoopStopsAtDelayNode(t *testing.T) {
 	contactAutomation := &domain.ContactAutomation{
 		ID:            "ca1",
 		AutomationID:  "auto1",
+		ContactID:     testContactIDFor("test@example.com"),
 		ContactEmail:  "test@example.com",
 		CurrentNodeID: &node1ID,
 		Status:        domain.ContactAutomationStatusActive,
@@ -1871,7 +1896,7 @@ func TestAutomationExecutor_Execute_LoopStopsAtDelayNode(t *testing.T) {
 	contact := &domain.Contact{Email: "test@example.com"}
 
 	mockAutomationRepo.EXPECT().GetByID(gomock.Any(), workspaceID, "auto1").Return(automation, nil)
-	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "test@example.com").Return(contact, nil)
+	mockContactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, testContactIDFor("test@example.com")).Return(contact, nil)
 	// Only 2 nodes executed before hitting delay
 	mockAutomationRepo.EXPECT().CreateNodeExecution(gomock.Any(), workspaceID, gomock.Any()).Return(nil).Times(2)
 	mockAutomationRepo.EXPECT().GetNodeExecutions(gomock.Any(), workspaceID, "ca1").Return([]*domain.NodeExecution{}, nil).Times(2)
@@ -1932,6 +1957,7 @@ func TestAutomationExecutor_Execute_StatePersistsAfterEachNode(t *testing.T) {
 	contactAutomation := &domain.ContactAutomation{
 		ID:            "ca1",
 		AutomationID:  "auto1",
+		ContactID:     testContactIDFor("test@example.com"),
 		ContactEmail:  "test@example.com",
 		CurrentNodeID: &node1ID,
 		Status:        domain.ContactAutomationStatusActive,
@@ -1954,7 +1980,7 @@ func TestAutomationExecutor_Execute_StatePersistsAfterEachNode(t *testing.T) {
 	var capturedNodeIDs []*string
 	var capturedScheduledAts []*time.Time
 	mockAutomationRepo.EXPECT().GetByID(gomock.Any(), workspaceID, "auto1").Return(automation, nil)
-	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "test@example.com").Return(contact, nil)
+	mockContactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, testContactIDFor("test@example.com")).Return(contact, nil)
 	mockAutomationRepo.EXPECT().CreateNodeExecution(gomock.Any(), workspaceID, gomock.Any()).Return(nil).Times(3)
 	mockAutomationRepo.EXPECT().GetNodeExecutions(gomock.Any(), workspaceID, "ca1").Return([]*domain.NodeExecution{}, nil).Times(3)
 	mockAutomationRepo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), workspaceID, gomock.Any()).DoAndReturn(
@@ -2054,6 +2080,7 @@ func TestAutomationExecutor_Execute_MaxIterationsLimit(t *testing.T) {
 	contactAutomation := &domain.ContactAutomation{
 		ID:            "ca1",
 		AutomationID:  "auto1",
+		ContactID:     testContactIDFor("test@example.com"),
 		ContactEmail:  "test@example.com",
 		CurrentNodeID: &firstNodeID,
 		Status:        domain.ContactAutomationStatusActive,
@@ -2069,7 +2096,7 @@ func TestAutomationExecutor_Execute_MaxIterationsLimit(t *testing.T) {
 	contact := &domain.Contact{Email: "test@example.com"}
 
 	mockAutomationRepo.EXPECT().GetByID(gomock.Any(), workspaceID, "auto1").Return(automation, nil)
-	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "test@example.com").Return(contact, nil)
+	mockContactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, testContactIDFor("test@example.com")).Return(contact, nil)
 	// maxNodesPerTick = 10
 	mockAutomationRepo.EXPECT().CreateNodeExecution(gomock.Any(), workspaceID, gomock.Any()).Return(nil).Times(10)
 	mockAutomationRepo.EXPECT().GetNodeExecutions(gomock.Any(), workspaceID, "ca1").Return([]*domain.NodeExecution{}, nil).Times(10)
@@ -2150,6 +2177,7 @@ func TestAutomationExecutor_Execute_ExitReasonPropagation(t *testing.T) {
 	contactAutomation := &domain.ContactAutomation{
 		ID:            "ca1",
 		AutomationID:  "auto1",
+		ContactID:     testContactIDFor("test@example.com"),
 		ContactEmail:  "test@example.com",
 		CurrentNodeID: &nodeID,
 		Status:        domain.ContactAutomationStatusActive,
@@ -2172,7 +2200,7 @@ func TestAutomationExecutor_Execute_ExitReasonPropagation(t *testing.T) {
 	contact := &domain.Contact{Email: "test@example.com"}
 
 	mockAutomationRepo.EXPECT().GetByID(gomock.Any(), workspaceID, "auto1").Return(automation, nil)
-	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "test@example.com").Return(contact, nil)
+	mockContactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, testContactIDFor("test@example.com")).Return(contact, nil)
 	mockAutomationRepo.EXPECT().CreateNodeExecution(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
 	mockAutomationRepo.EXPECT().GetNodeExecutions(gomock.Any(), workspaceID, "ca1").Return([]*domain.NodeExecution{}, nil)
 	mockAutomationRepo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), workspaceID, gomock.Any()).
@@ -2225,6 +2253,7 @@ func TestAutomationExecutor_Execute_OptimisticLockAbortsOnConcurrentExit(t *test
 	contactAutomation := &domain.ContactAutomation{
 		ID:            "ca1",
 		AutomationID:  "auto1",
+		ContactID:     testContactIDFor("test@example.com"),
 		ContactEmail:  "test@example.com",
 		CurrentNodeID: &nodeID,
 		Status:        domain.ContactAutomationStatusActive,
@@ -2243,7 +2272,7 @@ func TestAutomationExecutor_Execute_OptimisticLockAbortsOnConcurrentExit(t *test
 	}
 
 	mockAutomationRepo.EXPECT().GetByID(gomock.Any(), workspaceID, "auto1").Return(automation, nil)
-	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "test@example.com").Return(&domain.Contact{Email: "test@example.com"}, nil)
+	mockContactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, testContactIDFor("test@example.com")).Return(&domain.Contact{Email: "test@example.com"}, nil)
 	mockAutomationRepo.EXPECT().CreateNodeExecution(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
 	mockAutomationRepo.EXPECT().GetNodeExecutions(gomock.Any(), workspaceID, "ca1").Return([]*domain.NodeExecution{}, nil)
 	mockContactListRepo.EXPECT().AddContactToList(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
@@ -2280,7 +2309,7 @@ func TestAutomationExecutor_HandleError_DoesNotResurrectConcurrentlyExitedJourne
 	workspaceID := "ws1"
 	nodeID := "n1"
 	ca := &domain.ContactAutomation{
-		ID: "ca1", AutomationID: "auto1", ContactEmail: "x@example.com",
+		ID: "ca1", AutomationID: "auto1", ContactID: testContactIDFor("x@example.com"), ContactEmail: "x@example.com",
 		CurrentNodeID: &nodeID, Status: domain.ContactAutomationStatusActive,
 		RetryCount: 0, MaxRetries: 3,
 	}
@@ -2305,7 +2334,7 @@ func TestAutomationExecutor_ProcessBatch_RenewsEachClaim(t *testing.T) {
 	nodeID := "node-1"
 	journey := func(id string, token *time.Time) *domain.ContactAutomationWithWorkspace {
 		return &domain.ContactAutomationWithWorkspace{WorkspaceID: workspaceID, ContactAutomation: domain.ContactAutomation{
-			ID: id, AutomationID: "auto1", ContactEmail: id + "@example.com", CurrentNodeID: &nodeID,
+			ID: id, AutomationID: "auto1", ContactID: testContactIDFor(id + "@example.com"), ContactEmail: id + "@example.com", CurrentNodeID: &nodeID,
 			Status: domain.ContactAutomationStatusActive, ScheduledAt: token,
 		}}
 	}

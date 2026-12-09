@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -108,7 +109,8 @@ func TestAutomationClaim(t *testing.T) {
 		t.Helper()
 		emails := make([]string, n)
 		for i := range emails {
-			emails[i] = eventName + "-" + shortuuid.New() + "@example.com"
+			// Stored as the contact holds it: lower case.
+			emails[i] = strings.ToLower(eventName + "-" + shortuuid.New() + "@example.com")
 			_, err := factory.CreateContact(workspace.ID, testutil.WithContactEmail(emails[i]))
 			require.NoError(t, err)
 			_, err = factory.CreateContactList(workspace.ID, testutil.WithContactListEmail(emails[i]),
@@ -308,7 +310,7 @@ func TestAutomationClaim(t *testing.T) {
 			var status string
 			var due bool
 			require.NoError(t, db.QueryRowContext(ctx, `SELECT status, scheduled_at IS NOT NULL AND scheduled_at <= NOW()
-				FROM contact_automations WHERE automation_id = $1 AND contact_email = $2`, automationID, email).Scan(&status, &due))
+				FROM contact_automations WHERE automation_id = $1 AND contact_id = (SELECT id FROM contacts WHERE email = $2)`, automationID, email).Scan(&status, &due))
 			if email == first {
 				assert.False(t, status == "active" && due, "the journey that was running is held by its claim, or has ended")
 				continue

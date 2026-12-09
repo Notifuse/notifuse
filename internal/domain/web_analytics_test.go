@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Notifuse/notifuse/pkg/crypto"
 	"github.com/asaskevich/govalidator"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -561,7 +562,7 @@ func TestResolveWebIdentity(t *testing.T) {
 			ContactEmailHMAC: ptr(ComputeWebIdentifyHMAC(email, secret)),
 		}, secret, now)
 		require.True(t, ok)
-		assert.Equal(t, "alice@example.com", got)
+		assert.Equal(t, WebIdentity{Email: "alice@example.com"}, got)
 	})
 
 	t.Run("the analytics HMAC is domain-separated from the subscription one", func(t *testing.T) {
@@ -600,24 +601,24 @@ func TestResolveWebIdentity(t *testing.T) {
 	}
 
 	t.Run("a signed token identifies without exposing the address in the URL", func(t *testing.T) {
-		token, err := BuildWebIdentifyToken(email, secret, 30*24*time.Hour, now)
+		token, err := BuildWebIdentifyToken(email, "", secret, 30*24*time.Hour, now)
 		require.NoError(t, err)
 		assert.NotContains(t, token, "alice", "the address must not be readable in the URL")
 
 		got, ok := ResolveWebIdentity(&WebTrackPayload{IdentifyToken: &token}, secret, now)
 		require.True(t, ok)
-		assert.Equal(t, "alice@example.com", got)
+		assert.Equal(t, WebIdentity{Email: "alice@example.com"}, got)
 	})
 
 	t.Run("an expired token is rejected", func(t *testing.T) {
-		token, err := BuildWebIdentifyToken(email, secret, time.Hour, now.Add(-2*time.Hour))
+		token, err := BuildWebIdentifyToken(email, "", secret, time.Hour, now.Add(-2*time.Hour))
 		require.NoError(t, err)
 		_, ok := ResolveWebIdentity(&WebTrackPayload{IdentifyToken: &token}, secret, now)
 		assert.False(t, ok)
 	})
 
 	t.Run("a token minted for another workspace is rejected", func(t *testing.T) {
-		token, err := BuildWebIdentifyToken(email, other, time.Hour, now)
+		token, err := BuildWebIdentifyToken(email, "", other, time.Hour, now)
 		require.NoError(t, err)
 		_, ok := ResolveWebIdentity(&WebTrackPayload{IdentifyToken: &token}, secret, now)
 		assert.False(t, ok)
@@ -654,6 +655,9 @@ func TestResolveWebIdentity(t *testing.T) {
 // mint their token, and the email went out with no identity on any link. The
 // bound has to be a function of WebTrackMaxEmailLength for the two halves to
 // agree.
+//
+// Every mint here names a contact: a version 2 token is the longer of the two, so
+// it is the one the bound has to cover.
 func TestWebIdentifyTokenBoundCoversEveryStorableAddress(t *testing.T) {
 	now := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 	const secret = "workspace-secret-key"
@@ -671,7 +675,8 @@ func TestWebIdentifyTokenBoundCoversEveryStorableAddress(t *testing.T) {
 	t.Run("the JSON scaffold is the size the encoder gives it", func(t *testing.T) {
 		body, err := json.Marshal(webIdentifyTokenPayload{
 			ExpiresAt: now.Add(WebIdentifyTokenTTL).Unix(),
-			Version:   1,
+			Version:   webIdentifyTokenVersionContact,
+			ContactID: testWebContactID,
 		})
 		require.NoError(t, err)
 		assert.Equal(t, webIdentifyTokenJSONScaffoldBytes, len(body),
@@ -680,12 +685,13 @@ func TestWebIdentifyTokenBoundCoversEveryStorableAddress(t *testing.T) {
 
 	t.Run("hex(nonce|ciphertext|tag) adds exactly the cipher overhead", func(t *testing.T) {
 		const email = "alice@example.com"
-		token, err := BuildWebIdentifyToken(email, secret, WebIdentifyTokenTTL, now)
+		token, err := BuildWebIdentifyToken(email, testWebContactID, secret, WebIdentifyTokenTTL, now)
 		require.NoError(t, err)
 		body, err := json.Marshal(webIdentifyTokenPayload{
 			Email:     email,
 			ExpiresAt: now.Add(WebIdentifyTokenTTL).Unix(),
-			Version:   1,
+			Version:   webIdentifyTokenVersionContact,
+			ContactID: testWebContactID,
 		})
 		require.NoError(t, err)
 		require.Zero(t, len(token)%2, "a hex encoding cannot have an odd length")
@@ -709,18 +715,18 @@ func TestWebIdentifyTokenBoundCoversEveryStorableAddress(t *testing.T) {
 		require.Len(t, email, WebTrackMaxEmailLength)
 		require.True(t, govalidator.IsEmail(email), "the fixture must be an address Contact.Validate accepts")
 
-		token, err := BuildWebIdentifyToken(email, secret, WebIdentifyTokenTTL, now)
+		token, err := BuildWebIdentifyToken(email, testWebContactID, secret, WebIdentifyTokenTTL, now)
 		require.NoError(t, err, "an address the platform stores must be identifiable from an email click")
 		t.Logf("a %d-character address mints a %d-character token (bound %d)",
 			len(email), len(token), WebTrackMaxIdentifyTokenLength)
 
 		got, ok := ResolveWebIdentity(&WebTrackPayload{IdentifyToken: &token}, secret, now)
 		require.True(t, ok, "the beat discarded a token the mint accepted")
-		assert.Equal(t, email, got)
+		assert.Equal(t, WebIdentity{Email: email, ContactID: testWebContactID}, got)
 	})
 
 	// "&" is atext under RFC 5322 and govalidator accepts it, and encoding/json
-	// writes it \u0026 — six characters for one byte. This shape, not the 624
+	// writes it \u0026 — six characters for one byte. This shape, not the 710
 	// characters a plain 255-byte address produces, is what the bound has to
 	// cover for "every storable address" to be true rather than nearly true.
 	t.Run("an address whose every byte escapes still mints and resolves", func(t *testing.T) {
@@ -728,13 +734,13 @@ func TestWebIdentifyTokenBoundCoversEveryStorableAddress(t *testing.T) {
 		require.Len(t, email, WebTrackMaxEmailLength)
 		require.True(t, govalidator.IsEmail(email), "the fixture must be an address Contact.Validate accepts")
 
-		token, err := BuildWebIdentifyToken(email, secret, WebIdentifyTokenTTL, now)
+		token, err := BuildWebIdentifyToken(email, testWebContactID, secret, WebIdentifyTokenTTL, now)
 		require.NoError(t, err)
 		t.Logf("an all-escaping %d-character address mints a %d-character token", len(email), len(token))
 
 		got, ok := ResolveWebIdentity(&WebTrackPayload{IdentifyToken: &token}, secret, now)
 		require.True(t, ok)
-		assert.Equal(t, email, got)
+		assert.Equal(t, WebIdentity{Email: email, ContactID: testWebContactID}, got)
 	})
 
 	// A multibyte address is the other direction the bound could have been got
@@ -748,12 +754,12 @@ func TestWebIdentifyTokenBoundCoversEveryStorableAddress(t *testing.T) {
 		require.Greater(t, utf8.RuneCountInString(email), 0)
 		require.True(t, govalidator.IsEmail(email), "the fixture must be an address Contact.Validate accepts")
 
-		token, err := BuildWebIdentifyToken(email, secret, WebIdentifyTokenTTL, now)
+		token, err := BuildWebIdentifyToken(email, testWebContactID, secret, WebIdentifyTokenTTL, now)
 		require.NoError(t, err)
 
 		got, ok := ResolveWebIdentity(&WebTrackPayload{IdentifyToken: &token}, secret, now)
 		require.True(t, ok)
-		assert.Equal(t, NormalizeEmail(email), got)
+		assert.Equal(t, WebIdentity{Email: NormalizeEmail(email), ContactID: testWebContactID}, got)
 	})
 
 	// The resolve half of the same bound, and the reason it is safe to raise:
@@ -761,7 +767,7 @@ func TestWebIdentifyTokenBoundCoversEveryStorableAddress(t *testing.T) {
 	// AES open.
 	t.Run("the beat drops an over-long token without reading it", func(t *testing.T) {
 		email := strings.Repeat("a", WebTrackMaxEmailLength-len("@example.com")) + "@example.com"
-		token, err := BuildWebIdentifyToken(email, secret, WebIdentifyTokenTTL, now)
+		token, err := BuildWebIdentifyToken(email, testWebContactID, secret, WebIdentifyTokenTTL, now)
 		require.NoError(t, err)
 
 		// A genuine token with junk appended: still hex, still the right prefix,
@@ -779,13 +785,13 @@ func TestWebIdentifyTokenBoundCoversEveryStorableAddress(t *testing.T) {
 			email := strings.Repeat("a", n-len("@example.com")) + "@example.com"
 			require.Len(t, email, n)
 
-			token, err := BuildWebIdentifyToken(email, secret, WebIdentifyTokenTTL, now)
+			token, err := BuildWebIdentifyToken(email, testWebContactID, secret, WebIdentifyTokenTTL, now)
 			require.NoErrorf(t, err, "a %d-character address is storable but could not be identified", n)
 			require.LessOrEqual(t, len(token), WebTrackMaxIdentifyTokenLength)
 
 			got, ok := ResolveWebIdentity(&WebTrackPayload{IdentifyToken: &token}, secret, now)
 			require.Truef(t, ok, "a %d-character address minted a token the beat then discarded", n)
-			require.Equal(t, email, got)
+			require.Equal(t, WebIdentity{Email: email, ContactID: testWebContactID}, got)
 		}
 	})
 
@@ -801,12 +807,12 @@ func TestWebIdentifyTokenBoundCoversEveryStorableAddress(t *testing.T) {
 			"the bound must clear every storable address with room to spare")
 
 		fits := strings.Repeat("a", longest-len("@example.com")) + "@example.com"
-		token, err := BuildWebIdentifyToken(fits, secret, WebIdentifyTokenTTL, now)
+		token, err := BuildWebIdentifyToken(fits, testWebContactID, secret, WebIdentifyTokenTTL, now)
 		require.NoError(t, err)
 		assert.Equal(t, WebTrackMaxIdentifyTokenLength, len(token), "the last address that fits fills the bound exactly")
 
 		over := strings.Repeat("a", longest+1-len("@example.com")) + "@example.com"
-		token, err = BuildWebIdentifyToken(over, secret, WebIdentifyTokenTTL, now)
+		token, err = BuildWebIdentifyToken(over, testWebContactID, secret, WebIdentifyTokenTTL, now)
 		require.Error(t, err)
 		assert.Empty(t, token, "a rejected mint must not hand back a token to append")
 
@@ -838,7 +844,7 @@ func TestWebIdentifyTokenTTLStartsAtMint(t *testing.T) {
 	const email = "alice@example.com"
 	compiledAt := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 
-	token, err := BuildWebIdentifyToken(email, secret, WebIdentifyTokenTTL, compiledAt)
+	token, err := BuildWebIdentifyToken(email, "", secret, WebIdentifyTokenTTL, compiledAt)
 	require.NoError(t, err)
 
 	t.Run("a queued entry burns its window while it waits", func(t *testing.T) {
@@ -877,7 +883,7 @@ func TestWebIdentifyTokenTTLStartsAtMint(t *testing.T) {
 	t.Run("the mint time is the only input to the window", func(t *testing.T) {
 		// Two tokens for the same contact, minted a day apart, expire a day
 		// apart. Nothing between the mint and the click can extend either.
-		later, err := BuildWebIdentifyToken(email, secret, WebIdentifyTokenTTL, compiledAt.Add(24*time.Hour))
+		later, err := BuildWebIdentifyToken(email, "", secret, WebIdentifyTokenTTL, compiledAt.Add(24*time.Hour))
 		require.NoError(t, err)
 
 		at := compiledAt.Add(WebIdentifyTokenTTL + time.Hour)
@@ -1040,12 +1046,12 @@ func TestWebIdentifyResolvesEveryStorableAddress(t *testing.T) {
 		require.Greater(t, len(email), WebTrackMaxEmailLength, "but overshoots a byte-counted bound")
 		require.NoError(t, (&Contact{Email: email}).Validate(), "the platform accepts this contact")
 
-		token, err := BuildWebIdentifyToken(email, secret, WebIdentifyTokenTTL, now)
+		token, err := BuildWebIdentifyToken(email, "", secret, WebIdentifyTokenTTL, now)
 		require.NoError(t, err)
 
 		got, ok := ResolveWebIdentity(&WebTrackPayload{IdentifyToken: &token}, secret, now)
 		require.True(t, ok, "an address the platform stores must be identifiable from an email click")
-		assert.Equal(t, strings.ToLower(email), got)
+		assert.Equal(t, WebIdentity{Email: strings.ToLower(email)}, got)
 	})
 
 	t.Run("the hmac pair path agrees with the token path", func(t *testing.T) {
@@ -1057,16 +1063,120 @@ func TestWebIdentifyResolvesEveryStorableAddress(t *testing.T) {
 			ContactEmail: &email, ContactEmailHMAC: &hmacHex,
 		}, secret, now)
 		require.True(t, ok, "identify() must accept what the contacts table accepts")
-		assert.Equal(t, strings.ToLower(email), got)
+		assert.Equal(t, WebIdentity{Email: strings.ToLower(email)}, got)
 	})
 
 	t.Run("an address too long for the column is still refused", func(t *testing.T) {
 		// The bound must still bound: 256 CHARACTERS cannot be a contact.
 		email := strings.Repeat("a", 256-len("@example.com")) + "@example.com"
 		require.Equal(t, 256, len([]rune(email)))
-		token, err := BuildWebIdentifyToken(email, secret, WebIdentifyTokenTTL, now)
+		token, err := BuildWebIdentifyToken(email, "", secret, WebIdentifyTokenTTL, now)
 		require.NoError(t, err, "the mint bound is about token size, not address length")
 		_, ok := ResolveWebIdentity(&WebTrackPayload{IdentifyToken: &token}, secret, now)
 		assert.False(t, ok, "an address that cannot be stored must not be resolved")
+	})
+}
+
+// testWebContactID is the contact a version 2 identify token names in these tests.
+const testWebContactID = "00000000-0000-4000-8000-000000000042"
+
+// A token minted for a contact names it, and the beat hands that contact back
+// whatever happens to the address since. A token minted for an address alone
+// stays a version 1 token.
+func TestWebIdentifyTokenNamesItsContact(t *testing.T) {
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	const secret = "workspace-secret-key"
+	const email = "alice@example.com"
+
+	decode := func(t *testing.T, token string) webIdentifyTokenPayload {
+		t.Helper()
+		decrypted, err := crypto.DecryptFromHexString(token, secret)
+		require.NoError(t, err)
+		var payload webIdentifyTokenPayload
+		require.NoError(t, json.Unmarshal([]byte(decrypted), &payload))
+		return payload
+	}
+	forge := func(t *testing.T, payload webIdentifyTokenPayload) *WebTrackPayload {
+		t.Helper()
+		if payload.ExpiresAt == 0 {
+			payload.ExpiresAt = now.Add(time.Hour).Unix()
+		}
+		body, err := json.Marshal(payload)
+		require.NoError(t, err)
+		token, err := crypto.EncryptString(string(body), secret)
+		require.NoError(t, err)
+		return &WebTrackPayload{IdentifyToken: &token}
+	}
+
+	t.Run("a token for a contact is a version 2 token that resolves to it", func(t *testing.T) {
+		token, err := BuildWebIdentifyToken(email, testWebContactID, secret, WebIdentifyTokenTTL, now)
+		require.NoError(t, err)
+		assert.Equal(t, webIdentifyTokenPayload{
+			Email: email, ExpiresAt: now.Add(WebIdentifyTokenTTL).Unix(), Version: 2, ContactID: testWebContactID,
+		}, decode(t, token))
+
+		got, ok := ResolveWebIdentity(&WebTrackPayload{IdentifyToken: &token}, secret, now)
+		require.True(t, ok)
+		assert.Equal(t, WebIdentity{Email: email, ContactID: testWebContactID}, got)
+	})
+
+	t.Run("a token for an address that is no contact's is a version 1 token", func(t *testing.T) {
+		token, err := BuildWebIdentifyToken(email, "", secret, WebIdentifyTokenTTL, now)
+		require.NoError(t, err)
+		assert.Equal(t, webIdentifyTokenPayload{
+			Email: email, ExpiresAt: now.Add(WebIdentifyTokenTTL).Unix(), Version: 1,
+		}, decode(t, token))
+
+		got, ok := ResolveWebIdentity(&WebTrackPayload{IdentifyToken: &token}, secret, now)
+		require.True(t, ok)
+		assert.Equal(t, WebIdentity{Email: email}, got, "an address, and no contact")
+	})
+
+	t.Run("a mint refuses a contact id that is not one", func(t *testing.T) {
+		for _, id := range []string{"alice@example.com", "42", "00000000-0000-4000-8000-00000000004", " " + testWebContactID} {
+			token, err := BuildWebIdentifyToken(email, id, secret, WebIdentifyTokenTTL, now)
+			require.Errorf(t, err, "%q", id)
+			assert.Empty(t, token)
+		}
+	})
+
+	t.Run("a token minted before 46.0 still resolves to its address", func(t *testing.T) {
+		for _, version := range []int{0, 1} {
+			got, ok := ResolveWebIdentity(forge(t, webIdentifyTokenPayload{Email: email, Version: version}), secret, now)
+			require.Truef(t, ok, "version %d", version)
+			assert.Equal(t, WebIdentity{Email: email}, got)
+		}
+	})
+
+	t.Run("a version 1 token names no contact, whatever it carries", func(t *testing.T) {
+		got, ok := ResolveWebIdentity(forge(t, webIdentifyTokenPayload{Email: email, Version: 1, ContactID: testWebContactID}), secret, now)
+		require.True(t, ok)
+		assert.Equal(t, WebIdentity{Email: email}, got)
+	})
+
+	// It must not fall back to the address: that would hand the identity to
+	// whoever holds the address now.
+	t.Run("a version 2 token without a usable contact id names nobody", func(t *testing.T) {
+		for _, id := range []string{"", "not-a-contact-id", "alice@example.com"} {
+			_, ok := ResolveWebIdentity(forge(t, webIdentifyTokenPayload{Email: email, Version: 2, ContactID: id}), secret, now)
+			assert.Falsef(t, ok, "contact id %q", id)
+		}
+	})
+
+	t.Run("a version 2 token without a usable address names nobody", func(t *testing.T) {
+		_, ok := ResolveWebIdentity(forge(t, webIdentifyTokenPayload{Email: " ", Version: 2, ContactID: testWebContactID}), secret, now)
+		assert.False(t, ok)
+	})
+
+	t.Run("a token of a version this release does not know names nobody", func(t *testing.T) {
+		_, ok := ResolveWebIdentity(forge(t, webIdentifyTokenPayload{Email: email, Version: 3, ContactID: testWebContactID}), secret, now)
+		assert.False(t, ok)
+	})
+
+	t.Run("an expired version 2 token names nobody", func(t *testing.T) {
+		token, err := BuildWebIdentifyToken(email, testWebContactID, secret, time.Hour, now.Add(-2*time.Hour))
+		require.NoError(t, err)
+		_, ok := ResolveWebIdentity(&WebTrackPayload{IdentifyToken: &token}, secret, now)
+		assert.False(t, ok)
 	})
 }

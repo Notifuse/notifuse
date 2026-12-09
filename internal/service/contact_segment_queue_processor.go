@@ -90,23 +90,23 @@ func (p *ContactSegmentQueueProcessor) ProcessQueue(ctx context.Context, workspa
 		return 0, fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 
-	// Claim a batch: atomically delete the rows and return their emails. The
+	// Claim a batch: atomically delete the rows and return their contact ids. The
 	// FOR UPDATE SKIP LOCKED makes concurrent claimers take disjoint sets; the
 	// surrounding DELETE removes exactly the claimed set. No open transaction is
 	// held across processing, so nothing stays locked beyond this one statement.
-	emails, err := p.claimBatch(ctx, workspaceDB, p.batchSize)
+	contactIDs, err := p.claimBatch(ctx, workspaceDB, p.batchSize)
 	if err != nil {
 		return 0, err // claimBatch already wraps with context
 	}
 
-	if len(emails) == 0 {
+	if len(contactIDs) == 0 {
 		p.logger.WithField("workspace_id", workspaceID).Debug("No pending contacts to process")
 		return 0, nil
 	}
 
 	p.logger.WithFields(map[string]interface{}{
 		"workspace_id": workspaceID,
-		"count":        len(emails),
+		"count":        len(contactIDs),
 	}).Info("Processing contact segment queue")
 
 	// Get all active segments for this workspace
@@ -114,7 +114,7 @@ func (p *ContactSegmentQueueProcessor) ProcessQueue(ctx context.Context, workspa
 	if err != nil {
 		// The claimed rows are already removed; re-enqueue them so this batch is
 		// retried rather than lost, then surface the error.
-		p.requeueOrLog(ctx, workspaceDB, emails)
+		p.requeueOrLog(ctx, workspaceDB, contactIDs)
 		return 0, fmt.Errorf("failed to get segments: %w", err)
 	}
 
@@ -129,18 +129,18 @@ func (p *ContactSegmentQueueProcessor) ProcessQueue(ctx context.Context, workspa
 	if len(activeSegments) == 0 {
 		// No segments to evaluate; the claimed rows are already removed.
 		p.logger.WithField("workspace_id", workspaceID).Debug("No active segments found, queue cleared")
-		return len(emails), nil
+		return len(contactIDs), nil
 	}
 
 	// Process each claimed contact on the pooled connection. No locks are held,
 	// so a concurrent broadcast send (or any other re-enqueueing write) is never
 	// blocked by this worker.
-	failedEmails := make([]string, 0)
-	for i, email := range emails {
+	failedContactIDs := make([]string, 0)
+	for i, contactID := range contactIDs {
 		// Stop early if the caller's context is cancelled (e.g. the task hit its
 		// runtime budget) and re-enqueue whatever remains so it is retried.
 		if ctx.Err() != nil {
-			failedEmails = append(failedEmails, emails[i:]...)
+			failedContactIDs = append(failedContactIDs, contactIDs[i:]...)
 			break
 		}
 
@@ -155,35 +155,35 @@ func (p *ContactSegmentQueueProcessor) ProcessQueue(ctx context.Context, workspa
 					procErr = fmt.Errorf("panic processing contact: %v\n%s", r, debug.Stack())
 				}
 			}()
-			return p.processContact(ctx, workspaceID, workspaceDB, email, activeSegments)
+			return p.processContact(ctx, workspaceID, workspaceDB, contactID, activeSegments)
 		}()
 		if err != nil {
 			p.logger.WithFields(map[string]interface{}{
-				"email": email,
-				"error": err.Error(),
+				"contact_id": contactID,
+				"error":      err.Error(),
 			}).Error("Failed to process contact")
 			// Re-enqueue this contact so its recomputation is retried later.
-			failedEmails = append(failedEmails, email)
+			failedContactIDs = append(failedContactIDs, contactID)
 			continue
 		}
 	}
 
-	if len(failedEmails) > 0 {
-		p.requeueOrLog(ctx, workspaceDB, failedEmails)
+	if len(failedContactIDs) > 0 {
+		p.requeueOrLog(ctx, workspaceDB, failedContactIDs)
 	}
 
-	processedCount := len(emails) - len(failedEmails)
+	processedCount := len(contactIDs) - len(failedContactIDs)
 	p.logger.WithFields(map[string]interface{}{
 		"workspace_id":    workspaceID,
 		"processed_count": processedCount,
-		"failed_count":    len(failedEmails),
+		"failed_count":    len(failedContactIDs),
 	}).Info("Completed processing contact segment queue")
 
 	return processedCount, nil
 }
 
 // claimBatch atomically claims up to limit pending contacts: it deletes their
-// contact_segment_queue rows and returns the emails. The FOR UPDATE SKIP LOCKED
+// contact_segment_queue rows and returns the contact ids. The FOR UPDATE SKIP LOCKED
 // sub-select makes concurrent claimers take disjoint sets; the DELETE then
 // removes exactly what was claimed. A 15-second debounce (queued_at older than
 // 15s) avoids processing contacts that are being updated in rapid bursts.
@@ -202,7 +202,7 @@ func (p *ContactSegmentQueueProcessor) ProcessQueue(ctx context.Context, workspa
 func (p *ContactSegmentQueueProcessor) claimBatch(ctx context.Context, db *sql.DB, limit int) ([]string, error) {
 	const query = `
 		WITH claimed AS (
-			SELECT email
+			SELECT contact_id
 			FROM contact_segment_queue
 			WHERE queued_at < NOW() - INTERVAL '15 seconds'
 			ORDER BY queued_at ASC
@@ -211,8 +211,8 @@ func (p *ContactSegmentQueueProcessor) claimBatch(ctx context.Context, db *sql.D
 		)
 		DELETE FROM contact_segment_queue q
 		USING claimed
-		WHERE q.email = claimed.email
-		RETURNING q.email
+		WHERE q.contact_id = claimed.contact_id
+		RETURNING q.contact_id::text
 	`
 
 	claimCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), detachedStatementTimeout)
@@ -220,7 +220,7 @@ func (p *ContactSegmentQueueProcessor) claimBatch(ctx context.Context, db *sql.D
 
 	tx, err := db.BeginTx(claimCtx, nil)
 	if err != nil {
-		return nil, fmt.Errorf("failed to claim pending emails: %w", err)
+		return nil, fmt.Errorf("failed to claim pending contacts: %w", err)
 	}
 	defer func() {
 		_ = tx.Rollback() // no-op after a successful Commit
@@ -228,82 +228,84 @@ func (p *ContactSegmentQueueProcessor) claimBatch(ctx context.Context, db *sql.D
 
 	rows, err := tx.QueryContext(claimCtx, query, limit)
 	if err != nil {
-		return nil, fmt.Errorf("failed to claim pending emails: %w", err)
+		return nil, fmt.Errorf("failed to claim pending contacts: %w", err)
 	}
 	defer func() {
 		_ = rows.Close()
 	}()
 
-	var emails []string
+	var contactIDs []string
 	for rows.Next() {
-		var email string
-		if err := rows.Scan(&email); err != nil {
-			return nil, fmt.Errorf("failed to claim pending emails: %w", err)
+		var contactID string
+		if err := rows.Scan(&contactID); err != nil {
+			return nil, fmt.Errorf("failed to claim pending contacts: %w", err)
 		}
-		emails = append(emails, email)
+		contactIDs = append(contactIDs, contactID)
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("failed to claim pending emails: %w", err)
+		return nil, fmt.Errorf("failed to claim pending contacts: %w", err)
 	}
 
 	// The result set must be closed before the transaction can commit.
 	if err := rows.Close(); err != nil {
-		return nil, fmt.Errorf("failed to claim pending emails: %w", err)
+		return nil, fmt.Errorf("failed to claim pending contacts: %w", err)
 	}
 
 	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("failed to claim pending emails: %w", err)
+		return nil, fmt.Errorf("failed to claim pending contacts: %w", err)
 	}
 
-	return emails, nil
+	return contactIDs, nil
 }
 
 // requeueOrLog re-enqueues contacts whose processing did not complete, logging
 // (but not failing) if the re-enqueue itself errors — a failed re-enqueue only
 // means the contact waits for its next event, never a lost claim.
-func (p *ContactSegmentQueueProcessor) requeueOrLog(ctx context.Context, db *sql.DB, emails []string) {
-	if err := p.requeueBatch(ctx, db, emails); err != nil {
+func (p *ContactSegmentQueueProcessor) requeueOrLog(ctx context.Context, db *sql.DB, contactIDs []string) {
+	if err := p.requeueBatch(ctx, db, contactIDs); err != nil {
 		p.logger.WithFields(map[string]interface{}{
-			"count": len(emails),
+			"count": len(contactIDs),
 			"error": err.Error(),
 		}).Error("Failed to re-enqueue contacts for segment recomputation")
 	}
 }
 
-// requeueBatch re-inserts emails into contact_segment_queue so they are retried.
+// requeueBatch re-inserts contacts into contact_segment_queue so they are retried.
 // It runs on a context detached from the caller's cancellation/deadline: if the
 // batch is being cancelled (e.g. task timeout), we still want the un-processed
 // contacts back in the queue rather than silently dropped. ON CONFLICT refreshes
 // queued_at, keeping the row a newer event may have re-created while it was in
 // flight.
-func (p *ContactSegmentQueueProcessor) requeueBatch(ctx context.Context, db *sql.DB, emails []string) error {
-	if len(emails) == 0 {
+func (p *ContactSegmentQueueProcessor) requeueBatch(ctx context.Context, db *sql.DB, contactIDs []string) error {
+	if len(contactIDs) == 0 {
 		return nil
 	}
 
-	// Dedup: a multi-row ON CONFLICT (email) DO UPDATE errors if the same key
-	// appears twice. Callers pass unique emails today; this keeps it robust.
-	emails = dedupeStrings(emails)
+	// Dedup: a multi-row ON CONFLICT (contact_id) DO UPDATE errors if the same key
+	// appears twice. Callers pass unique ids today; this keeps it robust.
+	contactIDs = dedupeStrings(contactIDs)
 
 	reqCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), detachedStatementTimeout)
 	defer cancel()
 
-	placeholders := make([]string, len(emails))
-	args := make([]interface{}, len(emails))
-	for i, email := range emails {
-		placeholders[i] = fmt.Sprintf("($%d, NOW())", i+1)
-		args[i] = email
-	}
-
-	query := fmt.Sprintf(`
-		INSERT INTO contact_segment_queue (email, queued_at)
-		VALUES %s
-		ON CONFLICT (email) DO UPDATE SET queued_at = EXCLUDED.queued_at
-	`, strings.Join(placeholders, ", "))
+	// Only contacts that still exist go back in the queue: a contact deleted while its
+	// row was in flight has nothing left to compute, and a row for it would never be
+	// removed. The contacts are locked in id order, the order every writer of several
+	// contacts takes them in, and stay until the rows are written.
+	const query = `
+		INSERT INTO contact_segment_queue (contact_id, queued_at)
+		SELECT c.id, NOW()
+		FROM (
+			SELECT id FROM contacts WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
+		) c
+		ORDER BY c.id
+		ON CONFLICT (contact_id) DO UPDATE SET queued_at = EXCLUDED.queued_at
+	`
+	args := []interface{}{pq.Array(contactIDs)}
 
 	if _, err := db.ExecContext(reqCtx, query, args...); err != nil {
-		return fmt.Errorf("failed to re-enqueue emails: %w", err)
+		return fmt.Errorf("failed to re-enqueue contacts: %w", err)
 	}
 
 	return nil
@@ -315,7 +317,7 @@ func (p *ContactSegmentQueueProcessor) requeueBatch(ctx context.Context, db *sql
 // segments is the batch's snapshot of the active segments, shared by every contact of the batch.
 // Their LastError is kept in step with what this processor records and clears, so a later contact
 // of the batch sees it.
-func (p *ContactSegmentQueueProcessor) processContact(ctx context.Context, workspaceID string, workspaceDB *sql.DB, email string, segments []*domain.Segment) error {
+func (p *ContactSegmentQueueProcessor) processContact(ctx context.Context, workspaceID string, workspaceDB *sql.DB, contactID string, segments []*domain.Segment) error {
 	if len(segments) == 0 {
 		return nil
 	}
@@ -340,18 +342,18 @@ func (p *ContactSegmentQueueProcessor) processContact(ctx context.Context, works
 			segmentArgs = make([]interface{}, 0)
 		}
 
-		// Add email filter to the segment's SQL and rebind placeholders
-		emailFilteredSQL := *segmentSQL + " AND email = $" + fmt.Sprintf("%d", len(segmentArgs)+1)
+		// Add the contact's id filter to the segment's SQL and rebind placeholders
+		contactFilteredSQL := *segmentSQL + " AND id = $" + fmt.Sprintf("%d", len(segmentArgs)+1) + "::uuid"
 
 		// Rebind placeholders to account for all previous args
-		reboundSQL := p.rebindPlaceholders(emailFilteredSQL, argOffset)
+		reboundSQL := p.rebindPlaceholders(contactFilteredSQL, argOffset)
 
 		// Add to union query with segment ID
 		queryParts = append(queryParts, fmt.Sprintf("SELECT '%s' as segment_id WHERE EXISTS (%s)", segment.ID, reboundSQL))
 
-		// Add segment args and email to all args
+		// Add segment args and the contact's id to all args
 		allArgs = append(allArgs, segmentArgs...)
-		allArgs = append(allArgs, email)
+		allArgs = append(allArgs, contactID)
 		argOffset += len(segmentArgs) + 1
 	}
 
@@ -371,7 +373,7 @@ func (p *ContactSegmentQueueProcessor) processContact(ctx context.Context, works
 	matchingSegments, err := p.evaluateCombined(ctx, workspaceDB, fullQuery, allArgs)
 	if err != nil {
 		if database.IsDataConversionError(err) {
-			return p.processContactSegmentBySegment(ctx, workspaceID, workspaceDB, email, segments)
+			return p.processContactSegmentBySegment(ctx, workspaceID, workspaceDB, contactID, segments)
 		}
 		return err
 	}
@@ -383,7 +385,7 @@ func (p *ContactSegmentQueueProcessor) processContact(ctx context.Context, works
 	// row, and a remove of a non-member deletes none.
 	var writeErrs []error
 	for _, segment := range segments {
-		writeErrs = append(writeErrs, p.writeMembership(ctx, workspaceID, email, segment, matchingSegments[segment.ID])...)
+		writeErrs = append(writeErrs, p.writeMembership(ctx, workspaceID, contactID, segment, matchingSegments[segment.ID])...)
 	}
 
 	return errors.Join(writeErrs...)
@@ -422,35 +424,35 @@ func (p *ContactSegmentQueueProcessor) evaluateCombined(ctx context.Context, wor
 // and the contact is not re-enqueued for it, since evaluating it again would raise again until
 // the value changes, which enqueues the contact anyway. A write error, or another error from a
 // segment's query, is returned, so the contact is re-enqueued as usual.
-func (p *ContactSegmentQueueProcessor) processContactSegmentBySegment(ctx context.Context, workspaceID string, workspaceDB *sql.DB, email string, segments []*domain.Segment) error {
+func (p *ContactSegmentQueueProcessor) processContactSegmentBySegment(ctx context.Context, workspaceID string, workspaceDB *sql.DB, contactID string, segments []*domain.Segment) error {
 	var errs []error
 	for _, segment := range segments {
 		matched := false
 		if segment.GeneratedSQL != nil && *segment.GeneratedSQL != "" {
-			m, err := p.evaluateSegment(ctx, workspaceDB, segment, email)
+			m, err := p.evaluateSegment(ctx, workspaceDB, segment, contactID)
 			if err != nil {
 				if !database.IsDataConversionError(err) {
 					errs = append(errs, err)
 					continue
 				}
-				if recordErr := p.recordQueueValueError(ctx, workspaceID, workspaceDB, segment, email, err); recordErr != nil {
+				if recordErr := p.recordQueueValueError(ctx, workspaceID, workspaceDB, segment, contactID, err); recordErr != nil {
 					errs = append(errs, recordErr)
 				}
 				continue
 			}
 			matched = m
 		}
-		errs = append(errs, p.writeMembership(ctx, workspaceID, email, segment, matched)...)
+		errs = append(errs, p.writeMembership(ctx, workspaceID, contactID, segment, matched)...)
 	}
 	return errors.Join(errs...)
 }
 
 // evaluateSegment reports whether the contact matches one segment, with the segment's stored
-// query and arguments as they are, the contact's email bound after them.
-func (p *ContactSegmentQueueProcessor) evaluateSegment(ctx context.Context, workspaceDB *sql.DB, segment *domain.Segment, email string) (bool, error) {
+// query and arguments as they are, the contact's id bound after them.
+func (p *ContactSegmentQueueProcessor) evaluateSegment(ctx context.Context, workspaceDB *sql.DB, segment *domain.Segment, contactID string) (bool, error) {
 	args := append([]interface{}{}, segment.GeneratedArgs...)
-	query := "SELECT EXISTS (" + *segment.GeneratedSQL + " AND email = $" + strconv.Itoa(len(args)+1) + ")"
-	args = append(args, email)
+	query := "SELECT EXISTS (" + *segment.GeneratedSQL + " AND id = $" + strconv.Itoa(len(args)+1) + "::uuid)"
+	args = append(args, contactID)
 	var matched bool
 	if err := workspaceDB.QueryRowContext(ctx, query, args...).Scan(&matched); err != nil {
 		return false, fmt.Errorf("failed to evaluate segment %s: %w", segment.ID, err)
@@ -462,22 +464,22 @@ func (p *ContactSegmentQueueProcessor) evaluateSegment(ctx context.Context, work
 // clears the segment's error when the queue recorded it for this contact: the contact's value now
 // converts. The clear is gated on the batch's snapshot, so a segment without such an error costs
 // no statement.
-func (p *ContactSegmentQueueProcessor) writeMembership(ctx context.Context, workspaceID string, email string, segment *domain.Segment, matched bool) []error {
+func (p *ContactSegmentQueueProcessor) writeMembership(ctx context.Context, workspaceID string, contactID string, segment *domain.Segment, matched bool) []error {
 	var errs []error
 	if matched {
-		if err := p.segmentRepo.AddContactToSegment(ctx, workspaceID, email, segment.ID, segment.Version); err != nil {
+		if err := p.segmentRepo.AddContactToSegment(ctx, workspaceID, contactID, segment.ID, segment.Version); err != nil {
 			errs = append(errs, fmt.Errorf("failed to add contact to segment %s: %w", segment.ID, err))
 		}
 	} else {
 		// A contact that is not a member deletes nothing, which is not an error.
-		if err := p.segmentRepo.RemoveContactFromSegment(ctx, workspaceID, email, segment.ID); err != nil {
+		if err := p.segmentRepo.RemoveContactFromSegment(ctx, workspaceID, contactID, segment.ID); err != nil {
 			errs = append(errs, fmt.Errorf("failed to remove contact from segment %s: %w", segment.ID, err))
 		}
 	}
 
 	lastErr := segment.LastError
-	if lastErr != nil && lastErr.Source == domain.SegmentLastErrorSourceContactQueue && lastErr.Email == email {
-		cleared, err := p.segmentRepo.ClearSegmentLastErrorForEmail(ctx, workspaceID, segment.ID, segment.Version, email)
+	if lastErr != nil && lastErr.Source == domain.SegmentLastErrorSourceContactQueue && lastErr.ContactID == contactID {
+		cleared, err := p.segmentRepo.ClearSegmentLastErrorForContact(ctx, workspaceID, segment.ID, segment.Version, contactID)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("failed to clear the last error of segment %s: %w", segment.ID, err))
 		} else if cleared {
@@ -492,7 +494,7 @@ func (p *ContactSegmentQueueProcessor) writeMembership(ctx context.Context, work
 // looking for the value within this contact alone. A segment that already holds an error is left
 // as it is, without a diagnosis: the first error recorded stays until it is cleared, and the
 // write would be refused anyway. The write is conditional on the snapshot's version.
-func (p *ContactSegmentQueueProcessor) recordQueueValueError(ctx context.Context, workspaceID string, workspaceDB *sql.DB, segment *domain.Segment, email string, queryErr error) error {
+func (p *ContactSegmentQueueProcessor) recordQueueValueError(ctx context.Context, workspaceID string, workspaceDB *sql.DB, segment *domain.Segment, contactID string, queryErr error) error {
 	if segment.LastError != nil {
 		return nil
 	}
@@ -501,7 +503,7 @@ func (p *ContactSegmentQueueProcessor) recordQueueValueError(ctx context.Context
 	var cause *pq.Error
 	if errors.As(queryErr, &cause) {
 		diagCtx, cancel := context.WithTimeout(ctx, segmentDiagnosisTimeout)
-		valueErr := diagnoseSegmentValue(diagCtx, workspaceDB, segment.Tree, cause, []string{email})
+		valueErr := diagnoseSegmentValue(diagCtx, workspaceDB, segment.Tree, cause, []string{contactID})
 		cancel()
 		if valueErr != nil {
 			lastErr = valueErr.LastError(domain.SegmentLastErrorSourceContactQueue)
@@ -514,8 +516,13 @@ func (p *ContactSegmentQueueProcessor) recordQueueValueError(ctx context.Context
 
 	// The query raised on this contact, so the error names it even when the diagnosis could not
 	// find the value: that is what lets the queue clear it once the contact's value converts.
-	if lastErr.Email == "" {
-		lastErr.Email = email
+	// Its email is read for the person who reads the error; a failed read leaves it empty.
+	if lastErr.ContactID == "" {
+		lastErr.ContactID = contactID
+		emailCtx, cancel := context.WithTimeout(ctx, segmentDiagnosisTimeout)
+		_ = workspaceDB.QueryRowContext(emailCtx,
+			`SELECT email FROM contacts WHERE id = $1::uuid`, contactID).Scan(&lastErr.Email)
+		cancel()
 	}
 
 	p.logger.WithFields(map[string]interface{}{

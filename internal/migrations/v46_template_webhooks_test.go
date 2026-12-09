@@ -60,6 +60,7 @@ func TestV46Migration_TemplateWebhooksPartFailure(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
+	expectV46Shape(mock, v46ConvertedShape)
 	mock.ExpectExec(regexp.QuoteMeta(templateWebhooksWorkspaceV46Statements()[0])).
 		WillReturnError(errors.New("connection reset"))
 	err = (&V46Migration{}).UpdateWorkspace(context.Background(), &config.Config{}, &domain.Workspace{ID: "ws1"}, db)

@@ -28,6 +28,6 @@ func TestQueryBuilder_RetentionCondition(t *testing.T) {
 	require.NoError(t, err)
 
 	// A trigger never does.
-	_, _, err = NewQueryBuilder().BuildTriggerCondition(tree, "NEW.email")
+	_, _, err = NewQueryBuilder().BuildTriggerCondition(tree, "NEW.contact_id")
 	assert.Error(t, err)
 }

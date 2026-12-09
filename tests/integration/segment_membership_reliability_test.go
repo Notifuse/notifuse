@@ -43,7 +43,7 @@ func TestSegmentMembershipReliability(t *testing.T) {
 	taskRepo := appInstance.GetTaskRepository()
 	segmentRepo := repository.NewSegmentRepository(wsRepo)
 
-	const recentSQL = "SELECT email FROM contacts WHERE created_at > NOW() - INTERVAL '7 days'"
+	const recentSQL = "SELECT id FROM contacts WHERE created_at > NOW() - INTERVAL '7 days'"
 	// The tree the query above compiles from: relative dates, so the segment is rebuilt every day.
 	// createSegmentWithSQL stores another tree, and a segment without relative dates comes out of
 	// its build unmarked.
@@ -143,7 +143,7 @@ func TestSegmentMembershipReliability(t *testing.T) {
 		c := fmt.Sprintf("c-%s@example.com", tag)
 		createContacts(t, factory, ws, a, b, c)
 
-		segID := createSegmentWithSQL(t, db, "segfail"+tag[:4], "SELECT email FROM contacts WHERE email LIKE $1",
+		segID := createSegmentWithSQL(t, db, "segfail"+tag[:4], "SELECT id FROM contacts WHERE email LIKE $1",
 			domain.JSONArray{"%-" + tag + "@example.com"}, string(domain.SegmentStatusActive))
 		// b is already a member at the previous version: skipping it would also remove it.
 		addMember(t, db, b, segID, 1)
@@ -179,7 +179,7 @@ func TestSegmentMembershipReliability(t *testing.T) {
 		tag := uuid.New().String()[:8]
 		email := fmt.Sprintf("q-%s@example.com", tag)
 		createContacts(t, factory, ws, email)
-		segID := createSegmentWithSQL(t, db, "segq"+tag[:4], "SELECT email FROM contacts WHERE email LIKE $1",
+		segID := createSegmentWithSQL(t, db, "segq"+tag[:4], "SELECT id FROM contacts WHERE email LIKE $1",
 			domain.JSONArray{"q-%"}, string(domain.SegmentStatusActive))
 
 		processor := service.NewContactSegmentQueueProcessor(
@@ -215,16 +215,17 @@ func TestSegmentMembershipReliability(t *testing.T) {
 		tag := uuid.New().String()[:8]
 		email := fmt.Sprintf("v-%s@example.com", tag)
 		createContacts(t, factory, ws, email)
-		segID := createSegmentWithSQL(t, db, "segver"+tag[:4], "SELECT email FROM contacts WHERE email LIKE $1",
+		segID := createSegmentWithSQL(t, db, "segver"+tag[:4], "SELECT id FROM contacts WHERE email LIKE $1",
 			domain.JSONArray{"v-%"}, string(domain.SegmentStatusActive))
 
 		// A rebuild wrote the row at version 2; a queue pass that read the segment at version 1
 		// writes after it.
-		require.NoError(t, segmentRepo.AddContactToSegment(ctx, ws, email, segID, 2))
-		require.NoError(t, segmentRepo.AddContactToSegment(ctx, ws, email, segID, 1))
+		contactID := contactIDByEmail(t, db, email)
+		require.NoError(t, segmentRepo.AddContactToSegment(ctx, ws, contactID, segID, 2))
+		require.NoError(t, segmentRepo.AddContactToSegment(ctx, ws, contactID, segID, 1))
 		assert.Equal(t, int64(2), memberVersion(t, db, email, segID))
 
-		require.NoError(t, segmentRepo.AddContactToSegment(ctx, ws, email, segID, 3))
+		require.NoError(t, segmentRepo.AddContactToSegment(ctx, ws, contactID, segID, 3))
 		assert.Equal(t, int64(3), memberVersion(t, db, email, segID))
 	})
 
@@ -233,7 +234,7 @@ func TestSegmentMembershipReliability(t *testing.T) {
 		tag := uuid.New().String()[:8]
 		email := fmt.Sprintf("d-%s@example.com", tag)
 		createContacts(t, factory, ws, email)
-		segID := createSegmentWithSQL(t, db, "segdel"+tag[:4], "SELECT email FROM contacts WHERE email LIKE $1",
+		segID := createSegmentWithSQL(t, db, "segdel"+tag[:4], "SELECT id FROM contacts WHERE email LIKE $1",
 			domain.JSONArray{"d-%"}, string(domain.SegmentStatusActive))
 
 		taskID := createBuildTask(t, ctx, taskRepo, ws, segID, 1)
@@ -269,8 +270,8 @@ func createContacts(t *testing.T, factory *testutil.TestDataFactory, workspaceID
 func addMember(t *testing.T, db *sql.DB, email, segmentID string, version int64) {
 	t.Helper()
 	_, err := db.ExecContext(context.Background(), `
-		INSERT INTO contact_segments (email, segment_id, version, matched_at, computed_at)
-		VALUES ($1, $2, $3, NOW(), NOW())`, email, segmentID, version)
+		INSERT INTO contact_segments (contact_id, segment_id, version, matched_at, computed_at)
+		SELECT id, $2, $3, NOW(), NOW() FROM contacts WHERE email = $1`, email, segmentID, version)
 	require.NoError(t, err)
 }
 
@@ -279,7 +280,7 @@ func memberVersion(t *testing.T, db *sql.DB, email, segmentID string) int64 {
 	t.Helper()
 	var v int64
 	err := db.QueryRowContext(context.Background(),
-		`SELECT version FROM contact_segments WHERE email = $1 AND segment_id = $2`, email, segmentID).Scan(&v)
+		`SELECT version FROM contact_segments WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND segment_id = $2`, email, segmentID).Scan(&v)
 	if err == sql.ErrNoRows {
 		return 0
 	}
@@ -312,7 +313,7 @@ func failInsertsFor(t *testing.T, db *sql.DB, table, email string) func() {
 	_, err := db.ExecContext(context.Background(), fmt.Sprintf(`
 		CREATE FUNCTION %[1]s() RETURNS trigger AS $$
 		BEGIN
-			IF NEW.email = %[2]s THEN
+			IF NEW.contact_id = (SELECT id FROM contacts WHERE email = %[2]s) THEN
 				RAISE EXCEPTION 'injected write failure';
 			END IF;
 			RETURN NEW;
@@ -333,6 +334,15 @@ func failInsertsFor(t *testing.T, db *sql.DB, table, email string) func() {
 	}
 	t.Cleanup(drop)
 	return drop
+}
+
+// contactIDByEmail reads the id of the contact that holds an email.
+func contactIDByEmail(t *testing.T, db *sql.DB, email string) string {
+	t.Helper()
+	var id string
+	require.NoError(t, db.QueryRowContext(context.Background(),
+		`SELECT id::text FROM contacts WHERE email = $1`, email).Scan(&id))
+	return id
 }
 
 func quoteLiteral(s string) string {

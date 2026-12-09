@@ -4,14 +4,12 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/app"
 	"github.com/Notifuse/notifuse/internal/domain"
-	"github.com/Notifuse/notifuse/internal/migrations"
 	"github.com/Notifuse/notifuse/tests/testutil"
 	"github.com/google/uuid"
 	shortuuid "github.com/lithammer/shortuuid/v4"
@@ -122,36 +120,76 @@ func TestAutomationTriggerEvent(t *testing.T) {
 		assert.NotContains(t, msg.HTML, "CART:")
 	})
 
-	// A workspace upgraded to 44 has triggers installed before it, which call the four-argument
-	// enrolment: they enrol without the event until v44 replaces their bodies.
-	t.Run("v44 replaces the body of a trigger installed before it so it passes the event", func(t *testing.T) {
-		workspaceDB, err := factory.GetWorkspaceDB(workspace.ID)
+	// A workspace upgraded from before 44 has triggers whose body calls the four-argument
+	// enrolment: they enrol without the event. The upgrade to 46 rebuilds every trigger with
+	// the generator of this version, which passes it.
+	t.Run("a trigger installed before 44 passes the event once the upgrade rebuilds it", func(t *testing.T) {
+		old, db := newV45Workspace(t, suite)
+		require.NoError(t, factory.AddUserToWorkspace(user.ID, old.ID, "owner"))
+		_, err := factory.SetupWorkspaceWithSMTPProvider(old.ID)
 		require.NoError(t, err)
-		function := "automation_trigger_" + strings.ReplaceAll(automationID, "-", "")
+		require.NoError(t, factory.SetWorkspaceCustomEndpointURL(old.ID, suite.ServerManager.GetURL()))
 
+		oldListID := "cart" + uuid.New().String()[:8]
+		_, err = db.Exec(`INSERT INTO lists (id, name, description) VALUES ($1, $1, '')`, oldListID)
+		require.NoError(t, err)
+		oldAutomationID := shortuuid.New()
+		oldEventName := "cart_abandoned_" + uuid.New().String()[:8]
+		triggerNodeID, emailNodeID := shortuuid.New(), shortuuid.New()
+		insertV45Automation(t, db, old.ID, oldAutomationID, oldListID,
+			map[string]interface{}{"event_kind": "custom_event", "custom_event_name": oldEventName, "frequency": "every_time"},
+			triggerNodeID, []map[string]interface{}{
+				{"id": triggerNodeID, "automation_id": oldAutomationID, "type": "trigger", "config": map[string]interface{}{},
+					"next_node_id": emailNodeID, "position": map[string]interface{}{"x": 0, "y": 0}},
+				{"id": emailNodeID, "automation_id": oldAutomationID, "type": "email", "config": map[string]interface{}{"template_id": "pending"},
+					"position": map[string]interface{}{"x": 0, "y": 100}},
+			})
 		// The body every trigger had before 44.0: no event, the four-argument call.
-		_, err = workspaceDB.ExecContext(context.Background(), fmt.Sprintf(`CREATE OR REPLACE FUNCTION %s() RETURNS TRIGGER AS $$
-BEGIN
-    PERFORM automation_enroll_contact('%s', NEW.email, (SELECT root_node_id FROM automations WHERE id = '%s'), 'every_time');
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql`, strings.ToLower(function), automationID, automationID))
+		installOldAutomationTrigger(t, db, oldAutomationID, "NEW.kind = 'custom_event."+oldEventName+"'",
+			fmt.Sprintf(`PERFORM automation_enroll_contact('%s', NEW.email, '%s', 'every_time');`, oldAutomationID, triggerNodeID))
+
+		// Before the upgrade, an event starts a journey that does not hold it.
+		before := fmt.Sprintf("cart-before-%s@example.com", uuid.New().String()[:8])
+		insertV45Contact(t, db, before)
+		_, err = db.Exec(`INSERT INTO custom_events (event_name, external_id, email, properties, occurred_at)
+			VALUES ($1, 'cart-before', $2, '{"items":[{"name":"Linen shirt","quantity":1}]}', NOW())`, oldEventName, before)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"false"}, queryStrings(t, db,
+			`SELECT (context ? 'trigger')::text FROM contact_automations WHERE automation_id = $1 AND contact_email = $2`,
+			oldAutomationID, before), "a trigger from before 44 enrols without the event")
+		_, err = db.Exec(`DELETE FROM contact_automations WHERE automation_id = $1`, oldAutomationID)
 		require.NoError(t, err)
 
-		before := member(t)
-		track(t, before, "cart-"+uuid.New().String()[:8], map[string]interface{}{"items": []map[string]interface{}{{"name": "Linen shirt", "quantity": 1}}})
-		msg, err := testutil.WaitForMailpitMessageByRecipient(t, before, 30*time.Second)
-		require.NoError(t, err)
-		assert.Contains(t, msg.HTML, "NO-ITEMS", "a trigger from before 44 enrols without the event")
+		require.NoError(t, runV46Workspace(t, db, old))
 
-		tx, err := workspaceDB.BeginTx(context.Background(), nil)
+		// The upgraded workspace runs this version: its template and its member are written
+		// as this version writes them.
+		oldTemplate, err := factory.CreateTemplate(old.ID, testutil.WithTemplateEmailContent(
+			`{% if trigger_event.properties.items %}CART:{% for item in trigger_event.properties.items %}[{{ item.name }} x{{ item.quantity }}]{% endfor %}{% else %}NO-ITEMS{% endif %}`))
 		require.NoError(t, err)
-		require.NoError(t, (&migrations.V44Migration{}).UpdateWorkspace(context.Background(), &config.Config{}, workspace, tx))
-		require.NoError(t, tx.Commit())
+		_, err = db.Exec(`UPDATE automations SET nodes = replace(nodes::text, '"pending"', to_jsonb($2::text)::text)::jsonb WHERE id = $1`,
+			oldAutomationID, oldTemplate.ID)
+		require.NoError(t, err)
 
-		after := member(t)
-		track(t, after, "cart-"+uuid.New().String()[:8], map[string]interface{}{"items": []map[string]interface{}{{"name": "Linen shirt", "quantity": 1}}})
-		msg, err = testutil.WaitForMailpitMessageByRecipient(t, after, 30*time.Second)
+		after := fmt.Sprintf("cart-after-%s@example.com", uuid.New().String()[:8])
+		_, err = factory.CreateContact(old.ID, testutil.WithContactEmail(after))
+		require.NoError(t, err)
+		_, err = factory.CreateContactList(old.ID, testutil.WithContactListEmail(after),
+			testutil.WithContactListListID(oldListID), testutil.WithContactListStatus(domain.ContactListStatusActive))
+		require.NoError(t, err)
+
+		client.SetWorkspaceID(old.ID)
+		defer client.SetWorkspaceID(workspace.ID)
+		resp, err := client.Post("/api/customEvents.upsert", map[string]interface{}{
+			"workspace_id": old.ID, "email": after, "event_name": oldEventName, "external_id": "cart-after",
+			"properties": map[string]interface{}{"items": []map[string]interface{}{{"name": "Linen shirt", "quantity": 1}}},
+		})
+		require.NoError(t, err)
+		body, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		require.Less(t, resp.StatusCode, 300, "customEvents.upsert: %s", body)
+
+		msg, err := testutil.WaitForMailpitMessageByRecipient(t, after, 30*time.Second)
 		require.NoError(t, err)
 		assert.Contains(t, msg.HTML, "CART:[Linen shirt x1]")
 	})

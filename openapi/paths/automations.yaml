@@ -520,12 +520,21 @@
         schema:
           type: string
         example: welcome-series
+      - name: contact_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+        description: The contact's id. Give it, the `email`, or both when they are the same contact's.
+        example: 0f8fad5b-d9cb-469f-a165-70867728950e
       - name: email
         in: query
-        required: true
+        required: false
         schema:
           type: string
           format: email
+        description: The email the contact holds.
         example: jane@example.com
     responses:
       '200':
@@ -541,10 +550,12 @@
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
       '404':
-        description: The automation does not exist, or the contact never entered it
+        description: The automation does not exist, the contact never entered it, or `contact_id` is no contact's
         content:
           application/json:
             schema:
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
+      '409':
+        $ref: '../components/responses.yaml#/ContactIdentityConflict'
       '500':
         $ref: '../components/responses.yaml#/ServerError'

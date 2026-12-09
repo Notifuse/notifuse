@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/asaskevich/govalidator"
@@ -22,7 +23,7 @@ var (
 	ErrWebhookProviderUnsupported = errors.New("webhook: the integration is not an email provider that sends events")
 	// ErrWebhookPayloadInvalid wraps the error of a provider's parser that refused the
 	// payload of the email provider webhook.
-	ErrWebhookPayloadInvalid = errors.New("webhook: invalid payload")
+	ErrWebhookPayloadInvalid      = errors.New("webhook: invalid payload")
 	ErrInboundProviderUnsupported = errors.New("inbound: provider does not support inbound replies")
 	// ErrInboundControlMessage signals that a ReplyParser handled a provider control
 	// message (e.g. an SNS subscription confirmation) rather than a real reply. The caller
@@ -117,9 +118,15 @@ type InboundWebhookEvent struct {
 	Source         WebhookSource  `json:"source"`
 	IntegrationID  string         `json:"integration_id"`
 	RecipientEmail string         `json:"recipient_email"`
-	MessageID      *string        `json:"message_id,omitempty"`
-	Timestamp      time.Time      `json:"timestamp"`
-	RawPayload     string         `json:"raw_payload"`
+	// ContactID is the contact the event is about. An event is stored with the contact that
+	// holds RecipientEmail at that moment, or with none when nobody does. A caller that
+	// knows the contact, as a reply knows the contact of the email it answers, names it
+	// here before storing: the event then goes to that contact whatever address it holds
+	// now, and to none when that contact is gone.
+	ContactID  *string   `json:"contact_id,omitempty"`
+	MessageID  *string   `json:"message_id,omitempty"`
+	Timestamp  time.Time `json:"timestamp"`
+	RawPayload string    `json:"raw_payload"`
 
 	// Bounce specific fields
 	BounceType       string `json:"bounce_type,omitempty"`
@@ -187,8 +194,11 @@ type InboundWebhookEventListParams struct {
 	// Filters
 	EventType      EmailEventType `json:"event_type,omitempty"`
 	RecipientEmail string         `json:"recipient_email,omitempty"`
-	MessageID      string         `json:"message_id,omitempty"`
-	Source         WebhookSource  `json:"source,omitempty"`
+	// ContactID keeps the events of one contact, whatever address they name:
+	// RecipientEmail stays a filter on the address, and both apply when both are given.
+	ContactID string        `json:"contact_id,omitempty"`
+	MessageID string        `json:"message_id,omitempty"`
+	Source    WebhookSource `json:"source,omitempty"`
 
 	// Time range filters
 	TimestampAfter  *time.Time `json:"timestamp_after,omitempty"`
@@ -202,6 +212,7 @@ func (p *InboundWebhookEventListParams) FromQuery(query url.Values) error {
 	p.WorkspaceID = query.Get("workspace_id")
 	p.EventType = EmailEventType(query.Get("event_type"))
 	p.RecipientEmail = query.Get("recipient_email")
+	p.ContactID = query.Get("contact_id")
 	p.MessageID = query.Get("message_id")
 	p.Source = WebhookSource(query.Get("source"))
 
@@ -269,6 +280,11 @@ func (p *InboundWebhookEventListParams) Validate() error {
 		return fmt.Errorf("invalid contact email format")
 	}
 
+	p.ContactID = strings.ToLower(strings.TrimSpace(p.ContactID))
+	if p.ContactID != "" && !IsContactID(p.ContactID) {
+		return fmt.Errorf("invalid contact_id format")
+	}
+
 	// Validate time ranges
 	if p.TimestampAfter != nil && p.TimestampBefore != nil {
 		if p.TimestampAfter.After(*p.TimestampBefore) {
@@ -328,12 +344,13 @@ type InboundWebhookEventRepository interface {
 	// ListEvents retrieves all inbound webhook events for a workspace
 	ListEvents(ctx context.Context, workspaceID string, params InboundWebhookEventListParams) (*InboundWebhookEventListResult, error)
 
-	// DeleteForEmail redacts a contact out of every inbound webhook event.
+	// DeleteForContact redacts a contact out of the inbound webhook events an erasure
+	// reaches (ErasureScope).
 	//
 	// It does NOT delete the rows, despite the name: the events are provider
-	// facts about deliverability, not contact data, so the address and the raw
-	// payload are cleared and the rows stay.
-	DeleteForEmail(ctx context.Context, workspaceID, email string) error
+	// facts about deliverability, not contact data, so the address, the contact id and
+	// the raw payload are cleared and the rows stay.
+	DeleteForContact(ctx context.Context, workspaceID string, scope ErasureScope) error
 
 	// CountConsecutiveSoftBounces returns, for each given recipient email, the
 	// number of emails sent to it with a countable bounce recorded since that

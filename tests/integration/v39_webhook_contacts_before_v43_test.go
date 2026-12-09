@@ -31,17 +31,13 @@ func TestV39WebhookContactsFunctionBeforeV43(t *testing.T) {
 	suite := testutil.NewIntegrationTestSuite(t, appFactory)
 	defer func() { suite.Cleanup() }()
 
-	factory := suite.DataFactory
 	bg := context.Background()
 
-	workspace, err := factory.CreateWorkspace()
-	require.NoError(t, err)
-	db, err := factory.GetWorkspaceDB(workspace.ID)
-	require.NoError(t, err)
+	workspace, db := newV45Workspace(t, suite)
+	var err error
 
 	email := fmt.Sprintf("v39-contacts-%s@example.com", uuid.New().String()[:8])
-	_, err = factory.CreateContact(workspace.ID, testutil.WithContactEmail(email))
-	require.NoError(t, err)
+	insertV45Contact(t, db, email)
 
 	_, err = db.ExecContext(bg, `
 		INSERT INTO webhook_subscriptions (id, name, url, secret, settings, enabled)

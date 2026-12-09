@@ -488,7 +488,7 @@ func TestDemoService_SubscribeContactsToList_Success(t *testing.T) {
 	// Not authenticated path: check existence -> not found
 	mockContactRepo.EXPECT().GetContactByEmail(ctx, "demo", gomock.Any()).Return(nil, assert.AnError).Times(2)
 	// Upsert contacts
-	mockContactRepo.EXPECT().UpsertContact(ctx, "demo", gomock.Any()).Return(true, nil).Times(2)
+	mockContactRepo.EXPECT().UpsertContact(ctx, "demo", gomock.Any(), gomock.Any()).Return(true, nil).Times(2)
 	// List retrieval
 	mockListRepo.EXPECT().GetLists(ctx, "demo").Return([]*domain.List{{ID: "newsletter", Name: "Newsletter", IsPublic: true}}, nil).Times(2)
 	// Check existing subscription (not found), and again after each contact is inserted

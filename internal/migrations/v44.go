@@ -11,7 +11,6 @@ import (
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/database/schema"
 	"github.com/Notifuse/notifuse/internal/domain"
-	"github.com/Notifuse/notifuse/internal/service"
 	"github.com/Notifuse/notifuse/pkg/trackingtoken"
 )
 
@@ -20,9 +19,10 @@ import (
 // broadcasts that started without a start date, removes the segment memberships of deleted
 // contacts and the instance's own links recorded in clicked_links, recounts the exited
 // journeys of each automation, passes the event that started a journey to its emails, marks
-// processed the scheduled A/B broadcasts sent before 44 that stayed scheduled, recompiles the
-// segments whose stored query changed, adds segments.last_error and last_error_at, and adds
-// broadcasts.test_paused_seconds.
+// processed the scheduled A/B broadcasts sent before 44 that stayed scheduled, adds
+// segments.last_error and last_error_at, and adds broadcasts.test_paused_seconds. It
+// recompiled the segments and regenerated the automation triggers until 46.0; v46, which
+// always runs after it, now does both.
 //
 // track_message_history_changes() is reinstalled from the shared schema package. It now
 // writes an email.link_clicked entry, with the URL, each time a click records a link of
@@ -388,16 +388,12 @@ func (m *V44Migration) UpdateWorkspace(ctx context.Context, cfg *config.Config, 
 			return fmt.Errorf("v44: failed to %s for workspace %s: %w", stmt.step, workspace.ID, err)
 		}
 	}
-	// Then, once the five-argument enrolment exists: every live automation's trigger
-	// function is replaced by one that passes the event, bodies only (see the type comment).
-	generator := service.NewAutomationTriggerGenerator(service.NewQueryBuilder())
-	if _, err := regenerateAutomationTriggers(ctx, db, generator, "v44", "v44_automation_trigger_bodies", true); err != nil {
-		return fmt.Errorf("v44: failed to pass the trigger event in automation triggers for workspace %s: %w", workspace.ID, err)
-	}
-	// Then the segments whose stored query the same change alters (see the type comment).
-	if _, err := RegenerateSegmentSQL(ctx, db); err != nil {
-		return fmt.Errorf("v44: failed to recompile the segment queries for workspace %s: %w", workspace.ID, err)
-	}
+	// Until 46.0 two regenerations ran here with the generators of the running binary: the
+	// body of every live automation's trigger, so that it passes the event that fired it,
+	// and the stored query of every segment. Those generators now write for the schema keyed
+	// by contacts.id, which this database does not have yet: the contact identity part of
+	// v46, which always runs after this migration, regenerates every installed trigger and
+	// recompiles every segment, marking each one for a rebuild.
 	// Then the columns keeping a segment's last failure (see the type comment).
 	if _, err := db.ExecContext(ctx, v44SegmentLastErrorSQL); err != nil {
 		return fmt.Errorf("v44: failed to add segments.last_error and last_error_at for workspace %s: %w", workspace.ID, err)

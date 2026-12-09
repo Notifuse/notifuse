@@ -660,8 +660,13 @@ ContactAutomation:
       type: string
     automation_id:
       type: string
+    contact_id:
+      type: string
+      format: uuid
+      description: The contact's id.
     contact_email:
       type: string
+      description: The email the contact holds now.
     current_node_id:
       type: string
       description: The step the journey is on.

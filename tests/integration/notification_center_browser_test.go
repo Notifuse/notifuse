@@ -80,7 +80,7 @@ func TestNotificationCenterLinksBrowserE2E(t *testing.T) {
 		t.Helper()
 		var status string
 		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT status FROM contact_lists WHERE email = $1 AND list_id = $2`, email, listID).Scan(&status))
+			`SELECT status FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`, email, listID).Scan(&status))
 		return status
 	}
 	type messageState struct{ opened, clicked, unsubscribed bool }
@@ -107,7 +107,7 @@ func TestNotificationCenterLinksBrowserE2E(t *testing.T) {
 	engaged := func(t *testing.T, email string) bool {
 		t.Helper()
 		var ok bool
-		require.NoError(t, db.QueryRowContext(bg, `SELECT EXISTS (SELECT 1 FROM contact_engagement WHERE email = $1)`, email).Scan(&ok))
+		require.NoError(t, db.QueryRowContext(bg, `SELECT EXISTS (SELECT 1 FROM contact_engagement ce JOIN contacts c ON c.id = ce.contact_id WHERE c.email = $1)`, email).Scan(&ok))
 		return ok
 	}
 	eventually := func(t *testing.T, what string, condition func() bool) {
@@ -492,7 +492,7 @@ func TestNotificationCenterLinksBrowserE2E(t *testing.T) {
 		assert.True(t, lastMessage(t, privateUser).unsubscribed, "message_history.unsubscribed_at remains intact after undo")
 		var resubTimelineCount int
 		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT COUNT(*) FROM contact_timeline WHERE email = $1 AND entity_id = $2 AND kind = 'list.resubscribed'`,
+			`SELECT COUNT(*) FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND entity_id = $2 AND kind = 'list.resubscribed'`,
 			privateUser, privateList.ID).Scan(&resubTimelineCount))
 		assert.Equal(t, 1, resubTimelineCount, "contact_timeline records list.resubscribed")
 

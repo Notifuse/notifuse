@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -13,18 +14,41 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type atomicUndoRepoStub struct {
-	domain.ContactListRepository
-	unsubscribeActivePendingFn func(ctx context.Context, workspaceID, email, listID string) (bool, error)
-	restoreFn                  func(ctx context.Context, workspaceID, email, listID string) (bool, error)
+const (
+	undoHolderID  = "0190a1b2-0000-7000-8000-00000000000a"
+	undoRenamedID = "0190a1b2-0000-7000-8000-00000000000b"
+)
+
+type undoFixture struct {
+	svc         *ListService
+	lists       *mocks.MockListRepository
+	contactList *mocks.MockContactListRepository
+	contacts    *mocks.MockContactRepository
+	messages    *mocks.MockMessageHistoryRepository
+	engagement  *mocks.MockContactEngagementRepository
 }
 
-func (s *atomicUndoRepoStub) UnsubscribeActiveOrPendingContactList(ctx context.Context, workspaceID, email, listID string) (bool, error) {
-	return s.unsubscribeActivePendingFn(ctx, workspaceID, email, listID)
-}
-
-func (s *atomicUndoRepoStub) RestoreUnsubscribedContactList(ctx context.Context, workspaceID, email, listID string) (bool, error) {
-	return s.restoreFn(ctx, workspaceID, email, listID)
+func newUndoFixture(t *testing.T, workspace *domain.Workspace) *undoFixture {
+	t.Helper()
+	ctrl := gomock.NewController(t)
+	f := &undoFixture{
+		lists:       mocks.NewMockListRepository(ctrl),
+		contactList: mocks.NewMockContactListRepository(ctrl),
+		contacts:    mocks.NewMockContactRepository(ctrl),
+		messages:    mocks.NewMockMessageHistoryRepository(ctrl),
+		engagement:  mocks.NewMockContactEngagementRepository(ctrl),
+	}
+	workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	logger := pkgmocks.NewMockLogger(ctrl)
+	logger.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(logger).AnyTimes()
+	logger.EXPECT().Warn(gomock.Any()).AnyTimes()
+	logger.EXPECT().Info(gomock.Any()).AnyTimes()
+	logger.EXPECT().Error(gomock.Any()).AnyTimes()
+	f.svc = NewListService(f.lists, workspaceRepo, f.contactList, f.contacts, f.messages,
+		mocks.NewMockAuthService(ctrl), mocks.NewMockEmailServiceInterface(ctrl), logger, "https://api.example.com", pkgmocks.NewMockCache(ctrl))
+	f.svc.SetEngagementRecorder(NewEngagementRecorder(f.engagement, logger))
+	workspaceRepo.EXPECT().GetByID(gomock.Any(), workspace.ID).Return(workspace, nil)
+	return f
 }
 
 func TestListService_UnsubscribeFromListsWithResults_UndoTokens(t *testing.T) {
@@ -34,108 +58,201 @@ func TestListService_UnsubscribeFromListsWithResults_UndoTokens(t *testing.T) {
 	email := "alice@example.com"
 	hmacSig := domain.ComputeEmailHMAC(email, secretKey)
 	privateList := &domain.List{ID: "vip", Name: "VIP Members", IsPublic: false}
-	workspace := &domain.Workspace{
-		ID:       workspaceID,
-		Settings: domain.WorkspaceSettings{SecretKey: secretKey},
+	workspace := &domain.Workspace{ID: workspaceID, Settings: domain.WorkspaceSettings{SecretKey: secretKey}}
+	at := time.Date(2026, 12, 8, 10, 0, 0, 123456000, time.UTC)
+	noRow := &domain.ErrContactListNotFound{Message: "not found"}
+
+	newFixture := func(t *testing.T) *undoFixture {
+		f := newUndoFixture(t, workspace)
+		f.lists.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{privateList}, nil)
+		return f
+	}
+	request := func(messageID string) *domain.UnsubscribeFromListsRequest {
+		return &domain.UnsubscribeFromListsRequest{WorkspaceID: workspaceID, Email: email, EmailHMAC: hmacSig, ListIDs: []string{"vip"}, MessageID: messageID}
 	}
 
-	newFixture := func(t *testing.T, atomicTransition bool) (*ListService, *mocks.MockContactListRepository, *mocks.MockContactRepository, *mocks.MockMessageHistoryRepository) {
-		ctrl := gomock.NewController(t)
-		listRepo := mocks.NewMockListRepository(ctrl)
-		workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
-		baseCLRepo := mocks.NewMockContactListRepository(ctrl)
-		atomicRepo := &atomicUndoRepoStub{
-			ContactListRepository: baseCLRepo,
-			unsubscribeActivePendingFn: func(_ context.Context, wsID, em, lID string) (bool, error) {
-				assert.Equal(t, workspaceID, wsID)
-				assert.Equal(t, email, em)
-				assert.Equal(t, "vip", lID)
-				return atomicTransition, nil
-			},
-		}
-		contactRepo := mocks.NewMockContactRepository(ctrl)
-		messageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
-		logger := pkgmocks.NewMockLogger(ctrl)
+	t.Run("mints an undo token bound to the row and returns the list name only when the statement ended an active or pending row", func(t *testing.T) {
+		f := newFixture(t)
+		f.messages.EXPECT().GetRenamedRecipient(gomock.Any(), workspaceID, "msg-1", email).Return("", "", nil)
+		f.contactList.EXPECT().UnsubscribeActiveOrPendingContactList(gomock.Any(), workspaceID, email, "vip").
+			Return(&domain.ListUnsubscription{ContactID: undoHolderID, PreviousStatus: domain.ContactListStatusPending, At: at}, nil)
+		f.messages.EXPECT().SetStatusesIfNotSet(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
 
-		svc := NewListService(listRepo, workspaceRepo, atomicRepo, contactRepo, messageHistoryRepo,
-			mocks.NewMockAuthService(ctrl), mocks.NewMockEmailServiceInterface(ctrl), logger, "https://api.example.com", pkgmocks.NewMockCache(ctrl))
-
-		workspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
-		listRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{privateList}, nil)
-		return svc, baseCLRepo, contactRepo, messageHistoryRepo
-	}
-
-	t.Run("mints undo token and returns list name only when atomic UPDATE transitions active/pending row", func(t *testing.T) {
-		svc, _, _, messageHistoryRepo := newFixture(t, true)
-		messageHistoryRepo.EXPECT().SetStatusesIfNotSet(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
-
-		results, err := svc.UnsubscribeFromListsWithResults(ctx, &domain.UnsubscribeFromListsRequest{
-			WorkspaceID: workspaceID,
-			Email:       email,
-			EmailHMAC:   hmacSig,
-			ListIDs:     []string{"vip"},
-			MessageID:   "msg-1",
-		}, false)
+		results, err := f.svc.UnsubscribeFromListsWithResults(ctx, request("msg-1"), false)
 		require.NoError(t, err)
 		require.Len(t, results, 1)
 		assert.Equal(t, "vip", results[0].ID)
 		assert.Equal(t, "VIP Members", results[0].Name)
-		require.NotEmpty(t, results[0].ResubscribeToken)
-		assert.NoError(t, domain.VerifyResubscribeToken(secretKey, workspaceID, email, "vip", results[0].ResubscribeToken))
+		rows, err := domain.VerifyResubscribeToken(secretKey, workspaceID, email, "vip", results[0].ResubscribeToken)
+		require.NoError(t, err)
+		assert.Equal(t, []domain.ListUnsubscription{{ContactID: undoHolderID, PreviousStatus: domain.ContactListStatusPending, At: at}}, rows)
 	})
 
 	t.Run("omits private list name and undo token when row was already unsubscribed or removed", func(t *testing.T) {
-		svc, baseCLRepo, _, _ := newFixture(t, false)
-		baseCLRepo.EXPECT().MarkContactListUnsubscribed(gomock.Any(), workspaceID, email, "vip", time.Time{}).Return(true, nil)
+		f := newFixture(t)
+		f.contactList.EXPECT().UnsubscribeActiveOrPendingContactList(gomock.Any(), workspaceID, email, "vip").Return(nil, nil)
+		f.contactList.EXPECT().MarkContactListUnsubscribed(gomock.Any(), workspaceID, email, "vip", time.Time{}).Return(true, nil)
 
-		results, err := svc.UnsubscribeFromListsWithResults(ctx, &domain.UnsubscribeFromListsRequest{
-			WorkspaceID: workspaceID,
-			Email:       email,
-			EmailHMAC:   hmacSig,
-			ListIDs:     []string{"vip"},
-		}, false)
+		results, err := f.svc.UnsubscribeFromListsWithResults(ctx, request(""), false)
 		require.NoError(t, err)
 		assert.Empty(t, results)
 	})
 
 	t.Run("omits undo token for non-member targeted by automation", func(t *testing.T) {
-		svc, baseCLRepo, contactRepo, messageHistoryRepo := newFixture(t, false)
-		noRow := &domain.ErrContactListNotFound{Message: "not found"}
-		baseCLRepo.EXPECT().MarkContactListUnsubscribed(gomock.Any(), workspaceID, email, "vip", time.Time{}).Return(false, nil)
-		baseCLRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, email, "vip").Return(nil, noRow)
-		contactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, email).Return(&domain.Contact{Email: email}, nil)
-		messageHistoryRepo.EXPECT().WasSentForList(gomock.Any(), workspaceID, "msg-1", email, "vip").Return(true, nil)
-		baseCLRepo.EXPECT().AddContactToList(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
-		messageHistoryRepo.EXPECT().SetStatusesIfNotSet(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
+		f := newFixture(t)
+		f.messages.EXPECT().GetRenamedRecipient(gomock.Any(), workspaceID, "msg-1", email).Return("", "", nil)
+		f.contactList.EXPECT().UnsubscribeActiveOrPendingContactList(gomock.Any(), workspaceID, email, "vip").Return(nil, nil)
+		f.contactList.EXPECT().MarkContactListUnsubscribed(gomock.Any(), workspaceID, email, "vip", time.Time{}).Return(false, nil)
+		f.contactList.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, email, "vip").Return(nil, noRow)
+		f.contacts.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, email).Return(&domain.Contact{Email: email}, nil)
+		f.messages.EXPECT().WasSentForList(gomock.Any(), workspaceID, "msg-1", email, "vip").Return(true, nil)
+		f.contactList.EXPECT().AddContactToList(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
+		f.messages.EXPECT().SetStatusesIfNotSet(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
 
-		results, err := svc.UnsubscribeFromListsWithResults(ctx, &domain.UnsubscribeFromListsRequest{
-			WorkspaceID: workspaceID,
-			Email:       email,
-			EmailHMAC:   hmacSig,
-			ListIDs:     []string{"vip"},
-			MessageID:   "msg-1",
-		}, false)
+		results, err := f.svc.UnsubscribeFromListsWithResults(ctx, request("msg-1"), false)
 		require.NoError(t, err)
 		assert.Empty(t, results)
 	})
 
 	for _, status := range []domain.ContactListStatus{domain.ContactListStatusBounced, domain.ContactListStatusComplained} {
 		t.Run("omits undo token when row is "+string(status), func(t *testing.T) {
-			svc, baseCLRepo, _, _ := newFixture(t, false)
-			baseCLRepo.EXPECT().MarkContactListUnsubscribed(gomock.Any(), workspaceID, email, "vip", time.Time{}).Return(false, nil)
-			baseCLRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, email, "vip").
+			f := newFixture(t)
+			f.contactList.EXPECT().UnsubscribeActiveOrPendingContactList(gomock.Any(), workspaceID, email, "vip").Return(nil, nil)
+			f.contactList.EXPECT().MarkContactListUnsubscribed(gomock.Any(), workspaceID, email, "vip", time.Time{}).Return(false, nil)
+			f.contactList.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, email, "vip").
 				Return(&domain.ContactList{Email: email, ListID: "vip", Status: status}, nil)
 
-			results, err := svc.UnsubscribeFromListsWithResults(ctx, &domain.UnsubscribeFromListsRequest{
-				WorkspaceID: workspaceID,
-				Email:       email,
-				EmailHMAC:   hmacSig,
-				ListIDs:     []string{"vip"},
-			}, false)
+			results, err := f.svc.UnsubscribeFromListsWithResults(ctx, request(""), false)
 			require.NoError(t, err)
 			assert.Empty(t, results)
 		})
 	}
+
+	// The message was sent to a contact that has since changed address, and its address
+	// now belongs to somebody else. The link ends the row of both, for the list of the
+	// message, and one token undoes both.
+	t.Run("ends the row of the holder of the address and of the contact the message was sent to", func(t *testing.T) {
+		f := newFixture(t)
+		f.messages.EXPECT().GetRenamedRecipient(gomock.Any(), workspaceID, "msg-1", email).Return(undoRenamedID, "vip", nil)
+		f.contactList.EXPECT().UnsubscribeActiveOrPendingContactList(gomock.Any(), workspaceID, email, "vip").
+			Return(&domain.ListUnsubscription{ContactID: undoHolderID, PreviousStatus: domain.ContactListStatusActive, At: at}, nil)
+		f.contactList.EXPECT().UnsubscribeActiveOrPendingContactList(gomock.Any(), workspaceID, undoRenamedID, "vip").
+			Return(&domain.ListUnsubscription{ContactID: undoRenamedID, PreviousStatus: domain.ContactListStatusPending, At: at}, nil)
+		f.messages.EXPECT().SetStatusesIfNotSet(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
+
+		results, err := f.svc.UnsubscribeFromListsWithResults(ctx, request("msg-1"), false)
+		require.NoError(t, err)
+		require.Len(t, results, 1)
+		assert.Equal(t, "VIP Members", results[0].Name)
+		rows, err := domain.VerifyResubscribeToken(secretKey, workspaceID, email, "vip", results[0].ResubscribeToken)
+		require.NoError(t, err)
+		require.Len(t, rows, 2)
+		assert.Equal(t, undoHolderID, rows[0].ContactID)
+		assert.Equal(t, undoRenamedID, rows[1].ContactID)
+		assert.Equal(t, domain.ContactListStatusPending, rows[1].PreviousStatus)
+	})
+
+	// Nobody holds the address any more: only the contact the message was sent to is
+	// reached. The page is not told the name of a private list it was not shown.
+	t.Run("ends the row of the contact the message was sent to when nobody holds the address, without naming a private list", func(t *testing.T) {
+		f := newFixture(t)
+		f.messages.EXPECT().GetRenamedRecipient(gomock.Any(), workspaceID, "msg-1", email).Return(undoRenamedID, "vip", nil)
+		// Target 1: nobody at the address.
+		f.contactList.EXPECT().UnsubscribeActiveOrPendingContactList(gomock.Any(), workspaceID, email, "vip").Return(nil, nil)
+		f.contactList.EXPECT().MarkContactListUnsubscribed(gomock.Any(), workspaceID, email, "vip", time.Time{}).Return(false, nil)
+		f.contactList.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, email, "vip").Return(nil, noRow)
+		f.contacts.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, email).Return(nil, domain.ErrContactNotFound)
+		// Target 2.
+		f.contactList.EXPECT().UnsubscribeActiveOrPendingContactList(gomock.Any(), workspaceID, undoRenamedID, "vip").
+			Return(&domain.ListUnsubscription{ContactID: undoRenamedID, PreviousStatus: domain.ContactListStatusActive, At: at}, nil)
+		f.messages.EXPECT().SetStatusesIfNotSet(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
+
+		results, err := f.svc.UnsubscribeFromListsWithResults(ctx, request("msg-1"), false)
+		require.NoError(t, err)
+		require.Len(t, results, 1)
+		assert.Equal(t, "vip", results[0].ID)
+		assert.Empty(t, results[0].Name)
+		assert.NotEmpty(t, results[0].ResubscribeToken)
+	})
+
+	// The holder of the address, whose row was just ended, changes address before the contact
+	// the message was sent to is read: the read names the same contact, which is not ended a
+	// second time, so the undo still finds its row as the unsubscribe left it.
+	t.Run("does not end again the row of a holder that has changed address since", func(t *testing.T) {
+		f := newFixture(t)
+		gomock.InOrder(
+			f.contactList.EXPECT().UnsubscribeActiveOrPendingContactList(gomock.Any(), workspaceID, email, "vip").
+				Return(&domain.ListUnsubscription{ContactID: undoRenamedID, PreviousStatus: domain.ContactListStatusActive, At: at}, nil),
+			f.messages.EXPECT().GetRenamedRecipient(gomock.Any(), workspaceID, "msg-1", email).Return(undoRenamedID, "vip", nil),
+		)
+		f.messages.EXPECT().SetStatusesIfNotSet(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
+
+		results, err := f.svc.UnsubscribeFromListsWithResults(ctx, request("msg-1"), false)
+		require.NoError(t, err)
+		require.Len(t, results, 1)
+		rows, err := domain.VerifyResubscribeToken(secretKey, workspaceID, email, "vip", results[0].ResubscribeToken)
+		require.NoError(t, err)
+		require.Len(t, rows, 1)
+		assert.Equal(t, undoRenamedID, rows[0].ContactID)
+		assert.True(t, at.Equal(rows[0].At), "the undo finds the row as the unsubscribe left it")
+	})
+
+	// The contact the message was sent to has no row on its list (an automation writes to
+	// contacts who are not members): the opt-out is written for it, by its id.
+	t.Run("records the opt-out of a contact the message was sent to that has no row on its list", func(t *testing.T) {
+		f := newFixture(t)
+		f.messages.EXPECT().GetRenamedRecipient(gomock.Any(), workspaceID, "msg-1", email).Return(undoRenamedID, "vip", nil)
+		f.contactList.EXPECT().MarkContactListUnsubscribed(gomock.Any(), workspaceID, email, "vip", time.Time{}).Return(true, nil)
+		f.contactList.EXPECT().MarkContactListUnsubscribed(gomock.Any(), workspaceID, undoRenamedID, "vip", time.Time{}).Return(false, nil)
+		f.contactList.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, undoRenamedID, "vip").Return(nil, noRow)
+		f.contacts.EXPECT().GetContactByID(gomock.Any(), workspaceID, undoRenamedID).Return(&domain.Contact{ID: undoRenamedID, Email: "moved@example.com"}, nil)
+		f.messages.EXPECT().WasSentForList(gomock.Any(), workspaceID, "msg-1", email, "vip").Return(true, nil)
+		f.contactList.EXPECT().AddContactToList(gomock.Any(), workspaceID, gomock.Any()).DoAndReturn(func(_ context.Context, _ string, row *domain.ContactList) error {
+			assert.Equal(t, undoRenamedID, row.ContactID)
+			assert.Equal(t, domain.ContactListStatusUnsubscribed, row.Status)
+			return nil
+		})
+		f.messages.EXPECT().SetStatusesIfNotSet(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
+
+		// The one-click POST: no undo.
+		require.NoError(t, f.svc.UnsubscribeFromLists(ctx, request("msg-1"), false))
+	})
+
+	t.Run("the message was sent for another list: only the holder of the address is reached", func(t *testing.T) {
+		f := newFixture(t)
+		f.messages.EXPECT().GetRenamedRecipient(gomock.Any(), workspaceID, "msg-1", email).Return(undoRenamedID, "newsletter", nil)
+		f.contactList.EXPECT().MarkContactListUnsubscribed(gomock.Any(), workspaceID, email, "vip", time.Time{}).Return(true, nil)
+		f.messages.EXPECT().SetStatusesIfNotSet(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
+
+		require.NoError(t, f.svc.UnsubscribeFromLists(ctx, request("msg-1"), false))
+	})
+
+	t.Run("a contact deleted while its opt-out was being written records nothing", func(t *testing.T) {
+		f := newFixture(t)
+		f.messages.EXPECT().GetRenamedRecipient(gomock.Any(), workspaceID, "msg-1", email).Return("", "", nil)
+		f.contactList.EXPECT().MarkContactListUnsubscribed(gomock.Any(), workspaceID, email, "vip", time.Time{}).Return(false, nil)
+		f.contactList.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, email, "vip").Return(nil, noRow)
+		f.contacts.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, email).Return(&domain.Contact{Email: email}, nil)
+		f.messages.EXPECT().WasSentForList(gomock.Any(), workspaceID, "msg-1", email, "vip").Return(true, nil)
+		f.contactList.EXPECT().AddContactToList(gomock.Any(), workspaceID, gomock.Any()).Return(domain.ErrContactNotFound)
+		// No SetStatusesIfNotSet: nothing was recorded.
+
+		require.NoError(t, f.svc.UnsubscribeFromLists(ctx, request("msg-1"), false))
+	})
+
+	t.Run("failures are returned", func(t *testing.T) {
+		f := newFixture(t)
+		f.contactList.EXPECT().UnsubscribeActiveOrPendingContactList(gomock.Any(), workspaceID, email, "vip").
+			Return(&domain.ListUnsubscription{ContactID: undoHolderID, PreviousStatus: domain.ContactListStatusActive, At: at}, nil)
+		f.messages.EXPECT().GetRenamedRecipient(gomock.Any(), workspaceID, "msg-1", email).Return("", "", errors.New("boom"))
+		_, err := f.svc.UnsubscribeFromListsWithResults(ctx, request("msg-1"), false)
+		require.ErrorContains(t, err, "failed to unsubscribe from list")
+
+		f = newFixture(t)
+		f.contactList.EXPECT().UnsubscribeActiveOrPendingContactList(gomock.Any(), workspaceID, email, "vip").Return(nil, errors.New("boom"))
+		_, err = f.svc.UnsubscribeFromListsWithResults(ctx, request(""), false)
+		require.ErrorContains(t, err, "failed to unsubscribe from list")
+	})
 }
 
 func TestListService_ResubscribeWithToken(t *testing.T) {
@@ -145,222 +262,289 @@ func TestListService_ResubscribeWithToken(t *testing.T) {
 	email := "alice@example.com"
 	hmacSig := domain.ComputeEmailHMAC(email, secretKey)
 	privateList := &domain.List{ID: "vip", Name: "VIP Members", IsPublic: false}
-	workspace := &domain.Workspace{
-		ID:       workspaceID,
-		Settings: domain.WorkspaceSettings{SecretKey: secretKey},
+	workspace := &domain.Workspace{ID: workspaceID, Settings: domain.WorkspaceSettings{SecretKey: secretKey}}
+	at := time.Date(2026, 12, 8, 10, 0, 0, 123456000, time.UTC)
+	noRow := &domain.ErrContactListNotFound{Message: "not found"}
+
+	mint := func(rows ...domain.ListUnsubscription) string {
+		token, err := domain.MintResubscribeToken(secretKey, workspaceID, email, "vip", rows)
+		require.NoError(t, err)
+		return token
+	}
+	holderActive := domain.ListUnsubscription{ContactID: undoHolderID, PreviousStatus: domain.ContactListStatusActive, At: at}
+	renamedPending := domain.ListUnsubscription{ContactID: undoRenamedID, PreviousStatus: domain.ContactListStatusPending, At: at.Add(time.Millisecond)}
+	validToken := mint(holderActive)
+	expiredToken, err := domain.MintResubscribeTokenAt(secretKey, workspaceID, email, "vip", []domain.ListUnsubscription{holderActive}, time.Now().UTC().Add(-2*time.Hour))
+	require.NoError(t, err)
+
+	request := func(listID, token string) *domain.ResubscribeRequest {
+		return &domain.ResubscribeRequest{WorkspaceID: workspaceID, Email: email, EmailHMAC: hmacSig, ListID: listID, Token: token}
+	}
+	// The fixture of a private list, with the row the holder of the address has on it once
+	// the undo is done.
+	setupHolder := func(t *testing.T, row *domain.ContactList, err error) *undoFixture {
+		f := newUndoFixture(t, workspace)
+		f.lists.EXPECT().GetListByID(gomock.Any(), workspaceID, "vip").Return(privateList, nil).AnyTimes()
+		f.contactList.EXPECT().GetContactListByIDs(gomock.Any(), workspaceID, email, "vip").Return(row, err).AnyTimes()
+		return f
+	}
+	setup := func(t *testing.T) *undoFixture {
+		return setupHolder(t, &domain.ContactList{ContactID: undoHolderID, ListID: "vip", Status: domain.ContactListStatusActive}, nil)
 	}
 
-	validToken, err := domain.MintResubscribeToken(secretKey, workspaceID, email, "vip")
-	require.NoError(t, err)
+	// The name of a private list is for its members. The undo of a link whose address is
+	// held by nobody, or by a contact that is not on the list, restores the contact the
+	// message was sent to and tells the page the list by its id alone.
+	t.Run("a private list is named only to a holder of the address that is on it", func(t *testing.T) {
+		for name, tc := range map[string]struct {
+			row   *domain.ContactList
+			err   error
+			named bool
+		}{
+			"holder active":       {&domain.ContactList{Status: domain.ContactListStatusActive}, nil, true},
+			"holder pending":      {&domain.ContactList{Status: domain.ContactListStatusPending}, nil, true},
+			"holder unsubscribed": {&domain.ContactList{Status: domain.ContactListStatusUnsubscribed}, nil, false},
+			"holder bounced":      {&domain.ContactList{Status: domain.ContactListStatusBounced}, nil, false},
+			"holder complained":   {&domain.ContactList{Status: domain.ContactListStatusComplained}, nil, false},
+			"empty status":        {&domain.ContactList{}, nil, false},
+			"unknown status":      {&domain.ContactList{Status: "paused"}, nil, false},
+			"no holder, no row":   {nil, noRow, false},
+			"row not read":        {nil, errors.New("boom"), false},
+		} {
+			t.Run(name, func(t *testing.T) {
+				f := setupHolder(t, tc.row, tc.err)
+				f.contactList.EXPECT().RestoreUnsubscribedContactList(gomock.Any(), workspaceID, undoRenamedID, "vip", domain.ContactListStatusPending, renamedPending.At).Return(true, nil)
 
-	expiredToken, err := domain.MintResubscribeTokenAt(secretKey, workspaceID, email, "vip", time.Now().UTC().Add(-2*time.Hour))
-	require.NoError(t, err)
-
-	setup := func(t *testing.T, restoreResult bool) (*ListService, *mocks.MockListRepository, *mocks.MockContactListRepository, *gomock.Controller) {
-		ctrl := gomock.NewController(t)
-		listRepo := mocks.NewMockListRepository(ctrl)
-		workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
-		baseCLRepo := mocks.NewMockContactListRepository(ctrl)
-		atomicRepo := &atomicUndoRepoStub{
-			ContactListRepository: baseCLRepo,
-			restoreFn: func(_ context.Context, wsID, em, lID string) (bool, error) {
-				assert.Equal(t, workspaceID, wsID)
-				assert.Equal(t, email, em)
-				assert.Equal(t, "vip", lID)
-				return restoreResult, nil
-			},
+				cl, err := f.svc.ResubscribeWithToken(ctx, request("vip", mint(renamedPending)))
+				require.NoError(t, err)
+				assert.Equal(t, "vip", cl.ListID)
+				if tc.named {
+					assert.Equal(t, "VIP Members", cl.ListName)
+				} else {
+					assert.Empty(t, cl.ListName)
+				}
+			})
 		}
-		svc := NewListService(listRepo, workspaceRepo, atomicRepo, mocks.NewMockContactRepository(ctrl),
-			mocks.NewMockMessageHistoryRepository(ctrl), mocks.NewMockAuthService(ctrl),
-			mocks.NewMockEmailServiceInterface(ctrl), pkgmocks.NewMockLogger(ctrl), "https://api.example.com", pkgmocks.NewMockCache(ctrl))
-		workspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
-		return svc, listRepo, baseCLRepo, ctrl
-	}
 
-	t.Run("restores private list membership atomically with valid token and records engagement", func(t *testing.T) {
-		svc, listRepo, baseCLRepo, ctrl := setup(t, true)
-		engagementRepo := mocks.NewMockContactEngagementRepository(ctrl)
-		svc.SetEngagementRecorder(NewEngagementRecorder(engagementRepo, pkgmocks.NewMockLogger(ctrl)))
+		t.Run("a second click", func(t *testing.T) {
+			f := setupHolder(t, nil, noRow)
+			f.contactList.EXPECT().RestoreUnsubscribedContactList(gomock.Any(), workspaceID, undoRenamedID, "vip", domain.ContactListStatusPending, renamedPending.At).Return(false, nil)
+			f.contactList.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, undoRenamedID, "vip").
+				Return(&domain.ContactList{ContactID: undoRenamedID, ListID: "vip", Status: domain.ContactListStatusPending}, nil)
 
-		listRepo.EXPECT().GetListByID(gomock.Any(), workspaceID, "vip").Return(privateList, nil)
-		baseCLRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, email, "vip").
-			Return(&domain.ContactList{Email: email, ListID: "vip", Status: domain.ContactListStatusUnsubscribed}, nil)
-		engagementRepo.EXPECT().Touch(gomock.Any(), workspaceID, email, gomock.Any()).Return(nil)
-
-		cl, err := svc.ResubscribeWithToken(ctx, &domain.ResubscribeRequest{
-			WorkspaceID: workspaceID,
-			Email:       email,
-			EmailHMAC:   hmacSig,
-			ListID:      "vip",
-			Token:       validToken,
+			cl, err := f.svc.ResubscribeWithToken(ctx, request("vip", mint(renamedPending)))
+			require.NoError(t, err)
+			assert.Empty(t, cl.ListName)
 		})
+
+		t.Run("a public list is always named", func(t *testing.T) {
+			publicToken, err := domain.MintResubscribeToken(secretKey, workspaceID, email, "news", []domain.ListUnsubscription{renamedPending})
+			require.NoError(t, err)
+			f := newUndoFixture(t, workspace)
+			f.lists.EXPECT().GetListByID(gomock.Any(), workspaceID, "news").Return(&domain.List{ID: "news", Name: "Newsletter", IsPublic: true}, nil)
+			f.contactList.EXPECT().RestoreUnsubscribedContactList(gomock.Any(), workspaceID, undoRenamedID, "news", domain.ContactListStatusPending, renamedPending.At).Return(true, nil)
+
+			cl, err := f.svc.ResubscribeWithToken(ctx, request("news", publicToken))
+			require.NoError(t, err)
+			assert.Equal(t, "Newsletter", cl.ListName)
+		})
+	})
+
+	t.Run("puts the row of the token back to active, if nothing wrote it since, and records engagement", func(t *testing.T) {
+		f := setup(t)
+		f.contactList.EXPECT().RestoreUnsubscribedContactList(gomock.Any(), workspaceID, undoHolderID, "vip", domain.ContactListStatusActive, at).Return(true, nil)
+		f.engagement.EXPECT().Touch(gomock.Any(), workspaceID, undoHolderID, gomock.Any()).Return(nil)
+
+		cl, err := f.svc.ResubscribeWithToken(ctx, request("vip", validToken))
 		require.NoError(t, err)
 		assert.Equal(t, "vip", cl.ListID)
 		assert.Equal(t, "VIP Members", cl.ListName)
 		assert.Equal(t, domain.ContactListStatusActive, cl.Status)
+		assert.Equal(t, email, cl.Email)
 	})
 
-	t.Run("fails closed when repository does not support atomic undo restoration", func(t *testing.T) {
-		ctrl := gomock.NewController(t)
-		listRepo := mocks.NewMockListRepository(ctrl)
-		workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
-		plainCLRepo := mocks.NewMockContactListRepository(ctrl)
-		svc := NewListService(listRepo, workspaceRepo, plainCLRepo, mocks.NewMockContactRepository(ctrl),
-			mocks.NewMockMessageHistoryRepository(ctrl), mocks.NewMockAuthService(ctrl),
-			mocks.NewMockEmailServiceInterface(ctrl), pkgmocks.NewMockLogger(ctrl), "https://api.example.com", pkgmocks.NewMockCache(ctrl))
+	t.Run("a pending row goes back to pending, which is not engagement", func(t *testing.T) {
+		f := setup(t)
+		f.contactList.EXPECT().RestoreUnsubscribedContactList(gomock.Any(), workspaceID, undoRenamedID, "vip", domain.ContactListStatusPending, renamedPending.At).Return(true, nil)
+		// No Touch expectation.
 
-		workspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
-		listRepo.EXPECT().GetListByID(gomock.Any(), workspaceID, "vip").Return(privateList, nil)
-		plainCLRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, email, "vip").
-			Return(&domain.ContactList{Email: email, ListID: "vip", Status: domain.ContactListStatusUnsubscribed}, nil)
-		// Crucially, ResubscribeContactToList must NOT be called as an unsafe fallback.
-
-		_, err := svc.ResubscribeWithToken(ctx, &domain.ResubscribeRequest{
-			WorkspaceID: workspaceID,
-			Email:       email,
-			EmailHMAC:   hmacSig,
-			ListID:      "vip",
-			Token:       validToken,
-		})
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "atomic")
+		cl, err := f.svc.ResubscribeWithToken(ctx, request("vip", mint(renamedPending)))
+		require.NoError(t, err)
+		assert.Equal(t, domain.ContactListStatusPending, cl.Status)
+		assert.Equal(t, email, cl.Email, "the page is told the address of its link, not the contact's own")
 	})
 
-	t.Run("already active is idempotent and does not touch engagement", func(t *testing.T) {
-		svc, listRepo, baseCLRepo, ctrl := setup(t, true)
-		engagementRepo := mocks.NewMockContactEngagementRepository(ctrl)
-		svc.SetEngagementRecorder(NewEngagementRecorder(engagementRepo, pkgmocks.NewMockLogger(ctrl)))
+	t.Run("each row of the token goes back to its own status", func(t *testing.T) {
+		f := setup(t)
+		f.contactList.EXPECT().RestoreUnsubscribedContactList(gomock.Any(), workspaceID, undoHolderID, "vip", domain.ContactListStatusActive, at).Return(true, nil)
+		f.contactList.EXPECT().RestoreUnsubscribedContactList(gomock.Any(), workspaceID, undoRenamedID, "vip", domain.ContactListStatusPending, renamedPending.At).Return(true, nil)
+		f.engagement.EXPECT().Touch(gomock.Any(), workspaceID, undoHolderID, gomock.Any()).Return(nil)
 
-		listRepo.EXPECT().GetListByID(gomock.Any(), workspaceID, "vip").Return(privateList, nil)
-		baseCLRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, email, "vip").
-			Return(&domain.ContactList{Email: email, ListID: "vip", Status: domain.ContactListStatusActive}, nil)
+		cl, err := f.svc.ResubscribeWithToken(ctx, request("vip", mint(holderActive, renamedPending)))
+		require.NoError(t, err)
+		assert.Equal(t, domain.ContactListStatusActive, cl.Status, "the status told is the first row's")
+	})
 
-		cl, err := svc.ResubscribeWithToken(ctx, &domain.ResubscribeRequest{
-			WorkspaceID: workspaceID,
-			Email:       email,
-			EmailHMAC:   hmacSig,
-			ListID:      "vip",
-			Token:       validToken,
-		})
+	t.Run("one row kept by a later write does not hold the other back", func(t *testing.T) {
+		f := setup(t)
+		f.contactList.EXPECT().RestoreUnsubscribedContactList(gomock.Any(), workspaceID, undoHolderID, "vip", domain.ContactListStatusActive, at).Return(false, nil)
+		f.contactList.EXPECT().RestoreUnsubscribedContactList(gomock.Any(), workspaceID, undoRenamedID, "vip", domain.ContactListStatusPending, renamedPending.At).Return(true, nil)
+
+		cl, err := f.svc.ResubscribeWithToken(ctx, request("vip", mint(holderActive, renamedPending)))
+		require.NoError(t, err)
+		assert.Equal(t, domain.ContactListStatusPending, cl.Status)
+	})
+
+	t.Run("a second click finds the row already back and is not an error", func(t *testing.T) {
+		f := setup(t)
+		f.contactList.EXPECT().RestoreUnsubscribedContactList(gomock.Any(), workspaceID, undoHolderID, "vip", domain.ContactListStatusActive, at).Return(false, nil)
+		f.contactList.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, undoHolderID, "vip").
+			Return(&domain.ContactList{ContactID: undoHolderID, Email: "moved@example.com", ListID: "vip", Status: domain.ContactListStatusActive}, nil)
+		// No Touch expectation: nothing was written.
+
+		cl, err := f.svc.ResubscribeWithToken(ctx, request("vip", validToken))
+		require.NoError(t, err)
+		assert.Equal(t, domain.ContactListStatusActive, cl.Status)
+		assert.Equal(t, email, cl.Email)
+	})
+
+	t.Run("refuses a row that is missing, removed, unsubscribed again, bounced or complained", func(t *testing.T) {
+		removedAt := time.Now()
+		for name, stored := range map[string]*domain.ContactList{
+			"missing":            nil,
+			"removed":            {ListID: "vip", Status: domain.ContactListStatusActive, DeletedAt: &removedAt},
+			"unsubscribed again": {ListID: "vip", Status: domain.ContactListStatusUnsubscribed},
+			"bounced":            {ListID: "vip", Status: domain.ContactListStatusBounced},
+			"complained":         {ListID: "vip", Status: domain.ContactListStatusComplained},
+			"pending":            {ListID: "vip", Status: domain.ContactListStatusPending},
+		} {
+			t.Run(name, func(t *testing.T) {
+				f := setup(t)
+				f.contactList.EXPECT().RestoreUnsubscribedContactList(gomock.Any(), workspaceID, undoHolderID, "vip", domain.ContactListStatusActive, at).Return(false, nil)
+				if stored == nil {
+					f.contactList.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, undoHolderID, "vip").Return(nil, noRow)
+				} else {
+					f.contactList.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, undoHolderID, "vip").Return(stored, nil)
+				}
+				_, err := f.svc.ResubscribeWithToken(ctx, request("vip", validToken))
+				assert.ErrorIs(t, err, domain.ErrResubscribeNotAllowed)
+			})
+		}
+	})
+
+	// A token issued before 46 carries no row: it is bound to the address, so to the
+	// contact that holds it, and puts its row back to active whenever it was written.
+	t.Run("a token of an earlier release restores the row of the holder of the address", func(t *testing.T) {
+		old, err := domain.MintAddressResubscribeTokenAt(secretKey, workspaceID, email, "vip", time.Now().UTC())
+		require.NoError(t, err)
+		f := setup(t)
+		f.contactList.EXPECT().RestoreUnsubscribedContactList(gomock.Any(), workspaceID, email, "vip", domain.ContactListStatusActive, time.Time{}).Return(true, nil)
+		f.engagement.EXPECT().Touch(gomock.Any(), workspaceID, email, gomock.Any()).Return(nil)
+
+		cl, err := f.svc.ResubscribeWithToken(ctx, request("vip", old))
 		require.NoError(t, err)
 		assert.Equal(t, domain.ContactListStatusActive, cl.Status)
 	})
 
-	t.Run("refuses missing row or pending row", func(t *testing.T) {
-		svc, listRepo, baseCLRepo, _ := setup(t, true)
-		listRepo.EXPECT().GetListByID(gomock.Any(), workspaceID, "vip").Return(privateList, nil)
-		baseCLRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, email, "vip").
-			Return(nil, &domain.ErrContactListNotFound{Message: "not found"})
-
-		_, err := svc.ResubscribeWithToken(ctx, &domain.ResubscribeRequest{
-			WorkspaceID: workspaceID,
-			Email:       email,
-			EmailHMAC:   hmacSig,
-			ListID:      "vip",
-			Token:       validToken,
-		})
-		assert.ErrorIs(t, err, domain.ErrResubscribeNotAllowed)
-
-		svc2, listRepo2, baseCLRepo2, _ := setup(t, true)
-		listRepo2.EXPECT().GetListByID(gomock.Any(), workspaceID, "vip").Return(privateList, nil)
-		baseCLRepo2.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, email, "vip").
-			Return(&domain.ContactList{Email: email, ListID: "vip", Status: domain.ContactListStatusPending}, nil)
-
-		_, err = svc2.ResubscribeWithToken(ctx, &domain.ResubscribeRequest{
-			WorkspaceID: workspaceID,
-			Email:       email,
-			EmailHMAC:   hmacSig,
-			ListID:      "vip",
-			Token:       validToken,
-		})
-		assert.ErrorIs(t, err, domain.ErrResubscribeNotAllowed)
-	})
-
-	t.Run("refuses when atomic restorer reports 0 rows (concurrent removal or bounce)", func(t *testing.T) {
-		svc, listRepo, baseCLRepo, _ := setup(t, false)
-		listRepo.EXPECT().GetListByID(gomock.Any(), workspaceID, "vip").Return(privateList, nil)
-		baseCLRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, email, "vip").
-			Return(&domain.ContactList{Email: email, ListID: "vip", Status: domain.ContactListStatusUnsubscribed}, nil)
-
-		_, err := svc.ResubscribeWithToken(ctx, &domain.ResubscribeRequest{
-			WorkspaceID: workspaceID,
-			Email:       email,
-			EmailHMAC:   hmacSig,
-			ListID:      "vip",
-			Token:       validToken,
-		})
-		assert.ErrorIs(t, err, domain.ErrResubscribeNotAllowed)
-	})
-
 	t.Run("rejects invalid email_hmac", func(t *testing.T) {
-		svc, _, _, _ := setup(t, true)
-		_, err := svc.ResubscribeWithToken(ctx, &domain.ResubscribeRequest{
-			WorkspaceID: workspaceID,
-			Email:       email,
-			EmailHMAC:   "wrong-hmac",
-			ListID:      "vip",
-			Token:       validToken,
-		})
+		f := setup(t)
+		req := request("vip", validToken)
+		req.EmailHMAC = "wrong-hmac"
+		_, err := f.svc.ResubscribeWithToken(ctx, req)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "invalid email verification")
 	})
 
 	t.Run("rejects expired token", func(t *testing.T) {
-		svc, _, _, _ := setup(t, true)
-		_, err := svc.ResubscribeWithToken(ctx, &domain.ResubscribeRequest{
-			WorkspaceID: workspaceID,
-			Email:       email,
-			EmailHMAC:   hmacSig,
-			ListID:      "vip",
-			Token:       expiredToken,
-		})
+		f := setup(t)
+		_, err := f.svc.ResubscribeWithToken(ctx, request("vip", expiredToken))
 		assert.ErrorIs(t, err, domain.ErrResubscribeTokenExpired)
 	})
 
 	t.Run("rejects token used for a different list", func(t *testing.T) {
-		svc, _, _, _ := setup(t, true)
-		_, err := svc.ResubscribeWithToken(ctx, &domain.ResubscribeRequest{
-			WorkspaceID: workspaceID,
-			Email:       email,
-			EmailHMAC:   hmacSig,
-			ListID:      "other-list",
-			Token:       validToken,
-		})
+		f := setup(t)
+		_, err := f.svc.ResubscribeWithToken(ctx, request("other-list", validToken))
 		assert.ErrorIs(t, err, domain.ErrResubscribeTokenInvalid)
 	})
 
-	t.Run("refuses when row was removed by workspace", func(t *testing.T) {
-		svc, listRepo, baseCLRepo, _ := setup(t, true)
-		removedAt := time.Now().UTC()
-		listRepo.EXPECT().GetListByID(gomock.Any(), workspaceID, "vip").Return(privateList, nil)
-		baseCLRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, email, "vip").
-			Return(&domain.ContactList{Email: email, ListID: "vip", Status: domain.ContactListStatusUnsubscribed, DeletedAt: &removedAt}, nil)
+	t.Run("failures are returned", func(t *testing.T) {
+		f := setup(t)
+		f.contactList.EXPECT().RestoreUnsubscribedContactList(gomock.Any(), workspaceID, undoHolderID, "vip", domain.ContactListStatusActive, at).Return(false, errors.New("boom"))
+		_, err := f.svc.ResubscribeWithToken(ctx, request("vip", validToken))
+		require.ErrorContains(t, err, "failed to resubscribe to list")
 
-		_, err := svc.ResubscribeWithToken(ctx, &domain.ResubscribeRequest{
-			WorkspaceID: workspaceID,
-			Email:       email,
-			EmailHMAC:   hmacSig,
-			ListID:      "vip",
-			Token:       validToken,
-		})
-		assert.ErrorIs(t, err, domain.ErrResubscribeNotAllowed)
+		f = setup(t)
+		f.contactList.EXPECT().RestoreUnsubscribedContactList(gomock.Any(), workspaceID, undoHolderID, "vip", domain.ContactListStatusActive, at).Return(false, nil)
+		f.contactList.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, undoHolderID, "vip").Return(nil, errors.New("boom"))
+		_, err = f.svc.ResubscribeWithToken(ctx, request("vip", validToken))
+		require.ErrorContains(t, err, "failed to check existing subscription")
+
+		f = newUndoFixture(t, workspace)
+		f.lists.EXPECT().GetListByID(gomock.Any(), workspaceID, "vip").Return(nil, &domain.ErrListNotFound{Message: "gone"})
+		_, err = f.svc.ResubscribeWithToken(ctx, request("vip", validToken))
+		var notFound *domain.ErrListNotFound
+		require.ErrorAs(t, err, &notFound)
+	})
+}
+
+// The opt-out a provider reports for an email reaches, like the email's own link, the
+// contact that holds the address and the contact the email was sent to.
+func TestListService_UnsubscribeFromMessageList_ReachesTheContactTheEmailWasSentTo(t *testing.T) {
+	ctx := context.Background()
+	const workspaceID, email = "ws123", "alice@example.com"
+	since := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
+
+	newService := func(t *testing.T) (*ListService, *mocks.MockListRepository, *mocks.MockContactListRepository, *mocks.MockMessageHistoryRepository) {
+		ctrl := gomock.NewController(t)
+		lists := mocks.NewMockListRepository(ctrl)
+		contactList := mocks.NewMockContactListRepository(ctrl)
+		messages := mocks.NewMockMessageHistoryRepository(ctrl)
+		logger := pkgmocks.NewMockLogger(ctrl)
+		logger.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(logger).AnyTimes()
+		logger.EXPECT().Warn(gomock.Any()).AnyTimes()
+		svc := NewListService(lists, mocks.NewMockWorkspaceRepository(ctrl), contactList, mocks.NewMockContactRepository(ctrl), messages,
+			mocks.NewMockAuthService(ctrl), mocks.NewMockEmailServiceInterface(ctrl), logger, "https://api.example.com", pkgmocks.NewMockCache(ctrl))
+		return svc, lists, contactList, messages
+	}
+
+	// The contact the email was sent to is read once the holder's opt-out is written, which
+	// waits for a change of address the holder is making: one that commits meanwhile is seen.
+	t.Run("both contacts, for the list of the message, the second read after the first is written", func(t *testing.T) {
+		svc, lists, contactList, messages := newService(t)
+		lists.EXPECT().GetListByID(gomock.Any(), workspaceID, "vip").Return(&domain.List{ID: "vip"}, nil)
+		gomock.InOrder(
+			contactList.EXPECT().MarkContactListUnsubscribed(gomock.Any(), workspaceID, email, "vip", since).Return(true, nil),
+			messages.EXPECT().GetRenamedRecipient(gomock.Any(), workspaceID, "msg-1", email).Return(undoRenamedID, "vip", nil),
+			contactList.EXPECT().MarkContactListUnsubscribed(gomock.Any(), workspaceID, undoRenamedID, "vip", since).Return(true, nil),
+		)
+
+		require.NoError(t, svc.UnsubscribeFromMessageList(ctx, workspaceID, email, "vip", "msg-1", since))
 	})
 
-	for _, status := range []domain.ContactListStatus{domain.ContactListStatusBounced, domain.ContactListStatusComplained} {
-		t.Run("refuses "+string(status)+" row", func(t *testing.T) {
-			svc, listRepo, baseCLRepo, _ := setup(t, true)
-			listRepo.EXPECT().GetListByID(gomock.Any(), workspaceID, "vip").Return(privateList, nil)
-			baseCLRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, email, "vip").
-				Return(&domain.ContactList{Email: email, ListID: "vip", Status: status}, nil)
+	t.Run("the holder alone when the list was found otherwise than on the message", func(t *testing.T) {
+		svc, lists, contactList, messages := newService(t)
+		lists.EXPECT().GetListByID(gomock.Any(), workspaceID, "vip").Return(&domain.List{ID: "vip"}, nil)
+		messages.EXPECT().GetRenamedRecipient(gomock.Any(), workspaceID, "msg-1", email).Return("", "", nil)
+		contactList.EXPECT().MarkContactListUnsubscribed(gomock.Any(), workspaceID, email, "vip", since).Return(true, nil)
 
-			_, err := svc.ResubscribeWithToken(ctx, &domain.ResubscribeRequest{
-				WorkspaceID: workspaceID,
-				Email:       email,
-				EmailHMAC:   hmacSig,
-				ListID:      "vip",
-				Token:       validToken,
-			})
-			assert.ErrorIs(t, err, domain.ErrResubscribeNotAllowed)
-		})
-	}
+		require.NoError(t, svc.UnsubscribeFromMessageList(ctx, workspaceID, email, "vip", "msg-1", since))
+	})
+
+	t.Run("a deleted list records nothing", func(t *testing.T) {
+		svc, lists, _, _ := newService(t)
+		lists.EXPECT().GetListByID(gomock.Any(), workspaceID, "vip").Return(nil, &domain.ErrListNotFound{Message: "gone"})
+		require.NoError(t, svc.UnsubscribeFromMessageList(ctx, workspaceID, email, "vip", "msg-1", since))
+	})
+
+	t.Run("failures are returned", func(t *testing.T) {
+		svc, lists, contactList, messages := newService(t)
+		lists.EXPECT().GetListByID(gomock.Any(), workspaceID, "vip").Return(&domain.List{ID: "vip"}, nil)
+		contactList.EXPECT().MarkContactListUnsubscribed(gomock.Any(), workspaceID, email, "vip", since).Return(true, nil)
+		messages.EXPECT().GetRenamedRecipient(gomock.Any(), workspaceID, "msg-1", email).Return("", "", errors.New("boom"))
+		require.Error(t, svc.UnsubscribeFromMessageList(ctx, workspaceID, email, "vip", "msg-1", since))
+
+		lists.EXPECT().GetListByID(gomock.Any(), workspaceID, "vip").Return(&domain.List{ID: "vip"}, nil)
+		contactList.EXPECT().MarkContactListUnsubscribed(gomock.Any(), workspaceID, email, "vip", since).Return(false, errors.New("boom"))
+		require.Error(t, svc.UnsubscribeFromMessageList(ctx, workspaceID, email, "vip", "msg-1", since))
+	})
 }

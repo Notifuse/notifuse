@@ -245,7 +245,38 @@ func TestGetContactNodeExecutionsRequest_FromURLParams(t *testing.T) {
 		require.EqualError(t, req.FromURLParams(map[string][]string{
 			"workspace_id":  {"ws-1"},
 			"automation_id": {"auto-1"},
-		}), "email is required")
+		}), "contact_id or email is required")
+	})
+
+	t.Run("a contact id designates the contact", func(t *testing.T) {
+		var req GetContactNodeExecutionsRequest
+		require.NoError(t, req.FromURLParams(map[string][]string{
+			"workspace_id":  {"ws-1"},
+			"automation_id": {"auto-1"},
+			"contact_id":    {"7F9C2E4A-1B3D-4C5E-8F6A-0B1C2D3E4F5A"},
+		}))
+		assert.Equal(t, ContactDesignation{ContactID: "7f9c2e4a-1b3d-4c5e-8f6a-0b1c2d3e4f5a"}, req.Contact())
+
+		req = GetContactNodeExecutionsRequest{}
+		require.EqualError(t, req.FromURLParams(map[string][]string{
+			"workspace_id":  {"ws-1"},
+			"automation_id": {"auto-1"},
+			"contact_id":    {"not-a-uuid"},
+		}), "invalid contact_id format")
+	})
+
+	t.Run("an id and an email are both carried to the service", func(t *testing.T) {
+		var req GetContactNodeExecutionsRequest
+		require.NoError(t, req.FromURLParams(map[string][]string{
+			"workspace_id":  {"ws-1"},
+			"automation_id": {"auto-1"},
+			"contact_id":    {"7f9c2e4a-1b3d-4c5e-8f6a-0b1c2d3e4f5a"},
+			"email":         {"a@example.com"},
+		}))
+		assert.Equal(t, ContactDesignation{
+			ContactID: "7f9c2e4a-1b3d-4c5e-8f6a-0b1c2d3e4f5a",
+			Email:     "a@example.com",
+		}, req.Contact())
 	})
 }
 

@@ -161,7 +161,7 @@ func TestAutomationEnrolmentDuplicatesEmails(t *testing.T) {
 	pending := func(email string) (int, error) {
 		var n int
 		err := workspaceDB.QueryRowContext(ctx, `SELECT
-			(SELECT COUNT(*) FROM contact_automations WHERE contact_email = $1 AND status = 'active') +
+			(SELECT COUNT(*) FROM contact_automations WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND status = 'active') +
 			(SELECT COUNT(*) FROM email_queue WHERE contact_email = $1)`, email).Scan(&n)
 		return n, err
 	}
@@ -234,8 +234,8 @@ func TestAutomationEnrolmentDuplicatesEmails(t *testing.T) {
 		email := member(t, "signup")
 
 		insertRow := func(tx *sql.Tx) error {
-			_, err := tx.ExecContext(ctx, `INSERT INTO contact_timeline (email, operation, entity_type, kind, entity_id, changes, created_at)
-				VALUES ($1, 'insert', 'custom_event', $2, $3, '{}'::jsonb, NOW())`, email, "custom_event."+eventName, "s-"+uuid.New().String()[:8])
+			_, err := tx.ExecContext(ctx, `INSERT INTO contact_timeline (contact_id, operation, entity_type, kind, entity_id, changes, created_at)
+				VALUES (test_contact_id($1), 'insert', 'custom_event', $2, $3, '{}'::jsonb, NOW())`, email, "custom_event."+eventName, "s-"+uuid.New().String()[:8])
 			return err
 		}
 

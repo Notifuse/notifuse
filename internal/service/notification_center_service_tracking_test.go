@@ -62,8 +62,8 @@ func TestNotificationCenterService_GetContactPreferences_TrackingState(t *testin
 			contactRepo.EXPECT().GetContactByEmail(gomock.Any(), "ws", email).Return(tc.contact, nil)
 			listRepo.EXPECT().GetLists(gomock.Any(), "ws").Return(nil, nil)
 
-			svc := NewNotificationCenterService(contactRepo, workspaceRepo, listRepo, logger)
-			resp, err := svc.GetContactPreferences(context.Background(), "ws", email, hmac)
+			svc := NewNotificationCenterService(contactRepo, workspaceRepo, listRepo, nil, nil, logger)
+			resp, err := svc.GetContactPreferences(context.Background(), "ws", email, hmac, "")
 			require.NoError(t, err)
 			require.NotNil(t, resp.Tracking)
 			assert.Equal(t, tc.want, *resp.Tracking)

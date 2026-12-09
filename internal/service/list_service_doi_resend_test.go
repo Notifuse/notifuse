@@ -109,8 +109,8 @@ func (f *doiResendFixture) newContact() {
 			return &domain.Contact{Email: doiResendEmail}, nil
 		}).AnyTimes()
 	f.contactListRepo.EXPECT().GetOptOutsRestoredOnInsert(gomock.Any(), doiResendWorkspaceID, doiResendEmail, gomock.Any()).Return(nil, nil).AnyTimes()
-	f.contactRepo.EXPECT().UpsertContact(gomock.Any(), doiResendWorkspaceID, gomock.Any()).
-		DoAndReturn(func(context.Context, string, *domain.Contact) (bool, error) {
+	f.contactRepo.EXPECT().UpsertContact(gomock.Any(), doiResendWorkspaceID, gomock.Any(), gomock.Any()).
+		DoAndReturn(func(context.Context, string, *domain.Contact, ...domain.ContactUpsertOption) (bool, error) {
 			inserted = true
 			return true, nil
 		}).AnyTimes()

@@ -72,8 +72,8 @@ func newShutdownHarness(t *testing.T, nodeA, nodeB func(ctx context.Context, par
 	}
 
 	repo.EXPECT().GetByID(gomock.Any(), shutdownTestWorkspace, "auto1").Return(automation, nil).AnyTimes()
-	contactRepo.EXPECT().GetContactByEmail(gomock.Any(), shutdownTestWorkspace, gomock.Any()).
-		Return(&domain.Contact{Email: "a@example.com"}, nil).AnyTimes()
+	contactRepo.EXPECT().GetContactByID(gomock.Any(), shutdownTestWorkspace, gomock.Any()).
+		Return(&domain.Contact{ID: testContactIDFor("a@example.com"), Email: "a@example.com"}, nil).AnyTimes()
 	repo.EXPECT().CreateNodeExecution(gomock.Any(), shutdownTestWorkspace, gomock.Any()).Return(nil).AnyTimes()
 	repo.EXPECT().GetNodeExecutions(gomock.Any(), shutdownTestWorkspace, gomock.Any()).Return(nil, nil).AnyTimes()
 	repo.EXPECT().IncrementAutomationStat(gomock.Any(), shutdownTestWorkspace, "auto1", gomock.Any()).Return(nil).AnyTimes()
@@ -109,7 +109,7 @@ func (h *shutdownHarness) claim(ids ...string) []*domain.ContactAutomationWithWo
 		nodeID := shutdownTestNodeA
 		token := time.Now().UTC().Add(inTickResumeLease)
 		journeys[i] = &domain.ContactAutomationWithWorkspace{WorkspaceID: shutdownTestWorkspace, ContactAutomation: domain.ContactAutomation{
-			ID: id, AutomationID: "auto1", ContactEmail: id + "@example.com", CurrentNodeID: &nodeID,
+			ID: id, AutomationID: "auto1", ContactID: testContactIDFor(id + "@example.com"), ContactEmail: id + "@example.com", CurrentNodeID: &nodeID,
 			Status: domain.ContactAutomationStatusActive, ScheduledAt: &token, MaxRetries: 3,
 		}}
 	}
@@ -335,7 +335,7 @@ func TestAutomationExecutor_Execute_WithoutStopSignalRunsEveryNode(t *testing.T)
 		return &NodeExecutionResult{Status: domain.ContactAutomationStatusCompleted}, nil
 	})
 	nodeA := shutdownTestNodeA
-	ca := &domain.ContactAutomation{ID: "ca-1", AutomationID: "auto1", ContactEmail: "a@example.com",
+	ca := &domain.ContactAutomation{ID: "ca-1", AutomationID: "auto1", ContactID: testContactIDFor("a@example.com"), ContactEmail: "a@example.com",
 		CurrentNodeID: &nodeA, Status: domain.ContactAutomationStatusActive, MaxRetries: 3}
 
 	require.NoError(t, h.executor.Execute(context.Background(), shutdownTestWorkspace, ca))

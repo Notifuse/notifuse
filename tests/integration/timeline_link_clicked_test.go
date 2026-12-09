@@ -112,7 +112,8 @@ func TestTimelineLinkClicked(t *testing.T) {
 	linkEntries := func(t *testing.T, messageID string) []linkClickEntry {
 		t.Helper()
 		rows, err := workspaceDB.QueryContext(ctx, `
-			SELECT email, changes->'clicked_url'->>'new', changes->'broadcast_id'->>'new',
+			SELECT (SELECT c.email FROM contacts c WHERE c.id = contact_timeline.contact_id),
+			       changes->'clicked_url'->>'new', changes->'broadcast_id'->>'new',
 			       changes->'template_id'->>'new', changes->'automation_id'->>'new'
 			FROM contact_timeline
 			WHERE entity_id = $1 AND kind = 'email.link_clicked'
@@ -169,14 +170,14 @@ func TestTimelineLinkClicked(t *testing.T) {
 
 		// The contact's segments are recomputed for the second link too: before, nothing
 		// queued them, since clicked_at was already set.
-		_, err := workspaceDB.ExecContext(ctx, `DELETE FROM contact_segment_queue WHERE email = $1`, email)
+		_, err := workspaceDB.ExecContext(ctx, `DELETE FROM contact_segment_queue WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email)
 		require.NoError(t, err)
 		click(t, msg.ID, urlB, true)
 		assert.Equal(t, []string{urlB, urlA}, urls(linkEntries(t, msg.ID)), "ordered by URL")
 		assert.Equal(t, 1, countKind(t, msg.ID, "email.clicked"), "email.clicked stays one per email")
 		var queued int
 		require.NoError(t, workspaceDB.QueryRowContext(ctx,
-			`SELECT count(*) FROM contact_segment_queue WHERE email = $1`, email).Scan(&queued))
+			`SELECT count(*) FROM contact_segment_queue WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email).Scan(&queued))
 		assert.Equal(t, 1, queued, "the second link queues the contact for segment recomputation")
 
 		// And the existing "Click email" condition with a link filter matches it.
@@ -190,7 +191,7 @@ func TestTimelineLinkClicked(t *testing.T) {
 			},
 		}})
 		require.NoError(t, err)
-		rows, err := workspaceDB.QueryContext(ctx, segmentSQL, args...)
+		rows, err := workspaceDB.QueryContext(ctx, testutil.EmailsOfContacts(segmentSQL), args...)
 		require.NoError(t, err)
 		defer rows.Close()
 		found := false
@@ -366,7 +367,10 @@ func TestTimelineLinkClicked(t *testing.T) {
 		msg := newMessage(t, email)
 		// The anonymisation the contact erasure runs on its message history.
 		historyRepo := repository.NewMessageHistoryRepository(suite.ServerManager.GetApp().GetWorkspaceRepository())
-		require.NoError(t, historyRepo.DeleteForEmail(ctx, workspaceID, email))
+		contactID, err := factory.ContactIDOf(workspaceID, email)
+		require.NoError(t, err)
+		require.NoError(t, historyRepo.DeleteForContact(ctx, workspaceID,
+			domain.ErasureScope{ContactID: contactID, Email: email, ContactAlive: true}))
 		var redacted string
 		require.NoError(t, workspaceDB.QueryRowContext(ctx,
 			`SELECT contact_email FROM message_history WHERE id = $1`, msg.ID).Scan(&redacted))
@@ -497,22 +501,39 @@ func TestTimelineLinkClicked(t *testing.T) {
 	})
 
 	t.Run("v44 brings the link step to a workspace that ran 43", func(t *testing.T) {
-		// The body a workspace at 42 or 43 runs: the shared one without the link step.
+		// A workspace at 43, on the schema keyed by email the upgrade still finds: the
+		// running code writes for contacts keyed by id, so the click is written in SQL.
+		old, db := newV45Workspace(t, suite)
 		linkStep := regexp.MustCompile(`(?s)\n\s*` + regexp.QuoteMeta(schema.LinkClickedStepAnchor) + `\n.*?ORDER BY e\.key;\s*END IF;`)
-		_, err := workspaceDB.ExecContext(ctx, linkStep.ReplaceAllString(schema.TrackMessageHistoryChangesFunction(), ""))
+		_, err := db.ExecContext(ctx, linkStep.ReplaceAllString(schema.TrackMessageHistoryChangesFunction(), ""))
 		require.NoError(t, err)
 
-		msg := newMessage(t, "upgrade@link.test")
-		click(t, msg.ID, urlA, true)
-		require.Empty(t, linkEntries(t, msg.ID), "before v44 no entry is written")
+		insertV45Contact(t, db, "upgrade@link.test")
+		messageID := insertV45Message(t, db, "upgrade@link.test")
+		clickLink := func(t *testing.T, url string) {
+			t.Helper()
+			_, err := db.ExecContext(ctx, `
+				UPDATE message_history SET clicked_at = NOW(), updated_at = NOW(),
+				       clicked_links = COALESCE(clicked_links, '{}'::jsonb) || jsonb_build_object($2::text, jsonb_build_object('count', 1, 'verified', true))
+				WHERE id = $1`, messageID, url)
+			require.NoError(t, err)
+		}
+		entries := func(t *testing.T) []string {
+			t.Helper()
+			return queryStrings(t, db, `SELECT email || ' ' || (changes->'clicked_url'->>'new') FROM contact_timeline
+				WHERE entity_id = $1 AND kind = 'email.link_clicked' ORDER BY 1`, messageID)
+		}
 
-		tx, err := workspaceDB.BeginTx(ctx, nil)
+		clickLink(t, urlA)
+		require.Empty(t, entries(t), "before v44 no entry is written")
+
+		tx, err := db.BeginTx(ctx, nil)
 		require.NoError(t, err)
-		require.NoError(t, (&migrations.V44Migration{}).UpdateWorkspace(ctx, &config.Config{}, workspace, tx))
+		require.NoError(t, (&migrations.V44Migration{}).UpdateWorkspace(ctx, &config.Config{}, old, tx))
 		require.NoError(t, tx.Commit())
 
-		click(t, msg.ID, urlB, true)
-		assert.Equal(t, []string{urlB}, urls(linkEntries(t, msg.ID)),
+		clickLink(t, urlB)
+		assert.Equal(t, []string{"upgrade@link.test " + urlB}, entries(t),
 			"clicks before the upgrade are not replayed; the next new link writes its entry")
 	})
 }

@@ -237,7 +237,7 @@ func TestAutomationTriggerConditions(t *testing.T) {
 				name:       "contacts",
 				conditions: contactsCondition(stringFilter("country", "US")),
 				bodyFragments: []string{
-					"EXISTS (SELECT 1 FROM contacts WHERE email = NEW.email AND country = 'US')",
+					"EXISTS (SELECT 1 FROM contacts WHERE id = NEW.contact_id AND country = 'US')",
 				},
 			},
 			{
@@ -254,7 +254,7 @@ func TestAutomationTriggerConditions(t *testing.T) {
 					},
 				},
 				bodyFragments: []string{
-					"EXISTS (SELECT 1 FROM contact_lists cl JOIN lists l ON cl.list_id = l.id WHERE cl.email = NEW.email",
+					"EXISTS (SELECT 1 FROM contact_lists cl JOIN lists l ON cl.list_id = l.id WHERE cl.contact_id = NEW.contact_id",
 					"cl.list_id = '" + list.ID + "'",
 				},
 			},
@@ -275,7 +275,7 @@ func TestAutomationTriggerConditions(t *testing.T) {
 				// A timeline leaf compiles to a scalar count comparison rather than an
 				// EXISTS, so asserting on "EXISTS" alone would miss it entirely.
 				bodyFragments: []string{
-					"(SELECT COUNT(*) FROM contact_timeline ct WHERE ct.email = NEW.email AND ct.kind = 'email.opened') >= 2",
+					"(SELECT COUNT(*) FROM contact_timeline ct WHERE ct.contact_id = NEW.contact_id AND ct.kind = 'email.opened') >= 2",
 				},
 			},
 			{
@@ -294,8 +294,8 @@ func TestAutomationTriggerConditions(t *testing.T) {
 					},
 				},
 				bodyFragments: []string{
-					"EXISTS (SELECT 1 FROM custom_events ce WHERE ce.email = NEW.email",
-					"GROUP BY ce.email HAVING COALESCE(SUM(ce.goal_value), 0) >= 100",
+					"EXISTS (SELECT 1 FROM custom_events ce WHERE ce.contact_id = NEW.contact_id",
+					"GROUP BY ce.contact_id HAVING COALESCE(SUM(ce.goal_value), 0) >= 100",
 				},
 			},
 		}

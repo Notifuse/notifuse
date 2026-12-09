@@ -30,6 +30,7 @@ const lists = [
   { id: 'events', name: 'Events' }
 ] as List[]
 const contact = {
+  id: 'id-ann',
   email: 'ann@x.com',
   contact_lists: [
     {
@@ -96,7 +97,7 @@ describe('ContactListsCard', () => {
     await waitFor(() =>
       expect(contactListApi.removeContact).toHaveBeenCalledWith({
         workspace_id: 'ws',
-        email: 'ann@x.com',
+        contact_id: 'id-ann',
         list_id: 'news'
       })
     )
@@ -121,7 +122,7 @@ describe('ContactListsCard', () => {
     await waitFor(() =>
       expect(contactListApi.updateStatus).toHaveBeenCalledWith({
         workspace_id: 'ws',
-        email: 'ann@x.com',
+        contact_id: 'id-ann',
         list_id: 'beta',
         status: 'active',
         resubscribe: true

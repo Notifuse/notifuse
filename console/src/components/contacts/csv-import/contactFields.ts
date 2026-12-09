@@ -23,6 +23,7 @@ export function useContactImportFields(workspaceId: string): ContactImportField[
   const workspace = workspaces.find((w) => w.id === workspaceId)
 
   const basic: Array<[string, string]> = [
+    ['id', t`Contact ID`],
     ['external_id', t`External ID`],
     ['first_name', t`First Name`],
     ['last_name', t`Last Name`],
@@ -51,12 +52,32 @@ export function useContactImportFields(workspaceId: string): ContactImportField[
   ]
 }
 
-/** Columns named like a field (its key or its label, any case) are mapped to it; a later column wins. */
+/** The fields that designate a contact: a file needs a column for one of them. */
+const IDENTIFIER_FIELDS = ['email', 'id', 'external_id'] as const
+
+/** Whether the mappings give each row a way to designate its contact. */
+export const hasIdentifierColumn = (mappings: ColumnMappings): boolean =>
+  IDENTIFIER_FIELDS.some((field) => !!mappings[field])
+
+/** Whether a row designates a contact: by its email, its id or its external ID. */
+export const designatesContact = (contact: Partial<Contact>): boolean =>
+  IDENTIFIER_FIELDS.some((field) => {
+    const value = contact[field]
+    return typeof value === 'string' ? value.trim() !== '' : value !== undefined && value !== null
+  })
+
+/**
+ * Columns named like a field (its key or its label, any case) are mapped to it; a later column wins.
+ * The contact's id is the exception: a file's « id » column is most often another tool's own id,
+ * which would be refused on every row, so only « contact_id » or the label is mapped to it.
+ */
 export function autoMapColumns(headers: string[], fields: ContactImportField[]): ColumnMappings {
   const mappings: ColumnMappings = {}
   for (const header of headers) {
     const name = header.trim().toLowerCase()
-    const field = fields.find((f) => f.key.toLowerCase() === name || f.label.toLowerCase() === name)
+    const field = fields.find(
+      (f) => (f.key === 'id' ? 'contact_id' : f.key.toLowerCase()) === name || f.label.toLowerCase() === name
+    )
     if (field) mappings[field.key] = header
   }
   return mappings

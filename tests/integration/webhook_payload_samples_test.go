@@ -58,6 +58,7 @@ const (
 // contains representative values a Zap author can recognise, and so two runs
 // produce the same bytes. Nothing here is a real address or a real person.
 const (
+	zapierSampleContactID   = "0197a3f2-6c1e-7b4a-9d2f-3e5a8c7b1d40"
 	zapierSampleEmail       = "bob.sample@example.com"
 	zapierSampleListID      = "zapsamplelist"
 	zapierSampleListName    = "Product Updates"
@@ -237,18 +238,18 @@ func seedZapierSampleEvents(t *testing.T, db *sql.DB) {
 	// arrived. The custom slots are left NULL deliberately and separately: the app
 	// strips them from its contact samples, because their labels are per-workspace.
 	exec(`INSERT INTO contacts (
-			email, external_id, timezone, language,
+			id, email, external_id, timezone, language,
 			first_name, last_name, full_name, phone, country, job_title,
 			address_line_1, address_line_2, postcode, state,
 			custom_string_1, custom_number_1, custom_datetime_1, custom_json_1,
 			created_at, updated_at, db_created_at, db_updated_at
 		) VALUES (
-			$1, 'crm-4815', 'Europe/Paris', 'en',
+			$3::uuid, $1, 'crm-4815', 'Europe/Paris', 'en',
 			'Bob', 'Sample', 'Bob Sample', '+33123456789', 'FR', 'Head of Coffee',
 			'12 Rue du Café', 'Apt 4', '75011', 'Île-de-France',
 			'gold', 149.5, $2::timestamptz, '{"plan":"pro","seats":3}'::jsonb,
 			$2::timestamptz, $2::timestamptz, $2::timestamptz, $2::timestamptz
-		)`, zapierSampleEmail, zapierSampleInstant)
+		)`, zapierSampleEmail, zapierSampleInstant, zapierSampleContactID)
 
 	// contact.updated is suppressed unless one of the columns the trigger compares
 	// actually changed, so this has to be a real change to a compared column.
@@ -262,13 +263,12 @@ func seedZapierSampleEvents(t *testing.T, db *sql.DB) {
 	setListStatus := func(status string) {
 		t.Helper()
 		exec(`UPDATE contact_lists SET status = $3, updated_at = $4::timestamptz
-			WHERE email = $1 AND list_id = $2`,
+			WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`,
 			zapierSampleEmail, zapierSampleListID, status, zapierSampleInstant)
 	}
 
 	// list.subscribed fires on the INSERT of an active membership.
-	exec(`INSERT INTO contact_lists (email, list_id, status, created_at, updated_at)
-		VALUES ($1, $2, 'active', $3::timestamptz, $3::timestamptz)`,
+	exec(`INSERT INTO contact_lists (contact_id, list_id, status, created_at, updated_at) SELECT id, $2, 'active', $3::timestamptz, $3::timestamptz FROM contacts WHERE email = $1`,
 		zapierSampleEmail, zapierSampleListID, zapierSampleInstant)
 
 	// active -> pending emits list.pending, which no v1 trigger subscribes to, so
@@ -287,13 +287,13 @@ func seedZapierSampleEvents(t *testing.T, db *sql.DB) {
 		VALUES ($1, $2, '#4F46E5', '{}'::jsonb, 'UTC', 1, 'active', $3::timestamptz, $3::timestamptz)`,
 		zapierSampleSegmentID, zapierSampleSegmentName, zapierSampleInstant)
 
-	exec(`INSERT INTO contact_segments (email, segment_id, version, matched_at, computed_at)
-		VALUES ($1, $2, 1, $3::timestamptz, $3::timestamptz)`,
+	exec(`INSERT INTO contact_segments (contact_id, segment_id, version, matched_at, computed_at)
+		SELECT id, $2, 1, $3::timestamptz, $3::timestamptz FROM contacts WHERE email = $1`,
 		zapierSampleEmail, zapierSampleSegmentID, zapierSampleInstant)
 
 	// Leaving a segment is a DELETE of the membership row, so the payload is built
 	// from OLD and there is no row left behind for any read endpoint to return.
-	exec(`DELETE FROM contact_segments WHERE email = $1 AND segment_id = $2`,
+	exec(`DELETE FROM contact_segments WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND segment_id = $2`,
 		zapierSampleEmail, zapierSampleSegmentID)
 }
 

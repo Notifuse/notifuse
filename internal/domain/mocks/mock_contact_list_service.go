@@ -36,7 +36,7 @@ func (m *MockContactListService) EXPECT() *MockContactListServiceMockRecorder {
 }
 
 // GetContactListByIDs mocks base method.
-func (m *MockContactListService) GetContactListByIDs(arg0 context.Context, arg1, arg2, arg3 string) (*domain.ContactList, error) {
+func (m *MockContactListService) GetContactListByIDs(arg0 context.Context, arg1 string, arg2 domain.ContactDesignation, arg3 string) (*domain.ContactList, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "GetContactListByIDs", arg0, arg1, arg2, arg3)
 	ret0, _ := ret[0].(*domain.ContactList)
@@ -65,23 +65,23 @@ func (mr *MockContactListServiceMockRecorder) GetContactsByListID(arg0, arg1, ar
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetContactsByListID", reflect.TypeOf((*MockContactListService)(nil).GetContactsByListID), arg0, arg1, arg2)
 }
 
-// GetListsByEmail mocks base method.
-func (m *MockContactListService) GetListsByEmail(arg0 context.Context, arg1, arg2 string) ([]*domain.ContactList, error) {
+// GetListsByContact mocks base method.
+func (m *MockContactListService) GetListsByContact(arg0 context.Context, arg1 string, arg2 domain.ContactDesignation) ([]*domain.ContactList, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetListsByEmail", arg0, arg1, arg2)
+	ret := m.ctrl.Call(m, "GetListsByContact", arg0, arg1, arg2)
 	ret0, _ := ret[0].([]*domain.ContactList)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// GetListsByEmail indicates an expected call of GetListsByEmail.
-func (mr *MockContactListServiceMockRecorder) GetListsByEmail(arg0, arg1, arg2 interface{}) *gomock.Call {
+// GetListsByContact indicates an expected call of GetListsByContact.
+func (mr *MockContactListServiceMockRecorder) GetListsByContact(arg0, arg1, arg2 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetListsByEmail", reflect.TypeOf((*MockContactListService)(nil).GetListsByEmail), arg0, arg1, arg2)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetListsByContact", reflect.TypeOf((*MockContactListService)(nil).GetListsByContact), arg0, arg1, arg2)
 }
 
 // RemoveContactFromList mocks base method.
-func (m *MockContactListService) RemoveContactFromList(arg0 context.Context, arg1, arg2, arg3 string) error {
+func (m *MockContactListService) RemoveContactFromList(arg0 context.Context, arg1 string, arg2 domain.ContactDesignation, arg3 string) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "RemoveContactFromList", arg0, arg1, arg2, arg3)
 	ret0, _ := ret[0].(error)
@@ -95,7 +95,7 @@ func (mr *MockContactListServiceMockRecorder) RemoveContactFromList(arg0, arg1, 
 }
 
 // UpdateContactListStatus mocks base method.
-func (m *MockContactListService) UpdateContactListStatus(arg0 context.Context, arg1, arg2, arg3 string, arg4 domain.ContactListStatus, arg5 bool) (*domain.UpdateContactListStatusResult, error) {
+func (m *MockContactListService) UpdateContactListStatus(arg0 context.Context, arg1 string, arg2 domain.ContactDesignation, arg3 string, arg4 domain.ContactListStatus, arg5 bool) (*domain.UpdateContactListStatusResult, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "UpdateContactListStatus", arg0, arg1, arg2, arg3, arg4, arg5)
 	ret0, _ := ret[0].(*domain.UpdateContactListStatusResult)

@@ -5,7 +5,8 @@ vi.mock('./client', () => ({
 }))
 
 import { api } from './client'
-import { contactsApi } from './contacts'
+import { contactsApi, designationOf, isContactID } from './contacts'
+import { contactListApi } from './contact_list'
 import { listsApi } from './list'
 import { contactTimelineApi } from './contact_timeline'
 import { webAnalyticsService } from './web_analytics'
@@ -36,6 +37,50 @@ describe('contacts redesign API calls', () => {
     expect(lastUrl().searchParams.get('email')).toBe('ann+1@x.com')
     expect(lastUrl().searchParams.get('workspace_id')).toBe('ws')
     expect(response.contact.email).toBe('ann@x.com')
+  })
+
+  it('reads one contact by its id', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({ contact: { id: 'c1', email: 'ann@x.com' } })
+    const response = await contactsApi.getByID({ workspace_id: 'ws', id: 'c1' })
+    expect(lastUrl().pathname).toBe('/api/contacts.getByID')
+    expect(lastUrl().searchParams.get('id')).toBe('c1')
+    expect(lastUrl().searchParams.get('workspace_id')).toBe('ws')
+    expect(response.contact.email).toBe('ann@x.com')
+  })
+
+  it('deletes a contact by its id, or by its email, never both', async () => {
+    await contactsApi.delete({ workspace_id: 'ws', contact_id: 'c1', forget_opt_outs: true })
+    expect(vi.mocked(api.post).mock.calls.at(-1)).toEqual([
+      '/api/contacts.delete',
+      { workspace_id: 'ws', contact_id: 'c1', forget_opt_outs: true }
+    ])
+    await contactsApi.delete({ workspace_id: 'ws', email: 'ann@x.com' })
+    expect(vi.mocked(api.post).mock.calls.at(-1)).toEqual(['/api/contacts.delete', { workspace_id: 'ws', email: 'ann@x.com' }])
+  })
+
+  it('designates a list membership by the contact id', async () => {
+    await contactListApi.updateStatus({ workspace_id: 'ws', contact_id: 'c1', list_id: 'news', status: 'unsubscribed' })
+    expect(vi.mocked(api.post).mock.calls.at(-1)?.[1]).toEqual({
+      workspace_id: 'ws',
+      contact_id: 'c1',
+      list_id: 'news',
+      status: 'unsubscribed'
+    })
+    await contactListApi.removeContact({ workspace_id: 'ws', contact_id: 'c1', list_id: 'news' })
+    expect(vi.mocked(api.post).mock.calls.at(-1)?.[1]).toEqual({ workspace_id: 'ws', contact_id: 'c1', list_id: 'news' })
+  })
+
+  it('designates a contact by its id when it has one, by its email otherwise', () => {
+    expect(designationOf({ id: 'c1', email: 'ann@x.com' })).toEqual({ contact_id: 'c1' })
+    expect(designationOf({ email: 'ann@x.com' })).toEqual({ email: 'ann@x.com' })
+  })
+
+  it('tells a contact id from an email', () => {
+    expect(isContactID('0190a1b2-c3d4-7e5f-8a6b-0c1d2e3f4a5b')).toBe(true)
+    expect(isContactID('0190A1B2-C3D4-7E5F-8A6B-0C1D2E3F4A5B')).toBe(true)
+    expect(isContactID('ann@x.com')).toBe(false)
+    expect(isContactID('0190a1b2-c3d4-7e5f-8a6b-0c1d2e3f4a5b@x.com')).toBe(false)
+    expect(isContactID('')).toBe(false)
   })
 
   it('asks lists.list for the active counts only when told', async () => {

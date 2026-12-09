@@ -91,7 +91,7 @@ func TestWebhookRedelivery(t *testing.T) {
 		t.Helper()
 		var n int
 		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT COUNT(*) FROM contact_timeline WHERE email = $1 AND entity_type = 'inbound_webhook_event'`, email).Scan(&n))
+			`SELECT COUNT(*) FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND entity_type = 'inbound_webhook_event'`, email).Scan(&n))
 		return n
 	}
 	statusOf := func(t *testing.T, email string) domain.ContactListStatus {
@@ -224,7 +224,7 @@ func TestWebhookRedelivery(t *testing.T) {
 		require.NoError(t, db.QueryRowContext(bg,
 			`SELECT created_at FROM inbound_webhook_events WHERE message_id = $1`, messageID).Scan(&storedAt))
 		_, err := db.ExecContext(bg,
-			`UPDATE contact_lists SET status = 'active', updated_at = $3 WHERE email = $1 AND list_id = $2`,
+			`UPDATE contact_lists SET status = 'active', updated_at = $3 WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`,
 			email, list.ID, storedAt.Add(-time.Second))
 		require.NoError(t, err)
 		_, err = db.ExecContext(bg, `UPDATE message_history SET unsubscribed_at = NULL WHERE id = $1`, messageID)

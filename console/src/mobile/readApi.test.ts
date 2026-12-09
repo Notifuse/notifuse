@@ -13,6 +13,7 @@ import {
   countContacts,
   getBroadcastLinkStats,
   getContactByEmail,
+  getContactByID,
   getTransactionalNotification,
   isNotFound,
   listAutomations,
@@ -56,7 +57,9 @@ describe('readApi', () => {
       'countContacts',
       'getBroadcastLinkStats',
       'getContactByEmail',
+      'getContactByID',
       'getTransactionalNotification',
+      'isContactID',
       'isNotFound',
       'listAutomations',
       'listBroadcasts',
@@ -95,6 +98,7 @@ describe('readApi', () => {
 
   it.each([
     ['a contact', () => getContactByEmail({ workspace_id: 'ws1', email: 'a@x.com' }), '/api/contacts.getByEmail'],
+    ['a contact by its id', () => getContactByID({ workspace_id: 'ws1', id: 'c1' }), '/api/contacts.getByID'],
     ['the contacts total', () => countContacts({ workspace_id: 'ws1' }), '/api/contacts.count'],
     ['the messages', () => listMessages('ws1', { limit: 1 }), '/api/messages.list'],
     ['the broadcasts', () => listBroadcasts({ workspace_id: 'ws1' }), '/api/broadcasts.list'],

@@ -37,7 +37,7 @@ func TestQueryBuilder_BuildSQL_SimpleConditions(t *testing.T) {
 
 		sql, args, err := qb.BuildSQL(tree)
 		require.NoError(t, err)
-		assert.Equal(t, "SELECT email FROM contacts WHERE (country = $1)", sql)
+		assert.Equal(t, "SELECT id FROM contacts WHERE (country = $1)", sql)
 		assert.Equal(t, []interface{}{"US"}, args)
 	})
 
@@ -61,7 +61,7 @@ func TestQueryBuilder_BuildSQL_SimpleConditions(t *testing.T) {
 
 		sql, args, err := qb.BuildSQL(tree)
 		require.NoError(t, err)
-		assert.Equal(t, "SELECT email FROM contacts WHERE (custom_number_1 >= $1)", sql)
+		assert.Equal(t, "SELECT id FROM contacts WHERE (custom_number_1 >= $1)", sql)
 		assert.Equal(t, []interface{}{5.0}, args)
 	})
 
@@ -84,7 +84,7 @@ func TestQueryBuilder_BuildSQL_SimpleConditions(t *testing.T) {
 
 		sql, args, err := qb.BuildSQL(tree)
 		require.NoError(t, err)
-		assert.Equal(t, "SELECT email FROM contacts WHERE (phone IS NOT NULL)", sql)
+		assert.Equal(t, "SELECT id FROM contacts WHERE (phone IS NOT NULL)", sql)
 		assert.Empty(t, args)
 	})
 
@@ -108,7 +108,7 @@ func TestQueryBuilder_BuildSQL_SimpleConditions(t *testing.T) {
 
 		sql, args, err := qb.BuildSQL(tree)
 		require.NoError(t, err)
-		assert.Equal(t, "SELECT email FROM contacts WHERE (email ILIKE $1)", sql)
+		assert.Equal(t, "SELECT id FROM contacts WHERE (email ILIKE $1)", sql)
 		assert.Equal(t, []interface{}{"%@example.com%"}, args)
 	})
 
@@ -841,7 +841,7 @@ func TestQueryBuilder_ContactLists(t *testing.T) {
 		assert.Contains(t, sql, "EXISTS")
 		assert.Contains(t, sql, "FROM contact_lists cl")
 		assert.Contains(t, sql, "JOIN lists l ON cl.list_id = l.id")
-		assert.Contains(t, sql, "WHERE cl.email = contacts.email")
+		assert.Contains(t, sql, "WHERE cl.contact_id = contacts.id")
 		assert.Contains(t, sql, "cl.list_id = $1")
 		assert.Contains(t, sql, "l.deleted_at IS NULL")
 		assert.Equal(t, []interface{}{"list123"}, args)
@@ -1000,22 +1000,22 @@ func TestQueryBuilder_ContactListConditionIgnoresRemovedRows(t *testing.T) {
 		{
 			name:        "in with a status",
 			tree:        leaf("in", &active),
-			wantSegment: "SELECT email FROM contacts WHERE EXISTS (SELECT 1 FROM contact_lists cl JOIN lists l ON cl.list_id = l.id WHERE cl.email = contacts.email AND cl.list_id = $1 AND cl.status = $2 AND cl.deleted_at IS NULL AND l.deleted_at IS NULL)",
-			wantTrigger: "EXISTS (SELECT 1 FROM contact_lists cl JOIN lists l ON cl.list_id = l.id WHERE cl.email = NEW.email AND cl.list_id = $1 AND cl.status = $2 AND cl.deleted_at IS NULL AND l.deleted_at IS NULL)",
+			wantSegment: "SELECT id FROM contacts WHERE EXISTS (SELECT 1 FROM contact_lists cl JOIN lists l ON cl.list_id = l.id WHERE cl.contact_id = contacts.id AND cl.list_id = $1 AND cl.status = $2 AND cl.deleted_at IS NULL AND l.deleted_at IS NULL)",
+			wantTrigger: "EXISTS (SELECT 1 FROM contact_lists cl JOIN lists l ON cl.list_id = l.id WHERE cl.contact_id = NEW.contact_id AND cl.list_id = $1 AND cl.status = $2 AND cl.deleted_at IS NULL AND l.deleted_at IS NULL)",
 			wantArgs:    []interface{}{"listX", "active"},
 		},
 		{
 			name:        "in without a status",
 			tree:        leaf("in", nil),
-			wantSegment: "SELECT email FROM contacts WHERE EXISTS (SELECT 1 FROM contact_lists cl JOIN lists l ON cl.list_id = l.id WHERE cl.email = contacts.email AND cl.list_id = $1 AND cl.deleted_at IS NULL AND l.deleted_at IS NULL)",
-			wantTrigger: "EXISTS (SELECT 1 FROM contact_lists cl JOIN lists l ON cl.list_id = l.id WHERE cl.email = NEW.email AND cl.list_id = $1 AND cl.deleted_at IS NULL AND l.deleted_at IS NULL)",
+			wantSegment: "SELECT id FROM contacts WHERE EXISTS (SELECT 1 FROM contact_lists cl JOIN lists l ON cl.list_id = l.id WHERE cl.contact_id = contacts.id AND cl.list_id = $1 AND cl.deleted_at IS NULL AND l.deleted_at IS NULL)",
+			wantTrigger: "EXISTS (SELECT 1 FROM contact_lists cl JOIN lists l ON cl.list_id = l.id WHERE cl.contact_id = NEW.contact_id AND cl.list_id = $1 AND cl.deleted_at IS NULL AND l.deleted_at IS NULL)",
 			wantArgs:    []interface{}{"listX"},
 		},
 		{
 			name:        "not_in negates the whole membership test",
 			tree:        leaf("not_in", nil),
-			wantSegment: "SELECT email FROM contacts WHERE NOT EXISTS (SELECT 1 FROM contact_lists cl JOIN lists l ON cl.list_id = l.id WHERE cl.email = contacts.email AND cl.list_id = $1 AND cl.deleted_at IS NULL AND l.deleted_at IS NULL)",
-			wantTrigger: "NOT EXISTS (SELECT 1 FROM contact_lists cl JOIN lists l ON cl.list_id = l.id WHERE cl.email = NEW.email AND cl.list_id = $1 AND cl.deleted_at IS NULL AND l.deleted_at IS NULL)",
+			wantSegment: "SELECT id FROM contacts WHERE NOT EXISTS (SELECT 1 FROM contact_lists cl JOIN lists l ON cl.list_id = l.id WHERE cl.contact_id = contacts.id AND cl.list_id = $1 AND cl.deleted_at IS NULL AND l.deleted_at IS NULL)",
+			wantTrigger: "NOT EXISTS (SELECT 1 FROM contact_lists cl JOIN lists l ON cl.list_id = l.id WHERE cl.contact_id = NEW.contact_id AND cl.list_id = $1 AND cl.deleted_at IS NULL AND l.deleted_at IS NULL)",
 			wantArgs:    []interface{}{"listX"},
 		},
 	}
@@ -1027,7 +1027,7 @@ func TestQueryBuilder_ContactListConditionIgnoresRemovedRows(t *testing.T) {
 			assert.Equal(t, tc.wantSegment, sql)
 			assert.Equal(t, tc.wantArgs, args)
 
-			cond, condArgs, err := qb.BuildTriggerCondition(tc.tree, "NEW.email")
+			cond, condArgs, err := qb.BuildTriggerCondition(tc.tree, "NEW.contact_id")
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantTrigger, cond)
 			assert.Equal(t, tc.wantArgs, condArgs)
@@ -1056,7 +1056,7 @@ func TestQueryBuilder_ContactTimeline(t *testing.T) {
 
 		assert.Contains(t, sql, "SELECT COUNT(*)")
 		assert.Contains(t, sql, "FROM contact_timeline ct")
-		assert.Contains(t, sql, "WHERE ct.email = contacts.email")
+		assert.Contains(t, sql, "WHERE ct.contact_id = contacts.id")
 		assert.Contains(t, sql, "ct.kind = $1")
 		assert.Contains(t, sql, ">= $2")
 		assert.Equal(t, []interface{}{"email_opened", 5}, args)
@@ -1940,7 +1940,7 @@ func TestQueryBuilder_BuildTriggerCondition(t *testing.T) {
 	qb := NewQueryBuilder()
 
 	t.Run("nil tree returns empty", func(t *testing.T) {
-		sql, args, err := qb.BuildTriggerCondition(nil, "NEW.email")
+		sql, args, err := qb.BuildTriggerCondition(nil, "NEW.contact_id")
 		require.NoError(t, err)
 		assert.Equal(t, "", sql)
 		assert.Nil(t, args)
@@ -1964,13 +1964,13 @@ func TestQueryBuilder_BuildTriggerCondition(t *testing.T) {
 			},
 		}
 
-		sql, args, err := qb.BuildTriggerCondition(tree, "NEW.email")
+		sql, args, err := qb.BuildTriggerCondition(tree, "NEW.contact_id")
 		require.NoError(t, err)
 
-		// Should wrap in EXISTS with NEW.email reference
+		// Should wrap in EXISTS with NEW.contact_id reference
 		assert.Contains(t, sql, "EXISTS")
 		assert.Contains(t, sql, "SELECT 1 FROM contacts")
-		assert.Contains(t, sql, "email = NEW.email")
+		assert.Contains(t, sql, "id = NEW.contact_id")
 		assert.Contains(t, sql, "country = $1")
 		assert.Equal(t, []interface{}{"US"}, args)
 	})
@@ -1987,13 +1987,13 @@ func TestQueryBuilder_BuildTriggerCondition(t *testing.T) {
 			},
 		}
 
-		sql, args, err := qb.BuildTriggerCondition(tree, "NEW.email")
+		sql, args, err := qb.BuildTriggerCondition(tree, "NEW.contact_id")
 		require.NoError(t, err)
 
-		// Should use NEW.email instead of contacts.email
+		// Should use NEW.contact_id instead of contacts.id
 		assert.Contains(t, sql, "EXISTS")
 		assert.Contains(t, sql, "FROM contact_lists cl")
-		assert.Contains(t, sql, "cl.email = NEW.email")
+		assert.Contains(t, sql, "cl.contact_id = NEW.contact_id")
 		assert.Contains(t, sql, "cl.list_id = $1")
 		assert.Equal(t, []interface{}{"vip_list"}, args)
 	})
@@ -2010,11 +2010,11 @@ func TestQueryBuilder_BuildTriggerCondition(t *testing.T) {
 			},
 		}
 
-		sql, args, err := qb.BuildTriggerCondition(tree, "NEW.email")
+		sql, args, err := qb.BuildTriggerCondition(tree, "NEW.contact_id")
 		require.NoError(t, err)
 
 		assert.Contains(t, sql, "NOT EXISTS")
-		assert.Contains(t, sql, "cl.email = NEW.email")
+		assert.Contains(t, sql, "cl.contact_id = NEW.contact_id")
 		assert.Equal(t, []interface{}{"blocklist"}, args)
 	})
 
@@ -2031,12 +2031,12 @@ func TestQueryBuilder_BuildTriggerCondition(t *testing.T) {
 			},
 		}
 
-		sql, args, err := qb.BuildTriggerCondition(tree, "NEW.email")
+		sql, args, err := qb.BuildTriggerCondition(tree, "NEW.contact_id")
 		require.NoError(t, err)
 
-		// Should use NEW.email instead of contacts.email in subquery
+		// Should use NEW.contact_id instead of contacts.id in subquery
 		assert.Contains(t, sql, "SELECT COUNT(*)")
-		assert.Contains(t, sql, "ct.email = NEW.email")
+		assert.Contains(t, sql, "ct.contact_id = NEW.contact_id")
 		assert.Contains(t, sql, "ct.kind = $1")
 		assert.Contains(t, sql, ">= $2")
 		assert.Equal(t, []interface{}{"email.updated", 5}, args)
@@ -2078,12 +2078,12 @@ func TestQueryBuilder_BuildTriggerCondition(t *testing.T) {
 			},
 		}
 
-		sql, args, err := qb.BuildTriggerCondition(tree, "NEW.email")
+		sql, args, err := qb.BuildTriggerCondition(tree, "NEW.contact_id")
 		require.NoError(t, err)
 
-		// Should have both conditions with NEW.email
+		// Should have both conditions with NEW.contact_id
 		assert.Contains(t, sql, "country = $1")
-		assert.Contains(t, sql, "cl.email = NEW.email")
+		assert.Contains(t, sql, "cl.contact_id = NEW.contact_id")
 		assert.Contains(t, sql, "cl.list_id = $2")
 		assert.Contains(t, sql, " AND ")
 		assert.Equal(t, []interface{}{"US", "premium"}, args)
@@ -2131,7 +2131,7 @@ func TestQueryBuilder_BuildTriggerCondition(t *testing.T) {
 			},
 		}
 
-		sql, args, err := qb.BuildTriggerCondition(tree, "NEW.email")
+		sql, args, err := qb.BuildTriggerCondition(tree, "NEW.contact_id")
 		require.NoError(t, err)
 
 		assert.Contains(t, sql, "country = $1")
@@ -2159,14 +2159,14 @@ func TestQueryBuilder_BuildTriggerCondition(t *testing.T) {
 		}
 
 		// Test with different email reference
-		sql, _, err := qb.BuildTriggerCondition(tree, "OLD.email")
+		sql, _, err := qb.BuildTriggerCondition(tree, "OLD.contact_id")
 		require.NoError(t, err)
-		assert.Contains(t, sql, "email = OLD.email")
+		assert.Contains(t, sql, "id = OLD.contact_id")
 
 		// Test with table.column reference
-		sql2, _, err := qb.BuildTriggerCondition(tree, "ct.email")
+		sql2, _, err := qb.BuildTriggerCondition(tree, "ct.contact_id")
 		require.NoError(t, err)
-		assert.Contains(t, sql2, "email = ct.email")
+		assert.Contains(t, sql2, "id = ct.contact_id")
 	})
 
 	t.Run("invalid tree structure returns error", func(t *testing.T) {
@@ -2175,7 +2175,7 @@ func TestQueryBuilder_BuildTriggerCondition(t *testing.T) {
 			// Missing Leaf field
 		}
 
-		_, _, err := qb.BuildTriggerCondition(tree, "NEW.email")
+		_, _, err := qb.BuildTriggerCondition(tree, "NEW.contact_id")
 		require.Error(t, err)
 	})
 
@@ -2203,7 +2203,7 @@ func TestQueryBuilder_BuildTriggerCondition(t *testing.T) {
 			},
 		}
 
-		sql, args, err := qb.BuildTriggerCondition(tree, "NEW.email")
+		sql, args, err := qb.BuildTriggerCondition(tree, "NEW.contact_id")
 		require.NoError(t, err)
 
 		assert.Contains(t, sql, "country = $1")
@@ -2227,10 +2227,10 @@ func TestQueryBuilder_BuildTriggerCondition(t *testing.T) {
 			},
 		}
 
-		sql, args, err := qb.BuildTriggerCondition(tree, "NEW.email")
+		sql, args, err := qb.BuildTriggerCondition(tree, "NEW.contact_id")
 		require.NoError(t, err)
 
-		assert.Contains(t, sql, "ct.email = NEW.email")
+		assert.Contains(t, sql, "ct.contact_id = NEW.contact_id")
 		assert.Contains(t, sql, "ct.entity_id IN (SELECT id FROM message_history WHERE template_id = $2)")
 		assert.Equal(t, []interface{}{"email.opened", "welcome-email", 1}, args)
 	})
@@ -2252,11 +2252,11 @@ func TestQueryBuilder_BuildTriggerCondition(t *testing.T) {
 			},
 		}
 
-		sql, args, err := qb.BuildTriggerCondition(tree, "NEW.email")
+		sql, args, err := qb.BuildTriggerCondition(tree, "NEW.contact_id")
 		require.NoError(t, err)
 
-		// The automation filter/branch path (WithEmailRef) applies the same scoping.
-		assert.Contains(t, sql, "ct.email = NEW.email")
+		// The automation filter/branch path (WithContactRef) applies the same scoping.
+		assert.Contains(t, sql, "ct.contact_id = NEW.contact_id")
 		assert.Contains(t, sql, "broadcast_id = $2 AND EXISTS (SELECT 1 FROM jsonb_object_keys(CASE WHEN jsonb_typeof(clicked_links)")
 		assert.Equal(t, []interface{}{"email.clicked", "summer-sale", "/pricing", 1}, args)
 	})
@@ -2384,10 +2384,10 @@ func TestQueryBuilder_CustomEventsGoal_Negate(t *testing.T) {
 		goal := base()
 		goal.Negate = true
 
-		sql, _, err := qb.BuildTriggerCondition(goalTree(goal), "NEW.email")
+		sql, _, err := qb.BuildTriggerCondition(goalTree(goal), "NEW.contact_id")
 		require.NoError(t, err)
 
-		assert.Contains(t, sql, "NOT EXISTS (SELECT 1 FROM custom_events ce WHERE ce.email = NEW.email")
+		assert.Contains(t, sql, "NOT EXISTS (SELECT 1 FROM custom_events ce WHERE ce.contact_id = NEW.contact_id")
 	})
 }
 
@@ -2727,7 +2727,7 @@ func TestQueryBuilder_JSONScalarCannotSatisfyKeyOrNumericFilters(t *testing.T) {
 				Source:  "contacts",
 				Contact: &domain.ContactCondition{Filters: []*domain.DimensionFilter{filter}},
 			},
-		}, "NEW.email")
+		}, "NEW.contact_id")
 		require.NoError(t, err)
 		assert.Contains(t, trigger, "(jsonb_typeof(custom_json_1) = 'object' AND custom_json_1 ? $1)")
 	})
@@ -2851,7 +2851,7 @@ func seedJSONContacts(t *testing.T, db *sql.DB, rows map[string]string) {
 
 	_, err := db.Exec(`DROP TABLE IF EXISTS contacts`)
 	require.NoError(t, err)
-	_, err = db.Exec(`CREATE TEMP TABLE contacts (email text PRIMARY KEY, custom_json_1 jsonb)`)
+	_, err = db.Exec(`CREATE TEMP TABLE contacts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text UNIQUE, custom_json_1 jsonb)`)
 	require.NoError(t, err)
 	t.Cleanup(func() { _, _ = db.Exec(`DROP TABLE IF EXISTS contacts`) })
 
@@ -2868,7 +2868,8 @@ func seedJSONContacts(t *testing.T, db *sql.DB, rows map[string]string) {
 func matchedEmails(t *testing.T, db *sql.DB, query string, args []interface{}) []string {
 	t.Helper()
 
-	rows, err := db.Query(query, args...)
+	// The generated SQL selects contact ids: read the addresses of the contacts it matched
+	rows, err := db.Query("SELECT email FROM contacts WHERE id IN ("+query+")", args...)
 	require.NoError(t, err, "query: %s", query)
 	defer rows.Close()
 
@@ -3014,11 +3015,11 @@ func TestQueryBuilder_JSONScalarSemanticsOnPostgres(t *testing.T) {
 					NumberValues: []float64{10},
 				}}},
 			},
-		}, "c.email")
+		}, "c.id")
 		require.NoError(t, err)
 
 		assert.Empty(t, matchedEmails(t,
-			db, "SELECT c.email FROM contacts c WHERE "+condition, args))
+			db, "SELECT c.id FROM contacts c WHERE "+condition, args))
 	})
 
 	// Guarding the whole-column form must not cost the addressed forms, which are what the console
@@ -3151,7 +3152,7 @@ func TestQueryBuilder_JSONValueTextOnPostgres(t *testing.T) {
 		filter.FieldName = "custom_json_1"
 		cond, args, _, err := qb.buildJSONCondition("custom_json_1", filter, 1, mode)
 		require.NoError(t, err)
-		return matchedEmails(t, db, "SELECT email FROM contacts WHERE "+cond, args)
+		return matchedEmails(t, db, "SELECT id FROM contacts WHERE "+cond, args)
 	}
 	both := []castMode{castDirectly, castDefensively}
 
@@ -3221,7 +3222,7 @@ func TestQueryBuilder_JSONValueTextOnPostgres(t *testing.T) {
 			FieldName: "custom_json_1", FieldType: "number", Operator: "gte", JSONPath: []string{"v"}, NumberValues: []float64{40},
 		}, 1, castDirectly)
 		require.NoError(t, err)
-		_, err = db.Query("SELECT email FROM contacts WHERE "+cond, args...)
+		_, err = db.Query("SELECT id FROM contacts WHERE "+cond, args...)
 		require.Error(t, err)
 	})
 }
@@ -3244,11 +3245,11 @@ func TestQueryBuilder_BuildDefensiveSQL(t *testing.T) {
 	t.Run("a date", func(t *testing.T) {
 		direct, _, err := qb.BuildSQL(dateAfter)
 		require.NoError(t, err)
-		assert.Equal(t, `SELECT email FROM contacts WHERE (((custom_json_1['renewed_at'] #>> '{}'))::timestamptz > $1)`, direct)
+		assert.Equal(t, `SELECT id FROM contacts WHERE (((custom_json_1['renewed_at'] #>> '{}'))::timestamptz > $1)`, direct)
 
 		defensive, args, err := qb.BuildDefensiveSQL(dateAfter)
 		require.NoError(t, err)
-		assert.Equal(t, `SELECT email FROM contacts WHERE (`+castTimestamp(`(custom_json_1['renewed_at'] #>> '{}')`, castDefensively)+` > $1)`, defensive)
+		assert.Equal(t, `SELECT id FROM contacts WHERE (`+castTimestamp(`(custom_json_1['renewed_at'] #>> '{}')`, castDefensively)+` > $1)`, defensive)
 		assert.Contains(t, defensive, "pg_input_is_valid((custom_json_1['renewed_at'] #>> '{}'), 'timestamptz')")
 		require.Len(t, args, 1)
 	})
@@ -3256,18 +3257,18 @@ func TestQueryBuilder_BuildDefensiveSQL(t *testing.T) {
 	t.Run("a number", func(t *testing.T) {
 		direct, _, err := qb.BuildSQL(numberGT)
 		require.NoError(t, err)
-		assert.Equal(t, `SELECT email FROM contacts WHERE (((custom_json_2['score'] #>> '{}'))::numeric > $1)`, direct)
+		assert.Equal(t, `SELECT id FROM contacts WHERE (((custom_json_2['score'] #>> '{}'))::numeric > $1)`, direct)
 
 		defensive, _, err := qb.BuildDefensiveSQL(numberGT)
 		require.NoError(t, err)
-		assert.Equal(t, `SELECT email FROM contacts WHERE (`+castNumeric(`(custom_json_2['score'] #>> '{}')`, castDefensively)+` > $1)`, defensive)
+		assert.Equal(t, `SELECT id FROM contacts WHERE (`+castNumeric(`(custom_json_2['score'] #>> '{}')`, castDefensively)+` > $1)`, defensive)
 	})
 
 	t.Run("not in the last days stays NULL-inclusive", func(t *testing.T) {
 		defensive, _, err := qb.BuildDefensiveSQL(notInLast)
 		require.NoError(t, err)
 		cast := castTimestamp(`(custom_json_1['renewed_at'] #>> '{}')`, castDefensively)
-		assert.Equal(t, `SELECT email FROM contacts WHERE ((`+cast+` IS NULL OR `+cast+` <= NOW() - INTERVAL '30 days'))`, defensive)
+		assert.Equal(t, `SELECT id FROM contacts WHERE ((`+cast+` IS NULL OR `+cast+` <= NOW() - INTERVAL '30 days'))`, defensive)
 	})
 
 	t.Run("nested in branches", func(t *testing.T) {

@@ -48,21 +48,12 @@ func (r *inboundWebhookEventRepository) StoreEvents(ctx context.Context, workspa
 		return fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 
-	// Use multi-value INSERT for maximum batch efficiency
-	baseSQL := `
-		INSERT INTO inbound_webhook_events (
-			id, type, source, integration_id, recipient_email, 
-			message_id, timestamp, raw_payload,
-			bounce_type, bounce_category, bounce_diagnostic, complaint_feedback_type,
-			created_at
-		) VALUES `
-
 	// Generate placeholders for all events
 	placeholders := make([]string, len(events))
 	now := time.Now().UTC()
 
 	// Batch size limit to avoid hitting Postgres parameter limits (max 65535 parameters)
-	const batchSize = 1000 // Each event uses 13 parameters, so ~5000 events would hit the limit
+	const batchSize = 1000
 
 	// Process in batches
 	for i := 0; i < len(events); i += batchSize {
@@ -72,37 +63,18 @@ func (r *inboundWebhookEventRepository) StoreEvents(ctx context.Context, workspa
 		}
 
 		currentBatch := events[i:end]
-		args := make([]interface{}, 0, len(currentBatch)*13)
+		args := make([]interface{}, 0, len(currentBatch)*inboundEventParams)
 
 		// Generate placeholders and collect args for this batch
 		for j, event := range currentBatch {
-			paramOffset := j * 13
-			placeholders[j] = fmt.Sprintf("($%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d)",
-				paramOffset+1, paramOffset+2, paramOffset+3, paramOffset+4, paramOffset+5,
-				paramOffset+6, paramOffset+7, paramOffset+8, paramOffset+9, paramOffset+10,
-				paramOffset+11, paramOffset+12, paramOffset+13)
-
-			args = append(args,
-				event.ID,
-				event.Type,
-				event.Source,
-				event.IntegrationID,
-				event.RecipientEmail,
-				event.MessageID,
-				event.Timestamp,
-				event.RawPayload,
-				event.BounceType,
-				event.BounceCategory,
-				event.BounceDiagnostic,
-				event.ComplaintFeedbackType,
-				now,
-			)
+			placeholders[j] = inboundEventPlaceholders(j * inboundEventParams)
+			args = append(args, inboundEventArgs(event, now)...)
 		}
 
 		// Build and execute the SQL for this batch
 		// Target-less ON CONFLICT so any unique violation is a no-op: the PK (id)
 		// AND the reply dedup index (integration_id, message_id) for replayed replies.
-		batchSQL := baseSQL + strings.Join(placeholders[:len(currentBatch)], ",") + " ON CONFLICT DO NOTHING"
+		batchSQL := storeInboundEventsSQL(strings.Join(placeholders[:len(currentBatch)], ",")) + " ON CONFLICT DO NOTHING"
 		_, err = workspaceDB.ExecContext(ctx, batchSQL, args...)
 
 		if err != nil {
@@ -114,6 +86,87 @@ func (r *inboundWebhookEventRepository) StoreEvents(ctx context.Context, workspa
 	}
 
 	return nil
+}
+
+// inboundEventParams is the number of parameters one event takes in storeInboundEventsSQL.
+const inboundEventParams = 14
+
+// inboundEventPlaceholders returns the VALUES row of one event, its parameters numbered
+// after offset. Each one is cast: a VALUES list read through a CTE has no column to take
+// its types from.
+func inboundEventPlaceholders(offset int) string {
+	return fmt.Sprintf("($%d::uuid,$%d::varchar,$%d::varchar,$%d::varchar,$%d::varchar,$%d::varchar,"+
+		"$%d::timestamptz,$%d::text,$%d::varchar,$%d::varchar,$%d::text,$%d::varchar,$%d::timestamptz,$%d::uuid)",
+		offset+1, offset+2, offset+3, offset+4, offset+5, offset+6, offset+7,
+		offset+8, offset+9, offset+10, offset+11, offset+12, offset+13, offset+14)
+}
+
+// inboundEventArgs returns the parameters of one event, in the order of
+// inboundEventPlaceholders. The last one is the contact the caller named, if any.
+func inboundEventArgs(event *domain.InboundWebhookEvent, createdAt time.Time) []interface{} {
+	return []interface{}{
+		event.ID,
+		event.Type,
+		event.Source,
+		event.IntegrationID,
+		event.RecipientEmail,
+		event.MessageID,
+		event.Timestamp,
+		event.RawPayload,
+		event.BounceType,
+		event.BounceCategory,
+		event.BounceDiagnostic,
+		event.ComplaintFeedbackType,
+		createdAt,
+		event.ContactID,
+	}
+}
+
+// storeInboundEventsSQL returns the insert of the events given as VALUES rows, each noted
+// with its contact: the one the caller named, or none when that contact no longer exists;
+// for an event that names none, the contact that holds the event's address when the
+// statement runs, or none. The timeline trigger writes an entry for an event that has a
+// contact.
+//
+// The contact rows are locked FOR KEY SHARE, in id order: a deletion of the contact racing
+// this insert either waits for it and then erases the event with the rest, or commits
+// first and the event is stored with no contact. A change of the contact's address behaves
+// the same way: the event of an address nobody holds any more names nobody.
+func storeInboundEventsSQL(values string) string {
+	return `
+		WITH incoming (
+			id, type, source, integration_id, recipient_email,
+			message_id, event_timestamp, raw_payload,
+			bounce_type, bounce_category, bounce_diagnostic, complaint_feedback_type,
+			created_at, named_contact
+		) AS (
+			VALUES ` + values + `
+		), named AS MATERIALIZED (
+			SELECT c.id FROM contacts c
+			WHERE c.id IN (SELECT i.named_contact FROM incoming i WHERE i.named_contact IS NOT NULL)
+			ORDER BY c.id
+			FOR KEY SHARE
+		), holders AS MATERIALIZED (
+			SELECT c.id, c.email FROM contacts c
+			WHERE c.email IN (SELECT i.recipient_email FROM incoming i WHERE i.named_contact IS NULL)
+			ORDER BY c.id
+			FOR KEY SHARE
+		)
+		INSERT INTO inbound_webhook_events (
+			id, type, source, integration_id, recipient_email,
+			message_id, timestamp, raw_payload,
+			bounce_type, bounce_category, bounce_diagnostic, complaint_feedback_type,
+			created_at, contact_id
+		)
+		SELECT i.id, i.type, i.source, i.integration_id, i.recipient_email,
+			i.message_id, i.event_timestamp, i.raw_payload,
+			i.bounce_type, i.bounce_category, i.bounce_diagnostic, i.complaint_feedback_type,
+			i.created_at,
+			CASE WHEN i.named_contact IS NULL
+				THEN (SELECT h.id FROM holders h WHERE h.email = i.recipient_email)
+				ELSE (SELECT n.id FROM named n WHERE n.id = i.named_contact)
+			END
+		FROM incoming i`
 }
 
 // StoreEvent stores a single inbound webhook event in the database
@@ -132,18 +185,12 @@ func (r *inboundWebhookEventRepository) StoreReplyEvent(ctx context.Context, wor
 		return false, fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 
-	const query = `
-		INSERT INTO inbound_webhook_events (
-			id, type, source, integration_id, recipient_email, message_id, timestamp, raw_payload, created_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+	query := storeInboundEventsSQL(inboundEventPlaceholders(0)) + `
 		ON CONFLICT DO NOTHING
 		RETURNING id`
 
 	var id string
-	err = workspaceDB.QueryRowContext(ctx, query,
-		event.ID, event.Type, event.Source, event.IntegrationID, event.RecipientEmail,
-		event.MessageID, event.Timestamp, event.RawPayload, time.Now().UTC(),
-	).Scan(&id)
+	err = workspaceDB.QueryRowContext(ctx, query, inboundEventArgs(event, time.Now().UTC())...).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil // deduplicated — an event with this Message-ID already exists
 	}
@@ -176,7 +223,7 @@ func (r *inboundWebhookEventRepository) ListEvents(ctx context.Context, workspac
 		"id", "type", "source", "integration_id", "recipient_email",
 		"message_id", "timestamp", "raw_payload",
 		"bounce_type", "bounce_category", "bounce_diagnostic", "complaint_feedback_type",
-		"created_at",
+		"created_at", "contact_id",
 	).From("inbound_webhook_events")
 
 	// Apply filters using squirrel
@@ -190,6 +237,10 @@ func (r *inboundWebhookEventRepository) ListEvents(ctx context.Context, workspac
 
 	if params.RecipientEmail != "" {
 		queryBuilder = queryBuilder.Where(sq.Eq{"recipient_email": params.RecipientEmail})
+	}
+
+	if params.ContactID != "" {
+		queryBuilder = queryBuilder.Where(sq.Expr("contact_id = ?::uuid", params.ContactID))
 	}
 
 	if params.MessageID != "" {
@@ -281,7 +332,7 @@ func (r *inboundWebhookEventRepository) ListEvents(ctx context.Context, workspac
 	events := []*domain.InboundWebhookEvent{}
 	for rows.Next() {
 		event := &domain.InboundWebhookEvent{}
-		var messageID, bounceType, bounceCategory, bounceDiagnostic, complaintFeedbackType sql.NullString
+		var messageID, bounceType, bounceCategory, bounceDiagnostic, complaintFeedbackType, contactID sql.NullString
 
 		err := rows.Scan(
 			&event.ID,
@@ -297,6 +348,7 @@ func (r *inboundWebhookEventRepository) ListEvents(ctx context.Context, workspac
 			&bounceDiagnostic,
 			&complaintFeedbackType,
 			&event.CreatedAt,
+			&contactID,
 		)
 
 		if err != nil {
@@ -308,6 +360,10 @@ func (r *inboundWebhookEventRepository) ListEvents(ctx context.Context, workspac
 
 		if messageID.Valid {
 			event.MessageID = &messageID.String
+		}
+
+		if contactID.Valid {
+			event.ContactID = &contactID.String
 		}
 
 		if bounceType.Valid {
@@ -519,8 +575,8 @@ func (r *inboundWebhookEventRepository) CountConsecutiveSoftBounces(ctx context.
 	return result, nil
 }
 
-// DeleteForEmail redacts the email address in all inbound webhook events for a specific email
-func (r *inboundWebhookEventRepository) DeleteForEmail(ctx context.Context, workspaceID, email string) error {
+// DeleteForContact redacts the inbound webhook events an erasure reaches (domain.ErasureScope).
+func (r *inboundWebhookEventRepository) DeleteForContact(ctx context.Context, workspaceID string, scope domain.ErasureScope) error {
 	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
 		return fmt.Errorf("failed to get workspace connection: %w", err)
@@ -539,10 +595,15 @@ func (r *inboundWebhookEventRepository) DeleteForEmail(ctx context.Context, work
 	//
 	// bounce_diagnostic goes too: the receiving server's text often quotes the
 	// recipient ("550 5.1.1 <a@b.c>: user unknown").
-	redactedEmail := redactedContactEmail
-	query := `UPDATE inbound_webhook_events SET recipient_email = $1, raw_payload = '{}', bounce_diagnostic = NULL WHERE recipient_email = $2`
+	//
+	// The contact id goes with the address: it names nobody any more.
+	args := &statementArgs{}
+	redacted := args.add(redactedContactEmail)
+	query := `UPDATE inbound_webhook_events e
+		SET recipient_email = ` + redacted + `, contact_id = NULL, raw_payload = '{}', bounce_diagnostic = NULL
+		WHERE ` + erasureScopeCondition(scope, "e", "recipient_email", args)
 
-	result, err := workspaceDB.ExecContext(ctx, query, redactedEmail, email)
+	result, err := workspaceDB.ExecContext(ctx, query, args.values...)
 	if err != nil {
 		return fmt.Errorf("failed to redact email in inbound webhook events: %w", err)
 	}

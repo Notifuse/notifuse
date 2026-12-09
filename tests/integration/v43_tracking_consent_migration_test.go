@@ -55,24 +55,15 @@ func TestV43TrackingConsentMigration(t *testing.T) {
 	suite := testutil.NewIntegrationTestSuite(t, appFactory)
 	defer func() { suite.Cleanup() }()
 
-	factory := suite.DataFactory
 	bg := context.Background()
 
-	workspace, err := factory.CreateWorkspace()
-	require.NoError(t, err)
-	db, err := factory.GetWorkspaceDB(workspace.ID)
-	require.NoError(t, err)
+	workspace, db := newV45Workspace(t, suite)
+	var err error
 
 	tag := uuid.New().String()[:8]
 	email := fmt.Sprintf("v43-%s@example.com", tag)
-	_, err = factory.CreateContact(workspace.ID, testutil.WithContactEmail(email))
-	require.NoError(t, err)
-	template, err := factory.CreateTemplate(workspace.ID)
-	require.NoError(t, err)
-	message, err := factory.CreateMessageHistory(workspace.ID,
-		testutil.WithMessageHistoryContactEmail(email),
-		testutil.WithMessageTemplate(template.ID))
-	require.NoError(t, err)
+	insertV45Contact(t, db, email)
+	messageID := insertV45Message(t, db, email)
 
 	// --- pre-43 state ----------------------------------------------------------------
 	for _, statement := range []string{
@@ -147,14 +138,14 @@ func TestV43TrackingConsentMigration(t *testing.T) {
 	t.Run("a message sent before 43 reads as tracked", func(t *testing.T) {
 		var opens, clicks sql.NullBool
 		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT opens_tracked, clicks_tracked FROM message_history WHERE id = $1`, message.ID).Scan(&opens, &clicks))
+			`SELECT opens_tracked, clicks_tracked FROM message_history WHERE id = $1`, messageID).Scan(&opens, &clicks))
 		assert.False(t, opens.Valid)
 		assert.False(t, clicks.Valid)
 
 		var tracked int
 		require.NoError(t, db.QueryRowContext(bg,
 			`SELECT COUNT(*) FROM message_history WHERE id = $1 AND opens_tracked IS NOT FALSE AND clicks_tracked IS NOT FALSE`,
-			message.ID).Scan(&tracked))
+			messageID).Scan(&tracked))
 		assert.Equal(t, 1, tracked)
 	})
 
@@ -171,7 +162,16 @@ func TestV43TrackingConsentMigration(t *testing.T) {
 		assert.Equal(t, 1, n)
 	})
 
-	t.Run("the contact reads back through the repository", func(t *testing.T) {
+	t.Run("the contact holds the consent written", func(t *testing.T) {
+		var opens, clicks sql.NullString
+		require.NoError(t, db.QueryRowContext(bg,
+			`SELECT tracking_opens_consent, tracking_clicks_consent FROM contacts WHERE email = $1`, email).Scan(&opens, &clicks))
+		assert.Equal(t, sql.NullString{String: domain.TrackingConsentDenied, Valid: true}, clicks)
+		assert.False(t, opens.Valid)
+	})
+
+	t.Run("after the upgrade to 46 the contact reads back through the repository", func(t *testing.T) {
+		require.NoError(t, runV46Workspace(t, db, workspace))
 		contact, err := suite.ServerManager.GetApp().GetContactRepository().GetContactByEmail(bg, workspace.ID, email)
 		require.NoError(t, err)
 		require.NotNil(t, contact.TrackingClicksConsent)

@@ -33,8 +33,8 @@ type BroadcastOrchestratorInterface interface {
 	GetTotalRecipientCount(ctx context.Context, workspaceID, broadcastID string) (int, error)
 
 	// FetchBatch retrieves a batch of recipients for a broadcast using cursor-based pagination
-	// afterEmail is the last email from the previous batch (empty for first batch)
-	FetchBatch(ctx context.Context, workspaceID, broadcastID, afterEmail string, limit int) ([]*domain.ContactWithList, error)
+	// afterID is the id of the last contact of the previous batch (empty for first batch)
+	FetchBatch(ctx context.Context, workspaceID, broadcastID, afterID string, limit int) ([]*domain.ContactWithList, error)
 
 	// SaveProgressState saves the current task progress to the repository
 	SaveProgressState(ctx context.Context, workspaceID, taskID string, broadcastState *domain.SendBroadcastState, sentCount, failedCount, processedCount int, lastSaveTime time.Time, startTime time.Time) (time.Time, error)
@@ -453,8 +453,8 @@ func (o *BroadcastOrchestrator) countRecipients(ctx context.Context, workspaceID
 }
 
 // FetchBatch retrieves a batch of recipients for a broadcast using cursor-based pagination
-// afterEmail is the last email from the previous batch (empty for first batch)
-func (o *BroadcastOrchestrator) FetchBatch(ctx context.Context, workspaceID, broadcastID, afterEmail string, limit int) ([]*domain.ContactWithList, error) {
+// afterID is the id of the last contact of the previous batch (empty for first batch)
+func (o *BroadcastOrchestrator) FetchBatch(ctx context.Context, workspaceID, broadcastID, afterID string, limit int) ([]*domain.ContactWithList, error) {
 	startTime := time.Now()
 	defer func() {
 		// codecov:ignore:start
@@ -462,7 +462,7 @@ func (o *BroadcastOrchestrator) FetchBatch(ctx context.Context, workspaceID, bro
 			"duration_ms":  time.Since(startTime).Milliseconds(),
 			"broadcast_id": broadcastID,
 			"workspace_id": workspaceID,
-			"after_email":  afterEmail,
+			"after_id":     afterID,
 			"limit":        limit,
 		}).Debug("Recipient batch fetch completed")
 		// codecov:ignore:end
@@ -495,14 +495,14 @@ func (o *BroadcastOrchestrator) FetchBatch(ctx context.Context, workspaceID, bro
 	}
 
 	// Fetch contacts based on broadcast audience using cursor-based pagination
-	contactsWithList, err := o.contactRepo.GetContactsForBroadcast(ctx, workspaceID, broadcast.Audience, limit, afterEmail)
+	contactsWithList, err := o.contactRepo.GetContactsForBroadcast(ctx, workspaceID, broadcast.Audience, limit, afterID)
 	if err != nil {
 		// codecov:ignore:start
 		o.logger.WithFields(map[string]interface{}{
 			"broadcast_id": broadcastID,
 			"workspace_id": workspaceID,
 			"audience":     broadcast.Audience,
-			"after_email":  afterEmail,
+			"after_id":     afterID,
 			"limit":        limit,
 			"error":        err.Error(),
 		}).Error("Failed to fetch recipients for broadcast")
@@ -514,7 +514,7 @@ func (o *BroadcastOrchestrator) FetchBatch(ctx context.Context, workspaceID, bro
 	o.logger.WithFields(map[string]interface{}{
 		"broadcast_id":     broadcastID,
 		"workspace_id":     workspaceID,
-		"after_email":      afterEmail,
+		"after_id":         afterID,
 		"limit":            limit,
 		"contacts_fetched": len(contactsWithList),
 		"with_list_info":   true,
@@ -1275,8 +1275,32 @@ func (o *BroadcastOrchestrator) Process(ctx context.Context, task *domain.Task, 
 
 	// All phases use the same RecipientOffset for continuity (progress tracking)
 	currentOffset = int(broadcastState.RecipientOffset)
-	// Cursor for keyset pagination - tracks the last processed email
-	cursor := broadcastState.LastProcessedEmail
+	// Cursor for keyset pagination: the id of the last contact processed. A cursor saved
+	// before contacts had an id is the address of a recipient, which says nothing about
+	// where the send stands among the ids: the run stops rather than start again from the
+	// first contact and send the broadcast twice.
+	//
+	// A cursor that is not an id at all is refused the same way: the recipient query
+	// would refuse it on every run.
+	if broadcastState.LastProcessedEmail != "" && broadcastState.LastProcessedID == "" {
+		o.logger.WithFields(map[string]interface{}{
+			"task_id":      task.ID,
+			"broadcast_id": broadcastState.BroadcastID,
+		}).Error("The send task holds a cursor saved before 46.0 and cannot be resumed")
+		err = NewBroadcastError(ErrCodeTaskStateInvalid,
+			"the send was started before the upgrade to 46.0 and cannot be resumed: its progress is an email address, not a contact id", false, nil)
+		return false, err
+	}
+	cursor := broadcastState.LastProcessedID
+	if cursor != "" && !domain.IsContactID(cursor) {
+		o.logger.WithFields(map[string]interface{}{
+			"task_id":      task.ID,
+			"broadcast_id": broadcastState.BroadcastID,
+		}).Error("The send task holds a cursor that is not a contact id and cannot be resumed")
+		err = NewBroadcastError(ErrCodeTaskStateInvalid,
+			"the send cannot be resumed: its progress is not a contact id", false, nil)
+		return false, err
+	}
 
 	// Set recipient limit based on current phase (after potential transition)
 	switch broadcastState.Phase {
@@ -1499,14 +1523,14 @@ func (o *BroadcastOrchestrator) Process(ctx context.Context, task *domain.Task, 
 		broadcastState.RecipientOffset += int64(sent + failed)
 		currentOffset = int(broadcastState.RecipientOffset)
 
-		// Update cursor for next batch - use the email of the last PROCESSED contact
+		// Update cursor for next batch - use the id of the last PROCESSED contact
 		// This is critical: we must use sent+failed (what was actually processed), not len(recipients) (what was fetched)
 		// If SendBatch times out mid-batch, only part of the fetched batch may be processed
 		if len(recipients) > 0 {
 			processedInBatch := sent + failed
 			if processedInBatch > 0 && processedInBatch <= len(recipients) {
-				cursor = recipients[processedInBatch-1].Contact.Email
-				broadcastState.LastProcessedEmail = cursor
+				cursor = recipients[processedInBatch-1].Contact.ID
+				broadcastState.LastProcessedID = cursor
 			}
 			// If nothing was processed, don't update cursor (will retry same batch on next run)
 		}

@@ -191,7 +191,7 @@ func (b *WebAnalyticsBuffer) Add(workspaceID string, tabID int64, session *domai
 	entry.session = session
 	entry.pages = pages
 	entry.goals = goals
-	if session.ContactEmail != nil && *session.ContactEmail != "" {
+	if session.ContactID != nil && *session.ContactID != "" {
 		entry.everIdentified = true
 	}
 	entry.dirty = true

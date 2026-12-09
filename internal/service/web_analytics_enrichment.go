@@ -139,8 +139,11 @@ type webAttribution struct {
 	Device, Browser, BrowserType, OS, UserAgent, ConnType    string
 	Language, Timezone                                       string
 
-	Geo          domain.WebGeoResult
+	Geo domain.WebGeoResult
+	// The contact the rows belong to and the address it holds, both nil for an
+	// anonymous beat.
 	ContactEmail *string
+	ContactID    *string
 }
 
 // dropSelfReferral blanks a referrer that points back at the very host the
@@ -257,8 +260,10 @@ func webCustomSlot(key string) (string, int, bool) {
 }
 
 // BuildWebRows turns one validated beat into its final rows. geo is the raw
-// lookup result (zero value when disabled/unavailable).
-func BuildWebRows(payload *domain.WebTrackPayload, settings *domain.WebAnalyticsSettings, geo geoip.Result, receivedAt time.Time, contactEmail *string) (*domain.WebSession, []*domain.WebPage, []*domain.WebGoal, error) {
+// lookup result (zero value when disabled/unavailable). contact is the contact
+// the beat was resolved to, with its id and the address it holds now, or nil for
+// an anonymous beat.
+func BuildWebRows(payload *domain.WebTrackPayload, settings *domain.WebAnalyticsSettings, geo geoip.Result, receivedAt time.Time, contact *domain.WebIdentity) (*domain.WebSession, []*domain.WebPage, []*domain.WebGoal, error) {
 	sessionDate, sessionStart, err := domain.SessionDateFromUUIDv7(payload.SessionID, receivedAt)
 	if err != nil {
 		return nil, nil, nil, err
@@ -280,8 +285,13 @@ func BuildWebRows(payload *domain.WebTrackPayload, settings *domain.WebAnalytics
 		ViewportWidth: attrs.ViewportWidth, ViewportHeight: attrs.ViewportHeight,
 		UserAgent: attrs.UserAgent, ConnType: attrs.ConnectionType,
 		Language: attrs.Language, Timezone: attrs.Timezone,
-		Geo:          applyWebGeo(geo, settings),
-		ContactEmail: contactEmail,
+		Geo: applyWebGeo(geo, settings),
+	}
+	// A contact, or nothing: an address with no contact id names nobody a row
+	// could be attributed to.
+	if contact != nil && contact.ContactID != "" && contact.Email != "" {
+		attribution.ContactEmail = &contact.Email
+		attribution.ContactID = &contact.ContactID
 	}
 	attribution.ReferrerDomain, attribution.ReferrerPath = webURLParts(attrs.Referrer)
 	attribution.LandingDomain, attribution.LandingPath = webURLParts(attrs.LandingPage)
@@ -357,6 +367,7 @@ func BuildWebRows(payload *domain.WebTrackPayload, settings *domain.WebAnalytics
 		Latitude: attribution.Geo.Latitude, Longitude: attribution.Geo.Longitude,
 		SDKVersion:   payload.SDKVersion,
 		ContactEmail: attribution.ContactEmail,
+		ContactID:    attribution.ContactID,
 	}
 
 	// Page rows + session aggregates.
@@ -396,6 +407,7 @@ func BuildWebRows(payload *domain.WebTrackPayload, settings *domain.WebAnalytics
 			EntryType:    entryType,
 			TabID:        payload.TabID,
 			ContactEmail: attribution.ContactEmail,
+			ContactID:    attribution.ContactID,
 		}
 		pages = append(pages, page)
 
@@ -455,6 +467,7 @@ func BuildWebRows(payload *domain.WebTrackPayload, settings *domain.WebAnalytics
 			Latitude: goalAttribution.Geo.Latitude, Longitude: goalAttribution.Geo.Longitude,
 			TabID:        payload.TabID,
 			ContactEmail: goalAttribution.ContactEmail,
+			ContactID:    goalAttribution.ContactID,
 		}
 		goals = append(goals, goal)
 		goalValueSum += ga.Value

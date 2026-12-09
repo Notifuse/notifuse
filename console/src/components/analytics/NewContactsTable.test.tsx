@@ -33,6 +33,7 @@ const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).
 
 const contact = (email: string, extra: Partial<Contact> = {}): Contact =>
   ({
+    id: `id-${email.split('@')[0]}`,
     email,
     created_at: minutesAgo(4),
     updated_at: minutesAgo(4),
@@ -97,7 +98,8 @@ describe('NewContactsTable', () => {
     expect(navigate).toHaveBeenCalledWith({
       to: '/console/workspace/$workspaceId/contacts',
       params: { workspaceId: 'ws1' },
-      search: { contact: 'ada@example.com' }
+      // By its id: the link still opens the contact once its email has changed.
+      search: { contact: 'id-ada' }
     })
   })
 

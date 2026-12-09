@@ -129,7 +129,7 @@ func TestRecreatedContactKeepsOptOutForContactCreatedAutomations(t *testing.T) {
 	// The deleted contact comes back: the opt-out is restored, and the automation skips them.
 	post("/api/contacts.upsert", map[string]interface{}{"workspace_id": workspace.ID, "contact": map[string]interface{}{"email": returning}})
 	var status string
-	require.NoError(t, db.QueryRow(`SELECT status FROM contact_lists WHERE email = $1 AND list_id = $2`, returning, list.ID).Scan(&status))
+	require.NoError(t, db.QueryRow(`SELECT status FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`, returning, list.ID).Scan(&status))
 	require.Equal(t, string(domain.ContactListStatusUnsubscribed), status, "the opt-out is back")
 	// The enrollment is written inside the insert that fired the trigger: once the upsert has
 	// answered, the answer is final.

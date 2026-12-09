@@ -95,10 +95,10 @@ func (mr *MockSegmentServiceMockRecorder) GetSegmentContactDetails(arg0, arg1, a
 }
 
 // GetSegmentContacts mocks base method.
-func (m *MockSegmentService) GetSegmentContacts(arg0 context.Context, arg1, arg2 string, arg3, arg4 int) ([]string, error) {
+func (m *MockSegmentService) GetSegmentContacts(arg0 context.Context, arg1, arg2 string, arg3, arg4 int) ([]*domain.SegmentMember, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "GetSegmentContacts", arg0, arg1, arg2, arg3, arg4)
-	ret0, _ := ret[0].([]string)
+	ret0, _ := ret[0].([]*domain.SegmentMember)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }

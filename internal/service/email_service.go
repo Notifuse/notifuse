@@ -562,6 +562,7 @@ func (s *EmailService) SendEmailForTemplate(ctx context.Context, request domain.
 	if wa := workspace.Settings.WebAnalytics; singleRecipient && !trackingOptedOut && wa.CanIdentifyFromEmailLinks() {
 		token, err := domain.BuildWebIdentifyToken(
 			request.Contact.Email,
+			request.Contact.ID,
 			workspace.Settings.SecretKey,
 			domain.WebIdentifyTokenTTL,
 			time.Now().UTC(),
@@ -714,6 +715,7 @@ func (s *EmailService) SendEmailForTemplate(ctx context.Context, request domain.
 		ID:                          request.MessageID,
 		ExternalID:                  request.ExternalID,
 		ContactEmail:                request.Contact.Email,
+		ContactID:                   request.Contact.IDPointer(),
 		AutomationID:                request.AutomationID,
 		TransactionalNotificationID: request.TransactionalNotificationID,
 		TemplateID:                  request.TemplateConfig.TemplateID,

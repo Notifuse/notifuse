@@ -1539,14 +1539,10 @@ func TestTransactionalNotificationService_SendNotification(t *testing.T) {
 		mockContactService.EXPECT().
 			UpsertContact(gomock.Any(), workspace, contact).
 			Return(domain.UpsertContactOperation{
-				Email:  contact.Email,
-				Action: domain.UpsertContactOperationUpdate,
+				Contact: contact,
+				Email:   contact.Email,
+				Action:  domain.UpsertContactOperationUpdate,
 			})
-
-		// Get the contact after upsert
-		mockContactService.EXPECT().
-			GetContactByEmail(gomock.Any(), workspace, contact.Email).
-			Return(contact, nil)
 
 		// Expect call to SendEmailForTemplate with the correct parameters
 		mockEmailService.EXPECT().
@@ -1663,13 +1659,10 @@ func TestTransactionalNotificationService_SendNotification(t *testing.T) {
 		mockContactService.EXPECT().
 			UpsertContact(gomock.Any(), workspace, contact).
 			Return(domain.UpsertContactOperation{
-				Email:  contact.Email,
-				Action: domain.UpsertContactOperationUpdate,
+				Contact: contact,
+				Email:   contact.Email,
+				Action:  domain.UpsertContactOperationUpdate,
 			})
-
-		mockContactService.EXPECT().
-			GetContactByEmail(gomock.Any(), workspace, contact.Email).
-			Return(contact, nil)
 
 		// The opt-out wins over the workspace flag
 		mockEmailService.EXPECT().
@@ -1769,13 +1762,10 @@ func TestTransactionalNotificationService_SendNotification(t *testing.T) {
 		mockContactService.EXPECT().
 			UpsertContact(gomock.Any(), workspace, contact).
 			Return(domain.UpsertContactOperation{
-				Email:  contact.Email,
-				Action: domain.UpsertContactOperationUpdate,
+				Contact: contact,
+				Email:   contact.Email,
+				Action:  domain.UpsertContactOperationUpdate,
 			})
-
-		mockContactService.EXPECT().
-			GetContactByEmail(gomock.Any(), workspace, contact.Email).
-			Return(contact, nil)
 
 		// Without the opt-out, the workspace flag applies as before
 		mockEmailService.EXPECT().
@@ -2056,7 +2046,7 @@ func TestTransactionalNotificationService_SendNotification(t *testing.T) {
 			Return(notification, nil)
 
 		// The check runs before the contact upsert: a replay changes no contact, and the
-		// mock fails on any UpsertContact or GetContactByEmail call.
+		// mock fails on any UpsertContact call.
 
 		// Message with external ID already exists
 		existingMessage := &domain.MessageHistory{
@@ -2152,6 +2142,96 @@ func TestTransactionalNotificationService_SendNotification(t *testing.T) {
 		assert.Contains(t, err.Error(), "failed to upsert contact")
 	})
 
+	// An id that is nobody's and identifiers that designate different contacts stay typed
+	// through the send, so the API answers 404 and 409 rather than a failed send.
+	for _, identityErr := range []error{
+		domain.ErrContactNotFound,
+		&domain.ErrContactIdentityConflict{Lookup: domain.ContactUpsertLookup{
+			ID: "0f8fad5b-d9cb-469f-a165-70867728950e", ByID: "0f8fad5b-d9cb-469f-a165-70867728950e",
+			Email: "other@example.com", ByEmail: "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+		}},
+	} {
+		identityErr := identityErr
+		t.Run("Error_ContactIdentity_"+identityErr.Error(), func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+
+			mockRepo := mocks.NewMockTransactionalNotificationRepository(ctrl)
+			mockMsgHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+			mockTemplateService := mocks.NewMockTemplateService(ctrl)
+			mockContactService := mocks.NewMockContactService(ctrl)
+			mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
+			mockLogger := pkgmocks.NewMockLogger(ctrl)
+			mockWorkspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+			mockAuthService := mocks.NewMockAuthService(ctrl)
+
+			// Create a stub logger that simply returns itself for chaining calls
+			mockLogger.EXPECT().WithFields(gomock.Any()).Return(mockLogger).AnyTimes()
+			mockLogger.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(mockLogger).AnyTimes()
+			mockLogger.EXPECT().Debug(gomock.Any()).AnyTimes()
+			mockLogger.EXPECT().Info(gomock.Any()).AnyTimes()
+			mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
+
+			service := &TransactionalNotificationService{
+				transactionalRepo:  mockRepo,
+				messageHistoryRepo: mockMsgHistoryRepo,
+				templateService:    mockTemplateService,
+				contactService:     mockContactService,
+				emailService:       mockEmailService,
+				logger:             mockLogger,
+				workspaceRepo:      mockWorkspaceRepo,
+				apiEndpoint:        "https://api.example.com",
+				authService:        mockAuthService,
+			}
+
+			params := domain.TransactionalNotificationSendParams{
+				ID:      notificationID,
+				Contact: contact,
+			}
+
+			// Expect auth service to authenticate the user
+			mockAuthService.EXPECT().
+				AuthenticateUserForWorkspace(gomock.Any(), workspace).
+				Return(ctx, &domain.User{ID: "user-123"}, &domain.UserWorkspace{
+					UserID:      "user-123",
+					WorkspaceID: workspace,
+					Role:        "member",
+					Permissions: domain.UserPermissions{
+						domain.PermissionResourceTransactional: {Read: true, Write: true},
+						domain.PermissionResourceContacts:      {Read: true, Write: true},
+					},
+				}, nil)
+
+			// Get the workspace
+			mockWorkspaceRepo.EXPECT().
+				GetByID(gomock.Any(), workspace).
+				Return(workspaceObj, nil)
+
+			// Get the notification
+			mockRepo.EXPECT().
+				Get(gomock.Any(), workspace, notificationID).
+				Return(notification, nil)
+
+			// Contact upsert fails
+			mockContactService.EXPECT().
+				UpsertContact(gomock.Any(), workspace, contact).
+				Return(domain.UpsertContactOperation{
+					Email:  contact.Email,
+					Action: domain.UpsertContactOperationError,
+					Error:  identityErr.Error(),
+					Err:    identityErr,
+				})
+
+			// Call the method
+			messageID, err := service.SendNotification(ctx, workspace, params)
+
+			// Assertions
+			require.Error(t, err)
+			require.Empty(t, messageID)
+			assert.ErrorIs(t, err, identityErr)
+		})
+	}
+
 	t.Run("Error_ContactNotFoundAfterUpsert", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
@@ -2212,17 +2292,20 @@ func TestTransactionalNotificationService_SendNotification(t *testing.T) {
 			Get(gomock.Any(), workspace, notificationID).
 			Return(notification, nil)
 
-		// Contact upsert succeeds
+		// The upsert succeeds but its result carries no contact
+		const upsertedID = "00000000-0000-4000-8000-000000000001"
 		mockContactService.EXPECT().
 			UpsertContact(gomock.Any(), workspace, contact).
 			Return(domain.UpsertContactOperation{
-				Email:  contact.Email,
-				Action: domain.UpsertContactOperationUpdate,
+				ContactID: upsertedID,
+				Email:     contact.Email,
+				Action:    domain.UpsertContactOperationUpdate,
 			})
 
-		// But getting contact fails
+		// The contact is then read by the id the upsert returned, never by the
+		// request's address, and that read fails
 		mockContactService.EXPECT().
-			GetContactByEmail(gomock.Any(), workspace, contact.Email).
+			GetContactByID(gomock.Any(), workspace, upsertedID).
 			Return(nil, errors.New("contact not found"))
 
 		// Call the method
@@ -2476,18 +2559,14 @@ func TestTransactionalNotificationService_TestTemplate(t *testing.T) {
 	mockContactService.EXPECT().
 		UpsertContact(gomock.Any(), workspaceID, gomock.Any()).
 		Return(domain.UpsertContactOperation{
+			Contact: &domain.Contact{
+				Email:     recipientEmail,
+				FirstName: &domain.NullableString{String: "Test", IsNull: false},
+				LastName:  &domain.NullableString{String: "User", IsNull: false},
+			},
 			Email:  recipientEmail,
 			Action: domain.UpsertContactOperationUpdate,
 		})
-
-	// Expect get contact by email after upsert (returns full contact)
-	mockContactService.EXPECT().
-		GetContactByEmail(gomock.Any(), workspaceID, recipientEmail).
-		Return(&domain.Contact{
-			Email:     recipientEmail,
-			FirstName: &domain.NullableString{String: "Test", IsNull: false},
-			LastName:  &domain.NullableString{String: "User", IsNull: false},
-		}, nil)
 
 	// Expect compile template
 	mockTemplateService.EXPECT().
@@ -2561,8 +2640,7 @@ func TestTransactionalNotificationService_TestTemplate_TranslationSenderAndReply
 	mockTemplateService.EXPECT().GetTemplateByID(gomock.Any(), "ws", "tpl", int64(0)).Return(template, nil)
 	mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), "ws").Return(workspace, nil)
 	mockContactService.EXPECT().UpsertContact(gomock.Any(), "ws", gomock.Any()).
-		Return(domain.UpsertContactOperation{Email: "to@example.com", Action: domain.UpsertContactOperationUpdate})
-	mockContactService.EXPECT().GetContactByEmail(gomock.Any(), "ws", "to@example.com").Return(&domain.Contact{Email: "to@example.com"}, nil)
+		Return(domain.UpsertContactOperation{Contact: &domain.Contact{Email: "to@example.com"}, Email: "to@example.com", Action: domain.UpsertContactOperationUpdate})
 	mockTemplateService.EXPECT().CompileTemplate(gomock.Any(), gomock.Any()).Return(&domain.CompileTemplateResponse{Success: true, HTML: &html}, nil)
 	mockEmailService.EXPECT().SendEmail(gomock.Any(), gomock.Any(), gomock.Any()).
 		DoAndReturn(func(_ context.Context, req domain.SendEmailProviderRequest, _ bool) error {
@@ -2692,13 +2770,10 @@ func TestTransactionalNotificationService_TestTemplate_TrackingFollowsWorkspaceF
 			mockContactService.EXPECT().
 				UpsertContact(gomock.Any(), workspaceID, gomock.Any()).
 				Return(domain.UpsertContactOperation{
-					Email:  recipientEmail,
-					Action: domain.UpsertContactOperationUpdate,
+					Contact: &domain.Contact{Email: recipientEmail},
+					Email:   recipientEmail,
+					Action:  domain.UpsertContactOperationUpdate,
 				})
-
-			mockContactService.EXPECT().
-				GetContactByEmail(gomock.Any(), workspaceID, recipientEmail).
-				Return(&domain.Contact{Email: recipientEmail}, nil)
 
 			// Test sends follow the workspace tracking flag instead of always tracking
 			mockTemplateService.EXPECT().
@@ -2824,10 +2899,7 @@ func TestTransactionalNotificationService_TestTemplate_SetsTrackingSigningKey(t 
 		Return(workspace, nil)
 	mockContactService.EXPECT().
 		UpsertContact(gomock.Any(), workspaceID, gomock.Any()).
-		Return(domain.UpsertContactOperation{Email: recipientEmail, Action: domain.UpsertContactOperationUpdate})
-	mockContactService.EXPECT().
-		GetContactByEmail(gomock.Any(), workspaceID, recipientEmail).
-		Return(&domain.Contact{Email: recipientEmail}, nil)
+		Return(domain.UpsertContactOperation{Contact: &domain.Contact{Email: recipientEmail}, Email: recipientEmail, Action: domain.UpsertContactOperationUpdate})
 
 	var captured *domain.CompileTemplateRequest
 	mockTemplateService.EXPECT().
@@ -2963,18 +3035,14 @@ func TestTransactionalNotificationService_TestTemplate_WithChannelOptions(t *tes
 	mockContactService.EXPECT().
 		UpsertContact(gomock.Any(), workspaceID, gomock.Any()).
 		Return(domain.UpsertContactOperation{
+			Contact: &domain.Contact{
+				Email:     recipientEmail,
+				FirstName: &domain.NullableString{String: "Test", IsNull: false},
+				LastName:  &domain.NullableString{String: "User", IsNull: false},
+			},
 			Email:  recipientEmail,
 			Action: domain.UpsertContactOperationUpdate,
 		})
-
-	// Expect get contact by email after upsert
-	mockContactService.EXPECT().
-		GetContactByEmail(gomock.Any(), workspaceID, recipientEmail).
-		Return(&domain.Contact{
-			Email:     recipientEmail,
-			FirstName: &domain.NullableString{String: "Test", IsNull: false},
-			LastName:  &domain.NullableString{String: "User", IsNull: false},
-		}, nil)
 
 	// Expect compile template - verify SubjectPreviewOverride is passed
 	mockTemplateService.EXPECT().
@@ -3151,17 +3219,10 @@ func TestTransactionalNotificationService_TestTemplate_TemplateReplyToFallback(t
 	mockContactService.EXPECT().
 		UpsertContact(gomock.Any(), workspaceID, gomock.Any()).
 		Return(domain.UpsertContactOperation{
-			Email:  recipientEmail,
-			Action: domain.UpsertContactOperationUpdate,
+			Contact: &domain.Contact{Email: recipientEmail},
+			Email:   recipientEmail,
+			Action:  domain.UpsertContactOperationUpdate,
 		}).
-		Times(2)
-
-	// Expect get contact by email after upsert
-	mockContactService.EXPECT().
-		GetContactByEmail(gomock.Any(), workspaceID, recipientEmail).
-		Return(&domain.Contact{
-			Email: recipientEmail,
-		}, nil).
 		Times(2)
 
 	// Expect compile template
@@ -3492,7 +3553,7 @@ func TestTransactionalNotificationService_TestTemplate_ErrorCases(t *testing.T) 
 		assert.Contains(t, err.Error(), "failed to upsert contact")
 	})
 
-	t.Run("Fallback_GetContactByEmailFailed", func(t *testing.T) {
+	t.Run("Fallback_UpsertResultWithoutContact", func(t *testing.T) {
 		// Auth succeeds
 		mockAuthService.EXPECT().
 			AuthenticateUserForWorkspace(gomock.Any(), workspaceID).
@@ -3549,18 +3610,14 @@ func TestTransactionalNotificationService_TestTemplate_ErrorCases(t *testing.T) 
 			GetByID(gomock.Any(), workspaceID).
 			Return(workspace, nil)
 
-		// Upsert succeeds
+		// The upsert succeeds but its result carries no contact: the test send falls
+		// back to a minimal contact, without reading one by the request's address
 		mockContactService.EXPECT().
 			UpsertContact(gomock.Any(), workspaceID, gomock.Any()).
 			Return(domain.UpsertContactOperation{
 				Email:  recipientEmail,
 				Action: domain.UpsertContactOperationCreate,
 			})
-
-		// GetContactByEmail fails - should fallback to minimal contact
-		mockContactService.EXPECT().
-			GetContactByEmail(gomock.Any(), workspaceID, recipientEmail).
-			Return(nil, errors.New("contact not found"))
 
 		// Compilation succeeds (proving fallback worked)
 		htmlResult := "<html><body>Test</body></html>"
@@ -3702,18 +3759,14 @@ func TestTransactionalNotificationService_TestTemplate_WithLanguage(t *testing.T
 	mockContactService.EXPECT().
 		UpsertContact(gomock.Any(), workspaceID, gomock.Any()).
 		Return(domain.UpsertContactOperation{
+			Contact: &domain.Contact{
+				Email:     recipientEmail,
+				FirstName: &domain.NullableString{String: "Test", IsNull: false},
+				LastName:  &domain.NullableString{String: "User", IsNull: false},
+			},
 			Email:  recipientEmail,
 			Action: domain.UpsertContactOperationUpdate,
 		})
-
-	// Expect get contact by email after upsert
-	mockContactService.EXPECT().
-		GetContactByEmail(gomock.Any(), workspaceID, recipientEmail).
-		Return(&domain.Contact{
-			Email:     recipientEmail,
-			FirstName: &domain.NullableString{String: "Test", IsNull: false},
-			LastName:  &domain.NullableString{String: "User", IsNull: false},
-		}, nil)
 
 	// Verify the compile is called with the French translation's visual editor tree
 	mockTemplateService.EXPECT().
@@ -4059,10 +4112,7 @@ func TestTransactionalNotificationService_SendNotification_SystemCallSkipsAuth(t
 	mockRepo.EXPECT().Get(gomock.Any(), workspace, notificationID).Return(notification, nil)
 	mockContactService.EXPECT().
 		UpsertContact(gomock.Any(), workspace, contact).
-		Return(domain.UpsertContactOperation{Email: contact.Email, Action: domain.UpsertContactOperationUpdate})
-	mockContactService.EXPECT().
-		GetContactByEmail(gomock.Any(), workspace, contact.Email).
-		Return(contact, nil)
+		Return(domain.UpsertContactOperation{Contact: contact, Email: contact.Email, Action: domain.UpsertContactOperationUpdate})
 	mockEmailService.EXPECT().
 		SendEmailForTemplate(gomock.Any(), gomock.Any()).
 		Return(nil)
@@ -4146,17 +4196,10 @@ func TestTransactionalNotificationService_SendOnlyKey(t *testing.T) {
 		}, nil)
 
 		m.contactService.EXPECT().
-			UpsertContact(gomock.Any(), workspaceID, contact).
-			DoAndReturn(func(ctx context.Context, _ string, _ *domain.Contact) domain.UpsertContactOperation {
+			UpsertContact(gomock.Any(), workspaceID, contact, emailOnlyUpsert).
+			DoAndReturn(func(ctx context.Context, _ string, _ *domain.Contact, _ ...domain.ContactUpsertOption) domain.UpsertContactOperation {
 				assertSystemScoped(t, ctx)
-				return domain.UpsertContactOperation{Email: recipientEmail, Action: domain.UpsertContactOperationUpdate}
-			})
-
-		m.contactService.EXPECT().
-			GetContactByEmail(gomock.Any(), workspaceID, recipientEmail).
-			DoAndReturn(func(ctx context.Context, _ string, _ string) (*domain.Contact, error) {
-				assertSystemScoped(t, ctx)
-				return contact, nil
+				return domain.UpsertContactOperation{Contact: contact, Email: recipientEmail, Action: domain.UpsertContactOperationUpdate}
 			})
 
 		m.emailService.EXPECT().SendEmailForTemplate(gomock.Any(), gomock.Any()).Return(nil)
@@ -4215,16 +4258,9 @@ func TestTransactionalNotificationService_SendOnlyKey(t *testing.T) {
 
 		m.contactService.EXPECT().
 			UpsertContact(gomock.Any(), workspaceID, gomock.Any()).
-			DoAndReturn(func(ctx context.Context, _ string, _ *domain.Contact) domain.UpsertContactOperation {
+			DoAndReturn(func(ctx context.Context, _ string, _ *domain.Contact, _ ...domain.ContactUpsertOption) domain.UpsertContactOperation {
 				assertSystemScoped(t, ctx)
-				return domain.UpsertContactOperation{Email: recipientEmail, Action: domain.UpsertContactOperationUpdate}
-			})
-
-		m.contactService.EXPECT().
-			GetContactByEmail(gomock.Any(), workspaceID, recipientEmail).
-			DoAndReturn(func(ctx context.Context, _ string, _ string) (*domain.Contact, error) {
-				assertSystemScoped(t, ctx)
-				return &domain.Contact{Email: recipientEmail}, nil
+				return domain.UpsertContactOperation{Contact: &domain.Contact{Email: recipientEmail}, Email: recipientEmail, Action: domain.UpsertContactOperationUpdate}
 			})
 
 		htmlResult := "<html><body>Test content</body></html>"
@@ -4370,18 +4406,17 @@ func TestTransactionalNotificationService_ContactScopeContainment(t *testing.T) 
 		m.emailService.EXPECT().SendEmailForTemplate(gomock.Any(), gomock.Any()).Return(nil)
 	}
 
-	// expectContactCalls records the contact the upsert actually received.
-	expectContactCalls := func(m *serviceMocksForSendOnly, upserted **domain.Contact) {
+	// expectContactCalls records the contact the upsert actually received, and wants the
+	// upsert called with the options that amount to options.
+	anyIdentifier := upsertOptions(domain.ContactUpsertOptions{})
+	expectContactCalls := func(m *serviceMocksForSendOnly, upserted **domain.Contact, options gomock.Matcher) {
 		m.contactService.EXPECT().
-			UpsertContact(gomock.Any(), workspaceID, gomock.Any()).
-			DoAndReturn(func(_ context.Context, _ string, contact *domain.Contact) domain.UpsertContactOperation {
+			UpsertContact(gomock.Any(), workspaceID, gomock.Any(), options).
+			DoAndReturn(func(_ context.Context, _ string, contact *domain.Contact, _ ...domain.ContactUpsertOption) domain.UpsertContactOperation {
 				*upserted = contact
-				return domain.UpsertContactOperation{Email: recipientEmail, Action: domain.UpsertContactOperationUpdate}
+				return domain.UpsertContactOperation{Contact: &domain.Contact{Email: recipientEmail}, Email: recipientEmail, Action: domain.UpsertContactOperationUpdate}
 			})
 
-		m.contactService.EXPECT().
-			GetContactByEmail(gomock.Any(), workspaceID, recipientEmail).
-			Return(&domain.Contact{Email: recipientEmail}, nil)
 	}
 
 	t.Run("send-only key upserts the email and nothing else", func(t *testing.T) {
@@ -4398,7 +4433,8 @@ func TestTransactionalNotificationService_ContactScopeContainment(t *testing.T) 
 		expectSendPath(m)
 
 		var upserted *domain.Contact
-		expectContactCalls(m, &upserted)
+		// A key that cannot write contacts designates the recipient by its email alone.
+		expectContactCalls(m, &upserted, emailOnlyUpsert)
 
 		messageID, err := service.SendNotification(ctx, workspaceID, domain.TransactionalNotificationSendParams{
 			ID:      notificationID,
@@ -4465,7 +4501,7 @@ func TestTransactionalNotificationService_ContactScopeContainment(t *testing.T) 
 		expectSendPath(m)
 
 		var upserted *domain.Contact
-		expectContactCalls(m, &upserted)
+		expectContactCalls(m, &upserted, anyIdentifier)
 
 		posted := newPostedContact()
 		messageID, err := service.SendNotification(ctx, workspaceID, domain.TransactionalNotificationSendParams{
@@ -4488,7 +4524,7 @@ func TestTransactionalNotificationService_ContactScopeContainment(t *testing.T) 
 		expectSendPath(m)
 
 		var upserted *domain.Contact
-		expectContactCalls(m, &upserted)
+		expectContactCalls(m, &upserted, anyIdentifier)
 
 		// The context Supabase and any other system caller build. The auth service mock
 		// carries no expectation, so gomock fails if the bypass is lost.
@@ -4574,10 +4610,7 @@ func TestTransactionalNotificationService_ContactScopeContainment(t *testing.T) 
 
 		m.contactService.EXPECT().
 			UpsertContact(gomock.Any(), workspaceID, gomock.Any()).
-			Return(domain.UpsertContactOperation{Email: recipientEmail, Action: domain.UpsertContactOperationUpdate})
-		m.contactService.EXPECT().
-			GetContactByEmail(gomock.Any(), workspaceID, recipientEmail).
-			Return(&domain.Contact{Email: recipientEmail}, nil)
+			Return(domain.UpsertContactOperation{Contact: &domain.Contact{Email: recipientEmail}, Email: recipientEmail, Action: domain.UpsertContactOperationUpdate})
 
 		htmlResult := "<html><body>Test content</body></html>"
 		m.templateService.EXPECT().
@@ -4837,21 +4870,22 @@ func (f *testTemplateListFixture) authenticate(canReadLists bool) {
 		}, nil)
 }
 
-// expectSend expects the full send path for recipient. When contactFound is false the contact
-// lookup after the upsert fails and TestTemplate falls back to a minimal contact.
+// expectSend expects the full send path for recipient. When contactFound is false the upsert
+// result carries no contact and TestTemplate falls back to a minimal contact.
 func (f *testTemplateListFixture) expectSend(recipient string, contactFound bool) {
+	normalized := domain.NormalizeEmail(recipient)
+	operation := domain.UpsertContactOperation{Email: normalized, Action: domain.UpsertContactOperationUpdate}
+	if contactFound {
+		operation.Contact = &domain.Contact{Email: normalized}
+	}
+	f.expectSendAfterUpsert(operation)
+}
+
+// expectSendAfterUpsert expects the full send path, the contact upsert answering operation.
+func (f *testTemplateListFixture) expectSendAfterUpsert(operation domain.UpsertContactOperation) {
 	f.templateService.EXPECT().GetTemplateByID(gomock.Any(), testListWorkspaceID, testListTemplateID, int64(0)).Return(f.template, nil)
 	f.workspaceRepo.EXPECT().GetByID(gomock.Any(), testListWorkspaceID).Return(f.workspace, nil)
-	normalized := domain.NormalizeEmail(recipient)
-	f.contactService.EXPECT().UpsertContact(gomock.Any(), testListWorkspaceID, gomock.Any()).
-		Return(domain.UpsertContactOperation{Email: normalized, Action: domain.UpsertContactOperationUpdate})
-	if contactFound {
-		f.contactService.EXPECT().GetContactByEmail(gomock.Any(), testListWorkspaceID, recipient).
-			Return(&domain.Contact{Email: normalized}, nil)
-	} else {
-		f.contactService.EXPECT().GetContactByEmail(gomock.Any(), testListWorkspaceID, recipient).
-			Return(nil, errors.New("lookup failed"))
-	}
+	f.contactService.EXPECT().UpsertContact(gomock.Any(), testListWorkspaceID, gomock.Any()).Return(operation)
 	html := "<html><body>Hello</body></html>"
 	f.templateService.EXPECT().CompileTemplate(gomock.Any(), gomock.Any()).
 		DoAndReturn(func(_ context.Context, req domain.CompileTemplateRequest) (*domain.CompileTemplateResponse, error) {
@@ -5081,9 +5115,8 @@ func TestTransactionalNotificationService_SendNotification_ExternalID(t *testing
 		return f
 	}
 	expectContact := func(f fixture) *gomock.Call {
-		upsert := f.contacts.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).
-			Return(domain.UpsertContactOperation{Email: contact.Email, Action: domain.UpsertContactOperationUpdate})
-		return f.contacts.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, contact.Email).Return(contact, nil).After(upsert)
+		return f.contacts.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).
+			Return(domain.UpsertContactOperation{Contact: contact, Email: contact.Email, Action: domain.UpsertContactOperationUpdate})
 	}
 	ctx := context.WithValue(context.Background(), domain.SystemCallKey, true)
 	params := domain.TransactionalNotificationSendParams{ID: notificationID, Contact: contact, ExternalID: &externalID}
@@ -5092,14 +5125,13 @@ func TestTransactionalNotificationService_SendNotification_ExternalID(t *testing
 		f := setup(t)
 		check := f.history.EXPECT().GetByExternalID(gomock.Any(), workspaceID, gomock.Any(), externalID).Return(nil, notFound)
 		upsert := f.contacts.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).
-			Return(domain.UpsertContactOperation{Email: contact.Email, Action: domain.UpsertContactOperationCreate}).After(check)
-		f.contacts.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, contact.Email).Return(contact, nil).After(upsert)
+			Return(domain.UpsertContactOperation{Contact: contact, Email: contact.Email, Action: domain.UpsertContactOperationCreate}).After(check)
 		f.email.EXPECT().SendEmailForTemplate(gomock.Any(), gomock.Any()).
 			DoAndReturn(func(_ context.Context, request domain.SendEmailRequest) error {
 				require.NotNil(t, request.ExternalID)
 				assert.Equal(t, externalID, *request.ExternalID)
 				return nil
-			})
+			}).After(upsert)
 
 		result, err := f.service.SendNotificationWithResult(ctx, workspaceID, params)
 		require.NoError(t, err)

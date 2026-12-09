@@ -2200,7 +2200,7 @@ func testAutomationPauseResume(t *testing.T, factory *testutil.TestDataFactory, 
 	require.NoError(t, err)
 
 	schedulerQuery := `
-		SELECT ca.id, ca.contact_email
+		SELECT ca.id, COALESCE((SELECT c.email FROM contacts c WHERE c.id = ca.contact_id), '')
 		FROM contact_automations ca
 		JOIN automations a ON ca.automation_id = a.id
 		WHERE ca.status = 'active'

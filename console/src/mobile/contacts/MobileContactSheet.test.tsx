@@ -1,6 +1,6 @@
 import { i18n } from '@lingui/core'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { Contact } from '../../services/api/contacts'
 import type { ContactTimelineEntry } from '../../services/api/contact_timeline'
@@ -13,6 +13,9 @@ class NotFound extends Error {
 
 const state = vi.hoisted(() => ({
   getContact: vi.fn(),
+  getContactByID: vi.fn(),
+  statsEmails: [] as string[],
+  timelineEmails: [] as string[],
   stats: undefined as Record<string, number> | undefined,
   statsEnabled: [] as boolean[],
   listsEnabled: [] as boolean[],
@@ -29,6 +32,8 @@ const state = vi.hoisted(() => ({
 
 vi.mock('../readApi', () => ({
   getContactByEmail: (...args: unknown[]) => state.getContact(...args),
+  getContactByID: (...args: unknown[]) => state.getContactByID(...args),
+  isContactID: (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value),
   isNotFound: (error: unknown) => (error as { status?: number } | undefined)?.status === 404
 }))
 vi.mock('../../components/contacts/useContactsLookups', () => ({
@@ -47,19 +52,23 @@ vi.mock('../../components/contacts/useContactsLookups', () => ({
   }
 }))
 vi.mock('../../components/contacts/sheet/useContactSheetQueries', () => ({
-  useContactMessageStats: (_ws: string, _email: string, enabled: boolean) => {
+  useContactMessageStats: (_ws: string, email: string, enabled: boolean) => {
     state.statsEnabled.push(enabled)
+    if (enabled) state.statsEmails.push(email)
     return { data: enabled ? state.stats : undefined, isLoading: false }
   },
-  useContactTimeline: () => ({
-    data: state.timeline.isLoading || state.timeline.isError ? undefined : { pages: [{ timeline: state.timeline.entries }] },
-    isLoading: state.timeline.isLoading,
-    isError: state.timeline.isError,
-    hasNextPage: state.timeline.hasNextPage,
-    isFetchingNextPage: false,
-    fetchNextPage: state.timeline.fetchNextPage,
-    refetch: state.timeline.refetch
-  }),
+  useContactTimeline: (_ws: string, email: string) => {
+    state.timelineEmails.push(email)
+    return {
+      data: state.timeline.isLoading || state.timeline.isError ? undefined : { pages: [{ timeline: state.timeline.entries }] },
+      isLoading: state.timeline.isLoading,
+      isError: state.timeline.isError,
+      hasNextPage: state.timeline.hasNextPage,
+      isFetchingNextPage: false,
+      fetchNextPage: state.timeline.fetchNextPage,
+      refetch: state.timeline.refetch
+    }
+  },
   useContactVisits: () => {
     state.visitsCalled = true
     return {}
@@ -77,7 +86,10 @@ const allRights = {
   web_analytics: { read: true, write: false }
 } as UserPermissions
 
+const CLAIRE_ID = '00000000-0000-4000-8000-00000000000c'
+
 const claire = (overrides: Partial<Contact> = {}): Contact => ({
+  id: CLAIRE_ID,
   email: 'claire.martin@example.com',
   first_name: 'Claire',
   last_name: 'Martin',
@@ -106,11 +118,16 @@ const entry = (overrides: Partial<ContactTimelineEntry> = {}): ContactTimelineEn
   ...overrides
 })
 
-function renderSheet(permissions: UserPermissions | null = allRights, onBack = vi.fn()) {
+function renderSheet(
+  permissions: UserPermissions | null = allRights,
+  onBack = vi.fn(),
+  // What `?contact=` holds: an email in an older link, the contact's id otherwise.
+  contact = 'claire.martin@example.com'
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <MobileContactSheet workspace={workspace} permissions={permissions} email="claire.martin@example.com" onBack={onBack} />
+      <MobileContactSheet workspace={workspace} permissions={permissions} contact={contact} onBack={onBack} />
     </QueryClientProvider>
   )
   return onBack
@@ -119,6 +136,9 @@ function renderSheet(permissions: UserPermissions | null = allRights, onBack = v
 beforeEach(() => {
   state.getContact.mockReset()
   state.getContact.mockResolvedValue({ contact: claire() })
+  state.getContactByID.mockReset()
+  state.statsEmails = []
+  state.timelineEmails = []
   state.stats = { sent: 38, opened: 23, opensTracked: 38, clicked: 5, clicksTracked: 38, messages: 40, sentLast30Days: 2 }
   state.statsEnabled = []
   state.listsEnabled = []
@@ -158,6 +178,32 @@ describe('MobileContactSheet', () => {
     const activity = screen.getByRole('region', { name: 'Activity' })
     expect(activity).toHaveTextContent('Click · Newsletter')
     expect(activity).toHaveTextContent('Jun 1')
+  })
+
+  it('reads a contact opened by its id, then its figures and activity by the email it holds', async () => {
+    let answer: (value: { contact: Contact }) => void = () => {}
+    state.getContactByID.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    renderSheet(allRights, vi.fn(), CLAIRE_ID)
+    expect(await screen.findByTestId('mobile-contact-loading')).toBeInTheDocument()
+    expect(state.getContactByID).toHaveBeenCalledWith({ workspace_id: 'ws1', id: CLAIRE_ID })
+    expect(state.getContact).not.toHaveBeenCalled()
+    // Nothing is read about the contact before the email it holds is known.
+    expect(state.statsEmails).toEqual([])
+    expect(state.timelineEmails).toEqual([])
+
+    await act(async () => answer({ contact: claire({ email: 'claire@new.example' }) }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Claire Martin' })).toBeInTheDocument()
+    expect(screen.getByText('claire@new.example')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Key figures' })).toHaveTextContent('Received38')
+    expect(new Set(state.statsEmails)).toEqual(new Set(['claire@new.example']))
+    expect(new Set(state.timelineEmails)).toEqual(new Set(['claire@new.example']))
+  })
+
+  it('says an id that is nobody’s is not found', async () => {
+    state.getContactByID.mockRejectedValue(new NotFound('gone'))
+    renderSheet(allRights, vi.fn(), CLAIRE_ID)
+    expect(await screen.findByText('Contact not found')).toBeInTheDocument()
+    expect(state.getContactByID).toHaveBeenCalledTimes(1)
   })
 
   it('names a contact without a name by the email, and shows a raw country or language it cannot name', async () => {

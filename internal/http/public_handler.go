@@ -105,7 +105,7 @@ func (h *NotificationCenterHandler) handleGetPreferences(w http.ResponseWriter, 
 	// the page asks the visitor, and POSTs /subscribe only when they click.
 
 	// Get notification center data for the contact
-	response, err := h.service.GetContactPreferences(r.Context(), req.WorkspaceID, req.Email, req.EmailHMAC)
+	response, err := h.service.GetContactPreferences(r.Context(), req.WorkspaceID, req.Email, req.EmailHMAC, req.MessageID)
 	if err != nil {
 		if strings.Contains(err.Error(), "invalid email verification") {
 			WriteJSONError(w, "Unauthorized: invalid verification", http.StatusUnauthorized)
@@ -188,6 +188,12 @@ func (h *NotificationCenterHandler) handleSubscribe(w http.ResponseWriter, r *ht
 	if err := req.Validate(); err != nil {
 		h.logger.WithField("error", err.Error()).Error("Failed to validate request")
 		WriteJSONError(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	// A public form designates its contact by the email alone: an id or an external_id
+	// does not stand in for it here.
+	if strings.TrimSpace(req.Contact.Email) == "" {
+		WriteJSONError(w, "email is required", http.StatusBadRequest)
 		return
 	}
 

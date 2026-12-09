@@ -12,15 +12,17 @@ import (
 // ContactTimelineService implements domain.ContactTimelineService
 type ContactTimelineService struct {
 	repo          domain.ContactTimelineRepository
+	contactRepo   domain.ContactRepository
 	authService   domain.AuthService
 	workspaceRepo domain.WorkspaceRepository
 	logger        logger.Logger
 }
 
 // NewContactTimelineService creates a new contact timeline service
-func NewContactTimelineService(repo domain.ContactTimelineRepository, authService domain.AuthService, workspaceRepo domain.WorkspaceRepository, logger logger.Logger) *ContactTimelineService {
+func NewContactTimelineService(repo domain.ContactTimelineRepository, contactRepo domain.ContactRepository, authService domain.AuthService, workspaceRepo domain.WorkspaceRepository, logger logger.Logger) *ContactTimelineService {
 	return &ContactTimelineService{
 		repo:          repo,
+		contactRepo:   contactRepo,
 		authService:   authService,
 		workspaceRepo: workspaceRepo,
 		logger:        logger,
@@ -39,14 +41,14 @@ var timelinePublicEntityTypes = []string{
 }
 
 // List retrieves timeline entries for a contact with pagination
-func (s *ContactTimelineService) List(ctx context.Context, workspaceID string, email string, limit int, cursor *string, entityTypes []string) ([]*domain.ContactTimelineEntry, *string, error) {
+func (s *ContactTimelineService) List(ctx context.Context, workspaceID string, contact domain.ContactDesignation, limit int, cursor *string, entityTypes []string) ([]*domain.ContactTimelineEntry, *string, error) {
 	ctx, _, userWorkspace, err := s.authService.AuthenticateUserForWorkspace(ctx, workspaceID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to authenticate user: %w", err)
 	}
 
 	// The timeline replays a contact's attribute changes, list subscriptions and
-	// message history keyed by their email, so reading it is reading the contact.
+	// message history, so reading it is reading the contact.
 	if !userWorkspace.HasPermission(domain.PermissionResourceContacts, domain.PermissionTypeRead) {
 		return nil, nil, domain.NewPermissionError(
 			domain.PermissionResourceContacts,
@@ -80,7 +82,14 @@ func (s *ContactTimelineService) List(ctx context.Context, workspaceID string, e
 		}
 	}
 
-	return s.repo.List(ctx, workspaceID, s.messageDataKeyLoader(workspaceID, filter), email, limit, cursor, filter)
+	// With an id, the contact must exist and hold the email given with it. An email alone is
+	// matched as it is: the timeline of an address nobody holds is empty.
+	contactRef, err := designatedContactRef(ctx, s.contactRepo, workspaceID, contact)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return s.repo.List(ctx, workspaceID, s.messageDataKeyLoader(workspaceID, filter), contactRef, limit, cursor, filter)
 }
 
 // messageDataKeyLoader gives the repository the workspace's key, which decrypts the data of the

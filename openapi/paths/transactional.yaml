@@ -56,6 +56,20 @@
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
             example:
               error: Unauthorized
+      '404':
+        description: The contact `id` given is no contact's. Nothing is sent.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+            example:
+              error: Contact not found
+      '409':
+        description: The contact's `id`, `email` and `external_id` designate different contacts. Nothing is sent.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
       '403':
         description: |
           The API key lacks a permission the send requires. `transactional:write` is

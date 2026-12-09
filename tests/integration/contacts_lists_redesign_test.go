@@ -138,8 +138,8 @@ func TestContactsListsRedesign(t *testing.T) {
 	message, err := factory.CreateMessageHistory(workspace.ID, testutil.WithMessageContact("ann@example.com"), testutil.WithMessageTemplate(template.ID))
 	require.NoError(t, err)
 	_, err = workspaceDB.ExecContext(ctx, `
-		INSERT INTO inbound_webhook_events (id, type, source, integration_id, recipient_email, message_id, raw_payload, timestamp, created_at)
-		VALUES ($1, 'bounce', 'ses', 'int-1', 'ann@example.com', $2, '{}', NOW(), NOW())`, uuid.NewString(), message.ID)
+		INSERT INTO inbound_webhook_events (id, type, source, integration_id, recipient_email, contact_id, message_id, raw_payload, timestamp, created_at)
+		VALUES ($1, 'bounce', 'ses', 'int-1', 'ann@example.com', (SELECT id FROM contacts WHERE email = 'ann@example.com'), $2, '{}', NOW(), NOW())`, uuid.NewString(), message.ID)
 	require.NoError(t, err)
 
 	timelineTypes := func(t *testing.T, params map[string]string) map[string]bool {
@@ -266,8 +266,8 @@ func TestContactsListsRedesign(t *testing.T) {
 		require.NoError(t, err)
 		defer func() { _, _ = conn.ExecContext(ctx, `RESET TIME ZONE`) }()
 		entityID := uuid.NewString()
-		_, err = conn.ExecContext(ctx, `INSERT INTO contact_timeline (email, operation, entity_type, kind, entity_id, created_at)
-			VALUES ('ann@example.com', 'insert', 'custom_event', 'custom_event.tz_probe', $1, '2026-01-15 09:00:00')`, entityID)
+		_, err = conn.ExecContext(ctx, `INSERT INTO contact_timeline (contact_id, operation, entity_type, kind, entity_id, created_at)
+			VALUES (test_contact_id('ann@example.com'), 'insert', 'custom_event', 'custom_event.tz_probe', $1, '2026-01-15 09:00:00')`, entityID)
 		require.NoError(t, err)
 
 		var body struct {

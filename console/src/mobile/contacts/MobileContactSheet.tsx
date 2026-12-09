@@ -3,7 +3,7 @@ import { useLingui } from '@lingui/react/macro'
 import type { Contact } from '../../services/api/contacts'
 import type { Workspace } from '../../services/api/types'
 import type { UserPermissions } from '../../services/api/workspace'
-import { getContactByEmail, isNotFound } from '../readApi'
+import { getContactByEmail, getContactByID, isContactID, isNotFound } from '../readApi'
 import { Pill } from '../../components/layout/Pill'
 import { useNumberFormat } from '../../components/layout/format'
 import { workspaceTimezone } from '../../components/broadcasts/access'
@@ -20,7 +20,8 @@ import { CARD, MobileBack, MobileFigure, MobileSectionTitle, MobileStateCard, SE
 export interface MobileContactSheetProps {
   workspace: Workspace
   permissions?: UserPermissions | null
-  email: string
+  /** The contact of `?contact=`: its id, or an email in a link written before contacts had an id. */
+  contact: string
   /** Back to the list. */
   onBack: () => void
 }
@@ -30,19 +31,26 @@ export interface MobileContactSheetProps {
  * reads them (same queries, same cache). The website visits are left out: their endpoint has no place in
  * the permission model the mobile reads are checked against.
  */
-export function MobileContactSheet({ workspace, permissions, email, onBack }: MobileContactSheetProps) {
+export function MobileContactSheet({ workspace, permissions, contact: opened, onBack }: MobileContactSheetProps) {
   const { t } = useLingui()
   const ws = workspace.id
   const canReadHistory = Boolean(permissions?.message_history?.read)
   const canReadLists = Boolean(permissions?.lists?.read)
 
-  // Under the desktop sheet's key, so opening a contact on either reads it once.
+  // By email under the desktop sheet's key, so opening a contact on either reads it once.
+  const byID = isContactID(opened)
   const contactQuery = useQuery({
-    queryKey: contactKey(ws, email),
-    queryFn: async () => (await getContactByEmail({ workspace_id: ws, email })).contact,
+    queryKey: byID ? ['contact-by-id', ws, opened] : contactKey(ws, opened),
+    queryFn: async () =>
+      (byID
+        ? await getContactByID({ workspace_id: ws, id: opened })
+        : await getContactByEmail({ workspace_id: ws, email: opened })
+      ).contact,
     retry: (count, error) => !isNotFound(error) && count < 2
   })
-  const stats = useContactMessageStats(ws, email, canReadHistory)
+  // What the sheet reads about the contact goes by the email it holds, once known.
+  const email = byID ? (contactQuery.data?.email ?? '') : opened
+  const stats = useContactMessageStats(ws, email, canReadHistory && email !== '')
   const lists = useListsQuery(ws, canReadLists)
 
   const back = <MobileBack label={t`Contacts`} onBack={onBack} />

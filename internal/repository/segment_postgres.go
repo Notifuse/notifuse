@@ -133,7 +133,7 @@ func (r *segmentRepository) GetSegmentByID(ctx context.Context, workspaceID stri
 		SELECT 
 			s.id, s.name, s.color, s.tree, s.timezone, s.version, s.status,
 			s.generated_sql, s.generated_args, s.recompute_after, s.db_created_at, s.db_updated_at,
-			COALESCE(COUNT(cs.email), 0) as users_count,
+			COALESCE(COUNT(cs.contact_id), 0) as users_count,
 			s.last_error, s.last_error_at
 		FROM segments s
 		LEFT JOIN contact_segments cs ON s.id = cs.segment_id AND s.version = cs.version
@@ -170,7 +170,7 @@ func (r *segmentRepository) GetSegments(ctx context.Context, workspaceID string,
 			SELECT 
 				s.id, s.name, s.color, s.tree, s.timezone, s.version, s.status,
 				s.generated_sql, s.generated_args, s.recompute_after, s.db_created_at, s.db_updated_at,
-				COALESCE(COUNT(cs.email), 0) as users_count,
+				COALESCE(COUNT(cs.contact_id), 0) as users_count,
 			s.last_error, s.last_error_at
 			FROM segments s
 			LEFT JOIN contact_segments cs ON s.id = cs.segment_id AND s.version = cs.version
@@ -330,7 +330,11 @@ func (r *segmentRepository) DeleteSegment(ctx context.Context, workspaceID strin
 // The version never moves back: a queue pass that read the segment before a rebuild bumped its
 // version would otherwise rewrite, at the old version, a row the rebuild had already written at
 // the new one, and the rebuild's RemoveOldMemberships would then delete a contact that matches.
-func (r *segmentRepository) AddContactToSegment(ctx context.Context, workspaceID string, email string, segmentID string, version int64) error {
+//
+// The row is written from the contact itself, locked FOR KEY SHARE: a contact deleted since the
+// caller read it gets no membership, and a deletion running beside is waited for, so no
+// membership is written behind it (contact_segments has no foreign key to contacts).
+func (r *segmentRepository) AddContactToSegment(ctx context.Context, workspaceID string, contactID string, segmentID string, version int64) error {
 	// Get the workspace database connection
 	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
@@ -338,14 +342,14 @@ func (r *segmentRepository) AddContactToSegment(ctx context.Context, workspaceID
 	}
 
 	query := `
-		INSERT INTO contact_segments (email, segment_id, version, matched_at, computed_at)
-		VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (email, segment_id)
+		INSERT INTO contact_segments (contact_id, segment_id, version, matched_at, computed_at)
+		SELECT c.id, $2, $3, $4, $5 FROM contacts c WHERE c.id = $1::uuid FOR KEY SHARE
+		ON CONFLICT (contact_id, segment_id)
 		DO UPDATE SET version = GREATEST(contact_segments.version, EXCLUDED.version), computed_at = $5
 	`
 
 	now := time.Now().UTC()
-	_, err = workspaceDB.ExecContext(ctx, query, email, segmentID, version, now, now)
+	_, err = workspaceDB.ExecContext(ctx, query, contactID, segmentID, version, now, now)
 	if err != nil {
 		return fmt.Errorf("failed to add contact to segment: %w", err)
 	}
@@ -353,37 +357,38 @@ func (r *segmentRepository) AddContactToSegment(ctx context.Context, workspaceID
 	return nil
 }
 
-// DeleteForEmail removes every segment membership a contact has.
+// DeleteForEmail removes every segment membership of a contact, designated by its id or by the
+// email it holds.
 //
 // ORDERING: this fires contact_segment_changes_trigger, which is AFTER INSERT OR
 // DELETE and whose DELETE branch INSERTs a `segment.left` row into
-// contact_timeline carrying OLD.email. Running it after the timeline purge would
-// therefore put the deleted address straight back on the timeline. It has to run
+// contact_timeline for the contact. Running it after the timeline purge would
+// therefore put the deleted contact straight back on the timeline. It has to run
 // before — see ContactService.DeleteContact.
-func (r *segmentRepository) DeleteForEmail(ctx context.Context, workspaceID string, email string) error {
+func (r *segmentRepository) DeleteForEmail(ctx context.Context, workspaceID string, contact string) error {
 	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
 		return fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 
 	if _, err = workspaceDB.ExecContext(ctx,
-		`DELETE FROM contact_segments WHERE email = $1`, email); err != nil {
+		`DELETE FROM contact_segments WHERE contact_id = `+contactIDOf(contact, "$1"), contact); err != nil {
 		return fmt.Errorf("failed to delete contact segments: %w", err)
 	}
 	return nil
 }
 
 // RemoveContactFromSegment removes a contact from a segment
-func (r *segmentRepository) RemoveContactFromSegment(ctx context.Context, workspaceID string, email string, segmentID string) error {
+func (r *segmentRepository) RemoveContactFromSegment(ctx context.Context, workspaceID string, contactID string, segmentID string) error {
 	// Get the workspace database connection
 	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
 		return fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 
-	query := `DELETE FROM contact_segments WHERE email = $1 AND segment_id = $2`
+	query := `DELETE FROM contact_segments WHERE contact_id = $1::uuid AND segment_id = $2`
 
-	_, err = workspaceDB.ExecContext(ctx, query, email, segmentID)
+	_, err = workspaceDB.ExecContext(ctx, query, contactID, segmentID)
 	if err != nil {
 		return fmt.Errorf("failed to remove contact from segment: %w", err)
 	}
@@ -410,7 +415,7 @@ func (r *segmentRepository) RemoveOldMemberships(ctx context.Context, workspaceI
 }
 
 // GetContactSegments retrieves all segments a contact belongs to, without their last error
-func (r *segmentRepository) GetContactSegments(ctx context.Context, workspaceID string, email string) ([]*domain.Segment, error) {
+func (r *segmentRepository) GetContactSegments(ctx context.Context, workspaceID string, contact string) ([]*domain.Segment, error) {
 	// Get the workspace database connection
 	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
@@ -425,11 +430,11 @@ func (r *segmentRepository) GetContactSegments(ctx context.Context, workspaceID 
 			s.last_error, s.last_error_at
 		FROM segments s
 		INNER JOIN contact_segments cs ON s.id = cs.segment_id AND s.version = cs.version
-		WHERE cs.email = $1 AND s.status = 'active'
+		WHERE cs.contact_id = ` + contactIDOf(contact, "$1") + ` AND s.status = 'active'
 		ORDER BY s.name ASC
 	`
 
-	rows, err := workspaceDB.QueryContext(ctx, query, email)
+	rows, err := workspaceDB.QueryContext(ctx, query, contact)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query contact segments: %w", err)
 	}
@@ -494,7 +499,7 @@ func (s trailingColumnScanner) Scan(dest ...interface{}) error {
 //
 // matched_at is the moment the contact entered the segment, so ordering on it
 // answers "who joined this segment lately" — which the email-only listing cannot,
-// having no timestamp to sort on at all. email breaks ties because a segment build
+// having no timestamp to sort on at all. The contact's email breaks ties because a segment build
 // stamps every member it inserts with the same matched_at, and without a tiebreaker
 // PostgreSQL is free to return those rows in a different order per page, which
 // silently duplicates and drops contacts across a limit/offset walk.
@@ -510,9 +515,9 @@ func (r *segmentRepository) GetSegmentContactDetails(ctx context.Context, worksp
 	query := fmt.Sprintf(`
 		SELECT %s, cs.matched_at
 		FROM contact_segments cs
-		JOIN contacts c ON c.email = cs.email
+		JOIN contacts c ON c.id = cs.contact_id
 		WHERE cs.segment_id = $1
-		ORDER BY cs.matched_at DESC, cs.email ASC
+		ORDER BY cs.matched_at DESC, c.email ASC, c.id ASC
 		LIMIT $2 OFFSET $3
 	`, strings.Join(contactColumnsWithPrefix("c"), ", "))
 
@@ -781,10 +786,10 @@ func (r *segmentRepository) SetSegmentLastError(ctx context.Context, workspaceID
 	return rowsAffected == 1, nil
 }
 
-// ClearSegmentLastErrorForEmail clears the error of a segment still at version when the contact
-// queue recorded it for email, the contact whose value it named. An error from a build, or naming
-// another contact, stays. It returns false when nothing was cleared.
-func (r *segmentRepository) ClearSegmentLastErrorForEmail(ctx context.Context, workspaceID string, segmentID string, version int64, email string) (bool, error) {
+// ClearSegmentLastErrorForContact clears the error of a segment still at version when the contact
+// queue recorded it for the contact that has this id, the one whose value it named. An error from
+// a build, or naming another contact, stays. It returns false when nothing was cleared.
+func (r *segmentRepository) ClearSegmentLastErrorForContact(ctx context.Context, workspaceID string, segmentID string, version int64, contactID string) (bool, error) {
 	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
 		return false, fmt.Errorf("failed to get workspace connection: %w", err)
@@ -794,10 +799,10 @@ func (r *segmentRepository) ClearSegmentLastErrorForEmail(ctx context.Context, w
 		UPDATE segments
 		SET last_error = NULL, last_error_at = NULL
 		WHERE id = $1 AND version = $2
-			AND last_error->>'source' = 'contact_queue' AND last_error->>'email' = $3
+			AND last_error->>'source' = 'contact_queue' AND last_error->>'contact_id' = $3
 	`
 
-	result, err := workspaceDB.ExecContext(ctx, query, segmentID, version, email)
+	result, err := workspaceDB.ExecContext(ctx, query, segmentID, version, contactID)
 	if err != nil {
 		return false, fmt.Errorf("failed to clear segment last error: %w", err)
 	}

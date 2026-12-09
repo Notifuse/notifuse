@@ -2,6 +2,7 @@ package http
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -36,6 +37,7 @@ func (h *ContactHandler) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("/api/contacts.count", requireAuth(http.HandlerFunc(h.handleCount)))
 	mux.Handle("/api/contacts.getByEmail", requireAuth(http.HandlerFunc(h.handleGetByEmail)))
 	mux.Handle("/api/contacts.getByExternalID", requireAuth(http.HandlerFunc(h.handleGetByExternalID)))
+	mux.Handle("/api/contacts.getByID", requireAuth(http.HandlerFunc(h.handleGetByID)))
 	mux.Handle("/api/contacts.delete", requireAuth(http.HandlerFunc(h.handleDelete)))
 	mux.Handle("/api/contacts.import", requireAuth(http.HandlerFunc(h.handleImport)))
 	mux.Handle("/api/contacts.upsert", requireAuth(http.HandlerFunc(h.handleUpsert)))
@@ -183,6 +185,43 @@ func (h *ContactHandler) handleGetByExternalID(w http.ResponseWriter, r *http.Re
 	})
 }
 
+// handleGetByID returns the contact that has this id. The id of a contact never changes:
+// its email and its external_id can.
+func (h *ContactHandler) handleGetByID(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		WriteJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	workspaceID := r.URL.Query().Get("workspace_id")
+	if workspaceID == "" {
+		WriteJSONError(w, "Missing workspace ID", http.StatusBadRequest)
+		return
+	}
+	id := r.URL.Query().Get("id")
+	if id == "" {
+		WriteJSONError(w, "Missing contact id", http.StatusBadRequest)
+		return
+	}
+
+	contact, err := h.service.GetContactByID(r.Context(), workspaceID, id)
+	if err != nil {
+		// A missing contact answers 404 through writeServiceError, and is not a failure.
+		if !errors.Is(err, domain.ErrContactNotFound) {
+			h.logger.WithField("error", err.Error()).Error("Failed to get contact by id")
+		}
+		if writeServiceError(w, err, "You do not have access to this workspace") {
+			return
+		}
+		WriteJSONError(w, "Failed to get contact by id", http.StatusInternalServerError)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"contact": contact,
+	})
+}
+
 func (h *ContactHandler) handleDelete(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		WriteJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -201,7 +240,7 @@ func (h *ContactHandler) handleDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.service.DeleteContact(r.Context(), req.WorkspaceID, req.Email, domain.DeleteContactOptions{ForgetOptOuts: req.ForgetOptOuts}); err != nil {
+	if err := h.service.DeleteContact(r.Context(), req.WorkspaceID, req.Contact(), domain.DeleteContactOptions{ForgetOptOuts: req.ForgetOptOuts}); err != nil {
 		if strings.Contains(err.Error(), "contact not found") {
 			WriteJSONError(w, "Contact not found", http.StatusNotFound)
 			return

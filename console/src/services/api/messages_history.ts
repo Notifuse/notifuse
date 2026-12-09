@@ -31,7 +31,10 @@ export interface MessageAttachment {
 export interface MessageHistory {
   id: string
   external_id?: string
+  /** The address the message was sent to. */
   contact_email: string
+  /** The contact it was sent to, which may hold another address by now; absent when nobody was named. */
+  contact_id?: string
   broadcast_id?: string
   automation_id?: string
   transactional_notification_id?: string
@@ -75,7 +78,10 @@ export interface MessageFilterParams {
   external_id?: string
   list_id?: string
   channel?: string
+  // The address the message was sent to.
   contact_email?: string
+  // The contact the message was sent to, at every address it held.
+  contact_id?: string
   broadcast_id?: string
   // Messages sent by this automation's email steps.
   automation_id?: string
@@ -136,6 +142,7 @@ const FILTER_KEYS = [
   'list_id',
   'channel',
   'contact_email',
+  'contact_id',
   'broadcast_id',
   'automation_id',
   'template_id',

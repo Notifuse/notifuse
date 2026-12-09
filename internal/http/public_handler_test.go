@@ -110,7 +110,7 @@ func TestNotificationCenterHandler_handleNotificationCenter(t *testing.T) {
 			queryParams: "?email=test@example.com&email_hmac=invalid&workspace_id=ws123",
 			setupMock: func() {
 				mockService.EXPECT().
-					GetContactPreferences(gomock.Any(), "ws123", "test@example.com", "invalid").
+					GetContactPreferences(gomock.Any(), "ws123", "test@example.com", "invalid", "").
 					Return(nil, errors.New("invalid email verification"))
 			},
 			expectedStatusCode: http.StatusUnauthorized,
@@ -122,7 +122,7 @@ func TestNotificationCenterHandler_handleNotificationCenter(t *testing.T) {
 			queryParams: "?email=test@example.com&email_hmac=valid&workspace_id=ws123",
 			setupMock: func() {
 				mockService.EXPECT().
-					GetContactPreferences(gomock.Any(), "ws123", "test@example.com", "valid").
+					GetContactPreferences(gomock.Any(), "ws123", "test@example.com", "valid", "").
 					Return(nil, errors.New("contact not found"))
 			},
 			expectedStatusCode: http.StatusNotFound,
@@ -134,11 +134,25 @@ func TestNotificationCenterHandler_handleNotificationCenter(t *testing.T) {
 			queryParams: "?email=test@example.com&email_hmac=valid&workspace_id=ws123",
 			setupMock: func() {
 				mockService.EXPECT().
-					GetContactPreferences(gomock.Any(), "ws123", "test@example.com", "valid").
+					GetContactPreferences(gomock.Any(), "ws123", "test@example.com", "valid", "").
 					Return(nil, errors.New("database error"))
 			},
 			expectedStatusCode: http.StatusInternalServerError,
 			expectedResponse:   `{"error":"Failed to get contact preferences"}`,
+		},
+		{
+			name:        "the message of the link is passed on, and the list of its recipient answered",
+			method:      http.MethodGet,
+			queryParams: "?email=test@example.com&email_hmac=valid&workspace_id=ws123&mid=msg-1",
+			setupMock: func() {
+				mockService.EXPECT().
+					GetContactPreferences(gomock.Any(), "ws123", "test@example.com", "valid", "msg-1").
+					Return(&domain.ContactPreferencesResponse{
+						MessageRecipient: &domain.MessageRecipientList{ListID: "list1", CanUnsubscribe: true},
+					}, nil)
+			},
+			expectedStatusCode: http.StatusOK,
+			expectedResponse:   `{"contact":null,"public_lists":null,"contact_lists":null,"logo_url":"","website_url":"","message_recipient":{"list_id":"list1","can_unsubscribe":true}}`,
 		},
 		{
 			name:        "successful request",
@@ -153,7 +167,7 @@ func TestNotificationCenterHandler_handleNotificationCenter(t *testing.T) {
 					WebsiteURL:   "https://example.com",
 				}
 				mockService.EXPECT().
-					GetContactPreferences(gomock.Any(), "ws123", "test@example.com", "valid").
+					GetContactPreferences(gomock.Any(), "ws123", "test@example.com", "valid", "").
 					Return(response, nil)
 			},
 			expectedStatusCode: http.StatusOK,
@@ -239,6 +253,46 @@ func TestNotificationCenterHandler_handleSubscribe(t *testing.T) {
 			setupMock:          func() {},
 			expectedStatusCode: http.StatusBadRequest,
 			expectedResponse:   `{"error":"workspace_id is required"}`,
+		},
+		{
+			// A public form designates a contact by its email alone: an id or an external_id
+			// without an email is a client error, answered before the service is called.
+			name:   "a contact with an external_id and no email",
+			method: http.MethodPost,
+			requestBody: map[string]interface{}{
+				"workspace_id": "ws123", "list_ids": []string{"list1"},
+				"contact": map[string]interface{}{"external_id": "crm-1"},
+			},
+			setupMock:          func() {},
+			expectedStatusCode: http.StatusBadRequest,
+			expectedResponse:   `{"error":"email is required"}`,
+		},
+		{
+			name:   "a contact with an id and no email",
+			method: http.MethodPost,
+			requestBody: map[string]interface{}{
+				"workspace_id": "ws123", "list_ids": []string{"list1"},
+				"contact": map[string]interface{}{"id": "0197a3f2-6c1e-7b4a-9d2f-3e5a8c7b1d40"},
+			},
+			setupMock:          func() {},
+			expectedStatusCode: http.StatusBadRequest,
+			expectedResponse:   `{"error":"email is required"}`,
+		},
+		{
+			// The form ignores an id: one that is not a UUID, beside an email, is no error.
+			name:   "a contact with an id that is not a UUID and an email",
+			method: http.MethodPost,
+			requestBody: map[string]interface{}{
+				"workspace_id": "ws123", "list_ids": []string{"list1"},
+				"contact": map[string]interface{}{"id": "crm-42", "email": "ann@example.com"},
+			},
+			setupMock: func() {
+				mockListService.EXPECT().
+					SubscribeToLists(gomock.Any(), gomock.Any(), false).
+					Return(nil)
+			},
+			expectedStatusCode: http.StatusOK,
+			expectedResponse:   `{"success":true}`,
 		},
 		{
 			name:        "service returns error",

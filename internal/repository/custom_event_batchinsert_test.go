@@ -59,10 +59,9 @@ func TestCustomEventRepository_BatchInsertNew(t *testing.T) {
 		wsRepo.EXPECT().GetConnection(gomock.Any(), "ws-1").Return(db, nil).Times(1)
 
 		mock.ExpectBegin()
-		// The DO NOTHING clause is the contract: pin it in the prepared SQL.
-		prepared := mock.ExpectPrepare(regexp.QuoteMeta("ON CONFLICT (event_name, external_id) DO NOTHING"))
+		// The DO NOTHING clause is the contract: pin it in the SQL.
 		for _, id := range []string{"e1", "e2"} {
-			prepared.ExpectExec().WithArgs(
+			mock.ExpectExec(regexp.QuoteMeta("ON CONFLICT (event_name, external_id) DO NOTHING")).WithArgs(
 				"shopify.order", id, "user@example.com", []byte(`{"total":42}`),
 				sqlmock.AnyArg(), "integration", nil, nil, nil, nil, nil,
 				sqlmock.AnyArg(), sqlmock.AnyArg(),
@@ -84,9 +83,8 @@ func TestCustomEventRepository_BatchInsertNew(t *testing.T) {
 
 		sentinel := errors.New("insert exploded")
 		mock.ExpectBegin()
-		prepared := mock.ExpectPrepare("INSERT INTO custom_events")
-		prepared.ExpectExec().WillReturnResult(sqlmock.NewResult(0, 1))
-		prepared.ExpectExec().WillReturnError(sentinel)
+		mock.ExpectExec("INSERT INTO custom_events").WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectExec("INSERT INTO custom_events").WillReturnError(sentinel)
 		mock.ExpectRollback()
 
 		err := repo.BatchInsertNew(ctx, "ws-1", []*domain.CustomEvent{
@@ -103,7 +101,6 @@ func TestCustomEventRepository_BatchInsertNew(t *testing.T) {
 		wsRepo.EXPECT().GetConnection(gomock.Any(), "ws-1").Return(db, nil).Times(1)
 
 		mock.ExpectBegin()
-		mock.ExpectPrepare("INSERT INTO custom_events")
 		mock.ExpectRollback()
 
 		bad := batchInsertEvent("e1")
@@ -119,8 +116,7 @@ func TestCustomEventRepository_BatchInsertNew(t *testing.T) {
 		wsRepo.EXPECT().GetConnection(gomock.Any(), "ws-1").Return(db, nil).Times(1)
 
 		mock.ExpectBegin()
-		prepared := mock.ExpectPrepare("INSERT INTO custom_events")
-		prepared.ExpectExec().WithArgs(
+		mock.ExpectExec("INSERT INTO custom_events").WithArgs(
 			"shopify.order", "e1", "user@example.com", []byte(`{}`),
 			sqlmock.AnyArg(), "integration", nil, nil, nil, nil, nil,
 			sqlmock.AnyArg(), sqlmock.AnyArg(),

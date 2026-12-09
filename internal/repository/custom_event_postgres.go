@@ -34,12 +34,52 @@ func (r *customEventRepository) Upsert(ctx context.Context, workspaceID string, 
 
 	// UPSERT: Insert new event or update if (event_name, external_id) exists
 	// Updates when: new occurred_at is more recent OR deleted_at changed
-	query := upsertCustomEventQuery
+	contact := customEventContactRef(event)
+	var contactID, email sql.NullString
+	err = db.QueryRowContext(ctx, upsertCustomEventQuery(customEventTarget(event, contact)), upsertCustomEventArgs(event, contact, propertiesJSON, propertiesProvided)...).Scan(&contactID, &email)
+	if err != nil {
+		return fmt.Errorf("failed to upsert custom event: %w", err)
+	}
+	if !contactID.Valid {
+		return domain.ErrContactNotFound
+	}
+	// The event now names the contact it was written to, at the address that contact holds:
+	// one given by id alone, or deleted where it is stored, could not state them itself.
+	event.ContactID, event.Email = contactID.String, email.String
 
-	_, err = db.ExecContext(ctx, query,
+	return nil
+}
+
+// customEventContactRef is how an event to write designates its contact: by the id when it
+// has one, by its email otherwise. Contacts hold their email normalised.
+func customEventContactRef(event *domain.CustomEvent) string {
+	if event.ContactID != "" {
+		return event.ContactID
+	}
+	return domain.NormalizeEmail(event.Email)
+}
+
+// customEventTarget is the condition that the contacts row aliased c is the one the event is
+// written to: the one its id designates, or the one that holds its email. A deletion that
+// gives an email alone hides the stored event where it is: on the contact that has it,
+// whatever address that contact holds now, and on the holder of the email only when no event
+// is stored yet. Recorded under an address its contact has since left, the event would
+// otherwise stay live, or move to the contact that took the address.
+func customEventTarget(event *domain.CustomEvent, contact string) string {
+	if event.DeletedAt == nil || domain.IsContactID(contact) {
+		return contactIs(contact, "$3")
+	}
+	return `c.id = COALESCE(
+				(SELECT e.contact_id FROM custom_events e WHERE e.event_name = $1 AND e.external_id = $2),
+				(SELECT h.id FROM contacts h WHERE h.email = $3))`
+}
+
+// upsertCustomEventArgs are the arguments of upsertCustomEventQuery, in its order.
+func upsertCustomEventArgs(event *domain.CustomEvent, contact string, propertiesJSON []byte, propertiesProvided bool) []interface{} {
+	return []interface{}{
 		event.EventName,
 		event.ExternalID,
-		event.Email,
+		contact,
 		propertiesJSON,
 		event.OccurredAt,
 		event.Source,
@@ -51,15 +91,10 @@ func (r *customEventRepository) Upsert(ctx context.Context, workspaceID string, 
 		event.CreatedAt,
 		event.UpdatedAt,
 		propertiesProvided,
-	)
-	if err != nil {
-		return fmt.Errorf("failed to upsert custom event: %w", err)
 	}
-
-	return nil
 }
 
-// upsertCustomEventQuery is shared by Upsert and BatchUpsert so the two paths
+// upsertCustomEventQuery builds the statement Upsert and BatchUpsert share, so the two paths
 // cannot drift on which columns a partial write is allowed to overwrite.
 //
 // properties holds the entire current state of the external resource, and $14 says
@@ -83,33 +118,50 @@ func (r *customEventRepository) Upsert(ctx context.Context, workspaceID string, 
 // all, the service stamps "api" only so a first write records an origin, and an
 // import entry's source describes the entry rather than the resource it names. A
 // row's origin is set by the write that created it and never moved afterwards.
-const upsertCustomEventQuery = `
-		INSERT INTO custom_events (
-			event_name, external_id, email, properties, occurred_at,
-			source, integration_id, goal_name, goal_type, goal_value,
-			deleted_at, created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-		ON CONFLICT (event_name, external_id) DO UPDATE SET
-			email = EXCLUDED.email,
-			properties = CASE WHEN $14::boolean
-				THEN EXCLUDED.properties
-				ELSE custom_events.properties
-			END,
-			occurred_at = CASE
-				WHEN EXCLUDED.occurred_at > custom_events.occurred_at
-				THEN EXCLUDED.occurred_at
-				ELSE custom_events.occurred_at
-			END,
-			-- source is not assigned here; see the comment above the constant.
-			integration_id = COALESCE(EXCLUDED.integration_id, custom_events.integration_id),
-			goal_name = COALESCE(EXCLUDED.goal_name, custom_events.goal_name),
-			goal_type = COALESCE(EXCLUDED.goal_type, custom_events.goal_type),
-			goal_value = COALESCE(EXCLUDED.goal_value, custom_events.goal_value),
-			deleted_at = EXCLUDED.deleted_at,
-			updated_at = NOW()
-		WHERE EXCLUDED.occurred_at > custom_events.occurred_at
-		   OR EXCLUDED.deleted_at IS DISTINCT FROM custom_events.deleted_at
+//
+// The event is written from the contact itself, the one target designates (see
+// customEventTarget), locked FOR KEY SHARE: an event racing the contact's deletion either
+// waits for it and then finds no contact, or is written before it and erased with the rest. The
+// statement answers that contact's id and email, both NULL when it does not exist; without one
+// it writes nothing.
+func upsertCustomEventQuery(target string) string {
+	return `
+		WITH target AS (
+			SELECT c.id, c.email FROM contacts c WHERE ` + target + ` FOR KEY SHARE
+		), written AS (
+			INSERT INTO custom_events (
+				event_name, external_id, contact_id, properties, occurred_at,
+				source, integration_id, goal_name, goal_type, goal_value,
+				deleted_at, created_at, updated_at
+			)
+			SELECT $1, $2, target.id, $4::jsonb, $5::timestamptz, $6, $7, $8, $9, $10::numeric,
+				$11::timestamptz, $12::timestamptz, $13::timestamptz
+			FROM target
+			ON CONFLICT (event_name, external_id) DO UPDATE SET
+				contact_id = EXCLUDED.contact_id,
+				properties = CASE WHEN $14::boolean
+					THEN EXCLUDED.properties
+					ELSE custom_events.properties
+				END,
+				occurred_at = CASE
+					WHEN EXCLUDED.occurred_at > custom_events.occurred_at
+					THEN EXCLUDED.occurred_at
+					ELSE custom_events.occurred_at
+				END,
+				-- source is not assigned here; see the comment above the function.
+				integration_id = COALESCE(EXCLUDED.integration_id, custom_events.integration_id),
+				goal_name = COALESCE(EXCLUDED.goal_name, custom_events.goal_name),
+				goal_type = COALESCE(EXCLUDED.goal_type, custom_events.goal_type),
+				goal_value = COALESCE(EXCLUDED.goal_value, custom_events.goal_value),
+				deleted_at = EXCLUDED.deleted_at,
+				updated_at = NOW()
+			WHERE EXCLUDED.occurred_at > custom_events.occurred_at
+			   OR EXCLUDED.deleted_at IS DISTINCT FROM custom_events.deleted_at
+			RETURNING 1
+		)
+		SELECT (SELECT id::text FROM target), (SELECT email FROM target)
 	`
+}
 
 // encodeEventProperties reports whether the write claims the properties column,
 // and hands back a payload that is safe to insert either way. A nil map means the
@@ -159,19 +211,8 @@ func (r *customEventRepository) BatchInsertNew(ctx context.Context, workspaceID 
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	stmt, err := tx.PrepareContext(ctx, `
-		INSERT INTO custom_events (
-			event_name, external_id, email, properties, occurred_at,
-			source, integration_id, goal_name, goal_type, goal_value,
-			deleted_at, created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-		ON CONFLICT (event_name, external_id) DO NOTHING
-	`)
-	if err != nil {
-		return fmt.Errorf("failed to prepare insert: %w", err)
-	}
-	defer stmt.Close()
-
+	// Each event is written from its contact, as in upsertCustomEventQuery: an event whose
+	// contact does not exist is not written.
 	now := time.Now()
 	for _, event := range events {
 		// The provided flag has nothing to decide here: DO NOTHING never touches
@@ -180,8 +221,19 @@ func (r *customEventRepository) BatchInsertNew(ctx context.Context, workspaceID 
 		if err != nil {
 			return err
 		}
-		if _, err := stmt.ExecContext(ctx,
-			event.EventName, event.ExternalID, event.Email, properties, event.OccurredAt,
+		contact := customEventContactRef(event)
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO custom_events (
+				event_name, external_id, contact_id, properties, occurred_at,
+				source, integration_id, goal_name, goal_type, goal_value,
+				deleted_at, created_at, updated_at
+			)
+			SELECT $1, $2, c.id, $4::jsonb, $5::timestamptz, $6, $7, $8, $9, $10::numeric,
+				$11::timestamptz, $12::timestamptz, $13::timestamptz
+			FROM contacts c WHERE `+contactIs(contact, "$3")+` FOR KEY SHARE
+			ON CONFLICT (event_name, external_id) DO NOTHING
+		`,
+			event.EventName, event.ExternalID, contact, properties, event.OccurredAt,
 			event.Source, event.IntegrationID, event.GoalName, event.GoalType, event.GoalValue,
 			event.DeletedAt, now, now,
 		); err != nil {
@@ -213,34 +265,17 @@ func (r *customEventRepository) BatchUpsert(ctx context.Context, workspaceID str
 	}
 	defer tx.Rollback()
 
-	stmt, err := tx.PrepareContext(ctx, upsertCustomEventQuery)
-	if err != nil {
-		return fmt.Errorf("failed to prepare statement: %w", err)
-	}
-	defer stmt.Close()
-
 	for _, event := range events {
 		propertiesJSON, propertiesProvided, err := encodeEventProperties(event)
 		if err != nil {
 			return fmt.Errorf("event %s: %w", event.ExternalID, err)
 		}
 
-		_, err = stmt.ExecContext(ctx,
-			event.EventName,
-			event.ExternalID,
-			event.Email,
-			propertiesJSON,
-			event.OccurredAt,
-			event.Source,
-			event.IntegrationID,
-			event.GoalName,
-			event.GoalType,
-			event.GoalValue,
-			event.DeletedAt,
-			event.CreatedAt,
-			event.UpdatedAt,
-			propertiesProvided,
-		)
+		// An event whose contact does not exist is skipped: the statement writes nothing.
+		contact := customEventContactRef(event)
+		var contactID, email sql.NullString
+		err = tx.QueryRowContext(ctx, upsertCustomEventQuery(customEventTarget(event, contact)),
+			upsertCustomEventArgs(event, contact, propertiesJSON, propertiesProvided)...).Scan(&contactID, &email)
 		if err != nil {
 			return fmt.Errorf("failed to upsert event %s: %w", event.ExternalID, err)
 		}
@@ -260,11 +295,10 @@ func (r *customEventRepository) GetByID(ctx context.Context, workspaceID, eventN
 	}
 
 	query := `
-		SELECT event_name, external_id, email, properties, occurred_at,
-		       source, integration_id, goal_name, goal_type, goal_value,
-		       deleted_at, created_at, updated_at
-		FROM custom_events
-		WHERE event_name = $1 AND external_id = $2 AND deleted_at IS NULL
+		SELECT ` + customEventColumns + `
+		FROM custom_events e
+		JOIN contacts c ON c.id = e.contact_id
+		WHERE e.event_name = $1 AND e.external_id = $2 AND e.deleted_at IS NULL
 	`
 
 	var event domain.CustomEvent
@@ -278,6 +312,7 @@ func (r *customEventRepository) GetByID(ctx context.Context, workspaceID, eventN
 	err = db.QueryRowContext(ctx, query, eventName, externalID).Scan(
 		&event.EventName,
 		&event.ExternalID,
+		&event.ContactID,
 		&event.Email,
 		&propertiesJSON,
 		&event.OccurredAt,
@@ -320,26 +355,34 @@ func (r *customEventRepository) GetByID(ctx context.Context, workspaceID, eventN
 	return &event, nil
 }
 
-func (r *customEventRepository) ListByEmail(ctx context.Context, workspaceID, email string, limit int, offset int) ([]*domain.CustomEvent, error) {
+// customEventColumns are the columns of an event as it is read: its own (alias e), and the
+// email its contact (alias c) holds now.
+const customEventColumns = `e.event_name, e.external_id, e.contact_id::text, c.email, e.properties, e.occurred_at,
+		       e.source, e.integration_id, e.goal_name, e.goal_type, e.goal_value,
+		       e.deleted_at, e.created_at, e.updated_at`
+
+// ListByContact lists the events of a contact, designated by its id or by the email it holds.
+func (r *customEventRepository) ListByContact(ctx context.Context, workspaceID, contact string, limit int, offset int) ([]*domain.CustomEvent, error) {
 	db, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 
-	// Events are stored under the normalised address since 45.0; older ones kept the case
-	// they were sent with. Both forms are looked up, each through the email index, so a
-	// search finds the new events and the old ones sent with that same case.
+	// Contacts hold their email normalised.
+	if !domain.IsContactID(contact) {
+		contact = domain.NormalizeEmail(contact)
+	}
+
 	query := `
-		SELECT event_name, external_id, email, properties, occurred_at,
-		       source, integration_id, goal_name, goal_type, goal_value,
-		       deleted_at, created_at, updated_at
-		FROM custom_events
-		WHERE email IN ($1, $4) AND deleted_at IS NULL
-		ORDER BY occurred_at DESC
+		SELECT ` + customEventColumns + `
+		FROM custom_events e
+		JOIN contacts c ON c.id = e.contact_id
+		WHERE ` + contactIs(contact, "$1") + ` AND e.deleted_at IS NULL
+		ORDER BY e.occurred_at DESC
 		LIMIT $2 OFFSET $3
 	`
 
-	return r.scanEvents(ctx, db, query, email, limit, offset, domain.NormalizeEmail(email))
+	return r.scanEvents(ctx, db, query, contact, limit, offset)
 }
 
 func (r *customEventRepository) ListByEventName(ctx context.Context, workspaceID, eventName string, limit int, offset int) ([]*domain.CustomEvent, error) {
@@ -349,27 +392,27 @@ func (r *customEventRepository) ListByEventName(ctx context.Context, workspaceID
 	}
 
 	query := `
-		SELECT event_name, external_id, email, properties, occurred_at,
-		       source, integration_id, goal_name, goal_type, goal_value,
-		       deleted_at, created_at, updated_at
-		FROM custom_events
-		WHERE event_name = $1 AND deleted_at IS NULL
-		ORDER BY occurred_at DESC
+		SELECT ` + customEventColumns + `
+		FROM custom_events e
+		JOIN contacts c ON c.id = e.contact_id
+		WHERE e.event_name = $1 AND e.deleted_at IS NULL
+		ORDER BY e.occurred_at DESC
 		LIMIT $2 OFFSET $3
 	`
 
 	return r.scanEvents(ctx, db, query, eventName, limit, offset)
 }
 
-func (r *customEventRepository) DeleteForEmail(ctx context.Context, workspaceID, email string) error {
+// DeleteForEmail deletes the events of a contact, designated by its id or by the email it holds.
+func (r *customEventRepository) DeleteForEmail(ctx context.Context, workspaceID, contact string) error {
 	db, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
 		return fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 
-	query := `DELETE FROM custom_events WHERE email = $1`
+	query := `DELETE FROM custom_events WHERE contact_id = ` + contactIDOf(contact, "$1")
 
-	_, err = db.ExecContext(ctx, query, email)
+	_, err = db.ExecContext(ctx, query, contact)
 	if err != nil {
 		return fmt.Errorf("failed to delete custom events: %w", err)
 	}
@@ -398,6 +441,7 @@ func (r *customEventRepository) scanEvents(ctx context.Context, db *sql.DB, quer
 		err := rows.Scan(
 			&event.EventName,
 			&event.ExternalID,
+			&event.ContactID,
 			&event.Email,
 			&propertiesJSON,
 			&event.OccurredAt,

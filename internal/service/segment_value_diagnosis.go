@@ -117,9 +117,9 @@ func quotedValue(message string) (string, bool) {
 }
 
 // diagnoseSegmentValue finds which contact value made a segment query raise cause, a conversion
-// error, by looking for a value of a direct-cast JSON filter that does not convert. emails limits
-// the search to the contacts the failing query read (a build batch, the queue's contact); none
-// searches every contact.
+// error, by looking for a value of a direct-cast JSON filter that does not convert. contactIDs
+// limits the search to the contacts the failing query read (a build batch, the queue's contact);
+// none searches every contact.
 //
 // It returns nil when the tree casts no custom JSON value as the type the error comes from: the
 // error is then not about a contact value. With a culprit, the error names it; without one, or
@@ -131,7 +131,7 @@ func quotedValue(message string) (string, bool) {
 // every filter is first searched for that very value, so that the contact named is the one that
 // raised; then for any value that does not convert. No ORDER BY: any culprit will do. It runs only
 // once a query has failed.
-func diagnoseSegmentValue(ctx context.Context, db segmentDiagnosisDB, tree *domain.TreeNode, cause *pq.Error, emails []string) *domain.SegmentValueError {
+func diagnoseSegmentValue(ctx context.Context, db segmentDiagnosisDB, tree *domain.TreeNode, cause *pq.Error, contactIDs []string) *domain.SegmentValueError {
 	if cause == nil {
 		return nil
 	}
@@ -161,9 +161,9 @@ func diagnoseSegmentValue(ctx context.Context, db segmentDiagnosisDB, tree *doma
 	}
 	for _, matchValue := range passes {
 		for _, candidate := range candidates {
-			query, args := segmentDiagnosisQuery(qb, candidate, matchValue, value, emails)
-			var email, held string
-			err := db.QueryRowContext(ctx, query, args...).Scan(&email, &held)
+			query, args := segmentDiagnosisQuery(qb, candidate, matchValue, value, contactIDs)
+			var contactID, email, held string
+			err := db.QueryRowContext(ctx, query, args...).Scan(&contactID, &email, &held)
 			if errors.Is(err, sql.ErrNoRows) {
 				continue
 			}
@@ -171,12 +171,13 @@ func diagnoseSegmentValue(ctx context.Context, db segmentDiagnosisDB, tree *doma
 				return causeOnly
 			}
 			return &domain.SegmentValueError{
-				Column: candidate.column,
-				Path:   append([]string{}, candidate.path...),
-				Type:   candidate.valueType,
-				Email:  email,
-				Value:  domain.TruncateSegmentValue(held),
-				Cause:  cause.Message,
+				Column:    candidate.column,
+				Path:      append([]string{}, candidate.path...),
+				Type:      candidate.valueType,
+				ContactID: contactID,
+				Email:     email,
+				Value:     domain.TruncateSegmentValue(held),
+				Cause:     cause.Message,
 			}
 		}
 	}
@@ -184,8 +185,9 @@ func diagnoseSegmentValue(ctx context.Context, db segmentDiagnosisDB, tree *doma
 }
 
 // segmentDiagnosisQuery reads one contact holding, for candidate, a value that does not convert to
-// its type: that value when matchValue is set, any one otherwise.
-func segmentDiagnosisQuery(qb *QueryBuilder, candidate segmentValueCandidate, matchValue bool, value string, emails []string) (string, []interface{}) {
+// its type: that value when matchValue is set, any one otherwise. It returns the contact's id, its
+// email and the value.
+func segmentDiagnosisQuery(qb *QueryBuilder, candidate segmentValueCandidate, matchValue bool, value string, contactIDs []string) (string, []interface{}) {
 	text := jsonValueText(qb.buildJSONPath(candidate.column, candidate.path))
 	pgType := "numeric"
 	if candidate.valueType == domain.SegmentValueTypeDate {
@@ -203,9 +205,9 @@ func segmentDiagnosisQuery(qb *QueryBuilder, candidate segmentValueCandidate, ma
 		args = append(args, value)
 		conditions = append(conditions, fmt.Sprintf("%s = $%d", text, len(args)))
 	}
-	if len(emails) > 0 {
-		args = append(args, pq.Array(emails))
-		conditions = append(conditions, fmt.Sprintf("email = ANY($%d)", len(args)))
+	if len(contactIDs) > 0 {
+		args = append(args, pq.Array(contactIDs))
+		conditions = append(conditions, fmt.Sprintf("id = ANY($%d::uuid[])", len(args)))
 	}
-	return fmt.Sprintf("SELECT email, %s FROM contacts WHERE %s LIMIT 1", text, strings.Join(conditions, " AND ")), args
+	return fmt.Sprintf("SELECT id::text, email, %s FROM contacts WHERE %s LIMIT 1", text, strings.Join(conditions, " AND ")), args
 }

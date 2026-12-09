@@ -3,6 +3,7 @@ package broadcast_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sort"
 	"testing"
 	"time"
@@ -64,15 +65,21 @@ func abBroadcast(status domain.BroadcastStatus, winner *string) *domain.Broadcas
 func (m *sendingStartedMocks) expectAudience() {
 	m.contactRepo.EXPECT().
 		GetContactsForBroadcast(gomock.Any(), "workspace-123", gomock.Any(), gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ context.Context, _ string, _ domain.AudienceSettings, limit int, afterEmail string) ([]*domain.ContactWithList, error) {
+		DoAndReturn(func(_ context.Context, _ string, _ domain.AudienceSettings, limit int, afterID string) ([]*domain.ContactWithList, error) {
 			var page []*domain.ContactWithList
-			for _, email := range abAudience {
-				if email > afterEmail && len(page) < limit {
-					page = append(page, &domain.ContactWithList{Contact: &domain.Contact{Email: email}, ListID: "list-1"})
+			for i, email := range abAudience {
+				if id := testContactID(i + 1); id > afterID && len(page) < limit {
+					page = append(page, &domain.ContactWithList{Contact: &domain.Contact{ID: id, Email: email}, ListID: "list-1"})
 				}
 			}
 			return page, nil
 		}).AnyTimes()
+}
+
+// testContactID is the id of the n-th contact of a test audience: the ids sort as the
+// contacts are numbered, as the recipient query serves them.
+func testContactID(n int) string {
+	return fmt.Sprintf("00000000-0000-4000-8000-%012d", n)
 }
 
 // sentBatch is what one SendBatch call was handed.
@@ -149,7 +156,7 @@ func TestOrchestrator_Process_RunAfterAManualPickSendsTheWinnerOnly(t *testing.T
 		TestPhaseCompleted: true,
 		RecipientOffset:    2,
 		EnqueuedCount:      2,
-		LastProcessedEmail: "b@example.com",
+		LastProcessedID:    testContactID(2),
 	})
 
 	allDone, err := m.orchestrator(nil).Process(context.Background(), task, time.Now().Add(30*time.Second))
@@ -246,7 +253,7 @@ func TestOrchestrator_Process_WinnerPhaseThatCannotSendTheWinnerFails(t *testing
 			TestPhaseCompleted: true,
 			RecipientOffset:    2,
 			EnqueuedCount:      2,
-			LastProcessedEmail: "b@example.com",
+			LastProcessedID:    testContactID(2),
 		})
 
 		allDone, err := m.orchestrator(nil).Process(context.Background(), task, time.Now().Add(30*time.Second))

@@ -65,11 +65,10 @@ func TestTransactionalNotificationService_SendNotification_TrackingConsent(t *te
 		m.repo.EXPECT().Get(gomock.Any(), workspaceID, notificationID).Return(notification, nil)
 
 		var upserted *domain.Contact
-		m.contactService.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).DoAndReturn(func(_ context.Context, _ string, c *domain.Contact) domain.UpsertContactOperation {
+		m.contactService.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _ string, c *domain.Contact, _ ...domain.ContactUpsertOption) domain.UpsertContactOperation {
 			upserted = c
-			return domain.UpsertContactOperation{Email: recipientEmail, Action: domain.UpsertContactOperationUpdate}
+			return domain.UpsertContactOperation{Contact: stored, Email: recipientEmail, Action: domain.UpsertContactOperationUpdate}
 		})
-		m.contactService.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, recipientEmail).Return(stored, nil)
 
 		var sent domain.SendEmailRequest
 		m.emailService.EXPECT().SendEmailForTemplate(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, req domain.SendEmailRequest) error {

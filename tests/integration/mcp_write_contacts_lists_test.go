@@ -83,7 +83,7 @@ func TestMCPWriteToolsContactsAndLists(t *testing.T) {
 		t.Helper()
 		var status string
 		var removed bool
-		err := db.QueryRow(`SELECT status, deleted_at IS NOT NULL FROM contact_lists WHERE email = $1 AND list_id = $2`, email, listID).Scan(&status, &removed)
+		err := db.QueryRow(`SELECT status, deleted_at IS NOT NULL FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`, email, listID).Scan(&status, &removed)
 		if err == sql.ErrNoRows {
 			return "none"
 		}
@@ -180,8 +180,8 @@ func TestMCPWriteToolsContactsAndLists(t *testing.T) {
 		// written and no timeline row is added.
 		structured(t, full.call("track_custom_event", call))
 		var events, timeline int
-		require.NoError(t, db.QueryRow(`SELECT count(*) FROM custom_events WHERE email = $1`, email).Scan(&events))
-		require.NoError(t, db.QueryRow(`SELECT count(*) FROM contact_timeline WHERE email = $1 AND kind = 'custom_event.order.completed'`, email).Scan(&timeline))
+		require.NoError(t, db.QueryRow(`SELECT count(*) FROM custom_events WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email).Scan(&events))
+		require.NoError(t, db.QueryRow(`SELECT count(*) FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = 'custom_event.order.completed'`, email).Scan(&timeline))
 		assert.Equal(t, 1, events)
 		assert.Equal(t, 1, timeline)
 

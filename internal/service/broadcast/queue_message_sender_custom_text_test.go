@@ -45,7 +45,7 @@ func TestQueueMessageSender_BuildQueueEntry_CustomText(t *testing.T) {
 	build := func(t *testing.T, template *domain.Template, language string) *domain.EmailQueueEntry {
 		t.Helper()
 		entry, err := qms.buildQueueEntry(context.Background(), "workspace-1", "integration-1", "", "https://api.test.com",
-			testTrackingDecision(false), nil, broadcast, "msg-1", "ada@example.com", template, data, provider, language, "en")
+			testTrackingDecision(false), nil, broadcast, "msg-1", "ada@example.com", "", template, data, provider, language, "en")
 		require.NoError(t, err)
 		return entry
 	}

@@ -495,7 +495,7 @@ func TestNotificationCenterServiceInterface(t *testing.T) {
 // Simple mock implementation of NotificationCenterService
 type mockNotificationCenter struct{}
 
-func (m *mockNotificationCenter) GetContactPreferences(_ context.Context, _ string, _ string, _ string) (*ContactPreferencesResponse, error) {
+func (m *mockNotificationCenter) GetContactPreferences(_ context.Context, _ string, _ string, _ string, _ string) (*ContactPreferencesResponse, error) {
 	return nil, nil
 }
 

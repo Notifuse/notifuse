@@ -2,10 +2,10 @@ import type { ListStats } from '../../services/api/list'
 import type { ContactsView } from './contactsView'
 
 export interface ContactNavigationInput {
-  /** Emails of the loaded table rows, in their order. */
-  emails: string[]
-  /** The contact the sheet shows. */
-  email: string
+  /** The ids of the loaded table rows, in their order. */
+  keys: string[]
+  /** The id of the contact the sheet shows. */
+  key: string
   /** More rows can be loaded: a cursor remains and the row limit is not reached. */
   hasMore: boolean
   /** The view's real total when it is known (no search, no filter). */
@@ -18,29 +18,29 @@ export interface ContactNavigation {
   total?: number
   /** The total is the loaded rows and more remain: "50+". */
   more?: boolean
-  prevEmail?: string
-  nextEmail?: string
+  prevKey?: string
+  nextKey?: string
   /** On the last loaded row with more to load: J loads the next page first. */
   needsMore: boolean
 }
 
 /** Where the open contact sits in the table, and its neighbours. Reads only the loaded rows. */
 export function contactNavigation({
-  emails,
-  email,
+  keys,
+  key,
   hasMore,
   exactTotal
 }: ContactNavigationInput): ContactNavigation {
-  const index = emails.indexOf(email)
+  const index = keys.indexOf(key)
   if (index === -1) return { needsMore: false }
-  const isLast = index === emails.length - 1
+  const isLast = index === keys.length - 1
   const exact = exactTotal !== undefined
   return {
     position: index + 1,
-    total: exact ? Math.max(exactTotal, emails.length) : emails.length,
+    total: exact ? Math.max(exactTotal, keys.length) : keys.length,
     more: !exact && hasMore,
-    prevEmail: index > 0 ? emails[index - 1] : undefined,
-    nextEmail: isLast ? undefined : emails[index + 1],
+    prevKey: index > 0 ? keys[index - 1] : undefined,
+    nextKey: isLast ? undefined : keys[index + 1],
     needsMore: isLast && hasMore
   }
 }

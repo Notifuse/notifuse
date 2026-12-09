@@ -9,7 +9,37 @@ import (
 )
 
 func TestTrackContactChangesFunction_RecordsEveryTrackedColumn(t *testing.T) {
-	sql := TrackContactChangesFunction()
+	for name, tc := range map[string]struct {
+		sql     string
+		columns []string
+	}{
+		"keyed by contact id":      {TrackContactChangesFunctionV46(), TrackedContactColumns},
+		"keyed by email, as in 45": {TrackContactChangesFunction(), trackedContactColumnsBeforeV46},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assertRecordsColumns(t, tc.sql, tc.columns)
+		})
+	}
+}
+
+func TestTrackedContactColumns_AddTheAddressToTheColumnsOf45(t *testing.T) {
+	assert.Equal(t, append([]string{"email"}, trackedContactColumnsBeforeV46...), TrackedContactColumns)
+	assert.NotContains(t, trackedContactColumnsBeforeV46, "email")
+}
+
+func TestTrackContactChangesFunctionV46_WritesTheTimelineByContactID(t *testing.T) {
+	sql := TrackContactChangesFunctionV46()
+	require.Contains(t, sql, "CREATE OR REPLACE FUNCTION track_contact_changes()")
+	assert.Contains(t, sql, "VALUES (NEW.id, op, 'contact', 'contact.created', changes_json, NEW.created_at);")
+	assert.Contains(t, sql, "VALUES (NEW.id, op, 'contact', 'contact.updated', changes_json, NEW.updated_at);")
+	assert.NotContains(t, sql, "contact_timeline (email")
+	assert.Contains(t, sql, "IF changes_json = '{}'::jsonb THEN RETURN NEW; END IF;",
+		"an update that changes no tracked column writes nothing")
+	assert.NotContains(t, sql, "tracking_consent_updated_at", "a date alone is no change to report")
+}
+
+func assertRecordsColumns(t *testing.T, sql string, columns []string) {
+	t.Helper()
 
 	pairs := regexp.MustCompile(`IF OLD\.(\w+) IS DISTINCT FROM NEW\.(\w+) THEN changes_json := changes_json \|\| jsonb_build_object\('(\w+)', jsonb_build_object\('old', OLD\.(\w+), 'new', NEW\.(\w+)\)\); END IF;`).FindAllStringSubmatch(sql, -1)
 
@@ -20,7 +50,7 @@ func TestTrackContactChangesFunction_RecordsEveryTrackedColumn(t *testing.T) {
 		}
 		recorded = append(recorded, p[1])
 	}
-	assert.Equal(t, TrackedContactColumns, recorded)
+	assert.Equal(t, columns, recorded)
 }
 
 func TestTrackContactChangesFunction_ConsentChangesAreRecordedButNotTheirDate(t *testing.T) {

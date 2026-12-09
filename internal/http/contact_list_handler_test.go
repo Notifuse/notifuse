@@ -98,7 +98,7 @@ func TestContactListHandler_HandleGetByIDs(t *testing.T) {
 			method:      http.MethodGet,
 			queryParams: "workspace_id=workspace123&email=test@example.com&list_id=list123",
 			setupMock: func(m *mocks.MockContactListService) {
-				m.EXPECT().GetContactListByIDs(gomock.Any(), "workspace123", "test@example.com", "list123").Return(&domain.ContactList{
+				m.EXPECT().GetContactListByIDs(gomock.Any(), "workspace123", domain.ContactDesignation{Email: "test@example.com"}, "list123").Return(&domain.ContactList{
 					Email:  "test@example.com",
 					ListID: "list123",
 					Status: domain.ContactListStatusActive,
@@ -129,7 +129,7 @@ func TestContactListHandler_HandleGetByIDs(t *testing.T) {
 			method:      http.MethodGet,
 			queryParams: "workspace_id=workspace123&email=test@example.com&list_id=list123",
 			setupMock: func(m *mocks.MockContactListService) {
-				m.EXPECT().GetContactListByIDs(gomock.Any(), "workspace123", "test@example.com", "list123").Return(nil, errors.New("service error"))
+				m.EXPECT().GetContactListByIDs(gomock.Any(), "workspace123", domain.ContactDesignation{Email: "test@example.com"}, "list123").Return(nil, errors.New("service error"))
 			},
 			expectedStatus: http.StatusInternalServerError,
 		},
@@ -247,7 +247,7 @@ func TestContactListHandler_HandleGetListsByContact(t *testing.T) {
 			method:      http.MethodGet,
 			queryParams: "workspace_id=workspace123&email=test@example.com",
 			setupMock: func(m *mocks.MockContactListService) {
-				m.EXPECT().GetListsByEmail(gomock.Any(), "workspace123", "test@example.com").Return([]*domain.ContactList{
+				m.EXPECT().GetListsByContact(gomock.Any(), "workspace123", domain.ContactDesignation{Email: "test@example.com"}).Return([]*domain.ContactList{
 					{
 						Email:  "test@example.com",
 						ListID: "list1",
@@ -267,7 +267,7 @@ func TestContactListHandler_HandleGetListsByContact(t *testing.T) {
 			method:      http.MethodGet,
 			queryParams: "workspace_id=workspace123",
 			setupMock: func(m *mocks.MockContactListService) {
-				m.EXPECT().GetListsByEmail(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+				m.EXPECT().GetListsByContact(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 			},
 			expectedStatus: http.StatusBadRequest,
 		},
@@ -276,7 +276,7 @@ func TestContactListHandler_HandleGetListsByContact(t *testing.T) {
 			method:      http.MethodPost,
 			queryParams: "workspace_id=workspace123&email=test@example.com",
 			setupMock: func(m *mocks.MockContactListService) {
-				m.EXPECT().GetListsByEmail(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+				m.EXPECT().GetListsByContact(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 			},
 			expectedStatus: http.StatusMethodNotAllowed,
 		},
@@ -285,7 +285,7 @@ func TestContactListHandler_HandleGetListsByContact(t *testing.T) {
 			method:      http.MethodGet,
 			queryParams: "workspace_id=workspace123&email=test@example.com",
 			setupMock: func(m *mocks.MockContactListService) {
-				m.EXPECT().GetListsByEmail(gomock.Any(), "workspace123", "test@example.com").Return(nil, errors.New("service error"))
+				m.EXPECT().GetListsByContact(gomock.Any(), "workspace123", domain.ContactDesignation{Email: "test@example.com"}).Return(nil, errors.New("service error"))
 			},
 			expectedStatus: http.StatusInternalServerError,
 		},
@@ -330,7 +330,7 @@ func TestContactListHandler_HandleUpdateStatus(t *testing.T) {
 				Status:      "unsubscribed",
 			},
 			setupMock: func(m *mocks.MockContactListService) {
-				m.EXPECT().UpdateContactListStatus(gomock.Any(), "workspace123", "test@example.com", "list123", domain.ContactListStatusUnsubscribed, false).Return(&domain.UpdateContactListStatusResult{
+				m.EXPECT().UpdateContactListStatus(gomock.Any(), "workspace123", domain.ContactDesignation{Email: "test@example.com"}, "list123", domain.ContactListStatusUnsubscribed, false).Return(&domain.UpdateContactListStatusResult{
 					Success: true,
 					Message: "status updated successfully",
 					Found:   true,
@@ -371,7 +371,7 @@ func TestContactListHandler_HandleUpdateStatus(t *testing.T) {
 				Status:      "unsubscribed",
 			},
 			setupMock: func(m *mocks.MockContactListService) {
-				m.EXPECT().UpdateContactListStatus(gomock.Any(), "workspace123", "test@example.com", "list123", domain.ContactListStatusUnsubscribed, false).Return(nil, errors.New("service error"))
+				m.EXPECT().UpdateContactListStatus(gomock.Any(), "workspace123", domain.ContactDesignation{Email: "test@example.com"}, "list123", domain.ContactListStatusUnsubscribed, false).Return(nil, errors.New("service error"))
 			},
 			expectedStatus: http.StatusInternalServerError,
 		},
@@ -423,7 +423,7 @@ func TestContactListHandler_HandleUpdateStatus_Resubscribe(t *testing.T) {
 			name: "resubscribe true reaches the service",
 			body: `{"workspace_id":"workspace123","email":"test@example.com","list_id":"list123","status":"active","resubscribe":true}`,
 			setupMock: func(m *mocks.MockContactListService) {
-				m.EXPECT().UpdateContactListStatus(gomock.Any(), "workspace123", "test@example.com", "list123", domain.ContactListStatusActive, true).
+				m.EXPECT().UpdateContactListStatus(gomock.Any(), "workspace123", domain.ContactDesignation{Email: "test@example.com"}, "list123", domain.ContactListStatusActive, true).
 					Return(&domain.UpdateContactListStatusResult{Success: true, Message: "contact resubscribed", Found: true}, nil)
 			},
 			expectedStatus: http.StatusOK,
@@ -432,7 +432,7 @@ func TestContactListHandler_HandleUpdateStatus_Resubscribe(t *testing.T) {
 			name: "no resubscribe key means false",
 			body: `{"workspace_id":"workspace123","email":"test@example.com","list_id":"list123","status":"active"}`,
 			setupMock: func(m *mocks.MockContactListService) {
-				m.EXPECT().UpdateContactListStatus(gomock.Any(), "workspace123", "test@example.com", "list123", domain.ContactListStatusActive, false).
+				m.EXPECT().UpdateContactListStatus(gomock.Any(), "workspace123", domain.ContactDesignation{Email: "test@example.com"}, "list123", domain.ContactListStatusActive, false).
 					Return(nil, &domain.ErrContactListOptedOut{Status: domain.ContactListStatusUnsubscribed})
 			},
 			expectedStatus: http.StatusConflict,
@@ -445,7 +445,7 @@ func TestContactListHandler_HandleUpdateStatus_Resubscribe(t *testing.T) {
 			name: "a wrapped opt-out refusal is still a 409",
 			body: `{"workspace_id":"workspace123","email":"test@example.com","list_id":"list123","status":"pending"}`,
 			setupMock: func(m *mocks.MockContactListService) {
-				m.EXPECT().UpdateContactListStatus(gomock.Any(), "workspace123", "test@example.com", "list123", domain.ContactListStatusPending, false).
+				m.EXPECT().UpdateContactListStatus(gomock.Any(), "workspace123", domain.ContactDesignation{Email: "test@example.com"}, "list123", domain.ContactListStatusPending, false).
 					Return(nil, fmt.Errorf("update: %w", &domain.ErrContactListOptedOut{Status: domain.ContactListStatusComplained}))
 			},
 			expectedStatus: http.StatusConflict,
@@ -500,7 +500,7 @@ func TestContactListHandler_HandleRemoveContact(t *testing.T) {
 				ListID:      "list123",
 			},
 			setupMock: func(m *mocks.MockContactListService) {
-				m.EXPECT().RemoveContactFromList(gomock.Any(), "workspace123", "test@example.com", "list123").Return(nil)
+				m.EXPECT().RemoveContactFromList(gomock.Any(), "workspace123", domain.ContactDesignation{Email: "test@example.com"}, "list123").Return(nil)
 			},
 			expectedStatus: http.StatusOK,
 		},
@@ -535,7 +535,7 @@ func TestContactListHandler_HandleRemoveContact(t *testing.T) {
 				ListID:      "list123",
 			},
 			setupMock: func(m *mocks.MockContactListService) {
-				m.EXPECT().RemoveContactFromList(gomock.Any(), "workspace123", "test@example.com", "list123").Return(errors.New("service error"))
+				m.EXPECT().RemoveContactFromList(gomock.Any(), "workspace123", domain.ContactDesignation{Email: "test@example.com"}, "list123").Return(errors.New("service error"))
 			},
 			expectedStatus: http.StatusInternalServerError,
 		},
@@ -591,7 +591,7 @@ func TestContactListHandler_PermissionDenied(t *testing.T) {
 		{
 			name: "GetByIDs",
 			setupMock: func(m *mocks.MockContactListService) {
-				m.EXPECT().GetContactListByIDs(gomock.Any(), "workspace123", "test@example.com", "list123").
+				m.EXPECT().GetContactListByIDs(gomock.Any(), "workspace123", domain.ContactDesignation{Email: "test@example.com"}, "list123").
 					Return(nil, denial(domain.PermissionResourceLists, domain.PermissionTypeRead))
 			},
 			serve: func(h *ContactListHandler, w http.ResponseWriter) {
@@ -617,7 +617,7 @@ func TestContactListHandler_PermissionDenied(t *testing.T) {
 		{
 			name: "GetListsByContact",
 			setupMock: func(m *mocks.MockContactListService) {
-				m.EXPECT().GetListsByEmail(gomock.Any(), "workspace123", "test@example.com").
+				m.EXPECT().GetListsByContact(gomock.Any(), "workspace123", domain.ContactDesignation{Email: "test@example.com"}).
 					Return(nil, denial(domain.PermissionResourceContacts, domain.PermissionTypeRead))
 			},
 			serve: func(h *ContactListHandler, w http.ResponseWriter) {
@@ -630,7 +630,7 @@ func TestContactListHandler_PermissionDenied(t *testing.T) {
 		{
 			name: "UpdateStatus",
 			setupMock: func(m *mocks.MockContactListService) {
-				m.EXPECT().UpdateContactListStatus(gomock.Any(), "workspace123", "test@example.com", "list123", domain.ContactListStatusUnsubscribed, false).
+				m.EXPECT().UpdateContactListStatus(gomock.Any(), "workspace123", domain.ContactDesignation{Email: "test@example.com"}, "list123", domain.ContactListStatusUnsubscribed, false).
 					Return(nil, denial(domain.PermissionResourceLists, domain.PermissionTypeWrite))
 			},
 			serve: func(h *ContactListHandler, w http.ResponseWriter) {
@@ -650,7 +650,7 @@ func TestContactListHandler_PermissionDenied(t *testing.T) {
 		{
 			name: "RemoveContact",
 			setupMock: func(m *mocks.MockContactListService) {
-				m.EXPECT().RemoveContactFromList(gomock.Any(), "workspace123", "test@example.com", "list123").
+				m.EXPECT().RemoveContactFromList(gomock.Any(), "workspace123", domain.ContactDesignation{Email: "test@example.com"}, "list123").
 					Return(denial(domain.PermissionResourceContacts, domain.PermissionTypeWrite))
 			},
 			serve: func(h *ContactListHandler, w http.ResponseWriter) {
@@ -703,13 +703,13 @@ func TestContactListHandler_HandleUpdateStatus_AuditOnlyResubscriptions(t *testi
 			mock: func(m *mocks.MockContactListService) {}, wantCode: http.StatusMethodNotAllowed},
 		{name: "plain status change", method: http.MethodPost, body: `{"workspace_id":"ws","email":"a@example.com","list_id":"l","status":"unsubscribed"}`,
 			mock: func(m *mocks.MockContactListService) {
-				m.EXPECT().UpdateContactListStatus(gomock.Any(), "ws", "a@example.com", "l", domain.ContactListStatusUnsubscribed, false).
+				m.EXPECT().UpdateContactListStatus(gomock.Any(), "ws", domain.ContactDesignation{Email: "a@example.com"}, "l", domain.ContactListStatusUnsubscribed, false).
 					Return(&domain.UpdateContactListStatusResult{Success: true, Found: true}, nil)
 			}, wantCode: http.StatusOK},
 		{name: "re-subscription", method: http.MethodPost, body: `{"workspace_id":"ws","email":"a@example.com","list_id":"l","status":"active","resubscribe":true}`,
 			mock: func(m *mocks.MockContactListService) {
-				m.EXPECT().UpdateContactListStatus(gomock.Any(), "ws", "a@example.com", "l", domain.ContactListStatusActive, true).
-					DoAndReturn(func(ctx context.Context, _, _, _ string, _ domain.ContactListStatus, _ bool) (*domain.UpdateContactListStatusResult, error) {
+				m.EXPECT().UpdateContactListStatus(gomock.Any(), "ws", domain.ContactDesignation{Email: "a@example.com"}, "l", domain.ContactListStatusActive, true).
+					DoAndReturn(func(ctx context.Context, _ string, _ domain.ContactDesignation, _ string, _ domain.ContactListStatus, _ bool) (*domain.UpdateContactListStatusResult, error) {
 						domain.AuditFromContext(ctx).AddMetadata(domain.AuditResubscribedListIDs, []string{"l"})
 						return &domain.UpdateContactListStatusResult{Success: true, Found: true}, nil
 					})

@@ -86,7 +86,7 @@ func TestSubscribeRefusalWritesNothing(t *testing.T) {
 		t.Helper()
 		var status string
 		require.NoError(t, db.QueryRowContext(ctx,
-			`SELECT status FROM contact_lists WHERE email = $1 AND list_id = $2`, email, list.ID).Scan(&status))
+			`SELECT status FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`, email, list.ID).Scan(&status))
 		return status
 	}
 	// optedOut creates a contact named Before with the given status on the list.
@@ -197,7 +197,7 @@ func TestSubscribeRefusalWritesNothing(t *testing.T) {
 		assert.Equal(t, "unsubscribed", reported)
 
 		assert.Equal(t, 0, contactCount(t, email), "the refused request inserts no contact")
-		assert.Equal(t, 0, count(t, `SELECT COUNT(*) FROM contact_lists WHERE email = $1`, email))
+		assert.Equal(t, 0, count(t, `SELECT COUNT(*) FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email))
 		assert.Equal(t, 1, storedOptOuts(t, email), "the opt-out stays stored for the next insert")
 	})
 

@@ -80,7 +80,7 @@ func TestAutomationUnsubscribeAsDelivered(t *testing.T) {
 		t.Helper()
 		var status string
 		err := workspaceDB.QueryRowContext(context.Background(),
-			`SELECT status FROM contact_lists WHERE email = $1 AND list_id = $2`, email, listID).Scan(&status)
+			`SELECT status FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`, email, listID).Scan(&status)
 		require.NoError(t, err, "expected a contact_lists row for %s", email)
 		return domain.ContactListStatus(status)
 	}
@@ -252,7 +252,7 @@ func TestAutomationUnsubscribeAsDelivered(t *testing.T) {
 			email, msg := deliver(t, automation, false)
 			u := listUnsubscribeURL(t, msg)
 			require.Equal(t, automation.listID, u.Query().Get("lids"), "the email carries the automation list's links")
-			require.Zero(t, countRows(t, `SELECT COUNT(*) FROM contact_lists WHERE email = $1`, email))
+			require.Zero(t, countRows(t, `SELECT COUNT(*) FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email))
 
 			contentType, body := oc.build(t)
 			resp := requestListUnsubscribeURL(t, http.MethodPost, u, contentType, body)
@@ -302,7 +302,7 @@ func TestAutomationUnsubscribeAsDelivered(t *testing.T) {
 		require.Equal(t, "/notification-center", page.Path)
 		params := page.Query()
 		require.Equal(t, "confirm_unsubscribe", params.Get("action"))
-		require.Zero(t, countRows(t, `SELECT COUNT(*) FROM contact_lists WHERE email = $1`, email),
+		require.Zero(t, countRows(t, `SELECT COUNT(*) FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email),
 			"opening the link must not unsubscribe anyone")
 
 		widgetUnsubscribe(t, params)
@@ -325,7 +325,7 @@ func TestAutomationUnsubscribeAsDelivered(t *testing.T) {
 		resp := requestListUnsubscribeURL(t, http.MethodPost, u, contentType, body)
 
 		assert.Equal(t, http.StatusOK, resp.StatusCode)
-		assert.Zero(t, countRows(t, `SELECT COUNT(*) FROM contact_lists WHERE email = $1`, email))
+		assert.Zero(t, countRows(t, `SELECT COUNT(*) FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email))
 		assert.False(t, messageMarked(t, msg))
 	})
 
@@ -344,6 +344,11 @@ func TestAutomationUnsubscribeAsDelivered(t *testing.T) {
 
 	t.Run("contact erased after delivery: one-click POST succeeds and stores nothing", func(t *testing.T) {
 		email, msg := deliver(t, automation, false)
+		// Read before the deletion: afterwards the address designates nobody, and a row
+		// written for the erased contact could only be found by its id.
+		var contactID string
+		require.NoError(t, workspaceDB.QueryRowContext(context.Background(),
+			`SELECT id::text FROM contacts WHERE email = $1`, email).Scan(&contactID))
 		resp, err := client.Post("/api/contacts.delete", map[string]interface{}{
 			"workspace_id": workspace.ID,
 			"email":        email,
@@ -357,8 +362,8 @@ func TestAutomationUnsubscribeAsDelivered(t *testing.T) {
 		oneClick := requestListUnsubscribeURL(t, http.MethodPost, listUnsubscribeURL(t, msg), contentType, body)
 
 		assert.Equal(t, http.StatusOK, oneClick.StatusCode)
-		assert.Zero(t, countRows(t, `SELECT COUNT(*) FROM contact_lists WHERE email = $1`, email),
-			"the erased address must not be stored again")
+		assert.Zero(t, countRows(t, `SELECT COUNT(*) FROM contact_lists WHERE contact_id = $1::uuid`, contactID),
+			"the erased contact must not be stored again")
 		assert.Zero(t, countRows(t, `SELECT COUNT(*) FROM contacts WHERE email = $1`, email))
 		// Erasure keeps the message with the address redacted. Marking it would still fire
 		// its email.unsubscribed webhook, which names the message.
@@ -391,7 +396,7 @@ func TestAutomationUnsubscribeAsDelivered(t *testing.T) {
 		oneClick := requestListUnsubscribeURL(t, http.MethodPost, listUnsubscribeURL(t, msg), contentType, body)
 
 		assert.Equal(t, http.StatusOK, oneClick.StatusCode)
-		assert.Zero(t, countRows(t, `SELECT COUNT(*) FROM contact_lists WHERE email = $1`, email))
+		assert.Zero(t, countRows(t, `SELECT COUNT(*) FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email))
 		assert.False(t, messageMarked(t, msg), "nothing was recorded, so the message isn't marked")
 	})
 }

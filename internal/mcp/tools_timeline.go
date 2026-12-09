@@ -63,24 +63,26 @@ func (s *Server) getContactTimelineTool() *Tool {
 			"Each entry has its kind (such as email.clicked), the changed values and a short description of the object. " +
 			"created_at is when the entry happened: a custom event is dated by its occurred_at, so an event that happened in the past sorts among older entries, even before the contact's creation. " +
 			"Emails and provider events need the message_history read permission. Website visits need the web_analytics read permission. " +
-			"Types the key cannot read are left out and named in omitted_entity_types. Returns a not_found error when no contact has this email. " +
-			"To get the next page, pass next_cursor back as cursor with the same email and entity_types.",
+			"Types the key cannot read are left out and named in omitted_entity_types. " +
+			"Give contact_id or email. With both, the contact must hold this address, or the call answers a conflict. Returns a not_found error when nobody is designated. " +
+			"To get the next page, pass next_cursor back as cursor with the same contact_id, email and entity_types.",
 		Class: ClassRead,
 		Pairs: []Pair{{Resource: domain.PermissionResourceContacts, Verb: domain.PermissionTypeRead}},
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
 				"workspace_id": map[string]any{"type": "string", "description": "Workspace ID from list_workspaces."},
-				"email":        map[string]any{"type": "string", "description": "The contact's email address."},
+				"contact_id":   map[string]any{"type": "string", "description": contactIDDescription},
+				"email":        map[string]any{"type": "string", "description": contactEmailDescription},
 				"entity_types": map[string]any{
 					"type":        "array",
 					"items":       map[string]any{"type": "string", "enum": timelineEntityTypes},
 					"description": "Keep only entries of these types. Default: every type the key may read.",
 				},
 				"limit":  map[string]any{"type": "integer", "description": "1 to 50, default 20."},
-				"cursor": map[string]any{"type": "string", "description": "next_cursor of the previous page, with the same email and entity_types."},
+				"cursor": map[string]any{"type": "string", "description": "next_cursor of the previous page, with the same contact_id, email and entity_types."},
 			},
-			"required":             []string{"workspace_id", "email"},
+			"required":             []string{"workspace_id"},
 			"additionalProperties": false,
 		},
 		Handler: s.getContactTimeline,
@@ -88,6 +90,7 @@ func (s *Server) getContactTimelineTool() *Tool {
 }
 
 type getContactTimelineArgs struct {
+	ContactID   string   `json:"contact_id"`
 	Email       string   `json:"email"`
 	EntityTypes []string `json:"entity_types"`
 	Limit       *int     `json:"limit"`
@@ -108,6 +111,7 @@ type timelineEntry struct {
 
 type getContactTimelineOutput struct {
 	Workspace          WorkspaceRef    `json:"workspace"`
+	ContactID          string          `json:"contact_id,omitempty"`
 	Email              string          `json:"email"`
 	Entries            []timelineEntry `json:"entries"`
 	OmittedEntityTypes []string        `json:"omitted_entity_types"`
@@ -119,10 +123,9 @@ func (s *Server) getContactTimeline(ctx context.Context, call *Call) (any, error
 	if err := call.DecodeArgs(&args); err != nil {
 		return nil, validationError("invalid arguments: %v", err)
 	}
-	// timeline.list matches the email verbatim.
-	email := domain.NormalizeEmail(args.Email)
-	if email == "" {
-		return nil, validationError("email is required")
+	designation, toolErr := contactArgument(call.Args)
+	if toolErr != nil {
+		return nil, toolErr
 	}
 	limit, toolErr := PageLimit(args.Limit)
 	if toolErr != nil {
@@ -130,7 +133,8 @@ func (s *Server) getContactTimeline(ctx context.Context, call *Call) (any, error
 	}
 	asked := askedEntityTypes(args.EntityTypes)
 
-	filters := map[string]any{"email": email}
+	// A cursor is bound to the contact as the call designates it.
+	filters := contactRequestFields(map[string]any{}, designation, "contact_id")
 	if len(asked) > 0 {
 		filters["entity_types"] = asked
 	}
@@ -150,21 +154,36 @@ func (s *Server) getContactTimeline(ctx context.Context, call *Call) (any, error
 
 	// The timeline of an address nobody has is empty, which would read as a
 	// contact with no history.
-	if _, err := s.deps.Contacts.GetContactByEmail(ctx, call.WorkspaceID, email); err != nil {
+	var contact *domain.Contact
+	var err error
+	if designation.ContactID != "" {
+		contact, err = s.deps.Contacts.GetContactByID(ctx, call.WorkspaceID, designation.ContactID)
+	} else {
+		contact, err = s.deps.Contacts.GetContactByEmail(ctx, call.WorkspaceID, designation.Email)
+	}
+	if err != nil {
 		return nil, err
+	}
+	if contact == nil {
+		return nil, domain.ErrContactNotFound
 	}
 
 	serviceTypes := slices.Clone(asked)
 	if slices.Contains(serviceTypes, domain.TimelineEntityInboundWebhookEvent) {
 		serviceTypes = append(serviceTypes, domain.TimelineEntityWebhookEvent)
 	}
-	entries, next, err := s.deps.Timeline.List(ctx, call.WorkspaceID, email, limit, apiCursor, serviceTypes)
+	entries, next, err := s.deps.Timeline.List(ctx, call.WorkspaceID, designation, limit, apiCursor, serviceTypes)
 	if err != nil {
 		return nil, err
 	}
 
+	email := contact.Email
+	if email == "" {
+		email = designation.Email
+	}
 	out := getContactTimelineOutput{
 		Workspace:          call.WorkspaceRef(),
+		ContactID:          contact.ID,
 		Email:              email,
 		Entries:            make([]timelineEntry, 0, len(entries)),
 		OmittedEntityTypes: omittedEntityTypes(asked, call.Effective),

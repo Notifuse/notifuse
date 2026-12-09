@@ -2,18 +2,24 @@
 # It contains only the fields that are accepted by the API
 ContactInput:
   type: object
-  required:
-    - email
+  description: >-
+    A contact to create or update. It is designated by `id`, `email` or `external_id`: at least one of them. A new
+    contact needs an `email`.
   properties:
+    id:
+      type: string
+      format: uuid
+      description: The contact's id, as Notifuse returned it. It designates an existing contact; an id that is no contact's is refused with a 404. Never set on a new contact — Notifuse assigns it.
+      example: 0f8fad5b-d9cb-469f-a165-70867728950e
     email:
       type: string
       format: email
-      description: Email address of the contact. This is the contact's unique identifier — upserts always match contacts by email address.
+      description: Email address of the contact, unique in the workspace. Required to create a contact. Given with the `id` or the `external_id` of an existing contact, it becomes that contact's email.
       example: user@example.com
     external_id:
       type: string
       nullable: true
-      description: Optional identifier for the contact in your own system (e.g. your user ID). Stored and searchable, but not unique and never used to match contacts during upserts — sending an existing external_id with a new email address creates a second contact.
+      description: Optional identifier for the contact in your own system (e.g. your user ID), unique in the workspace. It designates the contact that holds it; given with the `id` or the `email` of a contact that has another one, it becomes that contact's `external_id`.
       example: user_12345
     timezone:
       type: string
@@ -209,17 +215,23 @@ ContactInput:
 Contact:
   type: object
   required:
+    - id
     - email
   properties:
+    id:
+      type: string
+      format: uuid
+      description: The contact's id, assigned by Notifuse. It never changes, while the email and the `external_id` can.
+      example: 0f8fad5b-d9cb-469f-a165-70867728950e
     email:
       type: string
       format: email
-      description: Email address of the contact. This is the contact's unique identifier.
+      description: Email address of the contact, unique in the workspace.
       example: user@example.com
     external_id:
       type: string
       nullable: true
-      description: Identifier for the contact in your own system. Not unique — several contacts may share the same external_id.
+      description: Identifier for the contact in your own system, unique in the workspace.
       example: user_12345
     timezone:
       type: string
@@ -425,10 +437,15 @@ Contact:
 ContactSegment:
   type: object
   properties:
+    contact_id:
+      type: string
+      format: uuid
+      description: The contact's id
+      example: 0f8fad5b-d9cb-469f-a165-70867728950e
     email:
       type: string
       format: email
-      description: Email address of the contact
+      description: Email address the contact holds now
       example: user@example.com
     segment_id:
       type: string
@@ -453,10 +470,15 @@ ContactSegment:
 ContactList:
   type: object
   properties:
+    contact_id:
+      type: string
+      format: uuid
+      description: The contact's id
+      example: 0f8fad5b-d9cb-469f-a165-70867728950e
     email:
       type: string
       format: email
-      description: Email address of the contact
+      description: Email address the contact holds now
       example: user@example.com
     list_id:
       type: string
@@ -530,9 +552,16 @@ SubscribeToListsRequest:
 
 SubscriptionContact:
   type: object
-  required:
-    - email
+  description: >-
+    The contact to subscribe. The public `/subscribe` endpoint designates it by its `email`, which it requires, and
+    ignores `id` and `external_id`. `/api/lists.subscribe` called with an API key that has the contacts write permission
+    also accepts `id` or `external_id` in place of the email, as `contacts.upsert` does.
   properties:
+    id:
+      type: string
+      format: uuid
+      description: The id of an existing contact. `/api/lists.subscribe` with the contacts write permission only; ignored otherwise.
+      example: 0f8fad5b-d9cb-469f-a165-70867728950e
     email:
       type: string
       format: email
@@ -545,7 +574,7 @@ SubscriptionContact:
     external_id:
       type: string
       nullable: true
-      description: Optional identifier for the contact in your own system. Not unique — contacts are identified by email address.
+      description: Optional identifier for the contact in your own system, unique in the workspace. `/api/lists.subscribe` with the contacts write permission only; ignored otherwise.
       example: user_12345
     timezone:
       type: string
@@ -731,11 +760,20 @@ UpsertContactRequest:
 UpsertContactResponse:
   type: object
   properties:
+    contact_id:
+      type: string
+      format: uuid
+      description: The id of the contact created or updated
+      example: 0f8fad5b-d9cb-469f-a165-70867728950e
     email:
       type: string
       format: email
-      description: Email address of the contact
+      description: Email address of the contact after the write
       example: user@example.com
+    contact:
+      allOf:
+        - $ref: '#/Contact'
+      description: The contact as stored after the write.
     action:
       type: string
       enum:
@@ -752,14 +790,19 @@ UpsertContactResponse:
 
 DeleteContactRequest:
   type: object
+  description: The contact is designated by `contact_id`, by `email`, or by both when they are the same contact's.
   required:
     - workspace_id
-    - email
   properties:
     workspace_id:
       type: string
       description: The ID of the workspace
       example: ws_1234567890
+    contact_id:
+      type: string
+      format: uuid
+      description: The id of the contact to delete
+      example: 0f8fad5b-d9cb-469f-a165-70867728950e
     email:
       type: string
       format: email
@@ -782,7 +825,7 @@ BatchImportContactsRequest:
       example: ws_1234567890
     contacts:
       type: array
-      description: Array of contacts to import (create or update)
+      description: Array of contacts to import (create or update). An entry without an `email` must carry the `id` or the `external_id` of an existing contact. Entries that designate the same contact are applied in order.
       items:
         $ref: '#/ContactInput'
       minItems: 1
@@ -819,10 +862,15 @@ BatchImportContactsResponse:
 UpsertContactOperation:
   type: object
   properties:
+    contact_id:
+      type: string
+      format: uuid
+      description: The id of the contact created or updated. Absent on an error.
+      example: 0f8fad5b-d9cb-469f-a165-70867728950e
     email:
       type: string
       format: email
-      description: Email address of the contact
+      description: Email address of the contact after the write. On an error, the email the entry gave, which is empty when it designated its contact by `id` or `external_id`.
       example: user@example.com
     action:
       type: string
@@ -842,7 +890,6 @@ UpdateContactListStatusRequest:
   type: object
   required:
     - workspace_id
-    - email
     - list_id
     - status
   properties:
@@ -850,6 +897,11 @@ UpdateContactListStatusRequest:
       type: string
       description: The ID of the workspace
       example: ws_1234567890
+    contact_id:
+      type: string
+      format: uuid
+      description: The contact's id. Give it, the `email`, or both when they are the same contact's.
+      example: 0f8fad5b-d9cb-469f-a165-70867728950e
     email:
       type: string
       format: email
@@ -918,6 +970,11 @@ RemoveContactFromListRequest:
     workspace_id:
       type: string
       example: ws_1234567890
+    contact_id:
+      type: string
+      format: uuid
+      description: The contact's id. Give it, the `email`, or both when they are the same contact's.
+      example: 0f8fad5b-d9cb-469f-a165-70867728950e
     email:
       type: string
       format: email
@@ -927,7 +984,6 @@ RemoveContactFromListRequest:
       example: vip
   required:
     - workspace_id
-    - email
     - list_id
 
 ContactListResponse:

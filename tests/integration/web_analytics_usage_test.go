@@ -245,8 +245,8 @@ func TestWebAnalyticsUsageTimelineMeter(t *testing.T) {
 	insertTimeline := func(entityType, kind string) {
 		t.Helper()
 		_, err := wsDB.Exec(`
-			INSERT INTO contact_timeline (email, operation, entity_type, kind, created_at)
-			VALUES ($1, 'insert', $2, $3, $4)`,
+			INSERT INTO contact_timeline (contact_id, operation, entity_type, kind, created_at)
+			VALUES (test_contact_id($1), 'insert', $2, $3, $4)`,
 			"visitor@example.com", entityType, kind, at)
 		require.NoError(t, err)
 	}
@@ -264,8 +264,8 @@ func TestWebAnalyticsUsageTimelineMeter(t *testing.T) {
 
 	// A row outside the month must not leak in.
 	_, err = wsDB.Exec(`
-		INSERT INTO contact_timeline (email, operation, entity_type, kind, created_at)
-		VALUES ('visitor@example.com', 'insert', 'contact', 'contact.created', $1)`,
+		INSERT INTO contact_timeline (contact_id, operation, entity_type, kind, created_at)
+		VALUES (test_contact_id('visitor@example.com'), 'insert', 'contact', 'contact.created', $1)`,
 		month.AddDate(0, 1, 0))
 	require.NoError(t, err)
 

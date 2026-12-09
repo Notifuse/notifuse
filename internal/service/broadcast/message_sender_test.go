@@ -19,6 +19,7 @@ import (
 	"github.com/Notifuse/notifuse/pkg/notifuse_mjml"
 	"github.com/Notifuse/notifuse/pkg/trackingtoken"
 	"github.com/golang/mock/gomock"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -3733,7 +3734,25 @@ func assertIdentifies(t *testing.T, token string, email string) {
 	require.NotEmpty(t, token, "the tracked link should carry an identity token")
 	resolved, ok := domain.ResolveWebIdentity(&domain.WebTrackPayload{IdentifyToken: &token}, webIdentityTestSecret, time.Now())
 	require.True(t, ok, "the minted token must resolve with the workspace secret")
-	assert.Equal(t, email, resolved)
+	assert.Equal(t, email, resolved.Email)
+}
+
+// webIdentityTestContactID is the id of the contact that holds an address in
+// the identity tests: the same address always gives the same id.
+func webIdentityTestContactID(email string) string {
+	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("contact:"+email)).String()
+}
+
+// assertIdentifiesContact decrypts a minted nf_id back to the contact it names
+// by id. A link that names its contact stays that contact's when it changes
+// address, which an address alone cannot say.
+func assertIdentifiesContact(t *testing.T, token string, email string) {
+	t.Helper()
+
+	require.NotEmpty(t, token, "the tracked link should carry an identity token")
+	resolved, ok := domain.ResolveWebIdentity(&domain.WebTrackPayload{IdentifyToken: &token}, webIdentityTestSecret, time.Now())
+	require.True(t, ok, "the minted token must resolve with the workspace secret")
+	assert.Equal(t, domain.WebIdentity{Email: email, ContactID: webIdentityTestContactID(email)}, resolved)
 }
 
 // sendBatchTrackedLinks runs one broadcast through the direct sender and
@@ -3789,7 +3808,7 @@ func sendBatchTrackedLinks(t *testing.T, secretKey string, webAnalytics *domain.
 	recipients := make([]*domain.ContactWithList, 0, len(emails))
 	for _, email := range emails {
 		recipients = append(recipients, &domain.ContactWithList{
-			Contact:  &domain.Contact{Email: email},
+			Contact:  &domain.Contact{ID: webIdentityTestContactID(email), Email: email},
 			ListID:   "list-1",
 			ListName: "Test List",
 		})
@@ -3852,8 +3871,8 @@ func TestSendBatch_WebIdentityTokenIsPerRecipient(t *testing.T) {
 	queries := sendBatchTrackedLinks(t, webIdentityTestSecret, webAnalytics,
 		[]string{"recipient1@example.com", "recipient2@example.com"})
 
-	assertIdentifies(t, queries[0].Get(domain.WebIdentifyQueryParam), "recipient1@example.com")
-	assertIdentifies(t, queries[1].Get(domain.WebIdentifyQueryParam), "recipient2@example.com")
+	assertIdentifiesContact(t, queries[0].Get(domain.WebIdentifyQueryParam), "recipient1@example.com")
+	assertIdentifiesContact(t, queries[1].Get(domain.WebIdentifyQueryParam), "recipient2@example.com")
 }
 
 // TestSendBatch_WebIdentityGateClosed covers every way a workspace can fail to
@@ -3919,7 +3938,7 @@ func TestMintIdentifyToken(t *testing.T) {
 
 		for _, tc := range closed {
 			t.Run(tc.name, func(t *testing.T) {
-				token, hosts, err := mintIdentifyToken("recipient@example.com", tc.secretKey, tc.webAnalytics)
+				token, hosts, err := mintIdentifyToken("recipient@example.com", "", tc.secretKey, tc.webAnalytics)
 				require.NoError(t, err)
 				assert.Empty(t, token)
 				// Without hosts the link rewriter appends nothing, so the two
@@ -3936,10 +3955,22 @@ func TestMintIdentifyToken(t *testing.T) {
 			IdentifyFromEmailLinks: true,
 		}
 
-		token, hosts, err := mintIdentifyToken("recipient@example.com", webIdentityTestSecret, webAnalytics)
+		token, hosts, err := mintIdentifyToken("recipient@example.com", "", webIdentityTestSecret, webAnalytics)
 		require.NoError(t, err)
 		assertIdentifies(t, token, "recipient@example.com")
 		assert.Equal(t, webAnalytics.AllowedDomains, hosts)
+	})
+
+	t.Run("the identity names the contact when the send knows it", func(t *testing.T) {
+		webAnalytics := &domain.WebAnalyticsSettings{
+			Enabled:                true,
+			AllowedDomains:         []string{"example.com"},
+			IdentifyFromEmailLinks: true,
+		}
+
+		token, _, err := mintIdentifyToken("recipient@example.com", webIdentityTestContactID("recipient@example.com"), webIdentityTestSecret, webAnalytics)
+		require.NoError(t, err)
+		assertIdentifiesContact(t, token, "recipient@example.com")
 	})
 }
 

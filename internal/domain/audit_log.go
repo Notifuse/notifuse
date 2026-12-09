@@ -265,6 +265,38 @@ func (r *AuditRecord) SetTarget(targetType, targetID, targetName string) {
 	}
 }
 
+// AuditContactIDKey is the metadata key that holds the id of the contact an action was
+// done to.
+const AuditContactIDKey = "contact_id"
+
+// NameContact names the contact an action was done to. The target stays the address,
+// as it was before contacts had an id: a snapshot, since the contact can change it
+// later. The address the request gave is kept when there is one, and without any address
+// the id is the target. The id, which stays the same, goes in the metadata.
+func (r *AuditRecord) NameContact(contactID, email string) {
+	if r == nil || (contactID == "" && email == "") {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.finalized {
+		return
+	}
+	if r.event.TargetID == "" {
+		r.event.TargetType = AuditTargetContact
+		r.event.TargetID = email
+		if email == "" {
+			r.event.TargetID = contactID
+		}
+	}
+	if contactID != "" {
+		if r.event.Metadata == nil {
+			r.event.Metadata = make(map[string]any)
+		}
+		r.event.Metadata[AuditContactIDKey] = contactID
+	}
+}
+
 // SetChanges attaches a before/after map. Callers pass the output of AuditDiff
 // or a map they redacted themselves; the recorder redacts again before writing,
 // so a caller who forgets cannot leak a secret.

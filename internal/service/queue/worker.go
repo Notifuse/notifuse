@@ -207,6 +207,10 @@ type EmailQueueWorker struct {
 	// inFlight counts the rows dispatched and not yet done, for the shutdown log.
 	inFlight atomic.Int64
 
+	// droppedForRecipient counts the emails not sent because their contact was deleted
+	// or changed address while they waited, since the worker started.
+	droppedForRecipient atomic.Int64
+
 	// onCircuitOpen is optional; when unset an opening circuit only throttles.
 	onCircuitOpen CircuitOpenCallback
 }
@@ -747,6 +751,44 @@ func (w *EmailQueueWorker) processEntry(workspace *domain.Workspace, integration
 		request.CapturedMessageID = &capturedMessageID
 	}
 
+	// The email was built for one contact, at the address that contact held when it was
+	// queued. If the contact was deleted since, or moved to another address, it is not
+	// sent: its content is personal, and the address may be someone else's by now. The
+	// entry is removed and no message is recorded for it; a message an earlier attempt
+	// recorded is kept, emptied (DropIfRecipientChanged). This is checked here, at the
+	// provider call, for the reason given below for the reply guard. It does not look at
+	// the contact's subscriptions again, and a change that lands after it does not stop
+	// the email. A recipient that could not be checked fails closed: the entry is retried.
+	if entry.ContactID != nil {
+		dropped, checkErr := w.queueRepo.DropIfRecipientChanged(sendCtx, workspace.ID, entry)
+		if checkErr != nil {
+			if w.sendCtx.Err() != nil {
+				// A stop's abort: the row stays processing and is retried after the restart.
+				return nil
+			}
+			w.logger.WithFields(map[string]interface{}{
+				"entry_id": entry.ID,
+				"attempts": entry.Attempts + 1,
+				"error":    checkErr.Error(),
+			}).Warn("The email's recipient could not be checked before sending; retrying the email later")
+			w.retryUnsent(workspace, entry, fmt.Sprintf("failed to check the recipient before sending: %v", checkErr))
+			return nil
+		}
+		if dropped {
+			total := w.droppedForRecipient.Add(1)
+			w.logger.WithFields(map[string]interface{}{
+				"entry_id":      entry.ID,
+				"message_id":    entry.MessageID,
+				"contact_id":    *entry.ContactID,
+				"source_type":   entry.SourceType,
+				"source_id":     entry.SourceID,
+				"workspace_id":  workspace.ID,
+				"dropped_total": total,
+			}).Info("Email not sent: its contact was deleted or changed address after it was queued")
+			return nil
+		}
+	}
+
 	// Stop-on-reply just-in-time guard: for automation sends flagged with a
 	// contact_automation_id, re-check the journey right before sending. If a reply
 	// exited it after this email was enqueued, cancel the send.
@@ -1072,6 +1114,7 @@ func (w *EmailQueueWorker) upsertMessageHistory(
 	message := &domain.MessageHistory{
 		ID:              entry.MessageID,
 		ContactEmail:    entry.ContactEmail,
+		ContactID:       entry.ContactID,
 		TemplateID:      entry.TemplateID,
 		TemplateVersion: int64(entry.Payload.TemplateVersion),
 		Channel:         "email",
@@ -1188,6 +1231,12 @@ func (w *EmailQueueWorker) cleanupTerminallyFailed() {
 			}).Info("Swept expired failed queue entries")
 		}
 	}
+}
+
+// DroppedForChangedRecipient returns how many emails the worker did not send, since it
+// started, because their contact was deleted or changed address while they waited.
+func (w *EmailQueueWorker) DroppedForChangedRecipient() int64 {
+	return w.droppedForRecipient.Load()
 }
 
 // GetStats returns statistics about the rate limiters

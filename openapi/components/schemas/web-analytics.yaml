@@ -117,7 +117,7 @@ WebTrackPayload:
         out, to match the stored contact.
     identify_token:
       type: string
-      maxLength: 3174
+      maxLength: 3260
       description: >-
         Opaque encrypted credential carried by an email-click link (the nf_id
         parameter), and the alternative to the contact_email /
@@ -125,6 +125,11 @@ WebTrackPayload:
         undecryptable tokens cost the identity only, not the beat. Once
         decrypted, the address it carries passes through the same two further
         gates as a signed contact_email (rate limit, then contact-must-exist).
+
+
+        A token minted since 46.0 for an email sent to a contact names that
+        contact as well as the address. It identifies that contact whatever
+        address the contact holds now, and nobody once the contact is deleted.
 
 
         The length limit is a ceiling on what the server will look at, not a

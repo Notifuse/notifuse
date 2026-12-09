@@ -29,9 +29,11 @@ func TestMarkEmailsAsBouncedUnchangedSince(t *testing.T) {
 
 		// Each address is paired with its own reference time, in email order, and a
 		// row changed after it, or already complained or bounced, keeps its status.
-		mock.ExpectExec(`^UPDATE contact_lists AS cl SET status = 'bounced', updated_at = \$3 `+
-			`FROM unnest\(\$1::text\[\], \$2::timestamptz\[\]\) AS r\(email, since\) `+
-			`WHERE cl.email = r.email AND cl.updated_at <= r.since `+
+		// The holders are locked FOR KEY SHARE in id order before their rows are written.
+		mock.ExpectExec(`^WITH holders AS \( SELECT c\.id, r\.since FROM unnest\(\$1::text\[\], \$2::timestamptz\[\]\) AS r\(email, since\) `+
+			`JOIN contacts c ON c\.email = r\.email ORDER BY c\.id FOR KEY SHARE OF c \) `+
+			`UPDATE contact_lists AS cl SET status = 'bounced', updated_at = \$3 FROM holders c `+
+			`WHERE cl\.contact_id = c\.id AND cl\.updated_at <= c\.since `+
 			`AND cl.status NOT IN \('complained', 'bounced'\)$`).
 			WithArgs(
 				pq.Array([]string{"a@example.com", "b@example.com"}),
@@ -91,9 +93,10 @@ func TestMarkEmailsAsBouncedAt(t *testing.T) {
 		workspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws-123").Return(db, nil)
 
 		// Paired in email order, in UTC; a complained or bounced row keeps its status.
-		mock.ExpectExec(`^UPDATE contact_lists AS cl SET status = 'bounced', updated_at = r.at `+
-			`FROM unnest\(\$1::text\[\], \$2::timestamptz\[\]\) AS r\(email, at\) `+
-			`WHERE cl.email = r.email AND cl.status NOT IN \('complained', 'bounced'\)$`).
+		mock.ExpectExec(`^WITH holders AS \( SELECT c\.id, r\.at FROM unnest\(\$1::text\[\], \$2::timestamptz\[\]\) AS r\(email, at\) `+
+			`JOIN contacts c ON c\.email = r\.email ORDER BY c\.id FOR KEY SHARE OF c \) `+
+			`UPDATE contact_lists AS cl SET status = 'bounced', updated_at = c\.at FROM holders c `+
+			`WHERE cl\.contact_id = c\.id AND cl\.status NOT IN \('complained', 'bounced'\)$`).
 			WithArgs(
 				pq.Array([]string{"a@example.com", "b@example.com"}),
 				pq.Array([]string{atA.Format(time.RFC3339Nano), atB.UTC().Format(time.RFC3339Nano)}),

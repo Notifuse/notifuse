@@ -26,7 +26,7 @@ func TestNotificationCenterService_GetContactPreferences_ListsTheContactCanActOn
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockWorkspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
 	mockListRepo := mocks.NewMockListRepository(ctrl)
-	service := NewNotificationCenterService(mockContactRepo, mockWorkspaceRepo, mockListRepo, pkgmocks.NewMockLogger(ctrl))
+	service := NewNotificationCenterService(mockContactRepo, mockWorkspaceRepo, mockListRepo, nil, nil, pkgmocks.NewMockLogger(ctrl))
 
 	email := "user@example.com"
 	row := func(listID string, status domain.ContactListStatus) *domain.ContactList {
@@ -61,7 +61,7 @@ func TestNotificationCenterService_GetContactPreferences_ListsTheContactCanActOn
 	}, nil)
 
 	resp, err := service.GetContactPreferences(context.Background(), "workspace-123", email,
-		crypto.ComputeHMAC256([]byte(email), "test-secret-key"))
+		crypto.ComputeHMAC256([]byte(email), "test-secret-key"), "")
 	require.NoError(t, err)
 
 	listIDs := func(rows []*domain.ContactList) []string {
@@ -91,7 +91,7 @@ func NewTestNotificationCenterService(
 	mockHMACVerifier func(email string, providedHMAC string, secretKey string) bool,
 ) *TestNotificationCenterService {
 	return &TestNotificationCenterService{
-		NotificationCenterService: NewNotificationCenterService(contactRepo, workspaceRepo, listRepo, logger),
+		NotificationCenterService: NewNotificationCenterService(contactRepo, workspaceRepo, listRepo, nil, nil, logger),
 		mockHMACVerifier:          mockHMACVerifier,
 	}
 }
@@ -534,11 +534,13 @@ func TestNotificationCenterService_GetContactPreferences(t *testing.T) {
 				mockContactRepo,
 				mockWorkspaceRepo,
 				mockListRepo,
+				nil,
+				nil,
 				mockLogger,
 			)
 
 			// Call the method under test
-			result, err := service.GetContactPreferences(context.Background(), tc.workspaceID, tc.email, tc.emailHMAC)
+			result, err := service.GetContactPreferences(context.Background(), tc.workspaceID, tc.email, tc.emailHMAC, "")
 
 			// Verify expectations
 			if tc.expectedError != "" {
@@ -609,8 +611,8 @@ func TestNotificationCenterService_UpdateContactPreferences(t *testing.T) {
 					GetContactByEmail(gomock.Any(), "workspace-123", validEmail).
 					Return(&domain.Contact{Email: validEmail}, nil)
 				mockContactRepo.EXPECT().
-					UpsertContact(gomock.Any(), "workspace-123", gomock.Any()).
-					DoAndReturn(func(ctx context.Context, wsID string, contact *domain.Contact) (bool, error) {
+					UpsertContact(gomock.Any(), "workspace-123", gomock.Any(), emailOnlyUpsert).
+					DoAndReturn(func(ctx context.Context, wsID string, contact *domain.Contact, _ ...domain.ContactUpsertOption) (bool, error) {
 						assert.Equal(t, validEmail, contact.Email)
 						assert.NotNil(t, contact.Language)
 						assert.Equal(t, "fr", contact.Language.String)
@@ -642,8 +644,8 @@ func TestNotificationCenterService_UpdateContactPreferences(t *testing.T) {
 					GetContactByEmail(gomock.Any(), "workspace-123", validEmail).
 					Return(&domain.Contact{Email: validEmail}, nil)
 				mockContactRepo.EXPECT().
-					UpsertContact(gomock.Any(), "workspace-123", gomock.Any()).
-					DoAndReturn(func(ctx context.Context, wsID string, contact *domain.Contact) (bool, error) {
+					UpsertContact(gomock.Any(), "workspace-123", gomock.Any(), emailOnlyUpsert).
+					DoAndReturn(func(ctx context.Context, wsID string, contact *domain.Contact, _ ...domain.ContactUpsertOption) (bool, error) {
 						assert.Equal(t, validEmail, contact.Email)
 						assert.NotNil(t, contact.Language)
 						assert.Equal(t, "en", contact.Language.String)
@@ -674,8 +676,8 @@ func TestNotificationCenterService_UpdateContactPreferences(t *testing.T) {
 					GetContactByEmail(gomock.Any(), "workspace-123", validEmail).
 					Return(&domain.Contact{Email: validEmail}, nil)
 				mockContactRepo.EXPECT().
-					UpsertContact(gomock.Any(), "workspace-123", gomock.Any()).
-					DoAndReturn(func(ctx context.Context, wsID string, contact *domain.Contact) (bool, error) {
+					UpsertContact(gomock.Any(), "workspace-123", gomock.Any(), emailOnlyUpsert).
+					DoAndReturn(func(ctx context.Context, wsID string, contact *domain.Contact, _ ...domain.ContactUpsertOption) (bool, error) {
 						assert.Equal(t, validEmail, contact.Email)
 						assert.Nil(t, contact.Language)
 						assert.NotNil(t, contact.Timezone)
@@ -743,7 +745,7 @@ func TestNotificationCenterService_UpdateContactPreferences(t *testing.T) {
 					GetContactByEmail(gomock.Any(), "workspace-123", validEmail).
 					Return(&domain.Contact{Email: validEmail}, nil)
 				mockContactRepo.EXPECT().
-					UpsertContact(gomock.Any(), "workspace-123", gomock.Any()).
+					UpsertContact(gomock.Any(), "workspace-123", gomock.Any(), emailOnlyUpsert).
 					Return(false, errors.New("database error"))
 				mockLogger.EXPECT().Error(gomock.Any())
 			},
@@ -784,8 +786,8 @@ func TestNotificationCenterService_UpdateContactPreferences(t *testing.T) {
 					GetContactByEmail(gomock.Any(), "workspace-123", validEmail).
 					Return(&domain.Contact{Email: validEmail}, nil)
 				mockContactRepo.EXPECT().
-					UpsertContact(gomock.Any(), "workspace-123", gomock.Any()).
-					DoAndReturn(func(ctx context.Context, wsID string, contact *domain.Contact) (bool, error) {
+					UpsertContact(gomock.Any(), "workspace-123", gomock.Any(), emailOnlyUpsert).
+					DoAndReturn(func(ctx context.Context, wsID string, contact *domain.Contact, _ ...domain.ContactUpsertOption) (bool, error) {
 						assert.Nil(t, contact.TrackingOpensConsent, "a consent not sent is left alone")
 						require.NotNil(t, contact.TrackingClicksConsent)
 						assert.Equal(t, domain.TrackingConsentDenied, contact.TrackingClicksConsent.String)
@@ -815,8 +817,8 @@ func TestNotificationCenterService_UpdateContactPreferences(t *testing.T) {
 					GetContactByEmail(gomock.Any(), "workspace-123", validEmail).
 					Return(&domain.Contact{Email: validEmail}, nil)
 				mockContactRepo.EXPECT().
-					UpsertContact(gomock.Any(), "workspace-123", gomock.Any()).
-					DoAndReturn(func(ctx context.Context, wsID string, contact *domain.Contact) (bool, error) {
+					UpsertContact(gomock.Any(), "workspace-123", gomock.Any(), emailOnlyUpsert).
+					DoAndReturn(func(ctx context.Context, wsID string, contact *domain.Contact, _ ...domain.ContactUpsertOption) (bool, error) {
 						assert.Equal(t, domain.TrackingConsentDenied, contact.TrackingOpensConsent.String)
 						assert.Equal(t, domain.TrackingConsentDenied, contact.TrackingClicksConsent.String)
 						assert.Equal(t, domain.TrackingConsentSourceEmailLink, contact.TrackingConsentSource.String)
@@ -842,6 +844,8 @@ func TestNotificationCenterService_UpdateContactPreferences(t *testing.T) {
 				mockContactRepo,
 				mockWorkspaceRepo,
 				mockListRepo,
+				nil,
+				nil,
 				mockLogger,
 			)
 

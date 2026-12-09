@@ -147,6 +147,14 @@ async function setupApiMocks(page: Page, config: MockConfig = {}) {
         ? route.fulfill(jsonResponse({ contact }))
         : route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'contact not found' }) })
     }
+    if (url.includes('/api/contacts.getByID')) {
+      // A contact opened by its id that the table rows do not hold.
+      const id = new URL(url).searchParams.get('id')
+      const contact = mockContactsResponse.contacts.find((c) => c.id === id)
+      return contact
+        ? route.fulfill(jsonResponse({ contact }))
+        : route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'Contact not found' }) })
+    }
     if (url.includes('/api/contact.get') || url.includes('/api/contacts.get')) {
       return route.fulfill(jsonResponse({ contact: mockContactsResponse.contacts[0] }))
     }

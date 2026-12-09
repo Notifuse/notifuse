@@ -9,8 +9,8 @@ import (
 
 // ContactSegmentQueueItem represents a contact that needs segment recomputation
 type ContactSegmentQueueItem struct {
-	Email    string    `json:"email"`
-	QueuedAt time.Time `json:"queued_at"`
+	ContactID string    `json:"contact_id"`
+	QueuedAt  time.Time `json:"queued_at"`
 }
 
 // ContactSegmentQueueRepository defines the interface for contact segment queue operations.
@@ -18,8 +18,9 @@ type ContactSegmentQueueItem struct {
 // (ContactSegmentQueueProcessor.claimBatch/requeueBatch), which needs statement-level
 // control of transaction and cancellation semantics.
 type ContactSegmentQueueRepository interface {
-	// RemoveFromQueue removes an email from the queue after processing
-	RemoveFromQueue(ctx context.Context, workspaceID string, email string) error
+	// RemoveFromQueue removes a contact from the queue, designated by its id or by the email it
+	// holds
+	RemoveFromQueue(ctx context.Context, workspaceID string, contact string) error
 
 	// GetQueueSize returns the number of contacts in the queue
 	GetQueueSize(ctx context.Context, workspaceID string) (int, error)

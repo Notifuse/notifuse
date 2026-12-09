@@ -44,7 +44,7 @@ func newWritesHarness(t *testing.T, step stepFunc, xNext *string) *writesHarness
 		{ID: "y", Type: domain.NodeTypeDelay, Config: map[string]interface{}{"duration": 1, "unit": "hours"}},
 	}}
 	repo.EXPECT().GetByID(gomock.Any(), writesWorkspace, "auto1").Return(automation, nil).AnyTimes()
-	contacts.EXPECT().GetContactByEmail(gomock.Any(), writesWorkspace, "c@example.com").Return(&domain.Contact{Email: "c@example.com"}, nil).AnyTimes()
+	contacts.EXPECT().GetContactByID(gomock.Any(), writesWorkspace, testContactIDFor("c@example.com")).Return(&domain.Contact{Email: "c@example.com"}, nil).AnyTimes()
 	repo.EXPECT().GetNodeExecutions(gomock.Any(), writesWorkspace, "ca1").Return(nil, nil).AnyTimes()
 	return &writesHarness{
 		repo:     repo,
@@ -60,7 +60,7 @@ func newWritesHarness(t *testing.T, step stepFunc, xNext *string) *writesHarness
 			logger: setupMockLogger(ctrl),
 		},
 		ca: &domain.ContactAutomation{
-			ID: "ca1", AutomationID: "auto1", ContactEmail: "c@example.com", CurrentNodeID: &x,
+			ID: "ca1", AutomationID: "auto1", ContactID: testContactIDFor("c@example.com"), ContactEmail: "c@example.com", CurrentNodeID: &x,
 			Status: domain.ContactAutomationStatusActive, MaxRetries: 3,
 		},
 	}
@@ -483,4 +483,65 @@ func TestFailedNodeType(t *testing.T) {
 	assert.Equal(t, domain.NodeTypeTrigger, failedNodeType(nil, &x))
 	assert.Equal(t, domain.NodeTypeTrigger, failedNodeType(automation, &gone))
 	assert.Equal(t, domain.NodeTypeTrigger, failedNodeType(automation, nil))
+}
+
+// A journey belongs to a contact, by its id: a run reads the contact as it is now, so a
+// contact whose email changed since the journey started is handled at its new address, and
+// the journey's end is written to that contact's timeline.
+func TestAutomationExecutor_Execute_RunsOnTheContactItsIDDesignates(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	repo := mocks.NewMockAutomationRepository(ctrl)
+	contacts := mocks.NewMockContactRepository(ctrl)
+	timeline := mocks.NewMockContactTimelineRepository(ctrl)
+
+	contactID := testContactIDFor("before@example.com")
+	x := "x"
+	automation := &domain.Automation{ID: "auto1", Status: domain.AutomationStatusLive, Nodes: []*domain.AutomationNode{
+		{ID: "x", Type: domain.NodeTypeWebhook},
+	}}
+	ca := &domain.ContactAutomation{
+		ID: "ca1", AutomationID: "auto1", ContactID: contactID, ContactEmail: "before@example.com", CurrentNodeID: &x,
+		Status: domain.ContactAutomationStatusActive, MaxRetries: 3,
+	}
+
+	var seen NodeExecutionParams
+	step := stepFunc(func(_ context.Context, params NodeExecutionParams) (*NodeExecutionResult, error) {
+		seen = params
+		return &NodeExecutionResult{Status: domain.ContactAutomationStatusCompleted}, nil
+	})
+	e := &AutomationExecutor{
+		automationRepo: repo,
+		contactRepo:    contacts,
+		timelineRepo:   timeline,
+		nodeExecutors:  map[domain.NodeType]NodeExecutor{domain.NodeTypeWebhook: step},
+		logger:         setupMockLogger(ctrl),
+	}
+
+	repo.EXPECT().GetByID(gomock.Any(), writesWorkspace, "auto1").Return(automation, nil)
+	// The only contact read, and it is by id: the mock is strict.
+	contacts.EXPECT().GetContactByID(gomock.Any(), writesWorkspace, contactID).
+		Return(&domain.Contact{ID: contactID, Email: "after@example.com"}, nil)
+	repo.EXPECT().GetNodeExecutions(gomock.Any(), writesWorkspace, "ca1").Return(nil, nil).AnyTimes()
+	repo.EXPECT().CreateNodeExecution(gomock.Any(), writesWorkspace, gomock.Any()).Return(nil).AnyTimes()
+	repo.EXPECT().UpdateNodeExecution(gomock.Any(), writesWorkspace, gomock.Any()).Return(nil).AnyTimes()
+	repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any()).Return(true, nil).AnyTimes()
+	repo.EXPECT().IncrementAutomationStat(gomock.Any(), writesWorkspace, "auto1", gomock.Any()).Return(nil).AnyTimes()
+	var ends []*domain.ContactTimelineEntry
+	timeline.EXPECT().Create(gomock.Any(), writesWorkspace, gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ string, entry *domain.ContactTimelineEntry) error {
+			ends = append(ends, entry)
+			return nil
+		}).AnyTimes()
+
+	require.NoError(t, e.Execute(context.Background(), writesWorkspace, ca))
+
+	require.NotNil(t, seen.ContactData, "the step ran")
+	assert.Equal(t, contactID, seen.ContactData.ID)
+	assert.Equal(t, "after@example.com", seen.ContactData.Email)
+	assert.Equal(t, contactID, seen.Contact.ContactID)
+	assert.Equal(t, "after@example.com", seen.Contact.ContactEmail, "the journey carries the email its contact holds now")
+	require.NotEmpty(t, ends, "the journey's end reaches the timeline")
+	for _, entry := range ends {
+		assert.Equal(t, contactID, entry.ContactID)
+	}
 }

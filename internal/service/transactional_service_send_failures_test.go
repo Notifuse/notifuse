@@ -122,8 +122,7 @@ func TestTransactionalNotificationService_SendNotification_NothingSent(t *testin
 				},
 			}, nil)
 			contactService.EXPECT().UpsertContact(gomock.Any(), workspaceID, contact).
-				Return(domain.UpsertContactOperation{Email: contact.Email, Action: domain.UpsertContactOperationUpdate})
-			contactService.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, contact.Email).Return(contact, nil)
+				Return(domain.UpsertContactOperation{Contact: contact, Email: contact.Email, Action: domain.UpsertContactOperationUpdate})
 			if tc.expectSend {
 				emailService.EXPECT().SendEmailForTemplate(gomock.Any(), gomock.Any()).Return(tc.sendErr)
 			}

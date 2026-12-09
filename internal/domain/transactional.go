@@ -485,7 +485,8 @@ func (req *SendTransactionalRequest) Validate() error {
 		return NewValidationError("notification.contact is required")
 	}
 
-	if req.Notification.Contact.Validate() != nil {
+	// See SubscribeToListsRequest.Validate: an id that is not a UUID is judged with the rights.
+	if req.Notification.Contact.ValidateBeforeRights() != nil {
 		return NewValidationError("notification.contact is invalid")
 	}
 

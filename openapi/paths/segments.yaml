@@ -294,7 +294,7 @@
   get:
     summary: List a segment's contacts
     description: |
-      Returns the contacts in the segment, the most recent to join first: their emails, or with
+      Returns the contacts in the segment, the most recent to join first: their ids and emails, or with
       `expand=contact` each contact record and when it joined. An unknown segment returns an
       empty page.
 
@@ -337,7 +337,7 @@
         schema:
           type: string
           enum: [contact]
-        description: '`contact` returns `contacts` with each contact record instead of `emails`. Any other value is refused with a 400.'
+        description: '`contact` returns `contacts` with each contact record instead of `contact_ids` and `emails`. Any other value is refused with a 400.'
     responses:
       '200':
         description: A page of the segment's contacts

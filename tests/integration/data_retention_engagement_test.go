@@ -102,7 +102,7 @@ func TestDataRetentionEngagementClock(t *testing.T) {
 	engagedAt := func(t *testing.T, email string) *time.Time {
 		t.Helper()
 		var at time.Time
-		err := db.QueryRowContext(bg, `SELECT last_engaged_at FROM contact_engagement WHERE email = $1`, email).Scan(&at)
+		err := db.QueryRowContext(bg, `SELECT last_engaged_at FROM contact_engagement WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email).Scan(&at)
 		if err == sql.ErrNoRows {
 			return nil
 		}
@@ -258,7 +258,7 @@ func TestDataRetentionEngagementClock(t *testing.T) {
 		_, confirm := listAction(t, confirmingMsg.HTML, "confirm")
 		publicSubscribe(t, doubleOptin.ID, map[string]interface{}{"email": confirm.Get("email"), "email_hmac": confirm.Get("email_hmac")})
 		var status string
-		require.NoError(t, db.QueryRowContext(bg, `SELECT status FROM contact_lists WHERE email = $1 AND list_id = $2`, confirming, doubleOptin.ID).Scan(&status))
+		require.NoError(t, db.QueryRowContext(bg, `SELECT status FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`, confirming, doubleOptin.ID).Scan(&status))
 		require.Equal(t, "active", status)
 		requireEngaged(t, confirming)
 
@@ -416,15 +416,15 @@ func TestDataRetentionEngagementClock(t *testing.T) {
 			{silent, "contact_list", "list.subscribed", day(10)},
 			{silent, "message_history", "email.opened", day(10)},
 		} {
-			_, err := db.ExecContext(bg, `INSERT INTO contact_timeline (id, email, operation, entity_type, kind, entity_id, changes, created_at)
-				VALUES ($1, $2, 'insert', $3, $4, 'x', '{}'::jsonb, $5)`, uuid.New().String(), row.email, row.entityType, row.kind, row.at)
+			_, err := db.ExecContext(bg, `INSERT INTO contact_timeline (id, contact_id, operation, entity_type, kind, entity_id, changes, created_at)
+				VALUES ($1, test_contact_id($2), 'insert', $3, $4, 'x', '{}'::jsonb, $5)`, uuid.New().String(), row.email, row.entityType, row.kind, row.at)
 			require.NoError(t, err)
 		}
 		// Recorded live since the upgrade: the backfill must not move it back.
-		_, err = db.ExecContext(bg, `INSERT INTO contact_engagement (email, last_engaged_at) VALUES ($1, $2)`, newer, day(1))
+		_, err = db.ExecContext(bg, `INSERT INTO contact_engagement (contact_id, last_engaged_at) VALUES (test_contact_id($1), $2)`, newer, day(1))
 		require.NoError(t, err)
 		// The silent contact may have been touched by nothing; make sure it starts empty.
-		_, err = db.ExecContext(bg, `DELETE FROM contact_engagement WHERE email = ANY($1)`,
+		_, err = db.ExecContext(bg, `DELETE FROM contact_engagement WHERE contact_id IN (SELECT id FROM contacts WHERE email = ANY($1))`,
 			fmt.Sprintf("{%s,%s,%s,%s,%s,%s,%s,%s}", clicked, replied, visited, confirmed, silent, perLink, unsubscribeOnly, refused))
 		require.NoError(t, err)
 

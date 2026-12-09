@@ -156,7 +156,11 @@ var demoPageviewBuckets = []struct {
 // date they became one. The date is not decoration: a contact drawer that shows
 // a purchase from before the contact existed, sorted below their own "Contact
 // created" entry, is the kind of detail that makes a demo look generated.
+//
+// A visit names its contact by id, with the address the contact holds. An
+// identity without an id is nobody's and gets no visit.
 type demoIdentity struct {
+	ContactID  string
 	Email      string
 	KnownSince time.Time
 }
@@ -189,6 +193,7 @@ type demoWebAnalyticsBatch struct {
 // produced contacts who browsed from New York on macOS and from Tokyo on
 // Android within the same hour, and a contact drawer that read as noise.
 type demoVisitor struct {
+	ContactID   string
 	Email       string
 	Geo         demoGeo
 	Device      demoDevice
@@ -246,10 +251,11 @@ func newDemoWebAnalyticsGenerator(opts demoWebAnalyticsOptions) *demoWebAnalytic
 func (g *demoWebAnalyticsGenerator) buildVisitors() {
 	g.visitors = make([]demoVisitor, 0, len(g.opts.Identities))
 	for _, identity := range g.opts.Identities {
-		if identity.Email == "" {
+		if identity.Email == "" || identity.ContactID == "" {
 			continue
 		}
 		visitor := demoVisitor{
+			ContactID:   identity.ContactID,
 			Email:       identity.Email,
 			KnownSince:  identity.KnownSince,
 			Geo:         g.pickGeo(),
@@ -521,8 +527,9 @@ func (g *demoWebAnalyticsGenerator) generateSession(
 		// Copied rather than aliased: the visitor outlives every session it
 		// appears in, and thousands of rows sharing one *string is an aliasing
 		// hazard for the sake of a few kilobytes.
-		email := visitor.Email
+		email, contactID := visitor.Email, visitor.ContactID
 		attribution.ContactEmail = &email
+		attribution.ContactID = &contactID
 	}
 
 	pageCount := g.pickPageviewCount()
@@ -590,12 +597,14 @@ func (g *demoWebAnalyticsGenerator) generateSession(
 
 		SDKVersion:   demoSDKVersion,
 		ContactEmail: attribution.ContactEmail,
+		ContactID:    attribution.ContactID,
 	}
 
 	for _, page := range pages {
 		page.SessionDate = sessionDate
 		page.SessionID = sessionID
 		page.ContactEmail = attribution.ContactEmail
+		page.ContactID = attribution.ContactID
 	}
 
 	goals := g.buildGoals(session, attribution, visitor, landing, pages, sessionDuration, maxScroll, period)
@@ -840,6 +849,7 @@ func (g *demoWebAnalyticsGenerator) newGoal(
 		Language: session.Language, Timezone: session.Timezone,
 		Country: session.Country, Region: session.Region, City: session.City,
 		ContactEmail: session.ContactEmail,
+		ContactID:    session.ContactID,
 	}
 }
 

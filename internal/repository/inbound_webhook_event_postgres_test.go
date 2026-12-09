@@ -50,17 +50,19 @@ func TestInboundWebhookEventRepository_ListEvents(t *testing.T) {
 		"id", "type", "source", "integration_id", "recipient_email",
 		"message_id", "timestamp", "raw_payload",
 		"bounce_type", "bounce_category", "bounce_diagnostic", "complaint_feedback_type",
-		"created_at",
+		"created_at", "contact_id",
 	}).
 		AddRow(
 			"evt-1", domain.EmailEventBounce, domain.WebhookSourceSES, "integration-1", "test@example.com",
 			"msg-1", now, `{"key": "value1"}`,
 			"hard", "unknown", "550 user unknown", "", now,
+			nil, // contact_id
 		).
 		AddRow(
 			"evt-2", domain.EmailEventBounce, domain.WebhookSourceSES, "integration-2", "test@example.com",
 			"msg-2", now, `{"key": "value2"}`,
 			"soft", "mailbox_full", "452 mailbox full", "", now,
+			nil, // contact_id
 		)
 
 	// Expect a SQL query with filters
@@ -115,22 +117,25 @@ func TestInboundWebhookEventRepository_ListEvents_WithCursor(t *testing.T) {
 		"id", "type", "source", "integration_id", "recipient_email",
 		"message_id", "timestamp", "raw_payload",
 		"bounce_type", "bounce_category", "bounce_diagnostic", "complaint_feedback_type",
-		"created_at",
+		"created_at", "contact_id",
 	}).
 		AddRow(
 			"evt-3", domain.EmailEventDelivered, domain.WebhookSourceSES, "integration-3", "test3@example.com",
 			"msg-3", now, `{"key": "value3"}`,
 			"", "", "", "", now,
+			nil, // contact_id
 		).
 		AddRow(
 			"evt-4", domain.EmailEventDelivered, domain.WebhookSourceSES, "integration-4", "test4@example.com",
 			"msg-4", now, `{"key": "value4"}`,
 			"", "", "", "", now,
+			nil, // contact_id
 		).
 		AddRow(
 			"evt-5", domain.EmailEventDelivered, domain.WebhookSourceSES, "integration-5", "test5@example.com",
 			"msg-5", now, `{"key": "value5"}`,
 			"", "", "", "", now,
+			nil, // contact_id
 		)
 
 	// Expect a SQL query with cursor condition
@@ -310,10 +315,10 @@ func TestInboundWebhookEventRepository_StoreEvents(t *testing.T) {
 			WithArgs(
 				events[0].ID, events[0].Type, events[0].Source, events[0].IntegrationID, events[0].RecipientEmail,
 				events[0].MessageID, events[0].Timestamp, events[0].RawPayload,
-				events[0].BounceType, events[0].BounceCategory, events[0].BounceDiagnostic, events[0].ComplaintFeedbackType, sqlmock.AnyArg(),
+				events[0].BounceType, events[0].BounceCategory, events[0].BounceDiagnostic, events[0].ComplaintFeedbackType, sqlmock.AnyArg(), nil,
 				events[1].ID, events[1].Type, events[1].Source, events[1].IntegrationID, events[1].RecipientEmail,
 				events[1].MessageID, events[1].Timestamp, events[1].RawPayload,
-				events[1].BounceType, events[1].BounceCategory, events[1].BounceDiagnostic, events[1].ComplaintFeedbackType, sqlmock.AnyArg(),
+				events[1].BounceType, events[1].BounceCategory, events[1].BounceDiagnostic, events[1].ComplaintFeedbackType, sqlmock.AnyArg(), nil,
 			).
 			WillReturnResult(sqlmock.NewResult(0, 2))
 
@@ -341,7 +346,7 @@ func TestInboundWebhookEventRepository_StoreEvents(t *testing.T) {
 			WithArgs(
 				events[0].ID, events[0].Type, events[0].Source, events[0].IntegrationID, events[0].RecipientEmail,
 				events[0].MessageID, events[0].Timestamp, events[0].RawPayload,
-				events[0].BounceType, events[0].BounceCategory, events[0].BounceDiagnostic, events[0].ComplaintFeedbackType, sqlmock.AnyArg(),
+				events[0].BounceType, events[0].BounceCategory, events[0].BounceDiagnostic, events[0].ComplaintFeedbackType, sqlmock.AnyArg(), nil,
 			).
 			WillReturnResult(sqlmock.NewResult(0, 1))
 
@@ -386,10 +391,10 @@ func TestInboundWebhookEventRepository_StoreEvents(t *testing.T) {
 			WithArgs(
 				events[0].ID, events[0].Type, events[0].Source, events[0].IntegrationID, events[0].RecipientEmail,
 				events[0].MessageID, events[0].Timestamp, events[0].RawPayload,
-				events[0].BounceType, events[0].BounceCategory, events[0].BounceDiagnostic, events[0].ComplaintFeedbackType, sqlmock.AnyArg(),
+				events[0].BounceType, events[0].BounceCategory, events[0].BounceDiagnostic, events[0].ComplaintFeedbackType, sqlmock.AnyArg(), nil,
 				events[1].ID, events[1].Type, events[1].Source, events[1].IntegrationID, events[1].RecipientEmail,
 				events[1].MessageID, events[1].Timestamp, events[1].RawPayload,
-				events[1].BounceType, events[1].BounceCategory, events[1].BounceDiagnostic, events[1].ComplaintFeedbackType, sqlmock.AnyArg(),
+				events[1].BounceType, events[1].BounceCategory, events[1].BounceDiagnostic, events[1].ComplaintFeedbackType, sqlmock.AnyArg(), nil,
 			).
 			WillReturnError(errors.New("database error"))
 
@@ -443,7 +448,7 @@ func TestInboundWebhookEventRepository_StoreEvent(t *testing.T) {
 			WithArgs(
 				event.ID, event.Type, event.Source, event.IntegrationID, event.RecipientEmail,
 				event.MessageID, event.Timestamp, event.RawPayload,
-				event.BounceType, event.BounceCategory, event.BounceDiagnostic, event.ComplaintFeedbackType, sqlmock.AnyArg(),
+				event.BounceType, event.BounceCategory, event.BounceDiagnostic, event.ComplaintFeedbackType, sqlmock.AnyArg(), nil,
 			).
 			WillReturnResult(sqlmock.NewResult(0, 1))
 
@@ -482,7 +487,7 @@ func TestInboundWebhookEventRepository_StoreEvent(t *testing.T) {
 			WithArgs(
 				event.ID, event.Type, event.Source, event.IntegrationID, event.RecipientEmail,
 				event.MessageID, event.Timestamp, event.RawPayload,
-				event.BounceType, event.BounceCategory, event.BounceDiagnostic, event.ComplaintFeedbackType, sqlmock.AnyArg(),
+				event.BounceType, event.BounceCategory, event.BounceDiagnostic, event.ComplaintFeedbackType, sqlmock.AnyArg(), nil,
 			).
 			WillReturnError(errors.New("database error"))
 
@@ -492,7 +497,7 @@ func TestInboundWebhookEventRepository_StoreEvent(t *testing.T) {
 	})
 }
 
-func TestInboundWebhookEventRepository_DeleteForEmail(t *testing.T) {
+func TestInboundWebhookEventRepository_DeleteForContact(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
@@ -505,8 +510,9 @@ func TestInboundWebhookEventRepository_DeleteForEmail(t *testing.T) {
 
 	ctx := context.Background()
 	workspaceID := "ws-123"
-	email := "test@example.com"
-	redactedEmail := "DELETED_EMAIL"
+	// The rows are redacted, with the contact id they carried, where the scope reaches them.
+	condition, args := erasureScopeSQL(erasureScopeGone, "e", "recipient_email", "DELETED_EMAIL")
+	redaction := `UPDATE inbound_webhook_events e\s+SET recipient_email = \$1, contact_id = NULL, raw_payload = '\{\}', bounce_diagnostic = NULL\s+WHERE ` + condition + `$`
 
 	t.Run("successful redaction", func(t *testing.T) {
 		// Set up the workspace connection expectation
@@ -514,11 +520,11 @@ func TestInboundWebhookEventRepository_DeleteForEmail(t *testing.T) {
 			GetConnection(gomock.Any(), workspaceID).
 			Return(db, nil)
 
-		mock.ExpectExec(`UPDATE inbound_webhook_events SET recipient_email = \$1, raw_payload = '\{\}', bounce_diagnostic = NULL WHERE recipient_email = \$2`).
-			WithArgs(redactedEmail, email).
+		mock.ExpectExec(redaction).
+			WithArgs(args...).
 			WillReturnResult(sqlmock.NewResult(0, 3))
 
-		err := repo.DeleteForEmail(ctx, workspaceID, email)
+		err := repo.DeleteForContact(ctx, workspaceID, erasureScopeGone)
 		assert.NoError(t, err)
 
 		// Verify all expectations were met
@@ -536,11 +542,11 @@ func TestInboundWebhookEventRepository_DeleteForEmail(t *testing.T) {
 			GetConnection(gomock.Any(), workspaceID).
 			Return(db2, nil)
 
-		mock2.ExpectExec(`UPDATE inbound_webhook_events SET recipient_email = \$1, raw_payload = '\{\}', bounce_diagnostic = NULL WHERE recipient_email = \$2`).
-			WithArgs(redactedEmail, email).
+		mock2.ExpectExec(redaction).
+			WithArgs(args...).
 			WillReturnResult(sqlmock.NewResult(0, 0))
 
-		err := repo.DeleteForEmail(ctx, workspaceID, email)
+		err := repo.DeleteForContact(ctx, workspaceID, erasureScopeGone)
 		assert.NoError(t, err)
 
 		// Verify all expectations were met
@@ -553,7 +559,7 @@ func TestInboundWebhookEventRepository_DeleteForEmail(t *testing.T) {
 			GetConnection(gomock.Any(), workspaceID).
 			Return(nil, errors.New("connection error"))
 
-		err := repo.DeleteForEmail(ctx, workspaceID, email)
+		err := repo.DeleteForContact(ctx, workspaceID, erasureScopeGone)
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to get workspace connection")
 	})
@@ -569,11 +575,11 @@ func TestInboundWebhookEventRepository_DeleteForEmail(t *testing.T) {
 			GetConnection(gomock.Any(), workspaceID).
 			Return(db3, nil)
 
-		mock3.ExpectExec(`UPDATE inbound_webhook_events SET recipient_email = \$1, raw_payload = '\{\}', bounce_diagnostic = NULL WHERE recipient_email = \$2`).
-			WithArgs(redactedEmail, email).
+		mock3.ExpectExec(redaction).
+			WithArgs(args...).
 			WillReturnError(errors.New("execution error"))
 
-		err := repo.DeleteForEmail(ctx, workspaceID, email)
+		err := repo.DeleteForContact(ctx, workspaceID, erasureScopeGone)
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to redact email in inbound webhook events")
 	})
@@ -589,14 +595,32 @@ func TestInboundWebhookEventRepository_DeleteForEmail(t *testing.T) {
 			GetConnection(gomock.Any(), workspaceID).
 			Return(db4, nil)
 
-		mock4.ExpectExec(`UPDATE inbound_webhook_events SET recipient_email = \$1, raw_payload = '\{\}', bounce_diagnostic = NULL WHERE recipient_email = \$2`).
-			WithArgs(redactedEmail, email).
+		mock4.ExpectExec(redaction).
+			WithArgs(args...).
 			WillReturnResult(sqlmock.NewErrorResult(errors.New("rows affected error")))
 
-		err := repo.DeleteForEmail(ctx, workspaceID, email)
+		err := repo.DeleteForContact(ctx, workspaceID, erasureScopeGone)
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to get affected rows")
 	})
+}
+
+// The first pass of a deletion runs while the contact still exists: a row without a contact
+// id is reached by the address only while that contact holds it.
+func TestInboundWebhookEventRepository_DeleteForContact_WhileTheContactExists(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	mockWorkspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws-123").Return(db, nil)
+
+	condition, args := erasureScopeSQL(erasureScopeAlive, "e", "recipient_email", "DELETED_EMAIL")
+	mock.ExpectExec(`WHERE ` + condition + `$`).WithArgs(args...).WillReturnResult(sqlmock.NewResult(0, 1))
+
+	require.NoError(t, NewInboundWebhookEventRepository(mockWorkspaceRepo).DeleteForContact(context.Background(), "ws-123", erasureScopeAlive))
+	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestCountConsecutiveSoftBounces_NoPriorDelivery(t *testing.T) {
@@ -803,12 +827,12 @@ func TestInboundWebhookEventRepository_ListEvents_CursorSubSecondPrecision(t *te
 		"id", "type", "source", "integration_id", "recipient_email",
 		"message_id", "timestamp", "raw_payload",
 		"bounce_type", "bounce_category", "bounce_diagnostic", "complaint_feedback_type",
-		"created_at",
+		"created_at", "contact_id",
 	}).
 		AddRow("evt-a", domain.EmailEventDelivered, domain.WebhookSourceSES, "integration-1", "a@example.com",
-			"msg-a", first, `{"key": "a"}`, "", "", "", "", first).
+			"msg-a", first, `{"key": "a"}`, "", "", "", "", first, nil).
 		AddRow("evt-b", domain.EmailEventDelivered, domain.WebhookSourceSES, "integration-1", "b@example.com",
-			"msg-b", second, `{"key": "b"}`, "", "", "", "", second)
+			"msg-b", second, `{"key": "b"}`, "", "", "", "", second, nil)
 
 	mock.ExpectQuery(`SELECT .+ FROM inbound_webhook_events`).
 		WillReturnRows(rows)
@@ -843,14 +867,19 @@ func TestInboundWebhookEventRepository_ListEvents_Source(t *testing.T) {
 		"bounce_type", "bounce_category", "bounce_diagnostic", "complaint_feedback_type",
 		"created_at",
 	}
+	const contactID = "0190d5a4-1c2b-4000-8000-0000000000a1"
 	for _, tc := range []struct {
-		name   string
-		source domain.WebhookSource
-		query  string
-		args   []driver.Value
+		name    string
+		source  domain.WebhookSource
+		contact string
+		email   string
+		query   string
+		args    []driver.Value
 	}{
-		{"with source", domain.WebhookSourcePostmark, `FROM inbound_webhook_events WHERE source = \$1 ORDER BY`, []driver.Value{"postmark"}},
-		{"without source", "", `FROM inbound_webhook_events ORDER BY`, nil},
+		{"with source", domain.WebhookSourcePostmark, "", "", `FROM inbound_webhook_events WHERE source = \$1 ORDER BY`, []driver.Value{"postmark"}},
+		{"without source", "", "", "", `FROM inbound_webhook_events ORDER BY`, nil},
+		{"of one contact", "", contactID, "", `FROM inbound_webhook_events WHERE contact_id = \$1::uuid ORDER BY`, []driver.Value{contactID}},
+		{"of one contact at one address", "", contactID, "old@example.com", `FROM inbound_webhook_events WHERE recipient_email = \$1 AND contact_id = \$2::uuid ORDER BY`, []driver.Value{"old@example.com", contactID}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
@@ -870,7 +899,7 @@ func TestInboundWebhookEventRepository_ListEvents_Source(t *testing.T) {
 			}
 			expect.WillReturnRows(sqlmock.NewRows(columns))
 
-			_, err = repo.ListEvents(context.Background(), "ws-123", domain.InboundWebhookEventListParams{Limit: 10, Source: tc.source})
+			_, err = repo.ListEvents(context.Background(), "ws-123", domain.InboundWebhookEventListParams{Limit: 10, Source: tc.source, ContactID: tc.contact, RecipientEmail: tc.email})
 			require.NoError(t, err)
 			require.NoError(t, mock.ExpectationsWereMet())
 		})
@@ -893,4 +922,101 @@ func TestCountConsecutiveSoftBounces_CountsEmailsAndLeavesOutIgnoredPostmarkRepo
 	} {
 		assert.Contains(t, countConsecutiveSoftBouncesSQL, "'"+postmarkType+"'")
 	}
+}
+
+// An event is stored with its contact: the one the caller named, otherwise the holder of
+// its address, looked up and locked by the insert itself.
+func TestInboundWebhookEventRepository_StoresTheContactOfAnEvent(t *testing.T) {
+	const workspaceID = "workspace-1"
+	const contactID = "00000000-0000-4000-8000-000000000007"
+	now := time.Now().UTC()
+	messageID := "msg-1"
+	event := func(id string, contact *string) *domain.InboundWebhookEvent {
+		e := domain.NewInboundWebhookEvent(id, domain.EmailEventBounce, domain.WebhookSourceSES, "integration-1",
+			"jane@example.com", &messageID, now, `{}`)
+		e.ContactID = contact
+		return e
+	}
+	setup := func(t *testing.T) (domain.InboundWebhookEventRepository, sqlmock.Sqlmock) {
+		ctrl := gomock.NewController(t)
+		db, mock, err := sqlmock.New()
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = db.Close() })
+		workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+		workspaceRepo.EXPECT().GetConnection(gomock.Any(), workspaceID).Return(db, nil)
+		return NewInboundWebhookEventRepository(workspaceRepo), mock
+	}
+	// The statement locks the contacts it reads, and gives a named contact no fallback to
+	// the holder of the address.
+	const statement = `(?s)named AS MATERIALIZED \(.*FROM contacts c.*c\.id IN \(SELECT i\.named_contact FROM incoming i.*FOR KEY SHARE.*` +
+		`holders AS MATERIALIZED \(.*c\.email IN \(SELECT i\.recipient_email FROM incoming i WHERE i\.named_contact IS NULL\).*FOR KEY SHARE.*` +
+		`INSERT INTO inbound_webhook_events \(.*contact_id\s*\).*CASE WHEN i\.named_contact IS NULL\s+THEN \(SELECT h\.id FROM holders h WHERE h\.email = i\.recipient_email\)\s+` +
+		`ELSE \(SELECT n\.id FROM named n WHERE n\.id = i\.named_contact\)`
+	args := func(e *domain.InboundWebhookEvent, contact interface{}) []driver.Value {
+		return []driver.Value{e.ID, e.Type, e.Source, e.IntegrationID, e.RecipientEmail, e.MessageID, e.Timestamp, e.RawPayload,
+			e.BounceType, e.BounceCategory, e.BounceDiagnostic, e.ComplaintFeedbackType, sqlmock.AnyArg(), contact}
+	}
+
+	t.Run("a batch names the contact of each event that has one", func(t *testing.T) {
+		repo, mock := setup(t)
+		named, unnamed := event("11111111-1111-4111-8111-111111111111", stringPtr(contactID)), event("22222222-2222-4222-8222-222222222222", nil)
+		mock.ExpectExec(statement + `.*ON CONFLICT DO NOTHING`).
+			WithArgs(append(args(named, contactID), args(unnamed, nil)...)...).
+			WillReturnResult(sqlmock.NewResult(0, 2))
+
+		require.NoError(t, repo.StoreEvents(context.Background(), workspaceID, []*domain.InboundWebhookEvent{named, unnamed}))
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("a reply is stored the same way and reports whether it is new", func(t *testing.T) {
+		for name, tc := range map[string]struct {
+			rows     *sqlmock.Rows
+			inserted bool
+		}{
+			"new":      {sqlmock.NewRows([]string{"id"}).AddRow("11111111-1111-4111-8111-111111111111"), true},
+			"replayed": {sqlmock.NewRows([]string{"id"}), false},
+		} {
+			t.Run(name, func(t *testing.T) {
+				repo, mock := setup(t)
+				reply := event("11111111-1111-4111-8111-111111111111", stringPtr(contactID))
+				mock.ExpectQuery(statement + `.*ON CONFLICT DO NOTHING\s+RETURNING id`).
+					WithArgs(args(reply, contactID)...).
+					WillReturnRows(tc.rows)
+
+				inserted, err := repo.StoreReplyEvent(context.Background(), workspaceID, reply)
+				require.NoError(t, err)
+				assert.Equal(t, tc.inserted, inserted)
+				require.NoError(t, mock.ExpectationsWereMet())
+			})
+		}
+	})
+
+	t.Run("a reply that cannot be stored is an error", func(t *testing.T) {
+		repo, mock := setup(t)
+		mock.ExpectQuery(`INSERT INTO inbound_webhook_events`).WillReturnError(errors.New("boom"))
+
+		inserted, err := repo.StoreReplyEvent(context.Background(), workspaceID, event("11111111-1111-4111-8111-111111111111", nil))
+		require.ErrorContains(t, err, "failed to store reply event")
+		assert.False(t, inserted)
+	})
+
+	t.Run("a listed event carries its contact", func(t *testing.T) {
+		repo, mock := setup(t)
+		rows := sqlmock.NewRows([]string{
+			"id", "type", "source", "integration_id", "recipient_email", "message_id", "timestamp", "raw_payload",
+			"bounce_type", "bounce_category", "bounce_diagnostic", "complaint_feedback_type", "created_at", "contact_id",
+		}).
+			AddRow("evt-a", domain.EmailEventBounce, domain.WebhookSourceSES, "integration-1", "jane@example.com",
+				"msg-a", now, `{}`, "", "", "", "", now, contactID).
+			AddRow("evt-b", domain.EmailEventBounce, domain.WebhookSourceSES, "integration-1", "nobody@example.com",
+				"msg-b", now, `{}`, "", "", "", "", now, nil)
+		mock.ExpectQuery(`SELECT .+created_at, contact_id FROM inbound_webhook_events`).WillReturnRows(rows)
+
+		result, err := repo.ListEvents(context.Background(), workspaceID, domain.InboundWebhookEventListParams{Limit: 10})
+		require.NoError(t, err)
+		require.Len(t, result.Events, 2)
+		require.NotNil(t, result.Events[0].ContactID)
+		assert.Equal(t, contactID, *result.Events[0].ContactID)
+		assert.Nil(t, result.Events[1].ContactID, "an event about an address nobody held")
+	})
 }

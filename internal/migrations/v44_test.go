@@ -91,29 +91,18 @@ WHERE c.automation_id = a.id
 	schema.AutomationEnrollContactRelayFunction(),
 }
 
-// expectV44TriggerBodies expects the step before the column is added: the live automations
-// with an installed trigger, whose function bodies are replaced. None here.
-func expectV44TriggerBodies(mock sqlmock.Sqlmock) {
-	mock.ExpectQuery(v38HealQuery).WillReturnRows(v38HealRows())
-}
-
-// expectV44SegmentQueries expects the step between the trigger bodies and the column: every
-// segment's query recompiled. None here.
-func expectV44SegmentQueries(mock sqlmock.Sqlmock) {
-	mock.ExpectQuery(segmentSelect).WillReturnRows(sqlmock.NewRows([]string{"id", "tree", "generated_sql", "generated_args"}))
-}
-
 const v44SegmentLastErrorColumnsSQL = `ALTER TABLE segments ADD COLUMN IF NOT EXISTS last_error JSONB, ADD COLUMN IF NOT EXISTS last_error_at TIMESTAMP WITH TIME ZONE`
 
-// The segment's last-error columns come right after the segment queries are recompiled, and
-// before the column on broadcasts.
+// The segment's last-error columns come right after the enrolment functions, and before the
+// column on broadcasts. Nothing is regenerated in between: the trigger bodies and the segment
+// queries were, until 46.0, and the contact identity part of v46 now does both.
 func expectV44SegmentLastErrorColumns(mock sqlmock.Sqlmock) {
 	mock.ExpectExec("^" + regexp.QuoteMeta(v44SegmentLastErrorColumnsSQL) + "$").WillReturnResult(sqlmock.NewResult(0, 0))
 }
 
 const v44TestPauseColumnSQL = `ALTER TABLE broadcasts ADD COLUMN IF NOT EXISTS test_paused_seconds INTEGER NOT NULL DEFAULT 0`
 
-// The column comes last, after the trigger bodies: its ACCESS EXCLUSIVE lock on broadcasts is
+// The column comes last: its ACCESS EXCLUSIVE lock on broadcasts is
 // held until the workspace commits.
 func expectV44TestPauseColumn(mock sqlmock.Sqlmock) {
 	mock.ExpectExec("^" + regexp.QuoteMeta(v44TestPauseColumnSQL) + "$").WillReturnResult(sqlmock.NewResult(0, 0))
@@ -127,8 +116,6 @@ func TestV44Migration_UpdateWorkspaceRunsExactlyItsStatementsInOrder(t *testing.
 	for _, stmt := range v44ExpectedWorkspaceStatements {
 		mock.ExpectExec("^" + regexp.QuoteMeta(stmt) + "$").WillReturnResult(sqlmock.NewResult(0, 0))
 	}
-	expectV44TriggerBodies(mock)
-	expectV44SegmentQueries(mock)
 	expectV44SegmentLastErrorColumns(mock)
 	expectV44TestPauseColumn(mock)
 
@@ -209,8 +196,6 @@ func TestV44Migration_UpdateWorkspacePurgesTheOwnLinksBetweenTheBuildsAndTheMemb
 	for _, stmt := range v44ExpectedWorkspaceStatements[at:] {
 		mock.ExpectExec("^" + regexp.QuoteMeta(stmt) + "$").WillReturnResult(sqlmock.NewResult(0, 0))
 	}
-	expectV44TriggerBodies(mock)
-	expectV44SegmentQueries(mock)
 	expectV44SegmentLastErrorColumns(mock)
 	expectV44TestPauseColumn(mock)
 
@@ -279,38 +264,6 @@ func v44CustomEventTriggerConfig(t *testing.T) []byte {
 	})
 	require.NoError(t, err)
 	return b
-}
-
-// The step before the column replaces each live automation's trigger function, and nothing else: no DROP, no
-// CREATE TRIGGER, so contact_timeline is not locked while the update holds message_history.
-func TestV44Migration_ReplacesTriggerBodiesToPassTheEvent(t *testing.T) {
-	rec := &v38StatementRecorder{}
-	db, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(rec))
-	require.NoError(t, err)
-	defer db.Close()
-
-	for _, stmt := range v44ExpectedWorkspaceStatements {
-		mock.ExpectExec("^" + regexp.QuoteMeta(stmt) + "$").WillReturnResult(sqlmock.NewResult(0, 0))
-	}
-	installed := "CREATE TRIGGER automation_trigger_cartauto AFTER INSERT ON contact_timeline " +
-		"FOR EACH ROW WHEN ((new.kind = 'custom_event.cart_abandoned'::text)) EXECUTE FUNCTION automation_trigger_cartauto()"
-	mock.ExpectQuery(v38HealQuery).WillReturnRows(v38HealRows().AddRow("cartauto", "node1", v44CustomEventTriggerConfig(t), installed))
-	mock.ExpectExec("^SAVEPOINT v44_automation_trigger_bodies$").WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectExec("^CREATE OR REPLACE FUNCTION automation_trigger_cartauto").WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectExec("^RELEASE SAVEPOINT v44_automation_trigger_bodies$").WillReturnResult(sqlmock.NewResult(0, 0))
-	expectV44SegmentQueries(mock)
-	expectV44SegmentLastErrorColumns(mock)
-	expectV44TestPauseColumn(mock)
-
-	require.NoError(t, (&V44Migration{}).UpdateWorkspace(context.Background(), &config.Config{}, &domain.Workspace{ID: "ws1"}, db))
-	require.NoError(t, mock.ExpectationsWereMet())
-
-	body := rec.firstWithPrefix(t, "CREATE OR REPLACE FUNCTION automation_trigger_cartauto")
-	assert.Contains(t, body, "ce.event_name = substring(NEW.kind from 14)")
-	// An update, soft delete or restore of the event no longer starts the automation.
-	assert.Contains(t, body, "IF NEW.operation IS DISTINCT FROM 'insert' THEN")
-	assert.NotContains(t, rec.all(), "DROP TRIGGER")
-	assert.NotContains(t, rec.all(), "CREATE TRIGGER automation_trigger_cartauto")
 }
 
 // The five-argument enrolment is installed before any body calls it, and the four-argument one
@@ -396,8 +349,6 @@ func TestV44Migration_UpdateWorkspaceRepairsTheFinishedScheduledSends(t *testing
 	for _, stmt := range v44ExpectedWorkspaceStatements[backfill:] {
 		mock.ExpectExec("^" + regexp.QuoteMeta(stmt) + "$").WillReturnResult(sqlmock.NewResult(0, 0))
 	}
-	expectV44TriggerBodies(mock)
-	expectV44SegmentQueries(mock)
 	expectV44SegmentLastErrorColumns(mock)
 	expectV44TestPauseColumn(mock)
 
@@ -432,8 +383,6 @@ func TestV44Migration_TheTestPauseColumnErrorNamesItsStep(t *testing.T) {
 	for _, stmt := range v44ExpectedWorkspaceStatements {
 		mock.ExpectExec("^" + regexp.QuoteMeta(stmt) + "$").WillReturnResult(sqlmock.NewResult(0, 0))
 	}
-	expectV44TriggerBodies(mock)
-	expectV44SegmentQueries(mock)
 	expectV44SegmentLastErrorColumns(mock)
 	mock.ExpectExec("^" + regexp.QuoteMeta(v44TestPauseColumnSQL) + "$").WillReturnError(errors.New("boom"))
 
@@ -454,8 +403,6 @@ func TestV44Migration_TheSegmentLastErrorColumnsErrorNamesItsStep(t *testing.T) 
 	for _, stmt := range v44ExpectedWorkspaceStatements {
 		mock.ExpectExec("^" + regexp.QuoteMeta(stmt) + "$").WillReturnResult(sqlmock.NewResult(0, 0))
 	}
-	expectV44TriggerBodies(mock)
-	expectV44SegmentQueries(mock)
 	mock.ExpectExec("^" + regexp.QuoteMeta(v44SegmentLastErrorColumnsSQL) + "$").WillReturnError(errors.New("boom"))
 
 	err = (&V44Migration{}).UpdateWorkspace(context.Background(), &config.Config{}, &domain.Workspace{ID: "ws1"}, db)

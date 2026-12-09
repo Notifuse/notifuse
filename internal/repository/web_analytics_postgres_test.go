@@ -65,7 +65,10 @@ func TestUpsertSuffix(t *testing.T) {
 		assert.NotContains(t, suffix, "session_date = EXCLUDED.session_date")
 		assert.Contains(t, suffix, "updated_at = GREATEST(EXCLUDED.updated_at, web_sessions.updated_at)")
 		assert.Contains(t, suffix, "duration_ms = EXCLUDED.duration_ms")
-		assert.Contains(t, suffix, "contact_email = COALESCE(EXCLUDED.contact_email, web_sessions.contact_email)")
+		assert.Contains(t, suffix, "contact_id = COALESCE(EXCLUDED.contact_id, web_sessions.contact_id)")
+		// The address moves with the contact, never without it.
+		assert.Contains(t, webSessionUpsertSuffix,
+			"contact_email = CASE WHEN EXCLUDED.contact_id IS NOT NULL THEN EXCLUDED.contact_email ELSE web_sessions.contact_email END")
 		assert.NotContains(t, suffix, "contact_email = EXCLUDED.contact_email")
 	})
 
@@ -145,10 +148,13 @@ func TestWebAnalyticsPerWriterKeys(t *testing.T) {
 			"landing_page = COALESCE(NULLIF(web_sessions.landing_page, ''), EXCLUDED.landing_page)")
 		assert.Contains(t, webSessionUpsertSuffix,
 			"utm_source = COALESCE(NULLIF(web_sessions.utm_source, ''), EXCLUDED.utm_source)")
-		// created_at stays untouched, and the sticky contact_email rule survives.
+		// created_at stays untouched, and the sticky contact rule survives.
 		assert.NotContains(t, webSessionUpsertSuffix, "created_at")
 		assert.Contains(t, webSessionUpsertSuffix,
-			"contact_email = COALESCE(EXCLUDED.contact_email, web_sessions.contact_email)")
+			"contact_id = COALESCE(EXCLUDED.contact_id, web_sessions.contact_id)")
+		// The address moves with the contact, never without it.
+		assert.Contains(t, webSessionUpsertSuffix,
+			"contact_email = CASE WHEN EXCLUDED.contact_id IS NOT NULL THEN EXCLUDED.contact_email ELSE web_sessions.contact_email END")
 	})
 
 	t.Run("dedupe keys separate writers", func(t *testing.T) {

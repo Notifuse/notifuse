@@ -13,6 +13,8 @@ export interface PreferencesRequest {
   workspace_id: string
   email: string
   email_hmac: string
+  // The message of the link, when it carries one
+  mid?: string
 }
 
 export interface Contact {
@@ -57,13 +59,25 @@ export interface ContactTrackingState {
   clicks_tracked: boolean
 }
 
+// The list of the link's message, when that message was sent to a contact that has
+// changed its email since, and whether that contact can still be unsubscribed from it.
+// A private list comes without its name.
+export interface MessageRecipientList {
+  list_id: string
+  list_name?: string
+  can_unsubscribe: boolean
+}
+
 export interface ContactPreferencesResponse {
-  contact: Contact
+  // The contact that holds the email of the link. Absent when nobody does: the answer
+  // then carries message_recipient alone.
+  contact?: Contact | null
   public_lists?: List[] | null
   contact_lists?: ContactList[] | null
   logo_url?: string
   website_url?: string
   tracking?: ContactTrackingState
+  message_recipient?: MessageRecipientList | null
 }
 
 /**
@@ -89,7 +103,8 @@ export async function getContactPreferences(
   const queryParams = new URLSearchParams({
     workspace_id: params.workspace_id,
     email: params.email,
-    email_hmac: params.email_hmac
+    email_hmac: params.email_hmac,
+    ...(params.mid ? { mid: params.mid } : {})
   }).toString()
 
   return api.get<ContactPreferencesResponse>(`/preferences?${queryParams}`)

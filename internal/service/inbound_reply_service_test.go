@@ -294,3 +294,46 @@ func TestProcessInboundReply_RecordsEngagementForAGenuineReplyOnly(t *testing.T)
 		})
 	}
 }
+
+// A reply belongs to the contact the answered email was sent to, whatever address that
+// contact holds now: its event, its engagement and its journey exit all go by that contact.
+// An email that names no contact leaves them to whoever holds its address.
+func TestProcessInboundReply_GoesToTheContactOfTheAnsweredEmail(t *testing.T) {
+	const contactID = "00000000-0000-4000-8000-000000000007"
+	headers := `[["In-Reply-To","<orig-1@example.com>"],["Message-Id","<reply-1@x>"]]`
+	autoID := "auto-1"
+	empty := ""
+
+	for _, tc := range []struct {
+		name      string
+		contactID *string
+		wantNamed *string
+		wantRef   string
+	}{
+		{"an email that names its contact", strPtr(contactID), strPtr(contactID), contactID},
+		{"an email that names no contact", nil, nil, "old@example.com"},
+		{"an email with an empty contact", &empty, nil, "old@example.com"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newReplyTestDeps(t, domain.EmailProviderKindMailgun)
+			ctrl := gomock.NewController(t)
+			engagementRepo := mocks.NewMockContactEngagementRepository(ctrl)
+			d.svc.SetEngagementRecorder(NewEngagementRecorder(engagementRepo, pkgmocks.NewMockLogger(ctrl)))
+
+			d.mhRepo.EXPECT().GetBySMTPMessageID(gomock.Any(), d.workspaceID, "orig-1@example.com").
+				Return(&domain.MessageHistory{ContactEmail: "old@example.com", ContactID: tc.contactID, AutomationID: &autoID}, nil)
+			d.repo.EXPECT().StoreReplyEvent(gomock.Any(), d.workspaceID, gomock.Any()).DoAndReturn(
+				func(_ context.Context, _ string, event *domain.InboundWebhookEvent) (bool, error) {
+					assert.Equal(t, "old@example.com", event.RecipientEmail, "the address the email was sent to")
+					assert.Equal(t, tc.wantNamed, event.ContactID, "the contact the email names, for the store to check")
+					return true, nil
+				})
+			engagementRepo.EXPECT().Touch(gomock.Any(), d.workspaceID, tc.wantRef, gomock.Any()).Return(nil)
+			d.autoRepo.EXPECT().
+				ExitContactJourneysOnReply(gomock.Any(), d.workspaceID, tc.wantRef, &autoID, "replied", gomock.Any()).
+				Return(1, nil)
+
+			require.NoError(t, d.svc.ProcessInboundReply(context.Background(), d.workspaceID, d.integID, replyReq(headers)))
+		})
+	}
+}

@@ -38,7 +38,7 @@ var demoTestKnownSince = time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
 func demoTestIdentities(emails ...string) []demoIdentity {
 	identities := make([]demoIdentity, 0, len(emails))
 	for _, email := range emails {
-		identities = append(identities, demoIdentity{Email: email, KnownSince: demoTestKnownSince})
+		identities = append(identities, demoIdentity{ContactID: bridgeContactID(email), Email: email, KnownSince: demoTestKnownSince})
 	}
 	return identities
 }
@@ -260,6 +260,8 @@ func TestDemoWebAnalyticsSessionIdentity(t *testing.T) {
 			if session.ContactEmail != nil {
 				identified++
 				assert.Contains(t, *session.ContactEmail, "@", "the demo identity is a contact address")
+				require.NotNil(t, session.ContactID, "an identified visit names its contact")
+				assert.Equal(t, bridgeContactID(*session.ContactEmail), *session.ContactID)
 			}
 		}
 		share := float64(identified) / float64(len(batch.Sessions))
@@ -292,7 +294,8 @@ func demoIdentityTestGenerator(t *testing.T, sessions, days int) *demoWebAnalyti
 	identities := make([]demoIdentity, 0, 200)
 	for i := 0; i < 200; i++ {
 		identities = append(identities, demoIdentity{
-			Email: fmt.Sprintf("contact%d@example.com", i),
+			ContactID: bridgeContactID(fmt.Sprintf("contact%d@example.com", i)),
+			Email:     fmt.Sprintf("contact%d@example.com", i),
 			// Every contact predates the window, so this generator measures the
 			// visitor model on its own rather than the signup curve.
 			KnownSince: demoTestKnownSince,
@@ -395,9 +398,11 @@ func TestDemoWebAnalyticsVisitorsAreCoherentPeople(t *testing.T) {
 		}
 		for _, page := range batch.Pages {
 			assert.Equal(t, byID[page.SessionID].ContactEmail, page.ContactEmail)
+			assert.Equal(t, byID[page.SessionID].ContactID, page.ContactID)
 		}
 		for _, goal := range batch.Goals {
 			assert.Equal(t, byID[goal.SessionID].ContactEmail, goal.ContactEmail)
+			assert.Equal(t, byID[goal.SessionID].ContactID, goal.ContactID)
 		}
 	})
 }
@@ -418,7 +423,7 @@ func TestDemoWebAnalyticsIdentityRespectsSignupDate(t *testing.T) {
 		// inside it and the gate is genuinely exercised.
 		since := now.AddDate(0, 0, -(i * 2))
 		knownSince[email] = since
-		identities = append(identities, demoIdentity{Email: email, KnownSince: since})
+		identities = append(identities, demoIdentity{ContactID: bridgeContactID(email), Email: email, KnownSince: since})
 	}
 
 	batch := demoGenerateAll(newDemoWebAnalyticsGenerator(demoWebAnalyticsOptions{

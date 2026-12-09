@@ -80,14 +80,23 @@ const webNavigationSessionChunkSize = 20
 // automation triggers are both AFTER INSERT — so convergence is free where a
 // second INSERT would not be.
 //
-// ORDER BY email gives the AFTER INSERT triggers a deterministic firing order,
-// so concurrent replicas take contact_segment_queue's row locks in the same
-// sequence. FlushBatch sorts its own inputs for the same reason.
+// ORDER BY contact_id gives the AFTER INSERT triggers a deterministic firing
+// order, so concurrent replicas take contact_segment_queue's row locks in the
+// same sequence. FlushBatch sorts its own inputs for the same reason.
+//
+// The rows belong to the contact the web rows name by id, and the join on
+// contacts locks that contact FOR KEY SHARE, in the same order. That is the
+// erasure guard: a deletion holds the contact's row until it commits, so a
+// projection that reaches it first makes the deletion wait and then remove the
+// rows just written, and one that reaches it second waits, finds the contact
+// gone and writes nothing. An unlocked "does the contact exist" would let the
+// two cross and leave timeline rows of a contact that no longer exists. A
+// contact that changes address in between keeps its rows: they follow its id.
 const webNavigationPageProjection = `
-INSERT INTO contact_timeline (id, email, operation, entity_type, kind, entity_id, changes, created_at)
+INSERT INTO contact_timeline (id, contact_id, operation, entity_type, kind, entity_id, changes, created_at)
 SELECT
 	md5('web_page:' || p.session_id::text || ':' || p.tab_id::text || ':' || p.page_number::text)::uuid,
-	p.contact_email,
+	p.contact_id,
 	'insert',
 	'web_page',
 	'web.pageview',
@@ -130,19 +139,20 @@ FROM (
 	FROM web_pages
 	WHERE session_date = $1
 		AND session_id = ANY($2)
-		AND contact_email IS NOT NULL
+		AND contact_id IS NOT NULL
 ) p
 -- LEFT, not INNER: a pageview whose session row is somehow absent still belongs
 -- on the timeline. Losing the domain costs a button in the drawer; losing the
 -- row costs the visit.
 LEFT JOIN web_sessions s ON s.session_date = p.session_date AND s.id = p.session_id
+JOIN contacts c ON c.id = p.contact_id
 WHERE p.session_rank <= $3
-	AND EXISTS (SELECT 1 FROM contacts c WHERE c.email = p.contact_email)
-ORDER BY p.contact_email
-ON CONFLICT (id) DO UPDATE SET changes = EXCLUDED.changes, email = EXCLUDED.email
+ORDER BY p.contact_id
+FOR KEY SHARE OF c
+ON CONFLICT (id) DO UPDATE SET changes = EXCLUDED.changes, contact_id = EXCLUDED.contact_id
 WHERE contact_timeline.changes IS DISTINCT FROM EXCLUDED.changes
-	OR contact_timeline.email IS DISTINCT FROM EXCLUDED.email
-RETURNING email`
+	OR contact_timeline.contact_id IS DISTINCT FROM EXCLUDED.contact_id
+RETURNING contact_id::text`
 
 // webNavigationSessionProjection writes the one row that summarises the visit.
 // created_at is the session's start, not the projection time, so the drawer
@@ -152,10 +162,10 @@ RETURNING email`
 // updated_at is deliberately absent from the payload: it advances on every beat
 // and would defeat the content-equality guard, turning every flush into a write.
 const webNavigationSessionProjection = `
-INSERT INTO contact_timeline (id, email, operation, entity_type, kind, entity_id, changes, created_at)
+INSERT INTO contact_timeline (id, contact_id, operation, entity_type, kind, entity_id, changes, created_at)
 SELECT
 	md5('web_session:' || s.id::text)::uuid,
-	s.contact_email,
+	s.contact_id,
 	'insert',
 	'web_session',
 	'web.session',
@@ -191,15 +201,15 @@ SELECT
 	-- first insert because created_at is in the upsert's skip list.
 	LEAST(s.created_at, CURRENT_TIMESTAMP)
 FROM web_sessions s
+JOIN contacts c ON c.id = s.contact_id
 WHERE s.session_date = $1
 	AND s.id = ANY($2)
-	AND s.contact_email IS NOT NULL
-	AND EXISTS (SELECT 1 FROM contacts c WHERE c.email = s.contact_email)
-ORDER BY s.contact_email
-ON CONFLICT (id) DO UPDATE SET changes = EXCLUDED.changes, email = EXCLUDED.email
+ORDER BY s.contact_id
+FOR KEY SHARE OF c
+ON CONFLICT (id) DO UPDATE SET changes = EXCLUDED.changes, contact_id = EXCLUDED.contact_id
 WHERE contact_timeline.changes IS DISTINCT FROM EXCLUDED.changes
-	OR contact_timeline.email IS DISTINCT FROM EXCLUDED.email
-RETURNING email`
+	OR contact_timeline.contact_id IS DISTINCT FROM EXCLUDED.contact_id
+RETURNING contact_id::text`
 
 // webNavigationRequeue re-queues the contacts whose navigation rows just changed.
 //
@@ -212,37 +222,39 @@ RETURNING email`
 //
 // Redundant for rows that were INSERTed — the trigger already queued those — but
 // distinguishing them costs an xmax trick whose semantics vary, and the queue is
-// an upsert on email, so a second touch only refreshes queued_at.
+// an upsert on the contact, so a second touch only refreshes queued_at.
+//
 // The ORDER BY is the point, not tidiness. The projections above take their
 // contact_segment_queue locks through an AFTER INSERT trigger in the order their
-// own ORDER BY email produced — that is the DATABASE's collation. Ordering this
-// array in Go instead would take the same locks in byte order, and the two
-// disagree on ordinary addresses: under en_US.utf8, ORDER BY gives
-// bobby@x.com before bob@x.com while Go's sort.Strings gives the reverse,
-// because '@' sorts below 'b' by byte and above it by collation weight. Two
-// concurrent transactions — one inserting, one only converging — would then
-// take the same two rows in opposite orders and deadlock. Workspace databases
-// are created without an explicit locale, so they inherit the cluster's.
+// own ORDER BY contact_id produced, which is the DATABASE's order of UUIDs.
+// Ordering this array in Go instead would rely on the two orders agreeing, and
+// two concurrent transactions — one inserting, one only converging — that took
+// the same two rows in opposite orders would deadlock.
+//
+// Read from contacts, under the same FOR KEY SHARE as the projections: a contact
+// deleted since its rows were projected is not queued again, where a bare insert
+// would leave a queue row for a contact that no longer exists.
 const webNavigationRequeue = `
-INSERT INTO contact_segment_queue (email, queued_at)
-SELECT e, CURRENT_TIMESTAMP FROM unnest($1::text[]) e ORDER BY e
-ON CONFLICT (email) DO UPDATE SET queued_at = EXCLUDED.queued_at`
+INSERT INTO contact_segment_queue (contact_id, queued_at)
+SELECT c.id, CURRENT_TIMESTAMP FROM contacts c WHERE c.id = ANY($1::uuid[]) ORDER BY c.id
+FOR KEY SHARE
+ON CONFLICT (contact_id) DO UPDATE SET queued_at = EXCLUDED.queued_at`
 
 // webNavigationPreviousOwners finds who these sessions' summary rows currently
 // belong to, so an identity switch does not strand the old contact.
 //
-// contact_email is sticky against NULL but a different address overwrites it, so
-// a shared browser or a second login re-points a session at somebody else. The
-// upsert then moves the projected rows and RETURNING yields only the NEW
-// address — leaving the previous contact holding segment memberships derived
+// The contact of a web row is sticky against NULL but a different contact
+// overwrites it, so a shared browser or a second login re-points a session at
+// somebody else. The upsert then moves the projected rows and RETURNING yields
+// only the NEW contact — leaving the previous contact holding segment memberships derived
 // from rows they no longer own, until something unrelated re-queues them.
 //
 // Only the session row is consulted: it is an exact `entity_id = ANY(...)` match
 // on an indexed column, where the page rows would need a prefix scan, and both
-// are projected from the same contact_email so the session row is enough to
-// notice the switch.
+// are projected from the same contact so the session row is enough to notice
+// the switch.
 const webNavigationPreviousOwners = `
-SELECT DISTINCT email FROM contact_timeline
+SELECT DISTINCT contact_id::text FROM contact_timeline
 WHERE entity_type = 'web_session' AND entity_id = ANY($1)`
 
 // ProjectContactNavigation refreshes the contact timeline for the given
@@ -254,9 +266,9 @@ WHERE entity_type = 'web_session' AND entity_id = ANY($1)`
 // contact_segment_queue would hold row locks for the length of a batch spanning
 // many contacts — the shape that has frozen that queue before.
 //
-// The EXISTS against contacts is the erasure guard: a contact deleted while the
+// The locked join on contacts is the erasure guard: a contact deleted while the
 // beat was buffered gets no timeline row, even though the web rows still name
-// the address until AnonymizeContact reaches them.
+// the contact until AnonymizeContact reaches them.
 func (r *webAnalyticsRepository) ProjectContactNavigation(ctx context.Context, workspaceID string, sessions []*domain.WebSession) error {
 	byDate := make(map[time.Time]map[string]struct{}, 2)
 	for _, s := range sessions {
@@ -264,7 +276,7 @@ func (r *webAnalyticsRepository) ProjectContactNavigation(ctx context.Context, w
 			continue
 		}
 		// Identity is decided by the STATEMENTS, against the persisted rows.
-		// contact_email is sticky in the database, so a beat that has gone
+		// The contact of a row is sticky in the database, so a beat that has gone
 		// anonymous — a visitor who logged out, or an identify token that lapsed
 		// mid-visit — still belongs to a session that is identified, and testing
 		// the beat's own copy here would stop refining that visit's timeline for
@@ -291,7 +303,7 @@ func (r *webAnalyticsRepository) ProjectContactNavigation(ctx context.Context, w
 	// Dates in order, ids in order. Map iteration is randomised, and a run that
 	// spans two partition dates — a session still beating either side of UTC
 	// midnight — would otherwise have two replicas take contact_segment_queue's
-	// row locks in opposite date order and deadlock. The ORDER BY email inside
+	// row locks in opposite date order and deadlock. The ORDER BY contact_id inside
 	// each statement only orders within one.
 	dates := make([]time.Time, 0, len(byDate))
 	for date := range byDate {
@@ -363,11 +375,11 @@ func (r *webAnalyticsRepository) projectNavigationChunk(ctx context.Context, db 
 func projectNavigationForDate(ctx context.Context, tx *sql.Tx, date time.Time, ids []string) error {
 	changed := map[string]struct{}{}
 
-	if err := collectChangedEmails(ctx, tx, changed, webNavigationPageProjection,
+	if err := collectChangedContacts(ctx, tx, changed, webNavigationPageProjection,
 		date, pq.Array(ids), webNavigationMaxPagesPerSession); err != nil {
 		return fmt.Errorf("failed to project web pageviews onto the contact timeline: %w", err)
 	}
-	if err := collectChangedEmails(ctx, tx, changed, webNavigationSessionProjection,
+	if err := collectChangedContacts(ctx, tx, changed, webNavigationSessionProjection,
 		date, pq.Array(ids)); err != nil {
 		return fmt.Errorf("failed to project web sessions onto the contact timeline: %w", err)
 	}
@@ -376,7 +388,7 @@ func projectNavigationForDate(ctx context.Context, tx *sql.Tx, date time.Time, i
 	}
 
 	// Deliberately AFTER the empty check, and reading the rows as they are now —
-	// i.e. already rewritten. Any address still attached to one of these sessions
+	// i.e. already rewritten. Any contact still attached to one of these sessions
 	// that is not in `changed` is a contact the projection just moved rows away
 	// from. A quiet re-projection changes nothing and never reaches here, so this
 	// costs one indexed lookup on the flushes that did change something.
@@ -384,8 +396,8 @@ func projectNavigationForDate(ctx context.Context, tx *sql.Tx, date time.Time, i
 	if err != nil {
 		return fmt.Errorf("failed to read the previous owners of a visit: %w", err)
 	}
-	for _, email := range previous {
-		changed[email] = struct{}{}
+	for _, contactID := range previous {
+		changed[contactID] = struct{}{}
 	}
 
 	// Deduped, because the same contact reaches here from both projections and a
@@ -393,23 +405,22 @@ func projectNavigationForDate(ctx context.Context, tx *sql.Tx, date time.Time, i
 	// cannot affect row a second time".
 	//
 	// Sorted only so the argument is reproducible — in a log, in a test, between
-	// two runs of the same flush. It is NOT the lock order: Go compares bytes and
-	// the database compares by collation, and those disagree on ordinary
-	// addresses, which is why the statement carries its own ORDER BY.
-	emails := make([]string, 0, len(changed))
-	for email := range changed {
-		emails = append(emails, email)
+	// two runs of the same flush. It is NOT the lock order, which the statement's
+	// own ORDER BY gives.
+	contactIDs := make([]string, 0, len(changed))
+	for contactID := range changed {
+		contactIDs = append(contactIDs, contactID)
 	}
-	sort.Strings(emails)
+	sort.Strings(contactIDs)
 
-	if _, err := tx.ExecContext(ctx, webNavigationRequeue, pq.Array(emails)); err != nil {
+	if _, err := tx.ExecContext(ctx, webNavigationRequeue, pq.Array(contactIDs)); err != nil {
 		return fmt.Errorf("failed to queue contacts for segment recomputation: %w", err)
 	}
 	return nil
 }
 
-// collectPreviousOwners lists the addresses currently attached to these
-// sessions' summary rows.
+// collectPreviousOwners lists the contacts currently attached to these
+// sessions' summary rows, by id.
 func collectPreviousOwners(ctx context.Context, tx *sql.Tx, ids []string) ([]string, error) {
 	rows, err := tx.QueryContext(ctx, webNavigationPreviousOwners, pq.Array(ids))
 	if err != nil {
@@ -417,21 +428,21 @@ func collectPreviousOwners(ctx context.Context, tx *sql.Tx, ids []string) ([]str
 	}
 	defer func() { _ = rows.Close() }()
 
-	var emails []string
+	var contactIDs []string
 	for rows.Next() {
-		var email string
-		if err := rows.Scan(&email); err != nil {
+		var contactID string
+		if err := rows.Scan(&contactID); err != nil {
 			return nil, err
 		}
-		emails = append(emails, email)
+		contactIDs = append(contactIDs, contactID)
 	}
-	return emails, rows.Err()
+	return contactIDs, rows.Err()
 }
 
-// collectChangedEmails runs a projection and records the contacts it touched.
-// A row whose projected payload is unchanged declines its DO UPDATE and is not
-// returned at all, so this is exactly the set that needs re-evaluating.
-func collectChangedEmails(ctx context.Context, tx *sql.Tx, into map[string]struct{}, query string, args ...interface{}) error {
+// collectChangedContacts runs a projection and records the contacts it touched,
+// by id. A row whose projected payload is unchanged declines its DO UPDATE and
+// is not returned at all, so this is exactly the set that needs re-evaluating.
+func collectChangedContacts(ctx context.Context, tx *sql.Tx, into map[string]struct{}, query string, args ...interface{}) error {
 	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
@@ -439,11 +450,11 @@ func collectChangedEmails(ctx context.Context, tx *sql.Tx, into map[string]struc
 	defer func() { _ = rows.Close() }()
 
 	for rows.Next() {
-		var email string
-		if err := rows.Scan(&email); err != nil {
+		var contactID string
+		if err := rows.Scan(&contactID); err != nil {
 			return err
 		}
-		into[email] = struct{}{}
+		into[contactID] = struct{}{}
 	}
 	return rows.Err()
 }

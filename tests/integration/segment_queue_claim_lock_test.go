@@ -20,7 +20,7 @@ import (
 // ProcessQueue (internal/service/contact_segment_queue_processor.go:45) claims
 // queue rows inside a transaction with:
 //
-//	SELECT email FROM contact_segment_queue
+//	SELECT contact_id FROM contact_segment_queue
 //	WHERE queued_at < NOW() - INTERVAL '15 seconds'
 //	ORDER BY queued_at ASC LIMIT $1 FOR UPDATE SKIP LOCKED
 //
@@ -36,7 +36,7 @@ import (
 //	track_message_history_changes()  (writes contact_timeline 'email.sent')
 //	  -> contact_timeline_queue_trigger
 //	    -> queue_contact_for_segment_recomputation()
-//	      -> INSERT INTO contact_segment_queue ... ON CONFLICT (email) DO UPDATE
+//	      -> INSERT INTO contact_segment_queue ... ON CONFLICT (contact_id) DO UPDATE
 //
 // tries to UPSERT the very contact_segment_queue row the claim transaction has
 // locked. That is the "pid 37" symptom from the report: broadcasts stall at the
@@ -81,9 +81,9 @@ func TestSegmentQueueClaimBlocksBroadcastInsert(t *testing.T) {
 	// claim SELECT is guaranteed to lock it (getPendingEmailsInTx filters on
 	// queued_at < NOW() - INTERVAL '15 seconds').
 	_, err = workspaceDB.ExecContext(ctx, `
-		INSERT INTO contact_segment_queue (email, queued_at)
-		VALUES ($1, NOW() - INTERVAL '1 minute')
-		ON CONFLICT (email) DO UPDATE SET queued_at = EXCLUDED.queued_at`, victim)
+		INSERT INTO contact_segment_queue (contact_id, queued_at)
+		SELECT id, NOW() - INTERVAL '1 minute' FROM contacts WHERE email = $1
+		ON CONFLICT (contact_id) DO UPDATE SET queued_at = EXCLUDED.queued_at`, victim)
 	require.NoError(t, err)
 
 	// --- Open the claim transaction, byte-for-byte as ProcessQueue does. ------
@@ -128,17 +128,17 @@ func TestSegmentQueueClaimBlocksBroadcastInsert(t *testing.T) {
 }
 
 // claimSegmentQueue runs the exact getPendingEmailsInTx query from
-// contact_segment_queue_processor.go:143 inside tx, returning the locked emails.
+// contact_segment_queue_processor.go:143 inside tx, returning the emails of the locked contacts.
 // The FOR UPDATE SKIP LOCKED holds row locks until tx commits or rolls back.
 func claimSegmentQueue(t *testing.T, ctx context.Context, tx *sql.Tx, limit int) []string {
 	t.Helper()
 	rows, err := tx.QueryContext(ctx, `
-		SELECT email
-		FROM contact_segment_queue
-		WHERE queued_at < NOW() - INTERVAL '15 seconds'
-		ORDER BY queued_at ASC
+		SELECT (SELECT c.email FROM contacts c WHERE c.id = q.contact_id)
+		FROM contact_segment_queue q
+		WHERE q.queued_at < NOW() - INTERVAL '15 seconds'
+		ORDER BY q.queued_at ASC
 		LIMIT $1
-		FOR UPDATE SKIP LOCKED`, limit)
+		FOR UPDATE OF q SKIP LOCKED`, limit)
 	require.NoError(t, err)
 	defer rows.Close()
 
@@ -156,7 +156,7 @@ func claimSegmentQueue(t *testing.T, ctx context.Context, tx *sql.Tx, limit int)
 // bounded by timeout, and reports how long the insert took. The INSERT fires the
 // AFTER INSERT cascade track_message_history_changes -> contact_timeline
 // ('email.sent') -> queue_contact_for_segment_recomputation, whose
-// contact_segment_queue ON CONFLICT (email) DO UPDATE is what contends with a
+// contact_segment_queue ON CONFLICT (contact_id) DO UPDATE is what contends with a
 // held claim lock. On a lock wait, the bounded context cancels the statement and
 // a non-nil error is returned.
 func insertBroadcastSend(db *sql.DB, email, templateID string, timeout time.Duration) (time.Duration, error) {
@@ -166,8 +166,8 @@ func insertBroadcastSend(db *sql.DB, email, templateID string, timeout time.Dura
 	start := time.Now()
 	_, err := db.ExecContext(ctx, `
 		INSERT INTO message_history
-			(id, contact_email, template_id, template_version, channel, message_data, sent_at)
-		VALUES ($1, $2, $3, 1, 'email', '{}'::jsonb, NOW())`,
+			(id, contact_email, contact_id, template_id, template_version, channel, message_data, sent_at)
+		SELECT $1, c.email, c.id, $3, 1, 'email', '{}'::jsonb, NOW() FROM contacts c WHERE c.email = $2`,
 		uuid.New().String(), email, templateID)
 	return time.Since(start), err
 }
@@ -211,9 +211,9 @@ func TestSegmentQueueDeleteOnClaimHoldsNoLock(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = workspaceDB.ExecContext(ctx, `
-		INSERT INTO contact_segment_queue (email, queued_at)
-		VALUES ($1, NOW() - INTERVAL '1 minute')
-		ON CONFLICT (email) DO UPDATE SET queued_at = EXCLUDED.queued_at`, victim)
+		INSERT INTO contact_segment_queue (contact_id, queued_at)
+		SELECT id, NOW() - INTERVAL '1 minute' FROM contacts WHERE email = $1
+		ON CONFLICT (contact_id) DO UPDATE SET queued_at = EXCLUDED.queued_at`, victim)
 	require.NoError(t, err)
 
 	// Claim with the same statement claimBatch runs. (Production wraps it in a
@@ -236,7 +236,7 @@ func TestSegmentQueueDeleteOnClaimHoldsNoLock(t *testing.T) {
 }
 
 // deleteOnClaim runs the delete-on-claim statement from claimBatch and returns
-// the claimed emails. It runs the statement in autocommit for simplicity;
+// the emails of the claimed contacts. It runs the statement in autocommit for simplicity;
 // production claimBatch wraps the same statement in a short transaction
 // (committed before any processing) so a client-side scan failure rolls the
 // delete back — that difference does not affect the lock behavior asserted here.
@@ -244,7 +244,7 @@ func deleteOnClaim(t *testing.T, ctx context.Context, db *sql.DB, limit int) []s
 	t.Helper()
 	rows, err := db.QueryContext(ctx, `
 		WITH claimed AS (
-			SELECT email
+			SELECT contact_id
 			FROM contact_segment_queue
 			WHERE queued_at < NOW() - INTERVAL '15 seconds'
 			ORDER BY queued_at ASC
@@ -253,8 +253,8 @@ func deleteOnClaim(t *testing.T, ctx context.Context, db *sql.DB, limit int) []s
 		)
 		DELETE FROM contact_segment_queue q
 		USING claimed
-		WHERE q.email = claimed.email
-		RETURNING q.email`, limit)
+		WHERE q.contact_id = claimed.contact_id
+		RETURNING (SELECT c.email FROM contacts c WHERE c.id = q.contact_id)`, limit)
 	require.NoError(t, err)
 	defer rows.Close()
 
@@ -268,13 +268,13 @@ func deleteOnClaim(t *testing.T, ctx context.Context, db *sql.DB, limit int) []s
 	return emails
 }
 
-// queueRowsFor counts contact_segment_queue rows for a single email.
+// queueRowsFor counts contact_segment_queue rows for the contact that holds an email.
 func queueRowsFor(t *testing.T, db *sql.DB, email string) int {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	var n int
 	require.NoError(t, db.QueryRowContext(ctx,
-		`SELECT count(*) FROM contact_segment_queue WHERE email = $1`, email).Scan(&n))
+		`SELECT count(*) FROM contact_segment_queue WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email).Scan(&n))
 	return n
 }

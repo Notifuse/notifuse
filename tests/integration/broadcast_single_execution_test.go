@@ -94,8 +94,9 @@ func (h *singleExecHarness) seed(prefix string, n int) string {
 	_, err = h.db.Exec(`INSERT INTO contacts (email)
 		SELECT format('%s-%s@example.com', $1::text, lpad(i::text, 5, '0')) FROM generate_series(0, $2::int - 1) AS i`, prefix, n)
 	require.NoError(h.t, err)
-	_, err = h.db.Exec(`INSERT INTO contact_lists (email, list_id, status)
-		SELECT format('%s-%s@example.com', $1::text, lpad(i::text, 5, '0')), $3, 'active' FROM generate_series(0, $2::int - 1) AS i`, prefix, n, list.ID)
+	_, err = h.db.Exec(`INSERT INTO contact_lists (contact_id, list_id, status)
+		SELECT c.id, $3, 'active' FROM generate_series(0, $2::int - 1) AS i
+		JOIN contacts c ON c.email = format('%s-%s@example.com', $1::text, lpad(i::text, 5, '0'))`, prefix, n, list.ID)
 	require.NoError(h.t, err)
 	return list.ID
 }
@@ -247,7 +248,7 @@ func (h *singleExecHarness) pausedRows(broadcastID string) int {
 // outsideSample returns the contacts the winner phase sends to: the list after
 // the test sample, in the order the recipient query pages through it.
 func (h *singleExecHarness) outsideSample(sample int) []string {
-	rows, err := h.db.Query(`SELECT email FROM contacts ORDER BY email OFFSET $1`, sample)
+	rows, err := h.db.Query(`SELECT email FROM contacts ORDER BY id OFFSET $1`, sample)
 	require.NoError(h.t, err)
 	defer rows.Close()
 	var emails []string
@@ -399,7 +400,7 @@ func TestBroadcastSingleExecution_PauseAndResumeMidBatch(t *testing.T) {
 
 	// The first run is held in its first page fetch, so the pause and the
 	// resume both land before it reads the broadcast again.
-	const fetchLike = "SELECT c.email%FROM contacts c%"
+	const fetchLike = "SELECT c.id, c.email%FROM contacts c%"
 	release := h.holdLock(`LOCK TABLE contacts IN ACCESS EXCLUSIVE MODE`)
 	first := h.start(task.ID)
 	h.waitUntil("the first run to block in its page fetch", func() bool { return h.blockedOn(fetchLike) == 1 })
@@ -437,7 +438,7 @@ func TestBroadcastSingleExecution_RunThatFindsItsBroadcastPausedParksTheTask(t *
 	require.Equal(t, http.StatusOK, h.execute(task.ID), "the counting run")
 	retries := h.task(broadcastID).RetryCount
 
-	const fetchLike = "SELECT c.email%FROM contacts c%"
+	const fetchLike = "SELECT c.id, c.email%FROM contacts c%"
 	release := h.holdLock(`LOCK TABLE contacts IN ACCESS EXCLUSIVE MODE`)
 	first := h.start(task.ID)
 	h.waitUntil("the run to block in its page fetch", func() bool { return h.blockedOn(fetchLike) == 1 })
@@ -482,7 +483,7 @@ func TestBroadcastSingleExecution_PauseBeforeTheFinalWriteIsKept(t *testing.T) {
 	task := h.task(broadcastID)
 	require.Equal(t, http.StatusOK, h.execute(task.ID), "the counting run")
 
-	const fetchLike = "SELECT c.email%FROM contacts c%"
+	const fetchLike = "SELECT c.id, c.email%FROM contacts c%"
 	releaseContacts := h.holdLock(`LOCK TABLE contacts IN ACCESS EXCLUSIVE MODE`)
 	run := h.start(task.ID)
 	h.waitUntil("the run to block in its page fetch", func() bool { return h.blockedOn(fetchLike) == 1 })

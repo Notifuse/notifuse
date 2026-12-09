@@ -213,15 +213,20 @@ func assertDemoMessageOutcomes(t *testing.T, demoDB *sql.DB) {
 		SELECT COUNT(*) FROM message_history
 		WHERE GREATEST(sent_at, delivered_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at) > NOW()`),
 		"a seeded event is dated after the seed")
+	// Each message names the contact it went to, as a send does: the checks below go by it.
+	assert.Zero(t, scanCount(t, demoDB, `
+		SELECT COUNT(*) FROM message_history m
+		WHERE NOT EXISTS (SELECT 1 FROM contacts c WHERE c.id = m.contact_id AND c.email = m.contact_email)`),
+		"a seeded message names no contact, or not the one that holds its address")
 	assert.Positive(t, scanCount(t, demoDB, `SELECT COUNT(*) FROM message_history WHERE bounced_at IS NOT NULL`), "no bounce seeded")
 	assert.Zero(t, scanCount(t, demoDB, `
 		SELECT COUNT(*) FROM message_history m
-		JOIN contact_lists cl ON cl.email = m.contact_email AND cl.list_id = 'newsletter'
+		JOIN contact_lists cl ON cl.contact_id = m.contact_id AND cl.list_id = 'newsletter'
 		WHERE m.bounced_at IS NOT NULL AND cl.status NOT IN ('bounced', 'complained')`),
 		"a hard-bounced contact is still subscribed to the newsletter")
 	assert.Zero(t, scanCount(t, demoDB, `
 		SELECT COUNT(*) FROM message_history m
-		JOIN contact_lists cl ON cl.email = m.contact_email AND cl.list_id = m.list_id
+		JOIN contact_lists cl ON cl.contact_id = m.contact_id AND cl.list_id = m.list_id
 		WHERE m.complained_at IS NOT NULL AND cl.status <> 'complained'`),
 		"a contact who complained about a newsletter is still subscribed to it")
 	assert.Zero(t, scanCount(t, demoDB, `

@@ -127,6 +127,7 @@ func scanMessage(scanner interface {
 		&message.UpdatedAt,
 		&message.OpensTracked,
 		&message.ClicksTracked,
+		&message.ContactID,
 	)
 
 	if err != nil {
@@ -148,7 +149,7 @@ func messageHistorySelectFields() string {
 	return `id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version,
 			channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at,
 			failed_at, opened_at, clicked_at, bounced_at, complained_at,
-			unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked`
+			unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id`
 }
 
 // An open or a click is recorded only when the email carried the pixel or the
@@ -156,16 +157,16 @@ func messageHistorySelectFields() string {
 // contact has not refused since. The redirect itself is never blocked.
 //
 // Nor is anything recorded on a message whose contact was erased: the redaction cleared
-// its clicked_links (see DeleteForEmail), and a later open or click would write
+// its clicked_links (see DeleteForContact), and a later open or click would write
 // timeline entries under the placeholder address, which no purge reaches, put the clicked
 // URL back on the row, and start automations for the placeholder.
 const (
 	opensRecordableCondition = `opens_tracked IS NOT FALSE
 			AND message_history.contact_email <> '` + redactedContactEmail + `'
-			AND NOT EXISTS (SELECT 1 FROM contacts c WHERE c.email = message_history.contact_email AND c.tracking_opens_consent = 'denied')`
+			AND NOT EXISTS (SELECT 1 FROM contacts c WHERE c.id = message_history.contact_id AND c.tracking_opens_consent = 'denied')`
 	clicksRecordableCondition = `clicks_tracked IS NOT FALSE
 			AND message_history.contact_email <> '` + redactedContactEmail + `'
-			AND NOT EXISTS (SELECT 1 FROM contacts c WHERE c.email = message_history.contact_email AND c.tracking_clicks_consent = 'denied')`
+			AND NOT EXISTS (SELECT 1 FROM contacts c WHERE c.id = message_history.contact_id AND c.tracking_clicks_consent = 'denied')`
 )
 
 // Create adds a new message history record
@@ -177,6 +178,49 @@ func storedExternalID(externalID *string) *string {
 	}
 	return externalID
 }
+
+// insertMessageHistorySQL writes a message. $28 is the contact it was sent to, NULL when the
+// recipient is not a contact.
+//
+// The contact is locked FOR KEY SHARE until the statement commits. A deletion of that contact
+// therefore waits for the message, and its erasure, which runs after the contact row is gone,
+// reaches it by contact_id. When the contact is already gone, the erasure may have run: the
+// message is written as the erasure would have left it (DeleteForContact), with neither the
+// address, the contact id nor the personal content, so that nothing depends on a later purge.
+// Such a row writes no timeline entry: it names no contact.
+const insertMessageHistorySQL = `
+		WITH recipient AS MATERIALIZED (
+			SELECT c.id FROM contacts c WHERE c.id = $28::uuid FOR KEY SHARE
+		), written AS (
+			SELECT ($28::uuid IS NULL OR EXISTS (SELECT 1 FROM recipient)) AS kept
+		)
+		INSERT INTO message_history (
+			id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version,
+			channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at,
+			failed_at, opened_at, clicked_at, bounced_at, complained_at,
+			unsubscribed_at, created_at, updated_at, smtp_message_id, opens_tracked, clicks_tracked, contact_id
+		) VALUES (
+			$1, $2, CASE WHEN (SELECT kept FROM written) THEN $3 ELSE '` + redactedContactEmail + `' END, $4, $5, $6, $7, $8, $9,
+			$10, CASE WHEN (SELECT kept FROM written) THEN LEFT($11, 255) END,
+			CASE WHEN (SELECT kept FROM written) THEN $12::jsonb ELSE '{}'::jsonb END,
+			CASE WHEN (SELECT kept FROM written) THEN $13::jsonb END,
+			CASE WHEN (SELECT kept FROM written) THEN $14::jsonb END, $15, $16,
+			$17, $18, $19, $20, $21,
+			$22, $23, $24, $25, $26, $27, (SELECT id FROM recipient)
+		)
+	`
+
+// upsertMessageHistorySQL is insertMessageHistorySQL for a message that may already have its
+// row: the outcome of the attempt replaces the one the row held.
+const upsertMessageHistorySQL = insertMessageHistorySQL + `
+		ON CONFLICT (id) DO UPDATE SET
+			failed_at = EXCLUDED.failed_at,
+			status_info = EXCLUDED.status_info,
+			updated_at = EXCLUDED.updated_at,
+			smtp_message_id = COALESCE(EXCLUDED.smtp_message_id, message_history.smtp_message_id),
+			opens_tracked = COALESCE(EXCLUDED.opens_tracked, message_history.opens_tracked),
+			clicks_tracked = COALESCE(EXCLUDED.clicks_tracked, message_history.clicks_tracked)
+	`
 
 func (r *MessageHistoryRepository) Create(ctx context.Context, workspaceID string, secretKey string, message *domain.MessageHistory) error {
 	// Get the workspace database connection
@@ -199,23 +243,9 @@ func (r *MessageHistoryRepository) Create(ctx context.Context, workspaceID strin
 
 	externalID := storedExternalID(message.ExternalID)
 
-	query := `
-		INSERT INTO message_history (
-			id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version,
-			channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at,
-			failed_at, opened_at, clicked_at, bounced_at, complained_at,
-			unsubscribed_at, created_at, updated_at, smtp_message_id, opens_tracked, clicks_tracked
-		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9,
-			$10, LEFT($11, 255), $12, $13, $14, $15, $16,
-			$17, $18, $19, $20, $21,
-			$22, $23, $24, $25, $26, $27
-		)
-	`
-
 	_, err = workspaceDB.ExecContext(
 		ctx,
-		query,
+		insertMessageHistorySQL,
 		message.ID,
 		externalID,
 		message.ContactEmail,
@@ -243,6 +273,7 @@ func (r *MessageHistoryRepository) Create(ctx context.Context, workspaceID strin
 		message.SMTPMessageID,
 		message.OpensTracked,
 		message.ClicksTracked,
+		message.ContactID,
 	)
 
 	if err != nil {
@@ -279,30 +310,9 @@ func (r *MessageHistoryRepository) Upsert(ctx context.Context, workspaceID strin
 		attachmentsJSON = message.Attachments
 	}
 
-	query := `
-		INSERT INTO message_history (
-			id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version,
-			channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at,
-			failed_at, opened_at, clicked_at, bounced_at, complained_at,
-			unsubscribed_at, created_at, updated_at, smtp_message_id, opens_tracked, clicks_tracked
-		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9,
-			$10, LEFT($11, 255), $12, $13, $14, $15, $16,
-			$17, $18, $19, $20, $21,
-			$22, $23, $24, $25, $26, $27
-		)
-		ON CONFLICT (id) DO UPDATE SET
-			failed_at = EXCLUDED.failed_at,
-			status_info = EXCLUDED.status_info,
-			updated_at = EXCLUDED.updated_at,
-			smtp_message_id = COALESCE(EXCLUDED.smtp_message_id, message_history.smtp_message_id),
-			opens_tracked = COALESCE(EXCLUDED.opens_tracked, message_history.opens_tracked),
-			clicks_tracked = COALESCE(EXCLUDED.clicks_tracked, message_history.clicks_tracked)
-	`
-
 	_, err = workspaceDB.ExecContext(
 		ctx,
-		query,
+		upsertMessageHistorySQL,
 		message.ID,
 		storedExternalID(message.ExternalID),
 		message.ContactEmail,
@@ -330,6 +340,7 @@ func (r *MessageHistoryRepository) Upsert(ctx context.Context, workspaceID strin
 		message.SMTPMessageID,
 		message.OpensTracked,
 		message.ClicksTracked,
+		message.ContactID,
 	)
 
 	if err != nil {
@@ -379,12 +390,12 @@ func (r *MessageHistoryRepository) GetBySMTPMessageID(ctx context.Context, works
 		return nil, fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 
-	query := `SELECT id, contact_email, automation_id FROM message_history
+	query := `SELECT id, contact_email, automation_id, contact_id FROM message_history
 		WHERE smtp_message_id = $1 ORDER BY created_at DESC LIMIT 1`
 
 	message := &domain.MessageHistory{SMTPMessageID: &smtpMessageID}
 	err = workspaceDB.QueryRowContext(ctx, query, smtpMessageID).
-		Scan(&message.ID, &message.ContactEmail, &message.AutomationID)
+		Scan(&message.ID, &message.ContactEmail, &message.AutomationID, &message.ContactID)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil // no stored send with this Message-ID → caller treats the reply as unmatched
@@ -423,6 +434,33 @@ func (r *MessageHistoryRepository) WasSentForList(ctx context.Context, workspace
 		return false, fmt.Errorf("failed to check the list of message %s: %w", messageID, err)
 	}
 	return sent, nil
+}
+
+// GetRenamedRecipient returns the contact message id was sent to, and the list written on
+// the message, when the message went to email, that contact still exists and it no longer
+// holds email: the contact an unsubscribe link of this message reaches besides the holder
+// of its address. Only the message's own list_id counts: the list of its automation, read
+// where a message stored none, may not be the one it was sent for. Both are empty when
+// there is no such contact.
+func (r *MessageHistoryRepository) GetRenamedRecipient(ctx context.Context, workspaceID, messageID, email string) (contactID, listID string, err error) {
+	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
+	if err != nil {
+		return "", "", fmt.Errorf("failed to get workspace connection: %w", err)
+	}
+
+	query := `SELECT mh.contact_id::text, mh.list_id
+		FROM message_history mh
+		JOIN contacts c ON c.id = mh.contact_id
+		WHERE mh.id = $1 AND mh.contact_email = $2 AND mh.list_id IS NOT NULL AND c.email <> $2`
+
+	err = workspaceDB.QueryRowContext(ctx, query, messageID, email).Scan(&contactID, &listID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", nil
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("failed to read the recipient of message %s: %w", messageID, err)
+	}
+	return contactID, listID, nil
 }
 
 // HasRecentForTemplate reports whether an email built from templateID was sent to email at
@@ -785,6 +823,10 @@ func applyMessageFilters(queryBuilder sq.SelectBuilder, params domain.MessageFil
 		queryBuilder = queryBuilder.Where(sq.Eq{"contact_email": params.ContactEmail})
 	}
 
+	if params.ContactID != "" {
+		queryBuilder = queryBuilder.Where(sq.Expr("contact_id = ?::uuid", params.ContactID))
+	}
+
 	if params.BroadcastID != "" {
 		queryBuilder = queryBuilder.Where(sq.Eq{"broadcast_id": params.BroadcastID})
 	}
@@ -996,7 +1038,7 @@ func (r *MessageHistoryRepository) ListMessages(ctx context.Context, workspaceID
 		"id", "external_id", "contact_email", "broadcast_id", "automation_id", "transactional_notification_id", "list_id", "template_id", "template_version",
 		"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 		"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
-		"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked",
+		"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
 	).From("message_history")
 
 	queryBuilder = applyMessageFilters(queryBuilder, params.Filter())
@@ -1105,7 +1147,7 @@ func (r *MessageHistoryRepository) ListMessages(ctx context.Context, workspaceID
 			&message.SentAt, &deliveredAt, &failedAt, &openedAt,
 			&clickedAt, &bouncedAt, &complainedAt, &unsubscribedAt,
 			&message.CreatedAt, &message.UpdatedAt,
-			&message.OpensTracked, &message.ClicksTracked,
+			&message.OpensTracked, &message.ClicksTracked, &message.ContactID,
 		)
 
 		if err != nil {
@@ -1574,8 +1616,8 @@ func (r *MessageHistoryRepository) GetBroadcastLinkStats(ctx context.Context, wo
 // redactedContactEmail replaces the address on the messages of an erased contact
 const redactedContactEmail = "DELETED_EMAIL"
 
-// DeleteForEmail redacts the email address in all message history records for a specific email
-func (r *MessageHistoryRepository) DeleteForEmail(ctx context.Context, workspaceID, email string) error {
+// DeleteForContact redacts the messages an erasure reaches (domain.ErasureScope).
+func (r *MessageHistoryRepository) DeleteForContact(ctx context.Context, workspaceID string, scope domain.ErasureScope) error {
 	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
 		return fmt.Errorf("failed to get workspace connection: %w", err)
@@ -1597,37 +1639,43 @@ func (r *MessageHistoryRepository) DeleteForEmail(ctx context.Context, workspace
 	// channel_options (cc, bcc, reply-to, subject), status_info (bounce and send
 	// errors quote the recipient) and attachments go too. track_message_history_changes
 	// returns early on a DELETED_EMAIL row, so clearing status_info copies nothing into
-	// the timeline.
+	// the timeline. The contact id goes with the address: it names nobody any more, and a
+	// second pass over the same contact does not read the row again.
 	//
-	// The attachment files only this contact received are deleted in the same
-	// statement: a file is stored once by checksum and can be shared by many messages,
-	// so one still referenced by another message, or by a queued email (whose payload
-	// names it and which reads it at send time), is kept. The CTEs see the rows as they
-	// were before the update, hence the contact_email <> $2 on the other messages.
-	query := `WITH contact_files AS (
+	// The attachment files only these messages held are deleted in the same statement:
+	// a file is stored once by checksum and can be shared by many messages, so one still
+	// referenced by a message outside those redacted (by their exact ids), or by a queued
+	// email (whose payload names it and which reads it at send time), is kept. The CTEs
+	// see the rows as they were before the update.
+	args := &statementArgs{}
+	redacted := args.add(redactedContactEmail)
+	query := `WITH doomed AS (
+			SELECT mh.id FROM message_history mh
+			WHERE ` + erasureScopeCondition(scope, "mh", "contact_email", args) + `
+		), contact_files AS (
 			SELECT DISTINCT elem->>'checksum' AS checksum
-			FROM message_history mh,
+			FROM message_history mh
+			JOIN doomed d ON d.id = mh.id,
 				jsonb_array_elements(CASE WHEN jsonb_typeof(mh.attachments) = 'array' THEN mh.attachments ELSE '[]'::jsonb END) elem
-			WHERE mh.contact_email = $2
 		), redacted AS (
-			UPDATE message_history
-			SET contact_email = $1, clicked_links = NULL, message_data = '{}'::jsonb,
+			UPDATE message_history mh
+			SET contact_email = ` + redacted + `, contact_id = NULL, clicked_links = NULL, message_data = '{}'::jsonb,
 				channel_options = NULL, status_info = NULL, attachments = NULL
-			WHERE contact_email = $2
+			FROM doomed d WHERE mh.id = d.id
 		)
 		DELETE FROM message_attachments a
 		USING contact_files f
 		WHERE a.checksum = f.checksum
 		AND NOT EXISTS (
 			SELECT 1 FROM message_history other
-			WHERE other.contact_email <> $2
+			WHERE other.id NOT IN (SELECT id FROM doomed)
 			AND other.attachments @> jsonb_build_array(jsonb_build_object('checksum', a.checksum))
 		)
 		AND NOT EXISTS (
 			SELECT 1 FROM email_queue q WHERE strpos(q.payload::text, a.checksum) > 0
 		)`
 
-	if _, err := workspaceDB.ExecContext(ctx, query, redactedContactEmail, email); err != nil {
+	if _, err := workspaceDB.ExecContext(ctx, query, args.values...); err != nil {
 		return fmt.Errorf("failed to redact email in message history: %w", err)
 	}
 

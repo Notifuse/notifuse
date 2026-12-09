@@ -2277,11 +2277,11 @@ func TestBuildTestPayload(t *testing.T) {
 	}
 
 	// webhook_contact_lists_trigger, internal/database/init.go.
-	listKeys := []string{"email", "list_id", "list_name", "status", "previous_status"}
+	listKeys := []string{"contact_id", "email", "list_id", "list_name", "status", "previous_status"}
 	// webhook_contact_segments_trigger.
-	segmentKeys := []string{"email", "segment_id", "segment_name"}
+	segmentKeys := []string{"contact_id", "email", "segment_id", "segment_name"}
 	// webhook_message_history_trigger.
-	emailKeys := []string{"email", "message_id", "template_id", "broadcast_id", "list_id", "channel", "event_timestamp"}
+	emailKeys := []string{"contact_id", "email", "message_id", "template_id", "broadcast_id", "list_id", "channel", "event_timestamp"}
 
 	cases := []struct {
 		eventType string
@@ -2320,7 +2320,7 @@ func TestBuildTestPayload(t *testing.T) {
 		// to_jsonb(contact_record) emits one key per column, unset ones present
 		// and null — so a column missing here is a field a user cannot map.
 		expected := []string{
-			"email", "external_id", "timezone", "language",
+			"id", "email", "external_id", "timezone", "language",
 			"first_name", "last_name", "full_name", "phone",
 			"address_line_1", "address_line_2", "country", "postcode", "state", "job_title",
 			"custom_string_1", "custom_string_2", "custom_string_3", "custom_string_4", "custom_string_5",
@@ -2338,7 +2338,7 @@ func TestBuildTestPayload(t *testing.T) {
 		require.True(t, ok)
 
 		expected := []string{
-			"event_name", "external_id", "email", "properties", "occurred_at",
+			"event_name", "external_id", "contact_id", "email", "properties", "occurred_at",
 			"source", "integration_id", "goal_name", "goal_type", "goal_value",
 			"deleted_at", "created_at", "updated_at",
 		}

@@ -172,7 +172,7 @@ func TestWebhookAPIParity(t *testing.T) {
 
 		setStatus := func(status string) {
 			t.Helper()
-			exec(`UPDATE contact_lists SET status = $3, updated_at = NOW() WHERE email = $1 AND list_id = $2`,
+			exec(`UPDATE contact_lists SET status = $3, updated_at = NOW() WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`,
 				email, listID, status)
 		}
 
@@ -206,7 +206,7 @@ func TestWebhookAPIParity(t *testing.T) {
 				"contacts.list can now report a previous status, so the canonical shape should use it")
 		}
 
-		exec(`INSERT INTO contact_lists (email, list_id, status) VALUES ($1, $2, 'active')`, email, listID)
+		exec(`INSERT INTO contact_lists (contact_id, list_id, status) SELECT id, $2, 'active' FROM contacts WHERE email = $1`, email, listID)
 		assertMembershipParity("list.subscribed", "active", nil)
 
 		// active -> pending emits list.pending, which this subscription leaves out,
@@ -226,7 +226,7 @@ func TestWebhookAPIParity(t *testing.T) {
 	t.Run("Segment Triggers Match segments.contacts", func(t *testing.T) {
 		exec(`INSERT INTO segments (id, name, color, tree, timezone, version, status)
 			VALUES ($1, $2, '#4F46E5', '{}'::jsonb, 'UTC', 1, 'active')`, segmentID, segmentName)
-		exec(`INSERT INTO contact_segments (email, segment_id, version, matched_at) VALUES ($1, $2, 1, NOW())`,
+		exec(`INSERT INTO contact_segments (contact_id, segment_id, version, matched_at) SELECT id, $2, 1, NOW() FROM contacts WHERE email = $1`,
 			email, segmentID)
 
 		joined := deliveryFor("segment.joined")
@@ -257,7 +257,7 @@ func TestWebhookAPIParity(t *testing.T) {
 			canonicalContactFromAPI(t, contact),
 			"the contact nested in segments.contacts is shaped differently from the one contacts.list returns")
 
-		exec(`DELETE FROM contact_segments WHERE email = $1 AND segment_id = $2`, email, segmentID)
+		exec(`DELETE FROM contact_segments WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND segment_id = $2`, email, segmentID)
 
 		left := deliveryFor("segment.left")
 		require.Equal(t, email, left["email"])

@@ -47,29 +47,56 @@ func TestSegmentGetContactsExecutes(t *testing.T) {
 	require.NoError(t, err)
 	ctx := context.Background()
 
+	// Two contacts, members with distinct matched_at values to assert ordering (newest first).
+	recent, err := factory.CreateContact(workspaceID, testutil.WithContactEmail("recent@seg.com"))
+	require.NoError(t, err)
+	older, err := factory.CreateContact(workspaceID, testutil.WithContactEmail("older@seg.com"))
+	require.NoError(t, err)
+
 	segmentID := shortuuid.New()
-	// Seed two members with distinct matched_at values to assert ordering (newest first).
 	_, err = workspaceDB.ExecContext(ctx,
-		`INSERT INTO contact_segments (email, segment_id, version, matched_at)
-		 VALUES ($1, $2, 1, NOW()), ($3, $2, 1, NOW() - INTERVAL '1 hour')`,
-		"recent@seg.com", segmentID, "older@seg.com")
+		`INSERT INTO contact_segments (contact_id, segment_id, version, matched_at)
+		 SELECT id, $1, 1, CASE WHEN email = $2 THEN NOW() ELSE NOW() - INTERVAL '1 hour' END
+		 FROM contacts WHERE email IN ($2, $3)`,
+		segmentID, recent.Email, older.Email)
 	require.NoError(t, err)
 
-	resp, err := client.Get("/api/segments.contacts", map[string]string{
-		"workspace_id": workspaceID,
-		"segment_id":   segmentID,
-		"limit":        "50",
-	})
-	require.NoError(t, err)
-	defer resp.Body.Close()
+	var recentID, olderID string
+	require.NoError(t, workspaceDB.QueryRowContext(ctx, `SELECT id::text FROM contacts WHERE email = $1`, recent.Email).Scan(&recentID))
+	require.NoError(t, workspaceDB.QueryRowContext(ctx, `SELECT id::text FROM contacts WHERE email = $1`, older.Email).Scan(&olderID))
 
-	// Before the fix this endpoint returned 500 (invalid ORDER BY column).
-	require.Equal(t, http.StatusOK, resp.StatusCode, "segments.contacts must not 500")
+	members := func(t *testing.T) (contactIDs, emails []string) {
+		t.Helper()
+		resp, err := client.Get("/api/segments.contacts", map[string]string{
+			"workspace_id": workspaceID,
+			"segment_id":   segmentID,
+			"limit":        "50",
+		})
+		require.NoError(t, err)
+		defer resp.Body.Close()
 
-	var body struct {
-		Emails []string `json:"emails"`
+		// Before the fix this endpoint returned 500 (invalid ORDER BY column).
+		require.Equal(t, http.StatusOK, resp.StatusCode, "segments.contacts must not 500")
+
+		var body struct {
+			ContactIDs []string `json:"contact_ids"`
+			Emails     []string `json:"emails"`
+		}
+		require.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
+		return body.ContactIDs, body.Emails
 	}
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
-	require.Equal(t, []string{"recent@seg.com", "older@seg.com"}, body.Emails,
+
+	contactIDs, emails := members(t)
+	require.Equal(t, []string{"recent@seg.com", "older@seg.com"}, emails,
 		"members should be returned newest-matched first")
+	require.Equal(t, []string{recentID, olderID}, contactIDs, "each member comes with its id, in the same order")
+
+	// A member that changes its email stays a member: the listing gives its new address, under
+	// the same id.
+	_, err = workspaceDB.ExecContext(ctx, `UPDATE contacts SET email = $1 WHERE id = $2::uuid`, "renamed@seg.com", recentID)
+	require.NoError(t, err)
+
+	contactIDs, emails = members(t)
+	require.Equal(t, []string{"renamed@seg.com", "older@seg.com"}, emails)
+	require.Equal(t, []string{recentID, olderID}, contactIDs)
 }

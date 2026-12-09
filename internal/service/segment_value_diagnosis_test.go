@@ -14,6 +14,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// The contacts the diagnosis tests read, by id.
+const (
+	diagContactID      = "0190a000-0000-7000-8000-0000000000d1"
+	diagOtherContactID = "0190a000-0000-7000-8000-0000000000d2"
+)
+
 func diagLeaf(filters ...*domain.DimensionFilter) *domain.TreeNode {
 	return &domain.TreeNode{Kind: "leaf", Leaf: &domain.TreeNodeLeaf{Source: "contacts",
 		Contact: &domain.ContactCondition{Filters: filters}}}
@@ -89,25 +95,25 @@ func newDiagnosisMock(t *testing.T) (*sql.DB, sqlmock.Sqlmock) {
 
 func TestDiagnoseSegmentValue(t *testing.T) {
 	ctx := context.Background()
-	valueMatched := `SELECT email, ` + renewedText + ` FROM contacts WHERE ` + renewedText + ` IS NOT NULL AND NOT pg_input_is_valid(` + renewedText + `, 'timestamptz') AND ` + renewedText + ` = $1 LIMIT 1`
-	anyValue := `SELECT email, ` + renewedText + ` FROM contacts WHERE ` + renewedText + ` IS NOT NULL AND NOT pg_input_is_valid(` + renewedText + `, 'timestamptz') LIMIT 1`
+	valueMatched := `SELECT id::text, email, ` + renewedText + ` FROM contacts WHERE ` + renewedText + ` IS NOT NULL AND NOT pg_input_is_valid(` + renewedText + `, 'timestamptz') AND ` + renewedText + ` = $1 LIMIT 1`
+	anyValue := `SELECT id::text, email, ` + renewedText + ` FROM contacts WHERE ` + renewedText + ` IS NOT NULL AND NOT pg_input_is_valid(` + renewedText + `, 'timestamptz') LIMIT 1`
 
 	t.Run("the value the message quotes is searched first", func(t *testing.T) {
 		db, mock := newDiagnosisMock(t)
 		mock.ExpectQuery(valueMatched).WithArgs("2026-02-30").
-			WillReturnRows(sqlmock.NewRows([]string{"email", "v"}).AddRow("jane@example.com", "2026-02-30"))
+			WillReturnRows(sqlmock.NewRows([]string{"id", "email", "v"}).AddRow(diagContactID, "jane@example.com", "2026-02-30"))
 
 		got := diagnoseSegmentValue(ctx, db, diagLeaf(renewedAfter), outOfRange, nil)
 		assert.Equal(t, &domain.SegmentValueError{Column: "custom_json_1", Path: []string{"renewed_at"},
-			Type: domain.SegmentValueTypeDate, Email: "jane@example.com", Value: "2026-02-30", Cause: outOfRange.Message}, got)
+			Type: domain.SegmentValueTypeDate, ContactID: diagContactID, Email: "jane@example.com", Value: "2026-02-30", Cause: outOfRange.Message}, got)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
 	t.Run("no contact holds that value: any value that does not convert", func(t *testing.T) {
 		db, mock := newDiagnosisMock(t)
-		mock.ExpectQuery(valueMatched).WithArgs("2026-02-30").WillReturnRows(sqlmock.NewRows([]string{"email", "v"}))
+		mock.ExpectQuery(valueMatched).WithArgs("2026-02-30").WillReturnRows(sqlmock.NewRows([]string{"id", "email", "v"}))
 		mock.ExpectQuery(anyValue).WithArgs().
-			WillReturnRows(sqlmock.NewRows([]string{"email", "v"}).AddRow("joe@example.com", "soon"))
+			WillReturnRows(sqlmock.NewRows([]string{"id", "email", "v"}).AddRow(diagContactID, "joe@example.com", "soon"))
 
 		got := diagnoseSegmentValue(ctx, db, diagLeaf(renewedAfter), outOfRange, nil)
 		require.NotNil(t, got)
@@ -116,13 +122,13 @@ func TestDiagnoseSegmentValue(t *testing.T) {
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
-	t.Run("limited to the emails given", func(t *testing.T) {
+	t.Run("limited to the contacts given", func(t *testing.T) {
 		db, mock := newDiagnosisMock(t)
-		mock.ExpectQuery(`SELECT email, `+renewedText+` FROM contacts WHERE `+renewedText+` IS NOT NULL AND NOT pg_input_is_valid(`+renewedText+`, 'timestamptz') AND `+renewedText+` = $1 AND email = ANY($2) LIMIT 1`).
-			WithArgs("2026-02-30", `{"a@example.com","b@example.com"}`).
-			WillReturnRows(sqlmock.NewRows([]string{"email", "v"}).AddRow("b@example.com", "2026-02-30"))
+		mock.ExpectQuery(`SELECT id::text, email, `+renewedText+` FROM contacts WHERE `+renewedText+` IS NOT NULL AND NOT pg_input_is_valid(`+renewedText+`, 'timestamptz') AND `+renewedText+` = $1 AND id = ANY($2::uuid[]) LIMIT 1`).
+			WithArgs("2026-02-30", `{"`+diagOtherContactID+`","`+diagContactID+`"}`).
+			WillReturnRows(sqlmock.NewRows([]string{"id", "email", "v"}).AddRow(diagContactID, "b@example.com", "2026-02-30"))
 
-		got := diagnoseSegmentValue(ctx, db, diagLeaf(renewedAfter), outOfRange, []string{"a@example.com", "b@example.com"})
+		got := diagnoseSegmentValue(ctx, db, diagLeaf(renewedAfter), outOfRange, []string{diagOtherContactID, diagContactID})
 		require.NotNil(t, got)
 		assert.Equal(t, "b@example.com", got.Email)
 		require.NoError(t, mock.ExpectationsWereMet())
@@ -140,10 +146,10 @@ func TestDiagnoseSegmentValue(t *testing.T) {
 		)
 		// A numeric overflow quotes nothing: the search for any value runs alone.
 		overflow := &pq.Error{Code: "22008", Message: "timestamp out of range"}
-		mock.ExpectQuery(`SELECT email, ` + items + ` FROM contacts WHERE ` + items + ` IS NOT NULL AND NOT pg_input_is_valid(` + items + `, 'timestamptz') LIMIT 1`).
-			WillReturnRows(sqlmock.NewRows([]string{"email", "v"}))
-		mock.ExpectQuery(`SELECT email, ` + seen + ` FROM contacts WHERE ` + seen + ` IS NOT NULL AND NOT pg_input_is_valid(` + seen + `, 'timestamptz') LIMIT 1`).
-			WillReturnRows(sqlmock.NewRows([]string{"email", "v"}).AddRow("jane@example.com", "300000-01-01"))
+		mock.ExpectQuery(`SELECT id::text, email, ` + items + ` FROM contacts WHERE ` + items + ` IS NOT NULL AND NOT pg_input_is_valid(` + items + `, 'timestamptz') LIMIT 1`).
+			WillReturnRows(sqlmock.NewRows([]string{"id", "email", "v"}))
+		mock.ExpectQuery(`SELECT id::text, email, ` + seen + ` FROM contacts WHERE ` + seen + ` IS NOT NULL AND NOT pg_input_is_valid(` + seen + `, 'timestamptz') LIMIT 1`).
+			WillReturnRows(sqlmock.NewRows([]string{"id", "email", "v"}).AddRow(diagContactID, "jane@example.com", "300000-01-01"))
 
 		got := diagnoseSegmentValue(ctx, db, tree, overflow, nil)
 		require.NotNil(t, got)
@@ -157,9 +163,9 @@ func TestDiagnoseSegmentValue(t *testing.T) {
 		whole := `(custom_json_2 #>> '{}')`
 		tree := diagLeaf(&domain.DimensionFilter{FieldName: "custom_json_2", FieldType: "number", Operator: "gt", NumberValues: []float64{1}})
 		invalid := &pq.Error{Code: "22P02", Message: `invalid input syntax for type numeric: "{"a": 1}"`}
-		mock.ExpectQuery(`SELECT email, ` + whole + ` FROM contacts WHERE ` + whole + ` IS NOT NULL AND NOT pg_input_is_valid(` + whole + `, 'numeric') AND jsonb_typeof(custom_json_2) = 'object' AND ` + whole + ` = $1 LIMIT 1`).
+		mock.ExpectQuery(`SELECT id::text, email, ` + whole + ` FROM contacts WHERE ` + whole + ` IS NOT NULL AND NOT pg_input_is_valid(` + whole + `, 'numeric') AND jsonb_typeof(custom_json_2) = 'object' AND ` + whole + ` = $1 LIMIT 1`).
 			WithArgs(`{"a": 1}`).
-			WillReturnRows(sqlmock.NewRows([]string{"email", "v"}).AddRow("jane@example.com", `{"a": 1}`))
+			WillReturnRows(sqlmock.NewRows([]string{"id", "email", "v"}).AddRow(diagContactID, "jane@example.com", `{"a": 1}`))
 
 		got := diagnoseSegmentValue(ctx, db, tree, invalid, nil)
 		require.NotNil(t, got)
@@ -175,7 +181,7 @@ func TestDiagnoseSegmentValue(t *testing.T) {
 		for i := 0; i < 200; i++ {
 			long += "x"
 		}
-		mock.ExpectQuery(anyValue).WillReturnRows(sqlmock.NewRows([]string{"email", "v"}).AddRow("jane@example.com", long))
+		mock.ExpectQuery(anyValue).WillReturnRows(sqlmock.NewRows([]string{"id", "email", "v"}).AddRow(diagContactID, "jane@example.com", long))
 		got := diagnoseSegmentValue(ctx, db, diagLeaf(renewedAfter), &pq.Error{Code: "22007", Message: "invalid"}, nil)
 		require.NotNil(t, got)
 		assert.Equal(t, domain.TruncateSegmentValue(long), got.Value)
@@ -198,8 +204,8 @@ func TestDiagnoseSegmentValue(t *testing.T) {
 
 	t.Run("nothing found with one candidate keeps its field", func(t *testing.T) {
 		db, mock := newDiagnosisMock(t)
-		mock.ExpectQuery(valueMatched).WithArgs("2026-02-30").WillReturnRows(sqlmock.NewRows([]string{"email", "v"}))
-		mock.ExpectQuery(anyValue).WillReturnRows(sqlmock.NewRows([]string{"email", "v"}))
+		mock.ExpectQuery(valueMatched).WithArgs("2026-02-30").WillReturnRows(sqlmock.NewRows([]string{"id", "email", "v"}))
+		mock.ExpectQuery(anyValue).WillReturnRows(sqlmock.NewRows([]string{"id", "email", "v"}))
 
 		got := diagnoseSegmentValue(ctx, db, diagLeaf(renewedAfter), outOfRange, nil)
 		assert.Equal(t, &domain.SegmentValueError{Column: "custom_json_1", Path: []string{"renewed_at"},
@@ -212,7 +218,7 @@ func TestDiagnoseSegmentValue(t *testing.T) {
 		other := &domain.DimensionFilter{FieldName: "custom_json_3", FieldType: "time", Operator: "after_date",
 			JSONPath: []string{"born"}, StringValues: []string{"2000-01-01T00:00:00Z"}}
 		mock.ExpectQuery(valueMatched).WithArgs("2026-02-30").WillDelayFor(time.Second).
-			WillReturnRows(sqlmock.NewRows([]string{"email", "v"}).AddRow("late@example.com", "2026-02-30"))
+			WillReturnRows(sqlmock.NewRows([]string{"id", "email", "v"}).AddRow(diagContactID, "late@example.com", "2026-02-30"))
 
 		timeoutCtx, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
 		defer cancel()

@@ -149,7 +149,7 @@ func TestAutomationComplaintFromContactNotOnList(t *testing.T) {
 		var status string
 		var deletedAt sql.NullTime
 		err := db.QueryRowContext(bg,
-			`SELECT status, deleted_at FROM contact_lists WHERE email = $1 AND list_id = $2`,
+			`SELECT status, deleted_at FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`,
 			email, list.ID).Scan(&status, &deletedAt)
 		if err == sql.ErrNoRows {
 			return nil
@@ -400,7 +400,7 @@ func TestAutomationComplaintFromContactNotOnList(t *testing.T) {
 		var status string
 		var deletedAt sql.NullTime
 		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT status, deleted_at FROM contact_lists WHERE email = $1 AND list_id = $2`,
+			`SELECT status, deleted_at FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`,
 			complained, doiList.ID).Scan(&status, &deletedAt))
 		assert.Equal(t, string(domain.ContactListStatusComplained), status)
 		assert.True(t, deletedAt.Valid, "the contact stays removed")
@@ -428,14 +428,18 @@ func TestAutomationComplaintFromContactNotOnList(t *testing.T) {
 	t.Run("contact erased after delivery: a complaint stores nothing", func(t *testing.T) {
 		email := newContact(t, "erased", false)
 		_, messageID := deliver(t, email)
+		// Read before the deletion: afterwards the address designates nobody.
+		var contactID string
+		require.NoError(t, db.QueryRowContext(bg, `SELECT id::text FROM contacts WHERE email = $1`, email).Scan(&contactID))
 		post(t, "/api/contacts.delete", map[string]interface{}{"workspace_id": workspace.ID, "email": email})
 
 		complain(t, messageID, email)
 
 		var n int
 		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT COUNT(*) FROM contact_lists WHERE email = $1 OR email = 'DELETED_EMAIL'`, email).Scan(&n))
-		assert.Zero(t, n, "neither the erased address nor its redacted stand-in is stored")
+			`SELECT (SELECT COUNT(*) FROM contact_lists WHERE contact_id = $1::uuid) + (SELECT COUNT(*) FROM contacts WHERE email = $2)`,
+			contactID, email).Scan(&n))
+		assert.Zero(t, n, "the erased contact has no list row, and its address no contact")
 	})
 }
 
@@ -445,8 +449,8 @@ func TestAutomationComplaintFromContactNotOnList(t *testing.T) {
 // when a row is created, that an automation triggered by the email entry sees the new list
 // status, that a complaint racing an import of the same contact lands without a deadlock,
 // and that one racing the creation and the subscribe of its address deadlocks with neither.
-// The last subtest checks the same on a workspace upgraded by v42, which keeps the trigger
-// that set the status before 42.
+// TestV42RecordsTheListStatusAndKeepsTheTriggersOfBefore checks the same on a workspace
+// upgraded by v42, which keeps the trigger that set the status before 42.
 func TestMessageStatusRecordsTheListRow(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -507,15 +511,15 @@ func TestMessageStatusRecordsTheListRow(t *testing.T) {
 			VALUES ($1, $2, 'Status trigger', 'draft', $3, '{}'::jsonb)`, id, workspace.ID, listID)
 		return id
 	}
-	// message stores a sent email as the queue worker does: a broadcast records its list,
-	// and so does an automation email since 42; one sent before recorded only the
-	// automation.
+	// message stores a sent email as the queue worker does, with the contact the address
+	// designates: a broadcast records its list, and so does an automation email since 42; one
+	// sent before recorded only the automation.
 	message := func(t *testing.T, email string, listID, automationID interface{}) string {
 		t.Helper()
 		id := uuid.New().String()
-		exec(t, `INSERT INTO message_history (id, contact_email, automation_id, list_id, template_id,
+		exec(t, `INSERT INTO message_history (id, contact_email, contact_id, automation_id, list_id, template_id,
 				template_version, channel, message_data, sent_at)
-			VALUES ($1, $2, $3, $4, 'tpl-status', 1, 'email', '{}'::jsonb, NOW())`,
+			VALUES ($1, $2::text, (SELECT id FROM contacts WHERE email = $2::text), $3, $4, 'tpl-status', 1, 'email', '{}'::jsonb, NOW())`,
 			id, email, automationID, listID)
 		return id
 	}
@@ -535,7 +539,7 @@ func TestMessageStatusRecordsTheListRow(t *testing.T) {
 		t.Helper()
 		var r listRow
 		var deletedAt sql.NullTime
-		err := db.QueryRowContext(bg, `SELECT status, deleted_at FROM contact_lists WHERE email = $1 AND list_id = $2`,
+		err := db.QueryRowContext(bg, `SELECT status, deleted_at FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`,
 			email, listID).Scan(&r.status, &deletedAt)
 		if err == sql.ErrNoRows {
 			return nil
@@ -547,7 +551,7 @@ func TestMessageStatusRecordsTheListRow(t *testing.T) {
 	rows := func(t *testing.T, email string) int {
 		t.Helper()
 		var n int
-		require.NoError(t, db.QueryRowContext(bg, `SELECT COUNT(*) FROM contact_lists WHERE email = $1`, email).Scan(&n))
+		require.NoError(t, db.QueryRowContext(bg, `SELECT COUNT(*) FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email).Scan(&n))
 		return n
 	}
 	// messageHistoryTriggers lists the triggers of message_history in the order PostgreSQL
@@ -566,6 +570,471 @@ func TestMessageStatusRecordsTheListRow(t *testing.T) {
 		}
 		require.NoError(t, r.Err())
 		return names
+	}
+
+	// The probe records, for each email.complained and email.bounced timeline entry, the
+	// contact's status on the message's list when the entry was written. An automation
+	// triggered by those entries evaluates its conditions at that moment: its trigger is an
+	// AFTER INSERT trigger on contact_timeline, as this one is. Like the gate below, it goes
+	// with the workspace database when the suite cleans up.
+	exec(t, `CREATE TABLE status_seen_by_email_entries (email TEXT, kind TEXT, status TEXT)`)
+	exec(t, `CREATE FUNCTION record_status_seen_by_email_entry() RETURNS TRIGGER AS $$
+		BEGIN
+			INSERT INTO status_seen_by_email_entries (email, kind, status)
+			SELECT c.email, NEW.kind, (SELECT cl.status FROM message_history m
+				JOIN contact_lists cl ON cl.contact_id = NEW.contact_id AND cl.list_id = m.list_id
+				WHERE m.id = NEW.entity_id)
+			FROM contacts c WHERE c.id = NEW.contact_id;
+			RETURN NEW;
+		END;
+		$$ LANGUAGE plpgsql`)
+	exec(t, `CREATE TRIGGER record_status_seen_by_email_entry AFTER INSERT ON contact_timeline FOR EACH ROW
+		WHEN (NEW.kind IN ('email.complained', 'email.bounced')) EXECUTE FUNCTION record_status_seen_by_email_entry()`)
+	statusSeenByEmailEntries := func(t *testing.T, email string) []string {
+		t.Helper()
+		r, err := db.QueryContext(bg, `SELECT kind || ': ' || COALESCE(status, 'no row')
+			FROM status_seen_by_email_entries WHERE email = $1 ORDER BY kind`, email)
+		require.NoError(t, err)
+		defer func() { _ = r.Close() }()
+		var seen []string
+		for r.Next() {
+			var s string
+			require.NoError(t, r.Scan(&s))
+			seen = append(seen, s)
+		}
+		require.NoError(t, r.Err())
+		return seen
+	}
+
+	// The gate holds an import between its two rows: status_trigger_test_gate takes an
+	// advisory lock the test holds when it reaches the contact named by its second argument.
+	exec(t, `CREATE OR REPLACE FUNCTION status_trigger_test_gate(email text, held text) RETURNS text AS $$
+		BEGIN
+			IF email = held THEN
+				PERFORM pg_advisory_xact_lock(hashtext('status_trigger_test_gate'));
+			END IF;
+			RETURN email;
+		END;
+		$$ LANGUAGE plpgsql VOLATILE`)
+
+	// An import writes a batch of rows in one statement, and each row's triggers run at the
+	// end of it. The first inserts new rows; the second ends with the ON CONFLICT clause of
+	// BulkAddContactsToLists (internal/repository/contact_list_postgres.go), copied here to
+	// put the gate in, so it subscribes a contact who already has a row as an import does.
+	// $1 and $2 are the addresses of the two contacts, $3 the one the gate holds the import
+	// before, $4 the list.
+	const importNewRows = `INSERT INTO contact_lists (contact_id, list_id, status)
+		SELECT (SELECT c.id FROM contacts c WHERE c.email = status_trigger_test_gate(t.email, $3)), $4, 'active'
+		FROM unnest(ARRAY[$1, $2]::text[]) WITH ORDINALITY AS t(email, n)
+		ORDER BY t.n`
+	const importUpsert = importNewRows + `
+		ON CONFLICT (contact_id, list_id) DO UPDATE
+		SET status = EXCLUDED.status, updated_at = EXCLUDED.updated_at, deleted_at = NULL
+		WHERE contact_lists.status NOT IN ('unsubscribed', 'bounced', 'complained')`
+
+	// race holds the connections of one race, each on a backend of its own so the test can
+	// see which one waits on what, starting with the one that holds the gate. closeConns
+	// returns them to the pool, as the assertions after a race read from it; the gate opens
+	// and the connections close when the test ends, if not before.
+	type race struct {
+		ctx        context.Context
+		conn       func() (*sql.Conn, int)
+		waitsOn    func(pid int, event string)
+		openGate   func()
+		closeConns func()
+	}
+	newRace := func(t *testing.T) *race {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(bg, 30*time.Second)
+		t.Cleanup(cancel)
+		r := &race{ctx: ctx}
+		var conns []*sql.Conn
+		r.closeConns = func() {
+			for _, c := range conns {
+				_ = c.Close()
+			}
+			conns = nil
+		}
+		t.Cleanup(r.closeConns)
+		r.conn = func() (*sql.Conn, int) {
+			c, err := db.Conn(ctx)
+			require.NoError(t, err)
+			conns = append(conns, c)
+			var pid int
+			require.NoError(t, c.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&pid))
+			return c, pid
+		}
+
+		gate, _ := r.conn()
+		_, err := gate.ExecContext(ctx, `SELECT pg_advisory_lock(hashtext('status_trigger_test_gate'))`)
+		require.NoError(t, err)
+		gateOpen := false
+		r.openGate = func() {
+			if !gateOpen {
+				gateOpen = true
+				_, err := gate.ExecContext(bg, `SELECT pg_advisory_unlock(hashtext('status_trigger_test_gate'))`)
+				require.NoError(t, err)
+			}
+		}
+		// Cleanups run last added first: the gate opens before the connections close
+		t.Cleanup(r.openGate)
+		r.waitsOn = func(pid int, event string) {
+			t.Helper()
+			require.Eventually(t, func() bool {
+				var waiting bool
+				err := gate.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+					WHERE pid = $1 AND wait_event_type = 'Lock' AND wait_event = $2)`, pid, event).Scan(&waiting)
+				return err == nil && waiting
+			}, 10*time.Second, 20*time.Millisecond, "backend %d waiting on %s", pid, event)
+		}
+		return r
+	}
+
+	// raceWithImport records a complaint or a hard bounce (status is "complained" or
+	// "bounced") on messageID, a message to importing, while an import of importing and then
+	// next is held between its two rows, so the import holds importing's row uncommitted
+	// while the complaint or bounce runs. Before 42 the complaint or bounce locked the
+	// contact's contact_segment_queue row (through the message's timeline entry) before its
+	// contact_lists row, the reverse of every contact_lists write: the import then waited for
+	// the queue row while the complaint waited for the list row, and PostgreSQL aborted one
+	// of the two. Now the complaint or bounce waits for the import, and both land.
+	raceWithImport := func(t *testing.T, importSQL, status, importing, next, messageID string) {
+		t.Helper()
+		r := newRace(t)
+		ctx := r.ctx
+		importer, importerPID := r.conn()
+		reporter, reporterPID := r.conn()
+
+		importDone := make(chan error, 1)
+		go func() {
+			tx, err := importer.BeginTx(ctx, nil)
+			if err != nil {
+				importDone <- err
+				return
+			}
+			if _, err := tx.ExecContext(ctx, importSQL, importing, next, next, list.ID); err != nil {
+				_ = tx.Rollback()
+				importDone <- err
+				return
+			}
+			importDone <- tx.Commit()
+		}()
+		r.waitsOn(importerPID, "advisory")
+
+		column := map[string]string{"complained": "complained_at", "bounced": "bounced_at"}[status]
+		require.NotEmpty(t, column, "status is complained or bounced")
+		reportDone := make(chan error, 1)
+		go func() {
+			_, err := reporter.ExecContext(ctx, `UPDATE message_history SET `+column+` = NOW() WHERE id = $1`, messageID)
+			reportDone <- err
+		}()
+		// The complaint or bounce waits for the import's transaction, on the contact's row
+		r.waitsOn(reporterPID, "transactionid")
+
+		r.openGate()
+		require.NoError(t, <-importDone, "the import")
+		require.NoError(t, <-reportDone, "the "+status+" report")
+		r.closeConns()
+
+		assert.Equal(t, &listRow{status: status}, rowOf(t, importing, list.ID),
+			"the status lands on the row the import committed")
+		assert.Equal(t, &listRow{status: "active"}, rowOf(t, next, list.ID))
+		kind := map[string]string{"complained": "email.complained", "bounced": "email.bounced"}[status]
+		assert.Equal(t, []string{kind + ": " + status}, statusSeenByEmailEntries(t, importing))
+	}
+	// raceWithImportOfANewRow races a complaint or a bounce with an import of a contact who
+	// has no row, raceWithImportOfAPendingRow a complaint with an import that subscribes a
+	// contact whose row is pending, as a double opt-in list leaves it.
+	raceWithImportOfANewRow := func(status string) func(t *testing.T) {
+		return func(t *testing.T) {
+			importing, next := newContact(t), newContact(t)
+			raceWithImport(t, importNewRows, status, importing, next, message(t, importing, list.ID, nil))
+		}
+	}
+	raceWithImportOfAPendingRow := func(t *testing.T) {
+		importing, next := newContact(t), newContact(t)
+		addRow(t, importing, list.ID, domain.ContactListStatusPending)
+		raceWithImport(t, importUpsert, "complained", importing, next, message(t, importing, list.ID, nil))
+	}
+
+	// raceWithContactCreation records a complaint on a message to an address that is not a
+	// contact yet, while a contact is being created for it, then subscribes the new contact.
+	// Before 46 the complaint's timeline entry waited for the creation on the contact's
+	// contact_segment_queue row, keyed by the address, and a function that inserted the
+	// contact's list row then waited for the subscribe's row in turn: PostgreSQL aborted one of
+	// the two. The message now names no contact, so the complaint reads the contacts by the
+	// address, does not see the uncommitted creation, records nothing as for any address that
+	// is not a contact, and waits for nobody; the subscribe then lands.
+	raceWithContactCreation := func(t *testing.T) {
+		email := fmt.Sprintf("status-trigger-new-%s@example.com", uuid.New().String()[:8])
+		messageID := message(t, email, list.ID, nil)
+
+		r := newRace(t)
+		ctx := r.ctx
+		creator, _ := r.conn()
+		reporter, _ := r.conn()
+		subscriber, _ := r.conn()
+
+		creation, err := creator.BeginTx(ctx, nil)
+		require.NoError(t, err)
+		defer func() { _ = creation.Rollback() }()
+		_, err = creation.ExecContext(ctx, `INSERT INTO contacts (email) VALUES ($1)`, email)
+		require.NoError(t, err)
+
+		// The complaint runs to its end while the creation is uncommitted
+		_, err = reporter.ExecContext(ctx, `UPDATE message_history SET complained_at = NOW() WHERE id = $1`, messageID)
+		require.NoError(t, err, "the complaint")
+		require.NoError(t, creation.Commit())
+
+		_, err = subscriber.ExecContext(ctx, `INSERT INTO contact_lists (contact_id, list_id, status) SELECT id, $2, 'active' FROM contacts WHERE email = $1`, email, list.ID)
+		require.NoError(t, err, "the subscribe")
+		r.openGate()
+		r.closeConns()
+
+		assert.Equal(t, &listRow{status: "active"}, rowOf(t, email, list.ID),
+			"the complaint found no contact, and nothing after it saw the subscribe's row")
+	}
+
+	t.Run("message stored with a list, no row: a complained row is created, with its timeline row and webhook", func(t *testing.T) {
+		email := newContact(t)
+		complain(t, message(t, email, list.ID, nil))
+
+		assert.Equal(t, &listRow{status: "complained"}, rowOf(t, email, list.ID))
+		assert.Equal(t, 1, rows(t, email))
+		assert.Equal(t, 1, b24TimelineInserts(t, db, email, "list.complained", list.ID))
+		deliveries := b24Deliveries(t, db, subscriptionID, email)
+		require.Len(t, deliveries, 1)
+		assert.Equal(t, "list.complained", deliveries[0].eventType)
+		prev, present := deliveries[0].payload["previous_status"]
+		assert.True(t, present)
+		assert.Nil(t, prev, "a new row has no previous status")
+	})
+
+	// The automation's list may have changed since an email sent before 42, so the
+	// complaint could land on a list the email was never sent for.
+	t.Run("automation message sent before 42, stored without a list: nothing is recorded, on the automation's list or any", func(t *testing.T) {
+		member := newContact(t)
+		addRow(t, member, list.ID, domain.ContactListStatusActive)
+		nonMember := newContact(t)
+		automationID := newAutomation(t, list.ID)
+
+		complain(t, message(t, member, nil, automationID))
+		bounce(t, message(t, nonMember, nil, automationID))
+
+		assert.Equal(t, &listRow{status: "active"}, rowOf(t, member, list.ID))
+		assert.Equal(t, 1, rows(t, member))
+		assert.Zero(t, rows(t, nonMember))
+	})
+
+	t.Run("an automation email records the list stored on it, not the automation's current one", func(t *testing.T) {
+		email := newContact(t)
+		complain(t, message(t, email, list.ID, newAutomation(t, other.ID)))
+
+		assert.Equal(t, &listRow{status: "complained"}, rowOf(t, email, list.ID))
+		assert.Nil(t, rowOf(t, email, other.ID))
+	})
+
+	// A removed contact is not on the list: their row keeps the status for the email gate,
+	// and a consumer that mirrors the list is not told of it.
+	t.Run("existing rows take the status: a member's change is reported, a removed contact's is not", func(t *testing.T) {
+		member := newContact(t)
+		addRow(t, member, list.ID, domain.ContactListStatusActive)
+		removed := newContact(t)
+		addRow(t, removed, list.ID, domain.ContactListStatusActive)
+		exec(t, `UPDATE contact_lists SET deleted_at = NOW() WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`, removed, list.ID)
+
+		complain(t, message(t, member, list.ID, nil))
+		bounce(t, message(t, removed, list.ID, nil))
+
+		assert.Equal(t, &listRow{status: "complained"}, rowOf(t, member, list.ID))
+		assert.Equal(t, &listRow{status: "bounced", removed: true}, rowOf(t, removed, list.ID),
+			"the removed row takes the bounce and stays removed")
+		deliveries := b24Deliveries(t, db, subscriptionID, member)
+		require.Len(t, deliveries, 1)
+		assert.Equal(t, "active", deliveries[0].payload["previous_status"])
+		assert.Equal(t, 1, timelineKindCount(t, db, member, "list.complained", list.ID))
+
+		assert.Empty(t, b24Deliveries(t, db, subscriptionID, removed), "no webhook event for a removed contact")
+		assert.Zero(t, timelineKindCount(t, db, removed, "list.bounced", list.ID), "nor a timeline row")
+	})
+
+	t.Run("a bounce never replaces a complaint, a complaint replaces a bounce", func(t *testing.T) {
+		complainedFirst := newContact(t)
+		messageID := message(t, complainedFirst, list.ID, nil)
+		complain(t, messageID)
+		bounce(t, messageID)
+		assert.Equal(t, &listRow{status: "complained"}, rowOf(t, complainedFirst, list.ID))
+
+		bouncedFirst := newContact(t)
+		messageID = message(t, bouncedFirst, list.ID, nil)
+		bounce(t, messageID)
+		assert.Equal(t, &listRow{status: "bounced"}, rowOf(t, bouncedFirst, list.ID))
+		complain(t, messageID)
+		assert.Equal(t, &listRow{status: "complained"}, rowOf(t, bouncedFirst, list.ID))
+
+		both := newContact(t)
+		messageID = message(t, both, list.ID, nil)
+		exec(t, `UPDATE message_history SET complained_at = NOW(), bounced_at = NOW() WHERE id = $1`, messageID)
+		assert.Equal(t, &listRow{status: "complained"}, rowOf(t, both, list.ID))
+	})
+
+	t.Run("nothing is created for an address that is not a contact, on a deleted list, or for no list", func(t *testing.T) {
+		stranger := fmt.Sprintf("not-a-contact-%s@example.com", uuid.New().String()[:8])
+		complain(t, message(t, stranger, list.ID, nil))
+		assert.Zero(t, rows(t, stranger))
+
+		deleted, err := factory.CreateList(workspace.ID)
+		require.NoError(t, err)
+		exec(t, `UPDATE lists SET deleted_at = NOW() WHERE id = $1`, deleted.ID)
+		onDeleted := newContact(t)
+		complain(t, message(t, onDeleted, deleted.ID, nil))
+		assert.Zero(t, rows(t, onDeleted))
+
+		noList := newContact(t)
+		complain(t, message(t, noList, nil, newAutomation(t, "")))
+		complain(t, message(t, noList, nil, nil))
+		assert.Zero(t, rows(t, noList))
+	})
+
+	t.Run("an open or a delivery records nothing", func(t *testing.T) {
+		email := newContact(t)
+		messageID := message(t, email, list.ID, nil)
+		exec(t, `UPDATE message_history SET opened_at = NOW(), delivered_at = NOW() WHERE id = $1`, messageID)
+		assert.Zero(t, rows(t, email))
+	})
+
+	// MarkEmailsAsBounced bounces the address on every list after a hard bounce, the lists
+	// it was removed from included. It must leave a complaint in place there too.
+	t.Run("a hard bounce on every list keeps complaints, on a list the contact was removed from too", func(t *testing.T) {
+		third, err := factory.CreateList(workspace.ID)
+		require.NoError(t, err)
+		email := newContact(t)
+		addRow(t, email, list.ID, domain.ContactListStatusComplained)
+		addRow(t, email, other.ID, domain.ContactListStatusComplained)
+		exec(t, `UPDATE contact_lists SET deleted_at = NOW() WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`, email, other.ID)
+		addRow(t, email, third.ID, domain.ContactListStatusActive)
+
+		require.NoError(t, suite.ServerManager.GetApp().GetContactRepository().
+			MarkEmailsAsBounced(bg, workspace.ID, []string{email}, time.Now().UTC()))
+
+		assert.Equal(t, &listRow{status: "complained"}, rowOf(t, email, list.ID))
+		assert.Equal(t, &listRow{status: "complained", removed: true}, rowOf(t, email, other.ID))
+		assert.Equal(t, &listRow{status: "bounced"}, rowOf(t, email, third.ID))
+	})
+
+	// A separate trigger set the status before 42, after the timeline entries; see
+	// schema.TrackMessageHistoryChangesFunction.
+	t.Run("a new workspace sets the status from the timeline trigger, with no trigger of its own", func(t *testing.T) {
+		assert.Equal(t, []string{"message_history_changes_trigger", "webhook_message_history"}, messageHistoryTriggers(t))
+	})
+
+	t.Run("an automation triggered by the email entry sees the new list status", func(t *testing.T) {
+		complainer := newContact(t)
+		addRow(t, complainer, list.ID, domain.ContactListStatusActive)
+		complain(t, message(t, complainer, list.ID, nil))
+		assert.Equal(t, []string{"email.complained: complained"}, statusSeenByEmailEntries(t, complainer))
+
+		bouncer := newContact(t)
+		bounce(t, message(t, bouncer, list.ID, nil))
+		assert.Equal(t, []string{"email.bounced: bounced"}, statusSeenByEmailEntries(t, bouncer),
+			"a contact with no row has one by then")
+	})
+
+	t.Run("a complaint racing an import of a contact with no row waits for it, and both land", raceWithImportOfANewRow("complained"))
+
+	t.Run("a hard bounce racing an import of a contact with no row waits for it, and both land", raceWithImportOfANewRow("bounced"))
+
+	t.Run("a complaint racing an import that subscribes a pending contact waits for it, and both land", raceWithImportOfAPendingRow)
+
+	t.Run("a complaint racing the creation and the subscribe of its address records nothing, and the subscribe lands", raceWithContactCreation)
+
+	// Last: it swaps the installed functions for stand-ins, and attaches the trigger that
+	// set the status before 42.
+}
+
+// v42 makes a workspace with the trigger of before 42 record a complaint on the message's list
+// the same way a new workspace does, and keeps its triggers. The workspace is on the schema of
+// 45 (keyed by email), which the upgrade still finds, so everything is written in SQL.
+func TestV42RecordsTheListStatusAndKeepsTheTriggersOfBefore(t *testing.T) {
+	testutil.SkipIfShort(t)
+	testutil.SetupTestEnvironment()
+	defer testutil.CleanupTestEnvironment()
+
+	suite := testutil.NewIntegrationTestSuite(t, appFactory)
+	defer func() { suite.Cleanup() }()
+	bg := context.Background()
+	workspace, db := newV45Workspace(t, suite)
+	tag := uuid.New().String()[:8]
+
+	exec := func(t *testing.T, query string, args ...interface{}) {
+		t.Helper()
+		_, err := db.ExecContext(bg, query, args...)
+		require.NoError(t, err, query)
+	}
+	listID := "v42status" + tag
+	exec(t, `INSERT INTO lists (id, name) VALUES ($1, $1)`, listID)
+	subscriptionID := "v42status" + tag
+	exec(t, `INSERT INTO webhook_subscriptions (id, name, url, secret, settings)
+		VALUES ($1, $1, 'https://hooks.example.com/status-trigger', 'secret', $2)`,
+		subscriptionID, mustJSON(t, map[string]interface{}{"event_types": []string{"list.complained"}, "list_ids": []string{listID}}))
+	newContact := func(t *testing.T) string {
+		t.Helper()
+		email := fmt.Sprintf("v42-status-%s@example.com", uuid.New().String()[:8])
+		insertV45Contact(t, db, email)
+		return email
+	}
+	complainOnTheList := func(t *testing.T, email string) {
+		t.Helper()
+		id := uuid.New().String()
+		exec(t, `INSERT INTO message_history (id, contact_email, list_id, template_id, template_version, channel, message_data, sent_at)
+			VALUES ($1, $2, $3, 'tpl-status', 1, 'email', '{}'::jsonb, NOW())`, id, email, listID)
+		exec(t, `UPDATE message_history SET complained_at = NOW() WHERE id = $1`, id)
+	}
+	statusOf := func(t *testing.T, email string) []string {
+		t.Helper()
+		return queryStrings(t, db, `SELECT status FROM contact_lists WHERE email = $1 AND list_id = $2`, email, listID)
+	}
+	triggers := func(t *testing.T) []string {
+		t.Helper()
+		return queryStrings(t, db, `SELECT tgname FROM pg_trigger
+			WHERE tgrelid = 'message_history'::regclass AND NOT tgisinternal ORDER BY tgname COLLATE "C"`)
+	}
+	statusFunction := func(t *testing.T) string {
+		t.Helper()
+		return queryString(t, db, `SELECT prosrc FROM pg_proc WHERE proname = 'update_contact_lists_on_status_change'`)
+	}
+
+	// The helpers of TestMessageStatusRecordsTheListRow, for a workspace keyed by email.
+	list := struct{ ID string }{listID}
+	type listRow struct {
+		status  string
+		removed bool
+	}
+	rowOf := func(t *testing.T, email, listID string) *listRow {
+		t.Helper()
+		var r listRow
+		var deletedAt sql.NullTime
+		err := db.QueryRowContext(bg, `SELECT status, deleted_at FROM contact_lists WHERE email = $1 AND list_id = $2`,
+			email, listID).Scan(&r.status, &deletedAt)
+		if err == sql.ErrNoRows {
+			return nil
+		}
+		require.NoError(t, err)
+		r.removed = deletedAt.Valid
+		return &r
+	}
+	addRow := func(t *testing.T, email, listID string, status domain.ContactListStatus) {
+		t.Helper()
+		exec(t, `INSERT INTO contact_lists (email, list_id, status) VALUES ($1, $2, $3)`, email, listID, string(status))
+	}
+	message := func(t *testing.T, email string, listID, automationID interface{}) string {
+		t.Helper()
+		id := uuid.New().String()
+		exec(t, `INSERT INTO message_history (id, contact_email, automation_id, list_id, template_id,
+				template_version, channel, message_data, sent_at)
+			VALUES ($1, $2, $3, $4, 'tpl-status', 1, 'email', '{}'::jsonb, NOW())`,
+			id, email, automationID, listID)
+		return id
 	}
 
 	// The probe records, for each email.complained and email.bounced timeline entry, the
@@ -831,235 +1300,72 @@ func TestMessageStatusRecordsTheListRow(t *testing.T) {
 			"the complaint found no contact, and nothing after it saw the subscribe's row")
 	}
 
-	t.Run("message stored with a list, no row: a complained row is created, with its timeline row and webhook", func(t *testing.T) {
-		email := newContact(t)
-		complain(t, message(t, email, list.ID, nil))
-
-		assert.Equal(t, &listRow{status: "complained"}, rowOf(t, email, list.ID))
-		assert.Equal(t, 1, rows(t, email))
-		assert.Equal(t, 1, b24TimelineInserts(t, db, email, "list.complained", list.ID))
-		deliveries := b24Deliveries(t, db, subscriptionID, email)
-		require.Len(t, deliveries, 1)
-		assert.Equal(t, "list.complained", deliveries[0].eventType)
-		prev, present := deliveries[0].payload["previous_status"]
-		assert.True(t, present)
-		assert.Nil(t, prev, "a new row has no previous status")
-	})
-
-	// The automation's list may have changed since an email sent before 42, so the
-	// complaint could land on a list the email was never sent for.
-	t.Run("automation message sent before 42, stored without a list: nothing is recorded, on the automation's list or any", func(t *testing.T) {
-		member := newContact(t)
-		addRow(t, member, list.ID, domain.ContactListStatusActive)
-		nonMember := newContact(t)
-		automationID := newAutomation(t, list.ID)
-
-		complain(t, message(t, member, nil, automationID))
-		bounce(t, message(t, nonMember, nil, automationID))
-
-		assert.Equal(t, &listRow{status: "active"}, rowOf(t, member, list.ID))
-		assert.Equal(t, 1, rows(t, member))
-		assert.Zero(t, rows(t, nonMember))
-	})
-
-	t.Run("an automation email records the list stored on it, not the automation's current one", func(t *testing.T) {
-		email := newContact(t)
-		complain(t, message(t, email, list.ID, newAutomation(t, other.ID)))
-
-		assert.Equal(t, &listRow{status: "complained"}, rowOf(t, email, list.ID))
-		assert.Nil(t, rowOf(t, email, other.ID))
-	})
-
-	// A removed contact is not on the list: their row keeps the status for the email gate,
-	// and a consumer that mirrors the list is not told of it.
-	t.Run("existing rows take the status: a member's change is reported, a removed contact's is not", func(t *testing.T) {
-		member := newContact(t)
-		addRow(t, member, list.ID, domain.ContactListStatusActive)
-		removed := newContact(t)
-		addRow(t, removed, list.ID, domain.ContactListStatusActive)
-		exec(t, `UPDATE contact_lists SET deleted_at = NOW() WHERE email = $1 AND list_id = $2`, removed, list.ID)
-
-		complain(t, message(t, member, list.ID, nil))
-		bounce(t, message(t, removed, list.ID, nil))
-
-		assert.Equal(t, &listRow{status: "complained"}, rowOf(t, member, list.ID))
-		assert.Equal(t, &listRow{status: "bounced", removed: true}, rowOf(t, removed, list.ID),
-			"the removed row takes the bounce and stays removed")
-		deliveries := b24Deliveries(t, db, subscriptionID, member)
-		require.Len(t, deliveries, 1)
-		assert.Equal(t, "active", deliveries[0].payload["previous_status"])
-		assert.Equal(t, 1, timelineKindCount(t, db, member, "list.complained", list.ID))
-
-		assert.Empty(t, b24Deliveries(t, db, subscriptionID, removed), "no webhook event for a removed contact")
-		assert.Zero(t, timelineKindCount(t, db, removed, "list.bounced", list.ID), "nor a timeline row")
-	})
-
-	t.Run("a bounce never replaces a complaint, a complaint replaces a bounce", func(t *testing.T) {
-		complainedFirst := newContact(t)
-		messageID := message(t, complainedFirst, list.ID, nil)
-		complain(t, messageID)
-		bounce(t, messageID)
-		assert.Equal(t, &listRow{status: "complained"}, rowOf(t, complainedFirst, list.ID))
-
-		bouncedFirst := newContact(t)
-		messageID = message(t, bouncedFirst, list.ID, nil)
-		bounce(t, messageID)
-		assert.Equal(t, &listRow{status: "bounced"}, rowOf(t, bouncedFirst, list.ID))
-		complain(t, messageID)
-		assert.Equal(t, &listRow{status: "complained"}, rowOf(t, bouncedFirst, list.ID))
-
-		both := newContact(t)
-		messageID = message(t, both, list.ID, nil)
-		exec(t, `UPDATE message_history SET complained_at = NOW(), bounced_at = NOW() WHERE id = $1`, messageID)
-		assert.Equal(t, &listRow{status: "complained"}, rowOf(t, both, list.ID))
-	})
-
-	t.Run("nothing is created for an address that is not a contact, on a deleted list, or for no list", func(t *testing.T) {
-		stranger := fmt.Sprintf("not-a-contact-%s@example.com", uuid.New().String()[:8])
-		complain(t, message(t, stranger, list.ID, nil))
-		assert.Zero(t, rows(t, stranger))
-
-		deleted, err := factory.CreateList(workspace.ID)
-		require.NoError(t, err)
-		exec(t, `UPDATE lists SET deleted_at = NOW() WHERE id = $1`, deleted.ID)
-		onDeleted := newContact(t)
-		complain(t, message(t, onDeleted, deleted.ID, nil))
-		assert.Zero(t, rows(t, onDeleted))
-
-		noList := newContact(t)
-		complain(t, message(t, noList, nil, newAutomation(t, "")))
-		complain(t, message(t, noList, nil, nil))
-		assert.Zero(t, rows(t, noList))
-	})
-
-	t.Run("an open or a delivery records nothing", func(t *testing.T) {
-		email := newContact(t)
-		messageID := message(t, email, list.ID, nil)
-		exec(t, `UPDATE message_history SET opened_at = NOW(), delivered_at = NOW() WHERE id = $1`, messageID)
-		assert.Zero(t, rows(t, email))
-	})
-
-	// MarkEmailsAsBounced bounces the address on every list after a hard bounce, the lists
-	// it was removed from included. It must leave a complaint in place there too.
-	t.Run("a hard bounce on every list keeps complaints, on a list the contact was removed from too", func(t *testing.T) {
-		third, err := factory.CreateList(workspace.ID)
-		require.NoError(t, err)
-		email := newContact(t)
-		addRow(t, email, list.ID, domain.ContactListStatusComplained)
-		addRow(t, email, other.ID, domain.ContactListStatusComplained)
-		exec(t, `UPDATE contact_lists SET deleted_at = NOW() WHERE email = $1 AND list_id = $2`, email, other.ID)
-		addRow(t, email, third.ID, domain.ContactListStatusActive)
-
-		require.NoError(t, suite.ServerManager.GetApp().GetContactRepository().
-			MarkEmailsAsBounced(bg, workspace.ID, []string{email}, time.Now().UTC()))
-
-		assert.Equal(t, &listRow{status: "complained"}, rowOf(t, email, list.ID))
-		assert.Equal(t, &listRow{status: "complained", removed: true}, rowOf(t, email, other.ID))
-		assert.Equal(t, &listRow{status: "bounced"}, rowOf(t, email, third.ID))
-	})
-
-	// A separate trigger set the status before 42, after the timeline entries; see
-	// schema.TrackMessageHistoryChangesFunction.
-	t.Run("a new workspace sets the status from the timeline trigger, with no trigger of its own", func(t *testing.T) {
-		assert.Equal(t, []string{"message_history_changes_trigger", "webhook_message_history"}, messageHistoryTriggers(t))
-	})
-
-	t.Run("an automation triggered by the email entry sees the new list status", func(t *testing.T) {
-		complainer := newContact(t)
-		addRow(t, complainer, list.ID, domain.ContactListStatusActive)
-		complain(t, message(t, complainer, list.ID, nil))
-		assert.Equal(t, []string{"email.complained: complained"}, statusSeenByEmailEntries(t, complainer))
-
-		bouncer := newContact(t)
-		bounce(t, message(t, bouncer, list.ID, nil))
-		assert.Equal(t, []string{"email.bounced: bounced"}, statusSeenByEmailEntries(t, bouncer),
-			"a contact with no row has one by then")
-	})
-
-	t.Run("a complaint racing an import of a contact with no row waits for it, and both land", raceWithImportOfANewRow("complained"))
-
-	t.Run("a hard bounce racing an import of a contact with no row waits for it, and both land", raceWithImportOfANewRow("bounced"))
-
-	t.Run("a complaint racing an import that subscribes a pending contact waits for it, and both land", raceWithImportOfAPendingRow)
-
-	t.Run("a complaint racing the creation and the subscribe of its address waits for the creation, and the subscribe lands", raceWithContactCreation)
-
-	// Last: it swaps the installed functions for stand-ins, and attaches the trigger that
-	// set the status before 42.
-	t.Run("v42 makes a workspace with the pre-42 trigger record the status the same way, keeping its triggers", func(t *testing.T) {
-		// Stand for the functions before 42: the timeline function set no status, and the
-		// shared function did not exist. The status function has the body it has had since
-		// v17 (internal/migrations/v17.go): it updated an existing row and created none.
-		exec(t, `CREATE OR REPLACE FUNCTION track_message_history_changes()
-			RETURNS TRIGGER AS $$ BEGIN RETURN NEW; END; $$ LANGUAGE plpgsql`)
-		exec(t, `DROP FUNCTION apply_message_status_to_contact_lists(VARCHAR, VARCHAR, TIMESTAMPTZ, TIMESTAMPTZ)`)
-		exec(t, `CREATE OR REPLACE FUNCTION update_contact_lists_on_status_change()
-			RETURNS TRIGGER AS $$
-			BEGIN
-				IF NEW.complained_at IS NOT NULL AND OLD.complained_at IS NULL THEN
-					IF NEW.list_id IS NOT NULL THEN
-						UPDATE contact_lists
-						SET status = 'complained',
-							updated_at = NEW.complained_at
-						WHERE email = NEW.contact_email
-						AND list_id = NEW.list_id
-						AND status != 'complained';
-					END IF;
+	// Stand for the functions before 42: the timeline function set no status, and the
+	// shared function did not exist. The status function has the body it has had since
+	// v17 (internal/migrations/v17.go): it updated an existing row and created none.
+	exec(t, `CREATE OR REPLACE FUNCTION track_message_history_changes()
+		RETURNS TRIGGER AS $$ BEGIN RETURN NEW; END; $$ LANGUAGE plpgsql`)
+	exec(t, `DROP FUNCTION apply_message_status_to_contact_lists(VARCHAR, VARCHAR, TIMESTAMPTZ, TIMESTAMPTZ)`)
+	exec(t, `CREATE OR REPLACE FUNCTION update_contact_lists_on_status_change()
+		RETURNS TRIGGER AS $$
+		BEGIN
+			IF NEW.complained_at IS NOT NULL AND OLD.complained_at IS NULL THEN
+				IF NEW.list_id IS NOT NULL THEN
+					UPDATE contact_lists
+					SET status = 'complained',
+						updated_at = NEW.complained_at
+					WHERE email = NEW.contact_email
+					AND list_id = NEW.list_id
+					AND status != 'complained';
 				END IF;
-				IF NEW.bounced_at IS NOT NULL AND OLD.bounced_at IS NULL THEN
-					IF NEW.list_id IS NOT NULL THEN
-						UPDATE contact_lists
-						SET status = 'bounced',
-							updated_at = NEW.bounced_at
-						WHERE email = NEW.contact_email
-						AND list_id = NEW.list_id
-						AND status NOT IN ('complained', 'bounced');
-					END IF;
+			END IF;
+			IF NEW.bounced_at IS NOT NULL AND OLD.bounced_at IS NULL THEN
+				IF NEW.list_id IS NOT NULL THEN
+					UPDATE contact_lists
+					SET status = 'bounced',
+						updated_at = NEW.bounced_at
+					WHERE email = NEW.contact_email
+					AND list_id = NEW.list_id
+					AND status NOT IN ('complained', 'bounced');
 				END IF;
-				RETURN NEW;
-			END;
-			$$ LANGUAGE plpgsql`)
-		exec(t, `CREATE TRIGGER message_history_status_trigger AFTER UPDATE ON message_history
-			FOR EACH ROW EXECUTE FUNCTION update_contact_lists_on_status_change()`)
-		pre42 := []string{"message_history_changes_trigger", "message_history_status_trigger", "webhook_message_history"}
-		require.Equal(t, pre42, messageHistoryTriggers(t))
-		statusFunction := func(t *testing.T) string {
-			t.Helper()
-			var body string
-			require.NoError(t, db.QueryRowContext(bg, `SELECT prosrc FROM pg_proc
-				WHERE proname = 'update_contact_lists_on_status_change'`).Scan(&body))
-			return body
-		}
-		pre42StatusFunction := statusFunction(t)
-		before := newContact(t)
-		complain(t, message(t, before, list.ID, nil))
-		require.Zero(t, rows(t, before), "the stand-ins are installed")
+			END IF;
+			RETURN NEW;
+		END;
+		$$ LANGUAGE plpgsql`)
+	exec(t, `CREATE TRIGGER message_history_status_trigger AFTER UPDATE ON message_history
+		FOR EACH ROW EXECUTE FUNCTION update_contact_lists_on_status_change()`)
+	pre42 := []string{"message_history_changes_trigger", "message_history_status_trigger", "webhook_message_history"}
+	require.Equal(t, pre42, triggers(t))
+	pre42StatusFunction := statusFunction(t)
+	before := newContact(t)
+	complainOnTheList(t, before)
+	require.Empty(t, statusOf(t, before), "the stand-ins are installed")
 
-		// Each workspace migration runs in its own transaction, which v42's savepoints need
-		tx, err := db.BeginTx(bg, nil)
-		require.NoError(t, err)
-		if mErr := (&migrations.V42Migration{}).UpdateWorkspace(bg, &config.Config{}, workspace, tx); mErr != nil {
-			_ = tx.Rollback()
-			t.Fatalf("v42 UpdateWorkspace failed: %v", mErr)
-		}
-		require.NoError(t, tx.Commit())
+	// Each workspace migration runs in its own transaction, which v42's savepoints need
+	tx, err := db.BeginTx(bg, nil)
+	require.NoError(t, err)
+	if mErr := (&migrations.V42Migration{}).UpdateWorkspace(bg, &config.Config{}, workspace, tx); mErr != nil {
+		_ = tx.Rollback()
+		t.Fatalf("v42 UpdateWorkspace failed: %v", mErr)
+	}
+	require.NoError(t, tx.Commit())
 
-		// Dropping the trigger would lock message_history for the whole migration, and an
-		// insert in its function can deadlock with a subscribe (see raceWithContactCreation)
-		assert.Equal(t, pre42, messageHistoryTriggers(t), "v42 creates and drops no trigger")
-		assert.Equal(t, pre42StatusFunction, statusFunction(t), "v42 leaves the status function from before 42 as it was")
+	// Dropping the trigger would lock message_history for the whole migration, and an
+	// insert in its function can deadlock with a subscribe
+	assert.Equal(t, pre42, triggers(t), "v42 creates and drops no trigger")
+	assert.Equal(t, pre42StatusFunction, statusFunction(t), "v42 leaves the status function from before 42 as it was")
 
-		// The timeline function sets the status now; the status function then finds it set
-		after := newContact(t)
-		complain(t, message(t, after, list.ID, newAutomation(t, list.ID)))
-		assert.Equal(t, &listRow{status: "complained"}, rowOf(t, after, list.ID))
-		assert.Equal(t, 1, timelineKindCount(t, db, after, "list.complained", list.ID), "the status is recorded once")
-		require.Len(t, b24Deliveries(t, db, subscriptionID, after), 1, "and reported once")
-		assert.Equal(t, []string{"email.complained: complained"}, statusSeenByEmailEntries(t, after))
+	// The timeline function sets the status now; the status function then finds it set
+	after := newContact(t)
+	complainOnTheList(t, after)
+	assert.Equal(t, []string{"complained"}, statusOf(t, after))
+	assert.Equal(t, []string{"1"}, queryStrings(t, db, `SELECT COUNT(*)::text FROM contact_timeline
+		WHERE email = $1 AND kind = 'list.complained' AND entity_id = $2`, after, listID), "the status is recorded once")
+	assert.Len(t, b24Deliveries(t, db, subscriptionID, after), 1, "and reported once")
+	assert.Equal(t, []string{"email.complained: complained"}, statusSeenByEmailEntries(t, after))
 
-		t.Run("a complaint racing an import of a contact with no row", raceWithImportOfANewRow("complained"))
-		t.Run("a hard bounce racing an import of a contact with no row", raceWithImportOfANewRow("bounced"))
-		t.Run("a complaint racing an import that subscribes a pending contact", raceWithImportOfAPendingRow)
-		t.Run("a complaint racing the creation and the subscribe of its address", raceWithContactCreation)
-	})
+	t.Run("a complaint racing an import of a contact with no row", raceWithImportOfANewRow("complained"))
+	t.Run("a hard bounce racing an import of a contact with no row", raceWithImportOfANewRow("bounced"))
+	t.Run("a complaint racing an import that subscribes a pending contact", raceWithImportOfAPendingRow)
+	t.Run("a complaint racing the creation and the subscribe of its address", raceWithContactCreation)
 }

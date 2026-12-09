@@ -679,7 +679,7 @@ func TestSubscribeContactToList_NeedsContactsWrite(t *testing.T) {
 func TestSetContactListStatus_Definition(t *testing.T) {
 	tool := catalogueTool(t, "set_contact_list_status")
 	assertWriteTool(t, tool, "set_contact_list_status", ClassWriteOpenWorld, writeHints{destructive: false, openWorld: true, idempotent: true},
-		[]Pair{{Resource: "lists", Verb: "write"}, {Resource: "contacts", Verb: "write"}}, "contactLists.updateStatus", []string{"workspace_id", "email", "list_id", "status"})
+		[]Pair{{Resource: "lists", Verb: "write"}, {Resource: "contacts", Verb: "write"}}, "contactLists.updateStatus", []string{"workspace_id", "list_id", "status"})
 	properties := tool.InputSchema["properties"].(map[string]any)
 	assert.Equal(t, []string{"active", "pending", "unsubscribed", "bounced", "complained"}, properties["status"].(map[string]any)["enum"])
 	assert.Contains(t, properties["resubscribe"].(map[string]any)["description"], "only when the contact has given their consent again")
@@ -699,7 +699,7 @@ func TestSetContactListStatus_PassesResubscribeAsGiven(t *testing.T) {
 			audit := f.captureAudit()
 			f.memberships.EXPECT().GetContactListIncludingRemoved(gomock.Any(), testWorkspaceID, "jane@example.com", "news").
 				Return(membershipRow(domain.ContactListStatusPending, false), nil)
-			f.contactList.EXPECT().UpdateContactListStatus(gomock.Any(), testWorkspaceID, "jane@example.com", "news", domain.ContactListStatusActive, tc.resubscribe).
+			f.contactList.EXPECT().UpdateContactListStatus(gomock.Any(), testWorkspaceID, domain.ContactDesignation{Email: "jane@example.com"}, "news", domain.ContactListStatusActive, tc.resubscribe).
 				Return(&domain.UpdateContactListStatusResult{Success: true, Found: true}, nil)
 
 			tc.args["workspace_id"], tc.args["email"], tc.args["list_id"], tc.args["status"] = testWorkspaceID, "JANE@example.com", "news", "active"
@@ -728,7 +728,7 @@ func TestSetContactListStatus_OptOutRefusal(t *testing.T) {
 	audit := f.captureAudit()
 	f.memberships.EXPECT().GetContactListIncludingRemoved(gomock.Any(), testWorkspaceID, "jane@example.com", "news").
 		Return(membershipRow(domain.ContactListStatusUnsubscribed, false), nil)
-	f.contactList.EXPECT().UpdateContactListStatus(gomock.Any(), testWorkspaceID, "jane@example.com", "news", domain.ContactListStatusActive, false).
+	f.contactList.EXPECT().UpdateContactListStatus(gomock.Any(), testWorkspaceID, domain.ContactDesignation{Email: "jane@example.com"}, "news", domain.ContactListStatusActive, false).
 		Return(nil, &domain.ErrContactListOptedOut{Status: domain.ContactListStatusUnsubscribed})
 
 	toolErr := f.callTool("set_contact_list_status", map[string]any{"workspace_id": testWorkspaceID, "email": "jane@example.com", "list_id": "news", "status": "active"}).errorOf(t)
@@ -757,7 +757,7 @@ func TestSetContactListStatus_NotOnTheList(t *testing.T) {
 			audit := f.captureAudit()
 			f.memberships.EXPECT().GetContactListIncludingRemoved(gomock.Any(), testWorkspaceID, "jane@example.com", "news").Return(tc.stored, tc.readErr)
 			if tc.found != nil {
-				f.contactList.EXPECT().UpdateContactListStatus(gomock.Any(), testWorkspaceID, "jane@example.com", "news", domain.ContactListStatusUnsubscribed, false).
+				f.contactList.EXPECT().UpdateContactListStatus(gomock.Any(), testWorkspaceID, domain.ContactDesignation{Email: "jane@example.com"}, "news", domain.ContactListStatusUnsubscribed, false).
 					Return(&domain.UpdateContactListStatusResult{Success: true, Message: "contact not in list", Found: *tc.found}, nil)
 			}
 			toolErr := f.callTool("set_contact_list_status", map[string]any{"workspace_id": testWorkspaceID, "email": "jane@example.com", "list_id": "news", "status": "unsubscribed"}).errorOf(t)
@@ -779,7 +779,7 @@ func TestSetContactListStatus_ResubscribeOnlyWithActive(t *testing.T) {
 
 func TestRemoveContactFromList_Definition(t *testing.T) {
 	assertWriteTool(t, catalogueTool(t, "remove_contact_from_list"), "remove_contact_from_list", ClassDestructive, writeHints{destructive: true, openWorld: false, idempotent: true},
-		[]Pair{{Resource: "lists", Verb: "write"}, {Resource: "contacts", Verb: "write"}}, "contactLists.removeContact", []string{"workspace_id", "email", "list_id"})
+		[]Pair{{Resource: "lists", Verb: "write"}, {Resource: "contacts", Verb: "write"}}, "contactLists.removeContact", []string{"workspace_id", "list_id"})
 }
 
 func TestRemoveContactFromList(t *testing.T) {
@@ -788,7 +788,7 @@ func TestRemoveContactFromList(t *testing.T) {
 	audit := f.captureAudit()
 	f.memberships.EXPECT().GetContactListIncludingRemoved(gomock.Any(), testWorkspaceID, "jane@example.com", "news").
 		Return(membershipRow(domain.ContactListStatusUnsubscribed, false), nil)
-	f.contactList.EXPECT().RemoveContactFromList(gomock.Any(), testWorkspaceID, "jane@example.com", "news").Return(nil)
+	f.contactList.EXPECT().RemoveContactFromList(gomock.Any(), testWorkspaceID, domain.ContactDesignation{Email: "jane@example.com"}, "news").Return(nil)
 
 	result := f.callTool("remove_contact_from_list", map[string]any{"workspace_id": testWorkspaceID, "email": "Jane@Example.com", "list_id": "news"})
 	require.False(t, result.IsError, string(result.StructuredContent))

@@ -362,7 +362,9 @@ func (r *SubscribeToListsRequest) Validate() (err error) {
 		return fmt.Errorf("workspace_id is required")
 	}
 
-	if err := r.Contact.Validate(); err != nil {
+	// Who may designate the contact by its id is known later: an id that is not a UUID is
+	// ignored for a caller that may not, and refused then for one that may.
+	if err := r.Contact.ValidateBeforeRights(); err != nil {
 		return fmt.Errorf("invalid contact: %w", err)
 	}
 

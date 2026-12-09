@@ -229,6 +229,32 @@ func writeServiceError(w http.ResponseWriter, err error, fallback string) bool {
 		WriteJSONError(w, "Webhook subscription not found", http.StatusNotFound)
 		return true
 	}
+	// The identifiers of a contact write (id, email, external_id) designate several
+	// contacts, or the write kept meeting concurrent ones: a conflict the caller
+	// resolves, not a fault of the request's shape.
+	var identityConflict *domain.ErrContactIdentityConflict
+	if errors.As(err, &identityConflict) {
+		WriteJSONError(w, identityConflict.Error(), http.StatusConflict)
+		return true
+	}
+	if errors.Is(err, domain.ErrContactUpsertConflict) {
+		WriteJSONError(w, domain.ErrContactUpsertConflict.Error(), http.StatusConflict)
+		return true
+	}
+	// A contact id that designates nobody. Only the typed error: the handlers that read
+	// a contact by email answer their own "contact not found".
+	if errors.Is(err, domain.ErrContactNotFound) {
+		WriteJSONError(w, "Contact not found", http.StatusNotFound)
+		return true
+	}
+	if errors.Is(err, domain.ErrContactIDNotUUID) {
+		WriteJSONError(w, domain.ErrContactIDNotUUID.Error(), http.StatusBadRequest)
+		return true
+	}
+	if errors.Is(err, domain.ErrContactEmailRequired) {
+		WriteJSONError(w, domain.ErrContactEmailRequired.Error(), http.StatusBadRequest)
+		return true
+	}
 	var listNotFound *domain.ErrListNotFound
 	if errors.As(err, &listNotFound) {
 		WriteJSONError(w, listNotFound.Error(), http.StatusNotFound)

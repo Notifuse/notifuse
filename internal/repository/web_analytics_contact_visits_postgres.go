@@ -9,10 +9,12 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain"
 )
 
-// Every query compares the bare contact_email column, so the partial indexes
-// idx_web_sessions_contact_email, idx_web_pages_contact_email and idx_web_goals_contact_email
-// serve it. The pages route reads by primary key once the session is known to be the
-// contact's.
+// The visits of a contact are the rows that name it by id, whatever address it held when
+// it made them. A caller designates the contact by its id or by the email it holds, and an
+// email nobody holds designates nobody. Every query compares the bare contact_id column
+// with one value, so the partial indexes idx_web_sessions_contact_id,
+// idx_web_pages_contact_id and idx_web_goals_contact_id serve it. The pages route reads by
+// primary key once the session is known to be the contact's.
 
 type webAnalyticsContactVisitsRepository struct {
 	workspaceRepo domain.WorkspaceRepository
@@ -23,17 +25,36 @@ func NewWebAnalyticsContactVisitsRepository(workspaceRepo domain.WorkspaceReposi
 	return &webAnalyticsContactVisitsRepository{workspaceRepo: workspaceRepo}
 }
 
-// contactVisitSessionSelect reads the columns of domain.ContactVisitSession. The first goal
-// is read by the session's key rather than by contact_email: a goal reached in a tab before
-// the visitor was identified carries no email but belongs to the session all the same.
-const contactVisitSessionSelect = `SELECT s.id, s.session_date, s.created_at, s.duration_ms, s.pageview_count,
+// visitsOfContact is the SQL condition that a web analytics row is one the designated
+// contact made: column names the row's contact_id, and ref is bound to placeholder.
+func visitsOfContact(column, ref, placeholder string) string {
+	return column + " = " + contactIDOf(ref, placeholder)
+}
+
+// partOfContactVisit is the SQL condition that a page or a goal of a session belongs in the
+// detail of the designated contact's visit: it names that contact, or nobody. A page
+// written by a tab before the visitor was identified names nobody and stays in the visit.
+// One that names somebody else does not: in a shared browser a session passes from one
+// contact to the next, and what the first one did there is not the second one's.
+func partOfContactVisit(column, ref, placeholder string) string {
+	return "(" + column + " IS NULL OR " + visitsOfContact(column, ref, placeholder) + ")"
+}
+
+// contactVisitSessionSelect reads the columns of domain.ContactVisitSession for the
+// sessions of the contact ref designates, bound to $1. The first goal is read by the
+// session's key rather than among the contact's goals alone: a goal reached in a tab before
+// the visitor was identified names nobody but belongs to the session all the same.
+func contactVisitSessionSelect(ref string) string {
+	return `SELECT s.id, s.session_date, s.created_at, s.duration_ms, s.pageview_count,
 	s.landing_path, s.exit_path, s.channel, s.channel_group, s.referrer_domain, s.utm_source, s.utm_campaign,
 	s.device, s.os, s.browser, s.country, s.goal_count, s.goal_value,
 	(SELECT g.goal_name FROM web_goals g
 	 WHERE g.session_date = s.session_date AND g.session_id = s.id
+		AND (g.contact_id IS NULL OR g.contact_id = s.contact_id)
 	 ORDER BY g.goal_at, g.tab_id, g.client_ts_ms, g.goal_name LIMIT 1) AS first_goal_name
 	FROM web_sessions s
-	WHERE s.contact_email = $1`
+	WHERE ` + visitsOfContact("s.contact_id", ref, "$1")
+}
 
 type rowScanner interface {
 	Scan(dest ...interface{}) error
@@ -56,14 +77,14 @@ func scanContactVisitSession(row rowScanner) (domain.ContactVisitSession, error)
 	return s, nil
 }
 
-func (r *webAnalyticsContactVisitsRepository) ListContactSessions(ctx context.Context, workspaceID string, email string, filter string, limit int, cursor string) ([]domain.ContactVisitSession, string, error) {
+func (r *webAnalyticsContactVisitsRepository) ListContactSessions(ctx context.Context, workspaceID string, contact string, filter string, limit int, cursor string) ([]domain.ContactVisitSession, string, error) {
 	db, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 
-	query := contactVisitSessionSelect
-	args := []interface{}{email}
+	query := contactVisitSessionSelect(contact)
+	args := []interface{}{contact}
 	if cursor != "" {
 		createdAt, id, err := domain.DecodeContactVisitsCursor(cursor)
 		if err != nil {
@@ -108,7 +129,7 @@ func (r *webAnalyticsContactVisitsRepository) ListContactSessions(ctx context.Co
 	return sessions, next, nil
 }
 
-func (r *webAnalyticsContactVisitsRepository) ContactVisitsSummary(ctx context.Context, workspaceID string, email string) (*domain.ContactVisitsSummary, error) {
+func (r *webAnalyticsContactVisitsRepository) ContactVisitsSummary(ctx context.Context, workspaceID string, contact string) (*domain.ContactVisitsSummary, error) {
 	db, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get workspace connection: %w", err)
@@ -119,14 +140,14 @@ func (r *webAnalyticsContactVisitsRepository) ContactVisitsSummary(ctx context.C
 		COUNT(*) FILTER (WHERE goal_count > 0),
 		COUNT(*) FILTER (WHERE channel_group = 'email'),
 		COALESCE(ROUND(percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms))::bigint, 0)
-		FROM web_sessions WHERE contact_email = $1`, email).
+		FROM web_sessions WHERE `+visitsOfContact("contact_id", contact, "$1"), contact).
 		Scan(&summary.Sessions, &summary.GoalSessions, &summary.EmailSessions, &summary.MedianDurationMs)
 	if err != nil {
 		return nil, fmt.Errorf("failed to count contact sessions: %w", err)
 	}
 
 	first, err := scanContactVisitSession(db.QueryRowContext(ctx,
-		contactVisitSessionSelect+` ORDER BY s.created_at ASC, s.id ASC LIMIT 1`, email))
+		contactVisitSessionSelect(contact)+` ORDER BY s.created_at ASC, s.id ASC LIMIT 1`, contact))
 	switch {
 	case err == sql.ErrNoRows:
 	case err != nil:
@@ -136,8 +157,8 @@ func (r *webAnalyticsContactVisitsRepository) ContactVisitsSummary(ctx context.C
 	}
 
 	goals, err := db.QueryContext(ctx, `SELECT goal_name, COUNT(*), COALESCE(SUM(goal_value), 0)
-		FROM web_goals WHERE contact_email = $1
-		GROUP BY goal_name ORDER BY COUNT(*) DESC, goal_name LIMIT $2`, email, domain.ContactVisitsSummaryGoals)
+		FROM web_goals WHERE `+visitsOfContact("contact_id", contact, "$1")+`
+		GROUP BY goal_name ORDER BY COUNT(*) DESC, goal_name LIMIT $2`, contact, domain.ContactVisitsSummaryGoals)
 	if err != nil {
 		return nil, fmt.Errorf("failed to summarize contact goals: %w", err)
 	}
@@ -154,8 +175,8 @@ func (r *webAnalyticsContactVisitsRepository) ContactVisitsSummary(ctx context.C
 	}
 
 	pages, err := db.QueryContext(ctx, `SELECT path, COUNT(*)
-		FROM web_pages WHERE contact_email = $1
-		GROUP BY path ORDER BY COUNT(*) DESC, path LIMIT $2`, email, domain.ContactVisitsSummaryTopPages)
+		FROM web_pages WHERE `+visitsOfContact("contact_id", contact, "$1")+`
+		GROUP BY path ORDER BY COUNT(*) DESC, path LIMIT $2`, contact, domain.ContactVisitsSummaryTopPages)
 	if err != nil {
 		return nil, fmt.Errorf("failed to summarize contact pages: %w", err)
 	}
@@ -174,7 +195,7 @@ func (r *webAnalyticsContactVisitsRepository) ContactVisitsSummary(ctx context.C
 	return summary, nil
 }
 
-func (r *webAnalyticsContactVisitsRepository) ContactSessionPages(ctx context.Context, workspaceID string, email string, sessionDate string, sessionID string) (*domain.ContactSessionPagesResponse, error) {
+func (r *webAnalyticsContactVisitsRepository) ContactSessionPages(ctx context.Context, workspaceID string, contact string, sessionDate string, sessionID string) (*domain.ContactSessionPagesResponse, error) {
 	db, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get workspace connection: %w", err)
@@ -184,11 +205,13 @@ func (r *webAnalyticsContactVisitsRepository) ContactSessionPages(ctx context.Co
 
 	// The session must be the contact's: a member cannot read another visitor's session by
 	// changing the ID. Its pages and goals are then read by key, so a page written by a tab
-	// before the visitor was identified, which carries no email, is not lost.
+	// before the visitor was identified, which names nobody, is not lost. Those that name
+	// another contact are left out (partOfContactVisit).
 	var owned bool
 	if err := db.QueryRowContext(ctx,
-		`SELECT EXISTS (SELECT 1 FROM web_sessions WHERE session_date = $1 AND id = $2 AND contact_email = $3)`,
-		sessionDate, sessionID, email).Scan(&owned); err != nil {
+		`SELECT EXISTS (SELECT 1 FROM web_sessions WHERE session_date = $1 AND id = $2 AND `+
+			visitsOfContact("contact_id", contact, "$3")+`)`,
+		sessionDate, sessionID, contact).Scan(&owned); err != nil {
 		return nil, fmt.Errorf("failed to check contact session: %w", err)
 	}
 	if !owned {
@@ -196,8 +219,8 @@ func (r *webAnalyticsContactVisitsRepository) ContactSessionPages(ctx context.Co
 	}
 
 	pages, err := db.QueryContext(ctx, `SELECT entered_at, path, duration_ms, page_number, tab_id
-		FROM web_pages WHERE session_date = $1 AND session_id = $2
-		ORDER BY entered_at, tab_id, page_number LIMIT $3`, sessionDate, sessionID, domain.ContactSessionPagesMax+1)
+		FROM web_pages WHERE session_date = $1 AND session_id = $2 AND `+partOfContactVisit("contact_id", contact, "$4")+`
+		ORDER BY entered_at, tab_id, page_number LIMIT $3`, sessionDate, sessionID, domain.ContactSessionPagesMax+1, contact)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list session pages: %w", err)
 	}
@@ -219,8 +242,8 @@ func (r *webAnalyticsContactVisitsRepository) ContactSessionPages(ctx context.Co
 	}
 
 	goals, err := db.QueryContext(ctx, `SELECT goal_at, goal_name, goal_value, path, tab_id
-		FROM web_goals WHERE session_date = $1 AND session_id = $2
-		ORDER BY goal_at, tab_id, client_ts_ms, goal_name LIMIT $3`, sessionDate, sessionID, domain.ContactSessionPagesMax+1)
+		FROM web_goals WHERE session_date = $1 AND session_id = $2 AND `+partOfContactVisit("contact_id", contact, "$4")+`
+		ORDER BY goal_at, tab_id, client_ts_ms, goal_name LIMIT $3`, sessionDate, sessionID, domain.ContactSessionPagesMax+1, contact)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list session goals: %w", err)
 	}

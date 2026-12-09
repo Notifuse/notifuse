@@ -1,7 +1,9 @@
 import { api } from './client'
+import type { ContactDesignation } from './contacts'
 
 // Types for contact list operations
 export interface ContactList {
+  contact_id?: string
   email: string
   list_id: string
   status: string
@@ -27,20 +29,18 @@ export interface GetListsByContactRequest {
   // Pagination could be added here
 }
 
-export interface UpdateContactListStatusRequest {
+export type UpdateContactListStatusRequest = {
   workspace_id: string
-  email: string
   list_id: string
   status: string
   /** Brings back a contact who opted out (status active only): see contactListStatusOptions. */
   resubscribe?: boolean
-}
+} & ContactDesignation
 
-export interface RemoveContactFromListRequest {
+export type RemoveContactFromListRequest = {
   workspace_id: string
-  email: string
   list_id: string
-}
+} & ContactDesignation
 
 // Response types
 export interface ContactListResponse {

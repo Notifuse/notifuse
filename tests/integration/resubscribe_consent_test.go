@@ -71,7 +71,7 @@ func TestResubscribeConsent(t *testing.T) {
 		_, err := factory.CreateContact(workspace.ID, testutil.WithContactEmail(email))
 		require.NoError(t, err)
 		_, err = db.ExecContext(ctx,
-			`INSERT INTO contact_lists (email, list_id, status, created_at, updated_at) VALUES ($1, $2, $3, NOW(), NOW())`,
+			`INSERT INTO contact_lists (contact_id, list_id, status, created_at, updated_at) SELECT id, $2, $3, NOW(), NOW() FROM contacts WHERE email = $1`,
 			email, list.ID, status)
 		require.NoError(t, err)
 		return email
@@ -80,7 +80,7 @@ func TestResubscribeConsent(t *testing.T) {
 		t.Helper()
 		var status string
 		require.NoError(t, db.QueryRowContext(ctx,
-			`SELECT status FROM contact_lists WHERE email = $1 AND list_id = $2`, email, list.ID).Scan(&status))
+			`SELECT status FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`, email, list.ID).Scan(&status))
 		return domain.ContactListStatus(status)
 	}
 	post := func(t *testing.T, client *testutil.APIClient, path string, body map[string]interface{}) (int, map[string]interface{}) {
@@ -208,13 +208,13 @@ func TestResubscribeConsent(t *testing.T) {
 		_, err = factory.CreateContact(workspace.ID, testutil.WithContactEmail(email))
 		require.NoError(t, err)
 		_, err = db.ExecContext(ctx,
-			`INSERT INTO contact_lists (email, list_id, status, created_at, updated_at) VALUES ($1, $2, 'unsubscribed', NOW(), NOW())`,
+			`INSERT INTO contact_lists (contact_id, list_id, status, created_at, updated_at) SELECT id, $2, 'unsubscribed', NOW(), NOW() FROM contacts WHERE email = $1`,
 			email, publicList.ID)
 		require.NoError(t, err)
 		statusOnPublicList := func() string {
 			var status string
 			require.NoError(t, db.QueryRowContext(ctx,
-				`SELECT status FROM contact_lists WHERE email = $1 AND list_id = $2`, email, publicList.ID).Scan(&status))
+				`SELECT status FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`, email, publicList.ID).Scan(&status))
 			return status
 		}
 

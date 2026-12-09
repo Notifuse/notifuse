@@ -24,7 +24,7 @@ func NewContactEngagementRepository(workspaceRepo domain.WorkspaceRepository) do
 // engagementUpsert ends every write: the later date wins, and a move of less than an hour is
 // not written, so a busy contact does not rewrite the row on every click or page.
 const engagementUpsert = `
-	ON CONFLICT (email) DO UPDATE SET last_engaged_at = EXCLUDED.last_engaged_at
+	ON CONFLICT (contact_id) DO UPDATE SET last_engaged_at = EXCLUDED.last_engaged_at
 	WHERE EXCLUDED.last_engaged_at > contact_engagement.last_engaged_at + INTERVAL '1 hour'`
 
 // Each statement selects from contacts, so an engagement that arrives after the contact was
@@ -33,40 +33,46 @@ const engagementUpsert = `
 // commits first and is removed by the deletion's engagement step. A date in the future,
 // which a provider or a client clock can send, is capped at now.
 const (
-	touchEngagementSQL = `INSERT INTO contact_engagement (email, last_engaged_at)
-	SELECT c.email, LEAST($2::timestamptz, NOW()) FROM contacts c WHERE c.email = $1 FOR KEY SHARE` + engagementUpsert
-
 	// A click counts only where it is recorded at all: clicksRecordableCondition leaves out
 	// a message sent with click tracking off and a contact who refused click tracking.
 	// Deriving engagement from a click the contact refused to have tracked would be click
-	// tracking by another name.
-	touchEngagementForMessageSQL = `INSERT INTO contact_engagement (email, last_engaged_at)
-	SELECT message_history.contact_email, LEAST($2::timestamptz, NOW())
+	// tracking by another name. The engagement goes to the contact noted on the message,
+	// whatever address they hold now; a message to nobody's address engages nobody.
+	touchEngagementForMessageSQL = `INSERT INTO contact_engagement (contact_id, last_engaged_at)
+	SELECT engaged.id, LEAST($2::timestamptz, NOW())
 	FROM message_history
+	JOIN contacts engaged ON engaged.id = message_history.contact_id
 	WHERE message_history.id = $1
-		AND EXISTS (SELECT 1 FROM contacts c WHERE c.email = message_history.contact_email FOR KEY SHARE)
-		AND ` + clicksRecordableCondition + engagementUpsert
+		AND ` + clicksRecordableCondition + `
+	FOR KEY SHARE OF engaged` + engagementUpsert
 
 	// One statement per partition date, as the timeline projection reads web_sessions: a
-	// lookup by id alone would scan every monthly partition. Rows in email order, so two
+	// lookup by id alone would scan every monthly partition. Rows in contact id order, so two
 	// replicas writing the same contacts take their locks in the same order.
-	touchEngagementForWebSessionsSQL = `INSERT INTO contact_engagement (email, last_engaged_at)
-	SELECT s.contact_email, MAX(LEAST(s.updated_at, NOW()))
+	touchEngagementForWebSessionsSQL = `INSERT INTO contact_engagement (contact_id, last_engaged_at)
+	SELECT s.contact_id, MAX(LEAST(s.updated_at, NOW()))
 	FROM web_sessions s
 	WHERE s.session_date = $1
 		AND s.id = ANY($2::uuid[])
-		AND s.contact_email IS NOT NULL
-		AND EXISTS (SELECT 1 FROM contacts c WHERE c.email = s.contact_email FOR KEY SHARE)
-	GROUP BY s.contact_email
-	ORDER BY s.contact_email` + engagementUpsert
+		AND s.contact_id IS NOT NULL
+		AND EXISTS (SELECT 1 FROM contacts c WHERE c.id = s.contact_id FOR KEY SHARE)
+	GROUP BY s.contact_id
+	ORDER BY s.contact_id` + engagementUpsert
 )
 
-func (r *contactEngagementRepository) Touch(ctx context.Context, workspaceID, email string, at time.Time) error {
+// touchEngagementSQL records the engagement of the contact a reference designates: the
+// contact of an id, or the holder of an address when the statement runs.
+func touchEngagementSQL(contact string) string {
+	return `INSERT INTO contact_engagement (contact_id, last_engaged_at)
+	SELECT c.id, LEAST($2::timestamptz, NOW()) FROM contacts c WHERE ` + contactIs(contact, "$1") + ` FOR KEY SHARE` + engagementUpsert
+}
+
+func (r *contactEngagementRepository) Touch(ctx context.Context, workspaceID, contact string, at time.Time) error {
 	db, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
 		return fmt.Errorf("failed to get workspace connection: %w", err)
 	}
-	if _, err := db.ExecContext(ctx, touchEngagementSQL, email, at); err != nil {
+	if _, err := db.ExecContext(ctx, touchEngagementSQL(contact), contact, at); err != nil {
 		return fmt.Errorf("failed to record engagement: %w", err)
 	}
 	return nil
@@ -132,9 +138,11 @@ func (r *contactEngagementRepository) TouchForWebSessions(ctx context.Context, w
 // link back to the instance, and clicked_at cannot tell which: it counts, which errs on
 // keeping the contact. A contact who refused click tracking gets nothing from their clicks.
 const backfillEngagementSQL = `WITH batch AS (
-		SELECT email FROM contacts WHERE email > $1 ORDER BY email LIMIT $2
+		SELECT id FROM contacts
+		WHERE $1::text = '' OR id > NULLIF($1::text, '')::uuid
+		ORDER BY id LIMIT $2
 	), clicks AS (
-		SELECT mh.contact_email AS email, MAX(
+		SELECT mh.contact_id, MAX(
 			CASE WHEN jsonb_typeof(mh.clicked_links) = 'object' AND mh.clicked_links <> '{}'::jsonb THEN (
 				SELECT MAX((l.value ->> 'last_at')::timestamptz)
 				FROM jsonb_each(mh.clicked_links) AS l(url, value)
@@ -143,38 +151,42 @@ const backfillEngagementSQL = `WITH batch AS (
 					AND l.url NOT LIKE '%/notification-center%'
 					AND l.url NOT LIKE '%/unsubscribe-oneclick%'
 			) ELSE mh.clicked_at END) AS at
-		FROM message_history mh JOIN batch b ON b.email = mh.contact_email
+		FROM message_history mh JOIN batch b ON b.id = mh.contact_id
 		WHERE mh.clicked_at IS NOT NULL
-			AND NOT EXISTS (SELECT 1 FROM contacts c WHERE c.email = mh.contact_email AND c.tracking_clicks_consent = 'denied')
-		GROUP BY mh.contact_email
+			AND NOT EXISTS (SELECT 1 FROM contacts c WHERE c.id = mh.contact_id AND c.tracking_clicks_consent = 'denied')
+		GROUP BY mh.contact_id
 	), actions AS (
-		SELECT t.email, MAX(t.created_at) AS at
-		FROM contact_timeline t JOIN batch b ON b.email = t.email
+		SELECT t.contact_id, MAX(t.created_at) AS at
+		FROM contact_timeline t JOIN batch b ON b.id = t.contact_id
 		WHERE t.kind IN ('email.replied', 'list.confirmed') OR t.entity_type = 'web_session'
-		GROUP BY t.email
+		GROUP BY t.contact_id
 	), merged AS (
-		SELECT email, MAX(LEAST(at, NOW())) AS at
-		FROM (SELECT email, at FROM clicks UNION ALL SELECT email, at FROM actions) everything
+		SELECT contact_id, MAX(LEAST(at, NOW())) AS at
+		FROM (SELECT contact_id, at FROM clicks UNION ALL SELECT contact_id, at FROM actions) everything
 		WHERE at IS NOT NULL
-		GROUP BY email
+		GROUP BY contact_id
 	), written AS (
-		-- In email order, as the live writes, so the two cannot deadlock.
-		INSERT INTO contact_engagement (email, last_engaged_at)
-		SELECT email, at FROM merged ORDER BY email
-		ON CONFLICT (email) DO UPDATE
+		-- In contact id order, as the live writes, so the two cannot deadlock.
+		INSERT INTO contact_engagement (contact_id, last_engaged_at)
+		SELECT contact_id, at FROM merged ORDER BY contact_id
+		ON CONFLICT (contact_id) DO UPDATE
 		SET last_engaged_at = GREATEST(contact_engagement.last_engaged_at, EXCLUDED.last_engaged_at)
 		RETURNING 1
 	)
-	SELECT (SELECT MAX(email) FROM batch), (SELECT COUNT(*) FROM batch), (SELECT COUNT(*) FROM written)`
+	-- PostgreSQL 17 has no max(uuid): the cursor is the last id of the batch.
+	SELECT (SELECT id::text FROM batch ORDER BY id DESC LIMIT 1), (SELECT COUNT(*) FROM batch), (SELECT COUNT(*) FROM written)`
 
-func (r *contactEngagementRepository) BackfillBatch(ctx context.Context, workspaceID, afterEmail string, limit int) (string, int64, int64, error) {
+func (r *contactEngagementRepository) BackfillBatch(ctx context.Context, workspaceID, afterContactID string, limit int) (string, int64, int64, error) {
+	if afterContactID != "" && !domain.IsContactID(afterContactID) {
+		return "", 0, 0, fmt.Errorf("failed to backfill engagement: %q is not a contact id", afterContactID)
+	}
 	db, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
 		return "", 0, 0, fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 	var last sql.NullString
 	var contacts, engaged int64
-	if err := db.QueryRowContext(ctx, backfillEngagementSQL, afterEmail, limit).Scan(&last, &contacts, &engaged); err != nil {
+	if err := db.QueryRowContext(ctx, backfillEngagementSQL, afterContactID, limit).Scan(&last, &contacts, &engaged); err != nil {
 		return "", 0, 0, fmt.Errorf("failed to backfill engagement: %w", err)
 	}
 	return last.String, contacts, engaged, nil

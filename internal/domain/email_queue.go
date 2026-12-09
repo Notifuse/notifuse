@@ -41,10 +41,13 @@ type EmailQueueEntry struct {
 	IntegrationID string               `json:"integration_id"`
 	ProviderKind  EmailProviderKind    `json:"provider_kind"`
 
-	// Email identification
-	ContactEmail string `json:"contact_email"`
-	MessageID    string `json:"message_id"`
-	TemplateID   string `json:"template_id"`
+	// Email identification. ContactID is the contact the email was built for, nil when the
+	// recipient is not a contact, or for an entry queued before 46.0 to an address nobody
+	// held at the upgrade. ContactEmail is the address that contact had when it was queued.
+	ContactID    *string `json:"contact_id,omitempty"`
+	ContactEmail string  `json:"contact_email"`
+	MessageID    string  `json:"message_id"`
+	TemplateID   string  `json:"template_id"`
 
 	// Serialized payload for sending (contains all data needed to send)
 	Payload EmailQueuePayload `json:"payload"`
@@ -197,6 +200,18 @@ type EmailQueueRepository interface {
 	// Delete removes a queue entry
 	Delete(ctx context.Context, workspaceID string, entryID string) error
 
+	// DropIfRecipientChanged removes an entry whose contact was deleted, or no longer
+	// holds the address the entry was queued for, and reports whether it did: the email
+	// was built for that contact at that address and must not be sent. An address that
+	// differs by its case alone is the same mailbox. An entry without a contact is
+	// never dropped.
+	//
+	// A message history row an earlier attempt wrote for the same message is kept, since
+	// that attempt may have been delivered and its bounces, complaints, unsubscribes and
+	// replies must still find it; its personal content is emptied in the same
+	// transaction, without a timeline entry.
+	DropIfRecipientChanged(ctx context.Context, workspaceID string, entry *EmailQueueEntry) (bool, error)
+
 	// MarkAsPermanentlyFailed records that an entry has spent every attempt and
 	// nothing will retry it on its own. The row is kept rather than deleted: it is
 	// the only record of who was not reached and the only thing a retry can revive.
@@ -269,8 +284,8 @@ type EmailQueueRepository interface {
 	// DeleteBySourceTx is the transactional variant of DeleteBySource.
 	DeleteBySourceTx(ctx context.Context, tx *sql.Tx, sourceType EmailQueueSourceType, sourceID string) (int64, error)
 
-	// DeleteForEmail removes every queued email addressed to a contact, so that
-	// deleting the contact also stops mail already waiting to go out to them.
+	// DeleteForContact removes the queued emails an erasure reaches (ErasureScope), so
+	// that deleting the contact also stops mail already waiting to go out to them.
 	// Returns the number of rows deleted.
 	//
 	// Unlike DeleteBySource this does NOT spare 'processing' entries. There the
@@ -278,7 +293,7 @@ type EmailQueueRepository interface {
 	// would not: a worker that dies mid-send leaves the row in 'processing', and
 	// the worker's fetch reclaims anything stuck there for more than two minutes, which
 	// would then send to the address we were asked to erase.
-	DeleteForEmail(ctx context.Context, workspaceID string, email string) (int64, error)
+	DeleteForContact(ctx context.Context, workspaceID string, scope ErasureScope) (int64, error)
 }
 
 // getEmailQueueRetryBase returns the base retry interval for exponential backoff.

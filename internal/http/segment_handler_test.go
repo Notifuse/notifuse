@@ -1094,7 +1094,10 @@ func TestSegmentHandler_HandleGetContacts(t *testing.T) {
 			},
 			setupMock: func(m *mocks.MockSegmentService) {
 				m.EXPECT().GetSegmentContacts(gomock.Any(), "workspace123", "segment1", 20, 10).Return(
-					[]string{"user1@example.com", "user2@example.com"},
+					[]*domain.SegmentMember{
+						{ContactID: "0190a000-0000-7000-8000-000000000001", Email: "user1@example.com"},
+						{ContactID: "0190a000-0000-7000-8000-000000000002", Email: "user2@example.com"},
+					},
 					nil,
 				)
 			},
@@ -1103,6 +1106,9 @@ func TestSegmentHandler_HandleGetContacts(t *testing.T) {
 				emails, ok := response["emails"].([]interface{})
 				assert.True(t, ok)
 				assert.Len(t, emails, 2)
+				contactIDs, ok := response["contact_ids"].([]interface{})
+				assert.True(t, ok)
+				assert.Len(t, contactIDs, 2)
 				assert.Equal(t, float64(20), response["limit"])
 				assert.Equal(t, float64(10), response["offset"])
 			},
@@ -1116,7 +1122,7 @@ func TestSegmentHandler_HandleGetContacts(t *testing.T) {
 			},
 			setupMock: func(m *mocks.MockSegmentService) {
 				m.EXPECT().GetSegmentContacts(gomock.Any(), "workspace123", "segment1", 50, 0).Return(
-					[]string{"user1@example.com"},
+					[]*domain.SegmentMember{{ContactID: "0190a000-0000-7000-8000-000000000001", Email: "user1@example.com"}},
 					nil,
 				)
 			},
@@ -1363,13 +1369,17 @@ func TestSegmentHandler_PermissionDenied(t *testing.T) {
 // TestSegmentHandler_GetContactsLegacyShapeUnchanged pins the response the console
 // reads today, byte for byte. The expanded shape is opt-in precisely so this body
 // cannot move: a caller that sends no expand parameter must not start receiving
-// contact objects, extra keys, or a different key order.
+// contact objects or a different key order. The emails stay a list of addresses;
+// the ids of the same members come beside them, in the same order.
 func TestSegmentHandler_GetContactsLegacyShapeUnchanged(t *testing.T) {
 	mockService, _, handler := setupSegmentHandlerTest(t)
 
 	mockService.EXPECT().
 		GetSegmentContacts(gomock.Any(), "workspace123", "segment1", 50, 0).
-		Return([]string{"user1@example.com", "user2@example.com"}, nil)
+		Return([]*domain.SegmentMember{
+			{ContactID: "0190a000-0000-7000-8000-000000000001", Email: "user1@example.com"},
+			{ContactID: "0190a000-0000-7000-8000-000000000002", Email: "user2@example.com"},
+		}, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/segments.contacts?workspace_id=workspace123&segment_id=segment1", nil)
 	rr := httptest.NewRecorder()
@@ -1378,7 +1388,22 @@ func TestSegmentHandler_GetContactsLegacyShapeUnchanged(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, rr.Code)
 	assert.Equal(t, "application/json", rr.Header().Get("Content-Type"))
-	assert.Equal(t, `{"emails":["user1@example.com","user2@example.com"],"limit":50,"offset":0}`+"\n", rr.Body.String())
+	assert.Equal(t, `{"contact_ids":["0190a000-0000-7000-8000-000000000001","0190a000-0000-7000-8000-000000000002"],"emails":["user1@example.com","user2@example.com"],"limit":50,"offset":0}`+"\n", rr.Body.String())
+}
+
+// An empty page keeps both lists as arrays.
+func TestSegmentHandler_GetContactsEmptyPage(t *testing.T) {
+	mockService, _, handler := setupSegmentHandlerTest(t)
+	mockService.EXPECT().
+		GetSegmentContacts(gomock.Any(), "workspace123", "segment1", 50, 0).
+		Return(nil, nil)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/segments.contacts?workspace_id=workspace123&segment_id=segment1", nil)
+	rr := httptest.NewRecorder()
+	handler.handleGetContacts(rr, req)
+
+	require.Equal(t, http.StatusOK, rr.Code)
+	assert.Equal(t, `{"contact_ids":[],"emails":[],"limit":50,"offset":0}`+"\n", rr.Body.String())
 }
 
 func TestSegmentHandler_GetContactsExpanded(t *testing.T) {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { App, Button, Dropdown, Skeleton, Tabs } from 'antd'
 import type { MenuProps } from 'antd'
@@ -68,7 +68,11 @@ function ContactAvatar({ contact }: { contact: Contact }) {
 
 export interface ContactDetailsBodyProps {
   workspace: Workspace
+  /** The contact's id, when the sheet knows it: the contact read by email must be this one. */
+  id?: string
   email: string
+  /** The email no longer designates the contact of the id: it changed address since. */
+  onStale?: () => void
   lists: List[]
   segments: Segment[]
   permissions: UserPermissions | null
@@ -94,7 +98,9 @@ const TWO_COLUMNS = {
 /** The sheet of one contact. Mounted per email, so its pages and cursors never mix two contacts. */
 export function ContactDetailsBody({
   workspace,
+  id,
   email,
+  onStale,
   lists,
   segments,
   permissions,
@@ -121,6 +127,17 @@ export function ContactDetailsBody({
     queryFn: async () => (await contactsApi.getByEmail({ workspace_id: workspaceId, email })).contact,
     retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 2
   })
+  // Read by an email the sheet took from a list read earlier: when the contact has changed
+  // address since, the email designates another contact, or nobody. That one is never shown or
+  // edited; the sheet reads the contact by its id again.
+  const notFound = contactQuery.isError && contactQuery.error instanceof ApiError && contactQuery.error.status === 404
+  const stale = !!id && ((!!contactQuery.data?.id && contactQuery.data.id !== id) || notFound)
+  // Reported once each time the contact turns out stale, whatever the parent's callback identity.
+  const reportStale = useRef(onStale)
+  reportStale.current = onStale
+  useEffect(() => {
+    if (stale) reportStale.current?.()
+  }, [stale])
   const stats = useContactMessageStats(workspaceId, email, canReadMessages)
   const visits = useContactVisits(workspaceId, email, 'all', canReadVisits)
 
@@ -136,7 +153,13 @@ export function ContactDetailsBody({
 
   // Writes several fields in one upsert, so they make one change in the activity.
   const saveFields = async (fields: FieldValues) => {
-    const response = await contactsApi.upsert({ workspace_id: workspaceId, contact: { email, ...fields } })
+    // By its id once it is known: an email-only upsert would create a contact if this one
+    // changed address since the sheet opened.
+    const loaded = contactQuery.data
+    const response = await contactsApi.upsert({
+      workspace_id: workspaceId,
+      contact: loaded?.id ? { id: loaded.id, ...fields } : { email, ...fields }
+    })
     if (response.action === 'error') throw new Error(response.error || t`Failed to update field`)
     const stored = response.contact
     if (stored) {
@@ -157,7 +180,14 @@ export function ContactDetailsBody({
       })
       queryClient.setQueryData<Contact>(contactKey(workspaceId, email), (old) => (old ? merge(old) : old))
       queryClient.setQueriesData<ContactsTableData>({ queryKey: ['contacts', workspaceId] }, (old) =>
-        old ? { ...old, contacts: old.contacts.map((row) => (row.email === email ? merge(row) : row)) } : old
+        old
+          ? {
+              ...old,
+              contacts: old.contacts.map((row) =>
+                (loaded?.id ? row.id === loaded.id : row.email === email) ? merge(row) : row
+              )
+            }
+          : old
       )
     } else {
       queryClient.invalidateQueries({ queryKey: contactKey(workspaceId, email) })
@@ -166,7 +196,8 @@ export function ContactDetailsBody({
     refreshActivity()
   }
 
-  if (contactQuery.isError && contactQuery.error instanceof ApiError && contactQuery.error.status === 404) {
+  if (stale) return <Skeleton active avatar paragraph={{ rows: 8 }} />
+  if (notFound) {
     return (
       <div className="flex flex-col items-center gap-3 py-16 text-sm">
         <span className="text-ink-2">{t`Contact not found`}</span>
@@ -328,6 +359,7 @@ export function ContactDetailsBody({
                         <ContactMessagesTab
                           workspace={workspace}
                           email={email}
+                          contactId={contact.id}
                           permissions={permissions}
                           timezone={timezone}
                           total={messagesCount}

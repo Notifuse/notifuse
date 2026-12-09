@@ -46,13 +46,15 @@ type quotaSMTPServer struct {
 	throttleEvery int
 	received      int
 	throttled     int
+	// delivered counts, per recipient, the messages the server accepted.
+	delivered map[string]int
 }
 
 func newQuotaSMTPServer(t *testing.T, quota int, dead map[string]bool) *quotaSMTPServer {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 
-	s := &quotaSMTPServer{listener: listener, quota: quota, deadMailboxes: dead}
+	s := &quotaSMTPServer{listener: listener, quota: quota, deadMailboxes: dead, delivered: map[string]int{}}
 	s.wg.Add(1)
 	go s.serve()
 	return s
@@ -79,6 +81,7 @@ func (s *quotaSMTPServer) handle(conn net.Conn) {
 	conn.Write([]byte("220 quota-mock ESMTP\r\n"))
 
 	inData := false
+	recipient := ""
 	for {
 		conn.SetReadDeadline(time.Now().Add(10 * time.Second))
 		line, err := reader.ReadString('\n')
@@ -101,6 +104,7 @@ func (s *quotaSMTPServer) handle(conn net.Conn) {
 					s.refused++
 				default:
 					s.accepted++
+					s.delivered[recipient]++
 				}
 				s.mu.Unlock()
 
@@ -130,6 +134,7 @@ func (s *quotaSMTPServer) handle(conn net.Conn) {
 				conn.Write([]byte("550 5.1.1 User unknown; no such mailbox\r\n"))
 				continue
 			}
+			recipient = strings.ToLower(addr)
 			conn.Write([]byte("250 OK\r\n"))
 		case line == "DATA":
 			conn.Write([]byte("354 Start mail input\r\n"))
@@ -174,6 +179,13 @@ func (s *quotaSMTPServer) counts() (accepted, refused int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.accepted, s.refused
+}
+
+// deliveredTo is how many messages the server accepted for an address.
+func (s *quotaSMTPServer) deliveredTo(address string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.delivered[strings.ToLower(address)]
 }
 
 func (s *quotaSMTPServer) Port() int { return s.listener.Addr().(*net.TCPAddr).Port }

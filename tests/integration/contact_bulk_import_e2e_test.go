@@ -378,7 +378,7 @@ func testBulkImportWithListSubscription(t *testing.T, client *testutil.APIClient
 		var status string
 		err := workspaceDB.QueryRow(`
 			SELECT status FROM contact_lists 
-			WHERE email = $1 AND list_id = $2
+			WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2
 		`, email, list.ID).Scan(&status)
 		require.NoError(t, err, "Contact should be subscribed to list")
 		assert.Equal(t, "active", status)

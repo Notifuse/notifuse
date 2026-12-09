@@ -239,32 +239,32 @@ func (p *SegmentBuildProcessor) build(ctx context.Context, task *domain.Task, st
 			return false, errSegmentBehindBuild(currentSegment.Version, state.Version)
 		}
 
-		emails, err := p.nextBatch(ctx, task.WorkspaceID, state)
+		contactIDs, err := p.nextBatch(ctx, task.WorkspaceID, state)
 		if err != nil {
-			return false, fmt.Errorf("failed to fetch email batch: %w", err)
+			return false, fmt.Errorf("failed to fetch contact batch: %w", err)
 		}
 
-		// If no more emails, we're done
-		if len(emails) == 0 {
+		// If no more contacts, we're done
+		if len(contactIDs) == 0 {
 			break
 		}
 
 		// Process this batch. A failed write fails the task: its retry resumes after the last
 		// batch saved, so the contact is written instead of being skipped. A contact value the
 		// query cannot convert ends the build instead: every retry would meet it again.
-		if err := p.processBatch(ctx, task.WorkspaceID, sqlQuery, args, emails, state); err != nil {
+		if err := p.processBatch(ctx, task.WorkspaceID, sqlQuery, args, contactIDs, state); err != nil {
 			var dataErr *segmentQueryDataError
 			if errors.As(err, &dataErr) {
-				return p.endBuildOnDataError(ctx, task, state, segment, emails, dataErr.err)
+				return p.endBuildOnDataError(ctx, task, state, segment, contactIDs, dataErr.err)
 			}
 			return false, fmt.Errorf("failed to process batch: %w", err)
 		}
 		processedBatch = true
 
 		// Move the cursor past this batch
-		state.ContactOffset += int64(len(emails))
-		state.ProcessedCount += len(emails)
-		state.LastEmail = emails[len(emails)-1]
+		state.ContactOffset += int64(len(contactIDs))
+		state.ProcessedCount += len(contactIDs)
+		state.LastContactID = contactIDs[len(contactIDs)-1]
 
 		// Update progress
 		if state.TotalContacts > 0 {
@@ -318,13 +318,13 @@ func (p *SegmentBuildProcessor) build(ctx context.Context, task *domain.Task, st
 	return true, nil
 }
 
-// nextBatch returns the next contacts to evaluate, after the last email of the last batch. A
-// state saved before the last email was recorded resumes once by offset.
+// nextBatch returns the ids of the next contacts to evaluate, after the last contact of the last
+// batch, in id order. A state that carries an offset without a cursor resumes once by offset.
 func (p *SegmentBuildProcessor) nextBatch(ctx context.Context, workspaceID string, state *domain.BuildSegmentState) ([]string, error) {
-	if state.LastEmail == "" && state.ContactOffset > 0 {
+	if state.LastContactID == "" && state.ContactOffset > 0 {
 		return p.contactRepo.GetBatchForSegment(ctx, workspaceID, state.ContactOffset, p.batchSize)
 	}
-	return p.contactRepo.GetBatchForSegmentAfter(ctx, workspaceID, state.LastEmail, p.batchSize)
+	return p.contactRepo.GetBatchForSegmentAfter(ctx, workspaceID, state.LastContactID, p.batchSize)
 }
 
 // rescheduleRecompute moves the next daily rebuild of a segment with relative dates to the next
@@ -424,7 +424,7 @@ type segmentQueryDataError struct {
 func (e *segmentQueryDataError) Error() string { return e.err.Error() }
 func (e *segmentQueryDataError) Unwrap() error { return e.err }
 
-// endBuildOnDataError ends a build whose query met a value it cannot convert in the batch emails:
+// endBuildOnDataError ends a build whose query met a value it cannot convert in the batch contactIDs:
 // retrying would meet the same value. The value is looked for within the batch; the segment goes
 // back to active (with the members written so far) with the error recorded on it, in one write
 // conditional on the build's version, and its daily rebuild, if it has one, moves to the next day.
@@ -433,7 +433,7 @@ func (e *segmentQueryDataError) Unwrap() error { return e.err }
 // from the task's, which may be past its deadline.
 //
 // A failed write of the error leaves the segment building, so the task fails and is retried.
-func (p *SegmentBuildProcessor) endBuildOnDataError(ctx context.Context, task *domain.Task, state *domain.BuildSegmentState, segment *domain.Segment, emails []string, queryErr error) (bool, error) {
+func (p *SegmentBuildProcessor) endBuildOnDataError(ctx context.Context, task *domain.Task, state *domain.BuildSegmentState, segment *domain.Segment, contactIDs []string, queryErr error) (bool, error) {
 	detached := context.WithoutCancel(ctx)
 
 	var valueErr *domain.SegmentValueError
@@ -441,7 +441,7 @@ func (p *SegmentBuildProcessor) endBuildOnDataError(ctx context.Context, task *d
 	if errors.As(queryErr, &cause) {
 		if workspaceDB, err := p.workspaceRepo.GetConnection(detached, task.WorkspaceID); err == nil {
 			diagCtx, cancel := context.WithTimeout(detached, segmentDiagnosisTimeout)
-			valueErr = diagnoseSegmentValue(diagCtx, workspaceDB, segment.Tree, cause, emails)
+			valueErr = diagnoseSegmentValue(diagCtx, workspaceDB, segment.Tree, cause, contactIDs)
 			cancel()
 		}
 	}
@@ -491,19 +491,18 @@ func buildValueErrorTaskMessage(lastErr *domain.SegmentLastError) string {
 	return "stopped: a contact value could not be converted; see the segment"
 }
 
-// processBatch processes a batch of emails against the segment criteria
+// processBatch evaluates a batch of contacts, given by their ids, against the segment criteria
 func (p *SegmentBuildProcessor) processBatch(
 	ctx context.Context,
 	workspaceID string,
 	sqlQuery string,
 	args []interface{},
-	emails []string,
+	contactIDs []string,
 	state *domain.BuildSegmentState,
 ) error {
-	// Execute the segment query with email filter
-	// We need to modify the query to only check contacts in this batch
-	batchQuery := sqlQuery + " AND email = ANY($" + fmt.Sprintf("%d", len(args)+1) + ")"
-	batchArgs := append(args, pq.Array(emails))
+	// The segment query selects contact ids: narrow it to the contacts of this batch
+	batchQuery := sqlQuery + " AND id = ANY($" + fmt.Sprintf("%d", len(args)+1) + "::uuid[])"
+	batchArgs := append(args, pq.Array(contactIDs))
 
 	// Execute query to find matching contacts
 	rows, err := p.executeSegmentQuery(ctx, workspaceID, batchQuery, batchArgs)
@@ -515,17 +514,17 @@ func (p *SegmentBuildProcessor) processBatch(
 	}
 	defer func() { _ = rows.Close() }()
 
-	// Matched emails, once each, in the order the query returned them
+	// Matched contacts, once each, in the order the query returned them
 	seen := make(map[string]bool)
-	matchedEmails := make([]string, 0)
+	matchedIDs := make([]string, 0)
 	for rows.Next() {
-		var email string
-		if err := rows.Scan(&email); err != nil {
-			return fmt.Errorf("failed to scan email: %w", err)
+		var contactID string
+		if err := rows.Scan(&contactID); err != nil {
+			return fmt.Errorf("failed to scan contact id: %w", err)
 		}
-		if !seen[email] {
-			seen[email] = true
-			matchedEmails = append(matchedEmails, email)
+		if !seen[contactID] {
+			seen[contactID] = true
+			matchedIDs = append(matchedIDs, contactID)
 		}
 	}
 
@@ -540,8 +539,8 @@ func (p *SegmentBuildProcessor) processBatch(
 	// Add matched contacts to segment. A failed write fails the batch: skipping the contact
 	// would leave it out of the segment, and RemoveOldMemberships would then also drop the row
 	// it had at the previous version.
-	for _, email := range matchedEmails {
-		if err := p.segmentRepo.AddContactToSegment(ctx, workspaceID, email, state.SegmentID, state.Version); err != nil {
+	for _, contactID := range matchedIDs {
+		if err := p.segmentRepo.AddContactToSegment(ctx, workspaceID, contactID, state.SegmentID, state.Version); err != nil {
 			return fmt.Errorf("failed to add contact to segment: %w", err)
 		}
 		state.MatchedCount++

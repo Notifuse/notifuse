@@ -130,7 +130,7 @@ func TestListPendingWebhookOnResubscribe(t *testing.T) {
 		var got string
 		var deletedAt sql.NullTime
 		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT status, deleted_at FROM contact_lists WHERE email = $1 AND list_id = $2`,
+			`SELECT status, deleted_at FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`,
 			email, list.ID).Scan(&got, &deletedAt))
 		require.Equal(t, status, got)
 		require.False(t, deletedAt.Valid, "the contact is on the list")
@@ -140,7 +140,7 @@ func TestListPendingWebhookOnResubscribe(t *testing.T) {
 		t.Helper()
 		var n int
 		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT COUNT(*) FROM contact_timeline WHERE email = $1 AND entity_id = $2 AND kind = 'list.pending'`,
+			`SELECT COUNT(*) FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND entity_id = $2 AND kind = 'list.pending'`,
 			email, listID).Scan(&n))
 		return n
 	}
@@ -239,9 +239,10 @@ func TestListPendingWebhookOnResubscribe(t *testing.T) {
 					name := fmt.Sprintf("%s, %s -> %s", row.name, from, to)
 					email := fmt.Sprintf("matrix-%s-%s-%s-%s@example.com", strings.ReplaceAll(row.name, " ", ""), from, to, tag)
 
-					_, err := db.ExecContext(bg, `
-						INSERT INTO contact_lists (email, list_id, status, deleted_at)
-						VALUES ($1, $2, $3, CASE WHEN $4 THEN NOW() END)`,
+					_, err := db.ExecContext(bg, `INSERT INTO contacts (email) VALUES ($1)`, email)
+					require.NoError(t, err)
+					_, err = db.ExecContext(bg, `
+						INSERT INTO contact_lists (contact_id, list_id, status, deleted_at) SELECT id, $2, $3, CASE WHEN $4 THEN NOW() END FROM contacts WHERE email = $1`,
 						email, matrixList.ID, from, row.removedBefore)
 					require.NoError(t, err)
 					// An insert records list.pending on both for a pending row, and on neither for another.
@@ -257,7 +258,7 @@ func TestListPendingWebhookOnResubscribe(t *testing.T) {
 						UPDATE contact_lists
 						SET status = $3, updated_at = NOW(),
 						    deleted_at = CASE WHEN $4 THEN COALESCE(deleted_at, NOW()) END
-						WHERE email = $1 AND list_id = $2`,
+						WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`,
 						email, matrixList.ID, to, row.removedAfter)
 					require.NoError(t, err)
 
@@ -281,7 +282,10 @@ func TestListPendingWebhookOnResubscribe(t *testing.T) {
 					if row.removedBefore {
 						previous = nil
 					}
+					var contactID string
+					require.NoError(t, db.QueryRowContext(bg, `SELECT id::text FROM contacts WHERE email = $1`, email).Scan(&contactID))
 					assert.Equal(t, map[string]interface{}{
+						"contact_id":      contactID,
 						"email":           email,
 						"list_id":         matrixList.ID,
 						"list_name":       matrixList.Name,

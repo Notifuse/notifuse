@@ -143,7 +143,7 @@ func listRowCount(t *testing.T, db *sql.DB, email, listID string) int {
 	t.Helper()
 	var n int
 	require.NoError(t, db.QueryRowContext(context.Background(),
-		`SELECT count(*) FROM contact_lists WHERE email = $1 AND list_id = $2 AND deleted_at IS NULL`,
+		`SELECT count(*) FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2 AND deleted_at IS NULL`,
 		email, listID).Scan(&n))
 	return n
 }

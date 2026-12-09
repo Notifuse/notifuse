@@ -90,9 +90,9 @@ vi.mock('../readApi', () => ({
   countContacts: (...args: unknown[]) => state.countContacts(...args)
 }))
 vi.mock('../contacts/MobileContactSheet', () => ({
-  MobileContactSheet: ({ email, onBack }: { email: string; onBack: () => void }) => (
+  MobileContactSheet: ({ contact, onBack }: { contact: string; onBack: () => void }) => (
     <div data-testid="sheet">
-      {email}
+      {contact}
       <button type="button" onClick={onBack}>
         back
       </button>
@@ -128,6 +128,7 @@ vi.mock('../../components/contacts/useContactsLookups', () => ({
 import { MobileContactsPage } from './MobileContactsPage'
 
 const contact = (overrides: Partial<Contact> = {}): Contact => ({
+  id: 'id-claire',
   email: 'claire.martin@example.com',
   first_name: 'Claire',
   last_name: 'Martin',
@@ -159,7 +160,10 @@ beforeEach(() => {
   state.permissionsLoading = false
   url.set({})
   navigate.mockClear()
-  state.rows = [contact(), contact({ email: 'no.name@example.com', first_name: undefined, last_name: undefined })]
+  state.rows = [
+    contact(),
+    contact({ id: 'id-no-name', email: 'no.name@example.com', first_name: undefined, last_name: undefined })
+  ]
   state.nextCursor = undefined
   state.isLoading = false
   state.isError = false
@@ -213,11 +217,12 @@ describe('MobileContactsPage, the list', () => {
     }
   })
 
-  it('opens the sheet of a contact in ?contact= and closes it with Back', () => {
+  it('opens the sheet of a contact by its id in ?contact= and closes it with Back', () => {
     renderPage()
     fireEvent.click(screen.getByRole('button', { name: /Claire Martin/ }))
-    expect(url.get().contact).toBe('claire.martin@example.com')
-    expect(screen.getByTestId('sheet')).toHaveTextContent('claire.martin@example.com')
+    // The id, not the email: the link still opens the contact once its email has changed.
+    expect(url.get().contact).toBe('id-claire')
+    expect(screen.getByTestId('sheet')).toHaveTextContent('id-claire')
     fireEvent.click(screen.getByRole('button', { name: 'back' }))
     expect(url.get().contact).toBeUndefined()
     expect(screen.getByRole('heading', { level: 1, name: 'Contacts' })).toBeInTheDocument()

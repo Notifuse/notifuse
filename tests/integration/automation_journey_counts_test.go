@@ -69,7 +69,7 @@ func TestAutomationJourneyCounts(t *testing.T) {
 	for status, count := range map[string]int{"active": 3, "completed": 2, "exited": 4, "failed": 1} {
 		for i := 0; i < count; i++ {
 			n++
-			_, err := db.Exec(`INSERT INTO contact_automations (id, automation_id, contact_email, status) VALUES ($1, $2, $3, $4)`,
+			_, err := db.Exec(`INSERT INTO contact_automations (id, automation_id, contact_id, status) VALUES ($1, $2, test_contact_id($3), $4)`,
 				shortuuid.New(), withJourneys, fmt.Sprintf("journey-%d@example.com", n), status)
 			require.NoError(t, err)
 		}

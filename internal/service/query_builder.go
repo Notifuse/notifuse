@@ -196,7 +196,7 @@ func (qb *QueryBuilder) buildSQL(tree *domain.TreeNode, mode castMode) (string, 
 	}
 
 	// Build final SQL
-	sql := "SELECT email FROM contacts"
+	sql := "SELECT id FROM contacts"
 	if len(conditions) > 0 {
 		sql += " WHERE " + strings.Join(conditions, " AND ")
 	}
@@ -452,9 +452,9 @@ func (qb *QueryBuilder) getTimeValues(filter *domain.DimensionFilter) ([]interfa
 	return values, nil
 }
 
-// contactsEmailRef is the email reference used when conditions are compiled against the contacts
+// contactsIDRef is the email reference used when conditions are compiled against the contacts
 // table itself (segment queries), as opposed to a trigger context where it is e.g. "NEW.email".
-const contactsEmailRef = "contacts.email"
+const contactsIDRef = "contacts.id"
 
 // contactsTableRef is the contacts table as the segment queries name it.
 const contactsTableRef = "contacts"
@@ -462,19 +462,19 @@ const contactsTableRef = "contacts"
 // parseContactListConditions generates SQL for contact_lists filtering
 // Uses EXISTS subquery to check if contact is in specific list(s)
 func (qb *QueryBuilder) parseContactListConditions(contactList *domain.ContactListCondition, argIndex int) (string, []interface{}, int, error) {
-	return qb.parseContactListConditionsWithEmailRef(contactList, argIndex, contactsEmailRef)
+	return qb.parseContactListConditionsWithContactRef(contactList, argIndex, contactsIDRef)
 }
 
 // parseContactTimelineConditions generates SQL for contact_timeline filtering
 // Uses subquery to count timeline events matching criteria
 func (qb *QueryBuilder) parseContactTimelineConditions(timeline *domain.ContactTimelineCondition, argIndex int) (string, []interface{}, int, error) {
-	return qb.parseContactTimelineConditionsWithEmailRef(timeline, argIndex, contactsEmailRef)
+	return qb.parseContactTimelineConditionsWithContactRef(timeline, argIndex, contactsIDRef)
 }
 
 // parseCustomEventsGoalCondition generates SQL for custom_events goal-based filtering
 // Uses EXISTS subquery with aggregation to check goal metrics (LTV, transaction count, etc.)
 func (qb *QueryBuilder) parseCustomEventsGoalCondition(goal *domain.CustomEventsGoalCondition, argIndex int) (string, []interface{}, int, error) {
-	return qb.parseCustomEventsGoalConditionWithEmailRef(goal, argIndex, contactsEmailRef)
+	return qb.parseCustomEventsGoalConditionWithContactRef(goal, argIndex, contactsIDRef)
 }
 
 // parseGoalTimeframeCondition generates SQL for goal timeframe filters
@@ -1117,15 +1117,15 @@ func (qb *QueryBuilder) isNumeric(s string) bool {
 }
 
 // BuildTriggerCondition generates SQL for use in PostgreSQL trigger WHEN clauses.
-// Unlike BuildSQL which returns "SELECT email FROM contacts WHERE ...",
+// Unlike BuildSQL which returns "SELECT id FROM contacts WHERE ...",
 // this returns an EXISTS subquery format with the email reference substituted.
 //
 // Parameters:
 //   - tree: The TreeNode conditions to translate
-//   - emailRef: The email reference in trigger context (e.g., "NEW.email")
+//   - contactRef: The email reference in trigger context (e.g., "NEW.email")
 //
 // Returns SQL condition string and args (args will be embedded by caller using embedArgs)
-func (qb *QueryBuilder) BuildTriggerCondition(tree *domain.TreeNode, emailRef string) (string, []interface{}, error) {
+func (qb *QueryBuilder) BuildTriggerCondition(tree *domain.TreeNode, contactRef string) (string, []interface{}, error) {
 	if tree == nil {
 		return "", nil, nil // No conditions = no filter
 	}
@@ -1136,7 +1136,7 @@ func (qb *QueryBuilder) BuildTriggerCondition(tree *domain.TreeNode, emailRef st
 	}
 
 	// Parse the tree recursively with email reference
-	condition, args, _, err := qb.parseNodeWithEmailRef(tree, 1, emailRef)
+	condition, args, _, err := qb.parseNodeWithContactRef(tree, 1, contactRef)
 	if err != nil {
 		return "", nil, err
 	}
@@ -1144,20 +1144,20 @@ func (qb *QueryBuilder) BuildTriggerCondition(tree *domain.TreeNode, emailRef st
 	return condition, args, nil
 }
 
-// parseNodeWithEmailRef recursively parses a tree node with custom email reference
-func (qb *QueryBuilder) parseNodeWithEmailRef(node *domain.TreeNode, argIndex int, emailRef string) (string, []interface{}, int, error) {
+// parseNodeWithContactRef recursively parses a tree node with custom email reference
+func (qb *QueryBuilder) parseNodeWithContactRef(node *domain.TreeNode, argIndex int, contactRef string) (string, []interface{}, int, error) {
 	switch node.Kind {
 	case "branch":
-		return qb.parseBranchWithEmailRef(node.Branch, argIndex, emailRef)
+		return qb.parseBranchWithContactRef(node.Branch, argIndex, contactRef)
 	case "leaf":
-		return qb.parseLeafWithEmailRef(node.Leaf, argIndex, emailRef)
+		return qb.parseLeafWithContactRef(node.Leaf, argIndex, contactRef)
 	default:
 		return "", nil, argIndex, fmt.Errorf("invalid node kind: %s", node.Kind)
 	}
 }
 
-// parseBranchWithEmailRef parses a branch node with custom email reference
-func (qb *QueryBuilder) parseBranchWithEmailRef(branch *domain.TreeNodeBranch, argIndex int, emailRef string) (string, []interface{}, int, error) {
+// parseBranchWithContactRef parses a branch node with custom email reference
+func (qb *QueryBuilder) parseBranchWithContactRef(branch *domain.TreeNodeBranch, argIndex int, contactRef string) (string, []interface{}, int, error) {
 	if branch == nil {
 		return "", nil, argIndex, fmt.Errorf("branch cannot be nil")
 	}
@@ -1166,7 +1166,7 @@ func (qb *QueryBuilder) parseBranchWithEmailRef(branch *domain.TreeNodeBranch, a
 	var args []interface{}
 
 	for _, leaf := range branch.Leaves {
-		condition, newArgs, newArgIndex, err := qb.parseNodeWithEmailRef(leaf, argIndex, emailRef)
+		condition, newArgs, newArgIndex, err := qb.parseNodeWithContactRef(leaf, argIndex, contactRef)
 		if err != nil {
 			return "", nil, argIndex, err
 		}
@@ -1200,18 +1200,18 @@ func (qb *QueryBuilder) parseBranchWithEmailRef(branch *domain.TreeNodeBranch, a
 // build and the per-contact checks of the segment queue. It matches nobody when the category
 // is off, the contact exempt or the backfill not done.
 //
-// Trigger conditions never compile it (parseLeafWithEmailRef refuses the source, and
+// Trigger conditions never compile it (parseLeafWithContactRef refuses the source, and
 // TimelineTriggerConfig.Validate says why): an expiry writes nothing to the timeline.
 func (qb *QueryBuilder) parseRetentionCondition(condition *domain.RetentionCondition, argIndex int) (string, []interface{}, int, error) {
 	if err := condition.Validate(); err != nil {
 		return "", nil, argIndex, err
 	}
-	sql := "(" + schema.RetentionExpiresWithinCondition(contactsTableRef, fmt.Sprintf("$%d", argIndex)) + ")"
+	sql := "(" + schema.RetentionExpiresWithinConditionV46(contactsTableRef, fmt.Sprintf("$%d", argIndex)) + ")"
 	return sql, []interface{}{condition.Days}, argIndex + 1, nil
 }
 
-// parseLeafWithEmailRef parses a leaf node with custom email reference
-func (qb *QueryBuilder) parseLeafWithEmailRef(leaf *domain.TreeNodeLeaf, argIndex int, emailRef string) (string, []interface{}, int, error) {
+// parseLeafWithContactRef parses a leaf node with custom email reference
+func (qb *QueryBuilder) parseLeafWithContactRef(leaf *domain.TreeNodeLeaf, argIndex int, contactRef string) (string, []interface{}, int, error) {
 	if leaf == nil {
 		return "", nil, argIndex, fmt.Errorf("leaf cannot be nil")
 	}
@@ -1221,25 +1221,25 @@ func (qb *QueryBuilder) parseLeafWithEmailRef(leaf *domain.TreeNodeLeaf, argInde
 		if leaf.Contact == nil {
 			return "", nil, argIndex, fmt.Errorf("leaf with source 'contacts' must have 'contact' field")
 		}
-		return qb.parseContactConditionsForTrigger(leaf.Contact, argIndex, emailRef)
+		return qb.parseContactConditionsForTrigger(leaf.Contact, argIndex, contactRef)
 
 	case "contact_lists":
 		if leaf.ContactList == nil {
 			return "", nil, argIndex, fmt.Errorf("leaf with source 'contact_lists' must have 'contact_list' field")
 		}
-		return qb.parseContactListConditionsWithEmailRef(leaf.ContactList, argIndex, emailRef)
+		return qb.parseContactListConditionsWithContactRef(leaf.ContactList, argIndex, contactRef)
 
 	case "contact_timeline":
 		if leaf.ContactTimeline == nil {
 			return "", nil, argIndex, fmt.Errorf("leaf with source 'contact_timeline' must have 'contact_timeline' field")
 		}
-		return qb.parseContactTimelineConditionsWithEmailRef(leaf.ContactTimeline, argIndex, emailRef)
+		return qb.parseContactTimelineConditionsWithContactRef(leaf.ContactTimeline, argIndex, contactRef)
 
 	case "custom_events_goals":
 		if leaf.CustomEventsGoal == nil {
 			return "", nil, argIndex, fmt.Errorf("leaf with source 'custom_events_goals' must have 'custom_events_goal' field")
 		}
-		return qb.parseCustomEventsGoalConditionWithEmailRef(leaf.CustomEventsGoal, argIndex, emailRef)
+		return qb.parseCustomEventsGoalConditionWithContactRef(leaf.CustomEventsGoal, argIndex, contactRef)
 
 	default:
 		return "", nil, argIndex, fmt.Errorf("unsupported source: %s", leaf.Source)
@@ -1247,7 +1247,7 @@ func (qb *QueryBuilder) parseLeafWithEmailRef(leaf *domain.TreeNodeLeaf, argInde
 }
 
 // parseContactConditionsForTrigger generates an EXISTS subquery for contact conditions in trigger context
-func (qb *QueryBuilder) parseContactConditionsForTrigger(contact *domain.ContactCondition, argIndex int, emailRef string) (string, []interface{}, int, error) {
+func (qb *QueryBuilder) parseContactConditionsForTrigger(contact *domain.ContactCondition, argIndex int, contactRef string) (string, []interface{}, int, error) {
 	if contact == nil {
 		return "", nil, argIndex, fmt.Errorf("contact condition cannot be nil")
 	}
@@ -1276,18 +1276,18 @@ func (qb *QueryBuilder) parseContactConditionsForTrigger(contact *domain.Contact
 
 	if len(conditions) == 0 {
 		// No conditions, just check contact exists
-		existsClause := fmt.Sprintf("EXISTS (SELECT 1 FROM contacts WHERE email = %s)", emailRef)
+		existsClause := fmt.Sprintf("EXISTS (SELECT 1 FROM contacts WHERE id = %s)", contactRef)
 		return existsClause, args, argIndex, nil
 	}
 
 	// Contact conditions are ANDed together
 	whereClause := strings.Join(conditions, " AND ")
-	existsClause := fmt.Sprintf("EXISTS (SELECT 1 FROM contacts WHERE email = %s AND %s)", emailRef, whereClause)
+	existsClause := fmt.Sprintf("EXISTS (SELECT 1 FROM contacts WHERE id = %s AND %s)", contactRef, whereClause)
 	return existsClause, args, argIndex, nil
 }
 
-// parseContactListConditionsWithEmailRef generates SQL for contact_lists filtering with custom email reference
-func (qb *QueryBuilder) parseContactListConditionsWithEmailRef(contactList *domain.ContactListCondition, argIndex int, emailRef string) (string, []interface{}, int, error) {
+// parseContactListConditionsWithContactRef generates SQL for contact_lists filtering with custom email reference
+func (qb *QueryBuilder) parseContactListConditionsWithContactRef(contactList *domain.ContactListCondition, argIndex int, contactRef string) (string, []interface{}, int, error) {
 	if contactList == nil {
 		return "", nil, argIndex, fmt.Errorf("contact_list condition cannot be nil")
 	}
@@ -1319,8 +1319,8 @@ func (qb *QueryBuilder) parseContactListConditionsWithEmailRef(contactList *doma
 	// Build the EXISTS clause with custom email reference
 	whereClause := strings.Join(conditions, " AND ")
 	existsClause := fmt.Sprintf(
-		"EXISTS (SELECT 1 FROM contact_lists cl JOIN lists l ON cl.list_id = l.id WHERE cl.email = %s AND %s)",
-		emailRef,
+		"EXISTS (SELECT 1 FROM contact_lists cl JOIN lists l ON cl.list_id = l.id WHERE cl.contact_id = %s AND %s)",
+		contactRef,
 		whereClause,
 	)
 
@@ -1334,8 +1334,8 @@ func (qb *QueryBuilder) parseContactListConditionsWithEmailRef(contactList *doma
 	return existsClause, args, argIndex, nil
 }
 
-// parseContactTimelineConditionsWithEmailRef generates SQL for contact_timeline filtering with custom email reference
-func (qb *QueryBuilder) parseContactTimelineConditionsWithEmailRef(timeline *domain.ContactTimelineCondition, argIndex int, emailRef string) (string, []interface{}, int, error) {
+// parseContactTimelineConditionsWithContactRef generates SQL for contact_timeline filtering with custom email reference
+func (qb *QueryBuilder) parseContactTimelineConditionsWithContactRef(timeline *domain.ContactTimelineCondition, argIndex int, contactRef string) (string, []interface{}, int, error) {
 	if timeline == nil {
 		return "", nil, argIndex, fmt.Errorf("contact_timeline condition cannot be nil")
 	}
@@ -1434,8 +1434,8 @@ func (qb *QueryBuilder) parseContactTimelineConditionsWithEmailRef(timeline *dom
 	args = append(args, timeline.CountValue)
 	// Use custom email reference instead of contacts.email
 	countCondition := fmt.Sprintf(
-		"(SELECT COUNT(*) FROM contact_timeline ct WHERE ct.email = %s AND %s) %s $%d",
-		emailRef,
+		"(SELECT COUNT(*) FROM contact_timeline ct WHERE ct.contact_id = %s AND %s) %s $%d",
+		contactRef,
 		whereClause,
 		countComparison,
 		argIndex,
@@ -1445,8 +1445,8 @@ func (qb *QueryBuilder) parseContactTimelineConditionsWithEmailRef(timeline *dom
 	return countCondition, args, argIndex, nil
 }
 
-// parseCustomEventsGoalConditionWithEmailRef generates SQL for custom_events goal filtering with custom email reference
-func (qb *QueryBuilder) parseCustomEventsGoalConditionWithEmailRef(goal *domain.CustomEventsGoalCondition, argIndex int, emailRef string) (string, []interface{}, int, error) {
+// parseCustomEventsGoalConditionWithContactRef generates SQL for custom_events goal filtering with custom email reference
+func (qb *QueryBuilder) parseCustomEventsGoalConditionWithContactRef(goal *domain.CustomEventsGoalCondition, argIndex int, contactRef string) (string, []interface{}, int, error) {
 	if goal == nil {
 		return "", nil, argIndex, fmt.Errorf("custom_events_goal condition cannot be nil")
 	}
@@ -1572,8 +1572,8 @@ func (qb *QueryBuilder) parseCustomEventsGoalConditionWithEmailRef(goal *domain.
 	// Build the EXISTS subquery with GROUP BY and HAVING, using custom email reference
 	whereClause := strings.Join(conditions, " AND ")
 	existsClause := fmt.Sprintf(
-		"EXISTS (SELECT 1 FROM custom_events ce WHERE ce.email = %s AND %s GROUP BY ce.email HAVING %s)",
-		emailRef,
+		"EXISTS (SELECT 1 FROM custom_events ce WHERE ce.contact_id = %s AND %s GROUP BY ce.contact_id HAVING %s)",
+		contactRef,
 		whereClause,
 		comparison,
 	)

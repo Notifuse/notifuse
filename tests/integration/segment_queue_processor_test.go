@@ -74,15 +74,15 @@ func TestSegmentQueueProcessorIntegration(t *testing.T) {
 		// carries one bound arg, so the evaluation also exercises the email-arg
 		// append + placeholder rebinding of processContact.
 		segID := createSegmentWithSQL(t, db, "segmatch"+tag[:4],
-			"SELECT email FROM contacts WHERE email LIKE $1",
+			"SELECT id FROM contacts WHERE email LIKE $1",
 			domain.JSONArray{"match-%"},
 			string(domain.SegmentStatusActive))
 
 		// Stale membership for the non-matching contact: the recompute must
 		// remove it (and only it).
 		_, err = db.ExecContext(ctx, `
-			INSERT INTO contact_segments (email, segment_id, version, matched_at, computed_at)
-			VALUES ($1, $2, 1, NOW(), NOW())`, other, segID)
+			INSERT INTO contact_segments (contact_id, segment_id, version, matched_at, computed_at)
+			SELECT id, $2, 1, NOW(), NOW() FROM contacts WHERE email = $1`, other, segID)
 		require.NoError(t, err)
 
 		enqueueAged(t, db, matching)
@@ -123,8 +123,8 @@ func TestSegmentQueueProcessorIntegration(t *testing.T) {
 		// what the filter reads and would make this test pass for the wrong reason.
 		_, err = db.ExecContext(ctx, `
 			INSERT INTO custom_events
-				(event_name, external_id, email, properties, occurred_at, source, goal_type, goal_value)
-			VALUES ('shopify.order', $1, $2, '{}', NOW(), 'test', 'purchase', 10)`,
+				(event_name, external_id, contact_id, properties, occurred_at, source, goal_type, goal_value)
+			SELECT 'shopify.order', $1, id, '{}', NOW(), 'test', 'purchase', 10 FROM contacts WHERE email = $2`,
 			"dup_"+tag, clicker)
 		require.NoError(t, err)
 
@@ -159,7 +159,7 @@ func TestSegmentQueueProcessorIntegration(t *testing.T) {
 
 		// A second segment so the splice also exercises a non-zero placeholder offset.
 		otherID := createSegmentWithSQL(t, db, "segall"+tag[:4],
-			"SELECT email FROM contacts WHERE email LIKE $1",
+			"SELECT id FROM contacts WHERE email LIKE $1",
 			domain.JSONArray{"clicker-%"}, string(domain.SegmentStatusActive))
 
 		enqueueAged(t, db, clicker)
@@ -191,7 +191,7 @@ func TestSegmentQueueProcessorIntegration(t *testing.T) {
 		// A segment whose stored SQL fails at execution: the per-contact
 		// evaluation errors and the contact must take the requeue path.
 		segID := createSegmentWithSQL(t, db, "segbroken"+tag[:4],
-			"SELECT email FROM contacts WHERE nonexistent_column = $1",
+			"SELECT id FROM contacts WHERE nonexistent_column = $1",
 			domain.JSONArray{"x"},
 			string(domain.SegmentStatusActive))
 
@@ -206,7 +206,7 @@ func TestSegmentQueueProcessorIntegration(t *testing.T) {
 		var fresh bool
 		require.NoError(t, db.QueryRowContext(ctx, `
 			SELECT queued_at > NOW() - INTERVAL '5 seconds'
-			FROM contact_segment_queue WHERE email = $1`, victim).Scan(&fresh))
+			FROM contact_segment_queue WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, victim).Scan(&fresh))
 		assert.True(t, fresh, "requeue must reset queued_at to now (debounced retry, not immediate)")
 
 		// Pass 2, immediately: the fresh requeue is inside the 15s debounce
@@ -219,7 +219,7 @@ func TestSegmentQueueProcessorIntegration(t *testing.T) {
 		// Repair the segment and age the row past the debounce: the retry must
 		// now complete the recompute — nothing was lost along the way.
 		_, err = db.ExecContext(ctx, `UPDATE segments SET generated_sql = $1, generated_args = $2 WHERE id = $3`,
-			"SELECT email FROM contacts WHERE email = $1", mustJSON(t, domain.JSONArray{victim}), segID)
+			"SELECT id FROM contacts WHERE email = $1", mustJSON(t, domain.JSONArray{victim}), segID)
 		require.NoError(t, err)
 		enqueueAged(t, db, victim)
 
@@ -238,6 +238,8 @@ func TestSegmentQueueProcessorIntegration(t *testing.T) {
 
 		tag := uuid.New().String()[:8]
 		email := fmt.Sprintf("noseg-%s@example.com", tag)
+		_, err = factory.CreateContact(ws.ID, testutil.WithContactEmail(email))
+		require.NoError(t, err)
 		enqueueAged(t, db, email)
 
 		count, err := processor.ProcessQueue(ctx, ws.ID)
@@ -256,10 +258,18 @@ func TestSegmentQueueProcessorIntegration(t *testing.T) {
 		// exactly batchSize (100), oldest first, leaving the 5 newest.
 		tag := uuid.New().String()[:8]
 		_, err = db.ExecContext(ctx, fmt.Sprintf(`
-			INSERT INTO contact_segment_queue (email, queued_at)
-			SELECT 'bulk-%s-' || lpad(i::text, 3, '0') || '@example.com',
-			       NOW() - INTERVAL '10 minutes' + (i * INTERVAL '1 second')
+			INSERT INTO contacts (email, created_at, updated_at)
+			SELECT 'bulk-%s-' || lpad(i::text, 3, '0') || '@example.com', NOW(), NOW()
 			FROM generate_series(0, 104) i`, tag))
+		require.NoError(t, err)
+		// Creating a contact enqueues it: the rows are replaced by aged ones, in email order.
+		_, err = db.ExecContext(ctx, `DELETE FROM contact_segment_queue`)
+		require.NoError(t, err)
+		_, err = db.ExecContext(ctx, fmt.Sprintf(`
+			INSERT INTO contact_segment_queue (contact_id, queued_at)
+			SELECT c.id, NOW() - INTERVAL '10 minutes' + (i * INTERVAL '1 second')
+			FROM generate_series(0, 104) i
+			JOIN contacts c ON c.email = 'bulk-%s-' || lpad(i::text, 3, '0') || '@example.com'`, tag))
 		require.NoError(t, err)
 
 		count, err := processor.ProcessQueue(ctx, ws.ID)
@@ -268,7 +278,8 @@ func TestSegmentQueueProcessorIntegration(t *testing.T) {
 		assert.Equal(t, 5, segQueueSize(t, db))
 
 		// The survivors must be the 5 NEWEST rows (ORDER BY queued_at ASC).
-		rows, err := db.QueryContext(ctx, `SELECT email FROM contact_segment_queue ORDER BY email`)
+		rows, err := db.QueryContext(ctx, `
+			SELECT c.email FROM contact_segment_queue q JOIN contacts c ON c.id = q.contact_id ORDER BY c.email`)
 		require.NoError(t, err)
 		defer rows.Close()
 		var remaining []string
@@ -299,12 +310,14 @@ func TestSegmentQueueProcessorIntegration(t *testing.T) {
 
 		tag := uuid.New().String()[:8]
 		email := fmt.Sprintf("debounce-%s@example.com", tag)
+		_, err = factory.CreateContact(ws.ID, testutil.WithContactEmail(email))
+		require.NoError(t, err)
 
 		// 10s old: inside the 15s debounce window -> must not be claimed.
 		_, err = db.ExecContext(ctx, `
-			INSERT INTO contact_segment_queue (email, queued_at)
-			VALUES ($1, NOW() - INTERVAL '10 seconds')
-			ON CONFLICT (email) DO UPDATE SET queued_at = EXCLUDED.queued_at`, email)
+			INSERT INTO contact_segment_queue (contact_id, queued_at)
+			SELECT id, NOW() - INTERVAL '10 seconds' FROM contacts WHERE email = $1
+			ON CONFLICT (contact_id) DO UPDATE SET queued_at = EXCLUDED.queued_at`, email)
 		require.NoError(t, err)
 
 		count, err := processor.ProcessQueue(ctx, ws.ID)
@@ -315,7 +328,7 @@ func TestSegmentQueueProcessorIntegration(t *testing.T) {
 		// Aged past the window -> claimed.
 		_, err = db.ExecContext(ctx, `
 			UPDATE contact_segment_queue SET queued_at = NOW() - INTERVAL '16 seconds'
-			WHERE email = $1`, email)
+			WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email)
 		require.NoError(t, err)
 
 		count, err = processor.ProcessQueue(ctx, ws.ID)
@@ -371,9 +384,9 @@ func createSegmentWithSQL(t *testing.T, db *sql.DB, id, generatedSQL string, arg
 func enqueueAged(t *testing.T, db *sql.DB, email string) {
 	t.Helper()
 	_, err := db.ExecContext(context.Background(), `
-		INSERT INTO contact_segment_queue (email, queued_at)
-		VALUES ($1, NOW() - INTERVAL '1 minute')
-		ON CONFLICT (email) DO UPDATE SET queued_at = EXCLUDED.queued_at`, email)
+		INSERT INTO contact_segment_queue (contact_id, queued_at)
+		SELECT id, NOW() - INTERVAL '1 minute' FROM contacts WHERE email = $1
+		ON CONFLICT (contact_id) DO UPDATE SET queued_at = EXCLUDED.queued_at`, email)
 	require.NoError(t, err)
 }
 
@@ -391,7 +404,7 @@ func memberCount(t *testing.T, db *sql.DB, email, segmentID string) int {
 	t.Helper()
 	var n int
 	require.NoError(t, db.QueryRowContext(context.Background(),
-		`SELECT count(*) FROM contact_segments WHERE email = $1 AND segment_id = $2`,
+		`SELECT count(*) FROM contact_segments WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND segment_id = $2`,
 		email, segmentID).Scan(&n))
 	return n
 }
@@ -401,7 +414,7 @@ func timelineKindCount(t *testing.T, db *sql.DB, email, kind, entityID string) i
 	t.Helper()
 	var n int
 	require.NoError(t, db.QueryRowContext(context.Background(),
-		`SELECT count(*) FROM contact_timeline WHERE email = $1 AND kind = $2 AND entity_id = $3`,
+		`SELECT count(*) FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = $2 AND entity_id = $3`,
 		email, kind, entityID).Scan(&n))
 	return n
 }

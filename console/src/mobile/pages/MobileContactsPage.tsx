@@ -66,7 +66,7 @@ export function MobileContactsPage() {
         key={search.contact}
         workspace={workspace}
         permissions={permissions}
-        email={search.contact}
+        contact={search.contact}
         onBack={() => void navigate({ search: (previous) => ({ ...previous, contact: undefined }) })}
       />
     )
@@ -142,7 +142,7 @@ function ContactList({ workspaceId, permissions }: { workspaceId: string; permis
     setSearchInput('')
     void navigate({ search: (previous) => ({ ...previous, ...ROW_FILTER_RESET }) })
   }
-  const openContact = (email: string) => void navigate({ search: (previous) => ({ ...previous, contact: email }) })
+  const openContact = (id: string) => void navigate({ search: (previous) => ({ ...previous, contact: id }) })
 
   const view = listId
     ? { label: t`List`, name: listsQuery.data?.lists?.find((list) => list.id === listId)?.name ?? listId }
@@ -195,8 +195,8 @@ function ContactList({ workspaceId, permissions }: { workspaceId: string; permis
         </span>
         <ul data-unreset className="m-0 flex list-none flex-col gap-2 p-0">
           {rows.map((row) => (
-            <li key={row.email}>
-              <ContactRow contact={row} onOpen={() => openContact(row.email)} />
+            <li key={row.id}>
+              <ContactRow contact={row} onOpen={() => openContact(row.id)} />
             </li>
           ))}
         </ul>

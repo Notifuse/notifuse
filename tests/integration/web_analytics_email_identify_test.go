@@ -233,8 +233,12 @@ func TestWebAnalyticsEmailIdentify(t *testing.T) {
 		workspace.Settings.SecretKey, time.Now().UTC())
 	require.True(t, ok,
 		"the token the email carries does not verify under the workspace secret")
-	assert.Equal(t, contactEmail, resolved,
+	assert.Equal(t, contactEmail, resolved.Email,
 		"the token must name the recipient this email was addressed to")
+	var contactID string
+	require.NoError(t, wsDB.QueryRow(`SELECT id::text FROM contacts WHERE email = $1`, contactEmail).Scan(&contactID))
+	assert.Equal(t, contactID, resolved.ContactID,
+		"and name it as a contact, so the visit stays the contact's if it changes address")
 
 	// The per-link gate. Same email, same minted token, different host.
 	assert.Equal(t, foreignDest, foreignLanding,
@@ -373,7 +377,7 @@ func TestWebAnalyticsEmailIdentify(t *testing.T) {
 		bridged := func() int {
 			var n int
 			require.NoError(t, wsDB.QueryRow(
-				`SELECT count(*) FROM custom_events WHERE email = $1 AND event_name = $2`,
+				`SELECT count(*) FROM custom_events WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND event_name = $2`,
 				contactEmail, "email_link_signup").Scan(&n))
 			return n
 		}
@@ -382,7 +386,7 @@ func TestWebAnalyticsEmailIdentify(t *testing.T) {
 
 		var source string
 		require.NoError(t, wsDB.QueryRow(
-			`SELECT source FROM custom_events WHERE email = $1 AND event_name = $2`,
+			`SELECT source FROM custom_events WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND event_name = $2`,
 			contactEmail, "email_link_signup").Scan(&source))
 		assert.Equal(t, "web_analytics", source, "the source distinguishes bridged goals from API ones")
 	})

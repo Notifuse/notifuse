@@ -99,7 +99,7 @@ func automationEndpoints() []automationEndpoint {
 			name: "nodeExecutions", method: http.MethodGet, path: "/api/automations.nodeExecutions",
 			query: "workspace_id=workspace-123&automation_id=auto-123&email=contact@example.com",
 			fails: func(svc *mocks.MockAutomationService, err error) {
-				svc.EXPECT().GetContactNodeExecutions(gomock.Any(), "workspace-123", "auto-123", "contact@example.com").
+				svc.EXPECT().GetContactNodeExecutions(gomock.Any(), "workspace-123", "auto-123", domain.ContactDesignation{Email: "contact@example.com"}).
 					Return(nil, nil, err)
 			},
 		},

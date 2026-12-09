@@ -50,6 +50,11 @@ type MessageSender interface {
 // was minted for, so one minted per batch instead of per recipient would
 // attribute every visit of the campaign to its first recipient.
 //
+// contactID is the recipient's contact id: the token then names the contact as
+// well as the address, and its visits stay with the contact whatever address it
+// holds later. Empty, for a send that names no contact, the token carries the
+// address alone.
+//
 // An empty allowlist is not "no opinion": the workspace-level reading of the
 // same list, WebAnalyticsSettings.MatchesAllowedDomain, answers true for every
 // hostname when it is empty, so a workspace that enabled web analytics without
@@ -58,7 +63,7 @@ type MessageSender interface {
 // MatchesAllowedHost treats empty as "no host at all" — but leaving the whole
 // gate to it would still mint a live per-recipient credential, and hold it out
 // of the email's links by that one downstream check alone.
-func mintIdentifyToken(email string, workspaceSecretKey string, webAnalytics *domain.WebAnalyticsSettings) (token string, allowedHosts []string, err error) {
+func mintIdentifyToken(email string, contactID string, workspaceSecretKey string, webAnalytics *domain.WebAnalyticsSettings) (token string, allowedHosts []string, err error) {
 	// The workspace has to have asked for this. Every other identity path starts
 	// in the customer's own code — identify() takes their secret to sign —
 	// whereas this token is minted by us, for every recipient of every tracked
@@ -69,7 +74,7 @@ func mintIdentifyToken(email string, workspaceSecretKey string, webAnalytics *do
 		return "", nil, nil
 	}
 
-	token, err = domain.BuildWebIdentifyToken(email, workspaceSecretKey, domain.WebIdentifyTokenTTL, time.Now().UTC())
+	token, err = domain.BuildWebIdentifyToken(email, contactID, workspaceSecretKey, domain.WebIdentifyTokenTTL, time.Now().UTC())
 	if err != nil {
 		return "", nil, err
 	}
@@ -249,6 +254,15 @@ func (s *messageSender) enforceRateLimit(ctx context.Context, integrationRateLim
 // SendToRecipient sends a message to a single recipient
 func (s *messageSender) SendToRecipient(ctx context.Context, workspaceID string, integrationID string, workspaceSecretKey string, endpoint string, decision domain.EmailTrackingDecision, webAnalytics *domain.WebAnalyticsSettings, broadcast *domain.Broadcast, messageID string, email string,
 	template *domain.Template, data map[string]interface{}, emailProvider *domain.EmailProvider, timeoutAt time.Time, contactLanguage string, workspaceDefaultLanguage string) error {
+	return s.sendToRecipient(ctx, workspaceID, integrationID, workspaceSecretKey, endpoint, decision, webAnalytics, broadcast, messageID, email, "",
+		template, data, emailProvider, timeoutAt, contactLanguage, workspaceDefaultLanguage)
+}
+
+// sendToRecipient sends one email. contactID is the recipient's contact id when
+// the caller knows it (a batch does), so the identity its links carry names the
+// contact; empty, the identity carries the address alone.
+func (s *messageSender) sendToRecipient(ctx context.Context, workspaceID string, integrationID string, workspaceSecretKey string, endpoint string, decision domain.EmailTrackingDecision, webAnalytics *domain.WebAnalyticsSettings, broadcast *domain.Broadcast, messageID string, email string, contactID string,
+	template *domain.Template, data map[string]interface{}, emailProvider *domain.EmailProvider, timeoutAt time.Time, contactLanguage string, workspaceDefaultLanguage string) error {
 
 	// Ensure UTM parameters object is present to avoid nil dereference
 	if broadcast.UTMParameters == nil {
@@ -299,7 +313,7 @@ func (s *messageSender) SendToRecipient(ctx context.Context, workspaceID string,
 	var identifyAllowedHosts []string
 	if decision.Identify {
 		var identifyErr error
-		identifyToken, identifyAllowedHosts, identifyErr = mintIdentifyToken(email, workspaceSecretKey, webAnalytics)
+		identifyToken, identifyAllowedHosts, identifyErr = mintIdentifyToken(email, contactID, workspaceSecretKey, webAnalytics)
 		if identifyErr != nil {
 			s.logger.WithFields(map[string]interface{}{
 				"broadcast_id": broadcast.ID,
@@ -719,7 +733,7 @@ func (s *messageSender) SendBatch(ctx context.Context, workspaceID string, integ
 		}
 
 		// Send to the recipient
-		err = s.SendToRecipient(ctx, workspaceID, integrationID, workspaceSecretKey, endpoint, decision, webAnalytics, broadcast, messageID, contact.Email, templates[templateID], recipientData, emailProvider, timeoutAt, contactLanguage, workspaceDefaultLanguage)
+		err = s.sendToRecipient(ctx, workspaceID, integrationID, workspaceSecretKey, endpoint, decision, webAnalytics, broadcast, messageID, contact.Email, contact.ID, templates[templateID], recipientData, emailProvider, timeoutAt, contactLanguage, workspaceDefaultLanguage)
 		if err != nil {
 			// SendToRecipient already logs errors
 			failed++
@@ -736,6 +750,7 @@ func (s *messageSender) SendBatch(ctx context.Context, workspaceID string, integ
 		message := &domain.MessageHistory{
 			ID:              messageID,
 			ContactEmail:    contact.Email,
+			ContactID:       contact.IDPointer(),
 			BroadcastID:     &broadcastID,
 			ListID:          &listID,
 			TemplateID:      templateID,

@@ -61,8 +61,8 @@ func TestAutomationReplyExitStats(t *testing.T) {
 	}
 	enroll := func(t *testing.T, automationID, email string, enteredAt time.Time) {
 		_, err := workspaceDB.ExecContext(ctx,
-			`INSERT INTO contact_automations (id, automation_id, contact_email, status, entered_at)
-			 VALUES ($1, $2, $3, 'active', $4)`,
+			`INSERT INTO contact_automations (id, automation_id, contact_id, status, entered_at)
+			 VALUES ($1, $2, test_contact_id($3), 'active', $4)`,
 			uuid.New().String(), automationID, email, enteredAt)
 		require.NoError(t, err)
 	}
@@ -82,7 +82,7 @@ func TestAutomationReplyExitStats(t *testing.T) {
 	journeyStatus := func(t *testing.T, automationID, email string) string {
 		var status string
 		require.NoError(t, workspaceDB.QueryRowContext(ctx,
-			`SELECT status FROM contact_automations WHERE automation_id = $1 AND contact_email = $2`,
+			`SELECT status FROM contact_automations WHERE automation_id = $1 AND contact_id = (SELECT id FROM contacts WHERE email = $2)`,
 			automationID, email).Scan(&status))
 		return status
 	}

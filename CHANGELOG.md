@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 ## [46.0] - WIP
 
+### Before you upgrade
+
+- Back up your databases, stop every Notifuse instance of the previous version, and start a single 46.0 instance; start the others once it has finished. The upgrade converts every workspace to contact IDs (see Features) while Notifuse is down: about 5 minutes per million contacts with 5 million messages on 4 vCPUs, two to three times more on a small server, and one to two hours for 10 million contacts and 100 million messages.
+- Until a workspace is converted, its rewritten tables exist twice. Before upgrading, check that each workspace database has at least this much free disk space, plus a fifth for index builds and WAL: `SELECT pg_size_pretty(sum(pg_total_relation_size(p.relid))) FROM unnest(ARRAY['contacts','contact_lists','contact_segments','contact_segment_queue','contact_engagement','contact_automations','automation_node_executions','automation_trigger_log','contact_timeline','custom_events','message_history','email_queue','inbound_webhook_events','web_sessions','web_pages','web_goals','data_retention_erasure_queue','contact_opt_out_hashes']) AS t(name) CROSS JOIN LATERAL pg_partition_tree(to_regclass(t.name)) AS p WHERE p.isleaf;`
+- The upgrade first checks every workspace and, if one is not ready, stops before changing anything and lists what to do in the log: let a broadcast that is sending, paused, in an A/B test or still has queued emails finish, or cancel it; give each contact its own `external_id` where several share one; correct or delete a segment whose conditions no longer compile. Do this with the previous version, then start the upgrade again.
+- If the upgrade stops after it has started converting workspaces, do not start the previous version again: the workspaces already converted would fail under it. Fix the cause the log gives and start 46.0 again, or restore the backup.
+
+- An `external_id` now belongs to one contact. `contacts.upsert` and `transactional.send` answer 409, and `contacts.import` refuses the row, when the `id`, `email` and `external_id` given belong to different contacts. Sent with the `id` or `external_id` of a contact, another `email` now changes that contact's email instead of creating a second contact.
+
+### Features
+
+- Every contact has an ID, and its email can be changed: in the contact's edit drawer, or through `contacts.upsert` with the contact's `id` or `external_id`. Its lists, messages, timeline, events, segments and automation journeys follow it. The API accepts `contact_id` where a call designated a contact by its email, which still works, and returns it with contacts, messages, subscriptions, events and webhook payloads; a `contact.updated` webhook sent for a change of email names the address left as `previous_email`; `contacts.getByID` reads a contact by its ID, and templates get `contact.id`. A contact keeps its unsubscribes, bounces and complaints when its email changes, and they are also remembered for the address it leaves, so a contact created there later is not written to. An email queued for a contact that has since changed address or been deleted is not sent.
+
 ### Improvements
 
 - Webhook subscriptions can now receive template events: `template.created`, `template.updated` when a new version is saved, and `template.deleted`, once per template. The payload carries the whole template, and the web templates behind blog posts send these events too.

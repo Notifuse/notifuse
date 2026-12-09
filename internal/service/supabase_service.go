@@ -346,8 +346,10 @@ func (s *SupabaseService) ProcessUserCreatedHook(ctx context.Context, workspaceI
 	// Use system context to bypass authentication
 	systemCtx := context.WithValue(ctx, domain.SystemCallKey, true)
 
-	// Upsert contact
-	operation := s.contactService.UpsertContact(systemCtx, workspaceID, contact)
+	// Upsert contact. The Supabase user id is its external_id: if a contact imported
+	// earlier already carries it under another address, the sign-up must not move that
+	// contact to this address, so the upsert may not change an email.
+	operation := s.contactService.UpsertContact(systemCtx, workspaceID, contact, domain.ContactUpsertNoRename())
 	if operation.Action == domain.UpsertContactOperationError {
 		s.logger.WithField("error", operation.Error).Error("Failed to upsert contact from Supabase user")
 		return nil // Don't fail user creation

@@ -59,7 +59,7 @@ func TestAutomationTools_Definitions(t *testing.T) {
 	automations := []Pair{{Resource: "automations", Verb: "read"}}
 	assertReadTool(t, catalogueTool(t, "list_automations"), "list_automations", automations, []string{"workspace_id"})
 	assertReadTool(t, catalogueTool(t, "get_automation"), "get_automation", automations, []string{"workspace_id", "automation_id"})
-	assertReadTool(t, catalogueTool(t, "get_automation_journey"), "get_automation_journey", automations, []string{"workspace_id", "automation_id", "email"})
+	assertReadTool(t, catalogueTool(t, "get_automation_journey"), "get_automation_journey", automations, []string{"workspace_id", "automation_id"})
 	assertReadTool(t, catalogueTool(t, "get_automation_stats"), "get_automation_stats", automations, []string{"workspace_id", "automation_id"})
 }
 
@@ -273,7 +273,7 @@ func TestGetAutomationJourney_Projection(t *testing.T) {
 	f.reachable(automationsReadPermission())
 	journey, steps := journeyFixture()
 	// Matched verbatim, so the email is normalized first.
-	f.automations.EXPECT().GetContactNodeExecutions(gomock.Any(), testWorkspaceID, "a1", "jane@example.com").Return(journey, steps, nil)
+	f.automations.EXPECT().GetContactNodeExecutions(gomock.Any(), testWorkspaceID, "a1", domain.ContactDesignation{Email: "jane@example.com"}).Return(journey, steps, nil)
 
 	result := f.callTool("get_automation_journey", map[string]any{"workspace_id": testWorkspaceID, "automation_id": "a1", "email": " Jane@Example.com "})
 	require.False(t, result.IsError, string(result.StructuredContent))
@@ -308,7 +308,7 @@ func TestGetAutomationJourney_CapsWebhookText(t *testing.T) {
 	steps[0].NodeType = domain.NodeTypeWebhook
 	steps[0].Error = strPtr("upstream said \x1b[31m" + strings.Repeat("x", 2100))
 	steps[0].Output = map[string]any{"raw": strings.Repeat("r", 5000)}
-	f.automations.EXPECT().GetContactNodeExecutions(gomock.Any(), testWorkspaceID, "a1", "jane@example.com").Return(journey, steps, nil)
+	f.automations.EXPECT().GetContactNodeExecutions(gomock.Any(), testWorkspaceID, "a1", domain.ContactDesignation{Email: "jane@example.com"}).Return(journey, steps, nil)
 
 	var out struct {
 		Journey struct {
@@ -345,7 +345,7 @@ func TestGetAutomationJourney_KeepsTheLatestSteps(t *testing.T) {
 	for i := range maxJourneySteps + 5 {
 		steps = append(steps, &domain.NodeExecution{NodeID: fmt.Sprintf("n%d", i), NodeType: domain.NodeTypeDelay, Action: domain.NodeActionCompleted})
 	}
-	f.automations.EXPECT().GetContactNodeExecutions(gomock.Any(), testWorkspaceID, "a1", "jane@example.com").Return(journey, steps, nil)
+	f.automations.EXPECT().GetContactNodeExecutions(gomock.Any(), testWorkspaceID, "a1", domain.ContactDesignation{Email: "jane@example.com"}).Return(journey, steps, nil)
 
 	var out struct {
 		Steps []struct {
@@ -363,9 +363,9 @@ func TestGetAutomationJourney_KeepsTheLatestSteps(t *testing.T) {
 func TestGetAutomationJourney_NotFound(t *testing.T) {
 	f := newFixture(t)
 	f.reachable(automationsReadPermission())
-	f.automations.EXPECT().GetContactNodeExecutions(gomock.Any(), testWorkspaceID, "a1", "ghost@example.com").
+	f.automations.EXPECT().GetContactNodeExecutions(gomock.Any(), testWorkspaceID, "a1", domain.ContactDesignation{Email: "ghost@example.com"}).
 		Return(nil, nil, fmt.Errorf("failed to get contact automation: %w", &domain.ErrNotFound{Entity: "contact_automation", ID: "ghost@example.com"}))
-	f.automations.EXPECT().GetContactNodeExecutions(gomock.Any(), testWorkspaceID, "gone", "jane@example.com").
+	f.automations.EXPECT().GetContactNodeExecutions(gomock.Any(), testWorkspaceID, "gone", domain.ContactDesignation{Email: "jane@example.com"}).
 		Return(nil, nil, fmt.Errorf("failed to get automation: %w", &domain.ErrNotFound{Entity: "automation", ID: "gone"}))
 
 	assert.Equal(t, ToolError{Code: CodeNotFound, Message: "this contact never entered this automation"},
@@ -521,7 +521,7 @@ func TestAutomationTools_CapTheNameAndTriggerText(t *testing.T) {
 		journey, steps := journeyFixture()
 		journey.ContactEmail = "jane@example.com\x1b"
 		journey.ExitReason = strPtr(long)
-		f.automations.EXPECT().GetContactNodeExecutions(gomock.Any(), testWorkspaceID, "a1", "jane@example.com").Return(journey, steps, nil)
+		f.automations.EXPECT().GetContactNodeExecutions(gomock.Any(), testWorkspaceID, "a1", domain.ContactDesignation{Email: "jane@example.com"}).Return(journey, steps, nil)
 		var out struct {
 			Journey struct {
 				ContactEmail    string   `json:"contact_email"`

@@ -13,38 +13,26 @@ import (
 	"github.com/lib/pq"
 )
 
-// regenerateAutomationTriggers rebuilds the installed trigger of every live automation with
-// the current generator, from the configuration stored against it. v38 runs it to repair
-// triggers that no longer implemented their automation (see
-// V38Migration.healAutomationTriggerConditions); v44 runs it, bodies only, so every trigger
-// passes the event that fired it to automation_enroll_contact.
+// installedAutomationTrigger is a live automation and the trigger installed for it on
+// contact_timeline, as pg_get_triggerdef prints it.
+type installedAutomationTrigger struct {
+	id            string
+	rootNodeID    string
+	triggerConfig []byte
+	installedDef  string
+}
+
+// loadInstalledAutomationTriggers reads every live automation that has a trigger installed, with
+// that trigger's definition. Not only the ones carrying conditions: before 38.0 an update never
+// regenerated the trigger, so any edit to event_kind, list_id, segment_id or updated_fields left
+// the automation firing on its previous configuration, and nothing else notices, because a change
+// is detected by comparing the incoming row against the stored one, which already agrees with
+// itself.
 //
-// With bodiesOnly, only each trigger's function is replaced (CREATE OR REPLACE FUNCTION), its
-// trigger and WHEN clause staying as installed: no lock is taken on contact_timeline, so it
-// can run inside a migration that already holds other tables, and a trigger can never be
-// broadened, which the full regeneration has to guard against.
-//
-// Repair-only: an automation with no installed trigger is skipped rather than armed, and a
-// trigger is never traded for a broader one. Each automation gets its own savepoint, so a
-// failure rolls back just that automation and leaves its existing trigger in place, except a
-// failure that says nothing about the automation (a lock timeout, a deadlock), which fails the
-// whole run so that the migration is not recorded and runs again (isTransientRegenError). prefix
-// starts the error messages ("v38"), and savepoint names the savepoint. generator builds the
-// trigger bodies: each migration passes the one matching the enrolment functions it installed.
-//
-// It returns how many triggers it replaced and the automations it left as they were, with why, so
-// that a caller run by a person (cmd/regen-json-filters) can say so; the migrations only need the
-// error.
-func regenerateAutomationTriggers(ctx context.Context, db DBExecutor, generator *service.AutomationTriggerGenerator, prefix, savepoint string, bodiesOnly bool) (AutomationTriggerResult, error) {
-	skipped := map[string]string{}
-	replaced := 0
-	result := func() AutomationTriggerResult { return AutomationTriggerResult{Replaced: replaced, Skipped: skipped} }
-	// Every live automation with an installed trigger, not only the ones carrying
-	// conditions. Updates never regenerated the trigger before this release, so any edit to
-	// event_kind, list_id, segment_id or updated_fields left the automation firing on its
-	// previous configuration — and nothing else will ever notice, because from here on a
-	// change is detected by comparing the incoming row against the stored one, which
-	// already agrees with itself. Pause and re-activate was the only escape.
+// An automation with no installed trigger is left out: rows created directly with status 'live',
+// which the API used to accept without running any DDL, have never fired, and arming them inside
+// a migration would not be a repair.
+func loadInstalledAutomationTriggers(ctx context.Context, db DBExecutor, prefix string) ([]installedAutomationTrigger, error) {
 	rows, err := db.QueryContext(ctx, `
 		SELECT a.id, a.root_node_id, a.trigger_config,
 		       (SELECT pg_get_triggerdef(t.oid) FROM pg_trigger t
@@ -60,25 +48,19 @@ func regenerateAutomationTriggers(ctx context.Context, db DBExecutor, generator 
 		        AND NOT t.tgisinternal
 		        AND t.tgname = lower('automation_trigger_' || replace(a.id, '-', ''))
 		  )
+		ORDER BY a.id
 	`)
 	if err != nil {
-		return result(), fmt.Errorf("%s: failed to query automations with trigger conditions: %w", prefix, err)
+		return nil, fmt.Errorf("%s: failed to query automations with trigger conditions: %w", prefix, err)
 	}
 
-	type conditionalAutomation struct {
-		id            string
-		rootNodeID    string
-		triggerConfig []byte
-		installedDef  string
-	}
-
-	var automations []conditionalAutomation
+	var automations []installedAutomationTrigger
 	for rows.Next() {
-		var a conditionalAutomation
+		var a installedAutomationTrigger
 		var rootNodeID, installedDef sql.NullString
 		if scanErr := rows.Scan(&a.id, &rootNodeID, &a.triggerConfig, &installedDef); scanErr != nil {
 			_ = rows.Close()
-			return result(), fmt.Errorf("%s: failed to scan automation: %w", prefix, scanErr)
+			return nil, fmt.Errorf("%s: failed to scan automation: %w", prefix, scanErr)
 		}
 		a.rootNodeID = rootNodeID.String
 		a.installedDef = installedDef.String
@@ -86,15 +68,47 @@ func regenerateAutomationTriggers(ctx context.Context, db DBExecutor, generator 
 	}
 	if iterErr := rows.Err(); iterErr != nil {
 		_ = rows.Close()
-		return result(), fmt.Errorf("%s: error iterating automations: %w", prefix, iterErr)
+		return nil, fmt.Errorf("%s: error iterating automations: %w", prefix, iterErr)
 	}
 	if closeErr := rows.Close(); closeErr != nil {
-		return result(), fmt.Errorf("%s: failed to close automations rows: %w", prefix, closeErr)
+		return nil, fmt.Errorf("%s: failed to close automations rows: %w", prefix, closeErr)
 	}
+	return automations, nil
+}
 
-	if len(automations) == 0 {
-		return result(), nil
+// regenerateAutomationTriggers rebuilds the installed trigger of every live automation with the
+// current generator, from the configuration stored against it
+// (loadInstalledAutomationTriggers, then installAutomationTriggers).
+func regenerateAutomationTriggers(ctx context.Context, db DBExecutor, generator *service.AutomationTriggerGenerator, prefix, savepoint string, bodiesOnly bool) (AutomationTriggerResult, error) {
+	automations, err := loadInstalledAutomationTriggers(ctx, db, prefix)
+	if err != nil {
+		return AutomationTriggerResult{Skipped: map[string]string{}}, err
 	}
+	return installAutomationTriggers(ctx, db, generator, automations, prefix, savepoint, bodiesOnly)
+}
+
+// installAutomationTriggers builds, with the given generator, the trigger of each automation it
+// is given, from the configuration stored against it. The contact identity part of v46 runs it
+// on the triggers it recorded before dropping them, so that every trigger reads the contact's id;
+// cmd/regen-json-filters runs it, bodies only, on a database already at the current version.
+//
+// With bodiesOnly, only each trigger's function is replaced (CREATE OR REPLACE FUNCTION), its
+// trigger and WHEN clause staying as installed: no lock is taken on contact_timeline, and a
+// trigger can never be broadened, which the full regeneration has to guard against.
+//
+// A trigger is never traded for a broader one: installedDef is what the automation had. Each
+// automation gets its own savepoint, so a failure rolls back just that automation and leaves what
+// was there before it (its existing trigger, or none when the caller dropped it), except a
+// failure that says nothing about the automation (a lock timeout, a deadlock), which fails the
+// whole run so that the migration is not recorded and runs again (isTransientRegenError). prefix
+// starts the error messages ("v46"), and savepoint names the savepoint.
+//
+// It returns the automations whose trigger it installed and the ones it left as they were, with
+// why.
+func installAutomationTriggers(ctx context.Context, db DBExecutor, generator *service.AutomationTriggerGenerator, automations []installedAutomationTrigger, prefix, savepoint string, bodiesOnly bool) (AutomationTriggerResult, error) {
+	skipped := map[string]string{}
+	replaced := 0
+	result := func() AutomationTriggerResult { return AutomationTriggerResult{Replaced: replaced, Skipped: skipped} }
 
 	for _, a := range automations {
 		var trigger domain.TimelineTriggerConfig
@@ -238,8 +252,8 @@ type AutomationTriggerResult struct {
 }
 
 // RegenerateAutomationTriggerBodies replaces the function body of every live automation's trigger
-// with what the current generator builds, as v44 does, and returns the automations left as they
-// were, with why. For cmd/regen-json-filters, on a database already at 44: run inside a
+// with what the current generator builds, as v46 does, and returns the automations left as they
+// were, with why. For cmd/regen-json-filters, on a database already at 46: run inside a
 // transaction, since it uses savepoints.
 func RegenerateAutomationTriggerBodies(ctx context.Context, db DBExecutor) (AutomationTriggerResult, error) {
 	generator := service.NewAutomationTriggerGenerator(service.NewQueryBuilder())

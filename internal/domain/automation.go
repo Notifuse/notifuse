@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -559,10 +558,13 @@ type AutomationRef struct {
 	Name string `json:"name"`
 }
 
-// ContactAutomation tracks a contact's journey through an automation
+// ContactAutomation tracks a contact's journey through an automation. The journey belongs to
+// the contact ContactID designates; ContactEmail is the email that contact holds when the
+// journey is read, empty once the contact is gone.
 type ContactAutomation struct {
 	ID            string                  `json:"id"`
 	AutomationID  string                  `json:"automation_id"`
+	ContactID     string                  `json:"contact_id"`
 	ContactEmail  string                  `json:"contact_email"`
 	CurrentNodeID *string                 `json:"current_node_id,omitempty"`
 	Status        ContactAutomationStatus `json:"status"`
@@ -576,8 +578,14 @@ type ContactAutomation struct {
 	MaxRetries    int                     `json:"max_retries"`
 }
 
-// simple email regex for validation
-var emailRegexAutomation = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
+// ContactRef designates the journey's contact for a repository: by its id, or by its email
+// when the journey carries no id.
+func (ca *ContactAutomation) ContactRef() string {
+	if ca.ContactID != "" {
+		return ca.ContactID
+	}
+	return ca.ContactEmail
+}
 
 // Validate validates the contact automation
 func (ca *ContactAutomation) Validate() error {
@@ -589,11 +597,11 @@ func (ca *ContactAutomation) Validate() error {
 		return fmt.Errorf("automation_id is required")
 	}
 
-	if ca.ContactEmail == "" {
-		return fmt.Errorf("contact_email is required")
+	if ca.ContactID == "" {
+		return fmt.Errorf("contact_id is required")
 	}
-	if !emailRegexAutomation.MatchString(ca.ContactEmail) {
-		return fmt.Errorf("invalid email format")
+	if !IsContactID(ca.ContactID) {
+		return fmt.Errorf("invalid contact_id format")
 	}
 
 	if !ca.Status.IsValid() {
@@ -910,7 +918,7 @@ type AutomationFilter struct {
 // ContactAutomationFilter defines filtering options for listing contact automations
 type ContactAutomationFilter struct {
 	AutomationID string
-	ContactEmail string
+	Contact      string // The contact, by its id or by the email it holds
 	Status       []ContactAutomationStatus
 	ScheduledBy  *time.Time // Get contacts scheduled before this time
 	Limit        int
@@ -958,7 +966,9 @@ type AutomationRepository interface {
 	// Contact automation operations
 	GetContactAutomation(ctx context.Context, workspaceID, id string) (*ContactAutomation, error)
 	GetContactAutomationTx(ctx context.Context, tx *sql.Tx, workspaceID, id string) (*ContactAutomation, error)
-	GetContactAutomationByEmail(ctx context.Context, workspaceID, automationID, email string) (*ContactAutomation, error)
+	// GetContactAutomationByContact retrieves the latest journey of a contact, designated by
+	// its id or by the email it holds, through an automation.
+	GetContactAutomationByContact(ctx context.Context, workspaceID, automationID, contact string) (*ContactAutomation, error)
 	ListContactAutomations(ctx context.Context, workspaceID string, filter ContactAutomationFilter) ([]*ContactAutomation, int, error)
 	UpdateContactAutomation(ctx context.Context, workspaceID string, ca *ContactAutomation) error
 	UpdateContactAutomationTx(ctx context.Context, tx *sql.Tx, workspaceID string, ca *ContactAutomation) error
@@ -984,8 +994,8 @@ type AutomationRepository interface {
 	// match); otherwise all of the contact's exit_on_reply journeys are exited.
 	// Only journeys entered before `before` (the reply's received time) are exited — a
 	// reply cannot pertain to a journey instance that started after it. Returns the
-	// number of journeys exited.
-	ExitContactJourneysOnReply(ctx context.Context, workspaceID, contactEmail string, automationID *string, reason string, before time.Time) (int, error)
+	// number of journeys exited. The contact is designated by its id or by the email it holds.
+	ExitContactJourneysOnReply(ctx context.Context, workspaceID, contact string, automationID *string, reason string, before time.Time) (int, error)
 
 	// Global scheduling (across all workspaces with round-robin). It returns the journeys it
 	// claimed with the errors of the workspaces it skipped.
@@ -1028,8 +1038,10 @@ type AutomationService interface {
 	Activate(ctx context.Context, workspaceID, automationID string) error
 	Pause(ctx context.Context, workspaceID, automationID string) error
 
-	// Node executions/debugging
-	GetContactNodeExecutions(ctx context.Context, workspaceID, automationID, email string) (*ContactAutomation, []*NodeExecution, error)
+	// Node executions/debugging. The contact is designated by its id, by the email it holds
+	// or by both: an id nobody has is ErrContactNotFound, and an id given with an email its
+	// contact does not hold is an *ErrContactIdentityConflict.
+	GetContactNodeExecutions(ctx context.Context, workspaceID, automationID string, contact ContactDesignation) (*ContactAutomation, []*NodeExecution, error)
 
 	// Results
 	// CountJourneys counts the journeys of each automation by status, with zeros for an
@@ -1232,7 +1244,13 @@ func (r *PauseAutomationRequest) Validate() error {
 type GetContactNodeExecutionsRequest struct {
 	WorkspaceID  string `json:"workspace_id"`
 	AutomationID string `json:"automation_id"`
-	Email        string `json:"email"`
+	ContactID    string `json:"contact_id"` // The contact, by its id
+	Email        string `json:"email"`      // or by the email it holds
+}
+
+// Contact is the contact whose journey the request asks for.
+func (r *GetContactNodeExecutionsRequest) Contact() ContactDesignation {
+	return ContactDesignation{ContactID: r.ContactID, Email: r.Email}
 }
 
 // FromURLParams parses the request from URL parameters
@@ -1242,6 +1260,9 @@ func (r *GetContactNodeExecutionsRequest) FromURLParams(params map[string][]stri
 	}
 	if v, ok := params["automation_id"]; ok && len(v) > 0 {
 		r.AutomationID = v[0]
+	}
+	if v, ok := params["contact_id"]; ok && len(v) > 0 {
+		r.ContactID = v[0]
 	}
 	if v, ok := params["email"]; ok && len(v) > 0 {
 		r.Email = v[0]
@@ -1257,8 +1278,5 @@ func (r *GetContactNodeExecutionsRequest) Validate() error {
 	if r.AutomationID == "" {
 		return fmt.Errorf("automation_id is required")
 	}
-	if r.Email == "" {
-		return fmt.Errorf("email is required")
-	}
-	return nil
+	return validateContactIDOrEmail(&r.ContactID, r.Email)
 }

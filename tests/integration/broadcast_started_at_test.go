@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -144,15 +145,9 @@ func TestV44BroadcastStartedAtBackfill(t *testing.T) {
 
 	suite := testutil.NewIntegrationTestSuite(t, appFactory)
 	defer func() { suite.Cleanup() }()
-	factory := suite.DataFactory
 	ctx := context.Background()
 
-	workspace, err := factory.CreateWorkspace()
-	require.NoError(t, err)
-	db, err := factory.GetWorkspaceDB(workspace.ID)
-	require.NoError(t, err)
-	template, err := factory.CreateTemplate(workspace.ID)
-	require.NoError(t, err)
+	workspace, db := newV45Workspace(t, suite)
 
 	// PostgreSQL keeps microseconds.
 	firstMessage := time.Now().UTC().Add(-10 * 24 * time.Hour).Truncate(time.Microsecond)
@@ -160,17 +155,20 @@ func TestV44BroadcastStartedAtBackfill(t *testing.T) {
 
 	broadcast := func(status domain.BroadcastStatus, startedAt *time.Time) string {
 		t.Helper()
-		b, err := factory.CreateBroadcast(workspace.ID, testutil.WithBroadcastStatus(status),
-			func(b *domain.Broadcast) { b.StartedAt = startedAt })
-		require.NoError(t, err)
-		return b.ID
+		id := uuid.New().String()[:32]
+		var at interface{}
+		if startedAt != nil {
+			at = *startedAt
+		}
+		insertV45Broadcast(t, db, id, string(status), at)
+		return id
 	}
 	message := func(broadcastID string, at time.Time) {
 		t.Helper()
-		_, err := factory.CreateMessageHistory(workspace.ID,
-			testutil.WithMessageTemplate(template.ID),
-			testutil.WithMessageBroadcast(broadcastID),
-			func(m *domain.MessageHistory) { m.CreatedAt, m.SentAt, m.UpdatedAt = at, at, at })
+		_, err := db.Exec(`
+			INSERT INTO message_history (id, contact_email, template_id, template_version, channel, message_data, broadcast_id, sent_at, created_at, updated_at)
+			VALUES ($1, 'ada@example.test', 'tpl-v45', 1, 'email', '{}'::jsonb, $2, $3, $3, $3)`,
+			uuid.New().String(), broadcastID, at)
 		require.NoError(t, err)
 	}
 
@@ -242,10 +240,7 @@ func TestBroadcastStartedAtSurvivesAnOlderCopy(t *testing.T) {
 	ctx := context.Background()
 	repo := suite.ServerManager.GetApp().GetBroadcastRepository()
 
-	workspace, err := factory.CreateWorkspace()
-	require.NoError(t, err)
-	db, err := factory.GetWorkspaceDB(workspace.ID)
-	require.NoError(t, err)
+	workspace, db := newV45Workspace(t, suite)
 	stamped := time.Now().UTC().Truncate(time.Microsecond)
 
 	for name, write := range map[string]func(b *domain.Broadcast) error{

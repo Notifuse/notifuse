@@ -45,11 +45,35 @@ func TestContact_Validate(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name: "missing email",
+			name: "no identifier at all",
+			contact: Contact{
+				Timezone: &NullableString{String: "Europe/Paris", IsNull: false},
+			},
+			wantErr: true,
+		},
+		{
+			name: "an empty or null external_id is no identifier",
+			contact: Contact{
+				ExternalID: &NullableString{String: "", IsNull: false},
+			},
+			wantErr: true,
+		},
+		{
+			name: "an external_id designates a contact without its email",
 			contact: Contact{
 				ExternalID: &NullableString{String: "ext123", IsNull: false},
 				Timezone:   &NullableString{String: "Europe/Paris", IsNull: false},
 			},
+			wantErr: false,
+		},
+		{
+			name:    "an id designates a contact without its email",
+			contact: Contact{ID: "0190a1b2-0000-7000-8000-000000000001"},
+			wantErr: false,
+		},
+		{
+			name:    "an id that is not a UUID",
+			contact: Contact{ID: "42", Email: "test@example.com"},
 			wantErr: true,
 		},
 		{
@@ -256,7 +280,8 @@ func TestScanContact(t *testing.T) {
 	// Create mock scanner
 	scanner := &contactMockScanner{
 		data: []interface{}{
-			"test@example.com", // Email
+			"0190a1b2-0000-7000-8000-000000000001",              // ID
+			"test@example.com",                                  // Email
 			sql.NullString{String: "ext123", Valid: true},       // ExternalID
 			sql.NullString{String: "Europe/Paris", Valid: true}, // Timezone
 			sql.NullString{String: "en-US", Valid: true},        // Language
@@ -300,6 +325,7 @@ func TestScanContact(t *testing.T) {
 	// Test successful scan
 	contact, err := ScanContact(scanner)
 	assert.NoError(t, err)
+	assert.Equal(t, "0190a1b2-0000-7000-8000-000000000001", contact.ID)
 	assert.Equal(t, "test@example.com", contact.Email)
 	assert.Equal(t, "ext123", contact.ExternalID.String)
 	assert.Equal(t, "Europe/Paris", contact.Timezone.String)
@@ -364,6 +390,7 @@ func TestScanContact(t *testing.T) {
 	t.Run("should handle null values", func(t *testing.T) {
 		scanner := &contactMockScanner{
 			data: []interface{}{
+				"0190a1b2-0000-7000-8000-000000000001",        // ID
 				"test@example.com",                            // Email
 				sql.NullString{String: "", Valid: false},      // ExternalID
 				sql.NullString{String: "", Valid: false},      // Timezone
@@ -444,6 +471,7 @@ func TestScanContact(t *testing.T) {
 	t.Run("should handle invalid JSON data", func(t *testing.T) {
 		scanner := &contactMockScanner{
 			data: []interface{}{
+				"0190a1b2-0000-7000-8000-000000000001",        // ID
 				"test@example.com",                            // Email
 				sql.NullString{String: "", Valid: false},      // ExternalID
 				sql.NullString{String: "", Valid: false},      // Timezone
@@ -995,8 +1023,20 @@ func TestFromJSON(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name:    "missing required email",
-			input:   `{"external_id": "ext123"}`,
+			name:    "no identifier at all",
+			input:   `{"first_name": "John"}`,
+			want:    nil,
+			wantErr: true,
+		},
+		{
+			name:    "an empty external_id is no identifier",
+			input:   `{"external_id": ""}`,
+			want:    nil,
+			wantErr: true,
+		},
+		{
+			name:    "an id that is not a UUID",
+			input:   `{"id": "42", "email": "test@example.com"}`,
 			want:    nil,
 			wantErr: true,
 		},
@@ -1119,6 +1159,31 @@ func TestFromJSON(t *testing.T) {
 			},
 			wantErr: false,
 		},
+		{
+			name:  "an external_id alone designates a contact",
+			input: `{"external_id": "ext123", "first_name": "John"}`,
+			want: &Contact{
+				ExternalID: &NullableString{String: "ext123", IsNull: false},
+			},
+			wantErr: false,
+		},
+		{
+			name:  "an id alone designates a contact, and is read in lowercase",
+			input: `{"id": " 0190A1B2-0000-7000-8000-000000000001 "}`,
+			want: &Contact{
+				ID: "0190a1b2-0000-7000-8000-000000000001",
+			},
+			wantErr: false,
+		},
+		{
+			name:  "an id with a new email",
+			input: `{"id": "0190a1b2-0000-7000-8000-000000000001", "email": "New@Example.com"}`,
+			want: &Contact{
+				ID:    "0190a1b2-0000-7000-8000-000000000001",
+				Email: "new@example.com",
+			},
+			wantErr: false,
+		},
 	}
 
 	for _, tt := range tests {
@@ -1132,6 +1197,7 @@ func TestFromJSON(t *testing.T) {
 
 			// Compare specific fields that we want to verify
 			if tt.want != nil {
+				assert.Equal(t, tt.want.ID, got.ID)
 				assert.Equal(t, tt.want.Email, got.Email)
 
 				if tt.want.ExternalID != nil {
@@ -1308,53 +1374,38 @@ func TestGetContactsRequest_Validate(t *testing.T) {
 }
 
 func TestDeleteContactRequest_Validate(t *testing.T) {
+	const contactID = "0190a1b2-0000-7000-8000-00000000000a"
 	tests := []struct {
 		name    string
 		request *DeleteContactRequest
-		wantErr bool
+		wantErr string
 	}{
-		{
-			name: "valid request",
-			request: &DeleteContactRequest{
-				WorkspaceID: "workspace123",
-				Email:       "test@example.com",
-			},
-			wantErr: false,
-		},
-		{
-			name: "missing workspace ID",
-			request: &DeleteContactRequest{
-				Email: "test@example.com",
-			},
-			wantErr: true,
-		},
-		{
-			name: "missing email",
-			request: &DeleteContactRequest{
-				WorkspaceID: "workspace123",
-			},
-			wantErr: true,
-		},
-		{
-			name: "invalid email format",
-			request: &DeleteContactRequest{
-				WorkspaceID: "workspace123",
-				Email:       "invalid-email",
-			},
-			wantErr: true,
-		},
+		{name: "by email", request: &DeleteContactRequest{WorkspaceID: "workspace123", Email: "test@example.com"}},
+		{name: "by contact id", request: &DeleteContactRequest{WorkspaceID: "workspace123", ContactID: contactID}},
+		{name: "by contact id and email", request: &DeleteContactRequest{WorkspaceID: "workspace123", ContactID: contactID, Email: "test@example.com"}},
+		{name: "missing workspace ID", request: &DeleteContactRequest{Email: "test@example.com"}, wantErr: "workspace_id is required"},
+		{name: "neither contact id nor email", request: &DeleteContactRequest{WorkspaceID: "workspace123"}, wantErr: "contact_id or email is required"},
+		{name: "invalid email format", request: &DeleteContactRequest{WorkspaceID: "workspace123", Email: "invalid-email"}, wantErr: "invalid email format"},
+		{name: "invalid email beside a contact id", request: &DeleteContactRequest{WorkspaceID: "workspace123", ContactID: contactID, Email: "invalid-email"}, wantErr: "invalid email format"},
+		{name: "invalid contact id", request: &DeleteContactRequest{WorkspaceID: "workspace123", ContactID: "not-an-id"}, wantErr: "invalid contact_id format"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			err := tt.request.Validate()
-			if tt.wantErr {
-				assert.Error(t, err)
+			if tt.wantErr != "" {
+				assert.EqualError(t, err, tt.wantErr)
 			} else {
 				assert.NoError(t, err)
 			}
 		})
 	}
+
+	t.Run("the contact id is written in its canonical form, and the designation carries both", func(t *testing.T) {
+		request := &DeleteContactRequest{WorkspaceID: "workspace123", ContactID: " 0190A1B2-0000-7000-8000-00000000000A ", Email: "test@example.com"}
+		require.NoError(t, request.Validate())
+		assert.Equal(t, ContactDesignation{ContactID: contactID, Email: "test@example.com"}, request.Contact())
+	})
 }
 
 func TestBatchImportContactsRequest_Validate(t *testing.T) {
@@ -2658,6 +2709,7 @@ func TestScanContact_SetsDBTimestamps(t *testing.T) {
 	now := time.Now()
 	scanner := &contactMockScanner{
 		data: []interface{}{
+			"0190a1b2-0000-7000-8000-000000000001",        // ID
 			"test@example.com",                            // Email
 			sql.NullString{String: "", Valid: false},      // ExternalID
 			sql.NullString{String: "", Valid: false},      // Timezone
@@ -3039,4 +3091,17 @@ func TestGetContactsRequest_FromQueryParams_Search(t *testing.T) {
 		_, err := parse("a\xffb")
 		require.Error(t, err)
 	})
+}
+
+func TestContact_IDPointer(t *testing.T) {
+	var none *Contact
+	assert.Nil(t, none.IDPointer())
+	assert.Nil(t, (&Contact{Email: "a@example.com"}).IDPointer(), "a value without an id names no contact")
+
+	contact := &Contact{ID: "00000000-0000-4000-8000-000000000001", Email: "a@example.com"}
+	id := contact.IDPointer()
+	require.NotNil(t, id)
+	assert.Equal(t, contact.ID, *id)
+	*id = "changed"
+	assert.Equal(t, "00000000-0000-4000-8000-000000000001", contact.ID, "the pointer is a copy")
 }

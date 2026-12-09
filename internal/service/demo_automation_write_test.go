@@ -24,7 +24,7 @@ var demoWriteBase = time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)
 
 func demoTestJourney(email string, status domain.ContactAutomationStatus, visits []demoNodeVisit) demoJourney {
 	return demoJourney{
-		ID: "j-" + email, AutomationID: demoAutomationPostPurchase, Email: email,
+		ID: "j-" + email, AutomationID: demoAutomationPostPurchase, ContactID: "id-" + email, Email: email,
 		CurrentNodeID: "pp-email-thanks", Status: status,
 		EnteredAt: demoWriteBase, EndedAt: demoWriteBase.Add(time.Hour),
 		Visits: visits, TimelineReason: "completed",
@@ -36,6 +36,7 @@ func TestDemoContactAutomationArgs_Inertness(t *testing.T) {
 	args := demoContactAutomationArgs(j)
 	require.Len(t, args, demoContactAutomationColumns)
 	assert.Equal(t, "j-a@example.com", args[0])
+	assert.Equal(t, "id-a@example.com", args[2], "the journey is keyed by the contact's id, not its email")
 	assert.Equal(t, string(domain.ContactAutomationStatusCompleted), args[4])
 	// scheduled_at: NULL is the inertness guarantee. A timestamp <= now would
 	// let a future Activate claim the row; any timestamp at all satisfies
@@ -155,6 +156,7 @@ func TestDemoJourneyTimelineEntries_Ordering(t *testing.T) {
 
 	// Sorted by email so segment-queue locks are taken in a consistent order.
 	assert.Equal(t, "a@example.com", entries[0].Email)
+	assert.Equal(t, "id-a@example.com", entries[0].ContactID, "the entry is written for the contact's id")
 	assert.Equal(t, "automation.start", entries[0].Kind)
 	assert.Equal(t, "insert", entries[0].Operation)
 	assert.Equal(t, earlier.EnteredAt, entries[0].CreatedAt,
@@ -208,10 +210,10 @@ func TestWriteDemoJourneyTimelineAndListChanges(t *testing.T) {
 		require.NoError(t, err)
 		defer func() { _ = db.Close() }()
 		// 2 entries x 7 columns in a single INSERT.
-		mock.ExpectExec(regexp.QuoteMeta("INSERT INTO contact_timeline")).
+		mock.ExpectExec(regexp.QuoteMeta("INSERT INTO contact_timeline (contact_id, operation, entity_type, kind, entity_id, changes, created_at)")).
 			WithArgs(
-				"a@example.com", "insert", "automation", "automation.start", demoAutomationWelcome, sqlmock.AnyArg(), sqlmock.AnyArg(),
-				"a@example.com", "update", "automation", "automation.end", demoAutomationWelcome, sqlmock.AnyArg(), sqlmock.AnyArg(),
+				"id-a@example.com", "insert", "automation", "automation.start", demoAutomationWelcome, sqlmock.AnyArg(), sqlmock.AnyArg(),
+				"id-a@example.com", "update", "automation", "automation.end", demoAutomationWelcome, sqlmock.AnyArg(), sqlmock.AnyArg(),
 			).
 			WillReturnResult(sqlmock.NewResult(0, 2))
 
@@ -223,11 +225,17 @@ func TestWriteDemoJourneyTimelineAndListChanges(t *testing.T) {
 		db, mock, err := sqlmock.New()
 		require.NoError(t, err)
 		defer func() { _ = db.Close() }()
-		mock.ExpectExec(regexp.QuoteMeta("INSERT INTO contact_lists")).
-			WithArgs("a@example.com", demoListVIPClub, "active", sqlmock.AnyArg(), sqlmock.AnyArg()).
+		mock.ExpectExec(regexp.QuoteMeta("INSERT INTO contact_lists (contact_id, list_id, status, created_at, updated_at)")).
+			WithArgs("id-a@example.com", demoListVIPClub, "active", sqlmock.AnyArg(), sqlmock.AnyArg()).
+			WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectExec(regexp.QuoteMeta("UPDATE contact_lists SET deleted_at = $1, updated_at = $1 WHERE list_id = $2 AND contact_id IN ($3) AND deleted_at IS NULL")).
+			WithArgs(sqlmock.AnyArg(), demoListNewsletter, "id-gone@example.com").
 			WillReturnResult(sqlmock.NewResult(0, 1))
 
-		require.NoError(t, svc.writeDemoJourneyListChanges(ctx, db, journeys))
+		leaver := demoTestJourney("gone@example.com", domain.ContactAutomationStatusCompleted, []demoNodeVisit{
+			{NodeID: "wb-remove", Action: domain.NodeActionCompleted},
+		})
+		require.NoError(t, svc.writeDemoJourneyListChanges(ctx, db, append(append([]demoJourney{}, journeys...), leaver)))
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 

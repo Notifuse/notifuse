@@ -25,6 +25,8 @@ func TestListService_CreateList(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 	apiEndpoint := "https://api.example.com"
@@ -171,6 +173,8 @@ func TestListService_GetListByID(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 	apiEndpoint := "https://api.example.com"
@@ -265,6 +269,8 @@ func TestListService_GetLists(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 	apiEndpoint := "https://api.example.com"
@@ -336,6 +342,8 @@ func TestListService_UpdateList(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 	apiEndpoint := "https://api.example.com"
@@ -458,6 +466,8 @@ func TestListService_DeleteList(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 	apiEndpoint := "https://api.example.com"
@@ -588,6 +598,8 @@ func TestListService_GetListStats(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 	apiEndpoint := "https://api.example.com"
@@ -661,6 +673,8 @@ func TestListService_SubscribeToLists(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 	apiEndpoint := "https://api.example.com"
@@ -700,7 +714,7 @@ func TestListService_SubscribeToLists(t *testing.T) {
 		}
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), workspaceID).Return(ctx, &domain.User{}, userWorkspace, nil)
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(true, nil)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{
 			{
 				ID:        "list123",
@@ -722,7 +736,7 @@ func TestListService_SubscribeToLists(t *testing.T) {
 	t.Run("subscribe with HMAC authentication", func(t *testing.T) {
 		// Set up expectations
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(true, nil)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{
 			{
 				ID:        "list123",
@@ -749,7 +763,7 @@ func TestListService_SubscribeToLists(t *testing.T) {
 		mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, "test@example.com").Return(nil, nil)
 
 		// Since contact doesn't exist, UpsertContact should be called
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(true, nil)
 
 		// GetLists should be called
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{
@@ -830,7 +844,7 @@ func TestListService_SubscribeToLists(t *testing.T) {
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), workspaceID).Return(ctx, &domain.User{}, userWorkspace, nil)
 
 		// Mock upsert
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(false, nil)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(false, nil)
 
 		// The rest of the flow continues
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{
@@ -853,7 +867,7 @@ func TestListService_SubscribeToLists(t *testing.T) {
 
 	t.Run("error - add contact to list failure", func(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(true, nil)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{
 			{
 				ID:        "list123",
@@ -892,7 +906,7 @@ func TestListService_SubscribeToLists(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
 		// Refused before the contact is read or written
 		mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{
 			{
@@ -936,7 +950,7 @@ func TestListService_SubscribeToLists(t *testing.T) {
 		}
 
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspaceWithSecret, nil)
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{
 			{
 				ID:        "list123",
@@ -960,7 +974,7 @@ func TestListService_SubscribeToLists(t *testing.T) {
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{{ID: "list123", Name: "Test List", IsPublic: true}}, nil)
 		mockContactListRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, payload.Contact.Email, "list123").Return(nil, &domain.ErrContactListNotFound{Message: "not found"})
 		mockContactListRepo.EXPECT().GetOptOutsRestoredOnInsert(gomock.Any(), workspaceID, payload.Contact.Email, []string{"list123"}).Return(nil, nil)
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(false, errors.New("upsert contact error"))
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(false, errors.New("upsert contact error"))
 		mockContactListRepo.EXPECT().AddContactToList(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 		mockLogger.EXPECT().WithField("email", payload.Contact.Email).Return(mockLogger)
 		mockLogger.EXPECT().Error(gomock.Any())
@@ -972,7 +986,7 @@ func TestListService_SubscribeToLists(t *testing.T) {
 
 	t.Run("error - get lists failure", func(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return(nil, errors.New("get lists error"))
 		mockLogger.EXPECT().WithField("list_ids", payload.ListIDs).Return(mockLogger)
 		mockLogger.EXPECT().Error(gomock.Any())
@@ -1026,7 +1040,7 @@ func TestListService_SubscribeToLists(t *testing.T) {
 
 	t.Run("error - list not found", func(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{}, nil)
 
 		mockLogger.EXPECT().WithField("list_id", "list123").Return(mockLogger)
@@ -1052,7 +1066,7 @@ func TestListService_SubscribeToLists(t *testing.T) {
 
 		// This simplifies our test while still giving good coverage
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(true, nil)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{
 			{
 				ID:        "list123",
@@ -1107,6 +1121,8 @@ func TestListService_SubscribeToLists_StatusProtection(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 	apiEndpoint := "https://api.example.com"
@@ -1155,7 +1171,7 @@ func TestListService_SubscribeToLists_StatusProtection(t *testing.T) {
 
 	t.Run("existing active subscription is idempotent no-op", func(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(false, nil)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(false, nil)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{testList}, nil)
 		mockContactListRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, contactEmail, listID).
 			Return(&domain.ContactList{Email: contactEmail, ListID: listID, Status: domain.ContactListStatusActive}, nil)
@@ -1175,7 +1191,7 @@ func TestListService_SubscribeToLists_StatusProtection(t *testing.T) {
 		doiList.IsDoubleOptin = true
 
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(false, nil)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(false, nil)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{&doiList}, nil)
 		mockContactListRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, contactEmail, listID).
 			Return(&domain.ContactList{Email: contactEmail, ListID: listID, Status: domain.ContactListStatusPending}, nil)
@@ -1228,7 +1244,7 @@ func TestListService_SubscribeToLists_StatusProtection(t *testing.T) {
 	t.Run("bounced contact is silently skipped", func(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
 		// Refused on its only list: the contact is not written either
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{testList}, nil)
 		mockContactListRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, contactEmail, listID).
 			Return(&domain.ContactList{Email: contactEmail, ListID: listID, Status: domain.ContactListStatusBounced}, nil)
@@ -1242,7 +1258,7 @@ func TestListService_SubscribeToLists_StatusProtection(t *testing.T) {
 	t.Run("complained contact is silently skipped", func(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
 		// Refused on its only list: the contact is not written either
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{testList}, nil)
 		mockContactListRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, contactEmail, listID).
 			Return(&domain.ContactList{Email: contactEmail, ListID: listID, Status: domain.ContactListStatusComplained}, nil)
@@ -1256,7 +1272,7 @@ func TestListService_SubscribeToLists_StatusProtection(t *testing.T) {
 	t.Run("a signed re-subscription is active at once, with no email", func(t *testing.T) {
 		// The signed link proves the mailbox, as a double opt-in click does.
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(false, nil)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(false, nil)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{testList}, nil)
 		mockContactListRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, contactEmail, listID).
 			Return(&domain.ContactList{Email: contactEmail, ListID: listID, Status: domain.ContactListStatusUnsubscribed}, nil)
@@ -1321,7 +1337,7 @@ func TestListService_SubscribeToLists_StatusProtection(t *testing.T) {
 		noTemplate := *testList
 		noTemplate.DoubleOptInTemplate = nil
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(false, nil)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(false, nil)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{&noTemplate}, nil)
 		mockContactListRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, contactEmail, listID).
 			Return(&domain.ContactList{Email: contactEmail, ListID: listID, Status: domain.ContactListStatusUnsubscribed}, nil)
@@ -1355,7 +1371,7 @@ func TestListService_SubscribeToLists_StatusProtection(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
 		bearerAuth()
 		// Refused on its only list: the contact is not written either
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{testList}, nil)
 		mockContactListRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, contactEmail, listID).
 			Return(&domain.ContactList{Email: contactEmail, ListID: listID, Status: domain.ContactListStatusUnsubscribed}, nil)
@@ -1379,7 +1395,7 @@ func TestListService_SubscribeToLists_StatusProtection(t *testing.T) {
 		doiList.IsDoubleOptin = true
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
 		bearerAuth()
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(false, nil)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(false, nil)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{&doiList}, nil)
 		mockContactListRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, contactEmail, listID).
 			Return(&domain.ContactList{Email: contactEmail, ListID: listID, Status: domain.ContactListStatusUnsubscribed}, nil)
@@ -1405,7 +1421,7 @@ func TestListService_SubscribeToLists_StatusProtection(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
 		bearerAuth()
 		// Refused on its only list: the contact is not written either
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{testList}, nil)
 		mockContactListRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, contactEmail, listID).
 			Return(&domain.ContactList{Email: contactEmail, ListID: listID, Status: domain.ContactListStatusBounced}, nil)
@@ -1419,7 +1435,7 @@ func TestListService_SubscribeToLists_StatusProtection(t *testing.T) {
 
 	t.Run("a complaint recorded during the re-subscription is reported", func(t *testing.T) {
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(false, nil)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(false, nil)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{testList}, nil)
 		gomock.InOrder(
 			mockContactListRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, contactEmail, listID).
@@ -1461,7 +1477,7 @@ func TestListService_SubscribeToLists_StatusProtection(t *testing.T) {
 			Settings: domain.WorkspaceSettings{SecretKey: "test-secret-key"},
 		}
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(wsNoProvider, nil)
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(true, nil)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{testList}, nil)
 		mockContactListRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, contactEmail, listID).
 			Return(nil, &domain.ErrContactListNotFound{Message: "not found"}).Times(2)
@@ -1566,7 +1582,7 @@ func TestListService_SubscribeToLists_PrivateListThroughALink(t *testing.T) {
 
 	t.Run("pending row: the double opt-in confirmation activates it", func(t *testing.T) {
 		f := setup(t)
-		f.contactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(false, nil)
+		f.contactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(false, nil)
 		f.contactListRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, contactEmail, listID).
 			Return(&domain.ContactList{Email: contactEmail, ListID: listID, Status: domain.ContactListStatusPending}, nil)
 		f.contactListRepo.EXPECT().AddContactToList(gomock.Any(), workspaceID, gomock.Any()).
@@ -1596,7 +1612,7 @@ func TestListService_SubscribeToLists_PrivateListThroughALink(t *testing.T) {
 
 	t.Run("bearer token: the API still adds a contact to a private list", func(t *testing.T) {
 		f := setup(t)
-		f.contactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
+		f.contactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(true, nil)
 		f.authService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), workspaceID).Return(ctx, &domain.User{}, &domain.UserWorkspace{
 			UserID:      "user123",
 			WorkspaceID: workspaceID,
@@ -1740,7 +1756,7 @@ func TestListService_SubscribeToLists_RemovedRow(t *testing.T) {
 
 	t.Run("removed unsubscribed row: a signed re-subscription is active at once, as for a member", func(t *testing.T) {
 		f := setup(t)
-		f.contactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(false, nil)
+		f.contactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(false, nil)
 		f.contactListRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, contactEmail, singleOptInList.ID).
 			Return(removedRow(singleOptInList.ID, domain.ContactListStatusUnsubscribed), nil)
 		// The request is signed: the contact's own, so they come back active at once
@@ -1808,6 +1824,8 @@ func TestListService_UnsubscribeFromLists(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 	apiEndpoint := "https://api.example.com"
@@ -2159,6 +2177,7 @@ func TestListService_UnsubscribeFromLists_RowStates(t *testing.T) {
 		}
 		f.service = NewListService(listRepo, workspaceRepo, f.contactListRepo, f.contactRepo, f.messageHistoryRepo,
 			mocks.NewMockAuthService(ctrl), mocks.NewMockEmailServiceInterface(ctrl), f.logger, "https://api.example.com", pkgmocks.NewMockCache(ctrl))
+		f.messageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 
 		workspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
 		listRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{{ID: listID, Name: "Test List"}}, nil)
@@ -2518,6 +2537,7 @@ func TestListService_UnsubscribeFromMessageList(t *testing.T) {
 		}
 		f.service = NewListService(f.listRepo, mocks.NewMockWorkspaceRepository(ctrl), f.contactListRepo, f.contactRepo, f.messageHistory,
 			mocks.NewMockAuthService(ctrl), mocks.NewMockEmailServiceInterface(ctrl), f.logger, "https://api.example.com", pkgmocks.NewMockCache(ctrl))
+		f.messageHistory.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 		return f
 	}
 	listExists := func(f fixture) {
@@ -2670,6 +2690,8 @@ func TestListService_SubscribeToLists_UnauthExistingContactSkipsUpsert(t *testin
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 	apiEndpoint := "https://api.example.com"
@@ -2710,6 +2732,8 @@ func TestListService_SubscribeToLists_DoubleOptInEmailSent(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 	apiEndpoint := "https://api.example.com"
@@ -2753,7 +2777,7 @@ func TestListService_SubscribeToLists_DoubleOptInEmailSent(t *testing.T) {
 		mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, contactEmail).Return(nil, nil),
 		mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, contactEmail).Return(&domain.Contact{Email: contactEmail}, nil),
 	)
-	mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
+	mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(true, nil)
 	mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{list}, nil)
 	mockContactListRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, contactEmail, "list123").Return(nil, &domain.ErrContactListNotFound{Message: "not found"}).Times(2)
 	mockContactListRepo.EXPECT().GetOptOutsRestoredOnInsert(gomock.Any(), workspaceID, contactEmail, []string{"list123"}).Return(nil, nil)
@@ -2786,6 +2810,8 @@ func TestListService_SubscribeToLists_GetEmailProviderError(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 	apiEndpoint := "https://api.example.com"
@@ -2821,7 +2847,7 @@ func TestListService_SubscribeToLists_GetEmailProviderError(t *testing.T) {
 	}
 	mockAuthService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), workspaceID).Return(ctx, &domain.User{}, userWorkspace, nil)
 	mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
-	mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
+	mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(true, nil)
 	mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{list}, nil)
 	mockContactListRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, contactEmail, "list123").Return(nil, &domain.ErrContactListNotFound{Message: "not found"}).Times(2)
 	mockContactListRepo.EXPECT().GetOptOutsRestoredOnInsert(gomock.Any(), workspaceID, contactEmail, []string{"list123"}).Return(nil, nil)
@@ -2849,6 +2875,8 @@ func newSubscribeResultsService(ctrl *gomock.Controller) (*ListService, *mocks.M
 	mockContactRepo := mocks.NewMockContactRepository(ctrl)
 	mockAuthService := mocks.NewMockAuthService(ctrl)
 	mockMessageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	// No message of these tests went to a contact that has changed address since.
+	mockMessageHistoryRepo.EXPECT().GetRenamedRecipient(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return("", "", nil).AnyTimes()
 	mockEmailService := mocks.NewMockEmailServiceInterface(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 
@@ -2905,7 +2933,7 @@ func TestListService_SubscribeToListsWithResults_ReportsEveryRequestedList(t *te
 	mockAuthService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), workspaceID).
 		Return(ctx, &domain.User{}, subscribeResultsUserWorkspace(workspaceID), nil)
 	mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(subscribeResultsWorkspace(workspaceID), nil)
-	mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(false, nil)
+	mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(false, nil)
 
 	mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{
 		{ID: "fresh", Name: "Fresh List"},
@@ -3032,8 +3060,8 @@ func TestListService_SubscribeToListsWithResults_RefusedRequestWritesNothing(t *
 			Return(nil, &domain.ErrContactListNotFound{Message: "not found"}).Times(2)
 		mockContactListRepo.EXPECT().GetOptOutsRestoredOnInsert(gomock.Any(), workspaceID, email, []string{"fresh"}).Return(nil, nil)
 		gomock.InOrder(
-			mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).
-				DoAndReturn(func(_ context.Context, _ string, c *domain.Contact) (bool, error) {
+			mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).
+				DoAndReturn(func(_ context.Context, _ string, c *domain.Contact, _ ...domain.ContactUpsertOption) (bool, error) {
 					assert.Equal(t, "Changed", c.FirstName.String)
 					return false, nil
 				}),
@@ -3083,7 +3111,7 @@ func TestListService_SubscribeToListsWithResults_RefusedRequestWritesNothing(t *
 			mockContactListRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, email, "news").
 				Return(nil, &domain.ErrContactListNotFound{Message: "not found"}),
 			mockContactListRepo.EXPECT().GetOptOutsRestoredOnInsert(gomock.Any(), workspaceID, email, []string{"news"}).Return(nil, nil),
-			mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil),
+			mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(true, nil),
 			mockContactListRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, email, "news").
 				Return(unsubscribedRow("news"), nil),
 		)
@@ -3112,7 +3140,7 @@ func TestListService_SubscribeToListsWithResults_RefusedRequestWritesNothing(t *
 			mockContactListRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, email, "news").
 				Return(nil, &domain.ErrContactListNotFound{Message: "not found"}),
 			mockContactListRepo.EXPECT().GetOptOutsRestoredOnInsert(gomock.Any(), workspaceID, email, []string{"news"}).Return(nil, nil),
-			mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(false, nil),
+			mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(false, nil),
 			mockContactListRepo.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, email, "news").
 				Return(unsubscribedRow("news"), nil),
 		)
@@ -3167,7 +3195,7 @@ func TestListService_SubscribeToListsWithResults_DoubleOptInReportsPending(t *te
 
 	mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(subscribeResultsWorkspace(workspaceID), nil)
 	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, email).Return(nil, nil)
-	mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
+	mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(true, nil)
 	mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{
 		{ID: "doi", Name: "Double Opt-In List", IsPublic: true, IsDoubleOptin: true},
 	}, nil)
@@ -3246,7 +3274,7 @@ func TestListService_SubscribeToListsWithResults_NoMembershipsToReport(t *testin
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), workspaceID).
 			Return(ctx, &domain.User{}, subscribeResultsUserWorkspace(workspaceID), nil)
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(subscribeResultsWorkspace(workspaceID), nil)
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(true, nil)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{}, nil)
 
 		results, err := service.SubscribeToListsWithResults(ctx, &domain.SubscribeToListsRequest{
@@ -3301,7 +3329,7 @@ func TestListService_SubscribeToListsWithResults_FailuresReportNoResults(t *test
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), workspaceID).
 			Return(ctx, &domain.User{}, subscribeResultsUserWorkspace(workspaceID), nil)
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(subscribeResultsWorkspace(workspaceID), nil)
-		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(true, nil)
 		mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{
 			{ID: "list123", Name: "Test List"},
 		}, nil)
@@ -3339,7 +3367,7 @@ func TestListService_SubscribeToLists_DiscardsResults(t *testing.T) {
 	mockAuthService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), workspaceID).
 		Return(ctx, &domain.User{}, subscribeResultsUserWorkspace(workspaceID), nil)
 	mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(subscribeResultsWorkspace(workspaceID), nil)
-	mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(true, nil)
+	mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(true, nil)
 	mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{
 		{ID: "list123", Name: "Test List"},
 	}, nil)
@@ -3471,7 +3499,7 @@ func TestListService_SubscribeToLists_RecordsEngagement(t *testing.T) {
 				if anonymous {
 					mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, email).Return(nil, domain.ErrContactNotFound)
 				}
-				mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any()).Return(!tc.active, nil)
+				mockContactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(!tc.active, nil)
 			}
 			mockRepo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{
 				{ID: "list1", Name: "List", IsPublic: true, IsDoubleOptin: tc.doubleOptin},

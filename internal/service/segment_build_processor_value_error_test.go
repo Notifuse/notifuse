@@ -37,7 +37,7 @@ func isOtherBuildError() gomock.Matcher {
 
 // segmentWithJSONDate is a segment comparing custom_json_1.renewed_at as a date, building.
 func segmentWithJSONDate(version int64) *domain.Segment {
-	sqlText := `SELECT email FROM contacts WHERE (((custom_json_1['renewed_at'] #>> '{}'))::timestamptz > $1)`
+	sqlText := `SELECT id FROM contacts WHERE (((custom_json_1['renewed_at'] #>> '{}'))::timestamptz > $1)`
 	due := time.Now().Add(-time.Hour)
 	return &domain.Segment{
 		ID: "segment1", Name: "Renewed", Status: string(domain.SegmentStatusBuilding), Version: version,
@@ -47,7 +47,7 @@ func segmentWithJSONDate(version int64) *domain.Segment {
 	}
 }
 
-const batchDiagnosisQuery = `SELECT email, ` + renewedText + ` FROM contacts WHERE ` + renewedText + ` IS NOT NULL AND NOT pg_input_is_valid(` + renewedText + `, 'timestamptz') AND ` + renewedText + ` = $1 AND email = ANY($2) LIMIT 1`
+const batchDiagnosisQuery = `SELECT id::text, email, ` + renewedText + ` FROM contacts WHERE ` + renewedText + ` IS NOT NULL AND NOT pg_input_is_valid(` + renewedText + `, 'timestamptz') AND ` + renewedText + ` = $1 AND id = ANY($2::uuid[]) LIMIT 1`
 
 // expectFailingBatch makes the batch query raise outOfRange, from the query itself or, with
 // afterRows, once a first row was returned; then expects the diagnosis within the batch.
@@ -57,22 +57,22 @@ func (h *buildProcessorHarness) expectFailingBatch(t *testing.T, afterRows bool,
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 
-	batchQuery := *segmentWithJSONDate(1).GeneratedSQL + " AND email = ANY($2)"
+	batchQuery := *segmentWithJSONDate(1).GeneratedSQL + " AND id = ANY($2::uuid[])"
 	if afterRows {
 		mock.ExpectQuery(batchQuery).WillReturnRows(
-			sqlmock.NewRows([]string{"email"}).AddRow(batch[0]).AddRow(batch[1]).RowError(1, outOfRange))
+			sqlmock.NewRows([]string{"id"}).AddRow(batch[0]).AddRow(batch[1]).RowError(1, outOfRange))
 	} else {
 		mock.ExpectQuery(batchQuery).WillReturnError(outOfRange)
 	}
-	diagnosis := sqlmock.NewRows([]string{"email", "v"})
+	diagnosis := sqlmock.NewRows([]string{"id", "email", "v"})
 	if culprit != "" {
-		diagnosis.AddRow(culprit, "2026-02-30")
+		diagnosis.AddRow(batch[1], culprit, "2026-02-30")
 	}
 	mock.ExpectQuery(batchDiagnosisQuery).WithArgs("2026-02-30", fmt.Sprintf(`{"%s","%s"}`, batch[0], batch[1])).
 		WillReturnRows(diagnosis)
 	if culprit == "" {
-		mock.ExpectQuery(`SELECT email, ` + renewedText + ` FROM contacts WHERE ` + renewedText + ` IS NOT NULL AND NOT pg_input_is_valid(` + renewedText + `, 'timestamptz') AND email = ANY($1) LIMIT 1`).
-			WillReturnRows(sqlmock.NewRows([]string{"email", "v"}))
+		mock.ExpectQuery(`SELECT id::text, email, ` + renewedText + ` FROM contacts WHERE ` + renewedText + ` IS NOT NULL AND NOT pg_input_is_valid(` + renewedText + `, 'timestamptz') AND id = ANY($1::uuid[]) LIMIT 1`).
+			WillReturnRows(sqlmock.NewRows([]string{"id", "email", "v"}))
 	}
 	h.wsRepo.EXPECT().GetConnection(gomock.Any(), "workspace1").Return(db, nil).Times(2)
 	return mock
@@ -90,7 +90,7 @@ func TestSegmentBuildProcessor_Process_DataErrorEndsTheBuild(t *testing.T) {
 			// Retries left: a data error does not use them.
 			task := buildTask(1, false)
 			segment := segmentWithJSONDate(1)
-			batch := []string{"a@test.com", "jane@test.com"}
+			batch := []string{buildContactA, buildContactJane}
 
 			h.segmentRepo.EXPECT().GetSegmentByID(ctx, "workspace1", "segment1").Return(segment, nil).AnyTimes()
 			h.contactRepo.EXPECT().Count(ctx, "workspace1").Return(2, nil)
@@ -101,7 +101,7 @@ func TestSegmentBuildProcessor_Process_DataErrorEndsTheBuild(t *testing.T) {
 				DoAndReturn(func(_ context.Context, _, _ string, _ int64, lastErr *domain.SegmentLastError) (bool, error) {
 					assert.Equal(t, &domain.SegmentLastError{
 						Kind: domain.SegmentLastErrorKindValueConversion, Column: "custom_json_1", Path: []string{"renewed_at"},
-						Type: domain.SegmentValueTypeDate, Email: "jane@test.com", Value: "2026-02-30",
+						Type: domain.SegmentValueTypeDate, ContactID: buildContactJane, Email: "jane@test.com", Value: "2026-02-30",
 						Cause: outOfRange.Message, Source: domain.SegmentLastErrorSourceBuild,
 					}, lastErr)
 					return true, nil
@@ -134,11 +134,11 @@ func TestSegmentBuildProcessor_Process_DataErrorWithoutCandidateIsKindOther(t *t
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
-	mock.ExpectQuery("SELECT email FROM contacts").WillReturnError(&pq.Error{Code: "22P02", Message: `invalid input syntax for type numeric: "x"`})
+	mock.ExpectQuery("SELECT id FROM contacts").WillReturnError(&pq.Error{Code: "22P02", Message: `invalid input syntax for type numeric: "x"`})
 
 	h.segmentRepo.EXPECT().GetSegmentByID(ctx, "workspace1", "segment1").Return(segment, nil).AnyTimes()
 	h.contactRepo.EXPECT().Count(ctx, "workspace1").Return(1, nil)
-	h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", "", 100).Return([]string{"a@test.com"}, nil)
+	h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", "", 100).Return([]string{buildContactA}, nil)
 	h.wsRepo.EXPECT().GetConnection(gomock.Any(), "workspace1").Return(db, nil).Times(2)
 	h.segmentRepo.EXPECT().ReleaseSegmentWithError(gomock.Any(), "workspace1", "segment1", int64(1), gomock.Any()).
 		DoAndReturn(func(_ context.Context, _, _ string, _ int64, lastErr *domain.SegmentLastError) (bool, error) {
@@ -158,7 +158,7 @@ func TestSegmentBuildProcessor_Process_DataErrorOnAMovedSegmentReschedulesNothin
 	ctx := context.Background()
 	task := buildTask(1, false)
 	segment := segmentWithJSONDate(1)
-	batch := []string{"a@test.com", "jane@test.com"}
+	batch := []string{buildContactA, buildContactJane}
 
 	h.segmentRepo.EXPECT().GetSegmentByID(ctx, "workspace1", "segment1").Return(segment, nil).AnyTimes()
 	h.contactRepo.EXPECT().Count(ctx, "workspace1").Return(2, nil)
@@ -177,7 +177,7 @@ func TestSegmentBuildProcessor_Process_DataErrorWriteFailsIsRetried(t *testing.T
 	ctx := context.Background()
 	task := buildTask(1, false)
 	segment := segmentWithJSONDate(1)
-	batch := []string{"a@test.com", "jane@test.com"}
+	batch := []string{buildContactA, buildContactJane}
 
 	h.segmentRepo.EXPECT().GetSegmentByID(ctx, "workspace1", "segment1").Return(segment, nil).AnyTimes()
 	h.contactRepo.EXPECT().Count(ctx, "workspace1").Return(2, nil)
@@ -199,15 +199,15 @@ func TestSegmentBuildProcessor_Process_DataErrorRecordedAfterTheDeadline(t *test
 	defer cancel()
 	task := buildTask(1, false)
 	segment := segmentWithJSONDate(1)
-	batch := []string{"a@test.com", "jane@test.com"}
+	batch := []string{buildContactA, buildContactJane}
 
 	db, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
-	mock.ExpectQuery(*segment.GeneratedSQL + " AND email = ANY($2)").WillReturnError(outOfRange)
-	mock.ExpectQuery(batchDiagnosisQuery).WithArgs("2026-02-30", `{"a@test.com","jane@test.com"}`).
+	mock.ExpectQuery(*segment.GeneratedSQL + " AND id = ANY($2::uuid[])").WillReturnError(outOfRange)
+	mock.ExpectQuery(batchDiagnosisQuery).WithArgs("2026-02-30", `{"`+buildContactA+`","`+buildContactJane+`"}`).
 		WillDelayFor(300 * time.Millisecond).
-		WillReturnRows(sqlmock.NewRows([]string{"email", "v"}).AddRow("jane@test.com", "2026-02-30"))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "email", "v"}).AddRow(buildContactJane, "jane@test.com", "2026-02-30"))
 
 	h.segmentRepo.EXPECT().GetSegmentByID(gomock.Any(), "workspace1", "segment1").Return(segment, nil).AnyTimes()
 	h.contactRepo.EXPECT().Count(gomock.Any(), "workspace1").Return(2, nil)
@@ -264,9 +264,9 @@ func TestSegmentBuildProcessor_Process_ConversionCodeFromAWriteIsRetried(t *test
 
 	h.segmentRepo.EXPECT().GetSegmentByID(ctx, "workspace1", "segment1").Return(segment, nil).AnyTimes()
 	h.contactRepo.EXPECT().Count(ctx, "workspace1").Return(1, nil)
-	h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", "", 100).Return([]string{"a@test.com"}, nil)
-	h.expectQuery(t, "a@test.com")
-	h.segmentRepo.EXPECT().AddContactToSegment(ctx, "workspace1", "a@test.com", "segment1", int64(1)).
+	h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", "", 100).Return([]string{buildContactA}, nil)
+	h.expectQuery(t, buildContactA)
+	h.segmentRepo.EXPECT().AddContactToSegment(ctx, "workspace1", buildContactA, "segment1", int64(1)).
 		Return(fmt.Errorf("failed to add contact to segment: %w", &pq.Error{Code: "22P02"}))
 
 	completed, err := h.processor.Process(ctx, task, time.Now().Add(5*time.Minute))

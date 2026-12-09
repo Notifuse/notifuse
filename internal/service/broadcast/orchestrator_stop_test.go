@@ -93,7 +93,8 @@ func TestOrchestrator_Process_TimeLimitBetweenBatches(t *testing.T) {
 	require.NotEmpty(t, saved)
 	last := saved[len(saved)-1]
 	assert.Equal(t, int64(2), last.RecipientOffset)
-	assert.Equal(t, "b@example.com", last.LastProcessedEmail)
+	assert.Equal(t, testContactID(2), last.LastProcessedID)
+	assert.Empty(t, last.LastProcessedEmail, "the cursor is the contact's id, never its address")
 }
 
 // A test phase that ends with no winner picked sends the sample only, then waits

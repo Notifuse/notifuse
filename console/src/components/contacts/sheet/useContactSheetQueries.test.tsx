@@ -34,8 +34,10 @@ import {
   ACTIVITY_ENTITY_TYPES,
   last30DaysRange,
   useContactMessageStats,
+  useContactMessages,
   useContactTimeline
 } from './useContactSheetQueries'
+import { listMessages } from '../../../services/api/messages_history'
 
 const wrapper = ({ children }: { children: ReactNode }) => (
   <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
@@ -81,6 +83,22 @@ describe('useContactSheetQueries', () => {
     expect(all[0].timeDimensions).toBeUndefined()
     expect(recent[0].filters?.[1]).toMatchObject({ member: 'sent_at', operator: 'inDateRange' })
     expect(recent[0].filters?.[1].values[0]).toMatch(/^\d{4}-\d{2}-\d{2}T.*Z$/)
+  })
+
+  it('lists the messages of the contact by its id, and by the address without one', async () => {
+    vi.mocked(listMessages).mockResolvedValue({ messages: [], next_cursor: '' } as never)
+    const byID = renderHook(() => useContactMessages('ws', 'ann@x.com', true, 'id-ann'), { wrapper })
+    await waitFor(() => expect(byID.result.current.isSuccess).toBe(true))
+    // By id: the messages the contact received at an address it no longer holds are listed too.
+    const sent = vi.mocked(listMessages).mock.calls[0][1]
+    expect(sent).toMatchObject({ contact_id: 'id-ann' })
+    expect(sent).not.toHaveProperty('contact_email')
+
+    const byEmail = renderHook(() => useContactMessages('ws', 'ann@x.com', true), { wrapper })
+    await waitFor(() => expect(byEmail.result.current.isSuccess).toBe(true))
+    const other = vi.mocked(listMessages).mock.calls[1][1]
+    expect(other).toMatchObject({ contact_email: 'ann@x.com' })
+    expect(other).not.toHaveProperty('contact_id')
   })
 
   it('sends the filter types to timeline.list, and no type for All', async () => {

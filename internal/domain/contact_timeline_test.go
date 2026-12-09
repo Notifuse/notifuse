@@ -228,3 +228,30 @@ func TestTimelineListRequest_EntityTypes(t *testing.T) {
 		}
 	})
 }
+
+// A timeline is asked for a contact designated by its id, by an email or by both.
+func TestTimelineListRequest_DesignatesTheContactByID(t *testing.T) {
+	const contactID = "0198c0de-0000-7000-8000-00000000000a"
+
+	t.Run("contact_id alone is enough, and is written in its canonical form", func(t *testing.T) {
+		var req TimelineListRequest
+		require.NoError(t, req.FromQuery(url.Values{"workspace_id": {"ws"}, "contact_id": {" 0198C0DE-0000-7000-8000-00000000000A"}}))
+		assert.Equal(t, ContactDesignation{ContactID: contactID}, req.Contact())
+	})
+
+	t.Run("contact_id and email are both kept", func(t *testing.T) {
+		var req TimelineListRequest
+		require.NoError(t, req.FromQuery(url.Values{"workspace_id": {"ws"}, "contact_id": {contactID}, "email": {"user@example.com"}}))
+		assert.Equal(t, ContactDesignation{ContactID: contactID, Email: "user@example.com"}, req.Contact())
+	})
+
+	t.Run("a contact_id that is not an id is refused", func(t *testing.T) {
+		var req TimelineListRequest
+		require.EqualError(t, req.FromQuery(url.Values{"workspace_id": {"ws"}, "contact_id": {"user@example.com"}}), "invalid contact_id format")
+	})
+
+	t.Run("neither is refused", func(t *testing.T) {
+		req := TimelineListRequest{WorkspaceID: "ws"}
+		require.EqualError(t, req.Validate(), "contact_id or email is required")
+	})
+}

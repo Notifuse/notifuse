@@ -74,14 +74,34 @@ func expectLaterMigrations(t *testing.T, mock sqlmock.Sqlmock, after float64) {
 	}
 }
 
-// expectLatestSystemUpdate expects the system update of the latest workspace migration, v46,
-// which has none so far. A project that adds a system part to v46 adds its statements here.
+// expectLatestPrecheck expects the precheck of the latest workspace migration, v46, on an
+// installation where it finds no workspace to check: a read-only transaction, the list of
+// workspaces, a rollback. What it does with a workspace is tested with the manager's own
+// precheck tests and with v46's.
+func expectLatestPrecheck(t *testing.T, mock sqlmock.Sqlmock) {
+	t.Helper()
+	m, ok := GetRegisteredMigration(latestWorkspaceMigrationVersion(t))
+	require.True(t, ok)
+	_, prechecks := m.(MigrationPrechecker)
+	require.True(t, prechecks, "the latest workspace migration no longer has a precheck: stop expecting it here")
+	mock.ExpectBegin()
+	mock.ExpectExec(regexp.QuoteMeta(liftIdleTimeout)).WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery("FROM workspaces").WillReturnRows(
+		sqlmock.NewRows([]string{"id", "name", "settings", "integrations", "created_at", "updated_at"}))
+	mock.ExpectRollback()
+}
+
+// expectLatestSystemUpdate expects the system update of the latest workspace migration, v46:
+// its contact identity part. A project that adds a system part to v46 adds its statements here.
 func expectLatestSystemUpdate(t *testing.T, mock sqlmock.Sqlmock) {
 	t.Helper()
 	m, ok := GetRegisteredMigration(latestWorkspaceMigrationVersion(t))
 	require.True(t, ok)
 	require.Equal(t, 46.0, m.GetMajorVersion(), "the latest workspace migration moved: expect its system SQL here")
-	require.False(t, m.HasSystemUpdate(), "v46 gained a system part: expect its statements here")
+	require.True(t, m.HasSystemUpdate())
+	for _, statement := range contactIdentitySystemV46Statements() {
+		mock.ExpectExec(regexp.QuoteMeta(statement)).WillReturnResult(sqlmock.NewResult(0, 0))
+	}
 }
 
 func TestManager_RunMigrations_WindowFailures(t *testing.T) {
@@ -91,6 +111,7 @@ func TestManager_RunMigrations_WindowFailures(t *testing.T) {
 	t.Run("workspace listing failure names the migration version", func(t *testing.T) {
 		manager, mock, db, migrationVersion := managerOneVersionBehind(t)
 		sentinel := errors.New("workspaces table gone")
+		expectLatestPrecheck(t, mock)
 		mock.ExpectBegin()
 		expectLatestSystemUpdate(t, mock)
 		mock.ExpectQuery("FROM workspaces").WillReturnError(sentinel)
@@ -109,6 +130,7 @@ func TestManager_RunMigrations_WindowFailures(t *testing.T) {
 		sentinel := errors.New("workspace db unreachable")
 		manager.connector = fakeWorkspaceConnector{err: sentinel}
 
+		expectLatestPrecheck(t, mock)
 		mock.ExpectBegin()
 		expectLatestSystemUpdate(t, mock)
 		mock.ExpectQuery("FROM workspaces").WillReturnRows(
@@ -130,6 +152,7 @@ func TestManager_RunMigrations_WindowFailures(t *testing.T) {
 		require.NoError(t, err)
 		manager.connector = fakeWorkspaceConnector{db: wsDB}
 
+		expectLatestPrecheck(t, mock)
 		mock.ExpectBegin()
 		expectLatestSystemUpdate(t, mock)
 		mock.ExpectQuery("FROM workspaces").WillReturnRows(
@@ -140,6 +163,7 @@ func TestManager_RunMigrations_WindowFailures(t *testing.T) {
 		sentinel := errors.New("cannot replace function")
 		expectWorkspaceHoldsTables(wsMock, true)
 		wsMock.ExpectBegin()
+		expectV46Shape(wsMock, v46ConvertedShape)
 		wsMock.ExpectExec(regexp.QuoteMeta(templateWebhooksWorkspaceV46Statements()[0])).WillReturnError(sentinel)
 		wsMock.ExpectRollback()
 		mock.ExpectRollback() // the migration lock

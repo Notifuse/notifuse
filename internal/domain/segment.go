@@ -53,7 +53,7 @@ type Segment struct {
 }
 
 // RedactForContactsAccess removes from the segment's last error what only a reader of contacts
-// may see: the contact's email, the value it holds, and the database's message, which quotes the
+// may see: the contact's id and email, the value it holds, and the database's message, which quotes the
 // value. The column, the path, the type and the kind stay. The error is copied, so a segment
 // sharing it is not changed.
 func (s *Segment) RedactForContactsAccess() {
@@ -61,6 +61,7 @@ func (s *Segment) RedactForContactsAccess() {
 		return
 	}
 	redacted := *s.LastError
+	redacted.ContactID = ""
 	redacted.Email = ""
 	redacted.Value = ""
 	redacted.Cause = ""
@@ -69,11 +70,20 @@ func (s *Segment) RedactForContactsAccess() {
 
 // ContactSegment represents the relationship between a contact and a segment
 type ContactSegment struct {
+	// ContactID is the contact in the segment. Email is that contact's email, read
+	// through the contact.
+	ContactID  string    `json:"contact_id,omitempty"`
 	Email      string    `json:"email"`
 	SegmentID  string    `json:"segment_id"`
 	Version    int64     `json:"version"`
 	MatchedAt  time.Time `json:"matched_at"`
 	ComputedAt time.Time `json:"computed_at"`
+}
+
+// SegmentMember is one member of a segment: the contact's id, and the email it holds.
+type SegmentMember struct {
+	ContactID string `json:"contact_id"`
+	Email     string `json:"email"`
 }
 
 // SegmentContactDetail is one segment membership expanded with the contact record
@@ -455,7 +465,7 @@ type SegmentService interface {
 	PreviewSegment(ctx context.Context, workspaceID string, tree *TreeNode, limit int) (*PreviewSegmentResponse, error)
 
 	// GetSegmentContacts retrieves the contacts belonging to a segment
-	GetSegmentContacts(ctx context.Context, workspaceID, segmentID string, limit, offset int) ([]string, error)
+	GetSegmentContacts(ctx context.Context, workspaceID, segmentID string, limit, offset int) ([]*SegmentMember, error)
 
 	// GetSegmentContactDetails retrieves the contacts belonging to a segment as
 	// whole records, most recently joined first. Gated exactly like
@@ -479,25 +489,28 @@ type SegmentRepository interface {
 	// DeleteSegment deletes a segment
 	DeleteSegment(ctx context.Context, workspaceID string, id string) error
 
-	// AddContactToSegment adds a contact to a segment membership
-	AddContactToSegment(ctx context.Context, workspaceID string, email string, segmentID string, version int64) error
+	// AddContactToSegment adds the contact that has this id to a segment membership. It writes
+	// nothing when no contact has the id any more.
+	AddContactToSegment(ctx context.Context, workspaceID string, contactID string, segmentID string, version int64) error
 
-	// RemoveContactFromSegment removes a contact from a segment
-	RemoveContactFromSegment(ctx context.Context, workspaceID string, email string, segmentID string) error
+	// RemoveContactFromSegment removes the contact that has this id from a segment
+	RemoveContactFromSegment(ctx context.Context, workspaceID string, contactID string, segmentID string) error
 
-	// DeleteForEmail removes every segment membership a contact has.
+	// DeleteForEmail removes every segment membership of a contact, designated by its id or by
+	// the email it holds.
 	//
 	// Separate from RemoveContactFromSegment because erasure does not know which
 	// segments the contact was in, and enumerating them first would race with the
 	// queue processor.
-	DeleteForEmail(ctx context.Context, workspaceID string, email string) error
+	DeleteForEmail(ctx context.Context, workspaceID string, contact string) error
 
 	// RemoveOldMemberships removes contact_segment records with old versions
 	RemoveOldMemberships(ctx context.Context, workspaceID string, segmentID string, currentVersion int64) error
 
 	// GetContactSegments retrieves all segments a contact belongs to, without their last error:
-	// a contact's own page has no use for another contact's value.
-	GetContactSegments(ctx context.Context, workspaceID string, email string) ([]*Segment, error)
+	// a contact's own page has no use for another contact's value. The contact is designated by
+	// its id or by the email it holds.
+	GetContactSegments(ctx context.Context, workspaceID string, contact string) ([]*Segment, error)
 
 	// GetSegmentContactCount gets the count of contacts in a segment
 	GetSegmentContactCount(ctx context.Context, workspaceID string, segmentID string) (int, error)
@@ -536,9 +549,10 @@ type SegmentRepository interface {
 	// when nothing was written.
 	SetSegmentLastError(ctx context.Context, workspaceID string, segmentID string, version int64, lastError *SegmentLastError) (bool, error)
 
-	// ClearSegmentLastErrorForEmail clears the error of a segment still at version when the
-	// contact queue recorded it for email. It returns false when nothing was cleared.
-	ClearSegmentLastErrorForEmail(ctx context.Context, workspaceID string, segmentID string, version int64, email string) (bool, error)
+	// ClearSegmentLastErrorForContact clears the error of a segment still at version when the
+	// contact queue recorded it for the contact that has this id. It returns false when nothing
+	// was cleared.
+	ClearSegmentLastErrorForContact(ctx context.Context, workspaceID string, segmentID string, version int64, contactID string) (bool, error)
 }
 
 // ErrSegmentNotFound is returned when a segment is not found

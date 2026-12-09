@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -615,4 +616,104 @@ func TestCustomEventHandler_WritesRefuseEveryMethodButPOST(t *testing.T) {
 			})
 		}
 	}
+}
+
+// The contact of an event is designated by its id as well as by its email. An id nobody has
+// answers 404, and an id given with an email its contact does not hold answers 409.
+func TestCustomEventHandler_DesignatesTheContactByID(t *testing.T) {
+	const contactID = "0198c0de-0000-7000-8000-00000000000a"
+
+	t.Run("list passes contact_id on", func(t *testing.T) {
+		mockService, _, handler := setupCustomEventHandlerTest(t)
+		mockService.EXPECT().ListEvents(gomock.Any(), &domain.ListCustomEventsRequest{
+			WorkspaceID: "ws", ContactID: contactID, Limit: 50, Offset: 0,
+		}).Return([]*domain.CustomEvent{{ExternalID: "o-1", ContactID: contactID, Email: "bob@example.com", EventName: "purchase"}}, nil)
+
+		rr := httptest.NewRecorder()
+		handler.ListCustomEvents(rr, httptest.NewRequest(http.MethodGet, "/api/customEvents.list?workspace_id=ws&contact_id="+contactID, nil))
+
+		require.Equal(t, http.StatusOK, rr.Code)
+		var response struct {
+			Events []map[string]interface{} `json:"events"`
+		}
+		require.NoError(t, json.NewDecoder(rr.Body).Decode(&response))
+		require.Len(t, response.Events, 1)
+		assert.Equal(t, contactID, response.Events[0]["contact_id"])
+		assert.Equal(t, "bob@example.com", response.Events[0]["email"])
+	})
+
+	t.Run("list answers 404 for an id nobody has", func(t *testing.T) {
+		mockService, _, handler := setupCustomEventHandlerTest(t)
+		mockService.EXPECT().ListEvents(gomock.Any(), gomock.Any()).Return(nil, domain.ErrContactNotFound)
+
+		rr := httptest.NewRecorder()
+		handler.ListCustomEvents(rr, httptest.NewRequest(http.MethodGet, "/api/customEvents.list?workspace_id=ws&contact_id="+contactID, nil))
+
+		assert.Equal(t, http.StatusNotFound, rr.Code)
+	})
+
+	upsertBody := func(t *testing.T) *bytes.Reader {
+		body, err := json.Marshal(map[string]interface{}{
+			"workspace_id": "ws", "contact_id": contactID, "email": "alice@example.com",
+			"event_name": "purchase", "external_id": "o-1",
+		})
+		require.NoError(t, err)
+		return bytes.NewReader(body)
+	}
+
+	t.Run("upsert reads contact_id from the body", func(t *testing.T) {
+		mockService, _, handler := setupCustomEventHandlerTest(t)
+		mockService.EXPECT().UpsertEvent(gomock.Any(), gomock.Any()).
+			DoAndReturn(func(_ interface{}, req *domain.UpsertCustomEventRequest) (*domain.CustomEvent, error) {
+				assert.Equal(t, contactID, req.ContactID)
+				assert.Equal(t, "alice@example.com", req.Email)
+				return &domain.CustomEvent{ExternalID: "o-1", ContactID: contactID, Email: "alice@example.com", EventName: "purchase"}, nil
+			})
+
+		rr := httptest.NewRecorder()
+		handler.UpsertCustomEvent(rr, httptest.NewRequest(http.MethodPost, "/api/customEvents.upsert", upsertBody(t)))
+
+		assert.Less(t, rr.Code, 300, rr.Body.String())
+	})
+
+	t.Run("upsert answers 404 for an id nobody has", func(t *testing.T) {
+		mockService, _, handler := setupCustomEventHandlerTest(t)
+		mockService.EXPECT().UpsertEvent(gomock.Any(), gomock.Any()).Return(nil, domain.ErrContactNotFound)
+
+		rr := httptest.NewRecorder()
+		handler.UpsertCustomEvent(rr, httptest.NewRequest(http.MethodPost, "/api/customEvents.upsert", upsertBody(t)))
+
+		assert.Equal(t, http.StatusNotFound, rr.Code)
+	})
+
+	t.Run("upsert answers 409 when the id and the email designate different contacts", func(t *testing.T) {
+		mockService, _, handler := setupCustomEventHandlerTest(t)
+		mockService.EXPECT().UpsertEvent(gomock.Any(), gomock.Any()).Return(nil, &domain.ErrContactIdentityConflict{
+			Lookup:        domain.ContactUpsertLookup{ID: contactID, ByID: contactID, Email: "alice@example.com"},
+			RenameRefused: true,
+		})
+
+		rr := httptest.NewRecorder()
+		handler.UpsertCustomEvent(rr, httptest.NewRequest(http.MethodPost, "/api/customEvents.upsert", upsertBody(t)))
+
+		assert.Equal(t, http.StatusConflict, rr.Code)
+	})
+
+	t.Run("import answers 404 and names the row whose id nobody has", func(t *testing.T) {
+		mockService, _, handler := setupCustomEventHandlerTest(t)
+		mockService.EXPECT().ImportEvents(gomock.Any(), gomock.Any()).
+			Return(nil, fmt.Errorf("event at index %d: %w", 1, domain.ErrContactNotFound))
+
+		body, err := json.Marshal(map[string]interface{}{
+			"workspace_id": "ws",
+			"events": []map[string]interface{}{
+				{"external_id": "o-1", "contact_id": contactID, "event_name": "purchase"},
+			},
+		})
+		require.NoError(t, err)
+		rr := httptest.NewRecorder()
+		handler.ImportCustomEvents(rr, httptest.NewRequest(http.MethodPost, "/api/customEvents.import", bytes.NewReader(body)))
+
+		assert.Equal(t, http.StatusNotFound, rr.Code)
+	})
 }

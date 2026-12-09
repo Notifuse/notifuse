@@ -119,7 +119,7 @@ func TestEmailEventMessageMatch(t *testing.T) {
 		t.Helper()
 		var n int
 		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT COUNT(*) FROM contact_timeline WHERE email = $1 AND entity_type = 'inbound_webhook_event'`, email).Scan(&n))
+			`SELECT COUNT(*) FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND entity_type = 'inbound_webhook_event'`, email).Scan(&n))
 		return n
 	}
 	hardBounce := func(messageID, email string) string {
@@ -301,16 +301,17 @@ func TestEmailEventMessageMatch(t *testing.T) {
 		recipient := newContact(t, "sparkpost-recipient")
 		// SparkPost reports the address in lowercase. Contacts created before addresses
 		// were lowercased can hold capitals.
+		// Written in SQL: every path of this version stores the address lowercased.
 		mixedCase := "Mixed-" + recipient
-		_, err := factory.CreateContact(workspace.ID, testutil.WithContactEmail(mixedCase))
-		require.NoError(t, err)
+		var mixedID string
+		require.NoError(t, db.QueryRowContext(bg,
+			`INSERT INTO contacts (id, email, created_at, updated_at) VALUES (gen_random_uuid(), $1, NOW(), NOW()) RETURNING id::text`,
+			mixedCase).Scan(&mixedID))
 		var stored string
 		require.NoError(t, db.QueryRowContext(bg, `SELECT email FROM contacts WHERE lower(email) = lower($1)`, mixedCase).Scan(&stored))
 		require.Equal(t, mixedCase, stored, "the contact keeps its capitals")
-		_, err = factory.CreateContactList(workspace.ID,
-			testutil.WithContactListEmail(mixedCase),
-			testutil.WithContactListListID(list.ID),
-			testutil.WithContactListStatus(domain.ContactListStatusActive))
+		_, err := db.ExecContext(bg, `INSERT INTO contact_lists (contact_id, list_id, status) VALUES ($1::uuid, $2, $3)`,
+			mixedID, list.ID, domain.ContactListStatusActive)
 		require.NoError(t, err)
 		victim := newContact(t, "sparkpost-victim")
 		messageID := sendTo(t, recipient)

@@ -53,10 +53,11 @@ type WorkspaceReader interface {
 type ContactService interface {
 	GetContacts(ctx context.Context, req *domain.GetContactsRequest) (*domain.GetContactsResponse, error)
 	GetContactByEmail(ctx context.Context, workspaceID string, email string) (*domain.Contact, error)
+	GetContactByID(ctx context.Context, workspaceID string, id string) (*domain.Contact, error)
 	GetContactByExternalID(ctx context.Context, workspaceID string, externalID string) (*domain.Contact, error)
 	CountContacts(ctx context.Context, workspaceID string) (int, error)
-	UpsertContact(ctx context.Context, workspaceID string, contact *domain.Contact) domain.UpsertContactOperation
-	DeleteContact(ctx context.Context, workspaceID string, email string, opts domain.DeleteContactOptions) error
+	UpsertContact(ctx context.Context, workspaceID string, contact *domain.Contact, opts ...domain.ContactUpsertOption) domain.UpsertContactOperation
+	DeleteContact(ctx context.Context, workspaceID string, contact domain.ContactDesignation, opts domain.DeleteContactOptions) error
 }
 
 // ContactReader reads a contact row without a permission check of its own.
@@ -65,6 +66,7 @@ type ContactService interface {
 // nothing then and still answers success.
 type ContactReader interface {
 	GetContactByEmail(ctx context.Context, workspaceID string, email string) (*domain.Contact, error)
+	GetContactByID(ctx context.Context, workspaceID string, id string) (*domain.Contact, error)
 }
 
 // MembershipReader reads a contact's row on a list, a removed one included,
@@ -73,13 +75,13 @@ type ContactReader interface {
 // before the change that their audit row records, and remove_contact_from_list
 // to answer not_found when there is nothing to remove.
 type MembershipReader interface {
-	GetContactListIncludingRemoved(ctx context.Context, workspaceID string, email, listID string) (*domain.ContactList, error)
+	GetContactListIncludingRemoved(ctx context.Context, workspaceID string, contact, listID string) (*domain.ContactList, error)
 }
 
 // ContactListService is the part of the contact list service the tools call.
 type ContactListService interface {
-	UpdateContactListStatus(ctx context.Context, workspaceID string, email, listID string, status domain.ContactListStatus, resubscribe bool) (*domain.UpdateContactListStatusResult, error)
-	RemoveContactFromList(ctx context.Context, workspaceID string, email, listID string) error
+	UpdateContactListStatus(ctx context.Context, workspaceID string, contact domain.ContactDesignation, listID string, status domain.ContactListStatus, resubscribe bool) (*domain.UpdateContactListStatusResult, error)
+	RemoveContactFromList(ctx context.Context, workspaceID string, contact domain.ContactDesignation, listID string) error
 }
 
 // CustomEventService is the part of the custom event service the tools call.
@@ -89,7 +91,7 @@ type CustomEventService interface {
 
 // TimelineService is the part of the contact timeline service the tools call.
 type TimelineService interface {
-	List(ctx context.Context, workspaceID string, email string, limit int, cursor *string, entityTypes []string) ([]*domain.ContactTimelineEntry, *string, error)
+	List(ctx context.Context, workspaceID string, contact domain.ContactDesignation, limit int, cursor *string, entityTypes []string) ([]*domain.ContactTimelineEntry, *string, error)
 }
 
 // ListService is the part of the list service the tools call.
@@ -204,7 +206,7 @@ type AutomationService interface {
 	List(ctx context.Context, workspaceID string, filter domain.AutomationFilter) ([]*domain.Automation, int, error)
 	Get(ctx context.Context, workspaceID, automationID string) (*domain.Automation, error)
 	CountJourneys(ctx context.Context, workspaceID string, automationIDs []string) (map[string]domain.JourneyCounts, error)
-	GetContactNodeExecutions(ctx context.Context, workspaceID, automationID, email string) (*domain.ContactAutomation, []*domain.NodeExecution, error)
+	GetContactNodeExecutions(ctx context.Context, workspaceID, automationID string, contact domain.ContactDesignation) (*domain.ContactAutomation, []*domain.NodeExecution, error)
 	GetNodeStats(ctx context.Context, workspaceID, automationID string, since, until *time.Time) (*domain.NodeStatsResponse, error)
 	Activate(ctx context.Context, workspaceID, automationID string) error
 	Pause(ctx context.Context, workspaceID, automationID string) error

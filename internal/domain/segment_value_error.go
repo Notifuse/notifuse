@@ -48,14 +48,26 @@ type SegmentValueError struct {
 	Column string
 	Path   []string
 	Type   string
-	Email  string
-	Value  string
-	Cause  string
+	// ContactID and Email name the contact holding the value: the id is what the computations
+	// work with, the email is what a person reads.
+	ContactID string
+	Email     string
+	Value     string
+	Cause     string
 }
 
 // HasCulprit reports whether the error names the contact holding the value.
 func (e *SegmentValueError) HasCulprit() bool {
-	return e.Email != ""
+	return e.Email != "" || e.ContactID != ""
+}
+
+// culprit is how the sentence names the contact: its email, or its id when the email could not
+// be read.
+func (e *SegmentValueError) culprit() string {
+	if e.Email != "" {
+		return e.Email
+	}
+	return e.ContactID
 }
 
 // Field is the column and the path inside it, joined with dots: custom_json_1.renewed_at.
@@ -76,17 +88,18 @@ func (e *SegmentValueError) Error() string {
 	case SegmentValueTypeNumber:
 		what = "valid number"
 	}
-	return fmt.Sprintf("%s: contact %s holds %q, which is not a %s", e.Field(), e.Email, e.Value, what)
+	return fmt.Sprintf("%s: contact %s holds %q, which is not a %s", e.Field(), e.culprit(), e.Value, what)
 }
 
 // segmentValueErrorJSON is the part of a SegmentValueError an API client receives: the cause is
 // the database's message, which the sentence already carries.
 type segmentValueErrorJSON struct {
-	Column string   `json:"column"`
-	Path   []string `json:"path"`
-	Type   string   `json:"type"`
-	Email  string   `json:"email"`
-	Value  string   `json:"value"`
+	Column    string   `json:"column"`
+	Path      []string `json:"path"`
+	Type      string   `json:"type"`
+	ContactID string   `json:"contact_id,omitempty"`
+	Email     string   `json:"email"`
+	Value     string   `json:"value"`
 }
 
 // MarshalJSON writes the fields a client composes its own sentence from. Path is always an array.
@@ -96,11 +109,12 @@ func (e *SegmentValueError) MarshalJSON() ([]byte, error) {
 		path = []string{}
 	}
 	return json.Marshal(segmentValueErrorJSON{
-		Column: e.Column,
-		Path:   path,
-		Type:   e.Type,
-		Email:  e.Email,
-		Value:  e.Value,
+		Column:    e.Column,
+		Path:      path,
+		Type:      e.Type,
+		ContactID: e.ContactID,
+		Email:     e.Email,
+		Value:     e.Value,
 	})
 }
 
@@ -108,28 +122,33 @@ func (e *SegmentValueError) MarshalJSON() ([]byte, error) {
 func (e *SegmentValueError) LastError(source string) *SegmentLastError {
 	path := append([]string{}, e.Path...)
 	return &SegmentLastError{
-		Kind:   SegmentLastErrorKindValueConversion,
-		Column: e.Column,
-		Path:   path,
-		Type:   e.Type,
-		Email:  e.Email,
-		Value:  e.Value,
-		Cause:  e.Cause,
-		Source: source,
+		Kind:      SegmentLastErrorKindValueConversion,
+		Column:    e.Column,
+		Path:      path,
+		Type:      e.Type,
+		ContactID: e.ContactID,
+		Email:     e.Email,
+		Value:     e.Value,
+		Cause:     e.Cause,
+		Source:    source,
 	}
 }
 
 // SegmentLastError is the last failure of a segment's computation, kept on the segment (as JSONB)
 // so that a failure nobody watched happen is still visible.
+//
+// ContactID is the contact the error names, and Email its address when the error was recorded:
+// the contact queue clears its own error by the id, which a change of email leaves alone.
 type SegmentLastError struct {
-	Kind   string   `json:"kind"`
-	Column string   `json:"column"`
-	Path   []string `json:"path"`
-	Type   string   `json:"type"`
-	Email  string   `json:"email"`
-	Value  string   `json:"value"`
-	Cause  string   `json:"cause"`
-	Source string   `json:"source"`
+	Kind      string   `json:"kind"`
+	Column    string   `json:"column"`
+	Path      []string `json:"path"`
+	Type      string   `json:"type"`
+	ContactID string   `json:"contact_id,omitempty"`
+	Email     string   `json:"email"`
+	Value     string   `json:"value"`
+	Cause     string   `json:"cause"`
+	Source    string   `json:"source"`
 }
 
 // NewOtherSegmentLastError records a failure that is not a value conversion.

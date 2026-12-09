@@ -127,6 +127,7 @@ type MessageHistory struct {
 	ExternalID                  *string              `json:"external_id,omitempty"`     // For idempotency checks
 	SMTPMessageID               *string              `json:"smtp_message_id,omitempty"` // Recipient-visible RFC Message-ID for reply matching; set only for exit_on_reply sends
 	ContactEmail                string               `json:"contact_email"`
+	ContactID                   *string              `json:"contact_id,omitempty"` // Contact the message was sent to; nil when the recipient is not a contact, or no longer is one
 	BroadcastID                 *string              `json:"broadcast_id,omitempty"`
 	AutomationID                *string              `json:"automation_id,omitempty"`                 // Automation this message was sent from (nullable for broadcasts/transactional)
 	TransactionalNotificationID *string              `json:"transactional_notification_id,omitempty"` // Transactional notification this message was sent from
@@ -236,6 +237,12 @@ type MessageHistoryRepository interface {
 	// one, by the automation's current list
 	WasSentForList(ctx context.Context, workspaceID, messageID, email, listID string) (bool, error)
 
+	// GetRenamedRecipient returns the contact message messageID was sent to and the list
+	// written on the message, when it went to email and that contact still exists but no
+	// longer holds email. Both are empty otherwise: no such message, no contact noted on
+	// it, a contact deleted since, no list on the message, or a contact still at email.
+	GetRenamedRecipient(ctx context.Context, workspaceID, messageID, email string) (contactID, listID string, err error)
+
 	// HasRecentForTemplate reports whether an email built from templateID was sent to email
 	// at or after since, counting only sends that did not fail: a failed send must not hold
 	// back the next attempt. The double opt-in confirmation reads it to space its resends.
@@ -259,8 +266,11 @@ type MessageHistoryRepository interface {
 	// address an erasure redacted: they name no one.
 	GetRecipients(ctx context.Context, workspaceID string, ids []string) (map[string]string, error)
 
-	// DeleteForEmail deletes all message history records for a specific email
-	DeleteForEmail(ctx context.Context, workspaceID, email string) error
+	// DeleteForContact redacts the messages an erasure reaches (ErasureScope): the rows
+	// stay, for the statistics that read their dates, without their address, their
+	// contact id or their content. An attachment file is deleted with them unless a
+	// message outside those redacted, or a queued email, still names it.
+	DeleteForContact(ctx context.Context, workspaceID string, scope ErasureScope) error
 }
 
 // BroadcastDeliveryStats pairs what message history knows about a broadcast with
@@ -313,7 +323,8 @@ type MessageListParams struct {
 	ExternalID     string `json:"external_id,omitempty"`     // filter by external ID
 	ListID         string `json:"list_id,omitempty"`         // filter by list ID (array contains)
 	Channel        string `json:"channel,omitempty"`         // email, sms, push, etc.
-	ContactEmail   string `json:"contact_email,omitempty"`   // filter by contact
+	ContactEmail   string `json:"contact_email,omitempty"`   // filter by the address the message was sent to
+	ContactID      string `json:"contact_id,omitempty"`      // filter by the contact the message was sent to
 	BroadcastID    string `json:"broadcast_id,omitempty"`    // filter by broadcast
 	AutomationID   string `json:"automation_id,omitempty"`   // filter by automation
 	TemplateID     string `json:"template_id,omitempty"`     // filter by template
@@ -394,7 +405,7 @@ func (p *MessageListParams) Validate() error {
 	// every matching row: no index serves these orders, so an indexed filter must narrow
 	// the rows first.
 	if !p.DefaultOrder() && p.Filter().RequireBound() != nil {
-		return fmt.Errorf("order_by and order need created_after or an indexed filter: id, contact_email, broadcast_id, automation_id, transactional_notification_id or template_id")
+		return fmt.Errorf("order_by and order need created_after or an indexed filter: id, contact_email, contact_id, broadcast_id, automation_id, transactional_notification_id or template_id")
 	}
 
 	return p.Filter().Validate()

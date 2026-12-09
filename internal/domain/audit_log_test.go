@@ -410,3 +410,46 @@ func TestIsAuditSecretKey_AnchorsKey(t *testing.T) {
 		assert.True(t, IsAuditSecretKey(key), key)
 	}
 }
+
+// The contact of an audited action is named by its address as the target, as before
+// contacts had an id, and by its id in the metadata.
+func TestAuditRecord_NameContact(t *testing.T) {
+	const contactID = "0190d5a4-1c2b-4000-8000-0000000000a1"
+
+	t.Run("a request that named nobody gets the address as its target", func(t *testing.T) {
+		record := NewAuditRecord("", "", "")
+		record.NameContact(contactID, "ann@example.com")
+		event, _ := record.Finalize(200)
+		assert.Equal(t, AuditTargetContact, event.TargetType)
+		assert.Equal(t, "ann@example.com", event.TargetID)
+		assert.Equal(t, contactID, event.Metadata["contact_id"])
+	})
+
+	t.Run("the address the request gave stays the target", func(t *testing.T) {
+		record := NewAuditRecord("", "", "")
+		record.SetTarget(AuditTargetContact, "Ann@Example.com", "")
+		record.NameContact(contactID, "ann@example.com")
+		event, _ := record.Finalize(200)
+		assert.Equal(t, "Ann@Example.com", event.TargetID)
+		assert.Equal(t, contactID, event.Metadata["contact_id"])
+	})
+
+	t.Run("without an address the id is the target", func(t *testing.T) {
+		record := NewAuditRecord("", "", "")
+		record.NameContact(contactID, "")
+		event, _ := record.Finalize(200)
+		assert.Equal(t, contactID, event.TargetID)
+		assert.Equal(t, contactID, event.Metadata["contact_id"])
+	})
+
+	t.Run("nothing known changes nothing", func(t *testing.T) {
+		record := NewAuditRecord("", "", "")
+		record.NameContact("", "")
+		event, _ := record.Finalize(200)
+		assert.Empty(t, event.TargetID)
+		assert.Empty(t, event.TargetType)
+		assert.NotContains(t, event.Metadata, "contact_id")
+		var absent *AuditRecord
+		absent.NameContact(contactID, "ann@example.com")
+	})
+}

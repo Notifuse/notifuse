@@ -33,6 +33,9 @@ func contactVisitSessionRow(rows *sqlmock.Rows, id string, createdAt time.Time, 
 		"desktop", "macOS", "Safari", "FR", 1, 49.5, firstGoal)
 }
 
+// visitsContactID is the id of the contact these tests designate by id.
+const visitsContactID = "0190d5a4-1c2b-4000-8000-00000000000a"
+
 func setupContactVisitsRepo(t *testing.T) (domain.WebAnalyticsContactVisitsRepository, sqlmock.Sqlmock) {
 	ctrl := gomock.NewController(t)
 	workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
@@ -47,9 +50,9 @@ func TestContactVisitsRepository_ListContactSessions(t *testing.T) {
 	ctx := context.Background()
 	at := time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)
 
-	t.Run("bare contact_email, newest first, limit + 1, first goal by goal order", func(t *testing.T) {
+	t.Run("the sessions that name the holder of the email, newest first, limit + 1, first goal by goal order", func(t *testing.T) {
 		repo, mock := setupContactVisitsRepo(t)
-		mock.ExpectQuery(sqlPattern(`FROM web_sessions s WHERE s.contact_email = $1 ORDER BY s.created_at DESC, s.id DESC LIMIT $2`)).
+		mock.ExpectQuery(sqlPattern(`FROM web_sessions s WHERE s.contact_id = (SELECT designated.id FROM contacts designated WHERE designated.email = $1) ORDER BY s.created_at DESC, s.id DESC LIMIT $2`)).
 			WithArgs("ann@example.com", 3).
 			WillReturnRows(contactVisitSessionRow(sqlmock.NewRows(contactVisitSessionColumns), "0190d5a4-1c2b-7000-8000-000000000002", at, "signup"))
 
@@ -64,9 +67,19 @@ func TestContactVisitsRepository_ListContactSessions(t *testing.T) {
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
-	t.Run("the first goal is read by the session's key, in goal order", func(t *testing.T) {
+	t.Run("a contact designated by its id", func(t *testing.T) {
 		repo, mock := setupContactVisitsRepo(t)
-		mock.ExpectQuery(sqlPattern(`(SELECT g.goal_name FROM web_goals g WHERE g.session_date = s.session_date AND g.session_id = s.id ORDER BY g.goal_at, g.tab_id, g.client_ts_ms, g.goal_name LIMIT 1)`)).
+		mock.ExpectQuery(sqlPattern(`FROM web_sessions s WHERE s.contact_id = $1::uuid ORDER BY s.created_at DESC, s.id DESC LIMIT $2`)).
+			WithArgs(visitsContactID, 3).
+			WillReturnRows(sqlmock.NewRows(contactVisitSessionColumns))
+		_, _, err := repo.ListContactSessions(ctx, "ws", visitsContactID, domain.ContactVisitsFilterAll, 2, "")
+		require.NoError(t, err)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("the first goal is read by the session's key, in goal order, among the goals that name the contact or nobody", func(t *testing.T) {
+		repo, mock := setupContactVisitsRepo(t)
+		mock.ExpectQuery(sqlPattern(`(SELECT g.goal_name FROM web_goals g WHERE g.session_date = s.session_date AND g.session_id = s.id AND (g.contact_id IS NULL OR g.contact_id = s.contact_id) ORDER BY g.goal_at, g.tab_id, g.client_ts_ms, g.goal_name LIMIT 1)`)).
 			WillReturnRows(sqlmock.NewRows(contactVisitSessionColumns))
 		_, _, err := repo.ListContactSessions(ctx, "ws", "ann@example.com", domain.ContactVisitsFilterAll, 2, "")
 		require.NoError(t, err)
@@ -91,7 +104,7 @@ func TestContactVisitsRepository_ListContactSessions(t *testing.T) {
 	t.Run("the cursor condition and the goal filter", func(t *testing.T) {
 		repo, mock := setupContactVisitsRepo(t)
 		cursorAt := at.Add(-time.Hour)
-		mock.ExpectQuery(sqlPattern(`WHERE s.contact_email = $1 AND (s.created_at < $2 OR (s.created_at = $2 AND s.id < $3)) AND s.goal_count > 0 ORDER BY s.created_at DESC, s.id DESC LIMIT $4`)).
+		mock.ExpectQuery(sqlPattern(`WHERE s.contact_id = (SELECT designated.id FROM contacts designated WHERE designated.email = $1) AND (s.created_at < $2 OR (s.created_at = $2 AND s.id < $3)) AND s.goal_count > 0 ORDER BY s.created_at DESC, s.id DESC LIMIT $4`)).
 			WithArgs("ann@example.com", cursorAt, "0190d5a4-1c2b-7000-8000-000000000002", 21).
 			WillReturnRows(sqlmock.NewRows(contactVisitSessionColumns))
 
@@ -103,7 +116,7 @@ func TestContactVisitsRepository_ListContactSessions(t *testing.T) {
 
 	t.Run("the email filter", func(t *testing.T) {
 		repo, mock := setupContactVisitsRepo(t)
-		mock.ExpectQuery(sqlPattern(`WHERE s.contact_email = $1 AND s.channel_group = 'email' ORDER BY`)).
+		mock.ExpectQuery(sqlPattern(`WHERE s.contact_id = (SELECT designated.id FROM contacts designated WHERE designated.email = $1) AND s.channel_group = 'email' ORDER BY`)).
 			WithArgs("ann@example.com", 21).
 			WillReturnRows(sqlmock.NewRows(contactVisitSessionColumns))
 		_, _, err := repo.ListContactSessions(ctx, "ws", "ann@example.com", domain.ContactVisitsFilterEmail, 20, "")
@@ -124,14 +137,14 @@ func TestContactVisitsRepository_ContactVisitsSummary(t *testing.T) {
 	at := time.Date(2026, 10, 2, 8, 0, 0, 0, time.UTC)
 
 	expectSummary := func(mock sqlmock.Sqlmock, counts []driver.Value, first *sqlmock.Rows, goals, pages *sqlmock.Rows) {
-		mock.ExpectQuery(sqlPattern(`SELECT COUNT(*), COUNT(*) FILTER (WHERE goal_count > 0), COUNT(*) FILTER (WHERE channel_group = 'email'), COALESCE(ROUND(percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms))::bigint, 0) FROM web_sessions WHERE contact_email = $1`)).
+		mock.ExpectQuery(sqlPattern(`SELECT COUNT(*), COUNT(*) FILTER (WHERE goal_count > 0), COUNT(*) FILTER (WHERE channel_group = 'email'), COALESCE(ROUND(percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms))::bigint, 0) FROM web_sessions WHERE contact_id = (SELECT designated.id FROM contacts designated WHERE designated.email = $1)`)).
 			WithArgs("ann@example.com").
 			WillReturnRows(sqlmock.NewRows([]string{"sessions", "goal_sessions", "email_sessions", "median"}).AddRow(counts...))
-		mock.ExpectQuery(sqlPattern(`FROM web_sessions s WHERE s.contact_email = $1 ORDER BY s.created_at ASC, s.id ASC LIMIT 1`)).
+		mock.ExpectQuery(sqlPattern(`FROM web_sessions s WHERE s.contact_id = (SELECT designated.id FROM contacts designated WHERE designated.email = $1) ORDER BY s.created_at ASC, s.id ASC LIMIT 1`)).
 			WithArgs("ann@example.com").WillReturnRows(first)
-		mock.ExpectQuery(sqlPattern(`SELECT goal_name, COUNT(*), COALESCE(SUM(goal_value), 0) FROM web_goals WHERE contact_email = $1 GROUP BY goal_name ORDER BY COUNT(*) DESC, goal_name LIMIT $2`)).
+		mock.ExpectQuery(sqlPattern(`SELECT goal_name, COUNT(*), COALESCE(SUM(goal_value), 0) FROM web_goals WHERE contact_id = (SELECT designated.id FROM contacts designated WHERE designated.email = $1) GROUP BY goal_name ORDER BY COUNT(*) DESC, goal_name LIMIT $2`)).
 			WithArgs("ann@example.com", 5).WillReturnRows(goals)
-		mock.ExpectQuery(sqlPattern(`SELECT path, COUNT(*) FROM web_pages WHERE contact_email = $1 GROUP BY path ORDER BY COUNT(*) DESC, path LIMIT $2`)).
+		mock.ExpectQuery(sqlPattern(`SELECT path, COUNT(*) FROM web_pages WHERE contact_id = (SELECT designated.id FROM contacts designated WHERE designated.email = $1) GROUP BY path ORDER BY COUNT(*) DESC, path LIMIT $2`)).
 			WithArgs("ann@example.com", 3).WillReturnRows(pages)
 	}
 
@@ -177,18 +190,18 @@ func TestContactVisitsRepository_ContactSessionPages(t *testing.T) {
 	ctx := context.Background()
 	sessionID := "0190d5a4-1c2b-7000-8000-000000000001"
 	enteredAt := time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)
-	ownership := sqlPattern(`SELECT EXISTS (SELECT 1 FROM web_sessions WHERE session_date = $1 AND id = $2 AND contact_email = $3)`)
+	ownership := sqlPattern(`SELECT EXISTS (SELECT 1 FROM web_sessions WHERE session_date = $1 AND id = $2 AND contact_id = (SELECT designated.id FROM contacts designated WHERE designated.email = $3))`)
 
-	t.Run("the session's pages and goals, by key, in order", func(t *testing.T) {
+	t.Run("the session's pages and goals that name the contact or nobody, by key, in order", func(t *testing.T) {
 		repo, mock := setupContactVisitsRepo(t)
 		mock.ExpectQuery(ownership).WithArgs("2026-11-03", sessionID, "ann@example.com").
 			WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
-		mock.ExpectQuery(sqlPattern(`SELECT entered_at, path, duration_ms, page_number, tab_id FROM web_pages WHERE session_date = $1 AND session_id = $2 ORDER BY entered_at, tab_id, page_number LIMIT $3`)).
-			WithArgs("2026-11-03", sessionID, 201).
+		mock.ExpectQuery(sqlPattern(`SELECT entered_at, path, duration_ms, page_number, tab_id FROM web_pages WHERE session_date = $1 AND session_id = $2 AND (contact_id IS NULL OR contact_id = (SELECT designated.id FROM contacts designated WHERE designated.email = $4)) ORDER BY entered_at, tab_id, page_number LIMIT $3`)).
+			WithArgs("2026-11-03", sessionID, 201, "ann@example.com").
 			WillReturnRows(sqlmock.NewRows([]string{"entered_at", "path", "duration_ms", "page_number", "tab_id"}).
 				AddRow(enteredAt, "/", 1000, 1, 7).AddRow(enteredAt.Add(time.Second), "/pricing", 2000, 1, 9))
-		mock.ExpectQuery(sqlPattern(`SELECT goal_at, goal_name, goal_value, path, tab_id FROM web_goals WHERE session_date = $1 AND session_id = $2 ORDER BY goal_at, tab_id, client_ts_ms, goal_name LIMIT $3`)).
-			WithArgs("2026-11-03", sessionID, 201).
+		mock.ExpectQuery(sqlPattern(`SELECT goal_at, goal_name, goal_value, path, tab_id FROM web_goals WHERE session_date = $1 AND session_id = $2 AND (contact_id IS NULL OR contact_id = (SELECT designated.id FROM contacts designated WHERE designated.email = $4)) ORDER BY goal_at, tab_id, client_ts_ms, goal_name LIMIT $3`)).
+			WithArgs("2026-11-03", sessionID, 201, "ann@example.com").
 			WillReturnRows(sqlmock.NewRows([]string{"goal_at", "goal_name", "goal_value", "path", "tab_id"}).
 				AddRow(enteredAt.Add(2*time.Second), "signup", 9.5, "/pricing", 9))
 
@@ -224,8 +237,8 @@ func TestContactVisitsRepository_ContactSessionPages(t *testing.T) {
 			for i := 0; i < tt.goals; i++ {
 				goalRows.AddRow(enteredAt.Add(time.Duration(i)*time.Second), "signup", 1.0, "/", 7)
 			}
-			mock.ExpectQuery(`FROM web_pages`).WithArgs("2026-11-03", sessionID, 201).WillReturnRows(pageRows)
-			mock.ExpectQuery(`FROM web_goals`).WithArgs("2026-11-03", sessionID, 201).WillReturnRows(goalRows)
+			mock.ExpectQuery(`FROM web_pages`).WithArgs("2026-11-03", sessionID, 201, "ann@example.com").WillReturnRows(pageRows)
+			mock.ExpectQuery(`FROM web_goals`).WithArgs("2026-11-03", sessionID, 201, "ann@example.com").WillReturnRows(goalRows)
 
 			got, err := repo.ContactSessionPages(ctx, "ws", "ann@example.com", "2026-11-03", sessionID)
 			require.NoError(t, err)
@@ -236,6 +249,22 @@ func TestContactVisitsRepository_ContactSessionPages(t *testing.T) {
 			require.NoError(t, mock.ExpectationsWereMet())
 		})
 	}
+
+	t.Run("a contact designated by its id", func(t *testing.T) {
+		repo, mock := setupContactVisitsRepo(t)
+		mock.ExpectQuery(sqlPattern(`AND id = $2 AND contact_id = $3::uuid)`)).WithArgs("2026-11-03", sessionID, visitsContactID).
+			WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
+		mock.ExpectQuery(sqlPattern(`FROM web_pages WHERE session_date = $1 AND session_id = $2 AND (contact_id IS NULL OR contact_id = $4::uuid) ORDER BY`)).
+			WithArgs("2026-11-03", sessionID, 201, visitsContactID).
+			WillReturnRows(sqlmock.NewRows([]string{"entered_at", "path", "duration_ms", "page_number", "tab_id"}))
+		mock.ExpectQuery(sqlPattern(`FROM web_goals WHERE session_date = $1 AND session_id = $2 AND (contact_id IS NULL OR contact_id = $4::uuid) ORDER BY`)).
+			WithArgs("2026-11-03", sessionID, 201, visitsContactID).
+			WillReturnRows(sqlmock.NewRows([]string{"goal_at", "goal_name", "goal_value", "path", "tab_id"}))
+
+		_, err := repo.ContactSessionPages(ctx, "ws", visitsContactID, "2026-11-03", sessionID)
+		require.NoError(t, err)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
 
 	t.Run("another contact's session: empty, pages and goals not read", func(t *testing.T) {
 		repo, mock := setupContactVisitsRepo(t)

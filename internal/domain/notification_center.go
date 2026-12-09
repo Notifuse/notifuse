@@ -11,8 +11,10 @@ import (
 //go:generate mockgen -destination mocks/mock_notification_center_service.go -package mocks github.com/Notifuse/notifuse/internal/domain NotificationCenterService
 
 type NotificationCenterService interface {
-	// GetContactPreferences returns public lists and notifications for a contact
-	GetContactPreferences(ctx context.Context, workspaceID string, email string, emailHMAC string) (*ContactPreferencesResponse, error)
+	// GetContactPreferences returns public lists and notifications for the contact that
+	// holds the email. messageID is the message of the link, when it carries one: it adds
+	// the list of a message sent to a contact that has left this email since.
+	GetContactPreferences(ctx context.Context, workspaceID string, email string, emailHMAC string, messageID string) (*ContactPreferencesResponse, error)
 	// UpdateContactPreferences updates a contact's language, timezone and/or
 	// tracking consent. The contact must exist.
 	UpdateContactPreferences(ctx context.Context, req *UpdateContactPreferencesRequest) error
@@ -61,6 +63,23 @@ type ContactPreferencesResponse struct {
 	// for this contact now, which for an unknown consent depends on the
 	// workspace. The recorded consent itself is on Contact.
 	Tracking *ContactTrackingState `json:"tracking,omitempty"`
+	// MessageRecipient is set when the message of the link was sent to a contact that has
+	// changed its email since. When nobody holds the email of the link, it is the only
+	// field set.
+	MessageRecipient *MessageRecipientList `json:"message_recipient,omitempty"`
+}
+
+// MessageRecipientList is what the unsubscribe page is told about the contact a message
+// was sent to, once that contact has left the email of the link: the list of the message,
+// and whether the contact can still be unsubscribed from it. Nothing in it is personal.
+type MessageRecipientList struct {
+	ListID string `json:"list_id"`
+	// ListName is given for a public list only.
+	ListName string `json:"list_name,omitempty"`
+	// CanUnsubscribe is true for a contact that is subscribed to the list, awaits its
+	// confirmation, or has no row on it: an automation also writes to contacts that are
+	// not on its list, and their refusal is recorded too.
+	CanUnsubscribe bool `json:"can_unsubscribe"`
 }
 
 // ContactTrackingState is what the notification center's tracking dialog shows.

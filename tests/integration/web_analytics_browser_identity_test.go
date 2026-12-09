@@ -195,7 +195,7 @@ func runBrowserIdentifyCall(t *testing.T, suite *testutil.IntegrationTestSuite, 
 	bridged := func() int {
 		var events int
 		require.NoError(t, wsDB.QueryRow(
-			`SELECT count(*) FROM custom_events WHERE email = $1 AND event_name = $2`,
+			`SELECT count(*) FROM custom_events WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND event_name = $2`,
 			contactEmail, "browser_identify").Scan(&events))
 		return events
 	}
@@ -207,7 +207,7 @@ func runBrowserIdentifyCall(t *testing.T, suite *testutil.IntegrationTestSuite, 
 	var source string
 	var goalValue *float64
 	require.NoError(t, wsDB.QueryRow(
-		`SELECT source, goal_value FROM custom_events WHERE email = $1 AND event_name = $2`,
+		`SELECT source, goal_value FROM custom_events WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND event_name = $2`,
 		contactEmail, "browser_identify").Scan(&source, &goalValue))
 	assert.Equal(t, "web_analytics", source, "the source distinguishes bridged goals from API ones")
 	require.NotNil(t, goalValue)
@@ -228,8 +228,12 @@ func runBrowserIdentifyToken(t *testing.T, suite *testutil.IntegrationTestSuite,
 	buffer := suite.ServerManager.GetApp().GetWebAnalyticsBuffer()
 	flush := func() { buffer.FlushAll(context.Background()) }
 
+	// The token of a link in an email sent to the contact: it names the contact
+	// as well as the address.
+	var contactID string
+	require.NoError(t, wsDB.QueryRow(`SELECT id::text FROM contacts WHERE email = $1`, contactEmail).Scan(&contactID))
 	token, err := domain.BuildWebIdentifyToken(
-		contactEmail, workspace.Settings.SecretKey, 30*24*time.Hour, time.Now().UTC())
+		contactEmail, contactID, workspace.Settings.SecretKey, 30*24*time.Hour, time.Now().UTC())
 	require.NoError(t, err)
 	require.NotEmpty(t, token)
 
@@ -344,8 +348,8 @@ func waBrowserIdentityWorkspace(t *testing.T, suite *testutil.IntegrationTestSui
 
 	workspace, err := suite.DataFactory.CreateWorkspace(func(w *domain.Workspace) {
 		w.Settings.WebAnalytics = &domain.WebAnalyticsSettings{
-			Enabled:              true,
-			Filters:              domain.DefaultWebFilters(),
+			Enabled: true,
+			Filters: domain.DefaultWebFilters(),
 		}
 	})
 	require.NoError(t, err)

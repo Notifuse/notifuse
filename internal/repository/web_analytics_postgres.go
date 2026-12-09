@@ -48,13 +48,13 @@ var webSessionColumns = []string{
 	"screen_width", "screen_height", "viewport_width", "viewport_height",
 	"device", "browser", "browser_type", "os", "user_agent", "connection_type",
 	"language", "timezone", "country", "region", "city", "latitude", "longitude",
-	"contact_email", "sdk_version",
+	"contact_email", "contact_id", "sdk_version",
 }
 
 var webPageColumns = []string{
 	"session_date", "session_id", "tab_id", "page_number",
 	"beat_seq", "path", "entered_at", "exited_at", "duration_ms", "max_scroll",
-	"is_landing", "is_exit", "entry_type", "contact_email",
+	"is_landing", "is_exit", "entry_type", "contact_email", "contact_id",
 }
 
 var webGoalColumns = []string{
@@ -68,7 +68,7 @@ var webGoalColumns = []string{
 	"screen_width", "screen_height", "viewport_width", "viewport_height",
 	"device", "browser", "browser_type", "os", "user_agent", "connection_type",
 	"language", "timezone", "country", "region", "city", "latitude", "longitude",
-	"contact_email",
+	"contact_email", "contact_id",
 }
 
 // webSessionStickyColumns are the attribution facts that describe the SESSION,
@@ -106,9 +106,15 @@ var webSessionStickyColumns = func() map[string]bool {
 // rollup that runs after the page insert; timestamps take the later value;
 // attribution sticks to the first writer.
 func upsertAssignment(table, c string) string {
+	// Server-managed linkage: the contact a row is identified as, and the address
+	// that contact held at that beat. Sticky once set, beats never clear it. The
+	// two move together, on the id: a beat that names a contact brings both, and
+	// one that names nobody leaves both.
+	if c == "contact_id" {
+		return "contact_id = COALESCE(EXCLUDED.contact_id, " + table + ".contact_id)"
+	}
 	if c == "contact_email" {
-		// Server-managed linkage: sticky once set, beats never clear it.
-		return "contact_email = COALESCE(EXCLUDED.contact_email, " + table + ".contact_email)"
+		return "contact_email = CASE WHEN EXCLUDED.contact_id IS NOT NULL THEN EXCLUDED.contact_email ELSE " + table + ".contact_email END"
 	}
 	if table == "web_sessions" {
 		switch {
@@ -328,7 +334,7 @@ func webSessionValues(s *domain.WebSession) []interface{} {
 		clampSmallint(s.ScreenWidth), clampSmallint(s.ScreenHeight), clampSmallint(s.ViewportWidth), clampSmallint(s.ViewportHeight),
 		s.Device, s.Browser, s.BrowserType, s.OS, s.UserAgent, s.ConnectionType,
 		s.Language, s.Timezone, s.Country, s.Region, s.City, s.Latitude, s.Longitude,
-		s.ContactEmail, s.SDKVersion,
+		s.ContactEmail, webContactIDValue(s.ContactID), s.SDKVersion,
 	}
 }
 
@@ -336,8 +342,17 @@ func webPageValues(p *domain.WebPage) []interface{} {
 	return []interface{}{
 		p.SessionDate, p.SessionID, p.TabID, clampSmallint(p.PageNumber),
 		p.BeatSeq, p.Path, p.EnteredAt, p.ExitedAt, clampInt32(p.DurationMs), clampSmallint(p.MaxScroll),
-		p.IsLanding, p.IsExit, p.EntryType, p.ContactEmail,
+		p.IsLanding, p.IsExit, p.EntryType, p.ContactEmail, webContactIDValue(p.ContactID),
 	}
+}
+
+// webContactIDValue is the contact_id written on a web analytics row: NULL for a
+// row that names no contact, an empty id included, since the column is a UUID.
+func webContactIDValue(contactID *string) interface{} {
+	if contactID == nil || *contactID == "" {
+		return nil
+	}
+	return *contactID
 }
 
 func webGoalValues(g *domain.WebGoal) ([]interface{}, error) {
@@ -360,7 +375,7 @@ func webGoalValues(g *domain.WebGoal) ([]interface{}, error) {
 		clampSmallint(g.ScreenWidth), clampSmallint(g.ScreenHeight), clampSmallint(g.ViewportWidth), clampSmallint(g.ViewportHeight),
 		g.Device, g.Browser, g.BrowserType, g.OS, g.UserAgent, g.ConnectionType,
 		g.Language, g.Timezone, g.Country, g.Region, g.City, g.Latitude, g.Longitude,
-		g.ContactEmail,
+		g.ContactEmail, webContactIDValue(g.ContactID),
 	}, nil
 }
 
@@ -368,20 +383,20 @@ func webGoalValues(g *domain.WebGoal) ([]interface{}, error) {
 // key first so two replicas flushing overlapping sessions lock rows in the
 // same order and cannot deadlock. A flush that hits a missing monthly
 // partition creates the needed partitions and retries once.
-// AnonymizeContact clears contact_email for one address across the three web
-// analytics tables.
+// AnonymizeContact clears the identity (contact_email and contact_id) on the rows an
+// erasure reaches (domain.ErasureScope) across the three web analytics tables.
 //
 // Without it, deleting a contact leaves their email stamped on every session,
 // page and goal they ever produced — and the sticky COALESCE in the upsert means
 // no later beat can ever clear it. The ingest-side contact gate stops NEW beats
 // re-stamping a deleted contact; this erases what was already written.
 //
-// Partition pruning cannot help here (the address is not the partition key), so
-// this is a full scan of the workspace's web tables. It runs once per contact
-// deletion, which is rare, and the partial contact_email indexes keep it to the
-// identified rows only.
-func (r *webAnalyticsRepository) AnonymizeContact(ctx context.Context, workspaceID string, email string) error {
-	if strings.TrimSpace(email) == "" {
+// Partition pruning cannot help here (the contact is not the partition key), so
+// this is a scan of the workspace's web tables. It runs once per contact
+// deletion, which is rare, and the partial contact_email and contact_id indexes
+// keep it to the identified rows only.
+func (r *webAnalyticsRepository) AnonymizeContact(ctx context.Context, workspaceID string, scope domain.ErasureScope) error {
+	if scope.ContactID == "" && strings.TrimSpace(scope.Email) == "" {
 		return nil
 	}
 	db, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
@@ -389,9 +404,10 @@ func (r *webAnalyticsRepository) AnonymizeContact(ctx context.Context, workspace
 		return fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 	for _, table := range schema.WebAnalyticsTableNames {
-		if _, err := db.ExecContext(ctx,
-			fmt.Sprintf(`UPDATE %s SET contact_email = NULL WHERE contact_email = $1`, table), email,
-		); err != nil {
+		args := &statementArgs{}
+		query := fmt.Sprintf(`UPDATE %s w SET contact_email = NULL, contact_id = NULL WHERE `, table) +
+			erasureScopeCondition(scope, "w", "contact_email", args)
+		if _, err := db.ExecContext(ctx, query, args.values...); err != nil {
 			return fmt.Errorf("failed to anonymize %s: %w", table, err)
 		}
 	}

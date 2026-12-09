@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -13,6 +14,8 @@ type NotificationCenterService struct {
 	contactRepo   domain.ContactRepository
 	workspaceRepo domain.WorkspaceRepository
 	listRepo      domain.ListRepository
+	messageRepo   domain.MessageHistoryRepository
+	contactLists  domain.ContactListRepository
 	logger        logger.Logger
 }
 
@@ -20,19 +23,27 @@ func NewNotificationCenterService(
 	contactRepo domain.ContactRepository,
 	workspaceRepo domain.WorkspaceRepository,
 	listRepo domain.ListRepository,
+	messageRepo domain.MessageHistoryRepository,
+	contactLists domain.ContactListRepository,
 	logger logger.Logger,
 ) *NotificationCenterService {
 	return &NotificationCenterService{
 		contactRepo:   contactRepo,
 		workspaceRepo: workspaceRepo,
 		listRepo:      listRepo,
+		messageRepo:   messageRepo,
+		contactLists:  contactLists,
 		logger:        logger,
 	}
 }
 
-// GetContactPreferences returns the notification center data for a contact
-// It returns public lists and public transactional notifications
-func (s *NotificationCenterService) GetContactPreferences(ctx context.Context, workspaceID string, email string, emailHMAC string) (*domain.ContactPreferencesResponse, error) {
+// GetContactPreferences returns the notification center data of the contact that holds
+// the email: its lists, the public lists and its tracking state. messageID is the message
+// of the link, when it carries one. When that message was sent to a contact that has left
+// the email since, the answer also tells the list of the message, so that the unsubscribe
+// page can offer to unsubscribe that contact; when nobody holds the email, it tells
+// nothing else.
+func (s *NotificationCenterService) GetContactPreferences(ctx context.Context, workspaceID string, email string, emailHMAC string, messageID string) (*domain.ContactPreferencesResponse, error) {
 	// Verify that the email HMAC is valid
 	// This is a simple security measure to verify the request is legitimate
 	// The workspace should have a secret key that is used to generate the HMAC
@@ -53,40 +64,100 @@ func (s *NotificationCenterService) GetContactPreferences(ctx context.Context, w
 	contact, err := s.contactRepo.GetContactByEmail(ctx, workspaceID, email)
 	if err != nil {
 		if strings.Contains(err.Error(), "contact not found") {
+			if messageID != "" {
+				lists, _ := s.existingLists(ctx, workspaceID)
+				if recipient := s.messageRecipientList(ctx, workspaceID, messageID, email, lists); recipient != nil {
+					return &domain.ContactPreferencesResponse{MessageRecipient: recipient}, nil
+				}
+			}
 			return nil, err
 		}
 		s.logger.WithField("email", email).Error(fmt.Sprintf("Failed to get contact: %v", err))
 		return nil, fmt.Errorf("failed to get contact: %w", err)
 	}
 
-	// Get public lists for this workspace
-	var publicLists []*domain.List
-
-	// Get lists using the list service
-
-	lists, err := s.listRepo.GetLists(ctx, workspaceID)
-	if err != nil {
-		s.logger.Error(fmt.Sprintf("Failed to get lists: %v", err))
-	} else {
-		// Filter to only include public lists
-		for _, list := range lists {
-			if list.IsPublic && list.DeletedAt == nil {
-				publicLists = append(publicLists, list)
-			}
-		}
-	}
+	lists, publicLists := s.existingLists(ctx, workspaceID)
 
 	// The contact object carries the same rows, so both are filtered
 	contact.ContactLists = visibleContactLists(contact.ContactLists, publicLists)
 
 	return &domain.ContactPreferencesResponse{
-		Contact:      contact,
-		PublicLists:  publicLists,
-		ContactLists: contact.ContactLists,
-		LogoURL:      workspace.Settings.LogoURL,
-		WebsiteURL:   workspace.Settings.WebsiteURL,
-		Tracking:     domain.NewContactTrackingState(workspace.Settings.TrackingPolicy(), contact),
+		Contact:          contact,
+		PublicLists:      publicLists,
+		ContactLists:     contact.ContactLists,
+		LogoURL:          workspace.Settings.LogoURL,
+		WebsiteURL:       workspace.Settings.WebsiteURL,
+		Tracking:         domain.NewContactTrackingState(workspace.Settings.TrackingPolicy(), contact),
+		MessageRecipient: s.messageRecipientList(ctx, workspaceID, messageID, email, lists),
 	}, nil
+}
+
+// existingLists returns the lists of the workspace that were not deleted, and the public
+// ones among them. Lists that cannot be read are logged and taken as none.
+func (s *NotificationCenterService) existingLists(ctx context.Context, workspaceID string) (lists, publicLists []*domain.List) {
+	all, err := s.listRepo.GetLists(ctx, workspaceID)
+	if err != nil {
+		s.logger.Error(fmt.Sprintf("Failed to get lists: %v", err))
+		return nil, nil
+	}
+	for _, list := range all {
+		if list.DeletedAt != nil {
+			continue
+		}
+		lists = append(lists, list)
+		if list.IsPublic {
+			publicLists = append(publicLists, list)
+		}
+	}
+	return lists, publicLists
+}
+
+// messageRecipientList tells the list of a message sent at email to a contact that has
+// left this email since, and whether that contact can still be unsubscribed from it. It is
+// nil when the link carries no such message, when the list of the message no longer
+// exists, and when either cannot be read: the page then shows what it shows without it.
+func (s *NotificationCenterService) messageRecipientList(ctx context.Context, workspaceID, messageID, email string, lists []*domain.List) *domain.MessageRecipientList {
+	if messageID == "" {
+		return nil
+	}
+	contactID, listID, err := s.messageRepo.GetRenamedRecipient(ctx, workspaceID, messageID, email)
+	if err != nil {
+		s.logger.WithField("message_id", messageID).Error(fmt.Sprintf("Failed to get the recipient of the message: %v", err))
+		return nil
+	}
+	if contactID == "" {
+		return nil
+	}
+
+	var list *domain.List
+	for _, l := range lists {
+		if l.ID == listID {
+			list = l
+			break
+		}
+	}
+	if list == nil {
+		return nil
+	}
+
+	recipient := &domain.MessageRecipientList{ListID: list.ID}
+	if list.IsPublic {
+		recipient.ListName = list.Name
+	}
+
+	// A removed row is not returned: the contact is then asked as one without a row.
+	row, err := s.contactLists.GetContactListByIDs(ctx, workspaceID, contactID, list.ID)
+	var notFound *domain.ErrContactListNotFound
+	switch {
+	case errors.As(err, &notFound):
+		recipient.CanUnsubscribe = true
+	case err != nil:
+		s.logger.WithField("message_id", messageID).Error(fmt.Sprintf("Failed to get the subscription of the recipient of the message: %v", err))
+		return nil
+	default:
+		recipient.CanUnsubscribe = row.Status == domain.ContactListStatusActive || row.Status == domain.ContactListStatusPending
+	}
+	return recipient
 }
 
 // visibleContactLists keeps the rows the contact can act on in their preferences: every
@@ -158,7 +229,8 @@ func (s *NotificationCenterService) UpdateContactPreferences(ctx context.Context
 		contact.Timezone = &domain.NullableString{String: req.Timezone, IsNull: false}
 	}
 
-	_, err = s.contactRepo.UpsertContact(ctx, req.WorkspaceID, contact)
+	// The holder of a signed link is designated by its email alone.
+	_, err = s.contactRepo.UpsertContact(ctx, req.WorkspaceID, contact, domain.ContactUpsertEmailOnly())
 	if err != nil {
 		s.logger.Error(fmt.Sprintf("Failed to upsert contact preferences: %v", err))
 		return fmt.Errorf("failed to update contact preferences: %w", err)

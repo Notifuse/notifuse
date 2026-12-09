@@ -377,14 +377,14 @@ func TestGapQB_TriggerLeafGuards(t *testing.T) {
 	qb := NewQueryBuilder()
 
 	t.Run("trigger node and branch guards mirror the segment ones", func(t *testing.T) {
-		_, _, _, err := qb.parseNodeWithEmailRef(&domain.TreeNode{Kind: "sideways"}, 1, "NEW.email")
+		_, _, _, err := qb.parseNodeWithContactRef(&domain.TreeNode{Kind: "sideways"}, 1, "NEW.contact_id")
 		require.EqualError(t, err, "invalid node kind: sideways")
 
-		_, _, _, err = qb.parseBranchWithEmailRef(nil, 1, "NEW.email")
+		_, _, _, err = qb.parseBranchWithContactRef(nil, 1, "NEW.contact_id")
 		require.EqualError(t, err, "branch cannot be nil")
 
-		cond, args, next, err := qb.parseBranchWithEmailRef(
-			&domain.TreeNodeBranch{Operator: "and"}, 5, "NEW.email")
+		cond, args, next, err := qb.parseBranchWithContactRef(
+			&domain.TreeNodeBranch{Operator: "and"}, 5, "NEW.contact_id")
 		require.NoError(t, err)
 		assert.Equal(t, "", cond)
 		assert.Empty(t, args)
@@ -392,7 +392,7 @@ func TestGapQB_TriggerLeafGuards(t *testing.T) {
 	})
 
 	t.Run("every trigger leaf payload is required by name", func(t *testing.T) {
-		_, _, _, err := qb.parseLeafWithEmailRef(nil, 1, "NEW.email")
+		_, _, _, err := qb.parseLeafWithContactRef(nil, 1, "NEW.contact_id")
 		require.EqualError(t, err, "leaf cannot be nil")
 
 		cases := []struct {
@@ -409,7 +409,7 @@ func TestGapQB_TriggerLeafGuards(t *testing.T) {
 				"leaf with source 'custom_events_goals' must have 'custom_events_goal' field"},
 		}
 		for _, tc := range cases {
-			_, _, _, err := qb.parseLeafWithEmailRef(tc.leaf, 1, "NEW.email")
+			_, _, _, err := qb.parseLeafWithContactRef(tc.leaf, 1, "NEW.contact_id")
 			assert.EqualError(t, err, tc.want)
 		}
 	})
@@ -417,8 +417,8 @@ func TestGapQB_TriggerLeafGuards(t *testing.T) {
 	t.Run("trigger unsupported source does not list supported sources", func(t *testing.T) {
 		// Pins the deliberate message difference from parseLeaf, whose error
 		// enumerates the supported sources.
-		_, _, _, err := qb.parseLeafWithEmailRef(
-			&domain.TreeNodeLeaf{Source: "orders"}, 1, "NEW.email")
+		_, _, _, err := qb.parseLeafWithContactRef(
+			&domain.TreeNodeLeaf{Source: "orders"}, 1, "NEW.contact_id")
 		require.EqualError(t, err, "unsupported source: orders")
 	})
 
@@ -432,25 +432,25 @@ func TestGapQB_TriggerLeafGuards(t *testing.T) {
 				}},
 			}}
 		}
-		cond, args, next, err := qb.parseBranchWithEmailRef(
+		cond, args, next, err := qb.parseBranchWithContactRef(
 			&domain.TreeNodeBranch{Operator: "or", Leaves: []*domain.TreeNode{leaf("FR"), leaf("DE")}},
-			1, "NEW.email")
+			1, "NEW.contact_id")
 		require.NoError(t, err)
 		assert.Equal(t,
-			"(EXISTS (SELECT 1 FROM contacts WHERE email = NEW.email AND country = $1)"+
-				" OR EXISTS (SELECT 1 FROM contacts WHERE email = NEW.email AND country = $2))", cond)
+			"(EXISTS (SELECT 1 FROM contacts WHERE id = NEW.contact_id AND country = $1)"+
+				" OR EXISTS (SELECT 1 FROM contacts WHERE id = NEW.contact_id AND country = $2))", cond)
 		assert.Equal(t, []interface{}{"FR", "DE"}, args)
 		assert.Equal(t, 3, next)
 	})
 
 	t.Run("trigger contact conditions with no filters only require existence", func(t *testing.T) {
-		_, _, _, err := qb.parseContactConditionsForTrigger(nil, 1, "NEW.email")
+		_, _, _, err := qb.parseContactConditionsForTrigger(nil, 1, "NEW.contact_id")
 		require.EqualError(t, err, "contact condition cannot be nil")
 
 		cond, args, next, err := qb.parseContactConditionsForTrigger(
-			&domain.ContactCondition{}, 2, "NEW.email")
+			&domain.ContactCondition{}, 2, "NEW.contact_id")
 		require.NoError(t, err)
-		assert.Equal(t, "EXISTS (SELECT 1 FROM contacts WHERE email = NEW.email)", cond)
+		assert.Equal(t, "EXISTS (SELECT 1 FROM contacts WHERE id = NEW.contact_id)", cond)
 		assert.Empty(t, args)
 		assert.Equal(t, 2, next)
 
@@ -458,7 +458,7 @@ func TestGapQB_TriggerLeafGuards(t *testing.T) {
 			&domain.ContactCondition{Filters: []*domain.DimensionFilter{
 				{FieldName: "nickname", FieldType: "string", Operator: "equals",
 					StringValues: []string{"x"}},
-			}}, 1, "NEW.email")
+			}}, 1, "NEW.contact_id")
 		require.EqualError(t, err, "invalid field name: nickname")
 	})
 
@@ -470,7 +470,7 @@ func TestGapQB_TriggerLeafGuards(t *testing.T) {
 				TimeframeOperator: "in_the_last_days", TimeframeValues: []string{"abc"},
 			},
 		}}
-		_, _, err := qb.BuildTriggerCondition(tree, "NEW.email")
+		_, _, err := qb.BuildTriggerCondition(tree, "NEW.contact_id")
 		require.ErrorContains(t, err, "invalid days value:")
 	})
 }
@@ -479,85 +479,85 @@ func TestGapQB_TriggerListTimelineGoalGuards(t *testing.T) {
 	qb := NewQueryBuilder()
 
 	t.Run("contact list trigger guards and NOT IN shape", func(t *testing.T) {
-		_, _, _, err := qb.parseContactListConditionsWithEmailRef(nil, 1, "NEW.email")
+		_, _, _, err := qb.parseContactListConditionsWithContactRef(nil, 1, "NEW.contact_id")
 		require.EqualError(t, err, "contact_list condition cannot be nil")
 
-		_, _, _, err = qb.parseContactListConditionsWithEmailRef(
-			&domain.ContactListCondition{Operator: "in"}, 1, "NEW.email")
+		_, _, _, err = qb.parseContactListConditionsWithContactRef(
+			&domain.ContactListCondition{Operator: "in"}, 1, "NEW.contact_id")
 		require.EqualError(t, err, "contact_list must have 'list_id'")
 
-		_, _, _, err = qb.parseContactListConditionsWithEmailRef(
-			&domain.ContactListCondition{Operator: "maybe", ListID: "list-9"}, 1, "NEW.email")
+		_, _, _, err = qb.parseContactListConditionsWithContactRef(
+			&domain.ContactListCondition{Operator: "maybe", ListID: "list-9"}, 1, "NEW.contact_id")
 		require.EqualError(t, err, "invalid contact_list operator: maybe (must be 'in' or 'not_in')")
 
 		status := "active"
-		cond, args, next, err := qb.parseContactListConditionsWithEmailRef(
+		cond, args, next, err := qb.parseContactListConditionsWithContactRef(
 			&domain.ContactListCondition{Operator: "not_in", ListID: "list-9", Status: &status},
-			1, "NEW.email")
+			1, "NEW.contact_id")
 		require.NoError(t, err)
 		assert.Equal(t, "NOT EXISTS (SELECT 1 FROM contact_lists cl JOIN lists l ON cl.list_id = l.id "+
-			"WHERE cl.email = NEW.email AND cl.list_id = $1 AND cl.status = $2 "+
+			"WHERE cl.contact_id = NEW.contact_id AND cl.list_id = $1 AND cl.status = $2 "+
 			"AND cl.deleted_at IS NULL AND l.deleted_at IS NULL)", cond)
 		assert.Equal(t, []interface{}{"list-9", "active"}, args)
 		assert.Equal(t, 3, next)
 	})
 
 	t.Run("timeline trigger guards reject missing and bad operators", func(t *testing.T) {
-		_, _, _, err := qb.parseContactTimelineConditionsWithEmailRef(nil, 1, "NEW.email")
+		_, _, _, err := qb.parseContactTimelineConditionsWithContactRef(nil, 1, "NEW.contact_id")
 		require.EqualError(t, err, "contact_timeline condition cannot be nil")
 
-		_, _, _, err = qb.parseContactTimelineConditionsWithEmailRef(
-			&domain.ContactTimelineCondition{CountOperator: "at_least"}, 1, "NEW.email")
+		_, _, _, err = qb.parseContactTimelineConditionsWithContactRef(
+			&domain.ContactTimelineCondition{CountOperator: "at_least"}, 1, "NEW.contact_id")
 		require.EqualError(t, err, "contact_timeline must have 'kind'")
 
-		_, _, _, err = qb.parseContactTimelineConditionsWithEmailRef(
-			&domain.ContactTimelineCondition{Kind: "email.sent"}, 1, "NEW.email")
+		_, _, _, err = qb.parseContactTimelineConditionsWithContactRef(
+			&domain.ContactTimelineCondition{Kind: "email.sent"}, 1, "NEW.contact_id")
 		require.EqualError(t, err, "contact_timeline must have 'count_operator'")
 
-		_, _, _, err = qb.parseContactTimelineConditionsWithEmailRef(
+		_, _, _, err = qb.parseContactTimelineConditionsWithContactRef(
 			&domain.ContactTimelineCondition{Kind: "email.sent", CountOperator: "many", CountValue: 1},
-			1, "NEW.email")
+			1, "NEW.contact_id")
 		require.EqualError(t, err,
 			"invalid count_operator: many (must be 'at_least', 'at_most', or 'exactly')")
 	})
 
 	t.Run("timeline trigger propagates timeframe and filter failures", func(t *testing.T) {
 		op := "before_date"
-		_, _, _, err := qb.parseContactTimelineConditionsWithEmailRef(
+		_, _, _, err := qb.parseContactTimelineConditionsWithContactRef(
 			&domain.ContactTimelineCondition{
 				Kind: "email.opened", CountOperator: "at_least", CountValue: 1,
 				TimeframeOperator: &op, TimeframeValues: []string{"garbage"},
-			}, 1, "NEW.email")
+			}, 1, "NEW.contact_id")
 		require.ErrorContains(t, err, "invalid time:")
 
-		_, _, _, err = qb.parseContactTimelineConditionsWithEmailRef(
+		_, _, _, err = qb.parseContactTimelineConditionsWithContactRef(
 			&domain.ContactTimelineCondition{
 				Kind: "email.opened", CountOperator: "at_least", CountValue: 1,
 				Filters: []*domain.DimensionFilter{
 					{FieldName: "", FieldType: "string", Operator: "equals",
 						StringValues: []string{"x"}},
 				},
-			}, 1, "NEW.email")
+			}, 1, "NEW.contact_id")
 		require.EqualError(t, err, "filter must have 'field_name'")
 	})
 
 	t.Run("timeline at_most and template scoping compile exactly", func(t *testing.T) {
-		cond, args, next, err := qb.parseContactTimelineConditionsWithEmailRef(
+		cond, args, next, err := qb.parseContactTimelineConditionsWithContactRef(
 			&domain.ContactTimelineCondition{Kind: "email.sent", CountOperator: "at_most", CountValue: 3},
-			1, "NEW.email")
+			1, "NEW.contact_id")
 		require.NoError(t, err)
-		assert.Equal(t, "(SELECT COUNT(*) FROM contact_timeline ct WHERE ct.email = NEW.email "+
+		assert.Equal(t, "(SELECT COUNT(*) FROM contact_timeline ct WHERE ct.contact_id = NEW.contact_id "+
 			"AND ct.kind = $1) <= $2", cond)
 		assert.Equal(t, []interface{}{"email.sent", 3}, args)
 		assert.Equal(t, 3, next)
 
 		tpl := "tpl-1"
-		cond, args, next, err = qb.parseContactTimelineConditionsWithEmailRef(
+		cond, args, next, err = qb.parseContactTimelineConditionsWithContactRef(
 			&domain.ContactTimelineCondition{
 				Kind: "email.opened", CountOperator: "at_least", CountValue: 1, TemplateID: &tpl,
-			}, 1, "NEW.email")
+			}, 1, "NEW.contact_id")
 		require.NoError(t, err)
-		assert.Equal(t, "(SELECT COUNT(*) FROM contact_timeline ct WHERE ct.email = NEW.email "+
+		assert.Equal(t, "(SELECT COUNT(*) FROM contact_timeline ct WHERE ct.contact_id = NEW.contact_id "+
 			"AND ct.kind = $1 AND ct.entity_id IN (SELECT id FROM message_history WHERE template_id = $2)) >= $3", cond)
 		assert.Equal(t, []interface{}{"email.opened", "tpl-1", 1}, args)
 		assert.Equal(t, 4, next)
@@ -569,68 +569,68 @@ func TestGapQB_TriggerListTimelineGoalGuards(t *testing.T) {
 				GoalType: "purchase", AggregateOperator: agg, Operator: op, Value: value,
 			}
 		}
-		cond, args, next, err := qb.parseCustomEventsGoalConditionWithEmailRef(
-			goal("avg", "gte", 250), 1, "NEW.email")
+		cond, args, next, err := qb.parseCustomEventsGoalConditionWithContactRef(
+			goal("avg", "gte", 250), 1, "NEW.contact_id")
 		require.NoError(t, err)
-		assert.Equal(t, "EXISTS (SELECT 1 FROM custom_events ce WHERE ce.email = NEW.email "+
-			"AND ce.deleted_at IS NULL AND ce.goal_type = $1 GROUP BY ce.email "+
+		assert.Equal(t, "EXISTS (SELECT 1 FROM custom_events ce WHERE ce.contact_id = NEW.contact_id "+
+			"AND ce.deleted_at IS NULL AND ce.goal_type = $1 GROUP BY ce.contact_id "+
 			"HAVING COALESCE(AVG(ce.goal_value), 0) >= $2)", cond)
 		assert.Equal(t, []interface{}{"purchase", 250.0}, args)
 		assert.Equal(t, 3, next)
 
-		cond, _, _, err = qb.parseCustomEventsGoalConditionWithEmailRef(goal("min", "lte", 5), 1, "NEW.email")
+		cond, _, _, err = qb.parseCustomEventsGoalConditionWithContactRef(goal("min", "lte", 5), 1, "NEW.contact_id")
 		require.NoError(t, err)
 		assert.Contains(t, cond, "HAVING MIN(ce.goal_value) <= $2")
 
-		cond, _, _, err = qb.parseCustomEventsGoalConditionWithEmailRef(goal("max", "eq", 9), 1, "NEW.email")
+		cond, _, _, err = qb.parseCustomEventsGoalConditionWithContactRef(goal("max", "eq", 9), 1, "NEW.contact_id")
 		require.NoError(t, err)
 		assert.Contains(t, cond, "HAVING MAX(ce.goal_value) = $2")
 	})
 
 	t.Run("goal trigger guards name each bad enum", func(t *testing.T) {
-		_, _, _, err := qb.parseCustomEventsGoalConditionWithEmailRef(nil, 1, "NEW.email")
+		_, _, _, err := qb.parseCustomEventsGoalConditionWithContactRef(nil, 1, "NEW.contact_id")
 		require.EqualError(t, err, "custom_events_goal condition cannot be nil")
 
-		_, _, _, err = qb.parseCustomEventsGoalConditionWithEmailRef(
+		_, _, _, err = qb.parseCustomEventsGoalConditionWithContactRef(
 			&domain.CustomEventsGoalCondition{
 				GoalType: "donation", AggregateOperator: "sum", Operator: "gte", Value: 1,
-			}, 1, "NEW.email")
+			}, 1, "NEW.contact_id")
 		require.EqualError(t, err, "invalid goal_type: donation (must be one of: "+
 			"[purchase subscription lead signup booking trial other] or '*' for all)")
 
-		_, _, _, err = qb.parseCustomEventsGoalConditionWithEmailRef(
+		_, _, _, err = qb.parseCustomEventsGoalConditionWithContactRef(
 			&domain.CustomEventsGoalCondition{
 				GoalType: "purchase", AggregateOperator: "median", Operator: "gte", Value: 1,
-			}, 1, "NEW.email")
+			}, 1, "NEW.contact_id")
 		require.EqualError(t, err, "invalid aggregate_operator: median")
 
-		_, _, _, err = qb.parseCustomEventsGoalConditionWithEmailRef(
+		_, _, _, err = qb.parseCustomEventsGoalConditionWithContactRef(
 			&domain.CustomEventsGoalCondition{
 				GoalType: "purchase", AggregateOperator: "sum", Operator: "approx", Value: 1,
-			}, 1, "NEW.email")
+			}, 1, "NEW.contact_id")
 		require.EqualError(t, err, "invalid operator: approx")
 
-		_, _, _, err = qb.parseCustomEventsGoalConditionWithEmailRef(
+		_, _, _, err = qb.parseCustomEventsGoalConditionWithContactRef(
 			&domain.CustomEventsGoalCondition{
 				GoalType: "purchase", AggregateOperator: "sum", Operator: "between", Value: 1,
-			}, 1, "NEW.email")
+			}, 1, "NEW.contact_id")
 		require.EqualError(t, err, "between operator requires value_2")
 
-		_, _, _, err = qb.parseCustomEventsGoalConditionWithEmailRef(
+		_, _, _, err = qb.parseCustomEventsGoalConditionWithContactRef(
 			&domain.CustomEventsGoalCondition{
 				GoalType: "purchase", AggregateOperator: "sum", Operator: "gte", Value: 1,
 				TimeframeOperator: "before_date", TimeframeValues: []string{"garbage"},
-			}, 1, "NEW.email")
+			}, 1, "NEW.contact_id")
 		require.ErrorContains(t, err, "invalid time:")
 
-		_, _, _, err = qb.parseCustomEventsGoalConditionWithEmailRef(
+		_, _, _, err = qb.parseCustomEventsGoalConditionWithContactRef(
 			&domain.CustomEventsGoalCondition{
 				GoalType: "purchase", AggregateOperator: "sum", Operator: "gte", Value: 1,
 				Filters: []*domain.DimensionFilter{
 					{FieldName: "", FieldType: "string", Operator: "equals",
 						StringValues: []string{"x"}},
 				},
-			}, 1, "NEW.email")
+			}, 1, "NEW.contact_id")
 		require.EqualError(t, err, "filter must have 'field_name'")
 	})
 }

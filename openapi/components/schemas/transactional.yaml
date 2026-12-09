@@ -28,7 +28,12 @@ TransactionalNotificationSendParams:
       description: External ID for idempotency checks
       example: txn_12345
     contact:
-      $ref: 'contact.yaml#/Contact'
+      allOf:
+        - $ref: 'contact.yaml#/ContactInput'
+      description: >-
+        The recipient, created or updated before the send. With the contacts write permission it can be designated
+        by its `id` or its `external_id` instead of its email, as in `contacts.upsert`, and the email goes to the
+        address the contact then holds. Without that permission only `email` is read.
     channels:
       type: array
       description: Channels to send through (at least one required)

@@ -112,8 +112,14 @@ type SendBroadcastState struct {
 	FailedCount     int    `json:"failed_count"`   // Template/build failures during enqueueing
 	ChannelType     string `json:"channel_type"`
 	RecipientOffset int64  `json:"recipient_offset"`
-	// LastProcessedEmail is the cursor for keyset pagination - stores the last email processed
-	// to enable deterministic pagination across task executions (fixes Issue #157)
+	// LastProcessedID is the cursor for keyset pagination: the id of the last contact
+	// processed, so that pagination is deterministic across task executions. An id never
+	// changes: a contact whose email changes during the send is served once.
+	LastProcessedID string `json:"last_processed_id,omitempty"`
+	// LastProcessedEmail is the cursor releases before 46.0 saved, the address of the last
+	// recipient. The upgrade to 46.0 refuses to start while a send task holds one, and a
+	// run that finds one stops: it cannot be turned into a place among the ids, and
+	// starting again from the first contact would send the broadcast twice.
 	LastProcessedEmail string `json:"last_processed_email,omitempty"`
 	// New fields for A/B testing phases
 	Phase                     string `json:"phase"` // "test", "winner", or "single"
@@ -134,12 +140,11 @@ type BuildSegmentState struct {
 	ProcessedCount int    `json:"processed_count"`
 	MatchedCount   int    `json:"matched_count"`
 	ContactOffset  int64  `json:"contact_offset"` // Contacts scanned so far
-	// LastEmail is the last email of the last fully processed batch: the build resumes after it.
-	// Empty before the first batch, and in a state saved before it was recorded, where the build
-	// resumes once by ContactOffset.
-	LastEmail string `json:"last_email,omitempty"`
-	BatchSize int    `json:"batch_size"` // Contacts per batch
-	StartedAt string `json:"started_at"`
+	// LastContactID is the id of the last contact of the last fully processed batch: the build
+	// resumes after it. Empty before the first batch.
+	LastContactID string `json:"last_contact_id,omitempty"`
+	BatchSize     int    `json:"batch_size"` // Contacts per batch
+	StartedAt     string `json:"started_at"`
 }
 
 // IntegrationSyncState contains state for integration sync tasks (recurring polling tasks)

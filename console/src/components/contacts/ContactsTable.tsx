@@ -65,11 +65,13 @@ export interface ContactsTableProps {
   segments: Segment[]
   permissions: UserPermissions | null
   visibleColumns: Record<string, boolean>
-  selectedEmails: string[]
-  onSelectionChange: (emails: string[]) => void
-  onOpen: (email: string) => void
+  /** The ids of the selected contacts. */
+  selectedIds: string[]
+  onSelectionChange: (ids: string[]) => void
+  /** Opens the sheet of the contact that has this id. */
+  onOpen: (id: string) => void
   onEdit: (contact: Contact) => void
-  onDelete: (email: string, forgetOptOuts: boolean) => void
+  onDelete: (contact: Contact, forgetOptOuts: boolean) => void
   emptyText: React.ReactNode
 }
 
@@ -84,7 +86,7 @@ function RowActions({
 }: {
   contact: Contact
   onEdit: (contact: Contact) => void
-  onDelete: (email: string, forgetOptOuts: boolean) => void
+  onDelete: (contact: Contact, forgetOptOuts: boolean) => void
 }) {
   const { t } = useLingui()
   const [confirming, setConfirming] = useState(false)
@@ -121,7 +123,7 @@ function RowActions({
       placement="bottomRight"
       onConfirm={() => {
         setConfirming(false)
-        onDelete(contact.email, forgetOptOuts)
+        onDelete(contact, forgetOptOuts)
       }}
     >
       <Dropdown menu={{ items }} trigger={['click']} placement="bottomRight">
@@ -145,7 +147,7 @@ export function ContactsTable({
   segments,
   permissions,
   visibleColumns,
-  selectedEmails,
+  selectedIds,
   onSelectionChange,
   onOpen,
   onEdit,
@@ -382,7 +384,8 @@ export function ContactsTable({
     <Table
       columns={columns.filter((column) => !column.hidden)}
       dataSource={contacts}
-      rowKey={(record) => record.email}
+      // The id, not the email: a contact keeps its row and its selection when its email changes.
+      rowKey={(record) => record.id}
       loading={loading}
       size="small"
       pagination={false}
@@ -390,7 +393,7 @@ export function ContactsTable({
       rowSelection={
         canWrite
           ? {
-              selectedRowKeys: selectedEmails,
+              selectedRowKeys: selectedIds,
               onChange: (keys) => onSelectionChange(keys as string[]),
               columnWidth: 40
             }
@@ -406,7 +409,7 @@ export function ContactsTable({
           // The checkbox selects and the actions cell has its own menu. The actions cell is
           // matched through the class set on it above, which this file owns.
           if (target.closest('.ant-table-selection-column, .contacts-actions-col')) return
-          onOpen(record.email)
+          onOpen(record.id)
         },
         className: 'cursor-pointer'
       })}

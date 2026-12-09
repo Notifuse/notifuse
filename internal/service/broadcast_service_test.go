@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -368,7 +369,7 @@ func TestBroadcastService_SendToIndividual_NeverMintsIdentityToken(t *testing.T)
 		Enabled:        true,
 		AllowedDomains: []string{"example.com", "*.example.com"},
 	}
-	probe, err := domain.BuildWebIdentifyToken(recipient, secretKey, domain.WebIdentifyTokenTTL, time.Now().UTC())
+	probe, err := domain.BuildWebIdentifyToken(recipient, "", secretKey, domain.WebIdentifyTokenTTL, time.Now().UTC())
 	require.NoError(t, err, "these settings must be able to mint, or this test pins nothing")
 	require.NotEmpty(t, probe)
 
@@ -4316,4 +4317,148 @@ func TestBroadcastService_ListBroadcasts_WithTemplates_Owner(t *testing.T) {
 	out, err := d.svc.ListBroadcasts(ctx, params)
 	require.NoError(t, err)
 	require.NotNil(t, out.Broadcasts[0].TestSettings.Variations[0].Template)
+}
+
+// A send to one recipient designated by its contact id goes to the address the contact
+// holds now, and its history names the contact.
+func TestBroadcastService_SendToIndividual_ByContactID(t *testing.T) {
+	const contactID = "0190d5a4-1c2b-4000-8000-0000000000a1"
+	sender := domain.NewEmailSender("from@example.com", "From")
+	workspace := &domain.Workspace{
+		ID:       "w1",
+		Settings: domain.WorkspaceSettings{MarketingEmailProviderID: "mkt", SecretKey: "sk_test"},
+		Integrations: domain.Integrations{
+			{ID: "mkt", Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, Senders: []domain.EmailSender{sender}}},
+		},
+	}
+	holder := &domain.Contact{ID: contactID, Email: "holder@example.com"}
+
+	// upToContact sets what the send reads before it reads the contact.
+	upToContact := func(d *broadcastSvcDeps, ctx context.Context, req *domain.SendToIndividualRequest) *domain.Broadcast {
+		authOK(d.authService, ctx, req.WorkspaceID)
+		d.workspaceRepo.EXPECT().GetByID(ctx, req.WorkspaceID).Return(workspace, nil)
+		b := testBroadcast(req.WorkspaceID, req.BroadcastID)
+		b.TestSettings.Variations = []domain.BroadcastVariation{{VariationName: "A", TemplateID: "tplA"}}
+		d.repo.EXPECT().GetBroadcast(ctx, req.WorkspaceID, req.BroadcastID).Return(b, nil)
+		return b
+	}
+
+	for _, given := range []string{"", "holder@example.com", " Holder@Example.com"} {
+		t.Run("sent to the address the contact holds, given "+strconv.Quote(given), func(t *testing.T) {
+			d := setupBroadcastSvc(t)
+			defer d.ctrl.Finish()
+			ctx := context.Background()
+			req := &domain.SendToIndividualRequest{WorkspaceID: "w1", BroadcastID: "b1", ContactID: contactID, RecipientEmail: given}
+			upToContact(d, ctx, req)
+			d.contactRepo.EXPECT().GetContactByID(ctx, "w1", contactID).Return(holder, nil)
+
+			template := &domain.Template{
+				ID: "tplA", Name: "Template A", Channel: "email",
+				Email:    &domain.EmailTemplate{SenderID: sender.ID, Subject: "Hello", CompiledPreview: "<p>preview</p>", VisualEditorTree: createMJMLRootBlock()},
+				Category: string(domain.TemplateCategoryMarketing),
+			}
+			d.templateSvc.EXPECT().GetTemplateByID(ctx, "w1", "tplA", int64(0)).Return(template, nil)
+			compiledHTML := "<html>ok</html>"
+			d.templateSvc.EXPECT().CompileTemplate(ctx, gomock.Any()).Return(&domain.CompileTemplateResponse{Success: true, HTML: &compiledHTML}, nil)
+			d.emailSvc.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).DoAndReturn(
+				func(_ context.Context, sent domain.SendEmailProviderRequest, _ bool) error {
+					assert.Equal(t, "holder@example.com", sent.To)
+					return nil
+				})
+			d.messageHistoryRepo.EXPECT().Create(gomock.Any(), "w1", gomock.Any(), gomock.Any()).DoAndReturn(
+				func(_ context.Context, _ string, _ string, msg *domain.MessageHistory) error {
+					assert.Equal(t, "holder@example.com", msg.ContactEmail)
+					require.NotNil(t, msg.ContactID)
+					assert.Equal(t, contactID, *msg.ContactID)
+					return nil
+				})
+
+			require.NoError(t, d.svc.SendToIndividual(ctx, req))
+		})
+	}
+
+	t.Run("an id nobody has sends nothing", func(t *testing.T) {
+		d := setupBroadcastSvc(t)
+		defer d.ctrl.Finish()
+		ctx := context.Background()
+		req := &domain.SendToIndividualRequest{WorkspaceID: "w1", BroadcastID: "b1", ContactID: contactID}
+		upToContact(d, ctx, req)
+		d.contactRepo.EXPECT().GetContactByID(ctx, "w1", contactID).Return(nil, domain.ErrContactNotFound)
+
+		err := d.svc.SendToIndividual(ctx, req)
+		require.ErrorIs(t, err, domain.ErrContactNotFound)
+	})
+
+	t.Run("an id and the address of another contact send nothing", func(t *testing.T) {
+		d := setupBroadcastSvc(t)
+		defer d.ctrl.Finish()
+		ctx := context.Background()
+		req := &domain.SendToIndividualRequest{WorkspaceID: "w1", BroadcastID: "b1", ContactID: contactID, RecipientEmail: "other@example.com"}
+		upToContact(d, ctx, req)
+		d.contactRepo.EXPECT().GetContactByID(ctx, "w1", contactID).Return(holder, nil)
+
+		err := d.svc.SendToIndividual(ctx, req)
+		var conflict *domain.ErrContactIdentityConflict
+		require.ErrorAs(t, err, &conflict)
+	})
+}
+
+// The feed test of a contact designated by its id reads that contact, and the payload
+// sent to the feed names it.
+func TestBroadcastService_TestRecipientFeed_ByContactID(t *testing.T) {
+	const contactID = "0190d5a4-1c2b-4000-8000-0000000000a1"
+	holder := &domain.Contact{ID: contactID, Email: "holder@example.com"}
+	request := func(email string) *domain.TestRecipientFeedRequest {
+		return &domain.TestRecipientFeedRequest{WorkspaceID: "w1", BroadcastID: "b1", ContactID: contactID, ContactEmail: email, URL: "https://example.com/recipient-feed", Headers: []domain.DataFeedHeader{}}
+	}
+
+	t.Run("the feed receives the contact with its id", func(t *testing.T) {
+		d := setupBroadcastSvc(t)
+		defer d.ctrl.Finish()
+		ctx := context.Background()
+		req := request("")
+		authOK(d.authService, ctx, req.WorkspaceID)
+		b := testBroadcast(req.WorkspaceID, req.BroadcastID)
+		d.repo.EXPECT().GetBroadcast(ctx, req.WorkspaceID, req.BroadcastID).Return(b, nil)
+		d.contactRepo.EXPECT().GetContactByID(ctx, "w1", contactID).Return(holder, nil)
+		d.workspaceRepo.EXPECT().GetByID(ctx, req.WorkspaceID).Return(&domain.Workspace{ID: "w1"}, nil)
+		d.listService.EXPECT().GetListByID(ctx, req.WorkspaceID, b.Audience.List).Return(&domain.List{ID: "list1", Name: "Test List"}, nil)
+		d.dataFeedFetcher.EXPECT().FetchRecipient(ctx, gomock.Any(), gomock.Any()).DoAndReturn(
+			func(_ context.Context, _ *domain.RecipientFeedSettings, payload *domain.RecipientFeedRequestPayload) (map[string]interface{}, error) {
+				assert.Equal(t, contactID, payload.Contact.ID)
+				assert.Equal(t, "holder@example.com", payload.Contact.Email)
+				return map[string]interface{}{}, nil
+			})
+
+		resp, err := d.svc.TestRecipientFeed(ctx, req)
+		require.NoError(t, err)
+		assert.Equal(t, "holder@example.com", resp.ContactEmail)
+	})
+
+	t.Run("an id nobody has is a contact not found", func(t *testing.T) {
+		d := setupBroadcastSvc(t)
+		defer d.ctrl.Finish()
+		ctx := context.Background()
+		req := request("")
+		authOK(d.authService, ctx, req.WorkspaceID)
+		d.repo.EXPECT().GetBroadcast(ctx, req.WorkspaceID, req.BroadcastID).Return(testBroadcast(req.WorkspaceID, req.BroadcastID), nil)
+		d.contactRepo.EXPECT().GetContactByID(ctx, "w1", contactID).Return(nil, domain.ErrContactNotFound)
+
+		_, err := d.svc.TestRecipientFeed(ctx, req)
+		require.ErrorIs(t, err, domain.ErrContactNotFound)
+	})
+
+	t.Run("an id and the address of another contact are a conflict", func(t *testing.T) {
+		d := setupBroadcastSvc(t)
+		defer d.ctrl.Finish()
+		ctx := context.Background()
+		req := request("other@example.com")
+		authOK(d.authService, ctx, req.WorkspaceID)
+		d.repo.EXPECT().GetBroadcast(ctx, req.WorkspaceID, req.BroadcastID).Return(testBroadcast(req.WorkspaceID, req.BroadcastID), nil)
+		d.contactRepo.EXPECT().GetContactByID(ctx, "w1", contactID).Return(holder, nil)
+
+		_, err := d.svc.TestRecipientFeed(ctx, req)
+		var conflict *domain.ErrContactIdentityConflict
+		require.ErrorAs(t, err, &conflict)
+	})
 }

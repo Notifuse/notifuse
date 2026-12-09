@@ -68,17 +68,17 @@ func buildTask(version int64, lastAttempt bool) *domain.Task {
 	return task
 }
 
-// expectQuery makes the next segment query of processBatch return emails, in that order.
+// expectQuery makes the next segment query of processBatch return these contact ids, in that order.
 func (h *buildProcessorHarness) expectQuery(t *testing.T, emails ...string) {
 	t.Helper()
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
-	rows := sqlmock.NewRows([]string{"email"})
+	rows := sqlmock.NewRows([]string{"id"})
 	for _, e := range emails {
 		rows.AddRow(e)
 	}
-	mock.ExpectQuery("SELECT email FROM contacts").WillReturnRows(rows)
+	mock.ExpectQuery("SELECT id FROM contacts").WillReturnRows(rows)
 	h.wsRepo.EXPECT().GetConnection(gomock.Any(), "workspace1").Return(db, nil)
 }
 
@@ -91,11 +91,11 @@ func TestSegmentBuildProcessor_Process_AddContactError(t *testing.T) {
 	h.segmentRepo.EXPECT().GetSegmentByID(ctx, "workspace1", "segment1").Return(segment, nil).AnyTimes()
 	h.contactRepo.EXPECT().Count(ctx, "workspace1").Return(2, nil)
 	h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", "", 100).
-		Return([]string{"a@test.com", "b@test.com"}, nil)
-	h.expectQuery(t, "a@test.com", "b@test.com")
+		Return([]string{buildContactA, buildContactB}, nil)
+	h.expectQuery(t, buildContactA, buildContactB)
 	// The first add fails: the second contact is not attempted, the batch is not counted as
 	// processed, nothing is saved, and the end-of-build steps never run.
-	h.segmentRepo.EXPECT().AddContactToSegment(ctx, "workspace1", "a@test.com", "segment1", int64(1)).
+	h.segmentRepo.EXPECT().AddContactToSegment(ctx, "workspace1", buildContactA, "segment1", int64(1)).
 		Return(errors.New("insert failed"))
 
 	completed, err := h.processor.Process(ctx, task, time.Now().Add(5*time.Minute))
@@ -103,7 +103,7 @@ func TestSegmentBuildProcessor_Process_AddContactError(t *testing.T) {
 	assert.False(t, completed)
 	assert.Contains(t, err.Error(), "insert failed")
 	assert.Equal(t, int64(0), task.State.BuildSegment.ContactOffset)
-	assert.Equal(t, "", task.State.BuildSegment.LastEmail)
+	assert.Equal(t, "", task.State.BuildSegment.LastContactID)
 }
 
 func TestSegmentBuildProcessor_Process_AddContactErrorLastAttempt(t *testing.T) {
@@ -117,9 +117,9 @@ func TestSegmentBuildProcessor_Process_AddContactErrorLastAttempt(t *testing.T) 
 
 	h.segmentRepo.EXPECT().GetSegmentByID(ctx, "workspace1", "segment1").Return(segment, nil).AnyTimes()
 	h.contactRepo.EXPECT().Count(ctx, "workspace1").Return(1, nil)
-	h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", "", 100).Return([]string{"a@test.com"}, nil)
-	h.expectQuery(t, "a@test.com")
-	h.segmentRepo.EXPECT().AddContactToSegment(ctx, "workspace1", "a@test.com", "segment1", int64(1)).
+	h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", "", 100).Return([]string{buildContactA}, nil)
+	h.expectQuery(t, buildContactA)
+	h.segmentRepo.EXPECT().AddContactToSegment(ctx, "workspace1", buildContactA, "segment1", int64(1)).
 		Return(errors.New("insert failed"))
 
 	// No retry is left: the segment goes back to active, so the queue and the daily rebuild
@@ -247,17 +247,17 @@ func TestSegmentBuildProcessor_Process_MatchedContactsAddedInQueryOrder(t *testi
 	h.segmentRepo.EXPECT().GetSegmentByID(ctx, "workspace1", "segment1").Return(segment, nil).AnyTimes()
 	h.contactRepo.EXPECT().Count(ctx, "workspace1").Return(3, nil)
 	h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", "", 100).
-		Return([]string{"a@test.com", "b@test.com", "c@test.com"}, nil)
+		Return([]string{buildContactA, buildContactB, buildContactC}, nil)
 	// The query returns c then a, a second time c (a join can repeat a row): each is added
 	// once, in the order returned.
-	h.expectQuery(t, "c@test.com", "a@test.com", "c@test.com")
+	h.expectQuery(t, buildContactC, buildContactA, buildContactC)
 	gomock.InOrder(
-		h.segmentRepo.EXPECT().AddContactToSegment(ctx, "workspace1", "c@test.com", "segment1", int64(1)).Return(nil),
-		h.segmentRepo.EXPECT().AddContactToSegment(ctx, "workspace1", "a@test.com", "segment1", int64(1)).Return(nil),
+		h.segmentRepo.EXPECT().AddContactToSegment(ctx, "workspace1", buildContactC, "segment1", int64(1)).Return(nil),
+		h.segmentRepo.EXPECT().AddContactToSegment(ctx, "workspace1", buildContactA, "segment1", int64(1)).Return(nil),
 	)
 	h.taskRepo.EXPECT().SaveState(ctx, "workspace1", "task1", gomock.Any(), gomock.Any()).Return(nil)
-	// The next page starts after the last email of the batch, not at an offset.
-	h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", "c@test.com", 100).Return(nil, nil)
+	// The next page starts after the last contact of the batch, not at an offset.
+	h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", buildContactC, 100).Return(nil, nil)
 	h.segmentRepo.EXPECT().RemoveOldMemberships(ctx, "workspace1", "segment1", int64(1)).Return(nil)
 	h.segmentRepo.EXPECT().ReleaseSegmentWithError(ctx, "workspace1", "segment1", int64(1), gomock.Nil()).
 		Return(true, nil)
@@ -266,7 +266,7 @@ func TestSegmentBuildProcessor_Process_MatchedContactsAddedInQueryOrder(t *testi
 	require.NoError(t, err)
 	assert.True(t, completed)
 	assert.Equal(t, 2, task.State.BuildSegment.MatchedCount)
-	assert.Equal(t, "c@test.com", task.State.BuildSegment.LastEmail)
+	assert.Equal(t, buildContactC, task.State.BuildSegment.LastContactID)
 	assert.Equal(t, int64(3), task.State.BuildSegment.ContactOffset)
 }
 
@@ -283,10 +283,10 @@ func TestSegmentBuildProcessor_Process_BatchesButNoMatch(t *testing.T) {
 
 	h.segmentRepo.EXPECT().GetSegmentByID(ctx, "workspace1", "segment1").Return(segment, nil).AnyTimes()
 	h.contactRepo.EXPECT().Count(ctx, "workspace1").Return(1, nil)
-	h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", "", 100).Return([]string{"a@test.com"}, nil)
+	h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", "", 100).Return([]string{buildContactA}, nil)
 	h.expectQuery(t) // nobody matches
 	h.taskRepo.EXPECT().SaveState(ctx, "workspace1", "task1", gomock.Any(), gomock.Any()).Return(nil)
-	h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", "a@test.com", 100).Return(nil, nil)
+	h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", buildContactA, 100).Return(nil, nil)
 
 	// Nobody matches: the members of the previous version are still dropped, and the next
 	// daily rebuild is still scheduled.
@@ -430,17 +430,17 @@ func TestSegmentBuildProcessor_Process_ResumesLegacyOffset(t *testing.T) {
 	h := newBuildProcessorHarness(t)
 	ctx := context.Background()
 	task := buildTask(1, false)
-	// A state saved before the build recorded its last email: it resumes once by offset.
+	// A state saved before the build recorded its last contact: it resumes once by offset.
 	task.State.BuildSegment.ContactOffset = 200
 	task.State.BuildSegment.TotalContacts = 201
 	segment := createTestSegmentWithSQL("segment1", "S", 1, string(domain.SegmentStatusBuilding))
 
 	h.segmentRepo.EXPECT().GetSegmentByID(ctx, "workspace1", "segment1").Return(segment, nil).AnyTimes()
-	h.contactRepo.EXPECT().GetBatchForSegment(ctx, "workspace1", int64(200), 100).Return([]string{"z@test.com"}, nil)
-	h.expectQuery(t, "z@test.com")
-	h.segmentRepo.EXPECT().AddContactToSegment(ctx, "workspace1", "z@test.com", "segment1", int64(1)).Return(nil)
+	h.contactRepo.EXPECT().GetBatchForSegment(ctx, "workspace1", int64(200), 100).Return([]string{buildContactZ}, nil)
+	h.expectQuery(t, buildContactZ)
+	h.segmentRepo.EXPECT().AddContactToSegment(ctx, "workspace1", buildContactZ, "segment1", int64(1)).Return(nil)
 	h.taskRepo.EXPECT().SaveState(ctx, "workspace1", "task1", gomock.Any(), gomock.Any()).Return(nil)
-	h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", "z@test.com", 100).Return(nil, nil)
+	h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", buildContactZ, 100).Return(nil, nil)
 	h.segmentRepo.EXPECT().RemoveOldMemberships(ctx, "workspace1", "segment1", int64(1)).Return(nil)
 	h.segmentRepo.EXPECT().ReleaseSegmentWithError(ctx, "workspace1", "segment1", int64(1), gomock.Nil()).
 		Return(true, nil)
@@ -459,30 +459,30 @@ func TestSegmentBuildProcessor_Process_FinalStepsDeferredNearTimeout(t *testing.
 
 	h.segmentRepo.EXPECT().GetSegmentByID(ctx, "workspace1", "segment1").Return(segment, nil).AnyTimes()
 	h.contactRepo.EXPECT().Count(ctx, "workspace1").Return(1, nil)
-	h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", "", 100).Return([]string{"a@test.com"}, nil)
-	h.expectQuery(t, "a@test.com")
-	h.segmentRepo.EXPECT().AddContactToSegment(ctx, "workspace1", "a@test.com", "segment1", int64(1)).Return(nil)
-	h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", "a@test.com", 100).Return(nil, nil)
+	h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", "", 100).Return([]string{buildContactA}, nil)
+	h.expectQuery(t, buildContactA)
+	h.segmentRepo.EXPECT().AddContactToSegment(ctx, "workspace1", buildContactA, "segment1", int64(1)).Return(nil)
+	h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", buildContactA, 100).Return(nil, nil)
 	// Saved after the batch, then again when the end steps are put off to the next slice.
 	h.taskRepo.EXPECT().SaveState(ctx, "workspace1", "task1", gomock.Any(), gomock.Any()).Return(nil).Times(2)
 
 	completed, err := h.processor.Process(ctx, task, time.Now().Add(30*time.Second))
 	require.NoError(t, err)
 	assert.False(t, completed, "the end steps wait for a slice with a full budget")
-	assert.Equal(t, "a@test.com", task.State.BuildSegment.LastEmail)
+	assert.Equal(t, buildContactA, task.State.BuildSegment.LastContactID)
 }
 
 func TestSegmentBuildProcessor_Process_FinalStepsRunWhenSliceDidNoBatch(t *testing.T) {
 	h := newBuildProcessorHarness(t)
 	ctx := context.Background()
 	task := buildTask(1, false)
-	task.State.BuildSegment.LastEmail = "a@test.com"
+	task.State.BuildSegment.LastContactID = buildContactA
 	task.State.BuildSegment.ContactOffset = 1
 	task.State.BuildSegment.TotalContacts = 1
 	segment := createTestSegmentWithSQL("segment1", "S", 1, string(domain.SegmentStatusBuilding))
 
 	h.segmentRepo.EXPECT().GetSegmentByID(ctx, "workspace1", "segment1").Return(segment, nil).AnyTimes()
-	h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", "a@test.com", 100).Return(nil, nil)
+	h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", buildContactA, 100).Return(nil, nil)
 	// A slice that only has the end steps left runs them whatever its budget, so a short
 	// budget can never put them off forever.
 	h.segmentRepo.EXPECT().RemoveOldMemberships(ctx, "workspace1", "segment1", int64(1)).Return(nil)
@@ -529,10 +529,10 @@ func TestSegmentBuildProcessor_Process_ClearsAOneOffMark(t *testing.T) {
 
 		h.segmentRepo.EXPECT().GetSegmentByID(ctx, "workspace1", "segment1").Return(segment, nil).AnyTimes()
 		h.contactRepo.EXPECT().Count(ctx, "workspace1").Return(1, nil)
-		h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", "", 100).Return([]string{"a@test.com"}, nil)
+		h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", "", 100).Return([]string{buildContactA}, nil)
 		h.expectQuery(t)
 		h.taskRepo.EXPECT().SaveState(ctx, "workspace1", "task1", gomock.Any(), gomock.Any()).Return(nil)
-		h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", "a@test.com", 100).Return(nil, nil)
+		h.contactRepo.EXPECT().GetBatchForSegmentAfter(ctx, "workspace1", buildContactA, 100).Return(nil, nil)
 		h.segmentRepo.EXPECT().RemoveOldMemberships(ctx, "workspace1", "segment1", int64(2)).Return(nil)
 		h.segmentRepo.EXPECT().ReleaseSegmentWithError(ctx, "workspace1", "segment1", int64(2), gomock.Nil()).
 			Return(true, nil)

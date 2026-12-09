@@ -27,6 +27,12 @@ import (
 //
 // Parts so far:
 //
+//   - contact identity (precheck, system, workspace): contacts get an id as primary key, their
+//     email becomes a unique column that can change, external_id becomes unique, and every
+//     table that named a contact by its address names it by that id (v46_contact_id.go). It
+//     refuses to start on a workspace with duplicated external_id values, a broadcast that is
+//     sending or a segment that no longer compiles (v46_contact_id_precheck.go). It runs
+//     first in the workspace update: the parts after it see the converted schema.
 //   - template webhooks (workspace, last): the trigger on templates that sends
 //     template.created, template.updated and template.deleted to the webhook subscriptions
 //     (v46_template_webhooks.go).
@@ -34,17 +40,28 @@ type V46Migration struct{}
 
 func (m *V46Migration) GetMajorVersion() float64 { return 46.0 }
 
-func (m *V46Migration) HasSystemUpdate() bool { return false }
+func (m *V46Migration) HasSystemUpdate() bool { return true }
 
 func (m *V46Migration) HasWorkspaceUpdate() bool { return true }
 
 func (m *V46Migration) ShouldRestartServer() bool { return false }
 
+// Precheck returns the reasons 46.0 cannot start on a workspace (MigrationPrechecker).
+func (m *V46Migration) Precheck(ctx context.Context, cfg *config.Config, systemDB DBQuerier, workspace *domain.Workspace, workspaceDB DBQuerier) ([]string, error) {
+	return precheckContactIdentityV46(ctx, systemDB, workspace, workspaceDB)
+}
+
 func (m *V46Migration) UpdateSystem(ctx context.Context, cfg *config.Config, db DBExecutor) error {
-	return nil
+	// Contact identity: the tasks that walk contacts by address restart (v46_contact_id.go).
+	return applyContactIdentitySystemV46(ctx, db)
 }
 
 func (m *V46Migration) UpdateWorkspace(ctx context.Context, cfg *config.Config, workspace *domain.Workspace, db DBExecutor) error {
+	// Contact identity: contacts.id and contact_id everywhere (v46_contact_id.go). First, so
+	// that the parts after it see the converted schema.
+	if err := applyContactIdentityWorkspaceV46(ctx, workspace, db); err != nil {
+		return err
+	}
 	// Template webhooks: the trigger on templates (v46_template_webhooks.go). Last, so that
 	// its lock on templates is held only for the commit.
 	if err := applyTemplateWebhooksWorkspaceV46(ctx, db); err != nil {

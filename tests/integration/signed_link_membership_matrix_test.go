@@ -121,7 +121,7 @@ func TestSignedLinkMembershipStateMatrix(t *testing.T) {
 		var status string
 		var removed bool
 		err := workspaceDB.QueryRowContext(context.Background(),
-			`SELECT status, deleted_at IS NOT NULL FROM contact_lists WHERE email = $1 AND list_id = $2`,
+			`SELECT status, deleted_at IS NOT NULL FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`,
 			email, listID).Scan(&status, &removed)
 		if err == sql.ErrNoRows {
 			return "none"
@@ -230,9 +230,9 @@ func TestSignedLinkMembershipStateMatrix(t *testing.T) {
 			"removed complained":   {http.StatusOK, "removed complained"},
 		},
 		true: { // public
-			"none":                 {http.StatusOK, "active"},
-			"active":               {http.StatusOK, "active"},
-			"pending":              {http.StatusOK, "active"},
+			"none":    {http.StatusOK, "active"},
+			"active":  {http.StatusOK, "active"},
+			"pending": {http.StatusOK, "active"},
 			// A signed request is the contact's own: it brings them back at once, as the
 			// confirmation click of a double opt-in would.
 			"unsubscribed":         {http.StatusOK, "active"},

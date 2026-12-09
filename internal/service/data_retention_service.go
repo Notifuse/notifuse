@@ -42,7 +42,7 @@ const (
 
 // contactHistoryEraser erases what a contact deleted by the purge left behind (ContactService).
 type contactHistoryEraser interface {
-	EraseHistoryOfDeletedContact(ctx context.Context, workspaceID, email string) error
+	EraseDeletedContact(ctx context.Context, workspaceID string, request domain.ErasureRequest) error
 }
 
 // backfillTasks finds and updates the workspace's engagement backfill task (TaskRepository).
@@ -70,8 +70,8 @@ type DataRetentionService struct {
 	// entitlements answers whether this deployment may configure a policy (G7).
 	entitlements domain.EntitlementProvider
 	tasks        backfillTasks
-	logger     logger.Logger
-	now        func() time.Time
+	logger       logger.Logger
+	now          func() time.Time
 }
 
 // NewDataRetentionService creates the service.
@@ -771,15 +771,15 @@ func (s *DataRetentionService) purgeContacts(ctx context.Context, workspaceID, r
 			result.Remaining = true
 			return result
 		}
-		emails, err := s.repo.ListExpiredContacts(ctx, workspaceID, q)
+		contactIDs, err := s.repo.ListExpiredContacts(ctx, workspaceID, q)
 		if err != nil {
 			result.Error = err.Error()
 			return result
 		}
-		if len(emails) == 0 {
+		if len(contactIDs) == 0 {
 			return result
 		}
-		deleted, optOuts, err := s.repo.DeleteExpiredContacts(ctx, workspaceID, runID, q, emails)
+		deleted, optOuts, err := s.repo.DeleteExpiredContacts(ctx, workspaceID, runID, q, contactIDs)
 		if errors.Is(err, domain.ErrRetentionExemptionUnavailable) {
 			result.Skipped = "exemption_unavailable"
 			return result
@@ -790,8 +790,8 @@ func (s *DataRetentionService) purgeContacts(ctx context.Context, workspaceID, r
 		}
 		result.Affected += int64(len(deleted))
 		result.OptOutsKept += optOuts
-		q.AfterEmail = emails[len(emails)-1]
-		if len(emails) < retentionContactBatch {
+		q.AfterContactID = contactIDs[len(contactIDs)-1]
+		if len(contactIDs) < retentionContactBatch {
 			return result
 		}
 	}
@@ -799,10 +799,11 @@ func (s *DataRetentionService) purgeContacts(ctx context.Context, workspaceID, r
 	return result
 }
 
-// drainErasureQueue erases the history of the contacts the purge deleted, up to a budget. An
-// address that exists again (a sync re-created it) is only dequeued: its rows are a live
-// contact's. An address whose erasure fails goes to the back of the queue and the drain goes
-// on; it is counted, and the next run tries it again.
+// drainErasureQueue finishes the erasure requests of the contacts that were deleted, by the
+// purge or by a deletion that stopped half way, up to a budget. The repository leaves out the
+// requests whose contact still exists: its rows are a live contact's. The eraser closes each
+// request it finishes; one whose erasure fails goes to the back of the queue and the drain
+// goes on; it is counted, and the next run tries it again.
 func (s *DataRetentionService) drainErasureQueue(ctx context.Context, workspaceID string) (failures int, remaining bool, err error) {
 	failed := map[string]struct{}{}
 	done := 0
@@ -810,38 +811,28 @@ func (s *DataRetentionService) drainErasureQueue(ctx context.Context, workspaceI
 		if ctx.Err() != nil {
 			return failures, true, nil
 		}
-		emails, err := s.repo.ErasureQueue(ctx, workspaceID, retentionDrainBatch)
+		requests, err := s.repo.ErasureQueue(ctx, workspaceID, retentionDrainBatch)
 		if err != nil {
 			return failures, false, err
 		}
 		progressed := false
-		for _, email := range emails {
-			if _, seen := failed[email]; seen {
+		for _, request := range requests {
+			if _, seen := failed[request.ID]; seen {
 				continue
 			}
 			progressed = true
 			done++
-			exists, err := s.repo.ContactExists(ctx, workspaceID, email)
-			if err != nil {
-				return failures, false, err
-			}
-			if !exists {
-				if err := s.eraser.EraseHistoryOfDeletedContact(ctx, workspaceID, email); err != nil {
-					s.logger.WithField("workspace_id", workspaceID).WithField("error", err.Error()).Warn("Failed to erase the history of a deleted contact")
-					failed[email] = struct{}{}
-					failures++
-					if err := s.repo.Requeue(ctx, workspaceID, email); err != nil {
-						return failures, false, err
-					}
-					continue
+			if err := s.eraser.EraseDeletedContact(ctx, workspaceID, request); err != nil {
+				s.logger.WithField("workspace_id", workspaceID).WithField("error", err.Error()).Warn("Failed to erase the history of a deleted contact")
+				failed[request.ID] = struct{}{}
+				failures++
+				if err := s.repo.Requeue(ctx, workspaceID, request.ID); err != nil {
+					return failures, false, err
 				}
-			}
-			if err := s.repo.Dequeue(ctx, workspaceID, email); err != nil {
-				return failures, false, err
 			}
 		}
 		if !progressed {
-			return failures, false, nil // empty, or only addresses that failed this run
+			return failures, false, nil // empty, or only requests that failed this run
 		}
 	}
 	return failures, true, nil

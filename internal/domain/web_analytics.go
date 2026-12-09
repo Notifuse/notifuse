@@ -47,11 +47,12 @@ const (
 	// crypto.EncryptString hex-encodes a 12-byte GCM nonce, the ciphertext (one
 	// byte per plaintext byte) and a 16-byte authentication tag.
 	webIdentifyTokenCipherOverheadBytes = 12 + 16
-	// The JSON around the address: {"e":"","x":9999999999,"v":1}. Counted rather
-	// than measured with len(), which would make this constant typed and every
-	// expression built from it typed with it. Unix seconds stay ten digits until
-	// the year 2286.
-	webIdentifyTokenJSONScaffoldBytes = 29
+	// The JSON around the address, with the contact id a version 2 token carries:
+	// {"e":"","x":9999999999,"v":2,"c":"00000000-0000-0000-0000-000000000000"}.
+	// Counted rather than measured with len(), which would make this constant
+	// typed and every expression built from it typed with it. Unix seconds stay
+	// ten digits until the year 2286.
+	webIdentifyTokenJSONScaffoldBytes = 72
 	// The most encoding/json can spend on one byte of the address: \uXXXX, for
 	// a control character, one of the HTML-escaped "&<>", or a byte that is not
 	// valid UTF-8 (each of those becomes \ufffd).
@@ -74,8 +75,8 @@ const (
 	// The worst case is budgeted rather than the typical one: encoding/json can
 	// spend six characters on a single byte, and the bytes it does that to
 	// ("&", "<", ">") are legal in an address the contact validator accepts. A
-	// plain 255-character address mints 624 characters; one made of "&" mints
-	// 3054.
+	// plain 255-character address mints 710 characters; one made of "&" mints
+	// 3260.
 	//
 	// Still a safe bound on a public unauthenticated endpoint, because it is a
 	// function of the longest address the contacts schema can hold and not of
@@ -235,10 +236,13 @@ type WebSession struct {
 	Longitude *float64 `json:"longitude,omitempty"`
 
 	SDKVersion string `json:"sdk_version"`
-	// ContactEmail is the verified contact this session belongs to, or nil when
-	// anonymous. Sticky in the upsert: a later beat that does not know the
-	// contact must never erase it.
+	// ContactEmail is the address of the verified contact this session belongs
+	// to, as it was when the beat came in, or nil when anonymous. Sticky in the
+	// upsert: a later beat that does not know the contact must never erase it.
 	ContactEmail *string `json:"contact_email,omitempty"`
+	// ContactID is that contact. It is written with ContactEmail and follows the
+	// same rule in the upsert.
+	ContactID *string `json:"contact_id,omitempty"`
 }
 
 // WebPage is one row of the web_pages table (one pageview).
@@ -258,6 +262,7 @@ type WebPage struct {
 	IsExit       bool      `json:"is_exit"`
 	EntryType    string    `json:"entry_type"`
 	ContactEmail *string   `json:"contact_email,omitempty"`
+	ContactID    *string   `json:"contact_id,omitempty"`
 }
 
 // WebGoal is one row of the web_goals table (one conversion event), carrying a
@@ -338,6 +343,7 @@ type WebGoal struct {
 	Longitude *float64 `json:"longitude,omitempty"`
 
 	ContactEmail *string `json:"contact_email,omitempty"`
+	ContactID    *string `json:"contact_id,omitempty"`
 
 	// GoalType is asserted by the site, not verified by Notifuse — the same page
 	// already chooses the goal's name and value. Read revenue reporting with that
@@ -971,10 +977,32 @@ func ComputeWebIdentifyHMAC(email string, secretKey string) string {
 }
 
 // webIdentifyTokenPayload is what an email-click link carries, encrypted.
+//
+// A version 1 token names an address. A version 2 token, minted since 46.0 for an
+// email sent to a contact, also names that contact: it goes on identifying them
+// after they change address, and identifies nobody once they are deleted.
 type webIdentifyTokenPayload struct {
 	Email     string `json:"e"`
 	ExpiresAt int64  `json:"x"` // unix seconds
 	Version   int    `json:"v"`
+	ContactID string `json:"c,omitempty"`
+}
+
+// The versions of an identify token.
+const (
+	webIdentifyTokenVersionAddress = 1
+	webIdentifyTokenVersionContact = 2
+)
+
+// WebIdentity is who a beat's credential vouches for.
+//
+// ContactID is set by a version 2 token alone. The identity is then that contact,
+// whatever address it holds now, and Email is only the address the token was
+// minted for. Without it the identity is whoever holds Email: a version 1 token
+// and a signed identify() prove an address, not a contact.
+type WebIdentity struct {
+	Email     string
+	ContactID string
 }
 
 // WebIdentifyQueryParam names the URL parameter a tracked link carries the
@@ -1032,15 +1060,27 @@ const WebIdentifyTokenTTL = 7 * 24 * time.Hour
 // than deriving a maximum address length keeps the two ends tied to one
 // constant, instead of to arithmetic that would drift the moment the payload or
 // the encoding changes.
-func BuildWebIdentifyToken(email string, secretKey string, ttl time.Duration, now time.Time) (string, error) {
+//
+// contactID is the contact the email is sent to. With it the token is a version 2
+// one; an email to an address that is no contact's passes "" and gets a version 1
+// token, which names the address alone.
+func BuildWebIdentifyToken(email string, contactID string, secretKey string, ttl time.Duration, now time.Time) (string, error) {
 	if secretKey == "" {
 		return "", fmt.Errorf("workspace secret key is required to mint an identify token")
 	}
-	body, err := json.Marshal(webIdentifyTokenPayload{
+	payload := webIdentifyTokenPayload{
 		Email:     email,
 		ExpiresAt: now.Add(ttl).Unix(),
-		Version:   1,
-	})
+		Version:   webIdentifyTokenVersionAddress,
+	}
+	if contactID != "" {
+		if !IsContactID(contactID) {
+			return "", fmt.Errorf("identify token: %q is not a contact id", contactID)
+		}
+		payload.Version = webIdentifyTokenVersionContact
+		payload.ContactID = contactID
+	}
+	body, err := json.Marshal(payload)
 	if err != nil {
 		return "", fmt.Errorf("failed to encode identify token: %w", err)
 	}
@@ -1055,55 +1095,76 @@ func BuildWebIdentifyToken(email string, secretKey string, ttl time.Duration, no
 	return token, nil
 }
 
-// ResolveWebIdentity returns the verified contact address a beat carries, or
-// ok=false when it carries none that can be trusted.
+// ResolveWebIdentity returns the verified identity a beat carries, or ok=false
+// when it carries none that can be trusted.
 //
 // It only proves who the caller is; it does not prove the events are real, and
-// it does not check that the address belongs to a contact. That gate lives in
-// the service layer, which has database access.
+// it does not check that the contact exists or that the address belongs to one.
+// That gate lives in the service layer, which has database access.
 //
 // A malformed credential fails closed rather than falling through to the next
 // one — otherwise an attacker could downgrade past whichever check they cannot
 // satisfy. Bounds live here rather than in Validate because an over-long field
 // must cost the identity, not the whole beat.
-func ResolveWebIdentity(p *WebTrackPayload, secretKey string, now time.Time) (string, bool) {
+func ResolveWebIdentity(p *WebTrackPayload, secretKey string, now time.Time) (WebIdentity, bool) {
 	if p == nil || secretKey == "" {
-		return "", false
+		return WebIdentity{}, false
 	}
 
 	if p.IdentifyToken != nil {
 		if len(*p.IdentifyToken) > WebTrackMaxIdentifyTokenLength {
-			return "", false
+			return WebIdentity{}, false
 		}
 		decrypted, err := crypto.DecryptFromHexString(*p.IdentifyToken, secretKey)
 		if err != nil {
-			return "", false
+			return WebIdentity{}, false
 		}
 		var token webIdentifyTokenPayload
 		if err := json.Unmarshal([]byte(decrypted), &token); err != nil {
-			return "", false
+			return WebIdentity{}, false
 		}
 		if token.ExpiresAt <= now.Unix() {
-			return "", false
+			return WebIdentity{}, false
 		}
-		return normalizedIdentity(token.Email)
+		email, ok := normalizedIdentity(token.Email)
+		if !ok {
+			return WebIdentity{}, false
+		}
+		switch {
+		case token.Version == webIdentifyTokenVersionContact:
+			// A version 2 token without a usable contact id names nobody. It does
+			// not fall back to its address: that would hand the identity to whoever
+			// holds the address now.
+			if !IsContactID(token.ContactID) {
+				return WebIdentity{}, false
+			}
+			return WebIdentity{Email: email, ContactID: token.ContactID}, true
+		case token.Version > webIdentifyTokenVersionContact:
+			// A version this release does not know: what it proves is unknown.
+			return WebIdentity{}, false
+		}
+		return WebIdentity{Email: email}, true
 	}
 
 	if p.ContactEmail == nil || p.ContactEmailHMAC == nil {
-		return "", false
+		return WebIdentity{}, false
 	}
 	// Characters, not bytes: the bound mirrors a VARCHAR(255) column. The hmac
 	// beside it stays byte-counted because it is hex, where the two agree.
 	if utf8.RuneCountInString(*p.ContactEmail) > WebTrackMaxEmailLength ||
 		len(*p.ContactEmailHMAC) > WebTrackMaxHMACLength {
-		return "", false
+		return WebIdentity{}, false
 	}
 	// Verify against the RAW address: the customer signed what they sent, not
 	// what we would normalize it to.
 	if !hmac.Equal([]byte(ComputeWebIdentifyHMAC(*p.ContactEmail, secretKey)), []byte(*p.ContactEmailHMAC)) {
-		return "", false
+		return WebIdentity{}, false
 	}
-	return normalizedIdentity(*p.ContactEmail)
+	email, ok := normalizedIdentity(*p.ContactEmail)
+	if !ok {
+		return WebIdentity{}, false
+	}
+	return WebIdentity{Email: email}, true
 }
 
 // normalizedIdentity lowercases and trims so the value matches contacts.email,
@@ -1406,12 +1467,12 @@ type WebAnalyticsRepository interface {
 	// flushes deadlock-free, and auto-create missing monthly partitions once.
 	FlushBatch(ctx context.Context, workspaceID string, sessions []*WebSession, pages []*WebPage, goals []*WebGoal) error
 
-	// AnonymizeContact clears the stored identity for one address across all
-	// three tables, so deleting a contact actually erases the link to their
-	// browsing. The rows themselves stay: they are anonymous analytics once the
+	// AnonymizeContact clears the stored identity (address and contact id) on the
+	// rows an erasure reaches (ErasureScope) across all three tables, so deleting a
+	// contact actually erases the link to their browsing. The rows themselves stay: they are anonymous analytics once the
 	// address is gone, and deleting them would silently rewrite historical
 	// traffic totals.
-	AnonymizeContact(ctx context.Context, workspaceID string, email string) error
+	AnonymizeContact(ctx context.Context, workspaceID string, scope ErasureScope) error
 
 	// ProjectContactNavigation refreshes the contact timeline from the given
 	// sessions' persisted rows: one entry per pageview, one per session, for

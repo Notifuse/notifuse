@@ -69,7 +69,7 @@ func TestSearchMessages_SendsTheFiltersAndDropsMessageData(t *testing.T) {
 	assert.JSONEq(t, `{
 		"workspace":{"id":"ws1","name":"Acme"},
 		"messages":[{
-			"id":"msg-1","external_id":"order-981","contact_email":"ada@example.com","origin":"transactional",
+			"id":"msg-1","external_id":"order-981","contact_email":"ada@example.com","contact_id":null,"origin":"transactional",
 			"broadcast_id":null,"automation_id":null,"transactional_notification_id":"password_reset","list_id":null,
 			"template_id":"tpl_reset","template_version":3,"channel":"email",
 			"subject":"Reset your password","cc":["cc@example.com"],"bcc":[],"status_info":"250 accepted",

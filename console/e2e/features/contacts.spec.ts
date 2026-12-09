@@ -147,7 +147,8 @@ test.describe('Contacts Feature', () => {
       // A click on the row, outside its checkbox and its menu, opens the sheet
       await page.locator('.ant-table-row').first().getByText('john@example.com').click()
 
-      await expect(page).toHaveURL(/[?&]contact=john%40example\.com/)
+      // The URL names the contact by its id, which stays when its email changes
+      await expect(page).toHaveURL(/[?&]contact=00000000-0000-4000-8000-000000000001/)
       await expect(page.locator('[data-drawer-bar]')).toBeVisible()
       await expect(page.locator('[data-drawer-position]')).toHaveText(/^1 of /)
     })
@@ -155,14 +156,15 @@ test.describe('Contacts Feature', () => {
     test('walks the contacts with J and K, and closes the sheet', async ({ authenticatedPageWithData }) => {
       const page = authenticatedPageWithData
 
+      // A link written before contacts had an id names the contact by its email: it still opens
       await page.goto(`/console/workspace/${WORKSPACE_ID}/contacts?contact=john%40example.com`)
       await waitForLoading(page)
 
       await expect(page.locator('[data-drawer-position]')).toHaveText(/^1 of /)
       await page.keyboard.press('j')
-      await expect(page).toHaveURL(/[?&]contact=jane%40example\.com/)
+      await expect(page).toHaveURL(/[?&]contact=00000000-0000-4000-8000-000000000002/)
       await page.keyboard.press('k')
-      await expect(page).toHaveURL(/[?&]contact=john%40example\.com/)
+      await expect(page).toHaveURL(/[?&]contact=00000000-0000-4000-8000-000000000001/)
 
       await page.locator('[data-drawer-bar]').getByRole('button', { name: 'Close', exact: true }).click()
       await expect(page.locator('[data-drawer-bar]')).toBeHidden()
@@ -244,8 +246,29 @@ test.describe('Contacts Feature', () => {
 
       const emailInput = drawer.getByLabel('Email', { exact: true })
       await expect(emailInput).toHaveValue('john@example.com')
-      // The email identifies the contact, so it cannot be edited
-      await expect(emailInput).toBeDisabled()
+      // The contact is identified by its id: its email can be edited
+      await expect(emailInput).toBeEnabled()
+    })
+
+    test('saves an edited email on the same contact, designated by its id', async ({
+      authenticatedPageWithData
+    }) => {
+      const page = authenticatedPageWithData
+
+      await page.goto(`/console/workspace/${WORKSPACE_ID}/contacts`)
+      await waitForLoading(page)
+
+      const drawer = await openEditDrawer(page)
+      await drawer.getByLabel('Email', { exact: true }).fill('john.doe@example.org')
+      await drawer.getByRole('button', { name: 'Save', exact: true }).click()
+
+      await waitForSuccessMessage(page)
+
+      const request = requestCapture.getLastRequest(API_PATTERNS.CONTACT_UPSERT)
+      expect(request?.body, 'Contact upsert body should not be empty').toBeTruthy()
+      const contact = (request!.body as { contact: Record<string, unknown> }).contact
+      expect(contact.id).toBe('00000000-0000-4000-8000-000000000001')
+      expect(contact.email).toBe('john.doe@example.org')
     })
 
     test('edit contact shows existing first name', async ({ authenticatedPageWithData }) => {

@@ -61,7 +61,7 @@ SegmentLastError:
   description: >
     The last failure of the segment's computation, until a computation succeeds. The membership may
     be incomplete while it is set. A caller without the contacts read permission gets it without
-    `email`, `value` and `cause`.
+    `contact_id`, `email`, `value` and `cause`.
   properties:
     kind:
       type: string
@@ -78,9 +78,13 @@ SegmentLastError:
     type:
       type: string
       description: The type the value was converted to, such as `date` or `number`.
+    contact_id:
+      type: string
+      format: uuid
+      description: The id of the contact holding the value.
     email:
       type: string
-      description: The contact holding the value.
+      description: The email of the contact holding the value.
     value:
       type: string
       description: The value, cut after 120 characters.
@@ -113,6 +117,10 @@ SegmentValueErrorResponse:
         type:
           type: string
           example: date
+        contact_id:
+          type: string
+          format: uuid
+          description: The id of the contact holding the value. Absent when unknown.
         email:
           type: string
           description: The contact holding the value. Empty when unknown.
@@ -524,12 +532,17 @@ ListSegmentsResponse:
 
 SegmentContactsResponse:
   type: object
-  description: '`emails` without `expand`, `contacts` with `expand=contact`.'
+  description: '`contact_ids` and `emails` without `expand`, `contacts` with `expand=contact`.'
   properties:
+    contact_ids:
+      type: array
+      description: The ids of the contacts of the page, in the same order as `emails`.
+      items:
+        type: string
+        format: uuid
     emails:
       type: array
-      nullable: true
-      description: '`null` when the page is empty.'
+      description: The email each contact of the page holds now.
       items:
         type: string
     contacts:

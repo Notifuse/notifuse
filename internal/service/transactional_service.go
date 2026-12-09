@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -662,29 +663,56 @@ func (s *TransactionalNotificationService) SendNotificationWithResult(
 	// With contacts:write, a tracking consent in the body is recorded like any other
 	// field. The upsert runs as a system call, which ContactService does not attribute,
 	// so the source defaults to "api" here when the caller gave none.
+	//
+	// Without contacts:write the recipient is also designated by its email alone: an id
+	// or an external_id in the body is neither looked up nor written.
 	upsertTarget := params.Contact
+	var upsertOptions []domain.ContactUpsertOption
 	if !hasContactsWrite {
+		// Its email is then all that designates it: without one the send designates nobody,
+		// which the caller corrects, rather than a failed send.
+		if domain.NormalizeEmail(params.Contact.Email) == "" {
+			tracing.MarkSpanError(ctx, domain.ErrContactEmailRequired)
+			return domain.TransactionalSendResult{}, fmt.Errorf("failed to upsert contact: %w", domain.ErrContactEmailRequired)
+		}
 		upsertTarget = &domain.Contact{Email: params.Contact.Email}
+		upsertOptions = append(upsertOptions, domain.ContactUpsertEmailOnly())
+	} else if params.Contact.ID != "" && !domain.IsContactID(strings.ToLower(strings.TrimSpace(params.Contact.ID))) {
+		// An id that is not a UUID is no contact's: the request validation left it for here,
+		// where the rights are known.
+		tracing.MarkSpanError(ctx, domain.ErrContactIDNotUUID)
+		return domain.TransactionalSendResult{}, fmt.Errorf("failed to upsert contact: %w", domain.ErrContactIDNotUUID)
 	} else if params.Contact.ProvidesTrackingConsent() && domain.TrackingConsentValue(params.Contact.TrackingConsentSource) == "" {
 		withSource := *params.Contact
 		withSource.TrackingConsentSource = &domain.NullableString{String: domain.TrackingConsentSourceAPI}
 		upsertTarget = &withSource
 	}
 
-	contactOperation := s.contactService.UpsertContact(contactCtx, workspaceID, upsertTarget)
+	contactOperation := s.contactService.UpsertContact(contactCtx, workspaceID, upsertTarget, upsertOptions...)
 	if contactOperation.Action == domain.UpsertContactOperationError {
 		err := fmt.Errorf("failed to upsert contact: %s", contactOperation.Error)
+		// An id that designates nobody and identifiers of different contacts stay typed:
+		// the caller answers them as such, not as a failed send.
+		if isContactIdentityError(contactOperation.Err) {
+			err = fmt.Errorf("failed to upsert contact: %w", contactOperation.Err)
+		}
 		tracing.MarkSpanError(ctx, err)
 		return domain.TransactionalSendResult{}, err
 	}
 
 	tracing.AddAttribute(ctx, "contact.operation", string(contactOperation.Action))
 
-	// Get the contact with complete information
-	contact, err := s.contactService.GetContactByEmail(contactCtx, workspaceID, params.Contact.Email)
-	if err != nil {
-		tracing.MarkSpanError(ctx, err)
-		return domain.TransactionalSendResult{}, fmt.Errorf("contact not found after upsert: %w", err)
+	// The email goes to the contact the upsert wrote, as it was stored. The upsert read it
+	// back by its id; when that read failed it is read again, by id as well: the email of
+	// the request can designate another contact by now, or nobody when the request moved
+	// the contact to another address.
+	contact := contactOperation.Contact
+	if contact == nil {
+		contact, err = s.contactService.GetContactByID(contactCtx, workspaceID, contactOperation.ContactID)
+		if err != nil {
+			tracing.MarkSpanError(ctx, err)
+			return domain.TransactionalSendResult{}, fmt.Errorf("contact not found after upsert: %w", err)
+		}
 	}
 
 	// Determine which channels to send through
@@ -1007,12 +1035,14 @@ func (s *TransactionalNotificationService) TestTemplate(ctx context.Context, wor
 		return fmt.Errorf("failed to upsert contact: %s", contactOperation.Error)
 	}
 
-	// Get the full contact record (same pattern as SendNotification)
-	contact, err := s.contactService.GetContactByEmail(contactCtx, workspaceID, recipientEmail)
-	if err != nil {
+	// The full contact record, as the upsert stored it (same pattern as SendNotification)
+	contact := contactOperation.Contact
+	if contact == nil {
 		// Fallback to minimal contact - test emails should still work. Its address is
-		// stored the way the contact's is, so the history and the links agree.
+		// stored the way the contact's is, so the history and the links agree. It
+		// keeps the id the upsert returned, so the message names its contact.
 		contact = &domain.Contact{
+			ID:    contactOperation.ContactID,
 			Email: domain.NormalizeEmail(recipientEmail),
 		}
 	}
@@ -1170,6 +1200,7 @@ func (s *TransactionalNotificationService) TestTemplate(ctx context.Context, wor
 		ID:              messageID,
 		ExternalID:      nil, // No external ID for test messages
 		ContactEmail:    contact.Email,
+		ContactID:       contact.IDPointer(),
 		ListID:          historyListID,
 		TemplateID:      templateID,
 		TemplateVersion: template.Version,

@@ -26,6 +26,23 @@ func ContactEngagementStatements() []string {
 	}
 }
 
+// ContactEngagementStatementsV46 returns the same two tables on the schema keyed by
+// contacts.id: contact_engagement holds one row per contact, by contact_id. A new workspace
+// installs them; the contact identity part of v46 converts the table of an existing one.
+func ContactEngagementStatementsV46() []string {
+	return []string{
+		`CREATE TABLE IF NOT EXISTS contact_engagement (
+			contact_id UUID PRIMARY KEY,
+			last_engaged_at TIMESTAMPTZ NOT NULL
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_contact_engagement_last_engaged_at ON contact_engagement(last_engaged_at)`,
+		`CREATE TABLE IF NOT EXISTS data_retention_state (
+			id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+			backfill_completed_at TIMESTAMPTZ
+		)`,
+	}
+}
+
 // NewWorkspaceDataRetentionMarker marks a workspace created from scratch as ready: it has no
 // history to read back. A repaired workspace, built by the same initializer, is in the same
 // case.

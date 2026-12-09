@@ -96,19 +96,19 @@ func (mr *MockEmailQueueRepositoryMockRecorder) DeleteBySourceTx(arg0, arg1, arg
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteBySourceTx", reflect.TypeOf((*MockEmailQueueRepository)(nil).DeleteBySourceTx), arg0, arg1, arg2, arg3)
 }
 
-// DeleteForEmail mocks base method.
-func (m *MockEmailQueueRepository) DeleteForEmail(arg0 context.Context, arg1, arg2 string) (int64, error) {
+// DeleteForContact mocks base method.
+func (m *MockEmailQueueRepository) DeleteForContact(arg0 context.Context, arg1 string, arg2 domain.ErasureScope) (int64, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "DeleteForEmail", arg0, arg1, arg2)
+	ret := m.ctrl.Call(m, "DeleteForContact", arg0, arg1, arg2)
 	ret0, _ := ret[0].(int64)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// DeleteForEmail indicates an expected call of DeleteForEmail.
-func (mr *MockEmailQueueRepositoryMockRecorder) DeleteForEmail(arg0, arg1, arg2 interface{}) *gomock.Call {
+// DeleteForContact indicates an expected call of DeleteForContact.
+func (mr *MockEmailQueueRepositoryMockRecorder) DeleteForContact(arg0, arg1, arg2 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteForEmail", reflect.TypeOf((*MockEmailQueueRepository)(nil).DeleteForEmail), arg0, arg1, arg2)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteForContact", reflect.TypeOf((*MockEmailQueueRepository)(nil).DeleteForContact), arg0, arg1, arg2)
 }
 
 // DeleteTerminallyFailedBySourceTx mocks base method.
@@ -139,6 +139,21 @@ func (m *MockEmailQueueRepository) DeleteTerminallyFailedOlderThan(arg0 context.
 func (mr *MockEmailQueueRepositoryMockRecorder) DeleteTerminallyFailedOlderThan(arg0, arg1, arg2 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteTerminallyFailedOlderThan", reflect.TypeOf((*MockEmailQueueRepository)(nil).DeleteTerminallyFailedOlderThan), arg0, arg1, arg2)
+}
+
+// DropIfRecipientChanged mocks base method.
+func (m *MockEmailQueueRepository) DropIfRecipientChanged(arg0 context.Context, arg1 string, arg2 *domain.EmailQueueEntry) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DropIfRecipientChanged", arg0, arg1, arg2)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// DropIfRecipientChanged indicates an expected call of DropIfRecipientChanged.
+func (mr *MockEmailQueueRepositoryMockRecorder) DropIfRecipientChanged(arg0, arg1, arg2 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DropIfRecipientChanged", reflect.TypeOf((*MockEmailQueueRepository)(nil).DropIfRecipientChanged), arg0, arg1, arg2)
 }
 
 // Enqueue mocks base method.

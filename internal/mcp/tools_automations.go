@@ -375,7 +375,8 @@ func (s *Server) getAutomationJourneyTool() *Tool {
 			"It also lists each step the journey went through, oldest first, with the action (entered, completed, failed, skipped), duration, output and error. " +
 			"Only the contact's latest journey is returned, with its last 200 steps. steps_truncated says when older steps were left out. " +
 			"Errors and outputs can quote a webhook's response. Text over 2000 characters is cut, and an output or event longer than that is null. " +
-			"Both are named in truncated_fields. Returns a not_found error when the contact never entered the automation.",
+			"Both are named in truncated_fields. Give contact_id or email. With both, the contact must hold this address, or the call answers a conflict. " +
+			"Returns a not_found error when the contact never entered the automation.",
 		Class: ClassRead,
 		Pairs: []Pair{automationsRead},
 		InputSchema: map[string]any{
@@ -383,9 +384,10 @@ func (s *Server) getAutomationJourneyTool() *Tool {
 			"properties": map[string]any{
 				"workspace_id":  map[string]any{"type": "string", "description": "Workspace ID from list_workspaces."},
 				"automation_id": map[string]any{"type": "string", "description": "Automation ID from list_automations."},
-				"email":         map[string]any{"type": "string", "description": "The contact's email address."},
+				"contact_id":    map[string]any{"type": "string", "description": contactIDDescription},
+				"email":         map[string]any{"type": "string", "description": contactEmailDescription},
 			},
-			"required":             []string{"workspace_id", "automation_id", "email"},
+			"required":             []string{"workspace_id", "automation_id"},
 			"additionalProperties": false,
 		},
 		Handler: s.getAutomationJourney,
@@ -394,10 +396,12 @@ func (s *Server) getAutomationJourneyTool() *Tool {
 
 type getAutomationJourneyArgs struct {
 	AutomationID string `json:"automation_id"`
+	ContactID    string `json:"contact_id"`
 	Email        string `json:"email"`
 }
 
 type automationJourney struct {
+	ContactID     string     `json:"contact_id,omitempty"`
 	ContactEmail  string     `json:"contact_email"`
 	Status        string     `json:"status"`
 	CurrentNodeID *string    `json:"current_node_id"`
@@ -441,13 +445,12 @@ func (s *Server) getAutomationJourney(ctx context.Context, call *Call) (any, err
 	if args.AutomationID == "" {
 		return nil, validationError("automation_id is required")
 	}
-	// The journey is matched on the email verbatim.
-	email := domain.NormalizeEmail(args.Email)
-	if email == "" {
-		return nil, validationError("email is required")
+	designation, toolErr := contactArgument(call.Args)
+	if toolErr != nil {
+		return nil, toolErr
 	}
 
-	journey, steps, err := s.deps.Automations.GetContactNodeExecutions(ctx, call.WorkspaceID, args.AutomationID, email)
+	journey, steps, err := s.deps.Automations.GetContactNodeExecutions(ctx, call.WorkspaceID, args.AutomationID, designation)
 	if err != nil {
 		var notFound *domain.ErrNotFound
 		if errors.As(err, &notFound) && notFound.Entity == "contact_automation" {
@@ -478,6 +481,7 @@ func (s *Server) getAutomationJourney(ctx context.Context, call *Call) (any, err
 
 func projectJourney(journey *domain.ContactAutomation) automationJourney {
 	out := automationJourney{
+		ContactID:     journey.ContactID,
 		Status:        string(journey.Status),
 		CurrentNodeID: journey.CurrentNodeID,
 		EnteredAt:     journey.EnteredAt,

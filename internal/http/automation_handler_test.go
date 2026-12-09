@@ -648,7 +648,7 @@ func TestAutomationHandler_GetContactNodeExecutions(t *testing.T) {
 			},
 		}
 
-		automationSvc.EXPECT().GetContactNodeExecutions(gomock.Any(), "workspace-123", "auto-123", "test@example.com").Return(contactAutomation, nodeExecutions, nil)
+		automationSvc.EXPECT().GetContactNodeExecutions(gomock.Any(), "workspace-123", "auto-123", domain.ContactDesignation{Email: "test@example.com"}).Return(contactAutomation, nodeExecutions, nil)
 
 		req := httptest.NewRequest(http.MethodGet, "/api/automations.nodeExecutions?workspace_id=workspace-123&automation_id=auto-123&email=test@example.com", nil)
 		req.Header.Set("Authorization", "Bearer "+createTestToken(t, secretKey, "test-user"))
@@ -668,6 +668,72 @@ func TestAutomationHandler_GetContactNodeExecutions(t *testing.T) {
 		assert.Len(t, response.NodeExecutions, 1)
 	})
 
+	// The journey is asked for by contact id as well as by email, and gives the id back.
+	t.Run("contact_id designates the contact", func(t *testing.T) {
+		const contactID = "0198c0de-0000-7000-8000-00000000000a"
+		automationSvc.EXPECT().
+			GetContactNodeExecutions(gomock.Any(), "workspace-123", "auto-123", domain.ContactDesignation{ContactID: contactID}).
+			Return(&domain.ContactAutomation{ID: "ca-123", AutomationID: "auto-123", ContactID: contactID, ContactEmail: "test@example.com"}, nil, nil)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/automations.nodeExecutions?workspace_id=workspace-123&automation_id=auto-123&contact_id="+contactID, nil)
+		req.Header.Set("Authorization", "Bearer "+createTestToken(t, secretKey, "test-user"))
+
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusOK, w.Code)
+		var response struct {
+			ContactAutomation map[string]interface{} `json:"contact_automation"`
+		}
+		require.NoError(t, json.NewDecoder(w.Body).Decode(&response))
+		assert.Equal(t, contactID, response.ContactAutomation["contact_id"])
+		assert.Equal(t, "test@example.com", response.ContactAutomation["contact_email"])
+	})
+
+	t.Run("a contact_id nobody has answers 404", func(t *testing.T) {
+		const contactID = "0198c0de-0000-7000-8000-00000000000a"
+		automationSvc.EXPECT().
+			GetContactNodeExecutions(gomock.Any(), "workspace-123", "auto-123", domain.ContactDesignation{ContactID: contactID}).
+			Return(nil, nil, domain.ErrContactNotFound)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/automations.nodeExecutions?workspace_id=workspace-123&automation_id=auto-123&contact_id="+contactID, nil)
+		req.Header.Set("Authorization", "Bearer "+createTestToken(t, secretKey, "test-user"))
+
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+
+		assert.Equal(t, http.StatusNotFound, w.Code)
+	})
+
+	t.Run("a contact_id and an email that designate different contacts answer 409", func(t *testing.T) {
+		const contactID = "0198c0de-0000-7000-8000-00000000000a"
+		automationSvc.EXPECT().
+			GetContactNodeExecutions(gomock.Any(), "workspace-123", "auto-123",
+				domain.ContactDesignation{ContactID: contactID, Email: "other@example.com"}).
+			Return(nil, nil, &domain.ErrContactIdentityConflict{
+				Lookup:        domain.ContactUpsertLookup{ID: contactID, ByID: contactID, Email: "other@example.com"},
+				RenameRefused: true,
+			})
+
+		req := httptest.NewRequest(http.MethodGet, "/api/automations.nodeExecutions?workspace_id=workspace-123&automation_id=auto-123&email=other@example.com&contact_id="+contactID, nil)
+		req.Header.Set("Authorization", "Bearer "+createTestToken(t, secretKey, "test-user"))
+
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+
+		assert.Equal(t, http.StatusConflict, w.Code)
+	})
+
+	t.Run("a contact_id that is not a UUID answers 400", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/automations.nodeExecutions?workspace_id=workspace-123&automation_id=auto-123&contact_id=nope", nil)
+		req.Header.Set("Authorization", "Bearer "+createTestToken(t, secretKey, "test-user"))
+
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+	})
+
 	t.Run("validation error", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/automations.nodeExecutions?workspace_id=workspace-123&automation_id=auto-123", nil)
 		req.Header.Set("Authorization", "Bearer "+createTestToken(t, secretKey, "test-user"))
@@ -679,7 +745,7 @@ func TestAutomationHandler_GetContactNodeExecutions(t *testing.T) {
 	})
 
 	t.Run("unknown or deleted automation answers 404", func(t *testing.T) {
-		automationSvc.EXPECT().GetContactNodeExecutions(gomock.Any(), "workspace-123", "auto-123", "notfound@example.com").
+		automationSvc.EXPECT().GetContactNodeExecutions(gomock.Any(), "workspace-123", "auto-123", domain.ContactDesignation{Email: "notfound@example.com"}).
 			Return(nil, nil, fmt.Errorf("failed to get automation: %w", &domain.ErrNotFound{Entity: "automation", ID: "auto-123"}))
 
 		req := httptest.NewRequest(http.MethodGet, "/api/automations.nodeExecutions?workspace_id=workspace-123&automation_id=auto-123&email=notfound@example.com", nil)
@@ -693,7 +759,7 @@ func TestAutomationHandler_GetContactNodeExecutions(t *testing.T) {
 	})
 
 	t.Run("a contact the automation never enrolled answers 404", func(t *testing.T) {
-		automationSvc.EXPECT().GetContactNodeExecutions(gomock.Any(), "workspace-123", "auto-123", "notfound@example.com").
+		automationSvc.EXPECT().GetContactNodeExecutions(gomock.Any(), "workspace-123", "auto-123", domain.ContactDesignation{Email: "notfound@example.com"}).
 			Return(nil, nil, fmt.Errorf("failed to get contact automation: %w", &domain.ErrNotFound{Entity: "contact_automation", ID: "notfound@example.com"}))
 
 		req := httptest.NewRequest(http.MethodGet, "/api/automations.nodeExecutions?workspace_id=workspace-123&automation_id=auto-123&email=notfound@example.com", nil)
@@ -706,7 +772,7 @@ func TestAutomationHandler_GetContactNodeExecutions(t *testing.T) {
 	})
 
 	t.Run("any other failure stays a 500", func(t *testing.T) {
-		automationSvc.EXPECT().GetContactNodeExecutions(gomock.Any(), "workspace-123", "auto-123", "notfound@example.com").
+		automationSvc.EXPECT().GetContactNodeExecutions(gomock.Any(), "workspace-123", "auto-123", domain.ContactDesignation{Email: "notfound@example.com"}).
 			Return(nil, nil, errors.New("database connection lost"))
 
 		req := httptest.NewRequest(http.MethodGet, "/api/automations.nodeExecutions?workspace_id=workspace-123&automation_id=auto-123&email=notfound@example.com", nil)

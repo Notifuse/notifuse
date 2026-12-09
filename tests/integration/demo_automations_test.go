@@ -26,10 +26,10 @@ import (
 // constraint that rejects the batch, or a stats query that returns two rows where the console
 // expects one. Each of those has a specific failure mode here:
 //
-//   - The cohort queries read `email` from custom_events and contact_lists. `contact_email` is the
-//     column name on contact_automations, and getting the two confused is invisible everywhere else
-//     — the seed swallows the error and every card ships empty.
-//   - contact_automations carries UNIQUE(automation_id, contact_email, entered_at), and
+//   - The cohort queries read `contact_id` from custom_events and contact_lists, and each member's
+//     email from its contact row. A wrong column is invisible everywhere else: the seed swallows
+//     the error and every card ships empty.
+//   - contact_automations carries UNIQUE(automation_id, contact_id, entered_at), and
 //     automation_node_executions a NOT NULL foreign key onto it.
 //   - The scheduler's claim query is the one thing standing between seeded history and a demo host
 //     that suddenly starts sending mail. It is asserted here against a *live* automation, which is
@@ -90,8 +90,8 @@ func TestDemoAutomationsSeedRealHistory(t *testing.T) {
 	// sunset flow has anyone to enroll.
 	_, err = wsDB.ExecContext(ctx, `
 		UPDATE custom_events SET occurred_at = NOW() - INTERVAL '200 days'
-		WHERE event_name = 'purchase' AND email IN (
-			SELECT email FROM custom_events WHERE event_name = 'purchase' ORDER BY email LIMIT $1
+		WHERE event_name = 'purchase' AND contact_id IN (
+			SELECT contact_id FROM custom_events WHERE event_name = 'purchase' ORDER BY contact_id LIMIT $1
 		)`, population/6)
 	require.NoError(t, err)
 
@@ -347,7 +347,7 @@ func TestDemoAutomationsSeedRealHistory(t *testing.T) {
 			WHERE ca.automation_id = 'cart-recovery'
 			  AND NOT EXISTS (
 			      SELECT 1 FROM custom_events ce
-			      WHERE ce.email = ca.contact_email AND ce.event_name = 'add_to_cart' AND ce.deleted_at IS NULL
+			      WHERE ce.contact_id = ca.contact_id AND ce.event_name = 'add_to_cart' AND ce.deleted_at IS NULL
 			  )
 		`).Scan(&orphans))
 		assert.Zero(t, orphans, "a cart-recovery journey belongs to a contact with no cart event")

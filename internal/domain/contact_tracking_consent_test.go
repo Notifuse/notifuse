@@ -165,7 +165,7 @@ func (r trackingScanRow) Scan(dest ...interface{}) error {
 
 func TestScanContact_ReadsTrackingConsentColumns(t *testing.T) {
 	now := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
-	values := []interface{}{"a@example.com"}
+	values := []interface{}{"0190a1b2-0000-7000-8000-000000000001", "a@example.com"}
 	for i := 0; i < 13; i++ { // external_id .. job_title
 		values = append(values, sql.NullString{})
 	}

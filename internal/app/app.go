@@ -1319,6 +1319,8 @@ func (a *App) InitServices() error {
 		a.contactRepo,
 		a.workspaceRepo,
 		a.listRepo,
+		a.messageHistoryRepo,
+		a.contactListRepo,
 		a.logger,
 	)
 
@@ -1477,6 +1479,7 @@ func (a *App) InitServices() error {
 	// automations take.
 	a.automationService = service.NewAutomationService(
 		a.automationRepo,
+		a.contactRepo,
 		a.authService,
 		a.logger,
 		a.config.Webhook.AllowPrivateDeliveryHosts,
@@ -1540,7 +1543,7 @@ func (a *App) InitServices() error {
 	)
 
 	// Initialize contact timeline service
-	a.contactTimelineService = service.NewContactTimelineService(a.contactTimelineRepo, a.authService, a.workspaceRepo, a.logger)
+	a.contactTimelineService = service.NewContactTimelineService(a.contactTimelineRepo, a.contactRepo, a.authService, a.workspaceRepo, a.logger)
 
 	// Initialize task scheduler
 	a.taskScheduler = service.NewTaskScheduler(
@@ -2001,6 +2004,7 @@ func (a *App) InitHandlers() error {
 	).WithContactVisits(service.NewWebAnalyticsContactVisitsService(
 		repository.NewWebAnalyticsContactVisitsRepository(a.workspaceRepo),
 		a.workspaceRepo,
+		a.contactRepo,
 		a.authService,
 	))
 	usageHandler := httpHandler.NewUsageHandler(

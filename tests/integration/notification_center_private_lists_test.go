@@ -63,7 +63,7 @@ func TestNotificationCenterPrivateListsAsDelivered(t *testing.T) {
 		t.Helper()
 		var status string
 		err := workspaceDB.QueryRowContext(context.Background(),
-			`SELECT status FROM contact_lists WHERE email = $1 AND list_id = $2`, email, listID).Scan(&status)
+			`SELECT status FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`, email, listID).Scan(&status)
 		require.NoError(t, err)
 		return status
 	}
@@ -188,7 +188,7 @@ func TestNotificationCenterPrivateListsAsDelivered(t *testing.T) {
 		assert.JSONEq(t, `{"error":"list is not public"}`, body)
 		var rows int
 		require.NoError(t, workspaceDB.QueryRowContext(context.Background(),
-			`SELECT COUNT(*) FROM contact_lists WHERE email = $1 AND list_id = $2`, email, private.ID).Scan(&rows))
+			`SELECT COUNT(*) FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`, email, private.ID).Scan(&rows))
 		assert.Zero(t, rows)
 		assert.NotContains(t, shownLists(t), private.ID)
 	})

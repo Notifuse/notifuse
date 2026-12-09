@@ -25,6 +25,7 @@ func TestWebAnalyticsContactVisitsService(t *testing.T) {
 		svc       *WebAnalyticsContactVisitsService
 		repo      *mocks.MockWebAnalyticsContactVisitsRepository
 		workspace *mocks.MockWorkspaceRepository
+		contacts  *mocks.MockContactRepository
 	}
 	setup := func(t *testing.T, perms domain.UserPermissions) deps {
 		ctrl := gomock.NewController(t)
@@ -33,7 +34,8 @@ func TestWebAnalyticsContactVisitsService(t *testing.T) {
 		auth := mocks.NewMockAuthService(ctrl)
 		auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws").
 			Return(ctx, &domain.User{ID: "u1"}, &domain.UserWorkspace{UserID: "u1", WorkspaceID: "ws", Role: "member", Permissions: perms}, nil)
-		return deps{svc: NewWebAnalyticsContactVisitsService(repo, workspaceRepo, auth), repo: repo, workspace: workspaceRepo}
+		contacts := mocks.NewMockContactRepository(ctrl)
+		return deps{svc: NewWebAnalyticsContactVisitsService(repo, workspaceRepo, contacts, auth), repo: repo, workspace: workspaceRepo, contacts: contacts}
 	}
 	visits := domain.ContactVisitsRequest{WorkspaceID: "ws", Email: "Ann@Example.com", Filter: domain.ContactVisitsFilterAll, Limit: 20}
 	pages := domain.ContactSessionPagesRequest{WorkspaceID: "ws", Email: "Ann@Example.com", SessionID: "0190d5a4-1c2b-7000-8000-000000000001", SessionDate: "2026-11-03"}
@@ -72,6 +74,70 @@ func TestWebAnalyticsContactVisitsService(t *testing.T) {
 		d.workspace.EXPECT().GetByID(gomock.Any(), "ws").Return(nil, errors.New("db down"))
 		_, err := d.svc.ContactSessionPages(ctx, pages)
 		require.ErrorContains(t, err, "db down")
+	})
+
+	const contactID = "0190d5a4-1c2b-4000-8000-0000000000a1"
+	ann := &domain.Contact{ID: contactID, Email: "ann@example.com"}
+
+	for _, given := range []string{"", "Ann@Example.com"} {
+		t.Run("designated by its id, given the address "+given+": the id reaches the repository", func(t *testing.T) {
+			d := setup(t, both)
+			d.workspace.EXPECT().GetByID(gomock.Any(), "ws").Return(enabled, nil)
+			d.contacts.EXPECT().GetContactByID(gomock.Any(), "ws", contactID).Return(ann, nil)
+			d.repo.EXPECT().ContactVisitsSummary(gomock.Any(), "ws", contactID).Return(&domain.ContactVisitsSummary{}, nil)
+			d.repo.EXPECT().ListContactSessions(gomock.Any(), "ws", contactID, "all", 20, "").Return(nil, "", nil)
+			req := visits
+			req.ContactID, req.Email = contactID, given
+			_, err := d.svc.ContactVisits(ctx, req)
+			require.NoError(t, err)
+
+			d = setup(t, both)
+			d.workspace.EXPECT().GetByID(gomock.Any(), "ws").Return(enabled, nil)
+			d.contacts.EXPECT().GetContactByID(gomock.Any(), "ws", contactID).Return(ann, nil)
+			d.repo.EXPECT().ContactSessionPages(gomock.Any(), "ws", contactID, "2026-11-03", pages.SessionID).Return(&domain.ContactSessionPagesResponse{}, nil)
+			pagesReq := pages
+			pagesReq.ContactID, pagesReq.Email = contactID, given
+			_, err = d.svc.ContactSessionPages(ctx, pagesReq)
+			require.NoError(t, err)
+		})
+	}
+
+	t.Run("an id nobody has: contact not found, nothing read", func(t *testing.T) {
+		d := setup(t, both)
+		d.workspace.EXPECT().GetByID(gomock.Any(), "ws").Return(enabled, nil)
+		d.contacts.EXPECT().GetContactByID(gomock.Any(), "ws", contactID).Return(nil, domain.ErrContactNotFound)
+		req := visits
+		req.ContactID, req.Email = contactID, ""
+		_, err := d.svc.ContactVisits(ctx, req)
+		require.ErrorIs(t, err, domain.ErrContactNotFound)
+
+		d = setup(t, both)
+		d.workspace.EXPECT().GetByID(gomock.Any(), "ws").Return(enabled, nil)
+		d.contacts.EXPECT().GetContactByID(gomock.Any(), "ws", contactID).Return(nil, domain.ErrContactNotFound)
+		pagesReq := pages
+		pagesReq.ContactID, pagesReq.Email = contactID, ""
+		_, err = d.svc.ContactSessionPages(ctx, pagesReq)
+		require.ErrorIs(t, err, domain.ErrContactNotFound)
+	})
+
+	t.Run("an id and the address of another contact: a conflict, nothing read", func(t *testing.T) {
+		var conflict *domain.ErrContactIdentityConflict
+
+		d := setup(t, both)
+		d.workspace.EXPECT().GetByID(gomock.Any(), "ws").Return(enabled, nil)
+		d.contacts.EXPECT().GetContactByID(gomock.Any(), "ws", contactID).Return(ann, nil)
+		req := visits
+		req.ContactID, req.Email = contactID, "bob@example.com"
+		_, err := d.svc.ContactVisits(ctx, req)
+		require.ErrorAs(t, err, &conflict)
+
+		d = setup(t, both)
+		d.workspace.EXPECT().GetByID(gomock.Any(), "ws").Return(enabled, nil)
+		d.contacts.EXPECT().GetContactByID(gomock.Any(), "ws", contactID).Return(ann, nil)
+		pagesReq := pages
+		pagesReq.ContactID, pagesReq.Email = contactID, "bob@example.com"
+		_, err = d.svc.ContactSessionPages(ctx, pagesReq)
+		require.ErrorAs(t, err, &conflict)
 	})
 
 	t.Run("first page: email normalized, summary and sessions", func(t *testing.T) {

@@ -38,7 +38,7 @@ func erasureMocks(t *testing.T) (*mocks.MockWorkspaceRepository, sqlmock.Sqlmock
 	}
 }
 
-func TestMessageHistoryDeleteForEmailClearsTheMessageDataBlob(t *testing.T) {
+func TestMessageHistoryDeleteForContactClearsTheMessageDataBlob(t *testing.T) {
 	workspaceRepo, mock, _, cleanup := erasureMocks(t)
 	defer cleanup()
 
@@ -48,31 +48,31 @@ func TestMessageHistoryDeleteForEmailClearsTheMessageDataBlob(t *testing.T) {
 	// notification-center and unsubscribe URLs, and the list endpoint DECRYPTS it
 	// before returning. Redacting contact_email alone leaves the real address
 	// beside the "DELETED_EMAIL" label.
-	mock.ExpectExec(`UPDATE message_history SET .*message_data`).
-		WithArgs("DELETED_EMAIL", "gone@example.com").
+	mock.ExpectExec(`(?s)UPDATE message_history mh\s+SET .*message_data`).
+		WithArgs("DELETED_EMAIL", erasureScopeContactID, "gone@example.com").
 		WillReturnResult(sqlmock.NewResult(0, 2))
 
-	require.NoError(t, repo.DeleteForEmail(context.Background(), "ws-1", "gone@example.com"))
+	require.NoError(t, repo.DeleteForContact(context.Background(), "ws-1", erasureScopeGone))
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
 // The column is NOT NULL, so the blob has to become an empty object rather than
 // NULL — a NULL would abort the statement and leave the contact half-erased.
-func TestMessageHistoryDeleteForEmailWritesAnEmptyJSONObject(t *testing.T) {
+func TestMessageHistoryDeleteForContactWritesAnEmptyJSONObject(t *testing.T) {
 	workspaceRepo, mock, _, cleanup := erasureMocks(t)
 	defer cleanup()
 
 	repo := NewMessageHistoryRepository(workspaceRepo)
 
 	mock.ExpectExec(`message_data = '\{\}'::jsonb`).
-		WithArgs("DELETED_EMAIL", "gone@example.com").
+		WithArgs("DELETED_EMAIL", erasureScopeContactID, "gone@example.com").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
-	require.NoError(t, repo.DeleteForEmail(context.Background(), "ws-1", "gone@example.com"))
+	require.NoError(t, repo.DeleteForContact(context.Background(), "ws-1", erasureScopeGone))
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
-func TestInboundWebhookEventDeleteForEmailClearsTheRawPayload(t *testing.T) {
+func TestInboundWebhookEventDeleteForContactClearsTheRawPayload(t *testing.T) {
 	workspaceRepo, mock, _, cleanup := erasureMocks(t)
 	defer cleanup()
 
@@ -80,11 +80,11 @@ func TestInboundWebhookEventDeleteForEmailClearsTheRawPayload(t *testing.T) {
 
 	// raw_payload holds the verbatim provider body the address was parsed out of,
 	// and for replies the from/to pair as top-level JSON keys.
-	mock.ExpectExec(`UPDATE inbound_webhook_events SET .*raw_payload`).
-		WithArgs("DELETED_EMAIL", "gone@example.com").
+	mock.ExpectExec(`(?s)UPDATE inbound_webhook_events e\s+SET .*raw_payload`).
+		WithArgs("DELETED_EMAIL", erasureScopeContactID, "gone@example.com").
 		WillReturnResult(sqlmock.NewResult(0, 3))
 
-	require.NoError(t, repo.DeleteForEmail(context.Background(), "ws-1", "gone@example.com"))
+	require.NoError(t, repo.DeleteForContact(context.Background(), "ws-1", erasureScopeGone))
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -96,11 +96,11 @@ func TestErasureStatementsStillRedactTheirIdentifyingColumn(t *testing.T) {
 		defer cleanup()
 
 		mock.ExpectExec(`contact_email = \$1`).
-			WithArgs("DELETED_EMAIL", "gone@example.com").
+			WithArgs("DELETED_EMAIL", erasureScopeContactID, "gone@example.com").
 			WillReturnResult(sqlmock.NewResult(0, 1))
 
 		require.NoError(t, NewMessageHistoryRepository(workspaceRepo).
-			DeleteForEmail(context.Background(), "ws-1", "gone@example.com"))
+			DeleteForContact(context.Background(), "ws-1", erasureScopeGone))
 	})
 
 	t.Run("inbound_webhook_events", func(t *testing.T) {
@@ -108,11 +108,11 @@ func TestErasureStatementsStillRedactTheirIdentifyingColumn(t *testing.T) {
 		defer cleanup()
 
 		mock.ExpectExec(`recipient_email = \$1`).
-			WithArgs("DELETED_EMAIL", "gone@example.com").
+			WithArgs("DELETED_EMAIL", erasureScopeContactID, "gone@example.com").
 			WillReturnResult(sqlmock.NewResult(0, 1))
 
 		require.NoError(t, NewInboundWebhookEventRepository(workspaceRepo).
-			DeleteForEmail(context.Background(), "ws-1", "gone@example.com"))
+			DeleteForContact(context.Background(), "ws-1", erasureScopeGone))
 	})
 }
 
@@ -124,11 +124,27 @@ func TestSegmentRepositoryDeleteForEmailRemovesEverySegmentMembership(t *testing
 
 	repo := NewSegmentRepository(workspaceRepo)
 
-	mock.ExpectExec(regexp.QuoteMeta(`DELETE FROM contact_segments WHERE email = $1`)).
+	mock.ExpectExec(regexp.QuoteMeta(`DELETE FROM contact_segments WHERE contact_id = (SELECT designated.id FROM contacts designated WHERE designated.email = $1)`)).
 		WithArgs("gone@example.com").
 		WillReturnResult(sqlmock.NewResult(0, 4))
 
 	require.NoError(t, repo.DeleteForEmail(context.Background(), "ws-1", "gone@example.com"))
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+// A contact designated by its id loses its memberships whatever address it holds.
+func TestSegmentRepositoryDeleteForEmailByContactID(t *testing.T) {
+	workspaceRepo, mock, _, cleanup := erasureMocks(t)
+	defer cleanup()
+
+	repo := NewSegmentRepository(workspaceRepo)
+	const contactID = "0190a000-0000-7000-8000-0000000005ea"
+
+	mock.ExpectExec(regexp.QuoteMeta(`DELETE FROM contact_segments WHERE contact_id = $1::uuid`)).
+		WithArgs(contactID).
+		WillReturnResult(sqlmock.NewResult(0, 2))
+
+	require.NoError(t, repo.DeleteForEmail(context.Background(), "ws-1", contactID))
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 

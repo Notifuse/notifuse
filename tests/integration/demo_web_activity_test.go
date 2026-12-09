@@ -67,11 +67,19 @@ func TestDemoWebActivityOnTheContactTimeline(t *testing.T) {
 
 	const abandoner = "abandoner@example.com"
 	const buyer = "buyer@example.com"
+	// A visit names its contact by id, with the address the contact held then.
+	contactIDs := map[string]string{}
 	for _, email := range []string{abandoner, buyer} {
-		_, err := suite.DataFactory.CreateContact(workspace.ID, func(c *domain.Contact) {
+		contact, err := suite.DataFactory.CreateContact(workspace.ID, func(c *domain.Contact) {
 			c.Email = email
 		})
 		require.NoError(t, err, "contact %s", email)
+		require.NotEmpty(t, contact.ID, "contact %s", email)
+		contactIDs[email] = contact.ID
+	}
+	contactID := func(email string) *string {
+		id := contactIDs[email]
+		return &id
 	}
 
 	// The demo's generator shape, hand-built: one identified visit of two pages,
@@ -89,6 +97,7 @@ func TestDemoWebActivityOnTheContactTimeline(t *testing.T) {
 			GoalCount:     goalCount, GoalValue: goalValue,
 			Device: "desktop", Country: "US",
 			ContactEmail: &email,
+			ContactID:    contactID(email),
 		}
 	}
 
@@ -99,12 +108,14 @@ func TestDemoWebActivityOnTheContactTimeline(t *testing.T) {
 				Path: "/iphone-17-pro/", EnteredAt: visitAt, ExitedAt: visitAt.Add(3 * time.Minute),
 				DurationMs: 180000, MaxScroll: 80, IsLanding: true, EntryType: "navigation",
 				ContactEmail: &email,
+				ContactID:    contactID(email),
 			},
 			{
 				SessionDate: sessionDate, SessionID: s.ID, TabID: 1, PageNumber: 2,
 				Path: "/shop/", EnteredAt: visitAt.Add(3 * time.Minute), ExitedAt: visitAt.Add(4 * time.Minute),
 				DurationMs: 60000, MaxScroll: 40, IsExit: true, EntryType: "spa",
 				ContactEmail: &email,
+				ContactID:    contactID(email),
 			},
 		}
 	}
@@ -118,6 +129,7 @@ func TestDemoWebActivityOnTheContactTimeline(t *testing.T) {
 			Device: "desktop", Country: "US",
 			Properties:   map[string]string{"product": "iPhone 17 Pro"},
 			ContactEmail: &email,
+			ContactID:    contactID(email),
 		}
 	}
 
@@ -144,7 +156,7 @@ func TestDemoWebActivityOnTheContactTimeline(t *testing.T) {
 		t.Helper()
 		var n int
 		require.NoError(t, wsDB.QueryRow(
-			`SELECT count(*) FROM contact_timeline WHERE email = $1 AND kind = $2`, email, kind).Scan(&n))
+			`SELECT count(*) FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = $2`, email, kind).Scan(&n))
 		return n
 	}
 
@@ -160,7 +172,7 @@ func TestDemoWebActivityOnTheContactTimeline(t *testing.T) {
 		var createdAt time.Time
 		require.NoError(t, wsDB.QueryRow(`
 			SELECT created_at FROM contact_timeline
-			WHERE email = $1 AND kind = 'web.session'`, abandoner).Scan(&createdAt))
+			WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = 'web.session'`, abandoner).Scan(&createdAt))
 		assert.WithinDuration(t, visitAt, createdAt.UTC(), time.Second)
 	})
 
@@ -173,7 +185,7 @@ func TestDemoWebActivityOnTheContactTimeline(t *testing.T) {
 		require.NoError(t, wsDB.QueryRow(`
 			SELECT changes->'landing_domain'->>'new', changes->'path'->>'new'
 			FROM contact_timeline
-			WHERE email = $1 AND kind = 'web.pageview' AND changes->'path'->>'new' = '/shop/'`,
+			WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = 'web.pageview' AND changes->'path'->>'new' = '/shop/'`,
 			abandoner).Scan(&domain, &path))
 
 		assert.Equal(t, "www.apple.com", domain)
@@ -186,7 +198,7 @@ func TestDemoWebActivityOnTheContactTimeline(t *testing.T) {
 		require.NoError(t, wsDB.QueryRow(`
 			SELECT changes->'landing_path'->>'new', changes->'exit_path'->>'new',
 			       (changes->'pageview_count'->>'new')::int, (changes->'duration_ms'->>'new')::int
-			FROM contact_timeline WHERE email = $1 AND kind = 'web.session'`,
+			FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = 'web.session'`,
 			abandoner).Scan(&landing, &exit, &pageviews, &duration))
 
 		assert.Equal(t, "/iphone-17-pro/", landing)
@@ -228,7 +240,7 @@ func TestDemoWebActivityOnTheContactTimeline(t *testing.T) {
 		var createdAt time.Time
 		require.NoError(t, wsDB.QueryRow(`
 			SELECT created_at FROM contact_timeline
-			WHERE email = $1 AND kind = 'custom_event.add_to_cart'`, abandoner).Scan(&createdAt))
+			WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND kind = 'custom_event.add_to_cart'`, abandoner).Scan(&createdAt))
 		assert.WithinDuration(t, visitAt.Add(2*time.Minute), createdAt.UTC(), time.Second)
 
 		assert.Equal(t, 1, countRows(t, buyer, "custom_event.purchase"))
@@ -287,7 +299,7 @@ func TestDemoWebActivityOnTheContactTimeline(t *testing.T) {
 			sql, args, err := service.NewQueryBuilder().BuildSQL(tree)
 			require.NoError(t, err)
 
-			rows, err := wsDB.Query(sql, args...)
+			rows, err := wsDB.Query(testutil.EmailsOfContacts(sql), args...)
 			require.NoError(t, err, "sql: %s", sql)
 			defer func() { _ = rows.Close() }()
 
@@ -324,7 +336,7 @@ func TestDemoWebActivityOnTheContactTimeline(t *testing.T) {
 		// it stay stale until something unrelated touches the contact.
 		var queued int
 		require.NoError(t, wsDB.QueryRow(
-			`SELECT count(*) FROM contact_segment_queue WHERE email = ANY($1)`,
+			`SELECT count(*) FROM contact_segment_queue WHERE contact_id IN (SELECT id FROM contacts WHERE email = ANY($1))`,
 			pq.Array([]string{abandoner, buyer})).Scan(&queued))
 		assert.Equal(t, 2, queued, "one row per contact, deduped by the queue's upsert")
 	})

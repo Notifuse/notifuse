@@ -822,3 +822,43 @@ func TestWriteServiceError_TypedRequestErrors(t *testing.T) {
 		})
 	}
 }
+
+// Identifiers that designate different contacts are a conflict the caller can resolve: 409,
+// with each identifier and the contact it designates, and the same through a wrap.
+func TestWriteServiceError_ContactIdentityConflict(t *testing.T) {
+	conflict := &domain.ErrContactIdentityConflict{Lookup: domain.ContactUpsertLookup{
+		Email: "a@example.com", ByEmail: "0190a1b2-0000-7000-8000-00000000000a",
+		ExternalID: "user-42", ByExternalID: "0190a1b2-0000-7000-8000-00000000000b",
+	}}
+	for _, err := range []error{conflict, fmt.Errorf("failed to upsert contact: %w", conflict)} {
+		rr := httptest.NewRecorder()
+		require.True(t, writeServiceError(rr, err, "fallback"))
+		assert.Equal(t, http.StatusConflict, rr.Code)
+		assert.Contains(t, rr.Body.String(), `external_id \"user-42\" is contact 0190a1b2-0000-7000-8000-00000000000b`)
+		assert.Contains(t, rr.Body.String(), `email \"a@example.com\" is contact 0190a1b2-0000-7000-8000-00000000000a`)
+	}
+}
+
+// The other refusals of a contact write each keep their own status, through a wrap too.
+func TestWriteServiceError_ContactWriteRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		code int
+		body string
+	}{
+		{"concurrent writes", domain.ErrContactUpsertConflict, http.StatusConflict, "try again"},
+		{"unknown id", domain.ErrContactNotFound, http.StatusNotFound, "Contact not found"},
+		{"creation without email", domain.ErrContactEmailRequired, http.StatusBadRequest, "email is required to create a contact"},
+		{"an id that is not a UUID", fmt.Errorf("wrapped: %w", domain.ErrContactIDNotUUID), http.StatusBadRequest, "id must be a UUID"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, err := range []error{tc.err, fmt.Errorf("failed to upsert contact: %w", tc.err)} {
+				rr := httptest.NewRecorder()
+				require.True(t, writeServiceError(rr, err, "fallback"))
+				assert.Equal(t, tc.code, rr.Code)
+				assert.Contains(t, rr.Body.String(), tc.body)
+			}
+		})
+	}
+}

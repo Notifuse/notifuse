@@ -25,6 +25,16 @@ const v42Fix = " AND cl.deleted_at IS NULL"
 
 func v42Pre42(newSQL string) string { return strings.ReplaceAll(newSQL, v42Fix, "") }
 
+// v42EmailKeyed turns what the current builder and generator write, for the schema keyed by
+// contacts.id, into what they wrote for the schema v42 runs on, keyed by the contact's email.
+var v42EmailKeyed = strings.NewReplacer(
+	"SELECT id FROM contacts", "SELECT email FROM contacts",
+	"FROM contacts WHERE id = ", "FROM contacts WHERE email = ",
+	"contacts.id", "contacts.email",
+	"NEW.contact_id", "NEW.email",
+	".contact_id", ".email",
+)
+
 func v42ListLeaf(operator, listID string, status *string) *domain.TreeNode {
 	return &domain.TreeNode{
 		Kind: "leaf",
@@ -42,12 +52,13 @@ func v42TreeJSON(t *testing.T, tree *domain.TreeNode) []byte {
 	return b
 }
 
-// v42SegmentSQL compiles a tree with the real builder and returns its current and
-// pre-42 SQL.
+// v42SegmentSQL compiles a tree with the real builder and returns the SQL of a 42 workspace
+// and of a pre-42 one, both keyed by email.
 func v42SegmentSQL(t *testing.T, tree *domain.TreeNode) (string, string) {
 	t.Helper()
 	sql, _, err := service.NewQueryBuilder().BuildSQL(tree)
 	require.NoError(t, err)
+	sql = v42EmailKeyed.Replace(sql)
 	return sql, v42Pre42(sql)
 }
 
@@ -68,7 +79,9 @@ func v42TriggerFunction(t *testing.T, id string, tree *domain.TreeNode) (string,
 		},
 	})
 	require.NoError(t, err)
-	return result.FunctionBody, v42Pre42(result.FunctionBody)
+	body := v42EmailKeyed.Replace(result.FunctionBody)
+	require.NotContains(t, body, "contact_id")
+	return body, v42Pre42(body)
 }
 
 // exactly turns a statement into a pattern matching only that statement (sqlmock's

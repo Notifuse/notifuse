@@ -1047,14 +1047,14 @@ func TestWebhookSubscriptionServerSideFiltering(t *testing.T) {
 		watching := createSubscription("Watching list A", []string{"list.subscribed"}, "list_ids", []string{"filterListA"})
 		everything := createSubscription("Watching every list", []string{"list.subscribed"}, "list_ids", nil)
 
-		exec(`INSERT INTO contact_lists (email, list_id, status) VALUES ($1, 'filterListB', 'active')`, contactEmail)
+		exec(`INSERT INTO contact_lists (contact_id, list_id, status) SELECT id, 'filterListB', 'active' FROM contacts WHERE email = $1`, contactEmail)
 
 		require.Equal(t, 1, countDeliveries(everything),
 			"an unfiltered subscription must still receive every list the workspace has")
 		assert.Equal(t, 0, countDeliveries(watching),
 			"a subscription filtered to one list received an event for a different list")
 
-		exec(`INSERT INTO contact_lists (email, list_id, status) VALUES ($1, 'filterListA', 'active')`, contactEmail)
+		exec(`INSERT INTO contact_lists (contact_id, list_id, status) SELECT id, 'filterListA', 'active' FROM contacts WHERE email = $1`, contactEmail)
 
 		assert.Equal(t, 1, countDeliveries(watching),
 			"a subscription filtered to one list missed an event for that very list")
@@ -1070,16 +1070,16 @@ func TestWebhookSubscriptionServerSideFiltering(t *testing.T) {
 		watching := createSubscription("Watching segment A", []string{"segment.joined"}, "segment_ids", []string{"filterSegA"})
 		everything := createSubscription("Watching every segment", []string{"segment.joined"}, "segment_ids", nil)
 
-		exec(`INSERT INTO contact_segments (email, segment_id, version, matched_at)
-			VALUES ($1, 'filterSegB', 1, NOW())`, contactEmail)
+		exec(`INSERT INTO contact_segments (contact_id, segment_id, version, matched_at)
+			SELECT id, 'filterSegB', 1, NOW() FROM contacts WHERE email = $1`, contactEmail)
 
 		require.Equal(t, 1, countDeliveries(everything),
 			"an unfiltered subscription must still receive every segment the workspace has")
 		assert.Equal(t, 0, countDeliveries(watching),
 			"a subscription filtered to one segment received an event for a different segment")
 
-		exec(`INSERT INTO contact_segments (email, segment_id, version, matched_at)
-			VALUES ($1, 'filterSegA', 1, NOW())`, contactEmail)
+		exec(`INSERT INTO contact_segments (contact_id, segment_id, version, matched_at)
+			SELECT id, 'filterSegA', 1, NOW() FROM contacts WHERE email = $1`, contactEmail)
 
 		assert.Equal(t, 1, countDeliveries(watching),
 			"a subscription filtered to one segment missed an event for that very segment")

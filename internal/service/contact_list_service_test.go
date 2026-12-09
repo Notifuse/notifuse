@@ -80,7 +80,7 @@ func TestContactListService_GetContactListByIDs(t *testing.T) {
 			GetContactListByIDs(gomock.Any(), workspaceID, email, listID).
 			Return(expectedContactList, nil)
 
-		result, err := service.GetContactListByIDs(ctx, workspaceID, email, listID)
+		result, err := service.GetContactListByIDs(ctx, workspaceID, domain.ContactDesignation{Email: email}, listID)
 		require.NoError(t, err)
 		require.Equal(t, expectedContactList, result)
 	})
@@ -90,7 +90,7 @@ func TestContactListService_GetContactListByIDs(t *testing.T) {
 			AuthenticateUserForWorkspace(ctx, workspaceID).
 			Return(ctx, nil, nil, errors.New("auth error"))
 
-		result, err := service.GetContactListByIDs(ctx, workspaceID, email, listID)
+		result, err := service.GetContactListByIDs(ctx, workspaceID, domain.ContactDesignation{Email: email}, listID)
 		require.Error(t, err)
 		require.Nil(t, result)
 	})
@@ -104,7 +104,7 @@ func TestContactListService_GetContactListByIDs(t *testing.T) {
 			GetContactListByIDs(gomock.Any(), workspaceID, email, listID).
 			Return(nil, &domain.ErrContactListNotFound{Message: "not found"})
 
-		result, err := service.GetContactListByIDs(ctx, workspaceID, email, listID)
+		result, err := service.GetContactListByIDs(ctx, workspaceID, domain.ContactDesignation{Email: email}, listID)
 		require.Error(t, err)
 		require.Nil(t, result)
 	})
@@ -208,7 +208,7 @@ func TestContactListService_GetListsByEmail(t *testing.T) {
 			GetListsByEmail(gomock.Any(), workspaceID, email).
 			Return(expectedLists, nil)
 
-		result, err := service.GetListsByEmail(ctx, workspaceID, email)
+		result, err := service.GetListsByContact(ctx, workspaceID, domain.ContactDesignation{Email: email})
 		require.NoError(t, err)
 		require.Equal(t, expectedLists, result)
 	})
@@ -218,7 +218,7 @@ func TestContactListService_GetListsByEmail(t *testing.T) {
 			AuthenticateUserForWorkspace(ctx, workspaceID).
 			Return(ctx, nil, nil, errors.New("auth error"))
 
-		result, err := service.GetListsByEmail(ctx, workspaceID, email)
+		result, err := service.GetListsByContact(ctx, workspaceID, domain.ContactDesignation{Email: email})
 		require.Error(t, err)
 		require.Nil(t, result)
 	})
@@ -232,7 +232,7 @@ func TestContactListService_GetListsByEmail(t *testing.T) {
 			GetContactByEmail(gomock.Any(), workspaceID, email).
 			Return(nil, errors.New("not found"))
 
-		result, err := service.GetListsByEmail(ctx, workspaceID, email)
+		result, err := service.GetListsByContact(ctx, workspaceID, domain.ContactDesignation{Email: email})
 		require.Error(t, err)
 		require.Nil(t, result)
 	})
@@ -265,7 +265,7 @@ func TestContactListService_UpdateContactListStatus(t *testing.T) {
 			UpdateContactListStatus(gomock.Any(), workspaceID, email, listID, newStatus).
 			Return(nil)
 
-		result, err := service.UpdateContactListStatus(ctx, workspaceID, email, listID, newStatus, false)
+		result, err := service.UpdateContactListStatus(ctx, workspaceID, domain.ContactDesignation{Email: email}, listID, newStatus, false)
 		require.NoError(t, err)
 		require.NotNil(t, result)
 		require.True(t, result.Success)
@@ -278,7 +278,7 @@ func TestContactListService_UpdateContactListStatus(t *testing.T) {
 			AuthenticateUserForWorkspace(ctx, workspaceID).
 			Return(ctx, nil, nil, errors.New("auth error"))
 
-		result, err := service.UpdateContactListStatus(ctx, workspaceID, email, listID, newStatus, false)
+		result, err := service.UpdateContactListStatus(ctx, workspaceID, domain.ContactDesignation{Email: email}, listID, newStatus, false)
 		require.Error(t, err)
 		require.Nil(t, result)
 	})
@@ -292,7 +292,7 @@ func TestContactListService_UpdateContactListStatus(t *testing.T) {
 			GetContactListByIDs(gomock.Any(), workspaceID, email, listID).
 			Return(nil, &domain.ErrContactListNotFound{Message: "not found"})
 
-		result, err := service.UpdateContactListStatus(ctx, workspaceID, email, listID, newStatus, false)
+		result, err := service.UpdateContactListStatus(ctx, workspaceID, domain.ContactDesignation{Email: email}, listID, newStatus, false)
 		require.NoError(t, err)
 		require.NotNil(t, result)
 		require.True(t, result.Success)
@@ -317,7 +317,7 @@ func TestContactListService_UpdateContactListStatus(t *testing.T) {
 			UpdateContactListStatus(gomock.Any(), workspaceID, email, listID, newStatus).
 			Return(errors.New("update error"))
 
-		result, err := service.UpdateContactListStatus(ctx, workspaceID, email, listID, newStatus, false)
+		result, err := service.UpdateContactListStatus(ctx, workspaceID, domain.ContactDesignation{Email: email}, listID, newStatus, false)
 		require.Error(t, err)
 		require.Nil(t, result)
 	})
@@ -341,7 +341,7 @@ func TestContactListService_RemoveContactFromList(t *testing.T) {
 			RemoveContactFromList(gomock.Any(), workspaceID, email, listID).
 			Return(nil)
 
-		err := service.RemoveContactFromList(ctx, workspaceID, email, listID)
+		err := service.RemoveContactFromList(ctx, workspaceID, domain.ContactDesignation{Email: email}, listID)
 		require.NoError(t, err)
 	})
 
@@ -350,7 +350,7 @@ func TestContactListService_RemoveContactFromList(t *testing.T) {
 			AuthenticateUserForWorkspace(ctx, workspaceID).
 			Return(ctx, nil, nil, errors.New("auth error"))
 
-		err := service.RemoveContactFromList(ctx, workspaceID, email, listID)
+		err := service.RemoveContactFromList(ctx, workspaceID, domain.ContactDesignation{Email: email}, listID)
 		require.Error(t, err)
 	})
 
@@ -363,7 +363,7 @@ func TestContactListService_RemoveContactFromList(t *testing.T) {
 			RemoveContactFromList(gomock.Any(), workspaceID, email, listID).
 			Return(&domain.ErrContactListNotFound{Message: "not found"})
 
-		err := service.RemoveContactFromList(ctx, workspaceID, email, listID)
+		err := service.RemoveContactFromList(ctx, workspaceID, domain.ContactDesignation{Email: email}, listID)
 		require.Error(t, err)
 	})
 }
@@ -413,7 +413,7 @@ func TestContactListService_PermissionEnforcement(t *testing.T) {
 		{"GetContactListByIDs without lists read", member(writeOnly, full),
 			domain.PermissionResourceLists, domain.PermissionTypeRead,
 			func(s *ContactListService, ctx context.Context) error {
-				_, err := s.GetContactListByIDs(ctx, workspaceID, email, listID)
+				_, err := s.GetContactListByIDs(ctx, workspaceID, domain.ContactDesignation{ContactID: designatedID, Email: email}, listID)
 				return err
 			}},
 		{"GetContactsByListID without lists read", member(writeOnly, full),
@@ -431,36 +431,36 @@ func TestContactListService_PermissionEnforcement(t *testing.T) {
 		{"GetListsByEmail without lists read", member(writeOnly, full),
 			domain.PermissionResourceLists, domain.PermissionTypeRead,
 			func(s *ContactListService, ctx context.Context) error {
-				_, err := s.GetListsByEmail(ctx, workspaceID, email)
+				_, err := s.GetListsByContact(ctx, workspaceID, domain.ContactDesignation{ContactID: designatedID, Email: email})
 				return err
 			}},
 		{"GetListsByEmail with lists read but without contacts read", member(readOnly, writeOnly),
 			domain.PermissionResourceContacts, domain.PermissionTypeRead,
 			func(s *ContactListService, ctx context.Context) error {
-				_, err := s.GetListsByEmail(ctx, workspaceID, email)
+				_, err := s.GetListsByContact(ctx, workspaceID, domain.ContactDesignation{ContactID: designatedID, Email: email})
 				return err
 			}},
 		{"UpdateContactListStatus without lists write", member(readOnly, full),
 			domain.PermissionResourceLists, domain.PermissionTypeWrite,
 			func(s *ContactListService, ctx context.Context) error {
-				_, err := s.UpdateContactListStatus(ctx, workspaceID, email, listID, domain.ContactListStatusActive, false)
+				_, err := s.UpdateContactListStatus(ctx, workspaceID, domain.ContactDesignation{ContactID: designatedID, Email: email}, listID, domain.ContactListStatusActive, false)
 				return err
 			}},
 		{"UpdateContactListStatus with lists write but without contacts write", member(writeOnly, readOnly),
 			domain.PermissionResourceContacts, domain.PermissionTypeWrite,
 			func(s *ContactListService, ctx context.Context) error {
-				_, err := s.UpdateContactListStatus(ctx, workspaceID, email, listID, domain.ContactListStatusActive, false)
+				_, err := s.UpdateContactListStatus(ctx, workspaceID, domain.ContactDesignation{ContactID: designatedID, Email: email}, listID, domain.ContactListStatusActive, false)
 				return err
 			}},
 		{"RemoveContactFromList without lists write", member(readOnly, full),
 			domain.PermissionResourceLists, domain.PermissionTypeWrite,
 			func(s *ContactListService, ctx context.Context) error {
-				return s.RemoveContactFromList(ctx, workspaceID, email, listID)
+				return s.RemoveContactFromList(ctx, workspaceID, domain.ContactDesignation{ContactID: designatedID, Email: email}, listID)
 			}},
 		{"RemoveContactFromList with lists write but without contacts write", member(writeOnly, readOnly),
 			domain.PermissionResourceContacts, domain.PermissionTypeWrite,
 			func(s *ContactListService, ctx context.Context) error {
-				return s.RemoveContactFromList(ctx, workspaceID, email, listID)
+				return s.RemoveContactFromList(ctx, workspaceID, domain.ContactDesignation{ContactID: designatedID, Email: email}, listID)
 			}},
 	}
 
@@ -569,7 +569,7 @@ func TestContactListService_UpdateContactListStatus_OptOuts(t *testing.T) {
 					})
 			}
 
-			result, err := service.UpdateContactListStatus(ctx, workspaceID, email, listID, tt.status, tt.resubscribe)
+			result, err := service.UpdateContactListStatus(ctx, workspaceID, domain.ContactDesignation{Email: email}, listID, tt.status, tt.resubscribe)
 
 			if tt.wantOptedOut != "" {
 				var optedOut *domain.ErrContactListOptedOut
@@ -604,8 +604,38 @@ func TestContactListService_UpdateContactListStatus_ResubscribeLosesRace(t *test
 			Return(&domain.ContactList{Status: domain.ContactListStatusComplained, DeletedAt: &time.Time{}}, nil),
 	)
 
-	_, err := service.UpdateContactListStatus(ctx, "ws", "a@example.com", "l", domain.ContactListStatusActive, true)
+	_, err := service.UpdateContactListStatus(ctx, "ws", domain.ContactDesignation{Email: "a@example.com"}, "l", domain.ContactListStatusActive, true)
 	var optedOut *domain.ErrContactListOptedOut
 	require.ErrorAs(t, err, &optedOut)
 	assert.Equal(t, domain.ContactListStatusComplained, optedOut.Status)
+}
+
+// A status change that designates its contact by id names it in the audit record: the
+// address it holds as the target, the id beside it.
+func TestContactListService_UpdateContactListStatus_AuditNamesTheContact(t *testing.T) {
+	const (
+		workspaceID = "workspace123"
+		contactID   = "0190d5a4-1c2b-4000-8000-0000000000a1"
+		listID      = "list123"
+	)
+	mockRepo, mockAuthService, mockContactRepo, _, service, ctrl := setupTest(t)
+	defer ctrl.Finish()
+
+	record := domain.NewAuditRecord("", "", "")
+	ctx := domain.WithAuditRecord(context.Background(), record)
+	mockAuthService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), workspaceID).
+		Return(ctx, &domain.User{Type: domain.UserTypeAPIKey}, contactListFullAccess(), nil)
+	mockContactRepo.EXPECT().GetContactByID(gomock.Any(), workspaceID, contactID).
+		Return(&domain.Contact{ID: contactID, Email: "ann@example.com"}, nil)
+	mockRepo.EXPECT().GetContactListByIDs(gomock.Any(), workspaceID, contactID, listID).
+		Return(&domain.ContactList{ContactID: contactID, Email: "ann@example.com", ListID: listID, Status: domain.ContactListStatusActive}, nil)
+	mockRepo.EXPECT().UpdateContactListStatus(gomock.Any(), workspaceID, contactID, listID, domain.ContactListStatusUnsubscribed).Return(nil)
+
+	_, err := service.UpdateContactListStatus(ctx, workspaceID, domain.ContactDesignation{ContactID: contactID}, listID, domain.ContactListStatusUnsubscribed, false)
+	require.NoError(t, err)
+
+	event, _ := record.Finalize(200)
+	assert.Equal(t, domain.AuditTargetContact, event.TargetType)
+	assert.Equal(t, "ann@example.com", event.TargetID)
+	assert.Equal(t, contactID, event.Metadata[domain.AuditContactIDKey])
 }

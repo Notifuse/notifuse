@@ -6,7 +6,7 @@ import { RefreshCw } from 'lucide-react'
 import { useParams, useSearch, useNavigate, useRouter } from '@tanstack/react-router'
 import { useLingui } from '@lingui/react/macro'
 import { workspaceContactsRoute, type ContactsSearch } from '../router'
-import { contactsApi, type Contact } from '../services/api/contacts'
+import { contactsApi, designationOf, type Contact } from '../services/api/contacts'
 import { contactListApi } from '../services/api/contact_list'
 import { useAuth, useWorkspacePermissions } from '../contexts/AuthContext'
 import { Panel, RailCard, TableToolbar, useNumberFormat } from '../components/layout'
@@ -17,7 +17,7 @@ import { ContactsViewHeader } from '../components/contacts/ContactsViewHeader'
 import { ContactsFilters } from '../components/contacts/ContactsFilters'
 import { useContactFilterFields } from '../components/contacts/contactFilterFields'
 import { ContactColumnsSelector } from '../components/contacts/ContactColumnsSelector'
-import { ContactDetailsDrawer } from '../components/contacts/ContactDetailsDrawer'
+import { ContactDetailsDrawer, type ShownContact } from '../components/contacts/ContactDetailsDrawer'
 import { ContactUpsertDrawer } from '../components/contacts/ContactUpsertDrawer'
 import { ExportContactsModal } from '../components/contacts/ExportContactsModal'
 import { BulkActionsBar } from '../components/contacts/BulkActionsBar'
@@ -197,7 +197,10 @@ export function ContactsPage() {
     })
 
   // ---- Selection and bulk actions
-  const [selectedEmails, setSelectedEmails] = React.useState<string[]>([])
+  // By id: a contact stays selected, and is still the one acted on, when its email changes.
+  const [selectedIds, setSelectedIds] = React.useState<string[]>([])
+  // The email of each contact of a running bulk action, for its report.
+  const [bulkEmails, setBulkEmails] = React.useState<ReadonlyMap<string, string>>(new Map())
   const [bulkActionLabel, setBulkActionLabel] = React.useState('')
   const [showProgressModal, setShowProgressModal] = React.useState(false)
   const bulk = useBulkContactAction()
@@ -212,7 +215,7 @@ export function ContactsPage() {
   const filtersKey = JSON.stringify(filters)
   React.useEffect(() => {
     if (bulkRunningRef.current) return
-    setSelectedEmails([])
+    setSelectedIds([])
   }, [filtersKey])
   React.useEffect(() => {
     if (!bulk.running) return
@@ -240,52 +243,60 @@ export function ContactsPage() {
     queryClient.invalidateQueries({ queryKey: ['list-stats', workspaceId] })
   }
 
-  const handleBulkDelete = async (forgetOptOuts: boolean) => {
-    const emails = [...selectedEmails]
-    setBulkActionLabel(t`Delete contacts`)
+  // Starts a bulk action on the selection: its ids, and the email each one holds for the report.
+  const startBulk = (label: string) => {
+    const ids = [...selectedIds]
+    const loaded = new Map((table.data?.contacts ?? []).map((c) => [c.id, c.email]))
+    setBulkEmails(new Map(ids.map((id) => [id, loaded.get(id) ?? id])))
+    setBulkActionLabel(label)
     setShowProgressModal(true)
-    await bulk.run(emails, async (email) => {
-      await contactsApi.delete({ workspace_id: workspaceId, email, forget_opt_outs: forgetOptOuts })
+    return ids
+  }
+
+  const handleBulkDelete = async (forgetOptOuts: boolean) => {
+    const ids = startBulk(t`Delete contacts`)
+    await bulk.run(ids, async (id) => {
+      await contactsApi.delete({ workspace_id: workspaceId, contact_id: id, forget_opt_outs: forgetOptOuts })
     })
     invalidateAfterContactChange()
   }
 
   const handleBulkAddToList = async (listId: string) => {
-    const emails = [...selectedEmails]
-    setBulkActionLabel(t`Add to list`)
-    setShowProgressModal(true)
-    await bulk.runBatch(emails, async (batch) => {
+    const ids = startBulk(t`Add to list`)
+    await bulk.runBatch(ids, async (batch) => {
       const response = await contactsApi.batchImport({
         workspace_id: workspaceId,
-        contacts: batch.map((email) => ({ email })),
+        contacts: batch.map((id) => ({ id })),
         subscribe_to_lists: [listId]
       })
       if (response.error) {
-        return batch.map((email) => ({ email, success: false, error: response.error }))
+        return batch.map((id) => ({ email: id, success: false, error: response.error }))
       }
       const results = new Map<string, BulkActionResult>()
-      for (const op of response.operations || []) {
-        if (!op.email) continue
-        results.set(op.email, {
-          email: op.email,
+      const operations = response.operations || []
+      operations.forEach((op, index) => {
+        // A written contact answers with its id. A refused one has none: rows designated by id
+        // are applied and answered one by one, in the order sent, so its place tells which it is.
+        const id = op.contact_id ?? (operations.length === batch.length ? batch[index] : undefined)
+        if (!id) return
+        results.set(id, {
+          email: id,
           success: op.action === 'create' || op.action === 'update',
           error: op.action === 'error' ? op.error : undefined
         })
-      }
-      // An email the server left out of operations[] is a failure, not an assumed success.
-      return batch.map((email) => results.get(email) || { email, success: false, error: 'Not acknowledged by server' })
+      })
+      // A contact the server left out of operations[] is a failure, not an assumed success.
+      return batch.map((id) => results.get(id) || { email: id, success: false, error: 'Not acknowledged by server' })
     })
     invalidateAfterContactChange()
     queryClient.invalidateQueries({ queryKey: ['lists', workspaceId] })
   }
 
   const handleBulkRemoveFromList = async (listId: string) => {
-    const emails = [...selectedEmails]
-    setBulkActionLabel(t`Remove from list`)
-    setShowProgressModal(true)
-    await bulk.run(emails, async (email) => {
+    const ids = startBulk(t`Remove from list`)
+    await bulk.run(ids, async (id) => {
       try {
-        await contactListApi.removeContact({ workspace_id: workspaceId, email, list_id: listId })
+        await contactListApi.removeContact({ workspace_id: workspaceId, contact_id: id, list_id: listId })
       } catch (err) {
         if (err instanceof Error && err.message.includes('contact list not found')) {
           throw new SkippedAction('Not in list')
@@ -297,13 +308,11 @@ export function ContactsPage() {
   }
 
   const handleBulkUnsubscribe = async (listId: string) => {
-    const emails = [...selectedEmails]
-    setBulkActionLabel(t`Unsubscribe from list`)
-    setShowProgressModal(true)
-    await bulk.run(emails, async (email) => {
+    const ids = startBulk(t`Unsubscribe from list`)
+    await bulk.run(ids, async (id) => {
       const response = await contactListApi.updateStatus({
         workspace_id: workspaceId,
-        email,
+        contact_id: id,
         list_id: listId,
         status: 'unsubscribed'
       })
@@ -315,7 +324,7 @@ export function ContactsPage() {
 
   // The bar goes with the selection: focus goes back to the search box rather than to the page.
   const clearSelection = () => {
-    setSelectedEmails([])
+    setSelectedIds([])
     window.setTimeout(() => document.getElementById(CONTACTS_SEARCH_ID)?.focus(), 0)
   }
 
@@ -332,7 +341,7 @@ export function ContactsPage() {
     // Closed by Back, or by any other way: the next close no longer owns a history entry.
     if (!search.contact) sheetOpenedHere.current = false
   }, [search.contact])
-  const openContact = (email: string) => {
+  const openContact = (id: string) => {
     // A search still waiting for its timer goes into the URL with the sheet, not after it.
     const typed = searchInput.trim() || undefined
     if (typed !== sentSearch.current) {
@@ -344,7 +353,7 @@ export function ContactsPage() {
       router.history.flush()
     }
     sheetOpenedHere.current = true
-    go((prev) => ({ ...prev, contact: email }))
+    go((prev) => ({ ...prev, contact: id }))
   }
   const closeContact = () => {
     if (sheetOpenedHere.current) {
@@ -377,34 +386,39 @@ export function ContactsPage() {
   // previous page size kept (placeholder data), which the cache update below cannot reach, so the
   // rows are filtered here too, until a fetch that started after the delete answers.
   const [deletedAt, setDeletedAt] = React.useState<ReadonlyMap<string, number>>(new Map())
+  // A deleted contact is known by its id, or by its email alone when the sheet was opened by a link
+  // that names an email: `key` is what the rows and the URL are matched against.
+  const deletedKey = (contact: ShownContact) => contact.id ?? contact.email
+  const isContact = (row: Contact, contact: ShownContact) =>
+    contact.id ? row.id === contact.id : row.email === contact.email
   const deleteMutation = useMutation({
-    mutationFn: ({ email, forgetOptOuts }: { email: string; forgetOptOuts: boolean }) =>
-      contactsApi.delete({ workspace_id: workspaceId, email, forget_opt_outs: forgetOptOuts }),
-    onMutate: async ({ email }) => {
-      setDeletedAt((prev) => new Map(prev).set(email, Date.now()))
+    mutationFn: ({ contact, forgetOptOuts }: { contact: ShownContact; forgetOptOuts: boolean }) =>
+      contactsApi.delete({ workspace_id: workspaceId, ...designationOf(contact), forget_opt_outs: forgetOptOuts }),
+    onMutate: async ({ contact }) => {
+      setDeletedAt((prev) => new Map(prev).set(deletedKey(contact), Date.now()))
       // Every page size of every view, since the table may show any of them next
       const tables = { queryKey: ['contacts', workspaceId] }
       await queryClient.cancelQueries(tables)
       const previous = queryClient.getQueriesData<ContactsTableData>(tables)
       queryClient.setQueriesData<ContactsTableData>(tables, (old) =>
-        old?.contacts ? { ...old, contacts: old.contacts.filter((c) => c.email !== email) } : old
+        old?.contacts ? { ...old, contacts: old.contacts.filter((c) => !isContact(c, contact)) } : old
       )
       return { previous }
     },
-    onSuccess: (_data, { email }) => {
+    onSuccess: (_data, { contact }) => {
       message.success(t`Contact deleted successfully`)
-      // The selection must not keep a deleted contact: the count would lie and a bulk add-to-list
-      // (an upsert) would bring it back.
-      setSelectedEmails((prev) => prev.filter((selected) => selected !== email))
-      if (search.contact === email) {
+      // The selection must not keep a deleted contact: the count would lie and a bulk action
+      // would fail on it.
+      if (contact.id) setSelectedIds((prev) => prev.filter((selected) => selected !== contact.id))
+      if (search.contact && (search.contact === contact.id || search.contact === contact.email)) {
         sheetOpenedHere.current = false
         go((prev) => ({ ...prev, contact: undefined }), true)
       }
     },
-    onError: (error: Error, { email }, context) => {
+    onError: (error: Error, { contact }, context) => {
       setDeletedAt((prev) => {
         const next = new Map(prev)
-        next.delete(email)
+        next.delete(deletedKey(contact))
         return next
       })
       for (const [key, data] of context?.previous ?? []) queryClient.setQueryData(key, data)
@@ -418,11 +432,11 @@ export function ContactsPage() {
   // again with that email shows during the next load more.
   React.useEffect(() => {
     if (table.isPlaceholderData) return
-    const answered = [...deletedAt].filter(([, at]) => table.dataUpdatedAt > at).map(([email]) => email)
+    const answered = [...deletedAt].filter(([, at]) => table.dataUpdatedAt > at).map(([key]) => key)
     if (answered.length === 0) return
     setDeletedAt((prev) => {
       const next = new Map(prev)
-      for (const email of answered) next.delete(email)
+      for (const key of answered) next.delete(key)
       return next
     })
   }, [deletedAt, table.isPlaceholderData, table.dataUpdatedAt])
@@ -474,7 +488,7 @@ export function ContactsPage() {
   }
 
   const rows = (table.data?.contacts ?? []).filter((c) => {
-    const at = deletedAt.get(c.email)
+    const at = deletedAt.get(c.id) ?? deletedAt.get(c.email)
     return at === undefined || (!table.isPlaceholderData && table.dataUpdatedAt > at)
   })
   const hasMore = !!table.data?.next_cursor
@@ -504,7 +518,7 @@ export function ContactsPage() {
   // the total is known and above the rows (a segment's count can lag), else « 50+ contacts ».
   const shown = rows.length
   const shownCount = int(shown)
-  const selectedCount = selectedEmails.length
+  const selectedCount = selectedIds.length
   const footerCount = !hasMore
     ? plural(shown, { one: '# contact', other: '# contacts' })
     : exactTotal !== undefined && exactTotal > shown
@@ -583,12 +597,12 @@ export function ContactsPage() {
         segments={segments}
         permissions={permissions}
         visibleColumns={visibleColumns}
-        selectedEmails={selectedEmails}
-        onSelectionChange={setSelectedEmails}
+        selectedIds={selectedIds}
+        onSelectionChange={setSelectedIds}
         onOpen={openContact}
         onEdit={setContactToEdit}
         // Confirmed in the row's popconfirm.
-        onDelete={(email, forgetOptOuts) => deleteMutation.mutate({ email, forgetOptOuts })}
+        onDelete={(contact, forgetOptOuts) => deleteMutation.mutate({ contact, forgetOptOuts })}
         emptyText={emptyText}
       />
     )
@@ -678,7 +692,7 @@ export function ContactsPage() {
             {rail}
             <div className="flex min-w-0 flex-1 flex-col gap-3">
               <Panel flush>
-                {canReadContacts && selectedEmails.length > 0 ? (
+                {canReadContacts && selectedIds.length > 0 ? (
                   <BulkActionsBar
                     selectedCount={selectedCount}
                     lists={lists}
@@ -760,7 +774,7 @@ export function ContactsPage() {
 
       <ContactDetailsDrawer
         workspace={workspace}
-        email={search.contact}
+        contact={search.contact}
         tableSearch={tableSearch}
         tableEnabled={canReadContacts}
         viewName={viewName}
@@ -769,12 +783,12 @@ export function ContactsPage() {
         segments={segments}
         permissions={permissions}
         onClose={closeContact}
-        onNavigate={(email) => go((prev) => ({ ...prev, contact: email }), true)}
+        onNavigate={(id) => go((prev) => ({ ...prev, contact: id }), true)}
         onLoadMore={() =>
           go((prev) => ({ ...prev, limit: (prev.limit ?? CONTACTS_PAGE_SIZE) + CONTACTS_PAGE_SIZE }), true)
         }
         // Confirmed in the sheet's bar: no second confirmation here.
-        onDelete={(email, forgetOptOuts) => deleteMutation.mutate({ email, forgetOptOuts })}
+        onDelete={(contact, forgetOptOuts) => deleteMutation.mutate({ contact, forgetOptOuts })}
       />
 
       {contactToEdit ? (
@@ -783,7 +797,14 @@ export function ContactsPage() {
           contact={contactToEdit}
           open
           onClose={() => setContactToEdit(null)}
-          onContactUpdate={() => {
+          onContactUpdate={(updated) => {
+            // The row shows the saved contact at once, its new email included: the open sheet
+            // follows the contact by its id.
+            queryClient.setQueriesData<ContactsTableData>({ queryKey: ['contacts', workspaceId] }, (old) =>
+              old?.contacts
+                ? { ...old, contacts: old.contacts.map((row) => (row.id === updated.id ? { ...row, ...updated } : row)) }
+                : old
+            )
             queryClient.invalidateQueries({ queryKey: ['contacts', workspaceId] })
             setContactToEdit(null)
           }}
@@ -826,7 +847,15 @@ export function ContactsPage() {
       <BulkActionProgressModal
         open={showProgressModal}
         title={bulkActionLabel}
-        progress={bulk.progress}
+        // The actions run by id; the report names each contact by its email.
+        progress={
+          bulk.progress
+            ? {
+                ...bulk.progress,
+                results: bulk.progress.results.map((r) => ({ ...r, email: bulkEmails.get(r.email) ?? r.email }))
+              }
+            : bulk.progress
+        }
         onPause={bulk.pause}
         onResume={bulk.resume}
         onCancel={bulk.cancel}

@@ -2125,3 +2125,52 @@ func TestTransactionalNotificationHandler_IntegrationManagedRefusal(t *testing.T
 		assert.Equal(t, "validation error: cannot delete integration-managed notification: notification is managed by integration supabase", resp["error"])
 	})
 }
+
+// A send that designates its contact by an id nobody has answers 404, and by identifiers of
+// different contacts 409: neither is a failed send.
+func TestTransactionalNotificationHandler_HandleSend_ContactIdentityErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		serviceErr error
+		status     int
+	}{
+		{"an id that is nobody's", fmt.Errorf("failed to upsert contact: %w", domain.ErrContactNotFound), http.StatusNotFound},
+		{"identifiers of different contacts", fmt.Errorf("failed to upsert contact: %w", &domain.ErrContactIdentityConflict{
+			Lookup: domain.ContactUpsertLookup{
+				ID: "0f8fad5b-d9cb-469f-a165-70867728950e", ByID: "0f8fad5b-d9cb-469f-a165-70867728950e",
+				Email: "other@example.com", ByEmail: "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+			},
+		}), http.StatusConflict},
+		{"an external_id nobody holds and no email", fmt.Errorf("failed to upsert contact: %w", domain.ErrContactEmailRequired), http.StatusBadRequest},
+		{"an id that is not a UUID, from a key that may designate by id", fmt.Errorf("failed to upsert contact: %w", domain.ErrContactIDNotUUID), http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+
+			mockService := mocks.NewMockTransactionalNotificationService(ctrl)
+			mockLogger := pkgmocks.NewMockLogger(ctrl)
+			mockLogger.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(mockLogger).AnyTimes()
+			mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
+			handler := NewTransactionalNotificationHandler(mockService, func() ([]byte, error) { return []byte("test-jwt-secret-key-for-testing-32bytes"), nil }, mockLogger, false)
+
+			mockService.EXPECT().
+				SendNotification(gomock.Any(), "workspace1", gomock.Any()).
+				Return("", tc.serviceErr)
+
+			body, err := json.Marshal(domain.SendTransactionalRequest{
+				WorkspaceID: "workspace1",
+				Notification: domain.TransactionalNotificationSendParams{
+					ID:       "test-notification",
+					Contact:  &domain.Contact{ID: "0f8fad5b-d9cb-469f-a165-70867728950e", Email: "other@example.com"},
+					Channels: []domain.TransactionalChannel{domain.TransactionalChannelEmail},
+				},
+			})
+			require.NoError(t, err)
+			w := httptest.NewRecorder()
+			handler.handleSend(w, httptest.NewRequest(http.MethodPost, "/api/transactional.send", bytes.NewReader(body)))
+
+			assert.Equal(t, tc.status, w.Code, w.Body.String())
+		})
+	}
+}

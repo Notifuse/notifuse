@@ -39,7 +39,7 @@
                   error: 'invalid event name: must contain only lowercase letters, numbers, underscores, dots, and slashes'
               missingRequiredFields:
                 value:
-                  error: event_name, external_id, and email are required for each event
+                  error: contact_id or email is required
       '401':
         description: Unauthorized - invalid or missing authentication token
         content:
@@ -54,6 +54,20 @@
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
             example:
               error: 'contacts:write permission required'
+      '404':
+        description: An event's `contact_id` is no contact's
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+            example:
+              error: Contact not found
+      '409':
+        description: An event gives a `contact_id` and an `email` that are not the same contact's
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
       '500':
         description: Internal server error
         content:

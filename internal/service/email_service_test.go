@@ -884,9 +884,9 @@ func TestSanitizeClickedURL_CollapsesPerRecipientIdentityTokens(t *testing.T) {
 	now := time.Now()
 
 	t.Run("Two recipients clicking the same link record one key", func(t *testing.T) {
-		aliceToken, err := domain.BuildWebIdentifyToken("alice@example.com", secretKey, domain.WebIdentifyTokenTTL, now)
+		aliceToken, err := domain.BuildWebIdentifyToken("alice@example.com", "", secretKey, domain.WebIdentifyTokenTTL, now)
 		require.NoError(t, err)
-		bobToken, err := domain.BuildWebIdentifyToken("bob@example.com", secretKey, domain.WebIdentifyTokenTTL, now)
+		bobToken, err := domain.BuildWebIdentifyToken("bob@example.com", "", secretKey, domain.WebIdentifyTokenTTL, now)
 		require.NoError(t, err)
 
 		aliceURL := link + "&" + domain.WebIdentifyQueryParam + "=" + aliceToken
@@ -904,9 +904,9 @@ func TestSanitizeClickedURL_CollapsesPerRecipientIdentityTokens(t *testing.T) {
 	t.Run("Two sends to the same recipient also record one key", func(t *testing.T) {
 		// The token is encrypted over a fresh random nonce per call, so even one
 		// recipient receiving the same campaign twice carries two distinct URLs.
-		first, err := domain.BuildWebIdentifyToken("alice@example.com", secretKey, domain.WebIdentifyTokenTTL, now)
+		first, err := domain.BuildWebIdentifyToken("alice@example.com", "", secretKey, domain.WebIdentifyTokenTTL, now)
 		require.NoError(t, err)
-		second, err := domain.BuildWebIdentifyToken("alice@example.com", secretKey, domain.WebIdentifyTokenTTL, now)
+		second, err := domain.BuildWebIdentifyToken("alice@example.com", "", secretKey, domain.WebIdentifyTokenTTL, now)
 		require.NoError(t, err)
 		require.NotEqual(t, first, second, "EncryptString must seed a fresh nonce per call")
 
@@ -1047,7 +1047,7 @@ func TestSanitizeClickedURL_LengthCapIgnoresTheIdentifyToken(t *testing.T) {
 	const secretKey = "workspace-secret-key-32-chars-min!"
 	const requestHost = "click.notifuse.test"
 
-	token, err := domain.BuildWebIdentifyToken("alice@example.com", secretKey, domain.WebIdentifyTokenTTL, time.Now())
+	token, err := domain.BuildWebIdentifyToken("alice@example.com", "", secretKey, domain.WebIdentifyTokenTTL, time.Now())
 	require.NoError(t, err)
 
 	t.Run("A URL only over the cap because of the token is still recorded", func(t *testing.T) {
@@ -2286,7 +2286,8 @@ func TestEmailService_SendEmailForTemplate(t *testing.T) {
 // minted token identifies, exactly as /track does on the next beat.
 func resolveIdentifyToken(t *testing.T, token string, secretKey string) (string, bool) {
 	t.Helper()
-	return domain.ResolveWebIdentity(&domain.WebTrackPayload{IdentifyToken: &token}, secretKey, time.Now())
+	identity, ok := domain.ResolveWebIdentity(&domain.WebTrackPayload{IdentifyToken: &token}, secretKey, time.Now())
+	return identity.Email, ok
 }
 
 // capturedTrackingEndpoint is the API endpoint the capturing helper's service

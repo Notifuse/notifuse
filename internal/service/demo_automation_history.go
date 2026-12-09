@@ -68,6 +68,8 @@ type demoJourneyOutcome struct {
 // demoCohortMember is a contact eligible for an automation, with the newsletter status that decides
 // whether the engine's subscription guard would have stopped them.
 type demoCohortMember struct {
+	// The contact's id, which every row of its journey is keyed by, and the email it holds.
+	ContactID  string
 	Email      string
 	ListStatus string
 	// The contact's names, which its seeded emails are rendered with ("Welcome, Mary!").
@@ -103,6 +105,7 @@ const demoFailedAttempts = 3
 type demoJourney struct {
 	ID            string
 	AutomationID  string
+	ContactID     string
 	Email         string
 	FirstName     string
 	LastName      string
@@ -197,9 +200,9 @@ func demoAutomationExitPath(automationID string) []string {
 // newsletter status.
 //
 // The cohorts are drawn from the behaviour that would genuinely have triggered each flow, so a
-// prospect who clicks from an automation into a contact finds the event that put them there. Note
-// the contact key on custom_events and contact_lists is `email` — `contact_email` is the column name
-// on contact_automations and automation_node_executions only.
+// prospect who clicks from an automation into a contact finds the event that put them there. The
+// contact key of custom_events, contact_lists and contact_automations is `contact_id`; the email
+// each member holds is read from its contact row.
 //
 // vip-concierge and winback-sunset derive from purchases rather than from contact_segments, because
 // segment membership is built asynchronously by the task scheduler and is still empty at this point
@@ -210,52 +213,52 @@ const demoCohortNames = `COALESCE(c.first_name, ''), COALESCE(c.last_name, '')`
 func demoAutomationCohortSQL(automationID string) (string, []interface{}) {
 	const listStatus = `COALESCE((
 		SELECT cl.status FROM contact_lists cl
-		WHERE cl.email = src.email AND cl.list_id = '` + demoListNewsletter + `' AND cl.deleted_at IS NULL
+		WHERE cl.contact_id = src.contact_id AND cl.list_id = '` + demoListNewsletter + `' AND cl.deleted_at IS NULL
 	), '')`
 
 	switch automationID {
 	case demoAutomationWelcome:
-		return `SELECT src.email, ` + listStatus + `, ` + demoCohortNames + `
+		return `SELECT c.id, c.email, ` + listStatus + `, ` + demoCohortNames + `
 			FROM (
-				SELECT email FROM contact_lists
+				SELECT contact_id FROM contact_lists
 				WHERE list_id = $1 AND deleted_at IS NULL AND status = 'active'
 			) src
-			LEFT JOIN contacts c ON c.email = src.email
-			ORDER BY src.email`, []interface{}{demoListNewsletter}
+			JOIN contacts c ON c.id = src.contact_id
+			ORDER BY c.email`, []interface{}{demoListNewsletter}
 
 	case demoAutomationCartRecovery, demoAutomationPostPurchase:
 		goal := demoGoalAddToCart
 		if automationID == demoAutomationPostPurchase {
 			goal = demoGoalPurchase
 		}
-		return `SELECT src.email, ` + listStatus + `, ` + demoCohortNames + `
+		return `SELECT c.id, c.email, ` + listStatus + `, ` + demoCohortNames + `
 			FROM (
-				SELECT DISTINCT email FROM custom_events
+				SELECT DISTINCT contact_id FROM custom_events
 				WHERE event_name = $1 AND deleted_at IS NULL
 			) src
-			LEFT JOIN contacts c ON c.email = src.email
-			ORDER BY src.email`, []interface{}{goal}
+			JOIN contacts c ON c.id = src.contact_id
+			ORDER BY c.email`, []interface{}{goal}
 
 	case demoAutomationVIPConcierge:
-		return `SELECT src.email, ` + listStatus + `, ` + demoCohortNames + `
+		return `SELECT c.id, c.email, ` + listStatus + `, ` + demoCohortNames + `
 			FROM (
-				SELECT DISTINCT email FROM custom_events
+				SELECT DISTINCT contact_id FROM custom_events
 				WHERE event_name = $1 AND deleted_at IS NULL
 			) src
-			LEFT JOIN contacts c ON c.email = src.email
-			ORDER BY src.email`, []interface{}{demoGoalPurchase}
+			JOIN contacts c ON c.id = src.contact_id
+			ORDER BY c.email`, []interface{}{demoGoalPurchase}
 
 	case demoAutomationWinback:
 		// Bought at some point, but not lately — the same shape as the Win-back Opportunities segment.
-		return `SELECT src.email, ` + listStatus + `, ` + demoCohortNames + `
+		return `SELECT c.id, c.email, ` + listStatus + `, ` + demoCohortNames + `
 			FROM (
-				SELECT email FROM custom_events
+				SELECT contact_id FROM custom_events
 				WHERE event_name = $1 AND deleted_at IS NULL
-				GROUP BY email
+				GROUP BY contact_id
 				HAVING MAX(occurred_at) < NOW() - INTERVAL '90 days'
 			) src
-			LEFT JOIN contacts c ON c.email = src.email
-			ORDER BY src.email`, []interface{}{demoGoalPurchase}
+			JOIN contacts c ON c.id = src.contact_id
+			ORDER BY c.email`, []interface{}{demoGoalPurchase}
 	}
 	return "", nil
 }
@@ -391,9 +394,11 @@ func demoJourneyMessages(automation *domain.Automation, journeys []demoJourney, 
 				continue
 			}
 			sentAt := v.CompletedAt
+			contactID := j.ContactID
 			message := &domain.MessageHistory{
 				ID:              messageID,
 				ContactEmail:    j.Email,
+				ContactID:       &contactID,
 				AutomationID:    &automationID,
 				TemplateID:      templateID,
 				TemplateVersion: 1,
@@ -449,7 +454,7 @@ func (s *DemoService) loadDemoCohort(ctx context.Context, db *sql.DB, automation
 	var cohort []demoCohortMember
 	for rows.Next() {
 		var member demoCohortMember
-		if err := rows.Scan(&member.Email, &member.ListStatus, &member.FirstName, &member.LastName); err != nil {
+		if err := rows.Scan(&member.ContactID, &member.Email, &member.ListStatus, &member.FirstName, &member.LastName); err != nil {
 			return nil, fmt.Errorf("failed to scan cohort row: %w", err)
 		}
 		cohort = append(cohort, member)
@@ -530,6 +535,7 @@ func buildDemoJourneys(automation *domain.Automation, cohort []demoCohortMember,
 		journey := demoJourney{
 			ID:             uuid.NewString(),
 			AutomationID:   automation.ID,
+			ContactID:      member.ContactID,
 			Email:          member.Email,
 			FirstName:      member.FirstName,
 			LastName:       member.LastName,
@@ -709,7 +715,7 @@ const demoContactAutomationColumns = 9
 // demoContactAutomationArgs returns one enrollment row's insert arguments.
 func demoContactAutomationArgs(j demoJourney) []interface{} {
 	return []interface{}{
-		j.ID, j.AutomationID, j.Email, j.CurrentNodeID, string(j.Status), j.ExitReason,
+		j.ID, j.AutomationID, j.ContactID, j.CurrentNodeID, string(j.Status), j.ExitReason,
 		j.EnteredAt,
 		// scheduled_at is never a timestamp here. A NULL can never satisfy the scheduler's
 		// `scheduled_at <= now`, which keeps these rows inert no matter what happens to the
@@ -727,7 +733,7 @@ func demoScheduledAtArg(j demoJourney) interface{} {
 func insertDemoContactAutomations(ctx context.Context, tx *sql.Tx, journeys []demoJourney) error {
 	return execDemoBatches(ctx, tx, len(journeys), demoHistoryInsertBatch, demoContactAutomationColumns,
 		`INSERT INTO contact_automations
-			(id, automation_id, contact_email, current_node_id, status, exit_reason, entered_at, scheduled_at, context) VALUES `,
+			(id, automation_id, contact_id, current_node_id, status, exit_reason, entered_at, scheduled_at, context) VALUES `,
 		func(index int) []interface{} { return demoContactAutomationArgs(journeys[index]) })
 }
 
@@ -919,6 +925,8 @@ func demoNodeOutput(automation *domain.Automation, node *domain.AutomationNode, 
 
 // demoTimelineEntry is one contact_timeline row for a journey.
 type demoTimelineEntry struct {
+	ContactID string
+	// The email the contact holds, which orders the entries.
 	Email     string
 	Operation string
 	Kind      string
@@ -952,8 +960,8 @@ func demoJourneyTimelineEntries(automation *domain.Automation, journeys []demoJo
 		// created_at is the journey's own time, not now: an entry stamped with the reset time would
 		// sort above the cart event that caused it.
 		entries = append(entries,
-			entry{j.Email, "insert", "automation.start", start, j.EnteredAt},
-			entry{j.Email, "update", "automation.end", end, j.EndedAt},
+			entry{j.ContactID, j.Email, "insert", "automation.start", start, j.EnteredAt},
+			entry{j.ContactID, j.Email, "update", "automation.end", end, j.EndedAt},
 		)
 	}
 
@@ -976,10 +984,10 @@ func (s *DemoService) writeDemoJourneyTimeline(ctx context.Context, db *sql.DB, 
 
 	const columns = 7
 	return execDemoBatches(ctx, db, len(entries), demoHistorySideEffectBatch, columns,
-		`INSERT INTO contact_timeline (email, operation, entity_type, kind, entity_id, changes, created_at) VALUES `,
+		`INSERT INTO contact_timeline (contact_id, operation, entity_type, kind, entity_id, changes, created_at) VALUES `,
 		func(index int) []interface{} {
 			e := entries[index]
-			return []interface{}{e.Email, e.Operation, "automation", e.Kind, automation.ID, e.Changes, e.CreatedAt}
+			return []interface{}{e.ContactID, e.Operation, "automation", e.Kind, automation.ID, e.Changes, e.CreatedAt}
 		})
 }
 
@@ -994,12 +1002,12 @@ func (s *DemoService) writeDemoJourneyListChanges(ctx context.Context, db *sql.D
 
 	const addColumns = 5
 	if err := execDemoBatches(ctx, db, len(vipAdds), demoHistorySideEffectBatch, addColumns,
-		`INSERT INTO contact_lists (email, list_id, status, created_at, updated_at) VALUES `,
+		`INSERT INTO contact_lists (contact_id, list_id, status, created_at, updated_at) VALUES `,
 		func(index int) []interface{} {
 			j := vipAdds[index]
-			return []interface{}{j.Email, demoListVIPClub, "active", j.EndedAt, j.EndedAt}
+			return []interface{}{j.ContactID, demoListVIPClub, "active", j.EndedAt, j.EndedAt}
 		},
-		` ON CONFLICT (email, list_id) DO NOTHING`); err != nil {
+		` ON CONFLICT (contact_id, list_id) DO NOTHING`); err != nil {
 		return err
 	}
 
@@ -1010,19 +1018,19 @@ func (s *DemoService) writeDemoJourneyListChanges(ctx context.Context, db *sql.D
 		if end > len(newsletterRemovals) {
 			end = len(newsletterRemovals)
 		}
-		emails := make([]string, 0, end-start)
+		contactIDs := make([]string, 0, end-start)
 		for _, j := range newsletterRemovals[start:end] {
-			emails = append(emails, j.Email)
+			contactIDs = append(contactIDs, j.ContactID)
 		}
-		placeholders := make([]string, len(emails))
-		args := make([]interface{}, 0, len(emails)+2)
+		placeholders := make([]string, len(contactIDs))
+		args := make([]interface{}, 0, len(contactIDs)+2)
 		args = append(args, time.Now().UTC(), demoListNewsletter)
-		for i, email := range emails {
+		for i, contactID := range contactIDs {
 			placeholders[i] = fmt.Sprintf("$%d", i+3)
-			args = append(args, email)
+			args = append(args, contactID)
 		}
 		query := fmt.Sprintf(
-			`UPDATE contact_lists SET deleted_at = $1, updated_at = $1 WHERE list_id = $2 AND email IN (%s) AND deleted_at IS NULL`,
+			`UPDATE contact_lists SET deleted_at = $1, updated_at = $1 WHERE list_id = $2 AND contact_id IN (%s) AND deleted_at IS NULL`,
 			strings.Join(placeholders, ", "),
 		)
 		if _, err := db.ExecContext(ctx, query, args...); err != nil {

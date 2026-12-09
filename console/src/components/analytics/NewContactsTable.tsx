@@ -52,7 +52,7 @@ export function NewContactsTable({
     void navigate({
       to: '/console/workspace/$workspaceId/contacts',
       params: { workspaceId },
-      search: { contact: contact.email }
+      search: { contact: contact.id }
     })
 
   const extra = (
@@ -93,7 +93,7 @@ export function NewContactsTable({
         size="small"
         showHeader={false}
         pagination={false}
-        rowKey="email"
+        rowKey="id"
         dataSource={rows}
         onRow={(contact) => openableRow(() => openContact(contact))}
         columns={[

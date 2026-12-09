@@ -308,7 +308,9 @@ func TestWebAnalyticsBufferConcurrency(t *testing.T) {
 func TestWebAnalyticsBufferProjectsNavigation(t *testing.T) {
 	ctx := context.Background()
 	identified := func(session *domain.WebSession, email string) *domain.WebSession {
+		id := bridgeContactID(email)
 		session.ContactEmail = &email
+		session.ContactID = &id
 		return session
 	}
 
@@ -414,6 +416,7 @@ func TestWebAnalyticsBufferProjectsNavigation(t *testing.T) {
 func TestWebAnalyticsBufferRecordsEngagementAfterTheProjection(t *testing.T) {
 	ctx := context.Background()
 	email := "her@example.com"
+	contactID := bridgeContactID(email)
 
 	t.Run("after a projection that landed", func(t *testing.T) {
 		buffer, repo, _ := newBufferForTest(t)
@@ -434,6 +437,7 @@ func TestWebAnalyticsBufferRecordsEngagementAfterTheProjection(t *testing.T) {
 
 		session, pages, goals := bufSession("s-known", 1, 0)
 		session.ContactEmail = &email
+		session.ContactID = &contactID
 		buffer.Add("ws1", 0, session, pages, goals)
 		buffer.FlushAll(ctx)
 	})
@@ -450,6 +454,7 @@ func TestWebAnalyticsBufferRecordsEngagementAfterTheProjection(t *testing.T) {
 
 		session, pages, goals := bufSession("s-known", 1, 0)
 		session.ContactEmail = &email
+		session.ContactID = &contactID
 		buffer.Add("ws2", 0, session, pages, goals)
 		buffer.FlushAll(ctx)
 	})

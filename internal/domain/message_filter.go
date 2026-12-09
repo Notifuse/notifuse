@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/asaskevich/govalidator"
@@ -30,6 +31,7 @@ type MessageFilter struct {
 	ListID         string `json:"list_id,omitempty"`
 	Channel        string `json:"channel,omitempty"`
 	ContactEmail   string `json:"contact_email,omitempty"`
+	ContactID      string `json:"contact_id,omitempty"`
 	BroadcastID    string `json:"broadcast_id,omitempty"`
 	AutomationID   string `json:"automation_id,omitempty"`
 	TemplateID     string `json:"template_id,omitempty"`
@@ -62,6 +64,7 @@ func (f *MessageFilter) FromQuery(query url.Values) error {
 	f.ListID = query.Get("list_id")
 	f.Channel = query.Get("channel")
 	f.ContactEmail = query.Get("contact_email")
+	f.ContactID = strings.ToLower(strings.TrimSpace(query.Get("contact_id")))
 	f.BroadcastID = query.Get("broadcast_id")
 	f.AutomationID = query.Get("automation_id")
 	f.TransactionalNotificationID = query.Get("transactional_notification_id")
@@ -121,6 +124,12 @@ func (f MessageFilter) Validate() error {
 		return fmt.Errorf("invalid contact email format")
 	}
 
+	// The address filter matches the address a message was sent to, and contact_id the
+	// contact it was sent to, whatever address it has now: given together, both apply.
+	if f.ContactID != "" && !IsContactID(f.ContactID) {
+		return fmt.Errorf("invalid contact_id format")
+	}
+
 	// clicked_url is matched inside clicked_links, which no index covers, so it only
 	// narrows a broadcast's messages; PostgreSQL plans it like the other filters of
 	// this list.
@@ -157,7 +166,7 @@ func (f MessageFilter) Validate() error {
 }
 
 // RequireBound refuses a messages.count filter that no index can narrow: it needs
-// created_after, or one of id, contact_email, broadcast_id, automation_id,
+// created_after, or one of id, contact_email, contact_id, broadcast_id, automation_id,
 // transactional_notification_id and template_id. Without one of these the other filters are
 // refused, even one an index could use, such as created_before. A wide period or a common
 // value can still read a large part of the table.
@@ -165,7 +174,7 @@ func (f MessageFilter) RequireBound() error {
 	if f.CreatedAfter != nil {
 		return nil
 	}
-	for _, indexed := range []string{f.ID, f.ContactEmail, f.BroadcastID, f.AutomationID, f.TransactionalNotificationID, f.TemplateID} {
+	for _, indexed := range []string{f.ID, f.ContactEmail, f.ContactID, f.BroadcastID, f.AutomationID, f.TransactionalNotificationID, f.TemplateID} {
 		if indexed != "" {
 			return nil
 		}
@@ -197,6 +206,7 @@ func (p MessageListParams) Filter() MessageFilter {
 		ListID:                      p.ListID,
 		Channel:                     p.Channel,
 		ContactEmail:                p.ContactEmail,
+		ContactID:                   p.ContactID,
 		BroadcastID:                 p.BroadcastID,
 		AutomationID:                p.AutomationID,
 		TemplateID:                  p.TemplateID,
@@ -227,6 +237,7 @@ func (p *MessageListParams) setFilter(f MessageFilter) {
 	p.ListID = f.ListID
 	p.Channel = f.Channel
 	p.ContactEmail = f.ContactEmail
+	p.ContactID = f.ContactID
 	p.BroadcastID = f.BroadcastID
 	p.AutomationID = f.AutomationID
 	p.TemplateID = f.TemplateID

@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	sq "github.com/Masterminds/squirrel"
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/lib/pq"
 )
@@ -25,7 +24,8 @@ func NewContactTimelineRepository(workspaceRepo domain.WorkspaceRepository) *Con
 	}
 }
 
-// Create inserts a new timeline entry
+// Create inserts a new timeline entry for the contact it designates, and writes nothing when
+// that contact does not exist.
 func (r *ContactTimelineRepository) Create(ctx context.Context, workspaceID string, entry *domain.ContactTimelineEntry) error {
 	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
@@ -37,12 +37,20 @@ func (r *ContactTimelineRepository) Create(ctx context.Context, workspaceID stri
 		return fmt.Errorf("failed to marshal changes: %w", err)
 	}
 
+	// The entry is written from the contact itself, locked FOR KEY SHARE: an entry racing the
+	// contact's deletion either waits for it and then finds no contact, or is written before
+	// it and erased with the rest.
+	contact := entry.ContactID
+	if contact == "" {
+		contact = domain.NormalizeEmail(entry.Email)
+	}
 	query := `
-		INSERT INTO contact_timeline (email, operation, entity_type, kind, entity_id, changes, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		INSERT INTO contact_timeline (contact_id, operation, entity_type, kind, entity_id, changes, created_at)
+		SELECT c.id, $2, $3, $4, $5, $6::jsonb, $7::timestamptz
+		FROM contacts c WHERE ` + contactIs(contact, "$1") + ` FOR KEY SHARE
 	`
 	_, err = workspaceDB.ExecContext(ctx, query,
-		entry.Email, entry.Operation, entry.EntityType, entry.Kind,
+		contact, entry.Operation, entry.EntityType, entry.Kind,
 		entry.EntityID, changesJSON, entry.CreatedAt)
 	if err != nil {
 		return fmt.Errorf("failed to create timeline entry: %w", err)
@@ -51,8 +59,9 @@ func (r *ContactTimelineRepository) Create(ctx context.Context, workspaceID stri
 	return nil
 }
 
-// List retrieves timeline entries for a contact with cursor-based pagination
-func (r *ContactTimelineRepository) List(ctx context.Context, workspaceID string, loadSecretKey domain.TimelineSecretKeyLoader, email string, limit int, cursor *string, filter domain.TimelineEntityTypeFilter) ([]*domain.ContactTimelineEntry, *string, error) {
+// List retrieves timeline entries for a contact, designated by its id or by the email it holds,
+// with cursor-based pagination
+func (r *ContactTimelineRepository) List(ctx context.Context, workspaceID string, loadSecretKey domain.TimelineSecretKeyLoader, contact string, limit int, cursor *string, filter domain.TimelineEntityTypeFilter) ([]*domain.ContactTimelineEntry, *string, error) {
 	// Get the workspace database connection
 	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
@@ -67,11 +76,18 @@ func (r *ContactTimelineRepository) List(ctx context.Context, workspaceID string
 		limit = 100
 	}
 
-	// Build query with JOINs to fetch entity data
+	// Contacts hold their email normalised.
+	if !domain.IsContactID(contact) {
+		contact = domain.NormalizeEmail(contact)
+	}
+
+	// Build query with JOINs to fetch entity data. An entry belongs to a contact (alias c),
+	// which gives the email it holds now.
 	query := `
 		SELECT 
 			ct.id,
-			ct.email,
+			ct.contact_id::text,
+			c.email,
 			ct.operation,
 			ct.entity_type,
 			ct.kind,
@@ -129,21 +145,21 @@ func (r *ContactTimelineRepository) List(ctx context.Context, workspaceID string
 				ELSE NULL
 			END as entity_data
 		FROM contact_timeline ct
-		LEFT JOIN contacts c ON ct.entity_type = 'contact' AND ct.email = c.email
-		LEFT JOIN contact_lists cl ON ct.entity_type = 'contact_list' AND ct.entity_id = cl.list_id AND ct.email = cl.email
+		JOIN contacts c ON c.id = ct.contact_id
+		LEFT JOIN contact_lists cl ON ct.entity_type = 'contact_list' AND ct.entity_id = cl.list_id AND cl.contact_id = ct.contact_id
 		LEFT JOIN lists l ON cl.list_id = l.id
 		LEFT JOIN message_history mh ON ct.entity_type = 'message_history' AND ct.entity_id = mh.id
 		LEFT JOIN templates t_mh ON ct.entity_type = 'message_history' AND mh.template_id = t_mh.id AND mh.template_version = t_mh.version
 		LEFT JOIN inbound_webhook_events we ON ct.entity_type = 'inbound_webhook_event' AND (ct.entity_id = we.message_id OR ct.entity_id = we.id::text)
 		LEFT JOIN message_history mh_we ON ct.entity_type = 'inbound_webhook_event' AND we.message_id = mh_we.id
 		LEFT JOIN templates t_we ON ct.entity_type = 'inbound_webhook_event' AND mh_we.template_id = t_we.id AND mh_we.template_version = t_we.version
-		WHERE ct.email = $1
+		WHERE ct.contact_id = ` + contactIDOf(contact, "$1") + `
 	`
 
-	args := []interface{}{email}
+	args := []interface{}{contact}
 	argIndex := 2
 
-	// Bare ct.entity_type comparisons keep idx_contact_timeline_email_created_at usable.
+	// Bare ct.entity_type comparisons keep idx_contact_timeline_contact_created_at usable.
 	if len(filter.Only) > 0 {
 		query += fmt.Sprintf(" AND ct.entity_type = ANY($%d)", argIndex)
 		args = append(args, pq.StringArray(filter.Only))
@@ -199,6 +215,7 @@ func (r *ContactTimelineRepository) List(ctx context.Context, workspaceID string
 
 		err := rows.Scan(
 			&entry.ID,
+			&entry.ContactID,
 			&entry.Email,
 			&entry.Operation,
 			&entry.EntityType,
@@ -285,25 +302,18 @@ func parseJSON(data []byte, v interface{}) error {
 	return json.Unmarshal(data, v)
 }
 
-// DeleteForEmail deletes all timeline entries for a contact email
-func (r *ContactTimelineRepository) DeleteForEmail(ctx context.Context, workspaceID string, email string) error {
+// DeleteForEmail deletes all timeline entries of a contact, designated by its id or by the
+// email it holds.
+func (r *ContactTimelineRepository) DeleteForEmail(ctx context.Context, workspaceID string, contact string) error {
 	// Get the workspace database connection
 	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
 		return fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 
-	// Build and execute delete query
-	query, args, err := sq.StatementBuilder.PlaceholderFormat(sq.Dollar).
-		Delete("contact_timeline").
-		Where(sq.Eq{"email": email}).
-		ToSql()
+	query := `DELETE FROM contact_timeline WHERE contact_id = ` + contactIDOf(contact, "$1")
 
-	if err != nil {
-		return fmt.Errorf("failed to build delete query: %w", err)
-	}
-
-	_, err = workspaceDB.ExecContext(ctx, query, args...)
+	_, err = workspaceDB.ExecContext(ctx, query, contact)
 	if err != nil {
 		return fmt.Errorf("failed to delete timeline entries: %w", err)
 	}

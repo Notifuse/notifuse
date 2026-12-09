@@ -21,7 +21,7 @@ func TestQueryBuilder_TrackingConsentFields(t *testing.T) {
 	}
 
 	sql, args := build(t, &domain.DimensionFilter{FieldName: "tracking_clicks_consent", FieldType: "string", Operator: "equals", StringValues: []string{domain.TrackingConsentDenied}})
-	assert.Equal(t, "SELECT email FROM contacts WHERE (tracking_clicks_consent = $1)", sql)
+	assert.Equal(t, "SELECT id FROM contacts WHERE (tracking_clicks_consent = $1)", sql)
 	assert.Equal(t, []interface{}{domain.TrackingConsentDenied}, args)
 
 	sql, _ = build(t, &domain.DimensionFilter{FieldName: "tracking_opens_consent", FieldType: "string", Operator: "is_not_set"})

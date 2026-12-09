@@ -191,12 +191,12 @@ msgid "{0, plural, one {# click} other {# clicks}}"
 msgstr "{0, plural, one {# clique} other {# cliques}}"
 
 #. placeholder {0}: ignored.length
-#: src/components/contacts/csv-import/ColumnsStep.tsx:247
+#: src/components/contacts/csv-import/ColumnsStep.tsx:255
 msgid "{0, plural, one {# column ignored} other {# columns ignored}}"
 msgstr "{0, plural, one {# coluna ignorada} other {# colunas ignoradas}}"
 
 #. placeholder {0}: headers.length
-#: src/components/contacts/csv-import/ColumnsStep.tsx:202
+#: src/components/contacts/csv-import/ColumnsStep.tsx:208
 msgid "{0, plural, one {# column} other {{columnCount} columns}}"
 msgstr "{0, plural, one {# coluna} other {{columnCount} colunas}}"
 
@@ -436,7 +436,7 @@ msgstr "{0, plural, one {Cancelar a assinatura de # contato} other {Cancelar a a
 
 #. placeholder {0}: template.name
 #: src/components/logs/MessageDetail.tsx:255
-#: src/components/logs/MessageDetail.tsx:627
+#: src/components/logs/MessageDetail.tsx:629
 msgid "{0} · deleted"
 msgstr "{0} · excluído"
 
@@ -1069,7 +1069,7 @@ msgstr "{email}, o do template, no {providerName}"
 msgid "{enabled} enabled · {disabled} disabled"
 msgstr "{enabled} habilitadas · {disabled} desativadas"
 
-#: src/pages/ContactsPage.tsx:511
+#: src/pages/ContactsPage.tsx:525
 msgid "{exactTotal, plural, one {{shownCount} of # contact} other {{shownCount} of # contacts}}"
 msgstr "{exactTotal, plural, one {{shownCount} de # contato} other {{shownCount} de # contatos}}"
 
@@ -1168,7 +1168,7 @@ msgstr "{filled} de {total} preenchidos"
 msgid "{filterCount, plural, one {# filter from the link} other {# filters from the link}}"
 msgstr "{filterCount, plural, one {# filtro do link} other {# filtros do link}}"
 
-#: src/components/contacts/sheet/ContactMessagesTab.tsx:294
+#: src/components/contacts/sheet/ContactMessagesTab.tsx:303
 msgid "{full} ({timezone})"
 msgstr "{full} ({timezone})"
 
@@ -1290,11 +1290,11 @@ msgstr "{liveText} ao vivo"
 msgid "{liveText} live now"
 msgstr "{liveText} ao vivo agora"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:243
+#: src/components/contacts/csv-import/ColumnsStep.tsx:251
 msgid "{mapped, plural, one {# column mapped} other {# columns mapped}}"
 msgstr "{mapped, plural, one {# coluna mapeada} other {# colunas mapeadas}}"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:123
+#: src/components/contacts/csv-import/ColumnsStep.tsx:129
 msgid "{mappedCount} of {columnCount} imported"
 msgstr "{mappedCount} de {columnCount} importadas"
 
@@ -1523,7 +1523,7 @@ msgstr "{requeued, plural, one {# destinatário na fila para nova tentativa} oth
 msgid "{retentionDays, plural, one {Kept # day} other {Kept # days}}"
 msgstr "{retentionDays, plural, one {Mantido por # dia} other {Mantido por # dias}}"
 
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:212
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:213
 msgid "{rowsToImport, plural, one {Import # contact} other {Import {importLabel} contacts}}"
 msgstr "{rowsToImport, plural, one {Importar # contato} other {Importar {importLabel} contatos}}"
 
@@ -1549,7 +1549,7 @@ msgstr "{seconds} segundo"
 msgid "{seconds} seconds"
 msgstr "{seconds} segundos"
 
-#: src/pages/ContactsPage.tsx:674
+#: src/pages/ContactsPage.tsx:688
 msgid "{selectedCount, plural, one {# contact selected} other {# contacts selected}}"
 msgstr "{selectedCount, plural, one {# contato selecionado} other {# contatos selecionados}}"
 
@@ -1597,16 +1597,16 @@ msgid "{shown, plural, one {{0} entry} other {{1} entries}}"
 msgstr "{shown, plural, one {{0} entrada} other {{1} entradas}}"
 
 #: src/mobile/pages/MobileContactsPage.tsx:194
-#: src/pages/ContactsPage.tsx:509
+#: src/pages/ContactsPage.tsx:523
 msgid "{shown, plural, one {# contact} other {# contacts}}"
 msgstr "{shown, plural, one {# contato} other {# contatos}}"
 
-#: src/components/contacts/sheet/ContactMessagesTab.tsx:327
+#: src/components/contacts/sheet/ContactMessagesTab.tsx:336
 msgid "{shown, plural, one {# message} other {# messages}}"
 msgstr "{shown, plural, one {# mensagem} other {# mensagens}}"
 
 #: src/mobile/pages/MobileContactsPage.tsx:194
-#: src/pages/ContactsPage.tsx:512
+#: src/pages/ContactsPage.tsx:526
 msgid "{shown, plural, one {#+ contact} other {#+ contacts}}"
 msgstr "{shown, plural, one {#+ contato} other {#+ contatos}}"
 
@@ -1657,7 +1657,7 @@ msgstr "{toCheck, plural, one {# para revisar} other {# para revisar}}"
 
 #. placeholder {0}: int(shown)
 #. placeholder {1}: int(shown)
-#: src/components/contacts/sheet/ContactMessagesTab.tsx:326
+#: src/components/contacts/sheet/ContactMessagesTab.tsx:335
 msgid "{total, plural, one {{0} of # message} other {{1} of # messages}}"
 msgstr "{total, plural, one {{0} de # mensagem} other {{1} de # mensagens}}"
 
@@ -1697,7 +1697,7 @@ msgstr "{total, plural, one {# uso} other {# usos}}"
 msgid "{total} rows"
 msgstr "{total} linhas"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:201
+#: src/components/contacts/csv-import/ColumnsStep.tsx:207
 msgid "{totalRows, plural, one {# row} other {{rowCount} rows}}"
 msgstr "{totalRows, plural, one {# linha} other {{rowCount} linhas}}"
 
@@ -2356,7 +2356,7 @@ msgstr "Um segmento já tem o ID {id}: altere o nome."
 #~ msgid "A send-only key really is send-only, and this is new in 39.0: /api/transactional.send still creates the recipient contact, but without Contacts write it stores nothing beyond the email address, and without Contacts read it refuses cc and bcc outright — the subject line is rendered against each recipient's whole record. The SMTP bridge is a second front door to the same switch, so this is also exactly what the SMTP username can do. Note that the write verb sends real mail from three separate endpoints, including one that only claims to \"test\" a provider."
 #~ msgstr "Uma chave somente de envio é realmente somente de envio, e isso é novidade na 39.0: /api/transactional.send ainda cria o contato destinatário, mas sem escrita de Contatos ele não armazena nada além do endereço de email, e sem leitura de Contatos ele recusa cc e bcc por completo — a linha de assunto é renderizada com base no registro inteiro de cada destinatário. A ponte SMTP é uma segunda porta de entrada para o mesmo interruptor, então isso é também exatamente o que o nome de usuário SMTP pode fazer. Observe que o verbo de escrita envia emails reais a partir de três endpoints distintos, incluindo um que apenas alega \"testar\" um provedor."
 
-#: src/services/api/permissions.ts:741
+#: src/services/api/permissions.ts:745
 msgid "A send-only key really is send-only, and this is new in 39.0: /api/transactional.send still creates the recipient contact, but without Contacts write it stores nothing beyond the email address, and without Contacts read it refuses cc and bcc outright — the subject line is rendered against each recipient's whole record. The SMTP bridge is a second front door to the same switch, so this is also exactly what the SMTP username can do. Note that the write verb sends real mail from two endpoints, /api/transactional.send and /api/transactional.testTemplate, as well as the SMTP bridge. Testing an email provider (/api/email.testProvider) is owner-only and consults no permission."
 msgstr "Uma chave somente de envio é realmente somente de envio, e isso é novidade na 39.0: /api/transactional.send ainda cria o contato destinatário, mas sem escrita de Contatos ele não armazena nada além do endereço de email, e sem leitura de Contatos ele recusa cc e bcc por completo — a linha de assunto é renderizada com base no registro inteiro de cada destinatário. A ponte SMTP é uma segunda porta de entrada para o mesmo interruptor, então isso é também exatamente o que o nome de usuário SMTP pode fazer. Observe que o verbo de escrita envia emails reais a partir de dois endpoints, /api/transactional.send e /api/transactional.testTemplate, além da ponte SMTP. Testar um provedor de email (/api/email.testProvider) é exclusivo do proprietário e não consulta permissão alguma."
 
@@ -2469,7 +2469,7 @@ msgstr "Sobre {label}"
 msgid "About {title}"
 msgstr "Sobre {title}"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:118
+#: src/components/contacts/csv-import/ColumnsStep.tsx:124
 msgid "About column mapping"
 msgstr "Sobre o mapeamento de colunas"
 
@@ -2505,7 +2505,7 @@ msgstr "Sobre sair ao responder"
 msgid "About forgetting unsubscribes"
 msgstr "Sobre esquecer os cancelamentos de inscrição"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:212
+#: src/components/contacts/csv-import/ColumnsStep.tsx:218
 msgid "About lists"
 msgstr "Sobre as listas"
 
@@ -2635,7 +2635,7 @@ msgstr "Ações"
 #. placeholder {0}: contact.email
 #. placeholder {0}: item.name
 #. placeholder {0}: listName(subscription.list_id)
-#: src/components/contacts/ContactsTable.tsx:130
+#: src/components/contacts/ContactsTable.tsx:132
 #: src/components/contacts/sheet/ContactListsCard.tsx:215
 #: src/components/file_manager/FileGrid.tsx:114
 #: src/components/file_manager/FileTable.tsx:147
@@ -2700,11 +2700,11 @@ msgstr "Filtros ativos"
 #~ msgid "Active subscriber"
 #~ msgstr "Assinante ativo"
 
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:310
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:323
 #: src/components/segment/form_leaf.tsx:489
 #: src/components/segment/input.tsx:66
 #: src/components/segment/table_tag.tsx:30
-#: src/mobile/contacts/MobileContactSheet.tsx:217
+#: src/mobile/contacts/MobileContactSheet.tsx:225
 msgid "Activity"
 msgstr "Atividade"
 
@@ -2793,7 +2793,7 @@ msgstr "Adicione um remetente para ver se o domínio dele é assinado."
 msgid "Add a webhook"
 msgstr "Adicionar um webhook"
 
-#: src/services/api/permissions.ts:888
+#: src/services/api/permissions.ts:892
 msgid "Add an annotation to the analytics timeline"
 msgstr "Adicionar uma anotação à linha do tempo do analytics"
 
@@ -2801,7 +2801,7 @@ msgstr "Adicionar uma anotação à linha do tempo do analytics"
 msgid "Add an endpoint to receive real-time notifications when events occur in your workspace."
 msgstr "Adicione um endpoint para receber notificações em tempo real quando eventos ocorrerem no seu workspace."
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:576
+#: src/components/contacts/ContactUpsertDrawer.tsx:581
 msgid "Add an optional field"
 msgstr "Adicionar um campo opcional"
 
@@ -2883,8 +2883,8 @@ msgstr "Adicionar condição"
 msgid "Add conditions to define your contact segment"
 msgstr "Adicione condições para definir seu segmento de contatos"
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:503
 #: src/components/contacts/ContactUpsertDrawer.tsx:508
+#: src/components/contacts/ContactUpsertDrawer.tsx:513
 msgid "Add Contact"
 msgstr "Adicionar Contato"
 
@@ -3028,7 +3028,7 @@ msgstr "Adicionar a {list}"
 #: src/components/automations/nodeTypes.ts:30
 #: src/components/contacts/BulkActionsBar.tsx:88
 #: src/components/contacts/BulkActionsBar.tsx:146
-#: src/pages/ContactsPage.tsx:255
+#: src/pages/ContactsPage.tsx:265
 msgid "Add to list"
 msgstr "Adicionar à lista"
 
@@ -3046,7 +3046,7 @@ msgstr "O nó Adicionar à lista precisa ter uma lista selecionada"
 msgid "Add to List node must have a status selected"
 msgstr "O nó Adicionar à lista precisa ter um status selecionado"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:211
+#: src/components/contacts/csv-import/ColumnsStep.tsx:217
 msgid "Add to lists"
 msgstr "Adicionar às listas"
 
@@ -3071,7 +3071,7 @@ msgstr "Adicionar variante"
 msgid "Add your contacts"
 msgstr "Adicionar seus contatos"
 
-#: src/components/contacts/ContactsTable.tsx:356
+#: src/components/contacts/ContactsTable.tsx:358
 msgid "Added"
 msgstr "Adicionado"
 
@@ -3088,7 +3088,7 @@ msgid "Added a DKIM domain to <0>{target}</0>"
 msgstr "Adicionou um domínio DKIM a <0>{target}</0>"
 
 #. placeholder {0}: dayjs(contact.created_at).tz(timezone).format('ll')
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:241
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:254
 msgid "Added on {0}"
 msgstr "Adicionado em {0}"
 
@@ -3130,19 +3130,19 @@ msgstr "Contexto adicional sobre este evento"
 
 #: src/components/automations/config/TriggerConfigForm.tsx:106
 #: src/components/contacts/contactColumns.ts:69
-#: src/components/contacts/ContactsTable.tsx:341
+#: src/components/contacts/ContactsTable.tsx:343
 msgid "Address"
 msgstr "Endereço"
 
 #: src/components/automations/config/TriggerConfigForm.tsx:108
-#: src/components/contacts/csv-import/contactFields.ts:33
+#: src/components/contacts/csv-import/contactFields.ts:34
 #: src/components/contacts/sheet/contactFieldLabels.ts:28
 #: src/components/segment/segmentLabels.ts:26
 msgid "Address Line 1"
 msgstr "Endereço Linha 1"
 
 #: src/components/automations/config/TriggerConfigForm.tsx:109
-#: src/components/contacts/csv-import/contactFields.ts:34
+#: src/components/contacts/csv-import/contactFields.ts:35
 #: src/components/contacts/sheet/contactFieldLabels.ts:29
 #: src/components/segment/segmentLabels.ts:27
 msgid "Address Line 2"
@@ -3393,8 +3393,8 @@ msgstr "Todos os campos de contato são opcionais exceto email."
 #: src/components/analytics/NewContactsTable.tsx:60
 #: src/components/contacts/ContactsRail.tsx:65
 #: src/components/contacts/ContactsViewHeader.tsx:263
-#: src/pages/ContactsPage.tsx:518
-#: src/pages/ContactsPage.tsx:624
+#: src/pages/ContactsPage.tsx:532
+#: src/pages/ContactsPage.tsx:638
 msgid "All contacts"
 msgstr "Todos os contatos"
 
@@ -3725,7 +3725,7 @@ msgstr "Anotação atualizada"
 msgid "Annotations"
 msgstr "Anotações"
 
-#: src/services/api/permissions.ts:916
+#: src/services/api/permissions.ts:920
 msgid "Annotations have no permission of their own: they deliberately answer to this switch, so a Web Analytics grant is also the right to write on the shared timeline everyone reads. Write reaches workspace configuration too — /api/workspaces.setWebAnalyticsSettings answers to Web Analytics write rather than Workspace write, including the email-link identification setting that ties recipients to their browsing. The public /track collector is governed by nothing at all: it accepts data without any authentication, and no grant here changes that."
 msgstr "As anotações não têm permissão própria: elas respondem deliberadamente a este interruptor, então uma concessão de Web Analytics é também o direito de escrever na linha do tempo compartilhada que todos leem. A escrita também alcança a configuração do workspace — /api/workspaces.setWebAnalyticsSettings responde à escrita de Web Analytics, e não à escrita de Workspace, incluindo a configuração de identificação por link de email que vincula destinatários à navegação deles. O coletor público /track não é governado por nada: ele aceita dados sem nenhuma autenticação, e nenhuma concessão aqui muda isso."
 
@@ -3736,6 +3736,10 @@ msgstr "Telemetria anônima"
 #: src/components/email_builder/EmailBuilder.tsx:937
 msgid "Another change to the library is running. Try again in a moment."
 msgstr "Outra alteração da biblioteca está em andamento. Tente novamente em instantes."
+
+#: src/components/contacts/ContactUpsertDrawer.tsx:374
+msgid "Another contact already has this email or external ID."
+msgstr "Outro contato já tem este e-mail ou este ID externo."
 
 #: src/components/settings/AIAssistantSettings.tsx:228
 msgid "Answers questions about your traffic"
@@ -4105,7 +4109,7 @@ msgstr "Tem certeza de que deseja remover {email}? Esta chave API será excluíd
 #~ msgid "Are you sure you want to remove this custom field label?"
 #~ msgstr "Tem certeza que deseja remover este rotulo de campo personalizado?"
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:558
+#: src/components/contacts/ContactUpsertDrawer.tsx:563
 msgid "Are you sure you want to remove this field?"
 msgstr "Tem certeza que deseja remover este campo?"
 
@@ -4307,7 +4311,7 @@ msgstr "No seu provedor de DNS, adicione um registro TXT com este nome e este va
 #~ msgid "At your DNS host, add a TXT record with this name and value. Notifuse starts signing as soon as it finds it. Keep the record for as long as the domain sends email."
 #~ msgstr "No seu provedor de DNS, adicione um registro TXT com este nome e este valor. O Notifuse começa a assinar assim que o encontra. Mantenha o registro enquanto o domínio enviar emails."
 
-#: src/components/logs/MessageDetail.tsx:706
+#: src/components/logs/MessageDetail.tsx:708
 #: src/components/templates/SendTemplateModal.tsx:465
 msgid "Attachments"
 msgstr "Anexos"
@@ -4540,7 +4544,7 @@ msgstr "Automação criada com sucesso"
 msgid "Automation deleted successfully"
 msgstr "Automação excluída com sucesso"
 
-#: src/services/api/permissions.ts:745
+#: src/services/api/permissions.ts:749
 msgid "Automation flows — their triggers, nodes and per-contact execution history."
 msgstr "Fluxos de automação — seus gatilhos, nós e histórico de execução por contato."
 
@@ -4603,7 +4607,7 @@ msgstr "Automações"
 msgid "Automations are built on a computer"
 msgstr "As automações são criadas no computador"
 
-#: src/services/api/permissions.ts:798
+#: src/services/api/permissions.ts:802
 msgid "Automations write is an indirect contact read that Contacts read cannot restrain: a webhook node sends the complete contact record to any URL the automation names, and nothing checks permissions while an automation runs. The same nodes add contacts to and remove them from lists, and send email, so this switch changes list membership and sends mail with no Lists or Transactional grant at all. Automations read returns a webhook node's full configuration, including the bearer secret saved on it."
 msgstr "A escrita de Automações é uma leitura indireta de contatos que a leitura de Contatos não consegue conter: um nó de webhook envia o registro completo do contato para qualquer URL que a automação indicar, e nada verifica permissões enquanto uma automação é executada. Os mesmos nós adicionam contatos a listas e os removem delas, e enviam emails, então este interruptor altera a associação a listas e envia emails sem nenhuma concessão de Listas ou de Transacional. A leitura de Automações retorna a configuração completa de um nó de webhook, incluindo o segredo bearer salvo nele."
 
@@ -4718,7 +4722,7 @@ msgstr "Voltar às automações"
 msgid "Back to broadcasts"
 msgstr "Voltar aos broadcasts"
 
-#: src/mobile/contacts/MobileContactSheet.tsx:75
+#: src/mobile/contacts/MobileContactSheet.tsx:83
 msgid "Back to contacts"
 msgstr "Voltar aos contatos"
 
@@ -4879,7 +4883,7 @@ msgstr "Básica (usuário e senha)"
 msgid "Basic blocks"
 msgstr "Blocos básicos"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:88
+#: src/components/contacts/csv-import/ColumnsStep.tsx:94
 msgid "Basic information"
 msgstr "Informações básicas"
 
@@ -4891,7 +4895,7 @@ msgstr "Informações básicas"
 msgid "Batch {batch} of {batches} · {row} of {total} rows"
 msgstr "Lote {batch} de {batches} · {row} de {total} linhas"
 
-#: src/components/logs/MessageDetail.tsx:698
+#: src/components/logs/MessageDetail.tsx:700
 #: src/components/templates/TemplatePreviewDrawer.tsx:375
 msgid "BCC"
 msgstr "BCC"
@@ -4921,8 +4925,8 @@ msgstr "antes de {date}"
 msgid "before date"
 msgstr "antes da data"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:233
-#: src/components/contacts/csv-import/ColumnsStep.tsx:234
+#: src/components/contacts/csv-import/ColumnsStep.tsx:239
+#: src/components/contacts/csv-import/ColumnsStep.tsx:240
 msgid "Before importing"
 msgstr "Antes de importar"
 
@@ -5123,7 +5127,7 @@ msgstr "Blocos"
 msgid "Blog"
 msgstr "Blog"
 
-#: src/services/api/permissions.ts:494
+#: src/services/api/permissions.ts:498
 msgid "Blog categories, posts and themes, plus the workspace-level blog configuration."
 msgstr "Categorias, posts e temas do blog, além da configuração do blog no nível do workspace."
 
@@ -5155,7 +5159,7 @@ msgstr "Estilo do blog e configurações de SEO"
 #~ msgid "Blog Title"
 #~ msgstr "Titulo do Blog"
 
-#: src/services/api/permissions.ts:594
+#: src/services/api/permissions.ts:598
 msgid "Blog write publishes JavaScript on your own domain. A theme carries its own `scripts.js`, and /api/blogThemes.publish makes it live for every visitor of the blog's custom domain — so this switch is the right to run any script on your site, not just to edit content. It also reaches workspace configuration: /api/workspaces.setBlogSettings answers to Blog write rather than Workspace write, so whoever you hand the blog to can also switch the blog feature itself on or off."
 msgstr "A escrita de Blog publica JavaScript no seu próprio domínio. Um tema traz o seu próprio `scripts.js`, e /api/blogThemes.publish o torna ativo para todos os visitantes do domínio personalizado do blog — portanto este interruptor é o direito de executar qualquer script no seu site, e não apenas de editar conteúdo. Ele também alcança a configuração do workspace: /api/workspaces.setBlogSettings responde à escrita de Blog, e não à escrita de Workspace, então quem receber o blog também pode ligar ou desligar o próprio recurso de blog."
 
@@ -5364,7 +5368,7 @@ msgstr "Tipo de retorno"
 #: src/components/contacts/sheet/MessageJourneySteps.tsx:54
 #: src/components/lists/ListHeader.tsx:41
 #: src/components/logs/labels.ts:107
-#: src/components/logs/MessageDetail.tsx:432
+#: src/components/logs/MessageDetail.tsx:434
 #: src/components/logs/MessagesTab.tsx:277
 #: src/components/logs/MessagesTab.tsx:286
 #: src/components/logs/MessagesTab.tsx:933
@@ -5641,7 +5645,7 @@ msgstr "Broadcasts ou Transacional"
 msgid "Broadcasts that may still send, transactional notifications, automations and double opt-in lists. Broadcasts already sent and segment filters on a template aren't counted."
 msgstr "Broadcasts que ainda podem ser enviados, notificações transacionais, automações e listas com confirmação dupla. Broadcasts já enviados e filtros de segmento que se referem a um template não são contados."
 
-#: src/services/api/permissions.ts:696
+#: src/services/api/permissions.ts:700
 msgid "Broadcasts write sends. The same switch that lets someone draft a campaign lets them push it to the entire audience — through /api/broadcasts.schedule, and again through /api/tasks.trigger and /api/tasks.reset on the underlying send task. Note that Broadcasts read does NOT give delivery statistics: open/click/bounce numbers come from /api/messages.broadcastStats and siblings, which are gated on Message History read. It also does not grant the recipient list — that is Contacts read."
 msgstr "A escrita de Broadcasts envia. O mesmo interruptor que permite a alguém rascunhar uma campanha permite que ele a envie para todo o público — através de /api/broadcasts.schedule, e novamente através de /api/tasks.trigger e /api/tasks.reset sobre a tarefa de envio subjacente. Observe que a leitura de Broadcasts NÃO dá estatísticas de entrega: os números de abertura/clique/retorno vêm de /api/messages.broadcastStats e endpoints irmãos, que são protegidos pela leitura de Histórico de Mensagens. Ela também não concede a lista de destinatários — isso é leitura de Contatos."
 
@@ -5653,7 +5657,7 @@ msgstr "Detalhado por"
 msgid "Browse"
 msgstr "Procurar"
 
-#: src/services/api/permissions.ts:978
+#: src/services/api/permissions.ts:982
 msgid "Browse and filter the audit log, including every member's email address and IP address"
 msgstr "Navegar e filtrar o log de auditoria, incluindo o email e o endereço IP de cada membro"
 
@@ -5731,11 +5735,11 @@ msgstr "Construa segmentos de contatos complexos usando lógica E/OU com filtros
 #~ msgid "Building segment"
 #~ msgstr "Construindo segmento"
 
-#: src/services/api/permissions.ts:243
+#: src/services/api/permissions.ts:247
 msgid "Bulk create contacts and overwrite every field of every contact in the payload"
 msgstr "Criar contatos em massa e sobrescrever todos os campos de todos os contatos do payload"
 
-#: src/services/api/permissions.ts:255
+#: src/services/api/permissions.ts:259
 msgid "Bulk record custom events against contacts"
 msgstr "Registrar eventos personalizados em massa em contatos"
 
@@ -5902,9 +5906,9 @@ msgstr "Não é possível testar no navegador"
 #: src/components/broadcasts/useBroadcastActions.tsx:178
 #: src/components/broadcasts/useBroadcastActions.tsx:196
 #: src/components/contacts/BulkActionProgressModal.tsx:60
-#: src/components/contacts/ContactsTable.tsx:119
+#: src/components/contacts/ContactsTable.tsx:121
 #: src/components/contacts/ContactsViewHeader.tsx:154
-#: src/components/contacts/ContactUpsertDrawer.tsx:515
+#: src/components/contacts/ContactUpsertDrawer.tsx:520
 #: src/components/contacts/ExportContactsModal.tsx:358
 #: src/components/contacts/InlineEditableField.tsx:302
 #: src/components/contacts/InlineEditableField.tsx:318
@@ -5987,11 +5991,11 @@ msgstr "Não é possível testar no navegador"
 msgid "Cancel"
 msgstr "Cancelar"
 
-#: src/services/api/permissions.ts:659
+#: src/services/api/permissions.ts:663
 msgid "Cancel a broadcast"
 msgstr "Cancelar um broadcast"
 
-#: src/services/api/permissions.ts:884
+#: src/services/api/permissions.ts:888
 msgid "Cancel a running backfill"
 msgstr "Cancelar um reprocessamento em execução"
 
@@ -6163,7 +6167,7 @@ msgstr "Categoria atualizada com sucesso"
 #~ msgid "Category:"
 #~ msgstr "Categoria:"
 
-#: src/components/logs/MessageDetail.tsx:697
+#: src/components/logs/MessageDetail.tsx:699
 #: src/components/templates/TemplatePreviewDrawer.tsx:358
 msgid "CC"
 msgstr "CC"
@@ -6206,35 +6210,35 @@ msgstr "Centro direito"
 msgid "Change"
 msgstr "Alterar"
 
-#: src/services/api/permissions.ts:387
+#: src/services/api/permissions.ts:391
 msgid "Change a contact's subscription status on a list (also needs Contacts write)"
 msgstr "Alterar o status de inscrição de um contato em uma lista (também requer escrita de Contatos)"
 
-#: src/services/api/permissions.ts:259
+#: src/services/api/permissions.ts:263
 msgid "Change a contact's subscription status on a list (also needs Lists write)"
 msgstr "Alterar o status de inscrição de um contato em uma lista (também requer escrita de Listas)"
 
-#: src/services/api/permissions.ts:378
+#: src/services/api/permissions.ts:382
 msgid "Change a list's settings, including its double opt-in and public flag"
 msgstr "Alterar as configurações de uma lista, incluindo seus indicadores de double opt-in e de lista pública"
 
-#: src/services/api/permissions.ts:466
+#: src/services/api/permissions.ts:470
 msgid "Change a reusable template block, which changes every template that embeds it"
 msgstr "Alterar um bloco de template reutilizável, o que altera todos os templates que o incorporam"
 
-#: src/services/api/permissions.ts:312
+#: src/services/api/permissions.ts:316
 msgid "Change a segment's definition"
 msgstr "Alterar a definição de um segmento"
 
-#: src/services/api/permissions.ts:953
+#: src/services/api/permissions.ts:957
 msgid "Change a subscription, including where it posts and which events it carries"
 msgstr "Alterar uma assinatura, incluindo para onde ela publica e quais eventos ela carrega"
 
-#: src/services/api/permissions.ts:457
+#: src/services/api/permissions.ts:461
 msgid "Change a template's content, in any language"
 msgstr "Alterar o conteúdo de um template, em qualquer idioma"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:190
+#: src/components/contacts/csv-import/ColumnsStep.tsx:196
 msgid "Change file"
 msgstr "Trocar arquivo"
 
@@ -6422,7 +6426,7 @@ msgstr "Escolher"
 msgid "Choose a confirmation template"
 msgstr "Escolher um modelo de confirmação"
 
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:78
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:79
 msgid "Choose a CSV file"
 msgstr "Escolha um arquivo CSV"
 
@@ -6596,7 +6600,7 @@ msgstr "Limpar campo"
 #: src/mobile/pages/MobileWebAnalyticsPage.tsx:100
 #: src/pages/AutomationsPage.tsx:262
 #: src/pages/BroadcastsPage.tsx:325
-#: src/pages/ContactsPage.tsx:526
+#: src/pages/ContactsPage.tsx:540
 msgid "Clear filters"
 msgstr "Limpar filtros"
 
@@ -6698,14 +6702,14 @@ msgstr "Clique em Retomar para continuar o processamento."
 #: src/components/contacts/sheet/MessageJourneySteps.tsx:109
 #: src/components/contacts/sheet/MessageJourneySteps.tsx:111
 #: src/components/logs/labels.ts:109
-#: src/components/logs/MessageDetail.tsx:455
+#: src/components/logs/MessageDetail.tsx:457
 #: src/components/logs/MessagesTab.tsx:276
 #: src/components/logs/MessagesTab.tsx:285
 #: src/components/logs/MessagesTab.tsx:949
 #: src/components/messages/MessageHistoryTable.tsx:360
 #: src/components/transactional/RecentSends.tsx:42
 #: src/components/transactional/TransactionalDetail.tsx:218
-#: src/mobile/contacts/MobileContactSheet.tsx:125
+#: src/mobile/contacts/MobileContactSheet.tsx:133
 #: src/mobile/logs/MobileMessageDetail.tsx:118
 #: src/mobile/pages/MobileLogsPage.tsx:171
 msgid "Clicked"
@@ -6817,7 +6821,7 @@ msgstr "Consentimento ao rastreamento de cliques"
 msgid "Clicks Tracking Consent"
 msgstr "Consentimento ao rastreamento de cliques"
 
-#: src/components/contacts/csv-import/contactFields.ts:39
+#: src/components/contacts/csv-import/contactFields.ts:40
 msgid "Clicks tracking consent (granted or denied)"
 msgstr "Consentimento ao rastreamento de cliques (granted ou denied)"
 
@@ -6891,7 +6895,8 @@ msgstr "Clonar template"
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:233
 #: src/components/broadcasts/GlobalFeedSettings.tsx:137
 #: src/components/contacts/BulkActionProgressModal.tsx:65
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:173
+#: src/components/contacts/ContactDetailsDrawer.tsx:176
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:186
 #: src/components/layout/DrawerControls.tsx:109
 #: src/components/logs/MessageDetail.tsx:100
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:838
@@ -7038,7 +7043,7 @@ msgstr "Contêiner de coluna"
 msgid "Column gap"
 msgstr "Espaço entre colunas"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:132
+#: src/components/contacts/csv-import/ColumnsStep.tsx:138
 msgid "Column in file"
 msgstr "Coluna no arquivo"
 
@@ -7050,13 +7055,13 @@ msgstr "Largura da coluna"
 #~ msgid "Column width (e.g., '50%', '300px', 'auto')"
 #~ msgstr "Largura da coluna (ex: '50%', '300px', 'auto')"
 
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:295
-#: src/components/contacts/csv-import/ColumnsStep.tsx:117
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:296
+#: src/components/contacts/csv-import/ColumnsStep.tsx:123
 #: src/components/email_builder/blocks/MjSectionBlock.tsx:164
 msgid "Columns"
 msgstr "Colunas"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:119
+#: src/components/contacts/csv-import/ColumnsStep.tsx:125
 msgid "Columns named like a contact field are mapped for you. Each field takes one column; a column left on \"Don't import\" is skipped."
 msgstr "Colunas com o nome de um campo de contato são mapeadas automaticamente. Cada campo recebe uma coluna; uma coluna deixada em \"Não importar\" é ignorada."
 
@@ -7104,7 +7109,7 @@ msgstr "Comparação — {detail}"
 msgid "Compilation Results"
 msgstr "Resultados da Compilação"
 
-#: src/services/api/permissions.ts:420
+#: src/services/api/permissions.ts:424
 msgid "Compile MJML to HTML with test data"
 msgstr "Compilar MJML para HTML com dados de teste"
 
@@ -7211,7 +7216,7 @@ msgstr "Calculando"
 
 #: src/components/contacts/SegmentProgress.tsx:58
 #: src/components/contacts/SegmentProgress.tsx:66
-#: src/pages/ContactsPage.tsx:544
+#: src/pages/ContactsPage.tsx:558
 msgid "Computing this segment…"
 msgstr "Calculando este segmento…"
 
@@ -7343,7 +7348,7 @@ msgstr "Configurando {0}"
 msgid "Confirm"
 msgstr "Confirmar"
 
-#: src/services/api/permissions.ts:215
+#: src/services/api/permissions.ts:219
 msgid "Confirm a contact exists and list everything it is subscribed to (also needs Lists read)"
 msgstr "Confirmar que um contato existe e listar tudo a que ele está inscrito (também requer leitura de Listas)"
 
@@ -7537,7 +7542,7 @@ msgstr "Console"
 
 #: src/components/automations/describeTrigger.ts:23
 #: src/components/broadcasts/detail/BroadcastRecipients.tsx:346
-#: src/components/contacts/ContactsTable.tsx:191
+#: src/components/contacts/ContactsTable.tsx:193
 msgid "Contact"
 msgstr "Contato"
 
@@ -7555,7 +7560,7 @@ msgstr "Contato criado"
 msgid "Contact Created"
 msgstr "Contato criado"
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:334
+#: src/components/contacts/ContactUpsertDrawer.tsx:338
 msgid "Contact created successfully"
 msgstr "Contato criado com sucesso"
 
@@ -7572,7 +7577,7 @@ msgstr "Contato excluído"
 msgid "Contact Deleted"
 msgstr "Contato excluído"
 
-#: src/pages/ContactsPage.tsx:395
+#: src/pages/ContactsPage.tsx:409
 msgid "Contact deleted successfully"
 msgstr "Contato excluído com sucesso"
 
@@ -7597,7 +7602,7 @@ msgstr "Email do Contato:"
 #: src/components/broadcasts/detail/BroadcastRecipients.tsx:349
 #: src/components/logs/InboundWebhooksTab.tsx:236
 #: src/components/logs/InboundWebhooksTab.tsx:369
-#: src/components/logs/MessageDetail.tsx:357
+#: src/components/logs/MessageDetail.tsx:359
 #: src/components/logs/MessagesTab.tsx:658
 msgid "Contact erased"
 msgstr "Contato apagado"
@@ -7610,6 +7615,10 @@ msgstr "Contato tem status de assinatura \"ativo\""
 msgid "Contact has pending, unsubscribed, bounced, or complained status"
 msgstr "Contato tem status pendente, cancelado, rejeitado ou reclamado"
 
+#: src/components/contacts/csv-import/contactFields.ts:26
+msgid "Contact ID"
+msgstr "ID do contato"
+
 #: src/components/settings/WebAnalyticsSettings.tsx:361
 #~ msgid "Contact identification"
 #~ msgstr "Identificação de contato"
@@ -7618,8 +7627,9 @@ msgstr "Contato tem status pendente, cancelado, rejeitado ou reclamado"
 msgid "Contact is not subscribed to this list"
 msgstr "Contato não está inscrito nesta lista"
 
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:172
-#: src/mobile/contacts/MobileContactSheet.tsx:72
+#: src/components/contacts/ContactDetailsDrawer.tsx:175
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:185
+#: src/mobile/contacts/MobileContactSheet.tsx:80
 msgid "Contact not found"
 msgstr "Contato não encontrado"
 
@@ -7657,7 +7667,7 @@ msgstr "Contato atualizado"
 msgid "Contact Updated"
 msgstr "Contato atualizado"
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:335
+#: src/components/contacts/ContactUpsertDrawer.tsx:339
 msgid "Contact updated successfully"
 msgstr "Contato atualizado com sucesso"
 
@@ -7665,26 +7675,30 @@ msgstr "Contato atualizado com sucesso"
 #: src/components/analytics/DashboardKpis.tsx:257
 #: src/components/analytics/GetStartedChecklist.tsx:162
 #: src/components/contacts/BulkUpdateDrawer.tsx:256
-#: src/components/contacts/ContactDetailsDrawer.tsx:136
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:279
+#: src/components/contacts/ContactDetailsDrawer.tsx:188
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:280
 #: src/components/logs/labels.ts:23
 #: src/components/segment/SegmentDrawer.tsx:329
 #: src/components/settings/permissionLabels.ts:7
 #: src/components/settings/WebAnalyticsSettings.tsx:333
 #: src/layouts/app-shell/menuItems.ts:239
-#: src/mobile/contacts/MobileContactSheet.tsx:48
+#: src/mobile/contacts/MobileContactSheet.tsx:56
 #: src/mobile/MobileShell.tsx:148
 #: src/mobile/pages/MobileContactsPage.tsx:61
 #: src/mobile/pages/MobileContactsPage.tsx:115
 #: src/mobile/pages/MobileContactsPage.tsx:125
-#: src/pages/ContactsPage.tsx:601
+#: src/pages/ContactsPage.tsx:615
 #: src/services/api/errors.ts:99
 msgid "Contacts"
 msgstr "Contatos"
 
 #: src/components/contacts/csv-import/ColumnsStep.tsx:251
-msgid "Contacts already in the workspace are matched by email and updated"
-msgstr "Contatos que já estão no espaço de trabalho são identificados pelo e-mail e atualizados"
+#~ msgid "Contacts already in the workspace are matched by email and updated"
+#~ msgstr "Contatos que já estão no espaço de trabalho são identificados pelo e-mail e atualizados"
+
+#: src/components/contacts/csv-import/ColumnsStep.tsx:259
+msgid "Contacts already in the workspace are matched by ID, email or external ID and updated"
+msgstr "Contatos que já estão no espaço de trabalho são identificados pelo ID, e-mail ou ID externo e atualizados"
 
 #: src/mobile/pages/MobileContactsPage.tsx:188
 msgid "Contacts appear here once they are added"
@@ -7898,7 +7912,7 @@ msgstr "Copiar {label}"
 #~ msgid "Copy code"
 #~ msgstr ""
 
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:204
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:217
 msgid "Copy external ID"
 msgstr "Copiar ID externo"
 
@@ -7976,7 +7990,7 @@ msgstr "Cantos"
 msgid "Could not copy the codes. Select them and copy by hand."
 msgstr "Não foi possível copiar os códigos. Selecione e copie manualmente."
 
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:210
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:223
 msgid "Could not copy the external ID"
 msgstr "Não foi possível copiar o ID externo"
 
@@ -8018,7 +8032,7 @@ msgstr "Não foi possível carregar os padrões de retenção de dados"
 msgid "Could not load the data retention settings"
 msgstr "Não foi possível carregar as configurações de retenção de dados"
 
-#: src/components/contacts/sheet/ContactMessagesTab.tsx:145
+#: src/components/contacts/sheet/ContactMessagesTab.tsx:147
 msgid "Could not load the email sent"
 msgstr "Não foi possível carregar o email enviado"
 
@@ -8084,7 +8098,7 @@ msgstr "Não foi possível carregar mais posts"
 msgid "Couldn't load stats"
 msgstr "Não foi possível carregar as estatísticas"
 
-#: src/mobile/contacts/MobileContactSheet.tsx:226
+#: src/mobile/contacts/MobileContactSheet.tsx:234
 msgid "Couldn't load the activity"
 msgstr "Não foi possível carregar a atividade"
 
@@ -8171,7 +8185,7 @@ msgid "Couldn't load the success rate"
 msgstr "Não foi possível carregar a taxa de sucesso"
 
 #: src/components/automations/stats/EmailStepPreview.tsx:40
-#: src/components/logs/MessageDetail.tsx:787
+#: src/components/logs/MessageDetail.tsx:789
 #: src/components/transactional/notificationRules.ts:67
 msgid "Couldn't load the template"
 msgstr "Não foi possível carregar o template"
@@ -8203,7 +8217,7 @@ msgstr "Não foi possível carregar este broadcast"
 msgid "Couldn't load this connection request"
 msgstr "Não foi possível carregar esta solicitação de conexão"
 
-#: src/mobile/contacts/MobileContactSheet.tsx:72
+#: src/mobile/contacts/MobileContactSheet.tsx:80
 msgid "Couldn't load this contact"
 msgstr "Não foi possível carregar este contato"
 
@@ -8231,7 +8245,7 @@ msgstr "Não foi possível carregar o Web Analytics"
 msgid "Couldn't render the preview"
 msgstr "Não foi possível gerar a visualização"
 
-#: src/components/logs/MessageDetail.tsx:799
+#: src/components/logs/MessageDetail.tsx:801
 msgid "Couldn't render this message"
 msgstr "Não foi possível exibir esta mensagem"
 
@@ -8250,27 +8264,27 @@ msgstr "Contagem"
 msgid "Count every contact in the workspace"
 msgstr "Contar todos os contatos do workspace"
 
-#: src/services/api/permissions.ts:515
+#: src/services/api/permissions.ts:519
 msgid "Count posts by status and by category"
 msgstr "Contar os posts por status e por categoria"
 
-#: src/services/api/permissions.ts:416
+#: src/services/api/permissions.ts:420
 msgid "Count the broadcasts, transactional notifications, automations and lists using each template, among those the member may read"
 msgstr "Contar as campanhas, notificações transacionais, automações e listas que usam cada modelo, entre as que o membro pode ler"
 
-#: src/services/api/permissions.ts:288
+#: src/services/api/permissions.ts:292
 msgid "Count the contacts an arbitrary, unsaved segment tree would match (also needs Contacts read)"
 msgstr "Contar os contatos que uma árvore de segmento arbitrária e não salva corresponderia (também requer leitura de Contatos)"
 
-#: src/services/api/permissions.ts:615
+#: src/services/api/permissions.ts:619
 msgid "Count the contacts an audience would reach (lists and, for segments, segments read too)"
 msgstr "Contar os contatos que um público alcançaria (leitura de listas e, para segmentos, também de segmentos)"
 
-#: src/services/api/permissions.ts:203
+#: src/services/api/permissions.ts:207
 msgid "Count the contacts matching an arbitrary segment definition (also needs Segments read)"
 msgstr "Contar os contatos que correspondem a uma definição de segmento arbitrária (também requer leitura de Segmentos)"
 
-#: src/services/api/permissions.ts:811
+#: src/services/api/permissions.ts:815
 msgid "Count the messages of the same filters, in total and by delivery and engagement status"
 msgstr "Contar as mensagens dos mesmos filtros, no total e por status de entrega e engajamento"
 
@@ -8296,8 +8310,8 @@ msgstr "Países"
 #: src/components/automations/config/TriggerConfigForm.tsx:110
 #: src/components/contacts/contactColumns.ts:66
 #: src/components/contacts/contactFilterFields.ts:32
-#: src/components/contacts/ContactsTable.tsx:329
-#: src/components/contacts/csv-import/contactFields.ts:30
+#: src/components/contacts/ContactsTable.tsx:331
+#: src/components/contacts/csv-import/contactFields.ts:31
 #: src/components/contacts/ExportContactsModal.tsx:81
 #: src/components/contacts/sheet/contactFieldLabels.ts:30
 #: src/components/segment/segmentLabels.ts:23
@@ -8343,7 +8357,7 @@ msgstr "As contagens podem incluir cliques automatizados de scanners de seguran�
 msgid "Cover"
 msgstr "Cobrir"
 
-#: src/services/api/permissions.ts:490
+#: src/services/api/permissions.ts:494
 msgid "Covers more than templates: reusable blocks answer to the same switch, and editing a block edits every template that embeds it. Blocks are kept with the workspace's own settings, so their content also comes back from /api/workspaces.get and from /api/workspaces.list, which needs no permission at all — Templates read is not the only way to see block content. And /api/templates.compile only checks this grant for calls arriving over the API; when the workspace compiles a template for itself, nothing is checked."
 msgstr "Abrange mais do que templates: os blocos reutilizáveis respondem ao mesmo interruptor, e editar um bloco edita todos os templates que o incorporam. Os blocos são guardados junto com as próprias configurações do workspace, então o conteúdo deles também volta em /api/workspaces.get e em /api/workspaces.list, que não exige permissão nenhuma — a leitura de Templates não é a única forma de ver o conteúdo dos blocos. E /api/templates.compile só verifica esta concessão para chamadas que chegam pela API; quando o workspace compila um template para si mesmo, nada é verificado."
 
@@ -8353,15 +8367,15 @@ msgstr "Abrange mais do que templates: os blocos reutilizáveis respondem ao mes
 msgid "Create"
 msgstr "Criar"
 
-#: src/services/api/permissions.ts:539
+#: src/services/api/permissions.ts:543
 msgid "Create a blog category"
 msgstr "Criar uma categoria de blog"
 
-#: src/services/api/permissions.ts:639
+#: src/services/api/permissions.ts:643
 msgid "Create a broadcast"
 msgstr "Criar um broadcast"
 
-#: src/services/api/permissions.ts:239
+#: src/services/api/permissions.ts:243
 msgid "Create a contact or overwrite its fields"
 msgstr "Criar um contato ou sobrescrever seus campos"
 
@@ -8369,8 +8383,8 @@ msgstr "Criar um contato ou sobrescrever seus campos"
 msgid "Create a custom report"
 msgstr "Criar um relatório personalizado"
 
-#: src/services/api/permissions.ts:478
-#: src/services/api/permissions.ts:582
+#: src/services/api/permissions.ts:482
+#: src/services/api/permissions.ts:586
 msgid "Create a folder in the workspace's storage (Templates or Blog write allows it)"
 msgstr "Criar uma pasta no armazenamento do workspace (escrita de Templates ou Blog permite)"
 
@@ -8384,7 +8398,7 @@ msgstr "Criar uma pasta no armazenamento do workspace (escrita de Templates ou B
 msgid "Create a key for this assistant"
 msgstr "Criar uma chave para este assistente"
 
-#: src/services/api/permissions.ts:375
+#: src/services/api/permissions.ts:379
 msgid "Create a list"
 msgstr "Criar uma lista"
 
@@ -8392,27 +8406,27 @@ msgstr "Criar uma lista"
 #~ msgid "Create a notification"
 #~ msgstr "Criar uma notificação"
 
-#: src/services/api/permissions.ts:549
+#: src/services/api/permissions.ts:553
 msgid "Create a post"
 msgstr "Criar um post"
 
-#: src/services/api/permissions.ts:462
+#: src/services/api/permissions.ts:466
 msgid "Create a reusable template block"
 msgstr "Criar um bloco de template reutilizável"
 
-#: src/services/api/permissions.ts:308
+#: src/services/api/permissions.ts:312
 msgid "Create a segment and start its first build"
 msgstr "Criar um segmento e iniciar sua primeira construção"
 
-#: src/services/api/permissions.ts:949
+#: src/services/api/permissions.ts:953
 msgid "Create a subscription that POSTs the workspace's events to any URL"
 msgstr "Criar uma assinatura que publica os eventos do workspace via POST em qualquer URL"
 
-#: src/services/api/permissions.ts:454
+#: src/services/api/permissions.ts:458
 msgid "Create a template"
 msgstr "Criar um template"
 
-#: src/services/api/permissions.ts:562
+#: src/services/api/permissions.ts:566
 msgid "Create a theme version"
 msgstr "Criar uma versão de tema"
 
@@ -8420,7 +8434,7 @@ msgstr "Criar uma versão de tema"
 #~ msgid "Create a transactional notification"
 #~ msgstr "Criar uma notificação transacional"
 
-#: src/services/api/permissions.ts:717
+#: src/services/api/permissions.ts:721
 msgid "Create a transactional notification (choosing its template also needs Templates read)"
 msgstr "Criar uma notificação transacional (escolher seu template também requer leitura de Templates)"
 
@@ -8440,7 +8454,7 @@ msgstr "Crie uma chave API para o Claude Code em <0>Equipe e chaves API</0>."
 msgid "Create an API key for Cursor in <0>Team & API keys</0>."
 msgstr "Crie uma chave API para o Cursor em <0>Equipe e chaves API</0>."
 
-#: src/services/api/permissions.ts:778
+#: src/services/api/permissions.ts:782
 msgid "Create an automation, including webhook, email and list nodes"
 msgstr "Criar uma automação, incluindo nós de webhook, de email e de lista"
 
@@ -8664,7 +8678,7 @@ msgstr "Crie seu primeiro template para começar"
 #: src/components/settings/WebhookDetail.tsx:505
 #: src/components/settings/WorkspaceMembers.tsx:327
 #: src/components/transactional/TransactionalDetail.tsx:431
-#: src/mobile/contacts/MobileContactSheet.tsx:158
+#: src/mobile/contacts/MobileContactSheet.tsx:166
 #: src/mobile/logs/MobileMessageDetail.tsx:112
 msgid "Created"
 msgstr "Criado"
@@ -8686,8 +8700,8 @@ msgid "Created an API key for the application <0>{target}</0> and connected it"
 msgstr "Criou uma chave API para o aplicativo <0>{target}</0> e o conectou"
 
 #: src/components/contacts/contactColumns.ts:71
-#: src/components/contacts/ContactsTable.tsx:349
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:293
+#: src/components/contacts/ContactsTable.tsx:351
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:306
 #: src/components/messages/MessageHistoryTable.tsx:161
 #: src/components/messages/MessageHistoryTable.tsx:410
 #: src/components/segment/segmentLabels.ts:31
@@ -9045,7 +9059,7 @@ msgstr "Rótulo do campo personalizado removido com sucesso"
 msgid "Custom field label saved successfully"
 msgstr "Rótulo do campo personalizado salvo com sucesso"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:89
+#: src/components/contacts/csv-import/ColumnsStep.tsx:95
 #: src/components/contacts/sheet/ContactProfileFields.tsx:155
 #: src/components/segment/segmentLabels.ts:204
 #: src/components/settings/CustomFieldsConfiguration.tsx:275
@@ -9527,8 +9541,8 @@ msgstr "O nó de atraso precisa ter uma duração maior que 0"
 #: src/components/contacts/BulkActionsBar.tsx:167
 #: src/components/contacts/BulkActionsBar.tsx:224
 #: src/components/contacts/BulkUpdateDrawer.tsx:158
-#: src/components/contacts/ContactsTable.tsx:96
-#: src/components/contacts/ContactsTable.tsx:118
+#: src/components/contacts/ContactsTable.tsx:98
+#: src/components/contacts/ContactsTable.tsx:120
 #: src/components/contacts/ContactsViewHeader.tsx:153
 #: src/components/contacts/sheet/ContactSheetTopActions.tsx:68
 #: src/components/email_builder/EmailBuilder.tsx:1007
@@ -9590,68 +9604,68 @@ msgstr "Excluir \"{name}\" da biblioteca?"
 #~ msgid "Delete {name}"
 #~ msgstr "Excluir {name}"
 
-#: src/services/api/permissions.ts:912
+#: src/services/api/permissions.ts:916
 msgid "Delete a backfill task"
 msgstr "Excluir uma tarefa de reprocessamento"
 
-#: src/services/api/permissions.ts:667
+#: src/services/api/permissions.ts:671
 msgid "Delete a broadcast"
 msgstr "Excluir um broadcast"
 
-#: src/services/api/permissions.ts:547
+#: src/services/api/permissions.ts:551
 msgid "Delete a category"
 msgstr "Excluir uma categoria"
 
-#: src/services/api/permissions.ts:486
-#: src/services/api/permissions.ts:590
+#: src/services/api/permissions.ts:490
+#: src/services/api/permissions.ts:594
 msgid "Delete a folder and its files from the workspace's storage (Templates or Blog write allows it)"
 msgstr "Excluir uma pasta e seus arquivos do armazenamento do workspace (escrita de Templates ou Blog permite)"
 
-#: src/services/api/permissions.ts:380
+#: src/services/api/permissions.ts:384
 msgid "Delete a list"
 msgstr "Excluir uma lista"
 
-#: src/services/api/permissions.ts:551
+#: src/services/api/permissions.ts:555
 msgid "Delete a post"
 msgstr "Excluir um post"
 
-#: src/services/api/permissions.ts:470
+#: src/services/api/permissions.ts:474
 msgid "Delete a reusable template block"
 msgstr "Excluir um bloco de template reutilizável"
 
-#: src/services/api/permissions.ts:316
+#: src/services/api/permissions.ts:320
 msgid "Delete a segment"
 msgstr "Excluir um segmento"
 
-#: src/services/api/permissions.ts:332
+#: src/services/api/permissions.ts:336
 msgid "Delete a segment build/recompute task"
 msgstr "Excluir uma tarefa de construção/recálculo de segmento"
 
-#: src/services/api/permissions.ts:693
+#: src/services/api/permissions.ts:697
 msgid "Delete a send task"
 msgstr "Excluir uma tarefa de envio"
 
-#: src/services/api/permissions.ts:957
+#: src/services/api/permissions.ts:961
 msgid "Delete a subscription"
 msgstr "Excluir uma assinatura"
 
-#: src/services/api/permissions.ts:459
+#: src/services/api/permissions.ts:463
 msgid "Delete a template"
 msgstr "Excluir um template"
 
-#: src/services/api/permissions.ts:725
+#: src/services/api/permissions.ts:729
 msgid "Delete a transactional notification"
 msgstr "Excluir uma notificação transacional"
 
-#: src/services/api/permissions.ts:896
+#: src/services/api/permissions.ts:900
 msgid "Delete an annotation"
 msgstr "Excluir uma anotação"
 
-#: src/services/api/permissions.ts:786
+#: src/services/api/permissions.ts:790
 msgid "Delete an automation and exit every contact currently in it"
 msgstr "Excluir uma automação e retirar dela todos os contatos que estiverem em andamento"
 
-#: src/services/api/permissions.ts:1073
+#: src/services/api/permissions.ts:1077
 msgid "Delete an integration sync task"
 msgstr "Excluir uma tarefa de sincronização de integração"
 
@@ -9709,7 +9723,7 @@ msgstr "Excluir Categoria"
 msgid "Delete condition"
 msgstr "Excluir condição"
 
-#: src/components/contacts/ContactsTable.tsx:111
+#: src/components/contacts/ContactsTable.tsx:113
 #: src/components/contacts/sheet/ContactSheetTopActions.tsx:60
 #: src/components/contacts/sheet/ContactSheetTopActions.tsx:61
 #: src/components/contacts/sheet/ContactSheetTopActions.tsx:80
@@ -9723,7 +9737,7 @@ msgstr "Excluir contato"
 #: src/components/contacts/BulkActionsBar.tsx:220
 #: src/components/contacts/BulkUpdateDrawer.tsx:311
 #: src/components/contacts/BulkUpdateDrawer.tsx:570
-#: src/pages/ContactsPage.tsx:245
+#: src/pages/ContactsPage.tsx:257
 msgid "Delete contacts"
 msgstr "Excluir contatos"
 
@@ -9738,8 +9752,8 @@ msgstr "Excluir conexão"
 msgid "Delete file (Read-only mode)"
 msgstr "Excluir arquivo (Modo somente leitura)"
 
-#: src/services/api/permissions.ts:482
-#: src/services/api/permissions.ts:586
+#: src/services/api/permissions.ts:486
+#: src/services/api/permissions.ts:590
 msgid "Delete files from the workspace's storage (Templates or Blog write allows it)"
 msgstr "Excluir arquivos do armazenamento do workspace (escrita de Templates ou Blog permite)"
 
@@ -10043,7 +10057,7 @@ msgstr "Excluir este webhook quebra o Zap que o criou. O Zap continua ligado no 
 #: src/components/logs/labels.ts:40
 #: src/components/logs/labels.ts:72
 #: src/components/logs/labels.ts:111
-#: src/components/logs/MessageDetail.tsx:425
+#: src/components/logs/MessageDetail.tsx:427
 #: src/components/logs/MessagesTab.tsx:273
 #: src/components/logs/MessagesTab.tsx:283
 #: src/components/logs/MessagesTab.tsx:933
@@ -10513,7 +10527,7 @@ msgstr "Domínio de onde o visitante veio"
 #~ msgid "Domains"
 #~ msgstr "Domínios"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:164
+#: src/components/contacts/csv-import/ColumnsStep.tsx:170
 msgid "Don't import"
 msgstr "Não importar"
 
@@ -10538,8 +10552,8 @@ msgstr "Não rastrear aberturas e cliques neste broadcast"
 #: src/components/automations/config/ConditionsField.tsx:146
 #: src/components/contacts/BulkUpdateDrawer.tsx:189
 #: src/components/contacts/BulkUpdateDrawer.tsx:245
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:195
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:264
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:196
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:265
 #: src/components/settings/ZapierSettings.tsx:271
 #: src/components/templates/TemplateTranslationsTab.tsx:501
 #: src/components/two_factor/AccountSecurityPanel.tsx:129
@@ -10548,7 +10562,7 @@ msgid "Done"
 msgstr "Concluído"
 
 #: src/components/contacts/BulkUpdateDrawer.tsx:189
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:193
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:194
 msgid "Done · {failed} failed"
 msgstr "Concluído · {failed} com falha"
 
@@ -10690,7 +10704,7 @@ msgstr "Duração"
 msgid "Duration (ms)"
 msgstr "Duração (ms)"
 
-#: src/services/api/permissions.ts:275
+#: src/services/api/permissions.ts:279
 msgid "Dynamic segment definitions, their compiled queries, and the background tasks that build them."
 msgstr "Definições de segmentos dinâmicos, suas consultas compiladas e as tarefas em segundo plano que os constroem."
 
@@ -10870,7 +10884,7 @@ msgstr "Cada variação mantém o remetente do seu template, a menos que você e
 #: src/components/blog/PostsTable.tsx:238
 #: src/components/broadcasts/BroadcastsTable.tsx:212
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:264
-#: src/components/contacts/ContactsTable.tsx:93
+#: src/components/contacts/ContactsTable.tsx:95
 #: src/components/email_builder/EmailBuilder.tsx:1138
 #: src/components/email_builder/ui/DisplayConditionSummary.tsx:72
 #: src/components/segment/input.tsx:394
@@ -10917,11 +10931,11 @@ msgstr "Editar integração com {name}"
 msgid "Edit {providerName} integration"
 msgstr "Editar integração com {providerName}"
 
-#: src/services/api/permissions.ts:643
+#: src/services/api/permissions.ts:647
 msgid "Edit a broadcast, including its audience and templates"
 msgstr "Editar um broadcast, incluindo seu público e seus templates"
 
-#: src/services/api/permissions.ts:566
+#: src/services/api/permissions.ts:570
 msgid "Edit a theme version, including its scripts.js"
 msgstr "Editar uma versão de tema, incluindo o seu scripts.js"
 
@@ -10929,7 +10943,7 @@ msgstr "Editar uma versão de tema, incluindo o seu scripts.js"
 #~ msgid "Edit a transactional notification"
 #~ msgstr "Editar uma notificação transacional"
 
-#: src/services/api/permissions.ts:721
+#: src/services/api/permissions.ts:725
 msgid "Edit a transactional notification (an edit that sends its channels, which the console does unless an integration manages the notification, also needs Templates read)"
 msgstr "Editar uma notificação transacional (uma edição que envia seus canais, como faz o console a menos que uma integração gerencie a notificação, também requer leitura de Templates)"
 
@@ -10941,15 +10955,15 @@ msgstr "Editar texto alternativo"
 msgid "Edit annotation"
 msgstr "Editar anotação"
 
-#: src/services/api/permissions.ts:892
+#: src/services/api/permissions.ts:896
 msgid "Edit any annotation"
 msgstr "Editar qualquer anotação"
 
-#: src/services/api/permissions.ts:782
+#: src/services/api/permissions.ts:786
 msgid "Edit any automation's nodes, including where its webhook nodes post"
 msgstr "Editar os nós de qualquer automação, incluindo para onde seus nós de webhook publicam"
 
-#: src/services/api/permissions.ts:550
+#: src/services/api/permissions.ts:554
 msgid "Edit any post"
 msgstr "Editar qualquer post"
 
@@ -11200,8 +11214,8 @@ msgstr "Tempo decorrido"
 #: src/components/automations/nodeTypes.ts:29
 #: src/components/contacts/BulkUpdateDrawer.tsx:621
 #: src/components/contacts/contactFilterFields.ts:22
-#: src/components/contacts/ContactUpsertDrawer.tsx:536
-#: src/components/contacts/csv-import/contactFields.ts:48
+#: src/components/contacts/ContactUpsertDrawer.tsx:541
+#: src/components/contacts/csv-import/contactFields.ts:49
 #: src/components/contacts/csv-import/ImportProgress.tsx:117
 #: src/components/contacts/ExportContactsModal.tsx:63
 #: src/components/contacts/sheet/activityLabel.ts:18
@@ -11292,7 +11306,7 @@ msgstr "E-mail clicado"
 msgid "Email column"
 msgstr "Coluna de e-mail"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:236
+#: src/components/contacts/csv-import/ColumnsStep.tsx:242
 msgid "Email column mapped"
 msgstr "Coluna de e-mail mapeada"
 
@@ -11335,7 +11349,7 @@ msgstr "Falha no email: {name}"
 msgid "Email Integration"
 msgstr "Integração de Email"
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:538
+#: src/components/contacts/ContactUpsertDrawer.tsx:543
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:1005
 msgid "Email is required"
 msgstr "Email é obrigatório"
@@ -11485,7 +11499,7 @@ msgstr "Template de Email"
 msgid "Email template updated"
 msgstr "Modelo de e-mail atualizado"
 
-#: src/services/api/permissions.ts:403
+#: src/services/api/permissions.ts:407
 msgid "Email templates in every language, and the reusable template blocks stored on the workspace."
 msgstr "Templates de email em todos os idiomas, e os blocos de template reutilizáveis armazenados no workspace."
 
@@ -11535,7 +11549,7 @@ msgstr "Larguras de email acima de 650px podem não ser exibidas corretamente em
 msgid "Email, country, language, custom fields, tracking consent…"
 msgstr "Email, país, idioma, campos personalizados, consentimento de rastreamento…"
 
-#: src/pages/ContactsPage.tsx:702
+#: src/pages/ContactsPage.tsx:716
 msgid "Email, name or external ID"
 msgstr "E-mail, nome ou ID externo"
 
@@ -11659,7 +11673,7 @@ msgstr "Habilitar legendas por padrão"
 msgid "Enable it to see which rules would override it."
 msgstr "Ative-a para ver quais regras prevaleceriam sobre ela."
 
-#: src/services/api/permissions.ts:961
+#: src/services/api/permissions.ts:965
 msgid "Enable or disable a subscription"
 msgstr "Ativar ou desativar uma assinatura"
 
@@ -11774,9 +11788,9 @@ msgstr "Engajamento por país e região"
 #~ msgstr "Inscrito"
 
 #. placeholder {0}: fieldInfo.label.toLowerCase()
-#: src/components/contacts/ContactUpsertDrawer.tsx:402
-#: src/components/contacts/ContactUpsertDrawer.tsx:416
-#: src/components/contacts/ContactUpsertDrawer.tsx:492
+#: src/components/contacts/ContactUpsertDrawer.tsx:407
+#: src/components/contacts/ContactUpsertDrawer.tsx:421
+#: src/components/contacts/ContactUpsertDrawer.tsx:497
 msgid "Enter {0}"
 msgstr "Digite {0}"
 
@@ -11894,7 +11908,7 @@ msgstr "Digite código HTML personalizado. Quando colocado no mj-head, use para 
 msgid "Enter duration"
 msgstr "Digite a duração"
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:542
+#: src/components/contacts/ContactUpsertDrawer.tsx:547
 #: src/components/settings/WorkspaceMembers.tsx:684
 msgid "Enter email address"
 msgstr "Digite o endereço de email"
@@ -12094,11 +12108,11 @@ msgstr "Tipo de entrada"
 #~ msgid "Entry:"
 #~ msgstr "Entrada:"
 
-#: src/services/api/permissions.ts:361
+#: src/services/api/permissions.ts:365
 msgid "Enumerate every subscriber address on a list (also needs Contacts read)"
 msgstr "Enumerar todos os endereços de assinantes de uma lista (também requer leitura de Contatos)"
 
-#: src/services/api/permissions.ts:211
+#: src/services/api/permissions.ts:215
 msgid "Enumerate every subscriber address on a list (also needs Lists read)"
 msgstr "Enumerar todos os endereços de assinantes de uma lista (também requer leitura de Listas)"
 
@@ -12157,7 +12171,7 @@ msgid "Error loading template: Invalid template data"
 msgstr "Erro ao carregar template: Dados do template inválidos"
 
 #. placeholder {0}: error.message
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:97
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:98
 msgid "Error parsing CSV: {0}"
 msgstr "Erro ao processar CSV: {0}"
 
@@ -12267,7 +12281,7 @@ msgstr "Tipos de evento"
 
 #: src/components/contacts/sheet/ContactActivityTab.tsx:39
 #: src/components/logs/MessageDetail.tsx:270
-#: src/components/logs/MessageDetail.tsx:477
+#: src/components/logs/MessageDetail.tsx:479
 #: src/components/messages/MessageHistoryTable.tsx:159
 #: src/components/messages/MessageHistoryTable.tsx:319
 #: src/components/settings/WebhookDetail.tsx:481
@@ -12320,7 +12334,7 @@ msgstr "Todas as regras habilitadas correspondem a esta visita"
 msgid "Every field of the visit"
 msgstr "Todos os campos da visita"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:212
+#: src/components/contacts/csv-import/ColumnsStep.tsx:218
 msgid "Every imported contact is added to these lists."
 msgstr "Cada contato importado é adicionado a estas listas."
 
@@ -12544,7 +12558,7 @@ msgstr "Exportar HTML"
 msgid "Export MJML"
 msgstr "Exportar MJML"
 
-#: src/services/api/permissions.ts:986
+#: src/services/api/permissions.ts:990
 msgid "Export the audit log as CSV or NDJSON"
 msgstr "Exportar o log de auditoria como CSV ou NDJSON"
 
@@ -12579,10 +12593,10 @@ msgstr "Exportando todos os contatos"
 
 #: src/components/automations/config/TriggerConfigForm.tsx:100
 #: src/components/contacts/contactFilterFields.ts:23
-#: src/components/contacts/csv-import/contactFields.ts:26
+#: src/components/contacts/csv-import/contactFields.ts:27
 #: src/components/contacts/ExportContactsModal.tsx:66
 #: src/components/contacts/sheet/contactFieldLabels.ts:36
-#: src/components/logs/MessageDetail.tsx:686
+#: src/components/logs/MessageDetail.tsx:688
 #: src/components/logs/MessagesTab.tsx:472
 #: src/components/logs/MessagesTab.tsx:487
 #: src/components/messages/MessageHistoryTable.tsx:153
@@ -12593,7 +12607,7 @@ msgstr "Exportando todos os contatos"
 msgid "External ID"
 msgstr "ID Externo"
 
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:208
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:221
 msgid "External ID copied"
 msgstr "ID externo copiado"
 
@@ -12622,7 +12636,7 @@ msgstr "Muito alto"
 #: src/components/logs/labels.ts:29
 #: src/components/logs/labels.ts:42
 #: src/components/logs/labels.ts:105
-#: src/components/logs/MessageDetail.tsx:417
+#: src/components/logs/MessageDetail.tsx:419
 #: src/components/logs/MessagesTab.tsx:274
 #: src/components/logs/MessagesTab.tsx:287
 #: src/components/logs/MessagesTab.tsx:925
@@ -12812,7 +12826,7 @@ msgstr "Falha ao excluir broadcast"
 msgid "Failed to delete category"
 msgstr "Falha ao excluir categoria"
 
-#: src/pages/ContactsPage.tsx:411
+#: src/pages/ContactsPage.tsx:425
 msgid "Failed to delete contact"
 msgstr "Falha ao excluir contato"
 
@@ -13055,11 +13069,11 @@ msgstr "Não foi possível tentar novamente com os destinatários"
 msgid "Failed to revoke the connection"
 msgstr "Não foi possível revogar a conexão"
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:328
+#: src/components/contacts/ContactUpsertDrawer.tsx:332
 msgid "Failed to save contact"
 msgstr "Falha ao salvar contato"
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:372
+#: src/components/contacts/ContactUpsertDrawer.tsx:376
 msgid "Failed to save contact. Please try again."
 msgstr "Falha ao salvar contato. Por favor, tente novamente."
 
@@ -13212,7 +13226,7 @@ msgstr "Falha ao atualizar categoria: {0}"
 msgid "Failed to update custom field label"
 msgstr "Falha ao atualizar rótulo do campo personalizado"
 
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:140
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:146
 #: src/components/contacts/TrackingConsent.tsx:140
 msgid "Failed to update field"
 msgstr "Falha ao atualizar campo"
@@ -13360,7 +13374,7 @@ msgid "Field"
 msgstr "Campo"
 
 #. placeholder {0}: row.header
-#: src/components/contacts/csv-import/ColumnsStep.tsx:163
+#: src/components/contacts/csv-import/ColumnsStep.tsx:169
 msgid "Field for the column {0}"
 msgstr "Campo da coluna {0}"
 
@@ -13378,8 +13392,8 @@ msgstr "campo é obrigatório"
 #~ msgstr "campo: {0}"
 
 #: src/components/contacts/BulkUpdateDrawer.tsx:335
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:294
-#: src/components/contacts/csv-import/ColumnsStep.tsx:187
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:295
+#: src/components/contacts/csv-import/ColumnsStep.tsx:193
 msgid "File"
 msgstr "Arquivo"
 
@@ -13544,11 +13558,11 @@ msgstr "Conclua a conexão no navegador em que você começou"
 msgid "Finished journeys older than this are deleted. Contacts are never enrolled twice in a one-time automation."
 msgstr "Jornadas concluídas mais antigas que esse período são excluídas. Um contato nunca entra duas vezes em uma automação de execução única."
 
-#: src/services/api/permissions.ts:683
+#: src/services/api/permissions.ts:687
 msgid "Fire a test data-feed request for a named recipient"
 msgstr "Disparar uma requisição de teste de feed de dados para um destinatário nomeado"
 
-#: src/services/api/permissions.ts:965
+#: src/services/api/permissions.ts:969
 msgid "Fire a test delivery at the subscription's URL — write, not read, because it makes the server call out"
 msgstr "Disparar uma entrega de teste na URL da assinatura — escrita, não leitura, porque faz o servidor chamar para fora"
 
@@ -13560,7 +13574,7 @@ msgstr "Integração Firecrawl salva com sucesso"
 msgid "First {shownCount} of {count}"
 msgstr "Primeiros {shownCount} de {count}"
 
-#: src/components/logs/MessageDetail.tsx:456
+#: src/components/logs/MessageDetail.tsx:458
 msgid "First click"
 msgstr "Primeiro clique"
 
@@ -13587,15 +13601,15 @@ msgstr "Primeira linha do endereço do contato"
 #: src/components/automations/config/TriggerConfigForm.tsx:97
 #: src/components/contacts/contactColumns.ts:62
 #: src/components/contacts/contactFilterFields.ts:24
-#: src/components/contacts/ContactsTable.tsx:325
-#: src/components/contacts/csv-import/contactFields.ts:27
+#: src/components/contacts/ContactsTable.tsx:327
+#: src/components/contacts/csv-import/contactFields.ts:28
 #: src/components/contacts/ExportContactsModal.tsx:69
 #: src/components/contacts/sheet/contactFieldLabels.ts:24
 #: src/components/segment/segmentLabels.ts:19
 msgid "First Name"
 msgstr "Nome"
 
-#: src/components/logs/MessageDetail.tsx:448
+#: src/components/logs/MessageDetail.tsx:450
 msgid "First open"
 msgstr "Primeira abertura"
 
@@ -13786,7 +13800,7 @@ msgid "Font weight"
 msgstr "Peso da fonte"
 
 #. placeholder {0}: dayjs(subscription.created_at).fromNow(true)
-#: src/components/contacts/ContactsTable.tsx:227
+#: src/components/contacts/ContactsTable.tsx:229
 msgid "for {0}"
 msgstr "há {0}"
 
@@ -13828,7 +13842,7 @@ msgstr "Para todo o blog: o tema escreve esta tag robots em todas as páginas"
 msgid "for tracking (not available in templates)."
 msgstr "para rastreamento (não disponível em templates)."
 
-#: src/services/api/permissions.ts:320
+#: src/services/api/permissions.ts:324
 msgid "Force a full rebuild of a segment"
 msgstr "Forçar uma reconstrução completa de um segmento"
 
@@ -13882,7 +13896,7 @@ msgstr "Frequência"
 #: src/components/automations/stats/EmailStepPreview.tsx:60
 #: src/components/broadcasts/compose/PreviewPanel.tsx:92
 #: src/components/broadcasts/detail/BroadcastAside.tsx:100
-#: src/components/logs/MessageDetail.tsx:690
+#: src/components/logs/MessageDetail.tsx:692
 #: src/components/templates/TemplatePreviewDrawer.tsx:322
 msgid "From"
 msgstr "De"
@@ -13995,7 +14009,7 @@ msgstr "Console completo"
 
 #: src/components/contacts/contactColumns.ts:64
 #: src/components/contacts/contactFilterFields.ts:26
-#: src/components/contacts/ContactsTable.tsx:327
+#: src/components/contacts/ContactsTable.tsx:329
 #: src/components/contacts/ExportContactsModal.tsx:75
 #: src/components/contacts/sheet/contactFieldLabels.ts:26
 #: src/components/segment/segmentLabels.ts:21
@@ -14639,7 +14653,7 @@ msgstr "As sessões e metas históricas foram gravadas com outro conjunto de reg
 msgid "History"
 msgstr "Histórico"
 
-#: src/services/api/permissions.ts:1024
+#: src/services/api/permissions.ts:1028
 msgid "Hold a streaming conversation with the workspace's configured LLM provider, spending its credits"
 msgstr "Manter uma conversa em streaming com o provedor de LLM configurado no workspace, gastando os créditos dele"
 
@@ -14733,7 +14747,7 @@ msgstr "Como atualizar"
 
 #: src/components/email_builder/blocks/MjRawBlock.tsx:306
 #: src/components/email_builder/panels/Preview.tsx:400
-#: src/components/logs/MessageDetail.tsx:815
+#: src/components/logs/MessageDetail.tsx:817
 #: src/components/templates/ImportExportButton.tsx:241
 msgid "HTML"
 msgstr "HTML"
@@ -15023,7 +15037,7 @@ msgstr "Identidade"
 msgid "If {brand} requires two-factor authentication, they set it up again at their next sign-in."
 msgstr "Se {brand} exigir autenticação de dois fatores, a pessoa configura de novo no próximo login."
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:526
+#: src/components/contacts/ContactUpsertDrawer.tsx:531
 msgid "If a contact with this email already exists, the provided fields will be overwritten. Fields not included in the form will remain unchanged."
 msgstr "Se um contato com este email já existir, os campos fornecidos serão sobrescritos. Campos não incluídos no formulário permanecerão inalterados."
 
@@ -15063,7 +15077,7 @@ msgstr "Ignorar a {latest}?"
 msgid "Ignore this version"
 msgstr "Ignorar esta versão"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:178
+#: src/components/contacts/csv-import/ColumnsStep.tsx:184
 msgid "Ignored"
 msgstr "Ignorada"
 
@@ -15130,13 +15144,13 @@ msgstr "TLS implícito (SMTPS)"
 msgid "Implicit TLS on 465"
 msgstr "TLS implícito na 465"
 
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:296
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:297
 #: src/components/contacts/ContactsViewHeader.tsx:269
 #: src/components/contacts/TrackingConsent.tsx:48
 #: src/components/email_builder/MjmlCodeEditor.tsx:634
 #: src/components/segment/segmentLabels.ts:252
 #: src/components/templates/ImportExportButton.tsx:206
-#: src/pages/ContactsPage.tsx:552
+#: src/pages/ContactsPage.tsx:566
 #: src/pages/TemplatesPage.tsx:601
 msgid "Import"
 msgstr "Importar"
@@ -15154,8 +15168,8 @@ msgstr "Importar e Exportar Templates"
 msgid "Import a CSV into a list, or send contacts from your app with the <0>contacts.upsert</0> API."
 msgstr "Importe um CSV para uma lista ou envie contatos do seu app com a API <0>contacts.upsert</0>."
 
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:252
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:262
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:253
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:263
 msgid "Import another file"
 msgstr "Importar outro arquivo"
 
@@ -15165,8 +15179,8 @@ msgstr "Importação cancelada"
 
 #: src/components/analytics/GetStartedChecklist.tsx:175
 #: src/components/analytics/NewContactsTable.tsx:68
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:278
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:284
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:279
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:285
 msgid "Import contacts"
 msgstr "Importar contatos"
 
@@ -15204,12 +15218,12 @@ msgstr "Importar MJML"
 msgid "Import MJML markup"
 msgstr "Importar marcação MJML"
 
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:290
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:291
 msgid "Import steps"
 msgstr "Etapas da importação"
 
 #: src/components/contacts/ContactsViewHeader.tsx:208
-#: src/pages/ContactsPage.tsx:536
+#: src/pages/ContactsPage.tsx:550
 msgid "Import to list"
 msgstr "Importar para a lista"
 
@@ -15255,7 +15269,7 @@ msgstr "Fontes importadas"
 #~ msgid "Imported Fonts"
 #~ msgstr "Fontes Importadas"
 
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:186
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:187
 msgid "Importing"
 msgstr "Importando"
 
@@ -15263,7 +15277,7 @@ msgstr "Importando"
 msgid "Importing files..."
 msgstr "Importando arquivos..."
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:157
+#: src/components/contacts/csv-import/ColumnsStep.tsx:163
 msgid "Imports into"
 msgstr "Importada em"
 
@@ -15639,7 +15653,7 @@ msgstr "Formato JSON inválido"
 msgid "Invalid JSON format. Please check your syntax."
 msgstr "Formato JSON inválido. Por favor, verifique sua sintaxe."
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:306
+#: src/components/contacts/ContactUpsertDrawer.tsx:310
 msgid "Invalid JSON in field {field}"
 msgstr "JSON inválido no campo {field}"
 
@@ -15920,11 +15934,11 @@ msgstr "Parou no endereço {savedAt} de {savedTotal}, mas o arquivo agora tem ou
 msgid "It stopped at address {savedAt} of {savedTotal}. Resuming keeps the results of that run."
 msgstr "Parou no endereço {savedAt} de {savedTotal}. Ao retomar, os resultados dessa execução são mantidos."
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:289
+#: src/components/contacts/csv-import/ColumnsStep.tsx:297
 msgid "It stopped at row {row} of {total}, but the file now has a different number of rows: start over to import it."
 msgstr "Parou na linha {row} de {total}, mas o arquivo agora tem outro número de linhas: recomece para importá-lo."
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:290
+#: src/components/contacts/csv-import/ColumnsStep.tsx:298
 msgid "It stopped at row {row} of {total}. Resuming keeps the column mapping and lists of that run."
 msgstr "Parou na linha {row} de {total}. Ao retomar, o mapeamento de colunas e as listas dessa execução são mantidos."
 
@@ -15974,8 +15988,8 @@ msgid "Its subscriptions are deleted with it; the contacts stay in the workspace
 msgstr "Suas inscrições são excluídas junto com ela; os contatos permanecem no workspace."
 
 #: src/components/contacts/contactColumns.ts:70
-#: src/components/contacts/ContactsTable.tsx:347
-#: src/components/contacts/csv-import/contactFields.ts:37
+#: src/components/contacts/ContactsTable.tsx:349
+#: src/components/contacts/csv-import/contactFields.ts:38
 #: src/components/contacts/sheet/contactFieldLabels.ts:33
 #: src/components/segment/segmentLabels.ts:30
 msgid "Job Title"
@@ -16011,7 +16025,7 @@ msgid "Joined with the invitation <0>{target}</0>"
 msgstr "Entrou com o convite <0>{target}</0>"
 
 #: src/components/broadcasts/detail/BroadcastRecipients.tsx:356
-#: src/components/contacts/sheet/ContactMessagesTab.tsx:277
+#: src/components/contacts/sheet/ContactMessagesTab.tsx:286
 #: src/components/logs/MessagesTab.tsx:687
 msgid "Journey"
 msgstr "Percurso"
@@ -16069,7 +16083,7 @@ msgstr "Manter por"
 msgid "Keep going"
 msgstr "Continuar"
 
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:164
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:165
 msgid "Keep importing"
 msgstr "Continuar importando"
 
@@ -16131,7 +16145,7 @@ msgstr "Chave copiada"
 #~ msgstr "Chave criada para {createdDomain}. Publique o registro DNS dela para começar a assinar."
 
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:253
-#: src/mobile/contacts/MobileContactSheet.tsx:122
+#: src/mobile/contacts/MobileContactSheet.tsx:130
 #: src/mobile/pages/MobileWebAnalyticsPage.tsx:159
 #: src/mobile/transactional/MobileTransactionalDetail.tsx:128
 msgid "Key figures"
@@ -16215,11 +16229,11 @@ msgstr "URL de destino"
 #: src/components/blog_editor/toolbars/components/CodeBlockToolbar.tsx:221
 #: src/components/contacts/contactColumns.ts:67
 #: src/components/contacts/contactFilterFields.ts:28
-#: src/components/contacts/ContactsTable.tsx:330
-#: src/components/contacts/csv-import/contactFields.ts:32
+#: src/components/contacts/ContactsTable.tsx:332
+#: src/components/contacts/csv-import/contactFields.ts:33
 #: src/components/contacts/ExportContactsModal.tsx:84
 #: src/components/contacts/sheet/contactFieldLabels.ts:35
-#: src/components/logs/MessageDetail.tsx:694
+#: src/components/logs/MessageDetail.tsx:696
 #: src/components/segment/segmentLabels.ts:24
 #: src/components/templates/SendTemplateModal.tsx:404
 #: src/components/templates/TemplatePreviewDrawer.tsx:499
@@ -16336,8 +16350,8 @@ msgstr "Última hora"
 #: src/components/automations/config/TriggerConfigForm.tsx:98
 #: src/components/contacts/contactColumns.ts:63
 #: src/components/contacts/contactFilterFields.ts:25
-#: src/components/contacts/ContactsTable.tsx:326
-#: src/components/contacts/csv-import/contactFields.ts:28
+#: src/components/contacts/ContactsTable.tsx:328
+#: src/components/contacts/csv-import/contactFields.ts:29
 #: src/components/contacts/ExportContactsModal.tsx:72
 #: src/components/contacts/sheet/contactFieldLabels.ts:25
 #: src/components/segment/segmentLabels.ts:20
@@ -16801,7 +16815,7 @@ msgstr "Bloco de template Liquid"
 #: src/components/contacts/sheet/describeActivity.tsx:163
 #: src/components/file_manager/FileExplorer.tsx:732
 #: src/components/file_manager/FileExplorer.tsx:733
-#: src/components/logs/MessageDetail.tsx:701
+#: src/components/logs/MessageDetail.tsx:703
 #: src/components/logs/MessagesTab.tsx:292
 #: src/components/logs/MessagesTab.tsx:475
 #: src/components/messages/MessageHistoryTable.tsx:158
@@ -16831,15 +16845,15 @@ msgstr "Lista {listName}, descadastrados incluídos"
 msgid "List at least one domain to enable web analytics"
 msgstr "Liste ao menos um domínio para ativar o web analytics"
 
-#: src/services/api/permissions.ts:750
+#: src/services/api/permissions.ts:754
 msgid "List automations with their complete node graphs"
 msgstr "Listar automações com seus grafos de nós completos"
 
-#: src/services/api/permissions.ts:499
+#: src/services/api/permissions.ts:503
 msgid "List blog categories"
 msgstr "Listar categorias do blog"
 
-#: src/services/api/permissions.ts:507
+#: src/services/api/permissions.ts:511
 msgid "List blog posts, including unpublished drafts"
 msgstr "Listar posts do blog, incluindo rascunhos não publicados"
 
@@ -16847,7 +16861,7 @@ msgstr "Listar posts do blog, incluindo rascunhos não publicados"
 msgid "List Bounced"
 msgstr "Lista: retornado"
 
-#: src/services/api/permissions.ts:603
+#: src/services/api/permissions.ts:607
 msgid "List broadcasts with their audience and schedule"
 msgstr "Listar broadcasts com seu público e agendamento"
 
@@ -16871,15 +16885,15 @@ msgstr "Lista criada"
 #~ msgid "List created successfully"
 #~ msgstr "Lista criada com sucesso"
 
-#: src/services/api/permissions.ts:199
+#: src/services/api/permissions.ts:203
 msgid "List custom events recorded against contacts"
 msgstr "Listar eventos personalizados registrados em contatos"
 
-#: src/services/api/permissions.ts:345
+#: src/services/api/permissions.ts:349
 msgid "List every list and its settings, including double opt-in and template configuration"
 msgstr "Listar todas as listas e suas configurações, incluindo double opt-in e configuração de template"
 
-#: src/services/api/permissions.ts:365
+#: src/services/api/permissions.ts:369
 msgid "List everything one contact is subscribed to (also needs Contacts read)"
 msgstr "Listar tudo a que um contato está inscrito (também requer leitura de Contatos)"
 
@@ -16908,11 +16922,11 @@ msgstr "Lista: removido"
 msgid "List Resubscribed"
 msgstr "Lista: reinscrito"
 
-#: src/services/api/permissions.ts:280
+#: src/services/api/permissions.ts:284
 msgid "List segments with their full definition trees"
 msgstr "Listar segmentos com suas árvores de definição completas"
 
-#: src/services/api/permissions.ts:807
+#: src/services/api/permissions.ts:811
 msgid "List sent messages with their recipient address, delivery and engagement timestamps, and the data each was rendered with"
 msgstr "Listar mensagens enviadas com o endereço do destinatário, os carimbos de data/hora de entrega e engajamento, e os dados com que cada uma foi renderizada"
 
@@ -16942,44 +16956,44 @@ msgstr "Inscrição na lista"
 #~ msgid "List Subscriptions"
 #~ msgstr "Inscrições nas Listas"
 
-#: src/services/api/permissions.ts:925
+#: src/services/api/permissions.ts:929
 msgid "List subscriptions with their target URL, event types and filters"
 msgstr "Listar assinaturas com sua URL de destino, tipos de evento e filtros"
 
-#: src/services/api/permissions.ts:408
+#: src/services/api/permissions.ts:412
 msgid "List templates with their full MJML bodies"
 msgstr "Listar templates com seus corpos MJML completos"
 
-#: src/services/api/permissions.ts:856
+#: src/services/api/permissions.ts:860
 msgid "List the annotations drawn on the analytics timeline"
 msgstr "Listar as anotações desenhadas na linha do tempo do analytics"
 
-#: src/services/api/permissions.ts:292
+#: src/services/api/permissions.ts:296
 msgid "List the email addresses currently in a segment (also needs Contacts read)"
 msgstr "Listar os endereços de email atualmente em um segmento (também requer leitura de Contatos)"
 
-#: src/services/api/permissions.ts:207
+#: src/services/api/permissions.ts:211
 msgid "List the email addresses inside a segment (also needs Segments read)"
 msgstr "Listar os endereços de email dentro de um segmento (também requer leitura de Segmentos)"
 
-#: src/services/api/permissions.ts:1003
+#: src/services/api/permissions.ts:1007
 msgid "List the raw provider callbacks, including recipient addresses and provider diagnostics"
 msgstr "Listar os callbacks brutos do provedor, incluindo endereços de destinatários e diagnósticos do provedor"
 
-#: src/services/api/permissions.ts:1041
+#: src/services/api/permissions.ts:1045
 msgid "List the whole team — members, owners, API keys and pending invitations; without it the answer is degraded to your own row rather than refused"
 msgstr "Listar toda a equipe — membros, proprietários, chaves de API e convites pendentes; sem isso, a resposta é reduzida à sua própria linha em vez de ser recusada"
 
-#: src/services/api/permissions.ts:432
-#: src/services/api/permissions.ts:531
+#: src/services/api/permissions.ts:436
+#: src/services/api/permissions.ts:535
 msgid "List the workspace's files (any Templates or Blog access allows it)"
 msgstr "Listar os arquivos do workspace (qualquer acesso a Templates ou Blog permite)"
 
-#: src/services/api/permissions.ts:424
+#: src/services/api/permissions.ts:428
 msgid "List the workspace's reusable template blocks"
 msgstr "Listar os blocos de template reutilizáveis do workspace"
 
-#: src/services/api/permissions.ts:519
+#: src/services/api/permissions.ts:523
 msgid "List theme versions"
 msgstr "Listar versões de tema"
 
@@ -16987,7 +17001,7 @@ msgstr "Listar versões de tema"
 msgid "List to Check"
 msgstr "Lista a Verificar"
 
-#: src/services/api/permissions.ts:705
+#: src/services/api/permissions.ts:709
 msgid "List transactional notification definitions"
 msgstr "Listar definições de notificações transacionais"
 
@@ -17016,13 +17030,13 @@ msgstr "Lista atualizada"
 
 #: src/components/contacts/contactColumns.ts:60
 #: src/components/contacts/ContactsRail.tsx:75
-#: src/components/contacts/ContactsTable.tsx:235
-#: src/components/contacts/csv-import/ColumnsStep.tsx:221
+#: src/components/contacts/ContactsTable.tsx:237
+#: src/components/contacts/csv-import/ColumnsStep.tsx:227
 #: src/components/contacts/sheet/ContactListsCard.tsx:168
 #: src/components/logs/labels.ts:17
 #: src/components/settings/permissionLabels.ts:8
 #: src/components/templates/DeleteTemplateModal.tsx:44
-#: src/mobile/contacts/MobileContactSheet.tsx:180
+#: src/mobile/contacts/MobileContactSheet.tsx:188
 #: src/services/api/errors.ts:100
 msgid "Lists"
 msgstr "Listas"
@@ -17035,7 +17049,7 @@ msgstr "Listas e segmentos"
 #~ msgid "Lists refreshed"
 #~ msgstr "Listas atualizadas"
 
-#: src/services/api/permissions.ts:399
+#: src/services/api/permissions.ts:403
 msgid "Lists write also grants contact writing. Subscribing an address through `/api/lists.subscribe` creates or overwrites that contact's whole record, with every field the request carries and without needing Contacts write — so anyone holding only Lists write can still rewrite contact data. It can also subscribe someone to a list that is not public. Read is not confined to list settings either: through /api/contactLists.* it lists the addresses of a list's members, which is why those two endpoints additionally require Contacts read."
 msgstr "A escrita de Listas também concede escrita de contatos. Inscrever um endereço através de `/api/lists.subscribe` cria ou sobrescreve o registro inteiro daquele contato, com todos os campos que a requisição carregar e sem exigir escrita de Contatos — então qualquer pessoa que tenha apenas escrita de Listas ainda consegue reescrever dados de contato. Ela também pode inscrever alguém em uma lista que não é pública. A leitura também não se limita às configurações da lista: através de /api/contactLists.* ela lista os endereços dos membros de uma lista, e é por isso que esses dois endpoints exigem adicionalmente leitura de Contatos."
 
@@ -17064,7 +17078,7 @@ msgstr "LLM"
 msgid "LLM integration saved successfully"
 msgstr "Integração LLM salva com sucesso"
 
-#: src/pages/ContactsPage.tsx:751
+#: src/pages/ContactsPage.tsx:765
 msgid "Load {CONTACTS_PAGE_SIZE} more"
 msgstr "Carregar mais {CONTACTS_PAGE_SIZE}"
 
@@ -17074,13 +17088,13 @@ msgid "Load {PAGE_SIZE} more"
 msgstr "Carregar mais {PAGE_SIZE}"
 
 #: src/components/blog/PostsTable.tsx:497
-#: src/components/contacts/sheet/ContactMessagesTab.tsx:370
+#: src/components/contacts/sheet/ContactMessagesTab.tsx:379
 #: src/components/contacts/visits/ContactWebVisits.tsx:371
 #: src/components/logs/AuditLogTab.tsx:640
 #: src/components/logs/InboundWebhooksTab.tsx:348
 #: src/components/logs/MessagesTab.tsx:864
 #: src/components/logs/OutgoingWebhooksTab.tsx:294
-#: src/mobile/contacts/MobileContactSheet.tsx:254
+#: src/mobile/contacts/MobileContactSheet.tsx:262
 #: src/mobile/pages/MobileContactsPage.tsx:216
 #: src/mobile/pages/MobileLogsPage.tsx:232
 msgid "Load more"
@@ -17102,7 +17116,7 @@ msgstr "Carregar mais atividade"
 msgid "Load saved template"
 msgstr "Carregar template salvo"
 
-#: src/services/api/permissions.ts:1061
+#: src/services/api/permissions.ts:1065
 msgid "Load the workspace record, which read or write both admit"
 msgstr "Carregar o registro do workspace, o que tanto a leitura quanto a escrita permitem"
 
@@ -17155,11 +17169,11 @@ msgstr "Carregando template..."
 #: src/components/templates/CreateTemplateDrawer.tsx:1013
 #: src/components/templates/TemplateSelectorInput.tsx:162
 #: src/layouts/RootLayout.tsx:128
-#: src/pages/ContactsPage.tsx:462
+#: src/pages/ContactsPage.tsx:476
 msgid "Loading..."
 msgstr "Carregando..."
 
-#: src/components/contacts/ContactDetailsDrawer.tsx:113
+#: src/components/contacts/ContactDetailsDrawer.tsx:150
 msgid "Loading…"
 msgstr "Carregando…"
 
@@ -17218,6 +17232,10 @@ msgstr "Logs"
 #: src/services/api/permissions.ts:183
 msgid "Look up a contact's complete record by email address"
 msgstr "Buscar o registro completo de um contato pelo endereço de email"
+
+#: src/services/api/permissions.ts:191
+msgid "Look up a contact's complete record by its ID"
+msgstr "Buscar o registro completo de um contato pelo seu ID"
 
 #: src/services/api/permissions.ts:187
 msgid "Look up a contact's complete record by your own external ID"
@@ -17288,7 +17306,7 @@ msgstr "Mailgun (mxa.mailgun.org / mxb.mailgun.org)"
 msgid "Mailing list"
 msgstr "Lista de emails"
 
-#: src/services/api/permissions.ts:340
+#: src/services/api/permissions.ts:344
 msgid "Mailing lists, their settings and statistics, and contact-to-list membership rows."
 msgstr "Listas de emails, suas configurações e estatísticas, e as linhas de associação entre contatos e listas."
 
@@ -17317,11 +17335,11 @@ msgstr "URL do logo principal"
 msgid "Main navigation"
 msgstr "Navegação principal"
 
-#: src/services/api/permissions.ts:570
+#: src/services/api/permissions.ts:574
 msgid "Make a theme version live on the blog's public domain, replacing the current one"
 msgstr "Tornar uma versão de tema ativa no domínio público do blog, substituindo a atual"
 
-#: src/services/api/permissions.ts:790
+#: src/services/api/permissions.ts:794
 msgid "Make an automation live and install its database trigger, so contacts begin flowing through it"
 msgstr "Colocar uma automação no ar e instalar o seu gatilho de banco de dados, para que os contatos comecem a fluir por ela"
 
@@ -17407,8 +17425,12 @@ msgid "Map"
 msgstr "Mapa"
 
 #: src/components/contacts/csv-import/ColumnsStep.tsx:239
-msgid "Map a column to Email to import"
-msgstr "Mapeie uma coluna para E-mail para importar"
+#~ msgid "Map a column to Email to import"
+#~ msgstr "Mapeie uma coluna para E-mail para importar"
+
+#: src/components/contacts/csv-import/ColumnsStep.tsx:247
+msgid "Map a column to Email, Contact ID or External ID to import"
+msgstr "Mapeie uma coluna para E-mail, ID do contato ou ID externo para importar"
 
 #: src/components/web_analytics/tabs/FiltersTab.tsx:150
 msgid "Map traffic to channels, fill custom dimensions and rewrite traffic source fields as sessions come in."
@@ -17418,7 +17440,7 @@ msgstr "Mapeie o tráfego para canais, preencha dimensões personalizadas e rees
 #~ msgid "Map your CSV columns to contact fields. The"
 #~ msgstr "Mapeie suas colunas CSV para campos de contato. O"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:178
+#: src/components/contacts/csv-import/ColumnsStep.tsx:184
 msgid "Mapped"
 msgstr "Mapeada"
 
@@ -17434,7 +17456,7 @@ msgstr "Marcou um e-mail como spam"
 #: src/components/broadcasts/detail/BroadcastRecipients.tsx:176
 #: src/components/contacts/sheet/describeActivity.tsx:323
 #: src/components/contacts/sheet/MessageJourneySteps.tsx:46
-#: src/components/logs/MessageDetail.tsx:440
+#: src/components/logs/MessageDetail.tsx:442
 #: src/components/logs/MessagesTab.tsx:705
 #: src/components/logs/MessagesTab.tsx:941
 #: src/mobile/logs/MobileMessageDetail.tsx:116
@@ -17451,7 +17473,7 @@ msgstr "Marcado como spam: {name}"
 msgid "Marketing"
 msgstr "Marketing"
 
-#: src/services/api/permissions.ts:598
+#: src/services/api/permissions.ts:602
 msgid "Marketing campaigns: their drafts, A/B variations, data feeds, schedules and send lifecycle."
 msgstr "Campanhas de marketing: seus rascunhos, variações A/B, feeds de dados, agendamentos e ciclo de vida de envio."
 
@@ -17495,7 +17517,7 @@ msgstr "Aceitar qualquer template"
 msgid "Matched"
 msgstr "Correspondente"
 
-#: src/components/contacts/ContactsTable.tsx:297
+#: src/components/contacts/ContactsTable.tsx:299
 msgid "Matched on:"
 msgstr "Correspondeu em:"
 
@@ -17684,9 +17706,9 @@ msgid "Membership may be incomplete: recompute the segment."
 msgstr "Os membros podem estar incompletos: recalcule o segmento."
 
 #: src/components/broadcasts/detail/BroadcastAside.tsx:255
-#: src/components/contacts/sheet/ContactMessagesTab.tsx:254
+#: src/components/contacts/sheet/ContactMessagesTab.tsx:263
 #: src/components/logs/MessageDetail.tsx:87
-#: src/components/logs/MessageDetail.tsx:680
+#: src/components/logs/MessageDetail.tsx:682
 #: src/components/logs/MessagesTab.tsx:664
 msgid "Message"
 msgstr "Mensagem"
@@ -17706,7 +17728,7 @@ msgstr "Histórico de Mensagens"
 
 #: src/components/logs/InboundWebhooksTab.tsx:168
 #: src/components/logs/InboundWebhooksTab.tsx:388
-#: src/components/logs/MessageDetail.tsx:684
+#: src/components/logs/MessageDetail.tsx:686
 #: src/components/logs/MessagesTab.tsx:471
 #: src/components/logs/MessagesTab.tsx:486
 #: src/components/messages/MessageHistoryTable.tsx:152
@@ -17728,7 +17750,7 @@ msgstr "Fluxo de mensagens"
 #~ msgid "Message Stream"
 #~ msgstr "Message Stream"
 
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:326
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:339
 #: src/mobile/logs/MobileMessageDetail.tsx:35
 #: src/pages/LogsPage.tsx:91
 msgid "Messages"
@@ -17754,12 +17776,12 @@ msgid "Meta Title"
 msgstr "Meta Título"
 
 #: src/components/logs/AuditEntryDetail.tsx:230
-#: src/components/logs/MessageDetail.tsx:868
+#: src/components/logs/MessageDetail.tsx:870
 msgid "metadata"
 msgstr "metadados"
 
 #: src/components/logs/AuditEntryDetail.tsx:229
-#: src/components/logs/MessageDetail.tsx:866
+#: src/components/logs/MessageDetail.tsx:868
 #: src/components/logs/MessagesTab.tsx:473
 #: src/components/messages/MessageHistoryTable.tsx:154
 #: src/components/messages/MessageHistoryTable.tsx:198
@@ -17829,7 +17851,7 @@ msgid "Missing workspace ID or template data."
 msgstr "ID do workspace ou dados do template ausentes."
 
 #: src/components/email_builder/panels/Preview.tsx:382
-#: src/components/logs/MessageDetail.tsx:834
+#: src/components/logs/MessageDetail.tsx:836
 #: src/components/templates/ImportExportButton.tsx:222
 #: src/components/templates/ImportExportButton.tsx:251
 msgid "MJML"
@@ -17888,7 +17910,7 @@ msgstr "Erro de Importação MJML"
 msgid "MJML Import Validation Failed"
 msgstr "Falha na Validação de Importação MJML"
 
-#: src/components/logs/MessageDetail.tsx:817
+#: src/components/logs/MessageDetail.tsx:819
 #: src/components/templates/TemplatePreviewDrawer.tsx:222
 msgid "MJML Source"
 msgstr "Código MJML"
@@ -18008,7 +18030,7 @@ msgstr "Mais"
 #: src/components/broadcasts/detail/AbTestPanel.tsx:300
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:318
 #: src/components/contacts/ContactsViewHeader.tsx:134
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:260
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:273
 #: src/components/file_manager/FileExplorer.tsx:1129
 #: src/components/settings/AppsSettings.tsx:83
 #: src/components/settings/integrations/EmailProviderCard.tsx:357
@@ -18274,7 +18296,7 @@ msgstr "Nova categoria"
 #~ msgstr "Nova Categoria"
 
 #: src/components/contacts/ContactsViewHeader.tsx:277
-#: src/pages/ContactsPage.tsx:556
+#: src/pages/ContactsPage.tsx:570
 msgid "New contact"
 msgstr "Novo contato"
 
@@ -18460,7 +18482,7 @@ msgstr "Próxima etapa"
 #: src/components/broadcasts/useBroadcastActions.tsx:184
 #: src/components/broadcasts/useBroadcastActions.tsx:190
 #: src/components/broadcasts/useBroadcastActions.tsx:210
-#: src/components/contacts/ContactUpsertDrawer.tsx:561
+#: src/components/contacts/ContactUpsertDrawer.tsx:566
 #: src/components/contacts/SegmentDefinedBy.tsx:57
 #: src/components/logs/MessagesTab.tsx:370
 #: src/components/logs/MessagesTab.tsx:374
@@ -18500,7 +18522,7 @@ msgid "No activity of this kind"
 msgstr "Nenhuma atividade deste tipo"
 
 #: src/components/contacts/sheet/ContactActivityFeed.tsx:94
-#: src/mobile/contacts/MobileContactSheet.tsx:234
+#: src/mobile/contacts/MobileContactSheet.tsx:242
 msgid "No activity yet"
 msgstr "Nenhuma atividade ainda"
 
@@ -18634,7 +18656,7 @@ msgstr "Nenhum contato ainda"
 #~ msgid "No contacts found. Add some contacts to get started."
 #~ msgstr "Nenhum contato encontrado. Adicione alguns contatos para começar."
 
-#: src/pages/ContactsPage.tsx:532
+#: src/pages/ContactsPage.tsx:546
 msgid "No contacts in this list yet"
 msgstr "Ainda não há contatos nesta lista"
 
@@ -18650,16 +18672,16 @@ msgstr "Nenhum contato corresponde"
 msgid "No contacts match the current filters"
 msgstr "Nenhum contato corresponde aos filtros atuais"
 
-#: src/pages/ContactsPage.tsx:544
+#: src/pages/ContactsPage.tsx:558
 msgid "No contacts match this segment"
 msgstr "Nenhum contato corresponde a este segmento"
 
-#: src/pages/ContactsPage.tsx:525
+#: src/pages/ContactsPage.tsx:539
 msgid "No contacts match your filters"
 msgstr "Nenhum contato corresponde aos seus filtros"
 
 #: src/mobile/pages/MobileContactsPage.tsx:188
-#: src/pages/ContactsPage.tsx:549
+#: src/pages/ContactsPage.tsx:563
 msgid "No contacts yet"
 msgstr "Ainda não há contatos"
 
@@ -18683,7 +18705,7 @@ msgstr "Nenhum dado de país"
 msgid "No custom field is named yet"
 msgstr "Nenhum campo personalizado foi nomeado ainda"
 
-#: src/components/logs/MessageDetail.tsx:849
+#: src/components/logs/MessageDetail.tsx:851
 #: src/components/web_analytics/goals/GoalDashboardDrawer.tsx:330
 msgid "No data"
 msgstr "Sem dados"
@@ -18747,12 +18769,16 @@ msgid "no email"
 msgstr "sem email"
 
 #: src/components/contacts/csv-import/useCsvImportRun.ts:134
-msgid "no email address"
-msgstr "sem endereço de e-mail"
+#~ msgid "no email address"
+#~ msgstr "sem endereço de e-mail"
 
 #: src/components/contacts/BulkUpdateDrawer.tsx:165
 #~ msgid "No email column found. Please ensure your CSV has a column with \"email\" in the name"
 #~ msgstr "Coluna de email não encontrada. Certifique-se de que seu CSV tem uma coluna com \"email\" no nome"
+
+#: src/components/contacts/csv-import/ColumnsStep.tsx:244
+msgid "No Email column: rows only update the contacts their ID or external ID designates"
+msgstr "Sem coluna de e-mail: as linhas apenas atualizam os contatos que seu ID ou ID externo designa"
 
 #: src/components/templates/SendTemplateModal.tsx:349
 msgid "No email integrations available. Please configure one in Settings."
@@ -18770,6 +18796,10 @@ msgstr "Nenhum email enviado neste período"
 #: src/components/transactional/NotificationChecks.tsx:124
 msgid "No email template"
 msgstr "Sem template de email"
+
+#: src/components/contacts/csv-import/useCsvImportRun.ts:135
+msgid "no email, contact ID or external ID"
+msgstr "sem e-mail, ID do contato ou ID externo"
 
 #: src/components/setup/setupHooks.ts:71
 msgid "No encryption"
@@ -18877,7 +18907,7 @@ msgstr "Nenhum clique em link registrado para esta variação ainda"
 #~ msgstr ""
 
 #: src/components/automations/list/AutomationsTable.tsx:193
-#: src/components/contacts/csv-import/ColumnsStep.tsx:222
+#: src/components/contacts/csv-import/ColumnsStep.tsx:228
 #: src/components/settings/data_retention/DataRetentionSettings.tsx:386
 msgid "No list"
 msgstr "Sem lista"
@@ -18922,7 +18952,7 @@ msgstr "Sem correspondência"
 msgid "No members found"
 msgstr "Nenhum membro encontrado"
 
-#: src/components/contacts/sheet/ContactMessagesTab.tsx:341
+#: src/components/contacts/sheet/ContactMessagesTab.tsx:350
 msgid "No message sent to this contact yet"
 msgstr "Nenhuma mensagem enviada para este contato ainda"
 
@@ -19301,7 +19331,7 @@ msgstr "Sem UTM"
 msgid "No valid address in this column."
 msgstr "Nenhum endereço válido nesta coluna."
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:153
+#: src/components/contacts/csv-import/ColumnsStep.tsx:159
 msgid "No values in the first rows"
 msgstr "Sem valores nas primeiras linhas"
 
@@ -19504,7 +19534,7 @@ msgstr "é diferente de"
 msgid "not in"
 msgstr "não está em"
 
-#: src/mobile/contacts/MobileContactSheet.tsx:183
+#: src/mobile/contacts/MobileContactSheet.tsx:191
 msgid "Not in any list"
 msgstr "Não está em nenhuma lista"
 
@@ -19811,13 +19841,13 @@ msgctxt "send"
 msgid "Now"
 msgstr "Agora"
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:400
-#: src/components/contacts/ContactUpsertDrawer.tsx:416
-#: src/components/contacts/ContactUpsertDrawer.tsx:427
-#: src/components/contacts/ContactUpsertDrawer.tsx:445
-#: src/components/contacts/ContactUpsertDrawer.tsx:462
-#: src/components/contacts/ContactUpsertDrawer.tsx:479
-#: src/components/contacts/ContactUpsertDrawer.tsx:492
+#: src/components/contacts/ContactUpsertDrawer.tsx:405
+#: src/components/contacts/ContactUpsertDrawer.tsx:421
+#: src/components/contacts/ContactUpsertDrawer.tsx:432
+#: src/components/contacts/ContactUpsertDrawer.tsx:450
+#: src/components/contacts/ContactUpsertDrawer.tsx:467
+#: src/components/contacts/ContactUpsertDrawer.tsx:484
+#: src/components/contacts/ContactUpsertDrawer.tsx:497
 msgid "Null"
 msgstr "Nulo"
 
@@ -19945,7 +19975,7 @@ msgstr "condições a seguir"
 msgid "of the following conditions match:"
 msgstr "das seguintes condições correspondem:"
 
-#: src/components/logs/MessageDetail.tsx:618
+#: src/components/logs/MessageDetail.tsx:620
 msgid "off"
 msgstr "desativados"
 
@@ -19984,7 +20014,7 @@ msgstr "Desativado por padrão"
 #~ msgid "OK"
 #~ msgstr "OK"
 
-#: src/components/logs/MessageDetail.tsx:618
+#: src/components/logs/MessageDetail.tsx:620
 msgid "on"
 msgstr "ativados"
 
@@ -19998,7 +20028,7 @@ msgstr "ativados"
 msgid "On"
 msgstr "Ativado"
 
-#: src/components/logs/MessageDetail.tsx:621
+#: src/components/logs/MessageDetail.tsx:623
 msgid "On (default)"
 msgstr "Ativado (padrão)"
 
@@ -20049,7 +20079,7 @@ msgstr "Quando seu site for rastreado"
 msgid "One column holds the email addresses"
 msgstr "Uma coluna contém os endereços de e-mail"
 
-#: src/services/api/permissions.ts:1028
+#: src/services/api/permissions.ts:1032
 msgid "One endpoint, but it is the whole assistant: /api/llm.chat streams through the workspace's own provider integration, on the workspace's own billing. When a Firecrawl integration is configured it also lets the assistant run the scrape and search tools from the server, so this grant reaches the open web through your credentials."
 msgstr "Um único endpoint, mas ele é o assistente inteiro: /api/llm.chat transmite através da própria integração de provedor do workspace, na própria cobrança do workspace. Quando uma integração Firecrawl está configurada, ele também permite que o assistente execute as ferramentas de scraping e de busca a partir do servidor, então esta concessão alcança a web aberta usando as suas credenciais."
 
@@ -20183,7 +20213,7 @@ msgstr "Abra Segurança da conta pelo menu da sua conta."
 #~ msgid "Open and click tracking"
 #~ msgstr "Rastreamento de aberturas e cliques"
 
-#: src/components/logs/MessageDetail.tsx:346
+#: src/components/logs/MessageDetail.tsx:348
 msgid "Open contact"
 msgstr "Abrir contato"
 
@@ -20262,7 +20292,7 @@ msgstr "Menu aberto"
 msgid "Open on web"
 msgstr "Abrir na web"
 
-#: src/services/api/permissions.ts:982
+#: src/services/api/permissions.ts:986
 msgid "Open one audit entry with its before/after changes"
 msgstr "Abrir uma entrada de auditoria com suas alterações antes/depois"
 
@@ -20350,14 +20380,14 @@ msgstr "Abrir configurações de webhooks"
 #: src/components/contacts/sheet/MessageJourneySteps.tsx:98
 #: src/components/contacts/sheet/MessageJourneySteps.tsx:104
 #: src/components/logs/labels.ts:110
-#: src/components/logs/MessageDetail.tsx:447
+#: src/components/logs/MessageDetail.tsx:449
 #: src/components/logs/MessagesTab.tsx:275
 #: src/components/logs/MessagesTab.tsx:284
 #: src/components/logs/MessagesTab.tsx:941
 #: src/components/messages/MessageHistoryTable.tsx:352
 #: src/components/transactional/RecentSends.tsx:43
 #: src/components/transactional/TransactionalDetail.tsx:217
-#: src/mobile/contacts/MobileContactSheet.tsx:124
+#: src/mobile/contacts/MobileContactSheet.tsx:132
 #: src/mobile/logs/MobileMessageDetail.tsx:117
 #: src/mobile/pages/MobileLogsPage.tsx:170
 msgid "Opened"
@@ -20396,7 +20426,7 @@ msgstr "Aberturas"
 
 #. placeholder {0}: tracked(message.opens_tracked)
 #. placeholder {1}: tracked(message.clicks_tracked)
-#: src/components/logs/MessageDetail.tsx:622
+#: src/components/logs/MessageDetail.tsx:624
 msgid "Opens {0} · clicks {1}"
 msgstr "Aberturas {0} · cliques {1}"
 
@@ -20467,7 +20497,7 @@ msgstr "Consentimento ao rastreamento de aberturas"
 msgid "Opens Tracking Consent"
 msgstr "Consentimento ao rastreamento de aberturas"
 
-#: src/components/contacts/csv-import/contactFields.ts:38
+#: src/components/contacts/csv-import/contactFields.ts:39
 msgid "Opens tracking consent (granted or denied)"
 msgstr "Consentimento ao rastreamento de aberturas (granted ou denied)"
 
@@ -20535,7 +20565,7 @@ msgstr "opcional"
 
 #: src/components/analytics/GetStartedChecklist.tsx:367
 #: src/components/analytics/GetStartedChecklist.tsx:387
-#: src/components/contacts/csv-import/ColumnsStep.tsx:215
+#: src/components/contacts/csv-import/ColumnsStep.tsx:221
 #: src/components/settings/SystemSettingsDrawer.tsx:453
 #: src/components/settings/SystemSettingsDrawer.tsx:466
 #: src/components/settings/SystemSettingsDrawer.tsx:521
@@ -20663,7 +20693,7 @@ msgstr "Outra meta"
 #~ msgid "Other integrations"
 #~ msgstr "Outras integrações"
 
-#: src/services/api/permissions.ts:920
+#: src/services/api/permissions.ts:924
 msgid "Outbound webhook subscriptions — where the workspace POSTs its own events — and their delivery log."
 msgstr "Assinaturas de webhook de saída — para onde o workspace publica seus próprios eventos — e seu log de entregas."
 
@@ -20958,15 +20988,15 @@ msgstr "Acesso estilo caminho"
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:268
 #: src/components/contacts/BulkActionProgressModal.tsx:50
 #: src/components/contacts/BulkUpdateDrawer.tsx:215
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:221
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:222
 msgid "Pause"
 msgstr "Pausar"
 
-#: src/services/api/permissions.ts:651
+#: src/services/api/permissions.ts:655
 msgid "Pause a broadcast mid-send"
 msgstr "Pausar um broadcast durante o envio"
 
-#: src/services/api/permissions.ts:794
+#: src/services/api/permissions.ts:798
 msgid "Pause a live automation"
 msgstr "Pausar uma automação ativa"
 
@@ -21002,7 +21032,7 @@ msgstr "Pause a automação primeiro"
 #: src/components/broadcasts/detail/BroadcastAside.tsx:278
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:171
 #: src/components/contacts/BulkUpdateDrawer.tsx:184
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:187
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:188
 #: src/components/templates/templateUsage.ts:86
 #: src/mobile/automations/automationSteps.ts:23
 #: src/mobile/pages/MobileAutomationsPage.tsx:181
@@ -21145,7 +21175,7 @@ msgstr "Período — {detail}"
 msgid "Periods"
 msgstr "Períodos"
 
-#: src/services/api/permissions.ts:247
+#: src/services/api/permissions.ts:251
 msgid "Permanently delete any contact"
 msgstr "Excluir permanentemente qualquer contato"
 
@@ -21170,8 +21200,8 @@ msgstr "Permissões atualizadas com sucesso"
 #: src/components/automations/config/TriggerConfigForm.tsx:99
 #: src/components/contacts/contactColumns.ts:65
 #: src/components/contacts/contactFilterFields.ts:27
-#: src/components/contacts/ContactsTable.tsx:328
-#: src/components/contacts/csv-import/contactFields.ts:29
+#: src/components/contacts/ContactsTable.tsx:330
+#: src/components/contacts/csv-import/contactFields.ts:30
 #: src/components/contacts/ExportContactsModal.tsx:78
 #: src/components/contacts/sheet/contactFieldLabels.ts:27
 #: src/components/email_builder/ui/tiptap/components/TiptapToolbar.tsx:339
@@ -21259,7 +21289,7 @@ msgstr "Escolha as dimensões para detalhar esta linha: cada uma ganha sua próp
 msgid "Pick the suggestion, or type any Gemini model ID"
 msgstr "Escolha a sugestão ou digite qualquer ID de modelo do Gemini"
 
-#: src/services/api/permissions.ts:675
+#: src/services/api/permissions.ts:679
 msgid "Pick the winning A/B variation and send it to the remaining audience"
 msgstr "Escolher a variação A/B vencedora e enviá-la ao público restante"
 
@@ -21408,7 +21438,7 @@ msgstr "Por favor, insira uma URL"
 msgid "Please enter a valid 6-digit code!"
 msgstr "Por favor, insira um código válido de 6 dígitos!"
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:539
+#: src/components/contacts/ContactUpsertDrawer.tsx:544
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:1006
 msgid "Please enter a valid email"
 msgstr "Por favor, insira um email válido"
@@ -21679,7 +21709,7 @@ msgid "Post updated successfully"
 msgstr "Post atualizado com sucesso"
 
 #: src/components/automations/config/TriggerConfigForm.tsx:112
-#: src/components/contacts/csv-import/contactFields.ts:35
+#: src/components/contacts/csv-import/contactFields.ts:36
 #: src/components/contacts/sheet/contactFieldLabels.ts:32
 #: src/components/segment/segmentLabels.ts:28
 msgid "Postcode"
@@ -21783,7 +21813,7 @@ msgstr "Visualizar"
 #~ msgid "Preview (first 10 emails)"
 #~ msgstr "Visualizar (primeiros 10 emails)"
 
-#: src/services/api/permissions.ts:336
+#: src/services/api/permissions.ts:340
 msgid "Preview accepts any definition sent to it, not just a saved segment, so anyone holding it together with Contacts read can ask counting questions about contact attributes, list membership, custom events and timeline — one count at a time, on any condition they like. Segments read alone cannot reach it. Segment permissions also quietly decide who may run three kinds of background task on the shared /api/tasks.* endpoints."
 msgstr "A prévia aceita qualquer definição que lhe seja enviada, não apenas um segmento salvo, então qualquer pessoa que a tenha junto com leitura de Contatos pode fazer perguntas de contagem sobre atributos de contato, associação a listas, eventos personalizados e linha do tempo — uma contagem por vez, sobre qualquer condição que quiser. A leitura de Segmentos sozinha não consegue alcançá-la. As permissões de Segmentos também decidem discretamente quem pode executar três tipos de tarefa em segundo plano nos endpoints compartilhados /api/tasks.*."
 
@@ -22025,7 +22055,7 @@ msgstr "Anúncio de produto"
 #: src/components/contacts/sheet/ContactActivityTab.tsx:38
 #: src/components/contacts/sheet/ContactProfileFields.tsx:145
 #: src/components/contacts/sheet/describeActivity.tsx:230
-#: src/mobile/contacts/MobileContactSheet.tsx:162
+#: src/mobile/contacts/MobileContactSheet.tsx:170
 msgid "Profile"
 msgstr "Perfil"
 
@@ -22105,7 +22135,7 @@ msgstr "Publicação"
 msgid "Publish"
 msgstr "Publicar"
 
-#: src/services/api/permissions.ts:554
+#: src/services/api/permissions.ts:558
 msgid "Publish a post to the live blog"
 msgstr "Publicar um post no blog ao vivo"
 
@@ -22312,27 +22342,27 @@ msgstr "Alcançados"
 msgid "Read"
 msgstr "Leitura"
 
-#: src/services/api/permissions.ts:872
+#: src/services/api/permissions.ts:876
 msgid "Read a backfill task's state and progress"
 msgstr "Ler o estado e o progresso de uma tarefa de reprocessamento"
 
-#: src/services/api/permissions.ts:815
+#: src/services/api/permissions.ts:819
 msgid "Read a broadcast's delivered, open, click, bounce and complaint counts"
 msgstr "Ler as contagens de entregas, aberturas, cliques, retornos e reclamações de um broadcast"
 
-#: src/services/api/permissions.ts:353
+#: src/services/api/permissions.ts:357
 msgid "Read a list's subscriber counts by status"
 msgstr "Ler as contagens de assinantes de uma lista por status"
 
-#: src/services/api/permissions.ts:631
+#: src/services/api/permissions.ts:635
 msgid "Read a send task's progress"
 msgstr "Ler o progresso de uma tarefa de envio"
 
-#: src/services/api/permissions.ts:611
+#: src/services/api/permissions.ts:615
 msgid "Read A/B test results for a broadcast"
 msgstr "Ler os resultados do teste A/B de um broadcast"
 
-#: src/services/api/permissions.ts:1049
+#: src/services/api/permissions.ts:1053
 msgid "Read an integration sync task's state and progress"
 msgstr "Ler o estado e o progresso de uma tarefa de sincronização de integração"
 
@@ -22348,75 +22378,75 @@ msgstr "Lido como"
 msgid "Read by screen readers, and shown when the image does not load."
 msgstr "Lido por leitores de tela e exibido quando a imagem não carrega."
 
-#: src/services/api/permissions.ts:1011
+#: src/services/api/permissions.ts:1015
 msgid "Read is not a summary: these are the provider's own payloads, so the rows carry recipient addresses and provider diagnostics. That is why membership alone is not enough for them."
 msgstr "A leitura não é um resumo: estes são os próprios payloads do provedor, então as linhas carregam endereços de destinatários e diagnósticos do provedor. É por isso que a simples participação no workspace não basta para eles."
 
-#: src/services/api/permissions.ts:860
+#: src/services/api/permissions.ts:864
 msgid "Read one annotation"
 msgstr "Ler uma anotação"
 
-#: src/services/api/permissions.ts:754
+#: src/services/api/permissions.ts:758
 msgid "Read one automation's full node configuration, including webhook node URLs and bearer secrets"
 msgstr "Ler a configuração completa dos nós de uma automação, incluindo as URLs dos nós de webhook e os segredos bearer"
 
-#: src/services/api/permissions.ts:607
+#: src/services/api/permissions.ts:611
 msgid "Read one broadcast's full configuration"
 msgstr "Ler a configuração completa de um broadcast"
 
-#: src/services/api/permissions.ts:503
+#: src/services/api/permissions.ts:507
 msgid "Read one category by ID or slug"
 msgstr "Ler uma categoria por ID ou slug"
 
-#: src/services/api/permissions.ts:191
+#: src/services/api/permissions.ts:195
 msgid "Read one contact's full activity timeline"
 msgstr "Ler a linha do tempo completa de atividade de um contato"
 
-#: src/services/api/permissions.ts:357
+#: src/services/api/permissions.ts:361
 msgid "Read one contact's membership row on one list"
 msgstr "Ler a linha de associação de um contato em uma lista"
 
-#: src/services/api/permissions.ts:195
+#: src/services/api/permissions.ts:199
 msgid "Read one custom event recorded against a contact"
 msgstr "Ler um evento personalizado registrado em um contato"
 
-#: src/services/api/permissions.ts:349
+#: src/services/api/permissions.ts:353
 msgid "Read one list's full settings"
 msgstr "Ler as configurações completas de uma lista"
 
-#: src/services/api/permissions.ts:758
+#: src/services/api/permissions.ts:762
 msgid "Read one named contact's journey through an automation, node by node"
 msgstr "Ler a jornada de um contato específico por uma automação, nó a nó"
 
-#: src/services/api/permissions.ts:511
+#: src/services/api/permissions.ts:515
 msgid "Read one post, including unpublished drafts"
 msgstr "Ler um post, incluindo rascunhos não publicados"
 
-#: src/services/api/permissions.ts:428
+#: src/services/api/permissions.ts:432
 msgid "Read one reusable template block"
 msgstr "Ler um bloco de template reutilizável"
 
-#: src/services/api/permissions.ts:300
+#: src/services/api/permissions.ts:304
 msgid "Read one segment build/recompute task's state and progress"
 msgstr "Ler o estado e o progresso de uma tarefa de construção/recálculo de segmento"
 
-#: src/services/api/permissions.ts:284
+#: src/services/api/permissions.ts:288
 msgid "Read one segment's definition and generated SQL"
 msgstr "Ler a definição de um segmento e o SQL gerado"
 
-#: src/services/api/permissions.ts:929
+#: src/services/api/permissions.ts:933
 msgid "Read one subscription; its signing secret is redacted unless you own the workspace"
 msgstr "Ler uma assinatura; seu segredo de assinatura é ocultado a menos que você seja proprietário do workspace"
 
-#: src/services/api/permissions.ts:412
+#: src/services/api/permissions.ts:416
 msgid "Read one template, at any stored version"
 msgstr "Ler um template, em qualquer versão armazenada"
 
-#: src/services/api/permissions.ts:523
+#: src/services/api/permissions.ts:527
 msgid "Read one theme version, including its scripts.js"
 msgstr "Ler uma versão de tema, incluindo o seu scripts.js"
 
-#: src/services/api/permissions.ts:709
+#: src/services/api/permissions.ts:713
 msgid "Read one transactional notification's channel and template configuration"
 msgstr "Ler a configuração de canal e de template de uma notificação transacional"
 
@@ -22425,15 +22455,15 @@ msgstr "Ler a configuração de canal e de template de uma notificação transac
 msgid "Read only"
 msgstr "Somente leitura"
 
-#: src/services/api/permissions.ts:823
+#: src/services/api/permissions.ts:827
 msgid "Read per-link click counts for one broadcast template"
 msgstr "Ler as contagens de cliques por link de um template de broadcast"
 
-#: src/services/api/permissions.ts:527
+#: src/services/api/permissions.ts:531
 msgid "Read the currently published theme"
 msgstr "Ler o tema atualmente publicado"
 
-#: src/services/api/permissions.ts:933
+#: src/services/api/permissions.ts:937
 msgid "Read the delivery log, including each event payload and the endpoint's response status and body"
 msgstr "Ler o log de entregas, incluindo o payload de cada evento e o status e corpo da resposta do endpoint"
 
@@ -22441,32 +22471,32 @@ msgstr "Ler o log de entregas, incluindo o payload de cada evento e o status e c
 msgid "Read the latest post from this broadcast."
 msgstr "Leia o post mais recente deste broadcast."
 
-#: src/services/api/permissions.ts:864
+#: src/services/api/permissions.ts:868
 msgid "Read the progress of the historical backfill"
 msgstr "Ler o progresso do reprocessamento histórico"
 
-#: src/services/api/permissions.ts:762
+#: src/services/api/permissions.ts:766
 msgid "Read the results of each step of an automation; its email figures also need Message history read"
 msgstr "Ler os resultados de cada etapa de uma automação; os números de e-mail também exigem leitura do histórico de mensagens"
 
-#: src/services/api/permissions.ts:819
+#: src/services/api/permissions.ts:823
 msgid "Read the same counts for one A/B variation"
 msgstr "Ler as mesmas contagens para uma variação A/B"
 
-#: src/services/api/permissions.ts:448
+#: src/services/api/permissions.ts:452
 msgid "Read the template a broadcast sends to one named address (also needs Broadcasts write)"
 msgstr "Ler o template que um broadcast envia para um endereço específico (também requer escrita de broadcasts)"
 
-#: src/services/api/permissions.ts:436
+#: src/services/api/permissions.ts:440
 msgid "Read the template a test email is sent from (also needs Transactional write)"
 msgstr "Ler o template a partir do qual um email de teste é enviado (também requer escrita de Transacional)"
 
-#: src/services/api/permissions.ts:440
 #: src/services/api/permissions.ts:444
+#: src/services/api/permissions.ts:448
 msgid "Read the template of a transactional notification when creating it, or when editing it with its channels, which the console sends unless an integration manages the notification (also needs Transactional write)"
 msgstr "Ler o template de uma notificação transacional ao criá-la, ou ao editá-la com seus canais, que o console envia a menos que uma integração gerencie a notificação (também requer escrita de Transacional)"
 
-#: src/services/api/permissions.ts:1037
+#: src/services/api/permissions.ts:1041
 msgid "Read the workspace record and its settings; Workspace write alone also passes, so someone who may only edit can still load what they are editing"
 msgstr "Ler o registro do workspace e suas configurações; a escrita de Workspace sozinha também passa, então quem só pode editar ainda consegue carregar aquilo que está editando"
 
@@ -22547,7 +22577,7 @@ msgid "Rebuilt the segment <0>{target}</0>"
 msgstr "Recalculou o segmento <0>{target}</0>"
 
 #: src/components/logs/InboundWebhooksTab.tsx:389
-#: src/mobile/contacts/MobileContactSheet.tsx:123
+#: src/mobile/contacts/MobileContactSheet.tsx:131
 msgid "Received"
 msgstr "Recebido"
 
@@ -22642,7 +22672,7 @@ msgstr "Registro ausente {failures}/{DKIM_DOWNGRADE_THRESHOLD} · ainda assinand
 msgid "record name"
 msgstr "o nome do registro"
 
-#: src/services/api/permissions.ts:251
+#: src/services/api/permissions.ts:255
 msgid "Record or overwrite a custom event on a contact"
 msgstr "Registrar ou sobrescrever um evento personalizado em um contato"
 
@@ -22785,8 +22815,8 @@ msgstr "Referenciadores"
 #: src/components/settings/LicenseSettings.tsx:178
 #: src/components/settings/WebhooksSettings.tsx:465
 #: src/components/settings/WebhooksSettings.tsx:469
-#: src/pages/ContactsPage.tsx:721
-#: src/pages/ContactsPage.tsx:724
+#: src/pages/ContactsPage.tsx:735
+#: src/pages/ContactsPage.tsx:738
 msgid "Refresh"
 msgstr "Atualizar"
 
@@ -22799,7 +22829,7 @@ msgstr "Atualizar"
 msgid "Refresh stats"
 msgstr "Atualizar estatísticas"
 
-#: src/services/api/permissions.ts:679
+#: src/services/api/permissions.ts:683
 msgid "Refresh the broadcast's data feed by calling the configured external URL"
 msgstr "Atualizar o feed de dados do broadcast chamando a URL externa configurada"
 
@@ -22989,11 +23019,11 @@ msgstr "Remover {name}"
 msgid "Remove {name} filter"
 msgstr "Remover o filtro {name}"
 
-#: src/services/api/permissions.ts:391
+#: src/services/api/permissions.ts:395
 msgid "Remove a contact from a list (also needs Contacts write)"
 msgstr "Remover um contato de uma lista (também requer escrita de Contatos)"
 
-#: src/services/api/permissions.ts:263
+#: src/services/api/permissions.ts:267
 msgid "Remove a contact from a list (also needs Lists write)"
 msgstr "Remover um contato de uma lista (também requer escrita de Listas)"
 
@@ -23010,7 +23040,7 @@ msgstr "Remover rótulo do campo personalizado"
 msgid "Remove dimension"
 msgstr "Remover dimensão"
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:557
+#: src/components/contacts/ContactUpsertDrawer.tsx:562
 msgid "Remove field"
 msgstr "Remover campo"
 
@@ -23031,7 +23061,7 @@ msgstr "Remover de {list}"
 #: src/components/contacts/BulkActionsBar.tsx:153
 #: src/components/contacts/sheet/ContactListsCard.tsx:149
 #: src/components/contacts/sheet/ContactListsCard.tsx:153
-#: src/pages/ContactsPage.tsx:284
+#: src/pages/ContactsPage.tsx:296
 msgid "Remove from list"
 msgstr "Remover da lista"
 
@@ -23177,11 +23207,11 @@ msgstr "Renomear"
 msgid "Rename custom field"
 msgstr "Renomear campo personalizado"
 
-#: src/services/api/permissions.ts:543
+#: src/services/api/permissions.ts:547
 msgid "Rename or re-slug a category"
 msgstr "Renomear uma categoria ou alterar seu slug"
 
-#: src/services/api/permissions.ts:1057
+#: src/services/api/permissions.ts:1061
 msgid "Rename the workspace's custom contact field labels"
 msgstr "Renomear os rótulos dos campos de contato personalizados do workspace"
 
@@ -23193,7 +23223,7 @@ msgstr "Renomeou os campos personalizados de <0>{target}</0>"
 msgid "Renaming this connection does not change the address of the API key it already minted."
 msgstr "Renomear esta conexão não altera o endereço da chave API que ela já criou."
 
-#: src/components/logs/MessageDetail.tsx:808
+#: src/components/logs/MessageDetail.tsx:810
 msgid "Rendered again from the template and the message data; {brand} doesn't store the sent HTML"
 msgstr "Gerado novamente a partir do template e dos dados da mensagem; {brand} não guarda o HTML enviado"
 
@@ -23205,7 +23235,7 @@ msgstr "Gerado novamente a partir do template e dos dados da mensagem; {brand} n
 msgid "Rendering preview..."
 msgstr "Renderizando visualização..."
 
-#: src/components/logs/MessageDetail.tsx:607
+#: src/components/logs/MessageDetail.tsx:609
 msgid "Rendering…"
 msgstr "Renderizando…"
 
@@ -23305,7 +23335,7 @@ msgstr "Responder para"
 #~ msgstr "Responder Para:"
 
 #: src/components/broadcasts/detail/BroadcastAside.tsx:108
-#: src/components/logs/MessageDetail.tsx:696
+#: src/components/logs/MessageDetail.tsx:698
 #: src/components/templates/SendTemplateModal.tsx:456
 #: src/components/transactional/TransactionalDetail.tsx:420
 msgid "Reply-To"
@@ -23365,7 +23395,7 @@ msgstr "Solicitado por {0}. Os proprietários foram avisados por email."
 msgid "Require two-factor authentication for everyone"
 msgstr "Exigir autenticação de dois fatores para todos"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:87
+#: src/components/contacts/csv-import/ColumnsStep.tsx:93
 #: src/components/settings/SystemSettingsDrawer.tsx:342
 #: src/components/settings/SystemSettingsDrawer.tsx:394
 #: src/components/settings/SystemSettingsDrawer.tsx:408
@@ -23428,19 +23458,19 @@ msgstr "Redefinir {label} para o valor padrão"
 msgid "Reset {label} to the inherited value"
 msgstr "Redefinir {label} para o valor herdado"
 
-#: src/services/api/permissions.ts:908
+#: src/services/api/permissions.ts:912
 msgid "Reset a backfill task so it re-runs from the start"
 msgstr "Redefinir uma tarefa de reprocessamento para que ela seja executada novamente desde o início"
 
-#: src/services/api/permissions.ts:328
+#: src/services/api/permissions.ts:332
 msgid "Reset a segment task's progress so it re-runs from the start"
 msgstr "Redefinir o progresso de uma tarefa de segmento para que ela seja executada novamente desde o início"
 
-#: src/services/api/permissions.ts:691
+#: src/services/api/permissions.ts:695
 msgid "Reset a send task, so a broadcast re-sends from the start"
 msgstr "Redefinir uma tarefa de envio, de modo que um broadcast seja reenviado desde o início"
 
-#: src/services/api/permissions.ts:1069
+#: src/services/api/permissions.ts:1073
 msgid "Reset an integration sync task so it re-runs from the start"
 msgstr "Redefinir uma tarefa de sincronização de integração para que ela seja executada novamente desde o início"
 
@@ -23575,11 +23605,11 @@ msgstr "Resultados:"
 #: src/components/contacts/BulkActionProgressModal.tsx:55
 #: src/components/contacts/BulkUpdateDrawer.tsx:232
 #: src/components/contacts/BulkUpdateDrawer.tsx:240
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:233
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:234
 msgid "Resume"
 msgstr "Retomar"
 
-#: src/services/api/permissions.ts:655
+#: src/services/api/permissions.ts:659
 msgid "Resume a paused broadcast, continuing the send"
 msgstr "Retomar um broadcast pausado, continuando o envio"
 
@@ -23595,8 +23625,8 @@ msgstr "Retomar broadcast?"
 msgid "Resume from address {savedAt}"
 msgstr "Retomar a partir do endereço {savedAt}"
 
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:254
-#: src/components/contacts/csv-import/ColumnsStep.tsx:299
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:255
+#: src/components/contacts/csv-import/ColumnsStep.tsx:307
 msgid "Resume from row {row}"
 msgstr "Retomar a partir da linha {row}"
 
@@ -23654,8 +23684,8 @@ msgstr "Tentou novamente os envios com falha da newsletter <0>{target}</0>"
 #: src/components/transactional/LoadError.tsx:22
 #: src/components/web_analytics/explore/BreakdownTableCard.tsx:66
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:105
-#: src/mobile/contacts/MobileContactSheet.tsx:76
-#: src/mobile/contacts/MobileContactSheet.tsx:229
+#: src/mobile/contacts/MobileContactSheet.tsx:84
+#: src/mobile/contacts/MobileContactSheet.tsx:237
 #: src/mobile/logs/MobileMessageDetail.tsx:59
 #: src/mobile/pages/MobileAutomationsPage.tsx:90
 #: src/mobile/pages/MobileAutomationsPage.tsx:120
@@ -23852,39 +23882,39 @@ msgstr "Regras que também gravam {dimensionList}"
 msgid "Run"
 msgstr "Execução"
 
-#: src/services/api/permissions.ts:904
+#: src/services/api/permissions.ts:908
 msgid "Run a backfill task immediately"
 msgstr "Executar imediatamente uma tarefa de reprocessamento"
 
-#: src/services/api/permissions.ts:324
+#: src/services/api/permissions.ts:328
 msgid "Run a segment build/recompute task immediately"
 msgstr "Executar imediatamente uma tarefa de construção/recálculo de segmento"
 
-#: src/services/api/permissions.ts:766
+#: src/services/api/permissions.ts:770
 msgid "Run aggregate queries over the `automation_node_executions` schema"
 msgstr "Executar consultas agregadas sobre o schema `automation_node_executions`"
 
-#: src/services/api/permissions.ts:619
+#: src/services/api/permissions.ts:623
 msgid "Run aggregate queries over the `broadcasts` schema"
 msgstr "Executar consultas agregadas sobre o schema `broadcasts`"
 
-#: src/services/api/permissions.ts:219
+#: src/services/api/permissions.ts:223
 msgid "Run aggregate queries over the `contacts` schema"
 msgstr "Executar consultas agregadas sobre o schema `contacts`"
 
-#: src/services/api/permissions.ts:827
+#: src/services/api/permissions.ts:831
 msgid "Run aggregate queries over the `message_history` and `email_queue` schemas"
 msgstr "Executar consultas agregadas sobre os schemas `message_history` e `email_queue`"
 
-#: src/services/api/permissions.ts:848
+#: src/services/api/permissions.ts:852
 msgid "Run aggregate queries over the `web_sessions`, `web_pages` and `web_goals` schemas"
 msgstr "Executar consultas agregadas sobre os schemas `web_sessions`, `web_pages` e `web_goals`"
 
-#: src/services/api/permissions.ts:937
+#: src/services/api/permissions.ts:941
 msgid "Run aggregate queries over the `webhook_deliveries` schema"
 msgstr "Executar consultas agregadas sobre o schema `webhook_deliveries`"
 
-#: src/services/api/permissions.ts:1065
+#: src/services/api/permissions.ts:1069
 msgid "Run an integration sync task immediately"
 msgstr "Executar imediatamente uma tarefa de sincronização de integração"
 
@@ -24005,7 +24035,7 @@ msgstr "Amostra {sample} % · vencedor escolhido manualmente"
 #~ msgid "Sample Percentage"
 #~ msgstr "Percentual da Amostra"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:138
+#: src/components/contacts/csv-import/ColumnsStep.tsx:144
 msgid "Sample values"
 msgstr "Valores de exemplo"
 
@@ -24026,7 +24056,7 @@ msgstr "Modo sandbox"
 #: src/components/blog/ThemeEditorDrawer.tsx:492
 #: src/components/blog/ThemeEditorDrawer.tsx:565
 #: src/components/broadcasts/ChangeVariationSenderModal.tsx:137
-#: src/components/contacts/ContactUpsertDrawer.tsx:518
+#: src/components/contacts/ContactUpsertDrawer.tsx:523
 #: src/components/contacts/InlineEditableField.tsx:322
 #: src/components/contacts/InlineEditableField.tsx:368
 #: src/components/contacts/TrackingConsent.tsx:189
@@ -24273,7 +24303,7 @@ msgstr "Agendar"
 #~ msgid "Schedule for later delivery"
 #~ msgstr "Agendar para envio posterior"
 
-#: src/services/api/permissions.ts:647
+#: src/services/api/permissions.ts:651
 msgid "Schedule or immediately send a broadcast to its entire audience"
 msgstr "Agendar ou enviar imediatamente um broadcast para todo o seu público"
 
@@ -24581,7 +24611,7 @@ msgstr "Segurança"
 msgid "Security:"
 msgstr "Segurança:"
 
-#: src/services/api/permissions.ts:627
+#: src/services/api/permissions.ts:631
 msgid "See broadcast send tasks; a listing that names no type is narrowed to the types you may read"
 msgstr "Ver as tarefas de envio de broadcast; uma listagem que não indica tipo é limitada aos tipos que você pode ler"
 
@@ -24593,7 +24623,7 @@ msgstr "Ver as tarefas de envio de broadcast; uma listagem que não indica tipo 
 msgid "See in preview"
 msgstr "Ver na visualização"
 
-#: src/services/api/permissions.ts:1045
+#: src/services/api/permissions.ts:1049
 msgid "See integration sync tasks; a listing that names no type is narrowed to the types you may read"
 msgstr "Ver as tarefas de sincronização de integração; uma listagem que não indica tipo é limitada aos tipos que você pode ler"
 
@@ -24601,27 +24631,27 @@ msgstr "Ver as tarefas de sincronização de integração; uma listagem que não
 msgid "See licences"
 msgstr "Ver licenças"
 
-#: src/services/api/permissions.ts:296
+#: src/services/api/permissions.ts:300
 msgid "See segment build and recompute tasks; a listing that names no type is narrowed to the types you may read"
 msgstr "Ver as tarefas de construção e recálculo de segmento; uma listagem que não indica tipo é limitada aos tipos que você pode ler"
 
-#: src/services/api/permissions.ts:770
+#: src/services/api/permissions.ts:774
 msgid "See the `automation_node_executions` schema listed in the queryable catalogue"
 msgstr "Ver o schema `automation_node_executions` listado no catálogo consultável"
 
-#: src/services/api/permissions.ts:623
+#: src/services/api/permissions.ts:627
 msgid "See the `broadcasts` schema listed in the queryable catalogue"
 msgstr "Ver o schema `broadcasts` listado no catálogo consultável"
 
-#: src/services/api/permissions.ts:223
+#: src/services/api/permissions.ts:227
 msgid "See the `contacts` schema listed in the queryable catalogue (the listing is filtered to what you may read, never refused)"
 msgstr "Ver o schema `contacts` listado no catálogo consultável (a listagem é filtrada para o que você pode ler, nunca recusada)"
 
-#: src/services/api/permissions.ts:831
+#: src/services/api/permissions.ts:835
 msgid "See the `message_history` and `email_queue` schemas listed in the queryable catalogue"
 msgstr "Ver os schemas `message_history` e `email_queue` listados no catálogo consultável"
 
-#: src/services/api/permissions.ts:941
+#: src/services/api/permissions.ts:945
 msgid "See the `webhook_deliveries` schema listed in the queryable catalogue"
 msgstr "Ver o schema `webhook_deliveries` listado no catálogo consultável"
 
@@ -24633,11 +24663,11 @@ msgstr "veja os erros abaixo"
 msgid "See the query"
 msgstr "Ver a consulta"
 
-#: src/services/api/permissions.ts:852
+#: src/services/api/permissions.ts:856
 msgid "See the web analytics schemas listed in the queryable catalogue"
 msgstr "Ver os schemas de web analytics listados no catálogo consultável"
 
-#: src/services/api/permissions.ts:868
+#: src/services/api/permissions.ts:872
 msgid "See web analytics backfill tasks; a listing that names no type is narrowed to the types you may read"
 msgstr "Ver as tarefas de reprocessamento de web analytics; uma listagem que não indica tipo é limitada aos tipos que você pode ler"
 
@@ -24704,7 +24734,7 @@ msgstr "Árvore do segmento redefinida"
 #: src/components/broadcasts/detail/BroadcastAside.tsx:144
 #: src/components/contacts/contactColumns.ts:61
 #: src/components/contacts/ContactsRail.tsx:117
-#: src/components/contacts/ContactsTable.tsx:274
+#: src/components/contacts/ContactsTable.tsx:276
 #: src/components/contacts/sheet/ContactListsCard.tsx:309
 #: src/components/logs/labels.ts:18
 #: src/components/settings/permissionLabels.ts:18
@@ -24760,7 +24790,7 @@ msgstr "Selecione uma coluna"
 msgid "Select a custom date range"
 msgstr "Selecione um intervalo de datas personalizado"
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:579
+#: src/components/contacts/ContactUpsertDrawer.tsx:584
 msgid "Select a field"
 msgstr "Selecione um campo"
 
@@ -24872,7 +24902,7 @@ msgstr "Selecionar colunas"
 #~ msgid "Select confirmation email template"
 #~ msgstr "Selecionar template de email de confirmação"
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:435
+#: src/components/contacts/ContactUpsertDrawer.tsx:440
 msgid "Select consent"
 msgstr "Selecionar consentimento"
 
@@ -24880,7 +24910,7 @@ msgstr "Selecionar consentimento"
 #~ msgid "Select content mode"
 #~ msgstr "Selecione o modo de conteúdo"
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:463
+#: src/components/contacts/ContactUpsertDrawer.tsx:468
 msgid "Select country"
 msgstr "Selecionar país"
 
@@ -24949,7 +24979,7 @@ msgstr "Selecionar Imagem"
 #~ msgid "Select indexing option"
 #~ msgstr "Selecionar opção de indexação"
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:480
+#: src/components/contacts/ContactUpsertDrawer.tsx:485
 msgid "Select language"
 msgstr "Selecionar idioma"
 
@@ -25019,7 +25049,7 @@ msgid "Select time"
 msgstr "Selecionar horário"
 
 #: src/components/blog/PublishModal.tsx:195
-#: src/components/contacts/ContactUpsertDrawer.tsx:446
+#: src/components/contacts/ContactUpsertDrawer.tsx:451
 #: src/components/web_analytics/annotations/AnnotationFormModal.tsx:175
 msgid "Select timezone"
 msgstr "Selecionar fuso horário"
@@ -25093,7 +25123,7 @@ msgstr "Selecionado: {0}"
 msgid "Send"
 msgstr "Enviar"
 
-#: src/services/api/permissions.ts:671
+#: src/services/api/permissions.ts:675
 msgid "Send a broadcast to one named address"
 msgstr "Enviar um broadcast para um endereço específico"
 
@@ -25101,7 +25131,7 @@ msgstr "Enviar um broadcast para um endereço específico"
 #~ msgid "Send a real test email through a chosen integration and sender; cc or bcc additionally needs Contacts read"
 #~ msgstr "Enviar um email de teste real através de uma integração e um remetente escolhidos; cc ou bcc exige adicionalmente leitura de Contatos"
 
-#: src/services/api/permissions.ts:733
+#: src/services/api/permissions.ts:737
 msgid "Send a real test email through a chosen integration and sender; it also needs Templates read, cc or bcc additionally needs Contacts read, and sending it for a list additionally needs Lists read"
 msgstr "Enviar um email de teste real através de uma integração e um remetente escolhidos; também requer leitura de Templates, cc ou bcc exige adicionalmente leitura de Contatos, e enviá-lo para uma lista, leitura de Listas"
 
@@ -25109,11 +25139,11 @@ msgstr "Enviar um email de teste real através de uma integração e um remetent
 #~ msgid "Send a real test email through the workspace's stored provider credentials"
 #~ msgstr "Enviar um email de teste real usando as credenciais de provedor armazenadas no workspace"
 
-#: src/services/api/permissions.ts:729
+#: src/services/api/permissions.ts:733
 msgid "Send a real transactional email to any address; adding cc or bcc additionally needs Contacts read, and writing contact fields beyond the recipient's email additionally needs Contacts write"
 msgstr "Enviar um email transacional real para qualquer endereço; adicionar cc ou bcc exige adicionalmente leitura de Contatos, e gravar campos de contato além do email do destinatário exige adicionalmente escrita de Contatos"
 
-#: src/services/api/permissions.ts:663
+#: src/services/api/permissions.ts:667
 msgid "Send a scheduled broadcast back to draft, before it starts sending"
 msgstr "Voltar um broadcast agendado para rascunho, antes de o envio começar"
 
@@ -25122,7 +25152,7 @@ msgstr "Voltar um broadcast agendado para rascunho, antes de o envio começar"
 msgid "Send a test email"
 msgstr "Enviar um e-mail de teste"
 
-#: src/services/api/permissions.ts:369
+#: src/services/api/permissions.ts:373
 msgid "Send a test email for a list, with that list's working unsubscribe links (also needs Transactional write)"
 msgstr "Enviar um email de teste para uma lista, com links de descadastro dessa lista funcionando (também requer escrita de Transacional)"
 
@@ -25130,7 +25160,7 @@ msgstr "Enviar um email de teste para uma lista, com links de descadastro dessa 
 msgid "Send a test email using this template to verify how it will look."
 msgstr "Envie um email de teste usando este template para verificar como ficará."
 
-#: src/services/api/permissions.ts:737
+#: src/services/api/permissions.ts:741
 msgid "Send a transactional notification by SMTP using the key's API email address as the username — the same gate as /api/transactional.send"
 msgstr "Enviar uma notificação transacional por SMTP usando o endereço de email de API da chave como nome de usuário — a mesma barreira de /api/transactional.send"
 
@@ -25415,7 +25445,7 @@ msgstr "Envios recusados pelo provedor. Solicitações rejeitadas antes do envio
 #: src/components/broadcasts/detail/AbTestPanel.tsx:162
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:46
 #: src/components/broadcasts/detail/BroadcastRecipients.tsx:171
-#: src/components/contacts/sheet/ContactMessagesTab.tsx:285
+#: src/components/contacts/sheet/ContactMessagesTab.tsx:294
 #: src/components/contacts/sheet/MessageJourneySteps.tsx:82
 #: src/components/contacts/sheet/MessageJourneySteps.tsx:84
 #: src/components/logs/labels.ts:112
@@ -25443,7 +25473,7 @@ msgstr "Enviado"
 msgid "Sent a test email of the template <0>{target}</0>"
 msgstr "Enviou um e-mail de teste do template <0>{target}</0>"
 
-#: src/components/logs/MessageDetail.tsx:720
+#: src/components/logs/MessageDetail.tsx:722
 #: src/components/templates/TemplateStartModal.tsx:301
 msgid "Sent by"
 msgstr "Enviado por"
@@ -25472,7 +25502,7 @@ msgid "sent by the transactional provider"
 msgstr "enviado pelo provedor transacional"
 
 #: src/components/logs/MessageDetail.tsx:307
-#: src/components/logs/MessageDetail.tsx:822
+#: src/components/logs/MessageDetail.tsx:824
 msgid "Sent content"
 msgstr "Conteúdo enviado"
 
@@ -25711,7 +25741,7 @@ msgstr "Definir como provedor de email marketing?"
 msgid "Set as transactional email provider?"
 msgstr "Definir como provedor de email transacional?"
 
-#: src/components/logs/MessageDetail.tsx:600
+#: src/components/logs/MessageDetail.tsx:602
 msgid "Set at send time"
 msgstr "Definido no envio"
 
@@ -25752,11 +25782,11 @@ msgstr "Definido pela variável de ambiente REQUIRE_TWO_FACTOR. Altere-a lá e r
 #~ msgid "Set by the REQUIRE_TWO_FACTOR environment variable. Change it there and restart Notifuse."
 #~ msgstr "Definido pela variável de ambiente REQUIRE_TWO_FACTOR. Altere-a lá e reinicie o Notifuse."
 
-#: src/services/api/permissions.ts:231
+#: src/services/api/permissions.ts:235
 msgid "Set cc or bcc on a test send (also needs Transactional write)"
 msgstr "Definir cc ou bcc em um envio de teste (também requer escrita de Transacional)"
 
-#: src/services/api/permissions.ts:227
+#: src/services/api/permissions.ts:231
 msgid "Set cc or bcc on a transactional send, which renders the subject against those recipients' whole records (also needs Transactional write)"
 msgstr "Definir cc ou bcc em um envio transacional, o que renderiza o assunto com base nos registros completos desses destinatários (também requer escrita de Transacional)"
 
@@ -26094,7 +26124,7 @@ msgid "Showing {shownCount} of {totalCount}"
 msgstr "Mostrando {shownCount} de {totalCount}"
 
 #. placeholder {0}: int(MAX_CONTACT_ROWS)
-#: src/pages/ContactsPage.tsx:741
+#: src/pages/ContactsPage.tsx:755
 msgid "Showing the first {0} contacts. Refine your filters to see more."
 msgstr "Mostrando os primeiros {0} contatos. Refine seus filtros para ver mais."
 
@@ -26788,11 +26818,11 @@ msgstr "O valor padrão é 480px para a maioria dos clientes de email"
 #~ msgid "Start"
 #~ msgstr "Iniciar"
 
-#: src/services/api/permissions.ts:687
+#: src/services/api/permissions.ts:691
 msgid "Start a broadcast send task immediately"
 msgstr "Iniciar imediatamente uma tarefa de envio de broadcast"
 
-#: src/services/api/permissions.ts:880
+#: src/services/api/permissions.ts:884
 msgid "Start a historical backfill of web analytics data"
 msgstr "Iniciar um reprocessamento histórico dos dados de web analytics"
 
@@ -26835,7 +26865,7 @@ msgstr "Começar a partir deste template"
 #~ msgstr "Iniciar Novo"
 
 #: src/components/contacts/BulkUpdateDrawer.tsx:506
-#: src/components/contacts/csv-import/ColumnsStep.tsx:295
+#: src/components/contacts/csv-import/ColumnsStep.tsx:303
 msgid "Start over"
 msgstr "Recomeçar"
 
@@ -26915,7 +26945,7 @@ msgid "STARTTLS required"
 msgstr "STARTTLS obrigatório"
 
 #: src/components/automations/config/TriggerConfigForm.tsx:111
-#: src/components/contacts/csv-import/contactFields.ts:36
+#: src/components/contacts/csv-import/contactFields.ts:37
 #: src/components/contacts/sheet/contactFieldLabels.ts:31
 #: src/components/segment/segmentLabels.ts:29
 #: src/mobile/pages/MobileLogsPage.tsx:256
@@ -26936,7 +26966,7 @@ msgstr "As estatísticas aparecem quando o broadcast começa a ser enviado"
 #: src/components/blog/RecentThemesTable.tsx:116
 #: src/components/broadcasts/BroadcastsTable.tsx:244
 #: src/components/broadcasts/detail/BroadcastAside.tsx:238
-#: src/components/contacts/csv-import/ColumnsStep.tsx:174
+#: src/components/contacts/csv-import/ColumnsStep.tsx:180
 #: src/components/logs/MessagesTab.tsx:679
 #: src/components/logs/OutgoingWebhooksTab.tsx:141
 #: src/components/logs/OutgoingWebhooksTab.tsx:189
@@ -26961,7 +26991,7 @@ msgstr "Status"
 msgid "Status in {list}"
 msgstr "Status em {list}"
 
-#: src/components/contacts/ContactsTable.tsx:214
+#: src/components/contacts/ContactsTable.tsx:216
 msgid "Status in list"
 msgstr "Status na lista"
 
@@ -26989,17 +27019,17 @@ msgid "Steps tick themselves as you go."
 msgstr "As etapas são marcadas automaticamente conforme você avança."
 
 #: src/components/contacts/BulkUpdateDrawer.tsx:208
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:224
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:236
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:225
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:237
 msgid "Stop"
 msgstr "Parar"
 
 #: src/components/contacts/BulkUpdateDrawer.tsx:133
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:162
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:163
 msgid "Stop and close"
 msgstr "Parar e fechar"
 
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:160
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:161
 msgid "Stop the import?"
 msgstr "Parar a importação?"
 
@@ -27008,7 +27038,7 @@ msgid "Stop the update?"
 msgstr "Parar a atualização?"
 
 #: src/components/contacts/BulkUpdateDrawer.tsx:186
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:189
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:190
 msgid "Stopped"
 msgstr "Parado"
 
@@ -27018,8 +27048,8 @@ msgstr "Interrompida em {date}: {reason}"
 
 #: src/components/contacts/BulkUpdateDrawer.tsx:185
 #: src/components/contacts/BulkUpdateDrawer.tsx:224
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:188
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:244
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:189
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:245
 msgid "Stopping…"
 msgstr "Parando…"
 
@@ -27112,7 +27142,7 @@ msgstr "URL da folha de estilo"
 #: src/components/broadcasts/compose/PreviewPanel.tsx:93
 #: src/components/broadcasts/detail/AbTestPanel.tsx:135
 #: src/components/broadcasts/detail/BroadcastAside.tsx:109
-#: src/components/logs/MessageDetail.tsx:691
+#: src/components/logs/MessageDetail.tsx:693
 #: src/components/templates/TemplatePreviewDrawer.tsx:390
 #: src/components/templates/TemplateSelectorModal.tsx:632
 #: src/components/templates/TemplateSettingsStep.tsx:217
@@ -27130,7 +27160,7 @@ msgstr "Assunto · {defaultName}"
 msgid "Subject ({lang})"
 msgstr "Assunto ({lang})"
 
-#: src/components/logs/MessageDetail.tsx:692
+#: src/components/logs/MessageDetail.tsx:694
 #: src/components/templates/TemplatePreviewDrawer.tsx:397
 #: src/components/templates/TemplateTranslationsTab.tsx:396
 msgid "Subject preview"
@@ -27163,11 +27193,11 @@ msgstr "Enviando a requisição em lote ao servidor..."
 msgid "Subscribe"
 msgstr "Inscrever"
 
-#: src/services/api/permissions.ts:383
+#: src/services/api/permissions.ts:387
 msgid "Subscribe an address to any list, public or not — and create or overwrite that contact's record in the same call"
 msgstr "Inscrever um endereço em qualquer lista, pública ou não — e criar ou sobrescrever o registro daquele contato na mesma chamada"
 
-#: src/services/api/permissions.ts:395
+#: src/services/api/permissions.ts:399
 msgid "Subscribe imported contacts to lists — required only when the import names lists (also needs Contacts write)"
 msgstr "Inscrever os contatos importados em listas — necessário apenas quando a importação indica listas (também requer escrita de Contatos)"
 
@@ -27215,7 +27245,7 @@ msgstr "Inscrito novamente em {name}"
 #~ msgstr "Inscrito em:"
 
 #. placeholder {0}: fullDate(subscription.created_at)
-#: src/components/contacts/ContactsTable.tsx:253
+#: src/components/contacts/ContactsTable.tsx:255
 msgid "Subscribed on: {0}"
 msgstr "Inscrito em: {0}"
 
@@ -27394,7 +27424,7 @@ msgstr "Alterne para o modo Visualização para ver os efeitos do breakpoint. O 
 msgid "Switch workspace"
 msgstr "Trocar de workspace"
 
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:287
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:300
 #: src/components/logs/auditDisplay.ts:24
 #: src/components/logs/AuditLogTab.tsx:184
 #: src/components/logs/labels.ts:8
@@ -27431,7 +27461,7 @@ msgstr "Sumário"
 msgid "Tags"
 msgstr "Tags"
 
-#: src/services/api/permissions.ts:558
+#: src/services/api/permissions.ts:562
 msgid "Take a published post off the live blog"
 msgstr "Retirar um post publicado do blog ao vivo"
 
@@ -27511,7 +27541,7 @@ msgstr "template"
 #: src/components/automations/config/TriggerConfigForm.tsx:376
 #: src/components/broadcasts/compose/ContentCard.tsx:131
 #: src/components/lists/ListHeader.tsx:71
-#: src/components/logs/MessageDetail.tsx:689
+#: src/components/logs/MessageDetail.tsx:691
 #: src/components/logs/MessagesTab.tsx:474
 #: src/components/messages/MessageHistoryTable.tsx:156
 #: src/components/messages/MessageHistoryTable.tsx:242
@@ -27562,11 +27592,11 @@ msgstr "Template criado e selecionado"
 msgid "Template created successfully"
 msgstr "Template criado com sucesso"
 
-#: src/components/logs/MessageDetail.tsx:860
+#: src/components/logs/MessageDetail.tsx:862
 msgid "template data"
 msgstr "dados do template"
 
-#: src/components/logs/MessageDetail.tsx:858
+#: src/components/logs/MessageDetail.tsx:860
 msgid "Template data"
 msgstr "Dados do template"
 
@@ -27904,7 +27934,7 @@ msgstr "Testando feed..."
 
 #: src/components/blog_editor/components/colors/ColorGrid.tsx:62
 #: src/components/blog_editor/toolbars/components/ColorPicker.tsx:135
-#: src/components/logs/MessageDetail.tsx:829
+#: src/components/logs/MessageDetail.tsx:831
 msgid "text"
 msgstr "texto"
 
@@ -28027,7 +28057,7 @@ msgstr "Estilo do texto"
 #: src/components/email_builder/EmailBuilder.tsx:1145
 #: src/components/email_builder/MjmlCodeEditor.tsx:695
 #: src/components/email_builder/panels/TextVersionPanel.tsx:122
-#: src/components/logs/MessageDetail.tsx:816
+#: src/components/logs/MessageDetail.tsx:818
 #: src/components/templates/TemplatePreviewDrawer.tsx:230
 msgid "Text version"
 msgstr "Versão em texto"
@@ -28068,7 +28098,7 @@ msgstr "O endereço do arquivo CSS da fonte, ou uma saída Liquid."
 msgid "The address you give your assistant. Each workspace has its own."
 msgstr "O endereço que você informa ao seu assistente. Cada workspace tem o seu."
 
-#: src/services/api/permissions.ts:1015
+#: src/services/api/permissions.ts:1019
 msgid "The AI assistant: chat over the workspace's configured LLM integration, and the server-side tools it may call."
 msgstr "O assistente de IA: conversar através da integração de LLM configurada no workspace, e as ferramentas do lado do servidor que ele pode chamar."
 
@@ -28229,7 +28259,7 @@ msgstr "O console pode ter sido atualizado desde que esta página foi aberta. Sa
 msgid "The contact"
 msgstr "O contato"
 
-#: src/components/logs/MessageDetail.tsx:780
+#: src/components/logs/MessageDetail.tsx:782
 msgid "The contact was erased; the message data is gone"
 msgstr "O contato foi apagado; os dados da mensagem não existem mais"
 
@@ -28297,7 +28327,7 @@ msgstr "A contagem acompanha o que você escreve."
 msgid "The country, from the IP address, which is never stored"
 msgstr "O país, a partir do endereço IP, que nunca é salvo"
 
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:87
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:88
 msgid "The CSV file appears to be empty or invalid."
 msgstr "O arquivo CSV parece estar vazio ou inválido."
 
@@ -28486,7 +28516,7 @@ msgstr "bloco Imagem"
 msgid "The import runs in your browser: closing the drawer or the tab stops it, and you can resume it later from the same file."
 msgstr "A importação é executada no seu navegador: fechar o painel ou a aba a interrompe, e você poderá retomá-la depois com o mesmo arquivo."
 
-#: src/services/api/permissions.ts:998
+#: src/services/api/permissions.ts:1002
 msgid "The inbound events email providers send back — bounces, complaints, deliveries and replies — as the raw rows the provider posted."
 msgstr "Os eventos recebidos que os provedores de email devolvem — retornos, reclamações, entregas e respostas — como as linhas brutas que o provedor publicou."
 
@@ -28567,7 +28597,7 @@ msgstr "Não foi possível salvar a lista."
 msgid "The live map is on a computer."
 msgstr "O mapa ao vivo fica no computador."
 
-#: src/services/api/permissions.ts:994
+#: src/services/api/permissions.ts:998
 msgid "The log names every member's email and IP address and records refused actions. Grant read to the people who need to answer \"who did this\", not to everyone."
 msgstr "O log nomeia o email e o IP de cada membro e registra ações recusadas. Conceda leitura às pessoas que precisam responder \\\"quem fez isso\\\", não a todos."
 
@@ -28612,7 +28642,7 @@ msgstr "O único canal por enquanto"
 msgid "The operator {0} is not supported here"
 msgstr "O operador {0} não é compatível aqui"
 
-#: src/services/api/permissions.ts:802
+#: src/services/api/permissions.ts:806
 msgid "The outbound message log: every email the workspace sent, its delivery status, and the engagement counted against it."
 msgstr "O log de mensagens enviadas: cada email que o workspace enviou, seu status de entrega e o engajamento contabilizado para ele."
 
@@ -28690,7 +28720,7 @@ msgstr "O workspace solicitado não foi encontrado."
 msgid "The response was cut off because it reached the token limit. Lower the reasoning effort, simplify the request, or raise the token limit, then try again."
 msgstr "A resposta foi cortada porque atingiu o limite de tokens. Reduza o esforço de raciocínio, simplifique a solicitação ou aumente o limite de tokens e tente novamente."
 
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:161
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:162
 msgid "The rows sent so far stay imported. Drop the same file again to resume where it stopped."
 msgstr "As linhas já enviadas continuam importadas. Solte o mesmo arquivo de novo para continuar de onde parou."
 
@@ -28698,7 +28728,7 @@ msgstr "As linhas já enviadas continuam importadas. Solte o mesmo arquivo de no
 msgid "The saved branding cannot be read"
 msgstr "Não é possível ler a marca salva"
 
-#: src/components/contacts/ContactsCsvUploadDrawer.tsx:131
+#: src/components/contacts/ContactsCsvUploadDrawer.tsx:132
 msgid "The saved column mapping does not fit this file: map the columns, then import."
 msgstr "O mapeamento de colunas salvo não corresponde a este arquivo: mapeie as colunas e depois importe."
 
@@ -28754,7 +28784,7 @@ msgstr "O servidor reinicia para aplicar a configuração."
 msgid "The server restarts with the new settings. This usually takes a few seconds."
 msgstr "O servidor reinicia com as novas configurações. Isso costuma levar alguns segundos."
 
-#: src/components/contacts/sheet/ContactMessagesTab.tsx:48
+#: src/components/contacts/sheet/ContactMessagesTab.tsx:50
 #: src/components/logs/MessageDetail.tsx:165
 #: src/components/messages/MessageHistoryTable.tsx:78
 msgid "The server returned no template"
@@ -28796,7 +28826,7 @@ msgstr "O armazenamento recusou excluir {key}"
 msgid "The summary sent right after a purchase: items, totals, address."
 msgstr "O resumo enviado logo após uma compra: itens, totais, endereço."
 
-#: src/components/logs/MessageDetail.tsx:781
+#: src/components/logs/MessageDetail.tsx:783
 msgid "The template behind this message isn't available"
 msgstr "O template desta mensagem não está disponível"
 
@@ -28914,7 +28944,7 @@ msgstr "o vencedor não pode ser enviado automaticamente sem rastreamento"
 msgid "The winner is picked from a computer."
 msgstr "O vencedor é escolhido em um computador."
 
-#: src/services/api/permissions.ts:1032
+#: src/services/api/permissions.ts:1036
 msgid "The workspace record itself — its settings and its member roster — plus the custom contact field labels."
 msgstr "O próprio registro do workspace — suas configurações e sua lista de membros — mais os rótulos dos campos de contato personalizados."
 
@@ -28922,7 +28952,7 @@ msgstr "O próprio registro do workspace — suas configurações e sua lista de
 msgid "The workspace settings have been updated!"
 msgstr "As configurações do workspace foram atualizadas!"
 
-#: src/services/api/permissions.ts:973
+#: src/services/api/permissions.ts:977
 msgid "The workspace's audit log: who changed what, from where, and whether it was allowed. Owners always read it; a member or an API key reads it only with this grant."
 msgstr "O log de auditoria do workspace: quem alterou o quê, de onde, e se foi permitido. Proprietários sempre o leem; um membro ou uma chave de API só o lê com esta permissão."
 
@@ -28970,7 +29000,7 @@ msgstr "Tema v{themeVersion}"
 msgid "Themes"
 msgstr "Temas"
 
-#: src/services/api/permissions.ts:992
+#: src/services/api/permissions.ts:996
 msgid "There is nothing to write: the log is append-only, and the retention setting is owner-only. The switch is granted and locked for the same reason as the other unenforced verbs."
 msgstr "Não há nada para escrever: o log é somente de acréscimo e a retenção é exclusiva dos proprietários. O interruptor está concedido e bloqueado pelo mesmo motivo dos outros verbos não aplicados."
 
@@ -29209,7 +29239,7 @@ msgstr "Este deployment atingiu o número de workspaces que a licença permite. 
 #~ msgid "This deployment keeps working without them."
 #~ msgstr ""
 
-#: src/components/logs/MessageDetail.tsx:831
+#: src/components/logs/MessageDetail.tsx:833
 msgid "This email is sent as HTML only"
 msgstr "Este email é enviado apenas em HTML"
 
@@ -29241,7 +29271,7 @@ msgstr "Este campo é obrigatório"
 msgid "This file type can't be used here"
 msgstr "Este tipo de arquivo não pode ser usado aqui"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:286
+#: src/components/contacts/csv-import/ColumnsStep.tsx:294
 msgid "This file was partly imported on {date}"
 msgstr "Este arquivo foi importado em parte em {date}"
 
@@ -29318,7 +29348,7 @@ msgstr "Isto não é um endereço web. Cole um link como https://example.com/pag
 msgid "This is the ID that will be used as the utm_content parameter in the links URL to track the template"
 msgstr "Este é o ID que será usado como parâmetro utm_content na URL dos links para rastrear o template"
 
-#: src/services/api/permissions.ts:839
+#: src/services/api/permissions.ts:843
 msgid "This is where delivery statistics live, not under Broadcasts: a key that may create and send a broadcast still cannot read its open, click or bounce numbers without Message History read. The log carries recipient addresses and the rendered message data, so it is contact data by another name."
 msgstr "É aqui que ficam as estatísticas de entrega, e não em Broadcasts: uma chave que pode criar e enviar um broadcast ainda não consegue ler seus números de abertura, clique ou retorno sem leitura de Histórico de Mensagens. O log carrega endereços de destinatários e os dados renderizados da mensagem, então ele é dado de contato com outro nome."
 
@@ -29354,7 +29384,7 @@ msgstr "Esta licença cobre todo o deployment, ou seja, um banco de dados. Uma c
 msgid "This list is not created yet."
 msgstr "Esta lista ainda não foi criada."
 
-#: src/pages/ContactsPage.tsx:622
+#: src/pages/ContactsPage.tsx:636
 msgid "This list no longer exists"
 msgstr "Esta lista não existe mais"
 
@@ -29494,7 +29524,7 @@ msgstr "Esta regra não é válida."
 msgid "This section is empty. Add columns or groups to display content."
 msgstr "Esta seção está vazia. Adicione colunas ou grupos para exibir conteúdo."
 
-#: src/pages/ContactsPage.tsx:622
+#: src/pages/ContactsPage.tsx:636
 msgid "This segment no longer exists"
 msgstr "Este segmento não existe mais"
 
@@ -29595,15 +29625,15 @@ msgstr "Esta URL não é válida."
 msgid "This URL is too long."
 msgstr "Esta URL é longa demais."
 
-#: src/services/api/permissions.ts:1018
+#: src/services/api/permissions.ts:1022
 msgid "This verb gates nothing today. /api/llm.chat is the only LLM endpoint and it answers to LLM write, so there is nothing left for read to govern. The switch is granted and locked rather than denied, because storing it as \"off\" would be permanent: filling in a missing permission only ever adds what a grant lacks, so nothing would widen it if a later release gives this verb something real to gate."
 msgstr "Este verbo não protege nada hoje. /api/llm.chat é o único endpoint de LLM e ele responde à escrita de LLM, então não sobra nada para a leitura governar. O interruptor é concedido e travado em vez de negado, porque armazená-lo como \"desligado\" seria permanente: preencher uma permissão ausente apenas acrescenta o que falta a uma concessão, então nada o ampliaria caso uma versão futura dê a este verbo algo real para proteger."
 
-#: src/services/api/permissions.ts:837
+#: src/services/api/permissions.ts:841
 msgid "This verb gates nothing today. Every message history call the API offers is a read, and rows are written by the sending pipeline itself, never by anything you can call. The switch is granted and locked rather than denied, because storing it as \"off\" would be permanent: filling in a missing permission only ever adds what a grant lacks, so nothing would widen it if a later release gives this verb something real to gate."
 msgstr "Este verbo não protege nada hoje. Toda chamada de histórico de mensagens que a API oferece é uma leitura, e as linhas são gravadas pelo próprio pipeline de envio, nunca por algo que você possa chamar. O interruptor é concedido e travado em vez de negado, porque armazená-lo como \"desligado\" seria permanente: preencher uma permissão ausente apenas acrescenta o que falta a uma concessão, então nada o ampliaria caso uma versão futura dê a este verbo algo real para proteger."
 
-#: src/services/api/permissions.ts:1009
+#: src/services/api/permissions.ts:1013
 msgid "This verb gates nothing today. Exactly one inbound webhook event call is permission-checked and it is a read; the rows themselves arrive on the provider callback routes /webhooks/email and /webhooks/email/inbound, which carry no workspace session and so consult no grant. The switch is granted and locked for the same reason as the other unenforced verbs."
 msgstr "Este verbo não protege nada hoje. Exatamente uma chamada de eventos de webhook recebidos passa por verificação de permissão, e ela é uma leitura; as próprias linhas chegam pelas rotas de callback do provedor /webhooks/email e /webhooks/email/inbound, que não carregam sessão de workspace e por isso não consultam nenhuma concessão. O interruptor está concedido e bloqueado pelo mesmo motivo dos outros verbos não aplicados."
 
@@ -29644,7 +29674,7 @@ msgstr "Isso invalidará o segredo atual. Você precisará atualizar seu recepto
 msgid "This will permanently delete the workspace \"{0}\" and all of its data. To confirm, please enter the workspace ID:"
 msgstr "Isso excluirá permanentemente o workspace \"{0}\" e todos os seus dados. Para confirmar, por favor digite o ID do workspace:"
 
-#: src/components/contacts/ContactsTable.tsx:114
+#: src/components/contacts/ContactsTable.tsx:116
 #: src/components/contacts/sheet/ContactSheetTopActions.tsx:64
 msgid "This will permanently remove the contact and their subscriptions."
 msgstr "Isso removerá permanentemente o contato e suas assinaturas."
@@ -29781,8 +29811,8 @@ msgstr "O TimeScore é a mediana do tempo de engajamento das sessões humanas. O
 #: src/components/broadcasts/compose/SendingCard.tsx:116
 #: src/components/broadcasts/compose/SendingCard.tsx:118
 #: src/components/contacts/contactColumns.ts:68
-#: src/components/contacts/ContactsTable.tsx:331
-#: src/components/contacts/csv-import/contactFields.ts:31
+#: src/components/contacts/ContactsTable.tsx:333
+#: src/components/contacts/csv-import/contactFields.ts:32
 #: src/components/contacts/sheet/contactFieldLabels.ts:34
 #: src/components/segment/segmentLabels.ts:25
 #: src/components/settings/GeneralSettings.tsx:216
@@ -29806,7 +29836,7 @@ msgstr "O fuso horário é obrigatório"
 msgid "Timezone used for dates"
 msgstr "Fuso horário usado para datas"
 
-#: src/components/contacts/ContactsTable.tsx:303
+#: src/components/contacts/ContactsTable.tsx:305
 msgid "Timezone:"
 msgstr "Fuso Horário:"
 
@@ -29892,7 +29922,7 @@ msgstr "Chave privada TLS (Base64)"
 msgid "TLS private key is required"
 msgstr "A chave privada TLS é obrigatória"
 
-#: src/components/logs/MessageDetail.tsx:357
+#: src/components/logs/MessageDetail.tsx:359
 msgid "To {recipient}"
 msgstr "Para {recipient}"
 
@@ -30176,7 +30206,7 @@ msgid "Tracked on {tracked} of {total} emails"
 msgstr "Rastreado em {tracked} de {total} emails"
 
 #: src/components/contacts/ContactsFilters.tsx:29
-#: src/components/logs/MessageDetail.tsx:699
+#: src/components/logs/MessageDetail.tsx:701
 #: src/components/settings/WebAnalyticsSettings.tsx:278
 #: src/components/transactional/NotificationChecks.tsx:217
 #: src/components/transactional/TransactionalDetail.tsx:409
@@ -30195,8 +30225,8 @@ msgstr "O rastreamento (aberturas e cliques) deve estar habilitado nas configura
 #~ msgstr "O rastreamento (aberturas e cliques) deve estar habilitado nas configurações do seu workspace para usar este recurso"
 
 #: src/components/contacts/contactColumns.ts:72
-#: src/components/contacts/ContactsTable.tsx:333
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:277
+#: src/components/contacts/ContactsTable.tsx:335
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:290
 msgid "Tracking consent"
 msgstr "Consentimento ao rastreamento"
 
@@ -30277,7 +30307,7 @@ msgstr "Emails transacionais"
 msgid "Transactional notification"
 msgstr "Notificação transacional"
 
-#: src/services/api/permissions.ts:700
+#: src/services/api/permissions.ts:704
 msgid "Transactional notification definitions and every path that actually sends an email through the workspace's provider credentials."
 msgstr "Definições de notificações transacionais e todos os caminhos que de fato enviam um email através das credenciais de provedor do workspace."
 
@@ -30470,7 +30500,7 @@ msgstr "Ative primeiro a autenticação de dois fatores na sua própria conta, p
 msgid "Turn the A/B test off?"
 msgstr "Desativar o teste A/B?"
 
-#: src/services/api/permissions.ts:574
+#: src/services/api/permissions.ts:578
 msgid "Turn the blog on or off and change its title, SEO, pagination and feed settings"
 msgstr "Ligar ou desligar o blog e alterar seu título, SEO, paginação e configurações de feed"
 
@@ -30478,7 +30508,7 @@ msgstr "Ligar ou desligar o blog e alterar seu título, SEO, paginação e confi
 msgid "Turn the captcha off first"
 msgstr "Desative o captcha primeiro"
 
-#: src/services/api/permissions.ts:900
+#: src/services/api/permissions.ts:904
 msgid "Turn web analytics on or off and change its allowed domains, filters, custom dimension labels and email-link identification"
 msgstr "Ligar ou desligar o web analytics e alterar seus domínios permitidos, filtros, rótulos de dimensões personalizadas e identificação por link de email"
 
@@ -30535,7 +30565,7 @@ msgstr "Autenticação de dois fatores desativada"
 #~ msgid "type"
 #~ msgstr "tipo"
 
-#: src/components/contacts/sheet/ContactMessagesTab.tsx:267
+#: src/components/contacts/sheet/ContactMessagesTab.tsx:276
 #: src/components/file_manager/FilePreview.tsx:48
 #: src/components/logs/InboundWebhooksTab.tsx:181
 #: src/components/settings/CustomFieldsConfiguration.tsx:190
@@ -30648,7 +30678,7 @@ msgid "Unique clicks counts each recipient once per link — someone who clicks 
 msgstr "Cliques únicos conta cada destinatário uma vez por link — quem clica em vários links aparece em todas as linhas, então estes valores não somam o número total de pessoas que clicaram nesta variação."
 
 #: src/components/blog/PostsTable.tsx:331
-#: src/components/contacts/ContactUpsertDrawer.tsx:434
+#: src/components/contacts/ContactUpsertDrawer.tsx:439
 #: src/components/contacts/TrackingConsent.tsx:14
 #: src/components/contacts/trackingConsentOptions.ts:16
 #: src/components/settings/MCPSettings.tsx:253
@@ -30658,7 +30688,7 @@ msgstr "Cliques únicos conta cada destinatário uma vez por link — quem clica
 msgid "Unknown"
 msgstr "Desconhecido"
 
-#: src/components/contacts/ContactsTable.tsx:297
+#: src/components/contacts/ContactsTable.tsx:299
 msgid "Unknown date"
 msgstr "Data desconhecida"
 
@@ -30667,8 +30697,8 @@ msgid "Unknown device"
 msgstr "Dispositivo desconhecido"
 
 #: src/components/contacts/bulk-update/useBulkUpdateRun.ts:92
-#: src/components/contacts/csv-import/useCsvImportRun.ts:169
-#: src/components/contacts/csv-import/useCsvImportRun.ts:175
+#: src/components/contacts/csv-import/useCsvImportRun.ts:173
+#: src/components/contacts/csv-import/useCsvImportRun.ts:179
 #: src/layouts/WorkspaceLayout.tsx:142
 msgid "Unknown error"
 msgstr "Erro desconhecido"
@@ -30794,7 +30824,7 @@ msgstr "Cancelar a assinatura de uma lista"
 
 #: src/components/contacts/BulkActionsBar.tsx:92
 #: src/components/contacts/BulkActionsBar.tsx:160
-#: src/pages/ContactsPage.tsx:301
+#: src/pages/ContactsPage.tsx:311
 msgid "Unsubscribe from list"
 msgstr "Cancelar assinatura da lista"
 
@@ -30810,7 +30840,7 @@ msgstr "Cancelar assinatura da lista"
 #: src/components/contacts/sheet/MessageJourneySteps.tsx:47
 #: src/components/lists/ListHeader.tsx:40
 #: src/components/logs/labels.ts:108
-#: src/components/logs/MessageDetail.tsx:463
+#: src/components/logs/MessageDetail.tsx:465
 #: src/components/logs/MessagesTab.tsx:279
 #: src/components/messages/MessageHistoryTable.tsx:384
 #: src/components/transactional/RecentSends.tsx:41
@@ -30883,8 +30913,8 @@ msgstr "Atualizar"
 msgid "Update available"
 msgstr "Atualização disponível"
 
-#: src/components/contacts/ContactUpsertDrawer.tsx:503
 #: src/components/contacts/ContactUpsertDrawer.tsx:508
+#: src/components/contacts/ContactUpsertDrawer.tsx:513
 msgid "Update Contact"
 msgstr "Atualizar Contato"
 
@@ -30936,7 +30966,7 @@ msgstr "Atualizado {updatedAt} ({timezone})"
 msgid "Updated as you type"
 msgstr "Atualizado enquanto você digita"
 
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:297
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:310
 #: src/components/segment/segmentLabels.ts:32
 msgid "Updated At"
 msgstr "Atualizado Em"
@@ -31047,8 +31077,8 @@ msgstr "Atualizações e telemetria"
 msgid "Upload"
 msgstr "Upload"
 
-#: src/services/api/permissions.ts:474
-#: src/services/api/permissions.ts:578
+#: src/services/api/permissions.ts:478
+#: src/services/api/permissions.ts:582
 msgid "Upload a file to the workspace's storage (Templates or Blog write allows it)"
 msgstr "Enviar um arquivo para o armazenamento do workspace (escrita de Templates ou Blog permite)"
 
@@ -31563,7 +31593,7 @@ msgstr "Variáveis usadas"
 msgid "Variant"
 msgstr "Variante"
 
-#: src/components/contacts/sheet/ContactMessagesTab.tsx:112
+#: src/components/contacts/sheet/ContactMessagesTab.tsx:114
 msgid "Variant {variant}"
 msgstr "Variante {variant}"
 
@@ -31756,8 +31786,8 @@ msgstr "Ver documentação do SMTP Bridge e guia de configuração"
 msgid "View snippet"
 msgstr "Ver snippet"
 
-#: src/components/contacts/sheet/ContactMessagesTab.tsx:306
-#: src/components/contacts/sheet/ContactMessagesTab.tsx:309
+#: src/components/contacts/sheet/ContactMessagesTab.tsx:315
+#: src/components/contacts/sheet/ContactMessagesTab.tsx:318
 msgid "View the sent email"
 msgstr "Ver o email enviado"
 
@@ -32033,7 +32063,7 @@ msgstr "Rastreamento web"
 msgid "Web version of the email"
 msgstr "Versão web do e-mail"
 
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:343
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:357
 msgid "Web visits"
 msgstr "Visitas web"
 
@@ -32186,7 +32216,7 @@ msgstr "Visita ao site: {pages}"
 msgid "Website visit: {pages}, {duration}"
 msgstr "Visita ao site: {pages}, {duration}"
 
-#: src/services/api/permissions.ts:843
+#: src/services/api/permissions.ts:847
 msgid "Website visitor analytics — sessions, page views and goals — the annotations drawn on those charts, and the historical backfill."
 msgstr "Analytics de visitantes do site — sessões, visualizações de página e metas — as anotações desenhadas nesses gráficos, e o reprocessamento histórico."
 
@@ -32734,7 +32764,7 @@ msgstr "Configurações do workspace atualizadas com sucesso"
 #~ msgid "Workspace write is far narrower than its name: the only workspace endpoint it gates is /api/workspaces.setCustomFieldLabels. Renaming or deleting the workspace, and creating, updating or deleting an integration, are owner-only and consult no permission at all — granting this does not confer them, and an owner has them without it. /api/workspaces.list is not gated either: it returns the workspaces you belong to whatever this switch says. Two settings endpoints that look like workspace configuration answer elsewhere — /api/workspaces.setBlogSettings to Blog write, and /api/workspaces.setWebAnalyticsSettings to Web Analytics write."
 #~ msgstr "A escrita de Workspace é bem mais restrita do que o nome sugere: o único endpoint de workspace que ela protege é /api/workspaces.setCustomFieldLabels. Renomear ou excluir o workspace, e criar, atualizar ou excluir uma integração, são ações exclusivas do proprietário e não consultam permissão alguma — conceder isto não as confere, e um proprietário as tem sem isto. /api/workspaces.list também não é protegido: ele retorna os workspaces aos quais você pertence, independentemente do que este interruptor disser. Dois endpoints de configurações que parecem ser configuração de workspace respondem em outro lugar — /api/workspaces.setBlogSettings à escrita de Blog, e /api/workspaces.setWebAnalyticsSettings à escrita de Web Analytics."
 
-#: src/services/api/permissions.ts:1077
+#: src/services/api/permissions.ts:1081
 msgid "Workspace write is far narrower than its name: the only workspace endpoint it gates is /api/workspaces.setCustomFieldLabels. Renaming or deleting the workspace, creating, updating or deleting an integration, and testing an email provider, are owner-only and consult no permission at all — granting this does not confer them, and an owner has them without it. /api/workspaces.list is not gated either: it returns the workspaces you belong to whatever this switch says. Two settings endpoints that look like workspace configuration answer elsewhere — /api/workspaces.setBlogSettings to Blog write, and /api/workspaces.setWebAnalyticsSettings to Web Analytics write."
 msgstr "A escrita de Workspace é bem mais restrita do que o nome sugere: o único endpoint de workspace que ela protege é /api/workspaces.setCustomFieldLabels. Renomear ou excluir o workspace, criar, atualizar ou excluir uma integração, e testar um provedor de email, são ações exclusivas do proprietário e não consultam permissão alguma — conceder isto não as confere, e um proprietário as tem sem isto. /api/workspaces.list também não é protegido: ele retorna os workspaces aos quais você pertence, independentemente do que este interruptor disser. Dois endpoints de configurações que parecem ser configuração de workspace respondem em outro lugar — /api/workspaces.setBlogSettings à escrita de Blog, e /api/workspaces.setWebAnalyticsSettings à escrita de Web Analytics."
 
@@ -32773,11 +32803,11 @@ msgstr "Contêiner wrapper"
 msgid "Write"
 msgstr "Escrita"
 
-#: src/services/api/permissions.ts:267
+#: src/services/api/permissions.ts:271
 msgid "Write contact fields beyond the recipient's email address; without it the send still creates the recipient but carries only the email (also needs Transactional write)"
 msgstr "Gravar campos de contato além do endereço de email do destinatário; sem isso o envio ainda cria o destinatário, mas carrega apenas o email (também requer escrita de Transacional)"
 
-#: src/services/api/permissions.ts:969
+#: src/services/api/permissions.ts:973
 msgid "Write decides where the workspace's event stream goes: create and update both accept any URL, and the delivery log that read opens carries the event payloads themselves. Two neighbours on the same routes answer to something else — /api/webhookSubscriptions.regenerateSecret is owner-only whatever this switch says, and /api/webhookSubscriptions.eventTypes is a fixed catalogue that checks nothing at all. Reading a subscription hides its signing secret from everyone but an owner."
 msgstr "A escrita decide para onde vai o fluxo de eventos do workspace: criar e atualizar aceitam qualquer URL, e o log de entregas que a leitura abre carrega os próprios payloads dos eventos. Dois vizinhos nas mesmas rotas respondem a outra coisa — /api/webhookSubscriptions.regenerateSecret é exclusivo do proprietário, diga o que disser este interruptor, e /api/webhookSubscriptions.eventTypes é um catálogo fixo que não verifica nada. Ler uma assinatura oculta o segredo de assinatura dela de todos, exceto de um proprietário."
 
@@ -32785,7 +32815,7 @@ msgstr "A escrita decide para onde vai o fluxo de eventos do workspace: criar e 
 msgid "Write includes deleting. A greyed switch that stays on is not enforced yet, so it is always granted."
 msgstr "A escrita inclui exclusão. Um interruptor desabilitado que permanece ligado ainda não é aplicado, então ele é sempre concedido."
 
-#: src/services/api/permissions.ts:271
+#: src/services/api/permissions.ts:275
 msgid "Write includes permanent deletion and bulk overwriting: `/api/contacts.import` overwrites every field each row carries, so a single call can rewrite your whole contact database. This is not \"can add contacts\". Read also covers custom events and the contact timeline, which the name does not suggest. Two other grants reach contact data without this one: Lists write on its own lets anyone create or overwrite a complete contact record through `/api/lists.subscribe`, and Automations write can send the complete contact record to any URL through a webhook node."
 msgstr "A escrita inclui exclusão permanente e sobrescrita em massa: `/api/contacts.import` sobrescreve todos os campos que cada linha carrega, então uma única chamada pode reescrever todo o seu banco de dados de contatos. Isso não é \"pode adicionar contatos\". A leitura também abrange eventos personalizados e a linha do tempo do contato, o que o nome não sugere. Outras duas concessões alcançam dados de contato sem esta: a escrita de Listas sozinha permite a qualquer um criar ou sobrescrever um registro de contato completo através de `/api/lists.subscribe`, e a escrita de Automações pode enviar o registro completo do contato para qualquer URL através de um nó de webhook."
 
@@ -32850,7 +32880,7 @@ msgstr "anos"
 #: src/components/blog/PostDrawer.tsx:587
 #: src/components/broadcasts/HeadersEditor.tsx:65
 #: src/components/broadcasts/useBroadcastActions.tsx:209
-#: src/components/contacts/ContactUpsertDrawer.tsx:560
+#: src/components/contacts/ContactUpsertDrawer.tsx:565
 #: src/components/contacts/SegmentDefinedBy.tsx:56
 #: src/components/logs/MessagesTab.tsx:370
 #: src/components/logs/MessagesTab.tsx:373
@@ -32956,8 +32986,8 @@ msgid "You don't have access to automations"
 msgstr "Você não tem acesso às automações"
 
 #: src/mobile/pages/MobileContactsPage.tsx:126
-#: src/pages/ContactsPage.tsx:473
-#: src/pages/ContactsPage.tsx:566
+#: src/pages/ContactsPage.tsx:487
+#: src/pages/ContactsPage.tsx:580
 msgid "You don't have access to contacts"
 msgstr "Você não tem acesso aos contatos"
 
@@ -33020,7 +33050,7 @@ msgstr "Você não tem permissão de escrita para contatos"
 #: src/components/contacts/BulkActionsBar.tsx:49
 #: src/components/contacts/BulkUpdateDrawer.tsx:307
 #: src/components/contacts/ContactsViewHeader.tsx:212
-#: src/components/contacts/csv-import/ColumnsStep.tsx:217
+#: src/components/contacts/csv-import/ColumnsStep.tsx:223
 msgid "You don't have write permission for lists"
 msgstr "Você não tem permissão de escrita para listas"
 
@@ -33075,7 +33105,7 @@ msgstr "Você entrou em {workspaceName}"
 #~ msgid "You must configure a Custom Endpoint URL in General Settings above before enabling the blog."
 #~ msgstr "Você deve configurar uma URL de Endpoint Personalizado nas Configurações Gerais acima antes de habilitar o blog."
 
-#: src/components/logs/MessageDetail.tsx:366
+#: src/components/logs/MessageDetail.tsx:368
 msgid "You need access to contacts"
 msgstr "Você precisa de acesso aos contatos"
 
@@ -33088,7 +33118,7 @@ msgstr "Você precisa de acesso ao histórico de mensagens"
 msgid "You need access to message history to see sends"
 msgstr "Você precisa de acesso ao histórico de mensagens para ver os envios"
 
-#: src/components/logs/MessageDetail.tsx:779
+#: src/components/logs/MessageDetail.tsx:781
 #: src/components/transactional/notificationRules.ts:61
 #: src/components/transactional/PreviewPanel.tsx:75
 msgid "You need access to templates"

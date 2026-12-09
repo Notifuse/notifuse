@@ -54,19 +54,25 @@ const expiredContactPredicate = `
 		LEAST(c.created_at, c.db_created_at),
 		COALESCE((
 			SELECT MAX(LEAST(ce.occurred_at, NOW())) FROM custom_events ce
-			WHERE ce.email = c.email AND ce.event_name = ANY($3::text[]) AND ce.deleted_at IS NULL
+			WHERE ce.contact_id = c.id AND ce.event_name = ANY($3::text[]) AND ce.deleted_at IS NULL
 		), '-infinity'::timestamptz)
 	) < $2
 	AND NOT EXISTS (
 		SELECT 1 FROM contact_lists cl
-		WHERE cl.email = c.email AND cl.list_id = ANY($4::text[]) AND cl.deleted_at IS NULL
+		WHERE cl.contact_id = c.id AND cl.list_id = ANY($4::text[]) AND cl.deleted_at IS NULL
 	)
 	AND NOT EXISTS (
-		SELECT 1 FROM contact_segments cs WHERE cs.email = c.email AND cs.segment_id = ANY($5::text[])
+		SELECT 1 FROM contact_segments cs WHERE cs.contact_id = c.id AND cs.segment_id = ANY($5::text[])
 	)`
 
+// expiredContactsFrom reads contacts c with their engagement row e, after the cursor $1 (a
+// contact id, or empty for the start).
+const expiredContactsFrom = `FROM contacts c
+		LEFT JOIN contact_engagement e ON e.contact_id = c.id
+		WHERE ($1::text = '' OR c.id > NULLIF($1::text, '')::uuid) AND `
+
 func expiredArgs(q domain.ExpiredContactsQuery) []interface{} {
-	return []interface{}{q.AfterEmail, q.EngagedBefore,
+	return []interface{}{q.AfterContactID, q.EngagedBefore,
 		pq.Array(nonNil(q.EngagementEventNames)), pq.Array(nonNil(q.ExemptListIDs)), pq.Array(nonNil(q.ExemptSegmentIDs))}
 }
 
@@ -86,27 +92,28 @@ func (r *dataRetentionRepository) db(ctx context.Context, workspaceID string) (*
 }
 
 func (r *dataRetentionRepository) ListExpiredContacts(ctx context.Context, workspaceID string, q domain.ExpiredContactsQuery) ([]string, error) {
+	if q.AfterContactID != "" && !domain.IsContactID(q.AfterContactID) {
+		return nil, fmt.Errorf("failed to list expired contacts: %q is not a contact id", q.AfterContactID)
+	}
 	db, err := r.db(ctx, workspaceID)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.QueryContext(ctx, `SELECT c.email FROM contacts c
-		LEFT JOIN contact_engagement e ON e.email = c.email
-		WHERE c.email > $1 AND `+expiredContactPredicate+`
-		ORDER BY c.email LIMIT $6`, append(expiredArgs(q), q.Limit)...)
+	rows, err := db.QueryContext(ctx, `SELECT c.id::text `+expiredContactsFrom+expiredContactPredicate+`
+		ORDER BY c.id LIMIT $6`, append(expiredArgs(q), q.Limit)...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list expired contacts: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	var emails []string
+	var ids []string
 	for rows.Next() {
-		var email string
-		if err := rows.Scan(&email); err != nil {
+		var id string
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		emails = append(emails, email)
+		ids = append(ids, id)
 	}
-	return emails, rows.Err()
+	return ids, rows.Err()
 }
 
 func (r *dataRetentionRepository) CountExpiredContacts(ctx context.Context, workspaceID string, q domain.ExpiredContactsQuery) (int64, int64, error) {
@@ -114,15 +121,13 @@ func (r *dataRetentionRepository) CountExpiredContacts(ctx context.Context, work
 	if err != nil {
 		return 0, 0, err
 	}
-	q.AfterEmail = ""
+	q.AfterContactID = ""
 	var contacts, optOuts int64
 	err = db.QueryRowContext(ctx, `WITH expired AS (
-			SELECT c.email FROM contacts c
-			LEFT JOIN contact_engagement e ON e.email = c.email
-			WHERE c.email > $1 AND `+expiredContactPredicate+`
+			SELECT c.id `+expiredContactsFrom+expiredContactPredicate+`
 		)
 		SELECT (SELECT COUNT(*) FROM expired),
-			(SELECT COUNT(*) FROM contact_lists cl JOIN expired x ON x.email = cl.email
+			(SELECT COUNT(*) FROM contact_lists cl JOIN expired x ON x.id = cl.contact_id
 			 WHERE cl.status IN ('unsubscribed', 'bounced', 'complained'))`, expiredArgs(q)...).Scan(&contacts, &optOuts)
 	if err != nil {
 		return 0, 0, fmt.Errorf("failed to count expired contacts: %w", err)
@@ -130,14 +135,28 @@ func (r *dataRetentionRepository) CountExpiredContacts(ctx context.Context, work
 	return contacts, optOuts, nil
 }
 
-// deleteExpiredListRowsSQL is Lot 0's delete-and-hash statement in its batch form: the rows
-// are deleted and their opt-outs hashed in one statement.
-const deleteExpiredListRowsSQL = `WITH gone AS (
-		DELETE FROM contact_lists WHERE email = ANY($1::text[])
-		RETURNING email, list_id, status, deleted_at, updated_at
+// The statements of the purge transaction take the contacts it deletes as two arrays of the
+// same order: $1 their ids, $2 the address each one holds, read under the lock on its row.
+const (
+	// The unique index on contact_id is partial, and PostgreSQL only takes it for the
+	// conflict with its predicate repeated. A request the contact already had (a manual
+	// deletion given up before the contact row) is taken over, with the address of now.
+	queueExpiredContactsSQL = `INSERT INTO data_retention_erasure_queue (email, contact_id, run_id)
+		SELECT doomed.email, doomed.id, $3
+		FROM unnest($1::uuid[], $2::text[]) AS doomed(id, email)
+		ON CONFLICT (contact_id) WHERE contact_id IS NOT NULL
+		DO UPDATE SET email = EXCLUDED.email, run_id = EXCLUDED.run_id`
+
+	// deleteExpiredListRowsSQL is Lot 0's delete-and-hash statement in its batch form: the
+	// rows are deleted and their opt-outs hashed in one statement.
+	deleteExpiredListRowsSQL = `WITH gone AS (
+		DELETE FROM contact_lists cl
+		USING unnest($1::uuid[], $2::text[]) AS doomed(id, email)
+		WHERE cl.contact_id = doomed.id
+		RETURNING doomed.email, cl.list_id, cl.status, cl.deleted_at, cl.updated_at
 	)
 	INSERT INTO contact_opt_out_hashes (email_hash, list_id, status, removed, opted_out_at, recorded_at, source)
-	SELECT contact_opt_out_hash(gone.email), gone.list_id, gone.status, gone.deleted_at IS NOT NULL, gone.updated_at, NOW(), $2
+	SELECT contact_opt_out_hash(gone.email), gone.list_id, gone.status, gone.deleted_at IS NOT NULL, gone.updated_at, NOW(), $3
 	FROM gone
 	WHERE gone.status IN ('unsubscribed', 'bounced', 'complained')
 	ON CONFLICT (email_hash, list_id) DO UPDATE
@@ -145,23 +164,30 @@ const deleteExpiredListRowsSQL = `WITH gone AS (
 		recorded_at = EXCLUDED.recorded_at, source = EXCLUDED.source
 	WHERE EXCLUDED.opted_out_at >= contact_opt_out_hashes.opted_out_at`
 
+	// Their queued mail: the rows noted with their id, and the rows noted with no contact
+	// at the address they hold, which the lock on their row keeps theirs.
+	deleteExpiredQueuedMailSQL = `DELETE FROM email_queue q
+		USING unnest($1::uuid[], $2::text[]) AS doomed(id, email)
+		WHERE q.contact_id = doomed.id OR (q.contact_id IS NULL AND q.contact_email = doomed.email)`
+)
+
 // DeleteExpiredContacts runs the short transaction of the batch erasure. The contacts are
 // locked and checked again (one may have engaged since it was listed); those still expired
-// are queued for the rest of their history, then lose their list rows (opt-outs hashed),
-// their queued mail, their segment memberships and their contact row. The rest of their
-// history is erased from the queue afterwards, statement by statement: a crash leaves the
-// queue to finish from.
-func (r *dataRetentionRepository) DeleteExpiredContacts(ctx context.Context, workspaceID, runID string, q domain.ExpiredContactsQuery, emails []string) ([]string, int64, error) {
-	if len(emails) == 0 {
+// get an erasure request for the rest of their history, then lose their list rows (opt-outs
+// hashed), their queued mail, their segment memberships and their contact row. The rest of
+// their history is erased from the requests afterwards, statement by statement: a crash
+// leaves the requests to finish from.
+func (r *dataRetentionRepository) DeleteExpiredContacts(ctx context.Context, workspaceID, runID string, q domain.ExpiredContactsQuery, contactIDs []string) ([]string, int64, error) {
+	if len(contactIDs) == 0 {
 		return nil, 0, nil
 	}
 	db, err := r.db(ctx, workspaceID)
 	if err != nil {
 		return nil, 0, err
 	}
-	var deleted []string
+	var deleted, emails []string
 	var optOuts int64
-	q.AfterEmail = "" // the recheck covers the given addresses, wherever the listing stood
+	q.AfterContactID = "" // the recheck covers the given contacts, wherever the listing stood
 	err = inPurge(ctx, db, func(tx *sql.Tx) error {
 		// The exemptions are locked for the transaction and checked again: an exempt list or
 		// segment deleted since the run started, or a segment being rebuilt, would let its
@@ -170,22 +196,21 @@ func (r *dataRetentionRepository) DeleteExpiredContacts(ctx context.Context, wor
 		if err := lockExemptions(ctx, tx, q.ExemptListIDs, q.ExemptSegmentIDs); err != nil {
 			return err
 		}
-		args := append(expiredArgs(q), pq.Array(emails))
-		rows, err := tx.QueryContext(ctx, `SELECT c.email FROM contacts c
-			LEFT JOIN contact_engagement e ON e.email = c.email
-			WHERE c.email > $1 AND c.email = ANY($6::text[]) AND `+expiredContactPredicate+`
-			ORDER BY c.email
+		args := append(expiredArgs(q), pq.Array(contactIDs))
+		rows, err := tx.QueryContext(ctx, `SELECT c.id::text, c.email `+expiredContactsFrom+`c.id = ANY($6::uuid[]) AND `+expiredContactPredicate+`
+			ORDER BY c.id
 			FOR UPDATE OF c`, args...)
 		if err != nil {
 			return fmt.Errorf("failed to lock expired contacts: %w", err)
 		}
 		for rows.Next() {
-			var email string
-			if err := rows.Scan(&email); err != nil {
+			var id, email string
+			if err := rows.Scan(&id, &email); err != nil {
 				_ = rows.Close()
 				return err
 			}
-			deleted = append(deleted, email)
+			deleted = append(deleted, id)
+			emails = append(emails, email)
 		}
 		_ = rows.Close()
 		if err := rows.Err(); err != nil {
@@ -194,23 +219,23 @@ func (r *dataRetentionRepository) DeleteExpiredContacts(ctx context.Context, wor
 		if len(deleted) == 0 {
 			return nil
 		}
-		doomed := pq.Array(deleted)
-		if _, err := tx.ExecContext(ctx, `INSERT INTO data_retention_erasure_queue (email, run_id)
-			SELECT unnest($1::text[]), $2
-			ON CONFLICT (email) DO UPDATE SET run_id = EXCLUDED.run_id`, doomed, runID); err != nil {
+		doomed, addresses := pq.Array(deleted), pq.Array(emails)
+		if _, err := tx.ExecContext(ctx, queueExpiredContactsSQL, doomed, addresses, runID); err != nil {
 			return fmt.Errorf("failed to queue the erasure: %w", err)
 		}
-		result, err := tx.ExecContext(ctx, deleteExpiredListRowsSQL, doomed, string(domain.OptOutHashSourceRetention))
+		result, err := tx.ExecContext(ctx, deleteExpiredListRowsSQL, doomed, addresses, string(domain.OptOutHashSourceRetention))
 		if err != nil {
 			return fmt.Errorf("failed to record opt-out hashes: %w", err)
 		}
 		if optOuts, err = result.RowsAffected(); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, deleteExpiredQueuedMailSQL, doomed, addresses); err != nil {
+			return fmt.Errorf("failed to delete expired contacts: %w", err)
+		}
 		for _, statement := range []string{
-			`DELETE FROM email_queue WHERE contact_email = ANY($1::text[])`,
-			`DELETE FROM contact_segments WHERE email = ANY($1::text[])`,
-			`DELETE FROM contacts WHERE email = ANY($1::text[])`,
+			`DELETE FROM contact_segments WHERE contact_id = ANY($1::uuid[])`,
+			`DELETE FROM contacts WHERE id = ANY($1::uuid[])`,
 		} {
 			if _, err := tx.ExecContext(ctx, statement, doomed); err != nil {
 				return fmt.Errorf("failed to delete expired contacts: %w", err)
@@ -248,59 +273,44 @@ func lockExemptions(ctx context.Context, tx *sql.Tx, listIDs, segmentIDs []strin
 	return check(`SELECT COUNT(*) FROM (SELECT id FROM segments WHERE id = ANY($1::text[]) AND status = 'active' FOR SHARE) s`, segmentIDs)
 }
 
-func (r *dataRetentionRepository) Requeue(ctx context.Context, workspaceID, email string) error {
+func (r *dataRetentionRepository) Requeue(ctx context.Context, workspaceID, requestID string) error {
 	db, err := r.db(ctx, workspaceID)
 	if err != nil {
 		return err
 	}
-	if _, err := db.ExecContext(ctx, `UPDATE data_retention_erasure_queue SET enqueued_at = NOW() WHERE email = $1`, email); err != nil {
+	if _, err := db.ExecContext(ctx, `UPDATE data_retention_erasure_queue SET enqueued_at = NOW() WHERE id = $1::uuid`, requestID); err != nil {
 		return fmt.Errorf("failed to requeue: %w", err)
 	}
 	return nil
 }
 
-func (r *dataRetentionRepository) ErasureQueue(ctx context.Context, workspaceID string, limit int) ([]string, error) {
+// The requests whose contact still exists are left out before the limit: a manual deletion
+// that stopped before the contact row leaves its request for as long as the contact lives,
+// and any number of those must not hide the requests to finish.
+const erasureQueueSQL = `SELECT q.id::text, q.email, COALESCE(q.contact_id::text, '')
+	FROM data_retention_erasure_queue q
+	WHERE q.contact_id IS NULL OR NOT EXISTS (SELECT 1 FROM contacts c WHERE c.id = q.contact_id)
+	ORDER BY q.enqueued_at, q.id LIMIT $1`
+
+func (r *dataRetentionRepository) ErasureQueue(ctx context.Context, workspaceID string, limit int) ([]domain.ErasureRequest, error) {
 	db, err := r.db(ctx, workspaceID)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.QueryContext(ctx, `SELECT email FROM data_retention_erasure_queue ORDER BY enqueued_at, email LIMIT $1`, limit)
+	rows, err := db.QueryContext(ctx, erasureQueueSQL, limit)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the erasure queue: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	var emails []string
+	var requests []domain.ErasureRequest
 	for rows.Next() {
-		var email string
-		if err := rows.Scan(&email); err != nil {
+		var request domain.ErasureRequest
+		if err := rows.Scan(&request.ID, &request.Email, &request.ContactID); err != nil {
 			return nil, err
 		}
-		emails = append(emails, email)
+		requests = append(requests, request)
 	}
-	return emails, rows.Err()
-}
-
-func (r *dataRetentionRepository) Dequeue(ctx context.Context, workspaceID, email string) error {
-	db, err := r.db(ctx, workspaceID)
-	if err != nil {
-		return err
-	}
-	if _, err := db.ExecContext(ctx, `DELETE FROM data_retention_erasure_queue WHERE email = $1`, email); err != nil {
-		return fmt.Errorf("failed to dequeue: %w", err)
-	}
-	return nil
-}
-
-func (r *dataRetentionRepository) ContactExists(ctx context.Context, workspaceID, email string) (bool, error) {
-	db, err := r.db(ctx, workspaceID)
-	if err != nil {
-		return false, err
-	}
-	var exists bool
-	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM contacts WHERE email = $1)`, email).Scan(&exists); err != nil {
-		return false, fmt.Errorf("failed to look the contact up: %w", err)
-	}
-	return exists, nil
+	return requests, rows.Err()
 }
 
 // The purge statement of each category: $1 the date before which rows go, $2 the batch size.
@@ -336,18 +346,18 @@ var purgeStatements = map[domain.RetentionCategory]string{
 	// Designated events are folded into the contact's engagement date before they go (D10),
 	// so the custom-events period cannot shorten a contact's clock. $3 holds the names.
 	domain.RetentionCustomEvents: `WITH doomed AS (
-			SELECT event_name, external_id, email, occurred_at, deleted_at FROM custom_events
+			SELECT event_name, external_id, contact_id, occurred_at, deleted_at FROM custom_events
 			WHERE occurred_at < $1 OR (deleted_at IS NOT NULL AND deleted_at < $1)
 			ORDER BY occurred_at LIMIT $2
 			FOR UPDATE
 		), folded AS (
-			INSERT INTO contact_engagement (email, last_engaged_at)
-			SELECT d.email, MAX(LEAST(d.occurred_at, NOW())) FROM doomed d
+			INSERT INTO contact_engagement (contact_id, last_engaged_at)
+			SELECT d.contact_id, MAX(LEAST(d.occurred_at, NOW())) FROM doomed d
 			WHERE d.event_name = ANY($3::text[]) AND d.deleted_at IS NULL
-				AND EXISTS (SELECT 1 FROM contacts c WHERE c.email = d.email FOR KEY SHARE)
-			GROUP BY d.email
-			ORDER BY d.email
-			ON CONFLICT (email) DO UPDATE
+				AND EXISTS (SELECT 1 FROM contacts c WHERE c.id = d.contact_id FOR KEY SHARE)
+			GROUP BY d.contact_id
+			ORDER BY d.contact_id
+			ON CONFLICT (contact_id) DO UPDATE
 			SET last_engaged_at = GREATEST(contact_engagement.last_engaged_at, EXCLUDED.last_engaged_at)
 		)
 		DELETE FROM custom_events ce USING doomed d
@@ -385,7 +395,7 @@ const redactMessageHistorySQL = `WITH batch AS (
 			jsonb_array_elements(CASE WHEN jsonb_typeof(mh.attachments) = 'array' THEN mh.attachments ELSE '[]'::jsonb END) elem
 	), redacted AS (
 		UPDATE message_history mh
-		SET contact_email = 'DELETED_EMAIL', clicked_links = NULL, message_data = '{}'::jsonb,
+		SET contact_email = 'DELETED_EMAIL', contact_id = NULL, clicked_links = NULL, message_data = '{}'::jsonb,
 			channel_options = NULL, status_info = NULL, attachments = NULL
 		FROM batch b WHERE mh.id = b.id
 		RETURNING mh.id

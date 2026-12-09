@@ -74,7 +74,7 @@ type TriggerSQL struct {
 	// in a trigger WHEN at parse time (SQLSTATE 0A000, transformSubLink).
 	ConditionGuard string
 
-	// ValidationQuery is the same expression compiled against a literal email, wrapped
+	// ValidationQuery is the same expression compiled against a literal contact id, wrapped
 	// so it can be planned before the function is installed. CREATE FUNCTION only
 	// syntax-checks a plpgsql body — it does not resolve column names — so without this
 	// probe a condition naming a column that does not exist installs cleanly and then
@@ -85,9 +85,6 @@ type TriggerSQL struct {
 // AutomationTriggerGenerator generates PostgreSQL trigger SQL from automation configuration
 type AutomationTriggerGenerator struct {
 	queryBuilder *QueryBuilder
-	// withoutTriggerEvent generates the body triggers had before 44.0: the four-argument
-	// enrolment, with no event. See WithoutTriggerEvent.
-	withoutTriggerEvent bool
 }
 
 // NewAutomationTriggerGenerator creates a new trigger generator
@@ -95,14 +92,6 @@ func NewAutomationTriggerGenerator(queryBuilder *QueryBuilder) *AutomationTrigge
 	return &AutomationTriggerGenerator{
 		queryBuilder: queryBuilder,
 	}
-}
-
-// WithoutTriggerEvent returns a generator of the bodies triggers had before 44.0, which call the
-// four-argument automation_enroll_contact and pass no event. v38 regenerates triggers with it:
-// it runs before v44 installs the five-argument function, and a trigger calling a function
-// that does not exist yet would abort every write that fires it until v44 commits.
-func (g *AutomationTriggerGenerator) WithoutTriggerEvent() *AutomationTriggerGenerator {
-	return &AutomationTriggerGenerator{queryBuilder: g.queryBuilder, withoutTriggerEvent: true}
 }
 
 // Generate creates TriggerSQL for the given automation
@@ -241,7 +230,7 @@ func (g *AutomationTriggerGenerator) buildConditionGuard(automation *domain.Auto
 		return "", "", nil
 	}
 
-	guard, err := g.compileConditions(conditions, "NEW.email")
+	guard, err := g.compileConditions(conditions, "NEW.contact_id")
 	if err != nil {
 		return "", "", err
 	}
@@ -249,10 +238,10 @@ func (g *AutomationTriggerGenerator) buildConditionGuard(automation *domain.Auto
 		return "", "", nil
 	}
 
-	// Same tree, but with the contact's email replaced by a literal so the expression
-	// can be planned outside a trigger. EXPLAIN resolves every column without reading
-	// a single row.
-	probe, err := g.compileConditions(conditions, "''::text")
+	// Same tree, but with the contact's id replaced by a literal of its type so the
+	// expression can be planned outside a trigger. EXPLAIN resolves every column without
+	// reading a single row.
+	probe, err := g.compileConditions(conditions, "NULL::uuid")
 	if err != nil {
 		return "", "", err
 	}
@@ -262,8 +251,8 @@ func (g *AutomationTriggerGenerator) buildConditionGuard(automation *domain.Auto
 
 // compileConditions runs the shared segment compiler and embeds its arguments, which
 // neither a trigger WHEN clause nor a plpgsql body can supply as parameters.
-func (g *AutomationTriggerGenerator) compileConditions(conditions *domain.TreeNode, emailRef string) (string, error) {
-	conditionSQL, args, err := g.queryBuilder.BuildTriggerCondition(conditions, emailRef)
+func (g *AutomationTriggerGenerator) compileConditions(conditions *domain.TreeNode, contactRef string) (string, error) {
+	conditionSQL, args, err := g.queryBuilder.BuildTriggerCondition(conditions, contactRef)
 	if err != nil {
 		return "", fmt.Errorf("failed to build TreeNode conditions: %w", err)
 	}
@@ -287,19 +276,16 @@ func (g *AutomationTriggerGenerator) buildFunctionBody(functionName string, auto
 		frequency = "every_time"
 	}
 
-	// The fifth argument, with its separating comma, or nothing for a pre-44 body.
+	// The fifth argument, with its separating comma: the event that fired the trigger.
 	payload := ",\n" + strings.Repeat(" ", 8) + triggerEventSQL(automation.Trigger)
-	if g.withoutTriggerEvent {
-		payload = ""
-	}
 
 	// A custom event writes a timeline row of its kind for its insertion and for each update,
 	// soft delete and restore, with operation 'update'. Only the insertion is a new occurrence,
 	// so the body returns for any other row. The check sits in the body rather than in the WHEN
 	// clause so that replacing a body applies it without recreating the trigger (see
-	// regenerateAutomationTriggers). The pre-44 bodies stay as v38 installs them.
+	// regenerateAutomationTriggers).
 	onlyOnInsert := ""
-	if !g.withoutTriggerEvent && automation.Trigger.EventKind == "custom_event" {
+	if automation.Trigger.EventKind == "custom_event" {
 		onlyOnInsert = `
     IF NEW.operation IS DISTINCT FROM 'insert' THEN
         RETURN NEW;
@@ -311,7 +297,7 @@ func (g *AutomationTriggerGenerator) buildFunctionBody(functionName string, auto
 		body = fmt.Sprintf(`BEGIN%s
     PERFORM automation_enroll_contact(
         %s,
-        NEW.email,
+        NEW.contact_id,
         %s,
         %s%s
     );
@@ -330,7 +316,7 @@ END;`,
     IF (%s) THEN
         PERFORM automation_enroll_contact(
             %s,
-            NEW.email,
+            NEW.contact_id,
             %s,
             %s%s
         );
@@ -372,9 +358,8 @@ RETURNS TRIGGER AS %s
 // given, with empty properties. Its occurred_at replaces the timeline row's, which is when the
 // event was recorded rather than when it happened.
 //
-// The result is always a jsonb expression, which resolves the call to the JSONB overload and
-// never to the VARCHAR one an old workspace may still have (see
-// schema.AutomationEnrollContactWithTriggerFunction).
+// The result is always a jsonb expression: the enrolment function takes the contact's id and
+// the event (schema.AutomationEnrollContactFunctionV46).
 func triggerEventSQL(trigger *domain.TimelineTriggerConfig) string {
 	payload := `jsonb_build_object(
             'kind', NEW.kind,

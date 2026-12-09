@@ -37,6 +37,21 @@ func setupCustomEventTest(t *testing.T) (*mocks.MockWorkspaceRepository, *custom
 	return mockWorkspaceRepo, repo.(*customEventRepository), mock, db, cleanup
 }
 
+const (
+	customEventContactID      = "0198c0de-0000-7000-8000-00000000000a"
+	customEventOtherContactID = "0198c0de-0000-7000-8000-00000000000b"
+)
+
+// contactFound is what an upsert answers: the id and the address of the contact the event
+// was written to, or nothing when the contact it designates does not exist.
+func contactFound(found bool) *sqlmock.Rows {
+	rows := sqlmock.NewRows([]string{"id", "email"})
+	if found {
+		return rows.AddRow(customEventContactID, "user@example.com")
+	}
+	return rows.AddRow(nil, nil)
+}
+
 func TestCustomEventRepository_Upsert(t *testing.T) {
 	mockWorkspaceRepo, repo, mock, db, cleanup := setupCustomEventTest(t)
 	defer cleanup()
@@ -65,7 +80,7 @@ func TestCustomEventRepository_Upsert(t *testing.T) {
 
 		propertiesJSON, _ := json.Marshal(event.Properties)
 
-		mock.ExpectExec(`INSERT INTO custom_events`).
+		mock.ExpectQuery(`INSERT INTO custom_events`).
 			WithArgs(
 				event.EventName,
 				event.ExternalID,
@@ -82,10 +97,27 @@ func TestCustomEventRepository_Upsert(t *testing.T) {
 				sqlmock.AnyArg(),
 				true,
 			).
-			WillReturnResult(sqlmock.NewResult(1, 1))
+			WillReturnRows(contactFound(true))
 
 		err := repo.Upsert(ctx, workspaceID, event)
 		require.NoError(t, err)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	// The statement answers with the contact it wrote the event to, which an event given by
+	// id alone, or deleted where it is stored, cannot state itself.
+	t.Run("the event carries the id and the address of the contact it was written to", func(t *testing.T) {
+		mockWorkspaceRepo.EXPECT().GetConnection(ctx, workspaceID).Return(db, nil)
+		deletedAt := now
+		byID := &domain.CustomEvent{
+			ExternalID: "order_9", ContactID: customEventContactID, EventName: "orders/fulfilled",
+			OccurredAt: now, Source: "api", DeletedAt: &deletedAt,
+		}
+		mock.ExpectQuery(`INSERT INTO custom_events`).WillReturnRows(contactFound(true))
+
+		require.NoError(t, repo.Upsert(ctx, workspaceID, byID))
+		assert.Equal(t, customEventContactID, byID.ContactID)
+		assert.Equal(t, "user@example.com", byID.Email)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
@@ -107,7 +139,7 @@ func TestCustomEventRepository_Upsert(t *testing.T) {
 
 		propertiesJSON, _ := json.Marshal(eventWithIntegration.Properties)
 
-		mock.ExpectExec(`INSERT INTO custom_events`).
+		mock.ExpectQuery(`INSERT INTO custom_events`).
 			WithArgs(
 				eventWithIntegration.EventName,
 				eventWithIntegration.ExternalID,
@@ -124,7 +156,7 @@ func TestCustomEventRepository_Upsert(t *testing.T) {
 				sqlmock.AnyArg(),
 				true,
 			).
-			WillReturnResult(sqlmock.NewResult(1, 1))
+			WillReturnRows(contactFound(true))
 
 		err := repo.Upsert(ctx, workspaceID, eventWithIntegration)
 		require.NoError(t, err)
@@ -148,7 +180,7 @@ func TestCustomEventRepository_Upsert(t *testing.T) {
 
 		propertiesJSON, _ := json.Marshal(event.Properties)
 
-		mock.ExpectExec(`INSERT INTO custom_events`).
+		mock.ExpectQuery(`INSERT INTO custom_events`).
 			WithArgs(
 				event.EventName,
 				event.ExternalID,
@@ -206,11 +238,10 @@ func TestCustomEventRepository_BatchUpsert(t *testing.T) {
 			Return(db, nil)
 
 		mock.ExpectBegin()
-		mock.ExpectPrepare(`INSERT INTO custom_events`)
 
 		for _, event := range events {
 			propertiesJSON, _ := json.Marshal(event.Properties)
-			mock.ExpectExec(`INSERT INTO custom_events`).
+			mock.ExpectQuery(`INSERT INTO custom_events`).
 				WithArgs(
 					event.EventName,
 					event.ExternalID,
@@ -227,7 +258,7 @@ func TestCustomEventRepository_BatchUpsert(t *testing.T) {
 					sqlmock.AnyArg(),
 					true,
 				).
-				WillReturnResult(sqlmock.NewResult(1, 1))
+				WillReturnRows(contactFound(true))
 		}
 
 		mock.ExpectCommit()
@@ -265,11 +296,10 @@ func TestCustomEventRepository_BatchUpsert(t *testing.T) {
 			Return(db, nil)
 
 		mock.ExpectBegin()
-		mock.ExpectPrepare(`INSERT INTO custom_events`)
 
 		// First event succeeds
 		propertiesJSON, _ := json.Marshal(events[0].Properties)
-		mock.ExpectExec(`INSERT INTO custom_events`).
+		mock.ExpectQuery(`INSERT INTO custom_events`).
 			WithArgs(
 				events[0].EventName,
 				events[0].ExternalID,
@@ -286,11 +316,11 @@ func TestCustomEventRepository_BatchUpsert(t *testing.T) {
 				sqlmock.AnyArg(),
 				true,
 			).
-			WillReturnResult(sqlmock.NewResult(1, 1))
+			WillReturnRows(contactFound(true))
 
 		// Second event fails
 		propertiesJSON2, _ := json.Marshal(events[1].Properties)
-		mock.ExpectExec(`INSERT INTO custom_events`).
+		mock.ExpectQuery(`INSERT INTO custom_events`).
 			WithArgs(
 				events[1].EventName,
 				events[1].ExternalID,
@@ -337,18 +367,18 @@ func TestCustomEventRepository_GetByID(t *testing.T) {
 		propertiesJSON, _ := json.Marshal(properties)
 
 		rows := sqlmock.NewRows([]string{
-			"event_name", "external_id", "email", "properties",
+			"event_name", "external_id", "contact_id", "email", "properties",
 			"occurred_at", "source", "integration_id",
 			"goal_name", "goal_type", "goal_value", "deleted_at",
 			"created_at", "updated_at",
 		}).AddRow(
-			eventName, externalID, "user@example.com", propertiesJSON,
+			eventName, externalID, customEventContactID, "user@example.com", propertiesJSON,
 			now, "api", nil,
 			nil, nil, nil, nil,
 			now, now,
 		)
 
-		mock.ExpectQuery(`SELECT (.+) FROM custom_events WHERE event_name = \$1 AND external_id = \$2 AND deleted_at IS NULL`).
+		mock.ExpectQuery(`SELECT (.+) FROM custom_events e JOIN contacts c ON c.id = e.contact_id WHERE e.event_name = \$1 AND e.external_id = \$2 AND e.deleted_at IS NULL`).
 			WithArgs(eventName, externalID).
 			WillReturnRows(rows)
 
@@ -357,7 +387,8 @@ func TestCustomEventRepository_GetByID(t *testing.T) {
 		require.NotNil(t, result)
 		assert.Equal(t, eventName, result.EventName)
 		assert.Equal(t, externalID, result.ExternalID)
-		assert.Equal(t, "user@example.com", result.Email)
+		assert.Equal(t, customEventContactID, result.ContactID)
+		assert.Equal(t, "user@example.com", result.Email, "the email is the one the contact holds")
 		assert.Equal(t, 99.99, result.Properties["total"])
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
@@ -367,7 +398,7 @@ func TestCustomEventRepository_GetByID(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectQuery(`SELECT (.+) FROM custom_events WHERE event_name = \$1 AND external_id = \$2 AND deleted_at IS NULL`).
+		mock.ExpectQuery(`SELECT (.+) FROM custom_events e JOIN contacts c ON c.id = e.contact_id WHERE e.event_name = \$1 AND e.external_id = \$2 AND e.deleted_at IS NULL`).
 			WithArgs(eventName, externalID).
 			WillReturnError(sql.ErrNoRows)
 
@@ -389,7 +420,7 @@ func TestCustomEventRepository_GetByID(t *testing.T) {
 	})
 }
 
-func TestCustomEventRepository_ListByEmail(t *testing.T) {
+func TestCustomEventRepository_ListByContact(t *testing.T) {
 	mockWorkspaceRepo, repo, mock, db, cleanup := setupCustomEventTest(t)
 	defer cleanup()
 
@@ -411,23 +442,25 @@ func TestCustomEventRepository_ListByEmail(t *testing.T) {
 		json2, _ := json.Marshal(properties2)
 
 		rows := sqlmock.NewRows([]string{
-			"event_name", "external_id", "email", "properties",
+			"event_name", "external_id", "contact_id", "email", "properties",
 			"occurred_at", "source", "integration_id",
 			"goal_name", "goal_type", "goal_value", "deleted_at",
 			"created_at", "updated_at",
 		}).
-			AddRow("orders/fulfilled", "order_1", email, json1, now, "api", nil, nil, nil, nil, nil, now, now).
-			AddRow("payment.succeeded", "payment_1", email, json2, now, "integration", nil, nil, nil, nil, nil, now, now)
+			AddRow("orders/fulfilled", "order_1", customEventContactID, email, json1, now, "api", nil, nil, nil, nil, nil, now, now).
+			AddRow("payment.succeeded", "payment_1", customEventContactID, email, json2, now, "integration", nil, nil, nil, nil, nil, now, now)
 
-		mock.ExpectQuery(`SELECT (.+) FROM custom_events WHERE email IN \(\$1, \$4\) AND deleted_at IS NULL ORDER BY occurred_at DESC LIMIT \$2 OFFSET \$3`).
-			WithArgs(email, limit, offset, domain.NormalizeEmail(email)).
+		mock.ExpectQuery(`SELECT (.+) FROM custom_events e JOIN contacts c ON c.id = e.contact_id WHERE c.email = \$1 AND e.deleted_at IS NULL ORDER BY e.occurred_at DESC LIMIT \$2 OFFSET \$3`).
+			WithArgs(email, limit, offset).
 			WillReturnRows(rows)
 
-		results, err := repo.ListByEmail(ctx, workspaceID, email, limit, offset)
+		results, err := repo.ListByContact(ctx, workspaceID, email, limit, offset)
 		require.NoError(t, err)
 		require.Len(t, results, 2)
 		assert.Equal(t, "orders/fulfilled", results[0].EventName)
 		assert.Equal(t, "payment.succeeded", results[1].EventName)
+		assert.Equal(t, customEventContactID, results[0].ContactID)
+		assert.Equal(t, email, results[0].Email)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
@@ -437,17 +470,17 @@ func TestCustomEventRepository_ListByEmail(t *testing.T) {
 			Return(db, nil)
 
 		rows := sqlmock.NewRows([]string{
-			"event_name", "external_id", "email", "properties",
+			"event_name", "external_id", "contact_id", "email", "properties",
 			"occurred_at", "source", "integration_id",
 			"goal_name", "goal_type", "goal_value", "deleted_at",
 			"created_at", "updated_at",
 		})
 
-		mock.ExpectQuery(`SELECT (.+) FROM custom_events WHERE email IN \(\$1, \$4\) AND deleted_at IS NULL ORDER BY occurred_at DESC LIMIT \$2 OFFSET \$3`).
-			WithArgs(email, limit, offset, domain.NormalizeEmail(email)).
+		mock.ExpectQuery(`SELECT (.+) FROM custom_events e JOIN contacts c ON c.id = e.contact_id WHERE c.email = \$1 AND e.deleted_at IS NULL ORDER BY e.occurred_at DESC LIMIT \$2 OFFSET \$3`).
+			WithArgs(email, limit, offset).
 			WillReturnRows(rows)
 
-		results, err := repo.ListByEmail(ctx, workspaceID, email, limit, offset)
+		results, err := repo.ListByContact(ctx, workspaceID, email, limit, offset)
 		require.NoError(t, err)
 		require.Empty(t, results)
 		require.NoError(t, mock.ExpectationsWereMet())
@@ -458,7 +491,7 @@ func TestCustomEventRepository_ListByEmail(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(nil, errors.New("connection error"))
 
-		results, err := repo.ListByEmail(ctx, workspaceID, email, limit, offset)
+		results, err := repo.ListByContact(ctx, workspaceID, email, limit, offset)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to get workspace connection")
 		assert.Nil(t, results)
@@ -469,11 +502,11 @@ func TestCustomEventRepository_ListByEmail(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectQuery(`SELECT (.+) FROM custom_events WHERE email IN \(\$1, \$4\) AND deleted_at IS NULL ORDER BY occurred_at DESC LIMIT \$2 OFFSET \$3`).
-			WithArgs(email, limit, offset, domain.NormalizeEmail(email)).
+		mock.ExpectQuery(`SELECT (.+) FROM custom_events e JOIN contacts c ON c.id = e.contact_id WHERE c.email = \$1 AND e.deleted_at IS NULL ORDER BY e.occurred_at DESC LIMIT \$2 OFFSET \$3`).
+			WithArgs(email, limit, offset).
 			WillReturnError(errors.New("query error"))
 
-		results, err := repo.ListByEmail(ctx, workspaceID, email, limit, offset)
+		results, err := repo.ListByContact(ctx, workspaceID, email, limit, offset)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to query custom events")
 		assert.Nil(t, results)
@@ -502,15 +535,15 @@ func TestCustomEventRepository_ListByEventName(t *testing.T) {
 		json2, _ := json.Marshal(properties2)
 
 		rows := sqlmock.NewRows([]string{
-			"event_name", "external_id", "email", "properties",
+			"event_name", "external_id", "contact_id", "email", "properties",
 			"occurred_at", "source", "integration_id",
 			"goal_name", "goal_type", "goal_value", "deleted_at",
 			"created_at", "updated_at",
 		}).
-			AddRow(eventName, "order_1", "user1@example.com", json1, now, "api", nil, nil, nil, nil, nil, now, now).
-			AddRow(eventName, "order_2", "user2@example.com", json2, now, "api", nil, nil, nil, nil, nil, now, now)
+			AddRow(eventName, "order_1", customEventContactID, "user1@example.com", json1, now, "api", nil, nil, nil, nil, nil, now, now).
+			AddRow(eventName, "order_2", customEventOtherContactID, "user2@example.com", json2, now, "api", nil, nil, nil, nil, nil, now, now)
 
-		mock.ExpectQuery(`SELECT (.+) FROM custom_events WHERE event_name = \$1 AND deleted_at IS NULL ORDER BY occurred_at DESC LIMIT \$2 OFFSET \$3`).
+		mock.ExpectQuery(`SELECT (.+) FROM custom_events e JOIN contacts c ON c.id = e.contact_id WHERE e.event_name = \$1 AND e.deleted_at IS NULL ORDER BY e.occurred_at DESC LIMIT \$2 OFFSET \$3`).
 			WithArgs(eventName, limit, offset).
 			WillReturnRows(rows)
 
@@ -547,7 +580,7 @@ func TestCustomEventRepository_DeleteForEmail(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectExec(`DELETE FROM custom_events WHERE email = \$1`).
+		mock.ExpectExec(`DELETE FROM custom_events WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$1\)`).
 			WithArgs(email).
 			WillReturnResult(sqlmock.NewResult(0, 3))
 
@@ -571,7 +604,7 @@ func TestCustomEventRepository_DeleteForEmail(t *testing.T) {
 			GetConnection(ctx, workspaceID).
 			Return(db, nil)
 
-		mock.ExpectExec(`DELETE FROM custom_events WHERE email = \$1`).
+		mock.ExpectExec(`DELETE FROM custom_events WHERE contact_id = \(SELECT designated\.id FROM contacts designated WHERE designated\.email = \$1\)`).
 			WithArgs(email).
 			WillReturnError(errors.New("delete error"))
 
@@ -604,7 +637,7 @@ func TestCustomEventRepository_Upsert_OmittedPropertiesPreserveTheStoredRow(t *t
 			Source:     "api",
 		}
 
-		mock.ExpectExec(`properties = CASE WHEN`).
+		mock.ExpectQuery(`properties = CASE WHEN`).
 			WithArgs(
 				event.EventName,
 				event.ExternalID,
@@ -621,7 +654,7 @@ func TestCustomEventRepository_Upsert_OmittedPropertiesPreserveTheStoredRow(t *t
 				sqlmock.AnyArg(),
 				false,
 			).
-			WillReturnResult(sqlmock.NewResult(1, 1))
+			WillReturnRows(contactFound(true))
 
 		require.NoError(t, repo.Upsert(ctx, workspaceID, event))
 		require.NoError(t, mock.ExpectationsWereMet())
@@ -639,7 +672,7 @@ func TestCustomEventRepository_Upsert_OmittedPropertiesPreserveTheStoredRow(t *t
 			Source:     "api",
 		}
 
-		mock.ExpectExec(`properties = CASE WHEN`).
+		mock.ExpectQuery(`properties = CASE WHEN`).
 			WithArgs(
 				event.EventName,
 				event.ExternalID,
@@ -656,7 +689,7 @@ func TestCustomEventRepository_Upsert_OmittedPropertiesPreserveTheStoredRow(t *t
 				sqlmock.AnyArg(),
 				true,
 			).
-			WillReturnResult(sqlmock.NewResult(1, 1))
+			WillReturnRows(contactFound(true))
 
 		require.NoError(t, repo.Upsert(ctx, workspaceID, event))
 		require.NoError(t, mock.ExpectationsWereMet())
@@ -684,8 +717,8 @@ func TestCustomEventRepository_Upsert_OmittedIntegrationIDIsCoalesced(t *testing
 		Source:     "api",
 	}
 
-	mock.ExpectExec(`integration_id = COALESCE\(EXCLUDED\.integration_id, custom_events\.integration_id\)`).
-		WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectQuery(`integration_id = COALESCE\(EXCLUDED\.integration_id, custom_events\.integration_id\)`).
+		WillReturnRows(contactFound(true))
 
 	require.NoError(t, repo.Upsert(ctx, workspaceID, event))
 	require.NoError(t, mock.ExpectationsWereMet())
@@ -722,24 +755,23 @@ func TestCustomEventRepository_BatchUpsert_OmittedPropertiesPreserveTheStoredRow
 	}
 
 	mock.ExpectBegin()
-	mock.ExpectPrepare(`properties = CASE WHEN`)
-	mock.ExpectExec(`properties = CASE WHEN`).
+	mock.ExpectQuery(`properties = CASE WHEN`).
 		WithArgs(
 			events[0].EventName, events[0].ExternalID, events[0].Email, []byte("{}"), events[0].OccurredAt,
 			events[0].Source, events[0].IntegrationID, events[0].GoalName, events[0].GoalType, events[0].GoalValue,
 			events[0].DeletedAt, sqlmock.AnyArg(), sqlmock.AnyArg(), false,
 		).
-		WillReturnResult(sqlmock.NewResult(1, 1))
+		WillReturnRows(contactFound(true))
 
 	propertiesJSON, err := json.Marshal(events[1].Properties)
 	require.NoError(t, err)
-	mock.ExpectExec(`properties = CASE WHEN`).
+	mock.ExpectQuery(`properties = CASE WHEN`).
 		WithArgs(
 			events[1].EventName, events[1].ExternalID, events[1].Email, propertiesJSON, events[1].OccurredAt,
 			events[1].Source, events[1].IntegrationID, events[1].GoalName, events[1].GoalType, events[1].GoalValue,
 			events[1].DeletedAt, sqlmock.AnyArg(), sqlmock.AnyArg(), true,
 		).
-		WillReturnResult(sqlmock.NewResult(1, 1))
+		WillReturnRows(contactFound(true))
 	mock.ExpectCommit()
 
 	require.NoError(t, repo.BatchUpsert(ctx, workspaceID, events))
@@ -782,7 +814,7 @@ func conflictAssignedColumns(t *testing.T, query string) []string {
 // columns a second write may rewrite.
 func TestCustomEventRepository_UpsertQuery_ConflictLeavesTheStoredOriginAlone(t *testing.T) {
 	assert.Equal(t, []string{
-		"email",
+		"contact_id",
 		"properties",
 		"occurred_at",
 		"integration_id",
@@ -791,31 +823,181 @@ func TestCustomEventRepository_UpsertQuery_ConflictLeavesTheStoredOriginAlone(t 
 		"goal_value",
 		"deleted_at",
 		"updated_at",
-	}, conflictAssignedColumns(t, upsertCustomEventQuery))
+	}, conflictAssignedColumns(t, upsertCustomEventQuery("user@example.com")))
 
 	// A first write still has to record where the row came from.
-	insert, _, _ := strings.Cut(upsertCustomEventQuery, "ON CONFLICT")
+	insert, _, _ := strings.Cut(upsertCustomEventQuery("user@example.com"), "ON CONFLICT")
 	assert.Contains(t, insert, "source", "a brand-new row must still record its origin")
 }
 
-// An address sent with capitals finds both the events stored with that case (before 45.0)
-// and those stored normalised (since).
-func TestCustomEventRepository_ListByEmail_BothForms(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-	workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
-	db, mock, err := sqlmock.New()
-	require.NoError(t, err)
-	defer func() { _ = db.Close() }()
-	workspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws").Return(db, nil)
-	repo := NewCustomEventRepository(workspaceRepo)
+// Contacts hold their email normalised, so an address sent with capitals designates the
+// contact that holds it in lower case.
+func TestCustomEventRepository_ListByContact_NormalisesTheAddress(t *testing.T) {
+	mockWorkspaceRepo, repo, mock, db, cleanup := setupCustomEventTest(t)
+	defer cleanup()
+	mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws").Return(db, nil)
 
-	mock.ExpectQuery(`WHERE email IN \(\$1, \$4\)`).
-		WithArgs("Bob@Example.COM", 10, 0, "bob@example.com").
-		WillReturnRows(sqlmock.NewRows([]string{"event_name", "external_id", "email", "properties", "occurred_at",
+	mock.ExpectQuery(`WHERE c\.email = \$1 AND e\.deleted_at IS NULL`).
+		WithArgs("bob@example.com", 10, 0).
+		WillReturnRows(sqlmock.NewRows([]string{"event_name", "external_id", "contact_id", "email", "properties", "occurred_at",
 			"source", "integration_id", "goal_name", "goal_type", "goal_value", "deleted_at", "created_at", "updated_at"}))
 
-	_, err = repo.ListByEmail(context.Background(), "ws", "Bob@Example.COM", 10, 0)
+	_, err := repo.ListByContact(context.Background(), "ws", "Bob@Example.COM", 10, 0)
 	require.NoError(t, err)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+// A contact designated by its id is matched on the id: its events are found whatever email
+// it holds now.
+func TestCustomEventRepository_ListByContact_ByID(t *testing.T) {
+	mockWorkspaceRepo, repo, mock, db, cleanup := setupCustomEventTest(t)
+	defer cleanup()
+	mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws").Return(db, nil)
+
+	now := time.Now()
+	mock.ExpectQuery(`FROM custom_events e JOIN contacts c ON c\.id = e\.contact_id WHERE c\.id = \$1::uuid AND e\.deleted_at IS NULL`).
+		WithArgs(customEventContactID, 10, 0).
+		WillReturnRows(sqlmock.NewRows([]string{"event_name", "external_id", "contact_id", "email", "properties", "occurred_at",
+			"source", "integration_id", "goal_name", "goal_type", "goal_value", "deleted_at", "created_at", "updated_at"}).
+			AddRow("purchase", "o-1", customEventContactID, "renamed@example.com", []byte(`{}`), now, "api", nil, nil, nil, nil, nil, now, now))
+
+	events, err := repo.ListByContact(context.Background(), "ws", customEventContactID, 10, 0)
+	require.NoError(t, err)
+	require.Len(t, events, 1)
+	assert.Equal(t, customEventContactID, events[0].ContactID)
+	assert.Equal(t, "renamed@example.com", events[0].Email)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestCustomEventRepository_DeleteForEmail_ByContactID(t *testing.T) {
+	mockWorkspaceRepo, repo, mock, db, cleanup := setupCustomEventTest(t)
+	defer cleanup()
+	mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws").Return(db, nil)
+
+	mock.ExpectExec(`DELETE FROM custom_events WHERE contact_id = \$1::uuid`).
+		WithArgs(customEventContactID).
+		WillReturnResult(sqlmock.NewResult(0, 2))
+
+	require.NoError(t, repo.DeleteForEmail(context.Background(), "ws", customEventContactID))
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+// An event is written from its contact. The statement answers whether that contact exists,
+// and writes nothing without one.
+func TestCustomEventRepository_Upsert_WritesFromTheContact(t *testing.T) {
+	now := time.Now()
+	newEvent := func() *domain.CustomEvent {
+		return &domain.CustomEvent{
+			ExternalID: "order_1", EventName: "purchase", Properties: map[string]interface{}{"total": 1},
+			OccurredAt: now, Source: "api",
+		}
+	}
+
+	t.Run("by the email the contact holds, normalised", func(t *testing.T) {
+		mockWorkspaceRepo, repo, mock, db, cleanup := setupCustomEventTest(t)
+		defer cleanup()
+		mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws").Return(db, nil)
+
+		event := newEvent()
+		event.Email = "Bob@Example.COM"
+		mock.ExpectQuery(`WITH target AS \(\s*SELECT c\.id, c\.email FROM contacts c WHERE c\.email = \$3 FOR KEY SHARE\s*\), written AS \(\s*INSERT INTO custom_events \(\s*event_name, external_id, contact_id,`).
+			WithArgs("purchase", "order_1", "bob@example.com", sqlmock.AnyArg(), now, "api", nil, nil, nil, nil, nil,
+				sqlmock.AnyArg(), sqlmock.AnyArg(), true).
+			WillReturnRows(contactFound(true))
+
+		require.NoError(t, repo.Upsert(context.Background(), "ws", event))
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("by its id when the event has one", func(t *testing.T) {
+		mockWorkspaceRepo, repo, mock, db, cleanup := setupCustomEventTest(t)
+		defer cleanup()
+		mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws").Return(db, nil)
+
+		event := newEvent()
+		event.ContactID = customEventContactID
+		event.Email = "bob@example.com"
+		mock.ExpectQuery(`SELECT c\.id, c\.email FROM contacts c WHERE c\.id = \$3::uuid FOR KEY SHARE`).
+			WithArgs("purchase", "order_1", customEventContactID, sqlmock.AnyArg(), now, "api", nil, nil, nil, nil, nil,
+				sqlmock.AnyArg(), sqlmock.AnyArg(), true).
+			WillReturnRows(contactFound(true))
+
+		require.NoError(t, repo.Upsert(context.Background(), "ws", event))
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("a contact that does not exist is reported", func(t *testing.T) {
+		mockWorkspaceRepo, repo, mock, db, cleanup := setupCustomEventTest(t)
+		defer cleanup()
+		mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws").Return(db, nil)
+
+		event := newEvent()
+		event.Email = "nobody@example.com"
+		mock.ExpectQuery(`INSERT INTO custom_events`).WillReturnRows(contactFound(false))
+
+		err := repo.Upsert(context.Background(), "ws", event)
+		require.ErrorIs(t, err, domain.ErrContactNotFound)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("the statement ends on the contact it wrote to, or NULLs", func(t *testing.T) {
+		query := upsertCustomEventQuery("bob@example.com")
+		assert.Regexp(t, `SELECT \$1, \$2, target\.id, `, query, "the row takes its contact from the locked contact")
+		assert.Regexp(t, `SELECT \(SELECT id::text FROM target\), \(SELECT email FROM target\)\s*$`, query)
+	})
+}
+
+// An import skips the events whose contact does not exist, and writes the others.
+func TestCustomEventRepository_BatchUpsert_SkipsEventsWithoutContact(t *testing.T) {
+	mockWorkspaceRepo, repo, mock, db, cleanup := setupCustomEventTest(t)
+	defer cleanup()
+	mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws").Return(db, nil)
+
+	now := time.Now()
+	events := []*domain.CustomEvent{
+		{ExternalID: "gone_1", Email: "nobody@example.com", EventName: "purchase", OccurredAt: now, Source: "api", DeletedAt: &now},
+		{ExternalID: "order_2", ContactID: customEventContactID, EventName: "purchase", OccurredAt: now, Source: "api"},
+	}
+
+	mock.ExpectBegin()
+	// A deletion by email targets the contact the stored event has, or else the holder of the email.
+	mock.ExpectQuery(`FROM contacts c WHERE c\.id = COALESCE\(\s*\(SELECT e\.contact_id FROM custom_events e WHERE e\.event_name = \$1 AND e\.external_id = \$2\),\s*\(SELECT h\.id FROM contacts h WHERE h\.email = \$3\)\) FOR KEY SHARE`).
+		WithArgs("purchase", "gone_1", "nobody@example.com", sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
+			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), false).
+		WillReturnRows(contactFound(false))
+	mock.ExpectQuery(`FROM contacts c WHERE c\.id = \$3::uuid FOR KEY SHARE`).
+		WithArgs("purchase", "order_2", customEventContactID, sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
+			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), false).
+		WillReturnRows(contactFound(true))
+	mock.ExpectCommit()
+
+	require.NoError(t, repo.BatchUpsert(context.Background(), "ws", events))
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+// An immutable source writes its events from their contact too, and never rewrites a row.
+func TestCustomEventRepository_BatchInsertNew_WritesFromTheContact(t *testing.T) {
+	mockWorkspaceRepo, repo, mock, db, cleanup := setupCustomEventTest(t)
+	defer cleanup()
+	mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws").Return(db, nil)
+
+	now := time.Now()
+	events := []*domain.CustomEvent{
+		{ExternalID: "conv_1", ContactID: customEventContactID, EventName: "purchase", OccurredAt: now, Source: "web_analytics"},
+		{ExternalID: "conv_2", Email: "Bob@Example.COM", EventName: "purchase", OccurredAt: now, Source: "web_analytics"},
+	}
+
+	mock.ExpectBegin()
+	mock.ExpectExec(`INSERT INTO custom_events \((.+)\) SELECT \$1, \$2, c\.id, (.+) FROM contacts c WHERE c\.id = \$3::uuid FOR KEY SHARE ON CONFLICT \(event_name, external_id\) DO NOTHING`).
+		WithArgs("purchase", "conv_1", customEventContactID, []byte("{}"), now, "web_analytics", nil, nil, nil, nil, nil,
+			sqlmock.AnyArg(), sqlmock.AnyArg()).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(`FROM contacts c WHERE c\.email = \$3 FOR KEY SHARE ON CONFLICT \(event_name, external_id\) DO NOTHING`).
+		WithArgs("purchase", "conv_2", "bob@example.com", []byte("{}"), now, "web_analytics", nil, nil, nil, nil, nil,
+			sqlmock.AnyArg(), sqlmock.AnyArg()).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectCommit()
+
+	require.NoError(t, repo.BatchInsertNew(context.Background(), "ws", events))
 	require.NoError(t, mock.ExpectationsWereMet())
 }
