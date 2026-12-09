@@ -18,6 +18,9 @@ const MaxDomainsPerCompany = 100
 // ErrCompanyNameRequired: a company is created with a name.
 var ErrCompanyNameRequired = errors.New("name is required to create a company")
 
+// ErrCompanyNameEmpty: a name given empty or null; a company's name can change, not be emptied.
+var ErrCompanyNameEmpty = errors.New("name cannot be empty")
+
 // Company is a company that contacts are linked to. Its domains belong to it alone.
 type Company struct {
 	ID         string          `json:"id,omitempty"`

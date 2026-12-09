@@ -187,7 +187,7 @@ func companyRowError(err error) string {
 		return taken.Error()
 	}
 	for _, known := range []error{
-		domain.ErrCompanyNotFound, domain.ErrCompanyNameRequired, domain.ErrCompanyIdentityConflict,
+		domain.ErrCompanyNotFound, domain.ErrCompanyNameRequired, domain.ErrCompanyNameEmpty, domain.ErrCompanyIdentityConflict,
 		domain.ErrCompanyConflict, domain.ErrPrimaryDomainNotOwned, domain.ErrFreeMailCompanyDomain,
 	} {
 		if errors.Is(err, known) {

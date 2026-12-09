@@ -30,6 +30,16 @@ func TestCompanyFromJSON(t *testing.T) {
 		assert.Nil(t, c.Domains, "domains left out keep the list")
 	})
 
+	t.Run("a name given empty or null is refused: the name cannot be emptied", func(t *testing.T) {
+		for _, raw := range []string{`{"id":"c1","name":""}`, `{"id":"c1","name":"   "}`, `{"id":"c1","name":null}`} {
+			_, err := CompanyFromJSON(json.RawMessage(raw))
+			assert.ErrorIs(t, err, ErrCompanyNameEmpty, raw)
+		}
+		c, err := CompanyFromJSON(json.RawMessage(`{"id":"c1","city":"Lyon"}`))
+		require.NoError(t, err)
+		assert.Empty(t, c.Name, "a name left out keeps the stored one")
+	})
+
 	t.Run("figures and dates of a response are ignored", func(t *testing.T) {
 		c, err := CompanyFromJSON(json.RawMessage(`{"name":"Acme","created_at":"2020-01-01T00:00:00Z","updated_at":"2020-01-01T00:00:00Z","stats":{"contact_count":3}}`))
 		require.NoError(t, err)

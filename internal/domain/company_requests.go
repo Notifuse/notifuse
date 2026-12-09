@@ -26,6 +26,12 @@ func CompanyFromJSON(raw json.RawMessage) (*Company, error) {
 	if err := json.Unmarshal(raw, &fields); err != nil {
 		return nil, fmt.Errorf("invalid company: %w", err)
 	}
+	if name, given := fields["name"]; given {
+		var text *string
+		if err := json.Unmarshal(name, &text); err != nil || text == nil || strings.TrimSpace(*text) == "" {
+			return nil, ErrCompanyNameEmpty
+		}
+	}
 	v := reflect.ValueOf(&c).Elem()
 	t := v.Type()
 	for i := 0; i < t.NumField(); i++ {

@@ -274,7 +274,7 @@ func companyToolError(err error) (*ToolError, bool) {
 			return &ToolError{Code: CodeConflict, Message: known.Error()}, true
 		}
 	}
-	for _, known := range []error{domain.ErrCompanyNameRequired, domain.ErrFreeMailCompanyDomain, domain.ErrPrimaryDomainNotOwned, domain.ErrInvalidCompanyCursor, domain.ErrDuplicateCompany, domain.ErrMultiplePrimaryCompanies, domain.ErrTooManyCompanies} {
+	for _, known := range []error{domain.ErrCompanyNameRequired, domain.ErrCompanyNameEmpty, domain.ErrFreeMailCompanyDomain, domain.ErrPrimaryDomainNotOwned, domain.ErrInvalidCompanyCursor, domain.ErrDuplicateCompany, domain.ErrMultiplePrimaryCompanies, domain.ErrTooManyCompanies} {
 		if errors.Is(err, known) {
 			return &ToolError{Code: CodeValidation, Message: known.Error()}, true
 		}

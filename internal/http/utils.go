@@ -387,6 +387,7 @@ var companyServiceErrors = []struct {
 }{
 	{domain.ErrContactNotLinked, http.StatusNotFound},
 	{domain.ErrCompanyNameRequired, http.StatusBadRequest},
+	{domain.ErrCompanyNameEmpty, http.StatusBadRequest},
 	{domain.ErrFreeMailCompanyDomain, http.StatusBadRequest},
 	{domain.ErrPrimaryDomainNotOwned, http.StatusBadRequest},
 	{domain.ErrInvalidCompanyCursor, http.StatusBadRequest},

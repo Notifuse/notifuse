@@ -273,3 +273,23 @@ func TestContactReadsCarryTheirCompanies(t *testing.T) {
 	assert.Len(t, body["contacts"], 2)
 	assert.NotContains(t, body["contacts"].([]any)[0].(map[string]any), "companies", "no companies unless asked")
 }
+
+func TestCompanyUpsertRefusesToEmptyTheName(t *testing.T) {
+	suite := newCompanyAPISuite(t)
+	h := newCompanyAPIHarness(t, suite)
+	code, body := h.post("/api/companies.upsert", map[string]any{"company": map[string]any{"name": "Acme", "external_id": "crm-acme"}})
+	require.Equal(t, http.StatusOK, code, body)
+	id := body["company"].(map[string]any)["id"].(string)
+
+	for _, name := range []any{"", "  ", nil} {
+		code, body = h.post("/api/companies.upsert", map[string]any{"company": map[string]any{"id": id, "name": name}})
+		assert.Equal(t, http.StatusBadRequest, code, "%q: %v", name, body)
+	}
+	code, body = h.post("/api/companies.import", map[string]any{"companies": []any{map[string]any{"external_id": "crm-acme", "name": ""}}})
+	require.Equal(t, http.StatusOK, code, body)
+	result := body["results"].([]any)[0].(map[string]any)
+	assert.Equal(t, "error", result["action"])
+	var stored string
+	require.NoError(t, h.db.QueryRow(`SELECT name FROM companies WHERE id = $1`, id).Scan(&stored))
+	assert.Equal(t, "Acme", stored, "the stored name is kept")
+}
