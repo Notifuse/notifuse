@@ -24,7 +24,8 @@ type CompanyRef struct {
 	Domain     string `json:"domain,omitempty"`
 }
 
-// Validate checks that the reference gives exactly one identifier and normalizes the domain.
+// Validate checks that the reference gives exactly one identifier and normalizes the domain
+// as companies.upsert does: a webmail domain is refused with ErrFreeMailCompanyDomain.
 func (r *CompanyRef) Validate() error {
 	r.ID = strings.TrimSpace(r.ID)
 	r.ExternalID = strings.TrimSpace(r.ExternalID)
@@ -39,12 +40,10 @@ func (r *CompanyRef) Validate() error {
 		return fmt.Errorf("a company is designated by exactly one of id, external_id or domain")
 	}
 	if r.Domain != "" {
-		d, err := NormalizeDKIMDomain(r.Domain)
+		// The same normalization as companies.upsert, so that what it stored designates it.
+		d, err := NormalizeCompanyDomain(r.Domain)
 		if err != nil {
 			return fmt.Errorf("domain: %w", err)
-		}
-		if rest, ok := strings.CutPrefix(d, "www."); ok && strings.Contains(rest, ".") {
-			d = rest
 		}
 		r.Domain = d
 	}

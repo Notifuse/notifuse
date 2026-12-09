@@ -19,6 +19,8 @@ func TestCompanyRefValidate(t *testing.T) {
 		{"external_id", CompanyRef{ExternalID: "crm-1"}, CompanyRef{ExternalID: "crm-1"}, true},
 		{"domain normalized", CompanyRef{Domain: "WWW.Acme.com."}, CompanyRef{Domain: "acme.com"}, true},
 		{"www.io stays", CompanyRef{Domain: "www.io"}, CompanyRef{Domain: "www.io"}, true},
+		{"a pasted address, as companies.upsert takes it", CompanyRef{Domain: "https://www.Acme.com:443/about?x=1#top"}, CompanyRef{Domain: "acme.com"}, true},
+		{"a webmail is refused, as in companies.list", CompanyRef{Domain: "gmail.com"}, CompanyRef{}, false},
 		{"none", CompanyRef{}, CompanyRef{}, false},
 		{"two", CompanyRef{ID: "a", ExternalID: "b"}, CompanyRef{}, false},
 		{"invalid domain", CompanyRef{Domain: "not a domain"}, CompanyRef{}, false},
@@ -34,6 +36,8 @@ func TestCompanyRefValidate(t *testing.T) {
 			assert.Equal(t, tc.want, ref)
 		})
 	}
+	ref := CompanyRef{Domain: "gmail.com"}
+	assert.ErrorIs(t, ref.Validate(), ErrFreeMailCompanyDomain)
 }
 
 func TestValidateContactCompanyEntries(t *testing.T) {
