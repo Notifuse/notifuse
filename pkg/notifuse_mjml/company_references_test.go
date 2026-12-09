@@ -69,6 +69,10 @@ func TestDisplayConditionsReferenceCompanies(t *testing.T) {
 	}
 
 	assert.False(t, DisplayConditionsReferenceCompanies(nil))
+	var nilRoot *MJMLBlock
+	assert.False(t, DisplayConditionsReferenceCompanies(nilRoot), "a typed nil block")
+	var nilText *MJTextBlock
+	assert.False(t, DisplayConditionsReferenceCompanies(tree(nilText)), "a typed nil child")
 	assert.False(t, DisplayConditionsReferenceCompanies(tree(block())))
 	assert.False(t, DisplayConditionsReferenceCompanies(tree(block(DisplayConditionRule{Variable: "contact.language", Operator: DisplayConditionEq}))))
 	assert.True(t, DisplayConditionsReferenceCompanies(tree(block(DisplayConditionRule{Variable: "contact.company.industry", Operator: DisplayConditionIsPresent}))))

@@ -27,9 +27,10 @@ func ReferencesCompanies(sources ...string) bool {
 
 // DisplayConditionsReferenceCompanies reports whether a display condition of any block of
 // the visual tree tests a variable that names "compan" or is the whole contact. Display
-// conditions are JSON, evaluated on the recipient's data at send time, without Liquid.
+// conditions are JSON on the blocks: the renderer turns them into Liquid only while it
+// renders, so they are not in the sources ReferencesCompanies reads.
 func DisplayConditionsReferenceCompanies(root EmailBlock) bool {
-	if root == nil {
+	if isNilBlock(root) {
 		return false
 	}
 	if cond := root.GetDisplayCondition(); cond != nil {
