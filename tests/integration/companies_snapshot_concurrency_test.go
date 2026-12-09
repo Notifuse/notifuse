@@ -160,7 +160,8 @@ var aliasEntries = []domain.ContactCompanyEntry{
 }
 
 // TestLinkAliasMovedDuringOneReadKeepsOneSnapshot moves both aliases of a link from P to Q
-// while the link's read of them waits on company_domains. The read takes its snapshot once it
+// while the link's read of them waits on the lock of one of the two tables it reads
+// (company_domains, then companies, in turn). The read takes its snapshot once it
 // has its locks, so it sees both aliases on Q, or both on P: never the external_id on one
 // company and the domain on the other.
 func TestLinkAliasMovedDuringOneReadKeepsOneSnapshot(t *testing.T) {

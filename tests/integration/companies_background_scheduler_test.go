@@ -395,8 +395,9 @@ func TestBackgroundWorkSharesPassBudget(t *testing.T) {
 				assert.GreaterOrEqual(t, gaps[0], pauseBetween, "the loop keeps its pause between two attempts")
 			}
 
-			// Finishes: A's links went once released, every contact whose link was removed is
-			// in the queue, and nothing is left.
+			// Finishes: A's links went in one batch once released, and no link or company is
+			// left. (The queueing of the removed links' contacts is checked by the deletion
+			// tests that run an attempt directly.)
 			assert.Zero(t, f.count(t, `SELECT count(*) FROM contact_companies`))
 			assert.Zero(t, f.count(t, `SELECT count(*) FROM companies`))
 			assert.Len(t, deletionBatchTimes(t, db, a), 1, "A's links went in one batch, after the release")

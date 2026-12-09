@@ -4,7 +4,8 @@ CompanyInput:
   description: >-
     A company to create or update. It is designated by `id`, else `external_id`, else the first of its `domains`;
     a company none of them designates is created, and needs a `name`. A field left out keeps its stored value, and a
-    field given as null is cleared, except `name`, which cannot be emptied.
+    field given as null is cleared, except `name`, which cannot be emptied, and `domains` and `primary_domain`, which a
+    null leaves unchanged (an empty `domains` list removes every domain).
   properties:
     id:
       type: string

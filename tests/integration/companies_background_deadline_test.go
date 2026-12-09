@@ -159,14 +159,14 @@ func (r fixedConnectionRepo) GetConnection(ctx context.Context, workspaceID stri
 
 // TestCompanyDeleteBatchDuringSuccessiveLockWaitsKeepsDeadline: a deletion batch waits in
 // turn on two contacts and then on two queue rows, each held by a transaction of the test for
-// 0.9 s after the batch starts waiting on it. Four waits that each stay under a second add
-// up past the attempt's deadline (2 s): the attempt is cancelled at its deadline, its locks
+// 0.7 s after the batch starts waiting on it. Waits that each stay under a second add up past
+// the attempt's deadline (2 s) during the third one: the attempt is cancelled at its deadline, its locks
 // are gone within 2.5 s of their taking, and it changed nothing; the next attempts, once the
 // rows are free, finish the deletion.
 func TestCompanyDeleteBatchDuringSuccessiveLockWaitsKeepsDeadline(t *testing.T) {
 	const (
 		attemptTimeout = service.DefaultCompanyBackgroundAttemptTimeout
-		eachWait       = 900 * time.Millisecond
+		eachWait       = 700 * time.Millisecond
 		bound          = 2500 * time.Millisecond
 	)
 	fixture := newCompanyDeadlineSuite(t)
@@ -203,7 +203,7 @@ func TestCompanyDeleteBatchDuringSuccessiveLockWaitsKeepsDeadline(t *testing.T) 
 		done <- result{outcome, time.Now()}
 	}()
 
-	// Release each holder 0.9 s after the batch starts waiting on it.
+	// Release each holder 0.7 s after the batch starts waiting on it.
 	var got result
 	finished := false
 	waits := 0

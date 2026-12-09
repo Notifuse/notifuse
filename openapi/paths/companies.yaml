@@ -201,8 +201,8 @@
     description: |
       Creates a company, or updates the one its `id`, else its `external_id`, else the first of its `domains` designates.
       A field left out keeps its stored value, and a field given as null is cleared, except `name`, which cannot be
-      emptied (400). `domains`, when given, replaces the
-      whole list. Fires `company.created` on a creation, and `company.updated` when a field of the company changes; a
+      emptied (400), and `domains` and `primary_domain`, which a null leaves unchanged. `domains`, when given as a list,
+      replaces the whole list. Fires `company.created` on a creation, and `company.updated` when a field of the company changes; a
       change of `domains` alone fires nothing and keeps `updated_at`. A call that changes nothing fires nothing.
 
       Requires the contacts write permission.
