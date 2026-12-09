@@ -157,16 +157,18 @@ func (r fixedConnectionRepo) GetConnection(ctx context.Context, workspaceID stri
 // ---------------------------------------------------------------------------------------
 // The deadline of an attempt bounds the whole transaction, whatever the number of waits.
 
-// TestCompanyDeleteBatchDuringSuccessiveLockWaitsKeepsDeadline: a deletion batch waits in
-// turn on two contacts and then on two queue rows, each held by a transaction of the test for
-// 0.7 s after the batch starts waiting on it. Waits that each stay under a second add up past
-// the attempt's deadline (2 s) during the third one: the attempt is cancelled at its deadline, its locks
-// are gone within 2.5 s of their taking, and it changed nothing; the next attempts, once the
-// rows are free, finish the deletion.
+// TestCompanyDeleteBatchDuringSuccessiveLockWaitsKeepsDeadline: two contacts and two queue
+// rows of a deletion batch are each held by a transaction of the test, released after the batch
+// has waited on it 0.7 s for a contact and 0.9 s for a queue row (or at once if the attempt
+// ended). Waits that each stay under a second, and under two per statement, add up past the
+// attempt's deadline (2 s) during the third one, on the first queue row: the attempt is cancelled at its deadline, its locks are gone within 2.5 s of their
+// taking, and it changed nothing; the next attempts, once the rows are free, finish the
+// deletion.
 func TestCompanyDeleteBatchDuringSuccessiveLockWaitsKeepsDeadline(t *testing.T) {
 	const (
 		attemptTimeout = service.DefaultCompanyBackgroundAttemptTimeout
-		eachWait       = 700 * time.Millisecond
+		contactWait    = 700 * time.Millisecond
+		queueRowWait   = 900 * time.Millisecond
 		bound          = 2500 * time.Millisecond
 	)
 	fixture := newCompanyDeadlineSuite(t)
@@ -203,12 +205,14 @@ func TestCompanyDeleteBatchDuringSuccessiveLockWaitsKeepsDeadline(t *testing.T) 
 		done <- result{outcome, time.Now()}
 	}()
 
-	// Release each holder 0.7 s after the batch starts waiting on it.
+	// Release each holder once the batch has waited on it for its duration, or as soon as the
+	// attempt has ended.
+	waitFor := []time.Duration{contactWait, contactWait, queueRowWait, queueRowWait}
 	var got result
 	finished := false
 	waits := 0
 	batchPID := 0
-	for _, h := range holders {
+	for i, h := range holders {
 		var waiter int
 		for waiter == 0 && !finished {
 			select {
@@ -229,7 +233,7 @@ func TestCompanyDeleteBatchDuringSuccessiveLockWaitsKeepsDeadline(t *testing.T) 
 		select {
 		case got = <-done:
 			finished = true
-		case <-time.After(eachWait):
+		case <-time.After(waitFor[i]):
 		}
 		require.NoError(t, h.tx.Rollback())
 		if finished {
@@ -244,7 +248,7 @@ func TestCompanyDeleteBatchDuringSuccessiveLockWaitsKeepsDeadline(t *testing.T) 
 
 	elapsed := got.at.Sub(started)
 	t.Logf("waits: %d, attempt returned after %v", waits, elapsed)
-	assert.GreaterOrEqual(t, waits, 3, "the batch waited on both contacts, then on a queue row")
+	assert.Equal(t, 3, waits, "the batch waited on both contacts, then on a queue row, where its deadline fell")
 	assert.Equal(t, domain.CompanyBackgroundAbandoned, got.outcome, "cancelled at its deadline")
 	assert.GreaterOrEqual(t, elapsed, attemptTimeout-50*time.Millisecond, "the waits ran up to the deadline")
 	assert.Less(t, elapsed, bound, "the deadline ends the transaction, whatever the number of waits")
