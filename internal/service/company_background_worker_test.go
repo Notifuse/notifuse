@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/golang/mock/gomock"
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -76,7 +77,7 @@ func TestCompanyBackgroundWorkerAttempt(t *testing.T) {
 
 	t.Run("the deadline is cut to what remains, and too little starts nothing", func(t *testing.T) {
 		w, repo, log := newTestCompanyBackgroundWorker(t)
-		log.EXPECT().Info(gomock.Any())
+		log.EXPECT().Warn(gomock.Any())
 		repo.EXPECT().RunCompanyDeletionAttempt(gomock.Any(), "ws", nil, nil, gomock.Any()).
 			DoAndReturn(func(ctx context.Context, _ string, _ *domain.CompanyDeletionCursor, _ []string, _ time.Duration) (domain.CompanyDeletionAttempt, error) {
 				deadline, _ := ctx.Deadline()
@@ -86,5 +87,56 @@ func TestCompanyBackgroundWorkerAttempt(t *testing.T) {
 			})
 		assert.Equal(t, domain.CompanyBackgroundAbandoned, w.Attempt(ctx, w.NewPass("ws"), time.Now().Add(500*time.Millisecond)))
 		assert.Equal(t, domain.CompanyBackgroundAbandoned, w.Attempt(ctx, w.NewPass("ws"), time.Now().Add(50*time.Millisecond)))
+	})
+
+	t.Run("abandons in a row of one company are counted: warnings, then errors past the threshold", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		repo := mocks.NewMockCompanyBackgroundRepository(ctrl)
+		log := pkgmocks.NewMockLogger(ctrl)
+		w := NewCompanyBackgroundWorker(repo, log, 0)
+		var logged []map[string]interface{}
+		log.EXPECT().WithFields(gomock.Any()).DoAndReturn(func(fields map[string]interface{}) *pkgmocks.MockLogger {
+			logged = append(logged, fields)
+			return log
+		}).AnyTimes()
+		var levels []string
+		log.EXPECT().Warn(gomock.Any()).Do(func(string) { levels = append(levels, "warn") }).AnyTimes()
+		log.EXPECT().Error(gomock.Any()).Do(func(string) { levels = append(levels, "error") }).AnyTimes()
+
+		deadline := func(ctx context.Context, _ string, _ *domain.CompanyDeletionCursor, _ []string, _ time.Duration) (domain.CompanyDeletionAttempt, error) {
+			return domain.CompanyDeletionAttempt{Outcome: domain.CompanyBackgroundAbandoned, Tried: a}, context.DeadlineExceeded
+		}
+		repo.EXPECT().RunCompanyDeletionAttempt(gomock.Any(), "ws", gomock.Any(), gomock.Any(), gomock.Any()).
+			DoAndReturn(func(ctx context.Context, ws string, c *domain.CompanyDeletionCursor, s []string, d time.Duration) (domain.CompanyDeletionAttempt, error) {
+				<-ctx.Done()
+				return deadline(ctx, ws, c, s, d)
+			}).Times(companyBackgroundAbandonErrorThreshold + 1)
+		w.attemptTimeout = 150 * time.Millisecond
+		for i := 0; i <= companyBackgroundAbandonErrorThreshold; i++ {
+			assert.Equal(t, domain.CompanyBackgroundAbandoned, w.Attempt(ctx, w.NewPass("ws"), time.Now().Add(time.Minute)))
+		}
+		require.Len(t, levels, companyBackgroundAbandonErrorThreshold+1)
+		for i := 0; i < companyBackgroundAbandonErrorThreshold; i++ {
+			assert.Equal(t, "warn", levels[i], "abandon %d", i+1)
+		}
+		assert.Equal(t, "error", levels[companyBackgroundAbandonErrorThreshold])
+		last := logged[len(logged)-1]
+		assert.Equal(t, "a", last["company_id"])
+		assert.Equal(t, companyBackgroundAbandonErrorThreshold+1, last["consecutive_abandons"])
+		assert.Equal(t, "deadline", last["cause"])
+
+		// A batch done resets the count; a deadlock is named as the cause.
+		gomock.InOrder(
+			repo.EXPECT().RunCompanyDeletionAttempt(gomock.Any(), "ws", gomock.Any(), gomock.Any(), gomock.Any()).
+				Return(domain.CompanyDeletionAttempt{Outcome: domain.CompanyBackgroundDone, Tried: a}, nil),
+			repo.EXPECT().RunCompanyDeletionAttempt(gomock.Any(), "ws", gomock.Any(), gomock.Any(), gomock.Any()).
+				Return(domain.CompanyDeletionAttempt{Outcome: domain.CompanyBackgroundAbandoned, Tried: a}, &pq.Error{Code: "40P01"}),
+		)
+		assert.Equal(t, domain.CompanyBackgroundDone, w.Attempt(ctx, w.NewPass("ws"), time.Now().Add(time.Minute)))
+		assert.Equal(t, domain.CompanyBackgroundAbandoned, w.Attempt(ctx, w.NewPass("ws"), time.Now().Add(time.Minute)))
+		last = logged[len(logged)-1]
+		assert.Equal(t, 1, last["consecutive_abandons"], "the count starts again after a batch done")
+		assert.Equal(t, "deadlock", last["cause"])
+		assert.Equal(t, "error", levels[len(levels)-1], "a failure other than the deadline stays an error")
 	})
 }

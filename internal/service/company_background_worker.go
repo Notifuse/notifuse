@@ -2,8 +2,11 @@ package service
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
+
+	"github.com/lib/pq"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/pkg/logger"
@@ -17,12 +20,17 @@ const (
 	companyBackgroundStatementSlack = 3 * time.Second
 	// companyBackgroundMinAttempt is the least time an attempt starts with.
 	companyBackgroundMinAttempt = 100 * time.Millisecond
+	// companyBackgroundAbandonErrorThreshold is how many abandons in a row of one company
+	// stay warnings; each one past it is logged as an error.
+	companyBackgroundAbandonErrorThreshold = 10
 )
 
 // companyBackgroundState is what the worker keeps between passes for one workspace: where
-// the round robin of deletions stands. It is lost at a restart, which only delays work.
+// the round robin of deletions stands, and how many attempts in a row each company had
+// abandoned. It is lost at a restart, which only delays work.
 type companyBackgroundState struct {
 	deletionCursor *domain.CompanyDeletionCursor
+	abandons       map[string]int
 }
 
 // CompanyBackgroundWorker runs the background work on companies, one attempt at a time,
@@ -97,9 +105,21 @@ func (w *CompanyBackgroundWorker) Attempt(ctx context.Context, pass *CompanyBack
 	defer cancel()
 	result, err := w.repo.RunCompanyDeletionAttempt(attemptCtx, pass.workspaceID, cursor, pass.abandonedDeletions, w.attemptTimeout+companyBackgroundStatementSlack)
 
+	consecutive := 0
 	if result.Tried != nil {
 		w.mu.Lock()
-		w.state(pass.workspaceID).deletionCursor = result.Tried
+		state := w.state(pass.workspaceID)
+		state.deletionCursor = result.Tried
+		switch result.Outcome {
+		case domain.CompanyBackgroundAbandoned:
+			if state.abandons == nil {
+				state.abandons = map[string]int{}
+			}
+			state.abandons[result.Tried.ID]++
+			consecutive = state.abandons[result.Tried.ID]
+		case domain.CompanyBackgroundDone:
+			delete(state.abandons, result.Tried.ID)
+		}
 		w.mu.Unlock()
 	}
 	switch result.Outcome {
@@ -115,9 +135,23 @@ func (w *CompanyBackgroundWorker) Attempt(ctx context.Context, pass *CompanyBack
 		if result.Tried != nil {
 			fields["company_id"] = result.Tried.ID
 		}
+		if consecutive > 0 {
+			fields["consecutive_abandons"] = consecutive
+		}
+		cause := "error"
+		var pqErr *pq.Error
 		if attemptCtx.Err() != nil {
-			w.logger.WithFields(fields).Info("Company deletion attempt reached its deadline")
-		} else {
+			cause = "deadline"
+		} else if errors.As(err, &pqErr) && pqErr.Code == "40P01" {
+			cause = "deadlock"
+		}
+		fields["cause"] = cause
+		switch {
+		case consecutive > companyBackgroundAbandonErrorThreshold:
+			w.logger.WithFields(fields).Error("Company deletion keeps being abandoned")
+		case cause == "deadline":
+			w.logger.WithFields(fields).Warn("Company deletion attempt reached its deadline")
+		default:
 			w.logger.WithFields(fields).Error("Company deletion attempt failed")
 		}
 	}
