@@ -3083,6 +3083,12 @@ func TestGetContacts_Search(t *testing.T) {
 	t.Run("empty adds no condition", func(t *testing.T) {
 		run(t, &domain.GetContactsRequest{}, `FROM contacts c ORDER BY`)
 	})
+
+	t.Run("company_id keeps the contacts linked to a company not being deleted", func(t *testing.T) {
+		run(t, &domain.GetContactsRequest{CompanyID: "co"},
+			regexp.QuoteMeta(`FROM contacts c WHERE EXISTS (SELECT 1 FROM contact_companies cc JOIN companies co ON co.id = cc.company_id AND co.deleting_at IS NULL WHERE cc.contact_id = c.id AND cc.company_id = $1) ORDER BY`),
+			"co")
+	})
 }
 
 // The contacts a bulk upsert updates are locked in the order of their id and written in

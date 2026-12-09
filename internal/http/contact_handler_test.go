@@ -2,6 +2,7 @@ package http
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -39,6 +40,16 @@ func setupContactHandlerTest(t *testing.T) (*mocks.MockContactService, *pkgmocks
 	mockLogger.EXPECT().Warn(gomock.Any()).AnyTimes()
 	mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
 	mockLogger.EXPECT().Fatal(gomock.Any()).AnyTimes()
+
+	// A contact read answers the contact with its companies: none, by default.
+	mockService.EXPECT().ContactsWithCompanies(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, _ string, contacts []*domain.Contact) ([]*domain.ContactWithCompanies, error) {
+			out := make([]*domain.ContactWithCompanies, 0, len(contacts))
+			for _, c := range contacts {
+				out = append(out, &domain.ContactWithCompanies{Contact: c, Companies: []domain.ContactCompany{}})
+			}
+			return out, nil
+		}).AnyTimes()
 
 	// Create key pair for testing
 	jwtSecret := []byte("test-jwt-secret-key-for-testing-32bytes")

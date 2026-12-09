@@ -587,6 +587,8 @@ type GetContactsRequest struct {
 	ListID            string   `json:"list_id,omitempty" valid:"optional"`
 	ContactListStatus string   `json:"contact_list_status,omitempty" valid:"optional"`
 	Segments          []string `json:"segments,omitempty" valid:"optional"`
+	// CompanyID keeps the contacts linked to this company, when it is not being deleted.
+	CompanyID string `json:"company_id,omitempty" valid:"optional"`
 
 	// Search matches email, first, last and full name, and external ID (case-insensitive
 	// substring). It is trimmed and at most ContactSearchMaxLength characters.
@@ -598,6 +600,8 @@ type GetContactsRequest struct {
 
 	// Join contact_lists
 	WithContactLists bool `json:"with_contact_lists,omitempty" valid:"optional"`
+	// WithCompanies returns each contact with its companies.
+	WithCompanies bool `json:"with_companies,omitempty" valid:"optional"`
 
 	// Pagination
 	Limit  int    `json:"limit,omitempty" valid:"optional,range(1|100)"`
@@ -617,6 +621,8 @@ func (r *GetContactsRequest) FromQueryParams(params url.Values) error {
 	r.Language = params.Get("language")
 	r.ListID = params.Get("list_id")
 	r.ContactListStatus = params.Get("contact_list_status")
+	r.CompanyID = strings.TrimSpace(params.Get("company_id"))
+	r.WithCompanies = params.Get("with_companies") == "true"
 	r.Cursor = params.Get("cursor")
 	r.Search = strings.TrimSpace(params.Get("search"))
 	if err := validateContactSearch(r.Search); err != nil {
@@ -706,6 +712,9 @@ func (r *GetContactsRequest) Validate() error {
 	}
 	if err := validateTrackingConsentFilter("tracking_clicks_consent", r.TrackingClicksConsent); err != nil {
 		return err
+	}
+	if utf8.RuneCountInString(r.CompanyID) > 32 {
+		return fmt.Errorf("company_id must be at most 32 characters")
 	}
 
 	// Set default limit if not provided
@@ -908,6 +917,10 @@ type ContactService interface {
 
 	// GetContacts retrieves contacts with filters and pagination
 	GetContacts(ctx context.Context, req *GetContactsRequest) (*GetContactsResponse, error)
+
+	// ContactsWithCompanies returns the contacts, in their order, each with its links to
+	// companies that are not being deleted. It needs contacts:read.
+	ContactsWithCompanies(ctx context.Context, workspaceID string, contacts []*Contact) ([]*ContactWithCompanies, error)
 
 	// DeleteContact deletes the contact a designation names and erases what it left. An
 	// email nobody holds is not an error: the erasure of a contact already deleted at that

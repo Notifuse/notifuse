@@ -201,3 +201,65 @@ func TestCompaniesAPIFollowsTheContactsPermission(t *testing.T) {
 	code, _ = owner.get("/api/companies.contacts", map[string]string{"company_id": acme})
 	assert.Equal(t, http.StatusForbidden, code)
 }
+
+func TestContactReadsCarryTheirCompanies(t *testing.T) {
+	suite := newCompanyAPISuite(t)
+	h := newCompanyAPIHarness(t, suite)
+
+	code, body := h.post("/api/companies.upsert", map[string]any{"company": map[string]any{"name": "Acme", "domains": []string{"acme.com"}}})
+	require.Equal(t, http.StatusOK, code, body)
+	acme := body["company"].(map[string]any)["id"].(string)
+	code, body = h.post("/api/companies.upsert", map[string]any{"company": map[string]any{"name": "Gone"}})
+	require.Equal(t, http.StatusOK, code, body)
+	gone := body["company"].(map[string]any)["id"].(string)
+
+	code, body = h.post("/api/contacts.upsert", map[string]any{"contact": map[string]any{"email": "ada@acme.com", "external_id": "crm-ada",
+		"companies": []map[string]any{{"company_id": gone}, {"domain": "acme.com", "role": "CTO", "set_primary": true}}}})
+	require.Equal(t, http.StatusOK, code, body)
+	code, body = h.post("/api/contacts.upsert", map[string]any{"contact": map[string]any{"email": "bob@beta.io"}})
+	require.Equal(t, http.StatusOK, code, body)
+	ada := h.contactID("ada@acme.com")
+	code, body = h.post("/api/companies.delete", map[string]any{"id": gone})
+	require.Equal(t, http.StatusOK, code, body)
+
+	for _, read := range []struct {
+		endpoint string
+		params   map[string]string
+	}{
+		{"/api/contacts.getByEmail", map[string]string{"email": "ada@acme.com"}},
+		{"/api/contacts.getByExternalID", map[string]string{"external_id": "crm-ada"}},
+		{"/api/contacts.getByID", map[string]string{"id": ada}},
+	} {
+		code, body := h.get(read.endpoint, read.params)
+		require.Equal(t, http.StatusOK, code, "%s: %v", read.endpoint, body)
+		contact := body["contact"].(map[string]any)
+		assert.Equal(t, "ada@acme.com", contact["email"])
+		companies := contact["companies"].([]any)
+		require.Len(t, companies, 1, "%s hides the company being deleted", read.endpoint)
+		c := companies[0].(map[string]any)
+		assert.Equal(t, acme, c["company_id"])
+		assert.Equal(t, "acme.com", c["domain"])
+		assert.Equal(t, "CTO", c["role"])
+		assert.Equal(t, true, c["is_primary"])
+		assert.Equal(t, true, c["primary_explicit"])
+	}
+	code, body = h.get("/api/contacts.getByEmail", map[string]string{"email": "bob@beta.io"})
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, []any{}, body["contact"].(map[string]any)["companies"], "a contact with no company has an empty list")
+
+	code, body = h.get("/api/contacts.list", map[string]string{"company_id": acme, "with_companies": "true"})
+	require.Equal(t, http.StatusOK, code, body)
+	list := body["contacts"].([]any)
+	require.Len(t, list, 1, "only the contacts linked to Acme")
+	assert.Equal(t, "ada@acme.com", list[0].(map[string]any)["email"])
+	assert.Len(t, list[0].(map[string]any)["companies"], 1)
+
+	code, body = h.get("/api/contacts.list", map[string]string{"company_id": gone})
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Empty(t, body["contacts"], "a company being deleted filters to nobody")
+
+	code, body = h.get("/api/contacts.list", map[string]string{})
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Len(t, body["contacts"], 2)
+	assert.NotContains(t, body["contacts"].([]any)[0].(map[string]any), "companies", "no companies unless asked")
+}

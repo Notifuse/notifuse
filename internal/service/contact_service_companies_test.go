@@ -181,3 +181,49 @@ func TestBatchImportContactsWithCompanies(t *testing.T) {
 		assert.Zero(t, resp.LinkedByEmailDomain)
 	})
 }
+
+func TestContactsWithCompanies(t *testing.T) {
+	ctx := context.Background()
+	person := &domain.User{ID: "p", Type: domain.UserTypeUser}
+
+	t.Run("each contact gets its companies, an empty list when it has none, in the contacts' order", func(t *testing.T) {
+		service, m := newCompanyContactService(t, person)
+		a, b := &domain.Contact{ID: "a", Email: "a@x.io"}, &domain.Contact{ID: "b", Email: "b@x.io"}
+		m.links.EXPECT().ListContactCompanies(gomock.Any(), "ws", []string{"a", "b"}).Return(map[string][]domain.ContactCompany{
+			"b": {{CompanyID: "co", IsPrimary: true}},
+		}, nil)
+		got, err := service.ContactsWithCompanies(ctx, "ws", []*domain.Contact{a, b})
+		require.NoError(t, err)
+		require.Len(t, got, 2)
+		assert.Same(t, a, got[0].Contact)
+		assert.NotNil(t, got[0].Companies)
+		assert.Empty(t, got[0].Companies)
+		assert.Same(t, b, got[1].Contact)
+		assert.Equal(t, "co", got[1].Companies[0].CompanyID)
+	})
+
+	t.Run("no contact reads nothing", func(t *testing.T) {
+		service, _ := newCompanyContactService(t, person)
+		got, err := service.ContactsWithCompanies(ctx, "ws", nil)
+		require.NoError(t, err)
+		assert.Empty(t, got)
+	})
+
+	t.Run("a read error is returned", func(t *testing.T) {
+		service, m := newCompanyContactService(t, person)
+		m.links.EXPECT().ListContactCompanies(gomock.Any(), "ws", gomock.Any()).Return(nil, errors.New("boom"))
+		_, err := service.ContactsWithCompanies(ctx, "ws", []*domain.Contact{{ID: "a"}})
+		assert.ErrorContains(t, err, "boom")
+	})
+
+	t.Run("it needs contacts:read", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		service, _, _, auth, _, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
+		service.SetCompanyRepositories(mocks.NewMockCompanyRepository(ctrl), mocks.NewMockContactCompanyRepository(ctrl))
+		uw := &domain.UserWorkspace{UserID: "u", WorkspaceID: "ws", Role: "member", Permissions: domain.UserPermissions{}}
+		auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws").Return(ctx, person, uw, nil)
+		_, err := service.ContactsWithCompanies(ctx, "ws", []*domain.Contact{{ID: "a"}})
+		var permErr *domain.PermissionError
+		assert.ErrorAs(t, err, &permErr)
+	})
+}

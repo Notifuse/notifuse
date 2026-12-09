@@ -49,6 +49,21 @@ func (mr *MockContactServiceMockRecorder) BatchImportContacts(arg0, arg1, arg2, 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "BatchImportContacts", reflect.TypeOf((*MockContactService)(nil).BatchImportContacts), arg0, arg1, arg2, arg3, arg4)
 }
 
+// ContactsWithCompanies mocks base method.
+func (m *MockContactService) ContactsWithCompanies(arg0 context.Context, arg1 string, arg2 []*domain.Contact) ([]*domain.ContactWithCompanies, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ContactsWithCompanies", arg0, arg1, arg2)
+	ret0, _ := ret[0].([]*domain.ContactWithCompanies)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ContactsWithCompanies indicates an expected call of ContactsWithCompanies.
+func (mr *MockContactServiceMockRecorder) ContactsWithCompanies(arg0, arg1, arg2 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ContactsWithCompanies", reflect.TypeOf((*MockContactService)(nil).ContactsWithCompanies), arg0, arg1, arg2)
+}
+
 // CountContacts mocks base method.
 func (m *MockContactService) CountContacts(arg0 context.Context, arg1 string) (int, error) {
 	m.ctrl.T.Helper()

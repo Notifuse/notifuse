@@ -79,6 +79,42 @@ func (s *ContactService) upsertWithCompanies(ctx context.Context, workspaceID st
 	return result.ContactCreated, result.DerivedLinks, nil
 }
 
+// ContactsWithCompanies returns the contacts, in their order, each with its links to
+// companies that are not being deleted: an empty list for a contact with none.
+func (s *ContactService) ContactsWithCompanies(ctx context.Context, workspaceID string, contacts []*domain.Contact) ([]*domain.ContactWithCompanies, error) {
+	ctx, _, userWorkspace, err := s.authService.AuthenticateUserForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to authenticate user: %w", err)
+	}
+	if !userWorkspace.HasPermission(domain.PermissionResourceContacts, domain.PermissionTypeRead) {
+		return nil, domain.NewPermissionError(domain.PermissionResourceContacts, domain.PermissionTypeRead,
+			"Insufficient permissions: read access to contacts required")
+	}
+	out := make([]*domain.ContactWithCompanies, 0, len(contacts))
+	if len(contacts) == 0 {
+		return out, nil
+	}
+	if s.companyLinkRepo == nil {
+		return nil, fmt.Errorf("companies cannot be read here")
+	}
+	ids := make([]string, 0, len(contacts))
+	for _, c := range contacts {
+		ids = append(ids, c.ID)
+	}
+	byContact, err := s.companyLinkRepo.ListContactCompanies(ctx, workspaceID, ids)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the contacts' companies: %w", err)
+	}
+	for _, c := range contacts {
+		companies := byContact[c.ID]
+		if companies == nil {
+			companies = []domain.ContactCompany{}
+		}
+		out = append(out, &domain.ContactWithCompanies{Contact: c, Companies: companies})
+	}
+	return out, nil
+}
+
 // SetErasureRepository supplies the erasure steps that span tables no other repository
 // owns. A setter rather than another positional constructor argument, which the comment on
 // NewContactService warns against.

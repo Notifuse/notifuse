@@ -401,6 +401,11 @@ func (r *contactRepository) GetContacts(ctx context.Context, req *domain.GetCont
 		sb = sb.Where(sq.Expr(existsClause, args...))
 	}
 
+	// The contacts linked to a company that is not being deleted.
+	if req.CompanyID != "" {
+		sb = sb.Where(sq.Expr("EXISTS (SELECT 1 FROM contact_companies cc JOIN companies co ON co.id = cc.company_id AND co.deleting_at IS NULL WHERE cc.contact_id = c.id AND cc.company_id = ?)", req.CompanyID))
+	}
+
 	if req.Cursor != "" {
 		// Decode the base64 cursor
 		decodedCursor, err := base64.StdEncoding.DecodeString(req.Cursor)
