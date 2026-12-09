@@ -175,6 +175,28 @@ func TestListService_UnsubscribeFromListsWithResults_UndoTokens(t *testing.T) {
 		assert.NotEmpty(t, results[0].ResubscribeToken)
 	})
 
+	// The holder of the address, whose row was just ended, changes address before the contact
+	// the message was sent to is read: the read names the same contact, which is not ended a
+	// second time, so the undo still finds its row as the unsubscribe left it.
+	t.Run("does not end again the row of a holder that has changed address since", func(t *testing.T) {
+		f := newFixture(t)
+		gomock.InOrder(
+			f.contactList.EXPECT().UnsubscribeActiveOrPendingContactList(gomock.Any(), workspaceID, email, "vip").
+				Return(&domain.ListUnsubscription{ContactID: undoRenamedID, PreviousStatus: domain.ContactListStatusActive, At: at}, nil),
+			f.messages.EXPECT().GetRenamedRecipient(gomock.Any(), workspaceID, "msg-1", email).Return(undoRenamedID, "vip", nil),
+		)
+		f.messages.EXPECT().SetStatusesIfNotSet(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
+
+		results, err := f.svc.UnsubscribeFromListsWithResults(ctx, request("msg-1"), false)
+		require.NoError(t, err)
+		require.Len(t, results, 1)
+		rows, err := domain.VerifyResubscribeToken(secretKey, workspaceID, email, "vip", results[0].ResubscribeToken)
+		require.NoError(t, err)
+		require.Len(t, rows, 1)
+		assert.Equal(t, undoRenamedID, rows[0].ContactID)
+		assert.True(t, at.Equal(rows[0].At), "the undo finds the row as the unsubscribe left it")
+	})
+
 	// The contact the message was sent to has no row on its list (an automation writes to
 	// contacts who are not members): the opt-out is written for it, by its id.
 	t.Run("records the opt-out of a contact the message was sent to that has no row on its list", func(t *testing.T) {

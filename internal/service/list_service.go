@@ -1066,6 +1066,12 @@ func (s *ListService) unsubscribeFromLists(ctx context.Context, payload *domain.
 		targets := []string{payload.Email}
 		for i := 0; i < len(targets); i++ {
 			contactRef := targets[i]
+			// The holder, whose row was just ended, may have left the address since: it is
+			// then the contact the message was sent to as well, and its row is not ended a
+			// second time, which would leave the undo token a stale updated_at.
+			if i > 0 && endedFor(ended, contactRef) {
+				continue
+			}
 			targetRecorded := false
 			if withUndoResults && !hasBearerToken {
 				transition, atomicErr := s.contactListRepo.UnsubscribeActiveOrPendingContactList(ctx, workspace.ID, contactRef, listID)
@@ -1162,12 +1168,23 @@ func (r renamedRecipient) targets(email, listID string) []string {
 	return []string{email}
 }
 
+// endedFor reports whether one of the rows ended belongs to the contact of id contactID.
+func endedFor(ended []domain.ListUnsubscription, contactID string) bool {
+	for _, row := range ended {
+		if row.ContactID == contactID {
+			return true
+		}
+	}
+	return false
+}
+
 // laterTargets returns the contacts an unsubscribe from listID by a link to email reaches, read
 // once the opt-out of the holder of the address is written. The first write of that opt-out
 // waits for a change of address the holder is making, so a contact that has left the address
 // by then is read here: read before, a move that commits during the holder's opt-out would
 // leave that contact out of both.
 func (s *ListService) laterTargets(ctx context.Context, workspaceID, messageID, email, listID string) ([]string, error) {
+	unsubscribeBeforeRecipientRead(ctx, messageID)
 	renamed, err := s.renamedRecipient(ctx, workspaceID, messageID, email)
 	if err != nil {
 		return nil, err

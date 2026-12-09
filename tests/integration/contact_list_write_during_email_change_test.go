@@ -5,8 +5,8 @@ package integration
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"testing"
@@ -16,6 +16,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/app"
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/repository"
+	"github.com/Notifuse/notifuse/internal/service"
 	"github.com/Notifuse/notifuse/tests/testutil"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -117,9 +118,14 @@ func TestListWriteByAddressDuringEmailChangeKeepsTheContactAtItsNewAddress(t *te
 // The unsubscribe link of an email a list's automation sent to a contact that is not on the
 // list, followed while that contact moves away from the address of the email, reaches the
 // contact all the same: its opt-out is recorded once the change of address is, and the link
-// answers with what it ended. The same holds for the opt-out an email provider reports.
+// answers with what it ended. The same holds for the opt-out an email provider reports,
+// written by the list service once the provider's event is stored. That opt-out is run here
+// from the service itself: the webhook stores the event first, and that insert already
+// waits for the change of address, so through the webhook the opt-out would only start once
+// the change is committed.
 //
-// The change of address is stopped inside the timeline entry it writes, as above.
+// The change of address is stopped inside the timeline entry it writes, as above, and the
+// unsubscribe is seen waiting inside a write to contact_lists.
 func TestUnsubscribeLinkDuringEmailChangeReachesTheContactTheEmailWasSentTo(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -130,15 +136,10 @@ func TestUnsubscribeLinkDuringEmailChangeReachesTheContactTheEmailWasSentTo(t *t
 	f := newDeletionFixture(t, suite)
 	workspace, err := suite.ServerManager.GetApp().GetWorkspaceRepository().GetByID(f.ctx, f.workspaceID)
 	require.NoError(t, err)
-	mailjet, err := suite.DataFactory.CreateIntegration(f.workspaceID,
-		testutil.WithIntegrationName("Mailjet"),
-		testutil.WithIntegrationEmailProvider(domain.EmailProvider{
-			Kind:    domain.EmailProviderKindMailjet,
-			Senders: []domain.EmailSender{domain.NewEmailSender("test@example.com", "Test Sender")},
-			Mailjet: &domain.MailjetSettings{APIKey: "key", SecretKey: "secret"},
-		}))
-	require.NoError(t, err)
-	webhook := fmt.Sprintf("/webhooks/email?provider=mailjet&workspace_id=%s&integration_id=%s", f.workspaceID, mailjet.ID)
+	workspaces := suite.ServerManager.GetApp().GetWorkspaceRepository()
+	lists := service.NewListService(repository.NewListRepository(workspaces), workspaces,
+		repository.NewContactListRepository(workspaces), repository.NewContactRepository(workspaces),
+		repository.NewMessageHistoryRepository(workspaces), nil, nil, suite.ServerManager.GetApp().GetLogger(), "", nil)
 
 	type answer struct {
 		status int
@@ -166,19 +167,15 @@ func TestUnsubscribeLinkDuringEmailChangeReachesTheContactTheEmailWasSentTo(t *t
 		return answer{resp.StatusCode, string(raw)}
 	}
 	byProvider := func(email, messageID string) answer {
-		body, _ := json.Marshal([]map[string]interface{}{{
-			"event": "unsub", "time": time.Now().Unix(), "MessageID": int64(288230376151711744),
-			"Message_GUID": uuid.New().String(), "email": email, "mj_campaign_id": 7173, "mj_contact_id": 320,
-			"customcampaign": "", "CustomID": messageID, "Payload": "", "mj_list_id": 1,
-			"ip": "127.0.0.1", "geo": "FR", "agent": "Mozilla/5.0",
-		}})
-		resp, err := suite.APIClient.PostRaw(webhook, string(body))
-		if err != nil {
-			return answer{0, err.Error()}
+		if err := lists.UnsubscribeFromMessageList(f.ctx, f.workspaceID, email, f.listID, messageID, time.Time{}); err != nil {
+			return answer{http.StatusInternalServerError, err.Error()}
 		}
-		defer func() { _ = resp.Body.Close() }()
-		raw, _ := suite.APIClient.ReadBody(resp)
-		return answer{resp.StatusCode, raw}
+		// What the webhook does next, once the list is written.
+		if err := repository.NewMessageHistoryRepository(workspaces).SetStatusesIfNotSet(f.ctx, f.workspaceID,
+			[]domain.MessageEventUpdate{{ID: messageID, Event: domain.MessageEventUnsubscribed, Timestamp: time.Now()}}); err != nil {
+			return answer{http.StatusInternalServerError, err.Error()}
+		}
+		return answer{http.StatusOK, ""}
 	}
 
 	cases := []struct {
@@ -209,7 +206,7 @@ func TestUnsubscribeLinkDuringEmailChangeReachesTheContactTheEmailWasSentTo(t *t
 
 			sent := make(chan answer, 1)
 			go func() { sent <- c.send(before, messageID) }()
-			require.Eventually(t, func() bool { return waitingOnARow(f) == 1 },
+			require.Eventually(t, func() bool { return f.waitingOn("contact_lists") == 1 },
 				30*time.Second, 20*time.Millisecond, "the unsubscribe should wait for the change of address")
 			select {
 			case got := <-sent:
@@ -256,15 +253,73 @@ func renameAside(f *deletionFixture, contactID, to string) int {
 	return resp.StatusCode
 }
 
-// waitingOnARow counts the sessions that wait for a row another transaction holds, such as
-// the contact row a change of address locks. The change of address itself, stopped at a
-// gate, waits on an advisory lock and is not counted.
-func waitingOnARow(f *deletionFixture) int {
-	var n int
-	if err := f.db.QueryRowContext(f.ctx, `SELECT count(*) FROM pg_stat_activity
-		WHERE datname = current_database() AND wait_event_type = 'Lock'
-		  AND wait_event IN ('transactionid', 'tuple') AND pid <> pg_backend_pid()`).Scan(&n); err != nil {
-		return -1
+// The contact an unsubscribe link ends the row of, as the holder of the address, can change
+// address just after, before the link reads the contact its email was sent to: that read
+// then names the same contact. Its row is ended once, so the undo offered by the page puts
+// it back.
+//
+// The link is stopped between the holder's opt-out and that read, by a hook the service
+// calls there; the change of address commits from the hook.
+func TestUnsubscribeLinkFollowedByAChangeOfAddressKeepsItsUndo(t *testing.T) {
+	testutil.SkipIfShort(t)
+	testutil.SetupTestEnvironment()
+	defer testutil.CleanupTestEnvironment()
+
+	suite := testutil.NewIntegrationTestSuite(t, func(cfg *config.Config) testutil.AppInterface { return app.NewApp(cfg) })
+	defer func() { suite.Cleanup() }()
+	t.Cleanup(func() { service.SetUnsubscribeBeforeRecipientReadHook(nil) })
+	f := newDeletionFixture(t, suite)
+	workspace, err := suite.ServerManager.GetApp().GetWorkspaceRepository().GetByID(f.ctx, f.workspaceID)
+	require.NoError(t, err)
+
+	post := func(path string, body map[string]interface{}) (int, string) {
+		payload, _ := json.Marshal(body)
+		resp, err := http.Post(suite.ServerManager.GetURL()+path, "application/json", bytes.NewReader(payload))
+		require.NoError(t, err)
+		defer func() { _ = resp.Body.Close() }()
+		raw, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(raw)
 	}
-	return n
+
+	id, before := f.newContact(t, "leaving")
+	f.subscribe(t, id, "active")
+	messageID := uuid.New().String()
+	f.exec(t, `INSERT INTO message_history (id, contact_id, contact_email, list_id, template_id, template_version, channel, message_data, sent_at)
+		VALUES ($1, $2::uuid, $3, $4, 'tmpl', 1, 'email', '{}', NOW())`, messageID, id, before, f.listID)
+	after := "new-" + before
+
+	reached := false
+	service.SetUnsubscribeBeforeRecipientReadHook(func(_ context.Context, mid string) {
+		if mid != messageID || reached {
+			return
+		}
+		reached = true
+		assert.Equal(t, "unsubscribed", f.listStatus(t, id), "the holder's opt-out is written")
+		assert.Equal(t, http.StatusOK, renameAside(f, id, after), "the change of address commits")
+	})
+
+	signature := domain.ComputeEmailHMAC(before, workspace.Settings.SecretKey)
+	status, raw := post("/unsubscribe", map[string]interface{}{
+		"wid": f.workspaceID, "email": before, "lids": []string{f.listID}, "mid": messageID, "email_hmac": signature,
+	})
+	require.Equal(t, http.StatusOK, status, raw)
+	require.True(t, reached, "the link should stop between the holder's opt-out and the read of the recipient")
+	assert.Equal(t, id, f.contactAt(t, after))
+	assert.Equal(t, "unsubscribed", f.listStatus(t, id))
+
+	var ended struct {
+		Lists []struct {
+			ID    string `json:"id"`
+			Token string `json:"resubscribe_token"`
+		} `json:"unsubscribed_lists"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(raw), &ended), raw)
+	require.Len(t, ended.Lists, 1, raw)
+	require.NotEmpty(t, ended.Lists[0].Token, raw)
+
+	status, raw = post("/resubscribe", map[string]interface{}{
+		"wid": f.workspaceID, "email": before, "lid": f.listID, "token": ended.Lists[0].Token, "email_hmac": signature,
+	})
+	require.Equal(t, http.StatusOK, status, raw)
+	assert.Equal(t, "active", f.listStatus(t, id), "the undo puts the contact back on the list")
 }
