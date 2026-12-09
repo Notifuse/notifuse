@@ -292,7 +292,9 @@ func finalExplicitPrimary(entries []ContactCompanyLinkInput, stored map[string]C
 		}
 		return ""
 	}
-	if oldPrimary == "" || stored[oldPrimary].CompanyDeleting {
+	// An explicit primary on a company being deleted stays as it is: it is not the effective
+	// primary, and the deletion removes it.
+	if oldPrimary == "" {
 		return ""
 	}
 	for _, e := range entries {

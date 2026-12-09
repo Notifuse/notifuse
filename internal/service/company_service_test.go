@@ -293,8 +293,8 @@ func TestCompanyServiceLinks(t *testing.T) {
 			assert.Equal(t, []domain.CompanyLinkResult{
 				{ContactID: contactA, Email: "a@b.io", Status: domain.CompanyLinkResultLinked},
 				{ContactID: "nope", Status: domain.CompanyLinkResultContactNotFound},
-				{ContactID: contactA, Email: "x@b.io", Status: domain.CompanyLinkResultContactIdentityConflict},
-				{Email: "full@b.io", Status: domain.CompanyLinkResultTooManyCompanies},
+				{ContactID: contactA, Email: "x@b.io", Status: domain.CompanyLinkResultContactIdentityConflict, Error: "contact_id and email designate different contacts"},
+				{Email: "full@b.io", Status: domain.CompanyLinkResultTooManyCompanies, Error: domain.ErrTooManyCompanies.Error()},
 				{Email: "late@b.io", Status: domain.CompanyLinkResultError, Error: domain.ErrCompanyNotFound.Error()},
 				{ContactID: contactA, Email: "a@b.io", Status: domain.CompanyLinkResultUnchanged},
 			}, got)

@@ -280,14 +280,19 @@ func linkResult(contact domain.CompanyLinkContact, written domain.ContactLinkRes
 		r.Status = domain.CompanyLinkResultContactNotFound
 	case errors.As(err, &identity):
 		r.Status = domain.CompanyLinkResultContactIdentityConflict
+		r.Error = contactIdentityConflictMessage
 	case errors.Is(err, domain.ErrTooManyCompanies):
 		r.Status = domain.CompanyLinkResultTooManyCompanies
+		r.Error = domain.ErrTooManyCompanies.Error()
 	default:
 		r.Status = domain.CompanyLinkResultError
 		r.Error = companyLinkError(err)
 	}
 	return r
 }
+
+// contactIdentityConflictMessage names the conflict without the ids of the contacts involved.
+const contactIdentityConflictMessage = "contact_id and email designate different contacts"
 
 func companyLinkError(err error) string {
 	for _, known := range []error{domain.ErrCompanyNotFound, domain.ErrCompanyAliasConflict, domain.ErrContactLinkRetryable, domain.ErrContactNotLinked} {

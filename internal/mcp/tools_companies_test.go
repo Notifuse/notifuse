@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -13,7 +14,6 @@ import (
 
 	"github.com/Notifuse/notifuse/internal/domain"
 )
-
 
 func sampleCompany() *domain.Company {
 	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
@@ -41,9 +41,13 @@ func TestCompanyTools_Definitions(t *testing.T) {
 	assertReadTool(t, catalogueTool(t, "list_companies"), "list_companies", contactsReadPair, []string{"workspace_id"})
 	assertReadTool(t, catalogueTool(t, "get_company"), "get_company", contactsReadPair, []string{"workspace_id"})
 	hints := writeHints{destructive: false, openWorld: false, idempotent: true}
-	assertWriteTool(t, catalogueTool(t, "upsert_company"), "upsert_company", ClassWrite, hints, contactsWritePair, "companies.upsert", []string{"workspace_id"})
+	// A call that gives only a name creates a new company each time.
+	upsertHints := writeHints{destructive: false, openWorld: false, idempotent: false}
+	assertWriteTool(t, catalogueTool(t, "upsert_company"), "upsert_company", ClassWrite, upsertHints, contactsWritePair, "companies.upsert", []string{"workspace_id"})
 	assertWriteTool(t, catalogueTool(t, "link_contact_to_company"), "link_contact_to_company", ClassWrite, hints, contactsWritePair, "companies.link", []string{"workspace_id"})
 	assertWriteTool(t, catalogueTool(t, "unlink_contact_from_company"), "unlink_contact_from_company", ClassWrite, hints, contactsWritePair, "companies.unlink", []string{"workspace_id"})
+	role := catalogueTool(t, "link_contact_to_company").InputSchema["properties"].(map[string]any)["role"].(map[string]any)
+	assert.Contains(t, role["description"], fmt.Sprintf("at most %d characters", domain.MaxContactCompanyRoleLength), "the role limit is the column's")
 	assert.Equal(t, []string{"company_id", "contact_id", "domain", "email", "external_id", "workspace_id"},
 		sortedKeys(catalogueTool(t, "unlink_contact_from_company").InputSchema["properties"].(map[string]any)))
 }
@@ -278,24 +282,42 @@ func TestLinkContactToCompany(t *testing.T) {
 	})
 
 	t.Run("a contact's result becomes the call's error", func(t *testing.T) {
+		// The messages are the ones the service writes for each status.
 		cases := []struct {
-			status domain.CompanyLinkResultStatus
-			code   string
+			status  domain.CompanyLinkResultStatus
+			message string
+			code    string
+			want    string
 		}{
-			{domain.CompanyLinkResultContactNotFound, CodeNotFound},
-			{domain.CompanyLinkResultContactIdentityConflict, CodeConflict},
-			{domain.CompanyLinkResultTooManyCompanies, CodeValidation},
-			{domain.CompanyLinkResultError, CodeInternal},
+			{domain.CompanyLinkResultContactNotFound, "", CodeNotFound, "contact not found"},
+			{domain.CompanyLinkResultContactIdentityConflict, "contact_id and email designate different contacts", CodeConflict, "contact_id and email designate different contacts"},
+			{domain.CompanyLinkResultTooManyCompanies, domain.ErrTooManyCompanies.Error(), CodeValidation, domain.ErrTooManyCompanies.Error()},
+			{domain.CompanyLinkResultError, domain.ErrCompanyNotFound.Error(), CodeNotFound, "company not found"},
+			{domain.CompanyLinkResultError, domain.ErrCompanyAliasConflict.Error(), CodeConflict, domain.ErrCompanyAliasConflict.Error()},
+			{domain.CompanyLinkResultError, domain.ErrContactLinkRetryable.Error(), CodeConflict, domain.ErrContactLinkRetryable.Error()},
+			{domain.CompanyLinkResultError, "failed to lock the contact: boom", CodeInternal, "internal error"},
 		}
 		for _, c := range cases {
 			f := newFixture(t)
 			f.reachable(contactsWrite())
 			f.captureAudit()
 			f.companies.EXPECT().LinkContacts(gomock.Any(), gomock.Any()).
-				Return([]domain.CompanyLinkResult{{Email: "ada@acme.com", Status: c.status, Error: "detail"}}, nil)
+				Return([]domain.CompanyLinkResult{{Email: "ada@acme.com", Status: c.status, Error: c.message}}, nil)
 			result := f.callTool("link_contact_to_company", map[string]any{"workspace_id": testWorkspaceID, "company_id": "c1", "email": "ada@acme.com"})
-			assert.Equal(t, c.code, result.errorOf(t).Code, c.status)
+			got := result.errorOf(t)
+			assert.Equal(t, c.code, got.Code, "%s %s", c.status, c.message)
+			assert.Equal(t, c.want, got.Message, "%s %s", c.status, c.message)
 		}
+	})
+
+	t.Run("unlinking a contact that is not linked is not found", func(t *testing.T) {
+		f := newFixture(t)
+		f.reachable(contactsWrite())
+		f.captureAudit()
+		f.companies.EXPECT().UnlinkContacts(gomock.Any(), gomock.Any()).
+			Return([]domain.CompanyLinkResult{{Email: "ada@acme.com", Status: domain.CompanyLinkResultError, Error: domain.ErrContactNotLinked.Error()}}, nil)
+		result := f.callTool("unlink_contact_from_company", map[string]any{"workspace_id": testWorkspaceID, "company_id": "c1", "email": "ada@acme.com"})
+		assert.Equal(t, CodeNotFound, result.errorOf(t).Code)
 	})
 
 	t.Run("refuses a call without one company and one contact", func(t *testing.T) {

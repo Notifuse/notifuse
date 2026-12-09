@@ -171,15 +171,35 @@ func TestLinkFinalStateCases(t *testing.T) {
 			},
 		},
 		{
-			name: "links to a company being deleted are not the effective primary and an old primary there is demoted first",
+			name: "an explicit primary on a company being deleted is left as it is when no entry asks for a primary",
 			existing: []ContactCompanyLink{
 				{CompanyID: "gone", IsPrimary: true, CreatedAt: linkTime, CompanyDeleting: true},
 				existingLink("a", false, nil, 1),
 			},
 			inputs: []ContactCompanyLinkInput{{CompanyID: "b"}},
 			want: []ContactCompanyWrite{
-				{Kind: ContactCompanyWriteUpdate, CompanyID: "gone"},
 				{Kind: ContactCompanyWriteInsert, CompanyID: "b"},
+			},
+		},
+		{
+			name: "relinking a visible company with an explicit primary on a company being deleted writes nothing",
+			existing: []ContactCompanyLink{
+				{CompanyID: "gone", IsPrimary: true, CreatedAt: linkTime, CompanyDeleting: true},
+				existingLink("a", false, nil, 1),
+			},
+			inputs: []ContactCompanyLinkInput{{CompanyID: "a"}},
+			want:   nil,
+		},
+		{
+			name: "a new explicit primary demotes the old one on a company being deleted first",
+			existing: []ContactCompanyLink{
+				{CompanyID: "gone", IsPrimary: true, CreatedAt: linkTime, CompanyDeleting: true},
+				existingLink("a", false, nil, 1),
+			},
+			inputs: []ContactCompanyLinkInput{{CompanyID: "b", SetPrimary: boolPtr(true)}},
+			want: []ContactCompanyWrite{
+				{Kind: ContactCompanyWriteUpdate, CompanyID: "gone"},
+				{Kind: ContactCompanyWriteInsert, CompanyID: "b", IsPrimary: true},
 			},
 		},
 		{

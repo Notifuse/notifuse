@@ -370,10 +370,10 @@ func (s *Server) upsertCompanyTool() *Tool {
 			"Only the fields you give change; the others keep their stored value. Use clear_fields to empty a field. " +
 			"domains replaces the company's whole list of domains. A domain that belongs to another company answers a conflict. " +
 			"get_workspace_overview gives the labels of the custom fields in company_custom_field_labels. " +
-			"Calling it again with the same arguments changes nothing more. " +
+			"Calling it again with the same id, external_id or domains changes nothing more; a call that gives only a name creates a new company each time, so give an identifier to update one. " +
 			"Returns create or update, and the company as stored.",
 		Class:       ClassWrite,
-		Idempotent:  boolPtr(true),
+		Idempotent:  boolPtr(false),
 		Pairs:       []Pair{{Resource: domain.PermissionResourceContacts, Verb: domain.PermissionTypeWrite}},
 		AuditAction: "companies.upsert",
 		InputSchema: map[string]any{
@@ -465,7 +465,7 @@ func (s *Server) linkContactToCompanyTool() *Tool {
 		Pairs:       []Pair{{Resource: domain.PermissionResourceContacts, Verb: domain.PermissionTypeWrite}},
 		AuditAction: "companies.link",
 		InputSchema: companyLinkSchema("to link the contact to", map[string]any{
-			"role":        map[string]any{"type": "string", "description": "The contact's role at the company, such as CTO, at most 255 characters. An empty text removes it."},
+			"role":        map[string]any{"type": "string", "description": "The contact's role at the company, such as CTO, at most 100 characters. An empty text removes it."},
 			"set_primary": map[string]any{"type": "boolean", "description": "Makes this company the contact's main one."},
 		}),
 		Handler: s.linkContactToCompany,
@@ -569,7 +569,7 @@ func (s *Server) writeCompanyLink(ctx context.Context, call *Call, link bool) (a
 	case domain.CompanyLinkResultTooManyCompanies:
 		return nil, validationError("%s", result.Error)
 	case domain.CompanyLinkResultError:
-		return nil, fmt.Errorf("link failed: %s", result.Error)
+		return nil, companyLinkResultError(result.Error)
 	}
 	call.Audit.NameContact(result.ContactID, result.Email)
 	call.Audit.AddMetadata("status", string(result.Status))
@@ -580,6 +580,18 @@ func (s *Server) writeCompanyLink(ctx context.Context, call *Call, link bool) (a
 		Email:     result.Email,
 		Status:    string(result.Status),
 	}, nil
+}
+
+// companyLinkResultError gives back the error a link result names, so that a company deleted
+// under the write answers not_found and a write that kept meeting concurrent writes answers a
+// conflict the agent can retry; any other cause stays internal.
+func companyLinkResultError(message string) error {
+	for _, known := range []error{domain.ErrCompanyNotFound, domain.ErrCompanyAliasConflict, domain.ErrContactLinkRetryable, domain.ErrContactNotLinked} {
+		if message == known.Error() {
+			return known
+		}
+	}
+	return fmt.Errorf("link failed: %s", message)
 }
 
 func companyRefMetadata(ref domain.CompanyRef) map[string]string {
