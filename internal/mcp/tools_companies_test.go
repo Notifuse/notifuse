@@ -189,6 +189,24 @@ func TestUpsertCompany_WritesGivenAndClearedFields(t *testing.T) {
 	assert.Equal(t, http.StatusOK, row.StatusCode)
 }
 
+func TestUpsertCompany_TakesAnyJSONInTheCustomJSONFields(t *testing.T) {
+	f := newFixture(t)
+	f.reachable(contactsWrite())
+	f.captureAudit()
+	f.companies.EXPECT().UpsertCompany(gomock.Any(), testWorkspaceID, gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ string, company *domain.Company) (*domain.Company, bool, error) {
+			require.NotNil(t, company.CustomJSON1)
+			assert.Equal(t, []any{"enterprise", "emea"}, company.CustomJSON1.Data)
+			require.NotNil(t, company.CustomJSON2)
+			assert.Equal(t, "tier-1", company.CustomJSON2.Data)
+			return sampleCompany(), false, nil
+		})
+	result := f.callTool("upsert_company", map[string]any{
+		"workspace_id": testWorkspaceID, "id": "c1", "custom_json_1": []string{"enterprise", "emea"}, "custom_json_2": "tier-1",
+	})
+	require.False(t, result.IsError, string(result.StructuredContent))
+}
+
 func TestUpsertCompany_RefusesBeforeTheService(t *testing.T) {
 	f := newFixture(t)
 	f.reachable(contactsWrite())

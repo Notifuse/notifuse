@@ -63,7 +63,7 @@ func companyFieldSchema() map[string]any {
 		properties[fmt.Sprintf("custom_string_%d", i)] = map[string]any{"type": "string", "description": "A custom text field."}
 		properties[fmt.Sprintf("custom_number_%d", i)] = map[string]any{"type": "number", "description": "A custom number field."}
 		properties[fmt.Sprintf("custom_datetime_%d", i)] = map[string]any{"type": "string", "description": "A custom date field, as an RFC 3339 date and time."}
-		properties[fmt.Sprintf("custom_json_%d", i)] = map[string]any{"type": "object", "description": "A custom JSON field."}
+		properties[fmt.Sprintf("custom_json_%d", i)] = map[string]any{"description": "A custom JSON field: any JSON value."}
 	}
 	return properties
 }
