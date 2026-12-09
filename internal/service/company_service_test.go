@@ -243,12 +243,14 @@ func TestCompanyServiceLinks(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		user   *domain.User
+		mcp    bool
 		source string
 		want   string
 	}{
-		{"an API key links as api", companyAPIKey, "", domain.ContactCompanySourceAPI},
-		{"a person links as console", companyPerson, "", domain.ContactCompanySourceConsole},
-		{"a source given by the caller wins", companyAPIKey, domain.ContactCompanySourceMCP, domain.ContactCompanySourceMCP},
+		{"an API key links as api", companyAPIKey, false, "", domain.ContactCompanySourceAPI},
+		{"a person links as console", companyPerson, false, "", domain.ContactCompanySourceConsole},
+		{"an MCP tool links as mcp", companyAPIKey, true, "", domain.ContactCompanySourceMCP},
+		{"a source given by the caller wins", companyAPIKey, false, domain.ContactCompanySourceImport, domain.ContactCompanySourceImport},
 	} {
 		t.Run(tc.name+": one write per contact, in order, each result after its commit", func(t *testing.T) {
 			s, m := newCompanyServiceForTest(t, tc.user, readWrite)
@@ -278,7 +280,11 @@ func TestCompanyServiceLinks(t *testing.T) {
 						return domain.ContactLinkResult{ContactID: contactA, Email: "a@b.io", Status: domain.ContactLinkStatusUnchanged}, nil
 					}
 				})
-			got, err := s.LinkContacts(ctx, domain.CompanyLinkRequest{
+			callCtx := ctx
+			if tc.mcp {
+				callCtx = domain.WithMCPCaller(ctx, &domain.MCPCaller{Kind: domain.MCPCredentialHeader, APIKeyUserID: "key"})
+			}
+			got, err := s.LinkContacts(callCtx, domain.CompanyLinkRequest{
 				WorkspaceID: "ws", Company: domain.CompanyRef{Domain: "Acme.com"}, Role: role, SetPrimary: &primary, Source: tc.source,
 				Contacts: []domain.CompanyLinkContact{{Email: "a@b.io"}, {ContactID: "nope"}, {ContactID: contactA, Email: "x@b.io"}, {Email: "full@b.io"}, {Email: "late@b.io"}, {ContactID: contactA}},
 			})

@@ -28,8 +28,10 @@ func NewCompanyService(companies domain.CompanyRepository, links domain.ContactC
 }
 
 // authorize authenticates the caller and checks its contacts permission. It returns the
-// source a link it writes records: api for an API key, console otherwise.
+// source a link it writes records: mcp for an MCP tool, api for another API key call,
+// console otherwise.
 func (s *CompanyService) authorize(ctx context.Context, workspaceID string, permission domain.PermissionType) (context.Context, string, error) {
+	fromMCP := domain.MCPCallerFromContext(ctx) != nil
 	ctx, user, userWorkspace, err := s.authService.AuthenticateUserForWorkspace(ctx, workspaceID)
 	if err != nil {
 		return ctx, "", fmt.Errorf("failed to authenticate user: %w", err)
@@ -39,7 +41,10 @@ func (s *CompanyService) authorize(ctx context.Context, workspaceID string, perm
 			fmt.Sprintf("Insufficient permissions: %s access to contacts required", permission))
 	}
 	source := domain.ContactCompanySourceConsole
-	if user != nil && user.Type == domain.UserTypeAPIKey {
+	switch {
+	case fromMCP:
+		source = domain.ContactCompanySourceMCP
+	case user != nil && user.Type == domain.UserTypeAPIKey:
 		source = domain.ContactCompanySourceAPI
 	}
 	return ctx, source, nil

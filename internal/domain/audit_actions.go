@@ -419,6 +419,9 @@ var AuditExcludedRoutes = map[string]struct{}{
 // the same route called on /api/ stays unrecorded.
 var MCPAuditedActions = map[string]AuditActionSpec{
 	"contacts.upsert":            {Category: AuditCategoryContacts, TargetType: AuditTargetContact},
+	"companies.upsert":           {Category: AuditCategoryContacts, TargetType: AuditTargetCompany},
+	"companies.link":             {Category: AuditCategoryContacts, TargetType: AuditTargetContact},
+	"companies.unlink":           {Category: AuditCategoryContacts, TargetType: AuditTargetContact},
 	"customEvents.upsert":        {Category: AuditCategoryContacts, TargetType: AuditTargetContact},
 	"contactLists.removeContact": {Category: AuditCategoryContacts, TargetType: AuditTargetContact},
 	"transactional.send":         {Category: AuditCategoryTransactional, TargetType: AuditTargetNotification},

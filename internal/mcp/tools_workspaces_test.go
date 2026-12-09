@@ -86,6 +86,7 @@ func overviewWorkspace() *domain.Workspace {
 			DefaultLanguage:              "en",
 			Languages:                    []string{"en", "fr"},
 			CustomFieldLabels:            map[string]string{"custom_string_1": "Plan", "custom_number_1": "Seats"},
+			CompanyCustomFieldLabels:     map[string]string{"custom_string_1": "Sector"},
 			BlogEnabled:                  true,
 			WebAnalytics:                 &domain.WebAnalyticsSettings{Enabled: true, AllowedDomains: []string{"acme.example"}},
 			MarketingEmailProviderID:     "int-ses",
@@ -131,6 +132,7 @@ func TestGetWorkspaceOverview_Projection(t *testing.T) {
 		"languages":["en","fr"],
 		"website_url":"https://acme.example",
 		"custom_field_labels":{"custom_number_1":"Seats","custom_string_1":"Plan"},
+		"company_custom_field_labels":{"custom_string_1":"Sector"},
 		"blog_enabled":true,
 		"web_analytics_enabled":true,
 		"email_providers":{"marketing":"ses","transactional":null},
@@ -154,7 +156,7 @@ func TestGetWorkspaceOverview_EmptyWorkspace(t *testing.T) {
 	require.False(t, result.IsError, string(result.StructuredContent))
 	assert.JSONEq(t, `{
 		"workspace":{"id":"ws1","name":"Acme"},"timezone":"UTC","default_language":"","languages":[],
-		"custom_field_labels":{},"blog_enabled":false,"web_analytics_enabled":false,
+		"custom_field_labels":{},"company_custom_field_labels":{},"blog_enabled":false,"web_analytics_enabled":false,
 		"email_providers":{"marketing":null,"transactional":null},"lists":[]
 	}`, string(result.StructuredContent))
 }

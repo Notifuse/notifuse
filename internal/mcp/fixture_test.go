@@ -38,6 +38,7 @@ type fixture struct {
 	workspaces  *mocks.MockWorkspaceRepository
 	contacts    *mocks.MockContactService
 	contactRows *mocks.MockContactRepository
+	companies   *mocks.MockCompanyService
 	memberships *mocks.MockContactListRepository
 	contactList *mocks.MockContactListService
 	events      *mocks.MockCustomEventService
@@ -79,6 +80,7 @@ func newFixture(t *testing.T, tools ...*Tool) *fixture {
 		workspaces:  mocks.NewMockWorkspaceRepository(ctrl),
 		contacts:    mocks.NewMockContactService(ctrl),
 		contactRows: mocks.NewMockContactRepository(ctrl),
+		companies:   mocks.NewMockCompanyService(ctrl),
 		memberships: mocks.NewMockContactListRepository(ctrl),
 		contactList: mocks.NewMockContactListService(ctrl),
 		events:      mocks.NewMockCustomEventService(ctrl),
@@ -113,6 +115,7 @@ func newFixture(t *testing.T, tools ...*Tool) *fixture {
 		WorkspaceService: f.wsService,
 		Contacts:         f.contacts,
 		ContactRows:      f.contactRows,
+		Companies:        f.companies,
 		Timeline:         f.timeline,
 		Lists:            f.lists,
 		Subscriptions:    f.subscribe,

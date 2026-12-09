@@ -213,6 +213,9 @@ func toToolError(err error) *ToolError {
 		message, _ := CapText(render.Message)
 		return &ToolError{Code: CodeValidation, Message: message}
 	}
+	if toolErr, ok := companyToolError(err); ok {
+		return toolErr
+	}
 	var validation domain.ValidationError
 	if errors.As(err, &validation) {
 		return &ToolError{Code: CodeValidation, Message: validation.Message}
@@ -250,5 +253,31 @@ func notFoundMessage(err error) (string, bool) {
 	if errors.Is(err, domain.ErrContactNotFound) {
 		return "contact not found", true
 	}
+	if errors.Is(err, domain.ErrCompanyNotFound) {
+		return "company not found", true
+	}
+	if errors.Is(err, domain.ErrContactNotLinked) {
+		return domain.ErrContactNotLinked.Error(), true
+	}
 	return "", false
+}
+
+// companyToolError maps the company errors a write can meet: a request that cannot succeed
+// as written, and a company that changed under the write, which a new attempt can get past.
+func companyToolError(err error) (*ToolError, bool) {
+	var domainTaken *domain.ErrCompanyDomainTaken
+	if errors.As(err, &domainTaken) {
+		return &ToolError{Code: CodeConflict, Message: domainTaken.Error()}, true
+	}
+	for _, known := range []error{domain.ErrCompanyIdentityConflict, domain.ErrCompanyConflict, domain.ErrCompanyAliasConflict, domain.ErrContactLinkRetryable} {
+		if errors.Is(err, known) {
+			return &ToolError{Code: CodeConflict, Message: known.Error()}, true
+		}
+	}
+	for _, known := range []error{domain.ErrCompanyNameRequired, domain.ErrFreeMailCompanyDomain, domain.ErrPrimaryDomainNotOwned, domain.ErrInvalidCompanyCursor, domain.ErrDuplicateCompany, domain.ErrMultiplePrimaryCompanies, domain.ErrTooManyCompanies} {
+		if errors.Is(err, known) {
+			return &ToolError{Code: CodeValidation, Message: known.Error()}, true
+		}
+	}
+	return nil, false
 }

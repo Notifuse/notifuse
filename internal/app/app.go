@@ -2135,6 +2135,7 @@ func (a *App) InitHandlers() error {
 		WorkspaceService: a.workspaceService,
 		Contacts:         a.contactService,
 		ContactRows:      a.contactRepo,
+		Companies:        a.companyService,
 		Timeline:         a.contactTimelineService,
 		Lists:            a.listService,
 		Subscriptions:    a.listService,
