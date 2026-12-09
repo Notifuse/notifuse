@@ -268,9 +268,11 @@ func (s *CompanyService) writeLinks(ctx context.Context, request domain.CompanyL
 
 // linkResult turns one contact's write into its result.
 func linkResult(contact domain.CompanyLinkContact, written domain.ContactLinkResult, err error) domain.CompanyLinkResult {
-	r := domain.CompanyLinkResult{ContactID: written.ContactID, Email: written.Email}
-	if r.ContactID == "" && r.Email == "" {
-		r.ContactID, r.Email = contact.ContactID, contact.Email
+	// A failed write answers with the contact as the request designated it: what the write
+	// read of the contact (an email that is not the one given) is not the caller's to see.
+	r := domain.CompanyLinkResult{ContactID: contact.ContactID, Email: contact.Email}
+	if err == nil {
+		r.ContactID, r.Email = written.ContactID, written.Email
 	}
 	var identity *domain.ErrContactIdentityConflict
 	switch {

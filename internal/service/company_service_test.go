@@ -280,7 +280,8 @@ func TestCompanyServiceLinks(t *testing.T) {
 					case 2:
 						return domain.ContactLinkResult{}, domain.ErrContactNotFound
 					case 3:
-						return domain.ContactLinkResult{}, &domain.ErrContactIdentityConflict{}
+						// The write read the contact under its id, with its own email.
+						return domain.ContactLinkResult{ContactID: contactA, Email: "stored@b.io"}, &domain.ErrContactIdentityConflict{}
 					case 4:
 						return domain.ContactLinkResult{}, domain.ErrTooManyCompanies
 					case 5:
