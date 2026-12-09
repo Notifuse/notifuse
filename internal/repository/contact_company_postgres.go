@@ -171,6 +171,7 @@ func (r *contactCompanyRepository) writeContactLinksOnce(ctx context.Context, db
 	if err != nil {
 		return result, linkRetryable(err)
 	}
+	contactLinksAfterAliasRead(ctx, result.ContactID, 1)
 	lockIDs := map[string]bool{}
 	for _, l := range existing {
 		lockIDs[l.CompanyID] = true
@@ -191,6 +192,7 @@ func (r *contactCompanyRepository) writeContactLinksOnce(ctx context.Context, db
 	if err != nil {
 		return result, linkRetryable(err)
 	}
+	contactLinksAfterAliasRead(ctx, result.ContactID, 2)
 	if !reflect.DeepEqual(aliases, again) {
 		moved := movedAliases(aliases, again)
 		if !lastAttempt || !onlyDerivedAliases(entries, moved) {
@@ -251,7 +253,8 @@ func (r *contactCompanyRepository) writeContactLinksOnce(ctx context.Context, db
 			return result, nil // ROLLBACK: nothing to write
 		}
 		if err := tx.Commit(); err != nil {
-			return result, linkRetryable(fmt.Errorf("failed to commit the contact: %w", err))
+			// Nothing was written: no result, not even the id of a contact the upsert created.
+			return domain.ContactLinkResult{}, linkRetryable(fmt.Errorf("failed to commit the contact: %w", err))
 		}
 		return result, nil
 	}
@@ -293,7 +296,8 @@ func (r *contactCompanyRepository) writeContactLinksOnce(ctx context.Context, db
 	}
 	contactLinksBeforeCommit(ctx, result.ContactID)
 	if err := tx.Commit(); err != nil {
-		return result, linkRetryable(fmt.Errorf("failed to commit the links: %w", err))
+		// Nothing was written: no result, not even the id of a contact the upsert created.
+		return domain.ContactLinkResult{}, linkRetryable(fmt.Errorf("failed to commit the links: %w", err))
 	}
 	result.DerivedLinks = derivedLinks
 	return result, nil

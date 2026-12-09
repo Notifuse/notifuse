@@ -2,12 +2,17 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"testing"
 
+	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/domain/mocks"
+	"github.com/Notifuse/notifuse/internal/repository/testutil"
 )
 
 func TestLinkStatus(t *testing.T) {
@@ -72,4 +77,34 @@ func TestWriteContactLinksRefusesBeforeAnyQuery(t *testing.T) {
 		Entries: []domain.ContactCompanyEntry{{Company: domain.CompanyRef{ID: "a", Domain: "a.com"}}},
 	})
 	require.Error(t, err)
+}
+
+// A commit that fails gives the error and no result: no status, no contact.
+func TestWriteContactLinksCommitErrorReturnsNoResult(t *testing.T) {
+	db, mock, cleanup := testutil.SetupMockDB(t)
+	t.Cleanup(cleanup)
+	workspaceRepo := mocks.NewMockWorkspaceRepository(gomock.NewController(t))
+	workspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws").Return(db, nil).AnyTimes()
+	repo := NewContactCompanyRepository(workspaceRepo)
+	contactID := "0b3a5c9e-0000-4000-8000-000000000001"
+
+	mock.ExpectBegin()
+	mock.ExpectQuery(`SELECT id::text, email FROM contacts WHERE id = \$1::uuid FOR NO KEY UPDATE`).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "email"}).AddRow(contactID, "ada@example.test"))
+	mock.ExpectQuery(`SELECT company_id, is_primary, role, created_at FROM contact_companies`).
+		WillReturnRows(sqlmock.NewRows([]string{"company_id", "is_primary", "role", "created_at"}))
+	mock.ExpectQuery(`FROM companies WHERE id = ANY`).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "deleting"}).AddRow("acme", false))
+	mock.ExpectExec(`INSERT INTO contact_segment_queue`).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(`INSERT INTO contact_companies`).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit().WillReturnError(errors.New("deferred trigger failed"))
+
+	res, err := repo.WriteContactLinks(context.Background(), "ws", domain.ContactLinkRequest{
+		Operation: domain.ContactLinkOperationLink, Contact: domain.ContactDesignation{ContactID: contactID},
+		Entries: []domain.ContactCompanyEntry{{Company: domain.CompanyRef{ID: "acme"}}}, Source: "api",
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "deferred trigger failed")
+	assert.Equal(t, domain.ContactLinkResult{}, res, "nothing committed, nothing reported")
+	require.NoError(t, mock.ExpectationsWereMet())
 }
