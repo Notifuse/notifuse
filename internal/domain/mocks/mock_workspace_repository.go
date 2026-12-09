@@ -433,6 +433,20 @@ func (mr *MockWorkspaceRepositoryMockRecorder) SetBotProtection(arg0, arg1, arg2
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetBotProtection", reflect.TypeOf((*MockWorkspaceRepository)(nil).SetBotProtection), arg0, arg1, arg2)
 }
 
+// SetCompanyCustomFieldLabels mocks base method.
+func (m *MockWorkspaceRepository) SetCompanyCustomFieldLabels(arg0 context.Context, arg1 string, arg2 map[string]string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SetCompanyCustomFieldLabels", arg0, arg1, arg2)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// SetCompanyCustomFieldLabels indicates an expected call of SetCompanyCustomFieldLabels.
+func (mr *MockWorkspaceRepositoryMockRecorder) SetCompanyCustomFieldLabels(arg0, arg1, arg2 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetCompanyCustomFieldLabels", reflect.TypeOf((*MockWorkspaceRepository)(nil).SetCompanyCustomFieldLabels), arg0, arg1, arg2)
+}
+
 // SetDataRetentionSettings mocks base method.
 func (m *MockWorkspaceRepository) SetDataRetentionSettings(arg0 context.Context, arg1 string, arg2 int, arg3 *domain.DataRetentionSettings) (bool, error) {
 	m.ctrl.T.Helper()

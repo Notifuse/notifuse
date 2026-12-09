@@ -396,9 +396,51 @@ func (r *workspaceRepository) SetMCPSettings(ctx context.Context, workspaceID st
 // data_retention kept (or kept absent).
 const settingsKeepingDataRetention = `(CASE WHEN workspaces.settings ? 'data_retention' THEN jsonb_set($2::jsonb, '{data_retention}', workspaces.settings->'data_retention') ELSE $2::jsonb - 'data_retention' END)`
 
-// settingsKeepingSingleWriterKeys is settingsKeepingDataRetention with the stored
+// settingsKeepingBotProtection is settingsKeepingDataRetention with the stored
 // bot_protection_integration_id kept (or kept absent) too.
-const settingsKeepingSingleWriterKeys = `(CASE WHEN workspaces.settings ? 'bot_protection_integration_id' THEN jsonb_set(` + settingsKeepingDataRetention + `, '{bot_protection_integration_id}', workspaces.settings->'bot_protection_integration_id') ELSE ` + settingsKeepingDataRetention + ` - 'bot_protection_integration_id' END)`
+const settingsKeepingBotProtection = `(CASE WHEN workspaces.settings ? 'bot_protection_integration_id' THEN jsonb_set(` + settingsKeepingDataRetention + `, '{bot_protection_integration_id}', workspaces.settings->'bot_protection_integration_id') ELSE ` + settingsKeepingDataRetention + ` - 'bot_protection_integration_id' END)`
+
+// settingsKeepingSingleWriterKeys is settingsKeepingBotProtection with the stored
+// company_custom_field_labels kept (or kept absent) too.
+const settingsKeepingSingleWriterKeys = `(CASE WHEN workspaces.settings ? 'company_custom_field_labels' THEN jsonb_set(` + settingsKeepingBotProtection + `, '{company_custom_field_labels}', workspaces.settings->'company_custom_field_labels') ELSE ` + settingsKeepingBotProtection + ` - 'company_custom_field_labels' END)`
+
+// SetCompanyCustomFieldLabels writes the labels of the companies' custom fields alone, in one
+// statement, so it neither reads nor rewrites any other setting. An empty map removes them.
+func (r *workspaceRepository) SetCompanyCustomFieldLabels(ctx context.Context, workspaceID string, labels map[string]string) error {
+	var doc []byte
+	if len(labels) > 0 {
+		var err error
+		if doc, err = json.Marshal(labels); err != nil {
+			return err
+		}
+	}
+	result, err := r.systemDB.ExecContext(ctx, `
+		UPDATE workspaces
+		SET settings = CASE WHEN $2::jsonb IS NULL THEN COALESCE(settings, '{}'::jsonb) - 'company_custom_field_labels'
+			ELSE jsonb_set(COALESCE(settings, '{}'::jsonb), '{company_custom_field_labels}', $2::jsonb) END,
+			updated_at = $3
+		WHERE id = $1
+	`, workspaceID, nullableJSON(doc), time.Now().UTC())
+	if err != nil {
+		return err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return &domain.ErrWorkspaceNotFound{WorkspaceID: workspaceID}
+	}
+	return nil
+}
+
+// nullableJSON is nil for an empty document, so that $n::jsonb is NULL.
+func nullableJSON(doc []byte) interface{} {
+	if len(doc) == 0 {
+		return nil
+	}
+	return string(doc)
+}
 
 // SetBotProtection writes the Turnstile integration that public sign-ups must pass, alone and
 // in one statement, if integrationID is still a Turnstile integration of the workspace; an
@@ -487,13 +529,14 @@ func (r *workspaceRepository) Update(ctx context.Context, workspace *domain.Work
 		return err
 	}
 
-	// Four settings have a single writer each, so a save made from a copy read earlier
+	// Five settings have a single writer each, so a save made from a copy read earlier
 	// keeps their stored values: dkim_keys (UpdateDKIMKeys), so that a settings save
 	// cannot undo a key created, verified or downgraded meanwhile; mcp (SetMCPSettings),
 	// so that it cannot switch MCP back on; data_retention (SetDataRetentionSettings), so
 	// that it cannot undo a retention change or bring back a cancelled one;
 	// bot_protection_integration_id (SetBotProtection), so that it cannot switch sign-up
-	// protection back off or on. The row is re-read under its lock, so the values kept are
+	// protection back off or on; company_custom_field_labels (SetCompanyCustomFieldLabels),
+	// so that it cannot bring back labels changed meanwhile. The row is re-read under its lock, so the values kept are
 	// the last committed ones.
 	query := `
 		UPDATE workspaces

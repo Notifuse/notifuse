@@ -6276,7 +6276,7 @@ msgstr "<0>{target}</0> の監査ログ保持期間を変更しました"
 msgid "Changed the blog settings of <0>{target}</0>"
 msgstr "<0>{target}</0> のブログ設定を変更しました"
 
-#: src/components/logs/auditPhrases.ts:130
+#: src/components/logs/auditPhrases.ts:131
 msgid "Changed the captcha of <0>{target}</0>"
 msgstr "<0>{target}</0> のキャプチャを変更しました"
 
@@ -6288,19 +6288,19 @@ msgstr "<0>{target}</0> のデータ保持ポリシーを変更しました"
 msgid "Changed the default data retention periods"
 msgstr "デフォルトのデータ保持期間を変更しました"
 
-#: src/components/logs/auditPhrases.ts:145
+#: src/components/logs/auditPhrases.ts:146
 msgid "Changed the list status of the contact <0>{target}</0>"
 msgstr "コンタクト <0>{target}</0> のリストのステータスを変更しました"
 
-#: src/components/logs/auditPhrases.ts:129
+#: src/components/logs/auditPhrases.ts:130
 msgid "Changed the MCP access of <0>{target}</0>"
 msgstr "<0>{target}</0> の MCP アクセスを変更しました"
 
-#: src/components/logs/auditPhrases.ts:131
+#: src/components/logs/auditPhrases.ts:132
 msgid "Changed the permissions of <0>{target}</0>"
 msgstr "<0>{target}</0> の権限を変更しました"
 
-#: src/components/logs/auditPhrases.ts:132
+#: src/components/logs/auditPhrases.ts:133
 msgid "Changed the web analytics settings of <0>{target}</0>"
 msgstr "<0>{target}</0> のWebアナリティクス設定を変更しました"
 
@@ -6391,7 +6391,7 @@ msgstr "確認: {0}"
 msgid "Checked {ago}"
 msgstr "{ago}に確認"
 
-#: src/components/logs/auditPhrases.ts:135
+#: src/components/logs/auditPhrases.ts:136
 msgid "Checked a DKIM record of <0>{target}</0>"
 msgstr "<0>{target}</0> の DKIM レコードを確認しました"
 
@@ -23224,6 +23224,10 @@ msgid "Rename the workspace's custom contact field labels"
 msgstr "ワークスペースのカスタムコンタクトフィールドのラベルを変更する"
 
 #: src/components/logs/auditPhrases.ts:128
+msgid "Renamed the company custom fields of <0>{target}</0>"
+msgstr "<0>{target}</0> の会社のカスタムフィールド名を変更しました"
+
+#: src/components/logs/auditPhrases.ts:129
 msgid "Renamed the custom fields of <0>{target}</0>"
 msgstr "<0>{target}</0> のカスタムフィールド名を変更しました"
 
@@ -27257,7 +27261,7 @@ msgstr "{name} を再購読"
 msgid "Subscribed on: {0}"
 msgstr "登録日: {0}"
 
-#: src/components/logs/auditPhrases.ts:146
+#: src/components/logs/auditPhrases.ts:147
 msgid "Subscribed the contact <0>{target}</0> to a list"
 msgstr "コンタクト <0>{target}</0> をリストに登録しました"
 
@@ -31019,7 +31023,7 @@ msgstr "ブログ記事 <0>{target}</0> を更新しました"
 msgid "Updated the blog theme <0>{target}</0>"
 msgstr "ブログテーマ <0>{target}</0> を更新しました"
 
-#: src/components/logs/auditPhrases.ts:134
+#: src/components/logs/auditPhrases.ts:135
 msgid "Updated the integration <0>{target}</0>"
 msgstr "連携 <0>{target}</0> を更新しました"
 
@@ -31067,7 +31071,7 @@ msgstr "トランザクション通知 <0>{target}</0> を更新しました"
 msgid "Updated the webhook <0>{target}</0>"
 msgstr "Webhook <0>{target}</0> を更新しました"
 
-#: src/components/logs/auditPhrases.ts:133
+#: src/components/logs/auditPhrases.ts:134
 msgid "Updated the workspace settings of <0>{target}</0>"
 msgstr "ワークスペース <0>{target}</0> の設定を更新しました"
 

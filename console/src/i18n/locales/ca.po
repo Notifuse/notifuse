@@ -6276,7 +6276,7 @@ msgstr "Ha canviat la conservació del registre d'auditoria de <0>{target}</0>"
 msgid "Changed the blog settings of <0>{target}</0>"
 msgstr "Ha canviat la configuració del blog de <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:130
+#: src/components/logs/auditPhrases.ts:131
 msgid "Changed the captcha of <0>{target}</0>"
 msgstr "Ha canviat el captcha de <0>{target}</0>"
 
@@ -6288,19 +6288,19 @@ msgstr "Ha canviat la política de conservació de dades de <0>{target}</0>"
 msgid "Changed the default data retention periods"
 msgstr "Ha canviat els períodes de conservació de dades per defecte"
 
-#: src/components/logs/auditPhrases.ts:145
+#: src/components/logs/auditPhrases.ts:146
 msgid "Changed the list status of the contact <0>{target}</0>"
 msgstr "Ha canviat l'estat a la llista del contacte <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:129
+#: src/components/logs/auditPhrases.ts:130
 msgid "Changed the MCP access of <0>{target}</0>"
 msgstr "Ha canviat l'accés MCP de <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:131
+#: src/components/logs/auditPhrases.ts:132
 msgid "Changed the permissions of <0>{target}</0>"
 msgstr "Ha canviat els permisos de <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:132
+#: src/components/logs/auditPhrases.ts:133
 msgid "Changed the web analytics settings of <0>{target}</0>"
 msgstr "Ha canviat la configuració de l'analítica web de <0>{target}</0>"
 
@@ -6391,7 +6391,7 @@ msgstr "Comprova: {0}"
 msgid "Checked {ago}"
 msgstr "Comprovat {ago}"
 
-#: src/components/logs/auditPhrases.ts:135
+#: src/components/logs/auditPhrases.ts:136
 msgid "Checked a DKIM record of <0>{target}</0>"
 msgstr "Ha comprovat un registre DKIM de <0>{target}</0>"
 
@@ -23224,6 +23224,10 @@ msgid "Rename the workspace's custom contact field labels"
 msgstr "Canviar el nom de les etiquetes de camps de contacte personalitzats de l'espai de treball"
 
 #: src/components/logs/auditPhrases.ts:128
+msgid "Renamed the company custom fields of <0>{target}</0>"
+msgstr "Ha canviat el nom dels camps personalitzats d'empreses de <0>{target}</0>"
+
+#: src/components/logs/auditPhrases.ts:129
 msgid "Renamed the custom fields of <0>{target}</0>"
 msgstr "Ha canviat el nom dels camps personalitzats de <0>{target}</0>"
 
@@ -27257,7 +27261,7 @@ msgstr "Subscrit de nou a {name}"
 msgid "Subscribed on: {0}"
 msgstr "Subscrit el: {0}"
 
-#: src/components/logs/auditPhrases.ts:146
+#: src/components/logs/auditPhrases.ts:147
 msgid "Subscribed the contact <0>{target}</0> to a list"
 msgstr "Ha subscrit el contacte <0>{target}</0> a una llista"
 
@@ -31019,7 +31023,7 @@ msgstr "Ha actualitzat l'entrada del blog <0>{target}</0>"
 msgid "Updated the blog theme <0>{target}</0>"
 msgstr "Ha actualitzat el tema del blog <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:134
+#: src/components/logs/auditPhrases.ts:135
 msgid "Updated the integration <0>{target}</0>"
 msgstr "Ha actualitzat la integració <0>{target}</0>"
 
@@ -31067,7 +31071,7 @@ msgstr "Ha actualitzat la notificació transaccional <0>{target}</0>"
 msgid "Updated the webhook <0>{target}</0>"
 msgstr "Ha actualitzat el webhook <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:133
+#: src/components/logs/auditPhrases.ts:134
 msgid "Updated the workspace settings of <0>{target}</0>"
 msgstr "Ha actualitzat la configuració de l'espai de treball <0>{target}</0>"
 

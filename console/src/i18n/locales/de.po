@@ -6276,7 +6276,7 @@ msgstr "Hat die Aufbewahrung des Audit-Logs von <0>{target}</0> geändert"
 msgid "Changed the blog settings of <0>{target}</0>"
 msgstr "Hat die Blog-Einstellungen von <0>{target}</0> geändert"
 
-#: src/components/logs/auditPhrases.ts:130
+#: src/components/logs/auditPhrases.ts:131
 msgid "Changed the captcha of <0>{target}</0>"
 msgstr "Hat das Captcha von <0>{target}</0> geändert"
 
@@ -6288,19 +6288,19 @@ msgstr "Hat die Aufbewahrungsrichtlinie von <0>{target}</0> geändert"
 msgid "Changed the default data retention periods"
 msgstr "Hat die Standardfristen der Datenaufbewahrung geändert"
 
-#: src/components/logs/auditPhrases.ts:145
+#: src/components/logs/auditPhrases.ts:146
 msgid "Changed the list status of the contact <0>{target}</0>"
 msgstr "Hat den Listenstatus des Kontakts <0>{target}</0> geändert"
 
-#: src/components/logs/auditPhrases.ts:129
+#: src/components/logs/auditPhrases.ts:130
 msgid "Changed the MCP access of <0>{target}</0>"
 msgstr "Hat den MCP-Zugriff von <0>{target}</0> geändert"
 
-#: src/components/logs/auditPhrases.ts:131
+#: src/components/logs/auditPhrases.ts:132
 msgid "Changed the permissions of <0>{target}</0>"
 msgstr "Hat die Berechtigungen von <0>{target}</0> geändert"
 
-#: src/components/logs/auditPhrases.ts:132
+#: src/components/logs/auditPhrases.ts:133
 msgid "Changed the web analytics settings of <0>{target}</0>"
 msgstr "Hat die Web-Analytics-Einstellungen von <0>{target}</0> geändert"
 
@@ -6391,7 +6391,7 @@ msgstr "Prüfung: {0}"
 msgid "Checked {ago}"
 msgstr "Überprüft {ago}"
 
-#: src/components/logs/auditPhrases.ts:135
+#: src/components/logs/auditPhrases.ts:136
 msgid "Checked a DKIM record of <0>{target}</0>"
 msgstr "Hat einen DKIM-Eintrag von <0>{target}</0> überprüft"
 
@@ -23224,6 +23224,10 @@ msgid "Rename the workspace's custom contact field labels"
 msgstr "Die Beschriftungen der benutzerdefinierten Kontaktfelder des Arbeitsbereichs umbenennen"
 
 #: src/components/logs/auditPhrases.ts:128
+msgid "Renamed the company custom fields of <0>{target}</0>"
+msgstr "Hat die benutzerdefinierten Unternehmensfelder von <0>{target}</0> umbenannt"
+
+#: src/components/logs/auditPhrases.ts:129
 msgid "Renamed the custom fields of <0>{target}</0>"
 msgstr "Hat die benutzerdefinierten Felder von <0>{target}</0> umbenannt"
 
@@ -27257,7 +27261,7 @@ msgstr "Erneut {name} abonniert"
 msgid "Subscribed on: {0}"
 msgstr "Angemeldet am: {0}"
 
-#: src/components/logs/auditPhrases.ts:146
+#: src/components/logs/auditPhrases.ts:147
 msgid "Subscribed the contact <0>{target}</0> to a list"
 msgstr "Hat den Kontakt <0>{target}</0> für eine Liste angemeldet"
 
@@ -31019,7 +31023,7 @@ msgstr "Hat den Blogbeitrag <0>{target}</0> aktualisiert"
 msgid "Updated the blog theme <0>{target}</0>"
 msgstr "Hat das Blog-Theme <0>{target}</0> aktualisiert"
 
-#: src/components/logs/auditPhrases.ts:134
+#: src/components/logs/auditPhrases.ts:135
 msgid "Updated the integration <0>{target}</0>"
 msgstr "Hat die Integration <0>{target}</0> aktualisiert"
 
@@ -31067,7 +31071,7 @@ msgstr "Hat die Transaktionsbenachrichtigung <0>{target}</0> aktualisiert"
 msgid "Updated the webhook <0>{target}</0>"
 msgstr "Hat den Webhook <0>{target}</0> aktualisiert"
 
-#: src/components/logs/auditPhrases.ts:133
+#: src/components/logs/auditPhrases.ts:134
 msgid "Updated the workspace settings of <0>{target}</0>"
 msgstr "Hat die Einstellungen des Arbeitsbereichs <0>{target}</0> aktualisiert"
 

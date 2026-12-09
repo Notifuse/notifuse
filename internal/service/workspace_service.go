@@ -1287,6 +1287,42 @@ func (s *WorkspaceService) SetCustomFieldLabels(ctx context.Context, workspaceID
 	return nil
 }
 
+// SetCompanyCustomFieldLabels sets the labels of the companies' custom fields. Like
+// SetCustomFieldLabels it needs workspace:write; unlike it, the repository writes the labels
+// alone, so no other setting is read or rewritten.
+func (s *WorkspaceService) SetCompanyCustomFieldLabels(ctx context.Context, workspaceID string, labels map[string]string) error {
+	ctx, _, userWorkspace, err := s.authService.AuthenticateUserForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return fmt.Errorf("failed to authenticate user: %w", err)
+	}
+	if !userWorkspace.HasPermission(domain.PermissionResourceWorkspace, domain.PermissionTypeWrite) {
+		return domain.NewPermissionError(
+			domain.PermissionResourceWorkspace,
+			domain.PermissionTypeWrite,
+			"Insufficient permissions: write access to workspace required",
+		)
+	}
+	if err := domain.ValidateCustomFieldLabelMap(labels); err != nil {
+		return domain.ValidationError{Message: err.Error()}
+	}
+	existing, err := s.repo.GetByID(ctx, workspaceID)
+	if err != nil {
+		return err
+	}
+	if err := s.repo.SetCompanyCustomFieldLabels(ctx, workspaceID, labels); err != nil {
+		s.logger.WithField("workspace_id", workspaceID).WithField("error", err.Error()).Error("Failed to update company custom field labels")
+		return err
+	}
+	if audit := domain.AuditFromContext(ctx); audit != nil {
+		audit.SetTarget(domain.AuditTargetWorkspace, workspaceID, existing.Name)
+		audit.SetChanges(domain.AuditDiff(
+			map[string]any{"company_custom_field_labels": existing.Settings.CompanyCustomFieldLabels},
+			map[string]any{"company_custom_field_labels": labels},
+		))
+	}
+	return nil
+}
+
 // SetBlogSettings updates the workspace-level blog configuration (the enable flag
 // plus title/SEO/pagination/feed settings). Unlike UpdateWorkspace (owner-only),
 // this is gated on the granular blog:write permission so a delegated blog manager

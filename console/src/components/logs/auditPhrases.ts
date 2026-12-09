@@ -125,6 +125,7 @@ export const AUDIT_PHRASES: Record<string, MessageDescriptor> = {
   'workspaces.regenerateDKIMKey': msg({ message: 'Regenerated a DKIM key of <0>{target}</0>' }),
   'workspaces.setAuditLogSettings': msg({ message: 'Changed the audit log retention of <0>{target}</0>' }),
   'workspaces.setBlogSettings': msg({ message: 'Changed the blog settings of <0>{target}</0>' }),
+  'workspaces.setCompanyCustomFieldLabels': msg({ message: 'Renamed the company custom fields of <0>{target}</0>' }),
   'workspaces.setCustomFieldLabels': msg({ message: 'Renamed the custom fields of <0>{target}</0>' }),
   'workspaces.setMCPSettings': msg({ message: 'Changed the MCP access of <0>{target}</0>' }),
   'workspaces.setBotProtection': msg({ message: 'Changed the captcha of <0>{target}</0>' }),

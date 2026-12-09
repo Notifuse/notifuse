@@ -85,6 +85,7 @@ func (h *WorkspaceHandler) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("/api/workspaces.joinInvitation", restrictedInDemo(requireAuth(http.HandlerFunc(h.handleJoinInvitation))))
 	mux.Handle("/api/workspaces.setUserPermissions", restrictedInDemo(requireAuth(http.HandlerFunc(h.handleSetUserPermissions))))
 	mux.Handle("/api/workspaces.setCustomFieldLabels", restrictedInDemo(requireAuth(http.HandlerFunc(h.handleSetCustomFieldLabels))))
+	mux.Handle("/api/workspaces.setCompanyCustomFieldLabels", restrictedInDemo(requireAuth(http.HandlerFunc(h.handleSetCompanyCustomFieldLabels))))
 	mux.Handle("/api/workspaces.setBlogSettings", restrictedInDemo(requireAuth(http.HandlerFunc(h.handleSetBlogSettings))))
 	mux.Handle("/api/workspaces.setWebAnalyticsSettings", restrictedInDemo(requireAuth(http.HandlerFunc(h.handleSetWebAnalyticsSettings))))
 	mux.Handle("/api/workspaces.setAuditLogSettings", restrictedInDemo(requireAuth(http.HandlerFunc(h.handleSetAuditLogSettings))))
@@ -483,6 +484,32 @@ func (h *WorkspaceHandler) handleSetCustomFieldLabels(w http.ResponseWriter, r *
 		"status":  "success",
 		"message": "Custom field labels updated successfully",
 	})
+}
+
+// handleSetCompanyCustomFieldLabels sets the labels of the companies' custom fields.
+func (h *WorkspaceHandler) handleSetCompanyCustomFieldLabels(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		WriteJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var req domain.SetCompanyCustomFieldLabelsRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		WriteJSONError(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+	if err := req.Validate(); err != nil {
+		WriteJSONError(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := h.workspaceService.SetCompanyCustomFieldLabels(r.Context(), req.WorkspaceID, req.CompanyCustomFieldLabels); err != nil {
+		if writeServiceError(w, err, "You do not have access to this workspace") {
+			return
+		}
+		h.logger.WithField("workspace_id", req.WorkspaceID).WithField("error", err.Error()).Error("Failed to set company custom field labels")
+		WriteJSONError(w, "Failed to set company custom field labels", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"status": "success"})
 }
 
 // handleSetBlogSettings handles the request to set workspace blog settings (the

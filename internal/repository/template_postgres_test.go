@@ -61,6 +61,11 @@ func (m *MockWorkspaceRepository) SetBotProtection(ctx context.Context, workspac
 	return args.Bool(0), args.Error(1)
 }
 
+func (m *MockWorkspaceRepository) SetCompanyCustomFieldLabels(ctx context.Context, workspaceID string, labels map[string]string) error {
+	args := m.Called(ctx, workspaceID, labels)
+	return args.Error(0)
+}
+
 func (m *MockWorkspaceRepository) GetByID(ctx context.Context, id string) (*domain.Workspace, error) {
 	args := m.Called(ctx, id)
 	ws, _ := args.Get(0).(*domain.Workspace)
