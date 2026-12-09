@@ -94,6 +94,18 @@ func TestContactListWithCompanies(t *testing.T) {
 		assert.Equal(t, []interface{}{}, first["companies"])
 	})
 
+	t.Run("with_companies on the last page leaves next_cursor out, as without it", func(t *testing.T) {
+		service, h := newContactHandlerWithoutDefaults(t)
+		service.EXPECT().GetContacts(gomock.Any(), gomock.Any()).Return(&domain.GetContactsResponse{Contacts: contacts}, nil)
+		service.EXPECT().ContactsWithCompanies(gomock.Any(), "ws", contacts).Return([]*domain.ContactWithCompanies{{Contact: contacts[0], Companies: []domain.ContactCompany{}}}, nil)
+		rr := httptest.NewRecorder()
+		h.handleList(rr, httptest.NewRequest(http.MethodGet, "/x?workspace_id=ws&with_companies=true", nil))
+		require.Equal(t, http.StatusOK, rr.Code)
+		var body map[string]interface{}
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &body))
+		assert.NotContains(t, body, "next_cursor")
+	})
+
 	t.Run("without it the contacts carry no companies field", func(t *testing.T) {
 		service, h := newContactHandlerWithoutDefaults(t)
 		service.EXPECT().GetContacts(gomock.Any(), gomock.Any()).Return(&domain.GetContactsResponse{Contacts: contacts}, nil)

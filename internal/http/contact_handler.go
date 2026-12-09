@@ -84,7 +84,7 @@ func (h *ContactHandler) handleList(w http.ResponseWriter, r *http.Request) {
 			WriteJSONError(w, "Failed to get contacts", http.StatusInternalServerError)
 			return
 		}
-		body = map[string]interface{}{"contacts": withCompanies, "next_cursor": response.NextCursor}
+		body = contactsWithCompaniesResponse{Contacts: withCompanies, NextCursor: response.NextCursor}
 	}
 
 	// Write response
@@ -95,6 +95,13 @@ func (h *ContactHandler) handleList(w http.ResponseWriter, r *http.Request) {
 		// fail the client's parse.
 		h.logger.Error(fmt.Sprintf("Failed to encode response: %v", err))
 	}
+}
+
+// contactsWithCompaniesResponse is contacts.list with with_companies: the cursor is left out
+// on the last page, as without it.
+type contactsWithCompaniesResponse struct {
+	Contacts   []*domain.ContactWithCompanies `json:"contacts"`
+	NextCursor string                         `json:"next_cursor,omitempty"`
 }
 
 func (h *ContactHandler) handleCount(w http.ResponseWriter, r *http.Request) {
