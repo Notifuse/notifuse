@@ -19,8 +19,9 @@ type ContactCompaniesInput struct {
 
 // ParseContactCompaniesInput reads the companies field of a contact's JSON: nil when it is
 // absent or null (not a declaration), an empty input for an empty list (no link requested).
-// Each entry designates its company by company_id, external_id or domain, and may carry
-// role (a string, or null to clear it) and set_primary.
+// Each entry designates its company by company_id, external_id or domain (company_id wins
+// when an entry read back from a contact read carries all three), and may carry role (a
+// string, or null to clear it) and set_primary.
 func ParseContactCompaniesInput(contact gjson.Result) *ContactCompaniesInput {
 	field := contact.Get("companies")
 	if !field.Exists() || field.Type == gjson.Null {
@@ -68,13 +69,10 @@ func parseContactCompanyEntry(i int, item gjson.Result) (ContactCompanyEntry, er
 	if entry.Company.Domain, err = str("domain"); err != nil {
 		return entry, err
 	}
-	// A company read from a contact carries its company_id with its external_id and domain:
-	// the most precise identifier designates it, so that a read contact can be sent back.
-	switch {
-	case entry.Company.ID != "":
+	// A contact read returns each company with its company_id, external_id and primary
+	// domain: sent back as it is, the entry designates its company by company_id.
+	if entry.Company.ID != "" {
 		entry.Company.ExternalID, entry.Company.Domain = "", ""
-	case entry.Company.ExternalID != "":
-		entry.Company.Domain = ""
 	}
 	if role := item.Get("role"); role.Exists() {
 		switch role.Type {

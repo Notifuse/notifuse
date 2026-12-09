@@ -522,7 +522,9 @@ func TestImportDuringContactCreateReplaysChunkRowByRow(t *testing.T) {
 			// Created by another request after the lock, below the locked ids.
 			f.exec(`INSERT INTO contacts (id, email, first_name) VALUES ($1::uuid, $2, 'Other request')`, lowContactID, newcomer)
 			aux.mustExec(`/* aux */ SELECT id FROM contacts WHERE id = $1::uuid FOR UPDATE`, lowContactID)
-			go func() { auxGot <- aux.exec(`/* aux */ SELECT id FROM contacts WHERE id = $1::uuid FOR UPDATE`, midContactID) }()
+			go func() {
+				auxGot <- aux.exec(`/* aux */ SELECT id FROM contacts WHERE id = $1::uuid FOR UPDATE`, midContactID)
+			}()
 			// The session waits for the import, which holds the locked contacts.
 			deadline := time.Now().Add(10 * time.Second)
 			for time.Now().Before(deadline) {
@@ -667,7 +669,6 @@ func (f *contactWriteFixture) liveContactUpdatedAutomation() string {
 	require.Equalf(f.t, http.StatusOK, status, "activate automation: %s", raw)
 	return automationID
 }
-
 
 // capCompanies inserts the companies cap1 to cap50 and returns the companies field that
 // links a contact to all of them, cap1 as its explicit primary.
@@ -1028,4 +1029,428 @@ func TestUpsertRenamingContactWithCompaniesEmitsNewEmail(t *testing.T) {
 	assert.Equal(t, renamed, linked["email"], "the link event carries the address at the commit")
 	assert.Equal(t, id, linked["contact_id"])
 	assert.Equal(t, []string{"rename-a*"}, f.links(id))
+}
+
+// A deadlock inside contacts.upsert with companies, at the contact's write or at the queue
+// row taken before the links: a session of the test holds the contact's queue row, and asks
+// for the contact's row while the upsert holds it and waits for the queue row. The upsert,
+// whose deadlock_timeout is the shorter, is ended, and its next attempt writes the contact
+// and its links once. After a third deadlock, the call answers 503.
+func TestUpsertWithCompaniesRetriesDeadlockInsideContactWrite(t *testing.T) {
+	f := newContactWriteFixture(t)
+	f.companies("dl-a", "dl-b", "dl-c")
+	f.subscribeWebhook("w", "contact.updated", "company.linked")
+
+	// closeCycle waits until the upsert waits for the session on a statement that contains
+	// fragment, then makes the session ask for the contact's row; it returns once the upsert
+	// was ended and the session holds the row.
+	closeCycle := func(t *testing.T, aux *auxSession, contactID, fragment string) {
+		waiter := f.waitForLockWait(fragment, "")
+		require.True(t, waiter.blockedBy(aux.pid), "the upsert waits for the session's queue row")
+		aux.mustExec(`/* aux */ SAVEPOINT cycle`)
+		got := make(chan error, 1)
+		go func() { got <- aux.exec(`/* aux */ SELECT id FROM contacts WHERE id = $1::uuid FOR UPDATE`, contactID) }()
+		require.NoError(t, <-got, "the session was not the one ended")
+	}
+	start := func(t *testing.T, firstName string) (string, *auxSession) {
+		email := f.email("dl-" + uuid.NewString()[:6])
+		id := f.created(fmt.Sprintf(`{"email": %q, "first_name": %q}`, email, firstName))
+		aux := f.auxSession()
+		aux.mustExec(`/* aux */ INSERT INTO contact_segment_queue (contact_id, queued_at) VALUES ($1::uuid, now())
+			ON CONFLICT (contact_id) DO UPDATE SET queued_at = EXCLUDED.queued_at`, id)
+		return id, aux
+	}
+	upsertAsync := func(contact map[string]any) (func() (int, string), *atomic.Int32) {
+		var retried atomic.Int32
+		repository.SetContactLinksBeforeRetryHook(func(context.Context, int) { retried.Add(1) })
+		var status int
+		var raw string
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			status, raw, _ = f.post("/api/contacts.upsert", map[string]any{"contact": contact})
+		}()
+		return func() (int, string) {
+			<-done
+			repository.SetContactLinksBeforeRetryHook(nil)
+			return status, raw
+		}, &retried
+	}
+	events := func(contactID, kind string) int {
+		return f.count(`SELECT count(*) FROM webhook_deliveries WHERE subscription_id = 'w' AND event_type = $1
+			AND (payload->>'contact_id' = $2 OR payload->'contact'->>'id' = $2)`, kind, contactID)
+	}
+
+	t.Run("in the contact's update", func(t *testing.T) {
+		id, aux := start(t, "Old")
+		before := f.deadlocks()
+		wait, retried := upsertAsync(map[string]any{"id": id, "first_name": "New", "companies": []any{map[string]any{"company_id": "dl-a"}}})
+
+		// The update changes a tracked field: its trigger asks for the queue row.
+		closeCycle(t, aux, id, "UPDATE contacts")
+		next := f.waitForLockWait("FOR UPDATE", "")
+		assert.True(t, next.blockedBy(aux.pid), "the next attempt waits for the session")
+		require.NoError(t, aux.tx.Rollback())
+		status, raw := wait()
+
+		require.Equalf(t, http.StatusOK, status, "%s", raw)
+		assert.Equal(t, int32(1), retried.Load())
+		assert.True(t, f.deadlockSince(before), "PostgreSQL detected the deadlock")
+		stored, _ := f.byID(id)
+		assert.Equal(t, "New", stored.FirstName)
+		assert.Equal(t, []string{"dl-a*"}, f.links(id))
+		assert.Equal(t, 1, events(id, "contact.updated"), "the contact is written once")
+		assert.Equal(t, 1, events(id, "company.linked"), "the link is written once")
+	})
+
+	t.Run("at the queue row before the links", func(t *testing.T) {
+		id, aux := start(t, "Same")
+		wait, retried := upsertAsync(map[string]any{"id": id, "first_name": "Same", "companies": []any{map[string]any{"company_id": "dl-b"}}})
+
+		// Nothing tracked changes: the queue row is asked for by the link write.
+		closeCycle(t, aux, id, "INSERT INTO contact_segment_queue")
+		require.NoError(t, aux.tx.Rollback())
+		status, raw := wait()
+
+		require.Equalf(t, http.StatusOK, status, "%s", raw)
+		assert.Equal(t, int32(1), retried.Load())
+		assert.Equal(t, []string{"dl-b*"}, f.links(id))
+		assert.Zero(t, events(id, "contact.updated"))
+		assert.Equal(t, 1, events(id, "company.linked"))
+	})
+
+	t.Run("a third deadlock answers 503", func(t *testing.T) {
+		id, aux := start(t, "Same")
+		wait, retried := upsertAsync(map[string]any{"id": id, "first_name": "Same", "companies": []any{map[string]any{"company_id": "dl-c"}}})
+
+		for attempt := 1; attempt <= 3; attempt++ {
+			closeCycle(t, aux, id, "INSERT INTO contact_segment_queue")
+			// The contact's row goes back to the next attempt; the queue row stays held.
+			aux.mustExec(`/* aux */ ROLLBACK TO SAVEPOINT cycle`)
+		}
+		status, raw := wait()
+		require.NoError(t, aux.tx.Rollback())
+
+		assert.Equalf(t, http.StatusServiceUnavailable, status, "%s", raw)
+		assert.Equal(t, int32(2), retried.Load(), "three attempts")
+		assert.Empty(t, f.links(id), "nothing written")
+		assert.Zero(t, events(id, "company.linked"))
+	})
+	f.linksStayConsistent()
+}
+
+// An import line linked by the domain of its email, whose company is deleted, or whose
+// domain changes owner, after the import read the domains: the line writes its contact
+// without a link and without an error.
+func TestImportByEmailDomainDuringCompanyDeleteImportsContactWithoutLink(t *testing.T) {
+	f := newContactWriteFixture(t)
+	companies := repository.NewCompanyRepository(f.workspaceRepo())
+	f.subscribeWebhook("w", "company.linked")
+	option := map[string]any{"link_companies_by_email_domain": true}
+	linked := func() int {
+		return f.count(`SELECT count(*) FROM webhook_deliveries WHERE subscription_id = 'w' AND event_type = 'company.linked'`)
+	}
+	domainOf := func(name string) (string, string) {
+		d := name + "-" + f.run + ".example"
+		return d, "someone@" + d
+	}
+
+	t.Run("the company is marked for deletion after the read", func(t *testing.T) {
+		d, email := domainOf("deleted")
+		f.companies("del-a")
+		f.exec(`INSERT INTO company_domains (domain, company_id, is_primary) VALUES ($1, 'del-a', true)`, d)
+		var reached atomic.Int32
+		service.SetContactImportAfterDomainReadHook(func(ctx context.Context) {
+			if reached.Add(1) == 1 {
+				alreadyDeleting, err := companies.MarkCompanyDeleting(ctx, f.workspace.ID, "del-a")
+				if err != nil || alreadyDeleting {
+					panic(fmt.Sprintf("mark: %v %v", alreadyDeleting, err))
+				}
+			}
+		})
+		answer := f.importOK([]map[string]any{{"email": email}}, option)
+		service.SetContactImportAfterDomainReadHook(nil)
+
+		require.Equal(t, int32(1), reached.Load(), "the company was marked between the read and the line")
+		require.Len(t, answer.Operations, 1)
+		assert.Equal(t, "create", answer.Operations[0].Action)
+		assert.Zero(t, answer.LinkedByEmailDomain)
+		stored, found := f.byEmail(email)
+		require.True(t, found, "the contact is written")
+		assert.Empty(t, f.links(stored.ID))
+		assert.Zero(t, linked())
+	})
+
+	// moveEveryPass moves d from one company to the other between the two reads of every
+	// attempt.
+	moveEveryPass := func(d string) *atomic.Int32 {
+		var passes atomic.Int32
+		repository.SetContactLinksBetweenAliasReadsHook(func(context.Context, string) {
+			to := "mv-y"
+			if passes.Add(1)%2 == 0 {
+				to = "mv-x"
+			}
+			f.moveDomain(d, to)
+		})
+		return &passes
+	}
+	f.companies("mv-x", "mv-y")
+
+	t.Run("the domain changes owner at every attempt", func(t *testing.T) {
+		d, email := domainOf("moving")
+		f.exec(`INSERT INTO company_domains (domain, company_id, is_primary) VALUES ($1, 'mv-x', false)`, d)
+		passes := moveEveryPass(d)
+		answer := f.importOK([]map[string]any{{"email": email}}, option)
+		repository.SetContactLinksBetweenAliasReadsHook(nil)
+
+		require.Equal(t, int32(3), passes.Load(), "three attempts, each saw the domain move")
+		require.Len(t, answer.Operations, 1)
+		assert.Equal(t, "create", answer.Operations[0].Action)
+		assert.Zero(t, answer.LinkedByEmailDomain)
+		stored, found := f.byEmail(email)
+		require.True(t, found)
+		assert.Empty(t, f.links(stored.ID), "the derived entry is dropped at the third attempt")
+		assert.Zero(t, linked())
+	})
+
+	t.Run("the address is taken at the first attempt, the domain moves at the next two", func(t *testing.T) {
+		d, email := domainOf("taken")
+		f.exec(`INSERT INTO company_domains (domain, company_id, is_primary) VALUES ($1, 'mv-x', false)`, d)
+		var other string
+		hook, lookups := once(func() string { return email }, func() {
+			other = f.created(fmt.Sprintf(`{"email": %q, "first_name": "Other request"}`, email))
+		})
+		repository.SetContactUpsertAfterLookupHook(hook)
+		passes := moveEveryPass(d)
+		var retried atomic.Int32
+		repository.SetContactLinksBeforeRetryHook(func(context.Context, int) { retried.Add(1) })
+		answer := f.importOK([]map[string]any{{"email": email, "last_name": "Imported"}}, option)
+		repository.SetContactUpsertAfterLookupHook(nil)
+		repository.SetContactLinksBetweenAliasReadsHook(nil)
+		repository.SetContactLinksBeforeRetryHook(nil)
+
+		require.Equal(t, int32(2), lookups.Load(), "the line's lookup, then the other request's")
+		require.Equal(t, int32(2), retried.Load(), "three attempts")
+		require.Equal(t, int32(2), passes.Load(), "the second and the third attempts saw the domain move")
+		require.Len(t, answer.Operations, 1)
+		assert.Equal(t, "update", answer.Operations[0].Action)
+		assert.Equal(t, other, answer.Operations[0].ContactID)
+		assert.Zero(t, answer.LinkedByEmailDomain)
+		assert.Empty(t, f.links(other))
+		assert.Zero(t, linked())
+	})
+	f.linksStayConsistent()
+}
+
+// An import line linked by the domain of its email, whose domain moves from A to B after
+// the import read the domains: the line resolves the domain again under lock and links B.
+func TestImportByEmailDomainDuringDomainMoveLinksCurrentOwner(t *testing.T) {
+	f := newContactWriteFixture(t)
+	companies := repository.NewCompanyRepository(f.workspaceRepo())
+	f.subscribeWebhook("w", "company.linked")
+	d := "moved-" + f.run + ".example"
+	email := "someone@" + d
+	f.companies("own-a", "own-b")
+	f.exec(`INSERT INTO company_domains (domain, company_id, is_primary) VALUES ($1, 'own-a', true)`, d)
+
+	var reached atomic.Int32
+	service.SetContactImportAfterDomainReadHook(func(ctx context.Context) {
+		if reached.Add(1) != 1 {
+			return
+		}
+		// Two committed changes of the companies: the domain leaves A, then joins B.
+		if _, _, err := companies.UpsertCompany(ctx, f.workspace.ID, &domain.Company{ID: "own-a", Domains: []string{}}); err != nil {
+			panic(err)
+		}
+		if _, _, err := companies.UpsertCompany(ctx, f.workspace.ID, &domain.Company{ID: "own-b", Domains: []string{d}}); err != nil {
+			panic(err)
+		}
+	})
+	answer := f.importOK([]map[string]any{{"email": email}}, map[string]any{"link_companies_by_email_domain": true})
+	service.SetContactImportAfterDomainReadHook(nil)
+
+	require.Equal(t, int32(1), reached.Load())
+	assert.Equal(t, 1, answer.LinkedByEmailDomain)
+	stored, found := f.byEmail(email)
+	require.True(t, found)
+	assert.Equal(t, []string{"own-b*"}, f.links(stored.ID), "linked to the domain's owner under lock")
+	var targets []string
+	for _, e := range f.webhookEvents("w") {
+		targets = append(targets, e.Payload["company_id"].(string))
+	}
+	assert.Equal(t, []string{"own-b"}, targets, "one company.linked, for B")
+	f.linksStayConsistent()
+}
+
+// An import line refused in the middle of a call writes nothing; the lines around it are
+// written with their links and events, each answer at its own index.
+func TestContactImportRowErrorWritesNothing(t *testing.T) {
+	f := newContactWriteFixture(t)
+	f.companies("row-a")
+	f.subscribeWebhook("w", "contact.created", "company.linked")
+	first, middle, last := f.email("first"), f.email("middle"), f.email("last")
+
+	answer, err := f.importContacts([]map[string]any{
+		{"email": first, "companies": []any{map[string]any{"company_id": "row-a"}}},
+		{"email": middle, "first_name": "Refused", "companies": []any{map[string]any{"company_id": "missing"}}},
+		{"email": last, "companies": []any{map[string]any{"company_id": "row-a", "role": "CTO"}}},
+	}, nil)
+	require.NoError(t, err, answer.Raw)
+	require.Equalf(t, http.StatusOK, answer.Status, "%s", answer.Raw)
+	require.Len(t, answer.Operations, 3)
+
+	assert.Equal(t, "create", answer.Operations[0].Action)
+	assert.Equal(t, first, answer.Operations[0].Email)
+	assert.Equal(t, "error", answer.Operations[1].Action)
+	assert.Contains(t, answer.Operations[1].Error, "at index 1")
+	assert.Contains(t, answer.Operations[1].Error, domain.ErrCompanyNotFound.Error())
+	assert.Equal(t, "create", answer.Operations[2].Action)
+	assert.Equal(t, last, answer.Operations[2].Email)
+
+	_, found := f.byEmail(middle)
+	assert.False(t, found, "the refused line wrote no contact")
+	for i, email := range []string{first, last} {
+		stored, found := f.byEmail(email)
+		require.True(t, found, email)
+		assert.Equal(t, answer.Operations[i*2].ContactID, stored.ID, "the answer at its index carries the contact")
+		assert.Equal(t, []string{"row-a*"}, f.links(stored.ID))
+		assert.Equal(t, 1, f.count(`SELECT count(*) FROM contact_timeline WHERE contact_id = $1::uuid AND kind = 'company.linked'`, stored.ID))
+	}
+	byKind := map[string]int{}
+	for _, e := range f.webhookEvents("w") {
+		byKind[e.Kind]++
+	}
+	assert.Equal(t, map[string]int{"contact.created": 2, "company.linked": 2}, byKind)
+	f.linksStayConsistent()
+}
+
+// The routes that write a contact without the companies field (the public sign-up form,
+// lists.subscribe, transactional.send and the notification center's preferences) ignore a
+// companies key: none of them writes a link.
+func TestSubscribeWithCompaniesKeepsNoLink(t *testing.T) {
+	f := newContactWriteFixture(t)
+	f.companies("sub-a")
+	companies := []any{map[string]any{"company_id": "sub-a", "set_primary": true}}
+
+	list, err := f.factory.CreateList(f.workspace.ID, testutil.WithListPublic(true))
+	require.NoError(t, err)
+
+	public := f.email("public")
+	status, raw := f.publicPost("/subscribe", map[string]any{
+		"workspace_id": f.workspace.ID, "list_ids": []string{list.ID},
+		"contact": map[string]any{"email": public, "companies": companies},
+	})
+	require.Equalf(t, http.StatusOK, status, "/subscribe: %s", raw)
+
+	subscribed := f.email("subscribed")
+	code, body, err := f.post("/api/lists.subscribe", map[string]any{
+		"list_ids": []string{list.ID}, "contact": map[string]any{"email": subscribed, "companies": companies},
+	})
+	require.NoError(t, err)
+	require.Equalf(t, http.StatusOK, code, "lists.subscribe: %s", body)
+
+	_, err = f.factory.SetupWorkspaceWithSMTPProvider(f.workspace.ID)
+	require.NoError(t, err)
+	template, err := f.factory.CreateTemplate(f.workspace.ID)
+	require.NoError(t, err)
+	notification, err := f.factory.CreateTransactionalNotification(f.workspace.ID, testutil.WithTransactionalNotificationChannels(
+		domain.ChannelTemplates{domain.TransactionalChannelEmail: domain.ChannelTemplate{TemplateID: template.ID, Settings: map[string]interface{}{}}}))
+	require.NoError(t, err)
+	sent := f.email("sent")
+	code, body, err = f.post("/api/transactional.send", map[string]any{"notification": map[string]any{
+		"id": notification.ID, "channels": []string{"email"},
+		"contact": map[string]any{"email": sent, "companies": companies},
+	}})
+	require.NoError(t, err)
+	require.Equalf(t, http.StatusOK, code, "transactional.send: %s", body)
+
+	preferring := f.email("preferences")
+	f.created(fmt.Sprintf(`{"email": %q}`, preferring))
+	status, raw = f.publicPost("/preferences", map[string]any{
+		"workspace_id": f.workspace.ID, "email": preferring,
+		"email_hmac": domain.ComputeEmailHMAC(preferring, f.workspace.Settings.SecretKey),
+		"language":   "fr", "companies": companies, "contact": map[string]any{"companies": companies},
+	})
+	require.Equalf(t, http.StatusOK, status, "/preferences: %s", raw)
+
+	for _, email := range []string{public, subscribed, sent, preferring} {
+		stored, found := f.byEmail(email)
+		require.True(t, found, "%s was written", email)
+		assert.Empty(t, f.links(stored.ID), email)
+	}
+	assert.Zero(t, f.count(`SELECT count(*) FROM contact_companies`), "no route wrote a link")
+}
+
+// The contact reads return the companies of the contact they read, by its id, even when its
+// address changes hands between the read of the contact and the read of its companies. A
+// contact read back and sent as it is to contacts.upsert keeps its primary.
+func TestGetByExternalIDEnrichesReturnedContact(t *testing.T) {
+	f := newContactWriteFixture(t)
+	f.companies("ge-a", "ge-b", "ge-other")
+
+	for _, route := range []string{"/api/contacts.getByExternalID", "/api/contacts.getByID", "/api/contacts.getByEmail"} {
+		t.Run(route, func(t *testing.T) {
+			tag := uuid.NewString()[:6]
+			email, moved, externalID := f.email("read-"+tag), f.email("read-moved-"+tag), "read-"+tag
+			id := f.created(fmt.Sprintf(`{"email": %q, "external_id": %q, "companies": [{"company_id": "ge-a"}]}`, email, externalID))
+
+			// Between the two reads, the contact leaves its address and another one takes it,
+			// linked to another company.
+			var reached atomic.Int32
+			service.SetContactsWithCompaniesBeforeReadHook(func(_ context.Context, ids []string) {
+				if len(ids) != 1 || ids[0] != id || !reached.CompareAndSwap(0, 1) {
+					return
+				}
+				f.rename(id, moved)
+				f.created(fmt.Sprintf(`{"email": %q, "companies": [{"company_id": "ge-other"}]}`, email))
+			})
+			params := map[string]string{"external_id": externalID}
+			switch route {
+			case "/api/contacts.getByID":
+				params = map[string]string{"id": id}
+			case "/api/contacts.getByEmail":
+				params = map[string]string{"email": email}
+			}
+			code, raw := f.getStatus(route, params)
+			service.SetContactsWithCompaniesBeforeReadHook(nil)
+
+			require.Equal(t, int32(1), reached.Load(), "the address changed hands between the two reads")
+			require.Equalf(t, http.StatusOK, code, "%s", raw)
+			var answer struct {
+				Contact struct {
+					ID        string `json:"id"`
+					Companies []struct {
+						CompanyID string `json:"company_id"`
+					} `json:"companies"`
+				} `json:"contact"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(raw), &answer), raw)
+			assert.Equal(t, id, answer.Contact.ID)
+			require.Len(t, answer.Contact.Companies, 1, raw)
+			assert.Equal(t, "ge-a", answer.Contact.Companies[0].CompanyID, "the companies of the contact read, by its id")
+		})
+	}
+
+	t.Run("a contact read back and sent to contacts.upsert keeps its primary", func(t *testing.T) {
+		email := f.email("round-trip")
+		id := f.created(fmt.Sprintf(`{"email": %q, "companies": [{"company_id": "ge-a", "set_primary": true}, {"company_id": "ge-b", "role": "CTO"}]}`, email))
+		f.exec(`INSERT INTO company_domains (domain, company_id, is_primary) VALUES ($1, 'ge-b', true)`, "round-trip-"+f.run+".example")
+		f.exec(`UPDATE companies SET external_id = $1 WHERE id = 'ge-a'`, "crm-ge-a-"+f.run)
+
+		code, raw := f.getStatus("/api/contacts.getByID", map[string]string{"id": id})
+		require.Equalf(t, http.StatusOK, code, "%s", raw)
+		var read struct {
+			Contact json.RawMessage `json:"contact"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(raw), &read))
+
+		answer := f.upsert(string(read.Contact))
+		require.Equalf(t, http.StatusOK, answer.Status, "%s", answer.Raw)
+		assert.Equal(t, id, answer.ContactID)
+		assert.Equal(t, []string{"ge-a*", "ge-b"}, f.links(id), "the primary and the links are kept")
+		var role string
+		require.NoError(t, f.db.QueryRow(`SELECT role FROM contact_companies WHERE contact_id = $1::uuid AND company_id = 'ge-b'`, id).Scan(&role))
+		assert.Equal(t, "CTO", role)
+	})
+	f.linksStayConsistent()
 }

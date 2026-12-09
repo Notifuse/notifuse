@@ -45,18 +45,20 @@ func TestParseContactCompaniesInput(t *testing.T) {
 		assert.False(t, got.Entries[0].Derived)
 	})
 
-	t.Run("a company as a contact read gives it is designated by its company_id, else its external_id", func(t *testing.T) {
-		got := parse(`{"companies":[
-			{"company_id":"c1","external_id":"crm-1","name":"Acme","domain":"acme.com","role":"CTO","is_primary":true,"primary_explicit":true,"source":"api","created_at":"2026-12-01T09:00:00Z"},
-			{"external_id":"crm-2","domain":"beta.com"}
-		]}`)
+	t.Run("an entry read back from a contact read designates its company by company_id", func(t *testing.T) {
+		got := parse(`{"companies":[{"company_id":"c1","external_id":"crm-1","name":"Acme","domain":"acme.com",
+			"role":"CTO","is_primary":true,"primary_explicit":true,"source":"api","created_at":"2026-12-01T00:00:00Z"}]}`)
 		require.NotNil(t, got)
 		require.NoError(t, got.ParseErr)
-		require.Len(t, got.Entries, 2)
-		assert.Equal(t, CompanyRef{ID: "c1"}, got.Entries[0].Company)
-		assert.Nil(t, got.Entries[0].SetPrimary, "is_primary of a read is not a request")
-		assert.Equal(t, CompanyRef{ExternalID: "crm-2"}, got.Entries[1].Company)
-		require.NoError(t, (&ContactCompaniesInput{Entries: got.Entries}).validate())
+		require.Len(t, got.Entries, 1)
+		assert.Equal(t, CompanyRef{ID: "c1"}, got.Entries[0].Company, "the company's other identifiers do not designate it again")
+		assert.Equal(t, &NullableString{String: "CTO"}, got.Entries[0].Role)
+		assert.Nil(t, got.Entries[0].SetPrimary, "is_primary is read, never written: the primary is kept")
+		require.NoError(t, got.validate())
+
+		got = parse(`{"companies":[{"external_id":"crm-1","domain":"acme.com"}]}`)
+		require.NoError(t, got.ParseErr)
+		assert.Error(t, got.validate(), "without company_id, two identifiers stay ambiguous")
 	})
 
 	for _, tc := range []struct{ name, contact, msg string }{
