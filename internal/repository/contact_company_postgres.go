@@ -69,6 +69,9 @@ func (r *contactCompanyRepository) WriteContactLinks(ctx context.Context, worksp
 
 	last := linkRetryNone
 	for attempt := 1; attempt <= contactLinkAttempts; attempt++ {
+		if attempt > 1 {
+			contactLinksBeforeRetry(ctx, attempt)
+		}
 		result, err := r.writeContactLinksOnce(ctx, db, request, attempt == contactLinkAttempts)
 		var retry *linkRetry
 		if !errors.As(err, &retry) {
@@ -188,6 +191,7 @@ func (r *contactCompanyRepository) writeContactLinksOnce(ctx context.Context, db
 	if err != nil {
 		return result, linkRetryable(err)
 	}
+	contactLinksBetweenAliasReads(ctx, result.ContactID)
 	again, err := resolveCompanyAliases(ctx, tx, externalIDs, domains)
 	if err != nil {
 		return result, linkRetryable(err)

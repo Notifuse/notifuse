@@ -844,6 +844,7 @@ func (r *contactRepository) BulkUpsertContacts(ctx context.Context, workspaceID 
 	if err != nil {
 		return nil, err
 	}
+	contactBulkUpsertAfterLock(ctx, givenOrder)
 
 	// Build the multi-row INSERT statement
 	// We'll use a raw SQL query because squirrel doesn't handle complex ON CONFLICT well

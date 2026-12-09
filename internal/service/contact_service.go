@@ -101,6 +101,7 @@ func (s *ContactService) ContactsWithCompanies(ctx context.Context, workspaceID 
 	for _, c := range contacts {
 		ids = append(ids, c.ID)
 	}
+	contactsWithCompaniesBeforeRead(ctx, ids)
 	byContact, err := s.companyLinkRepo.ListContactCompanies(ctx, workspaceID, ids)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the contacts' companies: %w", err)
@@ -712,6 +713,7 @@ func (s *ContactService) BatchImportContacts(ctx context.Context, workspaceID st
 				}
 			}
 		}
+		contactImportAfterDomainRead(ctx)
 	}
 
 	// A contact is designated by its email in the bulk statement. A row that carries an
