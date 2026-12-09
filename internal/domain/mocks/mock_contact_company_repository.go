@@ -35,6 +35,37 @@ func (m *MockContactCompanyRepository) EXPECT() *MockContactCompanyRepositoryMoc
 	return m.recorder
 }
 
+// ListCompanyContacts mocks base method.
+func (m *MockContactCompanyRepository) ListCompanyContacts(arg0 context.Context, arg1 string, arg2 domain.CompanyContactsQuery) ([]domain.CompanyContact, string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListCompanyContacts", arg0, arg1, arg2)
+	ret0, _ := ret[0].([]domain.CompanyContact)
+	ret1, _ := ret[1].(string)
+	ret2, _ := ret[2].(error)
+	return ret0, ret1, ret2
+}
+
+// ListCompanyContacts indicates an expected call of ListCompanyContacts.
+func (mr *MockContactCompanyRepositoryMockRecorder) ListCompanyContacts(arg0, arg1, arg2 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListCompanyContacts", reflect.TypeOf((*MockContactCompanyRepository)(nil).ListCompanyContacts), arg0, arg1, arg2)
+}
+
+// ListContactCompanies mocks base method.
+func (m *MockContactCompanyRepository) ListContactCompanies(arg0 context.Context, arg1 string, arg2 []string) (map[string][]domain.ContactCompany, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListContactCompanies", arg0, arg1, arg2)
+	ret0, _ := ret[0].(map[string][]domain.ContactCompany)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListContactCompanies indicates an expected call of ListContactCompanies.
+func (mr *MockContactCompanyRepositoryMockRecorder) ListContactCompanies(arg0, arg1, arg2 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListContactCompanies", reflect.TypeOf((*MockContactCompanyRepository)(nil).ListContactCompanies), arg0, arg1, arg2)
+}
+
 // WriteContactLinks mocks base method.
 func (m *MockContactCompanyRepository) WriteContactLinks(arg0 context.Context, arg1 string, arg2 domain.ContactLinkRequest) (domain.ContactLinkResult, error) {
 	m.ctrl.T.Helper()

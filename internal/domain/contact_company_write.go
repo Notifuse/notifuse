@@ -157,4 +157,11 @@ type ContactCompanyRepository interface {
 	// WriteContactLinks runs one contact's link write in its own transaction, at most three
 	// times. The result is returned only after the commit.
 	WriteContactLinks(ctx context.Context, workspaceID string, request ContactLinkRequest) (ContactLinkResult, error)
+	// ListContactCompanies returns, for each of the contacts, its links to companies that are
+	// not being deleted, the effective primary first. A contact with no link has no entry.
+	ListContactCompanies(ctx context.Context, workspaceID string, contactIDs []string) (map[string][]ContactCompany, error)
+	// ListCompanyContacts returns a page of the contacts linked to a company that is not being
+	// deleted, by contact id, and the cursor of the next page, empty on the last one. The query
+	// is validated.
+	ListCompanyContacts(ctx context.Context, workspaceID string, query CompanyContactsQuery) ([]CompanyContact, string, error)
 }
