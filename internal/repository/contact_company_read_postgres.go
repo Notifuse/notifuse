@@ -66,9 +66,13 @@ const companyContactsSQL = `SELECT ct.id::text, ct.email, ct.first_name, ct.last
 	FROM contact_companies l
 	JOIN companies c ON c.id = l.company_id AND c.deleting_at IS NULL
 	JOIN contacts ct ON ct.id = l.contact_id
-	WHERE l.company_id = $1 AND ($2::uuid IS NULL OR l.contact_id > $2::uuid)
+	WHERE l.company_id = $1 %s
 	ORDER BY l.contact_id
-	LIMIT $3`
+	LIMIT $2`
+
+// companyContactsAfterSQL bounds the page past the cursor: a plain lower bound, which stays
+// an index bound under a generic plan.
+const companyContactsAfterSQL = `AND l.contact_id > $3::uuid`
 
 func (r *contactCompanyRepository) ListCompanyContacts(ctx context.Context, workspaceID string, query domain.CompanyContactsQuery) ([]domain.CompanyContact, string, error) {
 	var after interface{}
@@ -79,11 +83,19 @@ func (r *contactCompanyRepository) ListCompanyContacts(ctx context.Context, work
 		}
 		after = id
 	}
+	limit := query.Limit
+	if limit <= 0 {
+		limit = domain.DefaultCompanyContactsLimit
+	}
 	db, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to get workspace connection: %w", err)
 	}
-	rows, err := db.QueryContext(ctx, companyContactsSQL, query.CompanyID, after, query.Limit+1)
+	statement, args := fmt.Sprintf(companyContactsSQL, ""), []interface{}{query.CompanyID, limit + 1}
+	if after != nil {
+		statement, args = fmt.Sprintf(companyContactsSQL, companyContactsAfterSQL), append(args, after)
+	}
+	rows, err := db.QueryContext(ctx, statement, args...)
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to read the company's contacts: %w", err)
 	}
@@ -104,8 +116,8 @@ func (r *contactCompanyRepository) ListCompanyContacts(ctx context.Context, work
 		return nil, "", fmt.Errorf("failed to read the company's contacts: %w", err)
 	}
 	next := ""
-	if len(out) > query.Limit {
-		out = out[:query.Limit]
+	if len(out) > limit {
+		out = out[:limit]
 		next = domain.EncodeCompanyContactsCursor(out[len(out)-1].ContactID)
 	}
 	return out, next, nil

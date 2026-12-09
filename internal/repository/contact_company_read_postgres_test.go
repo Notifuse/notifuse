@@ -81,8 +81,9 @@ func TestListCompanyContacts(t *testing.T) {
 
 	t.Run("one row past the limit gives the next cursor", func(t *testing.T) {
 		repo, mock := newLinkReadRepo(t)
-		mock.ExpectQuery(`(?s)WHERE l.company_id = \$1 AND \(\$2::uuid IS NULL OR l.contact_id > \$2::uuid\)\s+ORDER BY l.contact_id\s+LIMIT \$3`).
-			WithArgs("co", id1, 3).
+		// The cursor is a plain lower bound, an index bound even under a generic plan.
+		mock.ExpectQuery(`(?s)WHERE l.company_id = \$1 AND l.contact_id > \$3::uuid\s+ORDER BY l.contact_id\s+LIMIT \$2`).
+			WithArgs("co", 3, id1).
 			WillReturnRows(sqlmock.NewRows(companyContactsColumns).
 				AddRow(id2, "b@x.io", "B", nil, "CEO", true, true, "api", t0).
 				AddRow(id3, "c@x.io", nil, nil, nil, false, nil, "import", t0).
@@ -101,12 +102,23 @@ func TestListCompanyContacts(t *testing.T) {
 
 	t.Run("the last page has no cursor and the first takes no contact id", func(t *testing.T) {
 		repo, mock := newLinkReadRepo(t)
-		mock.ExpectQuery(`FROM contact_companies l`).WithArgs("co", nil, 3).
+		mock.ExpectQuery(`(?s)WHERE l.company_id = \$1\s+ORDER BY l.contact_id\s+LIMIT \$2`).WithArgs("co", 3).
 			WillReturnRows(sqlmock.NewRows(companyContactsColumns).AddRow(id1, "a@x.io", nil, nil, nil, false, true, "api", t0))
 		got, next, err := repo.ListCompanyContacts(context.Background(), "ws", domain.CompanyContactsQuery{CompanyID: "co", Limit: 2})
 		require.NoError(t, err)
 		require.Len(t, got, 1)
 		assert.Empty(t, next)
+	})
+
+	t.Run("a limit left at zero reads the default page", func(t *testing.T) {
+		repo, mock := newLinkReadRepo(t)
+		mock.ExpectQuery(`FROM contact_companies l`).WithArgs("co", domain.DefaultCompanyContactsLimit+1).
+			WillReturnRows(sqlmock.NewRows(companyContactsColumns).AddRow(id1, "a@x.io", nil, nil, nil, false, true, "api", t0))
+		got, next, err := repo.ListCompanyContacts(context.Background(), "ws", domain.CompanyContactsQuery{CompanyID: "co"})
+		require.NoError(t, err)
+		require.Len(t, got, 1)
+		assert.Empty(t, next)
+		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
 	t.Run("an invalid cursor reads nothing", func(t *testing.T) {
