@@ -36,7 +36,7 @@ func TestCanStart(t *testing.T) {
 	assert.NoError(t, canStart(context.Background()))
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	assert.ErrorIs(t, canStart(ctx), errCompanyBackgroundTooLate)
+	assert.ErrorIs(t, canStart(ctx), domain.ErrCompanyBackgroundTooLate)
 	done, cancelDone := context.WithCancel(context.Background())
 	cancelDone()
 	assert.ErrorIs(t, canStart(done), context.Canceled)
@@ -145,6 +145,82 @@ func TestRunCompanyDeletionAttempt(t *testing.T) {
 			require.NoError(t, mock.ExpectationsWereMet())
 		})
 	}
+
+	emptyBatch := func(mock sqlmock.Sqlmock) {
+		mock.ExpectBegin()
+		mock.ExpectExec(bgSettings).WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectQuery(bgPick).WillReturnRows(sqlmock.NewRows([]string{"id", "deleting_at"}).AddRow("c1", at))
+		mock.ExpectQuery(bgLinks).WillReturnRows(sqlmock.NewRows([]string{"contact_id"}))
+		mock.ExpectCommit()
+	}
+	finalizeLock := `SELECT id FROM companies WHERE id = \$1 AND deleting_at IS NOT NULL FOR UPDATE`
+
+	t.Run("a finalize that meets a deadlock is tried again, then finishes", func(t *testing.T) {
+		repo, mock := newCompanyBackgroundRepo(t)
+		emptyBatch(mock)
+		mock.ExpectBegin()
+		mock.ExpectExec(bgSettings).WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectQuery(finalizeLock).WillReturnError(&pq.Error{Code: "40P01"})
+		mock.ExpectRollback()
+		mock.ExpectBegin()
+		mock.ExpectExec(bgSettings).WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectQuery(finalizeLock).WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("c1"))
+		mock.ExpectQuery(`SELECT EXISTS`).WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(false))
+		mock.ExpectExec(`DELETE FROM companies WHERE id = \$1`).WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectCommit()
+		got, err := repo.RunCompanyDeletionAttempt(context.Background(), "ws", nil, nil, 5*time.Second)
+		require.NoError(t, err)
+		assert.Equal(t, domain.CompanyBackgroundDone, got.Outcome)
+		assert.True(t, got.Finalized)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("a finalize that keeps meeting deadlocks is abandoned after three tries", func(t *testing.T) {
+		repo, mock := newCompanyBackgroundRepo(t)
+		emptyBatch(mock)
+		for i := 0; i < 3; i++ {
+			mock.ExpectBegin()
+			mock.ExpectExec(bgSettings).WillReturnResult(sqlmock.NewResult(0, 0))
+			mock.ExpectQuery(finalizeLock).WillReturnError(&pq.Error{Code: "40P01"})
+			mock.ExpectRollback()
+		}
+		got, err := repo.RunCompanyDeletionAttempt(context.Background(), "ws", nil, nil, 5*time.Second)
+		assert.Error(t, err)
+		assert.Equal(t, domain.CompanyBackgroundAbandoned, got.Outcome, "the company is skipped for the rest of the pass")
+		require.NotNil(t, got.Tried)
+		assert.Equal(t, "c1", got.Tried.ID)
+		assert.False(t, got.Finalized)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("a finalize that fails otherwise is abandoned at once", func(t *testing.T) {
+		repo, mock := newCompanyBackgroundRepo(t)
+		emptyBatch(mock)
+		mock.ExpectBegin()
+		mock.ExpectExec(bgSettings).WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectQuery(finalizeLock).WillReturnError(&pq.Error{Code: "57014"})
+		mock.ExpectRollback()
+		got, err := repo.RunCompanyDeletionAttempt(context.Background(), "ws", nil, nil, 5*time.Second)
+		assert.ErrorContains(t, err, "failed to finalize the deletion of company c1")
+		assert.Equal(t, domain.CompanyBackgroundAbandoned, got.Outcome)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("too little time left for the finalize: abandoned without starting it", func(t *testing.T) {
+		repo, mock := newCompanyBackgroundRepo(t)
+		mock.ExpectBegin()
+		mock.ExpectExec(bgSettings).WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectQuery(bgPick).WillReturnRows(sqlmock.NewRows([]string{"id", "deleting_at"}).AddRow("c1", at))
+		mock.ExpectQuery(bgLinks).WillReturnRows(sqlmock.NewRows([]string{"contact_id"})).WillDelayFor(150 * time.Millisecond)
+		mock.ExpectCommit()
+		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		defer cancel()
+		got, err := repo.RunCompanyDeletionAttempt(ctx, "ws", nil, nil, 5*time.Second)
+		assert.Error(t, err)
+		assert.Equal(t, domain.CompanyBackgroundAbandoned, got.Outcome)
+		require.NotNil(t, got.Tried)
+		require.NoError(t, mock.ExpectationsWereMet(), "no finalize transaction")
+	})
 
 	t.Run("too little time left: nothing starts", func(t *testing.T) {
 		repo, mock := newCompanyBackgroundRepo(t)

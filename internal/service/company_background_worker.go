@@ -140,7 +140,7 @@ func (w *CompanyBackgroundWorker) Attempt(ctx context.Context, pass *CompanyBack
 		}
 		cause := "error"
 		var pqErr *pq.Error
-		if attemptCtx.Err() != nil {
+		if attemptCtx.Err() != nil || errors.Is(err, domain.ErrCompanyBackgroundTooLate) {
 			cause = "deadline"
 		} else if errors.As(err, &pqErr) && pqErr.Code == "40P01" {
 			cause = "deadlock"

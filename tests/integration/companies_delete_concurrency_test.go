@@ -1013,6 +1013,61 @@ func TestCompanyDeleteBlockedDoesNotStarveOthers(t *testing.T) {
 	assert.Zero(t, f.count(t, `SELECT count(*) FROM contact_companies`))
 }
 
+// TestCompanyFinalizeBlockedDuringPassIsAbandonedOnce: a company with no link left whose end
+// step cannot take its row (another transaction holds it FOR KEY SHARE, as a link writer
+// does) is abandoned once in the pass, like a blocked batch, and finishes once released.
+func TestCompanyFinalizeBlockedDuringPassIsAbandonedOnce(t *testing.T) {
+	fixture := newCompanyDeleteRaceSuite(t)
+	f := fixture(t)
+	bgFixture := companyBackgroundFixture{companyRepoFixture: f.companyRepoFixture, bg: f.bg}
+	z := f.company(t, &domain.Company{Name: "Z"})
+	b := f.company(t, &domain.Company{Name: "B"})
+	bgFixture.linkMany(t, b, 1, "b")
+	for i, id := range []string{z, b} {
+		f.mark(t, id)
+		_, err := f.db.Exec(`UPDATE companies SET deleting_at = $2 WHERE id = $1`, id, time.Date(2026, 12, 1, i, 0, 0, 0, time.UTC))
+		require.NoError(t, err)
+	}
+	exists := func(id string) bool { return f.count(t, `SELECT count(*) FROM companies WHERE id = $1`, id) == 1 }
+
+	holder, err := f.db.Begin()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = holder.Rollback() })
+	var holderPID int
+	require.NoError(t, holder.QueryRow(`SELECT pg_backend_pid()`).Scan(&holderPID))
+	_, err = holder.Exec(`SELECT id FROM companies WHERE id = $1 FOR KEY SHARE`, z)
+	require.NoError(t, err)
+
+	log := newRecordingLogger()
+	worker := service.NewCompanyBackgroundWorker(f.bg, log, 500*time.Millisecond)
+	ctx := context.Background()
+	latest := func() time.Time { return time.Now().Add(time.Minute) }
+
+	pass := worker.NewPass(f.ws)
+	first := make(chan domain.CompanyBackgroundOutcome, 1)
+	go func() { first <- worker.Attempt(ctx, pass, latest()) }()
+	waiter := waitForLockWaiter(t, f.db, "deleting_at IS NOT NULL FOR UPDATE")
+	assert.Contains(t, blockingPIDs(t, f.db, waiter), holderPID, "the end step waits on the held row")
+	require.Equal(t, domain.CompanyBackgroundAbandoned, <-first, "a blocked end step abandons the attempt")
+	require.Len(t, log.forCompany(z), 1)
+	assert.Equal(t, "deadline", log.forCompany(z)[0].fields["cause"])
+	assert.Equal(t, 1, log.forCompany(z)[0].fields["consecutive_abandons"])
+
+	for i := 0; i < 4 && exists(b); i++ {
+		require.Equal(t, domain.CompanyBackgroundDone, worker.Attempt(ctx, pass, latest()))
+	}
+	assert.False(t, exists(b), "B finished while Z is blocked")
+	assert.Equal(t, domain.CompanyBackgroundEmpty, worker.Attempt(ctx, pass, latest()), "Z is not tried again in this pass")
+	assert.Len(t, log.forCompany(z), 1, "Z abandoned once in the pass")
+	assert.True(t, exists(z))
+
+	require.NoError(t, holder.Rollback())
+	pass = worker.NewPass(f.ws)
+	require.Equal(t, domain.CompanyBackgroundDone, worker.Attempt(ctx, pass, latest()))
+	assert.False(t, exists(z), "Z finished once released")
+	assert.Equal(t, domain.CompanyBackgroundEmpty, worker.Attempt(ctx, pass, latest()))
+}
+
 // ---------------------------------------------------------------------------------------
 // A company being deleted that is a contact's explicit primary.
 

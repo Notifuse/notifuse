@@ -33,7 +33,6 @@ func NewCompanyBackgroundRepository(workspaceRepo domain.WorkspaceRepository) do
 
 var _ domain.CompanyBackgroundRepository = (*companyBackgroundRepository)(nil)
 
-var errCompanyBackgroundTooLate = errors.New("too little time left before the attempt's deadline")
 
 // canStart reports whether a transaction may start: the context is alive and has at least
 // companyBackgroundMinStart left.
@@ -42,7 +41,7 @@ func canStart(ctx context.Context) error {
 		return err
 	}
 	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < companyBackgroundMinStart {
-		return errCompanyBackgroundTooLate
+		return domain.ErrCompanyBackgroundTooLate
 	}
 	return nil
 }
@@ -92,17 +91,7 @@ func (r *companyBackgroundRepository) RunCompanyDeletionAttempt(ctx context.Cont
 				return result, nil
 			}
 			// No link left: the end step, in the same attempt, if its deadline allows it.
-			if err := canStart(ctx); err != nil {
-				return result, nil
-			}
-			companyDeletionBeforeFinalize(ctx, batch.Tried.ID)
-			finalized, err := r.finalize(ctx, db, batch.Tried.ID, statementTimeout)
-			if err != nil {
-				// The empty batch is committed; the end step is tried again later.
-				return result, fmt.Errorf("failed to finalize the deletion of company %s: %w", batch.Tried.ID, err)
-			}
-			result.Finalized = finalized
-			return result, nil
+			return r.finalizeAttempt(ctx, db, result, statementTimeout)
 		}
 		lastErr = err
 		if ctx.Err() != nil || !isDeadlock(err) {
@@ -110,6 +99,35 @@ func (r *companyBackgroundRepository) RunCompanyDeletionAttempt(ctx context.Cont
 		}
 	}
 	return result, lastErr
+}
+
+// finalizeAttempt runs the end step of an attempt whose batch found no link left. Like the
+// batch, it starts only with companyBackgroundMinStart left and runs again on a deadlock, up
+// to three times. A finalize that does not finish abandons the attempt, so that the company is
+// skipped for the rest of the pass; the empty batch is committed and the end step is tried
+// again in a later pass.
+func (r *companyBackgroundRepository) finalizeAttempt(ctx context.Context, db *sql.DB, result domain.CompanyDeletionAttempt, statementTimeout time.Duration) (domain.CompanyDeletionAttempt, error) {
+	companyID := result.Tried.ID
+	var err error
+	for i := 0; i < companyBackgroundDeadlockAttempts; i++ {
+		if startErr := canStart(ctx); startErr != nil {
+			result.Outcome = domain.CompanyBackgroundAbandoned
+			return result, startErr
+		}
+		companyDeletionBeforeFinalize(ctx, companyID)
+		var finalized bool
+		finalized, err = r.finalize(ctx, db, companyID, statementTimeout)
+		if err == nil {
+			result.Outcome = domain.CompanyBackgroundDone
+			result.Finalized = finalized
+			return result, nil
+		}
+		if ctx.Err() != nil || !isDeadlock(err) {
+			break
+		}
+	}
+	result.Outcome = domain.CompanyBackgroundAbandoned
+	return result, fmt.Errorf("failed to finalize the deletion of company %s: %w", companyID, err)
 }
 
 const companyDeletionPickSQL = `SELECT id, deleting_at FROM companies

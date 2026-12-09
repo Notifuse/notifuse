@@ -2,11 +2,16 @@ package domain
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
 // CompanyDeleteBatchSize is how many links one deletion attempt removes.
 const CompanyDeleteBatchSize = 500
+
+// ErrCompanyBackgroundTooLate: too little time was left before the attempt's deadline to
+// start a transaction, so the attempt is abandoned as if its deadline had passed.
+var ErrCompanyBackgroundTooLate = errors.New("too little time left before the attempt's deadline")
 
 // CompanyBackgroundOutcome is the result of one background attempt.
 type CompanyBackgroundOutcome string
@@ -17,7 +22,7 @@ const (
 	// CompanyBackgroundEmpty: nothing free to work on in the category, even from the start.
 	CompanyBackgroundEmpty CompanyBackgroundOutcome = "empty"
 	// CompanyBackgroundAbandoned: the attempt's deadline passed, or it kept deadlocking, or
-	// it failed; nothing it started was committed.
+	// it failed; it removed no link and deleted no company.
 	CompanyBackgroundAbandoned CompanyBackgroundOutcome = "abandoned"
 )
 

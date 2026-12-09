@@ -138,5 +138,14 @@ func TestCompanyBackgroundWorkerAttempt(t *testing.T) {
 		assert.Equal(t, 1, last["consecutive_abandons"], "the count starts again after a batch done")
 		assert.Equal(t, "deadlock", last["cause"])
 		assert.Equal(t, "error", levels[len(levels)-1], "a failure other than the deadline stays an error")
+
+		// Too little time left to start the end step counts as the deadline.
+		repo.EXPECT().RunCompanyDeletionAttempt(gomock.Any(), "ws", gomock.Any(), gomock.Any(), gomock.Any()).
+			Return(domain.CompanyDeletionAttempt{Outcome: domain.CompanyBackgroundAbandoned, Tried: a}, domain.ErrCompanyBackgroundTooLate)
+		assert.Equal(t, domain.CompanyBackgroundAbandoned, w.Attempt(ctx, w.NewPass("ws"), time.Now().Add(time.Minute)))
+		last = logged[len(logged)-1]
+		assert.Equal(t, 2, last["consecutive_abandons"])
+		assert.Equal(t, "deadline", last["cause"])
+		assert.Equal(t, "warn", levels[len(levels)-1])
 	})
 }
