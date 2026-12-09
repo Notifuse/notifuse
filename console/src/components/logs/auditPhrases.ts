@@ -42,6 +42,8 @@ export const AUDIT_PHRASES: Record<string, MessageDescriptor> = {
   'broadcasts.unschedule': msg({ message: 'Sent the newsletter <0>{target}</0> back to draft' }),
   'broadcasts.update': msg({ message: 'Updated the newsletter <0>{target}</0>' }),
   'contactLists.removeContact': msg({ message: 'Removed the contact <0>{target}</0> from a list' }),
+  'companies.delete': msg({ message: 'Deleted the company <0>{target}</0>' }),
+  'companies.import': msg({ message: 'Imported companies' }),
   'contactLists.updateStatus': msg({ message: 'Re-subscribed the contact <0>{target}</0> after they opted out' }),
   'contacts.delete': msg({ message: 'Deleted the contact <0>{target}</0>' }),
   'contacts.export': msg({ message: 'Exported contacts' }),

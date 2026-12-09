@@ -2562,7 +2562,7 @@ msgstr "À propos des destinataires désinscrits"
 msgid "Accept Invitation"
 msgstr "Accepter l'invitation"
 
-#: src/components/logs/auditPhrases.ts:110
+#: src/components/logs/auditPhrases.ts:112
 msgid "Accepted the invitation <0>{target}</0>"
 msgstr "A accepté l'invitation <0>{target}</0>"
 
@@ -2700,7 +2700,7 @@ msgstr "Filtres actifs"
 #~ msgid "Active subscriber"
 #~ msgstr "Abonné actif"
 
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:323
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:341
 #: src/components/segment/form_leaf.tsx:489
 #: src/components/segment/input.tsx:66
 #: src/components/segment/table_tag.tsx:30
@@ -3083,12 +3083,12 @@ msgstr "{blockType} ajouté"
 msgid "Added {blockType} to {parentId}"
 msgstr "{blockType} ajouté à {parentId}"
 
-#: src/components/logs/auditPhrases.ts:114
+#: src/components/logs/auditPhrases.ts:116
 msgid "Added a DKIM domain to <0>{target}</0>"
 msgstr "A ajouté un domaine DKIM à <0>{target}</0>"
 
 #. placeholder {0}: dayjs(contact.created_at).tz(timezone).format('ll')
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:254
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:272
 msgid "Added on {0}"
 msgstr "Ajouté le {0}"
 
@@ -3100,7 +3100,7 @@ msgstr "Ajoutée le {addedOn}"
 msgid "Added the annotation <0>{target}</0>"
 msgstr "A ajouté l'annotation <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:115
+#: src/components/logs/auditPhrases.ts:117
 msgid "Added the integration <0>{target}</0>"
 msgstr "A ajouté l'intégration <0>{target}</0>"
 
@@ -3964,7 +3964,7 @@ msgstr "Application"
 msgid "Application (Client) ID"
 msgstr "ID d'application (client)"
 
-#: src/components/logs/auditPhrases.ts:53
+#: src/components/logs/auditPhrases.ts:55
 msgid "Applied the data retention policy of <0>{target}</0>"
 msgstr "A appliqué la politique de conservation des données de <0>{target}</0>"
 
@@ -4227,7 +4227,7 @@ msgstr "Demandez-moi de vous aider à écrire votre blog..."
 #~ msgid "Ask the person who runs this Notifuse instance to install a licence."
 #~ msgstr "Demandez à la personne qui administre cette instance Notifuse d'installer une licence."
 
-#: src/components/logs/auditPhrases.ts:94
+#: src/components/logs/auditPhrases.ts:96
 msgid "Asked for a sign-in code for <0>{target}</0>"
 msgstr "A demandé un code de connexion pour <0>{target}</0>"
 
@@ -5915,7 +5915,7 @@ msgstr "Impossible à tester dans le navigateur"
 #: src/components/contacts/InlineEditableField.tsx:359
 #: src/components/contacts/sheet/ContactListsCard.tsx:125
 #: src/components/contacts/sheet/ContactListsCard.tsx:156
-#: src/components/contacts/sheet/ContactSheetTopActions.tsx:69
+#: src/components/contacts/sheet/ContactSheetTopActions.tsx:73
 #: src/components/contacts/TrackingConsent.tsx:186
 #: src/components/email_builder/blocks/MjStyleBlock.tsx:153
 #: src/components/email_builder/EmailBuilder.tsx:993
@@ -6056,11 +6056,11 @@ msgctxt "newsletter status"
 msgid "Cancelled"
 msgstr "Annulée"
 
-#: src/components/logs/auditPhrases.ts:52
+#: src/components/logs/auditPhrases.ts:54
 msgid "Cancelled the data retention change of <0>{target}</0>"
 msgstr "A annulé le changement de conservation des données de <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:119
+#: src/components/logs/auditPhrases.ts:121
 msgid "Cancelled the invitation <0>{target}</0>"
 msgstr "A annulé l'invitation <0>{target}</0>"
 
@@ -6068,7 +6068,7 @@ msgstr "A annulé l'invitation <0>{target}</0>"
 msgid "Cancelled the newsletter <0>{target}</0>"
 msgstr "A annulé la newsletter <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:102
+#: src/components/logs/auditPhrases.ts:104
 msgid "Cancelled the web analytics backfill"
 msgstr "A annulé le rattrapage des statistiques web"
 
@@ -6268,39 +6268,39 @@ msgstr "Changer le statut pour {0}"
 msgid "Change status…"
 msgstr "Changer le statut…"
 
-#: src/components/logs/auditPhrases.ts:124
+#: src/components/logs/auditPhrases.ts:126
 msgid "Changed the audit log retention of <0>{target}</0>"
 msgstr "A modifié la conservation du journal d'audit de <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:125
+#: src/components/logs/auditPhrases.ts:127
 msgid "Changed the blog settings of <0>{target}</0>"
 msgstr "A modifié les paramètres du blog de <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:128
+#: src/components/logs/auditPhrases.ts:130
 msgid "Changed the captcha of <0>{target}</0>"
 msgstr "A modifié le captcha de <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:55
+#: src/components/logs/auditPhrases.ts:57
 msgid "Changed the data retention policy of <0>{target}</0>"
 msgstr "A modifié la politique de conservation des données de <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:56
+#: src/components/logs/auditPhrases.ts:58
 msgid "Changed the default data retention periods"
 msgstr "A modifié les durées de conservation des données par défaut"
 
-#: src/components/logs/auditPhrases.ts:143
+#: src/components/logs/auditPhrases.ts:145
 msgid "Changed the list status of the contact <0>{target}</0>"
 msgstr "A modifié le statut du contact <0>{target}</0> sur une liste"
 
-#: src/components/logs/auditPhrases.ts:127
+#: src/components/logs/auditPhrases.ts:129
 msgid "Changed the MCP access of <0>{target}</0>"
 msgstr "A modifié l'accès MCP de <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:129
+#: src/components/logs/auditPhrases.ts:131
 msgid "Changed the permissions of <0>{target}</0>"
 msgstr "A modifié les permissions de <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:130
+#: src/components/logs/auditPhrases.ts:132
 msgid "Changed the web analytics settings of <0>{target}</0>"
 msgstr "A modifié les paramètres des statistiques web de <0>{target}</0>"
 
@@ -6391,7 +6391,7 @@ msgstr "Vérifier : {0}"
 msgid "Checked {ago}"
 msgstr "Vérifié {ago}"
 
-#: src/components/logs/auditPhrases.ts:133
+#: src/components/logs/auditPhrases.ts:135
 msgid "Checked a DKIM record of <0>{target}</0>"
 msgstr "A vérifié un enregistrement DKIM de <0>{target}</0>"
 
@@ -6895,8 +6895,8 @@ msgstr "Cloner le modèle"
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:233
 #: src/components/broadcasts/GlobalFeedSettings.tsx:137
 #: src/components/contacts/BulkActionProgressModal.tsx:65
-#: src/components/contacts/ContactDetailsDrawer.tsx:176
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:186
+#: src/components/contacts/ContactDetailsDrawer.tsx:196
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:204
 #: src/components/layout/DrawerControls.tsx:109
 #: src/components/logs/MessageDetail.tsx:100
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:838
@@ -7460,7 +7460,7 @@ msgstr "Applications connectées"
 msgid "Connected services"
 msgstr "Services connectés"
 
-#: src/components/logs/auditPhrases.ts:68
+#: src/components/logs/auditPhrases.ts:70
 msgid "Connected the application <0>{target}</0> with an API key"
 msgstr "A connecté l'application <0>{target}</0> avec une clé API"
 
@@ -7468,7 +7468,7 @@ msgstr "A connecté l'application <0>{target}</0> avec une clé API"
 msgid "Connected to {target} · {time}"
 msgstr "Connecté à {target} · {time}"
 
-#: src/components/logs/auditPhrases.ts:111
+#: src/components/logs/auditPhrases.ts:113
 msgid "Connected Zapier as the integration <0>{target}</0>"
 msgstr "A connecté Zapier en tant qu'intégration <0>{target}</0>"
 
@@ -7627,8 +7627,8 @@ msgstr "ID du contact"
 msgid "Contact is not subscribed to this list"
 msgstr "Le contact n'est pas abonné à cette liste"
 
-#: src/components/contacts/ContactDetailsDrawer.tsx:175
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:185
+#: src/components/contacts/ContactDetailsDrawer.tsx:195
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:203
 #: src/mobile/contacts/MobileContactSheet.tsx:80
 msgid "Contact not found"
 msgstr "Contact introuvable"
@@ -7675,7 +7675,7 @@ msgstr "Contact mis à jour avec succès"
 #: src/components/analytics/DashboardKpis.tsx:257
 #: src/components/analytics/GetStartedChecklist.tsx:162
 #: src/components/contacts/BulkUpdateDrawer.tsx:256
-#: src/components/contacts/ContactDetailsDrawer.tsx:188
+#: src/components/contacts/ContactDetailsDrawer.tsx:208
 #: src/components/contacts/ContactsCsvUploadDrawer.tsx:280
 #: src/components/logs/labels.ts:23
 #: src/components/segment/SegmentDrawer.tsx:329
@@ -7912,7 +7912,7 @@ msgstr "Copier {label}"
 #~ msgid "Copy code"
 #~ msgstr ""
 
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:217
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:235
 msgid "Copy external ID"
 msgstr "Copier l’ID externe"
 
@@ -7990,7 +7990,7 @@ msgstr "Coins"
 msgid "Could not copy the codes. Select them and copy by hand."
 msgstr "Impossible de copier les codes. Sélectionnez-les et copiez-les à la main."
 
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:223
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:241
 msgid "Could not copy the external ID"
 msgstr "Impossible de copier l’ID externe"
 
@@ -8695,13 +8695,13 @@ msgstr "Créés"
 msgid "Created {0} · Updated {1} in {2}"
 msgstr "Créé le {0} · Modifié le {1} ({2})"
 
-#: src/components/logs/auditPhrases.ts:69
+#: src/components/logs/auditPhrases.ts:71
 msgid "Created an API key for the application <0>{target}</0> and connected it"
 msgstr "A créé une clé API pour l'application <0>{target}</0> et l'a connectée"
 
 #: src/components/contacts/contactColumns.ts:71
 #: src/components/contacts/ContactsTable.tsx:351
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:306
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:324
 #: src/components/messages/MessageHistoryTable.tsx:161
 #: src/components/messages/MessageHistoryTable.tsx:410
 #: src/components/segment/segmentLabels.ts:31
@@ -8729,11 +8729,11 @@ msgstr "Nouvelle version v{savedVersion} créée"
 msgid "Created on {createdOn}"
 msgstr "Créée le {createdOn}"
 
-#: src/components/logs/auditPhrases.ts:49
+#: src/components/logs/auditPhrases.ts:51
 msgid "Created or updated the contact <0>{target}</0>"
 msgstr "A créé ou mis à jour le contact <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:113
+#: src/components/logs/auditPhrases.ts:115
 msgid "Created the API key <0>{target}</0>"
 msgstr "A créé la clé API <0>{target}</0>"
 
@@ -8753,11 +8753,11 @@ msgstr "A créé l'article de blog <0>{target}</0>"
 msgid "Created the blog theme <0>{target}</0>"
 msgstr "A créé le thème de blog <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:57
+#: src/components/logs/auditPhrases.ts:59
 msgid "Created the folder <0>{target}</0>"
 msgstr "A créé le dossier <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:64
+#: src/components/logs/auditPhrases.ts:66
 msgid "Created the list <0>{target}</0>"
 msgstr "A créé la liste <0>{target}</0>"
 
@@ -8765,23 +8765,23 @@ msgstr "A créé la liste <0>{target}</0>"
 msgid "Created the newsletter <0>{target}</0>"
 msgstr "A créé la newsletter <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:72
+#: src/components/logs/auditPhrases.ts:74
 msgid "Created the segment <0>{target}</0>"
 msgstr "A créé le segment <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:82
+#: src/components/logs/auditPhrases.ts:84
 msgid "Created the template <0>{target}</0>"
 msgstr "A créé le modèle <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:85
+#: src/components/logs/auditPhrases.ts:87
 msgid "Created the transactional notification <0>{target}</0>"
 msgstr "A créé la notification transactionnelle <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:104
+#: src/components/logs/auditPhrases.ts:106
 msgid "Created the webhook <0>{target}</0>"
 msgstr "A créé le webhook <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:112
+#: src/components/logs/auditPhrases.ts:114
 msgid "Created the workspace <0>{target}</0>"
 msgstr "A créé l'espace de travail <0>{target}</0>"
 
@@ -9544,7 +9544,7 @@ msgstr "Le nœud Délai doit avoir une durée supérieure à 0"
 #: src/components/contacts/ContactsTable.tsx:98
 #: src/components/contacts/ContactsTable.tsx:120
 #: src/components/contacts/ContactsViewHeader.tsx:153
-#: src/components/contacts/sheet/ContactSheetTopActions.tsx:68
+#: src/components/contacts/sheet/ContactSheetTopActions.tsx:72
 #: src/components/email_builder/EmailBuilder.tsx:1007
 #: src/components/email_builder/ui/SavedBlockCard.tsx:120
 #: src/components/file_manager/FileExplorer.tsx:345
@@ -9724,9 +9724,9 @@ msgid "Delete condition"
 msgstr "Supprimer la condition"
 
 #: src/components/contacts/ContactsTable.tsx:113
-#: src/components/contacts/sheet/ContactSheetTopActions.tsx:60
-#: src/components/contacts/sheet/ContactSheetTopActions.tsx:61
-#: src/components/contacts/sheet/ContactSheetTopActions.tsx:80
+#: src/components/contacts/sheet/ContactSheetTopActions.tsx:64
+#: src/components/contacts/sheet/ContactSheetTopActions.tsx:65
+#: src/components/contacts/sheet/ContactSheetTopActions.tsx:84
 msgid "Delete contact"
 msgstr "Supprimer le contact"
 
@@ -9949,7 +9949,7 @@ msgstr "Les données supprimées restent dans les sauvegardes de votre base de d
 msgid "Deleted entries past the retention period"
 msgstr "A supprimé les entrées au-delà de la durée de conservation"
 
-#: src/components/logs/auditPhrases.ts:58
+#: src/components/logs/auditPhrases.ts:60
 msgid "Deleted files"
 msgstr "A supprimé des fichiers"
 
@@ -9978,15 +9978,19 @@ msgstr "A supprimé la catégorie de blog <0>{target}</0>"
 msgid "Deleted the blog post <0>{target}</0>"
 msgstr "A supprimé l'article de blog <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:46
+#: src/components/logs/auditPhrases.ts:45
+msgid "Deleted the company <0>{target}</0>"
+msgstr "A supprimé l'entreprise <0>{target}</0>"
+
+#: src/components/logs/auditPhrases.ts:48
 msgid "Deleted the contact <0>{target}</0>"
 msgstr "A supprimé le contact <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:59
+#: src/components/logs/auditPhrases.ts:61
 msgid "Deleted the folder <0>{target}</0>"
 msgstr "A supprimé le dossier <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:65
+#: src/components/logs/auditPhrases.ts:67
 msgid "Deleted the list <0>{target}</0>"
 msgstr "A supprimé la liste <0>{target}</0>"
 
@@ -9994,27 +9998,27 @@ msgstr "A supprimé la liste <0>{target}</0>"
 msgid "Deleted the newsletter <0>{target}</0>"
 msgstr "A supprimé la newsletter <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:80
+#: src/components/logs/auditPhrases.ts:82
 msgid "Deleted the saved block <0>{target}</0>"
 msgstr "A supprimé le bloc enregistré <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:73
+#: src/components/logs/auditPhrases.ts:75
 msgid "Deleted the segment <0>{target}</0>"
 msgstr "A supprimé le segment <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:83
+#: src/components/logs/auditPhrases.ts:85
 msgid "Deleted the template <0>{target}</0>"
 msgstr "A supprimé le modèle <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:86
+#: src/components/logs/auditPhrases.ts:88
 msgid "Deleted the transactional notification <0>{target}</0>"
 msgstr "A supprimé la notification transactionnelle <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:105
+#: src/components/logs/auditPhrases.ts:107
 msgid "Deleted the webhook <0>{target}</0>"
 msgstr "A supprimé le webhook <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:116
+#: src/components/logs/auditPhrases.ts:118
 msgid "Deleted the workspace <0>{target}</0>"
 msgstr "A supprimé l'espace de travail <0>{target}</0>"
 
@@ -10338,7 +10342,7 @@ msgstr "Abandonner vos modifications ?"
 msgid "Disconnect"
 msgstr "Déconnecter"
 
-#: src/components/logs/auditPhrases.ts:71
+#: src/components/logs/auditPhrases.ts:73
 msgid "Disconnected the application <0>{target}</0>"
 msgstr "A déconnecté l'application <0>{target}</0>"
 
@@ -12060,7 +12064,7 @@ msgstr "Entrez le nom de l'espace de travail"
 msgid "Entered"
 msgstr "Entrés"
 
-#: src/components/logs/auditPhrases.ts:99
+#: src/components/logs/auditPhrases.ts:101
 msgid "Entered a two-factor code to sign in"
 msgstr "A saisi un code de double authentification pour se connecter"
 
@@ -12571,7 +12575,7 @@ msgstr "Exporter le journal d'audit en CSV ou NDJSON"
 msgid "Export to CSV"
 msgstr "Exporter en CSV"
 
-#: src/components/logs/auditPhrases.ts:47
+#: src/components/logs/auditPhrases.ts:49
 msgid "Exported contacts"
 msgstr "A exporté des contacts"
 
@@ -12607,7 +12611,7 @@ msgstr "Export de tous les contacts"
 msgid "External ID"
 msgstr "ID externe"
 
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:221
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:239
 msgid "External ID copied"
 msgstr "ID externe copié"
 
@@ -13226,7 +13230,7 @@ msgstr "Échec de la mise à jour de la catégorie : {0}"
 msgid "Failed to update custom field label"
 msgstr "Échec de la mise à jour de l'étiquette de champ personnalisé"
 
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:146
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:163
 #: src/components/contacts/TrackingConsent.tsx:140
 msgid "Failed to update field"
 msgstr "Échec de la mise à jour du champ"
@@ -14130,7 +14134,7 @@ msgstr "Généré depuis le nom, modifiable"
 msgid "Generated HTML"
 msgstr "HTML généré"
 
-#: src/components/logs/auditPhrases.ts:97
+#: src/components/logs/auditPhrases.ts:99
 msgid "Generated new recovery codes"
 msgstr "A généré de nouveaux codes de récupération"
 
@@ -15249,11 +15253,15 @@ msgstr "Notes importantes"
 #~ msgid "Imported {0} contacts ({1} failed, see details below)"
 #~ msgstr "{0} contacts importés ({1} échoués, voir détails ci-dessous)"
 
-#: src/components/logs/auditPhrases.ts:48
+#: src/components/logs/auditPhrases.ts:46
+msgid "Imported companies"
+msgstr "A importé des entreprises"
+
+#: src/components/logs/auditPhrases.ts:50
 msgid "Imported contacts"
 msgstr "A importé des contacts"
 
-#: src/components/logs/auditPhrases.ts:50
+#: src/components/logs/auditPhrases.ts:52
 msgid "Imported custom events"
 msgstr "A importé des événements personnalisés"
 
@@ -15759,7 +15767,7 @@ msgstr "Inviter un membre"
 msgid "Invite your team"
 msgstr "Inviter votre équipe"
 
-#: src/components/logs/auditPhrases.ts:120
+#: src/components/logs/auditPhrases.ts:122
 msgid "Invited <0>{target}</0>"
 msgstr "A invité <0>{target}</0>"
 
@@ -16020,7 +16028,7 @@ msgstr "A rejoint le segment {chip}"
 msgid "Joined segment {segment}"
 msgstr "A rejoint le segment {segment}"
 
-#: src/components/logs/auditPhrases.ts:121
+#: src/components/logs/auditPhrases.ts:123
 msgid "Joined with the invitation <0>{target}</0>"
 msgstr "A rejoint via l'invitation <0>{target}</0>"
 
@@ -17173,7 +17181,7 @@ msgstr "Chargement du modèle..."
 msgid "Loading..."
 msgstr "Chargement..."
 
-#: src/components/contacts/ContactDetailsDrawer.tsx:150
+#: src/components/contacts/ContactDetailsDrawer.tsx:170
 msgid "Loading…"
 msgstr "Chargement…"
 
@@ -17750,7 +17758,7 @@ msgstr "Flux de messages"
 #~ msgid "Message Stream"
 #~ msgstr "Message Stream"
 
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:339
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:357
 #: src/mobile/logs/MobileMessageDetail.tsx:35
 #: src/pages/LogsPage.tsx:91
 msgid "Messages"
@@ -18030,7 +18038,7 @@ msgstr "Plus"
 #: src/components/broadcasts/detail/AbTestPanel.tsx:300
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:318
 #: src/components/contacts/ContactsViewHeader.tsx:134
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:273
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:291
 #: src/components/file_manager/FileExplorer.tsx:1129
 #: src/components/settings/AppsSettings.tsx:83
 #: src/components/settings/integrations/EmailProviderCard.tsx:357
@@ -22226,7 +22234,7 @@ msgstr "Les emails en file d'attente ne seront pas envoyés. Les envois en cours
 msgid "Quick test"
 msgstr "Test rapide"
 
-#: src/components/logs/auditPhrases.ts:54
+#: src/components/logs/auditPhrases.ts:56
 msgid "Ran the reading of past activity again in <0>{target}</0>"
 msgstr "A relancé la lecture de l'activité passée dans <0>{target}</0>"
 
@@ -22314,11 +22322,11 @@ msgstr "Réabonner {0} à {1} ?"
 msgid "Re-subscribe…"
 msgstr "Réabonner…"
 
-#: src/components/logs/auditPhrases.ts:45
+#: src/components/logs/auditPhrases.ts:47
 msgid "Re-subscribed the contact <0>{target}</0> after they opted out"
 msgstr "A réabonné le contact <0>{target}</0> après son retrait"
 
-#: src/components/logs/auditPhrases.ts:66
+#: src/components/logs/auditPhrases.ts:68
 msgid "Re-subscribed the contact <0>{target}</0> after they unsubscribed"
 msgstr "A réabonné le contact <0>{target}</0> après son désabonnement"
 
@@ -22572,7 +22580,7 @@ msgstr "Effort de raisonnement"
 msgid "Rebuild segment"
 msgstr "Reconstruire le segment"
 
-#: src/components/logs/auditPhrases.ts:74
+#: src/components/logs/auditPhrases.ts:76
 msgid "Rebuilt the segment <0>{target}</0>"
 msgstr "A recalculé le segment <0>{target}</0>"
 
@@ -22696,15 +22704,15 @@ msgstr "la valeur de l'enregistrement"
 #~ msgid "Record web navigation on the contact timeline"
 #~ msgstr ""
 
-#: src/components/logs/auditPhrases.ts:51
+#: src/components/logs/auditPhrases.ts:53
 msgid "Recorded a custom event for the contact <0>{target}</0>"
 msgstr "A enregistré un événement personnalisé pour le contact <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:61
+#: src/components/logs/auditPhrases.ts:63
 msgid "Recording resumed"
 msgstr "Enregistrement repris"
 
-#: src/components/logs/auditPhrases.ts:62
+#: src/components/logs/auditPhrases.ts:64
 msgid "Recording stopped: no valid licence"
 msgstr "Enregistrement arrêté : aucune licence valide"
 
@@ -22799,8 +22807,8 @@ msgstr "Chemin référent"
 msgid "Referrers"
 msgstr "Référents"
 
-#: src/components/contacts/sheet/ContactSheetTopActions.tsx:49
-#: src/components/contacts/sheet/ContactSheetTopActions.tsx:52
+#: src/components/contacts/sheet/ContactSheetTopActions.tsx:53
+#: src/components/contacts/sheet/ContactSheetTopActions.tsx:56
 #: src/components/logs/AuditLogTab.tsx:462
 #: src/components/logs/AuditLogTab.tsx:465
 #: src/components/logs/InboundWebhooksTab.tsx:197
@@ -22872,11 +22880,11 @@ msgstr "Régénérer le secret ?"
 msgid "Regenerate the key of {domain}?"
 msgstr "Régénérer la clé de {domain} ?"
 
-#: src/components/logs/auditPhrases.ts:123
+#: src/components/logs/auditPhrases.ts:125
 msgid "Regenerated a DKIM key of <0>{target}</0>"
 msgstr "A régénéré une clé DKIM de <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:106
+#: src/components/logs/auditPhrases.ts:108
 msgid "Regenerated the secret of the webhook <0>{target}</0>"
 msgstr "A régénéré le secret du webhook <0>{target}</0>"
 
@@ -22927,7 +22935,7 @@ msgstr "Enregistrez les webhooks pour configurer le transfert des réponses, pui
 msgid "Register webhooks?"
 msgstr "Enregistrer les webhooks ?"
 
-#: src/components/logs/auditPhrases.ts:109
+#: src/components/logs/auditPhrases.ts:111
 msgid "Registered the provider webhooks of <0>{target}</0>"
 msgstr "A enregistré les webhooks du fournisseur de <0>{target}</0>"
 
@@ -23166,7 +23174,7 @@ msgstr "Retirer la variante {letter}"
 msgid "Removed"
 msgstr "Retiré"
 
-#: src/components/logs/auditPhrases.ts:117
+#: src/components/logs/auditPhrases.ts:119
 msgid "Removed a DKIM domain from <0>{target}</0>"
 msgstr "A retiré un domaine DKIM de <0>{target}</0>"
 
@@ -23182,11 +23190,11 @@ msgstr "Retrait de {name}"
 msgid "Removed the contact <0>{target}</0> from a list"
 msgstr "A retiré le contact <0>{target}</0> d'une liste"
 
-#: src/components/logs/auditPhrases.ts:118
+#: src/components/logs/auditPhrases.ts:120
 msgid "Removed the integration <0>{target}</0>"
 msgstr "A retiré l'intégration <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:122
+#: src/components/logs/auditPhrases.ts:124
 msgid "Removed the member <0>{target}</0>"
 msgstr "A retiré le membre <0>{target}</0>"
 
@@ -23215,7 +23223,7 @@ msgstr "Renommer une catégorie ou modifier son slug"
 msgid "Rename the workspace's custom contact field labels"
 msgstr "Renommer les libellés des champs de contact personnalisés de l'espace de travail"
 
-#: src/components/logs/auditPhrases.ts:126
+#: src/components/logs/auditPhrases.ts:128
 msgid "Renamed the custom fields of <0>{target}</0>"
 msgstr "A renommé les champs personnalisés de <0>{target}</0>"
 
@@ -23494,7 +23502,7 @@ msgstr "Réinitialiser remplace tout le contenu par celui de la langue par défa
 msgid "reset the filter"
 msgstr "réinitialiser le filtre"
 
-#: src/components/logs/auditPhrases.ts:101
+#: src/components/logs/auditPhrases.ts:103
 msgid "Reset the two-factor authentication of <0>{target}</0>"
 msgstr "A réinitialisé la double authentification de <0>{target}</0>"
 
@@ -23750,7 +23758,7 @@ msgstr "Révoquer"
 msgid "Revoke this connection?"
 msgstr "Révoquer cette connexion ?"
 
-#: src/components/logs/auditPhrases.ts:70
+#: src/components/logs/auditPhrases.ts:72
 msgid "Revoked a token issued to the application <0>{target}</0>"
 msgstr "A révoqué un jeton émis pour l'application <0>{target}</0>"
 
@@ -24262,7 +24270,7 @@ msgstr "Enregistré à part : le serveur ne redémarre pas."
 msgid "Saved policies keep running; switching a category off stays allowed."
 msgstr "Les règles enregistrées continuent de s'appliquer ; désactiver une catégorie reste autorisé."
 
-#: src/components/logs/auditPhrases.ts:79
+#: src/components/logs/auditPhrases.ts:81
 msgid "Saved the block <0>{target}</0>"
 msgstr "A enregistré le bloc <0>{target}</0>"
 
@@ -25469,7 +25477,7 @@ msgctxt "newsletter status"
 msgid "Sent"
 msgstr "Envoyée"
 
-#: src/components/logs/auditPhrases.ts:88
+#: src/components/logs/auditPhrases.ts:90
 msgid "Sent a test email of the template <0>{target}</0>"
 msgstr "A envoyé un e-mail de test du modèle <0>{target}</0>"
 
@@ -25523,7 +25531,7 @@ msgstr "A repassé la newsletter <0>{target}</0> en brouillon"
 msgid "Sent the newsletter <0>{target}</0> to one recipient"
 msgstr "A envoyé la newsletter <0>{target}</0> à un destinataire"
 
-#: src/components/logs/auditPhrases.ts:87
+#: src/components/logs/auditPhrases.ts:89
 msgid "Sent the transactional notification <0>{target}</0>"
 msgstr "A envoyé la notification transactionnelle <0>{target}</0>"
 
@@ -25857,7 +25865,7 @@ msgstr "Définir uniquement si actuellement vide"
 msgid "Set Publication Date"
 msgstr "Définir la date de publication"
 
-#: src/components/logs/auditPhrases.ts:63
+#: src/components/logs/auditPhrases.ts:65
 msgid "Set the licence <0>{target}</0>"
 msgstr "A défini la licence <0>{target}</0>"
 
@@ -25881,7 +25889,7 @@ msgstr "Configurer un fournisseur d'email"
 msgid "Set up sending"
 msgstr "Configurer l'envoi"
 
-#: src/components/logs/auditPhrases.ts:78
+#: src/components/logs/auditPhrases.ts:80
 msgid "Set up this installation"
 msgstr "A configuré cette installation"
 
@@ -26275,7 +26283,7 @@ msgstr "Signé"
 msgid "Signed · record missing {failures}/{DKIM_DOWNGRADE_THRESHOLD}"
 msgstr "Signé · enregistrement absent {failures}/{DKIM_DOWNGRADE_THRESHOLD}"
 
-#: src/components/logs/auditPhrases.ts:60
+#: src/components/logs/auditPhrases.ts:62
 msgid "Signed an upload URL for <0>{target}</0>"
 msgstr "A signé une URL d'envoi pour <0>{target}</0>"
 
@@ -26287,7 +26295,7 @@ msgstr "Connecté en tant que"
 #~ msgid "Signed in as <0>{target}</0>"
 #~ msgstr "S'est connecté en tant que <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:93
+#: src/components/logs/auditPhrases.ts:95
 msgid "Signed in as root <0>{target}</0>"
 msgstr "S'est connecté en tant que root <0>{target}</0>"
 
@@ -26295,8 +26303,8 @@ msgstr "S'est connecté en tant que root <0>{target}</0>"
 #~ msgid "Signed in with"
 #~ msgstr "Connecté via"
 
-#: src/components/logs/auditPhrases.ts:91
-#: src/components/logs/auditPhrases.ts:92
+#: src/components/logs/auditPhrases.ts:93
+#: src/components/logs/auditPhrases.ts:94
 msgid "Signed in with single sign-on"
 msgstr "S'est connecté par authentification unique"
 
@@ -26304,7 +26312,7 @@ msgstr "S'est connecté par authentification unique"
 #~ msgid "Signed in with single sign-on as <0>{target}</0>"
 #~ msgstr "S'est connecté par authentification unique en tant que <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:90
+#: src/components/logs/auditPhrases.ts:92
 msgid "Signed out"
 msgstr "S'est déconnecté"
 
@@ -26903,11 +26911,11 @@ msgstr "Démarré"
 msgid "Started from “{0}”"
 msgstr "Basé sur « {0} »"
 
-#: src/components/logs/auditPhrases.ts:98
+#: src/components/logs/auditPhrases.ts:100
 msgid "Started setting up an authenticator app"
 msgstr "A commencé à configurer une application d'authentification"
 
-#: src/components/logs/auditPhrases.ts:103
+#: src/components/logs/auditPhrases.ts:105
 msgid "Started the web analytics backfill"
 msgstr "A lancé le rattrapage des statistiques web"
 
@@ -27249,7 +27257,7 @@ msgstr "Réabonnement à {name}"
 msgid "Subscribed on: {0}"
 msgstr "Abonné le : {0}"
 
-#: src/components/logs/auditPhrases.ts:144
+#: src/components/logs/auditPhrases.ts:146
 msgid "Subscribed the contact <0>{target}</0> to a list"
 msgstr "A abonné le contact <0>{target}</0> à une liste"
 
@@ -27424,7 +27432,7 @@ msgstr "Passez en mode Aperçu pour voir les effets du point de rupture. Le mode
 msgid "Switch workspace"
 msgstr "Changer d'espace de travail"
 
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:300
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:318
 #: src/components/logs/auditDisplay.ts:24
 #: src/components/logs/AuditLogTab.tsx:184
 #: src/components/logs/labels.ts:8
@@ -29675,7 +29683,7 @@ msgid "This will permanently delete the workspace \"{0}\" and all of its data. T
 msgstr "Cela supprimera définitivement l'espace de travail \"{0}\" et toutes ses données. Pour confirmer, veuillez entrer l'ID de l'espace de travail :"
 
 #: src/components/contacts/ContactsTable.tsx:116
-#: src/components/contacts/sheet/ContactSheetTopActions.tsx:64
+#: src/components/contacts/sheet/ContactSheetTopActions.tsx:68
 msgid "This will permanently remove the contact and their subscriptions."
 msgstr "Cela supprimera définitivement le contact et ses abonnements."
 
@@ -30226,7 +30234,7 @@ msgstr "Le tracking (ouvertures et clics) doit être activé dans les paramètre
 
 #: src/components/contacts/contactColumns.ts:72
 #: src/components/contacts/ContactsTable.tsx:335
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:290
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:308
 msgid "Tracking consent"
 msgstr "Consentement au tracking"
 
@@ -30512,19 +30520,19 @@ msgstr "Désactivez d'abord le captcha"
 msgid "Turn web analytics on or off and change its allowed domains, filters, custom dimension labels and email-link identification"
 msgstr "Activer ou désactiver l'analyse web et modifier ses domaines autorisés, ses filtres, ses libellés de dimensions personnalisées et son identification par lien email"
 
-#: src/components/logs/auditPhrases.ts:95
+#: src/components/logs/auditPhrases.ts:97
 msgid "Turned off two-factor authentication"
 msgstr "A désactivé la double authentification"
 
-#: src/components/logs/auditPhrases.ts:76
+#: src/components/logs/auditPhrases.ts:78
 msgid "Turned on Amazon SES tenant isolation for <0>{target}</0>"
 msgstr "A activé l'isolation des tenants Amazon SES pour <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:96
+#: src/components/logs/auditPhrases.ts:98
 msgid "Turned on two-factor authentication"
 msgstr "A activé la double authentification"
 
-#: src/components/logs/auditPhrases.ts:107
+#: src/components/logs/auditPhrases.ts:109
 msgid "Turned the webhook <0>{target}</0> on or off"
 msgstr "A activé ou désactivé le webhook <0>{target}</0>"
 
@@ -30697,8 +30705,8 @@ msgid "Unknown device"
 msgstr "Appareil inconnu"
 
 #: src/components/contacts/bulk-update/useBulkUpdateRun.ts:92
-#: src/components/contacts/csv-import/useCsvImportRun.ts:173
-#: src/components/contacts/csv-import/useCsvImportRun.ts:179
+#: src/components/contacts/csv-import/useCsvImportRun.ts:175
+#: src/components/contacts/csv-import/useCsvImportRun.ts:181
 #: src/layouts/WorkspaceLayout.tsx:142
 msgid "Unknown error"
 msgstr "Erreur inconnue"
@@ -30966,7 +30974,7 @@ msgstr "Mis à jour {updatedAt} ({timezone})"
 msgid "Updated as you type"
 msgstr "Mis à jour pendant la saisie"
 
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:310
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:328
 #: src/components/segment/segmentLabels.ts:32
 msgid "Updated At"
 msgstr "Mis à jour le"
@@ -31011,11 +31019,11 @@ msgstr "A modifié l'article de blog <0>{target}</0>"
 msgid "Updated the blog theme <0>{target}</0>"
 msgstr "A modifié le thème de blog <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:132
+#: src/components/logs/auditPhrases.ts:134
 msgid "Updated the integration <0>{target}</0>"
 msgstr "A modifié l'intégration <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:67
+#: src/components/logs/auditPhrases.ts:69
 msgid "Updated the list <0>{target}</0>"
 msgstr "A modifié la liste <0>{target}</0>"
 
@@ -31027,11 +31035,11 @@ msgstr "A modifié la newsletter <0>{target}</0>"
 msgid "Updated the preview text"
 msgstr "Texte d’aperçu mis à jour"
 
-#: src/components/logs/auditPhrases.ts:81
+#: src/components/logs/auditPhrases.ts:83
 msgid "Updated the saved block <0>{target}</0>"
 msgstr "A modifié le bloc enregistré <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:75
+#: src/components/logs/auditPhrases.ts:77
 msgid "Updated the segment <0>{target}</0>"
 msgstr "A modifié le segment <0>{target}</0>"
 
@@ -31043,23 +31051,23 @@ msgstr "Objet mis à jour"
 msgid "Updated the subject and the preview text"
 msgstr "Objet et texte d’aperçu mis à jour"
 
-#: src/components/logs/auditPhrases.ts:77
+#: src/components/logs/auditPhrases.ts:79
 msgid "Updated the system settings"
 msgstr "A modifié les paramètres système"
 
-#: src/components/logs/auditPhrases.ts:84
+#: src/components/logs/auditPhrases.ts:86
 msgid "Updated the template <0>{target}</0>"
 msgstr "A modifié le modèle <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:89
+#: src/components/logs/auditPhrases.ts:91
 msgid "Updated the transactional notification <0>{target}</0>"
 msgstr "A modifié la notification transactionnelle <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:108
+#: src/components/logs/auditPhrases.ts:110
 msgid "Updated the webhook <0>{target}</0>"
 msgstr "A modifié le webhook <0>{target}</0>"
 
-#: src/components/logs/auditPhrases.ts:131
+#: src/components/logs/auditPhrases.ts:133
 msgid "Updated the workspace settings of <0>{target}</0>"
 msgstr "A modifié les paramètres de l'espace de travail <0>{target}</0>"
 
@@ -31636,7 +31644,7 @@ msgstr "Variantes"
 msgid "Verification code"
 msgstr "Code de vérification"
 
-#: src/components/logs/auditPhrases.ts:100
+#: src/components/logs/auditPhrases.ts:102
 msgid "Verified the sign-in code of <0>{target}</0>"
 msgstr "A vérifié le code de connexion de <0>{target}</0>"
 
@@ -32063,7 +32071,7 @@ msgstr "Suivi web"
 msgid "Web version of the email"
 msgstr "Version web de l'email"
 
-#: src/components/contacts/sheet/ContactDetailsBody.tsx:357
+#: src/components/contacts/sheet/ContactDetailsBody.tsx:375
 msgid "Web visits"
 msgstr "Visites web"
 

@@ -83,6 +83,7 @@ const (
 	AuditTargetBlogTheme    = "blog_theme"
 	AuditTargetFile         = "file"
 	AuditTargetContact      = "contact"
+	AuditTargetCompany      = "company"
 	AuditTargetAnnotation   = "annotation"
 	AuditTargetLicence      = "licence"
 	AuditTargetSettings     = "settings"
@@ -244,6 +245,9 @@ var AuditedActions = map[string]AuditActionSpec{
 	"lists.subscribe":           {Category: AuditCategoryContacts, TargetType: AuditTargetContact, TargetKey: "contact.email"},
 	"contactLists.updateStatus": {Category: AuditCategoryContacts, TargetType: AuditTargetContact, TargetKey: "email"},
 	"customEvents.import":       {Category: AuditCategoryContacts},
+	// companies follow contacts: their deletion and their import are recorded
+	"companies.delete": {Category: AuditCategoryContacts, TargetType: AuditTargetCompany, TargetKey: "id"},
+	"companies.import": {Category: AuditCategoryContacts},
 
 	// web analytics
 	"annotations.create":          {Category: AuditCategoryWebAnalytics, TargetType: AuditTargetAnnotation, ResponseKey: "annotation.id"},
@@ -284,6 +288,10 @@ var AuditExcludedRoutes = map[string]struct{}{
 	"transactional.send":         {},
 	"transactional.testTemplate": {},
 	"contactLists.removeContact": {},
+	"companies.upsert":           {},
+	"companies.link":             {},
+	"companies.unlink":           {},
+	"companies.setPrimary":       {},
 	// utilities and tests that change nothing durable
 	"llm.chat":                     {},
 	"email.testProvider":           {},
@@ -350,6 +358,9 @@ var AuditExcludedRoutes = map[string]struct{}{
 	"contacts.getByEmail":              {},
 	"contacts.getByExternalID":         {},
 	"contacts.getByID":                 {},
+	"companies.list":                   {},
+	"companies.get":                    {},
+	"companies.contacts":               {},
 	"customEvents.get":                 {},
 	"dataRetention.exportRuns":         {}, // counts only, never an address
 	"dataRetention.get":                {},

@@ -261,6 +261,11 @@ func writeServiceError(w http.ResponseWriter, err error, fallback string) bool {
 		WriteJSONError(w, "Company not found", http.StatusNotFound)
 		return true
 	}
+	var domainTaken *domain.ErrCompanyDomainTaken
+	if errors.As(err, &domainTaken) {
+		WriteJSONError(w, domainTaken.Error(), http.StatusConflict)
+		return true
+	}
 	for _, c := range companyServiceErrors {
 		if errors.Is(err, c.err) {
 			WriteJSONError(w, c.err.Error(), c.status)
@@ -374,7 +379,8 @@ func sessionCheckStatus(err error) int {
 
 // companyServiceErrors maps the company and link errors a service returns to a status:
 // 400 for a request that cannot succeed as written, 404 for a link that does not exist,
-// 409 for a write that met a concurrent one and can be retried.
+// 409 for a write whose company changed under it, 503 for one that kept meeting deadlocks;
+// both can be retried.
 var companyServiceErrors = []struct {
 	err    error
 	status int
@@ -390,5 +396,5 @@ var companyServiceErrors = []struct {
 	{domain.ErrCompanyIdentityConflict, http.StatusConflict},
 	{domain.ErrCompanyConflict, http.StatusConflict},
 	{domain.ErrCompanyAliasConflict, http.StatusConflict},
-	{domain.ErrContactLinkRetryable, http.StatusConflict},
+	{domain.ErrContactLinkRetryable, http.StatusServiceUnavailable},
 }

@@ -882,7 +882,8 @@ func TestWriteServiceError_CompanyErrors(t *testing.T) {
 		{"identifiers of two companies", domain.ErrCompanyIdentityConflict, http.StatusConflict, domain.ErrCompanyIdentityConflict.Error()},
 		{"company changed", domain.ErrCompanyConflict, http.StatusConflict, domain.ErrCompanyConflict.Error()},
 		{"alias changed owner", domain.ErrCompanyAliasConflict, http.StatusConflict, domain.ErrCompanyAliasConflict.Error()},
-		{"concurrent link writes", domain.ErrContactLinkRetryable, http.StatusConflict, domain.ErrContactLinkRetryable.Error()},
+		{"concurrent link writes", domain.ErrContactLinkRetryable, http.StatusServiceUnavailable, domain.ErrContactLinkRetryable.Error()},
+		{"domain of another company", &domain.ErrCompanyDomainTaken{Domain: "acme.com", CompanyID: "co"}, http.StatusConflict, "domain acme.com already belongs to company co"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, err := range []error{tc.err, fmt.Errorf("failed to write companies: %w", tc.err)} {
