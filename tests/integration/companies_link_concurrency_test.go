@@ -226,7 +226,7 @@ func TestSetPrimaryDuringSetPrimaryKeepsOnePrimary(t *testing.T) {
 		assert.Equal(t, c, races.effectivePrimary(t, f, ada))
 		got := map[string]int{}
 		for _, e := range f.deliveries(t, "links") {
-			got[e.Payload["company_id"].(string)+":"+map[bool]string{true: "primary", false: "secondary"}[e.Payload["is_primary"] == true]]++
+			got[e.Payload["company"].(map[string]any)["id"].(string)+":"+map[bool]string{true: "primary", false: "secondary"}[e.Payload["is_primary"] == true]]++
 		}
 		assert.Equal(t, map[string]int{a + ":secondary": 1, b + ":primary": 1, b + ":secondary": 1, c + ":primary": 1}, got,
 			"each set_primary moved the primary once")

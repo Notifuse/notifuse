@@ -185,7 +185,7 @@ func (s *Server) listCompaniesTool() *Tool {
 		Name:  listCompaniesName,
 		Title: "List companies",
 		Description: "Lists the companies of a workspace, most recently created first, with how many contacts each has. " +
-			"search matches the name; domain and external_id find one company. " +
+			"search matches part of the name, of the external_id or of a domain; domain and external_id find one company. " +
 			"get_workspace_overview gives the labels of the custom fields in company_custom_field_labels. " +
 			"To get the next page, pass next_cursor back as cursor, with the same filters.",
 		Class: ClassRead,
@@ -194,7 +194,7 @@ func (s *Server) listCompaniesTool() *Tool {
 			"type": "object",
 			"properties": map[string]any{
 				"workspace_id": map[string]any{"type": "string", "description": "Workspace ID from list_workspaces."},
-				"search":       map[string]any{"type": "string", "description": "Part of the company's name."},
+				"search":       map[string]any{"type": "string", "description": "Part of the company's name, external_id or one of its domains."},
 				"domain":       map[string]any{"type": "string", "description": "One of the company's domains, such as acme.com."},
 				"external_id":  map[string]any{"type": "string", "description": "The company's ID in your own system."},
 				"limit":        map[string]any{"type": "integer", "description": "1 to 50, default 20."},
@@ -561,6 +561,8 @@ func (s *Server) writeCompanyLink(ctx context.Context, call *Call, link bool) (a
 		return nil, fmt.Errorf("expected one link result, got %d", len(results))
 	}
 	result := results[0]
+	// The audit row names the contact, the call's own designation when the write failed.
+	call.Audit.NameContact(result.ContactID, result.Email)
 	switch result.Status {
 	case domain.CompanyLinkResultContactNotFound:
 		return nil, domain.ErrContactNotFound
@@ -571,7 +573,6 @@ func (s *Server) writeCompanyLink(ctx context.Context, call *Call, link bool) (a
 	case domain.CompanyLinkResultError:
 		return nil, companyLinkResultError(result.Error)
 	}
-	call.Audit.NameContact(result.ContactID, result.Email)
 	call.Audit.AddMetadata("status", string(result.Status))
 	return companyLinkOutput{
 		Workspace: call.WorkspaceRef(),

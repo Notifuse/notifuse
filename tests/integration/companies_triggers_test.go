@@ -90,7 +90,7 @@ func TestContactCompanyLinkTriggersRecordTimelineAndWebhooks(t *testing.T) {
 		f.subscribe(t, "links", "company.linked", "company.link_updated", "company.unlinked")
 		f.subscribe(t, "other", "contact.updated")
 		ada := f.contact(t, "ada@example.test")
-		acme := f.company(t, &domain.Company{Name: "Acme"})
+		acme := f.company(t, &domain.Company{Name: "Acme", ExternalID: &domain.NullableString{String: "crm-acme"}})
 
 		write(f, domain.ContactLinkOperationLink, ada, domain.ContactCompanyEntry{Company: domain.CompanyRef{ID: acme}, Role: ns("CTO")})
 		write(f, domain.ContactLinkOperationLink, ada, domain.ContactCompanyEntry{Company: domain.CompanyRef{ID: acme}, Role: ns("CTO")})
@@ -104,8 +104,8 @@ func TestContactCompanyLinkTriggersRecordTimelineAndWebhooks(t *testing.T) {
 		require.Equal(t, []string{"company.linked", "company.link_updated", "company.unlinked"}, kinds(got))
 		assert.Equal(t, ada, got[0].Payload["contact_id"])
 		assert.Equal(t, "ada@example.test", got[0].Payload["email"])
-		assert.Equal(t, acme, got[0].Payload["company_id"])
-		assert.Equal(t, "Acme", got[0].Payload["company_name"])
+		assert.Equal(t, map[string]any{"id": acme, "external_id": "crm-acme", "name": "Acme"}, got[0].Payload["company"])
+		assert.NotContains(t, got[0].Payload, "company_id")
 		assert.Equal(t, "CTO", got[0].Payload["role"])
 		assert.Equal(t, true, got[0].Payload["is_primary"], "the first link of a contact is its primary")
 		assert.Equal(t, "CEO", got[1].Payload["role"])
@@ -137,7 +137,7 @@ func TestContactCompanyLinkTriggersRecordTimelineAndWebhooks(t *testing.T) {
 		require.Len(t, got, 2)
 		byCompany := map[string]map[string]any{}
 		for _, e := range got {
-			byCompany[e.Payload["company_id"].(string)] = e.Payload
+			byCompany[e.Payload["company"].(map[string]any)["id"].(string)] = e.Payload
 		}
 		assert.Equal(t, false, byCompany[a]["is_primary"])
 		assert.Equal(t, true, byCompany[a]["previous_is_primary"])

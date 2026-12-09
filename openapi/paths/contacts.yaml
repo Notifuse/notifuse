@@ -316,7 +316,7 @@
             schema:
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
       '404':
-        description: The `id` given is no contact's
+        description: The `id` given is no contact's, or a company of `companies` does not exist
         content:
           application/json:
             schema:
@@ -324,13 +324,23 @@
             example:
               error: Contact not found
       '409':
-        description: The identifiers given designate different contacts. Nothing is written.
+        description: >-
+          The identifiers given designate different contacts, or a company identifier of `companies` changed owner
+          during the request (retry). Nothing is written.
         content:
           application/json:
             schema:
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
             example:
               error: 'the identifiers given designate different contacts: id "0f8fad5b-d9cb-469f-a165-70867728950e" is contact 0f8fad5b-d9cb-469f-a165-70867728950e, email "other@example.com" is contact 7c9e6679-7425-40de-944b-e07fc1f90ae7'
+      '503':
+        description: The contact's companies kept meeting concurrent writes; nothing is written and the call can be retried
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+            example:
+              error: "the contact's companies could not be written because of concurrent writes: try again"
       '500':
         description: Internal server error
         content:

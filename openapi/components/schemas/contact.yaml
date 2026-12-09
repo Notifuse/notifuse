@@ -872,6 +872,12 @@ BatchImportContactsResponse:
       nullable: true
       description: Global error message if the entire operation failed
       example: null
+    linked_by_email_domain:
+      type: integer
+      description: >-
+        How many links to an existing company the `link_companies_by_email_domain` option created and committed
+        during the call. 0 without the option.
+      example: 2
 
 UpsertContactOperation:
   type: object

@@ -7,8 +7,8 @@ package schema
 // contact_companies names the contact by contacts.id, like every per-contact table since the
 // contact identity part of v46, and has no foreign key to contacts: the transaction that
 // deletes a contact deletes its links. Its foreign key to companies is NO ACTION: the
-// background deletion removes a company's links first, with their timeline entries and
-// events, then the row.
+// background deletion removes a company's links first, in batches that queue their contacts
+// for their segments and record no timeline entry and send no webhook, then the row.
 
 // CompaniesTableDefinitions returns the DDL of companies, company_domains and
 // contact_companies, their indexes and their foreign keys.

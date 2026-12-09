@@ -3,7 +3,7 @@
     summary: List companies
     description: |
       Returns the workspace's companies, most recently created first, a page at a time. `search` matches part of the
-      name; `domain` and `external_id` find one company. Pass `next_cursor` back as `cursor` for the next page.
+      name, of the `external_id` or of a domain; `domain` and `external_id` find one company. Pass `next_cursor` back as `cursor` for the next page.
 
       Companies follow the contacts permissions: this route requires the contacts read permission.
     operationId: listCompanies
@@ -22,7 +22,7 @@
         required: false
         schema:
           type: string
-        description: Part of the company's name.
+        description: Part of the company's name, external_id or one of its domains.
       - name: domain
         in: query
         required: false
@@ -201,7 +201,8 @@
     description: |
       Creates a company, or updates the one its `id`, else its `external_id`, else the first of its `domains` designates.
       A field left out keeps its stored value, and a field given as null is cleared. `domains`, when given, replaces the
-      whole list. Fires the `company.created` or `company.updated` webhook.
+      whole list. Fires `company.created` on a creation, and `company.updated` when a field of the company changes; a
+      change of `domains` alone fires nothing and keeps `updated_at`. A call that changes nothing fires nothing.
 
       Requires the contacts write permission.
     operationId: upsertCompany
@@ -241,7 +242,7 @@
             schema:
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
             example:
-              error: 'domain acme.com belongs to another company'
+              error: 'domain acme.com already belongs to company 2c4f8e0a1b3d5f7a9c1e3b5d7f9a1c3e'
       '500':
         $ref: '../components/responses.yaml#/ServerError'
 
@@ -277,7 +278,7 @@
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
       '404':
-        description: The company does not exist or is being deleted
+        description: The company does not exist (a finished deletion included)
         content:
           application/json:
             schema:
@@ -368,14 +369,6 @@
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
             example:
               error: Company not found
-      '503':
-        description: The links kept meeting concurrent writes; the call can be retried
-        content:
-          application/json:
-            schema:
-              $ref: '../components/schemas/common.yaml#/ErrorResponse'
-            example:
-              error: "the contact's companies could not be written because of concurrent writes: try again"
       '500':
         $ref: '../components/responses.yaml#/ServerError'
 
@@ -418,14 +411,6 @@
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
             example:
               error: Company not found
-      '503':
-        description: The links kept meeting concurrent writes; the call can be retried
-        content:
-          application/json:
-            schema:
-              $ref: '../components/schemas/common.yaml#/ErrorResponse'
-            example:
-              error: "the contact's companies could not be written because of concurrent writes: try again"
       '500':
         $ref: '../components/responses.yaml#/ServerError'
 
@@ -468,7 +453,7 @@
             example:
               error: the contact is not linked to this company
       '409':
-        description: The `contact_id` and the `email` are two different contacts
+        description: The `contact_id` and the `email` are two different contacts, or the company's identifier changed owner during the request (retry)
         content:
           application/json:
             schema:

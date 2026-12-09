@@ -516,7 +516,9 @@ CompanyLinkResult:
         contacts'. `too_many_companies`: the contact is already linked to 50 companies.
     error:
       type: string
-      description: Why the write failed, when `status` is `error`. A message ending in "try again" can be retried.
+      description: >-
+        Why this contact's write failed, for `contact_identity_conflict`, `too_many_companies` and `error`. The call
+        still answers 200: a message ending in "try again" (concurrent writes) can be retried for this contact.
 
 CompanyLinkResponse:
   type: object
@@ -593,8 +595,10 @@ CompanyContactsResponse:
 ContactCompanyInput:
   type: object
   description: >-
-    A company to link the contact to, designated by exactly one of `company_id`, `external_id` or `domain`. The
-    `companies` field adds links or updates them, and never removes one.
+    A company to link the contact to, designated by exactly one of `company_id`, `external_id` or `domain`. An entry
+    that carries `company_id` is designated by it alone, so that the companies of a contact as read can be sent back
+    as they are (their other fields are ignored). The `companies` field adds links or updates them, and never removes
+    one.
   properties:
     company_id:
       type: string
@@ -658,7 +662,7 @@ ContactWithCompanies:
 
 SetCompanyCustomFieldLabelsRequest:
   type: object
-  required: [workspace_id, company_custom_field_labels]
+  required: [workspace_id]
   properties:
     workspace_id:
       type: string
@@ -667,7 +671,7 @@ SetCompanyCustomFieldLabelsRequest:
       type: object
       description: >-
         The labels of the companies' custom fields, by field name (`custom_string_1` to `custom_json_5`). Replaces
-        the stored labels; an empty object removes them.
+        the stored labels; an empty object, null or leaving it out removes them.
       additionalProperties:
         type: string
         maxLength: 100

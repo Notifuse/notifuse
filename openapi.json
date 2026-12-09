@@ -1455,7 +1455,7 @@
             }
           },
           "404": {
-            "description": "The `id` given is no contact's",
+            "description": "The `id` given is no contact's, or a company of `companies` does not exist",
             "content": {
               "application/json": {
                 "schema": {
@@ -1468,7 +1468,7 @@
             }
           },
           "409": {
-            "description": "The identifiers given designate different contacts. Nothing is written.",
+            "description": "The identifiers given designate different contacts, or a company identifier of `companies` changed owner during the request (retry). Nothing is written.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1486,6 +1486,19 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The contact's companies kept meeting concurrent writes; nothing is written and the call can be retried",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "the contact's companies could not be written because of concurrent writes: try again"
                 }
               }
             }
@@ -2014,7 +2027,7 @@
     "/api/companies.list": {
       "get": {
         "summary": "List companies",
-        "description": "Returns the workspace's companies, most recently created first, a page at a time. `search` matches part of the\nname; `domain` and `external_id` find one company. Pass `next_cursor` back as `cursor` for the next page.\n\nCompanies follow the contacts permissions: this route requires the contacts read permission.\n",
+        "description": "Returns the workspace's companies, most recently created first, a page at a time. `search` matches part of the\nname, of the `external_id` or of a domain; `domain` and `external_id` find one company. Pass `next_cursor` back as `cursor` for the next page.\n\nCompanies follow the contacts permissions: this route requires the contacts read permission.\n",
         "operationId": "listCompanies",
         "tags": [
           "Companies"
@@ -2041,7 +2054,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Part of the company's name."
+            "description": "Part of the company's name, external_id or one of its domains."
           },
           {
             "name": "domain",
@@ -2305,7 +2318,7 @@
     "/api/companies.upsert": {
       "post": {
         "summary": "Create or update a company",
-        "description": "Creates a company, or updates the one its `id`, else its `external_id`, else the first of its `domains` designates.\nA field left out keeps its stored value, and a field given as null is cleared. `domains`, when given, replaces the\nwhole list. Fires the `company.created` or `company.updated` webhook.\n\nRequires the contacts write permission.\n",
+        "description": "Creates a company, or updates the one its `id`, else its `external_id`, else the first of its `domains` designates.\nA field left out keeps its stored value, and a field given as null is cleared. `domains`, when given, replaces the\nwhole list. Fires `company.created` on a creation, and `company.updated` when a field of the company changes; a\nchange of `domains` alone fires nothing and keeps `updated_at`. A call that changes nothing fires nothing.\n\nRequires the contacts write permission.\n",
         "operationId": "upsertCompany",
         "tags": [
           "Companies"
@@ -2365,7 +2378,7 @@
                   "$ref": "#/components/schemas/ErrorResponse"
                 },
                 "example": {
-                  "error": "domain acme.com belongs to another company"
+                  "error": "domain acme.com already belongs to company 2c4f8e0a1b3d5f7a9c1e3b5d7f9a1c3e"
                 }
               }
             }
@@ -2420,7 +2433,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "The company does not exist or is being deleted",
+            "description": "The company does not exist (a finished deletion included)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2558,19 +2571,6 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
-          },
-          "503": {
-            "description": "The links kept meeting concurrent writes; the call can be retried",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                },
-                "example": {
-                  "error": "the contact's companies could not be written because of concurrent writes: try again"
-                }
-              }
-            }
           }
         }
       }
@@ -2633,19 +2633,6 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
-          },
-          "503": {
-            "description": "The links kept meeting concurrent writes; the call can be retried",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                },
-                "example": {
-                  "error": "the contact's companies could not be written because of concurrent writes: try again"
-                }
-              }
-            }
           }
         }
       }
@@ -2707,7 +2694,7 @@
             }
           },
           "409": {
-            "description": "The `contact_id` and the `email` are two different contacts",
+            "description": "The `contact_id` and the `email` are two different contacts, or the company's identifier changed owner during the request (retry)",
             "content": {
               "application/json": {
                 "schema": {
@@ -14621,6 +14608,11 @@
             "nullable": true,
             "description": "Global error message if the entire operation failed",
             "example": null
+          },
+          "linked_by_email_domain": {
+            "type": "integer",
+            "description": "How many links to an existing company the `link_companies_by_email_domain` option created and committed during the call. 0 without the option.",
+            "example": 2
           }
         }
       },
@@ -17603,7 +17595,13 @@
           "custom_event.deleted",
           "template.created",
           "template.updated",
-          "template.deleted"
+          "template.deleted",
+          "company.created",
+          "company.updated",
+          "company.deleted",
+          "company.linked",
+          "company.link_updated",
+          "company.unlinked"
         ]
       },
       "CustomEventFilters": {
@@ -18826,7 +18824,7 @@
       },
       "ContactCompanyInput": {
         "type": "object",
-        "description": "A company to link the contact to, designated by exactly one of `company_id`, `external_id` or `domain`. The `companies` field adds links or updates them, and never removes one.",
+        "description": "A company to link the contact to, designated by exactly one of `company_id`, `external_id` or `domain`. An entry that carries `company_id` is designated by it alone, so that the companies of a contact as read can be sent back as they are (their other fields are ignored). The `companies` field adds links or updates them, and never removes one.",
         "properties": {
           "company_id": {
             "type": "string"
@@ -19662,7 +19660,7 @@
           },
           "error": {
             "type": "string",
-            "description": "Why the write failed, when `status` is `error`. A message ending in \"try again\" can be retried."
+            "description": "Why this contact's write failed, for `contact_identity_conflict`, `too_many_companies` and `error`. The call still answers 200: a message ending in \"try again\" (concurrent writes) can be retried for this contact."
           }
         }
       },
@@ -19709,8 +19707,7 @@
       "SetCompanyCustomFieldLabelsRequest": {
         "type": "object",
         "required": [
-          "workspace_id",
-          "company_custom_field_labels"
+          "workspace_id"
         ],
         "properties": {
           "workspace_id": {
@@ -19719,7 +19716,7 @@
           },
           "company_custom_field_labels": {
             "type": "object",
-            "description": "The labels of the companies' custom fields, by field name (`custom_string_1` to `custom_json_5`). Replaces the stored labels; an empty object removes them.",
+            "description": "The labels of the companies' custom fields, by field name (`custom_string_1` to `custom_json_5`). Replaces the stored labels; an empty object, null or leaving it out removes them.",
             "additionalProperties": {
               "type": "string",
               "maxLength": 100

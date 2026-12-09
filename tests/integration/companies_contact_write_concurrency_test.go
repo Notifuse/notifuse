@@ -1276,7 +1276,7 @@ func TestImportByEmailDomainDuringDomainMoveLinksCurrentOwner(t *testing.T) {
 	assert.Equal(t, []string{"own-b*"}, f.links(stored.ID), "linked to the domain's owner under lock")
 	var targets []string
 	for _, e := range f.webhookEvents("w") {
-		targets = append(targets, e.Payload["company_id"].(string))
+		targets = append(targets, e.Payload["company"].(map[string]any)["id"].(string))
 	}
 	assert.Equal(t, []string{"own-b"}, targets, "one company.linked, for B")
 	f.linksStayConsistent()

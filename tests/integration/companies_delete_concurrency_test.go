@@ -306,8 +306,6 @@ func (f companyDeleteRaceFixture) companyEvents(t *testing.T, subscriptionID, co
 	for _, e := range f.deliveries(t, subscriptionID) {
 		if c, ok := e.Payload["company"].(map[string]any); ok && c["id"] == companyID {
 			out = append(out, e.Kind)
-		} else if e.Payload["company_id"] == companyID {
-			out = append(out, e.Kind)
 		}
 	}
 	return out
@@ -1105,7 +1103,7 @@ func TestLinkPrimaryDuringCompanyDeleteKeepsOnePrimary(t *testing.T) {
 	noEventOnZ := func() {
 		t.Helper()
 		assert.Zero(t, h.count(`SELECT count(*) FROM contact_timeline WHERE entity_type = 'contact_company' AND entity_id = 'z'`), "no timeline entry for Z")
-		assert.Zero(t, h.count(`SELECT count(*) FROM webhook_deliveries WHERE payload->>'company_id' = 'z'`), "no webhook for Z")
+		assert.Zero(t, h.count(`SELECT count(*) FROM webhook_deliveries WHERE payload->'company'->>'id' = 'z'`), "no webhook for Z")
 	}
 
 	t.Run("link with set_primary", func(t *testing.T) {

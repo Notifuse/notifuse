@@ -120,8 +120,9 @@ func TestCompaniesTableDefinitions_ContactCompanies(t *testing.T) {
 func TestCompaniesTableDefinitions_ForeignKeys(t *testing.T) {
 	joined := strings.Join(CompaniesTableDefinitions(), "\n")
 	assert.Contains(t, joined, "ALTER TABLE company_domains ADD CONSTRAINT company_domains_company_id_fkey\n\t\t\tFOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE")
-	// Links are removed by the background deletion before the company row: a cascade would
-	// remove them without their timeline entries and events.
+	// Links are removed by the background deletion before the company row, in batches that
+	// queue their contacts for their segments: a cascade would remove them all at once, and
+	// queue nobody.
 	assert.Contains(t, joined, "ALTER TABLE contact_companies ADD CONSTRAINT contact_companies_company_id_fkey\n\t\t\tFOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE NO ACTION")
 	assert.NotContains(t, joined, "REFERENCES contacts", "per-contact tables have no foreign key to contacts")
 }

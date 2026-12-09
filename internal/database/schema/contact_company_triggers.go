@@ -21,7 +21,7 @@ const contactCompanyGuards = `
 			IF NOT FOUND THEN
 				RETURN NULL;
 			END IF;
-			SELECT co.name, co.deleting_at IS NOT NULL INTO v_company_name, v_company_deleting FROM companies co WHERE co.id = v_company_id;
+			SELECT co.name, co.external_id, co.deleting_at IS NOT NULL INTO v_company_name, v_company_external_id, v_company_deleting FROM companies co WHERE co.id = v_company_id;
 			IF NOT FOUND OR v_company_deleting THEN
 				RETURN NULL;
 			END IF;
@@ -41,6 +41,7 @@ func TrackContactCompanyChangesFunction() string {
 			v_company_id VARCHAR(32);
 			v_email VARCHAR(255);
 			v_company_name VARCHAR(255);
+			v_company_external_id VARCHAR(255);
 			v_company_deleting BOOLEAN := false;
 			v_kind VARCHAR(50);
 			v_op VARCHAR(20);
@@ -91,6 +92,7 @@ func WebhookContactCompaniesTriggerFunction() string {
 			v_company_id VARCHAR(32);
 			v_email VARCHAR(255);
 			v_company_name VARCHAR(255);
+			v_company_external_id VARCHAR(255);
 			v_company_deleting BOOLEAN := false;
 			event_kind VARCHAR(50);
 			v_payload JSONB;
@@ -106,8 +108,7 @@ func WebhookContactCompaniesTriggerFunction() string {
 			v_payload := jsonb_build_object(
 				'contact_id', v_contact_id,
 				'email', v_email,
-				'company_id', v_company_id,
-				'company_name', v_company_name,
+				'company', jsonb_build_object('id', v_company_id, 'external_id', v_company_external_id, 'name', v_company_name),
 				'role', CASE WHEN TG_OP = 'DELETE' THEN OLD.role ELSE NEW.role END,
 				'is_primary', CASE WHEN TG_OP = 'DELETE' THEN OLD.is_primary ELSE NEW.is_primary END);
 			IF TG_OP = 'UPDATE' THEN
