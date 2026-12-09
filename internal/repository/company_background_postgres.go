@@ -33,7 +33,6 @@ func NewCompanyBackgroundRepository(workspaceRepo domain.WorkspaceRepository) do
 
 var _ domain.CompanyBackgroundRepository = (*companyBackgroundRepository)(nil)
 
-
 // canStart reports whether a transaction may start: the context is alive and has at least
 // companyBackgroundMinStart left.
 func canStart(ctx context.Context) error {
