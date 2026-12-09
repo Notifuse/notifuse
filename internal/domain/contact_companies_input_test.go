@@ -56,6 +56,11 @@ func TestParseContactCompaniesInput(t *testing.T) {
 		assert.Nil(t, got.Entries[0].SetPrimary, "is_primary is read, never written: the primary is kept")
 		require.NoError(t, got.validate())
 
+		got = parse(`{"companies":[{"company_id":"  ","domain":"acme.com"}]}`)
+		require.NoError(t, got.ParseErr)
+		assert.Equal(t, CompanyRef{Domain: "acme.com"}, got.Entries[0].Company, "a blank company_id designates nothing")
+		require.NoError(t, got.validate())
+
 		got = parse(`{"companies":[{"external_id":"crm-1","domain":"acme.com"}]}`)
 		require.NoError(t, got.ParseErr)
 		assert.Error(t, got.validate(), "without company_id, two identifiers stay ambiguous")

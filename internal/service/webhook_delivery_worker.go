@@ -1484,7 +1484,6 @@ func testContactRecord(now string) map[string]interface{} {
 	}
 }
 
-// testCustomEventRecord mirrors to_jsonb() over a custom_events row.
 // testCompanyRecord is a company as webhook_companies_trigger sends it: its business
 // columns, without the technical ones (companyWebhookColumns, internal/database/schema).
 func testCompanyRecord(now string) map[string]interface{} {
@@ -1512,6 +1511,7 @@ func testCompanyRecord(now string) map[string]interface{} {
 	return record
 }
 
+// testCustomEventRecord mirrors to_jsonb() over a custom_events row.
 func testCustomEventRecord(now string) map[string]interface{} {
 	return map[string]interface{}{
 		"event_name":  "test_purchase",

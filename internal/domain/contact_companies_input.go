@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/tidwall/gjson"
 )
@@ -57,7 +58,7 @@ func parseContactCompanyEntry(i int, item gjson.Result) (ContactCompanyEntry, er
 		if v.Type != gjson.String {
 			return "", fmt.Errorf("companies[%d].%s must be a string", i, key)
 		}
-		return v.String(), nil
+		return strings.TrimSpace(v.String()), nil
 	}
 	var err error
 	if entry.Company.ID, err = str("company_id"); err != nil {

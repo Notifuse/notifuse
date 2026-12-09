@@ -256,7 +256,7 @@ func writeServiceError(w http.ResponseWriter, err error, fallback string) bool {
 		return true
 	}
 	// Company errors. The message is the sentinel's own text, never the wrapped error's,
-	// which can name internal ids.
+	// which can name internal ids; a domain taken names the company that owns it, on purpose.
 	if errors.Is(err, domain.ErrCompanyNotFound) {
 		WriteJSONError(w, "Company not found", http.StatusNotFound)
 		return true

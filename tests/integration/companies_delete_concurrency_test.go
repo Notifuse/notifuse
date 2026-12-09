@@ -776,6 +776,11 @@ func TestCompanyDeleteInterruptedResumes(t *testing.T) {
 	require.NoError(t, err)
 	f.mark(t, z)
 	links := func() int { return f.count(t, `SELECT count(*) FROM contact_companies WHERE company_id = $1`, z) }
+	// The queue holds one row per contact, and writing the links queued them: emptied, so that
+	// what the batches queue shows.
+	_, err = f.db.Exec(`DELETE FROM contact_segment_queue`)
+	require.NoError(t, err)
+	queued := func() int { return f.count(t, `SELECT count(*) FROM contact_segment_queue`) }
 
 	first := service.NewCompanyBackgroundWorker(f.bg, newRecordingLogger(), 5*time.Second)
 	second := service.NewCompanyBackgroundWorker(f.bg, newRecordingLogger(), 5*time.Second)
@@ -784,6 +789,7 @@ func TestCompanyDeleteInterruptedResumes(t *testing.T) {
 	// The first worker does a batch.
 	require.Equal(t, domain.CompanyBackgroundDone, first.Attempt(context.Background(), first.NewPass(f.ws), latest()))
 	require.Equal(t, total-domain.CompanyDeleteBatchSize, links())
+	require.Equal(t, domain.CompanyDeleteBatchSize, queued(), "the batch queued its contacts")
 
 	// Its next batch is stopped inside, on a contact a test transaction holds, and the second
 	// worker, meanwhile, finds nothing it can take.
@@ -806,6 +812,7 @@ func TestCompanyDeleteInterruptedResumes(t *testing.T) {
 	assert.Equal(t, domain.CompanyBackgroundAbandoned, <-stopped)
 	require.NoError(t, holder.Rollback())
 	assert.Equal(t, total-domain.CompanyDeleteBatchSize, links(), "the interrupted batch removed nothing")
+	assert.Equal(t, domain.CompanyDeleteBatchSize, queued(), "the interrupted batch queued nothing")
 
 	// The second worker resumes from the stored state and ends the deletion.
 	for i := 0; i < 10 && f.count(t, `SELECT count(*) FROM companies WHERE id = $1`, z) == 1; i++ {
@@ -814,7 +821,7 @@ func TestCompanyDeleteInterruptedResumes(t *testing.T) {
 	assert.Zero(t, f.count(t, `SELECT count(*) FROM companies WHERE id = $1`, z), "the deletion finished")
 	assert.Zero(t, links())
 	assert.Equal(t, total, f.count(t, `SELECT count(*) FROM contact_companies WHERE company_id = $1`, other), "the contacts keep their other links")
-	assert.Equal(t, total, f.count(t, `SELECT count(*) FROM contact_segment_queue`), "each contact queued once its link was removed")
+	assert.Equal(t, total, queued(), "each contact queued once its link was removed")
 	assert.Equal(t, []string{"company.deleted"}, kinds(f.deliveries(t, "events")), "one company.deleted, no company.unlinked")
 }
 

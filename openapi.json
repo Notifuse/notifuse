@@ -2318,7 +2318,7 @@
     "/api/companies.upsert": {
       "post": {
         "summary": "Create or update a company",
-        "description": "Creates a company, or updates the one its `id`, else its `external_id`, else the first of its `domains` designates.\nA field left out keeps its stored value, and a field given as null is cleared. `domains`, when given, replaces the\nwhole list. Fires `company.created` on a creation, and `company.updated` when a field of the company changes; a\nchange of `domains` alone fires nothing and keeps `updated_at`. A call that changes nothing fires nothing.\n\nRequires the contacts write permission.\n",
+        "description": "Creates a company, or updates the one its `id`, else its `external_id`, else the first of its `domains` designates.\nA field left out keeps its stored value, and a field given as null is cleared, except `name`, which cannot be\nemptied (400). `domains`, when given, replaces the\nwhole list. Fires `company.created` on a creation, and `company.updated` when a field of the company changes; a\nchange of `domains` alone fires nothing and keeps `updated_at`. A call that changes nothing fires nothing.\n\nRequires the contacts write permission.\n",
         "operationId": "upsertCompany",
         "tags": [
           "Companies"
@@ -14731,7 +14731,7 @@
           "next_cursor": {
             "type": "string",
             "nullable": true,
-            "description": "Cursor for fetching the next page of results. Null if no more results.",
+            "description": "Cursor for fetching the next page of results. Absent on the last page.",
             "example": "MjAyMy0wMS0xNVQxMDozMDowMFp+dXNlckBleGFtcGxlLmNvbQ=="
           }
         }
@@ -19231,7 +19231,7 @@
       },
       "CompanyInput": {
         "type": "object",
-        "description": "A company to create or update. It is designated by `id`, else `external_id`, else the first of its `domains`; a company none of them designates is created, and needs a `name`. A field left out keeps its stored value, and a field given as null is cleared.",
+        "description": "A company to create or update. It is designated by `id`, else `external_id`, else the first of its `domains`; a company none of them designates is created, and needs a `name`. A field left out keeps its stored value, and a field given as null is cleared, except `name`, which cannot be emptied.",
         "properties": {
           "id": {
             "type": "string",
@@ -19249,7 +19249,7 @@
           "name": {
             "type": "string",
             "maxLength": 255,
-            "description": "The company's name. Required to create a company.",
+            "description": "The company's name. Required to create a company; on an update, it can change but not be emptied or null.",
             "example": "Acme"
           },
           "domains": {

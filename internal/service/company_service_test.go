@@ -311,6 +311,22 @@ func TestCompanyServiceLinks(t *testing.T) {
 		})
 	}
 
+	t.Run("an unexpected failure answers a generic error and is logged", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		m := companyServiceMocks{companies: mocks.NewMockCompanyRepository(ctrl), links: mocks.NewMockContactCompanyRepository(ctrl), auth: mocks.NewMockAuthService(ctrl)}
+		uw := &domain.UserWorkspace{UserID: "u", WorkspaceID: "ws", Role: "member", Permissions: domain.UserPermissions{domain.PermissionResourceContacts: readWrite}}
+		m.auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws").Return(context.Background(), companyAPIKey, uw, nil)
+		log := pkgmocks.NewMockLogger(ctrl)
+		log.EXPECT().WithField("workspace_id", "ws").Return(log)
+		log.EXPECT().Error(gomock.Any()).Do(func(msg string) { assert.Contains(t, msg, `pq: column "x" does not exist`) })
+		s := NewCompanyService(m.companies, m.links, m.auth, log)
+		m.companies.EXPECT().GetCompany(gomock.Any(), "ws", gomock.Any()).Return(&domain.Company{ID: "co"}, nil)
+		m.links.EXPECT().WriteContactLinks(gomock.Any(), "ws", gomock.Any()).Return(domain.ContactLinkResult{}, errors.New(`failed to commit the links: pq: column "x" does not exist`))
+		got, err := s.LinkContacts(ctx, domain.CompanyLinkRequest{WorkspaceID: "ws", Company: domain.CompanyRef{ID: "co"}, Contacts: []domain.CompanyLinkContact{{Email: "a@b.io"}}})
+		require.NoError(t, err)
+		assert.Equal(t, []domain.CompanyLinkResult{{Email: "a@b.io", Status: domain.CompanyLinkResultError, Error: "the contact's link could not be written"}}, got)
+	})
+
 	t.Run("an unknown company fails the call before any write", func(t *testing.T) {
 		s, m := newCompanyServiceForTest(t, companyAPIKey, readWrite)
 		m.companies.EXPECT().GetCompany(gomock.Any(), "ws", domain.CompanyLookup{ID: "co"}).Return(nil, domain.ErrCompanyNotFound)

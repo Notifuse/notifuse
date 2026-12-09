@@ -261,7 +261,11 @@ func (s *CompanyService) writeLinks(ctx context.Context, request domain.CompanyL
 		if err != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
 			return nil, err
 		}
-		results = append(results, linkResult(contact, written, err))
+		result := linkResult(contact, written, err)
+		if result.Status == domain.CompanyLinkResultError && result.Error == companyLinkFailedMessage {
+			s.logger.WithField("workspace_id", request.WorkspaceID).Error(fmt.Sprintf("Failed to write a contact's link to a company: %v", err))
+		}
+		results = append(results, result)
 	}
 	return results, nil
 }
@@ -296,13 +300,17 @@ func linkResult(contact domain.CompanyLinkContact, written domain.ContactLinkRes
 // contactIdentityConflictMessage names the conflict without the ids of the contacts involved.
 const contactIdentityConflictMessage = "contact_id and email designate different contacts"
 
+// companyLinkFailedMessage answers an unexpected failure of a link write, whose details (a
+// database error) stay in the log.
+const companyLinkFailedMessage = "the contact's link could not be written"
+
 func companyLinkError(err error) string {
 	for _, known := range []error{domain.ErrCompanyNotFound, domain.ErrCompanyAliasConflict, domain.ErrContactLinkRetryable, domain.ErrContactNotLinked} {
 		if errors.Is(err, known) {
 			return known.Error()
 		}
 	}
-	return err.Error()
+	return companyLinkFailedMessage
 }
 
 // SetPrimaryCompany makes the company the contact's explicit primary. Its errors are the

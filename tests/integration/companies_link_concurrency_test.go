@@ -702,14 +702,16 @@ func TestLinkAliasResolvedFromOneSnapshot(t *testing.T) {
 	t.Run("aliases moved during every read: alias conflict and nothing written", func(t *testing.T) {
 		w := setUp(t)
 		ada := w.f.contact(t, "ada@example.test")
-		queued := w.f.count(t, `SELECT count(*) FROM contact_segment_queue WHERE contact_id = $1::uuid`, ada)
+		// The queue holds one row per contact: emptied, so that a row the write left would show.
+		_, err := w.f.db.Exec(`DELETE FROM contact_segment_queue`)
+		require.NoError(t, err)
 		reads := moveAfterReads(t, w, ada, 1000)
 
-		_, err := races.write(w.f, domain.ContactLinkOperationLink, domain.ContactDesignation{ContactID: ada}, entries...)
+		_, err = races.write(w.f, domain.ContactLinkOperationLink, domain.ContactDesignation{ContactID: ada}, entries...)
 		assert.ErrorIs(t, err, domain.ErrCompanyAliasConflict)
 		assert.Equal(t, 6, int(reads.Load()), "three attempts, two reads each")
 		assert.Empty(t, w.f.links(t, ada))
-		assert.Equal(t, queued, w.f.count(t, `SELECT count(*) FROM contact_segment_queue WHERE contact_id = $1::uuid`, ada))
+		assert.Zero(t, w.f.count(t, `SELECT count(*) FROM contact_segment_queue WHERE contact_id = $1::uuid`, ada), "no queue row")
 	})
 }
 
@@ -752,7 +754,10 @@ func TestLinkCommitErrorReturnsNoResult(t *testing.T) {
 		ada := f.contact(t, "ada@example.test")
 		acme := f.company(t, &domain.Company{Name: "Acme"})
 		install(t, f)
-		queued := f.count(t, `SELECT count(*) FROM contact_segment_queue`)
+		// The queue holds one row per contact: emptied, so that a row the write left would show.
+		_, err := f.db.Exec(`DELETE FROM contact_segment_queue`)
+		require.NoError(t, err)
+		queued := 0
 
 		res, err := links.WriteContactLinks(ctx, f.ws, domain.ContactLinkRequest{
 			Operation: domain.ContactLinkOperationLink, Contact: domain.ContactDesignation{ContactID: ada},
@@ -770,7 +775,10 @@ func TestLinkCommitErrorReturnsNoResult(t *testing.T) {
 		f.subscribe(t, "links", "company.linked")
 		acme := f.company(t, &domain.Company{Name: "Acme"})
 		install(t, f)
-		queued := f.count(t, `SELECT count(*) FROM contact_segment_queue`)
+		// The queue holds one row per contact: emptied, so that a row the write left would show.
+		_, err := f.db.Exec(`DELETE FROM contact_segment_queue`)
+		require.NoError(t, err)
+		queued := 0
 
 		res, err := links.WriteContactLinks(ctx, f.ws, domain.ContactLinkRequest{
 			Operation: domain.ContactLinkOperationUpsert, Upsert: &domain.Contact{Email: "new@example.test", FirstName: ns("Neo")},
@@ -792,7 +800,10 @@ func TestLinkCommitErrorReturnsNoResult(t *testing.T) {
 		f.contact(t, "ada@example.test")
 		acme := f.company(t, &domain.Company{Name: "Acme"})
 		install(t, f)
-		queued := f.count(t, `SELECT count(*) FROM contact_segment_queue`)
+		// The queue holds one row per contact: emptied, so that a row the write left would show.
+		_, err := f.db.Exec(`DELETE FROM contact_segment_queue`)
+		require.NoError(t, err)
+		queued := 0
 
 		code, body := h.post("/api/companies.link", map[string]any{"company_id": acme, "contacts": []map[string]any{{"email": "ada@example.test"}}})
 		require.Equal(t, 200, code, body)

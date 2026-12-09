@@ -973,7 +973,7 @@ ListContactsResponse:
     next_cursor:
       type: string
       nullable: true
-      description: Cursor for fetching the next page of results. Null if no more results.
+      description: Cursor for fetching the next page of results. Absent on the last page.
       example: MjAyMy0wMS0xNVQxMDozMDowMFp+dXNlckBleGFtcGxlLmNvbQ==
 
 CountContactsResponse:

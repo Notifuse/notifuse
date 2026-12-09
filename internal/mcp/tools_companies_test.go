@@ -386,3 +386,14 @@ func TestUnlinkContactFromCompany(t *testing.T) {
 	assert.Equal(t, "ada@acme.com", row.TargetID, "the address the contact holds, as a snapshot")
 	assert.Equal(t, testContactID, row.Metadata[domain.AuditContactIDKey])
 }
+
+func TestCompanyRefArguments_NameWhatIsRefused(t *testing.T) {
+	f := newFixture(t)
+	f.reachable(contactsRead())
+	f.captureAudit()
+	got := f.callTool("get_company", map[string]any{"workspace_id": testWorkspaceID, "domain": "gmail.com"}).errorOf(t)
+	assert.Equal(t, CodeValidation, got.Code)
+	assert.Contains(t, got.Message, domain.ErrFreeMailCompanyDomain.Error(), "the one domain given is a webmail")
+	got = f.callTool("get_company", map[string]any{"workspace_id": testWorkspaceID, "domain": "acme.com", "company_id": "c1"}).errorOf(t)
+	assert.Equal(t, "give exactly one of company_id, external_id or domain", got.Message)
+}

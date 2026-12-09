@@ -140,7 +140,7 @@ func PlanContactCompanyLinks(existing []ContactCompanyLink, inputs []ContactComp
 		return nil, ErrTooManyCompanies
 	}
 
-	newPrimary := finalExplicitPrimary(entries, stored, oldPrimary, visibleBefore)
+	newPrimary := finalExplicitPrimary(entries, oldPrimary, visibleBefore)
 
 	var writes []ContactCompanyWrite
 	written := make(map[string]bool)
@@ -278,7 +278,7 @@ func sameContactCompanyInput(a, b ContactCompanyLinkInput) bool {
 
 // finalExplicitPrimary returns the company that holds the explicit flag once the request
 // is applied, or an empty string for none.
-func finalExplicitPrimary(entries []ContactCompanyLinkInput, stored map[string]ContactCompanyLink, oldPrimary string, visibleBefore int) string {
+func finalExplicitPrimary(entries []ContactCompanyLinkInput, oldPrimary string, visibleBefore int) string {
 	for _, e := range entries {
 		if e.SetPrimary != nil && *e.SetPrimary {
 			return e.CompanyID

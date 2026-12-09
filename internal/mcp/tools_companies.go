@@ -166,8 +166,18 @@ type companyRefArgs struct {
 
 func (a companyRefArgs) ref() (domain.CompanyRef, *ToolError) {
 	ref := domain.CompanyRef{ID: strings.TrimSpace(a.CompanyID), ExternalID: strings.TrimSpace(a.ExternalID), Domain: strings.TrimSpace(a.Domain)}
-	if err := ref.Validate(); err != nil {
+	given := 0
+	for _, v := range []string{ref.ID, ref.ExternalID, ref.Domain} {
+		if v != "" {
+			given++
+		}
+	}
+	if given != 1 {
 		return ref, validationError("give exactly one of company_id, external_id or domain")
+	}
+	if err := ref.Validate(); err != nil {
+		// The one identifier given is refused: a malformed or webmail domain.
+		return ref, validationError("%v", err)
 	}
 	return ref, nil
 }

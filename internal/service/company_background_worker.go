@@ -151,6 +151,8 @@ func (w *CompanyBackgroundWorker) Attempt(ctx context.Context, pass *CompanyBack
 			w.logger.WithFields(fields).Error("Company deletion keeps being abandoned")
 		case cause == "deadline":
 			w.logger.WithFields(fields).Warn("Company deletion attempt reached its deadline")
+		case cause == "deadlock":
+			w.logger.WithFields(fields).Warn("Company deletion attempt kept meeting deadlocks")
 		default:
 			w.logger.WithFields(fields).Error("Company deletion attempt failed")
 		}

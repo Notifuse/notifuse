@@ -4,7 +4,7 @@ CompanyInput:
   description: >-
     A company to create or update. It is designated by `id`, else `external_id`, else the first of its `domains`;
     a company none of them designates is created, and needs a `name`. A field left out keeps its stored value, and a
-    field given as null is cleared.
+    field given as null is cleared, except `name`, which cannot be emptied.
   properties:
     id:
       type: string
@@ -20,7 +20,7 @@ CompanyInput:
     name:
       type: string
       maxLength: 255
-      description: The company's name. Required to create a company.
+      description: The company's name. Required to create a company; on an update, it can change but not be emptied or null.
       example: Acme
     domains:
       type: array
