@@ -98,7 +98,7 @@ func TestContactService_BatchImportContacts_TrackingConsentSource(t *testing.T) 
 		return results, nil
 	})
 
-	response := service.BatchImportContacts(ctx, workspaceID, contacts, nil)
+	response := service.BatchImportContacts(ctx, workspaceID, contacts, nil, domain.ContactImportOptions{})
 	require.Empty(t, response.Error)
 
 	byEmail := map[string]*domain.Contact{}

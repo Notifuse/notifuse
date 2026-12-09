@@ -1,7 +1,5 @@
 package disposable_emails
 
-import "slices"
-
 // list from: https://github.com/tompec/disposable-email-domains/blob/main/index.json
 var disposableEmails = []string{
 	"0-180.com",
@@ -122358,6 +122356,17 @@ var disposableEmails = []string{
 	"zzzz1717.com",
 }
 
+var disposableSet = func() map[string]struct{} {
+	set := make(map[string]struct{}, len(disposableEmails))
+	for _, d := range disposableEmails {
+		set[d] = struct{}{}
+	}
+	return set
+}()
+
+// IsDisposableEmail reports whether the value is exactly one of the listed disposable mail
+// domains. It takes a domain, not an address.
 func IsDisposableEmail(email string) bool {
-	return slices.Contains(disposableEmails, email)
+	_, ok := disposableSet[email]
+	return ok
 }

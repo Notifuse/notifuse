@@ -166,6 +166,7 @@ func TestContactErasureRepository_DeleteContact(t *testing.T) {
 			`.*ON CONFLICT \(email_hash, list_id\) DO UPDATE.*WHERE EXCLUDED.opted_out_at >= contact_opt_out_hashes.opted_out_at`
 		refreshRequest = `UPDATE data_retention_erasure_queue SET email = \$2 WHERE id = \$1::uuid AND email <> \$2`
 		deleteContact  = `DELETE FROM contacts WHERE id = \$1::uuid`
+		deleteLinks    = `DELETE FROM contact_companies WHERE contact_id = \$1::uuid`
 	)
 	locked := func(email string) *sqlmock.Rows { return sqlmock.NewRows([]string{"email"}).AddRow(email) }
 
@@ -176,6 +177,7 @@ func TestContactErasureRepository_DeleteContact(t *testing.T) {
 		mock.ExpectExec(hashAndDelete).WithArgs(erasedContactID, "new@example.com", "delete").WillReturnResult(sqlmock.NewResult(0, 2))
 		mock.ExpectExec(refreshRequest).WithArgs(erasureRequest, "new@example.com").WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectExec(deleteContact).WithArgs(erasedContactID).WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectExec(deleteLinks).WithArgs(erasedContactID).WillReturnResult(sqlmock.NewResult(0, 2))
 		mock.ExpectCommit()
 
 		email, deleted, err := repo.DeleteContact(context.Background(), "ws", request, false, domain.OptOutHashSourceDelete)
@@ -194,6 +196,7 @@ func TestContactErasureRepository_DeleteContact(t *testing.T) {
 			WithArgs(erasedContactID).WillReturnResult(sqlmock.NewResult(0, 2))
 		mock.ExpectExec(refreshRequest).WithArgs(erasureRequest, "new@example.com").WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectExec(deleteContact).WithArgs(erasedContactID).WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectExec(deleteLinks).WithArgs(erasedContactID).WillReturnResult(sqlmock.NewResult(0, 2))
 		mock.ExpectCommit()
 
 		email, deleted, err := repo.DeleteContact(context.Background(), "ws", request, true, domain.OptOutHashSourceDelete)
@@ -227,7 +230,8 @@ func TestContactErasureRepository_DeleteContact(t *testing.T) {
 		{"the list rows cannot be deleted", true, 3, "failed to delete contact list relationships"},
 		{"the request cannot be refreshed", false, 3, "failed to update the erasure request"},
 		{"the contact row cannot be deleted", false, 4, "failed to delete contact"},
-		{"the commit fails", false, 5, "failed to delete contact"},
+		{"the company links cannot be deleted", false, 5, "failed to delete the contact's company links"},
+		{"the commit fails", false, 6, "failed to delete contact"},
 	}
 	for _, tc := range failures {
 		t.Run(tc.name+": nothing is committed", func(t *testing.T) {
@@ -261,7 +265,7 @@ func TestContactErasureRepository_DeleteContact(t *testing.T) {
 				} else if ok {
 					ok = run(mock.ExpectExec(`WITH gone AS`))
 				}
-				ok = ok && run(mock.ExpectExec(refreshRequest)) && run(mock.ExpectExec(deleteContact))
+				ok = ok && run(mock.ExpectExec(refreshRequest)) && run(mock.ExpectExec(deleteContact)) && run(mock.ExpectExec(deleteLinks))
 				if ok {
 					mock.ExpectCommit().WillReturnError(boom)
 				} else {

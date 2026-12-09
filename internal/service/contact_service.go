@@ -31,7 +31,89 @@ type ContactService struct {
 	// webhook deliveries carrying the address, opt-out hashes. Set by
 	// SetErasureRepository; app wiring always supplies it.
 	erasureRepo domain.ContactErasureRepository
-	logger      logger.Logger
+	// companyRepo and companyLinkRepo write the companies field of contacts.upsert and of an
+	// import line. Set by SetCompanyRepositories; app wiring always supplies them.
+	companyRepo     domain.CompanyRepository
+	companyLinkRepo domain.ContactCompanyRepository
+	logger          logger.Logger
+}
+
+// SetCompanyRepositories supplies the repositories that link a contact to companies when an
+// upsert or an import line carries a companies field.
+func (s *ContactService) SetCompanyRepositories(companies domain.CompanyRepository, links domain.ContactCompanyRepository) {
+	s.companyRepo = companies
+	s.companyLinkRepo = links
+}
+
+// isCompanyLinkError tells whether err refuses the companies of an upsert: errors a caller
+// acts on, each with its own status.
+func isCompanyLinkError(err error) bool {
+	return errors.Is(err, domain.ErrCompanyNotFound) ||
+		errors.Is(err, domain.ErrTooManyCompanies) ||
+		errors.Is(err, domain.ErrCompanyAliasConflict) ||
+		errors.Is(err, domain.ErrContactLinkRetryable)
+}
+
+// hasCompanyEntries tells whether a contact asks to be linked to at least one company.
+func hasCompanyEntries(c *domain.Contact) bool {
+	return c.Companies != nil && len(c.Companies.Entries) > 0
+}
+
+// upsertWithCompanies writes the contact and its links in one transaction (the common link
+// protocol). It leaves the stored id and email on the contact, as UpsertContact does.
+func (s *ContactService) upsertWithCompanies(ctx context.Context, workspaceID string, contact *domain.Contact, source string, opts ...domain.ContactUpsertOption) (isNew bool, derivedLinks int, err error) {
+	if s.companyLinkRepo == nil {
+		return false, 0, fmt.Errorf("companies cannot be linked here")
+	}
+	result, err := s.companyLinkRepo.WriteContactLinks(ctx, workspaceID, domain.ContactLinkRequest{
+		Operation:     domain.ContactLinkOperationUpsert,
+		Upsert:        contact,
+		UpsertOptions: opts,
+		Entries:       contact.Companies.Entries,
+		Source:        source,
+	})
+	if err != nil {
+		return false, 0, err
+	}
+	contact.ID, contact.Email = result.ContactID, result.Email
+	return result.ContactCreated, result.DerivedLinks, nil
+}
+
+// ContactsWithCompanies returns the contacts, in their order, each with its links to
+// companies that are not being deleted: an empty list for a contact with none.
+func (s *ContactService) ContactsWithCompanies(ctx context.Context, workspaceID string, contacts []*domain.Contact) ([]*domain.ContactWithCompanies, error) {
+	ctx, _, userWorkspace, err := s.authService.AuthenticateUserForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to authenticate user: %w", err)
+	}
+	if !userWorkspace.HasPermission(domain.PermissionResourceContacts, domain.PermissionTypeRead) {
+		return nil, domain.NewPermissionError(domain.PermissionResourceContacts, domain.PermissionTypeRead,
+			"Insufficient permissions: read access to contacts required")
+	}
+	out := make([]*domain.ContactWithCompanies, 0, len(contacts))
+	if len(contacts) == 0 {
+		return out, nil
+	}
+	if s.companyLinkRepo == nil {
+		return nil, fmt.Errorf("companies cannot be read here")
+	}
+	ids := make([]string, 0, len(contacts))
+	for _, c := range contacts {
+		ids = append(ids, c.ID)
+	}
+	contactsWithCompaniesBeforeRead(ctx, ids)
+	byContact, err := s.companyLinkRepo.ListContactCompanies(ctx, workspaceID, ids)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the contacts' companies: %w", err)
+	}
+	for _, c := range contacts {
+		companies := byContact[c.ID]
+		if companies == nil {
+			companies = []domain.ContactCompany{}
+		}
+		out = append(out, &domain.ContactWithCompanies{Contact: c, Companies: companies})
+	}
+	return out, nil
 }
 
 // SetErasureRepository supplies the erasure steps that span tables no other repository
@@ -527,7 +609,7 @@ func (s *ContactService) eraseHistory(ctx context.Context, workspaceID, contactI
 	return nil
 }
 
-func (s *ContactService) BatchImportContacts(ctx context.Context, workspaceID string, contacts []*domain.Contact, listIDs []string) *domain.BatchImportContactsResponse {
+func (s *ContactService) BatchImportContacts(ctx context.Context, workspaceID string, contacts []*domain.Contact, listIDs []string, opts domain.ContactImportOptions) *domain.BatchImportContactsResponse {
 	response := &domain.BatchImportContactsResponse{
 		Operations: make([]*domain.UpsertContactOperation, 0, len(contacts)),
 	}
@@ -605,14 +687,47 @@ func (s *ContactService) BatchImportContacts(ctx context.Context, workspaceID st
 		}
 	}
 
+	// The option links a line with an email and no companies field to the existing company
+	// that owns the domain of that email: the line gets one derived entry, which designates
+	// the company by its domain, resolved again under lock when the line is written. The
+	// read decides only which lines get one; its error fails the call before any write.
+	if opts.LinkCompaniesByEmailDomain && len(validContacts) > 0 {
+		rows := make([]emailDomainImportRow, len(validContacts))
+		for i, c := range validContacts {
+			rows[i] = emailDomainImportRow{Valid: true, Email: c.Email, CompaniesDeclared: c.Companies != nil}
+		}
+		derived, _, err := planEmailDomainLinks(true, rows, func(domains []string) (map[string]bool, error) {
+			if s.companyRepo == nil {
+				return nil, fmt.Errorf("companies cannot be read here")
+			}
+			return s.companyRepo.FindVisibleCompanyDomains(ctx, workspaceID, domains)
+		})
+		if err != nil {
+			s.logger.WithField("workspace_id", workspaceID).Error(fmt.Sprintf("Failed to read the companies' domains for an import: %v", err))
+			response.Error = "failed to read the companies' domains"
+			auditImport(ctx, contacts, listIDs, response)
+			return response
+		}
+		for i, d := range derived {
+			if d != "" {
+				validContacts[i].Companies = &domain.ContactCompaniesInput{
+					Entries: []domain.ContactCompanyEntry{{Company: domain.CompanyRef{Domain: d}, Derived: true}},
+				}
+			}
+		}
+		contactImportAfterDomainRead(ctx)
+	}
+
 	// A contact is designated by its email in the bulk statement. A row that carries an
 	// id, an external_id, or no email, may designate its contact otherwise (an external_id
 	// can move a contact to the email of the row, and free the address another row takes):
 	// the whole import is then applied row by row, in the order of the file, so that two
 	// rows designating the same contact are applied one after the other and the last one wins.
+	// A row that asks for a link (declared or derived) sends the whole call row by row too,
+	// so that each row sees what the rows before it wrote.
 	rowByRow := false
 	for _, contact := range validContacts {
-		if contact.ID != "" || contact.Email == "" || contact.HasExternalID() {
+		if contact.ID != "" || contact.Email == "" || contact.HasExternalID() || hasCompanyEntries(contact) {
 			rowByRow = true
 			break
 		}
@@ -653,7 +768,15 @@ func (s *ContactService) BatchImportContacts(ctx context.Context, workspaceID st
 				requestEmail := contact.Email
 				// As in the bulk statement, a row writes the fields it fills: an empty
 				// cell, sent as null, erases nothing.
-				isNew, err := s.repo.UpsertContact(ctx, workspaceID, contact, domain.ContactUpsertKeepNulls())
+				var isNew bool
+				var err error
+				if hasCompanyEntries(contact) {
+					var derivedLinks int
+					isNew, derivedLinks, err = s.upsertWithCompanies(ctx, workspaceID, contact, domain.ContactCompanySourceImport, domain.ContactUpsertKeepNulls())
+					response.LinkedByEmailDomain += derivedLinks
+				} else {
+					isNew, err = s.repo.UpsertContact(ctx, workspaceID, contact, domain.ContactUpsertKeepNulls())
+				}
 				if err != nil {
 					response.Operations = append(response.Operations, &domain.UpsertContactOperation{
 						Email:  requestEmail,
@@ -738,6 +861,12 @@ func (s *ContactService) BatchImportContacts(ctx context.Context, workspaceID st
 		}
 	}
 
+	auditImport(ctx, contacts, listIDs, response)
+	return response
+}
+
+// auditImport records on the audit row what an import was asked to write, and its refusal.
+func auditImport(ctx context.Context, contacts []*domain.Contact, listIDs []string, response *domain.BatchImportContactsResponse) {
 	if audit := domain.AuditFromContext(ctx); audit != nil {
 		audit.AddMetadata("count", len(contacts))
 		audit.AddMetadata("list_ids", listIDs)
@@ -745,8 +874,6 @@ func (s *ContactService) BatchImportContacts(ctx context.Context, workspaceID st
 			audit.Fail("import_refused")
 		}
 	}
-
-	return response
 }
 
 func (s *ContactService) UpsertContact(ctx context.Context, workspaceID string, contact *domain.Contact, opts ...domain.ContactUpsertOption) domain.UpsertContactOperation {
@@ -757,6 +884,8 @@ func (s *ContactService) UpsertContact(ctx context.Context, workspaceID string, 
 
 	// Check if this is a system call (e.g., from Supabase webhook)
 	isSystemCall := ctx.Value(domain.SystemCallKey) != nil
+	// A link written by this upsert is recorded as coming from the API or the console.
+	linkSource := domain.ContactCompanySourceAPI
 
 	// Only authenticate and check permissions for non-system calls
 	if !isSystemCall {
@@ -793,6 +922,9 @@ func (s *ContactService) UpsertContact(ctx context.Context, workspaceID string, 
 		// console unless the caller names its own source. A system caller
 		// (transactional send, custom events) attributes its own.
 		contact.DefaultTrackingConsentSource(domain.TrackingConsentSourceForUser(user))
+		if user == nil || user.Type != domain.UserTypeAPIKey {
+			linkSource = domain.ContactCompanySourceConsole
+		}
 	}
 
 	if err := contact.Validate(); err != nil {
@@ -805,13 +937,19 @@ func (s *ContactService) UpsertContact(ctx context.Context, workspaceID string, 
 	// CreatedAt and UpdatedAt are optional - if not provided, DB will use CURRENT_TIMESTAMP
 	// If provided, the values will be used (allows historical imports)
 
-	isNew, err := s.repo.UpsertContact(ctx, workspaceID, contact, opts...)
+	var isNew bool
+	var err error
+	if hasCompanyEntries(contact) {
+		isNew, _, err = s.upsertWithCompanies(ctx, workspaceID, contact, linkSource, opts...)
+	} else {
+		isNew, err = s.repo.UpsertContact(ctx, workspaceID, contact, opts...)
+	}
 	if err != nil {
 		operation.Action = domain.UpsertContactOperationError
 		operation.Error = err.Error()
-		// An id that designates nobody and a conflict between identifiers travel typed, so
-		// the handler can answer 404 and 409.
-		if isContactIdentityError(err) {
+		// An id that designates nobody, a conflict between identifiers and a refused
+		// company travel typed, so the handler can answer 404, 409 or 503.
+		if isContactIdentityError(err) || isCompanyLinkError(err) {
 			operation.Err = err
 		}
 		s.logger.WithField("email", contact.Email).Error(fmt.Sprintf("Failed to upsert contact: %v", err))

@@ -245,6 +245,17 @@ type BlogCategoryReader interface {
 	GetCategoriesByIDs(ctx context.Context, ids []string) ([]*domain.BlogCategory, error)
 }
 
+// CompanyService is the part of the company service the tools call. It checks the
+// contacts permission itself, and records mcp as the source of a link an MCP call writes.
+type CompanyService interface {
+	ListCompanies(ctx context.Context, workspaceID string, query domain.CompanyListQuery) (*domain.CompanyListResponse, error)
+	GetCompany(ctx context.Context, workspaceID string, lookup domain.CompanyLookup) (*domain.Company, error)
+	UpsertCompany(ctx context.Context, workspaceID string, company *domain.Company) (*domain.Company, bool, error)
+	ListCompanyContacts(ctx context.Context, workspaceID string, query domain.CompanyContactsQuery) (*domain.CompanyContactsResponse, error)
+	LinkContacts(ctx context.Context, request domain.CompanyLinkRequest) ([]domain.CompanyLinkResult, error)
+	UnlinkContacts(ctx context.Context, request domain.CompanyLinkRequest) ([]domain.CompanyLinkResult, error)
+}
+
 // WorkspaceService is the part of the workspace service the tools call.
 type WorkspaceService interface {
 	GetWorkspace(ctx context.Context, id string) (*domain.Workspace, error)
@@ -262,6 +273,7 @@ type Deps struct {
 	WorkspaceService WorkspaceService
 	Contacts         ContactService
 	ContactRows      ContactReader
+	Companies        CompanyService
 	Timeline         TimelineService
 	Lists            ListService
 	Subscriptions    ListSubscriptionService
@@ -331,6 +343,11 @@ func (s *Server) catalogue() []*Tool {
 		s.upsertContactTool(),
 		s.deleteContactTool(),
 		s.trackCustomEventTool(),
+		s.listCompaniesTool(),
+		s.getCompanyTool(),
+		s.upsertCompanyTool(),
+		s.linkContactToCompanyTool(),
+		s.unlinkContactFromCompanyTool(),
 		s.listListsTool(),
 		s.createListTool(),
 		s.updateListTool(),

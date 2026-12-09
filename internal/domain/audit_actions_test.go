@@ -238,6 +238,9 @@ func TestAuditCatalogue_SignupProtectionIsAuditedLikeTheOtherWorkspaceSetters(t 
 func TestMCPAuditedActions_AreExcludedAPIRoutesOnly(t *testing.T) {
 	assert.Equal(t, map[string]AuditActionSpec{
 		"contacts.upsert":            {Category: "contacts", TargetType: "contact"},
+		"companies.upsert":           {Category: "contacts", TargetType: "company"},
+		"companies.link":             {Category: "contacts", TargetType: "contact"},
+		"companies.unlink":           {Category: "contacts", TargetType: "contact"},
 		"customEvents.upsert":        {Category: "contacts", TargetType: "contact"},
 		"contactLists.removeContact": {Category: "contacts", TargetType: "contact"},
 		"transactional.send":         {Category: "transactional", TargetType: "transactional_notification"},

@@ -734,3 +734,17 @@ func TestInitializeDatabase_CreatesTheOAuthTables(t *testing.T) {
 		require.ErrorContains(t, err, "failed to create the OAuth tables")
 	})
 }
+
+// A fresh workspace creates the companies tables with the DDL the v46 migration runs, after
+// the contacts table and before the workspace triggers.
+func TestInitializeWorkspaceDatabase_CreatesTheCompaniesTables(t *testing.T) {
+	rec := recordWorkspaceSchema(t)
+	previous := rec.indexOfStatementContaining(t, "CREATE TABLE IF NOT EXISTS contacts (")
+	for _, statement := range schema.CompaniesTableDefinitions() {
+		i := rec.indexOfStatementContaining(t, statement)
+		assert.Equal(t, statement, rec.issued[i])
+		assert.Greater(t, i, previous, "in the order of CompaniesTableDefinitions")
+		previous = i
+	}
+	assert.Less(t, previous, rec.indexOfStatementContaining(t, "CREATE TRIGGER webhook_message_history"))
+}

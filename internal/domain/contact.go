@@ -99,6 +99,10 @@ type Contact struct {
 	ContactSegments []*ContactSegment `json:"contact_segments"`
 	// Not persisted
 	EmailHMAC string `json:"email_hmac,omitempty"`
+
+	// Companies is the companies field of contacts.upsert and of an import line: nil when
+	// absent or null. It is never serialized with the contact.
+	Companies *ContactCompaniesInput `json:"-"`
 }
 
 // ErrContactIDNotUUID: the id given for a contact is not a UUID, so it cannot be a contact's.
@@ -146,6 +150,9 @@ func (c *Contact) Validate() error {
 	}
 	if source := TrackingConsentValue(c.TrackingConsentSource); len(source) > MaxTrackingConsentSourceLength {
 		return fmt.Errorf("tracking_consent_source must be at most %d characters", MaxTrackingConsentSourceLength)
+	}
+	if err := c.Companies.validate(); err != nil {
+		return err
 	}
 
 	return nil
@@ -580,6 +587,8 @@ type GetContactsRequest struct {
 	ListID            string   `json:"list_id,omitempty" valid:"optional"`
 	ContactListStatus string   `json:"contact_list_status,omitempty" valid:"optional"`
 	Segments          []string `json:"segments,omitempty" valid:"optional"`
+	// CompanyID keeps the contacts linked to this company, when it is not being deleted.
+	CompanyID string `json:"company_id,omitempty" valid:"optional"`
 
 	// Search matches email, first, last and full name, and external ID (case-insensitive
 	// substring). It is trimmed and at most ContactSearchMaxLength characters.
@@ -591,6 +600,8 @@ type GetContactsRequest struct {
 
 	// Join contact_lists
 	WithContactLists bool `json:"with_contact_lists,omitempty" valid:"optional"`
+	// WithCompanies returns each contact with its companies.
+	WithCompanies bool `json:"with_companies,omitempty" valid:"optional"`
 
 	// Pagination
 	Limit  int    `json:"limit,omitempty" valid:"optional,range(1|100)"`
@@ -610,6 +621,8 @@ func (r *GetContactsRequest) FromQueryParams(params url.Values) error {
 	r.Language = params.Get("language")
 	r.ListID = params.Get("list_id")
 	r.ContactListStatus = params.Get("contact_list_status")
+	r.CompanyID = strings.TrimSpace(params.Get("company_id"))
+	r.WithCompanies = params.Get("with_companies") == "true"
 	r.Cursor = params.Get("cursor")
 	r.Search = strings.TrimSpace(params.Get("search"))
 	if err := validateContactSearch(r.Search); err != nil {
@@ -700,6 +713,9 @@ func (r *GetContactsRequest) Validate() error {
 	if err := validateTrackingConsentFilter("tracking_clicks_consent", r.TrackingClicksConsent); err != nil {
 		return err
 	}
+	if utf8.RuneCountInString(r.CompanyID) > 32 {
+		return fmt.Errorf("company_id must be at most 32 characters")
+	}
 
 	// Set default limit if not provided
 	if r.Limit == 0 {
@@ -766,6 +782,14 @@ type BatchImportContactsRequest struct {
 	WorkspaceID      string          `json:"workspace_id" valid:"required"`
 	Contacts         json.RawMessage `json:"contacts" valid:"required"`
 	SubscribeToLists []string        `json:"subscribe_to_lists,omitempty"` // Optional: subscribe contacts to these lists
+	// LinkCompaniesByEmailDomain links each line that has an email and no companies field to
+	// the existing company that owns the domain of that email, if any.
+	LinkCompaniesByEmailDomain bool `json:"link_companies_by_email_domain,omitempty"`
+}
+
+// ContactImportOptions are the options of an import call beyond its lists.
+type ContactImportOptions struct {
+	LinkCompaniesByEmailDomain bool
 }
 
 func (r *BatchImportContactsRequest) Validate() (contacts []*Contact, workspaceID string, err error) {
@@ -794,6 +818,7 @@ func (r *BatchImportContactsRequest) Validate() (contacts []*Contact, workspaceI
 			// For unparseable contacts, create an empty contact that will fail validation in the service
 			contact = &Contact{}
 		}
+		contact.Companies = ParseContactCompaniesInput(contactJson)
 		contacts = append(contacts, contact)
 	}
 	return contacts, r.WorkspaceID, nil
@@ -816,12 +841,16 @@ func (r *UpsertContactRequest) Validate() (contact *Contact, workspaceID string,
 	if err != nil {
 		return nil, "", fmt.Errorf("invalid contact: %w", err)
 	}
+	contact.Companies = ParseContactCompaniesInput(jsonResult)
 	return contact, r.WorkspaceID, nil
 }
 
 type BatchImportContactsResponse struct {
 	Operations []*UpsertContactOperation `json:"operations"`
 	Error      string                    `json:"error,omitempty"`
+	// LinkedByEmailDomain counts the links the call created from the domains of the emails
+	// (option link_companies_by_email_domain), once committed.
+	LinkedByEmailDomain int `json:"linked_by_email_domain"`
 
 	// Err carries the typed error behind Error when the import was refused — for
 	// lack of a permission, or because the credential could not be authenticated
@@ -889,6 +918,10 @@ type ContactService interface {
 	// GetContacts retrieves contacts with filters and pagination
 	GetContacts(ctx context.Context, req *GetContactsRequest) (*GetContactsResponse, error)
 
+	// ContactsWithCompanies returns the contacts, in their order, each with its links to
+	// companies that are not being deleted. It needs contacts:read.
+	ContactsWithCompanies(ctx context.Context, workspaceID string, contacts []*Contact) ([]*ContactWithCompanies, error)
+
 	// DeleteContact deletes the contact a designation names and erases what it left. An
 	// email nobody holds is not an error: the erasure of a contact already deleted at that
 	// address is finished. An id nobody has, with no erasure left to finish, is
@@ -896,7 +929,7 @@ type ContactService interface {
 	DeleteContact(ctx context.Context, workspaceID string, contact ContactDesignation, opts DeleteContactOptions) error
 
 	// BatchImportContacts imports a batch of contacts (create or update)
-	BatchImportContacts(ctx context.Context, workspaceID string, contacts []*Contact, listIDs []string) *BatchImportContactsResponse
+	BatchImportContacts(ctx context.Context, workspaceID string, contacts []*Contact, listIDs []string, opts ContactImportOptions) *BatchImportContactsResponse
 
 	// UpsertContact creates a new contact or updates the one its identifiers designate
 	// (ResolveContactUpsert). The options narrow what the caller may designate and change.

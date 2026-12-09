@@ -28,6 +28,7 @@ var timelineEntityTypes = []string{
 	domain.TimelineEntityAutomation,
 	domain.TimelineEntityWebSession,
 	domain.TimelineEntityWebPage,
+	domain.TimelineEntityContactCompany,
 }
 
 // timelineEntityFields are the fields of each entity type's joined data the
@@ -49,7 +50,8 @@ var timelineEntityFields = map[string][]string{
 		"id", "type", "source", "message_id", "timestamp", "bounce_type", "bounce_category", "bounce_diagnostic",
 		"complaint_feedback_type", "template_id", "template_name",
 	},
-	domain.TimelineEntityAutomation: {"id", "name", "status"},
+	domain.TimelineEntityAutomation:     {"id", "name", "status"},
+	domain.TimelineEntityContactCompany: {"id", "name"},
 }
 
 // getContactTimelineTool pages through what happened to one contact, newest

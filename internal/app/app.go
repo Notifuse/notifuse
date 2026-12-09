@@ -162,6 +162,7 @@ type App struct {
 	oidcService                      *service.OIDCService
 	workspaceService                 *service.WorkspaceService
 	contactService                   *service.ContactService
+	companyService                   *service.CompanyService
 	listService                      *service.ListService
 	contactListService               *service.ContactListService
 	templateService                  *service.TemplateService
@@ -1055,6 +1056,10 @@ func (a *App) InitServices() error {
 		a.logger,
 	)
 	a.contactService.SetErasureRepository(a.contactErasureRepo)
+	companyRepo := repository.NewCompanyRepository(a.workspaceRepo)
+	contactCompanyRepo := repository.NewContactCompanyRepository(a.workspaceRepo)
+	a.contactService.SetCompanyRepositories(companyRepo, contactCompanyRepo)
+	a.companyService = service.NewCompanyService(companyRepo, contactCompanyRepo, a.authService, a.logger)
 
 	// Data retention: the policies, their daily run (from the Lot 0 worker) and the
 	// erasure of the history of the contacts it deletes. Only the saves ask the licence (G7).
@@ -1432,10 +1437,17 @@ func (a *App) InitServices() error {
 	)
 
 	// Initialize and register contact segment queue task processor
+	// The background work on companies (deletions in batches) runs in the same task.
+	companyBackgroundWorker := service.NewCompanyBackgroundWorker(
+		repository.NewCompanyBackgroundRepository(a.workspaceRepo),
+		a.logger,
+		service.DefaultCompanyBackgroundAttemptTimeout,
+	)
 	contactSegmentQueueTaskProcessor := service.NewContactSegmentQueueTaskProcessor(
 		contactSegmentQueueProcessor,
 		a.taskRepo,
 		a.logger,
+		service.WithCompanyBackgroundWorker(companyBackgroundWorker),
 	)
 	a.taskService.RegisterProcessor(contactSegmentQueueTaskProcessor)
 
@@ -1939,6 +1951,7 @@ func (a *App) InitHandlers() error {
 		a.config.IsDemo(),
 	).WithWebAnalyticsCacheInvalidator(a.webAnalyticsService.InvalidateWorkspaceCache)
 	contactHandler := httpHandler.NewContactHandler(a.contactService, getJWTSecret, a.logger)
+	companyHandler := httpHandler.NewCompanyHandler(a.companyService, getJWTSecret, a.logger)
 	listHandler := httpHandler.NewListHandler(a.listService, getJWTSecret, a.logger)
 	contactListHandler := httpHandler.NewContactListHandler(a.contactListService, getJWTSecret, a.logger)
 	templateHandler := httpHandler.NewTemplateHandler(a.templateService, getJWTSecret, a.logger)
@@ -2066,6 +2079,7 @@ func (a *App) InitHandlers() error {
 	workspaceHandler.RegisterRoutes(a.mux)
 	rootHandler.RegisterRoutes(a.mux)
 	contactHandler.RegisterRoutes(a.mux)
+	companyHandler.RegisterRoutes(a.mux)
 	listHandler.RegisterRoutes(a.mux)
 	contactListHandler.RegisterRoutes(a.mux)
 	templateHandler.RegisterRoutes(a.mux)
@@ -2121,6 +2135,7 @@ func (a *App) InitHandlers() error {
 		WorkspaceService: a.workspaceService,
 		Contacts:         a.contactService,
 		ContactRows:      a.contactRepo,
+		Companies:        a.companyService,
 		Timeline:         a.contactTimelineService,
 		Lists:            a.listService,
 		Subscriptions:    a.listService,

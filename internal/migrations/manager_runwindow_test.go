@@ -164,6 +164,7 @@ func TestManager_RunMigrations_WindowFailures(t *testing.T) {
 		expectWorkspaceHoldsTables(wsMock, true)
 		wsMock.ExpectBegin()
 		expectV46Shape(wsMock, v46ConvertedShape)
+		expectCompaniesWorkspaceV46(wsMock)
 		wsMock.ExpectExec(regexp.QuoteMeta(templateWebhooksWorkspaceV46Statements()[0])).WillReturnError(sentinel)
 		wsMock.ExpectRollback()
 		mock.ExpectRollback() // the migration lock

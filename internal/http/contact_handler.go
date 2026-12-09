@@ -73,14 +73,35 @@ func (h *ContactHandler) handleList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var body interface{} = response
+	if domainReq.WithCompanies {
+		withCompanies, err := h.service.ContactsWithCompanies(r.Context(), domainReq.WorkspaceID, response.Contacts)
+		if err != nil {
+			h.logger.Error(fmt.Sprintf("Failed to read the contacts' companies: %v", err))
+			if writeServiceError(w, err, "You do not have access to this workspace") {
+				return
+			}
+			WriteJSONError(w, "Failed to get contacts", http.StatusInternalServerError)
+			return
+		}
+		body = contactsWithCompaniesResponse{Contacts: withCompanies, NextCursor: response.NextCursor}
+	}
+
 	// Write response
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(response); err != nil {
+	if err := json.NewEncoder(w).Encode(body); err != nil {
 		// The status line and part of the body are already on the wire, so this
 		// cannot answer with an error status — log it and let the truncated body
 		// fail the client's parse.
 		h.logger.Error(fmt.Sprintf("Failed to encode response: %v", err))
 	}
+}
+
+// contactsWithCompaniesResponse is contacts.list with with_companies: the cursor is left out
+// on the last page, as without it.
+type contactsWithCompaniesResponse struct {
+	Contacts   []*domain.ContactWithCompanies `json:"contacts"`
+	NextCursor string                         `json:"next_cursor,omitempty"`
 }
 
 func (h *ContactHandler) handleCount(w http.ResponseWriter, r *http.Request) {
@@ -143,9 +164,7 @@ func (h *ContactHandler) handleGetByEmail(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"contact": contact,
-	})
+	h.writeContactWithCompanies(w, r, workspaceID, contact)
 }
 
 func (h *ContactHandler) handleGetByExternalID(w http.ResponseWriter, r *http.Request) {
@@ -180,9 +199,7 @@ func (h *ContactHandler) handleGetByExternalID(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"contact": contact,
-	})
+	h.writeContactWithCompanies(w, r, workspaceID, contact)
 }
 
 // handleGetByID returns the contact that has this id. The id of a contact never changes:
@@ -217,8 +234,25 @@ func (h *ContactHandler) handleGetByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.writeContactWithCompanies(w, r, workspaceID, contact)
+}
+
+// writeContactWithCompanies answers a contact read with the contact and its companies.
+func (h *ContactHandler) writeContactWithCompanies(w http.ResponseWriter, r *http.Request, workspaceID string, contact *domain.Contact) {
+	withCompanies, err := h.service.ContactsWithCompanies(r.Context(), workspaceID, []*domain.Contact{contact})
+	if err != nil || len(withCompanies) != 1 {
+		if err == nil {
+			err = fmt.Errorf("no companies read for the contact")
+		}
+		h.logger.WithField("error", err.Error()).Error("Failed to read the contact's companies")
+		if writeServiceError(w, err, "You do not have access to this workspace") {
+			return
+		}
+		WriteJSONError(w, "Failed to read the contact's companies", http.StatusInternalServerError)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"contact": contact,
+		"contact": withCompanies[0],
 	})
 }
 
@@ -285,7 +319,9 @@ func (h *ContactHandler) handleImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result := h.service.BatchImportContacts(r.Context(), workspaceID, contacts, req.SubscribeToLists)
+	result := h.service.BatchImportContacts(r.Context(), workspaceID, contacts, req.SubscribeToLists, domain.ContactImportOptions{
+		LinkCompaniesByEmailDomain: req.LinkCompaniesByEmailDomain,
+	})
 	if result.Error != "" {
 		h.logger.WithField("error", result.Error).Error("Failed to import contacts")
 		// The import reports its refusal through the response rather than an error

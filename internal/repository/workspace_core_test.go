@@ -31,14 +31,20 @@ import (
 const keepDataRetentionSQL = `\(CASE WHEN workspaces\.settings \? 'data_retention' THEN jsonb_set\(\$2::jsonb, '\{data_retention\}', workspaces\.settings->'data_retention'\) ELSE \$2::jsonb - 'data_retention' END\)`
 const keepBotProtectionSQL = `\(CASE WHEN workspaces\.settings \? 'bot_protection_integration_id' THEN jsonb_set\(` + keepDataRetentionSQL + `, '\{bot_protection_integration_id\}', workspaces\.settings->'bot_protection_integration_id'\) ELSE ` + keepDataRetentionSQL + ` - 'bot_protection_integration_id' END\)`
 
+// keepSingleWriterKeysSQL is keepBotProtectionSQL with the stored company_custom_field_labels
+// kept too: only SetCompanyCustomFieldLabels writes them.
+const keepSingleWriterKeysSQL = `\(CASE WHEN workspaces\.settings \? 'company_custom_field_labels' THEN jsonb_set\(` + keepBotProtectionSQL + `, '\{company_custom_field_labels\}', workspaces\.settings->'company_custom_field_labels'\) ELSE ` + keepBotProtectionSQL + ` - 'company_custom_field_labels' END\)`
+
 // updateWorkspaceSQL matches the full workspace save. It pins the clauses that keep
 // the stored MCP switch, which only SetMCPSettings writes, the stored DKIM keys,
-// which only UpdateDKIMKeys writes, and the settings keepBotProtectionSQL keeps.
-const updateWorkspaceSQL = `(?s)UPDATE workspaces\s+SET name = \$1,\s+settings = CASE\s+WHEN workspaces\.settings \? 'dkim_keys'\s+THEN jsonb_set\(\s+CASE WHEN workspaces\.settings \? 'mcp' THEN jsonb_set\(` + keepBotProtectionSQL + `, '\{mcp\}', workspaces\.settings->'mcp'\) ELSE ` + keepBotProtectionSQL + ` - 'mcp' END,\s+'\{dkim_keys\}', workspaces\.settings->'dkim_keys', true\)\s+ELSE \(CASE WHEN workspaces\.settings \? 'mcp' THEN jsonb_set\(` + keepBotProtectionSQL + `, '\{mcp\}', workspaces\.settings->'mcp'\) ELSE ` + keepBotProtectionSQL + ` - 'mcp' END\) - 'dkim_keys'\s+END,\s+integrations = \$3, updated_at = \$4\s+WHERE id = \$5`
+// which only UpdateDKIMKeys writes, and the settings keepSingleWriterKeysSQL keeps.
+const updateWorkspaceSQL = `(?s)UPDATE workspaces\s+SET name = \$1,\s+settings = CASE\s+WHEN workspaces\.settings \? 'dkim_keys'\s+THEN jsonb_set\(\s+CASE WHEN workspaces\.settings \? 'mcp' THEN jsonb_set\(` + keepSingleWriterKeysSQL + `, '\{mcp\}', workspaces\.settings->'mcp'\) ELSE ` + keepSingleWriterKeysSQL + ` - 'mcp' END,\s+'\{dkim_keys\}', workspaces\.settings->'dkim_keys', true\)\s+ELSE \(CASE WHEN workspaces\.settings \? 'mcp' THEN jsonb_set\(` + keepSingleWriterKeysSQL + `, '\{mcp\}', workspaces\.settings->'mcp'\) ELSE ` + keepSingleWriterKeysSQL + ` - 'mcp' END\) - 'dkim_keys'\s+END,\s+integrations = \$3, updated_at = \$4\s+WHERE id = \$5`
 
 const setMCPSettingsSQL = `UPDATE workspaces\s+SET settings = jsonb_set\(COALESCE\(settings, '\{\}'::jsonb\), '\{mcp\}', \$2::jsonb\), updated_at = \$3\s+WHERE id = \$1`
 
 const setBotProtectionSQL = `(?s)UPDATE workspaces\s+SET settings = CASE WHEN \$2::text = '' THEN COALESCE\(settings, '\{\}'::jsonb\) - 'bot_protection_integration_id'\s+ELSE jsonb_set\(COALESCE\(settings, '\{\}'::jsonb\), '\{bot_protection_integration_id\}', to_jsonb\(\$2::text\)\) END,\s+updated_at = \$3\s+WHERE id = \$1\s+AND \(\$2::text = '' OR EXISTS \(\s*SELECT 1 FROM jsonb_array_elements\(\s*CASE WHEN jsonb_typeof\(integrations\) = 'array' THEN integrations ELSE '\[\]'::jsonb END\s*\) AS integration\s+WHERE integration->>'id' = \$2::text AND integration->>'type' = 'turnstile'\s*\)\)`
+
+const setCompanyCustomFieldLabelsSQL = `(?s)UPDATE workspaces\s+SET settings = CASE WHEN \$2::jsonb IS NULL THEN COALESCE\(settings, '\{\}'::jsonb\) - 'company_custom_field_labels'\s+ELSE jsonb_set\(COALESCE\(settings, '\{\}'::jsonb\), '\{company_custom_field_labels\}', \$2::jsonb\) END,\s+updated_at = \$3\s+WHERE id = \$1`
 
 const workspaceExistsSQL = `SELECT EXISTS \(SELECT 1 FROM workspaces WHERE id = \$1\)`
 
@@ -1317,6 +1323,45 @@ func TestWorkspaceRepository_SetMCPSettings(t *testing.T) {
 		err := repo.SetMCPSettings(context.Background(), "missing", &domain.MCPSettings{})
 		var notFound *domain.ErrWorkspaceNotFound
 		require.ErrorAs(t, err, &notFound)
+	})
+
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestWorkspaceRepository_SetCompanyCustomFieldLabels(t *testing.T) {
+	db, mock, cleanup := testutil.SetupMockDB(t)
+	defer cleanup()
+	repo := NewWorkspaceRepository(db, &config.DatabaseConfig{Prefix: "notifuse"}, "secret-key", newMockConnectionManager(db))
+	ctx := context.Background()
+
+	t.Run("writes the labels alone", func(t *testing.T) {
+		mock.ExpectExec(setCompanyCustomFieldLabelsSQL).
+			WithArgs("ws1", `{"custom_string_1":"Sector"}`, sqlmock.AnyArg()).
+			WillReturnResult(sqlmock.NewResult(0, 1))
+		require.NoError(t, repo.SetCompanyCustomFieldLabels(ctx, "ws1", map[string]string{"custom_string_1": "Sector"}))
+	})
+
+	t.Run("an empty map removes the key", func(t *testing.T) {
+		mock.ExpectExec(setCompanyCustomFieldLabelsSQL).
+			WithArgs("ws1", nil, sqlmock.AnyArg()).
+			WillReturnResult(sqlmock.NewResult(0, 1))
+		require.NoError(t, repo.SetCompanyCustomFieldLabels(ctx, "ws1", map[string]string{}))
+	})
+
+	t.Run("an unknown workspace is not found", func(t *testing.T) {
+		mock.ExpectExec(setCompanyCustomFieldLabelsSQL).
+			WithArgs("missing", nil, sqlmock.AnyArg()).
+			WillReturnResult(sqlmock.NewResult(0, 0))
+		err := repo.SetCompanyCustomFieldLabels(ctx, "missing", nil)
+		var notFound *domain.ErrWorkspaceNotFound
+		require.ErrorAs(t, err, &notFound)
+	})
+
+	t.Run("a database error is returned", func(t *testing.T) {
+		mock.ExpectExec(setCompanyCustomFieldLabelsSQL).
+			WithArgs("ws1", nil, sqlmock.AnyArg()).
+			WillReturnError(fmt.Errorf("boom"))
+		require.EqualError(t, repo.SetCompanyCustomFieldLabels(ctx, "ws1", nil), "boom")
 	})
 
 	require.NoError(t, mock.ExpectationsWereMet())

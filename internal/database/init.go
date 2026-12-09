@@ -701,6 +701,9 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 		// contact identity part of the v46 migration.
 		schema.AutomationEnrollContactFunctionV46(),
 	}
+	// Timeline and webhooks of the links of contacts to companies, and webhooks of companies
+	// (shared with the companies part of the v46 migration).
+	triggerQueries = append(triggerQueries, schema.ContactCompanyTriggerStatements()...)
 
 	return []workspaceSchemaGroup{
 		{failure: "failed to create workspace table", statements: queries},
@@ -709,6 +712,9 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 		// Annotations: dated markers drawn over the analytics charts (shared DDL with
 		// the v38 migration). Not partitioned, so no partition bootstrap.
 		{failure: "failed to create annotations table", statements: schema.AnnotationsTableDefinitions()},
+		// Companies, their domains and the links of contacts to them (shared DDL with the
+		// companies part of the v46 migration).
+		{failure: "failed to create companies tables", statements: schema.CompaniesTableDefinitions()},
 		// Monthly usage snapshots and the index the timeline meter counts through
 		// (shared DDL with the v38 migration). Must run after contact_timeline above,
 		// since the index is on it.

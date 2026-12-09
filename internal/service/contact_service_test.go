@@ -642,7 +642,7 @@ func TestContactService_BatchImportContacts(t *testing.T) {
 
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, nil, nil, errors.New("auth error"))
 
-		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil)
+		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil, domain.ContactImportOptions{})
 		assert.NotNil(t, response)
 		assert.Contains(t, response.Error, "failed to authenticate user")
 	})
@@ -654,7 +654,7 @@ func TestContactService_BatchImportContacts(t *testing.T) {
 
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, userWorkspace, nil)
 
-		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil)
+		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil, domain.ContactImportOptions{})
 		assert.NotNil(t, response)
 
 		// Find the error operation in the response
@@ -679,7 +679,7 @@ func TestContactService_BatchImportContacts(t *testing.T) {
 		mockRepo.EXPECT().BulkUpsertContacts(ctx, workspaceID, gomock.Any()).Return(nil, errors.New("repo error"))
 		mockLogger.EXPECT().Error(gomock.Any())
 
-		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil)
+		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil, domain.ContactImportOptions{})
 		assert.NotNil(t, response)
 
 		// Find the error operation in the response
@@ -709,7 +709,7 @@ func TestContactService_BatchImportContacts(t *testing.T) {
 			{Email: "existing@example.com", IsNew: false},
 		}, nil)
 
-		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil)
+		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil, domain.ContactImportOptions{})
 		assert.NotNil(t, response)
 		assert.Empty(t, response.Error)
 
@@ -769,7 +769,7 @@ func TestContactService_BatchImportContacts_WithBulkOperations(t *testing.T) {
 			{Email: "test3@example.com", IsNew: false},
 		}, nil)
 
-		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil)
+		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil, domain.ContactImportOptions{})
 
 		assert.NotNil(t, response)
 		assert.Empty(t, response.Error)
@@ -802,7 +802,7 @@ func TestContactService_BatchImportContacts_WithBulkOperations(t *testing.T) {
 			domain.ContactListStatusActive,
 		).Return(nil)
 
-		response := service.BatchImportContacts(ctx, workspaceID, contacts, listIDs)
+		response := service.BatchImportContacts(ctx, workspaceID, contacts, listIDs, domain.ContactImportOptions{})
 
 		assert.NotNil(t, response)
 		assert.Empty(t, response.Error)
@@ -829,7 +829,7 @@ func TestContactService_BatchImportContacts_WithBulkOperations(t *testing.T) {
 			{Email: "another@example.com", IsNew: true},
 		}, nil)
 
-		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil)
+		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil, domain.ContactImportOptions{})
 
 		assert.NotNil(t, response)
 		assert.Empty(t, response.Error)
@@ -856,7 +856,7 @@ func TestContactService_BatchImportContacts_WithBulkOperations(t *testing.T) {
 		mockRepo.EXPECT().BulkUpsertContacts(ctx, workspaceID, contacts).Return(nil, errors.New("database error"))
 		mockLogger.EXPECT().Error(gomock.Any())
 
-		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil)
+		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil, domain.ContactImportOptions{})
 
 		assert.NotNil(t, response)
 		assert.Empty(t, response.Error)
@@ -889,7 +889,7 @@ func TestContactService_BatchImportContacts_WithBulkOperations(t *testing.T) {
 		).Return(errors.New("list error"))
 		mockLogger.EXPECT().Error(gomock.Any())
 
-		response := service.BatchImportContacts(ctx, workspaceID, contacts, listIDs)
+		response := service.BatchImportContacts(ctx, workspaceID, contacts, listIDs, domain.ContactImportOptions{})
 
 		// Contact should still be created successfully
 		assert.NotNil(t, response)
@@ -916,7 +916,7 @@ func TestContactService_BatchImportContacts_WithBulkOperations(t *testing.T) {
 
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, userWorkspaceNoListPerms, nil)
 
-		response := service.BatchImportContacts(ctx, workspaceID, contacts, listIDs)
+		response := service.BatchImportContacts(ctx, workspaceID, contacts, listIDs, domain.ContactImportOptions{})
 
 		assert.NotNil(t, response)
 		assert.NotEmpty(t, response.Error)
@@ -971,7 +971,7 @@ func TestContactService_BatchImportContacts_DuplicateEmails(t *testing.T) {
 				}, nil
 			})
 
-		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil)
+		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil, domain.ContactImportOptions{})
 
 		assert.NotNil(t, response)
 		assert.Empty(t, response.Error)
@@ -997,7 +997,7 @@ func TestContactService_BatchImportContacts_DuplicateEmails(t *testing.T) {
 				}, nil
 			})
 
-		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil)
+		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil, domain.ContactImportOptions{})
 
 		assert.NotNil(t, response)
 		assert.Empty(t, response.Error)
@@ -1019,7 +1019,7 @@ func TestContactService_BatchImportContacts_DuplicateEmails(t *testing.T) {
 			{Email: "c@example.com", IsNew: true},
 		}, nil)
 
-		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil)
+		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil, domain.ContactImportOptions{})
 
 		assert.NotNil(t, response)
 		assert.Empty(t, response.Error)
@@ -1078,7 +1078,7 @@ func TestContactService_BatchImportContacts_Chunking(t *testing.T) {
 
 		gomock.InOrder(firstCall, secondCall)
 
-		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil)
+		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil, domain.ContactImportOptions{})
 
 		assert.NotNil(t, response)
 		assert.Empty(t, response.Error)
@@ -1118,7 +1118,7 @@ func TestContactService_BatchImportContacts_Chunking(t *testing.T) {
 
 		gomock.InOrder(firstCall, secondCall)
 
-		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil)
+		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil, domain.ContactImportOptions{})
 
 		assert.NotNil(t, response)
 		assert.Empty(t, response.Error)
@@ -1166,7 +1166,7 @@ func TestContactService_BatchImportContacts_RowByRow(t *testing.T) {
 			mockRepo.EXPECT().UpsertContact(ctx, workspaceID, refused, keepNullsUpsert).Return(false, domain.ErrContactEmailRequired),
 		)
 
-		response := service.BatchImportContacts(ctx, workspaceID, []*domain.Contact{byEmail, byID, refused}, nil)
+		response := service.BatchImportContacts(ctx, workspaceID, []*domain.Contact{byEmail, byID, refused}, nil, domain.ContactImportOptions{})
 
 		require.Len(t, response.Operations, 3)
 		assert.Equal(t, domain.UpsertContactOperationCreate, response.Operations[0].Action)
@@ -1192,7 +1192,7 @@ func TestContactService_BatchImportContacts_RowByRow(t *testing.T) {
 			mockRepo.EXPECT().UpsertContact(ctx, workspaceID, second, keepNullsUpsert).DoAndReturn(storesContactAs(secondID, "")),
 		)
 
-		response := service.BatchImportContacts(ctx, workspaceID, []*domain.Contact{first, second}, nil)
+		response := service.BatchImportContacts(ctx, workspaceID, []*domain.Contact{first, second}, nil, domain.ContactImportOptions{})
 
 		require.Len(t, response.Operations, 2)
 		assert.Equal(t, domain.UpsertContactOperationUpdate, response.Operations[0].Action)
@@ -1322,7 +1322,7 @@ func TestContactService_PermissionDenialsAreTyped(t *testing.T) {
 		contacts := []*domain.Contact{{Email: "contact1@example.com"}}
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, noContactWrite, nil)
 
-		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil)
+		response := service.BatchImportContacts(ctx, workspaceID, contacts, nil, domain.ContactImportOptions{})
 		assert.Equal(t, "Insufficient permissions: write access to contacts required", response.Error)
 
 		var permErr *domain.PermissionError
@@ -1335,7 +1335,7 @@ func TestContactService_PermissionDenialsAreTyped(t *testing.T) {
 		contacts := []*domain.Contact{{Email: "contact1@example.com"}}
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, noListWrite, nil)
 
-		response := service.BatchImportContacts(ctx, workspaceID, contacts, []string{"list123"})
+		response := service.BatchImportContacts(ctx, workspaceID, contacts, []string{"list123"}, domain.ContactImportOptions{})
 		assert.Equal(t, "Insufficient permissions: write access to lists required", response.Error)
 
 		var permErr *domain.PermissionError
@@ -1434,7 +1434,7 @@ func TestContactService_AuthenticationFailureCarriesTypedError(t *testing.T) {
 			mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).
 				Return(ctx, nil, nil, tc.authErr)
 
-			response := service.BatchImportContacts(ctx, workspaceID, []*domain.Contact{{Email: "contact1@example.com"}}, nil)
+			response := service.BatchImportContacts(ctx, workspaceID, []*domain.Contact{{Email: "contact1@example.com"}}, nil, domain.ContactImportOptions{})
 			require.NotNil(t, response)
 			assert.Contains(t, response.Error, "failed to authenticate user")
 			require.Error(t, response.Err)

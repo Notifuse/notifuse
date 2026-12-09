@@ -77,6 +77,7 @@ var demoRestrictedWorkspaceRoutes = []string{
 	"/api/workspaces.joinInvitation",
 	"/api/workspaces.setUserPermissions",
 	"/api/workspaces.setCustomFieldLabels",
+	"/api/workspaces.setCompanyCustomFieldLabels",
 	"/api/workspaces.setBlogSettings",
 	"/api/workspaces.setWebAnalyticsSettings",
 	"/api/workspaces.setMCPSettings",

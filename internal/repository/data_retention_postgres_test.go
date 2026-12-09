@@ -124,6 +124,7 @@ func TestDataRetentionRepository_DeleteExpiredContacts(t *testing.T) {
 			WithArgs(ids, addresses).WillReturnResult(sqlmock.NewResult(0, 0))
 		mock.ExpectExec(`DELETE FROM contact_segments WHERE contact_id = ANY\(\$1::uuid\[\]\)`).WithArgs(ids).WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectExec(`DELETE FROM contacts WHERE id = ANY\(\$1::uuid\[\]\)`).WithArgs(ids).WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectExec(`DELETE FROM contact_companies WHERE contact_id = ANY\(\$1::uuid\[\]\)`).WithArgs(ids).WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectCommit()
 
 		deleted, optOuts, err := repo.DeleteExpiredContacts(context.Background(), "ws", "run-1", q, []string{expiredContactA, expiredContactB})

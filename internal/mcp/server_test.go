@@ -39,11 +39,11 @@ func TestToolsList_IsPrivateForAMinute(t *testing.T) {
 }
 
 func TestToolsList_FilteredByPermissionsAndSwitch(t *testing.T) {
-	t.Run("a key that reads contacts sees the contact tools, by name", func(t *testing.T) {
+	t.Run("a key that reads contacts sees the contact and company tools, by name", func(t *testing.T) {
 		f := newFixture(t)
 		f.reachable(contactsRead())
 		assert.Equal(t, []string{
-			"count_contacts", "get_contact", "get_contact_timeline", "list_analytics_schemas", "list_workspaces", "query_analytics", "search_contacts",
+			"count_contacts", "get_company", "get_contact", "get_contact_timeline", "list_analytics_schemas", "list_companies", "list_workspaces", "query_analytics", "search_contacts",
 		}, f.listToolNames())
 	})
 
@@ -62,9 +62,10 @@ func TestToolsList_FilteredByPermissionsAndSwitch(t *testing.T) {
 		f.reachable(domain.UserPermissions{domain.PermissionResourceContacts: {Write: true}})
 		// The analytics tools have no static pair: their permission is the
 		// schema's, checked at call time. The contact writes need contacts:write
-		// alone.
+		// alone, and so do the company writes, which follow the contacts permission.
 		assert.Equal(t, []string{
-			"delete_contact", "list_analytics_schemas", "list_workspaces", "query_analytics", "track_custom_event", "upsert_contact",
+			"delete_contact", "link_contact_to_company", "list_analytics_schemas", "list_workspaces", "query_analytics", "track_custom_event",
+			"unlink_contact_from_company", "upsert_company", "upsert_contact",
 		}, f.listToolNames())
 	})
 
@@ -76,8 +77,9 @@ func TestToolsList_FilteredByPermissionsAndSwitch(t *testing.T) {
 		g := newFixture(t)
 		g.reachable(domain.UserPermissions{domain.PermissionResourceLists: {Read: true, Write: true}, domain.PermissionResourceContacts: {Write: true}})
 		assert.Equal(t, []string{
-			"create_list", "delete_contact", "delete_list", "list_analytics_schemas", "list_lists", "list_workspaces", "query_analytics",
-			"remove_contact_from_list", "set_contact_list_status", "subscribe_contact_to_list", "track_custom_event", "update_list", "upsert_contact",
+			"create_list", "delete_contact", "delete_list", "link_contact_to_company", "list_analytics_schemas", "list_lists", "list_workspaces", "query_analytics",
+			"remove_contact_from_list", "set_contact_list_status", "subscribe_contact_to_list", "track_custom_event", "unlink_contact_from_company", "update_list",
+			"upsert_company", "upsert_contact",
 		}, g.listToolNames())
 	})
 

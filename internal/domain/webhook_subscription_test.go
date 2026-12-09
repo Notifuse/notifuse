@@ -47,6 +47,13 @@ func TestWebhookEventTypes_ContainsExpectedEvents(t *testing.T) {
 		"template.created",
 		"template.updated",
 		"template.deleted",
+		// Company events
+		"company.created",
+		"company.updated",
+		"company.deleted",
+		"company.linked",
+		"company.link_updated",
+		"company.unlinked",
 	}
 
 	for _, expected := range expectedEvents {

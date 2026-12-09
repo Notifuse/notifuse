@@ -1300,7 +1300,8 @@ func signPayload(msgID string, timestamp int64, payload []byte, secret []byte) s
 // for that table builds — webhook_contacts_trigger,
 // webhook_contact_lists_trigger, webhook_contact_segments_trigger and
 // webhook_message_history_trigger in internal/database/init.go, and
-// WebhookCustomEventsTriggerFunction and WebhookTemplatesTriggerFunction in
+// WebhookCustomEventsTriggerFunction, WebhookTemplatesTriggerFunction,
+// WebhookCompaniesTriggerFunction and WebhookContactCompaniesTriggerFunction in
 // internal/database/schema. Keys therefore
 // match the real event down to their absence: a field invented here is a field
 // the console's Test button teaches a user to map and that arrives empty on
@@ -1367,6 +1368,26 @@ func buildTestPayload(eventType, brand string) map[string]interface{} {
 		// to_jsonb(NEW): the whole templates row, same rule as contacts.
 		return map[string]interface{}{
 			"template": testTemplateRecord(now, action),
+		}
+	case "company":
+		switch action {
+		case "linked", "link_updated", "unlinked":
+			// webhook_contact_companies_trigger: the link, its contact and its company.
+			payload := map[string]interface{}{
+				"contact_id": testContactID,
+				"email":      "test@example.com",
+				"company":    map[string]interface{}{"id": "test_company_321", "external_id": "crm-acme", "name": "Acme"},
+				"role":       "CTO",
+				"is_primary": true,
+			}
+			if action == "link_updated" {
+				payload["previous_role"] = "Engineer"
+				payload["previous_is_primary"] = false
+			}
+			return payload
+		default:
+			// webhook_companies_trigger: the business columns of the companies row.
+			return map[string]interface{}{"company": testCompanyRecord(now)}
 		}
 	default:
 		// "test" and anything unrecognised. No trigger produces these, so there
@@ -1461,6 +1482,33 @@ func testContactRecord(now string) map[string]interface{} {
 		"tracking_consent_updated_at": now,
 		"tracking_consent_source":     "api",
 	}
+}
+
+// testCompanyRecord is a company as webhook_companies_trigger sends it: its business
+// columns, without the technical ones (companyWebhookColumns, internal/database/schema).
+func testCompanyRecord(now string) map[string]interface{} {
+	record := map[string]interface{}{
+		"id":             "test_company_321",
+		"external_id":    "crm-acme",
+		"name":           "Acme",
+		"industry":       "Software",
+		"employee_count": 120,
+		"annual_revenue": 4500000,
+		"phone":          nil,
+		"address_line_1": "1 Main Street",
+		"address_line_2": nil,
+		"postcode":       "75001",
+		"city":           "Paris",
+		"state":          nil,
+		"country":        "FR",
+		"created_at":     now,
+	}
+	for i := 1; i <= 5; i++ {
+		for _, kind := range []string{"string", "number", "datetime", "json"} {
+			record[fmt.Sprintf("custom_%s_%d", kind, i)] = nil
+		}
+	}
+	return record
 }
 
 // testCustomEventRecord mirrors to_jsonb() over a custom_events row.

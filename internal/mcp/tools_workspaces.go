@@ -71,7 +71,7 @@ func (s *Server) getWorkspaceOverviewTool() *Tool {
 		Name:  "get_workspace_overview",
 		Title: "Get workspace overview",
 		Description: "Describes a workspace: " +
-			"timezone, default and other languages, website URL, the labels of custom contact fields, and whether the blog and web analytics are on. " +
+			"timezone, default and other languages, website URL, the labels of the custom fields of contacts and of companies, and whether the blog and web analytics are on. " +
 			"It also gives the kind of email provider used for marketing email and for transactional email (null when none is set), and every list with its active subscriber count. " +
 			"list_lists gives each list's description and full subscription counts.",
 		Class: ClassRead,
@@ -105,16 +105,18 @@ type overviewList struct {
 }
 
 type workspaceOverviewOutput struct {
-	Workspace           WorkspaceRef       `json:"workspace"`
-	Timezone            string             `json:"timezone"`
-	DefaultLanguage     string             `json:"default_language"`
-	Languages           []string           `json:"languages"`
-	WebsiteURL          string             `json:"website_url,omitempty"`
-	CustomFieldLabels   map[string]string  `json:"custom_field_labels"`
-	BlogEnabled         bool               `json:"blog_enabled"`
-	WebAnalyticsEnabled bool               `json:"web_analytics_enabled"`
-	EmailProviders      emailProviderKinds `json:"email_providers"`
-	Lists               []overviewList     `json:"lists"`
+	Workspace         WorkspaceRef      `json:"workspace"`
+	Timezone          string            `json:"timezone"`
+	DefaultLanguage   string            `json:"default_language"`
+	Languages         []string          `json:"languages"`
+	WebsiteURL        string            `json:"website_url,omitempty"`
+	CustomFieldLabels map[string]string `json:"custom_field_labels"`
+	// CompanyCustomFieldLabels are the labels of the companies' custom fields.
+	CompanyCustomFieldLabels map[string]string  `json:"company_custom_field_labels"`
+	BlogEnabled              bool               `json:"blog_enabled"`
+	WebAnalyticsEnabled      bool               `json:"web_analytics_enabled"`
+	EmailProviders           emailProviderKinds `json:"email_providers"`
+	Lists                    []overviewList     `json:"lists"`
 	Truncation
 }
 
@@ -130,13 +132,14 @@ func (s *Server) getWorkspaceOverview(ctx context.Context, call *Call) (any, err
 
 	settings := workspace.Settings
 	out := workspaceOverviewOutput{
-		Workspace:           WorkspaceRef{ID: workspace.ID, Name: workspace.Name},
-		Timezone:            settings.Timezone,
-		DefaultLanguage:     settings.DefaultLanguage,
-		Languages:           append([]string{}, settings.Languages...),
-		CustomFieldLabels:   map[string]string{},
-		BlogEnabled:         settings.BlogEnabled,
-		WebAnalyticsEnabled: settings.WebAnalytics != nil && settings.WebAnalytics.Enabled,
+		Workspace:                WorkspaceRef{ID: workspace.ID, Name: workspace.Name},
+		Timezone:                 settings.Timezone,
+		DefaultLanguage:          settings.DefaultLanguage,
+		Languages:                append([]string{}, settings.Languages...),
+		CustomFieldLabels:        map[string]string{},
+		CompanyCustomFieldLabels: map[string]string{},
+		BlogEnabled:              settings.BlogEnabled,
+		WebAnalyticsEnabled:      settings.WebAnalytics != nil && settings.WebAnalytics.Enabled,
 		EmailProviders: emailProviderKinds{
 			Marketing:     providerKind(workspace, settings.MarketingEmailProviderID),
 			Transactional: providerKind(workspace, settings.TransactionalEmailProviderID),
@@ -152,6 +155,14 @@ func (s *Server) getWorkspaceOverview(ctx context.Context, call *Call) (any, err
 	sort.Strings(fields)
 	for _, field := range fields {
 		out.CustomFieldLabels[field] = out.Text("custom_field_labels."+field, settings.CustomFieldLabels[field])
+	}
+	companyFields := make([]string, 0, len(settings.CompanyCustomFieldLabels))
+	for field := range settings.CompanyCustomFieldLabels {
+		companyFields = append(companyFields, field)
+	}
+	sort.Strings(companyFields)
+	for _, field := range companyFields {
+		out.CompanyCustomFieldLabels[field] = out.Text("company_custom_field_labels."+field, settings.CompanyCustomFieldLabels[field])
 	}
 	for _, list := range lists {
 		if list == nil {

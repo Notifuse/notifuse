@@ -499,12 +499,16 @@ type WorkspaceSettings struct {
 	// webhook_deliveries, and there are no block rows to trigger on. Adding them
 	// would mean inserting deliveries from the service layer — a second, parallel
 	// mechanism — so it is a deliberate initiative, not an oversight to patch.
-	TemplateBlocks    []TemplateBlock       `json:"template_blocks,omitempty"`
-	CustomEndpointURL *string               `json:"custom_endpoint_url,omitempty"`
-	CustomFieldLabels map[string]string     `json:"custom_field_labels,omitempty"`
-	BlogEnabled       bool                  `json:"blog_enabled"`            // Enable blog feature at workspace level
-	BlogSettings      *BlogSettings         `json:"blog_settings,omitempty"` // Blog styling and SEO settings
-	WebAnalytics      *WebAnalyticsSettings `json:"web_analytics,omitempty"` // Web analytics configuration
+	TemplateBlocks    []TemplateBlock   `json:"template_blocks,omitempty"`
+	CustomEndpointURL *string           `json:"custom_endpoint_url,omitempty"`
+	CustomFieldLabels map[string]string `json:"custom_field_labels,omitempty"`
+	// CompanyCustomFieldLabels names the custom fields of companies. Written only through
+	// workspaces.setCompanyCustomFieldLabels: UpdateWorkspace never copies it from a body,
+	// and Update keeps the stored value.
+	CompanyCustomFieldLabels map[string]string     `json:"company_custom_field_labels,omitempty"`
+	BlogEnabled              bool                  `json:"blog_enabled"`            // Enable blog feature at workspace level
+	BlogSettings             *BlogSettings         `json:"blog_settings,omitempty"` // Blog styling and SEO settings
+	WebAnalytics             *WebAnalyticsSettings `json:"web_analytics,omitempty"` // Web analytics configuration
 	// AuditLogs is the per-workspace audit retention; nil means the deployment
 	// default. Written only through workspaces.setAuditLogSettings and preserved
 	// across a partial workspaces.update like the other owner-only settings.
@@ -610,6 +614,9 @@ func (ws *WorkspaceSettings) Validate(passphrase string) error {
 	if err := ws.ValidateCustomFieldLabels(); err != nil {
 		return fmt.Errorf("invalid custom field labels: %w", err)
 	}
+	if err := ValidateCustomFieldLabelMap(ws.CompanyCustomFieldLabels); err != nil {
+		return fmt.Errorf("invalid company custom field labels: %w", err)
+	}
 
 	// Validate default language is set
 	if ws.DefaultLanguage == "" {
@@ -698,7 +705,13 @@ func (b *WorkspaceSettings) Scan(value interface{}) error {
 
 // ValidateCustomFieldLabels validates custom field label mappings
 func (ws *WorkspaceSettings) ValidateCustomFieldLabels() error {
-	if len(ws.CustomFieldLabels) == 0 {
+	return ValidateCustomFieldLabelMap(ws.CustomFieldLabels)
+}
+
+// ValidateCustomFieldLabelMap validates the labels of the custom fields of contacts or of
+// companies, which have the same fields.
+func ValidateCustomFieldLabelMap(labels map[string]string) error {
+	if len(labels) == 0 {
 		return nil
 	}
 
@@ -712,7 +725,7 @@ func (ws *WorkspaceSettings) ValidateCustomFieldLabels() error {
 	}
 
 	// Validate each custom field label
-	for fieldKey, label := range ws.CustomFieldLabels {
+	for fieldKey, label := range labels {
 		// Check if the field key is valid
 		if !validFields[fieldKey] {
 			return fmt.Errorf("invalid custom field key: %s", fieldKey)
@@ -1211,6 +1224,9 @@ type WorkspaceRepository interface {
 	// if it is still a Turnstile integration of the workspace ("" switches the protection
 	// off), and reports false when it is not; Update keeps the stored value.
 	SetBotProtection(ctx context.Context, workspaceID, integrationID string) (bool, error)
+	// SetCompanyCustomFieldLabels writes the labels of the companies' custom fields alone, in
+	// one statement (an empty map removes them); Update keeps the stored ones.
+	SetCompanyCustomFieldLabels(ctx context.Context, workspaceID string, labels map[string]string) error
 	GetByID(ctx context.Context, id string) (*Workspace, error)
 	GetWorkspaceByCustomDomain(ctx context.Context, hostname string) (*Workspace, error)
 	// ListCustomEndpoints returns the custom endpoint URL of every workspace that has
@@ -1395,6 +1411,9 @@ type WorkspaceServiceInterface interface {
 
 	// Custom field management
 	SetCustomFieldLabels(ctx context.Context, workspaceID string, labels map[string]string) error
+	// SetCompanyCustomFieldLabels sets the labels of the companies' custom fields; it needs
+	// workspace:write, like SetCustomFieldLabels.
+	SetCompanyCustomFieldLabels(ctx context.Context, workspaceID string, labels map[string]string) error
 
 	// Blog management. A nil enabled means the caller said nothing about the flag,
 	// and the stored one stands; the settings are replaced whole.
@@ -1886,6 +1905,23 @@ func (r *SetCustomFieldLabelsRequest) Validate() (workspaceID string, labels map
 	}
 
 	return r.WorkspaceID, r.CustomFieldLabels, nil
+}
+
+// SetCompanyCustomFieldLabelsRequest is the body of workspaces.setCompanyCustomFieldLabels.
+type SetCompanyCustomFieldLabelsRequest struct {
+	WorkspaceID              string            `json:"workspace_id"`
+	CompanyCustomFieldLabels map[string]string `json:"company_custom_field_labels"`
+}
+
+// Validate checks the request; an empty map removes every label.
+func (r *SetCompanyCustomFieldLabelsRequest) Validate() error {
+	if r.WorkspaceID == "" {
+		return fmt.Errorf("workspace_id is required")
+	}
+	if !govalidator.IsAlphanumeric(r.WorkspaceID) || len(r.WorkspaceID) > 32 {
+		return fmt.Errorf("workspace_id must be alphanumeric, at most 32 characters")
+	}
+	return ValidateCustomFieldLabelMap(r.CompanyCustomFieldLabels)
 }
 
 // SetBlogSettingsRequest defines the request structure for setting blog settings

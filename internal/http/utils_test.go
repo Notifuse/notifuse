@@ -862,3 +862,37 @@ func TestWriteServiceError_ContactWriteRefusals(t *testing.T) {
 		})
 	}
 }
+
+func TestWriteServiceError_CompanyErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		code int
+		body string
+	}{
+		{"unknown company", domain.ErrCompanyNotFound, http.StatusNotFound, "Company not found"},
+		{"contact not linked", domain.ErrContactNotLinked, http.StatusNotFound, domain.ErrContactNotLinked.Error()},
+		{"name required", domain.ErrCompanyNameRequired, http.StatusBadRequest, domain.ErrCompanyNameRequired.Error()},
+		{"webmail domain", domain.ErrFreeMailCompanyDomain, http.StatusBadRequest, domain.ErrFreeMailCompanyDomain.Error()},
+		{"primary domain not owned", domain.ErrPrimaryDomainNotOwned, http.StatusBadRequest, domain.ErrPrimaryDomainNotOwned.Error()},
+		{"invalid cursor", domain.ErrInvalidCompanyCursor, http.StatusBadRequest, domain.ErrInvalidCompanyCursor.Error()},
+		{"duplicate company", domain.ErrDuplicateCompany, http.StatusBadRequest, domain.ErrDuplicateCompany.Error()},
+		{"two primaries", domain.ErrMultiplePrimaryCompanies, http.StatusBadRequest, domain.ErrMultiplePrimaryCompanies.Error()},
+		{"too many companies", domain.ErrTooManyCompanies, http.StatusBadRequest, domain.ErrTooManyCompanies.Error()},
+		{"identifiers of two companies", domain.ErrCompanyIdentityConflict, http.StatusConflict, domain.ErrCompanyIdentityConflict.Error()},
+		{"company changed", domain.ErrCompanyConflict, http.StatusConflict, domain.ErrCompanyConflict.Error()},
+		{"alias changed owner", domain.ErrCompanyAliasConflict, http.StatusConflict, domain.ErrCompanyAliasConflict.Error()},
+		{"concurrent link writes", domain.ErrContactLinkRetryable, http.StatusServiceUnavailable, domain.ErrContactLinkRetryable.Error()},
+		{"domain of another company", &domain.ErrCompanyDomainTaken{Domain: "acme.com", CompanyID: "co"}, http.StatusConflict, "domain acme.com already belongs to company co"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, err := range []error{tc.err, fmt.Errorf("failed to write companies: %w", tc.err)} {
+				rr := httptest.NewRecorder()
+				require.True(t, writeServiceError(rr, err, "fallback"))
+				assert.Equal(t, tc.code, rr.Code)
+				assert.Contains(t, rr.Body.String(), tc.body)
+				assert.NotContains(t, rr.Body.String(), "failed to write companies")
+			}
+		})
+	}
+}

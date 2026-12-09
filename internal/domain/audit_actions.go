@@ -83,6 +83,7 @@ const (
 	AuditTargetBlogTheme    = "blog_theme"
 	AuditTargetFile         = "file"
 	AuditTargetContact      = "contact"
+	AuditTargetCompany      = "company"
 	AuditTargetAnnotation   = "annotation"
 	AuditTargetLicence      = "licence"
 	AuditTargetSettings     = "settings"
@@ -129,22 +130,23 @@ var AuditedActions = map[string]AuditActionSpec{
 	"dataRetention.setDefaults": {Category: AuditCategorySystem, TargetType: AuditTargetSettings},
 
 	// workspaces
-	"workspaces.create":                  {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "id"},
-	"workspaces.update":                  {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "id"},
-	"workspaces.delete":                  {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "id"},
-	"workspaces.setBlogSettings":         {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
-	"workspaces.setCustomFieldLabels":    {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
-	"workspaces.setWebAnalyticsSettings": {Category: AuditCategoryWebAnalytics, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
-	"workspaces.setAuditLogSettings":     {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
-	"dataRetention.set":                  {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
-	"dataRetention.cancelPending":        {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
-	"dataRetention.retryBackfill":        {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
-	"workspaces.createDKIMDomain":        {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
-	"workspaces.regenerateDKIMKey":       {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
-	"workspaces.verifyDKIMDomain":        {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
-	"workspaces.deleteDKIMDomain":        {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
-	"workspaces.setMCPSettings":          {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
-	"workspaces.setBotProtection":        {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
+	"workspaces.create":                      {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "id"},
+	"workspaces.update":                      {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "id"},
+	"workspaces.delete":                      {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "id"},
+	"workspaces.setBlogSettings":             {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
+	"workspaces.setCustomFieldLabels":        {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
+	"workspaces.setCompanyCustomFieldLabels": {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
+	"workspaces.setWebAnalyticsSettings":     {Category: AuditCategoryWebAnalytics, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
+	"workspaces.setAuditLogSettings":         {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
+	"dataRetention.set":                      {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
+	"dataRetention.cancelPending":            {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
+	"dataRetention.retryBackfill":            {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
+	"workspaces.createDKIMDomain":            {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
+	"workspaces.regenerateDKIMKey":           {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
+	"workspaces.verifyDKIMDomain":            {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
+	"workspaces.deleteDKIMDomain":            {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
+	"workspaces.setMCPSettings":              {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
+	"workspaces.setBotProtection":            {Category: AuditCategoryWorkspaces, TargetType: AuditTargetWorkspace, TargetKey: "workspace_id"},
 
 	// members
 	"workspaces.inviteMember":       {Category: AuditCategoryMembers, TargetType: AuditTargetUser, TargetKey: "email"},
@@ -244,6 +246,9 @@ var AuditedActions = map[string]AuditActionSpec{
 	"lists.subscribe":           {Category: AuditCategoryContacts, TargetType: AuditTargetContact, TargetKey: "contact.email"},
 	"contactLists.updateStatus": {Category: AuditCategoryContacts, TargetType: AuditTargetContact, TargetKey: "email"},
 	"customEvents.import":       {Category: AuditCategoryContacts},
+	// companies follow contacts: their deletion and their import are recorded
+	"companies.delete": {Category: AuditCategoryContacts, TargetType: AuditTargetCompany, TargetKey: "id"},
+	"companies.import": {Category: AuditCategoryContacts},
 
 	// web analytics
 	"annotations.create":          {Category: AuditCategoryWebAnalytics, TargetType: AuditTargetAnnotation, ResponseKey: "annotation.id"},
@@ -284,6 +289,10 @@ var AuditExcludedRoutes = map[string]struct{}{
 	"transactional.send":         {},
 	"transactional.testTemplate": {},
 	"contactLists.removeContact": {},
+	"companies.upsert":           {},
+	"companies.link":             {},
+	"companies.unlink":           {},
+	"companies.setPrimary":       {},
 	// utilities and tests that change nothing durable
 	"llm.chat":                     {},
 	"email.testProvider":           {},
@@ -350,6 +359,9 @@ var AuditExcludedRoutes = map[string]struct{}{
 	"contacts.getByEmail":              {},
 	"contacts.getByExternalID":         {},
 	"contacts.getByID":                 {},
+	"companies.list":                   {},
+	"companies.get":                    {},
+	"companies.contacts":               {},
 	"customEvents.get":                 {},
 	"dataRetention.exportRuns":         {}, // counts only, never an address
 	"dataRetention.get":                {},
@@ -407,6 +419,9 @@ var AuditExcludedRoutes = map[string]struct{}{
 // the same route called on /api/ stays unrecorded.
 var MCPAuditedActions = map[string]AuditActionSpec{
 	"contacts.upsert":            {Category: AuditCategoryContacts, TargetType: AuditTargetContact},
+	"companies.upsert":           {Category: AuditCategoryContacts, TargetType: AuditTargetCompany},
+	"companies.link":             {Category: AuditCategoryContacts, TargetType: AuditTargetContact},
+	"companies.unlink":           {Category: AuditCategoryContacts, TargetType: AuditTargetContact},
 	"customEvents.upsert":        {Category: AuditCategoryContacts, TargetType: AuditTargetContact},
 	"contactLists.removeContact": {Category: AuditCategoryContacts, TargetType: AuditTargetContact},
 	"transactional.send":         {Category: AuditCategoryTransactional, TargetType: AuditTargetNotification},

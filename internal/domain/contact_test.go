@@ -3105,3 +3105,18 @@ func TestContact_IDPointer(t *testing.T) {
 	*id = "changed"
 	assert.Equal(t, "00000000-0000-4000-8000-000000000001", contact.ID, "the pointer is a copy")
 }
+
+func TestGetContactsRequest_CompanyFilterAndCompanies(t *testing.T) {
+	var r GetContactsRequest
+	require.NoError(t, r.FromQueryParams(url.Values{"workspace_id": {"ws"}, "company_id": {" co "}, "with_companies": {"true"}}))
+	assert.Equal(t, "co", r.CompanyID)
+	assert.True(t, r.WithCompanies)
+	require.NoError(t, r.Validate())
+
+	r = GetContactsRequest{}
+	require.NoError(t, r.FromQueryParams(url.Values{"workspace_id": {"ws"}, "with_companies": {"1"}}))
+	assert.False(t, r.WithCompanies, "only true asks for the companies")
+
+	r = GetContactsRequest{WorkspaceID: "ws", CompanyID: strings.Repeat("c", 33)}
+	assert.EqualError(t, r.Validate(), "company_id must be at most 32 characters")
+}

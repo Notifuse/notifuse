@@ -6351,3 +6351,21 @@ func TestWorkspaceSettings_PreserveOmittedKeepsDataRetention(t *testing.T) {
 		t.Fatalf("data_retention was not kept: %+v", request.Settings.DataRetention)
 	}
 }
+
+func TestSetCompanyCustomFieldLabelsRequestValidate(t *testing.T) {
+	ok := SetCompanyCustomFieldLabelsRequest{WorkspaceID: "ws1", CompanyCustomFieldLabels: map[string]string{"custom_string_1": "Sector", "custom_json_5": "Data"}}
+	assert.NoError(t, ok.Validate())
+	assert.NoError(t, (&SetCompanyCustomFieldLabelsRequest{WorkspaceID: "ws1"}).Validate(), "no labels removes them")
+	assert.EqualError(t, (&SetCompanyCustomFieldLabelsRequest{}).Validate(), "workspace_id is required")
+	assert.Error(t, (&SetCompanyCustomFieldLabelsRequest{WorkspaceID: "ws-1"}).Validate())
+	assert.EqualError(t, (&SetCompanyCustomFieldLabelsRequest{WorkspaceID: "ws1", CompanyCustomFieldLabels: map[string]string{"industry": "x"}}).Validate(), "invalid custom field key: industry")
+	assert.Error(t, (&SetCompanyCustomFieldLabelsRequest{WorkspaceID: "ws1", CompanyCustomFieldLabels: map[string]string{"custom_string_1": ""}}).Validate())
+	assert.Error(t, (&SetCompanyCustomFieldLabelsRequest{WorkspaceID: "ws1", CompanyCustomFieldLabels: map[string]string{"custom_string_1": strings.Repeat("x", 101)}}).Validate())
+}
+
+func TestWorkspaceSettingsValidateChecksCompanyLabels(t *testing.T) {
+	ws := WorkspaceSettings{Timezone: "UTC", DefaultLanguage: "en", Languages: []string{"en"}, CompanyCustomFieldLabels: map[string]string{"nope": "x"}}
+	err := ws.Validate("")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "invalid company custom field labels")
+}

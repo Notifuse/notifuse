@@ -2305,6 +2305,13 @@ func TestBuildTestPayload(t *testing.T) {
 		{"template.created", []string{"template"}},
 		{"template.updated", []string{"template"}},
 		{"template.deleted", []string{"template"}},
+		// webhook_companies_trigger and webhook_contact_companies_trigger.
+		{"company.created", []string{"company"}},
+		{"company.updated", []string{"company"}},
+		{"company.deleted", []string{"company"}},
+		{"company.linked", []string{"contact_id", "email", "company", "role", "is_primary"}},
+		{"company.link_updated", []string{"contact_id", "email", "company", "role", "is_primary", "previous_role", "previous_is_primary"}},
+		{"company.unlinked", []string{"contact_id", "email", "company", "role", "is_primary"}},
 	}
 
 	for _, tc := range cases {
@@ -2331,6 +2338,27 @@ func TestBuildTestPayload(t *testing.T) {
 			"tracking_opens_consent", "tracking_clicks_consent", "tracking_consent_updated_at", "tracking_consent_source",
 		}
 		assert.ElementsMatch(t, expected, keysOf(contact))
+	})
+
+	t.Run("the company object carries the business columns of companies", func(t *testing.T) {
+		company, ok := buildTestPayload("company.updated", "Notifuse")["company"].(map[string]interface{})
+		require.True(t, ok)
+		expected := []string{
+			"id", "external_id", "name", "industry", "employee_count", "annual_revenue", "phone",
+			"address_line_1", "address_line_2", "postcode", "city", "state", "country",
+			"custom_string_1", "custom_string_2", "custom_string_3", "custom_string_4", "custom_string_5",
+			"custom_number_1", "custom_number_2", "custom_number_3", "custom_number_4", "custom_number_5",
+			"custom_datetime_1", "custom_datetime_2", "custom_datetime_3", "custom_datetime_4", "custom_datetime_5",
+			"custom_json_1", "custom_json_2", "custom_json_3", "custom_json_4", "custom_json_5",
+			"created_at",
+		}
+		assert.ElementsMatch(t, expected, keysOf(company))
+	})
+
+	t.Run("a link names its company by id, external_id and name", func(t *testing.T) {
+		company, ok := buildTestPayload("company.linked", "Notifuse")["company"].(map[string]interface{})
+		require.True(t, ok)
+		assert.ElementsMatch(t, []string{"id", "external_id", "name"}, keysOf(company))
 	})
 
 	t.Run("the custom_event object carries every custom_events column", func(t *testing.T) {

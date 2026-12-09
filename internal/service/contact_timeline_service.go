@@ -38,6 +38,7 @@ var timelinePublicEntityTypes = []string{
 	domain.TimelineEntityContactSegment,
 	domain.TimelineEntityCustomEvent,
 	domain.TimelineEntityAutomation,
+	domain.TimelineEntityContactCompany,
 }
 
 // List retrieves timeline entries for a contact with pagination
