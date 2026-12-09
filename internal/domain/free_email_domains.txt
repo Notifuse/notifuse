@@ -6,7 +6,7 @@
 #     domains of pkg/disposable_emails, which are refused through that package.
 # Left out: universities, schools and public bodies (edu, ac, gov, gouv, mil, int), which are
 # organizations, and the corporate domains orange.com, att.com and comcast.com, whose
-# customers' mail is on other domains. Five domains of the sources were also removed by hand.
+# customers' mail is on other domains.
 # One lower-case ASCII domain per line; lines starting with # are comments.
 0-00.usa.cc
 0-mailer.dynv6.net
@@ -6964,6 +6964,7 @@ chat-tempmail.com
 chat-with-me.com
 chat.free.fr
 chat.ru
+chatclaude.top
 chatgptku.com
 chatgptku.pro
 chatgptmail.shop
@@ -7156,6 +7157,8 @@ classicmail.co.za
 classio.click
 classroom6x.gg
 claudd.com
+claude.pk
+claudecodechina.com
 claverfield.org
 clayhallventures.net
 clbed.us
@@ -16175,6 +16178,7 @@ ltusd.org
 ltv3lxub.zykn.dhezpxgr.biz.id
 lu1mtac.ooguy.com
 lu2aa0qm.zvno.bsstkler.my.id
+lubayaclaudel.com
 lubc3kjv.ztjdg.sesuaisnk.my.id
 lubrorein.com
 lucergmail.ru
@@ -16847,6 +16851,7 @@ mail2chuck.com
 mail2cindy.com
 mail2clark.com
 mail2classifieds.com
+mail2claude.com
 mail2cliff.com
 mail2clinic.com
 mail2clint.com
