@@ -78,8 +78,8 @@ func DisplayConditionsReferenceCompanies(root EmailBlock) bool {
 	return false
 }
 
-// blocksReferenceCompanies reports whether the content or a string attribute of a block of
-// the tree references companies.
+// blocksReferenceCompanies reports whether the content or an attribute of a block of the
+// tree, in the text the compiler renders it from (attributeText), references companies.
 func blocksReferenceCompanies(root EmailBlock) bool {
 	if isNilBlock(root) {
 		return false
