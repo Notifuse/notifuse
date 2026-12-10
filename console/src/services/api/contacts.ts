@@ -1,4 +1,5 @@
 import { api } from './client'
+import type { ContactCompany } from './companies'
 
 export interface ListContactsRequest {
   workspace_id: string
@@ -17,6 +18,10 @@ export interface ListContactsRequest {
   list_id?: string
   contact_list_status?: string
   segments?: string[]
+  // Contacts linked to this company.
+  company_id?: string
+  // Adds each contact's companies (`companies`), the primary first.
+  with_companies?: boolean
   // granted, denied, or unknown (no consent recorded)
   tracking_opens_consent?: TrackingConsentFilter
   tracking_clicks_consent?: TrackingConsentFilter
@@ -110,6 +115,12 @@ export interface Contact {
     matched_at?: string
     computed_at?: string
   }[]
+
+  /**
+   * The contact's companies, the effective primary first: on a contact read, and on
+   * contacts.list with with_companies.
+   */
+  companies?: ContactCompany[]
 }
 
 export interface ListContactsResponse {
@@ -177,6 +188,8 @@ export const contactsApi = {
     if (params.cursor) searchParams.append('cursor', params.cursor)
     if (params.with_contact_lists)
       searchParams.append('with_contact_lists', params.with_contact_lists.toString())
+    if (params.company_id) searchParams.append('company_id', params.company_id)
+    if (params.with_companies) searchParams.append('with_companies', 'true')
     if (params.export) searchParams.append('export', 'true')
     return api.get<ListContactsResponse>(`/api/contacts.list?${searchParams.toString()}`)
   },

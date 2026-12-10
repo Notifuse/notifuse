@@ -167,7 +167,7 @@ export const PERMISSION_DESCRIPTORS: Record<
   PermissionDescriptor
 > = {
   contacts: {
-    scope: msg`Contact records and their fields, contact timelines, and custom events recorded against contacts.`,
+    scope: msg`Contact records and their fields, contact timelines, custom events recorded against contacts, and companies with their links to contacts.`,
     read: {
       endpoints: [
         {
@@ -193,6 +193,18 @@ export const PERMISSION_DESCRIPTORS: Record<
         {
           endpoint: "/api/timeline.list",
           action: msg`Read one contact's full activity timeline`,
+        },
+        {
+          endpoint: "/api/companies.list",
+          action: msg`List companies, with their domains and contact counts`,
+        },
+        {
+          endpoint: "/api/companies.get",
+          action: msg`Read one company by its ID, external ID or domain`,
+        },
+        {
+          endpoint: "/api/companies.contacts",
+          action: msg`List the contacts linked to a company, with their role`,
         },
         {
           endpoint: "/api/customEvents.get",
@@ -253,6 +265,26 @@ export const PERMISSION_DESCRIPTORS: Record<
         {
           endpoint: "/api/customEvents.upsert",
           action: msg`Record or overwrite a custom event on a contact`,
+        },
+        {
+          endpoint: "/api/companies.upsert",
+          action: msg`Create a company or overwrite its fields and domains`,
+        },
+        {
+          endpoint: "/api/companies.delete",
+          action: msg`Delete a company and all its links to contacts`,
+        },
+        {
+          endpoint: "/api/companies.link",
+          action: msg`Link contacts to a company, set their role or make it their primary company`,
+        },
+        {
+          endpoint: "/api/companies.unlink",
+          action: msg`Remove contacts' links to a company`,
+        },
+        {
+          endpoint: "/api/companies.setPrimary",
+          action: msg`Make a company a contact's primary company`,
         },
         {
           endpoint: "/api/customEvents.import",
@@ -1061,6 +1093,10 @@ export const PERMISSION_DESCRIPTORS: Record<
           action: msg`Rename the workspace's custom contact field labels`,
         },
         {
+          endpoint: "/api/workspaces.setCompanyCustomFieldLabels",
+          action: msg`Rename the workspace's custom company field labels`,
+        },
+        {
           endpoint: "/api/workspaces.get",
           action: msg`Load the workspace record, which read or write both admit`,
         },
@@ -1078,7 +1114,7 @@ export const PERMISSION_DESCRIPTORS: Record<
         },
       ],
     },
-    caveat: msg`Workspace write is far narrower than its name: the only workspace endpoint it gates is /api/workspaces.setCustomFieldLabels. Renaming or deleting the workspace, creating, updating or deleting an integration, and testing an email provider, are owner-only and consult no permission at all — granting this does not confer them, and an owner has them without it. /api/workspaces.list is not gated either: it returns the workspaces you belong to whatever this switch says. Two settings endpoints that look like workspace configuration answer elsewhere — /api/workspaces.setBlogSettings to Blog write, and /api/workspaces.setWebAnalyticsSettings to Web Analytics write.`,
+    caveat: msg`Workspace write is far narrower than its name: the only workspace endpoints it gates are /api/workspaces.setCustomFieldLabels and /api/workspaces.setCompanyCustomFieldLabels. Renaming or deleting the workspace, creating, updating or deleting an integration, and testing an email provider, are owner-only and consult no permission at all — granting this does not confer them, and an owner has them without it. /api/workspaces.list is not gated either: it returns the workspaces you belong to whatever this switch says. Two settings endpoints that look like workspace configuration answer elsewhere — /api/workspaces.setBlogSettings to Blog write, and /api/workspaces.setWebAnalyticsSettings to Web Analytics write.`,
   },
 };
 

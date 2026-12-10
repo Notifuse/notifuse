@@ -82,6 +82,34 @@ describe('ExportContactsModal view', () => {
   })
 })
 
+describe('ExportContactsModal company filter', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(contactsApi.list).mockResolvedValue({ contacts: [], next_cursor: undefined } as never)
+  })
+
+  it('exports the contacts of the company the table filters on, named', async () => {
+    render(
+      <I18nProvider i18n={i18n}>
+        <ExportContactsModal
+          visible
+          onCancel={vi.fn()}
+          workspaceId="ws1"
+          workspace={undefined}
+          filters={{ company_id: 'co1' }}
+          companyName="Acme"
+          segmentsData={[]}
+          listsData={[]}
+        />
+      </I18nProvider>
+    )
+    expect(screen.getByText('Company: Acme', { exact: false })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /export/i }))
+    await waitFor(() => expect(contactsApi.list).toHaveBeenCalled())
+    expect(vi.mocked(contactsApi.list).mock.calls[0][0]).toMatchObject({ company_id: 'co1' })
+  })
+})
+
 describe('ExportContactsModal in French', () => {
   beforeEach(() => {
     vi.clearAllMocks()

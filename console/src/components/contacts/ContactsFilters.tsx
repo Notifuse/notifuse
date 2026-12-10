@@ -21,6 +21,8 @@ export interface ContactsFiltersProps {
   /** Removes every row filter: the fields, the search, the segments pill. */
   onClear: () => void
   onCreateSegment: () => void
+  /** The name of the company the contacts are filtered on (search.company_id), once read. */
+  companyName?: string
 }
 
 const GROUPS: { key: ContactFilterGroup; label: ReturnType<typeof msg> }[] = [
@@ -51,7 +53,8 @@ export function ContactsFilters({
   onApply,
   onRemove,
   onClear,
-  onCreateSegment
+  onCreateSegment,
+  companyName
 }: ContactsFiltersProps) {
   const { t, i18n } = useLingui()
   const active = useMemo(() => activeFilters(search, fields), [search, fields])
@@ -198,6 +201,8 @@ export function ContactsFilters({
     </div>
   )
 
+  // The company by its name, else its id (unknown or being deleted).
+  const companyLabel = companyName || search.company_id
   return (
     <>
       {active.map((filter) => {
@@ -221,6 +226,13 @@ export function ContactsFilters({
           onRemove={() => onRemove('segments')}
         />
       ) : null}
+      {search.company_id ? (
+        <FilterPill
+          label={t`Company: ${companyLabel}`}
+          removeLabel={t`Remove filter Company`}
+          onRemove={() => onRemove('company_id')}
+        />
+      ) : null}
       <Popover
         trigger="click"
         placement="bottomLeft"
@@ -235,7 +247,7 @@ export function ContactsFilters({
           {t`Filter`}
         </Button>
       </Popover>
-      {active.length > 0 || legacySegments.length > 0 || search.search ? (
+      {active.length > 0 || legacySegments.length > 0 || search.search || search.company_id ? (
         <Button type="link" onClick={onClear}>
           {t`Clear`}
         </Button>

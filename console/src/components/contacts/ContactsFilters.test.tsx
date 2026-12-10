@@ -138,6 +138,19 @@ describe('ContactsFilters', () => {
     expect(onRemove).toHaveBeenCalledWith('segments')
   })
 
+  it('shows the company filter by the company name, removable, with Clear', () => {
+    const { onRemove } = renderFilters({ search: { company_id: 'co1' } as ContactsSearch, companyName: 'Acme' })
+    expect(screen.getByText('Company: Acme')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Clear' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove filter Company' }))
+    expect(onRemove).toHaveBeenCalledWith('company_id')
+  })
+
+  it('shows the company id when the company is not found', () => {
+    renderFilters({ search: { company_id: 'co1' } as ContactsSearch })
+    expect(screen.getByText('Company: co1')).toBeInTheDocument()
+  })
+
   it('offers to create a segment only with segments write', () => {
     renderFilters()
     openPicker()

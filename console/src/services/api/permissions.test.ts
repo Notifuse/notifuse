@@ -345,3 +345,26 @@ describe('readOnlyGrant and isReadOnlyGrant', () => {
     expect(isReadOnlyGrant(undefined)).toBe(false)
   })
 })
+
+// companies.* answer to Contacts read or write, checked by the company service.
+describe('companies in the contacts catalogue', () => {
+  it('lists the company reads under Contacts read and the writes under Contacts write', () => {
+    const read = PERMISSION_DESCRIPTORS.contacts.read.endpoints.map((e) => e.endpoint)
+    const write = PERMISSION_DESCRIPTORS.contacts.write.endpoints.map((e) => e.endpoint)
+    expect(read).toEqual(expect.arrayContaining(['/api/companies.list', '/api/companies.get', '/api/companies.contacts']))
+    expect(write).toEqual(
+      expect.arrayContaining([
+        '/api/companies.upsert',
+        '/api/companies.delete',
+        '/api/companies.link',
+        '/api/companies.unlink',
+        '/api/companies.setPrimary'
+      ])
+    )
+  })
+
+  it('lists the company field labels under Workspace write', () => {
+    const write = PERMISSION_DESCRIPTORS.workspace.write.endpoints.map((e) => e.endpoint)
+    expect(write).toContain('/api/workspaces.setCompanyCustomFieldLabels')
+  })
+})

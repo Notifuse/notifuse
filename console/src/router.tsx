@@ -47,6 +47,7 @@ const CreateWorkspacePage = lazyRouteComponent(() => import("./pages/CreateWorks
 const DashboardPage = lazyRouteComponent(() => import("./pages/DashboardPage"), "DashboardPage");
 const WorkspaceSettingsPage = lazyRouteComponent(() => import("./pages/WorkspaceSettingsPage"), "WorkspaceSettingsPage");
 const ContactsPage = lazyRouteComponent(() => import("./pages/ContactsPage"), "ContactsPage");
+const CompaniesPage = lazyRouteComponent(() => import("./pages/CompaniesPage"), "CompaniesPage");
 const FileManagerPage = lazyRouteComponent(() => import("./pages/FileManagerPage"), "FileManagerPage");
 const TemplatesPage = lazyRouteComponent(() => import("./pages/TemplatesPage"), "TemplatesPage");
 const BroadcastsPage = lazyRouteComponent(() => import("./pages/BroadcastsPage"), "BroadcastsPage");
@@ -76,6 +77,7 @@ const AdaptiveFileManagerPage = adaptiveRouteComponent({ desktop: FileManagerPag
 const AdaptiveTransactionalNotificationsPage = adaptiveRouteComponent({ desktop: TransactionalNotificationsPage, mobile: MobileTransactionalPage });
 const AdaptiveLogsPage = adaptiveRouteComponent({ desktop: LogsPage, mobile: MobileLogsPage });
 const AdaptiveContactsPage = adaptiveRouteComponent({ desktop: ContactsPage, mobile: MobileContactsPage });
+const AdaptiveCompaniesPage = adaptiveRouteComponent({ desktop: CompaniesPage });
 const AdaptiveWorkspaceSettingsPage = adaptiveRouteComponent({ desktop: WorkspaceSettingsPage });
 const AdaptiveTemplatesPage = adaptiveRouteComponent({ desktop: TemplatesPage });
 const AdaptiveWebAnalyticsLivePage = adaptiveRouteComponent({ desktop: WebAnalyticsLivePage, mobile: MobileWebAnalyticsLivePage });
@@ -102,6 +104,8 @@ export interface ContactsSearch {
   segment_id?: string;
   /** Unified search on email, names and external ID. */
   search?: string;
+  /** Contacts linked to this company (a chip). */
+  company_id?: string;
   /** Email of the contact whose sheet is open. */
   contact?: string;
   limit?: number;
@@ -393,6 +397,7 @@ export const workspaceContactsRoute = createRoute({
       // A list and a segment are both views: the list wins.
       segment_id: listId ? undefined : searchText(search.segment_id),
       search: searchText(search.search),
+      company_id: searchText(search.company_id),
       contact: searchText(search.contact),
       limit: contactsLimit(search.limit),
     };
@@ -409,6 +414,21 @@ export const workspaceContactsRoute = createRoute({
       });
     }
   },
+});
+
+export interface CompaniesSearch {
+  /** The company whose sheet is open. */
+  company?: string;
+}
+
+export const workspaceCompaniesRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "/companies",
+  component: AdaptiveCompaniesPage,
+  staticData: { unpinSidebar: true },
+  validateSearch: (search: Record<string, unknown>): CompaniesSearch => ({
+    company: searchText(search.company),
+  }),
 });
 
 // eslint-disable-next-line react-refresh/only-export-components -- Internal redirect component
@@ -570,6 +590,7 @@ const routeTree = rootRoute.addChildren([
     workspaceBroadcastsRoute,
     workspaceAutomationsRoute,
     workspaceContactsRoute,
+    workspaceCompaniesRoute,
     workspaceListsRoute,
     workspaceTransactionalNotificationsRoute,
     workspaceLogsRoute,

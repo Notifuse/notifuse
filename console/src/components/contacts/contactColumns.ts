@@ -24,6 +24,8 @@ export const DEFAULT_VISIBLE_COLUMNS: Record<string, boolean> = {
   country: true,
   lists: true,
   segments: true,
+  // Reads each contact's companies (contacts.list with_companies) only while shown.
+  company: false,
   phone: false,
   address: false,
   job_title: false,
@@ -59,6 +61,7 @@ export function useSelectableColumns(
   return [
     { key: 'lists', title: t`Lists` },
     { key: 'segments', title: t`Segments` },
+    { key: 'company', title: t`Company` },
     { key: 'first_name', title: t`First Name` },
     { key: 'last_name', title: t`Last Name` },
     { key: 'full_name', title: t`Full Name` },

@@ -25,6 +25,15 @@ describe('contacts redesign API calls', () => {
     expect(lastUrl().searchParams.get('search')).toBe('ann doe')
   })
 
+  it('filters contacts.list by company, and asks for their companies', async () => {
+    await contactsApi.list({ workspace_id: 'ws', company_id: 'co1', with_companies: true })
+    expect(lastUrl().searchParams.get('company_id')).toBe('co1')
+    expect(lastUrl().searchParams.get('with_companies')).toBe('true')
+    await contactsApi.list({ workspace_id: 'ws', with_companies: false })
+    expect(lastUrl().searchParams.has('company_id')).toBe(false)
+    expect(lastUrl().searchParams.has('with_companies')).toBe(false)
+  })
+
   it('omits an empty search', async () => {
     await contactsApi.list({ workspace_id: 'ws', search: '' })
     expect(lastUrl().searchParams.has('search')).toBe(false)
