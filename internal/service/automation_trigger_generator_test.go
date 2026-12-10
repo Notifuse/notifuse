@@ -530,6 +530,40 @@ func TestAutomationTriggerGenerator_Generate(t *testing.T) {
 		assert.Contains(t, result.WHENClause, "NEW.entity_id = 'segment456'")
 	})
 
+	t.Run("company events with and without company_id", func(t *testing.T) {
+		for _, kind := range []string{"company.linked", "company.link_updated", "company.unlinked"} {
+			companyID := "cmp_o'neil"
+			filtered := &domain.Automation{ID: "testcompany", ListID: "list1", RootNodeID: "node1",
+				Trigger: &domain.TimelineTriggerConfig{EventKind: kind, CompanyID: &companyID, Frequency: domain.TriggerFrequencyEveryTime}}
+			result, err := gen.Generate(filtered)
+			require.NoError(t, err)
+			assert.Contains(t, result.WHENClause, "NEW.kind = '"+kind+"'")
+			assert.Contains(t, result.WHENClause, "NEW.entity_id = 'cmp_o''neil'")
+
+			unfiltered := &domain.Automation{ID: "testcompany", ListID: "list1", RootNodeID: "node1",
+				Trigger: &domain.TimelineTriggerConfig{EventKind: kind, Frequency: domain.TriggerFrequencyEveryTime}}
+			result, err = gen.Generate(unfiltered)
+			require.NoError(t, err)
+			assert.Contains(t, result.WHENClause, "NEW.kind = '"+kind+"'")
+			assert.NotContains(t, result.WHENClause, "entity_id")
+		}
+	})
+
+	t.Run("company condition compiled against the timeline row's contact", func(t *testing.T) {
+		role := "equals"
+		value := "CTO"
+		automation := &domain.Automation{ID: "testcompanycond", ListID: "list1", RootNodeID: "node1",
+			Trigger: &domain.TimelineTriggerConfig{EventKind: "company.linked", Frequency: domain.TriggerFrequencyEveryTime,
+				Conditions: &domain.TreeNode{Kind: "leaf", Leaf: &domain.TreeNodeLeaf{Source: domain.CompaniesLeafSource,
+					Company: &domain.CompanyCondition{Operator: "in", Scope: "primary", RoleOperator: &role, RoleValue: &value}}}}}
+		result, err := gen.Generate(automation)
+		require.NoError(t, err)
+		assert.Contains(t, result.FunctionBody, "cc.contact_id = NEW.contact_id")
+		assert.Contains(t, result.FunctionBody, "cc2.contact_id = NEW.contact_id")
+		assert.Contains(t, result.FunctionBody, "lower(cc.role) = lower('CTO')")
+		assert.NotContains(t, result.FunctionBody, "$1")
+	})
+
 	t.Run("custom_event with custom_event_name filter", func(t *testing.T) {
 		customEventName := "purchase"
 		automation := &domain.Automation{
@@ -1584,4 +1618,23 @@ func TestAutomationTriggerGenerator_OtherKindsDoNotCheckTheOperation(t *testing.
 		require.NoErrorf(t, err, trigger.EventKind)
 		assert.NotContainsf(t, result.FunctionBody, "NEW.operation", trigger.EventKind)
 	}
+}
+
+// CompileConditions gives the condition the trigger function evaluates, its arguments embedded,
+// and nothing for no conditions.
+func TestAutomationTriggerGeneratorCompileConditions(t *testing.T) {
+	g := NewAutomationTriggerGenerator(NewQueryBuilder())
+	tree := &domain.TreeNode{Kind: "leaf", Leaf: &domain.TreeNodeLeaf{
+		Source:  domain.CompaniesLeafSource,
+		Company: &domain.CompanyCondition{Operator: "in", Scope: "any", Filters: []*domain.DimensionFilter{{FieldName: "city", FieldType: "string", Operator: "equals", StringValues: []string{"O'Hara"}}}},
+	}}
+	cond, err := g.CompileConditions(tree, "NEW.contact_id")
+	require.NoError(t, err)
+	assert.Contains(t, cond, "cc.contact_id = NEW.contact_id")
+	assert.Contains(t, cond, "co.city = 'O''Hara'")
+	assert.NotContains(t, cond, "$1")
+
+	cond, err = g.CompileConditions(nil, "NEW.contact_id")
+	require.NoError(t, err)
+	assert.Empty(t, cond)
 }

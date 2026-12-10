@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
@@ -23,12 +25,38 @@ var previewTimeout = 10 * time.Second
 // segmentTreeDescription is the grammar of a segment tree, which the input
 // schema cannot carry without $ref. The decoder refuses unknown keys and the
 // tree's own validation runs before the service is called.
-const segmentTreeDescription = `Segment condition tree. A node is {"kind":"branch","branch":{"operator":"and"|"or","leaves":[node,...]}} or {"kind":"leaf","leaf":LEAF}. A branch needs at least one node. Groups nest.
+var segmentTreeDescription = buildSegmentTreeDescription()
+
+// companyFieldsDescription lists the company fields a companies leaf filters on, by type, from
+// domain.CompanyFilterFields.
+func companyFieldsDescription() string {
+	byType := map[string][]string{}
+	for name, field := range domain.CompanyFilterFields {
+		if name == domain.CompanyDomainFilterField {
+			continue
+		}
+		byType[field.Type] = append(byType[field.Type], name)
+	}
+	parts := make([]string, 0, 4)
+	for _, t := range []string{"string", "number", "time", "json"} {
+		names := byType[t]
+		sort.Strings(names)
+		parts = append(parts, t+": "+strings.Join(names, ", "))
+	}
+	return strings.Join(parts, ". ")
+}
+
+func buildSegmentTreeDescription() string {
+	return strings.Replace(segmentTreeGrammar, "{{COMPANY_FIELDS}}", companyFieldsDescription(), 1)
+}
+
+const segmentTreeGrammar = `Segment condition tree. A node is {"kind":"branch","branch":{"operator":"and"|"or","leaves":[node,...]}} or {"kind":"leaf","leaf":LEAF}. A branch needs at least one node. Groups nest.
 LEAF is one of:
 - {"source":"contacts","contact":{"filters":[FILTER,...]}}: all filters must match.
 - {"source":"contact_lists","contact_list":{"operator":"in"|"not_in","list_id":"<list id>","status":"active"|"pending"|"unsubscribed"|"bounced"|"complained" (optional)}}
 - {"source":"contact_timeline","contact_timeline":{"kind":"email.sent"|"email.opened"|"email.clicked"|"email.bounced"|"email.complained"|"email.unsubscribed"|"web.pageview"|"web.session","count_operator":"at_least"|"at_most"|"exactly","count_value":<integer >= 0>, optional "template_id" and "broadcast_id" (email kinds), "link_url" (email.clicked, substring), "timeframe_operator":"anytime"|"in_the_last_days"|"in_date_range"|"before_date"|"after_date", "timeframe_values":[...], "filters":[FILTER,...]}}
 - {"source":"retention","retention":{"operator":"expires_within_days","days":<1-365>}}: contacts the inactive-contact data retention deletes within that many days; it matches nobody while no contact retention is set. Automation triggers refuse it: trigger on segment.joined for a segment that uses it.
+- {"source":"companies","company":{"operator":"in"|"not_in","scope":"any"|"primary","role_operator":"any"|"contains"|"equals"|"is_not_set" (optional),"role_value":"<text, for contains and equals>","filters":[FILTER,...] (optional, at most 20)}}: the contact has (in) or has not (not_in) a company, or a main company (primary), meeting every filter, with that role. All the filters of one leaf apply to the same company; two leaves can match two companies. not_in with no role and no filter matches the contacts without a company. Company fields: {{COMPANY_FIELDS}}. domain matches one of the company's domains (equals, not_equals, contains, not_contains, is_set, is_not_set; not_equals and not_contains match a company none of whose domains match).
 - {"source":"custom_events_goals","custom_events_goal":{"goal_type":"purchase"|"subscription"|"lead"|"signup"|"booking"|"trial"|"other"|"*", optional "goal_name" and "event_name", "aggregate_operator":"sum"|"count"|"avg"|"min"|"max","operator":"gte"|"lte"|"eq"|"between","value":<number>,"value_2":<number, for between>,"timeframe_operator":"anytime"|"in_the_last_days"|"in_date_range"|"before_date"|"after_date","timeframe_values":[...] (unless anytime),"negate":<boolean, optional>,"filters":[FILTER,...] (optional, on event properties)}}
 FILTER: {"field_name":...,"field_type":"string"|"number"|"time"|"json","operator":...,"string_values":[...],"number_values":[...],"json_path":[...]}.
 Contact fields: string: email, external_id, timezone, language, first_name, last_name, phone, address_line_1, address_line_2, country, postcode, state, job_title, custom_string_1 to custom_string_5, tracking_opens_consent, tracking_clicks_consent, tracking_consent_source. number: custom_number_1 to custom_number_5. time: created_at, updated_at, tracking_consent_updated_at, custom_datetime_1 to custom_datetime_5. json: custom_json_1 to custom_json_5, with json_path (keys, or array indexes as strings).

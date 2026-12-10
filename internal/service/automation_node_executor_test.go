@@ -4819,3 +4819,76 @@ func TestBranchAndFilterNodes_CastJSONValuesDefensively(t *testing.T) {
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 }
+
+// buildCompanyConditionMap is a condition on the contact's companies: a main company in Health.
+func buildCompanyConditionMap() map[string]interface{} {
+	return map[string]interface{}{
+		"kind": "leaf",
+		"leaf": map[string]interface{}{
+			"source": "companies",
+			"company": map[string]interface{}{
+				"operator": "in",
+				"scope":    "primary",
+				"filters": []interface{}{
+					map[string]interface{}{"field_name": "industry", "field_type": "string", "operator": "equals", "string_values": []interface{}{"Health"}},
+				},
+			},
+		},
+	}
+}
+
+// Branch and filter nodes compile a condition on the contact's companies into a query on the
+// contact's links, and follow its answer.
+func TestBranchAndFilterNodesWithCompanyCondition(t *testing.T) {
+	contact := &domain.Contact{ID: "00000000-0000-0000-0000-0000000000a1", Email: "ada@example.com"}
+	run := func(t *testing.T, matches bool, node *domain.AutomationNode, executor func(*QueryBuilder, domain.WorkspaceRepository) NodeExecutor) *NodeExecutionResult {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+		db, mock, err := sqlmock.New()
+		require.NoError(t, err)
+		defer db.Close()
+		repo := mocks.NewMockWorkspaceRepository(ctrl)
+		repo.EXPECT().GetConnection(gomock.Any(), "ws1").Return(db, nil)
+		mock.ExpectQuery(`SELECT EXISTS[\s\S]*contact_companies[\s\S]*industry`).
+			WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(matches))
+		result, err := executor(NewQueryBuilder(), repo).Execute(context.Background(), NodeExecutionParams{WorkspaceID: "ws1", Node: node, ContactData: contact})
+		require.NoError(t, err)
+		require.NoError(t, mock.ExpectationsWereMet())
+		return result
+	}
+	branch := &domain.AutomationNode{ID: "branch1", Type: domain.NodeTypeBranch, Config: map[string]interface{}{
+		"paths": []interface{}{
+			map[string]interface{}{"id": "p1", "name": "Health", "next_node_id": "health_node", "conditions": buildCompanyConditionMap()},
+			map[string]interface{}{"id": "p2", "name": "Other", "next_node_id": "other_node"},
+		},
+		"default_path_id": "p2",
+	}}
+	filter := &domain.AutomationNode{ID: "filter1", Type: domain.NodeTypeFilter, Config: map[string]interface{}{
+		"continue_node_id": "continue_node", "exit_node_id": "exit_node", "conditions": buildCompanyConditionMap(),
+	}}
+	newBranch := func(q *QueryBuilder, r domain.WorkspaceRepository) NodeExecutor { return NewBranchNodeExecutor(q, r) }
+	newFilter := func(q *QueryBuilder, r domain.WorkspaceRepository) NodeExecutor { return NewFilterNodeExecutor(q, r) }
+
+	for _, tc := range []struct {
+		name    string
+		matches bool
+		want    string
+	}{{"matching", true, "health_node"}, {"not matching", false, "other_node"}} {
+		t.Run("branch, "+tc.name, func(t *testing.T) {
+			result := run(t, tc.matches, branch, newBranch)
+			require.NotNil(t, result.NextNodeID)
+			assert.Equal(t, tc.want, *result.NextNodeID)
+		})
+	}
+	for _, tc := range []struct {
+		name    string
+		matches bool
+		want    string
+	}{{"matching", true, "continue_node"}, {"not matching", false, "exit_node"}} {
+		t.Run("filter, "+tc.name, func(t *testing.T) {
+			result := run(t, tc.matches, filter, newFilter)
+			require.NotNil(t, result.NextNodeID)
+			assert.Equal(t, tc.want, *result.NextNodeID)
+		})
+	}
+}

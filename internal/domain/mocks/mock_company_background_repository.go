@@ -50,3 +50,18 @@ func (mr *MockCompanyBackgroundRepositoryMockRecorder) RunCompanyDeletionAttempt
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RunCompanyDeletionAttempt", reflect.TypeOf((*MockCompanyBackgroundRepository)(nil).RunCompanyDeletionAttempt), arg0, arg1, arg2, arg3, arg4)
 }
+
+// RunCompanyFanOutAttempt mocks base method.
+func (m *MockCompanyBackgroundRepository) RunCompanyFanOutAttempt(arg0 context.Context, arg1 string, arg2 *string, arg3 []string, arg4 time.Duration) (domain.CompanyFanOutAttempt, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RunCompanyFanOutAttempt", arg0, arg1, arg2, arg3, arg4)
+	ret0, _ := ret[0].(domain.CompanyFanOutAttempt)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// RunCompanyFanOutAttempt indicates an expected call of RunCompanyFanOutAttempt.
+func (mr *MockCompanyBackgroundRepositoryMockRecorder) RunCompanyFanOutAttempt(arg0, arg1, arg2, arg3, arg4 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RunCompanyFanOutAttempt", reflect.TypeOf((*MockCompanyBackgroundRepository)(nil).RunCompanyFanOutAttempt), arg0, arg1, arg2, arg3, arg4)
+}

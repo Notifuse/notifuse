@@ -187,12 +187,13 @@ SegmentTreeLeaf:
   properties:
     source:
       type: string
-      enum: [contacts, contact_lists, contact_timeline, custom_events_goals, retention]
+      enum: [contacts, contact_lists, contact_timeline, custom_events_goals, retention, companies]
       description: >
         `contacts` - the contact's fields (`contact`). `contact_lists` - list membership
         (`contact_list`). `contact_timeline` - events on the contact's timeline (`contact_timeline`).
         `custom_events_goals` - goals of custom events (`custom_events_goal`). `retention` - contacts
-        the inactive-contact data retention will delete soon (`retention`).
+        the inactive-contact data retention will delete soon (`retention`). `companies` - the
+        contact's companies and its role in each (`company`).
     contact:
       type: object
       properties:
@@ -211,6 +212,8 @@ SegmentTreeLeaf:
       $ref: '#/SegmentCustomEventsGoalCondition'
     retention:
       $ref: '#/SegmentRetentionCondition'
+    company:
+      $ref: '#/SegmentCompanyCondition'
   required:
     - source
 
@@ -385,6 +388,46 @@ SegmentRetentionCondition:
   required:
     - operator
     - days
+
+SegmentCompanyCondition:
+  type: object
+  description: >
+    The contacts that have (`in`) or have not (`not_in`) a company, or a main company, meeting
+    every filter, with the role given. All the filters of one condition apply to the same company:
+    two conditions can match two different companies. `not_in` with no role and no filter matches
+    the contacts without a company. A company being deleted no longer counts.
+  properties:
+    operator:
+      type: string
+      enum: [in, not_in]
+    scope:
+      type: string
+      enum: [any, primary]
+      description: '`any` - any of the contact''s companies. `primary` - its main company only.'
+    role_operator:
+      type: string
+      enum: [any, contains, equals, is_not_set]
+      description: >
+        The contact's role in that company. Absent or `any` - any role. `contains` and `equals`
+        compare `role_value` ignoring case. `is_not_set` - no role.
+    role_value:
+      type: string
+      maxLength: 100
+      description: Required by `contains` and `equals`, refused otherwise.
+    filters:
+      type: array
+      maxItems: 20
+      description: >
+        Filters on the company: `name`, `external_id`, `industry`, `employee_count`,
+        `annual_revenue`, `phone`, `address_line_1`, `address_line_2`, `postcode`, `city`, `state`,
+        `country`, `created_at`, `updated_at`, the custom fields, and `domain`, which matches one of
+        the company's domains (`equals`, `not_equals`, `contains`, `not_contains`, `is_set`,
+        `is_not_set`; a negative operator matches a company none of whose domains match).
+      items:
+        $ref: '#/SegmentDimensionFilter'
+  required:
+    - operator
+    - scope
 
 CreateSegmentRequest:
   type: object

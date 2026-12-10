@@ -25,6 +25,21 @@ type ContactSegmentQueueRepository interface {
 	// GetQueueSize returns the number of contacts in the queue
 	GetQueueSize(ctx context.Context, workspaceID string) (int, error)
 
+	// NextClaimable tells when the queue's oldest request becomes claimable: a request is
+	// claimed once it has waited delay, by the database's clock.
+	NextClaimable(ctx context.Context, workspaceID string, delay time.Duration) (ContactSegmentQueueClaimState, error)
+
 	// ClearQueue removes all items from the queue
 	ClearQueue(ctx context.Context, workspaceID string) error
 }
+
+// ContactSegmentQueueClaimState is when the oldest request of a segment queue becomes claimable.
+type ContactSegmentQueueClaimState struct {
+	// Empty: the queue holds no request.
+	Empty bool
+	// Wait is how long until the oldest request becomes claimable; zero or less when one is.
+	Wait time.Duration
+}
+
+// Claimable reports whether a request can be claimed now.
+func (s ContactSegmentQueueClaimState) Claimable() bool { return !s.Empty && s.Wait <= 0 }

@@ -2,7 +2,9 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
+	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 )
@@ -33,6 +35,25 @@ func (r *contactSegmentQueueRepository) RemoveFromQueue(ctx context.Context, wor
 	}
 
 	return nil
+}
+
+// NextClaimable reads, on the queued_at index, how long until the oldest request has waited
+// delay.
+func (r *contactSegmentQueueRepository) NextClaimable(ctx context.Context, workspaceID string, delay time.Duration) (domain.ContactSegmentQueueClaimState, error) {
+	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
+	if err != nil {
+		return domain.ContactSegmentQueueClaimState{}, fmt.Errorf("failed to get workspace connection: %w", err)
+	}
+	var wait sql.NullFloat64
+	if err := workspaceDB.QueryRowContext(ctx,
+		`SELECT EXTRACT(EPOCH FROM (min(queued_at) + make_interval(secs => $1) - NOW()))::float8 FROM contact_segment_queue`,
+		delay.Seconds()).Scan(&wait); err != nil {
+		return domain.ContactSegmentQueueClaimState{}, fmt.Errorf("failed to read the oldest queued request: %w", err)
+	}
+	if !wait.Valid {
+		return domain.ContactSegmentQueueClaimState{Empty: true}, nil
+	}
+	return domain.ContactSegmentQueueClaimState{Wait: time.Duration(wait.Float64 * float64(time.Second))}, nil
 }
 
 // GetQueueSize returns the number of contacts in the queue

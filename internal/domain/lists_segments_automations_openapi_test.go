@@ -423,6 +423,8 @@ func segmentTreeWith(field, value string) *TreeNode {
 			leaf.CustomEventsGoal = goal()
 		case "retention":
 			leaf.Retention = &RetentionCondition{Operator: RetentionConditionExpiresWithinDays, Days: 30}
+		case CompaniesLeafSource:
+			leaf.Company = &CompanyCondition{Operator: "in", Scope: CompanyConditionScopeAny}
 		}
 		return &TreeNode{Kind: "leaf", Leaf: leaf}
 	case "SegmentContactListCondition.operator":

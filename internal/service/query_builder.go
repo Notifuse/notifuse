@@ -21,6 +21,9 @@ import (
 type QueryBuilder struct {
 	allowedFields    map[string]fieldConfig
 	allowedOperators map[string]sqlOperator
+	// companyFields are the company fields a company condition filters on, qualified with the
+	// alias co: unqualified, created_at and updated_at would be ambiguous with contact_companies.
+	companyFields map[string]fieldConfig
 }
 
 // fieldConfig defines metadata for a field
@@ -40,10 +43,12 @@ func NewQueryBuilder() *QueryBuilder {
 	qb := &QueryBuilder{
 		allowedFields:    make(map[string]fieldConfig),
 		allowedOperators: make(map[string]sqlOperator),
+		companyFields:    make(map[string]fieldConfig),
 	}
 
 	// Initialize field whitelist for contacts table
 	qb.initializeContactFields()
+	qb.initializeCompanyFields()
 
 	// Initialize operator whitelist
 	qb.initializeOperators()
@@ -289,8 +294,14 @@ func (qb *QueryBuilder) parseLeaf(leaf *domain.TreeNodeLeaf, argIndex int, mode 
 		}
 		return qb.parseRetentionCondition(leaf.Retention, argIndex)
 
+	case domain.CompaniesLeafSource:
+		if leaf.Company == nil {
+			return "", nil, argIndex, fmt.Errorf("leaf with source 'companies' must have 'company' field")
+		}
+		return qb.parseCompanyCondition(leaf.Company, argIndex, mode, contactsIDRef)
+
 	default:
-		return "", nil, argIndex, fmt.Errorf("unsupported source: %s (supported: 'contacts', 'contact_lists', 'contact_timeline', 'custom_events_goals', 'retention')", leaf.Source)
+		return "", nil, argIndex, fmt.Errorf("unsupported source: %s (supported: 'contacts', 'contact_lists', 'contact_timeline', 'custom_events_goals', 'retention', 'companies')", leaf.Source)
 	}
 }
 
@@ -330,12 +341,17 @@ func (qb *QueryBuilder) parseContactConditions(contact *domain.ContactCondition,
 
 // parseFilter parses a single filter (field + operator + value)
 func (qb *QueryBuilder) parseFilter(filter *domain.DimensionFilter, argIndex int, mode castMode) (string, []interface{}, int, error) {
+	return qb.parseFilterIn(qb.allowedFields, filter, argIndex, mode)
+}
+
+// parseFilterIn parses a filter on one of fields.
+func (qb *QueryBuilder) parseFilterIn(fields map[string]fieldConfig, filter *domain.DimensionFilter, argIndex int, mode castMode) (string, []interface{}, int, error) {
 	if filter == nil {
 		return "", nil, argIndex, fmt.Errorf("filter cannot be nil")
 	}
 
 	// Validate field exists in whitelist
-	fieldCfg, ok := qb.allowedFields[filter.FieldName]
+	fieldCfg, ok := fields[filter.FieldName]
 	if !ok {
 		return "", nil, argIndex, fmt.Errorf("invalid field name: %s", filter.FieldName)
 	}
@@ -1240,6 +1256,14 @@ func (qb *QueryBuilder) parseLeafWithContactRef(leaf *domain.TreeNodeLeaf, argIn
 			return "", nil, argIndex, fmt.Errorf("leaf with source 'custom_events_goals' must have 'custom_events_goal' field")
 		}
 		return qb.parseCustomEventsGoalConditionWithContactRef(leaf.CustomEventsGoal, argIndex, contactRef)
+
+	case domain.CompaniesLeafSource:
+		if leaf.Company == nil {
+			return "", nil, argIndex, fmt.Errorf("leaf with source 'companies' must have 'company' field")
+		}
+		// A trigger condition runs on a timeline write: a value that cannot be converted reads
+		// as missing rather than aborting that write, as for the contact's own fields.
+		return qb.parseCompanyCondition(leaf.Company, argIndex, castDefensively, contactRef)
 
 	default:
 		return "", nil, argIndex, fmt.Errorf("unsupported source: %s", leaf.Source)

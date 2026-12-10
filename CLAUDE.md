@@ -37,8 +37,8 @@ One system database plus one database per workspace; a schema change can touch e
 - **Never amend a shipped `vN.go` to fix databases already at N.** The dispatcher selects
   `migrationVersion > currentDBVersion`, so an amended `vN.go` reaches fresh installs and databases
   below N and never those at N — silently. Always a new major.
-- **Altering `contacts`, `contact_lists`, `lists`, `custom_events` or `contact_timeline` means
-  regenerating automation trigger functions.** An automation's trigger conditions are compiled into its
+- **Altering `contacts`, `contact_lists`, `lists`, `custom_events`, `contact_timeline`, `companies`,
+  `company_domains` or `contact_companies` means regenerating automation trigger functions.** An automation's trigger conditions are compiled into its
   PL/pgSQL function body, and a function body registers no `pg_depend` entries — so renaming or dropping a
   column those conditions reference is not blocked and raises nothing at migration time. It arms a failure
   that fires on the next write to `contact_timeline`, which every contact, list, message-history,

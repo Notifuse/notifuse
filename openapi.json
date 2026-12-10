@@ -11829,9 +11829,10 @@
               "contact_lists",
               "contact_timeline",
               "custom_events_goals",
-              "retention"
+              "retention",
+              "companies"
             ],
-            "description": "`contacts` - the contact's fields (`contact`). `contact_lists` - list membership (`contact_list`). `contact_timeline` - events on the contact's timeline (`contact_timeline`). `custom_events_goals` - goals of custom events (`custom_events_goal`). `retention` - contacts the inactive-contact data retention will delete soon (`retention`).\n"
+            "description": "`contacts` - the contact's fields (`contact`). `contact_lists` - list membership (`contact_list`). `contact_timeline` - events on the contact's timeline (`contact_timeline`). `custom_events_goals` - goals of custom events (`custom_events_goal`). `retention` - contacts the inactive-contact data retention will delete soon (`retention`). `companies` - the contact's companies and its role in each (`company`).\n"
           },
           "contact": {
             "type": "object",
@@ -11859,6 +11860,9 @@
           },
           "retention": {
             "$ref": "#/components/schemas/SegmentRetentionCondition"
+          },
+          "company": {
+            "$ref": "#/components/schemas/SegmentCompanyCondition"
           }
         },
         "required": [
@@ -12407,9 +12411,12 @@
               "email.complained",
               "email.unsubscribed",
               "email.link_clicked",
-              "custom_event"
+              "custom_event",
+              "company.linked",
+              "company.link_updated",
+              "company.unlinked"
             ],
-            "description": "The timeline event that starts a journey. `list.*` events need `list_id`, `segment.*` events `segment_id`, `custom_event` `custom_event_name`.",
+            "description": "The timeline event that starts a journey. `list.*` events need `list_id`, `segment.*` events `segment_id`, `custom_event` `custom_event_name`. `company.*` events (a contact linked to a company, its link changed, or unlinked) take an optional `company_id`.",
             "example": "list.subscribed"
           },
           "list_id": {
@@ -12419,6 +12426,11 @@
           "segment_id": {
             "type": "string",
             "description": "For segment events."
+          },
+          "company_id": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "For `company.*` events: only links to this company. Without it, links to any company start a journey. Deleting a company records no `company.unlinked` event, and an automation filtered on a deleted company no longer starts.\n"
           },
           "custom_event_name": {
             "type": "string",
@@ -19727,6 +19739,54 @@
             }
           }
         }
+      },
+      "SegmentCompanyCondition": {
+        "type": "object",
+        "description": "The contacts that have (`in`) or have not (`not_in`) a company, or a main company, meeting every filter, with the role given. All the filters of one condition apply to the same company: two conditions can match two different companies. `not_in` with no role and no filter matches the contacts without a company. A company being deleted no longer counts.\n",
+        "properties": {
+          "operator": {
+            "type": "string",
+            "enum": [
+              "in",
+              "not_in"
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "any",
+              "primary"
+            ],
+            "description": "`any` - any of the contact's companies. `primary` - its main company only."
+          },
+          "role_operator": {
+            "type": "string",
+            "enum": [
+              "any",
+              "contains",
+              "equals",
+              "is_not_set"
+            ],
+            "description": "The contact's role in that company. Absent or `any` - any role. `contains` and `equals` compare `role_value` ignoring case. `is_not_set` - no role.\n"
+          },
+          "role_value": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Required by `contains` and `equals`, refused otherwise."
+          },
+          "filters": {
+            "type": "array",
+            "maxItems": 20,
+            "description": "Filters on the company: `name`, `external_id`, `industry`, `employee_count`, `annual_revenue`, `phone`, `address_line_1`, `address_line_2`, `postcode`, `city`, `state`, `country`, `created_at`, `updated_at`, the custom fields, and `domain`, which matches one of the company's domains (`equals`, `not_equals`, `contains`, `not_contains`, `is_set`, `is_not_set`; a negative operator matches a company none of whose domains match).\n",
+            "items": {
+              "$ref": "#/components/schemas/SegmentDimensionFilter"
+            }
+          }
+        },
+        "required": [
+          "operator",
+          "scope"
+        ]
       },
       "AutomationStats": {
         "type": "object",
