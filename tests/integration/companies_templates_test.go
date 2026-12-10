@@ -685,6 +685,22 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 		var msg *testutil.MailpitMessage
 		assert.Equal(t, 0, readsDuring(func() { msg = e.mustSendTransactional(tm.ID, email, nil) }))
 		assert.Equal(t, "News from our company", msg.Subject)
+
+		// Even 800 ms from a deadline, the send reads nothing and goes out.
+		notification, err := factory.CreateTransactionalNotification(e.ws, testutil.WithTransactionalNotificationChannels(
+			domain.ChannelTemplates{domain.TransactionalChannelEmail: domain.ChannelTemplate{TemplateID: tm.ID, Settings: map[string]any{}}}))
+		require.NoError(t, err)
+		email, _ = contactWithCompanies(t, "fb-none-deadline")
+		ctx, cancel := context.WithTimeout(context.WithValue(context.Background(), domain.SystemCallKey, true), 800*time.Millisecond)
+		defer cancel()
+		assert.Equal(t, 0, readsDuring(func() {
+			_, err = e.suite.ServerManager.GetApp().GetTransactionalNotificationService().SendNotification(ctx, e.ws, domain.TransactionalNotificationSendParams{
+				ID: notification.ID, Contact: &domain.Contact{Email: email}, Channels: []domain.TransactionalChannel{domain.TransactionalChannelEmail},
+			})
+		}))
+		require.NoError(t, err)
+		_, err = testutil.WaitForMailpitMessageByRecipient(t, email, 20*time.Second)
+		require.NoError(t, err)
 	})
 
 	t.Run("only the French translation shows the company: read for a French recipient only", func(t *testing.T) {
@@ -865,7 +881,7 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 		citing := template(t, testutil.WithTemplateSubject("A {{ contact.company.name | default: 'none' }}"))
 		plain := template(t, testutil.WithTemplateSubject("B plain"))
 		var emails []string
-		for i := 0; i < 6; i++ {
+		for i := 0; i < 12; i++ {
 			email, _ := contactWithCompanies(t, "fb-ab")
 			emails = append(emails, email)
 		}
@@ -883,6 +899,7 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 			seen[msg.Subject]++
 			assert.Contains(t, []string{"A Acme", "B plain"}, msg.Subject, "variation A shows the company, B does not")
 		}
+		assert.Len(t, seen, 2, "both variations were sent: %v", seen)
 		require.Eventually(t, func() bool { return len(e.batchFallbacks(broadcastID)) > 0 }, 30*time.Second, 200*time.Millisecond)
 		for _, n := range e.batchFallbacks(broadcastID) {
 			assert.Equal(t, 0, n)
