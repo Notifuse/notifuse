@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -65,7 +66,12 @@ const MaxContactsPerCompanyLink = 1000
 type UpsertCompanyRequest struct {
 	WorkspaceID string          `json:"workspace_id"`
 	Company     json.RawMessage `json:"company"`
+	// CreateOnly refuses to update a company the external_id or the first domain designates.
+	CreateOnly bool `json:"create_only,omitempty"`
 }
+
+// ErrCreateOnlyWithID: create_only creates, and an id designates a company to update.
+var ErrCreateOnlyWithID = errors.New("create_only cannot be used with an id")
 
 // Validate decodes and checks the company.
 func (r *UpsertCompanyRequest) Validate() (*Company, error) {
@@ -79,7 +85,15 @@ func (r *UpsertCompanyRequest) Validate() (*Company, error) {
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
+	if r.CreateOnly && c.ID != "" {
+		return nil, ErrCreateOnlyWithID
+	}
 	return c, nil
+}
+
+// Options are the upsert options the request sets.
+func (r *UpsertCompanyRequest) Options() UpsertCompanyOptions {
+	return UpsertCompanyOptions{CreateOnly: r.CreateOnly}
 }
 
 // ImportCompaniesRequest is the body of companies.import.
@@ -305,7 +319,7 @@ type CompanyService interface {
 	ListCompanies(ctx context.Context, workspaceID string, query CompanyListQuery) (*CompanyListResponse, error)
 	// GetCompany returns the company with its stats.
 	GetCompany(ctx context.Context, workspaceID string, lookup CompanyLookup) (*Company, error)
-	UpsertCompany(ctx context.Context, workspaceID string, company *Company) (result *Company, created bool, err error)
+	UpsertCompany(ctx context.Context, workspaceID string, company *Company, options UpsertCompanyOptions) (result *Company, created bool, err error)
 	// DeleteCompany starts the deletion; its links are removed in the background.
 	DeleteCompany(ctx context.Context, workspaceID, companyID string) error
 	ImportCompanies(ctx context.Context, workspaceID string, companies []json.RawMessage) ([]CompanyImportResult, error)

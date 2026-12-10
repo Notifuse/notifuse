@@ -155,8 +155,8 @@ func TestUpsertCompany_WritesGivenAndClearedFields(t *testing.T) {
 	f := newFixture(t)
 	f.reachable(contactsWrite())
 	audit := f.captureAudit()
-	f.companies.EXPECT().UpsertCompany(gomock.Any(), testWorkspaceID, gomock.Any()).
-		DoAndReturn(func(_ context.Context, _ string, company *domain.Company) (*domain.Company, bool, error) {
+	f.companies.EXPECT().UpsertCompany(gomock.Any(), testWorkspaceID, gomock.Any(), domain.UpsertCompanyOptions{}).
+		DoAndReturn(func(_ context.Context, _ string, company *domain.Company, _ domain.UpsertCompanyOptions) (*domain.Company, bool, error) {
 			assert.Equal(t, "Acme", company.Name)
 			assert.Equal(t, []string{"acme.com"}, company.Domains)
 			require.NotNil(t, company.City)
@@ -193,8 +193,8 @@ func TestUpsertCompany_TakesAnyJSONInTheCustomJSONFields(t *testing.T) {
 	f := newFixture(t)
 	f.reachable(contactsWrite())
 	f.captureAudit()
-	f.companies.EXPECT().UpsertCompany(gomock.Any(), testWorkspaceID, gomock.Any()).
-		DoAndReturn(func(_ context.Context, _ string, company *domain.Company) (*domain.Company, bool, error) {
+	f.companies.EXPECT().UpsertCompany(gomock.Any(), testWorkspaceID, gomock.Any(), domain.UpsertCompanyOptions{}).
+		DoAndReturn(func(_ context.Context, _ string, company *domain.Company, _ domain.UpsertCompanyOptions) (*domain.Company, bool, error) {
 			require.NotNil(t, company.CustomJSON1)
 			assert.Equal(t, []any{"enterprise", "emea"}, company.CustomJSON1.Data)
 			require.NotNil(t, company.CustomJSON2)
@@ -237,7 +237,7 @@ func TestUpsertCompany_MapsTheCompanyErrors(t *testing.T) {
 			f := newFixture(t)
 			f.reachable(contactsWrite())
 			f.captureAudit()
-			f.companies.EXPECT().UpsertCompany(gomock.Any(), testWorkspaceID, gomock.Any()).Return(nil, false, c.err)
+			f.companies.EXPECT().UpsertCompany(gomock.Any(), testWorkspaceID, gomock.Any(), domain.UpsertCompanyOptions{}).Return(nil, false, c.err)
 			assert.Equal(t, c.code, f.callTool("upsert_company", map[string]any{"workspace_id": testWorkspaceID, "name": "Acme"}).errorOf(t).Code)
 		})
 	}

@@ -245,13 +245,25 @@
       '403':
         $ref: '../components/responses.yaml#/Forbidden'
       '409':
-        description: The company or one of its domains belongs to another company, or changed during the request
+        description: |
+          One of its domains belongs to another company, its identifiers designate two companies, it changed during the
+          request, or, with `create_only`, the company already exists.
         content:
           application/json:
             schema:
-              $ref: '../components/schemas/common.yaml#/ErrorResponse'
-            example:
-              error: 'domain acme.com already belongs to company 2c4f8e0a1b3d5f7a9c1e3b5d7f9a1c3e'
+              $ref: '../components/schemas/company.yaml#/CompanyConflictResponse'
+            examples:
+              domainTaken:
+                summary: A domain of another company
+                value:
+                  error: 'domain acme.com already belongs to company 2c4f8e0a1b3d5f7a9c1e3b5d7f9a1c3e'
+                  company_id: 2c4f8e0a1b3d5f7a9c1e3b5d7f9a1c3e
+                  domain: acme.com
+              alreadyExists:
+                summary: With create_only, the company exists
+                value:
+                  error: company already exists
+                  company_id: 2c4f8e0a1b3d5f7a9c1e3b5d7f9a1c3e
       '500':
         $ref: '../components/responses.yaml#/ServerError'
 

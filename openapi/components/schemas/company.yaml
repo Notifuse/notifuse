@@ -371,6 +371,27 @@ UpsertCompanyRequest:
       example: ws_1234567890
     company:
       $ref: '#/CompanyInput'
+    create_only:
+      type: boolean
+      default: false
+      description: |
+        Only creates: when the `external_id` or the first of the `domains` designates a company, the call answers 409
+        with that company's `company_id` and writes nothing. Cannot be used with `company.id` (400).
+
+CompanyConflictResponse:
+  type: object
+  required: [error]
+  properties:
+    error:
+      type: string
+    company_id:
+      type: string
+      description: |
+        The company that already exists (`create_only`), or the one that owns the domain. Absent on the other
+        conflicts.
+    domain:
+      type: string
+      description: The domain that belongs to another company, on that conflict only.
 
 UpsertCompanyResponse:
   type: object

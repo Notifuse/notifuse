@@ -649,7 +649,7 @@ func TestLinkAliasResolvedFromOneSnapshot(t *testing.T) {
 		w.p = w.f.company(t, &domain.Company{Name: "P", ExternalID: ns("crm-x"), Domains: []string{"xcorp.io"}})
 		w.q = w.f.company(t, &domain.Company{Name: "Q", ExternalID: ns("crm-q"), Domains: []string{"qcorp.io"}})
 		upsert := func(t *testing.T, id, externalID, d string) {
-			_, _, err := w.f.repo.UpsertCompany(ctx, w.f.ws, &domain.Company{ID: id, ExternalID: ns(externalID), Domains: []string{d}})
+			_, _, err := w.f.repo.UpsertCompany(ctx, w.f.ws, &domain.Company{ID: id, ExternalID: ns(externalID), Domains: []string{d}}, domain.UpsertCompanyOptions{})
 			require.NoError(t, err)
 		}
 		// Each move is a pair of companies.upsert, the holder first, so that each commits.

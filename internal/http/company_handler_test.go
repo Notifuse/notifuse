@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -161,7 +162,7 @@ func TestCompanyHandler_Reads(t *testing.T) {
 func TestCompanyHandler_Writes(t *testing.T) {
 	t.Run("upsert decodes the company and answers whether it was created", func(t *testing.T) {
 		service, h := setupCompanyHandlerTest(t)
-		service.EXPECT().UpsertCompany(gomock.Any(), "ws", gomock.Any()).DoAndReturn(func(_ context.Context, _ string, c *domain.Company) (*domain.Company, bool, error) {
+		service.EXPECT().UpsertCompany(gomock.Any(), "ws", gomock.Any(), domain.UpsertCompanyOptions{}).DoAndReturn(func(_ context.Context, _ string, c *domain.Company, _ domain.UpsertCompanyOptions) (*domain.Company, bool, error) {
 			assert.Equal(t, "Acme", c.Name)
 			require.NotNil(t, c.City)
 			assert.True(t, c.City.IsNull, "null clears")
@@ -184,11 +185,29 @@ func TestCompanyHandler_Writes(t *testing.T) {
 	})
 
 	t.Run("upsert conflicts are 409", func(t *testing.T) {
-		for _, err := range []error{domain.ErrCompanyIdentityConflict, &domain.ErrCompanyDomainTaken{Domain: "acme.com", CompanyID: "x"}, domain.ErrCompanyConflict} {
+		for _, err := range []error{domain.ErrCompanyIdentityConflict, &domain.ErrCompanyDomainTaken{Domain: "acme.com", CompanyID: "x"}, domain.ErrCompanyConflict, &domain.ErrCompanyAlreadyExists{CompanyID: "x"}} {
 			service, h := setupCompanyHandlerTest(t)
-			service.EXPECT().UpsertCompany(gomock.Any(), "ws", gomock.Any()).Return(nil, false, err)
+			service.EXPECT().UpsertCompany(gomock.Any(), "ws", gomock.Any(), gomock.Any()).Return(nil, false, err)
 			assert.Equal(t, http.StatusConflict, companyCall(h.handleUpsert, http.MethodPost, "/x", `{"workspace_id":"ws","company":{"name":"A"}}`).Code)
 		}
+	})
+
+	t.Run("upsert with create_only passes it, and a company found is a 409 that names it", func(t *testing.T) {
+		service, h := setupCompanyHandlerTest(t)
+		service.EXPECT().UpsertCompany(gomock.Any(), "ws", gomock.Any(), domain.UpsertCompanyOptions{CreateOnly: true}).
+			Return(nil, false, fmt.Errorf("failed to upsert company: %w", &domain.ErrCompanyAlreadyExists{CompanyID: "co"}))
+		rr := companyCall(h.handleUpsert, http.MethodPost, "/x", `{"workspace_id":"ws","create_only":true,"company":{"name":"Acme","domains":["acme.com"]}}`)
+		require.Equal(t, http.StatusConflict, rr.Code)
+		m := decodeCompanyResponse(t, rr)
+		assert.Equal(t, "company already exists", m["error"])
+		assert.Equal(t, "co", m["company_id"])
+	})
+
+	t.Run("upsert with create_only and an id is a 400 before the service", func(t *testing.T) {
+		_, h := setupCompanyHandlerTest(t)
+		rr := companyCall(h.handleUpsert, http.MethodPost, "/x", `{"workspace_id":"ws","create_only":true,"company":{"id":"co","name":"Acme"}}`)
+		assert.Equal(t, http.StatusBadRequest, rr.Code)
+		assert.Contains(t, rr.Body.String(), "create_only cannot be used with an id")
 	})
 
 	t.Run("delete answers deleting, and 404 for an unknown company", func(t *testing.T) {

@@ -2381,14 +2381,28 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "409": {
-            "description": "The company or one of its domains belongs to another company, or changed during the request",
+            "description": "One of its domains belongs to another company, its identifiers designate two companies, it changed during the\nrequest, or, with `create_only`, the company already exists.\n",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/CompanyConflictResponse"
                 },
-                "example": {
-                  "error": "domain acme.com already belongs to company 2c4f8e0a1b3d5f7a9c1e3b5d7f9a1c3e"
+                "examples": {
+                  "domainTaken": {
+                    "summary": "A domain of another company",
+                    "value": {
+                      "error": "domain acme.com already belongs to company 2c4f8e0a1b3d5f7a9c1e3b5d7f9a1c3e",
+                      "company_id": "2c4f8e0a1b3d5f7a9c1e3b5d7f9a1c3e",
+                      "domain": "acme.com"
+                    }
+                  },
+                  "alreadyExists": {
+                    "summary": "With create_only, the company exists",
+                    "value": {
+                      "error": "company already exists",
+                      "company_id": "2c4f8e0a1b3d5f7a9c1e3b5d7f9a1c3e"
+                    }
+                  }
                 }
               }
             }
@@ -19471,6 +19485,11 @@
           },
           "company": {
             "$ref": "#/components/schemas/CompanyInput"
+          },
+          "create_only": {
+            "type": "boolean",
+            "default": false,
+            "description": "Only creates: when the `external_id` or the first of the `domains` designates a company, the call answers 409\nwith that company's `company_id` and writes nothing. Cannot be used with `company.id` (400).\n"
           }
         }
       },
@@ -19483,6 +19502,25 @@
           "created": {
             "type": "boolean",
             "description": "True when the company was created, false when an existing one was updated."
+          }
+        }
+      },
+      "CompanyConflictResponse": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "company_id": {
+            "type": "string",
+            "description": "The company that already exists (`create_only`), or the one that owns the domain. Absent on the other\nconflicts.\n"
+          },
+          "domain": {
+            "type": "string",
+            "description": "The domain that belongs to another company, on that conflict only."
           }
         }
       },

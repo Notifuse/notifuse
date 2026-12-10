@@ -98,22 +98,25 @@ func (s *CompanyService) GetCompany(ctx context.Context, workspaceID string, loo
 	return company, nil
 }
 
-func (s *CompanyService) UpsertCompany(ctx context.Context, workspaceID string, company *domain.Company) (*domain.Company, bool, error) {
+func (s *CompanyService) UpsertCompany(ctx context.Context, workspaceID string, company *domain.Company, options domain.UpsertCompanyOptions) (*domain.Company, bool, error) {
 	ctx, _, err := s.authorize(ctx, workspaceID, domain.PermissionTypeWrite)
 	if err != nil {
 		return nil, false, err
 	}
-	return s.upsert(ctx, workspaceID, company)
+	return s.upsert(ctx, workspaceID, company, options)
 }
 
-func (s *CompanyService) upsert(ctx context.Context, workspaceID string, company *domain.Company) (*domain.Company, bool, error) {
+func (s *CompanyService) upsert(ctx context.Context, workspaceID string, company *domain.Company, options domain.UpsertCompanyOptions) (*domain.Company, bool, error) {
 	if company == nil {
 		return nil, false, domain.ValidationError{Message: "company is required"}
 	}
 	if err := company.Validate(); err != nil {
 		return nil, false, domain.ValidationError{Message: err.Error()}
 	}
-	result, created, err := s.companies.UpsertCompany(ctx, workspaceID, company)
+	if options.CreateOnly && company.ID != "" {
+		return nil, false, domain.ValidationError{Message: domain.ErrCreateOnlyWithID.Error()}
+	}
+	result, created, err := s.companies.UpsertCompany(ctx, workspaceID, company, options)
 	if err != nil {
 		return nil, false, fmt.Errorf("failed to upsert company: %w", err)
 	}
@@ -154,7 +157,7 @@ func (s *CompanyService) ImportCompanies(ctx context.Context, workspaceID string
 		company, err := domain.CompanyFromJSON(raw)
 		if err == nil {
 			var created bool
-			company, created, err = s.upsert(ctx, workspaceID, company)
+			company, created, err = s.upsert(ctx, workspaceID, company, domain.UpsertCompanyOptions{})
 			if err == nil {
 				result.CompanyID = company.ID
 				result.Action = domain.CompanyImportActionUpdate

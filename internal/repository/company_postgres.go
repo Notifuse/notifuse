@@ -191,7 +191,9 @@ func sameResolution(a, b companyResolution) bool {
 }
 
 // target returns the company the request designates ("" for a creation) or a business error.
-func (r companyResolution) target(c *domain.Company) (string, error) {
+// With options.CreateOnly, a company designated is refused, after an identity conflict and
+// before a domain of another company.
+func (r companyResolution) target(c *domain.Company, options domain.UpsertCompanyOptions) (string, error) {
 	if c.ID != "" && (r.byID == "" || r.idDeleting) {
 		return "", domain.ErrCompanyNotFound
 	}
@@ -205,6 +207,9 @@ func (r companyResolution) target(c *domain.Company) (string, error) {
 		}
 		target = candidate
 	}
+	if options.CreateOnly && target != "" {
+		return "", &domain.ErrCompanyAlreadyExists{CompanyID: target}
+	}
 	for _, d := range c.Domains {
 		if owner, ok := r.owners[d]; ok && owner != target {
 			return "", &domain.ErrCompanyDomainTaken{Domain: d, CompanyID: owner}
@@ -213,7 +218,7 @@ func (r companyResolution) target(c *domain.Company) (string, error) {
 	return target, nil
 }
 
-func (r *companyRepository) UpsertCompany(ctx context.Context, workspaceID string, company *domain.Company) (*domain.Company, bool, error) {
+func (r *companyRepository) UpsertCompany(ctx context.Context, workspaceID string, company *domain.Company, options domain.UpsertCompanyOptions) (*domain.Company, bool, error) {
 	if err := company.Validate(); err != nil {
 		return nil, false, err
 	}
@@ -222,7 +227,7 @@ func (r *companyRepository) UpsertCompany(ctx context.Context, workspaceID strin
 		return nil, false, fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 	for attempt := 0; attempt < companyUpsertAttempts; attempt++ {
-		result, created, err := r.upsertCompanyOnce(ctx, db, company)
+		result, created, err := r.upsertCompanyOnce(ctx, db, company, options)
 		if !errors.Is(err, errCompanyUpsertRetry) {
 			return result, created, err
 		}
@@ -239,7 +244,7 @@ func companyRetryable(err error) error {
 	return err
 }
 
-func (r *companyRepository) upsertCompanyOnce(ctx context.Context, db *sql.DB, c *domain.Company) (result *domain.Company, created bool, err error) {
+func (r *companyRepository) upsertCompanyOnce(ctx context.Context, db *sql.DB, c *domain.Company, options domain.UpsertCompanyOptions) (result *domain.Company, created bool, err error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, false, fmt.Errorf("failed to begin the company upsert: %w", err)
@@ -250,7 +255,7 @@ func (r *companyRepository) upsertCompanyOnce(ctx context.Context, db *sql.DB, c
 	if err != nil {
 		return nil, false, companyRetryable(fmt.Errorf("failed to resolve the company: %w", err))
 	}
-	target, err := resolution.target(c)
+	target, err := resolution.target(c, options)
 	if err != nil {
 		return nil, false, err
 	}
