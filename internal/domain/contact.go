@@ -103,6 +103,10 @@ type Contact struct {
 	// Companies is the companies field of contacts.upsert and of an import line: nil when
 	// absent or null. It is never serialized with the contact.
 	Companies *ContactCompaniesInput `json:"-"`
+
+	// parseErr is why an import line could not be read: Validate reports it in place of the
+	// checks of the fields the line could not give.
+	parseErr error
 }
 
 // ErrContactIDNotUUID: the id given for a contact is not a UUID, so it cannot be a contact's.
@@ -126,6 +130,9 @@ func (c *Contact) ValidateBeforeRights() error {
 
 // Validate ensures that the contact has all required fields
 func (c *Contact) Validate() error {
+	if c.parseErr != nil {
+		return c.parseErr
+	}
 	c.ID = strings.ToLower(strings.TrimSpace(c.ID))
 	if c.ID != "" && !IsContactID(c.ID) {
 		return ErrContactIDNotUUID
@@ -815,8 +822,9 @@ func (r *BatchImportContactsRequest) Validate() (contacts []*Contact, workspaceI
 	for _, contactJson := range contactsArray {
 		contact, err := FromJSON(contactJson)
 		if err != nil {
-			// For unparseable contacts, create an empty contact that will fail validation in the service
-			contact = &Contact{}
+			// The line fails in the service with the reason it could not be read, and the
+			// email it gave names it in the answer.
+			contact = &Contact{Email: NormalizeEmail(contactJson.Get("email").String()), parseErr: err}
 		}
 		contact.Companies = ParseContactCompaniesInput(contactJson)
 		contacts = append(contacts, contact)

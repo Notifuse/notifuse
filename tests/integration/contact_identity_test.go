@@ -457,6 +457,38 @@ func TestContactImportAppliesRowsInOrderByAnyIdentifier(t *testing.T) {
 			[]string{operations[0].Action, operations[1].Action, operations[2].Action, operations[3].Action})
 	})
 
+	t.Run("a row that cannot be read fails with its reason and its email, the others are written", func(t *testing.T) {
+		// Another tool's own id in the id column, an invalid email and a field of the wrong type:
+		// each row says why it failed instead of failing as a row without an email.
+		withForeignID, wrongType, valid := f.email("foreign-id"), f.email("wrong-type"), f.email("valid")
+		operations := importRows(t, fmt.Sprintf(`[
+			{"id": "0V2GOPNvwqVskBbmNjoXQmvQfCn1", "email": %q},
+			{"email": "not-an-email"},
+			{"email": %q, "first_name": 12},
+			{"email": %q}
+		]`, withForeignID, wrongType, valid))
+
+		require.Len(t, operations, 4)
+		failed := map[string]string{}
+		for _, operation := range operations[:3] {
+			assert.Equal(t, "error", operation.Action)
+			assert.NotContains(t, operation.Error, "email is required")
+			failed[operation.Email] = operation.Error
+		}
+		assert.Contains(t, failed[withForeignID], "at index 0: id must be a UUID")
+		assert.Contains(t, failed["not-an-email"], "at index 1: invalid email format")
+		assert.Contains(t, failed[wrongType], "at index 2: invalid type for first_name")
+		assert.Equal(t, "create", operations[3].Action)
+		assert.Equal(t, valid, operations[3].Email)
+
+		_, ok := f.byEmail(withForeignID)
+		assert.False(t, ok, "a refused row creates nobody")
+		_, ok = f.byEmail(wrongType)
+		assert.False(t, ok, "a refused row creates nobody")
+		_, ok = f.byEmail(valid)
+		assert.True(t, ok)
+	})
+
 	f.identifiersAreUnique()
 }
 

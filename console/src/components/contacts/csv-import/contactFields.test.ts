@@ -5,6 +5,7 @@ import {
   autoMapColumns,
   designatesContact,
   hasIdentifierColumn,
+  idColumnHoldsForeignIds,
   mappingsForHeaders,
   rowToContact,
   useContactImportFields,
@@ -44,6 +45,20 @@ describe('autoMapColumns', () => {
       custom_string_1: 'company'
     })
   })
+
+  it('maps camelCase, snake_case, kebab-case and dotted names alike', () => {
+    expect(autoMapColumns(['firstName', 'e-mail'], fields)).toEqual({ first_name: 'firstName', email: 'e-mail' })
+    expect(autoMapColumns(['first.name'], fields)).toEqual({ first_name: 'first.name' })
+  })
+
+  it('maps another name of the email column only when no column is named Email', () => {
+    expect(autoMapColumns(['primaryEmail', 'firstName'], fields)).toEqual({
+      email: 'primaryEmail',
+      first_name: 'firstName'
+    })
+    expect(autoMapColumns(['Email address'], fields)).toEqual({ email: 'Email address' })
+    expect(autoMapColumns(['primaryEmail', 'email'], fields)).toEqual({ email: 'email' })
+  })
 })
 
 describe('the contact id column', () => {
@@ -53,6 +68,7 @@ describe('the contact id column', () => {
     expect(autoMapColumns(['id', 'email'], withID)).toEqual({ email: 'email' })
     expect(autoMapColumns(['contact_id'], withID)).toEqual({ id: 'contact_id' })
     expect(autoMapColumns(['Contact ID'], withID)).toEqual({ id: 'Contact ID' })
+    expect(autoMapColumns(['contactId', 'ID'], withID)).toEqual({ id: 'contactId' })
   })
 })
 
@@ -80,6 +96,26 @@ describe('designatesContact', () => {
 describe('mappingsForHeaders', () => {
   it('drops a saved mapping whose column this file does not have', () => {
     expect(mappingsForHeaders({ email: 'Email', first_name: 'Prénom' }, ['Email', 'Name'])).toEqual({ email: 'Email' })
+  })
+})
+
+describe('idColumnHoldsForeignIds', () => {
+  const headers = ['id', 'primaryEmail']
+  const contactID = '0190a1b2-c3d4-7e5f-8a6b-0c1d2e3f4a5b'
+
+  it('finds another tool\'s id in the column mapped to Contact ID', () => {
+    const rows = [[contactID, 'a@x.com'], ['0V2GOPNvwqVskBbmNjoXQmvQfCn1', 'b@x.com']]
+    expect(idColumnHoldsForeignIds(rows, headers, { id: 'id', email: 'primaryEmail' })).toBe(true)
+  })
+
+  it('accepts contact IDs and empty cells', () => {
+    const rows = [[contactID, 'a@x.com'], ['', 'b@x.com'], [null, 'c@x.com'], [` ${contactID.toUpperCase()} `, 'd@x.com']]
+    expect(idColumnHoldsForeignIds(rows, headers, { id: 'id', email: 'primaryEmail' })).toBe(false)
+  })
+
+  it('says nothing when no column is mapped to Contact ID', () => {
+    const rows = [['0V2GOPNvwqVskBbmNjoXQmvQfCn1', 'a@x.com']]
+    expect(idColumnHoldsForeignIds(rows, headers, { external_id: 'id', email: 'primaryEmail' })).toBe(false)
   })
 })
 

@@ -14,7 +14,10 @@ import { ContactsCsvUploadDrawer } from './ContactsCsvUploadDrawer'
 const parse = vi.hoisted(() => vi.fn())
 vi.mock('papaparse', () => ({ default: { parse } }))
 
-vi.mock('../../services/api/contacts', () => ({ contactsApi: { batchImport: vi.fn() } }))
+vi.mock('../../services/api/contacts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/api/contacts')>()),
+  contactsApi: { batchImport: vi.fn() }
+}))
 
 vi.mock('../../lib/csv', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/csv')>()),
@@ -224,6 +227,25 @@ describe('ContactsCsvUploadDrawer', () => {
       screen.getByText('No Email column: rows only update the contacts their ID or external ID designates')
     ).toBeInTheDocument()
     expect(screen.queryByText('Email column mapped')).toBeNull()
+  })
+
+  it('warns when the column mapped to Contact ID holds another tool\'s ids, and moves it to External ID', async () => {
+    csv(['id', 'email'], [['0V2GOPNvwqVskBbmNjoXQmvQfCn1', 'a@b.co']])
+    createdAll()
+    renderDrawer()
+    await uploadCsv()
+    await screen.findByText('Email column mapped')
+    expect(screen.queryByText('The column id does not hold contact IDs')).toBeNull()
+
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Field for the column id' }))
+    await userEvent.click(await screen.findByTitle('Contact ID'))
+    expect(await screen.findByText('The column id does not hold contact IDs')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Import into External ID' }))
+    expect(screen.queryByText('The column id does not hold contact IDs')).toBeNull()
+    await userEvent.click(importButton())
+    await waitFor(() => expect(batchImport).toHaveBeenCalled())
+    expect(batchImport.mock.calls[0][0].contacts).toEqual([{ external_id: '0V2GOPNvwqVskBbmNjoXQmvQfCn1', email: 'a@b.co' }])
   })
 
   it('keeps Import disabled until a column is mapped to Email', async () => {
