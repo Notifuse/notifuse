@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -643,6 +644,12 @@ func TestImportDuringContactCreateReplaysChunkRowByRow(t *testing.T) {
 // contact.updated.
 func (f *contactWriteFixture) liveContactUpdatedAutomation() string {
 	f.t.Helper()
+	return f.liveAutomationOn("contact.updated")
+}
+
+// liveAutomationOn creates and activates an automation that enrols every event of the kind.
+func (f *contactWriteFixture) liveAutomationOn(event string) string {
+	f.t.Helper()
 	list, err := f.factory.CreateList(f.workspace.ID)
 	require.NoError(f.t, err)
 	template, err := f.factory.CreateTemplate(f.workspace.ID)
@@ -650,8 +657,8 @@ func (f *contactWriteFixture) liveContactUpdatedAutomation() string {
 	automationID, triggerNodeID, emailNodeID := shortuuid.New(), shortuuid.New(), shortuuid.New()
 	status, raw, err := f.post("/api/automations.create", map[string]any{
 		"automation": map[string]any{
-			"id": automationID, "workspace_id": f.workspace.ID, "name": "On contact.updated", "status": "draft", "list_id": list.ID,
-			"trigger":      map[string]any{"event_kind": "contact.updated", "frequency": "every_time"},
+			"id": automationID, "workspace_id": f.workspace.ID, "name": "On " + event, "status": "draft", "list_id": list.ID,
+			"trigger":      map[string]any{"event_kind": event, "frequency": "every_time"},
 			"root_node_id": triggerNodeID,
 			"nodes": []map[string]any{
 				{"id": triggerNodeID, "automation_id": automationID, "type": "trigger", "config": map[string]any{},
@@ -1245,41 +1252,117 @@ func TestImportByEmailDomainDuringCompanyDeleteImportsContactWithoutLink(t *test
 // An import line linked by the domain of its email, whose domain moves from A to B after
 // the import read the domains: the line resolves the domain again under lock and links B.
 func TestImportByEmailDomainDuringDomainMoveLinksCurrentOwner(t *testing.T) {
-	f := newContactWriteFixture(t)
-	companies := repository.NewCompanyRepository(f.workspaceRepo())
-	f.subscribeWebhook("w", "company.linked")
-	d := "moved-" + f.run + ".example"
-	email := "someone@" + d
-	f.companies("own-a", "own-b")
-	f.exec(`INSERT INTO company_domains (domain, company_id, is_primary) VALUES ($1, 'own-a', true)`, d)
+	t.Run("the domain moves during the read: linked to its current owner", func(t *testing.T) {
+		f := newContactWriteFixture(t)
+		companies := repository.NewCompanyRepository(f.workspaceRepo())
+		f.subscribeWebhook("w", "company.linked")
+		d := "moved-" + f.run + ".example"
+		email := "someone@" + d
+		f.companies("own-a", "own-b")
+		f.exec(`INSERT INTO company_domains (domain, company_id, is_primary) VALUES ($1, 'own-a', true)`, d)
 
-	var reached atomic.Int32
-	service.SetContactImportAfterDomainReadHook(func(ctx context.Context) {
-		if reached.Add(1) != 1 {
-			return
+		var reached atomic.Int32
+		service.SetContactImportAfterDomainReadHook(func(ctx context.Context) {
+			if reached.Add(1) != 1 {
+				return
+			}
+			// Two committed changes of the companies: the domain leaves A, then joins B.
+			if _, _, err := companies.UpsertCompany(ctx, f.workspace.ID, &domain.Company{ID: "own-a", Domains: []string{}}); err != nil {
+				panic(err)
+			}
+			if _, _, err := companies.UpsertCompany(ctx, f.workspace.ID, &domain.Company{ID: "own-b", Domains: []string{d}}); err != nil {
+				panic(err)
+			}
+		})
+		answer := f.importOK([]map[string]any{{"email": email}}, map[string]any{"link_companies_by_email_domain": true})
+		service.SetContactImportAfterDomainReadHook(nil)
+
+		require.Equal(t, int32(1), reached.Load())
+		assert.Equal(t, 1, answer.LinkedByEmailDomain)
+		stored, found := f.byEmail(email)
+		require.True(t, found)
+		assert.Equal(t, []string{"own-b*"}, f.links(stored.ID), "linked to the domain's owner under lock")
+		var targets []string
+		for _, e := range f.webhookEvents("w") {
+			targets = append(targets, e.Payload["company"].(map[string]any)["id"].(string))
 		}
-		// Two committed changes of the companies: the domain leaves A, then joins B.
-		if _, _, err := companies.UpsertCompany(ctx, f.workspace.ID, &domain.Company{ID: "own-a", Domains: []string{}}); err != nil {
-			panic(err)
-		}
-		if _, _, err := companies.UpsertCompany(ctx, f.workspace.ID, &domain.Company{ID: "own-b", Domains: []string{d}}); err != nil {
-			panic(err)
-		}
+		assert.Equal(t, []string{"own-b"}, targets, "one company.linked, for B")
+		f.linksStayConsistent()
 	})
-	answer := f.importOK([]map[string]any{{"email": email}}, map[string]any{"link_companies_by_email_domain": true})
-	service.SetContactImportAfterDomainReadHook(nil)
 
-	require.Equal(t, int32(1), reached.Load())
-	assert.Equal(t, 1, answer.LinkedByEmailDomain)
-	stored, found := f.byEmail(email)
-	require.True(t, found)
-	assert.Equal(t, []string{"own-b*"}, f.links(stored.ID), "linked to the domain's owner under lock")
-	var targets []string
-	for _, e := range f.webhookEvents("w") {
-		targets = append(targets, e.Payload["company"].(map[string]any)["id"].(string))
-	}
-	assert.Equal(t, []string{"own-b"}, targets, "one company.linked, for B")
-	f.linksStayConsistent()
+	// An existing contact without links, and a live automation that a link enrols into. The
+	// import line writes the contact and its link, and stops before its commit, holding the
+	// contact's row. A session of the test, whose deadlock_timeout is the longer, holds the
+	// automation's row and asks for the contact's. The commit runs the deferred link triggers,
+	// whose enrolment asks for the automation's row: the cycle closes at the commit, PostgreSQL
+	// ends the import's transaction, and its next attempt links the contact once.
+	t.Run("a deadlock at the commit, closed by an automation enrolment: retried", func(t *testing.T) {
+		f := newContactWriteFixture(t)
+		d := "enrol-" + f.run + ".example"
+		email := "someone@" + d
+		f.companies("enrol-a")
+		f.exec(`INSERT INTO company_domains (domain, company_id, is_primary) VALUES ($1, 'enrol-a', true)`, d)
+		contact := f.contactAt(uuid.NewString(), email)
+		automation := f.liveAutomationOn("company.linked")
+		aux := f.auxSession()
+		before := f.deadlocks()
+
+		var reached atomic.Int32
+		hookErr := make(chan error, 1)
+		auxAsked := make(chan error, 1)
+		repository.SetContactLinksBeforeCommitHook(func(ctx context.Context, contactID string) {
+			if reached.Add(1) != 1 {
+				return
+			}
+			if err := aux.exec(`/* aux */ UPDATE automations SET updated_at = updated_at WHERE id = $1`, automation); err != nil {
+				hookErr <- err
+				return
+			}
+			go func() {
+				auxAsked <- aux.exec(`/* aux */ SELECT id FROM contacts WHERE id = $1::uuid FOR UPDATE`, contactID)
+			}()
+			// The session waits for the contact's row, which this transaction holds.
+			for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+				var waiting bool
+				if err := f.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM pg_locks WHERE pid = $1 AND NOT granted)`, aux.pid).Scan(&waiting); err != nil {
+					hookErr <- err
+					return
+				}
+				if waiting {
+					hookErr <- nil
+					return
+				}
+			}
+			hookErr <- errors.New("the session never waited for the contact's row")
+		})
+
+		type importResult struct {
+			answer importAnswer
+			err    error
+		}
+		imported := make(chan importResult, 1)
+		go func() {
+			a, err := f.importContacts([]map[string]any{{"email": email}}, map[string]any{"link_companies_by_email_domain": true})
+			imported <- importResult{a, err}
+		}()
+		require.NoError(t, <-hookErr, "the session holds the automation's row and waits for the contact's")
+		// The import's transaction is ended: the session gets the contact's row, then commits,
+		// and the next attempt goes through.
+		require.NoError(t, <-auxAsked, "the session was not the one ended")
+		require.NoError(t, aux.tx.Commit(), "the session finishes without an error")
+		got := <-imported
+		repository.SetContactLinksBeforeCommitHook(nil)
+		require.NoError(t, got.err)
+		require.Equalf(t, http.StatusOK, got.answer.Status, "%s", got.answer.Raw)
+
+		assert.Equal(t, int32(2), reached.Load(), "the commit failed once, the next attempt committed")
+		assert.True(t, f.deadlockSince(before), "PostgreSQL detected the deadlock")
+		assert.Equal(t, 1, got.answer.LinkedByEmailDomain)
+		assert.Equal(t, []string{"enrol-a*"}, f.links(contact))
+		assert.Equal(t, 1, f.count(`SELECT count(*) FROM contact_automations WHERE automation_id = $1 AND contact_id = $2::uuid`, automation, contact), "enrolled once")
+		assert.Equal(t, 1, f.count(`SELECT COALESCE((stats->>'enrolled')::int, 0) FROM automations WHERE id = $1`, automation), "counted once")
+		f.linksStayConsistent()
+	})
 }
 
 // An import line refused in the middle of a call writes nothing; the lines around it are

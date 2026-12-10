@@ -4,6 +4,7 @@
 package integration
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"sort"
@@ -404,6 +405,210 @@ func TestBackgroundWorkSharesPassBudget(t *testing.T) {
 			assert.True(t, deletionBatchTimes(t, db, a)[0].After(released), "A's batch ran after the release")
 			assert.True(t, aGone.After(released))
 			assert.Zero(t, countIn(abandonTimes, released.Add(100*time.Millisecond), aGone.Add(time.Hour)), "no abandon of A once released")
+		})
+	}
+}
+
+// recordFanOutBatches makes every fan-out batch record, per company, when it committed its
+// statement, in fanout_batches_seen: a batch always moves the company's swept revision or its
+// cursor, and nothing else writes them.
+func recordFanOutBatches(t *testing.T, db *sql.DB) {
+	t.Helper()
+	for _, stmt := range []string{
+		`CREATE TABLE fanout_batches_seen (company_id TEXT NOT NULL, at TIMESTAMPTZ NOT NULL)`,
+		`CREATE FUNCTION record_fanout_batch() RETURNS trigger AS $$
+			BEGIN
+				INSERT INTO fanout_batches_seen (company_id, at) VALUES (NEW.id, clock_timestamp());
+				RETURN NULL;
+			END; $$ LANGUAGE plpgsql`,
+		`CREATE TRIGGER record_fanout_batch AFTER UPDATE ON companies FOR EACH ROW
+			WHEN (OLD.segment_swept_revision IS DISTINCT FROM NEW.segment_swept_revision
+				OR OLD.segment_refresh_cursor IS DISTINCT FROM NEW.segment_refresh_cursor)
+			EXECUTE FUNCTION record_fanout_batch()`,
+	} {
+		_, err := db.Exec(stmt)
+		require.NoError(t, err)
+	}
+}
+
+func fanOutBatchTimes(t *testing.T, db *sql.DB, companyID string) []time.Time {
+	t.Helper()
+	rows, err := db.Query(`SELECT at FROM fanout_batches_seen WHERE company_id = $1 ORDER BY at`, companyID)
+	require.NoError(t, err)
+	defer func() { _ = rows.Close() }()
+	var out []time.Time
+	for rows.Next() {
+		var at time.Time
+		require.NoError(t, rows.Scan(&at))
+		out = append(out, at)
+	}
+	require.NoError(t, rows.Err())
+	return out
+}
+
+// TestBackgroundCategoriesAlternateAcrossWorkspaces runs the segment queue tasks of two
+// workspaces through the scheduler, in both modes, with the same processor. In the first, the
+// queue is loaded and claimable, a deletion always has batches left, and a company with many
+// contacts is changed every 5 s, so its fan-out always has work: every pass makes background
+// attempts, deletion and fan-out batches alternate one by one, across passes too, and the
+// fan-out advances. In the second, nothing is claimable: its deletion runs more batches in one
+// pass than the bound on attempts made while requests wait, and finishes.
+func TestBackgroundCategoriesAlternateAcrossWorkspaces(t *testing.T) {
+	const (
+		busyRuntimeSeconds = 10
+		idleRuntimeSeconds = 16
+		busyDeleteBatches  = 30
+		fanOutContacts     = 15 * domain.CompanyFanOutBatchSize
+		idleDeleteBatches  = 40
+		queueLoad          = 60000
+		// The bound on the attempts of a pass made while a request is claimable.
+		attemptsPerPass = 20
+	)
+	for _, mode := range schedulerModes() {
+		t.Run(mode.name, func(t *testing.T) {
+			testutil.SkipIfShort(t)
+			testutil.SetupTestEnvironment()
+			t.Cleanup(testutil.CleanupTestEnvironment)
+			log := newTimedLogger()
+			suite := mode.new(t, log)
+			t.Cleanup(func() { suite.Cleanup() })
+			systemDB := suite.DBManager.GetDB()
+			wsRepo := suite.ServerManager.GetApp().GetWorkspaceRepository()
+			newWorkspace := func() companyBackgroundFixture {
+				ws, err := suite.DataFactory.CreateWorkspace()
+				require.NoError(t, err)
+				db, err := suite.DataFactory.GetWorkspaceDB(ws.ID)
+				require.NoError(t, err)
+				return companyBackgroundFixture{companyRepoFixture: companyRepoFixture{repo: repository.NewCompanyRepository(wsRepo), ws: ws.ID, db: db}}
+			}
+			busy, idle := newWorkspace(), newWorkspace()
+
+			// The busy workspace.
+			d := busy.company(t, &domain.Company{Name: "D"})
+			busy.linkMany(t, d, busyDeleteBatches*domain.CompanyDeleteBatchSize, "d")
+			fo := busy.company(t, &domain.Company{Name: "F"})
+			busy.linkMany(t, fo, fanOutContacts, "f")
+			_, err := busy.db.Exec(`UPDATE companies SET segment_swept_revision = segment_refresh_revision, segment_refresh_cursor = NULL`)
+			require.NoError(t, err)
+			busy.markDeleting(t, d)
+			busy.requestRefresh(t, fo)
+			_, err = busy.db.Exec(`INSERT INTO contact_segment_queue (contact_id, queued_at)
+				SELECT gen_random_uuid(), NOW() - INTERVAL '1 hour' FROM generate_series(1, $1)`, queueLoad)
+			require.NoError(t, err)
+			recordDeletionBatches(t, busy.db)
+			recordFanOutBatches(t, busy.db)
+			startRevision := busy.sweepOf(t, fo).swept
+
+			// The idle workspace: a deletion, nothing in the queue.
+			e := idle.company(t, &domain.Company{Name: "E"})
+			idle.linkMany(t, e, idleDeleteBatches*domain.CompanyDeleteBatchSize, "e")
+			idle.markDeleting(t, e)
+			_, err = idle.db.Exec(`DELETE FROM contact_segment_queue`)
+			require.NoError(t, err)
+			recordDeletionBatches(t, idle.db)
+
+			busyTask := createSegmentQueueTask(t, systemDB, busy.ws, busyRuntimeSeconds)
+			idleTask := createSegmentQueueTask(t, systemDB, idle.ws, idleRuntimeSeconds)
+			startTask(t, systemDB, busyTask)
+			startTask(t, systemDB, idleTask)
+
+			// Drive the tasks (in external cron mode the test is the cron), and change F
+			// every 5 s through the repository, as an API call does.
+			stop := make(chan struct{})
+			driverDone := make(chan struct{})
+			go func() {
+				defer close(driverDone)
+				lastChange := time.Now()
+				for i := 1; ; {
+					select {
+					case <-stop:
+						return
+					case <-time.After(300 * time.Millisecond):
+					}
+					if mode.cron {
+						if resp, err := suite.APIClient.ExecutePendingTasks(10); err == nil {
+							_ = resp.Body.Close()
+						}
+					}
+					if time.Since(lastChange) >= 5*time.Second {
+						name := "F " + time.Now().Format(time.RFC3339Nano)
+						if _, _, err := busy.repo.UpsertCompany(context.Background(), busy.ws, &domain.Company{ID: fo, Name: name}); err != nil {
+							t.Errorf("change of F %d: %v", i, err)
+						}
+						lastChange = time.Now()
+						i++
+					}
+				}
+			}()
+			halt := func() {
+				select {
+				case <-stop:
+				default:
+					close(stop)
+				}
+				<-driverDone
+			}
+			t.Cleanup(halt)
+
+			exists := func(f companyBackgroundFixture, id string) bool {
+				return f.count(t, `SELECT count(*) FROM companies WHERE id = $1`, id) == 1
+			}
+			deadline := time.Now().Add(240 * time.Second)
+			for exists(busy, d) || exists(idle, e) {
+				require.True(t, time.Now().Before(deadline), "the deletions did not finish: D %v, E %v", exists(busy, d), exists(idle, e))
+				time.Sleep(100 * time.Millisecond)
+			}
+			halt()
+			endRevision := busy.sweepOf(t, fo).swept
+
+			busyStarts := log.passStarts(busy.ws)
+			dBatches := deletionBatchTimes(t, busy.db, d)
+			fBatches := fanOutBatchTimes(t, busy.db, fo)
+			idleStarts := log.passStarts(idle.ws)
+			eBatches := deletionBatchTimes(t, idle.db, e)
+			t.Logf("busy: %d passes, %d deletion and %d fan-out batches, swept revision %d -> %d; idle: %d passes, %d deletion batches",
+				len(busyStarts), len(dBatches), len(fBatches), startRevision, endRevision, len(idleStarts), len(eBatches))
+
+			// Busy workspace. Every complete pass that ran while D had batches left made
+			// background attempts.
+			require.Len(t, dBatches, busyDeleteBatches)
+			last := dBatches[len(dBatches)-1]
+			complete := 0
+			for i := 0; i+1 < len(busyStarts); i++ {
+				from, to := busyStarts[i], busyStarts[i+1]
+				if !to.Before(last) {
+					break
+				}
+				complete++
+				assert.Positive(t, countIn(dBatches, from, to)+countIn(fBatches, from, to), "pass %d made background attempts", i+1)
+				assert.LessOrEqual(t, countIn(dBatches, from, to)+countIn(fBatches, from, to), attemptsPerPass, "pass %d kept the bound while requests waited", i+1)
+			}
+			assert.GreaterOrEqual(t, complete, 2, "D's deletion spans passes")
+
+			// The categories alternate one batch at a time while D has batches left, across
+			// passes too: between two batches of D there is exactly one batch of F.
+			for i := 1; i < len(dBatches); i++ {
+				assert.Equal(t, 1, countIn(fBatches, dBatches[i-1], dBatches[i]), "one fan-out batch between deletion batches %d and %d", i, i+1)
+			}
+			// The fan-out advances: its sweeps acknowledge the changes made during the run.
+			assert.Greater(t, endRevision, startRevision, "F's fan-out acknowledged later changes")
+			assert.GreaterOrEqual(t, len(fBatches), busyDeleteBatches-1)
+
+			// Idle workspace: with nothing claimable, one pass runs more attempts than the
+			// bound, and E finishes.
+			require.Len(t, eBatches, idleDeleteBatches)
+			most := 0
+			for i := range idleStarts {
+				to := time.Now().Add(time.Hour)
+				if i+1 < len(idleStarts) {
+					to = idleStarts[i+1]
+				}
+				if n := countIn(eBatches, idleStarts[i], to); n > most {
+					most = n
+				}
+			}
+			assert.Greater(t, most, attemptsPerPass, "with nothing claimable, a pass goes past the bound")
+			assert.Zero(t, idle.count(t, `SELECT count(*) FROM contact_companies`))
 		})
 	}
 }

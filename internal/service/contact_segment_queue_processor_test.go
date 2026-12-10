@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/lib/pq"
 
@@ -1188,6 +1189,51 @@ func TestContactSegmentQueueProcessor_ProcessQueue_MembershipWriteFailureRequeue
 			require.NoError(t, err)
 			assert.Equal(t, 0, count, "a contact whose write failed is not processed")
 			assert.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+}
+
+// The claim takes the requests that have waited the claim delay, 15 seconds unless the
+// processor is given another one, and NextClaimable reads the queue with the same delay.
+func TestContactSegmentQueueProcessorClaimDelay(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		opts    []ContactSegmentQueueProcessorOption
+		seconds float64
+		delay   time.Duration
+	}{
+		{name: "default", seconds: 15, delay: 15 * time.Second},
+		{name: "shortened", opts: []ContactSegmentQueueProcessorOption{WithClaimDelay(200 * time.Millisecond)}, seconds: 0.2, delay: 200 * time.Millisecond},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			queueRepo := mocks.NewMockContactSegmentQueueRepository(ctrl)
+			workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+			log := pkgmocks.NewMockLogger(ctrl)
+			log.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(log).AnyTimes()
+			log.EXPECT().Debug(gomock.Any()).AnyTimes()
+			processor := NewContactSegmentQueueProcessor(queueRepo, mocks.NewMockSegmentRepository(ctrl),
+				mocks.NewMockContactRepository(ctrl), workspaceRepo, log, tc.opts...)
+
+			db, mock, err := sqlmock.New()
+			require.NoError(t, err)
+			defer func() { _ = db.Close() }()
+			mock.ExpectBegin()
+			mock.ExpectQuery(`WHERE queued_at < NOW\(\) - make_interval\(secs => \$2\)`).
+				WithArgs(100, tc.seconds).
+				WillReturnRows(sqlmock.NewRows([]string{"contact_id"}))
+			mock.ExpectCommit()
+			workspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws").Return(db, nil)
+
+			_, err = processor.ProcessQueue(context.Background(), "ws")
+			require.NoError(t, err)
+			require.NoError(t, mock.ExpectationsWereMet())
+
+			want := domain.ContactSegmentQueueClaimState{Wait: 3 * time.Second}
+			queueRepo.EXPECT().NextClaimable(gomock.Any(), "ws", tc.delay).Return(want, nil)
+			got, err := processor.NextClaimable(context.Background(), "ws")
+			require.NoError(t, err)
+			assert.Equal(t, want, got)
 		})
 	}
 }

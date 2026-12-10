@@ -24,7 +24,26 @@ const (
 	// CompanyBackgroundAbandoned: the attempt's deadline passed, or it kept deadlocking, or
 	// it failed; it removed no link and deleted no company.
 	CompanyBackgroundAbandoned CompanyBackgroundOutcome = "abandoned"
+	// CompanyBackgroundNotStarted: too little time was left to start the attempt's first
+	// transaction; nothing was tried.
+	CompanyBackgroundNotStarted CompanyBackgroundOutcome = "not_started"
 )
+
+// CompanyFanOutBatchSize is how many contacts one fan-out attempt queues for their segments.
+const CompanyFanOutBatchSize = 500
+
+// CompanyFanOutAttempt is what one fan-out attempt did.
+type CompanyFanOutAttempt struct {
+	Outcome CompanyBackgroundOutcome
+	// Tried is the id of the company the attempt took, which the round robin moves to whatever
+	// the outcome; nil when nothing was taken.
+	Tried *string
+	// Selected counts the contacts of the committed batch. Those already queued keep their
+	// request, so fewer queue rows may have been written.
+	Selected int
+	// SweepDone: the batch was the last of the company's sweep, whose cursor is cleared.
+	SweepDone bool
+}
 
 // CompanyDeletionCursor is where the round robin over the companies being deleted stands:
 // the last company tried, by (deleting_at, id).
@@ -56,4 +75,10 @@ type CompanyBackgroundRepository interface {
 	// statement on the server, should the cancellation not reach it. The error, when not
 	// nil, explains an abandoned attempt.
 	RunCompanyDeletionAttempt(ctx context.Context, workspaceID string, after *CompanyDeletionCursor, skip []string, statementTimeout time.Duration) (CompanyDeletionAttempt, error)
+	// RunCompanyFanOutAttempt takes the next company, by id after the round robin's pointer
+	// (from the start when none is left after it), whose segments must be recomputed and that
+	// is not being deleted, skipping those in skip and those another worker holds, and queues
+	// a batch of its contacts for their segments. The context's deadline and statementTimeout
+	// bound it as for a deletion attempt.
+	RunCompanyFanOutAttempt(ctx context.Context, workspaceID string, after *string, skip []string, statementTimeout time.Duration) (CompanyFanOutAttempt, error)
 }

@@ -71,6 +71,8 @@ var ValidEventKinds = []string{
 	"email.link_clicked",
 	// Custom events (require custom_event_name)
 	"custom_event",
+	// Links between a contact and a company. Take the optional company_id filter.
+	"company.linked", "company.link_updated", "company.unlinked",
 }
 
 // IsValidEventKind checks if the given event kind is valid
@@ -162,6 +164,7 @@ type TimelineTriggerConfig struct {
 	EventKind       string           `json:"event_kind"`                  // Timeline event type to listen for
 	ListID          *string          `json:"list_id,omitempty"`           // Required for list.* events
 	SegmentID       *string          `json:"segment_id,omitempty"`        // Required for segment.* events
+	CompanyID       *string          `json:"company_id,omitempty"`        // Optional for company.* events: only links to this company
 	CustomEventName *string          `json:"custom_event_name,omitempty"` // Required for custom_event
 	UpdatedFields   []string         `json:"updated_fields,omitempty"`    // For contact.updated: only trigger on these field changes
 	LinkURL         *string          `json:"link_url,omitempty"`          // For email.link_clicked: case-insensitive substring of the clicked URL
@@ -212,6 +215,31 @@ func (c *TimelineTriggerConfig) validateLinkClickFilters() error {
 	return nil
 }
 
+// MaxTriggerCompanyIDLength is the length of a company id, which the company_id filter of a
+// company.* trigger matches.
+const MaxTriggerCompanyIDLength = 32
+
+// validateCompanyFilter checks the company_id filter, which only a company.* trigger takes. Its
+// value reaches the trigger's WHEN clause as an SQL literal; a NUL byte cannot be stored in one.
+func (c *TimelineTriggerConfig) validateCompanyFilter() error {
+	if c.CompanyID == nil || *c.CompanyID == "" {
+		return nil
+	}
+	if !strings.HasPrefix(c.EventKind, "company.") {
+		return fmt.Errorf("company_id can only be used with the company.* event kinds")
+	}
+	if strings.ContainsRune(*c.CompanyID, 0) {
+		return fmt.Errorf("company_id must not contain a NUL byte")
+	}
+	if strings.TrimSpace(*c.CompanyID) != *c.CompanyID {
+		return fmt.Errorf("company_id must not start or end with whitespace")
+	}
+	if len(*c.CompanyID) > MaxTriggerCompanyIDLength {
+		return fmt.Errorf("company_id must be at most %d characters", MaxTriggerCompanyIDLength)
+	}
+	return nil
+}
+
 // Validate validates the trigger configuration
 func (c *TimelineTriggerConfig) Validate() error {
 	if c.EventKind == "" {
@@ -241,6 +269,10 @@ func (c *TimelineTriggerConfig) Validate() error {
 	}
 
 	if err := c.validateLinkClickFilters(); err != nil {
+		return err
+	}
+
+	if err := c.validateCompanyFilter(); err != nil {
 		return err
 	}
 

@@ -816,4 +816,124 @@ func TestLinkCommitErrorReturnsNoResult(t *testing.T) {
 		assert.Zero(t, f.count(t, `SELECT count(*) FROM contacts WHERE email = 'new@example.test'`))
 		nothingKept(t, f, queued)
 	})
+
+	t.Run("an automation enrolled by the link is rolled back with it", func(t *testing.T) {
+		h := newCompanyAPIHarness(t, suite)
+		f := companyRepoFixture{repo: repository.NewCompanyRepository(suite.ServerManager.GetApp().GetWorkspaceRepository()), ws: h.ws, db: h.db}
+		ada := f.contact(t, "ada@example.test")
+		acme := f.company(t, &domain.Company{Name: "Acme"})
+		flow := &segmentFlow{companyAPIHarness: h, suite: suite, f: companyBackgroundFixture{companyRepoFixture: f}}
+		automation := flow.createLinkAutomation("company.linked", "", nil)
+		// The commit fails after the automation's trigger enrolled the contact in the same
+		// transaction.
+		for _, statement := range []string{
+			`CREATE FUNCTION zz_fail_link_commit() RETURNS trigger AS $$
+			BEGIN
+				IF EXISTS (SELECT 1 FROM contact_automations WHERE contact_id = NEW.contact_id) THEN
+					RAISE EXCEPTION 'injected after the enrolment';
+				END IF;
+				RAISE EXCEPTION 'injected before the enrolment';
+			END $$ LANGUAGE plpgsql`,
+			`CREATE CONSTRAINT TRIGGER zz_fail_link_commit AFTER INSERT ON contact_companies DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION zz_fail_link_commit()`,
+		} {
+			_, err := f.db.Exec(statement)
+			require.NoError(t, err)
+		}
+
+		_, err := links.WriteContactLinks(ctx, f.ws, domain.ContactLinkRequest{
+			Operation: domain.ContactLinkOperationLink, Contact: domain.ContactDesignation{ContactID: ada},
+			Entries: []domain.ContactCompanyEntry{companyEntry(acme)}, Source: domain.ContactCompanySourceAPI,
+		})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "injected after the enrolment", "the automation enrolled the contact, then the commit failed")
+		assert.Zero(t, f.count(t, `SELECT count(*) FROM contact_automations`), "no enrolment kept")
+		assert.Zero(t, f.count(t, `SELECT count(*) FROM contact_companies`), "no link kept")
+		assert.Zero(t, f.count(t, `SELECT COALESCE((stats->>'enrolled')::int, 0) FROM automations WHERE id = $1`, automation), "the automation counted no enrolment")
+	})
+}
+
+// Two contacts change their main company in opposite directions, A to B and B to A, while two
+// live automations enrol every company.link_updated, one on A and one on B. Each commit runs
+// its deferred link triggers in the order it wrote the links, so the two enrolments lock the
+// automations' rows in opposite orders. Both commits are held after their first enrolment,
+// then released together: PostgreSQL ends one with a deadlock, its write retries, and both
+// contacts end with their new main company, each enrolled once in each automation.
+func TestSetPrimaryCrossedDuringAutomationEnrolRetriesDeadlock(t *testing.T) {
+	suite, _ := newCompanyRepoSuite(t)
+	links := repository.NewContactCompanyRepository(suite.ServerManager.GetApp().GetWorkspaceRepository())
+	h := newCompanyAPIHarness(t, suite)
+	f := companyRepoFixture{repo: repository.NewCompanyRepository(suite.ServerManager.GetApp().GetWorkspaceRepository()), ws: h.ws, db: h.db}
+	a := f.company(t, &domain.Company{Name: "A"})
+	b := f.company(t, &domain.Company{Name: "B"})
+	first := f.contact(t, "first@example.test")
+	second := f.contact(t, "second@example.test")
+	f.linkAged(t, first, a, true, time.Hour)
+	f.linkAged(t, first, b, false, time.Hour)
+	f.linkAged(t, second, b, true, time.Hour)
+	f.linkAged(t, second, a, false, time.Hour)
+	flow := &segmentFlow{companyAPIHarness: h, suite: suite, f: companyBackgroundFixture{companyRepoFixture: f}}
+	onA := flow.createLinkAutomation("company.link_updated", a, nil)
+	onB := flow.createLinkAutomation("company.link_updated", b, nil)
+
+	// A contact's second enrolment of a transaction waits for the advisory lock the test holds.
+	const key = 717171
+	for _, stmt := range []string{
+		`CREATE FUNCTION test_hold_second_enrolment() RETURNS trigger AS $$
+		BEGIN
+			IF EXISTS (SELECT 1 FROM contact_automations WHERE contact_id = NEW.contact_id) THEN
+				PERFORM pg_advisory_xact_lock_shared(717171);
+			END IF;
+			RETURN NEW;
+		END; $$ LANGUAGE plpgsql`,
+		`CREATE TRIGGER test_hold_second_enrolment BEFORE INSERT ON contact_automations FOR EACH ROW EXECUTE FUNCTION test_hold_second_enrolment()`,
+	} {
+		_, err := f.db.Exec(stmt)
+		require.NoError(t, err)
+	}
+	release := holdAdvisory(t, f.db, key)
+	var deadlocks int64
+	require.NoError(t, f.db.QueryRow(`SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()`).Scan(&deadlocks))
+
+	var retries atomic.Int32
+	repository.SetContactLinksBeforeRetryHook(func(ctx context.Context, attempt int) { retries.Add(1) })
+	t.Cleanup(func() { repository.SetContactLinksBeforeRetryHook(nil) })
+
+	setPrimary := func(contactID, companyID string) chan error {
+		done := make(chan error, 1)
+		go func() {
+			_, err := links.WriteContactLinks(context.Background(), f.ws, domain.ContactLinkRequest{
+				Operation: domain.ContactLinkOperationSetPrimary, Contact: domain.ContactDesignation{ContactID: contactID},
+				Entries: []domain.ContactCompanyEntry{{Company: domain.CompanyRef{ID: companyID}}}, Source: domain.ContactCompanySourceAPI,
+			})
+			done <- err
+		}()
+		return done
+	}
+	toB := setPrimary(first, b)
+	toA := setPrimary(second, a)
+
+	// Both commits hold the row of their first automation and wait at their second enrolment.
+	deadline := time.Now().Add(15 * time.Second)
+	for f.count(t, `SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND objid = $1`, key) < 2 {
+		require.True(t, time.Now().Before(deadline), "both commits wait at their second enrolment")
+		time.Sleep(20 * time.Millisecond)
+	}
+	release()
+
+	require.NoError(t, <-toB)
+	require.NoError(t, <-toA)
+	assert.Equal(t, int32(1), retries.Load(), "one write retried")
+	assert.Eventually(t, func() bool {
+		var n int64
+		return f.db.QueryRow(`SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()`).Scan(&n) == nil && n > deadlocks
+	}, 15*time.Second, 200*time.Millisecond, "PostgreSQL detected the deadlock")
+
+	assert.Equal(t, []string{b}, f.explicitPrimaries(t, first))
+	assert.Equal(t, []string{a}, f.explicitPrimaries(t, second))
+	for _, automation := range []string{onA, onB} {
+		for _, contact := range []string{first, second} {
+			assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM contact_automations WHERE automation_id = $1 AND contact_id = $2::uuid`, automation, contact), "each contact enrolled once")
+		}
+		assert.Equal(t, 2, f.count(t, `SELECT COALESCE((stats->>'enrolled')::int, 0) FROM automations WHERE id = $1`, automation), "each enrolment counted once")
+	}
 }

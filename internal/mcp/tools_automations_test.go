@@ -76,7 +76,7 @@ func TestListAutomations_Projection(t *testing.T) {
 		"workspace":{"id":"ws1","name":"Acme"},
 		"automations":[{
 			"id":"a1","name":"Welcome series","status":"live","list_id":"newsletter","exit_on_reply":false,
-			"trigger":{"event_kind":"list.subscribed","list_id":"newsletter","segment_id":null,"custom_event_name":null,"frequency":"once"},
+			"trigger":{"event_kind":"list.subscribed","list_id":"newsletter","segment_id":null,"company_id":null,"custom_event_name":null,"frequency":"once"},
 			"node_count":3,"sends_email":true,
 			"stats":{"enrolled":120,"completed":80,"exited":5,"failed":1},
 			"journeys":{"active":34,"completed":80,"exited":5,"failed":1,"total":120},
@@ -188,7 +188,7 @@ func TestGetAutomation_Projection(t *testing.T) {
 		"automation":{
 			"id":"a1","name":"Welcome series","status":"live","list_id":"newsletter","exit_on_reply":false,
 			"trigger":{
-				"event_kind":"list.subscribed","list_id":"newsletter","segment_id":null,"custom_event_name":null,
+				"event_kind":"list.subscribed","list_id":"newsletter","segment_id":null,"company_id":null,"custom_event_name":null,
 				"updated_fields":[],"link_url":null,"broadcast_id":null,"template_id":null,
 				"conditions":{"kind":"branch","branch":{"operator":"and","leaves":[]}},
 				"frequency":"once"
@@ -708,4 +708,18 @@ func TestAutomationWriteTools_NeedTheWritePair(t *testing.T) {
 		assert.Equal(t, ToolError{Code: CodePermissionDenied, Message: "this API key lacks the automations write permission", Resource: "automations", Permission: "write"}, toolErr, tool)
 		assert.Equal(t, http.StatusForbidden, audit.last(t).StatusCode, tool)
 	}
+}
+
+func TestAutomationTriggerOutputsCarryCompanyID(t *testing.T) {
+	companyID := "cmp_1"
+	trigger := &domain.TimelineTriggerConfig{EventKind: "company.linked", CompanyID: &companyID, Frequency: domain.TriggerFrequencyEveryTime}
+	automation := &domain.Automation{ID: "a1", Name: "Welcome", Status: domain.AutomationStatusDraft, Trigger: trigger}
+
+	summary, err := json.Marshal(summarizeAutomation(automation, domain.JourneyCounts{}))
+	require.NoError(t, err)
+	assert.Contains(t, string(summary), `"company_id":"cmp_1"`)
+
+	detail, err := json.Marshal(projectAutomation(automation))
+	require.NoError(t, err)
+	assert.Contains(t, string(detail), `"company_id":"cmp_1"`)
 }
