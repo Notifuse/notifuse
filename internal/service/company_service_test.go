@@ -111,13 +111,26 @@ func TestCompanyServiceReads(t *testing.T) {
 
 	t.Run("list validates the query and never answers a null list", func(t *testing.T) {
 		s, m := newCompanyServiceForTest(t, companyPerson, readOnly)
-		m.companies.EXPECT().ListCompanies(gomock.Any(), "ws", domain.CompanyListQuery{Domain: "acme.com", Limit: 20}).Return(nil, "", nil)
+		m.companies.EXPECT().ListCompanies(gomock.Any(), "ws", domain.CompanyListQuery{Domain: "acme.com", Limit: 20}).Return(nil, "", nil, nil)
 		got, err := s.ListCompanies(ctx, "ws", domain.CompanyListQuery{Domain: "WWW.Acme.com"})
 		require.NoError(t, err)
 		assert.NotNil(t, got.Companies)
+		assert.Nil(t, got.Total)
 		_, err = s.ListCompanies(ctx, "ws", domain.CompanyListQuery{Limit: 101})
 		var v domain.ValidationError
 		assert.ErrorAs(t, err, &v)
+	})
+
+	t.Run("list passes with_total and answers the count", func(t *testing.T) {
+		s, m := newCompanyServiceForTest(t, companyPerson, readOnly)
+		seven := 7
+		m.companies.EXPECT().ListCompanies(gomock.Any(), "ws", domain.CompanyListQuery{Search: "ac", Limit: 20, WithTotal: true}).
+			Return([]*domain.Company{{ID: "co"}}, "n", &seven, nil)
+		got, err := s.ListCompanies(ctx, "ws", domain.CompanyListQuery{Search: "ac", WithTotal: true})
+		require.NoError(t, err)
+		require.NotNil(t, got.Total)
+		assert.Equal(t, 7, *got.Total)
+		assert.Equal(t, "n", got.NextCursor)
 	})
 
 	t.Run("get adds the card's stats, zero for a company without contacts", func(t *testing.T) {

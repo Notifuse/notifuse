@@ -2085,6 +2085,16 @@
             "description": "Adds `stats` to each company."
           },
           {
+            "name": "with_total",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Adds `total`, the number of companies that match the filters, on the first page. Ignored with `cursor`.\n"
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -19165,6 +19175,11 @@
           "next_cursor": {
             "type": "string",
             "description": "The cursor of the next page; absent on the last page."
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The number of companies that match the filters, over all pages. Given on the first page (without `cursor`)\nwhen the request sets `with_total`, 0 when none match; absent otherwise.\n"
           }
         }
       },

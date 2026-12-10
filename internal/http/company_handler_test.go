@@ -80,6 +80,27 @@ func TestCompanyHandler_Reads(t *testing.T) {
 		assert.Len(t, m["companies"], 1)
 	})
 
+	t.Run("list passes with_total and answers total, also 0", func(t *testing.T) {
+		service, h := setupCompanyHandlerTest(t)
+		zero := 0
+		service.EXPECT().ListCompanies(gomock.Any(), "ws", domain.CompanyListQuery{Search: "zz", WithTotal: true}).
+			Return(&domain.CompanyListResponse{Companies: []*domain.Company{}, Total: &zero}, nil)
+		rr := companyCall(h.handleList, http.MethodGet, "/x?workspace_id=ws&search=zz&with_total=true", "")
+		require.Equal(t, http.StatusOK, rr.Code)
+		m := decodeCompanyResponse(t, rr)
+		assert.Equal(t, float64(0), m["total"])
+	})
+
+	t.Run("list without with_total answers no total", func(t *testing.T) {
+		service, h := setupCompanyHandlerTest(t)
+		service.EXPECT().ListCompanies(gomock.Any(), "ws", domain.CompanyListQuery{}).
+			Return(&domain.CompanyListResponse{Companies: []*domain.Company{}}, nil)
+		rr := companyCall(h.handleList, http.MethodGet, "/x?workspace_id=ws", "")
+		require.Equal(t, http.StatusOK, rr.Code)
+		_, present := decodeCompanyResponse(t, rr)["total"]
+		assert.False(t, present)
+	})
+
 	t.Run("list without workspace or with a bad limit is a 400", func(t *testing.T) {
 		_, h := setupCompanyHandlerTest(t)
 		assert.Equal(t, http.StatusBadRequest, companyCall(h.handleList, http.MethodGet, "/x", "").Code)

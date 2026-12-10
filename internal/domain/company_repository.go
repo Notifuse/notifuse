@@ -55,6 +55,9 @@ type CompanyListQuery struct {
 	Cursor     string
 	Limit      int
 	WithStats  bool
+	// WithTotal asks, on the first page (no cursor), for the number of companies that match
+	// the filters.
+	WithTotal bool
 }
 
 // Validate trims the filters, normalizes the domain and sets the default limit.
@@ -126,8 +129,10 @@ type CompanyRepository interface {
 	FindVisibleCompanyDomains(ctx context.Context, workspaceID string, domains []string) (map[string]bool, error)
 	// ListCompanies returns a page of the companies that are not being deleted, newest
 	// first, with their domains (and their stats when the query asks), and the cursor of the
-	// next page, empty on the last one. The query is validated.
-	ListCompanies(ctx context.Context, workspaceID string, query CompanyListQuery) (companies []*Company, nextCursor string, err error)
+	// next page, empty on the last one. total is the number of companies the filters match,
+	// read only when the query asks for it on its first page, nil otherwise. The query is
+	// validated.
+	ListCompanies(ctx context.Context, workspaceID string, query CompanyListQuery) (companies []*Company, nextCursor string, total *int, err error)
 	// CompanyStats returns the stats of the given companies, over their links to contacts.
 	CompanyStats(ctx context.Context, workspaceID string, companyIDs []string) (map[string]CompanyStats, error)
 	// MarkCompanyDeleting starts the deletion of a company: deleting_at set and its domains

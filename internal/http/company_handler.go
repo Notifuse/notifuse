@@ -89,6 +89,7 @@ func (h *CompanyHandler) handleList(w http.ResponseWriter, r *http.Request) {
 		Cursor:     q.Get("cursor"),
 		Limit:      limit,
 		WithStats:  q.Get("with_stats") == "true",
+		WithTotal:  q.Get("with_total") == "true",
 	})
 	if err != nil {
 		h.fail(w, err, "list companies")

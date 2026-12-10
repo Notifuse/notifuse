@@ -286,6 +286,9 @@ type CompanyLinkResult struct {
 type CompanyListResponse struct {
 	Companies  []*Company `json:"companies"`
 	NextCursor string     `json:"next_cursor,omitempty"`
+	// Total is the number of companies the filters match, given on the first page when the
+	// request asks for it (with_total).
+	Total *int `json:"total,omitempty"`
 }
 
 // CompanyContactsResponse is the body companies.contacts answers.

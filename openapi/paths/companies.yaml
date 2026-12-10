@@ -42,6 +42,14 @@
           type: boolean
           default: false
         description: Adds `stats` to each company.
+      - name: with_total
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+        description: |
+          Adds `total`, the number of companies that match the filters, on the first page. Ignored with `cursor`.
       - name: limit
         in: query
         required: false

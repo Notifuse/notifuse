@@ -48,9 +48,16 @@ func TestCompanyRepositoryList(t *testing.T) {
 	list := func(q domain.CompanyListQuery) ([]*domain.Company, string) {
 		t.Helper()
 		require.NoError(t, q.Validate())
-		got, next, err := f.repo.ListCompanies(ctx, f.ws, q)
+		got, next, _, err := f.repo.ListCompanies(ctx, f.ws, q)
 		require.NoError(t, err)
 		return got, next
+	}
+	total := func(q domain.CompanyListQuery) *int {
+		t.Helper()
+		require.NoError(t, q.Validate())
+		_, _, n, err := f.repo.ListCompanies(ctx, f.ws, q)
+		require.NoError(t, err)
+		return n
 	}
 
 	t.Run("newest first, without the companies being deleted, with their domains", func(t *testing.T) {
@@ -102,6 +109,28 @@ func TestCompanyRepositoryList(t *testing.T) {
 			assert.Equal(t, tc.want, companyNames(got), "%+v", tc.q)
 		}
 	})
+
+	t.Run("with_total counts the visible companies matching the filters, beyond the page", func(t *testing.T) {
+		cases := []struct {
+			q    domain.CompanyListQuery
+			want int
+		}{
+			{domain.CompanyListQuery{Limit: 1, WithTotal: true}, 4},
+			{domain.CompanyListQuery{Search: "acme", Limit: 1, WithTotal: true}, 2},
+			{domain.CompanyListQuery{Search: "gone", WithTotal: true}, 0},
+			{domain.CompanyListQuery{Domain: "acme.org", WithTotal: true}, 0},
+			{domain.CompanyListQuery{ExternalID: "crm-acme", WithTotal: true}, 1},
+		}
+		for _, tc := range cases {
+			n := total(tc.q)
+			require.NotNil(t, n, "%+v", tc.q)
+			assert.Equal(t, tc.want, *n, "%+v", tc.q)
+		}
+		assert.Nil(t, total(domain.CompanyListQuery{}), "no total unless asked")
+		_, next := list(domain.CompanyListQuery{Limit: 1})
+		require.NotEmpty(t, next)
+		assert.Nil(t, total(domain.CompanyListQuery{Limit: 1, Cursor: next, WithTotal: true}), "no total after the first page")
+	})
 }
 
 func TestCompanyRepositoryStats(t *testing.T) {
@@ -142,7 +171,7 @@ func TestCompanyRepositoryStats(t *testing.T) {
 	require.NotNil(t, stats[beta].LastLinkedAt)
 	assert.Equal(t, domain.CompanyStats{}, stats[empty])
 
-	got, _, err := f.repo.ListCompanies(ctx, f.ws, domain.CompanyListQuery{Limit: 10, WithStats: true})
+	got, _, _, err := f.repo.ListCompanies(ctx, f.ws, domain.CompanyListQuery{Limit: 10, WithStats: true})
 	require.NoError(t, err)
 	for _, c := range got {
 		require.NotNil(t, c.Stats, c.Name)

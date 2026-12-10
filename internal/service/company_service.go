@@ -58,14 +58,14 @@ func (s *CompanyService) ListCompanies(ctx context.Context, workspaceID string, 
 	if err := query.Validate(); err != nil {
 		return nil, domain.ValidationError{Message: err.Error()}
 	}
-	companies, next, err := s.companies.ListCompanies(ctx, workspaceID, query)
+	companies, next, total, err := s.companies.ListCompanies(ctx, workspaceID, query)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list companies: %w", err)
 	}
 	if companies == nil {
 		companies = []*domain.Company{}
 	}
-	return &domain.CompanyListResponse{Companies: companies, NextCursor: next}, nil
+	return &domain.CompanyListResponse{Companies: companies, NextCursor: next, Total: total}, nil
 }
 
 // validateLookup checks that the lookup gives exactly one identifier, and normalizes it.
