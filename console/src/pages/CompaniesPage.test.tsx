@@ -42,6 +42,7 @@ vi.mock('../components/companies/CompanyUpsertDrawer', () => ({
 }))
 
 import { companiesApi } from '../services/api/companies'
+import { ApiError } from '../services/api/errors'
 import { CompaniesPage } from './CompaniesPage'
 
 const company = (id: string, name: string, extra: Partial<Company> = {}): Company =>
@@ -176,6 +177,18 @@ describe('CompaniesPage', () => {
     expect(
       await screen.findByText('Deletion of Groupe Santé in progress: its links are removed in the background.')
     ).toBeTruthy()
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['companies', 'ws'] })
+  })
+
+  it('says a company deleted elsewhere no longer exists, and reads the list again', async () => {
+    vi.mocked(companiesApi.delete).mockRejectedValue(new ApiError('Company not found', 404))
+    const { invalidate } = renderPage()
+    await screen.findByText('Groupe Santé')
+    fireEvent.click(within(rowOf('Groupe Santé')).getByRole('button', { name: 'Actions for Groupe Santé' }))
+    fireEvent.click(within(await screen.findByRole('menu')).getByText('Delete'))
+    const confirm = await screen.findByRole('dialog')
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('This company no longer exists.')).toBeTruthy()
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['companies', 'ws'] })
   })
 

@@ -192,8 +192,8 @@ export const TriggerConfigForm: React.FC<TriggerConfigFormProps> = ({
       link_url: undefined,
       broadcast_id: undefined,
       template_id: undefined,
-      // Only the company.* kinds take it, and a filter the form does not show would stay hidden.
-      company_id: undefined
+      // Only the company.* kinds take it: it stays from one of them to another, and goes otherwise.
+      company_id: eventKind?.startsWith('company.') ? config.company_id : undefined
     }
     onChange(newConfig)
   }

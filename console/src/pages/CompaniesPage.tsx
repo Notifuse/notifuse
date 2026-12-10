@@ -19,6 +19,7 @@ import { useCompanyColumns } from '../components/companies/useCompanyColumns'
 import { CompanySheet } from '../components/companies/CompanySheet'
 import { CompanyUpsertDrawer } from '../components/companies/CompanyUpsertDrawer'
 import { companyKeys, invalidateAfterCompanyChange } from '../components/companies/companyQueryKeys'
+import { useCompanyWriteError } from '../components/companies/useCompanyLinkActions'
 import { customFieldKind, labeledCompanyCustomFields, useCompanyFieldLabels } from '../components/companies/companyFields'
 
 export const COMPANIES_PAGE_SIZE = 50
@@ -83,6 +84,7 @@ export function CompaniesPage() {
 
   const [editing, setEditing] = useState<{ company?: Company; focus?: 'domains' } | null>(null)
 
+  const writeError = useCompanyWriteError()
   const deleteMutation = useMutation({
     mutationFn: (company: Company) => companiesApi.delete({ workspace_id: workspaceId, id: company.id }),
     onSuccess: (_, company) => {
@@ -91,7 +93,11 @@ export function CompaniesPage() {
       if (search.company === company.id) open(undefined)
       invalidateAfterCompanyChange(queryClient, workspaceId)
     },
-    onError: (error: Error) => message.error(error.message)
+    onError: (error: Error) => {
+      message.error(writeError(error))
+      // A 404: the company is already gone, and the list read again drops its row.
+      invalidateAfterCompanyChange(queryClient, workspaceId)
+    }
   })
   const confirmDelete = (company: Company) => {
     const name = company.name
@@ -101,7 +107,8 @@ export function CompaniesPage() {
       okText: t`Delete`,
       okButtonProps: { danger: true },
       cancelText: t`Cancel`,
-      onOk: () => deleteMutation.mutateAsync(company)
+      // The failure is shown by onError: the window closes either way.
+      onOk: () => deleteMutation.mutateAsync(company).catch(() => undefined)
     })
   }
 

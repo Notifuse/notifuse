@@ -163,7 +163,7 @@ describe('CompanyUpsertDrawer', () => {
     expect(await screen.findByText('Another company already has this external ID or this first domain.')).toBeTruthy()
   })
 
-  it('says that a company edited elsewhere into deletion no longer exists', async () => {
+  it('says that a company deleted elsewhere during the edit no longer exists', async () => {
     vi.mocked(companiesApi.upsert).mockRejectedValue(new ApiError('Company not found', 404))
     renderDrawer(existing)
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
