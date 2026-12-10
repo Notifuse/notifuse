@@ -11,7 +11,7 @@ const shown = (choices: { key: string; visible: boolean }[]) => choices.filter((
 describe('useCompanyColumns', () => {
   beforeEach(() => localStorage.clear())
 
-  it('shows the columns of the mockup by default', () => {
+  it('shows the columns of the design by default', () => {
     const { result } = renderHook(() => useCompanyColumns(workspace()))
     expect(shown(result.current.choices)).toEqual([
       'domains',

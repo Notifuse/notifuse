@@ -1,5 +1,5 @@
 // Companies in French, served over the default API mocks of authenticatedPageWithData. The data
-// is the one of the companies mockup, and the links change as the tests link, unlink or choose a
+// is the one of the companies design, and the links change as the tests link, unlink or choose a
 // primary company, as the real API would.
 import type { Page, Route } from '@playwright/test'
 import { mockUserMeResponse, mockWorkspace } from './mock-data'

@@ -5,7 +5,7 @@ import { labeledCompanyCustomFields, useCompanyFieldLabels } from './companyFiel
 
 export const COMPANY_COLUMNS_STORAGE_KEY = 'company_columns_visibility'
 
-/** The columns of the mockup, shown until the member chooses otherwise. */
+/** The columns of the design, shown until the member chooses otherwise. */
 export const DEFAULT_COMPANY_COLUMNS: Record<string, boolean> = {
   domains: true,
   contacts: true,
@@ -35,7 +35,7 @@ export function useCompanyColumns(workspace: Workspace | undefined) {
   const { t } = useLingui()
   const labels = useCompanyFieldLabels(workspace)
   const [stored, setVisible] = useState<Record<string, boolean>>(readStored)
-  // A custom field the workspace named shows until the member hides it, as « Plan » in the mockup.
+  // A custom field the workspace named shows until the member hides it, as « Plan » in the design.
   const visible: Record<string, boolean> = {
     ...Object.fromEntries(labeledCompanyCustomFields(workspace).map((key) => [key, true])),
     ...stored

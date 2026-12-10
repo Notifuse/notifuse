@@ -2,8 +2,8 @@ import type { Page } from '@playwright/test'
 import { test, expect } from '../fixtures/auth'
 import { CLAIRE, LEA, mockCompanies } from '../fixtures/companies'
 
-// The screens are in French, with the data of the companies mockup. SHOTS_DIR, when set, receives
-// a screenshot of each screen the mockup shows, named after it, to compare the two.
+// The screens are in French, with the data of the companies design. SHOTS_DIR, when set, receives
+// a screenshot of each screen the design shows, named after it, to compare the two.
 const W = '/console/workspace/test-workspace'
 const SHOTS_DIR = process.env.SHOTS_DIR
 
