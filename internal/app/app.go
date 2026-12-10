@@ -1097,6 +1097,8 @@ func (a *App) InitServices() error {
 	a.contactService.SetErasureRepository(a.contactErasureRepo)
 	companyRepo := repository.NewCompanyRepository(a.workspaceRepo)
 	contactCompanyRepo := repository.NewContactCompanyRepository(a.workspaceRepo)
+	// Reads the companies templates show (contact.company, contact.companies) on every send path
+	templateCompanyReader := repository.NewTemplateCompanyRepository(a.workspaceRepo)
 	a.contactService.SetCompanyRepositories(companyRepo, contactCompanyRepo)
 	a.companyService = service.NewCompanyService(companyRepo, contactCompanyRepo, a.authService, a.logger)
 
@@ -1180,6 +1182,7 @@ func (a *App) InitServices() error {
 		httpClient,
 		a.config.WebhookEndpoint,
 		a.config.APIEndpoint,
+		templateCompanyReader,
 	)
 	a.emailService.SetEngagementRecorder(a.engagementRecorder)
 	// The provider test email names the instance brand, read at each send.
@@ -1321,6 +1324,7 @@ func (a *App) InitServices() error {
 		a.listService,        // List service for web publication validation
 		a.dataFeedFetcher,    // Data feed fetcher for global/recipient data
 		a.config.APIEndpoint, // API endpoint for tracking URLs
+		templateCompanyReader,
 	)
 
 	// Create broadcast factory with refactored components
@@ -1344,6 +1348,7 @@ func (a *App) InitServices() error {
 		a.config.APIEndpoint,
 		a.eventBus,
 		true, // useQueueSender - use queue-based message sender for broadcasts
+		broadcast.WithTemplateCompanyReader(templateCompanyReader),
 	)
 
 	// Register the broadcast factory with the task service
@@ -1736,6 +1741,7 @@ func (a *App) InitServices() error {
 		// take the same guard and opt-out as subscriptions. The node also bounds the
 		// call itself; a normal stop's drain is longer, so the call is not cut.
 		newOutgoingWebhookClient(a.config.Webhook.AllowPrivateDeliveryHosts, a.config.Tracing.Enabled, service.WebhookNodeTimeout),
+		templateCompanyReader,
 	)
 	a.automationScheduler = service.NewAutomationScheduler(
 		automationExecutor,

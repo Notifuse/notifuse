@@ -64,7 +64,7 @@ func TestAutomationClaim(t *testing.T) {
 		return service.NewAutomationExecutor(automationRepo, a.GetContactRepository(), workspaceRepo,
 			a.GetContactListRepository(), a.GetListRepository(), a.GetTemplateRepository(), a.GetEmailQueueRepository(),
 			repository.NewContactTimelineRepository(workspaceRepo), a.GetLogger(), a.GetConfig().APIEndpoint,
-			&http.Client{Timeout: 30 * time.Second})
+			&http.Client{Timeout: 30 * time.Second}, nil)
 	}
 
 	readBody := func(resp *http.Response) string {

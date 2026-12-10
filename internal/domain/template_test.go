@@ -3336,3 +3336,90 @@ func TestPreviewContactLinks(t *testing.T) {
 		assert.Equal(t, sent, data["notification_center_url"])
 	})
 }
+
+func TestEmailTemplateReferencesCompanies(t *testing.T) {
+	str := func(s string) *string { return &s }
+	visual := func(textContent string, previewContent string) notifuse_mjml.EmailBlock {
+		txt := &notifuse_mjml.MJTextBlock{BaseBlock: notifuse_mjml.NewBaseBlock("t", notifuse_mjml.MJMLComponentMjText)}
+		txt.Content = str(textContent)
+		col := &notifuse_mjml.MJColumnBlock{BaseBlock: notifuse_mjml.NewBaseBlock("col", notifuse_mjml.MJMLComponentMjColumn)}
+		col.Children = []notifuse_mjml.EmailBlock{txt}
+		sec := &notifuse_mjml.MJSectionBlock{BaseBlock: notifuse_mjml.NewBaseBlock("sec", notifuse_mjml.MJMLComponentMjSection)}
+		sec.Children = []notifuse_mjml.EmailBlock{col}
+		body := &notifuse_mjml.MJBodyBlock{BaseBlock: notifuse_mjml.NewBaseBlock("body", notifuse_mjml.MJMLComponentMjBody)}
+		body.Children = []notifuse_mjml.EmailBlock{sec}
+		root := &notifuse_mjml.MJMLBlock{BaseBlock: notifuse_mjml.NewBaseBlock("root", notifuse_mjml.MJMLComponentMjml)}
+		if previewContent != "" {
+			preview := &notifuse_mjml.MJPreviewBlock{BaseBlock: notifuse_mjml.NewBaseBlock("pre", notifuse_mjml.MJMLComponentMjPreview)}
+			preview.Content = str(previewContent)
+			head := &notifuse_mjml.MJHeadBlock{BaseBlock: notifuse_mjml.NewBaseBlock("head", notifuse_mjml.MJMLComponentMjHead)}
+			head.Children = []notifuse_mjml.EmailBlock{preview}
+			root.Children = []notifuse_mjml.EmailBlock{head, body}
+		} else {
+			root.Children = []notifuse_mjml.EmailBlock{body}
+		}
+		return root
+	}
+	plain := func() *EmailTemplate {
+		return &EmailTemplate{Subject: "Hi {{ contact.first_name }}", VisualEditorTree: visual("Hello", "")}
+	}
+
+	t.Run("nothing names the company", func(t *testing.T) {
+		assert.False(t, plain().ReferencesCompanies(nil, nil))
+	})
+	t.Run("subject", func(t *testing.T) {
+		e := plain()
+		e.Subject = "News for {{ contact.company.name }}"
+		assert.True(t, e.ReferencesCompanies(nil, nil))
+	})
+	t.Run("subject override alone", func(t *testing.T) {
+		assert.True(t, plain().ReferencesCompanies(str("For {{ contact.company.name }}"), nil))
+	})
+	t.Run("empty subject override keeps the template subject", func(t *testing.T) {
+		e := plain()
+		e.Subject = "{{ contact.company.name }}"
+		assert.True(t, e.ReferencesCompanies(str(""), nil))
+	})
+	t.Run("template preheader alone", func(t *testing.T) {
+		e := plain()
+		e.SubjectPreview = str("For {{ contact.company.name }}")
+		assert.True(t, e.ReferencesCompanies(nil, nil))
+	})
+	t.Run("preview override alone", func(t *testing.T) {
+		assert.True(t, plain().ReferencesCompanies(nil, str("For {{ contact.company.name }}")))
+	})
+	t.Run("visual body", func(t *testing.T) {
+		e := plain()
+		e.VisualEditorTree = visual("{{ contact.company.name }}", "")
+		assert.True(t, e.ReferencesCompanies(nil, nil))
+	})
+	t.Run("preview override over a stored mj-preview that names the company: a known false positive", func(t *testing.T) {
+		e := plain()
+		e.VisualEditorTree = visual("Hello", "For {{ contact.company.name }}")
+		assert.True(t, e.ReferencesCompanies(nil, str("Plain preview")))
+	})
+	t.Run("custom text", func(t *testing.T) {
+		e := plain()
+		e.Text = str("Dear {{ contact.company.name }}")
+		assert.True(t, e.ReferencesCompanies(nil, nil))
+	})
+	t.Run("code mode ignores a residual tree", func(t *testing.T) {
+		e := plain()
+		e.EditorMode = EditorModeCode
+		e.MjmlSource = str("<mjml><mj-body><mj-section><mj-column><mj-text>Hello</mj-text></mj-column></mj-section></mj-body></mjml>")
+		e.VisualEditorTree = visual("{{ contact.company.name }}", "")
+		assert.False(t, e.ReferencesCompanies(nil, nil))
+	})
+	t.Run("code mode source whose preview names the company", func(t *testing.T) {
+		e := plain()
+		e.EditorMode = EditorModeCode
+		e.MjmlSource = str("<mjml><mj-head><mj-preview>{{ contact.company.name }}</mj-preview></mj-head><mj-body></mj-body></mjml>")
+		assert.True(t, e.ReferencesCompanies(nil, nil))
+	})
+	t.Run("nil template and empty content", func(t *testing.T) {
+		var e *EmailTemplate
+		assert.False(t, e.ReferencesCompanies(nil, nil))
+		assert.False(t, (&EmailTemplate{}).ReferencesCompanies(nil, nil))
+		assert.True(t, e.ReferencesCompanies(str("{{ contact.company.name }}"), nil), "overrides are read even without content")
+	})
+}

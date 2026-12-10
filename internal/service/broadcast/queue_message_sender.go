@@ -31,6 +31,8 @@ type queueMessageSender struct {
 	// version rather than once per recipient. A template version never changes, so the
 	// set only grows with the versions that failed.
 	customTextWarned sync.Map
+	// companyReader reads the companies the templates show; nil shows none.
+	companyReader domain.TemplateCompanyReader
 }
 
 // NewQueueMessageSender creates a new message sender that enqueues to the email queue
@@ -43,12 +45,15 @@ func NewQueueMessageSender(
 	logger logger.Logger,
 	config *Config,
 	apiEndpoint string,
+	opts ...SenderOption,
 ) MessageSender {
 	if config == nil {
 		config = DefaultConfig()
 	}
+	options := applySenderOptions(opts)
 
 	return &queueMessageSender{
+		companyReader:      options.companyReader,
 		queueRepo:          queueRepo,
 		broadcastRepo:      broadcastRepo,
 		messageHistoryRepo: messageHistoryRepo,
@@ -133,11 +138,21 @@ func (s *queueMessageSender) SendBatch(
 		return 0, 0, senderErr
 	}
 
+	// Draw each recipient's variation once, before anything is counted, so that the
+	// companies are read for the content each recipient is really sent, in one read.
+	chosen := make([]*domain.Template, len(recipients))
+	for i := range recipients {
+		chosen[i] = s.selectTemplate(templates, broadcast)
+	}
+	companies, concerned, fellBack := loadBatchCompanies(ctx, s.companyReader, s.logger, workspaceID, recipients, chosen, workspaceDefaultLanguage, timeoutAt)
+	// Queued recipients whose content shows companies, queued without them
+	companiesFallback := 0
+
 	// Build queue entries
 	var entries []*domain.EmailQueueEntry
 	var buildErrors int
 
-	for _, recipient := range recipients {
+	for i, recipient := range recipients {
 		// Check timeout
 		if time.Now().After(timeoutAt) {
 			s.logger.WithFields(map[string]interface{}{
@@ -147,8 +162,8 @@ func (s *queueMessageSender) SendBatch(
 			break
 		}
 
-		// Select template (for A/B testing, use first template or random selection)
-		template := s.selectTemplate(templates, broadcast)
+		// The variation drawn for this recipient above
+		template := chosen[i]
 		if template == nil {
 			buildErrors++
 			continue
@@ -214,6 +229,9 @@ func (s *queueMessageSender) SendBatch(
 			buildErrors++
 			continue
 		}
+		if recipient.Contact != nil {
+			domain.AddCompaniesToTemplateData(data, companies[recipient.Contact.ID])
+		}
 
 		// Fetch recipient feed if configured and enabled
 		if broadcast.DataFeed != nil && broadcast.DataFeed.RecipientFeed != nil &&
@@ -244,10 +262,7 @@ func (s *queueMessageSender) SendBatch(
 		}
 
 		// Extract contact language for variant resolution
-		contactLanguage := ""
-		if recipient.Contact.Language != nil && !recipient.Contact.Language.IsNull {
-			contactLanguage = recipient.Contact.Language.String
-		}
+		contactLanguage := recipientLanguage(recipient.Contact)
 
 		// Build queue entry
 		entry, err := s.buildQueueEntry(ctx, workspaceID, integrationID, workspaceSecretKey, endpoint, decision, webAnalytics, broadcast, messageID, recipient.Contact.Email, recipient.Contact.ID, template, data, emailProvider, contactLanguage, workspaceDefaultLanguage)
@@ -266,6 +281,9 @@ func (s *queueMessageSender) SendBatch(
 		entry.ContactID = recipient.Contact.IDPointer()
 
 		entries = append(entries, entry)
+		if fellBack && concerned[recipient.Contact.ID] {
+			companiesFallback++
+		}
 	}
 
 	if len(entries) == 0 {
@@ -293,7 +311,11 @@ func (s *queueMessageSender) SendBatch(
 		"workspace_id": workspaceID,
 		"enqueued":     len(entries),
 		"build_errors": buildErrors,
+		// Queued recipients whose template shows companies, queued without them because the
+		// read was skipped or failed
+		"companies_fallback": companiesFallback,
 	}).Debug("Batch enqueued successfully")
+	recordCompaniesFallback(ctx, companiesFallback)
 
 	// Return enqueued as "sent" since from the orchestrator's perspective, the job is done
 	return len(entries), buildErrors, nil

@@ -115,8 +115,7 @@ func setupBroadcastSvc(t *testing.T) *broadcastSvcDeps {
 		emailQueueRepo,
 		listService,
 		dataFeedFetcher,
-		"https://api.example.test",
-	)
+		"https://api.example.test", nil)
 
 	return &broadcastSvcDeps{
 		ctrl:               ctrl,

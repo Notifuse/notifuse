@@ -52,8 +52,7 @@ func TestEmailService_NewEmailService(t *testing.T) {
 			mockMessageRepo,
 			mockHTTPClient,
 			webhookEndpoint,
-			apiEndpoint,
-		)
+			apiEndpoint, nil)
 
 		// Verify the service is created and all fields are properly set
 		require.NotNil(t, service)
@@ -80,18 +79,17 @@ func TestEmailService_NewEmailService(t *testing.T) {
 	t.Run("service creation with nil dependencies", func(t *testing.T) {
 		// Test that the constructor handles nil dependencies gracefully
 		service := NewEmailService(
-			nil, // nil logger
-			nil, // nil authService
-			"",  // empty secretKey
+			nil,
+			nil,
+			"",
 			false,
-			nil, // nil workspaceRepo
-			nil, // nil templateRepo
-			nil, // nil templateService
-			nil, // nil messageRepo
-			nil, // nil httpClient
-			"",  // empty webhookEndpoint
-			"",  // empty apiEndpoint
-		)
+			nil,
+			nil,
+			nil,
+			nil,
+			nil,
+			"",
+			"", nil)
 
 		// Verify the service is still created (constructor doesn't validate inputs)
 		require.NotNil(t, service)
@@ -120,16 +118,15 @@ func TestEmailService_NewEmailService(t *testing.T) {
 		service := NewEmailService(
 			mockLogger,
 			mockAuthService,
-			"", // empty secretKey
+			"",
 			false,
 			mockWorkspaceRepo,
 			mockTemplateRepo,
 			mockTemplateService,
 			mockMessageRepo,
 			mockHTTPClient,
-			"", // empty webhookEndpoint
-			"", // empty apiEndpoint
-		)
+			"",
+			"", nil)
 
 		require.NotNil(t, service)
 		require.Equal(t, "", service.secretKey)
@@ -154,8 +151,7 @@ func TestEmailService_NewEmailService(t *testing.T) {
 			mockMessageRepo,
 			mockHTTPClient,
 			webhookEndpoint,
-			apiEndpoint,
-		)
+			apiEndpoint, nil)
 
 		// Test that getProviderService works for all provider types
 		smtpService, err := service.getProviderService(domain.EmailProviderKindSMTP)
@@ -201,8 +197,7 @@ func TestEmailService_NewEmailService(t *testing.T) {
 			mockMessageRepo,
 			mockHTTPClient,
 			webhookEndpoint,
-			apiEndpoint,
-		)
+			apiEndpoint, nil)
 
 		// Verify the service implements the expected interface (compile-time check)
 		var _ domain.EmailServiceInterface = service
@@ -228,8 +223,7 @@ func TestEmailService_NewEmailService(t *testing.T) {
 			mockMessageRepo,
 			mockHTTPClient,
 			specificWebhookEndpoint,
-			specificAPIEndpoint,
-		)
+			specificAPIEndpoint, nil)
 
 		// Verify specific values are set correctly
 		require.Equal(t, specificSecretKey, service.secretKey)

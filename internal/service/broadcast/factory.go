@@ -21,6 +21,7 @@ type Factory struct {
 	apiEndpoint        string
 	eventBus           domain.EventBus
 	useQueueSender     bool
+	senderOptions      []SenderOption
 }
 
 // NewFactory creates a new factory for broadcast components
@@ -39,6 +40,7 @@ func NewFactory(
 	apiEndpoint string,
 	eventBus domain.EventBus,
 	useQueueSender bool,
+	senderOptions ...SenderOption,
 ) *Factory {
 	if config == nil {
 		config = DefaultConfig()
@@ -59,6 +61,7 @@ func NewFactory(
 		apiEndpoint:        apiEndpoint,
 		eventBus:           eventBus,
 		useQueueSender:     useQueueSender,
+		senderOptions:      senderOptions,
 	}
 }
 
@@ -76,6 +79,7 @@ func (f *Factory) CreateMessageSender() MessageSender {
 			f.logger,
 			f.config,
 			f.apiEndpoint,
+			f.senderOptions...,
 		)
 	}
 
@@ -88,6 +92,7 @@ func (f *Factory) CreateMessageSender() MessageSender {
 		f.logger,
 		f.config,
 		f.apiEndpoint,
+		f.senderOptions...,
 	)
 }
 

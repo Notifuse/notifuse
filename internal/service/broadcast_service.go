@@ -12,6 +12,7 @@ import (
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/service/broadcast"
+	"github.com/Notifuse/notifuse/internal/service/templatecompanies"
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/Notifuse/notifuse/pkg/notifuse_mjml"
 	"github.com/google/uuid"
@@ -34,6 +35,8 @@ type BroadcastService struct {
 	listService        domain.ListService
 	dataFeedFetcher    broadcast.DataFeedFetcher
 	apiEndpoint        string
+	// companyReader reads the companies templates show (contact.company, contact.companies)
+	companyReader domain.TemplateCompanyReader
 }
 
 // NewBroadcastService creates a new broadcast service
@@ -53,6 +56,7 @@ func NewBroadcastService(
 	listService domain.ListService,
 	dataFeedFetcher broadcast.DataFeedFetcher,
 	apiEndpoint string,
+	templateCompanyReader domain.TemplateCompanyReader,
 ) *BroadcastService {
 	return &BroadcastService{
 		logger:             logger,
@@ -70,6 +74,7 @@ func NewBroadcastService(
 		listService:        listService,
 		dataFeedFetcher:    dataFeedFetcher,
 		apiEndpoint:        apiEndpoint,
+		companyReader:      templateCompanyReader,
 	}
 }
 
@@ -1672,12 +1677,12 @@ func (s *BroadcastService) SendToIndividual(ctx context.Context, request *domain
 		return err
 	}
 
-	// Add contact data if available
-	if contact != nil {
-		contactData, err := contact.ToMapOfAny()
-		if err == nil {
-			templateData["contact"] = contactData
-		}
+	// The contact's companies, when the content this recipient gets shows them. A read
+	// skipped or failed sends without them.
+	if contact != nil && contact.ID != "" && emailContent.ReferencesCompanies(nil, nil) {
+		deadline, hasDeadline := ctx.Deadline()
+		companies, _ := templatecompanies.Load(ctx, s.companyReader, s.logger, request.WorkspaceID, []string{contact.ID}, deadline, hasDeadline)
+		domain.AddCompaniesToTemplateData(templateData, companies[contact.ID])
 	}
 
 	// Compile the template
