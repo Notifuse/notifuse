@@ -259,7 +259,7 @@ export function ColumnsStep({
                     // In the narrow side panel, the button goes under the text: as the Alert's action
                     // it would squeeze the text into a column a few words wide.
                     <div className="flex flex-col items-start gap-2">
-                      <span>{t`Contact ID only takes the IDs Notifuse gave its contacts, and rows with another value fail. If this column holds IDs from another tool, import it into External ID.`}</span>
+                      <span>{t`Contact ID only takes the IDs of the contacts in this workspace, and rows with another value fail. If this column holds IDs from another tool, import it into External ID.`}</span>
                       {mappings.external_id ? null : (
                         <Button
                           size="small"

@@ -7620,8 +7620,8 @@ msgid "Contact ID"
 msgstr "ID do contato"
 
 #: src/components/contacts/csv-import/ColumnsStep.tsx:262
-msgid "Contact ID only takes the IDs Notifuse gave its contacts, and rows with another value fail. If this column holds IDs from another tool, import it into External ID."
-msgstr "ID do contato só aceita os IDs que o Notifuse deu aos seus contatos; linhas com outro valor falham. Se esta coluna contém IDs de outra ferramenta, importe-a em ID Externo."
+msgid "Contact ID only takes the IDs of the contacts in this workspace, and rows with another value fail. If this column holds IDs from another tool, import it into External ID."
+msgstr "ID do contato só aceita os IDs dos contatos deste workspace; linhas com outro valor falham. Se esta coluna contém IDs de outra ferramenta, importe-a em ID Externo."
 
 #: src/components/settings/WebAnalyticsSettings.tsx:361
 #~ msgid "Contact identification"
