@@ -1449,8 +1449,8 @@ func TestBatchImportContactsRequest_Validate(t *testing.T) {
 				WorkspaceID: "workspace123",
 				Contacts:    json.RawMessage(invalidContacts),
 			},
-			wantErr:       false, // Request parsing is lenient - validation happens in service layer
-			expectedEmail: "",    // FromJSON fails for invalid email, creates empty contact
+			wantErr:       false,          // Request parsing is lenient - validation happens in service layer
+			expectedEmail: "invalid-email", // the line keeps the email it gave, to be named in the answer
 		},
 		{
 			name: "empty contacts array",
@@ -1478,6 +1478,35 @@ func TestBatchImportContactsRequest_Validate(t *testing.T) {
 					assert.Equal(t, tt.expectedEmail, contacts[0].Email)
 				}
 			}
+		})
+	}
+}
+
+// An import line that cannot be read fails with the reason it could not be read, and keeps the
+// email it gave, instead of failing as a line without an email.
+func TestBatchImportContactsRequest_Validate_UnreadableLineKeepsItsReason(t *testing.T) {
+	tests := []struct {
+		name      string
+		line      string
+		wantEmail string
+		wantErr   string
+	}{
+		{"id that is not a UUID", `{"id":"0V2GOPNvwqVskBbmNjoXQmvQfCn1","email":"Ann@Example.com"}`, "ann@example.com", "id must be a UUID"},
+		{"invalid email", `{"email":"not-an-email"}`, "not-an-email", "invalid email format"},
+		{"field of the wrong type", `{"email":"ann@example.com","first_name":12}`, "ann@example.com", "invalid type for first_name"},
+		{"id that is not a UUID and no email", `{"id":"abc"}`, "", "id must be a UUID"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := BatchImportContactsRequest{WorkspaceID: "ws", Contacts: json.RawMessage(`[` + tt.line + `]`)}
+			contacts, _, err := req.Validate()
+			require.NoError(t, err)
+			require.Len(t, contacts, 1)
+			assert.Equal(t, tt.wantEmail, contacts[0].Email)
+			err = contacts[0].Validate()
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.wantErr)
+			assert.NotContains(t, err.Error(), "email is required")
 		})
 	}
 }

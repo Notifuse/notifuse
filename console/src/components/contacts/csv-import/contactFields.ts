@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import type { Contact } from '../../../services/api/contacts'
+import { isContactID, type Contact } from '../../../services/api/contacts'
 import { useAuth } from '../../../contexts/AuthContext'
 import { getCustomFieldLabel } from '../../../hooks/useCustomFieldLabel'
 
@@ -67,21 +67,34 @@ export const designatesContact = (contact: Partial<Contact>): boolean =>
   })
 
 /**
- * Columns named like a field (its key or its label, any case) are mapped to it; a later column wins.
+ * Columns named like a field are mapped to it: its key or its label, whatever the case and the
+ * spaces, underscores, hyphens or dots (« firstName », « first-name » and « First Name » all name
+ * first_name). A later column wins. A column named like a common other name for the email
+ * (« primaryEmail », « Email address ») is mapped to Email only when no column is named Email.
  * The contact's id is the exception: a file's « id » column is most often another tool's own id,
  * which would be refused on every row, so only « contact_id » or the label is mapped to it.
  */
 export function autoMapColumns(headers: string[], fields: ContactImportField[]): ColumnMappings {
   const mappings: ColumnMappings = {}
   for (const header of headers) {
-    const name = header.trim().toLowerCase()
+    const name = columnName(header)
     const field = fields.find(
-      (f) => (f.key === 'id' ? 'contact_id' : f.key.toLowerCase()) === name || f.label.toLowerCase() === name
+      (f) => columnName(f.key === 'id' ? 'contact_id' : f.key) === name || columnName(f.label) === name
     )
     if (field) mappings[field.key] = header
   }
+  if (!mappings.email && fields.some((f) => f.key === 'email')) {
+    const header = headers.find((h) => EMAIL_ALIASES.includes(columnName(h)))
+    if (header && !Object.values(mappings).includes(header)) mappings.email = header
+  }
   return mappings
 }
+
+/** A column or field name compared without case, spaces, underscores, hyphens or dots. */
+const columnName = (name: string) => name.toLowerCase().replace(/[\s_.-]+/g, '')
+
+/** Other names files give the email column, as columnName writes them. */
+const EMAIL_ALIASES = ['emailaddress', 'primaryemail', 'mail']
 
 /** The mappings whose column is in this file: a saved mapping may name a column that is gone. */
 export function mappingsForHeaders(mappings: ColumnMappings, headers: string[]): ColumnMappings {
@@ -90,6 +103,21 @@ export function mappingsForHeaders(mappings: ColumnMappings, headers: string[]):
     if (typeof column === 'string' && headers.includes(column)) kept[field] = column
   }
   return kept
+}
+
+/**
+ * Whether the column mapped to Contact ID holds, in these rows, a value that is not a contact ID:
+ * most often another tool's own id, which the server refuses on every row that carries it.
+ */
+export function idColumnHoldsForeignIds(rows: unknown[][], headers: string[], mappings: ColumnMappings): boolean {
+  const index = mappings.id ? headers.indexOf(mappings.id) : -1
+  if (index === -1) return false
+  return rows.some((row) => {
+    const value = row[index]
+    if (value === undefined || value === null) return false
+    const text = String(value).trim()
+    return text !== '' && !isContactID(text)
+  })
 }
 
 /** Maps `column` to `field`, or to nothing when `field` is undefined; a column feeds one field. */

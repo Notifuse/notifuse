@@ -191,12 +191,12 @@ msgid "{0, plural, one {# click} other {# clicks}}"
 msgstr "{0, plural, one {# clic} other {# clics}}"
 
 #. placeholder {0}: ignored.length
-#: src/components/contacts/csv-import/ColumnsStep.tsx:255
+#: src/components/contacts/csv-import/ColumnsStep.tsx:281
 msgid "{0, plural, one {# column ignored} other {# columns ignored}}"
 msgstr "{0, plural, one {# colonne ignorée} other {# colonnes ignorées}}"
 
 #. placeholder {0}: headers.length
-#: src/components/contacts/csv-import/ColumnsStep.tsx:208
+#: src/components/contacts/csv-import/ColumnsStep.tsx:210
 msgid "{0, plural, one {# column} other {{columnCount} columns}}"
 msgstr "{0, plural, one {# colonne} other {{columnCount} colonnes}}"
 
@@ -1290,11 +1290,11 @@ msgstr "{liveText} en direct"
 msgid "{liveText} live now"
 msgstr "{liveText} en direct"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:251
+#: src/components/contacts/csv-import/ColumnsStep.tsx:277
 msgid "{mapped, plural, one {# column mapped} other {# columns mapped}}"
 msgstr "{mapped, plural, one {# colonne associée} other {# colonnes associées}}"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:129
+#: src/components/contacts/csv-import/ColumnsStep.tsx:131
 msgid "{mappedCount} of {columnCount} imported"
 msgstr "{mappedCount} sur {columnCount} importées"
 
@@ -1697,7 +1697,7 @@ msgstr "{total, plural, one {# utilisation} other {# utilisations}}"
 msgid "{total} rows"
 msgstr "{total} lignes"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:207
+#: src/components/contacts/csv-import/ColumnsStep.tsx:209
 msgid "{totalRows, plural, one {# row} other {{rowCount} rows}}"
 msgstr "{totalRows, plural, one {# ligne} other {{rowCount} lignes}}"
 
@@ -2469,7 +2469,7 @@ msgstr "À propos de : {label}"
 msgid "About {title}"
 msgstr "À propos de {title}"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:124
+#: src/components/contacts/csv-import/ColumnsStep.tsx:126
 msgid "About column mapping"
 msgstr "À propos de l'association des colonnes"
 
@@ -2505,7 +2505,7 @@ msgstr "À propos de la sortie à la réponse"
 msgid "About forgetting unsubscribes"
 msgstr "À propos de l'oubli des désabonnements"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:218
+#: src/components/contacts/csv-import/ColumnsStep.tsx:220
 msgid "About lists"
 msgstr "À propos des listes"
 
@@ -3046,7 +3046,7 @@ msgstr "Le nœud Ajouter à la liste doit avoir une liste sélectionnée"
 msgid "Add to List node must have a status selected"
 msgstr "Le nœud Ajouter à la liste doit avoir un statut sélectionné"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:217
+#: src/components/contacts/csv-import/ColumnsStep.tsx:219
 msgid "Add to lists"
 msgstr "Ajouter aux listes"
 
@@ -4883,7 +4883,7 @@ msgstr "Basique (nom d'utilisateur et mot de passe)"
 msgid "Basic blocks"
 msgstr "Blocs de base"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:94
+#: src/components/contacts/csv-import/ColumnsStep.tsx:96
 msgid "Basic information"
 msgstr "Informations de base"
 
@@ -4925,8 +4925,8 @@ msgstr "avant le {date}"
 msgid "before date"
 msgstr "avant la date"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:239
-#: src/components/contacts/csv-import/ColumnsStep.tsx:240
+#: src/components/contacts/csv-import/ColumnsStep.tsx:241
+#: src/components/contacts/csv-import/ColumnsStep.tsx:242
 msgid "Before importing"
 msgstr "Avant d'importer"
 
@@ -6238,7 +6238,7 @@ msgstr "Modifier un abonnement, y compris l'URL vers laquelle il poste et les é
 msgid "Change a template's content, in any language"
 msgstr "Modifier le contenu d'un modèle, dans n'importe quelle langue"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:196
+#: src/components/contacts/csv-import/ColumnsStep.tsx:198
 msgid "Change file"
 msgstr "Changer de fichier"
 
@@ -7043,7 +7043,7 @@ msgstr "Conteneur de colonne"
 msgid "Column gap"
 msgstr "Espace entre colonnes"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:138
+#: src/components/contacts/csv-import/ColumnsStep.tsx:140
 msgid "Column in file"
 msgstr "Colonne du fichier"
 
@@ -7056,12 +7056,12 @@ msgstr "Largeur de la colonne"
 #~ msgstr "Largeur de colonne (ex. : \"50%\", \"300px\", \"auto\")"
 
 #: src/components/contacts/ContactsCsvUploadDrawer.tsx:296
-#: src/components/contacts/csv-import/ColumnsStep.tsx:123
+#: src/components/contacts/csv-import/ColumnsStep.tsx:125
 #: src/components/email_builder/blocks/MjSectionBlock.tsx:164
 msgid "Columns"
 msgstr "Colonnes"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:125
+#: src/components/contacts/csv-import/ColumnsStep.tsx:127
 msgid "Columns named like a contact field are mapped for you. Each field takes one column; a column left on \"Don't import\" is skipped."
 msgstr "Les colonnes nommées comme un champ de contact sont associées pour vous. Chaque champ reçoit une colonne ; une colonne laissée sur « Ne pas importer » est ignorée."
 
@@ -7619,6 +7619,10 @@ msgstr "Le contact a un statut en attente, désabonné, rejeté ou a porté plai
 msgid "Contact ID"
 msgstr "ID du contact"
 
+#: src/components/contacts/csv-import/ColumnsStep.tsx:262
+msgid "Contact ID only takes the IDs of the contacts in this workspace, and rows with another value fail. If this column holds IDs from another tool, import it into External ID."
+msgstr "ID du contact n'accepte que les ID des contacts de cet espace de travail : une ligne avec une autre valeur échoue. Si cette colonne contient les ID d'un autre outil, importez-la dans ID externe."
+
 #: src/components/settings/WebAnalyticsSettings.tsx:361
 #~ msgid "Contact identification"
 #~ msgstr "Identification des contacts"
@@ -7696,7 +7700,7 @@ msgstr "Contacts"
 #~ msgid "Contacts already in the workspace are matched by email and updated"
 #~ msgstr "Les contacts déjà présents dans l'espace de travail sont retrouvés par e-mail et mis à jour"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:259
+#: src/components/contacts/csv-import/ColumnsStep.tsx:285
 msgid "Contacts already in the workspace are matched by ID, email or external ID and updated"
 msgstr "Les contacts déjà présents dans l'espace de travail sont retrouvés par ID, e-mail ou ID externe et mis à jour"
 
@@ -9063,7 +9067,7 @@ msgstr "Étiquette de champ personnalisé supprimée avec succès"
 msgid "Custom field label saved successfully"
 msgstr "Étiquette de champ personnalisé enregistrée avec succès"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:95
+#: src/components/contacts/csv-import/ColumnsStep.tsx:97
 #: src/components/contacts/sheet/ContactProfileFields.tsx:155
 #: src/components/segment/segmentLabels.ts:204
 #: src/components/settings/CustomFieldsConfiguration.tsx:275
@@ -10535,7 +10539,7 @@ msgstr "Domaine d'où vient le visiteur"
 #~ msgid "Domains"
 #~ msgstr "Domaines"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:170
+#: src/components/contacts/csv-import/ColumnsStep.tsx:172
 msgid "Don't import"
 msgstr "Ne pas importer"
 
@@ -11314,7 +11318,7 @@ msgstr "Email cliqué"
 msgid "Email column"
 msgstr "Colonne e-mail"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:242
+#: src/components/contacts/csv-import/ColumnsStep.tsx:244
 msgid "Email column mapped"
 msgstr "Colonne e-mail associée"
 
@@ -12342,7 +12346,7 @@ msgstr "Toutes les règles activées correspondent à cette visite"
 msgid "Every field of the visit"
 msgstr "Tous les champs de la visite"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:218
+#: src/components/contacts/csv-import/ColumnsStep.tsx:220
 msgid "Every imported contact is added to these lists."
 msgstr "Chaque contact importé est ajouté à ces listes."
 
@@ -13382,7 +13386,7 @@ msgid "Field"
 msgstr "Champ"
 
 #. placeholder {0}: row.header
-#: src/components/contacts/csv-import/ColumnsStep.tsx:169
+#: src/components/contacts/csv-import/ColumnsStep.tsx:171
 msgid "Field for the column {0}"
 msgstr "Champ de la colonne {0}"
 
@@ -13401,7 +13405,7 @@ msgstr "champ requis"
 
 #: src/components/contacts/BulkUpdateDrawer.tsx:335
 #: src/components/contacts/ContactsCsvUploadDrawer.tsx:295
-#: src/components/contacts/csv-import/ColumnsStep.tsx:193
+#: src/components/contacts/csv-import/ColumnsStep.tsx:195
 msgid "File"
 msgstr "Fichier"
 
@@ -15085,7 +15089,7 @@ msgstr "Ignorer la {latest} ?"
 msgid "Ignore this version"
 msgstr "Ignorer cette version"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:184
+#: src/components/contacts/csv-import/ColumnsStep.tsx:186
 msgid "Ignored"
 msgstr "Ignorée"
 
@@ -15218,6 +15222,10 @@ msgstr "Importez des polices depuis des fichiers CSS hébergés (comme Google Fo
 msgid "Import from CSV"
 msgstr "Importer depuis CSV"
 
+#: src/components/contacts/csv-import/ColumnsStep.tsx:268
+msgid "Import into External ID"
+msgstr "Importer dans ID externe"
+
 #: src/components/email_builder/MjmlCodeEditor.tsx:638
 msgid "Import MJML"
 msgstr "Importer du MJML"
@@ -15289,7 +15297,7 @@ msgstr "Import en cours"
 msgid "Importing files..."
 msgstr "Importation des fichiers..."
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:163
+#: src/components/contacts/csv-import/ColumnsStep.tsx:165
 msgid "Imports into"
 msgstr "Importée dans"
 
@@ -15946,11 +15954,11 @@ msgstr "Elle s'est arrêtée à l'adresse {savedAt} sur {savedTotal}, mais le fi
 msgid "It stopped at address {savedAt} of {savedTotal}. Resuming keeps the results of that run."
 msgstr "Elle s'est arrêtée à l'adresse {savedAt} sur {savedTotal}. La reprise conserve les résultats de ce passage."
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:297
+#: src/components/contacts/csv-import/ColumnsStep.tsx:323
 msgid "It stopped at row {row} of {total}, but the file now has a different number of rows: start over to import it."
 msgstr "Il s'est arrêté à la ligne {row} sur {total}, mais le fichier n'a plus le même nombre de lignes : recommencez pour l'importer."
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:298
+#: src/components/contacts/csv-import/ColumnsStep.tsx:324
 msgid "It stopped at row {row} of {total}. Resuming keeps the column mapping and lists of that run."
 msgstr "Il s'est arrêté à la ligne {row} sur {total}. La reprise conserve l'association des colonnes et les listes de ce passage."
 
@@ -17047,7 +17055,7 @@ msgstr "Liste mise à jour"
 #: src/components/contacts/contactColumns.ts:60
 #: src/components/contacts/ContactsRail.tsx:75
 #: src/components/contacts/ContactsTable.tsx:237
-#: src/components/contacts/csv-import/ColumnsStep.tsx:227
+#: src/components/contacts/csv-import/ColumnsStep.tsx:229
 #: src/components/contacts/sheet/ContactListsCard.tsx:168
 #: src/components/logs/labels.ts:17
 #: src/components/settings/permissionLabels.ts:8
@@ -17444,7 +17452,7 @@ msgstr "Carte"
 #~ msgid "Map a column to Email to import"
 #~ msgstr "Associez une colonne à E-mail pour importer"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:247
+#: src/components/contacts/csv-import/ColumnsStep.tsx:249
 msgid "Map a column to Email, Contact ID or External ID to import"
 msgstr "Associez une colonne à E-mail, ID du contact ou ID externe pour importer"
 
@@ -17456,7 +17464,7 @@ msgstr "Associez le trafic à des canaux, remplissez les dimensions personnalis�
 #~ msgid "Map your CSV columns to contact fields. The"
 #~ msgstr "Mappez vos colonnes CSV aux champs de contact. Le"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:184
+#: src/components/contacts/csv-import/ColumnsStep.tsx:186
 msgid "Mapped"
 msgstr "Associée"
 
@@ -18792,7 +18800,7 @@ msgstr "pas d'email"
 #~ msgid "No email column found. Please ensure your CSV has a column with \"email\" in the name"
 #~ msgstr "Aucune colonne email trouvée. Assurez-vous que votre CSV a une colonne avec \"email\" dans le nom"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:244
+#: src/components/contacts/csv-import/ColumnsStep.tsx:246
 msgid "No Email column: rows only update the contacts their ID or external ID designates"
 msgstr "Pas de colonne e-mail : les lignes mettent seulement à jour les contacts que leur ID ou leur ID externe désigne"
 
@@ -18923,7 +18931,7 @@ msgstr "Aucun clic sur un lien enregistré pour cette variation pour le moment"
 #~ msgstr ""
 
 #: src/components/automations/list/AutomationsTable.tsx:193
-#: src/components/contacts/csv-import/ColumnsStep.tsx:228
+#: src/components/contacts/csv-import/ColumnsStep.tsx:230
 #: src/components/settings/data_retention/DataRetentionSettings.tsx:386
 msgid "No list"
 msgstr "Pas de liste"
@@ -19347,7 +19355,7 @@ msgstr "Sans UTM"
 msgid "No valid address in this column."
 msgstr "Aucune adresse valide dans cette colonne."
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:159
+#: src/components/contacts/csv-import/ColumnsStep.tsx:161
 msgid "No values in the first rows"
 msgstr "Aucune valeur dans les premières lignes"
 
@@ -20581,7 +20589,7 @@ msgstr "optionnel"
 
 #: src/components/analytics/GetStartedChecklist.tsx:367
 #: src/components/analytics/GetStartedChecklist.tsx:387
-#: src/components/contacts/csv-import/ColumnsStep.tsx:221
+#: src/components/contacts/csv-import/ColumnsStep.tsx:223
 #: src/components/settings/SystemSettingsDrawer.tsx:453
 #: src/components/settings/SystemSettingsDrawer.tsx:466
 #: src/components/settings/SystemSettingsDrawer.tsx:521
@@ -23415,7 +23423,7 @@ msgstr "Demandé par {0}. Les propriétaires ont été prévenus par email."
 msgid "Require two-factor authentication for everyone"
 msgstr "Exiger la double authentification pour tout le monde"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:93
+#: src/components/contacts/csv-import/ColumnsStep.tsx:95
 #: src/components/settings/SystemSettingsDrawer.tsx:342
 #: src/components/settings/SystemSettingsDrawer.tsx:394
 #: src/components/settings/SystemSettingsDrawer.tsx:408
@@ -23646,7 +23654,7 @@ msgid "Resume from address {savedAt}"
 msgstr "Reprendre à l'adresse {savedAt}"
 
 #: src/components/contacts/ContactsCsvUploadDrawer.tsx:255
-#: src/components/contacts/csv-import/ColumnsStep.tsx:307
+#: src/components/contacts/csv-import/ColumnsStep.tsx:333
 msgid "Resume from row {row}"
 msgstr "Reprendre à la ligne {row}"
 
@@ -24055,7 +24063,7 @@ msgstr "Échantillon {sample} % · gagnante choisie manuellement"
 #~ msgid "Sample Percentage"
 #~ msgstr "Pourcentage d'échantillon"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:144
+#: src/components/contacts/csv-import/ColumnsStep.tsx:146
 msgid "Sample values"
 msgstr "Valeurs d'exemple"
 
@@ -26885,7 +26893,7 @@ msgstr "Partir de ce modèle"
 #~ msgstr "Nouveau"
 
 #: src/components/contacts/BulkUpdateDrawer.tsx:506
-#: src/components/contacts/csv-import/ColumnsStep.tsx:303
+#: src/components/contacts/csv-import/ColumnsStep.tsx:329
 msgid "Start over"
 msgstr "Recommencer"
 
@@ -26986,7 +26994,7 @@ msgstr "Les statistiques apparaissent dès que la newsletter commence à partir"
 #: src/components/blog/RecentThemesTable.tsx:116
 #: src/components/broadcasts/BroadcastsTable.tsx:244
 #: src/components/broadcasts/detail/BroadcastAside.tsx:238
-#: src/components/contacts/csv-import/ColumnsStep.tsx:180
+#: src/components/contacts/csv-import/ColumnsStep.tsx:182
 #: src/components/logs/MessagesTab.tsx:679
 #: src/components/logs/OutgoingWebhooksTab.tsx:141
 #: src/components/logs/OutgoingWebhooksTab.tsx:189
@@ -28258,6 +28266,10 @@ msgstr "Vos modifications seront remplacées par le modèle que vous choisirez."
 msgid "The city name"
 msgstr "Le nom de la ville"
 
+#: src/components/contacts/csv-import/ColumnsStep.tsx:257
+msgid "The column {foreignIdColumn} does not hold contact IDs"
+msgstr "La colonne {foreignIdColumn} ne contient pas d'ID de contact"
+
 #: src/components/contacts/BulkUpdateDrawer.tsx:362
 msgid "The column whose name contains \"mail\" is picked for you. Each address is processed once, in lowercase."
 msgstr "La colonne dont le nom contient « mail » est choisie pour vous. Chaque adresse est traitée une fois, en minuscules."
@@ -29291,7 +29303,7 @@ msgstr "Ce champ est requis"
 msgid "This file type can't be used here"
 msgstr "Ce type de fichier ne peut pas être utilisé ici"
 
-#: src/components/contacts/csv-import/ColumnsStep.tsx:294
+#: src/components/contacts/csv-import/ColumnsStep.tsx:320
 msgid "This file was partly imported on {date}"
 msgstr "Ce fichier a été en partie importé le {date}"
 
@@ -33074,7 +33086,7 @@ msgstr "Vous n'avez pas la permission d'écriture pour les contacts"
 #: src/components/contacts/BulkActionsBar.tsx:49
 #: src/components/contacts/BulkUpdateDrawer.tsx:307
 #: src/components/contacts/ContactsViewHeader.tsx:212
-#: src/components/contacts/csv-import/ColumnsStep.tsx:223
+#: src/components/contacts/csv-import/ColumnsStep.tsx:225
 msgid "You don't have write permission for lists"
 msgstr "Vous n'avez pas la permission d'écriture pour les listes"
 

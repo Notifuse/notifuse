@@ -9,6 +9,7 @@ import { HelpTip, Mono, Panel, Pill, useNumberFormat } from '../../layout'
 import {
   assignColumn,
   hasIdentifierColumn,
+  idColumnHoldsForeignIds,
   type ColumnMappings,
   type ContactImportField
 } from './contactFields'
@@ -88,6 +89,7 @@ export function ColumnsStep({
   const ignored = columnRows.filter((row) => !row.field)
   const emailMapped = !!mappings.email
   const identifierMapped = hasIdentifierColumn(mappings)
+  const foreignIdColumn = idColumnHoldsForeignIds(rows, headers, mappings) ? mappings.id : undefined
 
   const groups: Array<{ key: ContactImportField['group']; label: string }> = [
     { key: 'required', label: t`Required` },
@@ -247,6 +249,30 @@ export function ColumnsStep({
                 <Alert type="warning" showIcon title={t`Map a column to Email, Contact ID or External ID to import`} />
               </li>
             )}
+            {foreignIdColumn ? (
+              <li>
+                <Alert
+                  type="warning"
+                  showIcon
+                  title={t`The column ${foreignIdColumn} does not hold contact IDs`}
+                  description={
+                    // In the narrow side panel, the button goes under the text: as the Alert's action
+                    // it would squeeze the text into a column a few words wide.
+                    <div className="flex flex-col items-start gap-2">
+                      <span>{t`Contact ID only takes the IDs of the contacts in this workspace, and rows with another value fail. If this column holds IDs from another tool, import it into External ID.`}</span>
+                      {mappings.external_id ? null : (
+                        <Button
+                          size="small"
+                          onClick={() => onMappingsChange(assignColumn(mappings, foreignIdColumn, 'external_id'))}
+                        >
+                          {t`Import into External ID`}
+                        </Button>
+                      )}
+                    </div>
+                  }
+                />
+              </li>
+            ) : null}
             <CheckItem icon="ok">
               {plural(mapped, { one: '# column mapped', other: '# columns mapped' })}
             </CheckItem>
