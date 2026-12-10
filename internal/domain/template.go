@@ -298,6 +298,30 @@ func (e *EmailTemplate) ApplyToCompileRequest(req *CompileTemplateRequest, expli
 	req.Text = e.Text
 }
 
+// ReferencesCompanies reports whether sending this email variant may read the contact's
+// companies. It reads the compile request a send builds (ApplyToCompileRequest) with the
+// subject, so it sees what the compiler will render; subjectOverride and previewOverride are
+// the send's own subject and preview text, when it has them. Safe on a nil receiver.
+func (e *EmailTemplate) ReferencesCompanies(subjectOverride, previewOverride *string) bool {
+	var req CompileTemplateRequest
+	var extra []string
+	if subjectOverride != nil && *subjectOverride != "" {
+		extra = append(extra, *subjectOverride)
+	}
+	if e == nil {
+		if previewOverride != nil {
+			extra = append(extra, *previewOverride)
+		}
+		return notifuse_mjml.CompileRequestReferencesCompanies(req, extra...)
+	}
+	e.ApplyToCompileRequest(&req, previewOverride)
+	if len(extra) == 0 {
+		subject := e.Subject
+		req.Subject = &subject
+	}
+	return notifuse_mjml.CompileRequestReferencesCompanies(req, extra...)
+}
+
 // MaxCustomTextSize caps the source of a custom plain-text version, in bytes.
 const MaxCustomTextSize = notifuse_mjml.MaxCustomTextSize
 

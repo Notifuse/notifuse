@@ -25,6 +25,29 @@ func ReferencesCompanies(sources ...string) bool {
 	return false
 }
 
+// CompileRequestReferencesCompanies reports whether compiling req may read the contact's
+// companies. It reads what CompileTemplate reads: the MJML source in code mode (a non-empty
+// MjmlSource), otherwise the visual tree's MJML and its display conditions; then the subject,
+// the preview text, its override and the custom text. extra holds sources the sender renders
+// outside the request, such as a subject rendered on its own.
+func CompileRequestReferencesCompanies(req CompileTemplateRequest, extra ...string) bool {
+	if req.MjmlSource != nil && *req.MjmlSource != "" {
+		if ReferencesCompanies(*req.MjmlSource) {
+			return true
+		}
+	} else if !isNilBlock(req.VisualEditorTree) {
+		if DisplayConditionsReferenceCompanies(req.VisualEditorTree) || ReferencesCompanies(ConvertJSONToMJMLRaw(req.VisualEditorTree)) {
+			return true
+		}
+	}
+	for _, field := range []*string{req.Subject, req.SubjectPreview, req.SubjectPreviewOverride, req.Text} {
+		if field != nil && ReferencesCompanies(*field) {
+			return true
+		}
+	}
+	return ReferencesCompanies(extra...)
+}
+
 // DisplayConditionsReferenceCompanies reports whether a display condition of any block of
 // the visual tree tests a variable that names "compan" or is the whole contact. Display
 // conditions are JSON on the blocks: the renderer turns them into Liquid only while it

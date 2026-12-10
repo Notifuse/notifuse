@@ -1,6 +1,7 @@
 package notifuse_mjml
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -110,6 +111,109 @@ func TestReferencesCompaniesAgreesWithRendering(t *testing.T) {
 			differs := a != b || (errA == nil) != (errB == nil)
 			if differs && src != "{{ contact.size }}" { // contact.size is a documented limit
 				assert.True(t, ReferencesCompanies(src), "rendering depends on companies: %q vs %q", a, b)
+			}
+		})
+	}
+}
+
+func TestCompileRequestReferencesCompanies(t *testing.T) {
+	str := func(s string) *string { return &s }
+	text := func(id, content string, rules ...DisplayConditionRule) EmailBlock {
+		b := &MJTextBlock{BaseBlock: NewBaseBlock(id, MJMLComponentMjText)}
+		b.Content = str(content)
+		if len(rules) > 0 {
+			b.DisplayCondition = &DisplayCondition{Match: "all", Rules: rules}
+		}
+		return b
+	}
+	liquid := func(id, content string) EmailBlock {
+		b := &MJLiquidBlock{BaseBlock: NewBaseBlock(id, MJMLComponentMjLiquid)}
+		b.Content = str(content)
+		return b
+	}
+	tree := func(sectionChildren []EmailBlock, columnChildren ...EmailBlock) EmailBlock {
+		col := &MJColumnBlock{BaseBlock: NewBaseBlock("col", MJMLComponentMjColumn)}
+		col.Children = columnChildren
+		sec := &MJSectionBlock{BaseBlock: NewBaseBlock("sec", MJMLComponentMjSection)}
+		sec.Children = []EmailBlock{col}
+		body := &MJBodyBlock{BaseBlock: NewBaseBlock("body", MJMLComponentMjBody)}
+		body.Children = append([]EmailBlock{sec}, sectionChildren...)
+		root := &MJMLBlock{BaseBlock: NewBaseBlock("root", MJMLComponentMjml)}
+		root.Children = []EmailBlock{body}
+		return root
+	}
+	plain := func() EmailBlock { return tree(nil, text("t", "Hello {{ contact.first_name }}")) }
+	code := func(body string) *string {
+		return str(`<mjml><mj-body><mj-section><mj-column><mj-text>` + body + `</mj-text></mj-column></mj-section></mj-body></mjml>`)
+	}
+
+	tests := []struct {
+		name  string
+		req   CompileTemplateRequest
+		extra []string
+		want  bool
+	}{
+		{name: "empty request", req: CompileTemplateRequest{}, want: false},
+		{name: "visual tree without mention", req: CompileTemplateRequest{VisualEditorTree: plain(), Subject: str("Hi {{ contact.first_name }}")}, want: false},
+		{name: "visual text block", req: CompileTemplateRequest{VisualEditorTree: tree(nil, text("t", "{{ contact.company.name }}"))}, want: true},
+		{name: "visual text block with a zero-width entity", req: CompileTemplateRequest{VisualEditorTree: tree(nil, text("t", "{{ contact.comp&#8203;any.name }}"))}, want: true},
+		{name: "markup split across two liquid blocks", req: CompileTemplateRequest{VisualEditorTree: tree([]EmailBlock{liquid("l1", "<mj-section><mj-column><mj-text>{{ contact."), liquid("l2", "company.name }}</mj-text></mj-column></mj-section>")}, text("t", "x"))}, want: true},
+		{name: "display condition on a company field", req: CompileTemplateRequest{VisualEditorTree: tree(nil, text("t", "B2B", DisplayConditionRule{Variable: "contact.company.industry", Operator: DisplayConditionIsPresent}))}, want: true},
+		{name: "display condition on the whole contact", req: CompileTemplateRequest{VisualEditorTree: tree(nil, text("t", "x", DisplayConditionRule{Variable: "contact", Operator: DisplayConditionIsPresent}))}, want: true},
+		{name: "text outside markup", req: CompileTemplateRequest{VisualEditorTree: tree(nil, text("t", "News from our company"))}, want: false},
+		{name: "code mode reads the source only", req: CompileTemplateRequest{MjmlSource: code("{{ contact.company.name }}"), VisualEditorTree: plain()}, want: true},
+		{name: "code mode ignores a residual tree that names the company", req: CompileTemplateRequest{MjmlSource: code("Hello"), VisualEditorTree: tree(nil, text("t", "{{ contact.company.name }}"))}, want: false},
+		{name: "empty mjml source compiles the tree", req: CompileTemplateRequest{MjmlSource: str(""), VisualEditorTree: tree(nil, text("t", "{{ contact.company.name }}"))}, want: true},
+		{name: "subject alone", req: CompileTemplateRequest{VisualEditorTree: plain(), Subject: str("{{ contact.company.name }} news")}, want: true},
+		{name: "subject preview alone", req: CompileTemplateRequest{VisualEditorTree: plain(), SubjectPreview: str("For {{ contact.company.name }}")}, want: true},
+		{name: "subject preview override alone", req: CompileTemplateRequest{VisualEditorTree: plain(), SubjectPreviewOverride: str("For {{ contact.company.name }}")}, want: true},
+		{name: "custom text alone", req: CompileTemplateRequest{VisualEditorTree: plain(), Text: str("Dear {{ contact.company.name }}")}, want: true},
+		{name: "extra source alone", req: CompileTemplateRequest{VisualEditorTree: plain()}, extra: []string{"{{ contact.company.name }}"}, want: true},
+		{name: "extra source without mention", req: CompileTemplateRequest{VisualEditorTree: plain()}, extra: []string{"Hi {{ contact.first_name }}"}, want: false},
+	}
+
+	without := MapOfAny{"contact": map[string]interface{}{"first_name": "Jean"}}
+	with := MapOfAny{"contact": map[string]interface{}{
+		"first_name": "Jean",
+		"company":    map[string]interface{}{"name": "Acme", "industry": "Retail"},
+		"companies":  []interface{}{map[string]interface{}{"name": "Acme"}},
+	}}
+	render := func(t *testing.T, req CompileTemplateRequest, extra []string, data MapOfAny) string {
+		t.Helper()
+		var out strings.Builder
+		for _, src := range extra {
+			s, err := ProcessLiquidTemplate(src, data, "extra")
+			assert.NoError(t, err)
+			out.WriteString(s + "\n")
+		}
+		if req.VisualEditorTree == nil && req.MjmlSource == nil {
+			return out.String()
+		}
+		req.TemplateData = data
+		resp, err := CompileTemplate(req)
+		assert.NoError(t, err)
+		if assert.NotNil(t, resp) && assert.True(t, resp.Success, "compile: %+v", resp.Error) {
+			for _, p := range []*string{resp.Subject, resp.SubjectPreview, resp.HTML, resp.Text} {
+				if p != nil {
+					out.WriteString(*p + "\n")
+				}
+			}
+		}
+		return out.String()
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, CompileRequestReferencesCompanies(tt.req, tt.extra...))
+			// The detection agrees with what the compiler renders: a positive case renders
+			// differently once the contact has companies (the whole contact is a conservative
+			// positive), a negative one renders the same with and without companies.
+			if tt.want {
+				if tt.name != "display condition on the whole contact" {
+					assert.NotEqual(t, render(t, tt.req, tt.extra, without), render(t, tt.req, tt.extra, with))
+				}
+			} else {
+				assert.Equal(t, render(t, tt.req, tt.extra, without), render(t, tt.req, tt.extra, with))
 			}
 		})
 	}
