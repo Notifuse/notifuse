@@ -1,6 +1,9 @@
 package notifuse_mjml
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // ReferencesCompanies reports whether rendering any of the given Liquid sources may read
 // the contact's companies (contact.company, contact.companies). Senders call it on what
@@ -85,7 +88,7 @@ func blocksReferenceCompanies(root EmailBlock) bool {
 		return true
 	}
 	for _, value := range root.GetAttributes() {
-		if text, ok := value.(string); ok && ReferencesCompanies(text) {
+		if ReferencesCompanies(attributeText(value)) {
 			return true
 		}
 	}
@@ -95,6 +98,26 @@ func blocksReferenceCompanies(root EmailBlock) bool {
 		}
 	}
 	return false
+}
+
+// attributeText is the text formatSingleAttributeWithLiquid renders an attribute value from.
+func attributeText(value interface{}) string {
+	switch v := value.(type) {
+	case nil, bool, *bool:
+		return ""
+	case string:
+		return v
+	case *string:
+		if v == nil {
+			return ""
+		}
+		return *v
+	case map[string]interface{}:
+		text, _ := formatBoxModelMap(v)
+		return text
+	default:
+		return fmt.Sprintf("%v", v)
+	}
 }
 
 func markupReferencesCompanies(markup string) bool {

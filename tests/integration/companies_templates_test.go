@@ -118,7 +118,7 @@ type companySet struct {
 	acme, beta, gone, domain string
 }
 
-// giveCompanies writes, in SQL, the contact's companies: Acme, its primary (Retail, 60
+// giveCompanies writes, in SQL, the contact's companies: Acme, its primary (Retail, 50
 // employees, custom_datetime_1 with a fraction of a second), then a company being deleted,
 // then Beta. Each contact gets its own rows, so renaming one changes no other test.
 func (e *companyTemplatesEnv) giveCompanies(contactID string) companySet {
@@ -952,8 +952,9 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 
 	// A transactional send with a deadline, through a provider that answers in 700 ms, whose
 	// read of companies waits on a lock: the read stops at a quarter of the time left, the
-	// email leaves with the template's default, and a replay with the same external_id during
-	// the blocked read sends nothing.
+	// email leaves with the subject "Our company news" (a string literal the detector counts as
+	// a mention, so the read is attempted for nothing), and a replay with the same external_id
+	// during the blocked read sends nothing.
 	t.Run("a read blocked by a lock stops at its budget and the send goes on", func(t *testing.T) {
 		e := e.on(t)
 		smtp := newSlowSMTPServer(t, 700*time.Millisecond)

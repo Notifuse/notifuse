@@ -34,7 +34,7 @@ func TestReferencesCompanies(t *testing.T) {
 		{name: "contact after a line break", source: "{{\ncontact | json }}", want: true},
 		{name: "self reaches the whole contact", source: "{{ self.contact | json }}", want: true},
 		{name: "self assigned and indexed", source: `{% assign c = self.contact %}{% assign f = "comp" | append: "any" %}{{ c[f].name }}`, want: true},
-		{name: "self by bracket", source: `{% assign k = "contact" %}{{ self[k].first_name }}`, want: true},
+		{name: "self by bracket", source: `{% assign k = "cont" | append: "act" %}{{ self[k].first_name }}`, want: true},
 		{name: "a variable ending in self", source: "{{ myself.name }}", want: false},
 		{name: "a field named self of another object", source: "{{ order.self }}", want: false},
 		{name: "another variable ending in contact", source: "{{ my_contact.name }}", want: false},
@@ -85,6 +85,7 @@ func TestDisplayConditionsReferenceCompanies(t *testing.T) {
 	assert.True(t, DisplayConditionsReferenceCompanies(tree(block(DisplayConditionRule{Variable: "contact.Companies", Operator: DisplayConditionIsPresent}))))
 	assert.True(t, DisplayConditionsReferenceCompanies(tree(block(), block(DisplayConditionRule{Variable: "contact", Operator: DisplayConditionIsPresent}))))
 	assert.True(t, DisplayConditionsReferenceCompanies(tree(block(DisplayConditionRule{Variable: "self.contact", Operator: DisplayConditionIsPresent}))))
+	assert.True(t, DisplayConditionsReferenceCompanies(tree(block(DisplayConditionRule{Variable: "self", Operator: DisplayConditionIsPresent}))))
 }
 
 // Every source in this corpus that renders differently once the contact has companies must
@@ -157,6 +158,12 @@ func TestCompileRequestReferencesCompanies(t *testing.T) {
 		root.SetChildren(append([]EmailBlock{head}, root.GetChildren()...))
 		return root
 	}
+	button := func(id string, href interface{}) EmailBlock {
+		b := &MJButtonBlock{BaseBlock: NewBaseBlock(id, MJMLComponentMjButton)}
+		b.Content = str("Go")
+		b.Attributes = map[string]interface{}{"href": href}
+		return b
+	}
 	image := func(id, alt string) EmailBlock {
 		b := &MJImageBlock{BaseBlock: NewBaseBlock(id, MJMLComponentMjImage)}
 		b.Attributes = map[string]interface{}{"src": "https://example.com/a.png", "alt": alt}
@@ -180,6 +187,8 @@ func TestCompileRequestReferencesCompanies(t *testing.T) {
 		{name: "display condition on a company field", req: CompileTemplateRequest{VisualEditorTree: tree(nil, text("t", "B2B", DisplayConditionRule{Variable: "contact.company.industry", Operator: DisplayConditionIsPresent}))}, want: true},
 		{name: "display condition on the whole contact", req: CompileTemplateRequest{VisualEditorTree: tree(nil, text("t", "x", DisplayConditionRule{Variable: "contact", Operator: DisplayConditionIsPresent}))}, want: true},
 		{name: "preview block with a zero-width entity", req: CompileTemplateRequest{VisualEditorTree: withPreview(plain(), "For {{ contact.comp&#8203;any.name }}")}, want: true},
+		{name: "box attribute with encoded braces", req: CompileTemplateRequest{VisualEditorTree: tree(nil, button("b", map[string]interface{}{"top": `{{ '&#125;&#125;' | append: contact.company.name }}`}))}, want: true},
+		{name: "list attribute with encoded braces", req: CompileTemplateRequest{VisualEditorTree: tree(nil, button("b", []interface{}{`{{ '&#125;&#125;' | append: contact.company.name }}`}))}, want: true},
 		{name: "image alt with encoded braces", req: CompileTemplateRequest{VisualEditorTree: tree(nil, image("i", `{{ '&#125;&#125;' | append: contact.company.name }}`))}, want: true},
 		{name: "text outside markup", req: CompileTemplateRequest{VisualEditorTree: tree(nil, text("t", "News from our company"))}, want: false},
 		{name: "code mode reads the source only", req: CompileTemplateRequest{MjmlSource: code("{{ contact.company.name }}"), VisualEditorTree: plain()}, want: true},
