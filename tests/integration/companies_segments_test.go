@@ -6,7 +6,6 @@ package integration
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"sort"
 	"strings"
 	"testing"
@@ -216,7 +215,8 @@ func TestCompanySegmentConditionCases(t *testing.T) {
 				if op == "is_set" || op == "is_not_set" {
 					return str(field, op)
 				}
-				return str(field, op, "Lyon")
+				// A value that is also a valid domain, so that every string field takes it.
+				return str(field, op, "acme.com")
 			},
 			"number": func(field, op string) *domain.DimensionFilter {
 				if op == "is_set" || op == "is_not_set" {
@@ -229,11 +229,21 @@ func TestCompanySegmentConditionCases(t *testing.T) {
 				case "is_set", "is_not_set":
 					return &domain.DimensionFilter{FieldName: field, FieldType: "time", Operator: op}
 				case "in_date_range", "not_in_date_range":
-					return str(field, op, "2026-01-01", "2026-02-01")
+					return &domain.DimensionFilter{FieldName: field, FieldType: "time", Operator: op, StringValues: []string{"2026-01-01", "2026-02-01"}}
 				case "in_the_last_days", "not_in_the_last_days":
 					return &domain.DimensionFilter{FieldName: field, FieldType: "time", Operator: op, StringValues: []string{"30"}}
 				default:
 					return &domain.DimensionFilter{FieldName: field, FieldType: "time", Operator: op, StringValues: []string{"2026-02-01"}}
+				}
+			},
+			"json": func(field, op string) *domain.DimensionFilter {
+				switch op {
+				case "is_set", "is_not_set":
+					return &domain.DimensionFilter{FieldName: field, FieldType: "json", Operator: op, JSONPath: []string{"tier"}}
+				case "in_array":
+					return &domain.DimensionFilter{FieldName: field, FieldType: "json", Operator: op, JSONPath: []string{"tags"}, StringValues: []string{"vip"}}
+				default:
+					return &domain.DimensionFilter{FieldName: field, FieldType: "json", Operator: op, JSONPath: []string{"tier"}, StringValues: []string{"gold"}}
 				}
 			},
 		}
@@ -241,24 +251,22 @@ func TestCompanySegmentConditionCases(t *testing.T) {
 			"string": {"is_set", "is_not_set", "equals", "not_equals", "contains", "not_contains"},
 			"number": {"is_set", "is_not_set", "equals", "not_equals", "gt", "lt", "gte", "lte"},
 			"time":   {"is_set", "is_not_set", "before_date", "after_date", "in_date_range", "not_in_date_range", "in_the_last_days", "not_in_the_last_days"},
+			"json":   {"is_set", "is_not_set", "equals", "not_equals", "contains", "not_contains", "in_array"},
 		}
 		var fields []string
 		for name := range domain.CompanyFilterFields {
 			fields = append(fields, name)
 		}
 		sort.Strings(fields)
-		ran := 0
+		ran, want := 0, 0
 		for _, field := range fields {
 			typ := domain.CompanyFilterFields[field].Type
+			require.Contains(t, operators, typ, "field %s", field)
+			want += 2 * len(operators[typ])
 			for _, op := range operators[typ] {
-				if field == domain.CompanyDomainFilterField && (op == "is_set") {
-					continue
-				}
 				for _, scope := range []string{"any", "primary"} {
 					tree := companyLeaf(in(scope, values[typ](field, op)))
-					if err := tree.Validate(); err != nil {
-						continue // an operator the field does not take
-					}
+					require.NoError(t, tree.Validate(), "%s %s %s", field, op, scope)
 					var first []string
 					for i, mode := range modes {
 						got, err := mode.eval(t, f.db, tree)
@@ -273,6 +281,6 @@ func TestCompanySegmentConditionCases(t *testing.T) {
 				}
 			}
 		}
-		assert.Greater(t, ran, len(fields), fmt.Sprintf("conditions run: %d", ran))
+		assert.Equal(t, want, ran, "every field ran with every operator of its type, in both scopes")
 	})
 }

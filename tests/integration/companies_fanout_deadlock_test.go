@@ -199,8 +199,6 @@ func TestCompanyFanOutDuringMessageHistoryUpsertKeepsSendWaitBounded(t *testing.
 		require.NoError(t, f.db.QueryRow(`SELECT email FROM contacts WHERE id = $1::uuid`, id).Scan(&emails[i]))
 	}
 	f.requestRefresh(t, acme)
-	var defaultTimeout string
-	require.NoError(t, f.db.QueryRow(`SHOW statement_timeout`).Scan(&defaultTimeout))
 
 	const deadline = service.DefaultCompanyBackgroundAttemptTimeout
 	reached := make(chan time.Time, 1)
@@ -254,9 +252,6 @@ func TestCompanyFanOutDuringMessageHistoryUpsertKeepsSendWaitBounded(t *testing.
 	assert.Less(t, (<-sent).Sub(start), limit, "the send waits at most the deadline")
 
 	assert.Equal(t, sweep{refresh: 1}, f.sweepOf(t, acme), "the abandoned batch does not move the sweep")
-	for i := 0; i < 5; i++ {
-		var timeout string
-		require.NoError(t, f.db.QueryRow(`SHOW statement_timeout`).Scan(&timeout))
-		assert.Equal(t, defaultTimeout, timeout, "the batch's statement_timeout ended with its transaction")
-	}
+	// That the batch's statement_timeout ends with its transaction is checked on the batch's
+	// own connection by TestCompanyFanOutBatchKeepsSessionStatementTimeout.
 }

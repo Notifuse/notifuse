@@ -5,7 +5,9 @@ package integration
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,6 +17,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -95,6 +98,28 @@ func waitersBlockedBy(t *testing.T, f fanOutAPIFixture, pid, n int) {
 	}, 15*time.Second, 20*time.Millisecond, "%d backends wait for %d", n, pid)
 }
 
+// waitForBlockedBy waits until a backend, other than the given ones, whose statement contains
+// fragment (any statement when empty) waits for a lock one of them holds, and returns its pid.
+func waitForBlockedBy(t *testing.T, db *sql.DB, fragment string, pids ...int) int {
+	t.Helper()
+	list := make([]int64, len(pids))
+	for i, p := range pids {
+		list[i] = int64(p)
+	}
+	var pid int
+	require.Eventually(t, func() bool {
+		err := db.QueryRow(`SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'
+			AND NOT (pid = ANY($1)) AND pg_blocking_pids(pid) && $1::int[] AND ($2 = '' OR strpos(query, $2) > 0) LIMIT 1`,
+			pq.Array(list), fragment).Scan(&pid)
+		if errors.Is(err, sql.ErrNoRows) {
+			return false
+		}
+		require.NoError(t, err)
+		return true
+	}, 15*time.Second, 20*time.Millisecond, "a backend running %q waits for %v", fragment, pids)
+	return pid
+}
+
 func bulkImportLines(emails []string, firstName string) []map[string]any {
 	lines := make([]map[string]any, len(emails))
 	for i, e := range emails {
@@ -143,9 +168,10 @@ func TestUnlinkDuringCompanyFanOutKeepsNoDeadlock(t *testing.T) {
 	}})
 	bulkImported := f.goPost("/api/contacts.import", map[string]any{"contacts": bulkImportLines(bulk, "Bulk")})
 
-	// The unlink of the batch's first contact waits for the batch's queue row.
-	waitersBlockedBy(t, f, fanPID, 1)
-	time.Sleep(300 * time.Millisecond)
+	// Three writers wait for the batch: the unlink of its first contact on the batch's queue
+	// row, the import with companies and the bulk import on the contacts the batch holds.
+	waitersBlockedBy(t, f, fanPID, 3)
+	waitForBlockedBy(t, f.db, "FROM contacts c WHERE c.email = ANY", fanPID)
 	release()
 
 	done := <-batch
@@ -303,10 +329,14 @@ func TestBulkImportDuringSortedQueueWriterKeepsNoDeadlock(t *testing.T) {
 			ON CONFLICT (contact_id) DO UPDATE SET queued_at = EXCLUDED.queued_at`, "{"+joinComma(ids)+"}")
 		sorted <- err
 	}()
-	waitForLockWaiter(t, f.db, "SELECT id, NOW() FROM contacts WHERE id = ANY")
+	sortedPID := waitForLockWaiter(t, f.db, "SELECT id, NOW() FROM contacts WHERE id = ANY")
+	var holderPID int
+	require.NoError(t, holder.QueryRow(`SELECT pg_backend_pid()`).Scan(&holderPID))
 
+	// The import waits, for the sorted writer or the test's session, before the session commits.
 	imported := f.goPost("/api/contacts.import", map[string]any{"contacts": bulkImportLines(emails, "Bulk")})
-	time.Sleep(500 * time.Millisecond)
+	importPID := waitForBlockedBy(t, f.db, "", sortedPID, holderPID)
+	assert.NotEqual(t, sortedPID, importPID)
 	require.NoError(t, holder.Commit())
 
 	require.NoError(t, <-sorted)

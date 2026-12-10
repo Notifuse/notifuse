@@ -41,10 +41,17 @@ func newVolumeFlow(t *testing.T) (*segmentFlow, string) {
 	return s, big
 }
 
-// A change of a company of 50 000 contacts is swept in batches, none abandoned.
+// A change of a company of 50 000 contacts is swept in batches, none abandoned. No segment
+// queue task runs, so the test is the only one to sweep and nothing empties the queue.
 func TestVolumeCompanyFanOutSweep(t *testing.T) {
-	s, big := newVolumeFlow(t)
-	s.f.requestRefresh(t, big)
+	f := newCompanyBackgroundSuite(t)(t)
+	big := f.company(t, &domain.Company{Name: "Big"})
+	f.linkMany(t, big, volumeContacts, "big")
+	_, err := f.db.Exec(`UPDATE companies SET segment_swept_revision = segment_refresh_revision, segment_refresh_cursor = NULL`)
+	require.NoError(t, err)
+	_, err = f.db.Exec(`ANALYZE contacts; ANALYZE contact_companies`)
+	require.NoError(t, err)
+	f.requestRefresh(t, big)
 
 	var longest time.Duration
 	batches := 0
@@ -53,7 +60,7 @@ func TestVolumeCompanyFanOutSweep(t *testing.T) {
 	for {
 		began := time.Now()
 		ctx, cancel := context.WithTimeout(context.Background(), service.DefaultCompanyBackgroundAttemptTimeout)
-		attempt, err := s.f.bg.RunCompanyFanOutAttempt(ctx, s.ws, after, nil, 5*time.Second)
+		attempt, err := f.bg.RunCompanyFanOutAttempt(ctx, f.ws, after, nil, 5*time.Second)
 		cancel()
 		require.NoError(t, err)
 		if attempt.Outcome == domain.CompanyBackgroundEmpty {
@@ -71,7 +78,7 @@ func TestVolumeCompanyFanOutSweep(t *testing.T) {
 	t.Logf("fan-out of %d contacts: %d batches in %v, longest batch %v", volumeContacts, batches, sweep, longest)
 	// A full last batch keeps the cursor: one more, empty, batch ends the sweep.
 	assert.Equal(t, volumeContacts/domain.CompanyFanOutBatchSize+1, batches)
-	assert.Equal(t, volumeContacts, s.count(`SELECT count(*) FROM contact_segment_queue`))
+	assert.Equal(t, volumeContacts, f.count(t, `SELECT count(*) FROM contact_segment_queue`))
 	// Measured: 101 batches in 0.74 s, the longest 15 ms.
 	assert.Less(t, longest, 500*time.Millisecond, "longest batch")
 	assert.Less(t, sweep, 15*time.Second, "whole sweep")
@@ -142,8 +149,9 @@ func TestVolumeImportWithCompanies(t *testing.T) {
 	assert.Less(t, took, 90*time.Second, "import by email domain")
 }
 
-// companies.link of 1 000 contacts in one call.
+// companies.link of 1 000 contacts in one call, the most it takes.
 func TestVolumeCompanyLinkThousandContacts(t *testing.T) {
+	require.Equal(t, 1000, domain.MaxContactsPerCompanyLink, "the call measured links 1 000 contacts")
 	s := newSegmentFlow(t, flowModes()[0])
 	acme := s.f.company(t, &domain.Company{Name: "Acme"})
 	_, err := s.db.Exec(`INSERT INTO contacts (email) SELECT 'link' || g || '@example.test' FROM generate_series(1, $1) g`, domain.MaxContactsPerCompanyLink)
