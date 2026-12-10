@@ -5,7 +5,7 @@ import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { companiesApi, COMPANY_LINK_SUCCESS, type CompanyLinkResult } from '../../services/api/companies'
 import { invalidateAfterCompanyChange } from './companyQueryKeys'
-import { useLinkFailureMessage } from './useCompanyLinkActions'
+import { useCompanyWriteError, useLinkFailureMessage } from './useCompanyLinkActions'
 import { parseEmails } from './parseEmails'
 
 /** The most contacts one companies.link request takes. */
@@ -25,6 +25,7 @@ export function LinkContactsModal({ open, workspaceId, companyId, companyName, o
   const { message } = App.useApp()
   const queryClient = useQueryClient()
   const failure = useLinkFailureMessage()
+  const writeError = useCompanyWriteError()
   const [form] = Form.useForm<{ emails: string; role?: string }>()
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState<CompanyLinkResult[]>([])
@@ -67,7 +68,7 @@ export function LinkContactsModal({ open, workspaceId, companyId, companyName, o
       setFailed(notDone)
       form.setFieldsValue({ emails: notDone.map((result) => result.email ?? '').filter(Boolean).join('\n') })
     } catch (error) {
-      message.error((error as Error).message)
+      message.error(writeError(error))
     } finally {
       setSaving(false)
     }

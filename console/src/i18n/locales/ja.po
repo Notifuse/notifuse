@@ -876,7 +876,7 @@ msgstr "{conditions, plural, other {#件の条件}}"
 msgid "{conditionsLabel}, in {groupsLabel}"
 msgstr "{conditionsLabel} ({groupsLabel})"
 
-#: src/components/companies/useCompanyLinkActions.tsx:95
+#: src/components/companies/useCompanyLinkActions.tsx:104
 msgid "{contact} will no longer be linked to {company}, and the role is lost. The contact and the company stay."
 msgstr "{contact} は {company} との紐付けが解除され、役割は失われます。コンタクトと会社は残ります。"
 
@@ -900,6 +900,7 @@ msgstr "{count, plural, one {#件のオートメーション} other {#件のオ�
 msgid "{count, plural, one {# broadcast} other {# broadcasts}}"
 msgstr "{count, plural, one {#件のブロードキャスト} other {#件のブロードキャスト}}"
 
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:157
 #: src/components/segment/SegmentCountCard.tsx:103
 msgid "{count, plural, one {# contact} other {# contacts}}"
 msgstr "{count, plural, other {#件のコンタクト}}"
@@ -967,16 +968,16 @@ msgid "{count} conditions"
 msgstr "{count} 件の条件"
 
 #: src/components/contacts/sheet/LinkCompanyModal.tsx:157
-msgid "{count} contacts"
-msgstr "{count} 件のコンタクト"
+#~ msgid "{count} contacts"
+#~ msgstr "{count} 件のコンタクト"
 
-#: src/components/companies/LinkContactsModal.tsx:103
+#: src/components/companies/LinkContactsModal.tsx:104
 msgid "{count} emails: at most {MAX_LINKED_CONTACTS} at a time."
 msgstr "{count} 件のメールアドレス: 一度に最大 {MAX_LINKED_CONTACTS} 件までです。"
 
 #: src/components/companies/CompanySheet.tsx:112
-msgid "{count} employees"
-msgstr "従業員 {count} 名"
+#~ msgid "{count} employees"
+#~ msgstr "従業員 {count} 名"
 
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:335
 #~ msgid "{count} filters applied"
@@ -1054,7 +1055,7 @@ msgstr "{domain} はすでに {name} のドメインです。"
 msgid "{domain} belongs to a company being deleted. Try again in a moment."
 msgstr "{domain} は削除中の会社のドメインです。しばらくしてからもう一度お試しください。"
 
-#: src/components/companies/LinkContactsModal.tsx:57
+#: src/components/companies/LinkContactsModal.tsx:58
 msgid "{done, plural, one {# contact linked to {companyName}.} other {# contacts linked to {companyName}.}}"
 msgstr "{done, plural, other {# 件のコンタクトを {companyName} に紐付けました。}}"
 
@@ -1115,7 +1116,7 @@ msgstr "{failed, plural, one {#件失敗} other {#件失敗}}"
 msgid "{failed, plural, one {The provider refused # recipient and every retry was used up. Open the logs to see why, then retry it.} other {The provider refused # recipients and every retry was used up. Open the logs to see why, then retry them.}}"
 msgstr "{failed, plural, one {プロバイダーが #件の宛先を拒否し、すべての再試行を使い切りました。ログで理由を確認してから再試行してください。} other {プロバイダーが #件の宛先を拒否し、すべての再試行を使い切りました。ログで理由を確認してから再試行してください。}}"
 
-#: src/components/companies/LinkContactsModal.tsx:124
+#: src/components/companies/LinkContactsModal.tsx:126
 msgid "{failedCount, plural, one {# contact was not linked:} other {# contacts were not linked:}}"
 msgstr "{failedCount, plural, other {# 件のコンタクトを紐付けできませんでした:}}"
 
@@ -1435,7 +1436,7 @@ msgstr "{name} はそこに挿入できませんでした。"
 msgid "{name} is no longer the primary company"
 msgstr "{name} は主要な会社ではなくなりました"
 
-#: src/components/companies/useCompanyLinkActions.tsx:64
+#: src/components/companies/useCompanyLinkActions.tsx:73
 msgid "{name} is now the primary company."
 msgstr "{name} を主要な会社にしました。"
 
@@ -1778,6 +1779,10 @@ msgstr "{unsubscribed, plural, one {#件のコンタクト} other {#件のコン
 #: src/components/settings/data_retention/RetentionDefaultsSection.tsx:98
 msgid "{value, plural, one {# day} other {# days}}"
 msgstr "{value, plural, other {#日}}"
+
+#: src/components/companies/CompanySheet.tsx:112
+msgid "{value, plural, one {# employee} other {# employees}}"
+msgstr "{value, plural, other {従業員 # 名}}"
 
 #: src/components/settings/data_retention/DataRetentionSettings.tsx:167
 #: src/components/settings/data_retention/RetentionDefaultsSection.tsx:97
@@ -2281,7 +2286,7 @@ msgstr "{field} にあるコンタクトの値が数値ではありません。"
 msgid "A copy is inserted. Later changes to the saved block do not change it."
 msgstr "コピーが挿入されます。保存済みブロックを後で変更しても、このコピーは変わりません。"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:407
+#: src/components/automations/config/TriggerConfigForm.tsx:411
 msgid "A count of past activity includes the event that fires the automation, so \"at least 3 opens\" enrolls on the third open."
 msgstr "過去のアクティビティのカウントには、オートメーションを起動するイベント自体も含まれます。そのため「開封3回以上」は3回目の開封で登録されます。"
 
@@ -2305,7 +2310,7 @@ msgstr "グローバルデータフィードのヘッダーに名前または値
 msgid "a header of the per-recipient data feed has no name or value"
 msgstr "宛先別データフィードのヘッダーに名前または値がありません"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:139
+#: src/components/companies/CompanyUpsertDrawer.tsx:144
 msgid "A JSON field holds invalid JSON."
 msgstr "JSON フィールドに無効な JSON が含まれています。"
 
@@ -2437,7 +2442,7 @@ msgstr "ID {id} のセグメントは既にあります。名前を変更して�
 #~ msgid "A send-only key really is send-only, and this is new in 39.0: /api/transactional.send still creates the recipient contact, but without Contacts write it stores nothing beyond the email address, and without Contacts read it refuses cc and bcc outright — the subject line is rendered against each recipient's whole record. The SMTP bridge is a second front door to the same switch, so this is also exactly what the SMTP username can do. Note that the write verb sends real mail from three separate endpoints, including one that only claims to \"test\" a provider."
 #~ msgstr "送信専用キーは本当に送信専用です。これは39.0からの新しい挙動です: /api/transactional.send は引き続き受信者のコンタクトを作成しますが、コンタクトの書き込みがなければメールアドレス以外は一切保存せず、コンタクトの読み取りがなければ cc と bcc を完全に拒否します — 件名は各受信者のレコード全体を使ってレンダリングされるためです。SMTPブリッジは同じスイッチへのもう一つの入り口であり、SMTPユーザー名にできることもまさにこれと同じです。書き込みの動詞は3つの異なるエンドポイントから実際のメールを送信することにご注意ください。そのうち1つはプロバイダーを「テスト」すると称しているだけのものです。"
 
-#: src/services/api/permissions.ts:777
+#: src/services/api/permissions.ts:781
 msgid "A send-only key really is send-only, and this is new in 39.0: /api/transactional.send still creates the recipient contact, but without Contacts write it stores nothing beyond the email address, and without Contacts read it refuses cc and bcc outright — the subject line is rendered against each recipient's whole record. The SMTP bridge is a second front door to the same switch, so this is also exactly what the SMTP username can do. Note that the write verb sends real mail from two endpoints, /api/transactional.send and /api/transactional.testTemplate, as well as the SMTP bridge. Testing an email provider (/api/email.testProvider) is owner-only and consults no permission."
 msgstr "送信専用キーは本当に送信専用です。これは39.0からの新しい挙動です: /api/transactional.sendは引き続き受信者のコンタクトを作成しますが、コンタクトの書き込みがなければメールアドレス以外は一切保存せず、コンタクトの読み取りがなければccとbccを完全に拒否します — 件名は各受信者のレコード全体を使ってレンダリングされるためです。SMTPリレーは同じスイッチへのもう一つの入り口であり、SMTPユーザー名にできることもまさにこれと同じです。書き込みの動詞は、/api/transactional.sendと /api/transactional.testTemplateの2つのエンドポイント、およびSMTPリレーから実際のメールを送信することにご注意ください。メールプロバイダーのテスト（/api/email.testProvider）はオーナー専用であり、権限を一切参照しません。"
 
@@ -2692,7 +2697,7 @@ msgstr "アプリでのアカウント名: {brand} ({account})"
 msgid "Account security"
 msgstr "アカウントのセキュリティ"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:231
+#: src/components/companies/CompanyUpsertDrawer.tsx:237
 msgid "acme.com"
 msgstr "acme.co.jp"
 
@@ -2886,7 +2891,7 @@ msgstr "送信者を追加すると、そのドメインが署名されている
 msgid "Add a webhook"
 msgstr "Webhookを追加"
 
-#: src/services/api/permissions.ts:924
+#: src/services/api/permissions.ts:928
 msgid "Add an annotation to the analytics timeline"
 msgstr "アナリティクスのタイムラインに注釈を追加"
 
@@ -3012,7 +3017,7 @@ msgstr "ドメインを追加"
 msgid "Add endpoint"
 msgstr "エンドポイントを追加"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:396
+#: src/components/automations/config/TriggerConfigForm.tsx:400
 msgid "Add entry conditions"
 msgstr "登録条件を追加"
 
@@ -3224,7 +3229,7 @@ msgstr "テンプレートのテストデータに追加されます。送信時
 msgid "Additional context about this event"
 msgstr "このイベントに関する追加のコンテキスト"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:106
+#: src/components/automations/config/TriggerConfigForm.tsx:108
 #: src/components/contacts/contactColumns.ts:72
 #: src/components/contacts/ContactsTable.tsx:364
 msgid "Address"
@@ -3234,7 +3239,7 @@ msgstr "住所"
 msgid "Address line 1"
 msgstr "住所 1"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:108
+#: src/components/automations/config/TriggerConfigForm.tsx:110
 #: src/components/contacts/csv-import/contactFields.ts:34
 #: src/components/contacts/sheet/contactFieldLabels.ts:28
 #: src/components/segment/segmentLabels.ts:26
@@ -3245,7 +3250,7 @@ msgstr "住所1"
 msgid "Address line 2"
 msgstr "住所 2"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:109
+#: src/components/automations/config/TriggerConfigForm.tsx:111
 #: src/components/contacts/csv-import/contactFields.ts:35
 #: src/components/contacts/sheet/contactFieldLabels.ts:29
 #: src/components/segment/segmentLabels.ts:27
@@ -3837,7 +3842,7 @@ msgstr "注釈を更新しました"
 msgid "Annotations"
 msgstr "注釈"
 
-#: src/services/api/permissions.ts:952
+#: src/services/api/permissions.ts:956
 msgid "Annotations have no permission of their own: they deliberately answer to this switch, so a Web Analytics grant is also the right to write on the shared timeline everyone reads. Write reaches workspace configuration too — /api/workspaces.setWebAnalyticsSettings answers to Web Analytics write rather than Workspace write, including the email-link identification setting that ties recipients to their browsing. The public /track collector is governed by nothing at all: it accepts data without any authentication, and no grant here changes that."
 msgstr "注釈には独自の権限がありません。意図的にこのスイッチに従うため、Webアナリティクスの付与は、全員が読む共有タイムラインに書き込む権利でもあります。書き込みはワークスペース設定にも及びます — /api/workspaces.setWebAnalyticsSettingsはワークスペースの書き込みではなくWebアナリティクスの書き込みに従い、受信者を閲覧行動に紐づけるメールリンク識別の設定も含まれます。公開されている /trackコレクターは何によっても制御されていません。認証なしでデータを受け付け、ここでのどの付与もそれを変えることはありません。"
 
@@ -3852,6 +3857,10 @@ msgstr "匿名テレメトリー"
 #: src/components/email_builder/EmailBuilder.tsx:937
 msgid "Another change to the library is running. Try again in a moment."
 msgstr "ライブラリの別の変更を実行中です。しばらくしてからもう一度お試しください。"
+
+#: src/components/companies/CompanyUpsertDrawer.tsx:126
+msgid "Another company already has this external ID or this first domain."
+msgstr "別の会社がすでにこの外部 ID またはこの最初のドメインを持っています。"
 
 #: src/components/contacts/ContactUpsertDrawer.tsx:374
 msgid "Another contact already has this email or external ID."
@@ -3879,7 +3888,7 @@ msgstr "すべて"
 msgid "Any API key"
 msgstr "すべてのAPIキー"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:372
+#: src/components/automations/config/TriggerConfigForm.tsx:376
 #: src/components/segment/form_leaf.tsx:604
 msgid "Any broadcast"
 msgstr "任意のブロードキャスト"
@@ -3888,7 +3897,7 @@ msgstr "任意のブロードキャスト"
 msgid "Any event"
 msgstr "任意のイベント"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:337
+#: src/components/automations/config/TriggerConfigForm.tsx:341
 msgid "Any field change triggers automation"
 msgstr "フィールドの変更でオートメーションをトリガー"
 
@@ -3916,8 +3925,8 @@ msgstr "すべての送信"
 msgid "Any SMTP server, basic or OAuth2 login"
 msgstr "任意のSMTPサーバー、BasicまたはOAuth2ログイン"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:381
-#: src/components/automations/config/TriggerConfigForm.tsx:382
+#: src/components/automations/config/TriggerConfigForm.tsx:385
+#: src/components/automations/config/TriggerConfigForm.tsx:386
 #: src/components/segment/form_leaf.tsx:585
 #: src/components/segment/form_leaf.tsx:586
 msgid "Any template"
@@ -4411,12 +4420,12 @@ msgstr "少なくとも1つのルートメールアドレスが必要です"
 msgid "at most"
 msgstr "最大"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:226
+#: src/components/companies/CompanyUpsertDrawer.tsx:232
 msgid "At most {MAX_COMPANY_DOMAINS} domains."
 msgstr "ドメインは最大 {MAX_COMPANY_DOMAINS} 件までです。"
 
-#: src/components/companies/LinkContactsModal.tsx:116
-#: src/components/companies/useCompanyLinkActions.tsx:158
+#: src/components/companies/LinkContactsModal.tsx:117
+#: src/components/companies/useCompanyLinkActions.tsx:167
 #: src/components/contacts/sheet/LinkCompanyModal.tsx:186
 msgid "At most 100 characters."
 msgstr "100 文字以内で入力してください。"
@@ -4670,7 +4679,7 @@ msgstr "オートメーションを作成しました"
 msgid "Automation deleted successfully"
 msgstr "オートメーションを削除しました"
 
-#: src/services/api/permissions.ts:781
+#: src/services/api/permissions.ts:785
 msgid "Automation flows — their triggers, nodes and per-contact execution history."
 msgstr "オートメーションフロー — そのトリガー、ノード、コンタクトごとの実行履歴。"
 
@@ -4733,7 +4742,7 @@ msgstr "オートメーション"
 msgid "Automations are built on a computer"
 msgstr "オートメーションはパソコンで作成します"
 
-#: src/services/api/permissions.ts:834
+#: src/services/api/permissions.ts:838
 msgid "Automations write is an indirect contact read that Contacts read cannot restrain: a webhook node sends the complete contact record to any URL the automation names, and nothing checks permissions while an automation runs. The same nodes add contacts to and remove them from lists, and send email, so this switch changes list membership and sends mail with no Lists or Transactional grant at all. Automations read returns a webhook node's full configuration, including the bearer secret saved on it."
 msgstr "オートメーションの書き込みは、コンタクトの読み取りでは抑制できない間接的なコンタクトの読み取りです: Webhookノードはコンタクトのレコード全体をオートメーションが指定した任意のURLへ送信し、オートメーションの実行中は権限が一切チェックされません。同じノードがコンタクトをリストに追加したりリストから削除したりし、メールも送信します。そのため、このスイッチはリストやトランザクションの付与が一切なくてもリストのメンバーシップを変更し、メールを送信します。オートメーションの読み取りは、Webhookノードの設定全体を返します。そこに保存されているベアラーシークレットも含まれます。"
 
@@ -5253,7 +5262,7 @@ msgstr "ブロック"
 msgid "Blog"
 msgstr "ブログ"
 
-#: src/services/api/permissions.ts:530
+#: src/services/api/permissions.ts:534
 msgid "Blog categories, posts and themes, plus the workspace-level blog configuration."
 msgstr "ブログのカテゴリ、投稿、テーマ、およびワークスペースレベルのブログ設定。"
 
@@ -5285,7 +5294,7 @@ msgstr "ブログのスタイルとSEO設定"
 #~ msgid "Blog Title"
 #~ msgstr "ブログタイトル"
 
-#: src/services/api/permissions.ts:630
+#: src/services/api/permissions.ts:634
 msgid "Blog write publishes JavaScript on your own domain. A theme carries its own `scripts.js`, and /api/blogThemes.publish makes it live for every visitor of the blog's custom domain — so this switch is the right to run any script on your site, not just to edit content. It also reaches workspace configuration: /api/workspaces.setBlogSettings answers to Blog write rather than Workspace write, so whoever you hand the blog to can also switch the blog feature itself on or off."
 msgstr "ブログの書き込みは、自社ドメイン上でJavaScriptを公開します。テーマは独自の `scripts.js` を持ち、/api/blogThemes.publishはそれをブログのカスタムドメインのすべての訪問者に対して有効にします — つまりこのスイッチは、コンテンツを編集する権利にとどまらず、サイト上で任意のスクリプトを実行する権利です。ワークスペース設定にも及びます: /api/workspaces.setBlogSettingsはワークスペースの書き込みではなくブログの書き込みに従うため、ブログを任せた相手はブログ機能そのものの有効・無効も切り替えられます。"
 
@@ -5628,7 +5637,7 @@ msgstr "オファーで休眠中のコンタクトを呼び戻します。"
 msgid "broadcast"
 msgstr "ブロードキャスト"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:367
+#: src/components/automations/config/TriggerConfigForm.tsx:371
 #: src/components/broadcasts/BroadcastsTable.tsx:257
 #: src/components/messages/MessageHistoryTable.tsx:157
 #: src/components/messages/MessageHistoryTable.tsx:255
@@ -5771,7 +5780,7 @@ msgstr "ブロードキャスト または トランザクション"
 msgid "Broadcasts that may still send, transactional notifications, automations and double opt-in lists. Broadcasts already sent and segment filters on a template aren't counted."
 msgstr "まだ送信される可能性のあるブロードキャスト、トランザクション通知、オートメーション、ダブルオプトインのリスト。送信済みのブロードキャストと、テンプレートを条件とするセグメントフィルターはカウントされません。"
 
-#: src/services/api/permissions.ts:732
+#: src/services/api/permissions.ts:736
 msgid "Broadcasts write sends. The same switch that lets someone draft a campaign lets them push it to the entire audience — through /api/broadcasts.schedule, and again through /api/tasks.trigger and /api/tasks.reset on the underlying send task. Note that Broadcasts read does NOT give delivery statistics: open/click/bounce numbers come from /api/messages.broadcastStats and siblings, which are gated on Message History read. It also does not grant the recipient list — that is Contacts read."
 msgstr "ブロードキャストの書き込みは送信を行います。キャンペーンの下書きを作れるのと同じスイッチで、オーディエンス全体へ配信できます — /api/broadcasts.schedule経由で、さらに配下の送信タスクに対する /api/tasks.triggerと /api/tasks.reset経由でも可能です。ブロードキャストの読み取りでは配信統計は得られないことにご注意ください: 開封・クリック・バウンスの数値は /api/messages.broadcastStatsとその同系エンドポイントから得られ、これらはメッセージ履歴の読み取りで制御されています。受信者リストも付与されません — それはコンタクトの読み取りです。"
 
@@ -5783,7 +5792,7 @@ msgstr "内訳の基準"
 msgid "Browse"
 msgstr "参照"
 
-#: src/services/api/permissions.ts:1014
+#: src/services/api/permissions.ts:1018
 msgid "Browse and filter the audit log, including every member's email address and IP address"
 msgstr "各メンバーのメールアドレスとIPアドレスを含む監査ログの閲覧と絞り込み"
 
@@ -5866,6 +5875,10 @@ msgid "Bulk create contacts and overwrite every field of every contact in the pa
 msgstr "コンタクトを一括作成し、ペイロード内の全コンタクトの全フィールドを上書きする"
 
 #: src/services/api/permissions.ts:291
+msgid "Bulk import companies"
+msgstr "会社を一括インポート"
+
+#: src/services/api/permissions.ts:295
 msgid "Bulk record custom events against contacts"
 msgstr "コンタクトに対してカスタムイベントを一括記録する"
 
@@ -6031,10 +6044,10 @@ msgstr "ブラウザでテストできません"
 #: src/components/broadcasts/useBroadcastActions.tsx:172
 #: src/components/broadcasts/useBroadcastActions.tsx:178
 #: src/components/broadcasts/useBroadcastActions.tsx:196
-#: src/components/companies/CompanyUpsertDrawer.tsx:178
-#: src/components/companies/LinkContactsModal.tsx:83
-#: src/components/companies/useCompanyLinkActions.tsx:98
-#: src/components/companies/useCompanyLinkActions.tsx:149
+#: src/components/companies/CompanyUpsertDrawer.tsx:183
+#: src/components/companies/LinkContactsModal.tsx:84
+#: src/components/companies/useCompanyLinkActions.tsx:107
+#: src/components/companies/useCompanyLinkActions.tsx:158
 #: src/components/contacts/BulkActionProgressModal.tsx:60
 #: src/components/contacts/ContactsTable.tsx:122
 #: src/components/contacts/ContactsViewHeader.tsx:154
@@ -6046,7 +6059,7 @@ msgstr "ブラウザでテストできません"
 #: src/components/contacts/sheet/ContactListsCard.tsx:125
 #: src/components/contacts/sheet/ContactListsCard.tsx:156
 #: src/components/contacts/sheet/ContactSheetTopActions.tsx:73
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:117
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:116
 #: src/components/contacts/TrackingConsent.tsx:186
 #: src/components/email_builder/blocks/MjStyleBlock.tsx:153
 #: src/components/email_builder/EmailBuilder.tsx:993
@@ -6123,11 +6136,11 @@ msgstr "ブラウザでテストできません"
 msgid "Cancel"
 msgstr "キャンセル"
 
-#: src/services/api/permissions.ts:695
+#: src/services/api/permissions.ts:699
 msgid "Cancel a broadcast"
 msgstr "ブロードキャストをキャンセルする"
 
-#: src/services/api/permissions.ts:920
+#: src/services/api/permissions.ts:924
 msgid "Cancel a running backfill"
 msgstr "実行中のバックフィルをキャンセルする"
 
@@ -6342,31 +6355,31 @@ msgstr "右中央"
 msgid "Change"
 msgstr "変更"
 
-#: src/services/api/permissions.ts:423
+#: src/services/api/permissions.ts:427
 msgid "Change a contact's subscription status on a list (also needs Contacts write)"
 msgstr "リスト上のコンタクトの購読ステータスを変更する (コンタクトの書き込みも必要)"
 
-#: src/services/api/permissions.ts:295
+#: src/services/api/permissions.ts:299
 msgid "Change a contact's subscription status on a list (also needs Lists write)"
 msgstr "リスト上のコンタクトの購読ステータスを変更する (リストの書き込みも必要)"
 
-#: src/services/api/permissions.ts:414
+#: src/services/api/permissions.ts:418
 msgid "Change a list's settings, including its double opt-in and public flag"
 msgstr "ダブルオプトインや公開フラグを含む、リストの設定を変更する"
 
-#: src/services/api/permissions.ts:502
+#: src/services/api/permissions.ts:506
 msgid "Change a reusable template block, which changes every template that embeds it"
 msgstr "再利用可能なテンプレートブロックを変更する。これを埋め込んでいるすべてのテンプレートが変更される"
 
-#: src/services/api/permissions.ts:348
+#: src/services/api/permissions.ts:352
 msgid "Change a segment's definition"
 msgstr "セグメントの定義を変更する"
 
-#: src/services/api/permissions.ts:989
+#: src/services/api/permissions.ts:993
 msgid "Change a subscription, including where it posts and which events it carries"
 msgstr "送信先URLと対象イベントを含む、サブスクリプションを変更する"
 
-#: src/services/api/permissions.ts:493
+#: src/services/api/permissions.ts:497
 msgid "Change a template's content, in any language"
 msgstr "任意の言語で、テンプレートのコンテンツを変更する"
 
@@ -6894,7 +6907,7 @@ msgstr "クリックされたリンク"
 msgid "clicked link contains"
 msgstr "クリックされたリンクに次を含む"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:357
+#: src/components/automations/config/TriggerConfigForm.tsx:361
 msgid "Clicked link contains"
 msgstr "クリックされたリンクに含まれる文字列"
 
@@ -6954,7 +6967,7 @@ msgstr "1日あたりのクリック"
 msgid "Clicks tracking consent"
 msgstr "クリックトラッキングへの同意"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:119
+#: src/components/automations/config/TriggerConfigForm.tsx:121
 msgid "Clicks Tracking Consent"
 msgstr "クリックトラッキングへの同意"
 
@@ -7031,7 +7044,7 @@ msgstr "テンプレートを複製"
 #: src/components/blog/ThemeEditorDrawer.tsx:335
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:233
 #: src/components/broadcasts/GlobalFeedSettings.tsx:137
-#: src/components/companies/CompanySheet.tsx:55
+#: src/components/companies/CompanySheet.tsx:56
 #: src/components/contacts/BulkActionProgressModal.tsx:65
 #: src/components/contacts/ContactDetailsDrawer.tsx:202
 #: src/components/contacts/sheet/ContactDetailsBody.tsx:206
@@ -7227,7 +7240,7 @@ msgstr "一般的なポート: 587 (TLS)、465 (SSL)、25 (暗号化なし)"
 msgid "Community"
 msgstr "Community"
 
-#: src/components/companies/CompanySheet.tsx:76
+#: src/components/companies/CompanySheet.tsx:77
 #: src/components/contacts/sheet/ContactCompaniesCard.tsx:95
 #: src/layouts/app-shell/menuItems.ts:242
 #: src/mobile/contacts/MobileContactSheet.tsx:190
@@ -7254,7 +7267,7 @@ msgstr "会社との紐付けを更新"
 msgid "Company Linked"
 msgstr "会社に紐付け"
 
-#: src/components/companies/CompanySheet.tsx:54
+#: src/components/companies/CompanySheet.tsx:55
 msgid "Company not found"
 msgstr "会社が見つかりません"
 
@@ -7291,7 +7304,7 @@ msgstr "比較 — {detail}"
 msgid "Compilation Results"
 msgstr "コンパイル結果"
 
-#: src/services/api/permissions.ts:456
+#: src/services/api/permissions.ts:460
 msgid "Compile MJML to HTML with test data"
 msgstr "テストデータを使ってMJMLをHTMLにコンパイルする"
 
@@ -8152,7 +8165,7 @@ msgstr "URLをコピー"
 #~ msgid "Copy Webhook endpoint"
 #~ msgstr "Webhookエンドポイントをコピー"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:95
+#: src/components/automations/config/TriggerConfigForm.tsx:97
 msgid "Core Fields"
 msgstr "基本フィールド"
 
@@ -8455,19 +8468,19 @@ msgstr "件数"
 msgid "Count every contact in the workspace"
 msgstr "ワークスペース内のすべてのコンタクトを数える"
 
-#: src/services/api/permissions.ts:551
+#: src/services/api/permissions.ts:555
 msgid "Count posts by status and by category"
 msgstr "ステータスとカテゴリ別に記事を数える"
 
-#: src/services/api/permissions.ts:452
+#: src/services/api/permissions.ts:456
 msgid "Count the broadcasts, transactional notifications, automations and lists using each template, among those the member may read"
 msgstr "各テンプレートを使用しているブロードキャスト、トランザクション通知、オートメーション、リストのうち、メンバーが閲覧できるものを数える"
 
-#: src/services/api/permissions.ts:324
+#: src/services/api/permissions.ts:328
 msgid "Count the contacts an arbitrary, unsaved segment tree would match (also needs Contacts read)"
 msgstr "保存されていない任意のセグメントツリーに一致するコンタクトを数える (コンタクトの読み取りも必要)"
 
-#: src/services/api/permissions.ts:651
+#: src/services/api/permissions.ts:655
 msgid "Count the contacts an audience would reach (lists and, for segments, segments read too)"
 msgstr "オーディエンスが届くコンタクト数を数える（リストの読み取り、セグメントの場合はセグメントの読み取りも必要）"
 
@@ -8475,7 +8488,7 @@ msgstr "オーディエンスが届くコンタクト数を数える（リスト
 msgid "Count the contacts matching an arbitrary segment definition (also needs Segments read)"
 msgstr "任意のセグメント定義に一致するコンタクトを数える (セグメントの読み取りも必要)"
 
-#: src/services/api/permissions.ts:847
+#: src/services/api/permissions.ts:851
 msgid "Count the messages of the same filters, in total and by delivery and engagement status"
 msgstr "同じフィルターのメッセージを、合計と配信・エンゲージメントの状態ごとに数える"
 
@@ -8498,7 +8511,7 @@ msgstr "集計中…"
 msgid "Countries"
 msgstr "国"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:110
+#: src/components/automations/config/TriggerConfigForm.tsx:112
 #: src/components/companies/companyFields.ts:65
 #: src/components/contacts/contactColumns.ts:69
 #: src/components/contacts/contactFilterFields.ts:32
@@ -8549,22 +8562,22 @@ msgstr "この件数には、自動セキュリティスキャナーやApple Mai
 msgid "Cover"
 msgstr "カバー"
 
-#: src/services/api/permissions.ts:526
+#: src/services/api/permissions.ts:530
 msgid "Covers more than templates: reusable blocks answer to the same switch, and editing a block edits every template that embeds it. Blocks are kept with the workspace's own settings, so their content also comes back from /api/workspaces.get and from /api/workspaces.list, which needs no permission at all — Templates read is not the only way to see block content. And /api/templates.compile only checks this grant for calls arriving over the API; when the workspace compiles a template for itself, nothing is checked."
 msgstr "テンプレート以外にも及びます: 再利用可能なブロックも同じスイッチに従い、ブロックを編集するとそれを埋め込んでいるすべてのテンプレートが編集されます。ブロックはワークスペース自体の設定とともに保存されるため、その内容は /api/workspaces.getや、権限を一切必要としない /api/workspaces.listからも返ってきます — ブロックの内容を見る手段はテンプレートの読み取りだけではありません。また /api/templates.compileがこの付与を確認するのはAPI経由で届いた呼び出しのみです。ワークスペースが自分自身のためにテンプレートをコンパイルする場合は、何もチェックされません。"
 
 #: src/components/automations/AutomationEditor.tsx:514
-#: src/components/companies/CompanyUpsertDrawer.tsx:181
+#: src/components/companies/CompanyUpsertDrawer.tsx:186
 #: src/components/file_manager/FileExplorer.tsx:966
 #: src/components/segment/SegmentDrawer.tsx:302
 msgid "Create"
 msgstr "作成"
 
-#: src/services/api/permissions.ts:575
+#: src/services/api/permissions.ts:579
 msgid "Create a blog category"
 msgstr "ブログのカテゴリを作成する"
 
-#: src/services/api/permissions.ts:675
+#: src/services/api/permissions.ts:679
 msgid "Create a broadcast"
 msgstr "ブロードキャストを作成"
 
@@ -8584,8 +8597,8 @@ msgstr "コンタクトを作成する、またはそのフィールドを上書
 msgid "Create a custom report"
 msgstr "カスタムレポートを作成する"
 
-#: src/services/api/permissions.ts:514
-#: src/services/api/permissions.ts:618
+#: src/services/api/permissions.ts:518
+#: src/services/api/permissions.ts:622
 msgid "Create a folder in the workspace's storage (Templates or Blog write allows it)"
 msgstr "ワークスペースのストレージにフォルダを作成する (テンプレートまたはブログの書き込みで可能)"
 
@@ -8599,7 +8612,7 @@ msgstr "ワークスペースのストレージにフォルダを作成する (�
 msgid "Create a key for this assistant"
 msgstr "このアシスタント用のキーを作成"
 
-#: src/services/api/permissions.ts:411
+#: src/services/api/permissions.ts:415
 msgid "Create a list"
 msgstr "リストを作成する"
 
@@ -8607,27 +8620,27 @@ msgstr "リストを作成する"
 #~ msgid "Create a notification"
 #~ msgstr "通知を作成"
 
-#: src/services/api/permissions.ts:585
+#: src/services/api/permissions.ts:589
 msgid "Create a post"
 msgstr "投稿を作成する"
 
-#: src/services/api/permissions.ts:498
+#: src/services/api/permissions.ts:502
 msgid "Create a reusable template block"
 msgstr "再利用可能なテンプレートブロックを作成する"
 
-#: src/services/api/permissions.ts:344
+#: src/services/api/permissions.ts:348
 msgid "Create a segment and start its first build"
 msgstr "セグメントを作成し、最初のビルドを開始する"
 
-#: src/services/api/permissions.ts:985
+#: src/services/api/permissions.ts:989
 msgid "Create a subscription that POSTs the workspace's events to any URL"
 msgstr "ワークスペースのイベントを任意のURLへPOSTするサブスクリプションを作成する"
 
-#: src/services/api/permissions.ts:490
+#: src/services/api/permissions.ts:494
 msgid "Create a template"
 msgstr "テンプレートを作成する"
 
-#: src/services/api/permissions.ts:598
+#: src/services/api/permissions.ts:602
 msgid "Create a theme version"
 msgstr "テーマのバージョンを作成する"
 
@@ -8635,7 +8648,7 @@ msgstr "テーマのバージョンを作成する"
 #~ msgid "Create a transactional notification"
 #~ msgstr "トランザクション通知を作成する"
 
-#: src/services/api/permissions.ts:753
+#: src/services/api/permissions.ts:757
 msgid "Create a transactional notification (choosing its template also needs Templates read)"
 msgstr "トランザクション通知を作成する (テンプレートの選択にはテンプレートの読み取りも必要)"
 
@@ -8655,7 +8668,7 @@ msgstr "<0>チームとAPIキー</0> で Claude Code 用の APIキーを作成�
 msgid "Create an API key for Cursor in <0>Team & API keys</0>."
 msgstr "<0>チームとAPIキー</0> で Cursor 用の APIキーを作成します。"
 
-#: src/services/api/permissions.ts:814
+#: src/services/api/permissions.ts:818
 msgid "Create an automation, including webhook, email and list nodes"
 msgstr "Webhook、メール、リストのノードを含むオートメーションを作成する"
 
@@ -9170,27 +9183,27 @@ msgstr "カスタム日付 {n}"
 msgid "Custom date {number}"
 msgstr "カスタム日付 {number}"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:145
+#: src/components/automations/config/TriggerConfigForm.tsx:147
 msgid "Custom Date 1"
 msgstr "カスタム日付1"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:146
+#: src/components/automations/config/TriggerConfigForm.tsx:148
 msgid "Custom Date 2"
 msgstr "カスタム日付2"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:147
+#: src/components/automations/config/TriggerConfigForm.tsx:149
 msgid "Custom Date 3"
 msgstr "カスタム日付3"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:148
+#: src/components/automations/config/TriggerConfigForm.tsx:150
 msgid "Custom Date 4"
 msgstr "カスタム日付4"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:149
+#: src/components/automations/config/TriggerConfigForm.tsx:151
 msgid "Custom Date 5"
 msgstr "カスタム日付5"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:143
+#: src/components/automations/config/TriggerConfigForm.tsx:145
 msgid "Custom Date Fields"
 msgstr "カスタム日付フィールド"
 
@@ -9314,27 +9327,27 @@ msgstr "カスタムJSON {num}"
 msgid "Custom JSON {number}"
 msgstr "カスタムJSON {number}"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:155
+#: src/components/automations/config/TriggerConfigForm.tsx:157
 msgid "Custom JSON 1"
 msgstr "カスタムJSON 1"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:156
+#: src/components/automations/config/TriggerConfigForm.tsx:158
 msgid "Custom JSON 2"
 msgstr "カスタムJSON 2"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:157
+#: src/components/automations/config/TriggerConfigForm.tsx:159
 msgid "Custom JSON 3"
 msgstr "カスタムJSON 3"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:158
+#: src/components/automations/config/TriggerConfigForm.tsx:160
 msgid "Custom JSON 4"
 msgstr "カスタムJSON 4"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:159
+#: src/components/automations/config/TriggerConfigForm.tsx:161
 msgid "Custom JSON 5"
 msgstr "カスタムJSON 5"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:153
+#: src/components/automations/config/TriggerConfigForm.tsx:155
 msgid "Custom JSON Fields"
 msgstr "カスタムJSONフィールド"
 
@@ -9350,27 +9363,27 @@ msgstr "カスタム数値 {n}"
 msgid "Custom number {number}"
 msgstr "カスタム数値 {number}"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:135
+#: src/components/automations/config/TriggerConfigForm.tsx:137
 msgid "Custom Number 1"
 msgstr "カスタム数値1"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:136
+#: src/components/automations/config/TriggerConfigForm.tsx:138
 msgid "Custom Number 2"
 msgstr "カスタム数値2"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:137
+#: src/components/automations/config/TriggerConfigForm.tsx:139
 msgid "Custom Number 3"
 msgstr "カスタム数値3"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:138
+#: src/components/automations/config/TriggerConfigForm.tsx:140
 msgid "Custom Number 4"
 msgstr "カスタム数値4"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:139
+#: src/components/automations/config/TriggerConfigForm.tsx:141
 msgid "Custom Number 5"
 msgstr "カスタム数値5"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:133
+#: src/components/automations/config/TriggerConfigForm.tsx:135
 msgid "Custom Number Fields"
 msgstr "カスタム数値フィールド"
 
@@ -9423,27 +9436,27 @@ msgstr "カスタム送信者 (トランザクションメールプロバイダ�
 msgid "Custom string {n}"
 msgstr "カスタム文字列 {n}"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:125
+#: src/components/automations/config/TriggerConfigForm.tsx:127
 msgid "Custom String 1"
 msgstr "カスタム文字列1"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:126
+#: src/components/automations/config/TriggerConfigForm.tsx:128
 msgid "Custom String 2"
 msgstr "カスタム文字列2"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:127
+#: src/components/automations/config/TriggerConfigForm.tsx:129
 msgid "Custom String 3"
 msgstr "カスタム文字列3"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:128
+#: src/components/automations/config/TriggerConfigForm.tsx:130
 msgid "Custom String 4"
 msgstr "カスタム文字列4"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:129
+#: src/components/automations/config/TriggerConfigForm.tsx:131
 msgid "Custom String 5"
 msgstr "カスタム文字列5"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:123
+#: src/components/automations/config/TriggerConfigForm.tsx:125
 msgid "Custom String Fields"
 msgstr "カスタム文字列フィールド"
 
@@ -9833,15 +9846,15 @@ msgstr "「{name}」をライブラリから削除しますか？"
 msgid "Delete {name}?"
 msgstr "{name} を削除しますか?"
 
-#: src/services/api/permissions.ts:948
+#: src/services/api/permissions.ts:952
 msgid "Delete a backfill task"
 msgstr "バックフィルタスクを削除する"
 
-#: src/services/api/permissions.ts:703
+#: src/services/api/permissions.ts:707
 msgid "Delete a broadcast"
 msgstr "ブロードキャストを削除する"
 
-#: src/services/api/permissions.ts:583
+#: src/services/api/permissions.ts:587
 msgid "Delete a category"
 msgstr "カテゴリを削除する"
 
@@ -9849,56 +9862,56 @@ msgstr "カテゴリを削除する"
 msgid "Delete a company and all its links to contacts"
 msgstr "会社とそのコンタクトとの紐付けをすべて削除する"
 
-#: src/services/api/permissions.ts:522
-#: src/services/api/permissions.ts:626
+#: src/services/api/permissions.ts:526
+#: src/services/api/permissions.ts:630
 msgid "Delete a folder and its files from the workspace's storage (Templates or Blog write allows it)"
 msgstr "ワークスペースのストレージからフォルダとそのファイルを削除する (テンプレートまたはブログの書き込みで可能)"
 
-#: src/services/api/permissions.ts:416
+#: src/services/api/permissions.ts:420
 msgid "Delete a list"
 msgstr "リストを削除する"
 
-#: src/services/api/permissions.ts:587
+#: src/services/api/permissions.ts:591
 msgid "Delete a post"
 msgstr "投稿を削除する"
 
-#: src/services/api/permissions.ts:506
+#: src/services/api/permissions.ts:510
 msgid "Delete a reusable template block"
 msgstr "再利用可能なテンプレートブロックを削除する"
 
-#: src/services/api/permissions.ts:352
+#: src/services/api/permissions.ts:356
 msgid "Delete a segment"
 msgstr "セグメントを削除する"
 
-#: src/services/api/permissions.ts:368
+#: src/services/api/permissions.ts:372
 msgid "Delete a segment build/recompute task"
 msgstr "セグメントのビルド/再計算タスクを削除する"
 
-#: src/services/api/permissions.ts:729
+#: src/services/api/permissions.ts:733
 msgid "Delete a send task"
 msgstr "送信タスクを削除する"
 
-#: src/services/api/permissions.ts:993
+#: src/services/api/permissions.ts:997
 msgid "Delete a subscription"
 msgstr "サブスクリプションを削除する"
 
-#: src/services/api/permissions.ts:495
+#: src/services/api/permissions.ts:499
 msgid "Delete a template"
 msgstr "テンプレートを削除する"
 
-#: src/services/api/permissions.ts:761
+#: src/services/api/permissions.ts:765
 msgid "Delete a transactional notification"
 msgstr "トランザクション通知を削除する"
 
-#: src/services/api/permissions.ts:932
+#: src/services/api/permissions.ts:936
 msgid "Delete an annotation"
 msgstr "注釈を削除する"
 
-#: src/services/api/permissions.ts:822
+#: src/services/api/permissions.ts:826
 msgid "Delete an automation and exit every contact currently in it"
 msgstr "オートメーションを削除し、現在その中にいるすべてのコンタクトを離脱させる"
 
-#: src/services/api/permissions.ts:1113
+#: src/services/api/permissions.ts:1117
 msgid "Delete an integration sync task"
 msgstr "連携の同期タスクを削除する"
 
@@ -9985,8 +9998,8 @@ msgstr "エッジを削除"
 msgid "Delete file (Read-only mode)"
 msgstr "ファイルを削除（読み取り専用モード）"
 
-#: src/services/api/permissions.ts:518
-#: src/services/api/permissions.ts:622
+#: src/services/api/permissions.ts:522
+#: src/services/api/permissions.ts:626
 msgid "Delete files from the workspace's storage (Templates or Blog write allows it)"
 msgstr "ワークスペースのストレージからファイルを削除する (テンプレートまたはブログの書き込みで可能)"
 
@@ -10765,7 +10778,7 @@ msgstr "訪問者の流入元ドメイン"
 
 #: src/components/companies/CompanySheet.tsx:186
 #: src/components/companies/CompanySheet.tsx:228
-#: src/components/companies/CompanyUpsertDrawer.tsx:212
+#: src/components/companies/CompanyUpsertDrawer.tsx:218
 #: src/components/companies/useCompanyColumns.ts:44
 #: src/pages/CompaniesPage.tsx:167
 msgid "Domains"
@@ -10948,7 +10961,7 @@ msgstr "滞在時間"
 msgid "Duration (ms)"
 msgstr "滞在時間 (ms)"
 
-#: src/services/api/permissions.ts:311
+#: src/services/api/permissions.ts:315
 msgid "Dynamic segment definitions, their compiled queries, and the background tasks that build them."
 msgstr "動的セグメントの定義、コンパイルされたクエリ、およびそれらを構築するバックグラウンドタスク。"
 
@@ -10961,7 +10974,7 @@ msgstr "Eコマース"
 msgid "e.g. {0}"
 msgstr "例: {0}"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:361
+#: src/components/automations/config/TriggerConfigForm.tsx:365
 #: src/components/segment/form_leaf.tsx:622
 msgid "e.g. /pricing"
 msgstr "例: /pricing"
@@ -10978,8 +10991,8 @@ msgstr "例: /pricing"
 msgid "e.g. email"
 msgstr "例: email"
 
-#: src/components/companies/LinkContactsModal.tsx:118
-#: src/components/companies/useCompanyLinkActions.tsx:160
+#: src/components/companies/LinkContactsModal.tsx:119
+#: src/components/companies/useCompanyLinkActions.tsx:169
 #: src/components/contacts/sheet/LinkCompanyModal.tsx:188
 msgid "e.g. Head of purchasing"
 msgstr "例: 購買部長"
@@ -11076,7 +11089,7 @@ msgstr "例: My Supabase連携"
 msgid "e.g., Product Updates"
 msgstr "例: 製品アップデート"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:322
+#: src/components/automations/config/TriggerConfigForm.tsx:326
 msgid "e.g., purchase"
 msgstr "例: purchase"
 
@@ -11169,7 +11182,7 @@ msgstr "{0}の翻訳を編集"
 
 #: src/components/blog/AuthorsField.tsx:131
 #: src/components/blog/AuthorsField.tsx:146
-#: src/components/companies/CompanyUpsertDrawer.tsx:170
+#: src/components/companies/CompanyUpsertDrawer.tsx:175
 msgid "Edit {name}"
 msgstr "{name} を編集"
 
@@ -11182,11 +11195,11 @@ msgstr "{name}連携を編集"
 msgid "Edit {providerName} integration"
 msgstr "{providerName}連携を編集"
 
-#: src/services/api/permissions.ts:679
+#: src/services/api/permissions.ts:683
 msgid "Edit a broadcast, including its audience and templates"
 msgstr "オーディエンスとテンプレートを含む、ブロードキャストを編集する"
 
-#: src/services/api/permissions.ts:602
+#: src/services/api/permissions.ts:606
 msgid "Edit a theme version, including its scripts.js"
 msgstr "scripts.jsを含む、テーマのバージョンを編集する"
 
@@ -11194,7 +11207,7 @@ msgstr "scripts.jsを含む、テーマのバージョンを編集する"
 #~ msgid "Edit a transactional notification"
 #~ msgstr "トランザクション通知を編集する"
 
-#: src/services/api/permissions.ts:757
+#: src/services/api/permissions.ts:761
 msgid "Edit a transactional notification (an edit that sends its channels, which the console does unless an integration manages the notification, also needs Templates read)"
 msgstr "トランザクション通知を編集する (チャネルを送信する編集にはテンプレートの読み取りも必要。コンソールは、通知が連携で管理されていない限りチャネルを送信する)"
 
@@ -11206,15 +11219,15 @@ msgstr "代替テキストを編集"
 msgid "Edit annotation"
 msgstr "注釈を編集"
 
-#: src/services/api/permissions.ts:928
+#: src/services/api/permissions.ts:932
 msgid "Edit any annotation"
 msgstr "任意の注釈を編集する"
 
-#: src/services/api/permissions.ts:818
+#: src/services/api/permissions.ts:822
 msgid "Edit any automation's nodes, including where its webhook nodes post"
 msgstr "Webhookノードの送信先を含む、任意のオートメーションのノードを編集する"
 
-#: src/services/api/permissions.ts:586
+#: src/services/api/permissions.ts:590
 msgid "Edit any post"
 msgstr "任意の投稿を編集する"
 
@@ -11755,7 +11768,7 @@ msgstr "メールテンプレート"
 msgid "Email template updated"
 msgstr "メールテンプレートを更新しました"
 
-#: src/services/api/permissions.ts:439
+#: src/services/api/permissions.ts:443
 msgid "Email templates in every language, and the reusable template blocks stored on the workspace."
 msgstr "すべての言語のメールテンプレート、およびワークスペースに保存された再利用可能なテンプレートブロック。"
 
@@ -11777,7 +11790,7 @@ msgstr "メールのタイトル"
 msgid "Email tracking"
 msgstr "メールトラッキング"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:116
+#: src/components/automations/config/TriggerConfigForm.tsx:118
 msgid "Email Tracking Consent"
 msgstr "メールトラッキングへの同意"
 
@@ -11839,7 +11852,7 @@ msgstr "メールを配信中です。残り {count} 件。"
 msgid "Emails can't be sent until you choose one"
 msgstr "選択するまでメールは送信できません"
 
-#: src/components/companies/LinkContactsModal.tsx:90
+#: src/components/companies/LinkContactsModal.tsx:91
 msgid "Emails of the contacts"
 msgstr "コンタクトのメールアドレス"
 
@@ -11937,7 +11950,7 @@ msgstr "デフォルトで字幕を有効化"
 msgid "Enable it to see which rules would override it."
 msgstr "有効にすると、このルールを上書きするルールを確認できます。"
 
-#: src/services/api/permissions.ts:997
+#: src/services/api/permissions.ts:1001
 msgid "Enable or disable a subscription"
 msgstr "サブスクリプションを有効または無効にする"
 
@@ -12113,7 +12126,7 @@ msgstr "order.totalのような変数パスを入力してください（英数�
 #~ msgid "Enter an email address to receive a test email:"
 #~ msgstr "テストメールを受け取るメールアドレスを入力:"
 
-#: src/components/companies/LinkContactsModal.tsx:100
+#: src/components/companies/LinkContactsModal.tsx:101
 msgid "Enter at least one email."
 msgstr "メールアドレスを1件以上入力してください。"
 
@@ -12292,7 +12305,7 @@ msgstr "認証アプリのコードを入力してください。"
 msgid "Enter the code shown in the app"
 msgstr "アプリに表示されたコードを入力してください"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:319
+#: src/components/automations/config/TriggerConfigForm.tsx:323
 msgid "Enter the name of the custom event (e.g., 'purchase', 'signup')"
 msgstr "カスタムイベント名を入力（例: 'purchase'、'signup'）"
 
@@ -12352,7 +12365,7 @@ msgstr "これより古い項目は1日1回削除されます。空欄にする�
 msgid "Entry"
 msgstr "入口"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:394
+#: src/components/automations/config/TriggerConfigForm.tsx:398
 msgid "Entry conditions"
 msgstr "登録条件"
 
@@ -12376,7 +12389,7 @@ msgstr "流入の種類"
 #~ msgid "Entry:"
 #~ msgstr "入口:"
 
-#: src/services/api/permissions.ts:397
+#: src/services/api/permissions.ts:401
 msgid "Enumerate every subscriber address on a list (also needs Contacts read)"
 msgstr "リスト上のすべての購読者アドレスを列挙する (コンタクトの読み取りも必要)"
 
@@ -12518,7 +12531,7 @@ msgstr "イベントへの招待"
 msgid "event name"
 msgstr "イベント名"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:317
+#: src/components/automations/config/TriggerConfigForm.tsx:321
 msgid "Event Name"
 msgstr "イベント名"
 
@@ -12826,7 +12839,7 @@ msgstr "HTMLをエクスポート"
 msgid "Export MJML"
 msgstr "MJMLをエクスポート"
 
-#: src/services/api/permissions.ts:1022
+#: src/services/api/permissions.ts:1026
 msgid "Export the audit log as CSV or NDJSON"
 msgstr "監査ログをCSVまたはNDJSONとしてエクスポート"
 
@@ -12859,9 +12872,9 @@ msgstr "すべてのコンタクトをエクスポート中"
 #~ msgid "Exports the current filter, up to {AUDIT_LOG_EXPORT_MAX_ROWS} rows"
 #~ msgstr "現在のフィルターを最大 {AUDIT_LOG_EXPORT_MAX_ROWS} 行までエクスポートします"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:100
+#: src/components/automations/config/TriggerConfigForm.tsx:102
 #: src/components/companies/CompanySheet.tsx:128
-#: src/components/companies/CompanyUpsertDrawer.tsx:238
+#: src/components/companies/CompanyUpsertDrawer.tsx:244
 #: src/components/companies/useCompanyColumns.ts:52
 #: src/components/contacts/contactFilterFields.ts:23
 #: src/components/contacts/csv-import/contactFields.ts:27
@@ -13830,11 +13843,11 @@ msgstr "接続を始めたブラウザで完了してください"
 msgid "Finished journeys older than this are deleted. Contacts are never enrolled twice in a one-time automation."
 msgstr "これより古い完了済みのジャーニーは削除されます。1回限りのオートメーションにコンタクトが2回登録されることはありません。"
 
-#: src/services/api/permissions.ts:719
+#: src/services/api/permissions.ts:723
 msgid "Fire a test data-feed request for a named recipient"
 msgstr "指定した受信者に対してテスト用のデータフィードリクエストを実行する"
 
-#: src/services/api/permissions.ts:1001
+#: src/services/api/permissions.ts:1005
 msgid "Fire a test delivery at the subscription's URL — write, not read, because it makes the server call out"
 msgstr "サブスクリプションのURLへテスト配信を実行する — サーバーが外部へ通信するため、読み取りではなく書き込みに属する"
 
@@ -13870,7 +13883,7 @@ msgstr "最初の識別済み訪問"
 msgid "First line of the contact's address"
 msgstr "コンタクトの住所1行目"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:97
+#: src/components/automations/config/TriggerConfigForm.tsx:99
 #: src/components/contacts/contactColumns.ts:65
 #: src/components/contacts/contactFilterFields.ts:24
 #: src/components/contacts/ContactsTable.tsx:348
@@ -14114,7 +14127,7 @@ msgstr "ブログ全体: テーマがすべてのページにこのrobotsタグ�
 msgid "for tracking (not available in templates)."
 msgstr "トラッキング用（テンプレートでは使用不可）。"
 
-#: src/services/api/permissions.ts:356
+#: src/services/api/permissions.ts:360
 msgid "Force a full rebuild of a segment"
 msgstr "セグメントの完全な再構築を強制する"
 
@@ -14925,7 +14938,7 @@ msgstr "過去のセッションとゴールは、異なるルールセットで
 msgid "History"
 msgstr "履歴"
 
-#: src/services/api/permissions.ts:1060
+#: src/services/api/permissions.ts:1064
 msgid "Hold a streaming conversation with the workspace's configured LLM provider, spending its credits"
 msgstr "ワークスペースに設定されたLLMプロバイダーとストリーミング形式で対話し、そのクレジットを消費する"
 
@@ -15937,7 +15950,7 @@ msgstr "無効なJSON形式です。構文を確認してください。"
 msgid "Invalid JSON in field {field}"
 msgstr "フィールド{field}のJSONが無効です"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:267
+#: src/components/companies/CompanyUpsertDrawer.tsx:273
 msgid "Invalid JSON."
 msgstr "無効な JSON です。"
 
@@ -16509,7 +16522,7 @@ msgstr "ランディングパス"
 msgid "Landing URL"
 msgstr "ランディングURL"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:102
+#: src/components/automations/config/TriggerConfigForm.tsx:104
 #: src/components/blog_editor/toolbars/components/CodeBlockToolbar.tsx:221
 #: src/components/contacts/contactColumns.ts:70
 #: src/components/contacts/contactFilterFields.ts:28
@@ -16635,7 +16648,7 @@ msgstr "最新の紐付け"
 #~ msgid "Last modified"
 #~ msgstr "最終更新"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:98
+#: src/components/automations/config/TriggerConfigForm.tsx:100
 #: src/components/contacts/contactColumns.ts:66
 #: src/components/contacts/contactFilterFields.ts:25
 #: src/components/contacts/ContactsTable.tsx:349
@@ -16729,11 +16742,11 @@ msgstr "空欄のままにするとAPIエンドポイントから導出されま
 msgid "Leave empty to keep the template's sender. Only the senders of the marketing email integration are offered."
 msgstr "空欄のままにするとテンプレートの送信者を使います。マーケティングメール連携の送信者のみが表示されます。"
 
-#: src/components/companies/useCompanyLinkActions.tsx:157
+#: src/components/companies/useCompanyLinkActions.tsx:166
 msgid "Leave empty to remove the role."
 msgstr "空欄にすると役割を削除します。"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:333
+#: src/components/automations/config/TriggerConfigForm.tsx:337
 msgid "Leave empty to trigger on any field change"
 msgstr "任意のフィールド変更でトリガーするには空のままにしてください"
 
@@ -16962,8 +16975,8 @@ msgstr "取り消し線"
 msgid "Link"
 msgstr "リンク"
 
-#: src/components/companies/LinkContactsModal.tsx:82
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:116
+#: src/components/companies/LinkContactsModal.tsx:83
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:115
 msgctxt "action"
 msgid "Link"
 msgstr "リンクする"
@@ -16976,7 +16989,7 @@ msgstr "リンクする"
 msgid "Link contacts"
 msgstr "コンタクトを紐付け"
 
-#: src/components/companies/LinkContactsModal.tsx:78
+#: src/components/companies/LinkContactsModal.tsx:79
 msgid "Link contacts to {companyName}"
 msgstr "{companyName} にコンタクトを紐付け"
 
@@ -17009,14 +17022,14 @@ msgstr "リンク先"
 msgid "Link the four sides"
 msgstr "4辺をリンク"
 
-#: src/components/companies/useCompanyLinkActions.tsx:81
+#: src/components/companies/useCompanyLinkActions.tsx:90
 msgid "Link to {name} removed."
 msgstr "{name} との紐付けを解除しました。"
 
 #: src/components/contacts/sheet/ContactCompaniesCard.tsx:101
 #: src/components/contacts/sheet/ContactCompaniesCard.tsx:105
 #: src/components/contacts/sheet/ContactCompaniesCard.tsx:118
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:112
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:111
 msgid "Link to a company"
 msgstr "会社に紐付け"
 
@@ -17047,10 +17060,14 @@ msgstr "リンクURL"
 #~ msgid "Link:"
 #~ msgstr "リンク:"
 
-#: src/components/automations/describeTrigger.ts:68
 #: src/components/email_builder/ui/fields/SpacingField.tsx:127
 msgid "Linked"
 msgstr "リンク中"
+
+#: src/components/automations/describeTrigger.ts:68
+msgctxt "company link"
+msgid "Linked"
+msgstr "紐付け"
 
 #: src/components/settings/GeneralSettings.tsx:143
 msgid "Linked from the notification center and available to templates; also used to find your logo"
@@ -17072,7 +17089,7 @@ msgstr "コンタクト <0>{target}</0> を会社に紐づけました"
 msgid "Linked to {name}"
 msgstr "{name} に紐付け"
 
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:93
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:92
 msgid "Linked to {name}."
 msgstr "{name} に紐付けました。"
 
@@ -17159,7 +17176,7 @@ msgstr "Liquidテンプレートブロック"
 
 #: src/components/automations/config/AddToListConfigForm.tsx:32
 #: src/components/automations/config/RemoveFromListConfigForm.tsx:26
-#: src/components/automations/config/TriggerConfigForm.tsx:275
+#: src/components/automations/config/TriggerConfigForm.tsx:279
 #: src/components/automations/describeTrigger.ts:32
 #: src/components/automations/EditorSettings.tsx:40
 #: src/components/automations/list/AutomationsTable.tsx:184
@@ -17203,15 +17220,15 @@ msgstr "リスト {listName}、購読解除者を含む"
 msgid "List at least one domain to enable web analytics"
 msgstr "Webアナリティクスを有効にするには、少なくとも1つのドメインを登録してください"
 
-#: src/services/api/permissions.ts:786
+#: src/services/api/permissions.ts:790
 msgid "List automations with their complete node graphs"
 msgstr "オートメーションを、その完全なノードグラフとともに一覧表示する"
 
-#: src/services/api/permissions.ts:535
+#: src/services/api/permissions.ts:539
 msgid "List blog categories"
 msgstr "ブログのカテゴリを一覧表示する"
 
-#: src/services/api/permissions.ts:543
+#: src/services/api/permissions.ts:547
 msgid "List blog posts, including unpublished drafts"
 msgstr "未公開の下書きを含め、ブログの投稿を一覧表示する"
 
@@ -17219,7 +17236,7 @@ msgstr "未公開の下書きを含め、ブログの投稿を一覧表示する
 msgid "List Bounced"
 msgstr "リストでバウンス"
 
-#: src/services/api/permissions.ts:639
+#: src/services/api/permissions.ts:643
 msgid "List broadcasts with their audience and schedule"
 msgstr "ブロードキャストを、そのオーディエンスとスケジュールとともに一覧表示する"
 
@@ -17251,11 +17268,11 @@ msgstr "リストを作成しました"
 msgid "List custom events recorded against contacts"
 msgstr "コンタクトに記録されたカスタムイベントを一覧表示する"
 
-#: src/services/api/permissions.ts:381
+#: src/services/api/permissions.ts:385
 msgid "List every list and its settings, including double opt-in and template configuration"
 msgstr "ダブルオプトインやテンプレート設定を含め、すべてのリストとその設定を一覧表示する"
 
-#: src/services/api/permissions.ts:401
+#: src/services/api/permissions.ts:405
 msgid "List everything one contact is subscribed to (also needs Contacts read)"
 msgstr "1件のコンタクトが購読しているものをすべて一覧表示する (コンタクトの読み取りも必要)"
 
@@ -17284,11 +17301,11 @@ msgstr "リストから削除"
 msgid "List Resubscribed"
 msgstr "リストに再登録"
 
-#: src/services/api/permissions.ts:316
+#: src/services/api/permissions.ts:320
 msgid "List segments with their full definition trees"
 msgstr "セグメントを、その完全な定義ツリーとともに一覧表示する"
 
-#: src/services/api/permissions.ts:843
+#: src/services/api/permissions.ts:847
 msgid "List sent messages with their recipient address, delivery and engagement timestamps, and the data each was rendered with"
 msgstr "送信済みメッセージを、受信者アドレス、配信・エンゲージメントのタイムスタンプ、各メッセージのレンダリングに使われたデータとともに一覧表示する"
 
@@ -17318,15 +17335,15 @@ msgstr "リスト購読"
 #~ msgid "List Subscriptions"
 #~ msgstr "リスト購読"
 
-#: src/services/api/permissions.ts:961
+#: src/services/api/permissions.ts:965
 msgid "List subscriptions with their target URL, event types and filters"
 msgstr "サブスクリプションを、その送信先URL、イベントタイプ、フィルターとともに一覧表示する"
 
-#: src/services/api/permissions.ts:444
+#: src/services/api/permissions.ts:448
 msgid "List templates with their full MJML bodies"
 msgstr "テンプレートを、その完全なMJML本文とともに一覧表示する"
 
-#: src/services/api/permissions.ts:892
+#: src/services/api/permissions.ts:896
 msgid "List the annotations drawn on the analytics timeline"
 msgstr "アナリティクスのタイムラインに描かれた注釈を一覧表示する"
 
@@ -17334,7 +17351,7 @@ msgstr "アナリティクスのタイムラインに描かれた注釈を一覧
 msgid "List the contacts linked to a company, with their role"
 msgstr "会社に紐付けられたコンタクトを役割とともに一覧表示する"
 
-#: src/services/api/permissions.ts:328
+#: src/services/api/permissions.ts:332
 msgid "List the email addresses currently in a segment (also needs Contacts read)"
 msgstr "現在セグメントに含まれるメールアドレスを一覧表示する (コンタクトの読み取りも必要)"
 
@@ -17342,24 +17359,24 @@ msgstr "現在セグメントに含まれるメールアドレスを一覧表示
 msgid "List the email addresses inside a segment (also needs Segments read)"
 msgstr "セグメント内のメールアドレスを一覧表示する (セグメントの読み取りも必要)"
 
-#: src/services/api/permissions.ts:1039
+#: src/services/api/permissions.ts:1043
 msgid "List the raw provider callbacks, including recipient addresses and provider diagnostics"
 msgstr "受信者アドレスやプロバイダーの診断情報を含む、生のプロバイダーコールバックを一覧表示する"
 
-#: src/services/api/permissions.ts:1077
+#: src/services/api/permissions.ts:1081
 msgid "List the whole team — members, owners, API keys and pending invitations; without it the answer is degraded to your own row rather than refused"
 msgstr "チーム全体 — メンバー、オーナー、APIキー、保留中の招待 — を一覧表示する。これがない場合、応答は拒否されるのではなく自分自身の行のみに縮小される"
 
-#: src/services/api/permissions.ts:468
-#: src/services/api/permissions.ts:567
+#: src/services/api/permissions.ts:472
+#: src/services/api/permissions.ts:571
 msgid "List the workspace's files (any Templates or Blog access allows it)"
 msgstr "ワークスペースのファイルを一覧表示する (テンプレートまたはブログへのアクセスがあれば可能)"
 
-#: src/services/api/permissions.ts:460
+#: src/services/api/permissions.ts:464
 msgid "List the workspace's reusable template blocks"
 msgstr "ワークスペースの再利用可能なテンプレートブロックを一覧表示する"
 
-#: src/services/api/permissions.ts:555
+#: src/services/api/permissions.ts:559
 msgid "List theme versions"
 msgstr "テーマのバージョンを一覧表示する"
 
@@ -17367,7 +17384,7 @@ msgstr "テーマのバージョンを一覧表示する"
 msgid "List to Check"
 msgstr "確認するリスト"
 
-#: src/services/api/permissions.ts:741
+#: src/services/api/permissions.ts:745
 msgid "List transactional notification definitions"
 msgstr "トランザクション通知の定義を一覧表示する"
 
@@ -17415,7 +17432,7 @@ msgstr "リストとセグメント"
 #~ msgid "Lists refreshed"
 #~ msgstr "リストを更新しました"
 
-#: src/services/api/permissions.ts:435
+#: src/services/api/permissions.ts:439
 msgid "Lists write also grants contact writing. Subscribing an address through `/api/lists.subscribe` creates or overwrites that contact's whole record, with every field the request carries and without needing Contacts write — so anyone holding only Lists write can still rewrite contact data. It can also subscribe someone to a list that is not public. Read is not confined to list settings either: through /api/contactLists.* it lists the addresses of a list's members, which is why those two endpoints additionally require Contacts read."
 msgstr "リストの書き込みは、コンタクトの書き込みも付与します。`/api/lists.subscribe` でアドレスを購読させると、そのコンタクトのレコード全体が、リクエストが含むすべてのフィールドとともに、コンタクトの書き込みなしで作成または上書きされます — つまりリストの書き込みしか持たない人でも、コンタクトのデータを書き換えられます。公開されていないリストに誰かを購読させることも可能です。読み取りもリストの設定に限られません: /api/contactLists.* を通じてリストのメンバーのアドレスを一覧表示できます。これら2つのエンドポイントが追加でコンタクトの読み取りを必要とするのはそのためです。"
 
@@ -17491,7 +17508,7 @@ msgstr "さらにアクティビティを読み込む"
 msgid "Load saved template"
 msgstr "保存済みテンプレートを読み込む"
 
-#: src/services/api/permissions.ts:1101
+#: src/services/api/permissions.ts:1105
 msgid "Load the workspace record, which read or write both admit"
 msgstr "ワークスペースのレコードを読み込む。読み取りと書き込みのいずれでも許可される"
 
@@ -17681,7 +17698,7 @@ msgstr "Mailgun (mxa.mailgun.org / mxb.mailgun.org)"
 msgid "Mailing list"
 msgstr "メーリングリスト"
 
-#: src/services/api/permissions.ts:376
+#: src/services/api/permissions.ts:380
 msgid "Mailing lists, their settings and statistics, and contact-to-list membership rows."
 msgstr "メーリングリスト、その設定と統計、およびコンタクトとリストのメンバーシップ行。"
 
@@ -17714,11 +17731,11 @@ msgstr "メインナビゲーション"
 msgid "Make a company a contact's primary company"
 msgstr "会社をコンタクトの主要な会社に設定する"
 
-#: src/services/api/permissions.ts:606
+#: src/services/api/permissions.ts:610
 msgid "Make a theme version live on the blog's public domain, replacing the current one"
 msgstr "テーマのバージョンをブログの公開ドメインで有効にし、現在のものを置き換える"
 
-#: src/services/api/permissions.ts:826
+#: src/services/api/permissions.ts:830
 msgid "Make an automation live and install its database trigger, so contacts begin flowing through it"
 msgstr "オートメーションを有効にしてデータベーストリガーを設置し、コンタクトが流れ始めるようにする"
 
@@ -17857,7 +17874,7 @@ msgstr "スパムとして報告: {name}"
 msgid "Marketing"
 msgstr "マーケティング"
 
-#: src/services/api/permissions.ts:634
+#: src/services/api/permissions.ts:638
 msgid "Marketing campaigns: their drafts, A/B variations, data feeds, schedules and send lifecycle."
 msgstr "マーケティングキャンペーン: その下書き、A/Bバリエーション、データフィード、スケジュール、送信のライフサイクル。"
 
@@ -18500,7 +18517,7 @@ msgstr "N/A"
 #: src/components/blog/AuthorsField.tsx:194
 #: src/components/blog/CategoryDrawer.tsx:233
 #: src/components/companies/CompanySheet.tsx:120
-#: src/components/companies/CompanyUpsertDrawer.tsx:204
+#: src/components/companies/CompanyUpsertDrawer.tsx:210
 #: src/components/email_builder/blocks/MjFontBlock.tsx:73
 #: src/components/email_builder/ui/SaveBlockModal.tsx:135
 #: src/components/file_manager/FileTable.tsx:78
@@ -18689,7 +18706,7 @@ msgstr "新しいカテゴリ"
 #~ msgid "New Category"
 #~ msgstr "新規カテゴリ"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:170
+#: src/components/companies/CompanyUpsertDrawer.tsx:175
 #: src/pages/CompaniesPage.tsx:294
 msgid "New company"
 msgstr "新しい会社"
@@ -19054,6 +19071,10 @@ msgstr "条件なし"
 #: src/components/settings/MCPSettings.tsx:486
 msgid "No connections yet"
 msgstr "まだ接続はありません"
+
+#: src/components/companies/useCompanyLinkActions.tsx:33
+msgid "No contact has this email."
+msgstr "このメールアドレスのコンタクトはありません。"
 
 #: src/components/segment/form_leaf.tsx:896
 msgid "No contact is deleted as inactive in this workspace: until a period is set in Settings > Data retention, this condition matches nobody."
@@ -19822,7 +19843,7 @@ msgstr "非アクティブ"
 msgid "Non-Active"
 msgstr "非アクティブ"
 
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:107
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:106
 #: src/components/web_analytics/explore/BreakdownDrawer.tsx:125
 msgid "none"
 msgstr "なし"
@@ -19885,7 +19906,7 @@ msgstr "ここには配置できません"
 msgid "Not allowed inside a conditional block"
 msgstr "条件付きブロックの中には配置できません"
 
-#: src/components/companies/LinkContactsModal.tsx:98
+#: src/components/companies/LinkContactsModal.tsx:99
 msgid "Not an email: {list}"
 msgstr "メールアドレスではありません: {list}"
 
@@ -20523,7 +20544,7 @@ msgstr "サイトのトラッキング開始後"
 msgid "One column holds the email addresses"
 msgstr "1つの列にメールアドレスが入っている必要があります"
 
-#: src/services/api/permissions.ts:1064
+#: src/services/api/permissions.ts:1068
 msgid "One endpoint, but it is the whole assistant: /api/llm.chat streams through the workspace's own provider integration, on the workspace's own billing. When a Firecrawl integration is configured it also lets the assistant run the scrape and search tools from the server, so this grant reaches the open web through your credentials."
 msgstr "エンドポイントは1つですが、それがアシスタント全体です: /api/llm.chatはワークスペース自身のプロバイダー連携を通じて、ワークスペース自身の課金でストリーミングします。Firecrawlの連携が設定されている場合は、アシスタントがサーバーからスクレイピングと検索のツールを実行することも可能になります。つまりこの付与は、あなたの認証情報を通じてオープンなWebにまで及びます。"
 
@@ -20535,7 +20556,7 @@ msgstr "送信前にコンタクトごとに1回のHTTPS呼び出し（変数rec
 msgid "One of nine positions, or Custom for X and Y in percent."
 msgstr "9つの位置から選ぶか、カスタムでXとYをパーセントで指定します。"
 
-#: src/components/companies/LinkContactsModal.tsx:91
+#: src/components/companies/LinkContactsModal.tsx:92
 msgid "One per line, or separated by commas. The contacts must already exist; the link does not change their primary company."
 msgstr "1行に1件、またはカンマ区切りで入力します。コンタクトはすでに存在している必要があります。紐付けによって主要な会社は変わりません。"
 
@@ -20573,7 +20594,7 @@ msgstr "変更できるのはオーナーだけです。"
 msgid "Only clicks recorded since per-link tracking was enabled appear here; earlier clicks still count toward the variation's Clicks total."
 msgstr "ここに表示されるのは、リンク別トラッキングを有効にして以降に記録されたクリックのみです。それ以前のクリックも、バリエーションのクリック合計には引き続き算入されます。"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:395
+#: src/components/automations/config/TriggerConfigForm.tsx:399
 msgid "Only enroll contacts matching these conditions."
 msgstr "これらの条件に一致するコンタクトのみを登録します。"
 
@@ -20593,12 +20614,12 @@ msgstr "ご自身で設定した受信ルールの場合のみ。Webhookを登�
 #~ msgid "Only goals from visitors identified with identify() are recorded. Recorded goals can trigger automations and change segment membership. Obtaining consent to store web activity against a contact is your responsibility."
 #~ msgstr ""
 
-#: src/components/automations/config/TriggerConfigForm.tsx:367
+#: src/components/automations/config/TriggerConfigForm.tsx:371
 msgid "Only links in emails of this broadcast."
 msgstr "このブロードキャストのメール内のリンクのみ。"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:376
-#: src/components/automations/config/TriggerConfigForm.tsx:383
+#: src/components/automations/config/TriggerConfigForm.tsx:380
+#: src/components/automations/config/TriggerConfigForm.tsx:387
 msgid "Only links in emails sent with this template."
 msgstr "このテンプレートで送信されたメール内のリンクのみ。"
 
@@ -20642,7 +20663,6 @@ msgid "Only you so far. Import a CSV, or add contacts from your app through the 
 msgstr "現在はあなただけです。CSVをインポートするか、APIを使ってアプリからコンタクトを追加してください。"
 
 #: src/components/contacts/sheet/activityLabel.ts:31
-#: src/pages/CompaniesPage.tsx:109
 msgid "Open"
 msgstr "開封"
 
@@ -20650,6 +20670,7 @@ msgstr "開封"
 #: src/components/broadcasts/detail/BroadcastAside.tsx:75
 #: src/components/file_manager/FileExplorer.tsx:570
 #: src/components/transactional/PreviewPanel.tsx:63
+#: src/pages/CompaniesPage.tsx:109
 msgctxt "action"
 msgid "Open"
 msgstr "開く"
@@ -20729,7 +20750,7 @@ msgstr "Webアナリティクスで開く"
 #~ msgid "Open integrations"
 #~ msgstr "連携を開く"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:194
+#: src/components/companies/CompanyUpsertDrawer.tsx:200
 msgid "Open it"
 msgstr "開く"
 
@@ -20745,7 +20766,7 @@ msgstr "開いたメニュー"
 msgid "Open on web"
 msgstr "Webで開く"
 
-#: src/services/api/permissions.ts:1018
+#: src/services/api/permissions.ts:1022
 msgid "Open one audit entry with its before/after changes"
 msgstr "変更前後を含む監査エントリを1件開く"
 
@@ -20791,7 +20812,7 @@ msgstr "チームとAPIキーを開く"
 msgid "Open tester"
 msgstr "テスターを開く"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:216
+#: src/components/companies/CompanyUpsertDrawer.tsx:222
 msgid "Open that company"
 msgstr "その会社を開く"
 
@@ -20958,7 +20979,7 @@ msgstr "このメールをブラウザで開きます。リンクはブロード
 msgid "Opens tracking consent"
 msgstr "開封トラッキングへの同意"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:118
+#: src/components/automations/config/TriggerConfigForm.tsx:120
 msgid "Opens Tracking Consent"
 msgstr "開封トラッキングへの同意"
 
@@ -21065,7 +21086,7 @@ msgstr "任意。空欄の場合はリスト全体です。"
 msgid "Optional. If provided, sent as Authorization: Bearer <secret>"
 msgstr "任意。指定するとAuthorization: Bearer <secret> として送信"
 
-#: src/components/companies/LinkContactsModal.tsx:115
+#: src/components/companies/LinkContactsModal.tsx:116
 msgid "Optional. Left empty, the contacts already linked keep their role."
 msgstr "任意。空欄の場合、すでに紐付けられたコンタクトは役割を維持します。"
 
@@ -21166,7 +21187,7 @@ msgstr "その他のゴール"
 #~ msgid "Other integrations"
 #~ msgstr "その他の連携"
 
-#: src/services/api/permissions.ts:956
+#: src/services/api/permissions.ts:960
 msgid "Outbound webhook subscriptions — where the workspace POSTs its own events — and their delivery log."
 msgstr "送信Webhookサブスクリプション — ワークスペースが自身のイベントをPOSTする先 — とその配信ログ。"
 
@@ -21345,7 +21366,7 @@ msgstr "親フレーム"
 msgid "Part of an email"
 msgstr "メールアドレスの一部"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:358
+#: src/components/automations/config/TriggerConfigForm.tsx:362
 msgid "Part of the link's URL, not case-sensitive. Leave empty to start on any link."
 msgstr "リンクURLの一部（大文字と小文字は区別しません）。空欄にすると、どのリンクでも開始します。"
 
@@ -21465,11 +21486,11 @@ msgstr "パス形式アクセス"
 msgid "Pause"
 msgstr "一時停止"
 
-#: src/services/api/permissions.ts:687
+#: src/services/api/permissions.ts:691
 msgid "Pause a broadcast mid-send"
 msgstr "送信中のブロードキャストを一時停止する"
 
-#: src/services/api/permissions.ts:830
+#: src/services/api/permissions.ts:834
 msgid "Pause a live automation"
 msgstr "稼働中のオートメーションを一時停止する"
 
@@ -21670,7 +21691,7 @@ msgstr "権限"
 msgid "Permissions updated successfully"
 msgstr "権限を更新しました"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:99
+#: src/components/automations/config/TriggerConfigForm.tsx:101
 #: src/components/companies/companyFields.ts:59
 #: src/components/contacts/contactColumns.ts:68
 #: src/components/contacts/contactFilterFields.ts:27
@@ -21763,7 +21784,7 @@ msgstr "この行の内訳に使うディメンションを選んでください
 msgid "Pick the suggestion, or type any Gemini model ID"
 msgstr "候補を選択するか、任意のGeminiモデルIDを入力してください"
 
-#: src/services/api/permissions.ts:711
+#: src/services/api/permissions.ts:715
 msgid "Pick the winning A/B variation and send it to the remaining audience"
 msgstr "勝利したA/Bバリエーションを選び、残りのオーディエンスに送信する"
 
@@ -22182,7 +22203,7 @@ msgstr "投稿の予約を解除しました"
 msgid "Post updated successfully"
 msgstr "投稿を更新しました"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:112
+#: src/components/automations/config/TriggerConfigForm.tsx:114
 #: src/components/companies/companyFields.ts:62
 #: src/components/contacts/csv-import/contactFields.ts:36
 #: src/components/contacts/sheet/contactFieldLabels.ts:32
@@ -22288,7 +22309,7 @@ msgstr "プレビュー"
 #~ msgid "Preview (first 10 emails)"
 #~ msgstr "プレビュー（最初の10件）"
 
-#: src/services/api/permissions.ts:372
+#: src/services/api/permissions.ts:376
 msgid "Preview accepts any definition sent to it, not just a saved segment, so anyone holding it together with Contacts read can ask counting questions about contact attributes, list membership, custom events and timeline — one count at a time, on any condition they like. Segments read alone cannot reach it. Segment permissions also quietly decide who may run three kinds of background task on the shared /api/tasks.* endpoints."
 msgstr "プレビューは保存済みのセグメントに限らず、送られてきた任意の定義を受け付けます。そのため、これをコンタクトの読み取りと併せて持つ人は、コンタクトの属性、リストのメンバーシップ、カスタムイベント、タイムラインについて、好きな条件で1件ずつ件数を問い合わせることができます。セグメントの読み取りだけではここに到達できません。セグメントの権限は、共有の /api/tasks.* エンドポイントで3種類のバックグラウンドタスクを実行できる人も、目立たない形で決定しています。"
 
@@ -22470,7 +22491,7 @@ msgstr "主要な会社"
 msgid "Primary company: the one of the emails ({COMPANY_TAG}) and of the « primary company » conditions."
 msgstr "主要な会社: メール ({COMPANY_TAG}) と「主要な会社」条件で使われる会社です。"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:235
+#: src/components/companies/CompanyUpsertDrawer.tsx:241
 msgid "Primary domain"
 msgstr "メインドメイン"
 
@@ -22632,7 +22653,7 @@ msgstr "公開"
 msgid "Publish"
 msgstr "公開"
 
-#: src/services/api/permissions.ts:590
+#: src/services/api/permissions.ts:594
 msgid "Publish a post to the live blog"
 msgstr "投稿を公開ブログに公開する"
 
@@ -22839,27 +22860,27 @@ msgstr "到達"
 msgid "Read"
 msgstr "読み取り"
 
-#: src/services/api/permissions.ts:908
+#: src/services/api/permissions.ts:912
 msgid "Read a backfill task's state and progress"
 msgstr "バックフィルタスクの状態と進捗を読み取る"
 
-#: src/services/api/permissions.ts:851
+#: src/services/api/permissions.ts:855
 msgid "Read a broadcast's delivered, open, click, bounce and complaint counts"
 msgstr "ブロードキャストの配信・開封・クリック・バウンス・苦情の件数を読み取る"
 
-#: src/services/api/permissions.ts:389
+#: src/services/api/permissions.ts:393
 msgid "Read a list's subscriber counts by status"
 msgstr "リストの購読者数をステータス別に読み取る"
 
-#: src/services/api/permissions.ts:667
+#: src/services/api/permissions.ts:671
 msgid "Read a send task's progress"
 msgstr "送信タスクの進捗を読み取る"
 
-#: src/services/api/permissions.ts:647
+#: src/services/api/permissions.ts:651
 msgid "Read A/B test results for a broadcast"
 msgstr "ブロードキャストのA/Bテスト結果を読み取る"
 
-#: src/services/api/permissions.ts:1085
+#: src/services/api/permissions.ts:1089
 msgid "Read an integration sync task's state and progress"
 msgstr "連携の同期タスクの状態と進捗を読み取る"
 
@@ -22875,23 +22896,23 @@ msgstr "型"
 msgid "Read by screen readers, and shown when the image does not load."
 msgstr "スクリーンリーダーで読み上げられ、画像が読み込まれないときに表示されます。"
 
-#: src/services/api/permissions.ts:1047
+#: src/services/api/permissions.ts:1051
 msgid "Read is not a summary: these are the provider's own payloads, so the rows carry recipient addresses and provider diagnostics. That is why membership alone is not enough for them."
 msgstr "読み取りは要約ではありません: これらはプロバイダー自身のペイロードであり、各行には受信者アドレスとプロバイダーの診断情報が含まれます。ワークスペースのメンバーであるだけでは不十分なのはそのためです。"
 
-#: src/services/api/permissions.ts:896
+#: src/services/api/permissions.ts:900
 msgid "Read one annotation"
 msgstr "1件の注釈を読み取る"
 
-#: src/services/api/permissions.ts:790
+#: src/services/api/permissions.ts:794
 msgid "Read one automation's full node configuration, including webhook node URLs and bearer secrets"
 msgstr "WebhookノードのURLとベアラーシークレットを含む、1件のオートメーションのノード設定全体を読み取る"
 
-#: src/services/api/permissions.ts:643
+#: src/services/api/permissions.ts:647
 msgid "Read one broadcast's full configuration"
 msgstr "1件のブロードキャストの設定全体を読み取る"
 
-#: src/services/api/permissions.ts:539
+#: src/services/api/permissions.ts:543
 msgid "Read one category by ID or slug"
 msgstr "IDまたはスラッグで1件のカテゴリを読み取る"
 
@@ -22903,7 +22924,7 @@ msgstr "ID、外部ID、またはドメインで会社を1件読み取る"
 msgid "Read one contact's full activity timeline"
 msgstr "1件のコンタクトのアクティビティタイムライン全体を読み取る"
 
-#: src/services/api/permissions.ts:393
+#: src/services/api/permissions.ts:397
 msgid "Read one contact's membership row on one list"
 msgstr "1件のリストにおける1件のコンタクトのメンバーシップ行を読み取る"
 
@@ -22911,43 +22932,43 @@ msgstr "1件のリストにおける1件のコンタクトのメンバーシッ�
 msgid "Read one custom event recorded against a contact"
 msgstr "コンタクトに記録された1件のカスタムイベントを読み取る"
 
-#: src/services/api/permissions.ts:385
+#: src/services/api/permissions.ts:389
 msgid "Read one list's full settings"
 msgstr "1件のリストの設定全体を読み取る"
 
-#: src/services/api/permissions.ts:794
+#: src/services/api/permissions.ts:798
 msgid "Read one named contact's journey through an automation, node by node"
 msgstr "指定した1件のコンタクトのオートメーション内の経路を、ノードごとに読み取る"
 
-#: src/services/api/permissions.ts:547
+#: src/services/api/permissions.ts:551
 msgid "Read one post, including unpublished drafts"
 msgstr "未公開の下書きを含め、1件の投稿を読み取る"
 
-#: src/services/api/permissions.ts:464
+#: src/services/api/permissions.ts:468
 msgid "Read one reusable template block"
 msgstr "1件の再利用可能なテンプレートブロックを読み取る"
 
-#: src/services/api/permissions.ts:336
+#: src/services/api/permissions.ts:340
 msgid "Read one segment build/recompute task's state and progress"
 msgstr "1件のセグメントのビルド/再計算タスクの状態と進捗を読み取る"
 
-#: src/services/api/permissions.ts:320
+#: src/services/api/permissions.ts:324
 msgid "Read one segment's definition and generated SQL"
 msgstr "1件のセグメントの定義と生成されたSQLを読み取る"
 
-#: src/services/api/permissions.ts:965
+#: src/services/api/permissions.ts:969
 msgid "Read one subscription; its signing secret is redacted unless you own the workspace"
 msgstr "1件のサブスクリプションを読み取る。ワークスペースのオーナーでない限り、署名シークレットは伏せられる"
 
-#: src/services/api/permissions.ts:448
+#: src/services/api/permissions.ts:452
 msgid "Read one template, at any stored version"
 msgstr "保存されている任意のバージョンで、1件のテンプレートを読み取る"
 
-#: src/services/api/permissions.ts:559
+#: src/services/api/permissions.ts:563
 msgid "Read one theme version, including its scripts.js"
 msgstr "scripts.jsを含む、1件のテーマのバージョンを読み取る"
 
-#: src/services/api/permissions.ts:745
+#: src/services/api/permissions.ts:749
 msgid "Read one transactional notification's channel and template configuration"
 msgstr "1件のトランザクション通知のチャネルとテンプレートの設定を読み取る"
 
@@ -22956,15 +22977,15 @@ msgstr "1件のトランザクション通知のチャネルとテンプレー�
 msgid "Read only"
 msgstr "読み取り専用"
 
-#: src/services/api/permissions.ts:859
+#: src/services/api/permissions.ts:863
 msgid "Read per-link click counts for one broadcast template"
 msgstr "1件のブロードキャストテンプレートのリンク別クリック数を読み取る"
 
-#: src/services/api/permissions.ts:563
+#: src/services/api/permissions.ts:567
 msgid "Read the currently published theme"
 msgstr "現在公開されているテーマを読み取る"
 
-#: src/services/api/permissions.ts:969
+#: src/services/api/permissions.ts:973
 msgid "Read the delivery log, including each event payload and the endpoint's response status and body"
 msgstr "各イベントのペイロードと、エンドポイントのレスポンスステータスおよび本文を含む、配信ログを読み取る"
 
@@ -22972,32 +22993,32 @@ msgstr "各イベントのペイロードと、エンドポイントのレスポ
 msgid "Read the latest post from this broadcast."
 msgstr "このブロードキャストの最新投稿を読む。"
 
-#: src/services/api/permissions.ts:900
+#: src/services/api/permissions.ts:904
 msgid "Read the progress of the historical backfill"
 msgstr "過去データのバックフィルの進捗を読み取る"
 
-#: src/services/api/permissions.ts:798
+#: src/services/api/permissions.ts:802
 msgid "Read the results of each step of an automation; its email figures also need Message history read"
 msgstr "オートメーションの各ステップの結果を読み取ります。メールの数値にはメッセージ履歴の読み取りも必要です"
 
-#: src/services/api/permissions.ts:855
+#: src/services/api/permissions.ts:859
 msgid "Read the same counts for one A/B variation"
 msgstr "1件のA/Bバリエーションについて同じ件数を読み取る"
 
-#: src/services/api/permissions.ts:484
+#: src/services/api/permissions.ts:488
 msgid "Read the template a broadcast sends to one named address (also needs Broadcasts write)"
 msgstr "ブロードキャストが特定のアドレスに送信するテンプレートを読み取る(ブロードキャストの書き込み権限も必要)"
 
-#: src/services/api/permissions.ts:472
+#: src/services/api/permissions.ts:476
 msgid "Read the template a test email is sent from (also needs Transactional write)"
 msgstr "テストメールの送信元となるテンプレートを読み取る (トランザクションの書き込みも必要)"
 
-#: src/services/api/permissions.ts:476
 #: src/services/api/permissions.ts:480
+#: src/services/api/permissions.ts:484
 msgid "Read the template of a transactional notification when creating it, or when editing it with its channels, which the console sends unless an integration manages the notification (also needs Transactional write)"
 msgstr "作成時、またはチャネルを含めて編集する際に、トランザクション通知のテンプレートを読み取る (コンソールは、通知が連携で管理されていない限りチャネルを送信する。トランザクションの書き込みも必要)"
 
-#: src/services/api/permissions.ts:1073
+#: src/services/api/permissions.ts:1077
 msgid "Read the workspace record and its settings; Workspace write alone also passes, so someone who may only edit can still load what they are editing"
 msgstr "ワークスペースのレコードとその設定を読み取る。ワークスペースの書き込みだけでも通過するため、編集のみ許可されている人でも、編集対象を読み込むことができる"
 
@@ -23332,7 +23353,7 @@ msgstr "更新"
 msgid "Refresh stats"
 msgstr "統計を更新"
 
-#: src/services/api/permissions.ts:715
+#: src/services/api/permissions.ts:719
 msgid "Refresh the broadcast's data feed by calling the configured external URL"
 msgstr "設定された外部URLを呼び出して、ブロードキャストのデータフィードを更新する"
 
@@ -23482,7 +23503,7 @@ msgstr "保存済みブロックを更新するにはページを再読み込み
 #: src/components/automations/config/ConditionsField.tsx:132
 #: src/components/blog_editor/toolbars/components/LinkPopover.tsx:119
 #: src/components/blog/AuthorsField.tsx:155
-#: src/components/companies/useCompanyLinkActions.tsx:96
+#: src/components/companies/useCompanyLinkActions.tsx:105
 #: src/components/contacts/BulkUpdateDrawer.tsx:339
 #: src/components/contacts/sheet/ContactListsCard.tsx:155
 #: src/components/email_builder/ui/DisplayConditionSummary.tsx:77
@@ -23523,11 +23544,11 @@ msgstr "{name}を削除"
 msgid "Remove {name} filter"
 msgstr "{name} フィルターを削除"
 
-#: src/services/api/permissions.ts:427
+#: src/services/api/permissions.ts:431
 msgid "Remove a contact from a list (also needs Contacts write)"
 msgstr "コンタクトをリストから削除する (コンタクトの書き込みも必要)"
 
-#: src/services/api/permissions.ts:299
+#: src/services/api/permissions.ts:303
 msgid "Remove a contact from a list (also needs Lists write)"
 msgstr "コンタクトをリストから削除する (リストの書き込みも必要)"
 
@@ -23636,7 +23657,7 @@ msgstr "表示条件を削除しますか？"
 msgid "Remove the link"
 msgstr "紐付けを解除"
 
-#: src/components/companies/useCompanyLinkActions.tsx:94
+#: src/components/companies/useCompanyLinkActions.tsx:103
 msgid "Remove the link to {company}?"
 msgstr "{company} との紐付けを解除しますか?"
 
@@ -23732,15 +23753,15 @@ msgstr "名前を変更"
 msgid "Rename custom field"
 msgstr "カスタムフィールドの名前を変更"
 
-#: src/services/api/permissions.ts:579
+#: src/services/api/permissions.ts:583
 msgid "Rename or re-slug a category"
 msgstr "カテゴリの名前またはスラッグを変更する"
 
-#: src/services/api/permissions.ts:1097
+#: src/services/api/permissions.ts:1101
 msgid "Rename the workspace's custom company field labels"
 msgstr "ワークスペースの会社カスタムフィールドのラベルを変更する"
 
-#: src/services/api/permissions.ts:1093
+#: src/services/api/permissions.ts:1097
 msgid "Rename the workspace's custom contact field labels"
 msgstr "ワークスペースのカスタムコンタクトフィールドのラベルを変更する"
 
@@ -23991,19 +24012,19 @@ msgstr "{label} を既定値に戻す"
 msgid "Reset {label} to the inherited value"
 msgstr "{label}を継承値にリセット"
 
-#: src/services/api/permissions.ts:944
+#: src/services/api/permissions.ts:948
 msgid "Reset a backfill task so it re-runs from the start"
 msgstr "バックフィルタスクをリセットし、最初から再実行させる"
 
-#: src/services/api/permissions.ts:364
+#: src/services/api/permissions.ts:368
 msgid "Reset a segment task's progress so it re-runs from the start"
 msgstr "セグメントタスクの進捗をリセットし、最初から再実行させる"
 
-#: src/services/api/permissions.ts:727
+#: src/services/api/permissions.ts:731
 msgid "Reset a send task, so a broadcast re-sends from the start"
 msgstr "送信タスクをリセットし、ブロードキャストを最初から再送信させる"
 
-#: src/services/api/permissions.ts:1109
+#: src/services/api/permissions.ts:1113
 msgid "Reset an integration sync task so it re-runs from the start"
 msgstr "連携の同期タスクをリセットし、最初から再実行させる"
 
@@ -24142,7 +24163,7 @@ msgstr "結果:"
 msgid "Resume"
 msgstr "再開"
 
-#: src/services/api/permissions.ts:691
+#: src/services/api/permissions.ts:695
 msgid "Resume a paused broadcast, continuing the send"
 msgstr "一時停止したブロードキャストを再開し、送信を続行する"
 
@@ -24326,13 +24347,13 @@ msgstr "役割"
 msgid "Role at {name} changed"
 msgstr "{name} での役割を変更"
 
-#: src/components/companies/LinkContactsModal.tsx:114
-#: src/components/companies/useCompanyLinkActions.tsx:156
+#: src/components/companies/LinkContactsModal.tsx:115
+#: src/components/companies/useCompanyLinkActions.tsx:165
 #: src/components/contacts/sheet/LinkCompanyModal.tsx:184
 msgid "Role in this company"
 msgstr "この会社での役割"
 
-#: src/components/companies/useCompanyLinkActions.tsx:144
+#: src/components/companies/useCompanyLinkActions.tsx:153
 msgid "Role of {roleContact} at {roleCompany}"
 msgstr "{roleCompany} での {roleContact} の役割"
 
@@ -24340,7 +24361,7 @@ msgstr "{roleCompany} での {roleContact} の役割"
 msgid "Role removed"
 msgstr "役割を削除"
 
-#: src/components/companies/useCompanyLinkActions.tsx:126
+#: src/components/companies/useCompanyLinkActions.tsx:135
 msgid "Role saved."
 msgstr "役割を保存しました。"
 
@@ -24441,19 +24462,19 @@ msgstr "{dimensionList} にも書き込むルール"
 msgid "Run"
 msgstr "実行"
 
-#: src/services/api/permissions.ts:940
+#: src/services/api/permissions.ts:944
 msgid "Run a backfill task immediately"
 msgstr "バックフィルタスクを直ちに実行する"
 
-#: src/services/api/permissions.ts:360
+#: src/services/api/permissions.ts:364
 msgid "Run a segment build/recompute task immediately"
 msgstr "セグメントのビルド/再計算タスクを直ちに実行する"
 
-#: src/services/api/permissions.ts:802
+#: src/services/api/permissions.ts:806
 msgid "Run aggregate queries over the `automation_node_executions` schema"
 msgstr "`automation_node_executions` スキーマに対して集計クエリを実行する"
 
-#: src/services/api/permissions.ts:655
+#: src/services/api/permissions.ts:659
 msgid "Run aggregate queries over the `broadcasts` schema"
 msgstr "`broadcasts` スキーマに対して集計クエリを実行する"
 
@@ -24461,19 +24482,19 @@ msgstr "`broadcasts` スキーマに対して集計クエリを実行する"
 msgid "Run aggregate queries over the `contacts` schema"
 msgstr "`contacts` スキーマに対して集計クエリを実行する"
 
-#: src/services/api/permissions.ts:863
+#: src/services/api/permissions.ts:867
 msgid "Run aggregate queries over the `message_history` and `email_queue` schemas"
 msgstr "`message_history` と `email_queue` のスキーマに対して集計クエリを実行する"
 
-#: src/services/api/permissions.ts:884
+#: src/services/api/permissions.ts:888
 msgid "Run aggregate queries over the `web_sessions`, `web_pages` and `web_goals` schemas"
 msgstr "`web_sessions`、`web_pages`、`web_goals` のスキーマに対して集計クエリを実行する"
 
-#: src/services/api/permissions.ts:973
+#: src/services/api/permissions.ts:977
 msgid "Run aggregate queries over the `webhook_deliveries` schema"
 msgstr "`webhook_deliveries` スキーマに対して集計クエリを実行する"
 
-#: src/services/api/permissions.ts:1105
+#: src/services/api/permissions.ts:1109
 msgid "Run an integration sync task immediately"
 msgstr "連携の同期タスクを直ちに実行する"
 
@@ -24615,8 +24636,8 @@ msgstr "サンドボックスモード"
 #: src/components/blog/ThemeEditorDrawer.tsx:492
 #: src/components/blog/ThemeEditorDrawer.tsx:565
 #: src/components/broadcasts/ChangeVariationSenderModal.tsx:137
-#: src/components/companies/CompanyUpsertDrawer.tsx:181
-#: src/components/companies/useCompanyLinkActions.tsx:148
+#: src/components/companies/CompanyUpsertDrawer.tsx:186
+#: src/components/companies/useCompanyLinkActions.tsx:157
 #: src/components/contacts/ContactUpsertDrawer.tsx:523
 #: src/components/contacts/InlineEditableField.tsx:322
 #: src/components/contacts/InlineEditableField.tsx:368
@@ -24864,7 +24885,7 @@ msgstr "予約"
 #~ msgid "Schedule for later delivery"
 #~ msgstr "後で配信するように予約"
 
-#: src/services/api/permissions.ts:683
+#: src/services/api/permissions.ts:687
 msgid "Schedule or immediately send a broadcast to its entire audience"
 msgstr "ブロードキャストをオーディエンス全体に予約送信または即時送信する"
 
@@ -25176,7 +25197,7 @@ msgstr "セキュリティ"
 msgid "Security:"
 msgstr "セキュリティ:"
 
-#: src/services/api/permissions.ts:663
+#: src/services/api/permissions.ts:667
 msgid "See broadcast send tasks; a listing that names no type is narrowed to the types you may read"
 msgstr "ブロードキャストの送信タスクを参照する。タイプを指定しない一覧は、読み取りを許可されたタイプのみに絞り込まれる"
 
@@ -25188,7 +25209,7 @@ msgstr "ブロードキャストの送信タスクを参照する。タイプを
 msgid "See in preview"
 msgstr "プレビューで確認"
 
-#: src/services/api/permissions.ts:1081
+#: src/services/api/permissions.ts:1085
 msgid "See integration sync tasks; a listing that names no type is narrowed to the types you may read"
 msgstr "連携の同期タスクを参照する。タイプを指定しない一覧は、読み取りを許可されたタイプのみに絞り込まれる"
 
@@ -25196,15 +25217,15 @@ msgstr "連携の同期タスクを参照する。タイプを指定しない一
 msgid "See licences"
 msgstr "ライセンスを見る"
 
-#: src/services/api/permissions.ts:332
+#: src/services/api/permissions.ts:336
 msgid "See segment build and recompute tasks; a listing that names no type is narrowed to the types you may read"
 msgstr "セグメントのビルドおよび再計算タスクを参照する。タイプを指定しない一覧は、読み取りを許可されたタイプのみに絞り込まれる"
 
-#: src/services/api/permissions.ts:806
+#: src/services/api/permissions.ts:810
 msgid "See the `automation_node_executions` schema listed in the queryable catalogue"
 msgstr "クエリ可能なカタログに `automation_node_executions` スキーマが表示される"
 
-#: src/services/api/permissions.ts:659
+#: src/services/api/permissions.ts:663
 msgid "See the `broadcasts` schema listed in the queryable catalogue"
 msgstr "クエリ可能なカタログに `broadcasts` スキーマが表示される"
 
@@ -25212,11 +25233,11 @@ msgstr "クエリ可能なカタログに `broadcasts` スキーマが表示さ�
 msgid "See the `contacts` schema listed in the queryable catalogue (the listing is filtered to what you may read, never refused)"
 msgstr "クエリ可能なカタログに `contacts` スキーマが表示される (一覧は読み取りを許可された範囲に絞り込まれ、拒否されることはない)"
 
-#: src/services/api/permissions.ts:867
+#: src/services/api/permissions.ts:871
 msgid "See the `message_history` and `email_queue` schemas listed in the queryable catalogue"
 msgstr "クエリ可能なカタログに `message_history` と `email_queue` のスキーマが表示される"
 
-#: src/services/api/permissions.ts:977
+#: src/services/api/permissions.ts:981
 msgid "See the `webhook_deliveries` schema listed in the queryable catalogue"
 msgstr "クエリ可能なカタログに `webhook_deliveries` スキーマが表示される"
 
@@ -25228,11 +25249,11 @@ msgstr "下のエラーを参照"
 msgid "See the query"
 msgstr "クエリを表示"
 
-#: src/services/api/permissions.ts:888
+#: src/services/api/permissions.ts:892
 msgid "See the web analytics schemas listed in the queryable catalogue"
 msgstr "クエリ可能なカタログにWebアナリティクスのスキーマが表示される"
 
-#: src/services/api/permissions.ts:904
+#: src/services/api/permissions.ts:908
 msgid "See web analytics backfill tasks; a listing that names no type is narrowed to the types you may read"
 msgstr "Webアナリティクスのバックフィルタスクを参照する。タイプを指定しない一覧は、読み取りを許可されたタイプのみに絞り込まれる"
 
@@ -25245,7 +25266,7 @@ msgstr "新機能を見る"
 msgid "See who clicked"
 msgstr "クリックした人を表示"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:296
+#: src/components/automations/config/TriggerConfigForm.tsx:300
 #: src/components/automations/describeTrigger.ts:46
 #: src/components/contacts/ExportContactsModal.tsx:125
 #: src/components/contacts/sheet/describeActivity.tsx:227
@@ -25380,7 +25401,7 @@ msgstr "メールノードを有効にするにはリストを選択"
 #: src/components/automations/config/AddToListConfigForm.tsx:37
 #: src/components/automations/config/ListStatusBranchConfigForm.tsx:27
 #: src/components/automations/config/RemoveFromListConfigForm.tsx:31
-#: src/components/automations/config/TriggerConfigForm.tsx:280
+#: src/components/automations/config/TriggerConfigForm.tsx:284
 msgid "Select a list..."
 msgstr "リストを選択..."
 
@@ -25396,7 +25417,7 @@ msgstr "モデルを選択"
 msgid "Select a section"
 msgstr "セクションを選択してください"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:301
+#: src/components/automations/config/TriggerConfigForm.tsx:305
 msgid "Select a segment..."
 msgstr "セグメントを選択..."
 
@@ -25428,7 +25449,7 @@ msgstr "メール連携を選択"
 msgid "Select an event type"
 msgstr "イベントタイプを選択"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:262
+#: src/components/automations/config/TriggerConfigForm.tsx:266
 msgid "Select an event..."
 msgstr "イベントを選択..."
 
@@ -25605,7 +25626,7 @@ msgstr "テンプレートを選択"
 msgid "Select the email template to send"
 msgstr "送信するメールテンプレートを選択"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:250
+#: src/components/automations/config/TriggerConfigForm.tsx:254
 msgid "Select the event that will trigger this automation"
 msgstr "このオートメーションをトリガーするイベントを選択"
 
@@ -25627,7 +25648,7 @@ msgstr "タイムゾーンを選択..."
 msgid "Select type"
 msgstr "タイプを選択"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:277
+#: src/components/automations/config/TriggerConfigForm.tsx:281
 msgid "Select which list this trigger applies to"
 msgstr "このトリガーを適用するリストを選択"
 
@@ -25643,7 +25664,7 @@ msgstr "コンタクトのステータスを確認するリストを選択"
 msgid "Select which list to remove the contact from"
 msgstr "コンタクトを削除するリストを選択"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:298
+#: src/components/automations/config/TriggerConfigForm.tsx:302
 msgid "Select which segment this trigger applies to"
 msgstr "このトリガーを適用するセグメントを選択"
 
@@ -25688,7 +25709,7 @@ msgstr "選択済み: {0}"
 msgid "Send"
 msgstr "送信"
 
-#: src/services/api/permissions.ts:707
+#: src/services/api/permissions.ts:711
 msgid "Send a broadcast to one named address"
 msgstr "指定した1件のアドレスにブロードキャストを送信する"
 
@@ -25696,7 +25717,7 @@ msgstr "指定した1件のアドレスにブロードキャストを送信す�
 #~ msgid "Send a real test email through a chosen integration and sender; cc or bcc additionally needs Contacts read"
 #~ msgstr "選択したインテグレーションと送信者を使って実際のテストメールを送信する。cc または bcc を使う場合は、追加でコンタクトの読み取りが必要"
 
-#: src/services/api/permissions.ts:769
+#: src/services/api/permissions.ts:773
 msgid "Send a real test email through a chosen integration and sender; it also needs Templates read, cc or bcc additionally needs Contacts read, and sending it for a list additionally needs Lists read"
 msgstr "選択した連携と送信者を使って実際のテストメールを送信する。テンプレートの読み取りも必要で、ccまたはbccを使う場合は追加でコンタクトの読み取りが、リスト向けに送信する場合はリストの読み取りが必要"
 
@@ -25704,11 +25725,11 @@ msgstr "選択した連携と送信者を使って実際のテストメールを
 #~ msgid "Send a real test email through the workspace's stored provider credentials"
 #~ msgstr "ワークスペースに保存されたプロバイダーの認証情報を使って実際のテストメールを送信する"
 
-#: src/services/api/permissions.ts:765
+#: src/services/api/permissions.ts:769
 msgid "Send a real transactional email to any address; adding cc or bcc additionally needs Contacts read, and writing contact fields beyond the recipient's email additionally needs Contacts write"
 msgstr "任意のアドレスに実際のトランザクションメールを送信する。ccまたはbccを追加する場合は追加でコンタクトの読み取りが必要で、受信者のメールアドレス以外のコンタクトフィールドを書き込む場合は追加でコンタクトの書き込みが必要"
 
-#: src/services/api/permissions.ts:699
+#: src/services/api/permissions.ts:703
 msgid "Send a scheduled broadcast back to draft, before it starts sending"
 msgstr "送信開始前に、予約済みのブロードキャストを下書きに戻す"
 
@@ -25717,7 +25738,7 @@ msgstr "送信開始前に、予約済みのブロードキャストを下書き
 msgid "Send a test email"
 msgstr "テストメールを送信"
 
-#: src/services/api/permissions.ts:405
+#: src/services/api/permissions.ts:409
 msgid "Send a test email for a list, with that list's working unsubscribe links (also needs Transactional write)"
 msgstr "リスト向けのテストメールを、そのリストの有効な購読解除リンク付きで送信する (トランザクションの書き込みも必要)"
 
@@ -25725,7 +25746,7 @@ msgstr "リスト向けのテストメールを、そのリストの有効な購
 msgid "Send a test email using this template to verify how it will look."
 msgstr "このテンプレートを使用してテストメールを送信し、外観を確認します。"
 
-#: src/services/api/permissions.ts:773
+#: src/services/api/permissions.ts:777
 msgid "Send a transactional notification by SMTP using the key's API email address as the username — the same gate as /api/transactional.send"
 msgstr "キーのAPIメールアドレスをユーザー名として、SMTPでトランザクション通知を送信する — /api/transactional.sendと同じ制御下にある"
 
@@ -27391,11 +27412,11 @@ msgstr "ほとんどのメールクライアントで標準値は480pxです"
 #~ msgid "Start"
 #~ msgstr "開始"
 
-#: src/services/api/permissions.ts:723
+#: src/services/api/permissions.ts:727
 msgid "Start a broadcast send task immediately"
 msgstr "ブロードキャストの送信タスクを直ちに開始する"
 
-#: src/services/api/permissions.ts:916
+#: src/services/api/permissions.ts:920
 msgid "Start a historical backfill of web analytics data"
 msgstr "Webアナリティクスデータの過去分バックフィルを開始する"
 
@@ -27492,7 +27513,7 @@ msgstr "開始"
 msgid "Starts as soon as you send it"
 msgstr "送信するとすぐに開始"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:354
+#: src/components/automations/config/TriggerConfigForm.tsx:358
 msgid "Starts the first time a contact clicks each link of an email. A click on an email this automation sent does not start it again."
 msgstr "コンタクトがメール内の各リンクを初めてクリックしたときに開始します。このオートメーションが送信したメール内のクリックでは再開始しません。"
 
@@ -27517,7 +27538,7 @@ msgstr "{port}でSTARTTLS"
 msgid "STARTTLS required"
 msgstr "STARTTLS必須"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:111
+#: src/components/automations/config/TriggerConfigForm.tsx:113
 #: src/components/companies/companyFields.ts:64
 #: src/components/contacts/csv-import/contactFields.ts:37
 #: src/components/contacts/sheet/contactFieldLabels.ts:31
@@ -27767,11 +27788,11 @@ msgstr "バッチリクエストをサーバーに送信中..."
 msgid "Subscribe"
 msgstr "購読"
 
-#: src/services/api/permissions.ts:419
+#: src/services/api/permissions.ts:423
 msgid "Subscribe an address to any list, public or not — and create or overwrite that contact's record in the same call"
 msgstr "公開・非公開を問わず任意のリストにアドレスを購読させる — かつ同じ呼び出しでそのコンタクトのレコードを作成または上書きする"
 
-#: src/services/api/permissions.ts:431
+#: src/services/api/permissions.ts:435
 msgid "Subscribe imported contacts to lists — required only when the import names lists (also needs Contacts write)"
 msgstr "インポートしたコンタクトをリストに購読させる — インポートでリストを指定した場合にのみ必要 (コンタクトの書き込みも必要)"
 
@@ -28036,7 +28057,7 @@ msgstr "目次"
 msgid "Tags"
 msgstr "タグ"
 
-#: src/services/api/permissions.ts:594
+#: src/services/api/permissions.ts:598
 msgid "Take a published post off the live blog"
 msgstr "公開済みの投稿を公開ブログから取り下げる"
 
@@ -28113,7 +28134,7 @@ msgstr "変更があったときにシステムへ通知します"
 msgid "template"
 msgstr "テンプレート"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:376
+#: src/components/automations/config/TriggerConfigForm.tsx:380
 #: src/components/broadcasts/compose/ContentCard.tsx:131
 #: src/components/lists/ListHeader.tsx:71
 #: src/components/logs/MessageDetail.tsx:691
@@ -28673,7 +28694,7 @@ msgstr "フォントのCSSファイルのアドレス、またはLiquidの出力
 msgid "The address you give your assistant. Each workspace has its own."
 msgstr "アシスタントに渡すアドレスです。ワークスペースごとに異なります。"
 
-#: src/services/api/permissions.ts:1051
+#: src/services/api/permissions.ts:1055
 msgid "The AI assistant: chat over the workspace's configured LLM integration, and the server-side tools it may call."
 msgstr "AIアシスタント: ワークスペースに設定されたLLM連携を介したチャットと、それが呼び出し得るサーバー側のツール。"
 
@@ -28821,7 +28842,7 @@ msgstr "名前に「mail」を含む列が自動で選ばれます。各アド�
 msgid "The company is hidden at once and its links to contacts are removed. The contacts stay."
 msgstr "会社はすぐに非表示になり、コンタクトとの紐付けは解除されます。コンタクトは残ります。"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:205
+#: src/components/companies/CompanyUpsertDrawer.tsx:211
 msgid "The company needs a name."
 msgstr "会社名を入力してください。"
 
@@ -28829,7 +28850,7 @@ msgstr "会社名を入力してください。"
 msgid "The company of the emails ({COMPANY_TAG}) and of the « primary company » conditions."
 msgstr "メール ({COMPANY_TAG}) と「主要な会社」条件で使われる会社です。"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:238
+#: src/components/companies/CompanyUpsertDrawer.tsx:244
 msgid "The company's ID in your own system."
 msgstr "自社システムでの会社のID。"
 
@@ -28866,7 +28887,7 @@ msgstr "コンタクトのメールアドレス"
 msgid "The contact's first name"
 msgstr "コンタクトの名"
 
-#: src/components/companies/useCompanyLinkActions.tsx:27
+#: src/components/companies/useCompanyLinkActions.tsx:35
 msgid "The contact's ID and email designate two different contacts."
 msgstr "コンタクトのIDとメールアドレスが別々のコンタクトを指しています。"
 
@@ -29027,7 +29048,7 @@ msgstr "エクスポートに失敗しました"
 msgid "The export failed. Please try again."
 msgstr "エクスポートに失敗しました。もう一度お試しください。"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:123
+#: src/components/companies/CompanyUpsertDrawer.tsx:127
 msgid "The external ID and the first domain belong to two different companies."
 msgstr "外部IDと最初のドメインが別々の会社のものです。"
 
@@ -29115,7 +29136,7 @@ msgstr "画像ブロック"
 msgid "The import runs in your browser: closing the drawer or the tab stops it, and you can resume it later from the same file."
 msgstr "インポートはブラウザで実行されます。パネルやタブを閉じると停止し、後で同じファイルから再開できます。"
 
-#: src/services/api/permissions.ts:1034
+#: src/services/api/permissions.ts:1038
 msgid "The inbound events email providers send back — bounces, complaints, deliveries and replies — as the raw rows the provider posted."
 msgstr "メールプロバイダーが返してくる受信イベント — バウンス、苦情、配信、返信 — を、プロバイダーが送信したままの生の行として扱います。"
 
@@ -29166,11 +29187,11 @@ msgstr "製品や機能のリリースを3つのポイントで紹介します�
 msgid "The licence covers this whole deployment rather than this workspace. Ask the person who runs this Notifuse instance."
 msgstr "ライセンスはこのワークスペース単位ではなく、デプロイメント全体に適用されます。このNotifuseインスタンスを運用している担当者に依頼してください。"
 
-#: src/components/companies/useCompanyLinkActions.tsx:31
+#: src/components/companies/useCompanyLinkActions.tsx:39
 msgid "The link could not be saved."
 msgstr "紐付けを保存できませんでした。"
 
-#: src/components/companies/useCompanyLinkActions.tsx:124
+#: src/components/companies/useCompanyLinkActions.tsx:133
 msgid "The link had been removed in the meantime: it is created again, with this role."
 msgstr "紐付けはその間に解除されていたため、この役割で再作成されます。"
 
@@ -29204,7 +29225,7 @@ msgstr "リストを保存できませんでした。"
 msgid "The live map is on a computer."
 msgstr "ライブマップはパソコンで利用できます。"
 
-#: src/services/api/permissions.ts:1030
+#: src/services/api/permissions.ts:1034
 msgid "The log names every member's email and IP address and records refused actions. Grant read to the people who need to answer \"who did this\", not to everyone."
 msgstr "このログには各メンバーのメールとIPアドレスが記録され、拒否された操作も残ります。「誰がこれをしたか」に答える必要がある人にだけ閲覧権限を付与してください。"
 
@@ -29249,7 +29270,7 @@ msgstr "現在唯一のチャネル"
 msgid "The operator {0} is not supported here"
 msgstr "演算子 {0} はここでは使えません"
 
-#: src/services/api/permissions.ts:838
+#: src/services/api/permissions.ts:842
 msgid "The outbound message log: every email the workspace sent, its delivery status, and the engagement counted against it."
 msgstr "送信メッセージのログ: ワークスペースが送信したすべてのメール、その配信ステータス、およびそれに対して計上されたエンゲージメント。"
 
@@ -29551,7 +29572,7 @@ msgstr "トラッキングなしでは勝者を自動送信できません"
 msgid "The winner is picked from a computer."
 msgstr "優勝パターンはパソコンから選択します。"
 
-#: src/services/api/permissions.ts:1068
+#: src/services/api/permissions.ts:1072
 msgid "The workspace record itself — its settings and its member roster — plus the custom contact field labels."
 msgstr "ワークスペースのレコードそのもの — その設定とメンバー一覧 — に加えて、カスタムコンタクトフィールドのラベル。"
 
@@ -29559,7 +29580,7 @@ msgstr "ワークスペースのレコードそのもの — その設定とメ�
 msgid "The workspace settings have been updated!"
 msgstr "ワークスペース設定が更新されました！"
 
-#: src/services/api/permissions.ts:1009
+#: src/services/api/permissions.ts:1013
 msgid "The workspace's audit log: who changed what, from where, and whether it was allowed. Owners always read it; a member or an API key reads it only with this grant."
 msgstr "ワークスペースの監査ログ：誰が何をどこから変更し、それが許可されていたか。オーナーは常に閲覧でき、メンバーやAPIキーはこの権限がある場合のみ閲覧できます。"
 
@@ -29607,7 +29628,7 @@ msgstr "テーマv{themeVersion}"
 msgid "Themes"
 msgstr "テーマ"
 
-#: src/services/api/permissions.ts:1028
+#: src/services/api/permissions.ts:1032
 msgid "There is nothing to write: the log is append-only, and the retention setting is owner-only. The switch is granted and locked for the same reason as the other unenforced verbs."
 msgstr "書き込むものはありません。ログは追記専用で、保持期間の設定はオーナー専用です。このスイッチは他の未適用の動詞と同じ理由で付与・ロックされています。"
 
@@ -29808,8 +29829,10 @@ msgstr "このカテゴリはまだ作成されていません。"
 msgid "This comes from the deployment defaults, set by the administrator of this installation."
 msgstr "この値は、このインストールの管理者が設定したデプロイメントのデフォルトです。"
 
-#: src/components/companies/useCompanyLinkActions.tsx:55
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:98
+#: src/components/companies/CompanyUpsertDrawer.tsx:129
+#: src/components/companies/useCompanyLinkActions.tsx:23
+#: src/components/companies/useCompanyLinkActions.tsx:64
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:97
 msgid "This company no longer exists."
 msgstr "この会社はもう存在しません。"
 
@@ -29826,7 +29849,7 @@ msgstr "この接続リクエストは続行できません"
 #~ msgid "This console is read-only: single sign-on is enabled and this deployment's licence does not include it."
 #~ msgstr ""
 
-#: src/components/companies/useCompanyLinkActions.tsx:29
+#: src/components/companies/useCompanyLinkActions.tsx:37
 msgid "This contact is already linked to the most companies a contact can have (50)."
 msgstr "このコンタクトはすでに上限 (50) の会社に紐付けられています。"
 
@@ -29838,7 +29861,7 @@ msgstr "このコンタクトはすでに上限 (50) の会社に紐付けられ
 msgid "This contact is in no segment"
 msgstr "このコンタクトはどのセグメントにも属していません"
 
-#: src/components/companies/useCompanyLinkActions.tsx:57
+#: src/components/companies/useCompanyLinkActions.tsx:66
 msgid "This contact is no longer linked to this company."
 msgstr "このコンタクトはこの会社に紐付けられていません。"
 
@@ -29850,8 +29873,8 @@ msgstr "このコンタクトはどの会社にも紐付けられていません
 msgid "This contact is not subscribed to any lists"
 msgstr "このコンタクトはどのリストにも購読していません"
 
-#: src/components/companies/useCompanyLinkActions.tsx:25
-#: src/components/companies/useCompanyLinkActions.tsx:56
+#: src/components/companies/useCompanyLinkActions.tsx:33
+#: src/components/companies/useCompanyLinkActions.tsx:65
 msgid "This contact no longer exists."
 msgstr "このコンタクトはもう存在しません。"
 
@@ -29880,7 +29903,7 @@ msgstr "このメールはHTMLのみで送信されます"
 #~ msgid "This email will be used for the root administrator account"
 #~ msgstr "このメールはルート管理者アカウントに使用されます"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:415
+#: src/components/automations/config/TriggerConfigForm.tsx:419
 msgid "This event fires often. These conditions are evaluated for every matching event."
 msgstr "このイベントは頻繁に発生します。これらの条件は、一致するイベントごとに評価されます。"
 
@@ -29981,7 +30004,7 @@ msgstr "Webアドレスではありません。https://example.com/pageのよう
 msgid "This is the ID that will be used as the utm_content parameter in the links URL to track the template"
 msgstr "これはテンプレートを追跡するためにリンクURLのutm_contentパラメータとして使用されるIDです"
 
-#: src/services/api/permissions.ts:875
+#: src/services/api/permissions.ts:879
 msgid "This is where delivery statistics live, not under Broadcasts: a key that may create and send a broadcast still cannot read its open, click or bounce numbers without Message History read. The log carries recipient addresses and the rendered message data, so it is contact data by another name."
 msgstr "配信統計があるのはここであり、ブロードキャストの下ではありません: ブロードキャストを作成・送信できるキーであっても、メッセージ履歴の読み取りがなければ、その開封・クリック・バウンスの数値を読み取ることはできません。ログには受信者アドレスとレンダリング済みのメッセージデータが含まれるため、これは名前を変えたコンタクトデータにほかなりません。"
 
@@ -30262,15 +30285,15 @@ msgstr "この URL は無効です。"
 msgid "This URL is too long."
 msgstr "この URL は長すぎます。"
 
-#: src/services/api/permissions.ts:1054
+#: src/services/api/permissions.ts:1058
 msgid "This verb gates nothing today. /api/llm.chat is the only LLM endpoint and it answers to LLM write, so there is nothing left for read to govern. The switch is granted and locked rather than denied, because storing it as \"off\" would be permanent: filling in a missing permission only ever adds what a grant lacks, so nothing would widen it if a later release gives this verb something real to gate."
 msgstr "この動詞は現在、何も制御していません。/api/llm.chatが唯一のLLMエンドポイントで、これはLLMの書き込みに従うため、読み取りが制御するものは残っていません。このスイッチは拒否ではなく、付与されたうえでロックされています。「オフ」として保存すると、それが恒久的になってしまうためです: 欠けている権限の補完は、付与に不足しているものを追加するだけなので、将来のリリースでこの動詞に実際に制御すべきものができても、それを広げるものが何もなくなってしまいます。"
 
-#: src/services/api/permissions.ts:873
+#: src/services/api/permissions.ts:877
 msgid "This verb gates nothing today. Every message history call the API offers is a read, and rows are written by the sending pipeline itself, never by anything you can call. The switch is granted and locked rather than denied, because storing it as \"off\" would be permanent: filling in a missing permission only ever adds what a grant lacks, so nothing would widen it if a later release gives this verb something real to gate."
 msgstr "この動詞は現在、何も制御していません。APIが提供するメッセージ履歴の呼び出しはすべて読み取りであり、行は送信パイプライン自身によって書き込まれるもので、あなたが呼び出せるものによって書き込まれることは決してありません。このスイッチは拒否ではなく、付与されたうえでロックされています。「オフ」として保存すると、それが恒久的になってしまうためです: 欠けている権限の補完は、付与に不足しているものを追加するだけなので、将来のリリースでこの動詞に実際に制御すべきものができても、それを広げるものが何もなくなってしまいます。"
 
-#: src/services/api/permissions.ts:1045
+#: src/services/api/permissions.ts:1049
 msgid "This verb gates nothing today. Exactly one inbound webhook event call is permission-checked and it is a read; the rows themselves arrive on the provider callback routes /webhooks/email and /webhooks/email/inbound, which carry no workspace session and so consult no grant. The switch is granted and locked for the same reason as the other unenforced verbs."
 msgstr "この動詞は現在、何も制御していません。受信Webhookイベントの呼び出しのうち権限がチェックされるのはちょうど1つだけで、それは読み取りです。行そのものはプロバイダーのコールバックルート /webhooks/email および /webhooks/email/inbound に届きますが、これらはワークスペースのセッションを持たないため、どの付与も参照しません。このスイッチは他の未適用の動詞と同じ理由で付与・ロックされています。"
 
@@ -30443,7 +30466,7 @@ msgstr "TimeScoreは人間のセッションのエンゲージメント時間の
 #~ msgid "Timestamp"
 #~ msgstr "タイムスタンプ"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:101
+#: src/components/automations/config/TriggerConfigForm.tsx:103
 #: src/components/blog/PublishModal.tsx:184
 #: src/components/broadcasts/compose/SendingCard.tsx:116
 #: src/components/broadcasts/compose/SendingCard.tsx:118
@@ -30948,7 +30971,7 @@ msgstr "トランザクションメール"
 msgid "Transactional notification"
 msgstr "トランザクション通知"
 
-#: src/services/api/permissions.ts:736
+#: src/services/api/permissions.ts:740
 msgid "Transactional notification definitions and every path that actually sends an email through the workspace's provider credentials."
 msgstr "トランザクション通知の定義と、ワークスペースのプロバイダー認証情報を使って実際にメールを送信するすべての経路。"
 
@@ -31027,7 +31050,7 @@ msgstr "トライアル"
 msgid "Trigger"
 msgstr "トリガー"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:248
+#: src/components/automations/config/TriggerConfigForm.tsx:252
 msgid "Trigger Event"
 msgstr "トリガーイベント"
 
@@ -31035,7 +31058,7 @@ msgstr "トリガーイベント"
 msgid "Trigger must have at least one event kind selected"
 msgstr "トリガーでイベントの種類を1つ以上選択してください"
 
-#: src/components/automations/config/TriggerConfigForm.tsx:332
+#: src/components/automations/config/TriggerConfigForm.tsx:336
 msgid "Trigger on specific field changes"
 msgstr "特定のフィールド変更でトリガー"
 
@@ -31141,7 +31164,7 @@ msgstr "締め出されないように、まず自分のアカウントで二要
 msgid "Turn the A/B test off?"
 msgstr "A/Bテストをオフにしますか？"
 
-#: src/services/api/permissions.ts:610
+#: src/services/api/permissions.ts:614
 msgid "Turn the blog on or off and change its title, SEO, pagination and feed settings"
 msgstr "ブログの有効・無効を切り替え、そのタイトル、SEO、ページネーション、フィードの設定を変更する"
 
@@ -31149,7 +31172,7 @@ msgstr "ブログの有効・無効を切り替え、そのタイトル、SEO、
 msgid "Turn the captcha off first"
 msgstr "先にキャプチャをオフにしてください"
 
-#: src/services/api/permissions.ts:936
+#: src/services/api/permissions.ts:940
 msgid "Turn web analytics on or off and change its allowed domains, filters, custom dimension labels and email-link identification"
 msgstr "Webアナリティクスの有効・無効を切り替え、許可するドメイン、フィルター、カスタムディメンションのラベル、メールリンクによる識別を変更する"
 
@@ -31735,8 +31758,8 @@ msgstr "アップデートとテレメトリー"
 msgid "Upload"
 msgstr "アップロード"
 
-#: src/services/api/permissions.ts:510
-#: src/services/api/permissions.ts:614
+#: src/services/api/permissions.ts:514
+#: src/services/api/permissions.ts:618
 msgid "Upload a file to the workspace's storage (Templates or Blog write allows it)"
 msgstr "ワークスペースのストレージにファイルをアップロードする (テンプレートまたはブログの書き込みで可能)"
 
@@ -31984,9 +32007,14 @@ msgstr "使用先"
 #~ msgstr "用途"
 
 #: src/components/companies/CompanySheet.tsx:256
+#: src/components/companies/CompanyUpsertDrawer.tsx:225
+msgid "Used for search and segments. A contact is linked by its domain only by an import that asks for it."
+msgstr "検索とセグメントに使われます。コンタクトがドメインで紐付けられるのは、それを指定したインポートの場合だけです。"
+
+#: src/components/companies/CompanySheet.tsx:256
 #: src/components/companies/CompanyUpsertDrawer.tsx:219
-msgid "Used for search and segments. No contact is linked automatically by its domain."
-msgstr "検索とセグメントに使われます。ドメインによってコンタクトが自動的に紐付けられることはありません。"
+#~ msgid "Used for search and segments. No contact is linked automatically by its domain."
+#~ msgstr "検索とセグメントに使われます。ドメインによってコンタクトが自動的に紐付けられることはありません。"
 
 #: src/components/companies/CompanyUpsertDrawer.tsx:217
 #~ msgid "Used for search and segments. No contact is linked by its domain."
@@ -32887,7 +32915,7 @@ msgstr "ウェブサイト訪問: {pages}"
 msgid "Website visit: {pages}, {duration}"
 msgstr "ウェブサイト訪問: {pages}、{duration}"
 
-#: src/services/api/permissions.ts:879
+#: src/services/api/permissions.ts:883
 msgid "Website visitor analytics — sessions, page views and goals — the annotations drawn on those charts, and the historical backfill."
 msgstr "Webサイト訪問者のアナリティクス — セッション、ページビュー、ゴール — と、それらのチャートに描かれた注釈、および過去データのバックフィル。"
 
@@ -33439,7 +33467,7 @@ msgstr "ワークスペース設定が正常に更新されました"
 #~ msgid "Workspace write is far narrower than its name: the only workspace endpoint it gates is /api/workspaces.setCustomFieldLabels. Renaming or deleting the workspace, creating, updating or deleting an integration, and testing an email provider, are owner-only and consult no permission at all — granting this does not confer them, and an owner has them without it. /api/workspaces.list is not gated either: it returns the workspaces you belong to whatever this switch says. Two settings endpoints that look like workspace configuration answer elsewhere — /api/workspaces.setBlogSettings to Blog write, and /api/workspaces.setWebAnalyticsSettings to Web Analytics write."
 #~ msgstr "ワークスペースの書き込みは、その名前が示すよりもはるかに限定的です: これが制御する唯一のワークスペースのエンドポイントは /api/workspaces.setCustomFieldLabelsです。ワークスペースの名称変更や削除、連携の作成・更新・削除、メールプロバイダーのテストはオーナー専用であり、権限を一切参照しません — これを付与してもそれらは与えられませんし、オーナーはこれがなくても行えます。/api/workspaces.listも制御されていません: このスイッチの状態にかかわらず、自分が所属するワークスペースを返します。ワークスペース設定のように見える2つの設定エンドポイントは別の権限に従います — /api/workspaces.setBlogSettingsはブログの書き込みに、/api/workspaces.setWebAnalyticsSettingsはWebアナリティクスの書き込みに従います。"
 
-#: src/services/api/permissions.ts:1117
+#: src/services/api/permissions.ts:1121
 msgid "Workspace write is far narrower than its name: the only workspace endpoints it gates are /api/workspaces.setCustomFieldLabels and /api/workspaces.setCompanyCustomFieldLabels. Renaming or deleting the workspace, creating, updating or deleting an integration, and testing an email provider, are owner-only and consult no permission at all — granting this does not confer them, and an owner has them without it. /api/workspaces.list is not gated either: it returns the workspaces you belong to whatever this switch says. Two settings endpoints that look like workspace configuration answer elsewhere — /api/workspaces.setBlogSettings to Blog write, and /api/workspaces.setWebAnalyticsSettings to Web Analytics write."
 msgstr "ワークスペースの書き込みは、その名前が示すよりもはるかに限定的です: これが制御するワークスペースのエンドポイントは /api/workspaces.setCustomFieldLabels と /api/workspaces.setCompanyCustomFieldLabels だけです。ワークスペースの名称変更や削除、インテグレーションの作成・更新・削除はオーナー専用であり、権限を一切参照しません — これを付与してもそれらは与えられませんし、オーナーはこれがなくても行えます。/api/workspaces.list も制御されていません: このスイッチの状態にかかわらず、自分が所属するワークスペースを返します。ワークスペース設定のように見える2つの設定エンドポイントは別の権限に従います — /api/workspaces.setBlogSettings はブログの書き込みに、/api/workspaces.setWebAnalyticsSettings はWebアナリティクスの書き込みに従います。"
 
@@ -33478,11 +33506,11 @@ msgstr "ラッパーのコンテナ"
 msgid "Write"
 msgstr "書き込み"
 
-#: src/services/api/permissions.ts:303
+#: src/services/api/permissions.ts:307
 msgid "Write contact fields beyond the recipient's email address; without it the send still creates the recipient but carries only the email (also needs Transactional write)"
 msgstr "受信者のメールアドレス以外のコンタクトフィールドを書き込む。これがない場合でも送信は受信者を作成するが、保持されるのはメールアドレスのみとなる (トランザクションの書き込みも必要)"
 
-#: src/services/api/permissions.ts:1005
+#: src/services/api/permissions.ts:1009
 msgid "Write decides where the workspace's event stream goes: create and update both accept any URL, and the delivery log that read opens carries the event payloads themselves. Two neighbours on the same routes answer to something else — /api/webhookSubscriptions.regenerateSecret is owner-only whatever this switch says, and /api/webhookSubscriptions.eventTypes is a fixed catalogue that checks nothing at all. Reading a subscription hides its signing secret from everyone but an owner."
 msgstr "書き込みは、ワークスペースのイベントストリームの送信先を決定します: 作成も更新も任意のURLを受け付け、読み取りで開ける配信ログにはイベントのペイロードそのものが含まれます。同じルート上の2つの隣接エンドポイントは別の権限に従います — /api/webhookSubscriptions.regenerateSecretはこのスイッチの状態にかかわらずオーナー専用であり、/api/webhookSubscriptions.eventTypesは固定のカタログで何もチェックしません。サブスクリプションを読み取る際、署名シークレットはオーナー以外には伏せられます。"
 
@@ -33490,7 +33518,7 @@ msgstr "書き込みは、ワークスペースのイベントストリームの
 msgid "Write includes deleting. A greyed switch that stays on is not enforced yet, so it is always granted."
 msgstr "書き込みには削除も含まれます。オンのままグレーアウトしているスイッチはまだ適用されていないため、常に付与されます。"
 
-#: src/services/api/permissions.ts:307
+#: src/services/api/permissions.ts:311
 msgid "Write includes permanent deletion and bulk overwriting: `/api/contacts.import` overwrites every field each row carries, so a single call can rewrite your whole contact database. This is not \"can add contacts\". Read also covers custom events and the contact timeline, which the name does not suggest. Two other grants reach contact data without this one: Lists write on its own lets anyone create or overwrite a complete contact record through `/api/lists.subscribe`, and Automations write can send the complete contact record to any URL through a webhook node."
 msgstr "書き込みには、完全な削除と一括上書きが含まれます: `/api/contacts.import` は各行が持つすべてのフィールドを上書きするため、1回の呼び出しでコンタクトデータベース全体を書き換えることができます。これは「コンタクトを追加できる」という程度のものではありません。読み取りは、名前からは想像しにくいカスタムイベントとコンタクトのタイムラインもカバーします。他に2つの付与が、これなしでコンタクトデータに到達します: リストの書き込みは単独で、`/api/lists.subscribe` を通じてコンタクトのレコード全体を作成または上書きすることを可能にし、オートメーションの書き込みは、Webhookノードを通じてコンタクトのレコード全体を任意のURLへ送信できます。"
 

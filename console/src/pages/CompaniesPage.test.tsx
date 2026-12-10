@@ -102,7 +102,7 @@ describe('CompaniesPage', () => {
     expect(screen.getByText('2 companies')).toBeTruthy()
   })
 
-  it('shows the columns of the mockup, the named custom field included', async () => {
+  it('shows the default columns, the named custom field included', async () => {
     renderPage()
     await screen.findByText('Clinique du Parc')
     const headers = screen.getAllByRole('columnheader').map((th) => th.textContent)
@@ -140,6 +140,8 @@ describe('CompaniesPage', () => {
     list.mockResolvedValue({ companies: [], total: 0 })
     renderPage()
     expect(await screen.findByText('No company yet.')).toBeTruthy()
+    fireEvent.change(screen.getByPlaceholderText('Name, domain or external ID'), { target: { value: 'zzz' } })
+    expect(await screen.findByText('No company matches « zzz ».')).toBeTruthy()
   })
 
   it('offers to retry when the list fails', async () => {

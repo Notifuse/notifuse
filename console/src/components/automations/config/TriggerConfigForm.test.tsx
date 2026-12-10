@@ -125,6 +125,7 @@ interface TriggerConfigLike {
   link_url?: string
   broadcast_id?: string
   template_id?: string
+  company_id?: string
 }
 
 const renderForm = (config: TriggerConfigLike, onChange = vi.fn(), canReadTemplates?: boolean, readOnly?: boolean) => {
@@ -333,6 +334,20 @@ describe('TriggerConfigForm event change', () => {
     expect(emitted.link_url).toBeUndefined()
     expect(emitted.broadcast_id).toBeUndefined()
     expect(emitted.template_id).toBeUndefined()
+  })
+})
+
+describe('TriggerConfigForm company event change', () => {
+  it('drops the company filter when the event changes', async () => {
+    // The server refuses a company filter on any other event, and the form has no control for it.
+    const onChange = renderForm({ event_kind: 'company.linked', frequency: 'every_time', company_id: 'co-1' })
+
+    await userEvent.click(screen.getByRole('combobox'))
+    await userEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Unlinked' }))
+
+    const emitted = onChange.mock.calls[onChange.mock.calls.length - 1][0]
+    expect(emitted.event_kind).toBe('company.unlinked')
+    expect(emitted.company_id).toBeUndefined()
   })
 })
 

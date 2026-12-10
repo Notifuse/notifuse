@@ -24,6 +24,7 @@ import { contactsApi } from '../../services/api/contacts'
 import { companiesApi } from '../../services/api/companies'
 import { CompanyContactsTab } from './CompanyContactsTab'
 import { parseEmails } from './parseEmails'
+import { ApiError } from '../../services/api/errors'
 
 const company = { id: 'cp', name: 'Clinique du Parc', created_at: '', updated_at: '' } as Company
 
@@ -167,6 +168,16 @@ describe('CompanyContactsTab', () => {
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['contact', 'ws'] }))
   })
 
+  it('says the company no longer exists when the unlink answers 404', async () => {
+    vi.mocked(companiesApi.unlink).mockRejectedValue(new ApiError('Company not found', 404))
+    renderTab()
+    await screen.findByText('pauline@rs.fr')
+    fireEvent.click(within(await openMenu('pauline@rs.fr')).getByText('Remove from the company'))
+    const confirm = await screen.findByRole('dialog')
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Remove' }))
+    expect(await screen.findByText('This company no longer exists.')).toBeTruthy()
+  })
+
   it('edits the role without touching the primary company', async () => {
     vi.mocked(companiesApi.link).mockResolvedValue({ results: [{ contact_id: 'id-pauline', status: 'updated' }] })
     renderTab()
@@ -219,7 +230,7 @@ describe('CompanyContactsTab', () => {
     )
     expect(await within(dialog).findByText('2 contacts were not linked:')).toBeTruthy()
     expect(within(dialog).getByText('nobody@x.fr').closest('li')?.textContent).toBe(
-      'nobody@x.fr · This contact no longer exists.'
+      'nobody@x.fr · No contact has this email.'
     )
     expect(within(dialog).getByText('busy@x.fr').closest('li')?.textContent).toBe(
       'busy@x.fr · This contact is already linked to the most companies a contact can have (50).'

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Button, Skeleton, Tabs, Tooltip } from 'antd'
 import { Plus } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
+import { plural } from '@lingui/core/macro'
 import dayjs from '../../lib/dayjs'
 import { companiesApi, type Company } from '../../services/api/companies'
 import { ApiError } from '../../services/api/errors'
@@ -108,8 +109,7 @@ function CompanySheetBody({
     const value = company[key]
     if (value === undefined || value === null || value === '') return null
     if (key === 'employee_count') {
-      const count = int(value as number)
-      return t`${count} employees`
+      return plural(value as number, { one: '# employee', other: '# employees' })
     }
     if (key === 'annual_revenue') return int(value as number)
     return String(value)
@@ -253,7 +253,7 @@ function CompanySheetBody({
               <div className="text-sm text-ink-3">{t`No domain.`}</div>
             )}
             <div className="mt-2 text-xs text-ink-3">
-              {t`Used for search and segments. No contact is linked automatically by its domain.`}
+              {t`Used for search and segments. A contact is linked by its domain only by an import that asks for it.`}
             </div>
           </SheetSection>
           <SheetSection title={t`System`}>

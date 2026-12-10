@@ -3,11 +3,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, App, Button, Checkbox, Form, Input, Modal, Select } from 'antd'
 import { Plus } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
+import { plural } from '@lingui/core/macro'
 import { companiesApi, COMPANY_LINK_SUCCESS, type Company } from '../../../services/api/companies'
 import { ApiError } from '../../../services/api/errors'
 import type { Contact } from '../../../services/api/contacts'
 import type { Workspace } from '../../../services/api/types'
-import { useNumberFormat } from '../../layout'
 import { CompanyAvatar } from '../../companies/CompanyAvatar'
 import { CompanyUpsertDrawer } from '../../companies/CompanyUpsertDrawer'
 import { companyKeys, invalidateAfterCompanyChange } from '../../companies/companyQueryKeys'
@@ -35,7 +35,6 @@ export interface LinkCompanyModalProps {
 /** Links the contact to a company picked by a search, or created on the spot. */
 export function LinkCompanyModal({ open, workspace, contact, onClose }: LinkCompanyModalProps) {
   const { t } = useLingui()
-  const { int } = useNumberFormat()
   const { message } = App.useApp()
   const queryClient = useQueryClient()
   const failure = useLinkFailureMessage()
@@ -148,14 +147,14 @@ export function LinkCompanyModal({ open, workspace, contact, onClose }: LinkComp
                 }))}
                 optionRender={(option) => {
                   const company = option.data.company as Company
-                  const count = int(company.stats?.contact_count ?? 0)
+                  const count = company.stats?.contact_count ?? 0
                   return (
                     <span className="flex items-center gap-2">
                       <CompanyAvatar name={company.name} />
                       <span className="flex min-w-0 flex-col leading-tight">
                         <span className="truncate">{company.name}</span>
                         <span className="truncate text-xs text-ink-3">
-                          {[company.primary_domain, t`${count} contacts`, linked.has(company.id) ? t`already linked` : null]
+                          {[company.primary_domain, plural(count, { one: '# contact', other: '# contacts' }), linked.has(company.id) ? t`already linked` : null]
                             .filter(Boolean)
                             .join(' · ')}
                         </span>

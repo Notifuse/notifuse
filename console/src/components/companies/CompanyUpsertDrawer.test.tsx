@@ -1,3 +1,4 @@
+import dayjs from 'dayjs'
 import '../../__tests__/resizeObserverMock'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
@@ -72,8 +73,13 @@ describe('companyInputOf', () => {
   })
 
   it('parses the JSON fields and sends dates as ISO', () => {
-    const input = companyInputOf({ name: 'A', custom_json_1: '{"a":1}' }, ['custom_json_1'], undefined)
+    const input = companyInputOf(
+      { name: 'A', custom_json_1: '{"a":1}', custom_datetime_1: dayjs('2026-03-12T09:14:00Z') },
+      ['custom_json_1', 'custom_datetime_1'],
+      undefined
+    )
     expect(input.custom_json_1).toEqual({ a: 1 })
+    expect(input.custom_datetime_1).toBe('2026-03-12T09:14:00.000Z')
   })
 })
 
@@ -148,10 +154,26 @@ describe('CompanyUpsertDrawer', () => {
     expect(await screen.findByText('The external ID and the first domain belong to two different companies.')).toBeTruthy()
   })
 
+  it('says on an edit that another company has the external ID or the first domain', async () => {
+    vi.mocked(companiesApi.upsert).mockRejectedValue(
+      new ApiError('the identifiers designate different companies', 409, { error: 'the identifiers designate different companies' })
+    )
+    renderDrawer(existing)
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Another company already has this external ID or this first domain.')).toBeTruthy()
+  })
+
+  it('says that a company edited elsewhere into deletion no longer exists', async () => {
+    vi.mocked(companiesApi.upsert).mockRejectedValue(new ApiError('Company not found', 404))
+    renderDrawer(existing)
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('This company no longer exists.')).toBeTruthy()
+  })
+
   it.each([
     ['this is a webmail domain shared by many people: a company cannot use it as its domain'],
-    ['invalid domain: not a domain'],
-    ['at most 100 domains']
+    ['domains[0]: domain is required'],
+    ['domains: at most 100 per company']
   ])('shows the 400 « %s » on the domains field', async (text) => {
     vi.mocked(companiesApi.upsert).mockRejectedValue(new ApiError(text, 400))
     renderDrawer()

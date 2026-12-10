@@ -120,8 +120,13 @@ export function CompanyUpsertDrawer({
         : { text: t`A company with this external ID or domain is being deleted. Try again in a moment.` }
     }
     if (error.status === 409 && body.error === 'the identifiers designate different companies') {
-      return { text: t`The external ID and the first domain belong to two different companies.` }
+      // On an edit, the company is designated by its id: the external ID or the first domain given
+      // belongs to another company.
+      return company
+        ? { text: t`Another company already has this external ID or this first domain.` }
+        : { text: t`The external ID and the first domain belong to two different companies.` }
     }
+    if (error.status === 404) return { text: t`This company no longer exists.` }
     if (error.status === 400) {
       const text = error.message
       if (/domain|webmail/i.test(text)) return { field: 'domains', text }
@@ -217,7 +222,7 @@ export function CompanyUpsertDrawer({
                   {t`Open that company`}
                 </Button>
               ) : (
-                t`Used for search and segments. No contact is linked automatically by its domain.`
+                t`Used for search and segments. A contact is linked by its domain only by an import that asks for it.`
               )
             }
             rules={[

@@ -358,7 +358,8 @@ describe('companies in the contacts catalogue', () => {
         '/api/companies.delete',
         '/api/companies.link',
         '/api/companies.unlink',
-        '/api/companies.setPrimary'
+        '/api/companies.setPrimary',
+        '/api/companies.import'
       ])
     )
   })

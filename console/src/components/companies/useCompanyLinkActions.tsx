@@ -16,13 +16,21 @@ export interface LinkTarget {
   role?: string
 }
 
+/** The sentence of a failed company write: a 404 means the company is gone (deleted or being deleted). */
+export function useCompanyWriteError() {
+  const { t } = useLingui()
+  return (error: unknown): string =>
+    error instanceof ApiError && error.status === 404 ? t`This company no longer exists.` : (error as Error).message
+}
+
 /** The sentence of a link result that did not do what was asked. */
 export function useLinkFailureMessage() {
   const { t } = useLingui()
   return (result: CompanyLinkResult | undefined): string => {
     switch (result?.status) {
       case 'contact_not_found':
-        return t`This contact no longer exists.`
+        // Designated by an email, the contact was usually never created.
+        return result.contact_id ? t`This contact no longer exists.` : t`No contact has this email.`
       case 'contact_identity_conflict':
         return t`The contact's ID and email designate two different contacts.`
       case 'too_many_companies':
@@ -47,6 +55,7 @@ export function useCompanyLinkActions(workspaceId: string) {
   const [saving, setSaving] = useState(false)
   const [form] = Form.useForm<{ role: string }>()
 
+  const writeError = useCompanyWriteError()
   const refresh = () => invalidateAfterCompanyChange(queryClient, workspaceId)
 
   // The three 404s of companies.setPrimary, by the server's message.
@@ -81,7 +90,7 @@ export function useCompanyLinkActions(workspaceId: string) {
         message.success(t`Link to ${name} removed.`)
       } else message.error(failure(results[0]))
     } catch (error) {
-      message.error((error as Error).message)
+      message.error(writeError(error))
     }
     refresh()
   }
@@ -130,7 +139,7 @@ export function useCompanyLinkActions(workspaceId: string) {
       }
       setRoleTarget(null)
     } catch (error) {
-      message.error((error as Error).message)
+      message.error(writeError(error))
     } finally {
       setSaving(false)
       refresh()

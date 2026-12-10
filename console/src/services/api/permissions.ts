@@ -287,6 +287,10 @@ export const PERMISSION_DESCRIPTORS: Record<
           action: msg`Make a company a contact's primary company`,
         },
         {
+          endpoint: "/api/companies.import",
+          action: msg`Bulk import companies`,
+        },
+        {
           endpoint: "/api/customEvents.import",
           action: msg`Bulk record custom events against contacts`,
         },

@@ -106,7 +106,7 @@ export function CompaniesPage() {
   }
 
   const rowMenu = (company: Company): MenuProps['items'] => [
-    { key: 'open', icon: <ExternalLink size={14} aria-hidden="true" />, label: t`Open`, onClick: () => open(company.id) },
+    { key: 'open', icon: <ExternalLink size={14} aria-hidden="true" />, label: t({ message: 'Open', context: 'action' }), onClick: () => open(company.id) },
     ...(canWrite
       ? [
           { type: 'divider' as const },

@@ -65,7 +65,7 @@ export const EVENT_KIND_OPTIONS: { value: string; label: MessageDescriptor; chil
     value: 'company',
     label: msg`Company`,
     children: [
-      { value: 'company.linked', label: msg`Linked` },
+      { value: 'company.linked', label: msg({ message: 'Linked', context: 'company link' }) },
       { value: 'company.link_updated', label: msg`Link updated` },
       { value: 'company.unlinked', label: msg`Unlinked` }
     ]
