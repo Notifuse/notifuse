@@ -354,6 +354,7 @@ func TestCatalogue_DescriptionsDocumentTheirOutputs(t *testing.T) {
 		"delete_blog_post":     {"The post's body template is not deleted"},
 		"get_template":         {"left out unless include_translations is true"},
 		"send_transactional":   {"already set to true"},
+		"create_template":      {"contact.company is the contact's main company", "use default"},
 	} {
 		for _, fact := range facts {
 			assert.Contains(t, descriptions[tool], fact, tool)

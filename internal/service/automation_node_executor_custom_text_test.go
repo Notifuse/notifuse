@@ -51,8 +51,7 @@ func TestEmailNodeExecutor_Execute_CustomText(t *testing.T) {
 			mockTemplateRepo := mocks.NewMockTemplateRepository(ctrl)
 			mockWorkspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
 			mockListRepo := mocks.NewMockListRepository(ctrl)
-			executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo,
-				mocks.NewMockContactListRepository(ctrl), "https://api.example.com", setupMockLoggerForNodeExecutor(ctrl))
+			executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mocks.NewMockContactListRepository(ctrl), "https://api.example.com", setupMockLoggerForNodeExecutor(ctrl), nil)
 
 			workspace := createTestWorkspaceWithEmailProvider()
 			workspace.Settings.DefaultLanguage = "en"

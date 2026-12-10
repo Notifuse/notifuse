@@ -168,14 +168,17 @@ type messageSender struct {
 	lastSendTime       time.Time
 	sendMutex          sync.Mutex
 	apiEndpoint        string
+	// companyReader reads the companies the templates show; nil shows none.
+	companyReader domain.TemplateCompanyReader
 }
 
 // NewMessageSender creates a new message sender
 func NewMessageSender(broadcastRepo domain.BroadcastRepository, messageHistoryRepo domain.MessageHistoryRepository, templateRepo domain.TemplateRepository,
-	emailService domain.EmailServiceInterface, dataFeedFetcher DataFeedFetcher, logger logger.Logger, config *Config, apiEndpoint string) MessageSender {
+	emailService domain.EmailServiceInterface, dataFeedFetcher DataFeedFetcher, logger logger.Logger, config *Config, apiEndpoint string, opts ...SenderOption) MessageSender {
 	if config == nil {
 		config = DefaultConfig()
 	}
+	options := applySenderOptions(opts)
 
 	var cb *CircuitBreaker
 	if config.EnableCircuitBreaker {
@@ -200,6 +203,7 @@ func NewMessageSender(broadcastRepo domain.BroadcastRepository, messageHistoryRe
 		rateLimiter:        semaphore.NewWeighted(permitsPerSecond),
 		lastSendTime:       time.Now(),
 		apiEndpoint:        apiEndpoint,
+		companyReader:      options.companyReader,
 	}
 }
 
@@ -567,8 +571,30 @@ func (s *messageSender) SendBatch(ctx context.Context, workspaceID string, integ
 		"recipients":             len(recipients),
 	}).Info("Starting batch send with rate limiting")
 
+	// Draw each recipient's variation once, before anything is counted, so that the
+	// companies are read for the content each recipient is really sent, in one read.
+	chosenIDs := make([]string, len(recipients))
+	chosen := make([]*domain.Template, len(recipients))
+	for i, contactWithList := range recipients {
+		if contactWithList == nil || contactWithList.Contact == nil || contactWithList.Contact.Email == "" {
+			continue
+		}
+		chosenIDs[i] = legacyVariationTemplateID(broadcast, contactWithList.Contact)
+		chosen[i] = templates[chosenIDs[i]]
+	}
+	companies, companiesFallback := loadBatchCompanies(ctx, s.companyReader, s.logger, workspaceID, recipients, chosen, workspaceDefaultLanguage, timeoutAt)
+	defer func() {
+		if companiesFallback > 0 {
+			s.logger.WithFields(map[string]interface{}{
+				"broadcast_id":       broadcastID,
+				"workspace_id":       workspaceID,
+				"companies_fallback": companiesFallback,
+			}).Debug("Batch recipients sent without their companies")
+		}
+	}()
+
 	// Send to each recipient
-	for _, contactWithList := range recipients {
+	for i, contactWithList := range recipients {
 		// Extract the contact from the ContactWithList
 		contact := contactWithList.Contact
 
@@ -589,27 +615,8 @@ func (s *messageSender) SendBatch(ctx context.Context, workspaceID string, integ
 			return sent, failed, nil // Return current progress, no error
 		}
 
-		// Determine which variation to use for this contact
-		var templateID string
-		if broadcast.WinningTemplate != nil {
-			// Winner selected: use it directly
-			templateID = *broadcast.WinningTemplate
-		} else if broadcast.TestSettings.Enabled {
-			// Test phase (no winner yet): pick a random variation per recipient
-			if len(broadcast.TestSettings.Variations) > 0 {
-				var idx int
-				if r, err := crand.Int(crand.Reader, big.NewInt(int64(len(broadcast.TestSettings.Variations)))); err == nil {
-					idx = int(r.Int64())
-				} else {
-					// Fallback: deterministic mapping if randomness fails
-					idx = int(contact.Email[0]) % len(broadcast.TestSettings.Variations)
-				}
-				templateID = broadcast.TestSettings.Variations[idx].TemplateID
-			}
-		} else if len(broadcast.TestSettings.Variations) > 0 {
-			// Not A/B testing: use the first variation
-			templateID = broadcast.TestSettings.Variations[0].TemplateID
-		}
+		// The variation drawn for this contact above
+		templateID := chosenIDs[i]
 
 		// Skip if no template ID was found or template is missing
 		if templateID == "" || templates[templateID] == nil {
@@ -686,6 +693,7 @@ func (s *messageSender) SendBatch(ctx context.Context, workspaceID string, integ
 			}
 			continue
 		}
+		domain.AddCompaniesToTemplateData(recipientData, companies[contact.ID])
 
 		// Note: global_feed data is now injected by BuildTemplateData (domain/template.go)
 
@@ -727,10 +735,7 @@ func (s *messageSender) SendBatch(ctx context.Context, workspaceID string, integ
 		}
 
 		// Extract contact language for variant resolution
-		contactLanguage := ""
-		if contact.Language != nil && !contact.Language.IsNull {
-			contactLanguage = contact.Language.String
-		}
+		contactLanguage := recipientLanguage(contact)
 
 		// Send to the recipient
 		err = s.sendToRecipient(ctx, workspaceID, integrationID, workspaceSecretKey, endpoint, decision, webAnalytics, broadcast, messageID, contact.Email, contact.ID, templates[templateID], recipientData, emailProvider, timeoutAt, contactLanguage, workspaceDefaultLanguage)
@@ -823,4 +828,24 @@ func (s *messageSender) SendBatch(ctx context.Context, workspaceID string, integ
 // generateMessageID creates a unique message ID for tracking
 func generateMessageID(workspaceID string) string {
 	return fmt.Sprintf("%s_%s", workspaceID, uuid.New().String())
+}
+
+// legacyVariationTemplateID is the variation a recipient of the direct sender gets: the
+// winner once chosen, a random variation during an A/B test, otherwise the first one.
+func legacyVariationTemplateID(broadcast *domain.Broadcast, contact *domain.Contact) string {
+	if broadcast.WinningTemplate != nil {
+		return *broadcast.WinningTemplate
+	}
+	variations := broadcast.TestSettings.Variations
+	if len(variations) == 0 {
+		return ""
+	}
+	if !broadcast.TestSettings.Enabled {
+		return variations[0].TemplateID
+	}
+	if r, err := crand.Int(crand.Reader, big.NewInt(int64(len(variations)))); err == nil {
+		return variations[int(r.Int64())].TemplateID
+	}
+	// Fallback: deterministic mapping if randomness fails
+	return variations[int(contact.Email[0])%len(variations)].TemplateID
 }

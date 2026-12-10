@@ -728,7 +728,9 @@ func (s *Server) createTemplateTool() *Tool {
 			"The MJML, subject and preview text are compiled with test_data first, and a template that does not compile is refused with a validation error that gives the line and tag. " +
 			"Saving sets <mj-title> to the name and <mj-preview> to the preview text, so the result returns the MJML as stored. " +
 			"Nothing is sent. The ID cannot be reused, even after the template is deleted, so a repeated call answers conflict. " +
-			"Translations are not set here. All arguments together are limited to 1 MiB.",
+			"Translations are not set here. All arguments together are limited to 1 MiB. " +
+			"In Liquid, contact.company is the contact's main company and contact.companies its companies, the main one first, at most 10. " +
+			"A contact may have none, so use default, as in {{ contact.company.name | default: 'your team' }}.",
 		Class:       ClassWrite,
 		Idempotent:  boolPtr(false),
 		Pairs:       []Pair{{Resource: domain.PermissionResourceTemplates, Verb: domain.PermissionTypeWrite}},

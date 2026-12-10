@@ -300,8 +300,8 @@ func (e *EmailTemplate) ApplyToCompileRequest(req *CompileTemplateRequest, expli
 
 // ReferencesCompanies reports whether sending this email variant may read the contact's
 // companies. It reads the compile request a send builds (ApplyToCompileRequest) with the
-// subject, so it sees what the compiler will render; subjectOverride and previewOverride are
-// the send's own subject and preview text, when it has them. Safe on a nil receiver.
+// subject, so it sees what the send will render; subjectOverride and previewOverride are the
+// send's own subject and preview text, when it has them. Safe on a nil receiver.
 func (e *EmailTemplate) ReferencesCompanies(subjectOverride, previewOverride *string) bool {
 	var req CompileTemplateRequest
 	var extra []string
@@ -315,10 +315,9 @@ func (e *EmailTemplate) ReferencesCompanies(subjectOverride, previewOverride *st
 		return notifuse_mjml.CompileRequestReferencesCompanies(req, extra...)
 	}
 	e.ApplyToCompileRequest(&req, previewOverride)
-	if len(extra) == 0 {
-		subject := e.Subject
-		req.Subject = &subject
-	}
+	// The template's subject is rendered even when the send overrides it.
+	subject := e.Subject
+	req.Subject = &subject
 	return notifuse_mjml.CompileRequestReferencesCompanies(req, extra...)
 }
 
