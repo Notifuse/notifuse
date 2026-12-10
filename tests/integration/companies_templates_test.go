@@ -126,7 +126,7 @@ func (e *companyTemplatesEnv) giveCompanies(contactID string) companySet {
 	s := companySet{acme: "co" + shortuuid.New()[:12], beta: "co" + shortuuid.New()[:12], gone: "co" + shortuuid.New()[:12]}
 	s.domain = "acme-" + strings.ToLower(shortuuid.New()[:8]) + ".test"
 	e.exec(`INSERT INTO companies (id, name, industry, employee_count, custom_datetime_1) VALUES
-		($1, 'Acme', 'Retail', 60, '2026-03-04 08:30:00.123456+00'), ($2, 'Beta', NULL, NULL, NULL), ($3, 'Gone', 'Retail', 5, NULL)`,
+		($1, 'Acme', 'Retail', 50, '2026-03-04 08:30:00.123456+00'), ($2, 'Beta', NULL, NULL, NULL), ($3, 'Gone', 'Retail', 5, NULL)`,
 		s.acme, s.beta, s.gone)
 	e.exec(`INSERT INTO company_domains (domain, company_id, is_primary) VALUES ($1, $2, true)`, s.domain, s.acme)
 	e.exec(`UPDATE companies SET deleting_at = now() WHERE id = $1`, s.gone)
@@ -148,8 +148,9 @@ func companiesMarker(prefix string, s companySet) string {
 	return fmt.Sprintf("%s[Acme|2026-03-04T08:30:00Z|%s|%s|Acme*(CTO),Beta(Advisor),]", prefix, companiesThird, s.domain)
 }
 
-// companiesThird is {{ contact.company.employee_count | divided_by: 3 }} for 60 employees.
-const companiesThird = "20"
+// companiesThird is {{ contact.company.employee_count | divided_by: 3 }} for 50 employees: the
+// headcount is a float64 on every path (an integer would give 16).
+const companiesThird = "16.666666666666668"
 
 const companiesLiquid = `{{ contact.company.name }}|{{ contact.company.custom_datetime_1 }}|{{ contact.company.employee_count | divided_by: 3 }}|{{ contact.company.domain }}|{% for c in contact.companies %}{{ c.name }}{% if c.is_primary %}*{% endif %}({{ c.role }}),{% endfor %}]`
 
@@ -232,11 +233,13 @@ func assertCompaniesRendered(t *testing.T, msg *testutil.MailpitMessage, s compa
 
 // assertWebVersionKeepsSentCompanies opens the email's web version after the primary is
 // renamed: the page shows what was sent, so it read no company again.
-func (e *companyTemplatesEnv) assertWebVersionKeepsSentCompanies(t *testing.T, msg *testutil.MailpitMessage, s companySet, code bool) {
+func (e *companyTemplatesEnv) assertWebVersionKeepsSentCompanies(t *testing.T, reads *companyReads, msg *testutil.MailpitMessage, s companySet, code bool) {
 	t.Helper()
 	link := deliveredWebVersionLink(t, msg.HTML)
 	e.exec(`UPDATE companies SET name = 'Renamed' WHERE id = $1`, s.acme)
+	before := reads.count()
 	resp, body := getWebVersion(t, link)
+	assert.Equal(t, before, reads.count(), "the page reads no company")
 	require.Equal(t, http.StatusOK, resp.StatusCode, body)
 	assert.Contains(t, body, companiesMarker("VIS", s))
 	if !code {
@@ -577,7 +580,7 @@ func TestTemplateCompaniesRenderOnEverySendPath(t *testing.T) {
 					require.NoError(t, err)
 					assertCompaniesRendered(t, msg, s, code, tag)
 					e.waitBroadcastProcessed(broadcastID, 30*time.Second)
-					e.assertWebVersionKeepsSentCompanies(t, msg, s, code)
+					e.assertWebVersionKeepsSentCompanies(t, reads, msg, s, code)
 				})
 
 				t.Run(kind+" template, test send", func(t *testing.T) {
@@ -610,7 +613,7 @@ func TestTemplateCompaniesRenderOnEverySendPath(t *testing.T) {
 					msg, err := testutil.WaitForMailpitMessageByRecipient(t, email, 30*time.Second)
 					require.NoError(t, err)
 					assertCompaniesRendered(t, msg, s, code, tag)
-					e.assertWebVersionKeepsSentCompanies(t, msg, s, code)
+					e.assertWebVersionKeepsSentCompanies(t, reads, msg, s, code)
 				})
 
 				t.Run(kind+" template, transactional", func(t *testing.T) {
@@ -900,6 +903,24 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 			assert.Contains(t, []string{"A Acme", "B plain"}, msg.Subject, "variation A shows the company, B does not")
 		}
 		assert.Len(t, seen, 2, "both variations were sent: %v", seen)
+		// The test phase covers everyone and then waits for a winner: the messages are what
+		// is waited for.
+		var data map[string]map[string]any
+		require.Eventually(t, func() bool {
+			_, data = e.messageData(e.client, map[string]string{"broadcast_id": broadcastID})
+			return len(data) == len(emails)
+		}, 30*time.Second, 300*time.Millisecond)
+		for _, email := range emails {
+			msg, err := testutil.WaitForMailpitMessageByRecipient(t, email, 5*time.Second)
+			require.NoError(t, err)
+			contact, _ := data[email]["contact"].(map[string]any)
+			if msg.Subject == "A Acme" {
+				assert.Equal(t, "Acme", sentCompanyName(data[email]), email)
+			} else {
+				assert.NotContains(t, contact, "company", "%s got variation B: its companies were not read", email)
+				assert.NotContains(t, contact, "companies", email)
+			}
+		}
 		require.Eventually(t, func() bool { return len(e.batchFallbacks(broadcastID)) > 0 }, 30*time.Second, 200*time.Millisecond)
 		for _, n := range e.batchFallbacks(broadcastID) {
 			assert.Equal(t, 0, n)
@@ -908,7 +929,7 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 
 	t.Run("a template dividing by an absent headcount fails like an absent contact field", func(t *testing.T) {
 		e := e.on(t)
-		tm := template(t, testutil.WithTemplateSubject("Divide"), testutil.WithTemplateEmailContent("{{ 100 | divided_by: contact.company.employee_count }}"))
+		tm := template(t, testutil.WithTemplateSubject("Divide"), testutil.WithTemplateEmailContent("DIV[{{ 100 | divided_by: contact.company.employee_count }}]"))
 		withCompany, _ := contactWithCompanies(t, "fb-div-ok")
 		bare := e.newEmail("fb-div-bare")
 		e.newContact(bare)
@@ -919,7 +940,7 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 		broadcastID := e.sendBroadcast([]testutil.BroadcastOption{testutil.WithBroadcastTemplateID(tm.ID)}, withCompany, bare)
 		msg, err := testutil.WaitForMailpitMessageByRecipient(t, withCompany, 60*time.Second)
 		require.NoError(t, err)
-		assert.Contains(t, msg.HTML, "1") // 100 / 60
+		assert.Contains(t, msg.HTML, "DIV[2]") // 100 / 50
 		e.waitBroadcastProcessed(broadcastID, 30*time.Second)
 		_, sent := e.messageData(e.client, map[string]string{"broadcast_id": broadcastID})
 		assert.Contains(t, sent, withCompany)
@@ -949,7 +970,7 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 		})
 		_ = integration
 
-		tm := template(t, testutil.WithTemplateSubject(`{{ "Our company" }} {{ contact.company.name | default: 'your team' }}`))
+		tm := template(t, testutil.WithTemplateSubject(`{{ "Our company" }} news`))
 		email, _ := contactWithCompanies(t, "fb-lock")
 		notification, err := factory.CreateTransactionalNotification(e.ws, testutil.WithTransactionalNotificationChannels(
 			domain.ChannelTemplates{domain.TransactionalChannelEmail: domain.ChannelTemplate{TemplateID: tm.ID, Settings: map[string]any{}}}))
@@ -976,6 +997,7 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 		go func() { res, err := send(ctx); results <- outcome{res, err, time.Since(start)} }()
 		require.Eventually(t, func() bool { return e.companiesReadWaiters() == 1 }, 2*time.Second, 10*time.Millisecond, "the read waits on the lock")
 		go func() { res, err := send(ctx); results <- outcome{res, err, time.Since(start)} }()
+		require.Eventually(t, func() bool { return e.companiesReadWaiters() == 2 }, time.Second, 10*time.Millisecond, "both reads wait on the lock")
 		first, second := <-results, <-results
 		release()
 
@@ -983,15 +1005,22 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 		require.NoError(t, second.err)
 		assert.NotEqual(t, first.res.Deduplicated, second.res.Deduplicated, "one send sends, the other finds the key taken")
 		assert.Equal(t, first.res.MessageID, second.res.MessageID)
-		assert.Less(t, first.at, 4*time.Second)
+		sender := first
+		if sender.res.Deduplicated {
+			sender = second
+		}
 		require.Len(t, smtp.messagesTo(email), 1, "a single email")
-		assert.Contains(t, smtp.messagesTo(email)[0], "Our company your team")
+		assert.Contains(t, smtp.messagesTo(email)[0], "Our company news")
 		assert.Equal(t, 1, e.count(`SELECT count(*) FROM message_history WHERE contact_email = $1`, email))
-		assert.NotEmpty(t, e.companiesWarnings(), "the fallback is logged")
+		warnings := e.companiesWarnings()
+		require.NotEmpty(t, warnings, "the fallback is logged")
+		budget, _ := warnings[len(warnings)-1].fields["budget_ms"].(int64)
+		assert.Positive(t, budget)
+		assert.LessOrEqual(t, budget, int64(1000), "the read had a quarter of the 4 s left")
 
-		// The read was given a quarter of what was left (under 1 s), not 2 s: the whole send,
+		// With a quarter of what was left (under 1 s) and not 2 s, the send that went out,
 		// provider included, ended well before the 4 s deadline.
-		assert.Less(t, first.at, 2500*time.Millisecond)
+		assert.Less(t, sender.at, 2500*time.Millisecond)
 	})
 
 	t.Run("a read skipped near the deadline renders with the template's default", func(t *testing.T) {
@@ -1074,7 +1103,8 @@ func TestTemplateCompaniesMessageHistoryRoles(t *testing.T) {
 	})
 }
 
-// Ten companies with full fields in 4-byte characters stay within 16 KB in the queue payload
+// Contacts linked to more companies than templates show, with full fields in 4-byte
+// characters, stay within 16 KB of companies in the queue payload
 // and in the message history.
 func TestTemplateCompaniesPayloadSize(t *testing.T) {
 	e := newCompanyTemplatesEnv(t, schedulerModes()[1], true)
@@ -1108,7 +1138,8 @@ func TestTemplateCompaniesPayloadSize(t *testing.T) {
 		BEGIN INSERT INTO payloads_seen VALUES (NEW.contact_email, NEW.payload); RETURN NEW; END; $$ LANGUAGE plpgsql`)
 	e.exec(`CREATE TRIGGER keep_payload AFTER INSERT ON email_queue FOR EACH ROW EXECUTE FUNCTION keep_payload()`)
 
-	// A full page: one contact without companies, then contacts with twelve full companies.
+	// A full page: one contact without companies, then contacts with two companies more than
+	// templates show, all with full fields.
 	const page = 50
 	var emails []string
 	for i := 0; i < page; i++ {

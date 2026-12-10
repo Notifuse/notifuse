@@ -582,8 +582,11 @@ func (s *messageSender) SendBatch(ctx context.Context, workspaceID string, integ
 		chosenIDs[i] = legacyVariationTemplateID(broadcast, contactWithList.Contact)
 		chosen[i] = templates[chosenIDs[i]]
 	}
-	companies, companiesFallback := loadBatchCompanies(ctx, s.companyReader, s.logger, workspaceID, recipients, chosen, workspaceDefaultLanguage, timeoutAt)
+	companies, concerned, fellBack := loadBatchCompanies(ctx, s.companyReader, s.logger, workspaceID, recipients, chosen, workspaceDefaultLanguage, timeoutAt)
+	// Sent recipients whose content shows companies, sent without them
+	companiesFallback := 0
 	defer func() {
+		recordCompaniesFallback(ctx, companiesFallback)
 		if companiesFallback > 0 {
 			s.logger.WithFields(map[string]interface{}{
 				"broadcast_id":       broadcastID,
@@ -748,6 +751,9 @@ func (s *messageSender) SendBatch(ctx context.Context, workspaceID string, integ
 			}
 		} else {
 			sent++
+			if fellBack && concerned[contact.ID] {
+				companiesFallback++
+			}
 		}
 
 		now := time.Now().UTC()

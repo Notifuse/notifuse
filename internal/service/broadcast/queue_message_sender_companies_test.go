@@ -186,10 +186,11 @@ func TestQueueMessageSender_SendBatch_Companies(t *testing.T) {
 		recipient := companyRecipient(companyContact1, "a@example.com")
 		recipient.Contact.Language = &domain.NullableString{String: "fr"}
 		reader := mocks.NewMockTemplateCompanyReader(gomock.NewController(t))
-		companies, fallback := loadBatchCompanies(context.Background(), reader, pkgmocks.NewMockLogger(gomock.NewController(t)), "ws",
+		companies, concerned, fellBack := loadBatchCompanies(context.Background(), reader, pkgmocks.NewMockLogger(gomock.NewController(t)), "ws",
 			[]*domain.ContactWithList{recipient, nil, {Contact: nil}}, []*domain.Template{template, nil, template}, "en", time.Now().Add(time.Minute))
 		assert.Nil(t, companies)
-		assert.Equal(t, 0, fallback)
+		assert.Empty(t, concerned)
+		assert.False(t, fellBack)
 	})
 
 	t.Run("a failed read sends without companies and reports the recipients concerned", func(t *testing.T) {
@@ -208,6 +209,25 @@ func TestQueueMessageSender_SendBatch_Companies(t *testing.T) {
 		assert.Equal(t, 0, failed)
 		assert.Contains(t, entries[0].Payload.HTMLContent, "Hello there")
 		assert.Equal(t, 2, f.debugField["companies_fallback"])
+	})
+
+	t.Run("a failed read counts only the recipients queued before the deadline", func(t *testing.T) {
+		f := newCompaniesSendFixture(t)
+		f.broadcast.DataFeed = &domain.DataFeedSettings{RecipientFeed: &domain.RecipientFeedSettings{Enabled: true, URL: "https://feed.example.com"}}
+		timeoutAt := time.Now().Add(time.Second)
+		f.feed.EXPECT().FetchRecipient(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(
+			func(context.Context, *domain.RecipientFeedSettings, *domain.RecipientFeedRequestPayload) (map[string]interface{}, error) {
+				time.Sleep(time.Until(timeoutAt) + 50*time.Millisecond)
+				return map[string]interface{}{}, nil
+			}).Times(1)
+		f.reader.EXPECT().GetTemplateCompanies(gomock.Any(), "workspace-1", gomock.Any()).Return(nil, errors.New("boom"))
+		f.logger.EXPECT().Warn(gomock.Any()).Times(1)
+		f.queueRepo.EXPECT().Enqueue(gomock.Any(), "workspace-1", gomock.Any()).Return(nil)
+		sent, failed, err := f.send(t, []*domain.ContactWithList{companyRecipient(companyContact1, "a@example.com"), companyRecipient(companyContact2, "b@example.com")},
+			map[string]*domain.Template{"t1": f.template("t1", "Hello {{ contact.company.name | default: 'there' }}")}, timeoutAt)
+		require.NoError(t, err)
+		assert.Equal(t, 1, sent+failed)
+		assert.Equal(t, 1, f.debugField["companies_fallback"], "the recipient the deadline cut off is not counted")
 	})
 
 	t.Run("a deadline reached mid-batch leaves the recipients after the cut uncounted", func(t *testing.T) {

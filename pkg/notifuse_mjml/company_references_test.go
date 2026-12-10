@@ -32,6 +32,11 @@ func TestReferencesCompanies(t *testing.T) {
 		{name: "contact dot followed by a space", source: "{{ contact. x }}", want: true},
 		{name: "contact at the end of the markup", source: "{{ contact }}", want: true},
 		{name: "contact after a line break", source: "{{\ncontact | json }}", want: true},
+		{name: "self reaches the whole contact", source: "{{ self.contact | json }}", want: true},
+		{name: "self assigned and indexed", source: `{% assign c = self.contact %}{% assign f = "comp" | append: "any" %}{{ c[f].name }}`, want: true},
+		{name: "self by bracket", source: `{% assign k = "contact" %}{{ self[k].first_name }}`, want: true},
+		{name: "a variable ending in self", source: "{{ myself.name }}", want: false},
+		{name: "a field named self of another object", source: "{{ order.self }}", want: false},
 		{name: "another variable ending in contact", source: "{{ my_contact.name }}", want: false},
 		{name: "a field named contact of another object", source: "{{ order.contact }}", want: false},
 		{name: "bracket after a variable name", source: "{{ items[0] }}", want: false},
@@ -79,6 +84,7 @@ func TestDisplayConditionsReferenceCompanies(t *testing.T) {
 	assert.True(t, DisplayConditionsReferenceCompanies(tree(block(DisplayConditionRule{Variable: "contact.company.industry", Operator: DisplayConditionIsPresent}))))
 	assert.True(t, DisplayConditionsReferenceCompanies(tree(block(DisplayConditionRule{Variable: "contact.Companies", Operator: DisplayConditionIsPresent}))))
 	assert.True(t, DisplayConditionsReferenceCompanies(tree(block(), block(DisplayConditionRule{Variable: "contact", Operator: DisplayConditionIsPresent}))))
+	assert.True(t, DisplayConditionsReferenceCompanies(tree(block(DisplayConditionRule{Variable: "self.contact", Operator: DisplayConditionIsPresent}))))
 }
 
 // Every source in this corpus that renders differently once the contact has companies must
@@ -143,6 +149,19 @@ func TestCompileRequestReferencesCompanies(t *testing.T) {
 		return root
 	}
 	plain := func() EmailBlock { return tree(nil, text("t", "Hello {{ contact.first_name }}")) }
+	withPreview := func(root EmailBlock, preview string) EmailBlock {
+		p := &MJPreviewBlock{BaseBlock: NewBaseBlock("preview", MJMLComponentMjPreview)}
+		p.Content = str(preview)
+		head := &MJHeadBlock{BaseBlock: NewBaseBlock("head", MJMLComponentMjHead)}
+		head.Children = []EmailBlock{p}
+		root.SetChildren(append([]EmailBlock{head}, root.GetChildren()...))
+		return root
+	}
+	image := func(id, alt string) EmailBlock {
+		b := &MJImageBlock{BaseBlock: NewBaseBlock(id, MJMLComponentMjImage)}
+		b.Attributes = map[string]interface{}{"src": "https://example.com/a.png", "alt": alt}
+		return b
+	}
 	code := func(body string) *string {
 		return str(`<mjml><mj-body><mj-section><mj-column><mj-text>` + body + `</mj-text></mj-column></mj-section></mj-body></mjml>`)
 	}
@@ -160,6 +179,8 @@ func TestCompileRequestReferencesCompanies(t *testing.T) {
 		{name: "markup split across two liquid blocks", req: CompileTemplateRequest{VisualEditorTree: tree([]EmailBlock{liquid("l1", "<mj-section><mj-column><mj-text>{{ contact."), liquid("l2", "company.name }}</mj-text></mj-column></mj-section>")}, text("t", "x"))}, want: true},
 		{name: "display condition on a company field", req: CompileTemplateRequest{VisualEditorTree: tree(nil, text("t", "B2B", DisplayConditionRule{Variable: "contact.company.industry", Operator: DisplayConditionIsPresent}))}, want: true},
 		{name: "display condition on the whole contact", req: CompileTemplateRequest{VisualEditorTree: tree(nil, text("t", "x", DisplayConditionRule{Variable: "contact", Operator: DisplayConditionIsPresent}))}, want: true},
+		{name: "preview block with a zero-width entity", req: CompileTemplateRequest{VisualEditorTree: withPreview(plain(), "For {{ contact.comp&#8203;any.name }}")}, want: true},
+		{name: "image alt with encoded braces", req: CompileTemplateRequest{VisualEditorTree: tree(nil, image("i", `{{ '&#125;&#125;' | append: contact.company.name }}`))}, want: true},
 		{name: "text outside markup", req: CompileTemplateRequest{VisualEditorTree: tree(nil, text("t", "News from our company"))}, want: false},
 		{name: "code mode reads the source only", req: CompileTemplateRequest{MjmlSource: code("{{ contact.company.name }}"), VisualEditorTree: plain()}, want: true},
 		{name: "code mode ignores a residual tree that names the company", req: CompileTemplateRequest{MjmlSource: code("Hello"), VisualEditorTree: tree(nil, text("t", "{{ contact.company.name }}"))}, want: false},

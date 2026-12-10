@@ -107,7 +107,7 @@ func TestBuildCompanyTemplateData(t *testing.T) {
 			in = append(in, TemplateCompany{ID: string(rune('a' + i)), Name: "N"})
 		}
 		_, list := BuildCompanyTemplateData(in)
-		require.Len(t, list, MaxTemplateCompanies)
+		require.Len(t, list, 10)
 		assert.Equal(t, "j", list[9].(map[string]any)["id"])
 		_, list = BuildCompanyTemplateData(in[:10])
 		assert.Len(t, list, 10)

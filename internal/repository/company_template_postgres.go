@@ -93,7 +93,7 @@ func (r *templateCompanyRepository) GetTemplateCompanies(ctx context.Context, wo
 		var contactID string
 		var c domain.TemplateCompany
 		var externalID, primaryDomain, role sql.NullString
-		var text [15]sql.NullString // industry, phone .. country, custom_string_1..5
+		var text [13]sql.NullString // industry, phone .. country, custom_string_1..5
 		var numbers [7]sql.NullFloat64
 		var dates [5]sql.NullTime
 		if err := rows.Scan(&contactID, &c.ID, &externalID, &c.Name, &primaryDomain, &role,

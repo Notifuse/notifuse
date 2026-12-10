@@ -45,8 +45,9 @@ func recipientLanguage(contact *domain.Contact) string {
 // loadBatchCompanies reads, in one call, the companies of the batch's recipients whose
 // variation (chosen[i], already drawn for recipient i), in their language, references
 // companies. It counts nothing: a recipient it skips is counted by the send loop, which
-// keeps the broadcast cursor on what was really processed. fallback is the number of
-// concerned recipients that go without companies because the read was skipped or failed.
+// keeps the broadcast cursor on what was really processed. concerned holds the contacts
+// whose content references companies; fellBack is true when the read was skipped or failed,
+// so that they go without companies. The send loop counts the fallbacks it really sends.
 func loadBatchCompanies(
 	ctx context.Context,
 	reader domain.TemplateCompanyReader,
@@ -56,16 +57,16 @@ func loadBatchCompanies(
 	chosen []*domain.Template,
 	workspaceDefaultLanguage string,
 	timeoutAt time.Time,
-) (companies map[string][]domain.TemplateCompany, fallback int) {
+) (companies map[string][]domain.TemplateCompany, concerned map[string]bool, fellBack bool) {
 	if reader == nil {
-		return nil, 0
+		return nil, nil, false
 	}
 	type contentKey struct {
 		template *domain.Template
 		language string
 	}
 	decisions := map[contentKey]bool{}
-	seen := map[string]bool{}
+	concerned = map[string]bool{}
 	var contactIDs []string
 	for i, recipient := range recipients {
 		if i >= len(chosen) || chosen[i] == nil || recipient == nil || recipient.Contact == nil || recipient.Contact.ID == "" {
@@ -78,17 +79,22 @@ func loadBatchCompanies(
 			references = template.EmailContentForLanguage(key.language).ReferencesCompanies(nil, nil)
 			decisions[key] = references
 		}
-		if references && !seen[recipient.Contact.ID] {
-			seen[recipient.Contact.ID] = true
+		if references && !concerned[recipient.Contact.ID] {
+			concerned[recipient.Contact.ID] = true
 			contactIDs = append(contactIDs, recipient.Contact.ID)
 		}
 	}
-	companies, fellBack := templatecompanies.Load(ctx, reader, log, workspaceID, contactIDs, timeoutAt, !timeoutAt.IsZero())
-	if fellBack {
-		fallback = len(contactIDs)
-		if span := trace.FromContext(ctx); span != nil {
-			span.AddAttributes(trace.Int64Attribute("companies_fallback", int64(fallback)))
-		}
+	companies, fellBack = templatecompanies.Load(ctx, reader, log, workspaceID, contactIDs, timeoutAt, !timeoutAt.IsZero())
+	return companies, concerned, fellBack
+}
+
+// recordCompaniesFallback puts on the batch's span the number of recipients sent without
+// the companies their content shows.
+func recordCompaniesFallback(ctx context.Context, fallback int) {
+	if fallback == 0 {
+		return
 	}
-	return companies, fallback
+	if span := trace.FromContext(ctx); span != nil {
+		span.AddAttributes(trace.Int64Attribute("companies_fallback", int64(fallback)))
+	}
 }

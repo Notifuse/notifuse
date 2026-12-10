@@ -144,7 +144,9 @@ func (s *queueMessageSender) SendBatch(
 	for i := range recipients {
 		chosen[i] = s.selectTemplate(templates, broadcast)
 	}
-	companies, companiesFallback := loadBatchCompanies(ctx, s.companyReader, s.logger, workspaceID, recipients, chosen, workspaceDefaultLanguage, timeoutAt)
+	companies, concerned, fellBack := loadBatchCompanies(ctx, s.companyReader, s.logger, workspaceID, recipients, chosen, workspaceDefaultLanguage, timeoutAt)
+	// Queued recipients whose content shows companies, queued without them
+	companiesFallback := 0
 
 	// Build queue entries
 	var entries []*domain.EmailQueueEntry
@@ -279,6 +281,9 @@ func (s *queueMessageSender) SendBatch(
 		entry.ContactID = recipient.Contact.IDPointer()
 
 		entries = append(entries, entry)
+		if fellBack && concerned[recipient.Contact.ID] {
+			companiesFallback++
+		}
 	}
 
 	if len(entries) == 0 {
@@ -306,9 +311,11 @@ func (s *queueMessageSender) SendBatch(
 		"workspace_id": workspaceID,
 		"enqueued":     len(entries),
 		"build_errors": buildErrors,
-		// Recipients whose template shows companies, sent without them (read skipped or failed)
+		// Queued recipients whose template shows companies, queued without them because the
+		// read was skipped or failed
 		"companies_fallback": companiesFallback,
 	}).Debug("Batch enqueued successfully")
+	recordCompaniesFallback(ctx, companiesFallback)
 
 	// Return enqueued as "sent" since from the orchestrator's perspective, the job is done
 	return len(entries), buildErrors, nil
