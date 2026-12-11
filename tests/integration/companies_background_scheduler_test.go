@@ -532,7 +532,7 @@ func TestBackgroundCategoriesAlternateAcrossWorkspaces(t *testing.T) {
 					}
 					if time.Since(lastChange) >= 5*time.Second {
 						name := "F " + time.Now().Format(time.RFC3339Nano)
-						if _, _, err := busy.repo.UpsertCompany(context.Background(), busy.ws, &domain.Company{ID: fo, Name: name}); err != nil {
+						if _, _, err := busy.repo.UpsertCompany(context.Background(), busy.ws, &domain.Company{ID: fo, Name: name}, domain.UpsertCompanyOptions{}); err != nil {
 							t.Errorf("change of F %d: %v", i, err)
 						}
 						lastChange = time.Now()

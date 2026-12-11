@@ -49,6 +49,8 @@ interface TriggerConfig {
   link_url?: string
   broadcast_id?: string
   template_id?: string
+  /** The company of a company.* trigger, set through the API: no control edits it yet. */
+  company_id?: string
   // Declared here as well as in TimelineTriggerConfig: without it the field survives only by
   // the runtime {...config} spreads, invisible to the type checker.
   conditions?: TreeNode
@@ -189,7 +191,9 @@ export const TriggerConfigForm: React.FC<TriggerConfigFormProps> = ({
       updated_fields: undefined,
       link_url: undefined,
       broadcast_id: undefined,
-      template_id: undefined
+      template_id: undefined,
+      // Only the company.* kinds take it: it stays from one of them to another, and goes otherwise.
+      company_id: eventKind?.startsWith('company.') ? config.company_id : undefined
     }
     onChange(newConfig)
   }

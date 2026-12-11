@@ -391,3 +391,68 @@ describe('useActivityDescriber: webhooks, web, automations', () => {
     expect(got.source).toBe('other')
   })
 })
+
+describe('useActivityDescriber: companies', () => {
+  // As track_contact_company_changes() writes them.
+  const linkEntry = (kind: string, operation: Operation, changes: Record<string, unknown>, name?: string) =>
+    entry({
+      entity_type: 'contact_company',
+      kind,
+      operation,
+      entity_id: 'cp',
+      changes,
+      entity_data: name ? ({ id: 'cp', name } as never) : undefined
+    })
+
+  it('describes a new link with its role', () => {
+    const described = describeEntry(
+      linkEntry('company.linked', 'insert', {
+        company_id: change('cp'),
+        company_name: change('Clinique du Parc'),
+        role: change('Purchasing'),
+        is_primary: change(false)
+      }, 'Clinique du Parc')
+    )
+    expect(described).toEqual({ title: 'Linked to Clinique du Parc', meta: 'Purchasing', source: 'Company', tone: 'blue' })
+  })
+
+  it('says when the company becomes the primary one, and when it no longer is', () => {
+    expect(
+      describeEntry(linkEntry('company.link_updated', 'update', { company_name: change('Clinique du Parc'), is_primary: change(true, false) })).title
+    ).toBe('Clinique du Parc becomes the primary company')
+    expect(
+      describeEntry(linkEntry('company.link_updated', 'update', { company_name: change('Clinique du Parc'), is_primary: change(false, true) })).title
+    ).toBe('Clinique du Parc is no longer the primary company')
+  })
+
+  it('describes a role change alone, and with a change of primary company', () => {
+    expect(
+      describeEntry(linkEntry('company.link_updated', 'update', { company_name: change('Clinique du Parc'), role: change('Head', 'Buyer') }))
+    ).toMatchObject({ title: 'Role at Clinique du Parc changed', meta: 'Buyer → Head' })
+    expect(
+      describeEntry(linkEntry('company.link_updated', 'update', { company_name: change('Clinique du Parc'), role: change(null, 'Buyer') }))
+    ).toMatchObject({ meta: 'Role removed' })
+    expect(
+      describeEntry(
+        linkEntry('company.link_updated', 'update', {
+          company_name: change('Clinique du Parc'),
+          role: change('Head', null),
+          is_primary: change(true, false)
+        })
+      )
+    ).toMatchObject({ title: 'Clinique du Parc becomes the primary company', meta: 'Role: Head' })
+  })
+
+  it('describes a removed link by the name it recorded, the company being gone', () => {
+    const described = describeEntry(
+      linkEntry('company.unlinked', 'delete', { company_id: { old: 'cp' }, company_name: { old: 'Clinique du Parc' }, role: { old: 'Buyer' } })
+    )
+    expect(described).toMatchObject({ title: 'Removed from Clinique du Parc', source: 'Company', tone: 'gray' })
+  })
+
+  it('prefers the current name of the company to the recorded one', () => {
+    expect(
+      describeEntry(linkEntry('company.linked', 'insert', { company_name: change('Old Name') }, 'New Name')).title
+    ).toBe('Linked to New Name')
+  })
+})

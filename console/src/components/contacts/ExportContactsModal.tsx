@@ -17,6 +17,8 @@ interface ExportContactsModalProps {
   filters: ContactsSearch
   segmentsData: Segment[]
   listsData: List[]
+  /** The name of the company the table filters on (filters.company_id), when known. */
+  companyName?: string
 }
 
 export function ExportContactsModal({
@@ -26,7 +28,8 @@ export function ExportContactsModal({
   workspace,
   filters,
   segmentsData,
-  listsData
+  listsData,
+  companyName
 }: ExportContactsModalProps) {
   const { t } = useLingui()
   const { int } = useNumberFormat()
@@ -111,6 +114,9 @@ export function ExportContactsModal({
         value: getFilterDisplayValue('tracking_clicks_consent', filters.tracking_clicks_consent)
       })
     }
+    if (filters.company_id) {
+      activeFilters.push({ key: 'company_id', label: t`Company`, value: companyName || filters.company_id })
+    }
     if (exportedSegments && exportedSegments.length > 0) {
       exportedSegments.forEach((segmentId) => {
         const segment = segmentsData.find((s) => s.id === segmentId)
@@ -186,6 +192,7 @@ export function ExportContactsModal({
           list_id: filters.list_id,
           contact_list_status: filters.list_id ? filters.contact_list_status : undefined,
           segments: exportedSegments,
+          company_id: filters.company_id,
           tracking_opens_consent: filters.tracking_opens_consent,
           tracking_clicks_consent: filters.tracking_clicks_consent,
           with_contact_lists: false // Skip for performance

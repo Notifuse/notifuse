@@ -52,7 +52,7 @@ func TestListCompanies(t *testing.T) {
 		mock.ExpectQuery(`(?s)SELECT l.company_id, count\(\*\).*ORDER BY p.is_primary DESC, p.created_at, p.company_id LIMIT 1`).
 			WillReturnRows(sqlmock.NewRows([]string{"company_id", "count", "primary", "max"}).AddRow("b", 3, 1, t0))
 
-		got, next, err := repo.ListCompanies(context.Background(), "ws", domain.CompanyListQuery{
+		got, next, total, err := repo.ListCompanies(context.Background(), "ws", domain.CompanyListQuery{
 			Search: "ac", Domain: "acme.com", ExternalID: "crm", Cursor: domain.EncodeCompanyCursor(t0, "z"), Limit: 2, WithStats: true,
 		})
 		require.NoError(t, err)
@@ -62,6 +62,45 @@ func TestListCompanies(t *testing.T) {
 		assert.Equal(t, "a.fr", got[1].PrimaryDomain)
 		assert.Equal(t, 3, got[0].Stats.ContactCount)
 		assert.Equal(t, domain.CompanyStats{}, *got[1].Stats)
+		assert.Nil(t, total, "no total asked for")
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("with_total counts the visible companies under the same filters, without the cursor", func(t *testing.T) {
+		repo, mock := newCompanyRepo(t)
+		cols := append(companyListColumns(), "total")
+		mock.ExpectQuery(`(?s)SELECT .*c.updated_at, \(SELECT count\(\*\) FROM companies c WHERE c.deleting_at IS NULL AND \(c.name ILIKE \$1 ESCAPE.*\) AS total FROM companies c WHERE c.deleting_at IS NULL AND \(c.name ILIKE \$1 ESCAPE.*ORDER BY c.created_at DESC, c.id DESC LIMIT \$2`).
+			WithArgs("%ac%", 3).
+			WillReturnRows(sqlmock.NewRows(cols).
+				AddRow(append(companyListRow("b", t0), int64(7))...))
+		mock.ExpectQuery(`FROM company_domains`).WillReturnRows(sqlmock.NewRows([]string{"company_id", "domain", "is_primary"}))
+		got, _, total, err := repo.ListCompanies(context.Background(), "ws", domain.CompanyListQuery{Search: "ac", Limit: 2, WithTotal: true})
+		require.NoError(t, err)
+		require.Len(t, got, 1)
+		require.NotNil(t, total)
+		assert.Equal(t, 7, *total)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("with_total on an empty first page gives 0", func(t *testing.T) {
+		repo, mock := newCompanyRepo(t)
+		mock.ExpectQuery(`AS total FROM companies c WHERE c.deleting_at IS NULL ORDER BY`).
+			WillReturnRows(sqlmock.NewRows(append(companyListColumns(), "total")))
+		got, _, total, err := repo.ListCompanies(context.Background(), "ws", domain.CompanyListQuery{WithTotal: true})
+		require.NoError(t, err)
+		assert.Empty(t, got)
+		require.NotNil(t, total)
+		assert.Equal(t, 0, *total)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("with_total and a cursor counts nothing", func(t *testing.T) {
+		repo, mock := newCompanyRepo(t)
+		mock.ExpectQuery(`(?s)^SELECT c.id, c.name, .*c.updated_at FROM companies c WHERE`).
+			WillReturnRows(sqlmock.NewRows(companyListColumns()))
+		_, _, total, err := repo.ListCompanies(context.Background(), "ws", domain.CompanyListQuery{WithTotal: true, Cursor: domain.EncodeCompanyCursor(t0, "z")})
+		require.NoError(t, err)
+		assert.Nil(t, total)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
@@ -69,26 +108,27 @@ func TestListCompanies(t *testing.T) {
 		repo, mock := newCompanyRepo(t)
 		mock.ExpectQuery(`FROM companies c WHERE c.deleting_at IS NULL ORDER BY`).WithArgs(domain.DefaultCompanyListLimit + 1).
 			WillReturnRows(sqlmock.NewRows(companyListColumns()))
-		got, next, err := repo.ListCompanies(context.Background(), "ws", domain.CompanyListQuery{})
+		got, next, total, err := repo.ListCompanies(context.Background(), "ws", domain.CompanyListQuery{})
 		require.NoError(t, err)
 		assert.Empty(t, got)
 		assert.NotNil(t, got)
 		assert.Empty(t, next)
+		assert.Nil(t, total)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
 	t.Run("errors", func(t *testing.T) {
 		repo, mock := newCompanyRepo(t)
-		_, _, err := repo.ListCompanies(context.Background(), "ws", domain.CompanyListQuery{Cursor: "%%"})
+		_, _, _, err := repo.ListCompanies(context.Background(), "ws", domain.CompanyListQuery{Cursor: "%%"})
 		assert.ErrorIs(t, err, domain.ErrInvalidCompanyCursor)
 
 		mock.ExpectQuery(`FROM companies c`).WillReturnError(errors.New("boom"))
-		_, _, err = repo.ListCompanies(context.Background(), "ws", domain.CompanyListQuery{})
+		_, _, _, err = repo.ListCompanies(context.Background(), "ws", domain.CompanyListQuery{})
 		assert.ErrorContains(t, err, "failed to list companies")
 
 		mock.ExpectQuery(`FROM companies c`).WillReturnRows(sqlmock.NewRows(companyListColumns()).AddRow(companyListRow("a", t0)...))
 		mock.ExpectQuery(`FROM company_domains`).WillReturnError(errors.New("boom"))
-		_, _, err = repo.ListCompanies(context.Background(), "ws", domain.CompanyListQuery{})
+		_, _, _, err = repo.ListCompanies(context.Background(), "ws", domain.CompanyListQuery{})
 		assert.ErrorContains(t, err, "failed to read the companies' domains")
 	})
 }

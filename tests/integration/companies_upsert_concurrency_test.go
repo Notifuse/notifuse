@@ -55,7 +55,7 @@ func TestUpsertCompanyDuringUpsertKeepsOneCompany(t *testing.T) {
 			}
 			mu.Unlock()
 			if first {
-				created, isNew, err := f.repo.UpsertCompany(context.Background(), f.ws, &domain.Company{Name: "First", ExternalID: ns("crm-race")})
+				created, isNew, err := f.repo.UpsertCompany(context.Background(), f.ws, &domain.Company{Name: "First", ExternalID: ns("crm-race")}, domain.UpsertCompanyOptions{})
 				require.NoError(t, err)
 				require.True(t, isNew)
 				inner = created
@@ -63,7 +63,7 @@ func TestUpsertCompanyDuringUpsertKeepsOneCompany(t *testing.T) {
 		})
 		t.Cleanup(func() { repository.SetCompanyUpsertAfterResolveHook(nil) })
 
-		got, isNew, err := f.repo.UpsertCompany(markedUpsert(), f.ws, &domain.Company{Name: "Second", ExternalID: ns("crm-race"), City: ns("Nantes")})
+		got, isNew, err := f.repo.UpsertCompany(markedUpsert(), f.ws, &domain.Company{Name: "Second", ExternalID: ns("crm-race"), City: ns("Nantes")}, domain.UpsertCompanyOptions{})
 		require.NoError(t, err)
 		require.NotNil(t, inner)
 		assert.Equal(t, 2, emptyResolutions, "the stopped call and the call made meanwhile both resolved to nothing")
@@ -94,7 +94,7 @@ func TestUpsertCompanyDuringUpsertKeepsOneCompany(t *testing.T) {
 		})
 		t.Cleanup(func() { repository.SetCompanyUpsertAfterResolveHook(nil) })
 
-		_, _, err := f.repo.UpsertCompany(markedUpsert(), f.ws, &domain.Company{ExternalID: ns("crm-x"), Domains: []string{"x.com", "moved.com"}, City: ns("Lille")})
+		_, _, err := f.repo.UpsertCompany(markedUpsert(), f.ws, &domain.Company{ExternalID: ns("crm-x"), Domains: []string{"x.com", "moved.com"}, City: ns("Lille")}, domain.UpsertCompanyOptions{})
 		var taken *domain.ErrCompanyDomainTaken
 		require.True(t, errors.As(err, &taken), "got %v", err)
 		assert.Equal(t, "moved.com", taken.Domain)
@@ -121,14 +121,14 @@ func TestUpsertCompanyDuringUpsertKeepsOneCompany(t *testing.T) {
 			}
 			outerCalls++
 			if outerCalls == 1 {
-				_, _, err := f.repo.UpsertCompany(context.Background(), f.ws, &domain.Company{ID: x, Domains: []string{}})
+				_, _, err := f.repo.UpsertCompany(context.Background(), f.ws, &domain.Company{ID: x, Domains: []string{}}, domain.UpsertCompanyOptions{})
 				require.NoError(t, err)
 				y = f.company(t, &domain.Company{Name: "Y", Domains: []string{"d.com"}})
 			}
 		})
 		t.Cleanup(func() { repository.SetCompanyUpsertAfterResolveHook(nil) })
 
-		got, isNew, err := f.repo.UpsertCompany(markedUpsert(), f.ws, &domain.Company{Domains: []string{"d.com"}, City: ns("Brest")})
+		got, isNew, err := f.repo.UpsertCompany(markedUpsert(), f.ws, &domain.Company{Domains: []string{"d.com"}, City: ns("Brest")}, domain.UpsertCompanyOptions{})
 		require.NoError(t, err)
 		assert.False(t, isNew)
 		assert.Equal(t, y, got.ID, "the domain's owner at the second attempt")
@@ -169,7 +169,7 @@ func TestUpsertCompanyDuringUpsertKeepsOneCompany(t *testing.T) {
 		}
 		results := make(chan outcome, 2)
 		upsert := func(name string, domains []string) {
-			c, _, err := f.repo.UpsertCompany(context.Background(), f.ws, &domain.Company{Name: name, Domains: domains})
+			c, _, err := f.repo.UpsertCompany(context.Background(), f.ws, &domain.Company{Name: name, Domains: domains}, domain.UpsertCompanyOptions{})
 			results <- outcome{c, err}
 		}
 		go upsert("Ascending", []string{"x.com", "y.com"})
@@ -208,10 +208,10 @@ func TestCompanyUpsertByDomainOnlyFindsExisting(t *testing.T) {
 
 	t.Run("an import replayed with only the domain finds the same company", func(t *testing.T) {
 		f := fixture(t)
-		first, isNew, err := f.repo.UpsertCompany(ctx, f.ws, &domain.Company{Name: "Acme", Domains: []string{"acme.com"}})
+		first, isNew, err := f.repo.UpsertCompany(ctx, f.ws, &domain.Company{Name: "Acme", Domains: []string{"acme.com"}}, domain.UpsertCompanyOptions{})
 		require.NoError(t, err)
 		require.True(t, isNew)
-		again, isNew, err := f.repo.UpsertCompany(ctx, f.ws, &domain.Company{Name: "Acme", Domains: []string{"ACME.com"}})
+		again, isNew, err := f.repo.UpsertCompany(ctx, f.ws, &domain.Company{Name: "Acme", Domains: []string{"ACME.com"}}, domain.UpsertCompanyOptions{})
 		require.NoError(t, err)
 		assert.False(t, isNew)
 		assert.Equal(t, first.ID, again.ID)
@@ -221,7 +221,7 @@ func TestCompanyUpsertByDomainOnlyFindsExisting(t *testing.T) {
 	t.Run("a free domain listed before a taken one is refused and writes nothing", func(t *testing.T) {
 		f := fixture(t)
 		owner := f.company(t, &domain.Company{Name: "Owner", Domains: []string{"taken.com"}})
-		_, _, err := f.repo.UpsertCompany(ctx, f.ws, &domain.Company{Name: "New", Domains: []string{"free.com", "taken.com"}})
+		_, _, err := f.repo.UpsertCompany(ctx, f.ws, &domain.Company{Name: "New", Domains: []string{"free.com", "taken.com"}}, domain.UpsertCompanyOptions{})
 		var taken *domain.ErrCompanyDomainTaken
 		require.True(t, errors.As(err, &taken), "got %v", err)
 		assert.Equal(t, "taken.com", taken.Domain)
@@ -236,21 +236,21 @@ func TestCompanyUpsertByDomainOnlyFindsExisting(t *testing.T) {
 		f := fixture(t)
 		x := f.company(t, &domain.Company{Name: "X", Domains: []string{"a.com", "b.com"}})
 
-		_, _, err := f.repo.UpsertCompany(ctx, f.ws, &domain.Company{Domains: []string{"a.com", "b.com", "n.com"}, PrimaryDomain: "n.com"})
+		_, _, err := f.repo.UpsertCompany(ctx, f.ws, &domain.Company{Domains: []string{"a.com", "b.com", "n.com"}, PrimaryDomain: "n.com"}, domain.UpsertCompanyOptions{})
 		require.NoError(t, err)
 		all, primary := f.domains(t, x)
 		assert.Equal(t, []string{"a.com", "b.com", "n.com"}, all)
 		assert.Equal(t, "n.com", primary, "a new domain designated as primary")
 
-		_, _, err = f.repo.UpsertCompany(ctx, f.ws, &domain.Company{Domains: []string{"a.com"}, PrimaryDomain: "b.com"})
+		_, _, err = f.repo.UpsertCompany(ctx, f.ws, &domain.Company{Domains: []string{"a.com"}, PrimaryDomain: "b.com"}, domain.UpsertCompanyOptions{})
 		require.Error(t, err, "a primary not in the new list is refused")
-		_, _, err = f.repo.UpsertCompany(ctx, f.ws, &domain.Company{ID: x, PrimaryDomain: "b.com"})
+		_, _, err = f.repo.UpsertCompany(ctx, f.ws, &domain.Company{ID: x, PrimaryDomain: "b.com"}, domain.UpsertCompanyOptions{})
 		require.NoError(t, err)
 		all, primary = f.domains(t, x)
 		assert.Equal(t, []string{"a.com", "b.com", "n.com"}, all, "no list: the domains stay")
 		assert.Equal(t, "b.com", primary, "a secondary domain designated as primary")
 
-		_, _, err = f.repo.UpsertCompany(ctx, f.ws, &domain.Company{ID: x, Domains: []string{"n.com", "c.com", "a.com"}})
+		_, _, err = f.repo.UpsertCompany(ctx, f.ws, &domain.Company{ID: x, Domains: []string{"n.com", "c.com", "a.com"}}, domain.UpsertCompanyOptions{})
 		require.NoError(t, err)
 		all, primary = f.domains(t, x)
 		assert.Equal(t, []string{"a.com", "c.com", "n.com"}, all)
@@ -270,7 +270,7 @@ func TestCompanyUpsertByDomainOnlyFindsExisting(t *testing.T) {
 		})
 		t.Cleanup(func() { repository.SetCompanyUpsertAfterResolveHook(nil) })
 
-		got, isNew, err := f.repo.UpsertCompany(markedUpsert(), f.ws, &domain.Company{Domains: []string{"a.com", "b.com", "c.com"}})
+		got, isNew, err := f.repo.UpsertCompany(markedUpsert(), f.ws, &domain.Company{Domains: []string{"a.com", "b.com", "c.com"}}, domain.UpsertCompanyOptions{})
 		require.NoError(t, err)
 		assert.False(t, isNew)
 		assert.Equal(t, x, got.ID)
@@ -286,13 +286,13 @@ func TestCompanyUpsertByDomainOnlyFindsExisting(t *testing.T) {
 		x := f.company(t, &domain.Company{Name: "X", ExternalID: ns("crm-x"), Domains: []string{"a.com", "b.com"}})
 		w := f.company(t, &domain.Company{Name: "W", Domains: []string{"w.com"}})
 
-		_, _, err := f.repo.UpsertCompany(ctx, f.ws, &domain.Company{ExternalID: ns("crm-x"), City: ns("Metz")})
+		_, _, err := f.repo.UpsertCompany(ctx, f.ws, &domain.Company{ExternalID: ns("crm-x"), City: ns("Metz")}, domain.UpsertCompanyOptions{})
 		require.NoError(t, err)
 		all, primary := f.domains(t, x)
 		assert.Equal(t, []string{"a.com", "b.com"}, all)
 		assert.Equal(t, "a.com", primary)
 
-		_, _, err = f.repo.UpsertCompany(ctx, f.ws, &domain.Company{ID: x, Domains: []string{"a.com", "w.com"}})
+		_, _, err = f.repo.UpsertCompany(ctx, f.ws, &domain.Company{ID: x, Domains: []string{"a.com", "w.com"}}, domain.UpsertCompanyOptions{})
 		var taken *domain.ErrCompanyDomainTaken
 		require.True(t, errors.As(err, &taken), "got %v", err)
 		assert.Equal(t, w, taken.CompanyID)

@@ -98,6 +98,10 @@ export const VALID_EVENT_KINDS = [
   'email.unsubscribed',
   // A link clicked for the first time in an email (optional link_url, broadcast_id, template_id)
   'email.link_clicked',
+  // Links between a contact and a company (optional company_id)
+  'company.linked',
+  'company.link_updated',
+  'company.unlinked',
   // Custom events (require custom_event_name)
   'custom_event'
 ] as const
@@ -114,6 +118,7 @@ export interface TimelineTriggerConfig {
   link_url?: string // For email.link_clicked: the clicked URL contains this (case-insensitive)
   broadcast_id?: string // For email.link_clicked: the email was sent by this broadcast
   template_id?: string // For email.link_clicked: the email was sent with this template
+  company_id?: string // For company.*: only the links to this company
   conditions?: TreeNode
   frequency: TriggerFrequency
 }

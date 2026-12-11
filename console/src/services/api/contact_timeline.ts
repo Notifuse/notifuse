@@ -79,6 +79,12 @@ export interface AutomationEventEntityData {
   status: string
 }
 
+/** A company a link entry names, while the company exists (none once its deletion started). */
+export interface ContactCompanyEntityData {
+  id: string
+  name: string
+}
+
 export type EntityData =
   | ContactEntityData
   | ContactListEntityData
@@ -87,6 +93,7 @@ export type EntityData =
   | ContactSegmentEntityData
   | CustomEventEntityData
   | AutomationEventEntityData
+  | ContactCompanyEntityData
 
 /** The entity types timeline.list filters on. */
 export type TimelineEntityType =
@@ -100,12 +107,13 @@ export type TimelineEntityType =
   | 'automation'
   | 'web_session'
   | 'web_page'
+  | 'contact_company'
 
 export interface ContactTimelineEntry {
   id: string
   email: string
   operation: 'insert' | 'update' | 'delete'
-  entity_type: 'contact' | 'contact_list' | 'message_history' | 'inbound_webhook_event' | 'contact_segment' | 'custom_event' | 'automation' | 'web_session' | 'web_page'
+  entity_type: 'contact' | 'contact_list' | 'message_history' | 'inbound_webhook_event' | 'contact_segment' | 'custom_event' | 'automation' | 'web_session' | 'web_page' | 'contact_company'
   kind: string // Semantic event names (e.g., 'contact.created', 'list.subscribed', 'segment.joined', 'orders/fulfilled')
   changes: Record<string, unknown>
   entity_id?: string // NULL for contact, list_id for contact_list, message_id for message_history and inbound_webhook_event, segment_id for contact_segment, external_id for custom_event

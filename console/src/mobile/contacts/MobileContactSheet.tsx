@@ -111,6 +111,7 @@ export function MobileContactSheet({ workspace, permissions, contact: opened, on
 
       {canReadHistory && stats.data ? <Figures stats={stats.data} /> : null}
       <Profile contact={contact} timezone={timezone} />
+      <Companies contact={contact} />
       {canReadLists ? <Lists contact={contact} listNames={lists.data?.lists} /> : null}
       <Activity workspaceId={ws} email={email} timezone={timezone} />
     </div>
@@ -176,6 +177,42 @@ function Profile({ contact, timezone }: { contact: Contact; timezone: string }) 
           </div>
         ))}
       </dl>
+    </section>
+  )
+}
+
+/** The contact's companies, the primary first as the API answers them; read only. */
+function Companies({ contact }: { contact: Contact }) {
+  const { t } = useLingui()
+  const links = contact.companies ?? []
+  return (
+    <section aria-labelledby="mobile-contact-companies" className={CARD}>
+      <MobileSectionTitle id="mobile-contact-companies">{t`Companies`}</MobileSectionTitle>
+      {links.length === 0 ? (
+        <p data-unreset className="m-0 text-sm text-ink-3">
+          {t`Not linked to any company`}
+        </p>
+      ) : (
+        <ul data-unreset className="m-0 flex list-none flex-col p-0">
+          {links.map((link) => (
+            <li
+              key={link.company_id}
+              data-mobile-company={link.company_id}
+              className="flex items-center justify-between gap-3 border-t border-line py-2 first:border-t-0"
+            >
+              <span className="flex min-w-0 flex-col">
+                <span className="truncate text-sm text-ink">{link.name}</span>
+                {link.role ? <span className="truncate text-xs text-ink-3">{link.role}</span> : null}
+              </span>
+              {link.is_primary ? (
+                <Pill tone="primary" dot={false}>
+                  {t`Primary`}
+                </Pill>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   )
 }

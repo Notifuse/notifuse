@@ -460,7 +460,7 @@ func TestCompanyUpdateDuringFanOutKeepsRefreshRequested(t *testing.T) {
 
 			updated := make(chan error, 1)
 			go func() {
-				_, _, err := f.repo.UpsertCompany(context.Background(), f.ws, &domain.Company{ID: acme, Name: "Acme", Industry: ns("Health")})
+				_, _, err := f.repo.UpsertCompany(context.Background(), f.ws, &domain.Company{ID: acme, Name: "Acme", Industry: ns("Health")}, domain.UpsertCompanyOptions{})
 				updated <- err
 			}()
 			updatePID := waitForLockWaiter(t, f.db, "SELECT deleting_at IS NOT NULL FROM companies WHERE id = $1 FOR NO KEY UPDATE")
@@ -588,7 +588,7 @@ func TestCompanyBatchUpdateEmitsNoCompanyUpdated(t *testing.T) {
 	f.subscribe(t, "companies", "company.created", "company.updated", "company.deleted")
 	acme := f.company(t, &domain.Company{Name: "Acme", Domains: []string{"acme.com"}})
 	f.linkMany(t, acme, domain.CompanyFanOutBatchSize+domain.CompanyDeleteBatchSize+1, "acme")
-	_, _, err := f.repo.UpsertCompany(context.Background(), f.ws, &domain.Company{ID: acme, Name: "Acme", Industry: ns("Health")})
+	_, _, err := f.repo.UpsertCompany(context.Background(), f.ws, &domain.Company{ID: acme, Name: "Acme", Industry: ns("Health")}, domain.UpsertCompanyOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"company.created", "company.updated"}, kinds(f.deliveries(t, "companies")))
 	f.clearDeliveries(t)

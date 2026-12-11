@@ -456,3 +456,44 @@ describe('email.link_clicked filters', () => {
     expect(buildTriggerConfig([triggerNode({ ...trigger, link_url: '   ' })])?.link_url).toBeUndefined()
   })
 })
+
+describe('company trigger round trip', () => {
+  const automationWith = (trigger: Automation['trigger']): Automation =>
+    ({
+      id: 'auto-2',
+      workspace_id: 'ws',
+      name: 'Welcome to the account',
+      status: 'draft',
+      list_id: '',
+      trigger,
+      root_node_id: 'trigger-1',
+      nodes: [
+        {
+          id: 'trigger-1',
+          automation_id: 'auto-2',
+          type: 'trigger',
+          config: {},
+          position: { x: 0, y: 0 },
+          created_at: '2026-01-01T00:00:00Z'
+        }
+      ],
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z'
+    }) as unknown as Automation
+
+  it('keeps the company filter of a company.linked trigger created through the API', () => {
+    const automation = automationWith({ event_kind: 'company.linked', company_id: 'cmp_123', frequency: 'every_time' })
+    const { nodes } = automationToFlow(automation)
+    const saved = buildTriggerConfig(hydrateTriggerNodeConfig(nodes, automation.trigger))
+    expect(saved?.company_id).toBe('cmp_123')
+    expect(saved?.event_kind).toBe('company.linked')
+  })
+
+  it('sends no company filter when the trigger has none', () => {
+    const automation = automationWith({ event_kind: 'company.unlinked', frequency: 'once' })
+    const { nodes } = automationToFlow(automation)
+    const saved = buildTriggerConfig(hydrateTriggerNodeConfig(nodes, automation.trigger))
+    expect(saved).not.toHaveProperty('company_id', expect.anything())
+    expect(saved?.company_id).toBeUndefined()
+  })
+})

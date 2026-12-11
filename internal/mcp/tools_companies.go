@@ -431,7 +431,7 @@ func (s *Server) upsertCompany(ctx context.Context, call *Call) (any, error) {
 	if err != nil {
 		return nil, validationError("%v", err)
 	}
-	result, created, err := s.deps.Companies.UpsertCompany(ctx, call.WorkspaceID, company)
+	result, created, err := s.deps.Companies.UpsertCompany(ctx, call.WorkspaceID, company, domain.UpsertCompanyOptions{})
 	if err != nil {
 		return nil, err
 	}

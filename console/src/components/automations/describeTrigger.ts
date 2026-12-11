@@ -61,6 +61,15 @@ export const EVENT_KIND_OPTIONS: { value: string; label: MessageDescriptor; chil
       { value: 'email.unsubscribed', label: msg`Unsubscribed` }
     ]
   },
+  {
+    value: 'company',
+    label: msg`Company`,
+    children: [
+      { value: 'company.linked', label: msg({ message: 'Linked', context: 'company link' }) },
+      { value: 'company.link_updated', label: msg`Link updated` },
+      { value: 'company.unlinked', label: msg`Unlinked` }
+    ]
+  },
   { value: 'custom_event', label: msg`Custom event` }
 ]
 
@@ -85,6 +94,9 @@ export const EVENT_KIND_CARD_LABELS: Record<string, MessageDescriptor> = {
   'email.bounced': msg`Email Bounced`,
   'email.complained': msg`Email Complained`,
   'email.unsubscribed': msg`Email Unsubscribed`,
+  'company.linked': msg`Company Linked`,
+  'company.link_updated': msg`Company Link Updated`,
+  'company.unlinked': msg`Company Unlinked`,
   custom_event: msg`Custom event`
 }
 
@@ -161,6 +173,25 @@ export function describeTrigger(trigger: TimelineTriggerConfig | undefined, name
       return { message: msg`Unsubscribed from an email` }
     case 'email.link_clicked':
       return linkLabel(trigger, names)
+    // The company filter by its id: the trigger's names do not hold companies.
+    case 'company.linked': {
+      const company = trigger.company_id ?? ''
+      return { message: company ? msg`Linked to company ${company}` : msg`Linked to a company`, mono: company ? 'company' : undefined }
+    }
+    case 'company.link_updated': {
+      const company = trigger.company_id ?? ''
+      return {
+        message: company ? msg`Link to company ${company} updated` : msg`Link to a company updated`,
+        mono: company ? 'company' : undefined
+      }
+    }
+    case 'company.unlinked': {
+      const company = trigger.company_id ?? ''
+      return {
+        message: company ? msg`Unlinked from company ${company}` : msg`Unlinked from a company`,
+        mono: company ? 'company' : undefined
+      }
+    }
     case 'custom_event': {
       const name = trigger.custom_event_name ?? ''
       return { message: msg`Event ${name}`, mono: 'name' }

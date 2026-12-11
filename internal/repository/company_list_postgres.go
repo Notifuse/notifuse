@@ -18,10 +18,10 @@ func likePattern(s string) string {
 	return "%" + r.Replace(s) + "%"
 }
 
-func (r *companyRepository) ListCompanies(ctx context.Context, workspaceID string, q domain.CompanyListQuery) ([]*domain.Company, string, error) {
+func (r *companyRepository) ListCompanies(ctx context.Context, workspaceID string, q domain.CompanyListQuery) ([]*domain.Company, string, *int, error) {
 	db, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
-		return nil, "", fmt.Errorf("failed to get workspace connection: %w", err)
+		return nil, "", nil, fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 	where := []string{"c.deleting_at IS NULL"}
 	var args []any
@@ -40,10 +40,17 @@ func (r *companyRepository) ListCompanies(ctx context.Context, workspaceID strin
 	if q.ExternalID != "" {
 		where = append(where, "c.external_id = "+arg(q.ExternalID))
 	}
+	// The total is counted in the same statement, so under the same snapshot as the page,
+	// and only on the first page: the cursor is not one of its filters.
+	withTotal := q.WithTotal && q.Cursor == ""
+	columns := companySelectColumns
+	if withTotal {
+		columns += `, (SELECT count(*) FROM companies c WHERE ` + strings.Join(where, " AND ") + `) AS total`
+	}
 	if q.Cursor != "" {
 		at, id, err := domain.DecodeCompanyCursor(q.Cursor)
 		if err != nil {
-			return nil, "", err
+			return nil, "", nil, err
 		}
 		where = append(where, "(c.created_at, c.id) < ("+arg(at)+"::timestamptz, "+arg(id)+")")
 	}
@@ -51,25 +58,36 @@ func (r *companyRepository) ListCompanies(ctx context.Context, workspaceID strin
 	if limit <= 0 {
 		limit = domain.DefaultCompanyListLimit
 	}
-	query := `SELECT ` + companySelectColumns + ` FROM companies c WHERE ` + strings.Join(where, " AND ") +
+	query := `SELECT ` + columns + ` FROM companies c WHERE ` + strings.Join(where, " AND ") +
 		` ORDER BY c.created_at DESC, c.id DESC LIMIT ` + arg(limit+1)
 
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, "", fmt.Errorf("failed to list companies: %w", err)
+		return nil, "", nil, fmt.Errorf("failed to list companies: %w", err)
 	}
 	var companies []*domain.Company
+	var count int64
 	for rows.Next() {
 		c := &domain.Company{}
-		if err := rows.Scan(companyScanTargets(c)...); err != nil {
+		targets := companyScanTargets(c)
+		if withTotal {
+			targets = append(targets, &count)
+		}
+		if err := rows.Scan(targets...); err != nil {
 			_ = rows.Close()
-			return nil, "", fmt.Errorf("failed to read a company: %w", err)
+			return nil, "", nil, fmt.Errorf("failed to read a company: %w", err)
 		}
 		companies = append(companies, c)
 	}
 	_ = rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, "", fmt.Errorf("failed to list companies: %w", err)
+		return nil, "", nil, fmt.Errorf("failed to list companies: %w", err)
+	}
+	// An empty first page has no row to carry the count, and no company matches.
+	var total *int
+	if withTotal {
+		n := int(count)
+		total = &n
 	}
 
 	next := ""
@@ -79,7 +97,7 @@ func (r *companyRepository) ListCompanies(ctx context.Context, workspaceID strin
 		next = domain.EncodeCompanyCursor(last.CreatedAt, last.ID)
 	}
 	if len(companies) == 0 {
-		return []*domain.Company{}, "", nil
+		return []*domain.Company{}, "", total, nil
 	}
 
 	ids := make([]string, len(companies))
@@ -89,19 +107,19 @@ func (r *companyRepository) ListCompanies(ctx context.Context, workspaceID strin
 		byID[c.ID] = c
 	}
 	if err := readCompanyDomains(ctx, db, ids, byID); err != nil {
-		return nil, "", err
+		return nil, "", nil, err
 	}
 	if q.WithStats {
 		stats, err := companyStats(ctx, db, ids)
 		if err != nil {
-			return nil, "", err
+			return nil, "", nil, err
 		}
 		for _, c := range companies {
 			s := stats[c.ID]
 			c.Stats = &s
 		}
 	}
-	return companies, next, nil
+	return companies, next, total, nil
 }
 
 // readCompanyDomains fills the domains of the companies, the primary one first.

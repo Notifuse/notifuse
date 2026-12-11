@@ -1267,10 +1267,10 @@ func TestImportByEmailDomainDuringDomainMoveLinksCurrentOwner(t *testing.T) {
 				return
 			}
 			// Two committed changes of the companies: the domain leaves A, then joins B.
-			if _, _, err := companies.UpsertCompany(ctx, f.workspace.ID, &domain.Company{ID: "own-a", Domains: []string{}}); err != nil {
+			if _, _, err := companies.UpsertCompany(ctx, f.workspace.ID, &domain.Company{ID: "own-a", Domains: []string{}}, domain.UpsertCompanyOptions{}); err != nil {
 				panic(err)
 			}
-			if _, _, err := companies.UpsertCompany(ctx, f.workspace.ID, &domain.Company{ID: "own-b", Domains: []string{d}}); err != nil {
+			if _, _, err := companies.UpsertCompany(ctx, f.workspace.ID, &domain.Company{ID: "own-b", Domains: []string{d}}, domain.UpsertCompanyOptions{}); err != nil {
 				panic(err)
 			}
 		})

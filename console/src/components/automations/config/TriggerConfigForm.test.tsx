@@ -125,6 +125,7 @@ interface TriggerConfigLike {
   link_url?: string
   broadcast_id?: string
   template_id?: string
+  company_id?: string
 }
 
 const renderForm = (config: TriggerConfigLike, onChange = vi.fn(), canReadTemplates?: boolean, readOnly?: boolean) => {
@@ -333,6 +334,37 @@ describe('TriggerConfigForm event change', () => {
     expect(emitted.link_url).toBeUndefined()
     expect(emitted.broadcast_id).toBeUndefined()
     expect(emitted.template_id).toBeUndefined()
+  })
+})
+
+describe('TriggerConfigForm company event change', () => {
+  it.each([
+    { pick: 'Linked', kind: 'company.linked' },
+    { pick: 'Unlinked', kind: 'company.unlinked' }
+  ])('keeps the company filter when $pick is picked', async ({ pick, kind }) => {
+    const onChange = renderForm({ event_kind: 'company.linked', frequency: 'every_time', company_id: 'co-1' })
+
+    await userEvent.click(screen.getByRole('combobox'))
+    await userEvent.click(await screen.findByRole('menuitemcheckbox', { name: pick }))
+
+    const emitted = onChange.mock.calls[onChange.mock.calls.length - 1][0]
+    expect(emitted.event_kind).toBe(kind)
+    expect(emitted.company_id).toBe('co-1')
+  })
+
+  it('drops the company filter for an event outside the company group', async () => {
+    // The server refuses a company filter on any event but company.*.
+    const onChange = renderForm({ event_kind: 'company.linked', frequency: 'every_time', company_id: 'co-1' })
+
+    await userEvent.click(screen.getByRole('combobox'))
+    // The group is found by its text.
+    const contactGroup = (await screen.findAllByRole('menuitemcheckbox')).find((item) => item.textContent === 'Contact')!
+    await userEvent.click(contactGroup)
+    await userEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Created' }))
+
+    const emitted = onChange.mock.calls[onChange.mock.calls.length - 1][0]
+    expect(emitted.event_kind).toBe('contact.created')
+    expect(emitted.company_id).toBeUndefined()
   })
 })
 

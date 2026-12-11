@@ -4,6 +4,7 @@ import { msg } from '@lingui/core/macro'
 import type { MenuProps } from 'antd'
 import {
   AlignJustify,
+  Building2,
   ChartLine,
   Files,
   LayoutGrid,
@@ -71,6 +72,7 @@ export function selectedMenuKey(pathname: string): string {
     ['/lists', 'contacts'],
     ['/templates', 'templates'],
     ['/blog', 'blog'],
+    ['/companies', 'companies'],
     ['/contacts', 'contacts'],
     ['/file-manager', 'file-manager'],
     ['/transactional-notifications', 'transactional-notifications'],
@@ -237,6 +239,7 @@ const LABELS = {
   filters: msg`Filters`,
   annotations: msg`Annotations`,
   contacts: msg`Contacts`,
+  companies: msg`Companies`,
   broadcasts: msg`Broadcasts`,
   automations: msg`Automations`,
   transactional: msg`Transactional`,
@@ -265,6 +268,7 @@ const PAGE_LABELS: Record<string, MessageDescriptor> = {
   analytics: LABELS.dashboard,
   'web-analytics': LABELS.webAnalytics,
   contacts: LABELS.contacts,
+  companies: LABELS.companies,
   broadcasts: LABELS.broadcasts,
   automations: LABELS.automations,
   'transactional-notifications': LABELS.transactional,
@@ -414,6 +418,18 @@ export function buildMenuItems({
           params: { workspaceId }
         },
         label(LABELS.contacts)
+      )
+    },
+    // The companies and their links to contacts are read with contacts read.
+    hasAccess('contacts') && {
+      key: 'companies',
+      icon: icon(Building2),
+      label: link(
+        {
+          to: '/console/workspace/$workspaceId/companies',
+          params: { workspaceId }
+        },
+        label(LABELS.companies)
       )
     },
     hasAccess('broadcasts') && {

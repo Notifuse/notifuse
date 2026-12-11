@@ -8,6 +8,8 @@ import { useLingui } from '@lingui/react/macro'
 import { workspaceContactsRoute, type ContactsSearch } from '../router'
 import { contactsApi, designationOf, type Contact } from '../services/api/contacts'
 import { contactListApi } from '../services/api/contact_list'
+import { companiesApi } from '../services/api/companies'
+import { companyKeys } from '../components/companies/companyQueryKeys'
 import { useAuth, useWorkspacePermissions } from '../contexts/AuthContext'
 import { Panel, RailCard, TableToolbar, useNumberFormat } from '../components/layout'
 import { ContactsRail } from '../components/contacts/ContactsRail'
@@ -61,7 +63,8 @@ const ROW_FILTER_RESET: Partial<ContactsSearch> = {
   tracking_opens_consent: undefined,
   tracking_clicks_consent: undefined,
   segments: undefined,
-  contact_list_status: undefined
+  contact_list_status: undefined,
+  company_id: undefined
 }
 
 function readStoredColumns(): Record<string, boolean> {
@@ -120,9 +123,21 @@ export function ContactsPage() {
     segment_id: view.kind === 'segment' ? view.segmentId : undefined
   }
   const tableSearch = toTableSearch(effectiveSearch)
+  const [visibleColumns, setVisibleColumns] = React.useState<Record<string, boolean>>(readStoredColumns)
+  // The « Company » column reads each row's companies: only while it shows.
+  const withCompanies = !!visibleColumns.company
   const table = useContactsTableQuery(workspaceId, tableSearch, {
-    enabled: canReadContacts && !permissionsLoading
+    enabled: canReadContacts && !permissionsLoading,
+    withCompanies
   })
+  // The company the rows are filtered on, named in its pill and in the export.
+  const filterCompany = useQuery({
+    queryKey: companyKeys.detail(workspaceId, search.company_id ?? ''),
+    queryFn: async () => (await companiesApi.get({ workspace_id: workspaceId, id: search.company_id ?? '' })).company,
+    enabled: canReadContacts && !!search.company_id,
+    retry: false
+  })
+  const filterCompanyName = search.company_id ? filterCompany.data?.name : undefined
 
   const list = view.kind === 'list' ? lists.find((l) => l.id === view.listId) : undefined
   const segment = view.kind === 'segment' ? segments.find((s) => s.id === view.segmentId) : undefined
@@ -182,7 +197,6 @@ export function ContactsPage() {
   }, [searchInput, commitSearch])
 
   // ---- Columns
-  const [visibleColumns, setVisibleColumns] = React.useState<Record<string, boolean>>(readStoredColumns)
   const selectableColumns = useSelectableColumns(workspace)
   const columnChoices = selectableColumns.map((column) => ({ ...column, visible: !!visibleColumns[column.key] }))
   const setColumnVisible = (key: string, visible: boolean) =>
@@ -726,6 +740,7 @@ export function ContactsPage() {
                           }
                           onRemove={(key) => go((prev) => ({ ...prev, [key]: undefined, limit: undefined }), true)}
                           onClear={clearFilters}
+                          companyName={filterCompanyName}
                         />
                       </>
                     }
@@ -777,6 +792,7 @@ export function ContactsPage() {
         contact={search.contact}
         tableSearch={tableSearch}
         tableEnabled={canReadContacts}
+        tableWithCompanies={withCompanies}
         viewName={viewName}
         exactTotal={exactTotal}
         lists={lists}
@@ -839,6 +855,7 @@ export function ContactsPage() {
           workspaceId={workspaceId}
           workspace={workspace}
           filters={tableSearch}
+          companyName={filterCompanyName}
           segmentsData={segments}
           listsData={lists}
         />

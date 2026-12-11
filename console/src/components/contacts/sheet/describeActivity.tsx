@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import {
   Bot,
+  Building2,
   Eye,
   Flag,
   Globe,
@@ -44,6 +45,7 @@ import { LIST_STATUS_LABEL } from '../contactDisplay'
 import { formatDuration } from '../visits/duration'
 import { ActivityCode as Code, ActivityLink as LinkButton, ActivityStrong as Strong } from './activityParts'
 import { useContactFieldLabel } from './contactFieldLabels'
+import { companyLinkName } from './activityLabel'
 
 export type ActivityTone = 'primary' | 'green' | 'amber' | 'gray' | 'red' | 'blue'
 
@@ -434,6 +436,38 @@ export function useActivityDescriber({
     return { icon: Flag, tone: 'green', title: <Trans>Completed the automation {name}</Trans>, source }
   }
 
+  // A link to a company: made, changed (role, primary company) or removed.
+  const companyLink = (entry: ContactTimelineEntry): ActivityDescription => {
+    const name = <Strong>{companyLinkName(entry) || t`a company`}</Strong>
+    const source = t`Company`
+    if (entry.kind === 'company.unlinked' || entry.operation === 'delete') {
+      return { icon: Building2, tone: 'gray', title: <Trans>Removed from {name}</Trans>, source }
+    }
+    if (entry.kind === 'company.linked' || entry.operation === 'insert') {
+      const role = changeNew<string>(entry, 'role') || undefined
+      return { icon: Building2, tone: 'blue', title: <Trans>Linked to {name}</Trans>, meta: role, source }
+    }
+    // An update records only what changed: the role, the primary company, or both.
+    const roleChanged = !!entry.changes && 'role' in entry.changes
+    const oldRole = changeOld<string>(entry, 'role')
+    const newRole = changeNew<string>(entry, 'role')
+    const roleMeta = roleChanged
+      ? newRole
+        ? oldRole
+          ? `${oldRole} → ${newRole}`
+          : t`Role: ${newRole}`
+        : t`Role removed`
+      : undefined
+    const primary = changeNew<boolean>(entry, 'is_primary')
+    if (primary === true) {
+      return { icon: Building2, tone: 'blue', title: <Trans>{name} becomes the primary company</Trans>, meta: roleMeta, source }
+    }
+    if (primary === false) {
+      return { icon: Building2, tone: 'gray', title: <Trans>{name} is no longer the primary company</Trans>, meta: roleMeta, source }
+    }
+    return { icon: Building2, tone: 'gray', title: <Trans>Role at {name} changed</Trans>, meta: roleMeta, source }
+  }
+
   return (entry) => {
     switch (entry.entity_type) {
       case 'message_history':
@@ -454,6 +488,8 @@ export function useActivityDescriber({
         return webPage(entry)
       case 'automation':
         return automation(entry)
+      case 'contact_company':
+        return companyLink(entry)
       default: {
         const kind = <Code>{entry.kind}</Code>
         return { icon: Zap, tone: 'gray', title: <Trans>Activity {kind}</Trans>, source: entry.entity_type }

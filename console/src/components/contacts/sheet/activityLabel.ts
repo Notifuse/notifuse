@@ -1,6 +1,7 @@
 import type { I18n } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import type {
+  ContactCompanyEntityData,
   ContactListEntityData,
   ContactSegmentEntityData,
   ContactTimelineEntry,
@@ -9,7 +10,21 @@ import type {
   MessageHistoryEntityData
 } from '../../../services/api/contact_timeline'
 import { INBOUND_EVENT_LABELS } from '../../logs/labels'
-import { changeNew } from '../../timeline/webPageUrl'
+import { changeNew, changeOld } from '../../timeline/webPageUrl'
+
+/**
+ * The company a link entry names: its current name while it exists, else the name the entry
+ * recorded (a removed link records it as the old value), else its id.
+ */
+export function companyLinkName(entry: ContactTimelineEntry): string {
+  return (
+    (entry.entity_data as ContactCompanyEntityData | undefined)?.name ||
+    changeNew<string>(entry, 'company_name') ||
+    changeOld<string>(entry, 'company_name') ||
+    entry.entity_id ||
+    ''
+  )
+}
 
 const LABELS = {
   click: msg`Click`,
@@ -24,7 +39,8 @@ const LABELS = {
   event: msg`Event`,
   visit: msg`Site visit`,
   page: msg`Page view`,
-  automation: msg`Automation`
+  automation: msg`Automation`,
+  company: msg`Company`
 }
 
 /** A short label of an activity entry, for the Last activity KPI: « Click · Newsletter ». */
@@ -69,6 +85,8 @@ export function activityLabel(entry: ContactTimelineEntry, i18n: I18n): string {
       return join('page')
     case 'automation':
       return join('automation')
+    case 'contact_company':
+      return join('company', companyLinkName(entry))
     default:
       return entry.kind
   }

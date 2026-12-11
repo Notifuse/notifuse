@@ -69,7 +69,7 @@ func TestCompanyServicePermissions(t *testing.T) {
 	}
 	writes := map[string]func(*CompanyService) error{
 		"upsert": func(s *CompanyService) error {
-			_, _, err := s.UpsertCompany(ctx, "ws", &domain.Company{Name: "A"})
+			_, _, err := s.UpsertCompany(ctx, "ws", &domain.Company{Name: "A"}, domain.UpsertCompanyOptions{})
 			return err
 		},
 		"delete": func(s *CompanyService) error { return s.DeleteCompany(ctx, "ws", "co") },
@@ -111,13 +111,26 @@ func TestCompanyServiceReads(t *testing.T) {
 
 	t.Run("list validates the query and never answers a null list", func(t *testing.T) {
 		s, m := newCompanyServiceForTest(t, companyPerson, readOnly)
-		m.companies.EXPECT().ListCompanies(gomock.Any(), "ws", domain.CompanyListQuery{Domain: "acme.com", Limit: 20}).Return(nil, "", nil)
+		m.companies.EXPECT().ListCompanies(gomock.Any(), "ws", domain.CompanyListQuery{Domain: "acme.com", Limit: 20}).Return(nil, "", nil, nil)
 		got, err := s.ListCompanies(ctx, "ws", domain.CompanyListQuery{Domain: "WWW.Acme.com"})
 		require.NoError(t, err)
 		assert.NotNil(t, got.Companies)
+		assert.Nil(t, got.Total)
 		_, err = s.ListCompanies(ctx, "ws", domain.CompanyListQuery{Limit: 101})
 		var v domain.ValidationError
 		assert.ErrorAs(t, err, &v)
+	})
+
+	t.Run("list passes with_total and answers the count", func(t *testing.T) {
+		s, m := newCompanyServiceForTest(t, companyPerson, readOnly)
+		seven := 7
+		m.companies.EXPECT().ListCompanies(gomock.Any(), "ws", domain.CompanyListQuery{Search: "ac", Limit: 20, WithTotal: true}).
+			Return([]*domain.Company{{ID: "co"}}, "n", &seven, nil)
+		got, err := s.ListCompanies(ctx, "ws", domain.CompanyListQuery{Search: "ac", WithTotal: true})
+		require.NoError(t, err)
+		require.NotNil(t, got.Total)
+		assert.Equal(t, 7, *got.Total)
+		assert.Equal(t, "n", got.NextCursor)
 	})
 
 	t.Run("get adds the card's stats, zero for a company without contacts", func(t *testing.T) {
@@ -168,18 +181,36 @@ func TestCompanyServiceWrites(t *testing.T) {
 
 	t.Run("upsert validates before writing", func(t *testing.T) {
 		s, _ := newCompanyServiceForTest(t, companyPerson, readWrite)
-		_, _, err := s.UpsertCompany(ctx, "ws", &domain.Company{Name: "A", Domains: []string{"gmail.com"}})
+		_, _, err := s.UpsertCompany(ctx, "ws", &domain.Company{Name: "A", Domains: []string{"gmail.com"}}, domain.UpsertCompanyOptions{})
 		var v domain.ValidationError
 		require.ErrorAs(t, err, &v)
-		_, _, err = s.UpsertCompany(ctx, "ws", nil)
+		_, _, err = s.UpsertCompany(ctx, "ws", nil, domain.UpsertCompanyOptions{})
 		require.ErrorAs(t, err, &v)
 	})
 
 	t.Run("upsert passes typed errors through", func(t *testing.T) {
 		s, m := newCompanyServiceForTest(t, companyPerson, readWrite)
-		m.companies.EXPECT().UpsertCompany(gomock.Any(), "ws", gomock.Any()).Return(nil, false, domain.ErrCompanyIdentityConflict)
-		_, _, err := s.UpsertCompany(ctx, "ws", &domain.Company{ID: "a", Name: "A"})
+		m.companies.EXPECT().UpsertCompany(gomock.Any(), "ws", gomock.Any(), domain.UpsertCompanyOptions{}).Return(nil, false, domain.ErrCompanyIdentityConflict)
+		_, _, err := s.UpsertCompany(ctx, "ws", &domain.Company{ID: "a", Name: "A"}, domain.UpsertCompanyOptions{})
 		assert.ErrorIs(t, err, domain.ErrCompanyIdentityConflict)
+	})
+
+	t.Run("upsert passes create_only to the repository", func(t *testing.T) {
+		s, m := newCompanyServiceForTest(t, companyPerson, readWrite)
+		m.companies.EXPECT().UpsertCompany(gomock.Any(), "ws", gomock.Any(), domain.UpsertCompanyOptions{CreateOnly: true}).
+			Return(nil, false, &domain.ErrCompanyAlreadyExists{CompanyID: "co"})
+		_, _, err := s.UpsertCompany(ctx, "ws", &domain.Company{Name: "A"}, domain.UpsertCompanyOptions{CreateOnly: true})
+		var exists *domain.ErrCompanyAlreadyExists
+		require.ErrorAs(t, err, &exists)
+		assert.Equal(t, "co", exists.CompanyID)
+	})
+
+	t.Run("create_only with an id is refused before writing", func(t *testing.T) {
+		s, _ := newCompanyServiceForTest(t, companyPerson, readWrite)
+		_, _, err := s.UpsertCompany(ctx, "ws", &domain.Company{ID: "co", Name: "A"}, domain.UpsertCompanyOptions{CreateOnly: true})
+		var v domain.ValidationError
+		require.ErrorAs(t, err, &v)
+		assert.Equal(t, "create_only cannot be used with an id", v.Message)
 	})
 
 	t.Run("delete starts the deletion; one already under way is not an error", func(t *testing.T) {
@@ -195,15 +226,15 @@ func TestCompanyServiceWrites(t *testing.T) {
 	t.Run("import writes each row on its own and reports it", func(t *testing.T) {
 		s, m := newCompanyServiceForTest(t, companyPerson, readWrite)
 		gomock.InOrder(
-			m.companies.EXPECT().UpsertCompany(gomock.Any(), "ws", gomock.Any()).DoAndReturn(func(_ context.Context, _ string, c *domain.Company) (*domain.Company, bool, error) {
+			m.companies.EXPECT().UpsertCompany(gomock.Any(), "ws", gomock.Any(), domain.UpsertCompanyOptions{}).DoAndReturn(func(_ context.Context, _ string, c *domain.Company, _ domain.UpsertCompanyOptions) (*domain.Company, bool, error) {
 				assert.Equal(t, "A", c.Name)
 				require.NotNil(t, c.City)
 				assert.True(t, c.City.IsNull, "a null cell clears")
 				return &domain.Company{ID: "a"}, true, nil
 			}),
-			m.companies.EXPECT().UpsertCompany(gomock.Any(), "ws", gomock.Any()).Return(nil, false, &domain.ErrCompanyDomainTaken{Domain: "b.com", CompanyID: "x"}),
-			m.companies.EXPECT().UpsertCompany(gomock.Any(), "ws", gomock.Any()).Return(nil, false, errors.New("failed to upsert: "+domain.ErrCompanyNameRequired.Error())),
-			m.companies.EXPECT().UpsertCompany(gomock.Any(), "ws", gomock.Any()).Return(&domain.Company{ID: "d"}, false, nil),
+			m.companies.EXPECT().UpsertCompany(gomock.Any(), "ws", gomock.Any(), domain.UpsertCompanyOptions{}).Return(nil, false, &domain.ErrCompanyDomainTaken{Domain: "b.com", CompanyID: "x"}),
+			m.companies.EXPECT().UpsertCompany(gomock.Any(), "ws", gomock.Any(), domain.UpsertCompanyOptions{}).Return(nil, false, errors.New("failed to upsert: "+domain.ErrCompanyNameRequired.Error())),
+			m.companies.EXPECT().UpsertCompany(gomock.Any(), "ws", gomock.Any(), domain.UpsertCompanyOptions{}).Return(&domain.Company{ID: "d"}, false, nil),
 		)
 		got, err := s.ImportCompanies(ctx, "ws", []json.RawMessage{
 			json.RawMessage(`{"name":"A","city":null}`),
@@ -237,7 +268,7 @@ func TestCompanyServiceWrites(t *testing.T) {
 
 	t.Run("import stops when the caller is gone", func(t *testing.T) {
 		s, m := newCompanyServiceForTest(t, companyPerson, readWrite)
-		m.companies.EXPECT().UpsertCompany(gomock.Any(), "ws", gomock.Any()).Return(nil, false, context.Canceled)
+		m.companies.EXPECT().UpsertCompany(gomock.Any(), "ws", gomock.Any(), domain.UpsertCompanyOptions{}).Return(nil, false, context.Canceled)
 		_, err := s.ImportCompanies(ctx, "ws", []json.RawMessage{json.RawMessage(`{"name":"A"}`), json.RawMessage(`{"name":"B"}`)})
 		assert.ErrorIs(t, err, context.Canceled)
 	})
