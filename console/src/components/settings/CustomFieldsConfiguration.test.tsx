@@ -12,6 +12,7 @@ import { workspaceService } from '../../services/api/workspace'
 vi.mock('../../services/api/workspace', () => ({
   workspaceService: {
     setCustomFieldLabels: vi.fn().mockResolvedValue({ status: 'success' }),
+    setCompanyCustomFieldLabels: vi.fn().mockResolvedValue({ status: 'success' }),
     update: vi.fn(),
     get: vi.fn().mockResolvedValue({ workspace: { id: 'ws1', settings: { custom_field_labels: {} } } })
   }
@@ -20,20 +21,29 @@ vi.mock('../../services/api/workspace', () => ({
 // Empty messages: the Lingui macro falls back to the source text as the message.
 i18n.loadAndActivate({ locale: 'en', messages: {} })
 
-const makeWorkspace = (labels: Record<string, string> = {}): Workspace =>
+const makeWorkspace = (
+  labels: Record<string, string> = {},
+  companyLabels: Record<string, string> = {}
+): Workspace =>
   ({
     id: 'ws1',
     name: 'WS',
-    settings: { custom_field_labels: labels }
+    settings: { custom_field_labels: labels, company_custom_field_labels: companyLabels }
   }) as unknown as Workspace
 
-const renderComponent = (canManage: boolean, labels: Record<string, string> = {}) =>
+const renderComponent = (
+  canManage: boolean,
+  labels: Record<string, string> = {},
+  target: 'contacts' | 'companies' = 'contacts',
+  companyLabels: Record<string, string> = {}
+) =>
   render(
     <I18nProvider i18n={i18n}>
       <ConfigProvider>
         <App>
           <CustomFieldsConfiguration
-            workspace={makeWorkspace(labels)}
+            target={target}
+            workspace={makeWorkspace(labels, companyLabels)}
             onWorkspaceUpdate={vi.fn()}
             canManage={canManage}
           />
@@ -126,7 +136,7 @@ describe('CustomFieldsConfiguration', () => {
 
     // Select a field and enter a label in the modal.
     fireEvent.click(screen.getByText('custom_string_1'))
-    fireEvent.change(screen.getByPlaceholderText(/e\.g\., Company Name/i), {
+    fireEvent.change(screen.getByPlaceholderText('e.g., Plan, Account manager'), {
       target: { value: 'My Company' }
     })
     fireEvent.click(screen.getByRole('button', { name: /^Save$/i }))
@@ -208,5 +218,79 @@ describe('CustomFieldsConfiguration', () => {
         custom_field_labels: { custom_string_1: 'Company' }
       })
     )
+  })
+
+  it('titles the contacts section and reads the contact labels only', async () => {
+    renderComponent(true, { custom_string_1: 'Tier' }, 'contacts', { custom_string_1: 'Plan' })
+    expect(screen.getByRole('heading', { name: 'Contacts' })).toBeInTheDocument()
+    expect(screen.getByText('Name the free fields of your contacts')).toBeInTheDocument()
+    expect(screen.getByText('Tier')).toBeInTheDocument()
+    expect(screen.queryByText('Plan')).toBeNull()
+  })
+})
+
+describe('CustomFieldsConfiguration for companies', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('reads the company labels, under its own title', () => {
+    renderComponent(true, { custom_string_1: 'Tier' }, 'companies', { custom_string_1: 'Plan', custom_number_2: 'Seats' })
+    expect(screen.getByRole('heading', { name: 'Companies' })).toBeInTheDocument()
+    expect(screen.getByText('Name the free fields of your companies')).toBeInTheDocument()
+    expect(rows()).toEqual([expect.stringContaining('Plan'), expect.stringContaining('Seats')])
+    expect(screen.queryByText('Tier')).toBeNull()
+  })
+
+  it('names a slot through the company labels endpoint, never the contact one', async () => {
+    renderComponent(true, {}, 'companies', {})
+    fireEvent.click(screen.getByRole('button', { name: 'Name a slot' }))
+    fireEvent.click(screen.getByText('custom_string_1'))
+    fireEvent.change(screen.getByPlaceholderText('e.g., Plan, Account manager'), { target: { value: 'Plan' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/i }))
+
+    await waitFor(() =>
+      expect(workspaceService.setCompanyCustomFieldLabels).toHaveBeenCalledWith({
+        workspace_id: 'ws1',
+        company_custom_field_labels: { custom_string_1: 'Plan' }
+      })
+    )
+    expect(workspaceService.setCustomFieldLabels).not.toHaveBeenCalled()
+    expect(workspaceService.get).toHaveBeenCalledWith('ws1')
+  })
+
+  it('renames a company label', async () => {
+    renderComponent(true, {}, 'companies', { custom_string_1: 'Plan', custom_number_1: 'Seats' })
+    await openMenuOf('Plan')
+    fireEvent.click(await screen.findByText('Rename'))
+    fireEvent.change(await screen.findByDisplayValue('Plan'), { target: { value: 'Tier' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/i }))
+    await waitFor(() =>
+      expect(workspaceService.setCompanyCustomFieldLabels).toHaveBeenCalledWith({
+        workspace_id: 'ws1',
+        company_custom_field_labels: { custom_string_1: 'Tier', custom_number_1: 'Seats' }
+      })
+    )
+  })
+
+  it('removes a company label after saying the company values stay', async () => {
+    renderComponent(true, {}, 'companies', { custom_string_1: 'Plan', custom_number_1: 'Seats' })
+    await openMenuOf('Seats')
+    fireEvent.click(await screen.findByText('Remove label'))
+    expect(await screen.findByText('The values stay on your companies; only the label is removed.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    await waitFor(() =>
+      expect(workspaceService.setCompanyCustomFieldLabels).toHaveBeenCalledWith({
+        workspace_id: 'ws1',
+        company_custom_field_labels: { custom_string_1: 'Plan' }
+      })
+    )
+    expect(workspaceService.setCustomFieldLabels).not.toHaveBeenCalled()
+  })
+
+  it('locks naming without the right to manage custom fields', () => {
+    renderComponent(false, {}, 'companies', { custom_string_1: 'Plan' })
+    expect(screen.getByRole('button', { name: 'Actions' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Name a free slot/ })).toBeDisabled()
   })
 })

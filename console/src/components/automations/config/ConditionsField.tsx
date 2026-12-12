@@ -153,6 +153,8 @@ export const ConditionsField: React.FC<ConditionsFieldProps> = ({
           lists={lists}
           workspaceId={workspace.id}
           canReadTemplates={canReadTemplates}
+          customFieldLabels={workspace.settings?.custom_field_labels}
+          companyCustomFieldLabels={workspace.settings?.company_custom_field_labels}
         />
       </Drawer>
     </>

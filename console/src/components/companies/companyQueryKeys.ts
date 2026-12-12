@@ -6,6 +6,8 @@ export const companyKeys = {
   list: (workspaceId: string, search: string) => ['companies', workspaceId, 'list', search] as const,
   /** The picker of the link window: a search with stats, never the page's list. */
   picker: (workspaceId: string, search: string) => ['companies', workspaceId, 'picker', search] as const,
+  /** The company filter of a company.* trigger: a search without stats. */
+  trigger: (workspaceId: string, search: string) => ['companies', workspaceId, 'trigger', search] as const,
   detail: (workspaceId: string, id: string) => ['companies', workspaceId, 'detail', id] as const,
   contacts: (workspaceId: string, id: string, search: string) =>
     ['companies', workspaceId, 'contacts', id, search] as const

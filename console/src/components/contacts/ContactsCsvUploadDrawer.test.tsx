@@ -333,3 +333,78 @@ describe('ContactsCsvUploadDrawer', () => {
     expect(batchImport).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('ContactsCsvUploadDrawer companies', () => {
+  const linkOption = () => screen.getByRole('checkbox', { name: 'Link each contact to the company of its email domain' })
+
+  it('offers the company fields for a column, under their own group', async () => {
+    csv(['email', 'societe'], [['a@b.co', 'acme.com']])
+    renderDrawer()
+    await uploadCsv()
+    const select = await screen.findByRole('combobox', { name: 'Field for the column societe' })
+    fireEvent.mouseDown(select)
+    // The list is virtual: a search brings the company fields into view.
+    await userEvent.type(select, 'company')
+    expect(await screen.findByTitle('Company domain')).toBeInTheDocument()
+    expect(screen.getByTitle('Main company (true/false)')).toBeInTheDocument()
+    await userEvent.click(screen.getByTitle('Company domain'))
+    expect(screen.getByText('The import creates no company: create the companies first.')).toBeInTheDocument()
+  })
+
+  it('leaves the email domain option off by default, and sends nothing for it', async () => {
+    csvWithRows(3)
+    createdAll()
+    renderDrawer()
+    await uploadCsv()
+    expect(linkOption()).not.toBeChecked()
+    await userEvent.click(importButton())
+    await waitFor(() => expect(batchImport).toHaveBeenCalled())
+    expect(batchImport.mock.calls[0][0].link_companies_by_email_domain).toBeFalsy()
+    expect(screen.queryByText(/new links? made from the email domain/)).toBeNull()
+  })
+
+  it('sends the option once checked, and says how many links it made', async () => {
+    csvWithRows(3)
+    batchImport.mockImplementation(
+      async ({ contacts }) =>
+        ({
+          operations: contacts.map((c) => ({ email: c.email, action: 'create' })),
+          linked_by_email_domain: 2
+        }) as BatchImportContactsResponse
+    )
+    renderDrawer()
+    await uploadCsv()
+    await userEvent.click(linkOption())
+    await userEvent.click(importButton())
+    await waitFor(() => expect(batchImport).toHaveBeenCalled())
+    expect(batchImport.mock.calls[0][0].link_companies_by_email_domain).toBe(true)
+    expect(await screen.findByText('2 new links made from the email domain')).toBeInTheDocument()
+  })
+
+  it('resumes an import saved with the option, and says the option is kept', async () => {
+    csvWithRows(250)
+    saveProgress({ linkByEmailDomain: true })
+    createdAll()
+    renderDrawer()
+    await uploadCsv()
+    expect(
+      await screen.findByText(
+        'It stopped at row 100 of 250. Resuming keeps the column mapping, the lists and the email domain option of that run.'
+      )
+    ).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Resume from row 100' }))
+    await waitFor(() => expect(batchImport).toHaveBeenCalledTimes(2))
+    expect(batchImport.mock.calls.every(([params]) => params.link_companies_by_email_domain === true)).toBe(true)
+  })
+
+  it('resumes an import saved before the option without it', async () => {
+    csvWithRows(250)
+    saveProgress()
+    createdAll()
+    renderDrawer()
+    await uploadCsv()
+    await userEvent.click(await screen.findByRole('button', { name: 'Resume from row 100' }))
+    await waitFor(() => expect(batchImport).toHaveBeenCalledTimes(2))
+    expect(batchImport.mock.calls.some(([params]) => params.link_companies_by_email_domain)).toBe(false)
+  })
+})

@@ -15,6 +15,8 @@ export interface InputDimensionFiltersProps {
   addLabel?: string
   /** Set once Confirm was refused: the incomplete parts of the rows turn red. */
   showErrors?: boolean
+  /** The most filters the condition takes: the add button gives way to a notice once reached. */
+  maxFilters?: number
 }
 
 /**
@@ -28,7 +30,8 @@ export const InputDimensionFilters = ({
   schema,
   customFieldLabels,
   addLabel,
-  showErrors
+  showErrors,
+  maxFilters
 }: InputDimensionFiltersProps) => {
   const { t } = useLingui()
   const filters = value ?? []
@@ -71,9 +74,13 @@ export const InputDimensionFilters = ({
         </div>
       ))}
       <div className={filters.length ? 'pl-8' : undefined}>
-        <Button type="link" size="small" icon={<FontAwesomeIcon icon={faPlus} />} onClick={add}>
-          {addLabel ?? t`Add a filter`}
-        </Button>
+        {maxFilters !== undefined && filters.length >= maxFilters ? (
+          <span className="text-xs text-ink-3">{t`${maxFilters} filters at most`}</span>
+        ) : (
+          <Button type="link" size="small" icon={<FontAwesomeIcon icon={faPlus} />} onClick={add}>
+            {addLabel ?? t`Add a filter`}
+          </Button>
+        )}
       </div>
     </div>
   )

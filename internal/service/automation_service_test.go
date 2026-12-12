@@ -766,6 +766,39 @@ func TestAutomationService_WebhookNodeTargets(t *testing.T) {
 		assert.Equal(t, "http://10.0.0.5/hook", persisted.Nodes[1].Config["url"])
 		assert.Equal(t, "Renamed", persisted.Name)
 	})
+
+	// The stored nodes are validated again with the rename: one the save rule refuses is a
+	// request to fix, answered with its reason, not a server failure.
+	t.Run("update that omits nodes refuses a stored node the save rules refuse, as a validation error", func(t *testing.T) {
+		service, repo, ctx := newService(t, false)
+		req := decodeUpdateAutomationRequest(t, `{
+			"workspace_id": "workspace-123",
+			"automation": {
+				"id": "auto-123",
+				"workspace_id": "workspace-123",
+				"name": "Renamed",
+				"status": "draft",
+				"list_id": "list-123",
+				"trigger": {"event_kind": "email.opened", "frequency": "once"}
+			}
+		}`)
+		stored := withNode(domain.NodeTypeFilter, nil)
+		stored.Nodes[1].Config = map[string]interface{}{"conditions": map[string]interface{}{
+			"kind": "leaf",
+			"leaf": map[string]interface{}{"source": "companies", "company": map[string]interface{}{
+				"operator": "in", "scope": "any",
+				"filters": []interface{}{map[string]interface{}{
+					"field_name": "domain", "field_type": "string", "operator": "equals", "string_values": []interface{}{"not a domain"},
+				}},
+			}},
+		}}
+		repo.EXPECT().GetByID(ctx, workspaceID, "auto-123").Return(stored, nil)
+
+		err := service.Update(ctx, workspaceID, req.Automation)
+		var validationErr domain.ValidationError
+		require.True(t, errors.As(err, &validationErr), "want a ValidationError, got %v", err)
+		assert.Contains(t, validationErr.Message, "invalid company condition")
+	})
 }
 
 func decodeUpdateAutomationRequest(t *testing.T, body string) *domain.UpdateAutomationRequest {

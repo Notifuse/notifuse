@@ -3,10 +3,12 @@ import { cloneDeep } from 'lodash'
 import { Button, DatePicker, Form, Input, InputNumber, Segmented, Select } from 'antd'
 import type { FormInstance } from 'antd'
 import { useForm } from 'antd/lib/form/Form'
-import { faUser, faFolderOpen } from '@fortawesome/free-regular-svg-icons'
+import { faUser, faFolderOpen, faBuilding } from '@fortawesome/free-regular-svg-icons'
+import { Info } from 'lucide-react'
 import { faMousePointer, faBullseye, faHourglass } from '@fortawesome/free-solid-svg-icons'
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core'
 import {
+  CompanyCondition,
   DimensionFilter,
   EditingNodeLeaf,
   TableSchema,
@@ -14,7 +16,7 @@ import {
   TreeNodeLeaf
 } from '../../services/api/segment'
 import dayjs, { Dayjs } from 'dayjs'
-import { useLingui } from '@lingui/react/macro'
+import { Trans, useLingui } from '@lingui/react/macro'
 import { useBrandName } from '../../hooks/useBrandName'
 import { useQuery } from '@tanstack/react-query'
 import { dataRetentionApi, dataRetentionQueryKey } from '../../services/api/dataRetention'
@@ -26,7 +28,12 @@ import TemplateSelectorInput from '../templates/TemplateSelectorInput'
 import BroadcastSelectorInput from './BroadcastSelectorInput'
 import { TIMELINE_KIND_LABELS } from './timelineKindLabels'
 import { ConditionIcon, EditorLine, type ConditionTone } from './conditionUi'
-import { isFilterRowComplete } from './tree_completeness'
+import {
+  isCompanyConditionComplete,
+  isFilterRowComplete,
+  MAX_COMPANY_CONDITION_FILTERS,
+  MAX_COMPANY_ROLE_LENGTH
+} from './tree_completeness'
 import {
   AGGREGATE_LABELS,
   COUNT_OPERATOR_LABELS,
@@ -901,6 +908,154 @@ export const LeafRetentionForm = (props: LeafFormProps) => {
           </p>
         )}
       </EditorShell>
+    </Form>
+  )
+}
+
+/**
+ * The company condition: the contact has (or has not) one of its companies, or its main company,
+ * meeting every filter, with an optional role. The filters and the role all apply to the same
+ * company. `customFieldLabels` holds the names of the companies' custom fields here.
+ */
+export const LeafCompanyForm = (props: LeafFormProps) => {
+  const { t } = useLingui()
+  const [form] = useForm()
+  const onValuesChange = useLeafDraft(props, form)
+  const { attempted, confirm } = useConfirm(props, form)
+  const editedLeaf = props.editingNodeLeaf.leaf
+  const initialValues = {
+    ...editedLeaf,
+    company: {
+      operator: 'in',
+      scope: 'any',
+      ...editedLeaf?.company,
+      // An absent or empty role operator means any role, as on the server.
+      role_operator: editedLeaf?.company?.role_operator || 'any',
+      filters: editedLeaf?.company?.filters ?? []
+    }
+  }
+  const isJsonField = (filter: DimensionFilter) => props.schema.fields[filter.field_name]?.type === 'json'
+  const rowsComplete = (filters: DimensionFilter[] | undefined) =>
+    (filters ?? []).every((filter) => isFilterRowComplete(filter, isJsonField(filter)))
+  const conditionAccepted = (company: CompanyCondition | undefined) =>
+    rowsComplete(company?.filters) && isCompanyConditionComplete(company)
+  const onSubmit = confirm((values) => conditionAccepted(values.company))
+
+  return (
+    <Form component="div" layout="vertical" form={form} initialValues={initialValues} onValuesChange={onValuesChange}>
+      <Form.Item name="source" noStyle>
+        <Input hidden />
+      </Form.Item>
+      <Form.Item noStyle shouldUpdate>
+        {(funcs) => {
+          const filters: DimensionFilter[] = funcs.getFieldValue(['company', 'filters']) ?? []
+          const operator = funcs.getFieldValue(['company', 'operator'])
+          const scope = funcs.getFieldValue(['company', 'scope'])
+          const roleOperator = funcs.getFieldValue(['company', 'role_operator']) || 'any'
+          const roleValue: string = funcs.getFieldValue(['company', 'role_value']) ?? ''
+          const takesRoleValue = roleOperator === 'contains' || roleOperator === 'equals'
+          const noFilter = filters.length === 0 && roleOperator === 'any'
+          const roleRefused =
+            attempted &&
+            takesRoleValue &&
+            (roleValue.trim() === '' || [...roleValue].length > MAX_COMPANY_ROLE_LENGTH)
+          let hint = t`that meets:`
+          if (noFilter) {
+            if (operator !== 'not_in') hint = t`(at least one linked company)`
+            else if (scope === 'primary') hint = t`(no main company, so no company)`
+            else hint = t`(no linked company)`
+          }
+          return (
+            <EditorShell
+              tone="companies"
+              icon={faBuilding}
+              title={t`Company`}
+              onCancel={props.cancelOrDeleteNode}
+              onConfirm={onSubmit}
+              showsDraftHint={!!props.onDraftChange}
+            >
+              <EditorLine label={t`The contact`}>
+                <Form.Item noStyle name={['company', 'operator']}>
+                  <Segmented
+                    size="small"
+                    options={[
+                      { value: 'in', label: t({ message: 'has', context: 'company condition' }) },
+                      { value: 'not_in', label: t({ message: "doesn't have", context: 'company condition' }) }
+                    ]}
+                  />
+                </Form.Item>
+                <Form.Item noStyle name={['company', 'scope']}>
+                  <Select
+                    size="small"
+                    style={{ width: 230 }}
+                    aria-label={t`Which companies`}
+                    options={[
+                      { value: 'any', label: t`one of its companies` },
+                      { value: 'primary', label: t`its main company` }
+                    ]}
+                  />
+                </Form.Item>
+                <span className="leading-7 text-ink-2">{hint}</span>
+              </EditorLine>
+              <EditorLine label={t`Company`}>
+                <div className="min-w-0 flex-1">
+                  <Form.Item style={{ marginBottom: 0 }} name={['company', 'filters']}>
+                    <InputDimensionFilters
+                      schema={props.schema}
+                      customFieldLabels={props.customFieldLabels}
+                      showErrors={attempted}
+                      maxFilters={MAX_COMPANY_CONDITION_FILTERS}
+                      addLabel={t`Filter on a company field`}
+                    />
+                  </Form.Item>
+                  {attempted && !rowsComplete(filters) && <UnfinishedFiltersMessage />}
+                </div>
+              </EditorLine>
+              <EditorLine label={t`Role`}>
+                <Form.Item noStyle name={['company', 'role_operator']}>
+                  <Select
+                    size="small"
+                    style={{ width: 176 }}
+                    aria-label={t`Role`}
+                    options={[
+                      { value: 'any', label: t({ message: 'any', context: 'company role' }) },
+                      { value: 'contains', label: t`contains` },
+                      { value: 'equals', label: t({ message: 'is', context: 'company role' }) },
+                      { value: 'is_not_set', label: t`is not set` }
+                    ]}
+                  />
+                </Form.Item>
+                {takesRoleValue ? (
+                  // Dropped from the condition when the operator stops taking a value: the server
+                  // refuses a role value beside « any » and « is not set ».
+                  <Form.Item noStyle name={['company', 'role_value']} preserve={false}>
+                    <Input
+                      size="small"
+                      style={{ width: 200 }}
+                      placeholder={t`e.g. purchasing`}
+                      aria-label={t`Role value`}
+                      status={roleRefused ? 'error' : undefined}
+                    />
+                  </Form.Item>
+                ) : null}
+                {roleRefused ? (
+                  <span className="text-xs text-danger-fg">{t`Enter a role of 100 characters at most`}</span>
+                ) : null}
+              </EditorLine>
+              <div className="mt-3 flex items-start gap-2 rounded-md bg-subtle px-2.5 py-2 text-xs text-ink-2">
+                <Info size={14} aria-hidden="true" className="mt-px shrink-0 text-info-fg" />
+                <span>
+                  <Trans>
+                    The filters and the role apply to <strong className="font-semibold text-ink">the same company</strong>.
+                    A contact who buys for a clinic and sits on the board of an insurer does not match "Industry is
+                    Insurance" and "Role contains purchasing".
+                  </Trans>
+                </span>
+              </div>
+            </EditorShell>
+          )
+        }}
+      </Form.Item>
     </Form>
   )
 }

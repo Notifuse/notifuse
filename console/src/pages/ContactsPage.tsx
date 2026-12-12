@@ -693,6 +693,7 @@ export function ContactsPage() {
               segment={segment}
               lists={lists}
               customFieldLabels={workspace.settings?.custom_field_labels ?? {}}
+              companyCustomFieldLabels={workspace.settings?.company_custom_field_labels}
             />
           ) : null}
 

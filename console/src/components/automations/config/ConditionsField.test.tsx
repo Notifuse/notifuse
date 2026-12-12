@@ -19,7 +19,13 @@ const context = vi.hoisted(() => ({ canReadTemplates: true, readOnly: false }))
 vi.mock('../context', () => ({
   useAutomation: () => ({
     lists: [{ id: 'list123', name: 'My List' }],
-    workspace: { id: 'ws1' },
+    workspace: {
+      id: 'ws1',
+      settings: {
+        custom_field_labels: { custom_string_1: 'Société' },
+        company_custom_field_labels: { custom_string_1: 'Plan' }
+      }
+    },
     canReadTemplates: context.canReadTemplates,
     readOnly: context.readOnly
   })
@@ -32,16 +38,25 @@ vi.mock('../../segment/input', () => ({
   TreeNodeInput: ({
     value,
     onChange,
-    canReadTemplates
+    canReadTemplates,
+    schemas,
+    customFieldLabels,
+    companyCustomFieldLabels
   }: {
     value?: TreeNode
     onChange: (tree: TreeNode) => void
     canReadTemplates?: boolean
+    schemas: Record<string, unknown>
+    customFieldLabels?: Record<string, string>
+    companyCustomFieldLabels?: Record<string, string>
   }) => (
     <>
       <button
         data-testid="tree-editor"
         data-can-read-templates={String(canReadTemplates)}
+        data-schemas={Object.keys(schemas).join(',')}
+        data-contact-labels={JSON.stringify(customFieldLabels ?? null)}
+        data-company-labels={JSON.stringify(companyCustomFieldLabels ?? null)}
         data-root-kind={value?.kind}
         onClick={() => onChange(twoLeafTree)}
       >
@@ -49,6 +64,9 @@ vi.mock('../../segment/input', () => ({
       </button>
       <button data-testid="pick-source" onClick={() => onChange(incompleteTree)}>
         pick a source
+      </button>
+      <button data-testid="pick-company" onClick={() => onChange(companyTree)}>
+        pick a company condition
       </button>
     </>
   )
@@ -87,6 +105,36 @@ const emptyTree: TreeNode = { kind: 'branch', branch: { operator: 'and', leaves:
 const incompleteTree: TreeNode = {
   kind: 'branch',
   branch: { operator: 'and', leaves: [{ kind: 'leaf', leaf: { source: 'contacts', contact: { filters: [] } } }] }
+}
+
+// A company condition with no filter and no role: complete, it reads « has at least one company ».
+const companyTree: TreeNode = {
+  kind: 'branch',
+  branch: {
+    operator: 'and',
+    leaves: [{ kind: 'leaf', leaf: { source: 'companies', company: { operator: 'in', scope: 'any', role_operator: 'any', filters: [] } } }]
+  }
+}
+
+// What an API client may save: a JSON company field compared as a string, with no path.
+const apiCompanyJsonTree: TreeNode = {
+  kind: 'branch',
+  branch: {
+    operator: 'and',
+    leaves: [
+      {
+        kind: 'leaf',
+        leaf: {
+          source: 'companies',
+          company: {
+            operator: 'in',
+            scope: 'primary',
+            filters: [{ field_name: 'custom_json_1', field_type: 'string', operator: 'equals', string_values: ['x'] }]
+          }
+        }
+      }
+    ]
+  }
 }
 
 // Controlled, like the real panel: what the field reports becomes its next value. Without
@@ -283,5 +331,31 @@ describe('ConditionsField', () => {
 
     expect(onClear).not.toHaveBeenCalled()
     expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('offers the company condition and hands the editor both label maps of the workspace', async () => {
+    renderField(undefined)
+    await userEvent.click(screen.getByText('Add entry conditions'))
+    const editor = screen.getByTestId('tree-editor')
+    expect(editor.dataset.schemas?.split(',')).toContain('companies')
+    expect(JSON.parse(editor.dataset.contactLabels!)).toEqual({ custom_string_1: 'Société' })
+    expect(JSON.parse(editor.dataset.companyLabels!)).toEqual({ custom_string_1: 'Plan' })
+  })
+
+  it('keeps a company condition picked then confirmed', async () => {
+    const { onChange, onClear } = renderField(undefined)
+    await userEvent.click(screen.getByText('Add entry conditions'))
+    await userEvent.click(screen.getByTestId('pick-company'))
+    await userEvent.click(screen.getByText('Done'))
+    expect(onChange).toHaveBeenLastCalledWith(companyTree)
+    expect(onClear).not.toHaveBeenCalled()
+  })
+
+  it('keeps a company condition an API client saved on a JSON field as a string, through open and close', async () => {
+    const { onChange, onClear } = renderField(apiCompanyJsonTree)
+    await userEvent.click(screen.getByText('Edit'))
+    await userEvent.click(screen.getByText('Done'))
+    expect(onChange).not.toHaveBeenCalled()
+    expect(onClear).not.toHaveBeenCalled()
   })
 })

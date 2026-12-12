@@ -1,9 +1,12 @@
 import { useLingui } from '@lingui/react/macro'
-import type { Contact } from '../../../services/api/contacts'
+import type { ContactCompanyImportEntry, ContactImportRow } from '../../../services/api/contacts'
 import { useAuth } from '../../../contexts/AuthContext'
 import { getCustomFieldLabel } from '../../../hooks/useCustomFieldLabel'
 
-export type ContactFieldGroup = 'required' | 'basic' | 'custom'
+export type ContactFieldGroup = 'required' | 'basic' | 'company' | 'custom'
+
+/** The columns that describe the row's company: sent as one entry of `companies`, never as fields. */
+const COMPANY_FIELDS = ['company_domain', 'company_external_id', 'company_role', 'company_set_primary'] as const
 
 export interface ContactImportField {
   key: string
@@ -39,6 +42,12 @@ export function useContactImportFields(workspaceId: string): ContactImportField[
     ['tracking_opens_consent', t`Opens tracking consent (granted or denied)`],
     ['tracking_clicks_consent', t`Clicks tracking consent (granted or denied)`]
   ]
+  const company: Array<[(typeof COMPANY_FIELDS)[number], string]> = [
+    ['company_domain', t`Company domain`],
+    ['company_external_id', t`Company external ID`],
+    ['company_role', t`Role in the company`],
+    ['company_set_primary', t`Main company (true/false)`]
+  ]
   const custom = CUSTOM_KINDS.flatMap((kind) =>
     [1, 2, 3, 4, 5].map((n) => {
       const key = `custom_${kind}_${n}`
@@ -48,6 +57,7 @@ export function useContactImportFields(workspaceId: string): ContactImportField[
   return [
     { key: 'email', label: t`Email`, group: 'required' },
     ...basic.map(([key, label]) => ({ key, label, group: 'basic' as const })),
+    ...company.map(([key, label]) => ({ key, label, group: 'company' as const })),
     ...custom
   ]
 }
@@ -60,7 +70,7 @@ export const hasIdentifierColumn = (mappings: ColumnMappings): boolean =>
   IDENTIFIER_FIELDS.some((field) => !!mappings[field])
 
 /** Whether a row designates a contact: by its email, its id or its external ID. */
-export const designatesContact = (contact: Partial<Contact>): boolean =>
+export const designatesContact = (contact: ContactImportRow): boolean =>
   IDENTIFIER_FIELDS.some((field) => {
     const value = contact[field]
     return typeof value === 'string' ? value.trim() !== '' : value !== undefined && value !== null
@@ -102,10 +112,58 @@ export function assignColumn(mappings: ColumnMappings, column: string, field: st
   return next
 }
 
-/** One CSV row as a contact: values converted for typed fields, empty cells sent as null. */
-export function rowToContact(row: unknown[], headers: string[], mappings: ColumnMappings): Partial<Contact> {
+/** Why a row's company cells are refused, the console's own check before anything is sent. */
+export type CompanyEntryError = 'both_designators' | 'no_designator' | 'invalid_primary'
+
+const TRUE_CELLS = ['true', '1', 'yes', 'oui']
+const FALSE_CELLS = ['false', '0', 'no', 'non']
+
+/**
+ * The company a row's company cells describe: none when they are all empty, an entry designated
+ * by its domain or its external ID otherwise, or why the row is refused. Cells are trimmed, and
+ * an empty role is left out so that it keeps the stored one.
+ */
+export function companyEntryOfRow(
+  row: unknown[],
+  headers: string[],
+  mappings: ColumnMappings
+): { entry?: ContactCompanyImportEntry } | { error: CompanyEntryError } {
+  const cell = (field: (typeof COMPANY_FIELDS)[number]) => {
+    const column = mappings[field]
+    const index = column ? headers.indexOf(column) : -1
+    const value = index === -1 ? undefined : row[index]
+    return value === undefined || value === null ? '' : String(value).trim()
+  }
+  const domain = cell('company_domain')
+  const externalId = cell('company_external_id')
+  const role = cell('company_role')
+  const primary = cell('company_set_primary').toLowerCase()
+
+  if (domain && externalId) return { error: 'both_designators' }
+  if (!domain && !externalId) return role || primary ? { error: 'no_designator' } : {}
+  let setPrimary: boolean | undefined
+  if (TRUE_CELLS.includes(primary)) setPrimary = true
+  else if (FALSE_CELLS.includes(primary)) setPrimary = false
+  else if (primary) return { error: 'invalid_primary' }
+
+  return {
+    entry: {
+      ...(domain ? { domain } : { external_id: externalId }),
+      ...(role ? { role } : {}),
+      ...(setPrimary !== undefined ? { set_primary: setPrimary } : {})
+    }
+  }
+}
+
+/**
+ * One CSV row as a contact: values converted for typed fields, empty cells sent as null. The
+ * company cells become one entry of `companies` when they describe a company; a refused one is
+ * left out here, the run reports it.
+ */
+export function rowToContact(row: unknown[], headers: string[], mappings: ColumnMappings): ContactImportRow {
   const contact: Record<string, unknown> = {}
   for (const [field, column] of Object.entries(mappings)) {
+    if ((COMPANY_FIELDS as readonly string[]).includes(field)) continue
     const index = headers.indexOf(column)
     if (index === -1 || row[index] === undefined) continue
     let value: unknown = row[index]
@@ -129,5 +187,7 @@ export function rowToContact(row: unknown[], headers: string[], mappings: Column
     }
     contact[field] = value !== '' ? value : null
   }
-  return contact as Partial<Contact>
+  const company = companyEntryOfRow(row, headers, mappings)
+  if ('entry' in company && company.entry) contact.companies = [company.entry]
+  return contact as ContactImportRow
 }

@@ -5,12 +5,15 @@ import { I18nProvider } from '@lingui/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ConditionSentence } from './ConditionSentence'
 import { TableSchemas } from './table_schemas'
-import type { TreeNodeLeaf } from '../../services/api/segment'
+import type { DimensionFilter, TreeNodeLeaf } from '../../services/api/segment'
 
 const { getBroadcast } = vi.hoisted(() => ({ getBroadcast: vi.fn() }))
 vi.mock('../../services/api/broadcast', () => ({ broadcastApi: { get: getBroadcast } }))
 
-const renderLeaf = (leaf: TreeNodeLeaf, extra: { templateName?: (id: string) => string | undefined } = {}) =>
+const renderLeaf = (
+  leaf: TreeNodeLeaf,
+  extra: { templateName?: (id: string) => string | undefined; companyCustomFieldLabels?: Record<string, string> } = {}
+) =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <I18nProvider i18n={i18n}>
@@ -144,5 +147,71 @@ describe('ConditionSentence', () => {
       }
     })
     expect(screen.getByText('custom_event.signup')).toBeTruthy()
+  })
+
+  describe('company condition', () => {
+    const industry: DimensionFilter = {
+      field_name: 'industry',
+      field_type: 'string',
+      operator: 'equals',
+      string_values: ['Health']
+    }
+    const head = () => document.querySelector('span.inline-flex')?.textContent
+
+    it.each([
+      ['in', 'any', [], 'has at least one company', undefined],
+      ['in', 'primary', [], 'has a main company', undefined],
+      ['not_in', 'any', [], 'has no company', undefined],
+      ['not_in', 'primary', [], 'has no main company', undefined],
+      ['in', 'any', [industry], 'has a company', 'whose'],
+      ['in', 'primary', [industry], 'has as main company', 'a company whose'],
+      ['not_in', 'any', [industry], 'has no company', 'whose'],
+      ['not_in', 'primary', [industry], "doesn't have as main company", 'a company whose']
+    ] as const)('reads %s / %s with %j filters as « %s »', (operator, scope, filters, expectedHead, lead) => {
+      renderLeaf({ source: 'companies', company: { operator, scope, filters: [...filters] } })
+      expect(head()).toBe(expectedHead)
+      if (lead) expect(screen.getByText(lead)).toBeTruthy()
+      else expect(screen.queryByText('whose')).toBeNull()
+    })
+
+    it('reads the condition of the decision makers, a renamed field and the role included', () => {
+      renderLeaf(
+        {
+          source: 'companies',
+          company: {
+            operator: 'in',
+            scope: 'primary',
+            role_operator: 'contains',
+            role_value: 'purchasing',
+            filters: [
+              industry,
+              { field_name: 'employee_count', field_type: 'number', operator: 'gte', number_values: [250] },
+              { field_name: 'custom_string_1', field_type: 'string', operator: 'equals', string_values: ['Enterprise'] }
+            ]
+          }
+        },
+        { companyCustomFieldLabels: { custom_string_1: 'Plan' } }
+      )
+      expect(screen.getByText('Industry')).toBeTruthy()
+      expect(screen.getByText('Employees')).toBeTruthy()
+      expect(screen.getByText('Plan')).toBeTruthy()
+      expect(screen.getByText('the role')).toBeTruthy()
+      expect(screen.getByText('purchasing')).toBeTruthy()
+      // One AND per filter after the first, and one before the role.
+      expect(screen.getAllByText('AND')).toHaveLength(3)
+    })
+
+    it('reads a role alone without AND, and a role that is not set', () => {
+      renderLeaf({ source: 'companies', company: { operator: 'in', scope: 'any', role_operator: 'is_not_set' } })
+      expect(head()).toBe('has a company')
+      expect(screen.getByText('the role')).toBeTruthy()
+      expect(screen.getByText('is not set')).toBeTruthy()
+      expect(screen.queryByText('AND')).toBeNull()
+    })
+
+    it('shows « has no company » as a negative condition', () => {
+      renderLeaf({ source: 'companies', company: { operator: 'not_in', scope: 'any', role_operator: 'any', filters: [] } })
+      expect(document.querySelector('span.inline-flex')?.className).toContain('bg-danger-bg')
+    })
   })
 })

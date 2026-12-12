@@ -10,6 +10,7 @@ describe('invalidateAfterCompanyChange', () => {
     const keys = {
       companyList: companyKeys.list('ws', ''),
       companyDetail: companyKeys.detail('ws', 'co1'),
+      triggerPicker: companyKeys.trigger('ws', ''),
       companyContacts: companyKeys.contacts('ws', 'co1', ''),
       sheetByEmail: contactKey('ws', 'ann@x.com'),
       sheetById: ['contact-by-id', 'ws', 'c1'],

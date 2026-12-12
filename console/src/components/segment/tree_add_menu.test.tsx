@@ -58,17 +58,29 @@ const openAddMenu = async () => {
 }
 
 describe('TreeNodeInput — adding', () => {
-  it('lists the five condition types with their description', async () => {
+  it('lists the condition types with their description, the company between lists and activity', async () => {
     renderTree(treeOf())
     const items = await openAddMenu()
     expect(items.map((item) => item.textContent)).toEqual([
       expect.stringContaining('Contact property'),
       expect.stringContaining('List subscription'),
+      expect.stringContaining('Company'),
       expect.stringContaining('Activity'),
       expect.stringContaining('Goal'),
       expect.stringContaining('Data retention')
     ])
     expect(screen.getByText('Is or is not in a list, with a status')).toBeTruthy()
+    expect(screen.getByText('Industry, employees, domain… of its companies, and its role')).toBeTruthy()
+  })
+
+  it('starts a company condition on « has one of its companies », any role, no filter', async () => {
+    const latest = renderTree(treeOf())
+    fireEvent.click((await openAddMenu())[2])
+    expect(await screen.findByText('Confirm')).toBeTruthy()
+    expect(latest.tree.branch?.leaves[0].leaf).toEqual({
+      source: 'companies',
+      company: { operator: 'in', scope: 'any', role_operator: 'any', filters: [] }
+    })
   })
 
   it('lists only the sources it is given', async () => {

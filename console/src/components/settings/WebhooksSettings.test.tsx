@@ -162,6 +162,17 @@ describe('WebhooksSettings', () => {
     )
   })
 
+  it('offers the company events the server lists', async () => {
+    vi.mocked(webhookSubscriptionApi.getEventTypes).mockResolvedValue({
+      event_types: ['contact.created', 'company.linked', 'company.link_updated', 'company.unlinked']
+    })
+    await openEdit('My Own Webhook', 'wh-user')
+
+    for (const type of ['company.linked', 'company.link_updated', 'company.unlinked']) {
+      expect(await screen.findByRole('checkbox', { name: type })).toBeInTheDocument()
+    }
+  })
+
   it('leaves the endpoint URL editable and unwarned for a user-created subscription', async () => {
     await openEdit('My Own Webhook', 'wh-user')
 

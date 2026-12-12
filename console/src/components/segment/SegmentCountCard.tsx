@@ -23,6 +23,8 @@ export interface SegmentCountCardProps {
   valueError?: SegmentValueErrorDetails
   /** The workspace's custom field labels, to name the field of a value error. */
   customFieldLabels?: Record<string, string>
+  /** The workspace's company custom field labels, to name a company field of a value error. */
+  companyCustomFieldLabels?: Record<string, string>
   /** Whether a count can be asked for now (the tree compiles). */
   canCount: boolean
   onCount: () => void
@@ -42,6 +44,7 @@ export function SegmentCountCard({
   error,
   valueError,
   customFieldLabels,
+  companyCustomFieldLabels,
   canCount,
   onCount
 }: SegmentCountCardProps) {
@@ -109,7 +112,7 @@ export function SegmentCountCard({
       {/* One line, whatever the state, so the card keeps its height */}
       <div className="min-h-5 text-xs text-ink-3">
         {valueError && canCount ? (
-          <Tooltip title={segmentValueErrorText(valueError, i18n, customFieldLabels)}>
+          <Tooltip title={segmentValueErrorText(valueError, i18n, customFieldLabels, companyCustomFieldLabels)}>
             <span className="inline-flex items-center gap-1.5 text-warning-fg" data-value-error>
               <FontAwesomeIcon icon={faTriangleExclamation} />
               {t`A contact's value can't be read.`}

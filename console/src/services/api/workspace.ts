@@ -528,6 +528,15 @@ export interface SetCustomFieldLabelsResponse {
   message: string
 }
 
+export interface SetCompanyCustomFieldLabelsRequest {
+  workspace_id: string
+  company_custom_field_labels: Record<string, string>
+}
+
+export interface SetCompanyCustomFieldLabelsResponse {
+  status: string
+}
+
 export interface SetBlogSettingsRequest {
   workspace_id: string
   // Absent leaves the stored flag as it is; only the controls that exist to turn
@@ -691,6 +700,10 @@ export const workspaceService = {
 
   setCustomFieldLabels: (data: SetCustomFieldLabelsRequest) =>
     api.post<SetCustomFieldLabelsResponse>('/api/workspaces.setCustomFieldLabels', data),
+
+  /** The labels of the companies' custom fields; replaces the whole map. */
+  setCompanyCustomFieldLabels: (data: SetCompanyCustomFieldLabelsRequest) =>
+    api.post<SetCompanyCustomFieldLabelsResponse>('/api/workspaces.setCompanyCustomFieldLabels', data),
 
   setBlogSettings: (data: SetBlogSettingsRequest) =>
     api.post<SetBlogSettingsResponse>('/api/workspaces.setBlogSettings', data)

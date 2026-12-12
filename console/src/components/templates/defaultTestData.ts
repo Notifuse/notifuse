@@ -6,11 +6,27 @@
 // endpoint injects it server-side (single source of truth), so it renders in the preview
 // and is echoed back without being hard-coded here.
 export function buildDefaultTestData(endpoint: string, workspaceId: string) {
+  // As a send fills them in: the main company with its fields, then every company, the main
+  // one first and the others with their identity only.
+  const company = {
+    id: 'acme',
+    name: 'Acme',
+    domain: 'acme.com',
+    role: 'Purchasing',
+    is_primary: true,
+    industry: 'Health',
+    employee_count: 250,
+    city: 'Lyon',
+    country: 'FR',
+    custom_string_1: 'Enterprise'
+  }
   return {
     contact: {
       first_name: 'John',
       last_name: 'Doe',
-      email: 'john.doe@example.com'
+      email: 'john.doe@example.com',
+      company,
+      companies: [company, { id: 'globex', name: 'Globex', domain: 'globex.com', is_primary: false }]
     },
     list: {
       id: 'newsletter',

@@ -78,6 +78,27 @@ vi.mock('../../templates/TemplateSelectorInput', () => ({
   )
 }))
 
+// The company selector reads companies; here it shows what the form hands it and reports a choice.
+vi.mock('./TriggerCompanySelect', () => ({
+  TriggerCompanySelect: ({
+    value,
+    onChange,
+    canRead,
+    disabled
+  }: {
+    value?: string
+    onChange: (id: string | undefined) => void
+    canRead: boolean
+    disabled?: boolean
+  }) => (
+    <div data-testid="company-select" data-can-read={String(canRead)} data-disabled={String(!!disabled)}>
+      company:{value ?? 'any'}
+      <button onClick={() => onChange('co-2')}>pick co-2</button>
+      <button onClick={() => onChange(undefined)}>clear company</button>
+    </div>
+  )
+}))
+
 vi.mock('@tanstack/react-query', () => ({
   useQuery: () => ({ data: { lists: [] } })
 }))
@@ -128,7 +149,13 @@ interface TriggerConfigLike {
   company_id?: string
 }
 
-const renderForm = (config: TriggerConfigLike, onChange = vi.fn(), canReadTemplates?: boolean, readOnly?: boolean) => {
+const renderForm = (
+  config: TriggerConfigLike,
+  onChange = vi.fn(),
+  canReadTemplates?: boolean,
+  readOnly?: boolean,
+  canReadContacts?: boolean
+) => {
   render(
     <I18nProvider i18n={i18n}>
       <TriggerConfigForm
@@ -136,6 +163,7 @@ const renderForm = (config: TriggerConfigLike, onChange = vi.fn(), canReadTempla
         onChange={onChange}
         workspaceId="ws1"
         canReadTemplates={canReadTemplates}
+        canReadContacts={canReadContacts}
         readOnly={readOnly}
       />
     </I18nProvider>
@@ -365,6 +393,42 @@ describe('TriggerConfigForm company event change', () => {
     const emitted = onChange.mock.calls[onChange.mock.calls.length - 1][0]
     expect(emitted.event_kind).toBe('contact.created')
     expect(emitted.company_id).toBeUndefined()
+  })
+})
+
+describe('TriggerConfigForm company filter', () => {
+  it.each(['company.linked', 'company.link_updated', 'company.unlinked'])(
+    'offers an optional company for %s, empty meaning every company',
+    (kind) => {
+      renderForm({ event_kind: kind, frequency: 'every_time', company_id: 'co-1' })
+      expect(screen.getByText('Company')).toBeInTheDocument()
+      expect(screen.getByText('Empty: all companies.')).toBeInTheDocument()
+      expect(screen.getByTestId('company-select')).toHaveTextContent('company:co-1')
+    }
+  )
+
+  it('offers no company filter outside the company events', () => {
+    renderForm({ event_kind: 'contact.created', frequency: 'once' })
+    expect(screen.queryByTestId('company-select')).toBeNull()
+  })
+
+  it('writes the picked company, and removes it once cleared', async () => {
+    const onChange = renderForm({ event_kind: 'company.linked', frequency: 'every_time', company_id: 'co-1' })
+    await userEvent.click(screen.getByText('pick co-2'))
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ event_kind: 'company.linked', company_id: 'co-2' }))
+    await userEvent.click(screen.getByText('clear company'))
+    expect(onChange.mock.calls.at(-1)![0].company_id).toBeUndefined()
+  })
+
+  it.each([
+    { canReadContacts: false, readOnly: false },
+    { canReadContacts: true, readOnly: true },
+    { canReadContacts: undefined, readOnly: false }
+  ])('hands Contacts read $canReadContacts and read-only $readOnly to the selector', ({ canReadContacts, readOnly }) => {
+    renderForm({ event_kind: 'company.unlinked', frequency: 'every_time' }, vi.fn(), true, readOnly, canReadContacts)
+    const select = screen.getByTestId('company-select')
+    expect(select.dataset.canRead).toBe(String(canReadContacts ?? true))
+    expect(select.dataset.disabled).toBe(String(readOnly))
   })
 })
 

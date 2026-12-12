@@ -58,7 +58,18 @@ vi.mock('@tanstack/react-router', async () => {
 })
 vi.mock('../../contexts/AuthContext', () => ({
   useWorkspacePermissions: () => ({ permissions: null }),
-  useAuth: () => ({ workspaces: [{ id: 'ws1', settings: { timezone: 'Europe/Paris', custom_field_labels: {} } }] })
+  useAuth: () => ({
+    workspaces: [
+      {
+        id: 'ws1',
+        settings: {
+          timezone: 'Europe/Paris',
+          custom_field_labels: {},
+          company_custom_field_labels: { custom_string_1: 'Tier' }
+        }
+      }
+    ]
+  })
 }))
 vi.mock('../../services/api/list', () => ({
   listsApi: { list: vi.fn().mockResolvedValue({ lists: [{ id: 'news', name: 'Newsletter' }] }) }
@@ -130,6 +141,9 @@ describe('SegmentDrawer — a new segment', () => {
     renderDrawer()
     expect(screen.getByRole('dialog', { name: 'New segment' })).toBeTruthy()
     expect(screen.getByText('Who should be in this segment?')).toBeTruthy()
+    expect(
+      screen.getByText('Add a first condition: a contact property, a list, a company, an activity or a goal.')
+    ).toBeTruthy()
     expect(screen.getByText('New')).toBeTruthy()
     expect(saveButton()).toBeDisabled()
     expect(summaryItems()).toEqual(['Add at least one condition.', 'Give the segment a name.'])
@@ -251,6 +265,27 @@ describe('SegmentDrawer — an existing segment', () => {
     expect(screen.getAllByText('Active').length).toBeGreaterThan(0)
     expect(api.getSegment).not.toHaveBeenCalled()
     expect(screen.getByText('The segment is recomputed when you save.')).toBeTruthy()
+  })
+
+  it('words a company condition with the company field labels', () => {
+    renderDrawer({
+      segment: segment({
+        tree: treeOf({
+          kind: 'leaf',
+          leaf: {
+            source: 'companies',
+            company: {
+              operator: 'in',
+              scope: 'any',
+              filters: [
+                { field_name: 'custom_string_1', field_type: 'string', operator: 'equals', string_values: ['Gold'] }
+              ]
+            }
+          }
+        })
+      })
+    })
+    expect(screen.getAllByText(/Tier/).length).toBeGreaterThan(0)
   })
 
   it('shows a segment being computed', () => {

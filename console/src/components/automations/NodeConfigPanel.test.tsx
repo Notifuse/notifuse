@@ -24,8 +24,20 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
 // the description field the panel owns, and keeps a single textbox on screen to address.
 vi.mock('./config', () => {
   // The email form shows the preview it is given, under its template field.
-  const Stub = ({ canReadTemplates, preview }: { canReadTemplates?: boolean; preview?: ReactNode }) => (
-    <div data-testid="type-form" data-can-read-templates={String(canReadTemplates)}>
+  const Stub = ({
+    canReadTemplates,
+    canReadContacts,
+    preview
+  }: {
+    canReadTemplates?: boolean
+    canReadContacts?: boolean
+    preview?: ReactNode
+  }) => (
+    <div
+      data-testid="type-form"
+      data-can-read-templates={String(canReadTemplates)}
+      data-can-read-contacts={String(canReadContacts)}
+    >
       {preview}
     </div>
   )
@@ -57,6 +69,7 @@ vi.mock('./stats/EmailStepPreview', async () => {
 
 const context = vi.hoisted(() => ({
   canReadTemplates: true,
+  canReadContacts: true,
   readOnly: false,
   workspace: { id: 'ws-1' } as Record<string, unknown>,
   templates: [] as { id: string; name: string }[]
@@ -66,6 +79,7 @@ vi.mock('./context', () => ({
   useAutomation: () => ({
     workspace: context.workspace,
     canReadTemplates: context.canReadTemplates,
+    canReadContacts: context.canReadContacts,
     readOnly: context.readOnly,
     automationId: 'auto-1',
     templates: context.templates
@@ -227,6 +241,19 @@ describe('NodeConfigPanel Templates read', () => {
     renderPanel(makeNode('n1', nodeType, {}))
 
     expect(screen.getByTestId('type-form').getAttribute('data-can-read-templates')).toBe(String(canRead))
+  })
+})
+
+// Without Contacts read the company filter of a company.* trigger shows its saved id, locked.
+describe('NodeConfigPanel Contacts read', () => {
+  afterEach(() => {
+    context.canReadContacts = true
+  })
+
+  it.each([false, true])('passes %s to the trigger form', (canRead) => {
+    context.canReadContacts = canRead
+    renderPanel(makeNode('n1', 'trigger', {}))
+    expect(screen.getByTestId('type-form').getAttribute('data-can-read-contacts')).toBe(String(canRead))
   })
 })
 

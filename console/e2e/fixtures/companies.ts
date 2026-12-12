@@ -307,3 +307,95 @@ export async function mockCompanies(page: Page): Promise<CompaniesStore> {
   })
   return store
 }
+
+// The segments of the companies design. « Décideurs santé » starts with its list condition alone:
+// the tests build its company condition, and the update replaces the stored tree, as the API would.
+const listLeaf = { kind: 'leaf', leaf: { source: 'contact_lists', contact_list: { operator: 'in', list_id: 'newsletter', status: 'active' } } }
+const andOf = (...leaves: unknown[]) => ({ kind: 'branch', branch: { operator: 'and', leaves } })
+
+const SEGMENT_SEEDS = [
+  {
+    id: 'clients-enterprise',
+    name: 'Clients Enterprise',
+    color: 'purple',
+    users_count: 87,
+    tree: andOf({ kind: 'leaf', leaf: { source: 'companies', company: { operator: 'in', scope: 'any', filters: [{ field_name: 'custom_string_1', field_type: 'string', operator: 'equals', string_values: ['Enterprise'] }] } } })
+  },
+  {
+    id: 'sans-entreprise',
+    name: 'Contacts sans entreprise',
+    color: 'orange',
+    users_count: 1342,
+    tree: andOf({ kind: 'leaf', leaf: { source: 'companies', company: { operator: 'not_in', scope: 'any' } } }, listLeaf)
+  },
+  { id: 'sante-decideurs', name: 'Décideurs santé', color: 'blue', users_count: 214, tree: andOf(listLeaf) }
+]
+
+// The members of « Décideurs santé », as the design's segment view lists them.
+const SEGMENT_MEMBERS: Record<string, string[]> = {
+  'sante-decideurs': [CLAIRE, 'thomas.petit@rhone-sante.fr', 'pauline.morel@rhone-sante.fr'],
+  'clients-enterprise': [CLAIRE]
+}
+
+export interface SegmentsStore {
+  segments: (typeof SEGMENT_SEEDS)[number][]
+  /** The bodies of the segment writes, in order. */
+  writes: { endpoint: string; body: Record<string, unknown> }[]
+}
+
+/**
+ * Serves the segments of the companies design over mockCompanies, which must be called first: the
+ * segments list, a segment, its members in contacts.list, its count and its writes.
+ */
+export async function mockCompanySegments(page: Page, companies: CompaniesStore): Promise<SegmentsStore> {
+  const store: SegmentsStore = { segments: SEGMENT_SEEDS.map((s) => structuredClone(s)), writes: [] }
+  const full = (s: SegmentsStore['segments'][number]) => ({
+    ...s,
+    timezone: 'Europe/Paris',
+    version: 1,
+    status: 'active',
+    db_created_at: '2026-10-02T09:00:00Z',
+    db_updated_at: '2026-11-12T09:00:00Z'
+  })
+  await page.route('https://localapi.notifuse.com:4000/**', async (route: Route) => {
+    const request = route.request()
+    if (request.resourceType() !== 'fetch' && request.resourceType() !== 'xhr') return route.fallback()
+    const url = new URL(request.url())
+    const path = url.pathname
+    const body = (request.postDataJSON() ?? {}) as Record<string, unknown>
+
+    if (path.endsWith('/api/segments.list')) return route.fulfill(json({ segments: store.segments.map(full) }))
+    if (path.endsWith('/api/segments.get')) {
+      const segment = store.segments.find((s) => s.id === url.searchParams.get('id'))
+      return segment ? route.fulfill(json({ segment: full(segment) })) : route.fulfill(notFound('segment not found'))
+    }
+    if (path.endsWith('/api/segments.preview')) {
+      return route.fulfill(json({ emails: [], total_count: 214, limit: 0, generated_sql: '', sql_args: [] }))
+    }
+    if (path.endsWith('/api/segments.create') || path.endsWith('/api/segments.update')) {
+      const endpoint = path.endsWith('create') ? 'segments.create' : 'segments.update'
+      store.writes.push({ endpoint, body })
+      const { workspace_id: _ws, timezone: _tz, ...fields } = body as Record<string, unknown> & SegmentsStore['segments'][number]
+      const index = store.segments.findIndex((s) => s.id === body.id)
+      const next = { users_count: 214, ...(index >= 0 ? store.segments[index] : {}), ...fields } as SegmentsStore['segments'][number]
+      if (index >= 0) store.segments[index] = next
+      else store.segments.push(next)
+      return route.fulfill(json({ segment: full(next) }))
+    }
+    if (path.endsWith('/api/contacts.list')) {
+      const segmentId = url.searchParams.getAll('segments[]')[0]
+      if (!segmentId) return route.fallback()
+      const members = SEGMENT_MEMBERS[segmentId] ?? []
+      const contacts = PEOPLE.filter((p) => members.includes(p.email)).map((p) => ({
+        ...contactOf(companies, p),
+        contact_segments: Object.entries(SEGMENT_MEMBERS)
+          .filter(([, emails]) => emails.includes(p.email))
+          .map(([id]) => ({ segment_id: id, version: 1, matched_at: '2026-11-12T09:00:00Z' }))
+      }))
+      contacts.sort((a, b) => members.indexOf(a.email) - members.indexOf(b.email))
+      return route.fulfill(json({ contacts, total: contacts.length, next_cursor: null }))
+    }
+    return route.fallback()
+  })
+  return store
+}

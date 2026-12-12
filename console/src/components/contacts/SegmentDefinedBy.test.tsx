@@ -54,11 +54,17 @@ const segment = (tree: TreeNode, patch: Partial<Segment> = {}): Segment =>
     ...patch
   }) as Segment
 
-function renderBar(value: Segment) {
+function renderBar(value: Segment, companyCustomFieldLabels?: Record<string, string>) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <App>
-        <SegmentDefinedBy workspaceId="ws" segment={value} lists={[]} customFieldLabels={{}} />
+        <SegmentDefinedBy
+          workspaceId="ws"
+          segment={value}
+          lists={[]}
+          customFieldLabels={{}}
+          companyCustomFieldLabels={companyCustomFieldLabels}
+        />
       </App>
     </QueryClientProvider>
   )
@@ -204,6 +210,42 @@ describe('SegmentDefinedBy — a failed computation', () => {
     expect(document.querySelector('[data-segment-last-error]')).toHaveTextContent(
       "A contact's value in Custom JSON 1 › renewed_at is not a number."
     )
+  })
+
+  it('names a company field with the company labels', () => {
+    renderBar(
+      segment(leaf('FR'), {
+        last_error: {
+          kind: 'value_conversion',
+          source: 'build',
+          column: 'company.custom_json_1',
+          path: ['renewed_at'],
+          type: 'number'
+        }
+      }),
+      { custom_json_1: 'Plan' }
+    )
+    expect(document.querySelector('[data-segment-last-error]')).toHaveTextContent(
+      "A company's value in Company › Plan › renewed_at is not a number."
+    )
+  })
+
+  it('summarises a company condition with the company labels', () => {
+    renderBar(
+      segment({
+        kind: 'leaf',
+        leaf: {
+          source: 'companies',
+          company: {
+            operator: 'in',
+            scope: 'primary',
+            filters: [{ field_name: 'custom_string_1', field_type: 'string', operator: 'equals', string_values: ['x'] }]
+          }
+        }
+      }),
+      { custom_string_1: 'Tier' }
+    )
+    expect(screen.getByText(/Main company: Tier/)).toBeInTheDocument()
   })
 
   it('shows nothing of the kind for a segment computed without error', () => {

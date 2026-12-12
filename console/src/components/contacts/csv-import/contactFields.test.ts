@@ -3,6 +3,7 @@ import { renderHook } from '@testing-library/react'
 import {
   assignColumn,
   autoMapColumns,
+  companyEntryOfRow,
   designatesContact,
   hasIdentifierColumn,
   mappingsForHeaders,
@@ -122,5 +123,93 @@ describe('rowToContact', () => {
 
   it('leaves out a field whose cell the row does not have', () => {
     expect(rowToContact(['a@b.co'], headers, { email: 'email', first_name: 'blank' })).toEqual({ email: 'a@b.co' })
+  })
+})
+
+describe('the company columns', () => {
+  it('are offered under their own group and auto-mapped by their key or label', () => {
+    const { result } = renderHook(() => useContactImportFields('ws1'))
+    const company = result.current.filter((f) => f.group === 'company')
+    expect(company.map((f) => [f.key, f.label])).toEqual([
+      ['company_domain', 'Company domain'],
+      ['company_external_id', 'Company external ID'],
+      ['company_role', 'Role in the company'],
+      ['company_set_primary', 'Main company (true/false)']
+    ])
+    expect(
+      autoMapColumns(['Company_Domain', 'company external id', 'company_role', 'COMPANY_SET_PRIMARY'], result.current)
+    ).toEqual({
+      company_domain: 'Company_Domain',
+      company_external_id: 'company external id',
+      company_role: 'company_role',
+      company_set_primary: 'COMPANY_SET_PRIMARY'
+    })
+  })
+})
+
+describe('companyEntryOfRow', () => {
+  const headers = ['email', 'domain', 'ext', 'role', 'primary']
+  const mappings = {
+    email: 'email',
+    company_domain: 'domain',
+    company_external_id: 'ext',
+    company_role: 'role',
+    company_set_primary: 'primary'
+  }
+  const entry = (domain: unknown, ext: unknown, role: unknown, primary: unknown) =>
+    companyEntryOfRow(['a@b.c', domain, ext, role, primary], headers, mappings)
+
+  it('designates the company by its domain or its external ID, cells trimmed', () => {
+    expect(entry(' acme.com ', '', ' Purchasing ', ' yes ')).toEqual({
+      entry: { domain: 'acme.com', role: 'Purchasing', set_primary: true }
+    })
+    expect(entry('', 'crm-1', '', '')).toEqual({ entry: { external_id: 'crm-1' } })
+  })
+
+  it('gives no entry when no company cell holds anything', () => {
+    expect(entry('', '  ', '', '')).toEqual({})
+    expect(entry(undefined, null, undefined, undefined)).toEqual({})
+    expect(companyEntryOfRow(['a@b.c'], ['email'], { email: 'email' })).toEqual({})
+  })
+
+  it.each([
+    ['true', true],
+    ['1', true],
+    ['Oui', true],
+    ['YES', true],
+    ['false', false],
+    ['0', false],
+    ['non', false],
+    ['No', false]
+  ])('reads the main company cell %s as %s', (cell, expected) => {
+    expect(entry('acme.com', '', '', cell)).toEqual({ entry: { domain: 'acme.com', set_primary: expected } })
+  })
+
+  it('refuses a main company cell of another value', () => {
+    expect(entry('acme.com', '', '', 'maybe')).toEqual({ error: 'invalid_primary' })
+  })
+
+  it('refuses a role or a main company without a company', () => {
+    expect(entry('', '', 'Purchasing', '')).toEqual({ error: 'no_designator' })
+    expect(entry('', '', '', 'true')).toEqual({ error: 'no_designator' })
+  })
+
+  it('refuses a row that names its company twice', () => {
+    expect(entry('acme.com', 'crm-1', '', '')).toEqual({ error: 'both_designators' })
+  })
+})
+
+describe('rowToContact with company columns', () => {
+  const headers = ['email', 'domain', 'role', 'primary']
+  const mappings = { email: 'email', company_domain: 'domain', company_role: 'role', company_set_primary: 'primary' }
+
+  it('sends the company as one entry of companies, never as flat company_* keys', () => {
+    const contact = rowToContact(['a@b.c', 'acme.com', 'CTO', 'true'], headers, mappings)
+    expect(contact).toEqual({ email: 'a@b.c', companies: [{ domain: 'acme.com', role: 'CTO', set_primary: true }] })
+  })
+
+  it('leaves companies out when the company cells are empty or refused', () => {
+    expect(rowToContact(['a@b.c', ' ', '', ''], headers, mappings)).toEqual({ email: 'a@b.c' })
+    expect(rowToContact(['a@b.c', 'acme.com', '', 'maybe'], headers, mappings)).toEqual({ email: 'a@b.c' })
   })
 })

@@ -12,6 +12,7 @@ import BroadcastSelectorInput from '../../segment/BroadcastSelectorInput'
 import TemplateSelectorInput from '../../templates/TemplateSelectorInput'
 import type { Workspace } from '../../../services/api/types'
 import { EVENT_KIND_OPTIONS } from '../describeTrigger'
+import { TriggerCompanySelect } from './TriggerCompanySelect'
 
 // Kinds that fire often enough that a condition is worth a word about cost: it runs for every
 // matching row written to contact_timeline.
@@ -49,7 +50,7 @@ interface TriggerConfig {
   link_url?: string
   broadcast_id?: string
   template_id?: string
-  /** The company of a company.* trigger, set through the API: no control edits it yet. */
+  /** The company a company.* trigger is limited to; absent: every company. */
   company_id?: string
   // Declared here as well as in TimelineTriggerConfig: without it the field survives only by
   // the runtime {...config} spreads, invisible to the type checker.
@@ -64,6 +65,8 @@ interface TriggerConfigFormProps {
   workspace?: Workspace
   // Without Templates read the template filter shows the stored ID, locked. Defaults to true.
   canReadTemplates?: boolean
+  // Without Contacts read the company filter shows the stored ID, locked. Defaults to true.
+  canReadContacts?: boolean
   /** Read-only: a field that sets its own `disabled` ignores the panel's ConfigProvider. */
   readOnly?: boolean
 }
@@ -74,6 +77,7 @@ export const TriggerConfigForm: React.FC<TriggerConfigFormProps> = ({
   workspaceId,
   workspace,
   canReadTemplates = true,
+  canReadContacts = true,
   readOnly = false
 }) => {
   const { t } = useLingui()
@@ -227,6 +231,10 @@ export const TriggerConfigForm: React.FC<TriggerConfigFormProps> = ({
     onChange({ ...config, template_id: value || undefined })
   }
 
+  const handleCompanyIdChange = (value: string | undefined) => {
+    onChange({ ...config, company_id: value })
+  }
+
   const handleConditionsChange = (conditions: TreeNode) => {
     onChange({ ...config, conditions })
   }
@@ -240,6 +248,7 @@ export const TriggerConfigForm: React.FC<TriggerConfigFormProps> = ({
   const isCustomEvent = config.event_kind === 'custom_event'
   const isContactUpdated = config.event_kind === 'contact.updated'
   const isLinkClicked = config.event_kind === 'email.link_clicked'
+  const isCompanyEvent = config.event_kind?.startsWith('company.')
   const usesTimeline = treeUsesSource(config.conditions, 'contact_timeline')
   const isFrequentEvent = Boolean(config.event_kind && FREQUENT_EVENT_KINDS.includes(config.event_kind))
 
@@ -344,6 +353,19 @@ export const TriggerConfigForm: React.FC<TriggerConfigFormProps> = ({
             options={contactFieldOptions}
             allowClear
             style={{ width: '100%' }}
+          />
+        </Form.Item>
+      )}
+
+      {/* The company of a link event: optional, empty for every company */}
+      {isCompanyEvent && (
+        <Form.Item label={t`Company`} extra={t`Empty: all companies.`}>
+          <TriggerCompanySelect
+            workspaceId={workspaceId}
+            value={config.company_id}
+            onChange={handleCompanyIdChange}
+            canRead={canReadContacts}
+            disabled={readOnly}
           />
         </Form.Item>
       )}

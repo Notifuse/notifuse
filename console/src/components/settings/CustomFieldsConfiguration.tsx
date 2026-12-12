@@ -24,7 +24,11 @@ import { workspaceService } from '../../services/api/workspace'
 import { SettingsSectionHeader } from './SettingsSectionHeader'
 import { Mono, Panel } from '../layout'
 
+/** Whose custom fields the section names: the contacts' or the companies'. */
+export type CustomFieldsTarget = 'contacts' | 'companies'
+
 interface CustomFieldsConfigurationProps {
+  target: CustomFieldsTarget
   workspace: Workspace | null
   onWorkspaceUpdate: (workspace: Workspace) => void
   /** Whether the current user can manage custom field labels (workspace:write or owner). */
@@ -62,6 +66,7 @@ const TYPE_LABELS: Record<CustomFieldType, MessageDescriptor> = {
 }
 
 export function CustomFieldsConfiguration({
+  target,
   workspace,
   onWorkspaceUpdate,
   canManage
@@ -73,7 +78,33 @@ export function CustomFieldsConfiguration({
   const [saving, setSaving] = useState(false)
   const { message, modal } = App.useApp()
 
-  const customFieldLabels = workspace?.settings?.custom_field_labels || {}
+  const forCompanies = target === 'companies'
+  const customFieldLabels =
+    (forCompanies ? workspace?.settings?.company_custom_field_labels : workspace?.settings?.custom_field_labels) || {}
+  // Each target has its own endpoint: the two maps are separate settings.
+  const writeLabels = (workspaceId: string, labels: Record<string, string>) =>
+    forCompanies
+      ? workspaceService.setCompanyCustomFieldLabels({ workspace_id: workspaceId, company_custom_field_labels: labels })
+      : workspaceService.setCustomFieldLabels({ workspace_id: workspaceId, custom_field_labels: labels })
+  const texts = forCompanies
+    ? {
+        title: t`Companies`,
+        description: t`Name the free fields of your companies`,
+        saved: t`Company custom field label saved`,
+        saveFailed: t`Failed to update the company custom field label`,
+        removed: t`Company custom field label removed`,
+        removeFailed: t`Failed to remove the company custom field label`,
+        removeNotice: t`The values stay on your companies; only the label is removed.`
+      }
+    : {
+        title: t`Contacts`,
+        description: t`Name the free fields of your contacts`,
+        saved: t`Custom field label saved successfully`,
+        saveFailed: t`Failed to update custom field label`,
+        removed: t`Custom field label removed successfully`,
+        removeFailed: t`Failed to remove custom field label`,
+        removeNotice: t`The values stay on your contacts; only the label is removed.`
+      }
 
   // The named slots, in the order of the slots themselves rather than of the stored labels.
   const namedSlots: NamedSlot[] = ALL_CUSTOM_FIELDS.filter(
@@ -120,20 +151,17 @@ export function CustomFieldsConfiguration({
         [fieldKey]: values.label.trim()
       }
 
-      await workspaceService.setCustomFieldLabels({
-        workspace_id: workspace.id,
-        custom_field_labels: updatedLabels
-      })
+      await writeLabels(workspace.id, updatedLabels)
 
       // Refresh the workspace data
       const response = await workspaceService.get(workspace.id)
       onWorkspaceUpdate(response.workspace)
 
-      message.success(t`Custom field label saved successfully`)
+      message.success(texts.saved)
       handleCloseModal()
     } catch (error) {
       console.error('Failed to update custom field label', error)
-      message.error(t`Failed to update custom field label`)
+      message.error(texts.saveFailed)
     } finally {
       setSaving(false)
     }
@@ -146,19 +174,16 @@ export function CustomFieldsConfiguration({
       const updatedLabels = { ...customFieldLabels }
       delete updatedLabels[fieldKey]
 
-      await workspaceService.setCustomFieldLabels({
-        workspace_id: workspace.id,
-        custom_field_labels: updatedLabels
-      })
+      await writeLabels(workspace.id, updatedLabels)
 
       // Refresh the workspace data
       const response = await workspaceService.get(workspace.id)
       onWorkspaceUpdate(response.workspace)
 
-      message.success(t`Custom field label removed successfully`)
+      message.success(texts.removed)
     } catch (error) {
       console.error('Failed to remove custom field label', error)
-      message.error(t`Failed to remove custom field label`)
+      message.error(texts.removeFailed)
     }
   }
 
@@ -167,7 +192,7 @@ export function CustomFieldsConfiguration({
   const confirmRemove = (slot: NamedSlot) =>
     modal.confirm({
       title: t`Remove custom field label`,
-      content: t`The values stay on your contacts; only the label is removed.`,
+      content: texts.removeNotice,
       okText: t`Remove`,
       cancelText: t`Cancel`,
       okButtonProps: { danger: true },
@@ -271,10 +296,7 @@ export function CustomFieldsConfiguration({
 
   return (
     <>
-      <SettingsSectionHeader
-        title={t`Custom fields`}
-        description={t`Name the free fields of your contacts`}
-      />
+      <SettingsSectionHeader level="section" title={texts.title} description={texts.description} />
 
       <Panel
         flush
@@ -378,7 +400,7 @@ export function CustomFieldsConfiguration({
                 { max: 100, message: t`Label must be at most 100 characters` }
               ]}
             >
-              <Input placeholder={t`e.g., Company Name, Industry, etc.`} maxLength={100} />
+              <Input placeholder={t`e.g., Plan, Account manager`} maxLength={100} />
             </Form.Item>
 
             <Form.Item style={{ marginBottom: 0, textAlign: 'right' }}>
