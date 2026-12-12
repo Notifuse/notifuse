@@ -41,10 +41,12 @@ vi.mock('../../segment/input', () => ({
     canReadTemplates,
     schemas,
     customFieldLabels,
-    companyCustomFieldLabels
+    companyCustomFieldLabels,
+    onNewConditionChange
   }: {
     value?: TreeNode
     onChange: (tree: TreeNode) => void
+    onNewConditionChange?: (location: { path: string; key: number } | undefined) => void
     canReadTemplates?: boolean
     schemas: Record<string, unknown>
     customFieldLabels?: Record<string, string>
@@ -65,8 +67,19 @@ vi.mock('../../segment/input', () => ({
       <button data-testid="pick-source" onClick={() => onChange(incompleteTree)}>
         pick a source
       </button>
-      <button data-testid="pick-company" onClick={() => onChange(companyTree)}>
+      {/* Like the real editor: a company condition starts complete, and stays new until confirmed. */}
+      <button
+        data-testid="pick-company"
+        onClick={() => {
+          const leaves = value?.branch?.leaves ?? []
+          onChange({ kind: 'branch', branch: { operator: 'and', ...value?.branch, leaves: [...leaves, companyLeaf] } })
+          onNewConditionChange?.({ path: 'branch.leaves', key: leaves.length })
+        }}
+      >
         pick a company condition
+      </button>
+      <button data-testid="confirm-new" onClick={() => onNewConditionChange?.(undefined)}>
+        confirm the new condition
       </button>
     </>
   )
@@ -108,13 +121,11 @@ const incompleteTree: TreeNode = {
 }
 
 // A company condition with no filter and no role: complete, it reads « has at least one company ».
-const companyTree: TreeNode = {
-  kind: 'branch',
-  branch: {
-    operator: 'and',
-    leaves: [{ kind: 'leaf', leaf: { source: 'companies', company: { operator: 'in', scope: 'any', role_operator: 'any', filters: [] } } }]
-  }
+const companyLeaf: TreeNode = {
+  kind: 'leaf',
+  leaf: { source: 'companies', company: { operator: 'in', scope: 'any', role_operator: 'any', filters: [] } }
 }
+const companyTree: TreeNode = { kind: 'branch', branch: { operator: 'and', leaves: [companyLeaf] } }
 
 // What an API client may save: a JSON company field compared as a string, with no path.
 const apiCompanyJsonTree: TreeNode = {
@@ -346,8 +357,37 @@ describe('ConditionsField', () => {
     const { onChange, onClear } = renderField(undefined)
     await userEvent.click(screen.getByText('Add entry conditions'))
     await userEvent.click(screen.getByTestId('pick-company'))
+    await userEvent.click(screen.getByTestId('confirm-new'))
     await userEvent.click(screen.getByText('Done'))
     expect(onChange).toHaveBeenLastCalledWith(companyTree)
+    expect(onClear).not.toHaveBeenCalled()
+  })
+
+  // Its default already reads « has at least one company »: kept, it would filter on a condition
+  // the user never confirmed.
+  it('drops a company condition picked but never confirmed when Done closes the drawer', async () => {
+    const { onChange, onClear } = renderField(undefined)
+    await userEvent.click(screen.getByText('Add entry conditions'))
+    await userEvent.click(screen.getByTestId('pick-company'))
+    await userEvent.click(screen.getByText('Done'))
+    expect(onChange).toHaveBeenCalledWith(companyTree)
+    expect(onClear).toHaveBeenCalled()
+  })
+
+  it('drops a company condition picked but never confirmed when the drawer is dismissed', async () => {
+    const { onClear } = renderField(undefined)
+    await userEvent.click(screen.getByText('Add entry conditions'))
+    await userEvent.click(screen.getByTestId('pick-company'))
+    await userEvent.click(screen.getByLabelText('Close'))
+    expect(onClear).toHaveBeenCalled()
+  })
+
+  it('drops only the unconfirmed new condition, the saved ones kept', async () => {
+    const { onChange, onClear } = renderField(oneLeafTree)
+    await userEvent.click(screen.getByText('Edit'))
+    await userEvent.click(screen.getByTestId('pick-company'))
+    await userEvent.click(screen.getByText('Done'))
+    expect(onChange).toHaveBeenLastCalledWith(oneLeafTree)
     expect(onClear).not.toHaveBeenCalled()
   })
 

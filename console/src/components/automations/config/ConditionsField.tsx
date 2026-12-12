@@ -1,4 +1,5 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
+import { cloneDeep, get, set } from 'lodash'
 import { Button, Drawer, Popconfirm, Space } from 'antd'
 import { PlusOutlined, EditOutlined } from '@ant-design/icons'
 import { useLingui } from '@lingui/react/macro'
@@ -70,6 +71,8 @@ export const ConditionsField: React.FC<ConditionsFieldProps> = ({
   const { t } = useLingui()
   const { lists, workspace, canReadTemplates, readOnly } = useAutomation()
   const [open, setOpen] = useState(false)
+  // Where the editor's new, unconfirmed condition sits, if one is open.
+  const newConditionRef = useRef<{ path: string; key: number } | undefined>(undefined)
 
   const configured = HasLeaf(value)
   const leafCount = countLeaves(value)
@@ -78,8 +81,28 @@ export const ConditionsField: React.FC<ConditionsFieldProps> = ({
   // picked, before any filter exists, so a user who opens the editor and changes their mind
   // would otherwise leave behind a condition the server refuses — blocking every later save
   // of the automation, with nothing on screen to explain why.
+  //
+  // A condition added and never confirmed goes too, complete or not: a company condition starts as
+  // « has at least one company », which the server accepts, and keeping it would filter contacts on
+  // a condition the user never confirmed.
   const close = () => {
-    const pruned = pruneIncompleteConditions(value)
+    let tree = value
+    const added = newConditionRef.current
+    newConditionRef.current = undefined
+    if (added && value) {
+      const cloned = cloneDeep(asEditableRoot(value)) as TreeNode
+      const group = get(cloned, added.path)
+      if (Array.isArray(group) && added.key < group.length) {
+        set(
+          cloned,
+          added.path,
+          group.filter((_node: TreeNode, index: number) => index !== added.key)
+        )
+        tree = cloned
+      }
+    }
+
+    const pruned = pruneIncompleteConditions(tree)
 
     if (!pruned) {
       if (HasLeaf(value)) onClear()
@@ -155,6 +178,9 @@ export const ConditionsField: React.FC<ConditionsFieldProps> = ({
           canReadTemplates={canReadTemplates}
           customFieldLabels={workspace.settings?.custom_field_labels}
           companyCustomFieldLabels={workspace.settings?.company_custom_field_labels}
+          onNewConditionChange={(location) => {
+            newConditionRef.current = location
+          }}
         />
       </Drawer>
     </>

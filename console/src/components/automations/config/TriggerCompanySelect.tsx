@@ -51,7 +51,8 @@ export function TriggerCompanySelect({ workspaceId, value, onChange, canRead, di
   })
 
   const deleted = saved.error instanceof ApiError && saved.error.status === 404
-  const savedCompany = saved.data
+  // A 404 wins over a company still cached, read by the company sheet before it was deleted.
+  const savedCompany = deleted ? undefined : saved.data
   const savedOption = value
     ? {
         value,

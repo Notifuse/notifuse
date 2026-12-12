@@ -13,6 +13,11 @@ export function readSegmentValueError(error: unknown): SegmentValueErrorDetails 
 
 const COMPANY_COLUMN_PREFIX = 'company.'
 
+/** Whether the value that cannot be read is in one of the contact's companies' fields. */
+export function isCompanyValueError(details: SegmentValueErrorDetails): boolean {
+  return (details.column ?? '').startsWith(COMPANY_COLUMN_PREFIX)
+}
+
 /**
  * What a value error says, translated: which contact holds which value in which field, as much of
  * it as is known. The field is the custom field's label followed by the path inside it. A column
@@ -26,7 +31,7 @@ export function segmentValueErrorText(
   companyCustomFieldLabels?: Record<string, string>
 ): string {
   const column = details.column ?? ''
-  const company = column.startsWith(COMPANY_COLUMN_PREFIX)
+  const company = isCompanyValueError(details)
   const label = !column
     ? ''
     : company

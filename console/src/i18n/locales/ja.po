@@ -77,7 +77,7 @@ msgstr "「{segmentName}」を削除します。コンタクトはワークス�
 msgid "(always matches)"
 msgstr "(常に一致)"
 
-#: src/components/segment/form_leaf.tsx:964
+#: src/components/segment/form_leaf.tsx:965
 msgid "(at least one linked company)"
 msgstr "(リンクされた会社が1社以上)"
 
@@ -94,7 +94,7 @@ msgstr "（変更あり）"
 msgid "(default)"
 msgstr "（デフォルト）"
 
-#: src/components/automations/config/TriggerCompanySelect.tsx:63
+#: src/components/automations/config/TriggerCompanySelect.tsx:65
 msgid "(deleted company)"
 msgstr "(削除された会社)"
 
@@ -119,11 +119,11 @@ msgstr "(未確認の項目あり)"
 msgid "(has errors)"
 msgstr "(エラーあり)"
 
-#: src/components/segment/form_leaf.tsx:966
+#: src/components/segment/form_leaf.tsx:967
 msgid "(no linked company)"
 msgstr "(リンクされた会社なし)"
 
-#: src/components/segment/form_leaf.tsx:965
+#: src/components/segment/form_leaf.tsx:966
 msgid "(no main company, so no company)"
 msgstr "(主な会社がないため、会社なし)"
 
@@ -501,7 +501,7 @@ msgstr "{0} 件クリック"
 #~ msgstr "{0}件のコンタクト"
 
 #. placeholder {0}: filter.field_name
-#: src/components/segment/FilterRow.tsx:76
+#: src/components/segment/FilterRow.tsx:79
 msgid "{0} does not apply to this condition"
 msgstr "{0} はこの条件には適用されません"
 
@@ -812,7 +812,7 @@ msgstr "{brand}エクスポート（.json）"
 msgid "{brand} is reading past activity from history. Until it finishes, no contact is deleted as inactive."
 msgstr "{brand}が履歴から過去のアクティビティを読み込んでいます。完了するまで、非アクティブとして削除されるコンタクトはありません。"
 
-#: src/components/segment/form_leaf.tsx:899
+#: src/components/segment/form_leaf.tsx:900
 msgid "{brand} is still reading past activity from history: until it finishes, this condition matches nobody."
 msgstr "{brand} は履歴から過去のアクティビティを読み込み中です。完了するまで、この条件に一致するコンタクトはいません。"
 
@@ -1104,11 +1104,11 @@ msgstr "{duration, plural, other {#分}}"
 msgid "{elapsed} s"
 msgstr "{elapsed} 秒"
 
-#: src/components/segment/segmentValueError.ts:54
+#: src/components/segment/segmentValueError.ts:59
 msgid "{email} has \"{value}\" in {field}, which is not a date."
 msgstr "{email} の {field} の値「{value}」は日付ではありません。"
 
-#: src/components/segment/segmentValueError.ts:59
+#: src/components/segment/segmentValueError.ts:64
 msgid "{email} has \"{value}\" in {field}, which is not a number."
 msgstr "{email} の {field} の値「{value}」は数値ではありません。"
 
@@ -1329,7 +1329,7 @@ msgstr "{language}コードをクリップボードにコピーしました"
 msgid "{LAST_SENT_DAYS, plural, one {No successful send in the last # day} other {No successful send in the last # days}}"
 msgstr "{LAST_SENT_DAYS, plural, other {過去 #日間に成功した送信はありません}}"
 
-#: src/components/automations/config/ConditionsField.tsx:110
+#: src/components/automations/config/ConditionsField.tsx:133
 msgid "{leafCount, plural, one {# condition} other {# conditions}}"
 msgstr "{leafCount, plural, one {#件の条件} other {#件の条件}}"
 
@@ -1361,7 +1361,7 @@ msgstr "{mapped, plural, other {#列を対応付け済み}}"
 msgid "{mappedCount} of {columnCount} imported"
 msgstr "{columnCount} 列中 {mappedCount} 列をインポート"
 
-#: src/components/segment/input_dimension_filters.tsx:78
+#: src/components/segment/input_dimension_filters.tsx:82
 msgid "{maxFilters} filters at most"
 msgstr "フィルターは最大{maxFilters}個まで"
 
@@ -1497,7 +1497,7 @@ msgstr "{name} は、ここで入力した APIキーで、そのキーのワー�
 msgid "{name} will work with the API key you give here, which must belong to the workspace in the connector's address, and with that key's access."
 msgstr "{name} は、ここで入力した APIキーで動作します。キーはコネクタのアドレスにあるワークスペースのものである必要があり、そのキーのアクセス権で動作します。"
 
-#: src/components/settings/CustomFieldsConfiguration.tsx:304
+#: src/components/settings/CustomFieldsConfiguration.tsx:306
 msgid "{named} of {total} slots named"
 msgstr "{total} 枠中 {named} 枠に名前あり"
 
@@ -2210,7 +2210,7 @@ msgstr "90日間"
 msgid "900 - Black"
 msgstr "900 - 最太"
 
-#: src/components/segment/input.tsx:450
+#: src/components/segment/input.tsx:459
 msgid "A branch condition is required..."
 msgstr "分岐条件が必要です..."
 
@@ -2247,7 +2247,7 @@ msgstr "クリックでプレビューを開き、ダブルクリックですぐ
 msgid "A click previews a template; a double click uses it."
 msgstr "クリックでテンプレートをプレビューし、ダブルクリックで使用します。"
 
-#: src/components/segment/form_leaf.tsx:907
+#: src/components/segment/form_leaf.tsx:908
 msgid "A click, a reply or a visit moves the contact's date forward, and the contact leaves the segment. Exempt contacts never match."
 msgstr "クリック、返信、訪問があるとコンタクトの日付が先に延び、そのコンタクトはセグメントから外れます。除外されたコンタクトは対象になりません。"
 
@@ -2259,11 +2259,11 @@ msgstr "閉じLiquidタグ ({CLOSE_TAG}) が開きタグ ({OPEN_TAG}) より前�
 msgid "a company"
 msgstr "会社"
 
-#: src/components/segment/segmentValueError.ts:44
+#: src/components/segment/segmentValueError.ts:49
 msgid "A company of {email} has \"{value}\" in {field}, which is not a date."
 msgstr "{email} の会社の {field} に「{value}」がありますが、日付ではありません。"
 
-#: src/components/segment/segmentValueError.ts:49
+#: src/components/segment/segmentValueError.ts:54
 msgid "A company of {email} has \"{value}\" in {field}, which is not a number."
 msgstr "{email} の会社の {field} に「{value}」がありますが、数値ではありません。"
 
@@ -2283,11 +2283,15 @@ msgstr "この外部IDまたはドメインの会社は削除中です。しば�
 msgid "A company: {list}"
 msgstr "会社: {list}"
 
-#: src/components/segment/segmentValueError.ts:46
+#: src/components/segment/SegmentCountCard.tsx:118
+msgid "A company's value can't be read."
+msgstr "会社の値を読み取れません。"
+
+#: src/components/segment/segmentValueError.ts:51
 msgid "A company's value in {field} is not a date."
 msgstr "会社の {field} の値が日付ではありません。"
 
-#: src/components/segment/segmentValueError.ts:51
+#: src/components/segment/segmentValueError.ts:56
 msgid "A company's value in {field} is not a number."
 msgstr "会社の {field} の値が数値ではありません。"
 
@@ -2315,7 +2319,7 @@ msgstr "コンタクト自身の同意が常に優先されます。"
 msgid "A contact's own consent always wins. This choice applies to contacts whose consent to open and click tracking is not recorded. Some regulators, such as the Italian Garante and the French CNIL, expect tracking to require consent."
 msgstr "コンタクト自身の同意が常に優先されます。この設定は、開封とクリックのトラッキングへの同意が記録されていないコンタクトに適用されます。イタリアのGaranteやフランスのCNILなど、このトラッキングに同意を求める規制当局もあります。"
 
-#: src/components/segment/segmentValueError.ts:63
+#: src/components/segment/segmentValueError.ts:68
 msgid "A contact's value can't be read by this segment's conditions."
 msgstr "このセグメントの条件ではコンタクトの値を読み取れません。"
 
@@ -2323,11 +2327,11 @@ msgstr "このセグメントの条件ではコンタクトの値を読み取れ
 msgid "A contact's value can't be read."
 msgstr "コンタクトの値を読み取れません。"
 
-#: src/components/segment/segmentValueError.ts:56
+#: src/components/segment/segmentValueError.ts:61
 msgid "A contact's value in {field} is not a date."
 msgstr "{field} にあるコンタクトの値が日付ではありません。"
 
-#: src/components/segment/segmentValueError.ts:61
+#: src/components/segment/segmentValueError.ts:66
 msgid "A contact's value in {field} is not a number."
 msgstr "{field} にあるコンタクトの値が数値ではありません。"
 
@@ -2519,7 +2523,7 @@ msgstr "透過 PNG が最適です。メニュー、サインインページ、�
 #~ msgid "A tree is required"
 #~ msgstr "ツリーが必要です"
 
-#: src/components/segment/input.tsx:552
+#: src/components/segment/input.tsx:561
 msgid "A value is required..."
 msgstr "値が必要です..."
 
@@ -2847,8 +2851,8 @@ msgstr "アクティブフィルター"
 #~ msgstr "アクティブ購読者"
 
 #: src/components/contacts/sheet/ContactDetailsBody.tsx:343
-#: src/components/segment/form_leaf.tsx:496
-#: src/components/segment/input.tsx:69
+#: src/components/segment/form_leaf.tsx:497
+#: src/components/segment/input.tsx:73
 #: src/components/segment/table_tag.tsx:30
 #: src/mobile/contacts/MobileContactSheet.tsx:262
 msgid "Activity"
@@ -2916,7 +2920,7 @@ msgstr "条件を追加"
 msgid "Add a domain"
 msgstr "ドメインを追加"
 
-#: src/components/segment/input_dimension_filters.tsx:81
+#: src/components/segment/input_dimension_filters.tsx:85
 msgid "Add a filter"
 msgstr "フィルターを追加"
 
@@ -2972,7 +2976,7 @@ msgstr "注釈を追加"
 msgid "Add at least one condition."
 msgstr "条件を1つ以上追加してください。"
 
-#: src/components/segment/form_leaf.tsx:356
+#: src/components/segment/form_leaf.tsx:357
 msgid "Add at least one filter"
 msgstr "フィルターを1つ以上追加してください"
 
@@ -3401,7 +3405,7 @@ msgstr "メールでお送りするコードの後に、{brand} はスマート�
 msgid "After your first send"
 msgstr "初回送信後"
 
-#: src/components/segment/form_leaf.tsx:752
+#: src/components/segment/form_leaf.tsx:753
 msgid "Aggregate"
 msgstr "集計"
 
@@ -3480,7 +3484,7 @@ msgstr "右揃え"
 msgid "Alignment"
 msgstr "配置"
 
-#: src/components/segment/input.tsx:463
+#: src/components/segment/input.tsx:472
 msgid "all"
 msgstr "すべて"
 
@@ -3544,7 +3548,7 @@ msgstr "すべてのカテゴリ"
 msgid "All click events, including repeat clicks. May be inflated by bots and prefetching."
 msgstr "重複クリックを含むすべてのクリックイベント。ボットやプリフェッチにより水増しされる場合があります。"
 
-#: src/components/automations/config/TriggerCompanySelect.tsx:89
+#: src/components/automations/config/TriggerCompanySelect.tsx:91
 #: src/pages/CompaniesPage.tsx:353
 msgid "All companies"
 msgstr "すべての会社"
@@ -3858,7 +3862,7 @@ msgstr "アンカーID"
 #: src/components/segment/ConditionSentence.tsx:69
 #: src/components/segment/ConditionSentence.tsx:169
 #: src/components/segment/ConditionSentence.tsx:318
-#: src/components/segment/form_leaf.tsx:788
+#: src/components/segment/form_leaf.tsx:789
 #: src/components/segment/segmentSummary.ts:239
 #: src/components/segment/segmentSummary.ts:274
 msgid "and"
@@ -3866,8 +3870,8 @@ msgstr "かつ"
 
 #: src/components/segment/ConditionSentence.tsx:144
 #: src/components/segment/ConditionSentence.tsx:380
-#: src/components/segment/input_dimension_filters.tsx:61
-#: src/components/segment/input.tsx:455
+#: src/components/segment/input_dimension_filters.tsx:64
+#: src/components/segment/input.tsx:464
 msgid "AND"
 msgstr "かつ"
 
@@ -3929,7 +3933,7 @@ msgstr "このメールまたは外部IDは、既に別のコンタクトが使�
 msgid "Answers questions about your traffic"
 msgstr "トラフィックに関する質問に答えます"
 
-#: src/components/segment/form_leaf.tsx:1021
+#: src/components/segment/form_leaf.tsx:1023
 msgctxt "company role"
 msgid "any"
 msgstr "指定なし"
@@ -3953,11 +3957,11 @@ msgid "Any API key"
 msgstr "すべてのAPIキー"
 
 #: src/components/automations/config/TriggerConfigForm.tsx:398
-#: src/components/segment/form_leaf.tsx:611
+#: src/components/segment/form_leaf.tsx:612
 msgid "Any broadcast"
 msgstr "任意のブロードキャスト"
 
-#: src/components/segment/form_leaf.tsx:739
+#: src/components/segment/form_leaf.tsx:740
 msgid "Any event"
 msgstr "任意のイベント"
 
@@ -3969,7 +3973,7 @@ msgstr "フィールドの変更でオートメーションをトリガー"
 msgid "Any goal"
 msgstr "すべてのゴール"
 
-#: src/components/segment/form_leaf.tsx:736
+#: src/components/segment/form_leaf.tsx:737
 msgid "Any goal name"
 msgstr "任意のゴール名"
 
@@ -3991,8 +3995,8 @@ msgstr "任意のSMTPサーバー、BasicまたはOAuth2ログイン"
 
 #: src/components/automations/config/TriggerConfigForm.tsx:407
 #: src/components/automations/config/TriggerConfigForm.tsx:408
-#: src/components/segment/form_leaf.tsx:592
 #: src/components/segment/form_leaf.tsx:593
+#: src/components/segment/form_leaf.tsx:594
 msgid "Any template"
 msgstr "任意のテンプレート"
 
@@ -4451,7 +4455,7 @@ msgstr "少なくとも"
 msgid "At least {0}"
 msgstr "{0}以上"
 
-#: src/components/segment/input.tsx:464
+#: src/components/segment/input.tsx:473
 msgid "at least one"
 msgstr "いずれか"
 
@@ -5189,7 +5193,7 @@ msgstr "の間"
 msgid "between {first} and {second}"
 msgstr "{first} から {second} まで"
 
-#: src/components/segment/form_leaf.tsx:891
+#: src/components/segment/form_leaf.tsx:892
 msgid "Between 1 and 365 days"
 msgstr "1〜365日"
 
@@ -5705,7 +5709,7 @@ msgstr "ブロードキャスト"
 #: src/components/broadcasts/BroadcastsTable.tsx:257
 #: src/components/messages/MessageHistoryTable.tsx:157
 #: src/components/messages/MessageHistoryTable.tsx:255
-#: src/components/segment/form_leaf.tsx:601
+#: src/components/segment/form_leaf.tsx:602
 #: src/components/templates/TemplateSelectorModal.tsx:707
 #: src/components/web_analytics/annotations/AnnotationTable.tsx:64
 #: src/components/web_analytics/annotations/AnnotationTable.tsx:120
@@ -6084,7 +6088,7 @@ msgstr "ブラウザでテストできません"
 #: src/components/automations/AutomationEditor.tsx:393
 #: src/components/automations/AutomationEditor.tsx:403
 #: src/components/automations/AutomationEditor.tsx:417
-#: src/components/automations/config/ConditionsField.tsx:128
+#: src/components/automations/config/ConditionsField.tsx:151
 #: src/components/automations/list/AutomationsTable.tsx:72
 #: src/components/automations/list/AutomationsTable.tsx:79
 #: src/components/automations/list/AutomationsTable.tsx:90
@@ -6148,12 +6152,12 @@ msgstr "ブラウザでテストできません"
 #: src/components/file_manager/FilePreview.tsx:127
 #: src/components/lists/DeleteListModal.tsx:125
 #: src/components/lists/ListDrawer.tsx:579
-#: src/components/segment/form_leaf.tsx:214
-#: src/components/segment/input.tsx:321
+#: src/components/segment/form_leaf.tsx:215
+#: src/components/segment/input.tsx:330
 #: src/components/segment/SegmentDrawer.tsx:306
 #: src/components/settings/BlogSettings.tsx:216
 #: src/components/settings/CustomFieldsConfiguration.tsx:197
-#: src/components/settings/CustomFieldsConfiguration.tsx:408
+#: src/components/settings/CustomFieldsConfiguration.tsx:410
 #: src/components/settings/DomainsSettings.tsx:128
 #: src/components/settings/DomainsSettings.tsx:147
 #: src/components/settings/DomainsSettings.tsx:446
@@ -6963,7 +6967,7 @@ msgid "Clicked in an email"
 msgstr "メール内をクリックした"
 
 #: src/components/logs/MessagesTab.tsx:297
-#: src/components/segment/form_leaf.tsx:620
+#: src/components/segment/form_leaf.tsx:621
 msgid "Clicked link"
 msgstr "クリックされたリンク"
 
@@ -7314,7 +7318,7 @@ msgstr "Community"
 msgid "Companies"
 msgstr "会社"
 
-#: src/components/automations/config/TriggerCompanySelect.tsx:77
+#: src/components/automations/config/TriggerCompanySelect.tsx:79
 #: src/components/automations/config/TriggerConfigForm.tsx:362
 #: src/components/automations/describeTrigger.ts:66
 #: src/components/contacts/contactColumns.ts:64
@@ -7324,11 +7328,11 @@ msgstr "会社"
 #: src/components/contacts/sheet/activityLabel.ts:43
 #: src/components/contacts/sheet/describeActivity.tsx:442
 #: src/components/contacts/sheet/LinkCompanyModal.tsx:131
-#: src/components/segment/form_leaf.tsx:972
-#: src/components/segment/form_leaf.tsx:1000
-#: src/components/segment/input.tsx:68
+#: src/components/segment/form_leaf.tsx:973
+#: src/components/segment/form_leaf.tsx:1001
+#: src/components/segment/input.tsx:72
 #: src/components/segment/segmentLabels.ts:244
-#: src/components/segment/segmentValueError.ts:34
+#: src/components/segment/segmentValueError.ts:39
 #: src/pages/CompaniesPage.tsx:160
 msgid "Company"
 msgstr "会社"
@@ -7390,7 +7394,7 @@ msgstr "今期間を前期間と比較し、セッション数の変化の最大
 msgid "Compare TimeScore across campaign sources"
 msgstr "キャンペーンソース間でTimeScoreを比較"
 
-#: src/components/segment/form_leaf.tsx:767
+#: src/components/segment/form_leaf.tsx:768
 msgid "Comparison"
 msgstr "比較"
 
@@ -7465,7 +7469,7 @@ msgstr "完了"
 msgid "Complete days up to yesterday, in the workspace's time zone ({timezone})"
 msgstr "昨日までの完了した日（ワークスペースのタイムゾーン: {timezone}）"
 
-#: src/components/segment/form_leaf.tsx:171
+#: src/components/segment/form_leaf.tsx:172
 msgid "Complete or remove the unfinished filters"
 msgstr "未完成のフィルターを完成させるか削除してください"
 
@@ -7519,8 +7523,8 @@ msgstr "このセグメントを計算中…"
 
 #: src/components/email_builder/ui/DisplayConditionModal.tsx:364
 #: src/components/email_builder/ui/DisplayConditionSummary.tsx:107
-#: src/components/segment/FilterRow.tsx:205
-#: src/components/segment/input.tsx:533
+#: src/components/segment/FilterRow.tsx:208
+#: src/components/segment/input.tsx:542
 msgid "Condition"
 msgstr "条件"
 
@@ -7636,7 +7640,7 @@ msgstr "{0}を設定中"
 
 #: src/components/contacts/BulkActionsBar.tsx:191
 #: src/components/email_builder/ui/DisplayConditionModal.tsx:206
-#: src/components/segment/form_leaf.tsx:217
+#: src/components/segment/form_leaf.tsx:218
 #: src/components/two_factor/SetupWizard.tsx:151
 msgid "Confirm"
 msgstr "確認"
@@ -7931,8 +7935,8 @@ msgstr "コンタクトはこのリストを購読していません"
 msgid "Contact not found"
 msgstr "コンタクトが見つかりません"
 
-#: src/components/segment/form_leaf.tsx:347
-#: src/components/segment/input.tsx:66
+#: src/components/segment/form_leaf.tsx:348
+#: src/components/segment/input.tsx:70
 #: src/components/segment/table_tag.tsx:20
 msgid "Contact property"
 msgstr "コンタクトプロパティ"
@@ -8015,7 +8019,7 @@ msgstr "コンタクトは追加されるとここに表示されます"
 msgid "Contacts can subscribe or unsubscribe from the notification center."
 msgstr "コンタクトは通知センターから購読または購読解除できます。"
 
-#: src/components/segment/input.tsx:480
+#: src/components/segment/input.tsx:489
 msgid "Contacts matching"
 msgstr "次の条件の"
 
@@ -8035,7 +8039,7 @@ msgstr "このリストを購読していないコンタクトはスキップさ
 msgid "Contacts of the list who belong to any of these segments. Leave empty for the whole list."
 msgstr "これらのセグメントのいずれかに所属するリストのコンタクト。リスト全体に送る場合は空のままにします。"
 
-#: src/components/segment/input.tsx:80
+#: src/components/segment/input.tsx:84
 msgid "Contacts the inactive-contact retention deletes soon"
 msgstr "非アクティブなコンタクトの保持設定によってまもなく削除されるコンタクト"
 
@@ -8100,8 +8104,8 @@ msgstr "コンテナの背景"
 #: src/components/contacts/ContactsFilters.tsx:123
 #: src/components/email_builder/ui/displayConditionLabels.ts:16
 #: src/components/segment/ConditionSentence.tsx:387
-#: src/components/segment/form_leaf.tsx:621
-#: src/components/segment/form_leaf.tsx:1022
+#: src/components/segment/form_leaf.tsx:622
+#: src/components/segment/form_leaf.tsx:1024
 #: src/components/segment/segmentLabels.ts:266
 #: src/components/web_analytics/lib/filterCatalog.ts:240
 #: src/components/web_analytics/lib/filterLabels.ts:12
@@ -9619,8 +9623,8 @@ msgstr "データ"
 msgid "Data feeds"
 msgstr "データフィード"
 
-#: src/components/segment/form_leaf.tsx:881
-#: src/components/segment/input.tsx:71
+#: src/components/segment/form_leaf.tsx:882
+#: src/components/segment/input.tsx:75
 #: src/components/settings/data_retention/DataRetentionSettings.tsx:70
 #: src/components/settings/data_retention/RetentionDefaultsSection.tsx:46
 #: src/components/settings/LicenseSettings.tsx:140
@@ -9656,7 +9660,7 @@ msgstr "送信するデータ"
 #: src/components/blog/PublishModal.tsx:131
 #: src/components/broadcasts/compose/SendingCard.tsx:95
 #: src/components/broadcasts/compose/SendingCard.tsx:97
-#: src/components/segment/FilterRow.tsx:165
+#: src/components/segment/FilterRow.tsx:168
 #: src/components/segment/input_event_property_filters.tsx:74
 #: src/components/settings/CustomFieldsConfiguration.tsx:64
 #: src/components/web_analytics/annotations/AnnotationFormModal.tsx:145
@@ -9684,14 +9688,14 @@ msgstr "曜日"
 #: src/components/segment/ConditionSentence.tsx:161
 #: src/components/segment/FilterValueInput.tsx:141
 #: src/components/segment/FilterValueInput.tsx:146
-#: src/components/segment/form_leaf.tsx:260
-#: src/components/segment/form_leaf.tsx:895
+#: src/components/segment/form_leaf.tsx:261
+#: src/components/segment/form_leaf.tsx:896
 #: src/components/settings/data_retention/PeriodInput.tsx:56
 msgid "days"
 msgstr "日"
 
 #: src/components/automations/config/DelayConfigForm.tsx:17
-#: src/components/segment/form_leaf.tsx:893
+#: src/components/segment/form_leaf.tsx:894
 msgid "Days"
 msgstr "日"
 
@@ -9904,7 +9908,7 @@ msgstr "遅延ノードの時間は0より大きくしてください"
 #: src/components/file_manager/FilePreview.tsx:126
 #: src/components/file_manager/FilePreview.tsx:132
 #: src/components/lists/DeleteListModal.tsx:135
-#: src/components/segment/input.tsx:319
+#: src/components/segment/input.tsx:328
 #: src/components/settings/AppsSettings.tsx:140
 #: src/components/settings/DomainsSettings.tsx:146
 #: src/components/settings/DomainsSettings.tsx:364
@@ -10812,7 +10816,7 @@ msgstr "DNS検証によりドメインスクワッティングを防止"
 #~ msgid "Do you really want to remove this branch?"
 #~ msgstr "この分岐を削除してもよろしいですか？"
 
-#: src/components/segment/input.tsx:311
+#: src/components/segment/input.tsx:320
 msgid "Do you really want to remove this condition?"
 msgstr "この条件を削除してもよろしいですか？"
 
@@ -10821,7 +10825,7 @@ msgstr "この条件を削除してもよろしいですか？"
 #~ msgid "Do you really want to remove this filter?"
 #~ msgstr "このフィルターを削除してもよろしいですか？"
 
-#: src/components/segment/input.tsx:311
+#: src/components/segment/input.tsx:320
 msgid "Do you really want to remove this group?"
 msgstr "このグループを削除してもよろしいですか？"
 
@@ -10859,7 +10863,7 @@ msgstr "含まない"
 msgid "doesn't equal"
 msgstr "等しくない"
 
-#: src/components/segment/form_leaf.tsx:983
+#: src/components/segment/form_leaf.tsx:984
 msgctxt "company condition"
 msgid "doesn't have"
 msgstr "持たない"
@@ -10927,7 +10931,7 @@ msgstr "このブロードキャストでは開封とクリックをトラッキ
 
 #: src/components/analytics/GetStartedChecklist.tsx:312
 #: src/components/analytics/GetStartedChecklist.tsx:439
-#: src/components/automations/config/ConditionsField.tsx:146
+#: src/components/automations/config/ConditionsField.tsx:169
 #: src/components/contacts/BulkUpdateDrawer.tsx:189
 #: src/components/contacts/BulkUpdateDrawer.tsx:245
 #: src/components/contacts/ContactsCsvUploadDrawer.tsx:201
@@ -11096,7 +11100,7 @@ msgid "e.g. {0}"
 msgstr "例: {0}"
 
 #: src/components/automations/config/TriggerConfigForm.tsx:387
-#: src/components/segment/form_leaf.tsx:629
+#: src/components/segment/form_leaf.tsx:630
 msgid "e.g. /pricing"
 msgstr "例: /pricing"
 
@@ -11158,7 +11162,7 @@ msgstr "例: password_reset"
 msgid "e.g. Product launch"
 msgstr "例: 製品ローンチ"
 
-#: src/components/segment/form_leaf.tsx:1035
+#: src/components/segment/form_leaf.tsx:1037
 msgid "e.g. purchasing"
 msgstr "例: 購買"
 
@@ -11210,7 +11214,7 @@ msgstr "例: My OpenAI Integration"
 msgid "e.g., My Supabase Integration"
 msgstr "例: My Supabase連携"
 
-#: src/components/settings/CustomFieldsConfiguration.tsx:403
+#: src/components/settings/CustomFieldsConfiguration.tsx:405
 msgid "e.g., Plan, Account manager"
 msgstr "例: プラン、担当者"
 
@@ -11270,7 +11274,7 @@ msgstr "各バリエーションは、別の送信者を選ばない限りテン
 #~ msgid "edit"
 #~ msgstr "編集"
 
-#: src/components/automations/config/ConditionsField.tsx:116
+#: src/components/automations/config/ConditionsField.tsx:139
 #: src/components/blog/BlogSidebar.tsx:119
 #: src/components/blog/PostsTable.tsx:234
 #: src/components/blog/PostsTable.tsx:238
@@ -11280,8 +11284,8 @@ msgstr "各バリエーションは、別の送信者を選ばない限りテン
 #: src/components/contacts/ContactsTable.tsx:96
 #: src/components/email_builder/EmailBuilder.tsx:1138
 #: src/components/email_builder/ui/DisplayConditionSummary.tsx:72
-#: src/components/segment/input.tsx:404
-#: src/components/segment/input.tsx:408
+#: src/components/segment/input.tsx:413
+#: src/components/segment/input.tsx:417
 #: src/components/settings/AIAssistantSettings.tsx:91
 #: src/components/settings/AppsSettings.tsx:70
 #: src/components/settings/integrations/EmailProviderCard.tsx:201
@@ -11943,7 +11947,7 @@ msgstr "メールの幅"
 msgid "Email widths above 650px may not display correctly in some email clients"
 msgstr "650pxを超える幅のメールは一部のメールクライアントで正しく表示されない場合があります"
 
-#: src/components/segment/input.tsx:75
+#: src/components/segment/input.tsx:79
 msgid "Email, country, language, custom fields, tracking consent…"
 msgstr "メール、国、言語、カスタムフィールド、トラッキングの同意…"
 
@@ -11958,8 +11962,8 @@ msgstr "メール:"
 #: src/components/contacts/BulkUpdateDrawer.tsx:399
 #: src/components/contacts/BulkUpdateDrawer.tsx:407
 #: src/components/contacts/sheet/ContactActivityTab.tsx:36
-#: src/components/segment/form_leaf.tsx:530
 #: src/components/segment/form_leaf.tsx:531
+#: src/components/segment/form_leaf.tsx:532
 msgid "Emails"
 msgstr "メール"
 
@@ -12009,7 +12013,7 @@ msgstr "送信メール数"
 msgid "Emails sent per day"
 msgstr "1日あたりの送信メール数"
 
-#: src/components/segment/input.tsx:78
+#: src/components/segment/input.tsx:82
 msgid "Emails sent, opened, clicked… pages viewed and website visits"
 msgstr "送信・開封・クリックされたメール、閲覧ページ、サイト訪問"
 
@@ -12042,7 +12046,7 @@ msgstr "空"
 msgid "Empty column. Add text, button, or image content."
 msgstr "空のカラムです。テキスト、ボタン、または画像を追加してください。"
 
-#: src/components/segment/input.tsx:497
+#: src/components/segment/input.tsx:506
 msgid "Empty: add a condition or a subgroup."
 msgstr "空です: 条件またはサブグループを追加してください。"
 
@@ -12238,7 +12242,7 @@ msgstr "代わりにピクセル数を入力"
 msgid "Enter a number, with at most 15 digits before the decimal point."
 msgstr "小数点より前が15桁以内の数値を入力してください。"
 
-#: src/components/segment/form_leaf.tsx:1042
+#: src/components/segment/form_leaf.tsx:1044
 msgid "Enter a role of 100 characters at most"
 msgstr "100文字以内で役割を入力してください"
 
@@ -12664,7 +12668,7 @@ msgstr "イベントID"
 msgid "Event invitation"
 msgstr "イベントへの招待"
 
-#: src/components/segment/form_leaf.tsx:739
+#: src/components/segment/form_leaf.tsx:740
 msgid "event name"
 msgstr "イベント名"
 
@@ -13799,7 +13803,7 @@ msgstr "リカバリーコードが残りわずかです。新しく生成して
 
 #: src/components/logs/AuditEntryDetail.tsx:205
 #: src/components/settings/CustomFieldsConfiguration.tsx:209
-#: src/components/settings/CustomFieldsConfiguration.tsx:347
+#: src/components/settings/CustomFieldsConfiguration.tsx:349
 #: src/components/web_analytics/filters/ConditionsBuilder.tsx:76
 msgid "Field"
 msgstr "フィールド"
@@ -13927,7 +13931,7 @@ msgstr "フィルター条件"
 msgid "Filter node must have at least one condition"
 msgstr "フィルターノードには条件が1つ以上必要です"
 
-#: src/components/segment/form_leaf.tsx:1008
+#: src/components/segment/form_leaf.tsx:1009
 msgid "Filter on a company field"
 msgstr "会社のフィールドで絞り込む"
 
@@ -13939,7 +13943,7 @@ msgstr "会社のフィールドで絞り込む"
 msgid "Filtered by"
 msgstr "絞り込み条件"
 
-#: src/components/segment/form_leaf.tsx:641
+#: src/components/segment/form_leaf.tsx:642
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:348
 #: src/layouts/app-shell/menuItems.ts:239
 #: src/mobile/pages/MobileLogsPage.tsx:266
@@ -14667,8 +14671,8 @@ msgid "Go to Sign In"
 msgstr "サインインへ"
 
 #: src/components/contacts/visits/ContactWebVisits.tsx:311
-#: src/components/segment/form_leaf.tsx:693
-#: src/components/segment/input.tsx:70
+#: src/components/segment/form_leaf.tsx:694
+#: src/components/segment/input.tsx:74
 #: src/components/web_analytics/explore/BreakdownModal.tsx:39
 #: src/components/web_analytics/explore/DimensionSelector.tsx:117
 #: src/components/web_analytics/FilterBuilder.tsx:46
@@ -14693,7 +14697,7 @@ msgid "Goal dashboard: {goalName}"
 msgstr "ゴールダッシュボード: {goalName}"
 
 #: src/components/segment/ConditionSentence.tsx:301
-#: src/components/segment/form_leaf.tsx:736
+#: src/components/segment/form_leaf.tsx:737
 msgid "goal name"
 msgstr "ゴール名"
 
@@ -14859,7 +14863,7 @@ msgstr "グリッド"
 msgid "Groove"
 msgstr "グルーブ"
 
-#: src/components/segment/input.tsx:543
+#: src/components/segment/input.tsx:552
 msgid "Group"
 msgstr "グループ"
 
@@ -14896,7 +14900,7 @@ msgstr "集客チャネルが属するグループ"
 msgid "Group width"
 msgstr "グループの幅"
 
-#: src/components/segment/input.tsx:487
+#: src/components/segment/input.tsx:496
 msgid "Group:"
 msgstr "グループ:"
 
@@ -14924,7 +14928,7 @@ msgstr "メールがバウンスした"
 #~ msgid "has"
 #~ msgstr "あり"
 
-#: src/components/segment/form_leaf.tsx:982
+#: src/components/segment/form_leaf.tsx:983
 msgctxt "company condition"
 msgid "has"
 msgstr "持つ"
@@ -14964,12 +14968,12 @@ msgstr "主な会社を持たない"
 #~ msgstr "なし"
 
 #: src/components/segment/ConditionSentence.tsx:296
-#: src/components/segment/form_leaf.tsx:712
+#: src/components/segment/form_leaf.tsx:713
 msgid "has not reached"
 msgstr "未達成"
 
 #: src/components/segment/ConditionSentence.tsx:296
-#: src/components/segment/form_leaf.tsx:711
+#: src/components/segment/form_leaf.tsx:712
 msgid "has reached"
 msgstr "達成済み"
 
@@ -15177,8 +15181,8 @@ msgstr "このワークスペースが各種データを保持する期間です
 msgid "How long to wait before proceeding to the next step"
 msgstr "次のステップに進むまでの待機時間"
 
-#: src/components/segment/form_leaf.tsx:548
-#: src/components/segment/form_leaf.tsx:553
+#: src/components/segment/form_leaf.tsx:549
+#: src/components/segment/form_leaf.tsx:554
 msgid "How many"
 msgstr "回数"
 
@@ -15650,7 +15654,7 @@ msgstr "インポートがキャンセルされました"
 msgid "Import contacts"
 msgstr "コンタクトをインポート"
 
-#: src/components/contacts/ContactsCsvUploadProvider.tsx:132
+#: src/components/contacts/ContactsCsvUploadProvider.tsx:136
 msgid "Import Contacts from CSV"
 msgstr "CSVからコンタクトをインポート"
 
@@ -15923,7 +15927,7 @@ msgstr "インディゴ"
 msgid "Industry"
 msgstr "業種"
 
-#: src/components/segment/input.tsx:77
+#: src/components/segment/input.tsx:81
 msgid "Industry, employees, domain… of its companies, and its role"
 msgstr "会社の業種、従業員数、ドメインなどと役割"
 
@@ -16272,7 +16276,7 @@ msgid "is"
 msgstr "である"
 
 #: src/components/segment/ConditionSentence.tsx:387
-#: src/components/segment/form_leaf.tsx:1023
+#: src/components/segment/form_leaf.tsx:1025
 msgctxt "company role"
 msgid "is"
 msgstr "次と一致"
@@ -16305,7 +16309,7 @@ msgid "is greater than or equal to"
 msgstr "以上"
 
 #: src/components/segment/ConditionSentence.tsx:211
-#: src/components/segment/form_leaf.tsx:417
+#: src/components/segment/form_leaf.tsx:418
 msgid "is in"
 msgstr "に含まれる"
 
@@ -16331,18 +16335,18 @@ msgid "is not empty"
 msgstr "空でない"
 
 #: src/components/segment/ConditionSentence.tsx:211
-#: src/components/segment/form_leaf.tsx:418
+#: src/components/segment/form_leaf.tsx:419
 msgid "is not in"
 msgstr "に含まれない"
 
 #: src/components/email_builder/ui/displayConditionLabels.ts:13
 #: src/components/segment/ConditionSentence.tsx:384
-#: src/components/segment/form_leaf.tsx:1024
+#: src/components/segment/form_leaf.tsx:1026
 #: src/components/segment/segmentLabels.ts:263
 msgid "is not set"
 msgstr "が未設定"
 
-#: src/components/segment/input.tsx:76
+#: src/components/segment/input.tsx:80
 msgid "Is or is not in a list, with a status"
 msgstr "リストに含まれる/含まれない (ステータス付き)"
 
@@ -16469,7 +16473,7 @@ msgstr "前回の計算に失敗しました"
 msgid "Its last computation failed. Open the segment to see why."
 msgstr "前回の計算に失敗しました。理由はセグメントを開いて確認してください。"
 
-#: src/components/segment/form_leaf.tsx:994
+#: src/components/segment/form_leaf.tsx:995
 msgid "its main company"
 msgstr "主な会社"
 
@@ -16674,12 +16678,12 @@ msgstr "キーワード"
 #: src/components/email_builder/blocks/MjSocialElementBlock.tsx:241
 #: src/components/email_builder/blocks/MjSocialElementBlock.tsx:247
 #: src/components/settings/CustomFieldsConfiguration.tsx:204
-#: src/components/settings/CustomFieldsConfiguration.tsx:397
+#: src/components/settings/CustomFieldsConfiguration.tsx:399
 #: src/components/settings/ZapierSettings.tsx:154
 msgid "Label"
 msgstr "ラベル"
 
-#: src/components/settings/CustomFieldsConfiguration.tsx:400
+#: src/components/settings/CustomFieldsConfiguration.tsx:402
 msgid "Label must be at most 100 characters"
 msgstr "ラベルは100文字以下である必要があります"
 
@@ -17530,8 +17534,8 @@ msgstr "「リストのステータス」ノードでリストを選択してく
 msgid "List Subscribed"
 msgstr "リストに登録"
 
-#: src/components/segment/form_leaf.tsx:403
-#: src/components/segment/input.tsx:67
+#: src/components/segment/form_leaf.tsx:404
+#: src/components/segment/input.tsx:71
 #: src/components/segment/table_tag.tsx:25
 msgid "List subscription"
 msgstr "リスト購読"
@@ -18230,7 +18234,7 @@ msgstr "このワークスペースの MCP をオンにしました"
 msgid "Me"
 msgstr "自分"
 
-#: src/components/segment/form_leaf.tsx:743
+#: src/components/segment/form_leaf.tsx:744
 msgid "Measure"
 msgstr "集計"
 
@@ -18760,8 +18764,8 @@ msgstr "名前"
 msgid "Name a free slot"
 msgstr "空き枠に名前を付ける"
 
-#: src/components/settings/CustomFieldsConfiguration.tsx:315
-#: src/components/settings/CustomFieldsConfiguration.tsx:336
+#: src/components/settings/CustomFieldsConfiguration.tsx:317
+#: src/components/settings/CustomFieldsConfiguration.tsx:338
 msgid "Name a slot"
 msgstr "枠に名前を付ける"
 
@@ -18827,7 +18831,7 @@ msgstr "名前、ドメイン、または外部ID"
 #~ msgstr "名前:"
 
 #. placeholder {0}: customFieldLabels[fieldKey]
-#: src/components/settings/CustomFieldsConfiguration.tsx:378
+#: src/components/settings/CustomFieldsConfiguration.tsx:380
 msgid "Named {0}"
 msgstr "名前: {0}"
 
@@ -18855,7 +18859,7 @@ msgstr "AWSでご自身が管理する名前"
 #~ msgid "Naming a slot renames it everywhere it appears: dashboards, the explore picker and attribution rules."
 #~ msgstr "スロットに名前を付けると、表示されるすべての場所 — ダッシュボード、探索の選択リスト、アトリビューションルール — で名前が変わります。"
 
-#: src/components/segment/form_leaf.tsx:734
+#: src/components/segment/form_leaf.tsx:735
 msgid "Narrowed to"
 msgstr "絞り込み"
 
@@ -19264,7 +19268,7 @@ msgstr "チャートのデータがありません"
 msgid "No city data"
 msgstr "都市のデータがありません"
 
-#: src/components/automations/config/TriggerCompanySelect.tsx:90
+#: src/components/automations/config/TriggerCompanySelect.tsx:92
 #: src/components/contacts/sheet/LinkCompanyModal.tsx:141
 msgid "No company found."
 msgstr "会社が見つかりません。"
@@ -19286,7 +19290,7 @@ msgstr "該当する会社なし: {list}"
 msgid "No comparison"
 msgstr "比較なし"
 
-#: src/components/automations/config/ConditionsField.tsx:96
+#: src/components/automations/config/ConditionsField.tsx:119
 #: src/components/automations/nodes/FilterNode.tsx:45
 msgid "No conditions"
 msgstr "条件なし"
@@ -19303,7 +19307,7 @@ msgstr "まだ接続はありません"
 msgid "No contact has this email."
 msgstr "このメールアドレスのコンタクトはありません。"
 
-#: src/components/segment/form_leaf.tsx:903
+#: src/components/segment/form_leaf.tsx:904
 msgid "No contact is deleted as inactive in this workspace: until a period is set in Settings > Data retention, this condition matches nobody."
 msgstr "このワークスペースでは、非アクティブなコンタクトは削除されません。設定 > データ保持で期間を設定するまで、この条件に一致するコンタクトはいません。"
 
@@ -19364,7 +19368,7 @@ msgstr "国のデータがありません"
 #~ msgid "No CSV data available"
 #~ msgstr "CSVデータがありません"
 
-#: src/components/settings/CustomFieldsConfiguration.tsx:310
+#: src/components/settings/CustomFieldsConfiguration.tsx:312
 msgid "No custom field is named yet"
 msgstr "名前の付いたカスタムフィールドはまだありません"
 
@@ -20543,13 +20547,13 @@ msgstr "今すぐ"
 msgid "Null"
 msgstr "Null"
 
-#: src/components/segment/FilterRow.tsx:164
+#: src/components/segment/FilterRow.tsx:167
 #: src/components/segment/input_event_property_filters.tsx:73
 #: src/components/settings/CustomFieldsConfiguration.tsx:63
 msgid "Number"
 msgstr "数値"
 
-#: src/components/segment/form_leaf.tsx:258
+#: src/components/segment/form_leaf.tsx:259
 msgid "Number of days"
 msgstr "日数"
 
@@ -20655,11 +20659,11 @@ msgstr "SESでの送信が許可されたIAMユーザーのもの"
 #~ msgid "of emails sent that day"
 #~ msgstr "（その日の送信メールに対する割合）"
 
-#: src/components/segment/input.tsx:489
+#: src/components/segment/input.tsx:498
 msgid "of the conditions"
 msgstr "の条件"
 
-#: src/components/segment/input.tsx:482
+#: src/components/segment/input.tsx:491
 msgid "of the following conditions"
 msgstr "を満たすコンタクト"
 
@@ -20783,7 +20787,7 @@ msgstr "エンドポイントは1つですが、それがアシスタント全�
 msgid "One HTTPS call per contact before sending, in the recipient_feed variable"
 msgstr "送信前にコンタクトごとに1回のHTTPS呼び出し（変数recipient_feed）"
 
-#: src/components/segment/form_leaf.tsx:993
+#: src/components/segment/form_leaf.tsx:994
 msgid "one of its companies"
 msgstr "いずれかの会社"
 
@@ -21274,7 +21278,7 @@ msgid "Operations"
 msgstr "操作"
 
 #: src/components/email_builder/ui/DisplayConditionModal.tsx:236
-#: src/components/segment/FilterRow.tsx:109
+#: src/components/segment/FilterRow.tsx:112
 #: src/components/segment/input_event_property_filters.tsx:86
 #: src/components/web_analytics/filters/ConditionsBuilder.tsx:98
 msgid "Operator"
@@ -21366,7 +21370,7 @@ msgstr "オプション"
 msgid "or"
 msgstr "または"
 
-#: src/components/segment/input.tsx:455
+#: src/components/segment/input.tsx:464
 msgid "OR"
 msgstr "または"
 
@@ -21701,7 +21705,7 @@ msgstr "ZapierでNotifuseアカウントを接続するときに、このURLを�
 msgid "Paste YouTube URL..."
 msgstr "YouTube URLを貼り付け..."
 
-#: src/components/segment/FilterRow.tsx:174
+#: src/components/segment/FilterRow.tsx:177
 #: src/components/segment/segmentLabels.ts:89
 msgid "Path"
 msgstr "パス"
@@ -22113,7 +22117,7 @@ msgstr "カテゴリ名を入力してください"
 #~ msgid "Please enter a coordinate precision"
 #~ msgstr ""
 
-#: src/components/settings/CustomFieldsConfiguration.tsx:399
+#: src/components/settings/CustomFieldsConfiguration.tsx:401
 msgid "Please enter a custom label"
 msgstr "カスタムラベルを入力してください"
 
@@ -22276,7 +22280,7 @@ msgstr "メールアドレスを入力してください！"
 msgid "Please select a category"
 msgstr "カテゴリを選択してください"
 
-#: src/components/settings/CustomFieldsConfiguration.tsx:356
+#: src/components/settings/CustomFieldsConfiguration.tsx:358
 msgid "Please select a custom field"
 msgstr "カスタムフィールドを選択してください"
 
@@ -22288,7 +22292,7 @@ msgstr "日付を選択してください"
 #~ msgid "Please select a field"
 #~ msgstr "フィールドを選択してください"
 
-#: src/components/segment/form_leaf.tsx:719
+#: src/components/segment/form_leaf.tsx:720
 msgid "Please select a goal type"
 msgstr "ゴールタイプを選択してください"
 
@@ -22297,7 +22301,7 @@ msgid "Please select a JSON file"
 msgstr "JSONファイルを選択してください"
 
 #: src/components/contacts/sheet/ContactListsCard.tsx:249
-#: src/components/segment/form_leaf.tsx:426
+#: src/components/segment/form_leaf.tsx:427
 msgid "Please select a list"
 msgstr "リストを選択してください"
 
@@ -22315,7 +22319,7 @@ msgid "Please select a page size"
 msgstr "ページサイズを選択してください"
 
 #: src/components/contacts/sheet/ContactListsCard.tsx:277
-#: src/components/segment/form_leaf.tsx:450
+#: src/components/segment/form_leaf.tsx:451
 msgid "Please select a status"
 msgstr "ステータスを選択してください"
 
@@ -22336,7 +22340,7 @@ msgstr "時間を選択してください"
 msgid "Please select a timezone"
 msgstr "タイムゾーンを選択してください"
 
-#: src/components/segment/form_leaf.tsx:747
+#: src/components/segment/form_leaf.tsx:748
 msgid "Please select aggregate"
 msgstr "集計を選択してください"
 
@@ -22344,7 +22348,7 @@ msgstr "集計を選択してください"
 msgid "Please select an email template"
 msgstr "メールテンプレートを選択してください"
 
-#: src/components/segment/form_leaf.tsx:505
+#: src/components/segment/form_leaf.tsx:506
 msgid "Please select an event type"
 msgstr "イベントタイプを選択してください"
 
@@ -22364,7 +22368,7 @@ msgstr "OAuth2プロバイダーを選択してください"
 msgid "Please select at least one event type"
 msgstr "イベントタイプを1つ以上選択してください"
 
-#: src/components/segment/form_leaf.tsx:762
+#: src/components/segment/form_leaf.tsx:763
 msgid "Please select operator"
 msgstr "演算子を選択してください"
 
@@ -22839,7 +22843,7 @@ msgstr "プロフィール更新: {diffs}"
 msgid "Progress"
 msgstr "進捗"
 
-#: src/components/segment/form_leaf.tsx:823
+#: src/components/segment/form_leaf.tsx:824
 msgid "Properties"
 msgstr "プロパティ"
 
@@ -22964,7 +22968,7 @@ msgstr "ブログテーマ <0>{target}</0> を公開しました"
 msgid "Purchase"
 msgstr "購入"
 
-#: src/components/segment/input.tsx:79
+#: src/components/segment/input.tsx:83
 msgid "Purchases, sign-ups, leads… count them or add up their value"
 msgstr "購入・登録・リードなど… 件数または値の合計"
 
@@ -23136,7 +23140,7 @@ msgstr "連携の同期タスクの状態と進捗を読み取る"
 #~ msgid "Read and write"
 #~ msgstr ""
 
-#: src/components/segment/FilterRow.tsx:188
+#: src/components/segment/FilterRow.tsx:191
 msgid "Read as"
 msgstr "型"
 
@@ -23747,8 +23751,8 @@ msgstr "オートメーションを再読み込みしますか？"
 msgid "Reload the page to update your saved blocks."
 msgstr "保存済みブロックを更新するにはページを再読み込みしてください。"
 
-#: src/components/automations/config/ConditionsField.tsx:127
-#: src/components/automations/config/ConditionsField.tsx:132
+#: src/components/automations/config/ConditionsField.tsx:150
+#: src/components/automations/config/ConditionsField.tsx:155
 #: src/components/blog_editor/toolbars/components/LinkPopover.tsx:119
 #: src/components/blog/AuthorsField.tsx:155
 #: src/components/companies/useCompanyLinkActions.tsx:105
@@ -23800,7 +23804,7 @@ msgstr "コンタクトをリストから削除する (コンタクトの書き�
 msgid "Remove a contact from a list (also needs Lists write)"
 msgstr "コンタクトをリストから削除する (リストの書き込みも必要)"
 
-#: src/components/automations/config/ConditionsField.tsx:124
+#: src/components/automations/config/ConditionsField.tsx:147
 msgid "Remove conditions"
 msgstr "条件を削除"
 
@@ -23925,20 +23929,20 @@ msgstr "この URL からユーザー名またはパスワードを削除して�
 msgid "Remove this author?"
 msgstr "この著者を削除しますか？"
 
-#: src/components/segment/input.tsx:323
-#: src/components/segment/input.tsx:327
+#: src/components/segment/input.tsx:332
+#: src/components/segment/input.tsx:336
 msgid "Remove this condition"
 msgstr "この条件を削除"
 
-#: src/components/segment/FilterRow.tsx:37
-#: src/components/segment/FilterRow.tsx:41
+#: src/components/segment/FilterRow.tsx:39
+#: src/components/segment/FilterRow.tsx:43
 #: src/components/segment/input_event_property_filters.tsx:107
 #: src/components/segment/input_event_property_filters.tsx:111
 msgid "Remove this filter"
 msgstr "このフィルターを削除"
 
-#: src/components/segment/input.tsx:323
-#: src/components/segment/input.tsx:327
+#: src/components/segment/input.tsx:332
+#: src/components/segment/input.tsx:336
 msgid "Remove this group"
 msgstr "このグループを削除"
 
@@ -23997,7 +24001,7 @@ msgstr "リンク先が Notifuse のヘルプメニューを、サイドバー�
 msgid "Rename"
 msgstr "名前を変更"
 
-#: src/components/settings/CustomFieldsConfiguration.tsx:336
+#: src/components/settings/CustomFieldsConfiguration.tsx:338
 msgid "Rename custom field"
 msgstr "カスタムフィールドの名前を変更"
 
@@ -24588,8 +24592,8 @@ msgstr "右から左"
 #~ msgstr "右から左"
 
 #: src/components/companies/CompanyContactsTab.tsx:155
-#: src/components/segment/form_leaf.tsx:1014
-#: src/components/segment/form_leaf.tsx:1019
+#: src/components/segment/form_leaf.tsx:1016
+#: src/components/segment/form_leaf.tsx:1021
 #: src/components/segment/segmentSummary.ts:215
 msgid "Role"
 msgstr "役割"
@@ -24620,7 +24624,7 @@ msgstr "役割を削除"
 msgid "Role saved."
 msgstr "役割を保存しました。"
 
-#: src/components/segment/form_leaf.tsx:1036
+#: src/components/segment/form_leaf.tsx:1038
 msgid "Role value"
 msgstr "役割の値"
 
@@ -24908,7 +24912,7 @@ msgstr "サンドボックスモード"
 #: src/components/lists/ListDrawer.tsx:582
 #: src/components/segment/SegmentDrawer.tsx:302
 #: src/components/settings/AIAssistantSettings.tsx:237
-#: src/components/settings/CustomFieldsConfiguration.tsx:410
+#: src/components/settings/CustomFieldsConfiguration.tsx:412
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:855
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:996
 #: src/components/settings/integrations/useIntegrationDrawers.tsx:94
@@ -25377,7 +25381,7 @@ msgstr "検索中: 「{0}」"
 msgid "Second line of the contact's address"
 msgstr "コンタクトの住所2行目"
 
-#: src/components/segment/form_leaf.tsx:798
+#: src/components/segment/form_leaf.tsx:799
 msgid "Second value must be greater than first value"
 msgstr "2番目の値は1番目の値より大きくする必要があります"
 
@@ -25648,7 +25652,7 @@ msgstr "ファイルを選択してください"
 #: src/components/contacts/BulkActionsBar.tsx:201
 #: src/components/contacts/BulkUpdateDrawer.tsx:323
 #: src/components/contacts/sheet/ContactListsCard.tsx:253
-#: src/components/segment/form_leaf.tsx:432
+#: src/components/segment/form_leaf.tsx:433
 msgid "Select a list"
 msgstr "リストを選択"
 
@@ -25783,7 +25787,7 @@ msgstr "メールテンプレートを選択"
 msgid "Select email template..."
 msgstr "メールテンプレートを選択..."
 
-#: src/components/segment/form_leaf.tsx:512
+#: src/components/segment/form_leaf.tsx:513
 msgid "Select event"
 msgstr "イベントを選択"
 
@@ -25861,7 +25865,7 @@ msgstr "リストを選択（任意）"
 msgid "Select segments (optional)"
 msgstr "セグメントを選択（任意）"
 
-#: src/components/segment/form_leaf.tsx:456
+#: src/components/segment/form_leaf.tsx:457
 msgid "Select status"
 msgstr "ステータスを選択"
 
@@ -25903,7 +25907,7 @@ msgstr "タイムゾーンを選択"
 msgid "Select timezone..."
 msgstr "タイムゾーンを選択..."
 
-#: src/components/segment/form_leaf.tsx:724
+#: src/components/segment/form_leaf.tsx:725
 msgid "Select type"
 msgstr "タイプを選択"
 
@@ -27305,7 +27309,7 @@ msgstr "スキップ"
 msgid "Slash Commands"
 msgstr "スラッシュコマンド"
 
-#: src/components/settings/CustomFieldsConfiguration.tsx:303
+#: src/components/settings/CustomFieldsConfiguration.tsx:305
 msgid "Slots"
 msgstr "枠"
 
@@ -27580,7 +27584,7 @@ msgstr "流入元"
 #~ msgid "source {0} not found"
 #~ msgstr "ソース {0} が見つかりません"
 
-#: src/components/segment/input.tsx:344
+#: src/components/segment/input.tsx:353
 msgid "source {source} not found"
 msgstr "ソース {source} が見つかりません"
 
@@ -28400,7 +28404,7 @@ msgstr "テンプレート"
 #: src/components/logs/MessagesTab.tsx:474
 #: src/components/messages/MessageHistoryTable.tsx:156
 #: src/components/messages/MessageHistoryTable.tsx:242
-#: src/components/segment/form_leaf.tsx:588
+#: src/components/segment/form_leaf.tsx:589
 #: src/components/transactional/TransactionalDetail.tsx:293
 #: src/components/transactional/TransactionalTable.tsx:180
 #: src/pages/TemplatesPage.tsx:381
@@ -28798,7 +28802,7 @@ msgstr "テキスト"
 #: src/components/email_builder/blocks/MjSocialElementBlock.tsx:340
 #: src/components/email_builder/blocks/MjTextBlock.tsx:80
 #: src/components/email_builder/blocks/MjTextBlock.tsx:147
-#: src/components/segment/FilterRow.tsx:163
+#: src/components/segment/FilterRow.tsx:166
 #: src/components/segment/input_event_property_filters.tsx:72
 #: src/components/settings/CustomFieldsConfiguration.tsx:62
 msgid "Text"
@@ -28933,7 +28937,7 @@ msgstr "そのコードは使えませんでした。スマートフォンの時
 msgid "That code didn't work. Try the code your app shows now."
 msgstr "そのコードは使えませんでした。アプリに今表示されているコードを試してください。"
 
-#: src/components/segment/form_leaf.tsx:962
+#: src/components/segment/form_leaf.tsx:963
 msgid "that meets:"
 msgstr "次の条件を満たす:"
 
@@ -29129,9 +29133,9 @@ msgstr "新しい購読者それぞれが受け取る確認メール"
 msgid "The console may have been updated since this page opened. Save your work, then reload the page."
 msgstr "このページを開いた後にコンソールが更新された可能性があります。作業内容を保存してから、ページを再読み込みしてください。"
 
-#: src/components/segment/form_leaf.tsx:698
-#: src/components/segment/form_leaf.tsx:886
-#: src/components/segment/form_leaf.tsx:977
+#: src/components/segment/form_leaf.tsx:699
+#: src/components/segment/form_leaf.tsx:887
+#: src/components/segment/form_leaf.tsx:978
 msgid "The contact"
 msgstr "コンタクト"
 
@@ -29199,7 +29203,7 @@ msgstr "コンタクトはワークスペースに残り、再度購読できま
 msgid "The count failed."
 msgstr "件数の取得に失敗しました。"
 
-#: src/components/segment/form_leaf.tsx:211
+#: src/components/segment/form_leaf.tsx:212
 msgid "The count follows what you write."
 msgstr "入力内容に合わせて件数が更新されます。"
 
@@ -29324,7 +29328,7 @@ msgstr "アイキャッチ画像"
 msgid "The fields this rule reads, for one visit. Nothing is saved or sent."
 msgstr "このルールが読み取るフィールド (1回の訪問分)。保存も送信もされません。"
 
-#: src/components/segment/form_leaf.tsx:1048
+#: src/components/segment/form_leaf.tsx:1050
 msgid "The filters and the role apply to <0>the same company</0>. A contact who buys for a clinic and sits on the board of an insurer does not match \"Industry is Insurance\" and \"Role contains purchasing\"."
 msgstr "フィルターと役割は<0>同じ会社</0>に適用されます。クリニックの購買担当で保険会社の役員でもある連絡先は、「業種が保険」かつ「役割に購買を含む」には一致しません。"
 
@@ -29447,7 +29451,7 @@ msgstr "前回のバックフィルはキャンセルされました。過去の
 msgid "The last changes are not saved: {reason}"
 msgstr "最後の変更は保存されていません: {reason}"
 
-#: src/components/segment/segmentValueError.ts:75
+#: src/components/segment/segmentValueError.ts:80
 msgid "The last computation failed."
 msgstr "前回の計算に失敗しました。"
 
@@ -29538,7 +29542,7 @@ msgid "The only channel today"
 msgstr "現在唯一のチャネル"
 
 #. placeholder {0}: filter.operator
-#: src/components/segment/FilterRow.tsx:90
+#: src/components/segment/FilterRow.tsx:93
 msgid "The operator {0} is not supported here"
 msgstr "演算子 {0} はここでは使えません"
 
@@ -29739,7 +29743,7 @@ msgstr "このメッセージのテンプレートは利用できません"
 msgid "The template has no unsubscribe link ({languages})"
 msgstr "テンプレートに購読解除リンクがありません ({languages})"
 
-#: src/components/segment/form_leaf.tsx:594
+#: src/components/segment/form_leaf.tsx:595
 msgid "The template of the emails this condition counts"
 msgstr "この条件でカウントするメールのテンプレート"
 
@@ -29807,19 +29811,19 @@ msgstr "値にLiquidの区切り文字 {delimiters} は使用できません。"
 msgid "The value is too long."
 msgstr "値が長すぎます。"
 
-#: src/components/segment/segmentValueError.ts:55
+#: src/components/segment/segmentValueError.ts:60
 msgid "The value of {email} in {field} is not a date."
 msgstr "{email} の {field} の値は日付ではありません。"
 
-#: src/components/segment/segmentValueError.ts:60
+#: src/components/segment/segmentValueError.ts:65
 msgid "The value of {email} in {field} is not a number."
 msgstr "{email} の {field} の値は数値ではありません。"
 
-#: src/components/segment/segmentValueError.ts:45
+#: src/components/segment/segmentValueError.ts:50
 msgid "The value of a company of {email} in {field} is not a date."
 msgstr "{email} の会社の {field} の値が日付ではありません。"
 
-#: src/components/segment/segmentValueError.ts:50
+#: src/components/segment/segmentValueError.ts:55
 msgid "The value of a company of {email} in {field} is not a number."
 msgstr "{email} の会社の {field} の値が数値ではありません。"
 
@@ -29845,7 +29849,7 @@ msgstr "Webhook URLがプライベートまたは内部アドレス（{host}）�
 msgid "The webhook will stop receiving events."
 msgstr "Webhookはイベントの受信を停止します。"
 
-#: src/components/automations/config/ConditionsField.tsx:125
+#: src/components/automations/config/ConditionsField.tsx:148
 msgid "The whole condition tree will be deleted."
 msgstr "条件ツリー全体が削除されます。"
 
@@ -30200,10 +30204,10 @@ msgstr "このイベントは頻繁に発生します。これらの条件は、
 msgid "This feature makes an HTTP request for each recipient before sending their email. This can significantly slow down broadcast processing. If the feed request fails after retries, the broadcast will pause automatically."
 msgstr "この機能は各受信者のメール送信前にHTTPリクエストを行います。これによりブロードキャスト処理が大幅に遅くなる可能性があります。フィードリクエストがリトライ後に失敗した場合、ブロードキャストは自動的に一時停止されます。"
 
-#: src/components/segment/form_leaf.tsx:227
-#: src/components/segment/form_leaf.tsx:412
-#: src/components/segment/form_leaf.tsx:563
-#: src/components/segment/form_leaf.tsx:677
+#: src/components/segment/form_leaf.tsx:228
+#: src/components/segment/form_leaf.tsx:413
+#: src/components/segment/form_leaf.tsx:564
+#: src/components/segment/form_leaf.tsx:678
 msgid "This field is required"
 msgstr "この項目は必須です"
 
@@ -30706,7 +30710,7 @@ msgstr "時間のパターン"
 msgid "Timeline entries older than this are deleted."
 msgstr "これより古いタイムラインの項目は削除されます。"
 
-#: src/components/segment/form_leaf.tsx:567
+#: src/components/segment/form_leaf.tsx:568
 msgid "times"
 msgstr "回"
 
@@ -32532,7 +32536,7 @@ msgstr "検証エラー"
 
 #: src/components/broadcasts/HeadersEditor.tsx:40
 #: src/components/email_builder/ui/DisplayConditionModal.tsx:254
-#: src/components/segment/form_leaf.tsx:779
+#: src/components/segment/form_leaf.tsx:780
 #: src/components/settings/DomainsSettings.tsx:344
 #: src/components/settings/GeneralSettings.tsx:162
 #: src/components/web_analytics/FilterBuilder.tsx:325
@@ -32550,7 +32554,7 @@ msgstr "値"
 msgid "Value {value}"
 msgstr "値 {value}"
 
-#: src/components/segment/form_leaf.tsx:809
+#: src/components/segment/form_leaf.tsx:810
 msgid "Value 2"
 msgstr "値2"
 
@@ -33148,8 +33152,8 @@ msgid "Webhooks registered successfully"
 msgstr "Webhooksが正常に登録されました"
 
 #: src/components/email_builder/blocks/MjSocialElementBlock.tsx:141
-#: src/components/segment/form_leaf.tsx:537
 #: src/components/segment/form_leaf.tsx:538
+#: src/components/segment/form_leaf.tsx:539
 #: src/components/settings/GeneralSettings.tsx:190
 #: src/components/settings/GeneralSettings.tsx:285
 msgid "Website"
@@ -33250,7 +33254,7 @@ msgstr "メールビルダーへようこそ！"
 msgid "Welcomes a new subscriber with three first steps."
 msgstr "新しい購読者を3つの最初のステップで歓迎します。"
 
-#: src/components/segment/form_leaf.tsx:501
+#: src/components/segment/form_leaf.tsx:502
 msgid "What"
 msgstr "内容"
 
@@ -33283,9 +33287,9 @@ msgstr "このポリシーで削除される内容"
 msgid "What's new since {current}"
 msgstr "{current} 以降の新機能"
 
-#: src/components/segment/form_leaf.tsx:234
-#: src/components/segment/form_leaf.tsx:570
-#: src/components/segment/form_leaf.tsx:817
+#: src/components/segment/form_leaf.tsx:235
+#: src/components/segment/form_leaf.tsx:571
+#: src/components/segment/form_leaf.tsx:818
 #: src/components/web_analytics/annotations/AnnotationTable.tsx:40
 msgid "When"
 msgstr "日時"
@@ -33426,7 +33430,7 @@ msgstr "コンタクトが開封のトラッキングに同意したか"
 msgid "Which acquisition channels and campaigns brought the most sessions this period, and which ones grew or shrank?"
 msgstr "この期間に最も多くのセッションをもたらした獲得チャネルとキャンペーンはどれで、どれが伸び、どれが縮んだでしょうか？"
 
-#: src/components/segment/form_leaf.tsx:991
+#: src/components/segment/form_leaf.tsx:992
 msgid "Which companies"
 msgstr "対象の会社"
 
@@ -33485,7 +33489,7 @@ msgid "Width"
 msgstr "幅"
 
 #: src/components/segment/ConditionSentence.tsx:283
-#: src/components/segment/form_leaf.tsx:887
+#: src/components/segment/form_leaf.tsx:888
 msgid "will be deleted as inactive within"
 msgstr "非アクティブとして削除されるまで"
 
@@ -33614,7 +33618,7 @@ msgstr "プロパティ付き"
 #~ msgstr "統計あり"
 
 #: src/components/segment/ConditionSentence.tsx:215
-#: src/components/segment/form_leaf.tsx:446
+#: src/components/segment/form_leaf.tsx:447
 msgid "with status"
 msgstr "ステータス付き"
 

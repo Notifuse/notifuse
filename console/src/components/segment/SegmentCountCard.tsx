@@ -4,7 +4,7 @@ import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons'
 import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import type { PreviewSegmentResponse, SegmentValueErrorDetails } from '../../services/api/segment'
-import { segmentValueErrorText } from './segmentValueError'
+import { isCompanyValueError, segmentValueErrorText } from './segmentValueError'
 import { FillBar } from '../layout/FillBar'
 
 export interface SegmentCountCardProps {
@@ -115,7 +115,7 @@ export function SegmentCountCard({
           <Tooltip title={segmentValueErrorText(valueError, i18n, customFieldLabels, companyCustomFieldLabels)}>
             <span className="inline-flex items-center gap-1.5 text-warning-fg" data-value-error>
               <FontAwesomeIcon icon={faTriangleExclamation} />
-              {t`A contact's value can't be read.`}
+              {isCompanyValueError(valueError) ? t`A company's value can't be read.` : t`A contact's value can't be read.`}
             </span>
           </Tooltip>
         ) : error && canCount ? (

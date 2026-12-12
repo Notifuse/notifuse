@@ -77,7 +77,7 @@ msgstr "“{segmentName}” será excluído. Seus contatos permanecem no workspa
 msgid "(always matches)"
 msgstr "(sempre corresponde)"
 
-#: src/components/segment/form_leaf.tsx:964
+#: src/components/segment/form_leaf.tsx:965
 msgid "(at least one linked company)"
 msgstr "(pelo menos uma empresa vinculada)"
 
@@ -94,7 +94,7 @@ msgstr "(alterado)"
 msgid "(default)"
 msgstr "(padrão)"
 
-#: src/components/automations/config/TriggerCompanySelect.tsx:63
+#: src/components/automations/config/TriggerCompanySelect.tsx:65
 msgid "(deleted company)"
 msgstr "(empresa excluída)"
 
@@ -119,11 +119,11 @@ msgstr "(verificações pendentes)"
 msgid "(has errors)"
 msgstr "(tem erros)"
 
-#: src/components/segment/form_leaf.tsx:966
+#: src/components/segment/form_leaf.tsx:967
 msgid "(no linked company)"
 msgstr "(nenhuma empresa vinculada)"
 
-#: src/components/segment/form_leaf.tsx:965
+#: src/components/segment/form_leaf.tsx:966
 msgid "(no main company, so no company)"
 msgstr "(sem empresa principal, portanto nenhuma empresa)"
 
@@ -501,7 +501,7 @@ msgstr "Clicados: {0}"
 #~ msgstr "{0} contatos"
 
 #. placeholder {0}: filter.field_name
-#: src/components/segment/FilterRow.tsx:76
+#: src/components/segment/FilterRow.tsx:79
 msgid "{0} does not apply to this condition"
 msgstr "{0} não se aplica a esta condição"
 
@@ -812,7 +812,7 @@ msgstr "Exportação de {brand} (.json)"
 msgid "{brand} is reading past activity from history. Until it finishes, no contact is deleted as inactive."
 msgstr "{brand} está lendo a atividade passada no histórico. Até terminar, nenhum contato é excluído como inativo."
 
-#: src/components/segment/form_leaf.tsx:899
+#: src/components/segment/form_leaf.tsx:900
 msgid "{brand} is still reading past activity from history: until it finishes, this condition matches nobody."
 msgstr "{brand} ainda está lendo a atividade passada do histórico: até terminar, esta condição não corresponde a ninguém."
 
@@ -1104,11 +1104,11 @@ msgstr "{duration, plural, one {# minuto} other {# minutos}}"
 msgid "{elapsed} s"
 msgstr "{elapsed} s"
 
-#: src/components/segment/segmentValueError.ts:54
+#: src/components/segment/segmentValueError.ts:59
 msgid "{email} has \"{value}\" in {field}, which is not a date."
 msgstr "{email} tem “{value}” em {field}, que não é uma data."
 
-#: src/components/segment/segmentValueError.ts:59
+#: src/components/segment/segmentValueError.ts:64
 msgid "{email} has \"{value}\" in {field}, which is not a number."
 msgstr "{email} tem “{value}” em {field}, que não é um número."
 
@@ -1329,7 +1329,7 @@ msgstr "Código {language} copiado para a área de transferência!"
 msgid "{LAST_SENT_DAYS, plural, one {No successful send in the last # day} other {No successful send in the last # days}}"
 msgstr "{LAST_SENT_DAYS, plural, one {Nenhum envio bem-sucedido no último # dia} other {Nenhum envio bem-sucedido nos últimos # dias}}"
 
-#: src/components/automations/config/ConditionsField.tsx:110
+#: src/components/automations/config/ConditionsField.tsx:133
 msgid "{leafCount, plural, one {# condition} other {# conditions}}"
 msgstr "{leafCount, plural, one {# condição} other {# condições}}"
 
@@ -1361,7 +1361,7 @@ msgstr "{mapped, plural, one {# coluna mapeada} other {# colunas mapeadas}}"
 msgid "{mappedCount} of {columnCount} imported"
 msgstr "{mappedCount} de {columnCount} importadas"
 
-#: src/components/segment/input_dimension_filters.tsx:78
+#: src/components/segment/input_dimension_filters.tsx:82
 msgid "{maxFilters} filters at most"
 msgstr "No máximo {maxFilters} filtros"
 
@@ -1497,7 +1497,7 @@ msgstr "{name} vai trabalhar com a chave API que você informar aqui, no workspa
 msgid "{name} will work with the API key you give here, which must belong to the workspace in the connector's address, and with that key's access."
 msgstr "{name} vai trabalhar com a chave API que você informar aqui, que precisa pertencer ao workspace do endereço do conector, e com o acesso dela."
 
-#: src/components/settings/CustomFieldsConfiguration.tsx:304
+#: src/components/settings/CustomFieldsConfiguration.tsx:306
 msgid "{named} of {total} slots named"
 msgstr "{named} de {total} espaços nomeados"
 
@@ -2210,7 +2210,7 @@ msgstr "90 dias"
 msgid "900 - Black"
 msgstr "900 - Preto"
 
-#: src/components/segment/input.tsx:450
+#: src/components/segment/input.tsx:459
 msgid "A branch condition is required..."
 msgstr "Uma condição de ramificação é obrigatória..."
 
@@ -2247,7 +2247,7 @@ msgstr "Um clique abre a prévia; um clique duplo usa o modelo na hora."
 msgid "A click previews a template; a double click uses it."
 msgstr "Um clique mostra a prévia de um template; um clique duplo o usa."
 
-#: src/components/segment/form_leaf.tsx:907
+#: src/components/segment/form_leaf.tsx:908
 msgid "A click, a reply or a visit moves the contact's date forward, and the contact leaves the segment. Exempt contacts never match."
 msgstr "Um clique, uma resposta ou uma visita adiam a data do contato, que sai do segmento. Contatos isentos nunca correspondem."
 
@@ -2259,11 +2259,11 @@ msgstr "Uma tag Liquid de fechamento ({CLOSE_TAG}) vem antes da sua tag de abert
 msgid "a company"
 msgstr "uma empresa"
 
-#: src/components/segment/segmentValueError.ts:44
+#: src/components/segment/segmentValueError.ts:49
 msgid "A company of {email} has \"{value}\" in {field}, which is not a date."
 msgstr "Uma empresa de {email} tem \"{value}\" em {field}, que não é uma data."
 
-#: src/components/segment/segmentValueError.ts:49
+#: src/components/segment/segmentValueError.ts:54
 msgid "A company of {email} has \"{value}\" in {field}, which is not a number."
 msgstr "Uma empresa de {email} tem \"{value}\" em {field}, que não é um número."
 
@@ -2283,11 +2283,15 @@ msgstr "Uma empresa com este ID externo ou este domínio está sendo excluída. 
 msgid "A company: {list}"
 msgstr "Uma empresa: {list}"
 
-#: src/components/segment/segmentValueError.ts:46
+#: src/components/segment/SegmentCountCard.tsx:118
+msgid "A company's value can't be read."
+msgstr "Não é possível ler um valor de uma empresa."
+
+#: src/components/segment/segmentValueError.ts:51
 msgid "A company's value in {field} is not a date."
 msgstr "O valor de uma empresa em {field} não é uma data."
 
-#: src/components/segment/segmentValueError.ts:51
+#: src/components/segment/segmentValueError.ts:56
 msgid "A company's value in {field} is not a number."
 msgstr "O valor de uma empresa em {field} não é um número."
 
@@ -2315,7 +2319,7 @@ msgstr "O consentimento do próprio contato sempre prevalece."
 msgid "A contact's own consent always wins. This choice applies to contacts whose consent to open and click tracking is not recorded. Some regulators, such as the Italian Garante and the French CNIL, expect tracking to require consent."
 msgstr "O consentimento do próprio contato sempre prevalece. Esta opção se aplica aos contatos cujo consentimento ao rastreamento de aberturas e cliques não está registrado. Algumas autoridades, como o Garante italiano e a CNIL francesa, entendem que esse rastreamento exige consentimento."
 
-#: src/components/segment/segmentValueError.ts:63
+#: src/components/segment/segmentValueError.ts:68
 msgid "A contact's value can't be read by this segment's conditions."
 msgstr "As condições deste segmento não conseguem ler um valor de um contato."
 
@@ -2323,11 +2327,11 @@ msgstr "As condições deste segmento não conseguem ler um valor de um contato.
 msgid "A contact's value can't be read."
 msgstr "Não é possível ler um valor de um contato."
 
-#: src/components/segment/segmentValueError.ts:56
+#: src/components/segment/segmentValueError.ts:61
 msgid "A contact's value in {field} is not a date."
 msgstr "Um valor de um contato em {field} não é uma data."
 
-#: src/components/segment/segmentValueError.ts:61
+#: src/components/segment/segmentValueError.ts:66
 msgid "A contact's value in {field} is not a number."
 msgstr "Um valor de um contato em {field} não é um número."
 
@@ -2519,7 +2523,7 @@ msgstr "Um PNG transparente funciona melhor. Aparece no menu, na página de logi
 #~ msgid "A tree is required"
 #~ msgstr "Uma arvore e obrigatoria"
 
-#: src/components/segment/input.tsx:552
+#: src/components/segment/input.tsx:561
 msgid "A value is required..."
 msgstr "Um valor é obrigatório..."
 
@@ -2847,8 +2851,8 @@ msgstr "Filtros ativos"
 #~ msgstr "Assinante ativo"
 
 #: src/components/contacts/sheet/ContactDetailsBody.tsx:343
-#: src/components/segment/form_leaf.tsx:496
-#: src/components/segment/input.tsx:69
+#: src/components/segment/form_leaf.tsx:497
+#: src/components/segment/input.tsx:73
 #: src/components/segment/table_tag.tsx:30
 #: src/mobile/contacts/MobileContactSheet.tsx:262
 msgid "Activity"
@@ -2916,7 +2920,7 @@ msgstr "Adicionar uma condição"
 msgid "Add a domain"
 msgstr "Adicionar um domínio"
 
-#: src/components/segment/input_dimension_filters.tsx:81
+#: src/components/segment/input_dimension_filters.tsx:85
 msgid "Add a filter"
 msgstr "Adicionar um filtro"
 
@@ -2972,7 +2976,7 @@ msgstr "Adicionar anotação"
 msgid "Add at least one condition."
 msgstr "Adicione pelo menos uma condição."
 
-#: src/components/segment/form_leaf.tsx:356
+#: src/components/segment/form_leaf.tsx:357
 msgid "Add at least one filter"
 msgstr "Adicione pelo menos um filtro"
 
@@ -3401,7 +3405,7 @@ msgstr "Depois do código que enviamos por email, {brand} pede um segundo códig
 msgid "After your first send"
 msgstr "Após seu primeiro envio"
 
-#: src/components/segment/form_leaf.tsx:752
+#: src/components/segment/form_leaf.tsx:753
 msgid "Aggregate"
 msgstr "Agregado"
 
@@ -3480,7 +3484,7 @@ msgstr "Alinhar a direita"
 msgid "Alignment"
 msgstr "Alinhamento"
 
-#: src/components/segment/input.tsx:463
+#: src/components/segment/input.tsx:472
 msgid "all"
 msgstr "todas as"
 
@@ -3544,7 +3548,7 @@ msgstr "Todas as categorias"
 msgid "All click events, including repeat clicks. May be inflated by bots and prefetching."
 msgstr "Todos os eventos de clique, incluindo cliques repetidos. Pode ser inflado por bots e pré-carregamento."
 
-#: src/components/automations/config/TriggerCompanySelect.tsx:89
+#: src/components/automations/config/TriggerCompanySelect.tsx:91
 #: src/pages/CompaniesPage.tsx:353
 msgid "All companies"
 msgstr "Todas as empresas"
@@ -3858,7 +3862,7 @@ msgstr "ID da Âncora"
 #: src/components/segment/ConditionSentence.tsx:69
 #: src/components/segment/ConditionSentence.tsx:169
 #: src/components/segment/ConditionSentence.tsx:318
-#: src/components/segment/form_leaf.tsx:788
+#: src/components/segment/form_leaf.tsx:789
 #: src/components/segment/segmentSummary.ts:239
 #: src/components/segment/segmentSummary.ts:274
 msgid "and"
@@ -3866,8 +3870,8 @@ msgstr "e"
 
 #: src/components/segment/ConditionSentence.tsx:144
 #: src/components/segment/ConditionSentence.tsx:380
-#: src/components/segment/input_dimension_filters.tsx:61
-#: src/components/segment/input.tsx:455
+#: src/components/segment/input_dimension_filters.tsx:64
+#: src/components/segment/input.tsx:464
 msgid "AND"
 msgstr "E"
 
@@ -3929,7 +3933,7 @@ msgstr "Outro contato já tem este e-mail ou este ID externo."
 msgid "Answers questions about your traffic"
 msgstr "Responde a perguntas sobre seu tráfego"
 
-#: src/components/segment/form_leaf.tsx:1021
+#: src/components/segment/form_leaf.tsx:1023
 msgctxt "company role"
 msgid "any"
 msgstr "qualquer"
@@ -3953,11 +3957,11 @@ msgid "Any API key"
 msgstr "Qualquer chave API"
 
 #: src/components/automations/config/TriggerConfigForm.tsx:398
-#: src/components/segment/form_leaf.tsx:611
+#: src/components/segment/form_leaf.tsx:612
 msgid "Any broadcast"
 msgstr "Qualquer broadcast"
 
-#: src/components/segment/form_leaf.tsx:739
+#: src/components/segment/form_leaf.tsx:740
 msgid "Any event"
 msgstr "Qualquer evento"
 
@@ -3969,7 +3973,7 @@ msgstr "Qualquer alteração de campo dispara a automação"
 msgid "Any goal"
 msgstr "Qualquer meta"
 
-#: src/components/segment/form_leaf.tsx:736
+#: src/components/segment/form_leaf.tsx:737
 msgid "Any goal name"
 msgstr "Qualquer nome de meta"
 
@@ -3991,8 +3995,8 @@ msgstr "Qualquer servidor SMTP, login básico ou OAuth2"
 
 #: src/components/automations/config/TriggerConfigForm.tsx:407
 #: src/components/automations/config/TriggerConfigForm.tsx:408
-#: src/components/segment/form_leaf.tsx:592
 #: src/components/segment/form_leaf.tsx:593
+#: src/components/segment/form_leaf.tsx:594
 msgid "Any template"
 msgstr "Qualquer template"
 
@@ -4451,7 +4455,7 @@ msgstr "pelo menos"
 msgid "At least {0}"
 msgstr "Pelo menos {0}"
 
-#: src/components/segment/input.tsx:464
+#: src/components/segment/input.tsx:473
 msgid "at least one"
 msgstr "pelo menos uma das"
 
@@ -5189,7 +5193,7 @@ msgstr "entre"
 msgid "between {first} and {second}"
 msgstr "entre {first} e {second}"
 
-#: src/components/segment/form_leaf.tsx:891
+#: src/components/segment/form_leaf.tsx:892
 msgid "Between 1 and 365 days"
 msgstr "Entre 1 e 365 dias"
 
@@ -5705,7 +5709,7 @@ msgstr "broadcast"
 #: src/components/broadcasts/BroadcastsTable.tsx:257
 #: src/components/messages/MessageHistoryTable.tsx:157
 #: src/components/messages/MessageHistoryTable.tsx:255
-#: src/components/segment/form_leaf.tsx:601
+#: src/components/segment/form_leaf.tsx:602
 #: src/components/templates/TemplateSelectorModal.tsx:707
 #: src/components/web_analytics/annotations/AnnotationTable.tsx:64
 #: src/components/web_analytics/annotations/AnnotationTable.tsx:120
@@ -6084,7 +6088,7 @@ msgstr "Não é possível testar no navegador"
 #: src/components/automations/AutomationEditor.tsx:393
 #: src/components/automations/AutomationEditor.tsx:403
 #: src/components/automations/AutomationEditor.tsx:417
-#: src/components/automations/config/ConditionsField.tsx:128
+#: src/components/automations/config/ConditionsField.tsx:151
 #: src/components/automations/list/AutomationsTable.tsx:72
 #: src/components/automations/list/AutomationsTable.tsx:79
 #: src/components/automations/list/AutomationsTable.tsx:90
@@ -6148,12 +6152,12 @@ msgstr "Não é possível testar no navegador"
 #: src/components/file_manager/FilePreview.tsx:127
 #: src/components/lists/DeleteListModal.tsx:125
 #: src/components/lists/ListDrawer.tsx:579
-#: src/components/segment/form_leaf.tsx:214
-#: src/components/segment/input.tsx:321
+#: src/components/segment/form_leaf.tsx:215
+#: src/components/segment/input.tsx:330
 #: src/components/segment/SegmentDrawer.tsx:306
 #: src/components/settings/BlogSettings.tsx:216
 #: src/components/settings/CustomFieldsConfiguration.tsx:197
-#: src/components/settings/CustomFieldsConfiguration.tsx:408
+#: src/components/settings/CustomFieldsConfiguration.tsx:410
 #: src/components/settings/DomainsSettings.tsx:128
 #: src/components/settings/DomainsSettings.tsx:147
 #: src/components/settings/DomainsSettings.tsx:446
@@ -6963,7 +6967,7 @@ msgid "Clicked in an email"
 msgstr "Clicou em um e-mail"
 
 #: src/components/logs/MessagesTab.tsx:297
-#: src/components/segment/form_leaf.tsx:620
+#: src/components/segment/form_leaf.tsx:621
 msgid "Clicked link"
 msgstr "Link clicado"
 
@@ -7314,7 +7318,7 @@ msgstr "Community"
 msgid "Companies"
 msgstr "Empresas"
 
-#: src/components/automations/config/TriggerCompanySelect.tsx:77
+#: src/components/automations/config/TriggerCompanySelect.tsx:79
 #: src/components/automations/config/TriggerConfigForm.tsx:362
 #: src/components/automations/describeTrigger.ts:66
 #: src/components/contacts/contactColumns.ts:64
@@ -7324,11 +7328,11 @@ msgstr "Empresas"
 #: src/components/contacts/sheet/activityLabel.ts:43
 #: src/components/contacts/sheet/describeActivity.tsx:442
 #: src/components/contacts/sheet/LinkCompanyModal.tsx:131
-#: src/components/segment/form_leaf.tsx:972
-#: src/components/segment/form_leaf.tsx:1000
-#: src/components/segment/input.tsx:68
+#: src/components/segment/form_leaf.tsx:973
+#: src/components/segment/form_leaf.tsx:1001
+#: src/components/segment/input.tsx:72
 #: src/components/segment/segmentLabels.ts:244
-#: src/components/segment/segmentValueError.ts:34
+#: src/components/segment/segmentValueError.ts:39
 #: src/pages/CompaniesPage.tsx:160
 msgid "Company"
 msgstr "Empresa"
@@ -7390,7 +7394,7 @@ msgstr "Compare este período com o anterior e explique os maiores responsáveis
 msgid "Compare TimeScore across campaign sources"
 msgstr "Comparar o TimeScore entre as origens de campanha"
 
-#: src/components/segment/form_leaf.tsx:767
+#: src/components/segment/form_leaf.tsx:768
 msgid "Comparison"
 msgstr "Comparação"
 
@@ -7465,7 +7469,7 @@ msgstr "Concluído"
 msgid "Complete days up to yesterday, in the workspace's time zone ({timezone})"
 msgstr "Dias completos até ontem, no fuso horário do workspace ({timezone})"
 
-#: src/components/segment/form_leaf.tsx:171
+#: src/components/segment/form_leaf.tsx:172
 msgid "Complete or remove the unfinished filters"
 msgstr "Complete ou remova os filtros inacabados"
 
@@ -7519,8 +7523,8 @@ msgstr "Calculando este segmento…"
 
 #: src/components/email_builder/ui/DisplayConditionModal.tsx:364
 #: src/components/email_builder/ui/DisplayConditionSummary.tsx:107
-#: src/components/segment/FilterRow.tsx:205
-#: src/components/segment/input.tsx:533
+#: src/components/segment/FilterRow.tsx:208
+#: src/components/segment/input.tsx:542
 msgid "Condition"
 msgstr "Condição"
 
@@ -7636,7 +7640,7 @@ msgstr "Configurando {0}"
 
 #: src/components/contacts/BulkActionsBar.tsx:191
 #: src/components/email_builder/ui/DisplayConditionModal.tsx:206
-#: src/components/segment/form_leaf.tsx:217
+#: src/components/segment/form_leaf.tsx:218
 #: src/components/two_factor/SetupWizard.tsx:151
 msgid "Confirm"
 msgstr "Confirmar"
@@ -7931,8 +7935,8 @@ msgstr "Contato não está inscrito nesta lista"
 msgid "Contact not found"
 msgstr "Contato não encontrado"
 
-#: src/components/segment/form_leaf.tsx:347
-#: src/components/segment/input.tsx:66
+#: src/components/segment/form_leaf.tsx:348
+#: src/components/segment/input.tsx:70
 #: src/components/segment/table_tag.tsx:20
 msgid "Contact property"
 msgstr "Propriedade do contato"
@@ -8015,7 +8019,7 @@ msgstr "Os contatos aparecem aqui assim que forem adicionados"
 msgid "Contacts can subscribe or unsubscribe from the notification center."
 msgstr "Os contatos podem se inscrever ou cancelar a inscrição pela central de notificações."
 
-#: src/components/segment/input.tsx:480
+#: src/components/segment/input.tsx:489
 msgid "Contacts matching"
 msgstr "Contatos que atendem a"
 
@@ -8035,7 +8039,7 @@ msgstr "Contatos não inscritos nesta lista são ignorados."
 msgid "Contacts of the list who belong to any of these segments. Leave empty for the whole list."
 msgstr "Contatos da lista que pertencem a algum destes segmentos. Deixe vazio para a lista inteira."
 
-#: src/components/segment/input.tsx:80
+#: src/components/segment/input.tsx:84
 msgid "Contacts the inactive-contact retention deletes soon"
 msgstr "Os contatos que a retenção de contatos inativos vai excluir em breve"
 
@@ -8100,8 +8104,8 @@ msgstr "Fundo do container"
 #: src/components/contacts/ContactsFilters.tsx:123
 #: src/components/email_builder/ui/displayConditionLabels.ts:16
 #: src/components/segment/ConditionSentence.tsx:387
-#: src/components/segment/form_leaf.tsx:621
-#: src/components/segment/form_leaf.tsx:1022
+#: src/components/segment/form_leaf.tsx:622
+#: src/components/segment/form_leaf.tsx:1024
 #: src/components/segment/segmentLabels.ts:266
 #: src/components/web_analytics/lib/filterCatalog.ts:240
 #: src/components/web_analytics/lib/filterLabels.ts:12
@@ -9619,8 +9623,8 @@ msgstr "Dados"
 msgid "Data feeds"
 msgstr "Feeds de dados"
 
-#: src/components/segment/form_leaf.tsx:881
-#: src/components/segment/input.tsx:71
+#: src/components/segment/form_leaf.tsx:882
+#: src/components/segment/input.tsx:75
 #: src/components/settings/data_retention/DataRetentionSettings.tsx:70
 #: src/components/settings/data_retention/RetentionDefaultsSection.tsx:46
 #: src/components/settings/LicenseSettings.tsx:140
@@ -9656,7 +9660,7 @@ msgstr "Dados a enviar"
 #: src/components/blog/PublishModal.tsx:131
 #: src/components/broadcasts/compose/SendingCard.tsx:95
 #: src/components/broadcasts/compose/SendingCard.tsx:97
-#: src/components/segment/FilterRow.tsx:165
+#: src/components/segment/FilterRow.tsx:168
 #: src/components/segment/input_event_property_filters.tsx:74
 #: src/components/settings/CustomFieldsConfiguration.tsx:64
 #: src/components/web_analytics/annotations/AnnotationFormModal.tsx:145
@@ -9684,14 +9688,14 @@ msgstr "Dia da semana"
 #: src/components/segment/ConditionSentence.tsx:161
 #: src/components/segment/FilterValueInput.tsx:141
 #: src/components/segment/FilterValueInput.tsx:146
-#: src/components/segment/form_leaf.tsx:260
-#: src/components/segment/form_leaf.tsx:895
+#: src/components/segment/form_leaf.tsx:261
+#: src/components/segment/form_leaf.tsx:896
 #: src/components/settings/data_retention/PeriodInput.tsx:56
 msgid "days"
 msgstr "dias"
 
 #: src/components/automations/config/DelayConfigForm.tsx:17
-#: src/components/segment/form_leaf.tsx:893
+#: src/components/segment/form_leaf.tsx:894
 msgid "Days"
 msgstr "Dias"
 
@@ -9904,7 +9908,7 @@ msgstr "O nó de atraso precisa ter uma duração maior que 0"
 #: src/components/file_manager/FilePreview.tsx:126
 #: src/components/file_manager/FilePreview.tsx:132
 #: src/components/lists/DeleteListModal.tsx:135
-#: src/components/segment/input.tsx:319
+#: src/components/segment/input.tsx:328
 #: src/components/settings/AppsSettings.tsx:140
 #: src/components/settings/DomainsSettings.tsx:146
 #: src/components/settings/DomainsSettings.tsx:364
@@ -10812,7 +10816,7 @@ msgstr "Verificação DNS previne apropriação de domínio"
 #~ msgid "Do you really want to remove this branch?"
 #~ msgstr "Você realmente deseja remover esta ramificação?"
 
-#: src/components/segment/input.tsx:311
+#: src/components/segment/input.tsx:320
 msgid "Do you really want to remove this condition?"
 msgstr "Você realmente deseja remover esta condição?"
 
@@ -10821,7 +10825,7 @@ msgstr "Você realmente deseja remover esta condição?"
 #~ msgid "Do you really want to remove this filter?"
 #~ msgstr "Você realmente deseja remover este filtro?"
 
-#: src/components/segment/input.tsx:311
+#: src/components/segment/input.tsx:320
 msgid "Do you really want to remove this group?"
 msgstr "Deseja realmente remover este grupo?"
 
@@ -10859,7 +10863,7 @@ msgstr "não contém"
 msgid "doesn't equal"
 msgstr "não é igual a"
 
-#: src/components/segment/form_leaf.tsx:983
+#: src/components/segment/form_leaf.tsx:984
 msgctxt "company condition"
 msgid "doesn't have"
 msgstr "não tem"
@@ -10927,7 +10931,7 @@ msgstr "Não rastrear aberturas e cliques neste broadcast"
 
 #: src/components/analytics/GetStartedChecklist.tsx:312
 #: src/components/analytics/GetStartedChecklist.tsx:439
-#: src/components/automations/config/ConditionsField.tsx:146
+#: src/components/automations/config/ConditionsField.tsx:169
 #: src/components/contacts/BulkUpdateDrawer.tsx:189
 #: src/components/contacts/BulkUpdateDrawer.tsx:245
 #: src/components/contacts/ContactsCsvUploadDrawer.tsx:201
@@ -11096,7 +11100,7 @@ msgid "e.g. {0}"
 msgstr "ex.: {0}"
 
 #: src/components/automations/config/TriggerConfigForm.tsx:387
-#: src/components/segment/form_leaf.tsx:629
+#: src/components/segment/form_leaf.tsx:630
 msgid "e.g. /pricing"
 msgstr "ex.: /pricing"
 
@@ -11158,7 +11162,7 @@ msgstr "Ex: password_reset"
 msgid "e.g. Product launch"
 msgstr "ex.: Lançamento de produto"
 
-#: src/components/segment/form_leaf.tsx:1035
+#: src/components/segment/form_leaf.tsx:1037
 msgid "e.g. purchasing"
 msgstr "ex.: compras"
 
@@ -11210,7 +11214,7 @@ msgstr "ex.: Minha Integração OpenAI"
 msgid "e.g., My Supabase Integration"
 msgstr "ex: Minha Integração Supabase"
 
-#: src/components/settings/CustomFieldsConfiguration.tsx:403
+#: src/components/settings/CustomFieldsConfiguration.tsx:405
 msgid "e.g., Plan, Account manager"
 msgstr "ex.: Plano, Gerente de conta"
 
@@ -11270,7 +11274,7 @@ msgstr "Cada variação mantém o remetente do seu template, a menos que você e
 #~ msgid "edit"
 #~ msgstr "editar"
 
-#: src/components/automations/config/ConditionsField.tsx:116
+#: src/components/automations/config/ConditionsField.tsx:139
 #: src/components/blog/BlogSidebar.tsx:119
 #: src/components/blog/PostsTable.tsx:234
 #: src/components/blog/PostsTable.tsx:238
@@ -11280,8 +11284,8 @@ msgstr "Cada variação mantém o remetente do seu template, a menos que você e
 #: src/components/contacts/ContactsTable.tsx:96
 #: src/components/email_builder/EmailBuilder.tsx:1138
 #: src/components/email_builder/ui/DisplayConditionSummary.tsx:72
-#: src/components/segment/input.tsx:404
-#: src/components/segment/input.tsx:408
+#: src/components/segment/input.tsx:413
+#: src/components/segment/input.tsx:417
 #: src/components/settings/AIAssistantSettings.tsx:91
 #: src/components/settings/AppsSettings.tsx:70
 #: src/components/settings/integrations/EmailProviderCard.tsx:201
@@ -11943,7 +11947,7 @@ msgstr "Largura do e-mail"
 msgid "Email widths above 650px may not display correctly in some email clients"
 msgstr "Larguras de email acima de 650px podem não ser exibidas corretamente em alguns clientes de email"
 
-#: src/components/segment/input.tsx:75
+#: src/components/segment/input.tsx:79
 msgid "Email, country, language, custom fields, tracking consent…"
 msgstr "Email, país, idioma, campos personalizados, consentimento de rastreamento…"
 
@@ -11958,8 +11962,8 @@ msgstr "Email:"
 #: src/components/contacts/BulkUpdateDrawer.tsx:399
 #: src/components/contacts/BulkUpdateDrawer.tsx:407
 #: src/components/contacts/sheet/ContactActivityTab.tsx:36
-#: src/components/segment/form_leaf.tsx:530
 #: src/components/segment/form_leaf.tsx:531
+#: src/components/segment/form_leaf.tsx:532
 msgid "Emails"
 msgstr "E-mails"
 
@@ -12009,7 +12013,7 @@ msgstr "Emails enviados"
 msgid "Emails sent per day"
 msgstr "Emails enviados por dia"
 
-#: src/components/segment/input.tsx:78
+#: src/components/segment/input.tsx:82
 msgid "Emails sent, opened, clicked… pages viewed and website visits"
 msgstr "Emails enviados, abertos, clicados… páginas vistas e visitas ao site"
 
@@ -12042,7 +12046,7 @@ msgstr "Vazio"
 msgid "Empty column. Add text, button, or image content."
 msgstr "Coluna vazia. Adicione texto, botão ou imagem."
 
-#: src/components/segment/input.tsx:497
+#: src/components/segment/input.tsx:506
 msgid "Empty: add a condition or a subgroup."
 msgstr "Vazio: adicione uma condição ou um subgrupo."
 
@@ -12238,7 +12242,7 @@ msgstr "Inserir um número de pixels"
 msgid "Enter a number, with at most 15 digits before the decimal point."
 msgstr "Digite um número com no máximo 15 dígitos antes da vírgula decimal."
 
-#: src/components/segment/form_leaf.tsx:1042
+#: src/components/segment/form_leaf.tsx:1044
 msgid "Enter a role of 100 characters at most"
 msgstr "Insira um papel com no máximo 100 caracteres"
 
@@ -12664,7 +12668,7 @@ msgstr "ID do evento"
 msgid "Event invitation"
 msgstr "Convite para evento"
 
-#: src/components/segment/form_leaf.tsx:739
+#: src/components/segment/form_leaf.tsx:740
 msgid "event name"
 msgstr "nome do evento"
 
@@ -13799,7 +13803,7 @@ msgstr "Restam poucos códigos de recuperação. Gere novos."
 
 #: src/components/logs/AuditEntryDetail.tsx:205
 #: src/components/settings/CustomFieldsConfiguration.tsx:209
-#: src/components/settings/CustomFieldsConfiguration.tsx:347
+#: src/components/settings/CustomFieldsConfiguration.tsx:349
 #: src/components/web_analytics/filters/ConditionsBuilder.tsx:76
 msgid "Field"
 msgstr "Campo"
@@ -13927,7 +13931,7 @@ msgstr "Condições do Filtro"
 msgid "Filter node must have at least one condition"
 msgstr "O nó de filtro precisa ter pelo menos uma condição"
 
-#: src/components/segment/form_leaf.tsx:1008
+#: src/components/segment/form_leaf.tsx:1009
 msgid "Filter on a company field"
 msgstr "Filtrar por um campo da empresa"
 
@@ -13939,7 +13943,7 @@ msgstr "Filtrar por um campo da empresa"
 msgid "Filtered by"
 msgstr "Filtrado por"
 
-#: src/components/segment/form_leaf.tsx:641
+#: src/components/segment/form_leaf.tsx:642
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:348
 #: src/layouts/app-shell/menuItems.ts:239
 #: src/mobile/pages/MobileLogsPage.tsx:266
@@ -14667,8 +14671,8 @@ msgid "Go to Sign In"
 msgstr "Ir para Login"
 
 #: src/components/contacts/visits/ContactWebVisits.tsx:311
-#: src/components/segment/form_leaf.tsx:693
-#: src/components/segment/input.tsx:70
+#: src/components/segment/form_leaf.tsx:694
+#: src/components/segment/input.tsx:74
 #: src/components/web_analytics/explore/BreakdownModal.tsx:39
 #: src/components/web_analytics/explore/DimensionSelector.tsx:117
 #: src/components/web_analytics/FilterBuilder.tsx:46
@@ -14693,7 +14697,7 @@ msgid "Goal dashboard: {goalName}"
 msgstr "Dashboard da meta: {goalName}"
 
 #: src/components/segment/ConditionSentence.tsx:301
-#: src/components/segment/form_leaf.tsx:736
+#: src/components/segment/form_leaf.tsx:737
 msgid "goal name"
 msgstr "nome da meta"
 
@@ -14859,7 +14863,7 @@ msgstr "Grade"
 msgid "Groove"
 msgstr "Groove"
 
-#: src/components/segment/input.tsx:543
+#: src/components/segment/input.tsx:552
 msgid "Group"
 msgstr "Grupo"
 
@@ -14896,7 +14900,7 @@ msgstr "Grupo ao qual o canal de aquisição pertence"
 msgid "Group width"
 msgstr "Largura do grupo"
 
-#: src/components/segment/input.tsx:487
+#: src/components/segment/input.tsx:496
 msgid "Group:"
 msgstr "Grupo:"
 
@@ -14924,7 +14928,7 @@ msgstr "Teve um e-mail devolvido"
 #~ msgid "has"
 #~ msgstr "tem"
 
-#: src/components/segment/form_leaf.tsx:982
+#: src/components/segment/form_leaf.tsx:983
 msgctxt "company condition"
 msgid "has"
 msgstr "tem"
@@ -14964,12 +14968,12 @@ msgstr "não tem empresa principal"
 #~ msgstr "não tem"
 
 #: src/components/segment/ConditionSentence.tsx:296
-#: src/components/segment/form_leaf.tsx:712
+#: src/components/segment/form_leaf.tsx:713
 msgid "has not reached"
 msgstr "não atingiu"
 
 #: src/components/segment/ConditionSentence.tsx:296
-#: src/components/segment/form_leaf.tsx:711
+#: src/components/segment/form_leaf.tsx:712
 msgid "has reached"
 msgstr "atingiu"
 
@@ -15177,8 +15181,8 @@ msgstr "Por quanto tempo este workspace guarda cada tipo de dado."
 msgid "How long to wait before proceeding to the next step"
 msgstr "Quanto tempo esperar antes de prosseguir para o próximo passo"
 
-#: src/components/segment/form_leaf.tsx:548
-#: src/components/segment/form_leaf.tsx:553
+#: src/components/segment/form_leaf.tsx:549
+#: src/components/segment/form_leaf.tsx:554
 msgid "How many"
 msgstr "Quantas"
 
@@ -15650,7 +15654,7 @@ msgstr "Importação cancelada"
 msgid "Import contacts"
 msgstr "Importar contatos"
 
-#: src/components/contacts/ContactsCsvUploadProvider.tsx:132
+#: src/components/contacts/ContactsCsvUploadProvider.tsx:136
 msgid "Import Contacts from CSV"
 msgstr "Importar Contatos de CSV"
 
@@ -15923,7 +15927,7 @@ msgstr "Índigo"
 msgid "Industry"
 msgstr "Setor"
 
-#: src/components/segment/input.tsx:77
+#: src/components/segment/input.tsx:81
 msgid "Industry, employees, domain… of its companies, and its role"
 msgstr "Setor, funcionários, domínio… das suas empresas, e o seu papel"
 
@@ -16272,7 +16276,7 @@ msgid "is"
 msgstr "é"
 
 #: src/components/segment/ConditionSentence.tsx:387
-#: src/components/segment/form_leaf.tsx:1023
+#: src/components/segment/form_leaf.tsx:1025
 msgctxt "company role"
 msgid "is"
 msgstr "é"
@@ -16305,7 +16309,7 @@ msgid "is greater than or equal to"
 msgstr "é maior ou igual a"
 
 #: src/components/segment/ConditionSentence.tsx:211
-#: src/components/segment/form_leaf.tsx:417
+#: src/components/segment/form_leaf.tsx:418
 msgid "is in"
 msgstr "está em"
 
@@ -16331,18 +16335,18 @@ msgid "is not empty"
 msgstr "não está vazio"
 
 #: src/components/segment/ConditionSentence.tsx:211
-#: src/components/segment/form_leaf.tsx:418
+#: src/components/segment/form_leaf.tsx:419
 msgid "is not in"
 msgstr "não está em"
 
 #: src/components/email_builder/ui/displayConditionLabels.ts:13
 #: src/components/segment/ConditionSentence.tsx:384
-#: src/components/segment/form_leaf.tsx:1024
+#: src/components/segment/form_leaf.tsx:1026
 #: src/components/segment/segmentLabels.ts:263
 msgid "is not set"
 msgstr "não está definido"
 
-#: src/components/segment/input.tsx:76
+#: src/components/segment/input.tsx:80
 msgid "Is or is not in a list, with a status"
 msgstr "Está ou não está em uma lista, com um status"
 
@@ -16469,7 +16473,7 @@ msgstr "O último cálculo falhou"
 msgid "Its last computation failed. Open the segment to see why."
 msgstr "O último cálculo falhou. Abra o segmento para ver o motivo."
 
-#: src/components/segment/form_leaf.tsx:994
+#: src/components/segment/form_leaf.tsx:995
 msgid "its main company"
 msgstr "sua empresa principal"
 
@@ -16674,12 +16678,12 @@ msgstr "Palavras-chave"
 #: src/components/email_builder/blocks/MjSocialElementBlock.tsx:241
 #: src/components/email_builder/blocks/MjSocialElementBlock.tsx:247
 #: src/components/settings/CustomFieldsConfiguration.tsx:204
-#: src/components/settings/CustomFieldsConfiguration.tsx:397
+#: src/components/settings/CustomFieldsConfiguration.tsx:399
 #: src/components/settings/ZapierSettings.tsx:154
 msgid "Label"
 msgstr "Rótulo"
 
-#: src/components/settings/CustomFieldsConfiguration.tsx:400
+#: src/components/settings/CustomFieldsConfiguration.tsx:402
 msgid "Label must be at most 100 characters"
 msgstr "O rótulo deve ter no máximo 100 caracteres"
 
@@ -17530,8 +17534,8 @@ msgstr "O nó Status da lista precisa ter uma lista selecionada"
 msgid "List Subscribed"
 msgstr "Lista: inscrito"
 
-#: src/components/segment/form_leaf.tsx:403
-#: src/components/segment/input.tsx:67
+#: src/components/segment/form_leaf.tsx:404
+#: src/components/segment/input.tsx:71
 #: src/components/segment/table_tag.tsx:25
 msgid "List subscription"
 msgstr "Inscrição na lista"
@@ -18230,7 +18234,7 @@ msgstr "MCP ativado neste workspace"
 msgid "Me"
 msgstr "Eu"
 
-#: src/components/segment/form_leaf.tsx:743
+#: src/components/segment/form_leaf.tsx:744
 msgid "Measure"
 msgstr "Medida"
 
@@ -18760,8 +18764,8 @@ msgstr "Nome"
 msgid "Name a free slot"
 msgstr "Nomear um espaço livre"
 
-#: src/components/settings/CustomFieldsConfiguration.tsx:315
-#: src/components/settings/CustomFieldsConfiguration.tsx:336
+#: src/components/settings/CustomFieldsConfiguration.tsx:317
+#: src/components/settings/CustomFieldsConfiguration.tsx:338
 msgid "Name a slot"
 msgstr "Nomear um espaço"
 
@@ -18827,7 +18831,7 @@ msgstr "Nome, domínio ou ID externo"
 #~ msgstr "Nome:"
 
 #. placeholder {0}: customFieldLabels[fieldKey]
-#: src/components/settings/CustomFieldsConfiguration.tsx:378
+#: src/components/settings/CustomFieldsConfiguration.tsx:380
 msgid "Named {0}"
 msgstr "Chamado {0}"
 
@@ -18855,7 +18859,7 @@ msgstr "Nomes que você mesmo gerencia na AWS"
 #~ msgid "Naming a slot renames it everywhere it appears: dashboards, the explore picker and attribution rules."
 #~ msgstr "Nomear um slot o renomeia em todos os lugares em que ele aparece: dashboards, o seletor de exploração e as regras de atribuição."
 
-#: src/components/segment/form_leaf.tsx:734
+#: src/components/segment/form_leaf.tsx:735
 msgid "Narrowed to"
 msgstr "Restrito a"
 
@@ -19264,7 +19268,7 @@ msgstr "Nenhum dado de gráfico"
 msgid "No city data"
 msgstr "Nenhum dado de cidade"
 
-#: src/components/automations/config/TriggerCompanySelect.tsx:90
+#: src/components/automations/config/TriggerCompanySelect.tsx:92
 #: src/components/contacts/sheet/LinkCompanyModal.tsx:141
 msgid "No company found."
 msgstr "Nenhuma empresa encontrada."
@@ -19286,7 +19290,7 @@ msgstr "Nenhuma empresa: {list}"
 msgid "No comparison"
 msgstr "Sem comparação"
 
-#: src/components/automations/config/ConditionsField.tsx:96
+#: src/components/automations/config/ConditionsField.tsx:119
 #: src/components/automations/nodes/FilterNode.tsx:45
 msgid "No conditions"
 msgstr "Sem condições"
@@ -19303,7 +19307,7 @@ msgstr "Nenhuma conexão ainda"
 msgid "No contact has this email."
 msgstr "Nenhum contato tem este e-mail."
 
-#: src/components/segment/form_leaf.tsx:903
+#: src/components/segment/form_leaf.tsx:904
 msgid "No contact is deleted as inactive in this workspace: until a period is set in Settings > Data retention, this condition matches nobody."
 msgstr "Nenhum contato é excluído como inativo neste espaço de trabalho: enquanto não houver um período definido em Configurações > Retenção de dados, esta condição não corresponde a ninguém."
 
@@ -19364,7 +19368,7 @@ msgstr "Nenhum dado de país"
 #~ msgid "No CSV data available"
 #~ msgstr "Nenhum dado CSV disponível"
 
-#: src/components/settings/CustomFieldsConfiguration.tsx:310
+#: src/components/settings/CustomFieldsConfiguration.tsx:312
 msgid "No custom field is named yet"
 msgstr "Nenhum campo personalizado foi nomeado ainda"
 
@@ -20543,13 +20547,13 @@ msgstr "Agora"
 msgid "Null"
 msgstr "Nulo"
 
-#: src/components/segment/FilterRow.tsx:164
+#: src/components/segment/FilterRow.tsx:167
 #: src/components/segment/input_event_property_filters.tsx:73
 #: src/components/settings/CustomFieldsConfiguration.tsx:63
 msgid "Number"
 msgstr "Número"
 
-#: src/components/segment/form_leaf.tsx:258
+#: src/components/segment/form_leaf.tsx:259
 msgid "Number of days"
 msgstr "Número de dias"
 
@@ -20655,11 +20659,11 @@ msgstr "De um usuário IAM autorizado a enviar com SES"
 #~ msgid "of emails sent that day"
 #~ msgstr "dos emails enviados naquele dia"
 
-#: src/components/segment/input.tsx:489
+#: src/components/segment/input.tsx:498
 msgid "of the conditions"
 msgstr "condições"
 
-#: src/components/segment/input.tsx:482
+#: src/components/segment/input.tsx:491
 msgid "of the following conditions"
 msgstr "condições a seguir"
 
@@ -20783,7 +20787,7 @@ msgstr "Um único endpoint, mas ele é o assistente inteiro: /api/llm.chat trans
 msgid "One HTTPS call per contact before sending, in the recipient_feed variable"
 msgstr "Uma chamada HTTPS por contato antes do envio, na variável recipient_feed"
 
-#: src/components/segment/form_leaf.tsx:993
+#: src/components/segment/form_leaf.tsx:994
 msgid "one of its companies"
 msgstr "uma das suas empresas"
 
@@ -21274,7 +21278,7 @@ msgid "Operations"
 msgstr "Operações"
 
 #: src/components/email_builder/ui/DisplayConditionModal.tsx:236
-#: src/components/segment/FilterRow.tsx:109
+#: src/components/segment/FilterRow.tsx:112
 #: src/components/segment/input_event_property_filters.tsx:86
 #: src/components/web_analytics/filters/ConditionsBuilder.tsx:98
 msgid "Operator"
@@ -21366,7 +21370,7 @@ msgstr "Opções"
 msgid "or"
 msgstr "ou"
 
-#: src/components/segment/input.tsx:455
+#: src/components/segment/input.tsx:464
 msgid "OR"
 msgstr "OU"
 
@@ -21701,7 +21705,7 @@ msgstr "Cole esta URL no campo URL da API ao conectar sua conta Notifuse no Zapi
 msgid "Paste YouTube URL..."
 msgstr "Cole a URL do YouTube..."
 
-#: src/components/segment/FilterRow.tsx:174
+#: src/components/segment/FilterRow.tsx:177
 #: src/components/segment/segmentLabels.ts:89
 msgid "Path"
 msgstr "Caminho"
@@ -22113,7 +22117,7 @@ msgstr "Por favor, insira um nome para a categoria"
 #~ msgid "Please enter a coordinate precision"
 #~ msgstr ""
 
-#: src/components/settings/CustomFieldsConfiguration.tsx:399
+#: src/components/settings/CustomFieldsConfiguration.tsx:401
 msgid "Please enter a custom label"
 msgstr "Por favor, insira um rótulo personalizado"
 
@@ -22276,7 +22280,7 @@ msgstr "Por favor, insira seu email!"
 msgid "Please select a category"
 msgstr "Por favor, selecione uma categoria"
 
-#: src/components/settings/CustomFieldsConfiguration.tsx:356
+#: src/components/settings/CustomFieldsConfiguration.tsx:358
 msgid "Please select a custom field"
 msgstr "Por favor, selecione um campo personalizado"
 
@@ -22288,7 +22292,7 @@ msgstr "Por favor, selecione uma data"
 #~ msgid "Please select a field"
 #~ msgstr "Por favor, selecione um campo"
 
-#: src/components/segment/form_leaf.tsx:719
+#: src/components/segment/form_leaf.tsx:720
 msgid "Please select a goal type"
 msgstr "Por favor, selecione um tipo de meta"
 
@@ -22297,7 +22301,7 @@ msgid "Please select a JSON file"
 msgstr "Por favor, selecione um arquivo JSON"
 
 #: src/components/contacts/sheet/ContactListsCard.tsx:249
-#: src/components/segment/form_leaf.tsx:426
+#: src/components/segment/form_leaf.tsx:427
 msgid "Please select a list"
 msgstr "Por favor, selecione uma lista"
 
@@ -22315,7 +22319,7 @@ msgid "Please select a page size"
 msgstr "Por favor, selecione um tamanho de página"
 
 #: src/components/contacts/sheet/ContactListsCard.tsx:277
-#: src/components/segment/form_leaf.tsx:450
+#: src/components/segment/form_leaf.tsx:451
 msgid "Please select a status"
 msgstr "Por favor, selecione um status"
 
@@ -22336,7 +22340,7 @@ msgstr "Por favor, selecione um horário"
 msgid "Please select a timezone"
 msgstr "Por favor, selecione um fuso horário"
 
-#: src/components/segment/form_leaf.tsx:747
+#: src/components/segment/form_leaf.tsx:748
 msgid "Please select aggregate"
 msgstr "Por favor, selecione agregação"
 
@@ -22344,7 +22348,7 @@ msgstr "Por favor, selecione agregação"
 msgid "Please select an email template"
 msgstr "Por favor, selecione um template de email"
 
-#: src/components/segment/form_leaf.tsx:505
+#: src/components/segment/form_leaf.tsx:506
 msgid "Please select an event type"
 msgstr "Por favor, selecione um tipo de evento"
 
@@ -22364,7 +22368,7 @@ msgstr "Por favor, selecione um provedor OAuth2"
 msgid "Please select at least one event type"
 msgstr "Por favor, selecione pelo menos um tipo de evento"
 
-#: src/components/segment/form_leaf.tsx:762
+#: src/components/segment/form_leaf.tsx:763
 msgid "Please select operator"
 msgstr "Por favor, selecione o operador"
 
@@ -22839,7 +22843,7 @@ msgstr "Perfil atualizado: {diffs}"
 msgid "Progress"
 msgstr "Progresso"
 
-#: src/components/segment/form_leaf.tsx:823
+#: src/components/segment/form_leaf.tsx:824
 msgid "Properties"
 msgstr "Propriedades"
 
@@ -22964,7 +22968,7 @@ msgstr "Publicou o tema do blog <0>{target}</0>"
 msgid "Purchase"
 msgstr "Compra"
 
-#: src/components/segment/input.tsx:79
+#: src/components/segment/input.tsx:83
 msgid "Purchases, sign-ups, leads… count them or add up their value"
 msgstr "Compras, cadastros, leads… contá-los ou somar seu valor"
 
@@ -23136,7 +23140,7 @@ msgstr "Ler o estado e o progresso de uma tarefa de sincronização de integraç
 #~ msgid "Read and write"
 #~ msgstr ""
 
-#: src/components/segment/FilterRow.tsx:188
+#: src/components/segment/FilterRow.tsx:191
 msgid "Read as"
 msgstr "Lido como"
 
@@ -23747,8 +23751,8 @@ msgstr "Recarregar a automação?"
 msgid "Reload the page to update your saved blocks."
 msgstr "Recarregue a página para atualizar seus blocos salvos."
 
-#: src/components/automations/config/ConditionsField.tsx:127
-#: src/components/automations/config/ConditionsField.tsx:132
+#: src/components/automations/config/ConditionsField.tsx:150
+#: src/components/automations/config/ConditionsField.tsx:155
 #: src/components/blog_editor/toolbars/components/LinkPopover.tsx:119
 #: src/components/blog/AuthorsField.tsx:155
 #: src/components/companies/useCompanyLinkActions.tsx:105
@@ -23800,7 +23804,7 @@ msgstr "Remover um contato de uma lista (também requer escrita de Contatos)"
 msgid "Remove a contact from a list (also needs Lists write)"
 msgstr "Remover um contato de uma lista (também requer escrita de Listas)"
 
-#: src/components/automations/config/ConditionsField.tsx:124
+#: src/components/automations/config/ConditionsField.tsx:147
 msgid "Remove conditions"
 msgstr "Remover condições"
 
@@ -23925,20 +23929,20 @@ msgstr "Remova o nome de usuário ou a senha desta URL."
 msgid "Remove this author?"
 msgstr "Remover este autor?"
 
-#: src/components/segment/input.tsx:323
-#: src/components/segment/input.tsx:327
+#: src/components/segment/input.tsx:332
+#: src/components/segment/input.tsx:336
 msgid "Remove this condition"
 msgstr "Remover esta condição"
 
-#: src/components/segment/FilterRow.tsx:37
-#: src/components/segment/FilterRow.tsx:41
+#: src/components/segment/FilterRow.tsx:39
+#: src/components/segment/FilterRow.tsx:43
 #: src/components/segment/input_event_property_filters.tsx:107
 #: src/components/segment/input_event_property_filters.tsx:111
 msgid "Remove this filter"
 msgstr "Remover este filtro"
 
-#: src/components/segment/input.tsx:323
-#: src/components/segment/input.tsx:327
+#: src/components/segment/input.tsx:332
+#: src/components/segment/input.tsx:336
 msgid "Remove this group"
 msgstr "Remover este grupo"
 
@@ -23997,7 +24001,7 @@ msgstr "Remove da barra lateral o menu Ajuda, cujos links levam ao Notifuse."
 msgid "Rename"
 msgstr "Renomear"
 
-#: src/components/settings/CustomFieldsConfiguration.tsx:336
+#: src/components/settings/CustomFieldsConfiguration.tsx:338
 msgid "Rename custom field"
 msgstr "Renomear campo personalizado"
 
@@ -24588,8 +24592,8 @@ msgstr "Da direita para a esquerda"
 #~ msgstr "Direita para Esquerda"
 
 #: src/components/companies/CompanyContactsTab.tsx:155
-#: src/components/segment/form_leaf.tsx:1014
-#: src/components/segment/form_leaf.tsx:1019
+#: src/components/segment/form_leaf.tsx:1016
+#: src/components/segment/form_leaf.tsx:1021
 #: src/components/segment/segmentSummary.ts:215
 msgid "Role"
 msgstr "Função"
@@ -24620,7 +24624,7 @@ msgstr "Função removida"
 msgid "Role saved."
 msgstr "Função salva."
 
-#: src/components/segment/form_leaf.tsx:1036
+#: src/components/segment/form_leaf.tsx:1038
 msgid "Role value"
 msgstr "Valor do papel"
 
@@ -24908,7 +24912,7 @@ msgstr "Modo sandbox"
 #: src/components/lists/ListDrawer.tsx:582
 #: src/components/segment/SegmentDrawer.tsx:302
 #: src/components/settings/AIAssistantSettings.tsx:237
-#: src/components/settings/CustomFieldsConfiguration.tsx:410
+#: src/components/settings/CustomFieldsConfiguration.tsx:412
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:855
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:996
 #: src/components/settings/integrations/useIntegrationDrawers.tsx:94
@@ -25377,7 +25381,7 @@ msgstr "Pesquisando: \"{0}\""
 msgid "Second line of the contact's address"
 msgstr "Segunda linha do endereço do contato"
 
-#: src/components/segment/form_leaf.tsx:798
+#: src/components/segment/form_leaf.tsx:799
 msgid "Second value must be greater than first value"
 msgstr "O segundo valor deve ser maior que o primeiro"
 
@@ -25648,7 +25652,7 @@ msgstr "Selecione um arquivo"
 #: src/components/contacts/BulkActionsBar.tsx:201
 #: src/components/contacts/BulkUpdateDrawer.tsx:323
 #: src/components/contacts/sheet/ContactListsCard.tsx:253
-#: src/components/segment/form_leaf.tsx:432
+#: src/components/segment/form_leaf.tsx:433
 msgid "Select a list"
 msgstr "Selecione uma lista"
 
@@ -25783,7 +25787,7 @@ msgstr "Selecionar template de email"
 msgid "Select email template..."
 msgstr "Selecionar template de email..."
 
-#: src/components/segment/form_leaf.tsx:512
+#: src/components/segment/form_leaf.tsx:513
 msgid "Select event"
 msgstr "Selecionar evento"
 
@@ -25861,7 +25865,7 @@ msgstr "Selecionar listas (opcional)"
 msgid "Select segments (optional)"
 msgstr "Selecionar segmentos (opcional)"
 
-#: src/components/segment/form_leaf.tsx:456
+#: src/components/segment/form_leaf.tsx:457
 msgid "Select status"
 msgstr "Selecionar status"
 
@@ -25903,7 +25907,7 @@ msgstr "Selecionar fuso horário"
 msgid "Select timezone..."
 msgstr "Selecionar fuso horário..."
 
-#: src/components/segment/form_leaf.tsx:724
+#: src/components/segment/form_leaf.tsx:725
 msgid "Select type"
 msgstr "Selecionar tipo"
 
@@ -27305,7 +27309,7 @@ msgstr "Ignorado"
 msgid "Slash Commands"
 msgstr "Comandos de Barra"
 
-#: src/components/settings/CustomFieldsConfiguration.tsx:303
+#: src/components/settings/CustomFieldsConfiguration.tsx:305
 msgid "Slots"
 msgstr "Espaços"
 
@@ -27580,7 +27584,7 @@ msgstr "Origem"
 #~ msgid "source {0} not found"
 #~ msgstr "fonte {0} não encontrada"
 
-#: src/components/segment/input.tsx:344
+#: src/components/segment/input.tsx:353
 msgid "source {source} not found"
 msgstr "fonte {source} não encontrada"
 
@@ -28400,7 +28404,7 @@ msgstr "template"
 #: src/components/logs/MessagesTab.tsx:474
 #: src/components/messages/MessageHistoryTable.tsx:156
 #: src/components/messages/MessageHistoryTable.tsx:242
-#: src/components/segment/form_leaf.tsx:588
+#: src/components/segment/form_leaf.tsx:589
 #: src/components/transactional/TransactionalDetail.tsx:293
 #: src/components/transactional/TransactionalTable.tsx:180
 #: src/pages/TemplatesPage.tsx:381
@@ -28798,7 +28802,7 @@ msgstr "texto"
 #: src/components/email_builder/blocks/MjSocialElementBlock.tsx:340
 #: src/components/email_builder/blocks/MjTextBlock.tsx:80
 #: src/components/email_builder/blocks/MjTextBlock.tsx:147
-#: src/components/segment/FilterRow.tsx:163
+#: src/components/segment/FilterRow.tsx:166
 #: src/components/segment/input_event_property_filters.tsx:72
 #: src/components/settings/CustomFieldsConfiguration.tsx:62
 msgid "Text"
@@ -28933,7 +28937,7 @@ msgstr "Esse código não funcionou. Confira se o relógio do celular está no a
 msgid "That code didn't work. Try the code your app shows now."
 msgstr "Esse código não funcionou. Tente o código que o app mostra agora."
 
-#: src/components/segment/form_leaf.tsx:962
+#: src/components/segment/form_leaf.tsx:963
 msgid "that meets:"
 msgstr "que atende a:"
 
@@ -29129,9 +29133,9 @@ msgstr "O email de confirmação que cada novo inscrito recebe"
 msgid "The console may have been updated since this page opened. Save your work, then reload the page."
 msgstr "O console pode ter sido atualizado desde que esta página foi aberta. Salve seu trabalho e recarregue a página."
 
-#: src/components/segment/form_leaf.tsx:698
-#: src/components/segment/form_leaf.tsx:886
-#: src/components/segment/form_leaf.tsx:977
+#: src/components/segment/form_leaf.tsx:699
+#: src/components/segment/form_leaf.tsx:887
+#: src/components/segment/form_leaf.tsx:978
 msgid "The contact"
 msgstr "O contato"
 
@@ -29199,7 +29203,7 @@ msgstr "Os contatos continuam no espaço de trabalho e podem se inscrever de nov
 msgid "The count failed."
 msgstr "A contagem falhou."
 
-#: src/components/segment/form_leaf.tsx:211
+#: src/components/segment/form_leaf.tsx:212
 msgid "The count follows what you write."
 msgstr "A contagem acompanha o que você escreve."
 
@@ -29324,7 +29328,7 @@ msgstr "A imagem de destaque"
 msgid "The fields this rule reads, for one visit. Nothing is saved or sent."
 msgstr "Os campos que esta regra lê, para uma visita. Nada é salvo nem enviado."
 
-#: src/components/segment/form_leaf.tsx:1048
+#: src/components/segment/form_leaf.tsx:1050
 msgid "The filters and the role apply to <0>the same company</0>. A contact who buys for a clinic and sits on the board of an insurer does not match \"Industry is Insurance\" and \"Role contains purchasing\"."
 msgstr "Os filtros e o papel se aplicam à <0>mesma empresa</0>. Um contato que compra para uma clínica e faz parte do conselho de uma seguradora não atende a \"Setor é Seguros\" e \"Papel contém compras\"."
 
@@ -29447,7 +29451,7 @@ msgstr "O último reprocessamento foi cancelado. Execute um para aplicar estas r
 msgid "The last changes are not saved: {reason}"
 msgstr "As últimas alterações não foram salvas: {reason}"
 
-#: src/components/segment/segmentValueError.ts:75
+#: src/components/segment/segmentValueError.ts:80
 msgid "The last computation failed."
 msgstr "O último cálculo falhou."
 
@@ -29538,7 +29542,7 @@ msgid "The only channel today"
 msgstr "O único canal por enquanto"
 
 #. placeholder {0}: filter.operator
-#: src/components/segment/FilterRow.tsx:90
+#: src/components/segment/FilterRow.tsx:93
 msgid "The operator {0} is not supported here"
 msgstr "O operador {0} não é compatível aqui"
 
@@ -29739,7 +29743,7 @@ msgstr "O template desta mensagem não está disponível"
 msgid "The template has no unsubscribe link ({languages})"
 msgstr "O template não tem link de descadastro ({languages})"
 
-#: src/components/segment/form_leaf.tsx:594
+#: src/components/segment/form_leaf.tsx:595
 msgid "The template of the emails this condition counts"
 msgstr "O template dos emails que esta condição conta"
 
@@ -29807,19 +29811,19 @@ msgstr "O valor não pode conter os delimitadores Liquid {delimiters}."
 msgid "The value is too long."
 msgstr "O valor é muito longo."
 
-#: src/components/segment/segmentValueError.ts:55
+#: src/components/segment/segmentValueError.ts:60
 msgid "The value of {email} in {field} is not a date."
 msgstr "O valor de {email} em {field} não é uma data."
 
-#: src/components/segment/segmentValueError.ts:60
+#: src/components/segment/segmentValueError.ts:65
 msgid "The value of {email} in {field} is not a number."
 msgstr "O valor de {email} em {field} não é um número."
 
-#: src/components/segment/segmentValueError.ts:45
+#: src/components/segment/segmentValueError.ts:50
 msgid "The value of a company of {email} in {field} is not a date."
 msgstr "O valor de uma empresa de {email} em {field} não é uma data."
 
-#: src/components/segment/segmentValueError.ts:50
+#: src/components/segment/segmentValueError.ts:55
 msgid "The value of a company of {email} in {field} is not a number."
 msgstr "O valor de uma empresa de {email} em {field} não é um número."
 
@@ -29845,7 +29849,7 @@ msgstr "A URL do webhook aponta para um endereço privado ou interno ({host}), a
 msgid "The webhook will stop receiving events."
 msgstr "O webhook parará de receber eventos."
 
-#: src/components/automations/config/ConditionsField.tsx:125
+#: src/components/automations/config/ConditionsField.tsx:148
 msgid "The whole condition tree will be deleted."
 msgstr "A árvore de condições inteira será excluída."
 
@@ -30200,10 +30204,10 @@ msgstr "Este evento dispara com frequência. Estas condições são avaliadas pa
 msgid "This feature makes an HTTP request for each recipient before sending their email. This can significantly slow down broadcast processing. If the feed request fails after retries, the broadcast will pause automatically."
 msgstr "Esta funcionalidade faz uma requisição HTTP para cada destinatário antes de enviar seu email. Isso pode desacelerar significativamente o processamento do broadcast. Se a requisição do feed falhar após as tentativas, o broadcast será pausado automaticamente."
 
-#: src/components/segment/form_leaf.tsx:227
-#: src/components/segment/form_leaf.tsx:412
-#: src/components/segment/form_leaf.tsx:563
-#: src/components/segment/form_leaf.tsx:677
+#: src/components/segment/form_leaf.tsx:228
+#: src/components/segment/form_leaf.tsx:413
+#: src/components/segment/form_leaf.tsx:564
+#: src/components/segment/form_leaf.tsx:678
 msgid "This field is required"
 msgstr "Este campo é obrigatório"
 
@@ -30706,7 +30710,7 @@ msgstr "Padrões de horário"
 msgid "Timeline entries older than this are deleted."
 msgstr "Entradas da linha do tempo mais antigas que esse período são excluídas."
 
-#: src/components/segment/form_leaf.tsx:567
+#: src/components/segment/form_leaf.tsx:568
 msgid "times"
 msgstr "vezes"
 
@@ -32532,7 +32536,7 @@ msgstr "Erro de validação"
 
 #: src/components/broadcasts/HeadersEditor.tsx:40
 #: src/components/email_builder/ui/DisplayConditionModal.tsx:254
-#: src/components/segment/form_leaf.tsx:779
+#: src/components/segment/form_leaf.tsx:780
 #: src/components/settings/DomainsSettings.tsx:344
 #: src/components/settings/GeneralSettings.tsx:162
 #: src/components/web_analytics/FilterBuilder.tsx:325
@@ -32550,7 +32554,7 @@ msgstr "Valor"
 msgid "Value {value}"
 msgstr "Valor {value}"
 
-#: src/components/segment/form_leaf.tsx:809
+#: src/components/segment/form_leaf.tsx:810
 msgid "Value 2"
 msgstr "Valor 2"
 
@@ -33148,8 +33152,8 @@ msgid "Webhooks registered successfully"
 msgstr "Webhooks registrados com sucesso"
 
 #: src/components/email_builder/blocks/MjSocialElementBlock.tsx:141
-#: src/components/segment/form_leaf.tsx:537
 #: src/components/segment/form_leaf.tsx:538
+#: src/components/segment/form_leaf.tsx:539
 #: src/components/settings/GeneralSettings.tsx:190
 #: src/components/settings/GeneralSettings.tsx:285
 msgid "Website"
@@ -33250,7 +33254,7 @@ msgstr "Bem-vindo ao Editor de Email!"
 msgid "Welcomes a new subscriber with three first steps."
 msgstr "Dá as boas-vindas a um novo inscrito com três primeiros passos."
 
-#: src/components/segment/form_leaf.tsx:501
+#: src/components/segment/form_leaf.tsx:502
 msgid "What"
 msgstr "O quê"
 
@@ -33283,9 +33287,9 @@ msgstr "O que esta política remove"
 msgid "What's new since {current}"
 msgstr "Novidades desde a {current}"
 
-#: src/components/segment/form_leaf.tsx:234
-#: src/components/segment/form_leaf.tsx:570
-#: src/components/segment/form_leaf.tsx:817
+#: src/components/segment/form_leaf.tsx:235
+#: src/components/segment/form_leaf.tsx:571
+#: src/components/segment/form_leaf.tsx:818
 #: src/components/web_analytics/annotations/AnnotationTable.tsx:40
 msgid "When"
 msgstr "Quando"
@@ -33426,7 +33430,7 @@ msgstr "Se o contato aceitou o rastreamento de aberturas"
 msgid "Which acquisition channels and campaigns brought the most sessions this period, and which ones grew or shrank?"
 msgstr "Quais canais de aquisição e campanhas trouxeram mais sessões neste período, e quais cresceram ou encolheram?"
 
-#: src/components/segment/form_leaf.tsx:991
+#: src/components/segment/form_leaf.tsx:992
 msgid "Which companies"
 msgstr "Quais empresas"
 
@@ -33485,7 +33489,7 @@ msgid "Width"
 msgstr "Largura"
 
 #: src/components/segment/ConditionSentence.tsx:283
-#: src/components/segment/form_leaf.tsx:887
+#: src/components/segment/form_leaf.tsx:888
 msgid "will be deleted as inactive within"
 msgstr "será excluído como inativo em até"
 
@@ -33614,7 +33618,7 @@ msgstr "com propriedades"
 #~ msgstr "Com estatísticas"
 
 #: src/components/segment/ConditionSentence.tsx:215
-#: src/components/segment/form_leaf.tsx:446
+#: src/components/segment/form_leaf.tsx:447
 msgid "with status"
 msgstr "com status"
 

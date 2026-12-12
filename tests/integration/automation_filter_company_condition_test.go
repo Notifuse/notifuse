@@ -17,9 +17,9 @@ import (
 	"github.com/Notifuse/notifuse/tests/testutil"
 )
 
-// A Filter node whose company condition the query builder refuses would fail for every contact
-// that reaches it: automations.create and automations.update refuse it with the reason, and keep
-// accepting a valid one.
+// A Filter node whose company condition fails its own validation (here an exact domain that is
+// not a domain) would fail for every contact that reaches it: automations.create and
+// automations.update refuse it with the reason, and keep accepting a valid one.
 func TestAutomationSaveRefusesFilterNodeWithInvalidCompanyCondition(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()

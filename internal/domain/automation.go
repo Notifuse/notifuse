@@ -505,9 +505,10 @@ func (n *AutomationNode) Validate() error {
 		}
 	}
 
-	// A company condition of a Filter node that the query builder refuses would fail the node
-	// for every contact that reaches it: it is refused at save time, with the reason. The rest
-	// of an unfinished draft is still left to the run.
+	// A company condition of a Filter node that its own validation (CompanyCondition.Validate)
+	// refuses would fail the node for every contact that reaches it: it is refused at save time,
+	// with the reason. What only the query builder checks, and the rest of an unfinished draft,
+	// are still left to the run.
 	if n.Type == NodeTypeFilter {
 		if err := validateFilterCompanyConditions(n.Config["conditions"]); err != nil {
 			return err

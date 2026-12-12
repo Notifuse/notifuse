@@ -126,7 +126,8 @@ describe('SegmentCountCard — a company value that cannot be read', () => {
       customFieldLabels: { custom_json_1: 'Billing' },
       companyCustomFieldLabels: { custom_json_1: 'Plan' }
     })
-    await userEvent.hover(screen.getByText("A contact's value can't be read."))
+    expect(screen.queryByText("A contact's value can't be read.")).toBeNull()
+    await userEvent.hover(screen.getByText("A company's value can't be read."))
     expect(
       await screen.findByText('A company of a@b.c has "x" in Company › Plan › renewed_at, which is not a date.')
     ).toBeInTheDocument()

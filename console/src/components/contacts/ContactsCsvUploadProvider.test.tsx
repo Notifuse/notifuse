@@ -74,6 +74,30 @@ describe('ContactsCsvUploadProvider', () => {
     )
   })
 
+  it('refreshes the companies, the contact sheets and the segments after an import, which can link companies', async () => {
+    const queryClient = new QueryClient()
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ContactsCsvUploadProvider>
+          <Opener />
+        </ContactsCsvUploadProvider>
+      </QueryClientProvider>
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'open' }))
+    expect(await screen.findByText(/upload drawer/)).toBeInTheDocument()
+    act(() => captured.onSuccess?.())
+    const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey)
+    expect(keys).toEqual(
+      expect.arrayContaining([
+        ['companies', 'ws'],
+        ['contact', 'ws'],
+        ['contact-by-id', 'ws'],
+        ['segments', 'ws']
+      ])
+    )
+  })
+
   it('loads the drawer only once an import opens, and starts each opening afresh', async () => {
     render(
       <QueryClientProvider client={new QueryClient()}>

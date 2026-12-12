@@ -57,6 +57,10 @@ export type TreeNodeInputProps = {
   // Told whenever a condition opens in its editor or closes, so a caller can refuse to save, or to
   // close, while one is half-written.
   onEditingChange?: (open: boolean) => void
+  // Told where the condition just added sits while it is open and not yet confirmed, and undefined
+  // otherwise. A new condition is in the tree from the moment its type is picked, with its defaults,
+  // so a caller that closes the editor uses this to drop a condition the user never confirmed.
+  onNewConditionChange?: (location: { path: string; key: number } | undefined) => void
   // Shown above the add buttons while the root group has no condition yet.
   emptyState?: ReactNode
 }
@@ -101,12 +105,17 @@ export const TreeNodeInput = (props: TreeNodeInputProps) => {
   onDraftTreeChangeRef.current = props.onDraftTreeChange
   const onEditingChangeRef = useRef(props.onEditingChange)
   onEditingChangeRef.current = props.onEditingChange
+  const onNewConditionChangeRef = useRef(props.onNewConditionChange)
+  onNewConditionChangeRef.current = props.onNewConditionChange
 
   // A draft only ever describes the condition open in the form. Whenever that changes — opened,
   // confirmed, cancelled, or swapped for another condition — the committed tree takes over again.
   useEffect(() => {
     onDraftTreeChangeRef.current?.(undefined)
     onEditingChangeRef.current?.(!!editingNodeLeaf)
+    onNewConditionChangeRef.current?.(
+      editingNodeLeaf?.is_new ? { path: editingNodeLeaf.path, key: editingNodeLeaf.key } : undefined
+    )
   }, [editingNodeLeaf])
 
   // Where the keyboard goes back to once the open condition closes: its pen button, or the add

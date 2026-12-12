@@ -240,6 +240,38 @@ describe('TreeNodeInput — hooks for its caller', () => {
     await waitFor(() => expect(onEditingChange).toHaveBeenLastCalledWith(false))
   })
 
+  it('tells where a new condition sits until it is confirmed, so a caller closing the editor can drop it', async () => {
+    const onNewConditionChange = vi.fn()
+    const Wrapper = () => {
+      const [tree, setTree] = useState(treeOf(listLeaf('news')))
+      return (
+        <TreeNodeInput
+          value={tree}
+          onChange={setTree}
+          schemas={TableSchemas}
+          lists={[{ id: 'news', name: 'Newsletter' }]}
+          onNewConditionChange={onNewConditionChange}
+        />
+      )
+    }
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <I18nProvider i18n={i18n}>
+          <Wrapper />
+        </I18nProvider>
+      </QueryClientProvider>
+    )
+    expect(onNewConditionChange).toHaveBeenLastCalledWith(undefined)
+    fireEvent.click((await openAddMenu())[2])
+    await waitFor(() => expect(onNewConditionChange).toHaveBeenLastCalledWith({ path: 'branch.leaves', key: 1 }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    await waitFor(() => expect(onNewConditionChange).toHaveBeenLastCalledWith(undefined))
+    // Opening a saved condition is not a new one.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0])
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy())
+    expect(onNewConditionChange).toHaveBeenLastCalledWith(undefined)
+  })
+
   it('shows its empty state on an empty root only, the add buttons kept', () => {
     const { rerender } = render(
       <QueryClientProvider client={new QueryClient()}>

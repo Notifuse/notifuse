@@ -132,4 +132,14 @@ describe('TriggerCompanySelect', () => {
     expect(await screen.findByText('Initech · initech.com')).toBeInTheDocument()
     expect(api.get).not.toHaveBeenCalled()
   })
+
+  it('shows a company deleted since the sheet read it as deleted, not by its old name', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(companyKeys.detail('ws', 'co9'), company('co9', 'Initech', 'initech.com'))
+    api.get.mockRejectedValue(new ApiError('company not found', 404))
+    renderSelect({ value: 'co9' }, client)
+    expect(await screen.findByText('(deleted company)')).toBeInTheDocument()
+    expect(screen.getByText('co9')).toHaveClass('font-mono')
+    expect(screen.queryByText('Initech · initech.com')).toBeNull()
+  })
 })
