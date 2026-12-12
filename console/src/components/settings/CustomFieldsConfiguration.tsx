@@ -297,7 +297,7 @@ export function CustomFieldsConfiguration({
   // A region named after its title: the page shows the contacts and the companies sections, each
   // with the same buttons.
   return (
-    <section aria-label={texts.title}>
+    <section aria-label={texts.title} className="flex flex-col gap-3">
       <SettingsSectionHeader level="section" title={texts.title} description={texts.description} />
 
       <Panel
