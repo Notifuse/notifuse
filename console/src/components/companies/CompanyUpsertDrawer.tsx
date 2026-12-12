@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, DatePicker, Drawer, Form, Input, InputNumber, Select, Space } from 'antd'
 import { useLingui } from '@lingui/react/macro'
-import dayjs from '../../lib/dayjs'
 import {
   companiesApi,
   type Company,
@@ -9,7 +8,7 @@ import {
   type CompanyCustomFieldKey,
   type CompanyInput
 } from '../../services/api/companies'
-import { companyInputOf, empty, type CompanyFormValues as FormValues } from './companyInput'
+import { companyFormValuesOf, companyInputOf, type CompanyFormValues as FormValues } from './companyInput'
 import { ApiError } from '../../services/api/errors'
 import type { Workspace } from '../../services/api/types'
 import {
@@ -43,24 +42,6 @@ export interface CompanyUpsertDrawerProps {
 }
 
 
-function initialValues(company: Company | undefined, customKeys: CompanyCustomFieldKey[]): FormValues {
-  if (!company) return { domains: [] }
-  const values: FormValues = {
-    name: company.name,
-    external_id: company.external_id,
-    domains: company.domains ?? [],
-    primary_domain: company.primary_domain
-  }
-  for (const key of COMPANY_FIXED_FIELDS) values[key] = company[key]
-  for (const key of customKeys) {
-    const value = company[key]
-    if (empty(value)) continue
-    const kind = customFieldKind(key)
-    values[key] = kind === 'datetime' ? dayjs(value as string) : kind === 'json' ? JSON.stringify(value, null, 2) : value
-  }
-  return values
-}
-
 /** Creates a company, or edits one by its id: name, external ID, domains, fields, named custom fields. */
 export function CompanyUpsertDrawer({
   workspace,
@@ -81,6 +62,9 @@ export function CompanyUpsertDrawer({
   const customKeys = company
     ? shownCompanyCustomFields(company, workspace)
     : shownCompanyCustomFields({ id: '', name: '', created_at: '', updated_at: '' }, workspace)
+  // What the form opened with: an edit sends only what differs from it, even if the company is refetched
+  // while the drawer is open.
+  const [opened] = useState(() => companyFormValuesOf(company, customKeys))
   const domains = Form.useWatch('domains', form) ?? []
   // « Edit {name} », the message the console already has.
   const name = company?.name ?? ''
@@ -139,7 +123,7 @@ export function CompanyUpsertDrawer({
     setRefusal(null)
     let input: CompanyInput
     try {
-      input = companyInputOf(values, customKeys, company?.id)
+      input = companyInputOf(values, customKeys, company?.id, company && opened)
     } catch {
       setRefusal({ text: t`A JSON field holds invalid JSON.` })
       return
@@ -204,7 +188,7 @@ export function CompanyUpsertDrawer({
           />
         </div>
       ) : null}
-      <Form form={form} layout="vertical" initialValues={initialValues(company, customKeys)} onFinish={save}>
+      <Form form={form} layout="vertical" initialValues={opened} onFinish={save}>
         <Form.Item
           name="name"
           label={t`Name`}

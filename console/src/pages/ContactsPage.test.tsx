@@ -805,6 +805,18 @@ describe('ContactsPage', () => {
       })
     })
 
+    it('does not start a segment from the contacts of one company, and says why', async () => {
+      renderPage({ company_id: 'co1', country: 'FR' })
+      fireEvent.click(await screen.findByRole('button', { name: 'Filter' }))
+      const action = await screen.findByRole('button', { name: /Advanced conditions: create a segment/ })
+      expect(action).toBeDisabled()
+      expect(
+        screen.getByText('Remove the company filter to create a segment: a segment cannot select a single company yet.')
+      ).toBeInTheDocument()
+      fireEvent.click(action)
+      expect(screen.queryByText('new segment drawer')).toBeNull()
+    })
+
     it('starts an empty segment from the rail', async () => {
       renderPage({ country: 'FR' })
       fireEvent.click(await screen.findByRole('button', { name: 'New segment' }))

@@ -50,6 +50,10 @@ func TestCompanyTools_Definitions(t *testing.T) {
 	assert.Contains(t, role["description"], fmt.Sprintf("at most %d characters", domain.MaxContactCompanyRoleLength), "the role limit is the column's")
 	assert.Equal(t, []string{"company_id", "contact_id", "domain", "email", "external_id", "workspace_id"},
 		sortedKeys(catalogueTool(t, "unlink_contact_from_company").InputSchema["properties"].(map[string]any)))
+	// The server takes a whole number of employees: the schema says so, a client never sends 1.5.
+	upsertProps := catalogueTool(t, "upsert_company").InputSchema["properties"].(map[string]any)
+	assert.Equal(t, "integer", upsertProps["employee_count"].(map[string]any)["type"])
+	assert.Equal(t, "number", upsertProps["annual_revenue"].(map[string]any)["type"])
 }
 
 func TestListCompanies_ProjectsAndPages(t *testing.T) {

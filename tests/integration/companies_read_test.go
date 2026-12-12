@@ -6,6 +6,7 @@ package integration
 import (
 	"context"
 	"sort"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -146,4 +147,110 @@ func TestContactCompanyRepositoryReads(t *testing.T) {
 			assert.Empty(t, next)
 		}
 	})
+}
+
+// onceAfterCompanyRows installs a read hook that runs write the first time a company read has read
+// its company rows, and reports whether it ran. The write's own reads re-enter the hook and pass
+// straight through, as do all later reads.
+func onceAfterCompanyRows(t *testing.T, write func()) *atomic.Bool {
+	t.Helper()
+	var armed, ran atomic.Bool
+	armed.Store(true)
+	repository.SetCompanyReadAfterRowsHook(func(ctx context.Context) {
+		if armed.CompareAndSwap(true, false) {
+			write()
+			ran.Store(true)
+		}
+	})
+	t.Cleanup(func() { repository.SetCompanyReadAfterRowsHook(nil) })
+	return &ran
+}
+
+func TestCompanyGetDuringUpsertKeepsOneVersion(t *testing.T) {
+	_, fixture := newCompanyRepoSuite(t)
+	ctx := context.Background()
+
+	for _, by := range []string{"id", "domain"} {
+		t.Run("by "+by, func(t *testing.T) {
+			f := fixture(t)
+			id := f.company(t, &domain.Company{Name: "Old name", Domains: []string{"old.com"}})
+			ran := onceAfterCompanyRows(t, func() {
+				_, _, err := f.repo.UpsertCompany(ctx, f.ws, &domain.Company{ID: id, Name: "New name", Domains: []string{"new.com"}}, domain.UpsertCompanyOptions{})
+				require.NoError(t, err)
+			})
+
+			lookup := domain.CompanyLookup{ID: id}
+			if by == "domain" {
+				lookup = domain.CompanyLookup{Domain: "old.com"}
+			}
+			got, err := f.repo.GetCompany(ctx, f.ws, lookup)
+			require.NoError(t, err)
+			require.True(t, ran.Load(), "the upsert ran between the read's company row and its end")
+			assert.Equal(t, "Old name", got.Name)
+			assert.Equal(t, []string{"old.com"}, got.Domains, "the domains of the same version as the name")
+			assert.Equal(t, "old.com", got.PrimaryDomain)
+
+			after, err := f.repo.GetCompany(ctx, f.ws, domain.CompanyLookup{ID: id})
+			require.NoError(t, err)
+			assert.Equal(t, "New name", after.Name)
+			assert.Equal(t, []string{"new.com"}, after.Domains)
+		})
+	}
+}
+
+func TestCompanyListDuringUpsertKeepsOneVersion(t *testing.T) {
+	_, fixture := newCompanyRepoSuite(t)
+	ctx := context.Background()
+	f := fixture(t)
+	id := f.company(t, &domain.Company{Name: "Old name", Domains: []string{"old.com"}})
+	ran := onceAfterCompanyRows(t, func() {
+		_, _, err := f.repo.UpsertCompany(ctx, f.ws, &domain.Company{ID: id, Name: "New name", Domains: []string{"new.com"}}, domain.UpsertCompanyOptions{})
+		require.NoError(t, err)
+	})
+
+	list, _, _, err := f.repo.ListCompanies(ctx, f.ws, domain.CompanyListQuery{})
+	require.NoError(t, err)
+	require.True(t, ran.Load(), "the upsert ran between the list's company rows and its end")
+	require.Len(t, list, 1)
+	assert.Equal(t, "Old name", list[0].Name)
+	assert.Equal(t, []string{"old.com"}, list[0].Domains)
+	assert.Equal(t, "old.com", list[0].PrimaryDomain)
+}
+
+func TestCompanyGetDuringDeletionKeepsOneVersion(t *testing.T) {
+	_, fixture := newCompanyRepoSuite(t)
+	ctx := context.Background()
+	f := fixture(t)
+	id := f.company(t, &domain.Company{Name: "Acme", Domains: []string{"acme.com", "acme.fr"}, PrimaryDomain: "acme.fr"})
+	ran := onceAfterCompanyRows(t, func() {
+		already, err := f.repo.MarkCompanyDeleting(ctx, f.ws, id)
+		require.NoError(t, err)
+		require.False(t, already)
+	})
+
+	got, err := f.repo.GetCompany(ctx, f.ws, domain.CompanyLookup{ID: id})
+	require.NoError(t, err)
+	require.True(t, ran.Load(), "the deletion ran between the read's company row and its end")
+	assert.Equal(t, []string{"acme.fr", "acme.com"}, got.Domains, "the company as it was before the deletion, domains included")
+	assert.Equal(t, "acme.fr", got.PrimaryDomain)
+
+	_, err = f.repo.GetCompany(ctx, f.ws, domain.CompanyLookup{ID: id})
+	assert.ErrorIs(t, err, domain.ErrCompanyNotFound)
+}
+
+func TestCompanyListDuringDeletionKeepsOneVersion(t *testing.T) {
+	_, fixture := newCompanyRepoSuite(t)
+	ctx := context.Background()
+	f := fixture(t)
+	id := f.company(t, &domain.Company{Name: "Acme", Domains: []string{"acme.com"}})
+	ran := onceAfterCompanyRows(t, func() {
+		_, err := f.repo.MarkCompanyDeleting(ctx, f.ws, id)
+		require.NoError(t, err)
+	})
+
+	list, _, _, err := f.repo.ListCompanies(ctx, f.ws, domain.CompanyListQuery{})
+	require.NoError(t, err)
+	require.True(t, ran.Load())
+	require.Len(t, list, 1)
+	assert.Equal(t, []string{"acme.com"}, list[0].Domains)
 }

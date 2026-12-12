@@ -89,7 +89,7 @@ export function LinkContactsModal({ open, workspaceId, companyId, companyName, o
         <Form.Item
           name="emails"
           label={t`Emails of the contacts`}
-          extra={t`One per line, or separated by commas. The contacts must already exist; the link does not change their primary company.`}
+          extra={t`One per line, or separated by commas. The contacts must already exist. A contact with no company gets this one as its primary company; the others keep theirs.`}
           rules={[
             {
               validator: (_, value: string | undefined) => {

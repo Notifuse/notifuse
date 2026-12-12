@@ -447,7 +447,8 @@ export function useActivityDescriber({
       const role = changeNew<string>(entry, 'role') || undefined
       return { icon: Building2, tone: 'blue', title: <Trans>Linked to {name}</Trans>, meta: role, source }
     }
-    // An update records only what changed: the role, the primary company, or both.
+    // An update records only what changed: the role, the stored primary choice, or both. The flag is the
+    // choice, not the effective main company, which falls back to the oldest link when none is chosen.
     const roleChanged = !!entry.changes && 'role' in entry.changes
     const oldRole = changeOld<string>(entry, 'role')
     const newRole = changeNew<string>(entry, 'role')
@@ -460,10 +461,10 @@ export function useActivityDescriber({
       : undefined
     const primary = changeNew<boolean>(entry, 'is_primary')
     if (primary === true) {
-      return { icon: Building2, tone: 'blue', title: <Trans>{name} becomes the primary company</Trans>, meta: roleMeta, source }
+      return { icon: Building2, tone: 'blue', title: <Trans>{name} set as the primary company</Trans>, meta: roleMeta, source }
     }
     if (primary === false) {
-      return { icon: Building2, tone: 'gray', title: <Trans>{name} is no longer the primary company</Trans>, meta: roleMeta, source }
+      return { icon: Building2, tone: 'gray', title: <Trans>{name} no longer set as the primary company</Trans>, meta: roleMeta, source }
     }
     return { icon: Building2, tone: 'gray', title: <Trans>Role at {name} changed</Trans>, meta: roleMeta, source }
   }

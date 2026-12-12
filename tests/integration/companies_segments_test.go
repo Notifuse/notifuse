@@ -176,6 +176,45 @@ func TestCompanySegmentConditionCases(t *testing.T) {
 		}
 	}
 
+	// is_set and is_not_set on a nested JSON key read the whole path, for a company's custom field
+	// and a contact's alike, in the three ways a condition compiles; is_not_set takes an empty field.
+	t.Run("JSON is_set and is_not_set check the whole path", func(t *testing.T) {
+		g := fixture(t)
+		withBilling := g.company(t, &domain.Company{Name: "No plan", CustomJSON1: &domain.NullableJSON{Data: map[string]any{"billing": map[string]any{}}}})
+		nullPlan := g.company(t, &domain.Company{Name: "Null plan", CustomJSON1: &domain.NullableJSON{Data: map[string]any{"billing": map[string]any{"plan": nil}}}})
+		empty := g.company(t, &domain.Company{Name: "Empty"})
+		xan, yul, zoe := g.contact(t, "xan@example.test"), g.contact(t, "yul@example.test"), g.contact(t, "zoe@example.test")
+		g.contact(t, "wes@example.test")
+		g.linkAt(t, xan, withBilling, true, nil, time.Now().Add(-time.Hour))
+		g.linkAt(t, yul, nullPlan, true, nil, time.Now().Add(-time.Hour))
+		g.linkAt(t, zoe, empty, true, nil, time.Now().Add(-time.Hour))
+		for email, value := range map[string]string{"xan": `{"billing":{}}`, "yul": `{"billing":{"plan":null}}`, "zoe": `{"billing":"plan"}`} {
+			_, err := g.db.Exec(`UPDATE contacts SET custom_json_1 = $2::jsonb WHERE email = $1`, email+"@example.test", value)
+			require.NoError(t, err)
+		}
+		plan := func(op string) *domain.DimensionFilter {
+			return &domain.DimensionFilter{FieldName: "custom_json_1", FieldType: "json", Operator: op, JSONPath: []string{"billing", "plan"}}
+		}
+		contactLeaf := func(op string) *domain.TreeNode {
+			return &domain.TreeNode{Kind: "leaf", Leaf: &domain.TreeNodeLeaf{Source: "contacts", Contact: &domain.ContactCondition{Filters: []*domain.DimensionFilter{plan(op)}}}}
+		}
+		for _, mode := range modes {
+			got, err := mode.eval(t, g.db, companyLeaf(in("any", plan("is_set"))))
+			require.NoError(t, err, mode.name)
+			assert.Equal(t, []string{"yul"}, got, mode.name+": company is_set")
+			got, err = mode.eval(t, g.db, companyLeaf(in("any", plan("is_not_set"))))
+			require.NoError(t, err, mode.name)
+			assert.Equal(t, []string{"xan", "zoe"}, got, mode.name+": company is_not_set")
+
+			got, err = mode.eval(t, g.db, contactLeaf("is_set"))
+			require.NoError(t, err, mode.name)
+			assert.Equal(t, []string{"yul"}, got, mode.name+": contact is_set")
+			got, err = mode.eval(t, g.db, contactLeaf("is_not_set"))
+			require.NoError(t, err, mode.name)
+			assert.Equal(t, []string{"wes", "xan", "zoe"}, got, mode.name+": contact is_not_set, an empty field included")
+		}
+	})
+
 	t.Run("a JSON value that cannot be converted raises in a segment and reads as absent elsewhere", func(t *testing.T) {
 		tree := companyLeaf(in("any", &domain.DimensionFilter{FieldName: "custom_json_1", FieldType: "number", Operator: "gt", JSONPath: []string{"tier"}, NumberValues: []float64{1}}))
 		_, err := modes[0].eval(t, f.db, tree)

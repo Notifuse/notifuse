@@ -921,7 +921,7 @@ msgstr "{count, plural, one {# Automatisierung} other {# Automatisierungen}}"
 msgid "{count, plural, one {# broadcast} other {# broadcasts}}"
 msgstr "{count, plural, one {# Kampagne} other {# Kampagnen}}"
 
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:157
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:158
 #: src/components/segment/SegmentCountCard.tsx:106
 msgid "{count, plural, one {# contact} other {# contacts}}"
 msgstr "{count, plural, one {# Kontakt} other {# Kontakte}}"
@@ -1068,11 +1068,11 @@ msgstr "{deletedFiles, plural, one {# Datei gelöscht, {failedFiles} fehlgeschla
 msgid "{dismissedLatest} available"
 msgstr "{dismissedLatest} verfügbar"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:113
+#: src/components/companies/CompanyUpsertDrawer.tsx:97
 msgid "{domain} already belongs to {name}."
 msgstr "{domain} gehört bereits zu {name}."
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:114
+#: src/components/companies/CompanyUpsertDrawer.tsx:98
 msgid "{domain} belongs to a company being deleted. Try again in a moment."
 msgstr "{domain} gehört zu einem Unternehmen, das gerade gelöscht wird. Versuchen Sie es gleich noch einmal."
 
@@ -1173,7 +1173,7 @@ msgstr "{field} vor {value}"
 msgid "{field} between {first} and {second}"
 msgstr "{field} zwischen {first} und {second}"
 
-#: src/components/contacts/ContactsFilters.tsx:79
+#: src/components/contacts/ContactsFilters.tsx:82
 #: src/components/segment/segmentSummary.ts:79
 msgid "{field} contains {value}"
 msgstr "{field} enthält {value}"
@@ -1190,7 +1190,7 @@ msgstr "{field} endet mit {value}"
 msgid "{field} in the last {days} days"
 msgstr "{field} in den letzten {days} Tagen"
 
-#: src/components/contacts/ContactsFilters.tsx:79
+#: src/components/contacts/ContactsFilters.tsx:82
 #: src/components/segment/segmentSummary.ts:74
 msgid "{field} is {value}"
 msgstr "{field} ist {value}"
@@ -1329,7 +1329,7 @@ msgstr "{language}-Code in Zwischenablage kopiert!"
 msgid "{LAST_SENT_DAYS, plural, one {No successful send in the last # day} other {No successful send in the last # days}}"
 msgstr "{LAST_SENT_DAYS, plural, one {Kein erfolgreicher Versand am letzten # Tag} other {Kein erfolgreicher Versand in den letzten # Tagen}}"
 
-#: src/components/automations/config/ConditionsField.tsx:133
+#: src/components/automations/config/ConditionsField.tsx:145
 msgid "{leafCount, plural, one {# condition} other {# conditions}}"
 msgstr "{leafCount, plural, one {# Bedingung} other {# Bedingungen}}"
 
@@ -1442,8 +1442,8 @@ msgid "{name} asked to return to an address that is not a web page."
 msgstr "{name} wollte zu einer Adresse zurückkehren, die keine Webseite ist."
 
 #: src/components/contacts/sheet/describeActivity.tsx:463
-msgid "{name} becomes the primary company"
-msgstr "{name} wird zum Hauptunternehmen"
+#~ msgid "{name} becomes the primary company"
+#~ msgstr "{name} wird zum Hauptunternehmen"
 
 #: src/components/analytics/GetStartedChecklist.tsx:252
 msgid "{name} connected"
@@ -1458,12 +1458,20 @@ msgstr "{name} konnte dort nicht eingefügt werden."
 #~ msgstr "{name} wird über die E-Mail gezogen."
 
 #: src/components/contacts/sheet/describeActivity.tsx:466
-msgid "{name} is no longer the primary company"
-msgstr "{name} ist nicht mehr das Hauptunternehmen"
+#~ msgid "{name} is no longer the primary company"
+#~ msgstr "{name} ist nicht mehr das Hauptunternehmen"
 
 #: src/components/companies/useCompanyLinkActions.tsx:73
 msgid "{name} is now the primary company."
 msgstr "{name} ist jetzt das Hauptunternehmen."
+
+#: src/components/contacts/sheet/describeActivity.tsx:467
+msgid "{name} no longer set as the primary company"
+msgstr "{name} nicht mehr als Hauptunternehmen festgelegt"
+
+#: src/components/contacts/sheet/describeActivity.tsx:464
+msgid "{name} set as the primary company"
+msgstr "{name} als Hauptunternehmen festgelegt"
 
 #: src/components/templates/TemplateTranslationsTab.tsx:331
 msgid "{name} translation"
@@ -1760,7 +1768,7 @@ msgstr "{total, plural, one {{shown} von # Nachricht} other {{shown} von # Nachr
 msgid "{total, plural, one {{shown} of # post} other {{shown} of # posts}}"
 msgstr "{total, plural, one {{shown} von # Beitrag} other {{shown} von # Beiträgen}}"
 
-#: src/pages/CompaniesPage.tsx:275
+#: src/pages/CompaniesPage.tsx:276
 msgid "{total, plural, one {{shownCount} of # company} other {{shownCount} of # companies}}"
 msgstr "{total, plural, one {{shownCount} von # Unternehmen} other {{shownCount} von # Unternehmen}}"
 
@@ -1768,7 +1776,7 @@ msgstr "{total, plural, one {{shownCount} von # Unternehmen} other {{shownCount}
 msgid "{total, plural, one {{shownCount} of # contact} other {{shownCount} of # contacts}}"
 msgstr "{total, plural, one {{shownCount} von # Kontakt} other {{shownCount} von # Kontakten}}"
 
-#: src/pages/CompaniesPage.tsx:276
+#: src/pages/CompaniesPage.tsx:277
 msgid "{total, plural, one {# company} other {# companies}}"
 msgstr "{total, plural, one {# Unternehmen} other {# Unternehmen}}"
 
@@ -1819,11 +1827,11 @@ msgstr "{value, plural, one {# Monat} other {# Monate}}"
 msgid "{value, plural, one {# year} other {# years}}"
 msgstr "{value, plural, one {# Jahr} other {# Jahre}}"
 
-#: src/components/layout/format.ts:47
+#: src/components/layout/format.ts:51
 msgid "{value} pt"
 msgstr "{value} PP"
 
-#: src/components/layout/format.ts:48
+#: src/components/layout/format.ts:52
 msgid "{value} pts"
 msgstr "{value} PP"
 
@@ -2271,11 +2279,11 @@ msgstr "Ein Unternehmen von {email} hat „{value}“ in {field}, was keine Zahl
 msgid "a company whose"
 msgstr "ein Unternehmen, dessen"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:119
+#: src/components/companies/CompanyUpsertDrawer.tsx:103
 msgid "A company with this external ID or domain already exists: {name}."
 msgstr "Ein Unternehmen mit dieser externen ID oder dieser Domain existiert bereits: {name}."
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:120
+#: src/components/companies/CompanyUpsertDrawer.tsx:104
 msgid "A company with this external ID or domain is being deleted. Try again in a moment."
 msgstr "Ein Unternehmen mit dieser externen ID oder dieser Domain wird gerade gelöscht. Versuchen Sie es gleich noch einmal."
 
@@ -2363,7 +2371,7 @@ msgstr "ein Header des globalen Datenfeeds hat keinen Namen oder Wert"
 msgid "a header of the per-recipient data feed has no name or value"
 msgstr "ein Header des Datenfeeds pro Empfänger hat keinen Namen oder Wert"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:144
+#: src/components/companies/CompanyUpsertDrawer.tsx:128
 msgid "A JSON field holds invalid JSON."
 msgstr "Ein JSON-Feld enthält ungültiges JSON."
 
@@ -2754,7 +2762,7 @@ msgstr "Kontoname in der App: {brand} ({account})"
 msgid "Account security"
 msgstr "Kontosicherheit"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:237
+#: src/components/companies/CompanyUpsertDrawer.tsx:221
 msgid "acme.com"
 msgstr "acme.de"
 
@@ -2789,7 +2797,7 @@ msgstr "Aktionen"
 #: src/components/file_manager/FileGrid.tsx:114
 #: src/components/file_manager/FileTable.tsx:147
 #: src/components/file_manager/FolderTree.tsx:109
-#: src/pages/CompaniesPage.tsx:261
+#: src/pages/CompaniesPage.tsx:262
 msgid "Actions for {0}"
 msgstr "Aktionen für {0}"
 
@@ -2858,7 +2866,7 @@ msgstr "Aktive Filter"
 msgid "Activity"
 msgstr "Aktivität"
 
-#: src/components/contacts/sheet/describeActivity.tsx:495
+#: src/components/contacts/sheet/describeActivity.tsx:496
 msgid "Activity {kind}"
 msgstr "Aktivität {kind}"
 
@@ -3232,7 +3240,7 @@ msgstr "Ihre Kontakte hinzufügen"
 
 #: src/components/companies/useCompanyColumns.ts:53
 #: src/components/contacts/ContactsTable.tsx:379
-#: src/pages/CompaniesPage.tsx:241
+#: src/pages/CompaniesPage.tsx:242
 msgid "Added"
 msgstr "Hinzugefügt"
 
@@ -3346,7 +3354,8 @@ msgstr "Administrator"
 msgid "Advanced"
 msgstr "Erweitert"
 
-#: src/components/contacts/ContactsFilters.tsx:198
+#: src/components/contacts/ContactsFilters.tsx:199
+#: src/components/contacts/ContactsFilters.tsx:213
 msgid "Advanced conditions: create a segment"
 msgstr "Erweiterte Bedingungen: Segment erstellen"
 
@@ -3549,7 +3558,7 @@ msgid "All click events, including repeat clicks. May be inflated by bots and pr
 msgstr "Alle Klick-Ereignisse, einschließlich wiederholter Klicks. Kann durch Bots und Prefetching überhöht sein."
 
 #: src/components/automations/config/TriggerCompanySelect.tsx:91
-#: src/pages/CompaniesPage.tsx:353
+#: src/pages/CompaniesPage.tsx:354
 msgid "All companies"
 msgstr "Alle Unternehmen"
 
@@ -3664,7 +3673,7 @@ msgstr "bereits gefiltert"
 msgid "already in the workspace"
 msgstr "bereits im Workspace"
 
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:157
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:158
 msgid "already linked"
 msgstr "bereits verknüpft"
 
@@ -3921,7 +3930,7 @@ msgstr "Anonyme Telemetrie"
 msgid "Another change to the library is running. Try again in a moment."
 msgstr "Eine andere Änderung der Bibliothek läuft gerade. Versuchen Sie es gleich noch einmal."
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:126
+#: src/components/companies/CompanyUpsertDrawer.tsx:110
 msgid "Another company already has this external ID or this first domain."
 msgstr "Ein anderes Unternehmen hat bereits diese externe ID oder diese erste Domain."
 
@@ -4177,7 +4186,7 @@ msgstr "Gilt für jeden Workspace ohne eigene Aufbewahrung sowie für Einträge 
 msgid "Applies to the next sends"
 msgstr "Gilt für die nächsten Sendungen"
 
-#: src/components/contacts/ContactsFilters.tsx:142
+#: src/components/contacts/ContactsFilters.tsx:145
 #: src/components/email_builder/ui/DisplayConditionModal.tsx:299
 #: src/components/logs/TextFilter.tsx:28
 #: src/components/web_analytics/explore/BreakdownDrawer.tsx:255
@@ -4488,13 +4497,13 @@ msgstr "Mindestens eine Root-E-Mail ist erforderlich"
 msgid "at most"
 msgstr "höchstens"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:232
+#: src/components/companies/CompanyUpsertDrawer.tsx:216
 msgid "At most {MAX_COMPANY_DOMAINS} domains."
 msgstr "Höchstens {MAX_COMPANY_DOMAINS} Domains."
 
 #: src/components/companies/LinkContactsModal.tsx:117
 #: src/components/companies/useCompanyLinkActions.tsx:167
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:186
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:187
 msgid "At most 100 characters."
 msgstr "Höchstens 100 Zeichen."
 
@@ -4898,7 +4907,7 @@ msgstr "AWS-Region"
 #~ msgid "AWS Secret Key"
 #~ msgstr "AWS-Geheimschlüssel"
 
-#: src/components/contacts/ContactsFilters.tsx:118
+#: src/components/contacts/ContactsFilters.tsx:121
 #: src/components/layout/FullDrawer.tsx:93
 #: src/components/two_factor/SetupWizard.tsx:229
 #: src/components/web_analytics/FilterBuilder.tsx:294
@@ -6088,7 +6097,7 @@ msgstr "Im Browser nicht testbar"
 #: src/components/automations/AutomationEditor.tsx:393
 #: src/components/automations/AutomationEditor.tsx:403
 #: src/components/automations/AutomationEditor.tsx:417
-#: src/components/automations/config/ConditionsField.tsx:151
+#: src/components/automations/config/ConditionsField.tsx:163
 #: src/components/automations/list/AutomationsTable.tsx:72
 #: src/components/automations/list/AutomationsTable.tsx:79
 #: src/components/automations/list/AutomationsTable.tsx:90
@@ -6112,7 +6121,7 @@ msgstr "Im Browser nicht testbar"
 #: src/components/broadcasts/useBroadcastActions.tsx:172
 #: src/components/broadcasts/useBroadcastActions.tsx:178
 #: src/components/broadcasts/useBroadcastActions.tsx:196
-#: src/components/companies/CompanyUpsertDrawer.tsx:183
+#: src/components/companies/CompanyUpsertDrawer.tsx:167
 #: src/components/companies/LinkContactsModal.tsx:84
 #: src/components/companies/useCompanyLinkActions.tsx:107
 #: src/components/companies/useCompanyLinkActions.tsx:158
@@ -6127,7 +6136,7 @@ msgstr "Im Browser nicht testbar"
 #: src/components/contacts/sheet/ContactListsCard.tsx:125
 #: src/components/contacts/sheet/ContactListsCard.tsx:156
 #: src/components/contacts/sheet/ContactSheetTopActions.tsx:73
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:116
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:117
 #: src/components/contacts/TrackingConsent.tsx:186
 #: src/components/email_builder/blocks/MjStyleBlock.tsx:153
 #: src/components/email_builder/EmailBuilder.tsx:993
@@ -6634,7 +6643,7 @@ msgstr "Prüfungen"
 msgid "Choose"
 msgstr "Auswählen"
 
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:132
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:133
 msgid "Choose a company."
 msgstr "Wählen Sie ein Unternehmen."
 
@@ -6773,7 +6782,7 @@ msgstr "Claude-Modelle"
 msgid "claude.ai and ChatGPT need it."
 msgstr "claude.ai und ChatGPT brauchen sie."
 
-#: src/components/contacts/ContactsFilters.tsx:252
+#: src/components/contacts/ContactsFilters.tsx:267
 #: src/components/contacts/InlineEditableField.tsx:306
 #: src/components/email_builder/ui/fields/ColorField.tsx:175
 #: src/components/file_manager/FileExplorer.tsx:764
@@ -7314,7 +7323,7 @@ msgstr "Community"
 #: src/components/settings/CustomFieldsConfiguration.tsx:91
 #: src/layouts/app-shell/menuItems.ts:242
 #: src/mobile/contacts/MobileContactSheet.tsx:190
-#: src/pages/CompaniesPage.tsx:296
+#: src/pages/CompaniesPage.tsx:297
 msgid "Companies"
 msgstr "Unternehmen"
 
@@ -7327,13 +7336,13 @@ msgstr "Unternehmen"
 #: src/components/contacts/ExportContactsModal.tsx:118
 #: src/components/contacts/sheet/activityLabel.ts:43
 #: src/components/contacts/sheet/describeActivity.tsx:442
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:131
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:132
 #: src/components/segment/form_leaf.tsx:973
 #: src/components/segment/form_leaf.tsx:1001
 #: src/components/segment/input.tsx:72
 #: src/components/segment/segmentLabels.ts:244
 #: src/components/segment/segmentValueError.ts:39
-#: src/pages/CompaniesPage.tsx:160
+#: src/pages/CompaniesPage.tsx:161
 msgid "Company"
 msgstr "Unternehmen"
 
@@ -7382,7 +7391,7 @@ msgstr "company_set_primary muss true oder false sein"
 #~ msgid "Company: {0}"
 #~ msgstr ""
 
-#: src/components/contacts/ContactsFilters.tsx:231
+#: src/components/contacts/ContactsFilters.tsx:246
 msgid "Company: {companyLabel}"
 msgstr "Unternehmen: {companyLabel}"
 
@@ -7997,7 +8006,7 @@ msgstr "Kontakt erfolgreich aktualisiert"
 #: src/mobile/pages/MobileContactsPage.tsx:61
 #: src/mobile/pages/MobileContactsPage.tsx:115
 #: src/mobile/pages/MobileContactsPage.tsx:125
-#: src/pages/CompaniesPage.tsx:191
+#: src/pages/CompaniesPage.tsx:192
 #: src/pages/ContactsPage.tsx:629
 #: src/services/api/errors.ts:99
 msgid "Contacts"
@@ -8101,7 +8110,7 @@ msgstr "Container-Hintergrund"
 #~ msgid "Container Padding"
 #~ msgstr "Container-Innenabstand"
 
-#: src/components/contacts/ContactsFilters.tsx:123
+#: src/components/contacts/ContactsFilters.tsx:126
 #: src/components/email_builder/ui/displayConditionLabels.ts:16
 #: src/components/segment/ConditionSentence.tsx:387
 #: src/components/segment/form_leaf.tsx:622
@@ -8676,7 +8685,7 @@ msgid "Covers more than templates: reusable blocks answer to the same switch, an
 msgstr "Deckt mehr ab als Vorlagen: Wiederverwendbare Blöcke unterstehen demselben Schalter, und wer einen Block bearbeitet, bearbeitet jede Vorlage, die ihn einbettet. Blöcke werden zusammen mit den eigenen Einstellungen des Arbeitsbereichs gespeichert, sodass ihr Inhalt auch von /api/workspaces.get und von /api/workspaces.list zurückkommt, was überhaupt keine Berechtigung erfordert — Leserecht für Vorlagen ist nicht der einzige Weg, Blockinhalte zu sehen. Und /api/templates.compile prüft diese Berechtigung nur bei Aufrufen, die über die API eintreffen; wenn der Arbeitsbereich eine Vorlage für sich selbst kompiliert, wird nichts geprüft."
 
 #: src/components/automations/AutomationEditor.tsx:517
-#: src/components/companies/CompanyUpsertDrawer.tsx:186
+#: src/components/companies/CompanyUpsertDrawer.tsx:170
 #: src/components/file_manager/FileExplorer.tsx:966
 #: src/components/segment/SegmentDrawer.tsx:302
 msgid "Create"
@@ -8690,7 +8699,7 @@ msgstr "Eine Blog-Kategorie erstellen"
 msgid "Create a broadcast"
 msgstr "Kampagne erstellen"
 
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:175
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:176
 msgid "Create a company"
 msgstr "Unternehmen anlegen"
 
@@ -10903,9 +10912,9 @@ msgstr "Domain, von der der Besucher kam"
 
 #: src/components/companies/CompanySheet.tsx:186
 #: src/components/companies/CompanySheet.tsx:228
-#: src/components/companies/CompanyUpsertDrawer.tsx:218
+#: src/components/companies/CompanyUpsertDrawer.tsx:202
 #: src/components/companies/useCompanyColumns.ts:44
-#: src/pages/CompaniesPage.tsx:174
+#: src/pages/CompaniesPage.tsx:175
 msgid "Domains"
 msgstr "Domains"
 
@@ -10931,7 +10940,7 @@ msgstr "Öffnungen und Klicks für diesen Broadcast nicht tracken"
 
 #: src/components/analytics/GetStartedChecklist.tsx:312
 #: src/components/analytics/GetStartedChecklist.tsx:439
-#: src/components/automations/config/ConditionsField.tsx:169
+#: src/components/automations/config/ConditionsField.tsx:181
 #: src/components/contacts/BulkUpdateDrawer.tsx:189
 #: src/components/contacts/BulkUpdateDrawer.tsx:245
 #: src/components/contacts/ContactsCsvUploadDrawer.tsx:201
@@ -11118,7 +11127,7 @@ msgstr "z.B. email"
 
 #: src/components/companies/LinkContactsModal.tsx:119
 #: src/components/companies/useCompanyLinkActions.tsx:169
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:188
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:189
 msgid "e.g. Head of purchasing"
 msgstr "z. B. Einkaufsleitung"
 
@@ -11274,7 +11283,7 @@ msgstr "Jede Variante behält den Absender ihrer Vorlage, es sei denn, Sie wähl
 #~ msgid "edit"
 #~ msgstr "bearbeiten"
 
-#: src/components/automations/config/ConditionsField.tsx:139
+#: src/components/automations/config/ConditionsField.tsx:151
 #: src/components/blog/BlogSidebar.tsx:119
 #: src/components/blog/PostsTable.tsx:234
 #: src/components/blog/PostsTable.tsx:238
@@ -11315,7 +11324,7 @@ msgstr "Übersetzung {0} bearbeiten"
 
 #: src/components/blog/AuthorsField.tsx:131
 #: src/components/blog/AuthorsField.tsx:146
-#: src/components/companies/CompanyUpsertDrawer.tsx:175
+#: src/components/companies/CompanyUpsertDrawer.tsx:159
 msgid "Edit {name}"
 msgstr "{name} bearbeiten"
 
@@ -13015,7 +13024,7 @@ msgstr "Alle Kontakte werden exportiert"
 
 #: src/components/automations/config/TriggerConfigForm.tsx:106
 #: src/components/companies/CompanySheet.tsx:128
-#: src/components/companies/CompanyUpsertDrawer.tsx:244
+#: src/components/companies/CompanyUpsertDrawer.tsx:228
 #: src/components/companies/useCompanyColumns.ts:52
 #: src/components/contacts/contactFilterFields.ts:23
 #: src/components/contacts/csv-import/contactFields.ts:30
@@ -13030,7 +13039,7 @@ msgstr "Alle Kontakte werden exportiert"
 #: src/components/segment/segmentLabels.ts:154
 #: src/components/transactional/RecentSends.tsx:118
 #: src/mobile/logs/MobileMessageDetail.tsx:166
-#: src/pages/CompaniesPage.tsx:234
+#: src/pages/CompaniesPage.tsx:235
 msgid "External ID"
 msgstr "Externe ID"
 
@@ -13898,7 +13907,7 @@ msgid "Fills the Pages fields, the UTM fields and UTM ID From from the address, 
 msgstr "Füllt die Felder unter Seiten, die UTM-Felder und UTM ID From aus der Adresse aus, mit den Klick-IDs, die das Tracking-Snippet standardmäßig kennt. Verweisquelle und Gerät bleiben wie eingegeben."
 
 #: src/components/automations/nodeTypes.ts:34
-#: src/components/contacts/ContactsFilters.tsx:247
+#: src/components/contacts/ContactsFilters.tsx:262
 msgid "Filter"
 msgstr "Filtern"
 
@@ -13915,7 +13924,7 @@ msgstr "Filtern nach {0}"
 #~ msgid "Filter by: {0}"
 #~ msgstr "Filtern nach: {0}"
 
-#: src/components/contacts/ContactsFilters.tsx:152
+#: src/components/contacts/ContactsFilters.tsx:155
 msgid "Filter by…"
 msgstr "Filtern nach…"
 
@@ -15491,7 +15500,7 @@ msgstr "E-Mail-Empfänger erkennen"
 #~ msgid "Identify recipients who click a tracked email link"
 #~ msgstr "Empfänger identifizieren, die auf einen verfolgten E-Mail-Link klicken"
 
-#: src/components/contacts/ContactsFilters.tsx:29
+#: src/components/contacts/ContactsFilters.tsx:31
 #: src/components/segment/segmentLabels.ts:213
 #: src/components/segment/segmentLabels.ts:243
 #: src/components/settings/BlogSettings.tsx:388
@@ -15772,7 +15781,7 @@ msgstr "Untereinander"
 msgid "In a row"
 msgstr "Nebeneinander"
 
-#: src/components/contacts/ContactsFilters.tsx:222
+#: src/components/contacts/ContactsFilters.tsx:237
 msgid "In any of: {segmentNames}"
 msgstr "In einem von: {segmentNames}"
 
@@ -16139,7 +16148,7 @@ msgstr "Ungültiges JSON-Format. Bitte überprüfen Sie Ihre Syntax."
 msgid "Invalid JSON in field {field}"
 msgstr "Ungültiges JSON im Feld {field}"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:273
+#: src/components/companies/CompanyUpsertDrawer.tsx:257
 msgid "Invalid JSON."
 msgstr "Ungültiges JSON."
 
@@ -16270,7 +16279,7 @@ msgstr "IP-Adresse, Akteur-E-Mail oder Ziel-ID"
 #~ msgid "IP addresses are never stored — only used for geo lookup. Country is always included when geo tracking is enabled."
 #~ msgstr "IP-Adressen werden nie gespeichert — sie werden nur für die Geo-Abfrage verwendet. Das Land ist immer enthalten, wenn Geo-Tracking aktiviert ist."
 
-#: src/components/contacts/ContactsFilters.tsx:123
+#: src/components/contacts/ContactsFilters.tsx:126
 #: src/components/file_manager/context.tsx:236
 msgid "is"
 msgstr "ist"
@@ -17181,7 +17190,7 @@ msgid "Link"
 msgstr "Link"
 
 #: src/components/companies/LinkContactsModal.tsx:83
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:115
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:116
 msgctxt "action"
 msgid "Link"
 msgstr "Verknüpfen"
@@ -17238,7 +17247,7 @@ msgstr "Verknüpfung mit {name} entfernt."
 #: src/components/contacts/sheet/ContactCompaniesCard.tsx:101
 #: src/components/contacts/sheet/ContactCompaniesCard.tsx:105
 #: src/components/contacts/sheet/ContactCompaniesCard.tsx:118
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:111
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:112
 msgid "Link to a company"
 msgstr "Mit einem Unternehmen verknüpfen"
 
@@ -17298,7 +17307,7 @@ msgstr "Hat den Kontakt <0>{target}</0> mit einem Unternehmen verknüpft"
 msgid "Linked to {name}"
 msgstr "Mit {name} verknüpft"
 
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:92
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:93
 msgid "Linked to {name}."
 msgstr "Mit {name} verknüpft."
 
@@ -17670,7 +17679,7 @@ msgstr "LLM"
 msgid "LLM integration saved successfully"
 msgstr "LLM-Integration erfolgreich gespeichert"
 
-#: src/pages/CompaniesPage.tsx:281
+#: src/pages/CompaniesPage.tsx:282
 msgid "Load {COMPANIES_PAGE_SIZE} more"
 msgstr "{COMPANIES_PAGE_SIZE} weitere laden"
 
@@ -17679,7 +17688,7 @@ msgstr "{COMPANIES_PAGE_SIZE} weitere laden"
 msgid "Load {COMPANY_CONTACTS_PAGE_SIZE} more"
 msgstr "{COMPANY_CONTACTS_PAGE_SIZE} weitere laden"
 
-#: src/pages/ContactsPage.tsx:781
+#: src/pages/ContactsPage.tsx:786
 msgid "Load {CONTACTS_PAGE_SIZE} more"
 msgstr "{CONTACTS_PAGE_SIZE} weitere laden"
 
@@ -17788,7 +17797,7 @@ msgstr "Ortszeit {0}"
 msgid "Locate visitors"
 msgstr "Besucher lokalisieren"
 
-#: src/components/contacts/ContactsFilters.tsx:30
+#: src/components/contacts/ContactsFilters.tsx:32
 #: src/components/segment/segmentLabels.ts:217
 #: src/components/web_analytics/filters/TestFilterPanel.tsx:115
 msgid "Location"
@@ -17965,7 +17974,7 @@ msgstr "Als Standard festlegen"
 #~ msgstr "Machen Sie es relevant für Ihren E-Mail-Inhalt"
 
 #: src/components/companies/CompanyContactsTab.tsx:110
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:195
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:196
 msgid "Make it their primary company"
 msgstr "Zum Hauptunternehmen machen"
 
@@ -18734,7 +18743,7 @@ msgstr "N/V"
 #: src/components/blog/AuthorsField.tsx:194
 #: src/components/blog/CategoryDrawer.tsx:233
 #: src/components/companies/CompanySheet.tsx:120
-#: src/components/companies/CompanyUpsertDrawer.tsx:210
+#: src/components/companies/CompanyUpsertDrawer.tsx:194
 #: src/components/email_builder/blocks/MjFontBlock.tsx:73
 #: src/components/email_builder/ui/SaveBlockModal.tsx:135
 #: src/components/file_manager/FileTable.tsx:78
@@ -18822,7 +18831,7 @@ msgstr "Benennen Sie die freien Felder Ihrer Kontakte"
 msgid "Name the free fields of your contacts and of your companies"
 msgstr "Benennen Sie die freien Felder Ihrer Kontakte und Ihrer Unternehmen"
 
-#: src/pages/CompaniesPage.tsx:312
+#: src/pages/CompaniesPage.tsx:313
 msgid "Name, domain or external ID"
 msgstr "Name, Domain oder externe ID"
 
@@ -18932,8 +18941,8 @@ msgstr "Neue Kategorie"
 #~ msgid "New Category"
 #~ msgstr "Neue Kategorie"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:175
-#: src/pages/CompaniesPage.tsx:301
+#: src/components/companies/CompanyUpsertDrawer.tsx:159
+#: src/pages/CompaniesPage.tsx:302
 msgid "New company"
 msgstr "Neues Unternehmen"
 
@@ -19269,15 +19278,15 @@ msgid "No city data"
 msgstr "Keine Stadtdaten"
 
 #: src/components/automations/config/TriggerCompanySelect.tsx:92
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:141
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:142
 msgid "No company found."
 msgstr "Kein Unternehmen gefunden."
 
-#: src/pages/CompaniesPage.tsx:288
+#: src/pages/CompaniesPage.tsx:289
 msgid "No company matches « {query} »."
 msgstr "Kein Unternehmen entspricht „{query}“."
 
-#: src/pages/CompaniesPage.tsx:288
+#: src/pages/CompaniesPage.tsx:289
 msgid "No company yet."
 msgstr "Noch keine Unternehmen."
 
@@ -19290,7 +19299,7 @@ msgstr "Kein Unternehmen: {list}"
 msgid "No comparison"
 msgstr "Kein Vergleich"
 
-#: src/components/automations/config/ConditionsField.tsx:119
+#: src/components/automations/config/ConditionsField.tsx:131
 #: src/components/automations/nodes/FilterNode.tsx:45
 msgid "No conditions"
 msgstr "Keine Bedingungen"
@@ -19497,7 +19506,7 @@ msgstr "Keine Fehler"
 msgid "No featured image"
 msgstr "Kein Beitragsbild"
 
-#: src/components/contacts/ContactsFilters.tsx:186
+#: src/components/contacts/ContactsFilters.tsx:189
 msgid "No field matches"
 msgstr "Kein Feld gefunden"
 
@@ -20074,7 +20083,7 @@ msgstr "Nicht aktiv"
 msgid "Non-Active"
 msgstr "Nicht aktiv"
 
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:106
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:107
 #: src/components/web_analytics/explore/BreakdownDrawer.tsx:125
 msgid "none"
 msgstr "keine"
@@ -20800,8 +20809,12 @@ msgid "One of the company's domains"
 msgstr "Eine der Domains des Unternehmens"
 
 #: src/components/companies/LinkContactsModal.tsx:92
-msgid "One per line, or separated by commas. The contacts must already exist; the link does not change their primary company."
-msgstr "Eine pro Zeile oder durch Kommas getrennt. Die Kontakte müssen bereits existieren; die Verknüpfung ändert ihr Hauptunternehmen nicht."
+#~ msgid "One per line, or separated by commas. The contacts must already exist; the link does not change their primary company."
+#~ msgstr "Eine pro Zeile oder durch Kommas getrennt. Die Kontakte müssen bereits existieren; die Verknüpfung ändert ihr Hauptunternehmen nicht."
+
+#: src/components/companies/LinkContactsModal.tsx:92
+msgid "One per line, or separated by commas. The contacts must already exist. A contact with no company gets this one as its primary company; the others keep theirs."
+msgstr "Eine pro Zeile oder durch Kommas getrennt. Die Kontakte müssen bereits existieren. Ein Kontakt ohne Unternehmen erhält dieses als Hauptunternehmen; die anderen behalten ihres."
 
 #: src/components/settings/GeneralSettings.tsx:221
 #: src/components/settings/GeneralSettings.tsx:322
@@ -21001,7 +21014,7 @@ msgstr "In Web-Analytics öffnen"
 #~ msgid "Open integrations"
 #~ msgstr "Integrationen öffnen"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:200
+#: src/components/companies/CompanyUpsertDrawer.tsx:184
 msgid "Open it"
 msgstr "Öffnen"
 
@@ -21063,7 +21076,7 @@ msgstr "Team & API-Schlüssel öffnen"
 msgid "Open tester"
 msgstr "Tester öffnen"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:222
+#: src/components/companies/CompanyUpsertDrawer.tsx:206
 msgid "Open that company"
 msgstr "Dieses Unternehmen öffnen"
 
@@ -21346,7 +21359,7 @@ msgstr "Optional. Leer gelassen behalten bereits verknüpfte Kontakte ihre Rolle
 msgid "Optional. Lets people sign in with an identity provider (Google Workspace, Keycloak, Okta…) besides login codes."
 msgstr "Optional. Ermöglicht die Anmeldung über einen Identitätsanbieter (Google Workspace, Keycloak, Okta…) zusätzlich zu Anmeldecodes."
 
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:185
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:186
 msgid "Optional. Readable in emails and filterable in segments."
 msgstr "Optional. In E-Mails lesbar und in Segmenten filterbar."
 
@@ -22743,7 +22756,7 @@ msgstr "Hauptunternehmen"
 msgid "Primary company: the one of the emails ({COMPANY_TAG}) and of the « primary company » conditions."
 msgstr "Hauptunternehmen: das Unternehmen der E-Mails ({COMPANY_TAG}) und der Bedingungen „Hauptunternehmen“."
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:241
+#: src/components/companies/CompanyUpsertDrawer.tsx:225
 msgid "Primary domain"
 msgstr "Hauptdomain"
 
@@ -23589,10 +23602,10 @@ msgstr "Verweisquellen"
 #: src/components/settings/LicenseSettings.tsx:178
 #: src/components/settings/WebhooksSettings.tsx:465
 #: src/components/settings/WebhooksSettings.tsx:469
-#: src/pages/CompaniesPage.tsx:318
-#: src/pages/CompaniesPage.tsx:321
-#: src/pages/ContactsPage.tsx:751
-#: src/pages/ContactsPage.tsx:754
+#: src/pages/CompaniesPage.tsx:319
+#: src/pages/CompaniesPage.tsx:322
+#: src/pages/ContactsPage.tsx:756
+#: src/pages/ContactsPage.tsx:759
 msgid "Refresh"
 msgstr "Aktualisieren"
 
@@ -23751,8 +23764,8 @@ msgstr "Automatisierung neu laden?"
 msgid "Reload the page to update your saved blocks."
 msgstr "Laden Sie die Seite neu, um Ihre gespeicherten Blöcke zu aktualisieren."
 
-#: src/components/automations/config/ConditionsField.tsx:150
-#: src/components/automations/config/ConditionsField.tsx:155
+#: src/components/automations/config/ConditionsField.tsx:162
+#: src/components/automations/config/ConditionsField.tsx:167
 #: src/components/blog_editor/toolbars/components/LinkPopover.tsx:119
 #: src/components/blog/AuthorsField.tsx:155
 #: src/components/companies/useCompanyLinkActions.tsx:105
@@ -23804,7 +23817,7 @@ msgstr "Einen Kontakt aus einer Liste entfernen (benötigt zusätzlich Schreibre
 msgid "Remove a contact from a list (also needs Lists write)"
 msgstr "Einen Kontakt aus einer Liste entfernen (benötigt zusätzlich Schreibrecht für Listen)"
 
-#: src/components/automations/config/ConditionsField.tsx:147
+#: src/components/automations/config/ConditionsField.tsx:159
 msgid "Remove conditions"
 msgstr "Bedingungen entfernen"
 
@@ -23825,15 +23838,15 @@ msgstr "Dimension entfernen"
 msgid "Remove field"
 msgstr "Feld entfernen"
 
-#: src/components/contacts/ContactsFilters.tsx:214
+#: src/components/contacts/ContactsFilters.tsx:229
 msgid "Remove filter {field}"
 msgstr "Filter {field} entfernen"
 
-#: src/components/contacts/ContactsFilters.tsx:232
+#: src/components/contacts/ContactsFilters.tsx:247
 msgid "Remove filter Company"
 msgstr "Filter Unternehmen entfernen"
 
-#: src/components/contacts/ContactsFilters.tsx:223
+#: src/components/contacts/ContactsFilters.tsx:238
 msgid "Remove filter Segments"
 msgstr "Filter Segmente entfernen"
 
@@ -23888,6 +23901,10 @@ msgstr "Absender {0} entfernen"
 #: src/components/settings/BrandingSettings.tsx:70
 msgid "Remove the backslashes from this URL."
 msgstr "Entfernen Sie die Backslashes aus dieser URL."
+
+#: src/pages/ContactsPage.tsx:746
+msgid "Remove the company filter to create a segment: a segment cannot select a single company yet."
+msgstr "Entfernen Sie den Unternehmensfilter, um ein Segment zu erstellen: Ein Segment kann noch kein einzelnes Unternehmen auswählen."
 
 #: src/components/email_builder/ui/DisplayConditionSummary.tsx:81
 msgid "Remove the condition"
@@ -24598,7 +24615,7 @@ msgstr "Von rechts nach links"
 msgid "Role"
 msgstr "Rolle"
 
-#: src/components/contacts/sheet/describeActivity.tsx:468
+#: src/components/contacts/sheet/describeActivity.tsx:469
 msgid "Role at {name} changed"
 msgstr "Rolle bei {name} geändert"
 
@@ -24608,7 +24625,7 @@ msgstr "Rolle im Unternehmen"
 
 #: src/components/companies/LinkContactsModal.tsx:115
 #: src/components/companies/useCompanyLinkActions.tsx:165
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:184
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:185
 msgid "Role in this company"
 msgstr "Rolle in diesem Unternehmen"
 
@@ -24616,7 +24633,7 @@ msgstr "Rolle in diesem Unternehmen"
 msgid "Role of {roleContact} at {roleCompany}"
 msgstr "Rolle von {roleContact} bei {roleCompany}"
 
-#: src/components/contacts/sheet/describeActivity.tsx:459
+#: src/components/contacts/sheet/describeActivity.tsx:460
 msgid "Role removed"
 msgstr "Rolle entfernt"
 
@@ -24628,7 +24645,7 @@ msgstr "Rolle gespeichert."
 msgid "Role value"
 msgstr "Wert der Rolle"
 
-#: src/components/contacts/sheet/describeActivity.tsx:458
+#: src/components/contacts/sheet/describeActivity.tsx:459
 msgid "Role: {newRole}"
 msgstr "Rolle: {newRole}"
 
@@ -24899,7 +24916,7 @@ msgstr "Sandbox-Modus"
 #: src/components/blog/ThemeEditorDrawer.tsx:492
 #: src/components/blog/ThemeEditorDrawer.tsx:565
 #: src/components/broadcasts/ChangeVariationSenderModal.tsx:137
-#: src/components/companies/CompanyUpsertDrawer.tsx:186
+#: src/components/companies/CompanyUpsertDrawer.tsx:170
 #: src/components/companies/useCompanyLinkActions.tsx:157
 #: src/components/contacts/ContactUpsertDrawer.tsx:523
 #: src/components/contacts/InlineEditableField.tsx:322
@@ -25282,7 +25299,7 @@ msgstr "Nach E-Mail oder Name suchen"
 msgid "Search by name"
 msgstr "Nach Name suchen"
 
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:140
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:141
 msgid "Search by name or domain"
 msgstr "Nach Name oder Domain suchen"
 
@@ -25335,7 +25352,7 @@ msgstr "Gespeicherte Blöcke durchsuchen"
 msgid "Search the audit log"
 msgstr "Audit-Log durchsuchen"
 
-#: src/components/contacts/ContactsFilters.tsx:151
+#: src/components/contacts/ContactsFilters.tsx:154
 msgid "Search the fields"
 msgstr "Felder durchsuchen"
 
@@ -26977,7 +26994,7 @@ msgid "Showing {shownCount} of {totalCount}"
 msgstr "{shownCount} von {totalCount} angezeigt"
 
 #. placeholder {0}: int(MAX_CONTACT_ROWS)
-#: src/pages/ContactsPage.tsx:771
+#: src/pages/ContactsPage.tsx:776
 msgid "Showing the first {0} contacts. Refine your filters to see more."
 msgstr "Die ersten {0} Kontakte werden angezeigt. Verfeinern Sie Ihre Filter, um weitere zu sehen."
 
@@ -29109,7 +29126,7 @@ msgstr "Die Spalte, deren Name „mail“ enthält, wird automatisch gewählt. J
 msgid "The company is hidden at once and its links to contacts are removed. The contacts stay."
 msgstr "Das Unternehmen wird sofort ausgeblendet und seine Verknüpfungen zu Kontakten werden entfernt. Die Kontakte bleiben erhalten."
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:211
+#: src/components/companies/CompanyUpsertDrawer.tsx:195
 msgid "The company needs a name."
 msgstr "Das Unternehmen braucht einen Namen."
 
@@ -29117,7 +29134,7 @@ msgstr "Das Unternehmen braucht einen Namen."
 msgid "The company of the emails ({COMPANY_TAG}) and of the « primary company » conditions."
 msgstr "Das Unternehmen der E-Mails ({COMPANY_TAG}) und der Bedingungen „Hauptunternehmen“."
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:244
+#: src/components/companies/CompanyUpsertDrawer.tsx:228
 msgid "The company's ID in your own system."
 msgstr "Die ID des Unternehmens in Ihrem eigenen System."
 
@@ -29316,7 +29333,7 @@ msgstr "Der Export ist fehlgeschlagen"
 msgid "The export failed. Please try again."
 msgstr "Der Export ist fehlgeschlagen. Bitte versuchen Sie es erneut."
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:127
+#: src/components/companies/CompanyUpsertDrawer.tsx:111
 msgid "The external ID and the first domain belong to two different companies."
 msgstr "Die externe ID und die erste Domain gehören zu zwei verschiedenen Unternehmen."
 
@@ -29849,7 +29866,7 @@ msgstr "Die Webhook-URL verweist auf eine private oder interne Adresse ({host}),
 msgid "The webhook will stop receiving events."
 msgstr "Der Webhook empfängt keine Ereignisse mehr."
 
-#: src/components/automations/config/ConditionsField.tsx:148
+#: src/components/automations/config/ConditionsField.tsx:160
 msgid "The whole condition tree will be deleted."
 msgstr "Der gesamte Bedingungsbaum wird gelöscht."
 
@@ -30122,10 +30139,10 @@ msgstr "Diese Kategorie ist noch nicht erstellt."
 msgid "This comes from the deployment defaults, set by the administrator of this installation."
 msgstr "Dieser Wert stammt aus den Deployment-Standardwerten, die der Administrator dieser Installation festgelegt hat."
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:129
+#: src/components/companies/CompanyUpsertDrawer.tsx:113
 #: src/components/companies/useCompanyLinkActions.tsx:23
 #: src/components/companies/useCompanyLinkActions.tsx:64
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:97
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:98
 msgid "This company no longer exists."
 msgstr "Dieses Unternehmen existiert nicht mehr."
 
@@ -30146,7 +30163,7 @@ msgstr "Diese Verbindungsanfrage kann nicht fortgesetzt werden"
 msgid "This contact is already linked to the most companies a contact can have (50)."
 msgstr "Dieser Kontakt ist bereits mit der Höchstzahl an Unternehmen (50) verknüpft."
 
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:125
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:126
 msgid "This contact is already linked to the most companies a contact can have (50). Remove a link first."
 msgstr "Dieser Kontakt ist bereits mit der Höchstzahl an Unternehmen (50) verknüpft. Entfernen Sie zuerst eine Verknüpfung."
 
@@ -30943,7 +30960,7 @@ msgstr "heute, {time}"
 msgid "Today, so far"
 msgstr "Heute, bisher"
 
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:193
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:194
 msgid "Today: {today}. The primary company fills {COMPANY_TAG} in emails."
 msgstr "Aktuell: {today}. Das Hauptunternehmen füllt {COMPANY_TAG} in E-Mails."
 
@@ -31162,7 +31179,7 @@ msgstr "Getrackte Links verwenden die eigene Domain, die unter „Allgemein“ e
 msgid "Tracked on {tracked} of {total} emails"
 msgstr "Getrackt bei {tracked} von {total} E-Mails"
 
-#: src/components/contacts/ContactsFilters.tsx:31
+#: src/components/contacts/ContactsFilters.tsx:33
 #: src/components/logs/MessageDetail.tsx:701
 #: src/components/settings/WebAnalyticsSettings.tsx:278
 #: src/components/transactional/NotificationChecks.tsx:217
@@ -32305,7 +32322,7 @@ msgstr "Verwendet von"
 #~ msgstr "Verwendet für"
 
 #: src/components/companies/CompanySheet.tsx:256
-#: src/components/companies/CompanyUpsertDrawer.tsx:225
+#: src/components/companies/CompanyUpsertDrawer.tsx:209
 msgid "Used for search and segments. A contact is linked by its domain only by an import that asks for it."
 msgstr "Für Suche und Segmente. Ein Kontakt wird nur durch einen Import, der es verlangt, über seine Domain verknüpft."
 

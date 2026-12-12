@@ -21,6 +21,8 @@ export interface ContactsFiltersProps {
   /** Removes every row filter: the fields, the search, the segments pill. */
   onClear: () => void
   onCreateSegment: () => void
+  /** Why « Advanced conditions: create a segment » cannot start from this view: the action stays visible, disabled, with this text. */
+  createSegmentDisabledReason?: string
   /** The name of the company the contacts are filtered on (search.company_id), once read. */
   companyName?: string
 }
@@ -54,6 +56,7 @@ export function ContactsFilters({
   onRemove,
   onClear,
   onCreateSegment,
+  createSegmentDisabledReason,
   companyName
 }: ContactsFiltersProps) {
   const { t, i18n } = useLingui()
@@ -185,7 +188,19 @@ export function ContactsFilters({
         })}
         {shown.length === 0 ? <div className="px-3 py-2 text-sm text-ink-3">{t`No field matches`}</div> : null}
       </div>
-      {canCreateSegment ? (
+      {canCreateSegment && createSegmentDisabledReason ? (
+        <div className="border-t border-line-soft px-3 py-2">
+          <button
+            type="button"
+            disabled
+            className="flex w-full cursor-not-allowed items-center gap-1.5 text-left text-xs text-ink-4"
+          >
+            <Layers size={13} aria-hidden="true" />
+            {t`Advanced conditions: create a segment`}
+          </button>
+          <div className="mt-1 text-xs text-ink-3">{createSegmentDisabledReason}</div>
+        </div>
+      ) : canCreateSegment ? (
         <button
           type="button"
           className="flex w-full cursor-pointer items-center gap-1.5 border-t border-line-soft px-3 py-2 text-left text-xs text-primary hover:bg-fill focus-visible:bg-fill focus-visible:outline-none"

@@ -22,6 +22,9 @@ func TestNormalizeCompanyDomain(t *testing.T) {
 		{"shop.acme.co.uk", "shop.acme.co.uk"},
 		{"bücher.de", "xn--bcher-kva.de"},
 		{"www.io", "www.io"},
+		{"www.www.www.acme.com", "acme.com"},
+		{"https://WWW.www.Acme.com/", "acme.com"},
+		{"www.www.io", "www.io"},
 	}
 	for _, tt := range valid {
 		t.Run(tt.in, func(t *testing.T) {
@@ -49,6 +52,21 @@ func TestNormalizeCompanyDomain(t *testing.T) {
 		t.Run("invalid "+in, func(t *testing.T) {
 			_, err := NormalizeCompanyDomain(in)
 			assert.Error(t, err)
+		})
+	}
+}
+
+// A stored domain goes through the normalization again on later paths (validation, revalidation
+// in the writer, lookups): a second pass must not change it.
+func TestNormalizeCompanyDomainIsIdempotent(t *testing.T) {
+	for _, in := range []string{"acme.com", "www.acme.com", "www.www.acme.com", "www.www.www.acme.com", "www.io",
+		"www.www.io", "https://www.www.acme.com/x", "shop.acme.co.uk", "bücher.de", "www.bücher.de"} {
+		t.Run(in, func(t *testing.T) {
+			once, err := NormalizeCompanyDomain(in)
+			require.NoError(t, err)
+			twice, err := NormalizeCompanyDomain(once)
+			require.NoError(t, err)
+			assert.Equal(t, once, twice)
 		})
 	}
 }

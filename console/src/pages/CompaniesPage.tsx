@@ -34,7 +34,7 @@ function Empty() {
 /** The companies of the workspace: a table that pages by cursor, and the sheet of the open company. */
 export function CompaniesPage() {
   const { t } = useLingui()
-  const { int } = useNumberFormat()
+  const { int, decimal } = useNumberFormat()
   const relative = useRelativeDate()
   const { message, modal } = App.useApp()
   const { workspaceId } = useParams({ from: ROUTE })
@@ -128,8 +128,9 @@ export function CompaniesPage() {
       : [])
   ]
 
-  const numberCell = (value: number | undefined) =>
-    value === undefined || value === null ? <Empty /> : <span className="tabular-nums">{int(value)}</span>
+  // Counts and employees as whole numbers; revenue and custom numbers keep their decimals.
+  const numberCell = (value: number | undefined, format: (n: number) => string = int) =>
+    value === undefined || value === null ? <Empty /> : <span className="tabular-nums">{format(value)}</span>
 
   const customColumns: ColumnsType<Company> = labeledCompanyCustomFields(workspace).map((key) => ({
     title: labels.custom(key),
@@ -140,7 +141,7 @@ export function CompaniesPage() {
       if (value === undefined || value === null || value === '') return <Empty />
       switch (customFieldKind(key)) {
         case 'number':
-          return numberCell(value as number)
+          return numberCell(value as number, decimal)
         case 'datetime':
           return <span className="whitespace-nowrap">{dayjs(value as string).format('ll')}</span>
         case 'json':
@@ -221,7 +222,7 @@ export function CompaniesPage() {
       key: 'annual_revenue',
       align: 'right',
       hidden: hidden('annual_revenue'),
-      render: (_, company) => numberCell(company.annual_revenue)
+      render: (_, company) => numberCell(company.annual_revenue, decimal)
     },
     {
       title: labels.fixed.phone,

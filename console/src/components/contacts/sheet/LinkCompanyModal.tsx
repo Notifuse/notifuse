@@ -81,7 +81,8 @@ export function LinkCompanyModal({ open, workspace, contact, onClose }: LinkComp
         company_id: values.company_id,
         contacts: [{ contact_id: contact.id }],
         role: values.role?.trim() ? values.role : undefined,
-        // Unchecked, the key stays out: the primary company does not change.
+        // Unchecked, the key stays out: a contact with no company gets this one as its primary company,
+        // one that has companies keeps its primary.
         set_primary: values.primary ? true : undefined
       })
       if (!COMPANY_LINK_SUCCESS.includes(results[0]?.status)) {

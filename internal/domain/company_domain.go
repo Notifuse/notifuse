@@ -68,8 +68,13 @@ func normalizeCompanyDomainSyntax(raw string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// "www.io" is a domain of its own: only strip "www." when a full domain remains.
-	if rest, ok := strings.CutPrefix(normalized, "www."); ok && strings.Contains(rest, ".") {
+	// "www.io" is a domain of its own: only strip "www." when a full domain remains. Every leading
+	// "www." goes, so that a second pass changes nothing: later paths normalize a stored domain again.
+	for {
+		rest, ok := strings.CutPrefix(normalized, "www.")
+		if !ok || !strings.Contains(rest, ".") {
+			break
+		}
 		normalized = rest
 	}
 	return normalized, nil

@@ -106,7 +106,23 @@ describe('CompanyUpsertDrawer', () => {
     await waitFor(() => expect(companiesApi.upsert).toHaveBeenCalled())
     const call = vi.mocked(companiesApi.upsert).mock.calls[0][0]
     expect(call.create_only).toBe(false)
-    expect(call.company).toMatchObject({ id: 'cp', name: 'Clinique du Parc', industry: null, city: 'Lyon', custom_string_1: 'Enterprise', primary_domain: 'cdp.fr' })
+    expect(call.company).toEqual({ id: 'cp', industry: null })
+  })
+
+  it('sends only the changed phone on an edit, so that domains saved meanwhile by someone else are kept', async () => {
+    vi.mocked(companiesApi.upsert).mockResolvedValue({ company: existing, created: false })
+    renderDrawer(existing)
+    fireEvent.change(field('Phone'), { target: { value: '+33 4 00 00 00 00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(companiesApi.upsert).toHaveBeenCalled())
+    expect(vi.mocked(companiesApi.upsert).mock.calls[0][0].company).toEqual({ id: 'cp', phone: '+33 4 00 00 00 00' })
+  })
+
+  it('shows the refusal of a primary domain that someone else removed meanwhile', async () => {
+    vi.mocked(companiesApi.upsert).mockRejectedValue(new ApiError("primary_domain must be one of the company's domains", 400))
+    renderDrawer(existing)
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText("primary_domain must be one of the company's domains")).toBeTruthy()
   })
 
   it('names the company that already exists and offers to open it', async () => {

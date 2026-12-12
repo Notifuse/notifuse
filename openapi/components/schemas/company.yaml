@@ -35,7 +35,9 @@ CompanyInput:
       example: [acme.com, acme.fr]
     primary_domain:
       type: string
-      description: The domain to show first, one of the company's domains. Defaults to the first one.
+      description: >-
+        The domain to show first, one of the company's domains. On creation it defaults to the first domain; on an
+        update the current primary domain stays while it remains among the domains, otherwise the first one is used.
       example: acme.com
     industry:
       type: string
@@ -599,7 +601,9 @@ CompanyContact:
       description: True when the company is the contact's main one.
     primary_explicit:
       type: boolean
-      description: True when the company was made the main one explicitly, false when it is the oldest link.
+      description: >-
+        True when this link holds the contact's stored main-company mark: set explicitly, or given automatically to
+        the contact's first link. `is_primary` tells which company is the main one: the marked one, or else the oldest link.
     source:
       type: string
       enum: [api, console, import, mcp]
@@ -669,7 +673,9 @@ ContactCompany:
       description: True for the contact's main company.
     primary_explicit:
       type: boolean
-      description: True when it was made the main company explicitly, false when it is the oldest link.
+      description: >-
+        True when this link holds the contact's stored main-company mark: set explicitly, or given automatically to
+        the contact's first link. `is_primary` tells which company is the main one: the marked one, or else the oldest link.
     source:
       type: string
       enum: [api, console, import, mcp]

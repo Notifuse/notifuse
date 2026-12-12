@@ -13,7 +13,9 @@ import (
 )
 
 const (
-	// DefaultCompanyBackgroundAttemptTimeout bounds one background attempt (D).
+	// DefaultCompanyBackgroundAttemptTimeout (D) bounds each category's try within a background
+	// attempt: an attempt whose first category turns out empty tries the other with a deadline of
+	// its own, so it can last up to twice D. The pass's latest still cuts both.
 	DefaultCompanyBackgroundAttemptTimeout = 2 * time.Second
 	// companyBackgroundStatementSlack is added to D for the server-side statement timeout,
 	// which only plays when the cancellation of a statement does not reach the server.
@@ -135,8 +137,9 @@ type categoryAttempt struct {
 	err   error
 }
 
-// Attempt runs one background attempt of the pass, with a deadline of the attempt timeout, cut
-// to what remains before latest. It tries the workspace's category whose turn it is, and the
+// Attempt runs one background attempt of the pass. Each category it tries gets a deadline of the
+// attempt timeout, cut to what remains before latest, so an attempt can last up to twice the
+// timeout when its first category is empty. It tries the workspace's category whose turn it is, and the
 // other one when that one is empty or stopped; the turn then passes to the other category. An
 // attempt that cannot get companyBackgroundMinAttempt does not start. An empty attempt marks
 // its category empty for the pass; an attempt abandoned before it took a company (the

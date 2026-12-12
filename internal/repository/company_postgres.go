@@ -79,21 +79,42 @@ var companyFields = func() []companyField {
 	return fields
 }()
 
-// companySelectColumns is the column list companies are read with, prefixed by alias c.
+// companySelectColumns is the column list companies are read with, prefixed by alias c. The
+// domains come in the same statement as the row, so one snapshot: a read never returns the name
+// of one version with the domains of another.
 var companySelectColumns = func() string {
 	cols := []string{"c.id", "c.name"}
 	for _, f := range companyFields {
 		cols = append(cols, "c."+f.column)
 	}
-	return strings.Join(append(cols, "c.created_at", "c.updated_at"), ", ")
+	return strings.Join(append(cols, "c.created_at", "c.updated_at",
+		`ARRAY(SELECT d.domain FROM company_domains d WHERE d.company_id = c.id ORDER BY d.is_primary DESC, d.domain)`,
+		`(SELECT d.domain FROM company_domains d WHERE d.company_id = c.id AND d.is_primary)`), ", ")
 }()
 
-func companyScanTargets(c *domain.Company) []any {
-	targets := []any{&c.ID, &c.Name}
+// companyRow scans a row of companySelectColumns into a Company.
+type companyRow struct {
+	c       *domain.Company
+	domains pq.StringArray
+	primary sql.NullString
+}
+
+func newCompanyRow(c *domain.Company) *companyRow { return &companyRow{c: c} }
+
+func (r *companyRow) targets() []any {
+	targets := []any{&r.c.ID, &r.c.Name}
 	for _, f := range companyFields {
-		targets = append(targets, f.field(c))
+		targets = append(targets, f.field(r.c))
 	}
-	return append(targets, &c.CreatedAt, &c.UpdatedAt)
+	return append(targets, &r.c.CreatedAt, &r.c.UpdatedAt, &r.domains, &r.primary)
+}
+
+// finish sets the domains read with the row: none leaves Domains nil.
+func (r *companyRow) finish() {
+	if len(r.domains) > 0 {
+		r.c.Domains = []string(r.domains)
+	}
+	r.c.PrimaryDomain = r.primary.String
 }
 
 // fieldValue is the value a Company field writes: nil when the field is absent (not given)
@@ -471,30 +492,17 @@ func getCompanyTx(ctx context.Context, q queryer, lookup domain.CompanyLookup) (
 		return nil, domain.ErrCompanyNotFound
 	}
 	c := &domain.Company{}
-	err := q.QueryRowContext(ctx, `SELECT `+companySelectColumns+` FROM companies c WHERE `+where+` AND c.deleting_at IS NULL`, arg).Scan(companyScanTargets(c)...)
+	row := newCompanyRow(c)
+	err := q.QueryRowContext(ctx, `SELECT `+companySelectColumns+` FROM companies c WHERE `+where+` AND c.deleting_at IS NULL`, arg).Scan(row.targets()...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, domain.ErrCompanyNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the company: %w", err)
 	}
-	rows, err := q.QueryContext(ctx, `SELECT domain, is_primary FROM company_domains WHERE company_id = $1 ORDER BY is_primary DESC, domain`, c.ID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read the company's domains: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var d string
-		var primary bool
-		if err := rows.Scan(&d, &primary); err != nil {
-			return nil, err
-		}
-		c.Domains = append(c.Domains, d)
-		if primary {
-			c.PrimaryDomain = d
-		}
-	}
-	return c, rows.Err()
+	companyReadAfterRows(ctx)
+	row.finish()
+	return c, nil
 }
 
 func (r *companyRepository) GetCompany(ctx context.Context, workspaceID string, lookup domain.CompanyLookup) (*domain.Company, error) {

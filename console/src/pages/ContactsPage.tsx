@@ -741,6 +741,11 @@ export function ContactsPage() {
                           }
                           onRemove={(key) => go((prev) => ({ ...prev, [key]: undefined, limit: undefined }), true)}
                           onClear={clearFilters}
+                          createSegmentDisabledReason={
+                            tableSearch.company_id
+                              ? t`Remove the company filter to create a segment: a segment cannot select a single company yet.`
+                              : undefined
+                          }
                           companyName={filterCompanyName}
                         />
                       </>
