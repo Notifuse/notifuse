@@ -158,6 +158,16 @@ const isCompanyFilterComplete = (filter: DimensionFilter | null | undefined): bo
   return true
 }
 
+/**
+ * Whether a filter row of the company editor is finished: complete like any row, and an exact
+ * domain has its dot. The editor shows a row that is not as unfinished.
+ */
+export const isCompanyFilterRowComplete = (filter: DimensionFilter, isJsonField: boolean): boolean => {
+  if (!isFilterRowComplete(filter, isJsonField)) return false
+  if (filter.field_name !== 'domain' || (filter.operator !== 'equals' && filter.operator !== 'not_equals')) return true
+  return (filter.string_values ?? []).every((value) => /[.\u3002\uFF0E\uFF61]/.test(value ?? ''))
+}
+
 /** Whether a company condition is one the server accepts (CompanyCondition.Validate). */
 export const isCompanyConditionComplete = (condition: CompanyCondition | undefined): boolean => {
   if (!condition) return false

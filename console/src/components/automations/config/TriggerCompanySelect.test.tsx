@@ -16,6 +16,7 @@ vi.mock('../../../services/api/companies', async () => {
 })
 
 import { TriggerCompanySelect } from './TriggerCompanySelect'
+import { companyKeys } from '../../companies/companyQueryKeys'
 
 const company = (id: string, name: string, domain?: string): Company => ({
   id,
@@ -26,10 +27,13 @@ const company = (id: string, name: string, domain?: string): Company => ({
   updated_at: '2026-01-01T00:00:00Z'
 })
 
-const renderSelect = (props: Partial<React.ComponentProps<typeof TriggerCompanySelect>> = {}) => {
+const renderSelect = (
+  props: Partial<React.ComponentProps<typeof TriggerCompanySelect>> = {},
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+) => {
   const onChange = vi.fn()
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <I18nProvider i18n={i18n}>
         <TriggerCompanySelect workspaceId="ws" canRead onChange={onChange} {...props} />
       </I18nProvider>
@@ -111,5 +115,21 @@ describe('TriggerCompanySelect', () => {
     renderSelect({ value: 'co9', disabled: true })
     expect(combobox()).toBeDisabled()
     expect(await screen.findByText('Initech · initech.com')).toBeInTheDocument()
+  })
+
+  it('shares the saved company with the company sheet: the cache holds the company itself', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    renderSelect({ value: 'co9' }, client)
+    expect(await screen.findByText('Initech · initech.com')).toBeInTheDocument()
+    // The company sheet reads the same key and expects a company, not the API's envelope.
+    expect(client.getQueryData(companyKeys.detail('ws', 'co9'))).toEqual(company('co9', 'Initech', 'initech.com'))
+  })
+
+  it('names a company the sheet already read', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+    client.setQueryData(companyKeys.detail('ws', 'co9'), company('co9', 'Initech', 'initech.com'))
+    renderSelect({ value: 'co9' }, client)
+    expect(await screen.findByText('Initech · initech.com')).toBeInTheDocument()
+    expect(api.get).not.toHaveBeenCalled()
   })
 })

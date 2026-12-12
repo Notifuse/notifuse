@@ -31,6 +31,7 @@ import { ConditionIcon, EditorLine, type ConditionTone } from './conditionUi'
 import {
   isCompanyConditionComplete,
   isFilterRowComplete,
+  isCompanyFilterRowComplete,
   MAX_COMPANY_CONDITION_FILTERS,
   MAX_COMPANY_ROLE_LENGTH
 } from './tree_completeness'
@@ -936,7 +937,7 @@ export const LeafCompanyForm = (props: LeafFormProps) => {
   }
   const isJsonField = (filter: DimensionFilter) => props.schema.fields[filter.field_name]?.type === 'json'
   const rowsComplete = (filters: DimensionFilter[] | undefined) =>
-    (filters ?? []).every((filter) => isFilterRowComplete(filter, isJsonField(filter)))
+    (filters ?? []).every((filter) => isCompanyFilterRowComplete(filter, isJsonField(filter)))
   const conditionAccepted = (company: CompanyCondition | undefined) =>
     rowsComplete(company?.filters) && isCompanyConditionComplete(company)
   const onSubmit = confirm((values) => conditionAccepted(values.company))
@@ -1006,6 +1007,7 @@ export const LeafCompanyForm = (props: LeafFormProps) => {
                       showErrors={attempted}
                       maxFilters={MAX_COMPANY_CONDITION_FILTERS}
                       addLabel={t`Filter on a company field`}
+                      isRowComplete={isCompanyFilterRowComplete}
                     />
                   </Form.Item>
                   {attempted && !rowsComplete(filters) && <UnfinishedFiltersMessage />}

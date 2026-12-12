@@ -7343,7 +7343,7 @@ msgstr "Bezeichnung des benutzerdefinierten Unternehmensfelds gespeichert"
 
 #: src/components/segment/segmentLabels.ts:250
 msgid "Company dates"
-msgstr "Unternehmensdaten (Datum)"
+msgstr "Datumsangaben des Unternehmens"
 
 #: src/components/contacts/csv-import/contactFields.ts:46
 msgid "Company domain"
@@ -28935,7 +28935,7 @@ msgstr "Dieser Code hat nicht funktioniert. Versuchen Sie den aktuellen Code Ihr
 
 #: src/components/segment/form_leaf.tsx:962
 msgid "that meets:"
-msgstr "die Folgendes erfüllt:"
+msgstr "das Folgendes erfüllt:"
 
 #: src/components/transactional/ApiCommandDrawer.tsx:166
 msgid "The"

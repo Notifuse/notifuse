@@ -15,6 +15,8 @@ export interface InputDimensionFiltersProps {
   addLabel?: string
   /** Set once Confirm was refused: the incomplete parts of the rows turn red. */
   showErrors?: boolean
+  /** Whether a row is finished, when the condition asks more than a complete row (FilterRow). */
+  isRowComplete?: (filter: DimensionFilter, isJsonField: boolean) => boolean
   /** The most filters the condition takes: the add button gives way to a notice once reached. */
   maxFilters?: number
 }
@@ -31,6 +33,7 @@ export const InputDimensionFilters = ({
   customFieldLabels,
   addLabel,
   showErrors,
+  isRowComplete,
   maxFilters
 }: InputDimensionFiltersProps) => {
   const { t } = useLingui()
@@ -67,6 +70,7 @@ export const InputDimensionFilters = ({
               usedFields={filters.filter((_, i) => i !== index).map((other) => other.field_name)}
               customFieldLabels={customFieldLabels}
               showErrors={showErrors}
+              isRowComplete={isRowComplete}
               onChange={(next) => replace(index, next)}
               onDelete={() => remove(index)}
             />

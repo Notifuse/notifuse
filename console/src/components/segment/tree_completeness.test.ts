@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  isCompanyFilterRowComplete,
   asEditableRoot,
   isFilterComplete,
   isFilterRowComplete,
@@ -456,5 +457,27 @@ describe('company condition completeness', () => {
     expect(pruneIncompleteConditions(apiBuilt)).toBe(apiBuilt)
     const refused: TreeNode = { kind: 'leaf', leaf: companyLeaf({ role_operator: 'equals' }) }
     expect(pruneIncompleteConditions(refused)).toBeUndefined()
+  })
+})
+
+describe('isCompanyFilterRowComplete — a company filter row', () => {
+  const domain = (operator: string, values: string[]): DimensionFilter =>
+    ({ field_name: 'domain', field_type: 'string', operator, string_values: values }) as DimensionFilter
+
+  it('waits for a dot in an exact domain', () => {
+    expect(isCompanyFilterRowComplete(domain('equals', ['acme']), false)).toBe(false)
+    expect(isCompanyFilterRowComplete(domain('not_equals', ['acme']), false)).toBe(false)
+    expect(isCompanyFilterRowComplete(domain('equals', ['acme.com']), false)).toBe(true)
+    expect(isCompanyFilterRowComplete(domain('equals', ['例え\u3002jp']), false)).toBe(true)
+  })
+
+  it('takes a part of a domain in contains', () => {
+    expect(isCompanyFilterRowComplete(domain('contains', ['acme']), false)).toBe(true)
+  })
+
+  it('asks the other fields what any row asks', () => {
+    const industry = { field_name: 'industry', field_type: 'string', operator: 'equals' } as DimensionFilter
+    expect(isCompanyFilterRowComplete(industry, false)).toBe(false)
+    expect(isCompanyFilterRowComplete({ ...industry, string_values: ['Health'] }, false)).toBe(true)
   })
 })

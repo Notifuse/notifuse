@@ -126,4 +126,30 @@ describe('LeafCompanyForm', () => {
     const row = document.querySelector('[data-filter-row]') as HTMLElement
     expect(within(row).getByText('Plan')).toBeTruthy()
   })
+
+  it('marks an exact domain without a dot as unfinished, and confirms it once it has one', async () => {
+    const onChange = renderForm({
+      filters: [{ field_name: 'domain', field_type: 'string', operator: 'equals', string_values: ['acme'] }]
+    })
+    confirm()
+    expect(await screen.findByText('Complete or remove the unfinished filters')).toBeTruthy()
+    expect(onChange).not.toHaveBeenCalled()
+    const value = screen.getByPlaceholderText('Enter a value')
+    expect(value.closest('.ant-input-status-error, .ant-input-outlined.ant-input-status-error')).toBeTruthy()
+    fireEvent.change(value, { target: { value: 'acme.com' } })
+    expect(screen.queryByText('Complete or remove the unfinished filters')).toBeNull()
+    confirm()
+    await waitFor(() => expect(onChange).toHaveBeenCalled())
+    expect(saved(onChange).filters).toEqual([
+      { field_name: 'domain', field_type: 'string', operator: 'equals', string_values: ['acme.com'] }
+    ])
+  })
+
+  it('takes a domain without a dot in « contains »', async () => {
+    const onChange = renderForm({
+      filters: [{ field_name: 'domain', field_type: 'string', operator: 'contains', string_values: ['acme'] }]
+    })
+    confirm()
+    await waitFor(() => expect(onChange).toHaveBeenCalled())
+  })
 })

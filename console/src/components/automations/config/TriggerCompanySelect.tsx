@@ -39,7 +39,8 @@ export function TriggerCompanySelect({ workspaceId, value, onChange, canRead, di
 
   const saved = useQuery({
     queryKey: companyKeys.detail(workspaceId, value ?? ''),
-    queryFn: () => companiesApi.get({ workspace_id: workspaceId, id: value as string }),
+    // The company itself, as the company sheet keeps it under the same key.
+    queryFn: async () => (await companiesApi.get({ workspace_id: workspaceId, id: value as string })).company,
     enabled: canRead && !!value,
     retry: false
   })
@@ -50,7 +51,7 @@ export function TriggerCompanySelect({ workspaceId, value, onChange, canRead, di
   })
 
   const deleted = saved.error instanceof ApiError && saved.error.status === 404
-  const savedCompany = saved.data?.company
+  const savedCompany = saved.data
   const savedOption = value
     ? {
         value,

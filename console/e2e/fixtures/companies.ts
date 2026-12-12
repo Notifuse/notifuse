@@ -375,7 +375,9 @@ export async function mockCompanySegments(page: Page, companies: CompaniesStore)
     if (path.endsWith('/api/segments.create') || path.endsWith('/api/segments.update')) {
       const endpoint = path.endsWith('create') ? 'segments.create' : 'segments.update'
       store.writes.push({ endpoint, body })
-      const { workspace_id: _ws, timezone: _tz, ...fields } = body as Record<string, unknown> & SegmentsStore['segments'][number]
+      const fields = { ...body } as Record<string, unknown>
+      delete fields.workspace_id
+      delete fields.timezone
       const index = store.segments.findIndex((s) => s.id === body.id)
       const next = { users_count: 214, ...(index >= 0 ? store.segments[index] : {}), ...fields } as SegmentsStore['segments'][number]
       if (index >= 0) store.segments[index] = next
