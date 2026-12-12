@@ -921,7 +921,7 @@ msgstr "{count, plural, one {#件のオートメーション} other {#件のオ�
 msgid "{count, plural, one {# broadcast} other {# broadcasts}}"
 msgstr "{count, plural, one {#件のブロードキャスト} other {#件のブロードキャスト}}"
 
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:157
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:158
 #: src/components/segment/SegmentCountCard.tsx:106
 msgid "{count, plural, one {# contact} other {# contacts}}"
 msgstr "{count, plural, other {#件のコンタクト}}"
@@ -1068,11 +1068,11 @@ msgstr "{deletedFiles, plural, other {#件のファイルを削除しました�
 msgid "{dismissedLatest} available"
 msgstr "{dismissedLatest} が利用可能"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:113
+#: src/components/companies/CompanyUpsertDrawer.tsx:97
 msgid "{domain} already belongs to {name}."
 msgstr "{domain} はすでに {name} のドメインです。"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:114
+#: src/components/companies/CompanyUpsertDrawer.tsx:98
 msgid "{domain} belongs to a company being deleted. Try again in a moment."
 msgstr "{domain} は削除中の会社のドメインです。しばらくしてからもう一度お試しください。"
 
@@ -1173,7 +1173,7 @@ msgstr "{field} が {value} より前"
 msgid "{field} between {first} and {second}"
 msgstr "{field} が {first} から {second} の間"
 
-#: src/components/contacts/ContactsFilters.tsx:79
+#: src/components/contacts/ContactsFilters.tsx:82
 #: src/components/segment/segmentSummary.ts:79
 msgid "{field} contains {value}"
 msgstr "{field} が {value} を含む"
@@ -1190,7 +1190,7 @@ msgstr "{field} が {value} で終わる"
 msgid "{field} in the last {days} days"
 msgstr "{field} が過去 {days} 日以内"
 
-#: src/components/contacts/ContactsFilters.tsx:79
+#: src/components/contacts/ContactsFilters.tsx:82
 #: src/components/segment/segmentSummary.ts:74
 msgid "{field} is {value}"
 msgstr "{field} が {value}"
@@ -1329,7 +1329,7 @@ msgstr "{language}コードをクリップボードにコピーしました"
 msgid "{LAST_SENT_DAYS, plural, one {No successful send in the last # day} other {No successful send in the last # days}}"
 msgstr "{LAST_SENT_DAYS, plural, other {過去 #日間に成功した送信はありません}}"
 
-#: src/components/automations/config/ConditionsField.tsx:133
+#: src/components/automations/config/ConditionsField.tsx:145
 msgid "{leafCount, plural, one {# condition} other {# conditions}}"
 msgstr "{leafCount, plural, one {#件の条件} other {#件の条件}}"
 
@@ -1442,8 +1442,8 @@ msgid "{name} asked to return to an address that is not a web page."
 msgstr "{name} が Web ページではないアドレスへの戻りを求めました。"
 
 #: src/components/contacts/sheet/describeActivity.tsx:463
-msgid "{name} becomes the primary company"
-msgstr "{name} が主要な会社になりました"
+#~ msgid "{name} becomes the primary company"
+#~ msgstr "{name} が主要な会社になりました"
 
 #: src/components/analytics/GetStartedChecklist.tsx:252
 msgid "{name} connected"
@@ -1458,12 +1458,20 @@ msgstr "{name} はそこに挿入できませんでした。"
 #~ msgstr "{name} をメールの上でドラッグしています。"
 
 #: src/components/contacts/sheet/describeActivity.tsx:466
-msgid "{name} is no longer the primary company"
-msgstr "{name} は主要な会社ではなくなりました"
+#~ msgid "{name} is no longer the primary company"
+#~ msgstr "{name} は主要な会社ではなくなりました"
 
 #: src/components/companies/useCompanyLinkActions.tsx:73
 msgid "{name} is now the primary company."
 msgstr "{name} を主要な会社にしました。"
+
+#: src/components/contacts/sheet/describeActivity.tsx:467
+msgid "{name} no longer set as the primary company"
+msgstr "{name} の主要な会社の設定を解除"
+
+#: src/components/contacts/sheet/describeActivity.tsx:464
+msgid "{name} set as the primary company"
+msgstr "{name} を主要な会社に設定"
 
 #: src/components/templates/TemplateTranslationsTab.tsx:331
 msgid "{name} translation"
@@ -1760,7 +1768,7 @@ msgstr "{total, plural, other {#件中 {shown} 件のメッセージ}}"
 msgid "{total, plural, one {{shown} of # post} other {{shown} of # posts}}"
 msgstr "{total, plural, one {#件中 {shown} 件} other {#件中 {shown} 件}}"
 
-#: src/pages/CompaniesPage.tsx:275
+#: src/pages/CompaniesPage.tsx:276
 msgid "{total, plural, one {{shownCount} of # company} other {{shownCount} of # companies}}"
 msgstr "{total, plural, other {# 社中 {shownCount} 社}}"
 
@@ -1768,7 +1776,7 @@ msgstr "{total, plural, other {# 社中 {shownCount} 社}}"
 msgid "{total, plural, one {{shownCount} of # contact} other {{shownCount} of # contacts}}"
 msgstr "{total, plural, other {# 件中 {shownCount} 件のコンタクト}}"
 
-#: src/pages/CompaniesPage.tsx:276
+#: src/pages/CompaniesPage.tsx:277
 msgid "{total, plural, one {# company} other {# companies}}"
 msgstr "{total, plural, other {# 社}}"
 
@@ -1819,11 +1827,11 @@ msgstr "{value, plural, other {#か月}}"
 msgid "{value, plural, one {# year} other {# years}}"
 msgstr "{value, plural, other {#年}}"
 
-#: src/components/layout/format.ts:47
+#: src/components/layout/format.ts:51
 msgid "{value} pt"
 msgstr "{value} pt"
 
-#: src/components/layout/format.ts:48
+#: src/components/layout/format.ts:52
 msgid "{value} pts"
 msgstr "{value} pt"
 
@@ -2271,11 +2279,11 @@ msgstr "{email} の会社の {field} に「{value}」がありますが、数値
 msgid "a company whose"
 msgstr "次の条件の会社:"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:119
+#: src/components/companies/CompanyUpsertDrawer.tsx:103
 msgid "A company with this external ID or domain already exists: {name}."
 msgstr "この外部IDまたはドメインの会社はすでに存在します: {name}。"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:120
+#: src/components/companies/CompanyUpsertDrawer.tsx:104
 msgid "A company with this external ID or domain is being deleted. Try again in a moment."
 msgstr "この外部IDまたはドメインの会社は削除中です。しばらくしてからもう一度お試しください。"
 
@@ -2363,7 +2371,7 @@ msgstr "グローバルデータフィードのヘッダーに名前または値
 msgid "a header of the per-recipient data feed has no name or value"
 msgstr "宛先別データフィードのヘッダーに名前または値がありません"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:144
+#: src/components/companies/CompanyUpsertDrawer.tsx:128
 msgid "A JSON field holds invalid JSON."
 msgstr "JSON フィールドに無効な JSON が含まれています。"
 
@@ -2754,7 +2762,7 @@ msgstr "アプリでのアカウント名: {brand} ({account})"
 msgid "Account security"
 msgstr "アカウントのセキュリティ"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:237
+#: src/components/companies/CompanyUpsertDrawer.tsx:221
 msgid "acme.com"
 msgstr "acme.co.jp"
 
@@ -2789,7 +2797,7 @@ msgstr "アクション"
 #: src/components/file_manager/FileGrid.tsx:114
 #: src/components/file_manager/FileTable.tsx:147
 #: src/components/file_manager/FolderTree.tsx:109
-#: src/pages/CompaniesPage.tsx:261
+#: src/pages/CompaniesPage.tsx:262
 msgid "Actions for {0}"
 msgstr "{0} の操作"
 
@@ -2858,7 +2866,7 @@ msgstr "アクティブフィルター"
 msgid "Activity"
 msgstr "アクティビティ"
 
-#: src/components/contacts/sheet/describeActivity.tsx:495
+#: src/components/contacts/sheet/describeActivity.tsx:496
 msgid "Activity {kind}"
 msgstr "アクティビティ {kind}"
 
@@ -3232,7 +3240,7 @@ msgstr "コンタクトを追加"
 
 #: src/components/companies/useCompanyColumns.ts:53
 #: src/components/contacts/ContactsTable.tsx:379
-#: src/pages/CompaniesPage.tsx:241
+#: src/pages/CompaniesPage.tsx:242
 msgid "Added"
 msgstr "追加日"
 
@@ -3346,7 +3354,8 @@ msgstr "管理者"
 msgid "Advanced"
 msgstr "詳細設定"
 
-#: src/components/contacts/ContactsFilters.tsx:198
+#: src/components/contacts/ContactsFilters.tsx:199
+#: src/components/contacts/ContactsFilters.tsx:213
 msgid "Advanced conditions: create a segment"
 msgstr "高度な条件：セグメントを作成"
 
@@ -3549,7 +3558,7 @@ msgid "All click events, including repeat clicks. May be inflated by bots and pr
 msgstr "重複クリックを含むすべてのクリックイベント。ボットやプリフェッチにより水増しされる場合があります。"
 
 #: src/components/automations/config/TriggerCompanySelect.tsx:91
-#: src/pages/CompaniesPage.tsx:353
+#: src/pages/CompaniesPage.tsx:354
 msgid "All companies"
 msgstr "すべての会社"
 
@@ -3664,7 +3673,7 @@ msgstr "フィルター済み"
 msgid "already in the workspace"
 msgstr "ワークスペースに既存"
 
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:157
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:158
 msgid "already linked"
 msgstr "紐付け済み"
 
@@ -3921,7 +3930,7 @@ msgstr "匿名テレメトリー"
 msgid "Another change to the library is running. Try again in a moment."
 msgstr "ライブラリの別の変更を実行中です。しばらくしてからもう一度お試しください。"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:126
+#: src/components/companies/CompanyUpsertDrawer.tsx:110
 msgid "Another company already has this external ID or this first domain."
 msgstr "別の会社がすでにこの外部 ID またはこの最初のドメインを持っています。"
 
@@ -4177,7 +4186,7 @@ msgstr "独自の保持期間を設定していないすべてのワークスペ
 msgid "Applies to the next sends"
 msgstr "次回以降の送信に適用されます"
 
-#: src/components/contacts/ContactsFilters.tsx:142
+#: src/components/contacts/ContactsFilters.tsx:145
 #: src/components/email_builder/ui/DisplayConditionModal.tsx:299
 #: src/components/logs/TextFilter.tsx:28
 #: src/components/web_analytics/explore/BreakdownDrawer.tsx:255
@@ -4488,13 +4497,13 @@ msgstr "少なくとも1つのルートメールアドレスが必要です"
 msgid "at most"
 msgstr "最大"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:232
+#: src/components/companies/CompanyUpsertDrawer.tsx:216
 msgid "At most {MAX_COMPANY_DOMAINS} domains."
 msgstr "ドメインは最大 {MAX_COMPANY_DOMAINS} 件までです。"
 
 #: src/components/companies/LinkContactsModal.tsx:117
 #: src/components/companies/useCompanyLinkActions.tsx:167
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:186
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:187
 msgid "At most 100 characters."
 msgstr "100 文字以内で入力してください。"
 
@@ -4898,7 +4907,7 @@ msgstr "AWSリージョン"
 #~ msgid "AWS Secret Key"
 #~ msgstr "AWSシークレットキー"
 
-#: src/components/contacts/ContactsFilters.tsx:118
+#: src/components/contacts/ContactsFilters.tsx:121
 #: src/components/layout/FullDrawer.tsx:93
 #: src/components/two_factor/SetupWizard.tsx:229
 #: src/components/web_analytics/FilterBuilder.tsx:294
@@ -6088,7 +6097,7 @@ msgstr "ブラウザでテストできません"
 #: src/components/automations/AutomationEditor.tsx:393
 #: src/components/automations/AutomationEditor.tsx:403
 #: src/components/automations/AutomationEditor.tsx:417
-#: src/components/automations/config/ConditionsField.tsx:151
+#: src/components/automations/config/ConditionsField.tsx:163
 #: src/components/automations/list/AutomationsTable.tsx:72
 #: src/components/automations/list/AutomationsTable.tsx:79
 #: src/components/automations/list/AutomationsTable.tsx:90
@@ -6112,7 +6121,7 @@ msgstr "ブラウザでテストできません"
 #: src/components/broadcasts/useBroadcastActions.tsx:172
 #: src/components/broadcasts/useBroadcastActions.tsx:178
 #: src/components/broadcasts/useBroadcastActions.tsx:196
-#: src/components/companies/CompanyUpsertDrawer.tsx:183
+#: src/components/companies/CompanyUpsertDrawer.tsx:167
 #: src/components/companies/LinkContactsModal.tsx:84
 #: src/components/companies/useCompanyLinkActions.tsx:107
 #: src/components/companies/useCompanyLinkActions.tsx:158
@@ -6127,7 +6136,7 @@ msgstr "ブラウザでテストできません"
 #: src/components/contacts/sheet/ContactListsCard.tsx:125
 #: src/components/contacts/sheet/ContactListsCard.tsx:156
 #: src/components/contacts/sheet/ContactSheetTopActions.tsx:73
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:116
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:117
 #: src/components/contacts/TrackingConsent.tsx:186
 #: src/components/email_builder/blocks/MjStyleBlock.tsx:153
 #: src/components/email_builder/EmailBuilder.tsx:993
@@ -6634,7 +6643,7 @@ msgstr "チェック"
 msgid "Choose"
 msgstr "選択"
 
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:132
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:133
 msgid "Choose a company."
 msgstr "会社を選択してください。"
 
@@ -6773,7 +6782,7 @@ msgstr "Claudeモデル"
 msgid "claude.ai and ChatGPT need it."
 msgstr "claude.ai と ChatGPT に必要です。"
 
-#: src/components/contacts/ContactsFilters.tsx:252
+#: src/components/contacts/ContactsFilters.tsx:267
 #: src/components/contacts/InlineEditableField.tsx:306
 #: src/components/email_builder/ui/fields/ColorField.tsx:175
 #: src/components/file_manager/FileExplorer.tsx:764
@@ -7314,7 +7323,7 @@ msgstr "Community"
 #: src/components/settings/CustomFieldsConfiguration.tsx:91
 #: src/layouts/app-shell/menuItems.ts:242
 #: src/mobile/contacts/MobileContactSheet.tsx:190
-#: src/pages/CompaniesPage.tsx:296
+#: src/pages/CompaniesPage.tsx:297
 msgid "Companies"
 msgstr "会社"
 
@@ -7327,13 +7336,13 @@ msgstr "会社"
 #: src/components/contacts/ExportContactsModal.tsx:118
 #: src/components/contacts/sheet/activityLabel.ts:43
 #: src/components/contacts/sheet/describeActivity.tsx:442
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:131
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:132
 #: src/components/segment/form_leaf.tsx:973
 #: src/components/segment/form_leaf.tsx:1001
 #: src/components/segment/input.tsx:72
 #: src/components/segment/segmentLabels.ts:244
 #: src/components/segment/segmentValueError.ts:39
-#: src/pages/CompaniesPage.tsx:160
+#: src/pages/CompaniesPage.tsx:161
 msgid "Company"
 msgstr "会社"
 
@@ -7382,7 +7391,7 @@ msgstr "company_set_primary は true または false である必要がありま
 #~ msgid "Company: {0}"
 #~ msgstr ""
 
-#: src/components/contacts/ContactsFilters.tsx:231
+#: src/components/contacts/ContactsFilters.tsx:246
 msgid "Company: {companyLabel}"
 msgstr "会社: {companyLabel}"
 
@@ -7997,7 +8006,7 @@ msgstr "コンタクトを更新しました"
 #: src/mobile/pages/MobileContactsPage.tsx:61
 #: src/mobile/pages/MobileContactsPage.tsx:115
 #: src/mobile/pages/MobileContactsPage.tsx:125
-#: src/pages/CompaniesPage.tsx:191
+#: src/pages/CompaniesPage.tsx:192
 #: src/pages/ContactsPage.tsx:629
 #: src/services/api/errors.ts:99
 msgid "Contacts"
@@ -8101,7 +8110,7 @@ msgstr "コンテナの背景"
 #~ msgid "Container Padding"
 #~ msgstr "コンテナパディング"
 
-#: src/components/contacts/ContactsFilters.tsx:123
+#: src/components/contacts/ContactsFilters.tsx:126
 #: src/components/email_builder/ui/displayConditionLabels.ts:16
 #: src/components/segment/ConditionSentence.tsx:387
 #: src/components/segment/form_leaf.tsx:622
@@ -8676,7 +8685,7 @@ msgid "Covers more than templates: reusable blocks answer to the same switch, an
 msgstr "テンプレート以外にも及びます: 再利用可能なブロックも同じスイッチに従い、ブロックを編集するとそれを埋め込んでいるすべてのテンプレートが編集されます。ブロックはワークスペース自体の設定とともに保存されるため、その内容は /api/workspaces.getや、権限を一切必要としない /api/workspaces.listからも返ってきます — ブロックの内容を見る手段はテンプレートの読み取りだけではありません。また /api/templates.compileがこの付与を確認するのはAPI経由で届いた呼び出しのみです。ワークスペースが自分自身のためにテンプレートをコンパイルする場合は、何もチェックされません。"
 
 #: src/components/automations/AutomationEditor.tsx:517
-#: src/components/companies/CompanyUpsertDrawer.tsx:186
+#: src/components/companies/CompanyUpsertDrawer.tsx:170
 #: src/components/file_manager/FileExplorer.tsx:966
 #: src/components/segment/SegmentDrawer.tsx:302
 msgid "Create"
@@ -8690,7 +8699,7 @@ msgstr "ブログのカテゴリを作成する"
 msgid "Create a broadcast"
 msgstr "ブロードキャストを作成"
 
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:175
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:176
 msgid "Create a company"
 msgstr "会社を作成"
 
@@ -10903,9 +10912,9 @@ msgstr "訪問者の流入元ドメイン"
 
 #: src/components/companies/CompanySheet.tsx:186
 #: src/components/companies/CompanySheet.tsx:228
-#: src/components/companies/CompanyUpsertDrawer.tsx:218
+#: src/components/companies/CompanyUpsertDrawer.tsx:202
 #: src/components/companies/useCompanyColumns.ts:44
-#: src/pages/CompaniesPage.tsx:174
+#: src/pages/CompaniesPage.tsx:175
 msgid "Domains"
 msgstr "ドメイン"
 
@@ -10931,7 +10940,7 @@ msgstr "このブロードキャストでは開封とクリックをトラッキ
 
 #: src/components/analytics/GetStartedChecklist.tsx:312
 #: src/components/analytics/GetStartedChecklist.tsx:439
-#: src/components/automations/config/ConditionsField.tsx:169
+#: src/components/automations/config/ConditionsField.tsx:181
 #: src/components/contacts/BulkUpdateDrawer.tsx:189
 #: src/components/contacts/BulkUpdateDrawer.tsx:245
 #: src/components/contacts/ContactsCsvUploadDrawer.tsx:201
@@ -11118,7 +11127,7 @@ msgstr "例: email"
 
 #: src/components/companies/LinkContactsModal.tsx:119
 #: src/components/companies/useCompanyLinkActions.tsx:169
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:188
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:189
 msgid "e.g. Head of purchasing"
 msgstr "例: 購買部長"
 
@@ -11274,7 +11283,7 @@ msgstr "各バリエーションは、別の送信者を選ばない限りテン
 #~ msgid "edit"
 #~ msgstr "編集"
 
-#: src/components/automations/config/ConditionsField.tsx:139
+#: src/components/automations/config/ConditionsField.tsx:151
 #: src/components/blog/BlogSidebar.tsx:119
 #: src/components/blog/PostsTable.tsx:234
 #: src/components/blog/PostsTable.tsx:238
@@ -11315,7 +11324,7 @@ msgstr "{0}の翻訳を編集"
 
 #: src/components/blog/AuthorsField.tsx:131
 #: src/components/blog/AuthorsField.tsx:146
-#: src/components/companies/CompanyUpsertDrawer.tsx:175
+#: src/components/companies/CompanyUpsertDrawer.tsx:159
 msgid "Edit {name}"
 msgstr "{name} を編集"
 
@@ -13015,7 +13024,7 @@ msgstr "すべてのコンタクトをエクスポート中"
 
 #: src/components/automations/config/TriggerConfigForm.tsx:106
 #: src/components/companies/CompanySheet.tsx:128
-#: src/components/companies/CompanyUpsertDrawer.tsx:244
+#: src/components/companies/CompanyUpsertDrawer.tsx:228
 #: src/components/companies/useCompanyColumns.ts:52
 #: src/components/contacts/contactFilterFields.ts:23
 #: src/components/contacts/csv-import/contactFields.ts:30
@@ -13030,7 +13039,7 @@ msgstr "すべてのコンタクトをエクスポート中"
 #: src/components/segment/segmentLabels.ts:154
 #: src/components/transactional/RecentSends.tsx:118
 #: src/mobile/logs/MobileMessageDetail.tsx:166
-#: src/pages/CompaniesPage.tsx:234
+#: src/pages/CompaniesPage.tsx:235
 msgid "External ID"
 msgstr "外部ID"
 
@@ -13898,7 +13907,7 @@ msgid "Fills the Pages fields, the UTM fields and UTM ID From from the address, 
 msgstr "アドレスから「ページ」のフィールド、UTMのフィールド、UTM ID Fromを入力します。クリックIDはトラッキングスニペットが標準で認識するものを使います。リファラーとデバイスは入力したままです。"
 
 #: src/components/automations/nodeTypes.ts:34
-#: src/components/contacts/ContactsFilters.tsx:247
+#: src/components/contacts/ContactsFilters.tsx:262
 msgid "Filter"
 msgstr "フィルター"
 
@@ -13915,7 +13924,7 @@ msgstr "{0}でフィルター"
 #~ msgid "Filter by: {0}"
 #~ msgstr "フィルター: {0}"
 
-#: src/components/contacts/ContactsFilters.tsx:152
+#: src/components/contacts/ContactsFilters.tsx:155
 msgid "Filter by…"
 msgstr "絞り込み…"
 
@@ -15491,7 +15500,7 @@ msgstr "メール受信者を識別"
 #~ msgid "Identify recipients who click a tracked email link"
 #~ msgstr "トラッキング対象のメールリンクをクリックした受信者を識別する"
 
-#: src/components/contacts/ContactsFilters.tsx:29
+#: src/components/contacts/ContactsFilters.tsx:31
 #: src/components/segment/segmentLabels.ts:213
 #: src/components/segment/segmentLabels.ts:243
 #: src/components/settings/BlogSettings.tsx:388
@@ -15772,7 +15781,7 @@ msgstr "縦に並べる"
 msgid "In a row"
 msgstr "横に並べる"
 
-#: src/components/contacts/ContactsFilters.tsx:222
+#: src/components/contacts/ContactsFilters.tsx:237
 msgid "In any of: {segmentNames}"
 msgstr "いずれかに所属: {segmentNames}"
 
@@ -16139,7 +16148,7 @@ msgstr "無効なJSON形式です。構文を確認してください。"
 msgid "Invalid JSON in field {field}"
 msgstr "フィールド{field}のJSONが無効です"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:273
+#: src/components/companies/CompanyUpsertDrawer.tsx:257
 msgid "Invalid JSON."
 msgstr "無効な JSON です。"
 
@@ -16270,7 +16279,7 @@ msgstr "IPアドレス、実行者のメールアドレス、または対象ID"
 #~ msgid "IP addresses are never stored — only used for geo lookup. Country is always included when geo tracking is enabled."
 #~ msgstr "IPアドレスは一切保存されません — 地域の判定にのみ使用されます。位置情報トラッキングが有効な場合、国は常に含まれます。"
 
-#: src/components/contacts/ContactsFilters.tsx:123
+#: src/components/contacts/ContactsFilters.tsx:126
 #: src/components/file_manager/context.tsx:236
 msgid "is"
 msgstr "である"
@@ -17181,7 +17190,7 @@ msgid "Link"
 msgstr "リンク"
 
 #: src/components/companies/LinkContactsModal.tsx:83
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:115
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:116
 msgctxt "action"
 msgid "Link"
 msgstr "リンクする"
@@ -17238,7 +17247,7 @@ msgstr "{name} との紐付けを解除しました。"
 #: src/components/contacts/sheet/ContactCompaniesCard.tsx:101
 #: src/components/contacts/sheet/ContactCompaniesCard.tsx:105
 #: src/components/contacts/sheet/ContactCompaniesCard.tsx:118
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:111
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:112
 msgid "Link to a company"
 msgstr "会社に紐付け"
 
@@ -17298,7 +17307,7 @@ msgstr "コンタクト <0>{target}</0> を会社に紐づけました"
 msgid "Linked to {name}"
 msgstr "{name} に紐付け"
 
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:92
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:93
 msgid "Linked to {name}."
 msgstr "{name} に紐付けました。"
 
@@ -17670,7 +17679,7 @@ msgstr "LLM"
 msgid "LLM integration saved successfully"
 msgstr "LLM連携を保存しました"
 
-#: src/pages/CompaniesPage.tsx:281
+#: src/pages/CompaniesPage.tsx:282
 msgid "Load {COMPANIES_PAGE_SIZE} more"
 msgstr "さらに {COMPANIES_PAGE_SIZE} 件読み込む"
 
@@ -17679,7 +17688,7 @@ msgstr "さらに {COMPANIES_PAGE_SIZE} 件読み込む"
 msgid "Load {COMPANY_CONTACTS_PAGE_SIZE} more"
 msgstr "さらに {COMPANY_CONTACTS_PAGE_SIZE} 件読み込む"
 
-#: src/pages/ContactsPage.tsx:781
+#: src/pages/ContactsPage.tsx:786
 msgid "Load {CONTACTS_PAGE_SIZE} more"
 msgstr "さらに {CONTACTS_PAGE_SIZE} 件読み込む"
 
@@ -17788,7 +17797,7 @@ msgstr "現地時刻 {0}"
 msgid "Locate visitors"
 msgstr "訪問者の所在地を特定"
 
-#: src/components/contacts/ContactsFilters.tsx:30
+#: src/components/contacts/ContactsFilters.tsx:32
 #: src/components/segment/segmentLabels.ts:217
 #: src/components/web_analytics/filters/TestFilterPanel.tsx:115
 msgid "Location"
@@ -17965,7 +17974,7 @@ msgstr "デフォルトに設定"
 #~ msgstr "メールの内容に関連性のあるものにしてください"
 
 #: src/components/companies/CompanyContactsTab.tsx:110
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:195
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:196
 msgid "Make it their primary company"
 msgstr "主要な会社に設定"
 
@@ -18734,7 +18743,7 @@ msgstr "N/A"
 #: src/components/blog/AuthorsField.tsx:194
 #: src/components/blog/CategoryDrawer.tsx:233
 #: src/components/companies/CompanySheet.tsx:120
-#: src/components/companies/CompanyUpsertDrawer.tsx:210
+#: src/components/companies/CompanyUpsertDrawer.tsx:194
 #: src/components/email_builder/blocks/MjFontBlock.tsx:73
 #: src/components/email_builder/ui/SaveBlockModal.tsx:135
 #: src/components/file_manager/FileTable.tsx:78
@@ -18822,7 +18831,7 @@ msgstr "コンタクトの空きフィールドに名前を付けます"
 msgid "Name the free fields of your contacts and of your companies"
 msgstr "連絡先と会社の空きフィールドに名前を付けます"
 
-#: src/pages/CompaniesPage.tsx:312
+#: src/pages/CompaniesPage.tsx:313
 msgid "Name, domain or external ID"
 msgstr "名前、ドメイン、または外部ID"
 
@@ -18932,8 +18941,8 @@ msgstr "新しいカテゴリ"
 #~ msgid "New Category"
 #~ msgstr "新規カテゴリ"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:175
-#: src/pages/CompaniesPage.tsx:301
+#: src/components/companies/CompanyUpsertDrawer.tsx:159
+#: src/pages/CompaniesPage.tsx:302
 msgid "New company"
 msgstr "新しい会社"
 
@@ -19269,15 +19278,15 @@ msgid "No city data"
 msgstr "都市のデータがありません"
 
 #: src/components/automations/config/TriggerCompanySelect.tsx:92
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:141
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:142
 msgid "No company found."
 msgstr "会社が見つかりません。"
 
-#: src/pages/CompaniesPage.tsx:288
+#: src/pages/CompaniesPage.tsx:289
 msgid "No company matches « {query} »."
 msgstr "「{query}」に一致する会社はありません。"
 
-#: src/pages/CompaniesPage.tsx:288
+#: src/pages/CompaniesPage.tsx:289
 msgid "No company yet."
 msgstr "まだ会社がありません。"
 
@@ -19290,7 +19299,7 @@ msgstr "該当する会社なし: {list}"
 msgid "No comparison"
 msgstr "比較なし"
 
-#: src/components/automations/config/ConditionsField.tsx:119
+#: src/components/automations/config/ConditionsField.tsx:131
 #: src/components/automations/nodes/FilterNode.tsx:45
 msgid "No conditions"
 msgstr "条件なし"
@@ -19497,7 +19506,7 @@ msgstr "失敗はありません"
 msgid "No featured image"
 msgstr "アイキャッチ画像なし"
 
-#: src/components/contacts/ContactsFilters.tsx:186
+#: src/components/contacts/ContactsFilters.tsx:189
 msgid "No field matches"
 msgstr "一致するフィールドはありません"
 
@@ -20074,7 +20083,7 @@ msgstr "非アクティブ"
 msgid "Non-Active"
 msgstr "非アクティブ"
 
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:106
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:107
 #: src/components/web_analytics/explore/BreakdownDrawer.tsx:125
 msgid "none"
 msgstr "なし"
@@ -20800,8 +20809,12 @@ msgid "One of the company's domains"
 msgstr "会社のドメインのいずれか"
 
 #: src/components/companies/LinkContactsModal.tsx:92
-msgid "One per line, or separated by commas. The contacts must already exist; the link does not change their primary company."
-msgstr "1行に1件、またはカンマ区切りで入力します。コンタクトはすでに存在している必要があります。紐付けによって主要な会社は変わりません。"
+#~ msgid "One per line, or separated by commas. The contacts must already exist; the link does not change their primary company."
+#~ msgstr "1行に1件、またはカンマ区切りで入力します。コンタクトはすでに存在している必要があります。紐付けによって主要な会社は変わりません。"
+
+#: src/components/companies/LinkContactsModal.tsx:92
+msgid "One per line, or separated by commas. The contacts must already exist. A contact with no company gets this one as its primary company; the others keep theirs."
+msgstr "1行に1件、またはカンマ区切りで入力します。コンタクトはすでに存在している必要があります。会社のないコンタクトはこの会社が主要な会社になり、それ以外のコンタクトは現在の主要な会社のままです。"
 
 #: src/components/settings/GeneralSettings.tsx:221
 #: src/components/settings/GeneralSettings.tsx:322
@@ -21001,7 +21014,7 @@ msgstr "Webアナリティクスで開く"
 #~ msgid "Open integrations"
 #~ msgstr "連携を開く"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:200
+#: src/components/companies/CompanyUpsertDrawer.tsx:184
 msgid "Open it"
 msgstr "開く"
 
@@ -21063,7 +21076,7 @@ msgstr "チームとAPIキーを開く"
 msgid "Open tester"
 msgstr "テスターを開く"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:222
+#: src/components/companies/CompanyUpsertDrawer.tsx:206
 msgid "Open that company"
 msgstr "その会社を開く"
 
@@ -21346,7 +21359,7 @@ msgstr "任意。空欄の場合、すでに紐付けられたコンタクトは
 msgid "Optional. Lets people sign in with an identity provider (Google Workspace, Keycloak, Okta…) besides login codes."
 msgstr "任意。ログインコードに加えて、IDプロバイダー（Google Workspace、Keycloak、Okta…）でサインインできるようにします。"
 
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:185
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:186
 msgid "Optional. Readable in emails and filterable in segments."
 msgstr "任意。メールで参照でき、セグメントで絞り込めます。"
 
@@ -22743,7 +22756,7 @@ msgstr "主要な会社"
 msgid "Primary company: the one of the emails ({COMPANY_TAG}) and of the « primary company » conditions."
 msgstr "主要な会社: メール ({COMPANY_TAG}) と「主要な会社」条件で使われる会社です。"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:241
+#: src/components/companies/CompanyUpsertDrawer.tsx:225
 msgid "Primary domain"
 msgstr "メインドメイン"
 
@@ -23589,10 +23602,10 @@ msgstr "リファラー"
 #: src/components/settings/LicenseSettings.tsx:178
 #: src/components/settings/WebhooksSettings.tsx:465
 #: src/components/settings/WebhooksSettings.tsx:469
-#: src/pages/CompaniesPage.tsx:318
-#: src/pages/CompaniesPage.tsx:321
-#: src/pages/ContactsPage.tsx:751
-#: src/pages/ContactsPage.tsx:754
+#: src/pages/CompaniesPage.tsx:319
+#: src/pages/CompaniesPage.tsx:322
+#: src/pages/ContactsPage.tsx:756
+#: src/pages/ContactsPage.tsx:759
 msgid "Refresh"
 msgstr "更新"
 
@@ -23751,8 +23764,8 @@ msgstr "オートメーションを再読み込みしますか？"
 msgid "Reload the page to update your saved blocks."
 msgstr "保存済みブロックを更新するにはページを再読み込みしてください。"
 
-#: src/components/automations/config/ConditionsField.tsx:150
-#: src/components/automations/config/ConditionsField.tsx:155
+#: src/components/automations/config/ConditionsField.tsx:162
+#: src/components/automations/config/ConditionsField.tsx:167
 #: src/components/blog_editor/toolbars/components/LinkPopover.tsx:119
 #: src/components/blog/AuthorsField.tsx:155
 #: src/components/companies/useCompanyLinkActions.tsx:105
@@ -23804,7 +23817,7 @@ msgstr "コンタクトをリストから削除する (コンタクトの書き�
 msgid "Remove a contact from a list (also needs Lists write)"
 msgstr "コンタクトをリストから削除する (リストの書き込みも必要)"
 
-#: src/components/automations/config/ConditionsField.tsx:147
+#: src/components/automations/config/ConditionsField.tsx:159
 msgid "Remove conditions"
 msgstr "条件を削除"
 
@@ -23825,15 +23838,15 @@ msgstr "ディメンションを削除"
 msgid "Remove field"
 msgstr "フィールドを削除"
 
-#: src/components/contacts/ContactsFilters.tsx:214
+#: src/components/contacts/ContactsFilters.tsx:229
 msgid "Remove filter {field}"
 msgstr "フィルター {field} を削除"
 
-#: src/components/contacts/ContactsFilters.tsx:232
+#: src/components/contacts/ContactsFilters.tsx:247
 msgid "Remove filter Company"
 msgstr "会社フィルターを削除"
 
-#: src/components/contacts/ContactsFilters.tsx:223
+#: src/components/contacts/ContactsFilters.tsx:238
 msgid "Remove filter Segments"
 msgstr "フィルター「セグメント」を削除"
 
@@ -23888,6 +23901,10 @@ msgstr "送信者 {0} を削除"
 #: src/components/settings/BrandingSettings.tsx:70
 msgid "Remove the backslashes from this URL."
 msgstr "この URL からバックスラッシュを削除してください。"
+
+#: src/pages/ContactsPage.tsx:746
+msgid "Remove the company filter to create a segment: a segment cannot select a single company yet."
+msgstr "セグメントを作成するには会社フィルターを削除してください。セグメントではまだ特定の1社を選択できません。"
 
 #: src/components/email_builder/ui/DisplayConditionSummary.tsx:81
 msgid "Remove the condition"
@@ -24598,7 +24615,7 @@ msgstr "右から左"
 msgid "Role"
 msgstr "役割"
 
-#: src/components/contacts/sheet/describeActivity.tsx:468
+#: src/components/contacts/sheet/describeActivity.tsx:469
 msgid "Role at {name} changed"
 msgstr "{name} での役割を変更"
 
@@ -24608,7 +24625,7 @@ msgstr "会社での役割"
 
 #: src/components/companies/LinkContactsModal.tsx:115
 #: src/components/companies/useCompanyLinkActions.tsx:165
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:184
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:185
 msgid "Role in this company"
 msgstr "この会社での役割"
 
@@ -24616,7 +24633,7 @@ msgstr "この会社での役割"
 msgid "Role of {roleContact} at {roleCompany}"
 msgstr "{roleCompany} での {roleContact} の役割"
 
-#: src/components/contacts/sheet/describeActivity.tsx:459
+#: src/components/contacts/sheet/describeActivity.tsx:460
 msgid "Role removed"
 msgstr "役割を削除"
 
@@ -24628,7 +24645,7 @@ msgstr "役割を保存しました。"
 msgid "Role value"
 msgstr "役割の値"
 
-#: src/components/contacts/sheet/describeActivity.tsx:458
+#: src/components/contacts/sheet/describeActivity.tsx:459
 msgid "Role: {newRole}"
 msgstr "役割: {newRole}"
 
@@ -24899,7 +24916,7 @@ msgstr "サンドボックスモード"
 #: src/components/blog/ThemeEditorDrawer.tsx:492
 #: src/components/blog/ThemeEditorDrawer.tsx:565
 #: src/components/broadcasts/ChangeVariationSenderModal.tsx:137
-#: src/components/companies/CompanyUpsertDrawer.tsx:186
+#: src/components/companies/CompanyUpsertDrawer.tsx:170
 #: src/components/companies/useCompanyLinkActions.tsx:157
 #: src/components/contacts/ContactUpsertDrawer.tsx:523
 #: src/components/contacts/InlineEditableField.tsx:322
@@ -25282,7 +25299,7 @@ msgstr "メールまたは名前で検索"
 msgid "Search by name"
 msgstr "名前で検索"
 
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:140
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:141
 msgid "Search by name or domain"
 msgstr "名前またはドメインで検索"
 
@@ -25335,7 +25352,7 @@ msgstr "保存済みブロックを検索"
 msgid "Search the audit log"
 msgstr "監査ログを検索"
 
-#: src/components/contacts/ContactsFilters.tsx:151
+#: src/components/contacts/ContactsFilters.tsx:154
 msgid "Search the fields"
 msgstr "フィールドを検索"
 
@@ -26977,7 +26994,7 @@ msgid "Showing {shownCount} of {totalCount}"
 msgstr "{totalCount}件中{shownCount}件を表示"
 
 #. placeholder {0}: int(MAX_CONTACT_ROWS)
-#: src/pages/ContactsPage.tsx:771
+#: src/pages/ContactsPage.tsx:776
 msgid "Showing the first {0} contacts. Refine your filters to see more."
 msgstr "最初の {0} 件のコンタクトを表示しています。さらに表示するにはフィルターを絞り込んでください。"
 
@@ -29109,7 +29126,7 @@ msgstr "名前に「mail」を含む列が自動で選ばれます。各アド�
 msgid "The company is hidden at once and its links to contacts are removed. The contacts stay."
 msgstr "会社はすぐに非表示になり、コンタクトとの紐付けは解除されます。コンタクトは残ります。"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:211
+#: src/components/companies/CompanyUpsertDrawer.tsx:195
 msgid "The company needs a name."
 msgstr "会社名を入力してください。"
 
@@ -29117,7 +29134,7 @@ msgstr "会社名を入力してください。"
 msgid "The company of the emails ({COMPANY_TAG}) and of the « primary company » conditions."
 msgstr "メール ({COMPANY_TAG}) と「主要な会社」条件で使われる会社です。"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:244
+#: src/components/companies/CompanyUpsertDrawer.tsx:228
 msgid "The company's ID in your own system."
 msgstr "自社システムでの会社のID。"
 
@@ -29316,7 +29333,7 @@ msgstr "エクスポートに失敗しました"
 msgid "The export failed. Please try again."
 msgstr "エクスポートに失敗しました。もう一度お試しください。"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:127
+#: src/components/companies/CompanyUpsertDrawer.tsx:111
 msgid "The external ID and the first domain belong to two different companies."
 msgstr "外部IDと最初のドメインが別々の会社のものです。"
 
@@ -29849,7 +29866,7 @@ msgstr "Webhook URLがプライベートまたは内部アドレス（{host}）�
 msgid "The webhook will stop receiving events."
 msgstr "Webhookはイベントの受信を停止します。"
 
-#: src/components/automations/config/ConditionsField.tsx:148
+#: src/components/automations/config/ConditionsField.tsx:160
 msgid "The whole condition tree will be deleted."
 msgstr "条件ツリー全体が削除されます。"
 
@@ -30122,10 +30139,10 @@ msgstr "このカテゴリはまだ作成されていません。"
 msgid "This comes from the deployment defaults, set by the administrator of this installation."
 msgstr "この値は、このインストールの管理者が設定したデプロイメントのデフォルトです。"
 
-#: src/components/companies/CompanyUpsertDrawer.tsx:129
+#: src/components/companies/CompanyUpsertDrawer.tsx:113
 #: src/components/companies/useCompanyLinkActions.tsx:23
 #: src/components/companies/useCompanyLinkActions.tsx:64
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:97
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:98
 msgid "This company no longer exists."
 msgstr "この会社はもう存在しません。"
 
@@ -30146,7 +30163,7 @@ msgstr "この接続リクエストは続行できません"
 msgid "This contact is already linked to the most companies a contact can have (50)."
 msgstr "このコンタクトはすでに上限 (50) の会社に紐付けられています。"
 
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:125
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:126
 msgid "This contact is already linked to the most companies a contact can have (50). Remove a link first."
 msgstr "このコンタクトはすでに上限 (50) の会社に紐付けられています。先に紐付けを1件解除してください。"
 
@@ -30943,7 +30960,7 @@ msgstr "今日 {time}"
 msgid "Today, so far"
 msgstr "今日（途中まで）"
 
-#: src/components/contacts/sheet/LinkCompanyModal.tsx:193
+#: src/components/contacts/sheet/LinkCompanyModal.tsx:194
 msgid "Today: {today}. The primary company fills {COMPANY_TAG} in emails."
 msgstr "現在: {today}。主要な会社はメールの {COMPANY_TAG} に入ります。"
 
@@ -31162,7 +31179,7 @@ msgstr "トラッキングリンクには、「一般」で設定したカスタ
 msgid "Tracked on {tracked} of {total} emails"
 msgstr "{total} 件中 {tracked} 件のメールでトラッキング"
 
-#: src/components/contacts/ContactsFilters.tsx:31
+#: src/components/contacts/ContactsFilters.tsx:33
 #: src/components/logs/MessageDetail.tsx:701
 #: src/components/settings/WebAnalyticsSettings.tsx:278
 #: src/components/transactional/NotificationChecks.tsx:217
@@ -32305,7 +32322,7 @@ msgstr "使用先"
 #~ msgstr "用途"
 
 #: src/components/companies/CompanySheet.tsx:256
-#: src/components/companies/CompanyUpsertDrawer.tsx:225
+#: src/components/companies/CompanyUpsertDrawer.tsx:209
 msgid "Used for search and segments. A contact is linked by its domain only by an import that asks for it."
 msgstr "検索とセグメントに使われます。コンタクトがドメインで紐付けられるのは、それを指定したインポートの場合だけです。"
 

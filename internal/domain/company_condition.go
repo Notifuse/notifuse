@@ -147,6 +147,10 @@ func validateCompanyFilter(f *DimensionFilter) error {
 func validateCompanyDomainFilter(f *DimensionFilter) error {
 	switch f.Operator {
 	case "equals", "not_equals":
+		// One value, as every other field's equality takes (the query builder and the editor too).
+		if len(f.StringValues) != 1 {
+			return fmt.Errorf("a domain filter with operator %s takes exactly one value", f.Operator)
+		}
 		for _, v := range f.StringValues {
 			if _, err := normalizeCompanyDomainSyntax(v); err != nil {
 				return fmt.Errorf("invalid domain %q: %w", v, err)

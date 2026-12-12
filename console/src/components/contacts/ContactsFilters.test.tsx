@@ -163,4 +163,19 @@ describe('ContactsFilters', () => {
     fireEvent.click(within(picker()).getByText('Advanced conditions: create a segment'))
     expect(onCreateSegment).toHaveBeenCalled()
   })
+
+  it('keeps Advanced conditions visible but disabled, with its reason, when the reason is given', () => {
+    const reason = 'Remove the company filter to create a segment: a segment cannot select a single company yet.'
+    const { onCreateSegment } = renderFilters({
+      canCreateSegment: true,
+      search: { company_id: 'co1' } as ContactsSearch,
+      createSegmentDisabledReason: reason
+    })
+    openPicker()
+    const action = within(picker()).getByRole('button', { name: /Advanced conditions: create a segment/ })
+    expect(action).toBeDisabled()
+    expect(within(picker()).getByText(reason)).toBeInTheDocument()
+    fireEvent.click(action)
+    expect(onCreateSegment).not.toHaveBeenCalled()
+  })
 })

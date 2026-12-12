@@ -36,7 +36,8 @@ const company = {
   domains: ['clinique-du-parc.fr', 'cdp-lyon.fr'],
   primary_domain: 'clinique-du-parc.fr',
   custom_string_1: 'Enterprise',
-  custom_number_2: 7,
+  custom_number_2: 0.4,
+  annual_revenue: 1234.5,
   created_at: '2026-03-12T09:14:00Z',
   updated_at: '2026-11-28T14:02:00Z',
   stats: { contact_count: 38, primary_contact_count: 31, last_linked_at: '2026-06-02T09:00:00Z' }
@@ -95,6 +96,9 @@ describe('CompanySheet', () => {
     expect(side.getByText('Plan')).toBeTruthy()
     expect(side.getByText('Enterprise')).toBeTruthy()
     expect(side.getByText('Custom number 2')).toBeTruthy()
+    // Numbers that are not counts keep their decimals.
+    expect(side.getByText('0.4')).toBeTruthy()
+    expect(side.getByText('1,234.5')).toBeTruthy()
     const primary = side.getByText('clinique-du-parc.fr').closest('li') as HTMLElement
     expect(within(primary).getByText('primary')).toBeTruthy()
     expect(within(side.getByText('cdp-lyon.fr').closest('li') as HTMLElement).queryByText('primary')).toBeNull()

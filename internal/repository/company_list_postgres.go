@@ -69,7 +69,8 @@ func (r *companyRepository) ListCompanies(ctx context.Context, workspaceID strin
 	var count int64
 	for rows.Next() {
 		c := &domain.Company{}
-		targets := companyScanTargets(c)
+		row := newCompanyRow(c)
+		targets := row.targets()
 		if withTotal {
 			targets = append(targets, &count)
 		}
@@ -77,6 +78,7 @@ func (r *companyRepository) ListCompanies(ctx context.Context, workspaceID strin
 			_ = rows.Close()
 			return nil, "", nil, fmt.Errorf("failed to read a company: %w", err)
 		}
+		row.finish()
 		companies = append(companies, c)
 	}
 	_ = rows.Close()
@@ -100,14 +102,10 @@ func (r *companyRepository) ListCompanies(ctx context.Context, workspaceID strin
 		return []*domain.Company{}, "", total, nil
 	}
 
+	companyReadAfterRows(ctx)
 	ids := make([]string, len(companies))
-	byID := make(map[string]*domain.Company, len(companies))
 	for i, c := range companies {
 		ids[i] = c.ID
-		byID[c.ID] = c
-	}
-	if err := readCompanyDomains(ctx, db, ids, byID); err != nil {
-		return nil, "", nil, err
 	}
 	if q.WithStats {
 		stats, err := companyStats(ctx, db, ids)
@@ -120,29 +118,6 @@ func (r *companyRepository) ListCompanies(ctx context.Context, workspaceID strin
 		}
 	}
 	return companies, next, total, nil
-}
-
-// readCompanyDomains fills the domains of the companies, the primary one first.
-func readCompanyDomains(ctx context.Context, q queryer, ids []string, byID map[string]*domain.Company) error {
-	rows, err := q.QueryContext(ctx, `SELECT company_id, domain, is_primary FROM company_domains
-		WHERE company_id = ANY($1::text[]) ORDER BY company_id, is_primary DESC, domain`, pq.Array(ids))
-	if err != nil {
-		return fmt.Errorf("failed to read the companies' domains: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var id, d string
-		var primary bool
-		if err := rows.Scan(&id, &d, &primary); err != nil {
-			return err
-		}
-		c := byID[id]
-		c.Domains = append(c.Domains, d)
-		if primary {
-			c.PrimaryDomain = d
-		}
-	}
-	return rows.Err()
 }
 
 // companyStatsSQL counts, for each company, its linked contacts and those whose effective

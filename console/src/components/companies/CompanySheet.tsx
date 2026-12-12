@@ -95,7 +95,7 @@ function CompanySheetBody({
   onEdit: (company: Company, focus?: 'domains') => void
 }) {
   const { t } = useLingui()
-  const { int } = useNumberFormat()
+  const { int, decimal } = useNumberFormat()
   const relative = useRelativeDate()
   const labels = useCompanyFieldLabels(workspace)
   const stats = company.stats ?? { contact_count: 0, primary_contact_count: 0 }
@@ -111,7 +111,7 @@ function CompanySheetBody({
     if (key === 'employee_count') {
       return plural(value as number, { one: '# employee', other: '# employees' })
     }
-    if (key === 'annual_revenue') return int(value as number)
+    if (key === 'annual_revenue') return decimal(value as number)
     return String(value)
   }
   // Name, industry, employees, city and country always; the other fields once filled.
@@ -136,7 +136,7 @@ function CompanySheetBody({
     if (value === undefined || value === null || value === '') return dash
     switch (customFieldKind(key)) {
       case 'number':
-        return int(value as number)
+        return decimal(value as number)
       case 'datetime':
         return dayjs(value as string).format('lll')
       case 'json':

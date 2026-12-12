@@ -248,3 +248,32 @@ func TestContactUpsertWithCompanies(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, status, body)
 	assert.Zero(t, h.count(`SELECT count(*) FROM contacts WHERE email = 'new@x.io'`), "the refused link writes no contact")
 }
+
+// Every path normalizes a domain the same way, however many "www." it carries: a company imported
+// with www.www.www.acme.com owns acme.com, the same company a second line names by acme.com, and
+// a contact at www.acme.com (exact email-domain match) is linked to no company.
+func TestImportNormalizesRepeatedWWWOnEveryPath(t *testing.T) {
+	suite := newCompanyAPISuite(t)
+	h := newCompanyAPIHarness(t, suite)
+
+	status, body := h.post("/api/companies.import", map[string]any{"companies": []any{
+		map[string]any{"name": "A", "domains": []string{"www.www.www.acme.com"}},
+		map[string]any{"name": "B", "domains": []string{"acme.com"}},
+	}})
+	require.Equal(t, http.StatusOK, status, body)
+	results := body["results"].([]any)
+	require.Len(t, results, 2)
+	assert.Equal(t, "create", results[0].(map[string]any)["action"])
+	assert.Equal(t, "update", results[1].(map[string]any)["action"], "the same company: acme.com both times")
+	assert.Equal(t, results[0].(map[string]any)["company_id"], results[1].(map[string]any)["company_id"])
+	assert.Equal(t, 1, h.count(`SELECT count(*) FROM company_domains WHERE domain = 'acme.com'`))
+	assert.Zero(t, h.count(`SELECT count(*) FROM company_domains WHERE domain LIKE 'www.%'`))
+
+	status, body = h.post("/api/contacts.import", map[string]any{
+		"contacts":                       []map[string]any{{"email": "jean@www.acme.com"}, {"email": "ana@acme.com"}},
+		"link_companies_by_email_domain": true,
+	})
+	require.Equal(t, http.StatusOK, status, body)
+	assert.Empty(t, h.linkedCompanies("jean@www.acme.com"), "www.acme.com is not acme.com for an email")
+	assert.Len(t, h.linkedCompanies("ana@acme.com"), 1)
+}

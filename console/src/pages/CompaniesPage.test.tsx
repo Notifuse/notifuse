@@ -11,7 +11,11 @@ const state = vi.hoisted(() => ({
   search: {} as Record<string, unknown>,
   navigate: vi.fn(),
   permissions: null as UserPermissions | null,
-  workspace: { id: 'ws', name: 'Workspace', settings: { timezone: 'UTC', company_custom_field_labels: { custom_string_1: 'Plan' } } }
+  workspace: {
+    id: 'ws',
+    name: 'Workspace',
+    settings: { timezone: 'UTC', company_custom_field_labels: { custom_string_1: 'Plan' } as Record<string, string> }
+  }
 }))
 
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
@@ -117,6 +121,31 @@ describe('CompaniesPage', () => {
     expect(row.getByText('Lyon, FR')).toBeTruthy()
     expect(row.getByText('Enterprise')).toBeTruthy()
     expect(row.getByText('crm-1')).toBeTruthy()
+  })
+
+  it('shows a fractional revenue and custom number with their decimals', async () => {
+    state.workspace = {
+      ...state.workspace,
+      settings: { ...state.workspace.settings, company_custom_field_labels: { custom_number_1: 'Score' } }
+    }
+    localStorage.setItem('company_columns_visibility', JSON.stringify({ annual_revenue: true }))
+    list.mockResolvedValue({
+      companies: [company('cp', 'Clinique du Parc', { annual_revenue: 0.4, custom_number_1: 2.75, employee_count: 12 })],
+      total: 1
+    })
+    try {
+      renderPage()
+      await screen.findByText('Clinique du Parc')
+      const row = within(rowOf('Clinique du Parc'))
+      expect(row.getByText('0.4')).toBeTruthy()
+      expect(row.getByText('2.75')).toBeTruthy()
+      expect(row.getByText('12')).toBeTruthy()
+    } finally {
+      state.workspace = {
+        ...state.workspace,
+        settings: { ...state.workspace.settings, company_custom_field_labels: { custom_string_1: 'Plan' } }
+      }
+    }
   })
 
   it('searches on the server after a pause', async () => {

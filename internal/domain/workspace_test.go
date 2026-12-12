@@ -4102,6 +4102,21 @@ func TestWorkspaceSettings_ValidateCustomFieldLabels(t *testing.T) {
 			},
 			expectErr: false,
 		},
+		{
+			name: "label of 100 accented characters is valid",
+			labels: map[string]string{
+				"custom_string_1": strings.Repeat("é", 100),
+			},
+			expectErr: false,
+		},
+		{
+			name: "label of 101 accented characters is too long",
+			labels: map[string]string{
+				"custom_string_1": strings.Repeat("é", 101),
+			},
+			expectErr: true,
+			errMsg:    "custom field label for 'custom_string_1' exceeds maximum length of 100 characters",
+		},
 	}
 
 	for _, tc := range testCases {

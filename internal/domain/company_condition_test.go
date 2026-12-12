@@ -152,14 +152,24 @@ func TestCompanyConditionValidateFilters(t *testing.T) {
 	})
 
 	t.Run("domain equals values are normalized like stored domains", func(t *testing.T) {
-		f := companyFilter("domain", "string", "equals", "  https://WWW.Acme.com/pricing ", "Beta.io")
+		f := companyFilter("domain", "string", "equals", "  https://WWW.Acme.com/pricing ")
 		require.NoError(t, base(f).Validate())
-		assert.Equal(t, []string{"acme.com", "beta.io"}, NormalizedCompanyDomainValues(f))
+		assert.Equal(t, []string{"acme.com"}, NormalizedCompanyDomainValues(f))
+		f = companyFilter("domain", "string", "not_equals", "Beta.io")
+		require.NoError(t, base(f).Validate())
+		assert.Equal(t, []string{"beta.io"}, NormalizedCompanyDomainValues(f))
 
 		// A webmail domain is no company's, but the filter stays valid: it matches nothing.
 		assert.NoError(t, base(companyFilter("domain", "string", "equals", "gmail.com")).Validate())
 		assert.Error(t, base(companyFilter("domain", "string", "equals", "not a domain")).Validate())
 		assert.Error(t, base(companyFilter("domain", "string", "not_equals", "")).Validate())
+	})
+
+	t.Run("domain equals takes exactly one value, like every other field", func(t *testing.T) {
+		for _, op := range []string{"equals", "not_equals"} {
+			assert.Error(t, base(companyFilter("domain", "string", op, "acme.com", "beta.io")).Validate(), op)
+			assert.Error(t, base(companyFilter("domain", "string", op)).Validate(), op)
+		}
 	})
 
 	t.Run("domain contains values are trimmed and lowered", func(t *testing.T) {

@@ -419,10 +419,10 @@ describe('useActivityDescriber: companies', () => {
   it('says when the company becomes the primary one, and when it no longer is', () => {
     expect(
       describeEntry(linkEntry('company.link_updated', 'update', { company_name: change('Clinique du Parc'), is_primary: change(true, false) })).title
-    ).toBe('Clinique du Parc becomes the primary company')
+    ).toBe('Clinique du Parc set as the primary company')
     expect(
       describeEntry(linkEntry('company.link_updated', 'update', { company_name: change('Clinique du Parc'), is_primary: change(false, true) })).title
-    ).toBe('Clinique du Parc is no longer the primary company')
+    ).toBe('Clinique du Parc no longer set as the primary company')
   })
 
   it('describes a role change alone, and with a change of primary company', () => {
@@ -440,7 +440,7 @@ describe('useActivityDescriber: companies', () => {
           is_primary: change(true, false)
         })
       )
-    ).toMatchObject({ title: 'Clinique du Parc becomes the primary company', meta: 'Role: Head' })
+    ).toMatchObject({ title: 'Clinique du Parc set as the primary company', meta: 'Role: Head' })
   })
 
   it('describes a removed link by the name it recorded, the company being gone', () => {

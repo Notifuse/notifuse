@@ -942,26 +942,23 @@ func (qb *QueryBuilder) buildJSONCondition(dbColumn string, filter *domain.Dimen
 			condition := fmt.Sprintf("%s %s", dbColumn, sqlOp.sql)
 			return condition, nil, argIndex, nil
 		}
-		// A key belongs to an object, so require one before looking the key up.
-		//
-		// jsonb's ? operator does not require that: it matches a top-level scalar string as
-		// readily as an object key, so on PostgreSQL 17 '"gold"'::jsonb ? 'gold' is true. That
-		// was unreachable while contacts.upsert refused anything but an object or an array in
-		// these five columns, and stopped being unreachable when the endpoint widened to accept
-		// a scalar (matching what lists.subscribe had always stored). Unguarded, importing
-		// contacts whose custom_json_1 is the bare string "tier" drops every one of them into
-		// any segment carrying `custom_json_1.tier is_set`, though they hold no such key and no
-		// object at all — and the only symptom is the wrong recipients on the next broadcast.
-		//
-		// A plain conjunct is enough here because ? cannot raise, so it does not matter whether
-		// the planner reaches it before jsonb_typeof. The casts further down need a CASE.
-		key := filter.JSONPath[0]
-		args = append(args, key)
-		condition := fmt.Sprintf("(jsonb_typeof(%s) = 'object' AND %s ? $%d)", dbColumn, dbColumn, argIndex)
-		if filter.Operator == "is_not_set" {
-			condition = "NOT " + condition
+		// The whole path, one text subscript per key: jsonb subscripting answers SQL NULL when a key
+		// is missing or a step lands on a scalar (so the bare string "tier" holds no key "tier"),
+		// and a jsonb null, which IS NOT NULL, for a key that holds JSON null, as ? did for a
+		// top-level key. A text subscript keeps a digit-only key as written ("01", or past the int4
+		// range, where an integer subscript fails) and still reads an array's element at that index.
+		// is_not_set is the plain negation, true on an empty column too.
+		subscripts := ""
+		for _, key := range filter.JSONPath {
+			args = append(args, key)
+			subscripts += fmt.Sprintf("[$%d::text]", argIndex)
+			argIndex++
 		}
-		return condition, args, argIndex + 1, nil
+		test := "IS NOT NULL"
+		if filter.Operator == "is_not_set" {
+			test = "IS NULL"
+		}
+		return fmt.Sprintf("(%s%s) %s", dbColumn, subscripts, test), args, argIndex, nil
 	}
 
 	// Build the JSON path using PostgreSQL subscript notation
@@ -994,14 +991,12 @@ func (qb *QueryBuilder) buildJSONCondition(dbColumn string, filter *domain.Dimen
 			return "", nil, argIndex, fmt.Errorf("in_array requires string_values")
 		}
 		args = append(args, filter.StringValues[0])
-		// The same ? quirk as the existence check above, reached through a different operator: a
-		// stored scalar string satisfies `in_array "gold"` simply by being "gold".
+		// The jsonb ? operator also matches a scalar string equal to its operand: a stored scalar
+		// string satisfies `in_array "gold"` simply by being "gold".
 		//
-		// This guard keeps objects as well as arrays, unlike the one above, because is_set reads
-		// only JSONPath[0] and so can only ask about a top-level key. A nested key can be asked
-		// about through in_array alone, and that has worked since long before a scalar could be
-		// stored here, so narrowing to 'array' would take a capability away rather than close a
-		// hole the widening opened.
+		// This guard keeps objects as well as arrays: in_array has always matched an object's key,
+		// and narrowing to 'array' would take a capability away rather than close a hole the
+		// widening opened.
 		condition := fmt.Sprintf("(jsonb_typeof(%s) IN ('object', 'array') AND %s ? $%d)", jsonPath, jsonPath, argIndex)
 		return condition, args, argIndex + 1, nil
 	}

@@ -91,12 +91,12 @@ func TestQueryBuilderCompanyConditionSQL(t *testing.T) {
 		{
 			name: "domain equals, normalized",
 			cond: &domain.CompanyCondition{Operator: "in", Scope: "any", Filters: []*domain.DimensionFilter{
-				{FieldName: "domain", FieldType: "string", Operator: "equals", StringValues: []string{"https://Acme.com/x", "beta.io"}},
+				{FieldName: "domain", FieldType: "string", Operator: "equals", StringValues: []string{"https://www.www.Acme.com/x"}},
 			}},
 			extra: func(string) string {
-				return "EXISTS (SELECT 1 FROM company_domains d WHERE d.company_id = co.id AND (d.domain = $1 OR d.domain = $2))"
+				return "EXISTS (SELECT 1 FROM company_domains d WHERE d.company_id = co.id AND d.domain = $1)"
 			},
-			args: []interface{}{"acme.com", "beta.io"},
+			args: []interface{}{"acme.com"},
 		},
 		{
 			name: "domain not equals: no domain of that company matches",

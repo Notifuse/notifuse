@@ -48,7 +48,7 @@ func companyFieldSchema() map[string]any {
 		"name":           map[string]any{"type": "string", "description": "The company's name, required to create one."},
 		"domains":        map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "The company's email domains, such as acme.com. Replaces the stored list; an empty list removes every domain. Free email domains such as gmail.com are refused. Without id or external_id, the first domain designates the company to update."},
 		"primary_domain": map[string]any{"type": "string", "description": "The domain to show first, one of the company's domains."},
-		"employee_count": map[string]any{"type": "number", "description": "Number of employees."},
+		"employee_count": map[string]any{"type": "integer", "minimum": 0, "description": "Number of employees, a whole number."},
 		"annual_revenue": map[string]any{"type": "number", "description": "Annual revenue, a plain number with no currency."},
 		"clear_fields": map[string]any{
 			"type":        "array",

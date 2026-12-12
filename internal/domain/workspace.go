@@ -737,7 +737,7 @@ func ValidateCustomFieldLabelMap(labels map[string]string) error {
 		}
 
 		// Check if the label is too long
-		if len(label) > 100 {
+		if utf8.RuneCountInString(label) > 100 {
 			return fmt.Errorf("custom field label for '%s' exceeds maximum length of 100 characters", fieldKey)
 		}
 	}
