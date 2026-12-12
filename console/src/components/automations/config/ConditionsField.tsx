@@ -110,10 +110,11 @@ export const ConditionsField: React.FC<ConditionsFieldProps> = ({
     }
 
     let pruned = pruneIncompleteConditions(tree)
-    // Back to what the drawer opened on, the tree is handed back as it was saved: the editor wraps a
-    // condition saved alone at the root in a group, and that group alone would read as a change.
+    // A condition alone at the root, which the editor wrapped in a group, is handed back as it was
+    // when the drawer opened if nothing else changed: the group alone would read as a change. A tree
+    // that opened as a group already has the editor's shape and is left as it is.
     const opened = openedRef.current
-    if (pruned && opened && isEqual(pruned, asEditableRoot(opened))) pruned = opened
+    if (pruned && opened?.kind === 'leaf' && isEqual(pruned, asEditableRoot(opened))) pruned = opened
 
     if (!pruned) {
       if (HasLeaf(value)) onClear()

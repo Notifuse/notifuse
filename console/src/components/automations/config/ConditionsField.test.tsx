@@ -78,6 +78,9 @@ vi.mock('../../segment/input', () => ({
       >
         pick a company condition
       </button>
+      <button data-testid="rewrite-same" onClick={() => value && onChange(JSON.parse(JSON.stringify(value)) as TreeNode)}>
+        rewrite the tree unchanged
+      </button>
       <button data-testid="confirm-new" onClick={() => onNewConditionChange?.(undefined)}>
         confirm the new condition
       </button>
@@ -271,6 +274,18 @@ describe('ConditionsField', () => {
     await userEvent.click(screen.getByTestId('pick-company'))
     await userEvent.click(screen.getByText('Done'))
     expect(onChange).toHaveBeenLastCalledWith(leafOnly)
+    expect(onClear).not.toHaveBeenCalled()
+  })
+
+  // A group switched to « at least one » and back is written again by the editor as an equal copy:
+  // close leaves it, so the canvas records no undo step that changes nothing.
+  it('writes nothing on close when a group comes back equal to what the drawer opened on', async () => {
+    const { onChange, onClear } = renderField(oneLeafTree)
+    await userEvent.click(screen.getByText('Edit'))
+    await userEvent.click(screen.getByTestId('rewrite-same'))
+    expect(onChange).toHaveBeenCalledTimes(1)
+    await userEvent.click(screen.getByText('Done'))
+    expect(onChange).toHaveBeenCalledTimes(1)
     expect(onClear).not.toHaveBeenCalled()
   })
 
