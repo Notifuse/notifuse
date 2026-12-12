@@ -62,7 +62,7 @@ vi.mock('./AutomationFlowEditor', async () => {
   const { NodeStatsContext } = await vi.importActual<typeof import('./stats/nodeStatsState')>('./stats/nodeStatsState')
   return {
     AutomationFlowEditor: ({ overlay, statsControl }: { overlay?: ReactNode; statsControl?: ReactNode }) => {
-      const { canvasState, pushHistory, automationId } = useAutomation()
+      const { canvasState, pushHistory, automationId, canReadContacts } = useAutomation()
       statsSeen.push(useContext(NodeStatsContext))
       const dropEdges = () => {
         pushHistory()
@@ -75,7 +75,7 @@ vi.mock('./AutomationFlowEditor', async () => {
           )
         )
       return (
-        <div data-testid="canvas" data-session-id={automationId}>
+        <div data-testid="canvas" data-session-id={automationId} data-can-read-contacts={String(canReadContacts)}>
           {overlay}
           <div data-testid="canvas-stats">{statsControl}</div>
           <button onClick={dropEdges}>probe: drop edges</button>
@@ -140,6 +140,7 @@ function Harness(initial: Overrides) {
       canWrite
       canReadHistory
       canReadTemplates
+      canReadContacts
       lists={[
         { id: 'list1', name: 'Newsletter' },
         { id: 'list2', name: 'Product' }
@@ -318,6 +319,13 @@ describe('AutomationEditor, unsaved changes', () => {
     expect(block({ pathname: '/automations', search: { automation: 'auto-2' } })).toBe(true)
     expect(block({ pathname: '/logs', search: {} })).toBe(true)
     expect(blocker.options!.enableBeforeUnload()).toBe(true)
+  })
+})
+
+describe('AutomationEditor, Contacts read', () => {
+  it.each([false, true])('hands Contacts read %s to the editor context', async (canRead) => {
+    renderEditor({ canReadContacts: canRead })
+    expect((await screen.findByTestId('canvas')).dataset.canReadContacts).toBe(String(canRead))
   })
 })
 

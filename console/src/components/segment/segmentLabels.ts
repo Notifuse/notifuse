@@ -1,6 +1,12 @@
 import { msg } from '@lingui/core/macro'
 import type { I18n, MessageDescriptor } from '@lingui/core'
 import { LIST_STATUS_LABEL } from '../contacts/contactDisplay'
+import {
+  COMPANY_CUSTOM_FIELDS,
+  COMPANY_FIXED_FIELD_LABELS,
+  companyCustomFieldDefaultLabel
+} from '../companies/companyFields'
+import type { CompanyCustomFieldKey } from '../../services/api/companies'
 
 /**
  * Every word the segment editor and the segment summary show for a field, an operator or an
@@ -141,14 +147,31 @@ const WEB_SESSION_FIELD_DESCRIPTIONS: Record<string, MessageDescriptor> = {
   country: msg`Country the visit came from`
 }
 
+// Company fields, as the company screens name them, plus the condition's own: name, external ID,
+// domain and the two dates (« Created » takes the company's grammatical gender in some languages).
+const COMPANY_FIELD_LABELS: Record<string, MessageDescriptor> = {
+  name: msg`Name`,
+  external_id: msg`External ID`,
+  domain: msg`Domain`,
+  ...COMPANY_FIXED_FIELD_LABELS,
+  created_at: msg({ message: 'Created', context: 'company' }),
+  updated_at: msg({ message: 'Updated', context: 'company' })
+}
+
+const COMPANY_FIELD_DESCRIPTIONS: Record<string, MessageDescriptor> = {
+  domain: msg`One of the company's domains`
+}
+
 const FIELD_LABELS_BY_SCHEMA: Record<string, Record<string, MessageDescriptor>> = {
   contacts: CONTACT_FIELD_LABELS,
+  companies: COMPANY_FIELD_LABELS,
   web_pageview_changes: WEB_PAGEVIEW_FIELD_LABELS,
   web_session_changes: WEB_SESSION_FIELD_LABELS
 }
 
 const FIELD_DESCRIPTIONS_BY_SCHEMA: Record<string, Record<string, MessageDescriptor>> = {
   contacts: CONTACT_FIELD_DESCRIPTIONS,
+  companies: COMPANY_FIELD_DESCRIPTIONS,
   web_pageview_changes: WEB_PAGEVIEW_FIELD_DESCRIPTIONS,
   web_session_changes: WEB_SESSION_FIELD_DESCRIPTIONS
 }
@@ -172,6 +195,9 @@ export function fieldLabel(
   const descriptor = FIELD_LABELS_BY_SCHEMA[schemaName]?.[fieldName]
   if (descriptor) return i18n._(descriptor)
   if (schemaName === 'contacts') return customFieldDefaultLabel(fieldName, i18n) ?? fieldName
+  if (schemaName === 'companies' && (COMPANY_CUSTOM_FIELDS as string[]).includes(fieldName)) {
+    return companyCustomFieldDefaultLabel(fieldName as CompanyCustomFieldKey, i18n)
+  }
   return fieldName
 }
 
@@ -211,6 +237,25 @@ export const CONTACT_FIELD_GROUPS: { label: MessageDescriptor; fields: string[] 
   },
   { label: msg`Contact dates`, fields: ['created_at', 'updated_at'] }
 ]
+
+/** The groups of the company field picker, in order. */
+export const COMPANY_FIELD_GROUPS: { label: MessageDescriptor; fields: string[] }[] = [
+  { label: msg`Identity`, fields: ['name', 'external_id', 'domain'] },
+  { label: msg`Company`, fields: ['industry', 'employee_count', 'annual_revenue'] },
+  {
+    label: msg`Contact details`,
+    fields: ['phone', 'address_line_1', 'address_line_2', 'postcode', 'city', 'state', 'country']
+  },
+  { label: msg`Custom fields`, fields: [...COMPANY_CUSTOM_FIELDS] },
+  { label: msg`Company dates`, fields: ['created_at', 'updated_at'] }
+]
+
+/** The groups a schema's field picker shows, or undefined for a flat list. */
+export function fieldGroups(schemaName: string): { label: MessageDescriptor; fields: string[] }[] | undefined {
+  if (schemaName === 'contacts') return CONTACT_FIELD_GROUPS
+  if (schemaName === 'companies') return COMPANY_FIELD_GROUPS
+  return undefined
+}
 
 // Filter operators, as the editor offers them and the condition sentence reads them.
 export const OPERATOR_LABELS: Record<string, MessageDescriptor> = {

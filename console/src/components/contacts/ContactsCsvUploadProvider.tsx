@@ -5,6 +5,7 @@ import { useLingui } from '@lingui/react/macro'
 import { List } from '../../services/api/types'
 import { useQueryClient } from '@tanstack/react-query'
 import { LazyLoadBoundary, LazyLoadFailed } from '../common/LazyLoadBoundary'
+import { invalidateAfterCompanyChange } from '../companies/companyQueryKeys'
 
 // The provider sits on every workspace page; the drawer (CSV parsing, column mapping) loads only
 // when an import opens.
@@ -58,6 +59,9 @@ export const ContactsCsvUploadProvider: React.FC<ContactsCsvUploadDrawerProvider
       queryClient.invalidateQueries({
         queryKey: ['total-contacts', contextWorkspaceId]
       })
+      // An import can create contacts and link them to companies: the companies and their counts,
+      // the contact sheets and the segments change too.
+      void invalidateAfterCompanyChange(queryClient, contextWorkspaceId)
     }
   }
 

@@ -23,6 +23,8 @@ export const treeHasRelativeDates = (tree: TreeNode | null | undefined): boolean
   }
 
   if (tree.kind === 'leaf') {
+    // An expiry moves with time: the server rebuilds a retention segment every day
+    if (tree.leaf?.source === 'retention') return true
     // Check contact timeline conditions for relative date operators
     if (tree.leaf?.contact_timeline) {
       if (tree.leaf.contact_timeline.timeframe_operator === 'in_the_last_days') {
@@ -34,6 +36,10 @@ export const treeHasRelativeDates = (tree: TreeNode | null | undefined): boolean
     }
     // Check contact property filters for relative date operators
     if (filtersHaveRelativeDates(tree.leaf?.contact?.filters)) {
+      return true
+    }
+    // Check the filters on a contact's companies
+    if (filtersHaveRelativeDates(tree.leaf?.company?.filters)) {
       return true
     }
     // Check goal conditions for relative date operators

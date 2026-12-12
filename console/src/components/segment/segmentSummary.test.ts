@@ -272,3 +272,40 @@ describe('segmentSummary', () => {
     expect(segmentSummary(tree, french)).toEqual({ conditions: ['Pays est XX'], joiner: 'ou', more: 0, hidden: [] })
   })
 })
+
+describe('segmentSummary — company condition', () => {
+  const companyLeaf = (company: Record<string, unknown>): TreeNode => ({
+    kind: 'leaf',
+    leaf: { source: 'companies', company: { operator: 'in', scope: 'any', ...company } as never }
+  })
+  const describeOne = (company: Record<string, unknown>, companyCustomFieldLabels?: Record<string, string>) =>
+    segmentSummary(companyLeaf(company), englishI18n, { companyCustomFieldLabels }).conditions[0]
+  const filter = (field_name: string, field_type = 'string') => ({ field_name, field_type, operator: 'is_set' })
+
+  it('names a condition without filter or role by what it asks', () => {
+    expect(describeOne({})).toBe('With a company')
+    expect(describeOne({ scope: 'primary', role_operator: 'any', filters: [] })).toBe('With a company')
+    expect(describeOne({ operator: 'not_in' })).toBe('Without a company')
+    expect(describeOne({ operator: 'not_in', scope: 'primary' })).toBe('Without a company')
+  })
+
+  it('names the fields it filters on and the role, by the companies it reads', () => {
+    const filters = [filter('industry'), filter('employee_count', 'number'), filter('domain')]
+    expect(describeOne({ scope: 'primary', filters, role_operator: 'contains', role_value: 'buy' })).toBe(
+      'Main company: Industry, Employees, Domain, Role'
+    )
+    expect(describeOne({ filters })).toBe('A company: Industry, Employees, Domain')
+    expect(describeOne({ operator: 'not_in', filters })).toBe('No company: Industry, Employees, Domain')
+    expect(describeOne({ operator: 'not_in', scope: 'primary', filters })).toBe(
+      'Not as main company: Industry, Employees, Domain'
+    )
+  })
+
+  it('names a JSON field and a renamed field once each', () => {
+    const json = { field_name: 'custom_json_1', field_type: 'string', operator: 'equals', json_path: ['tier'], string_values: ['gold'] }
+    expect(describeOne({ filters: [json, json, filter('custom_string_1')] }, { custom_string_1: 'Plan' })).toBe(
+      'A company: Custom JSON 1, Plan'
+    )
+    expect(describeOne({ role_operator: 'is_not_set' })).toBe('A company: Role')
+  })
+})

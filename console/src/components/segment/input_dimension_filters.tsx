@@ -15,6 +15,10 @@ export interface InputDimensionFiltersProps {
   addLabel?: string
   /** Set once Confirm was refused: the incomplete parts of the rows turn red. */
   showErrors?: boolean
+  /** Whether a row is finished, when the condition asks more than a complete row (FilterRow). */
+  isRowComplete?: (filter: DimensionFilter, isJsonField: boolean) => boolean
+  /** The most filters the condition takes: the add button gives way to a notice once reached. */
+  maxFilters?: number
 }
 
 /**
@@ -28,7 +32,9 @@ export const InputDimensionFilters = ({
   schema,
   customFieldLabels,
   addLabel,
-  showErrors
+  showErrors,
+  isRowComplete,
+  maxFilters
 }: InputDimensionFiltersProps) => {
   const { t } = useLingui()
   const filters = value ?? []
@@ -64,6 +70,7 @@ export const InputDimensionFilters = ({
               usedFields={filters.filter((_, i) => i !== index).map((other) => other.field_name)}
               customFieldLabels={customFieldLabels}
               showErrors={showErrors}
+              isRowComplete={isRowComplete}
               onChange={(next) => replace(index, next)}
               onDelete={() => remove(index)}
             />
@@ -71,9 +78,13 @@ export const InputDimensionFilters = ({
         </div>
       ))}
       <div className={filters.length ? 'pl-8' : undefined}>
-        <Button type="link" size="small" icon={<FontAwesomeIcon icon={faPlus} />} onClick={add}>
-          {addLabel ?? t`Add a filter`}
-        </Button>
+        {maxFilters !== undefined && filters.length >= maxFilters ? (
+          <span className="text-xs text-ink-3">{t`${maxFilters} filters at most`}</span>
+        ) : (
+          <Button type="link" size="small" icon={<FontAwesomeIcon icon={faPlus} />} onClick={add}>
+            {addLabel ?? t`Add a filter`}
+          </Button>
+        )}
       </div>
     </div>
   )

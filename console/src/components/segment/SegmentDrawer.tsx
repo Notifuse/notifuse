@@ -351,13 +351,14 @@ export function SegmentDrawer(props: SegmentDrawerProps) {
                 workspaceId={workspaceId}
                 canReadTemplates={props.canReadTemplates}
                 customFieldLabels={workspace?.settings?.custom_field_labels}
+                companyCustomFieldLabels={workspace?.settings?.company_custom_field_labels}
                 onDraftTreeChange={preview.setDraftTree}
                 onEditingChange={setEditingOpen}
                 emptyState={
                   <div className="py-6 text-center">
                     <div className="font-semibold text-ink">{t`Who should be in this segment?`}</div>
                     <div className="mt-1 text-sm text-ink-3">
-                      {t`Add a first condition: a contact property, a list, an activity or a goal.`}
+                      {t`Add a first condition: a contact property, a list, a company, an activity or a goal.`}
                     </div>
                   </div>
                 }
@@ -375,6 +376,7 @@ export function SegmentDrawer(props: SegmentDrawerProps) {
               error={preview.previewError}
               valueError={preview.valueError}
               customFieldLabels={workspace?.settings?.custom_field_labels}
+              companyCustomFieldLabels={workspace?.settings?.company_custom_field_labels}
               canCount={!!preview.previewHash}
               onCount={preview.previewNow}
             />

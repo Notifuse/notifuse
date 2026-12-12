@@ -1,4 +1,5 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
+import { cloneDeep, get, isEqual, set } from 'lodash'
 import { Button, Drawer, Popconfirm, Space } from 'antd'
 import { PlusOutlined, EditOutlined } from '@ant-design/icons'
 import { useLingui } from '@lingui/react/macro'
@@ -70,6 +71,15 @@ export const ConditionsField: React.FC<ConditionsFieldProps> = ({
   const { t } = useLingui()
   const { lists, workspace, canReadTemplates, readOnly } = useAutomation()
   const [open, setOpen] = useState(false)
+  // Where the editor's new, unconfirmed condition sits, if one is open.
+  const newConditionRef = useRef<{ path: string; key: number } | undefined>(undefined)
+  // The conditions as they were when the drawer opened.
+  const openedRef = useRef<TreeNode | undefined>(undefined)
+
+  const openDrawer = () => {
+    openedRef.current = value
+    setOpen(true)
+  }
 
   const configured = HasLeaf(value)
   const leafCount = countLeaves(value)
@@ -78,8 +88,33 @@ export const ConditionsField: React.FC<ConditionsFieldProps> = ({
   // picked, before any filter exists, so a user who opens the editor and changes their mind
   // would otherwise leave behind a condition the server refuses — blocking every later save
   // of the automation, with nothing on screen to explain why.
+  //
+  // A condition added and never confirmed goes too, complete or not: a company condition starts as
+  // « has at least one company », which the server accepts, and keeping it would filter contacts on
+  // a condition the user never confirmed.
   const close = () => {
-    const pruned = pruneIncompleteConditions(value)
+    let tree = value
+    const added = newConditionRef.current
+    newConditionRef.current = undefined
+    if (added && value) {
+      const cloned = cloneDeep(asEditableRoot(value)) as TreeNode
+      const group = get(cloned, added.path)
+      if (Array.isArray(group) && added.key < group.length) {
+        set(
+          cloned,
+          added.path,
+          group.filter((_node: TreeNode, index: number) => index !== added.key)
+        )
+        tree = cloned
+      }
+    }
+
+    let pruned = pruneIncompleteConditions(tree)
+    // A condition alone at the root, which the editor wrapped in a group, is handed back as it was
+    // when the drawer opened if nothing else changed: the group alone would read as a change. A tree
+    // that opened as a group already has the editor's shape and is left as it is.
+    const opened = openedRef.current
+    if (pruned && opened?.kind === 'leaf' && isEqual(pruned, asEditableRoot(opened))) pruned = opened
 
     if (!pruned) {
       if (HasLeaf(value)) onClear()
@@ -96,7 +131,7 @@ export const ConditionsField: React.FC<ConditionsFieldProps> = ({
       {!configured && readOnly && <div className="text-xs text-ink-3">{t`No conditions`}</div>}
 
       {!configured && !readOnly && (
-        <Button type="link" size="small" icon={<PlusOutlined />} onClick={() => setOpen(true)}>
+        <Button type="link" size="small" icon={<PlusOutlined />} onClick={openDrawer}>
           {addLabel}
         </Button>
       )}
@@ -112,7 +147,7 @@ export const ConditionsField: React.FC<ConditionsFieldProps> = ({
           <div className="mt-1 text-xs text-ink-3">{description}</div>
           {!readOnly && (
           <Space size="small" className="mt-2">
-            <Button type="link" size="small" icon={<EditOutlined />} onClick={() => setOpen(true)}>
+            <Button type="link" size="small" icon={<EditOutlined />} onClick={openDrawer}>
               {t`Edit`}
             </Button>
             {/* Confirmed, because one click here discards a whole tree that took real work to
@@ -153,6 +188,11 @@ export const ConditionsField: React.FC<ConditionsFieldProps> = ({
           lists={lists}
           workspaceId={workspace.id}
           canReadTemplates={canReadTemplates}
+          customFieldLabels={workspace.settings?.custom_field_labels}
+          companyCustomFieldLabels={workspace.settings?.company_custom_field_labels}
+          onNewConditionChange={(location) => {
+            newConditionRef.current = location
+          }}
         />
       </Drawer>
     </>

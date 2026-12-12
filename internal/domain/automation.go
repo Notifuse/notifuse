@@ -505,6 +505,52 @@ func (n *AutomationNode) Validate() error {
 		}
 	}
 
+	// A company condition of a Filter node that its own validation (CompanyCondition.Validate)
+	// refuses would fail the node for every contact that reaches it: it is refused at save time,
+	// with the reason. What only the query builder checks, and the rest of an unfinished draft,
+	// are still left to the run.
+	if n.Type == NodeTypeFilter {
+		if err := validateFilterCompanyConditions(n.Config["conditions"]); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// validateFilterCompanyConditions checks every company condition of a Filter node's conditions.
+// Conditions that do not decode as a tree are left to the run, which reports them.
+func validateFilterCompanyConditions(raw interface{}) error {
+	if raw == nil {
+		return nil
+	}
+	data, err := json.Marshal(raw)
+	if err != nil {
+		return nil
+	}
+	var tree TreeNode
+	if err := json.Unmarshal(data, &tree); err != nil {
+		return nil
+	}
+	return validateCompanyLeaves(&tree)
+}
+
+func validateCompanyLeaves(node *TreeNode) error {
+	if node == nil {
+		return nil
+	}
+	if node.Branch != nil {
+		for _, child := range node.Branch.Leaves {
+			if err := validateCompanyLeaves(child); err != nil {
+				return err
+			}
+		}
+	}
+	if node.Leaf != nil && node.Leaf.Source == CompaniesLeafSource && node.Leaf.Company != nil {
+		if err := node.Leaf.Company.Validate(); err != nil {
+			return fmt.Errorf("invalid company condition: %w", err)
+		}
+	}
 	return nil
 }
 

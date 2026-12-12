@@ -1,6 +1,7 @@
 import { Alert, Button, Table } from 'antd'
 import { Download } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
+import { plural } from '@lingui/core/macro'
 import { FillBar, HelpTip, KpiStrip, Mono, Panel, useNumberFormat } from '../../layout'
 import type { ImportFailure, ImportRunState } from './useCsvImportRun'
 
@@ -8,11 +9,13 @@ export interface ImportProgressProps {
   state: ImportRunState
   fileName: string
   listNames: string[]
+  /** The email domain option was on: the links it made are counted at the end. */
+  linkByEmailDomain?: boolean
   onDownloadFailed: () => void
 }
 
 /** The import as it runs, then its result: counts, and the rows that failed. */
-export function ImportProgress({ state, fileName, listNames, onDownloadFailed }: ImportProgressProps) {
+export function ImportProgress({ state, fileName, listNames, linkByEmailDomain, onDownloadFailed }: ImportProgressProps) {
   const { t } = useLingui()
   const { int, percent } = useNumberFormat()
   const running = state.status === 'running' || state.status === 'paused'
@@ -23,6 +26,7 @@ export function ImportProgress({ state, fileName, listNames, onDownloadFailed }:
   const row = int(state.row)
   const total = int(state.totalRows)
   const merged = int(state.merged)
+  const linked = int(state.linkedByEmailDomain)
   const failedShare = state.totalRows > 0 ? percent(state.failed / state.totalRows) : ''
 
   return (
@@ -66,6 +70,19 @@ export function ImportProgress({ state, fileName, listNames, onDownloadFailed }:
           }
         ]}
       />
+
+      {/* Only links the import created: a link that already existed is not counted, so a file
+          imported again says 0 */}
+      {linkByEmailDomain && !running && state.status !== 'idle' ? (
+        <Alert
+          type="info"
+          showIcon
+          title={plural(state.linkedByEmailDomain, {
+            one: '# new link made from the email domain',
+            other: `${linked} new links made from the email domain`
+          })}
+        />
+      ) : null}
 
       {running ? (
         <Alert

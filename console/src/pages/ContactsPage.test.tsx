@@ -392,6 +392,35 @@ describe('ContactsPage', () => {
       expect(screen.getByText('edit segment Plan Pro')).toBeInTheDocument()
     })
 
+    it('summarises a company condition of the segment with the company field labels', async () => {
+      const settings = state.workspace.settings
+      state.workspace.settings = { ...settings, company_custom_field_labels: { custom_string_1: 'Tier' } } as typeof settings
+      state.segments = [
+        {
+          ...state.segments[0],
+          tree: {
+            kind: 'leaf',
+            leaf: {
+              source: 'companies',
+              company: {
+                operator: 'in',
+                scope: 'any',
+                filters: [
+                  { field_name: 'custom_string_1', field_type: 'string', operator: 'equals', string_values: ['Gold'] }
+                ]
+              }
+            }
+          }
+        }
+      ]
+      try {
+        renderPage({ segment_id: 'pro' })
+        expect(await screen.findByText(/A company: Tier/)).toBeInTheDocument()
+      } finally {
+        state.workspace.settings = settings
+      }
+    })
+
     it('says when the list or the segment no longer exists, with a way back to all contacts', async () => {
       renderPage({ list_id: 'gone' })
       expect(await screen.findByText('This list no longer exists')).toBeInTheDocument()

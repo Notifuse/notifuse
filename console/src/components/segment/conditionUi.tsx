@@ -72,7 +72,14 @@ export function TypeBadge({ type }: { type: string }) {
   )
 }
 
-export type ConditionTone = 'contacts' | 'contact_lists' | 'contact_timeline' | 'custom_events_goals' | 'retention' | 'group'
+export type ConditionTone =
+  | 'contacts'
+  | 'contact_lists'
+  | 'contact_timeline'
+  | 'custom_events_goals'
+  | 'retention'
+  | 'companies'
+  | 'group'
 
 const ICON_TONE: Record<ConditionTone, string> = {
   contacts: 'bg-primary-100 text-primary-700',
@@ -80,6 +87,8 @@ const ICON_TONE: Record<ConditionTone, string> = {
   contact_timeline: 'bg-info-bg text-info-fg',
   custom_events_goals: 'bg-warning-bg text-warning-fg',
   retention: 'bg-danger-bg text-danger-fg',
+  // The five tints are taken: the company condition is a dark square.
+  companies: 'bg-gray-800 text-white',
   group: 'bg-fill text-ink-2'
 }
 

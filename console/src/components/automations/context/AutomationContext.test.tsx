@@ -438,3 +438,30 @@ describe('AutomationProvider unsaved changes', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['automations', 'ws1'] })
   })
 })
+
+function ContactsReadProbe() {
+  const { canReadContacts } = useAutomation()
+  return <span data-testid="contacts-probe">{String(canReadContacts)}</span>
+}
+
+// The company filter of a company.* trigger reads the permission from the context.
+describe('AutomationProvider Contacts read', () => {
+  it.each([
+    { given: false, exposed: 'false' },
+    { given: true, exposed: 'true' },
+    { given: undefined, exposed: 'true' }
+  ])('exposes $exposed when given $given', ({ given, exposed }) => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <I18nProvider i18n={i18n}>
+          <App>
+            <AutomationProvider workspace={workspace} lists={[]} canReadTemplates canReadContacts={given}>
+              <ContactsReadProbe />
+            </AutomationProvider>
+          </App>
+        </I18nProvider>
+      </QueryClientProvider>
+    )
+    expect(screen.getByTestId('contacts-probe')).toHaveTextContent(exposed)
+  })
+})

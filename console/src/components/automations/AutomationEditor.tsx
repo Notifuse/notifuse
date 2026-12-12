@@ -36,6 +36,8 @@ export interface AutomationEditorProps {
   canWrite: boolean
   canReadHistory: boolean
   canReadTemplates: boolean
+  /** Contacts read, which the company filter of a company.* trigger needs to read companies. */
+  canReadContacts: boolean
   lists: List[]
   segments: Segment[]
   templates: Template[]
@@ -116,6 +118,7 @@ export function AutomationEditor(props: AutomationEditorProps) {
         segments={props.segments}
         templates={props.templates}
         canReadTemplates={props.canReadTemplates}
+        canReadContacts={props.canReadContacts}
         readOnly={readOnly}
         onSaved={(saved) => {
           if (session === 'new' && !createdId) {

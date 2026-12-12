@@ -1,4 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
+import { msg } from '@lingui/core/macro'
+import type { I18n, MessageDescriptor } from '@lingui/core'
 import type { Company, CompanyCustomFieldKey } from '../../services/api/companies'
 import type { Workspace } from '../../services/api/types'
 
@@ -49,35 +51,42 @@ export function shownCompanyCustomFields(company: Company, workspace: Workspace 
   )
 }
 
+/** The labels of the fixed fields, as catalogue messages: the company screens and the segment editor share them. */
+export const COMPANY_FIXED_FIELD_LABELS: Record<CompanyFixedField, MessageDescriptor> = {
+  industry: msg`Industry`,
+  employee_count: msg`Employees`,
+  annual_revenue: msg`Annual revenue`,
+  phone: msg`Phone`,
+  address_line_1: msg`Address line 1`,
+  address_line_2: msg`Address line 2`,
+  postcode: msg`Postcode`,
+  city: msg`City`,
+  state: msg`State`,
+  country: msg`Country`
+}
+
+/** The default name of a company custom field, before the workspace names it (« Custom string 1 »). */
+export function companyCustomFieldDefaultLabel(key: CompanyCustomFieldKey, i18n: I18n): string {
+  const n = key.slice(-1)
+  switch (customFieldKind(key)) {
+    case 'string':
+      return i18n._(msg`Custom string ${n}`)
+    case 'number':
+      return i18n._(msg`Custom number ${n}`)
+    case 'datetime':
+      return i18n._(msg`Custom date ${n}`)
+    default:
+      return i18n._(msg`Custom JSON ${n}`)
+  }
+}
+
 /** The labels of the fixed fields, and of a custom field (its name, else « Custom string 1 »). */
 export function useCompanyFieldLabels(workspace: Workspace | undefined) {
-  const { t } = useLingui()
-  const fixed: Record<CompanyFixedField, string> = {
-    industry: t`Industry`,
-    employee_count: t`Employees`,
-    annual_revenue: t`Annual revenue`,
-    phone: t`Phone`,
-    address_line_1: t`Address line 1`,
-    address_line_2: t`Address line 2`,
-    postcode: t`Postcode`,
-    city: t`City`,
-    state: t`State`,
-    country: t`Country`
-  }
-  const custom = (key: CompanyCustomFieldKey): string => {
-    const named = companyCustomLabel(key, workspace)
-    if (named) return named
-    const n = key.slice(-1)
-    switch (customFieldKind(key)) {
-      case 'string':
-        return t`Custom string ${n}`
-      case 'number':
-        return t`Custom number ${n}`
-      case 'datetime':
-        return t`Custom date ${n}`
-      default:
-        return t`Custom JSON ${n}`
-    }
-  }
+  const { i18n } = useLingui()
+  const fixed = Object.fromEntries(
+    COMPANY_FIXED_FIELDS.map((field) => [field, i18n._(COMPANY_FIXED_FIELD_LABELS[field])])
+  ) as Record<CompanyFixedField, string>
+  const custom = (key: CompanyCustomFieldKey): string =>
+    companyCustomLabel(key, workspace) ?? companyCustomFieldDefaultLabel(key, i18n)
   return { fixed, custom }
 }

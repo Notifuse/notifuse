@@ -144,9 +144,22 @@ export interface UpsertContactOperation {
   contact?: Contact
 }
 
+/** One company of an imported row, as contacts.import reads it: designated by its domain or its external ID. */
+export interface ContactCompanyImportEntry {
+  domain?: string
+  external_id?: string
+  role?: string
+  set_primary?: boolean
+}
+
+/** One row as contacts.import receives it: a contact's fields, and the companies to link it to. */
+export type ContactImportRow = Omit<Partial<Contact>, 'companies'> & { companies?: ContactCompanyImportEntry[] }
+
 export interface BatchImportContactsResponse {
   operations: UpsertContactOperation[]
   error?: string
+  /** The links the call created from the domains of the emails: links that already existed are not counted. */
+  linked_by_email_domain?: number
 }
 
 export interface DeleteContactResponse {
@@ -206,13 +219,16 @@ export const contactsApi = {
 
   batchImport: async (params: {
     workspace_id: string
-    contacts: Partial<Contact>[]
+    contacts: ContactImportRow[]
     subscribe_to_lists?: string[]
+    /** Links each row with an email and no company to the existing company of its email's domain. */
+    link_companies_by_email_domain?: boolean
   }): Promise<BatchImportContactsResponse> => {
     return api.post('/api/contacts.import', {
       workspace_id: params.workspace_id,
       contacts: params.contacts,
-      subscribe_to_lists: params.subscribe_to_lists
+      subscribe_to_lists: params.subscribe_to_lists,
+      ...(params.link_companies_by_email_domain ? { link_companies_by_email_domain: true } : {})
     })
   },
 
