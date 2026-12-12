@@ -109,7 +109,7 @@ describe('CompanyUpsertDrawer', () => {
     expect(call.company).toEqual({ id: 'cp', industry: null })
   })
 
-  it('sends only the changed phone on an edit, so that domains saved meanwhile by someone else are kept', async () => {
+  it('sends only the changed phone on an edit, leaving out the domains and the other fields', async () => {
     vi.mocked(companiesApi.upsert).mockResolvedValue({ company: existing, created: false })
     renderDrawer(existing)
     fireEvent.change(field('Phone'), { target: { value: '+33 4 00 00 00 00' } })

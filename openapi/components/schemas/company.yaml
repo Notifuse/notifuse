@@ -603,7 +603,7 @@ CompanyContact:
       type: boolean
       description: >-
         True when this link holds the contact's stored main-company mark: set explicitly, or given automatically to
-        the contact's first link. `is_primary` tells which company is the main one: the marked one, or else the oldest link.
+        the first company linked to a contact that had none. `is_primary` tells which company is the main one: the marked one, or else the oldest link.
     source:
       type: string
       enum: [api, console, import, mcp]
@@ -675,7 +675,7 @@ ContactCompany:
       type: boolean
       description: >-
         True when this link holds the contact's stored main-company mark: set explicitly, or given automatically to
-        the contact's first link. `is_primary` tells which company is the main one: the marked one, or else the oldest link.
+        the first company linked to a contact that had none. `is_primary` tells which company is the main one: the marked one, or else the oldest link.
     source:
       type: string
       enum: [api, console, import, mcp]

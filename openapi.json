@@ -18915,7 +18915,7 @@
           },
           "primary_explicit": {
             "type": "boolean",
-            "description": "True when this link holds the contact's stored main-company mark: set explicitly, or given automatically to the contact's first link. `is_primary` tells which company is the main one: the marked one, or else the oldest link."
+            "description": "True when this link holds the contact's stored main-company mark: set explicitly, or given automatically to the first company linked to a contact that had none. `is_primary` tells which company is the main one: the marked one, or else the oldest link."
           },
           "source": {
             "type": "string",
@@ -19236,7 +19236,7 @@
           },
           "primary_explicit": {
             "type": "boolean",
-            "description": "True when this link holds the contact's stored main-company mark: set explicitly, or given automatically to the contact's first link. `is_primary` tells which company is the main one: the marked one, or else the oldest link."
+            "description": "True when this link holds the contact's stored main-company mark: set explicitly, or given automatically to the first company linked to a contact that had none. `is_primary` tells which company is the main one: the marked one, or else the oldest link."
           },
           "source": {
             "type": "string",

@@ -991,8 +991,8 @@ func (qb *QueryBuilder) buildJSONCondition(dbColumn string, filter *domain.Dimen
 			return "", nil, argIndex, fmt.Errorf("in_array requires string_values")
 		}
 		args = append(args, filter.StringValues[0])
-		// The same ? quirk as the existence check above, reached through a different operator: a
-		// stored scalar string satisfies `in_array "gold"` simply by being "gold".
+		// The jsonb ? operator also matches a scalar string equal to its operand: a stored scalar
+		// string satisfies `in_array "gold"` simply by being "gold".
 		//
 		// This guard keeps objects as well as arrays: in_array has always matched an object's key,
 		// and narrowing to 'array' would take a capability away rather than close a hole the
