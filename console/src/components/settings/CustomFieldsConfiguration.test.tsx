@@ -227,6 +227,12 @@ describe('CustomFieldsConfiguration', () => {
     expect(screen.getByText('Tier')).toBeInTheDocument()
     expect(screen.queryByText('Plan')).toBeNull()
   })
+
+  it('is a region named after its title, so its buttons are told apart from the companies ones', () => {
+    renderComponent(true)
+    const region = screen.getByRole('region', { name: 'Contacts' })
+    expect(within(region).getByRole('button', { name: 'Name a slot' })).toBeInTheDocument()
+  })
 })
 
 describe('CustomFieldsConfiguration for companies', () => {
@@ -240,6 +246,11 @@ describe('CustomFieldsConfiguration for companies', () => {
     expect(screen.getByText('Name the free fields of your companies')).toBeInTheDocument()
     expect(rows()).toEqual([expect.stringContaining('Plan'), expect.stringContaining('Seats')])
     expect(screen.queryByText('Tier')).toBeNull()
+  })
+
+  it('is a region named Companies', () => {
+    renderComponent(true, {}, 'companies')
+    expect(within(screen.getByRole('region', { name: 'Companies' })).getByRole('button', { name: 'Name a slot' })).toBeInTheDocument()
   })
 
   it('names a slot through the company labels endpoint, never the contact one', async () => {

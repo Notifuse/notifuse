@@ -294,8 +294,10 @@ export function CustomFieldsConfiguration({
       </div>
     )
 
+  // A region named after its title: the page shows the contacts and the companies sections, each
+  // with the same buttons.
   return (
-    <>
+    <section aria-label={texts.title}>
       <SettingsSectionHeader level="section" title={texts.title} description={texts.description} />
 
       <Panel
@@ -414,6 +416,6 @@ export function CustomFieldsConfiguration({
           </Form>
         </div>
       </Modal>
-    </>
+    </section>
   )
 }

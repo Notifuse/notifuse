@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { test, expect, requestCapture } from '../fixtures/auth'
 import { waitForLoading } from '../fixtures/test-utils'
 import { API_PATTERNS } from '../fixtures/request-capture'
@@ -7,6 +8,8 @@ import { logCapturedRequests } from '../fixtures/payload-assertions'
 const WORKSPACE_ID = 'test-workspace'
 // "Name a slot" without a named slot, "Name a free slot" under the table once one is named.
 const NAME_A_SLOT = /^Name a (free )?slot$/
+// The page names the contacts' custom fields, then the companies' ones, each with its own buttons.
+const contactsSection = (page: Page) => page.getByRole('region', { name: 'Contacts', exact: true })
 
 test.describe('Workspace Settings Feature', () => {
   test.describe('Settings Navigation', () => {
@@ -269,7 +272,10 @@ test.describe('Workspace Settings Feature', () => {
       await waitForLoading(page)
 
       // The fixture signs in as a workspace owner, so the button is never optional here.
-      await expect(page.getByRole('button', { name: NAME_A_SLOT })).toBeEnabled()
+      await expect(contactsSection(page).getByRole('button', { name: NAME_A_SLOT })).toBeEnabled()
+      await expect(
+        page.getByRole('region', { name: 'Companies', exact: true }).getByRole('button', { name: NAME_A_SLOT })
+      ).toBeEnabled()
     })
 
     test('opens add custom field label modal', async ({ authenticatedPageWithData }) => {
@@ -278,7 +284,7 @@ test.describe('Workspace Settings Feature', () => {
       await page.goto(`/console/workspace/${WORKSPACE_ID}/settings/custom-fields`)
       await waitForLoading(page)
 
-      await page.getByRole('button', { name: NAME_A_SLOT }).click()
+      await contactsSection(page).getByRole('button', { name: NAME_A_SLOT }).click()
 
       const modal = page.getByRole('dialog', { name: 'Name a slot', exact: true })
       await expect(modal).toBeVisible()
@@ -287,7 +293,7 @@ test.describe('Workspace Settings Feature', () => {
       await expect(modal.locator('.ant-radio-group')).toBeVisible()
 
       // Should have label input
-      await expect(modal.locator('input[placeholder*="Company Name" i]')).toBeVisible()
+      await expect(modal.getByPlaceholder('e.g., Plan, Account manager')).toBeVisible()
     })
 
     test('fills custom field label form', async ({ authenticatedPageWithData }) => {
@@ -296,7 +302,7 @@ test.describe('Workspace Settings Feature', () => {
       await page.goto(`/console/workspace/${WORKSPACE_ID}/settings/custom-fields`)
       await waitForLoading(page)
 
-      await page.getByRole('button', { name: NAME_A_SLOT }).click()
+      await contactsSection(page).getByRole('button', { name: NAME_A_SLOT }).click()
 
       const modal = page.getByRole('dialog', { name: 'Name a slot', exact: true })
       await expect(modal).toBeVisible()
@@ -307,7 +313,7 @@ test.describe('Workspace Settings Feature', () => {
       await expect(firstRadio).toBeChecked()
 
       // Fill label
-      const labelInput = modal.locator('input[placeholder*="Company Name" i]')
+      const labelInput = modal.getByPlaceholder('e.g., Plan, Account manager')
       await labelInput.fill('Industry Type')
       await expect(labelInput).toHaveValue('Industry Type')
 
