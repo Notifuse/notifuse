@@ -262,6 +262,18 @@ describe('ConditionsField', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  // Rewritten as a group, the tree would read as an unsaved change and keep the automation from
+  // being activated, though the user discarded their only edit.
+  it('gives back a condition saved alone at the root as it was, once an addition is dropped', async () => {
+    const leafOnly = oneLeafTree.kind === 'branch' ? oneLeafTree.branch!.leaves[0] : oneLeafTree
+    const { onChange, onClear } = renderField(leafOnly)
+    await userEvent.click(screen.getByText('Edit'))
+    await userEvent.click(screen.getByTestId('pick-company'))
+    await userEvent.click(screen.getByText('Done'))
+    expect(onChange).toHaveBeenLastCalledWith(leafOnly)
+    expect(onClear).not.toHaveBeenCalled()
+  })
+
   it('keeps the editor out of the panel until it is asked for', async () => {
     renderField(oneLeafTree)
 

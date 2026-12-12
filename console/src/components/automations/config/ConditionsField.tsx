@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react'
-import { cloneDeep, get, set } from 'lodash'
+import { cloneDeep, get, isEqual, set } from 'lodash'
 import { Button, Drawer, Popconfirm, Space } from 'antd'
 import { PlusOutlined, EditOutlined } from '@ant-design/icons'
 import { useLingui } from '@lingui/react/macro'
@@ -73,6 +73,13 @@ export const ConditionsField: React.FC<ConditionsFieldProps> = ({
   const [open, setOpen] = useState(false)
   // Where the editor's new, unconfirmed condition sits, if one is open.
   const newConditionRef = useRef<{ path: string; key: number } | undefined>(undefined)
+  // The conditions as they were when the drawer opened.
+  const openedRef = useRef<TreeNode | undefined>(undefined)
+
+  const openDrawer = () => {
+    openedRef.current = value
+    setOpen(true)
+  }
 
   const configured = HasLeaf(value)
   const leafCount = countLeaves(value)
@@ -102,7 +109,11 @@ export const ConditionsField: React.FC<ConditionsFieldProps> = ({
       }
     }
 
-    const pruned = pruneIncompleteConditions(tree)
+    let pruned = pruneIncompleteConditions(tree)
+    // Back to what the drawer opened on, the tree is handed back as it was saved: the editor wraps a
+    // condition saved alone at the root in a group, and that group alone would read as a change.
+    const opened = openedRef.current
+    if (pruned && opened && isEqual(pruned, asEditableRoot(opened))) pruned = opened
 
     if (!pruned) {
       if (HasLeaf(value)) onClear()
@@ -119,7 +130,7 @@ export const ConditionsField: React.FC<ConditionsFieldProps> = ({
       {!configured && readOnly && <div className="text-xs text-ink-3">{t`No conditions`}</div>}
 
       {!configured && !readOnly && (
-        <Button type="link" size="small" icon={<PlusOutlined />} onClick={() => setOpen(true)}>
+        <Button type="link" size="small" icon={<PlusOutlined />} onClick={openDrawer}>
           {addLabel}
         </Button>
       )}
@@ -135,7 +146,7 @@ export const ConditionsField: React.FC<ConditionsFieldProps> = ({
           <div className="mt-1 text-xs text-ink-3">{description}</div>
           {!readOnly && (
           <Space size="small" className="mt-2">
-            <Button type="link" size="small" icon={<EditOutlined />} onClick={() => setOpen(true)}>
+            <Button type="link" size="small" icon={<EditOutlined />} onClick={openDrawer}>
               {t`Edit`}
             </Button>
             {/* Confirmed, because one click here discards a whole tree that took real work to
