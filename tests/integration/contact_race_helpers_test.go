@@ -21,14 +21,15 @@ import (
 // every matching row write wait for an advisory lock the test holds. The actor stays inside
 // its statement, with the locks that statement has taken, until the gate is opened.
 type rowGate struct {
-	t      *testing.T
-	ctx    context.Context
-	db     *sql.DB
-	holder *sql.Conn
-	key    int32
-	name   string
-	table  string
-	opened bool
+	t        *testing.T
+	ctx      context.Context
+	db       *sql.DB
+	holder   *sql.Conn
+	key      int32
+	name     string
+	table    string
+	released bool
+	opened   bool
 }
 
 var lastRowGateKey atomic.Int32
@@ -43,6 +44,7 @@ func holdRows(t *testing.T, ctx context.Context, db *sql.DB, table, event, when 
 	holder, err := db.Conn(ctx)
 	require.NoError(t, err)
 	g.holder = holder
+	t.Cleanup(g.open)
 	_, err = holder.ExecContext(ctx, `SELECT pg_advisory_lock($1)`, int64(key))
 	require.NoError(t, err)
 
@@ -61,7 +63,6 @@ func holdRows(t *testing.T, ctx context.Context, db *sql.DB, table, event, when 
 		_, err := db.ExecContext(ctx, statement)
 		require.NoError(t, err, statement)
 	}
-	t.Cleanup(g.open)
 	return g
 }
 
@@ -69,7 +70,8 @@ func holdRows(t *testing.T, ctx context.Context, db *sql.DB, table, event, when 
 func (g *rowGate) held() int {
 	var n int
 	err := g.db.QueryRowContext(g.ctx, `SELECT count(*) FROM pg_locks
-		WHERE locktype = 'advisory' AND NOT granted AND classid = 0 AND objid = $1`, int64(g.key)).Scan(&n)
+		WHERE locktype = 'advisory' AND NOT granted AND classid = 0 AND objid = $1 AND objsubid = 1
+		AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`, int64(g.key)).Scan(&n)
 	if err != nil {
 		return -1
 	}
@@ -83,17 +85,38 @@ func (g *rowGate) waitHeld(what string) {
 	require.Eventually(g.t, func() bool { return g.held() == 1 }, 30*time.Second, 20*time.Millisecond, what)
 }
 
-// open lets the stopped statements go on, and removes the gate.
+// release lets the stopped statements go on without waiting for the trigger DDL.
+func (g *rowGate) release() {
+	if g.released {
+		return
+	}
+	g.released = true
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := g.holder.ExecContext(ctx, `SELECT pg_advisory_unlock($1)`, int64(g.key)); err != nil {
+		g.t.Errorf("release row gate %s: %v", g.name, err)
+	}
+	_ = g.holder.Close()
+}
+
+// open releases the gate and removes its trigger after the stopped statements finish.
 func (g *rowGate) open() {
 	if g.opened {
 		return
 	}
 	g.opened = true
-	// Once the lock is free the trigger stops nobody: it can go after the statements it held.
-	_, _ = g.holder.ExecContext(g.ctx, `SELECT pg_advisory_unlock($1)`, int64(g.key))
-	_ = g.holder.Close()
-	_, _ = g.db.ExecContext(g.ctx, fmt.Sprintf(`DROP TRIGGER IF EXISTS %s ON %s`, g.name, g.table))
-	_, _ = g.db.ExecContext(g.ctx, fmt.Sprintf(`DROP FUNCTION IF EXISTS %s()`, g.name))
+	g.release()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for _, statement := range []string{
+		fmt.Sprintf(`DROP TRIGGER IF EXISTS %s ON %s`, g.name, g.table),
+		fmt.Sprintf(`DROP FUNCTION IF EXISTS %s()`, g.name),
+	} {
+		if _, err := g.db.ExecContext(ctx, statement); err != nil {
+			g.t.Errorf("remove row gate %s: %v", g.name, err)
+			return
+		}
+	}
 }
 
 // uuidIs is a trigger condition on a uuid column.
