@@ -156,3 +156,14 @@ describe('workspaceService.inviteMember', () => {
     expect(Object.keys(permissions).sort()).toEqual([...ALL_PERMISSION_RESOURCES].sort())
   })
 })
+
+describe('workspaceService.setCompanyCustomFieldLabels', () => {
+  it('posts the company labels to their own endpoint', async () => {
+    await workspaceService.setCompanyCustomFieldLabels({
+      workspace_id: 'ws1',
+      company_custom_field_labels: { custom_string_1: 'Plan' }
+    })
+    expect(vi.mocked(api.post).mock.calls[0][0]).toBe('/api/workspaces.setCompanyCustomFieldLabels')
+    expect(sentBody()).toEqual({ workspace_id: 'ws1', company_custom_field_labels: { custom_string_1: 'Plan' } })
+  })
+})

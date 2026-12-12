@@ -52,6 +52,13 @@ describe('useNumberFormat', () => {
     expect(f.compact(2500)).toBe('2.5K')
   })
 
+  it('keeps the decimals of a decimal number', () => {
+    expect(inLocale('en').decimal(0.4)).toBe('0.4')
+    expect(inLocale('en').decimal(1234.5)).toBe('1,234.5')
+    expect(inLocale('fr').decimal(0.4)).toBe('0,4')
+    expect(inLocale('en').decimal(12)).toBe('12')
+  })
+
   it('takes the number of decimals of a percentage', () => {
     const f = inLocale('en')
     expect(f.percent(0.5, 0)).toBe('50%')

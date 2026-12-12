@@ -18,6 +18,7 @@ import { ForgetOptOutsCheckbox } from './ForgetOptOutsCheckbox'
 import { contactDisplayName, contactInitials, LIST_STATUS_LABEL, LIST_STATUS_TONE } from './contactDisplay'
 import type { ContactsView } from './contactsView'
 import { CUSTOM_DATETIME, CUSTOM_JSON, CUSTOM_NUMBER, CUSTOM_STRING } from './contactColumns'
+import { CompanyAvatar } from '../companies/CompanyAvatar'
 
 export const CONTACT_COLUMNS_STORAGE_KEY = 'contact_columns_visibility'
 
@@ -208,6 +209,26 @@ export function ContactsTable({
               <span className={`truncate ${name ? 'text-xs text-ink-3' : 'text-ink'}`}>{record.email}</span>
             </span>
           </div>
+        )
+      }
+    },
+    {
+      title: t`Company`,
+      key: 'company',
+      hidden: hidden('company'),
+      render: (_: unknown, record: Contact) => {
+        // The API answers the effective primary first.
+        const [main, ...others] = record.companies ?? []
+        if (!main) return <span className="text-ink-4">—</span>
+        return (
+          <span className="flex items-center gap-1.5 whitespace-nowrap">
+            <CompanyAvatar name={main.name} />
+            <span className="flex min-w-0 flex-col leading-tight">
+              <span className="max-w-48 truncate text-ink">{main.name}</span>
+              {main.role ? <span className="max-w-48 truncate text-xs text-ink-3">{main.role}</span> : null}
+            </span>
+            <MoreCount names={others.map((company) => company.name)} />
+          </span>
         )
       }
     },

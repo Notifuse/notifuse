@@ -86,7 +86,10 @@ AutomationTrigger:
         - email.unsubscribed
         - email.link_clicked
         - custom_event
-      description: The timeline event that starts a journey. `list.*` events need `list_id`, `segment.*` events `segment_id`, `custom_event` `custom_event_name`.
+        - company.linked
+        - company.link_updated
+        - company.unlinked
+      description: The timeline event that starts a journey. `list.*` events need `list_id`, `segment.*` events `segment_id`, `custom_event` `custom_event_name`. `company.*` events (a contact linked to a company, its link changed, or unlinked) take an optional `company_id`.
       example: list.subscribed
     list_id:
       type: string
@@ -94,6 +97,13 @@ AutomationTrigger:
     segment_id:
       type: string
       description: For segment events.
+    company_id:
+      type: string
+      maxLength: 32
+      description: >
+        For `company.*` events: only links to this company. Without it, links to any company start
+        a journey. Deleting a company records no `company.unlinked` event, and an automation
+        filtered on a deleted company no longer starts.
     custom_event_name:
       type: string
       description: For custom_event.

@@ -222,9 +222,9 @@ func TestCompanyWebhookTriggerSendsCreatedUpdatedAndDeletedOnce(t *testing.T) {
 	f := fixture(t)
 	f.subscribe(t, "companies", "company.created", "company.updated", "company.deleted")
 
-	created, _, err := f.repo.UpsertCompany(ctx, f.ws, &domain.Company{Name: "Acme", ExternalID: ns("crm-acme"), Domains: []string{"acme.com"}})
+	created, _, err := f.repo.UpsertCompany(ctx, f.ws, &domain.Company{Name: "Acme", ExternalID: ns("crm-acme"), Domains: []string{"acme.com"}}, domain.UpsertCompanyOptions{})
 	require.NoError(t, err)
-	_, _, err = f.repo.UpsertCompany(ctx, f.ws, &domain.Company{ID: created.ID, Name: "Acme Corp"})
+	_, _, err = f.repo.UpsertCompany(ctx, f.ws, &domain.Company{ID: created.ID, Name: "Acme Corp"}, domain.UpsertCompanyOptions{})
 	require.NoError(t, err)
 
 	// Technical columns and updated_at alone send nothing.

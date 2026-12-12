@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { i18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
 import { FieldPicker } from './FieldPicker'
-import { ContactsTableSchema, WebSessionChangesSchema } from './table_schemas'
+import { CompaniesTableSchema, ContactsTableSchema, WebSessionChangesSchema } from './table_schemas'
 
 class ResizeObserverStub {
   observe() {}
@@ -32,6 +32,16 @@ describe('FieldPicker', () => {
       expect(screen.getAllByText(group).length, group).toBeGreaterThan(0)
     }
     expect(optionTexts().some((text) => text.includes('Email'))).toBe(true)
+  })
+
+  it('groups the company fields, under the workspace labels of the companies', () => {
+    open({ schema: CompaniesTableSchema, customFieldLabels: { custom_string_1: 'Plan' } })
+    for (const group of ['Identity', 'Company', 'Contact details', 'Custom fields', 'Company dates']) {
+      expect(screen.getAllByText(group).length, group).toBeGreaterThan(0)
+    }
+    const texts = optionTexts()
+    expect(texts.some((text) => text.includes('Employees'))).toBe(true)
+    expect(texts.some((text) => text.includes('Plan') && text.includes('custom_string_1'))).toBe(true)
   })
 
   it('shows a renamed custom field with its technical name', () => {

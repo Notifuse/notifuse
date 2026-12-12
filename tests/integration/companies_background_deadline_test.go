@@ -348,6 +348,63 @@ func TestCompanyDeleteBatchAfterCommitKeepsSessionStatementTimeout(t *testing.T)
 	session("after a statement ended by the server")
 }
 
+// TestCompanyFanOutBatchKeepsSessionStatementTimeout: the same for a fan-out batch. On a pool
+// of one connection whose session has its own statement_timeout, after a committed batch, an
+// empty attempt and a batch ended by the server-side timeout, the same connection shows the
+// session's value.
+func TestCompanyFanOutBatchKeepsSessionStatementTimeout(t *testing.T) {
+	fixture := newCompanyDeadlineSuite(t)
+	f := fixture(t)
+	single := f.open(t, f.dbCfg.host, f.dbCfg.port)
+	_, err := single.Exec(`SET statement_timeout = '7777ms'`)
+	require.NoError(t, err)
+	var pid int
+	require.NoError(t, single.QueryRow(`SELECT pg_backend_pid()`).Scan(&pid))
+	bg := repository.NewCompanyBackgroundRepository(fixedConnectionRepo{WorkspaceRepository: f.wsRepo, db: single})
+	session := func(step string) {
+		t.Helper()
+		var now int
+		var timeout string
+		require.NoError(t, single.QueryRow(`SELECT pg_backend_pid()`).Scan(&now))
+		require.NoError(t, single.QueryRow(`SHOW statement_timeout`).Scan(&timeout))
+		assert.Equal(t, pid, now, "%s: the same connection", step)
+		assert.Equal(t, "7777ms", timeout, "%s: the session's statement_timeout", step)
+	}
+	attempt := func(statementTimeout time.Duration) (domain.CompanyFanOutAttempt, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		return bg.RunCompanyFanOutAttempt(ctx, f.ws, nil, nil, statementTimeout)
+	}
+
+	z := f.company(t, &domain.Company{Name: "Z"})
+	c := f.orderedContacts(t, z, 2)
+	_, err = f.db.Exec(`UPDATE companies SET segment_refresh_revision = segment_refresh_revision + 1 WHERE id = $1`, z)
+	require.NoError(t, err)
+
+	got, err := attempt(5 * time.Second)
+	require.NoError(t, err)
+	require.Equal(t, domain.CompanyBackgroundDone, got.Outcome)
+	session("after a batch")
+
+	got, err = attempt(5 * time.Second)
+	require.NoError(t, err)
+	require.Equal(t, domain.CompanyBackgroundEmpty, got.Outcome)
+	session("after an empty attempt")
+
+	// The server-side timeout ends the batch's wait for a contact another transaction holds,
+	// while the context is alive: the transaction rolls back on the same connection.
+	_, err = f.db.Exec(`UPDATE companies SET segment_refresh_revision = segment_refresh_revision + 1 WHERE id = $1`, z)
+	require.NoError(t, err)
+	h := f.hold(t, `SELECT id FROM contacts WHERE id = $1::uuid FOR UPDATE`, c[0])
+	started := time.Now()
+	got, err = attempt(300 * time.Millisecond)
+	assert.Error(t, err)
+	assert.Equal(t, domain.CompanyBackgroundAbandoned, got.Outcome)
+	assert.Less(t, time.Since(started), 2*time.Second, "the transaction's own statement_timeout ended the wait")
+	require.NoError(t, h.tx.Rollback())
+	session("after a statement ended by the server")
+}
+
 // ---------------------------------------------------------------------------------------
 // The server-side net under the deadline.
 

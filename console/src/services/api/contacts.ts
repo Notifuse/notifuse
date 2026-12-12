@@ -1,4 +1,5 @@
 import { api } from './client'
+import type { ContactCompany } from './companies'
 
 export interface ListContactsRequest {
   workspace_id: string
@@ -17,6 +18,10 @@ export interface ListContactsRequest {
   list_id?: string
   contact_list_status?: string
   segments?: string[]
+  // Contacts linked to this company.
+  company_id?: string
+  // Adds each contact's companies (`companies`), the primary first.
+  with_companies?: boolean
   // granted, denied, or unknown (no consent recorded)
   tracking_opens_consent?: TrackingConsentFilter
   tracking_clicks_consent?: TrackingConsentFilter
@@ -110,6 +115,12 @@ export interface Contact {
     matched_at?: string
     computed_at?: string
   }[]
+
+  /**
+   * The contact's companies, the effective primary first: on a contact read, and on
+   * contacts.list with with_companies.
+   */
+  companies?: ContactCompany[]
 }
 
 export interface ListContactsResponse {
@@ -133,9 +144,22 @@ export interface UpsertContactOperation {
   contact?: Contact
 }
 
+/** One company of an imported row, as contacts.import reads it: designated by its domain or its external ID. */
+export interface ContactCompanyImportEntry {
+  domain?: string
+  external_id?: string
+  role?: string
+  set_primary?: boolean
+}
+
+/** One row as contacts.import receives it: a contact's fields, and the companies to link it to. */
+export type ContactImportRow = Omit<Partial<Contact>, 'companies'> & { companies?: ContactCompanyImportEntry[] }
+
 export interface BatchImportContactsResponse {
   operations: UpsertContactOperation[]
   error?: string
+  /** The links the call created from the domains of the emails: links that already existed are not counted. */
+  linked_by_email_domain?: number
 }
 
 export interface DeleteContactResponse {
@@ -177,6 +201,8 @@ export const contactsApi = {
     if (params.cursor) searchParams.append('cursor', params.cursor)
     if (params.with_contact_lists)
       searchParams.append('with_contact_lists', params.with_contact_lists.toString())
+    if (params.company_id) searchParams.append('company_id', params.company_id)
+    if (params.with_companies) searchParams.append('with_companies', 'true')
     if (params.export) searchParams.append('export', 'true')
     return api.get<ListContactsResponse>(`/api/contacts.list?${searchParams.toString()}`)
   },
@@ -193,13 +219,16 @@ export const contactsApi = {
 
   batchImport: async (params: {
     workspace_id: string
-    contacts: Partial<Contact>[]
+    contacts: ContactImportRow[]
     subscribe_to_lists?: string[]
+    /** Links each row with an email and no company to the existing company of its email's domain. */
+    link_companies_by_email_domain?: boolean
   }): Promise<BatchImportContactsResponse> => {
     return api.post('/api/contacts.import', {
       workspace_id: params.workspace_id,
       contacts: params.contacts,
-      subscribe_to_lists: params.subscribe_to_lists
+      subscribe_to_lists: params.subscribe_to_lists,
+      ...(params.link_companies_by_email_domain ? { link_companies_by_email_domain: true } : {})
     })
   },
 

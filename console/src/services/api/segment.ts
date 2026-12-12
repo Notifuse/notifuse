@@ -16,7 +16,13 @@ export type SegmentStatus = 'active' | 'deleted' | 'building'
 // Tree structure types
 export type TreeNodeKind = 'branch' | 'leaf'
 export type BooleanOperator = 'and' | 'or'
-export type SourceType = 'contacts' | 'contact_lists' | 'contact_timeline' | 'custom_events_goals' | 'retention'
+export type SourceType =
+  | 'contacts'
+  | 'contact_lists'
+  | 'contact_timeline'
+  | 'custom_events_goals'
+  | 'retention'
+  | 'companies'
 
 // Dimension filter types
 export type FieldType = 'string' | 'number' | 'time' | 'json'
@@ -129,6 +135,25 @@ export interface TreeNodeLeaf {
   contact_timeline?: ContactTimelineCondition
   custom_events_goal?: CustomEventsGoalCondition
   retention?: RetentionCondition
+  company?: CompanyCondition
+}
+
+/** Who a company condition looks at: any company of the contact, or its main company. */
+export type CompanyConditionScope = 'any' | 'primary'
+
+/** How a company condition reads the contact's role in the company. Absent means any role. */
+export type CompanyRoleOperator = 'any' | 'contains' | 'equals' | 'is_not_set'
+
+/**
+ * Contacts that have (`in`) or have not (`not_in`) a company, or a main company, meeting every
+ * filter, with the role given. The filters and the role all apply to the same company.
+ */
+export interface CompanyCondition {
+  operator: 'in' | 'not_in'
+  scope: CompanyConditionScope
+  role_operator?: CompanyRoleOperator
+  role_value?: string
+  filters?: DimensionFilter[]
 }
 
 /** Contacts the inactive-contact retention category deletes within `days` (1 to 365). */

@@ -240,3 +240,27 @@ func TestDiagnoseSegmentValue(t *testing.T) {
 		assert.Nil(t, diagnoseSegmentValue(ctx, db, diagLeaf(renewedAfter), nil, nil))
 	})
 }
+
+func TestDiagnoseSegmentValueOfCompanyField(t *testing.T) {
+	ctx := context.Background()
+	companyRenewed := &domain.DimensionFilter{FieldName: "custom_json_2", FieldType: "time", Operator: "after_date",
+		JSONPath: []string{"renewed_at"}, StringValues: []string{"2026-01-01T00:00:00Z"}}
+	tree := &domain.TreeNode{Kind: "leaf", Leaf: &domain.TreeNodeLeaf{Source: domain.CompaniesLeafSource,
+		Company: &domain.CompanyCondition{Operator: "in", Scope: "any", Filters: []*domain.DimensionFilter{companyRenewed}}}}
+
+	assert.Equal(t, []segmentValueCandidate{
+		{column: "co.custom_json_2", path: []string{"renewed_at"}, valueType: domain.SegmentValueTypeDate, company: true},
+	}, segmentValueCandidates(NewQueryBuilder(), tree))
+
+	text := `(co.custom_json_2['renewed_at'] #>> '{}')`
+	db, mock := newDiagnosisMock(t)
+	mock.ExpectQuery(`SELECT contacts.id::text, contacts.email, `+text+` FROM contacts JOIN contact_companies cc ON cc.contact_id = contacts.id JOIN companies co ON co.id = cc.company_id WHERE `+
+		text+` IS NOT NULL AND NOT pg_input_is_valid(`+text+`, 'timestamptz') AND `+text+` = $1 AND co.deleting_at IS NULL AND contacts.id = ANY($2::uuid[]) LIMIT 1`).
+		WithArgs("2026-02-30", `{"`+diagContactID+`"}`).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "email", "v"}).AddRow(diagContactID, "jane@example.com", "2026-02-30"))
+
+	got := diagnoseSegmentValue(ctx, db, tree, outOfRange, []string{diagContactID})
+	assert.Equal(t, &domain.SegmentValueError{Column: "company.custom_json_2", Path: []string{"renewed_at"},
+		Type: domain.SegmentValueTypeDate, ContactID: diagContactID, Email: "jane@example.com", Value: "2026-02-30", Cause: outOfRange.Message}, got)
+	require.NoError(t, mock.ExpectationsWereMet())
+}

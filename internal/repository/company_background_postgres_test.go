@@ -227,8 +227,108 @@ func TestRunCompanyDeletionAttempt(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
 		defer cancel()
 		got, err := repo.RunCompanyDeletionAttempt(ctx, "ws", nil, nil, 5*time.Second)
+		assert.ErrorIs(t, err, domain.ErrCompanyBackgroundTooLate)
+		assert.Equal(t, domain.CompanyBackgroundNotStarted, got.Outcome)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+}
+
+const (
+	fanOutSettings = `SELECT set_config\('statement_timeout', \$1, true\)`
+	fanOutPick     = `SELECT id, segment_refresh_revision, segment_swept_revision, segment_refresh_cursor::text FROM companies\s+WHERE deleting_at IS NULL AND \(segment_refresh_revision > segment_swept_revision OR segment_refresh_cursor IS NOT NULL\)\s+AND NOT \(id = ANY\(\$1::text\[\]\)\)`
+	fanOutBatch    = `WITH b AS \(\s+SELECT cc.contact_id FROM contact_companies cc\s+JOIN contacts c ON c.id = cc.contact_id\s+WHERE cc.company_id = \$1\s+AND cc.contact_id > COALESCE\(\$2::uuid, '00000000-0000-0000-0000-000000000000'::uuid\)\s+AND c.id > COALESCE\(\$2::uuid, '00000000-0000-0000-0000-000000000000'::uuid\)\s+ORDER BY cc.contact_id LIMIT \$4\s+FOR KEY SHARE OF c\s+\), ins AS \(\s+INSERT INTO contact_segment_queue \(contact_id, queued_at\)\s+SELECT contact_id, clock_timestamp\(\) FROM b ORDER BY contact_id\s+ON CONFLICT \(contact_id\) DO NOTHING\s+\)\s+UPDATE companies SET\s+segment_swept_revision = \$3,\s+segment_refresh_cursor = CASE WHEN \(SELECT count\(\*\) FROM b\) < \$4 THEN NULL\s+ELSE \(SELECT contact_id FROM b ORDER BY contact_id DESC LIMIT 1\) END\s+WHERE id = \$1\s+RETURNING \(SELECT count\(\*\) FROM b\)`
+)
+
+func TestRunCompanyFanOutAttempt(t *testing.T) {
+	after := "c1"
+	cursor := "0190a000-0000-7000-8000-000000000001"
+
+	t.Run("nothing after the pointer: once from the start, then empty", func(t *testing.T) {
+		repo, mock := newCompanyBackgroundRepo(t)
+		mock.ExpectBegin()
+		mock.ExpectExec(fanOutSettings).WithArgs("5000ms").WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectQuery(fanOutPick+`\s+AND id > \$2\s+ORDER BY id LIMIT 1 FOR NO KEY UPDATE SKIP LOCKED`).WithArgs("{}", after).WillReturnError(sql.ErrNoRows)
+		mock.ExpectQuery(fanOutPick + `\s+ORDER BY id LIMIT 1 FOR NO KEY UPDATE SKIP LOCKED`).WithArgs("{}").WillReturnError(sql.ErrNoRows)
+		mock.ExpectRollback()
+		got, err := repo.RunCompanyFanOutAttempt(context.Background(), "ws", &after, nil, 5*time.Second)
+		require.NoError(t, err)
+		assert.Equal(t, domain.CompanyBackgroundEmpty, got.Outcome)
+		assert.Nil(t, got.Tried)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("first batch of a sweep acknowledges the refresh revision", func(t *testing.T) {
+		repo, mock := newCompanyBackgroundRepo(t)
+		mock.ExpectBegin()
+		mock.ExpectExec(fanOutSettings).WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectQuery(fanOutPick).WithArgs(`{"x"}`).
+			WillReturnRows(sqlmock.NewRows([]string{"id", "r", "s", "cursor"}).AddRow("c2", 7, 5, nil))
+		mock.ExpectQuery(fanOutBatch).WithArgs("c2", nil, int64(7), domain.CompanyFanOutBatchSize).
+			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(12))
+		mock.ExpectCommit()
+		got, err := repo.RunCompanyFanOutAttempt(context.Background(), "ws", nil, []string{"x"}, 5*time.Second)
+		require.NoError(t, err)
+		assert.Equal(t, domain.CompanyBackgroundDone, got.Outcome)
+		require.NotNil(t, got.Tried)
+		assert.Equal(t, "c2", *got.Tried)
+		assert.Equal(t, 12, got.Selected)
+		assert.True(t, got.SweepDone)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("a sweep in progress keeps the swept revision", func(t *testing.T) {
+		repo, mock := newCompanyBackgroundRepo(t)
+		mock.ExpectBegin()
+		mock.ExpectExec(fanOutSettings).WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectQuery(fanOutPick).WillReturnRows(sqlmock.NewRows([]string{"id", "r", "s", "cursor"}).AddRow("c2", 9, 7, cursor))
+		mock.ExpectQuery(fanOutBatch).WithArgs("c2", cursor, int64(7), domain.CompanyFanOutBatchSize).
+			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(domain.CompanyFanOutBatchSize))
+		mock.ExpectCommit()
+		got, err := repo.RunCompanyFanOutAttempt(context.Background(), "ws", nil, nil, 5*time.Second)
+		require.NoError(t, err)
+		assert.Equal(t, domain.CompanyBackgroundDone, got.Outcome)
+		assert.False(t, got.SweepDone)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("a deadlock runs the transaction again, up to three times", func(t *testing.T) {
+		repo, mock := newCompanyBackgroundRepo(t)
+		for i := 0; i < 3; i++ {
+			mock.ExpectBegin()
+			mock.ExpectExec(fanOutSettings).WillReturnResult(sqlmock.NewResult(0, 0))
+			mock.ExpectQuery(fanOutPick).WillReturnRows(sqlmock.NewRows([]string{"id", "r", "s", "cursor"}).AddRow("c2", 1, 0, nil))
+			mock.ExpectQuery(fanOutBatch).WillReturnError(&pq.Error{Code: "40P01"})
+			mock.ExpectRollback()
+		}
+		got, err := repo.RunCompanyFanOutAttempt(context.Background(), "ws", nil, nil, 5*time.Second)
 		assert.Error(t, err)
 		assert.Equal(t, domain.CompanyBackgroundAbandoned, got.Outcome)
+		require.NotNil(t, got.Tried)
+		assert.Equal(t, "c2", *got.Tried)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("a failed commit abandons", func(t *testing.T) {
+		repo, mock := newCompanyBackgroundRepo(t)
+		mock.ExpectBegin()
+		mock.ExpectExec(fanOutSettings).WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectQuery(fanOutPick).WillReturnRows(sqlmock.NewRows([]string{"id", "r", "s", "cursor"}).AddRow("c2", 1, 0, nil))
+		mock.ExpectQuery(fanOutBatch).WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(3))
+		mock.ExpectCommit().WillReturnError(errors.New("connection reset"))
+		got, err := repo.RunCompanyFanOutAttempt(context.Background(), "ws", nil, nil, 5*time.Second)
+		assert.Error(t, err)
+		assert.Equal(t, domain.CompanyBackgroundAbandoned, got.Outcome)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("too little time to start: not started", func(t *testing.T) {
+		repo, mock := newCompanyBackgroundRepo(t)
+		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+		defer cancel()
+		got, err := repo.RunCompanyFanOutAttempt(ctx, "ws", nil, nil, 5*time.Second)
+		assert.ErrorIs(t, err, domain.ErrCompanyBackgroundTooLate)
+		assert.Equal(t, domain.CompanyBackgroundNotStarted, got.Outcome)
+		assert.Nil(t, got.Tried)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 }

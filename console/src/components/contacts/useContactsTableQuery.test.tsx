@@ -49,6 +49,21 @@ describe('useContactsTableQuery', () => {
     })
   })
 
+  it('asks for the companies under its own key, so a cached page without them is not reused', async () => {
+    const { result } = renderHook(
+      () =>
+        [
+          useContactsTableQuery('ws', { limit: 50 }),
+          useContactsTableQuery('ws', { limit: 50 }, { withCompanies: true })
+        ] as const,
+      { wrapper }
+    )
+    await waitFor(() => expect(result.current[1].data?.contacts).toHaveLength(50))
+    expect(contactsApi.list).toHaveBeenCalledTimes(2)
+    const calls = vi.mocked(contactsApi.list).mock.calls.map(([params]) => params.with_companies)
+    expect(calls.sort()).toEqual([true, undefined])
+  })
+
   it('shares one fetch between the page and the sheet, whatever contact is open', async () => {
     const page = toTableSearch({ limit: 50, list_id: 'news' })
     const sheet = toTableSearch({ limit: 50, list_id: 'news', contact: 'c1@x.com' })

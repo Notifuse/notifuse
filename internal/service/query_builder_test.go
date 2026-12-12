@@ -1756,9 +1756,8 @@ func TestQueryBuilder_BuildSQL_JSONFiltering(t *testing.T) {
 
 		sql, args, err := qb.BuildSQL(tree)
 		require.NoError(t, err)
-		// The typeof test is not decoration: jsonb's ? matches a top-level scalar string too, so
-		// `custom_json_1 ? 'user'` alone is satisfied by the bare string "user".
-		assert.Contains(t, sql, "(jsonb_typeof(custom_json_1) = 'object' AND custom_json_1 ? $1)")
+		// A subscript is NULL on a scalar, so the bare string "user" does not hold the key.
+		assert.Contains(t, sql, "(custom_json_1[$1::text]) IS NOT NULL")
 		assert.Equal(t, []interface{}{"user"}, args)
 	})
 
@@ -1782,8 +1781,38 @@ func TestQueryBuilder_BuildSQL_JSONFiltering(t *testing.T) {
 
 		sql, args, err := qb.BuildSQL(tree)
 		require.NoError(t, err)
-		assert.Contains(t, sql, "NOT (jsonb_typeof(custom_json_2) = 'object' AND custom_json_2 ? $1)")
+		assert.Contains(t, sql, "(custom_json_2[$1::text]) IS NULL")
 		assert.Equal(t, []interface{}{"premium"}, args)
+	})
+
+	t.Run("JSON existence checks the whole path, each key a text subscript", func(t *testing.T) {
+		cases := []struct {
+			op, want string
+			path     []string
+		}{
+			{"is_set", "(custom_json_1[$1::text][$2::text]) IS NOT NULL", []string{"billing", "plan"}},
+			{"is_not_set", "(custom_json_1[$1::text][$2::text]) IS NULL", []string{"billing", "plan"}},
+			// Digit-only keys stay text: no integer overflow, "01" stays "01", and on an array
+			// a text subscript still reads the element at that index.
+			{"is_set", "(custom_json_1[$1::text][$2::text][$3::text]) IS NOT NULL", []string{"items", "0", "99999999999"}},
+			{"is_set", "(custom_json_1[$1::text]) IS NOT NULL", []string{"01"}},
+			{"is_set", "(custom_json_1[$1::text][$2::text]) IS NOT NULL", []string{"it's", "a\\b"}},
+		}
+		for _, c := range cases {
+			sql, args, err := qb.BuildSQL(&domain.TreeNode{Kind: "leaf", Leaf: &domain.TreeNodeLeaf{
+				Source: "contacts",
+				Contact: &domain.ContactCondition{Filters: []*domain.DimensionFilter{
+					{FieldName: "custom_json_1", FieldType: "json", Operator: c.op, JSONPath: c.path},
+				}},
+			}})
+			require.NoError(t, err)
+			assert.Contains(t, sql, c.want)
+			want := make([]interface{}, len(c.path))
+			for i, k := range c.path {
+				want[i] = k
+			}
+			assert.Equal(t, want, args)
+		}
 	})
 
 	t.Run("JSON key with special characters", func(t *testing.T) {
@@ -1833,8 +1862,7 @@ func TestQueryBuilder_BuildSQL_JSONFiltering(t *testing.T) {
 
 		sql, args, err := qb.BuildSQL(tree)
 		require.NoError(t, err)
-		// Objects stay eligible here — in_array is the only way to ask about a nested key, since
-		// is_set reads JSONPath[0] alone — but a scalar never is.
+		// Objects stay eligible here, as they always were for in_array; a scalar never is.
 		assert.Contains(t, sql, "(jsonb_typeof(custom_json_1['tags']) IN ('object', 'array') AND custom_json_1['tags'] ? $1)")
 		assert.Equal(t, []interface{}{"premium"}, args)
 	})
@@ -2716,8 +2744,7 @@ func TestQueryBuilder_JSONScalarCannotSatisfyKeyOrNumericFilters(t *testing.T) {
 			JSONPath:  []string{"tier"},
 		}
 
-		assert.Contains(t, segmentSQL(t, filter),
-			"(jsonb_typeof(custom_json_1) = 'object' AND custom_json_1 ? $1)")
+		assert.Contains(t, segmentSQL(t, filter), "(custom_json_1[$1::text]) IS NOT NULL")
 
 		// The same filter compiled into an automation's PL/pgSQL trigger body, where a wrong
 		// answer enrols the wrong contacts instead of mailing them.
@@ -2729,7 +2756,7 @@ func TestQueryBuilder_JSONScalarCannotSatisfyKeyOrNumericFilters(t *testing.T) {
 			},
 		}, "NEW.contact_id")
 		require.NoError(t, err)
-		assert.Contains(t, trigger, "(jsonb_typeof(custom_json_1) = 'object' AND custom_json_1 ? $1)")
+		assert.Contains(t, trigger, "(custom_json_1[$1::text]) IS NOT NULL")
 	})
 
 	// field_type "string" rather than "json": tree validation demands a json_path from a "json"
@@ -2923,11 +2950,51 @@ func TestQueryBuilder_JSONScalarSemanticsOnPostgres(t *testing.T) {
 		assert.Equal(t, []string{"object@example.com"}, matchedEmails(t, db, query, args))
 	})
 
+	t.Run("is_set and is_not_set on a nested key check the whole path", func(t *testing.T) {
+		seedJSONContacts(t, db, map[string]string{
+			"plan@example.com":      `{"billing":{"plan":"pro"}}`,
+			"nullplan@example.com":  `{"billing":{"plan":null}}`,
+			"noplan@example.com":    `{"billing":{}}`,
+			"scalar@example.com":    `{"billing":"plan"}`,
+			"nobilling@example.com": `{"tier":"gold"}`,
+			"empty@example.com":     ``,
+		})
+
+		filter := &domain.DimensionFilter{FieldName: "custom_json_1", FieldType: "json", Operator: "is_set", JSONPath: []string{"billing", "plan"}}
+		query, args := buildSegment(t, filter)
+		// A key holding JSON null is set, as `?` has always answered for a top-level key.
+		assert.Equal(t, []string{"nullplan@example.com", "plan@example.com"}, matchedEmails(t, db, query, args))
+
+		filter.Operator = "is_not_set"
+		query, args = buildSegment(t, filter)
+		assert.Equal(t, []string{"empty@example.com", "nobilling@example.com", "noplan@example.com", "scalar@example.com"},
+			matchedEmails(t, db, query, args))
+	})
+
+	t.Run("digit-only keys read object keys as text and array elements by index", func(t *testing.T) {
+		seedJSONContacts(t, db, map[string]string{
+			"array@example.com":  `[5,6]`,
+			"zero@example.com":   `{"0":1}`,
+			"padded@example.com": `{"01":1}`,
+			"one@example.com":    `{"1":1}`,
+			"big@example.com":    `{"99999999999":1}`,
+		})
+		match := func(path ...string) []string {
+			query, args := buildSegment(t, &domain.DimensionFilter{FieldName: "custom_json_1", FieldType: "json", Operator: "is_set", JSONPath: path})
+			return matchedEmails(t, db, query, args)
+		}
+		assert.Equal(t, []string{"array@example.com", "zero@example.com"}, match("0"))
+		// On an array the key is read as an index: "01" is element 1.
+		assert.Equal(t, []string{"array@example.com", "padded@example.com"}, match("01"))
+		assert.Equal(t, []string{"big@example.com"}, match("99999999999"))
+	})
+
 	t.Run("a contact holding the key stops matching is_not_set", func(t *testing.T) {
 		seedJSONContacts(t, db, map[string]string{
 			"object@example.com": `{"tier":"gold"}`,
 			"scalar@example.com": `"tier"`,
 			"other@example.com":  `{"plan":"free"}`,
+			"null@example.com":   ``,
 		})
 
 		query, args := buildSegment(t, &domain.DimensionFilter{
@@ -2937,7 +3004,8 @@ func TestQueryBuilder_JSONScalarSemanticsOnPostgres(t *testing.T) {
 			JSONPath:  []string{"tier"},
 		})
 
-		assert.Equal(t, []string{"other@example.com", "scalar@example.com"},
+		// An empty column holds no key either.
+		assert.Equal(t, []string{"null@example.com", "other@example.com", "scalar@example.com"},
 			matchedEmails(t, db, query, args))
 	})
 

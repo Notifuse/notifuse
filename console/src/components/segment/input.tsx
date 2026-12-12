@@ -26,7 +26,7 @@ import {
   LeafActionForm,
   LeafContactForm,
   LeafContactListForm,
-  LeafCustomEventsGoalForm, LeafRetentionForm
+  LeafCustomEventsGoalForm, LeafRetentionForm, LeafCompanyForm
 } from './form_leaf'
 import { ConditionIcon, type ConditionTone } from './conditionUi'
 import { ConditionSentence } from './ConditionSentence'
@@ -49,12 +49,18 @@ export type TreeNodeInputProps = {
   // names its template by ID, and its template field is locked. Defaults to true.
   canReadTemplates?: boolean
   customFieldLabels?: Record<string, string>
+  /** The workspace's names of the companies' custom fields, for the company condition. */
+  companyCustomFieldLabels?: Record<string, string>
   // Reports the tree as it would stand if the condition currently open in the form were confirmed,
   // and undefined once no condition is open. Lets the drawer preview an in-progress condition.
   onDraftTreeChange?: (draftTree: TreeNode | undefined, countable?: boolean) => void
   // Told whenever a condition opens in its editor or closes, so a caller can refuse to save, or to
   // close, while one is half-written.
   onEditingChange?: (open: boolean) => void
+  // Told where the condition just added sits while it is open and not yet confirmed, and undefined
+  // otherwise. A new condition is in the tree from the moment its type is picked, with its defaults,
+  // so a caller that closes the editor uses this to drop a condition the user never confirmed.
+  onNewConditionChange?: (location: { path: string; key: number } | undefined) => void
   // Shown above the add buttons while the root group has no condition yet.
   emptyState?: ReactNode
 }
@@ -63,6 +69,7 @@ export type TreeNodeInputProps = {
 const SOURCE_TITLES: Record<string, MessageDescriptor> = {
   contacts: msg`Contact property`,
   contact_lists: msg`List subscription`,
+  companies: msg`Company`,
   contact_timeline: msg`Activity`,
   custom_events_goals: msg`Goal`,
   retention: msg`Data retention`
@@ -71,6 +78,7 @@ const SOURCE_TITLES: Record<string, MessageDescriptor> = {
 const SOURCE_DESCRIPTIONS: Record<string, MessageDescriptor> = {
   contacts: msg`Email, country, language, custom fields, tracking consent…`,
   contact_lists: msg`Is or is not in a list, with a status`,
+  companies: msg`Industry, employees, domain… of its companies, and its role`,
   contact_timeline: msg`Emails sent, opened, clicked… pages viewed and website visits`,
   custom_events_goals: msg`Purchases, sign-ups, leads… count them or add up their value`,
   retention: msg`Contacts the inactive-contact retention deletes soon`
@@ -97,12 +105,17 @@ export const TreeNodeInput = (props: TreeNodeInputProps) => {
   onDraftTreeChangeRef.current = props.onDraftTreeChange
   const onEditingChangeRef = useRef(props.onEditingChange)
   onEditingChangeRef.current = props.onEditingChange
+  const onNewConditionChangeRef = useRef(props.onNewConditionChange)
+  onNewConditionChangeRef.current = props.onNewConditionChange
 
   // A draft only ever describes the condition open in the form. Whenever that changes — opened,
   // confirmed, cancelled, or swapped for another condition — the committed tree takes over again.
   useEffect(() => {
     onDraftTreeChangeRef.current?.(undefined)
     onEditingChangeRef.current?.(!!editingNodeLeaf)
+    onNewConditionChangeRef.current?.(
+      editingNodeLeaf?.is_new ? { path: editingNodeLeaf.path, key: editingNodeLeaf.key } : undefined
+    )
   }, [editingNodeLeaf])
 
   // Where the keyboard goes back to once the open condition closes: its pen button, or the add
@@ -210,6 +223,8 @@ export const TreeNodeInput = (props: TreeNodeInputProps) => {
     // The values each condition type starts with
     if (source === 'contact_lists') {
       leaf.contact_list = { operator: 'in', list_id: '', status: undefined }
+    } else if (source === 'companies') {
+      leaf.company = { operator: 'in', scope: 'any', role_operator: 'any', filters: [] }
     } else if (source === 'contacts') {
       leaf.contact = { filters: [] as DimensionFilter[] }
     } else if (source === 'retention') {
@@ -359,6 +374,9 @@ export const TreeNodeInput = (props: TreeNodeInputProps) => {
       if (source === 'contacts') return <LeafContactForm {...formProps} />
       if (source === 'contact_lists') return <LeafContactListForm {...formProps} lists={props.lists || []} />
       if (source === 'custom_events_goals') return <LeafCustomEventsGoalForm {...formProps} />
+      if (source === 'companies') {
+        return <LeafCompanyForm {...formProps} customFieldLabels={props.companyCustomFieldLabels} />
+      }
       if (source === 'retention') return <LeafRetentionForm {...formProps} workspaceId={props.workspaceId} />
       return (
         <LeafActionForm {...formProps} workspaceId={props.workspaceId} canReadTemplates={props.canReadTemplates} />
@@ -387,6 +405,7 @@ export const TreeNodeInput = (props: TreeNodeInputProps) => {
             lists={props.lists}
             workspaceId={props.workspaceId}
             customFieldLabels={props.customFieldLabels}
+            companyCustomFieldLabels={props.companyCustomFieldLabels}
             templateName={templateName}
           />
         </div>

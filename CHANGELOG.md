@@ -16,11 +16,17 @@ All notable changes to this project will be documented in this file.
 ### Features
 
 - Contacts have an ID, and their email can be changed in the contact drawer or through `contacts.upsert`. Lists, messages, timeline, events, segments and automations follow the contact. The API takes `contact_id` wherever it took an email and returns it with contacts, messages, subscriptions, events and webhook payloads. `contacts.getByID` is new, templates get `contact.id`, and `contact.updated` carries `previous_email`. Unsubscribes, bounces and complaints stay with the contact and also block the address it left. An email queued for a contact that changed address or was deleted is not sent.
-- Companies: a contact can be linked to several companies, with a role and one main company. A company has a name, an address, email domains and custom fields. Use the `companies.*` routes, the `companies` field of `contacts.upsert` and `contacts.import`, or MCP; `link_companies_by_email_domain` links imported contacts to the existing company that owns their email domain. Contact reads include companies, `contacts.list` filters by company, and webhooks can receive `company.*` events. Companies use the contacts permissions.
+- Companies: a contact can be linked to several companies, with a role and one main company. A company has a name, an address, email domains and custom fields, and uses the contacts permissions.
+  - Console: a **Companies** page, the companies on a contact's sheet, a **Company** column and filter on contacts, and company columns in the CSV import. Name the custom fields in **Settings** → **Custom fields**.
+  - Segments and the **Filter** node of automations can select contacts by company, main company or role. Automations can start when a contact's link to a company is added, changed or removed.
+  - Email templates get the main company as `{{ contact.company }}` and all of them as `{{ contact.companies }}`. A contact may have none, so write `{{ contact.company.name | default: 'your team' }}`.
+  - API and MCP: the `companies.*` routes and the `companies` field of `contacts.upsert` and `contacts.import`. `link_companies_by_email_domain` links imported contacts to the existing company that owns their email domain. Contact reads include companies, `contacts.list` filters by company, and webhooks can receive `company.*` events.
 
 ### Improvements
 
 - Webhooks can receive `template.created`, `template.updated` (each new version) and `template.deleted`, with the whole template in the payload, blog templates included.
+- "Is set" on a nested key of a custom JSON field, such as `billing.plan`, now checks the whole path in segments and automations, and "is not set" also matches contacts whose field is empty. The upgrade recompiles existing ones.
+- Custom field labels with accented letters can now use the full 100 characters.
 - Each workspace has its own MCP URL, `<API_ENDPOINT>/mcp/<workspace ID>` (**Settings** → **AI** → **MCP**), so one assistant can connect several workspaces. That URL only reaches its workspace and only takes its API keys. Connectors on `/mcp` keep working.
 
 ### Fixes

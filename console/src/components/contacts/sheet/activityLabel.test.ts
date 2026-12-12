@@ -74,3 +74,17 @@ describe('activityLabel', () => {
     ).toBe('Reply')
   })
 })
+
+describe('activityLabel: companies', () => {
+  it('names the company of a link, by its recorded name once the company is gone', () => {
+    expect(
+      activityLabel(entry({ entity_type: 'contact_company', kind: 'company.linked', entity_data: { id: 'cp', name: 'Clinique du Parc' } as never }), i18n)
+    ).toBe('Company · Clinique du Parc')
+    expect(
+      activityLabel(
+        entry({ entity_type: 'contact_company', kind: 'company.unlinked', changes: { company_name: { old: 'Mutuelle Armorique' } } }),
+        i18n
+      )
+    ).toBe('Company · Mutuelle Armorique')
+  })
+})

@@ -192,6 +192,95 @@ describe('useCsvImportRun', () => {
     expect(result.current.state).toMatchObject({ created: 2, merged: 1, failed: 0, row: 3 })
   })
 
+  it('counts no merged row when the server answers every row, as it does for rows with a company', async () => {
+    // A row with a company makes the server apply the batch row by row: an email repeated is two
+    // answers, which the console could not predict.
+    batchImport.mockResolvedValue({
+      operations: [
+        { email: 'a@x.co', action: 'create' },
+        { email: 'b@x.co', action: 'create' },
+        { email: 'a@x.co', action: 'update' }
+      ]
+    } as BatchImportContactsResponse)
+    const headers = ['email', 'domain']
+    const rows = [['a@x.co', 'acme.com'], ['b@x.co', ''], ['a@x.co', '']]
+    const { result } = renderHook(() => useCsvImportRun({ workspaceId: 'ws1' }))
+    await act(async () =>
+      result.current.start(input(0, { headers, rows, mappings: { email: 'email', company_domain: 'domain' } }))
+    )
+    expect(batchImport.mock.calls[0][0].contacts[0]).toEqual({ email: 'a@x.co', companies: [{ domain: 'acme.com' }] })
+    expect(result.current.state).toMatchObject({ created: 2, updated: 1, merged: 0, failed: 0 })
+  })
+
+  it('counts no merged row for a batch that answers an error or fails', async () => {
+    batchImport.mockResolvedValueOnce({ operations: [], error: 'quota exceeded' } as BatchImportContactsResponse)
+    batchImport.mockRejectedValueOnce(new Error('network error'))
+    const { result } = renderHook(() => useCsvImportRun({ workspaceId: 'ws1' }))
+    await act(async () => result.current.start(input(150)))
+    expect(result.current.state).toMatchObject({ merged: 0, failed: 150 })
+  })
+
+  it('refuses before sending a row whose company cells are wrong, each on its own line', async () => {
+    batchImport.mockImplementation(async ({ contacts }) => created(contacts as Array<{ email?: string }>))
+    const headers = ['email', 'domain', 'ext', 'role', 'primary']
+    const rows = [
+      ['a@x.co', 'acme.com', '', 'CTO', 'yes'],
+      ['b@x.co', 'acme.com', 'crm-1', '', ''],
+      ['c@x.co', '', '', 'CTO', ''],
+      ['d@x.co', 'acme.com', '', '', 'maybe']
+    ]
+    const mappings = {
+      email: 'email',
+      company_domain: 'domain',
+      company_external_id: 'ext',
+      company_role: 'role',
+      company_set_primary: 'primary'
+    }
+    const { result } = renderHook(() => useCsvImportRun({ workspaceId: 'ws1' }))
+    await act(async () => result.current.start(input(0, { headers, rows, mappings })))
+
+    expect(batchImport.mock.calls[0][0].contacts).toEqual([
+      { email: 'a@x.co', companies: [{ domain: 'acme.com', role: 'CTO', set_primary: true }] }
+    ])
+    expect(result.current.state).toMatchObject({ created: 1, failed: 3 })
+    expect(result.current.state.failures).toEqual([
+      { rowIndex: 1, line: 3, email: 'b@x.co', error: 'Only one of the company_domain and company_external_id columns' },
+      { rowIndex: 2, line: 4, email: 'c@x.co', error: 'A role or a main company needs company_domain or company_external_id' },
+      { rowIndex: 3, line: 5, email: 'd@x.co', error: 'company_set_primary must be true or false' }
+    ])
+  })
+
+  it('sends the email domain option with every batch and adds up the links made', async () => {
+    batchImport.mockImplementation(async ({ contacts }) => ({
+      ...created(contacts as Array<{ email?: string }>),
+      linked_by_email_domain: 3
+    }))
+    const { result } = renderHook(() => useCsvImportRun({ workspaceId: 'ws1' }))
+    await act(async () => result.current.start(input(250, { linkByEmailDomain: true })))
+
+    expect(batchImport).toHaveBeenCalledTimes(3)
+    expect(batchImport.mock.calls.every(([params]) => params.link_companies_by_email_domain === true)).toBe(true)
+    expect(result.current.state.linkedByEmailDomain).toBe(9)
+  })
+
+  it('writes the option into the saved import', async () => {
+    const held = heldBatches()
+    const { result } = renderHook(() => useCsvImportRun({ workspaceId: 'ws1' }))
+    act(() => void result.current.start(input(250, { linkByEmailDomain: true })))
+    await held.releaseNext()
+    await waitFor(() => expect(readImport('ws1', 'c.csv')?.linkByEmailDomain).toBe(true))
+    act(() => result.current.stop())
+    await held.releaseNext()
+  })
+
+  it('leaves the option out of the batches when it is off', async () => {
+    batchImport.mockImplementation(async ({ contacts }) => created(contacts as Array<{ email?: string }>))
+    const { result } = renderHook(() => useCsvImportRun({ workspaceId: 'ws1' }))
+    await act(async () => result.current.start(input(5)))
+    expect(batchImport.mock.calls[0][0].link_companies_by_email_domain).toBeFalsy()
+    expect(result.current.state.linkedByEmailDomain).toBe(0)
+  })
+
   it('reports stopped when stopped while paused, with nothing in flight', async () => {
     const held = heldBatches()
     const { result } = renderHook(() => useCsvImportRun({ workspaceId: 'ws1' }))

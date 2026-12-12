@@ -11,6 +11,7 @@ import { AIAssistantSettings } from '../components/settings/AIAssistantSettings'
 import { SignupProtectionSettings } from '../components/settings/SignupProtectionSettings'
 import { MCPSettings } from '../components/settings/MCPSettings'
 import { CustomFieldsConfiguration } from '../components/settings/CustomFieldsConfiguration'
+import { SettingsSectionHeader } from '../components/settings/SettingsSectionHeader'
 import { BlogSettings } from '../components/settings/BlogSettings'
 import { WebAnalyticsSettings } from '../components/settings/WebAnalyticsSettings'
 import { WebhooksSettings } from '../components/settings/WebhooksSettings'
@@ -243,11 +244,25 @@ export function WorkspaceSettingsPage() {
         ) : null
       case 'custom-fields':
         return (
-          <CustomFieldsConfiguration
-            workspace={workspace}
-            onWorkspaceUpdate={handleWorkspaceUpdate}
-            canManage={canManageCustomFields}
-          />
+          <>
+            <SettingsSectionHeader
+              title={t`Custom fields`}
+              description={t`Name the free fields of your contacts and of your companies`}
+            />
+            {/* The same slots on both: a contact's custom_string_1 and a company's are two fields */}
+            <CustomFieldsConfiguration
+              target="contacts"
+              workspace={workspace}
+              onWorkspaceUpdate={handleWorkspaceUpdate}
+              canManage={canManageCustomFields}
+            />
+            <CustomFieldsConfiguration
+              target="companies"
+              workspace={workspace}
+              onWorkspaceUpdate={handleWorkspaceUpdate}
+              canManage={canManageCustomFields}
+            />
+          </>
         )
       case 'smtp-bridge':
         return <SMTPBridgeSettings />

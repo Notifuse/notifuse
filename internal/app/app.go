@@ -215,6 +215,10 @@ type App struct {
 	dkimResolver dkim.TXTResolver
 	// turnstileVerifyURL is where Turnstile tokens are checked; empty means Cloudflare's.
 	turnstileVerifyURL string
+	// companyBackgroundAttemptTimeout and segmentQueueClaimDelay shorten the segment queue's
+	// durations in tests; zero means the defaults.
+	companyBackgroundAttemptTimeout time.Duration
+	segmentQueueClaimDelay          time.Duration
 	// turnstileService checks the Turnstile tokens of public sign-ups and the secret keys
 	// that protect them.
 	turnstileService *service.TurnstileService
@@ -311,11 +315,46 @@ func WithTurnstileVerifyURL(url string) AppOption {
 	}
 }
 
+// WithCompanyBackgroundAttemptTimeout sets how long one background attempt on companies may run
+// (service.DefaultCompanyBackgroundAttemptTimeout when not given), so tests can shorten it.
+func WithCompanyBackgroundAttemptTimeout(d time.Duration) AppOption {
+	return func(a *App) {
+		a.companyBackgroundAttemptTimeout = d
+	}
+}
+
+// WithSegmentQueueClaimDelay sets how long a segment queue request waits before it is claimed
+// (service.DefaultSegmentQueueClaimDelay when not given), so tests can shorten it.
+func WithSegmentQueueClaimDelay(d time.Duration) AppOption {
+	return func(a *App) {
+		a.segmentQueueClaimDelay = d
+	}
+}
+
 // WithLogger sets a custom logger
 func WithLogger(logger logger.Logger) AppOption {
 	return func(a *App) {
 		a.logger = logger
 	}
+}
+
+// newSegmentQueueWorkers builds the segment queue's processor and the background worker on
+// companies, with the durations the app was given.
+func (a *App) newSegmentQueueWorkers() (*service.ContactSegmentQueueProcessor, *service.CompanyBackgroundWorker) {
+	queueProcessor := service.NewContactSegmentQueueProcessor(
+		a.contactSegmentQueueRepo,
+		a.segmentRepo,
+		a.contactRepo,
+		a.workspaceRepo,
+		a.logger,
+		service.WithClaimDelay(a.segmentQueueClaimDelay),
+	)
+	worker := service.NewCompanyBackgroundWorker(
+		repository.NewCompanyBackgroundRepository(a.workspaceRepo),
+		a.logger,
+		a.companyBackgroundAttemptTimeout,
+	)
+	return queueProcessor, worker
 }
 
 // NewApp creates a new application instance
@@ -1058,6 +1097,8 @@ func (a *App) InitServices() error {
 	a.contactService.SetErasureRepository(a.contactErasureRepo)
 	companyRepo := repository.NewCompanyRepository(a.workspaceRepo)
 	contactCompanyRepo := repository.NewContactCompanyRepository(a.workspaceRepo)
+	// Reads the companies templates show (contact.company, contact.companies) on every send path
+	templateCompanyReader := repository.NewTemplateCompanyRepository(a.workspaceRepo)
 	a.contactService.SetCompanyRepositories(companyRepo, contactCompanyRepo)
 	a.companyService = service.NewCompanyService(companyRepo, contactCompanyRepo, a.authService, a.logger)
 
@@ -1141,6 +1182,7 @@ func (a *App) InitServices() error {
 		httpClient,
 		a.config.WebhookEndpoint,
 		a.config.APIEndpoint,
+		templateCompanyReader,
 	)
 	a.emailService.SetEngagementRecorder(a.engagementRecorder)
 	// The provider test email names the instance brand, read at each send.
@@ -1282,6 +1324,7 @@ func (a *App) InitServices() error {
 		a.listService,        // List service for web publication validation
 		a.dataFeedFetcher,    // Data feed fetcher for global/recipient data
 		a.config.APIEndpoint, // API endpoint for tracking URLs
+		templateCompanyReader,
 	)
 
 	// Create broadcast factory with refactored components
@@ -1305,6 +1348,7 @@ func (a *App) InitServices() error {
 		a.config.APIEndpoint,
 		a.eventBus,
 		true, // useQueueSender - use queue-based message sender for broadcasts
+		broadcast.WithTemplateCompanyReader(templateCompanyReader),
 	)
 
 	// Register the broadcast factory with the task service
@@ -1427,22 +1471,9 @@ func (a *App) InitServices() error {
 	)
 	a.taskService.RegisterProcessor(segmentRecomputeProcessor)
 
-	// Initialize contact segment queue processor
-	contactSegmentQueueProcessor := service.NewContactSegmentQueueProcessor(
-		a.contactSegmentQueueRepo,
-		a.segmentRepo,
-		a.contactRepo,
-		a.workspaceRepo,
-		a.logger,
-	)
-
-	// Initialize and register contact segment queue task processor
-	// The background work on companies (deletions in batches) runs in the same task.
-	companyBackgroundWorker := service.NewCompanyBackgroundWorker(
-		repository.NewCompanyBackgroundRepository(a.workspaceRepo),
-		a.logger,
-		service.DefaultCompanyBackgroundAttemptTimeout,
-	)
+	// Initialize and register contact segment queue task processor. The background work on
+	// companies (deletions and segment fan-out, in batches) runs in the same task.
+	contactSegmentQueueProcessor, companyBackgroundWorker := a.newSegmentQueueWorkers()
 	contactSegmentQueueTaskProcessor := service.NewContactSegmentQueueTaskProcessor(
 		contactSegmentQueueProcessor,
 		a.taskRepo,
@@ -1710,6 +1741,7 @@ func (a *App) InitServices() error {
 		// take the same guard and opt-out as subscriptions. The node also bounds the
 		// call itself; a normal stop's drain is longer, so the call is not cut.
 		newOutgoingWebhookClient(a.config.Webhook.AllowPrivateDeliveryHosts, a.config.Tracing.Enabled, service.WebhookNodeTimeout),
+		templateCompanyReader,
 	)
 	a.automationScheduler = service.NewAutomationScheduler(
 		automationExecutor,

@@ -59,6 +59,14 @@ vi.mock('../components/settings/WebhooksSettings', () => ({
   WebhooksSettings: ({ canManage }: { canManage: boolean }) => <div>webhooks canManage={String(canManage)}</div>
 }))
 
+vi.mock('../components/settings/CustomFieldsConfiguration', () => ({
+  CustomFieldsConfiguration: ({ target, canManage }: { target: string; canManage: boolean }) => (
+    <div data-testid="custom-fields-section">
+      custom fields target={target} canManage={String(canManage)}
+    </div>
+  )
+}))
+
 vi.mock('../components/settings/EmailSendingSettings', () => ({
   EmailSendingSettings: ({ isOwner }: { isOwner: boolean }) => <div>email sending owner={String(isOwner)}</div>
 }))
@@ -131,6 +139,18 @@ describe('WorkspaceSettingsPage', () => {
 
     answer({ members: [me({ role: 'owner' })] })
     expect(await screen.findByText('general owner=true')).toBeInTheDocument()
+  })
+
+  it('names the custom fields of the contacts, then of the companies, under one page title', async () => {
+    state.section = 'custom-fields'
+    state.getMembers.mockResolvedValue({ members: [me({ role: 'owner' })] })
+    renderPage()
+    await waitFor(() => expect(screen.getAllByTestId('custom-fields-section')).toHaveLength(2))
+    expect(screen.getByRole('heading', { name: 'Custom fields', level: 1 })).toBeInTheDocument()
+    expect(screen.getAllByTestId('custom-fields-section').map((section) => section.textContent)).toEqual([
+      'custom fields target=contacts canManage=true',
+      'custom fields target=companies canManage=true'
+    ])
   })
 
   it('lets the owner manage webhooks', async () => {

@@ -188,9 +188,10 @@ func (s *AutomationService) Update(ctx context.Context, workspaceID string, auto
 			automation.RootNodeID = existing.RootNodeID
 		}
 		// The pair has not been checked together yet: the check above ran against an empty
-		// set, which is precisely the case Validate lets through.
+		// set, which is precisely the case Validate lets through. A stored node the save rules
+		// refuse is the caller's to fix: a validation error, answered with its reason.
 		if err := automation.Validate(); err != nil {
-			return fmt.Errorf("invalid automation: %w", err)
+			return domain.NewValidationError(fmt.Sprintf("invalid automation: %v", err))
 		}
 	}
 

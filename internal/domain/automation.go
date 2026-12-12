@@ -71,6 +71,8 @@ var ValidEventKinds = []string{
 	"email.link_clicked",
 	// Custom events (require custom_event_name)
 	"custom_event",
+	// Links between a contact and a company. Take the optional company_id filter.
+	"company.linked", "company.link_updated", "company.unlinked",
 }
 
 // IsValidEventKind checks if the given event kind is valid
@@ -162,6 +164,7 @@ type TimelineTriggerConfig struct {
 	EventKind       string           `json:"event_kind"`                  // Timeline event type to listen for
 	ListID          *string          `json:"list_id,omitempty"`           // Required for list.* events
 	SegmentID       *string          `json:"segment_id,omitempty"`        // Required for segment.* events
+	CompanyID       *string          `json:"company_id,omitempty"`        // Optional for company.* events: only links to this company
 	CustomEventName *string          `json:"custom_event_name,omitempty"` // Required for custom_event
 	UpdatedFields   []string         `json:"updated_fields,omitempty"`    // For contact.updated: only trigger on these field changes
 	LinkURL         *string          `json:"link_url,omitempty"`          // For email.link_clicked: case-insensitive substring of the clicked URL
@@ -212,6 +215,31 @@ func (c *TimelineTriggerConfig) validateLinkClickFilters() error {
 	return nil
 }
 
+// MaxTriggerCompanyIDLength is the length of a company id, which the company_id filter of a
+// company.* trigger matches.
+const MaxTriggerCompanyIDLength = 32
+
+// validateCompanyFilter checks the company_id filter, which only a company.* trigger takes. Its
+// value reaches the trigger's WHEN clause as an SQL literal; a NUL byte cannot be stored in one.
+func (c *TimelineTriggerConfig) validateCompanyFilter() error {
+	if c.CompanyID == nil || *c.CompanyID == "" {
+		return nil
+	}
+	if !strings.HasPrefix(c.EventKind, "company.") {
+		return fmt.Errorf("company_id can only be used with the company.* event kinds")
+	}
+	if strings.ContainsRune(*c.CompanyID, 0) {
+		return fmt.Errorf("company_id must not contain a NUL byte")
+	}
+	if strings.TrimSpace(*c.CompanyID) != *c.CompanyID {
+		return fmt.Errorf("company_id must not start or end with whitespace")
+	}
+	if len(*c.CompanyID) > MaxTriggerCompanyIDLength {
+		return fmt.Errorf("company_id must be at most %d characters", MaxTriggerCompanyIDLength)
+	}
+	return nil
+}
+
 // Validate validates the trigger configuration
 func (c *TimelineTriggerConfig) Validate() error {
 	if c.EventKind == "" {
@@ -241,6 +269,10 @@ func (c *TimelineTriggerConfig) Validate() error {
 	}
 
 	if err := c.validateLinkClickFilters(); err != nil {
+		return err
+	}
+
+	if err := c.validateCompanyFilter(); err != nil {
 		return err
 	}
 
@@ -473,6 +505,52 @@ func (n *AutomationNode) Validate() error {
 		}
 	}
 
+	// A company condition of a Filter node that its own validation (CompanyCondition.Validate)
+	// refuses would fail the node for every contact that reaches it: it is refused at save time,
+	// with the reason. What only the query builder checks, and the rest of an unfinished draft,
+	// are still left to the run.
+	if n.Type == NodeTypeFilter {
+		if err := validateFilterCompanyConditions(n.Config["conditions"]); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// validateFilterCompanyConditions checks every company condition of a Filter node's conditions.
+// Conditions that do not decode as a tree are left to the run, which reports them.
+func validateFilterCompanyConditions(raw interface{}) error {
+	if raw == nil {
+		return nil
+	}
+	data, err := json.Marshal(raw)
+	if err != nil {
+		return nil
+	}
+	var tree TreeNode
+	if err := json.Unmarshal(data, &tree); err != nil {
+		return nil
+	}
+	return validateCompanyLeaves(&tree)
+}
+
+func validateCompanyLeaves(node *TreeNode) error {
+	if node == nil {
+		return nil
+	}
+	if node.Branch != nil {
+		for _, child := range node.Branch.Leaves {
+			if err := validateCompanyLeaves(child); err != nil {
+				return err
+			}
+		}
+	}
+	if node.Leaf != nil && node.Leaf.Source == CompaniesLeafSource && node.Leaf.Company != nil {
+		if err := node.Leaf.Company.Validate(); err != nil {
+			return fmt.Errorf("invalid company condition: %w", err)
+		}
+	}
 	return nil
 }
 

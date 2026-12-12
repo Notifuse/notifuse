@@ -49,4 +49,14 @@ describe('contactsView', () => {
       contactsListParams('ws', { list_id: 'news', contact_list_status: 'active' }).contact_list_status
     ).toBe('active')
   })
+
+  it('sends the company filter, and the companies only when the column asks for them', () => {
+    expect(contactsListParams('ws', { company_id: 'co1' })).toMatchObject({ company_id: 'co1' })
+    expect(contactsListParams('ws', {}).with_companies).toBeUndefined()
+    expect(contactsListParams('ws', {}, { withCompanies: true }).with_companies).toBe(true)
+  })
+
+  it('counts the company filter as a row filter', () => {
+    expect(hasRowFilters({ company_id: 'co1' })).toBe(true)
+  })
 })

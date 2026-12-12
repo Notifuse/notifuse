@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import type {
+  CompanyCondition,
   ContactListCondition,
   ContactTimelineCondition,
   CustomEventsGoalCondition,
@@ -37,6 +38,8 @@ export interface ConditionSentenceProps {
   lists?: Array<{ id: string; name: string }>
   workspaceId?: string
   customFieldLabels?: Record<string, string>
+  /** The workspace's names of the companies' custom fields. */
+  companyCustomFieldLabels?: Record<string, string>
   /** The name of a template, or undefined when it cannot be read (the ID is shown then). */
   templateName?: (id: string) => string | undefined
 }
@@ -330,6 +333,69 @@ function GoalSentence({ condition }: { condition: CustomEventsGoalCondition }) {
   )
 }
 
+/**
+ * The company condition: who (one of the contact's companies, or its main one), then its filters,
+ * then the role. Each head is a whole message: the words around it change with the language.
+ */
+function CompanySentence({
+  condition,
+  schema,
+  customFieldLabels
+}: {
+  condition: CompanyCondition
+  schema?: TableSchema
+  customFieldLabels?: Record<string, string>
+}) {
+  const { t } = useLingui()
+  const negative = condition.operator === 'not_in'
+  const primary = condition.scope === 'primary'
+  const filters = condition.filters ?? []
+  const roleOperator = condition.role_operator || 'any'
+  const hasRole = roleOperator !== 'any'
+  const empty = filters.length === 0 && !hasRole
+
+  let head: string
+  let lead: string | undefined
+  if (empty) {
+    if (negative) head = primary ? t`has no main company` : t`has no company`
+    else head = primary ? t`has a main company` : t`has at least one company`
+  } else if (primary) {
+    head = negative ? t`doesn't have as main company` : t`has as main company`
+    lead = t`a company whose`
+  } else {
+    head = negative ? t`has no company` : t`has a company`
+    lead = t({ message: 'whose', context: 'company condition' })
+  }
+
+  return (
+    <>
+      <SentenceLine>
+        <Token tone={negative ? 'negative' : 'plain'}>{head}</Token>
+        {lead ? <Word>{lead}</Word> : null}
+      </SentenceLine>
+      <FilterLines filters={filters} schema={schema} customFieldLabels={customFieldLabels} />
+      {hasRole ? (
+        <SentenceLine>
+          {filters.length > 0 ? (
+            <span className="text-overline font-semibold tracking-wide text-ink-3">{t`AND`}</span>
+          ) : null}
+          <Token tone="field">{t({ message: 'the role', context: 'company condition' })}</Token>
+          {roleOperator === 'is_not_set' ? (
+            <Word>{t`is not set`}</Word>
+          ) : roleOperator === 'contains' || roleOperator === 'equals' ? (
+            <>
+              <Word>{roleOperator === 'equals' ? t({ message: 'is', context: 'company role' }) : t`contains`}</Word>
+              <Token tone="value">{condition.role_value}</Token>
+            </>
+          ) : (
+            <Token tone="negative">{roleOperator}</Token>
+          )}
+        </SentenceLine>
+      ) : null}
+    </>
+  )
+}
+
 /** A saved condition, read as a sentence. Every setting it holds is on screen. */
 export function ConditionSentence(props: ConditionSentenceProps) {
   const { leaf } = props
@@ -344,6 +410,14 @@ export function ConditionSentence(props: ConditionSentenceProps) {
       return leaf.custom_events_goal ? <GoalSentence condition={leaf.custom_events_goal} /> : null
     case 'retention':
       return leaf.retention ? <RetentionSentence days={leaf.retention.days} /> : null
+    case 'companies':
+      return leaf.company ? (
+        <CompanySentence
+          condition={leaf.company}
+          schema={props.schemas.companies}
+          customFieldLabels={props.companyCustomFieldLabels}
+        />
+      ) : null
     default:
       return null
   }

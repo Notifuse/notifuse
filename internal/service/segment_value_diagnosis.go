@@ -27,11 +27,21 @@ type segmentValueCandidate struct {
 	column    string
 	path      []string
 	valueType string
+	// company: the column is one of the contact's companies' (alias co), read through its links.
+	company bool
 }
 
 // field is the candidate's column and path, joined with dots.
 func (c segmentValueCandidate) field() string {
-	return c.column + "." + strings.Join(c.path, ".")
+	return c.reported() + "." + strings.Join(c.path, ".")
+}
+
+// reported is the column as the error names it: company.<column> for a company's.
+func (c segmentValueCandidate) reported() string {
+	if c.company {
+		return "company." + strings.TrimPrefix(c.column, "co.")
+	}
+	return c.column
 }
 
 // segmentValueCandidates lists, in tree order, the contact filters compiled with castDirectly: a
@@ -52,14 +62,25 @@ func segmentValueCandidates(qb *QueryBuilder, tree *domain.TreeNode) []segmentVa
 			}
 		}
 		leaf := node.Leaf
-		if leaf == nil || leaf.Source != "contacts" || leaf.Contact == nil {
+		if leaf == nil {
 			return
 		}
-		for _, filter := range leaf.Contact.Filters {
+		fields := qb.allowedFields
+		var filters []*domain.DimensionFilter
+		company := false
+		switch {
+		case leaf.Source == "contacts" && leaf.Contact != nil:
+			filters = leaf.Contact.Filters
+		case leaf.Source == domain.CompaniesLeafSource && leaf.Company != nil:
+			filters, fields, company = leaf.Company.Filters, qb.companyFields, true
+		default:
+			return
+		}
+		for _, filter := range filters {
 			if filter == nil {
 				continue
 			}
-			cfg, ok := qb.allowedFields[filter.FieldName]
+			cfg, ok := fields[filter.FieldName]
 			if !ok || cfg.fieldType != "json" {
 				continue
 			}
@@ -76,7 +97,7 @@ func segmentValueCandidates(qb *QueryBuilder, tree *domain.TreeNode) []segmentVa
 			default:
 				continue
 			}
-			candidate := segmentValueCandidate{column: cfg.dbColumn, path: append([]string{}, filter.JSONPath...), valueType: valueType}
+			candidate := segmentValueCandidate{column: cfg.dbColumn, path: append([]string{}, filter.JSONPath...), valueType: valueType, company: company}
 			key := valueType + ":" + candidate.field()
 			if seen[key] {
 				continue
@@ -149,7 +170,7 @@ func diagnoseSegmentValue(ctx context.Context, db segmentDiagnosisDB, tree *doma
 
 	causeOnly := &domain.SegmentValueError{Cause: cause.Message}
 	if len(candidates) == 1 {
-		causeOnly.Column = candidates[0].column
+		causeOnly.Column = candidates[0].reported()
 		causeOnly.Path = append([]string{}, candidates[0].path...)
 		causeOnly.Type = candidates[0].valueType
 	}
@@ -171,7 +192,7 @@ func diagnoseSegmentValue(ctx context.Context, db segmentDiagnosisDB, tree *doma
 				return causeOnly
 			}
 			return &domain.SegmentValueError{
-				Column:    candidate.column,
+				Column:    candidate.reported(),
 				Path:      append([]string{}, candidate.path...),
 				Type:      candidate.valueType,
 				ContactID: contactID,
@@ -205,9 +226,19 @@ func segmentDiagnosisQuery(qb *QueryBuilder, candidate segmentValueCandidate, ma
 		args = append(args, value)
 		conditions = append(conditions, fmt.Sprintf("%s = $%d", text, len(args)))
 	}
+	idColumn := "id"
+	if candidate.company {
+		idColumn = "contacts.id"
+		conditions = append(conditions, "co.deleting_at IS NULL")
+	}
 	if len(contactIDs) > 0 {
 		args = append(args, pq.Array(contactIDs))
-		conditions = append(conditions, fmt.Sprintf("id = ANY($%d::uuid[])", len(args)))
+		conditions = append(conditions, fmt.Sprintf("%s = ANY($%d::uuid[])", idColumn, len(args)))
+	}
+	if candidate.company {
+		// A company value is read through the contact's links: the contact named is one linked
+		// to a company holding it.
+		return fmt.Sprintf("SELECT contacts.id::text, contacts.email, %s FROM contacts JOIN contact_companies cc ON cc.contact_id = contacts.id JOIN companies co ON co.id = cc.company_id WHERE %s LIMIT 1", text, strings.Join(conditions, " AND ")), args
 	}
 	return fmt.Sprintf("SELECT id::text, email, %s FROM contacts WHERE %s LIMIT 1", text, strings.Join(conditions, " AND ")), args
 }

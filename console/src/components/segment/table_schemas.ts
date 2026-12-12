@@ -1,4 +1,4 @@
-import { TableSchema } from '../../services/api/segment'
+import type { FieldSchema, TableSchema } from '../../services/api/segment'
 import { CountriesFormOptions } from '../../lib/countries_timezones'
 import { TIMEZONE_OPTIONS } from '../../lib/timezones'
 import { Languages } from '../../lib/languages'
@@ -6,7 +6,7 @@ import {
   TRACKING_CONSENT_FIELD_OPTIONS,
   TRACKING_CONSENT_SOURCE_FIELD_OPTIONS
 } from '../../lib/emailTracking'
-import { faUser, faFolderOpen } from '@fortawesome/free-regular-svg-icons'
+import { faUser, faFolderOpen, faBuilding } from '@fortawesome/free-regular-svg-icons'
 import { faMousePointer, faBullseye, faHourglass } from '@fortawesome/free-solid-svg-icons'
 
 /**
@@ -721,10 +721,60 @@ export const RetentionTableSchema: TableSchema = {
   fields: {}
 }
 
+/**
+ * The company condition: the fields of a contact's companies it filters on. They are exactly the
+ * server's (domain.CompanyFilterFields), with their types. The country is free text: a company
+ * stores it as typed, not as a code.
+ */
+const companyField = (name: string, title: string, type: FieldSchema['type'], description?: string): FieldSchema => ({
+  name,
+  title,
+  ...(description ? { description } : {}),
+  type,
+  shown: true
+})
+
+const companyCustomFields = (kind: 'string' | 'number' | 'datetime' | 'json', type: FieldSchema['type']) =>
+  Object.fromEntries(
+    [1, 2, 3, 4, 5].map((n) => {
+      const name = `custom_${kind}_${n}`
+      return [name, companyField(name, name, type)]
+    })
+  )
+
+export const CompaniesTableSchema: TableSchema = {
+  name: 'companies',
+  title: 'Company',
+  description: "The contact's companies and its role in each",
+  icon: faBuilding,
+  fields: {
+    name: companyField('name', 'Name', 'string'),
+    external_id: companyField('external_id', 'External ID', 'string'),
+    domain: companyField('domain', 'Domain', 'string', "One of the company's domains"),
+    industry: companyField('industry', 'Industry', 'string'),
+    employee_count: companyField('employee_count', 'Employees', 'number'),
+    annual_revenue: companyField('annual_revenue', 'Annual revenue', 'number'),
+    phone: companyField('phone', 'Phone', 'string'),
+    address_line_1: companyField('address_line_1', 'Address line 1', 'string'),
+    address_line_2: companyField('address_line_2', 'Address line 2', 'string'),
+    postcode: companyField('postcode', 'Postcode', 'string'),
+    city: companyField('city', 'City', 'string'),
+    state: companyField('state', 'State', 'string'),
+    country: companyField('country', 'Country', 'string'),
+    ...companyCustomFields('string', 'string'),
+    ...companyCustomFields('number', 'number'),
+    ...companyCustomFields('datetime', 'time'),
+    ...companyCustomFields('json', 'json'),
+    created_at: companyField('created_at', 'Created', 'time'),
+    updated_at: companyField('updated_at', 'Updated', 'time')
+  }
+}
+
 export const TableSchemas: { [key: string]: TableSchema } = {
 
   contacts: ContactsTableSchema,
   contact_lists: ContactListsTableSchema,
+  companies: CompaniesTableSchema,
   contact_timeline: ContactTimelineTableSchema,
   custom_events_goals: CustomEventsGoalsTableSchema,
   retention: RetentionTableSchema

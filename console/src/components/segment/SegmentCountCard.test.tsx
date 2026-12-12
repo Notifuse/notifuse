@@ -117,3 +117,19 @@ describe('SegmentCountCard — a contact value that cannot be read', () => {
     expect(await screen.findByText("A contact's value in Custom JSON 2 › score is not a number.")).toBeInTheDocument()
   })
 })
+
+describe('SegmentCountCard — a company value that cannot be read', () => {
+  it('names the company field with the company labels', async () => {
+    renderCard({
+      error: 'x',
+      valueError: { column: 'company.custom_json_1', path: ['renewed_at'], type: 'date', email: 'a@b.c', value: 'x' },
+      customFieldLabels: { custom_json_1: 'Billing' },
+      companyCustomFieldLabels: { custom_json_1: 'Plan' }
+    })
+    expect(screen.queryByText("A contact's value can't be read.")).toBeNull()
+    await userEvent.hover(screen.getByText("A company's value can't be read."))
+    expect(
+      await screen.findByText('A company of a@b.c has "x" in Company › Plan › renewed_at, which is not a date.')
+    ).toBeInTheDocument()
+  })
+})

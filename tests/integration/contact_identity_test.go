@@ -32,6 +32,7 @@ type contactIdentityFixture struct {
 	db        *sql.DB
 	serverURL string
 	run       string
+	suite     *testutil.IntegrationTestSuite
 }
 
 func newContactIdentityFixture(t *testing.T) *contactIdentityFixture {
@@ -62,6 +63,7 @@ func newContactIdentityFixture(t *testing.T) *contactIdentityFixture {
 		t: t, client: suite.APIClient, factory: suite.DataFactory, workspace: workspace, db: db,
 		serverURL: suite.ServerManager.GetURL(),
 		run:       strings.ToLower(uuid.New().String()[:8]),
+		suite:     suite,
 	}
 }
 

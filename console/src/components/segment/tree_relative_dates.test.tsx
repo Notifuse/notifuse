@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { treeHasRelativeDates } from './relative_dates'
-import type { TreeNode } from '../../services/api/segment'
+import type { FilterOperator, TreeNode } from '../../services/api/segment'
 
 const leaf = (leafValue: TreeNode['leaf']): TreeNode => ({ kind: 'leaf', leaf: leafValue })
 
@@ -115,6 +115,30 @@ describe('treeHasRelativeDates', () => {
         }
       })
     ).toBe(true)
+  })
+
+  it('detects a relative date filter of a company condition, and nothing else of it', () => {
+    const company = (operator: FilterOperator): TreeNode => ({
+      kind: 'leaf',
+      leaf: {
+        source: 'companies',
+        company: {
+          operator: 'in',
+          scope: 'any',
+          filters: [{ field_name: 'created_at', field_type: 'time', operator, string_values: ['30'] }]
+        }
+      }
+    })
+    expect(treeHasRelativeDates(company('in_the_last_days'))).toBe(true)
+    expect(treeHasRelativeDates(company('not_in_the_last_days'))).toBe(true)
+    expect(treeHasRelativeDates(company('gte'))).toBe(false)
+    expect(
+      treeHasRelativeDates({ kind: 'leaf', leaf: { source: 'companies', company: { operator: 'in', scope: 'any' } } })
+    ).toBe(false)
+  })
+
+  it('counts a data retention condition, which the server recomputes every day', () => {
+    expect(treeHasRelativeDates({ kind: 'leaf', leaf: { source: 'retention' } })).toBe(true)
   })
 
   it('handles an empty tree', () => {

@@ -13,7 +13,8 @@ export const ACTIVITY_ENTITY_TYPES: Record<ActivityFilter, TimelineEntityType[] 
   // webhook_event is their name before v19.
   emails: ['message_history', 'inbound_webhook_event', 'webhook_event'],
   lists: ['contact_list', 'contact_segment'],
-  profile: ['contact'],
+  // The links to companies are part of the profile.
+  profile: ['contact', 'contact_company'],
   events: ['custom_event', 'automation'],
   web: ['web_session', 'web_page']
 }

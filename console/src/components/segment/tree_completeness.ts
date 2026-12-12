@@ -1,4 +1,5 @@
 import {
+  CompanyCondition,
   ContactListCondition,
   ContactTimelineCondition,
   CustomEventsGoalCondition,
@@ -6,6 +7,8 @@ import {
   TreeNode,
   TreeNodeLeaf
 } from '../../services/api/segment'
+import { CompaniesTableSchema } from './table_schemas'
+import { OPERATORS_BY_FIELD_TYPE } from './filterOperators'
 
 // Mirrors the server-side rules that decide whether a tree compiles into SQL: TreeNode.Validate
 // in internal/domain/tree.go, plus the exact value counts the query builder requires for date
@@ -117,6 +120,79 @@ const isTimeframeComplete = (
   }
 }
 
+// The white space Go's strings.TrimSpace removes (unicode.IsSpace). JavaScript's trim differs: it
+// keeps U+0085 and removes U+FEFF, so a value it calls blank the server may not, and the other way.
+const GO_SPACE = '\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000'
+const GO_TRIM = new RegExp(`^[${GO_SPACE}]+|[${GO_SPACE}]+$`, 'g')
+
+/** A string trimmed as the server trims it (Go's strings.TrimSpace). */
+export const trimLikeServer = (value: string): string => value.replace(GO_TRIM, '')
+
+const COMPANY_CONDITION_OPERATORS = ['in', 'not_in']
+const COMPANY_CONDITION_SCOPES = ['any', 'primary']
+/** domain.MaxCompanyConditionFilters */
+export const MAX_COMPANY_CONDITION_FILTERS = 20
+/** domain.MaxContactCompanyRoleLength, counted in characters (runes) as the server counts it. */
+export const MAX_COMPANY_ROLE_LENGTH = 100
+
+/** Whether a company filter is one the server compiles (validateCompanyFilter, company_condition.go). */
+const isCompanyFilterComplete = (filter: DimensionFilter | null | undefined): boolean => {
+  if (!filter || !isFilterComplete(filter)) return false
+  const field = CompaniesTableSchema.fields[filter.field_name]
+  if (!field) return false
+  // A JSON column is read as any type, with any operator: the query builder checks it.
+  if (field.type === 'json') return true
+  if (filter.field_type !== field.type) return false
+  const operators = OPERATORS_BY_FIELD_TYPE[field.type as 'string' | 'number' | 'time'] as string[] | undefined
+  if (!operators?.includes(filter.operator)) return false
+  if (filter.field_name === 'domain' && !VALUELESS_OPERATORS.includes(filter.operator)) {
+    const values = (filter.string_values ?? []).map((value) => trimLikeServer(value ?? ''))
+    if (values.some((value) => value === '')) return false
+    // A domain has at least two labels: an exact domain without a dot (IDNA's ideographic and
+    // full-width dots included) is still being typed. Only a check looser than the server's,
+    // which judges the rest of the syntax at save.
+    if (filter.operator === 'equals' || filter.operator === 'not_equals') {
+      return values.every((value) => /[.\u3002\uFF0E\uFF61]/.test(value))
+    }
+  }
+  return true
+}
+
+/**
+ * Whether a filter row of the company editor is finished: complete like any row, and an exact
+ * domain has its dot. The editor shows a row that is not as unfinished.
+ */
+export const isCompanyFilterRowComplete = (filter: DimensionFilter, isJsonField: boolean): boolean => {
+  if (!isFilterRowComplete(filter, isJsonField)) return false
+  if (filter.field_name !== 'domain' || (filter.operator !== 'equals' && filter.operator !== 'not_equals')) return true
+  return (filter.string_values ?? []).every((value) => /[.\u3002\uFF0E\uFF61]/.test(value ?? ''))
+}
+
+/** Whether a company condition is one the server accepts (CompanyCondition.Validate). */
+export const isCompanyConditionComplete = (condition: CompanyCondition | undefined): boolean => {
+  if (!condition) return false
+  if (!COMPANY_CONDITION_OPERATORS.includes(condition.operator)) return false
+  if (!COMPANY_CONDITION_SCOPES.includes(condition.scope)) return false
+  const roleOperator = condition.role_operator || 'any'
+  const role = condition.role_value ?? ''
+  const hasRole = trimLikeServer(role) !== ''
+  switch (roleOperator) {
+    case 'contains':
+    case 'equals':
+      if (!hasRole || [...role].length > MAX_COMPANY_ROLE_LENGTH) return false
+      break
+    case 'any':
+    case 'is_not_set':
+      if (hasRole) return false
+      break
+    default:
+      return false
+  }
+  const filters = condition.filters ?? []
+  if (filters.length > MAX_COMPANY_CONDITION_FILTERS) return false
+  return filters.every(isCompanyFilterComplete)
+}
+
 const isContactListComplete = (condition: ContactListCondition | undefined): boolean => {
   if (!condition) return false
   if (!CONTACT_LIST_OPERATORS.includes(condition.operator)) return false
@@ -155,6 +231,8 @@ export const isLeafComplete = (leaf: TreeNodeLeaf | undefined): boolean => {
       return isContactTimelineComplete(leaf.contact_timeline)
     case 'custom_events_goals':
       return isCustomEventsGoalComplete(leaf.custom_events_goal)
+    case 'companies':
+      return isCompanyConditionComplete(leaf.company)
     case 'retention':
       return (
         leaf.retention?.operator === 'expires_within_days' &&

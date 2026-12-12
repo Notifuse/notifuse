@@ -21,7 +21,7 @@ func TestEmailNodeExecutor_Execute_RecordsTrackedFlags(t *testing.T) {
 	mockListRepo := mocks.NewMockListRepository(ctrl)
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", setupMockLoggerForNodeExecutor(ctrl))
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", setupMockLoggerForNodeExecutor(ctrl), nil)
 
 	workspace := createTestWorkspaceWithEmailProvider()
 	workspace.Settings.EmailTrackingEnabled = true

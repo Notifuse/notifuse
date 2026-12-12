@@ -18,6 +18,7 @@ import { ContactWebVisits } from '../visits/ContactWebVisits'
 import { ContactActivityTab } from './ContactActivityTab'
 import { ContactKpis } from './ContactKpis'
 import { ContactListsCard, ContactSegmentsCard } from './ContactListsCard'
+import { ContactCompaniesCard } from './ContactCompaniesCard'
 import { ContactMessagesTab } from './ContactMessagesTab'
 import { ContactProfileFields } from './ContactProfileFields'
 import { SHEET_LABEL_WIDTH, SheetSection } from './SheetSection'
@@ -115,7 +116,8 @@ export function ContactDetailsBody({
   const canWriteContacts = !!permissions?.contacts?.write
   const canReadLists = !!permissions?.lists?.read
   const canReadSegments = !!permissions?.segments?.read
-  const hasMemberships = canReadLists || canReadSegments
+  // The companies card needs contacts:read alone, which the sheet already needs.
+  const hasMemberships = !!permissions?.contacts?.read || canReadLists || canReadSegments
   const layout = hasMemberships ? THREE_COLUMNS : TWO_COLUMNS
   const canReadMessages = !!permissions?.message_history?.read
   const canReadVisits = !!workspace.settings?.web_analytics?.enabled && !!permissions?.web_analytics?.read
@@ -264,7 +266,7 @@ export function ContactDetailsBody({
                 <Mono key="email" copy>
                   {contact.email}
                 </Mono>,
-                contact.job_title || null
+                mainCompanyLine(contact) ?? (contact.job_title || null)
               ]}
             />
             {/* The place and the date on a line of their own. */}
@@ -386,6 +388,9 @@ export function ContactDetailsBody({
             data-contact-memberships
             className="flex min-w-0 flex-col gap-3 min-[900px]:col-start-2 min-[900px]:row-start-1 min-[1400px]:col-start-3"
           >
+            {permissions?.contacts?.read ? (
+              <ContactCompaniesCard workspace={workspace} contact={contact} canWrite={canWriteContacts} />
+            ) : null}
             {canReadLists ? (
               <ContactListsCard
                 workspace={workspace}
@@ -402,6 +407,19 @@ export function ContactDetailsBody({
         ) : null}
       </div>
     </>
+  )
+}
+
+/** « role · company » of the contact's primary company, under its name; null without a company. */
+function mainCompanyLine(contact: Contact) {
+  // The API answers the effective primary first.
+  const primary = contact.companies?.find((link) => link.is_primary)
+  if (!primary) return null
+  return (
+    <span key="company">
+      {primary.role ? `${primary.role} · ` : ''}
+      <span className="font-medium text-ink-2">{primary.name}</span>
+    </span>
   )
 }
 

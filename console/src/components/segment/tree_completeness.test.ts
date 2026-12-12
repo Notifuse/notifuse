@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest'
-import { asEditableRoot, isFilterComplete, isFilterRowComplete, isTreeQueryable } from './tree_completeness'
+import {
+  isCompanyFilterRowComplete,
+  asEditableRoot,
+  isFilterComplete,
+  isFilterRowComplete,
+  isTreeQueryable,
+  pruneIncompleteConditions
+} from './tree_completeness'
 import type { DimensionFilter } from '../../services/api/segment'
 import type { TreeNode, TreeNodeLeaf } from '../../services/api/segment'
 
@@ -360,3 +367,117 @@ describe('asEditableRoot', () => {
   })
 })
 
+
+describe('company condition completeness', () => {
+  const companyLeaf = (company: Partial<NonNullable<TreeNodeLeaf['company']>> | undefined): TreeNodeLeaf => ({
+    source: 'companies',
+    company: company === undefined ? undefined : ({ operator: 'in', scope: 'any', ...company } as TreeNodeLeaf['company'])
+  })
+  const queryable = (leaf: TreeNodeLeaf) => isTreeQueryable(branchOf(leaf))
+  const filter = (overrides: Partial<DimensionFilter>): DimensionFilter =>
+    ({ field_name: 'industry', field_type: 'string', operator: 'equals', string_values: ['Health'], ...overrides }) as DimensionFilter
+
+  it('takes the empty condition: « has at least one company »', () => {
+    expect(queryable(companyLeaf({}))).toBe(true)
+    expect(queryable(companyLeaf({ operator: 'not_in', scope: 'primary', role_operator: 'any', filters: [] }))).toBe(true)
+  })
+
+  it('refuses a leaf without its condition, or with an unknown operator or scope', () => {
+    expect(queryable(companyLeaf(undefined))).toBe(false)
+    expect(queryable(companyLeaf({ operator: 'has' as 'in' }))).toBe(false)
+    expect(queryable(companyLeaf({ scope: 'main' as 'any' }))).toBe(false)
+  })
+
+  it('reads an absent or empty role operator as any role', () => {
+    expect(queryable(companyLeaf({ role_operator: undefined }))).toBe(true)
+    expect(queryable(companyLeaf({ role_operator: '' as 'any' }))).toBe(true)
+    expect(queryable(companyLeaf({ role_operator: 'is_not_set', role_value: '   ' }))).toBe(true)
+    expect(queryable(companyLeaf({ role_operator: 'any', role_value: 'buyer' }))).toBe(false)
+    expect(queryable(companyLeaf({ role_operator: 'is_not_set', role_value: 'buyer' }))).toBe(false)
+    expect(queryable(companyLeaf({ role_operator: 'owner' as 'any' }))).toBe(false)
+  })
+
+  it('asks a role value of 1 to 100 characters for contains and equals', () => {
+    expect(queryable(companyLeaf({ role_operator: 'contains', role_value: 'buy' }))).toBe(true)
+    expect(queryable(companyLeaf({ role_operator: 'equals' }))).toBe(false)
+    expect(queryable(companyLeaf({ role_operator: 'contains', role_value: ' 　 ' }))).toBe(false)
+    expect(queryable(companyLeaf({ role_operator: 'contains', role_value: '😀'.repeat(100) }))).toBe(true)
+    expect(queryable(companyLeaf({ role_operator: 'contains', role_value: '😀'.repeat(101) }))).toBe(false)
+  })
+
+  it('takes at most 20 filters', () => {
+    const filters = (count: number) => Array.from({ length: count }, () => filter({}))
+    expect(queryable(companyLeaf({ filters: filters(20) }))).toBe(true)
+    expect(queryable(companyLeaf({ filters: filters(21) }))).toBe(false)
+  })
+
+  it('refuses a filter the server refuses: unknown field, wrong type, operator of another type', () => {
+    expect(queryable(companyLeaf({ filters: [filter({ field_name: 'job_title' })] }))).toBe(false)
+    expect(queryable(companyLeaf({ filters: [filter({ field_name: 'employee_count' })] }))).toBe(false)
+    expect(queryable(companyLeaf({ filters: [filter({ operator: 'gt' })] }))).toBe(false)
+    expect(
+      queryable(companyLeaf({ filters: [filter({ field_name: 'employee_count', field_type: 'number', operator: 'gte', string_values: undefined, number_values: [250] })] }))
+    ).toBe(true)
+  })
+
+  it('reads a JSON field as any type, as the server does', () => {
+    const cast = filter({ field_name: 'custom_json_1', field_type: 'string', operator: 'equals', string_values: ['x'] })
+    expect(queryable(companyLeaf({ filters: [cast] }))).toBe(true)
+    const raw = filter({ field_name: 'custom_json_1', field_type: 'json', operator: 'equals', string_values: ['x'] })
+    expect(queryable(companyLeaf({ filters: [raw] }))).toBe(false)
+    expect(queryable(companyLeaf({ filters: [{ ...raw, operator: 'is_set', string_values: undefined }] }))).toBe(true)
+  })
+
+  it('asks every domain value to be filled', () => {
+    expect(queryable(companyLeaf({ filters: [filter({ field_name: 'domain', operator: 'contains', string_values: ['.fr'] })] }))).toBe(true)
+    expect(queryable(companyLeaf({ filters: [filter({ field_name: 'domain', operator: 'contains', string_values: ['\u0085 '] })] }))).toBe(false)
+    expect(queryable(companyLeaf({ filters: [filter({ field_name: 'domain', operator: 'equals', string_values: [' '] })] }))).toBe(false)
+  })
+
+  // A whole domain has a dot: a half-typed one is not sent to the count, which the server would
+  // refuse. The rest of the syntax is the server's to judge, at save.
+  it('waits for a dot in an exact domain, never refusing what the server accepts', () => {
+    const exact = (operator: 'equals' | 'not_equals', value: string) =>
+      queryable(companyLeaf({ filters: [filter({ field_name: 'domain', operator, string_values: [value] })] }))
+    expect(exact('equals', 'acme')).toBe(false)
+    expect(exact('not_equals', ' acme ')).toBe(false)
+    expect(exact('equals', 'acme.com')).toBe(true)
+    expect(exact('equals', 'https://acme.com/path')).toBe(true)
+    expect(exact('equals', 'bücher。ch')).toBe(true)
+    expect(exact('equals', 'bücher．ch')).toBe(true)
+    expect(exact('equals', 'bücher｡ch')).toBe(true)
+    expect(queryable(companyLeaf({ filters: [filter({ field_name: 'domain', operator: 'contains', string_values: ['acme'] })] }))).toBe(true)
+  })
+
+  it('keeps an API-built condition the editor would not confirm, in an automation', () => {
+    const apiBuilt: TreeNode = {
+      kind: 'leaf',
+      leaf: companyLeaf({ filters: [filter({ field_name: 'custom_json_1', field_type: 'string', operator: 'equals', string_values: ['x'] })] })
+    }
+    expect(pruneIncompleteConditions(apiBuilt)).toBe(apiBuilt)
+    const refused: TreeNode = { kind: 'leaf', leaf: companyLeaf({ role_operator: 'equals' }) }
+    expect(pruneIncompleteConditions(refused)).toBeUndefined()
+  })
+})
+
+describe('isCompanyFilterRowComplete — a company filter row', () => {
+  const domain = (operator: string, values: string[]): DimensionFilter =>
+    ({ field_name: 'domain', field_type: 'string', operator, string_values: values }) as DimensionFilter
+
+  it('waits for a dot in an exact domain', () => {
+    expect(isCompanyFilterRowComplete(domain('equals', ['acme']), false)).toBe(false)
+    expect(isCompanyFilterRowComplete(domain('not_equals', ['acme']), false)).toBe(false)
+    expect(isCompanyFilterRowComplete(domain('equals', ['acme.com']), false)).toBe(true)
+    expect(isCompanyFilterRowComplete(domain('equals', ['例え\u3002jp']), false)).toBe(true)
+  })
+
+  it('takes a part of a domain in contains', () => {
+    expect(isCompanyFilterRowComplete(domain('contains', ['acme']), false)).toBe(true)
+  })
+
+  it('asks the other fields what any row asks', () => {
+    const industry = { field_name: 'industry', field_type: 'string', operator: 'equals' } as DimensionFilter
+    expect(isCompanyFilterRowComplete(industry, false)).toBe(false)
+    expect(isCompanyFilterRowComplete({ ...industry, string_values: ['Health'] }, false)).toBe(true)
+  })
+})

@@ -21,7 +21,7 @@ type TreeNodeBranch struct {
 
 // TreeNodeLeaf represents an actual condition on a data source
 type TreeNodeLeaf struct {
-	Source           string                     `json:"source"` // "contacts", "contact_lists", "contact_timeline", "custom_events_goals", "retention"
+	Source           string                     `json:"source"` // "contacts", "contact_lists", "contact_timeline", "custom_events_goals", "retention", "companies"
 	Contact          *ContactCondition          `json:"contact,omitempty"`
 	ContactList      *ContactListCondition      `json:"contact_list,omitempty"`
 	ContactTimeline  *ContactTimelineCondition  `json:"contact_timeline,omitempty"`
@@ -29,6 +29,9 @@ type TreeNodeLeaf struct {
 	// Retention matches the contacts the inactive-contact retention category will delete soon
 	// (source "retention", data retention D13).
 	Retention *RetentionCondition `json:"retention,omitempty"`
+	// Company matches the contacts that have, or have not, a company meeting its filters
+	// (source "companies").
+	Company *CompanyCondition `json:"company,omitempty"`
 }
 
 // RetentionLeafSource is the leaf source of the data retention condition.
@@ -170,12 +173,23 @@ func (l *TreeNodeLeaf) Validate() error {
 		return fmt.Errorf("leaf must have 'source' field")
 	}
 
+	// A condition of another source left on the leaf would be stored and shown, but never
+	// compiled.
+	if l.Company != nil && l.Source != CompaniesLeafSource {
+		return fmt.Errorf("only a leaf with source 'companies' takes a 'company' field")
+	}
+
 	switch l.Source {
 	case "contacts":
 		if l.Contact == nil {
 			return fmt.Errorf("leaf with source 'contacts' must have 'contact' field")
 		}
 		return l.Contact.Validate()
+	case CompaniesLeafSource:
+		if l.Company == nil {
+			return fmt.Errorf("leaf with source 'companies' must have 'company' field")
+		}
+		return l.Company.Validate()
 	case "contact_lists":
 		if l.ContactList == nil {
 			return fmt.Errorf("leaf with source 'contact_lists' must have 'contact_list' field")
@@ -197,7 +211,7 @@ func (l *TreeNodeLeaf) Validate() error {
 		}
 		return l.Retention.Validate()
 	default:
-		return fmt.Errorf("invalid source: %s (must be 'contacts', 'contact_lists', 'contact_timeline', 'custom_events_goals' or 'retention')", l.Source)
+		return fmt.Errorf("invalid source: %s (must be 'contacts', 'contact_lists', 'contact_timeline', 'custom_events_goals', 'retention' or 'companies')", l.Source)
 	}
 }
 
@@ -544,6 +558,9 @@ func (t *TreeNode) HasRelativeDates() bool {
 		}
 		// Check contact property filters for relative date operators
 		if t.Leaf.Contact != nil && filtersHaveRelativeDates(t.Leaf.Contact.Filters) {
+			return true
+		}
+		if t.Leaf.Company.HasRelativeDates() {
 			return true
 		}
 		// Check custom events goal conditions for relative date operators

@@ -46,7 +46,7 @@ func (f companyRepoFixture) contact(t *testing.T, email string) string {
 
 func (f companyRepoFixture) company(t *testing.T, c *domain.Company) string {
 	t.Helper()
-	created, _, err := f.repo.UpsertCompany(context.Background(), f.ws, c)
+	created, _, err := f.repo.UpsertCompany(context.Background(), f.ws, c, domain.UpsertCompanyOptions{})
 	require.NoError(t, err)
 	return created.ID
 }

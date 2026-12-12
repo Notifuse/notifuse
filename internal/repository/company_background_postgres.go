@@ -45,7 +45,7 @@ func canStart(ctx context.Context) error {
 	return nil
 }
 
-// beginCompanyBackground opens a background transaction: the deferred link triggers record
+// beginCompanyBackground opens a deletion transaction: the deferred link triggers record
 // nothing in it, and the server ends any statement after statementTimeout.
 func beginCompanyBackground(ctx context.Context, db *sql.DB, statementTimeout time.Duration) (*sql.Tx, error) {
 	tx, err := db.BeginTx(ctx, nil)
@@ -58,6 +58,30 @@ func beginCompanyBackground(ctx context.Context, db *sql.DB, statementTimeout ti
 		return nil, err
 	}
 	return tx, nil
+}
+
+// beginCompanyFanOut opens a fan-out transaction, whose statements the server ends after
+// statementTimeout. A fan-out writes no link, so it does not set the deletion's GUC.
+func beginCompanyFanOut(ctx context.Context, db *sql.DB, statementTimeout time.Duration) (*sql.Tx, error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, `SELECT set_config('statement_timeout', $1, true)`,
+		fmt.Sprintf("%dms", statementTimeout.Milliseconds())); err != nil {
+		_ = tx.Rollback()
+		return nil, err
+	}
+	return tx, nil
+}
+
+// notStartedOrAbandoned is the outcome of an attempt whose transaction could not start: not
+// started when too little time was left before its first one, abandoned otherwise.
+func notStartedOrAbandoned(first bool, err error) domain.CompanyBackgroundOutcome {
+	if first && errors.Is(err, domain.ErrCompanyBackgroundTooLate) {
+		return domain.CompanyBackgroundNotStarted
+	}
+	return domain.CompanyBackgroundAbandoned
 }
 
 func (r *companyBackgroundRepository) RunCompanyDeletionAttempt(ctx context.Context, workspaceID string, after *domain.CompanyDeletionCursor, skip []string, statementTimeout time.Duration) (domain.CompanyDeletionAttempt, error) {
@@ -73,6 +97,7 @@ func (r *companyBackgroundRepository) RunCompanyDeletionAttempt(ctx context.Cont
 	var lastErr error
 	for i := 0; i < companyBackgroundDeadlockAttempts; i++ {
 		if err := canStart(ctx); err != nil {
+			result.Outcome = notStartedOrAbandoned(i == 0, err)
 			return result, err
 		}
 		batch, err := r.deleteBatchOnce(ctx, db, after, skip, statementTimeout)
@@ -243,4 +268,128 @@ func (r *companyBackgroundRepository) finalize(ctx context.Context, db *sql.DB, 
 		return false, err
 	}
 	return true, nil
+}
+
+func (r *companyBackgroundRepository) RunCompanyFanOutAttempt(ctx context.Context, workspaceID string, after *string, skip []string, statementTimeout time.Duration) (domain.CompanyFanOutAttempt, error) {
+	result := domain.CompanyFanOutAttempt{Outcome: domain.CompanyBackgroundAbandoned}
+	db, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
+	if err != nil {
+		return result, fmt.Errorf("failed to get workspace connection: %w", err)
+	}
+	if skip == nil {
+		skip = []string{}
+	}
+
+	var lastErr error
+	for i := 0; i < companyBackgroundDeadlockAttempts; i++ {
+		if err := canStart(ctx); err != nil {
+			result.Outcome = notStartedOrAbandoned(i == 0, err)
+			return result, err
+		}
+		batch, err := r.fanOutBatchOnce(ctx, db, after, skip, statementTimeout)
+		if batch.Tried != nil {
+			result.Tried = batch.Tried
+		}
+		if err == nil {
+			batch.Tried = result.Tried
+			return batch, nil
+		}
+		lastErr = err
+		if ctx.Err() != nil || !isDeadlock(err) {
+			return result, err
+		}
+	}
+	return result, lastErr
+}
+
+const companyFanOutPickSQL = `SELECT id, segment_refresh_revision, segment_swept_revision, segment_refresh_cursor::text FROM companies
+	WHERE deleting_at IS NULL AND (segment_refresh_revision > segment_swept_revision OR segment_refresh_cursor IS NOT NULL)
+	AND NOT (id = ANY($1::text[])) %s
+	ORDER BY id LIMIT 1 FOR NO KEY UPDATE SKIP LOCKED`
+
+// companyFanOutBatchSQL queues one batch of the company's contacts and moves its sweep, in one
+// statement. $2 is the cursor read (NULL for a sweep's first batch), $3 the revision the sweep
+// acknowledges, $4 the batch size.
+//
+// The cursor bounds both tables: PostgreSQL carries the join's equality, not the cursor's
+// inequality, and a merge join would otherwise scan contacts from the start. It is written as
+// > COALESCE(..., nil UUID), not ($2 IS NULL OR ...), so that a generic plan keeps it as an
+// index condition. No contact id is the nil UUID. The contacts are held FOR KEY SHARE until
+// the commit: a deletion of one of them waits, then removes its queue row. A request already
+// queued keeps its queued_at, so that a company changed often does not push it back.
+const companyFanOutBatchSQL = `WITH b AS (
+	SELECT cc.contact_id FROM contact_companies cc
+	JOIN contacts c ON c.id = cc.contact_id
+	WHERE cc.company_id = $1
+		AND cc.contact_id > COALESCE($2::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
+		AND c.id > COALESCE($2::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
+	ORDER BY cc.contact_id LIMIT $4
+	FOR KEY SHARE OF c
+), ins AS (
+	INSERT INTO contact_segment_queue (contact_id, queued_at)
+	SELECT contact_id, clock_timestamp() FROM b ORDER BY contact_id
+	ON CONFLICT (contact_id) DO NOTHING
+)
+UPDATE companies SET
+	segment_swept_revision = $3,
+	segment_refresh_cursor = CASE WHEN (SELECT count(*) FROM b) < $4 THEN NULL
+		ELSE (SELECT contact_id FROM b ORDER BY contact_id DESC LIMIT 1) END
+WHERE id = $1
+RETURNING (SELECT count(*) FROM b)`
+
+// fanOutBatchOnce runs one transaction of a fan-out attempt: it takes a company whose segments
+// must be recomputed and queues a batch of its contacts. A sweep starts when a change raised the
+// refresh revision past the swept one; it acknowledges that revision at its first batch, so a
+// change made during the sweep starts another sweep after it.
+func (r *companyBackgroundRepository) fanOutBatchOnce(ctx context.Context, db *sql.DB, after *string, skip []string, statementTimeout time.Duration) (domain.CompanyFanOutAttempt, error) {
+	var out domain.CompanyFanOutAttempt
+	tx, err := beginCompanyFanOut(ctx, db, statementTimeout)
+	if err != nil {
+		return out, fmt.Errorf("failed to begin the fan-out batch: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var id string
+	var refresh, swept int64
+	var cursor sql.NullString
+	pick := func(cond string, args ...any) error {
+		return tx.QueryRowContext(ctx, fmt.Sprintf(companyFanOutPickSQL, cond), append([]any{pq.Array(skip)}, args...)...).
+			Scan(&id, &refresh, &swept, &cursor)
+	}
+	if after != nil {
+		err = pick(`AND id > $2`, *after)
+		if errors.Is(err, sql.ErrNoRows) {
+			err = pick("")
+		}
+	} else {
+		err = pick("")
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		out.Outcome = domain.CompanyBackgroundEmpty
+		return out, nil
+	}
+	if err != nil {
+		return out, fmt.Errorf("failed to pick a company to fan out: %w", err)
+	}
+	out.Tried = &id
+
+	var cursorArg any
+	acknowledged := swept
+	if cursor.Valid {
+		cursorArg = cursor.String
+	} else {
+		acknowledged = refresh
+	}
+	var selected int
+	if err := tx.QueryRowContext(ctx, companyFanOutBatchSQL, id, cursorArg, acknowledged, domain.CompanyFanOutBatchSize).Scan(&selected); err != nil {
+		return out, fmt.Errorf("failed to queue the company's contacts: %w", err)
+	}
+	companyFanOutAfterBatch(ctx, id)
+	if err := tx.Commit(); err != nil {
+		return out, fmt.Errorf("failed to commit the fan-out batch: %w", err)
+	}
+	out.Outcome = domain.CompanyBackgroundDone
+	out.Selected = selected
+	out.SweepDone = selected < domain.CompanyFanOutBatchSize
+	return out, nil
 }

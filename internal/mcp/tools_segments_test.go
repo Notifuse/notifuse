@@ -726,3 +726,11 @@ func TestDeleteSegment_RefusesABadIDBeforeTheRead(t *testing.T) {
 	f.captureAudit()
 	assert.Equal(t, CodeValidation, f.callTool("delete_segment", map[string]any{"workspace_id": testWorkspaceID, "id": "VIP"}).errorOf(t).Code)
 }
+
+func TestSegmentTreeDescriptionDescribesCompaniesLeaf(t *testing.T) {
+	assert.Contains(t, segmentTreeDescription, `"source":"companies"`)
+	assert.NotContains(t, segmentTreeDescription, "{{COMPANY_FIELDS}}")
+	for name := range domain.CompanyFilterFields {
+		assert.Contains(t, segmentTreeDescription, name, "the description names every company field")
+	}
+}

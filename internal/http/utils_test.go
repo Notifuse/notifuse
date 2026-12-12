@@ -863,6 +863,28 @@ func TestWriteServiceError_ContactWriteRefusals(t *testing.T) {
 	}
 }
 
+func TestWriteServiceError_CompanyConflictsNameTheCompany(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want map[string]interface{}
+	}{
+		{"domain of another company", &domain.ErrCompanyDomainTaken{Domain: "acme.com", CompanyID: "co"},
+			map[string]interface{}{"error": "domain acme.com already belongs to company co", "company_id": "co", "domain": "acme.com"}},
+		{"company already exists", &domain.ErrCompanyAlreadyExists{CompanyID: "co"},
+			map[string]interface{}{"error": "company already exists", "company_id": "co"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rr := httptest.NewRecorder()
+			require.True(t, writeServiceError(rr, fmt.Errorf("failed to upsert company: %w", tc.err), "fallback"))
+			assert.Equal(t, http.StatusConflict, rr.Code)
+			var got map[string]interface{}
+			require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &got))
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
 func TestWriteServiceError_CompanyErrors(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -884,6 +906,7 @@ func TestWriteServiceError_CompanyErrors(t *testing.T) {
 		{"alias changed owner", domain.ErrCompanyAliasConflict, http.StatusConflict, domain.ErrCompanyAliasConflict.Error()},
 		{"concurrent link writes", domain.ErrContactLinkRetryable, http.StatusServiceUnavailable, domain.ErrContactLinkRetryable.Error()},
 		{"domain of another company", &domain.ErrCompanyDomainTaken{Domain: "acme.com", CompanyID: "co"}, http.StatusConflict, "domain acme.com already belongs to company co"},
+		{"company already exists", &domain.ErrCompanyAlreadyExists{CompanyID: "co"}, http.StatusConflict, "company already exists"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, err := range []error{tc.err, fmt.Errorf("failed to write companies: %w", tc.err)} {

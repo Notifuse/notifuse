@@ -80,7 +80,7 @@ export const NodeConfigPanel: React.FC<NodeConfigPanelProps> = ({
   onClose
 }) => {
   const { t, i18n } = useLingui()
-  const { workspace, canReadTemplates, readOnly, automationId, templates } = useAutomation()
+  const { workspace, canReadTemplates, canReadContacts, readOnly, automationId, templates } = useAutomation()
   const stats = useNodeStatsState()
 
   if (!selectedNode) {
@@ -110,6 +110,7 @@ export const NodeConfigPanel: React.FC<NodeConfigPanelProps> = ({
             workspaceId={workspaceId}
             workspace={workspace}
             canReadTemplates={canReadTemplates}
+            canReadContacts={canReadContacts}
             readOnly={readOnly}
           />
         )

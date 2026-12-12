@@ -1,6 +1,7 @@
 import type { I18n, MessageDescriptor } from '@lingui/core'
 import { msg, plural } from '@lingui/core/macro'
 import type {
+  CompanyCondition,
   ContactTimelineCondition,
   CustomEventsGoalCondition,
   DimensionFilter,
@@ -26,6 +27,8 @@ export interface SegmentSummaryOptions {
   listName?: (listId: string) => string
   /** The workspace's custom field labels. */
   customFieldLabels?: Record<string, string>
+  /** The workspace's names of the companies' custom fields. */
+  companyCustomFieldLabels?: Record<string, string>
 }
 
 const MAX_CONDITIONS = 3
@@ -197,6 +200,28 @@ function describeGoal(condition: CustomEventsGoalCondition, i18n: I18n): string 
 }
 
 /** The conditions under a node, however deeply grouped. */
+/**
+ * A company condition: which companies it reads, then the fields it filters on and the role, named
+ * (not their values: there can be twenty of them).
+ */
+function describeCompany(condition: CompanyCondition, i18n: I18n, options: SegmentSummaryOptions): string {
+  const fields = [
+    ...new Set(
+      (condition.filters ?? []).map((filter) =>
+        contactFieldLabel('companies', filter.field_name, i18n, options.companyCustomFieldLabels)
+      )
+    )
+  ]
+  if (condition.role_operator && condition.role_operator !== 'any') fields.push(i18n._(msg`Role`))
+  const negative = condition.operator === 'not_in'
+  if (fields.length === 0) return negative ? i18n._(msg`Without a company`) : i18n._(msg`With a company`)
+  const list = fields.join(', ')
+  if (condition.scope === 'primary') {
+    return negative ? i18n._(msg`Not as main company: ${list}`) : i18n._(msg`Main company: ${list}`)
+  }
+  return negative ? i18n._(msg`No company: ${list}`) : i18n._(msg`A company: ${list}`)
+}
+
 function countConditions(node: TreeNode): number {
   if (node.kind === 'branch') return (node.branch?.leaves ?? []).reduce((sum, child) => sum + countConditions(child), 0)
   return 1
@@ -225,6 +250,8 @@ function describeNode(node: TreeNode, i18n: I18n, options: SegmentSummaryOptions
     described = describeTimeline(leaf.contact_timeline, i18n)
   } else if (leaf?.source === 'custom_events_goals' && leaf.custom_events_goal) {
     described = describeGoal(leaf.custom_events_goal, i18n)
+  } else if (leaf?.source === 'companies' && leaf.company) {
+    described = describeCompany(leaf.company, i18n, options)
   } else if (leaf?.source === 'retention' && leaf.retention) {
     described = plural(leaf.retention.days, {
       one: 'Deleted as inactive within # day',

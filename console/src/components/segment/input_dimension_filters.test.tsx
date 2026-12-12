@@ -29,4 +29,33 @@ describe('InputDimensionFilters', () => {
       expect(rows[1].contains(document.activeElement)).toBe(true)
     })
   })
+
+  const filled = (count: number): DimensionFilter[] =>
+    Array.from({ length: count }, () => ({ field_name: 'name', field_type: 'string', operator: 'is_set' }) as DimensionFilter)
+
+  it('replaces the add button by a notice once the condition holds its most filters', () => {
+    render(
+      <I18nProvider i18n={i18n}>
+        <InputDimensionFilters schema={ContactsTableSchema} value={filled(3)} maxFilters={3} />
+      </I18nProvider>
+    )
+    expect(screen.queryByText('Add a filter')).toBeNull()
+    expect(screen.getByText('3 filters at most')).toBeTruthy()
+  })
+
+  it('keeps the add button below the limit, and without one', () => {
+    const { unmount } = render(
+      <I18nProvider i18n={i18n}>
+        <InputDimensionFilters schema={ContactsTableSchema} value={filled(2)} maxFilters={3} />
+      </I18nProvider>
+    )
+    expect(screen.getByText('Add a filter')).toBeTruthy()
+    unmount()
+    render(
+      <I18nProvider i18n={i18n}>
+        <InputDimensionFilters schema={ContactsTableSchema} value={filled(25)} />
+      </I18nProvider>
+    )
+    expect(screen.getByText('Add a filter')).toBeTruthy()
+  })
 })

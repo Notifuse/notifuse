@@ -49,7 +49,7 @@ describe('useContactSheetQueries', () => {
       all: undefined,
       emails: ['message_history', 'inbound_webhook_event', 'webhook_event'],
       lists: ['contact_list', 'contact_segment'],
-      profile: ['contact'],
+      profile: ['contact', 'contact_company'],
       events: ['custom_event', 'automation'],
       web: ['web_session', 'web_page']
     })

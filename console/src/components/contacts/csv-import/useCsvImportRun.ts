@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLingui } from '@lingui/react/macro'
-import { contactsApi, type Contact } from '../../../services/api/contacts'
-import { designatesContact, rowToContact, type ColumnMappings } from './contactFields'
+import { contactsApi, type ContactImportRow } from '../../../services/api/contacts'
+import {
+  companyEntryOfRow,
+  designatesContact,
+  rowToContact,
+  type ColumnMappings,
+  type CompanyEntryError
+} from './contactFields'
 import { forgetImport, saveImport } from './importProgressStore'
 
 export const IMPORT_BATCH_SIZE = 100
@@ -33,6 +39,8 @@ export interface ImportRunState {
   failed: number
   /** Rows whose email comes again later in the same batch: the server keeps the last one only. */
   merged: number
+  /** Links the server created from the domains of the emails (the option is on). */
+  linkedByEmailDomain: number
   failures: ImportFailure[]
 }
 
@@ -42,6 +50,8 @@ export interface ImportRunInput {
   rows: unknown[][]
   mappings: ColumnMappings
   listIds: string[]
+  /** Link each row with an email and no company to the existing company of its email's domain. */
+  linkByEmailDomain?: boolean
   /** The row to start from: 0, or the saved row of a resumed import. */
   fromRow: number
 }
@@ -56,6 +66,7 @@ const IDLE: ImportRunState = {
   updated: 0,
   failed: 0,
   merged: 0,
+  linkedByEmailDomain: 0,
   failures: []
 }
 
@@ -84,6 +95,15 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
  */
 export function useCsvImportRun({ workspaceId, onImported }: { workspaceId: string; onImported?: () => void }) {
   const { t } = useLingui()
+  const companyError = useCallback(
+    (error: CompanyEntryError) =>
+      error === 'both_designators'
+        ? t`Only one of the company_domain and company_external_id columns`
+        : error === 'no_designator'
+          ? t`A role or a main company needs company_domain or company_external_id`
+          : t`company_set_primary must be true or false`,
+    [t]
+  )
   const [state, setState] = useState<ImportRunState>(IDLE)
   const runId = useRef(0)
   const paused = useRef(false)
@@ -106,6 +126,7 @@ export function useCsvImportRun({ workspaceId, onImported }: { workspaceId: stri
       const id = ++runId.current
       paused.current = false
       const { fileName, headers, rows, mappings, listIds } = input
+      const linkByEmailDomain = !!input.linkByEmailDomain
       const totalRows = rows.length
       const totalBatches = Math.ceil(totalRows / IMPORT_BATCH_SIZE)
       const live: ImportRunState = {
@@ -126,35 +147,39 @@ export function useCsvImportRun({ workspaceId, onImported }: { workspaceId: stri
         if (!alive() || stopping()) break
 
         const end = Math.min(live.row + IMPORT_BATCH_SIZE, totalRows)
-        const sent: Array<{ contact: Partial<Contact>; rowIndex: number }> = []
+        const sent: Array<{ contact: ContactImportRow; rowIndex: number }> = []
         const failures: ImportFailure[] = []
         for (let rowIndex = live.row; rowIndex < end; rowIndex++) {
           const contact = rowToContact(rows[rowIndex], headers, mappings)
+          const company = companyEntryOfRow(rows[rowIndex], headers, mappings)
+          const email = typeof contact.email === 'string' ? contact.email : ''
+          // Refused here, never sent: the server would refuse the whole row too.
+          if ('error' in company) failures.push({ rowIndex, line: rowIndex + 2, email, error: companyError(company.error) })
           // A row without an email still designates a contact by its id or its external ID.
-          if (designatesContact(contact)) sent.push({ contact, rowIndex })
+          else if (designatesContact(contact)) sent.push({ contact, rowIndex })
           else failures.push({ rowIndex, line: rowIndex + 2, email: '', error: t`no email, contact ID or external ID` })
         }
-
-        // The server keeps the last row of an email repeated in the batch and answers for it only.
-        // A batch with a row that carries an id, an external ID, or no email, is applied row by
-        // row instead: every row is answered, and nothing is merged.
-        const rowByRow = sent.some(
-          (s) => !!s.contact.id || !!s.contact.external_id?.trim() || !s.contact.email
-        )
-        if (!rowByRow) live.merged += sent.length - new Set(sent.map((s) => s.contact.email)).size
 
         if (sent.length > 0) {
           try {
             const result = await contactsApi.batchImport({
               workspace_id: workspaceId,
               contacts: sent.map((s) => s.contact),
-              subscribe_to_lists: listIds.length > 0 ? listIds : undefined
+              subscribe_to_lists: listIds.length > 0 ? listIds : undefined,
+              link_companies_by_email_domain: linkByEmailDomain
             })
             if (result.error) {
               sent.forEach((s) =>
                 failures.push({ rowIndex: s.rowIndex, line: s.rowIndex + 2, email: s.contact.email ?? '', error: result.error! })
               )
             } else {
+              // The server keeps the last row of an email repeated in the batch and answers for it
+              // only, unless it applies the batch row by row (a row with an id, an external ID, no
+              // email, or a company, declared or found by its domain): the rows it did not answer
+              // are the merged ones. A batch in error answers its validation errors only, and every
+              // row of it fails: nothing is merged then.
+              live.merged += Math.max(0, sent.length - result.operations.length)
+              live.linkedByEmailDomain += result.linked_by_email_domain ?? 0
               // The server answers its validation errors first, then the upserts, an email repeated
               // in the batch only once: operations do not line up with the contacts sent. An error
               // names its contact by index in its message ("invalid contact at index 3: …").
@@ -200,6 +225,7 @@ export function useCsvImportRun({ workspaceId, onImported }: { workspaceId: stri
             totalBatches,
             mappings,
             selectedListIds: listIds,
+            linkByEmailDomain,
             timestamp: Date.now()
           })
         }
@@ -220,7 +246,7 @@ export function useCsvImportRun({ workspaceId, onImported }: { workspaceId: stri
         if (imported) onImportedRef.current?.()
       }
     },
-    [workspaceId, t]
+    [workspaceId, t, companyError]
   )
 
   const pause = useCallback(() => {

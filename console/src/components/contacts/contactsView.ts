@@ -38,7 +38,8 @@ const ROW_FILTERS = [
   'country',
   'language',
   'tracking_opens_consent',
-  'tracking_clicks_consent'
+  'tracking_clicks_consent',
+  'company_id'
 ] as const satisfies readonly (keyof ContactsSearch)[]
 
 export function hasRowFilters(search: ContactsTableSearch): boolean {
@@ -46,10 +47,14 @@ export function hasRowFilters(search: ContactsTableSearch): boolean {
   return (search.segments?.length ?? 0) > 0
 }
 
-/** The contacts.list parameters of the table, without paging. */
+/**
+ * The contacts.list parameters of the table, without paging. withCompanies adds each contact's
+ * companies, which the « Company » column shows.
+ */
 export function contactsListParams(
   workspaceId: string,
-  search: ContactsTableSearch
+  search: ContactsTableSearch,
+  options: { withCompanies?: boolean } = {}
 ): Omit<ListContactsRequest, 'limit' | 'cursor'> {
   return {
     workspace_id: workspaceId,
@@ -67,6 +72,8 @@ export function contactsListParams(
     tracking_opens_consent: search.tracking_opens_consent,
     tracking_clicks_consent: search.tracking_clicks_consent,
     segments: search.segment_id ? [search.segment_id] : search.segments,
-    with_contact_lists: true
+    company_id: search.company_id,
+    with_contact_lists: true,
+    ...(options.withCompanies ? { with_companies: true } : {})
   }
 }

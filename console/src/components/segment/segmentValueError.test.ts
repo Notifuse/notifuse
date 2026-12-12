@@ -63,6 +63,59 @@ describe('segmentValueErrorText', () => {
   })
 })
 
+describe('segmentValueErrorText on a company field', () => {
+  const labels = { custom_json_1: 'Plan' }
+
+  it('names the company field with its label and says a company of the contact holds the value', () => {
+    expect(
+      segmentValueErrorText(
+        {
+          column: 'company.custom_json_1',
+          path: ['renewed_at'],
+          type: 'date',
+          email: 'jane@example.com',
+          value: '2026-02-30'
+        },
+        i18n,
+        { custom_json_1: 'Contact plan' },
+        labels
+      )
+    ).toBe('A company of jane@example.com has "2026-02-30" in Company › Plan › renewed_at, which is not a date.')
+    expect(
+      segmentValueErrorText(
+        { column: 'company.custom_json_2', path: ['n'], type: 'number', email: 'a@b.c', value: 'abc' },
+        i18n
+      )
+    ).toBe('A company of a@b.c has "abc" in Company › Custom JSON 2 › n, which is not a number.')
+  })
+
+  it('says less when the contact or the value is not known', () => {
+    expect(
+      segmentValueErrorText({ column: 'company.custom_json_1', path: ['d'], type: 'date', email: 'a@b.c' }, i18n, {}, labels)
+    ).toBe('The value of a company of a@b.c in Company › Plan › d is not a date.')
+    expect(segmentValueErrorText({ column: 'company.custom_json_1', path: [], type: 'number' }, i18n, {}, labels)).toBe(
+      "A company's value in Company › Plan is not a number."
+    )
+    expect(segmentValueErrorText({ column: 'company.custom_json_1', path: ['d'], type: 'date' }, i18n, {}, labels)).toBe(
+      "A company's value in Company › Plan › d is not a date."
+    )
+    expect(
+      segmentValueErrorText({ column: 'company.custom_json_1', path: ['n'], type: 'number', email: 'a@b.c' }, i18n)
+    ).toBe('The value of a company of a@b.c in Company › Custom JSON 1 › n is not a number.')
+  })
+
+  it('carries the company labels through the last error of a segment', () => {
+    expect(
+      segmentLastErrorText(
+        { kind: 'value_conversion', source: 'build', column: 'company.custom_json_1', path: ['d'], type: 'date' },
+        i18n,
+        undefined,
+        labels
+      )
+    ).toBe("A company's value in Company › Plan › d is not a date.")
+  })
+})
+
 describe('segmentLastErrorText', () => {
   it('words a value error as the preview does, and any other failure plainly', () => {
     expect(

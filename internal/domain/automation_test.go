@@ -2379,3 +2379,61 @@ func TestContactAutomation_ContactRef(t *testing.T) {
 	ca.ContactID = ""
 	assert.Equal(t, "test@example.com", ca.ContactRef(), "without an id, by the email it carries")
 }
+
+func TestTimelineTriggerConfigValidateCompanyEvents(t *testing.T) {
+	companyKinds := []string{"company.linked", "company.link_updated", "company.unlinked"}
+	for _, kind := range companyKinds {
+		assert.True(t, IsValidEventKind(kind), kind)
+	}
+
+	type triggerCase struct {
+		name      string
+		kind      string
+		companyID *string
+		valid     bool
+	}
+	var cases []triggerCase
+	for _, kind := range companyKinds {
+		cases = append(cases,
+			triggerCase{kind + " without company_id", kind, nil, true},
+			triggerCase{kind + " with company_id", kind, strPtr("cmp_123"), true},
+			triggerCase{kind + " with an empty company_id", kind, strPtr(""), true},
+		)
+	}
+	for _, kind := range []string{"contact.updated", "list.subscribed", "custom_event", "segment.joined"} {
+		cases = append(cases, triggerCase{kind + " with company_id", kind, strPtr("cmp_123"), false})
+	}
+	cases = append(cases,
+		triggerCase{"NUL byte", "company.linked", strPtr("cmp\x00"), false},
+		triggerCase{"leading space", "company.linked", strPtr(" cmp"), false},
+		triggerCase{"at most 32 characters", "company.linked", strPtr(strings.Repeat("a", 32)), true},
+		triggerCase{"33 characters", "company.linked", strPtr(strings.Repeat("a", 33)), false},
+	)
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			cfg := &TimelineTriggerConfig{EventKind: c.kind, CompanyID: c.companyID, Frequency: TriggerFrequencyEveryTime}
+			switch {
+			case strings.HasPrefix(c.kind, "list."):
+				cfg.ListID = strPtr("newsletter")
+			case strings.HasPrefix(c.kind, "segment."):
+				cfg.SegmentID = strPtr("vip")
+			case c.kind == "custom_event":
+				cfg.CustomEventName = strPtr("purchase")
+			}
+			err := cfg.Validate()
+			if c.valid {
+				assert.NoError(t, err)
+			} else {
+				assert.Error(t, err)
+			}
+		})
+	}
+
+	t.Run("conditions with a companies leaf", func(t *testing.T) {
+		cfg := &TimelineTriggerConfig{EventKind: "company.linked", Frequency: TriggerFrequencyEveryTime, Conditions: &TreeNode{
+			Kind: "leaf", Leaf: &TreeNodeLeaf{Source: CompaniesLeafSource, Company: &CompanyCondition{Operator: "in", Scope: "primary"}},
+		}}
+		assert.NoError(t, cfg.Validate())
+	})
+}

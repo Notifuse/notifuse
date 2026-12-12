@@ -45,6 +45,8 @@ export function AutomationsPage() {
   const canWrite = !!permissions?.automations?.write
   const canReadHistory = !!permissions?.message_history?.read
   const canReadTemplates = !!permissions?.templates?.read
+  // The company filter of a company.* trigger reads companies, under Contacts read.
+  const canReadContacts = !!permissions?.contacts?.read
   const noWrite = t`You don't have write permission for automations`
 
   const statusTab: StatusTab = search.status ?? 'all'
@@ -291,6 +293,7 @@ export function AutomationsPage() {
           canWrite={canWrite}
           canReadHistory={canReadHistory}
           canReadTemplates={canReadTemplates}
+          canReadContacts={canReadContacts}
           lists={lists}
           segments={segments}
           templates={templates}

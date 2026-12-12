@@ -51,6 +51,9 @@ vi.mock('./ContactListsCard', () => ({
   ContactListsCard: () => <div>lists card</div>,
   ContactSegmentsCard: () => <div>segments card</div>
 }))
+vi.mock('./ContactCompaniesCard', () => ({
+  ContactCompaniesCard: ({ canWrite }: { canWrite: boolean }) => <div>companies card {canWrite ? 'write' : 'read'}</div>
+}))
 vi.mock('./ContactProfileFields', () => ({
   ContactProfileFields: ({ onSave }: { onSave: (key: string, value: string | null) => Promise<void> }) => (
     <>
@@ -354,8 +357,54 @@ describe('ContactDetailsBody', () => {
     await screen.findByRole('heading', { name: 'Ann Lee' })
     expect(screen.queryByText('lists card')).toBeNull()
     expect(screen.queryByText('segments card')).toBeNull()
-    // No empty memberships column: two columns.
+    // The companies card needs contacts:read alone: the right column stays.
+    expect(screen.getByText('companies card write')).toBeInTheDocument()
+    expect(document.querySelector('[data-columns]')?.getAttribute('data-columns')).toBe('3')
+  })
+
+  it('shows no empty right column without contacts, lists or segments read', async () => {
+    renderBody({
+      permissions: withRights({
+        contacts: { read: false, write: false },
+        lists: { read: false, write: false },
+        segments: { read: false, write: false }
+      })
+    })
+    await screen.findByRole('heading', { name: 'Ann Lee' })
+    expect(screen.queryByText(/companies card/)).toBeNull()
     expect(document.querySelector('[data-columns]')?.getAttribute('data-columns')).toBe('2')
+  })
+
+  it('writes the role and the primary company under the name, in place of the job title', async () => {
+    state.contacts['ann@x.com'].companies = [
+      { company_id: 'cp', name: 'Clinique du Parc', role: 'Purchasing', is_primary: true, primary_explicit: true, source: 'api', created_at: '' },
+      { company_id: 'gh', name: 'Groupe Santé', is_primary: false, primary_explicit: false, source: 'api', created_at: '' }
+    ]
+    renderBody()
+    await screen.findByRole('heading', { name: 'Ann Lee' })
+    const line = screen.getByText('Clinique du Parc').parentElement as HTMLElement
+    expect(line.textContent).toBe('Purchasing · Clinique du Parc')
+    expect(screen.queryByText('CTO')).toBeNull()
+  })
+
+  it('writes the company alone when the link has no role', async () => {
+    state.contacts['ann@x.com'].companies = [
+      { company_id: 'cp', name: 'Clinique du Parc', is_primary: true, primary_explicit: false, source: 'api', created_at: '' }
+    ]
+    renderBody()
+    await screen.findByRole('heading', { name: 'Ann Lee' })
+    expect((screen.getByText('Clinique du Parc').parentElement as HTMLElement).textContent).toBe('Clinique du Parc')
+  })
+
+  it('keeps the job title without a company', async () => {
+    renderBody()
+    await screen.findByRole('heading', { name: 'Ann Lee' })
+    expect(screen.getByText('CTO')).toBeInTheDocument()
+  })
+
+  it('hands the companies card the contacts write right', async () => {
+    renderBody({ permissions: withRights({ contacts: { read: true, write: false } }) })
+    expect(await screen.findByText('companies card read')).toBeInTheDocument()
   })
 
   it('shows the Lists and Segments cards with their read rights', async () => {

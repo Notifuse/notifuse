@@ -258,6 +258,41 @@ describe('ContactsTable', () => {
     expect(screen.queryByText('Plan Pro')).toBeNull()
   })
 
+  it('hides the Company column by default', () => {
+    expect(DEFAULT_VISIBLE_COLUMNS.company).toBe(false)
+    renderTable()
+    expect(screen.queryByRole('columnheader', { name: 'Company' })).toBeNull()
+  })
+
+  it('shows the primary company and its role, then +N naming the others, once visible', () => {
+    const link = (company_id: string, name: string, patch = {}) => ({
+      company_id,
+      name,
+      is_primary: false,
+      primary_explicit: false,
+      source: 'api',
+      created_at: '2026-01-01T00:00:00Z',
+      ...patch
+    })
+    renderTable({
+      visibleColumns: { ...DEFAULT_VISIBLE_COLUMNS, company: true },
+      contacts: [
+        contact({
+          email: 'ann@example.com',
+          companies: [link('a', 'Acme', { is_primary: true, role: 'Buyer' }), link('b', 'Beta'), link('c', 'Gamma')]
+        }),
+        contact({ email: 'bo@example.com', companies: [] })
+      ]
+    })
+    expect(screen.getByRole('columnheader', { name: 'Company' })).toBeInTheDocument()
+    const r = row('ann@example.com')
+    expect(within(r).getByText('Acme')).toBeInTheDocument()
+    expect(within(r).getByText('Buyer')).toBeInTheDocument()
+    expect(within(r).getByText('+2')).toBeInTheDocument()
+    expect(within(r).getByText('and 2 more: Beta, Gamma')).toBeInTheDocument()
+    expect(within(row('bo@example.com')).getByText('—')).toBeInTheDocument()
+  })
+
   it('shows the empty text', () => {
     renderTable({ contacts: [] })
     expect(screen.getByText('No contacts yet')).toBeInTheDocument()

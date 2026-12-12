@@ -176,6 +176,11 @@ func (g *AutomationTriggerGenerator) buildWHENClause(automation *domain.Automati
 		conditions = append(conditions, fmt.Sprintf("NEW.entity_id = %s", sqlLiteral(*trigger.SegmentID)))
 	}
 
+	// 3b. Company ID filter (for company.* events) - entity_id stores company_id
+	if trigger.CompanyID != nil && *trigger.CompanyID != "" && strings.HasPrefix(trigger.EventKind, "company.") {
+		conditions = append(conditions, fmt.Sprintf("NEW.entity_id = %s", sqlLiteral(*trigger.CompanyID)))
+	}
+
 	// 4. Updated fields filter (for contact.updated events) - checks if specific fields were changed
 	if trigger.EventKind == "contact.updated" && len(trigger.UpdatedFields) > 0 {
 		fieldChecks := make([]string, 0, len(trigger.UpdatedFields))
@@ -247,6 +252,12 @@ func (g *AutomationTriggerGenerator) buildConditionGuard(automation *domain.Auto
 	}
 
 	return guard, fmt.Sprintf("EXPLAIN SELECT (%s)", probe), nil
+}
+
+// CompileConditions is the condition an automation's trigger function evaluates for conditions,
+// with contactRef (such as NEW.contact_id) for the contact and its arguments embedded.
+func (g *AutomationTriggerGenerator) CompileConditions(conditions *domain.TreeNode, contactRef string) (string, error) {
+	return g.compileConditions(conditions, contactRef)
 }
 
 // compileConditions runs the shared segment compiler and embeds its arguments, which

@@ -3,7 +3,7 @@ import { Select, Tooltip } from 'antd'
 import { useLingui } from '@lingui/react/macro'
 import type { TableSchema } from '../../services/api/segment'
 import { TypeBadge } from './conditionUi'
-import { CONTACT_FIELD_GROUPS, fieldDescription, fieldLabel } from './segmentLabels'
+import { fieldDescription, fieldGroups, fieldLabel } from './segmentLabels'
 
 export interface FieldPickerProps {
   schema: TableSchema
@@ -24,7 +24,7 @@ interface PickerOption {
 }
 
 /**
- * The field of a filter row: the schema's fields, grouped for contacts, each with its type badge,
+ * The field of a filter row: the schema's fields, grouped for contacts and companies, each with its type badge,
  * its workspace label (the technical name beside it when renamed) and its description on hover.
  * Fields marked `shown: false` are not offered for a new filter, but stay selectable in the row
  * that already holds one.
@@ -69,14 +69,15 @@ export function FieldPicker({
       }
     }
 
-    if (schema.name !== 'contacts') {
+    const schemaGroups = fieldGroups(schema.name)
+    if (!schemaGroups) {
       return Object.keys(schema.fields)
         .map(toOption)
         .filter((option): option is PickerOption => !!option)
     }
 
     const grouped = new Set<string>()
-    const groups = CONTACT_FIELD_GROUPS.map((group) => {
+    const groups = schemaGroups.map((group) => {
       const groupOptions = group.fields
         .map((fieldName) => {
           grouped.add(fieldName)

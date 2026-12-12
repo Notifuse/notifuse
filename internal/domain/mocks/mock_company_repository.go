@@ -81,13 +81,14 @@ func (mr *MockCompanyRepositoryMockRecorder) GetCompany(arg0, arg1, arg2 interfa
 }
 
 // ListCompanies mocks base method.
-func (m *MockCompanyRepository) ListCompanies(arg0 context.Context, arg1 string, arg2 domain.CompanyListQuery) ([]*domain.Company, string, error) {
+func (m *MockCompanyRepository) ListCompanies(arg0 context.Context, arg1 string, arg2 domain.CompanyListQuery) ([]*domain.Company, string, *int, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ListCompanies", arg0, arg1, arg2)
 	ret0, _ := ret[0].([]*domain.Company)
 	ret1, _ := ret[1].(string)
-	ret2, _ := ret[2].(error)
-	return ret0, ret1, ret2
+	ret2, _ := ret[2].(*int)
+	ret3, _ := ret[3].(error)
+	return ret0, ret1, ret2, ret3
 }
 
 // ListCompanies indicates an expected call of ListCompanies.
@@ -112,9 +113,9 @@ func (mr *MockCompanyRepositoryMockRecorder) MarkCompanyDeleting(arg0, arg1, arg
 }
 
 // UpsertCompany mocks base method.
-func (m *MockCompanyRepository) UpsertCompany(arg0 context.Context, arg1 string, arg2 *domain.Company) (*domain.Company, bool, error) {
+func (m *MockCompanyRepository) UpsertCompany(arg0 context.Context, arg1 string, arg2 *domain.Company, arg3 domain.UpsertCompanyOptions) (*domain.Company, bool, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UpsertCompany", arg0, arg1, arg2)
+	ret := m.ctrl.Call(m, "UpsertCompany", arg0, arg1, arg2, arg3)
 	ret0, _ := ret[0].(*domain.Company)
 	ret1, _ := ret[1].(bool)
 	ret2, _ := ret[2].(error)
@@ -122,7 +123,7 @@ func (m *MockCompanyRepository) UpsertCompany(arg0 context.Context, arg1 string,
 }
 
 // UpsertCompany indicates an expected call of UpsertCompany.
-func (mr *MockCompanyRepositoryMockRecorder) UpsertCompany(arg0, arg1, arg2 interface{}) *gomock.Call {
+func (mr *MockCompanyRepositoryMockRecorder) UpsertCompany(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpsertCompany", reflect.TypeOf((*MockCompanyRepository)(nil).UpsertCompany), arg0, arg1, arg2)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpsertCompany", reflect.TypeOf((*MockCompanyRepository)(nil).UpsertCompany), arg0, arg1, arg2, arg3)
 }

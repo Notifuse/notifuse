@@ -13,6 +13,8 @@ import { useLingui } from '@lingui/react/macro'
 export interface NumberFormat {
   /** 18342 → "18 342" (fr), "18,342" (en). */
   int: (n: number) => string
+  /** A number that is not a count keeps up to 6 decimals: 0.4 → "0,4" (fr), 1234.5 → "1,234.5" (en). */
+  decimal: (n: number) => string
   /** A ratio from 0 to 1: 0.493 → "49,3 %" (fr), "49.3%" (en). */
   percent: (ratio: number, digits?: number) => string
   /** A difference of percentage points: 2.1 → "+2,1 pts", −0.4 → "−0,4 pt" (fr). */
@@ -23,6 +25,7 @@ export interface NumberFormat {
 
 export function numberFormat(locale: string, i18n: I18n): NumberFormat {
   const integer = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 })
+  const decimal = new Intl.NumberFormat(locale, { maximumFractionDigits: 6 })
   const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 })
   const delta = new Intl.NumberFormat(locale, {
     signDisplay: 'exceptZero',
@@ -33,6 +36,7 @@ export function numberFormat(locale: string, i18n: I18n): NumberFormat {
 
   return {
     int: (n) => integer.format(n),
+    decimal: (n) => decimal.format(n),
     percent: (ratio, digits = 1) =>
       new Intl.NumberFormat(locale, {
         style: 'percent',

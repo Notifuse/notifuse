@@ -49,6 +49,8 @@ interface AutomationProviderProps {
   segments?: Segment[]
   templates?: Template[]
   canReadTemplates: boolean
+  /** Contacts read, for the company filter of a company.* trigger. True when not given. */
+  canReadContacts?: boolean
   /** Live, or no write permission: nothing can be changed. */
   readOnly?: boolean
   /** After each save, with the automation as the server answered it; the editor stays open. */
@@ -63,6 +65,7 @@ export function AutomationProvider({
   segments = NO_SEGMENTS,
   templates = NO_TEMPLATES,
   canReadTemplates,
+  canReadContacts = true,
   readOnly = false,
   onSaved,
   children
@@ -466,6 +469,7 @@ export function AutomationProvider({
     segments,
     templates,
     canReadTemplates,
+    canReadContacts,
     name,
     setName: setNameWithChange,
     listId,
@@ -501,6 +505,7 @@ export function AutomationProvider({
     segments,
     templates,
     canReadTemplates,
+    canReadContacts,
     name,
     setNameWithChange,
     listId,

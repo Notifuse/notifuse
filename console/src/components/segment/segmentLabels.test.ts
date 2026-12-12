@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { i18n } from '@lingui/core'
 import {
+  CompaniesTableSchema,
   ContactsTableSchema,
   ContactListsTableSchema,
   CustomEventsGoalsTableSchema,
@@ -9,6 +10,9 @@ import {
 } from './table_schemas'
 import {
   AGGREGATE_LABELS,
+  COMPANY_FIELD_GROUPS,
+  CONTACT_FIELD_GROUPS,
+  fieldGroups,
   fieldDescription,
   fieldLabel,
   GOAL_COMPARISON_LABELS,
@@ -90,6 +94,46 @@ describe('segment labels', () => {
     expect(optionLabel('tracking_opens_consent', 'granted', i18n)).toBe('Granted')
     expect(optionLabel('tracking_consent_source', 'email_link', i18n)).toBe('Email link')
     expect(optionLabel('country', 'FR', i18n)).toBeUndefined()
+  })
+})
+
+describe('company field labels', () => {
+  it('names every standard company field from the catalogue, as the company screens do', () => {
+    const labelled = labelledFields('companies')
+    for (const fieldName of Object.keys(CompaniesTableSchema.fields).filter((name) => !CUSTOM.test(name))) {
+      expect(labelled, fieldName).toContain(fieldName)
+    }
+    expect(fieldLabel('companies', 'employee_count', i18n)).toBe('Employees')
+    expect(fieldLabel('companies', 'address_line_1', i18n)).toBe('Address line 1')
+    expect(fieldLabel('companies', 'domain', i18n)).toBe('Domain')
+    expect(fieldDescription('companies', 'domain', i18n)).toBe("One of the company's domains")
+  })
+
+  it('names the custom fields as the company screens do until the workspace renames them', () => {
+    expect(fieldLabel('companies', 'custom_string_1', i18n)).toBe('Custom string 1')
+    expect(fieldLabel('companies', 'custom_number_2', i18n)).toBe('Custom number 2')
+    expect(fieldLabel('companies', 'custom_datetime_3', i18n)).toBe('Custom date 3')
+    expect(fieldLabel('companies', 'custom_json_4', i18n)).toBe('Custom JSON 4')
+    expect(fieldLabel('companies', 'custom_string_1', i18n, { custom_string_1: 'Plan' })).toBe('Plan')
+  })
+
+  it('keeps the company labels apart from the contact labels', () => {
+    const contactLabels = { custom_string_1: 'Société' }
+    const companyLabels = { custom_string_1: 'Plan' }
+    expect(fieldLabel('companies', 'custom_string_1', i18n, companyLabels)).toBe('Plan')
+    expect(fieldLabel('contacts', 'custom_string_1', i18n, contactLabels)).toBe('Société')
+  })
+
+  it('groups every company field exactly once', () => {
+    const grouped = COMPANY_FIELD_GROUPS.flatMap((group) => group.fields)
+    expect([...grouped].sort()).toEqual(Object.keys(CompaniesTableSchema.fields).sort())
+    expect(new Set(grouped).size).toBe(grouped.length)
+  })
+
+  it('gives each schema its own groups, and none to a schema without them', () => {
+    expect(fieldGroups('contacts')).toBe(CONTACT_FIELD_GROUPS)
+    expect(fieldGroups('companies')).toBe(COMPANY_FIELD_GROUPS)
+    expect(fieldGroups('web_session_changes')).toBeUndefined()
   })
 })
 

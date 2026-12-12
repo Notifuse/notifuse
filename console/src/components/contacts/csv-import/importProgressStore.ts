@@ -14,6 +14,8 @@ export interface SavedImport {
   totalBatches: number
   mappings: ColumnMappings
   selectedListIds: string[]
+  /** Whether rows were linked to the company of their email's domain; absent before this option. */
+  linkByEmailDomain?: boolean
   timestamp: number
 }
 
@@ -40,7 +42,9 @@ function parse(raw: string | null, now: number): SavedImport | null {
     if (now - saved.timestamp >= MAX_AGE_MS) return null
     // A finished import is no longer one to resume.
     if (saved.currentRow < 0 || saved.currentRow >= saved.totalRows) return null
-    return saved
+    // Read only when it is a boolean: anything else is no option, not a refused import.
+    const { linkByEmailDomain, ...rest } = saved
+    return typeof linkByEmailDomain === 'boolean' ? { ...rest, linkByEmailDomain } : rest
   } catch {
     return null
   }

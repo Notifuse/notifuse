@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/service/templatecompanies"
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/Notifuse/notifuse/pkg/notifuse_mjml"
 	"github.com/Notifuse/notifuse/pkg/plaintext"
@@ -23,7 +24,9 @@ type EmailService struct {
 	// brandName returns the instance brand for the provider test email; nil means Notifuse.
 	brandName func() string
 	// engagement records what the contact does themselves (data retention); nil records nothing.
-	engagement       *EngagementRecorder
+	engagement *EngagementRecorder
+	// companyReader reads the companies templates show (contact.company, contact.companies)
+	companyReader    domain.TemplateCompanyReader
 	logger           logger.Logger
 	authService      domain.AuthService
 	secretKey        string
@@ -71,6 +74,7 @@ func NewEmailService(
 	httpClient domain.HTTPClient,
 	webhookEndpoint string,
 	apiEndpoint string,
+	templateCompanyReader domain.TemplateCompanyReader,
 ) *EmailService {
 	// Initialize OAuth2 token service for SMTP OAuth2 support
 	oauth2TokenService := NewOAuth2TokenService(logger)
@@ -85,6 +89,7 @@ func NewEmailService(
 	sendGridService := NewSendGridService(httpClient, authService, logger)
 
 	return &EmailService{
+		companyReader:    templateCompanyReader,
 		logger:           logger,
 		authService:      authService,
 		secretKey:        secretKey,
@@ -489,6 +494,16 @@ func (s *EmailService) SendEmailForTemplate(ctx context.Context, request domain.
 	}
 
 	emailContent := template.ResolveEmailContent(contactLang, workspace.Settings.DefaultLanguage)
+
+	// The contact's companies, when what this send renders shows them: added to the data
+	// before the compilation and before the history row, which keeps what was rendered.
+	// A read skipped or failed sends without them.
+	if request.Contact != nil && request.Contact.ID != "" && emailContent.ReferencesCompanies(request.EmailOptions.Subject, request.EmailOptions.SubjectPreview) {
+		deadline, hasDeadline := ctx.Deadline()
+		companies, fallback := templatecompanies.Load(ctx, s.companyReader, s.logger, request.WorkspaceID, []string{request.Contact.ID}, deadline, hasDeadline)
+		domain.AddCompaniesToTemplateData(request.MessageData.Data, companies[request.Contact.ID])
+		span.AddAttributes(trace.BoolAttribute("companies_fallback", fallback))
+	}
 
 	// The sender the send chooses wins over the template's; a chosen sender that is not one
 	// of the integration's is an error rather than the default sender.

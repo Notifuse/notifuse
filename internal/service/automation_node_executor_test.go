@@ -488,7 +488,7 @@ func TestEmailNodeExecutor_Execute_Success(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	workspace := createTestWorkspaceWithEmailProvider()
 	template := createTestTemplate()
@@ -558,7 +558,7 @@ func TestEmailNodeExecutor_Execute_NilContactData(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	params := NodeExecutionParams{
 		WorkspaceID: "ws1",
@@ -598,7 +598,7 @@ func TestEmailNodeExecutor_Execute_NilAutomation(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	params := NodeExecutionParams{
 		WorkspaceID: "ws1",
@@ -637,7 +637,7 @@ func TestEmailNodeExecutor_Execute_InvalidConfig(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	params := NodeExecutionParams{
 		WorkspaceID: "ws1",
@@ -679,7 +679,7 @@ func TestEmailNodeExecutor_Execute_WorkspaceNotFound(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	mockWorkspaceRepo.EXPECT().
 		GetByID(gomock.Any(), "ws1").
@@ -725,7 +725,7 @@ func TestEmailNodeExecutor_Execute_NoEmailProvider(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	// Workspace without email provider
 	workspace := &domain.Workspace{
@@ -778,7 +778,7 @@ func TestEmailNodeExecutor_Execute_EnqueueFailed(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	workspace := createTestWorkspaceWithEmailProvider()
 	template := createTestTemplate()
@@ -840,7 +840,7 @@ func TestEmailNodeExecutor_Execute_WithCustomEndpoint(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	customEndpoint := "https://custom.endpoint.com"
 	workspace := createTestWorkspaceWithEmailProvider()
@@ -904,7 +904,7 @@ func TestEmailNodeExecutor_Execute_WithIntegrationOverride(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	overrideIntegrationID := "override_integration456"
 	workspace := createTestWorkspaceWithEmailProvider()
@@ -1000,7 +1000,7 @@ func TestEmailNodeExecutor_Execute_IntegrationOverrideNotFound(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	workspace := createTestWorkspaceWithEmailProvider()
 
@@ -1049,7 +1049,7 @@ func TestEmailNodeExecutor_Execute_IntegrationOverrideNotEmailType(t *testing.T)
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	workspace := createTestWorkspaceWithEmailProvider()
 	// Add a non-email integration (Supabase)
@@ -1104,7 +1104,7 @@ func TestEmailNodeExecutor_NodeType(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 	assert.Equal(t, domain.NodeTypeEmail, executor.NodeType())
 }
 
@@ -1132,7 +1132,7 @@ func TestEmailNodeExecutor_Execute_SignsTrackedLinks(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	workspace := createTestWorkspaceWithEmailProvider()
 	require.True(t, workspace.Settings.EmailTrackingEnabled)
@@ -1187,7 +1187,7 @@ func TestEmailNodeExecutor_Execute_PreservesReplyTo(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	workspace := createTestWorkspaceWithEmailProvider()
 
@@ -1272,7 +1272,7 @@ func TestEmailNodeExecutor_Execute_GeneratesTemplateURLs(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	workspace := createTestWorkspaceWithEmailProvider()
 	template := createTestTemplate()
@@ -1351,7 +1351,7 @@ func TestEmailNodeExecutor_Execute_NoListID_StillWorks(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	workspace := createTestWorkspaceWithEmailProvider()
 	template := createTestTemplate()
@@ -1416,7 +1416,7 @@ func TestEmailNodeExecutor_Execute_ListRepoError(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	workspace := createTestWorkspaceWithEmailProvider()
 	template := createTestTemplate()
@@ -1506,7 +1506,7 @@ func TestEmailNodeExecutor_Execute_MarketingEmail_UnsubscribedContact(t *testing
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	workspace := createTestWorkspaceWithEmailProvider()
 	template := createTestTemplateWithCategory("marketing")
@@ -1556,7 +1556,7 @@ func TestEmailNodeExecutor_Execute_MarketingEmail_BouncedContact(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	workspace := createTestWorkspaceWithEmailProvider()
 	template := createTestTemplateWithCategory("marketing")
@@ -1603,7 +1603,7 @@ func TestEmailNodeExecutor_Execute_MarketingEmail_ComplainedContact(t *testing.T
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	workspace := createTestWorkspaceWithEmailProvider()
 	template := createTestTemplateWithCategory("marketing")
@@ -1650,7 +1650,7 @@ func TestEmailNodeExecutor_Execute_MarketingEmail_ActiveContact(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	workspace := createTestWorkspaceWithEmailProvider()
 	template := createTestTemplateWithCategory("marketing")
@@ -1701,7 +1701,7 @@ func TestEmailNodeExecutor_Execute_MarketingEmail_ContactNotInList(t *testing.T)
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	workspace := createTestWorkspaceWithEmailProvider()
 	template := createTestTemplateWithCategory("marketing")
@@ -1768,7 +1768,7 @@ func TestEmailNodeExecutor_Execute_MarketingEmail_RemovedContact(t *testing.T) {
 			mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 			mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-			executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+			executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 			mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), "ws1").Return(createTestWorkspaceWithEmailProvider(), nil)
 			mockTemplateRepo.EXPECT().GetTemplateByID(gomock.Any(), "ws1", "tpl123", int64(0)).
@@ -1832,7 +1832,7 @@ func TestEmailNodeExecutor_Execute_MarketingEmail_NoListID(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	workspace := createTestWorkspaceWithEmailProvider()
 	template := createTestTemplateWithCategory("marketing")
@@ -1873,7 +1873,7 @@ func TestEmailNodeExecutor_Execute_TransactionalEmail_UnsubscribedContact(t *tes
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	workspace := createTestWorkspaceWithEmailProvider()
 	template := createTestTemplateWithCategory("transactional")
@@ -1917,7 +1917,7 @@ func TestEmailNodeExecutor_Execute_UnsubscribeCategoryEmail_UnsubscribedContact(
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	workspace := createTestWorkspaceWithEmailProvider()
 	template := createTestTemplateWithCategory("unsubscribe")
@@ -1960,7 +1960,7 @@ func TestEmailNodeExecutor_Execute_BlogEmail_UnsubscribedContact(t *testing.T) {
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	workspace := createTestWorkspaceWithEmailProvider()
 	template := createTestTemplateWithCategory("blog")
@@ -2007,7 +2007,7 @@ func TestEmailNodeExecutor_Execute_MarketingEmail_ContactListRepoError(t *testin
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	workspace := createTestWorkspaceWithEmailProvider()
 	template := createTestTemplateWithCategory("marketing")
@@ -3986,7 +3986,7 @@ func enqueueAutomationEmail(t *testing.T, webAnalytics *domain.WebAnalyticsSetti
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+	executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 	workspace := createTestWorkspaceWithEmailProvider()
 	workspace.Settings.WebAnalytics = webAnalytics
@@ -4358,7 +4358,7 @@ func TestEmailNodeExecutor_buildTrackingSettings_WebIdentityGate(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 
-		executor := NewEmailNodeExecutor(nil, nil, nil, nil, nil, "https://api.example.com", setupMockLoggerForNodeExecutor(ctrl))
+		executor := NewEmailNodeExecutor(nil, nil, nil, nil, nil, "https://api.example.com", setupMockLoggerForNodeExecutor(ctrl), nil)
 
 		workspace := createTestWorkspaceWithEmailProvider()
 		workspace.Settings.WebAnalytics = webAnalytics
@@ -4451,7 +4451,7 @@ func TestEmailNodeExecutor_buildTrackingSettings_FollowsTrackingConsent(t *testi
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 
-		executor := NewEmailNodeExecutor(nil, nil, nil, nil, nil, "https://api.example.com", setupMockLoggerForNodeExecutor(ctrl))
+		executor := NewEmailNodeExecutor(nil, nil, nil, nil, nil, "https://api.example.com", setupMockLoggerForNodeExecutor(ctrl), nil)
 		workspace := createTestWorkspaceWithEmailProvider()
 		workspace.Settings.EmailTrackingEnabled = true
 		workspace.Settings.EmailTracking = tracking
@@ -4511,8 +4511,7 @@ func TestEmailNodeExecutor_Execute_TranslationSender(t *testing.T) {
 			mockTemplateRepo := mocks.NewMockTemplateRepository(ctrl)
 			mockWorkspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
 			mockListRepo := mocks.NewMockListRepository(ctrl)
-			executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo,
-				mocks.NewMockContactListRepository(ctrl), "https://api.example.com", setupMockLoggerForNodeExecutor(ctrl))
+			executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mocks.NewMockContactListRepository(ctrl), "https://api.example.com", setupMockLoggerForNodeExecutor(ctrl), nil)
 
 			workspace := createTestWorkspaceWithEmailProvider()
 			workspace.Settings.DefaultLanguage = "en"
@@ -4574,8 +4573,7 @@ func TestEmailNodeExecutor_Execute_RecordsTheRenderedLanguage(t *testing.T) {
 			mockTemplateRepo := mocks.NewMockTemplateRepository(ctrl)
 			mockWorkspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
 			mockListRepo := mocks.NewMockListRepository(ctrl)
-			executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo,
-				mocks.NewMockContactListRepository(ctrl), "https://api.example.com", setupMockLoggerForNodeExecutor(ctrl))
+			executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mocks.NewMockContactListRepository(ctrl), "https://api.example.com", setupMockLoggerForNodeExecutor(ctrl), nil)
 
 			workspace := createTestWorkspaceWithEmailProvider()
 			workspace.Settings.DefaultLanguage = "en"
@@ -4700,7 +4698,7 @@ func TestEmailNodeExecutor_Execute_PassesTheTriggerEvent(t *testing.T) {
 			mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 			mockLogger := setupMockLoggerForNodeExecutor(ctrl)
 
-			executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger)
+			executor := NewEmailNodeExecutor(mockEmailQueueRepo, mockTemplateRepo, mockWorkspaceRepo, mockListRepo, mockContactListRepo, "https://api.example.com", mockLogger, nil)
 
 			mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), "ws1").Return(createTestWorkspaceWithEmailProvider(), nil)
 			mockTemplateRepo.EXPECT().GetTemplateByID(gomock.Any(), "ws1", "tpl123", int64(0)).Return(createTestTemplate(), nil)
@@ -4818,4 +4816,77 @@ func TestBranchAndFilterNodes_CastJSONValuesDefensively(t *testing.T) {
 		assert.Equal(t, "renewed_node", *result.NextNodeID)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
+}
+
+// buildCompanyConditionMap is a condition on the contact's companies: a main company in Health.
+func buildCompanyConditionMap() map[string]interface{} {
+	return map[string]interface{}{
+		"kind": "leaf",
+		"leaf": map[string]interface{}{
+			"source": "companies",
+			"company": map[string]interface{}{
+				"operator": "in",
+				"scope":    "primary",
+				"filters": []interface{}{
+					map[string]interface{}{"field_name": "industry", "field_type": "string", "operator": "equals", "string_values": []interface{}{"Health"}},
+				},
+			},
+		},
+	}
+}
+
+// Branch and filter nodes compile a condition on the contact's companies into a query on the
+// contact's links, and follow its answer.
+func TestBranchAndFilterNodesWithCompanyCondition(t *testing.T) {
+	contact := &domain.Contact{ID: "00000000-0000-0000-0000-0000000000a1", Email: "ada@example.com"}
+	run := func(t *testing.T, matches bool, node *domain.AutomationNode, executor func(*QueryBuilder, domain.WorkspaceRepository) NodeExecutor) *NodeExecutionResult {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+		db, mock, err := sqlmock.New()
+		require.NoError(t, err)
+		defer db.Close()
+		repo := mocks.NewMockWorkspaceRepository(ctrl)
+		repo.EXPECT().GetConnection(gomock.Any(), "ws1").Return(db, nil)
+		mock.ExpectQuery(`SELECT EXISTS[\s\S]*contact_companies[\s\S]*industry`).
+			WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(matches))
+		result, err := executor(NewQueryBuilder(), repo).Execute(context.Background(), NodeExecutionParams{WorkspaceID: "ws1", Node: node, ContactData: contact})
+		require.NoError(t, err)
+		require.NoError(t, mock.ExpectationsWereMet())
+		return result
+	}
+	branch := &domain.AutomationNode{ID: "branch1", Type: domain.NodeTypeBranch, Config: map[string]interface{}{
+		"paths": []interface{}{
+			map[string]interface{}{"id": "p1", "name": "Health", "next_node_id": "health_node", "conditions": buildCompanyConditionMap()},
+			map[string]interface{}{"id": "p2", "name": "Other", "next_node_id": "other_node"},
+		},
+		"default_path_id": "p2",
+	}}
+	filter := &domain.AutomationNode{ID: "filter1", Type: domain.NodeTypeFilter, Config: map[string]interface{}{
+		"continue_node_id": "continue_node", "exit_node_id": "exit_node", "conditions": buildCompanyConditionMap(),
+	}}
+	newBranch := func(q *QueryBuilder, r domain.WorkspaceRepository) NodeExecutor { return NewBranchNodeExecutor(q, r) }
+	newFilter := func(q *QueryBuilder, r domain.WorkspaceRepository) NodeExecutor { return NewFilterNodeExecutor(q, r) }
+
+	for _, tc := range []struct {
+		name    string
+		matches bool
+		want    string
+	}{{"matching", true, "health_node"}, {"not matching", false, "other_node"}} {
+		t.Run("branch, "+tc.name, func(t *testing.T) {
+			result := run(t, tc.matches, branch, newBranch)
+			require.NotNil(t, result.NextNodeID)
+			assert.Equal(t, tc.want, *result.NextNodeID)
+		})
+	}
+	for _, tc := range []struct {
+		name    string
+		matches bool
+		want    string
+	}{{"matching", true, "continue_node"}, {"not matching", false, "exit_node"}} {
+		t.Run("filter, "+tc.name, func(t *testing.T) {
+			result := run(t, tc.matches, filter, newFilter)
+			require.NotNil(t, result.NextNodeID)
+			assert.Equal(t, tc.want, *result.NextNodeID)
+		})
+	}
 }

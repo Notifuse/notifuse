@@ -263,7 +263,14 @@ func writeServiceError(w http.ResponseWriter, err error, fallback string) bool {
 	}
 	var domainTaken *domain.ErrCompanyDomainTaken
 	if errors.As(err, &domainTaken) {
-		WriteJSONError(w, domainTaken.Error(), http.StatusConflict)
+		writeJSON(w, http.StatusConflict, map[string]string{
+			"error": domainTaken.Error(), "company_id": domainTaken.CompanyID, "domain": domainTaken.Domain,
+		})
+		return true
+	}
+	var exists *domain.ErrCompanyAlreadyExists
+	if errors.As(err, &exists) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": exists.Error(), "company_id": exists.CompanyID})
 		return true
 	}
 	for _, c := range companyServiceErrors {

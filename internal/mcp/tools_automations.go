@@ -33,7 +33,7 @@ func (s *Server) listAutomationsTool() *Tool {
 		Name:  listAutomationsName,
 		Title: "List automations",
 		Description: "Lists the automations of a workspace, newest first. " +
-			"Each has its name, status (draft, live or paused), list, trigger (the event that starts a journey, with its list, segment or custom event), number of steps, whether a step sends email, stored counters, and journeys by status. " +
+			"Each has its name, status (draft, live or paused), list, trigger (the event that starts a journey, with its list, segment, company or custom event), number of steps, whether a step sends email, stored counters, and journeys by status. " +
 			"get_automation has the steps and the trigger conditions. total counts every automation that matches the filters. " +
 			"To get the next page, pass next_cursor back as cursor with the same filters. An automation created between two pages can show up twice.",
 		Class: ClassRead,
@@ -83,6 +83,7 @@ type automationTriggerSummary struct {
 	EventKind       string  `json:"event_kind"`
 	ListID          *string `json:"list_id"`
 	SegmentID       *string `json:"segment_id"`
+	CompanyID       *string `json:"company_id"`
 	CustomEventName *string `json:"custom_event_name"`
 	Frequency       string  `json:"frequency"`
 }
@@ -205,6 +206,7 @@ func summarizeAutomation(automation *domain.Automation, journeys domain.JourneyC
 			EventKind:       trigger.EventKind,
 			ListID:          trigger.ListID,
 			SegmentID:       trigger.SegmentID,
+			CompanyID:       trigger.CompanyID,
 			CustomEventName: out.OptionalText("trigger.custom_event_name", trigger.CustomEventName),
 			Frequency:       string(trigger.Frequency),
 		}
@@ -230,7 +232,7 @@ func (s *Server) getAutomationTool() *Tool {
 		Name:  "get_automation",
 		Title: "Get automation",
 		Description: "Reads one automation. It returns the name, status, list and the whole trigger: " +
-			"event, list, segment or custom event, the fields of a contact.updated trigger, the link filters of email.link_clicked, the conditions as a segment tree, and frequency. " +
+			"event, list, segment, company (company_id of a company.* trigger, absent for any company) or custom event, the fields of a contact.updated trigger, the link filters of email.link_clicked, the conditions as a segment tree, and frequency. " +
 			"It also returns every step of the automation's graph with its type, configuration and next step. A webhook step's secret is never returned. " +
 			"Automations can only be edited in the console. " +
 			"get_automation_stats gives the results of each step, and get_automation_journey gives one contact's path.",
@@ -257,6 +259,7 @@ type automationTrigger struct {
 	EventKind       string           `json:"event_kind"`
 	ListID          *string          `json:"list_id"`
 	SegmentID       *string          `json:"segment_id"`
+	CompanyID       *string          `json:"company_id"`
 	CustomEventName *string          `json:"custom_event_name"`
 	UpdatedFields   []string         `json:"updated_fields"`
 	LinkURL         *string          `json:"link_url"`
@@ -336,6 +339,7 @@ func projectAutomation(automation *domain.Automation) automationDetail {
 			EventKind:       trigger.EventKind,
 			ListID:          trigger.ListID,
 			SegmentID:       trigger.SegmentID,
+			CompanyID:       trigger.CompanyID,
 			CustomEventName: out.OptionalText("trigger.custom_event_name", trigger.CustomEventName),
 			UpdatedFields:   trigger.UpdatedFields,
 			LinkURL:         out.OptionalText("trigger.link_url", trigger.LinkURL),

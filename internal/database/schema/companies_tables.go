@@ -77,8 +77,8 @@ func CompaniesTableDefinitions() []string {
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_company_domains_primary ON company_domains(company_id) WHERE is_primary`,
 		oauthForeignKey("company_domains", "company_domains_company_id_fkey", "company_id", "companies(id)", "CASCADE"),
 
-		// clock_timestamp(): the links one call creates get distinct created_at values in the
-		// order they are written.
+		// clock_timestamp(): links written one after another usually get increasing created_at
+		// values, but two can tie; reads then order the tied links by company ID.
 		`CREATE TABLE IF NOT EXISTS contact_companies (
 	contact_id UUID NOT NULL,
 	company_id VARCHAR(32) NOT NULL,

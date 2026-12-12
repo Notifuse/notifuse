@@ -156,9 +156,9 @@ func (mr *MockCompanyServiceMockRecorder) UnlinkContacts(arg0, arg1 interface{})
 }
 
 // UpsertCompany mocks base method.
-func (m *MockCompanyService) UpsertCompany(arg0 context.Context, arg1 string, arg2 *domain.Company) (*domain.Company, bool, error) {
+func (m *MockCompanyService) UpsertCompany(arg0 context.Context, arg1 string, arg2 *domain.Company, arg3 domain.UpsertCompanyOptions) (*domain.Company, bool, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UpsertCompany", arg0, arg1, arg2)
+	ret := m.ctrl.Call(m, "UpsertCompany", arg0, arg1, arg2, arg3)
 	ret0, _ := ret[0].(*domain.Company)
 	ret1, _ := ret[1].(bool)
 	ret2, _ := ret[2].(error)
@@ -166,7 +166,7 @@ func (m *MockCompanyService) UpsertCompany(arg0 context.Context, arg1 string, ar
 }
 
 // UpsertCompany indicates an expected call of UpsertCompany.
-func (mr *MockCompanyServiceMockRecorder) UpsertCompany(arg0, arg1, arg2 interface{}) *gomock.Call {
+func (mr *MockCompanyServiceMockRecorder) UpsertCompany(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpsertCompany", reflect.TypeOf((*MockCompanyService)(nil).UpsertCompany), arg0, arg1, arg2)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpsertCompany", reflect.TypeOf((*MockCompanyService)(nil).UpsertCompany), arg0, arg1, arg2, arg3)
 }

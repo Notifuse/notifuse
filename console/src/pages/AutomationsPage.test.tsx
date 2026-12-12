@@ -64,6 +64,7 @@ vi.mock('../components/automations/AutomationEditor', () => ({
     automationParam: string
     withStats: boolean
     canReadTemplates: boolean
+    canReadContacts: boolean
     journeyTotal?: number
     period: string
     onClose: () => void
@@ -76,6 +77,7 @@ vi.mock('../components/automations/AutomationEditor', () => ({
       data-param={props.automationParam}
       data-stats={String(props.withStats)}
       data-can-read-templates={String(props.canReadTemplates)}
+      data-can-read-contacts={String(props.canReadContacts)}
       data-journey-total={String(props.journeyTotal)}
       data-period={props.period}
     >
@@ -226,6 +228,21 @@ describe('AutomationsPage without Templates read', () => {
 
     fireEvent.click(await screen.findByText('Welcome'))
     await waitFor(() => expect(screen.getByTestId('editor').dataset.canReadTemplates).toBe(passed))
+  })
+})
+
+// Without Contacts read, companies.list and companies.get answer 403: the company filter of a
+// company.* trigger shows its saved id, locked.
+describe('AutomationsPage Contacts read', () => {
+  it.each([
+    { read: false, passed: 'false' },
+    { read: true, passed: 'true' }
+  ])('passes Contacts read $read to the editor', async ({ read, passed }) => {
+    state.permissions = { automations: { read: true, write: true }, contacts: { read, write: false } }
+    url.set({ automation: 'new' })
+    renderPage()
+
+    await waitFor(() => expect(screen.getByTestId('editor').dataset.canReadContacts).toBe(passed))
   })
 })
 

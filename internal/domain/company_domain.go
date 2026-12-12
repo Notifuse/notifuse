@@ -36,6 +36,19 @@ func parseDomainList(file string) map[string]struct{} {
 // webmail domain (free_email_domains.txt) or a disposable one is refused with
 // ErrFreeMailCompanyDomain.
 func NormalizeCompanyDomain(raw string) (string, error) {
+	normalized, err := normalizeCompanyDomainSyntax(raw)
+	if err != nil {
+		return "", err
+	}
+	if isSharedMailDomain(normalized) {
+		return "", ErrFreeMailCompanyDomain
+	}
+	return normalized, nil
+}
+
+// normalizeCompanyDomainSyntax is NormalizeCompanyDomain without the refusal of webmail and
+// disposable domains: a segment filter on such a domain is valid, and matches no company.
+func normalizeCompanyDomainSyntax(raw string) (string, error) {
 	d := strings.TrimSpace(raw)
 	if i := strings.Index(d, "://"); i >= 0 {
 		d = d[i+3:]
@@ -55,12 +68,14 @@ func NormalizeCompanyDomain(raw string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// "www.io" is a domain of its own: only strip "www." when a full domain remains.
-	if rest, ok := strings.CutPrefix(normalized, "www."); ok && strings.Contains(rest, ".") {
+	// "www.io" is a domain of its own: only strip "www." when a full domain remains. Every leading
+	// "www." goes, so that a second pass changes nothing: later paths normalize a stored domain again.
+	for {
+		rest, ok := strings.CutPrefix(normalized, "www.")
+		if !ok || !strings.Contains(rest, ".") {
+			break
+		}
 		normalized = rest
-	}
-	if isSharedMailDomain(normalized) {
-		return "", ErrFreeMailCompanyDomain
 	}
 	return normalized, nil
 }

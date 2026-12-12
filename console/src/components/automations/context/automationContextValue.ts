@@ -37,6 +37,9 @@ export interface AutomationContextType {
   // Without Templates read, templates.list and templates.get answer 403: the template fields
   // show the stored IDs, locked.
   canReadTemplates: boolean
+  // Without Contacts read, companies.list and companies.get answer 403: the company filter of a
+  // company.* trigger shows the stored ID, locked.
+  canReadContacts: boolean
 
   // Form state
   name: string

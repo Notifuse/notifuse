@@ -138,6 +138,19 @@ describe('ContactsFilters', () => {
     expect(onRemove).toHaveBeenCalledWith('segments')
   })
 
+  it('shows the company filter by the company name, removable, with Clear', () => {
+    const { onRemove } = renderFilters({ search: { company_id: 'co1' } as ContactsSearch, companyName: 'Acme' })
+    expect(screen.getByText('Company: Acme')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Clear' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove filter Company' }))
+    expect(onRemove).toHaveBeenCalledWith('company_id')
+  })
+
+  it('shows the company id when the company is not found', () => {
+    renderFilters({ search: { company_id: 'co1' } as ContactsSearch })
+    expect(screen.getByText('Company: co1')).toBeInTheDocument()
+  })
+
   it('offers to create a segment only with segments write', () => {
     renderFilters()
     openPicker()
@@ -149,5 +162,20 @@ describe('ContactsFilters', () => {
     openPicker()
     fireEvent.click(within(picker()).getByText('Advanced conditions: create a segment'))
     expect(onCreateSegment).toHaveBeenCalled()
+  })
+
+  it('keeps Advanced conditions visible but disabled, with its reason, when the reason is given', () => {
+    const reason = 'Remove the company filter to create a segment: a segment cannot select a single company yet.'
+    const { onCreateSegment } = renderFilters({
+      canCreateSegment: true,
+      search: { company_id: 'co1' } as ContactsSearch,
+      createSegmentDisabledReason: reason
+    })
+    openPicker()
+    const action = within(picker()).getByRole('button', { name: /Advanced conditions: create a segment/ })
+    expect(action).toBeDisabled()
+    expect(within(picker()).getByText(reason)).toBeInTheDocument()
+    fireEvent.click(action)
+    expect(onCreateSegment).not.toHaveBeenCalled()
   })
 })

@@ -2,6 +2,7 @@ package domain
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -81,6 +82,25 @@ func TestUpsertCompanyRequestValidate(t *testing.T) {
 	assert.EqualError(t, err, "company is required")
 	_, err = (&UpsertCompanyRequest{WorkspaceID: "ws", Company: json.RawMessage(`{"domains":["gmail.com"]}`)}).Validate()
 	assert.ErrorIs(t, err, ErrFreeMailCompanyDomain)
+
+	var req UpsertCompanyRequest
+	require.NoError(t, json.Unmarshal([]byte(`{"workspace_id":"ws","create_only":true,"company":{"name":"Acme"}}`), &req))
+	assert.True(t, req.CreateOnly)
+	_, err = req.Validate()
+	require.NoError(t, err)
+	assert.Equal(t, UpsertCompanyOptions{CreateOnly: true}, req.Options())
+	assert.Equal(t, UpsertCompanyOptions{}, (&UpsertCompanyRequest{}).Options())
+
+	_, err = (&UpsertCompanyRequest{WorkspaceID: "ws", CreateOnly: true, Company: json.RawMessage(`{"id":"co","name":"Acme"}`)}).Validate()
+	assert.EqualError(t, err, "create_only cannot be used with an id")
+}
+
+func TestErrCompanyAlreadyExists(t *testing.T) {
+	err := error(&ErrCompanyAlreadyExists{CompanyID: "co"})
+	assert.EqualError(t, err, "company already exists")
+	var exists *ErrCompanyAlreadyExists
+	require.True(t, errors.As(fmt.Errorf("failed to upsert company: %w", err), &exists))
+	assert.Equal(t, "co", exists.CompanyID)
 }
 
 func TestImportCompaniesRequestValidate(t *testing.T) {

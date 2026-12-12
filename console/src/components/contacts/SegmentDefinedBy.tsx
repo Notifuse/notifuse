@@ -17,6 +17,8 @@ export interface SegmentDefinedByProps {
   segment: Segment
   lists: List[]
   customFieldLabels: Record<string, string>
+  /** The workspace's company custom field labels, for a company condition and a company value error. */
+  companyCustomFieldLabels?: Record<string, string>
 }
 
 export interface SegmentActionsProps {
@@ -78,11 +80,18 @@ export function SegmentActions({ workspaceId, segment, canReadTemplates, totalCo
 }
 
 /** The first conditions of a segment and when it last changed. */
-export function SegmentDefinedBy({ workspaceId, segment, lists, customFieldLabels }: SegmentDefinedByProps) {
+export function SegmentDefinedBy({
+  workspaceId,
+  segment,
+  lists,
+  customFieldLabels,
+  companyCustomFieldLabels
+}: SegmentDefinedByProps) {
   const { t, i18n } = useLingui()
   const summary = segmentSummary(segment.tree, i18n, {
     listName: (id) => lists.find((list) => list.id === id)?.name ?? id,
-    customFieldLabels
+    customFieldLabels,
+    companyCustomFieldLabels
   })
   const updated = dayjs(segment.db_updated_at).tz(segment.timezone || 'UTC')
   // db_updated_at also moves on a rename, a colour or a schedule change: "Updated", not
@@ -103,7 +112,7 @@ export function SegmentDefinedBy({ workspaceId, segment, lists, customFieldLabel
           data-segment-last-error
         >
           <TriangleAlert size={14} aria-hidden="true" />
-          <span>{segmentLastErrorText(lastError, i18n, customFieldLabels)}</span>
+          <span>{segmentLastErrorText(lastError, i18n, customFieldLabels, companyCustomFieldLabels)}</span>
           <span>
             {/* The queue's error is about one contact: a recompute would meet the same value */}
             {lastError.source === 'contact_queue'

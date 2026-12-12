@@ -24,6 +24,12 @@ func newTestCompanyBackgroundWorker(t *testing.T) (*CompanyBackgroundWorker, *mo
 	return NewCompanyBackgroundWorker(repo, log, 0), repo, log
 }
 
+// noFanOut makes the fan-out category always empty, for the tests of the deletions alone.
+func noFanOut(repo *mocks.MockCompanyBackgroundRepository) {
+	repo.EXPECT().RunCompanyFanOutAttempt(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(domain.CompanyFanOutAttempt{Outcome: domain.CompanyBackgroundEmpty}, nil).AnyTimes()
+}
+
 func TestCompanyBackgroundWorkerDefaults(t *testing.T) {
 	w, _, _ := newTestCompanyBackgroundWorker(t)
 	assert.Equal(t, DefaultCompanyBackgroundAttemptTimeout, w.attemptTimeout)
@@ -37,6 +43,7 @@ func TestCompanyBackgroundWorkerAttempt(t *testing.T) {
 
 	t.Run("the cursor follows the company tried, per workspace, across passes", func(t *testing.T) {
 		w, repo, _ := newTestCompanyBackgroundWorker(t)
+		noFanOut(repo)
 		gomock.InOrder(
 			repo.EXPECT().RunCompanyDeletionAttempt(gomock.Any(), "ws1", nil, nil, 5*time.Second).
 				DoAndReturn(func(ctx context.Context, _ string, _ *domain.CompanyDeletionCursor, _ []string, _ time.Duration) (domain.CompanyDeletionAttempt, error) {
@@ -58,6 +65,7 @@ func TestCompanyBackgroundWorkerAttempt(t *testing.T) {
 
 	t.Run("an abandoned company is skipped for the rest of the pass, and the cursor moves past it", func(t *testing.T) {
 		w, repo, log := newTestCompanyBackgroundWorker(t)
+		noFanOut(repo)
 		log.EXPECT().Error(gomock.Any())
 		gomock.InOrder(
 			repo.EXPECT().RunCompanyDeletionAttempt(gomock.Any(), "ws", nil, nil, gomock.Any()).
@@ -77,6 +85,7 @@ func TestCompanyBackgroundWorkerAttempt(t *testing.T) {
 
 	t.Run("the deadline is cut to what remains, and too little starts nothing", func(t *testing.T) {
 		w, repo, log := newTestCompanyBackgroundWorker(t)
+		noFanOut(repo)
 		log.EXPECT().Warn(gomock.Any())
 		repo.EXPECT().RunCompanyDeletionAttempt(gomock.Any(), "ws", nil, nil, gomock.Any()).
 			DoAndReturn(func(ctx context.Context, _ string, _ *domain.CompanyDeletionCursor, _ []string, _ time.Duration) (domain.CompanyDeletionAttempt, error) {
@@ -86,7 +95,7 @@ func TestCompanyBackgroundWorkerAttempt(t *testing.T) {
 				return domain.CompanyDeletionAttempt{Outcome: domain.CompanyBackgroundAbandoned}, ctx.Err()
 			})
 		assert.Equal(t, domain.CompanyBackgroundAbandoned, w.Attempt(ctx, w.NewPass("ws"), time.Now().Add(500*time.Millisecond)))
-		assert.Equal(t, domain.CompanyBackgroundAbandoned, w.Attempt(ctx, w.NewPass("ws"), time.Now().Add(50*time.Millisecond)))
+		assert.Equal(t, domain.CompanyBackgroundNotStarted, w.Attempt(ctx, w.NewPass("ws"), time.Now().Add(50*time.Millisecond)))
 	})
 
 	t.Run("abandons in a row of one company are counted: warnings, then errors past the threshold", func(t *testing.T) {
@@ -94,6 +103,7 @@ func TestCompanyBackgroundWorkerAttempt(t *testing.T) {
 		repo := mocks.NewMockCompanyBackgroundRepository(ctrl)
 		log := pkgmocks.NewMockLogger(ctrl)
 		w := NewCompanyBackgroundWorker(repo, log, 0)
+		noFanOut(repo)
 		var logged []map[string]interface{}
 		log.EXPECT().WithFields(gomock.Any()).DoAndReturn(func(fields map[string]interface{}) *pkgmocks.MockLogger {
 			logged = append(logged, fields)
@@ -155,4 +165,168 @@ func TestCompanyBackgroundWorkerAttempt(t *testing.T) {
 		assert.Equal(t, "deadline", last["cause"])
 		assert.Equal(t, "warn", levels[len(levels)-1])
 	})
+}
+
+func TestCompanyBackgroundWorkerCategories(t *testing.T) {
+	ctx := context.Background()
+	latest := func() time.Time { return time.Now().Add(time.Minute) }
+	at := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
+	companyA := "a"
+	deletionDone := domain.CompanyDeletionAttempt{Outcome: domain.CompanyBackgroundDone, Tried: &domain.CompanyDeletionCursor{DeletingAt: at, ID: "d"}}
+
+	type outcomeCase struct {
+		name     string
+		attempt  domain.CompanyFanOutAttempt
+		err      error
+		want     domain.CompanyBackgroundOutcome
+		triesDel bool // the deletion category is tried in the same attempt
+		empty    bool // the fan-out category is marked empty
+		stopped  bool // the fan-out category is stopped for the pass
+		skipped  bool // the company is skipped for the rest of the pass
+		turn     companyBackgroundCategory
+	}
+	cases := []outcomeCase{
+		{name: "done", attempt: domain.CompanyFanOutAttempt{Outcome: domain.CompanyBackgroundDone, Tried: &companyA}, want: domain.CompanyBackgroundDone, turn: companyCategoryDeletion},
+		{name: "empty", attempt: domain.CompanyFanOutAttempt{Outcome: domain.CompanyBackgroundEmpty}, want: domain.CompanyBackgroundDone, triesDel: true, empty: true, turn: companyCategoryFanOut},
+		{name: "abandoned with a company", attempt: domain.CompanyFanOutAttempt{Outcome: domain.CompanyBackgroundAbandoned, Tried: &companyA}, err: &pq.Error{Code: "40P01"}, want: domain.CompanyBackgroundAbandoned, skipped: true, turn: companyCategoryDeletion},
+		{name: "abandoned without a company", attempt: domain.CompanyFanOutAttempt{Outcome: domain.CompanyBackgroundAbandoned}, err: errors.New("connection refused"), want: domain.CompanyBackgroundAbandoned, stopped: true, turn: companyCategoryDeletion},
+		{name: "not started", attempt: domain.CompanyFanOutAttempt{Outcome: domain.CompanyBackgroundNotStarted}, err: domain.ErrCompanyBackgroundTooLate, want: domain.CompanyBackgroundNotStarted, turn: companyCategoryFanOut},
+		{name: "empty string", attempt: domain.CompanyFanOutAttempt{Outcome: "", Tried: &companyA}, want: domain.CompanyBackgroundAbandoned, skipped: true, turn: companyCategoryDeletion},
+		{name: "unknown", attempt: domain.CompanyFanOutAttempt{Outcome: "postponed", Tried: &companyA}, want: domain.CompanyBackgroundAbandoned, skipped: true, turn: companyCategoryDeletion},
+	}
+	for _, c := range cases {
+		t.Run("fan-out's turn, "+c.name, func(t *testing.T) {
+			w, repo, log := newTestCompanyBackgroundWorker(t)
+			log.EXPECT().Warn(gomock.Any()).AnyTimes()
+			log.EXPECT().Error(gomock.Any()).AnyTimes()
+			w.state("ws").next = companyCategoryFanOut
+			repo.EXPECT().RunCompanyFanOutAttempt(gomock.Any(), "ws", nil, nil, gomock.Any()).Return(c.attempt, c.err)
+			if c.triesDel {
+				repo.EXPECT().RunCompanyDeletionAttempt(gomock.Any(), "ws", nil, nil, gomock.Any()).Return(deletionDone, nil)
+			}
+			pass := w.NewPass("ws")
+			assert.Equal(t, c.want, w.Attempt(ctx, pass, latest()))
+			assert.Equal(t, c.empty, pass.empty[companyCategoryFanOut], "empty")
+			assert.Equal(t, c.stopped, pass.stopped[companyCategoryFanOut], "stopped")
+			if c.skipped {
+				assert.Equal(t, []string{"a"}, pass.abandoned[companyCategoryFanOut])
+			} else {
+				assert.Empty(t, pass.abandoned[companyCategoryFanOut])
+			}
+			wantTurn := c.turn
+			if c.triesDel {
+				wantTurn = companyCategoryFanOut // the deletion was tried, so the turn passes back
+			}
+			assert.Equal(t, wantTurn, w.state("ws").next)
+			if c.attempt.Tried != nil {
+				require.NotNil(t, w.state("ws").fanOutCursor)
+				assert.Equal(t, "a", *w.state("ws").fanOutCursor, "the pointer follows the company tried, whatever the outcome")
+			}
+		})
+	}
+
+	t.Run("the categories alternate, and an empty one gives up its turn", func(t *testing.T) {
+		w, repo, _ := newTestCompanyBackgroundWorker(t)
+		gomock.InOrder(
+			repo.EXPECT().RunCompanyDeletionAttempt(gomock.Any(), "ws", nil, nil, gomock.Any()).Return(deletionDone, nil),
+			repo.EXPECT().RunCompanyFanOutAttempt(gomock.Any(), "ws", nil, nil, gomock.Any()).
+				Return(domain.CompanyFanOutAttempt{Outcome: domain.CompanyBackgroundDone, Tried: &companyA}, nil),
+			repo.EXPECT().RunCompanyDeletionAttempt(gomock.Any(), "ws", deletionDone.Tried, nil, gomock.Any()).
+				Return(domain.CompanyDeletionAttempt{Outcome: domain.CompanyBackgroundEmpty}, nil),
+			repo.EXPECT().RunCompanyFanOutAttempt(gomock.Any(), "ws", &companyA, nil, gomock.Any()).
+				Return(domain.CompanyFanOutAttempt{Outcome: domain.CompanyBackgroundDone, Tried: &companyA}, nil),
+			repo.EXPECT().RunCompanyFanOutAttempt(gomock.Any(), "ws", &companyA, nil, gomock.Any()).
+				Return(domain.CompanyFanOutAttempt{Outcome: domain.CompanyBackgroundEmpty}, nil),
+		)
+		pass := w.NewPass("ws")
+		assert.Equal(t, domain.CompanyBackgroundDone, w.Attempt(ctx, pass, latest()), "deletion")
+		assert.Equal(t, domain.CompanyBackgroundDone, w.Attempt(ctx, pass, latest()), "fan-out")
+		assert.Equal(t, domain.CompanyBackgroundDone, w.Attempt(ctx, pass, latest()), "deletion empty, so fan-out")
+		assert.False(t, pass.Empty())
+		assert.Equal(t, domain.CompanyBackgroundEmpty, w.Attempt(ctx, pass, latest()), "fan-out empty too")
+		assert.True(t, pass.Empty())
+		assert.Equal(t, domain.CompanyBackgroundEmpty, w.Attempt(ctx, pass, latest()), "nothing tried once both are empty")
+		pass.MarkNonEmpty()
+		assert.False(t, pass.Empty())
+	})
+
+	t.Run("a stopped category stays stopped after the task slept", func(t *testing.T) {
+		w, repo, log := newTestCompanyBackgroundWorker(t)
+		log.EXPECT().Error(gomock.Any())
+		repo.EXPECT().RunCompanyDeletionAttempt(gomock.Any(), "ws", nil, nil, gomock.Any()).
+			Return(domain.CompanyDeletionAttempt{Outcome: domain.CompanyBackgroundAbandoned}, errors.New("connection refused"))
+		repo.EXPECT().RunCompanyFanOutAttempt(gomock.Any(), "ws", nil, nil, gomock.Any()).
+			Return(domain.CompanyFanOutAttempt{Outcome: domain.CompanyBackgroundEmpty}, nil)
+		pass := w.NewPass("ws")
+		assert.Equal(t, domain.CompanyBackgroundAbandoned, w.Attempt(ctx, pass, latest()))
+		assert.Equal(t, domain.CompanyBackgroundEmpty, w.Attempt(ctx, pass, latest()))
+		assert.True(t, pass.Empty())
+		pass.MarkNonEmpty()
+		assert.True(t, pass.stopped[companyCategoryDeletion])
+		assert.False(t, pass.Empty(), "the fan-out can be tried again")
+	})
+
+	t.Run("too little time: not started, nothing tried", func(t *testing.T) {
+		w, _, _ := newTestCompanyBackgroundWorker(t)
+		assert.Equal(t, domain.CompanyBackgroundNotStarted, w.Attempt(ctx, w.NewPass("ws"), time.Now().Add(50*time.Millisecond)))
+	})
+
+	t.Run("abandons in a row of a fan-out are counted apart from deletions, errors past the threshold", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		repo := mocks.NewMockCompanyBackgroundRepository(ctrl)
+		log := pkgmocks.NewMockLogger(ctrl)
+		w := NewCompanyBackgroundWorker(repo, log, 0)
+		var logged []map[string]interface{}
+		log.EXPECT().WithFields(gomock.Any()).DoAndReturn(func(fields map[string]interface{}) *pkgmocks.MockLogger {
+			logged = append(logged, fields)
+			return log
+		}).AnyTimes()
+		var levels []string
+		log.EXPECT().Warn(gomock.Any()).Do(func(string) { levels = append(levels, "warn") }).AnyTimes()
+		log.EXPECT().Error(gomock.Any()).Do(func(string) { levels = append(levels, "error") }).AnyTimes()
+		repo.EXPECT().RunCompanyDeletionAttempt(gomock.Any(), "ws", gomock.Any(), gomock.Any(), gomock.Any()).
+			Return(domain.CompanyDeletionAttempt{Outcome: domain.CompanyBackgroundEmpty}, nil).AnyTimes()
+		repo.EXPECT().RunCompanyFanOutAttempt(gomock.Any(), "ws", gomock.Any(), gomock.Any(), gomock.Any()).
+			Return(domain.CompanyFanOutAttempt{Outcome: domain.CompanyBackgroundAbandoned, Tried: &companyA}, &pq.Error{Code: "40P01"}).
+			Times(companyBackgroundAbandonErrorThreshold + 1)
+		for i := 0; i <= companyBackgroundAbandonErrorThreshold; i++ {
+			assert.Equal(t, domain.CompanyBackgroundAbandoned, w.Attempt(ctx, w.NewPass("ws"), latest()))
+		}
+		assert.Equal(t, "error", levels[len(levels)-1])
+		last := logged[len(logged)-1]
+		assert.Equal(t, "fan-out", last["category"])
+		assert.Equal(t, companyBackgroundAbandonErrorThreshold+1, last["consecutive_abandons"])
+		assert.Empty(t, w.state("ws").abandons[companyCategoryDeletion])
+	})
+}
+
+func TestCompanyBackgroundWorkerWorkspacesInParallel(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	repo := mocks.NewMockCompanyBackgroundRepository(ctrl)
+	log := pkgmocks.NewMockLogger(ctrl)
+	w := NewCompanyBackgroundWorker(repo, log, 0)
+	company := "c"
+	repo.EXPECT().RunCompanyDeletionAttempt(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(domain.CompanyDeletionAttempt{Outcome: domain.CompanyBackgroundDone, Tried: &domain.CompanyDeletionCursor{ID: "d"}}, nil).AnyTimes()
+	repo.EXPECT().RunCompanyFanOutAttempt(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(domain.CompanyFanOutAttempt{Outcome: domain.CompanyBackgroundDone, Tried: &company}, nil).AnyTimes()
+
+	const workspaces, attempts = 4, 20
+	done := make(chan struct{})
+	for i := 0; i < workspaces; i++ {
+		go func(ws string) {
+			defer func() { done <- struct{}{} }()
+			pass := w.NewPass(ws)
+			for j := 0; j < attempts; j++ {
+				w.Attempt(context.Background(), pass, time.Now().Add(time.Minute))
+			}
+		}(string(rune('a' + i)))
+	}
+	for i := 0; i < workspaces; i++ {
+		<-done
+	}
+	for i := 0; i < workspaces; i++ {
+		// An even number of attempts in each workspace leaves its turn where it started.
+		assert.Equal(t, companyCategoryDeletion, w.state(string(rune('a'+i))).next)
+	}
 }

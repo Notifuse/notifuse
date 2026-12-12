@@ -70,6 +70,23 @@ describe('importProgressStore', () => {
     expect(readImport('ws1', 'shape.csv', NOW)).toBeNull()
   })
 
+  it('saves and reads back the email domain option', () => {
+    saveImport('ws1', entry({ linkByEmailDomain: true }))
+    expect(readImport('ws1', 'customers.csv', NOW)?.linkByEmailDomain).toBe(true)
+  })
+
+  it('still offers an import saved without the option, or with a value that is not a boolean', () => {
+    localStorage.setItem(importProgressKey('ws1', 'a.csv'), JSON.stringify(entry({ fileName: 'a.csv' })))
+    localStorage.setItem(
+      importProgressKey('ws1', 'b.csv'),
+      JSON.stringify({ ...entry({ fileName: 'b.csv' }), linkByEmailDomain: 'yes' })
+    )
+    expect(readImport('ws1', 'a.csv', NOW)?.linkByEmailDomain).toBeUndefined()
+    const b = readImport('ws1', 'b.csv', NOW)
+    expect(b).not.toBeNull()
+    expect(b?.linkByEmailDomain).toBeUndefined()
+  })
+
   it('forgets an import', () => {
     saveImport('ws1', entry())
     forgetImport('ws1', 'customers.csv')

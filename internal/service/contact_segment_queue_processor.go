@@ -32,6 +32,25 @@ type ContactSegmentQueueProcessor struct {
 	queryBuilder  *QueryBuilder
 	logger        logger.Logger
 	batchSize     int
+	// claimDelay is how long a request waits in the queue before it is claimed, so that the
+	// writes of one burst are recomputed once.
+	claimDelay time.Duration
+}
+
+// DefaultSegmentQueueClaimDelay is how long a request waits in the queue before it is claimed.
+const DefaultSegmentQueueClaimDelay = 15 * time.Second
+
+// ContactSegmentQueueProcessorOption configures a ContactSegmentQueueProcessor.
+type ContactSegmentQueueProcessorOption func(*ContactSegmentQueueProcessor)
+
+// WithClaimDelay sets how long a request waits in the queue before it is claimed
+// (DefaultSegmentQueueClaimDelay when not given, or given zero or less).
+func WithClaimDelay(delay time.Duration) ContactSegmentQueueProcessorOption {
+	return func(p *ContactSegmentQueueProcessor) {
+		if delay > 0 {
+			p.claimDelay = delay
+		}
+	}
 }
 
 // NewContactSegmentQueueProcessor creates a new contact segment queue processor
@@ -41,8 +60,9 @@ func NewContactSegmentQueueProcessor(
 	contactRepo domain.ContactRepository,
 	workspaceRepo domain.WorkspaceRepository,
 	logger logger.Logger,
+	opts ...ContactSegmentQueueProcessorOption,
 ) *ContactSegmentQueueProcessor {
-	return &ContactSegmentQueueProcessor{
+	p := &ContactSegmentQueueProcessor{
 		queueRepo:     queueRepo,
 		segmentRepo:   segmentRepo,
 		contactRepo:   contactRepo,
@@ -50,7 +70,12 @@ func NewContactSegmentQueueProcessor(
 		queryBuilder:  NewQueryBuilder(),
 		logger:        logger,
 		batchSize:     100, // Process up to 100 contacts at a time
+		claimDelay:    DefaultSegmentQueueClaimDelay,
 	}
+	for _, opt := range opts {
+		opt(p)
+	}
+	return p
 }
 
 // ProcessQueue claims a batch of pending contacts and recomputes their segment
@@ -204,7 +229,7 @@ func (p *ContactSegmentQueueProcessor) claimBatch(ctx context.Context, db *sql.D
 		WITH claimed AS (
 			SELECT contact_id
 			FROM contact_segment_queue
-			WHERE queued_at < NOW() - INTERVAL '15 seconds'
+			WHERE queued_at < NOW() - make_interval(secs => $2)
 			ORDER BY queued_at ASC
 			LIMIT $1
 			FOR UPDATE SKIP LOCKED
@@ -226,7 +251,7 @@ func (p *ContactSegmentQueueProcessor) claimBatch(ctx context.Context, db *sql.D
 		_ = tx.Rollback() // no-op after a successful Commit
 	}()
 
-	rows, err := tx.QueryContext(claimCtx, query, limit)
+	rows, err := tx.QueryContext(claimCtx, query, limit, p.claimDelay.Seconds())
 	if err != nil {
 		return nil, fmt.Errorf("failed to claim pending contacts: %w", err)
 	}
@@ -377,6 +402,7 @@ func (p *ContactSegmentQueueProcessor) processContact(ctx context.Context, works
 		}
 		return err
 	}
+	segmentQueueAfterEvaluate(ctx, workspaceID, contactID)
 
 	// Now update segment memberships based on matches. Every segment is written even when one
 	// fails; the errors are returned together so ProcessQueue re-enqueues the contact, whose queue
@@ -580,6 +606,15 @@ func (p *ContactSegmentQueueProcessor) rebindPlaceholders(sql string, offset int
 	}
 
 	return result.String()
+}
+
+// ClaimDelay is how long a request waits in the queue before it is claimed.
+func (p *ContactSegmentQueueProcessor) ClaimDelay() time.Duration { return p.claimDelay }
+
+// NextClaimable tells when the workspace's oldest request becomes claimable, with the
+// processor's claim delay.
+func (p *ContactSegmentQueueProcessor) NextClaimable(ctx context.Context, workspaceID string) (domain.ContactSegmentQueueClaimState, error) {
+	return p.queueRepo.NextClaimable(ctx, workspaceID, p.claimDelay)
 }
 
 // GetQueueSize returns the number of contacts waiting to be processed

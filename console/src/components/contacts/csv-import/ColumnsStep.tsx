@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Alert, Button, Select, Table, Tooltip } from 'antd'
+import { Alert, Button, Checkbox, Select, Table, Tooltip } from 'antd'
 import { Check, CircleMinus, FileText, Info, RotateCcw } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -41,6 +41,9 @@ export interface ColumnsStepProps {
   listIds: string[]
   onListIdsChange: (ids: string[]) => void
   canWriteLists: boolean
+  /** Link each row with an email and no company to the existing company of its email's domain. */
+  linkByEmailDomain: boolean
+  onLinkByEmailDomainChange: (link: boolean) => void
   onChangeFile: () => void
   resume?: ResumeOffer
 }
@@ -65,6 +68,8 @@ export function ColumnsStep({
   listIds,
   onListIdsChange,
   canWriteLists,
+  linkByEmailDomain,
+  onLinkByEmailDomainChange,
   onChangeFile,
   resume
 }: ColumnsStepProps) {
@@ -90,10 +95,12 @@ export function ColumnsStep({
   const emailMapped = !!mappings.email
   const identifierMapped = hasIdentifierColumn(mappings)
   const foreignIdColumn = idColumnHoldsForeignIds(rows, headers, mappings) ? mappings.id : undefined
+  const companyMapped = fields.some((field) => field.group === 'company' && !!mappings[field.key])
 
   const groups: Array<{ key: ContactImportField['group']; label: string }> = [
     { key: 'required', label: t`Required` },
     { key: 'basic', label: t`Basic information` },
+    { key: 'company', label: t`Company` },
     { key: 'custom', label: t`Custom fields` }
   ]
   const fieldOptions = (header: string) =>
@@ -238,6 +245,15 @@ export function ColumnsStep({
           </Tooltip>
         </Panel>
 
+        <Panel title={t`Companies`} extra={<span className="text-xs text-ink-3">{t`Optional`}</span>}>
+          <Checkbox checked={linkByEmailDomain} onChange={(e) => onLinkByEmailDomainChange(e.target.checked)}>
+            {t`Link each contact to the company of its email domain`}
+          </Checkbox>
+          <div className="mt-1 text-xs text-ink-3">
+            {t`Only for rows without a company, and only to a company that already exists. Public email domains (gmail.com…) link nothing.`}
+          </div>
+        </Panel>
+
         <Panel title={t`Before importing`}>
           <ul data-unreset aria-label={t`Before importing`} className="m-0 flex list-none flex-col gap-1 p-0">
             {emailMapped ? (
@@ -282,6 +298,9 @@ export function ColumnsStep({
                 <span className="text-ink-3"> · {ignored.map((row) => row.header).join(', ')}</span>
               </CheckItem>
             ) : null}
+            {companyMapped ? (
+              <CheckItem icon="info">{t`The import creates no company: create the companies first.`}</CheckItem>
+            ) : null}
             <CheckItem icon="info">{t`Contacts already in the workspace are matched by ID, email or external ID and updated`}</CheckItem>
           </ul>
         </Panel>
@@ -321,7 +340,7 @@ function ResumeBanner({ offer }: { offer: ResumeOffer }) {
       description={
         changed
           ? t`It stopped at row ${row} of ${total}, but the file now has a different number of rows: start over to import it.`
-          : t`It stopped at row ${row} of ${total}. Resuming keeps the column mapping and lists of that run.`
+          : t`It stopped at row ${row} of ${total}. Resuming keeps the column mapping, the lists and the email domain option of that run.`
       }
       action={
         <span className="flex gap-2">

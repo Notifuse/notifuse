@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/service/templatecompanies"
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/Notifuse/notifuse/pkg/notifuse_mjml"
 	"github.com/Notifuse/notifuse/pkg/safehttpclient"
@@ -154,6 +155,8 @@ type EmailNodeExecutor struct {
 	contactListRepo domain.ContactListRepository
 	apiEndpoint     string
 	logger          logger.Logger
+	// companyReader reads the companies templates show (contact.company, contact.companies)
+	companyReader domain.TemplateCompanyReader
 }
 
 // NewEmailNodeExecutor creates a new email node executor
@@ -165,8 +168,10 @@ func NewEmailNodeExecutor(
 	contactListRepo domain.ContactListRepository,
 	apiEndpoint string,
 	log logger.Logger,
+	companyReader domain.TemplateCompanyReader,
 ) *EmailNodeExecutor {
 	return &EmailNodeExecutor{
+		companyReader:   companyReader,
 		emailQueueRepo:  emailQueueRepo,
 		templateRepo:    templateRepo,
 		workspaceRepo:   workspaceRepo,
@@ -345,6 +350,14 @@ func (e *EmailNodeExecutor) Execute(ctx context.Context, params NodeExecutionPar
 	}
 	renderedLanguage := template.ResolvedLanguage(contactLang, workspace.Settings.DefaultLanguage)
 	emailContent := template.EmailContentForLanguage(renderedLanguage)
+
+	// 8b. The contact's companies, when the content this contact gets shows them. A read
+	// skipped or failed sends without them.
+	if params.ContactData.ID != "" && emailContent.ReferencesCompanies(nil, nil) {
+		deadline, hasDeadline := ctx.Deadline()
+		companies, _ := templatecompanies.Load(ctx, e.companyReader, e.logger, params.WorkspaceID, []string{params.ContactData.ID}, deadline, hasDeadline)
+		domain.AddCompaniesToTemplateData(templateData, companies[params.ContactData.ID])
+	}
 
 	// 9. Compile template
 	compileReq := notifuse_mjml.CompileTemplateRequest{

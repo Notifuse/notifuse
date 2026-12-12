@@ -72,7 +72,7 @@ func TestCompanyResolutionTarget(t *testing.T) {
 		{"domain owned by the target", domain.Company{ID: "a", Domains: []string{"b.com", "a.com"}}, companyResolution{byID: "a", owners: map[string]string{"a.com": "a"}}, "a", nil, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := tc.r.target(&tc.company)
+			got, err := tc.r.target(&tc.company, domain.UpsertCompanyOptions{})
 			if tc.taken != "" {
 				var taken *domain.ErrCompanyDomainTaken
 				require.True(t, errors.As(err, &taken), "got %v", err)
@@ -85,6 +85,46 @@ func TestCompanyResolutionTarget(t *testing.T) {
 			}
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestCompanyResolutionTargetCreateOnly(t *testing.T) {
+	createOnly := domain.UpsertCompanyOptions{CreateOnly: true}
+	extID := &domain.NullableString{String: "x"}
+	for _, tc := range []struct {
+		name     string
+		company  domain.Company
+		r        companyResolution
+		existing string
+		taken    string
+		err      error
+	}{
+		{"nothing designated: creation", domain.Company{Name: "A", Domains: []string{"a.com"}}, companyResolution{}, "", "", nil},
+		{"external_id taken", domain.Company{Name: "A", ExternalID: extID}, companyResolution{byExternalID: "b"}, "b", "", nil},
+		{"first domain taken", domain.Company{Name: "A", Domains: []string{"a.com"}}, companyResolution{byDomain: "c", owners: map[string]string{"a.com": "c"}}, "c", "", nil},
+		{"external_id and first domain of the same company", domain.Company{Name: "A", ExternalID: extID, Domains: []string{"a.com"}}, companyResolution{byExternalID: "c", byDomain: "c", owners: map[string]string{"a.com": "c"}}, "c", "", nil},
+		{"second domain taken: the existing domain conflict", domain.Company{Name: "A", Domains: []string{"free.com", "taken.com"}}, companyResolution{owners: map[string]string{"taken.com": "z"}}, "", "taken.com", nil},
+		{"external_id of one company, second domain of another: the company found comes first", domain.Company{Name: "A", ExternalID: extID, Domains: []string{"free.com", "taken.com"}}, companyResolution{byExternalID: "b", owners: map[string]string{"taken.com": "z"}}, "b", "", nil},
+		{"external_id and first domain of two companies: identity conflict", domain.Company{Name: "A", ExternalID: extID, Domains: []string{"a.com"}}, companyResolution{byExternalID: "b", byDomain: "c", owners: map[string]string{"a.com": "c"}}, "", "", domain.ErrCompanyIdentityConflict},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := tc.r.target(&tc.company, createOnly)
+			switch {
+			case tc.existing != "":
+				var exists *domain.ErrCompanyAlreadyExists
+				require.True(t, errors.As(err, &exists), "got %v", err)
+				assert.Equal(t, tc.existing, exists.CompanyID)
+			case tc.taken != "":
+				var taken *domain.ErrCompanyDomainTaken
+				require.True(t, errors.As(err, &taken), "got %v", err)
+				assert.Equal(t, tc.taken, taken.Domain)
+			case tc.err != nil:
+				assert.ErrorIs(t, err, tc.err)
+			default:
+				require.NoError(t, err)
+				assert.Empty(t, got)
+			}
 		})
 	}
 }

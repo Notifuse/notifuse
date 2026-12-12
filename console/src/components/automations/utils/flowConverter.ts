@@ -287,6 +287,7 @@ export function buildTriggerConfig(
     link_url?: string
     broadcast_id?: string
     template_id?: string
+    company_id?: string
     conditions?: TreeNode
     frequency?: 'once' | 'every_time'
   }
@@ -308,6 +309,8 @@ export function buildTriggerConfig(
     link_url: config.link_url?.trim() || undefined,
     broadcast_id: config.broadcast_id,
     template_id: config.template_id,
+    // company.* filter, set through the API: kept, or a save would widen the trigger to every company.
+    company_id: config.company_id || undefined,
     // Omitted rather than sent empty: the server rejects a branch with zero leaves.
     conditions: HasLeaf(config.conditions) ? config.conditions : undefined,
     frequency: config.frequency || 'once'
@@ -349,6 +352,7 @@ export function hydrateTriggerNodeConfig(
           link_url: trigger.link_url,
           broadcast_id: trigger.broadcast_id,
           template_id: trigger.template_id,
+          company_id: trigger.company_id,
           conditions: trigger.conditions,
           frequency: trigger.frequency
         }

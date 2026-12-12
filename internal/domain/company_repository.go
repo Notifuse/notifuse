@@ -20,6 +20,23 @@ var (
 	ErrPrimaryDomainNotOwned = errors.New("primary_domain must be one of the company's domains")
 )
 
+// ErrCompanyAlreadyExists: a creation (create_only) designates, by its external_id or its
+// first domain, a company that exists.
+type ErrCompanyAlreadyExists struct {
+	CompanyID string
+}
+
+func (e *ErrCompanyAlreadyExists) Error() string {
+	return "company already exists"
+}
+
+// UpsertCompanyOptions are the options of an upsert.
+type UpsertCompanyOptions struct {
+	// CreateOnly refuses, with ErrCompanyAlreadyExists, to update the company the request
+	// designates: the upsert only creates.
+	CreateOnly bool
+}
+
 // ErrCompanyDomainTaken: a requested domain belongs to another company.
 type ErrCompanyDomainTaken struct {
 	Domain    string
@@ -55,6 +72,9 @@ type CompanyListQuery struct {
 	Cursor     string
 	Limit      int
 	WithStats  bool
+	// WithTotal asks, on the first page (no cursor), for the number of companies that match
+	// the filters.
+	WithTotal bool
 }
 
 // Validate trims the filters, normalizes the domain and sets the default limit.
@@ -118,7 +138,9 @@ func DecodeCompanyCursor(cursor string) (time.Time, string, error) {
 type CompanyRepository interface {
 	// UpsertCompany finds the company by its id, else its external_id, else the first domain
 	// of its list, and updates it, or creates it when none is designated. created tells which.
-	UpsertCompany(ctx context.Context, workspaceID string, company *Company) (result *Company, created bool, err error)
+	// With options.CreateOnly, a company found is refused with ErrCompanyAlreadyExists before
+	// any write.
+	UpsertCompany(ctx context.Context, workspaceID string, company *Company, options UpsertCompanyOptions) (result *Company, created bool, err error)
 	// GetCompany returns a company that is not being deleted, or ErrCompanyNotFound.
 	GetCompany(ctx context.Context, workspaceID string, lookup CompanyLookup) (*Company, error)
 	// FindVisibleCompanyDomains returns which of the domains belong to a company that is not
@@ -126,8 +148,10 @@ type CompanyRepository interface {
 	FindVisibleCompanyDomains(ctx context.Context, workspaceID string, domains []string) (map[string]bool, error)
 	// ListCompanies returns a page of the companies that are not being deleted, newest
 	// first, with their domains (and their stats when the query asks), and the cursor of the
-	// next page, empty on the last one. The query is validated.
-	ListCompanies(ctx context.Context, workspaceID string, query CompanyListQuery) (companies []*Company, nextCursor string, err error)
+	// next page, empty on the last one. total is the number of companies the filters match,
+	// read only when the query asks for it on its first page, nil otherwise. The query is
+	// validated.
+	ListCompanies(ctx context.Context, workspaceID string, query CompanyListQuery) (companies []*Company, nextCursor string, total *int, err error)
 	// CompanyStats returns the stats of the given companies, over their links to contacts.
 	CompanyStats(ctx context.Context, workspaceID string, companyIDs []string) (map[string]CompanyStats, error)
 	// MarkCompanyDeleting starts the deletion of a company: deleting_at set and its domains

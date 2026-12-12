@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/domain/mocks"
 	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestNewContactSegmentQueueRepository(t *testing.T) {
@@ -277,4 +280,35 @@ func TestContactSegmentQueueRepository_ClearQueue_ExecError(t *testing.T) {
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to clear queue")
 	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestContactSegmentQueueRepositoryNextClaimable(t *testing.T) {
+	cases := []struct {
+		name  string
+		value interface{}
+		want  domain.ContactSegmentQueueClaimState
+	}{
+		{"empty queue", nil, domain.ContactSegmentQueueClaimState{Empty: true}},
+		{"oldest request claimable", -2.5, domain.ContactSegmentQueueClaimState{Wait: -2500 * time.Millisecond}},
+		{"oldest request claimable in 3 s", 3.0, domain.ContactSegmentQueueClaimState{Wait: 3 * time.Second}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			mockWorkspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+			repo := NewContactSegmentQueueRepository(mockWorkspaceRepo)
+			db, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
+			require.NoError(t, err)
+			defer func() { _ = db.Close() }()
+			mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), "workspace1").Return(db, nil)
+			mock.ExpectQuery(`SELECT EXTRACT(EPOCH FROM (min(queued_at) + make_interval(secs => $1) - NOW()))::float8 FROM contact_segment_queue`).
+				WithArgs(15.0).
+				WillReturnRows(sqlmock.NewRows([]string{"wait"}).AddRow(c.value))
+
+			got, err := repo.NextClaimable(context.Background(), "workspace1", 15*time.Second)
+			require.NoError(t, err)
+			assert.Equal(t, c.want, got)
+			assert.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
 }

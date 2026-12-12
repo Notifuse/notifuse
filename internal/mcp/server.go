@@ -250,7 +250,7 @@ type BlogCategoryReader interface {
 type CompanyService interface {
 	ListCompanies(ctx context.Context, workspaceID string, query domain.CompanyListQuery) (*domain.CompanyListResponse, error)
 	GetCompany(ctx context.Context, workspaceID string, lookup domain.CompanyLookup) (*domain.Company, error)
-	UpsertCompany(ctx context.Context, workspaceID string, company *domain.Company) (*domain.Company, bool, error)
+	UpsertCompany(ctx context.Context, workspaceID string, company *domain.Company, options domain.UpsertCompanyOptions) (*domain.Company, bool, error)
 	ListCompanyContacts(ctx context.Context, workspaceID string, query domain.CompanyContactsQuery) (*domain.CompanyContactsResponse, error)
 	LinkContacts(ctx context.Context, request domain.CompanyLinkRequest) ([]domain.CompanyLinkResult, error)
 	UnlinkContacts(ctx context.Context, request domain.CompanyLinkRequest) ([]domain.CompanyLinkResult, error)

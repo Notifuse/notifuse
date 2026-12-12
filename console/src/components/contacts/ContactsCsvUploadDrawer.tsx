@@ -60,6 +60,7 @@ export function ContactsCsvUploadDrawer({
   const [csv, setCsv] = useState<ParsedCsv | null>(null)
   const [mappings, setMappings] = useState<ColumnMappings>({})
   const [listIds, setListIds] = useState<string[]>(selectedList ? [selectedList] : [])
+  const [linkByEmailDomain, setLinkByEmailDomain] = useState(false)
   const [saved, setSaved] = useState<SavedImport | null>(null)
   const [unfinished, setUnfinished] = useState<SavedImport[]>(() => listUnfinishedImports(workspaceId))
 
@@ -102,7 +103,7 @@ export function ContactsCsvUploadDrawer({
 
   const listsById = useMemo(() => new Map(lists.map((list) => [list.id, list])), [lists])
 
-  const startImport = (fromRow: number, withMappings: ColumnMappings, withLists: string[]) => {
+  const startImport = (fromRow: number, withMappings: ColumnMappings, withLists: string[], withLink: boolean) => {
     if (!csv) return
     setStep('import')
     void run.start({
@@ -111,6 +112,7 @@ export function ContactsCsvUploadDrawer({
       rows: csv.rows,
       mappings: withMappings,
       listIds: withLists,
+      linkByEmailDomain: withLink,
       fromRow
     })
   }
@@ -136,10 +138,13 @@ export function ContactsCsvUploadDrawer({
             }
             // Lists deleted since the run was saved are left out.
             const keptLists = canWriteLists ? saved.selectedListIds.filter((id) => listsById.has(id)) : []
+            // An import saved before the option had it off.
+            const keptLink = saved.linkByEmailDomain === true
             setMappings(kept)
             setListIds(keptLists)
+            setLinkByEmailDomain(keptLink)
             setSaved(null)
-            startImport(saved.currentRow, kept, keptLists)
+            startImport(saved.currentRow, kept, keptLists, keptLink)
           }
         }
       : undefined
@@ -208,7 +213,7 @@ export function ContactsCsvUploadDrawer({
         <Button
           type="primary"
           disabled={!hasIdentifierColumn(mappings) || permissionsLoading}
-          onClick={() => startImport(0, mappings, effectiveListIds)}
+          onClick={() => startImport(0, mappings, effectiveListIds, linkByEmailDomain)}
         >
           {plural(rowsToImport, { one: 'Import # contact', other: `Import ${importLabel} contacts` })}
         </Button>
@@ -251,7 +256,7 @@ export function ContactsCsvUploadDrawer({
       return (
         <>
           <Button onClick={backToFile}>{t`Import another file`}</Button>
-          <Button type="primary" onClick={() => startImport(run.state.row, mappings, effectiveListIds)}>
+          <Button type="primary" onClick={() => startImport(run.state.row, mappings, effectiveListIds, linkByEmailDomain)}>
             {t`Resume from row ${row}`}
           </Button>
         </>
@@ -323,6 +328,8 @@ export function ContactsCsvUploadDrawer({
           listIds={effectiveListIds}
           onListIdsChange={setListIds}
           canWriteLists={permissionsLoading || canWriteLists}
+          linkByEmailDomain={linkByEmailDomain}
+          onLinkByEmailDomainChange={setLinkByEmailDomain}
           onChangeFile={backToFile}
           resume={resumeOffer}
         />
@@ -332,6 +339,7 @@ export function ContactsCsvUploadDrawer({
           state={run.state}
           fileName={csv.fileName}
           listNames={effectiveListIds.map((id) => listsById.get(id)?.name ?? id)}
+          linkByEmailDomain={linkByEmailDomain}
           onDownloadFailed={downloadFailed}
         />
       ) : null}

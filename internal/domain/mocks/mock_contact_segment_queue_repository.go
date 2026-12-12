@@ -7,7 +7,9 @@ package mocks
 import (
 	context "context"
 	reflect "reflect"
+	time "time"
 
+	domain "github.com/Notifuse/notifuse/internal/domain"
 	gomock "github.com/golang/mock/gomock"
 )
 
@@ -61,6 +63,21 @@ func (m *MockContactSegmentQueueRepository) GetQueueSize(arg0 context.Context, a
 func (mr *MockContactSegmentQueueRepositoryMockRecorder) GetQueueSize(arg0, arg1 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetQueueSize", reflect.TypeOf((*MockContactSegmentQueueRepository)(nil).GetQueueSize), arg0, arg1)
+}
+
+// NextClaimable mocks base method.
+func (m *MockContactSegmentQueueRepository) NextClaimable(arg0 context.Context, arg1 string, arg2 time.Duration) (domain.ContactSegmentQueueClaimState, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "NextClaimable", arg0, arg1, arg2)
+	ret0, _ := ret[0].(domain.ContactSegmentQueueClaimState)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// NextClaimable indicates an expected call of NextClaimable.
+func (mr *MockContactSegmentQueueRepositoryMockRecorder) NextClaimable(arg0, arg1, arg2 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "NextClaimable", reflect.TypeOf((*MockContactSegmentQueueRepository)(nil).NextClaimable), arg0, arg1, arg2)
 }
 
 // RemoveFromQueue mocks base method.

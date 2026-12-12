@@ -272,6 +272,27 @@ describe('MobileContactSheet', () => {
     expect(screen.getByText('No activity yet')).toBeInTheDocument()
   })
 
+  it('shows the companies, the primary one marked, read only', async () => {
+    state.getContact.mockResolvedValue({
+      contact: claire({
+        companies: [
+          { company_id: 'cp', name: 'Clinique du Parc', role: 'Purchasing', is_primary: true, primary_explicit: true, source: 'api', created_at: '' },
+          { company_id: 'gh', name: 'Groupe Santé', is_primary: false, primary_explicit: false, source: 'api', created_at: '' }
+        ]
+      })
+    })
+    renderSheet()
+    const primary = (await screen.findByText('Clinique du Parc')).closest('li') as HTMLElement
+    expect(within(primary).getByText('Purchasing')).toBeInTheDocument()
+    expect(within(primary).getByText('Primary')).toBeInTheDocument()
+    expect(within(screen.getByText('Groupe Santé').closest('li') as HTMLElement).queryByText('Primary')).toBeNull()
+  })
+
+  it('says when the contact is linked to no company', async () => {
+    renderSheet()
+    expect(await screen.findByText('Not linked to any company')).toBeInTheDocument()
+  })
+
   it('loads more activity', async () => {
     state.timeline.hasNextPage = true
     renderSheet()

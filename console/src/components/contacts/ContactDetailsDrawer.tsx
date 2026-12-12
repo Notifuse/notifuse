@@ -30,6 +30,8 @@ export interface ContactDetailsDrawerProps {
   /** The table's search: the sheet walks the table's loaded rows. */
   tableSearch: ContactsTableSearch
   tableEnabled: boolean
+  /** The table reads each contact's companies (its « Company » column shows): same query key. */
+  tableWithCompanies?: boolean
   /** « All contacts », the list's or the segment's name. */
   viewName: string
   /** The view's real total, when no search or filter applies. */
@@ -59,6 +61,7 @@ export function ContactDetailsDrawer({
   contact,
   tableSearch,
   tableEnabled,
+  tableWithCompanies,
   viewName,
   exactTotal,
   lists,
@@ -73,7 +76,10 @@ export function ContactDetailsDrawer({
   const { int } = useNumberFormat()
   // Always called, with the page's key and options: the page already fetched it, so opening or
   // walking the sheet reads the cache and never runs contacts.list again.
-  const table = useContactsTableQuery(workspace.id, tableSearch, { enabled: tableEnabled })
+  const table = useContactsTableQuery(workspace.id, tableSearch, {
+    enabled: tableEnabled,
+    withCompanies: tableWithCompanies
+  })
 
   const queryClient = useQueryClient()
   const rows = table.data?.contacts ?? []

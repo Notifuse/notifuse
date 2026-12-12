@@ -29,6 +29,8 @@ export interface FilterRowProps {
   customFieldLabels?: Record<string, string>
   /** Set once Confirm was refused: the incomplete parts of the row turn red. */
   showErrors?: boolean
+  /** Whether the row is finished, when the condition asks more than isFilterRowComplete. */
+  isRowComplete?: (filter: DimensionFilter, isJsonField: boolean) => boolean
 }
 
 function DeleteButton({ onDelete }: { onDelete: () => void }) {
@@ -58,7 +60,8 @@ export function FilterRow({
   onDelete,
   usedFields,
   customFieldLabels,
-  showErrors
+  showErrors,
+  isRowComplete = isFilterRowComplete
 }: FilterRowProps) {
   const { t, i18n } = useLingui()
   const field = filter.field_name ? schema.fields[filter.field_name] : undefined
@@ -94,11 +97,11 @@ export function FilterRow({
     )
   }
 
-  const complete = isFilterRowComplete(filter, isJsonField)
+  const complete = isRowComplete(filter, isJsonField)
   const kind = valueKindOf(filter.operator, filter.field_type)
   const errorOf = (missing: boolean) => (showErrors && !complete && missing ? 'error' : undefined)
   const valueMissing =
-    kind !== 'none' && !!filter.operator && !isFilterRowComplete(filter, false) && !!filter.field_name
+    kind !== 'none' && !!filter.operator && !isRowComplete(filter, false) && !!filter.field_name
 
   const operators = filter.field_name ? operatorsFor(filter.field_type, isJsonField, filter.operator) : []
   const operatorSelect = (
