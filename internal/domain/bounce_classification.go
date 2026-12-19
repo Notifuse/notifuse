@@ -33,7 +33,7 @@
 //     80/100 → SoftCount.
 //   - SendGrid   — `bounce` or category "invalid address" → Hard.
 //     `blocked`/`dropped` and the documented temporary categories → SoftCount.
-//   - SMTP       — `hardbounce` → Hard, otherwise SoftCount.
+//   - SMTP       — `hardbounce` in type or category → Hard, otherwise SoftCount.
 //
 // Unknown/empty inputs default to SoftCount: the threshold check still gives
 // repeated failures a chance to escalate, but we do not unilaterally mark a
@@ -189,11 +189,9 @@ func ClassifyBounce(in BounceInput) BounceClassification {
 		}
 
 	case EmailProviderKindSMTP:
-		if bounceType == "hardbounce" {
+		// SMTP relays report the classification in bounce_category with type "Bounce".
+		if bounceType == "hardbounce" || subtype == "hardbounce" {
 			return BounceClassificationHard
-		}
-		if bounceType == "softbounce" {
-			return BounceClassificationSoftCount
 		}
 	}
 
