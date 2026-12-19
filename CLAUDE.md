@@ -33,7 +33,7 @@ One system database plus one database per workspace; a schema change can touch e
 - Version format is `vMAJOR.minor`: bump MAJOR for database schema changes, minor for everything else. The code version lives in `config/config.go` (`VERSION`).
 - Each migration implements `MajorMigrationInterface`, registers itself via `init()`, and declares whether it updates the system DB, workspace DBs, or both. Migrations run automatically on startup.
 - Migrations must be idempotent (`IF NOT EXISTS`), run in transactions, preserve existing data via defaults, and be documented in `CHANGELOG.md`.
-- **No PostgreSQL 18-only DDL.** `compose.yaml` ships 18, but 17 is the floor (AlloyDB Omni and Supabase have no public 18) and CI runs it; Notifuse refuses to start below 17 (`database.MinServerVersionNum`, `internal/database/version.go`).
+- **No PostgreSQL 18-only DDL.** `compose.yaml` and CI use PostgreSQL 18. Notifuse still supports PostgreSQL 17 and refuses to start below 17 (`database.MinServerVersionNum`, `internal/database/version.go`).
 - **Never amend a shipped `vN.go` to fix databases already at N.** The dispatcher selects
   `migrationVersion > currentDBVersion`, so an amended `vN.go` reaches fresh installs and databases
   below N and never those at N — silently. Always a new major.
