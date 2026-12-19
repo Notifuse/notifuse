@@ -25,7 +25,7 @@ func TestRegenerateAutomationTriggerBodies(t *testing.T) {
 
 		mock.ExpectQuery(v38HealQuery).WillReturnRows(v38HealRows().AddRow("cartauto", "node1", v44CustomEventTriggerConfig(t), v38InstalledDef))
 		mock.ExpectExec("^SAVEPOINT regen_automation_trigger_bodies$").WillReturnResult(sqlmock.NewResult(0, 0))
-		mock.ExpectExec("^CREATE OR REPLACE FUNCTION automation_trigger_cartauto").WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectExec("^CREATE OR REPLACE FUNCTION \"automation_trigger_-cartauto\"").WillReturnResult(sqlmock.NewResult(0, 0))
 		mock.ExpectExec("^RELEASE SAVEPOINT regen_automation_trigger_bodies$").WillReturnResult(sqlmock.NewResult(0, 0))
 
 		result, err := RegenerateAutomationTriggerBodies(context.Background(), db)
@@ -42,7 +42,7 @@ func TestRegenerateAutomationTriggerBodies(t *testing.T) {
 
 		mock.ExpectQuery(v38HealQuery).WillReturnRows(v38HealRows().AddRow("cartauto", "node1", v44CustomEventTriggerConfig(t), v38InstalledDef))
 		mock.ExpectExec("^SAVEPOINT regen_automation_trigger_bodies$").WillReturnResult(sqlmock.NewResult(0, 0))
-		mock.ExpectExec("^CREATE OR REPLACE FUNCTION automation_trigger_cartauto").
+		mock.ExpectExec("^CREATE OR REPLACE FUNCTION \"automation_trigger_-cartauto\"").
 			WillReturnError(errors.New("function pg_input_is_valid(text, unknown) does not exist"))
 		mock.ExpectExec("^ROLLBACK TO SAVEPOINT regen_automation_trigger_bodies$").WillReturnResult(sqlmock.NewResult(0, 0))
 		mock.ExpectExec("^RELEASE SAVEPOINT regen_automation_trigger_bodies$").WillReturnResult(sqlmock.NewResult(0, 0))
@@ -61,7 +61,7 @@ func TestRegenerateAutomationTriggerBodies(t *testing.T) {
 
 		mock.ExpectQuery(v38HealQuery).WillReturnRows(v38HealRows().AddRow("cartauto", "node1", v44CustomEventTriggerConfig(t), v38InstalledDef))
 		mock.ExpectExec("^SAVEPOINT regen_automation_trigger_bodies$").WillReturnResult(sqlmock.NewResult(0, 0))
-		mock.ExpectExec("^CREATE OR REPLACE FUNCTION automation_trigger_cartauto").
+		mock.ExpectExec("^CREATE OR REPLACE FUNCTION \"automation_trigger_-cartauto\"").
 			WillReturnError(&pq.Error{Code: "55P03", Message: "canceling statement due to lock timeout"})
 
 		result, err := RegenerateAutomationTriggerBodies(context.Background(), db)
@@ -195,11 +195,8 @@ func TestRegenerateAutomationTriggers_QueryShape(t *testing.T) {
 	assert.Contains(t, query, "status = 'live'")
 	assert.Contains(t, query, "deleted_at IS NULL")
 
-	// The name built here is compared against pg_trigger.tgname, which holds what PostgreSQL
-	// stored — and CREATE TRIGGER folds an unquoted identifier to lower case. Without lower()
-	// every automation whose id carries an upper-case letter is silently skipped by the
-	// repair. Console ids are lower-case uuids; ids supplied through the API need not be.
-	assert.Contains(t, query, "lower('automation_trigger_'")
+	assert.Contains(t, query, "'automation_trigger_-' || a.id")
+	assert.NotContains(t, query, "lower(")
 }
 
 func TestRegenerateAutomationTriggers(t *testing.T) {
@@ -217,13 +214,13 @@ func TestRegenerateAutomationTriggers(t *testing.T) {
 		mock.ExpectExec("^SAVEPOINT regen_all_triggers$").WillReturnResult(sqlmock.NewResult(0, 0))
 		// Same order as the repository's trigger creation: drop trigger, drop function,
 		// create function, create trigger — and then the probe.
-		mock.ExpectExec("DROP TRIGGER IF EXISTS automation_trigger_condauto ON contact_timeline").
+		mock.ExpectExec("DROP TRIGGER IF EXISTS \"automation_trigger_-condauto\" ON contact_timeline").
 			WillReturnResult(sqlmock.NewResult(0, 0))
-		mock.ExpectExec("DROP FUNCTION IF EXISTS automation_trigger_condauto").
+		mock.ExpectExec("DROP FUNCTION IF EXISTS \"automation_trigger_-condauto\"").
 			WillReturnResult(sqlmock.NewResult(0, 0))
-		mock.ExpectExec("CREATE OR REPLACE FUNCTION automation_trigger_condauto").
+		mock.ExpectExec("CREATE OR REPLACE FUNCTION \"automation_trigger_-condauto\"").
 			WillReturnResult(sqlmock.NewResult(0, 0))
-		mock.ExpectExec("CREATE TRIGGER automation_trigger_condauto").
+		mock.ExpectExec("CREATE TRIGGER \"automation_trigger_-condauto\"").
 			WillReturnResult(sqlmock.NewResult(0, 0))
 		// The probe runs last, matching the repository. Planning it first would take
 		// ACCESS SHARE on contact_timeline and then upgrade to the ACCESS EXCLUSIVE the
@@ -332,13 +329,13 @@ func TestRegenerateAutomationTriggers(t *testing.T) {
 			v38HealRows().AddRow("probefail", "node1", v38ConditionalTriggerConfig(t), v38InstalledDef))
 
 		mock.ExpectExec("^SAVEPOINT regen_all_triggers$").WillReturnResult(sqlmock.NewResult(0, 0))
-		mock.ExpectExec("DROP TRIGGER IF EXISTS automation_trigger_probefail ON contact_timeline").
+		mock.ExpectExec("DROP TRIGGER IF EXISTS \"automation_trigger_-probefail\" ON contact_timeline").
 			WillReturnResult(sqlmock.NewResult(0, 0))
-		mock.ExpectExec("DROP FUNCTION IF EXISTS automation_trigger_probefail").
+		mock.ExpectExec("DROP FUNCTION IF EXISTS \"automation_trigger_-probefail\"").
 			WillReturnResult(sqlmock.NewResult(0, 0))
-		mock.ExpectExec("CREATE OR REPLACE FUNCTION automation_trigger_probefail").
+		mock.ExpectExec("CREATE OR REPLACE FUNCTION \"automation_trigger_-probefail\"").
 			WillReturnResult(sqlmock.NewResult(0, 0))
-		mock.ExpectExec("CREATE TRIGGER automation_trigger_probefail").
+		mock.ExpectExec("CREATE TRIGGER \"automation_trigger_-probefail\"").
 			WillReturnResult(sqlmock.NewResult(0, 0))
 		// The condition names something this workspace does not have. CREATE FUNCTION only
 		// syntax-checks a plpgsql body, so it accepted the function a moment ago; keeping it
@@ -369,11 +366,11 @@ func TestRegenerateAutomationTriggers(t *testing.T) {
 			v38HealRows().AddRow("ddlfail", "node1", v38ConditionalTriggerConfig(t), v38InstalledDef))
 
 		mock.ExpectExec("^SAVEPOINT regen_all_triggers$").WillReturnResult(sqlmock.NewResult(0, 0))
-		mock.ExpectExec("DROP TRIGGER IF EXISTS automation_trigger_ddlfail").
+		mock.ExpectExec("DROP TRIGGER IF EXISTS \"automation_trigger_-ddlfail\"").
 			WillReturnResult(sqlmock.NewResult(0, 0))
-		mock.ExpectExec("DROP FUNCTION IF EXISTS automation_trigger_ddlfail").
+		mock.ExpectExec("DROP FUNCTION IF EXISTS \"automation_trigger_-ddlfail\"").
 			WillReturnResult(sqlmock.NewResult(0, 0))
-		mock.ExpectExec("CREATE OR REPLACE FUNCTION automation_trigger_ddlfail").
+		mock.ExpectExec("CREATE OR REPLACE FUNCTION \"automation_trigger_-ddlfail\"").
 			WillReturnError(assert.AnError)
 		// The dropped trigger comes back with the savepoint, so the automation keeps the
 		// trigger it had.

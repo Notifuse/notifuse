@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/lib/pq"
 )
 
 // AllowedContactFields defines valid field names for updated_fields filter (prevents SQL injection)
@@ -35,34 +36,31 @@ var AllowedContactFields = map[string]bool{
 	"tracking_opens_consent": true, "tracking_clicks_consent": true,
 }
 
-// identifierPattern accepts what may be concatenated into a PostgreSQL identifier.
-// Automation ids in practice are uuids or shortuuids; this rejects everything else
-// before it reaches DDL.
-var identifierPattern = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
+// AutomationTriggerPrefix includes a hyphen to distinguish these names from
+// all pre-v46 names, which stripped every hyphen.
+const AutomationTriggerPrefix = "automation_trigger_-"
 
-// AutomationTriggerName builds the trigger and function identifier for an automation, or
-// reports why the id cannot be one.
-//
-// Every path that emits automation trigger DDL must go through here. The name is
-// interpolated as a bare identifier, and lib/pq sends these statements with no arguments —
-// over the simple query protocol, which executes every statement in the string. Not every
-// caller has an id that has been through Automation.Validate either: automations.delete
-// validates only that the id is non-empty and never loads the row, so its id is unbounded
-// and entirely caller-supplied.
+var automationIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,36}$`)
+
+// AutomationTriggerName returns a quoted SQL identifier for both objects.
+// Delete can receive an id that never passed Automation.Validate. Bound it here
+// too, so PostgreSQL never truncates an identifier (20 + 36 bytes at most).
 func AutomationTriggerName(automationID string) (string, error) {
-	// Hyphens are stripped so a uuid becomes a legal identifier.
-	safeID := strings.ReplaceAll(automationID, "-", "")
-	if !identifierPattern.MatchString(safeID) {
-		return "", fmt.Errorf("automation id %q cannot be used in a trigger name: only letters, digits, underscores and hyphens are allowed", automationID)
+	if !automationIDPattern.MatchString(automationID) || strings.Trim(automationID, "-") == "" {
+		return "", fmt.Errorf("automation id %q cannot be used in a trigger name: expected 1-36 letters, digits, underscores or hyphens, not all hyphens", automationID)
 	}
-	return "automation_trigger_" + safeID, nil
+	return pq.QuoteIdentifier(automationTriggerCatalogName(automationID)), nil
+}
+
+func automationTriggerCatalogName(id string) string {
+	return AutomationTriggerPrefix + id
 }
 
 // TriggerSQL contains the generated SQL statements for an automation trigger
 type TriggerSQL struct {
-	FunctionName string // automation_trigger_{id}
+	FunctionName string // raw PostgreSQL catalog name
 	FunctionBody string // CREATE OR REPLACE FUNCTION ...
-	TriggerName  string // automation_trigger_{id}
+	TriggerName  string // raw PostgreSQL catalog name
 	TriggerDDL   string // CREATE TRIGGER ... WHEN (...) EXECUTE FUNCTION ...
 	DropTrigger  string // DROP TRIGGER IF EXISTS ... ON contact_timeline
 	DropFunction string // DROP FUNCTION IF EXISTS ...
@@ -121,8 +119,6 @@ func (g *AutomationTriggerGenerator) Generate(automation *domain.Automation) (*T
 		return nil, err
 	}
 
-	// An automation whose id is refused here could never have had a working trigger:
-	// the DDL would not parse.
 	triggerName, err := AutomationTriggerName(automation.ID)
 	if err != nil {
 		return nil, err
@@ -136,9 +132,9 @@ func (g *AutomationTriggerGenerator) Generate(automation *domain.Automation) (*T
 	triggerDDL := g.buildTriggerDDL(triggerName, functionName, whenClause)
 
 	return &TriggerSQL{
-		FunctionName:    functionName,
+		FunctionName:    automationTriggerCatalogName(automation.ID),
 		FunctionBody:    functionBody,
-		TriggerName:     triggerName,
+		TriggerName:     automationTriggerCatalogName(automation.ID),
 		TriggerDDL:      triggerDDL,
 		DropTrigger:     fmt.Sprintf("DROP TRIGGER IF EXISTS %s ON contact_timeline", triggerName),
 		DropFunction:    fmt.Sprintf("DROP FUNCTION IF EXISTS %s()", functionName),

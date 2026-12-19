@@ -223,16 +223,16 @@ func TestAutomationTriggerGenerator_Generate(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, result)
 
-		assert.Equal(t, "automation_trigger_test123", result.TriggerName)
-		assert.Equal(t, "automation_trigger_test123", result.FunctionName)
+		assert.Equal(t, "automation_trigger_-test123", result.TriggerName)
+		assert.Equal(t, "automation_trigger_-test123", result.FunctionName)
 		assert.Contains(t, result.WHENClause, "NEW.kind = 'contact.created'")
 		assert.NotContains(t, result.WHENClause, "EXISTS") // No TreeNode conditions
-		assert.Contains(t, result.FunctionBody, "CREATE OR REPLACE FUNCTION automation_trigger_test123()")
+		assert.Contains(t, result.FunctionBody, "CREATE OR REPLACE FUNCTION \"automation_trigger_-test123\"()")
 		assert.Contains(t, result.FunctionBody, "automation_enroll_contact")
-		assert.Contains(t, result.TriggerDDL, "CREATE TRIGGER automation_trigger_test123")
+		assert.Contains(t, result.TriggerDDL, "CREATE TRIGGER \"automation_trigger_-test123\"")
 		assert.Contains(t, result.TriggerDDL, "AFTER INSERT ON contact_timeline")
-		assert.Contains(t, result.DropTrigger, "DROP TRIGGER IF EXISTS automation_trigger_test123")
-		assert.Contains(t, result.DropFunction, "DROP FUNCTION IF EXISTS automation_trigger_test123()")
+		assert.Contains(t, result.DropTrigger, "DROP TRIGGER IF EXISTS \"automation_trigger_-test123\"")
+		assert.Contains(t, result.DropFunction, "DROP FUNCTION IF EXISTS \"automation_trigger_-test123\"()")
 	})
 
 	t.Run("event kind with TreeNode conditions - values are embedded in the guard", func(t *testing.T) {
@@ -316,11 +316,6 @@ func TestAutomationTriggerGenerator_Generate(t *testing.T) {
 		assert.Contains(t, result.ValidationQuery, "cl.deleted_at IS NULL AND l.deleted_at IS NULL")
 	})
 
-	// The automation id is not only embedded as a string literal in the function body —
-	// it is also concatenated into the trigger and function NAMES, where quoting does
-	// nothing. lib/pq sends these statements without arguments, over the simple query
-	// protocol, which executes every statement in the string. So an id that is not a
-	// plain identifier is refused outright rather than escaped.
 	t.Run("rejects an automation ID that is not a valid identifier", func(t *testing.T) {
 		for _, id := range []string{
 			"test'; DROP TABLE--",
@@ -348,7 +343,7 @@ func TestAutomationTriggerGenerator_Generate(t *testing.T) {
 
 	t.Run("accepts the id shapes automations actually use", func(t *testing.T) {
 		for _, id := range []string{
-			"550e8400-e29b-41d4-a716-446655440000", // uuid v4, hyphens stripped
+			"550e8400-e29b-41d4-a716-446655440000", // uuid v4
 			"AbC4GktKfWzXpQmR7sTvNy",               // shortuuid, mixed case
 			"test123",
 		} {
@@ -982,7 +977,7 @@ func TestAutomationTriggerGenerator_FunctionBodyWithoutConditions(t *testing.T) 
 	require.NoError(t, err)
 	require.NotNil(t, result)
 
-	const want = `CREATE OR REPLACE FUNCTION automation_trigger_golden1()
+	const want = `CREATE OR REPLACE FUNCTION "automation_trigger_-golden1"()
 RETURNS TRIGGER AS $$
 BEGIN
     PERFORM automation_enroll_contact(
@@ -1637,4 +1632,14 @@ func TestAutomationTriggerGeneratorCompileConditions(t *testing.T) {
 	cond, err = g.CompileConditions(nil, "NEW.contact_id")
 	require.NoError(t, err)
 	assert.Empty(t, cond)
+}
+
+func TestAutomationTriggerNamePreservesIdentity(t *testing.T) {
+	for _, id := range []string{"onboarding1", "onboarding-1", "Onboarding1", "ONBOARDING-1", strings.Repeat("X", 36)} {
+		name, err := AutomationTriggerName(id)
+		require.NoError(t, err)
+		assert.Equal(t, `"automation_trigger_-`+id+`"`, name)
+	}
+	_, err := AutomationTriggerName(strings.Repeat("x", 37))
+	require.Error(t, err)
 }

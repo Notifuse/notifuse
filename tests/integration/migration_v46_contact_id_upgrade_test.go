@@ -598,7 +598,7 @@ func TestV46UpgradeFromEarlierVersions(t *testing.T) {
 			}
 
 			// The automation enrols again, by id.
-			assert.Contains(t, queryString(t, db, `SELECT prosrc FROM pg_proc WHERE proname = 'automation_trigger_welcome'`), "NEW.contact_id")
+			assert.Contains(t, queryString(t, db, `SELECT prosrc FROM pg_proc WHERE proname = 'automation_trigger_-welcome'`), "NEW.contact_id")
 			assert.Equal(t, "live", queryString(t, db, `SELECT status FROM automations WHERE id = 'welcome'`))
 			_, err = db.ExecContext(ctx, `INSERT INTO contacts (email) VALUES ('eve@example.test')`)
 			require.NoError(t, err)

@@ -148,9 +148,7 @@ func TestAutomationTransitionRace(t *testing.T) {
 	}
 
 	triggerName := func(automationID string) string {
-		// PostgreSQL folds unquoted identifiers to lower case, so the catalog name is the
-		// lower-cased form of the mixed-case shortuuid used in the CREATE TRIGGER DDL.
-		return strings.ToLower("automation_trigger_" + strings.ReplaceAll(automationID, "-", ""))
+		return "automation_trigger_-" + automationID
 	}
 
 	triggerInstalled := func(t *testing.T, automationID string) bool {

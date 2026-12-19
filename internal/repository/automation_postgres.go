@@ -865,7 +865,7 @@ func (r *AutomationRepository) DropAutomationTrigger(ctx context.Context, worksp
 
 	// automations.delete validates only that the id is non-empty and never loads the row,
 	// so unlike the install path this id has passed through nothing at all — no length cap,
-	// no format check. It is about to be concatenated into DDL as a bare identifier.
+	// no format check.
 	triggerName, err := service.AutomationTriggerName(automationID)
 	if err != nil {
 		return domain.NewTriggerConditionError(err.Error())
@@ -894,8 +894,7 @@ func (r *AutomationRepository) DropAutomationTrigger(ctx context.Context, worksp
 // then fails, dropping nothing. DropAutomationTrigger waits as long as its context allows,
 // which suits a pause; this suits undoing a failed install, which was bounded the same way.
 func (r *AutomationRepository) DropAutomationTriggerWithLockTimeout(ctx context.Context, workspaceID, automationID string) error {
-	// Validated before any statement is sent, as in DropAutomationTrigger: the name is
-	// concatenated into DDL as a bare identifier.
+	// Validated before any statement is sent, as in DropAutomationTrigger.
 	triggerName, err := service.AutomationTriggerName(automationID)
 	if err != nil {
 		return domain.NewTriggerConditionError(err.Error())

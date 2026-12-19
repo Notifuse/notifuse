@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"io"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 
@@ -181,9 +180,7 @@ func TestAutomationTriggerConditions(t *testing.T) {
 	}
 
 	triggerName := func(automationID string) string {
-		// PostgreSQL folds unquoted identifiers to lower case, so the catalog name is the
-		// lower-cased form of the mixed-case shortuuid used in the CREATE TRIGGER DDL.
-		return strings.ToLower("automation_trigger_" + strings.ReplaceAll(automationID, "-", ""))
+		return "automation_trigger_-" + automationID
 	}
 
 	triggerDef := func(t *testing.T, automationID string) string {
@@ -223,6 +220,53 @@ func TestAutomationTriggerConditions(t *testing.T) {
 		require.NoError(t, workspaceDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM contacts`).Scan(&count))
 		return count
 	}
+
+	// #754: distinct API ids used to name the same PostgreSQL trigger. Observe
+	// enrolments directly, independently of how the database objects are named.
+	t.Run("IndependentAutomationIDs", func(t *testing.T) {
+		draft := func(id string) map[string]interface{} {
+			a := newAutomation(id, "email.clicked", nil)
+			a["id"] = id
+			for _, node := range a["nodes"].([]map[string]interface{}) {
+				node["automation_id"] = id
+			}
+			return a
+		}
+		check := func(stage string, want ...string) {
+			email := stage + "@example.test"
+			_, err := factory.CreateContact(workspaceID, testutil.WithContactEmail(email))
+			require.NoError(t, err)
+			insertEvent(t, email, "email.clicked")
+			for _, id := range want {
+				assert.NotNil(t, enrollment(t, id, email), "%s should enrol after %s", id, stage)
+			}
+		}
+		first := activateLive(t, draft("onboarding1"))
+		check("activation", first)
+		second := createDraft(t, draft("onboarding-1"))
+		resp, err := client.DeleteAutomation(map[string]interface{}{"workspace_id": workspaceID, "automation_id": second})
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, resp.StatusCode, readBody(t, resp))
+		check("deletion", first)
+		other := draft("Onboarding1")
+		third := activateLive(t, other)
+		check("both", first, third)
+		other["status"] = "live"
+		other["trigger"].(map[string]interface{})["event_kind"] = "email.opened"
+		resp, err = client.UpdateAutomation(map[string]interface{}{"workspace_id": workspaceID, "automation": other})
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, resp.StatusCode, readBody(t, resp))
+		check("update", first)
+		assert.Nil(t, enrollment(t, third, "update@example.test"))
+		insertEvent(t, "update@example.test", "email.opened")
+		assert.NotNil(t, enrollment(t, third, "update@example.test"))
+		resp, err = client.PauseAutomation(map[string]interface{}{"workspace_id": workspaceID, "automation_id": third})
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, resp.StatusCode, readBody(t, resp))
+		check("pause", first)
+		insertEvent(t, "pause@example.test", "email.opened")
+		assert.Nil(t, enrollment(t, third, "pause@example.test"))
+	})
 
 	// Every leaf source the condition compiler supports must survive the round trip through
 	// PostgreSQL: the compiled expression belongs in the function body, and the WHEN clause

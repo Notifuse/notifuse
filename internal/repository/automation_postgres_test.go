@@ -685,9 +685,9 @@ func TestAutomationRepository_DropAutomationTriggerWithLockTimeout(t *testing.T)
 		mock.ExpectBegin()
 		mock.ExpectExec(regexp.QuoteMeta("SET LOCAL lock_timeout = '5s'")).
 			WillReturnResult(sqlmock.NewResult(0, 0))
-		mock.ExpectExec(regexp.QuoteMeta("DROP TRIGGER IF EXISTS automation_trigger_auto123 ON contact_timeline")).
+		mock.ExpectExec(regexp.QuoteMeta("DROP TRIGGER IF EXISTS \"automation_trigger_-auto-123\" ON contact_timeline")).
 			WillReturnResult(sqlmock.NewResult(0, 0))
-		mock.ExpectExec(regexp.QuoteMeta("DROP FUNCTION IF EXISTS automation_trigger_auto123()")).
+		mock.ExpectExec(regexp.QuoteMeta("DROP FUNCTION IF EXISTS \"automation_trigger_-auto-123\"()")).
 			WillReturnResult(sqlmock.NewResult(0, 0))
 		mock.ExpectCommit()
 
@@ -723,11 +723,8 @@ func TestAutomationRepository_DropAutomationTriggerWithLockTimeout(t *testing.T)
 	})
 }
 
-// This id reaches DDL having passed through nothing: automations.delete checks only that
-// it is non-empty and never loads the row, so unlike the install path there is no length
-// cap and no format check behind it. The name is concatenated in as a bare identifier, and
-// lib/pq sends the statement with no arguments — over the simple query protocol, which
-// executes every statement in the string.
+// Delete accepts an id without loading the automation. Reject malformed ids
+// before issuing either DROP, even though both identifiers are quoted.
 func TestAutomationRepository_DropAutomationTrigger_RejectsInjectedIdentifier(t *testing.T) {
 	ctx := context.Background()
 	workspaceID := "workspace-123"

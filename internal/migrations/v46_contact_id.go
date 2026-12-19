@@ -2,6 +2,7 @@ package migrations
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"sort"
 	"strings"
@@ -36,7 +37,7 @@ import (
 // timeline entry, sends a webhook or starts an automation: user triggers are disabled for
 // the duration.
 //
-// It does nothing on a workspace that already has contacts.id, so it is safe to run again.
+// On a converted workspace only legacy trigger names from earlier v46 builds need upgrading.
 
 // v46ContactIdentityTables are the tables the conversion locks, in the order it locks them,
 // and whose user triggers it disables: the tables it rewrites, automation_node_executions
@@ -267,7 +268,7 @@ func v46ConvertContactTableSQL(t v46ContactTable) []string {
 	}
 }
 
-// v46DropGeneratedTriggersSQL drops every automation trigger on contact_timeline and every
+// v46DropGeneratedTriggersSQL drops every legacy automation trigger on contact_timeline and every
 // function generated for one, those of paused and deleted automations included: their bodies
 // read the address column the conversion removes, and a body is not checked until it runs.
 const v46DropGeneratedTriggersSQL = `DO $$
@@ -276,13 +277,13 @@ const v46DropGeneratedTriggersSQL = `DO $$
 	BEGIN
 		FOR r IN SELECT t.tgname FROM pg_trigger t
 		         WHERE t.tgrelid = 'contact_timeline'::regclass AND NOT t.tgisinternal
-		           AND t.tgname LIKE 'automation\_trigger\_%'
+		           AND t.tgname LIKE 'automation\_trigger\_%' AND t.tgname NOT LIKE '%-%'
 		LOOP
 			EXECUTE format('DROP TRIGGER %I ON contact_timeline', r.tgname);
 		END LOOP;
 		FOR r IN SELECT p.oid::regprocedure AS signature FROM pg_proc p
 		         WHERE p.pronamespace = current_schema()::regnamespace
-		           AND p.proname LIKE 'automation\_trigger\_%' AND p.prorettype = 'trigger'::regtype
+		           AND p.proname LIKE 'automation\_trigger\_%' AND p.proname NOT LIKE '%-%' AND p.prorettype = 'trigger'::regtype
 		LOOP
 			EXECUTE 'DROP FUNCTION ' || r.signature;
 		END LOOP;
@@ -426,7 +427,13 @@ func (c *v46ContactIdentity) run() error {
 		return err
 	}
 	if shape.contactsID {
-		return nil
+		// Earlier development builds already converted contacts, but installed
+		// unquoted names. A second run must leave the new triggers untouched.
+		installed, err := c.noteAndDropAutomationTriggers()
+		if err != nil {
+			return err
+		}
+		return c.rebuildAutomationTriggers(installed)
 	}
 
 	// 1. The timeouts of the transaction are saved, and restored at the end for the parts
@@ -550,45 +557,65 @@ func (c *v46ContactIdentity) checkAgain(shape v46ContactIdentityShape) error {
 const v46StoppedMidwayAdvice = "Workspaces converted before this one stay converted, so do not start the previous version of Notifuse on these databases: " +
 	"stop every instance of the previous version, restore the backup made before the upgrade, settle the above with the previous version, then start the upgrade again."
 
-// noteAndDropAutomationTriggers returns the live automations that had a trigger installed,
-// with its definition, and drops every generated trigger and function.
+// noteAndDropAutomationTriggers records unambiguous live triggers for rebuilding
+// and removes the old triggers and functions. Current names survive a rerun.
 func (c *v46ContactIdentity) noteAndDropAutomationTriggers() ([]installedAutomationTrigger, error) {
-	installed, err := loadInstalledAutomationTriggers(c.ctx, c.db, "note the automation triggers")
-	if err != nil {
-		return nil, err
-	}
-
-	// A live automation with no trigger enrolled nobody before the upgrade and enrols
-	// nobody after it: it is not armed here, only reported.
+	// Count all candidates before filtering. A paused or deleted automation
+	// can still own the old trigger if its DROP failed. Reassigning it to a
+	// live namesake would start sends that were previously dormant.
 	rows, err := c.db.QueryContext(c.ctx, `
-		SELECT a.id FROM automations a
+		WITH legacy AS (
+			-- Unquoted ASCII identifiers fold I to i even in Turkish locales.
+			SELECT id, 'automation_trigger_' || lower(replace(id, '-', '') COLLATE "C") AS legacy_name
+			FROM automations
+		), candidates AS (
+			SELECT id, legacy_name, count(*) OVER (PARTITION BY legacy_name) AS owners
+			FROM legacy
+		)
+		SELECT a.id, a.root_node_id, a.trigger_config, pg_get_triggerdef(t.oid), c.owners
+		FROM automations a
+		JOIN candidates c ON c.id = a.id
+		LEFT JOIN pg_trigger t ON t.tgrelid = to_regclass('contact_timeline')
+			AND NOT t.tgisinternal AND t.tgname = c.legacy_name
 		WHERE a.status = 'live' AND a.deleted_at IS NULL
 		  AND NOT EXISTS (
-		      SELECT 1 FROM pg_trigger t
-		      WHERE t.tgrelid = to_regclass('contact_timeline') AND NOT t.tgisinternal
-		        AND t.tgname = lower('automation_trigger_' || replace(a.id, '-', '')))
+			SELECT 1 FROM pg_trigger current_trigger
+			WHERE current_trigger.tgrelid = to_regclass('contact_timeline')
+			  AND NOT current_trigger.tgisinternal
+			  AND current_trigger.tgname = '`+service.AutomationTriggerPrefix+`' || a.id COLLATE "C")
 		ORDER BY a.id`)
 	if err != nil {
-		return nil, fmt.Errorf("look for live automations without a trigger: %w", err)
+		return nil, fmt.Errorf("read legacy automation triggers: %w", err)
 	}
-	var unarmed []string
+	defer rows.Close()
+	var installed []installedAutomationTrigger
+	var ambiguous []string
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			_ = rows.Close()
-			return nil, fmt.Errorf("read a live automation without a trigger: %w", err)
+		var a installedAutomationTrigger
+		var root, def sql.NullString
+		var owners int
+		if err := rows.Scan(&a.id, &root, &a.triggerConfig, &def, &owners); err != nil {
+			return nil, fmt.Errorf("read legacy automation trigger: %w", err)
 		}
-		unarmed = append(unarmed, id)
+		switch {
+		case !def.Valid:
+			// Some old clients created live rows without ever activating them.
+			c.log.WithField("automation", a.id).Warn("Live automation has no trigger installed and enrols nobody: pause it and activate it again")
+		case owners > 1:
+			ambiguous = append(ambiguous, a.id)
+		default:
+			a.rootNodeID = root.String
+			a.installedDef = def.String
+			installed = append(installed, a)
+		}
 	}
 	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		return nil, fmt.Errorf("read the live automations without a trigger: %w", err)
+		return nil, fmt.Errorf("read legacy automation triggers: %w", err)
 	}
-	if err := rows.Close(); err != nil {
-		return nil, fmt.Errorf("read the live automations without a trigger: %w", err)
-	}
-	for _, id := range unarmed {
-		c.log.WithField("automation", id).Warn("Live automation has no trigger installed and enrols nobody: pause it and activate it again")
+	for _, id := range ambiguous {
+		if err := c.pauseAutomation(id, "multiple automation IDs map to the same legacy trigger"); err != nil {
+			return nil, err
+		}
 	}
 
 	if _, err := c.exec("drop the automation triggers", v46DropGeneratedTriggersSQL); err != nil {
@@ -787,13 +814,20 @@ func (c *v46ContactIdentity) rebuildAutomationTriggers(installed []installedAuto
 	}
 	sort.Strings(ids)
 	for _, id := range ids {
-		if _, err := c.exec("pause automation "+id,
-			`UPDATE automations SET status = 'paused', updated_at = NOW() WHERE id = $1 AND status = 'live'`, id); err != nil {
+		if err := c.pauseAutomation(id, result.Skipped[id]); err != nil {
 			return err
 		}
-		c.log.WithField("automation", id).WithField("reason", result.Skipped[id]).
-			Warn("Paused an automation whose trigger could not be rebuilt: check its trigger and activate it again")
 	}
+	return nil
+}
+
+func (c *v46ContactIdentity) pauseAutomation(id, reason string) error {
+	if _, err := c.exec("pause automation "+id,
+		`UPDATE automations SET status = 'paused', updated_at = NOW() WHERE id = $1 AND status = 'live'`, id); err != nil {
+		return err
+	}
+	c.log.WithField("automation", id).WithField("reason", reason).
+		Warn("Paused an automation whose trigger could not be rebuilt: check its trigger and activate it again")
 	return nil
 }
 

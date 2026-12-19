@@ -53,7 +53,7 @@ func TestV46Migration_UpdateSystem(t *testing.T) {
 }
 
 // The workspace parts run in order: contact identity (here on a workspace it already
-// converted, where it only reads the shape; migration_v46_contact_id_test.go runs it on
+// converted, where it checks for legacy triggers; migration_v46_contact_id_test.go runs it on
 // PostgreSQL), then the companies tables (v46_companies_test.go), then the template
 // webhooks (v46_template_webhooks_test.go pins its statements). Each project that adds a part to v46 adds its expectations here.
 func TestV46Migration_Parts(t *testing.T) {
@@ -64,6 +64,7 @@ func TestV46Migration_Parts(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
 	expectV46Shape(mock, v46ConvertedShape)
+	expectLegacyAutomationCheck(mock)
 	expectCompaniesWorkspaceV46(mock)
 	for _, statement := range templateWebhooksWorkspaceV46Statements() {
 		mock.ExpectExec(regexp.QuoteMeta(statement)).WillReturnResult(sqlmock.NewResult(0, 0))

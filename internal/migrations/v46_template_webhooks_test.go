@@ -61,6 +61,7 @@ func TestV46Migration_TemplateWebhooksPartFailure(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
 	expectV46Shape(mock, v46ConvertedShape)
+	expectLegacyAutomationCheck(mock)
 	expectCompaniesWorkspaceV46(mock)
 	mock.ExpectExec(regexp.QuoteMeta(templateWebhooksWorkspaceV46Statements()[0])).
 		WillReturnError(errors.New("connection reset"))

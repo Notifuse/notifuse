@@ -180,14 +180,14 @@ func TestJSONPathFiltersMigration(t *testing.T) {
 				WHERE email = NEW.email AND custom_json_1['renewed_at']::text > '2026-01-01T00:00:00Z')) THEN
 				PERFORM automation_enroll_contact('`+automationID+`', NEW.email, 'n1', 'once', NULL);
 			END IF;`)
-	functionSource := func(t *testing.T) string {
+	functionSource := func(t *testing.T, name string) string {
 		t.Helper()
 		var def string
 		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT prosrc FROM pg_proc WHERE proname = $1`, "automation_trigger_"+automationID).Scan(&def))
+			`SELECT prosrc FROM pg_proc WHERE proname = $1`, name).Scan(&def))
 		return def
 	}
-	require.Contains(t, functionSource(t), "custom_json_1['renewed_at']::text", "the old body must be installed before the upgrade")
+	require.Contains(t, functionSource(t, "automation_trigger_"+automationID), "custom_json_1['renewed_at']::text", "the old body must be installed before the upgrade")
 
 	// --- the upgrade: v44, then v46 ----------------------------------------------------
 
@@ -251,7 +251,7 @@ func TestJSONPathFiltersMigration(t *testing.T) {
 	})
 
 	t.Run("the trigger body reads the JSON date and enrols a later one", func(t *testing.T) {
-		src := functionSource(t)
+		src := functionSource(t, "automation_trigger_-"+automationID)
 		assert.Contains(t, src, "(custom_json_1['renewed_at'] #>> '{}')")
 		assert.NotContains(t, src, "['renewed_at']::text")
 

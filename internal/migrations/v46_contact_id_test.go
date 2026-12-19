@@ -387,6 +387,7 @@ func TestApplyContactIdentityWorkspaceV46_LeavesAConvertedWorkspaceAlone(t *test
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
 	expectV46Shape(mock, v46ConvertedShape)
+	expectLegacyAutomationCheck(mock)
 
 	require.NoError(t, applyContactIdentityWorkspaceV46(context.Background(), &domain.Workspace{ID: "ws1"}, db))
 	assert.NoError(t, mock.ExpectationsWereMet())
@@ -436,4 +437,9 @@ func TestApplyContactIdentityWorkspaceV46_NamesTheStepThatFailed(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "contact identity (v46): lock the tables: canceling statement due to lock timeout")
 	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func expectLegacyAutomationCheck(mock sqlmock.Sqlmock) {
+	mock.ExpectQuery("SELECT a.id, a.root_node_id, a.trigger_config").WillReturnRows(sqlmock.NewRows([]string{"id", "root", "config", "def", "owners"}))
+	mock.ExpectExec(regexp.QuoteMeta(v46DropGeneratedTriggersSQL)).WillReturnResult(sqlmock.NewResult(0, 0))
 }
