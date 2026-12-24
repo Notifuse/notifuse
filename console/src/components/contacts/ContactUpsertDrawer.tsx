@@ -29,9 +29,11 @@ import { TIMEZONE_OPTIONS } from '../../lib/timezones'
 import { Contact, UpsertContactOperationAction } from '../../services/api/contacts'
 import { ApiError } from '../../services/api/errors'
 import { contactsApi } from '../../services/api/contacts'
+import { listsApi } from '../../services/api/list'
 import dayjs from '../../lib/dayjs'
 import type { Dayjs } from 'dayjs'
-import { Workspace } from '../../services/api/types'
+import { OptionalLabel } from '../settings/integrations/FieldLabel'
+import type { List, Workspace } from '../../services/api/types'
 
 const { Option } = Select
 const { Text } = Typography
@@ -191,6 +193,9 @@ const getOptionalFields = (workspace: Workspace) => [
 interface ContactUpsertDrawerProps {
   workspace: Workspace
   contact?: Contact
+  /** The workspace's lists, for a new contact to be added to some of them. */
+  lists?: List[]
+  canWriteLists?: boolean
   onSuccess?: (updatedContact: Contact) => void
   onContactUpdate?: (updatedContact: Contact) => void
   open?: boolean
@@ -213,6 +218,8 @@ interface ContactUpsertDrawerProps {
 export function ContactUpsertDrawer({
   workspace,
   contact,
+  lists = [],
+  canWriteLists = false,
   onSuccess,
   onContactUpdate,
   open: externalOpen,
@@ -224,6 +231,8 @@ export function ContactUpsertDrawer({
   const [selectedFields, setSelectedFields] = React.useState<string[]>([])
   const [selectedFieldToAdd, setSelectedFieldToAdd] = React.useState<string | null>(null)
   const [form] = Form.useForm()
+  // Not a value of the form: the form's values are the contact's fields.
+  const [listIds, setListIds] = React.useState<string[]>([])
   const formAreaRef = React.useRef<HTMLDivElement>(null)
   const [loading, setLoading] = React.useState(false)
   const { message } = App.useApp()
@@ -280,6 +289,29 @@ export function ContactUpsertDrawer({
   const handleRemoveField = (field: string) => {
     setSelectedFields(selectedFields.filter((f) => f !== field))
     form.setFieldValue(field, undefined)
+  }
+
+  // The contact is saved at this point: whatever happens here is said, and undoes nothing.
+  const addToLists = async (email: string) => {
+    try {
+      const response = await listsApi.subscribe({
+        workspace_id: workspace.id,
+        contact: { email } as Contact,
+        list_ids: listIds
+      })
+      // The server keeps an earlier opt-out, bounce or complaint.
+      const names = (response.contact_lists ?? [])
+        .filter((cl) => ['unsubscribed', 'bounced', 'complained'].includes(cl.status))
+        .map((cl) => lists.find((list) => list.id === cl.list_id)?.name ?? cl.list_id)
+        .join(', ')
+      if (names) {
+        message.warning(t`Not added to ${names}: the contact had unsubscribed, bounced or reported spam there.`)
+      }
+    } catch (error) {
+      // The server adds to one list at a time: some may have been written before the failure.
+      console.error('Failed to add the contact to lists:', error)
+      message.error(t`The contact is saved, but may not be in all the lists you picked. Check its lists on its page.`)
+    }
   }
 
   const handleSubmit = async (values: Record<string, unknown>) => {
@@ -340,6 +372,8 @@ export function ContactUpsertDrawer({
 
       message.success(actionMessage)
 
+      if (!contact && listIds.length > 0) await addToLists(contactData.email as string)
+
       // Close drawer based on controlled/uncontrolled state
       if (isControlled && externalOnClose) {
         externalOnClose()
@@ -349,6 +383,7 @@ export function ContactUpsertDrawer({
 
       form.resetFields()
       setSelectedFields([])
+      setListIds([])
 
       // Fetch updated contact data
       if (onSuccess || onContactUpdate) {
@@ -381,6 +416,8 @@ export function ContactUpsertDrawer({
   }
 
   const handleClose = () => {
+    // The save closes the drawer when it ends: closed and reopened meanwhile, it would lose what was typed.
+    if (loading) return
     if (isControlled && externalOnClose) {
       externalOnClose()
     } else {
@@ -388,6 +425,7 @@ export function ContactUpsertDrawer({
     }
     form.resetFields()
     setSelectedFields([])
+    setListIds([])
   }
 
   // Separate buttonContent from other props
@@ -546,6 +584,27 @@ export function ContactUpsertDrawer({
             >
               <Input placeholder={t`Enter email address`} disabled={!!contact && !contact.id} />
             </Form.Item>
+
+            {!contact && lists.length > 0 ? (
+              <Form.Item
+                label={<OptionalLabel>{t`Add to lists`}</OptionalLabel>}
+              >
+                <Tooltip title={canWriteLists ? undefined : t`You don't have write permission for lists`}>
+                  <Select
+                    mode="multiple"
+                    className="w-full"
+                    aria-label={t`Lists`}
+                    placeholder={t`No list`}
+                    allowClear
+                    disabled={!canWriteLists || loading}
+                    value={listIds}
+                    onChange={setListIds}
+                    showSearch={{ optionFilterProp: 'label' }}
+                    options={lists.map((list) => ({ value: list.id, label: list.name }))}
+                  />
+                </Tooltip>
+              </Form.Item>
+            ) : null}
 
             {selectedFields.map((field) => {
               const fieldInfo = optionalFields.find((f) => f.key === field)

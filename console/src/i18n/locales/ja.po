@@ -13521,6 +13521,14 @@ msgstr "コンタクトの保存に失敗しました"
 msgid "Failed to save contact. Please try again."
 msgstr "コンタクトの保存に失敗しました。再度お試しください。"
 
+#: src/components/contacts/ContactUpsertDrawer.tsx:1
+msgid "Not added to {names}: the contact had unsubscribed, bounced or reported spam there."
+msgstr "{names} には追加されませんでした。このコンタクトは以前に配信停止したか、バウンスしたか、スパムとして報告しています。"
+
+#: src/components/contacts/ContactUpsertDrawer.tsx:1
+msgid "The contact is saved, but may not be in all the lists you picked. Check its lists on its page."
+msgstr "コンタクトは保存されましたが、選択したリストの一部に追加されていない可能性があります。コンタクトのページでリストを確認してください。"
+
 #: src/components/settings/EmailTrackingSettings.tsx:94
 msgid "Failed to save email tracking settings"
 msgstr "メールトラッキング設定の保存に失敗しました"

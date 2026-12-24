@@ -13521,6 +13521,14 @@ msgstr "Speichern des Kontakts fehlgeschlagen"
 msgid "Failed to save contact. Please try again."
 msgstr "Speichern des Kontakts fehlgeschlagen. Bitte versuchen Sie es erneut."
 
+#: src/components/contacts/ContactUpsertDrawer.tsx:1
+msgid "Not added to {names}: the contact had unsubscribed, bounced or reported spam there."
+msgstr "Nicht zu {names} hinzugefügt: Der Kontakt hatte sich dort abgemeldet, seine Adresse war zurückgewiesen worden oder er hatte Spam gemeldet."
+
+#: src/components/contacts/ContactUpsertDrawer.tsx:1
+msgid "The contact is saved, but may not be in all the lists you picked. Check its lists on its page."
+msgstr "Der Kontakt ist gespeichert, ist aber möglicherweise nicht in allen ausgewählten Listen. Prüfen Sie seine Listen auf seiner Seite."
+
 #: src/components/settings/EmailTrackingSettings.tsx:94
 msgid "Failed to save email tracking settings"
 msgstr "Speichern der E-Mail-Tracking-Einstellungen fehlgeschlagen"
