@@ -35,6 +35,7 @@ All notable changes to this project will be documented in this file.
 
 - SMTP relays can now send `"bounce_category": "hardbounce"` with `"event": "bounce"` to `/webhooks/email` to mark the message and the recipient's list subscriptions as bounced immediately (#753). With any other category, the soft bounce rules still apply.
 - Activating, editing, pausing or deleting an automation could stop another from enrolling contacts if their IDs differed only in case or hyphens (#754). If several IDs share an old trigger, the upgrade pauses the live automations for review. A live automation without a trigger is left inactive: review its settings, then pause and reactivate it. The upgrade log lists the affected IDs.
+- The CSV import of contacts now has the **Full Name** field. An exported file lost that column when it was imported (#756).
 - A `contacts.import` row with an invalid email or a field of the wrong type now fails with that reason and its email, instead of "email is required".
 - The home screen icon on iPhone and Android now has a white background and a margin; iOS showed it on black with its edges cut off. The tab icon sits on a white tile. To get the new icon, remove the console from the home screen and add it again.
 - The system settings now show the telemetry and update check settings set by the environment and lock their switches, like the other environment settings. They showed the stored value, so **Check for Updates** could look on while it was off.

@@ -30,6 +30,7 @@ export function useContactImportFields(workspaceId: string): ContactImportField[
     ['external_id', t`External ID`],
     ['first_name', t`First Name`],
     ['last_name', t`Last Name`],
+    ['full_name', t`Full Name`],
     ['phone', t`Phone`],
     ['country', t`Country`],
     ['timezone', t`Timezone`],

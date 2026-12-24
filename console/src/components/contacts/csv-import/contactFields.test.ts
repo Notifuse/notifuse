@@ -36,6 +36,16 @@ describe('useContactImportFields', () => {
     expect(list.filter((f) => f.group === 'custom')).toHaveLength(20)
     expect(list.find((f) => f.key === 'custom_string_1')?.label).toBe('Company')
   })
+
+  it('offers every contact field the export writes, so an exported file imports whole', () => {
+    const { result } = renderHook(() => useContactImportFields('ws1'))
+    const exported = [
+      'email', 'external_id', 'first_name', 'last_name', 'full_name', 'phone', 'timezone', 'language', 'country',
+      'address_line_1', 'address_line_2', 'state', 'postcode', 'job_title', 'tracking_opens_consent',
+      'tracking_clicks_consent'
+    ]
+    expect(Object.keys(autoMapColumns(exported, result.current)).sort()).toEqual([...exported].sort())
+  })
 })
 
 describe('autoMapColumns', () => {
