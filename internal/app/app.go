@@ -1268,6 +1268,7 @@ func (a *App) InitServices() error {
 		a.listRepo,
 		a.config.APIEndpoint,
 	)
+	a.transactionalNotificationService.SetTemplateCompanyReader(templateCompanyReader)
 
 	a.inboundWebhookEventService = service.NewInboundWebhookEventService(
 		a.inboundWebhookEventRepo,

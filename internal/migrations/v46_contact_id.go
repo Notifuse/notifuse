@@ -402,11 +402,12 @@ const (
 )
 
 // contactIdentitySystemV46Statements is the system part. The system transaction stays open,
-// idle, while every workspace is converted, which can take long: the timeout that ends an
-// idle transaction is lifted for it.
+// idle, while every workspace is converted, which can take long: the timeouts that would end
+// it meanwhile are lifted.
 func contactIdentitySystemV46Statements() []string {
 	return []string{
-		`SET LOCAL idle_in_transaction_session_timeout = 0`,
+		liftIdleTimeout,
+		liftTransactionTimeout,
 		v46ResetSegmentBuildsSQL,
 		v46ResetEngagementBackfillsSQL,
 	}
@@ -464,6 +465,11 @@ func (c *v46ContactIdentity) execAll(step string, statements ...string) error {
 }
 
 func (c *v46ContactIdentity) run() error {
+	// It covers the whole transaction, the parts that follow included: it is lifted until the
+	// end of the transaction, not restored.
+	if _, err := c.exec("set the timeouts", liftTransactionTimeout); err != nil {
+		return err
+	}
 	shape, err := readV46ContactIdentityShape(c.ctx, c.db)
 	if err != nil {
 		return err

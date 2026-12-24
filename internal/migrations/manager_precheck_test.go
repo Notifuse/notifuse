@@ -107,6 +107,7 @@ func TestManager_RunMigrations_RunsEveryPrecheckBeforeAnyMigration(t *testing.T)
 	// The prechecks: a read-only transaction on the system database, rolled back.
 	mock.ExpectBegin()
 	mock.ExpectExec(regexp.QuoteMeta(liftIdleTimeout)).WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec(regexp.QuoteMeta(liftTransactionTimeout)).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectQuery(selectWorkspaces).WillReturnRows(workspaceRows("ws1", "ws2"))
 	mock.ExpectRollback()
 	// Migration 901, then its version; migration 902, then its version.
@@ -144,6 +145,7 @@ func TestManager_RunMigrations_PrecheckReasonsStopBeforeAnyWrite(t *testing.T) {
 
 	mock.ExpectBegin()
 	mock.ExpectExec(regexp.QuoteMeta(liftIdleTimeout)).WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec(regexp.QuoteMeta(liftTransactionTimeout)).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectQuery(selectWorkspaces).WillReturnRows(workspaceRows("ws1", "ws2"))
 	mock.ExpectRollback()
 	// Nothing else: no migration transaction, no version written (sqlmock fails an
@@ -184,6 +186,7 @@ func TestManager_RunMigrations_PrecheckSkipsAnEmptyWorkspaceAndReportsAMissingDa
 
 		mock.ExpectBegin()
 		mock.ExpectExec(regexp.QuoteMeta(liftIdleTimeout)).WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectExec(regexp.QuoteMeta(liftTransactionTimeout)).WillReturnResult(sqlmock.NewResult(0, 0))
 		mock.ExpectQuery(selectWorkspaces).WillReturnRows(workspaceRows("ws1"))
 		expectRegisteredInTx(mock, "ws1", true)
 		mock.ExpectRollback()
@@ -212,6 +215,7 @@ func TestManager_RunMigrations_PrecheckSkipsAnEmptyWorkspaceAndReportsAMissingDa
 
 		mock.ExpectBegin()
 		mock.ExpectExec(regexp.QuoteMeta(liftIdleTimeout)).WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectExec(regexp.QuoteMeta(liftTransactionTimeout)).WillReturnResult(sqlmock.NewResult(0, 0))
 		mock.ExpectQuery(selectWorkspaces).WillReturnRows(workspaceRows("ws1"))
 		expectRegisteredInTx(mock, "ws1", true)
 		mock.ExpectRollback()
@@ -234,6 +238,7 @@ func TestManager_RunMigrations_PrecheckErrorStopsTheRun(t *testing.T) {
 
 	mock.ExpectBegin()
 	mock.ExpectExec(regexp.QuoteMeta(liftIdleTimeout)).WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec(regexp.QuoteMeta(liftTransactionTimeout)).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectQuery(selectWorkspaces).WillReturnRows(workspaceRows("ws1"))
 	mock.ExpectRollback()
 	mock.ExpectRollback() // the migration lock

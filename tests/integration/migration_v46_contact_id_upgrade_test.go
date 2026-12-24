@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"sort"
 	"testing"
+	"time"
 
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -238,8 +240,11 @@ func TestV46UpgradeRefusesToStartAndChangesNothing(t *testing.T) {
 	var refusal *migrations.PrecheckError
 	require.True(t, errors.As(err, &refusal), "the upgrade must be refused by the precheck, got: %v", err)
 
-	fix := "With the previous version of Notifuse, let it finish or cancel it, then start the upgrade again."
 	broadcast := func(id, status, state string) string {
+		fix := "With the previous version of Notifuse, let it finish or cancel it, then start the upgrade again."
+		if status == "draft" {
+			fix = "With the previous version of Notifuse, delete it, then start the upgrade again."
+		}
 		return fmt.Sprintf("workspace %s: broadcast %q (%s, status %s) %s. %s", workspace.ID, id, id, status, state, fix)
 	}
 	const sending, queue, started = "is sending, paused or in an A/B test", "still has emails in the queue", "has started sending"
@@ -623,4 +628,83 @@ func segmentArgs(t *testing.T, stored string) []interface{} {
 	var values []interface{}
 	require.NoError(t, json.Unmarshal([]byte(stored), &values))
 	return values
+}
+
+// An installation whose databases end long transactions (transaction_timeout) is upgraded all
+// the same: the transactions of the upgrade outlive the limit. A session of the test holds a
+// table of a workspace, so that the upgrade waits, inside its transactions, for longer than the
+// limit. A second workspace has an empty database: the upgrade looks it up again in the system
+// transaction, where one that had been ended meanwhile shows.
+func TestV46UpgradeOutlivesTheTransactionTimeout(t *testing.T) {
+	testutil.SkipIfShort(t)
+	const limit, held = 500 * time.Millisecond, 1200 * time.Millisecond
+
+	for name, tc := range map[string]struct {
+		limitSystem bool   // the database the limit is set on: the system one, or the workspace's
+		lock        string // what the session of the test takes on contacts
+	}{
+		// Readers pass, the exclusive lock of the conversion waits.
+		"the transaction of the workspace":                         {lock: "ACCESS SHARE"},
+		"the system transaction, while the workspace is converted": {limitSystem: true, lock: "ACCESS SHARE"},
+		// Readers wait too: the checks made before anything is written.
+		"the system transaction, while the workspace is checked": {limitSystem: true, lock: "ACCESS EXCLUSIVE"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			admin := openAdmin(t, testDatabaseConfig())
+			sys := newMigrationSystem(t, admin)
+			sys.setVersion(t, 45)
+			workspace, db := newV45WorkspaceIn(t, admin, sys, "v46tt")
+			_, err := db.ExecContext(ctx, `INSERT INTO contacts (email) VALUES ('ada@example.test')`)
+			require.NoError(t, err)
+			database := sys.cfg.Database.Prefix + "_ws_" + workspace.ID
+
+			// Registered last, never updated: the upgrade reads it after the other.
+			empty := uniqueID("v46zz")
+			createEmptyDatabase(t, admin, sys.cfg.Database.Prefix+"_ws_"+empty)
+			sys.register(t, empty)
+
+			limited := database
+			if tc.limitSystem {
+				limited = sys.cfg.Database.DBName
+			}
+			_, err = admin.ExecContext(ctx, fmt.Sprintf(`ALTER DATABASE %s SET transaction_timeout = '%dms'`, pq.QuoteIdentifier(limited), limit.Milliseconds()))
+			require.NoError(t, err)
+			// The setting applies to new connections only.
+			sys.db.SetMaxIdleConns(0)
+			if tc.limitSystem {
+				var setting string
+				require.NoError(t, sys.db.QueryRowContext(ctx, `SHOW transaction_timeout`).Scan(&setting))
+				require.Equal(t, "500ms", setting)
+			}
+
+			holder, err := db.BeginTx(ctx, nil)
+			require.NoError(t, err)
+			defer func() { _ = holder.Rollback() }()
+			_, err = holder.ExecContext(ctx, `SELECT set_config('transaction_timeout', '0', true)`)
+			require.NoError(t, err)
+			_, err = holder.ExecContext(ctx, `LOCK TABLE contacts IN `+tc.lock+` MODE`)
+			require.NoError(t, err)
+
+			done := make(chan error, 1)
+			go func() { done <- sys.run(ctx) }()
+
+			require.Eventually(t, func() bool {
+				var waiting int
+				err := admin.QueryRowContext(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = $1 AND wait_event_type = 'Lock'`, database).Scan(&waiting)
+				return err == nil && waiting > 0
+			}, 30*time.Second, 20*time.Millisecond, "the upgrade must wait for the table")
+			time.Sleep(held)
+			select {
+			case err := <-done:
+				require.FailNow(t, "the upgrade ended while the table was held", "%v", err)
+			default:
+			}
+			require.NoError(t, holder.Commit())
+
+			require.NoError(t, <-done)
+			assert.Equal(t, codeVersionStamp(t), sys.version(t))
+			assert.True(t, keyedByContactID(t, db))
+		})
+	}
 }

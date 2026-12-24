@@ -92,6 +92,21 @@ func (mr *MockCustomEventRepositoryMockRecorder) GetByID(arg0, arg1, arg2, arg3 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetByID", reflect.TypeOf((*MockCustomEventRepository)(nil).GetByID), arg0, arg1, arg2, arg3)
 }
 
+// HasContact mocks base method.
+func (m *MockCustomEventRepository) HasContact(arg0 context.Context, arg1, arg2, arg3 string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "HasContact", arg0, arg1, arg2, arg3)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// HasContact indicates an expected call of HasContact.
+func (mr *MockCustomEventRepositoryMockRecorder) HasContact(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "HasContact", reflect.TypeOf((*MockCustomEventRepository)(nil).HasContact), arg0, arg1, arg2, arg3)
+}
+
 // ListByContact mocks base method.
 func (m *MockCustomEventRepository) ListByContact(arg0 context.Context, arg1, arg2 string, arg3, arg4 int) ([]*domain.CustomEvent, error) {
 	m.ctrl.T.Helper()

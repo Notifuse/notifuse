@@ -148,7 +148,8 @@ describe('ContactUpsertDrawer', () => {
       await waitFor(() => expect(onSuccess).toHaveBeenCalled())
       expect(listsApi.subscribe).toHaveBeenCalledExactlyOnceWith({
         workspace_id: 'ws',
-        contact: { email: 'bo@example.com' },
+        // By its id alone: an email sent with it could change the contact's email back.
+        contact: { id: 'id-bo' },
         list_ids: ['news']
       })
       // The lists are not a field of the contact.

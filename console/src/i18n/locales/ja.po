@@ -13523,7 +13523,7 @@ msgstr "コンタクトの保存に失敗しました。再度お試しくださ
 
 #: src/components/contacts/ContactUpsertDrawer.tsx:1
 msgid "Not added to {names}: the contact had unsubscribed, bounced or reported spam there."
-msgstr "{names} には追加されませんでした。このコンタクトは以前に配信停止したか、バウンスしたか、スパムとして報告しています。"
+msgstr "{names} には追加されませんでした。このコンタクトは以前に購読解除したか、バウンスしたか、スパムとして報告しています。"
 
 #: src/components/contacts/ContactUpsertDrawer.tsx:1
 msgid "The contact is saved, but may not be in all the lists you picked. Check its lists on its page."

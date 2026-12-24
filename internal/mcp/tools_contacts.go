@@ -861,7 +861,7 @@ func (s *Server) trackCustomEventTool() *Tool {
 	return &Tool{
 		Name:  "track_custom_event",
 		Title: "Track custom event",
-		Description: "Records an event that happened to a contact, such as an order or a signup, and creates the contact when none has this email. " +
+		Description: "Records an event that happened to a contact, such as an order or a signup, and creates the contact of a new event when none has this email. An event already stored stays with its contact, whatever the email. " +
 			"The event appears on the contact's timeline and can start automations, which may send emails. " +
 			"event_name and external_id identify the event: a later call with both updates it, and only when its occurred_at is later than the stored one. " +
 			"So a repeated call with the same occurred_at changes nothing. " +

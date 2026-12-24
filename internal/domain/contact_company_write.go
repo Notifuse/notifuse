@@ -37,7 +37,7 @@ func (r *CompanyRef) Validate() error {
 		}
 	}
 	if given != 1 {
-		return fmt.Errorf("a company is designated by exactly one of id, external_id or domain")
+		return fmt.Errorf("a company is designated by exactly one of company_id (id in companies.get), external_id or domain")
 	}
 	if r.Domain != "" {
 		// The same normalization as companies.upsert, so that what it stored designates it.

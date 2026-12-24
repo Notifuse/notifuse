@@ -505,3 +505,30 @@ func TestSupabaseSignupWithTheExternalIDOfAnotherContactKeepsThatContact(t *test
 
 	f.identifiersAreUnique()
 }
+
+// A sign-up at a disposable mail domain answers 200 and writes nothing, from the public form
+// and from the API; one whose name only looks like such a domain is subscribed.
+func TestSubscribeDropsDisposableAddresses(t *testing.T) {
+	f := newContactIdentityFixture(t)
+	listID := f.list()
+
+	disposable := "jane-" + f.run + "@Yopmail.com"
+	status, raw := f.publicSubscribe(map[string]interface{}{"email": disposable}, listID)
+	require.Equalf(t, http.StatusOK, status, "%s", raw)
+	status, raw = f.postStatus("/api/lists.subscribe", map[string]interface{}{
+		"contact": map[string]interface{}{"email": disposable}, "list_ids": []string{listID},
+	})
+	require.Equalf(t, http.StatusOK, status, "%s", raw)
+	assert.JSONEq(t, `{"success": true, "contact_lists": []}`, raw)
+	assert.Zero(t, f.count(`SELECT count(*) FROM contacts WHERE lower(email) = lower($1)`, disposable), "no contact is created")
+	assert.Zero(t, f.count(`SELECT count(*) FROM contact_lists WHERE list_id = $1`, listID))
+
+	kept := "yopmail.com-" + f.run + "@example.com"
+	status, raw = f.postStatus("/api/lists.subscribe", map[string]interface{}{
+		"contact": map[string]interface{}{"email": kept}, "list_ids": []string{listID},
+	})
+	require.Equalf(t, http.StatusOK, status, "%s", raw)
+	contact, found := f.byEmail(kept)
+	require.True(t, found)
+	assert.Equal(t, map[string]listRow{listID: {Status: "active"}}, f.listRows(contact.ID))
+}

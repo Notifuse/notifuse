@@ -86,6 +86,7 @@ func expectLatestPrecheck(t *testing.T, mock sqlmock.Sqlmock) {
 	require.True(t, prechecks, "the latest workspace migration no longer has a precheck: stop expecting it here")
 	mock.ExpectBegin()
 	mock.ExpectExec(regexp.QuoteMeta(liftIdleTimeout)).WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec(regexp.QuoteMeta(liftTransactionTimeout)).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectQuery("FROM workspaces").WillReturnRows(
 		sqlmock.NewRows([]string{"id", "name", "settings", "integrations", "created_at", "updated_at"}))
 	mock.ExpectRollback()
@@ -163,7 +164,7 @@ func TestManager_RunMigrations_WindowFailures(t *testing.T) {
 		sentinel := errors.New("cannot replace function")
 		expectWorkspaceHoldsTables(wsMock, true)
 		wsMock.ExpectBegin()
-		expectV46Shape(wsMock, v46ConvertedShape)
+		expectV46RunStart(wsMock, v46ConvertedShape)
 		expectLegacyAutomationCheck(wsMock)
 		expectCompaniesWorkspaceV46(wsMock)
 		wsMock.ExpectExec(regexp.QuoteMeta(templateWebhooksWorkspaceV46Statements()[0])).WillReturnError(sentinel)

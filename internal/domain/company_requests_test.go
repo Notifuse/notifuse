@@ -153,8 +153,8 @@ func TestCompanyLinkRequestJSONAndValidate(t *testing.T) {
 		want string
 	}{
 		{"no workspace", `{"company_id":"co","contacts":[{"email":"a@b.io"}]}`, "workspace_id is required"},
-		{"no company", `{"workspace_id":"ws","contacts":[{"email":"a@b.io"}]}`, "exactly one of id, external_id or domain"},
-		{"two company identifiers", `{"workspace_id":"ws","company_id":"co","domain":"acme.com","contacts":[{"email":"a@b.io"}]}`, "exactly one of id, external_id or domain"},
+		{"no company", `{"workspace_id":"ws","contacts":[{"email":"a@b.io"}]}`, "exactly one of company_id (id in companies.get), external_id or domain"},
+		{"two company identifiers", `{"workspace_id":"ws","company_id":"co","domain":"acme.com","contacts":[{"email":"a@b.io"}]}`, "exactly one of company_id (id in companies.get), external_id or domain"},
 		{"no contacts", `{"workspace_id":"ws","company_id":"co"}`, "contacts is required"},
 		{"a contact without identifier", `{"workspace_id":"ws","company_id":"co","contacts":[{"email":"a@b.io"},{"email":" "}]}`, "contacts[1]: contact_id or email is required"},
 		{"role too long", `{"workspace_id":"ws","company_id":"co","contacts":[{"email":"a@b.io"}],"role":"` + strings.Repeat("r", 101) + `"}`, "role must be at most 100 characters"},

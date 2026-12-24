@@ -54,7 +54,9 @@ export function ContactListsCard({
     mutationFn: (values: { listId: string; resubscribe?: boolean }) =>
       listsApi.subscribe({
         workspace_id: workspace.id,
-        contact: { email: contact.email } as Contact,
+        // By its id, which stays the same when the contact changes address while the sheet is
+        // open. The server takes an id only from a member who can write contacts.
+        contact: (canEditSubscriptions && contact.id ? { id: contact.id } : { email: contact.email }) as Partial<Contact> as Contact,
         list_ids: [values.listId],
         ...(values.resubscribe ? { resubscribe: true } : {})
       }),

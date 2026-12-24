@@ -283,9 +283,10 @@ func (r *ListCustomEventsRequest) Validate() error {
 
 // CustomEventRepository defines persistence methods
 type CustomEventRepository interface {
-	// Upsert writes the event for the contact it designates (its ContactID, else the contact
-	// that holds its Email). It returns ErrContactNotFound, and writes nothing, when that
-	// contact does not exist: an event never outlives its contact.
+	// Upsert writes the event for the contact it designates: its ContactID, else the contact
+	// that already has the event, else the contact that holds its Email. It returns
+	// ErrContactNotFound, and writes nothing, when there is none: an event never outlives its
+	// contact.
 	Upsert(ctx context.Context, workspaceID string, event *CustomEvent) error
 	// BatchUpsert writes each event as Upsert does, in one transaction, and skips the events
 	// whose contact does not exist.
@@ -298,6 +299,9 @@ type CustomEventRepository interface {
 	// 44.0, re-enrol the contact in any matching automation).
 	BatchInsertNew(ctx context.Context, workspaceID string, events []*CustomEvent) error
 	GetByID(ctx context.Context, workspaceID, eventName, externalID string) (*CustomEvent, error)
+	// HasContact reports whether the event is stored, hidden by a deletion or not, on a contact
+	// that exists.
+	HasContact(ctx context.Context, workspaceID, eventName, externalID string) (bool, error)
 	// ListByContact lists the events of a contact, designated by its id or by the email it holds.
 	ListByContact(ctx context.Context, workspaceID, contact string, limit int, offset int) ([]*CustomEvent, error)
 	ListByEventName(ctx context.Context, workspaceID, eventName string, limit int, offset int) ([]*CustomEvent, error)

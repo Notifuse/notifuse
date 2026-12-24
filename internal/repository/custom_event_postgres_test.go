@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -893,14 +894,14 @@ func TestCustomEventRepository_Upsert_WritesFromTheContact(t *testing.T) {
 		}
 	}
 
-	t.Run("by the email the contact holds, normalised", func(t *testing.T) {
+	t.Run("by the contact that has the event, or else the holder of the email, normalised", func(t *testing.T) {
 		mockWorkspaceRepo, repo, mock, db, cleanup := setupCustomEventTest(t)
 		defer cleanup()
 		mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws").Return(db, nil)
 
 		event := newEvent()
 		event.Email = "Bob@Example.COM"
-		mock.ExpectQuery(`WITH target AS \(\s*SELECT c\.id, c\.email FROM contacts c WHERE c\.email = \$3 FOR KEY SHARE\s*\), written AS \(\s*INSERT INTO custom_events \(\s*event_name, external_id, contact_id,`).
+		mock.ExpectQuery(`WITH target AS \(\s*SELECT c\.id, c\.email FROM contacts c WHERE c\.id = COALESCE\(\s*\(SELECT o\.id FROM custom_events e JOIN contacts o ON o\.id = e\.contact_id WHERE e\.event_name = \$1 AND e\.external_id = \$2\),\s*\(SELECT h\.id FROM contacts h WHERE h\.email = \$3\)\) FOR KEY SHARE\s*\), written AS \(\s*INSERT INTO custom_events \(\s*event_name, external_id, contact_id,`).
 			WithArgs("purchase", "order_1", "bob@example.com", sqlmock.AnyArg(), now, "api", nil, nil, nil, nil, nil,
 				sqlmock.AnyArg(), sqlmock.AnyArg(), true).
 			WillReturnRows(contactFound(true))
@@ -947,6 +948,32 @@ func TestCustomEventRepository_Upsert_WritesFromTheContact(t *testing.T) {
 	})
 }
 
+func TestCustomEventRepository_HasContact(t *testing.T) {
+	const query = `SELECT EXISTS \(SELECT 1 FROM custom_events e JOIN contacts c ON c\.id = e\.contact_id\s+WHERE e\.event_name = \$1 AND e\.external_id = \$2\)$`
+	for _, want := range []bool{true, false} {
+		t.Run(fmt.Sprintf("answers %t", want), func(t *testing.T) {
+			mockWorkspaceRepo, repo, mock, db, cleanup := setupCustomEventTest(t)
+			defer cleanup()
+			mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws").Return(db, nil)
+			mock.ExpectQuery(query).WithArgs("purchase", "order_1").WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(want))
+
+			got, err := repo.HasContact(context.Background(), "ws", "purchase", "order_1")
+			require.NoError(t, err)
+			assert.Equal(t, want, got)
+			require.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+	t.Run("a failure is reported", func(t *testing.T) {
+		mockWorkspaceRepo, repo, mock, db, cleanup := setupCustomEventTest(t)
+		defer cleanup()
+		mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws").Return(db, nil)
+		mock.ExpectQuery(query).WillReturnError(errors.New("connection lost"))
+
+		_, err := repo.HasContact(context.Background(), "ws", "purchase", "order_1")
+		require.EqualError(t, err, "failed to look for the contact of the custom event: connection lost")
+	})
+}
+
 // An import skips the events whose contact does not exist, and writes the others.
 func TestCustomEventRepository_BatchUpsert_SkipsEventsWithoutContact(t *testing.T) {
 	mockWorkspaceRepo, repo, mock, db, cleanup := setupCustomEventTest(t)
@@ -960,8 +987,8 @@ func TestCustomEventRepository_BatchUpsert_SkipsEventsWithoutContact(t *testing.
 	}
 
 	mock.ExpectBegin()
-	// A deletion by email targets the contact the stored event has, or else the holder of the email.
-	mock.ExpectQuery(`FROM contacts c WHERE c\.id = COALESCE\(\s*\(SELECT e\.contact_id FROM custom_events e WHERE e\.event_name = \$1 AND e\.external_id = \$2\),\s*\(SELECT h\.id FROM contacts h WHERE h\.email = \$3\)\) FOR KEY SHARE`).
+	// An event given by email targets the contact the stored event has, or else the holder of the email.
+	mock.ExpectQuery(`FROM contacts c WHERE c\.id = COALESCE\(\s*\(SELECT o\.id FROM custom_events e JOIN contacts o ON o\.id = e\.contact_id WHERE e\.event_name = \$1 AND e\.external_id = \$2\),\s*\(SELECT h\.id FROM contacts h WHERE h\.email = \$3\)\) FOR KEY SHARE`).
 		WithArgs("purchase", "gone_1", "nobody@example.com", sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), false).
 		WillReturnRows(contactFound(false))

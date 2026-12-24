@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -1413,6 +1414,10 @@ func TestListService_SubscribeToLists_StatusProtection(t *testing.T) {
 		require.Len(t, results, 1)
 		assert.Equal(t, domain.ContactListStatusActive, results[0].Status)
 		assert.True(t, record.HasMetadata(domain.AuditResubscribedListIDs))
+		// The entry names the contact.
+		audited, _ := record.Finalize(200)
+		assert.Equal(t, domain.AuditTargetContact, audited.TargetType)
+		assert.Equal(t, contactEmail, audited.TargetID)
 	})
 
 	t.Run("the flag never clears a bounce", func(t *testing.T) {
@@ -2677,7 +2682,28 @@ func TestListService_UnsubscribeFromMessageList(t *testing.T) {
 	})
 }
 
-// removed flaky disposable email early-return test due to env-dependent dataset
+// An address at a disposable mail domain is dropped before anything is read or written: no
+// mock expects a call. The answer is an empty array, not null.
+func TestListService_SubscribeToListsWithResults_DropsDisposableAddresses(t *testing.T) {
+	for _, email := range []string{"jane@mailinator.com", "Jane@YOPMAIL.com", " jane@yopmail.com "} {
+		for _, hasBearerToken := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%q token=%t", email, hasBearerToken), func(t *testing.T) {
+				ctrl := gomock.NewController(t)
+				service, _, _, _, _, _ := newSubscribeResultsService(ctrl)
+
+				results, err := service.SubscribeToListsWithResults(context.Background(), &domain.SubscribeToListsRequest{
+					WorkspaceID: "workspace123",
+					Contact:     domain.Contact{Email: email},
+					ListIDs:     []string{"list123"},
+				}, hasBearerToken)
+
+				require.NoError(t, err)
+				assert.NotNil(t, results)
+				assert.Empty(t, results)
+			})
+		}
+	}
+}
 
 func TestListService_SubscribeToLists_UnauthExistingContactSkipsUpsert(t *testing.T) {
 	ctrl := gomock.NewController(t)
@@ -3256,10 +3282,8 @@ func TestListService_SubscribeToListsWithResults_PendingResendReportsStoredRow(t
 // that succeeds without producing a membership. It may not hand back a nil slice:
 // the response renders it as an array, and null is a different shape.
 //
-// The other no-membership path — a disposable address, dropped before the
-// workspace is even loaded — is not pinned here: which addresses the dataset
-// considers disposable varies with the environment, which is why the earlier test
-// covering that early return was removed.
+// The other no-membership path, a disposable address dropped before the workspace is even
+// loaded, has its own test: TestListService_SubscribeToListsWithResults_DropsDisposableAddresses.
 func TestListService_SubscribeToListsWithResults_NoMembershipsToReport(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()

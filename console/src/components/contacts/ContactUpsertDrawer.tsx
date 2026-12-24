@@ -292,11 +292,13 @@ export function ContactUpsertDrawer({
   }
 
   // The contact is saved at this point: whatever happens here is said, and undoes nothing.
-  const addToLists = async (email: string) => {
+  // The contact is named by its id alone: its email may have been changed since by a sync,
+  // and sending the email too would change it back.
+  const addToLists = async (saved: Pick<Contact, 'id'> | Pick<Contact, 'email'>) => {
     try {
       const response = await listsApi.subscribe({
         workspace_id: workspace.id,
-        contact: { email } as Contact,
+        contact: saved as Contact,
         list_ids: listIds
       })
       // The server keeps an earlier opt-out, bounce or complaint.
@@ -372,7 +374,9 @@ export function ContactUpsertDrawer({
 
       message.success(actionMessage)
 
-      if (!contact && listIds.length > 0) await addToLists(contactData.email as string)
+      if (!contact && listIds.length > 0) {
+        await addToLists(response.contact_id ? { id: response.contact_id } : { email: contactData.email as string })
+      }
 
       // Close drawer based on controlled/uncontrolled state
       if (isControlled && externalOnClose) {

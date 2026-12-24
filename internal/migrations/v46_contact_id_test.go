@@ -35,6 +35,12 @@ var (
 	}
 )
 
+// expectV46RunStart expects the first statements of the conversion of a workspace.
+func expectV46RunStart(mock sqlmock.Sqlmock, s v46ContactIdentityShape) {
+	mock.ExpectExec(regexp.QuoteMeta(liftTransactionTimeout)).WillReturnResult(sqlmock.NewResult(0, 0))
+	expectV46Shape(mock, s)
+}
+
 func expectV46Shape(mock sqlmock.Sqlmock, s v46ContactIdentityShape) {
 	mock.ExpectQuery(regexp.QuoteMeta(v46ContactIdentityShapeSQL)).WillReturnRows(
 		sqlmock.NewRows([]string{"contacts", "id", "external_id", "broadcasts", "started_at", "email_queue", "broadcast_id", "segments"}).
@@ -45,6 +51,7 @@ func TestContactIdentitySystemV46Statements(t *testing.T) {
 	statements := contactIdentitySystemV46Statements()
 	assert.Equal(t, []string{
 		`SET LOCAL idle_in_transaction_session_timeout = 0`,
+		`SELECT set_config('transaction_timeout', '0', true) WHERE current_setting('transaction_timeout', true) IS NOT NULL`,
 		v46ResetSegmentBuildsSQL,
 		v46ResetEngagementBackfillsSQL,
 	}, statements)
@@ -202,6 +209,7 @@ func TestPrecheckContactIdentityV46_GivesEveryReason(t *testing.T) {
 	expectV46DatabaseVersion(systemMock, "45")
 	mock.ExpectQuery(regexp.QuoteMeta(v46BroadcastsInFlightSQL(v46ShapeOf45))).WithArgs(`{"b-task"}`, "{}").
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "status", "why"}).
+			AddRow("b-draft", "Tested", "draft", "started").
 			AddRow("b-queue", "Drain", "processed", "queue").
 			AddRow("b-send", "Launch", "processing", "sending").
 			AddRow("b-task", "Planned", "scheduled", "started"))
@@ -212,19 +220,21 @@ func TestPrecheckContactIdentityV46_GivesEveryReason(t *testing.T) {
 
 	reasons, err := precheckContactIdentityV46(context.Background(), systemDB, &domain.Workspace{ID: "ws1"}, workspaceDB)
 	require.NoError(t, err)
-	require.Len(t, reasons, 5)
+	require.Len(t, reasons, 6)
 
 	assert.Equal(t, `workspace ws1: 1 external_id value(s) are held by several contacts, and from 46.0 an external_id identifies one contact; they are "crm-1" (2 contacts). `+
 		`With the previous version of Notifuse, change or clear external_id on the contacts that must not keep it, then start the upgrade again. `+
 		`This query, run on the workspace database, lists them all: `+v46DuplicateExternalIDsListSQL, reasons[0])
+	assert.Equal(t, `workspace ws1: broadcast "Tested" (b-draft, status draft) has started sending. `+
+		`With the previous version of Notifuse, delete it, then start the upgrade again.`, reasons[1], "a draft can neither finish nor be cancelled")
 	assert.Equal(t, `workspace ws1: broadcast "Drain" (b-queue, status processed) still has emails in the queue. `+
-		`With the previous version of Notifuse, let it finish or cancel it, then start the upgrade again.`, reasons[1])
-	assert.Equal(t, `workspace ws1: broadcast "Launch" (b-send, status processing) is sending, paused or in an A/B test. `+
 		`With the previous version of Notifuse, let it finish or cancel it, then start the upgrade again.`, reasons[2])
-	assert.Equal(t, `workspace ws1: broadcast "Planned" (b-task, status scheduled) has started sending. `+
+	assert.Equal(t, `workspace ws1: broadcast "Launch" (b-send, status processing) is sending, paused or in an A/B test. `+
 		`With the previous version of Notifuse, let it finish or cancel it, then start the upgrade again.`, reasons[3])
-	assert.True(t, strings.HasPrefix(reasons[4], `workspace ws1: segment "Broken" (broken) cannot be recompiled: `), reasons[4])
-	assert.True(t, strings.HasSuffix(reasons[4], `With the previous version of Notifuse, correct its conditions or delete it, then start the upgrade again.`), reasons[4])
+	assert.Equal(t, `workspace ws1: broadcast "Planned" (b-task, status scheduled) has started sending. `+
+		`With the previous version of Notifuse, let it finish or cancel it, then start the upgrade again.`, reasons[4])
+	assert.True(t, strings.HasPrefix(reasons[5], `workspace ws1: segment "Broken" (broken) cannot be recompiled: `), reasons[5])
+	assert.True(t, strings.HasSuffix(reasons[5], `With the previous version of Notifuse, correct its conditions or delete it, then start the upgrade again.`), reasons[5])
 
 	assert.NoError(t, mock.ExpectationsWereMet())
 	assert.NoError(t, systemMock.ExpectationsWereMet())
@@ -386,7 +396,7 @@ func TestApplyContactIdentityWorkspaceV46_LeavesAConvertedWorkspaceAlone(t *test
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
-	expectV46Shape(mock, v46ConvertedShape)
+	expectV46RunStart(mock, v46ConvertedShape)
 	expectLegacyAutomationCheck(mock)
 
 	require.NoError(t, applyContactIdentityWorkspaceV46(context.Background(), &domain.Workspace{ID: "ws1"}, db))
@@ -400,7 +410,7 @@ func TestApplyContactIdentityWorkspaceV46_StopsWhenTheWorkspaceChangedSinceThePr
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
 
-	expectV46Shape(mock, v46ShapeOf45)
+	expectV46RunStart(mock, v46ShapeOf45)
 	mock.ExpectExec(`set_config\('notifuse.v46_contact_id_statement_timeout'`).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(`set_config\('notifuse.v46_contact_id_lock_timeout'`).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(`SET LOCAL statement_timeout = 0`).WillReturnResult(sqlmock.NewResult(0, 0))
@@ -427,7 +437,7 @@ func TestApplyContactIdentityWorkspaceV46_NamesTheStepThatFailed(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
 
-	expectV46Shape(mock, v46ShapeOf45)
+	expectV46RunStart(mock, v46ShapeOf45)
 	for i := 0; i < 4; i++ {
 		mock.ExpectExec(`.*`).WillReturnResult(sqlmock.NewResult(0, 0))
 	}

@@ -313,14 +313,14 @@ func TestEmailChangeKeepsOptOutsOnTheContactAndAtTheAddressItLeaves(t *testing.T
 		f.setRow(id, unsubscribeOnBounced, "bounced", false, now.Add(-3*hour))
 
 		var unchangedBefore time.Time
-		require.NoError(t, f.db.QueryRow(`SELECT updated_at FROM contact_lists WHERE contact_id = $1::uuid AND list_id = $2`, id, activeRecent).Scan(&unchangedBefore))
+		require.NoError(t, f.db.QueryRow(`SELECT updated_at FROM contact_lists WHERE contact_id = $1::uuid AND list_id = $2`, id, unsubscribedRow).Scan(&unchangedBefore))
 
 		f.rename(id, waiting)
 
 		assert.Equal(t, map[string]listRow{
 			noRow:                {Status: "unsubscribed"},                // no row: the opt-out applies
 			activeOld:            {Status: "unsubscribed"},                // an unsubscribe later than the row
-			activeRecent:         {Status: "active"},                      // the row was written since: the last write wins
+			activeRecent:         {Status: "unsubscribed"},                // even on a row written since
 			pendingOld:           {Status: "unsubscribed"},                //
 			unsubscribedRow:      {Status: "unsubscribed"},                // already there
 			bouncedRow:           {Status: "bounced"},                     //
@@ -334,11 +334,36 @@ func TestEmailChangeKeepsOptOutsOnTheContactAndAtTheAddressItLeaves(t *testing.T
 		assert.Empty(t, f.optOutHashes(waiting), "the opt-outs of the address are on its holder now")
 
 		var unchangedAfter time.Time
-		require.NoError(t, f.db.QueryRow(`SELECT updated_at FROM contact_lists WHERE contact_id = $1::uuid AND list_id = $2`, id, activeRecent).Scan(&unchangedAfter))
+		require.NoError(t, f.db.QueryRow(`SELECT updated_at FROM contact_lists WHERE contact_id = $1::uuid AND list_id = $2`, id, unsubscribedRow).Scan(&unchangedAfter))
 		assert.True(t, unchangedBefore.Equal(unchangedAfter), "a row the opt-out does not change is not written again")
 	})
 
-	t.Run("a contact that comes back to its address keeps a resubscription made in between", func(t *testing.T) {
+	t.Run("another person's unsubscribe stays on the address, even after an import of its new holder", func(t *testing.T) {
+		shared := f.email("shared")
+		list := f.list()
+		leaver := f.created(fmt.Sprintf(`{"email": %q}`, shared))
+		f.setRow(leaver, list, "unsubscribed", false, now.Add(-2*hour))
+		f.rename(leaver, f.email("leaver"))
+
+		holderEmail := f.email("holder")
+		holder := f.created(fmt.Sprintf(`{"email": %q}`, holderEmail))
+		f.setRow(holder, list, "active", false, now.Add(-3*hour)) // subscribed before the unsubscribe
+		status, raw := f.postStatus("/api/contacts.import", map[string]interface{}{
+			"contacts": []map[string]interface{}{{"email": holderEmail}}, "subscribe_to_lists": []string{list},
+		})
+		require.Equalf(t, http.StatusOK, status, "%s", raw)
+		var rewritten bool
+		require.NoError(t, f.db.QueryRow(`SELECT updated_at > $3 FROM contact_lists WHERE contact_id = $1::uuid AND list_id = $2 AND status = 'active'`,
+			holder, list, now.Add(-2*hour)).Scan(&rewritten))
+		require.True(t, rewritten, "the import wrote the row again, later than the unsubscribe")
+
+		f.rename(holder, shared)
+
+		assert.Equal(t, map[string]listRow{list: {Status: "unsubscribed"}}, f.listRows(holder))
+		assert.Empty(t, f.optOutHashes(shared), "the opt-out is on the holder of the address now")
+	})
+
+	t.Run("a contact that comes back to an address they had unsubscribed has to subscribe again", func(t *testing.T) {
 		home, elsewhere := f.email("home"), f.email("elsewhere")
 		id := f.created(fmt.Sprintf(`{"email": %q}`, home))
 		list := f.list()
@@ -349,8 +374,14 @@ func TestEmailChangeKeepsOptOutsOnTheContactAndAtTheAddressItLeaves(t *testing.T
 		f.setRow(id, list, "active", false, now.Add(-hour)) // resubscribed while away
 		f.rename(id, home)
 
-		assert.Equal(t, map[string]listRow{list: {Status: "active"}}, f.listRows(id))
+		assert.Equal(t, map[string]listRow{list: {Status: "unsubscribed"}}, f.listRows(id))
 		assert.Empty(t, f.optOutHashes(home))
+
+		status, raw := f.postStatus("/api/lists.subscribe", map[string]interface{}{
+			"contact": map[string]interface{}{"id": id}, "list_ids": []string{list}, "resubscribe": true,
+		})
+		require.Equalf(t, http.StatusOK, status, "%s", raw)
+		assert.Equal(t, map[string]listRow{list: {Status: "active"}}, f.listRows(id))
 	})
 
 	t.Run("unsubscribed, then bounced, then another email: still bounced", func(t *testing.T) {

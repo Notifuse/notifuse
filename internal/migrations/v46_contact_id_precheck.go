@@ -309,10 +309,16 @@ func v46BroadcastsInFlight(ctx context.Context, db DBQuerier, shape v46ContactId
 		default:
 			state = "has started sending"
 		}
+		fix := "let it finish or cancel it"
+		if why == "started" && status == string(domain.BroadcastStatusDraft) {
+			// A draft can do neither. One can have a history: before 44.0, a test sent
+			// through the API was recorded under its broadcast.
+			fix = "delete it"
+		}
 		reasons = append(reasons, fmt.Sprintf(
 			"workspace %s: broadcast %q (%s, status %s) %s. "+
-				"With the previous version of Notifuse, let it finish or cancel it, then start the upgrade again.",
-			workspaceID, name, id, status, state))
+				"With the previous version of Notifuse, %s, then start the upgrade again.",
+			workspaceID, name, id, status, state, fix))
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("failed to read the broadcasts that are sending: %w", err)
