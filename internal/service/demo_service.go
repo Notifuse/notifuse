@@ -37,6 +37,7 @@ type DemoService struct {
 	messageHistoryService            *MessageHistoryService
 	notificationCenterService        *NotificationCenterService
 	segmentService                   domain.SegmentService
+	companyService                   domain.CompanyService
 	workspaceRepo                    domain.WorkspaceRepository
 	taskRepo                         domain.TaskRepository
 	messageHistoryRepo               domain.MessageHistoryRepository
@@ -153,6 +154,7 @@ func NewDemoService(
 	messageHistoryService *MessageHistoryService,
 	notificationCenterService *NotificationCenterService,
 	segmentService domain.SegmentService,
+	companyService domain.CompanyService,
 	workspaceRepo domain.WorkspaceRepository,
 	taskRepo domain.TaskRepository,
 	messageHistoryRepo domain.MessageHistoryRepository,
@@ -184,6 +186,7 @@ func NewDemoService(
 		messageHistoryService:            messageHistoryService,
 		notificationCenterService:        notificationCenterService,
 		segmentService:                   segmentService,
+		companyService:                   companyService,
 		workspaceRepo:                    workspaceRepo,
 		taskRepo:                         taskRepo,
 		messageHistoryRepo:               messageHistoryRepo,
@@ -651,6 +654,13 @@ func (s *DemoService) addSampleData(ctx context.Context, workspaceID string) err
 		return err
 	}
 
+	// Step 4b: Companies, linked to the contacts whose address is at their domain. Before the
+	// segments (step 8), one of which selects contacts by company.
+	if err := s.seedCompanies(ctx, workspaceID, now); err != nil {
+		s.logger.WithField("error", err.Error()).Warn("Failed to create sample companies")
+		return err
+	}
+
 	// Step 5: Create sample broadcast campaigns, which date and template their messages
 	broadcasts, err := s.createSampleBroadcasts(ctx, workspaceID, now)
 	if err != nil {
@@ -808,7 +818,13 @@ func (s *DemoService) generateSampleContactsBatch(count int, startIndex int, use
 	for i := 0; i < count; i++ {
 		firstName := getRandomElement(firstNames)
 		lastName := getRandomElement(lastNames)
-		email := uniqueDemoEmail(generateEmail(firstName, lastName, startIndex+i), used)
+		emailDomain, country := getRandomElement(emailDomains), getRandomElement(countries)
+		// Someone who works at one of the demo's companies has an address and a country there;
+		// seedCompanies links them by that address.
+		if company := demoCompanyOfContact(startIndex + i); company != nil {
+			emailDomain, country = company.domain(), company.country
+		}
+		email := uniqueDemoEmail(generateEmail(firstName, lastName, emailDomain, startIndex+i), used)
 
 		// Spread over the same window the web analytics history covers. Six
 		// months used to be enough because the purchase history was invented
@@ -831,7 +847,7 @@ func (s *DemoService) generateSampleContactsBatch(count int, startIndex int, use
 			LastName:  &domain.NullableString{String: lastName, IsNull: false},
 			Timezone:  &domain.NullableString{String: getRandomElement(timezones), IsNull: false},
 			Language:  &domain.NullableString{String: getRandomElement(languages), IsNull: false},
-			Country:   &domain.NullableString{String: getRandomElement(countries), IsNull: false},
+			Country:   &domain.NullableString{String: country, IsNull: false},
 			CreatedAt: createdAt,
 			UpdatedAt: createdAt,
 		}
@@ -851,9 +867,7 @@ func (s *DemoService) generateSampleContactsBatch(count int, startIndex int, use
 // abandoned anything. See seedDemoWebGoalEvents in demo_web_analytics.go.
 
 // generateEmail creates a realistic email address
-func generateEmail(firstName, lastName string, index int) string {
-	domain := getRandomElement(emailDomains)
-
+func generateEmail(firstName, lastName, domain string, index int) string {
 	// Various email formats to make it realistic
 	switch rand.Intn(4) {
 	case 0:
@@ -2261,6 +2275,36 @@ func (s *DemoService) createSampleSegments(ctx context.Context, workspaceID stri
 		} else {
 			s.logger.WithField("segment", segment.id).Info("Created abandonment segment")
 		}
+	}
+
+	// Segment 7: contacts whose main company is a large one - demonstrates the company conditions
+	enterpriseSegment := &domain.CreateSegmentRequest{
+		WorkspaceID: workspaceID,
+		ID:          "enterprise_accounts",
+		Name:        "Enterprise Accounts",
+		Color:       "purple",
+		Timezone:    "UTC",
+		Tree: demoSegmentAllOf(&domain.TreeNode{
+			Kind: "leaf",
+			Leaf: &domain.TreeNodeLeaf{
+				Source: domain.CompaniesLeafSource,
+				Company: &domain.CompanyCondition{
+					Operator: "in",
+					Scope:    domain.CompanyConditionScopePrimary,
+					Filters: []*domain.DimensionFilter{{
+						FieldName:    "employee_count",
+						FieldType:    "number",
+						Operator:     "gte",
+						NumberValues: []float64{demoEnterpriseEmployees},
+					}},
+				},
+			},
+		}),
+	}
+	if _, err := s.segmentService.CreateSegment(ctx, enterpriseSegment); err != nil {
+		s.logger.WithField("error", err.Error()).Warn("Failed to create Enterprise Accounts segment")
+	} else {
+		s.logger.Info("Created Enterprise Accounts segment")
 	}
 
 	s.logger.WithField("workspace_id", workspaceID).Info("Sample segments created successfully")

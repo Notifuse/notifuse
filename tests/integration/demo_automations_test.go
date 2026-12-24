@@ -114,7 +114,7 @@ func TestDemoAutomationsSeedRealHistory(t *testing.T) {
 	demoSvc := service.NewDemoService(
 		suite.ServerManager.GetApp().GetLogger(),
 		&config.Config{Environment: "demo"},
-		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		suite.ServerManager.GetApp().GetWorkspaceRepository(),
 		nil, suite.ServerManager.GetApp().GetMessageHistoryRepository(),
 		nil, nil, nil, nil, nil, nil, nil, nil, nil,

@@ -117,6 +117,7 @@ func TestDemoSeedOnAProductionInstance(t *testing.T) {
 		assertDemoTemplates(t, demoDB)
 		assertDemoMessageOutcomes(t, demoDB)
 		assertDemoBroadcastHistory(t, demoDB)
+		assertDemoCompanies(t, demoDB)
 
 		// The instance's own workspace is untouched.
 		assert.Equal(t, 1, count(t, systemDB, `SELECT COUNT(*) FROM workspaces WHERE id = $1`, own.ID))
@@ -250,7 +251,7 @@ func assertDemoBroadcastHistory(t *testing.T, demoDB *sql.DB) {
 	t.Helper()
 	assert.Zero(t, scanCount(t, demoDB, `
 		SELECT COUNT(*) FROM contacts
-		WHERE email !~ '@example\.(com|org|net)$'`),
+		WHERE email !~ '(@example\.(com|org|net)|\.example)$'`),
 		"a contact's address is not at a reserved example domain")
 
 	assert.Positive(t, scanCount(t, demoDB, `SELECT COUNT(*) FROM message_history WHERE broadcast_id IS NOT NULL`))
@@ -320,6 +321,47 @@ func assertDemoBroadcastHistory(t *testing.T, demoDB *sql.DB) {
 		SELECT COUNT(*) FROM inbound_webhook_events e JOIN message_history m ON m.id = e.message_id
 		WHERE e.created_at < m.sent_at OR e.created_at > NOW()`),
 		"a provider event is dated before its email or after the seed")
+}
+
+// The seeded companies show every part of the feature: contacts linked with and without a role,
+// some to two companies, dated over the demo's history rather than at the seed, and a segment
+// that finds them.
+func assertDemoCompanies(t *testing.T, demoDB *sql.DB) {
+	t.Helper()
+	assert.Positive(t, scanCount(t, demoDB, `SELECT COUNT(*) FROM companies`))
+	assert.Zero(t, scanCount(t, demoDB, `
+		SELECT COUNT(*) FROM companies co
+		WHERE NOT EXISTS (SELECT 1 FROM contact_companies l WHERE l.company_id = co.id)
+			OR NOT EXISTS (SELECT 1 FROM company_domains d WHERE d.company_id = co.id AND d.is_primary)`),
+		"a company has no contact or no domain")
+	assert.Zero(t, scanCount(t, demoDB, `
+		SELECT COUNT(*) FROM contacts c
+		WHERE c.email LIKE '%.example' AND NOT EXISTS (
+			SELECT 1 FROM contact_companies l JOIN company_domains d ON d.company_id = l.company_id
+			WHERE l.contact_id = c.id AND l.is_primary AND d.domain = split_part(c.email, '@', 2))`),
+		"a contact's main company is not the one that owns the domain of their address")
+	assert.Positive(t, scanCount(t, demoDB, `SELECT COUNT(*) FROM contact_companies WHERE role IS NULL`))
+	assert.Positive(t, scanCount(t, demoDB, `SELECT COUNT(*) FROM contact_companies WHERE NOT is_primary AND role = 'Consultant'`))
+
+	assert.Zero(t, scanCount(t, demoDB, `
+		SELECT COUNT(*) FROM contact_companies l
+		JOIN contacts c ON c.id = l.contact_id
+		JOIN companies co ON co.id = l.company_id
+		WHERE l.created_at < c.created_at OR l.created_at > NOW() OR co.created_at > l.created_at`),
+		"a link is dated before its contact or its company, or after the seed")
+	assert.Equal(t, scanCount(t, demoDB, `SELECT COUNT(*) FROM contact_companies`), scanCount(t, demoDB, `
+		SELECT COUNT(*) FROM contact_timeline t
+		JOIN contact_companies l ON l.contact_id = t.contact_id AND l.company_id = t.entity_id
+		WHERE t.kind = 'company.linked' AND t.created_at = l.created_at`),
+		"a link has no timeline entry at its date")
+
+	require.Eventually(t, func() bool {
+		return scanCount(t, demoDB, `SELECT COUNT(*) FROM contact_segments WHERE segment_id = 'enterprise_accounts'`) ==
+			scanCount(t, demoDB, `
+				SELECT COUNT(*) FROM contact_companies l JOIN companies co ON co.id = l.company_id
+				WHERE l.is_primary AND co.employee_count >= 500`)
+	}, time.Minute, time.Second, "the enterprise segment does not hold the contacts of the large companies")
+	assert.Positive(t, scanCount(t, demoDB, `SELECT COUNT(*) FROM contact_segments WHERE segment_id = 'enterprise_accounts'`))
 }
 
 func scanCount(t *testing.T, db *sql.DB, query string) int {

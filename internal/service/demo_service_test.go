@@ -116,22 +116,13 @@ func TestGenerateEmail_BasicStructure(t *testing.T) {
 	first := "John"
 	last := "Doe"
 
-	email := generateEmail(first, last, 42)
+	email := generateEmail(first, last, "acme.example", 42)
 	// Basic checks
 	assert.Contains(t, strings.ToLower(email), strings.ToLower(first))
 	assert.Contains(t, strings.ToLower(email), strings.ToLower(last))
 	parts := strings.SplitN(email, "@", 2)
 	if assert.Len(t, parts, 2) {
-		domainPart := parts[1]
-		// Validate domain is one of the configured demo domains
-		var found bool
-		for _, d := range emailDomains {
-			if domainPart == d {
-				found = true
-				break
-			}
-		}
-		assert.True(t, found, "unexpected domain: %s", domainPart)
+		assert.Equal(t, "acme.example", parts[1])
 	}
 }
 
@@ -167,6 +158,7 @@ func TestNewDemoService_Constructs(t *testing.T) {
 		nil, // messageHistoryService
 		nil, // notificationCenterService
 		nil, // segmentService
+		nil, // companyService
 		nil, // workspaceRepo
 		nil, // taskRepo
 		nil, // messageHistoryRepo
@@ -840,6 +832,7 @@ func TestNewDemoService_AllFields(t *testing.T) {
 		nil, // messageHistoryService
 		nil, // notificationCenterService
 		nil, // segmentService
+		nil, // companyService
 		nil, // workspaceRepo
 		nil, // taskRepo
 		nil, // messageHistoryRepo
@@ -1105,7 +1098,7 @@ func TestDemoService_GenerateEmail_AllFormats(t *testing.T) {
 
 	// Generate many emails to hit all format cases
 	for i := 0; i < 100; i++ {
-		email := generateEmail(first, last, i)
+		email := generateEmail(first, last, "acme.example", i)
 
 		// Basic validation
 		assert.Contains(t, strings.ToLower(email), strings.ToLower(first))
@@ -1128,22 +1121,6 @@ func TestDemoService_GenerateEmail_AllFormats(t *testing.T) {
 
 	// Should have generated different formats
 	assert.True(t, len(emailFormats) > 1, "Should generate multiple email formats")
-}
-
-func TestDemoService_GenerateEmail_DomainValidation(t *testing.T) {
-	email := generateEmail("Test", "User", 42)
-	parts := strings.SplitN(email, "@", 2)
-	domain := parts[1]
-
-	// Validate domain is one of the configured demo domains
-	var found bool
-	for _, d := range emailDomains {
-		if domain == d {
-			found = true
-			break
-		}
-	}
-	assert.True(t, found, "unexpected domain: %s", domain)
 }
 
 // TestCreateSampleSegments_ProducesUsableSegments guards the demo workspace's showcase segments.
