@@ -30,6 +30,7 @@ All notable changes to this project will be documented in this file.
 - "Is set" on a nested key of a custom JSON field, such as `billing.plan`, now checks the whole path in segments and automations, and "is not set" also matches contacts whose field is empty. The upgrade recompiles existing ones.
 - Custom field labels with accented letters can now use the full 100 characters.
 - Each workspace has its own MCP URL, `<API_ENDPOINT>/mcp/<workspace ID>` (**Settings** → **AI** → **MCP**), so one assistant can connect several workspaces. That URL only reaches its workspace and only takes its API keys. Connectors on `/mcp` keep working.
+- The console moves to `papaparse` 5.7.2 and `es-toolkit` 1.54.0, and the builds of the console, the notification center and the web analytics SDK to `vite` 7.3.8 and 8.3.7, clearing their Dependabot alerts.
 
 ### Fixes
 
