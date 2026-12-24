@@ -479,6 +479,7 @@ func (s *queueMessageSender) buildQueueEntry(
 			},
 			TemplateVersion:  int(template.Version),
 			ListID:           broadcast.Audience.List,
+			BlockingStatuses: broadcast.Audience.BlockingStatuses(),
 			TemplateData:     data, // Store template data for message history
 			RenderedLanguage: &renderedLanguage,
 		},

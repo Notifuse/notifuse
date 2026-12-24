@@ -42,8 +42,8 @@ type EmailQueueEntry struct {
 	ProviderKind  EmailProviderKind    `json:"provider_kind"`
 
 	// Email identification. ContactID is the contact the email was built for, nil when the
-	// recipient is not a contact, or for an entry queued before 46.0 to an address nobody
-	// held at the upgrade. ContactEmail is the address that contact had when it was queued.
+	// recipient is not a contact. The upgrade to 46.0 removed the entries queued before it
+	// for an address nobody held. ContactEmail is the address that contact had when it was queued.
 	ContactID    *string `json:"contact_id,omitempty"`
 	ContactEmail string  `json:"contact_email"`
 	MessageID    string  `json:"message_id"`
@@ -87,9 +87,15 @@ type EmailQueuePayload struct {
 	ProviderSettings map[string]interface{} `json:"provider_settings"`
 
 	// Message history tracking fields
-	TemplateVersion int                    `json:"template_version"`        // Needed for message_history
-	ListID          string                 `json:"list_id,omitempty"`       // List the email is sent for (broadcasts and automations)
-	TemplateData    map[string]interface{} `json:"template_data,omitempty"` // For message history logging
+	TemplateVersion int    `json:"template_version"`  // Needed for message_history
+	ListID          string `json:"list_id,omitempty"` // List the email is sent for (broadcasts and automations)
+
+	// BlockingStatuses are the statuses of the contact on ListID that stop the email, read
+	// again just before it is sent. Always written, empty when no status stops it: an entry
+	// without it was queued before 46.0, and nothing says which ones did.
+	BlockingStatuses []ContactListStatus `json:"blocking_statuses"`
+
+	TemplateData map[string]interface{} `json:"template_data,omitempty"` // For message history logging
 
 	// ContactAutomationID is set only for sends from an exit_on_reply automation.
 	// When present, the worker performs the just-in-time reply guard before sending
@@ -126,6 +132,23 @@ func (p *EmailQueuePayload) ToSendEmailProviderRequest(workspaceID, integrationI
 		EmailOptions:  p.EmailOptions,
 	}
 }
+
+// SendCheck is what CheckBeforeSend decides about a queued email.
+type SendCheck string
+
+const (
+	// SendCheckSend lets the email go.
+	SendCheckSend SendCheck = "send"
+	// SendCheckGone: the entry was removed, or is no longer being processed. Nothing was
+	// written.
+	SendCheckGone SendCheck = "gone"
+	// SendCheckRecipientChanged: the contact was deleted or changed address. The entry was
+	// removed, and the message an earlier attempt recorded was emptied.
+	SendCheckRecipientChanged SendCheck = "recipient_changed"
+	// SendCheckOptedOut: the contact's status on the list now stops the email. The entry was
+	// removed, and the message an earlier attempt recorded was kept whole.
+	SendCheckOptedOut SendCheck = "opted_out"
+)
 
 // EmailQueueSourceCounts breaks one source's queue rows down by what they are
 // waiting on. It answers the question the broadcast page could not: a campaign is
@@ -200,17 +223,23 @@ type EmailQueueRepository interface {
 	// Delete removes a queue entry
 	Delete(ctx context.Context, workspaceID string, entryID string) error
 
-	// DropIfRecipientChanged removes an entry whose contact was deleted, or no longer
-	// holds the address the entry was queued for, and reports whether it did: the email
-	// was built for that contact at that address and must not be sent. An address that
-	// differs by its case alone is the same mailbox. An entry without a contact is
-	// never dropped.
+	// CheckBeforeSend decides whether an entry being processed may still be sent, and
+	// removes it when it may not. The first of these that applies wins:
+	//   - the entry is gone, or no longer processing: it is left alone;
+	//   - its contact was deleted, or no longer holds the address it was queued for: the
+	//     email was built for that contact at that address. An address that differs by its
+	//     case alone is the same mailbox;
+	//   - the contact's status on the list, removed from it or not, is one of the entry's
+	//     blocking statuses.
+	//
+	// An entry without a contact is not checked. No lock outlives the call: a change
+	// committed after it does not stop the email.
 	//
 	// A message history row an earlier attempt wrote for the same message is kept, since
 	// that attempt may have been delivered and its bounces, complaints, unsubscribes and
-	// replies must still find it; its personal content is emptied in the same
-	// transaction, without a timeline entry.
-	DropIfRecipientChanged(ctx context.Context, workspaceID string, entry *EmailQueueEntry) (bool, error)
+	// replies must still find it. When the recipient changed, its personal content is
+	// emptied in the same transaction, without a timeline entry.
+	CheckBeforeSend(ctx context.Context, workspaceID string, entry *EmailQueueEntry) (SendCheck, error)
 
 	// MarkAsPermanentlyFailed records that an entry has spent every attempt and
 	// nothing will retry it on its own. The row is kept rather than deleted: it is

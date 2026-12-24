@@ -175,6 +175,16 @@ type AudienceSettings struct {
 	ExcludeUnsubscribed bool     `json:"exclude_unsubscribed"`
 }
 
+// BlockingStatuses returns the statuses on the broadcast's list that stop an email of it
+// already queued: those its audience leaves out. It keeps the unsubscribed only when asked
+// to, never an address that bounced or complained.
+func (a AudienceSettings) BlockingStatuses() []ContactListStatus {
+	if a.ExcludeUnsubscribed {
+		return OptOutContactListStatuses()
+	}
+	return []ContactListStatus{ContactListStatusBounced, ContactListStatusComplained}
+}
+
 // Value implements the driver.Valuer interface for database serialization
 func (a AudienceSettings) Value() (driver.Value, error) {
 	return json.Marshal(a)

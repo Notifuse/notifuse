@@ -188,6 +188,9 @@ func TestV46UpgradeRefusesToStartAndChangesNothing(t *testing.T) {
 	insertV45Broadcast(t, db, "ok-processed", "processed", now)
 	insertV45QueueRow(t, db, "ok-processed", "sent", 1, 3)
 	insertV45QueueRow(t, db, "ok-processed", "failed", 3, 3)
+	// The provider refused it for good: nothing retries it, though it has attempts left.
+	insertV45Broadcast(t, db, "ok-refused", "processed", now)
+	insertV45QueueRow(t, db, "ok-refused", "failed", 1, 3)
 	insertV45Broadcast(t, db, "ok-cancelled", "cancelled", now)
 	insertSendTask(t, sys, workspace.ID, "ok-cancelled", "completed", `{"send_broadcast":{"recipient_offset":40,"last_processed_email":"m@example.test"}}`, true)
 	insertV45Broadcast(t, db, "ok-failed", "failed", now)
@@ -200,6 +203,8 @@ func TestV46UpgradeRefusesToStartAndChangesNothing(t *testing.T) {
 	insertV45QueueRow(t, db, "no-queue-pending", "pending", 0, 3)
 	insertV45Broadcast(t, db, "no-queue-retry", "cancelled", now)
 	insertV45QueueRow(t, db, "no-queue-retry", "failed", 1, 3)
+	_, err = db.ExecContext(ctx, `UPDATE email_queue SET next_retry_at = NOW() + INTERVAL '1 hour' WHERE source_id = 'no-queue-retry'`)
+	require.NoError(t, err)
 	insertV45Broadcast(t, db, "no-started-at", "scheduled", now)
 	insertV45Broadcast(t, db, "no-started-queued", "draft", nil)
 	insertV45QueueRow(t, db, "no-started-queued", "sent", 1, 3)
@@ -223,6 +228,7 @@ func TestV46UpgradeRefusesToStartAndChangesNothing(t *testing.T) {
 			 '{"kind":"leaf","leaf":{"source":"contacts","contact":{"filters":[{"field_name":"country","field_type":"string","operator":"equals","string_values":["FR"]}]}}}',
 			 'UTC', 1, 'active', 'SELECT email FROM contacts WHERE country = $1', '["FR"]'),
 			('broken', 'Broken', 'red', '{"kind":"leaf"}', 'UTC', 1, 'active', 'SELECT email FROM contacts', '[]'),
+			('odd', 'Odd status', 'red', '{"kind":"leaf"}', 'UTC', 1, 'archived', 'SELECT email FROM contacts', '[]'),
 			('gone', 'Deleted', 'red', '{"kind":"leaf"}', 'UTC', 1, 'deleted', 'SELECT email FROM contacts', '[]')`)
 	require.NoError(t, err)
 
@@ -237,7 +243,7 @@ func TestV46UpgradeRefusesToStartAndChangesNothing(t *testing.T) {
 		return fmt.Sprintf("workspace %s: broadcast %q (%s, status %s) %s. %s", workspace.ID, id, id, status, state, fix)
 	}
 	const sending, queue, started = "is sending, paused or in an A/B test", "still has emails in the queue", "has started sending"
-	require.Len(t, refusal.Reasons, 16)
+	require.Len(t, refusal.Reasons, 17)
 	assert.Contains(t, refusal.Reasons[0], fmt.Sprintf(`workspace %s: 1 external_id value(s) are held by several contacts`, workspace.ID))
 	assert.Contains(t, refusal.Reasons[0], `they are "dup" (2 contacts).`)
 	assert.Equal(t, []string{
@@ -257,6 +263,8 @@ func TestV46UpgradeRefusesToStartAndChangesNothing(t *testing.T) {
 		broadcast("no-task-ran", "scheduled", started),
 	}, refusal.Reasons[1:15])
 	assert.Contains(t, refusal.Reasons[15], fmt.Sprintf(`workspace %s: segment "Broken" (broken) cannot be recompiled: `, workspace.ID))
+	assert.Contains(t, refusal.Reasons[16], fmt.Sprintf(`workspace %s: segment "Odd status" (odd) cannot be recompiled: `, workspace.ID),
+		"every segment the conversion recompiles is checked, whatever its status")
 
 	// Nothing changed, in the workspace that blocks or in the one that was ready.
 	assert.Equal(t, "45", sys.version(t))
@@ -270,7 +278,7 @@ func TestV46UpgradeRefusesToStartAndChangesNothing(t *testing.T) {
 	require.NoError(t, err)
 	_, err = db.ExecContext(ctx, `DELETE FROM email_queue WHERE status IN ('pending', 'failed') AND source_id LIKE 'no-%'`)
 	require.NoError(t, err)
-	_, err = db.ExecContext(ctx, `UPDATE segments SET status = 'deleted' WHERE id = 'broken'`)
+	_, err = db.ExecContext(ctx, `UPDATE segments SET status = 'deleted' WHERE id IN ('broken', 'odd')`)
 	require.NoError(t, err)
 
 	require.NoError(t, sys.run(ctx))

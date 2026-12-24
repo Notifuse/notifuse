@@ -281,7 +281,7 @@ func TestContactOwnedWritesLeaveNoErasedContactReferences(t *testing.T) {
 			assert.Equal(t, sql.NullString{String: otherEvent.BounceDiagnostic, Valid: true}, unrelated.diagnostic)
 			assert.Empty(t, f.rowsNaming(t, id))
 			assert.Zero(t, f.count(t, `SELECT count(*) FROM contact_timeline WHERE entity_id = $1`, racingEvent.ID))
-			assert.Zero(t, f.count(t, `SELECT count(*) FROM data_retention_erasure_queue WHERE contact_id = $1::uuid`, id))
+			assert.Equal(t, 1, f.recentRequests(t, id))
 		}
 	}
 

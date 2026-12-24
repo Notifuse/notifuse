@@ -100,7 +100,7 @@ const (
 )
 
 func TestDataRetentionRepository_DeleteExpiredContacts(t *testing.T) {
-	t.Run("one transaction: recheck, queue, hash and delete list rows, queued mail, memberships, contacts", func(t *testing.T) {
+	t.Run("one transaction: recheck, hash and delete list rows, queued mail, memberships, contacts, then queue", func(t *testing.T) {
 		repo, mock := setupDataRetentionTest(t)
 		q := domain.ExpiredContactsQuery{EngagedBefore: time.Now(), AfterContactID: expiredContactA, ExemptListIDs: []string{"vip"}}
 		ids, addresses := `{"`+expiredContactA+`"}`, `{"a@x"}`
@@ -112,10 +112,6 @@ func TestDataRetentionRepository_DeleteExpiredContacts(t *testing.T) {
 		mock.ExpectQuery(`(?s)SELECT c.id::text, c.email FROM contacts c.*c.id = ANY\(\$6::uuid\[\]\).*db_created_at <= NOW\(\) - INTERVAL '7 days'.*ORDER BY c.id\s+FOR UPDATE OF c`).
 			WithArgs("", q.EngagedBefore, "{}", `{"vip"}`, "{}", `{"`+expiredContactA+`","`+expiredContactB+`"}`).
 			WillReturnRows(sqlmock.NewRows([]string{"id", "email"}).AddRow(expiredContactA, "a@x"))
-		mock.ExpectExec(`(?s)INSERT INTO data_retention_erasure_queue \(email, contact_id, run_id\)\s+SELECT doomed.email, doomed.id, \$3`+
-			`\s+FROM unnest\(\$1::uuid\[\], \$2::text\[\]\) AS doomed\(id, email\)`+
-			`\s+ON CONFLICT \(contact_id\) WHERE contact_id IS NOT NULL\s+DO UPDATE SET email = EXCLUDED.email, run_id = EXCLUDED.run_id`).
-			WithArgs(ids, addresses, "run-1").WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectExec(`(?s)WITH gone AS \(\s*DELETE FROM contact_lists cl\s+USING unnest\(\$1::uuid\[\], \$2::text\[\]\) AS doomed\(id, email\)\s+WHERE cl.contact_id = doomed.id`+
 			`.*contact_opt_out_hash\(gone.email\)`).
 			WithArgs(ids, addresses, "retention").WillReturnResult(sqlmock.NewResult(0, 2))
@@ -125,6 +121,11 @@ func TestDataRetentionRepository_DeleteExpiredContacts(t *testing.T) {
 		mock.ExpectExec(`DELETE FROM contact_segments WHERE contact_id = ANY\(\$1::uuid\[\]\)`).WithArgs(ids).WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectExec(`DELETE FROM contacts WHERE id = ANY\(\$1::uuid\[\]\)`).WithArgs(ids).WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectExec(`DELETE FROM contact_companies WHERE contact_id = ANY\(\$1::uuid\[\]\)`).WithArgs(ids).WillReturnResult(sqlmock.NewResult(0, 1))
+		// Last: each request carries the time its contact was deleted.
+		mock.ExpectExec(`(?s)INSERT INTO data_retention_erasure_queue \(email, contact_id, run_id, enqueued_at\)\s+SELECT doomed.email, doomed.id, \$3, clock_timestamp\(\)`+
+			`\s+FROM unnest\(\$1::uuid\[\], \$2::text\[\]\) AS doomed\(id, email\)`+
+			`\s+ON CONFLICT \(contact_id\) WHERE contact_id IS NOT NULL\s+DO UPDATE SET email = EXCLUDED.email, run_id = EXCLUDED.run_id, enqueued_at = EXCLUDED.enqueued_at`).
+			WithArgs(ids, addresses, "run-1").WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectCommit()
 
 		deleted, optOuts, err := repo.DeleteExpiredContacts(context.Background(), "ws", "run-1", q, []string{expiredContactA, expiredContactB})
@@ -208,29 +209,65 @@ func TestDataRetentionRepository_CountExpiredContacts(t *testing.T) {
 }
 
 func TestDataRetentionRepository_ErasureQueue(t *testing.T) {
-	t.Run("the requests to finish, oldest first; one whose contact still exists is left out before the limit", func(t *testing.T) {
+	// The parentheses matter: without them a request that names no contact would escape the
+	// bound and the cursor, and come back on every page.
+	const queueSQL = `(?s)SELECT q.id::text, q.email, COALESCE\(q.contact_id::text, ''\), q.enqueued_at\s+FROM data_retention_erasure_queue q` +
+		`\s+WHERE \(q.contact_id IS NULL OR NOT EXISTS \(SELECT 1 FROM contacts c WHERE c.id = q.contact_id\)\)` +
+		`\s+AND q.enqueued_at <= \$1` +
+		`\s+AND \(\$2::timestamptz IS NULL OR \(q.enqueued_at, q.id\) > \(\$2::timestamptz, \$3::uuid\)\)` +
+		`\s+ORDER BY q.enqueued_at, q.id LIMIT \$4`
+	until := time.Date(2026, 12, 23, 3, 0, 0, 0, time.UTC)
+	at := until.Add(-time.Hour)
+
+	t.Run("the first page: the requests to finish, oldest first; one whose contact still exists is left out before the limit", func(t *testing.T) {
 		repo, mock := setupDataRetentionTest(t)
-		mock.ExpectQuery(`(?s)SELECT q.id::text, q.email, COALESCE\(q.contact_id::text, ''\)\s+FROM data_retention_erasure_queue q` +
-			`\s+WHERE q.contact_id IS NULL OR NOT EXISTS \(SELECT 1 FROM contacts c WHERE c.id = q.contact_id\)` +
-			`\s+ORDER BY q.enqueued_at, q.id LIMIT \$1`).
-			WithArgs(200).
-			WillReturnRows(sqlmock.NewRows([]string{"id", "email", "contact_id"}).
-				AddRow("r-1", "a@x", expiredContactA).
-				AddRow("r-2", "b@x", ""))
-		requests, err := repo.ErasureQueue(context.Background(), "ws", 200)
+		mock.ExpectQuery(queueSQL).
+			WithArgs(until, nil, nil, 200).
+			WillReturnRows(sqlmock.NewRows([]string{"id", "email", "contact_id", "enqueued_at"}).
+				AddRow("r-1", "a@x", expiredContactA, at).
+				AddRow("r-2", "b@x", "", at))
+		requests, err := repo.ErasureQueue(context.Background(), "ws", until, nil, 200)
 		require.NoError(t, err)
 		assert.Equal(t, []domain.ErasureRequest{
-			{ID: "r-1", Email: "a@x", ContactID: expiredContactA},
-			{ID: "r-2", Email: "b@x"},
+			{ID: "r-1", Email: "a@x", ContactID: expiredContactA, EnqueuedAt: at},
+			{ID: "r-2", Email: "b@x", EnqueuedAt: at},
 		}, requests)
+	})
+
+	t.Run("the next page starts after the request given", func(t *testing.T) {
+		repo, mock := setupDataRetentionTest(t)
+		mock.ExpectQuery(queueSQL).WithArgs(until, at, "r-2", 200).
+			WillReturnRows(sqlmock.NewRows([]string{"id", "email", "contact_id", "enqueued_at"}))
+		requests, err := repo.ErasureQueue(context.Background(), "ws", until, &domain.ErasureRequest{ID: "r-2", EnqueuedAt: at}, 200)
+		require.NoError(t, err)
+		assert.Empty(t, requests)
 	})
 
 	t.Run("an error is returned", func(t *testing.T) {
 		repo, mock := setupDataRetentionTest(t)
 		mock.ExpectQuery(`FROM data_retention_erasure_queue`).WillReturnError(assert.AnError)
-		_, err := repo.ErasureQueue(context.Background(), "ws", 200)
+		_, err := repo.ErasureQueue(context.Background(), "ws", until, nil, 200)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to read the erasure queue")
+	})
+}
+
+func TestDataRetentionRepository_ErasureQueueBound(t *testing.T) {
+	t.Run("the time of the database", func(t *testing.T) {
+		repo, mock := setupDataRetentionTest(t)
+		now := time.Date(2026, 12, 23, 3, 0, 0, 0, time.UTC)
+		mock.ExpectQuery(`SELECT clock_timestamp\(\)`).WillReturnRows(sqlmock.NewRows([]string{"now"}).AddRow(now))
+		got, err := repo.ErasureQueueBound(context.Background(), "ws")
+		require.NoError(t, err)
+		assert.Equal(t, now, got)
+	})
+
+	t.Run("an error is returned", func(t *testing.T) {
+		repo, mock := setupDataRetentionTest(t)
+		mock.ExpectQuery(`SELECT clock_timestamp\(\)`).WillReturnError(assert.AnError)
+		_, err := repo.ErasureQueueBound(context.Background(), "ws")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "failed to read the time of the database")
 	})
 }
 

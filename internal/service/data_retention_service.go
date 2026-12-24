@@ -30,10 +30,13 @@ const DataRetentionLastRunSettingKey = "data_retention_last_run"
 // Run budgets: a first run on a large workspace spreads over several days rather than
 // flooding webhook subscribers with contact.deleted deliveries or holding the database.
 const (
-	retentionContactBatch    = 200
-	retentionContactBudget   = 5000
-	retentionDrainBatch      = 200
-	retentionDrainBudget     = 5000
+	retentionContactBatch  = 200
+	retentionContactBudget = 5000
+	retentionDrainBatch    = 200
+	// Each contact a run purges takes one pass in that run and another in a later one. The
+	// oldest requests go first, so there is room for both: a purge that uses its whole
+	// budget every day still erases the history of its contacts the same day.
+	retentionDrainBudget     = 2 * retentionContactBudget
 	retentionCategoryBatch   = 5000
 	retentionCategoryBudget  = 500000
 	retentionRunsShown       = 20
@@ -801,26 +804,39 @@ func (s *DataRetentionService) purgeContacts(ctx context.Context, workspaceID, r
 
 // drainErasureQueue finishes the erasure requests of the contacts that were deleted, by the
 // purge or by a deletion that stopped half way, up to a budget. The repository leaves out the
-// requests whose contact still exists: its rows are a live contact's. The eraser closes each
-// request it finishes; one whose erasure fails goes to the back of the queue and the drain
-// goes on; it is counted, and the next run tries it again.
+// requests whose contact still exists: its rows are a live contact's. The eraser keeps a
+// request it finishes too soon after the deletion, and the next run finishes it again and
+// closes it. One whose erasure fails goes to the back of the queue and the drain goes on; it
+// is counted, and the next run tries it again.
+//
+// Each request is read once in a run: the queue is read along (enqueued_at, id), up to the
+// time the drain began. That time is read here, after the contacts of this run were purged,
+// so their requests are in it. A failed request can go back exactly at that time: it is
+// remembered, and skipped.
 func (s *DataRetentionService) drainErasureQueue(ctx context.Context, workspaceID string) (failures int, remaining bool, err error) {
+	until, err := s.repo.ErasureQueueBound(ctx, workspaceID)
+	if err != nil {
+		return 0, false, err
+	}
 	failed := map[string]struct{}{}
+	var after *domain.ErasureRequest
 	done := 0
 	for done < retentionDrainBudget {
 		if ctx.Err() != nil {
 			return failures, true, nil
 		}
-		requests, err := s.repo.ErasureQueue(ctx, workspaceID, retentionDrainBatch)
+		requests, err := s.repo.ErasureQueue(ctx, workspaceID, until, after, min(retentionDrainBatch, retentionDrainBudget-done))
 		if err != nil {
 			return failures, false, err
 		}
-		progressed := false
+		if len(requests) == 0 {
+			return failures, false, nil
+		}
 		for _, request := range requests {
+			after = &request
 			if _, seen := failed[request.ID]; seen {
 				continue
 			}
-			progressed = true
 			done++
 			if err := s.eraser.EraseDeletedContact(ctx, workspaceID, request); err != nil {
 				s.logger.WithField("workspace_id", workspaceID).WithField("error", err.Error()).Warn("Failed to erase the history of a deleted contact")
@@ -830,9 +846,6 @@ func (s *DataRetentionService) drainErasureQueue(ctx context.Context, workspaceI
 					return failures, false, err
 				}
 			}
-		}
-		if !progressed {
-			return failures, false, nil // empty, or only requests that failed this run
 		}
 	}
 	return failures, true, nil

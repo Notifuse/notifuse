@@ -140,12 +140,14 @@ func (r *dataRetentionRepository) CountExpiredContacts(ctx context.Context, work
 const (
 	// The unique index on contact_id is partial, and PostgreSQL only takes it for the
 	// conflict with its predicate repeated. A request the contact already had (a manual
-	// deletion given up before the contact row) is taken over, with the address of now.
-	queueExpiredContactsSQL = `INSERT INTO data_retention_erasure_queue (email, contact_id, run_id)
-		SELECT doomed.email, doomed.id, $3
+	// deletion given up before the contact row) is taken over, with the address of now and
+	// the time of this deletion. The clock's time, not the transaction's, which may have
+	// waited for a lock.
+	queueExpiredContactsSQL = `INSERT INTO data_retention_erasure_queue (email, contact_id, run_id, enqueued_at)
+		SELECT doomed.email, doomed.id, $3, clock_timestamp()
 		FROM unnest($1::uuid[], $2::text[]) AS doomed(id, email)
 		ON CONFLICT (contact_id) WHERE contact_id IS NOT NULL
-		DO UPDATE SET email = EXCLUDED.email, run_id = EXCLUDED.run_id`
+		DO UPDATE SET email = EXCLUDED.email, run_id = EXCLUDED.run_id, enqueued_at = EXCLUDED.enqueued_at`
 
 	// deleteExpiredListRowsSQL is Lot 0's delete-and-hash statement in its batch form: the
 	// rows are deleted and their opt-outs hashed in one statement.
@@ -220,9 +222,6 @@ func (r *dataRetentionRepository) DeleteExpiredContacts(ctx context.Context, wor
 			return nil
 		}
 		doomed, addresses := pq.Array(deleted), pq.Array(emails)
-		if _, err := tx.ExecContext(ctx, queueExpiredContactsSQL, doomed, addresses, runID); err != nil {
-			return fmt.Errorf("failed to queue the erasure: %w", err)
-		}
 		result, err := tx.ExecContext(ctx, deleteExpiredListRowsSQL, doomed, addresses, string(domain.OptOutHashSourceRetention))
 		if err != nil {
 			return fmt.Errorf("failed to record opt-out hashes: %w", err)
@@ -242,6 +241,10 @@ func (r *dataRetentionRepository) DeleteExpiredContacts(ctx context.Context, wor
 			if _, err := tx.ExecContext(ctx, statement, doomed); err != nil {
 				return fmt.Errorf("failed to delete expired contacts: %w", err)
 			}
+		}
+		// Last, so that each request carries the time its contact was deleted.
+		if _, err := tx.ExecContext(ctx, queueExpiredContactsSQL, doomed, addresses, runID); err != nil {
+			return fmt.Errorf("failed to queue the erasure: %w", err)
 		}
 		return nil
 	})
@@ -289,17 +292,35 @@ func (r *dataRetentionRepository) Requeue(ctx context.Context, workspaceID, requ
 // The requests whose contact still exists are left out before the limit: a manual deletion
 // that stopped before the contact row leaves its request for as long as the contact lives,
 // and any number of those must not hide the requests to finish.
-const erasureQueueSQL = `SELECT q.id::text, q.email, COALESCE(q.contact_id::text, '')
+const erasureQueueSQL = `SELECT q.id::text, q.email, COALESCE(q.contact_id::text, ''), q.enqueued_at
 	FROM data_retention_erasure_queue q
-	WHERE q.contact_id IS NULL OR NOT EXISTS (SELECT 1 FROM contacts c WHERE c.id = q.contact_id)
-	ORDER BY q.enqueued_at, q.id LIMIT $1`
+	WHERE (q.contact_id IS NULL OR NOT EXISTS (SELECT 1 FROM contacts c WHERE c.id = q.contact_id))
+	AND q.enqueued_at <= $1
+	AND ($2::timestamptz IS NULL OR (q.enqueued_at, q.id) > ($2::timestamptz, $3::uuid))
+	ORDER BY q.enqueued_at, q.id LIMIT $4`
 
-func (r *dataRetentionRepository) ErasureQueue(ctx context.Context, workspaceID string, limit int) ([]domain.ErasureRequest, error) {
+func (r *dataRetentionRepository) ErasureQueueBound(ctx context.Context, workspaceID string) (time.Time, error) {
+	db, err := r.db(ctx, workspaceID)
+	if err != nil {
+		return time.Time{}, err
+	}
+	var now time.Time
+	if err := db.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); err != nil {
+		return time.Time{}, fmt.Errorf("failed to read the time of the database: %w", err)
+	}
+	return now, nil
+}
+
+func (r *dataRetentionRepository) ErasureQueue(ctx context.Context, workspaceID string, until time.Time, after *domain.ErasureRequest, limit int) ([]domain.ErasureRequest, error) {
 	db, err := r.db(ctx, workspaceID)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.QueryContext(ctx, erasureQueueSQL, limit)
+	var afterTime, afterID interface{}
+	if after != nil {
+		afterTime, afterID = after.EnqueuedAt, after.ID
+	}
+	rows, err := db.QueryContext(ctx, erasureQueueSQL, until, afterTime, afterID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the erasure queue: %w", err)
 	}
@@ -307,7 +328,7 @@ func (r *dataRetentionRepository) ErasureQueue(ctx context.Context, workspaceID 
 	var requests []domain.ErasureRequest
 	for rows.Next() {
 		var request domain.ErasureRequest
-		if err := rows.Scan(&request.ID, &request.Email, &request.ContactID); err != nil {
+		if err := rows.Scan(&request.ID, &request.Email, &request.ContactID, &request.EnqueuedAt); err != nil {
 			return nil, err
 		}
 		requests = append(requests, request)

@@ -168,6 +168,21 @@ func (mr *MockContactErasureRepositoryMockRecorder) PurgeOptOutHashes(arg0, arg1
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PurgeOptOutHashes", reflect.TypeOf((*MockContactErasureRepository)(nil).PurgeOptOutHashes), arg0, arg1, arg2)
 }
 
+// RequestIsSettled mocks base method.
+func (m *MockContactErasureRepository) RequestIsSettled(arg0 context.Context, arg1, arg2 string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RequestIsSettled", arg0, arg1, arg2)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// RequestIsSettled indicates an expected call of RequestIsSettled.
+func (mr *MockContactErasureRepositoryMockRecorder) RequestIsSettled(arg0, arg1, arg2 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RequestIsSettled", reflect.TypeOf((*MockContactErasureRepository)(nil).RequestIsSettled), arg0, arg1, arg2)
+}
+
 // ResumableRequests mocks base method.
 func (m *MockContactErasureRepository) ResumableRequests(arg0 context.Context, arg1 string, arg2 domain.ContactDesignation) ([]domain.ErasureRequest, error) {
 	m.ctrl.T.Helper()

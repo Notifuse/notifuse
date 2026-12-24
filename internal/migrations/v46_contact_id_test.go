@@ -205,7 +205,7 @@ func TestPrecheckContactIdentityV46_GivesEveryReason(t *testing.T) {
 			AddRow("b-queue", "Drain", "processed", "queue").
 			AddRow("b-send", "Launch", "processing", "sending").
 			AddRow("b-task", "Planned", "scheduled", "started"))
-	mock.ExpectQuery(`SELECT id, name, tree FROM segments WHERE status IN \('active', 'building'\) ORDER BY id`).
+	mock.ExpectQuery(`SELECT id, name, tree FROM segments WHERE status <> 'deleted' ORDER BY id`).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "tree"}).
 			AddRow("ok", "Fine", []byte(`{"kind":"leaf","leaf":{"source":"contacts","contact":{"filters":[{"field_name":"country","field_type":"string","operator":"equals","string_values":["FR"]}]}}}`)).
 			AddRow("broken", "Broken", []byte(`{"kind":"leaf"}`)))
@@ -290,7 +290,7 @@ func TestV46BroadcastsInFlightSQL_ReadsOnlyWhatExists(t *testing.T) {
 	assert.Contains(t, early, `b.status IN (`+v46BroadcastSendingStatuses+`) THEN 'sending'`)
 
 	full := v46BroadcastsInFlightSQL(v46ShapeOf45)
-	assert.Contains(t, full, `q.status IN ('pending', 'processing', 'paused') OR (q.status = 'failed' AND q.attempts < q.max_attempts)`)
+	assert.Contains(t, full, `q.status IN ('pending', 'processing', 'paused') OR (q.status = 'failed' AND q.attempts < q.max_attempts AND q.next_retry_at IS NOT NULL)`)
 	assert.Contains(t, full, `b.started_at IS NOT NULL`)
 	assert.Contains(t, full, `m.broadcast_id = b.id`)
 	assert.Contains(t, full, `b.status NOT IN (`+v46BroadcastTerminalStatuses+`)`)

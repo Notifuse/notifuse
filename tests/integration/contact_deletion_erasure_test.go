@@ -325,11 +325,11 @@ func TestContactDeletionErasure(t *testing.T) {
 	})
 
 	// The request written at the start of the deletion is what a retry or the daily run
-	// would finish from: it is removed once everything is erased, and only then.
-	t.Run("the erasure request is removed once the deletion is complete", func(t *testing.T) {
+	// finishes from: it stays until the next daily run, which erases what landed meanwhile.
+	t.Run("the erasure request is kept for the next daily run", func(t *testing.T) {
 		var requests int
 		require.NoError(t, wsDB.QueryRow(`SELECT count(*) FROM data_retention_erasure_queue`).Scan(&requests))
-		assert.Zero(t, requests)
+		assert.Equal(t, 1, requests)
 	})
 
 	// The segment.left event the deletion sends still tells subscribers which address

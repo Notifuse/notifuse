@@ -383,11 +383,15 @@ func (s *ContactService) DeleteContact(ctx context.Context, workspaceID string, 
 	// bounced or complained), under the address read again with the row locked; with
 	// forget_opt_outs, nothing is kept, not even a hash an earlier, interrupted attempt
 	// recorded. A contact already gone must NOT abort the rest: another call got there
-	// first, and what follows is idempotent.
-	email, _, err := s.erasureRepo.DeleteContact(ctx, workspaceID, *request, opts.ForgetOptOuts, domain.OptOutHashSourceDelete)
+	// first, and what follows is idempotent. But that call may have kept the opt-outs this
+	// one was asked to forget, so this one is answered as if it had come after.
+	email, deleted, err := s.erasureRepo.DeleteContact(ctx, workspaceID, *request, opts.ForgetOptOuts, domain.OptOutHashSourceDelete)
 	if err != nil {
 		s.logger.WithField("contact_id", contact.ID).Error(fmt.Sprintf("Failed to delete contact: %v", err))
 		return fmt.Errorf("failed to delete contact: %w", err)
+	}
+	if !deleted && opts.ForgetOptOuts {
+		return s.finishDeletionOfGoneContact(ctx, workspaceID, designation, opts)
 	}
 	request.Email = email
 
@@ -427,6 +431,11 @@ func isContactNotFound(err error) bool {
 // finishDeletionOfGoneContact handles a deletion that designates no contact: it finishes the
 // erasure requests left for it (a deletion interrupted after the contact row, or one the
 // retention run has not finished yet), none of which names a contact that still exists.
+//
+// With forget_opt_outs, an id that designates nobody any more is not found, even when it left
+// a request: that request is finished, but the opt-outs are kept. Hashes are kept by address
+// alone: another contact may have held this one since, and left its own opt-outs there. Only a
+// caller that names the address can have them forgotten.
 func (s *ContactService) finishDeletionOfGoneContact(ctx context.Context, workspaceID string, designation domain.ContactDesignation, opts domain.DeleteContactOptions) error {
 	requests, err := s.erasureRepo.ResumableRequests(ctx, workspaceID, designation)
 	if err != nil {
@@ -463,6 +472,9 @@ func (s *ContactService) finishDeletionOfGoneContact(ctx context.Context, worksp
 			return err
 		}
 	}
+	if designation.ContactID != "" && opts.ForgetOptOuts {
+		return domain.ErrContactNotFound
+	}
 	return nil
 }
 
@@ -479,10 +491,17 @@ func (s *ContactService) EraseDeletedContact(ctx context.Context, workspaceID st
 	return s.finishErasure(ctx, workspaceID, request)
 }
 
-// finishErasure erases what follows the contact row in a deletion, then removes the
-// request. The request is removed only once every step succeeded, and nowhere else: a
-// request left behind is one somebody still has to finish.
+// finishErasure erases what follows the contact row in a deletion, then removes the request
+// if it was settled when this pass began. A write in flight during the deletion can land
+// behind a pass that follows it closely, so that pass leaves the request, and the next daily
+// run erases again. The age is read before the first step: read at the end, it could count
+// the time this pass took. The request is removed only once every step succeeded, and
+// nowhere else: a request left behind is one somebody still has to finish.
 func (s *ContactService) finishErasure(ctx context.Context, workspaceID string, request domain.ErasureRequest) error {
+	settled, err := s.erasureRepo.RequestIsSettled(ctx, workspaceID, request.ID)
+	if err != nil {
+		return err
+	}
 	if request.ContactID != "" {
 		if err := s.eraseHistory(ctx, workspaceID, request.ContactID); err != nil {
 			return err
@@ -490,6 +509,9 @@ func (s *ContactService) finishErasure(ctx context.Context, workspaceID string, 
 	}
 	if err := s.eraseByAddress(ctx, workspaceID, request.Scope()); err != nil {
 		return err
+	}
+	if !settled {
+		return nil
 	}
 	if err := s.erasureRepo.CloseRequest(ctx, workspaceID, request.ID); err != nil {
 		return fmt.Errorf("failed to remove the erasure request: %w", err)

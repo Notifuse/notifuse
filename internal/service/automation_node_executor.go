@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
@@ -255,7 +256,12 @@ func (e *EmailNodeExecutor) Execute(ctx context.Context, params NodeExecutionPar
 	// list are emailed by design, and so are contacts removed from it. A removal ends
 	// membership but not the opt-out, bounce or complaint on the row, so the row is read
 	// whether or not the contact was removed.
+	//
+	// The same statuses go with the queued email, and the worker reads the row again just
+	// before it sends. An email that no status stops carries an empty list.
+	blockingStatuses := []domain.ContactListStatus{}
 	if isSubscriptionSensitiveCategory(template.Category) && params.Automation.ListID != "" {
+		blockingStatuses = domain.OptOutContactListStatuses()
 		contactList, clErr := e.contactListRepo.GetContactListIncludingRemoved(
 			ctx,
 			params.WorkspaceID,
@@ -269,10 +275,7 @@ func (e *EmailNodeExecutor) Execute(ctx context.Context, params NodeExecutionPar
 			}
 		} else {
 			// Contact has a row on the list, removed or not — check status
-			switch contactList.Status {
-			case domain.ContactListStatusUnsubscribed,
-				domain.ContactListStatusBounced,
-				domain.ContactListStatusComplained:
+			if slices.Contains(blockingStatuses, contactList.Status) {
 				exitReason := string(contactList.Status)
 				e.logger.WithFields(map[string]interface{}{
 					"workspace_id":      params.WorkspaceID,
@@ -448,7 +451,8 @@ func (e *EmailNodeExecutor) Execute(ctx context.Context, params NodeExecutionPar
 			// The list this email is sent for, as broadcasts set it. The worker stores
 			// it as message_history.list_id, which the complaint/bounce trigger needs
 			// to record the contact's status on the list.
-			ListID: listID,
+			ListID:           listID,
+			BlockingStatuses: blockingStatuses,
 			// The version and data it was rendered from, as broadcasts record them: the
 			// worker stores both in message_history, where the web version and the
 			// console's message preview render the email again from them.

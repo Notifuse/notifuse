@@ -1347,6 +1347,7 @@ func TestQueueMessageSender_BuildQueueEntry(t *testing.T) {
 		assert.Contains(t, entry.Payload.Subject, "Hello")
 		assert.NotEmpty(t, entry.Payload.HTMLContent)
 		assert.Equal(t, 100, entry.Payload.RateLimitPerMinute)
+		assert.Equal(t, broadcast.Audience.BlockingStatuses(), entry.Payload.BlockingStatuses)
 		assert.Equal(t, 3, entry.MaxAttempts)
 	})
 
