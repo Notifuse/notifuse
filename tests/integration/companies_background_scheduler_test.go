@@ -448,8 +448,10 @@ func fanOutBatchTimes(t *testing.T, db *sql.DB, companyID string) []time.Time {
 
 // TestBackgroundCategoriesAlternateAcrossWorkspaces runs the segment queue tasks of two
 // workspaces through the scheduler, in both modes, with the same processor. In the first, the
-// queue is loaded and claimable, a deletion always has batches left, and a company with many
-// contacts is changed every 5 s, so its fan-out always has work: every pass makes background
+// queue is loaded and claimable, a deletion always has batches left, and two companies with
+// many contacts have a fan-out under way. One of them is changed every 5 s: a batch skips it
+// while that change holds its row, and takes the other. So the fan-out always has work: every
+// pass makes background
 // attempts, deletion and fan-out batches alternate one by one, across passes too, and the
 // fan-out advances. In the second, nothing is claimable: its deletion runs more batches in one
 // pass than the bound on attempts made while requests wait, and finishes.
@@ -458,9 +460,11 @@ func TestBackgroundCategoriesAlternateAcrossWorkspaces(t *testing.T) {
 		busyRuntimeSeconds = 10
 		idleRuntimeSeconds = 16
 		busyDeleteBatches  = 30
-		fanOutContacts     = 15 * domain.CompanyFanOutBatchSize
-		idleDeleteBatches  = 40
-		queueLoad          = 60000
+		fanOutContacts     = 5 * domain.CompanyFanOutBatchSize
+		// With F's first sweep, more batches than D's deletion has.
+		steadyContacts    = 28 * domain.CompanyFanOutBatchSize
+		idleDeleteBatches = 40
+		queueLoad         = 60000
 		// The bound on the attempts of a pass made while a request is claimable.
 		attemptsPerPass = 20
 	)
@@ -488,10 +492,13 @@ func TestBackgroundCategoriesAlternateAcrossWorkspaces(t *testing.T) {
 			busy.linkMany(t, d, busyDeleteBatches*domain.CompanyDeleteBatchSize, "d")
 			fo := busy.company(t, &domain.Company{Name: "F"})
 			busy.linkMany(t, fo, fanOutContacts, "f")
+			g := busy.company(t, &domain.Company{Name: "G"})
+			busy.linkMany(t, g, steadyContacts, "g")
 			_, err := busy.db.Exec(`UPDATE companies SET segment_swept_revision = segment_refresh_revision, segment_refresh_cursor = NULL`)
 			require.NoError(t, err)
 			busy.markDeleting(t, d)
 			busy.requestRefresh(t, fo)
+			busy.requestRefresh(t, g)
 			_, err = busy.db.Exec(`INSERT INTO contact_segment_queue (contact_id, queued_at)
 				SELECT gen_random_uuid(), NOW() - INTERVAL '1 hour' FROM generate_series(1, $1)`, queueLoad)
 			require.NoError(t, err)
@@ -563,7 +570,7 @@ func TestBackgroundCategoriesAlternateAcrossWorkspaces(t *testing.T) {
 
 			busyStarts := log.passStarts(busy.ws)
 			dBatches := deletionBatchTimes(t, busy.db, d)
-			fBatches := fanOutBatchTimes(t, busy.db, fo)
+			fBatches := append(fanOutBatchTimes(t, busy.db, fo), fanOutBatchTimes(t, busy.db, g)...)
 			idleStarts := log.passStarts(idle.ws)
 			eBatches := deletionBatchTimes(t, idle.db, e)
 			t.Logf("busy: %d passes, %d deletion and %d fan-out batches, swept revision %d -> %d; idle: %d passes, %d deletion batches",
@@ -586,12 +593,13 @@ func TestBackgroundCategoriesAlternateAcrossWorkspaces(t *testing.T) {
 			assert.GreaterOrEqual(t, complete, 2, "D's deletion spans passes")
 
 			// The categories alternate one batch at a time while D has batches left, across
-			// passes too: between two batches of D there is exactly one batch of F.
+			// passes too: between two batches of D there is exactly one batch of F or G.
 			for i := 1; i < len(dBatches); i++ {
 				assert.Equal(t, 1, countIn(fBatches, dBatches[i-1], dBatches[i]), "one fan-out batch between deletion batches %d and %d", i, i+1)
 			}
-			// The fan-out advances: its sweeps acknowledge the changes made during the run.
-			assert.Greater(t, endRevision, startRevision, "F's fan-out acknowledged later changes")
+			// The fan-out advances: F's first sweep acknowledges the request made before the run,
+			// the next ones the changes made during it.
+			assert.Greater(t, endRevision, startRevision+1, "F's fan-out acknowledged later changes")
 			assert.GreaterOrEqual(t, len(fBatches), busyDeleteBatches-1)
 
 			// Idle workspace: with nothing claimable, one pass runs more attempts than the

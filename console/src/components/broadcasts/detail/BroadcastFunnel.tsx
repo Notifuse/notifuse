@@ -39,12 +39,12 @@ export function BroadcastFunnel({ stats, smtp, untracked, web, selected, onSelec
 
   const opensBase = trackedBase(sent, stats.total_opens_tracked)
   const clicksBase = trackedBase(sent, stats.total_clicks_tracked)
-  const smtpNote = t`SMTP provider doesn't support delivery webhooks, so delivery status cannot be tracked`
+  const smtpNote = t`No delivery events received via SMTP relay webhook for this broadcast.`
   const notTracked = t`Not tracked`
 
   const items: KpiItem[] = [
     { key: 'sent', label: t`Sent`, value: int(sent), sub: share(sent, sent), onClick: () => onSelect('sent'), active: selected === 'sent' },
-    smtp
+    smtp && stats.total_delivered === 0
       ? { key: 'delivered', label: t`Delivered`, value: <Tooltip title={smtpNote}><span>—</span></Tooltip> }
       : {
           key: 'delivered',
@@ -116,7 +116,7 @@ export function BroadcastFunnel({ stats, smtp, untracked, web, selected, onSelec
       count: stats.total_bounced,
       of: sent,
       tone: 'warning',
-      smtpNote: smtp ? t`SMTP provider doesn't support bounce webhooks, so bounce status cannot be tracked` : undefined
+      smtpNote: smtp && stats.total_bounced === 0 ? t`No bounce events received via SMTP relay webhook for this broadcast.` : undefined
     },
     {
       key: 'complained',
@@ -124,7 +124,7 @@ export function BroadcastFunnel({ stats, smtp, untracked, web, selected, onSelec
       count: stats.total_complained,
       of: sent,
       tone: 'danger',
-      smtpNote: smtp ? t`SMTP provider doesn't support complaint webhooks, so spam complaints cannot be tracked` : undefined
+      smtpNote: smtp && stats.total_complained === 0 ? t`No complaint events received via SMTP relay webhook for this broadcast.` : undefined
     },
     { key: 'unsubscribed', label: t`Unsubscribed`, count: stats.total_unsubscribed, of: sent, tone: 'warning' },
     // A failed email was never sent: its share is over everything attempted.

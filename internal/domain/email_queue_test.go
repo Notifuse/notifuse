@@ -357,3 +357,22 @@ func TestEmailQueuePayload_TextContent(t *testing.T) {
 		assert.Equal(t, "Line 1\nLine 2", p.TextContent)
 	})
 }
+
+// An entry nothing stops says so: without the field, it could not be told from one queued
+// before the field existed.
+func TestEmailQueuePayload_BlockingStatuses(t *testing.T) {
+	raw, err := json.Marshal(EmailQueuePayload{BlockingStatuses: []ContactListStatus{}})
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), `"blocking_statuses":[]`)
+
+	for stored, want := range map[string][]ContactListStatus{
+		`{}`:                         nil,
+		`{"blocking_statuses":null}`: nil,
+		`{"blocking_statuses":[]}`:   {},
+		`{"blocking_statuses":["bounced","complained"]}`: {ContactListStatusBounced, ContactListStatusComplained},
+	} {
+		var payload EmailQueuePayload
+		require.NoError(t, json.Unmarshal([]byte(stored), &payload))
+		assert.Equal(t, want, payload.BlockingStatuses, stored)
+	}
+}

@@ -2,6 +2,7 @@ package migrations
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"sort"
 	"strings"
@@ -25,7 +26,7 @@ import (
 //   - the contact's own rows (list subscriptions, segment memberships, the segment queue,
 //     engagement, journeys, the trigger log, the timeline, custom events) lose their address
 //     column and get contact_id, NOT NULL. A row whose address no contact holds belongs to
-//     nobody: it is counted, logged and deleted;
+//     nobody: it is counted, logged and deleted. The opt-outs among them are kept as hashes;
 //   - what was addressed to an email (message history, the email queue, inbound webhook
 //     events, web sessions, pages and goals) keeps that address as it was written and gets
 //     contact_id beside it, nullable: the id of the contact that holds the address today,
@@ -36,7 +37,7 @@ import (
 // timeline entry, sends a webhook or starts an automation: user triggers are disabled for
 // the duration.
 //
-// It does nothing on a workspace that already has contacts.id, so it is safe to run again.
+// On a converted workspace only legacy trigger names from earlier v46 builds need upgrading.
 
 // v46ContactIdentityTables are the tables the conversion locks, in the order it locks them,
 // and whose user triggers it disables: the tables it rewrites, automation_node_executions
@@ -194,6 +195,48 @@ func v46DeleteOrphansSQL(t v46ContactTable) string {
 	return fmt.Sprintf(`DELETE FROM %[1]s t USING v46_loose_addresses l WHERE l.contact_id IS NULL AND t.%[2]s = l.email`, t.name, t.source)
 }
 
+// v46KeepOrphanOptOutsSQL keeps as hashes the opt-outs v46DeleteOrphansSQL is about to delete
+// from contact_lists, so that a contact created later at the address finds them again.
+//
+// Several of them can share a hash and a list (two spellings of one mailbox), with a hash
+// already there: the strongest status wins, then its latest date, and the result is removed
+// when any of them was. OptOutHashOnConflict does not fit, since it lets a recent unsubscribe
+// replace an older complaint. A hash that does not change keeps its source and its date of
+// recording, from which its deletion is counted.
+const v46KeepOrphanOptOutsSQL = `WITH lost AS (
+		SELECT contact_opt_out_hash(t.email) AS email_hash, t.list_id, t.status,
+		       t.deleted_at IS NOT NULL AS removed, COALESCE(t.updated_at, t.created_at, NOW()) AS opted_out_at
+		FROM contact_lists t
+		JOIN v46_loose_addresses l ON l.email = t.email
+		WHERE l.contact_id IS NULL AND t.status IN ('unsubscribed', 'bounced', 'complained')
+	), known AS (
+		SELECT * FROM lost
+		UNION ALL
+		SELECT h.email_hash, h.list_id, h.status, h.removed, h.opted_out_at
+		FROM contact_opt_out_hashes h
+		WHERE (h.email_hash, h.list_id) IN (SELECT email_hash, list_id FROM lost)
+	), merged AS (
+		SELECT DISTINCT ON (email_hash, list_id) email_hash, list_id, status,
+		       bool_or(removed) OVER (PARTITION BY email_hash, list_id) AS removed, opted_out_at
+		FROM known
+		ORDER BY email_hash, list_id,
+		         CASE status WHEN 'complained' THEN 0 WHEN 'bounced' THEN 1 ELSE 2 END, opted_out_at DESC
+	)
+	INSERT INTO contact_opt_out_hashes AS kept (email_hash, list_id, status, removed, opted_out_at, recorded_at, source)
+	SELECT email_hash, list_id, status, removed, opted_out_at, NOW(), 'migration' FROM merged
+	ON CONFLICT (email_hash, list_id) DO UPDATE
+	SET status = EXCLUDED.status, removed = EXCLUDED.removed, opted_out_at = EXCLUDED.opted_out_at,
+		recorded_at = EXCLUDED.recorded_at, source = EXCLUDED.source
+	WHERE (kept.status, kept.removed, kept.opted_out_at) IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.removed, EXCLUDED.opted_out_at)`
+
+// v46DropUnownedQueueSQL removes from the email queue the emails no contact owns, and counts
+// them. They are personal, and nothing could check their recipient before they leave. Those
+// that failed for good go too, since an operator can retry them. Their message history stays.
+const v46DropUnownedQueueSQL = `WITH dropped AS (
+		DELETE FROM email_queue WHERE contact_id IS NULL RETURNING source_type, status
+	)
+	SELECT source_type, status, count(*) FROM dropped GROUP BY source_type, status ORDER BY source_type, status`
+
 // v46DeleteCollisionsSQL deletes, among the rows of one contact that share a key, all but the
 // one t.keep puts first.
 func v46DeleteCollisionsSQL(t v46ContactTable) string {
@@ -267,7 +310,7 @@ func v46ConvertContactTableSQL(t v46ContactTable) []string {
 	}
 }
 
-// v46DropGeneratedTriggersSQL drops every automation trigger on contact_timeline and every
+// v46DropGeneratedTriggersSQL drops every legacy automation trigger on contact_timeline and every
 // function generated for one, those of paused and deleted automations included: their bodies
 // read the address column the conversion removes, and a body is not checked until it runs.
 const v46DropGeneratedTriggersSQL = `DO $$
@@ -276,13 +319,13 @@ const v46DropGeneratedTriggersSQL = `DO $$
 	BEGIN
 		FOR r IN SELECT t.tgname FROM pg_trigger t
 		         WHERE t.tgrelid = 'contact_timeline'::regclass AND NOT t.tgisinternal
-		           AND t.tgname LIKE 'automation\_trigger\_%'
+		           AND t.tgname LIKE 'automation\_trigger\_%' AND t.tgname NOT LIKE '%-%'
 		LOOP
 			EXECUTE format('DROP TRIGGER %I ON contact_timeline', r.tgname);
 		END LOOP;
 		FOR r IN SELECT p.oid::regprocedure AS signature FROM pg_proc p
 		         WHERE p.pronamespace = current_schema()::regnamespace
-		           AND p.proname LIKE 'automation\_trigger\_%' AND p.prorettype = 'trigger'::regtype
+		           AND p.proname LIKE 'automation\_trigger\_%' AND p.proname NOT LIKE '%-%' AND p.prorettype = 'trigger'::regtype
 		LOOP
 			EXECUTE 'DROP FUNCTION ' || r.signature;
 		END LOOP;
@@ -426,7 +469,13 @@ func (c *v46ContactIdentity) run() error {
 		return err
 	}
 	if shape.contactsID {
-		return nil
+		// Earlier development builds already converted contacts, but installed
+		// unquoted names. A second run must leave the new triggers untouched.
+		installed, err := c.noteAndDropAutomationTriggers()
+		if err != nil {
+			return err
+		}
+		return c.rebuildAutomationTriggers(installed)
 	}
 
 	// 1. The timeouts of the transaction are saved, and restored at the end for the parts
@@ -477,7 +526,15 @@ func (c *v46ContactIdentity) run() error {
 		return err
 	}
 
-	// 6 and 7. The contact's own rows.
+	// 6 and 7. The contact's own rows. The opt-outs of nobody become hashes on the way, which
+	// the constraint of 45 refuses.
+	if err := c.execAll("let an opt-out hash come from an email change or this upgrade",
+		`ALTER TABLE contact_opt_out_hashes
+			DROP CONSTRAINT IF EXISTS `+schema.OptOutHashSourceCheck+`,
+			ADD CONSTRAINT `+schema.OptOutHashSourceCheck+` CHECK (`+schema.OptOutHashSourceCheckExpression+`)`,
+	); err != nil {
+		return err
+	}
 	if err := c.convertContactTables(); err != nil {
 		return err
 	}
@@ -550,45 +607,65 @@ func (c *v46ContactIdentity) checkAgain(shape v46ContactIdentityShape) error {
 const v46StoppedMidwayAdvice = "Workspaces converted before this one stay converted, so do not start the previous version of Notifuse on these databases: " +
 	"stop every instance of the previous version, restore the backup made before the upgrade, settle the above with the previous version, then start the upgrade again."
 
-// noteAndDropAutomationTriggers returns the live automations that had a trigger installed,
-// with its definition, and drops every generated trigger and function.
+// noteAndDropAutomationTriggers records unambiguous live triggers for rebuilding
+// and removes the old triggers and functions. Current names survive a rerun.
 func (c *v46ContactIdentity) noteAndDropAutomationTriggers() ([]installedAutomationTrigger, error) {
-	installed, err := loadInstalledAutomationTriggers(c.ctx, c.db, "note the automation triggers")
-	if err != nil {
-		return nil, err
-	}
-
-	// A live automation with no trigger enrolled nobody before the upgrade and enrols
-	// nobody after it: it is not armed here, only reported.
+	// Count all candidates before filtering. A paused or deleted automation
+	// can still own the old trigger if its DROP failed. Reassigning it to a
+	// live namesake would start sends that were previously dormant.
 	rows, err := c.db.QueryContext(c.ctx, `
-		SELECT a.id FROM automations a
+		WITH legacy AS (
+			-- Unquoted ASCII identifiers fold I to i even in Turkish locales.
+			SELECT id, 'automation_trigger_' || lower(replace(id, '-', '') COLLATE "C") AS legacy_name
+			FROM automations
+		), candidates AS (
+			SELECT id, legacy_name, count(*) OVER (PARTITION BY legacy_name) AS owners
+			FROM legacy
+		)
+		SELECT a.id, a.root_node_id, a.trigger_config, pg_get_triggerdef(t.oid), c.owners
+		FROM automations a
+		JOIN candidates c ON c.id = a.id
+		LEFT JOIN pg_trigger t ON t.tgrelid = to_regclass('contact_timeline')
+			AND NOT t.tgisinternal AND t.tgname = c.legacy_name
 		WHERE a.status = 'live' AND a.deleted_at IS NULL
 		  AND NOT EXISTS (
-		      SELECT 1 FROM pg_trigger t
-		      WHERE t.tgrelid = to_regclass('contact_timeline') AND NOT t.tgisinternal
-		        AND t.tgname = lower('automation_trigger_' || replace(a.id, '-', '')))
+			SELECT 1 FROM pg_trigger current_trigger
+			WHERE current_trigger.tgrelid = to_regclass('contact_timeline')
+			  AND NOT current_trigger.tgisinternal
+			  AND current_trigger.tgname = '`+service.AutomationTriggerPrefix+`' || a.id COLLATE "C")
 		ORDER BY a.id`)
 	if err != nil {
-		return nil, fmt.Errorf("look for live automations without a trigger: %w", err)
+		return nil, fmt.Errorf("read legacy automation triggers: %w", err)
 	}
-	var unarmed []string
+	defer rows.Close()
+	var installed []installedAutomationTrigger
+	var ambiguous []string
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			_ = rows.Close()
-			return nil, fmt.Errorf("read a live automation without a trigger: %w", err)
+		var a installedAutomationTrigger
+		var root, def sql.NullString
+		var owners int
+		if err := rows.Scan(&a.id, &root, &a.triggerConfig, &def, &owners); err != nil {
+			return nil, fmt.Errorf("read legacy automation trigger: %w", err)
 		}
-		unarmed = append(unarmed, id)
+		switch {
+		case !def.Valid:
+			// Some old clients created live rows without ever activating them.
+			c.log.WithField("automation", a.id).Warn("Live automation has no trigger installed and enrols nobody: pause it and activate it again")
+		case owners > 1:
+			ambiguous = append(ambiguous, a.id)
+		default:
+			a.rootNodeID = root.String
+			a.installedDef = def.String
+			installed = append(installed, a)
+		}
 	}
 	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		return nil, fmt.Errorf("read the live automations without a trigger: %w", err)
+		return nil, fmt.Errorf("read legacy automation triggers: %w", err)
 	}
-	if err := rows.Close(); err != nil {
-		return nil, fmt.Errorf("read the live automations without a trigger: %w", err)
-	}
-	for _, id := range unarmed {
-		c.log.WithField("automation", id).Warn("Live automation has no trigger installed and enrols nobody: pause it and activate it again")
+	for _, id := range ambiguous {
+		if err := c.pauseAutomation(id, "multiple automation IDs map to the same legacy trigger"); err != nil {
+			return nil, err
+		}
 	}
 
 	if _, err := c.exec("drop the automation triggers", v46DropGeneratedTriggersSQL); err != nil {
@@ -674,6 +751,16 @@ func (c *v46ContactIdentity) deleteOrphans(table v46ContactTable) error {
 			return fmt.Errorf("count the executions of journeys of no contact: %w", err)
 		}
 	}
+	if table.name == "contact_lists" {
+		kept, err := c.exec("keep the opt-outs of no contact", v46KeepOrphanOptOutsSQL)
+		if err != nil {
+			return err
+		}
+		if kept > 0 {
+			c.log.WithField("table", "contact_opt_out_hashes").WithField("rows", kept).
+				Info("Kept the opt-outs of addresses no contact holds")
+		}
+	}
 	deleted, err := c.exec("delete the rows of no contact in "+table.name, v46DeleteOrphansSQL(table))
 	if err != nil {
 		return err
@@ -717,9 +804,8 @@ func (c *v46ContactIdentity) settleCollisions(table v46ContactTable) error {
 	return nil
 }
 
-// convertAddressTables notes the contact on what was addressed to an email, replaces the key
-// of the erasure requests, lets the opt-out hashes say they come from an email change, and
-// builds the indexes.
+// convertAddressTables notes the contact on what was addressed to an email, removes the queued
+// emails of nobody, replaces the key of the erasure requests, and builds the indexes.
 func (c *v46ContactIdentity) convertAddressTables() error {
 	for _, table := range v46AddressTables {
 		if err := c.execAll("note the contact on "+table.name,
@@ -728,6 +814,9 @@ func (c *v46ContactIdentity) convertAddressTables() error {
 		); err != nil {
 			return err
 		}
+	}
+	if err := c.dropUnownedQueue(); err != nil {
+		return err
 	}
 	for _, table := range v46WebTables {
 		if err := c.execAll("note the contact on "+table,
@@ -755,17 +844,32 @@ func (c *v46ContactIdentity) convertAddressTables() error {
 	); err != nil {
 		return err
 	}
-	if err := c.execAll("let an opt-out hash come from an email change",
-		`ALTER TABLE contact_opt_out_hashes
-			DROP CONSTRAINT IF EXISTS `+schema.OptOutHashSourceCheck+`,
-			ADD CONSTRAINT `+schema.OptOutHashSourceCheck+` CHECK (`+schema.OptOutHashSourceCheckExpression+`)`,
-	); err != nil {
-		return err
-	}
 
 	indexes := append(schema.ContactIDIndexesV46(), schema.WebAnalyticsContactIDIndexesV46()...)
 	indexes = append(indexes, schema.ErasureQueueIndexesV46()...)
 	return c.execAll("build the indexes", indexes...)
+}
+
+// dropUnownedQueue removes the queued emails no contact owns, and says how many went.
+func (c *v46ContactIdentity) dropUnownedQueue() error {
+	rows, err := c.db.QueryContext(c.ctx, v46DropUnownedQueueSQL)
+	if err != nil {
+		return fmt.Errorf("remove the queued emails of no contact: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var source, status string
+		var count int64
+		if err := rows.Scan(&source, &status, &count); err != nil {
+			return fmt.Errorf("count the queued emails of no contact: %w", err)
+		}
+		c.log.WithField("table", "email_queue").WithField("source", source).WithField("status", status).WithField("rows", count).
+			Warn("Removed queued emails whose address no contact holds")
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("remove the queued emails of no contact: %w", err)
+	}
+	return nil
 }
 
 // rebuildAutomationTriggers installs again, with the generator of this version, the trigger
@@ -787,13 +891,20 @@ func (c *v46ContactIdentity) rebuildAutomationTriggers(installed []installedAuto
 	}
 	sort.Strings(ids)
 	for _, id := range ids {
-		if _, err := c.exec("pause automation "+id,
-			`UPDATE automations SET status = 'paused', updated_at = NOW() WHERE id = $1 AND status = 'live'`, id); err != nil {
+		if err := c.pauseAutomation(id, result.Skipped[id]); err != nil {
 			return err
 		}
-		c.log.WithField("automation", id).WithField("reason", result.Skipped[id]).
-			Warn("Paused an automation whose trigger could not be rebuilt: check its trigger and activate it again")
 	}
+	return nil
+}
+
+func (c *v46ContactIdentity) pauseAutomation(id, reason string) error {
+	if _, err := c.exec("pause automation "+id,
+		`UPDATE automations SET status = 'paused', updated_at = NOW() WHERE id = $1 AND status = 'live'`, id); err != nil {
+		return err
+	}
+	c.log.WithField("automation", id).WithField("reason", reason).
+		Warn("Paused an automation whose trigger could not be rebuilt: check its trigger and activate it again")
 	return nil
 }
 

@@ -1915,7 +1915,7 @@
     "/api/contacts.delete": {
       "post": {
         "summary": "Delete a contact",
-        "description": "Deletes a contact from the workspace, designated by `contact_id` or by `email`. This action is permanent and cannot be undone.\n\nThe contact, their list subscriptions, timeline, custom events, segment memberships and automation journeys are deleted. Their messages are kept for newsletter statistics, with the address, the message data, cc, bcc, subject and error texts removed. Attachment files that only this contact received are deleted.\n\nThe lists the contact unsubscribed from, bounced on or complained about are remembered for 3 years as a keyed hash of the address, with nothing else. If the address comes back (an import, an upsert, a form), those statuses are put back on the lists that still exist. Set `forget_opt_outs` to `true` to keep nothing.\n",
+        "description": "Deletes a contact from the workspace, designated by `contact_id` or by `email`. This action is permanent and cannot be undone.\n\nThe contact, their list subscriptions, timeline, custom events, segment memberships and automation journeys are deleted. Their messages are kept for newsletter statistics, with the address, the message data, cc, bcc, subject and error texts removed. Attachment files that only this contact received are deleted.\n\nThe lists the contact unsubscribed from, bounced on or complained about are remembered for 3 years as a keyed hash of the address. If the address comes back (an import, an upsert, a form), those statuses are put back on the lists that still exist. Set `forget_opt_outs` to `true` to forget them. For a contact already deleted, name its `email`: a `contact_id` answers 404 with this option. If another contact holds that address now, naming the email deletes that contact.\n\nThe contact's id and address stay in an erasure request until everything still being written during the deletion has been erased too, by a pass that starts at least one hour later, normally the next daily run. Until then, deleting the same `contact_id` again without `forget_opt_outs` answers 200.\n",
         "operationId": "deleteContact",
         "security": [
           {
@@ -1993,7 +1993,7 @@
             }
           },
           "404": {
-            "description": "`contact_id` is no contact's. An `email` nobody holds is not an error: the answer is a 200.",
+            "description": "`contact_id` is no contact's, and no erasure request is left for it, or `forget_opt_outs` was set for a contact already deleted. An `email` nobody holds is not an error: the answer is a 200.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14575,7 +14575,7 @@
           "forget_opt_outs": {
             "type": "boolean",
             "default": false,
-            "description": "Also forget the lists the contact unsubscribed from, bounced on or complained about, which are otherwise kept as a hash for 3 years and put back if the address returns. For test data, or when the person asked that nothing remain."
+            "description": "Also forget the lists the contact unsubscribed from, bounced on or complained about, which are otherwise kept as a hash for 3 years and put back if the address returns. For test data, or when the person asked to be forgotten."
           }
         }
       },

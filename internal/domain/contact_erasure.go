@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// OptOutHashSource says which deletion recorded an opt-out hash.
+// OptOutHashSource says what recorded an opt-out hash.
 type OptOutHashSource string
 
 const (
@@ -15,6 +15,8 @@ const (
 	OptOutHashSourceDelete OptOutHashSource = "delete"
 	// OptOutHashSourceRetention is the data retention purge of inactive contacts.
 	OptOutHashSourceRetention OptOutHashSource = "retention"
+	// OptOutHashSourceMigration is the upgrade to 46.0, for an address no contact holds.
+	OptOutHashSourceMigration OptOutHashSource = "migration"
 )
 
 // OptOutHashRetentionYears is how long a deleted contact's opt-outs are remembered, in
@@ -32,11 +34,21 @@ func OptOutHashExpiry(now time.Time) time.Time {
 // whose rows are still being erased. Once the contact row is gone it is what keeps the
 // contact's id and the address it held. A request written before 46.0, or for an address
 // no contact holds, has no ContactID.
+//
+// A request outlives the first pass that finishes it. A write that was in flight when the
+// contact was deleted can land after that pass, so the request is closed only by a pass that
+// starts at least ErasureSettleTime after the deletion: in practice, the next daily run.
 type ErasureRequest struct {
 	ID        string
 	Email     string
 	ContactID string
+	// EnqueuedAt is when the contact was deleted, or when a pass last failed. Only
+	// ErasureQueue fills it.
+	EnqueuedAt time.Time
 }
+
+// ErasureSettleTime is how long after a deletion a write in flight may still land.
+const ErasureSettleTime = time.Hour
 
 // Scope is what finishing the request erases in the tables that keep an address.
 func (r ErasureRequest) Scope() ErasureScope {
@@ -66,8 +78,8 @@ type ErasureScope struct {
 // their opt-outs once they are deleted.
 type ContactErasureRepository interface {
 	// OpenRequest writes the erasure request of a contact that is about to be deleted. A
-	// request already there for that contact (a deletion given up earlier) is taken over,
-	// and its address set to the one given.
+	// request already there for that contact (a deletion given up earlier) is taken over
+	// and keeps its address, which DeleteContact replaces with the one it reads under the lock.
 	OpenRequest(ctx context.Context, workspaceID, contactID, email string) (*ErasureRequest, error)
 
 	// OpenRequestForAddress writes an erasure request for an address no contact holds.
@@ -78,7 +90,12 @@ type ContactErasureRepository interface {
 	// one, otherwise every request at the address, and only if no contact holds it.
 	ResumableRequests(ctx context.Context, workspaceID string, contact ContactDesignation) ([]ErasureRequest, error)
 
-	// CloseRequest removes a request whose erasure is finished.
+	// RequestIsSettled reports whether a request is at least ErasureSettleTime old, by the
+	// clock of the database. A request that is no longer there is not settled.
+	RequestIsSettled(ctx context.Context, workspaceID, requestID string) (bool, error)
+
+	// CloseRequest removes a request whose erasure is finished: a pass that began once the
+	// request was settled went to its end.
 	CloseRequest(ctx context.Context, workspaceID, requestID string) error
 
 	// DeleteContact deletes the contact row of a request, in one transaction: the row is
@@ -86,8 +103,8 @@ type ContactErasureRepository interface {
 	// request was written); the contact's list rows are deleted, their unsubscribed, bounced
 	// and complained ones (removed ones included) copied to contact_opt_out_hashes under the
 	// keyed hash of that address, or, with forgetOptOuts, the hashes of that address
-	// forgotten; the request takes that address; the contact row goes. It returns the
-	// address, and false when the contact was already gone.
+	// forgotten; the contact row goes; the request takes that address and the time of the
+	// deletion. It returns the address, and false when the contact was already gone.
 	DeleteContact(ctx context.Context, workspaceID string, request ErasureRequest, forgetOptOuts bool, source OptOutHashSource) (email string, deleted bool, err error)
 
 	// ForgetOptOutHashes deletes every hash kept for the address, such as one an earlier

@@ -1,10 +1,8 @@
 services:
   postgres-test:
-    # Deliberately the oldest supported PostgreSQL: 17 is the compatibility
-    # floor, set by AlloyDB Omni, and CI runs it. All DDL must stay valid here
-    # although compose.yaml ships 18. To run the suite on 18:
-    #   POSTGRES_TEST_IMAGE=postgres:18-alpine docker compose -f tests/compose.test.yaml up -d --force-recreate
-    image: ${POSTGRES_TEST_IMAGE:-postgres:17}
+    # Match CI and the production Compose major version. To test the compatibility
+    # floor separately, set POSTGRES_TEST_IMAGE=postgres:17 with a fresh volume.
+    image: ${POSTGRES_TEST_IMAGE:-postgres:18}
     command:
       - 'postgres'
       - '-c'

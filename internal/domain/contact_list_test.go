@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"database/sql"
+	"slices"
 	"testing"
 	"time"
 
@@ -189,6 +190,14 @@ func (m *contactListMockScanner) Scan(dest ...interface{}) error {
 	}
 
 	return nil
+}
+
+func TestOptOutContactListStatuses(t *testing.T) {
+	statuses := domain.OptOutContactListStatuses()
+	for _, status := range []domain.ContactListStatus{domain.ContactListStatusActive, domain.ContactListStatusPending, domain.ContactListStatusUnsubscribed,
+		domain.ContactListStatusBounced, domain.ContactListStatusComplained, "", "unknown"} {
+		assert.Equal(t, domain.IsOptOutContactListStatus(status), slices.Contains(statuses, status), "status %q", status)
+	}
 }
 
 func TestErrContactListNotFound_Error(t *testing.T) {

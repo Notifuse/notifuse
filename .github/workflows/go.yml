@@ -85,7 +85,7 @@ jobs:
       postgres:
         # Same major version as tests/compose.test.yaml and the documented
         # production target, so CI exercises the SQL we actually ship against.
-        image: postgres:17
+        image: postgres:18
         env:
           POSTGRES_USER: notifuse_test
           POSTGRES_PASSWORD: test_password
@@ -266,7 +266,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:17
+        image: postgres:18
         env:
           POSTGRES_USER: notifuse_test
           POSTGRES_PASSWORD: test_password

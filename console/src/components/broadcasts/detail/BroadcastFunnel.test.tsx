@@ -96,14 +96,39 @@ describe('BroadcastFunnel', () => {
     expect(cell('Opened')).toHaveTextContent('—')
   })
 
-  it('shows Delivered, Bounces and Complaints as "—", not clickable, with an SMTP provider', async () => {
-    render(<BroadcastFunnel stats={stats()} smtp untracked={false} onSelect={vi.fn()} />)
+  it('hides SMTP metrics until the relay reports events', async () => {
+    render(<BroadcastFunnel stats={stats({ total_delivered: 0, total_bounced: 0 })} smtp untracked={false} onSelect={vi.fn()} />)
     expect(cell('Delivered').tagName).toBe('DIV')
     expect(cell('Delivered')).toHaveTextContent('—')
     expect(screen.getByText('Bounces').closest('button')).toBeNull()
     expect(screen.getByText('Complaints').closest('button')).toBeNull()
     fireEvent.mouseEnter(cell('Delivered').querySelector('.text-kpi span')!)
-    await waitFor(() => expect(screen.getByText(/doesn't support delivery webhooks/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/No delivery events received/)).toBeInTheDocument())
+  })
+
+  it('shows only the SMTP metrics reported by the relay and filters recipients on click', () => {
+    const onSelect = vi.fn()
+    const funnel = (counts: Partial<MessageHistoryStatusSum>) => (
+      <BroadcastFunnel stats={stats(counts)} smtp untracked={false} onSelect={onSelect} />
+    )
+    const { rerender } = render(funnel({ total_delivered: 0 }))
+    expect(cell('Delivered')).toHaveTextContent('—')
+    expect(screen.getByText('Complaints').closest('button')).toBeNull()
+    expect(screen.getByText('Bounces').closest('button')).toHaveTextContent('2 · 4.4%')
+    fireEvent.click(screen.getByText('Bounces'))
+
+    rerender(funnel({ total_bounced: 0, total_complained: 1 }))
+    expect(screen.getByText('Bounces').closest('button')).toBeNull()
+    expect(cell('Delivered')).toHaveTextContent('88.9%')
+    expect(screen.getByText('Complaints').closest('button')).toHaveTextContent('1 · 2.2%')
+    fireEvent.click(cell('Delivered'))
+    fireEvent.click(screen.getByText('Complaints'))
+    expect(onSelect.mock.calls).toEqual([['bounced'], ['delivered'], ['complained']])
+  })
+
+  it('keeps zero counts clickable for non-SMTP providers', () => {
+    render(<BroadcastFunnel stats={stats()} smtp={false} untracked={false} onSelect={vi.fn()} />)
+    expect(screen.getByText('Complaints').closest('button')).toHaveTextContent('0 · 0.0%')
   })
 
   it('reads opens and clicks as not tracked for a broadcast sent without tracking', () => {

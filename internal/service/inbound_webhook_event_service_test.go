@@ -2993,7 +2993,7 @@ func TestProcessWebhook_UpdatesMessageHistoryWithMultipleEvents(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-// newClassificationTestService is a tiny helper for the SES classification tests
+// newClassificationTestService is a tiny helper for the webhook classification tests
 // below. Each call returns a fresh service + its mocks so each subtest is
 // independent.
 func newClassificationTestService(t *testing.T) (
@@ -3043,6 +3043,55 @@ func sesWorkspace(workspaceID, integrationID string) *domain.Workspace {
 				},
 			},
 		},
+	}
+}
+
+func TestProcessWebhook_SMTP_BounceCategory(t *testing.T) {
+	for _, tc := range []struct {
+		name, category string
+		hard           bool
+	}{
+		{"hard", "hardbounce", true},
+		{"normalized", " HardBounce ", true},
+		{"soft", "softbounce", false},
+		{"unknown", "unknown", false},
+		{"missing", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service, repo, workspaces, messages, contacts, ctrl := newClassificationTestService(t)
+			defer ctrl.Finish()
+
+			const email = "does-not-exist@example.com"
+			payload, err := json.Marshal(domain.SMTPWebhookPayload{
+				Event: "bounce", Timestamp: "2026-12-18T10:00:00Z",
+				MessageID: "msg-1", Recipient: email,
+				BounceCategory: tc.category, DiagnosticCode: "550 5.1.1 User unknown",
+			})
+			require.NoError(t, err)
+			ws := &domain.Workspace{ID: "ws1", Integrations: []domain.Integration{{
+				ID: "int1", EmailProvider: domain.EmailProvider{Kind: domain.EmailProviderKindSMTP},
+			}}}
+			workspaces.EXPECT().GetByID(gomock.Any(), ws.ID).Return(ws, nil)
+			messages.EXPECT().GetRecipients(gomock.Any(), ws.ID, []string{"msg-1"}).
+				Return(map[string]string{"msg-1": email}, nil)
+			repo.EXPECT().FirstStoredAt(gomock.Any(), ws.ID, gomock.Any()).Return(map[string]time.Time{}, nil)
+			repo.EXPECT().StoreEvents(gomock.Any(), ws.ID, gomock.Any()).Return(nil)
+			if tc.hard {
+				messages.EXPECT().SetStatusesIfNotSet(gomock.Any(), ws.ID, gomock.Any()).DoAndReturn(
+					func(_ context.Context, _ string, updates []domain.MessageEventUpdate) error {
+						require.Len(t, updates, 1)
+						assert.Equal(t, "msg-1", updates[0].ID)
+						assert.Equal(t, domain.MessageEventBounced, updates[0].Event)
+						return nil
+					})
+				contacts.EXPECT().MarkEmailsAsBounced(gomock.Any(), ws.ID, []string{email}, gomock.Any()).Return(nil)
+			} else {
+				messages.EXPECT().SetStatusesIfNotSet(gomock.Any(), ws.ID, gomock.Len(0)).Return(nil)
+				repo.EXPECT().CountConsecutiveSoftBounces(gomock.Any(), ws.ID, []string{email}).
+					Return(map[string]int{email: 1}, nil)
+			}
+			require.NoError(t, service.ProcessWebhook(context.Background(), ws.ID, "int1", payload))
+		})
 	}
 }
 

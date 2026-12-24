@@ -40,19 +40,21 @@ const deleteListRowsKeepingOptOutsSQL = `WITH gone AS (
 const forgetOptOutHashesSQL = `DELETE FROM contact_opt_out_hashes WHERE email_hash = contact_opt_out_hash($1)`
 
 // The unique index on contact_id is partial, and PostgreSQL only takes it for the conflict
-// with its predicate repeated.
+// with its predicate repeated. A request that exists keeps its address: the deletion writes the
+// one it reads with the contact row locked, and a call that read the contact before a change of
+// address must not replace that one.
 const openErasureRequestSQL = `INSERT INTO data_retention_erasure_queue (email, contact_id)
 	VALUES ($1, $2::uuid)
-	ON CONFLICT (contact_id) WHERE contact_id IS NOT NULL DO UPDATE SET email = EXCLUDED.email
-	RETURNING id::text`
+	ON CONFLICT (contact_id) WHERE contact_id IS NOT NULL DO UPDATE SET email = data_retention_erasure_queue.email
+	RETURNING id::text, email`
 
 func (r *contactErasureRepository) OpenRequest(ctx context.Context, workspaceID, contactID, email string) (*domain.ErasureRequest, error) {
 	db, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get workspace connection: %w", err)
 	}
-	request := &domain.ErasureRequest{ContactID: contactID, Email: email}
-	if err := db.QueryRowContext(ctx, openErasureRequestSQL, email, contactID).Scan(&request.ID); err != nil {
+	request := &domain.ErasureRequest{ContactID: contactID}
+	if err := db.QueryRowContext(ctx, openErasureRequestSQL, email, contactID).Scan(&request.ID, &request.Email); err != nil {
 		return nil, fmt.Errorf("failed to write the erasure request: %w", err)
 	}
 	return request, nil
@@ -117,6 +119,21 @@ func (r *contactErasureRepository) ResumableRequests(ctx context.Context, worksp
 	return requests, nil
 }
 
+func (r *contactErasureRepository) RequestIsSettled(ctx context.Context, workspaceID, requestID string) (bool, error) {
+	db, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
+	if err != nil {
+		return false, fmt.Errorf("failed to get workspace connection: %w", err)
+	}
+	var settled bool
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS (
+			SELECT 1 FROM data_retention_erasure_queue
+			WHERE id = $1::uuid AND enqueued_at <= NOW() - make_interval(secs => $2)
+		)`, requestID, domain.ErasureSettleTime.Seconds()).Scan(&settled); err != nil {
+		return false, fmt.Errorf("failed to read the age of the erasure request: %w", err)
+	}
+	return settled, nil
+}
+
 func (r *contactErasureRepository) CloseRequest(ctx context.Context, workspaceID, requestID string) error {
 	db, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
@@ -163,11 +180,6 @@ func (r *contactErasureRepository) DeleteContact(ctx context.Context, workspaceI
 		return "", false, fmt.Errorf("failed to record opt-out hashes: %w", err)
 	}
 
-	// The request keeps the address once the contact is gone: the one read under the lock.
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE data_retention_erasure_queue SET email = $2 WHERE id = $1::uuid AND email <> $2`, request.ID, email); err != nil {
-		return "", false, fmt.Errorf("failed to update the erasure request: %w", err)
-	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM contacts WHERE id = $1::uuid`, request.ContactID); err != nil {
 		return "", false, fmt.Errorf("failed to delete contact: %w", err)
 	}
@@ -175,6 +187,13 @@ func (r *contactErasureRepository) DeleteContact(ctx context.Context, workspaceI
 	// writer that comes after finds no contact, so no link is left behind.
 	if _, err := tx.ExecContext(ctx, `DELETE FROM contact_companies WHERE contact_id = $1::uuid`, request.ContactID); err != nil {
 		return "", false, fmt.Errorf("failed to delete the contact's company links: %w", err)
+	}
+	// The request keeps the address once the contact is gone, the one read under the lock,
+	// and the time of the deletion. It comes last, with the time of the clock and not of the
+	// transaction: any statement above may have waited for a lock.
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE data_retention_erasure_queue SET email = $2, enqueued_at = clock_timestamp() WHERE id = $1::uuid`, request.ID, email); err != nil {
+		return "", false, fmt.Errorf("failed to update the erasure request: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return "", false, fmt.Errorf("failed to delete contact: %w", err)

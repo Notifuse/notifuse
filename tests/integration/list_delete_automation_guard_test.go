@@ -243,7 +243,7 @@ func TestListDeletionGuardedByLiveAutomations(t *testing.T) {
 
 	// triggerName names the automation's trigger, and the function it runs.
 	triggerName := func(automationID string) string {
-		return strings.ToLower("automation_trigger_" + strings.ReplaceAll(automationID, "-", ""))
+		return "automation_trigger_-" + automationID
 	}
 
 	triggerInstalled := func(t *testing.T, automationID string) bool {

@@ -34,20 +34,12 @@ type installedAutomationTrigger struct {
 // a migration would not be a repair.
 func loadInstalledAutomationTriggers(ctx context.Context, db DBExecutor, prefix string) ([]installedAutomationTrigger, error) {
 	rows, err := db.QueryContext(ctx, `
-		SELECT a.id, a.root_node_id, a.trigger_config,
-		       (SELECT pg_get_triggerdef(t.oid) FROM pg_trigger t
-		         WHERE t.tgrelid = to_regclass('contact_timeline')
-		           AND NOT t.tgisinternal
-		           AND t.tgname = lower('automation_trigger_' || replace(a.id, '-', '')))
+		SELECT a.id, a.root_node_id, a.trigger_config, pg_get_triggerdef(t.oid)
 		FROM automations a
-		WHERE a.status = 'live'
-		  AND a.deleted_at IS NULL
-		  AND EXISTS (
-		      SELECT 1 FROM pg_trigger t
-		      WHERE t.tgrelid = to_regclass('contact_timeline')
-		        AND NOT t.tgisinternal
-		        AND t.tgname = lower('automation_trigger_' || replace(a.id, '-', ''))
-		  )
+		JOIN pg_trigger t ON t.tgrelid = to_regclass('contact_timeline')
+			AND NOT t.tgisinternal
+			AND t.tgname = '`+service.AutomationTriggerPrefix+`' || a.id COLLATE "C"
+		WHERE a.status = 'live' AND a.deleted_at IS NULL
 		ORDER BY a.id
 	`)
 	if err != nil {

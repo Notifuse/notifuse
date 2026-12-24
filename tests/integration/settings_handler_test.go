@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/app"
@@ -220,6 +221,22 @@ func TestSettingsHandler_MaskedPasswordRoundTrip(t *testing.T) {
 	rootToken := tokenCache.GetOrCreate(t, rootEmail)
 	suite.APIClient.SetToken(rootToken)
 
+	// Each successful update shuts the app down. Read back the saved settings
+	// from a fresh instance instead of racing the shutdown of the previous one.
+	restartAfterUpdate := func() {
+		t.Helper()
+		select {
+		case <-suite.ServerManager.GetApp().(*app.App).ShutdownDone():
+		case <-time.After(10 * time.Second):
+			t.Fatal("settings update did not finish shutting down the app")
+		}
+		require.NoError(t, suite.ServerManager.Stop())
+		suite.ServerManager = testutil.NewServerManager(appFactory, suite.DBManager)
+		require.NoError(t, suite.ServerManager.Start())
+		suite.APIClient = testutil.NewAPIClient(suite.ServerManager.GetURL())
+		suite.APIClient.SetToken(rootToken)
+	}
+
 	// Step 1: Set a password (with a username: a password alone is a half-filled pair and is rejected)
 	updateReq := map[string]interface{}{
 		"root_email":      rootEmail,
@@ -234,6 +251,8 @@ func TestSettingsHandler_MaskedPasswordRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = resp.Body.Close() }()
 	require.Equal(t, http.StatusOK, resp.StatusCode)
+
+	restartAfterUpdate()
 
 	// Step 2: Get settings - password should be masked
 	getResp, err := suite.APIClient.Get("/api/settings.get")
@@ -263,6 +282,8 @@ func TestSettingsHandler_MaskedPasswordRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = resp2.Body.Close() }()
 	require.Equal(t, http.StatusOK, resp2.StatusCode)
+
+	restartAfterUpdate()
 
 	// Step 4: Verify password is still masked (still set, not cleared)
 	getResp2, err := suite.APIClient.Get("/api/settings.get")

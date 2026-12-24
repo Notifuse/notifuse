@@ -258,10 +258,10 @@ func TestDataRetentionEngine(t *testing.T) {
 
 		var queued, timeline, mine int
 		require.NoError(t, db.QueryRowContext(bg, `SELECT COUNT(*) FROM data_retention_erasure_queue`).Scan(&queued))
-		assert.Zero(t, queued, "the history of the deleted contacts is erased in the same run")
+		assert.Equal(t, 4, queued, "one request for each deleted contact is kept for the next run")
 		require.NoError(t, db.QueryRowContext(bg, `SELECT COUNT(*) FROM contact_timeline WHERE contact_id = ANY($1::uuid[])`,
 			fmt.Sprintf("{%s,%s,%s,%s}", deletedIDs[opener], deletedIDs[unsubscribed], deletedIDs[undesignated], deletedIDs[reimported])).Scan(&timeline))
-		assert.Zero(t, timeline)
+		assert.Zero(t, timeline, "the history of the deleted contacts is erased in the same run")
 		require.NoError(t, db.QueryRowContext(bg, `SELECT COUNT(*) FROM message_history WHERE id = $1 AND contact_email = 'DELETED_EMAIL'`, message.ID).Scan(&mine))
 		assert.Equal(t, 1, mine, "the message is redacted, not deleted")
 

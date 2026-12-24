@@ -32,7 +32,7 @@ func TestEmailQueueWorker_ProcessEntry_SendsToAContactThatStillHoldsTheAddress(t
 	entry = recipientCheckEntry(entry, &id)
 
 	gomock.InOrder(
-		mockQueueRepo.EXPECT().DropIfRecipientChanged(gomock.Any(), workspace.ID, entry).Return(false, nil),
+		mockQueueRepo.EXPECT().CheckBeforeSend(gomock.Any(), workspace.ID, entry).Return(domain.SendCheckSend, nil),
 		mockEmailService.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).Return(nil),
 		mockQueueRepo.EXPECT().MarkAsSent(gomock.Any(), workspace.ID, entry.ID).Return(nil),
 		mockMessageHistoryRepo.EXPECT().Upsert(gomock.Any(), workspace.ID, gomock.Any(), gomock.Any()).
@@ -55,7 +55,7 @@ func TestEmailQueueWorker_ProcessEntry_DoesNotSendToAContactThatChanged(t *testi
 	id := queuedContactID
 	entry = recipientCheckEntry(entry, &id)
 
-	mockQueueRepo.EXPECT().DropIfRecipientChanged(gomock.Any(), workspace.ID, entry).Return(true, nil)
+	mockQueueRepo.EXPECT().CheckBeforeSend(gomock.Any(), workspace.ID, entry).Return(domain.SendCheckRecipientChanged, nil)
 	mockEmailService.EXPECT().SendEmail(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 	mockMessageHistoryRepo.EXPECT().Upsert(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 	mockQueueRepo.EXPECT().MarkAsSent(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
@@ -65,13 +65,34 @@ func TestEmailQueueWorker_ProcessEntry_DoesNotSendToAContactThatChanged(t *testi
 	assert.Equal(t, int64(1), worker.DroppedForChangedRecipient(), "an email dropped is counted")
 }
 
+// An email whose contact opted out, or whose entry is no longer the worker's, is not sent and
+// nothing is recorded. Neither counts as a changed recipient.
+func TestEmailQueueWorker_ProcessEntry_DoesNotSendWhatTheCheckStopped(t *testing.T) {
+	for _, check := range []domain.SendCheck{domain.SendCheckOptedOut, domain.SendCheckGone, "", "unknown"} {
+		t.Run(string(check), func(t *testing.T) {
+			worker, mockQueueRepo, mockEmailService, mockMessageHistoryRepo, _, workspace, entry := jitGuardWorker(t)
+			id := queuedContactID
+			entry = recipientCheckEntry(entry, &id)
+
+			mockQueueRepo.EXPECT().CheckBeforeSend(gomock.Any(), workspace.ID, entry).Return(check, nil)
+			mockEmailService.EXPECT().SendEmail(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+			mockMessageHistoryRepo.EXPECT().Upsert(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+			mockQueueRepo.EXPECT().MarkAsSent(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+			mockQueueRepo.EXPECT().MarkAsFailed(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+
+			processOne(worker, workspace, entry)
+			assert.Zero(t, worker.DroppedForChangedRecipient())
+		})
+	}
+}
+
 // An entry that names no contact is sent as before, without a check: an entry queued for an
 // address that is not a contact, or before entries named their contact.
 func TestEmailQueueWorker_ProcessEntry_SendsAnEntryWithoutAContactUnchecked(t *testing.T) {
 	worker, mockQueueRepo, mockEmailService, mockMessageHistoryRepo, _, workspace, entry := jitGuardWorker(t)
 	entry = recipientCheckEntry(entry, nil)
 
-	mockQueueRepo.EXPECT().DropIfRecipientChanged(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+	mockQueueRepo.EXPECT().CheckBeforeSend(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 	mockEmailService.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).Return(nil)
 	mockQueueRepo.EXPECT().MarkAsSent(gomock.Any(), workspace.ID, entry.ID).Return(nil)
 	mockMessageHistoryRepo.EXPECT().Upsert(gomock.Any(), workspace.ID, gomock.Any(), gomock.Any()).
@@ -91,7 +112,7 @@ func TestEmailQueueWorker_ProcessEntry_RecipientCheckErrorFailsClosed(t *testing
 		id := queuedContactID
 		entry = recipientCheckEntry(entry, &id)
 
-		mockQueueRepo.EXPECT().DropIfRecipientChanged(gomock.Any(), workspace.ID, entry).Return(false, errors.New("db down"))
+		mockQueueRepo.EXPECT().CheckBeforeSend(gomock.Any(), workspace.ID, entry).Return(domain.SendCheck(""), errors.New("db down"))
 		before := time.Now()
 		mockQueueRepo.EXPECT().MarkAsFailed(gomock.Any(), workspace.ID, entry.ID, gomock.Any(), gomock.Any()).
 			DoAndReturn(func(_ context.Context, _, _, reason string, nextRetry *time.Time) error {
@@ -114,7 +135,7 @@ func TestEmailQueueWorker_ProcessEntry_RecipientCheckErrorFailsClosed(t *testing
 		entry = recipientCheckEntry(entry, &id)
 		entry.Attempts = entry.MaxAttempts - 1
 
-		mockQueueRepo.EXPECT().DropIfRecipientChanged(gomock.Any(), workspace.ID, entry).Return(false, errors.New("db down"))
+		mockQueueRepo.EXPECT().CheckBeforeSend(gomock.Any(), workspace.ID, entry).Return(domain.SendCheck(""), errors.New("db down"))
 		mockQueueRepo.EXPECT().MarkAsPermanentlyFailed(gomock.Any(), workspace.ID, entry.ID, gomock.Any()).Return(nil)
 		mockQueueRepo.EXPECT().MarkAsFailed(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 		mockEmailService.EXPECT().SendEmail(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
@@ -127,10 +148,10 @@ func TestEmailQueueWorker_ProcessEntry_RecipientCheckErrorFailsClosed(t *testing
 		id := queuedContactID
 		entry = recipientCheckEntry(entry, &id)
 
-		mockQueueRepo.EXPECT().DropIfRecipientChanged(gomock.Any(), workspace.ID, entry).
-			DoAndReturn(func(context.Context, string, *domain.EmailQueueEntry) (bool, error) {
+		mockQueueRepo.EXPECT().CheckBeforeSend(gomock.Any(), workspace.ID, entry).
+			DoAndReturn(func(context.Context, string, *domain.EmailQueueEntry) (domain.SendCheck, error) {
 				worker.abortSends()
-				return false, context.Canceled
+				return "", context.Canceled
 			})
 		mockQueueRepo.EXPECT().MarkAsFailed(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 		mockQueueRepo.EXPECT().MarkAsPermanentlyFailed(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
@@ -149,7 +170,7 @@ func TestEmailQueueWorker_ProcessEntry_ChecksTheRecipientBeforeTheJourneyAndTheH
 	id := queuedContactID
 	entry.ContactID = &id
 
-	mockQueueRepo.EXPECT().DropIfRecipientChanged(gomock.Any(), workspace.ID, entry).Return(true, nil)
+	mockQueueRepo.EXPECT().CheckBeforeSend(gomock.Any(), workspace.ID, entry).Return(domain.SendCheckRecipientChanged, nil)
 	mockAutomationRepo.EXPECT().GetContactAutomation(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 	mockMessageHistoryRepo.EXPECT().Upsert(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 	mockEmailService.EXPECT().SendEmail(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)

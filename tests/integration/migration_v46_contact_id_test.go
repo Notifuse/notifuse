@@ -432,7 +432,8 @@ func TestV46ContactIdentityConvertsAWorkspace(t *testing.T) {
 	t.Run("what was addressed to an email keeps it, with the contact that holds it exactly", func(t *testing.T) {
 		assert.Equal(t, []string{"m-ada ada@example.test " + ada, "m-dana Dana@Example.test ", "m-ghost ghost@example.test "},
 			queryStrings(t, db, `SELECT id || ' ' || contact_email || ' ' || COALESCE(contact_id::text, '') FROM message_history ORDER BY id`))
-		assert.Equal(t, []string{"q-ada " + ada, "q-ghost "},
+		// A queued email of nobody would be sent without a check: it goes, its history stays.
+		assert.Equal(t, []string{"q-ada " + ada},
 			queryStrings(t, db, `SELECT id || ' ' || COALESCE(contact_id::text, '') FROM email_queue ORDER BY id`))
 		assert.Equal(t, []string{"ada@example.test " + ada, "ghost@example.test "},
 			queryStrings(t, db, `SELECT recipient_email || ' ' || COALESCE(contact_id::text, '') FROM inbound_webhook_events ORDER BY recipient_email`))
@@ -475,11 +476,11 @@ func TestV46ContactIdentityConvertsAWorkspace(t *testing.T) {
 	t.Run("automation triggers are rebuilt for the id, or their automation is paused", func(t *testing.T) {
 		// Only the automation that was live with a trigger its configuration still builds
 		// has a trigger: the stale trigger of the paused one is gone with the others.
-		assert.Equal(t, []string{"automation_trigger_liveplain"},
+		assert.Equal(t, []string{"automation_trigger_-live-plain"},
 			queryStrings(t, db, `SELECT tgname FROM pg_trigger WHERE tgname LIKE 'automation_trigger_%' ORDER BY tgname`))
-		assert.Equal(t, []string{"automation_trigger_liveplain"},
+		assert.Equal(t, []string{"automation_trigger_-live-plain"},
 			queryStrings(t, db, `SELECT proname FROM pg_proc WHERE proname LIKE 'automation_trigger_%' ORDER BY proname`))
-		body := queryString(t, db, `SELECT prosrc FROM pg_proc WHERE proname = 'automation_trigger_liveplain'`)
+		body := queryString(t, db, `SELECT prosrc FROM pg_proc WHERE proname = 'automation_trigger_-live-plain'`)
 		assert.Contains(t, body, "NEW.contact_id")
 		assert.NotContains(t, body, "NEW.email")
 		// A trigger installed before 44 enrolled without the event that fired it; the
@@ -507,8 +508,68 @@ func TestV46ContactIdentityConvertsAWorkspace(t *testing.T) {
 		before := queryString(t, db, `SELECT string_agg(id::text || email, ',' ORDER BY email) FROM contacts`)
 		require.NoError(t, runV46Workspace(t, db, workspace))
 		assert.Equal(t, before, queryString(t, db, `SELECT string_agg(id::text || email, ',' ORDER BY email) FROM contacts`))
-		assert.Equal(t, []string{"automation_trigger_liveplain"},
+		assert.Equal(t, []string{"automation_trigger_-live-plain"},
 			queryStrings(t, db, `SELECT tgname FROM pg_trigger WHERE tgname LIKE 'automation_trigger_%' ORDER BY tgname`))
+	})
+
+	t.Run("legacy SQL identifiers fold ASCII I independently of the column locale", func(t *testing.T) {
+		if queryInt(t, db, `SELECT count(*) FROM pg_collation WHERE collname='tr-x-icu'`) == 0 {
+			t.Skip("Turkish ICU collation unavailable")
+		}
+		old, legacyDB := newV45Workspace(t, suite)
+		_, err := legacyDB.Exec(`ALTER TABLE automations ALTER COLUMN id TYPE varchar(36) COLLATE "tr-x-icu"`)
+		require.NoError(t, err)
+		insertV45Automation(t, legacyDB, old.ID, "ID-1", "", map[string]interface{}{"event_kind": "contact.created", "frequency": "once"}, "root", nil)
+		installOldAutomationTrigger(t, legacyDB, "ID-1", "NEW.kind = 'contact.created'", `PERFORM automation_enroll_contact('ID-1', NEW.email, 'root', 'once', '{}'::jsonb);`)
+		require.NoError(t, runV46Workspace(t, legacyDB, old))
+		_, err = legacyDB.Exec("INSERT INTO contacts(email) VALUES ('locale@example.test')")
+		require.NoError(t, err)
+		assert.Equal(t, 1, queryInt(t, legacyDB, "SELECT count(*) FROM contact_automations WHERE automation_id='ID-1'"))
+	})
+
+	for _, otherStatus := range []string{"live", "paused", "deleted"} {
+		t.Run("ambiguous legacy trigger with "+otherStatus+" owner", func(t *testing.T) {
+			old, legacyDB := newV45Workspace(t, suite)
+			for _, id := range []string{"Start-1", "start1"} {
+				insertV45Automation(t, legacyDB, old.ID, id, "", map[string]interface{}{"event_kind": "contact.created", "frequency": "once"}, "root", nil)
+			}
+			installOldAutomationTrigger(t, legacyDB, "Start-1", "NEW.kind = 'contact.created'", `PERFORM automation_enroll_contact('Start-1', NEW.email, 'root', 'once', '{}'::jsonb);`)
+			if otherStatus == "paused" {
+				_, err := legacyDB.Exec("UPDATE automations SET status='paused' WHERE id='Start-1'")
+				require.NoError(t, err)
+			} else if otherStatus == "deleted" {
+				_, err := legacyDB.Exec("UPDATE automations SET deleted_at=now() WHERE id='Start-1'")
+				require.NoError(t, err)
+			}
+			require.NoError(t, runV46Workspace(t, legacyDB, old))
+			assert.Zero(t, queryInt(t, legacyDB, `SELECT count(*) FROM automations WHERE status='live' AND deleted_at IS NULL`))
+			assert.Empty(t, queryStrings(t, legacyDB, `SELECT tgname FROM pg_trigger WHERE tgname LIKE 'automation_trigger_%'`))
+			_, err := legacyDB.Exec("INSERT INTO contacts(email) VALUES ('nobody@example.test')")
+			require.NoError(t, err)
+			assert.Zero(t, queryInt(t, legacyDB, "SELECT count(*) FROM contact_automations"))
+		})
+	}
+
+	t.Run("rerunning v46 upgrades legacy names on an already converted workspace", func(t *testing.T) {
+		before := queryString(t, db, `SELECT oid::text FROM pg_trigger WHERE tgname='automation_trigger_-live-plain'`)
+		insertV45Automation(t, db, workspace.ID, "Mixed-ID", "", map[string]interface{}{"event_kind": "contact.created", "frequency": "every_time"}, "root", nil)
+		installOldAutomationTrigger(t, db, "Mixed-ID", "NEW.kind = 'contact.created'", `PERFORM automation_enroll_contact('Mixed-ID', NEW.contact_id, 'root', 'every_time', '{}'::jsonb);`)
+		for range 2 {
+			require.NoError(t, runV46Workspace(t, db, workspace))
+		}
+		assert.Equal(t, before, queryString(t, db, `SELECT oid::text FROM pg_trigger WHERE tgname='automation_trigger_-live-plain'`))
+		assert.Zero(t, queryInt(t, db, "SELECT count(*) FROM pg_proc WHERE proname='automation_trigger_mixedid'"))
+		assert.Zero(t, queryInt(t, db, "SELECT count(*) FROM pg_trigger WHERE tgname='automation_trigger_mixedid'"))
+		tx, err := db.Begin()
+		require.NoError(t, err)
+		defer tx.Rollback()
+		result, err := migrations.RegenerateAutomationTriggerBodies(ctx, tx)
+		require.NoError(t, err)
+		require.Equal(t, 2, result.Replaced)
+		require.NoError(t, tx.Commit())
+		_, err = db.Exec("INSERT INTO contacts(email) VALUES ('rerun@example.test')")
+		require.NoError(t, err)
+		assert.Equal(t, 1, queryInt(t, db, "SELECT count(*) FROM contact_automations WHERE automation_id='Mixed-ID'"))
 	})
 
 	t.Run("the converted workspace works: a new contact is recorded and enrolled by id", func(t *testing.T) {

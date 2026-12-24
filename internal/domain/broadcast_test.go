@@ -3608,3 +3608,11 @@ func TestBroadcastNotScheduledError_UnwrapsToAValidationError(t *testing.T) {
 	assert.False(t, errors.As(domain.NewValidationError("the broadcast is not scheduled"), &notScheduled),
 		"a plain ValidationError is not the typed refusal")
 }
+
+// A broadcast that keeps the unsubscribed still never mails an address that bounced or complained.
+func TestAudienceSettings_BlockingStatuses(t *testing.T) {
+	assert.ElementsMatch(t, []domain.ContactListStatus{domain.ContactListStatusUnsubscribed, domain.ContactListStatusBounced, domain.ContactListStatusComplained},
+		domain.AudienceSettings{ExcludeUnsubscribed: true}.BlockingStatuses())
+	assert.ElementsMatch(t, []domain.ContactListStatus{domain.ContactListStatusBounced, domain.ContactListStatusComplained},
+		domain.AudienceSettings{}.BlockingStatuses())
+}

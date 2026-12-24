@@ -41,6 +41,11 @@ func IsOptOutContactListStatus(status ContactListStatus) bool {
 	return status == ContactListStatusUnsubscribed || IsTerminalContactListStatus(status)
 }
 
+// OptOutContactListStatuses returns the statuses IsOptOutContactListStatus recognizes.
+func OptOutContactListStatuses() []ContactListStatus {
+	return []ContactListStatus{ContactListStatusUnsubscribed, ContactListStatusBounced, ContactListStatusComplained}
+}
+
 // ContactListStatusTransitionAllowed reports whether a plain status change, one that does
 // not ask to re-subscribe, may move a row from one status to another. A row that is not
 // opted out may go anywhere. An opted-out row may only move to a stronger opt-out:

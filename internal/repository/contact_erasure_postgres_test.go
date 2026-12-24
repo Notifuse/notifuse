@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -37,11 +38,11 @@ func TestContactErasureRepository_OpenRequest(t *testing.T) {
 	t.Run("writes the request of a contact, and takes back the one it already has", func(t *testing.T) {
 		_, repo, mock := setupContactErasureTest(t)
 		mock.ExpectQuery(`(?s)INSERT INTO data_retention_erasure_queue \(email, contact_id\)\s+VALUES \(\$1, \$2::uuid\)`+
-			`\s+ON CONFLICT \(contact_id\) WHERE contact_id IS NOT NULL DO UPDATE SET email = EXCLUDED.email\s+RETURNING id::text`).
-			WithArgs("a@example.com", erasedContactID).
-			WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(erasureRequest))
+			`\s+ON CONFLICT \(contact_id\) WHERE contact_id IS NOT NULL DO UPDATE SET email = data_retention_erasure_queue.email\s+RETURNING id::text, email`).
+			WithArgs("read-earlier@example.com", erasedContactID).
+			WillReturnRows(sqlmock.NewRows([]string{"id", "email"}).AddRow(erasureRequest, "a@example.com"))
 
-		request, err := repo.OpenRequest(context.Background(), "ws", erasedContactID, "a@example.com")
+		request, err := repo.OpenRequest(context.Background(), "ws", erasedContactID, "read-earlier@example.com")
 		require.NoError(t, err)
 		assert.Equal(t, &domain.ErasureRequest{ID: erasureRequest, Email: "a@example.com", ContactID: erasedContactID}, request)
 	})
@@ -139,6 +140,27 @@ func TestContactErasureRepository_ResumableRequests(t *testing.T) {
 	})
 }
 
+func TestContactErasureRepository_RequestIsSettled(t *testing.T) {
+	const age = `SELECT EXISTS \(\s*SELECT 1 FROM data_retention_erasure_queue\s+WHERE id = \$1::uuid AND enqueued_at <= NOW\(\) - make_interval\(secs => \$2\)\s*\)`
+	for _, settled := range []bool{true, false} {
+		t.Run(fmt.Sprintf("settled %v", settled), func(t *testing.T) {
+			_, repo, mock := setupContactErasureTest(t)
+			mock.ExpectQuery(age).WithArgs(erasureRequest, float64(3600)).WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(settled))
+			got, err := repo.RequestIsSettled(context.Background(), "ws", erasureRequest)
+			require.NoError(t, err)
+			assert.Equal(t, settled, got)
+		})
+	}
+
+	t.Run("an error is returned", func(t *testing.T) {
+		_, repo, mock := setupContactErasureTest(t)
+		mock.ExpectQuery(age).WillReturnError(errors.New("boom"))
+		_, err := repo.RequestIsSettled(context.Background(), "ws", erasureRequest)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "failed to read the age of the erasure request")
+	})
+}
+
 func TestContactErasureRepository_CloseRequest(t *testing.T) {
 	t.Run("removes the request by its id", func(t *testing.T) {
 		_, repo, mock := setupContactErasureTest(t)
@@ -164,20 +186,20 @@ func TestContactErasureRepository_DeleteContact(t *testing.T) {
 			`\s*INSERT INTO contact_opt_out_hashes .*SELECT contact_opt_out_hash\(\$2\), gone.list_id, gone.status, gone.deleted_at IS NOT NULL, gone.updated_at, NOW\(\), \$3` +
 			`\s+FROM gone\s+WHERE gone.status IN \('unsubscribed', 'bounced', 'complained'\)` +
 			`.*ON CONFLICT \(email_hash, list_id\) DO UPDATE.*WHERE EXCLUDED.opted_out_at >= contact_opt_out_hashes.opted_out_at`
-		refreshRequest = `UPDATE data_retention_erasure_queue SET email = \$2 WHERE id = \$1::uuid AND email <> \$2`
+		refreshRequest = `UPDATE data_retention_erasure_queue SET email = \$2, enqueued_at = clock_timestamp\(\) WHERE id = \$1::uuid$`
 		deleteContact  = `DELETE FROM contacts WHERE id = \$1::uuid`
 		deleteLinks    = `DELETE FROM contact_companies WHERE contact_id = \$1::uuid`
 	)
 	locked := func(email string) *sqlmock.Rows { return sqlmock.NewRows([]string{"email"}).AddRow(email) }
 
-	t.Run("under a lock on the contact: hashes its opt-outs at the address it holds now, refreshes the request, deletes the row", func(t *testing.T) {
+	t.Run("under a lock on the contact: hashes its opt-outs at the address it holds now, deletes the row, dates the request last", func(t *testing.T) {
 		_, repo, mock := setupContactErasureTest(t)
 		mock.ExpectBegin()
 		mock.ExpectQuery(lockContact).WithArgs(erasedContactID).WillReturnRows(locked("new@example.com"))
 		mock.ExpectExec(hashAndDelete).WithArgs(erasedContactID, "new@example.com", "delete").WillReturnResult(sqlmock.NewResult(0, 2))
-		mock.ExpectExec(refreshRequest).WithArgs(erasureRequest, "new@example.com").WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectExec(deleteContact).WithArgs(erasedContactID).WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectExec(deleteLinks).WithArgs(erasedContactID).WillReturnResult(sqlmock.NewResult(0, 2))
+		mock.ExpectExec(refreshRequest).WithArgs(erasureRequest, "new@example.com").WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectCommit()
 
 		email, deleted, err := repo.DeleteContact(context.Background(), "ws", request, false, domain.OptOutHashSourceDelete)
@@ -194,9 +216,9 @@ func TestContactErasureRepository_DeleteContact(t *testing.T) {
 			WithArgs("new@example.com").WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectExec(`DELETE FROM contact_lists WHERE contact_id = \$1::uuid`).
 			WithArgs(erasedContactID).WillReturnResult(sqlmock.NewResult(0, 2))
-		mock.ExpectExec(refreshRequest).WithArgs(erasureRequest, "new@example.com").WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectExec(deleteContact).WithArgs(erasedContactID).WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectExec(deleteLinks).WithArgs(erasedContactID).WillReturnResult(sqlmock.NewResult(0, 2))
+		mock.ExpectExec(refreshRequest).WithArgs(erasureRequest, "new@example.com").WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectCommit()
 
 		email, deleted, err := repo.DeleteContact(context.Background(), "ws", request, true, domain.OptOutHashSourceDelete)
@@ -228,9 +250,9 @@ func TestContactErasureRepository_DeleteContact(t *testing.T) {
 		{"the opt-outs cannot be hashed", false, 2, "failed to record opt-out hashes"},
 		{"the hashes cannot be forgotten", true, 2, "failed to forget opt-out hashes"},
 		{"the list rows cannot be deleted", true, 3, "failed to delete contact list relationships"},
-		{"the request cannot be refreshed", false, 3, "failed to update the erasure request"},
-		{"the contact row cannot be deleted", false, 4, "failed to delete contact"},
-		{"the company links cannot be deleted", false, 5, "failed to delete the contact's company links"},
+		{"the request cannot be refreshed", false, 5, "failed to update the erasure request"},
+		{"the contact row cannot be deleted", false, 3, "failed to delete contact"},
+		{"the company links cannot be deleted", false, 4, "failed to delete the contact's company links"},
 		{"the commit fails", false, 6, "failed to delete contact"},
 	}
 	for _, tc := range failures {
@@ -265,7 +287,7 @@ func TestContactErasureRepository_DeleteContact(t *testing.T) {
 				} else if ok {
 					ok = run(mock.ExpectExec(`WITH gone AS`))
 				}
-				ok = ok && run(mock.ExpectExec(refreshRequest)) && run(mock.ExpectExec(deleteContact)) && run(mock.ExpectExec(deleteLinks))
+				ok = ok && run(mock.ExpectExec(deleteContact)) && run(mock.ExpectExec(deleteLinks)) && run(mock.ExpectExec(refreshRequest))
 				if ok {
 					mock.ExpectCommit().WillReturnError(boom)
 				} else {
@@ -420,6 +442,8 @@ func TestContactErasureRepository_ConnectionError(t *testing.T) {
 	_, err = repo.OpenRequestForAddress(ctx, "ws", "a@example.com")
 	assert.Error(t, err)
 	_, err = repo.ResumableRequests(ctx, "ws", domain.ContactDesignation{Email: "a@example.com"})
+	assert.Error(t, err)
+	_, err = repo.RequestIsSettled(ctx, "ws", erasureRequest)
 	assert.Error(t, err)
 	assert.Error(t, repo.CloseRequest(ctx, "ws", erasureRequest))
 	_, _, err = repo.DeleteContact(ctx, "ws", request, false, domain.OptOutHashSourceDelete)

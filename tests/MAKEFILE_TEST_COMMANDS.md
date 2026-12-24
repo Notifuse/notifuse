@@ -217,7 +217,7 @@ Connection pool tests require properly configured PostgreSQL:
 ```yaml
 services:
   postgres-test:
-    image: ${POSTGRES_TEST_IMAGE:-postgres:17}
+    image: ${POSTGRES_TEST_IMAGE:-postgres:18}
     command:
       - "postgres"
       - "-c"
@@ -225,6 +225,8 @@ services:
       - "-c"
       - "shared_buffers=128MB"
 ```
+
+PostgreSQL 18 is the default locally and in CI. Use a fresh test volume when changing major versions. To keep a PostgreSQL 17 test volume, stop the old stack and start the new one under a different Compose project name (for example, `docker compose -p notifuse-tests-18 -f compose.test.yaml up -d` from the tests directory). Set `POSTGRES_TEST_IMAGE=postgres:17` to test the minimum supported version.
 
 **Start test database**:
 ```bash

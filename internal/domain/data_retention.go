@@ -474,10 +474,13 @@ type DataRetentionRepository interface {
 	// (a manual deletion given up earlier) is taken over. It returns the ids deleted and the
 	// opt-outs kept.
 	DeleteExpiredContacts(ctx context.Context, workspaceID, runID string, q ExpiredContactsQuery, contactIDs []string) (deleted []string, optOutsKept int64, err error)
-	// ErasureQueue returns up to limit erasure requests to finish, oldest first. A request
-	// whose contact still exists (a manual deletion that has not reached the contact row)
-	// is left out before the limit applies, so such requests never hide the others.
-	ErasureQueue(ctx context.Context, workspaceID string, limit int) ([]ErasureRequest, error)
+	// ErasureQueueBound returns the time of the database, up to which a run reads the queue.
+	ErasureQueueBound(ctx context.Context, workspaceID string) (time.Time, error)
+	// ErasureQueue returns up to limit erasure requests to finish, oldest first: those
+	// enqueued no later than until, and after the request given, nil for the first page. A
+	// request whose contact still exists (a manual deletion that has not reached the contact
+	// row) is left out before the limit applies, so such requests never hide the others.
+	ErasureQueue(ctx context.Context, workspaceID string, until time.Time, after *ErasureRequest, limit int) ([]ErasureRequest, error)
 	// Requeue moves a request whose erasure failed to the back of the queue, so it does not
 	// hold up the others; the next run tries it again.
 	Requeue(ctx context.Context, workspaceID, requestID string) error

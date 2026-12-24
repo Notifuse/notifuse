@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -385,16 +386,17 @@ func (r *EmailQueueRepository) Delete(ctx context.Context, workspaceID string, e
 	return nil
 }
 
-// dropChangedRecipientSQL deletes the entry $1 when its contact is gone or holds another
-// address, and returns the message it was for. The addresses are compared without their
-// case: one that differs by its case alone is the same mailbox.
-const dropChangedRecipientSQL = `
-	DELETE FROM email_queue q
-	WHERE q.id = $1 AND q.contact_id IS NOT NULL
-	AND NOT EXISTS (
-		SELECT 1 FROM contacts c WHERE c.id = q.contact_id AND lower(c.email) = lower(q.contact_email)
-	)
-	RETURNING q.message_id`
+// checkBeforeSendSQL reads the entry $1 if it is being processed, whether its contact still
+// holds its address, and the contact's status on the list $2. The addresses are compared
+// without their case: one that differs by its case alone is the same mailbox. Only the entry
+// is locked, and the row on the list is read whether or not the contact was removed from it.
+const checkBeforeSendSQL = `
+	SELECT q.message_id,
+		EXISTS (SELECT 1 FROM contacts c WHERE c.id = q.contact_id AND lower(c.email) = lower(q.contact_email)),
+		COALESCE((SELECT cl.status FROM contact_lists cl WHERE cl.contact_id = q.contact_id AND cl.list_id = $2), '')
+	FROM email_queue q
+	WHERE q.id = $1 AND q.status = 'processing'
+	FOR UPDATE OF q`
 
 // emptyUnsentMessageSQL empties the personal content of the message $1, the fields an erasure
 // empties (MessageHistoryRepository.DeleteForContact). The address, the contact, the list and
@@ -405,46 +407,63 @@ const emptyUnsentMessageSQL = `
 	SET message_data = '{}'::jsonb, clicked_links = NULL, channel_options = NULL, status_info = NULL, attachments = NULL
 	WHERE id = $1`
 
-// DropIfRecipientChanged removes an entry whose contact is gone or changed address.
-func (r *EmailQueueRepository) DropIfRecipientChanged(ctx context.Context, workspaceID string, entry *domain.EmailQueueEntry) (bool, error) {
+// CheckBeforeSend decides whether an entry may still be sent, and removes it if not.
+func (r *EmailQueueRepository) CheckBeforeSend(ctx context.Context, workspaceID string, entry *domain.EmailQueueEntry) (domain.SendCheck, error) {
 	if entry.ContactID == nil {
-		return false, nil
+		return domain.SendCheckSend, nil
 	}
 
 	db, err := r.getDB(ctx, workspaceID)
 	if err != nil {
-		return false, fmt.Errorf("failed to get database connection: %w", err)
+		return "", fmt.Errorf("failed to get database connection: %w", err)
 	}
 
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
-		return false, fmt.Errorf("failed to begin transaction: %w", err)
+		return "", fmt.Errorf("failed to begin transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
 	var messageID string
-	err = tx.QueryRowContext(ctx, dropChangedRecipientSQL, entry.ID).Scan(&messageID)
+	var recipientHolds bool
+	var status domain.ContactListStatus
+	err = tx.QueryRowContext(ctx, checkBeforeSendSQL, entry.ID, entry.Payload.ListID).Scan(&messageID, &recipientHolds, &status)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+		return domain.SendCheckGone, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("failed to check the recipient of queue entry %s: %w", entry.ID, err)
+		return "", fmt.Errorf("failed to check queue entry %s before sending: %w", entry.ID, err)
 	}
 
-	// The setting lasts for this transaction only (third argument), never for the
-	// session, which would stay on a pooled connection: under it the message's trigger
-	// writes no timeline entry, which would copy the old status_info.
-	if _, err := tx.ExecContext(ctx, `SELECT set_config($1, 'on', true)`, schema.HistoryRedactionGUC); err != nil {
-		return false, fmt.Errorf("failed to prepare the message of queue entry %s: %w", entry.ID, err)
+	var check domain.SendCheck
+	switch {
+	case !recipientHolds:
+		check = domain.SendCheckRecipientChanged
+	case slices.Contains(entry.Payload.BlockingStatuses, status):
+		check = domain.SendCheckOptedOut
+	default:
+		return domain.SendCheckSend, nil
 	}
-	if _, err := tx.ExecContext(ctx, emptyUnsentMessageSQL, messageID); err != nil {
-		return false, fmt.Errorf("failed to empty the message of queue entry %s: %w", entry.ID, err)
+
+	if _, err := tx.ExecContext(ctx, `DELETE FROM email_queue WHERE id = $1`, entry.ID); err != nil {
+		return "", fmt.Errorf("failed to drop queue entry %s: %w", entry.ID, err)
+	}
+	if check == domain.SendCheckRecipientChanged {
+		// The setting lasts for this transaction only (third argument), never for the
+		// session, which would stay on a pooled connection: under it the message's trigger
+		// writes no timeline entry, which would copy the old status_info.
+		if _, err := tx.ExecContext(ctx, `SELECT set_config($1, 'on', true)`, schema.HistoryRedactionGUC); err != nil {
+			return "", fmt.Errorf("failed to prepare the message of queue entry %s: %w", entry.ID, err)
+		}
+		if _, err := tx.ExecContext(ctx, emptyUnsentMessageSQL, messageID); err != nil {
+			return "", fmt.Errorf("failed to empty the message of queue entry %s: %w", entry.ID, err)
+		}
 	}
 
 	if err := tx.Commit(); err != nil {
-		return false, fmt.Errorf("failed to drop queue entry %s: %w", entry.ID, err)
+		return "", fmt.Errorf("failed to drop queue entry %s: %w", entry.ID, err)
 	}
-	return true, nil
+	return check, nil
 }
 
 // ListActiveSourcesByIntegration returns the sources still riding on one integration.

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
@@ -2592,10 +2591,10 @@ func (tdf *TestDataFactory) DeactivateAutomation(workspaceID, automationID strin
 		return fmt.Errorf("failed to get workspace DB: %w", err)
 	}
 
-	// Hyphens are stripped to match the identifier the generator produces; without this
-	// the DROP silently targets a trigger that does not exist and leaves the real one
-	// installed.
-	triggerName := fmt.Sprintf("automation_trigger_%s", strings.ReplaceAll(automationID, "-", ""))
+	triggerName, err := service.AutomationTriggerName(automationID)
+	if err != nil {
+		return err
+	}
 
 	// Drop trigger
 	_, err = workspaceDB.ExecContext(context.Background(),

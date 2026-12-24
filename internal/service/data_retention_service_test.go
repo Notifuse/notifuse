@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -390,13 +391,12 @@ func TestDataRetentionService_RunWorkspace(t *testing.T) {
 		d.repo.EXPECT().DeleteExpiredContacts(gomock.Any(), "ws", gomock.Any(), gomock.Any(), []string{retentionContactA, retentionContactB}).
 			Return([]string{retentionContactA}, int64(2), nil) // b engaged meanwhile
 		// The requests the repository serves are those whose contact is gone; the eraser
-		// closes each one it finishes, so the drain neither checks the contact nor dequeues.
+		// closes those it may, so the drain neither checks the contact nor dequeues.
 		queued := []domain.ErasureRequest{
 			{ID: "r-1", Email: "a@x", ContactID: retentionContactA},
 			{ID: "r-2", Email: "c@x"}, // written before contacts had an id
 		}
-		d.repo.EXPECT().ErasureQueue(gomock.Any(), "ws", retentionDrainBatch).Return(queued, nil)
-		d.repo.EXPECT().ErasureQueue(gomock.Any(), "ws", retentionDrainBatch).Return(nil, nil)
+		d.expectDrain(retentionPage{requests: queued}, retentionPage{after: &queued[1]})
 		d.repo.EXPECT().PurgeCategory(gomock.Any(), "ws", domain.RetentionContactTimeline, d.now.AddDate(0, 0, -90), retentionCategoryBatch, []string{"purchase"}).Return(int64(12), nil)
 		d.repo.EXPECT().PurgeCategory(gomock.Any(), "ws", domain.RetentionWebhookDeliveries, gomock.Any(), gomock.Any(), gomock.Any()).Return(int64(0), nil)
 		d.repo.EXPECT().PurgeCategory(gomock.Any(), "ws", domain.RetentionFailedEmails, gomock.Any(), gomock.Any(), gomock.Any()).Return(int64(0), nil)
@@ -427,7 +427,7 @@ func TestDataRetentionService_RunWorkspace(t *testing.T) {
 		run := expectRunRecorded(d)
 		d.repo.EXPECT().BackfillCompleted(gomock.Any(), "ws").Return(true, nil)
 		d.repo.EXPECT().MissingExemptions(gomock.Any(), "ws", gomock.Any(), gomock.Any()).Return([]string{"list:vip"}, nil)
-		d.repo.EXPECT().ErasureQueue(gomock.Any(), "ws", gomock.Any()).Return(nil, nil)
+		d.expectDrain(retentionPage{})
 		d.repo.EXPECT().PurgeCategory(gomock.Any(), "ws", domain.RetentionContactTimeline, gomock.Any(), gomock.Any(), gomock.Any()).Return(int64(0), errors.New("lock timeout"))
 		d.repo.EXPECT().PurgeCategory(gomock.Any(), "ws", domain.RetentionWebhookDeliveries, gomock.Any(), gomock.Any(), gomock.Any()).Return(int64(3), nil)
 		d.repo.EXPECT().PurgeCategory(gomock.Any(), "ws", domain.RetentionFailedEmails, gomock.Any(), gomock.Any(), gomock.Any()).Return(int64(0), nil)
@@ -444,7 +444,7 @@ func TestDataRetentionService_RunWorkspace(t *testing.T) {
 		d.repo.EXPECT().TryLock(gomock.Any(), "ws").Return(func() {}, true, nil)
 		run := expectRunRecorded(d)
 		d.repo.EXPECT().BackfillCompleted(gomock.Any(), "ws").Return(false, nil)
-		d.repo.EXPECT().ErasureQueue(gomock.Any(), "ws", gomock.Any()).Return(nil, nil)
+		d.expectDrain(retentionPage{})
 		d.repo.EXPECT().PurgeCategory(gomock.Any(), "ws", gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(int64(0), nil).Times(3)
 		require.NoError(t, d.svc.RunWorkspace(context.Background(), workspaceWith(inForce), nil))
 		assert.Equal(t, "backfill_pending", run.Results[domain.RetentionInactiveContacts].Skipped)
@@ -463,7 +463,7 @@ func TestDataRetentionService_RunWorkspace(t *testing.T) {
 				return true, nil
 			})
 		run := expectRunRecorded(d)
-		d.repo.EXPECT().ErasureQueue(gomock.Any(), "ws", gomock.Any()).Return(nil, nil)
+		d.expectDrain(retentionPage{})
 		d.repo.EXPECT().PurgeCategory(gomock.Any(), "ws", domain.RetentionWebhookDeliveries, d.now.AddDate(0, 0, -30), gomock.Any(), gomock.Any()).Return(int64(0), nil)
 		d.repo.EXPECT().PurgeCategory(gomock.Any(), "ws", domain.RetentionFailedEmails, gomock.Any(), gomock.Any(), gomock.Any()).Return(int64(0), nil)
 		require.NoError(t, d.svc.RunWorkspace(context.Background(), workspaceWith(due), nil))
@@ -508,35 +508,93 @@ func TestDataRetentionService_UnreadableDefaults(t *testing.T) {
 	d.svc.RunAll(context.Background()) // no lock taken, no run: the repository mock expects nothing
 }
 
+// retentionPage is one read of the erasure queue: the request it starts after, and what it
+// returns.
+type retentionPage struct {
+	after    *domain.ErasureRequest
+	requests []domain.ErasureRequest
+}
+
+// expectDrain expects the bound to be read once, then these pages in order, all up to it.
+func (d *retentionTestDeps) expectDrain(pages ...retentionPage) {
+	bound := time.Date(2026, 12, 23, 3, 0, 0, 0, time.UTC)
+	calls := []*gomock.Call{d.repo.EXPECT().ErasureQueueBound(gomock.Any(), "ws").Return(bound, nil)}
+	for _, page := range pages {
+		calls = append(calls, d.repo.EXPECT().ErasureQueue(gomock.Any(), "ws", bound, page.after, retentionDrainBatch).Return(page.requests, nil))
+	}
+	gomock.InOrder(calls...)
+}
+
 func TestDataRetentionService_DrainGoesOnPastAFailure(t *testing.T) {
 	d := newRetentionTest(t).withNoDefaults()
 	d.eraser.err = errors.New("boom")
 	bad := domain.ErasureRequest{ID: "r-bad", Email: "bad@x", ContactID: retentionContactA}
-	d.repo.EXPECT().ErasureQueue(gomock.Any(), "ws", retentionDrainBatch).Return([]domain.ErasureRequest{bad}, nil)
-	// The request goes to the back of the queue by its id, and stays in it.
+	requeued := bad
+	requeued.EnqueuedAt = time.Date(2026, 12, 23, 3, 0, 0, 0, time.UTC)
+	other := domain.ErasureRequest{ID: "r-other", Email: "other@x", EnqueuedAt: requeued.EnqueuedAt}
+	// The failed request goes to the back of the queue by its id. Served again, exactly at the
+	// bound, it is not tried again, and it does not hide the page after it.
+	d.expectDrain(retentionPage{requests: []domain.ErasureRequest{bad}}, retentionPage{after: &bad, requests: []domain.ErasureRequest{requeued}},
+		retentionPage{after: &requeued, requests: []domain.ErasureRequest{other}}, retentionPage{after: &other})
 	d.repo.EXPECT().Requeue(gomock.Any(), "ws", "r-bad").Return(nil)
-	// Served again (it went to the back of a one-request queue): not retried in the same run.
-	d.repo.EXPECT().ErasureQueue(gomock.Any(), "ws", retentionDrainBatch).Return([]domain.ErasureRequest{bad}, nil)
+	d.repo.EXPECT().Requeue(gomock.Any(), "ws", "r-other").Return(nil)
 	failures, remaining, err := d.svc.drainErasureQueue(context.Background(), "ws")
 	require.NoError(t, err)
-	assert.Equal(t, 1, failures)
+	assert.Equal(t, 2, failures)
 	assert.False(t, remaining)
-	assert.Equal(t, []domain.ErasureRequest{bad}, d.eraser.erased, "tried once")
+	assert.Equal(t, []domain.ErasureRequest{bad, other}, d.eraser.erased, "each tried once")
 }
 
 // Two requests at one address (two contacts held it, one after the other) are two requests:
-// one that fails does not hide the other.
+// one that fails does not hide the other. Both stay in the queue when they were enqueued too
+// recently to be closed, and the next page starts after them.
 func TestDataRetentionService_DrainTellsRequestsApartByTheirID(t *testing.T) {
 	d := newRetentionTest(t).withNoDefaults()
 	first := domain.ErasureRequest{ID: "r-1", Email: "same@x", ContactID: retentionContactA}
 	second := domain.ErasureRequest{ID: "r-2", Email: "same@x", ContactID: retentionContactB}
-	d.repo.EXPECT().ErasureQueue(gomock.Any(), "ws", retentionDrainBatch).Return([]domain.ErasureRequest{first, second}, nil)
-	d.repo.EXPECT().ErasureQueue(gomock.Any(), "ws", retentionDrainBatch).Return(nil, nil)
+	d.expectDrain(retentionPage{requests: []domain.ErasureRequest{first, second}}, retentionPage{after: &second})
 	failures, remaining, err := d.svc.drainErasureQueue(context.Background(), "ws")
 	require.NoError(t, err)
 	assert.Zero(t, failures)
 	assert.False(t, remaining)
 	assert.Equal(t, []domain.ErasureRequest{first, second}, d.eraser.erased)
+}
+
+// A run reads each request once, and no more of them than its budget.
+func TestDataRetentionService_DrainStopsAtItsBudget(t *testing.T) {
+	d := newRetentionTest(t).withNoDefaults()
+	bound := time.Date(2026, 12, 23, 3, 0, 0, 0, time.UTC)
+	queue := make([]domain.ErasureRequest, retentionDrainBudget+50)
+	for i := range queue {
+		queue[i] = domain.ErasureRequest{ID: fmt.Sprintf("r-%05d", i), Email: "a@x", EnqueuedAt: bound}
+	}
+	d.repo.EXPECT().ErasureQueueBound(gomock.Any(), "ws").Return(bound, nil)
+	first := true
+	d.repo.EXPECT().ErasureQueue(gomock.Any(), "ws", bound, gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, _ string, _ time.Time, after *domain.ErasureRequest, limit int) ([]domain.ErasureRequest, error) {
+			from := 0
+			if after != nil {
+				from = slices.IndexFunc(queue, func(r domain.ErasureRequest) bool { return r.ID == after.ID }) + 1
+			}
+			if first { // a partial page: the next ones no longer end on a multiple of the batch
+				first, limit = false, limit-1
+			}
+			return queue[from:min(from+limit, len(queue))], nil
+		}).AnyTimes()
+
+	failures, remaining, err := d.svc.drainErasureQueue(context.Background(), "ws")
+	require.NoError(t, err)
+	assert.Zero(t, failures)
+	assert.True(t, remaining, "the rest waits for the next run")
+	assert.Equal(t, queue[:retentionDrainBudget], d.eraser.erased)
+}
+
+func TestDataRetentionService_DrainStopsWithoutTheTimeOfTheDatabase(t *testing.T) {
+	d := newRetentionTest(t).withNoDefaults()
+	d.repo.EXPECT().ErasureQueueBound(gomock.Any(), "ws").Return(time.Time{}, errors.New("connection reset"))
+	_, _, err := d.svc.drainErasureQueue(context.Background(), "ws")
+	require.Error(t, err)
+	assert.Empty(t, d.eraser.erased)
 }
 
 // The purge pages through the expired contacts by id: each page starts after the last

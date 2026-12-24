@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 
@@ -196,7 +195,7 @@ func TestAutomationLinkClickTrigger(t *testing.T) {
 		var def string
 		require.NoError(t, workspaceDB.QueryRowContext(ctx,
 			`SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE tgname = $1 AND NOT tgisinternal`,
-			strings.ToLower("automation_trigger_"+strings.ReplaceAll(automationID, "-", ""))).Scan(&def))
+			"automation_trigger_-"+automationID).Scan(&def))
 		assert.Contains(t, def, "email.link_clicked")
 		assert.Contains(t, def, "clicked_url")
 		assert.Contains(t, def, broadcast.ID)

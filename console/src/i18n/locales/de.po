@@ -19228,6 +19228,10 @@ msgstr "Noch keine Automatisierungen"
 msgid "No backfill has run yet. Run one to apply these rules to historical sessions and goals."
 msgstr "Es wurde noch keine Nacherfassung ausgeführt. Führen Sie eine aus, um diese Regeln auf historische Sitzungen und Ziele anzuwenden."
 
+#: src/components/broadcasts/detail/BroadcastFunnel.tsx:119
+msgid "No bounce events received via SMTP relay webhook for this broadcast."
+msgstr "Für diesen Versand wurden über den Webhook des SMTP-Relays keine Unzustellbarkeiten gemeldet."
+
 #: src/components/analytics/UpcomingSends.tsx:97
 #~ msgid "No broadcast scheduled"
 #~ msgstr "Keine Kampagne geplant"
@@ -19306,6 +19310,10 @@ msgstr "Kein Unternehmen: {list}"
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:341
 msgid "No comparison"
 msgstr "Kein Vergleich"
+
+#: src/components/broadcasts/detail/BroadcastFunnel.tsx:127
+msgid "No complaint events received via SMTP relay webhook for this broadcast."
+msgstr "Für diesen Versand wurden über den Webhook des SMTP-Relays keine Spam-Beschwerden gemeldet."
 
 #: src/components/automations/config/ConditionsField.tsx:131
 #: src/components/automations/nodes/FilterNode.tsx:45
@@ -19423,6 +19431,10 @@ msgstr "Kein Standard-Absender konfiguriert"
 #: src/components/analytics/DashboardKpis.tsx:308
 msgid "No delivery events"
 msgstr "Keine Zustellungsereignisse"
+
+#: src/components/broadcasts/detail/BroadcastFunnel.tsx:42
+msgid "No delivery events received via SMTP relay webhook for this broadcast."
+msgstr "Für diesen Versand wurden über den Webhook des SMTP-Relays keine Zustellungen gemeldet."
 
 #: src/components/web_analytics/goals/GoalDashboardDrawer.tsx:287
 #: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:86
@@ -27447,7 +27459,6 @@ msgstr "SMTP-Port"
 msgid "SMTP port is required"
 msgstr "SMTP-Port ist erforderlich"
 
-#: src/components/broadcasts/detail/BroadcastFunnel.tsx:119
 #: src/components/transactional/notificationParts.tsx:98
 #: src/components/transactional/TransactionalDetail.tsx:201
 #: src/pages/TransactionalNotificationsPage.tsx:308
@@ -27455,10 +27466,9 @@ msgid "SMTP provider doesn't support bounce webhooks, so bounce status cannot be
 msgstr "SMTP-Anbieter unterstützt keine Rückläufer-Webhooks, daher kann der Rückläufer-Status nicht verfolgt werden"
 
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:127
-msgid "SMTP provider doesn't support complaint webhooks, so spam complaints cannot be tracked"
-msgstr "SMTP-Anbieter unterstützt keine Beschwerde-Webhooks, daher können Spam-Beschwerden nicht verfolgt werden"
+#~ msgid "SMTP provider doesn't support complaint webhooks, so spam complaints cannot be tracked"
+#~ msgstr "SMTP-Anbieter unterstützt keine Beschwerde-Webhooks, daher können Spam-Beschwerden nicht verfolgt werden"
 
-#: src/components/broadcasts/detail/BroadcastFunnel.tsx:42
 #: src/components/transactional/notificationParts.tsx:97
 #: src/components/transactional/TransactionalDetail.tsx:200
 #: src/pages/TransactionalNotificationsPage.tsx:280

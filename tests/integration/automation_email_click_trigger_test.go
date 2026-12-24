@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 
@@ -124,9 +123,7 @@ func TestAutomationEmailClickTrigger(t *testing.T) {
 	}
 
 	triggerName := func(automationID string) string {
-		// PostgreSQL folds unquoted identifiers to lower case, so the catalog name is the
-		// lower-cased form of the mixed-case shortuuid used in the CREATE TRIGGER DDL.
-		return strings.ToLower("automation_trigger_" + strings.ReplaceAll(automationID, "-", ""))
+		return "automation_trigger_-" + automationID
 	}
 
 	triggerDef := func(t *testing.T, automationID string) string {
@@ -251,7 +248,7 @@ func TestAutomationEmailClickTrigger(t *testing.T) {
 			var def, src string
 			require.NoError(t, db.QueryRowContext(ctx, `
 				SELECT pg_get_triggerdef(t.oid), p.prosrc FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
-				WHERE t.tgname = $1 AND NOT t.tgisinternal`, "automation_trigger_"+id).Scan(&def, &src))
+				WHERE t.tgname = $1 AND NOT t.tgisinternal`, "automation_trigger_-"+id).Scan(&def, &src))
 			return def, src
 		}
 		staleDef, _ := definition(t, "staleclick")

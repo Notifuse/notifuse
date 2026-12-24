@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -1769,9 +1768,7 @@ func testAutomationDeletionCleanup(t *testing.T, factory *testutil.TestDataFacto
 	workspaceDB, err := factory.GetWorkspaceDB(workspaceID)
 	require.NoError(t, err)
 
-	// PostgreSQL folds unquoted identifiers to lower case, so the catalog name is the
-	// lower-cased form of the mixed-case shortuuid used in the CREATE TRIGGER DDL.
-	triggerName := strings.ToLower("automation_trigger_" + strings.ReplaceAll(automationID, "-", ""))
+	triggerName := "automation_trigger_-" + automationID
 	triggerInstalled := func(t *testing.T) bool {
 		var installed bool
 		require.NoError(t, workspaceDB.QueryRowContext(context.Background(), `

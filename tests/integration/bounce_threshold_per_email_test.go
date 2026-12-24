@@ -105,6 +105,21 @@ func TestBounceThresholdPerEmail(t *testing.T) {
 		return postmarkBouncePayload(messageID, email, postmarkType, numericID(uuid.New().String()), at)
 	}
 
+	t.Run("SMTP: a hard bounce marks the first message and the subscription immediately", func(t *testing.T) {
+		smtpURL := webhookURL(t, domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, Senders: sender,
+			SMTP: &domain.SMTPSettings{Host: "localhost", Port: 1025}})
+		email := newContact(t)
+		messageID := sendTo(t, email)
+		require.Equal(t, domain.ContactListStatusActive, statusOf(t, email))
+		post(t, smtpURL, messageID, fmt.Sprintf(`{"event":"bounce","timestamp":%q,"message_id":%q,"recipient":%q,"bounce_category":"hardbounce","diagnostic_code":"550 5.1.1 User unknown"}`,
+			at.Format(time.RFC3339), messageID, email))
+
+		assert.Equal(t, domain.ContactListStatusBounced, statusOf(t, email))
+		var bouncedAt time.Time
+		require.NoError(t, db.QueryRowContext(bg, `SELECT bounced_at FROM message_history WHERE id = $1`, messageID).Scan(&bouncedAt))
+		assert.True(t, at.Equal(bouncedAt))
+	})
+
 	t.Run("Mailgun: each attempt to deliver one email counts as one bounce", func(t *testing.T) {
 		email := newContact(t)
 		retried := sendTo(t, email)

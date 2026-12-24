@@ -10,12 +10,13 @@ All notable changes to this project will be documented in this file.
 - Each workspace database needs free disk space equal to what this query returns, plus 20%: `SELECT pg_size_pretty(sum(pg_total_relation_size(p.relid))) FROM unnest(ARRAY['contacts','contact_lists','contact_segments','contact_segment_queue','contact_engagement','contact_automations','automation_node_executions','automation_trigger_log','contact_timeline','custom_events','message_history','email_queue','inbound_webhook_events','web_sessions','web_pages','web_goals','data_retention_erasure_queue','contact_opt_out_hashes']) AS t(name) CROSS JOIN LATERAL pg_partition_tree(to_regclass(t.name)) AS p WHERE p.isleaf;`
 - The upgrade checks every workspace first and stops without changing anything if one is not ready. The log says what to fix, with the previous version: a broadcast still sending, paused, in an A/B test or with queued emails; contacts sharing an `external_id`; a segment whose conditions no longer compile.
 - If the upgrade stops after it has started converting workspaces, do not go back to the previous version. Fix the cause in the log and start 46.0 again, or restore the backup.
+- List subscriptions, segment memberships, automation journeys, timeline entries and custom events left at an address that no contact holds are deleted. The unsubscribes, bounces and complaints among them are remembered. Queued emails whose address does not exactly match a contact are removed, and the upgrade log says how many. Message history is kept.
 
 - An `external_id` now belongs to one contact. When the `id`, `email` and `external_id` sent designate different contacts, `contacts.upsert` and `transactional.send` answer 409 and `contacts.import` refuses the row. A new `email` sent with a contact's `id` or `external_id` now changes that contact's email instead of creating a contact.
 
 ### Features
 
-- Contacts have an ID, and their email can be changed in the contact drawer or through `contacts.upsert`. Lists, messages, timeline, events, segments and automations follow the contact. The API takes `contact_id` wherever it took an email and returns it with contacts, messages, subscriptions, events and webhook payloads. `contacts.getByID` is new, templates get `contact.id`, and `contact.updated` carries `previous_email`. Unsubscribes, bounces and complaints stay with the contact and also block the address it left. An email queued for a contact that changed address or was deleted is not sent.
+- Contacts have an ID, and their email can be changed in the contact drawer or through `contacts.upsert`. Lists, messages, timeline, events, segments and automations follow the contact. The API takes `contact_id` wherever it took an email and returns it with contacts, messages, subscriptions, events and webhook payloads. `contacts.getByID` is new, templates get `contact.id`, and `contact.updated` carries `previous_email`. Unsubscribes, bounces and complaints stay with the contact and also block the address it left. An email queued for a contact that changed address or was deleted is not sent. After a contact is deleted, a later daily run erases whatever was still being written about them.
 - Companies: a contact can be linked to several companies, with a role and one main company. A company has a name, an address, email domains and custom fields, and uses the contacts permissions.
   - Console: a **Companies** page, the companies on a contact's sheet, a **Company** column and filter on contacts, and company columns in the CSV import. Name the custom fields in **Settings** → **Custom fields**.
   - Segments and the **Filter** node of automations can select contacts by company, main company or role. Automations can start when a contact's link to a company is added, changed or removed.
@@ -24,6 +25,7 @@ All notable changes to this project will be documented in this file.
 
 ### Improvements
 
+- An email already in the queue is no longer sent to a contact who has since unsubscribed, bounced or complained on its list. This covers broadcasts, and the marketing and blog emails of automations that have a list. A broadcast set to include unsubscribed contacts still reaches them. Emails queued before the upgrade are not checked.
 - Webhooks can receive `template.created`, `template.updated` (each new version) and `template.deleted`, with the whole template in the payload, blog templates included.
 - "Is set" on a nested key of a custom JSON field, such as `billing.plan`, now checks the whole path in segments and automations, and "is not set" also matches contacts whose field is empty. The upgrade recompiles existing ones.
 - Custom field labels with accented letters can now use the full 100 characters.
@@ -31,9 +33,12 @@ All notable changes to this project will be documented in this file.
 
 ### Fixes
 
+- SMTP relays can now send `"bounce_category": "hardbounce"` with `"event": "bounce"` to `/webhooks/email` to mark the message and the recipient's list subscriptions as bounced immediately (#753). With any other category, the soft bounce rules still apply.
+- Activating, editing, pausing or deleting an automation could stop another from enrolling contacts if their IDs differed only in case or hyphens (#754). If several IDs share an old trigger, the upgrade pauses the live automations for review. A live automation without a trigger is left inactive: review its settings, then pause and reactivate it. The upgrade log lists the affected IDs.
 - A `contacts.import` row with an invalid email or a field of the wrong type now fails with that reason and its email, instead of "email is required".
 - The home screen icon on iPhone and Android now has a white background and a margin; iOS showed it on black with its edges cut off. The tab icon sits on a white tile. To get the new icon, remove the console from the home screen and add it again.
 - The system settings now show the telemetry and update check settings set by the environment and lock their switches, like the other environment settings. They showed the stored value, so **Check for Updates** could look on while it was off.
+- In the HTML of emails, `truncate` and `truncatewords` given a keyword argument, such as `{{ title | escape | truncate: 20, x: contact.bio }}`, now escape their result: written this way, a contact field could add markup to an email. Long `when` lists, an unclosed `[` and `strip_html` on a long text no longer slow down rendering (liquidgo v5.14.7).
 
 ## [45.1] - 2026-12-07
 

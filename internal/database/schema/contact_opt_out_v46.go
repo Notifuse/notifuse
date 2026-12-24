@@ -2,7 +2,8 @@ package schema
 
 // The opt-outs kept as hashes, on the schema keyed by contacts.id. contact_opt_out.go
 // describes the tables, the key and the hash; they do not change, except that a hash can
-// also be written when a contact leaves an address for another one (source 'rename').
+// also be written when a contact leaves an address for another one (source 'rename'), and by
+// the upgrade to 46.0 for the opt-outs of an address no contact holds (source 'migration').
 //
 // An address a contact leaves is treated as the address of a deleted contact: the
 // unsubscribed, bounced and complained rows of the contact are copied into hashes of the
@@ -18,11 +19,11 @@ const ContactEmailChangeTrigger = "contact_before_changes_email_change_trigger"
 
 // OptOutHashSourceCheck is the constraint on contact_opt_out_hashes.source. PostgreSQL gives
 // it this name on a new workspace; the contact identity part of v46 replaces the one of 45,
-// which did not accept 'rename', under the same name.
+// which accepted neither 'rename' nor 'migration', under the same name.
 const OptOutHashSourceCheck = "contact_opt_out_hashes_source_check"
 
 // OptOutHashSourceCheckExpression is the expression of OptOutHashSourceCheck.
-const OptOutHashSourceCheckExpression = `source IN ('delete', 'retention', 'rename')`
+const OptOutHashSourceCheckExpression = `source IN ('delete', 'retention', 'rename', 'migration')`
 
 // OptOutHashOnConflict is how a hash written for an address and a list meets one already
 // there: the later opt-out wins. The deletion of a contact (repository) and the email change

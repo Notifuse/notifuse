@@ -420,6 +420,14 @@ func TestTrackingConsent_BroadcastE2E(t *testing.T) {
 		}
 	})
 
+	// Mailpit can receive the last email before the worker records its send.
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		var sent int
+		require.NoError(c, db.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM message_history WHERE broadcast_id = $1 AND sent_at IS NOT NULL`, broadcast.ID).Scan(&sent))
+		assert.Equal(c, len(recipients), sent)
+	}, 10*time.Second, 100*time.Millisecond)
+
 	t.Run("message_history records what each email carried", func(t *testing.T) {
 		for name, r := range recipients {
 			var opens, clicks sql.NullBool
