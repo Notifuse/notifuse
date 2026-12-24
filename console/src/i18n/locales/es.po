@@ -13517,6 +13517,14 @@ msgstr "Error al guardar contacto"
 msgid "Failed to save contact. Please try again."
 msgstr "Error al guardar contacto. Por favor, inténtalo de nuevo."
 
+#: src/components/contacts/ContactUpsertDrawer.tsx:1
+msgid "Not added to {names}: the contact had unsubscribed, bounced or reported spam there."
+msgstr "No añadido a {names}: el contacto se había dado de baja, su dirección había rebotado o había marcado emails como spam."
+
+#: src/components/contacts/ContactUpsertDrawer.tsx:1
+msgid "The contact is saved, but could not be added to the lists. Add it from its page."
+msgstr "El contacto se ha guardado, pero no se ha podido añadir a las listas. Añádelo desde su ficha."
+
 #: src/components/settings/EmailTrackingSettings.tsx:94
 msgid "Failed to save email tracking settings"
 msgstr "Error al guardar la configuración de seguimiento de correos"

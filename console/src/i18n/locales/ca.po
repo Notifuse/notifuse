@@ -13517,6 +13517,14 @@ msgstr "No s'ha pogut desar el contacte"
 msgid "Failed to save contact. Please try again."
 msgstr "No s'ha pogut desar el contacte. Si us plau, torneu-ho a provar."
 
+#: src/components/contacts/ContactUpsertDrawer.tsx:1
+msgid "Not added to {names}: the contact had unsubscribed, bounced or reported spam there."
+msgstr "No s'ha afegit a {names}: el contacte se n'havia donat de baixa, la seva adreça havia rebotat o havia marcat correus com a correu brossa."
+
+#: src/components/contacts/ContactUpsertDrawer.tsx:1
+msgid "The contact is saved, but could not be added to the lists. Add it from its page."
+msgstr "El contacte s'ha desat, però no s'ha pogut afegir a les llistes. Afegiu-lo des de la seva fitxa."
+
 #: src/components/settings/EmailTrackingSettings.tsx:94
 msgid "Failed to save email tracking settings"
 msgstr "No s'ha pogut desar la configuració del seguiment dels correus"
