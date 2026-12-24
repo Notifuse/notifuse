@@ -13526,8 +13526,8 @@ msgid "Not added to {names}: the contact had unsubscribed, bounced or reported s
 msgstr "Non aggiunto a {names}: il contatto si era disiscritto, il suo indirizzo era stato respinto o aveva segnalato spam."
 
 #: src/components/contacts/ContactUpsertDrawer.tsx:1
-msgid "The contact is saved, but could not be added to the lists. Add it from its page."
-msgstr "Il contatto è salvato, ma non è stato possibile aggiungerlo alle liste. Aggiungilo dalla sua scheda."
+msgid "The contact is saved, but may not be in all the lists you picked. Check its lists on its page."
+msgstr "Il contatto è salvato, ma potrebbe non essere in tutte le liste scelte. Controlla le sue liste nella sua scheda."
 
 #: src/components/settings/EmailTrackingSettings.tsx:94
 msgid "Failed to save email tracking settings"

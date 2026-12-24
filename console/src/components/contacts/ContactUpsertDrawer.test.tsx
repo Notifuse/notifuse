@@ -192,9 +192,23 @@ describe('ContactUpsertDrawer', () => {
       createBo()
       await pick('Events')
       save()
-      expect(await screen.findByText(/The contact is saved, but could not be added to the lists/)).toBeInTheDocument()
+      expect(await screen.findByText(/The contact is saved, but may not be in all the lists you picked/)).toBeInTheDocument()
       expect(screen.queryByText('Failed to save contact. Please try again.')).toBeNull()
       expect(onClose).toHaveBeenCalled()
+    })
+
+    it('stays open until the save ends, whatever closes it', async () => {
+      let finish: (value: { success: boolean }) => void = () => {}
+      vi.mocked(listsApi.subscribe).mockReturnValue(new Promise((resolve) => (finish = resolve)))
+      renderWithLists()
+      createBo()
+      await pick('Events')
+      save()
+      await waitFor(() => expect(listsApi.subscribe).toHaveBeenCalled())
+      fireEvent.click(document.querySelector('.ant-drawer-close')!)
+      expect(onClose).not.toHaveBeenCalled()
+      finish({ success: true })
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     })
 
     it('is not offered on an edit, nor open to a member who cannot write lists', () => {

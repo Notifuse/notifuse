@@ -308,8 +308,9 @@ export function ContactUpsertDrawer({
         message.warning(t`Not added to ${names}: the contact had unsubscribed, bounced or reported spam there.`)
       }
     } catch (error) {
+      // The server adds to one list at a time: some may have been written before the failure.
       console.error('Failed to add the contact to lists:', error)
-      message.error(t`The contact is saved, but could not be added to the lists. Add it from its page.`)
+      message.error(t`The contact is saved, but may not be in all the lists you picked. Check its lists on its page.`)
     }
   }
 
@@ -415,6 +416,8 @@ export function ContactUpsertDrawer({
   }
 
   const handleClose = () => {
+    // The save closes the drawer when it ends: closed and reopened meanwhile, it would lose what was typed.
+    if (loading) return
     if (isControlled && externalOnClose) {
       externalOnClose()
     } else {
