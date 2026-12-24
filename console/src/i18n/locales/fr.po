@@ -23210,8 +23210,8 @@ msgid "Read one contact's full activity timeline"
 msgstr "Lire la chronologie d'activité complète d'un contact"
 
 #: src/services/api/permissions.ts:397
-msgid "Read one contact's membership row on one list"
-msgstr "Lire la ligne d'appartenance d'un contact à une liste"
+msgid "Read one contact's membership row on one list (also needs Contacts read)"
+msgstr "Lire la ligne d'appartenance d'un contact à une liste (nécessite aussi la lecture Contacts)"
 
 #: src/services/api/permissions.ts:211
 msgid "Read one custom event recorded against a contact"

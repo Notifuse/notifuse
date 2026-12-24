@@ -101,7 +101,9 @@ func TestWorkspaceHandlerRedactsCredentials(t *testing.T) {
 		// The response must still be usable: identity and non-secret context stay.
 		assert.Contains(t, body, "smtp.example.com", "the host is not a secret")
 		assert.Contains(t, body, "postmaster@acme.com", "the username says which account is connected")
-		assert.Contains(t, body, "ciphertext", "the console tells configured from unset by the encrypted field")
+		assert.NotContains(t, body, "ciphertext", "not even the encrypted form")
+		assert.Contains(t, body, `"configured_credentials":["ses.secret_key","smtp.password","sendgrid.api_key"]`,
+			"the console tells configured from unset by the names")
 	})
 
 	t.Run("workspaces.list", func(t *testing.T) {

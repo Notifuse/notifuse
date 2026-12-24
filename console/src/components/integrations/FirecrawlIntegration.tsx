@@ -4,7 +4,7 @@ import { useLingui } from '@lingui/react/macro'
 import { Integration, Workspace } from '../../services/api/types'
 import { Mono, Panel } from '../layout'
 import { SettingsRow, SettingsRows } from '../settings/SettingsRow'
-import { useSecretPlaceholder } from '../settings/integrations/secrets'
+import { isConfigured, useSecretPlaceholder } from '../settings/integrations/secrets'
 import { OptionalLabel, RequiredLabel } from '../settings/integrations/FieldLabel'
 
 interface FirecrawlIntegrationProps {
@@ -78,9 +78,7 @@ export const FirecrawlIntegration: React.FC<FirecrawlIntegrationProps> = ({
     }
   }
 
-  const keyStored = Boolean(
-    integration?.credential_hints?.['firecrawl.api_key'] || integration?.firecrawl_settings?.encrypted_api_key
-  )
+  const keyStored = isConfigured(integration, 'firecrawl.api_key')
 
   return (
     <Form form={form} layout="vertical" component={false} onFinish={handleSave} disabled={!isOwner}>
@@ -106,7 +104,7 @@ export const FirecrawlIntegration: React.FC<FirecrawlIntegrationProps> = ({
               extra={integration && keyStored ? t`Leave blank to keep the existing API key` : undefined}
               rules={integration ? [] : [{ required: true, message: t`Please enter your API key` }]}
             >
-              <Input.Password autoComplete="new-password" placeholder={secretPlaceholder('firecrawl.api_key', keyStored, 'fc-...')} />
+              <Input.Password autoComplete="new-password" placeholder={secretPlaceholder('firecrawl.api_key', 'fc-...')} />
             </Form.Item>
           </SettingsRow>
           <SettingsRow

@@ -15,7 +15,7 @@ import { Mono, Panel, Pill } from '../layout'
 import { SettingsSectionHeader } from './SettingsSectionHeader'
 import { IntegrationIcon } from './integrations/IntegrationCard'
 import { IntegrationDrawer } from './integrations/IntegrationDrawer'
-import { credentialHint } from './integrations/secrets'
+import { isConfigured } from './integrations/secrets'
 import { formatConnectedOn, useIntegrationActions } from './integrations/useIntegrationActions'
 
 interface AIAssistantSettingsProps {
@@ -44,14 +44,8 @@ type OpenDrawer =
 
 /** Whether an AI model or Firecrawl integration has a key stored: the API accepts one without. */
 const hasStoredKey = (integration: Integration): boolean => {
-  if (integration.type === 'firecrawl') {
-    return Boolean(
-      credentialHint(integration, 'firecrawl.api_key') || integration.firecrawl_settings?.encrypted_api_key
-    )
-  }
-  const provider = integration.llm_provider
-  if (!provider) return false
-  return Boolean(credentialHint(integration, `${provider.kind}.api_key`) || provider[provider.kind]?.encrypted_api_key)
+  if (integration.type === 'firecrawl') return isConfigured(integration, 'firecrawl.api_key')
+  return isConfigured(integration, `${integration.llm_provider?.kind}.api_key`)
 }
 
 /**

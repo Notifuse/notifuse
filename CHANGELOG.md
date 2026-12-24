@@ -41,6 +41,7 @@ All notable changes to this project will be documented in this file.
 - The home screen icon on iPhone and Android now has a white background and a margin; iOS showed it on black with its edges cut off. The tab icon sits on a white tile. To get the new icon, remove the console from the home screen and add it again.
 - The system settings now show the telemetry and update check settings set by the environment and lock their switches, like the other environment settings. They showed the stored value, so **Check for Updates** could look on while it was off.
 - In the HTML of emails, `truncate` and `truncatewords` given a keyword argument, such as `{{ title | escape | truncate: 20, x: contact.bio }}`, now escape their result: written this way, a contact field could add markup to an email. Long `when` lists, an unclosed `[` and `strip_html` on a long text no longer slow down rendering (liquidgo v5.14.7).
+- The API no longer returns the `encrypted_*` fields of integrations, replaced by `configured_credentials`, the list of those that are set, and refuses an encrypted value it did not store. A Firecrawl or SMTP OAuth2 integration can now be edited without typing its secrets again, and `contactLists.getByIDs` also requires read access to contacts.
 
 ## [45.1] - 2026-12-07
 

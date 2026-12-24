@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -97,15 +99,24 @@ func (s *OAuth2TokenService) GetAccessToken(ctx context.Context, settings *domai
 	return accessToken, nil
 }
 
-// getCacheKey generates a unique cache key for the given SMTP settings
-// Format: provider:tenantID:clientID
-// Note: Username is not included because OAuth2 tokens are per-application, not per-mailbox
+// getCacheKey returns the cache key of the settings: a digest of everything the token request
+// sends, the secrets included. The cache serves every workspace of the instance, and the
+// provider, tenant and client IDs are no secret: without the client secret and the refresh
+// token in the key, settings holding wrong ones would be given another workspace's token.
+// The username is left out: tokens are per application, not per mailbox.
 func (s *OAuth2TokenService) getCacheKey(settings *domain.SMTPSettings) string {
-	return fmt.Sprintf("%s:%s:%s",
+	h := sha256.New()
+	for _, part := range []string{
 		settings.OAuth2Provider,
 		settings.OAuth2TenantID,
 		settings.OAuth2ClientID,
-	)
+		settings.OAuth2ClientSecret,
+		settings.OAuth2RefreshToken,
+	} {
+		// Each part with its length, so that no two sets of parts read the same.
+		_, _ = fmt.Fprintf(h, "%d:%s", len(part), part)
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // getCachedToken checks if there's a valid cached token for the given settings

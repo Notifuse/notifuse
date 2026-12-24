@@ -14,17 +14,14 @@ import "unicode/utf8"
 // the same loaded workspace is what the email path signs and sends with. Any new
 // endpoint that returns a Workspace must call it.
 //
-// An integration's encrypted forms are left in place: the console distinguishes
-// "configured" from "not set" by their presence. They are only as safe as the
-// instance secret key.
-// The workspace's own encrypted secret key is not left in place: no client reads
-// it, and a settings save never takes it from the request. Non-secret context —
-// hostnames, usernames, access key ids — is left alone, so the settings UI can
-// still say which account an integration is connected as.
+// The encrypted forms go too. They open under the instance secret key, which every
+// workspace shares, and no client needs them: an integration says which credentials are set
+// in ConfiguredCredentials. Non-secret context (hostnames, usernames, access key ids) is left
+// alone, so the settings UI can still say which account an integration is connected as.
 
 // credentialHintMinLength is the shortest secret that earns a hint. Four
 // characters of a six-character secret is most of it; below this threshold the
-// console still knows the credential is set, from the encrypted field.
+// console still knows the credential is set, from ConfiguredCredentials.
 const credentialHintMinLength = 8
 
 // credentialHintLength is how much of the tail is shown.
@@ -46,11 +43,10 @@ func credentialHint(secret string) string {
 // RedactForPublic strips a workspace down to what an UNAUTHENTICATED caller may
 // see, for /api/workspaces.verifyInvitationToken.
 //
-// Redact() is calibrated for a member: it keeps the encrypted forms so the
-// console can show "configured", and keeps a few characters of each credential as
-// a recognition hint. Both assume the caller is inside the workspace. On the
-// invitation route they are not — they hold a token and may never accept it — so
-// neither applies.
+// Redact() is calibrated for a member: it says which credentials are configured, and
+// keeps a few characters of each as a recognition hint. Both assume the caller is
+// inside the workspace. On the invitation route they are not — they hold a token and
+// may never accept it — so neither applies.
 //
 // The invitation page renders the workspace's name and nothing else, so the
 // integrations and the file storage settings go entirely: which email provider,
@@ -65,7 +61,7 @@ func (w *Workspace) RedactForPublic() {
 	w.Settings.FileManager = FileManagerSettings{}
 }
 
-// Redact removes every decrypted credential from the workspace, in place.
+// Redact removes every credential from the workspace, in place.
 //
 // Safe on a nil receiver so boundary call sites need no guard.
 func (w *Workspace) Redact() {
@@ -73,9 +69,7 @@ func (w *Workspace) Redact() {
 		return
 	}
 
-	// Signs every notification center link and encrypts message data. Its
-	// encrypted form needs only the instance secret key, which an installation may
-	// have taken from a published example.
+	// Signs every notification center link and encrypts message data.
 	w.Settings.EncryptedSecretKey = ""
 
 	// The console reads DKIM keys from workspaces.listDKIMDomains only: neither the
@@ -97,14 +91,18 @@ func (w *Workspace) Redact() {
 	}
 }
 
-// Redact removes every decrypted credential from a single integration.
+// Redact removes every credential from a single integration, encrypted or not.
 func (i *Integration) Redact() {
 	if i == nil {
 		return
 	}
 
 	hints := map[string]string{}
-	record := func(key, secret string) {
+	var configured []string
+	record := func(key, secret, encrypted string) {
+		if secret != "" || encrypted != "" {
+			configured = append(configured, key)
+		}
 		if h := credentialHint(secret); h != "" {
 			hints[key] = h
 		}
@@ -112,50 +110,50 @@ func (i *Integration) Redact() {
 
 	if e := &i.EmailProvider; true {
 		if e.SES != nil {
-			record("ses.secret_key", e.SES.SecretKey)
+			record("ses.secret_key", e.SES.SecretKey, e.SES.EncryptedSecretKey)
 		}
 		if e.SMTP != nil {
-			record("smtp.password", e.SMTP.Password)
-			record("smtp.oauth2_client_secret", e.SMTP.OAuth2ClientSecret)
-			record("smtp.oauth2_refresh_token", e.SMTP.OAuth2RefreshToken)
+			record("smtp.password", e.SMTP.Password, e.SMTP.EncryptedPassword)
+			record("smtp.oauth2_client_secret", e.SMTP.OAuth2ClientSecret, e.SMTP.EncryptedOAuth2ClientSecret)
+			record("smtp.oauth2_refresh_token", e.SMTP.OAuth2RefreshToken, e.SMTP.EncryptedOAuth2RefreshToken)
 		}
 		if e.SparkPost != nil {
-			record("sparkpost.api_key", e.SparkPost.APIKey)
+			record("sparkpost.api_key", e.SparkPost.APIKey, e.SparkPost.EncryptedAPIKey)
 		}
 		if e.Postmark != nil {
-			record("postmark.server_token", e.Postmark.ServerToken)
+			record("postmark.server_token", e.Postmark.ServerToken, e.Postmark.EncryptedServerToken)
 		}
 		if e.Mailgun != nil {
-			record("mailgun.api_key", e.Mailgun.APIKey)
+			record("mailgun.api_key", e.Mailgun.APIKey, e.Mailgun.EncryptedAPIKey)
 		}
 		if e.Mailjet != nil {
-			record("mailjet.api_key", e.Mailjet.APIKey)
-			record("mailjet.secret_key", e.Mailjet.SecretKey)
+			record("mailjet.api_key", e.Mailjet.APIKey, e.Mailjet.EncryptedAPIKey)
+			record("mailjet.secret_key", e.Mailjet.SecretKey, e.Mailjet.EncryptedSecretKey)
 		}
 		if e.SendGrid != nil {
-			record("sendgrid.api_key", e.SendGrid.APIKey)
+			record("sendgrid.api_key", e.SendGrid.APIKey, e.SendGrid.EncryptedAPIKey)
 		}
 	}
 	if i.LLMProvider != nil {
 		if i.LLMProvider.Anthropic != nil {
-			record("anthropic.api_key", i.LLMProvider.Anthropic.APIKey)
+			record("anthropic.api_key", i.LLMProvider.Anthropic.APIKey, i.LLMProvider.Anthropic.EncryptedAPIKey)
 		}
 		if i.LLMProvider.OpenAI != nil {
-			record("openai.api_key", i.LLMProvider.OpenAI.APIKey)
+			record("openai.api_key", i.LLMProvider.OpenAI.APIKey, i.LLMProvider.OpenAI.EncryptedAPIKey)
 		}
 		if i.LLMProvider.Gemini != nil {
-			record("gemini.api_key", i.LLMProvider.Gemini.APIKey)
+			record("gemini.api_key", i.LLMProvider.Gemini.APIKey, i.LLMProvider.Gemini.EncryptedAPIKey)
 		}
 	}
 	if i.FirecrawlSettings != nil {
-		record("firecrawl.api_key", i.FirecrawlSettings.APIKey)
+		record("firecrawl.api_key", i.FirecrawlSettings.APIKey, i.FirecrawlSettings.EncryptedAPIKey)
 	}
 	if i.TurnstileSettings != nil {
-		record("turnstile.secret_key", i.TurnstileSettings.SecretKey)
+		record("turnstile.secret_key", i.TurnstileSettings.SecretKey, i.TurnstileSettings.EncryptedSecretKey)
 	}
 	if i.SupabaseSettings != nil {
-		record("supabase.auth_email_hook.signature_key", i.SupabaseSettings.AuthEmailHook.SignatureKey)
-		record("supabase.before_user_created_hook.signature_key", i.SupabaseSettings.BeforeUserCreatedHook.SignatureKey)
+		record("supabase.auth_email_hook.signature_key", i.SupabaseSettings.AuthEmailHook.SignatureKey, i.SupabaseSettings.AuthEmailHook.EncryptedSignatureKey)
+		record("supabase.before_user_created_hook.signature_key", i.SupabaseSettings.BeforeUserCreatedHook.SignatureKey, i.SupabaseSettings.BeforeUserCreatedHook.EncryptedSignatureKey)
 	}
 
 	// nil rather than an empty map, so "no credentials configured" serialises as
@@ -164,6 +162,11 @@ func (i *Integration) Redact() {
 		i.CredentialHints = hints
 	} else {
 		i.CredentialHints = nil
+	}
+	i.ConfiguredCredentials = configured
+
+	for _, slot := range credentialSlots(i, "") {
+		slot.encrypted.SetString("")
 	}
 
 	i.EmailProvider.Redact()

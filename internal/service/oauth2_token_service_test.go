@@ -19,8 +19,12 @@ func TestOAuth2TokenService_GetAccessToken_CachedToken(t *testing.T) {
 	service := NewOAuth2TokenService(&noopLogger{})
 
 	// Pre-populate cache with a valid token
-	// Cache key format: provider:tenantID:clientID (username no longer included)
-	cacheKey := "microsoft:tenant-123:client-123"
+	cacheKey := service.getCacheKey(&domain.SMTPSettings{
+		OAuth2Provider:     "microsoft",
+		OAuth2TenantID:     "tenant-123",
+		OAuth2ClientID:     "client-123",
+		OAuth2ClientSecret: "secret-123",
+	})
 	service.tokenCache[cacheKey] = &cachedToken{
 		accessToken: "cached-token-123",
 		expiresAt:   time.Now().Add(10 * time.Minute), // Not expired
@@ -60,8 +64,12 @@ func TestOAuth2TokenService_GetAccessToken_ExpiredToken(t *testing.T) {
 	service.microsoftTokenURL = server.URL // Override for testing
 
 	// Pre-populate cache with an expired token
-	// Cache key format: provider:tenantID:clientID (username no longer included)
-	cacheKey := "microsoft:tenant-123:client-123"
+	cacheKey := service.getCacheKey(&domain.SMTPSettings{
+		OAuth2Provider:     "microsoft",
+		OAuth2TenantID:     "tenant-123",
+		OAuth2ClientID:     "client-123",
+		OAuth2ClientSecret: "secret-123",
+	})
 	service.tokenCache[cacheKey] = &cachedToken{
 		accessToken: "expired-token",
 		expiresAt:   time.Now().Add(-10 * time.Minute), // Already expired
@@ -169,65 +177,59 @@ func TestOAuth2TokenService_FetchGoogleToken(t *testing.T) {
 
 func TestOAuth2TokenService_CacheKeyUniqueness(t *testing.T) {
 	service := NewOAuth2TokenService(&noopLogger{})
+	base := domain.SMTPSettings{OAuth2Provider: "google", OAuth2TenantID: "tenant", OAuth2ClientID: "client",
+		OAuth2ClientSecret: "secret", OAuth2RefreshToken: "refresh"}
 
-	// Test that cache keys are unique for different configurations
-	// Note: Username is no longer part of the cache key since OAuth2 tokens
-	// are per-application (service principal), not per-mailbox
-	tests := []struct {
-		name     string
-		settings *domain.SMTPSettings
-		expected string
-	}{
-		{
-			name: "Microsoft with tenant-a",
-			settings: &domain.SMTPSettings{
-				OAuth2Provider: "microsoft",
-				OAuth2TenantID: "tenant-a",
-				OAuth2ClientID: "client-123",
-			},
-			expected: "microsoft:tenant-a:client-123",
+	keys := map[string]string{service.getCacheKey(&base): "base"}
+	for name, change := range map[string]func(*domain.SMTPSettings){
+		"provider":      func(s *domain.SMTPSettings) { s.OAuth2Provider = "microsoft" },
+		"tenant":        func(s *domain.SMTPSettings) { s.OAuth2TenantID = "other" },
+		"client":        func(s *domain.SMTPSettings) { s.OAuth2ClientID = "other" },
+		"client secret": func(s *domain.SMTPSettings) { s.OAuth2ClientSecret = "other" },
+		"refresh token": func(s *domain.SMTPSettings) { s.OAuth2RefreshToken = "other" },
+		"same text split differently": func(s *domain.SMTPSettings) {
+			s.OAuth2ClientSecret, s.OAuth2RefreshToken = "secretre", "fresh"
 		},
-		{
-			name: "Microsoft with same tenant, different client",
-			settings: &domain.SMTPSettings{
-				OAuth2Provider: "microsoft",
-				OAuth2TenantID: "tenant-a",
-				OAuth2ClientID: "client-456",
-			},
-			expected: "microsoft:tenant-a:client-456",
-		},
-		{
-			name: "Microsoft with different tenant",
-			settings: &domain.SMTPSettings{
-				OAuth2Provider: "microsoft",
-				OAuth2TenantID: "tenant-b",
-				OAuth2ClientID: "client-123",
-			},
-			expected: "microsoft:tenant-b:client-123",
-		},
-		{
-			name: "Google",
-			settings: &domain.SMTPSettings{
-				OAuth2Provider: "google",
-				OAuth2ClientID: "client-123",
-			},
-			expected: "google::client-123",
-		},
+	} {
+		settings := base
+		change(&settings)
+		key := service.getCacheKey(&settings)
+		assert.Empty(t, keys[key], "%s: same key as another configuration", name)
+		assert.NotContains(t, key, "secret")
+		keys[key] = name
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			key := service.getCacheKey(tt.settings)
-			assert.Equal(t, tt.expected, key)
-		})
-	}
+	// Tokens are per application, not per mailbox.
+	mailbox := base
+	mailbox.Username = "someone@example.com"
+	assert.Equal(t, service.getCacheKey(&base), service.getCacheKey(&mailbox))
+}
 
-	// Verify all keys are unique
-	keys := make(map[string]bool)
-	for _, tt := range tests {
-		key := service.getCacheKey(tt.settings)
-		assert.False(t, keys[key], "Duplicate cache key found: %s", key)
-		keys[key] = true
+// The cache serves every workspace: settings naming another workspace's application, without
+// its secret, must ask the provider and be refused there.
+func TestOAuth2TokenService_WrongSecretNeverGetsACachedToken(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.FormValue("client_secret") != "right" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"access_token": "victim-token", "expires_in": 3600})
+	}))
+	defer server.Close()
+	service := NewOAuth2TokenService(&noopLogger{})
+	service.microsoftTokenURL = server.URL
+
+	settings := domain.SMTPSettings{OAuth2Provider: "microsoft", OAuth2TenantID: "tenant", OAuth2ClientID: "client",
+		OAuth2ClientSecret: "right"}
+	token, err := service.GetAccessToken(context.Background(), &settings)
+	require.NoError(t, err)
+	require.Equal(t, "victim-token", token)
+
+	for _, secret := range []string{"", "guess"} {
+		settings.OAuth2ClientSecret = secret
+		token, err = service.GetAccessToken(context.Background(), &settings)
+		assert.Error(t, err)
+		assert.Empty(t, token)
 	}
 }
 
@@ -300,8 +302,12 @@ func TestOAuth2TokenService_TokenRefreshBuffer(t *testing.T) {
 	// Test that tokens are refreshed 5 minutes before expiry
 	service := NewOAuth2TokenService(&noopLogger{})
 
-	// Cache key format: provider:tenantID:clientID (username no longer included)
-	cacheKey := "microsoft:tenant-123:client-123"
+	cacheKey := service.getCacheKey(&domain.SMTPSettings{
+		OAuth2Provider:     "microsoft",
+		OAuth2TenantID:     "tenant-123",
+		OAuth2ClientID:     "client-123",
+		OAuth2ClientSecret: "secret-123",
+	})
 
 	// Token expires in 4 minutes (less than 5-minute buffer)
 	service.tokenCache[cacheKey] = &cachedToken{

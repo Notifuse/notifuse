@@ -2,7 +2,6 @@ package domain
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -173,8 +172,10 @@ func TestWorkspaceRedact_LeavesIntegrationCiphertext(t *testing.T) {
 	out, err := json.Marshal(w)
 	require.NoError(t, err)
 	assert.NotContains(t, string(out), secretSMTPPassword)
-	assert.True(t, strings.Contains(string(out), "ciphertext-blob"),
-		"editing the integration sends it back")
+	assert.NotContains(t, string(out), "ciphertext-blob",
+		"every workspace of the instance encrypts with the same key")
+	assert.Equal(t, []string{"smtp.password"}, w.Integrations[0].ConfiguredCredentials,
+		"the console tells configured from unset by the name")
 }
 
 // TestWorkspaceRedact_RemovesWorkspaceSecretKeyCiphertext: the workspace's own

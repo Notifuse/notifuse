@@ -46,17 +46,6 @@ func (t *TurnstileSettings) Validate(passphrase string) error {
 	return t.EncryptSecretKeys(passphrase)
 }
 
-// ValidateForUpdate checks the settings of an update, where the secret key may be left out:
-// the stored one is then kept by the service.
-func (t *TurnstileSettings) ValidateForUpdate(passphrase string) error {
-	t.SiteKey = strings.TrimSpace(t.SiteKey)
-	t.SecretKey = strings.TrimSpace(t.SecretKey)
-	if t.SiteKey == "" {
-		return fmt.Errorf("site key is required for Cloudflare Turnstile")
-	}
-	return t.EncryptSecretKeys(passphrase)
-}
-
 // EncryptSecretKeys encrypts the secret key, if one is given in clear, and clears it.
 func (t *TurnstileSettings) EncryptSecretKeys(passphrase string) error {
 	if t.SecretKey == "" {

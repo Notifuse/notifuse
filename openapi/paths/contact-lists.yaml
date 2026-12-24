@@ -94,7 +94,7 @@
       Returns the contact's membership of the list, with its status. A contact never on the list,
       or removed from it, answers 404. `list_name` is not filled.
 
-      Requires the lists read permission.
+      Requires the lists read and contacts read permissions.
     operationId: getContactListByIDs
     tags: [Contacts]
     security:
