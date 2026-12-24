@@ -4625,7 +4625,7 @@
     "/api/contactLists.getByIDs": {
       "get": {
         "summary": "Get a contact's membership of a list",
-        "description": "Returns the contact's membership of the list, with its status. A contact never on the list,\nor removed from it, answers 404. `list_name` is not filled.\n\nRequires the lists read permission.\n",
+        "description": "Returns the contact's membership of the list, with its status. A contact never on the list,\nor removed from it, answers 404. `list_name` is not filled.\n\nRequires the lists read and contacts read permissions.\n",
         "operationId": "getContactListByIDs",
         "tags": [
           "Contacts"

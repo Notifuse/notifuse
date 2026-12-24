@@ -846,10 +846,8 @@ func (h *WorkspaceHandler) handleRemoveMember(w http.ResponseWriter, r *http.Req
 }
 
 // writeStaleCredential answers a save refused because it carries a credential the
-// instance key does not open. An API client that read the workspace before a SECRET_KEY
-// rotation and sends back the encrypted forms it read sends one, and reading the
-// workspace again gives them under the new key; a stored value that no longer opens,
-// kept when an integration switches provider, has to be entered again.
+// instance key does not open: a stored value that no longer opens, kept when an
+// integration switches provider, has to be entered again.
 func writeStaleCredential(w http.ResponseWriter, err error) bool {
 	if !errors.Is(err, domain.ErrStaleCredential) {
 		return false
@@ -918,7 +916,7 @@ func (h *WorkspaceHandler) handleUpdateIntegration(w http.ResponseWriter, r *htt
 		return
 	}
 
-	if err := req.Validate(h.secretKey); err != nil {
+	if err := req.Validate(); err != nil {
 		WriteJSONError(w, err.Error(), http.StatusBadRequest)
 		return
 	}

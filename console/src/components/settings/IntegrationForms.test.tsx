@@ -50,19 +50,20 @@ const sesIntegration = email(
     ses: {
       region: 'eu-west-1',
       access_key: 'AKIAIOSFODNN7EXAMPLE',
-      encrypted_secret_key: 'enc-secret',
       tenant_name: 'my-tenant',
       managed_configuration_set: 'notifuse-int_ses',
       inbound_topic_arn: 'arn:aws:sns:eu-west-1:123:replies'
     }
   },
-  { credential_hints: { 'ses.secret_key': 'K7MD' } }
+  { credential_hints: { 'ses.secret_key': 'K7MD' }, configured_credentials: ['ses.secret_key'] }
 )
 
-const mailjetIntegration = email('int_mailjet', 'Mailjet', {
-  kind: 'mailjet',
-  mailjet: { sandbox_mode: false, encrypted_api_key: 'a', encrypted_secret_key: 'b' }
-})
+const mailjetIntegration = email(
+  'int_mailjet',
+  'Mailjet',
+  { kind: 'mailjet', mailjet: { sandbox_mode: false } },
+  { configured_credentials: ['mailjet.api_key', 'mailjet.secret_key'] }
+)
 
 const workspaceWith = (integrations: Integration[], settings: Record<string, unknown> = {}) =>
   ({
@@ -528,12 +529,13 @@ describe('SMTP', () => {
             username: 'me@acme.com',
             auth_type: 'oauth2',
             oauth2_provider: 'google',
-            oauth2_client_id: 'gid',
-            encrypted_oauth2_client_secret: 'x',
-            encrypted_oauth2_refresh_token: 'y'
+            oauth2_client_id: 'gid'
           }
         },
-        { credential_hints: { 'smtp.oauth2_client_secret': 'Qw2Z', 'smtp.oauth2_refresh_token': 'rT9k' } }
+        {
+          credential_hints: { 'smtp.oauth2_client_secret': 'Qw2Z', 'smtp.oauth2_refresh_token': 'rT9k' },
+          configured_credentials: ['smtp.oauth2_client_secret', 'smtp.oauth2_refresh_token']
+        }
       )
       renderPage([google])
       fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
@@ -571,7 +573,7 @@ describe('SMTP', () => {
   it(
     'shows the end of a stored password, or says one is kept, and nothing when none is stored',
     async () => {
-      const relay = (encrypted: boolean, hints?: Record<string, string>) =>
+      const relay = (stored: boolean, hints?: Record<string, string>) =>
         email(
           'int_smtp',
           'Relay',
@@ -582,11 +584,10 @@ describe('SMTP', () => {
               port: 587,
               use_tls: true,
               username: 'me@acme.com',
-              auth_type: 'basic',
-              ...(encrypted ? { encrypted_password: 'x' } : {})
+              auth_type: 'basic'
             }
           },
-          hints ? { credential_hints: hints } : {}
+          { credential_hints: hints, configured_credentials: stored ? ['smtp.password'] : undefined }
         )
       const openEdit = async () => {
         fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
@@ -664,7 +665,6 @@ describe('Amazon SES', () => {
         inbound_topic_arn: 'arn:aws:sns:eu-west-1:123:replies'
       })
       expect(body.provider.ses).not.toHaveProperty('managed_configuration_set')
-      expect(body.provider.ses).not.toHaveProperty('encrypted_secret_key')
     }
   )
 
@@ -904,13 +904,14 @@ describe('Supabase', () => {
     name: 'Supabase',
     type: 'supabase',
     supabase_settings: {
-      auth_email_hook: { encrypted_signature_key: 'a' },
-      before_user_created_hook: { encrypted_signature_key: 'b', add_user_to_lists: ['list_news'], reject_disposable_email: true }
+      auth_email_hook: {},
+      before_user_created_hook: { add_user_to_lists: ['list_news'], reject_disposable_email: true }
     },
     credential_hints: {
       'supabase.auth_email_hook.signature_key': 'Hk8w',
       'supabase.before_user_created_hook.signature_key': 'p2Ve'
     },
+    configured_credentials: ['supabase.auth_email_hook.signature_key', 'supabase.before_user_created_hook.signature_key'],
     created_at: '2026-08-01T10:00:00Z',
     updated_at: '2026-08-01T10:00:00Z'
   } as unknown as Integration

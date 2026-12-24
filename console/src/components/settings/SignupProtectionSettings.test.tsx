@@ -24,6 +24,7 @@ const blogWidget = {
   type: 'turnstile',
   turnstile_settings: { site_key: '0x4AAA-blog' },
   credential_hints: { 'turnstile.secret_key': 'k9Zx' },
+  configured_credentials: ['turnstile.secret_key'],
   created_at: '2026-11-12T10:00:00Z',
   updated_at: '2026-11-12T10:00:00Z'
 } as unknown as Integration

@@ -34,6 +34,7 @@ All notable changes to this project will be documented in this file.
 - The Notifuse icon on an iPhone or Android home screen now has a white background and a margin around the logo, where iOS showed it on black with its edges cut off. The browser tab icon sits on a white tile, readable on a dark tab bar. Where the console is already on a home screen, remove it and add it again to get the new icon.
 - The system settings now show the value of the `TELEMETRY` and `CHECK_FOR_UPDATES` environment variables and lock their switches, as they do for the other settings set by the environment. They showed the stored value, so **Check for Updates** could look on while the instance ran with it off.
 - In the HTML of emails, `truncate` and `truncatewords` given a keyword argument, such as `{{ title | escape | truncate: 20, x: contact.bio }}`, now escape their result: written this way, a contact field could add markup to an email. Long lists of values in a `when`, an unclosed `[` and `strip_html` on a long text no longer slow down rendering, and a render that reaches its 5-second timeout now also stops inside `strip_html`. Notifuse renders Liquid with liquidgo v5.14.7.
+- The API no longer returns the `encrypted_*` fields of integrations, replaced by `configured_credentials`, the list of those that are set, and refuses an encrypted value it did not store. A Firecrawl or SMTP OAuth2 integration can now be edited without typing its secrets again, and `contactLists.getByIDs` also requires read access to contacts.
 
 ## [45.1] - 2026-12-07
 

@@ -12,7 +12,7 @@ import {
 } from './llmModels'
 import { Panel } from '../layout'
 import { SettingsRow, SettingsRows } from '../settings/SettingsRow'
-import { useSecretPlaceholder } from '../settings/integrations/secrets'
+import { isConfigured, useSecretPlaceholder } from '../settings/integrations/secrets'
 import { OptionalLabel, RequiredLabel } from '../settings/integrations/FieldLabel'
 
 interface LLMIntegrationProps {
@@ -156,10 +156,7 @@ export const LLMIntegration: React.FC<LLMIntegrationProps> = ({
     }
   }
 
-  const keyStored = Boolean(
-    integration?.credential_hints?.[`${providerKind}.api_key`] ||
-      integration?.llm_provider?.[providerKind]?.encrypted_api_key
-  )
+  const keyStored = isConfigured(integration, `${providerKind}.api_key`)
   const keyHelp: Record<LLMProviderKind, string | undefined> = {
     anthropic: t`From console.anthropic.com`,
     openai: t`From platform.openai.com, or your endpoint's own key`,
@@ -209,7 +206,7 @@ export const LLMIntegration: React.FC<LLMIntegrationProps> = ({
             >
               <Input.Password
                 autoComplete="new-password"
-                placeholder={secretPlaceholder(`${providerKind}.api_key`, keyStored, keyExample[providerKind])}
+                placeholder={secretPlaceholder(`${providerKind}.api_key`, keyExample[providerKind])}
               />
             </Form.Item>
           </SettingsRow>

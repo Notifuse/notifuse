@@ -175,12 +175,8 @@ func (s *SMTPSettings) validateOAuth2(passphrase string) error {
 		return fmt.Errorf("oauth2_client_id is required for OAuth2 authentication")
 	}
 
-	// A client secret is required, but it may already be stored: workspaces do not
-	// serve decrypted credentials, so a client editing an existing integration
-	// echoes back a blank plaintext with the ciphertext intact. Demanding the
-	// plaintext here made such an integration impossible to edit at all — and this
-	// runs in UpdateIntegrationRequest.Validate, upstream of anything the service
-	// could restore. Every other provider's Validate already tolerates this.
+	// A client secret is required, but it may already be stored: an update that leaves
+	// it out is validated with the stored ciphertext put back.
 	if s.OAuth2ClientSecret == "" && s.EncryptedOAuth2ClientSecret == "" {
 		return fmt.Errorf("oauth2_client_secret is required for OAuth2 authentication")
 	}

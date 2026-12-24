@@ -55,26 +55,6 @@ func TestTurnstileSettings_Validate(t *testing.T) {
 	})
 }
 
-func TestTurnstileSettings_ValidateForUpdate(t *testing.T) {
-	t.Run("a missing secret key is accepted: the stored one is kept", func(t *testing.T) {
-		settings := &TurnstileSettings{SiteKey: "0x4AAA"}
-		require.NoError(t, settings.ValidateForUpdate(turnstileTestPassphrase))
-		assert.Empty(t, settings.EncryptedSecretKey)
-	})
-
-	t.Run("a secret key sent is encrypted", func(t *testing.T) {
-		settings := &TurnstileSettings{SiteKey: "0x4AAA", SecretKey: "new-secret"}
-		require.NoError(t, settings.ValidateForUpdate(turnstileTestPassphrase))
-		assert.Empty(t, settings.SecretKey)
-		assert.NotEmpty(t, settings.EncryptedSecretKey)
-	})
-
-	t.Run("an empty site key is refused", func(t *testing.T) {
-		settings := &TurnstileSettings{SecretKey: "secret"}
-		require.Error(t, settings.ValidateForUpdate(turnstileTestPassphrase))
-	})
-}
-
 func TestTurnstileSettings_EncryptDecryptRoundTrip(t *testing.T) {
 	settings := &TurnstileSettings{SiteKey: "0x4AAA", SecretKey: "round-trip"}
 	require.NoError(t, settings.EncryptSecretKeys(turnstileTestPassphrase))

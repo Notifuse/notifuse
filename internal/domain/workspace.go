@@ -225,8 +225,11 @@ type Integration struct {
 	// can tell which key is configured without the key being served. Computed by
 	// Redact at the API boundary and cleared by BeforeSave — never stored.
 	CredentialHints map[string]string `json:"credential_hints,omitempty"`
-	CreatedAt       time.Time         `json:"created_at"`
-	UpdatedAt       time.Time         `json:"updated_at"`
+	// ConfiguredCredentials names the credentials that are set, under the keys of
+	// CredentialHints, a short one included. Computed and cleared as the hints are.
+	ConfiguredCredentials []string  `json:"configured_credentials,omitempty"`
+	CreatedAt             time.Time `json:"created_at"`
+	UpdatedAt             time.Time `json:"updated_at"`
 }
 
 // Validate validates the integration
@@ -305,6 +308,7 @@ func (i *Integration) BeforeSave(secretkey string) error {
 	// hint behind after a rotation, and put a fragment of the secret in a column
 	// that is not meant to hold one.
 	i.CredentialHints = nil
+	i.ConfiguredCredentials = nil
 
 	// Encrypt based on integration type
 	switch i.Type {
@@ -1497,6 +1501,10 @@ func (r *CreateIntegrationRequest) Validate(passphrase string) error {
 		return fmt.Errorf("integration type is required")
 	}
 
+	if err := r.checkSentCiphertexts(); err != nil {
+		return err
+	}
+
 	// Validate based on integration type
 	switch r.Type {
 	case IntegrationTypeEmail:
@@ -1599,7 +1607,10 @@ func (r *UpdateIntegrationRequest) ProviderSpecified() bool {
 	return !r.providerOmitted
 }
 
-func (r *UpdateIntegrationRequest) Validate(passphrase string) error {
+// Validate checks what the request says on its own. Its settings are checked by
+// UpdateIntegration, once completed with the stored credentials: a credential left out of an
+// update is kept, so its absence here is no error.
+func (r *UpdateIntegrationRequest) Validate() error {
 	if r.WorkspaceID == "" {
 		return fmt.Errorf("workspace ID is required")
 	}
@@ -1610,31 +1621,6 @@ func (r *UpdateIntegrationRequest) Validate(passphrase string) error {
 
 	if r.Name == "" {
 		return fmt.Errorf("integration name is required")
-	}
-
-	// Validate provider/settings configuration based on what's provided
-	// Note: We don't validate the type here since it cannot be changed in updates
-	if r.Provider.Kind != "" {
-		if err := r.Provider.Validate(passphrase); err != nil {
-			return fmt.Errorf("invalid provider configuration: %w", err)
-		}
-	} else if r.SupabaseSettings != nil {
-		if err := r.SupabaseSettings.Validate(passphrase); err != nil {
-			return fmt.Errorf("invalid supabase settings: %w", err)
-		}
-	} else if r.LLMProvider != nil {
-		if err := r.LLMProvider.Validate(passphrase); err != nil {
-			return fmt.Errorf("invalid llm provider configuration: %w", err)
-		}
-	} else if r.FirecrawlSettings != nil {
-		if err := r.FirecrawlSettings.Validate(passphrase); err != nil {
-			return fmt.Errorf("invalid firecrawl settings: %w", err)
-		}
-	} else if r.TurnstileSettings != nil {
-		// The secret key may be left out: UpdateIntegration keeps the stored one.
-		if err := r.TurnstileSettings.ValidateForUpdate(passphrase); err != nil {
-			return fmt.Errorf("invalid turnstile settings: %w", err)
-		}
 	}
 
 	return nil

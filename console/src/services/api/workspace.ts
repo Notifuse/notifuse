@@ -121,7 +121,6 @@ export interface AmazonSES {
   region: string
   access_key: string
   secret_key?: string
-  encrypted_secret_key?: string
 
   /**
    * The SNS topic the inbound (reply) receipt rule publishes to; replies from any other topic are
@@ -155,8 +154,6 @@ export interface SMTPSettings {
   port: number
   username: string
   password?: string
-  encrypted_password?: string
-  encrypted_username?: string
   use_tls: boolean
   ehlo_hostname?: string
 
@@ -168,42 +165,34 @@ export interface SMTPSettings {
   oauth2_tenant_id?: string // Microsoft only
   oauth2_client_id?: string
   oauth2_client_secret?: string
-  encrypted_oauth2_client_secret?: string
   oauth2_refresh_token?: string // Google only
-  encrypted_oauth2_refresh_token?: string // Google only
 }
 
 export interface SparkPostSettings {
   api_key?: string
-  encrypted_api_key?: string
   sandbox_mode: boolean
   endpoint: string
 }
 
 export interface PostmarkSettings {
   server_token?: string
-  encrypted_server_token?: string
   message_stream?: string
 }
 
 export interface MailgunSettings {
   api_key?: string
-  encrypted_api_key?: string
   domain: string
   region?: 'US' | 'EU'
 }
 
 export interface MailjetSettings {
   api_key?: string
-  encrypted_api_key?: string
   secret_key?: string
-  encrypted_secret_key?: string
   sandbox_mode: boolean
 }
 
 export interface SendGridSettings {
   api_key?: string
-  encrypted_api_key?: string
 }
 
 export type IntegrationType =
@@ -221,13 +210,11 @@ export type LLMProviderKind = 'anthropic' | 'openai' | 'gemini'
 
 export interface AnthropicSettings {
   api_key?: string
-  encrypted_api_key?: string
   model: string
 }
 
 export interface OpenAISettings {
   api_key?: string
-  encrypted_api_key?: string
   model: string
   base_url?: string
   reasoning_effort?: string // '', none, minimal, low, medium, high, xhigh
@@ -235,7 +222,6 @@ export interface OpenAISettings {
 
 export interface GeminiSettings {
   api_key?: string
-  encrypted_api_key?: string
   model: string
 }
 
@@ -249,7 +235,6 @@ export interface LLMProvider {
 // Firecrawl settings for web scraping and search
 export interface FirecrawlSettings {
   api_key?: string
-  encrypted_api_key?: string
   base_url?: string
 }
 
@@ -260,7 +245,6 @@ export interface FirecrawlSettings {
 export interface TurnstileSettings {
   site_key: string
   secret_key?: string
-  encrypted_secret_key?: string
 }
 
 /**
@@ -277,12 +261,10 @@ export interface ZapierSettings {
 
 export interface SupabaseAuthEmailHookSettings {
   signature_key?: string
-  encrypted_signature_key?: string
 }
 
 export interface SupabaseUserCreatedHookSettings {
   signature_key?: string
-  encrypted_signature_key?: string
   add_user_to_lists?: string[] // Array of list IDs
   custom_json_field?: string
   reject_disposable_email?: boolean // Reject user creation if email is disposable
@@ -309,6 +291,8 @@ export interface Integration {
    * on every read and never stores it. The credentials themselves are not returned.
    */
   credential_hints?: Record<string, string>
+  /** The credentials that are set, under the same keys, one too short for a hint included. Read-only. */
+  configured_credentials?: string[]
   created_at: string
   updated_at: string
 }

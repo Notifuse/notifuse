@@ -4,7 +4,7 @@ import { useLingui } from '@lingui/react/macro'
 import { Integration } from '../../services/api/types'
 import { Panel } from '../layout'
 import { SettingsRow, SettingsRows } from '../settings/SettingsRow'
-import { useSecretPlaceholder } from '../settings/integrations/secrets'
+import { isConfigured, useSecretPlaceholder } from '../settings/integrations/secrets'
 import { RequiredLabel } from '../settings/integrations/FieldLabel'
 import { useBrandName } from '../../hooks/useBrandName'
 
@@ -64,9 +64,7 @@ export const TurnstileIntegration: React.FC<TurnstileIntegrationProps> = ({ inte
     }
   }
 
-  const secretStored = Boolean(
-    integration?.credential_hints?.['turnstile.secret_key'] || integration?.turnstile_settings?.encrypted_secret_key
-  )
+  const secretStored = isConfigured(integration, 'turnstile.secret_key')
 
   return (
     <Form form={form} layout="vertical" component={false} onFinish={handleSave} disabled={!isOwner}>
@@ -106,7 +104,7 @@ export const TurnstileIntegration: React.FC<TurnstileIntegrationProps> = ({ inte
             >
               <Input.Password
                 autoComplete="new-password"
-                placeholder={secretPlaceholder('turnstile.secret_key', secretStored, '0x4AAAAAAA…')}
+                placeholder={secretPlaceholder('turnstile.secret_key', '0x4AAAAAAA…')}
               />
             </Form.Item>
           </SettingsRow>

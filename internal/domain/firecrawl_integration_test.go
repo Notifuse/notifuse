@@ -231,30 +231,18 @@ func TestCreateIntegrationRequest_Firecrawl_Validate(t *testing.T) {
 }
 
 func TestUpdateIntegrationRequest_Firecrawl_Validate(t *testing.T) {
-	passphrase := "test-passphrase-32-chars-long!!"
-
-	t.Run("valid firecrawl update request", func(t *testing.T) {
-		req := &UpdateIntegrationRequest{
-			WorkspaceID:   "workspace1",
-			IntegrationID: "int_firecrawl_1",
-			Name:          "My Firecrawl Updated",
-			FirecrawlSettings: &FirecrawlSettings{
-				APIKey: "fc-new-api-key",
-			},
-		}
-		err := req.Validate(passphrase)
-		assert.NoError(t, err)
-	})
-
-	t.Run("invalid firecrawl settings returns error", func(t *testing.T) {
-		req := &UpdateIntegrationRequest{
-			WorkspaceID:       "workspace1",
-			IntegrationID:     "int_firecrawl_1",
-			Name:              "My Firecrawl Updated",
-			FirecrawlSettings: &FirecrawlSettings{}, // No API key
-		}
-		err := req.Validate(passphrase)
-		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "invalid firecrawl settings")
-	})
+	for name, settings := range map[string]*FirecrawlSettings{
+		"with a new API key":  {APIKey: "fc-new-api-key"},
+		"without the API key": {BaseURL: "https://firecrawl.example.com"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			req := &UpdateIntegrationRequest{
+				WorkspaceID:       "workspace1",
+				IntegrationID:     "int_firecrawl_1",
+				Name:              "My Firecrawl Updated",
+				FirecrawlSettings: settings,
+			}
+			assert.NoError(t, req.Validate())
+		})
+	}
 }

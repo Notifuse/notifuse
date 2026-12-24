@@ -550,7 +550,41 @@ func TestWorkspaceServiceCoverage_UpdateIntegration(t *testing.T) {
 
 		err := svc.UpdateIntegration(ctx, domain.UpdateIntegrationRequest{WorkspaceID: workspaceID, IntegrationID: integrationID, Name: ""})
 		require.Error(t, err)
-		assert.EqualError(t, err, "integration name is required")
+		assert.Equal(t, domain.NewValidationError("integration name is required"), err)
+	})
+
+	t.Run("settings that are not valid are the caller's error and never written", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+		svc, deps := covWorkspaceService(ctrl, nil, nil, nil)
+		deps.expectOwner(ctx, workspaceID, userID)
+		deps.repo.EXPECT().GetByID(ctx, workspaceID).Return(smtpWorkspace(), nil)
+		// No Update expectation.
+
+		err := svc.UpdateIntegration(ctx, domain.UpdateIntegrationRequest{WorkspaceID: workspaceID, IntegrationID: integrationID,
+			Name: "New", Provider: domain.EmailProvider{Kind: domain.EmailProviderKindSES}})
+		var validation domain.ValidationError
+		require.ErrorAs(t, err, &validation)
+		assert.Contains(t, validation.Message, "invalid provider configuration")
+	})
+
+	t.Run("an encrypted credential from elsewhere is refused and never written", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+		svc, deps := covWorkspaceService(ctrl, nil, nil, nil)
+		deps.expectOwner(ctx, workspaceID, userID)
+		deps.repo.EXPECT().GetByID(ctx, workspaceID).Return(smtpWorkspace(), nil)
+		// No Update expectation.
+
+		provider := smtpWorkspace().GetIntegrationByID(integrationID).EmailProvider
+		smtp := *provider.SMTP
+		smtp.Username, smtp.EncryptedUsername = "", "copied-from-another-workspace"
+		provider.SMTP = &smtp
+		err := svc.UpdateIntegration(ctx, domain.UpdateIntegrationRequest{WorkspaceID: workspaceID, IntegrationID: integrationID,
+			Name: "New", Provider: provider})
+		var validation domain.ValidationError
+		require.ErrorAs(t, err, &validation)
+		assert.Contains(t, validation.Message, "provider.smtp.encrypted_username is not accepted")
 	})
 
 	t.Run("repository write failure propagates verbatim", func(t *testing.T) {
