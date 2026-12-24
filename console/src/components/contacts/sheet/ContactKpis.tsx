@@ -9,6 +9,8 @@ import { useContactMessageStats, useContactTimeline, useContactVisits } from './
 export interface ContactKpisProps {
   workspaceId: string
   email: string
+  /** The contact's id: its emails are counted whatever address they were sent to. */
+  contactId?: string
   canReadMessages: boolean
   /** Web analytics is enabled in the workspace and the member has web_analytics.read. */
   canReadVisits: boolean
@@ -17,10 +19,10 @@ export interface ContactKpisProps {
 }
 
 /** Emails received, open and click rates, last activity and site visits of a contact. */
-export function ContactKpis({ workspaceId, email, canReadMessages, canReadVisits, embedded }: ContactKpisProps) {
+export function ContactKpis({ workspaceId, email, contactId, canReadMessages, canReadVisits, embedded }: ContactKpisProps) {
   const { t, i18n } = useLingui()
   const { int, percent } = useNumberFormat()
-  const stats = useContactMessageStats(workspaceId, email, canReadMessages)
+  const stats = useContactMessageStats(workspaceId, email, canReadMessages, contactId)
   const timeline = useContactTimeline(workspaceId, email, 'all')
   const visits = useContactVisits(workspaceId, email, 'all', canReadVisits)
 

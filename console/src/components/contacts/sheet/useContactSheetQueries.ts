@@ -121,12 +121,19 @@ export function last30DaysRange(now: Date): [string, string] {
   return [from.toISOString(), now.toISOString()]
 }
 
-/** analytics.query on message_history for one contact: since always, and over the last 30 days. */
-export function useContactMessageStats(workspaceId: string, email: string, enabled: boolean) {
+/**
+ * analytics.query on message_history for one contact: since always, and over the last 30 days.
+ * With the contact's id, the messages it received at every address it held, like the Messages
+ * tab; without it, those sent to this address.
+ */
+export function useContactMessageStats(workspaceId: string, email: string, enabled: boolean, contactId?: string) {
   return useQuery({
-    queryKey: ['contact-message-stats', workspaceId, email],
+    // The email first: the sheet's refresh invalidates by it.
+    queryKey: ['contact-message-stats', workspaceId, email, contactId ?? null],
     queryFn: async (): Promise<ContactMessageStats> => {
-      const byContact = { member: 'contact_email', operator: 'equals' as const, values: [email] }
+      const byContact = contactId
+        ? { member: 'contact_id', operator: 'equals' as const, values: [contactId] }
+        : { member: 'contact_email', operator: 'equals' as const, values: [email] }
       const [all, recent] = await Promise.all([
         analyticsService.query(
           { schema: 'message_history', measures: MEASURES, dimensions: [], filters: [byContact] },

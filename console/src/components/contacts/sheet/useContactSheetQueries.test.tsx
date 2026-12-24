@@ -85,6 +85,17 @@ describe('useContactSheetQueries', () => {
     expect(recent[0].filters?.[1].values[0]).toMatch(/^\d{4}-\d{2}-\d{2}T.*Z$/)
   })
 
+  it('counts the messages of the contact by its id when it is known', async () => {
+    vi.mocked(analyticsService.query).mockClear()
+    const { result } = renderHook(() => useContactMessageStats('ws', 'ann@x.com', true, 'id-ann'), { wrapper })
+    await waitFor(() => expect(result.current.data).toBeDefined())
+    // By id: the messages received at an address the contact no longer holds are counted too.
+    for (const [query] of vi.mocked(analyticsService.query).mock.calls) {
+      expect(query.filters?.[0]).toEqual({ member: 'contact_id', operator: 'equals', values: ['id-ann'] })
+    }
+    expect(analyticsService.query).toHaveBeenCalledTimes(2)
+  })
+
   it('lists the messages of the contact by its id, and by the address without one', async () => {
     vi.mocked(listMessages).mockResolvedValue({ messages: [], next_cursor: '' } as never)
     const byID = renderHook(() => useContactMessages('ws', 'ann@x.com', true, 'id-ann'), { wrapper })

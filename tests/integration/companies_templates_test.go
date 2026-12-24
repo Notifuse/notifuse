@@ -35,6 +35,8 @@ type companyTemplatesEnv struct {
 	suite     *testutil.IntegrationTestSuite
 	log       timedLogger
 	serverURL string
+	// integration sends the emails of the workspace to Mailpit
+	integration *domain.Integration
 }
 
 // newCompanyTemplatesEnv starts a suite in the mode, with a workspace whose emails go to
@@ -50,7 +52,7 @@ func newCompanyTemplatesEnv(t *testing.T, mode schedulerMode, startWorkers bool)
 	t.Cleanup(func() { suite.Cleanup() })
 
 	h := newCompanyAPIHarness(t, suite)
-	_, err := suite.DataFactory.SetupWorkspaceWithSMTPProvider(h.ws, mailpitAtFullRate())
+	integration, err := suite.DataFactory.SetupWorkspaceWithSMTPProvider(h.ws, mailpitAtFullRate())
 	require.NoError(t, err)
 	serverURL := suite.ServerManager.GetURL()
 	require.NoError(t, suite.DataFactory.SetWorkspaceCustomEndpointURL(h.ws, serverURL))
@@ -78,7 +80,7 @@ func newCompanyTemplatesEnv(t *testing.T, mode schedulerMode, startWorkers bool)
 		}()
 		t.Cleanup(func() { cancel(); <-done })
 	}
-	return &companyTemplatesEnv{companyAPIHarness: h, suite: suite, log: log, serverURL: serverURL}
+	return &companyTemplatesEnv{companyAPIHarness: h, suite: suite, log: log, serverURL: serverURL, integration: integration}
 }
 
 // on returns the environment reporting to t, for use inside a subtest.
@@ -594,6 +596,20 @@ func TestTemplateCompaniesRenderOnEverySendPath(t *testing.T) {
 					require.NoError(t, err)
 					status, out := e.post("/api/broadcasts.sendToIndividual", map[string]any{
 						"broadcast_id": broadcast.ID, "recipient_email": email, "template_id": template.ID,
+					})
+					require.Equal(t, http.StatusOK, status, out)
+					msg, err := testutil.WaitForMailpitMessageByRecipient(t, email, 20*time.Second)
+					require.NoError(t, err)
+					assertCompaniesRendered(t, msg, s, code, tag)
+				})
+
+				t.Run(kind+" template, test of the template", func(t *testing.T) {
+					e := e.on(t)
+					email := e.newEmail("tc-templatetest")
+					s := e.giveCompanies(e.newContact(email))
+					status, out := e.post("/api/transactional.testTemplate", map[string]any{
+						"template_id": template.ID, "recipient_email": email,
+						"integration_id": e.integration.ID, "sender_id": e.integration.EmailProvider.Senders[0].ID,
 					})
 					require.Equal(t, http.StatusOK, status, out)
 					msg, err := testutil.WaitForMailpitMessageByRecipient(t, email, 20*time.Second)

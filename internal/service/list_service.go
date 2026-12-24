@@ -553,11 +553,12 @@ func (s *ListService) SubscribeToListsWithResults(ctx context.Context, payload *
 	defer func() {
 		if len(resubscribedListIDs) > 0 {
 			audit.AddMetadata(domain.AuditResubscribedListIDs, resubscribedListIDs)
+			audit.NameContact(payload.Contact.ID, payload.Contact.Email)
 		}
 	}()
 
 	// fail silently if the email is disposable
-	if disposable_emails.IsDisposableEmail(payload.Contact.Email) {
+	if disposable_emails.IsDisposableEmail(domain.EmailDomain(payload.Contact.Email)) {
 		// Silently dropped, so there is no membership to report — an empty slice
 		// rather than a nil one, so the response shape does not change with it.
 		return []*domain.ContactList{}, nil

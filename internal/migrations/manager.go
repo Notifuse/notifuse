@@ -442,9 +442,11 @@ func (m *Manager) runPrechecks(ctx context.Context, cfg *config.Config, db *sql.
 	}
 	defer func() { _ = tx.Rollback() }()
 	// The transaction stays open, idle, while every workspace is checked on its own
-	// connection, which can take long: the timeout that ends an idle transaction is lifted.
-	if _, err := tx.ExecContext(ctx, liftIdleTimeout); err != nil {
-		return fmt.Errorf("failed to start the precheck transaction: %w", err)
+	// connection, which can take long: the timeouts that would end it meanwhile are lifted.
+	for _, lift := range []string{liftIdleTimeout, liftTransactionTimeout} {
+		if _, err := tx.ExecContext(ctx, lift); err != nil {
+			return fmt.Errorf("failed to start the precheck transaction: %w", err)
+		}
 	}
 
 	workspaces, err := m.getAllWorkspaces(ctx, db)
@@ -483,6 +485,10 @@ func (m *Manager) runPrechecks(ctx context.Context, cfg *config.Config, db *sql.
 // liftIdleTimeout lifts, for the transaction it runs in, the timeout that ends a transaction
 // left idle.
 const liftIdleTimeout = `SET LOCAL idle_in_transaction_session_timeout = 0`
+
+// liftTransactionTimeout lifts, for the transaction it runs in, the timeout that bounds the
+// whole transaction. It exists from PostgreSQL 17, hence the guard.
+const liftTransactionTimeout = `SELECT set_config('transaction_timeout', '0', true) WHERE current_setting('transaction_timeout', true) IS NOT NULL`
 
 // executeMigration runs a single migration
 func (m *Manager) executeMigration(ctx context.Context, cfg *config.Config, db *sql.DB, migration MajorMigrationInterface) error {

@@ -60,7 +60,7 @@ func TestV46Migration_TemplateWebhooksPartFailure(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
-	expectV46Shape(mock, v46ConvertedShape)
+	expectV46RunStart(mock, v46ConvertedShape)
 	expectLegacyAutomationCheck(mock)
 	expectCompaniesWorkspaceV46(mock)
 	mock.ExpectExec(regexp.QuoteMeta(templateWebhooksWorkspaceV46Statements()[0])).

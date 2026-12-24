@@ -9279,7 +9279,7 @@
     "/api/customEvents.import": {
       "post": {
         "summary": "Import custom events",
-        "description": "Imports multiple custom events in a single batch operation. Maximum 50 events per request. Auto-creates contacts if they don't exist.",
+        "description": "Imports multiple custom events in a single batch operation. Maximum 50 events per request. A new event creates the contact when nobody holds its email. An event already stored stays with its contact, unless a `contact_id` moves it.",
         "operationId": "importCustomEvents",
         "security": [
           {
@@ -17306,7 +17306,7 @@
                 "email": {
                   "type": "string",
                   "format": "email",
-                  "description": "Contact email address. An email nobody holds creates the contact.",
+                  "description": "Contact email address. A new event creates the contact when nobody holds the email. An event already stored stays with its contact, whoever holds the email: give the `contact_id` to move it to another contact.",
                   "example": "customer@example.com"
                 },
                 "properties": {

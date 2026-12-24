@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/service/templatecompanies"
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/Notifuse/notifuse/pkg/notifuse_mjml"
 	"github.com/Notifuse/notifuse/pkg/tracing"
@@ -29,6 +30,15 @@ type TransactionalNotificationService struct {
 	workspaceRepo      domain.WorkspaceRepository
 	listRepo           domain.ListRepository
 	apiEndpoint        string
+
+	// companyReader reads the companies the test of a template shows (contact.company,
+	// contact.companies); nil shows none. A real send reads them in the email service.
+	companyReader domain.TemplateCompanyReader
+}
+
+// SetTemplateCompanyReader supplies the reader of the companies shown by the test of a template.
+func (s *TransactionalNotificationService) SetTemplateCompanyReader(reader domain.TemplateCompanyReader) {
+	s.companyReader = reader
 }
 
 // NewTransactionalNotificationService creates a new instance of the transactional notification service
@@ -1087,6 +1097,13 @@ func (s *TransactionalNotificationService) TestTemplate(ctx context.Context, wor
 
 	if err != nil {
 		return fmt.Errorf("failed to build template data: %w", err)
+	}
+
+	// The contact's companies, when the template shows them, as a real send adds them
+	if contact.ID != "" && emailContent.ReferencesCompanies(emailOptions.Subject, emailOptions.SubjectPreview) {
+		deadline, hasDeadline := ctx.Deadline()
+		companies, _ := templatecompanies.Load(ctx, s.companyReader, s.logger, workspaceID, []string{contact.ID}, deadline, hasDeadline)
+		domain.AddCompaniesToTemplateData(messageData, companies[contact.ID])
 	}
 
 	// Compile the template with the test data

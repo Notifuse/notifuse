@@ -99,25 +99,22 @@ func TestApplyMessageStatusToContactListsFunctionV46_GoesToTheHolderOfTheAddress
 	assert.Contains(t, sql, "AND status NOT IN ('complained', 'bounced');", "a bounce never replaces a complaint")
 }
 
-func TestApplyContactOptOutHashesFunctionV46_NeverMovesARowDown(t *testing.T) {
+func TestApplyContactOptOutHashesFunctionV46_AlwaysAppliesAndNeverMovesARowDown(t *testing.T) {
 	sql := ApplyContactOptOutHashesFunctionV46()
 
-	assert.Contains(t, sql, "AND o.status = 'unsubscribed'")
-	assert.Contains(t, sql, "AND cl.status IN ('active', 'pending')", "an unsubscribe replaces no bounce and no complaint")
-	assert.Contains(t, sql, "AND o.opted_out_at >= cl.updated_at;", "the last write wins for an unsubscribe")
 	assert.Contains(t, sql, "WHERE (EXCLUDED.status = 'complained' AND cl.status <> 'complained')")
-	assert.Contains(t, sql, "OR (EXCLUDED.status = 'bounced' AND cl.status NOT IN ('complained', 'bounced'));")
-	assert.NotContains(t, sql, "EXCLUDED.status = 'unsubscribed'",
-		"on a row another transaction just wrote, an unsubscribe kept as a hash is the older write")
+	assert.Contains(t, sql, "OR (EXCLUDED.status = 'bounced' AND cl.status NOT IN ('complained', 'bounced'))")
+	assert.Contains(t, sql, "OR (EXCLUDED.status = 'unsubscribed' AND cl.status IN ('active', 'pending'));",
+		"an unsubscribe replaces no bounce and no complaint")
+	assert.NotContains(t, sql, "opted_out_at", "the dates are not compared: a recent row does not prove a new subscription")
 
 	on := strings.Index(sql, "set_config('"+OptOutRestoreGUC+"', 'on', true)")
 	off := strings.Index(sql, "set_config('"+OptOutRestoreGUC+"', 'off', true)")
-	update := strings.Index(sql, "UPDATE contact_lists cl")
 	insert := strings.Index(sql, "INSERT INTO contact_lists AS cl")
 	forget := strings.Index(sql, "DELETE FROM contact_opt_out_hashes WHERE email_hash = p_hash;")
 	require.Positive(t, on)
-	assert.True(t, on < update && update < insert && insert < off && off < forget,
-		"both writes run under the restore setting, and the hashes are deleted last")
+	assert.True(t, on < insert && insert < off && off < forget,
+		"the write runs under the restore setting, and the hashes are deleted last")
 }
 
 func TestApplyContactEmailChangeFunctionV46_KeepsTheOptOutsAtTheAddressLeft(t *testing.T) {

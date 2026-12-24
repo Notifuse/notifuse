@@ -112,6 +112,20 @@ describe('ContactListsCard', () => {
     expect(screen.getByRole('button', { name: /Subscribe to list/ })).toBeInTheDocument()
   })
 
+  it('subscribes by the email without contacts write: the server would refuse the id', async () => {
+    vi.mocked(listsApi.subscribe).mockClear()
+    const permissions = createFullPermissions()
+    permissions.contacts = { read: true, write: false }
+    renderCard(permissions)
+    fireEvent.click(screen.getByRole('button', { name: /Subscribe to list/ }))
+    const form = await screen.findByRole('dialog')
+    fireEvent.mouseDown(within(form).getByRole('combobox'))
+    fireEvent.click(await screen.findByTitle('Events'))
+    fireEvent.click(within(form).getByRole('button', { name: 'Subscribe' }))
+    await waitFor(() => expect(listsApi.subscribe).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(listsApi.subscribe).mock.calls[0][0].contact).toEqual({ email: 'ann@x.com' })
+  })
+
   it('re-subscribes a bounced contact after a confirmation that says no email is sent', async () => {
     const { onChanged } = renderCard()
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Beta' }))
@@ -160,6 +174,8 @@ describe('ContactListsCard', () => {
     const [title] = await screen.findAllByText('ann@x.com unsubscribed from Events')
     expect(listsApi.subscribe).toHaveBeenCalledTimes(1)
     expect(vi.mocked(listsApi.subscribe).mock.calls[0][0]).not.toHaveProperty('resubscribe')
+    // By its id: the contact may have changed address since the sheet opened.
+    expect(vi.mocked(listsApi.subscribe).mock.calls[0][0].contact).toEqual({ id: 'id-ann' })
 
     const confirm = title.closest('[role=dialog]') as HTMLElement
     fireEvent.click(within(confirm).getByRole('button', { name: 'Re-subscribe' }))

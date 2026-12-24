@@ -36,7 +36,7 @@ func (r *customEventRepository) Upsert(ctx context.Context, workspaceID string, 
 	// Updates when: new occurred_at is more recent OR deleted_at changed
 	contact := customEventContactRef(event)
 	var contactID, email sql.NullString
-	err = db.QueryRowContext(ctx, upsertCustomEventQuery(customEventTarget(event, contact)), upsertCustomEventArgs(event, contact, propertiesJSON, propertiesProvided)...).Scan(&contactID, &email)
+	err = db.QueryRowContext(ctx, upsertCustomEventQuery(customEventTarget(contact)), upsertCustomEventArgs(event, contact, propertiesJSON, propertiesProvided)...).Scan(&contactID, &email)
 	if err != nil {
 		return fmt.Errorf("failed to upsert custom event: %w", err)
 	}
@@ -60,17 +60,16 @@ func customEventContactRef(event *domain.CustomEvent) string {
 }
 
 // customEventTarget is the condition that the contacts row aliased c is the one the event is
-// written to: the one its id designates, or the one that holds its email. A deletion that
-// gives an email alone hides the stored event where it is: on the contact that has it,
-// whatever address that contact holds now, and on the holder of the email only when no event
-// is stored yet. Recorded under an address its contact has since left, the event would
-// otherwise stay live, or move to the contact that took the address.
-func customEventTarget(event *domain.CustomEvent, contact string) string {
-	if event.DeletedAt == nil || domain.IsContactID(contact) {
+// written to: the one its id designates. With an email alone, an event already stored stays on
+// the contact that has it, whoever holds that email now: its sender may still use an address
+// the contact has left, and somebody else may have it since. Only an id moves an event. A new
+// event goes to the holder of the email, and so does one whose contact was deleted.
+func customEventTarget(contact string) string {
+	if domain.IsContactID(contact) {
 		return contactIs(contact, "$3")
 	}
 	return `c.id = COALESCE(
-				(SELECT e.contact_id FROM custom_events e WHERE e.event_name = $1 AND e.external_id = $2),
+				(SELECT o.id FROM custom_events e JOIN contacts o ON o.id = e.contact_id WHERE e.event_name = $1 AND e.external_id = $2),
 				(SELECT h.id FROM contacts h WHERE h.email = $3))`
 }
 
@@ -274,7 +273,7 @@ func (r *customEventRepository) BatchUpsert(ctx context.Context, workspaceID str
 		// An event whose contact does not exist is skipped: the statement writes nothing.
 		contact := customEventContactRef(event)
 		var contactID, email sql.NullString
-		err = tx.QueryRowContext(ctx, upsertCustomEventQuery(customEventTarget(event, contact)),
+		err = tx.QueryRowContext(ctx, upsertCustomEventQuery(customEventTarget(contact)),
 			upsertCustomEventArgs(event, contact, propertiesJSON, propertiesProvided)...).Scan(&contactID, &email)
 		if err != nil {
 			return fmt.Errorf("failed to upsert event %s: %w", event.ExternalID, err)
@@ -286,6 +285,23 @@ func (r *customEventRepository) BatchUpsert(ctx context.Context, workspaceID str
 	}
 
 	return nil
+}
+
+// HasContact reports whether the event is stored, hidden by a deletion or not, on a contact that
+// exists. The deletion of a contact removes the contact first and its events afterwards: until
+// then, an event left behind has no contact.
+func (r *customEventRepository) HasContact(ctx context.Context, workspaceID, eventName, externalID string) (bool, error) {
+	db, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
+	if err != nil {
+		return false, fmt.Errorf("failed to get workspace connection: %w", err)
+	}
+	var has bool
+	if err := db.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM custom_events e JOIN contacts c ON c.id = e.contact_id
+		WHERE e.event_name = $1 AND e.external_id = $2)`, eventName, externalID).Scan(&has); err != nil {
+		return false, fmt.Errorf("failed to look for the contact of the custom event: %w", err)
+	}
+	return has, nil
 }
 
 func (r *customEventRepository) GetByID(ctx context.Context, workspaceID, eventName, externalID string) (*domain.CustomEvent, error) {

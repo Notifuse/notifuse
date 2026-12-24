@@ -140,7 +140,13 @@ export function ContactDetailsBody({
   useEffect(() => {
     if (stale) reportStale.current?.()
   }, [stale])
-  const stats = useContactMessageStats(workspaceId, email, canReadMessages)
+  // Once the contact is read: its messages are counted by its id.
+  const stats = useContactMessageStats(
+    workspaceId,
+    email,
+    canReadMessages && !!contactQuery.data,
+    contactQuery.data?.id
+  )
   const visits = useContactVisits(workspaceId, email, 'all', canReadVisits)
 
   const refreshActivity = () =>
@@ -282,6 +288,7 @@ export function ContactDetailsBody({
           <ContactKpis
             workspaceId={workspaceId}
             email={email}
+            contactId={contact.id}
             canReadMessages={canReadMessages}
             canReadVisits={canReadVisits}
             embedded

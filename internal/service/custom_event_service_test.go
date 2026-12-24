@@ -117,7 +117,11 @@ func TestCustomEventService_UpsertEvent(t *testing.T) {
 
 		mockContactRepo.EXPECT().
 			GetContactByEmail(gomock.Any(), workspaceID, req.Email).
-			Return(nil, errors.New("contact not found"))
+			Return(nil, domain.ErrContactNotFound)
+
+		mockRepo.EXPECT().
+			HasContact(gomock.Any(), workspaceID, req.EventName, req.ExternalID).
+			Return(false, nil)
 
 		mockContactRepo.EXPECT().
 			UpsertContact(gomock.Any(), workspaceID, gomock.Any()).
@@ -545,6 +549,7 @@ func TestCustomEventService_UpsertEvent_NormalisesTheContactItCreates(t *testing
 		Permissions: domain.UserPermissions{domain.PermissionResourceContacts: domain.ResourcePermissions{Read: true, Write: true}},
 	}, nil)
 	mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), "ws", "bob@example.com").Return(nil, domain.ErrContactNotFound)
+	mockRepo.EXPECT().HasContact(gomock.Any(), "ws", "purchase", "o-1").Return(false, nil)
 	mockContactRepo.EXPECT().UpsertContact(gomock.Any(), "ws", gomock.Any()).
 		DoAndReturn(func(_ context.Context, _ string, contact *domain.Contact, _ ...domain.ContactUpsertOption) (bool, error) {
 			assert.Equal(t, "bob@example.com", contact.Email)
@@ -561,6 +566,58 @@ func TestCustomEventService_UpsertEvent_NormalisesTheContactItCreates(t *testing
 		WorkspaceID: "ws", Email: "Bob@Example.COM", EventName: "purchase", ExternalID: "o-1",
 	})
 	require.NoError(t, err)
+}
+
+// An event that is already stored stays with its contact when it is sent with an address nobody
+// holds any more: nobody is created at that address.
+func TestCustomEventService_UpsertEvent_KeepsTheContactThatLeftTheAddress(t *testing.T) {
+	ctx := context.Background()
+	request := func() *domain.UpsertCustomEventRequest {
+		return &domain.UpsertCustomEventRequest{WorkspaceID: "ws", Email: "old@example.com", EventName: "purchase", ExternalID: "o-1"}
+	}
+
+	t.Run("nobody is created, and the answer names the contact that has it", func(t *testing.T) {
+		mockRepo, mockContactRepo, mockAuthService, service, ctrl := setupCustomEventServiceTest(t)
+		defer ctrl.Finish()
+		customEventWriter(ctx, mockAuthService, "ws")
+		mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), "ws", "old@example.com").Return(nil, domain.ErrContactNotFound)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+		mockRepo.EXPECT().HasContact(gomock.Any(), "ws", "purchase", "o-1").Return(true, nil)
+		mockRepo.EXPECT().Upsert(gomock.Any(), "ws", gomock.Any()).
+			DoAndReturn(func(_ context.Context, _ string, event *domain.CustomEvent) error {
+				assert.Equal(t, "old@example.com", event.Email)
+				return nil
+			})
+		mockRepo.EXPECT().GetByID(gomock.Any(), "ws", "purchase", "o-1").
+			Return(&domain.CustomEvent{ContactID: eventContactID, Email: "new@example.com"}, nil)
+
+		event, err := service.UpsertEvent(ctx, request())
+		require.NoError(t, err)
+		assert.Equal(t, "new@example.com", event.Email)
+	})
+
+	t.Run("nothing is written when the holder of the address cannot be read", func(t *testing.T) {
+		_, mockContactRepo, mockAuthService, service, ctrl := setupCustomEventServiceTest(t)
+		defer ctrl.Finish()
+		customEventWriter(ctx, mockAuthService, "ws")
+		sentinel := errors.New("connection lost")
+		mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), "ws", "old@example.com").Return(nil, sentinel)
+
+		_, err := service.UpsertEvent(ctx, request())
+		require.ErrorIs(t, err, sentinel)
+	})
+
+	t.Run("nothing is written when the stored event cannot be looked up", func(t *testing.T) {
+		mockRepo, mockContactRepo, mockAuthService, service, ctrl := setupCustomEventServiceTest(t)
+		defer ctrl.Finish()
+		customEventWriter(ctx, mockAuthService, "ws")
+		mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), "ws", "old@example.com").Return(nil, domain.ErrContactNotFound)
+		sentinel := errors.New("connection lost")
+		mockRepo.EXPECT().HasContact(gomock.Any(), "ws", "purchase", "o-1").Return(false, sentinel)
+
+		_, err := service.UpsertEvent(ctx, request())
+		require.ErrorIs(t, err, sentinel)
+	})
 }
 
 const (
@@ -705,6 +762,7 @@ func TestCustomEventService_ImportEvents_GivesEachEventItsContact(t *testing.T) 
 		}
 
 		mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), "ws", "new@example.com").Return(nil, domain.ErrContactNotFound).Times(1)
+		mockRepo.EXPECT().HasContact(gomock.Any(), "ws", "purchase", "o-1").Return(false, nil)
 		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), "ws", gomock.Any()).
 			DoAndReturn(func(_ context.Context, _ string, contact *domain.Contact, _ ...domain.ContactUpsertOption) (bool, error) {
 				assert.Equal(t, "new@example.com", contact.Email)
@@ -723,6 +781,39 @@ func TestCustomEventService_ImportEvents_GivesEachEventItsContact(t *testing.T) 
 		ids, err := service.ImportEvents(ctx, &domain.ImportCustomEventsRequest{WorkspaceID: "ws", Events: events})
 		require.NoError(t, err)
 		assert.Equal(t, []string{"o-1", "o-2", "o-3", "o-4"}, ids)
+	})
+
+	t.Run("a stored event creates nobody at the address its contact left", func(t *testing.T) {
+		mockRepo, mockContactRepo, mockAuthService, service, ctrl := setupCustomEventServiceTest(t)
+		defer ctrl.Finish()
+		customEventWriter(ctx, mockAuthService, "ws")
+
+		mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), "ws", "old@example.com").Return(nil, domain.ErrContactNotFound)
+		mockRepo.EXPECT().HasContact(gomock.Any(), "ws", "purchase", "o-stored").Return(true, nil)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+		mockRepo.EXPECT().BatchUpsert(gomock.Any(), "ws", gomock.Any()).Return(nil)
+
+		_, err := service.ImportEvents(ctx, &domain.ImportCustomEventsRequest{WorkspaceID: "ws", Events: []*domain.CustomEvent{
+			{ExternalID: "o-stored", Email: "old@example.com", EventName: "purchase", OccurredAt: now},
+		}})
+		require.NoError(t, err)
+	})
+
+	t.Run("an id nobody has refuses the import before any contact is created", func(t *testing.T) {
+		mockRepo, mockContactRepo, mockAuthService, service, ctrl := setupCustomEventServiceTest(t)
+		defer ctrl.Finish()
+		customEventWriter(ctx, mockAuthService, "ws")
+
+		mockContactRepo.EXPECT().GetContactByEmail(gomock.Any(), "ws", "new@example.com").Return(nil, domain.ErrContactNotFound)
+		mockRepo.EXPECT().HasContact(gomock.Any(), "ws", "purchase", "o-1").Return(false, nil)
+		mockContactRepo.EXPECT().GetContactByID(gomock.Any(), "ws", eventOtherContactID).Return(nil, domain.ErrContactNotFound)
+		mockContactRepo.EXPECT().UpsertContact(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+
+		_, err := service.ImportEvents(ctx, &domain.ImportCustomEventsRequest{WorkspaceID: "ws", Events: []*domain.CustomEvent{
+			{ExternalID: "o-1", Email: "new@example.com", EventName: "purchase", OccurredAt: now},
+			{ExternalID: "o-2", ContactID: eventOtherContactID, EventName: "purchase", OccurredAt: now},
+		}})
+		require.ErrorIs(t, err, domain.ErrContactNotFound)
 	})
 
 	t.Run("an id nobody has refuses the import and names the row", func(t *testing.T) {

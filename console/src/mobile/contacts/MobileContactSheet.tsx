@@ -50,7 +50,7 @@ export function MobileContactSheet({ workspace, permissions, contact: opened, on
   })
   // What the sheet reads about the contact goes by the email it holds, once known.
   const email = byID ? (contactQuery.data?.email ?? '') : opened
-  const stats = useContactMessageStats(ws, email, canReadHistory && email !== '')
+  const stats = useContactMessageStats(ws, email, canReadHistory && !!contactQuery.data, contactQuery.data?.id)
   const lists = useListsQuery(ws, canReadLists)
 
   const back = <MobileBack label={t`Contacts`} onBack={onBack} />

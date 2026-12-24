@@ -284,7 +284,15 @@ var PredefinedSchemas = map[string]analytics.SchemaDefinition{
 				Type:        "string",
 				Title:       "Contact Email",
 				SQL:         "contact_email",
-				Description: "Recipient email address",
+				Description: "Recipient email address, as it was when the message was sent",
+			},
+			// A UUID column: a filter value that is not one is refused by the database. The
+			// column stays bare, so that its index serves the filter.
+			"contact_id": {
+				Type:        "string",
+				Title:       "Contact ID",
+				SQL:         "contact_id",
+				Description: "ID of the recipient, which stays the same when their email changes",
 			},
 			"broadcast_id": {
 				Type:        "string",

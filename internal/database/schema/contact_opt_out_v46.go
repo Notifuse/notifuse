@@ -77,12 +77,11 @@ func ContactOptOutStatementsV46() []string {
 // A contact with no row on the list gets one with the hash's status, removed when the hash
 // says so. On a row already there, which only a contact changing address can have, the
 // statuses rank complained, bounced, unsubscribed, then active and pending, and a hash never
-// moves a row down:
-//   - a complained or bounced hash always applies, whatever its date: it is about the
-//     address, and writing again to a mailbox that bounced or complained is what to avoid;
-//   - an unsubscribed hash applies only to an active or pending row, and only if the opt-out
-//     is not older than the last write of the row: the last write wins, so a contact who
-//     comes back to an address they left does not lose a subscription made in between.
+// moves a row down but always moves it up, whatever the dates. The opt-out is about the
+// address, and may be the one of another person who held it. The date of an active row does
+// not tell a new subscription from an import that wrote the row again, so it cannot lift the
+// opt-out. A contact who subscribed again at another address and comes back to the one they
+// had unsubscribed is therefore unsubscribed, and has to subscribe again.
 //
 // A row a hash changes ends up removed when the hash says removed or the row already was. A
 // row no hash changes is not written, so its updated_at stays. The writes run with
@@ -98,22 +97,7 @@ func ApplyContactOptOutHashesFunctionV46() string {
 
 			PERFORM set_config('` + OptOutRestoreGUC + `', 'on', true);
 
-			-- An unsubscribe at least as recent as the last write of the contact's row
-			UPDATE contact_lists cl
-			SET status = o.status,
-				updated_at = NOW(),
-				deleted_at = CASE WHEN o.removed OR cl.deleted_at IS NOT NULL THEN COALESCE(cl.deleted_at, NOW()) END
-			FROM contact_opt_out_hashes o
-			JOIN lists l ON l.id = o.list_id AND l.deleted_at IS NULL
-			WHERE o.email_hash = p_hash
-			AND o.status = 'unsubscribed'
-			AND cl.contact_id = p_contact_id
-			AND cl.list_id = o.list_id
-			AND cl.status IN ('active', 'pending')
-			AND o.opted_out_at >= cl.updated_at;
-
-			-- Every hash on a list the contact has no row for, and a complaint or a bounce
-			-- on a row it does not move down
+			-- Every hash on a list the contact has no row for, or on a row it does not move down
 			INSERT INTO contact_lists AS cl (contact_id, list_id, status, created_at, updated_at, deleted_at)
 			SELECT p_contact_id, o.list_id, o.status, NOW(), NOW(), CASE WHEN o.removed THEN NOW() END
 			FROM contact_opt_out_hashes o
@@ -124,7 +108,8 @@ func ApplyContactOptOutHashesFunctionV46() string {
 				updated_at = EXCLUDED.updated_at,
 				deleted_at = CASE WHEN EXCLUDED.deleted_at IS NOT NULL OR cl.deleted_at IS NOT NULL THEN COALESCE(cl.deleted_at, EXCLUDED.deleted_at) END
 			WHERE (EXCLUDED.status = 'complained' AND cl.status <> 'complained')
-			OR (EXCLUDED.status = 'bounced' AND cl.status NOT IN ('complained', 'bounced'));
+			OR (EXCLUDED.status = 'bounced' AND cl.status NOT IN ('complained', 'bounced'))
+			OR (EXCLUDED.status = 'unsubscribed' AND cl.status IN ('active', 'pending'));
 
 			PERFORM set_config('` + OptOutRestoreGUC + `', 'off', true);
 

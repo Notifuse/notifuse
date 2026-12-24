@@ -163,7 +163,9 @@ ImportCustomEventsRequest:
           email:
             type: string
             format: email
-            description: Contact email address. An email nobody holds creates the contact.
+            description: >-
+              Contact email address. A new event creates the contact when nobody holds the email. An event already stored stays with
+              its contact, whoever holds the email: give the `contact_id` to move it to another contact.
             example: customer@example.com
           properties:
             type: object

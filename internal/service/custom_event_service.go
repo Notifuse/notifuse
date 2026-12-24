@@ -59,8 +59,8 @@ func (s *CustomEventService) UpsertEvent(ctx context.Context, req *domain.Upsert
 	}
 
 	// With an id, the contact must exist and hold the email given with it. With an email
-	// alone, the contact is created when nobody holds the address, unless the request
-	// soft-deletes the event: a deletion creates nobody.
+	// alone, the contact is created when nobody holds the address, unless the event is already
+	// stored, or the request soft-deletes it: a deletion creates nobody.
 	contactRef, err := designatedContactRef(ctx, s.contactRepo, req.WorkspaceID, domain.ContactDesignation{ContactID: req.ContactID, Email: req.Email})
 	if err != nil {
 		return nil, err
@@ -68,8 +68,14 @@ func (s *CustomEventService) UpsertEvent(ctx context.Context, req *domain.Upsert
 	if req.ContactID != "" {
 		req.ContactID = contactRef
 	} else if req.DeletedAt == nil {
-		if err := s.ensureContactAt(ctx, req.WorkspaceID, req.Email); err != nil {
+		_, missing, err := s.eventContactLookup(ctx, req.WorkspaceID, req.Email, req.EventName, req.ExternalID)
+		if err != nil {
 			return nil, err
+		}
+		if missing {
+			if err := s.createContactAt(ctx, req.WorkspaceID, req.Email); err != nil {
+				return nil, err
+			}
 		}
 	}
 
@@ -188,12 +194,28 @@ func (s *CustomEventService) describeStoredEvent(
 	return written
 }
 
-// ensureContactAt creates the contact at an address nobody holds, so that the event written
-// next has a contact to belong to.
-func (s *CustomEventService) ensureContactAt(ctx context.Context, workspaceID, email string) error {
-	if _, err := s.contactRepo.GetContactByEmail(ctx, workspaceID, email); err == nil {
-		return nil
+// eventContactLookup tells whether an event given with an email alone has a contact to be
+// written to. held: a contact holds the address. missing: nobody does and no contact has the
+// event yet, so the contact is to be created. The write itself picks the contact (see the
+// repository): the one that has the event comes before the holder of the address.
+func (s *CustomEventService) eventContactLookup(ctx context.Context, workspaceID, email, eventName, externalID string) (held, missing bool, err error) {
+	_, err = s.contactRepo.GetContactByEmail(ctx, workspaceID, email)
+	if err == nil {
+		return true, false, nil
 	}
+	if !errors.Is(err, domain.ErrContactNotFound) {
+		return false, false, fmt.Errorf("failed to look for the contact of the custom event: %w", err)
+	}
+	hasContact, err := s.repo.HasContact(ctx, workspaceID, eventName, externalID)
+	if err != nil {
+		return false, false, err
+	}
+	return false, !hasContact, nil
+}
+
+// createContactAt creates the contact at an address nobody holds, so that the event written
+// next has a contact to belong to.
+func (s *CustomEventService) createContactAt(ctx context.Context, workspaceID, email string) error {
 	contact := &domain.Contact{
 		Email:     email,
 		CreatedAt: time.Now(),
@@ -254,9 +276,12 @@ func (s *CustomEventService) ImportEvents(ctx context.Context, req *domain.Impor
 	}
 
 	// Each event gets its contact: the one its id designates, which must exist and hold the
-	// email given with it, or the one that holds its email, created when nobody does. An event
-	// marked deleted creates nobody, and is skipped by the write when it has no contact.
-	ensured := map[string]bool{}
+	// email given with it, or the one that already has the event, or the one that holds its
+	// email, created when there is none. An event marked deleted creates nobody, and is skipped
+	// by the write when it has no contact. Contacts are created last, once no event of the
+	// import can refuse it any more.
+	held := map[string]bool{}
+	var toCreate []int // the events whose contact is to be created
 	for i, event := range req.Events {
 		if event.Email != "" {
 			event.Email = domain.NormalizeEmail(event.Email)
@@ -269,13 +294,22 @@ func (s *CustomEventService) ImportEvents(ctx context.Context, req *domain.Impor
 			event.ContactID = contactRef
 			continue
 		}
-		if event.DeletedAt != nil || ensured[event.Email] {
+		if event.DeletedAt != nil || held[event.Email] {
 			continue
 		}
-		if err := s.ensureContactAt(ctx, req.WorkspaceID, event.Email); err != nil {
+		isHeld, missing, err := s.eventContactLookup(ctx, req.WorkspaceID, event.Email, event.EventName, event.ExternalID)
+		if err != nil {
 			return nil, fmt.Errorf("event at index %d: %w", i, err)
 		}
-		ensured[event.Email] = true
+		if missing {
+			toCreate = append(toCreate, i)
+		}
+		held[event.Email] = isHeld || missing
+	}
+	for _, i := range toCreate {
+		if err := s.createContactAt(ctx, req.WorkspaceID, req.Events[i].Email); err != nil {
+			return nil, fmt.Errorf("event at index %d: %w", i, err)
+		}
 	}
 
 	// Batch upsert (supports goal fields and soft-delete)
