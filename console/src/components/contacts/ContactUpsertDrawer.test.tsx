@@ -3,15 +3,18 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { App } from 'antd'
 import type { Contact } from '../../services/api/contacts'
-import type { Workspace } from '../../services/api/types'
+import type { List, Workspace } from '../../services/api/types'
 
 vi.mock('../../services/api/contacts', async () => ({
   ...(await vi.importActual<typeof import('../../services/api/contacts')>('../../services/api/contacts')),
   contactsApi: { upsert: vi.fn(), getByID: vi.fn(), list: vi.fn() }
 }))
 
+vi.mock('../../services/api/list', () => ({ listsApi: { subscribe: vi.fn() } }))
+
 import { ContactUpsertDrawer } from './ContactUpsertDrawer'
 import { contactsApi, UpsertContactOperationAction } from '../../services/api/contacts'
+import { listsApi } from '../../services/api/list'
 import { ApiError } from '../../services/api/errors'
 
 const workspace = { id: 'ws', settings: { timezone: 'UTC', custom_field_labels: {} } } as unknown as Workspace
@@ -98,6 +101,123 @@ describe('ContactUpsertDrawer', () => {
     expect(onContactUpdate).not.toHaveBeenCalled()
     // The drawer stays open on what was typed.
     expect(screen.getByDisplayValue('bo@example.com')).toBeInTheDocument()
+  })
+
+  describe('adding a new contact to lists', () => {
+    const lists = [
+      { id: 'news', name: 'Newsletter' },
+      { id: 'events', name: 'Events' }
+    ] as List[]
+    const onClose = vi.fn()
+    const renderWithLists = (props: { canWriteLists?: boolean; contact?: Contact; onSuccess?: () => void } = {}) =>
+      render(
+        <App>
+          <ContactUpsertDrawer workspace={workspace} lists={lists} canWriteLists open onClose={onClose} {...props} />
+        </App>
+      )
+    const pick = async (name: string) => {
+      fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Lists' }))
+      const option = await waitFor(() => {
+        const found = [...document.querySelectorAll('.ant-select-item-option')].find((el) => el.textContent === name)
+        expect(found).toBeDefined()
+        return found!
+      })
+      fireEvent.click(option)
+    }
+    const createBo = () => {
+      vi.mocked(contactsApi.upsert).mockResolvedValue({
+        email: 'bo@example.com',
+        contact_id: 'id-bo',
+        action: UpsertContactOperationAction.Create
+      })
+      vi.mocked(contactsApi.getByID).mockResolvedValue({ contact: { id: 'id-bo', email: 'bo@example.com' } as Contact })
+      fireEvent.change(screen.getByPlaceholderText('Enter email address'), { target: { value: 'bo@example.com' } })
+    }
+
+    it('subscribes the contact to the lists picked once it is saved, then reads it back', async () => {
+      vi.mocked(listsApi.subscribe).mockResolvedValue({
+        success: true,
+        contact_lists: [{ list_id: 'news', status: 'active' }]
+      })
+      const onSuccess = vi.fn()
+      renderWithLists({ onSuccess })
+      createBo()
+      await pick('Newsletter')
+      save()
+
+      await waitFor(() => expect(onSuccess).toHaveBeenCalled())
+      expect(listsApi.subscribe).toHaveBeenCalledExactlyOnceWith({
+        workspace_id: 'ws',
+        contact: { email: 'bo@example.com' },
+        list_ids: ['news']
+      })
+      // The lists are not a field of the contact.
+      expect(vi.mocked(contactsApi.upsert).mock.calls[0][0].contact).toEqual({ workspace_id: 'ws', email: 'bo@example.com' })
+      // Read after the subscription, so that the table shows the lists.
+      expect(vi.mocked(contactsApi.getByID).mock.invocationCallOrder[0]).toBeGreaterThan(
+        vi.mocked(listsApi.subscribe).mock.invocationCallOrder[0]
+      )
+    })
+
+    it('subscribes to nothing when no list is picked', async () => {
+      renderWithLists()
+      createBo()
+      save()
+      await waitFor(() => expect(onClose).toHaveBeenCalled())
+      expect(listsApi.subscribe).not.toHaveBeenCalled()
+    })
+
+    it('names the lists an existing contact had left, and keeps them out', async () => {
+      vi.mocked(listsApi.subscribe).mockResolvedValue({
+        success: true,
+        contact_lists: [
+          { list_id: 'news', status: 'unsubscribed' },
+          { list_id: 'events', status: 'active' }
+        ]
+      })
+      renderWithLists()
+      createBo()
+      await pick('Newsletter')
+      await pick('Events')
+      save()
+      expect(
+        await screen.findByText('Not added to Newsletter: the contact had unsubscribed, bounced or reported spam there.')
+      ).toBeInTheDocument()
+      expect(vi.mocked(listsApi.subscribe).mock.calls[0][0]).not.toHaveProperty('resubscribe')
+    })
+
+    it('says the contact is saved when the subscription fails, and closes', async () => {
+      vi.mocked(listsApi.subscribe).mockRejectedValue(new ApiError('boom', 500))
+      renderWithLists()
+      createBo()
+      await pick('Events')
+      save()
+      expect(await screen.findByText(/The contact is saved, but may not be in all the lists you picked/)).toBeInTheDocument()
+      expect(screen.queryByText('Failed to save contact. Please try again.')).toBeNull()
+      expect(onClose).toHaveBeenCalled()
+    })
+
+    it('stays open until the save ends, whatever closes it', async () => {
+      let finish: (value: { success: boolean }) => void = () => {}
+      vi.mocked(listsApi.subscribe).mockReturnValue(new Promise((resolve) => (finish = resolve)))
+      renderWithLists()
+      createBo()
+      await pick('Events')
+      save()
+      await waitFor(() => expect(listsApi.subscribe).toHaveBeenCalled())
+      fireEvent.click(document.querySelector('.ant-drawer-close')!)
+      expect(onClose).not.toHaveBeenCalled()
+      finish({ success: true })
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    })
+
+    it('is not offered on an edit, nor open to a member who cannot write lists', () => {
+      const { unmount } = renderWithLists({ contact: ann })
+      expect(screen.queryByRole('combobox', { name: 'Lists' })).toBeNull()
+      unmount()
+      renderWithLists({ canWriteLists: false })
+      expect(screen.getByRole('combobox', { name: 'Lists' })).toBeDisabled()
+    })
   })
 
   it('moves the focus to an optional field once it is added', async () => {

@@ -13521,6 +13521,14 @@ msgstr "No s'ha pogut desar el contacte"
 msgid "Failed to save contact. Please try again."
 msgstr "No s'ha pogut desar el contacte. Si us plau, torneu-ho a provar."
 
+#: src/components/contacts/ContactUpsertDrawer.tsx:1
+msgid "Not added to {names}: the contact had unsubscribed, bounced or reported spam there."
+msgstr "No s'ha afegit a {names}: el contacte se n'havia donat de baixa, la seva adreça havia rebotat o havia marcat correus com a correu brossa."
+
+#: src/components/contacts/ContactUpsertDrawer.tsx:1
+msgid "The contact is saved, but may not be in all the lists you picked. Check its lists on its page."
+msgstr "El contacte s'ha desat, però potser no és a totes les llistes triades. Comproveu les seves llistes a la seva fitxa."
+
 #: src/components/settings/EmailTrackingSettings.tsx:94
 msgid "Failed to save email tracking settings"
 msgstr "No s'ha pogut desar la configuració del seguiment dels correus"
@@ -23210,8 +23218,8 @@ msgid "Read one contact's full activity timeline"
 msgstr "Llegir la cronologia d'activitat completa d'un contacte"
 
 #: src/services/api/permissions.ts:397
-msgid "Read one contact's membership row on one list"
-msgstr "Llegir la fila de pertinença d'un contacte en una llista"
+msgid "Read one contact's membership row on one list (also needs Contacts read)"
+msgstr "Llegir la fila de pertinença d'un contacte en una llista (també necessita lectura de Contactes)"
 
 #: src/services/api/permissions.ts:211
 msgid "Read one custom event recorded against a contact"

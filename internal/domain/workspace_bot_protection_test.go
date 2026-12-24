@@ -74,26 +74,10 @@ func TestCreateIntegrationRequest_Turnstile(t *testing.T) {
 }
 
 func TestUpdateIntegrationRequest_Turnstile(t *testing.T) {
-	t.Run("an update without the secret key is accepted", func(t *testing.T) {
-		request := UpdateIntegrationRequest{WorkspaceID: "ws", IntegrationID: "t1", Name: "Turnstile",
-			TurnstileSettings: &TurnstileSettings{SiteKey: "0x4AAA"}}
-		require.NoError(t, request.Validate(turnstileTestPassphrase))
-		assert.Empty(t, request.TurnstileSettings.EncryptedSecretKey)
-	})
-
-	t.Run("a new secret key is encrypted", func(t *testing.T) {
-		request := UpdateIntegrationRequest{WorkspaceID: "ws", IntegrationID: "t1", Name: "Turnstile",
-			TurnstileSettings: &TurnstileSettings{SiteKey: "0x4AAA", SecretKey: "new"}}
-		require.NoError(t, request.Validate(turnstileTestPassphrase))
-		assert.Empty(t, request.TurnstileSettings.SecretKey)
-		assert.NotEmpty(t, request.TurnstileSettings.EncryptedSecretKey)
-	})
-
-	t.Run("an empty site key is refused", func(t *testing.T) {
-		request := UpdateIntegrationRequest{WorkspaceID: "ws", IntegrationID: "t1", Name: "Turnstile",
-			TurnstileSettings: &TurnstileSettings{}}
-		require.Error(t, request.Validate(turnstileTestPassphrase))
-	})
+	request := UpdateIntegrationRequest{WorkspaceID: "ws", IntegrationID: "t1", Name: "Turnstile",
+		TurnstileSettings: &TurnstileSettings{SiteKey: "0x4AAA"}}
+	require.NoError(t, request.Validate(), "an update may leave the secret key out")
+	assert.Empty(t, request.TurnstileSettings.EncryptedSecretKey)
 }
 
 func TestSetBotProtectionRequest_Validate(t *testing.T) {

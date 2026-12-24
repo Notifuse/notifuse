@@ -11,7 +11,7 @@ import { supabaseWebhookURL } from '../integrations/supabaseWebhookURL'
 import { KeyValueList, Mono, PageHeader, Panel, Pill } from '../layout'
 import { IntegrationCard, IntegrationIcon } from './integrations/IntegrationCard'
 import { maskedHint } from './integrations/providerDetails'
-import { credentialHint } from './integrations/secrets'
+import { credentialHint, isConfigured } from './integrations/secrets'
 import { formatConnectedOn, type DeleteConfirmTexts } from './integrations/useIntegrationActions'
 import { useIntegrationDrawers } from './integrations/useIntegrationDrawers'
 
@@ -116,15 +116,8 @@ export function AppsSettings({ workspace, onSave, loading, isOwner }: AppsSettin
 
   const renderOtherIntegration = (integration: Integration) => {
     if (integration.type === 'supabase') {
-      // The encrypted form, not the plaintext: credentials are no longer
-      // served to clients, so keying off signature_key would show every
-      // configured hook as unconfigured.
-      const hasAuthEmailHook =
-        !!integration.supabase_settings?.auth_email_hook?.encrypted_signature_key ||
-        !!integration.supabase_settings?.auth_email_hook?.signature_key
-      const hasBeforeUserCreatedHook =
-        !!integration.supabase_settings?.before_user_created_hook?.encrypted_signature_key ||
-        !!integration.supabase_settings?.before_user_created_hook?.signature_key
+      const hasAuthEmailHook = isConfigured(integration, 'supabase.auth_email_hook.signature_key')
+      const hasBeforeUserCreatedHook = isConfigured(integration, 'supabase.before_user_created_hook.signature_key')
       const addToLists = integration.supabase_settings?.before_user_created_hook?.add_user_to_lists || []
       const customJsonField = integration.supabase_settings?.before_user_created_hook?.custom_json_field
       const rejectDisposableEmail = integration.supabase_settings?.before_user_created_hook?.reject_disposable_email

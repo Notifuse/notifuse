@@ -580,6 +580,8 @@ export function ContactsPage() {
             <Button onClick={() => openImportDrawer(workspaceId, lists, true)}>{t`Import`}</Button>
             <ContactUpsertDrawer
               workspace={workspace}
+              lists={lists}
+              canWriteLists={canWriteLists}
               onSuccess={invalidateAfterContactChange}
               buttonProps={{ buttonContent: t`New contact` }}
             />

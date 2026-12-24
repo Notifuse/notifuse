@@ -11,6 +11,10 @@ export function credentialHint(integration: Integration | undefined, key: string
   return hint || undefined
 }
 
+/** Whether the server has this secret stored, under the same keys: it never serves the secret itself. */
+export const isConfigured = (integration: Integration | undefined, key: string): boolean =>
+  Boolean(integration?.configured_credentials?.includes(key))
+
 /** A secret field's placeholder for a stored secret with a hint: the dots stand for the rest of it. */
 export const placeholderHint = (hint: string) => `••••••••${hint}`
 
@@ -22,10 +26,10 @@ export const placeholderHint = (hint: string) => `••••••••${hint
  */
 export function useSecretPlaceholder(integration: Integration | undefined) {
   const { t } = useLingui()
-  return (hintKey: string, stored: boolean, fallback: string): string => {
+  return (key: string, fallback: string): string => {
     if (!integration) return fallback
-    const hint = credentialHint(integration, hintKey)
+    const hint = credentialHint(integration, key)
     if (hint) return placeholderHint(hint)
-    return stored ? t`Leave blank to keep the current value` : fallback
+    return isConfigured(integration, key) ? t`Leave blank to keep the current value` : fallback
   }
 }

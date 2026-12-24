@@ -30,6 +30,8 @@ All notable changes to this project will be documented in this file.
 - "Is set" on a nested key of a custom JSON field, such as `billing.plan`, now checks the whole path in segments and automations, and "is not set" also matches contacts whose field is empty. The upgrade recompiles existing ones.
 - Custom field labels with accented letters can now use the full 100 characters.
 - Each workspace has its own MCP URL, `<API_ENDPOINT>/mcp/<workspace ID>` (**Settings** → **AI** → **MCP**), so one assistant can connect several workspaces. That URL only reaches its workspace and only takes its API keys. Connectors on `/mcp` keep working.
+- The console moves to `papaparse` 5.7.2 and `es-toolkit` 1.54.0, and the builds of the console, the notification center and the web analytics SDK to `vite` 7.3.8 and 8.3.7, clearing their Dependabot alerts.
+- A new contact can be added to lists from its creation form (#741).
 
 ### Fixes
 
@@ -40,6 +42,7 @@ All notable changes to this project will be documented in this file.
 - The home screen icon on iPhone and Android now has a white background and a margin; iOS showed it on black with its edges cut off. The tab icon sits on a white tile. To get the new icon, remove the console from the home screen and add it again.
 - The system settings now show the telemetry and update check settings set by the environment and lock their switches, like the other environment settings. They showed the stored value, so **Check for Updates** could look on while it was off.
 - In the HTML of emails, `truncate` and `truncatewords` given a keyword argument, such as `{{ title | escape | truncate: 20, x: contact.bio }}`, now escape their result: written this way, a contact field could add markup to an email. Long `when` lists, an unclosed `[` and `strip_html` on a long text no longer slow down rendering (liquidgo v5.14.7).
+- The API no longer returns the `encrypted_*` fields of integrations, replaced by `configured_credentials`, the list of those that are set, and refuses an encrypted value it did not store. A Firecrawl or SMTP OAuth2 integration can now be edited without typing its secrets again, and `contactLists.getByIDs` also requires read access to contacts.
 
 ## [45.1] - 2026-12-07
 

@@ -13521,6 +13521,14 @@ msgstr "Échec de l'enregistrement du contact"
 msgid "Failed to save contact. Please try again."
 msgstr "Échec de l'enregistrement du contact. Veuillez réessayer."
 
+#: src/components/contacts/ContactUpsertDrawer.tsx:1
+msgid "Not added to {names}: the contact had unsubscribed, bounced or reported spam there."
+msgstr "Non ajouté à {names} : le contact s'y était désabonné, son adresse y avait été rejetée ou il y avait signalé un spam."
+
+#: src/components/contacts/ContactUpsertDrawer.tsx:1
+msgid "The contact is saved, but may not be in all the lists you picked. Check its lists on its page."
+msgstr "Le contact est enregistré, mais il n'est peut-être pas dans toutes les listes choisies. Vérifiez ses listes sur sa fiche."
+
 #: src/components/settings/EmailTrackingSettings.tsx:94
 msgid "Failed to save email tracking settings"
 msgstr "Échec de l'enregistrement des paramètres de suivi des e-mails"
@@ -23210,8 +23218,8 @@ msgid "Read one contact's full activity timeline"
 msgstr "Lire la chronologie d'activité complète d'un contact"
 
 #: src/services/api/permissions.ts:397
-msgid "Read one contact's membership row on one list"
-msgstr "Lire la ligne d'appartenance d'un contact à une liste"
+msgid "Read one contact's membership row on one list (also needs Contacts read)"
+msgstr "Lire la ligne d'appartenance d'un contact à une liste (nécessite aussi la lecture Contacts)"
 
 #: src/services/api/permissions.ts:211
 msgid "Read one custom event recorded against a contact"

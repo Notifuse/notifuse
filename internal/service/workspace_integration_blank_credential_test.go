@@ -49,6 +49,23 @@ func TestUpdateIntegration_SucceedsWithBlankCredential(t *testing.T) {
 			},
 		},
 		{
+			name: "smtp with Google OAuth2",
+			stored: domain.EmailProvider{
+				Kind: domain.EmailProviderKindSMTP, RateLimitPerMinute: 25, Senders: senders,
+				SMTP: &domain.SMTPSettings{Host: "smtp.gmail.com", Port: 587, AuthType: "oauth2", OAuth2Provider: "google",
+					OAuth2ClientID: "client", EncryptedOAuth2ClientSecret: "STORED-SECRET", EncryptedOAuth2RefreshToken: "STORED-REFRESH"},
+			},
+			incoming: domain.EmailProvider{
+				Kind: domain.EmailProviderKindSMTP, RateLimitPerMinute: 30, Senders: senders,
+				SMTP: &domain.SMTPSettings{Host: "smtp.gmail.com", Port: 465, AuthType: "oauth2", OAuth2Provider: "google", OAuth2ClientID: "client"},
+			},
+			verify: func(t *testing.T, got *domain.Integration) {
+				assert.Equal(t, "STORED-SECRET", got.EmailProvider.SMTP.EncryptedOAuth2ClientSecret)
+				assert.Equal(t, "STORED-REFRESH", got.EmailProvider.SMTP.EncryptedOAuth2RefreshToken)
+				assert.Equal(t, 465, got.EmailProvider.SMTP.Port)
+			},
+		},
+		{
 			name: "ses",
 			stored: domain.EmailProvider{
 				Kind: domain.EmailProviderKindSES, RateLimitPerMinute: 25, Senders: senders,
@@ -198,12 +215,14 @@ func TestUpdateIntegration_SucceedsWithBlankCredential(t *testing.T) {
 					return nil
 				})
 
-			err := service.UpdateIntegration(ctx, domain.UpdateIntegrationRequest{
+			req := domain.UpdateIntegrationRequest{
 				WorkspaceID:   workspaceID,
 				IntegrationID: integrationID,
 				Name:          "Renamed",
 				Provider:      tc.incoming,
-			})
+			}
+			require.NoError(t, req.Validate(), "the handler's check comes first")
+			err := service.UpdateIntegration(ctx, req)
 
 			require.NoError(t, err, "an editor without the credential must still be able to edit")
 			require.NotNil(t, saved)

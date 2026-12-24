@@ -95,6 +95,26 @@ func TestContactListService_GetContactListByIDs(t *testing.T) {
 		require.Nil(t, result)
 	})
 
+	// The answer says whether an address is a contact and how it stands on the list.
+	t.Run("either access alone is refused", func(t *testing.T) {
+		for granted, missing := range map[domain.PermissionResource]domain.PermissionResource{
+			domain.PermissionResourceLists:    domain.PermissionResourceContacts,
+			domain.PermissionResourceContacts: domain.PermissionResourceLists,
+		} {
+			mockAuthService.EXPECT().
+				AuthenticateUserForWorkspace(ctx, workspaceID).
+				Return(ctx, &domain.User{}, &domain.UserWorkspace{Role: "member", Permissions: domain.UserPermissions{
+					granted: domain.ResourcePermissions{Read: true},
+				}}, nil)
+
+			result, err := service.GetContactListByIDs(ctx, workspaceID, domain.ContactDesignation{Email: email}, listID)
+			var denied *domain.PermissionError
+			require.ErrorAs(t, err, &denied)
+			require.Equal(t, missing, denied.Resource)
+			require.Nil(t, result)
+		}
+	})
+
 	t.Run("not found error", func(t *testing.T) {
 		mockAuthService.EXPECT().
 			AuthenticateUserForWorkspace(ctx, workspaceID).

@@ -273,6 +273,8 @@ export function ContactsViewHeader({
             {canWriteContacts ? (
               <ContactUpsertDrawer
                 workspace={workspace}
+                lists={lists}
+                canWriteLists={canWriteLists}
                 onSuccess={onContactCreated}
                 buttonProps={{ type: 'primary', icon: icon(Plus), buttonContent: t`New contact` }}
               />

@@ -51,6 +51,16 @@ func (s *ContactListService) GetContactListByIDs(ctx context.Context, workspaceI
 		)
 	}
 
+	// As GetListsByContact: the answer says whether an address is a contact and how it
+	// stands on the list, so it needs contact access as well as list access.
+	if !userWorkspace.HasPermission(domain.PermissionResourceContacts, domain.PermissionTypeRead) {
+		return nil, domain.NewPermissionError(
+			domain.PermissionResourceContacts,
+			domain.PermissionTypeRead,
+			"Insufficient permissions: read access to contacts required",
+		)
+	}
+
 	contactRef, err := designatedContactRef(ctx, s.contactRepo, workspaceID, contact)
 	if err != nil {
 		return nil, err
