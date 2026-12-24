@@ -344,6 +344,17 @@ func pausedBatchPID(t *testing.T, db *sql.DB) int {
 	return pid
 }
 
+// waitForNoPausedBatch waits until no fan-out batch is paused in its transaction. It is called
+// from a hook, outside the test's goroutine, so it reports a failure without stopping the test.
+func waitForNoPausedBatch(t *testing.T, db *sql.DB) {
+	t.Helper()
+	assert.Eventually(t, func() bool {
+		var n int
+		err := db.QueryRow(`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND state = 'idle in transaction' AND strpos(query, 'segment_swept_revision') > 0`).Scan(&n)
+		return err == nil && n == 0
+	}, 5*time.Second, 5*time.Millisecond, "the deadline rolls the paused batch back")
+}
+
 // goFanOut runs a fan-out attempt in the background.
 func (f companyBackgroundFixture) goFanOut(ctx context.Context, after *string) chan fanOutResult {
 	out := make(chan fanOutResult, 1)

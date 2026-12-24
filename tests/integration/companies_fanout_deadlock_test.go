@@ -208,6 +208,9 @@ func TestCompanyFanOutDuringMessageHistoryUpsertKeepsSendWaitBounded(t *testing.
 		}
 		reached <- time.Now()
 		<-ctx.Done()
+		// The transaction's own context is cancelled just after ctx: a commit in between
+		// would still go through. Wait for the rollback, so that the deadline always wins.
+		waitForNoPausedBatch(t, f.db)
 	})
 	t.Cleanup(func() { repository.SetCompanyFanOutAfterBatchHook(nil) })
 
