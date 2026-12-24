@@ -5,6 +5,7 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"testing"
 	"time"
@@ -1405,108 +1406,134 @@ func TestEmailQueueRepository_KeepsTheContactOfAnEntry(t *testing.T) {
 	})
 }
 
-func TestEmailQueueRepository_DropIfRecipientChanged(t *testing.T) {
+func TestEmailQueueRepository_CheckBeforeSend(t *testing.T) {
 	ctx := context.Background()
 	contactID := "0190a1b2-0000-7000-8000-00000000000a"
-	entry := func() *domain.EmailQueueEntry {
-		return &domain.EmailQueueEntry{ID: "entry-1", ContactID: &contactID, ContactEmail: "user@example.com", MessageID: "msg-1"}
+	entry := func(blocking ...domain.ContactListStatus) *domain.EmailQueueEntry {
+		return &domain.EmailQueueEntry{ID: "entry-1", ContactID: &contactID, ContactEmail: "user@example.com", MessageID: "msg-1",
+			Payload: domain.EmailQueuePayload{ListID: "list-1", BlockingStatuses: blocking}}
 	}
-	dropSQL := `DELETE FROM email_queue q\s+WHERE q.id = \$1 AND q.contact_id IS NOT NULL\s+AND NOT EXISTS \(\s*` +
-		`SELECT 1 FROM contacts c WHERE c.id = q.contact_id AND lower\(c.email\) = lower\(q.contact_email\)\s*\)\s+RETURNING q.message_id`
-	emptySQL := `UPDATE message_history\s+SET message_data = '\{\}'::jsonb, clicked_links = NULL, channel_options = NULL, status_info = NULL, attachments = NULL\s+WHERE id = \$1`
+	// The row on the list is read whether or not the contact was removed from it, and only
+	// the entry is locked.
+	const (
+		checkSQL = `SELECT q.message_id,\s+EXISTS \(SELECT 1 FROM contacts c WHERE c.id = q.contact_id AND lower\(c.email\) = lower\(q.contact_email\)\),` +
+			`\s+COALESCE\(\(SELECT cl.status FROM contact_lists cl WHERE cl.contact_id = q.contact_id AND cl.list_id = \$2\), ''\)` +
+			`\s+FROM email_queue q\s+WHERE q.id = \$1 AND q.status = 'processing'\s+FOR UPDATE OF q`
+		deleteSQL = `DELETE FROM email_queue WHERE id = \$1`
+		emptySQL  = `UPDATE message_history\s+SET message_data = '\{\}'::jsonb, clicked_links = NULL, channel_options = NULL, status_info = NULL, attachments = NULL\s+WHERE id = \$1`
+	)
+	found := func(holds bool, status string) *sqlmock.Rows {
+		return sqlmock.NewRows([]string{"message_id", "holds", "status"}).AddRow("msg-1", holds, status)
+	}
 
-	t.Run("an entry without a contact is never dropped, and nothing is read", func(t *testing.T) {
+	t.Run("an entry without a contact is sent, and nothing is read", func(t *testing.T) {
 		db, mock, cleanup := testutil.SetupMockDB(t)
 		defer cleanup()
 
-		dropped, err := NewEmailQueueRepositoryWithDB(db).DropIfRecipientChanged(ctx, "workspace-123",
+		check, err := NewEmailQueueRepositoryWithDB(db).CheckBeforeSend(ctx, "workspace-123",
 			&domain.EmailQueueEntry{ID: "entry-1", ContactEmail: "user@example.com", MessageID: "msg-1"})
 		require.NoError(t, err)
-		assert.False(t, dropped)
+		assert.Equal(t, domain.SendCheckSend, check)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
-	t.Run("the contact still holds the address: the entry stays", func(t *testing.T) {
+	t.Run("an entry removed or no longer processing is left alone", func(t *testing.T) {
 		db, mock, cleanup := testutil.SetupMockDB(t)
 		defer cleanup()
 
 		mock.ExpectBegin()
-		mock.ExpectQuery(dropSQL).WithArgs("entry-1").WillReturnRows(sqlmock.NewRows([]string{"message_id"}))
+		mock.ExpectQuery(checkSQL).WithArgs("entry-1", "list-1").WillReturnRows(sqlmock.NewRows([]string{"message_id", "holds", "status"}))
 		mock.ExpectRollback()
 
-		dropped, err := NewEmailQueueRepositoryWithDB(db).DropIfRecipientChanged(ctx, "workspace-123", entry())
+		check, err := NewEmailQueueRepositoryWithDB(db).CheckBeforeSend(ctx, "workspace-123", entry(domain.OptOutContactListStatuses()...))
 		require.NoError(t, err)
-		assert.False(t, dropped)
+		assert.Equal(t, domain.SendCheckGone, check)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
-	t.Run("the contact is gone or moved: the entry goes and its message is emptied without a timeline entry", func(t *testing.T) {
-		db, mock, cleanup := testutil.SetupMockDB(t)
-		defer cleanup()
+	statuses := []domain.ContactListStatus{"", "unknown", domain.ContactListStatusActive, domain.ContactListStatusPending,
+		domain.ContactListStatusUnsubscribed, domain.ContactListStatusBounced, domain.ContactListStatusComplained}
+	blockingSets := map[string][]domain.ContactListStatus{
+		"queued before 46.0":     nil,
+		"nothing stops it":       {},
+		"every opt-out stops it": domain.OptOutContactListStatuses(),
+		"unsubscribed are kept":  {domain.ContactListStatusBounced, domain.ContactListStatusComplained},
+	}
+	for name, blocking := range blockingSets {
+		for _, status := range statuses {
+			for _, holds := range []bool{true, false} {
+				t.Run(fmt.Sprintf("%s, status %q, recipient holds the address %v", name, status, holds), func(t *testing.T) {
+					db, mock, cleanup := testutil.SetupMockDB(t)
+					defer cleanup()
 
-		mock.ExpectBegin()
-		mock.ExpectQuery(dropSQL).WithArgs("entry-1").WillReturnRows(sqlmock.NewRows([]string{"message_id"}).AddRow("msg-1"))
-		// For the transaction only: a session setting would stay on the pooled connection.
-		mock.ExpectExec(`SELECT set_config\(\$1, 'on', true\)`).WithArgs(schema.HistoryRedactionGUC).
-			WillReturnResult(sqlmock.NewResult(0, 0))
-		mock.ExpectExec(emptySQL).WithArgs("msg-1").WillReturnResult(sqlmock.NewResult(0, 1))
-		mock.ExpectCommit()
+					want := domain.SendCheckSend
+					for _, stop := range blocking {
+						if stop == status {
+							want = domain.SendCheckOptedOut
+						}
+					}
+					if !holds {
+						want = domain.SendCheckRecipientChanged // before the status: its message is emptied
+					}
+					mock.ExpectBegin()
+					mock.ExpectQuery(checkSQL).WithArgs("entry-1", "list-1").WillReturnRows(found(holds, string(status)))
+					switch want {
+					case domain.SendCheckSend:
+						mock.ExpectRollback()
+					case domain.SendCheckOptedOut:
+						mock.ExpectExec(deleteSQL).WithArgs("entry-1").WillReturnResult(sqlmock.NewResult(0, 1))
+						mock.ExpectCommit()
+					case domain.SendCheckRecipientChanged:
+						mock.ExpectExec(deleteSQL).WithArgs("entry-1").WillReturnResult(sqlmock.NewResult(0, 1))
+						// For the transaction only: a session setting would stay on the pooled connection.
+						mock.ExpectExec(`SELECT set_config\(\$1, 'on', true\)`).WithArgs(schema.HistoryRedactionGUC).
+							WillReturnResult(sqlmock.NewResult(0, 0))
+						mock.ExpectExec(emptySQL).WithArgs("msg-1").WillReturnResult(sqlmock.NewResult(0, 1))
+						mock.ExpectCommit()
+					}
 
-		dropped, err := NewEmailQueueRepositoryWithDB(db).DropIfRecipientChanged(ctx, "workspace-123", entry())
-		require.NoError(t, err)
-		assert.True(t, dropped)
-		require.NoError(t, mock.ExpectationsWereMet())
-	})
+					check, err := NewEmailQueueRepositoryWithDB(db).CheckBeforeSend(ctx, "workspace-123", entry(blocking...))
+					require.NoError(t, err)
+					assert.Equal(t, want, check)
+					require.NoError(t, mock.ExpectationsWereMet())
+				})
+			}
+		}
+	}
 
-	t.Run("a failure at any step keeps the entry", func(t *testing.T) {
+	t.Run("a failure at any step is returned, and decides nothing", func(t *testing.T) {
 		boom := errors.New("boom")
-		steps := []string{"begin", "drop", "setting", "empty", "commit"}
-		for failAt, step := range steps {
+		for failAt, step := range []string{"begin", "read", "delete", "setting", "empty", "commit"} {
 			t.Run(step, func(t *testing.T) {
 				db, mock, cleanup := testutil.SetupMockDB(t)
 				defer cleanup()
 
-				for i := 0; i <= failAt; i++ {
-					failed := i == failAt
-					switch steps[i] {
-					case "begin":
-						if failed {
-							mock.ExpectBegin().WillReturnError(boom)
-						} else {
-							mock.ExpectBegin()
+				if failAt == 0 {
+					mock.ExpectBegin().WillReturnError(boom)
+				} else {
+					mock.ExpectBegin()
+					if failAt == 1 {
+						mock.ExpectQuery(checkSQL).WillReturnError(boom)
+					} else {
+						mock.ExpectQuery(checkSQL).WillReturnRows(found(false, ""))
+						for i, statement := range []string{deleteSQL, `SELECT set_config`, emptySQL} {
+							if failAt == i+2 {
+								mock.ExpectExec(statement).WillReturnError(boom)
+								break
+							}
+							mock.ExpectExec(statement).WillReturnResult(sqlmock.NewResult(0, 1))
 						}
-					case "drop":
-						query := mock.ExpectQuery(dropSQL).WithArgs("entry-1")
-						if failed {
-							query.WillReturnError(boom)
-						} else {
-							query.WillReturnRows(sqlmock.NewRows([]string{"message_id"}).AddRow("msg-1"))
-						}
-					case "setting":
-						exec := mock.ExpectExec(`SELECT set_config`).WithArgs(schema.HistoryRedactionGUC)
-						if failed {
-							exec.WillReturnError(boom)
-						} else {
-							exec.WillReturnResult(sqlmock.NewResult(0, 0))
-						}
-					case "empty":
-						exec := mock.ExpectExec(emptySQL).WithArgs("msg-1")
-						if failed {
-							exec.WillReturnError(boom)
-						} else {
-							exec.WillReturnResult(sqlmock.NewResult(0, 1))
-						}
-					case "commit":
+					}
+					if step == "commit" {
 						mock.ExpectCommit().WillReturnError(boom)
+					} else {
+						mock.ExpectRollback()
 					}
 				}
-				if step != "begin" && step != "commit" {
-					mock.ExpectRollback()
-				}
 
-				dropped, err := NewEmailQueueRepositoryWithDB(db).DropIfRecipientChanged(ctx, "workspace-123", entry())
+				check, err := NewEmailQueueRepositoryWithDB(db).CheckBeforeSend(ctx, "workspace-123", entry())
 				require.ErrorIs(t, err, boom)
-				assert.False(t, dropped)
+				assert.Empty(t, check)
 				require.NoError(t, mock.ExpectationsWereMet())
 			})
 		}
@@ -1518,8 +1545,8 @@ func TestEmailQueueRepository_DropIfRecipientChanged(t *testing.T) {
 		workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
 		workspaceRepo.EXPECT().GetConnection(gomock.Any(), "workspace-123").Return(nil, errors.New("no connection"))
 
-		dropped, err := NewEmailQueueRepository(workspaceRepo).DropIfRecipientChanged(ctx, "workspace-123", entry())
+		check, err := NewEmailQueueRepository(workspaceRepo).CheckBeforeSend(ctx, "workspace-123", entry())
 		require.Error(t, err)
-		assert.False(t, dropped)
+		assert.Empty(t, check)
 	})
 }

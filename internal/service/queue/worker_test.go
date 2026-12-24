@@ -2023,6 +2023,8 @@ type laneTest struct {
 
 	historyMu      sync.Mutex
 	historyCtxErrs []error
+	historyRows    []domain.MessageHistory   // the rows written, in order
+	onHistory      func(ctx context.Context) // when set, runs before each of these writes
 }
 
 // newLaneTest builds a worker over a fake queue, with the contexts Start sets but no
@@ -2042,16 +2044,46 @@ func newLaneTest(t *testing.T, cfg *EmailQueueWorkerConfig, rows ...*domain.Emai
 	lt.queue.wire(queueRepo)
 	history := mocks.NewMockMessageHistoryRepository(ctrl)
 	history.EXPECT().Upsert(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
-		DoAndReturn(func(ctx context.Context, _, _ string, _ *domain.MessageHistory) error {
+		DoAndReturn(func(ctx context.Context, _, _ string, row *domain.MessageHistory) error {
+			if lt.onHistory != nil {
+				lt.onHistory(ctx)
+			}
 			lt.historyMu.Lock()
 			defer lt.historyMu.Unlock()
 			lt.historyCtxErrs = append(lt.historyCtxErrs, ctx.Err())
+			lt.historyRows = append(lt.historyRows, *row)
 			return nil
 		}).AnyTimes()
 
 	lt.w = NewEmailQueueWorker(queueRepo, lt.workspaceRepo, lt.email, history, cfg, quietLogger(ctrl))
 	lt.w.initContexts(context.Background())
 	return lt
+}
+
+// The history row of an automation email whose Message-ID we set is written before the send.
+// If no later attempt sends the email (its contact opts out first), nothing else would say
+// that it never left.
+func TestEmailQueueWorker_SendTimeoutBeforeTheSendIsRecordedInTheHistory(t *testing.T) {
+	row := queuedRows("mg-1", 1)[0]
+	row.SourceType = domain.EmailQueueSourceAutomation
+	row.ProviderKind = domain.EmailProviderKindMailgun
+	cfg := DefaultWorkerConfig()
+	cfg.SendTimeout = 50 * time.Millisecond
+	lt := newLaneTest(t, cfg, row) // no SendEmail expected: a call would fail the test
+	lt.onHistory = func(ctx context.Context) {
+		if _, limited := ctx.Deadline(); limited && len(lt.historyRows) == 0 {
+			<-ctx.Done() // the write before the send uses the whole timeout
+		}
+	}
+
+	workspace := &domain.Workspace{ID: "ws-1", Integrations: []domain.Integration{emailIntegration("mg-1", domain.EmailProviderKindMailgun, 6000)}}
+	within(t, 5*time.Second, func() { lt.w.processWorkspace(workspace) })
+
+	assert.Equal(t, 1, lt.queue.failedCount("mg-1"), "scheduled for a retry")
+	require.Len(t, lt.historyRows, 2)
+	assert.Nil(t, lt.historyRows[0].FailedAt, "written before the send")
+	assert.NotNil(t, lt.historyRows[1].FailedAt)
+	assert.Equal(t, row.MessageID, lt.historyRows[1].ID)
 }
 
 func (lt *laneTest) historyErrs() []error {

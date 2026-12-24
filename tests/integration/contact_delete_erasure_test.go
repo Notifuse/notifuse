@@ -406,6 +406,7 @@ func countHashesFor(t *testing.T, db *sql.DB, email string) int {
 // scanWorkspaceForText returns "table.column" for every text, varchar or JSON column of
 // the workspace database that holds needle, case-insensitively. The contact.deleted and
 // segment.left webhook deliveries are left out: the deletion queues them on purpose.
+// The erasure requests are left out: one keeps its address until a later run closes it.
 func scanWorkspaceForText(t *testing.T, db *sql.DB, needle string) []string {
 	t.Helper()
 	ctx := context.Background()
@@ -414,6 +415,7 @@ func scanWorkspaceForText(t *testing.T, db *sql.DB, needle string) []string {
 		JOIN information_schema.tables tb ON tb.table_schema = c.table_schema AND tb.table_name = c.table_name
 		WHERE c.table_schema = 'public' AND tb.table_type = 'BASE TABLE'
 		AND c.data_type IN ('text', 'character varying', 'jsonb', 'json')
+		AND c.table_name <> 'data_retention_erasure_queue'
 		ORDER BY c.table_name, c.column_name`)
 	require.NoError(t, err)
 	type column struct{ table, name string }

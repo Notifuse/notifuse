@@ -179,6 +179,12 @@ func TestQueuedEmailIsDroppedWhenItsRecipientChanged(t *testing.T) {
 		t.Helper()
 		return f.count(t, `SELECT count(*) FROM email_queue WHERE id = $1`, entry.ID)
 	}
+	// checkNow claims an entry as the worker does, then checks it.
+	checkNow := func(t *testing.T, entry *domain.EmailQueueEntry) (domain.SendCheck, error) {
+		t.Helper()
+		require.NoError(t, queue.MarkAsProcessing(f.ctx, f.workspaceID, entry.ID))
+		return queue.CheckBeforeSend(f.ctx, f.workspaceID, entry)
+	}
 	rename := func(t *testing.T, id, to string) {
 		t.Helper()
 		f.exec(t, `UPDATE contacts SET email = $2 WHERE id = $1::uuid`, id, to)
@@ -198,9 +204,9 @@ func TestQueuedEmailIsDroppedWhenItsRecipientChanged(t *testing.T) {
 		id, email := f.newContact(t, "holds")
 		entry := enqueue(t, &id, email)
 
-		dropped, err := queue.DropIfRecipientChanged(f.ctx, f.workspaceID, entry)
+		check, err := checkNow(t, entry)
 		require.NoError(t, err)
-		assert.False(t, dropped)
+		assert.Equal(t, domain.SendCheckSend, check)
 		assert.Equal(t, 1, queued(t, entry))
 	})
 
@@ -208,18 +214,18 @@ func TestQueuedEmailIsDroppedWhenItsRecipientChanged(t *testing.T) {
 		id, email := f.newContact(t, "cased")
 		entry := enqueue(t, &id, "Cased-"+email[len("cased-"):])
 
-		dropped, err := queue.DropIfRecipientChanged(f.ctx, f.workspaceID, entry)
+		check, err := checkNow(t, entry)
 		require.NoError(t, err)
-		assert.False(t, dropped)
+		assert.Equal(t, domain.SendCheckSend, check)
 		assert.Equal(t, 1, queued(t, entry))
 	})
 
 	t.Run("an entry without a contact is sent as before, whoever holds its address", func(t *testing.T) {
 		entry := enqueue(t, nil, "nobody-"+uuid.New().String()[:8]+"@example.com")
 
-		dropped, err := queue.DropIfRecipientChanged(f.ctx, f.workspaceID, entry)
+		check, err := checkNow(t, entry)
 		require.NoError(t, err)
-		assert.False(t, dropped)
+		assert.Equal(t, domain.SendCheckSend, check)
 		assert.Equal(t, 1, queued(t, entry))
 	})
 
@@ -227,9 +233,9 @@ func TestQueuedEmailIsDroppedWhenItsRecipientChanged(t *testing.T) {
 		gone := uuid.New().String()
 		entry := enqueue(t, &gone, "gone-"+uuid.New().String()[:8]+"@example.com")
 
-		dropped, err := queue.DropIfRecipientChanged(f.ctx, f.workspaceID, entry)
+		check, err := checkNow(t, entry)
 		require.NoError(t, err)
-		assert.True(t, dropped)
+		assert.Equal(t, domain.SendCheckRecipientChanged, check)
 		assert.Zero(t, queued(t, entry))
 		assert.Zero(t, f.count(t, `SELECT count(*) FROM message_history WHERE id = $1`, entry.MessageID))
 	})
@@ -239,9 +245,9 @@ func TestQueuedEmailIsDroppedWhenItsRecipientChanged(t *testing.T) {
 		entry := enqueue(t, &id, email)
 		rename(t, id, "moved-to-"+email)
 
-		dropped, err := queue.DropIfRecipientChanged(f.ctx, f.workspaceID, entry)
+		check, err := checkNow(t, entry)
 		require.NoError(t, err)
-		assert.True(t, dropped)
+		assert.Equal(t, domain.SendCheckRecipientChanged, check)
 		assert.Zero(t, queued(t, entry))
 	})
 
@@ -252,14 +258,14 @@ func TestQueuedEmailIsDroppedWhenItsRecipientChanged(t *testing.T) {
 		holder, _ := f.newContactAt(t, email)
 		own := enqueue(t, &holder, email)
 
-		dropped, err := queue.DropIfRecipientChanged(f.ctx, f.workspaceID, entry)
+		check, err := checkNow(t, entry)
 		require.NoError(t, err)
-		assert.True(t, dropped, "content built for the first contact must not reach whoever holds its old address")
+		assert.Equal(t, domain.SendCheckRecipientChanged, check, "content built for the first contact must not reach whoever holds its old address")
 		assert.Zero(t, queued(t, entry))
 
-		dropped, err = queue.DropIfRecipientChanged(f.ctx, f.workspaceID, own)
+		check, err = checkNow(t, own)
 		require.NoError(t, err)
-		assert.False(t, dropped)
+		assert.Equal(t, domain.SendCheckSend, check)
 		assert.Equal(t, 1, queued(t, own))
 	})
 
@@ -282,9 +288,9 @@ func TestQueuedEmailIsDroppedWhenItsRecipientChanged(t *testing.T) {
 		require.NotZero(t, timelineBefore)
 
 		rename(t, id, "attempted-to-"+email)
-		dropped, err := queue.DropIfRecipientChanged(f.ctx, f.workspaceID, entry)
+		check, err := checkNow(t, entry)
 		require.NoError(t, err)
-		require.True(t, dropped)
+		require.Equal(t, domain.SendCheckRecipientChanged, check)
 		assert.Zero(t, queued(t, entry))
 
 		row := f.message(t, entry.MessageID)

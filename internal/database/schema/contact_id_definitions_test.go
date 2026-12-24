@@ -139,7 +139,7 @@ func TestApplyContactEmailChangeFunctionV46_KeepsTheOptOutsAtTheAddressLeft(t *t
 func TestContactOptOutStatementsV46_AttachBothTriggersBeforeTheTimelineOne(t *testing.T) {
 	statements := strings.Join(ContactOptOutStatementsV46(), ";\n")
 
-	assert.Contains(t, statements, "CONSTRAINT "+OptOutHashSourceCheck+" CHECK (source IN ('delete', 'retention', 'rename'))")
+	assert.Contains(t, statements, "CONSTRAINT "+OptOutHashSourceCheck+" CHECK (source IN ('delete', 'retention', 'rename', 'migration'))")
 	assert.Contains(t, statements, "CREATE TRIGGER "+ContactOptOutRestoreTrigger+" AFTER INSERT ON contacts")
 	assert.Contains(t, statements, "CREATE TRIGGER "+ContactEmailChangeTrigger+" AFTER UPDATE OF email ON contacts FOR EACH ROW WHEN (OLD.email IS DISTINCT FROM NEW.email)")
 	// PostgreSQL fires the AFTER triggers of one event in the order of their names

@@ -128,18 +128,33 @@ func (mr *MockDataRetentionRepositoryMockRecorder) DropWebAnalyticsMonth(arg0, a
 }
 
 // ErasureQueue mocks base method.
-func (m *MockDataRetentionRepository) ErasureQueue(arg0 context.Context, arg1 string, arg2 int) ([]domain.ErasureRequest, error) {
+func (m *MockDataRetentionRepository) ErasureQueue(arg0 context.Context, arg1 string, arg2 time.Time, arg3 *domain.ErasureRequest, arg4 int) ([]domain.ErasureRequest, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ErasureQueue", arg0, arg1, arg2)
+	ret := m.ctrl.Call(m, "ErasureQueue", arg0, arg1, arg2, arg3, arg4)
 	ret0, _ := ret[0].([]domain.ErasureRequest)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // ErasureQueue indicates an expected call of ErasureQueue.
-func (mr *MockDataRetentionRepositoryMockRecorder) ErasureQueue(arg0, arg1, arg2 interface{}) *gomock.Call {
+func (mr *MockDataRetentionRepositoryMockRecorder) ErasureQueue(arg0, arg1, arg2, arg3, arg4 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ErasureQueue", reflect.TypeOf((*MockDataRetentionRepository)(nil).ErasureQueue), arg0, arg1, arg2)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ErasureQueue", reflect.TypeOf((*MockDataRetentionRepository)(nil).ErasureQueue), arg0, arg1, arg2, arg3, arg4)
+}
+
+// ErasureQueueBound mocks base method.
+func (m *MockDataRetentionRepository) ErasureQueueBound(arg0 context.Context, arg1 string) (time.Time, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ErasureQueueBound", arg0, arg1)
+	ret0, _ := ret[0].(time.Time)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ErasureQueueBound indicates an expected call of ErasureQueueBound.
+func (mr *MockDataRetentionRepositoryMockRecorder) ErasureQueueBound(arg0, arg1 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ErasureQueueBound", reflect.TypeOf((*MockDataRetentionRepository)(nil).ErasureQueueBound), arg0, arg1)
 }
 
 // FinishRun mocks base method.

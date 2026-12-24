@@ -1666,7 +1666,12 @@ func TestEmailNodeExecutor_Execute_MarketingEmail_ActiveContact(t *testing.T) {
 		}, nil)
 	mockListRepo.EXPECT().GetListByID(gomock.Any(), "ws1", "list1").
 		Return(&domain.List{ID: "list1", Name: "Test List"}, nil)
-	mockEmailQueueRepo.EXPECT().Enqueue(gomock.Any(), "ws1", gomock.Any()).Return(nil)
+	mockEmailQueueRepo.EXPECT().Enqueue(gomock.Any(), "ws1", gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ string, entries []*domain.EmailQueueEntry) error {
+			require.Len(t, entries, 1)
+			assert.Equal(t, domain.OptOutContactListStatuses(), entries[0].Payload.BlockingStatuses)
+			return nil
+		})
 
 	params := NodeExecutionParams{
 		WorkspaceID: "ws1",
@@ -1713,7 +1718,12 @@ func TestEmailNodeExecutor_Execute_MarketingEmail_ContactNotInList(t *testing.T)
 		Return(nil, &domain.ErrContactListNotFound{Message: "not found"})
 	mockListRepo.EXPECT().GetListByID(gomock.Any(), "ws1", "list1").
 		Return(&domain.List{ID: "list1", Name: "Test List"}, nil)
-	mockEmailQueueRepo.EXPECT().Enqueue(gomock.Any(), "ws1", gomock.Any()).Return(nil)
+	mockEmailQueueRepo.EXPECT().Enqueue(gomock.Any(), "ws1", gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ string, entries []*domain.EmailQueueEntry) error {
+			require.Len(t, entries, 1)
+			assert.Equal(t, domain.OptOutContactListStatuses(), entries[0].Payload.BlockingStatuses)
+			return nil
+		})
 
 	params := NodeExecutionParams{
 		WorkspaceID: "ws1",
@@ -1840,7 +1850,12 @@ func TestEmailNodeExecutor_Execute_MarketingEmail_NoListID(t *testing.T) {
 	mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), "ws1").Return(workspace, nil)
 	mockTemplateRepo.EXPECT().GetTemplateByID(gomock.Any(), "ws1", "tpl123", int64(0)).Return(template, nil)
 	// No contactListRepo expectation — check should be skipped when ListID is empty
-	mockEmailQueueRepo.EXPECT().Enqueue(gomock.Any(), "ws1", gomock.Any()).Return(nil)
+	mockEmailQueueRepo.EXPECT().Enqueue(gomock.Any(), "ws1", gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ string, entries []*domain.EmailQueueEntry) error {
+			require.Len(t, entries, 1)
+			assert.Equal(t, []domain.ContactListStatus{}, entries[0].Payload.BlockingStatuses)
+			return nil
+		})
 
 	params := NodeExecutionParams{
 		WorkspaceID: "ws1",
@@ -1883,7 +1898,12 @@ func TestEmailNodeExecutor_Execute_TransactionalEmail_UnsubscribedContact(t *tes
 	// No contactListRepo expectation — transactional emails bypass subscription check
 	mockListRepo.EXPECT().GetListByID(gomock.Any(), "ws1", "list1").
 		Return(&domain.List{ID: "list1", Name: "Test List"}, nil)
-	mockEmailQueueRepo.EXPECT().Enqueue(gomock.Any(), "ws1", gomock.Any()).Return(nil)
+	mockEmailQueueRepo.EXPECT().Enqueue(gomock.Any(), "ws1", gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ string, entries []*domain.EmailQueueEntry) error {
+			require.Len(t, entries, 1)
+			assert.Equal(t, []domain.ContactListStatus{}, entries[0].Payload.BlockingStatuses)
+			return nil
+		})
 
 	params := NodeExecutionParams{
 		WorkspaceID: "ws1",
@@ -1927,7 +1947,12 @@ func TestEmailNodeExecutor_Execute_UnsubscribeCategoryEmail_UnsubscribedContact(
 	// No contactListRepo expectation — unsubscribe category bypasses check
 	mockListRepo.EXPECT().GetListByID(gomock.Any(), "ws1", "list1").
 		Return(&domain.List{ID: "list1", Name: "Test List"}, nil)
-	mockEmailQueueRepo.EXPECT().Enqueue(gomock.Any(), "ws1", gomock.Any()).Return(nil)
+	mockEmailQueueRepo.EXPECT().Enqueue(gomock.Any(), "ws1", gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ string, entries []*domain.EmailQueueEntry) error {
+			require.Len(t, entries, 1)
+			assert.Equal(t, []domain.ContactListStatus{}, entries[0].Payload.BlockingStatuses)
+			return nil
+		})
 
 	params := NodeExecutionParams{
 		WorkspaceID: "ws1",

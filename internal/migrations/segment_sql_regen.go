@@ -22,6 +22,10 @@ type SegmentSQLResult struct {
 	Skipped map[string]string
 }
 
+// recompiledSegmentsCondition selects the segments RegenerateSegmentSQL recompiles. The precheck
+// of v46 reads the same ones, so that it refuses every segment the conversion would stop on.
+const recompiledSegmentsCondition = `status <> 'deleted'`
+
 // RegenerateSegmentSQL recompiles every segment's tree with the current query builder and, where
 // the result differs from the stored generated_sql / generated_args, stores it and marks the
 // segment for a rebuild (recompute_after = NOW()).
@@ -46,7 +50,7 @@ func RegenerateSegmentSQL(ctx context.Context, db DBExecutor) (SegmentSQLResult,
 
 	rows, err := db.QueryContext(ctx, `
 		SELECT id, tree, generated_sql, generated_args FROM segments
-		WHERE status <> 'deleted'
+		WHERE `+recompiledSegmentsCondition+`
 		ORDER BY id
 	`)
 	if err != nil {

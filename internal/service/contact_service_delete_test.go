@@ -84,6 +84,7 @@ const (
 	stepHistory
 	stepInbound
 	stepContactRow
+	stepRequestAge
 	stepCustomEvents
 	stepSegments
 	stepTimeline
@@ -134,6 +135,10 @@ func (h *deletionHarness) expectDeletion(forget bool, addressAtDeletion string, 
 		stepContactRow: func() *gomock.Call {
 			return h.erasure.EXPECT().DeleteContact(ctx, ws, request, forget, domain.OptOutHashSourceDelete).
 				Return(addressAtDeletion, failAt != stepContactRow, failure(stepContactRow))
+		},
+		// Read before the first step it follows: read at the end, the age could count the pass.
+		stepRequestAge: func() *gomock.Call {
+			return h.erasure.EXPECT().RequestIsSettled(ctx, ws, deletionRequestID).Return(true, failure(stepRequestAge))
 		},
 		stepCustomEvents: func() *gomock.Call {
 			return h.customEvents.EXPECT().DeleteForEmail(ctx, ws, deletedContactID).Return(failure(stepCustomEvents))
@@ -313,6 +318,7 @@ func TestContactService_DeleteContactStopsAtTheStepThatFails(t *testing.T) {
 		{stepHistory, "failed to delete message history"},
 		{stepInbound, "failed to delete webhook events"},
 		{stepContactRow, "failed to delete contact"},
+		{stepRequestAge, "boom"},
 		{stepCustomEvents, "failed to delete custom events"},
 		{stepSegments, "failed to delete contact segments"},
 		{stepTimeline, "failed to delete contact timeline"},
@@ -347,8 +353,14 @@ func TestContactService_DeleteContactStopsAtTheStepThatFails(t *testing.T) {
 // order: the rows that belong to the contact by its id when the request names one, the
 // rows kept by address, then the removal of the request.
 func (h *deletionHarness) expectErasure(request domain.ErasureRequest) []*gomock.Call {
+	calls := h.expectPass(request, true)
+	return append(calls, h.erasure.EXPECT().CloseRequest(h.ctx, deletionWorkspace, request.ID).Return(nil))
+}
+
+// expectPass expects the same without the removal of the request.
+func (h *deletionHarness) expectPass(request domain.ErasureRequest, settled bool) []*gomock.Call {
 	ctx, ws := h.ctx, deletionWorkspace
-	var calls []*gomock.Call
+	calls := []*gomock.Call{h.erasure.EXPECT().RequestIsSettled(ctx, ws, request.ID).Return(settled, nil)}
 	if request.ContactID != "" {
 		calls = append(calls,
 			h.customEvents.EXPECT().DeleteForEmail(ctx, ws, request.ContactID).Return(nil),
@@ -366,7 +378,6 @@ func (h *deletionHarness) expectErasure(request domain.ErasureRequest) []*gomock
 		h.inbound.EXPECT().DeleteForContact(ctx, ws, scope).Return(nil),
 		h.erasure.EXPECT().DeleteWebhookDeliveries(ctx, ws, scope).Return(int64(0), nil),
 		h.web.EXPECT().AnonymizeContact(ctx, ws, scope).Return(nil),
-		h.erasure.EXPECT().CloseRequest(ctx, ws, request.ID).Return(nil),
 	)
 }
 
@@ -387,6 +398,52 @@ func TestContactService_DeleteContactThatIsGone(t *testing.T) {
 
 		require.NoError(t, h.service.DeleteContact(h.ctx, deletionWorkspace, designation, domain.DeleteContactOptions{}))
 	})
+
+	t.Run("by id with forget_opt_outs, a contact that is gone is not found, and its request is finished without forgetting", func(t *testing.T) {
+		h := newDeletionHarness(t)
+		h.authenticated()
+		designation := domain.ContactDesignation{ContactID: deletedContactID}
+		h.contacts.EXPECT().GetContactByID(h.ctx, deletionWorkspace, deletedContactID).Return(nil, notFound)
+		h.erasure.EXPECT().ResumableRequests(h.ctx, deletionWorkspace, designation).Return([]domain.ErasureRequest{withID}, nil)
+		gomock.InOrder(h.expectErasure(withID)...)
+
+		err := h.service.DeleteContact(h.ctx, deletionWorkspace, designation, domain.DeleteContactOptions{ForgetOptOuts: true})
+		assert.ErrorIs(t, err, domain.ErrContactNotFound)
+	})
+
+	// Another call deleted the contact between the read and the lock, and kept its opt-outs.
+	for _, designation := range []domain.ContactDesignation{{ContactID: deletedContactID}, {Email: deletedEmail}} {
+		t.Run(fmt.Sprintf("forget_opt_outs behind another deletion, by id %v", designation.ContactID != ""), func(t *testing.T) {
+			h := newDeletionHarness(t)
+			h.authenticated()
+			alive := domain.ErasureScope{ContactID: deletedContactID, Email: deletedEmail, ContactAlive: true}
+			if designation.ContactID != "" {
+				h.contacts.EXPECT().GetContactByID(h.ctx, deletionWorkspace, deletedContactID).Return(h.contact(), nil)
+			} else {
+				h.contacts.EXPECT().GetContactByEmail(h.ctx, deletionWorkspace, deletedEmail).Return(h.contact(), nil)
+			}
+			calls := []*gomock.Call{
+				h.erasure.EXPECT().OpenRequest(h.ctx, deletionWorkspace, deletedContactID, deletedEmail).Return(&withID, nil),
+				h.queue.EXPECT().DeleteForContact(h.ctx, deletionWorkspace, alive).Return(int64(0), nil),
+				h.history.EXPECT().DeleteForContact(h.ctx, deletionWorkspace, alive).Return(nil),
+				h.inbound.EXPECT().DeleteForContact(h.ctx, deletionWorkspace, alive).Return(nil),
+				h.erasure.EXPECT().DeleteContact(h.ctx, deletionWorkspace, withID, true, domain.OptOutHashSourceDelete).Return(deletedEmail, false, nil),
+				h.erasure.EXPECT().ResumableRequests(h.ctx, deletionWorkspace, designation).Return([]domain.ErasureRequest{withID}, nil),
+			}
+			if designation.ContactID == "" {
+				calls = append(calls, h.erasure.EXPECT().ForgetOptOutHashes(h.ctx, deletionWorkspace, deletedEmail).Return(nil))
+			}
+			calls = append(calls, h.expectErasure(withID)...)
+			gomock.InOrder(calls...)
+
+			err := h.service.DeleteContact(h.ctx, deletionWorkspace, designation, domain.DeleteContactOptions{ForgetOptOuts: true})
+			if designation.ContactID == "" {
+				require.NoError(t, err)
+			} else {
+				assert.ErrorIs(t, err, domain.ErrContactNotFound)
+			}
+		})
+	}
 
 	t.Run("by id, a contact that neither exists nor left a request is not found, and nothing is written", func(t *testing.T) {
 		h := newDeletionHarness(t)
@@ -493,6 +550,7 @@ func TestContactService_DeleteContactThatIsGone(t *testing.T) {
 		h.authenticated()
 		h.contacts.EXPECT().GetContactByEmail(h.ctx, deletionWorkspace, deletedEmail).Return(nil, notFound)
 		h.erasure.EXPECT().ResumableRequests(h.ctx, deletionWorkspace, gomock.Any()).Return([]domain.ErasureRequest{addressOnly, withID}, nil)
+		h.erasure.EXPECT().RequestIsSettled(h.ctx, deletionWorkspace, addressOnly.ID).Return(true, nil)
 		h.queue.EXPECT().DeleteForContact(h.ctx, deletionWorkspace, addressOnly.Scope()).Return(int64(0), errors.New("boom"))
 
 		err := h.service.DeleteContact(h.ctx, deletionWorkspace, domain.ContactDesignation{Email: deletedEmail}, domain.DeleteContactOptions{})
@@ -513,6 +571,12 @@ func TestContactService_EraseDeletedContact(t *testing.T) {
 		require.NoError(t, h.service.EraseDeletedContact(h.ctx, deletionWorkspace, withID))
 	})
 
+	t.Run("a request too recent to be settled is erased and left for the next run", func(t *testing.T) {
+		h := newDeletionHarness(t)
+		gomock.InOrder(h.expectPass(withID, false)...)
+		require.NoError(t, h.service.EraseDeletedContact(h.ctx, deletionWorkspace, withID))
+	})
+
 	t.Run("a request written before contacts had an id only erases by address", func(t *testing.T) {
 		h := newDeletionHarness(t)
 		request := domain.ErasureRequest{ID: deletionRequestID, Email: "gone@example.com"}
@@ -522,6 +586,7 @@ func TestContactService_EraseDeletedContact(t *testing.T) {
 
 	t.Run("a step that fails leaves the request in place", func(t *testing.T) {
 		h := newDeletionHarness(t)
+		h.erasure.EXPECT().RequestIsSettled(h.ctx, deletionWorkspace, withID.ID).Return(true, nil)
 		h.customEvents.EXPECT().DeleteForEmail(h.ctx, deletionWorkspace, deletedContactID).Return(nil)
 		h.segments.EXPECT().DeleteForEmail(h.ctx, deletionWorkspace, deletedContactID).Return(nil)
 		h.timeline.EXPECT().DeleteForEmail(h.ctx, deletionWorkspace, deletedContactID).Return(nil)

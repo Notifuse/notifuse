@@ -26,7 +26,7 @@ import (
 //   - the contact's own rows (list subscriptions, segment memberships, the segment queue,
 //     engagement, journeys, the trigger log, the timeline, custom events) lose their address
 //     column and get contact_id, NOT NULL. A row whose address no contact holds belongs to
-//     nobody: it is counted, logged and deleted;
+//     nobody: it is counted, logged and deleted. The opt-outs among them are kept as hashes;
 //   - what was addressed to an email (message history, the email queue, inbound webhook
 //     events, web sessions, pages and goals) keeps that address as it was written and gets
 //     contact_id beside it, nullable: the id of the contact that holds the address today,
@@ -194,6 +194,48 @@ func v46CandidatesCTE(t v46ContactTable) string {
 func v46DeleteOrphansSQL(t v46ContactTable) string {
 	return fmt.Sprintf(`DELETE FROM %[1]s t USING v46_loose_addresses l WHERE l.contact_id IS NULL AND t.%[2]s = l.email`, t.name, t.source)
 }
+
+// v46KeepOrphanOptOutsSQL keeps as hashes the opt-outs v46DeleteOrphansSQL is about to delete
+// from contact_lists, so that a contact created later at the address finds them again.
+//
+// Several of them can share a hash and a list (two spellings of one mailbox), with a hash
+// already there: the strongest status wins, then its latest date, and the result is removed
+// when any of them was. OptOutHashOnConflict does not fit, since it lets a recent unsubscribe
+// replace an older complaint. A hash that does not change keeps its source and its date of
+// recording, from which its deletion is counted.
+const v46KeepOrphanOptOutsSQL = `WITH lost AS (
+		SELECT contact_opt_out_hash(t.email) AS email_hash, t.list_id, t.status,
+		       t.deleted_at IS NOT NULL AS removed, COALESCE(t.updated_at, t.created_at, NOW()) AS opted_out_at
+		FROM contact_lists t
+		JOIN v46_loose_addresses l ON l.email = t.email
+		WHERE l.contact_id IS NULL AND t.status IN ('unsubscribed', 'bounced', 'complained')
+	), known AS (
+		SELECT * FROM lost
+		UNION ALL
+		SELECT h.email_hash, h.list_id, h.status, h.removed, h.opted_out_at
+		FROM contact_opt_out_hashes h
+		WHERE (h.email_hash, h.list_id) IN (SELECT email_hash, list_id FROM lost)
+	), merged AS (
+		SELECT DISTINCT ON (email_hash, list_id) email_hash, list_id, status,
+		       bool_or(removed) OVER (PARTITION BY email_hash, list_id) AS removed, opted_out_at
+		FROM known
+		ORDER BY email_hash, list_id,
+		         CASE status WHEN 'complained' THEN 0 WHEN 'bounced' THEN 1 ELSE 2 END, opted_out_at DESC
+	)
+	INSERT INTO contact_opt_out_hashes AS kept (email_hash, list_id, status, removed, opted_out_at, recorded_at, source)
+	SELECT email_hash, list_id, status, removed, opted_out_at, NOW(), 'migration' FROM merged
+	ON CONFLICT (email_hash, list_id) DO UPDATE
+	SET status = EXCLUDED.status, removed = EXCLUDED.removed, opted_out_at = EXCLUDED.opted_out_at,
+		recorded_at = EXCLUDED.recorded_at, source = EXCLUDED.source
+	WHERE (kept.status, kept.removed, kept.opted_out_at) IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.removed, EXCLUDED.opted_out_at)`
+
+// v46DropUnownedQueueSQL removes from the email queue the emails no contact owns, and counts
+// them. They are personal, and nothing could check their recipient before they leave. Those
+// that failed for good go too, since an operator can retry them. Their message history stays.
+const v46DropUnownedQueueSQL = `WITH dropped AS (
+		DELETE FROM email_queue WHERE contact_id IS NULL RETURNING source_type, status
+	)
+	SELECT source_type, status, count(*) FROM dropped GROUP BY source_type, status ORDER BY source_type, status`
 
 // v46DeleteCollisionsSQL deletes, among the rows of one contact that share a key, all but the
 // one t.keep puts first.
@@ -484,7 +526,15 @@ func (c *v46ContactIdentity) run() error {
 		return err
 	}
 
-	// 6 and 7. The contact's own rows.
+	// 6 and 7. The contact's own rows. The opt-outs of nobody become hashes on the way, which
+	// the constraint of 45 refuses.
+	if err := c.execAll("let an opt-out hash come from an email change or this upgrade",
+		`ALTER TABLE contact_opt_out_hashes
+			DROP CONSTRAINT IF EXISTS `+schema.OptOutHashSourceCheck+`,
+			ADD CONSTRAINT `+schema.OptOutHashSourceCheck+` CHECK (`+schema.OptOutHashSourceCheckExpression+`)`,
+	); err != nil {
+		return err
+	}
 	if err := c.convertContactTables(); err != nil {
 		return err
 	}
@@ -701,6 +751,16 @@ func (c *v46ContactIdentity) deleteOrphans(table v46ContactTable) error {
 			return fmt.Errorf("count the executions of journeys of no contact: %w", err)
 		}
 	}
+	if table.name == "contact_lists" {
+		kept, err := c.exec("keep the opt-outs of no contact", v46KeepOrphanOptOutsSQL)
+		if err != nil {
+			return err
+		}
+		if kept > 0 {
+			c.log.WithField("table", "contact_opt_out_hashes").WithField("rows", kept).
+				Info("Kept the opt-outs of addresses no contact holds")
+		}
+	}
 	deleted, err := c.exec("delete the rows of no contact in "+table.name, v46DeleteOrphansSQL(table))
 	if err != nil {
 		return err
@@ -744,9 +804,8 @@ func (c *v46ContactIdentity) settleCollisions(table v46ContactTable) error {
 	return nil
 }
 
-// convertAddressTables notes the contact on what was addressed to an email, replaces the key
-// of the erasure requests, lets the opt-out hashes say they come from an email change, and
-// builds the indexes.
+// convertAddressTables notes the contact on what was addressed to an email, removes the queued
+// emails of nobody, replaces the key of the erasure requests, and builds the indexes.
 func (c *v46ContactIdentity) convertAddressTables() error {
 	for _, table := range v46AddressTables {
 		if err := c.execAll("note the contact on "+table.name,
@@ -755,6 +814,9 @@ func (c *v46ContactIdentity) convertAddressTables() error {
 		); err != nil {
 			return err
 		}
+	}
+	if err := c.dropUnownedQueue(); err != nil {
+		return err
 	}
 	for _, table := range v46WebTables {
 		if err := c.execAll("note the contact on "+table,
@@ -782,17 +844,32 @@ func (c *v46ContactIdentity) convertAddressTables() error {
 	); err != nil {
 		return err
 	}
-	if err := c.execAll("let an opt-out hash come from an email change",
-		`ALTER TABLE contact_opt_out_hashes
-			DROP CONSTRAINT IF EXISTS `+schema.OptOutHashSourceCheck+`,
-			ADD CONSTRAINT `+schema.OptOutHashSourceCheck+` CHECK (`+schema.OptOutHashSourceCheckExpression+`)`,
-	); err != nil {
-		return err
-	}
 
 	indexes := append(schema.ContactIDIndexesV46(), schema.WebAnalyticsContactIDIndexesV46()...)
 	indexes = append(indexes, schema.ErasureQueueIndexesV46()...)
 	return c.execAll("build the indexes", indexes...)
+}
+
+// dropUnownedQueue removes the queued emails no contact owns, and says how many went.
+func (c *v46ContactIdentity) dropUnownedQueue() error {
+	rows, err := c.db.QueryContext(c.ctx, v46DropUnownedQueueSQL)
+	if err != nil {
+		return fmt.Errorf("remove the queued emails of no contact: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var source, status string
+		var count int64
+		if err := rows.Scan(&source, &status, &count); err != nil {
+			return fmt.Errorf("count the queued emails of no contact: %w", err)
+		}
+		c.log.WithField("table", "email_queue").WithField("source", source).WithField("status", status).WithField("rows", count).
+			Warn("Removed queued emails whose address no contact holds")
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("remove the queued emails of no contact: %w", err)
+	}
+	return nil
 }
 
 // rebuildAutomationTriggers installs again, with the generator of this version, the trigger

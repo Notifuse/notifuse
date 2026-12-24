@@ -194,9 +194,13 @@ func TestRetentionDrainDuringDeleteKeepsRequest(t *testing.T) {
 		require.NoError(t, <-ran)
 		f.assertErased(t, id, email)
 
-		// And the next run has nothing left to do, and fails on nothing.
+		// A run that follows at once erases again, and leaves the request as well.
 		require.NoError(t, <-f.dailyRunBeside(t))
 		f.assertErased(t, id, email)
+
+		f.aDayLater(t, email)
+		require.NoError(t, <-f.dailyRunBeside(t))
+		assert.Zero(t, requests(t, id), "the run of the next day closes it")
 	})
 }
 
@@ -234,7 +238,7 @@ func TestAddressReuseKeepsNewHolderDataOnErasure(t *testing.T) {
 	require.Equal(t, http.StatusOK, got.status, got.body)
 
 	assert.Empty(t, f.rowsNaming(t, goneID), "the rows of the deleted contact are erased by its id")
-	assert.Zero(t, f.count(t, `SELECT COUNT(*) FROM data_retention_erasure_queue WHERE contact_id = $1::uuid`, goneID))
+	assert.Equal(t, 1, f.recentRequests(t, goneID))
 	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM contacts WHERE id = $1::uuid AND email = $2`, holderID, email))
 	assert.Equal(t, holderRows, f.rowsNaming(t, holderID), "the new holder keeps every row, its webhook delivery included")
 	assert.Equal(t, oneRowPerAddressTable, f.addressRows(t, email, holderID))
@@ -242,7 +246,7 @@ func TestAddressReuseKeepsNewHolderDataOnErasure(t *testing.T) {
 	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM webhook_deliveries WHERE event_type = 'list.subscribed' AND payload->>'email' = $1`, email),
 		"a delivery without an id stays while somebody holds the address")
 
-	// The daily run finds nothing to finish, and touches nothing of the new holder.
+	// The daily run erases again, and touches nothing of the new holder.
 	f.dailyRun(t)
 	assert.Equal(t, holderRows, f.rowsNaming(t, holderID))
 	assert.Equal(t, oneRowPerAddressTable, f.addressRows(t, email, holderID))

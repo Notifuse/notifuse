@@ -432,7 +432,8 @@ func TestV46ContactIdentityConvertsAWorkspace(t *testing.T) {
 	t.Run("what was addressed to an email keeps it, with the contact that holds it exactly", func(t *testing.T) {
 		assert.Equal(t, []string{"m-ada ada@example.test " + ada, "m-dana Dana@Example.test ", "m-ghost ghost@example.test "},
 			queryStrings(t, db, `SELECT id || ' ' || contact_email || ' ' || COALESCE(contact_id::text, '') FROM message_history ORDER BY id`))
-		assert.Equal(t, []string{"q-ada " + ada, "q-ghost "},
+		// A queued email of nobody would be sent without a check: it goes, its history stays.
+		assert.Equal(t, []string{"q-ada " + ada},
 			queryStrings(t, db, `SELECT id || ' ' || COALESCE(contact_id::text, '') FROM email_queue ORDER BY id`))
 		assert.Equal(t, []string{"ada@example.test " + ada, "ghost@example.test "},
 			queryStrings(t, db, `SELECT recipient_email || ' ' || COALESCE(contact_id::text, '') FROM inbound_webhook_events ORDER BY recipient_email`))

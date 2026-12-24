@@ -159,11 +159,13 @@ var noAddressRow = map[string]int{"email_queue": 0, "message_history": 0, "inbou
 
 // rowsNaming returns "table (n)" for every table of the workspace whose contact_id column
 // still holds the id: the tables are read from the catalogue, so one added later is covered.
+// The erasure requests are left out: see requests.
 func (f *deletionFixture) rowsNaming(t *testing.T, contactID string) []string {
 	t.Helper()
 	rows, err := f.db.QueryContext(f.ctx, `SELECT c.table_name FROM information_schema.columns c
 		JOIN information_schema.tables tb ON tb.table_schema = c.table_schema AND tb.table_name = c.table_name
 		WHERE c.table_schema = 'public' AND tb.table_type = 'BASE TABLE' AND c.column_name = 'contact_id'
+		AND c.table_name <> 'data_retention_erasure_queue'
 		AND NOT EXISTS (SELECT 1 FROM pg_inherits i WHERE i.inhrelid = format('%I', c.table_name)::regclass)
 		ORDER BY c.table_name`)
 	require.NoError(t, err)
@@ -192,13 +194,32 @@ func (f *deletionFixture) rowsNaming(t *testing.T, contactID string) []string {
 }
 
 // assertErased checks that nothing names the contact any more, by its id or by the address it
-// held, and that its erasure request is gone.
+// held, and that its erasure request is kept: the pass that just ended followed the deletion
+// too closely to close it.
 func (f *deletionFixture) assertErased(t *testing.T, contactID, email string) {
 	t.Helper()
 	assert.Empty(t, f.rowsNaming(t, contactID), "rows still naming the contact")
 	assert.Empty(t, scanWorkspaceForText(t, f.db, email), "rows still holding the address")
-	assert.Zero(t, f.count(t, `SELECT COUNT(*) FROM data_retention_erasure_queue WHERE contact_id = $1::uuid OR email = $2`, contactID, email),
-		"the request is removed once the erasure is complete")
+	assert.Equal(t, 1, f.recentRequests(t, contactID), "the request stays for the next daily run")
+	assert.Zero(t, f.count(t, `SELECT COUNT(*) FROM data_retention_erasure_queue WHERE contact_id IS NULL AND email = $1`, email), "and is the only one")
+}
+
+// recentRequests counts the erasure requests of a contact that are less than an hour old.
+func (f *deletionFixture) recentRequests(t *testing.T, contactID string) int {
+	t.Helper()
+	return f.count(t, `SELECT COUNT(*) FROM data_retention_erasure_queue WHERE contact_id = $1::uuid AND enqueued_at > NOW() - INTERVAL '1 hour'`, contactID)
+}
+
+// requests counts the erasure requests at an address.
+func (f *deletionFixture) requests(t *testing.T, email string) int {
+	t.Helper()
+	return f.count(t, `SELECT COUNT(*) FROM data_retention_erasure_queue WHERE email = $1`, email)
+}
+
+// aDayLater makes the erasure requests at an address as old as the next daily run finds them.
+func (f *deletionFixture) aDayLater(t *testing.T, email string) {
+	t.Helper()
+	f.exec(t, `UPDATE data_retention_erasure_queue SET enqueued_at = enqueued_at - INTERVAL '1 day' WHERE email = $1`, email)
 }
 
 func (f *deletionFixture) delete(t *testing.T, body map[string]interface{}) (int, string) {
@@ -359,10 +380,10 @@ func TestContactDeleteFinishesWhatItStarted(t *testing.T) {
 		code, raw := f.delete(t, map[string]interface{}{"email": email})
 		require.Equal(t, http.StatusOK, code, raw)
 		f.assertErased(t, id, email)
-		assert.Zero(t, f.count(t, `SELECT COUNT(*) FROM data_retention_erasure_queue WHERE id = $1::uuid`, request.ID), "the request the first attempt wrote is the one removed")
+		assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM data_retention_erasure_queue WHERE id = $1::uuid`, request.ID), "the request the first attempt wrote is the one used")
 	})
 
-	t.Run("a contact has one request: a second attempt takes it over, with the address of now", func(t *testing.T) {
+	t.Run("a contact has one request: a second attempt takes it over, and the deletion writes the address of now", func(t *testing.T) {
 		id, email := f.newContact(t, "again")
 		first, err := f.erasure.OpenRequest(f.ctx, f.workspaceID, id, email)
 		require.NoError(t, err)
@@ -372,10 +393,15 @@ func TestContactDeleteFinishesWhatItStarted(t *testing.T) {
 		second, err := f.erasure.OpenRequest(f.ctx, f.workspaceID, id, renamed)
 		require.NoError(t, err)
 
-		assert.Equal(t, first.ID, second.ID)
-		var stored string
-		require.NoError(t, f.db.QueryRowContext(f.ctx, `SELECT email FROM data_retention_erasure_queue WHERE contact_id = $1::uuid`, id).Scan(&stored))
-		assert.Equal(t, renamed, stored)
+		assert.Equal(t, first, second)
+
+		// A call that read the contact before the change of address, and comes after its deletion.
+		code, raw := f.delete(t, map[string]interface{}{"contact_id": id})
+		require.Equal(t, http.StatusOK, code, raw)
+		late, err := f.erasure.OpenRequest(f.ctx, f.workspaceID, id, email)
+		require.NoError(t, err)
+		assert.Equal(t, &domain.ErasureRequest{ID: first.ID, ContactID: id, Email: renamed}, late)
+		assert.Equal(t, 1, f.requests(t, renamed), "the request keeps the address the contact was deleted at")
 	})
 
 	// The address read with the contact row locked is the one the request keeps, and the
@@ -432,8 +458,11 @@ func TestContactDeleteFinishesWhatItStarted(t *testing.T) {
 		f.dailyRun(t)
 
 		assert.Empty(t, f.rowsNaming(t, goneID), "the rows of the deleted contact are erased by its id")
-		assert.Zero(t, f.count(t, `SELECT COUNT(*) FROM data_retention_erasure_queue WHERE contact_id = $1::uuid`, goneID))
-		assert.Equal(t, holderRows, f.rowsNaming(t, holderID), "the new holder keeps every row, its webhook delivery included")
+		assert.Equal(t, 1, f.recentRequests(t, goneID))
+		f.aDayLater(t, email)
+		f.dailyRun(t)
+		assert.Zero(t, f.requests(t, email), "the next run closes it")
+		assert.Equal(t, holderRows, f.rowsNaming(t, holderID), "after both runs the new holder keeps every row, its webhook delivery included")
 		assert.Equal(t, oneRowPerAddressTable, f.addressRows(t, email, holderID))
 		assert.Equal(t, oneRowPerAddressTable, f.addressRows(t, email, ""), "rows that name no contact stay while somebody holds the address")
 		assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM webhook_deliveries WHERE event_type = 'list.subscribed' AND payload->>'email' = $1`, email),
@@ -462,7 +491,10 @@ func TestContactDeleteFinishesWhatItStarted(t *testing.T) {
 
 		assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM contacts WHERE id = $1::uuid AND email = $2`, id, renamed))
 		assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM data_retention_erasure_queue WHERE id = $1::uuid AND email = $2`, request.ID, email), "its request is neither used nor removed")
-		assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM data_retention_erasure_queue WHERE email = $1`, email), "the request the call wrote for the address is removed")
+		f.exec(t, `UPDATE data_retention_erasure_queue SET enqueued_at = NOW() - INTERVAL '1 day' WHERE email = $1`, email)
+		f.dailyRun(t)
+		assert.Equal(t, 1, f.requests(t, email), "the next run closes the request the call wrote for the address, and that one alone")
+		assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM data_retention_erasure_queue WHERE id = $1::uuid`, request.ID))
 		assert.Equal(t, kept, f.rowsNaming(t, id))
 		assert.Equal(t, oneRowPerAddressTable, f.addressRows(t, email, id), "rows written under the old address still name the live contact")
 	})
@@ -510,13 +542,13 @@ func TestContactDeleteFinishesWhatItStarted(t *testing.T) {
 		holderID, email := f.newContact(t, "old-request-held")
 		f.leaveAddressRows(t, email, "")
 		f.leaveAddressRows(t, email, holderID)
-		f.exec(t, `INSERT INTO data_retention_erasure_queue (email) VALUES ($1)`, email)
+		f.exec(t, `INSERT INTO data_retention_erasure_queue (email, enqueued_at) VALUES ($1, NOW() - INTERVAL '1 day')`, email)
 
 		f.dailyRun(t)
 
 		assert.Equal(t, oneRowPerAddressTable, f.addressRows(t, email, ""))
 		assert.Equal(t, oneRowPerAddressTable, f.addressRows(t, email, holderID))
-		assert.Zero(t, f.count(t, `SELECT COUNT(*) FROM data_retention_erasure_queue WHERE email = $1`, email))
+		assert.Zero(t, f.requests(t, email))
 	})
 
 	// What the operator gets by naming an address nobody holds, with no request left: the
@@ -529,6 +561,9 @@ func TestContactDeleteFinishesWhatItStarted(t *testing.T) {
 		code, raw := f.delete(t, map[string]interface{}{"contact_id": id})
 		require.Equal(t, http.StatusOK, code, raw)
 		require.Equal(t, 1, f.hashes(t, email))
+		f.aDayLater(t, email)
+		f.dailyRun(t)
+		require.Zero(t, f.requests(t, email))
 		f.leaveAddressRows(t, email, "") // arrived once the deletion had ended
 		// Noted with the id of the contact that is gone. Only the four tables are looked
 		// at: a message is never stored for a contact that is gone, so the timeline entry
@@ -545,7 +580,7 @@ func TestContactDeleteFinishesWhatItStarted(t *testing.T) {
 		code, raw = f.delete(t, map[string]interface{}{"email": email, "forget_opt_outs": true})
 		require.Equal(t, http.StatusOK, code, raw)
 		assert.Zero(t, f.hashes(t, email))
-		assert.Zero(t, f.count(t, `SELECT COUNT(*) FROM data_retention_erasure_queue WHERE email = $1`, email))
+		assert.Equal(t, 1, f.requests(t, email), "the second call went through the request the first one wrote")
 	})
 
 	// The first pass of a deletion runs before the contact row is locked. If the contact
@@ -611,6 +646,7 @@ func TestContactDeleteFinishesWhatItStarted(t *testing.T) {
 		f.exec(t, `DELETE FROM contact_engagement WHERE contact_id = $1::uuid`, id)
 		stale, err := f.erasure.OpenRequest(f.ctx, f.workspaceID, id, "stale-"+email)
 		require.NoError(t, err)
+		f.aDayLater(t, "stale-"+email)
 		runID := uuid.New().String()
 
 		retention := repository.NewDataRetentionRepository(suite.ServerManager.GetApp().GetWorkspaceRepository())
@@ -626,6 +662,7 @@ func TestContactDeleteFinishesWhatItStarted(t *testing.T) {
 		assert.Equal(t, stale.ID, requestID, "one request per contact")
 		assert.Equal(t, email, stored, "with the address the contact held when it was deleted")
 		assert.Equal(t, runID, storedRun.String)
+		assert.Equal(t, 1, f.recentRequests(t, id), "the hour starts again at the deletion")
 
 		f.dailyRun(t)
 		f.assertErased(t, id, email)

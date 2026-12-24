@@ -755,12 +755,13 @@ func (w *EmailQueueWorker) processEntry(workspace *domain.Workspace, integration
 	// queued. If the contact was deleted since, or moved to another address, it is not
 	// sent: its content is personal, and the address may be someone else's by now. The
 	// entry is removed and no message is recorded for it; a message an earlier attempt
-	// recorded is kept, emptied (DropIfRecipientChanged). This is checked here, at the
-	// provider call, for the reason given below for the reply guard. It does not look at
-	// the contact's subscriptions again, and a change that lands after it does not stop
-	// the email. A recipient that could not be checked fails closed: the entry is retried.
+	// recorded is kept, emptied (CheckBeforeSend). This is checked here, at the
+	// provider call, for the reason given below for the reply guard. The same check stops an
+	// email whose contact opted out of its list since it was queued. A change that lands
+	// after it does not stop the email. A check that failed fails closed: the entry is
+	// retried.
 	if entry.ContactID != nil {
-		dropped, checkErr := w.queueRepo.DropIfRecipientChanged(sendCtx, workspace.ID, entry)
+		check, checkErr := w.queueRepo.CheckBeforeSend(sendCtx, workspace.ID, entry)
 		if checkErr != nil {
 			if w.sendCtx.Err() != nil {
 				// A stop's abort: the row stays processing and is retried after the restart.
@@ -774,17 +775,26 @@ func (w *EmailQueueWorker) processEntry(workspace *domain.Workspace, integration
 			w.retryUnsent(workspace, entry, fmt.Sprintf("failed to check the recipient before sending: %v", checkErr))
 			return nil
 		}
-		if dropped {
-			total := w.droppedForRecipient.Add(1)
-			w.logger.WithFields(map[string]interface{}{
-				"entry_id":      entry.ID,
-				"message_id":    entry.MessageID,
-				"contact_id":    *entry.ContactID,
-				"source_type":   entry.SourceType,
-				"source_id":     entry.SourceID,
-				"workspace_id":  workspace.ID,
-				"dropped_total": total,
-			}).Info("Email not sent: its contact was deleted or changed address after it was queued")
+		if check != domain.SendCheckSend {
+			fields := map[string]interface{}{
+				"entry_id":     entry.ID,
+				"message_id":   entry.MessageID,
+				"contact_id":   *entry.ContactID,
+				"source_type":  entry.SourceType,
+				"source_id":    entry.SourceID,
+				"workspace_id": workspace.ID,
+				"check":        check,
+			}
+			reason := "Email not sent: its queue entry was removed or is no longer being processed"
+			switch check {
+			case domain.SendCheckRecipientChanged:
+				fields["dropped_total"] = w.droppedForRecipient.Add(1)
+				reason = "Email not sent: its contact was deleted or changed address after it was queued"
+			case domain.SendCheckOptedOut:
+				fields["list_id"] = entry.Payload.ListID
+				reason = "Email not sent: its contact opted out of the list after it was queued"
+			}
+			w.logger.WithFields(fields).Info(reason)
 			return nil
 		}
 	}
@@ -854,6 +864,7 @@ func (w *EmailQueueWorker) processEntry(workspace *domain.Workspace, integration
 			"entry_id":     entry.ID,
 			"send_timeout": w.config.SendTimeout.String(),
 		}).Warn("The email's send timeout ran out before it was sent; retrying it later")
+		w.correctEarlyHistory(workspace, entry, sendCtx.Err())
 		w.retryUnsent(workspace, entry, "the send timeout ran out before the email was sent")
 		return nil
 	}
@@ -987,9 +998,7 @@ func (w *EmailQueueWorker) processEntry(workspace *domain.Workspace, integration
 // writing a first row would fire the email.sent webhook and timeline entries for an
 // email not sent yet.
 func (w *EmailQueueWorker) releaseThrottled(workspace *domain.Workspace, entry *domain.EmailQueueEntry, sendErr error) {
-	if entry.SourceType == domain.EmailQueueSourceAutomation && domain.ProviderSetsOwnMessageID(entry.ProviderKind) {
-		w.upsertMessageHistory(w.writeCtx, workspace.ID, workspace.Settings.SecretKey, entry, "", sendErr)
-	}
+	w.correctEarlyHistory(workspace, entry, sendErr)
 
 	if err := w.queueRepo.ReleaseThrottled(w.writeCtx, workspace.ID, entry.ID, sendErr.Error()); err != nil {
 		// The row stays processing and is reclaimed after two minutes, as a send cut
@@ -1008,6 +1017,15 @@ func (w *EmailQueueWorker) releaseThrottled(workspace *domain.Workspace, entry *
 	}).Debug("Provider refused the email for its pace; it will be sent again more slowly")
 }
 
+// correctEarlyHistory records why an email did not leave, on the history row that
+// processEntry writes before the send for the automation emails whose Message-ID we set.
+// Without it that row would show the email as sent if no later attempt sends it.
+func (w *EmailQueueWorker) correctEarlyHistory(workspace *domain.Workspace, entry *domain.EmailQueueEntry, sendErr error) {
+	if entry.SourceType == domain.EmailQueueSourceAutomation && domain.ProviderSetsOwnMessageID(entry.ProviderKind) {
+		w.upsertMessageHistory(w.writeCtx, workspace.ID, workspace.Settings.SecretKey, entry, "", sendErr)
+	}
+}
+
 // retryAfterGuardError puts back an entry whose journey could not be checked before
 // sending, through retryUnsent.
 func (w *EmailQueueWorker) retryAfterGuardError(workspace *domain.Workspace, entry *domain.EmailQueueEntry, lookupErr error) {
@@ -1022,7 +1040,8 @@ func (w *EmailQueueWorker) retryAfterGuardError(workspace *domain.Workspace, ent
 
 // retryUnsent puts back an entry that was not sent: like a failed send it is retried with
 // backoff and fails for good after its last attempt, but nothing reached the provider, so no
-// message history failure is recorded and the provider's circuit breaker does not count it.
+// message history failure is recorded here (see correctEarlyHistory for the row written before
+// the send) and the provider's circuit breaker does not count it.
 func (w *EmailQueueWorker) retryUnsent(workspace *domain.Workspace, entry *domain.EmailQueueEntry, reason string) {
 	attempts := entry.Attempts + 1 // MarkAsProcessing counted this attempt
 	if attempts >= entry.MaxAttempts {

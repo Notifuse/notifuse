@@ -243,7 +243,8 @@ const (
 //
 //   - 'sending': its status says it is sending, paused, or in an A/B test;
 //   - 'queue': emails of it are still in the queue to be sent or retried, whatever its
-//     status (a processed broadcast still drains its queue);
+//     status (a processed broadcast still drains its queue). A failure with no retry date is
+//     final, whatever attempts it has left: nothing sends it again by itself;
 //   - 'started': it is not finished and its sending started (started_at, an email queued or
 //     sent, or its task, whose broadcasts are given as $1). The scheduled broadcasts given as
 //     $2 are left out: 44.0 marks them processed before the conversion runs
@@ -252,7 +253,7 @@ func v46BroadcastsInFlightSQL(shape v46ContactIdentityShape) string {
 	unfinished, queued := "FALSE", "FALSE"
 	if shape.emailQueue {
 		unfinished = `EXISTS (SELECT 1 FROM email_queue q WHERE q.source_type = 'broadcast' AND q.source_id = b.id
-			AND (q.status IN ('pending', 'processing', 'paused') OR (q.status = 'failed' AND q.attempts < q.max_attempts)))`
+			AND (q.status IN ('pending', 'processing', 'paused') OR (q.status = 'failed' AND q.attempts < q.max_attempts AND q.next_retry_at IS NOT NULL)))`
 		queued = `EXISTS (SELECT 1 FROM email_queue q WHERE q.source_type = 'broadcast' AND q.source_id = b.id)`
 	}
 	startedAt := "FALSE"
@@ -327,7 +328,8 @@ func v46NonNil(values []string) []string {
 }
 
 // v46SegmentsThatDoNotCompile reports the segments whose conditions the query builder of this
-// version refuses. The conversion recompiles every segment from its tree, since a stored
+// version refuses, among those RegenerateSegmentSQL recompiles: one it left out would stop the
+// conversion half-way. The conversion recompiles every segment from its tree, since a stored
 // query reads contacts by their address: a segment that does not compile would be left with
 // a query that cannot run, and a segment has no status to say so.
 //
@@ -338,7 +340,7 @@ func v46SegmentsThatDoNotCompile(ctx context.Context, db DBQuerier, shape v46Con
 	if !shape.segments {
 		return nil, nil
 	}
-	rows, err := db.QueryContext(ctx, `SELECT id, name, tree FROM segments WHERE status IN ('active', 'building') ORDER BY id`)
+	rows, err := db.QueryContext(ctx, `SELECT id, name, tree FROM segments WHERE `+recompiledSegmentsCondition+` ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the segments: %w", err)
 	}
