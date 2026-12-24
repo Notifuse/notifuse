@@ -156,21 +156,6 @@ func TestPreserveEmailProviderSecrets_DoesNotOverrideAnIntentionalRotation(t *te
 		assert.Empty(t, updated.EmailProvider.SMTP.EncryptedPassword,
 			"the stored ciphertext must not shadow a rotation; encryption happens downstream")
 	})
-
-	t.Run("new ciphertext wins", func(t *testing.T) {
-		updated := &domain.Integration{EmailProvider: domain.EmailProvider{
-			Kind: domain.EmailProviderKindSMTP,
-			SMTP: &domain.SMTPSettings{EncryptedPassword: "caller-supplied-cipher"},
-		}}
-		existing := &domain.Integration{EmailProvider: domain.EmailProvider{
-			Kind: domain.EmailProviderKindSMTP,
-			SMTP: &domain.SMTPSettings{EncryptedPassword: "stored-cipher"},
-		}}
-
-		preserveEmailProviderSecrets(updated, existing)
-
-		assert.Equal(t, "caller-supplied-cipher", updated.EmailProvider.SMTP.EncryptedPassword)
-	})
 }
 
 // Switching provider kind must not drag the old provider's credential across.

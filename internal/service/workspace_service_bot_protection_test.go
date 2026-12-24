@@ -316,9 +316,7 @@ func TestWorkspaceService_UpdateIntegration_Turnstile(t *testing.T) {
 
 	t.Run("a new secret key on the selected integration is checked, then the cache is cleared", func(t *testing.T) {
 		f := newBotProtectionFixture(t)
-		// As the handler sends it: Validate has already encrypted the key.
-		settings := &domain.TurnstileSettings{SiteKey: "0x4AAA-t1", SecretKey: "brand-new"}
-		require.NoError(t, settings.ValidateForUpdate("secret_key"))
+		settings := &domain.TurnstileSettings{SiteKey: "0x4AAA-t1", SecretKey: " brand-new "}
 		saved, err := update(t, f, botProtectionWorkspace(t, "t1"), domain.UpdateIntegrationRequest{IntegrationID: "t1", TurnstileSettings: settings})
 		require.NoError(t, err)
 		assert.Equal(t, []string{"brand-new"}, f.checker.secrets)

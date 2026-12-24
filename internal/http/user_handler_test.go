@@ -912,7 +912,8 @@ func TestUserHandler_GetCurrentUserRedactsCredentials(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	body := rec.Body.String()
 	assert.NotContains(t, body, smtpPassword, "a decrypted credential reached /api/user.me")
-	assert.Contains(t, body, "ciphertext", "the encrypted form still goes out, so the console can tell configured from unset")
+	assert.NotContains(t, body, "ciphertext", "an encrypted credential reached /api/user.me")
+	assert.Contains(t, body, `"configured_credentials":["smtp.password"]`, "the console tells configured from unset by the name")
 	assert.Contains(t, body, "smtp.example.com", "non-secret context survives")
 }
 

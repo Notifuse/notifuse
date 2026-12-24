@@ -47,8 +47,9 @@ const anthropic = {
   id: 'int_ant',
   name: 'Claude',
   type: 'llm',
-  llm_provider: { kind: 'anthropic', anthropic: { model: 'claude-sonnet-5-5', encrypted_api_key: 'e' } },
+  llm_provider: { kind: 'anthropic', anthropic: { model: 'claude-sonnet-5-5' } },
   credential_hints: { 'anthropic.api_key': 'a1B2' },
+  configured_credentials: ['anthropic.api_key'],
   created_at: '2026-11-12T10:00:00Z',
   updated_at: '2026-11-12T10:00:00Z'
 } as unknown as Integration
@@ -59,9 +60,10 @@ const openai = {
   type: 'llm',
   llm_provider: {
     kind: 'openai',
-    openai: { model: 'llama3.3:70b', base_url: 'https://llm.acme.internal/v1', reasoning_effort: 'low', encrypted_api_key: 'e' }
+    openai: { model: 'llama3.3:70b', base_url: 'https://llm.acme.internal/v1', reasoning_effort: 'low' }
   },
   credential_hints: { 'openai.api_key': 'r5Tn' },
+  configured_credentials: ['openai.api_key'],
   created_at: '2026-11-20T10:00:00Z',
   updated_at: '2026-11-20T10:00:00Z'
 } as unknown as Integration
@@ -70,8 +72,9 @@ const firecrawl = {
   id: 'int_fc',
   name: 'Firecrawl',
   type: 'firecrawl',
-  firecrawl_settings: { encrypted_api_key: 'e', base_url: 'https://crawl.acme.com' },
+  firecrawl_settings: { base_url: 'https://crawl.acme.com' },
   credential_hints: { 'firecrawl.api_key': '3vTb' },
+  configured_credentials: ['firecrawl.api_key'],
   created_at: '2026-08-01T10:00:00Z',
   updated_at: '2026-08-01T10:00:00Z'
 } as unknown as Integration
@@ -182,7 +185,8 @@ describe('AI assistant settings: the models', () => {
     const keyless = {
       ...anthropic,
       llm_provider: { kind: 'anthropic', anthropic: { model: 'claude-sonnet-4-6' } },
-      credential_hints: undefined
+      credential_hints: undefined,
+      configured_credentials: undefined
     } as unknown as Integration
     renderPage([keyless])
 

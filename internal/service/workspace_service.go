@@ -317,6 +317,9 @@ func (s *WorkspaceService) CreateWorkspace(ctx context.Context, id string, name 
 	if err := validateChangedFileManagerEndpoint(fileManager, domain.FileManagerSettings{}); err != nil {
 		return nil, err
 	}
+	if err := fileManager.CheckSentCiphertext(domain.FileManagerSettings{}); err != nil {
+		return nil, err
+	}
 
 	// Two independent ceilings, and the tighter one wins.
 	//
@@ -538,9 +541,15 @@ func validateChangedFileManagerEndpoint(updated, stored domain.FileManagerSettin
 // An empty block is left alone: that is a file manager being switched off, and its
 // credential goes with it.
 func preserveFileManagerSecret(updated *domain.FileManagerSettings, stored domain.FileManagerSettings) error {
-	if updated.SecretKey != "" || updated.EncryptedSecretKey != "" {
+	if err := updated.CheckSentCiphertext(stored); err != nil {
+		return err
+	}
+	if updated.SecretKey != "" {
 		return nil // the caller is rotating it deliberately
 	}
+	// Only the stored ciphertext passes the check above: sending it back is leaving the
+	// secret out, and gives no right to use it elsewhere.
+	updated.EncryptedSecretKey = ""
 	if updated.Endpoint == "" && updated.Bucket == "" && updated.AccessKey == "" {
 		return nil
 	}
@@ -2875,8 +2884,9 @@ func hydrateEmailProviderCredentials(incoming *domain.EmailProvider, stored *dom
 // would silently break sending.
 //
 // Only a provider block the caller actually sent is touched, so switching kinds
-// cannot drag the previous provider's secret across. A caller that supplies either
-// a new plaintext value or its own ciphertext is rotating deliberately and wins.
+// cannot drag the previous provider's secret across. A caller that supplies a new
+// plaintext value is rotating deliberately and wins; an encrypted value here is the
+// stored one, any other was refused (UpdateIntegrationRequest.CheckSentCiphertexts).
 //
 // The Supabase and LLM branches of UpdateIntegration do the same.
 func preserveEmailProviderSecrets(updated *domain.Integration, existing *domain.Integration) {
@@ -2959,6 +2969,9 @@ func (s *WorkspaceService) UpdateIntegration(ctx context.Context, req domain.Upd
 	if existingIntegration == nil {
 		s.logger.WithField("workspace_id", req.WorkspaceID).WithField("integration_id", req.IntegrationID).Error("Integration not found")
 		return fmt.Errorf("integration not found")
+	}
+	if err := req.CheckSentCiphertexts(existingIntegration); err != nil {
+		return err
 	}
 	// Snapshot for the audit row: existingIntegration points into the workspace's
 	// slice, and the slot is overwritten below.
@@ -3080,6 +3093,7 @@ func (s *WorkspaceService) UpdateIntegration(ctx context.Context, req domain.Upd
 	case domain.IntegrationTypeTurnstile:
 		if req.TurnstileSettings != nil {
 			settings := *req.TurnstileSettings
+			settings.SecretKey = strings.TrimSpace(settings.SecretKey)
 			// An update that sends no secret key keeps the stored one.
 			if settings.SecretKey == "" && settings.EncryptedSecretKey == "" && existingIntegration.TurnstileSettings != nil {
 				settings.EncryptedSecretKey = existingIntegration.TurnstileSettings.EncryptedSecretKey
@@ -3109,7 +3123,7 @@ func (s *WorkspaceService) UpdateIntegration(ctx context.Context, req domain.Upd
 	// Validate the updated integration
 	if err := updatedIntegration.Validate(s.secretKey); err != nil {
 		s.logger.WithField("workspace_id", req.WorkspaceID).WithField("integration_id", req.IntegrationID).WithField("error", err.Error()).Error("Failed to validate updated integration")
-		return err
+		return domain.NewValidationError(err.Error())
 	}
 
 	// Update the integration in the workspace

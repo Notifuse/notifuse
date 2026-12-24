@@ -6,7 +6,7 @@ import { Integration, SupabaseIntegrationSettings, Workspace } from '../../servi
 import { listsApi, List } from '../../services/api/list'
 import { Mono, Panel } from '../layout'
 import { SettingsRow, SettingsRows } from '../settings/SettingsRow'
-import { useSecretPlaceholder } from '../settings/integrations/secrets'
+import { isConfigured, useSecretPlaceholder } from '../settings/integrations/secrets'
 import { OptionalLabel, RequiredLabel } from '../settings/integrations/FieldLabel'
 import { supabaseWebhookURL } from './supabaseWebhookURL'
 
@@ -154,20 +154,13 @@ export const SupabaseIntegration: React.FC<SupabaseIntegrationProps> = ({
         name={name}
         extra={integration && stored ? t`Blank keeps the current one.` : undefined}
       >
-        <Input.Password autoComplete="new-password" placeholder={secretPlaceholder(hintKey, stored, 'v1,whsec_...')} />
+        <Input.Password autoComplete="new-password" placeholder={secretPlaceholder(hintKey, 'v1,whsec_...')} />
       </Form.Item>
     </SettingsRow>
   )
 
-  const settings = integration?.supabase_settings
-  const authHookStored = Boolean(
-    integration?.credential_hints?.['supabase.auth_email_hook.signature_key'] ||
-      settings?.auth_email_hook?.encrypted_signature_key
-  )
-  const userHookStored = Boolean(
-    integration?.credential_hints?.['supabase.before_user_created_hook.signature_key'] ||
-      settings?.before_user_created_hook?.encrypted_signature_key
-  )
+  const authHookStored = isConfigured(integration, 'supabase.auth_email_hook.signature_key')
+  const userHookStored = isConfigured(integration, 'supabase.before_user_created_hook.signature_key')
 
   return (
     <Form form={form} layout="vertical" component={false} onFinish={handleSave} disabled={!isOwner}>

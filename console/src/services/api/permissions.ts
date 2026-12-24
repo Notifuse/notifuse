@@ -394,7 +394,7 @@ export const PERMISSION_DESCRIPTORS: Record<
         },
         {
           endpoint: "/api/contactLists.getByIDs",
-          action: msg`Read one contact's membership row on one list`,
+          action: msg`Read one contact's membership row on one list (also needs Contacts read)`,
         },
         {
           endpoint: "/api/contactLists.getContactsByList",

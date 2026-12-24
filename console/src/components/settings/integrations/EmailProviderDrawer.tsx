@@ -37,7 +37,7 @@ import { SettingsRow, SettingsRows } from '../SettingsRow'
 import { useSESDiscovery } from '../useSESDiscovery'
 import type { EmailIntegration } from './EmailProviderCard'
 import { IntegrationDrawer } from './IntegrationDrawer'
-import { useSecretPlaceholder } from './secrets'
+import { isConfigured, useSecretPlaceholder } from './secrets'
 import {
   DEFAULT_RATE_LIMIT,
   emailProviderFormValues,
@@ -141,7 +141,6 @@ export function EmailProviderDrawer({
   const [saving, setSaving] = useState(false)
   const secretPlaceholder = useSecretPlaceholder(integration)
   const editing = Boolean(integration)
-  const stored = integration?.email_provider
 
   // Advisory only; EnsureTenantIsolation is the gate. A tenant that already exists keeps
   // resolving with no key at all — the send path is deliberately unlicensed — so an owner
@@ -361,11 +360,11 @@ export function EmailProviderDrawer({
   }
 
   // Under a secret of an edited integration that has one stored.
-  const keepsStored = (hasStored: boolean) => (editing && hasStored ? t`Blank keeps the current one.` : undefined)
+  const keepsStored = (credential: string) =>
+    isConfigured(integration, credential) ? t`Blank keeps the current one.` : undefined
   // Required on creation only: on an edit the server keeps the stored secret when the field is blank.
   const requiredOnCreate: FormRule[] = [{ required: !editing }]
   const required: FormRule[] = [{ required: true }]
-  const hasHint = (key: string) => Boolean(integration?.credential_hints?.[key])
   const isRequired = (rules?: FormRule[]) =>
     Boolean(rules?.some((rule) => typeof rule === 'object' && 'required' in rule && rule.required))
 
@@ -392,7 +391,7 @@ export function EmailProviderDrawer({
   const secretField = (
     name: string[],
     label: string,
-    options: { help?: ReactNode; hintKey: string; stored: boolean; fallback: string; rules?: FormRule[] }
+    options: { help?: ReactNode; credential: string; fallback: string; rules?: FormRule[] }
   ) => (
     <SettingsRow
       label={isRequired(options.rules) ? requiredLabel(label) : options.rules ? label : labelWithOptional(label)}
@@ -402,11 +401,11 @@ export function EmailProviderDrawer({
       <Form.Item
         name={name}
         rules={options.rules}
-        extra={keepsStored(options.stored || hasHint(options.hintKey))}
+        extra={keepsStored(options.credential)}
         messageVariables={{ label: labelInSentence(label, i18n.locale) }}
       >
         <Input.Password
-          placeholder={secretPlaceholder(options.hintKey, options.stored, options.fallback)}
+          placeholder={secretPlaceholder(options.credential, options.fallback)}
           disabled={!isOwner}
           autoComplete="new-password"
         />
@@ -443,8 +442,7 @@ export function EmailProviderDrawer({
             rules: required
           })}
           {secretField(['ses', 'secret_key'], t`Secret access key`, {
-            hintKey: 'ses.secret_key',
-            stored: Boolean(stored?.ses?.encrypted_secret_key),
+            credential: 'ses.secret_key',
             fallback: t`Secret Key`,
             rules: requiredOnCreate
           })}
@@ -654,8 +652,7 @@ export function EmailProviderDrawer({
                   })}
                   {secretField(['smtp', 'oauth2_client_secret'], t`Client secret`, {
                     help: t`Create this in Azure Portal > App registrations > Your App > Certificates & secrets`,
-                    hintKey: 'smtp.oauth2_client_secret',
-                    stored: Boolean(stored?.smtp?.encrypted_oauth2_client_secret),
+                    credential: 'smtp.oauth2_client_secret',
                     fallback: t`Client Secret Value`,
                     rules: [{ required: !editing, message: t`Client Secret is required` }]
                   })}
@@ -670,15 +667,13 @@ export function EmailProviderDrawer({
                   })}
                   {secretField(['smtp', 'oauth2_client_secret'], t`Client secret`, {
                     help: t`Find this in Google Cloud Console > APIs & Services > Credentials`,
-                    hintKey: 'smtp.oauth2_client_secret',
-                    stored: Boolean(stored?.smtp?.encrypted_oauth2_client_secret),
+                    credential: 'smtp.oauth2_client_secret',
                     fallback: t`Client Secret`,
                     rules: [{ required: !editing, message: t`Client Secret is required` }]
                   })}
                   {secretField(['smtp', 'oauth2_refresh_token'], t`Refresh token`, {
                     help: t`Obtain this using the OAuth2 playground or your own OAuth flow`,
-                    hintKey: 'smtp.oauth2_refresh_token',
-                    stored: Boolean(stored?.smtp?.encrypted_oauth2_refresh_token),
+                    credential: 'smtp.oauth2_refresh_token',
                     fallback: t`Refresh Token`,
                     rules: [{ required: !editing, message: t`Refresh Token is required for Google` }]
                   })}
@@ -693,8 +688,7 @@ export function EmailProviderDrawer({
                 optionalLabel: true
               })}
               {secretField(['smtp', 'password'], t`Password`, {
-                hintKey: 'smtp.password',
-                stored: Boolean(stored?.smtp?.encrypted_password),
+                credential: 'smtp.password',
                 fallback: t`Password (optional)`
               })}
             </>
@@ -714,8 +708,7 @@ export function EmailProviderDrawer({
           {sparkpostEndpoint ? <div className="mt-1 font-mono text-xs text-ink-3">{sparkpostEndpoint}</div> : null}
         </SettingsRow>
         {secretField(['sparkpost', 'api_key'], t`API key`, {
-          hintKey: 'sparkpost.api_key',
-          stored: Boolean(stored?.sparkpost?.encrypted_api_key),
+          credential: 'sparkpost.api_key',
           fallback: t`API Key`,
           rules: requiredOnCreate
         })}
@@ -729,8 +722,7 @@ export function EmailProviderDrawer({
       <SettingsRows>
         {secretField(['postmark', 'server_token'], t`Server token`, {
           help: t`Postmark › your server › API Tokens`,
-          hintKey: 'postmark.server_token',
-          stored: Boolean(stored?.postmark?.encrypted_server_token),
+          credential: 'postmark.server_token',
           fallback: t`Server Token`,
           rules: requiredOnCreate
         })}
@@ -751,8 +743,7 @@ export function EmailProviderDrawer({
           rules: required
         })}
         {secretField(['mailgun', 'api_key'], t`API key`, {
-          hintKey: 'mailgun.api_key',
-          stored: Boolean(stored?.mailgun?.encrypted_api_key),
+          credential: 'mailgun.api_key',
           fallback: t`API Key`,
           rules: requiredOnCreate
         })}
@@ -779,15 +770,13 @@ export function EmailProviderDrawer({
         <SettingsRows>
           {secretField(['mailjet', 'api_key'], t`API key`, {
             help: t`Mailjet › Account settings › API keys`,
-            hintKey: 'mailjet.api_key',
-            stored: Boolean(stored?.mailjet?.encrypted_api_key),
+            credential: 'mailjet.api_key',
             fallback: t`API Key`,
             rules: requiredOnCreate
           })}
           {secretField(['mailjet', 'secret_key'], t`Secret key`, {
             help: t`Shown next to the API key`,
-            hintKey: 'mailjet.secret_key',
-            stored: Boolean(stored?.mailjet?.encrypted_secret_key),
+            credential: 'mailjet.secret_key',
             fallback: t`Secret Key`,
             rules: requiredOnCreate
           })}
@@ -802,8 +791,7 @@ export function EmailProviderDrawer({
       <SettingsRows>
         {secretField(['sendgrid', 'api_key'], t`API key`, {
           help: t`Starts with SG.`,
-          hintKey: 'sendgrid.api_key',
-          stored: Boolean(stored?.sendgrid?.encrypted_api_key),
+          credential: 'sendgrid.api_key',
           fallback: t`API Key (starts with SG.)`,
           rules: requiredOnCreate
         })}

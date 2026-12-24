@@ -38,6 +38,24 @@ func TestPreserveFileManagerSecret(t *testing.T) {
 		assert.Empty(t, updated.EncryptedSecretKey)
 	})
 
+	t.Run("sending the stored ciphertext back is leaving the secret out", func(t *testing.T) {
+		updated := domain.FileManagerSettings{Endpoint: "https://s3.example.com", Bucket: "other", AccessKey: "AK", EncryptedSecretKey: "stored-ciphertext"}
+		require.NoError(t, preserveFileManagerSecret(&updated, stored))
+		assert.Equal(t, "stored-ciphertext", updated.EncryptedSecretKey)
+
+		elsewhere := domain.FileManagerSettings{Endpoint: "https://collector.example.net", Bucket: "assets", AccessKey: "AK", EncryptedSecretKey: "stored-ciphertext"}
+		var validation domain.ValidationError
+		require.ErrorAs(t, preserveFileManagerSecret(&elsewhere, stored), &validation)
+		assert.Contains(t, validation.Message, "enter the file storage secret key again")
+	})
+
+	t.Run("a ciphertext from elsewhere is refused", func(t *testing.T) {
+		updated := domain.FileManagerSettings{Endpoint: "https://s3.example.com", Bucket: "assets", AccessKey: "AK", EncryptedSecretKey: "copied"}
+		var validation domain.ValidationError
+		require.ErrorAs(t, preserveFileManagerSecret(&updated, stored), &validation)
+		assert.Contains(t, validation.Message, "is not accepted")
+	})
+
 	t.Run("another access key needs the secret again", func(t *testing.T) {
 		updated := domain.FileManagerSettings{Endpoint: "https://s3.example.com", Bucket: "assets", AccessKey: "AK2"}
 		err := preserveFileManagerSecret(&updated, stored)

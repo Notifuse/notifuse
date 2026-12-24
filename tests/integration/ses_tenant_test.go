@@ -143,14 +143,14 @@ func TestSESTenantIsolationE2E(t *testing.T) {
 		assert.Equal(t, "operator-tenant", ses["tenant_name"])
 
 		// The same save also encrypts the secret. Assert that at rest, in the database: the
-		// API deliberately returns the decrypted key to authorised readers, so asserting on
-		// the response would prove nothing about storage.
+		// API returns the secret in no form, so the response proves nothing about storage.
 		var stored []byte
 		require.NoError(t, suite.DBManager.GetDB().QueryRow(
 			`SELECT integrations FROM workspaces WHERE id = $1`, workspace.ID).Scan(&stored))
 		assert.NotContains(t, string(stored), "super-secret",
 			"the plaintext AWS secret must never be written to the database")
-		assert.NotEmpty(t, ses["encrypted_secret_key"])
+		assert.Contains(t, string(stored), `"encrypted_secret_key"`)
+		assert.NotContains(t, ses, "encrypted_secret_key")
 	})
 
 	t.Run("an integration with no tenant settings stores no tenant keys", func(t *testing.T) {

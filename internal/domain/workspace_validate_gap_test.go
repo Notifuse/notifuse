@@ -380,50 +380,10 @@ func TestCreateIntegrationRequestValidateGap_LLMFirecrawl(t *testing.T) {
 	})
 }
 
-func TestUpdateIntegrationRequestGap_UnmarshalAndValidateBranches(t *testing.T) {
-	passphrase := "test-passphrase"
-
-	t.Run("malformed JSON fails UnmarshalJSON", func(t *testing.T) {
-		var req UpdateIntegrationRequest
-		err := json.Unmarshal([]byte("{not-json"), &req)
-		require.Error(t, err)
-	})
-
-	t.Run("llm invalid is wrapped when provider kind empty", func(t *testing.T) {
-		req := UpdateIntegrationRequest{
-			WorkspaceID:   "ws1",
-			IntegrationID: "int1",
-			Name:          "X",
-			LLMProvider:   &LLMProvider{},
-		}
-		assert.EqualError(t, req.Validate(passphrase), "invalid llm provider configuration: LLM provider kind is required")
-	})
-
-	t.Run("firecrawl invalid is wrapped when earlier branches absent", func(t *testing.T) {
-		req := UpdateIntegrationRequest{
-			WorkspaceID:       "ws1",
-			IntegrationID:     "int1",
-			Name:              "X",
-			FirecrawlSettings: &FirecrawlSettings{},
-		}
-		assert.EqualError(t, req.Validate(passphrase), "invalid firecrawl settings: API key is required for Firecrawl configuration")
-	})
-
-	t.Run("provider kind takes precedence over LLM and does not reach it", func(t *testing.T) {
-		// Provider.Kind is set, so the LLM branch must not run: the error must
-		// be the provider's, proving the else-if chain short-circuits.
-		req := UpdateIntegrationRequest{
-			WorkspaceID:   "ws1",
-			IntegrationID: "int1",
-			Name:          "X",
-			Provider:      EmailProvider{Kind: EmailProviderKindSES},
-			LLMProvider:   &LLMProvider{},
-		}
-		err := req.Validate(passphrase)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "invalid provider configuration:")
-		assert.NotContains(t, err.Error(), "llm provider")
-	})
+func TestUpdateIntegrationRequestGap_MalformedJSON(t *testing.T) {
+	var req UpdateIntegrationRequest
+	err := json.Unmarshal([]byte("{not-json"), &req)
+	require.Error(t, err)
 }
 
 func TestUpdateWorkspaceRequestGap_UnmarshalErrorAndIDLength(t *testing.T) {

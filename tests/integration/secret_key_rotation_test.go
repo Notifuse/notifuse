@@ -161,8 +161,8 @@ func TestSecretKeyRotation(t *testing.T) {
 	}, &created))
 	require.NotEmpty(t, created.IntegrationID)
 
-	// What an API client that reads the workspace holds for the integration: the
-	// encrypted forms, which it may send back when it saves.
+	// What an API client that read the workspace before 46.0 holds for the integration: the
+	// encrypted password, which it may send back when it saves.
 	var loaded struct {
 		Workspace domain.Workspace `json:"workspace"`
 	}
@@ -175,6 +175,10 @@ func TestSecretKeyRotation(t *testing.T) {
 	}
 	require.NotNil(t, echoed)
 	require.NotNil(t, echoed.EmailProvider.SMTP)
+	require.NoError(t, suite.DBManager.GetDB().QueryRow(`
+		SELECT i->'email_provider'->'smtp'->>'encrypted_password'
+		FROM workspaces, jsonb_array_elements(integrations) i WHERE id = $1 AND i->>'id' = $2`,
+		workspaceID, created.IntegrationID).Scan(&echoed.EmailProvider.SMTP.EncryptedPassword))
 	require.NotEmpty(t, echoed.EmailProvider.SMTP.EncryptedPassword)
 
 	smtpPassword, err := crypto.EncryptString("system-smtp-pass", keyA)
@@ -359,7 +363,7 @@ func TestSecretKeyRotation(t *testing.T) {
 		require.NoError(t, json.NewDecoder(resp.Body).Decode(&refused))
 		_ = resp.Body.Close()
 		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
-		assert.Contains(t, refused["error"], "Read the workspace again")
+		assert.Contains(t, refused["error"], "encrypted_password is not accepted: send the credential itself, or leave it out")
 		assert.Equal(t, before, readEncryptedRows(t, suite), "the refused save wrote nothing")
 	})
 

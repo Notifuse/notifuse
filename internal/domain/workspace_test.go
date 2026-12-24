@@ -2843,8 +2843,6 @@ func TestCreateIntegrationRequest_Validate(t *testing.T) {
 }
 
 func TestUpdateIntegrationRequest_Validate(t *testing.T) {
-	passphrase := "test-passphrase"
-
 	testCases := []struct {
 		name    string
 		request UpdateIntegrationRequest
@@ -2951,31 +2949,11 @@ func TestUpdateIntegrationRequest_Validate(t *testing.T) {
 			},
 			wantErr: true,
 		},
-		{
-			name: "invalid provider",
-			request: UpdateIntegrationRequest{
-				WorkspaceID:   "workspace-123",
-				IntegrationID: "integration-123",
-				Name:          "Updated Integration",
-				Provider: EmailProvider{
-					Kind: EmailProviderKindSMTP,
-					Senders: []EmailSender{
-						{
-							ID:    "default",
-							Email: "test@example.com",
-							Name:  "Test Sender",
-						},
-					},
-					// Missing SMTP settings
-				},
-			},
-			wantErr: true,
-		},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := tc.request.Validate(passphrase)
+			err := tc.request.Validate()
 			if tc.wantErr {
 				assert.Error(t, err)
 			} else {
@@ -4499,8 +4477,6 @@ func TestCreateIntegrationRequest_Validate_SupabaseIntegration(t *testing.T) {
 }
 
 func TestUpdateIntegrationRequest_Validate_SupabaseIntegration(t *testing.T) {
-	passphrase := "test-passphrase"
-
 	tests := []struct {
 		name        string
 		request     UpdateIntegrationRequest
@@ -4558,7 +4534,7 @@ func TestUpdateIntegrationRequest_Validate_SupabaseIntegration(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := tt.request.Validate(passphrase)
+			err := tt.request.Validate()
 			if tt.expectError {
 				assert.Error(t, err)
 				if tt.errorMsg != "" {

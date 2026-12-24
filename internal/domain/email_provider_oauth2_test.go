@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -99,31 +98,4 @@ func TestOAuth2GoogleStillRequiresARefreshTokenWhenNoneIsStored(t *testing.T) {
 	err := p.Validate("passphrase")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "oauth2_refresh_token is required")
-}
-
-// The end-to-end shape of the regression: redact, serialise, echo back, validate.
-// This is the path the console actually takes, and the one the service-level test
-// for preserveEmailProviderSecrets could not see, because that helper runs
-// downstream of this validation.
-func TestOAuth2SMTPSurvivesRedactAndEcho(t *testing.T) {
-	w := &Workspace{Integrations: Integrations{{
-		ID: "int-1", Name: "Microsoft 365", Type: IntegrationTypeEmail,
-		EmailProvider: oauth2SMTPProvider(func(s *SMTPSettings) {
-			s.OAuth2ClientSecret = "SENTINEL-oauth2-secret"
-			s.EncryptedOAuth2ClientSecret = "stored-cipher"
-		}),
-	}}}
-
-	w.Redact()
-
-	raw, err := json.Marshal(w.Integrations[0].EmailProvider)
-	require.NoError(t, err)
-	require.NotContains(t, string(raw), "SENTINEL-oauth2-secret", "the credential must not be served")
-
-	var echoed EmailProvider
-	require.NoError(t, json.Unmarshal(raw, &echoed))
-
-	require.NoError(t, echoed.Validate("passphrase"),
-		"the console echoes back what it was given; rejecting it makes the integration uneditable")
-	assert.Equal(t, "stored-cipher", echoed.SMTP.EncryptedOAuth2ClientSecret)
 }
