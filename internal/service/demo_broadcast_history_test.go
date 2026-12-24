@@ -414,7 +414,8 @@ func TestDemoContacts_UseReservedExampleDomains(t *testing.T) {
 	for _, contact := range svc.generateSampleContactsBatch(1000, 0, map[string]bool{}) {
 		at := strings.LastIndex(contact.Email, "@")
 		require.Positive(t, at, contact.Email)
-		require.True(t, reserved[contact.Email[at+1:]], "%s is not at a reserved example domain", contact.Email)
+		d := contact.Email[at+1:]
+		require.True(t, reserved[d] || strings.HasSuffix(d, ".example"), "%s is not at a reserved example domain", contact.Email)
 	}
 }
 

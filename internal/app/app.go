@@ -1547,6 +1547,7 @@ func (a *App) InitServices() error {
 		a.messageHistoryService,
 		a.notificationCenterService,
 		a.segmentService,
+		a.companyService,
 		a.workspaceRepo,
 		a.taskRepo,
 		a.messageHistoryRepo,

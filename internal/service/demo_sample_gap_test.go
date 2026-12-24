@@ -86,6 +86,12 @@ func demoGapService(t *testing.T, contactAuth *mocks.MockAuthService) *demoGapDe
 	)
 
 	d.segmentSvc = mocks.NewMockSegmentService(ctrl)
+	wsRepo.EXPECT().SetCompanyCustomFieldLabels(gomock.Any(), "ws-gap", gomock.Any()).Return(nil).AnyTimes()
+	companySvc := mocks.NewMockCompanyService(ctrl)
+	companySvc.EXPECT().UpsertCompany(gomock.Any(), "ws-gap", gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ string, c *domain.Company, _ domain.UpsertCompanyOptions) (*domain.Company, bool, error) {
+			return c, true, nil
+		}).AnyTimes()
 
 	d.svc = &DemoService{
 		logger:          log,
@@ -94,6 +100,9 @@ func demoGapService(t *testing.T, contactAuth *mocks.MockAuthService) *demoGapDe
 		listService:     listService,
 		contactService:  contactService,
 		segmentService:  d.segmentSvc,
+		companyService:  companySvc,
+		// Used by the companies step only.
+		workspaceService: &WorkspaceService{repo: wsRepo, authService: authOK, logger: log},
 		// webAnalyticsRepo, automationService and annotationRepo stay nil:
 		// steps 3b, 9 and 10 must degrade to logged warnings, never abort.
 	}
@@ -181,9 +190,9 @@ func TestDemoService_AddSampleData_GapBroadcastFailureAborts(t *testing.T) {
 	d := demoGapService(t, contactAuth)
 	d.expectTemplatesOK()
 	d.listRepo.EXPECT().CreateList(gomock.Any(), "ws-gap", gomock.Any()).Return(nil).Times(2)
-	// No contacts to subscribe: step 4 succeeds trivially.
+	// No contacts to subscribe or to link to a company: steps 4 and 4b succeed trivially.
 	d.contactRepo.EXPECT().GetContacts(gomock.Any(), gomock.Any()).
-		Return(&domain.GetContactsResponse{Contacts: nil}, nil).Times(1)
+		Return(&domain.GetContactsResponse{Contacts: nil}, nil).Times(2)
 	d.segmentSvc.EXPECT().CreateSegment(gomock.Any(), gomock.Any()).Times(0)
 
 	// Real broadcast service over mocks, every campaign refused.
@@ -215,7 +224,7 @@ func TestDemoService_AddSampleData_GapMessageHistoryFailureAborts(t *testing.T) 
 	d.expectTemplatesOK()
 	d.listRepo.EXPECT().CreateList(gomock.Any(), "ws-gap", gomock.Any()).Return(nil).Times(2)
 	d.contactRepo.EXPECT().GetContacts(gomock.Any(), gomock.Any()).
-		Return(&domain.GetContactsResponse{Contacts: nil}, nil).Times(1)
+		Return(&domain.GetContactsResponse{Contacts: nil}, nil).Times(2)
 	d.segmentSvc.EXPECT().CreateSegment(gomock.Any(), gomock.Any()).Times(0)
 
 	svcB, deps, broadcastRepo := demoBroadcastSvc(t)
@@ -271,10 +280,10 @@ func TestDemoService_AddSampleData_GapFullSuccessNonFatalStepsDegrade(t *testing
 	d := demoGapService(t, contactAuth)
 	d.expectTemplatesOK()
 	d.listRepo.EXPECT().CreateList(gomock.Any(), "ws-gap", gomock.Any()).Return(nil).Times(2)
-	// Subscribe (step 4) and message history (step 7) both list contacts;
-	// an empty book makes both succeed without any sends.
+	// Subscribe (step 4), companies (step 4b) and message history (step 7) list contacts;
+	// an empty book makes them succeed without any sends.
 	d.contactRepo.EXPECT().GetContacts(gomock.Any(), gomock.Any()).
-		Return(&domain.GetContactsResponse{Contacts: nil}, nil).Times(2)
+		Return(&domain.GetContactsResponse{Contacts: nil}, nil).Times(3)
 
 	var segmentIDs []string
 	d.segmentSvc.EXPECT().CreateSegment(gomock.Any(), gomock.Any()).
