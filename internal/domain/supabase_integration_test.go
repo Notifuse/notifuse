@@ -1,9 +1,13 @@
 package domain
 
 import (
+	"encoding/base64"
 	"encoding/json"
+	"strconv"
 	"testing"
+	"time"
 
+	svix "github.com/standard-webhooks/standard-webhooks/libraries/go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -236,6 +240,39 @@ func TestValidateSupabaseWebhookSignature_InvalidSecret(t *testing.T) {
 	err := ValidateSupabaseWebhookSignature(payload, "v1,signature", timestamp, webhookID, secret)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to create webhook verifier")
+}
+
+func TestValidateSupabaseWebhookSignature_Key(t *testing.T) {
+	payload := []byte(`{"test":"data"}`)
+	now := time.Now()
+	timestamp := strconv.FormatInt(now.Unix(), 10)
+	realKey := []byte("supabase-test-secret-0123456789ab")
+	encodedKey := base64.StdEncoding.EncodeToString(realKey)
+
+	sign := func(t *testing.T, key []byte) string {
+		t.Helper()
+		wh, err := svix.NewWebhookRaw(key)
+		require.NoError(t, err)
+		signature, err := wh.Sign("msg_1", now, payload)
+		require.NoError(t, err)
+		return signature
+	}
+
+	for name, secret := range map[string]string{
+		"empty": "", "prefix only": "whsec_", "line break": "\n", "prefix and line break": "whsec_\r\n",
+	} {
+		t.Run("a key that decodes to nothing refuses an empty-key signature: "+name, func(t *testing.T) {
+			err := ValidateSupabaseWebhookSignature(payload, sign(t, nil), timestamp, "msg_1", secret)
+			assert.ErrorIs(t, err, ErrSupabaseSignatureKeyMissing)
+		})
+	}
+
+	for name, secret := range map[string]string{"bare": encodedKey, "with prefix": "whsec_" + encodedKey} {
+		t.Run("a configured key: "+name, func(t *testing.T) {
+			assert.NoError(t, ValidateSupabaseWebhookSignature(payload, sign(t, realKey), timestamp, "msg_1", secret))
+			assert.Error(t, ValidateSupabaseWebhookSignature(payload, sign(t, nil), timestamp, "msg_1", secret))
+		})
+	}
 }
 
 func TestSupabaseUser_ToContact(t *testing.T) {

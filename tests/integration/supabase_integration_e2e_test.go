@@ -78,6 +78,10 @@ func TestSupabaseIntegrationE2E(t *testing.T) {
 		testWebhookSignatureValidation(t, suite, workspace.ID)
 	})
 
+	t.Run("Hooks Without Key", func(t *testing.T) {
+		testHooksWithoutKey(t, suite, workspace.ID)
+	})
+
 	t.Run("Reject Disposable Email", func(t *testing.T) {
 		testRejectDisposableEmail(t, suite, workspace.ID)
 	})
@@ -892,6 +896,78 @@ func testWebhookSignatureValidation(t *testing.T, suite *testutil.IntegrationTes
 }
 
 // Helper functions
+
+// testHooksWithoutKey checks that a hook with no signature key saved refuses a request signed
+// with an empty key, and that nothing is stored, sent or created for it
+func testHooksWithoutKey(t *testing.T, suite *testutil.IntegrationTestSuite, workspaceID string) {
+	systemCtx := context.WithValue(context.Background(), domain.SystemCallKey, true)
+
+	testList, err := suite.DataFactory.CreateList(workspaceID)
+	require.NoError(t, err)
+	integrationID := setupSupabaseIntegrationWithUserCreatedHook(t, suite, workspaceID, "", testList.ID)
+	_, err = suite.DataFactory.SetupWorkspaceWithSMTPProvider(workspaceID)
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name       string
+		hook       string
+		payload    func(user domain.SupabaseUser) interface{}
+		wantStatus int
+	}{
+		{
+			name: "auth email",
+			hook: "auth-email",
+			payload: func(user domain.SupabaseUser) interface{} {
+				return domain.SupabaseAuthEmailWebhook{User: user, EmailData: domain.SupabaseEmailData{
+					Token: "token", TokenHash: "hash", EmailActionType: "recovery", SiteURL: "https://example.com",
+				}}
+			},
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name: "before user created",
+			hook: "before-user-created",
+			payload: func(user domain.SupabaseUser) interface{} {
+				return domain.SupabaseBeforeUserCreatedWebhook{User: user}
+			},
+			// The refusal is not reported: this hook never blocks a sign-up
+			wantStatus: http.StatusNoContent,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			email := fmt.Sprintf("no-key-%s@example.com", uuid.New().String()[:8])
+			payload, err := json.Marshal(tc.payload(domain.SupabaseUser{ID: uuid.New().String(), Email: email}))
+			require.NoError(t, err)
+
+			wh, err := svix.NewWebhook("")
+			require.NoError(t, err)
+			now := time.Now()
+			signature, err := wh.Sign("webhook_no_key", now, payload)
+			require.NoError(t, err)
+
+			url := fmt.Sprintf("%s/webhooks/supabase/%s?workspace_id=%s&integration_id=%s", suite.ServerManager.GetURL(), tc.hook, workspaceID, integrationID)
+			req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(payload))
+			require.NoError(t, err)
+			req.Header.Set("webhook-id", "webhook_no_key")
+			req.Header.Set("webhook-timestamp", strconv.FormatInt(now.Unix(), 10))
+			req.Header.Set("webhook-signature", signature)
+			resp, err := http.DefaultClient.Do(req)
+			require.NoError(t, err)
+			defer func() { _ = resp.Body.Close() }()
+			assert.Equal(t, tc.wantStatus, resp.StatusCode)
+
+			// Sending an auth email also creates its contact, so no contact means no email either
+			_, err = suite.ServerManager.GetApp().GetContactRepository().GetContactByEmail(systemCtx, workspaceID, email)
+			assert.ErrorIs(t, err, domain.ErrContactNotFound)
+
+			db, err := suite.DBManager.GetWorkspaceDB(workspaceID)
+			require.NoError(t, err)
+			var events int
+			require.NoError(t, db.QueryRow(`SELECT count(*) FROM inbound_webhook_events WHERE recipient_email = $1`, email).Scan(&events))
+			assert.Zero(t, events, "a refused request is not stored")
+		})
+	}
+}
 
 // setupSupabaseIntegrationForWebhooks creates a basic Supabase integration for webhook testing
 func setupSupabaseIntegrationForWebhooks(t *testing.T, suite *testutil.IntegrationTestSuite, workspaceID, signatureKey string) string {
