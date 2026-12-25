@@ -35,6 +35,7 @@ All notable changes to this project will be documented in this file.
 - Each workspace has its own MCP URL, `<API_ENDPOINT>/mcp/<workspace ID>` (**Settings** → **AI** → **MCP**), so one assistant can connect several workspaces. That URL only reaches its workspace and only takes its API keys. Connectors on `/mcp` keep working.
 - The console moves to `papaparse` 5.7.2 and `es-toolkit` 1.54.0, and the builds of the console, the notification center and the web analytics SDK to `vite` 7.3.8 and 8.3.7, clearing their Dependabot alerts.
 - A new contact can be added to lists from its creation form (#741).
+- A Supabase hook with no **Hook secret** saved now refuses every request. If you use both hooks, check that each one has its secret.
 
 ### Fixes
 

@@ -1,8 +1,11 @@
 package domain
 
 import (
+	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/Notifuse/notifuse/pkg/crypto"
@@ -160,11 +163,23 @@ func (m *SupabaseTemplateMappings) GetTemplateID(actionType SupabaseEmailActionT
 	}
 }
 
+// ErrSupabaseSignatureKeyMissing is returned for a request to a hook that has no signature key
+var ErrSupabaseSignatureKeyMissing = errors.New("no signature key is configured for this hook")
+
 // ValidateSupabaseWebhookSignature validates a Supabase webhook signature
 // Supabase uses the standard-webhooks format with webhook-id, webhook-timestamp, and webhook-signature headers
+// A hook with no key refuses every request: the library accepts an empty key, and anyone can sign with one.
 func ValidateSupabaseWebhookSignature(payload []byte, signatureHeader, timestampHeader, idHeader, secret string) error {
-	// Create a new webhook verifier with the secret
-	wh, err := svix.NewWebhook(secret)
+	// The check is on the decoded key: a bare "whsec_" prefix or a line break also decodes to nothing
+	key, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(secret, "whsec_"))
+	if err != nil {
+		return fmt.Errorf("failed to create webhook verifier: %w", err)
+	}
+	if len(key) == 0 {
+		return ErrSupabaseSignatureKeyMissing
+	}
+
+	wh, err := svix.NewWebhookRaw(key)
 	if err != nil {
 		return fmt.Errorf("failed to create webhook verifier: %w", err)
 	}

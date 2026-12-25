@@ -446,3 +446,40 @@ func TestProcessUserCreatedHook_NeverBlocksSignup(t *testing.T) {
 		assert.NoError(t, f.svc.ProcessUserCreatedHook(ctx, "ws-1", "int-1", payload, id, ts, sig))
 	})
 }
+
+// Each hook has its own key, and one is often left without. That hook must refuse a request
+// signed with an empty key, which anyone can compute, whatever the key of the other hook.
+// The mocks expect no call beyond the workspace lookup: nothing is stored, sent or created.
+func TestSupabaseHooks_WithoutKeyRefuseEmptyKeySignature(t *testing.T) {
+	ctx := context.Background()
+
+	for name, storedKey := range map[string]string{"no key": "", "prefix only": "whsec_", "full prefix only": "v1,whsec_"} {
+		t.Run("auth email: "+name, func(t *testing.T) {
+			f := newSupabaseHookFixture(t)
+			ws := supabaseWorkspace(supabaseTestSecret)
+			ws.Integrations[0].SupabaseSettings.AuthEmailHook.SignatureKey = storedKey
+			f.expectWorkspace(ws)
+
+			payload := authEmailPayload(t, "recovery", nil)
+			id, ts, sig := signSupabasePayload(t, "", payload)
+			err := f.svc.ProcessAuthEmailHook(ctx, "ws-1", "int-1", payload, id, ts, sig)
+			require.ErrorContains(t, err, "invalid webhook signature")
+		})
+
+		t.Run("before user created: "+name, func(t *testing.T) {
+			f := newSupabaseHookFixture(t)
+			ws := supabaseWorkspace(supabaseTestSecret)
+			ws.Integrations[0].SupabaseSettings.BeforeUserCreatedHook.SignatureKey = storedKey
+			ws.Integrations[0].SupabaseSettings.BeforeUserCreatedHook.AddUserToLists = []string{"vip"}
+			f.expectWorkspace(ws)
+
+			payload, err := json.Marshal(domain.SupabaseBeforeUserCreatedWebhook{
+				User: domain.SupabaseUser{ID: "user-1", Email: "new@example.com"},
+			})
+			require.NoError(t, err)
+			id, ts, sig := signSupabasePayload(t, "", payload)
+			// Still no error: this hook never blocks a sign-up
+			assert.NoError(t, f.svc.ProcessUserCreatedHook(ctx, "ws-1", "int-1", payload, id, ts, sig))
+		})
+	}
+}
