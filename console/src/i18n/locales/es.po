@@ -14542,8 +14542,8 @@ msgstr "Modelos Gemini"
 #~ msgstr ""
 
 #: src/components/integrations/LLMIntegration.tsx:282
-msgid "gemini-4-argon or a custom model ID"
-msgstr "gemini-4-argon o un ID de modelo personalizado"
+msgid "gemini-helium or a custom model ID"
+msgstr "gemini-helium o un ID de modelo personalizado"
 
 #: src/components/settings/GeneralSettings.tsx:138
 #: src/components/settings/SettingsSidebar.tsx:67
@@ -14840,12 +14840,12 @@ msgstr "Google Workspace / Gmail"
 #~ msgstr ""
 
 #: src/components/integrations/LLMIntegration.tsx:237
-msgid "gpt-6.1-sol, gpt-6-astra, gpt-6.1-terra, or custom model name"
-msgstr "gpt-6.1-sol, gpt-6-astra, gpt-6.1-terra o un nombre de modelo personalizado"
+msgid "gpt-6.3-astra, gpt-6.2-sol, gpt-6.1-terra, or custom model name"
+msgstr "gpt-6.3-astra, gpt-6.2-sol, gpt-6.1-terra o un nombre de modelo personalizado"
 
 #: src/components/integrations/LLMIntegration.tsx:233
-msgid "gpt-6.1-sol, gpt-6-astra, gpt-6.1-terra, or the name your endpoint uses"
-msgstr "gpt-6.1-sol, gpt-6-astra, gpt-6.1-terra o el nombre que use tu endpoint"
+msgid "gpt-6.3-astra, gpt-6.2-sol, gpt-6.1-terra, or the name your endpoint uses"
+msgstr "gpt-6.3-astra, gpt-6.2-sol, gpt-6.1-terra o el nombre que use tu endpoint"
 
 #: src/components/settings/PermissionScopePresets.tsx:44
 #~ msgid "Grant all"
@@ -22074,8 +22074,8 @@ msgid "Pick the dimensions to break this row down by: each one gets its own tabl
 msgstr "Elige las dimensiones por las que desglosar esta fila: cada una tiene su propia tabla."
 
 #: src/components/integrations/LLMIntegration.tsx:276
-msgid "Pick the suggestion, or type any Gemini model ID"
-msgstr "Elige la sugerencia o escribe cualquier ID de modelo de Gemini"
+msgid "Pick a suggestion, or type any Gemini model ID"
+msgstr "Elige una sugerencia o escribe cualquier ID de modelo de Gemini"
 
 #: src/services/api/permissions.ts:715
 msgid "Pick the winning A/B variation and send it to the remaining audience"

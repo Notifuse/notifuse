@@ -227,11 +227,11 @@ export const LLMIntegration: React.FC<LLMIntegrationProps> = ({
             <>
               <SettingsRow
                 label={<RequiredLabel>{t`Model`}</RequiredLabel>}
-                help={t`gpt-6.1-sol, gpt-6-astra, gpt-6.1-terra, or the name your endpoint uses`}
+                help={t`gpt-6.3-astra, gpt-6.2-sol, gpt-6.1-terra, or the name your endpoint uses`}
                 htmlFor="model"
               >
                 <Form.Item name="model" rules={[{ required: true, message: t`Please enter a model name` }]}>
-                  <Input placeholder={t`gpt-6.1-sol, gpt-6-astra, gpt-6.1-terra, or custom model name`} />
+                  <Input placeholder={t`gpt-6.3-astra, gpt-6.2-sol, gpt-6.1-terra, or custom model name`} />
                 </Form.Item>
               </SettingsRow>
 
@@ -270,13 +270,13 @@ export const LLMIntegration: React.FC<LLMIntegrationProps> = ({
           {providerKind === 'gemini' && (
             <SettingsRow
               label={<RequiredLabel>{t`Model`}</RequiredLabel>}
-              help={t`Pick the suggestion, or type any Gemini model ID`}
+              help={t`Pick a suggestion, or type any Gemini model ID`}
               htmlFor="model"
             >
               <Form.Item name="model" rules={[{ required: true, message: t`Please select or enter a model` }]}>
                 <AutoComplete
                   options={geminiModels}
-                  placeholder={t`gemini-4-argon or a custom model ID`}
+                  placeholder={t`gemini-helium or a custom model ID`}
                   filterOption={filterByValue}
                 />
               </Form.Item>

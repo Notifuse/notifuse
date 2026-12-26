@@ -574,7 +574,7 @@ func TestLLMService_StreamChat_OpenAI_DefaultModel(t *testing.T) {
 		body = string(b)
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.WriteHeader(http.StatusOK)
-		fmt.Fprint(w, `data: {"id":"1","object":"chat.completion.chunk","created":1,"model":"gpt-6.1-sol","choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`+"\n\n")
+		fmt.Fprint(w, `data: {"id":"1","object":"chat.completion.chunk","created":1,"model":"gpt-6.2-sol","choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`+"\n\n")
 		fmt.Fprint(w, "data: [DONE]\n\n")
 	}))
 	defer srv.Close()
@@ -600,7 +600,7 @@ func TestLLMService_StreamChat_OpenAI_DefaultModel(t *testing.T) {
 
 	err := service.StreamChat(ctx, req, func(domain.LLMChatEvent) error { return nil })
 	assert.NoError(t, err)
-	assert.Contains(t, body, `"model":"gpt-6.1-sol"`)
+	assert.Contains(t, body, `"model":"gpt-6.2-sol"`)
 }
 
 // A configured reasoning_effort must be sent to the OpenAI API; an empty one must
@@ -811,6 +811,24 @@ func TestCalculateCost(t *testing.T) {
 			wantInputCost:  0.001,  // 1K/1M * $1 = $0.001
 			wantOutputCost: 0.0025, // 500/1M * $5 = $0.0025
 			wantTotalCost:  0.0035,
+		},
+		{
+			name:           "Opus 5.6 - 1M input, 500K output",
+			model:          "claude-opus-5-6",
+			inputTokens:    1_000_000,
+			outputTokens:   500_000,
+			wantInputCost:  4.0,  // 1M * $4/MTok
+			wantOutputCost: 10.0, // 500K * $20/MTok
+			wantTotalCost:  14.0,
+		},
+		{
+			name:           "Sonnet 5.6 - 1M input, 500K output",
+			model:          "claude-sonnet-5-6",
+			inputTokens:    1_000_000,
+			outputTokens:   500_000,
+			wantInputCost:  2.0, // 1M * $2/MTok
+			wantOutputCost: 5.0, // 500K * $10/MTok
+			wantTotalCost:  7.0,
 		},
 		{
 			name:           "Opus 5.5 - 1M input, 500K output",

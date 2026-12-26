@@ -117,7 +117,10 @@ func TestCalculateCost_Gemini(t *testing.T) {
 
 	// The Gemini 4 models suggested in the console
 	for model, want := range map[string][2]float64{
-		"gemini-4-carbon":   {4.0, 20.0},
+		"gemini-4-carbon": {4.0, 20.0},
+		"gemini-4-neon":   {3.0, 15.0},
+		"gemini-helium":   {1.50, 7.50},
+		// Suggested by earlier versions, so still named by saved integrations
 		"gemini-4-argon":    {4.0, 20.0},
 		"gemini-4-hydrogen": {1.50, 7.50},
 	} {

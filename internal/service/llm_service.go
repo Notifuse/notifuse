@@ -27,6 +27,8 @@ var modelPricing = map[string]struct {
 	OutputPerMTok float64
 }{
 	// Anthropic - https://platform.claude.com/docs/en/about-claude/pricing
+	"claude-opus-5-6":   {4.0, 20.0},
+	"claude-sonnet-5-6": {2.0, 10.0},
 	"claude-opus-5-5":   {4.0, 20.0},
 	"claude-sonnet-5-5": {2.0, 10.0},
 	// Prompts up to 100K tokens; longer ones cost $0.50 / $2.50
@@ -35,10 +37,12 @@ var modelPricing = map[string]struct {
 	"claude-sonnet-4-6":         {3.0, 15.0},
 	"claude-haiku-4-5-20251001": {1.0, 5.0},
 	// Google Gemini (Gemini Developer API) - https://aistudio.google.com/docs/pricing
-	// Pro models priced at the <=200k context tier. Gemini 4 Carbon and Argon at their
-	// price from 2026-12-01 (introductory $2 / $10 until then).
+	// Pro models priced at the <=200k context tier. Google answers Argon requests with
+	// Carbon since 2026-12-15, at the same price.
 	"gemini-4-carbon":        {4.0, 20.0},
 	"gemini-4-argon":         {4.0, 20.0},
+	"gemini-4-neon":          {3.0, 15.0},
+	"gemini-helium":          {1.50, 7.50},
 	"gemini-4-hydrogen":      {1.50, 7.50},
 	"gemini-2.5-flash":       {0.30, 2.50},
 	"gemini-2.5-flash-lite":  {0.10, 0.40},
@@ -187,7 +191,7 @@ func (s *LLMService) streamChatAnthropic(
 	}
 	model := settings.Model
 	if model == "" {
-		model = "claude-sonnet-5-5" // Default model
+		model = "claude-sonnet-5-6" // Default model
 	}
 
 	// Create Anthropic client
