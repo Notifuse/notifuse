@@ -47,7 +47,7 @@ const anthropic = {
   id: 'int_ant',
   name: 'Claude',
   type: 'llm',
-  llm_provider: { kind: 'anthropic', anthropic: { model: 'claude-sonnet-5-5' } },
+  llm_provider: { kind: 'anthropic', anthropic: { model: 'claude-sonnet-5-6' } },
   credential_hints: { 'anthropic.api_key': 'a1B2' },
   configured_credentials: ['anthropic.api_key'],
   created_at: '2026-11-12T10:00:00Z',
@@ -160,7 +160,7 @@ describe('AI assistant settings: the models', () => {
 
     const rows = within(modelsBlock()).getAllByRole('row').slice(1)
     expect(rows.map((row) => within(row).getAllByRole('cell')[0].textContent)).toEqual(['Claude', 'Local Llama'])
-    expect(within(rowOf('Claude')).getByText('claude-sonnet-5-5')).toBeInTheDocument()
+    expect(within(rowOf('Claude')).getByText('claude-sonnet-5-6')).toBeInTheDocument()
     expect(within(rowOf('Claude')).getByText('Anthropic')).toBeInTheDocument()
     expect(within(rowOf('Claude')).getByText('Nov 12, 2026')).toBeInTheDocument()
     expect(within(rowOf('Local Llama')).getByText('OpenAI')).toBeInTheDocument()
@@ -204,10 +204,10 @@ describe('AI assistant settings: the models', () => {
 
       expect(screen.getByLabelText('Name')).toHaveValue('Anthropic')
       const model = screen.getByLabelText('Model')
-      expect(model).toHaveValue('claude-sonnet-5-5')
+      expect(model).toHaveValue('claude-sonnet-5-6')
       fireEvent.mouseDown(model)
       fireEvent.change(model, { target: { value: '' } })
-      for (const id of ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']) {
+      for (const id of ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5']) {
         expect(await screen.findByTitle(id)).toBeInTheDocument()
       }
       fireEvent.change(model, { target: { value: 'claude-future-5' } })
@@ -229,10 +229,10 @@ describe('AI assistant settings: the models', () => {
     }
   )
 
-  it('OpenAI: starts on gpt-6.1-sol and saves the base URL and the reasoning effort', async () => {
+  it('OpenAI: starts on gpt-6.2-sol and saves the base URL and the reasoning effort', async () => {
     renderPage()
     await addModel('OpenAI')
-    expect(screen.getByLabelText('Model')).toHaveValue('gpt-6.1-sol')
+    expect(screen.getByLabelText('Model')).toHaveValue('gpt-6.2-sol')
     type('API key', 'sk-proj-1')
     type('Base URL', 'https://llm.acme.internal/v1')
     const effort = screen.getByLabelText('Reasoning effort')
@@ -249,7 +249,7 @@ describe('AI assistant settings: the models', () => {
         kind: 'openai',
         openai: {
           api_key: 'sk-proj-1',
-          model: 'gpt-6.1-sol',
+          model: 'gpt-6.2-sol',
           base_url: 'https://llm.acme.internal/v1',
           reasoning_effort: 'high'
         }
@@ -261,13 +261,13 @@ describe('AI assistant settings: the models', () => {
     renderPage()
     await addModel('Google Gemini')
     const model = screen.getByLabelText('Model')
-    expect(model).toHaveValue('gemini-4-argon')
+    expect(model).toHaveValue('gemini-helium')
     fireEvent.mouseDown(model)
     fireEvent.change(model, { target: { value: '' } })
-    for (const id of ['gemini-4-carbon', 'gemini-4-argon', 'gemini-4-hydrogen']) {
+    for (const id of ['gemini-4-carbon', 'gemini-4-neon', 'gemini-helium']) {
       expect(await screen.findByTitle(id)).toBeInTheDocument()
     }
-    fireEvent.change(model, { target: { value: 'gemini-4-argon' } })
+    fireEvent.change(model, { target: { value: 'gemini-helium' } })
     type('API key', 'AIza-1')
     save()
     await waitFor(() => expect(posted('/api/workspaces.createIntegration')).toHaveLength(1))
@@ -275,7 +275,7 @@ describe('AI assistant settings: the models', () => {
       workspace_id: 'ws1',
       name: 'Google Gemini',
       type: 'llm',
-      llm_provider: { kind: 'gemini', gemini: { api_key: 'AIza-1', model: 'gemini-4-argon' } }
+      llm_provider: { kind: 'gemini', gemini: { api_key: 'AIza-1', model: 'gemini-helium' } }
     })
   })
 
