@@ -20,6 +20,7 @@ import (
 
 const (
 	responsesReasoningItem = `{"id":"rs_1","type":"reasoning","summary":[],"encrypted_content":"gAAAA-opaque"}`
+	responsesComment       = `{"id":"msg_0","type":"message","role":"assistant","status":"completed","phase":"commentary","content":[{"type":"output_text","text":"Let me read it.","annotations":[]}]}`
 	responsesEmailCall     = `{"id":"fc_1","type":"function_call","status":"completed","call_id":"call_email","name":"set_email_subject","arguments":"{\"subject\":\"Hello\"}"}`
 	responsesScrapeCall    = `{"id":"fc_2","type":"function_call","status":"completed","call_id":"call_scrape","name":"scrape_url","arguments":"{\"url\":\"https://example.com\"}"}`
 )
@@ -91,6 +92,8 @@ func fakeOpenAI(t *testing.T, rounds ...[]string) *fakeOpenAIServer {
 	}))
 	t.Cleanup(srv.Close)
 	fake.url = srv.URL
+	// A value set on the machine that runs the tests would choose Chat Completions
+	t.Setenv("OPENAI_BASE_URL", "")
 	return fake
 }
 
@@ -238,7 +241,7 @@ func TestLLMService_StreamChat_OpenAIResponses_ServerToolContinuesTheConversatio
 	defer firecrawl.Close()
 
 	fake := fakeOpenAI(t,
-		[]string{responsesEnd("completed", "null", responsesReasoningItem, responsesScrapeCall, responsesEmailCall)},
+		[]string{responsesEnd("completed", "null", responsesReasoningItem, responsesComment, responsesScrapeCall, responsesEmailCall)},
 		[]string{responsesText("Done."), responsesEnd("completed", "null")},
 	)
 	events, err := chatOpenAI(t, fake, domain.OpenAISettings{}, &domain.FirecrawlSettings{APIKey: "fc-key", BaseURL: firecrawl.URL}, domain.LLMChatRequest{
@@ -249,14 +252,15 @@ func TestLLMService_StreamChat_OpenAIResponses_ServerToolContinuesTheConversatio
 	require.Len(t, fake.requests, 2)
 
 	input := (fake.requests)[1]["input"].([]any)
-	require.Len(t, input, 6)
+	require.Len(t, input, 7)
+	assert.Equal(t, "commentary", input[2].(map[string]any)["phase"], "the model's messages go back as received")
 	assert.Equal(t, map[string]any{"id": "rs_1", "type": "reasoning", "summary": []any{}, "encrypted_content": "gAAAA-opaque"}, input[1])
-	assert.Equal(t, "call_scrape", input[2].(map[string]any)["call_id"])
-	assert.Equal(t, "call_email", input[3].(map[string]any)["call_id"])
-	assert.Equal(t, "call_scrape", input[4].(map[string]any)["call_id"])
-	assert.Contains(t, input[4].(map[string]any)["output"], "# Example page")
-	assert.Equal(t, "call_email", input[5].(map[string]any)["call_id"])
-	assert.Contains(t, input[5].(map[string]any)["output"], "do not guess", "the console has not run its tool yet")
+	assert.Equal(t, "call_scrape", input[3].(map[string]any)["call_id"])
+	assert.Equal(t, "call_email", input[4].(map[string]any)["call_id"])
+	assert.Equal(t, "call_scrape", input[5].(map[string]any)["call_id"])
+	assert.Contains(t, input[5].(map[string]any)["output"], "# Example page")
+	assert.Equal(t, "call_email", input[6].(map[string]any)["call_id"])
+	assert.Contains(t, input[6].(map[string]any)["output"], "do not guess", "the console has not run its tool yet")
 
 	assert.Len(t, eventsOfType(events, "server_tool_start"), 1)
 	results := eventsOfType(events, "server_tool_result")
@@ -303,6 +307,8 @@ func TestLLMService_StreamChat_OpenAIResponses_ServerToolRoundsAreBounded(t *tes
 	require.NoError(t, err)
 	assert.Len(t, fake.requests, 11)
 	assert.Len(t, eventsOfType(events, "server_tool_start"), 10)
+	assert.NotContains(t, fake.requests[9], "tool_choice")
+	assert.Equal(t, "none", fake.requests[10]["tool_choice"], "the last request must bring a written answer")
 	assert.Equal(t, "done", events[len(events)-1].Type)
 }
 
@@ -319,8 +325,19 @@ func TestLLMService_StreamChat_OpenAIResponses_Endings(t *testing.T) {
 			wantText: "partial", truncated: true,
 		},
 		"cut by the content filter": {
-			events:   []string{responsesText("partial"), responsesEnd("incomplete", `{"reason":"content_filter"}`)},
-			wantText: "partial",
+			events:   []string{responsesText("partial"), responsesEnd("incomplete", `{"reason":"content_filter"}`, responsesEmailCall)},
+			wantText: "partial", wantErr: "content_filter",
+		},
+		"several messages": {
+			events: []string{
+				responsesText("Let me check."), strings.Replace(responsesText("It is "), "msg_1", "msg_2", 1),
+				strings.Replace(responsesText("ready."), "msg_1", "msg_2", 1), responsesEnd("completed", "null"),
+			},
+			wantText: "Let me check.\n\nIt is ready.",
+		},
+		"arguments that are not JSON": {
+			events:   []string{responsesText("ok"), responsesEnd("completed", "null", strings.Replace(cutCall, "incomplete", "completed", 1))},
+			wantText: "ok",
 		},
 		"refused": {
 			events: []string{
@@ -426,4 +443,32 @@ func TestLLMService_StreamChat_OpenAI_EnvironmentBaseURLKeepsChatCompletions(t *
 	text := eventsOfType(events, "text")
 	require.Len(t, text, 1)
 	assert.Equal(t, "from the proxy", text[0].Content)
+}
+
+// The token limit can cut a response after complete calls: the console gets its own, whose
+// result the user asked for, and nothing else runs.
+func TestLLMService_StreamChat_OpenAIResponses_CutResponseIsNotContinued(t *testing.T) {
+	cutCall := `{"id":"fc_3","type":"function_call","status":"incomplete","call_id":"call_cut","name":"set_email_subject","arguments":"{}"}`
+	fake := fakeOpenAI(t, []string{
+		responsesEnd("incomplete", `{"reason":"max_output_tokens"}`, responsesEmailCall, responsesScrapeCall, cutCall),
+	})
+	events, err := chatOpenAI(t, fake, domain.OpenAISettings{}, &domain.FirecrawlSettings{APIKey: "fc-key", BaseURL: "http://127.0.0.1:1"}, domain.LLMChatRequest{
+		Messages: []domain.LLMMessage{{Role: "user", Content: "Write an email"}}, Tools: []domain.LLMTool{subjectTool},
+	})
+	require.NoError(t, err)
+	assert.Len(t, fake.requests, 1)
+	assert.Empty(t, eventsOfType(events, "server_tool_start"))
+	assert.Len(t, eventsOfType(events, "tool_use"), 1)
+	assert.True(t, events[len(events)-1].Truncated)
+}
+
+// A base URL typed in the integration wins over the environment.
+func TestLLMService_StreamChat_OpenAIResponses_ExplicitOpenAIBaseURL(t *testing.T) {
+	fake := fakeOpenAI(t, []string{responsesText("ok"), responsesEnd("completed", "null")})
+	t.Setenv("OPENAI_BASE_URL", "http://proxy.example.org/v1")
+	_, err := chatOpenAI(t, fake, domain.OpenAISettings{BaseURL: "https://api.openai.com/v1"}, nil, domain.LLMChatRequest{
+		Messages: []domain.LLMMessage{{Role: "user", Content: "Hi"}},
+	})
+	require.NoError(t, err)
+	assert.Len(t, fake.requests, 1)
 }

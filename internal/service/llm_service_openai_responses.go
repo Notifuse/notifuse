@@ -94,6 +94,12 @@ func (s *LLMService) streamChatOpenAIResponses(
 
 	for round := 0; ; round++ {
 		params.Input = responses.ResponseNewParamsInputUnion{OfInputItemList: input}
+		if round == maxOpenAIToolRounds {
+			// The last request: the model answers with what the tools found so far
+			params.ToolChoice = responses.ResponseNewParamsToolChoiceUnion{
+				OfToolChoiceMode: param.NewOpt(responses.ToolChoiceOptionsNone),
+			}
+		}
 
 		response, err := s.streamOpenAIResponse(ctx, client, params, onEvent)
 		if err != nil {
@@ -106,6 +112,8 @@ func (s *LLMService) streamChatOpenAIResponses(
 		// Reported as a flag of the "done" event, which keeps the text already shown.
 		if response.IncompleteDetails.Reason == "max_output_tokens" {
 			truncated = true
+		} else if response.Status == responses.ResponseStatusIncomplete {
+			return fmt.Errorf("OpenAI stopped the response before its end: %s", response.IncompleteDetails.Reason)
 		}
 
 		// The next request repeats every item as received: the model needs its own
@@ -120,17 +128,22 @@ func (s *LLMService) streamChatOpenAIResponses(
 				continue
 			}
 			call := item.AsFunctionCall()
+			if call.Status == responses.ResponseFunctionToolCallStatusIncomplete || call.Status == responses.ResponseFunctionToolCallStatusInProgress {
+				continue // Cut by the token limit, even when its arguments happen to parse
+			}
 			// A tool of the console runs in the browser, which sends back what it found, if
 			// anything, in its next request
-			output := "Sent to the user's browser. If this tool returns data, you do not have it yet: do not guess it."
+			output := "Sent to the user's browser. If this tool returns data, you do not have it yet: do not guess it. Do not call it again for the same change."
 
 			var toolInput map[string]interface{}
 			if err := json.Unmarshal([]byte(call.Arguments), &toolInput); err != nil {
-				// A truncated response can end in the middle of the arguments
 				s.logger.WithField("error", err.Error()).Error("Failed to parse tool input")
 				output = "Error: the arguments are not valid JSON"
 			} else if firecrawlSettings != nil && s.toolRegistry != nil && s.toolRegistry.IsServerSideTool(call.Name) {
-				if round < maxOpenAIToolRounds {
+				// A response cut by the token limit is not continued: its last item is
+				// incomplete. The calls of the console below still go out, each with its
+				// full arguments, as with the other providers.
+				if !truncated && round < maxOpenAIToolRounds {
 					output = s.runOpenAIServerTool(ctx, firecrawlSettings, call.Name, toolInput, onEvent)
 					serverToolRan = true
 				}
@@ -177,11 +190,17 @@ func (s *LLMService) streamOpenAIResponse(
 	stream := client.Responses.NewStreaming(ctx, params)
 	defer func() { _ = stream.Close() }()
 
-	var final *responses.Response
+	// A response can hold several messages, such as a comment before the answer
+	lastMessageID := ""
 	for stream.Next() {
 		switch event := stream.Current().AsAny().(type) {
 		case responses.ResponseTextDeltaEvent:
-			if err := onEvent(domain.LLMChatEvent{Type: "text", Content: event.Delta}); err != nil {
+			text := event.Delta
+			if lastMessageID != "" && event.ItemID != lastMessageID {
+				text = "\n\n" + text
+			}
+			lastMessageID = event.ItemID
+			if err := onEvent(domain.LLMChatEvent{Type: "text", Content: text}); err != nil {
 				return nil, fmt.Errorf("failed to send event: %w", err)
 			}
 		case responses.ResponseRefusalDeltaEvent:
@@ -190,9 +209,9 @@ func (s *LLMService) streamOpenAIResponse(
 				return nil, fmt.Errorf("failed to send event: %w", err)
 			}
 		case responses.ResponseCompletedEvent:
-			final = &event.Response
+			return &event.Response, nil
 		case responses.ResponseIncompleteEvent:
-			final = &event.Response
+			return &event.Response, nil
 		case responses.ResponseFailedEvent:
 			s.logger.WithField("error", event.Response.Error.Message).Error("Response failed at OpenAI")
 			return nil, fmt.Errorf("stream error: %s", event.Response.Error.Message)
@@ -206,10 +225,7 @@ func (s *LLMService) streamOpenAIResponse(
 		s.logger.WithField("error", err.Error()).Error("Stream error from OpenAI")
 		return nil, fmt.Errorf("stream error: %w", err)
 	}
-	if final == nil {
-		return nil, fmt.Errorf("stream error: OpenAI closed the stream before the end of the response")
-	}
-	return final, nil
+	return nil, fmt.Errorf("stream error: OpenAI closed the stream before the end of the response")
 }
 
 // runOpenAIServerTool executes a server-side tool, tells the console about it, and
