@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 
@@ -36,7 +37,8 @@ func extractReasoningDelta(delta openai.ChatCompletionChunkChoiceDelta) string {
 	return ""
 }
 
-// streamChatOpenAI implements streaming chat with OpenAI or OpenAI-compatible APIs
+// streamChatOpenAI implements streaming chat with OpenAI, through its Responses API, or
+// with an OpenAI-compatible service, through Chat Completions
 func (s *LLMService) streamChatOpenAI(
 	ctx context.Context,
 	req *domain.LLMChatRequest,
@@ -67,7 +69,17 @@ func (s *LLMService) streamChatOpenAI(
 	if settings.BaseURL != "" {
 		opts = append(opts, openaiopt.WithBaseURL(settings.BaseURL))
 	}
+	opts = append(opts, s.openAIOptions...)
 	client := openai.NewClient(opts...)
+
+	// Without a base URL of its own, the integration follows the SDK's environment variable
+	baseURL := settings.BaseURL
+	if baseURL == "" {
+		baseURL = os.Getenv("OPENAI_BASE_URL")
+	}
+	if isOpenAIEndpoint(baseURL) {
+		return s.streamChatOpenAIResponses(ctx, client, model, req, settings, firecrawlSettings, onEvent)
+	}
 
 	// Convert messages to OpenAI format
 	var messages []openai.ChatCompletionMessageParamUnion

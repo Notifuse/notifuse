@@ -9,6 +9,7 @@ import (
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/anthropics/anthropic-sdk-go/option"
+	openaiopt "github.com/openai/openai-go/v3/option"
 )
 
 // Model pricing per million tokens (USD)
@@ -91,6 +92,9 @@ type LLMService struct {
 	workspaceRepo domain.WorkspaceRepository
 	logger        logger.Logger
 	toolRegistry  *ServerSideToolRegistry
+
+	// openAIOptions are added to every OpenAI client: tests send the requests to a fake server
+	openAIOptions []openaiopt.RequestOption
 }
 
 // NewLLMService creates a new LLM service
