@@ -2,19 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
-## [46.0] - WIP
+## [46.0] - 2026-12-27
 
-### Before you upgrade
-
-- Back up your databases, stop every instance of the previous version, and start a single 46.0 instance; start the others once it has finished. The upgrade converts every workspace to contact IDs while Notifuse is down: about 5 minutes per million contacts (with 5 million messages) on 4 vCPUs, one to two hours for 10 million contacts and 100 million messages, and two to three times longer on a small server.
-- Each workspace database needs free disk space equal to what this query returns, plus 20%: `SELECT pg_size_pretty(sum(pg_total_relation_size(coalesce(p.relid, to_regclass(t.name))))) FROM unnest(ARRAY['contacts','contact_lists','contact_segments','contact_segment_queue','contact_engagement','contact_automations','automation_node_executions','automation_trigger_log','contact_timeline','custom_events','message_history','email_queue','inbound_webhook_events','web_sessions','web_pages','web_goals','data_retention_erasure_queue','contact_opt_out_hashes']) AS t(name) LEFT JOIN LATERAL pg_partition_tree(to_regclass(t.name)) AS p ON p.isleaf;`
-- The upgrade checks every workspace first and stops without changing anything if one is not ready. The log says what to fix, with the previous version: a broadcast still sending, paused, in an A/B test or with queued emails; contacts sharing an `external_id`; a segment whose conditions no longer compile.
-- If the upgrade stops after it has started converting workspaces, do not go back to the previous version. Fix the cause in the log and start 46.0 again, or restore the backup.
-- List subscriptions, segment memberships, automation journeys, timeline entries and custom events left at an address that no contact holds are deleted. The unsubscribes, bounces and complaints among them are remembered. Queued emails whose address does not exactly match a contact are removed, and the upgrade log says how many. Message history is kept.
-- An `external_id` now belongs to one contact. When the `id`, `email` and `external_id` sent designate different contacts, `contacts.upsert`, `transactional.send` and `lists.subscribe` answer 409 and `contacts.import` refuses the row. A new `email` sent with a contact's `id` or `external_id` now changes that contact's email instead of creating a contact.
-- `lists.subscribe` ignores the `external_id` sent by a public form, a signed link or an API key without write access to contacts. Give the key that access to keep storing it.
-- `customEvents.import` now creates the contact of a new event when it does not know the email, which can trigger webhooks and automations.
-- Updating a custom event by email no longer moves it to another contact. An event already stored stays with its contact, even if someone else holds that email. To move it, send the other contact's `contact_id` with a newer `occurred_at`.
+This upgrade needs a backup and downtime. Read **Before you upgrade**, at the end of this version, first.
 
 ### Features
 
@@ -51,6 +41,18 @@ All notable changes to this project will be documented in this file.
 - The API no longer returns the `encrypted_*` fields of integrations, replaced by `configured_credentials`, the list of those that are set, and refuses an encrypted value it did not store. A Firecrawl or SMTP OAuth2 integration can now be edited without typing its secrets again, and `contactLists.getByIDs` also requires read access to contacts.
 - On a broadcast sent through an SMTP relay, the results now show the deliveries, bounces and complaints the relay reports (#755). The console said that SMTP could not track them.
 - Sign-ups at a disposable mail domain, such as `yopmail.com`, are now ignored by the public form and `lists.subscribe`, as the documentation says. The filter compared the whole address with a list of domains and never matched.
+
+### Before you upgrade
+
+- Back up your databases, stop every instance of the previous version, and start a single 46.0 instance; start the others once it has finished. The upgrade converts every workspace to contact IDs while Notifuse is down: about 5 minutes per million contacts (with 5 million messages) on 4 vCPUs, one to two hours for 10 million contacts and 100 million messages, and two to three times longer on a small server.
+- Each workspace database needs free disk space equal to what this query returns, plus 20%: `SELECT pg_size_pretty(sum(pg_total_relation_size(coalesce(p.relid, to_regclass(t.name))))) FROM unnest(ARRAY['contacts','contact_lists','contact_segments','contact_segment_queue','contact_engagement','contact_automations','automation_node_executions','automation_trigger_log','contact_timeline','custom_events','message_history','email_queue','inbound_webhook_events','web_sessions','web_pages','web_goals','data_retention_erasure_queue','contact_opt_out_hashes']) AS t(name) LEFT JOIN LATERAL pg_partition_tree(to_regclass(t.name)) AS p ON p.isleaf;`
+- The upgrade checks every workspace first and stops without changing anything if one is not ready. The log says what to fix, with the previous version: a broadcast still sending, paused, in an A/B test or with queued emails; contacts sharing an `external_id`; a segment whose conditions no longer compile.
+- If the upgrade stops after it has started converting workspaces, do not go back to the previous version. Fix the cause in the log and start 46.0 again, or restore the backup.
+- List subscriptions, segment memberships, automation journeys, timeline entries and custom events left at an address that no contact holds are deleted. The unsubscribes, bounces and complaints among them are remembered. Queued emails whose address does not exactly match a contact are removed, and the upgrade log says how many. Message history is kept.
+- An `external_id` now belongs to one contact. When the `id`, `email` and `external_id` sent designate different contacts, `contacts.upsert`, `transactional.send` and `lists.subscribe` answer 409 and `contacts.import` refuses the row. A new `email` sent with a contact's `id` or `external_id` now changes that contact's email instead of creating a contact.
+- `lists.subscribe` ignores the `external_id` sent by a public form, a signed link or an API key without write access to contacts. Give the key that access to keep storing it.
+- `customEvents.import` now creates the contact of a new event when it does not know the email, which can trigger webhooks and automations.
+- Updating a custom event by email no longer moves it to another contact. An event already stored stays with its contact, even if someone else holds that email. To move it, send the other contact's `contact_id` with a newer `occurred_at`.
 
 ## [45.1] - 2026-12-07
 
