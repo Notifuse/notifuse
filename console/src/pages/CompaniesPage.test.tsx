@@ -32,7 +32,7 @@ vi.mock('../services/api/companies', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../services/api/companies')>()),
   companiesApi: { list: vi.fn(), delete: vi.fn(), get: vi.fn() }
 }))
-// The sheet and the drawer have their own tests.
+// The sheet, the rail and the drawer have their own tests.
 vi.mock('../components/companies/CompanySheet', () => ({
   CompanySheet: (props: { companyId?: string; nav: { position?: number; total?: number } }) =>
     props.companyId ? (
@@ -40,6 +40,9 @@ vi.mock('../components/companies/CompanySheet', () => ({
         sheet {props.companyId} {props.nav.position}/{props.nav.total}
       </div>
     ) : null
+}))
+vi.mock('../components/companies/CompaniesRail', () => ({
+  CompaniesRail: () => <nav>rail</nav>
 }))
 vi.mock('../components/companies/CompanyUpsertDrawer', () => ({
   CompanyUpsertDrawer: () => <div>upsert drawer</div>
@@ -164,6 +167,18 @@ describe('CompaniesPage', () => {
     await screen.findByText('Groupe Santé')
     expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'c2', with_total: false }))
     expect(screen.getByText('2 companies')).toBeTruthy()
+  })
+
+  it('keeps the count of every company next to the title during a search', async () => {
+    list.mockImplementation(async (params) =>
+      params.search ? { companies: [company('cp', 'Clinique du Parc')], total: 1 } : { companies: [company('gh', 'Groupe Santé')], total: 48 }
+    )
+    renderPage()
+    const title = await screen.findByRole('heading', { name: 'All companies' })
+    await waitFor(() => expect(title.parentElement).toHaveTextContent('All companies48'))
+    fireEvent.change(screen.getByPlaceholderText('Name, domain or external ID'), { target: { value: 'clin' } })
+    expect(await screen.findByText('1 company')).toBeTruthy()
+    expect(title.parentElement).toHaveTextContent('All companies48')
   })
 
   it('says when there is no company yet, or none matching', async () => {

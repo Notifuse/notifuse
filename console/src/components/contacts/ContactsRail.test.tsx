@@ -17,6 +17,9 @@ vi.mock('../../services/api/list', () => ({
     list: vi.fn(async () => ({ lists: state.lists }))
   }
 }))
+vi.mock('../../services/api/companies', () => ({
+  companiesApi: { list: vi.fn(async () => ({ companies: [], total: 48 })) }
+}))
 vi.mock('../../services/api/task', () => ({
   taskApi: {
     findBySegmentId: vi.fn(async () => ({
@@ -27,6 +30,7 @@ vi.mock('../../services/api/task', () => ({
 }))
 
 import { listsApi } from '../../services/api/list'
+import { companiesApi } from '../../services/api/companies'
 import { taskApi } from '../../services/api/task'
 import { ContactsRail, type ContactsRailProps } from './ContactsRail'
 
@@ -49,6 +53,7 @@ let queryClient: QueryClient
 
 function renderRail(props: Partial<ContactsRailProps> = {}) {
   const onSelect = vi.fn()
+  const onOpenCompanies = vi.fn()
   const onCreateList = vi.fn()
   const onCreateSegment = vi.fn()
   const all: ContactsRailProps = {
@@ -59,6 +64,7 @@ function renderRail(props: Partial<ContactsRailProps> = {}) {
     segments: [segment({}), segment({ id: 'fr', name: 'France', users_count: 6033 })],
     segmentsLoading: false,
     onSelect,
+    onOpenCompanies,
     onCreateList,
     onCreateSegment,
     ...props
@@ -69,7 +75,7 @@ function renderRail(props: Partial<ContactsRailProps> = {}) {
     </QueryClientProvider>
   )
   render(<ContactsRail {...all} />, { wrapper })
-  return { onSelect, onCreateList, onCreateSegment }
+  return { onSelect, onOpenCompanies, onCreateList, onCreateSegment }
 }
 
 const item = (name: string) => screen.getByText(name).closest('[data-rail-item]') as HTMLElement
@@ -82,6 +88,7 @@ describe('ContactsRail', () => {
       { id: 'beta', name: 'Beta testers', active_count: 0 }
     ]
     vi.mocked(listsApi.list).mockClear()
+    vi.mocked(companiesApi.list).mockClear()
   })
 
   it('shows all contacts, the lists and the segments sorted by name, with their counts', async () => {
@@ -108,6 +115,23 @@ describe('ContactsRail', () => {
     fireEvent.click(within(item('All contacts')).getByRole('button'))
     expect(onSelect).toHaveBeenNthCalledWith(1, { kind: 'segment', segmentId: 'pro' })
     expect(onSelect).toHaveBeenNthCalledWith(2, { kind: 'all' })
+  })
+
+  it('shows all companies under all contacts, with their count, and opens them', async () => {
+    const { onSelect, onOpenCompanies } = renderRail()
+    await waitFor(() => expect(within(item('All companies')).getByText('48')).toBeInTheDocument())
+    expect(companiesApi.list).toHaveBeenCalledWith({ workspace_id: 'ws', with_total: true, limit: 1 })
+    const names = Array.from(document.querySelectorAll('[data-rail-item]')).map((el) => el.textContent)
+    expect(names.slice(0, 2)).toEqual(['All contacts18,342', 'All companies48'])
+    fireEvent.click(within(item('All companies')).getByRole('button'))
+    expect(onOpenCompanies).toHaveBeenCalledTimes(1)
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('marks the companies as open, and not the contacts', () => {
+    renderRail({ view: { kind: 'companies' } })
+    expect(within(item('All companies')).getByRole('button')).toHaveAttribute('aria-current', 'page')
+    expect(within(item('All contacts')).getByRole('button')).not.toHaveAttribute('aria-current')
   })
 
   it('keeps the counts when a bulk action refreshes the lists', async () => {
@@ -157,7 +181,7 @@ describe('ContactsRail', () => {
     expect(screen.queryByRole('button', { name: 'New segment' })).toBeNull()
   })
 
-  it('hides each section without its read permission, and all contacts without contacts', () => {
+  it('hides each section without its read permission, and all contacts and companies without contacts', () => {
     const permissions: UserPermissions = createFullPermissions()
     permissions.lists = { read: false, write: false }
     permissions.segments = { read: false, write: false }
@@ -166,6 +190,8 @@ describe('ContactsRail', () => {
     expect(screen.queryByText('Lists')).toBeNull()
     expect(screen.queryByText('Segments')).toBeNull()
     expect(screen.queryByText('All contacts')).toBeNull()
+    expect(screen.queryByText('All companies')).toBeNull()
+    expect(companiesApi.list).not.toHaveBeenCalled()
     expect(listsApi.list).not.toHaveBeenCalled()
   })
 

@@ -4,6 +4,8 @@ import type { QueryClient } from '@tanstack/react-query'
 export const companyKeys = {
   all: (workspaceId: string) => ['companies', workspaceId] as const,
   list: (workspaceId: string, search: string) => ['companies', workspaceId, 'list', search] as const,
+  /** The number of companies the rail of the Contacts screen shows. */
+  count: (workspaceId: string) => ['companies', workspaceId, 'count'] as const,
   /** The picker of the link window: a search with stats, never the page's list. */
   picker: (workspaceId: string, search: string) => ['companies', workspaceId, 'picker', search] as const,
   /** The company filter of a company.* trigger: a search without stats. */

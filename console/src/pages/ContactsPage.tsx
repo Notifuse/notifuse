@@ -28,7 +28,7 @@ import { BlockError } from '../components/contacts/BlockError'
 import { SegmentDefinedBy } from '../components/contacts/SegmentDefinedBy'
 import { useContactsCsvUpload } from '../components/contacts/ContactsCsvUploadProvider'
 import { useContactsTableQuery, type ContactsTableData } from '../components/contacts/useContactsTableQuery'
-import { useListsQuery, useSegmentsQuery } from '../components/contacts/useContactsLookups'
+import { useListsQuery, useSegmentsQuery, useTotalContactsQuery } from '../components/contacts/useContactsLookups'
 import {
   CONTACTS_PAGE_SIZE,
   MAX_CONTACT_ROWS,
@@ -99,11 +99,7 @@ export function ContactsPage() {
 
   const listsQuery = useListsQuery(workspaceId, canReadLists)
   const segmentsQuery = useSegmentsQuery(workspaceId, canReadSegments)
-  const totalQuery = useQuery({
-    queryKey: ['total-contacts', workspaceId],
-    queryFn: () => contactsApi.getTotalContacts({ workspace_id: workspaceId }),
-    enabled: canReadContacts
-  })
+  const totalQuery = useTotalContactsQuery(workspaceId, canReadContacts)
   const lists = React.useMemo(() => listsQuery.data?.lists ?? [], [listsQuery.data])
   const segments = React.useMemo(() => segmentsQuery.data?.segments ?? [], [segmentsQuery.data])
   const firstList = React.useMemo(() => [...lists].sort((a, b) => a.name.localeCompare(b.name))[0], [lists])
@@ -480,6 +476,7 @@ export function ContactsPage() {
   }
 
   const handleRefresh = () => {
+    queryClient.invalidateQueries({ queryKey: companyKeys.count(workspaceId) })
     for (const key of ['contacts', 'lists', 'lists-with-counts', 'total-contacts', 'segments', 'list-stats']) {
       queryClient.invalidateQueries({ queryKey: [key, workspaceId] })
     }
@@ -637,6 +634,7 @@ export function ContactsPage() {
         segments={segmentsQuery.data?.segments}
         segmentsLoading={segmentsQuery.isLoading}
         onSelect={selectView}
+        onOpenCompanies={() => navigate({ to: '/console/workspace/$workspaceId/companies', params: { workspaceId } })}
         onCreateList={() => setListDrawer('create')}
         onCreateSegment={() => setSegmentDrawer({})}
       />

@@ -12,7 +12,9 @@ import { useAuth, useWorkspacePermissions } from '../contexts/AuthContext'
 import { companiesApi, type Company } from '../services/api/companies'
 import { PageHeader, Panel, Pill, TableToolbar, useNumberFormat, useRelativeDate } from '../components/layout'
 import { BlockError } from '../components/contacts/BlockError'
+import { useCompaniesCountQuery } from '../components/contacts/useContactsLookups'
 import { JsonViewer } from '../components/contacts/ContactColumnsSelector'
+import { CompaniesRail } from '../components/companies/CompaniesRail'
 import { CompanyAvatar } from '../components/companies/CompanyAvatar'
 import { CompanyColumnsSelector } from '../components/companies/CompanyColumnsSelector'
 import { useCompanyColumns } from '../components/companies/useCompanyColumns'
@@ -31,7 +33,10 @@ function Empty() {
   return <span className="text-ink-4">—</span>
 }
 
-/** The companies of the workspace: a table that pages by cursor, and the sheet of the open company. */
+/**
+ * The companies of the workspace, beside the rail of the Contacts screen: a table that pages by
+ * cursor, and the sheet of the open company.
+ */
 export function CompaniesPage() {
   const { t } = useLingui()
   const { int, decimal } = useNumberFormat()
@@ -75,6 +80,11 @@ export function CompaniesPage() {
   })
   const rows = list.data?.pages.flatMap((page) => page.companies) ?? []
   const total = list.data?.pages[0]?.total
+  const { data: count } = useCompaniesCountQuery(workspaceId, canRead)
+  const refresh = () => {
+    list.refetch()
+    queryClient.invalidateQueries({ queryKey: companyKeys.count(workspaceId) })
+  }
 
   const { visible, choices, setColumnVisible } = useCompanyColumns(workspace)
   const hidden = (key: string) => !visible[key]
@@ -292,10 +302,11 @@ export function CompaniesPage() {
   const position = search.company ? ids.indexOf(search.company) : -1
 
   return (
-    <div className="flex flex-col gap-3">
+    <div data-rail-content className="flex min-w-0 flex-col gap-3 px-5 pt-4 pb-6">
       <PageHeader
-        title={t`Companies`}
-        count={total}
+        title={t`All companies`}
+        // The workspace's companies, as in the rail, whatever the search: the footer counts the matches.
+        count={count ?? undefined}
         actions={
           canWrite ? (
             <Button type="primary" icon={<Plus size={14} aria-hidden="true" />} onClick={() => setEditing({})}>
@@ -304,45 +315,50 @@ export function CompaniesPage() {
           ) : null
         }
       />
-      <Panel flush footer={footer}>
-        <TableToolbar
-          start={
-            <TableToolbar.Search
-              value={searchInput}
-              onChange={setSearchInput}
-              placeholder={t`Name, domain or external ID`}
-            />
-          }
-          end={
-            <>
-              <CompanyColumnsSelector choices={choices} onChange={setColumnVisible} />
-              <Tooltip title={t`Refresh`}>
-                <Button
-                  type="text"
-                  aria-label={t`Refresh`}
-                  icon={<RefreshCw size={15} aria-hidden="true" />}
-                  onClick={() => list.refetch()}
+      <div className="flex items-start gap-3">
+        <CompaniesRail workspaceId={workspaceId} permissions={permissions} />
+        <div className="min-w-0 flex-1">
+          <Panel flush footer={footer}>
+            <TableToolbar
+              start={
+                <TableToolbar.Search
+                  value={searchInput}
+                  onChange={setSearchInput}
+                  placeholder={t`Name, domain or external ID`}
                 />
-              </Tooltip>
-            </>
-          }
-        />
-        {list.isError ? (
-          <BlockError onRetry={() => list.refetch()} />
-        ) : (
-          <Table
-            columns={columns}
-            dataSource={rows}
-            rowKey="id"
-            size="small"
-            loading={list.isLoading}
-            pagination={false}
-            scroll={{ x: 'max-content' }}
-            locale={{ emptyText }}
-            onRow={(company) => ({ onClick: () => open(company.id), className: 'cursor-pointer' })}
-          />
-        )}
-      </Panel>
+              }
+              end={
+                <>
+                  <CompanyColumnsSelector choices={choices} onChange={setColumnVisible} />
+                  <Tooltip title={t`Refresh`}>
+                    <Button
+                      type="text"
+                      aria-label={t`Refresh`}
+                      icon={<RefreshCw size={15} aria-hidden="true" />}
+                      onClick={refresh}
+                    />
+                  </Tooltip>
+                </>
+              }
+            />
+            {list.isError ? (
+              <BlockError onRetry={() => list.refetch()} />
+            ) : (
+              <Table
+                columns={columns}
+                dataSource={rows}
+                rowKey="id"
+                size="small"
+                loading={list.isLoading}
+                pagination={false}
+                scroll={{ x: 'max-content' }}
+                locale={{ emptyText }}
+                onRow={(company) => ({ onClick: () => open(company.id), className: 'cursor-pointer' })}
+              />
+            )}
+          </Panel>
+        </div>
+      </div>
 
       <CompanySheet
         workspace={workspace}
