@@ -425,7 +425,8 @@ export const workspaceCompaniesRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/companies",
   component: AdaptiveCompaniesPage,
-  staticData: { unpinSidebar: true },
+  // The same screen as Contacts: its rail, and one entry of the sidebar.
+  staticData: { layout: "rail", unpinSidebar: true },
   validateSearch: (search: Record<string, unknown>): CompaniesSearch => ({
     company: searchText(search.company),
   }),

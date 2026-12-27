@@ -1,5 +1,5 @@
 import { Skeleton, Tooltip } from 'antd'
-import { List as ListIcon, Plus, TriangleAlert, Users } from 'lucide-react'
+import { Building2, List as ListIcon, Plus, TriangleAlert, Users } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
 import type { Segment } from '../../services/api/segment'
 import type { UserPermissions } from '../../services/api/types'
@@ -7,17 +7,21 @@ import { RailItem, RailSection } from '../layout'
 import { segmentDotColor } from '../segment/segmentColor'
 import type { ContactsView } from './contactsView'
 import { SegmentBuildingIndicator } from './SegmentProgress'
-import { useListsWithCountsQuery } from './useContactsLookups'
+import { useCompaniesCountQuery, useListsWithCountsQuery } from './useContactsLookups'
+
+/** What the rail marks as open: a view of the contacts, or the companies, which have their own page. */
+export type ContactsRailView = ContactsView | { kind: 'companies' }
 
 export interface ContactsRailProps {
   workspaceId: string
-  view: ContactsView
+  view: ContactsRailView
   permissions: UserPermissions | null
   /** contacts.count of the workspace. */
   contactsCount?: number
   segments?: Segment[]
   segmentsLoading: boolean
   onSelect: (view: ContactsView) => void
+  onOpenCompanies: () => void
   onCreateList: () => void
   onCreateSegment: () => void
 }
@@ -36,7 +40,7 @@ function SkeletonRows() {
   )
 }
 
-/** The left column of the Contacts page: all contacts, the lists, the segments. */
+/** The left column of the Contacts and Companies pages: all contacts, all companies, the lists, the segments. */
 export function ContactsRail({
   workspaceId,
   view,
@@ -45,6 +49,7 @@ export function ContactsRail({
   segments,
   segmentsLoading,
   onSelect,
+  onOpenCompanies,
   onCreateList,
   onCreateSegment
 }: ContactsRailProps) {
@@ -53,6 +58,7 @@ export function ContactsRail({
   const canReadLists = !!permissions?.lists?.read
   const canReadSegments = !!permissions?.segments?.read
   const { data: listsData, isLoading: listsLoading } = useListsWithCountsQuery(workspaceId, canReadLists)
+  const { data: companiesCount } = useCompaniesCountQuery(workspaceId, canReadContacts)
   const lists = [...(listsData?.lists ?? [])].sort(byName)
   const sortedSegments = [...(segments ?? [])].sort(byName)
 
@@ -66,6 +72,13 @@ export function ContactsRail({
             count={contactsCount}
             active={view.kind === 'all'}
             onClick={() => onSelect({ kind: 'all' })}
+          />
+          <RailItem
+            icon={<Building2 size={15} aria-hidden="true" />}
+            label={t`All companies`}
+            count={companiesCount ?? undefined}
+            active={view.kind === 'companies'}
+            onClick={onOpenCompanies}
           />
         </RailSection>
       ) : null}

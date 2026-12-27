@@ -1,6 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
+import { companiesApi } from '../../services/api/companies'
+import { contactsApi } from '../../services/api/contacts'
 import { listsApi } from '../../services/api/list'
 import { listSegments, type Segment } from '../../services/api/segment'
+import { companyKeys } from '../companies/companyQueryKeys'
 
 /** While a segment is being computed, segments.list is read again this often. */
 export const SEGMENT_BUILD_REFETCH_MS = 15000
@@ -20,6 +23,26 @@ export function useSegmentsQuery(workspaceId: string, enabled = true) {
     enabled,
     staleTime: 60000,
     refetchInterval: (query) => segmentsRefetchInterval(query.state.data?.segments)
+  })
+}
+
+/** How many contacts the workspace has. */
+export function useTotalContactsQuery(workspaceId: string, enabled = true) {
+  return useQuery({
+    queryKey: ['total-contacts', workspaceId],
+    queryFn: () => contactsApi.getTotalContacts({ workspace_id: workspaceId }),
+    enabled
+  })
+}
+
+/** How many companies the workspace has, whatever the search of the companies table. */
+export function useCompaniesCountQuery(workspaceId: string, enabled = true) {
+  return useQuery({
+    queryKey: companyKeys.count(workspaceId),
+    queryFn: async () =>
+      (await companiesApi.list({ workspace_id: workspaceId, with_total: true, limit: 1 })).total ?? null,
+    enabled,
+    staleTime: 60000
   })
 }
 

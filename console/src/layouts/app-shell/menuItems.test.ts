@@ -34,7 +34,8 @@ describe('selectedMenuKey', () => {
     [`${ws}/templates`, 'templates'],
     [`${ws}/blog`, 'blog'],
     [`${ws}/contacts`, 'contacts'],
-    [`${ws}/companies`, 'companies'],
+    // The companies open from the rail of the Contacts screen.
+    [`${ws}/companies`, 'contacts'],
     [`${ws}/file-manager`, 'file-manager'],
     [`${ws}/transactional-notifications`, 'transactional-notifications'],
     [`${ws}/logs`, 'logs'],
@@ -109,7 +110,6 @@ describe('buildMenuItems', () => {
       'analytics',
       'web-analytics',
       'contacts',
-      'companies',
       'broadcasts',
       'automations',
       'transactional-notifications',
@@ -157,13 +157,6 @@ describe('buildMenuItems', () => {
     expect(entries(allowAllBut('contacts'))).toContain('contacts')
     expect(entries(allowAllBut('lists'))).toContain('contacts')
     expect(entries(allowAllBut('contacts', 'lists'))).not.toContain('contacts')
-  })
-
-  it('shows Companies with contacts read only', () => {
-    const entries = (hasAccess: (resource: keyof UserPermissions) => boolean) =>
-      keys(buildMenuItems({ hasAccess, workspaceId: 'ws1', i18n }))
-    expect(entries(allowAllBut('lists'))).toContain('companies')
-    expect(entries(allowAllBut('contacts'))).not.toContain('companies')
   })
 
   it('keeps Blog and File Manager without templates, and drops Content without any child', () => {
@@ -299,6 +292,7 @@ describe('pageLabel', () => {
     ['/console/workspace/ws1/web-analytics/goals', 'Web Analytics'],
     ['/console/workspace/ws1/web-analytics/live', 'Web Analytics'],
     ['/console/workspace/ws1/contacts', 'Contacts'],
+    ['/console/workspace/ws1/companies', 'Companies'],
     ['/console/workspace/ws1/lists', 'Contacts'],
     ['/console/workspace/ws1/companies', 'Companies'],
     ['/console/workspace/ws1/broadcasts', 'Broadcasts'],

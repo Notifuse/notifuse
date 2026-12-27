@@ -64,7 +64,8 @@ export function WorkspaceLayout() {
 
   // Contacts and Broadcasts need the width: they open with the sidebar unpinned, and a pin made
   // there holds until the visit ends, without touching the stored choice.
-  const widePage = [...matches].reverse().find((match) => match.staticData?.unpinSidebar)?.routeId ?? null
+  // Named by its menu entry, so going from Contacts to its companies continues the visit.
+  const widePage = matches.some((match) => match.staticData?.unpinSidebar) ? selectedMenuKey(currentPath) : null
   const [visitPinned, setVisitPinned] = useState(false)
   const [visitedPage, setVisitedPage] = useState(widePage)
   if (visitedPage !== widePage) {

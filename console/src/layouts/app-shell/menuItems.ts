@@ -4,7 +4,6 @@ import { msg } from '@lingui/core/macro'
 import type { MenuProps } from 'antd'
 import {
   AlignJustify,
-  Building2,
   ChartLine,
   Files,
   LayoutGrid,
@@ -72,7 +71,8 @@ export function selectedMenuKey(pathname: string): string {
     ['/lists', 'contacts'],
     ['/templates', 'templates'],
     ['/blog', 'blog'],
-    ['/companies', 'companies'],
+    // The companies open from the rail of the Contacts screen.
+    ['/companies', 'contacts'],
     ['/contacts', 'contacts'],
     ['/file-manager', 'file-manager'],
     ['/transactional-notifications', 'transactional-notifications'],
@@ -268,7 +268,6 @@ const PAGE_LABELS: Record<string, MessageDescriptor> = {
   analytics: LABELS.dashboard,
   'web-analytics': LABELS.webAnalytics,
   contacts: LABELS.contacts,
-  companies: LABELS.companies,
   broadcasts: LABELS.broadcasts,
   automations: LABELS.automations,
   'transactional-notifications': LABELS.transactional,
@@ -279,9 +278,10 @@ const PAGE_LABELS: Record<string, MessageDescriptor> = {
   settings: LABELS.settings
 }
 
-/** The name of the page a path shows, as its menu entry names it. */
+/** The name of the page a path shows, as its menu entry names it; the companies have none of their own. */
 export function pageLabel(pathname: string, i18n: I18n): string {
   const key = selectedMenuKey(pathname)
+  if (key === 'contacts' && pathname.includes('/companies')) return i18n._(LABELS.companies)
   const entry = key.startsWith('web-analytics-') ? 'web-analytics' : key
   return i18n._(PAGE_LABELS[entry] ?? LABELS.dashboard)
 }
@@ -408,7 +408,7 @@ export function buildMenuItems({
         tab('annotations', LABELS.annotations)
       ]
     },
-    // Contacts holds the lists too: a member who may only read lists lands there.
+    // Contacts holds the companies and the lists too: a member who may only read lists lands there.
     (hasAccess('contacts') || hasAccess('lists')) && {
       key: 'contacts',
       icon: icon(SquareUserRound),
@@ -418,18 +418,6 @@ export function buildMenuItems({
           params: { workspaceId }
         },
         label(LABELS.contacts)
-      )
-    },
-    // The companies and their links to contacts are read with contacts read.
-    hasAccess('contacts') && {
-      key: 'companies',
-      icon: icon(Building2),
-      label: link(
-        {
-          to: '/console/workspace/$workspaceId/companies',
-          params: { workspaceId }
-        },
-        label(LABELS.companies)
       )
     },
     hasAccess('broadcasts') && {
