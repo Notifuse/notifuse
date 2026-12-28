@@ -1,0 +1,44 @@
+package domain
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+// Stored values cannot be renamed: rows already written keep the old one. The constants of each
+// type listed here are compared with those the code declares, so adding, removing or changing one
+// is a deliberate edit of this table, and of the CHECK constraint when its column has one.
+// AttemptPhase and RefusalTarget are not stored; the decisions list every value of them.
+func TestSendingStoredValues(t *testing.T) {
+	want := map[string][]string{
+		"SendSource":               {"broadcast", "automation", "transactional", "smtp_relay", "auth_hook", "double_optin"},
+		"SendRole":                 {"marketing", "transactional"},
+		"SendRequestStatus":        {"queued", "claimed", "retry", "paused"},
+		"MessageStatus":            {"pending", "sent", "failed", "expired", "skipped", "cancelled"},
+		"DeliveryState":            {"none", "delivered", "soft_bounced", "hard_bounced", "complained"},
+		"NotSentCause":             {"unsubscribed", "hard_bounce", "complaint", "soft_bounce_block", "removed_from_list", "list_deleted", "double_optin_pending", "contact_deleted", "address_changed", "automation_exited", "expired", "expired_while_paused", "broadcast_cancelled", "build_error", "data_feed_error", "sender_removed", "template_deleted", "recipient_refused", "integration_deleted", "max_attempts_exhausted"},
+		"DeferReason":              {"rate_limit", "daily_quota", "circuit_open", "cap_24h", "cap_month", "integration_disabled", "transient_error", "ambiguous_retry"},
+		"SuppressionCause":         {"hard_bounce", "complaint", "soft_bounce"},
+		"SuppressionOrigin":        {"provider_webhook", "provider_api_refusal", "smtp_rcpt_refusal", "soft_bounce_threshold", "migration"},
+		"SuppressionLiftOrigin":    {"manual", "double_optin", "transactional_delivery", "soft_bounce_recount"},
+		"SendEffectKind":           {"timeline_event", "outgoing_webhook", "broadcast_annotation", "broadcast_finished_webhook", "chain_down_alert", "automation_exit_on_reply"},
+		"CircuitBreakerState":      {"closed", "open", "probing"},
+		"EngineMigrationStatus":    {"ready", "draining", "migrating"},
+		"BroadcastRecipientStatus": {"pending", "materialized", "settled_expired", "settled_cancelled"},
+		"BroadcastABPhase":         {"none", "testing", "waiting_winner", "sending_winner"},
+		"BroadcastWinnerOrigin":    {"automatic", "automatic_fallback_first", "manual"},
+		"BroadcastPauseCause":      {"user_manual", "data_feed_error", "sender_removed", "template_deleted", "monthly_cap", "upgrade"},
+		"BroadcastFailureReason":   {"list_deleted", "segment_deleted", "execution_max_attempts"},
+		"BroadcastCopyState":       {"none", "building", "ready", "purging", "purged"},
+		"BroadcastExecutionStep":   {"freeze_audience", "materialize_sample", "wait_winner", "materialize_remainder", "relaunch_slice", "finalize"},
+		"AttemptPhase":             {"refused", "no_answer", "unknown", "accepted"},
+		"RefusalTarget":            {"provider", "rate", "daily_quota", "account", "recipient", "content", "local"},
+	}
+	for typeName, values := range want {
+		assert.Equal(t, sortedCopy(values), declaredStringConstants(t, typeName), typeName)
+		for _, value := range values {
+			assert.LessOrEqual(t, len(value), 50, "%s %q does not fit its column", typeName, value)
+		}
+	}
+}
