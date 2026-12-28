@@ -88,8 +88,8 @@ func newShutdownHarness(t *testing.T, nodeA, nodeB func(ctx context.Context, par
 			h.nodeExecutions = append(h.nodeExecutions, *ne)
 			return nil
 		}).AnyTimes()
-	repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), shutdownTestWorkspace, gomock.Any()).
-		DoAndReturn(func(ctx context.Context, _ string, ca *domain.ContactAutomation) (bool, error) {
+	repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), shutdownTestWorkspace, gomock.Any(), gomock.Any()).
+		DoAndReturn(func(ctx context.Context, _ string, _ domain.JourneyPosition, ca *domain.ContactAutomation) (bool, error) {
 			if err := ctx.Err(); err != nil {
 				return false, err
 			}
@@ -118,7 +118,7 @@ func (h *shutdownHarness) claim(ids ...string) []*domain.ContactAutomationWithWo
 }
 
 func (h *shutdownHarness) expectRenewal(journey *domain.ContactAutomationWithWorkspace) *gomock.Call {
-	return h.repo.EXPECT().RenewContactAutomationClaim(gomock.Any(), shutdownTestWorkspace, journey.ID, *journey.ScheduledAt, inTickResumeLease).Return(true, nil)
+	return h.repo.EXPECT().RenewContactAutomationClaim(gomock.Any(), shutdownTestWorkspace, journey.ID, *journey.ScheduledAt, inTickResumeLease).Return(time.Now().Add(inTickResumeLease), true, nil)
 }
 
 func (h *shutdownHarness) landedWrites() []domain.ContactAutomation {

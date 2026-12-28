@@ -133,6 +133,24 @@ func isSMTPThrottle(replyText string) bool {
 	return containsAny(replyText, smtpThrottlePhrases) && !isQuotaSignal(replyText)
 }
 
+// smtpSendingQuotaWords name a quota on what the sender sends. "quota" alone does not: a
+// mailbox over its quota says so too.
+var smtpSendingQuotaWords = []string{"daily", "hourly", "monthly", "credits"}
+
+// SMTPSendingLimit reads the text of a temporary refusal, without its reply code: rate when
+// the server asks the sender to slow down, quota when the sender used up what it can send.
+// At most one is true. atRecipient is a reply to RCPT TO, which can also be about the mailbox
+// of that recipient: then, and in any doubt, both are false.
+func SMTPSendingLimit(replyText string, atRecipient bool) (rate, quota bool) {
+	if atRecipient && containsAny(replyText, smtpMailboxPhrases) {
+		return false, false
+	}
+	if isQuotaSignal(replyText) {
+		return false, !atRecipient || containsAny(replyText, smtpThrottlePhrases) || containsAny(replyText, smtpSendingQuotaWords)
+	}
+	return isSMTPThrottle(replyText), false
+}
+
 // smtpCodeIsRecipient reports whether a reply code blames the recipient rather than
 // the connection: the mailbox is unavailable, not local, full, misnamed, or the
 // transaction was refused for that address. Every other 5xx — a syntax error, a 53x
@@ -167,9 +185,8 @@ func (c *Classifier) classifySMTPError(err error, errStr string, httpStatus int)
 		result.Type = ErrorTypeProvider
 		result.Retryable = true
 		if code < 500 {
-			if text, ok := smtpReplyText(errStr); ok && isSMTPThrottle(text) {
-				atRecipient := strings.Contains(errStr, "RCPT TO rejected")
-				result.RateLimited = !atRecipient || !containsAny(text, smtpMailboxPhrases)
+			if text, ok := smtpReplyText(errStr); ok {
+				result.RateLimited, _ = SMTPSendingLimit(text, strings.Contains(errStr, "RCPT TO rejected"))
 			}
 		}
 		return result

@@ -814,7 +814,7 @@ func (s *MailgunService) sendEmailSimple(ctx context.Context, apiURL string, req
 
 	// Set a deterministic RFC Message-ID = <messageID@domain> so a reply's
 	// In-Reply-To echoes it and can be matched back to the send (stop-on-reply).
-	form.Add("h:Message-Id", domain.BuildRFCMessageID(request.MessageID, request.FromAddress))
+	form.Add("h:Message-Id", mailgunMessageID(request))
 
 	// Create the request
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL, strings.NewReader(form.Encode()))
@@ -911,7 +911,7 @@ func (s *MailgunService) sendEmailWithAttachments(ctx context.Context, apiURL st
 
 	// Set a deterministic RFC Message-ID = <messageID@domain> so a reply's
 	// In-Reply-To echoes it and can be matched back to the send (stop-on-reply).
-	if err := writer.WriteField("h:Message-Id", domain.BuildRFCMessageID(request.MessageID, request.FromAddress)); err != nil {
+	if err := writer.WriteField("h:Message-Id", mailgunMessageID(request)); err != nil {
 		return fmt.Errorf("failed to write message-id header field: %w", err)
 	}
 
@@ -1173,4 +1173,12 @@ func (s *MailgunService) deleteRoute(ctx context.Context, config domain.MailgunS
 		return fmt.Errorf("API returned non-OK status code %d: %s", resp.StatusCode, string(body))
 	}
 	return nil
+}
+
+// mailgunMessageID returns the Message-ID of an email: the one its caller chose, if any.
+func mailgunMessageID(request domain.SendEmailProviderRequest) string {
+	if request.SMTPMessageID != "" {
+		return "<" + strings.Trim(request.SMTPMessageID, "<>") + ">"
+	}
+	return domain.BuildRFCMessageID(request.MessageID, request.FromAddress)
 }

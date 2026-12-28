@@ -11,7 +11,6 @@ import (
 	"github.com/Notifuse/notifuse/pkg/cache"
 	"github.com/Notifuse/notifuse/pkg/disposable_emails"
 	"github.com/Notifuse/notifuse/pkg/logger"
-	"github.com/Notifuse/notifuse/pkg/notifuse_mjml"
 	"github.com/google/uuid"
 )
 
@@ -30,7 +29,12 @@ type ListService struct {
 	blogCache          cache.Cache
 	// botProtection checks the token of an anonymous public sign-up; nil checks nothing.
 	botProtection botProtectionVerifier
+	// directSender takes the confirmation emails; nil sends them within the call.
+	directSender domain.DirectSender
 }
+
+// SetDirectSender makes the confirmation emails go through the sending engine.
+func (s *ListService) SetDirectSender(sender domain.DirectSender) { s.directSender = sender }
 
 // botProtectionVerifier checks a public sign-up's Cloudflare Turnstile token against the
 // workspace's selected integration (TurnstileService).
@@ -348,6 +352,22 @@ func (s *ListService) recentConfirmationTemplates(ctx context.Context, workspace
 		recent[templateID] = sent
 	}
 	return recent
+}
+
+// sendDirectConfirmation gives the confirmation email of a list to the sending engine. In demo
+// mode or without an integration to send it, the subscription stays pending with no email.
+func (s *ListService) sendDirectConfirmation(ctx context.Context, workspaceID, contactRef string, list *domain.List) error {
+	contact, err := s.subscribedContact(ctx, workspaceID, contactRef)
+	if err != nil {
+		return fmt.Errorf("failed to get contact: %w", err)
+	}
+	_, err = s.directSender.Send(ctx, domain.DirectSend{
+		WorkspaceID: workspaceID, Source: domain.SendSourceDoubleOptin, Contact: contact, TemplateID: list.DoubleOptInTemplate.ID, ListID: list.ID,
+	})
+	if errors.Is(err, domain.ErrSendingDemo) || errors.Is(err, domain.ErrSendingNoProvider) {
+		return nil
+	}
+	return err
 }
 
 // designatedContact returns the contact a request names by its id or, without an id, by its
@@ -885,6 +905,16 @@ func (s *ListService) SubscribeToListsWithResults(ctx context.Context, payload *
 			continue
 		}
 
+		if s.directSender != nil {
+			if contactList.Status == domain.ContactListStatusPending && list.DoubleOptInTemplate != nil {
+				if err := s.sendDirectConfirmation(ctx, workspace.ID, contactRef, list); err != nil {
+					s.logger.WithField("list_id", list.ID).Error(fmt.Sprintf("Failed to send double optin email: %v", err))
+					return nil, fmt.Errorf("failed to send double optin email: %w", err)
+				}
+			}
+			continue
+		}
+
 		marketingEmailProvider, integrationID, err := workspace.GetEmailProviderWithIntegrationID(true)
 		if err != nil {
 			s.logger.WithField("workspace_id", workspace.ID).Error(fmt.Sprintf("Failed to get marketing email provider: %v", err))
@@ -906,43 +936,7 @@ func (s *ListService) SubscribeToListsWithResults(ctx context.Context, payload *
 
 		messageID := uuid.New().String()
 
-		// Resolve the tracking/base endpoint: custom endpoint if set, else the API endpoint.
-		endpoint := workspace.Settings.ResolveEndpoint(s.apiEndpoint)
-
-		// The recipient's consent applies here like on any marketing send.
-		// utm_content carries the message ID, an identifier of this recipient on
-		// the landing page, so it is left empty (the template ID is used then)
-		// when their clicks are not tracked.
-		decision := domain.ResolveEmailTracking(workspace.Settings.TrackingPolicy(), contact, "")
-		utmContent := messageID
-		if !decision.Clicks {
-			utmContent = ""
-		}
-		trackingSettings := notifuse_mjml.TrackingSettings{
-			Endpoint:    endpoint,
-			UTMSource:   workspace.Settings.WebsiteURL,
-			UTMMedium:   "email",
-			UTMCampaign: list.Name,
-			UTMContent:  utmContent,
-			WorkspaceID: workspace.ID,
-			MessageID:   messageID,
-		}
-		decision.Apply(&trackingSettings)
-
-		req := domain.TemplateDataRequest{
-			WorkspaceID:         workspace.ID,
-			WorkspaceSecretKey:  workspace.Settings.SecretKey,
-			WorkspaceWebsiteURL: workspace.Settings.WebsiteURL,
-			ContactWithList: domain.ContactWithList{
-				Contact:  contact,
-				ListID:   listID,
-				ListName: list.Name,
-			},
-			MessageID:        messageID,
-			TrackingSettings: trackingSettings,
-			Broadcast:        nil,
-		}
-		templateData, err := domain.BuildTemplateData(req)
+		trackingSettings, templateData, err := doubleOptinEmailData(workspace, contact, s.apiEndpoint, messageID, listID, list.Name)
 
 		if err != nil {
 			s.logger.WithField("email", contactList.Email).Error(fmt.Sprintf("Failed to build template data: %v", err))

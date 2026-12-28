@@ -160,6 +160,9 @@ type TransactionalNotificationSendParams struct {
 	Data         MapOfAny               `json:"data,omitempty"`              // Data to populate the template with
 	Metadata     MapOfAny               `json:"metadata,omitempty"`          // Additional metadata for tracking
 	EmailOptions EmailOptions           `json:"email_options,omitempty"`     // Email options for the notification
+	// Source is what asks for the send, the API when empty. A request cannot set it: the emails
+	// of an authentication hook have rules of their own.
+	Source SendSource `json:"-"`
 }
 
 // TestTemplateRequest represents a request to test a template

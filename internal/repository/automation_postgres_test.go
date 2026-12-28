@@ -985,25 +985,28 @@ func TestAutomationRepository_RenewContactAutomationClaim(t *testing.T) {
 	ctx := context.Background()
 	token := time.Date(2026, 11, 13, 8, 0, 0, 123456000, time.UTC)
 	lease := 5 * time.Minute
-	renewQuery := `UPDATE contact_automations\s+SET scheduled_at = NOW\(\) \+ \$3 \* INTERVAL '1 millisecond'\s+WHERE id = \$1 AND status = 'active' AND scheduled_at = \$2`
+	renewQuery := `UPDATE contact_automations\s+SET scheduled_at = NOW\(\) \+ \$3 \* INTERVAL '1 millisecond'\s+WHERE id = \$1 AND status = 'active' AND scheduled_at = \$2\s+RETURNING scheduled_at`
 
-	t.Run("the holder of the claim renews it", func(t *testing.T) {
+	t.Run("the holder of the claim renews it and gets the new token", func(t *testing.T) {
 		db, mock, repo := setupAutomationMock(t)
 		defer func() { _ = db.Close() }()
-		mock.ExpectExec(renewQuery).WithArgs("ca-1", token, lease.Milliseconds()).WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectQuery(renewQuery).WithArgs("ca-1", token, lease.Milliseconds()).
+			WillReturnRows(sqlmock.NewRows([]string{"scheduled_at"}).AddRow(token.Add(time.Minute)))
 
-		renewed, err := repo.RenewContactAutomationClaim(ctx, "ws", "ca-1", token, lease)
+		newToken, renewed, err := repo.RenewContactAutomationClaim(ctx, "ws", "ca-1", token, lease)
 		require.NoError(t, err)
 		assert.True(t, renewed)
+		assert.Equal(t, token.Add(time.Minute), newToken)
 		assert.NoError(t, mock.ExpectationsWereMet())
 	})
 
 	t.Run("a claim taken over or a journey that ended is not renewed", func(t *testing.T) {
 		db, mock, repo := setupAutomationMock(t)
 		defer func() { _ = db.Close() }()
-		mock.ExpectExec(renewQuery).WithArgs("ca-1", token, lease.Milliseconds()).WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectQuery(renewQuery).WithArgs("ca-1", token, lease.Milliseconds()).
+			WillReturnRows(sqlmock.NewRows([]string{"scheduled_at"}))
 
-		renewed, err := repo.RenewContactAutomationClaim(ctx, "ws", "ca-1", token, lease)
+		_, renewed, err := repo.RenewContactAutomationClaim(ctx, "ws", "ca-1", token, lease)
 		require.NoError(t, err)
 		assert.False(t, renewed)
 		assert.NoError(t, mock.ExpectationsWereMet())
@@ -1012,21 +1015,11 @@ func TestAutomationRepository_RenewContactAutomationClaim(t *testing.T) {
 	t.Run("a database error is wrapped", func(t *testing.T) {
 		db, mock, repo := setupAutomationMock(t)
 		defer func() { _ = db.Close() }()
-		mock.ExpectExec(renewQuery).WillReturnError(fmt.Errorf("db down"))
+		mock.ExpectQuery(renewQuery).WillReturnError(fmt.Errorf("db down"))
 
-		renewed, err := repo.RenewContactAutomationClaim(ctx, "ws", "ca-1", token, lease)
+		_, renewed, err := repo.RenewContactAutomationClaim(ctx, "ws", "ca-1", token, lease)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to renew contact automation claim")
-		assert.False(t, renewed)
-	})
-
-	t.Run("an unreadable result is an error", func(t *testing.T) {
-		db, mock, repo := setupAutomationMock(t)
-		defer func() { _ = db.Close() }()
-		mock.ExpectExec(renewQuery).WillReturnResult(sqlmock.NewErrorResult(fmt.Errorf("no count")))
-
-		renewed, err := repo.RenewContactAutomationClaim(ctx, "ws", "ca-1", token, lease)
-		require.Error(t, err)
 		assert.False(t, renewed)
 	})
 }

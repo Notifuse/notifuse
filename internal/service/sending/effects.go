@@ -1,0 +1,85 @@
+package sending
+
+import (
+	"context"
+	"errors"
+	"sync/atomic"
+	"time"
+
+	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/service/sending/decision"
+	"github.com/Notifuse/notifuse/pkg/logger"
+)
+
+const (
+	// effectsBatch is how many effects a worker takes at once.
+	effectsBatch = 50
+
+	minEffectDelay = 10 * time.Second
+	maxEffectDelay = time.Hour
+)
+
+// appliedEffects are the kinds of effects this version knows how to carry out. The others wait.
+var appliedEffects = []domain.SendEffectKind{domain.SendEffectKindTimelineEvent, domain.SendEffectKindOutgoingWebhook}
+
+// Effects carries out the side effects of sending: the timeline and the outgoing webhooks.
+type Effects struct {
+	store     EffectStore
+	logger    logger.Logger
+	abandoned atomic.Int64
+}
+
+// NewEffects returns an Effects.
+func NewEffects(store EffectStore, logger logger.Logger) *Effects {
+	return &Effects{store: store, logger: logger}
+}
+
+// Abandoned counts the effects given up since this server started.
+func (e *Effects) Abandoned() int64 { return e.abandoned.Load() }
+
+// Run carries out one batch, and reports whether there was anything to do.
+func (e *Effects) Run(ctx context.Context, workspaceID string) (bool, error) {
+	effects, err := e.store.ClaimEffects(ctx, workspaceID, appliedEffects, effectsBatch)
+	if err != nil {
+		return false, err
+	}
+	for _, effect := range effects {
+		if ctx.Err() != nil {
+			break // the lease of the others ends by itself
+		}
+		if err := e.store.ApplyEffect(ctx, workspaceID, effect); err != nil && !errors.Is(err, domain.ErrSendLeaseLost) {
+			e.postpone(ctx, workspaceID, effect, err)
+		}
+	}
+	return len(effects) > 0, nil
+}
+
+// postpone makes a failed effect wait, or gives it up when it is too old.
+func (e *Effects) postpone(ctx context.Context, workspaceID string, effect domain.SendEffect, cause error) {
+	log := e.logger.WithFields(map[string]interface{}{
+		"workspace_id": workspaceID, "effect_id": effect.ID, "kind": string(effect.Kind), "attempt": effect.Attempts, "error": cause.Error(),
+	})
+	var err error
+	if decision.EffectAbandoned(effect.Age) {
+		if err = e.store.AbandonEffect(ctx, workspaceID, effect); err == nil {
+			e.abandoned.Add(1)
+			log.Error("An effect of an email was given up")
+		}
+	} else {
+		if err = e.store.RetryEffect(ctx, workspaceID, effect, effectDelay(effect.Attempts)); err == nil {
+			log.Warn("An effect of an email failed, it is tried again later")
+		}
+	}
+	if err != nil && !errors.Is(err, domain.ErrSendLeaseLost) {
+		log.WithField("write_error", err.Error()).Warn("A failed effect could not be put back, it is tried again when its lease ends")
+	}
+}
+
+// effectDelay returns how long an effect waits after attempts attempts.
+func effectDelay(attempts int) time.Duration {
+	delay := minEffectDelay
+	for i := 1; i < attempts && delay < maxEffectDelay; i++ {
+		delay *= 2
+	}
+	return min(delay, maxEffectDelay)
+}

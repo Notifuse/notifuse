@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -24,6 +25,8 @@ type AutomationExecutor struct {
 	logger          logger.Logger
 	apiEndpoint     string
 	claimErrors     repeatedErrorLog // a claim failing in some workspaces, logged once per window
+	// directSender takes the emails of the journeys; nil puts them in the email queue.
+	directSender domain.DirectSender
 	// shutdownDrain overrides automationShutdownDrain when positive (tests).
 	shutdownDrain time.Duration
 }
@@ -69,6 +72,15 @@ func NewAutomationExecutor(
 		nodeExecutors:   executors,
 		logger:          log,
 		apiEndpoint:     apiEndpoint,
+	}
+}
+
+// SetDirectSender makes the emails of the journeys go through the sending engine, each one
+// written in the transaction that moves its journey.
+func (e *AutomationExecutor) SetDirectSender(sender domain.DirectSender) {
+	e.directSender = sender
+	if node, ok := e.nodeExecutors[domain.NodeTypeEmail].(*EmailNodeExecutor); ok {
+		node.direct = sender != nil
 	}
 }
 
@@ -138,10 +150,14 @@ func (e *AutomationExecutor) execute(ctx context.Context, stop <-chan struct{}, 
 		}
 	}
 
+	// Every write of the journey requires it to be where this run left it. It is kept apart
+	// from contactAutomation, which is changed before it is written.
+	at := &domain.JourneyPosition{NodeID: contactAutomation.CurrentNodeID, ScheduledAt: contactAutomation.ScheduledAt}
+
 	// Get automation once (outside loop)
 	automation, err := e.automationRepo.GetByID(ctx, workspaceID, contactAutomation.AutomationID)
 	if err != nil {
-		return e.handleError(ctx, workspaceID, contactAutomation, nil, err, "failed to get automation")
+		return e.handleError(ctx, workspaceID, at, contactAutomation, nil, err, "failed to get automation")
 	}
 
 	// Check if automation is paused/not live
@@ -155,9 +171,9 @@ func (e *AutomationExecutor) execute(ctx context.Context, stop <-chan struct{}, 
 	// It ends as that step decided: exited with the reason it gave, else completed.
 	if contactAutomation.CurrentNodeID == nil {
 		if contactAutomation.ExitReason != nil {
-			return e.markAsExited(ctx, workspaceID, contactAutomation, *contactAutomation.ExitReason)
+			return e.markAsExited(ctx, workspaceID, at, contactAutomation, *contactAutomation.ExitReason)
 		}
-		return e.markAsCompleted(ctx, workspaceID, contactAutomation, "completed")
+		return e.markAsCompleted(ctx, workspaceID, at, contactAutomation, "completed")
 	}
 
 	// Get contact data once (outside loop) - only if we have nodes to process
@@ -165,7 +181,7 @@ func (e *AutomationExecutor) execute(ctx context.Context, stop <-chan struct{}, 
 	// email is the one this run uses, whatever it was when the journey started.
 	contactData, err := e.contactRepo.GetContactByID(ctx, workspaceID, contactAutomation.ContactID)
 	if err != nil {
-		return e.handleError(ctx, workspaceID, contactAutomation, automation, err, "failed to get contact")
+		return e.handleError(ctx, workspaceID, at, contactAutomation, automation, err, "failed to get contact")
 	}
 	contactAutomation.ContactEmail = contactData.Email
 
@@ -181,25 +197,31 @@ func (e *AutomationExecutor) execute(ctx context.Context, stop <-chan struct{}, 
 		// Get current node from embedded nodes
 		node := automation.GetNodeByID(*contactAutomation.CurrentNodeID)
 		if node == nil {
-			return e.markAsExited(ctx, workspaceID, contactAutomation, "automation_node_deleted")
+			return e.markAsExited(ctx, workspaceID, at, contactAutomation, "automation_node_deleted")
 		}
 
 		// Get executor for node type
 		executor, ok := e.nodeExecutors[node.Type]
 		if !ok {
-			return e.handleError(ctx, workspaceID, contactAutomation, automation,
+			return e.handleError(ctx, workspaceID, at, contactAutomation, automation,
 				fmt.Errorf("unsupported node type: %s", node.Type), "unsupported node type")
 		}
 
 		// Create node execution entry (processing)
 		nodeExecution := e.createNodeExecution(contactAutomation, node, domain.NodeActionProcessing)
 		nodeStartTime := time.Now()
-		_ = e.automationRepo.CreateNodeExecution(ctx, workspaceID, nodeExecution)
+		// The email counters read these rows: the one of an email is written with it.
+		withEmail := e.directSender != nil && node.Type == domain.NodeTypeEmail
+		if !withEmail {
+			_ = e.automationRepo.CreateNodeExecution(ctx, workspaceID, nodeExecution)
+		}
 		// A run cancelled while the row was written runs no step: a step that does not read
 		// the context (trigger, delay, A/B split) would otherwise be saved with no row of its
 		// own. The row, if written, is closed as a step cut short.
 		if ctx.Err() != nil {
-			e.recordStepFailure(ctx, workspaceID, nodeExecution, ctx.Err())
+			if !withEmail {
+				e.recordStepFailure(ctx, workspaceID, nodeExecution, ctx.Err())
+			}
 			return nil
 		}
 
@@ -221,6 +243,24 @@ func (e *AutomationExecutor) execute(ctx context.Context, stop <-chan struct{}, 
 		}
 		result, execErr := executor.Execute(ctx, params)
 
+		hold := iterations < maxNodesPerTick-1 && !stopping()
+		if withEmail {
+			if execErr != nil {
+				return e.handleError(ctx, workspaceID, at, contactAutomation, automation, execErr, "node execution failed")
+			}
+			if result.Email != nil {
+				if stop, err := e.recordEmailStep(ctx, workspaceID, automation, at, contactAutomation, nodeExecution, nodeStartTime, result, hold); stop {
+					return err
+				}
+				if hold && stopping() {
+					// The stop came while the email was being stored: the claim is handed back.
+					_, _ = e.automationRepo.ReleaseContactAutomationClaim(ctx, workspaceID, contactAutomation.ID, *contactAutomation.ScheduledAt)
+				}
+				continue
+			}
+			_ = e.automationRepo.CreateNodeExecution(ctx, workspaceID, nodeExecution)
+		}
+
 		if execErr != nil {
 			done := e.recordStepFailure(ctx, workspaceID, nodeExecution, execErr)
 			if done {
@@ -228,10 +268,10 @@ func (e *AutomationExecutor) execute(ctx context.Context, stop <-chan struct{}, 
 				// due again when its claim ends, with no retry spent.
 				return nil
 			}
-			return e.handleError(ctx, workspaceID, contactAutomation, automation, execErr, "node execution failed")
+			return e.handleError(ctx, workspaceID, at, contactAutomation, automation, execErr, "node execution failed")
 		}
 
-		if stop, err := e.recordStep(ctx, workspaceID, automation, contactAutomation, nodeExecution, nodeStartTime, result, iterations < maxNodesPerTick-1 && !stopping()); stop {
+		if stop, err := e.recordStep(ctx, workspaceID, automation, at, contactAutomation, nodeExecution, nodeStartTime, result, hold); stop {
 			return err
 		}
 
@@ -264,6 +304,7 @@ func (e *AutomationExecutor) recordStep(
 	ctx context.Context,
 	workspaceID string,
 	automation *domain.Automation,
+	at *domain.JourneyPosition,
 	contactAutomation *domain.ContactAutomation,
 	nodeExecution *domain.NodeExecution,
 	nodeStartTime time.Time,
@@ -273,7 +314,79 @@ func (e *AutomationExecutor) recordStep(
 	writeCtx, cancel := writeContext(ctx)
 	defer cancel()
 
-	// Update contact automation state
+	setNextState(contactAutomation, result, holdForThisTick)
+
+	// The step ran: its execution is completed whatever happens to the journey's save, since
+	// the email counters and a delay's waiting state read that row.
+	completeStep := func() {
+		completeExecution(nodeExecution, nodeStartTime, result)
+		_ = e.automationRepo.UpdateNodeExecution(writeCtx, workspaceID, nodeExecution)
+	}
+
+	// PERSIST STATE (critical for crash recovery). Optimistic lock, so that neither a
+	// concurrent exit (e.g. a stop-on-reply interrupt that landed mid-tick) nor the progress
+	// of an instance that took the journey over is clobbered back to active/next-node.
+	updated, err := e.persistIfActive(writeCtx, workspaceID, at, contactAutomation)
+	completeStep()
+	if err != nil {
+		return true, e.retryAfterFailedSave(writeCtx, workspaceID, at, contactAutomation, result.ScheduledAt, err)
+	}
+	if !updated {
+		return true, nil
+	}
+	return e.afterStep(writeCtx, workspaceID, automation, contactAutomation, result), nil
+}
+
+// recordEmailStep stores the email of a step with the journey's next state and the step's
+// execution, in one transaction. When it fails the step has not happened: the journey stays on
+// it, and tries again.
+func (e *AutomationExecutor) recordEmailStep(
+	ctx context.Context,
+	workspaceID string,
+	automation *domain.Automation,
+	at *domain.JourneyPosition,
+	contactAutomation *domain.ContactAutomation,
+	nodeExecution *domain.NodeExecution,
+	nodeStartTime time.Time,
+	result *NodeExecutionResult,
+	holdForThisTick bool,
+) (stop bool, err error) {
+	next := *contactAutomation
+	setNextState(&next, result, holdForThisTick)
+	completeExecution(nodeExecution, nodeStartTime, result)
+	trigger, _ := triggerEventFromContext(contactAutomation)
+	email := *result.Email
+	email.Journey = &domain.SendJourney{
+		AutomationID: automation.ID, AutomationName: automation.Name, TriggerEvent: trigger,
+		Advance: domain.JourneyAdvance{From: *at, Next: &next, Execution: nodeExecution},
+	}
+	sent, err := e.directSender.Send(ctx, email)
+	switch {
+	case errors.Is(err, domain.ErrJourneyMoved):
+		e.logger.WithField("contact_automation_id", contactAutomation.ID).
+			Info("Contact automation exited or taken over by another instance; its email is not sent")
+		return true, nil
+	case errors.Is(err, domain.ErrSendingDraining):
+		// Nothing can be written now: the journey is due again when its claim ends.
+		return true, nil
+	case errors.Is(err, domain.ErrSendingDemo):
+		// The journey goes on without its email.
+		_ = e.automationRepo.CreateNodeExecution(ctx, workspaceID, nodeExecution)
+		return e.recordStep(ctx, workspaceID, automation, at, contactAutomation, nodeExecution, nodeStartTime, result, holdForThisTick)
+	case err != nil:
+		return true, e.handleError(ctx, workspaceID, at, contactAutomation, automation, err, "node execution failed")
+	}
+
+	next.ScheduledAt = sent.JourneyScheduledAt
+	*contactAutomation = next
+	*at = domain.JourneyPosition{NodeID: next.CurrentNodeID, ScheduledAt: next.ScheduledAt}
+	writeCtx, cancel := writeContext(ctx)
+	defer cancel()
+	return e.afterStep(writeCtx, workspaceID, automation, contactAutomation, result), nil
+}
+
+// setNextState puts a journey in the state its step decided.
+func setNextState(contactAutomation *domain.ContactAutomation, result *NodeExecutionResult, holdForThisTick bool) {
 	contactAutomation.CurrentNodeID = result.NextNodeID
 	contactAutomation.ScheduledAt = result.ScheduledAt
 	if result.ExitReason != nil {
@@ -301,58 +414,42 @@ func (e *AutomationExecutor) recordStep(
 		}
 		contactAutomation.ScheduledAt = &resumeAt
 	}
+}
 
-	// The step ran: its execution is completed whatever happens to the journey's save, since
-	// the email counters and a delay's waiting state read that row.
-	completeStep := func() {
-		duration := time.Since(nodeStartTime).Milliseconds()
-		nodeExecution.Action = domain.NodeActionCompleted
-		completedAt := time.Now().UTC()
-		nodeExecution.CompletedAt = &completedAt
-		nodeExecution.DurationMs = &duration
-		nodeExecution.Output = result.Output
-		_ = e.automationRepo.UpdateNodeExecution(writeCtx, workspaceID, nodeExecution)
-	}
+// completeExecution closes the execution row of a step that ran.
+func completeExecution(nodeExecution *domain.NodeExecution, start time.Time, result *NodeExecutionResult) {
+	duration := time.Since(start).Milliseconds()
+	completedAt := time.Now().UTC()
+	nodeExecution.Action = domain.NodeActionCompleted
+	nodeExecution.CompletedAt = &completedAt
+	nodeExecution.DurationMs = &duration
+	nodeExecution.Output = result.Output
+}
 
-	// PERSIST STATE (critical for crash recovery). Optimistic lock on
-	// status='active' so a concurrent exit (e.g. a stop-on-reply interrupt that
-	// landed mid-tick) is not clobbered back to active/next-node.
-	updated, err := e.automationRepo.UpdateContactAutomationIfActive(writeCtx, workspaceID, contactAutomation)
-	if err != nil {
-		completeStep()
-		return true, e.retryAfterFailedSave(writeCtx, workspaceID, contactAutomation, result.ScheduledAt, err)
-	}
-	completeStep()
-	if !updated {
-		// The journey was exited concurrently; stop processing this tick.
-		e.logger.WithField("contact_automation_id", contactAutomation.ID).
-			Info("Contact automation no longer active (exited concurrently); aborting tick")
-		return true, nil
-	}
-
+// afterStep writes the stat and the end event of a journey that its step ended, once its state
+// is saved. It reports whether the tick must end.
+func (e *AutomationExecutor) afterStep(ctx context.Context, workspaceID string, automation *domain.Automation, contactAutomation *domain.ContactAutomation, result *NodeExecutionResult) (stop bool) {
 	// EXIT: Completed (terminal node reached)
 	if contactAutomation.Status == domain.ContactAutomationStatusCompleted {
-		_ = e.automationRepo.IncrementAutomationStat(writeCtx, workspaceID, automation.ID, "completed")
-		e.createAutomationEndEvent(writeCtx, workspaceID, contactAutomation, "completed")
-		return true, nil
+		_ = e.automationRepo.IncrementAutomationStat(ctx, workspaceID, automation.ID, "completed")
+		e.createAutomationEndEvent(ctx, workspaceID, contactAutomation, "completed")
+		return true
 	}
 
 	// EXIT: Exited (filter/branch exit)
 	if contactAutomation.Status == domain.ContactAutomationStatusExited {
-		_ = e.automationRepo.IncrementAutomationStat(writeCtx, workspaceID, automation.ID, "exited")
+		_ = e.automationRepo.IncrementAutomationStat(ctx, workspaceID, automation.ID, "exited")
 		reason := "exited"
 		if contactAutomation.ExitReason != nil {
 			reason = *contactAutomation.ExitReason
 		}
-		e.createAutomationEndEvent(writeCtx, workspaceID, contactAutomation, reason)
-		return true, nil
+		e.createAutomationEndEvent(ctx, workspaceID, contactAutomation, reason)
+		return true
 	}
 
-	// EXIT: Delay node (ScheduledAt is in the future)
-	if result.ScheduledAt != nil && result.ScheduledAt.After(time.Now()) {
-		return true, nil
-	}
-	return false, nil
+	// EXIT: Delay node (ScheduledAt is in the future). A delay with no node after it can end
+	// while its state is saved: the next tick completes the journey.
+	return contactAutomation.CurrentNodeID == nil || result.ScheduledAt != nil && result.ScheduledAt.After(time.Now())
 }
 
 // retryAfterFailedSave schedules a retry when the journey's save failed after its step ran. The
@@ -361,13 +458,13 @@ func (e *AutomationExecutor) recordStep(
 // (Execute: exited with its reason, else completed). The save failure spends a retry like any
 // other (recordFailure): a journey with no retry left fails. No failed execution is written: no
 // step failed, and retry_count and last_error record the failure.
-func (e *AutomationExecutor) retryAfterFailedSave(ctx context.Context, workspaceID string, ca *domain.ContactAutomation, stepScheduledAt *time.Time, saveErr error) error {
+func (e *AutomationExecutor) retryAfterFailedSave(ctx context.Context, workspaceID string, at *domain.JourneyPosition, ca *domain.ContactAutomation, stepScheduledAt *time.Time, saveErr error) error {
 	if ca.Status == domain.ContactAutomationStatusExited && ca.ExitReason == nil {
 		reason := "exited"
 		ca.ExitReason = &reason
 	}
 	ca.Status = domain.ContactAutomationStatusActive
-	return e.recordFailure(ctx, workspaceID, ca, saveErr, "failed to update contact automation", nil, "", stepScheduledAt)
+	return e.recordFailure(ctx, workspaceID, at, ca, saveErr, "failed to update contact automation", nil, "", stepScheduledAt)
 }
 
 // ProcessBatch claims a batch of due journeys and runs them one after the other. A batch can
@@ -429,7 +526,7 @@ func (e *AutomationExecutor) ProcessBatch(ctx context.Context, limit int) (int, 
 			e.logger.WithFields(fields).Error("Claimed contact automation has no claim token; skipping")
 			continue
 		}
-		renewed, err := e.automationRepo.RenewContactAutomationClaim(ctx, ca.WorkspaceID, ca.ID, *ca.ScheduledAt, inTickResumeLease)
+		token, renewed, err := e.automationRepo.RenewContactAutomationClaim(ctx, ca.WorkspaceID, ca.ID, *ca.ScheduledAt, inTickResumeLease)
 		if err != nil {
 			if ctx.Err() != nil {
 				e.releaseClaims(ctx, contacts[i:])
@@ -443,6 +540,7 @@ func (e *AutomationExecutor) ProcessBatch(ctx context.Context, limit int) (int, 
 			e.logger.WithFields(fields).Debug("Contact automation claimed by another instance or ended; skipping")
 			continue
 		}
+		ca.ScheduledAt = &token
 		if err := e.execute(runCtx, ctx.Done(), ca.WorkspaceID, &ca.ContactAutomation); err != nil {
 			fields["error"] = err.Error()
 			e.logger.WithFields(fields).Error("Failed to execute automation for contact")
@@ -480,7 +578,7 @@ func (e *AutomationExecutor) releaseClaims(ctx context.Context, contacts []*doma
 // the cancellation (the end of a shutdown's drain), not a failed attempt: nothing is written, no retry is spent,
 // and the journey is due again when its claim ends. automation, nil when it could not be read,
 // gives the failed step its type.
-func (e *AutomationExecutor) handleError(ctx context.Context, workspaceID string, ca *domain.ContactAutomation, automation *domain.Automation, err error, context string) error {
+func (e *AutomationExecutor) handleError(ctx context.Context, workspaceID string, at *domain.JourneyPosition, ca *domain.ContactAutomation, automation *domain.Automation, err error, context string) error {
 	if ctx.Err() != nil {
 		e.logger.WithFields(map[string]interface{}{
 			"contact_automation_id": ca.ID,
@@ -491,7 +589,7 @@ func (e *AutomationExecutor) handleError(ctx context.Context, workspaceID string
 	}
 	writeCtx, cancel := writeContext(ctx)
 	defer cancel()
-	return e.recordFailure(writeCtx, workspaceID, ca, err, context, ca.CurrentNodeID, failedNodeType(automation, ca.CurrentNodeID), nil)
+	return e.recordFailure(writeCtx, workspaceID, at, ca, err, context, ca.CurrentNodeID, failedNodeType(automation, ca.CurrentNodeID), nil)
 }
 
 // failedNodeType is the type of the step a failure is recorded on, read from the automation.
@@ -511,7 +609,7 @@ func failedNodeType(automation *domain.Automation, nodeID *string) domain.NodeTy
 // and either schedules the next attempt, no earlier than notBefore when one is given, or fails
 // the journey once RetryCount reaches MaxRetries. The failed stat and end event are written
 // only when the journey's row was still active.
-func (e *AutomationExecutor) recordFailure(ctx context.Context, workspaceID string, ca *domain.ContactAutomation, err error, context string, failedNodeID *string, failedNodeType domain.NodeType, notBefore *time.Time) error {
+func (e *AutomationExecutor) recordFailure(ctx context.Context, workspaceID string, at *domain.JourneyPosition, ca *domain.ContactAutomation, err error, context string, failedNodeID *string, failedNodeType domain.NodeType, notBefore *time.Time) error {
 	ca.RetryCount++
 	errStr := fmt.Sprintf("%s: %s", context, err.Error())
 	ca.LastError = &errStr
@@ -551,8 +649,10 @@ func (e *AutomationExecutor) recordFailure(ctx context.Context, workspaceID stri
 		}).Warn("Automation execution failed, scheduling retry")
 	}
 
-	// Log node execution entry with error
-	if failedNodeID != nil {
+	updated, persistErr := e.persistIfActive(ctx, workspaceID, at, ca)
+
+	// Log node execution entry with error, unless the journey is no longer this run's
+	if failedNodeID != nil && (updated || persistErr != nil) {
 		entry := &domain.NodeExecution{
 			ID:                  uuid.NewString(),
 			ContactAutomationID: ca.ID,
@@ -566,7 +666,6 @@ func (e *AutomationExecutor) recordFailure(ctx context.Context, workspaceID stri
 		_ = e.automationRepo.CreateNodeExecution(ctx, workspaceID, entry)
 	}
 
-	updated, persistErr := e.persistIfActive(ctx, workspaceID, ca)
 	if persistErr != nil {
 		return persistErr
 	}
@@ -577,26 +676,29 @@ func (e *AutomationExecutor) recordFailure(ctx context.Context, workspaceID stri
 	return nil
 }
 
-// persistIfActive writes the contact automation only while the row is still active, so a
-// concurrent stop-on-reply exit (ExitContactJourneysOnReply flips status to 'exited') is
-// never clobbered back to active/failed/completed. A 0-row result means the journey was
-// exited concurrently — we leave that exit in place and report false, rather than
-// resurrecting it.
-func (e *AutomationExecutor) persistIfActive(ctx context.Context, workspaceID string, ca *domain.ContactAutomation) (bool, error) {
-	updated, err := e.automationRepo.UpdateContactAutomationIfActive(ctx, workspaceID, ca)
+// persistIfActive writes the contact automation only while the row is still active and where at
+// says, then moves at to what it wrote. A concurrent stop-on-reply exit
+// (ExitContactJourneysOnReply flips status to 'exited') is never clobbered back to
+// active/failed/completed, and a run that outlived its claim never moves a journey that another
+// instance took over. A 0-row result means one of these happened: the row is left as it is and
+// false is reported.
+func (e *AutomationExecutor) persistIfActive(ctx context.Context, workspaceID string, at *domain.JourneyPosition, ca *domain.ContactAutomation) (bool, error) {
+	updated, err := e.automationRepo.UpdateContactAutomationIfActive(ctx, workspaceID, *at, ca)
 	if err != nil {
 		return false, err
 	}
 	if !updated {
 		e.logger.WithField("contact_automation_id", ca.ID).
-			Info("Contact automation no longer active (exited concurrently); skipping terminal/retry write")
+			Info("Contact automation exited or taken over by another instance; skipping the write")
+		return false, nil
 	}
-	return updated, nil
+	*at = domain.JourneyPosition{NodeID: ca.CurrentNodeID, ScheduledAt: ca.ScheduledAt}
+	return true, nil
 }
 
 // markAsCompleted marks a contact automation as completed. The completed stat and end event are
 // written only when the journey's row was still active: one ended meanwhile keeps its own end.
-func (e *AutomationExecutor) markAsCompleted(ctx context.Context, workspaceID string, ca *domain.ContactAutomation, reason string) error {
+func (e *AutomationExecutor) markAsCompleted(ctx context.Context, workspaceID string, at *domain.JourneyPosition, ca *domain.ContactAutomation, reason string) error {
 	ca.Status = domain.ContactAutomationStatusCompleted
 	ca.ScheduledAt = nil
 	ca.ExitReason = &reason
@@ -608,7 +710,7 @@ func (e *AutomationExecutor) markAsCompleted(ctx context.Context, workspaceID st
 		"reason":        reason,
 	}).Info("Contact automation completed")
 
-	updated, err := e.persistIfActive(ctx, workspaceID, ca)
+	updated, err := e.persistIfActive(ctx, workspaceID, at, ca)
 	if err != nil || !updated {
 		return err
 	}
@@ -619,7 +721,7 @@ func (e *AutomationExecutor) markAsCompleted(ctx context.Context, workspaceID st
 
 // markAsExited marks a contact automation as exited. The exited stat and end event are written
 // only when the journey's row was still active: one ended meanwhile keeps its own end.
-func (e *AutomationExecutor) markAsExited(ctx context.Context, workspaceID string, ca *domain.ContactAutomation, reason string) error {
+func (e *AutomationExecutor) markAsExited(ctx context.Context, workspaceID string, at *domain.JourneyPosition, ca *domain.ContactAutomation, reason string) error {
 	ca.Status = domain.ContactAutomationStatusExited
 	ca.ScheduledAt = nil
 	ca.ExitReason = &reason
@@ -631,7 +733,7 @@ func (e *AutomationExecutor) markAsExited(ctx context.Context, workspaceID strin
 		"reason":        reason,
 	}).Info("Contact automation exited")
 
-	updated, err := e.persistIfActive(ctx, workspaceID, ca)
+	updated, err := e.persistIfActive(ctx, workspaceID, at, ca)
 	if err != nil || !updated {
 		return err
 	}

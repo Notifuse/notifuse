@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain/mocks"
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/Notifuse/notifuse/pkg/ratelimiter"
+	"github.com/emersion/go-smtp"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
@@ -172,6 +174,26 @@ func TestSMTPBridgeHandlerService_HandleMessage_RefusedBeforeSending(t *testing.
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "user does not have access to workspace")
 		assert.ErrorIs(t, err, domain.ErrUserNotInWorkspace, "the repository's error is kept")
+	})
+
+	t.Run("membership lookup takes too long", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+		workspaceRepo.EXPECT().GetUserWorkspace(gomock.Any(), "api-user-123", "workspace123").
+			DoAndReturn(func(ctx context.Context, _, _ string) (*domain.UserWorkspace, error) {
+				<-ctx.Done()
+				return nil, errors.New("pq: canceling statement due to user request")
+			})
+		service := NewSMTPBridgeHandlerService(nil, nil, workspaceRepo,
+			logger.NewLogger(), []byte(bridgeTestSecret), newBridgeLimiter(t, 5))
+		service.timeout = 10 * time.Millisecond
+
+		err := service.HandleMessage("api-user-123", "sender@example.com", []string{"test@example.com"},
+			bridgeMessage("", bridgePayload))
+
+		var refusal *smtp.SMTPError
+		require.ErrorAs(t, err, &refusal)
+		assert.Equal(t, 451, refusal.Code, "the client keeps its message and sends it again")
 	})
 
 	// Defensive: the repository answers ErrUserNotInWorkspace rather than nil, nil.

@@ -1,0 +1,16 @@
+//go:build !integration
+
+package repository
+
+import "context"
+
+// SendingHooks does nothing outside integration builds: see sending_hook_integration.go.
+type SendingHooks struct{}
+
+func sendingAfterContact(context.Context, string) {}
+
+func sendingBeforeAdmissionCommit(context.Context, string) {}
+
+func sendingBeforeRelaunchInsert(context.Context, string) {}
+
+func sendingBeforeEffectLock(context.Context, string) {}

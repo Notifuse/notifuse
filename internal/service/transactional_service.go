@@ -34,6 +34,14 @@ type TransactionalNotificationService struct {
 	// companyReader reads the companies the test of a template shows (contact.company,
 	// contact.companies); nil shows none. A real send reads them in the email service.
 	companyReader domain.TemplateCompanyReader
+
+	// directSender takes the emails; nil sends them within the call.
+	directSender domain.DirectSender
+}
+
+// SetDirectSender makes the notifications go through the sending engine.
+func (s *TransactionalNotificationService) SetDirectSender(sender domain.DirectSender) {
+	s.directSender = sender
 }
 
 // SetTemplateCompanyReader supplies the reader of the companies shown by the test of a template.
@@ -534,6 +542,24 @@ func (s *TransactionalNotificationService) SendNotification(
 	return result.MessageID, err
 }
 
+// sendDirect gives a notification to the sending engine, once the rights of its caller are
+// checked. The engine reads the notification itself: an external_id already used answers even
+// when the notification is gone.
+func (s *TransactionalNotificationService) sendDirect(ctx context.Context, workspaceID string, params domain.TransactionalNotificationSendParams, canWriteContacts bool) (domain.TransactionalSendResult, error) {
+	source := params.Source
+	if source == "" {
+		source = domain.SendSourceTransactional
+	}
+	result, err := s.directSender.Send(ctx, domain.DirectSend{
+		WorkspaceID: workspaceID, Source: source, ExternalID: params.ExternalID, Contact: params.Contact, CanWriteContacts: canWriteContacts,
+		NotificationID: params.ID, Channels: params.Channels, Data: params.Data, Metadata: params.Metadata, EmailOptions: params.EmailOptions,
+	})
+	if err != nil {
+		return domain.TransactionalSendResult{}, err
+	}
+	return domain.TransactionalSendResult{MessageID: result.MessageID, Deduplicated: result.AlreadyKnown}, nil
+}
+
 // SendNotificationWithResult sends a transactional notification to a contact. Its result says
 // whether the send's external_id was already used, in which case nothing was sent.
 func (s *TransactionalNotificationService) SendNotificationWithResult(
@@ -605,6 +631,14 @@ func (s *TransactionalNotificationService) SendNotificationWithResult(
 			channelList = append(channelList, string(ch))
 		}
 		tracing.AddAttribute(ctx, "channels", channelList)
+	}
+
+	if s.directSender != nil {
+		result, err := s.sendDirect(ctx, workspaceID, params, hasContactsWrite)
+		if err != nil {
+			tracing.MarkSpanError(ctx, err)
+		}
+		return result, err
 	}
 
 	// Get the workspace to retrieve email provider settings
@@ -769,32 +803,8 @@ func (s *TransactionalNotificationService) SendNotificationWithResult(
 			trace.StringAttribute("template_id", templateConfig.TemplateID),
 		)
 
-		// Prepare message data with contact and custom data. The tracking decision
-		// is applied to a copy, before BuildTemplateData, which leaves
-		// tracking_opens_url empty when opens are not tracked.
-		trackingSettings := recipientTrackingSettings(workspace, contact, notification.TrackingSettings)
-
-		// Resolve the tracking/base endpoint: custom endpoint if set, else the API endpoint.
-		trackingSettings.Endpoint = workspace.Settings.ResolveEndpoint(s.apiEndpoint)
-
-		trackingSettings.WorkspaceID = workspaceID
-		trackingSettings.MessageID = messageID
-
-		contactWithList := domain.ContactWithList{
-			Contact: contact,
-		}
-
-		req := domain.TemplateDataRequest{
-			WorkspaceID:         workspace.ID,
-			WorkspaceSecretKey:  workspace.Settings.SecretKey,
-			WorkspaceWebsiteURL: workspace.Settings.WebsiteURL,
-			ContactWithList:     contactWithList,
-			MessageID:           messageID,
-			ProvidedData:        params.Data,
-			TrackingSettings:    trackingSettings,
-			Broadcast:           nil,
-		}
-		templateData, err := domain.BuildTemplateData(req)
+		// Prepare message data with contact and custom data
+		trackingSettings, templateData, err := notificationEmailData(workspace, contact, s.apiEndpoint, messageID, notification.TrackingSettings, params.Data)
 		if err != nil {
 			tracing.MarkSpanError(childCtx, err)
 			childSpan.End()

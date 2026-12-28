@@ -425,6 +425,15 @@ type SendEmailProviderRequest struct {
 	// chain. nil for providers/callers that don't need it.
 	CapturedMessageID *string
 
+	// SMTPMessageID, when set, is the Message-ID header the SMTP and Mailgun transports write, without its
+	// angle brackets, instead of one of its own. The other providers choose theirs.
+	SMTPMessageID string `json:"-"`
+
+	// EnvelopeRecipients, when set, are the only addresses the SMTP transport delivers to: To
+	// and the copies then only fill the headers. To can be empty with them, when the main
+	// recipient cannot be written to and only copies are left.
+	EnvelopeRecipients []string `json:"-"`
+
 	// DKIMSnapshot, when non-nil, holds the workspace's DKIM keys as already read by the
 	// caller for this send or batch. A non-nil empty slice means "read, no key": no
 	// lookup is made. nil means EmailService reads them (through its cache).
@@ -451,7 +460,7 @@ func (r *SendEmailProviderRequest) Validate() error {
 	if r.FromName == "" {
 		return fmt.Errorf("from name is required")
 	}
-	if r.To == "" {
+	if r.To == "" && len(r.EnvelopeRecipients) == 0 {
 		return fmt.Errorf("to address is required")
 	}
 	if r.Subject == "" {

@@ -1,0 +1,103 @@
+{
+  "entry": {
+    "attempts": 0,
+    "contact_email": "ada@example.com",
+    "contact_id": "00000000-0000-4000-8000-0000000000cc",
+    "created_at": "GENERATED",
+    "id": "GENERATED",
+    "integration_id": "mkt",
+    "max_attempts": 3,
+    "message_id": "MESSAGE",
+    "payload": {
+      "blocking_statuses": [
+        "unsubscribed",
+        "bounced",
+        "complained"
+      ],
+      "clicks_tracked": false,
+      "email_options": {
+        "list_unsubscribe_url": "https://api.example.com/unsubscribe-oneclick?email=ada%40example.com&email_hmac=b2033f39179c39c9ef2df4381181b07a8af9019fca53093a8147e58380be54ad&lids=news&mid=MESSAGE&wid=ws",
+        "reply_to": "support@acme.io"
+      },
+      "from_address": "hello@acme.io",
+      "from_name": "News",
+      "html_content": "<!doctype html><html lang=\"und\" dir=\"auto\" xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><head><title></title><!--[if !mso]><!--><meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\"><!--<![endif]--><meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style type=\"text/css\">#outlook a { padding:0; }\n      body { margin:0;padding:0;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%; }\n      table, td { border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt; }\n      img { border:0;height:auto;line-height:100%; outline:none;text-decoration:none;-ms-interpolation-mode:bicubic; }\n      p { display:block;margin:13px 0; }</style><!--[if mso]>\n    <noscript>\n    <xml>\n    <o:OfficeDocumentSettings>\n      <o:AllowPNG/>\n      <o:PixelsPerInch>96</o:PixelsPerInch>\n    </o:OfficeDocumentSettings>\n    </xml>\n    </noscript>\n    <![endif]--><!--[if lte mso 11]>\n    <style type=\"text/css\">\n      .mj-outlook-group-fix { width:100% !important; }\n    </style>\n    <![endif]--><!--[if !mso]><!--><link href=\"https://fonts.googleapis.com/css?family=Ubuntu:300,400,500,700\" rel=\"stylesheet\" type=\"text/css\"><style type=\"text/css\">@import url(https://fonts.googleapis.com/css?family=Ubuntu:300,400,500,700);</style><!--<![endif]--><style type=\"text/css\">@media only screen and (min-width:480px) {\n        .mj-column-per-100 { width:100% !important; max-width: 100%; }\n      }</style><style media=\"screen and (min-width:480px)\">.moz-text-html .mj-column-per-100 { width:100% !important; max-width: 100%; }</style></head><body style=\"word-spacing:normal;\"><div style=\"display:none;font-size:1px;color:#ffffff;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;\">Preview for Ada</div><div aria-roledescription=\"email\" role=\"article\" lang=\"und\" dir=\"auto\" style=\"word-spacing:normal;\"><!--[if mso | IE]><table align=\"center\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" class=\"\" role=\"presentation\" style=\"width:600px;\" width=\"600\" ><tr><td style=\"line-height:0px;font-size:0px;mso-line-height-rule:exactly;\"><![endif]--><div style=\"margin:0px auto;max-width:600px;\"><table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" role=\"presentation\" align=\"center\" style=\"width:100%;\"><tbody><tr><td style=\"direction:ltr;font-size:0px;padding:20px 0;padding-bottom:20px;padding-left:0px;padding-right:0px;padding-top:20px;text-align:center;\"><!--[if mso | IE]><table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\"><tr><td class=\"\" style=\"vertical-align:top;width:600px;\" ><![endif]--><div class=\"mj-column-per-100 mj-outlook-group-fix\" style=\"font-size:0px;text-align:left;direction:ltr;display:inline-block;vertical-align:top;width:100%;\"><table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" role=\"presentation\" width=\"100%\"><tbody><tr><td style=\"vertical-align:top;padding-top:0px;padding-right:0px;padding-bottom:0px;padding-left:0px;\"><table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" role=\"presentation\" width=\"100%\"><tbody><tr><td align=\"left\" style=\"font-size:0px;padding:10px 25px;word-break:break-word;\"><div style=\"font-family:Ubuntu, Helvetica, Arial, sans-serif;font-size:14px;line-height:1.5;text-align:left;color:#000000;\">Hello Ada from Acme, order purchase. <a href=\"https://shop.example.com/orders?id=&amp;utm_campaign=Welcome&amp;utm_content=tpl&amp;utm_medium=email&amp;utm_source=automation\">Order</a> <a href=\"https://elsewhere.example.org/?utm_campaign=Welcome&amp;utm_content=tpl&amp;utm_medium=email&amp;utm_source=automation\">Elsewhere</a> <a href=\"https://api.example.com/notification-center?action=unsubscribe&email=ada%40example.com&email_hmac=b2033f39179c39c9ef2df4381181b07a8af9019fca53093a8147e58380be54ad&lid=news&lname=News+list&mid=MESSAGE&wid=ws\">Unsubscribe</a> <a href=\"https://api.example.com/notification-center?action=confirm&email=ada%40example.com&email_hmac=b2033f39179c39c9ef2df4381181b07a8af9019fca53093a8147e58380be54ad&lid=news&lname=News+list&mid=MESSAGE&wid=ws\">Confirm</a> <a href=\"https://api.example.com/notification-center?email=ada%40example.com&email_hmac=b2033f39179c39c9ef2df4381181b07a8af9019fca53093a8147e58380be54ad&wid=ws\">Preferences</a> <a href=\"https://api.example.com/v/{workspace=ws url= host=api.example.com}\">Browser</a> News list</div></td></tr></tbody></table></td></tr></tbody></table></div><!--[if mso | IE]></td></tr></table><![endif]--></td></tr></tbody></table></div><!--[if mso | IE]></td></tr></table><![endif]--></div></body></html>",
+      "list_id": "news",
+      "opens_tracked": false,
+      "provider_settings": null,
+      "rate_limit_per_minute": 60,
+      "rendered_language": "",
+      "subject": "Order  for Ada",
+      "template_data": {
+        "automation_id": "auto",
+        "automation_name": "Welcome",
+        "confirm_subscription_url": "https://api.example.com/notification-center?action=confirm&email=ada%40example.com&email_hmac=b2033f39179c39c9ef2df4381181b07a8af9019fca53093a8147e58380be54ad&lid=news&lname=News+list&mid=MESSAGE&wid=ws",
+        "contact": {
+          "companies": [
+            {
+              "id": "co1",
+              "is_primary": true,
+              "name": "Acme"
+            }
+          ],
+          "company": {
+            "id": "co1",
+            "is_primary": true,
+            "name": "Acme"
+          },
+          "contact_lists": null,
+          "contact_segments": null,
+          "created_at": "0001-01-01T00:00:00Z",
+          "email": "ada@example.com",
+          "first_name": "Ada",
+          "id": "00000000-0000-4000-8000-0000000000cc",
+          "tracking_clicks_consent": "denied",
+          "tracking_opens_consent": "denied",
+          "updated_at": "0001-01-01T00:00:00Z"
+        },
+        "list": {
+          "id": "news",
+          "name": "News list"
+        },
+        "message_id": "MESSAGE",
+        "notification_center_url": "https://api.example.com/notification-center?email=ada%40example.com&email_hmac=b2033f39179c39c9ef2df4381181b07a8af9019fca53093a8147e58380be54ad&wid=ws",
+        "oneclick_unsubscribe_url": "https://api.example.com/unsubscribe-oneclick?email=ada%40example.com&email_hmac=b2033f39179c39c9ef2df4381181b07a8af9019fca53093a8147e58380be54ad&lids=news&mid=MESSAGE&wid=ws",
+        "tracking_opens_url": "",
+        "tracking_optout_url": "https://api.example.com/notification-center?action=tracking_optout&email=ada%40example.com&email_hmac=b2033f39179c39c9ef2df4381181b07a8af9019fca53093a8147e58380be54ad&wid=ws",
+        "tracking_preferences_url": "https://api.example.com/notification-center?action=tracking&email=ada%40example.com&email_hmac=b2033f39179c39c9ef2df4381181b07a8af9019fca53093a8147e58380be54ad&wid=ws",
+        "trigger_event": {
+          "name": "purchase"
+        },
+        "unsubscribe_url": "https://api.example.com/notification-center?action=unsubscribe&email=ada%40example.com&email_hmac=b2033f39179c39c9ef2df4381181b07a8af9019fca53093a8147e58380be54ad&lid=news&lname=News+list&mid=MESSAGE&wid=ws",
+        "view_in_browser_url": "https://api.example.com/v/{workspace=ws url= host=api.example.com}",
+        "workspace": {
+          "base_url": "https://api.example.com",
+          "website_url": "https://shop.example.com"
+        }
+      },
+      "template_version": 7
+    },
+    "priority": 5,
+    "provider_kind": "smtp",
+    "source_id": "auto",
+    "source_type": "automation",
+    "status": "pending",
+    "template_id": "tpl",
+    "updated_at": "GENERATED"
+  },
+  "result": {
+    "NextNodeID": "n2",
+    "ScheduledAt": null,
+    "Status": "active",
+    "ExitReason": null,
+    "Context": null,
+    "Output": {
+      "message_id": "MESSAGE",
+      "node_type": "email",
+      "queued": true,
+      "template_id": "tpl",
+      "to": "ada@example.com"
+    },
+    "Error": null
+  }
+}

@@ -8,7 +8,7 @@ import (
 
 const (
 	// LeaseDuration is how long a claimed email belongs to the attempt that claimed it.
-	LeaseDuration = 90 * time.Second
+	LeaseDuration = domain.SendLeaseDuration
 	// AttemptBudget is the longest an attempt can take, from the claim to its last write.
 	AttemptBudget = 70 * time.Second
 	// TransmitMargin is the time that must be left, on the lease and on the deadline of the

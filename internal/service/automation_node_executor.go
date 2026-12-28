@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
-	"github.com/Notifuse/notifuse/internal/service/templatecompanies"
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/Notifuse/notifuse/pkg/notifuse_mjml"
 	"github.com/Notifuse/notifuse/pkg/safehttpclient"
@@ -29,6 +28,9 @@ type NodeExecutionResult struct {
 	Context     map[string]interface{}         // Updated context
 	Output      map[string]interface{}         // Output for node execution log
 	Error       error                          // Error if failed
+	// Email is an email to write together with the next state of the journey: the step has not
+	// happened until both are stored.
+	Email *domain.DirectSend
 }
 
 // NodeExecutionParams contains all data needed to execute a node
@@ -152,12 +154,11 @@ type EmailNodeExecutor struct {
 	emailQueueRepo  domain.EmailQueueRepository
 	templateRepo    domain.TemplateRepository
 	workspaceRepo   domain.WorkspaceRepository
-	listRepo        domain.ListRepository
 	contactListRepo domain.ContactListRepository
-	apiEndpoint     string
 	logger          logger.Logger
-	// companyReader reads the companies templates show (contact.company, contact.companies)
-	companyReader domain.TemplateCompanyReader
+	emails          *automationEmailBuilder
+	// direct makes Execute return the email instead of queueing it.
+	direct bool
 }
 
 // NewEmailNodeExecutor creates a new email node executor
@@ -172,14 +173,17 @@ func NewEmailNodeExecutor(
 	companyReader domain.TemplateCompanyReader,
 ) *EmailNodeExecutor {
 	return &EmailNodeExecutor{
-		companyReader:   companyReader,
 		emailQueueRepo:  emailQueueRepo,
 		templateRepo:    templateRepo,
 		workspaceRepo:   workspaceRepo,
-		listRepo:        listRepo,
 		contactListRepo: contactListRepo,
-		apiEndpoint:     apiEndpoint,
 		logger:          log,
+		emails: &automationEmailBuilder{
+			listRepo:      listRepo,
+			companyReader: companyReader,
+			apiEndpoint:   apiEndpoint,
+			logger:        log,
+		},
 	}
 }
 
@@ -213,6 +217,10 @@ func (e *EmailNodeExecutor) Execute(ctx context.Context, params NodeExecutionPar
 	config, err := parseEmailNodeConfig(params.Node.Config)
 	if err != nil {
 		return nil, fmt.Errorf("invalid email node config: %w", err)
+	}
+
+	if e.direct {
+		return e.prepareDirect(ctx, params, config)
 	}
 
 	// 2. Get workspace for email provider
@@ -262,151 +270,30 @@ func (e *EmailNodeExecutor) Execute(ctx context.Context, params NodeExecutionPar
 	blockingStatuses := []domain.ContactListStatus{}
 	if isSubscriptionSensitiveCategory(template.Category) && params.Automation.ListID != "" {
 		blockingStatuses = domain.OptOutContactListStatuses()
-		contactList, clErr := e.contactListRepo.GetContactListIncludingRemoved(
-			ctx,
-			params.WorkspaceID,
-			params.ContactData.Reference(),
-			params.Automation.ListID,
-		)
-		if clErr != nil {
-			// "Not found" means the contact has no row on the list — proceed with sending
-			if _, ok := clErr.(*domain.ErrContactListNotFound); !ok {
-				return nil, fmt.Errorf("failed to check contact subscription status: %w", clErr)
-			}
-		} else {
-			// Contact has a row on the list, removed or not — check status
-			if slices.Contains(blockingStatuses, contactList.Status) {
-				exitReason := string(contactList.Status)
-				e.logger.WithFields(map[string]interface{}{
-					"workspace_id":      params.WorkspaceID,
-					"automation_id":     params.Automation.ID,
-					"contact_email":     params.ContactData.Email,
-					"template_id":       config.TemplateID,
-					"list_id":           params.Automation.ListID,
-					"contact_status":    exitReason,
-					"template_category": template.Category,
-				}).Info("Email node skipped - contact not subscribed for marketing email")
-
-				return &NodeExecutionResult{
-					NextNodeID: nil,
-					Status:     domain.ContactAutomationStatusExited,
-					ExitReason: &exitReason,
-					Output: buildNodeOutput(domain.NodeTypeEmail, map[string]interface{}{
-						"template_id":    config.TemplateID,
-						"skipped":        true,
-						"skip_reason":    exitReason,
-						"contact_status": exitReason,
-						"to":             params.ContactData.Email,
-					}),
-				}, nil
-			}
+		exit, err := e.exitWhenOptedOut(ctx, params, config.TemplateID, blockingStatuses)
+		if exit != nil || err != nil {
+			return exit, err
 		}
 	}
 
 	// 5. Generate message ID
 	messageID := fmt.Sprintf("%s_%s", params.WorkspaceID, uuid.New().String())
 
-	// 6. Setup tracking settings, including this contact's web analytics identity
-	trackingSettings, trackingDecision := e.buildTrackingSettings(params, workspace, config.TemplateID, messageID)
-
-	// 7. Build template data using shared domain.BuildTemplateData
-	var listID, listName string
-	if params.Automation.ListID != "" {
-		list, err := e.listRepo.GetListByID(ctx, params.WorkspaceID, params.Automation.ListID)
-		if err != nil {
-			return nil, fmt.Errorf("failed to get list: %w", err)
-		}
-		listID = list.ID
-		listName = list.Name
-	}
-
-	providedData := domain.MapOfAny{
-		"automation_id":   params.Automation.ID,
-		"automation_name": params.Automation.Name,
-	}
-	// The event that started this journey, which the enrolment stored (see
-	// schema.AutomationEnrollContactWithTriggerFunction): a custom event's properties, the
-	// list or segment the contact joined, the link clicked. A journey that started before
-	// 44.0 has none, and {{ trigger_event }} is then simply absent.
-	if trigger, ok := triggerEventFromContext(params.Contact); ok {
-		providedData["trigger_event"] = trigger
-	}
-
-	templateData, err := domain.BuildTemplateData(domain.TemplateDataRequest{
-		WorkspaceID:         params.WorkspaceID,
-		WorkspaceSecretKey:  workspace.Settings.SecretKey,
-		WorkspaceWebsiteURL: workspace.Settings.WebsiteURL,
-		ContactWithList:     domain.ContactWithList{Contact: params.ContactData, ListID: listID, ListName: listName},
-		MessageID:           messageID,
-		TrackingSettings:    trackingSettings,
-		ProvidedData:        providedData,
-		WebVersion:          true,
+	// 6. Render the email for this contact
+	trigger, _ := triggerEventFromContext(params.Contact)
+	email, err := e.emails.buildAutomationEmail(ctx, automationEmailInput{
+		Workspace:      workspace,
+		Provider:       emailProvider,
+		Template:       template,
+		Contact:        params.ContactData,
+		ListID:         params.Automation.ListID,
+		AutomationID:   params.Automation.ID,
+		AutomationName: params.Automation.Name,
+		TriggerEvent:   trigger,
+		MessageID:      messageID,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("failed to build template data: %w", err)
-	}
-
-	// 8. Resolve language variant based on contact's language
-	contactLang := ""
-	if params.ContactData.Language != nil && !params.ContactData.Language.IsNull {
-		contactLang = params.ContactData.Language.String
-	}
-	renderedLanguage := template.ResolvedLanguage(contactLang, workspace.Settings.DefaultLanguage)
-	emailContent := template.EmailContentForLanguage(renderedLanguage)
-
-	// 8b. The contact's companies, when the content this contact gets shows them. A read
-	// skipped or failed sends without them.
-	if params.ContactData.ID != "" && emailContent.ReferencesCompanies(nil, nil) {
-		deadline, hasDeadline := ctx.Deadline()
-		companies, _ := templatecompanies.Load(ctx, e.companyReader, e.logger, params.WorkspaceID, []string{params.ContactData.ID}, deadline, hasDeadline)
-		domain.AddCompaniesToTemplateData(templateData, companies[params.ContactData.ID])
-	}
-
-	// 9. Compile template
-	compileReq := notifuse_mjml.CompileTemplateRequest{
-		WorkspaceID:      params.WorkspaceID,
-		MessageID:        messageID,
-		TemplateData:     notifuse_mjml.MapOfAny(templateData),
-		TrackingSettings: trackingSettings,
-	}
-	// Wires the resolved variant's tree/source + its inbox-preview override.
-	emailContent.ApplyToCompileRequest(&compileReq, nil)
-	compiledTemplate, err := notifuse_mjml.CompileTemplate(compileReq)
-	if err != nil {
-		return nil, fmt.Errorf("failed to compile template: %w", err)
-	}
-	if !compiledTemplate.Success || compiledTemplate.HTML == nil {
-		errMsg := "template compilation failed"
-		if compiledTemplate.Error != nil {
-			errMsg = compiledTemplate.Error.Message
-		}
-		return nil, fmt.Errorf("%s", errMsg)
-	}
-	htmlContent := *compiledTemplate.HTML
-	if compiledTemplate.TextError != "" {
-		e.logger.WithFields(map[string]interface{}{
-			"automation_id":    params.Automation.ID,
-			"workspace_id":     params.WorkspaceID,
-			"template_id":      template.ID,
-			"template_version": template.Version,
-			"error":            compiledTemplate.TextError,
-		}).Warn("Custom text version could not be used, sending the automatic one")
-	}
-
-	// 10. Process subject line through Liquid templating
-	subject, err := notifuse_mjml.ProcessLiquidTemplate(
-		emailContent.Subject,
-		templateData,
-		"email_subject",
-	)
-	if err != nil {
-		return nil, fmt.Errorf("failed to process subject: %w", err)
-	}
-
-	// 11. Get sender
-	sender := emailProvider.GetSender(emailContent.SenderID)
-	if sender == nil {
-		return nil, fmt.Errorf("no sender configured for email provider")
+		return nil, err
 	}
 
 	// Flag the send for stop-on-reply only when the automation opts in. This drives
@@ -418,9 +305,9 @@ func (e *EmailNodeExecutor) Execute(ctx context.Context, params NodeExecutionPar
 		contactAutomationID = &id
 	}
 
-	// 12. Create queue entry.
+	// 7. Create queue entry.
 	//
-	// Note what this stores: htmlContent carries this contact's nf_id on every
+	// Note what this stores: the HTML carries this contact's nf_id on every
 	// allowed link, and Payload is persisted as JSONB in the workspace's
 	// email_queue table. The row is deleted once the entry is sent (MarkAsSent)
 	// and once the worker gives up on it, but for as long as it waits — a backed
@@ -441,40 +328,33 @@ func (e *EmailNodeExecutor) Execute(ctx context.Context, params NodeExecutionPar
 		MessageID:     messageID,
 		TemplateID:    config.TemplateID,
 		Payload: domain.EmailQueuePayload{
-			FromAddress:         sender.Email,
-			FromName:            sender.Name,
-			Subject:             subject,
-			HTMLContent:         htmlContent,
-			TextContent:         compiledTemplate.CustomText(),
+			FromAddress:         email.Sender.Email,
+			FromName:            email.Sender.Name,
+			Subject:             email.Subject,
+			HTMLContent:         email.HTML,
+			TextContent:         email.Text,
 			RateLimitPerMinute:  emailProvider.RateLimitPerMinute,
 			ContactAutomationID: contactAutomationID,
 			// The list this email is sent for, as broadcasts set it. The worker stores
 			// it as message_history.list_id, which the complaint/bounce trigger needs
 			// to record the contact's status on the list.
-			ListID:           listID,
+			ListID:           params.Automation.ListID,
 			BlockingStatuses: blockingStatuses,
 			// The version and data it was rendered from, as broadcasts record them: the
 			// worker stores both in message_history, where the web version and the
 			// console's message preview render the email again from them.
 			TemplateVersion:  int(template.Version),
-			TemplateData:     templateData,
-			RenderedLanguage: &renderedLanguage,
-			EmailOptions: domain.EmailOptions{
-				ReplyTo: emailContent.ReplyTo,
-			},
+			TemplateData:     email.TemplateData,
+			RenderedLanguage: &email.RenderedLanguage,
+			EmailOptions:     email.Options,
 		},
 		MaxAttempts: 3,
 		CreatedAt:   time.Now().UTC(),
 		UpdatedAt:   time.Now().UTC(),
 	}
-	entry.Payload.OpensTracked, entry.Payload.ClicksTracked = trackingDecision.TrackedFlags()
+	entry.Payload.OpensTracked, entry.Payload.ClicksTracked = email.Tracking.TrackedFlags()
 
-	// 13. Add List-Unsubscribe header for RFC-8058 compliance
-	if url, ok := templateData["oneclick_unsubscribe_url"].(string); ok && url != "" {
-		entry.Payload.EmailOptions.ListUnsubscribeURL = url
-	}
-
-	// 14. Enqueue the email
+	// 8. Enqueue the email
 	if err := e.emailQueueRepo.Enqueue(ctx, params.WorkspaceID, []*domain.EmailQueueEntry{entry}); err != nil {
 		return nil, fmt.Errorf("failed to enqueue email: %w", err)
 	}
@@ -499,83 +379,87 @@ func (e *EmailNodeExecutor) Execute(ctx context.Context, params NodeExecutionPar
 	}, nil
 }
 
-// buildTrackingSettings assembles the settings one automation email is compiled
-// with: the endpoint its links are rewritten against, the automation's UTM
-// tagging, and the web analytics identity minted for THIS contact — one
-// enrolment, one recipient, one token. Callers must have validated
-// params.ContactData and params.Automation, as Execute does.
-//
-// The identity gate is the feature being on AND at least one declared
-// destination. An empty allowlist is not "no opinion": the workspace-level
-// reading of the same list, WebAnalyticsSettings.MatchesAllowedDomain, answers
-// true for every hostname when it is empty, so a workspace that enabled web
-// analytics without naming a domain must mint nothing here rather than inherit
-// that fail-open. The per-link host match runs later, in TrackLinks, against
-// these same hosts. The token is also withheld from a contact whose click
-// consent does not allow tracking: it identifies them on the site.
-//
-// Opens and clicks follow the workspace policy and the contact's consent; the
-// decision is returned so the queue entry records what the email tracks.
-//
-// Splitting this out of Execute is what makes that gate testable: with the
-// emptiness check gone, a token is minted but applyIdentityParam still writes
-// nothing, because it returns early on an empty host list too. The compiled HTML
-// therefore looks identical either way — what changed is that these settings now
-// carry a live per-contact credential into the compiler, held out of the email's
-// links by that one downstream check alone.
+// exitWhenOptedOut ends the journey of a contact whose status on the list of the automation is
+// one of blocking, and returns nil when the email can go on. Removed from the list or not, the
+// contact keeps that status; without a row there, it is emailed.
+func (e *EmailNodeExecutor) exitWhenOptedOut(ctx context.Context, params NodeExecutionParams, templateID string, blocking []domain.ContactListStatus) (*NodeExecutionResult, error) {
+	contactList, err := e.contactListRepo.GetContactListIncludingRemoved(ctx, params.WorkspaceID, params.ContactData.Reference(), params.Automation.ListID)
+	if err != nil {
+		if _, ok := err.(*domain.ErrContactListNotFound); ok {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to check contact subscription status: %w", err)
+	}
+	if !slices.Contains(blocking, contactList.Status) {
+		return nil, nil
+	}
+	exitReason := string(contactList.Status)
+	e.logger.WithFields(map[string]interface{}{
+		"workspace_id":   params.WorkspaceID,
+		"automation_id":  params.Automation.ID,
+		"contact_email":  params.ContactData.Email,
+		"template_id":    templateID,
+		"list_id":        params.Automation.ListID,
+		"contact_status": exitReason,
+	}).Info("Email node skipped - contact opted out of the list")
+	return &NodeExecutionResult{
+		Status:     domain.ContactAutomationStatusExited,
+		ExitReason: &exitReason,
+		Output: buildNodeOutput(domain.NodeTypeEmail, map[string]interface{}{
+			"template_id":    templateID,
+			"skipped":        true,
+			"skip_reason":    exitReason,
+			"contact_status": exitReason,
+			"to":             params.ContactData.Email,
+		}),
+	}, nil
+}
+
+// prepareDirect returns the email of the step for the sending engine. Every email of an
+// automation respects the refusals of its list, whatever the category of its template.
+func (e *EmailNodeExecutor) prepareDirect(ctx context.Context, params NodeExecutionParams, config *domain.EmailNodeConfig) (*NodeExecutionResult, error) {
+	if params.Automation.ListID != "" {
+		exit, err := e.exitWhenOptedOut(ctx, params, config.TemplateID, domain.OptOutContactListStatuses())
+		if exit != nil || err != nil {
+			return exit, err
+		}
+	}
+	email := &domain.DirectSend{
+		WorkspaceID: params.WorkspaceID, Source: domain.SendSourceAutomation, MessageID: fmt.Sprintf("%s_%s", params.WorkspaceID, uuid.New().String()),
+		Contact: params.ContactData, TemplateID: config.TemplateID, ListID: params.Automation.ListID,
+	}
+	if config.IntegrationID != nil {
+		email.IntegrationID = *config.IntegrationID
+	}
+	return &NodeExecutionResult{
+		NextNodeID: params.Node.NextNodeID,
+		Status:     domain.ContactAutomationStatusActive,
+		Email:      email,
+		Output: buildNodeOutput(domain.NodeTypeEmail, map[string]interface{}{
+			"template_id": config.TemplateID,
+			"message_id":  email.MessageID,
+			"to":          params.ContactData.Email,
+			"queued":      true,
+		}),
+	}, nil
+}
+
+// buildTrackingSettings returns the settings the email of a journey is compiled with, and the
+// tracking decision they follow. Callers must have validated params.ContactData and
+// params.Automation, as Execute does.
 func (e *EmailNodeExecutor) buildTrackingSettings(
 	params NodeExecutionParams,
 	workspace *domain.Workspace,
 	templateID string,
 	messageID string,
 ) (notifuse_mjml.TrackingSettings, domain.EmailTrackingDecision) {
-	decision := domain.ResolveEmailTracking(workspace.Settings.TrackingPolicy(), params.ContactData, "")
-
-	var identifyToken string
-	var identifyAllowedHosts []string
-	if wa := workspace.Settings.WebAnalytics; decision.Identify && wa.CanIdentifyFromEmailLinks() {
-		token, err := domain.BuildWebIdentifyToken(
-			params.ContactData.Email,
-			params.ContactData.ID,
-			workspace.Settings.SecretKey,
-			domain.WebIdentifyTokenTTL,
-			time.Now().UTC(),
-		)
-		if err != nil {
-			// Identity is an analytics enrichment on top of the send; the send is
-			// the legitimate work. A token that cannot be built costs the visit its
-			// attribution, never the automation's email.
-			e.logger.WithFields(map[string]interface{}{
-				"error":         err.Error(),
-				"workspace_id":  params.WorkspaceID,
-				"automation_id": params.Automation.ID,
-				"message_id":    messageID,
-			}).Error("Failed to mint the web analytics identity token, sending without it")
-		} else {
-			identifyToken = token
-			identifyAllowedHosts = wa.AllowedDomains
-		}
-	}
-
-	settings := notifuse_mjml.TrackingSettings{
-		// Custom endpoint if set, else the API endpoint.
-		Endpoint:    workspace.Settings.ResolveEndpoint(e.apiEndpoint),
-		UTMSource:   "automation",
-		UTMMedium:   "email",
-		UTMCampaign: params.Automation.Name,
-		UTMContent:  templateID,
-		WorkspaceID: params.WorkspaceID,
-		MessageID:   messageID,
-		// Request-scoped, and both json:"-": the credential reaches the compiler
-		// without ever reaching a stored tracking_settings row. That says nothing
-		// about the HTML the compiler returns, which Execute does persist — see
-		// the queue entry it builds.
-		IdentifyToken:        identifyToken,
-		IdentifyAllowedHosts: identifyAllowedHosts,
-		SigningKey:           domain.TrackingSigningKey(workspace.Settings.SecretKey),
-	}
-	decision.Apply(&settings)
-	return settings, decision
+	return e.emails.trackingSettings(automationEmailInput{
+		Workspace:      workspace,
+		Contact:        params.ContactData,
+		AutomationID:   params.Automation.ID,
+		AutomationName: params.Automation.Name,
+		MessageID:      messageID,
+	}, templateID)
 }
 
 // parseEmailNodeConfig parses email node configuration from map

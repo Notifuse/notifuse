@@ -519,47 +519,53 @@ func lockRequiredLists(ctx context.Context, tx *sql.Tx, listIDs []string) ([]dom
 	return unusable, nil
 }
 
-// UpdateContactAutomationIfActive persists the contact automation only while its
-// row is still 'active' (optimistic lock). Returns false (without error) when no
-// row was updated — i.e. the journey was concurrently exited (e.g. by a reply
-// interrupt) — so the executor can stop instead of clobbering the exit.
-func (r *AutomationRepository) UpdateContactAutomationIfActive(ctx context.Context, workspaceID string, ca *domain.ContactAutomation) (bool, error) {
-	contextJSON, err := json.Marshal(ca.Context)
-	if err != nil {
-		return false, fmt.Errorf("failed to marshal context: %w", err)
-	}
-
+// UpdateContactAutomationIfActive persists the contact automation only while its row is still
+// 'active' and where from says (optimistic lock), then sets ca.ScheduledAt to the time as
+// stored. Returns false (without error) when no row was updated: the journey was concurrently
+// exited (e.g. by a reply interrupt), or another instance took it over once this one's claim
+// had ended, so the executor can stop instead of clobbering the exit or moving it back.
+func (r *AutomationRepository) UpdateContactAutomationIfActive(ctx context.Context, workspaceID string, from domain.JourneyPosition, ca *domain.ContactAutomation) (bool, error) {
 	db, err := r.getDB(ctx, workspaceID)
 	if err != nil {
 		return false, fmt.Errorf("failed to get database connection: %w", err)
 	}
+	written, scheduledAt, err := writeJourney(ctx, db, from, ca, "")
+	if err != nil || !written {
+		return false, err
+	}
+	ca.ScheduledAt = scheduledAt
+	return true, nil
+}
 
-	query, args, err := automationPsql.
-		Update("contact_automations").
-		Set("current_node_id", ca.CurrentNodeID).
-		Set("status", ca.Status).
-		Set("exit_reason", ca.ExitReason).
-		Set("scheduled_at", ca.ScheduledAt).
-		Set("context", contextJSON).
-		Set("retry_count", ca.RetryCount).
-		Set("last_error", ca.LastError).
-		Set("last_retry_at", ca.LastRetryAt).
-		Set("max_retries", ca.MaxRetries).
-		Where(sq.Eq{"id": ca.ID, "status": domain.ContactAutomationStatusActive}).
-		ToSql()
+// writeJourney writes the next state of an active journey that is still where from says, and
+// returns the time stored on it. Both parts of the position can be empty: a journey whose last
+// step was a delay has no node. condition is added to the WHERE clause.
+func writeJourney(ctx context.Context, rows sendingRows, from domain.JourneyPosition, next *domain.ContactAutomation, condition string) (written bool, scheduledAt *time.Time, err error) {
+	contextJSON, err := json.Marshal(next.Context)
 	if err != nil {
-		return false, fmt.Errorf("failed to build query: %w", err)
+		return false, nil, fmt.Errorf("failed to marshal context: %w", err)
 	}
-
-	result, err := db.ExecContext(ctx, query, args...)
+	var stored sql.NullTime
+	err = rows.QueryRowContext(ctx, `
+		UPDATE contact_automations
+		SET current_node_id = $1, status = $2, exit_reason = $3, scheduled_at = $4, context = $5,
+			retry_count = $6, last_error = $7, last_retry_at = $8, max_retries = $9
+		WHERE id = $10 AND status = 'active'
+			AND current_node_id IS NOT DISTINCT FROM $11 AND scheduled_at IS NOT DISTINCT FROM $12 `+condition+`
+		RETURNING scheduled_at`,
+		next.CurrentNodeID, next.Status, next.ExitReason, next.ScheduledAt, contextJSON,
+		next.RetryCount, next.LastError, next.LastRetryAt, next.MaxRetries,
+		next.ID, from.NodeID, from.ScheduledAt).Scan(&stored)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil, nil
+	}
 	if err != nil {
-		return false, fmt.Errorf("failed to update contact automation: %w", err)
+		return false, nil, fmt.Errorf("failed to update contact automation: %w", err)
 	}
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return false, fmt.Errorf("failed to get rows affected: %w", err)
+	if stored.Valid {
+		scheduledAt = &stored.Time
 	}
-	return rowsAffected > 0, nil
+	return true, scheduledAt, nil
 }
 
 // ExitContactJourneysOnReply marks the contact's active journeys as exited when
@@ -1318,27 +1324,29 @@ func (r *AutomationRepository) ReleaseContactAutomationClaim(ctx context.Context
 }
 
 // RenewContactAutomationClaim extends a claim to NOW() + lease, only while the journey is
-// still active and still holds the claim token (its scheduled_at as the claim set it). It
-// returns false when another instance claimed the journey since, or when it ended.
-func (r *AutomationRepository) RenewContactAutomationClaim(ctx context.Context, workspaceID, id string, token time.Time, lease time.Duration) (bool, error) {
+// still active and still holds the claim token (its scheduled_at as the claim set it), and
+// returns the new token. It returns false when another instance claimed the journey since, or
+// when it ended.
+func (r *AutomationRepository) RenewContactAutomationClaim(ctx context.Context, workspaceID, id string, token time.Time, lease time.Duration) (time.Time, bool, error) {
 	db, err := r.getDB(ctx, workspaceID)
 	if err != nil {
-		return false, fmt.Errorf("failed to get database connection: %w", err)
+		return time.Time{}, false, fmt.Errorf("failed to get database connection: %w", err)
 	}
 
-	result, err := db.ExecContext(ctx, `
+	var renewed time.Time
+	err = db.QueryRowContext(ctx, `
 		UPDATE contact_automations
 		SET scheduled_at = NOW() + $3 * INTERVAL '1 millisecond'
 		WHERE id = $1 AND status = 'active' AND scheduled_at = $2
-	`, id, token, lease.Milliseconds())
-	if err != nil {
-		return false, fmt.Errorf("failed to renew contact automation claim: %w", err)
+		RETURNING scheduled_at
+	`, id, token, lease.Milliseconds()).Scan(&renewed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, false, nil
 	}
-	n, err := result.RowsAffected()
 	if err != nil {
-		return false, fmt.Errorf("failed to read renewed claim: %w", err)
+		return time.Time{}, false, fmt.Errorf("failed to renew contact automation claim: %w", err)
 	}
-	return n == 1, nil
+	return renewed, true, nil
 }
 
 // ClaimScheduledContactAutomationsGlobal claims up to limit due journeys across all
@@ -1395,6 +1403,17 @@ func (r *AutomationRepository) CreateNodeExecution(ctx context.Context, workspac
 
 // CreateNodeExecutionTx creates a new node execution entry within a transaction
 func (r *AutomationRepository) CreateNodeExecutionTx(ctx context.Context, tx *sql.Tx, workspaceID string, entry *domain.NodeExecution) error {
+	if tx != nil {
+		return insertNodeExecution(ctx, tx, entry)
+	}
+	db, err := r.getDB(ctx, workspaceID)
+	if err != nil {
+		return fmt.Errorf("failed to get database connection: %w", err)
+	}
+	return insertNodeExecution(ctx, db, entry)
+}
+
+func insertNodeExecution(ctx context.Context, rows sendingRows, entry *domain.NodeExecution) error {
 	outputJSON, err := json.Marshal(entry.Output)
 	if err != nil {
 		return fmt.Errorf("failed to marshal output: %w", err)
@@ -1414,25 +1433,9 @@ func (r *AutomationRepository) CreateNodeExecutionTx(ctx context.Context, tx *sq
 	if err != nil {
 		return fmt.Errorf("failed to build query: %w", err)
 	}
-
-	var execer interface {
-		ExecContext(ctx context.Context, query string, args ...interface{}) (sql.Result, error)
-	}
-	if tx != nil {
-		execer = tx
-	} else {
-		db, err := r.getDB(ctx, workspaceID)
-		if err != nil {
-			return fmt.Errorf("failed to get database connection: %w", err)
-		}
-		execer = db
-	}
-
-	_, err = execer.ExecContext(ctx, query, args...)
-	if err != nil {
+	if _, err := rows.ExecContext(ctx, query, args...); err != nil {
 		return fmt.Errorf("failed to create node execution: %w", err)
 	}
-
 	return nil
 }
 

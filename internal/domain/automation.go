@@ -1050,18 +1050,20 @@ type AutomationRepository interface {
 	ListContactAutomations(ctx context.Context, workspaceID string, filter ContactAutomationFilter) ([]*ContactAutomation, int, error)
 	UpdateContactAutomation(ctx context.Context, workspaceID string, ca *ContactAutomation) error
 	UpdateContactAutomationTx(ctx context.Context, tx *sql.Tx, workspaceID string, ca *ContactAutomation) error
-	// UpdateContactAutomationIfActive persists the contact automation only while its
-	// row is still 'active' (optimistic lock). Returns false (no error) when no row
-	// was updated — i.e. the journey was concurrently exited (e.g. by a reply
-	// interrupt) — so the executor stops instead of clobbering the exit.
-	UpdateContactAutomationIfActive(ctx context.Context, workspaceID string, ca *ContactAutomation) (bool, error)
+	// UpdateContactAutomationIfActive persists the contact automation only while its row is
+	// still 'active' and where from says (optimistic lock). It then sets ca.ScheduledAt to
+	// the time as stored, which the next write must give. Returns false (no error) when no
+	// row was updated: the journey was concurrently exited (e.g. by a reply interrupt), or
+	// another instance took it over, so the executor stops instead of clobbering that.
+	UpdateContactAutomationIfActive(ctx context.Context, workspaceID string, from JourneyPosition, ca *ContactAutomation) (bool, error)
 	// ClaimScheduledContactAutomations takes up to limit due journeys of live automations and
 	// moves their scheduled_at to now + lease in the same statement, so that no other instance
 	// takes them meanwhile. Each journey's ScheduledAt is its claim token.
 	ClaimScheduledContactAutomations(ctx context.Context, workspaceID string, limit int, lease time.Duration) ([]*ContactAutomation, error)
 	// RenewContactAutomationClaim extends a claim to now + lease while the journey is active and
-	// still holds token; false when another instance claimed it since or it ended.
-	RenewContactAutomationClaim(ctx context.Context, workspaceID, id string, token time.Time, lease time.Duration) (bool, error)
+	// still holds token, and returns the new token; false when another instance claimed it
+	// since or it ended.
+	RenewContactAutomationClaim(ctx context.Context, workspaceID, id string, token time.Time, lease time.Duration) (time.Time, bool, error)
 	// ReleaseContactAutomationClaim makes a claimed journey due now while it is active and still
 	// holds token; false when another instance claimed it since or it ended.
 	ReleaseContactAutomationClaim(ctx context.Context, workspaceID, id string, token time.Time) (bool, error)

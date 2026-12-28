@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -76,7 +77,7 @@ func (s *OAuth2TokenService) GetAccessToken(ctx context.Context, settings *domai
 	case "google":
 		accessToken, expiresAt, err = s.fetchGoogleToken(ctx, settings)
 	default:
-		return "", fmt.Errorf("unsupported OAuth2 provider: %s", settings.OAuth2Provider)
+		return "", &oauth2TokenRefusedError{fmt.Sprintf("unsupported OAuth2 provider: %s", settings.OAuth2Provider)}
 	}
 
 	if err != nil {
@@ -169,6 +170,12 @@ func (s *OAuth2TokenService) fetchGoogleToken(ctx context.Context, settings *dom
 	return s.fetchToken(ctx, tokenURL, data)
 }
 
+// oauth2TokenRefusedError says that the identity provider refuses the credentials: asking
+// again gives the same answer.
+type oauth2TokenRefusedError struct{ text string }
+
+func (e *oauth2TokenRefusedError) Error() string { return e.text }
+
 // fetchToken makes the HTTP request to fetch an OAuth2 token
 func (s *OAuth2TokenService) fetchToken(ctx context.Context, tokenURL string, data url.Values) (string, time.Time, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, tokenURL, strings.NewReader(data.Encode()))
@@ -190,7 +197,12 @@ func (s *OAuth2TokenService) fetchToken(ctx context.Context, tokenURL string, da
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return "", time.Time{}, fmt.Errorf("OAuth2 token request failed with status %d: %s", resp.StatusCode, string(body))
+		text := fmt.Sprintf("OAuth2 token request failed with status %d: %s", resp.StatusCode, string(body))
+		switch resp.StatusCode {
+		case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden:
+			return "", time.Time{}, &oauth2TokenRefusedError{text}
+		}
+		return "", time.Time{}, errors.New(text)
 	}
 
 	var tokenResp tokenResponse

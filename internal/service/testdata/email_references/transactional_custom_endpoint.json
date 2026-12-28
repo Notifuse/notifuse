@@ -1,0 +1,66 @@
+{
+  "IntegrationID": "tx",
+  "FromAddress": "hello@acme.io",
+  "FromName": "Service",
+  "To": "ada@example.com",
+  "Subject": "Order 42 for Ada",
+  "HTML": "<!doctype html><html lang=\"und\" dir=\"auto\" xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><head><title></title><!--[if !mso]><!--><meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\"><!--<![endif]--><meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style type=\"text/css\">#outlook a { padding:0; }\n      body { margin:0;padding:0;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%; }\n      table, td { border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt; }\n      img { border:0;height:auto;line-height:100%; outline:none;text-decoration:none;-ms-interpolation-mode:bicubic; }\n      p { display:block;margin:13px 0; }</style><!--[if mso]>\n    <noscript>\n    <xml>\n    <o:OfficeDocumentSettings>\n      <o:AllowPNG/>\n      <o:PixelsPerInch>96</o:PixelsPerInch>\n    </o:OfficeDocumentSettings>\n    </xml>\n    </noscript>\n    <![endif]--><!--[if lte mso 11]>\n    <style type=\"text/css\">\n      .mj-outlook-group-fix { width:100% !important; }\n    </style>\n    <![endif]--><!--[if !mso]><!--><link href=\"https://fonts.googleapis.com/css?family=Ubuntu:300,400,500,700\" rel=\"stylesheet\" type=\"text/css\"><style type=\"text/css\">@import url(https://fonts.googleapis.com/css?family=Ubuntu:300,400,500,700);</style><!--<![endif]--><style type=\"text/css\">@media only screen and (min-width:480px) {\n        .mj-column-per-100 { width:100% !important; max-width: 100%; }\n      }</style><style media=\"screen and (min-width:480px)\">.moz-text-html .mj-column-per-100 { width:100% !important; max-width: 100%; }</style></head><body style=\"word-spacing:normal;\"><div style=\"display:none;font-size:1px;color:#ffffff;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;\">Preview for Ada</div><div aria-roledescription=\"email\" role=\"article\" lang=\"und\" dir=\"auto\" style=\"word-spacing:normal;\"><!--[if mso | IE]><table align=\"center\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" class=\"\" role=\"presentation\" style=\"width:600px;\" width=\"600\" ><tr><td style=\"line-height:0px;font-size:0px;mso-line-height-rule:exactly;\"><![endif]--><div style=\"margin:0px auto;max-width:600px;\"><table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" role=\"presentation\" align=\"center\" style=\"width:100%;\"><tbody><tr><td style=\"direction:ltr;font-size:0px;padding:20px 0;padding-bottom:20px;padding-left:0px;padding-right:0px;padding-top:20px;text-align:center;\"><!--[if mso | IE]><table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\"><tr><td class=\"\" style=\"vertical-align:top;width:600px;\" ><![endif]--><div class=\"mj-column-per-100 mj-outlook-group-fix\" style=\"font-size:0px;text-align:left;direction:ltr;display:inline-block;vertical-align:top;width:100%;\"><table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" role=\"presentation\" width=\"100%\"><tbody><tr><td style=\"vertical-align:top;padding-top:0px;padding-right:0px;padding-bottom:0px;padding-left:0px;\"><table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" role=\"presentation\" width=\"100%\"><tbody><tr><td align=\"left\" style=\"font-size:0px;padding:10px 25px;word-break:break-word;\"><div style=\"font-family:Ubuntu, Helvetica, Arial, sans-serif;font-size:14px;line-height:1.5;text-align:left;color:#000000;\">Hello Ada from Acme, order 42. <a href=\"https://links.acme.io/r/{workspace=ws url=https://shop.example.com/orders?id=42&utm_campaign=orders&utm_content=tpl&utm_medium=email&utm_source=shop&nf_id={{"c":"00000000-0000-4000-8000-0000000000cc","e":"ada@example.com","v":2,"x":"DATE"}} host=}\">Order</a> <a href=\"https://links.acme.io/r/{workspace=ws url=https://elsewhere.example.org/?utm_campaign=orders&utm_content=tpl&utm_medium=email&utm_source=shop host=}\">Elsewhere</a> <a href=\"\">Unsubscribe</a> <a href=\"\">Confirm</a> <a href=\"https://links.acme.io/notification-center?email=ada%40example.com&email_hmac=b2033f39179c39c9ef2df4381181b07a8af9019fca53093a8147e58380be54ad&wid=ws\">Preferences</a> <a href=\"\">Browser</a></div></td></tr></tbody></table></td></tr></tbody></table></div><!--[if mso | IE]></td></tr></table><![endif]--></td></tr></tbody></table></div><!--[if mso | IE]></td></tr></table><![endif]--></div><table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" role=\"presentation\" width=\"100%\"><tr><td style=\"line-height:0px;font-size:0px;mso-line-height-rule:exactly;\"><img src=\"https://links.acme.io/t/{workspace=ws url= host=}\" alt=\"\" style=\"border:0;display:block;outline:none;text-decoration:none;\"></td></tr></table></body></html>",
+  "Text": "Hello Ada from Acme, order 42. Order (https://links.acme.io/r/{workspace=ws url=https://shop.example.com/orders?id=42&utm_campaign=orders&utm_content=tpl&utm_medium=email&utm_source=shop&nf_id={{"c":"00000000-0000-4000-8000-0000000000cc","e":"ada@example.com","v":2,"x":"DATE"}} host=}) Elsewhere (https://links.acme.io/r/{workspace=ws url=https://elsewhere.example.org/?utm_campaign=orders&utm_content=tpl&utm_medium=email&utm_source=shop host=}) Unsubscribe Confirm Preferences (https://links.acme.io/notification-center?email=ada%40example.com&email_hmac=b2033f39179c39c9ef2df4381181b07a8af9019fca53093a8147e58380be54ad&wid=ws) Browser\n",
+  "Options": {
+    "reply_to": "support@acme.io"
+  },
+  "ListUnsubscribeURL": "",
+  "DKIMDomain": "acme.io",
+  "History": {
+    "channel": "email",
+    "clicks_tracked": true,
+    "contact_email": "ada@example.com",
+    "contact_id": "00000000-0000-4000-8000-0000000000cc",
+    "created_at": "DATE",
+    "id": "MESSAGE",
+    "message_data": {
+      "data": {
+        "contact": {
+          "companies": [
+            {
+              "id": "co1",
+              "is_primary": true,
+              "name": "Acme"
+            }
+          ],
+          "company": {
+            "id": "co1",
+            "is_primary": true,
+            "name": "Acme"
+          },
+          "contact_lists": null,
+          "contact_segments": null,
+          "created_at": "0001-01-01T00:00:00Z",
+          "email": "ada@example.com",
+          "first_name": "Ada",
+          "id": "00000000-0000-4000-8000-0000000000cc",
+          "updated_at": "0001-01-01T00:00:00Z"
+        },
+        "message_id": "MESSAGE",
+        "notification_center_url": "https://links.acme.io/notification-center?email=ada%40example.com&email_hmac=b2033f39179c39c9ef2df4381181b07a8af9019fca53093a8147e58380be54ad&wid=ws",
+        "order": {
+          "id": 42
+        },
+        "tracking_opens_url": "https://links.acme.io/t/{workspace=ws url= host=}",
+        "tracking_optout_url": "https://links.acme.io/notification-center?action=tracking_optout&email=ada%40example.com&email_hmac=b2033f39179c39c9ef2df4381181b07a8af9019fca53093a8147e58380be54ad&wid=ws",
+        "tracking_preferences_url": "https://links.acme.io/notification-center?action=tracking&email=ada%40example.com&email_hmac=b2033f39179c39c9ef2df4381181b07a8af9019fca53093a8147e58380be54ad&wid=ws",
+        "view_in_browser_url": "",
+        "workspace": {
+          "base_url": "https://links.acme.io",
+          "website_url": "https://shop.example.com"
+        }
+      }
+    },
+    "opens_tracked": true,
+    "sent_at": "DATE",
+    "template_id": "tpl",
+    "template_version": 7,
+    "transactional_notification_id": "order",
+    "updated_at": "DATE"
+  }
+}

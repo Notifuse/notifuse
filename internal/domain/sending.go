@@ -82,6 +82,7 @@ const (
 	NotSentCauseRecipientRefused     NotSentCause = "recipient_refused"
 	NotSentCauseIntegrationDeleted   NotSentCause = "integration_deleted"
 	NotSentCauseMaxAttemptsExhausted NotSentCause = "max_attempts_exhausted"
+	NotSentCauseProviderRefused      NotSentCause = "provider_refused"
 )
 
 // DeferReason is why an email waits before its next attempt.

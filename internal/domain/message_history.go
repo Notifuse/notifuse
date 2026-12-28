@@ -49,9 +49,18 @@ type ChannelOptions struct {
 	CC             []string `json:"cc,omitempty"`
 	BCC            []string `json:"bcc,omitempty"`
 	ReplyTo        string   `json:"reply_to,omitempty"`
+	// RemovedRecipients are the addresses the email was not sent to, although it was sent to
+	// the others.
+	RemovedRecipients []RemovedRecipient `json:"removed_recipients,omitempty"`
 
 	// Future: SMS options would go here
 	// Future: Push notification options would go here
+}
+
+// RemovedRecipient is an address an email was not sent to, and why.
+type RemovedRecipient struct {
+	Address string       `json:"address"`
+	Cause   NotSentCause `json:"cause"`
 }
 
 // Value implements the driver.Valuer interface for database storage

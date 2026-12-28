@@ -1,0 +1,157 @@
+package domain
+
+import (
+	"errors"
+	"time"
+)
+
+var (
+	// ErrSendLeaseLost is an attempt that no longer holds its email: another one took it over,
+	// or it is concluded. Nothing was written.
+	ErrSendLeaseLost = errors.New("the email is held by another attempt")
+	// ErrSendAlreadyAccepted is an attempt on an email a provider is known to have taken. What
+	// was left of the request is deleted.
+	ErrSendAlreadyAccepted = errors.New("a provider already took the email")
+)
+
+// SendLeaseDuration is how long a claimed email or effect belongs to the worker that claimed it.
+const SendLeaseDuration = 90 * time.Second
+
+// SendClaimQuery chooses the requests a worker takes for one integration.
+type SendClaimQuery struct {
+	Role          SendRole
+	IntegrationID string
+	// SendsRole tells whether the integration is the one of the role. Without it, only the
+	// requests that name the integration are taken.
+	SendsRole bool
+	Limit     int
+}
+
+// SendClaim is an attempt on a request: it holds the request until its lease ends.
+type SendClaim struct {
+	Request SendRequest
+	// IntegrationID is the integration the request was taken for, or "" when the one it
+	// requires does not exist any more.
+	IntegrationID string
+}
+
+// SendAttemptInputs is what an attempt reads before it builds the email.
+type SendAttemptInputs struct {
+	Sealed SealedSendInputs
+	// Contact is nil when it was deleted.
+	Contact *Contact
+}
+
+// SendAddressState is why an address may no longer receive emails.
+type SendAddressState struct {
+	HardBounced       bool
+	Complained        bool
+	SoftBounceBlocked bool
+}
+
+// SendFinalCheck is what is read under lock just before an email is given to its provider.
+type SendFinalCheck struct {
+	Now            time.Time
+	ExpiresAt      time.Time
+	LeaseUntil     time.Time
+	ContactGone    bool
+	AddressChanged bool
+	// Addresses holds the state of the recipient and of the copies that have one, by address as
+	// it was given.
+	Addresses map[string]SendAddressState
+	// ListStatus is the status of the contact on the list of the email, and KeptListStatus the
+	// one kept for its address. Both are "" when there is none.
+	ListStatus     ContactListStatus
+	KeptListStatus ContactListStatus
+	// JourneyStatus is the status of the journey of the email, or "" when it does not exist.
+	JourneyStatus ContactAutomationStatus
+	// ReplyPending tells that the contact replied, and that the reply will end the journey.
+	ReplyPending bool
+}
+
+// SendVerdict is what a SendFinalCheck leads to: Trace when the email leaves, or Conclusion.
+type SendVerdict struct {
+	Trace      *SendTrace
+	Conclusion *SendConclusion
+}
+
+// SendTrace is what the history keeps of an email that is about to leave.
+type SendTrace struct {
+	SMTPMessageID   string
+	TemplateVersion int64
+	MessageData     MessageData
+	// SecretKey is the key of the workspace, which encrypts MessageData.
+	SecretKey      string
+	ChannelOptions *ChannelOptions
+	OpensTracked   *bool
+	ClicksTracked  *bool
+}
+
+// SendConclusion is what an attempt writes when it ends.
+type SendConclusion struct {
+	// Status is what became of the email, or "" when it waits for another attempt.
+	Status MessageStatus
+	Cause  NotSentCause
+	// Detail is the text of the provider.
+	Detail string
+	// EraseContent empties what the history holds about the recipient.
+	EraseContent bool
+	// IntegrationID is the integration that was called, or "" when none was.
+	IntegrationID string
+	// Ambiguous tells that the email may have been taken by IntegrationID: every other attempt
+	// goes there.
+	Ambiguous bool
+	// SMTPMessageID and ProviderMessageID are what the provider answered, when it did.
+	SMTPMessageID     string
+	ProviderMessageID string
+
+	RetryIn     time.Duration
+	DeferReason DeferReason
+	// FreeAttempt gives the attempt back.
+	FreeAttempt bool
+}
+
+// SendSweepState is what is read under lock of a request that a sweep looks at.
+type SendSweepState struct {
+	Now time.Time
+	// MessageStatus is "" when the history has no row, or one without a status.
+	MessageStatus MessageStatus
+	Status        SendRequestStatus
+	LeaseUntil    time.Time
+	ExpiresAt     time.Time
+	Attempts      int
+	MaxAttempts   int
+}
+
+// SendSweepVerdict is what a SendSweepState leads to. An empty one leaves the request.
+type SendSweepVerdict struct {
+	// Delete removes a request whose email is already concluded.
+	Delete     bool
+	Conclusion *SendConclusion
+}
+
+// SendEffect is a side effect of sending, taken by a worker (table outbox).
+type SendEffect struct {
+	ID         string
+	Kind       SendEffectKind
+	ClaimToken string
+	ContactID  string
+	// Attempts counts the attempts started, the one under way included.
+	Attempts int
+	// Age is how long ago the effect was asked for.
+	Age time.Duration
+}
+
+// SendWorkspaceWork is a workspace the workers have to look at.
+type SendWorkspaceWork struct {
+	WorkspaceID string
+	// HintSeq changes each time work is announced. It is -1 when the workspace has no row.
+	HintSeq int64
+	ReadAt  time.Time
+}
+
+// SendNextDue is when a workspace has work again, for each kind of it. nil is never.
+type SendNextDue struct {
+	Transactional *time.Time
+	General       *time.Time
+}
