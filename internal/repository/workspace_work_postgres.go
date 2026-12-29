@@ -63,13 +63,14 @@ func (r *WorkspaceWorkRepository) DueWorkspaces(ctx context.Context, staleAfter 
 // when work was announced since the workspace was read.
 func (r *WorkspaceWorkRepository) Settle(ctx context.Context, work domain.SendWorkspaceWork, next domain.SendNextDue) error {
 	statement := `UPDATE workspace_work
-		SET tx_next_due_at = $2, general_next_due_at = $3, last_swept_at = $4, hint_seq = hint_seq + 1
-		WHERE workspace_id = $1 AND hint_seq = $5`
-	args := []interface{}{work.WorkspaceID, next.Transactional, next.General, work.ReadAt, work.HintSeq}
+		SET tx_next_due_at = $2, general_next_due_at = LEAST($3, clock_timestamp() + $5::interval), last_swept_at = $4, hint_seq = hint_seq + 1
+		WHERE workspace_id = $1 AND hint_seq = $6`
+	within := sql.NullString{String: interval(next.Within), Valid: next.Within > 0}
+	args := []interface{}{work.WorkspaceID, next.Transactional, next.General, work.ReadAt, within, work.HintSeq}
 	if work.HintSeq < 0 {
 		statement = `INSERT INTO workspace_work (workspace_id, tx_next_due_at, general_next_due_at, last_swept_at)
-			VALUES ($1, $2, $3, $4) ON CONFLICT (workspace_id) DO NOTHING`
-		args = args[:4]
+			VALUES ($1, $2, LEAST($3, clock_timestamp() + $5::interval), $4) ON CONFLICT (workspace_id) DO NOTHING`
+		args = args[:5]
 	}
 	if _, err := r.systemDB.ExecContext(ctx, statement, args...); err != nil {
 		return fmt.Errorf("failed to settle a workspace: %w", err)

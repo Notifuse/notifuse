@@ -60,8 +60,9 @@ var effectSQL = map[domain.SendEffectKind]string{
 		ON CONFLICT (id) DO NOTHING`,
 }
 
+// appliedEffectKinds are the effects that make a workspace due.
 func appliedEffectKinds() []string {
-	kinds := make([]string, 0, len(effectSQL))
+	kinds := []string{string(domain.SendEffectKindChainDownAlert)}
 	for kind := range effectSQL {
 		kinds = append(kinds, string(kind))
 	}
@@ -133,10 +134,7 @@ func (r *SendingRepository) ApplyEffect(ctx context.Context, workspaceID string,
 				return fmt.Errorf("failed to apply an effect: %w", err)
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE outbox SET done_at = clock_timestamp(), claim_token = NULL, lease_until = NULL WHERE id = $1`, effect.ID); err != nil {
-			return fmt.Errorf("failed to end an effect: %w", err)
-		}
-		return nil
+		return endEffect(ctx, tx, effect)
 	})
 	// An effect runs the triggers of the automations, whose errors can quote the contact: only the
 	// code is kept, for the log.
@@ -145,6 +143,23 @@ func (r *SendingRepository) ApplyEffect(ctx context.Context, workspaceID string,
 		return fmt.Errorf("failed to apply an effect: PostgreSQL error %s (%s)", pqErr.Code, pqErr.Code.Name())
 	}
 	return err
+}
+
+// FinishEffect ends an effect that was carried out elsewhere, such as an email to the owners.
+func (r *SendingRepository) FinishEffect(ctx context.Context, workspaceID string, effect domain.SendEffect) error {
+	return r.inTx(ctx, workspaceID, true, func(tx *sql.Tx) error {
+		if err := lockEffect(ctx, tx, effect); err != nil {
+			return err
+		}
+		return endEffect(ctx, tx, effect)
+	})
+}
+
+func endEffect(ctx context.Context, tx *sql.Tx, effect domain.SendEffect) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE outbox SET done_at = clock_timestamp(), claim_token = NULL, lease_until = NULL WHERE id = $1`, effect.ID); err != nil {
+		return fmt.Errorf("failed to end an effect: %w", err)
+	}
+	return nil
 }
 
 func lockEffect(ctx context.Context, tx *sql.Tx, effect domain.SendEffect) error {

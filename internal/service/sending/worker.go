@@ -46,9 +46,9 @@ func (c WorkerConfig) withDefaults() WorkerConfig {
 			*field = value
 		}
 	}
-	number(&c.PerIntegration, 10)
+	number(&c.PerIntegration, 25)
 	number(&c.PerSMTP, 1)
-	number(&c.PerWorkspace, 20)
+	number(&c.PerWorkspace, 33)
 	number(&c.PerServer, 100)
 	number(&c.Visits, 20)
 	duration(&c.PollInterval, time.Second)
@@ -58,6 +58,22 @@ func (c WorkerConfig) withDefaults() WorkerConfig {
 	duration(&c.StopTimeout, transmitTimeout+concludeTimeout)
 	return c
 }
+
+// shortWait is how long a visit waits for the next token of an integration, instead of leaving
+// the workspace to a later round.
+const shortWait = time.Second
+
+// A search that finds nothing reads every email that is due. While others leave, the next one waits
+// restFactor times as long as it took, so that a long queue does not hold back the integrations
+// that have emails; and maxRest at most.
+const (
+	restFactor = 20
+	maxRest    = time.Second
+)
+
+// withoutIntegrationAtOnce is how many emails that no integration can send are given up at once
+// in a workspace.
+const withoutIntegrationAtOnce = 5
 
 // failedVisitPause is how long a workspace that could not be looked at is left alone.
 const failedVisitPause = 5 * time.Second
@@ -71,9 +87,16 @@ type attemptRunner interface {
 }
 
 // batchRunner does one batch of work in a workspace, and reports whether to call it again at
-// once (Sweep, Effects).
+// once (Sweep, Effects, ChainAlerts).
 type batchRunner interface {
 	Run(ctx context.Context, workspaceID string) (bool, error)
+}
+
+// effectRunner is a batchRunner that can leave work running behind it (Effects).
+type effectRunner interface {
+	batchRunner
+	// Wait waits for that work.
+	Wait()
 }
 
 // Worker sends the emails of every workspace. Each server runs one.
@@ -82,7 +105,9 @@ type Worker struct {
 	index      WorkIndex
 	attempts   attemptRunner
 	sweep      batchRunner
-	effects    batchRunner
+	effects    effectRunner
+	alerts     batchRunner
+	limits     *limits
 	workspaces Workspaces
 	logger     logger.Logger
 	config     WorkerConfig
@@ -111,11 +136,29 @@ type Worker struct {
 // visit is a workspace being looked at: it lasts as long as there is something to do there.
 type visit struct {
 	nudge chan struct{}
-	// inFlight counts the attempts under way (guarded by Worker.mu).
-	inFlight int
+	// inFlight counts the attempts under way, and withoutIntegration those of the emails that no
+	// integration can send (guarded by Worker.mu, like the next five).
+	inFlight, withoutIntegration int
+	// hint is the last announcement a round saw, and parked is set while the visit waits for
+	// something to do. A round only wakes a visit that waits, or that has not seen an
+	// announcement: a look longer than the time between two rounds would otherwise never be the last.
+	hint   int64
+	parked bool
+	// effectsAdded is set when there can be effects nobody looked for, applying while some are
+	// carried out, and effectsErr when that failed.
+	effectsAdded, applying bool
+	effectsErr             error
 	// next is the integration the next look starts with, so that none is always last.
 	next      int
 	lastSweep time.Time
+	// restUntil is when to search again for the emails of an integration that had none, and rested
+	// is set when the last look left one alone for that.
+	restUntil map[string]time.Time
+	rested    bool
+	// waits is set when the last look asked for a slot that the server did not have.
+	waits bool
+	// seen is what the last look found.
+	seen *view
 }
 
 func (v *visit) wake() {
@@ -125,15 +168,32 @@ func (v *visit) wake() {
 	}
 }
 
-// NewWorker returns a Worker.
-func NewWorker(queue QueueStore, index WorkIndex, attempts *Attempts, sweep *Sweep, effects *Effects, workspaces Workspaces, logger logger.Logger, config WorkerConfig) *Worker {
-	return newWorker(queue, index, attempts, sweep, effects, workspaces, logger, config)
+// rest leaves an integration that had nothing to send alone for a moment, after a search that took
+// some time.
+func (v *visit) rest(integrationID string, took time.Duration) {
+	v.restUntil[integrationID] = time.Now().Add(min(restFactor*took, maxRest))
 }
 
-func newWorker(queue QueueStore, index WorkIndex, attempts attemptRunner, sweep, effects batchRunner, workspaces Workspaces, logger logger.Logger, config WorkerConfig) *Worker {
+// rests reports whether an integration is left alone, and has the visit come back to it.
+func (v *visit) rests(integrationID string) bool {
+	left := time.Until(v.restUntil[integrationID])
+	if left <= 0 {
+		return false
+	}
+	v.seen.lookIn(left)
+	v.rested = true
+	return true
+}
+
+// NewWorker returns a Worker.
+func NewWorker(queue QueueStore, index WorkIndex, attempts *Attempts, sweep *Sweep, effects *Effects, alerts *ChainAlerts, workspaces Workspaces, logger logger.Logger, config WorkerConfig) *Worker {
+	return newWorker(queue, index, attempts, sweep, effects, alerts, workspaces, logger, config)
+}
+
+func newWorker(queue QueueStore, index WorkIndex, attempts attemptRunner, sweep batchRunner, effects effectRunner, alerts batchRunner, workspaces Workspaces, logger logger.Logger, config WorkerConfig) *Worker {
 	config = config.withDefaults()
 	return &Worker{
-		queue: queue, index: index, attempts: attempts, sweep: sweep, effects: effects, workspaces: workspaces, logger: logger, config: config,
+		queue: queue, index: index, attempts: attempts, sweep: sweep, effects: effects, alerts: alerts, limits: newLimits(queue), workspaces: workspaces, logger: logger, config: config,
 		slots: newSlots(config.PerWorkspace, config.PerServer), visits: make(chan struct{}, config.Visits), wake: make(chan struct{}, 1),
 		visited: map[string]*visit{}, paused: map[string]time.Time{}, touched: map[string]struct{}{}, runs: map[slotKey]int{},
 	}
@@ -178,6 +238,7 @@ func (w *Worker) Start(ctx context.Context) error {
 		var running sync.WaitGroup
 		w.loop(ctx, &running)
 		running.Wait()
+		w.effects.Wait()
 	}()
 	return nil
 }
@@ -235,10 +296,16 @@ func (w *Worker) round(ctx context.Context, running *sync.WaitGroup) {
 	for _, work := range w.inTurn(due) {
 		w.mu.Lock()
 		current, visited := w.visited[work.WorkspaceID]
+		news := visited && (current.parked || current.hint != work.HintSeq)
+		if visited {
+			current.hint = work.HintSeq
+		}
 		paused := time.Now().Before(w.paused[work.WorkspaceID])
 		w.mu.Unlock()
 		if visited {
-			current.wake()
+			if news {
+				current.wake()
+			}
 			continue
 		}
 		if paused {
@@ -248,7 +315,7 @@ func (w *Worker) round(ctx context.Context, running *sync.WaitGroup) {
 		if !ok {
 			return
 		}
-		v := &visit{nudge: make(chan struct{}, 1)}
+		v := &visit{nudge: make(chan struct{}, 1), hint: work.HintSeq, effectsAdded: true, restUntil: map[string]time.Time{}}
 		w.mu.Lock()
 		w.visited[work.WorkspaceID] = v
 		delete(w.paused, work.WorkspaceID)
@@ -323,7 +390,7 @@ func (w *Worker) announceTouched(ctx context.Context) {
 // place to another one while it only waits for its emails to leave.
 func (w *Worker) visit(ctx context.Context, running *sync.WaitGroup, work domain.SendWorkspaceWork, v *visit) {
 	defer func() {
-		w.slots.leave(work.WorkspaceID)
+		w.wakeVisit(w.slots.leave(work.WorkspaceID))
 		w.mu.Lock()
 		delete(w.visited, work.WorkspaceID)
 		w.mu.Unlock()
@@ -352,23 +419,42 @@ func (w *Worker) visit(ctx context.Context, running *sync.WaitGroup, work domain
 			return
 		}
 		w.mu.Lock()
-		idle, crowded := v.inFlight == 0, w.crowded
+		idle, crowded := v.inFlight == 0 && !v.applying, w.crowded
 		w.mu.Unlock()
 		if more && !crowded {
 			continue
 		}
-		if idle && !w.slots.isWaiting(work.WorkspaceID) {
-			w.settle(ctx, work)
+		if idle && v.rested && len(v.nudge) == 0 {
+			clear(v.restUntil) // the visit does not end before it searched everywhere
+			continue
+		}
+		short := v.seen.lookAgain > 0 && v.seen.lookAgain <= shortWait
+		// An email that left during the look has freed its slot for another one.
+		if idle && !short && len(v.nudge) == 0 && !w.slots.isWaiting(work.WorkspaceID) {
+			w.settle(ctx, work, v.seen)
 			return
 		}
 		<-w.visits
 		holding = false
+		w.setParked(v, true)
+		var again <-chan time.Time
+		if v.seen.lookAgain > 0 {
+			again = time.After(v.seen.lookAgain)
+		}
 		select {
 		case <-v.nudge:
+		case <-again:
 		case <-ctx.Done():
 			return
 		}
+		w.setParked(v, false)
 	}
+}
+
+func (w *Worker) setParked(v *visit, parked bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	v.parked = parked
 }
 
 func (w *Worker) pause(workspaceID string, err error) {
@@ -381,7 +467,7 @@ func (w *Worker) pause(workspaceID string, err error) {
 	}
 }
 
-// look claims what the free slots allow, then carries out effects and sweeps. It reports
+// look claims what the free slots allow, starts to carry out the effects and sweeps. It reports
 // whether to look again at once.
 func (w *Worker) look(ctx context.Context, running *sync.WaitGroup, workspaceID string, v *visit) (bool, error) {
 	stepCtx, cancel := context.WithTimeout(ctx, w.config.StepTimeout)
@@ -394,132 +480,163 @@ func (w *Worker) look(ctx context.Context, running *sync.WaitGroup, workspaceID 
 	if err := w.claim(ctx, stepCtx, running, workspace, v); err != nil {
 		return false, err
 	}
-	effectsAgain, err := w.effects.Run(stepCtx, workspaceID)
-	if err != nil {
-		return false, err
-	}
-	sweepAgain := false
+	again := false
 	if time.Since(v.lastSweep) >= w.config.SweepInterval {
-		if sweepAgain, err = w.sweep.Run(stepCtx, workspaceID); err != nil {
+		if again, err = w.sweep.Run(stepCtx, workspaceID); err != nil {
 			return false, err
 		}
-		if !sweepAgain {
+		if _, err := w.alerts.Run(stepCtx, workspaceID); err != nil {
+			return false, err
+		}
+		if !again {
 			v.lastSweep = time.Now()
 		}
+		w.mu.Lock()
+		v.effectsAdded = true
+		w.mu.Unlock()
 	}
-	return sweepAgain || effectsAgain, nil
+	return again, w.apply(ctx, running, workspaceID, v)
 }
 
-// claimable is an integration with the roles it serves.
-type claimable struct {
-	id    string
-	limit int
-	roles map[domain.SendRole]bool
-}
-
-func (w *Worker) claimables(workspace *domain.Workspace) []claimable {
-	served := map[string]map[domain.SendRole]bool{}
-	for _, role := range []domain.SendRole{domain.SendRoleTransactional, domain.SendRoleMarketing} {
-		provider, id, err := workspace.GetEmailProviderWithIntegrationID(role == domain.SendRoleMarketing)
-		if err != nil || provider == nil || provider.Kind == "" {
-			continue
-		}
-		if served[id] == nil {
-			served[id] = map[domain.SendRole]bool{}
-		}
-		served[id][role] = true
+// apply carries out the effects of a workspace beside its claims: there can be more of them than
+// emails, and a free slot does not wait for them. It returns why the previous ones failed.
+func (w *Worker) apply(ctx context.Context, running *sync.WaitGroup, workspaceID string, v *visit) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if v.effectsErr != nil || v.applying || !v.effectsAdded {
+		return v.effectsErr
 	}
-	var list []claimable
-	for _, integration := range workspace.Integrations {
-		if integration.Type != domain.IntegrationTypeEmail {
-			continue
+	v.applying, v.effectsAdded = true, false
+	running.Add(1)
+	go func() {
+		defer running.Done()
+		var err error
+		for again := true; again && err == nil && ctx.Err() == nil; {
+			stepCtx, cancel := context.WithTimeout(ctx, w.config.StepTimeout)
+			again, err = w.effects.Run(stepCtx, workspaceID)
+			cancel()
 		}
-		limit := w.config.PerIntegration
-		if integration.EmailProvider.Kind == domain.EmailProviderKindSMTP {
-			limit = w.config.PerSMTP
-		}
-		list = append(list, claimable{id: integration.ID, limit: limit, roles: served[integration.ID]})
-	}
-	return list
+		w.mu.Lock()
+		v.applying, v.effectsErr = false, err
+		v.wake() // under the lock, like the end of an attempt
+		w.mu.Unlock()
+	}()
+	return nil
 }
 
 func (w *Worker) claim(ctx, stepCtx context.Context, running *sync.WaitGroup, workspace *domain.Workspace, v *visit) error {
-	list := w.claimables(workspace)
-	known := make([]string, len(list))
-	for i := range list {
-		known[i] = list[i].id
+	seen, err := w.see(stepCtx, workspace)
+	if err != nil {
+		return err
 	}
-	first := v.next
-	v.next++
-	for i := range list {
-		if err := w.claimFor(ctx, stepCtx, running, workspace.ID, list[(first+i)%len(list)], v); err != nil {
+	v.seen = seen
+	v.rested, v.waits = false, false
+	for _, r := range inOrder(seen.routes, v.next) {
+		if r.stopped || v.rests(r.query.IntegrationID) {
+			continue
+		}
+		if err := w.claimFor(ctx, stepCtx, running, workspace.ID, r, v); err != nil {
 			return err
 		}
 	}
+	v.next++
+	if !v.waits {
+		// Its turn is for another one: its emails are gone, or their integration has stopped.
+		w.wakeVisit(w.slots.leave(workspace.ID))
+	}
+	return w.claimWithoutIntegration(ctx, stepCtx, running, workspace.ID, seen, v)
+}
 
-	// These only need a write, but take a slot as well: "" stands for their integration.
-	key := slotKey{workspace.ID, ""}
-	got := w.slots.take(key, w.config.PerIntegration)
-	if got == 0 {
+// inOrder returns the integrations in the order to serve them, from another one at each look.
+// Those to test come first: one that works could take every email, and they would stay stopped.
+func inOrder(routes []*route, look int) []*route {
+	var tests, others []*route
+	for i := range routes {
+		if r := routes[(look+i)%len(routes)]; r.query.Probe {
+			tests = append(tests, r)
+		} else {
+			others = append(others, r)
+		}
+	}
+	return append(tests, others...)
+}
+
+// claimWithoutIntegration claims the emails that no integration can send. They call no provider
+// and only need a write: they have a few places of their own, so that full integrations do not
+// hold them. "" stands for their integration.
+func (w *Worker) claimWithoutIntegration(ctx, stepCtx context.Context, running *sync.WaitGroup, workspaceID string, seen *view, v *visit) error {
+	if v.rests("") {
+		return nil
+	}
+	w.mu.Lock()
+	free := withoutIntegrationAtOnce - v.withoutIntegration
+	w.mu.Unlock()
+	if free <= 0 {
 		return nil
 	}
 	claimedAt := time.Now()
-	claims, err := w.queue.ClaimWithoutIntegration(stepCtx, workspace.ID, known, got)
-	w.start(ctx, running, key, v, claims, claimedAt, got)
+	claims, err := w.queue.ClaimWithoutIntegration(stepCtx, workspaceID, seen.known, seen.withoutChain, free)
+	if err == nil && len(claims) == 0 {
+		v.rest("", time.Since(claimedAt))
+	}
+	w.start(ctx, running, slotKey{workspaceID, ""}, v, claims, claimedAt, len(claims))
 	return err
 }
 
-// claimFor fills the free slots of an integration: two transactional emails for one marketing
-// email, and the slots one role leaves go to the other.
-func (w *Worker) claimFor(ctx, stepCtx context.Context, running *sync.WaitGroup, workspaceID string, integration claimable, v *visit) error {
-	key := slotKey{workspaceID, integration.id}
-	got := w.slots.take(key, integration.limit)
+// claimFor fills the free slots of an integration, as far as its rate allows: two transactional
+// emails for one marketing email, and what one role leaves goes to the other.
+func (w *Worker) claimFor(ctx, stepCtx context.Context, running *sync.WaitGroup, workspaceID string, r *route, v *visit) error {
+	key := slotKey{workspaceID, r.query.IntegrationID}
+	got, full := w.slots.take(key, r.slots)
 	if got == 0 {
+		v.waits = v.waits || full
 		return nil
 	}
 	claimedAt := time.Now()
-	var claims []domain.SendClaim
-	take := func(role domain.SendRole, limit int) (int, error) {
-		if limit <= 0 {
-			return 0, nil
-		}
-		taken, err := w.queue.Claim(stepCtx, workspaceID, domain.SendClaimQuery{
-			Role: role, IntegrationID: integration.id, SendsRole: integration.roles[role], Limit: limit,
-		})
-		claims = append(claims, taken...)
-		return len(taken), err
-	}
-
+	query := r.query
+	query.Limit = got
 	w.mu.Lock()
 	run := w.runs[key]
 	w.mu.Unlock()
-	forTransactional, forMarketing := shareSlots(got, run)
-	transactional, err := take(domain.SendRoleTransactional, forTransactional)
-	marketing := 0
+	var granted claimGrant
+	found := false
+	claims, err := w.queue.Claim(stepCtx, workspaceID, query, func(due domain.SendClaimable) domain.SendClaimVerdict {
+		found = true
+		granted = grantClaim(due, r.rate, query.Probe, got, run)
+		return granted.verdict
+	})
+	if errors.Is(err, domain.ErrIntegrationBusy) {
+		w.release(key, got)
+		return nil // the other integrations do not wait for this one
+	}
 	if err == nil {
-		marketing, err = take(domain.SendRoleMarketing, got-transactional)
+		if !found {
+			v.rest(query.IntegrationID, time.Since(claimedAt))
+		}
+		r.wait = granted.wait
+		v.seen.lookIn(granted.wait)
+		w.mu.Lock()
+		if run = runAfter(run, granted.verdict.Transactional, granted.verdict.Marketing); run == 0 {
+			delete(w.runs, key)
+		} else {
+			w.runs[key] = run
+		}
+		w.mu.Unlock()
 	}
-	// Transactional emails take what marketing left, when they had used their whole share.
-	if left := got - transactional - marketing; err == nil && left > 0 && transactional == forTransactional && forMarketing > 0 {
-		var extra int
-		extra, err = take(domain.SendRoleTransactional, left)
-		transactional += extra
-	}
-	w.mu.Lock()
-	if run = runAfter(run, transactional, marketing); run == 0 {
-		delete(w.runs, key)
-	} else {
-		w.runs[key] = run
-	}
-	w.mu.Unlock()
 	w.start(ctx, running, key, v, claims, claimedAt, got)
 	return err
 }
 
 // start runs the attempts, and gives back the slots they do not use.
 func (w *Worker) start(ctx context.Context, running *sync.WaitGroup, key slotKey, v *visit, claims []domain.SendClaim, claimedAt time.Time, taken int) {
+	if len(claims) > 0 && key.integrationID != "" {
+		w.wakeVisit(w.slots.leave(key.workspaceID)) // it had its turn
+	}
 	w.mu.Lock()
 	v.inFlight += len(claims)
+	if key.integrationID == "" {
+		v.withoutIntegration += len(claims)
+	}
 	w.mu.Unlock()
 	if unused := taken - len(claims); unused > 0 {
 		w.release(key, unused)
@@ -534,9 +651,15 @@ func (w *Worker) start(ctx context.Context, running *sync.WaitGroup, key slotKey
 				w.release(key, 1)
 				w.mu.Lock()
 				v.inFlight--
+				if key.integrationID == "" {
+					v.withoutIntegration--
+				}
+				v.effectsAdded = true
 				w.touched[key.workspaceID] = struct{}{}
-				w.mu.Unlock()
+				// Under the lock: a visit that no longer counts this attempt sees that it is woken,
+				// and does not end before it looks for the next emails.
 				v.wake()
+				w.mu.Unlock()
 			}()
 			w.attempts.Run(ctx, key.workspaceID, claim, claimedAt)
 		}()
@@ -545,12 +668,16 @@ func (w *Worker) start(ctx context.Context, running *sync.WaitGroup, key slotKey
 
 // release gives slots back and wakes the workspace that waits for one.
 func (w *Worker) release(key slotKey, count int) {
-	waiting := w.slots.release(key, count)
-	if waiting == "" {
+	if key.integrationID == "" {
 		return
 	}
+	w.wakeVisit(w.slots.release(key, count))
+}
+
+// wakeVisit wakes the visit of a workspace, if there is one.
+func (w *Worker) wakeVisit(workspaceID string) {
 	w.mu.Lock()
-	v := w.visited[waiting]
+	v := w.visited[workspaceID]
 	w.mu.Unlock()
 	if v != nil {
 		v.wake()
@@ -558,28 +685,20 @@ func (w *Worker) release(key slotKey, count int) {
 }
 
 // settle tells the index when the workspace has work again.
-func (w *Worker) settle(ctx context.Context, work domain.SendWorkspaceWork) {
+func (w *Worker) settle(ctx context.Context, work domain.SendWorkspaceWork, seen *view) {
 	settleCtx, cancel := context.WithTimeout(ctx, w.config.StepTimeout)
 	defer cancel()
-	next, err := w.nextDue(settleCtx, work.WorkspaceID)
+	next, err := w.queue.NextDue(settleCtx, work.WorkspaceID, seen.dueQuery())
 	if err == nil {
+		next.Within = seen.nextChange()
 		err = w.index.Settle(settleCtx, work, next)
+	}
+	if err == nil && next.Within > 0 {
+		// The periodic round would come up to a second late: at a low rate, that is time the
+		// bucket of an integration spends full.
+		time.AfterFunc(next.Within, w.wakeUp)
 	}
 	if err != nil && ctx.Err() == nil {
 		w.pause(work.WorkspaceID, err)
 	}
-}
-
-func (w *Worker) nextDue(ctx context.Context, workspaceID string) (domain.SendNextDue, error) {
-	workspace, err := w.workspaces.GetByID(ctx, workspaceID)
-	if err != nil {
-		return domain.SendNextDue{}, err
-	}
-	var served []domain.SendRole
-	for _, integration := range w.claimables(workspace) {
-		for role := range integration.roles {
-			served = append(served, role)
-		}
-	}
-	return w.queue.NextDue(ctx, workspaceID, served)
 }

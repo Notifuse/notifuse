@@ -18,6 +18,13 @@ type SendingHooks struct {
 	BeforeRelaunchInsert func(ctx context.Context, messageID string)
 	// BeforeEffectLock runs before an effect is applied, once its transaction is open.
 	BeforeEffectLock func(ctx context.Context, effectID string)
+	// BeforeTokens runs in a claim, once its requests are chosen, and BeforeClaimCommit once
+	// everything is written. Both get the id of the integration.
+	BeforeTokens      func(ctx context.Context, integrationID string)
+	BeforeClaimCommit func(ctx context.Context, integrationID string)
+	// BeforeOptionalAnswer runs once the outcome of an email that may have been taken is
+	// written, before the state of its integration.
+	BeforeOptionalAnswer func(ctx context.Context, integrationID string)
 }
 
 var sendingHooks atomic.Pointer[SendingHooks]
@@ -47,4 +54,16 @@ func sendingBeforeRelaunchInsert(ctx context.Context, messageID string) {
 
 func sendingBeforeEffectLock(ctx context.Context, effectID string) {
 	runSendingHook(ctx, effectID, func(h *SendingHooks) func(context.Context, string) { return h.BeforeEffectLock })
+}
+
+func sendingBeforeTokens(ctx context.Context, integrationID string) {
+	runSendingHook(ctx, integrationID, func(h *SendingHooks) func(context.Context, string) { return h.BeforeTokens })
+}
+
+func sendingBeforeClaimCommit(ctx context.Context, integrationID string) {
+	runSendingHook(ctx, integrationID, func(h *SendingHooks) func(context.Context, string) { return h.BeforeClaimCommit })
+}
+
+func sendingBeforeOptionalAnswer(ctx context.Context, integrationID string) {
+	runSendingHook(ctx, integrationID, func(h *SendingHooks) func(context.Context, string) { return h.BeforeOptionalAnswer })
 }

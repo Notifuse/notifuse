@@ -239,12 +239,18 @@ type sendingBench struct {
 	templates     domain.TemplateRepository
 	admission     *sending.Admission
 	attempts      *sending.Attempts
+	owners        sending.Owners
 	log           logger.Logger
 }
 
+// silentOwners are owners nobody has to write to.
+type silentOwners struct{}
+
+func (silentOwners) ChainDown(context.Context, string, domain.SendRole) error { return nil }
+
 func smtpIntegration(id string, relay *sendingRelay) domain.Integration {
 	return domain.Integration{ID: id, Name: id, Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{
-		Kind: domain.EmailProviderKindSMTP, RateLimitPerMinute: 600, SMTP: &domain.SMTPSettings{Host: "127.0.0.1", Port: relay.port},
+		Kind: domain.EmailProviderKindSMTP, RateLimitPerMinute: 60_000, SMTP: &domain.SMTPSettings{Host: "127.0.0.1", Port: relay.port},
 		Senders: []domain.EmailSender{{ID: "main", Email: "hello@acme.test", Name: "Acme", IsDefault: true}},
 	}}
 }
@@ -256,7 +262,7 @@ func newSendingBench(t *testing.T) *sendingBench {
 	require.NoError(t, runInOneTransaction(t, system.db, schema.SendingSystemStatements()))
 
 	b := &sendingBench{
-		t: t, system: system.db, log: logger.NewLoggerWithLevel("disabled"),
+		t: t, system: system.db, log: logger.NewLoggerWithLevel("disabled"), owners: silentOwners{},
 		workspaces: &sendingWorkspaces{workspaces: map[string]domain.Workspace{}, pools: map[string]*sql.DB{}},
 	}
 	b.repo = repository.NewSendingRepository(b.workspaces)
@@ -323,7 +329,8 @@ func (b *sendingBench) newServer(config sending.WorkerConfig) *sending.Worker {
 	if config.PollInterval == 0 {
 		config.PollInterval = 50 * time.Millisecond
 	}
-	return sending.NewWorker(b.repo, b.index, b.attempts, sending.NewSweep(b.repo), sending.NewEffects(b.repo, b.log), b.workspaces, b.log, config)
+	return sending.NewWorker(b.repo, b.index, b.attempts, sending.NewSweep(b.repo), sending.NewEffects(b.repo, b.owners, b.log),
+		sending.NewChainAlerts(b.repo, b.workspaces), b.workspaces, b.log, config)
 }
 
 // start runs the loop of one server until the test ends.
@@ -377,10 +384,22 @@ func (b *sendingBench) send(send domain.DirectSend) string {
 	return result.MessageID
 }
 
+// claimFor asks for the emails of a role whose chain is one integration.
+func claimFor(role domain.SendRole, integrationID string, limit int) domain.SendClaimQuery {
+	return domain.SendClaimQuery{IntegrationID: integrationID, Limit: limit, CountedLimit: limit, Chains: map[domain.SendRole]domain.SendChainClaim{
+		role: {Length: 1, Starts: []int{0}},
+	}}
+}
+
+// grantAll lets everything leave, whatever the state of the integration.
+func grantAll(due domain.SendClaimable) domain.SendClaimVerdict {
+	return domain.SendClaimVerdict{State: due.State, Transactional: due.Transactional, Marketing: due.Marketing}
+}
+
 // claim takes the next request of an integration, as a server does.
 func (b *sendingBench) claim(role domain.SendRole, integrationID string) domain.SendClaim {
 	b.t.Helper()
-	claims, err := b.repo.Claim(context.Background(), b.id, domain.SendClaimQuery{Role: role, IntegrationID: integrationID, SendsRole: true, Limit: 1})
+	claims, err := b.repo.Claim(context.Background(), b.id, claimFor(role, integrationID, 1), grantAll)
 	require.NoError(b.t, err)
 	require.Len(b.t, claims, 1)
 	return claims[0]
@@ -405,8 +424,10 @@ func (b *sendingBench) run(claim domain.SendClaim) {
 // applyEffects does the effects that are due.
 func (b *sendingBench) applyEffects() {
 	b.t.Helper()
-	_, err := sending.NewEffects(b.repo, b.log).Run(context.Background(), b.id)
+	effects := sending.NewEffects(b.repo, b.owners, b.log)
+	_, err := effects.Run(context.Background(), b.id)
 	require.NoError(b.t, err)
+	effects.Wait()
 }
 
 func (b *sendingBench) sweep() {
@@ -441,6 +462,18 @@ func (b *sendingBench) requests() int {
 func (b *sendingBench) eventually(what string, condition func() bool) {
 	b.t.Helper()
 	require.Eventually(b.t, condition, raceTimeout, 20*time.Millisecond, what)
+}
+
+// never checks for a while that a condition stays false. Unlike assert.Never, it leaves no check
+// running behind it, which would meet a closed database.
+func (b *sendingBench) never(what string, condition func() bool) {
+	b.t.Helper()
+	for end := time.Now().Add(700 * time.Millisecond); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if condition() {
+			assert.Fail(b.t, "it happened: "+what)
+			return
+		}
+	}
 }
 
 // requireConsistent checks what holds whenever no attempt is under way: an email waits if and

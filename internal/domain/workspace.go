@@ -221,6 +221,9 @@ type Integration struct {
 	FirecrawlSettings *FirecrawlSettings           `json:"firecrawl_settings,omitempty"`
 	ZapierSettings    *ZapierSettings              `json:"zapier_settings,omitempty"`
 	TurnstileSettings *TurnstileSettings           `json:"turnstile_settings,omitempty"`
+	// Sending is how the sending engine uses an email integration; nil means in use, without
+	// a cap. No request can write it yet, and an update keeps the stored value.
+	Sending *IntegrationSending `json:"sending,omitempty"`
 	// CredentialHints maps a credential to its last few characters, so an owner
 	// can tell which key is configured without the key being served. Computed by
 	// Redact at the API boundary and cleared by BeforeSave — never stored.
@@ -490,8 +493,12 @@ type WorkspaceSettings struct {
 	FileManager                  FileManagerSettings `json:"file_manager,omitempty"`
 	TransactionalEmailProviderID string              `json:"transactional_email_provider_id,omitempty"`
 	MarketingEmailProviderID     string              `json:"marketing_email_provider_id,omitempty"`
-	EncryptedSecretKey           string              `json:"encrypted_secret_key,omitempty"`
-	EmailTrackingEnabled         bool                `json:"email_tracking_enabled"`
+	// The integrations that take over, in order, when the one above cannot send. No request
+	// can write them yet: UpdateWorkspace never copies them from a body.
+	TransactionalFallbackIDs []string `json:"transactional_fallback_ids,omitempty"`
+	MarketingFallbackIDs     []string `json:"marketing_fallback_ids,omitempty"`
+	EncryptedSecretKey       string   `json:"encrypted_secret_key,omitempty"`
+	EmailTrackingEnabled     bool     `json:"email_tracking_enabled"`
 	// EmailTracking splits the tracking switch into opens and clicks and says
 	// what an unknown consent means. nil on every workspace created before it
 	// existed: TrackingPolicy then reads EmailTrackingEnabled alone. After an

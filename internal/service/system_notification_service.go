@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/pkg/logger"
@@ -139,6 +141,33 @@ func (s *SystemNotificationService) HandleSystemAlert(ctx context.Context, paylo
 
 	// Future implementation for generic system alerts
 	// This could handle various system-wide notifications
+}
+
+// ChainDown tells the owners of a workspace that no integration can send the emails of a role.
+// One owner told is enough: it fails when none could be, and the caller tries again.
+func (s *SystemNotificationService) ChainDown(ctx context.Context, workspaceID string, role domain.SendRole) error {
+	workspace, err := s.workspaceRepo.GetByID(ctx, workspaceID)
+	if err != nil {
+		return fmt.Errorf("failed to get workspace: %w", err)
+	}
+	told := false
+	err = s.notifyWorkspaceOwners(ctx, workspaceID, func(owner *domain.UserWorkspaceWithEmail) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := s.mailer.SendChainDown(owner.Email, workspace.Name, role == domain.SendRoleMarketing, owner.Language); err != nil {
+			return err
+		}
+		told = true
+		return nil
+	})
+	if told {
+		return nil
+	}
+	if err == nil {
+		err = errors.New("the workspace has no owner to write to")
+	}
+	return err
 }
 
 // notifyWorkspaceOwners is a helper function that sends notifications to all workspace owners

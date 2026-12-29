@@ -484,7 +484,7 @@ func sendRawEmailWithSettings(ctx context.Context, settings *domain.SMTPSettings
 		return unansweredAttempt(fmt.Errorf("failed to read DATA response: %w", err))
 	}
 	if code != 250 {
-		return repliedAttempt(smtpStageMessage, code, sendResp, "", fmt.Errorf("message rejected with code %s", smtpReplyDetail(code, sendResp)))
+		return rejectedMessageAttempt(from, code, sendResp, fmt.Errorf("message rejected with code %s", smtpReplyDetail(code, sendResp)))
 	}
 
 	// QUIT

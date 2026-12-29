@@ -1719,7 +1719,8 @@ func TestSendEmail_InvalidCredentials(t *testing.T) {
 	err := service.SendEmail(context.Background(), request)
 
 	assert.Error(t, err)
-	assert.Equal(t, ErrInvalidAWSCredentials, err)
+	assert.ErrorIs(t, err, ErrInvalidAWSCredentials)
+	assert.EqualError(t, err, "invalid AWS credentials")
 }
 
 // Test SendEmail - AWS error

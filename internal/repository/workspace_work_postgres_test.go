@@ -39,10 +39,10 @@ func TestWorkspaceWork(t *testing.T) {
 	assert.ErrorIs(t, err, errSendingTest)
 
 	next := domain.SendNextDue{General: &now}
-	mock.ExpectExec(regexp.QuoteMeta(`ON CONFLICT (workspace_id) DO NOTHING`)).WithArgs("ws", nil, now, now).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(regexp.QuoteMeta(`ON CONFLICT (workspace_id) DO NOTHING`)).WithArgs("ws", nil, now, now, nil).WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, repo.Settle(ctx, due[0], next), "a workspace seen for the first time")
-	due[0].HintSeq = 4
-	mock.ExpectExec(regexp.QuoteMeta(`WHERE workspace_id = $1 AND hint_seq = $5`)).WithArgs("ws", nil, now, now, 4).WillReturnResult(sqlmock.NewResult(0, 0))
+	due[0].HintSeq, next.Within = 4, time.Minute
+	mock.ExpectExec(regexp.QuoteMeta(`WHERE workspace_id = $1 AND hint_seq = $6`)).WithArgs("ws", nil, now, now, "60000000 microseconds", 4).WillReturnResult(sqlmock.NewResult(0, 0))
 	require.NoError(t, repo.Settle(ctx, due[0], next), "work was announced meanwhile")
 	write(`UPDATE workspace_work`).failing(errSendingTest).expect(mock)
 	assert.ErrorIs(t, repo.Settle(ctx, due[0], next), errSendingTest)

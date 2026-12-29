@@ -23,6 +23,9 @@ type attemptMocks struct {
 	workspaces *MockWorkspaces
 	attempts   *Attempts
 	check      domain.SendFinalCheck
+	// update is what the last conclusion does to the integration.
+	update domain.IntegrationUpdate
+	states map[string]domain.IntegrationState
 }
 
 func newAttemptMocks(t *testing.T, workspace *domain.Workspace) *attemptMocks {
@@ -30,6 +33,9 @@ func newAttemptMocks(t *testing.T, workspace *domain.Workspace) *attemptMocks {
 	m := &attemptMocks{store: NewMockAttemptStore(ctrl), builder: NewMockBuilder(ctrl), transport: NewMockTransport(ctrl), workspaces: NewMockWorkspaces(ctrl)}
 	m.attempts = NewAttempts(m.store, m.builder, m.transport, m.workspaces, testLogger(), testSecret)
 	m.workspaces.EXPECT().GetByID(gomock.Any(), testWorkspace).Return(workspace, nil).AnyTimes()
+	m.store.EXPECT().IntegrationStates(gomock.Any(), testWorkspace, gomock.Any()).DoAndReturn(func(context.Context, string, []string) (map[string]domain.IntegrationState, error) {
+		return m.states, nil
+	}).AnyTimes()
 	now := time.Now()
 	m.check = domain.SendFinalCheck{Now: now, ExpiresAt: now.Add(time.Hour), LeaseUntil: now.Add(80 * time.Second)}
 	return m
@@ -66,9 +72,9 @@ func (m *attemptMocks) authorizes() *domain.SendVerdict {
 
 func (m *attemptMocks) concludes() *domain.SendConclusion {
 	conclusion := &domain.SendConclusion{}
-	m.store.EXPECT().Conclude(gomock.Any(), testWorkspace, gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ context.Context, _ string, _ domain.SendClaim, written domain.SendConclusion) error {
-			*conclusion = written
+	m.store.EXPECT().Conclude(gomock.Any(), testWorkspace, gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ string, _ domain.SendClaim, written domain.SendConclusion, update domain.IntegrationUpdate) error {
+			*conclusion, m.update = written, update
 			return nil
 		})
 	return conclusion
@@ -97,19 +103,21 @@ func TestAttemptRecordsWhatTheProviderAnswers(t *testing.T) {
 		{"content refused on our side", refusal(domain.RefusalTargetContent, 0, 0), 1,
 			domain.SendConclusion{Status: domain.MessageStatusFailed, Cause: domain.NotSentCauseBuildError, Detail: "the answer"}, [2]time.Duration{}},
 		{"provider down", refusal(domain.RefusalTargetProvider, 450, 0), 2,
-			domain.SendConclusion{DeferReason: domain.DeferReasonTransientError, Detail: "the answer"}, [2]time.Duration{time.Minute, 90 * time.Second}},
+			domain.SendConclusion{DeferReason: domain.DeferReasonTransientError, ChainPlace: new(int), Detail: "the answer"}, [2]time.Duration{time.Minute, 90 * time.Second}},
 		{"provider down, last attempt", refusal(domain.RefusalTargetProvider, 450, 0), 8,
 			domain.SendConclusion{Status: domain.MessageStatusFailed, Cause: domain.NotSentCauseMaxAttemptsExhausted, Detail: "the answer"}, [2]time.Duration{}},
 		{"greylisted", refusal(domain.RefusalTargetLocal, 450, 0), 1,
 			domain.SendConclusion{DeferReason: domain.DeferReasonTransientError, Detail: "the answer"}, [2]time.Duration{30 * time.Second, 45 * time.Second}},
 		{"greylisted, last attempt", refusal(domain.RefusalTargetLocal, 450, 0), 8,
 			domain.SendConclusion{Status: domain.MessageStatusFailed, Cause: domain.NotSentCauseMaxAttemptsExhausted, Detail: "the answer"}, [2]time.Duration{}},
+		{"refused for a reason we do not know", refusal(domain.RefusalTargetUnknown, 400, 0), 1,
+			domain.SendConclusion{DeferReason: domain.DeferReasonTransientError, Detail: "the answer"}, [2]time.Duration{30 * time.Second, 45 * time.Second}},
 		{"slow down", refusal(domain.RefusalTargetRate, 429, 0), 8,
 			domain.SendConclusion{DeferReason: domain.DeferReasonRateLimit, FreeAttempt: true, Detail: "the answer"}, [2]time.Duration{time.Hour, 90 * time.Minute}},
 		{"slow down, with a delay", refusal(domain.RefusalTargetRate, 429, 7*time.Second), 1,
 			domain.SendConclusion{DeferReason: domain.DeferReasonRateLimit, FreeAttempt: true, Detail: "the answer"}, [2]time.Duration{7 * time.Second, 7 * time.Second}},
 		{"quota used up", refusal(domain.RefusalTargetDailyQuota, 450, 0), 1,
-			domain.SendConclusion{DeferReason: domain.DeferReasonDailyQuota, FreeAttempt: true, Detail: "the answer"}, [2]time.Duration{quotaDelay, quotaDelay}},
+			domain.SendConclusion{DeferReason: domain.DeferReasonDailyQuota, FreeAttempt: true, Detail: "the answer"}, [2]time.Duration{}},
 		{"no answer", &domain.SendAttemptError{Phase: domain.AttemptPhaseNoAnswer, Err: errors.New("the answer")}, 1,
 			domain.SendConclusion{DeferReason: domain.DeferReasonAmbiguousRetry, Ambiguous: true, Detail: "the answer"}, [2]time.Duration{30 * time.Second, 45 * time.Second}},
 		{"no answer, last attempt", &domain.SendAttemptError{Phase: domain.AttemptPhaseNoAnswer, Err: errors.New("the answer")}, 8,
@@ -174,7 +182,7 @@ func TestAttemptThatCannotBuildCallsNoProvider(t *testing.T) {
 		build error
 		want  domain.SendConclusion
 	}{
-		{name: "integration deleted", claim: domain.SendClaim{Request: testRequest()},
+		{name: "integration deleted", claim: domain.SendClaim{Request: requiring("gone")},
 			want: domain.SendConclusion{Status: domain.MessageStatusFailed, Cause: domain.NotSentCauseIntegrationDeleted}},
 		{name: "template deleted", claim: domain.SendClaim{Request: testRequest(), IntegrationID: "first"}, build: &domain.SendBuildError{Cause: domain.NotSentCauseTemplateDeleted, Err: errors.New("gone")},
 			want: domain.SendConclusion{Status: domain.MessageStatusFailed, Cause: domain.NotSentCauseTemplateDeleted, Detail: "gone"}},
@@ -213,12 +221,221 @@ func TestAttemptWithInputsOfAnotherRequestFails(t *testing.T) {
 	assert.Empty(t, conclusion.Detail)
 }
 
-func TestAttemptAfterTheRoleMovedGoesBackToTheQueue(t *testing.T) {
-	m := newAttemptMocks(t, workspaceWith(emailIntegration("second", domain.EmailProviderKindSMTP), emailIntegration("first", domain.EmailProviderKindSMTP)))
+func requiring(integrationID string) domain.SendRequest {
+	request := testRequest()
+	request.PinnedIntegrationID = integrationID
+	return request
+}
+
+func TestEmailClaimedForAnIntegrationThatNoLongerTakesItGoesBackAtNoCost(t *testing.T) {
+	disabled := emailIntegration("first", domain.EmailProviderKindSMTP)
+	disabled.Sending = &domain.IntegrationSending{Disabled: true}
+	second := emailIntegration("second", domain.EmailProviderKindSMTP)
+	noChain := workspaceWith(second)
+	noChain.Settings.TransactionalEmailProviderID = ""
+	tests := []struct {
+		name      string
+		workspace *domain.Workspace
+		claim     domain.SendClaim
+		want      domain.SendConclusion
+	}{
+		{"it left the chain", workspaceWith(second, emailIntegration("first", domain.EmailProviderKindSMTP)), domain.SendClaim{Request: testRequest(), IntegrationID: "first"},
+			domain.SendConclusion{FreeAttempt: true}},
+		{"it was disabled", workspaceWith(disabled), domain.SendClaim{Request: testRequest(), IntegrationID: "first"},
+			domain.SendConclusion{FreeAttempt: true, DeferReason: domain.DeferReasonIntegrationDisabled}},
+		{"it was disabled, and nothing else will do", workspaceWith(disabled, second), domain.SendClaim{Request: requiring("first"), IntegrationID: "first"},
+			domain.SendConclusion{FreeAttempt: true, DeferReason: domain.DeferReasonIntegrationDisabled}},
+		{"it came back since the claim", workspaceWith(second), domain.SendClaim{Request: requiring("second")},
+			domain.SendConclusion{FreeAttempt: true}},
+		{"its role found a chain since the claim", workspaceWith(second), domain.SendClaim{Request: testRequest()},
+			domain.SendConclusion{FreeAttempt: true}},
+		{"its role has no chain", noChain, domain.SendClaim{Request: testRequest(), IntegrationID: "second"},
+			domain.SendConclusion{Status: domain.MessageStatusFailed, Cause: domain.NotSentCauseIntegrationDeleted}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := newAttemptMocks(t, tt.workspace)
+			conclusion := m.concludes()
+			m.attempts.Run(context.Background(), testWorkspace, tt.claim, time.Now())
+			assert.Equal(t, tt.want, *conclusion)
+			assert.Nil(t, m.update)
+		})
+	}
+}
+
+func TestSettingsAreReadAgainOnceTheEmailIsBuilt(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	m := newAttemptMocks(t, workspaceWith(emailIntegration("first", domain.EmailProviderKindSMTP)))
+	workspaces := NewMockWorkspaces(ctrl)
+	m.attempts = NewAttempts(m.store, m.builder, m.transport, workspaces, testLogger(), testSecret)
+	disabled := emailIntegration("first", domain.EmailProviderKindSMTP)
+	disabled.Sending = &domain.IntegrationSending{Disabled: true}
+	gomock.InOrder(
+		workspaces.EXPECT().GetByID(gomock.Any(), testWorkspace).Return(workspaceWith(emailIntegration("first", domain.EmailProviderKindSMTP)), nil),
+		workspaces.EXPECT().GetByID(gomock.Any(), testWorkspace).Return(workspaceWith(disabled), nil),
+	)
 	m.loads(t, testRequest(), testContact())
+	m.builds()
 	conclusion := m.concludes()
 	m.attempts.Run(context.Background(), testWorkspace, domain.SendClaim{Request: testRequest(), IntegrationID: "first"}, time.Now())
-	assert.Equal(t, domain.SendConclusion{DeferReason: domain.DeferReasonTransientError}, *conclusion, "at once, and the attempt counts")
+	assert.Equal(t, domain.SendConclusion{FreeAttempt: true, DeferReason: domain.DeferReasonIntegrationDisabled}, *conclusion)
+}
+
+func TestLastCheckReadsTheStateOfTheIntegration(t *testing.T) {
+	later := time.Now().Add(time.Hour)
+	probing := domain.IntegrationState{Breaker: domain.CircuitBreakerStateProbing, ProbeToken: "token", ProbeUntil: later}
+	tests := []struct {
+		name  string
+		state domain.IntegrationState
+		probe bool
+		want  domain.DeferReason
+	}{
+		{"it works", domain.IntegrationState{}, false, ""},
+		{"it stopped", domain.IntegrationState{Breaker: domain.CircuitBreakerStateOpen, OpenUntil: later}, false, domain.DeferReasonCircuitOpen},
+		{"it is being tested by another email", probing, false, domain.DeferReasonCircuitOpen},
+		{"this email tests it", probing, true, ""},
+		{"its test was given to another email", domain.IntegrationState{Breaker: domain.CircuitBreakerStateProbing, ProbeToken: "other", ProbeUntil: later}, true, domain.DeferReasonCircuitOpen},
+		{"its quota is used up", domain.IntegrationState{QuotaUntil: later}, true, domain.DeferReasonDailyQuota},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			now := time.Now()
+			tt.state.Now = now
+			check := domain.SendFinalCheck{Now: now, ExpiresAt: now.Add(time.Hour), LeaseUntil: now.Add(time.Hour), Integration: tt.state}
+			verdict := decideDeparture(domain.SendClaim{Request: testRequest(), Probe: tt.probe}, check, preparedFor(domain.EmailProviderKindSMTP, nil, nil))
+			if tt.want == "" {
+				assert.NotNil(t, verdict.Trace)
+				return
+			}
+			assert.Nil(t, verdict.Trace)
+			assert.Equal(t, &domain.SendConclusion{FreeAttempt: true, DeferReason: tt.want}, verdict.Conclusion)
+		})
+	}
+}
+
+// chainOf returns a workspace whose transactional emails go through integrations, in this order.
+func chainOf(integrations ...domain.Integration) *domain.Workspace {
+	workspace := workspaceWith(integrations...)
+	for _, integration := range integrations[1:] {
+		workspace.Settings.TransactionalFallbackIDs = append(workspace.Settings.TransactionalFallbackIDs, integration.ID)
+	}
+	return workspace
+}
+
+func TestRefusalOfAProviderSendsTheEmailToTheNextOne(t *testing.T) {
+	open := domain.IntegrationState{Now: time.Now(), Breaker: domain.CircuitBreakerStateOpen, OpenUntil: time.Now().Add(time.Minute)}
+	down := &domain.SendAttemptError{Phase: domain.AttemptPhaseRefused, Target: domain.RefusalTargetProvider, Code: 503, Err: errors.New("down")}
+	pinned, forced := requiring("first"), testRequest()
+	forced.ForcedIntegrationID = "first"
+	tests := []struct {
+		name   string
+		claim  domain.SendClaim
+		answer error
+		states map[string]domain.IntegrationState
+		place  int
+		moves  bool
+		now    bool
+	}{
+		{name: "the next one", claim: domain.SendClaim{Request: testRequest(), IntegrationID: "first"}, answer: down, place: 1, moves: true, now: true},
+		{name: "the next one that works", claim: domain.SendClaim{Request: testRequest(), IntegrationID: "first"}, answer: down,
+			states: map[string]domain.IntegrationState{"second": open}, place: 2, moves: true, now: true},
+		{name: "after the last one, the first later", claim: domain.SendClaim{Request: testRequest(), IntegrationID: "third"}, answer: down, place: 0, moves: true},
+		{name: "none works", claim: domain.SendClaim{Request: testRequest(), IntegrationID: "first"}, answer: down,
+			states: map[string]domain.IntegrationState{"second": open, "third": open}, place: 1, moves: true},
+		{name: "an email that may have left stays", claim: domain.SendClaim{Request: pinned, IntegrationID: "first"}, answer: down},
+		{name: "an email with a forced integration stays", claim: domain.SendClaim{Request: forced, IntegrationID: "first"}, answer: down},
+		{name: "no answer", claim: domain.SendClaim{Request: testRequest(), IntegrationID: "first"}, answer: &domain.SendAttemptError{Phase: domain.AttemptPhaseNoAnswer, Err: errors.New("timeout")}},
+		{name: "a refusal without a known cause", claim: domain.SendClaim{Request: testRequest(), IntegrationID: "first"},
+			answer: &domain.SendAttemptError{Phase: domain.AttemptPhaseRefused, Target: domain.RefusalTargetUnknown, Err: errors.New("400")}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := newAttemptMocks(t, chainOf(emailIntegration("first", domain.EmailProviderKindSMTP), emailIntegration("second", domain.EmailProviderKindSMTP), emailIntegration("third", domain.EmailProviderKindSMTP)))
+			m.states = tt.states
+			m.loads(t, tt.claim.Request, testContact())
+			m.builds()
+			m.authorizes()
+			m.transport.EXPECT().Transmit(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, sent domain.SendEmailProviderRequest) error {
+				assert.True(t, sent.ExactOutcome)
+				return tt.answer
+			})
+			conclusion := m.concludes()
+			m.attempts.Run(context.Background(), testWorkspace, tt.claim, time.Now())
+			assert.False(t, conclusion.FreeAttempt, "each provider that is tried costs an attempt")
+			assert.Equal(t, tt.now, conclusion.RetryIn == 0)
+			if !tt.moves {
+				assert.Nil(t, conclusion.ChainPlace)
+				return
+			}
+			require.NotNil(t, conclusion.ChainPlace)
+			assert.Equal(t, tt.place, *conclusion.ChainPlace)
+		})
+	}
+}
+
+func TestFallbackAtItsCapIsSkipped(t *testing.T) {
+	second := emailIntegration("second", domain.EmailProviderKindSMTP)
+	second.Sending = &domain.IntegrationSending{Cap24h: 100}
+	for sent, want := range map[int64]int{99: 1, 100: 2} {
+		m := newAttemptMocks(t, chainOf(emailIntegration("first", domain.EmailProviderKindSMTP), second, emailIntegration("third", domain.EmailProviderKindSMTP)))
+		m.store.EXPECT().IntegrationUsage(gomock.Any(), testWorkspace, []string{"second"}, gomock.Any()).Return(map[string]domain.IntegrationUsage{"second": {Sent24h: sent}}, nil)
+		m.loads(t, testRequest(), testContact())
+		m.builds()
+		m.authorizes()
+		m.transport.EXPECT().Transmit(gomock.Any(), gomock.Any()).Return(&domain.SendAttemptError{Phase: domain.AttemptPhaseRefused, Target: domain.RefusalTargetProvider, Err: errors.New("down")})
+		conclusion := m.concludes()
+		m.attempts.Run(context.Background(), testWorkspace, domain.SendClaim{Request: testRequest(), IntegrationID: "first"}, time.Now())
+		require.NotNil(t, conclusion.ChainPlace)
+		assert.Equal(t, want, *conclusion.ChainPlace)
+		assert.Zero(t, conclusion.RetryIn)
+	}
+}
+
+func TestSenderIsLookedUpByItsAddressOutOfTheFirstPlace(t *testing.T) {
+	forced := testRequest()
+	forced.ForcedIntegrationID = "second"
+	tests := []struct {
+		name  string
+		claim domain.SendClaim
+		want  bool
+	}{
+		{"first place", domain.SendClaim{Request: testRequest(), IntegrationID: "first"}, false},
+		{"fallback", domain.SendClaim{Request: testRequest(), IntegrationID: "second"}, true},
+		{"pinned", domain.SendClaim{Request: requiring("first"), IntegrationID: "first"}, true},
+		{"forced", domain.SendClaim{Request: forced, IntegrationID: "second"}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := newAttemptMocks(t, chainOf(emailIntegration("first", domain.EmailProviderKindSMTP), emailIntegration("second", domain.EmailProviderKindSMTP)))
+			m.loads(t, tt.claim.Request, testContact())
+			m.builder.EXPECT().Build(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, request BuildRequest) (*BuiltEmail, error) {
+				assert.Equal(t, tt.want, request.SenderByAddress)
+				return nil, &domain.SendBuildError{Cause: domain.NotSentCauseSenderRemoved, Err: errors.New("gone")}
+			})
+			m.concludes()
+			m.attempts.Run(context.Background(), testWorkspace, tt.claim, time.Now())
+		})
+	}
+}
+
+func TestAnswerOfAProviderChangesTheStateOfItsIntegration(t *testing.T) {
+	probing := domain.IntegrationState{Now: time.Now(), Breaker: domain.CircuitBreakerStateProbing, ProbeToken: "token", ProbeUntil: time.Now().Add(time.Minute)}
+	for _, probe := range []bool{false, true} {
+		m := newAttemptMocks(t, workspaceWith(emailIntegration("first", domain.EmailProviderKindSMTP)))
+		if probe {
+			m.check.Integration = probing
+		}
+		m.loads(t, testRequest(), testContact())
+		m.builds()
+		m.authorizes()
+		m.transport.EXPECT().Transmit(gomock.Any(), gomock.Any()).Return(nil)
+		m.concludes()
+		m.attempts.Run(context.Background(), testWorkspace, domain.SendClaim{Request: testRequest(), IntegrationID: "first", Probe: probe}, time.Now())
+		require.NotNil(t, m.update)
+		next, changed := m.update(probing)
+		assert.Equal(t, probe, changed, "only the email that tests an integration starts it again")
+		assert.Equal(t, probe, next.Breaker == domain.CircuitBreakerStateClosed)
+	}
 }
 
 func TestPinnedEmailStaysAtItsProvider(t *testing.T) {
@@ -292,7 +509,7 @@ func TestLastCheckReadsWhyAnEmailStays(t *testing.T) {
 func TestEmailLeavesExactlyAtTheMargin(t *testing.T) {
 	now := time.Now()
 	check := domain.SendFinalCheck{Now: now, ExpiresAt: now.Add(decision.TransmitMargin), LeaseUntil: now.Add(decision.TransmitMargin)}
-	assert.NotNil(t, decideDeparture(testRequest(), check, preparedFor(domain.EmailProviderKindSMTP, nil, nil)).Trace)
+	assert.NotNil(t, decideDeparture(domain.SendClaim{Request: testRequest()}, check, preparedFor(domain.EmailProviderKindSMTP, nil, nil)).Trace)
 }
 
 func TestDeletedContactIsConcludedWithoutABuild(t *testing.T) {
@@ -315,7 +532,7 @@ func TestJourneyStatusDecidesWhetherItsEmailLeaves(t *testing.T) {
 	for status, want := range leaves {
 		for _, reply := range []bool{false, true} {
 			check := domain.SendFinalCheck{Now: now, ExpiresAt: now.Add(time.Hour), LeaseUntil: now.Add(time.Hour), JourneyStatus: status, ReplyPending: reply}
-			verdict := decideDeparture(request, check, preparedFor(domain.EmailProviderKindSMTP, nil, nil))
+			verdict := decideDeparture(domain.SendClaim{Request: request}, check, preparedFor(domain.EmailProviderKindSMTP, nil, nil))
 			if want && !reply {
 				assert.NotNil(t, verdict.Trace, "status %q", status)
 				continue
@@ -467,8 +684,8 @@ func TestConclusionIsWrittenAgainWhenTheDatabaseFails(t *testing.T) {
 	m.authorizes()
 	m.transport.EXPECT().Transmit(gomock.Any(), gomock.Any()).Return(nil).Times(1)
 	gomock.InOrder(
-		m.store.EXPECT().Conclude(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(errors.New("database away")).Times(2),
-		m.store.EXPECT().Conclude(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil),
+		m.store.EXPECT().Conclude(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(errors.New("database away")).Times(2),
+		m.store.EXPECT().Conclude(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil),
 	)
 	m.attempts.Run(context.Background(), testWorkspace, domain.SendClaim{Request: testRequest(), IntegrationID: "first"}, time.Now())
 }

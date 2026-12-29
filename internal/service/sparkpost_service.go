@@ -768,11 +768,11 @@ const sparkPostSinkSuffix = ".sink.sparkpostmail.com"
 func (s *SparkPostService) SendEmail(ctx context.Context, request domain.SendEmailProviderRequest) error {
 	// Validate the request
 	if err := request.Validate(); err != nil {
-		return fmt.Errorf("invalid request: %w", err)
+		return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("invalid request: %w", err))
 	}
 
 	if request.Provider.SparkPost == nil {
-		return fmt.Errorf("SparkPost provider is not configured")
+		return refusedAttempt(domain.RefusalTargetAccount, fmt.Errorf("SparkPost provider is not configured"))
 	}
 
 	// Check for sandbox mode
@@ -902,7 +902,7 @@ func (s *SparkPostService) SendEmail(ctx context.Context, request domain.SendEma
 			// Validate content can be decoded
 			content, err := att.DecodeContent()
 			if err != nil {
-				return fmt.Errorf("attachment %d: failed to decode content: %w", i, err)
+				return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("attachment %d: failed to decode content: %w", i, err))
 			}
 
 			contentType := att.ContentType
@@ -939,7 +939,7 @@ func (s *SparkPostService) SendEmail(ctx context.Context, request domain.SendEma
 	// Convert to JSON
 	jsonData, err := json.Marshal(emailReq)
 	if err != nil {
-		return fmt.Errorf("failed to marshal email request: %w", err)
+		return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("failed to marshal email request: %w", err))
 	}
 
 	// Construct the API URL
@@ -953,7 +953,7 @@ func (s *SparkPostService) SendEmail(ctx context.Context, request domain.SendEma
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL, bytes.NewBuffer(jsonData))
 	if err != nil {
 		s.logger.Error(fmt.Sprintf("Failed to create request for sending SparkPost email: %v", err))
-		return fmt.Errorf("failed to create request: %w", err)
+		return refusedAttempt(domain.RefusalTargetAccount, fmt.Errorf("failed to create request: %w", err))
 	}
 
 	// Set headers
@@ -961,19 +961,71 @@ func (s *SparkPostService) SendEmail(ctx context.Context, request domain.SendEma
 	req.Header.Set("Content-Type", "application/json")
 
 	// Send the request
-	resp, err := s.httpClient.Do(req)
+	resp, sent, err := callEmailAPI(s.httpClient, req, request.ExactOutcome)
 	if err != nil {
 		s.logger.Error(fmt.Sprintf("Failed to execute request for sending SparkPost email: %v", err))
-		return fmt.Errorf("failed to execute request: %w", err)
+		return sent.failure(fmt.Errorf("failed to execute request: %w", err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	// Check response
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		s.logger.Error(fmt.Sprintf("SparkPost API returned non-OK status code %d: %s", resp.StatusCode, string(body)))
-		return fmt.Errorf("API returned non-OK status code %d", resp.StatusCode)
+	success := resp.StatusCode == http.StatusOK
+	if success && !request.ExactOutcome {
+		return nil
 	}
+	answer := readHTTPAnswer(resp)
+	return answer.conclude(s.logger, "SparkPost", success, request.ExactOutcome, readSparkPostAnswer(answer, request))
+}
 
-	return nil
+// sparkPostSendingLimit is the status of an account that sent all it can.
+const sparkPostSendingLimit = 420
+
+// readSparkPostAnswer reads what SparkPost says of an email. The same code has several
+// meanings, depending on the status it comes with.
+func readSparkPostAnswer(answer httpAnswer, request domain.SendEmailProviderRequest) domain.SendAttemptError {
+	var body struct {
+		Errors []struct {
+			Code jsonText `json:"code"`
+		} `json:"errors"`
+		Results struct {
+			ID       jsonText `json:"id"`
+			Accepted *int     `json:"total_accepted_recipients"`
+			Rejected int      `json:"total_rejected_recipients"`
+		} `json:"results"`
+	}
+	whole := answer.decode(&body)
+
+	switch answer.status {
+	case http.StatusOK:
+		results := body.Results
+		switch {
+		case !whole:
+			return domain.SendAttemptError{Phase: domain.AttemptPhaseNoAnswer}
+		case results.Accepted != nil && *results.Accepted > 0:
+			// Even when a copy was refused: sending again would write twice to the others.
+			return domain.SendAttemptError{Phase: domain.AttemptPhaseAccepted}
+		case results.Rejected > 0:
+			return recipientRefusal(soleRecipient(request))
+		case results.Accepted == nil && results.ID != "":
+			return domain.SendAttemptError{Phase: domain.AttemptPhaseAccepted}
+		}
+		return domain.SendAttemptError{Phase: domain.AttemptPhaseNoAnswer}
+	case sparkPostSendingLimit:
+		for _, e := range body.Errors {
+			if e.Code == "2103" {
+				// The emails of a test account do not come back.
+				return refusal(domain.RefusalTargetAccount)
+			}
+		}
+		return refusal(domain.RefusalTargetDailyQuota)
+	case http.StatusBadRequest:
+		for _, e := range body.Errors {
+			switch e.Code {
+			case "7000", "7001", "1100", "2008":
+				return refusal(domain.RefusalTargetAccount)
+			case "1502":
+				return refusal(domain.RefusalTargetProvider)
+			}
+		}
+	}
+	return answer.byStatus()
 }

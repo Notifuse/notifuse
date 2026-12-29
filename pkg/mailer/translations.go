@@ -23,6 +23,8 @@ type Translations struct {
 	// TwoFactor is filled from twoFactorTranslations at init.
 	TwoFactor        TwoFactorStrings
 	RetentionPending RetentionPendingStrings
+	// ChainDown is filled from chainDownTranslations at init.
+	ChainDown ChainDownStrings
 }
 
 // CommonStrings holds strings shared across every system email.

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -149,11 +150,15 @@ func TestEmailKeepsTheSenderItWasTakenWith(t *testing.T) {
 	tests := []struct {
 		name            string
 		id, email, want string
+		byAddress       bool
 		removed         bool
 	}{
 		{name: "none chosen yet", want: "hello@acme.io"},
 		{name: "by its ID", id: "billing", email: "old@acme.io", want: "billing@other.io"},
 		{name: "by its address at another integration", id: "elsewhere", email: "Billing@Other.io", want: "billing@other.io"},
+		{name: "its address before its ID", id: "main", email: "billing@other.io", want: "billing@other.io"},
+		{name: "by its address only, it was corrected", id: "billing", email: "old@acme.io", byAddress: true, removed: true},
+		{name: "by its address only", id: "main", email: "Billing@Other.io", byAddress: true, want: "billing@other.io"},
 		{name: "removed", id: "gone", email: "gone@acme.io", removed: true},
 	}
 	for _, tt := range tests {
@@ -161,6 +166,7 @@ func TestEmailKeepsTheSenderItWasTakenWith(t *testing.T) {
 			f := newSendingBuilderFixture(t, domain.TemplateCategoryTransactional)
 			request := f.request(domain.SendSourceTransactional, "tx")
 			request.Inputs.Envelope.SenderID, request.Inputs.Envelope.SenderEmail = tt.id, tt.email
+			request.SenderByAddress = tt.byAddress
 			built, err := f.Build(context.Background(), request)
 			if tt.removed {
 				var final *domain.SendBuildError
@@ -171,6 +177,25 @@ func TestEmailKeepsTheSenderItWasTakenWith(t *testing.T) {
 			}
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, built.Request.FromAddress)
+		})
+	}
+}
+
+func TestFallbackSenderIsTheOneOfItsAddress(t *testing.T) {
+	for name, id := range map[string]string{"without an ID": "", "with the ID of another one": "main"} {
+		t.Run(name, func(t *testing.T) {
+			f := newSendingBuilderFixture(t, domain.TemplateCategoryTransactional)
+			request := f.request(domain.SendSourceTransactional, "tx")
+			request.Provider.Senders = append(request.Provider.Senders, domain.EmailSender{ID: id, Email: "support@acme.io", Name: "Support"})
+			senders := slices.Clone(request.Provider.Senders)
+			request.Inputs.Envelope.SenderID, request.Inputs.Envelope.SenderEmail = "elsewhere", "support@acme.io"
+			request.SenderByAddress = true
+			built, err := f.Build(context.Background(), request)
+			require.NoError(t, err)
+			assert.Equal(t, "support@acme.io", built.Request.FromAddress)
+			assert.Equal(t, "Support", built.Request.FromName)
+			assert.Same(t, request.Provider, built.Request.Provider, "it leaves by the integration as it is")
+			assert.Equal(t, senders, request.Provider.Senders, "the settings are shared: a build changes nothing there")
 		})
 	}
 }

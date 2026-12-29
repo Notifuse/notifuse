@@ -17,22 +17,59 @@ var (
 // SendLeaseDuration is how long a claimed email or effect belongs to the worker that claimed it.
 const SendLeaseDuration = 90 * time.Second
 
-// SendClaimQuery chooses the requests a worker takes for one integration.
+// ErrIntegrationBusy is an integration whose state another server held for too long. Nothing
+// was written.
+var ErrIntegrationBusy = errors.New("the state of the integration is held by another server")
+
+// SendClaimQuery chooses the requests a worker takes for one integration. Those that name the
+// integration are always among them.
 type SendClaimQuery struct {
-	Role          SendRole
 	IntegrationID string
-	// SendsRole tells whether the integration is the one of the role. Without it, only the
-	// requests that name the integration are taken.
-	SendsRole bool
-	Limit     int
+	Limit         int
+	// CountedLimit is how many of them may count towards a cap: all those that no automation
+	// forces to this integration.
+	CountedLimit int
+	// Chains tells, for each role the integration is in the chain of, which other requests come
+	// to it.
+	Chains map[SendRole]SendChainClaim
+	// Probe takes one request only, one that can wait.
+	Probe bool
+}
+
+// SendChainClaim is the place of an integration in the chain of a role.
+type SendChainClaim struct {
+	Length int
+	Place  int
+	// Starts are the places from which a request looking for an integration comes to this one.
+	Starts []int
+}
+
+// SendClaimable is how many requests of each role are due, up to the limit of the query, with
+// the state of their integration under lock.
+type SendClaimable struct {
+	State         IntegrationState
+	Transactional int
+	Marketing     int
+}
+
+// SendClaimVerdict is how many of them are taken, and the state the integration goes to.
+type SendClaimVerdict struct {
+	State         IntegrationState
+	Transactional int
+	Marketing     int
+	// Probe gives the right to probe to the request that is taken.
+	Probe bool
 }
 
 // SendClaim is an attempt on a request: it holds the request until its lease ends.
 type SendClaim struct {
 	Request SendRequest
 	// IntegrationID is the integration the request was taken for, or "" when the one it
-	// requires does not exist any more.
+	// requires does not exist any more, or when its role has none.
 	IntegrationID string
+	// Probe tells that the request tests an integration whose circuit breaker is open: its
+	// claim token is the right to do so.
+	Probe bool
 }
 
 // SendAttemptInputs is what an attempt reads before it builds the email.
@@ -67,6 +104,8 @@ type SendFinalCheck struct {
 	JourneyStatus ContactAutomationStatus
 	// ReplyPending tells that the contact replied, and that the reply will end the journey.
 	ReplyPending bool
+	// Integration is the state of the integration the email leaves by. It is not locked.
+	Integration IntegrationState
 }
 
 // SendVerdict is what a SendFinalCheck leads to: Trace when the email leaves, or Conclusion.
@@ -109,6 +148,8 @@ type SendConclusion struct {
 	DeferReason DeferReason
 	// FreeAttempt gives the attempt back.
 	FreeAttempt bool
+	// ChainPlace is where in the chain the next attempt starts, or nil to leave it there.
+	ChainPlace *int
 }
 
 // SendSweepState is what is read under lock of a request that a sweep looks at.
@@ -150,8 +191,24 @@ type SendWorkspaceWork struct {
 	ReadAt  time.Time
 }
 
+// SendDueQuery tells which requests an integration can take now. The others wait for it, and only
+// their deadline counts.
+type SendDueQuery struct {
+	// Known are the integrations that exist. A request that requires another one is given up.
+	Known []string
+	// Ready are those that take the requests that name them, and ReadyForForced those that only
+	// take the ones an automation forces, once at their cap.
+	Ready          []string
+	ReadyForForced []string
+	// Chains gives the places from which a request finds an integration, for each role. A role
+	// that is not in it has no chain.
+	Chains map[SendRole]SendChainClaim
+}
+
 // SendNextDue is when a workspace has work again, for each kind of it. nil is never.
 type SendNextDue struct {
 	Transactional *time.Time
 	General       *time.Time
+	// Within is how long before an integration that waits can send again, or 0 when none does.
+	Within time.Duration
 }

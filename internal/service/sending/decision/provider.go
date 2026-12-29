@@ -25,7 +25,8 @@ const (
 // AfterAttempt returns what follows an attempt that stopped at phase, target being what a
 // refusal is about. An email that may have been taken is only ever tried again at the same
 // provider: some recognize an email they already took, and another provider never does. A phase it
-// does not know is treated the same way, and so is a refusal whose target it does not know.
+// does not know is treated the same way, and so is a refusal without a cause we can tell: another
+// provider would refuse it too if the email is at fault.
 func AfterAttempt(phase domain.AttemptPhase, target domain.RefusalTarget) AttemptOutcome {
 	switch phase {
 	case domain.AttemptPhaseAccepted:

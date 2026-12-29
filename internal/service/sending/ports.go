@@ -13,7 +13,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain"
 )
 
-//go:generate mockgen -destination mock_ports_test.go -package sending -self_package github.com/Notifuse/notifuse/internal/service/sending github.com/Notifuse/notifuse/internal/service/sending AdmissionStore,Builder,Workspaces,Notifications,Hints,AttemptStore,Transport,SweepStore,EffectStore,WorkIndex,QueueStore
+//go:generate mockgen -destination mock_ports_test.go -package sending -self_package github.com/Notifuse/notifuse/internal/service/sending github.com/Notifuse/notifuse/internal/service/sending AdmissionStore,Builder,Workspaces,Notifications,Hints,AttemptStore,Transport,SweepStore,EffectStore,WorkIndex,QueueStore,ChainStore,Owners
 
 // AdmissionStore writes the emails the engine takes. Each write is one transaction, which
 // refuses to start while the workspace is being upgraded (domain.ErrSendingDraining).
@@ -50,6 +50,9 @@ type BuildRequest struct {
 	MessageID     string
 	Contact       *domain.Contact
 	Inputs        *domain.SendInputs
+	// SenderByAddress asks for the very address the email was taken with. Without it, the
+	// address of the same sender may have been corrected meanwhile.
+	SenderByAddress bool
 }
 
 // BuiltEmail is an email ready for a provider, with what its history keeps of it.
@@ -98,19 +101,47 @@ type AttemptStore interface {
 	Authorize(ctx context.Context, workspaceID string, claim domain.SendClaim, copies []string, decide func(domain.SendFinalCheck) domain.SendVerdict) (domain.SendVerdict, error)
 	// Conclude writes the end of an attempt. An email its provider took is always recorded;
 	// anything else needs the claim (domain.ErrSendLeaseLost), and an email that was not taken
-	// meanwhile (domain.ErrSendAlreadyAccepted).
-	Conclude(ctx context.Context, workspaceID string, claim domain.SendClaim, conclusion domain.SendConclusion) error
+	// meanwhile (domain.ErrSendAlreadyAccepted). update, when it is set, changes the state of
+	// the integration in the same transaction. An email that was taken, or that may have been,
+	// is recorded even when that change fails; a refusal is not.
+	Conclude(ctx context.Context, workspaceID string, claim domain.SendClaim, conclusion domain.SendConclusion, update domain.IntegrationUpdate) error
+	IntegrationStore
+}
+
+// IntegrationStore reads what the servers share about the integrations of a workspace.
+type IntegrationStore interface {
+	// IntegrationStates leaves out the integrations that were never used.
+	IntegrationStates(ctx context.Context, workspaceID string, integrationIDs []string) (map[string]domain.IntegrationState, error)
+	// IntegrationUsage returns what integrations sent in the last 24 hours, and since monthStart.
+	IntegrationUsage(ctx context.Context, workspaceID string, integrationIDs []string, monthStart time.Time) (map[string]domain.IntegrationUsage, error)
 }
 
 // QueueStore reads the queue of a workspace.
 type QueueStore interface {
 	// Claim takes requests for one integration: first those whose attempt died, then those due.
-	Claim(ctx context.Context, workspaceID string, query domain.SendClaimQuery) ([]domain.SendClaim, error)
-	// ClaimWithoutIntegration takes requests that require an integration not in known.
-	ClaimWithoutIntegration(ctx context.Context, workspaceID string, known []string, limit int) ([]domain.SendClaim, error)
-	// NextDue tells when the workspace has work again. The requests of a role that has no
-	// integration do not count, unless they name one.
-	NextDue(ctx context.Context, workspaceID string, rolesServed []domain.SendRole) (domain.SendNextDue, error)
+	// decide says how many, from the state of the integration under lock. It returns
+	// domain.ErrIntegrationBusy when another server holds that state for too long.
+	Claim(ctx context.Context, workspaceID string, query domain.SendClaimQuery, decide func(domain.SendClaimable) domain.SendClaimVerdict) ([]domain.SendClaim, error)
+	// ClaimWithoutIntegration takes requests that require an integration not in known, and
+	// those of the roles without a chain.
+	ClaimWithoutIntegration(ctx context.Context, workspaceID string, known []string, withoutChain []domain.SendRole, limit int) ([]domain.SendClaim, error)
+	// NextDue tells when the workspace has work again.
+	NextDue(ctx context.Context, workspaceID string, query domain.SendDueQuery) (domain.SendNextDue, error)
+	IntegrationStore
+}
+
+// ChainStore holds since when a chain cannot send.
+type ChainStore interface {
+	// WatchChain writes what decide answers, and asks for one alert per outage (an effect). It
+	// reports whether it asked for one.
+	WatchChain(ctx context.Context, workspaceID string, role domain.SendRole, integrationIDs []string, monthStart time.Time, decide func(domain.SendChainWatch) domain.SendChainVerdict) (bool, error)
+}
+
+// Owners writes to the owners of a workspace.
+type Owners interface {
+	// ChainDown tells them that no integration can send the emails of a role. It fails when
+	// none of them could be told.
+	ChainDown(ctx context.Context, workspaceID string, role domain.SendRole) error
 }
 
 // SweepStore finds the requests nobody will send.
@@ -128,6 +159,10 @@ type EffectStore interface {
 	// ApplyEffect carries an effect out and ends it, in one transaction. It returns
 	// domain.ErrSendLeaseLost when another worker holds the effect.
 	ApplyEffect(ctx context.Context, workspaceID string, effect domain.SendEffect) error
+	// ChainAlert reads the outage an alert is about, and FinishEffect ends the alert once it is
+	// sent. Both return domain.ErrSendLeaseLost when another worker holds the effect.
+	ChainAlert(ctx context.Context, workspaceID string, effect domain.SendEffect) (domain.SendChainAlert, error)
+	FinishEffect(ctx context.Context, workspaceID string, effect domain.SendEffect) error
 	RetryEffect(ctx context.Context, workspaceID string, effect domain.SendEffect, delay time.Duration) error
 	// AbandonEffect deletes an effect that could not be carried out.
 	AbandonEffect(ctx context.Context, workspaceID string, effect domain.SendEffect) error

@@ -15,7 +15,15 @@ type slots struct {
 	total         int
 	byWorkspace   map[string]int
 	byIntegration map[slotKey]int
-	waiting       []string
+	waiting       []waiter
+}
+
+// waiter is a workspace that waits for the server to have room. It is woken once for each time it
+// was refused: woken twice for one slot, it would look again for nothing, wait again, and the
+// workspaces that have nothing to send would wake each other forever.
+type waiter struct {
+	workspaceID string
+	refused     bool
 }
 
 // slotKey is an integration of a workspace.
@@ -25,38 +33,40 @@ func newSlots(perWorkspace, perServer int) *slots {
 	return &slots{perWorkspace: perWorkspace, perServer: perServer, byWorkspace: map[string]int{}, byIntegration: map[slotKey]int{}}
 }
 
-// take reserves up to perIntegration slots on an integration, and returns how many it got.
-func (s *slots) take(key slotKey, perIntegration int) int {
+// take reserves up to perIntegration slots on an integration, and returns how many it got. full
+// is set when it got none because the server is full: the workspace then waits for its turn, which
+// it keeps until it leaves the queue.
+func (s *slots) take(key slotKey, perIntegration int) (got int, full bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	wanted := min(perIntegration-s.byIntegration[key], s.perWorkspace-s.byWorkspace[key.workspaceID])
 	if wanted <= 0 {
-		return 0
+		return 0, false
 	}
-	position := slices.Index(s.waiting, key.workspaceID)
+	position := s.positionLocked(key.workspaceID)
 	ahead, behind := position, len(s.waiting)-position-1
 	if position < 0 {
 		ahead, behind = len(s.waiting), 0
 	}
-	got := min(wanted, s.perServer-s.total-ahead)
+	got = min(wanted, s.perServer-s.total-ahead)
 	if got > 0 {
 		// Each workspace behind keeps a slot, when there is more than one.
 		got = min(got, max(1, s.perServer-s.total-ahead-behind))
 	}
 	if got <= 0 {
 		if position < 0 {
-			s.waiting = append(s.waiting, key.workspaceID)
+			s.waiting, position = append(s.waiting, waiter{workspaceID: key.workspaceID}), len(s.waiting)
 		}
-		return 0
+		s.waiting[position].refused = true
+		return 0, true
 	}
-	s.leaveLocked(key.workspaceID)
 	s.total += got
 	s.byWorkspace[key.workspaceID] += got
 	s.byIntegration[key] += got
-	return got
+	return got, false
 }
 
-// release gives slots back, and returns the workspace that has waited the longest, or "".
+// release gives slots back, and returns the workspace to wake for them, or "".
 func (s *slots) release(key slotKey, count int) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -67,30 +77,39 @@ func (s *slots) release(key slotKey, count int) string {
 	if s.byIntegration[key] -= count; s.byIntegration[key] == 0 {
 		delete(s.byIntegration, key)
 	}
-	if len(s.waiting) == 0 {
+	return s.nextLocked()
+}
+
+// nextLocked returns the workspace that has waited the longest when there is a slot for it, unless
+// it was woken since it was refused: it looks, then takes the slot or leaves the queue.
+func (s *slots) nextLocked() string {
+	if len(s.waiting) == 0 || s.total >= s.perServer || !s.waiting[0].refused {
 		return ""
 	}
-	return s.waiting[0]
+	s.waiting[0].refused = false
+	return s.waiting[0].workspaceID
+}
+
+func (s *slots) positionLocked(workspaceID string) int {
+	return slices.IndexFunc(s.waiting, func(w waiter) bool { return w.workspaceID == workspaceID })
 }
 
 // isWaiting reports whether a workspace waits for the server to have room.
 func (s *slots) isWaiting(workspaceID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.Contains(s.waiting, workspaceID)
+	return s.positionLocked(workspaceID) >= 0
 }
 
-// leave takes a workspace out of the queue.
-func (s *slots) leave(workspaceID string) {
+// leave takes a workspace out of the queue: it was served, or it no longer waits for a slot. It
+// returns the workspace to wake now, or "".
+func (s *slots) leave(workspaceID string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.leaveLocked(workspaceID)
-}
-
-func (s *slots) leaveLocked(workspaceID string) {
-	if i := slices.Index(s.waiting, workspaceID); i >= 0 {
+	if i := s.positionLocked(workspaceID); i >= 0 {
 		s.waiting = slices.Delete(s.waiting, i, i+1)
 	}
+	return s.nextLocked()
 }
 
 // transactionalPerMarketing is how many transactional emails leave for one marketing email,

@@ -11,7 +11,7 @@ import (
 var allRefusalTargets = []domain.RefusalTarget{
 	domain.RefusalTargetProvider, domain.RefusalTargetRate, domain.RefusalTargetDailyQuota,
 	domain.RefusalTargetAccount, domain.RefusalTargetRecipient, domain.RefusalTargetContent,
-	domain.RefusalTargetLocal, "", "something_else",
+	domain.RefusalTargetLocal, domain.RefusalTargetUnknown, "", "something_else",
 }
 
 func TestAfterAttempt(t *testing.T) {
@@ -22,6 +22,7 @@ func TestAfterAttempt(t *testing.T) {
 		domain.RefusalTargetDailyQuota: OutcomeDeferred,
 		domain.RefusalTargetRecipient:  OutcomeFailed,
 		domain.RefusalTargetContent:    OutcomeFailed,
+		domain.RefusalTargetUnknown:    OutcomeSameProvider,
 		domain.RefusalTargetLocal:      OutcomeSameProvider,
 		"":                             OutcomeSameProvider,
 		"something_else":               OutcomeSameProvider,

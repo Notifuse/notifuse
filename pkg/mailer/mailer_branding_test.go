@@ -99,6 +99,7 @@ func TestSMTPMailer_SystemEmailsCarryTheBrand(t *testing.T) {
 			"retention": func() (*mail.Msg, error) {
 				return m.dataRetentionPendingMessage("u@example.com", "ws1", "Team", at, locale)
 			},
+			"chain down": func() (*mail.Msg, error) { return m.chainDownMessage("u@example.com", "Team", true, locale) },
 			"2FA enabled": func() (*mail.Msg, error) {
 				msg, _, err := m.securityNoticeMessage("u@example.com", SecurityNotice{Kind: SecurityNoticeTwoFactorEnabled, At: at}, locale)
 				return msg, err
@@ -174,6 +175,7 @@ func TestSMTPMailer_ABrandWithAPercentStaysWhole(t *testing.T) {
 			"retention": func() (*mail.Msg, error) {
 				return m.dataRetentionPendingMessage("u@example.com", "ws1", "Team", at, locale)
 			},
+			"chain down": func() (*mail.Msg, error) { return m.chainDownMessage("u@example.com", "Team", true, locale) },
 			"recovery code used": func() (*mail.Msg, error) {
 				msg, _, err := m.securityNoticeMessage("u@example.com", SecurityNotice{Kind: SecurityNoticeRecoveryCodeUsed, At: at, RecoveryCodesLeft: 3}, locale)
 				return msg, err

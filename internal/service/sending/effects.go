@@ -3,6 +3,7 @@ package sending
 import (
 	"context"
 	"errors"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -17,22 +18,34 @@ const (
 
 	minEffectDelay = 10 * time.Second
 	maxEffectDelay = time.Hour
+
+	// alertTimeout is how long new emails to the owners may start, and alertWriteTimeout bounds
+	// what is written after them. A stopping server waits for both.
+	alertTimeout      = 20 * time.Second
+	alertWriteTimeout = 5 * time.Second
 )
 
 // appliedEffects are the kinds of effects this version knows how to carry out. The others wait.
-var appliedEffects = []domain.SendEffectKind{domain.SendEffectKindTimelineEvent, domain.SendEffectKindOutgoingWebhook}
+var appliedEffects = []domain.SendEffectKind{domain.SendEffectKindTimelineEvent, domain.SendEffectKindOutgoingWebhook, domain.SendEffectKindChainDownAlert}
 
-// Effects carries out the side effects of sending: the timeline and the outgoing webhooks.
+// Effects carries out the side effects of sending: the timeline, the outgoing webhooks and the
+// alerts to the owners.
 type Effects struct {
 	store     EffectStore
+	owners    Owners
 	logger    logger.Logger
 	abandoned atomic.Int64
+	// alerts counts the emails to the owners that are leaving.
+	alerts sync.WaitGroup
 }
 
 // NewEffects returns an Effects.
-func NewEffects(store EffectStore, logger logger.Logger) *Effects {
-	return &Effects{store: store, logger: logger}
+func NewEffects(store EffectStore, owners Owners, logger logger.Logger) *Effects {
+	return &Effects{store: store, owners: owners, logger: logger}
 }
+
+// Wait waits for the alerts that are leaving.
+func (e *Effects) Wait() { e.alerts.Wait() }
 
 // Abandoned counts the effects given up since this server started.
 func (e *Effects) Abandoned() int64 { return e.abandoned.Load() }
@@ -47,11 +60,40 @@ func (e *Effects) Run(ctx context.Context, workspaceID string) (bool, error) {
 		if ctx.Err() != nil {
 			break // the lease of the others ends by itself
 		}
+		if effect.Kind == domain.SendEffectKindChainDownAlert {
+			// A slow mail server must not hold the emails of the workspace.
+			e.alerts.Add(1)
+			go func() {
+				defer e.alerts.Done()
+				e.alert(context.WithoutCancel(ctx), workspaceID, effect)
+			}()
+			continue
+		}
 		if err := e.store.ApplyEffect(ctx, workspaceID, effect); err != nil && !errors.Is(err, domain.ErrSendLeaseLost) {
 			e.postpone(ctx, workspaceID, effect, err)
 		}
 	}
 	return len(effects) > 0, nil
+}
+
+// alert tells the owners that a chain is down, unless it works again. When this server stops
+// before the effect ends, they are told twice.
+func (e *Effects) alert(ctx context.Context, workspaceID string, effect domain.SendEffect) {
+	tellCtx, cancel := context.WithTimeout(ctx, alertTimeout)
+	defer cancel()
+	outage, err := e.store.ChainAlert(tellCtx, workspaceID, effect)
+	if err == nil && !outage.Over {
+		err = e.owners.ChainDown(tellCtx, workspaceID, outage.Role)
+	}
+	// With a time of its own: the owners may have used all of theirs.
+	writeCtx, cancel := context.WithTimeout(ctx, alertWriteTimeout)
+	defer cancel()
+	if err == nil {
+		err = e.store.FinishEffect(writeCtx, workspaceID, effect)
+	}
+	if err != nil && !errors.Is(err, domain.ErrSendLeaseLost) {
+		e.postpone(writeCtx, workspaceID, effect, err)
+	}
 }
 
 // postpone makes a failed effect wait, or gives it up when it is too old.

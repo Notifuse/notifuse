@@ -211,6 +211,20 @@ func TestSMTPAttemptPhaseAndTarget(t *testing.T) {
 		{"message", "421 closing", refused, provider, "message rejected with code 421"},
 		{"message", "454 Throttling failure: Maximum sending rate exceeded.", refused, rate, "message rejected with code 454"},
 		{"message", "550 5.7.1 looks like spam", refused, content, "message rejected with code 550: 5.7.1 looks like spam"},
+		{"message", "550 5.7.26 this mail is unauthenticated", refused, account, "message rejected with code 550: 5.7.26 this mail is unauthenticated"},
+		{"message", "550 5.7.20 no passing DKIM signature", refused, account, "message rejected with code 550"},
+		{"message", "550 5.7.27 sender address has null MX", refused, account, "message rejected with code 550"},
+		{"message", "550 5.1.8 bad sender", refused, account, "message rejected with code 550"},
+		{"message", "550 5.1.7 bad sender syntax", refused, account, "message rejected with code 550"},
+		{"message", "550 5.7.28 too much mail", refused, content, "message rejected with code 550"},
+		{"message", "550 5.7.2 not allowed", refused, content, "message rejected with code 550"},
+		{"message", "451 5.7.26 later", refused, provider, "message rejected with code 451"},
+		{"message", "554 Message rejected: Email address is not verified. The following identities failed the check in region EU-WEST-1: From <FROM@Example.com>", refused, account,
+			"message rejected with code 554: Message rejected: Email address is not verified."},
+		{"message", "554 Message rejected: Email address is not verified. The following identities failed the check in region EU-WEST-1: to@example.com", refused, content,
+			"message rejected with code 554: Message rejected: Email address is not verified."},
+		{"message", "554 Message rejected: Email address is not verified. The following identities failed the check in region EU-WEST-1: not-from@example.com", refused, content,
+			"message rejected with code 554"},
 		{"message", "354 what", unknown, "", "message rejected with code 354"},
 	}
 	run := func(t *testing.T, step, reply string) *domain.SendAttemptError {
@@ -249,6 +263,18 @@ func TestSMTPAttemptPhaseAndTarget(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSMTPRefusalNamingASenderWhoseDomainWasConverted(t *testing.T) {
+	server := newScriptedSMTPServer(t, map[string]string{
+		"message": "554 Message rejected: Email address is not verified. The following identities failed the check in region EU-WEST-1: From@XN--BCHER-KVA.example\r\n",
+	})
+	request := scriptedRequest(server)
+	request.FromAddress = "from@b\u00fccher.example"
+	got := domain.ClassifySendError(NewSMTPService(logger.NewLoggerWithLevel("disabled")).SendEmail(context.Background(), request))
+	assert.Equal(t, domain.AttemptPhaseRefused, got.Phase)
+	assert.Equal(t, domain.RefusalTargetAccount, got.Target)
+	assert.Equal(t, 554, got.Code)
 }
 
 func TestSMTPAttemptAcceptsWhateverFollowsTheFinalReply(t *testing.T) {

@@ -779,7 +779,7 @@ func (s *WorkspaceService) DeleteWorkspace(ctx context.Context, id string) error
 
 	// Delete all integrations before deleting the workspace
 	for _, integration := range workspace.Integrations {
-		err = s.DeleteIntegration(ctx, id, integration.ID)
+		err = s.deleteIntegration(ctx, id, integration.ID, true)
 		if err != nil {
 			s.logger.WithField("workspace_id", id).WithField("integration_id", integration.ID).WithField("error", err.Error()).Warn("Failed to delete integration during workspace deletion")
 			// Continue with other integrations even if one fails
@@ -2984,6 +2984,8 @@ func (s *WorkspaceService) UpdateIntegration(ctx context.Context, req domain.Upd
 		Type:      existingIntegration.Type, // Type cannot be changed
 		CreatedAt: existingIntegration.CreatedAt,
 		UpdatedAt: time.Now().UTC(),
+		// No request carries it: the stored value is the only source there is.
+		Sending: existingIntegration.Sending,
 	}
 
 	// Update type-specific settings
@@ -3153,6 +3155,12 @@ func (s *WorkspaceService) UpdateIntegration(ctx context.Context, req domain.Upd
 
 // DeleteIntegration deletes an integration from a workspace
 func (s *WorkspaceService) DeleteIntegration(ctx context.Context, workspaceID, integrationID string) error {
+	return s.deleteIntegration(ctx, workspaceID, integrationID, false)
+}
+
+// deleteIntegration deletes an integration. withWorkspace tells that the whole workspace goes:
+// a chain left broken then matters to nobody.
+func (s *WorkspaceService) deleteIntegration(ctx context.Context, workspaceID, integrationID string, withWorkspace bool) error {
 	// Authenticate user and verify they are an owner of the workspace
 	// (platform admins are synthesized as owners).
 	ctx, user, userWorkspace, err := s.authService.AuthenticateUserForWorkspace(ctx, workspaceID)
@@ -3188,6 +3196,16 @@ func (s *WorkspaceService) DeleteIntegration(ctx context.Context, workspaceID, i
 			Action: "delete",
 			Status: "in use",
 			Reason: "Turn the captcha off first",
+		}
+	}
+	// The emails that wait would move to an integration nobody chose.
+	if !withWorkspace && workspace.SendChainUses(integrationID) {
+		return &domain.InvalidStateError{
+			Entity: "integration",
+			ID:     integrationID,
+			Action: "delete",
+			Status: "in use",
+			Reason: "Replace it in the sending chain first",
 		}
 	}
 

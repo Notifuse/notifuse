@@ -40,18 +40,22 @@ func NewSendingEmailBuilder(emails *EmailService, templates domain.TemplateRepos
 
 // Build renders an email from its inputs, for its contact and its template as they are now.
 func (b *SendingEmailBuilder) Build(ctx context.Context, request sending.BuildRequest) (*sending.BuiltEmail, error) {
-	envelope := request.Inputs.Envelope
+	envelope, provider := request.Inputs.Envelope, request.Provider
 	options := envelope.Options
 	options.Attachments = request.Inputs.Attachments
 	if envelope.SenderID != "" || envelope.SenderEmail != "" {
-		sender := keptSender(request.Provider, envelope)
+		sender := keptSender(request.Provider, envelope, request.SenderByAddress)
 		if sender == nil {
 			return nil, &domain.SendBuildError{
 				Cause: domain.NotSentCauseSenderRemoved,
 				Err:   fmt.Errorf("%w: %s", domain.ErrSenderNotFound, envelope.SenderEmail),
 			}
 		}
-		options.SenderID = sender.ID
+		// The rendering knows this sender only: its ID can be empty, or shared with another one.
+		only, alone := *provider, *sender
+		alone.IsDefault = true
+		only.Senders = []domain.EmailSender{alone}
+		request.Provider, options.SenderID = &only, alone.ID
 	}
 
 	var built *sending.BuiltEmail
@@ -64,19 +68,21 @@ func (b *SendingEmailBuilder) Build(ctx context.Context, request sending.BuildRe
 	if err != nil {
 		return nil, buildFailure(ctx, err)
 	}
+	built.Request.Provider = provider
 	return built, nil
 }
 
 // keptSender returns the sender an email was taken with, or nil when the integration has it no
-// more. Another integration knows the same sender by its address.
-func keptSender(provider *domain.EmailProvider, envelope domain.SendEnvelope) *domain.EmailSender {
+// more. Its address decides. Without byAddress, a sender whose address was corrected meanwhile is
+// followed by its ID, which means nothing in another integration.
+func keptSender(provider *domain.EmailProvider, envelope domain.SendEnvelope, byAddress bool) *domain.EmailSender {
 	for i := range provider.Senders {
-		if envelope.SenderID != "" && provider.Senders[i].ID == envelope.SenderID {
+		if envelope.SenderEmail != "" && strings.EqualFold(provider.Senders[i].Email, envelope.SenderEmail) {
 			return &provider.Senders[i]
 		}
 	}
 	for i := range provider.Senders {
-		if envelope.SenderEmail != "" && strings.EqualFold(provider.Senders[i].Email, envelope.SenderEmail) {
+		if !byAddress && envelope.SenderID != "" && provider.Senders[i].ID == envelope.SenderID {
 			return &provider.Senders[i]
 		}
 	}

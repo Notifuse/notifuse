@@ -27,6 +27,9 @@ type Mailer interface {
 	// SendDataRetentionPending tells a workspace owner that a data retention change that
 	// deletes more is scheduled, when it applies, and where to cancel it.
 	SendDataRetentionPending(email, workspaceID, workspaceName string, effectiveAt time.Time, language string) error
+	// SendChainDown tells a workspace owner that no integration can send the marketing emails
+	// of a workspace, or its transactional ones.
+	SendChainDown(email, workspaceName string, marketing bool, language string) error
 }
 
 // Config holds the configuration for the mailer

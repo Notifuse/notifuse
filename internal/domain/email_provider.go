@@ -434,6 +434,11 @@ type SendEmailProviderRequest struct {
 	// recipient cannot be written to and only copies are left.
 	EnvelopeRecipients []string `json:"-"`
 
+	// ExactOutcome asks for one call to the provider and for an error that tells whether it
+	// took the email (SendAttemptError). Without it, a transport may retry on its own, and an
+	// answer that cannot be read counts as an acceptance.
+	ExactOutcome bool `json:"-"`
+
 	// DKIMSnapshot, when non-nil, holds the workspace's DKIM keys as already read by the
 	// caller for this send or batch. A non-nil empty slice means "read, no key": no
 	// lookup is made. nil means EmailService reads them (through its cache).

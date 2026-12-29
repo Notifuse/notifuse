@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -28,9 +29,8 @@ const (
 	transmitTimeout = 30 * time.Second
 	// concludeTimeout bounds the write of the outcome, with all its tries.
 	concludeTimeout = 5 * time.Second
-	// quotaDelay is how long an email waits when a provider says that its daily quota is used
-	// up, and not until when.
-	quotaDelay = time.Hour
+	// chainTimeout bounds the search for another integration after a refusal.
+	chainTimeout = time.Second
 
 	// historyTextLength is the size of the text columns of the history.
 	historyTextLength = 255
@@ -54,6 +54,10 @@ func NewAttempts(store AttemptStore, builder Builder, transport Transport, works
 
 // preparedEmail is an email built and ready for its provider.
 type preparedEmail struct {
+	// workspace and integration are the settings read just before the last check.
+	workspace   *domain.Workspace
+	integration *domain.Integration
+
 	request        domain.SendEmailProviderRequest
 	trace          domain.SendTrace
 	channelOptions *domain.ChannelOptions
@@ -66,6 +70,7 @@ func (a *Attempts) Run(ctx context.Context, workspaceID string, claim domain.Sen
 	budget, cancel := context.WithDeadline(context.WithoutCancel(ctx), claimedAt.Add(decision.AttemptBudget))
 	defer cancel()
 
+	var update domain.IntegrationUpdate
 	prepared, conclusion := a.prepare(ctx, budget, workspaceID, claim)
 	if conclusion == nil {
 		prepared, conclusion = a.authorize(ctx, budget, workspaceID, claim, prepared)
@@ -76,24 +81,31 @@ func (a *Attempts) Run(ctx context.Context, workspaceID string, claim domain.Sen
 	if conclusion == nil {
 		attemptBeforeTransmit(ctx, claim.Request.ID)
 		if ctx.Err() != nil {
-			conclusion = givenBack()
+			conclusion = givenBack("")
 		} else {
-			conclusion = a.transmit(budget, claim, prepared)
+			conclusion, update = a.transmit(budget, claim, prepared)
 			attemptAfterTransmit(ctx, claim.Request.ID)
 		}
 	}
-	a.conclude(budget, workspaceID, claim, *conclusion)
+	a.conclude(budget, workspaceID, claim, *conclusion, update)
 }
 
 // prepare builds the email. It returns no email when the contact is gone or has another
 // address: the last check says what to do then.
 func (a *Attempts) prepare(ctx, budget context.Context, workspaceID string, claim domain.SendClaim) (*preparedEmail, *domain.SendConclusion) {
 	request := claim.Request
-	if claim.IntegrationID == "" {
-		return nil, failed(domain.NotSentCauseIntegrationDeleted)
-	}
 	buildCtx, cancel := workingContext(ctx, budget, buildTimeout)
 	defer cancel()
+
+	workspace, err := a.workspaces.GetByID(buildCtx, workspaceID)
+	if err != nil {
+		return nil, a.interrupted(ctx, request, "failed to get workspace", err)
+	}
+	integration, place, conclusion := claimedIntegration(workspace, claim)
+	if conclusion != nil {
+		return nil, conclusion
+	}
+	provider := &integration.EmailProvider
 
 	stored, err := a.store.LoadInputs(buildCtx, workspaceID, claim)
 	if err != nil {
@@ -108,17 +120,11 @@ func (a *Attempts) prepare(ctx, budget context.Context, workspaceID string, clai
 		return nil, failed(domain.NotSentCauseBuildError)
 	}
 
-	workspace, err := a.workspaces.GetByID(buildCtx, workspaceID)
-	if err != nil {
-		return nil, a.interrupted(ctx, request, "failed to get workspace", err)
-	}
-	provider, conclusion := claimedProvider(workspace, claim)
-	if conclusion != nil {
-		return nil, conclusion
-	}
-
 	built, err := a.builder.Build(buildCtx, BuildRequest{
 		Workspace: workspace, IntegrationID: claim.IntegrationID, Provider: provider, MessageID: request.ID, Contact: stored.Contact, Inputs: inputs,
+		// A fallback, or an integration that may have been one, can hold another address under the
+		// same sender.
+		SenderByAddress: request.ForcedIntegrationID == "" && (place > 0 || request.PinnedIntegrationID != ""),
 	})
 	if err == nil {
 		err = a.transport.Prepare(buildCtx, &built.Request)
@@ -135,6 +141,7 @@ func (a *Attempts) prepare(ctx, budget context.Context, workspaceID string, clai
 		return nil, a.interrupted(ctx, request, "failed to build the email", err)
 	}
 
+	built.Request.ExactOutcome = true
 	// From the address the email was taken with: that of its sender can be corrected meanwhile.
 	built.Request.SMTPMessageID = smtpMessageID(provider.Kind, request.ID, inputs.Envelope.SenderEmail)
 	return &preparedEmail{
@@ -147,24 +154,35 @@ func (a *Attempts) prepare(ctx, budget context.Context, workspaceID string, clai
 	}, nil
 }
 
-// claimedProvider returns the provider an email was claimed for, when it still is the right
-// one. An email whose role moved to another integration goes back to the queue: it holds no
-// slot there.
-func claimedProvider(workspace *domain.Workspace, claim domain.SendClaim) (*domain.EmailProvider, *domain.SendConclusion) {
-	request := claim.Request
-	required := request.RequiredIntegrationID()
-	if required == "" {
-		provider, integrationID, err := workspace.GetEmailProviderWithIntegrationID(request.Role == domain.SendRoleMarketing)
-		if err != nil || provider == nil || integrationID != claim.IntegrationID {
-			return nil, retried(request, 0, domain.DeferReasonTransientError)
+// claimedIntegration returns the integration an email was claimed for, when the settings still
+// send it there, with its place in the chain. Otherwise the email goes back to the queue at no
+// cost, and the next claim chooses again; it fails when nothing is left to choose.
+func claimedIntegration(workspace *domain.Workspace, claim domain.SendClaim) (*domain.Integration, int, *domain.SendConclusion) {
+	var integration *domain.Integration
+	place := 0
+	if required := claim.Request.RequiredIntegrationID(); required != "" {
+		integration = workspace.GetIntegrationByID(required)
+		if integration == nil || integration.Type != domain.IntegrationTypeEmail {
+			return nil, 0, failed(domain.NotSentCauseIntegrationDeleted)
 		}
-		return provider, nil
+	} else {
+		chain := workspace.SendChain(claim.Request.Role)
+		if len(chain) == 0 {
+			return nil, 0, failed(domain.NotSentCauseIntegrationDeleted)
+		}
+		place = slices.Index(integrationIDs(chain), claim.IntegrationID)
+		if place < 0 {
+			return nil, 0, givenBack("")
+		}
+		integration = chain[place]
 	}
-	integration := workspace.GetIntegrationByID(required)
-	if integration == nil || integration.Type != domain.IntegrationTypeEmail {
-		return nil, failed(domain.NotSentCauseIntegrationDeleted)
+	switch {
+	case integration.SendingSettings().Disabled:
+		return nil, 0, givenBack(domain.DeferReasonIntegrationDisabled)
+	case integration.ID != claim.IntegrationID:
+		return nil, 0, givenBack("") // it was unknown when the email was claimed
 	}
-	return &integration.EmailProvider, nil
+	return integration, place, nil
 }
 
 // authorize runs the last check. It returns nothing when the attempt is over.
@@ -177,8 +195,20 @@ func (a *Attempts) authorize(ctx, budget context.Context, workspaceID string, cl
 	}
 	checkCtx, cancel := workingContext(ctx, budget, authorizeTimeout)
 	defer cancel()
+	if prepared != nil {
+		// The settings may have changed while the email was built.
+		workspace, err := a.workspaces.GetByID(checkCtx, workspaceID)
+		if err != nil {
+			return nil, a.interrupted(ctx, claim.Request, "failed to get workspace", err)
+		}
+		integration, _, conclusion := claimedIntegration(workspace, claim)
+		if conclusion != nil {
+			return nil, conclusion
+		}
+		prepared.workspace, prepared.integration = workspace, integration
+	}
 	verdict, err := a.store.Authorize(checkCtx, workspaceID, claim, copies, func(check domain.SendFinalCheck) domain.SendVerdict {
-		return decideDeparture(claim.Request, check, prepared)
+		return decideDeparture(claim, check, prepared)
 	})
 	switch {
 	case errors.Is(err, domain.ErrSendLeaseLost), errors.Is(err, domain.ErrSendAlreadyAccepted):
@@ -193,7 +223,8 @@ func (a *Attempts) authorize(ctx, budget context.Context, workspaceID string, cl
 
 // decideDeparture says whether an email leaves. When it does, the recipients it may not go to
 // are removed from prepared.
-func decideDeparture(request domain.SendRequest, check domain.SendFinalCheck, prepared *preparedEmail) domain.SendVerdict {
+func decideDeparture(claim domain.SendClaim, check domain.SendFinalCheck, prepared *preparedEmail) domain.SendVerdict {
+	request := claim.Request
 	conclude := func(conclusion *domain.SendConclusion) domain.SendVerdict {
 		return domain.SendVerdict{Conclusion: conclusion}
 	}
@@ -216,6 +247,13 @@ func decideDeparture(request domain.SendRequest, check domain.SendFinalCheck, pr
 	}
 	if request.Source == domain.SendSourceAutomation && !journeyLetsEmailLeave(check) {
 		return skip(domain.NotSentCauseAutomationExited)
+	}
+	probeToken := ""
+	if claim.Probe {
+		probeToken = request.ClaimToken
+	}
+	if reason := decision.LetsLeave(check.Integration, probeToken); reason != "" {
+		return conclude(givenBack(reason)) // it stopped since the claim: another one can take the email
 	}
 	trace := prepared.trace
 	trace.ChannelOptions = prepared.channelOptions
@@ -310,8 +348,9 @@ func blockOf(request domain.SendRequest, check domain.SendFinalCheck) decision.R
 	return decision.Authorize(category, state)
 }
 
-// transmit calls the provider, once, and returns what to write.
-func (a *Attempts) transmit(budget context.Context, claim domain.SendClaim, prepared *preparedEmail) *domain.SendConclusion {
+// transmit calls the provider, once, and returns what to write about the email and about its
+// integration.
+func (a *Attempts) transmit(budget context.Context, claim domain.SendClaim, prepared *preparedEmail) (*domain.SendConclusion, domain.IntegrationUpdate) {
 	deadline, _ := budget.Deadline()
 	callCtx, cancel := context.WithDeadline(budget, deadline.Add(-concludeTimeout))
 	defer cancel()
@@ -322,18 +361,57 @@ func (a *Attempts) transmit(budget context.Context, claim domain.SendClaim, prep
 	var captured string
 	request.CapturedMessageID = &captured
 	attempt := domain.ClassifySendError(a.transport.Transmit(callCtx, request))
-	conclusion := afterAttempt(claim, attempt)
+	next := chainStep{}
+	if decision.AfterAttempt(attempt.Phase, attempt.Target) == decision.OutcomeNextProvider && claim.Request.RequiredIntegrationID() == "" {
+		next = a.nextPlace(budget, claim, prepared)
+	}
+	conclusion := afterAttempt(claim, attempt, next)
 	if captured != "" {
 		conclusion.ProviderMessageID = captured
 		if stored := domain.SESStoredMessageID(captured); len(stored) <= historyTextLength {
 			conclusion.SMTPMessageID = stored
 		}
 	}
-	return conclusion
+	answer := decision.ProviderAnswer{Phase: attempt.Phase, Target: attempt.Target, RetryAfter: attempt.RetryAfter, ConfiguredRate: prepared.integration.SendRate()}
+	if claim.Probe {
+		answer.ProbeToken = claim.Request.ClaimToken
+	}
+	return conclusion, func(state domain.IntegrationState) (domain.IntegrationState, bool) {
+		return decision.AfterAnswer(state, answer)
+	}
+}
+
+// chainStep is where an email that was refused goes next: a place of its chain, at once or
+// after a delay. A nil place leaves it where it is.
+type chainStep struct {
+	place *int
+	now   bool
+}
+
+// nextPlace looks for the integration that takes over in the chain. Without the state of the
+// others, the email waits before it tries the next one.
+func (a *Attempts) nextPlace(budget context.Context, claim domain.SendClaim, prepared *preparedEmail) chainStep {
+	ctx, cancel := context.WithTimeout(budget, chainTimeout)
+	defer cancel()
+	chain := prepared.workspace.SendChain(claim.Request.Role)
+	place := slices.Index(integrationIDs(chain), claim.IntegrationID)
+	ready := make([]bool, len(chain))
+	states, err := a.store.IntegrationStates(ctx, prepared.workspace.ID, integrationIDs(chain))
+	if err == nil {
+		var left map[string]int64
+		if left, err = newLimits(a.store).remaining(ctx, prepared.workspace, chain); err == nil {
+			ready = readyPlaces(chain, states, left)
+		}
+	}
+	if err != nil {
+		a.log(prepared.workspace.ID, claim.Request).WithField("error", err.Error()).Warn("Failed to look for another integration, the email waits before it tries it")
+	}
+	next, now := decision.NextPlace(place, ready)
+	return chainStep{place: &next, now: now}
 }
 
 // afterAttempt returns what an answer of the provider leads to.
-func afterAttempt(claim domain.SendClaim, attempt *domain.SendAttemptError) *domain.SendConclusion {
+func afterAttempt(claim domain.SendClaim, attempt *domain.SendAttemptError, next chainStep) *domain.SendConclusion {
 	request := claim.Request
 	outcome := decision.AfterAttempt(attempt.Phase, attempt.Target)
 	var conclusion *domain.SendConclusion
@@ -350,23 +428,32 @@ func afterAttempt(claim domain.SendClaim, attempt *domain.SendAttemptError) *dom
 		}
 		conclusion = failed(cause)
 	case decision.OutcomeDeferred:
-		reason, delay := domain.DeferReasonRateLimit, decision.RetryDelay(attempt.RetryAfter, decision.Backoff(request.Source, request.Attempts), jitter(request))
-		if attempt.Target == domain.RefusalTargetDailyQuota {
-			reason = domain.DeferReasonDailyQuota
-			if attempt.RetryAfter <= 0 {
-				delay = quotaDelay
-			}
+		conclusion = &domain.SendConclusion{
+			RetryIn:     decision.RetryDelay(attempt.RetryAfter, decision.Backoff(request.Source, request.Attempts), jitter(request)),
+			DeferReason: domain.DeferReasonRateLimit,
 		}
-		conclusion = &domain.SendConclusion{RetryIn: delay, DeferReason: reason}
+		if attempt.Target == domain.RefusalTargetDailyQuota {
+			// The integration is stopped with the same write: a fallback can take the email at
+			// once, and one that has to leave by this integration waits for it.
+			conclusion = &domain.SendConclusion{DeferReason: domain.DeferReasonDailyQuota}
+		}
 	default:
 		reason := domain.DeferReasonTransientError
-		// Greylisting ties the email to nothing: the refusal is certain.
-		ambiguous := outcome == decision.OutcomeSameProvider && attempt.Target != domain.RefusalTargetLocal
+		// Greylisting and a refusal without a known cause tie the email to nothing: they are
+		// certain.
+		ambiguous := outcome == decision.OutcomeSameProvider && !(attempt.Phase == domain.AttemptPhaseRefused &&
+			(attempt.Target == domain.RefusalTargetLocal || attempt.Target == domain.RefusalTargetUnknown))
 		if ambiguous {
 			reason = domain.DeferReasonAmbiguousRetry
 		}
 		conclusion = retried(request, decision.RetryDelay(attempt.RetryAfter, decision.Backoff(request.Source, request.Attempts), jitter(request)), reason)
 		conclusion.Ambiguous = ambiguous
+		if next.place != nil && conclusion.Status == "" {
+			conclusion.ChainPlace = next.place
+			if next.now {
+				conclusion.RetryIn = 0
+			}
+		}
 	}
 	conclusion.FreeAttempt = decision.AttemptCost(outcome) == 0
 	conclusion.IntegrationID = claim.IntegrationID
@@ -376,11 +463,11 @@ func afterAttempt(claim domain.SendClaim, attempt *domain.SendAttemptError) *dom
 
 // conclude writes the end of an attempt, and tries again while it has time. An email that was
 // taken and could not be recorded is sent again once its lease ends.
-func (a *Attempts) conclude(budget context.Context, workspaceID string, claim domain.SendClaim, conclusion domain.SendConclusion) {
+func (a *Attempts) conclude(budget context.Context, workspaceID string, claim domain.SendClaim, conclusion domain.SendConclusion, update domain.IntegrationUpdate) {
 	ctx, cancel := context.WithTimeout(budget, concludeTimeout)
 	defer cancel()
 	for wait := 100 * time.Millisecond; ; wait = min(2*wait, time.Second) {
-		err := a.store.Conclude(ctx, workspaceID, claim, conclusion)
+		err := a.store.Conclude(ctx, workspaceID, claim, conclusion, update)
 		if err == nil || errors.Is(err, domain.ErrSendLeaseLost) || errors.Is(err, domain.ErrSendAlreadyAccepted) {
 			return
 		}
@@ -398,7 +485,7 @@ func (a *Attempts) conclude(budget context.Context, workspaceID string, claim do
 // a stop interrupted costs nothing.
 func (a *Attempts) interrupted(ctx context.Context, request domain.SendRequest, step string, err error) *domain.SendConclusion {
 	if ctx.Err() != nil {
-		return givenBack()
+		return givenBack("")
 	}
 	conclusion := retried(request, backoff(request), domain.DeferReasonTransientError)
 	conclusion.Detail = historyText(fmt.Sprintf("%s: %s", step, err))
@@ -423,9 +510,10 @@ func failed(cause domain.NotSentCause) *domain.SendConclusion {
 	return &domain.SendConclusion{Status: domain.MessageStatusFailed, Cause: cause}
 }
 
-// givenBack returns an email whose attempt a stop interrupted before it left.
-func givenBack() *domain.SendConclusion {
-	return &domain.SendConclusion{FreeAttempt: true}
+// givenBack puts an email that has not left back in the queue, due now, at no cost: a stop
+// interrupted its attempt, or its integration no longer takes it.
+func givenBack(reason domain.DeferReason) *domain.SendConclusion {
+	return &domain.SendConclusion{FreeAttempt: true, DeferReason: reason}
 }
 
 // retried makes an email wait for its next attempt, or fails it when it was the last.

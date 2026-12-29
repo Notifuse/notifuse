@@ -20,7 +20,7 @@ func testLogger() logger.Logger { return logger.NewLoggerWithLevel("disabled") }
 func emailIntegration(id string, kind domain.EmailProviderKind) domain.Integration {
 	return domain.Integration{
 		ID: id, Name: id, Type: domain.IntegrationTypeEmail,
-		EmailProvider: domain.EmailProvider{Kind: kind, Senders: []domain.EmailSender{{ID: "sender-" + id, Email: "hello@example.com", Name: "Hello", IsDefault: true}}},
+		EmailProvider: domain.EmailProvider{Kind: kind, RateLimitPerMinute: 60_000, Senders: []domain.EmailSender{{ID: "sender-" + id, Email: "hello@example.com", Name: "Hello", IsDefault: true}}},
 	}
 }
 

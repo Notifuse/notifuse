@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"regexp"
 	"strings"
 
@@ -42,6 +43,28 @@ func repliedAttempt(stage smtpStage, code int, text, recipient string, err error
 	enhanced := enhancedCodePattern.FindString(text)
 	phase, target := classifySMTPReply(stage, code, enhanced, text)
 	return &domain.SendAttemptError{Phase: phase, Target: target, Code: code, EnhancedCode: enhanced, Recipient: recipient, Err: err}
+}
+
+// rejectedMessageAttempt types the final reply when it is not an acceptance. A permanent refusal
+// can be about the sender, which another email from the same sender would meet too.
+func rejectedMessageAttempt(from string, code int, text string, err error) error {
+	replied := repliedAttempt(smtpStageMessage, code, text, "", err)
+	var attempt *domain.SendAttemptError
+	if errors.As(replied, &attempt) && attempt.Target == domain.RefusalTargetContent && refusesSender(from, attempt.EnhancedCode, text) {
+		attempt.Target = domain.RefusalTargetAccount
+	}
+	return replied
+}
+
+// refusesSender reports whether a permanent refusal is about the sender: its address, the
+// authentication of its domain, or an identity that Amazon SES has not verified.
+func refusesSender(from, enhanced, text string) bool {
+	switch enhanced {
+	case "5.1.7", "5.1.8",
+		"5.7.20", "5.7.21", "5.7.22", "5.7.23", "5.7.24", "5.7.25", "5.7.26", "5.7.27":
+		return true
+	}
+	return strings.Contains(strings.ToLower(text), "email address is not verified") && namesAddress(text, from)
 }
 
 func classifySMTPReply(stage smtpStage, code int, enhanced, text string) (domain.AttemptPhase, domain.RefusalTarget) {

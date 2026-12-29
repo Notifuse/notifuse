@@ -30,6 +30,7 @@ func TestSMTPMailer_SystemEmailsSendTheTextPartFirst(t *testing.T) {
 		"data retention notice": func() (*mail.Msg, error) {
 			return m.dataRetentionPendingMessage("user@example.com", "ws1", "Acme", time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), "en")
 		},
+		"chain down": func() (*mail.Msg, error) { return m.chainDownMessage("user@example.com", "Acme", false, "en") },
 	}
 	for name, newMsg := range build {
 		t.Run(name, func(t *testing.T) {

@@ -33,7 +33,7 @@ func TestSendingStoredValues(t *testing.T) {
 		"BroadcastCopyState":       {"none", "building", "ready", "purging", "purged"},
 		"BroadcastExecutionStep":   {"freeze_audience", "materialize_sample", "wait_winner", "materialize_remainder", "relaunch_slice", "finalize"},
 		"AttemptPhase":             {"refused", "no_answer", "unknown", "accepted"},
-		"RefusalTarget":            {"provider", "rate", "daily_quota", "account", "recipient", "content", "local"},
+		"RefusalTarget":            {"provider", "rate", "daily_quota", "account", "recipient", "content", "local", "unknown"},
 	}
 	for typeName, values := range want {
 		assert.Equal(t, sortedCopy(values), declaredStringConstants(t, typeName), typeName)

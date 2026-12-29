@@ -41,30 +41,9 @@ func claimRow(id string) []driver.Value {
 		"claimed", now, "token", now, 1, 8, "", "", false}
 }
 
-func TestClaimTakesDeadAttemptsFirst(t *testing.T) {
-	died := sqlStep{text: `q.lease_until <= statement_timestamp()`, rows: [][]driver.Value{claimRow("died")}}
-	due := sqlStep{text: `ORDER BY q.priority, q.eligible_at, q.created_at LIMIT $5`, rows: [][]driver.Value{claimRow("due")}}
-	var claims []domain.SendClaim
-	claim := func(limit int) func(*SendingRepository) error {
-		return func(repo *SendingRepository) (err error) {
-			claims, err = repo.Claim(context.Background(), "ws", domain.SendClaimQuery{Role: domain.SendRoleTransactional, IntegrationID: "tx", SendsRole: true, Limit: limit})
-			return err
-		}
-	}
-	requireAllOrNothing(t, []sqlStep{engineReady(), died, due}, claim(2))
-	assert.Nil(t, claims, "a failed claim gives nothing to send")
-
-	require.NoError(t, runSending(t, true, []sqlStep{engineReady(), died, due}, claim(2)))
-	require.Len(t, claims, 2)
-	assert.Equal(t, "died", claims[0].Request.ID)
-	assert.Equal(t, "due", claims[1].Request.ID)
-	assert.Equal(t, "tx", claims[0].IntegrationID)
-
-	require.NoError(t, runSending(t, true, []sqlStep{engineReady(), died}, claim(1)), "no room left")
-	assert.ErrorIs(t, runSending(t, false, []sqlStep{read(engineReady().text, 1, "draining")}, claim(1)), domain.ErrSendingDraining)
-
+func TestClaimWithoutAnIntegration(t *testing.T) {
 	requireAllOrNothing(t, []sqlStep{engineReady(), {text: `<> ALL($2)`, rows: [][]driver.Value{claimRow("lost")}}}, func(repo *SendingRepository) error {
-		_, err := repo.ClaimWithoutIntegration(context.Background(), "ws", nil, 5)
+		_, err := repo.ClaimWithoutIntegration(context.Background(), "ws", nil, []domain.SendRole{domain.SendRoleMarketing}, 5)
 		return err
 	})
 }
@@ -76,6 +55,7 @@ func TestAuthorizeReadsEverythingUnderLock(t *testing.T) {
 		}},
 		read(`SELECT status FROM contact_lists WHERE contact_id = $1 AND list_id = $2`, "active", "unsubscribed"),
 		read(`o.kind = 'automation_exit_on_reply' AND o.done_at IS NULL AND ca.entered_at <= o.created_at`, "active", true),
+		readStateStep,
 		write(`SET smtp_message_id = $2, template_version = $3`),
 	)
 	var seen domain.SendFinalCheck
@@ -92,6 +72,7 @@ func TestAuthorizeReadsEverythingUnderLock(t *testing.T) {
 	assert.EqualValues(t, "active", seen.ListStatus)
 	assert.EqualValues(t, "unsubscribed", seen.KeptListStatus)
 	assert.True(t, seen.ReplyPending)
+	assert.Equal(t, 2, seen.Integration.Failures)
 }
 
 func TestAttemptThatNoLongerHoldsItsRequestWritesNothing(t *testing.T) {
@@ -106,7 +87,7 @@ func TestAttemptThatNoLongerHoldsItsRequestWritesNothing(t *testing.T) {
 			return err
 		},
 		"conclusion": func(repo *SendingRepository) error {
-			return repo.Conclude(context.Background(), "ws", sendingTestClaim(), domain.SendConclusion{Status: domain.MessageStatusFailed})
+			return repo.Conclude(context.Background(), "ws", sendingTestClaim(), domain.SendConclusion{Status: domain.MessageStatusFailed}, nil)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -148,6 +129,9 @@ func TestAuthorizeOfAMissingRecipientReadsNothingMore(t *testing.T) {
 }
 
 func TestConcludeWritesEachOutcomeAtOnce(t *testing.T) {
+	// Too short for what an acceptance can do without, which cannot fail the rest.
+	ctx, cancel := context.WithTimeout(context.Background(), optionalWritesMargin-time.Millisecond)
+	defer cancel()
 	outcome := write(`WHERE id = $1 AND status = 'pending'`)
 	request, inputs, effect := write(`DELETE FROM send_requests`), write(`DELETE FROM send_request_inputs`), write(`INSERT INTO outbox`)
 	for name, tt := range map[string]struct {
@@ -158,23 +142,24 @@ func TestConcludeWritesEachOutcomeAtOnce(t *testing.T) {
 		"skipped":                 {domain.SendConclusion{Status: domain.MessageStatusSkipped}, with(heldSteps(), outcome, request, inputs, effect)},
 		"erased": {domain.SendConclusion{Status: domain.MessageStatusSkipped, EraseContent: true},
 			with(heldSteps(), outcome, write(`message_data = '{}'::jsonb, channel_options = NULL, attachments = NULL`), request, inputs, effect)},
-		"tried again": {domain.SendConclusion{RetryIn: time.Minute}, with(heldSteps(), write(`SET status = 'retry', claim_token = NULL`))},
+		"tried again":                   {domain.SendConclusion{RetryIn: time.Minute}, with(heldSteps(), write(`SET status = 'retry', claim_token = NULL`))},
+		"tried by the next integration": {domain.SendConclusion{ChainPlace: new(int)}, with(heldSteps(), write(`chain_link_index = COALESCE($6, chain_link_index)`))},
 		"perhaps sent": {domain.SendConclusion{RetryIn: time.Minute, Ambiguous: true, IntegrationID: "mkt"},
 			with(heldSteps(), write(`SET ambiguous_seen = true, integration_id = $2`), write(`SET status = 'retry', claim_token = NULL`))},
 		"sent": {domain.SendConclusion{Status: domain.MessageStatusSent, IntegrationID: "mkt"}, []sqlStep{
 			engineReady(), lockContactStep, lockTraceStep, lockRequestStep, write(`SET status = 'sent', sent_at = clock_timestamp()`), effect, effect,
-			write(`AND (status <> 'claimed' OR claim_token = $2 OR lease_until <= clock_timestamp())`), inputs,
+			read(`RETURNING COALESCE(status = 'claimed' AND claim_token = $2 AND lease_until > clock_timestamp(), false)`, true), inputs,
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			requireAllOrNothing(t, tt.steps, func(repo *SendingRepository) error {
-				return repo.Conclude(context.Background(), "ws", sendingTestClaim(), tt.conclusion)
+				return repo.Conclude(ctx, "ws", sendingTestClaim(), tt.conclusion, nil)
 			})
 			// An attempt under way ends even after the upgrade of the workspace was announced.
 			draining := with(tt.steps)
 			draining[0] = read(engineReady().text, 1, "draining")
 			require.NoError(t, runSending(t, true, draining, func(repo *SendingRepository) error {
-				return repo.Conclude(context.Background(), "ws", sendingTestClaim(), tt.conclusion)
+				return repo.Conclude(ctx, "ws", sendingTestClaim(), tt.conclusion, nil)
 			}))
 		})
 	}
@@ -196,7 +181,7 @@ func TestAcceptanceIsRecordedOnce(t *testing.T) {
 		return err
 	}
 	found := read(`SELECT contact_id FROM message_history WHERE id = $1 AND status IS NOT NULL`, sendingTestContact)
-	ends := []sqlStep{write(`DELETE FROM send_requests`), write(`DELETE FROM send_request_inputs`)}
+	ends := []sqlStep{read(`DELETE FROM send_requests`, false), write(`DELETE FROM send_request_inputs`)}
 	locks := func(status string) []sqlStep {
 		return []sqlStep{engineReady(), lockContactStep, read(lockTraceStep.text, status), lockRequestStep}
 	}
@@ -236,13 +221,13 @@ func TestReadsOfAnAttempt(t *testing.T) {
 	t.Run("the next work", func(t *testing.T) {
 		repo, mock := newSendingTestRepository(t)
 		later := time.Now().UTC().Add(time.Hour)
-		next := read(`WHERE role = 'transactional' AND status <> 'paused'`, nil, later)
+		next := read(`FROM send_requests q WHERE q.status <> 'paused'`, nil, later)
 		next.expect(mock)
-		due, err := repo.NextDue(ctx, "ws", []domain.SendRole{domain.SendRoleMarketing})
+		due, err := repo.NextDue(ctx, "ws", domain.SendDueQuery{Known: []string{"tx"}})
 		require.NoError(t, err)
 		assert.Equal(t, domain.SendNextDue{General: &later}, due)
 		next.failing(errSendingTest).expect(mock)
-		_, err = repo.NextDue(ctx, "ws", nil)
+		_, err = repo.NextDue(ctx, "ws", domain.SendDueQuery{})
 		assert.ErrorIs(t, err, errSendingTest)
 	})
 }

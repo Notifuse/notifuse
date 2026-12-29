@@ -146,7 +146,7 @@ func TestLateAcceptanceDuringAnotherAttemptKeepsSent(t *testing.T) {
 		require.NoError(t, b.repo.RecordAcceptance(context.Background(), b.id, id, takenBySMTP))
 		require.Equal(t, 1, b.requests())
 		b.endLease(id)
-		claims, err := b.repo.Claim(context.Background(), b.id, domain.SendClaimQuery{Role: domain.SendRoleTransactional, IntegrationID: "tx", SendsRole: true, Limit: 1})
+		claims, err := b.repo.Claim(context.Background(), b.id, claimFor(domain.SendRoleTransactional, "tx", 1), grantAll)
 		require.NoError(t, err)
 		assert.Empty(t, claims)
 		b.sweep()
@@ -190,7 +190,7 @@ func TestTwoServersClaimARequestOnce(t *testing.T) {
 	for i := range emails {
 		b.send(order(fmt.Sprintf("contact-%d@example.test", i), ""))
 	}
-	query := domain.SendClaimQuery{Role: domain.SendRoleTransactional, IntegrationID: "tx", SendsRole: true, Limit: 4}
+	query := claimFor(domain.SendRoleTransactional, "tx", 4)
 
 	// A server in the middle of its claim: the other one goes past its rows.
 	release := b.holdLock(`SELECT id FROM send_requests ORDER BY priority, eligible_at, created_at LIMIT 10 FOR UPDATE`)
@@ -200,7 +200,7 @@ func TestTwoServersClaimARequestOnce(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	claims, err := b.repo.Claim(ctx, b.id, query)
+	claims, err := b.repo.Claim(ctx, b.id, query, grantAll)
 	require.NoError(t, err, "it does not wait for them")
 	require.Len(t, claims, 4)
 	for _, claim := range claims {
@@ -219,7 +219,7 @@ func TestTwoServersClaimARequestOnce(t *testing.T) {
 		go func() {
 			defer servers.Done()
 			for {
-				taken, err := b.repo.Claim(context.Background(), b.id, query)
+				taken, err := b.repo.Claim(context.Background(), b.id, query, grantAll)
 				if err != nil || len(taken) == 0 {
 					assert.NoError(t, err)
 					return
@@ -267,7 +267,7 @@ func TestAmbiguousSendIsRetriedAtTheSameProvider(t *testing.T) {
 	b.addNotification("order")
 	id := b.ambiguousOrder("order-1")
 	b.change(func(w *domain.Workspace) { w.Settings.TransactionalEmailProviderID = "mkt" })
-	claims, err := b.repo.Claim(context.Background(), b.id, domain.SendClaimQuery{Role: domain.SendRoleTransactional, IntegrationID: "mkt", SendsRole: true, Limit: 1})
+	claims, err := b.repo.Claim(context.Background(), b.id, claimFor(domain.SendRoleTransactional, "mkt", 1), grantAll)
 	require.NoError(t, err)
 	assert.Empty(t, claims)
 
@@ -450,21 +450,18 @@ func TestAddressChangeDuringAttemptNeverReachesTheOtherAddress(t *testing.T) {
 }
 
 // The last integration of a workspace is deleted, then another one is added.
-func TestIdleWorkspaceWithoutIntegrationKeepsItsEmails(t *testing.T) {
+func TestDeletedIntegrationFailsWhatItHadToSend(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
 	waiting := b.send(order("ada@example.test", ""))
 	forced := order("grace@example.test", "")
 	forced.IntegrationID = "tx"
 	lost := b.send(forced)
-	var integrations domain.Integrations
-	b.change(func(w *domain.Workspace) { integrations, w.Integrations = w.Integrations, nil })
-	// Nothing announces the new integration: the periodic visit finds the email.
-	b.start(sending.WorkerConfig{StaleAfter: 200 * time.Millisecond})
-	b.eventually("the email of the deleted integration fails", func() bool { return b.status(lost) == "failed:integration_deleted" })
-	assert.Never(t, func() bool { return b.status(waiting) != "pending" }, time.Second, 50*time.Millisecond)
-	b.change(func(w *domain.Workspace) { w.Integrations = integrations })
-	b.eventually("the other one leaves", func() bool { return b.status(waiting) == "sent" })
+	b.change(func(w *domain.Workspace) { w.Integrations = nil })
+	b.start(sending.WorkerConfig{})
+	for _, id := range []string{waiting, lost} {
+		b.eventually("the email fails", func() bool { return b.status(id) == "failed:integration_deleted" })
+	}
 	b.requireConsistent()
 }
 
@@ -648,7 +645,7 @@ func TestUpgradeMarkDuringSendLetsItFinish(t *testing.T) {
 	marked()
 	assert.Equal(t, "sent", b.status(id))
 
-	_, err := b.repo.Claim(context.Background(), b.id, domain.SendClaimQuery{Role: domain.SendRoleTransactional, IntegrationID: "tx", SendsRole: true, Limit: 1})
+	_, err := b.repo.Claim(context.Background(), b.id, claimFor(domain.SendRoleTransactional, "tx", 1), grantAll)
 	assert.ErrorIs(t, err, domain.ErrSendingDraining)
 	_, err = b.admission.Send(context.Background(), order("new@example.test", ""))
 	assert.ErrorIs(t, err, domain.ErrSendingBusy)
@@ -673,7 +670,7 @@ func TestUpgradeMarkDuringSendLetsItFinish(t *testing.T) {
 // applyEffectsWhileDraining checks that no effect is claimed while the workspace is marked.
 func (b *sendingBench) applyEffectsWhileDraining() {
 	b.t.Helper()
-	_, err := sending.NewEffects(b.repo, b.log).Run(context.Background(), b.id)
+	_, err := sending.NewEffects(b.repo, b.owners, b.log).Run(context.Background(), b.id)
 	assert.ErrorIs(b.t, err, domain.ErrSendingDraining)
 	assert.Equal(b.t, 0, queryInt(b.t, b.db, `SELECT count(*) FROM contact_timeline WHERE kind = 'email.sent'`))
 }
@@ -786,9 +783,13 @@ func TestClaimAndAdmissionUseTheirIndexes(t *testing.T) {
 	require.NotEmpty(t, want)
 	claims := map[string]bool{}
 	claim := func(integrationID string, sendsRole bool, limit int) []domain.SendClaim {
+		query := claimFor(domain.SendRoleTransactional, integrationID, limit)
+		if !sendsRole {
+			query.Chains = nil
+		}
 		before := b.pagesRead()
 		start := time.Now()
-		got, err := b.repo.Claim(context.Background(), b.id, domain.SendClaimQuery{Role: domain.SendRoleTransactional, IntegrationID: integrationID, SendsRole: sendsRole, Limit: limit})
+		got, err := b.repo.Claim(context.Background(), b.id, query, grantAll)
 		require.NoError(t, err)
 		assert.Less(t, time.Since(start), 2*time.Second)
 		read := b.pagesRead() - before
@@ -838,6 +839,8 @@ func (b *sendingBench) pagesRead() int {
 	for _, conn := range conns {
 		require.NoError(b.t, conn.Close())
 	}
+	// So does the one of the test, which filled the table.
+	mustExec(b.t, b.db, `SELECT pg_stat_force_next_flush()`)
 	return queryInt(b.t, b.db, `SELECT heap_blks_read + heap_blks_hit + idx_blks_read + idx_blks_hit FROM pg_statio_user_tables WHERE relname = 'send_requests'`)
 }
 

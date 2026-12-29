@@ -478,11 +478,11 @@ func (s *MailjetService) TestWebhook(ctx context.Context, config domain.MailjetS
 func (s *MailjetService) SendEmail(ctx context.Context, request domain.SendEmailProviderRequest) error {
 	// Validate the request
 	if err := request.Validate(); err != nil {
-		return fmt.Errorf("invalid request: %w", err)
+		return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("invalid request: %w", err))
 	}
 
 	if request.Provider.Mailjet == nil {
-		return fmt.Errorf("mailjet provider is not configured")
+		return refusedAttempt(domain.RefusalTargetAccount, fmt.Errorf("mailjet provider is not configured"))
 	}
 
 	// Prepare the request payload
@@ -589,7 +589,7 @@ func (s *MailjetService) SendEmail(ctx context.Context, request domain.SendEmail
 		for i, att := range request.EmailOptions.Attachments {
 			content, err := att.DecodeContent()
 			if err != nil {
-				return fmt.Errorf("attachment %d: failed to decode content: %w", i, err)
+				return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("attachment %d: failed to decode content: %w", i, err))
 			}
 
 			contentType := att.ContentType
@@ -632,14 +632,14 @@ func (s *MailjetService) SendEmail(ctx context.Context, request domain.SendEmail
 	// Convert to JSON
 	jsonData, err := json.Marshal(emailReq)
 	if err != nil {
-		return fmt.Errorf("failed to marshal email request: %w", err)
+		return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("failed to marshal email request: %w", err))
 	}
 
 	// Create HTTP request
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.mailjet.com/v3.1/send", bytes.NewBuffer(jsonData))
 	if err != nil {
 		s.logger.Error(fmt.Sprintf("Failed to create request for sending Mailjet email: %v", err))
-		return fmt.Errorf("failed to create request: %w", err)
+		return refusedAttempt(domain.RefusalTargetAccount, fmt.Errorf("failed to create request: %w", err))
 	}
 
 	// Set auth and headers
@@ -647,19 +647,101 @@ func (s *MailjetService) SendEmail(ctx context.Context, request domain.SendEmail
 	req.Header.Set("Content-Type", "application/json")
 
 	// Send the request
-	resp, err := s.httpClient.Do(req)
+	resp, sent, err := callEmailAPI(s.httpClient, req, request.ExactOutcome)
 	if err != nil {
 		s.logger.Error(fmt.Sprintf("Failed to execute request for sending Mailjet email: %v", err))
-		return fmt.Errorf("failed to execute request: %w", err)
+		return sent.failure(fmt.Errorf("failed to execute request: %w", err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	// Check response
-	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
-		body, _ := io.ReadAll(resp.Body)
-		s.logger.Error(fmt.Sprintf("Mailjet API returned non-OK status code %d: %s", resp.StatusCode, string(body)))
-		return fmt.Errorf("API returned non-OK status code %d", resp.StatusCode)
+	success := resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusCreated
+	if success && !request.ExactOutcome {
+		return nil
+	}
+	answer := readHTTPAnswer(resp)
+	return answer.conclude(s.logger, "Mailjet", success, request.ExactOutcome, readMailjetAnswer(answer, request))
+}
+
+// mailjetError is a refusal of Mailjet, about one message or about the whole request.
+type mailjetError struct {
+	Code       string   `json:"ErrorCode"`
+	StatusCode int      `json:"StatusCode"`
+	RelatedTo  []string `json:"ErrorRelatedTo"`
+}
+
+// readMailjetAnswer reads what Mailjet says of an email. The status of the message prevails: a
+// failed request can hold a message that was taken.
+func readMailjetAnswer(answer httpAnswer, request domain.SendEmailProviderRequest) domain.SendAttemptError {
+	var body struct {
+		mailjetError
+		Messages []struct {
+			Status string         `json:"Status"`
+			Errors []mailjetError `json:"Errors"`
+		} `json:"Messages"`
+	}
+	whole := answer.decode(&body)
+	success := answer.status == http.StatusOK || answer.status == http.StatusCreated
+
+	var refusals []mailjetError
+	switch {
+	case !whole:
+	case len(body.Messages) > 0:
+		message := body.Messages[0]
+		switch {
+		case strings.EqualFold(message.Status, "success"):
+			return domain.SendAttemptError{Phase: domain.AttemptPhaseAccepted}
+		case strings.EqualFold(message.Status, "error") && len(message.Errors) == 0:
+			refusals = []mailjetError{{}}
+		default:
+			refusals = message.Errors
+		}
+	case body.Code != "" || body.StatusCode != 0:
+		refusals = []mailjetError{body.mailjetError}
+	}
+	switch {
+	case answer.lost():
+		return answer.byStatus()
+	case len(refusals) == 0 && success:
+		return domain.SendAttemptError{Phase: domain.AttemptPhaseNoAnswer}
+	case len(refusals) == 0:
+		return answer.byStatus()
 	}
 
-	return nil
+	for _, refused := range refusals {
+		if attempt, known := refused.read(request); known {
+			attempt.Code = refused.StatusCode
+			return attempt
+		}
+	}
+	status := refusals[0].StatusCode
+	if status == 0 {
+		status = answer.status
+	}
+	if status < 400 {
+		return refusal(domain.RefusalTargetUnknown)
+	}
+	attempt := httpAnswer{status: status}.byStatus()
+	attempt.Code = status
+	return attempt
+}
+
+// read returns what the code of an error is about, when the code alone tells.
+func (e mailjetError) read(request domain.SendEmailProviderRequest) (domain.SendAttemptError, bool) {
+	switch strings.ToLower(e.Code) {
+	case "mj-0001", "mj-0015", "send-0006", "send-0007", "send-0008":
+		return refusal(domain.RefusalTargetAccount), true
+	case "mj-0012", "mj-0013":
+		// An empty or invalid value, in a property such as From.Email or To[0].Email.
+		for _, property := range e.RelatedTo {
+			field, _, _ := strings.Cut(strings.ReplaceAll(property, "[", "."), ".")
+			switch strings.ToLower(field) {
+			case "from", "sender":
+				return refusal(domain.RefusalTargetAccount), true
+			case "to":
+				return recipientRefusal(request.To), true
+			}
+		}
+		return refusal(domain.RefusalTargetContent), true
+	}
+	return domain.SendAttemptError{}, false
 }

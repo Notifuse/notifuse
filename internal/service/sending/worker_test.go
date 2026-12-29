@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,6 +25,15 @@ type fakeQueue struct {
 	waiting   map[string][]domain.SendRequest
 	claims    int
 	fails     map[string]error
+	// busy is an integration whose state another server holds.
+	busy string
+	// slow is how long a search that finds nothing takes, and searches counts them by integration.
+	slow     time.Duration
+	searches map[string]int
+	states   map[string]domain.IntegrationState
+	usage    map[string]domain.IntegrationUsage
+	// probes counts the claims that asked for a test.
+	probes int
 }
 
 var _ QueueStore = (*fakeQueue)(nil)
@@ -65,32 +77,103 @@ func (q *fakeQueue) take(ctx context.Context, workspaceID string, limit int, int
 	return claims, nil
 }
 
-func (q *fakeQueue) Claim(ctx context.Context, workspaceID string, query domain.SendClaimQuery) ([]domain.SendClaim, error) {
-	return q.take(ctx, workspaceID, query.Limit, query.IntegrationID, func(request domain.SendRequest) bool {
-		required := request.RequiredIntegrationID()
-		return request.Role == query.Role && (required == query.IntegrationID || required == "" && query.SendsRole)
-	})
+// comesTo reports whether a request goes to the integration of a claim. Every request starts from
+// the first place of its chain.
+func comesTo(request domain.SendRequest, query domain.SendClaimQuery) bool {
+	if required := request.RequiredIntegrationID(); required != "" {
+		return required == query.IntegrationID && (query.CountedLimit > 0 || request.ForcedIntegrationID != "")
+	}
+	return query.CountedLimit > 0 && slices.Contains(query.Chains[request.Role].Starts, 0)
 }
 
-func (q *fakeQueue) ClaimWithoutIntegration(ctx context.Context, workspaceID string, known []string, limit int) ([]domain.SendClaim, error) {
-	return q.take(ctx, workspaceID, limit, "", func(request domain.SendRequest) bool {
-		required := request.RequiredIntegrationID()
-		for _, id := range known {
-			if required == id {
-				return false
-			}
+func (q *fakeQueue) Claim(ctx context.Context, workspaceID string, query domain.SendClaimQuery, decide func(domain.SendClaimable) domain.SendClaimVerdict) ([]domain.SendClaim, error) {
+	if q.busy == query.IntegrationID {
+		return nil, domain.ErrIntegrationBusy
+	}
+	q.mu.Lock()
+	found := map[domain.SendRole]int{}
+	for _, request := range q.waiting[workspaceID] {
+		if comesTo(request, query) && found[request.Role] < query.Limit {
+			found[request.Role]++
 		}
-		return required != ""
+	}
+	if query.Probe {
+		q.probes++
+	}
+	state := q.states[query.IntegrationID]
+	q.mu.Unlock()
+	if len(found) == 0 {
+		time.Sleep(q.slow)
+		q.mu.Lock()
+		if q.searches == nil {
+			q.searches = map[string]int{}
+		}
+		q.searches[query.IntegrationID]++
+		q.mu.Unlock()
+		return q.take(ctx, workspaceID, 0, "", nil)
+	}
+	state.Now = time.Now()
+	verdict := decide(domain.SendClaimable{State: state, Transactional: found[domain.SendRoleTransactional], Marketing: found[domain.SendRoleMarketing]})
+	left := map[domain.SendRole]int{domain.SendRoleTransactional: verdict.Transactional, domain.SendRoleMarketing: verdict.Marketing}
+	claims, err := q.take(ctx, workspaceID, verdict.Transactional+verdict.Marketing, query.IntegrationID, func(request domain.SendRequest) bool {
+		if !comesTo(request, query) || left[request.Role] == 0 {
+			return false
+		}
+		left[request.Role]--
+		return true
+	})
+	if len(claims) > 0 {
+		if verdict.Probe {
+			claims[0].Probe = true
+		}
+		q.mu.Lock()
+		if q.states == nil {
+			q.states = map[string]domain.IntegrationState{}
+		}
+		q.states[query.IntegrationID] = verdict.State
+		q.mu.Unlock()
+	}
+	return claims, err
+}
+
+func (q *fakeQueue) ClaimWithoutIntegration(ctx context.Context, workspaceID string, known []string, withoutChain []domain.SendRole, limit int) ([]domain.SendClaim, error) {
+	return q.take(ctx, workspaceID, limit, "", func(request domain.SendRequest) bool {
+		if required := request.RequiredIntegrationID(); required != "" {
+			return !slices.Contains(known, required)
+		}
+		return slices.Contains(withoutChain, request.Role)
 	})
 }
 
-func (q *fakeQueue) NextDue(_ context.Context, workspaceID string, _ []domain.SendRole) (domain.SendNextDue, error) {
+func (q *fakeQueue) IntegrationStates(context.Context, string, []string) (map[string]domain.IntegrationState, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	states := maps.Clone(q.states)
+	for id, state := range states {
+		state.Now = time.Now()
+		states[id] = state
+	}
+	return states, nil
+}
+
+func (q *fakeQueue) IntegrationUsage(context.Context, string, []string, time.Time) (map[string]domain.IntegrationUsage, error) {
+	return q.usage, nil
+}
+
+func (q *fakeQueue) NextDue(_ context.Context, workspaceID string, query domain.SendDueQuery) (domain.SendNextDue, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	now := time.Now()
 	var next domain.SendNextDue
-	if len(q.waiting[workspaceID]) > 0 || workspaceID == q.effectsIn {
+	if workspaceID == q.effectsIn {
 		next.General = &now
+	}
+	for _, request := range q.waiting[workspaceID] {
+		required := request.RequiredIntegrationID()
+		if required == "" && slices.Contains(query.Chains[request.Role].Starts, 0) || slices.Contains(query.Ready, required) ||
+			request.ForcedIntegrationID != "" && slices.Contains(query.ReadyForForced, required) {
+			next.General = &now
+		}
 	}
 	return next, nil
 }
@@ -105,6 +188,9 @@ type fakeIndex struct {
 type fakeIndexRow struct {
 	due  bool
 	hint int64
+	// within is what the last visit answered, and settledAt when.
+	within    time.Duration
+	settledAt time.Time
 }
 
 var _ WorkIndex = (*fakeIndex)(nil)
@@ -133,7 +219,7 @@ func (i *fakeIndex) DueWorkspaces(context.Context, time.Duration) ([]domain.Send
 	defer i.mu.Unlock()
 	var due []domain.SendWorkspaceWork
 	for id, row := range i.rows {
-		if row.due {
+		if row.due || row.within > 0 && time.Since(row.settledAt) >= row.within {
 			due = append(due, domain.SendWorkspaceWork{WorkspaceID: id, HintSeq: row.hint})
 		}
 	}
@@ -144,7 +230,8 @@ func (i *fakeIndex) Settle(_ context.Context, work domain.SendWorkspaceWork, nex
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	if row := i.rows[work.WorkspaceID]; row.hint == work.HintSeq {
-		row.due = next.General != nil || next.Transactional != nil
+		row.due, row.within = next.General != nil || next.Transactional != nil, next.Within
+		row.settledAt = time.Now()
 		row.hint++
 		i.settled[work.WorkspaceID]++
 	}
@@ -241,17 +328,19 @@ func (b *fakeBatches) Run(ctx context.Context, workspaceID string) (bool, error)
 	return false, nil
 }
 
+func (b *fakeBatches) Wait() {}
+
 func (b *fakeBatches) count(workspaceID string) int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.calls[workspaceID]
 }
 
-var quickConfig = WorkerConfig{PollInterval: 5 * time.Millisecond, StopTimeout: 2 * time.Second}
+var quickConfig = WorkerConfig{PerIntegration: 10, PerWorkspace: 20, PollInterval: 5 * time.Millisecond, StopTimeout: 2 * time.Second}
 
 func startWorker(t *testing.T, queue *fakeQueue, index *fakeIndex, attempts attemptRunner, workspaces fakeWorkspaces, config WorkerConfig) *Worker {
 	t.Helper()
-	worker := newWorker(queue, index, attempts, &fakeBatches{}, &fakeBatches{}, workspaces, testLogger(), config)
+	worker := newWorker(queue, index, attempts, &fakeBatches{}, &fakeBatches{}, &fakeBatches{}, workspaces, testLogger(), config)
 	require.NoError(t, worker.Start(context.Background()))
 	t.Cleanup(worker.Stop)
 	return worker
@@ -337,7 +426,7 @@ func TestSlowWorkspaceDoesNotHoldTheOthers(t *testing.T) {
 		}
 		return false, nil
 	}}
-	worker := newWorker(queue, newFakeIndex("a", "b"), attempts, &fakeBatches{}, effects, fakeWorkspaces{"a": workspaceNamed("a", api), "b": workspaceNamed("b", api)}, testLogger(), quickConfig)
+	worker := newWorker(queue, newFakeIndex("a", "b"), attempts, &fakeBatches{}, effects, &fakeBatches{}, fakeWorkspaces{"a": workspaceNamed("a", api), "b": workspaceNamed("b", api)}, testLogger(), quickConfig)
 	require.NoError(t, worker.Start(context.Background()))
 	defer worker.Stop()
 	<-blocked
@@ -402,14 +491,96 @@ func TestWorkspaceThatFailsIsLeftAloneForAMoment(t *testing.T) {
 func TestFullBatchOfEffectsIsFollowedByAnother(t *testing.T) {
 	left := 3
 	effects := &fakeBatches{run: func(context.Context, string) (bool, error) { left--; return left >= 0, nil }}
-	sweep := &fakeBatches{}
+	sweep, alerts := &fakeBatches{}, &fakeBatches{}
 	index := newFakeIndex("a")
-	worker := newWorker(&fakeQueue{}, index, newFakeAttempts(true), sweep, effects, fakeWorkspaces{"a": workspaceNamed("a")}, testLogger(), quickConfig)
+	worker := newWorker(&fakeQueue{}, index, newFakeAttempts(true), sweep, effects, alerts, fakeWorkspaces{"a": workspaceNamed("a")}, testLogger(), quickConfig)
 	require.NoError(t, worker.Start(context.Background()))
 	defer worker.Stop()
 	eventually(t, func() bool { return index.settledCount("a") == 1 }, "the workspace is settled")
 	assert.Equal(t, 4, effects.count("a"))
 	assert.Equal(t, 1, sweep.count("a"), "a busy workspace is not swept at each look")
+	assert.Equal(t, 1, alerts.count("a"), "its chains are watched with the sweep")
+}
+
+func TestSlowEffectsDoNotHoldTheEmails(t *testing.T) {
+	release := make(chan struct{})
+	effects := &fakeBatches{run: func(context.Context, string) (bool, error) { <-release; return false, nil }}
+	queue, index, attempts := &fakeQueue{}, newFakeIndex("a"), newFakeAttempts(true)
+	config := quickConfig
+	config.PerIntegration = 1
+	queue.add("a", domain.SendRoleTransactional, "", 5)
+	worker := newWorker(queue, index, attempts, &fakeBatches{}, effects, &fakeBatches{}, fakeWorkspaces{"a": workspaceNamed("a", emailIntegration("api", domain.EmailProviderKindSES))}, testLogger(), config)
+	require.NoError(t, worker.Start(context.Background()))
+	t.Cleanup(worker.Stop)
+	eventually(t, func() bool { return len(attempts.started()) == 5 }, "every email leaves")
+	time.Sleep(30 * time.Millisecond)
+	assert.Equal(t, 1, effects.count("a"), "one batch at a time")
+	assert.Zero(t, index.settledCount("a"), "the visit waits for the effects")
+	close(release)
+	eventually(t, func() bool { return index.settledCount("a") > 0 }, "then it ends")
+	assert.GreaterOrEqual(t, effects.count("a"), 2, "the emails that left meanwhile had effects as well")
+}
+
+func TestWorkspaceWhoseEffectsFailIsLeftAloneForAMoment(t *testing.T) {
+	effects := &fakeBatches{run: func(context.Context, string) (bool, error) { return true, errors.New("database away") }}
+	index := newFakeIndex("a")
+	worker := newWorker(&fakeQueue{}, index, newFakeAttempts(true), &fakeBatches{}, effects, &fakeBatches{}, fakeWorkspaces{"a": workspaceNamed("a")}, testLogger(), quickConfig)
+	require.NoError(t, worker.Start(context.Background()))
+	t.Cleanup(worker.Stop)
+	eventually(t, func() bool { return effects.count("a") == 1 }, "the effects are tried")
+	time.Sleep(50 * time.Millisecond)
+	assert.Equal(t, 1, effects.count("a"))
+	assert.Zero(t, index.settledCount("a"), "it stays due")
+}
+
+// quickAttempts takes a millisecond for each email.
+type quickAttempts struct{ *fakeAttempts }
+
+func (a quickAttempts) Run(ctx context.Context, workspaceID string, claim domain.SendClaim, claimedAt time.Time) {
+	time.Sleep(time.Millisecond)
+	a.fakeAttempts.Run(ctx, workspaceID, claim, claimedAt)
+}
+
+func TestIntegrationWithNothingToSendRestsWhileOthersLeave(t *testing.T) {
+	const emails = 60
+	queue, index, attempts := &fakeQueue{slow: 5 * time.Millisecond}, newFakeIndex("a"), newFakeAttempts(true)
+	workspace := workspaceNamed("a", emailIntegration("api", domain.EmailProviderKindSES), emailIntegration("idle", domain.EmailProviderKindSES))
+	config := quickConfig
+	// A look is longer than in the other tests: a round must not wake the visit during each one.
+	config.PerIntegration, config.PollInterval = 1, 200*time.Millisecond
+	queue.add("a", domain.SendRoleTransactional, "", emails)
+	startWorker(t, queue, index, quickAttempts{attempts}, fakeWorkspaces{"a": workspace}, config)
+	eventually(t, func() bool { return len(attempts.started()) >= emails/2 }, "the emails leave")
+	queue.mu.Lock()
+	searches := queue.searches["idle"]
+	queue.mu.Unlock()
+	assert.Positive(t, searches)
+	assert.Less(t, searches, emails/4, "most looks leave it alone")
+
+	// It is not forgotten: an email for it leaves while the visit lasts, or after it.
+	queue.mu.Lock()
+	queue.waiting["a"] = append(queue.waiting["a"], domain.SendRequest{ID: "forced", Role: domain.SendRoleTransactional, ForcedIntegrationID: "idle", Attempts: 1, MaxAttempts: 8})
+	queue.mu.Unlock()
+	eventually(t, func() bool {
+		return slices.ContainsFunc(attempts.started(), func(claim domain.SendClaim) bool { return claim.Request.ID == "forced" })
+	}, "its email leaves")
+	eventually(t, func() bool { return len(attempts.started()) == emails+1 && index.settledCount("a") > 0 }, "everything is sent")
+}
+
+func TestVisitComesBackToARestingIntegration(t *testing.T) {
+	v := &visit{restUntil: map[string]time.Time{}, seen: &view{}}
+	assert.False(t, v.rests("api"))
+	assert.Zero(t, v.seen.lookAgain)
+	v.rest("api", 10*time.Millisecond)
+	require.True(t, v.rests("api"))
+	assert.InDelta(t, (restFactor * 10 * time.Millisecond).Seconds(), v.seen.lookAgain.Seconds(), 0.05)
+	assert.False(t, v.rests("other"))
+	v.rest("other", time.Minute)
+	require.True(t, v.rests("other"))
+	assert.InDelta(t, (restFactor * 10 * time.Millisecond).Seconds(), v.seen.lookAgain.Seconds(), 0.05, "the closest of the two")
+	v.seen = &view{}
+	require.True(t, v.rests("other"))
+	assert.LessOrEqual(t, v.seen.lookAgain, maxRest)
 }
 
 func TestStopGivesBackWhatHasNotLeft(t *testing.T) {
@@ -434,7 +605,7 @@ func TestStopDoesNotWaitForever(t *testing.T) {
 	queue.add("a", domain.SendRoleMarketing, "", 1)
 	config := quickConfig
 	config.StopTimeout = 50 * time.Millisecond
-	worker := newWorker(queue, newFakeIndex("a"), attempts, &fakeBatches{}, &fakeBatches{}, fakeWorkspaces{"a": workspaceNamed("a", emailIntegration("api", domain.EmailProviderKindSES))}, testLogger(), config)
+	worker := newWorker(queue, newFakeIndex("a"), attempts, &fakeBatches{}, &fakeBatches{}, &fakeBatches{}, fakeWorkspaces{"a": workspaceNamed("a", emailIntegration("api", domain.EmailProviderKindSES))}, testLogger(), config)
 	require.NoError(t, worker.Start(context.Background()))
 	eventually(t, func() bool { queue.mu.Lock(); defer queue.mu.Unlock(); return len(queue.waiting["a"]) == 0 }, "the email is claimed")
 	start := time.Now()
@@ -451,7 +622,7 @@ func TestWorkspaceAlwaysBusyLeavesItsPlace(t *testing.T) {
 	config := quickConfig
 	config.Visits = 1
 	effects := &fakeBatches{run: func(_ context.Context, workspaceID string) (bool, error) { return workspaceID == "a", nil }}
-	worker := newWorker(queue, newFakeIndex("a", "b"), attempts, &fakeBatches{}, effects,
+	worker := newWorker(queue, newFakeIndex("a", "b"), attempts, &fakeBatches{}, effects, &fakeBatches{},
 		fakeWorkspaces{"a": workspaceNamed("a", emailIntegration("api", domain.EmailProviderKindSES)), "b": workspaceNamed("b", emailIntegration("api", domain.EmailProviderKindSES))},
 		testLogger(), config)
 	queue.add("b", domain.SendRoleTransactional, "", 1)
@@ -467,10 +638,12 @@ func TestWorkspaceAlwaysBusyLeavesItsPlace(t *testing.T) {
 type endlessAttempts struct {
 	*fakeAttempts
 	queue *fakeQueue
+	// long is set once the long one is chosen.
+	long atomic.Bool
 }
 
 func (e *endlessAttempts) Run(ctx context.Context, workspaceID string, claim domain.SendClaim, claimedAt time.Time) {
-	if workspaceID == "a" && e.runningIn("a") > 0 {
+	if workspaceID == "a" && !e.long.CompareAndSwap(false, true) {
 		time.Sleep(time.Millisecond)
 		e.queue.add("a", domain.SendRoleTransactional, "", 1)
 		return
@@ -480,11 +653,11 @@ func (e *endlessAttempts) Run(ctx context.Context, workspaceID string, claim dom
 
 func TestWorkspaceWithEndlessEmailsLeavesItsPlace(t *testing.T) {
 	queue := &fakeQueue{}
-	attempts := &endlessAttempts{newFakeAttempts(false), queue}
+	attempts := &endlessAttempts{fakeAttempts: newFakeAttempts(false), queue: queue}
 	config := quickConfig
-	config.Visits, config.PollInterval = 1, 200*time.Millisecond
+	config.Visits, config.PollInterval, config.SweepInterval = 1, 200*time.Millisecond, 1
 	// A look is longer than a short email: the workspace wants its place again as soon as it left it.
-	effects := &fakeBatches{run: func(_ context.Context, workspaceID string) (bool, error) {
+	sweep := &fakeBatches{run: func(_ context.Context, workspaceID string) (bool, error) {
 		if workspaceID == "a" {
 			time.Sleep(5 * time.Millisecond)
 		}
@@ -494,7 +667,7 @@ func TestWorkspaceWithEndlessEmailsLeavesItsPlace(t *testing.T) {
 	for _, id := range []string{"a", "b", "c"} {
 		workspaces[id] = workspaceNamed(id, emailIntegration("api", domain.EmailProviderKindSES))
 	}
-	worker := newWorker(queue, newFakeIndex("a"), attempts, &fakeBatches{}, effects, workspaces, testLogger(), config)
+	worker := newWorker(queue, newFakeIndex("a"), attempts, sweep, &fakeBatches{}, &fakeBatches{}, workspaces, testLogger(), config)
 	queue.add("a", domain.SendRoleTransactional, "", 3)
 	require.NoError(t, worker.Start(context.Background()))
 	t.Cleanup(worker.Stop)
@@ -507,7 +680,7 @@ func TestWorkspaceWithEndlessEmailsLeavesItsPlace(t *testing.T) {
 }
 
 func TestWorkspacesAreVisitedInTurn(t *testing.T) {
-	worker := newWorker(&fakeQueue{}, newFakeIndex(), newFakeAttempts(true), &fakeBatches{}, &fakeBatches{}, fakeWorkspaces{}, testLogger(), WorkerConfig{})
+	worker := newWorker(&fakeQueue{}, newFakeIndex(), newFakeAttempts(true), &fakeBatches{}, &fakeBatches{}, &fakeBatches{}, fakeWorkspaces{}, testLogger(), WorkerConfig{})
 	due := []domain.SendWorkspaceWork{{WorkspaceID: "c"}, {WorkspaceID: "a"}, {WorkspaceID: "b"}}
 	names := func() string {
 		var order string
@@ -521,4 +694,165 @@ func TestWorkspacesAreVisitedInTurn(t *testing.T) {
 	assert.Equal(t, "bca", names())
 	worker.last = "c"
 	assert.Equal(t, "abc", names())
+}
+
+func TestIntegrationToTestIsServedBeforeItsFallback(t *testing.T) {
+	workspace := chainOf(emailIntegration("main", domain.EmailProviderKindSES), emailIntegration("backup", domain.EmailProviderKindSES))
+	workspace.ID = "a"
+	slices.Reverse(workspace.Integrations) // the fallback was added first
+	queue := &fakeQueue{states: map[string]domain.IntegrationState{"main": {Breaker: domain.CircuitBreakerStateOpen, OpenUntil: time.Now().Add(-time.Second)}}}
+	queue.add("a", domain.SendRoleTransactional, "", 1)
+	attempts := newFakeAttempts(true)
+	startWorker(t, queue, newFakeIndex("a"), attempts, fakeWorkspaces{"a": workspace}, quickConfig)
+	eventually(t, func() bool { return len(attempts.started()) == 1 }, "the email leaves")
+	claim := attempts.started()[0]
+	assert.Equal(t, "main", claim.IntegrationID)
+	assert.True(t, claim.Probe)
+}
+
+func TestPrimaryIsTestedBeforeAFallbackThatIsDownToo(t *testing.T) {
+	for name, fallbackLeadsMarketing := range map[string]bool{"for every email": false, "that is the primary one of the other emails": true} {
+		t.Run(name, func(t *testing.T) {
+			workspace := chainOf(emailIntegration("main", domain.EmailProviderKindSES), emailIntegration("down", domain.EmailProviderKindSES), emailIntegration("works", domain.EmailProviderKindSES))
+			workspace.ID = "a"
+			if fallbackLeadsMarketing {
+				workspace.Settings.MarketingEmailProviderID = "down"
+			}
+			// The fallback was added first.
+			workspace.Integrations[0], workspace.Integrations[1] = workspace.Integrations[1], workspace.Integrations[0]
+			testable := domain.IntegrationState{Breaker: domain.CircuitBreakerStateOpen, OpenUntil: time.Now().Add(-time.Second)}
+			queue := &fakeQueue{states: map[string]domain.IntegrationState{"main": testable, "down": testable}}
+			queue.add("a", domain.SendRoleTransactional, "", 1)
+			attempts := newFakeAttempts(true)
+			startWorker(t, queue, newFakeIndex("a"), attempts, fakeWorkspaces{"a": workspace}, quickConfig)
+			eventually(t, func() bool { return len(attempts.started()) == 1 }, "the email leaves")
+			assert.Equal(t, "main", attempts.started()[0].IntegrationID)
+		})
+	}
+}
+
+// waitingBehind fills a server of one slot with the workspace "first", then has "second" and
+// "third" wait for it, in this order.
+func waitingBehind(t *testing.T, queue *fakeQueue, second *domain.Workspace) *fakeAttempts {
+	t.Helper()
+	attempts, index := newFakeAttempts(false), newFakeIndex("first")
+	config := quickConfig
+	config.PerServer, config.PollInterval = 1, time.Minute
+	worker := startWorker(t, queue, index, attempts, fakeWorkspaces{
+		"first": workspaceNamed("first", emailIntegration("api", domain.EmailProviderKindSES)), "second": second,
+		"third": workspaceNamed("third", emailIntegration("api", domain.EmailProviderKindSES)),
+	}, config)
+	queue.add("first", domain.SendRoleTransactional, "", 1)
+	require.NoError(t, worker.WorkAdded(context.Background(), "first", domain.SendRoleTransactional))
+	eventually(t, func() bool { return attempts.runningIn("first") == 1 }, "the server is full")
+	for _, id := range []string{"second", "third"} {
+		queue.add(id, domain.SendRoleTransactional, "", 1)
+		require.NoError(t, worker.WorkAdded(context.Background(), id, domain.SendRoleTransactional))
+		eventually(t, func() bool {
+			worker.mu.Lock()
+			defer worker.mu.Unlock()
+			v := worker.visited[id]
+			return v != nil && v.parked && worker.slots.isWaiting(id)
+		}, "it waits")
+	}
+	return attempts
+}
+
+func TestWorkspacesThatFindNothingDoNotWakeEachOther(t *testing.T) {
+	// More workspaces than slots: they keep waiting for each other until their emails are gone.
+	queue, workspaces := &fakeQueue{slow: 2 * time.Millisecond}, fakeWorkspaces{}
+	ids := []string{"a", "b", "c", "d", "e", "f"}
+	const emails = 20
+	for _, id := range ids {
+		workspaces[id] = workspaceNamed(id, emailIntegration("api", domain.EmailProviderKindSES))
+		queue.add(id, domain.SendRoleTransactional, "", emails)
+	}
+	config := quickConfig
+	config.PerServer, config.PollInterval = 2, time.Minute
+	attempts := newFakeAttempts(true)
+	worker := startWorker(t, queue, newFakeIndex(ids...), attempts, workspaces, config)
+	eventually(t, func() bool { return len(attempts.started()) == emails*len(ids) }, "every email leaves")
+	eventually(t, func() bool {
+		worker.mu.Lock()
+		defer worker.mu.Unlock()
+		return len(worker.visited) == 0
+	}, "every visit ends")
+}
+
+func TestWorkspaceWhoseIntegrationStopsLeavesItsTurn(t *testing.T) {
+	queue := &fakeQueue{}
+	attempts := waitingBehind(t, queue, workspaceNamed("second", emailIntegration("stops", domain.EmailProviderKindSES)))
+	queue.mu.Lock()
+	queue.states = map[string]domain.IntegrationState{"stops": {Breaker: domain.CircuitBreakerStateOpen, OpenUntil: time.Now().Add(time.Minute)}}
+	queue.mu.Unlock()
+	attempts.gate <- struct{}{}
+	eventually(t, func() bool { return attempts.runningIn("third") == 1 }, "the next workspace is served")
+}
+
+func TestSearchThatFindsNothingKeepsTheTurnOfItsWorkspace(t *testing.T) {
+	// The integration that has nothing to send is to be tested: every look starts with it.
+	queue := &fakeQueue{states: map[string]domain.IntegrationState{"idle": {Breaker: domain.CircuitBreakerStateOpen, OpenUntil: time.Now().Add(-time.Second)}}}
+	attempts := waitingBehind(t, queue, workspaceNamed("second", emailIntegration("api", domain.EmailProviderKindSES), emailIntegration("idle", domain.EmailProviderKindSES)))
+	attempts.gate <- struct{}{}
+	eventually(t, func() bool { return attempts.runningIn("second")+attempts.runningIn("third") == 1 }, "the slot is taken")
+	assert.Equal(t, 1, attempts.runningIn("second"), "by the workspace that came first")
+	queue.mu.Lock()
+	defer queue.mu.Unlock()
+	assert.Positive(t, queue.searches["idle"])
+}
+
+func TestEmailsWithoutAnIntegrationHaveTheirTurn(t *testing.T) {
+	const emails = 100
+	queue, attempts := &fakeQueue{}, newFakeAttempts(true)
+	queue.add("a", domain.SendRoleTransactional, "", emails)
+	queue.add("a", domain.SendRoleMarketing, "deleted", 1)
+	config := quickConfig
+	config.PerWorkspace = 1
+	startWorker(t, queue, newFakeIndex("a"), quickAttempts{attempts}, fakeWorkspaces{"a": workspaceNamed("a", emailIntegration("api", domain.EmailProviderKindSES))}, config)
+	eventually(t, func() bool { return len(attempts.started()) == emails+1 }, "everything is served")
+	turn := slices.IndexFunc(attempts.started(), func(claim domain.SendClaim) bool { return claim.Request.ForcedIntegrationID == "deleted" })
+	assert.Less(t, turn, emails/2, "it does not wait for the end of the others")
+}
+
+func TestSearchLongerThanTheRoundsIsTheLast(t *testing.T) {
+	queue, index, attempts := &fakeQueue{slow: 30 * time.Millisecond}, newFakeIndex("a"), newFakeAttempts(true)
+	queue.add("a", domain.SendRoleTransactional, "", 1)
+	worker := startWorker(t, queue, index, attempts, fakeWorkspaces{"a": workspaceNamed("a", emailIntegration("api", domain.EmailProviderKindSES))}, quickConfig)
+	eventually(t, func() bool { return index.settledCount("a") > 0 }, "the visit ends")
+	assert.Len(t, attempts.started(), 1)
+
+	// An email announced during a search leaves.
+	searches := func() int {
+		queue.mu.Lock()
+		defer queue.mu.Unlock()
+		return queue.searches["api"]
+	}
+	require.NoError(t, worker.WorkAdded(context.Background(), "a", domain.SendRoleTransactional))
+	before := searches()
+	eventually(t, func() bool { return searches() > before }, "it searches again")
+	queue.add("a", domain.SendRoleTransactional, "", 1)
+	require.NoError(t, worker.WorkAdded(context.Background(), "a", domain.SendRoleTransactional))
+	eventually(t, func() bool { return len(attempts.started()) == 2 }, "the email leaves")
+}
+
+func TestRetryThatComesDueDuringALongSendLeaves(t *testing.T) {
+	queue, attempts := &fakeQueue{}, newFakeAttempts(false)
+	queue.add("a", domain.SendRoleTransactional, "", 1)
+	startWorker(t, queue, newFakeIndex("a"), attempts, fakeWorkspaces{"a": workspaceNamed("a", emailIntegration("api", domain.EmailProviderKindSES))}, quickConfig)
+	eventually(t, func() bool { return attempts.runningIn("a") == 1 }, "an email is leaving")
+	queue.add("a", domain.SendRoleTransactional, "", 1) // nobody announces it
+	eventually(t, func() bool { return attempts.runningIn("a") == 2 }, "the other one leaves as well")
+}
+
+func TestWorkspaceThatWaitsForATokenIsVisitedOnTime(t *testing.T) {
+	integration := emailIntegration("api", domain.EmailProviderKindSES)
+	integration.EmailProvider.RateLimitPerMinute = 40
+	queue, attempts := &fakeQueue{}, newFakeAttempts(true)
+	queue.add("a", domain.SendRoleTransactional, "", 2)
+	config := quickConfig
+	config.PollInterval = time.Minute
+	started := time.Now()
+	startWorker(t, queue, newFakeIndex("a"), attempts, fakeWorkspaces{"a": workspaceNamed("a", integration)}, config)
+	eventually(t, func() bool { return len(attempts.started()) == 2 }, "the second email leaves with its token, without a periodic round")
+	assert.GreaterOrEqual(t, time.Since(started), 1400*time.Millisecond, "and not before")
 }

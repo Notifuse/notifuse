@@ -265,4 +265,7 @@ const (
 	RefusalTargetContent RefusalTarget = "content"
 	// RefusalTargetLocal is a temporary failure on our side, such as a slow database.
 	RefusalTargetLocal RefusalTarget = "local"
+	// RefusalTargetUnknown is a refusal the provider stated without a cause we can tell. The
+	// email was not taken.
+	RefusalTargetUnknown RefusalTarget = "unknown"
 )

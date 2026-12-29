@@ -44,19 +44,12 @@ const diedSQL = `q.status = 'claimed' AND q.lease_until <= statement_timestamp()
 // dueSQL selects the requests that wait for their next attempt.
 const dueSQL = `q.status IN ('queued', 'retry') AND q.eligible_at <= statement_timestamp() AND q.expires_at > statement_timestamp()`
 
-var (
-	claimDiedSQL = claimSQL(`SELECT q.id FROM send_requests q
-		WHERE ` + diedSQL + ` AND q.role = $2
-			AND (` + requiredIntegrationSQL + ` = $3 OR $4 AND ` + requiredIntegrationSQL + ` IS NULL)
-		ORDER BY q.lease_until LIMIT $5`)
-	claimDueSQL = claimSQL(`SELECT q.id FROM send_requests q
-		WHERE ` + dueSQL + ` AND q.role = $2
-			AND (` + requiredIntegrationSQL + ` = $3 OR $4 AND ` + requiredIntegrationSQL + ` IS NULL)
-		ORDER BY q.priority, q.eligible_at, q.created_at LIMIT $5`)
-	claimWithoutIntegrationSQL = claimSQL(`SELECT q.id FROM send_requests q
-		WHERE (` + dueSQL + ` OR ` + diedSQL + `) AND ` + requiredIntegrationSQL + ` IS NOT NULL AND ` + requiredIntegrationSQL + ` <> ALL($2)
-		LIMIT $3`)
-)
+// claimWithoutIntegrationSQL takes the requests that no integration can send: the one they
+// require is not known, or their role has none.
+var claimWithoutIntegrationSQL = claimSQL(`SELECT q.id FROM send_requests q
+		WHERE (` + dueSQL + ` OR ` + diedSQL + `)
+			AND CASE WHEN ` + requiredIntegrationSQL + ` IS NULL THEN q.role = ANY($3) ELSE ` + requiredIntegrationSQL + ` <> ALL($2) END
+		LIMIT $4`)
 
 func scanClaims(rows *sql.Rows, integrationID string) ([]domain.SendClaim, error) {
 	defer func() { _ = rows.Close() }()
@@ -78,39 +71,16 @@ func scanClaims(rows *sql.Rows, integrationID string) ([]domain.SendClaim, error
 	return claims, nil
 }
 
-// Claim takes requests for one integration. Those whose attempt died come first: they do not go
-// back to the queue.
-func (r *SendingRepository) Claim(ctx context.Context, workspaceID string, query domain.SendClaimQuery) ([]domain.SendClaim, error) {
-	var claims []domain.SendClaim
-	err := r.inTx(ctx, workspaceID, false, func(tx *sql.Tx) error {
-		for _, statement := range []string{claimDiedSQL, claimDueSQL} {
-			room := query.Limit - len(claims)
-			if room <= 0 {
-				return nil
-			}
-			rows, err := tx.QueryContext(ctx, statement, interval(domain.SendLeaseDuration), query.Role, query.IntegrationID, query.SendsRole, room)
-			if err != nil {
-				return fmt.Errorf("failed to claim requests: %w", err)
-			}
-			taken, err := scanClaims(rows, query.IntegrationID)
-			if err != nil {
-				return err
-			}
-			claims = append(claims, taken...)
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
+// ClaimWithoutIntegration takes requests that require an integration not in known, and those of
+// the roles without a chain.
+func (r *SendingRepository) ClaimWithoutIntegration(ctx context.Context, workspaceID string, known []string, withoutChain []domain.SendRole, limit int) ([]domain.SendClaim, error) {
+	roles := make([]string, len(withoutChain))
+	for i, role := range withoutChain {
+		roles[i] = string(role)
 	}
-	return claims, nil
-}
-
-// ClaimWithoutIntegration takes requests that require an integration not in known.
-func (r *SendingRepository) ClaimWithoutIntegration(ctx context.Context, workspaceID string, known []string, limit int) ([]domain.SendClaim, error) {
 	var claims []domain.SendClaim
 	err := r.inTx(ctx, workspaceID, false, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, claimWithoutIntegrationSQL, interval(domain.SendLeaseDuration), pq.Array(append([]string{}, known...)), limit)
+		rows, err := tx.QueryContext(ctx, claimWithoutIntegrationSQL, interval(domain.SendLeaseDuration), pq.Array(append([]string{}, known...)), pq.Array(roles), limit)
 		if err != nil {
 			return fmt.Errorf("failed to claim requests: %w", err)
 		}
@@ -121,40 +91,6 @@ func (r *SendingRepository) ClaimWithoutIntegration(ctx context.Context, workspa
 		return nil, err
 	}
 	return claims, nil
-}
-
-// nextDueSQL gives, for each role, when its requests have something to do: an attempt, the end
-// of a lease, or their deadline.
-const nextDueSQL = `SELECT
-	(SELECT min(CASE WHEN status = 'claimed' THEN lease_until ELSE LEAST(eligible_at, expires_at) END) FROM send_requests q
-		WHERE role = 'transactional' AND status <> 'paused' AND (role = ANY($1) OR ` + requiredIntegrationSQL + ` IS NOT NULL)),
-	LEAST(
-		(SELECT min(CASE WHEN status = 'claimed' THEN lease_until ELSE LEAST(eligible_at, expires_at) END) FROM send_requests q
-			WHERE role = 'marketing' AND status <> 'paused' AND (role = ANY($1) OR ` + requiredIntegrationSQL + ` IS NOT NULL)),
-		(SELECT min(GREATEST(due_at, COALESCE(lease_until, due_at))) FROM outbox WHERE done_at IS NULL AND kind = ANY($2)))`
-
-// NextDue tells when the workspace has work again.
-func (r *SendingRepository) NextDue(ctx context.Context, workspaceID string, rolesServed []domain.SendRole) (domain.SendNextDue, error) {
-	var next domain.SendNextDue
-	db, err := r.connection(ctx, workspaceID)
-	if err != nil {
-		return next, err
-	}
-	roles := make([]string, len(rolesServed))
-	for i, role := range rolesServed {
-		roles[i] = string(role)
-	}
-	var transactional, general sql.NullTime
-	if err := db.QueryRowContext(ctx, nextDueSQL, pq.Array(roles), pq.Array(appliedEffectKinds())).Scan(&transactional, &general); err != nil {
-		return next, fmt.Errorf("failed to read when the workspace has work: %w", err)
-	}
-	if transactional.Valid {
-		next.Transactional = &transactional.Time
-	}
-	if general.Valid {
-		next.General = &general.Time
-	}
-	return next, nil
 }
 
 // LoadInputs reads what the email of a claim is built from.
@@ -272,6 +208,9 @@ func (r *SendingRepository) Authorize(ctx context.Context, workspaceID string, c
 			if err := readFinalCheck(ctx, tx, claim.Request, copies, &check); err != nil {
 				return err
 			}
+			if check.Integration, err = readIntegrationState(ctx, tx, claim.IntegrationID); err != nil {
+				return err
+			}
 		}
 		verdict = decide(check)
 		if verdict.Trace != nil {
@@ -367,10 +306,13 @@ func writeSendTrace(ctx context.Context, tx *sql.Tx, messageID string, trace dom
 	return nil
 }
 
-// Conclude writes the end of an attempt.
-func (r *SendingRepository) Conclude(ctx context.Context, workspaceID string, claim domain.SendClaim, conclusion domain.SendConclusion) error {
+// Conclude writes the end of an attempt, then what it says about its integration when update is
+// set. An email its provider took, or may have taken, is recorded even when that last part fails.
+func (r *SendingRepository) Conclude(ctx context.Context, workspaceID string, claim domain.SendClaim, conclusion domain.SendConclusion, update domain.IntegrationUpdate) error {
 	if conclusion.Status == domain.MessageStatusSent {
-		return r.recordAcceptance(ctx, workspaceID, claim.Request.ID, claim.Request.ContactID, claim.Request.ClaimToken, conclusion)
+		return r.recordAcceptance(ctx, workspaceID, claim.Request.ID, claim.Request.ContactID, claim.Request.ClaimToken, conclusion, func(tx *sql.Tx) error {
+			return writeOptionalAnswer(ctx, tx, conclusion.IntegrationID, update, true)
+		})
 	}
 	accepted := false
 	err := r.inTx(ctx, workspaceID, true, func(tx *sql.Tx) error {
@@ -382,7 +324,13 @@ func (r *SendingRepository) Conclude(ctx context.Context, workspaceID string, cl
 			accepted = true
 			return deleteRequest(ctx, tx, claim.Request.ID, false)
 		}
-		return concludeClaim(ctx, tx, claim, held, conclusion)
+		if err := concludeClaim(ctx, tx, claim, held, conclusion); err != nil {
+			return err
+		}
+		if conclusion.Ambiguous {
+			return writeOptionalAnswer(ctx, tx, conclusion.IntegrationID, update, false)
+		}
+		return writeProviderAnswer(ctx, tx, conclusion.IntegrationID, update)
 	})
 	if err == nil && accepted {
 		return domain.ErrSendAlreadyAccepted
@@ -413,8 +361,9 @@ func writeRetry(ctx context.Context, tx *sql.Tx, requestID string, conclusion do
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE send_requests
 		SET status = 'retry', claim_token = NULL, claimed_at = NULL, lease_until = NULL, eligible_at = clock_timestamp() + $2::interval,
-			defer_reason = $3, attempts = GREATEST(attempts - $4, 0), pinned_integration_id = COALESCE(pinned_integration_id, $5)
-		WHERE id = $1`, requestID, interval(conclusion.RetryIn), orNull(string(conclusion.DeferReason)), given, pinned)
+			defer_reason = $3, attempts = GREATEST(attempts - $4, 0), pinned_integration_id = COALESCE(pinned_integration_id, $5),
+			chain_link_index = COALESCE($6, chain_link_index)
+		WHERE id = $1`, requestID, interval(conclusion.RetryIn), orNull(string(conclusion.DeferReason)), given, pinned, conclusion.ChainPlace)
 	if err != nil {
 		return fmt.Errorf("failed to put the email back in the queue: %w", err)
 	}
@@ -475,12 +424,14 @@ func (r *SendingRepository) RecordAcceptance(ctx context.Context, workspaceID, m
 	if err != nil {
 		return fmt.Errorf("failed to read the email: %w", err)
 	}
-	return r.recordAcceptance(ctx, workspaceID, messageID, contactID.String, uuid.Nil.String(), acceptance)
+	return r.recordAcceptance(ctx, workspaceID, messageID, contactID.String, uuid.Nil.String(), acceptance, nil)
 }
 
 // recordAcceptance records an email as sent, once. A request that another attempt holds stays:
-// that attempt finds the acceptance, and deletes it.
-func (r *SendingRepository) recordAcceptance(ctx context.Context, workspaceID, messageID, contactID, token string, acceptance domain.SendConclusion) error {
+// that attempt finds the acceptance, and deletes it. last runs once all of it is written, and only
+// for the attempt that still holds the request: not when it learns late that the email was taken,
+// nor when it records the same answer again.
+func (r *SendingRepository) recordAcceptance(ctx context.Context, workspaceID, messageID, contactID, token string, acceptance domain.SendConclusion, last func(*sql.Tx) error) error {
 	return r.inTx(ctx, workspaceID, true, func(tx *sql.Tx) error {
 		contact, err := lockSendContact(ctx, tx, contactID)
 		if err != nil {
@@ -516,14 +467,20 @@ func (r *SendingRepository) recordAcceptance(ctx context.Context, workspaceID, m
 			}
 		}
 
-		if _, err := tx.ExecContext(ctx, `DELETE FROM send_requests
-			WHERE id = $1 AND (status <> 'claimed' OR claim_token = $2 OR lease_until <= clock_timestamp())`, messageID, token); err != nil {
+		held := false
+		err = tx.QueryRowContext(ctx, `DELETE FROM send_requests
+			WHERE id = $1 AND (status <> 'claimed' OR claim_token = $2 OR lease_until <= clock_timestamp())
+			RETURNING COALESCE(status = 'claimed' AND claim_token = $2 AND lease_until > clock_timestamp(), false)`, messageID, token).Scan(&held)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("failed to delete the request: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM send_request_inputs i
 			WHERE i.request_id = $1 AND NOT EXISTS (SELECT 1 FROM send_requests q WHERE q.id = i.request_id)`, messageID); err != nil {
 			return fmt.Errorf("failed to delete the inputs: %w", err)
 		}
-		return nil
+		if last == nil || !held {
+			return nil
+		}
+		return last(tx)
 	})
 }

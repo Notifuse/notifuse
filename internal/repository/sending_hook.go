@@ -14,3 +14,9 @@ func sendingBeforeAdmissionCommit(context.Context, string) {}
 func sendingBeforeRelaunchInsert(context.Context, string) {}
 
 func sendingBeforeEffectLock(context.Context, string) {}
+
+func sendingBeforeTokens(context.Context, string) {}
+
+func sendingBeforeClaimCommit(context.Context, string) {}
+
+func sendingBeforeOptionalAnswer(context.Context, string) {}

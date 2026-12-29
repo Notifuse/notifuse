@@ -15,8 +15,8 @@ import (
 
 func TestEffectsClaimOnlyTheKindsTheyApply(t *testing.T) {
 	store := NewMockEffectStore(gomock.NewController(t))
-	store.EXPECT().ClaimEffects(gomock.Any(), testWorkspace, []domain.SendEffectKind{domain.SendEffectKindTimelineEvent, domain.SendEffectKindOutgoingWebhook}, effectsBatch).Return(nil, nil)
-	again, err := NewEffects(store, testLogger()).Run(context.Background(), testWorkspace)
+	store.EXPECT().ClaimEffects(gomock.Any(), testWorkspace, []domain.SendEffectKind{domain.SendEffectKindTimelineEvent, domain.SendEffectKindOutgoingWebhook, domain.SendEffectKindChainDownAlert}, effectsBatch).Return(nil, nil)
+	again, err := NewEffects(store, nil, testLogger()).Run(context.Background(), testWorkspace)
 	require.NoError(t, err)
 	assert.False(t, again)
 }
@@ -44,7 +44,7 @@ func TestFailedEffectWaitsLongerEachTimeThenIsGivenUp(t *testing.T) {
 			} else {
 				store.EXPECT().RetryEffect(gomock.Any(), testWorkspace, tt.effect, tt.delay).Return(nil)
 			}
-			effects := NewEffects(store, testLogger())
+			effects := NewEffects(store, nil, testLogger())
 			again, err := effects.Run(context.Background(), testWorkspace)
 			require.NoError(t, err)
 			assert.True(t, again)
@@ -59,6 +59,6 @@ func TestEffectHeldByAnotherWorkerIsLeftAlone(t *testing.T) {
 	store.EXPECT().ClaimEffects(gomock.Any(), testWorkspace, gomock.Any(), gomock.Any()).Return(effects, nil)
 	store.EXPECT().ApplyEffect(gomock.Any(), testWorkspace, effects[0]).Return(domain.ErrSendLeaseLost)
 	store.EXPECT().ApplyEffect(gomock.Any(), testWorkspace, effects[1]).Return(nil)
-	_, err := NewEffects(store, testLogger()).Run(context.Background(), testWorkspace)
+	_, err := NewEffects(store, nil, testLogger()).Run(context.Background(), testWorkspace)
 	require.NoError(t, err)
 }
