@@ -1658,9 +1658,12 @@ func (s *InboundWebhookEventService) processSendGridWebhook(integrationID string
 			eventType = domain.EmailEventDelivered
 
 		case "bounce":
-			// type="bounce" indicates a hard/permanent bounce
+			// type="bounce" is a permanent refusal and type="blocked" a temporary one
 			eventType = domain.EmailEventBounce
 			bounceType = "bounce"
+			if strings.EqualFold(sgEvent.Type, "blocked") {
+				bounceType = "blocked"
+			}
 			bounceCategory = sgEvent.BounceClassification
 			bounceDiagnostic = sgEvent.Reason
 			if sgEvent.Status != "" {
