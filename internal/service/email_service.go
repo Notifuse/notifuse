@@ -44,6 +44,13 @@ type EmailService struct {
 	sendGridService  domain.EmailProviderService
 	// dkimKeys resolves the key SMTP sends are signed with; nil signs nothing.
 	dkimKeys *DKIMKeyStore
+	// interactions records the opens and the clicks; nil records them as before.
+	interactions domain.SendInteractions
+}
+
+// SetSendInteractions makes the sending engine record the opens and the clicks.
+func (s *EmailService) SetSendInteractions(interactions domain.SendInteractions) {
+	s.interactions = interactions
 }
 
 // SetBrandName supplies the instance brand the provider test email names. It is read at each
@@ -264,6 +271,13 @@ func (s *EmailService) VisitLink(ctx context.Context, messageID string, workspac
 	// find the message by id
 	now := time.Now()
 	recorded := sanitizeClickedURL(clickedURL, ownHosts)
+	if s.interactions != nil {
+		if err := s.interactions.RecordClick(ctx, workspaceID, messageID, recorded, verified); err != nil {
+			s.logger.Error(err.Error())
+			return fmt.Errorf("failed to record a click: %w", err)
+		}
+		return nil
+	}
 	err := s.messageRepo.SetClicked(ctx, workspaceID, messageID, now, recorded, verified)
 	if err != nil {
 		s.logger.Error(err.Error())
@@ -403,6 +417,12 @@ func stripQueryParam(rawURL string, name string) string {
 }
 
 func (s *EmailService) OpenEmail(ctx context.Context, messageID string, workspaceID string) error {
+	if s.interactions != nil {
+		if err := s.interactions.RecordOpen(ctx, workspaceID, messageID); err != nil {
+			return fmt.Errorf("failed to record an open: %w", err)
+		}
+		return nil
+	}
 	// find the message by id
 	err := s.messageRepo.SetOpened(ctx, workspaceID, messageID, time.Now())
 	if err != nil {

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"mime"
 	"net/http"
 	"strconv"
@@ -47,6 +46,7 @@ type InboundWebhookEventService struct {
 	// httpClient fetches the SNS SubscribeURL. It is SSRF-safe because that URL
 	// arrives in the request body of a public endpoint — see confirmSNSSubscription.
 	httpClient *http.Client
+	webhookDeliveries
 }
 
 // NewInboundWebhookEventService creates a new InboundWebhookEventService
@@ -201,6 +201,9 @@ func (s *InboundWebhookEventService) ProcessInboundReply(ctx context.Context, wo
 		compactReplyPayload(reply, parser.Source()),
 	)
 	event.ContactID = contactID
+	if s.returns != nil {
+		return s.receiveReply(ctx, workspaceID, &integration, req, answered, event)
+	}
 	inserted, err := s.repo.StoreReplyEvent(ctx, workspaceID, event)
 	if err != nil {
 		return fmt.Errorf("failed to store inbound reply event: %w", err)
@@ -330,31 +333,15 @@ func (s *InboundWebhookEventService) ProcessWebhook(ctx context.Context, workspa
 		// codecov:ignore:end
 		return fmt.Errorf("integration %s: %w", integrationID, domain.ErrInboundIntegrationNotFound)
 	}
-	var events []*domain.InboundWebhookEvent
-
-	switch integration.EmailProvider.Kind {
-	case domain.EmailProviderKindSES:
-		events, err = s.processSESWebhook(integration.ID, rawPayload)
-	case domain.EmailProviderKindPostmark:
-		events, err = s.processPostmarkWebhook(integration.ID, rawPayload)
-	case domain.EmailProviderKindMailgun:
-		events, err = s.processMailgunWebhook(integration.ID, rawPayload)
-	case domain.EmailProviderKindSparkPost:
-		events, err = s.processSparkPostWebhook(integration.ID, rawPayload)
-	case domain.EmailProviderKindMailjet:
-		events, err = s.processMailjetWebhook(integration.ID, rawPayload)
-	case domain.EmailProviderKindSMTP:
-		events, err = s.processSMTPWebhook(integration.ID, rawPayload)
-	case domain.EmailProviderKindSendGrid:
-		events, err = s.processSendGridWebhook(integration.ID, rawPayload)
-	default:
+	parse := s.webhookParser(integration.EmailProvider.Kind)
+	if parse == nil {
 		err := fmt.Errorf("unsupported email provider kind %q: %w", integration.EmailProvider.Kind, domain.ErrWebhookProviderUnsupported)
 		// codecov:ignore:start
 		tracing.MarkSpanError(ctx, err)
 		// codecov:ignore:end
 		return err
 	}
-
+	events, err := parse(integration.ID, rawPayload)
 	if err != nil {
 		// codecov:ignore:start
 		tracing.MarkSpanError(ctx, err)
@@ -925,6 +912,7 @@ func (s *InboundWebhookEventService) processSESWebhook(integrationID string, raw
 	var messageID string
 	var bounceType, bounceCategory, complaintFeedbackType string
 	var timestamp time.Time
+	var undated bool
 	var notifuseMessageID string
 	// A notification lists every recipient of the email it reports on, an address the email
 	// was copied to among them. Each gets its own event, so the email's own recipient is found
@@ -969,7 +957,7 @@ func (s *InboundWebhookEventService) processSESWebhook(integrationID string, raw
 		if t, err := time.Parse(time.RFC3339, bounceNotification.Bounce.Timestamp); err == nil {
 			timestamp = t
 		} else {
-			timestamp = time.Now()
+			timestamp, undated = time.Now(), true
 		}
 	} else {
 		// Try to unmarshal as complaint notification
@@ -997,7 +985,7 @@ func (s *InboundWebhookEventService) processSESWebhook(integrationID string, raw
 			if t, err := time.Parse(time.RFC3339, complaintNotification.Complaint.Timestamp); err == nil {
 				timestamp = t
 			} else {
-				timestamp = time.Now()
+				timestamp, undated = time.Now(), true
 			}
 		} else {
 			// Try to unmarshal as delivery notification
@@ -1024,18 +1012,18 @@ func (s *InboundWebhookEventService) processSESWebhook(integrationID string, raw
 				if t, err := time.Parse(time.RFC3339, deliveryNotification.Delivery.Timestamp); err == nil {
 					timestamp = t
 				} else {
-					timestamp = time.Now()
+					timestamp, undated = time.Now(), true
 				}
 			} else {
 				// fail silently to avoid SNS subscription pause
 				s.logger.WithField("integration_id", integrationID).
-					WithField("payload", string(rawPayload)).
 					Warn("unrecognized SES notification")
 				return []*domain.InboundWebhookEvent{}, nil
 			}
 		}
 	}
 
+	providerMessageID := messageID
 	// Use notifuseMessageID if available, otherwise fallback to provider's messageID
 	if notifuseMessageID != "" {
 		messageID = notifuseMessageID
@@ -1058,6 +1046,7 @@ func (s *InboundWebhookEventService) processSESWebhook(integrationID string, raw
 			timestamp,
 			payload,
 		)
+		event.Undated, event.ProviderMessageID = undated, providerMessageID
 
 		// Set event-specific information
 		switch eventType {
@@ -1096,6 +1085,7 @@ func (s *InboundWebhookEventService) processPostmarkWebhook(integrationID string
 	var recipientEmail, messageID string
 	var bounceType, bounceCategory, bounceDiagnostic, complaintFeedbackType string
 	var timestamp time.Time
+	var undated bool
 	var notifuseMessageID string
 
 	// Check for notifuse_message_id in metadata
@@ -1119,10 +1109,10 @@ func (s *InboundWebhookEventService) processPostmarkWebhook(integrationID string
 			if parsedTime, err := time.Parse(time.RFC3339, t); err == nil {
 				timestamp = parsedTime
 			} else {
-				timestamp = time.Now()
+				timestamp, undated = time.Now(), true
 			}
 		} else {
-			timestamp = time.Now()
+			timestamp, undated = time.Now(), true
 		}
 
 	case "Bounce":
@@ -1146,10 +1136,10 @@ func (s *InboundWebhookEventService) processPostmarkWebhook(integrationID string
 			if parsedTime, err := time.Parse(time.RFC3339, t); err == nil {
 				timestamp = parsedTime
 			} else {
-				timestamp = time.Now()
+				timestamp, undated = time.Now(), true
 			}
 		} else {
-			timestamp = time.Now()
+			timestamp, undated = time.Now(), true
 		}
 
 	case "SpamComplaint":
@@ -1168,10 +1158,10 @@ func (s *InboundWebhookEventService) processPostmarkWebhook(integrationID string
 			if parsedTime, err := time.Parse(time.RFC3339, t); err == nil {
 				timestamp = parsedTime
 			} else {
-				timestamp = time.Now()
+				timestamp, undated = time.Now(), true
 			}
 		} else {
-			timestamp = time.Now()
+			timestamp, undated = time.Now(), true
 		}
 
 	default:
@@ -1204,6 +1194,7 @@ func (s *InboundWebhookEventService) processPostmarkWebhook(integrationID string
 		timestamp,
 		string(rawPayload),
 	)
+	event.Undated, event.ProviderMessageID = undated, payload.MessageID
 
 	// Set event-specific information
 	switch eventType {
@@ -1224,13 +1215,11 @@ func (s *InboundWebhookEventService) processMailgunWebhook(integrationID string,
 	// First unmarshal into a map to access all fields
 	var jsonData map[string]interface{}
 	if err := json.Unmarshal(rawPayload, &jsonData); err != nil {
-		log.Printf("failed to unmarshal Mailgun webhook payload: %v, %v", err, string(rawPayload))
 		return nil, fmt.Errorf("failed to unmarshal Mailgun webhook payload: %w", err)
 	}
 
 	var payload domain.MailgunWebhookPayload
 	if err := json.Unmarshal(rawPayload, &payload); err != nil {
-		log.Printf("failed to unmarshal Mailgun webhook payload: %v, %v", err, string(rawPayload))
 		return nil, fmt.Errorf("failed to unmarshal Mailgun webhook payload: %w", err)
 	}
 
@@ -1296,6 +1285,7 @@ func (s *InboundWebhookEventService) processMailgunWebhook(integrationID string,
 		timestamp,
 		string(rawPayload),
 	)
+	event.ProviderMessageID = payload.EventData.Message.Headers.MessageID
 
 	// Set event-specific information
 	switch eventType {
@@ -1330,6 +1320,7 @@ func (s *InboundWebhookEventService) processSparkPostWebhook(integrationID strin
 		var recipientEmail, messageID string
 		var bounceType, bounceCategory, bounceDiagnostic, complaintFeedbackType string
 		var timestamp time.Time
+		var undated bool
 		var notifuseMessageID string
 
 		if payload.MSys.MessageEvent == nil {
@@ -1355,7 +1346,7 @@ func (s *InboundWebhookEventService) processSparkPostWebhook(integrationID strin
 					timestamp = time.Unix(unixTimestamp, 0)
 				} else {
 					// Fall back to current time if parsing fails
-					timestamp = time.Now()
+					timestamp, undated = time.Now(), true
 					s.logger.WithFields(map[string]interface{}{
 						"timestamp_string": payload.MSys.MessageEvent.Timestamp,
 						"parse_error":      err.Error(),
@@ -1363,7 +1354,7 @@ func (s *InboundWebhookEventService) processSparkPostWebhook(integrationID strin
 				}
 			}
 		} else {
-			timestamp = time.Now()
+			timestamp, undated = time.Now(), true
 		}
 
 		// Determine event type based on the type field
@@ -1401,6 +1392,7 @@ func (s *InboundWebhookEventService) processSparkPostWebhook(integrationID strin
 			timestamp,
 			string(rawEvent),
 		)
+		event.Undated, event.ProviderMessageID = undated, payload.MSys.MessageEvent.MessageID
 
 		// Set event-specific information
 		switch eventType {
@@ -1551,6 +1543,7 @@ func (s *InboundWebhookEventService) processSingleMailjetEvent(integrationID str
 		timestamp,
 		string(rawPayload),
 	)
+	event.ProviderMessageID = eventKey[2]
 
 	// Set event-specific information
 	switch eventType {
@@ -1575,12 +1568,13 @@ func (s *InboundWebhookEventService) processSMTPWebhook(integrationID string, ra
 
 	var eventType domain.EmailEventType
 	var timestamp time.Time
+	var undated bool
 
 	// Parse timestamp
 	if t, err := time.Parse(time.RFC3339, payload.Timestamp); err == nil {
 		timestamp = t
 	} else {
-		timestamp = time.Now()
+		timestamp, undated = time.Now(), true
 	}
 
 	// Map event types
@@ -1607,6 +1601,7 @@ func (s *InboundWebhookEventService) processSMTPWebhook(integrationID string, ra
 		timestamp,
 		string(rawPayload),
 	)
+	event.Undated = undated
 
 	// Set event-specific information
 	switch eventType {
@@ -1658,9 +1653,12 @@ func (s *InboundWebhookEventService) processSendGridWebhook(integrationID string
 			eventType = domain.EmailEventDelivered
 
 		case "bounce":
-			// type="bounce" indicates a hard/permanent bounce
+			// type="bounce" is a permanent refusal and type="blocked" a temporary one
 			eventType = domain.EmailEventBounce
 			bounceType = "bounce"
+			if strings.EqualFold(sgEvent.Type, "blocked") {
+				bounceType = "blocked"
+			}
 			bounceCategory = sgEvent.BounceClassification
 			bounceDiagnostic = sgEvent.Reason
 			if sgEvent.Status != "" {
@@ -1704,6 +1702,7 @@ func (s *InboundWebhookEventService) processSendGridWebhook(integrationID string
 			timestamp,
 			string(rawEvent),
 		)
+		event.ProviderMessageID = sgEvent.SGMessageID
 
 		// Set event-specific information
 		switch eventType {

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -283,7 +284,13 @@ func requireRelaunchRefused(t *testing.T, err error, reason string) {
 	assert.Equal(t, reason, refused.Reason)
 }
 
-var takenBySMTP = domain.SendConclusion{Status: domain.MessageStatusSent, IntegrationID: "tx"}
+// learnAcceptance applies a return that only proves that the email was taken.
+func (b *sendingBench) learnAcceptance(messageID string) error {
+	_, err := b.repo.ApplyReturn(context.Background(), b.id, domain.SendReturn{
+		Kind: domain.SendReturnKindOtherBounce, EventID: uuid.NewString(), IntegrationID: "tx", MessageID: messageID, Address: "ada@example.test",
+	})
+	return err
+}
 
 func TestRelaunchDuringLateAcceptanceKeepsSent(t *testing.T) {
 	t.Run("the relaunch first", func(t *testing.T) {
@@ -295,7 +302,7 @@ func TestRelaunchDuringLateAcceptanceKeepsSent(t *testing.T) {
 		var relaunch, acceptance error
 		relaunched := inBackground(t, "the relaunch", func() { _, relaunch = b.admission.Relaunch(context.Background(), b.id, id) })
 		planned.wait()
-		accepted := inBackground(t, "the acceptance", func() { acceptance = b.repo.RecordAcceptance(context.Background(), b.id, id, takenBySMTP) })
+		accepted := inBackground(t, "the acceptance", func() { acceptance = b.learnAcceptance(id) })
 		b.waitForLockWaiters(1)
 		planned.open()
 		relaunched()
@@ -312,7 +319,7 @@ func TestRelaunchDuringLateAcceptanceKeepsSent(t *testing.T) {
 		id := b.failedOrder("order-1")
 		release := b.holdConclusions()
 		var relaunch, acceptance error
-		accepted := inBackground(t, "the acceptance", func() { acceptance = b.repo.RecordAcceptance(context.Background(), b.id, id, takenBySMTP) })
+		accepted := inBackground(t, "the acceptance", func() { acceptance = b.learnAcceptance(id) })
 		b.waitForLockWaiters(1)
 		relaunched := inBackground(t, "the relaunch", func() { _, relaunch = b.admission.Relaunch(context.Background(), b.id, id) })
 		b.waitForLockWaiters(2)

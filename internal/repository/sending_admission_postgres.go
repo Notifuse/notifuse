@@ -22,7 +22,7 @@ const sendingEngineVersion = 1
 // SendingRepository stores the emails of the sending engine.
 //
 // Its transactions lock the rows in the same order everywhere: contacts, message_history,
-// send_requests, contact_automations, outbox. A condition on the time is read with
+// send_requests, address_states, contact_automations, outbox. A condition on the time is read with
 // clock_timestamp() in a statement that follows the one that locks: in the same statement, the
 // time could be the one before the wait. A statement that looks for rows and never waits uses
 // statement_timestamp() instead: an index cannot be searched with clock_timestamp().
@@ -43,7 +43,40 @@ type sendingRows interface {
 	QueryRowContext(ctx context.Context, query string, args ...interface{}) *sql.Row
 }
 
-func (r *SendingRepository) connection(ctx context.Context, workspaceID string) (*sql.DB, error) {
+// sendingPool is the connections of a workspace, or one of them held for several transactions.
+type sendingPool interface {
+	sendingRows
+	BeginTx(ctx context.Context, opts *sql.TxOptions) (*sql.Tx, error)
+}
+
+// heldConnectionKey is where a context keeps the connection of HoldConnection.
+type heldConnectionKey struct{}
+
+type heldConnection struct {
+	workspaceID string
+	conn        *sql.Conn
+}
+
+// HoldConnection waits for a connection of the workspace and keeps it until release. What is done
+// with a context that hold returns uses it, and does not wait among everything else that wants one.
+func (r *SendingRepository) HoldConnection(ctx context.Context, workspaceID string) (hold func(context.Context) context.Context, release func(), err error) {
+	db, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to get workspace connection: %w", err)
+	}
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to hold a connection: %w", err)
+	}
+	held := heldConnection{workspaceID: workspaceID, conn: conn}
+	return func(ctx context.Context) context.Context { return context.WithValue(ctx, heldConnectionKey{}, held) },
+		func() { _ = conn.Close() }, nil
+}
+
+func (r *SendingRepository) connection(ctx context.Context, workspaceID string) (sendingPool, error) {
+	if held, ok := ctx.Value(heldConnectionKey{}).(heldConnection); ok && held.workspaceID == workspaceID {
+		return held.conn, nil
+	}
 	db, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get workspace connection: %w", err)
@@ -55,6 +88,11 @@ func (r *SendingRepository) connection(ctx context.Context, workspaceID string) 
 // finishing is for what an attempt already under way writes: it is still allowed after the
 // upgrade of the workspace was announced.
 func (r *SendingRepository) inTx(ctx context.Context, workspaceID string, finishing bool, fn func(tx *sql.Tx) error) error {
+	return r.inBoundedTx(ctx, workspaceID, finishing, 0, fn)
+}
+
+// inBoundedTx is inTx for a transaction that waits at most lockWait for each lock, when it is set.
+func (r *SendingRepository) inBoundedTx(ctx context.Context, workspaceID string, finishing bool, lockWait time.Duration, fn func(tx *sql.Tx) error) error {
 	db, err := r.connection(ctx, workspaceID)
 	if err != nil {
 		return err
@@ -69,7 +107,11 @@ func (r *SendingRepository) inTx(ctx context.Context, workspaceID string, finish
 	// waits for every transaction that read it.
 	var version int
 	var status domain.EngineMigrationStatus
-	if err := tx.QueryRowContext(ctx, `SELECT active_version, migration_status FROM engine_state WHERE id = 1`).Scan(&version, &status); err != nil {
+	query := `SELECT active_version, migration_status FROM engine_state WHERE id = 1`
+	if lockWait > 0 {
+		query = fmt.Sprintf(`SELECT active_version, migration_status FROM engine_state, set_config('lock_timeout', '%dms', true) WHERE id = 1`, lockWait.Milliseconds())
+	}
+	if err := tx.QueryRowContext(ctx, query).Scan(&version, &status); err != nil {
 		return fmt.Errorf("failed to read the state of the sending engine: %w", err)
 	}
 	if version != sendingEngineVersion || !finishing && status != domain.EngineMigrationStatusReady {
@@ -476,7 +518,8 @@ func (r *SendingRepository) Relaunch(ctx context.Context, workspaceID, messageID
 		// the plan refuses, the transaction undoes it.
 		state.ExternalIDFree = true
 		_, err = tx.ExecContext(ctx, `UPDATE message_history
-			SET status = 'pending', failed_at = NULL, cause = NULL, status_info = NULL, updated_at = clock_timestamp()
+			SET status = 'pending', failed_at = NULL, cause = NULL, status_info = NULL, updated_at = clock_timestamp(),
+				integration_id = CASE WHEN ambiguous_seen THEN integration_id END
 			WHERE id = $1 AND status = 'failed'`, messageID)
 		var pqErr *pq.Error
 		switch {

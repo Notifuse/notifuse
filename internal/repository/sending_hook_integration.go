@@ -25,6 +25,10 @@ type SendingHooks struct {
 	// BeforeOptionalAnswer runs once the outcome of an email that may have been taken is
 	// written, before the state of its integration.
 	BeforeOptionalAnswer func(ctx context.Context, integrationID string)
+	// BeforeReturnLocks runs in the transaction of a return, once its contacts are found and before
+	// they are locked, and BeforeReturnCommit once everything is written.
+	BeforeReturnLocks  func(ctx context.Context, messageID string)
+	BeforeReturnCommit func(ctx context.Context, messageID string)
 }
 
 var sendingHooks atomic.Pointer[SendingHooks]
@@ -66,4 +70,12 @@ func sendingBeforeClaimCommit(ctx context.Context, integrationID string) {
 
 func sendingBeforeOptionalAnswer(ctx context.Context, integrationID string) {
 	runSendingHook(ctx, integrationID, func(h *SendingHooks) func(context.Context, string) { return h.BeforeOptionalAnswer })
+}
+
+func sendingBeforeReturnLocks(ctx context.Context, messageID string) {
+	runSendingHook(ctx, messageID, func(h *SendingHooks) func(context.Context, string) { return h.BeforeReturnLocks })
+}
+
+func sendingBeforeReturnCommit(ctx context.Context, messageID string) {
+	runSendingHook(ctx, messageID, func(h *SendingHooks) func(context.Context, string) { return h.BeforeReturnCommit })
 }

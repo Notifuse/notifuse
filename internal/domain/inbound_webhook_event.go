@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -137,6 +138,11 @@ type InboundWebhookEvent struct {
 	ComplaintFeedbackType string `json:"complaint_feedback_type,omitempty"`
 
 	CreatedAt time.Time `json:"created_at"` // Creation timestamp in the database
+
+	// Undated tells that the provider gave no date: Timestamp is when the event was received.
+	Undated bool `json:"-"`
+	// ProviderMessageID is what the provider calls the email.
+	ProviderMessageID string `json:"-"`
 }
 
 // NewInboundWebhookEvent creates a new inbound webhook event
@@ -324,6 +330,13 @@ type InboundWebhookEventServiceInterface interface {
 
 	// ListEvents retrieves all inbound webhook events for a workspace
 	ListEvents(ctx context.Context, workspaceID string, params InboundWebhookEventListParams) (*InboundWebhookEventListResult, error)
+}
+
+// WebhookReceiver receives the deliveries of the email providers, for the sending engine.
+type WebhookReceiver interface {
+	// ReceiveWebhook returns ErrSendReturnUnsigned for a delivery that its provider did not sign, and
+	// ErrSendReturnRetry for one to deliver again.
+	ReceiveWebhook(ctx context.Context, workspaceID, integrationID string, header http.Header, body []byte) error
 }
 
 // InboundWebhookEventRepository is the interface for inbound webhook event operations

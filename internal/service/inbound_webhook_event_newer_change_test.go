@@ -148,6 +148,18 @@ func TestProcessWebhook_RedeliveredEventsKeepNewerSubscriptionChanges(t *testing
 		require.NoError(t, service.ProcessWebhook(context.Background(), workspaceID, integrationID, raw))
 	})
 
+	t.Run("a new bounce event of type blocked is counted and bounces no address", func(t *testing.T) {
+		service, m, _ := setup(t, sendGridCase{
+			events:     [][3]string{{"bounce", "msg-1", "a@example.com"}},
+			recipients: map[string]string{"msg-1": "a@example.com"},
+		})
+		m.repo.EXPECT().CountConsecutiveSoftBounces(gomock.Any(), workspaceID, []string{"a@example.com"}).
+			Return(map[string]int{"a@example.com": 1}, nil)
+
+		raw := []byte(`[{"event":"bounce","type":"blocked","notifuse_message_id":"msg-1","email":"a@example.com","timestamp":1795590000}]`)
+		require.NoError(t, service.ProcessWebhook(context.Background(), workspaceID, integrationID, raw))
+	})
+
 	t.Run("a mixed delivery bounces each address by its own events", func(t *testing.T) {
 		service, m, raw := setup(t, sendGridCase{
 			events:     [][3]string{{"bounce", "msg-1", "new@example.com"}, {"bounce", "msg-2", "old@example.com"}},

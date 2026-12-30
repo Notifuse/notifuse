@@ -1064,6 +1064,29 @@ func TestSanitizeClickedURL_LengthCapIgnoresTheIdentifyToken(t *testing.T) {
 	})
 }
 
+func TestEmailServiceLeavesOpensAndClicksToTheSendingEngine(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	log := pkgmocks.NewMockLogger(ctrl)
+	log.EXPECT().Error(gomock.Any()).AnyTimes()
+	// The history of the previous engine expects no call.
+	svc := EmailService{logger: log, messageRepo: mocks.NewMockMessageHistoryRepository(ctrl)}
+	interactions := mocks.NewMockSendInteractions(ctrl)
+	svc.SetSendInteractions(interactions)
+	ctx, failure := context.Background(), errors.New("the database is away")
+
+	interactions.EXPECT().RecordOpen(ctx, "ws", "msg").Return(nil)
+	require.NoError(t, svc.OpenEmail(ctx, "msg", "ws"))
+	interactions.EXPECT().RecordOpen(ctx, "ws", "msg").Return(failure)
+	require.ErrorIs(t, svc.OpenEmail(ctx, "msg", "ws"), failure)
+
+	interactions.EXPECT().RecordClick(ctx, "ws", "msg", "https://shop.test/a", true).Return(nil)
+	require.NoError(t, svc.VisitLink(ctx, "msg", "ws", "https://shop.test/a", []string{"mail.test"}, true))
+	interactions.EXPECT().RecordClick(ctx, "ws", "msg", "", true).Return(nil)
+	require.NoError(t, svc.VisitLink(ctx, "msg", "ws", "https://mail.test/unsubscribe", []string{"mail.test"}, true), "a link back to the instance is not kept")
+	interactions.EXPECT().RecordClick(ctx, "ws", "msg", "", false).Return(failure)
+	require.ErrorIs(t, svc.VisitLink(ctx, "msg", "ws", "", nil, false), failure)
+}
+
 func TestEmailService_OpenEmail(t *testing.T) {
 	// Setup the controller
 	ctrl := gomock.NewController(t)

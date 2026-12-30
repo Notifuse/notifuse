@@ -249,6 +249,7 @@ func TestSMTPAttemptPhaseAndTarget(t *testing.T) {
 			assert.Equal(t, tc.phase, got.Phase)
 			assert.Equal(t, tc.target, got.Target)
 			assert.Contains(t, got.Error(), tc.text)
+			assert.Equal(t, tc.target == recipient, got.AddressUnknown)
 			if tc.target == recipient {
 				assert.Equal(t, "to@example.com", got.Recipient)
 				assert.Equal(t, "5.1.1", got.EnhancedCode)
@@ -262,6 +263,31 @@ func TestSMTPAttemptPhaseAndTarget(t *testing.T) {
 				assert.Equal(t, tc.target, again.Target)
 			}
 		})
+	}
+}
+
+func TestSMTPRefusalOfAnUnknownAddress(t *testing.T) {
+	for reply, unknown := range map[string]bool{
+		"550 5.1.1 user unknown": true,
+		"550 5.4.1 Recipient address rejected: Access denied. AS(201806281)": true,
+		"550 5.4.1 no answer from host":                                      false,
+		"550 5.7.1 Recipient address rejected: blocked by policy":            false,
+		"550 user unknown":                     false,
+		"450 5.1.1 later":                      false,
+		"550 5.1.8 to@example.com: bad sender": false,
+	} {
+		server := newScriptedSMTPServer(t, map[string]string{"RCPT TO": reply + "\r\n"})
+		err := NewSMTPService(logger.NewLoggerWithLevel("disabled")).SendEmail(context.Background(), scriptedRequest(server))
+		got := domain.ClassifySendError(err)
+		assert.Equal(t, unknown, got.AddressUnknown, reply)
+		assert.Equal(t, "to@example.com", got.Recipient, reply)
+	}
+	// The same words about the message say nothing of the address.
+	for _, step := range []string{"MAIL FROM", "DATA", "message"} {
+		server := newScriptedSMTPServer(t, map[string]string{step: "550 5.1.1 user unknown\r\n"})
+		err := NewSMTPService(logger.NewLoggerWithLevel("disabled")).SendEmail(context.Background(), scriptedRequest(server))
+		require.Error(t, err)
+		assert.False(t, domain.ClassifySendError(err).AddressUnknown, step)
 	}
 }
 

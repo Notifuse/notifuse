@@ -224,6 +224,11 @@ type Integration struct {
 	// Sending is how the sending engine uses an email integration; nil means in use, without
 	// a cap. No request can write it yet, and an update keeps the stored value.
 	Sending *IntegrationSending `json:"sending,omitempty"`
+	// EncryptedWebhookSecret holds WebhookSecret, which checks that the events received for an
+	// email integration come from its provider: a public key for SendGrid, the signing key for
+	// Mailgun, the ARN of the topic for SES. No request can write it, and none is answered it.
+	EncryptedWebhookSecret string `json:"encrypted_webhook_secret,omitempty"`
+	WebhookSecret          string `json:"-"`
 	// CredentialHints maps a credential to its last few characters, so an owner
 	// can tell which key is configured without the key being served. Computed by
 	// Redact at the API boundary and cleared by BeforeSave — never stored.
@@ -319,6 +324,13 @@ func (i *Integration) BeforeSave(secretkey string) error {
 		if err := i.EmailProvider.EncryptSecretKeys(secretkey); err != nil {
 			return fmt.Errorf("failed to encrypt integration provider secrets: %w", err)
 		}
+		if i.WebhookSecret != "" {
+			encrypted, err := crypto.EncryptString(i.WebhookSecret, secretkey)
+			if err != nil {
+				return fmt.Errorf("failed to encrypt integration webhook secret: %w", err)
+			}
+			i.EncryptedWebhookSecret, i.WebhookSecret = encrypted, ""
+		}
 	case IntegrationTypeSupabase:
 		if i.SupabaseSettings != nil {
 			if err := i.SupabaseSettings.EncryptSignatureKeys(secretkey); err != nil {
@@ -355,6 +367,13 @@ func (i *Integration) AfterLoad(secretkey string) error {
 	case IntegrationTypeEmail:
 		if err := i.EmailProvider.DecryptSecretKeys(secretkey); err != nil {
 			return fmt.Errorf("failed to decrypt integration provider secrets: %w", err)
+		}
+		if i.EncryptedWebhookSecret != "" {
+			secret, err := crypto.DecryptFromHexString(i.EncryptedWebhookSecret, secretkey)
+			if err != nil {
+				return fmt.Errorf("failed to decrypt integration webhook secret: %w", err)
+			}
+			i.WebhookSecret = secret
 		}
 	case IntegrationTypeSupabase:
 		if i.SupabaseSettings != nil {

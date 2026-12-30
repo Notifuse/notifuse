@@ -143,6 +143,9 @@ type SendConclusion struct {
 	// SMTPMessageID and ProviderMessageID are what the provider answered, when it did.
 	SMTPMessageID     string
 	ProviderMessageID string
+	// RefusedAddress is the recipient, or the copy, that the server said does not exist. It is
+	// blocked whatever became of the email.
+	RefusedAddress string
 
 	RetryIn     time.Duration
 	DeferReason DeferReason

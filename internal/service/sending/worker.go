@@ -81,6 +81,11 @@ const failedVisitPause = 5 * time.Second
 // wakeSpacing is how long the worker waits for other emails after the one that woke it.
 const wakeSpacing = 50 * time.Millisecond
 
+// effectSpacing is how long the effects that come after a batch wait for each other. While emails
+// leave there are some at any moment, and carrying them out a few at a time would keep one of the
+// few connections of the workspace.
+const effectSpacing = 100 * time.Millisecond
+
 // attemptRunner runs one attempt (Attempts).
 type attemptRunner interface {
 	Run(ctx context.Context, workspaceID string, claim domain.SendClaim, claimedAt time.Time)
@@ -515,6 +520,10 @@ func (w *Worker) apply(ctx context.Context, running *sync.WaitGroup, workspaceID
 			stepCtx, cancel := context.WithTimeout(ctx, w.config.StepTimeout)
 			again, err = w.effects.Run(stepCtx, workspaceID)
 			cancel()
+		}
+		select {
+		case <-time.After(effectSpacing):
+		case <-ctx.Done():
 		}
 		w.mu.Lock()
 		v.applying, v.effectsErr = false, err

@@ -112,7 +112,7 @@ func TestLateAcceptanceDuringAnotherAttemptKeepsSent(t *testing.T) {
 		sending.SetAttemptHooks(&sending.AttemptHooks{BeforeAuthorize: checking.hook})
 		attempt := inBackground(t, "the second attempt", func() { b.attempt() })
 		checking.wait()
-		require.NoError(t, b.repo.RecordAcceptance(context.Background(), b.id, id, takenBySMTP))
+		require.NoError(t, b.learnAcceptance(id))
 		assert.Equal(t, "sent", b.status(id))
 		assert.Equal(t, 1, b.requests(), "the attempt still holds its request")
 		checking.open()
@@ -130,7 +130,7 @@ func TestLateAcceptanceDuringAnotherAttemptKeepsSent(t *testing.T) {
 		sending.SetAttemptHooks(&sending.AttemptHooks{AfterTransmit: answered.hook})
 		attempt := inBackground(t, "the second attempt", func() { b.attempt() })
 		answered.wait()
-		require.NoError(t, b.repo.RecordAcceptance(context.Background(), b.id, id, takenBySMTP))
+		require.NoError(t, b.learnAcceptance(id))
 		answered.open()
 		attempt()
 		assert.Equal(t, "sent", b.status(id), "the refusal of the second attempt does not hide the first")
@@ -143,7 +143,7 @@ func TestLateAcceptanceDuringAnotherAttemptKeepsSent(t *testing.T) {
 		b.addNotification("order")
 		id := b.ambiguousOrder("order-1")
 		b.claimOrder()
-		require.NoError(t, b.repo.RecordAcceptance(context.Background(), b.id, id, takenBySMTP))
+		require.NoError(t, b.learnAcceptance(id))
 		require.Equal(t, 1, b.requests())
 		b.endLease(id)
 		claims, err := b.repo.Claim(context.Background(), b.id, claimFor(domain.SendRoleTransactional, "tx", 1), grantAll)
@@ -159,6 +159,7 @@ func TestLateAcceptanceAfterFailureClearsTheFailure(t *testing.T) {
 	for _, status := range []string{"failed", "expired"} {
 		t.Run(status, func(t *testing.T) {
 			b := newSendingBench(t)
+			b.listen()
 			b.addNotification("order")
 			var id string
 			if status == "failed" {
@@ -171,7 +172,7 @@ func TestLateAcceptanceAfterFailureClearsTheFailure(t *testing.T) {
 			}
 			b.requireConsistent()
 			for range 2 {
-				require.NoError(t, b.repo.RecordAcceptance(context.Background(), b.id, id, takenBySMTP))
+				require.NoError(t, b.learnAcceptance(id))
 			}
 			assert.Equal(t, "sent", b.status(id))
 			assert.Equal(t, 0, queryInt(t, b.db, `SELECT count(*) FROM send_request_inputs`))
@@ -846,6 +847,7 @@ func (b *sendingBench) pagesRead() int {
 
 func TestSweepEndsWhatNobodyWillSend(t *testing.T) {
 	b := newSendingBench(t)
+	b.listen()
 	b.addNotification("order")
 	late := b.send(order("late@example.test", ""))
 	mustExec(t, b.db, `UPDATE send_requests SET expires_at = NOW() - INTERVAL '1 second' WHERE id = $1`, late)

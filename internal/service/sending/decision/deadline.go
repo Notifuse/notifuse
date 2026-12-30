@@ -97,9 +97,10 @@ func RetryDelay(requested, backoff, jitter time.Duration) time.Duration {
 // effectAbandonedAfter is how long a side effect, such as an outgoing webhook, is retried.
 const effectAbandonedAfter = 3 * 24 * time.Hour
 
-// EffectAbandoned reports whether a side effect is too old to be tried again.
-func EffectAbandoned(age time.Duration) bool {
-	return age >= effectAbandonedAfter
+// EffectAbandoned reports whether a side effect is too old to be tried again. The exit of a journey
+// after a reply is never given up: the emails that it holds back would leave.
+func EffectAbandoned(kind domain.SendEffectKind, age time.Duration) bool {
+	return kind != domain.SendEffectKindAutomationExitOnReply && age >= effectAbandonedAfter
 }
 
 const (

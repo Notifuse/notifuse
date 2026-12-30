@@ -3,6 +3,7 @@ package sending
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -98,6 +99,8 @@ func TestAttemptRecordsWhatTheProviderAnswers(t *testing.T) {
 		{"taken", nil, 1, domain.SendConclusion{Status: domain.MessageStatusSent}, [2]time.Duration{}},
 		{"recipient refused", refusal(domain.RefusalTargetRecipient, 550, 0), 1,
 			domain.SendConclusion{Status: domain.MessageStatusFailed, Cause: domain.NotSentCauseRecipientRefused, Detail: "the answer"}, [2]time.Duration{}},
+		{"recipient unknown", &domain.SendAttemptError{Phase: domain.AttemptPhaseRefused, Target: domain.RefusalTargetRecipient, Code: 550, Recipient: "copy@example.com", AddressUnknown: true, Err: errors.New("the answer")}, 1,
+			domain.SendConclusion{Status: domain.MessageStatusFailed, Cause: domain.NotSentCauseRecipientRefused, Detail: "the answer", RefusedAddress: "copy@example.com"}, [2]time.Duration{}},
 		{"content refused", refusal(domain.RefusalTargetContent, 554, 0), 1,
 			domain.SendConclusion{Status: domain.MessageStatusFailed, Cause: domain.NotSentCauseProviderRefused, Detail: "the answer"}, [2]time.Duration{}},
 		{"content refused on our side", refusal(domain.RefusalTargetContent, 0, 0), 1,
@@ -623,6 +626,9 @@ func TestBlockedRecipientLeavesOnlyTheAllowedCopies(t *testing.T) {
 			assert.Equal(t, tt.envelope, prepared.request.EnvelopeRecipients)
 			assert.ElementsMatch(t, tt.wantCC, prepared.request.EmailOptions.CC)
 			assert.ElementsMatch(t, tt.wantBCC, prepared.request.EmailOptions.BCC)
+			// What comes back about a copy is found there, even about the one that became the recipient.
+			told := append(slices.Clone(prepared.channelOptions.CC), prepared.channelOptions.BCC...)
+			assert.ElementsMatch(t, slices.DeleteFunc(append(slices.Clone(tt.cc), tt.bcc...), func(copied string) bool { return slices.Contains(tt.blocked, copied) }), told)
 			require.Len(t, prepared.channelOptions.RemovedRecipients, len(tt.blocked))
 			assert.Equal(t, "Hello", *prepared.channelOptions.Subject)
 			for i, removed := range prepared.channelOptions.RemovedRecipients {

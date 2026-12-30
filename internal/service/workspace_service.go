@@ -2988,6 +2988,12 @@ func (s *WorkspaceService) UpdateIntegration(ctx context.Context, req domain.Upd
 		Sending: existingIntegration.Sending,
 	}
 
+	// The webhook secret checks the events of one provider: another provider does not sign with it.
+	if !req.ProviderSpecified() || req.Provider.Kind == existingIntegration.EmailProvider.Kind {
+		updatedIntegration.EncryptedWebhookSecret = existingIntegration.EncryptedWebhookSecret
+		updatedIntegration.WebhookSecret = existingIntegration.WebhookSecret
+	}
+
 	// Update type-specific settings
 	switch existingIntegration.Type {
 	case domain.IntegrationTypeEmail:

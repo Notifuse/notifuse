@@ -17,6 +17,9 @@ const (
 	OptOutHashSourceRetention OptOutHashSource = "retention"
 	// OptOutHashSourceMigration is the upgrade to 46.0, for an address no contact holds.
 	OptOutHashSourceMigration OptOutHashSource = "migration"
+	// OptOutHashSourceUnsubscribe is an unsubscribe link, for an address no contact holds, or a
+	// list that could not be written.
+	OptOutHashSourceUnsubscribe OptOutHashSource = "unsubscribe"
 )
 
 // OptOutHashRetentionYears is how long a deleted contact's opt-outs are remembered, in

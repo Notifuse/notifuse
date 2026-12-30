@@ -31,10 +31,17 @@ type ListService struct {
 	botProtection botProtectionVerifier
 	// directSender takes the confirmation emails; nil sends them within the call.
 	directSender domain.DirectSender
+	// subscriptions writes what the contacts want of the lists; nil writes it as before.
+	subscriptions domain.SendSubscriptions
 }
 
 // SetDirectSender makes the confirmation emails go through the sending engine.
 func (s *ListService) SetDirectSender(sender domain.DirectSender) { s.directSender = sender }
+
+// SetSendSubscriptions makes the sending engine write what the contacts want of the lists.
+func (s *ListService) SetSendSubscriptions(subscriptions domain.SendSubscriptions) {
+	s.subscriptions = subscriptions
+}
 
 // botProtectionVerifier checks a public sign-up's Cloudflare Turnstile token against the
 // workspace's selected integration (TurnstileService).
@@ -304,6 +311,16 @@ type subscriptionStep struct {
 func (step subscriptionStep) refused() bool {
 	return step.action == subscriptionKeep && step.existing != nil &&
 		domain.IsOptOutContactListStatus(step.existing.Status)
+}
+
+// confirms reports whether the contact can only have followed the link of a double opt-in, or could
+// have: the list awaits it, or sends it to someone who left.
+func (step subscriptionStep) confirms() bool {
+	if step.existing == nil {
+		return false
+	}
+	return step.existing.Status == domain.ContactListStatusPending ||
+		step.existing.Status == domain.ContactListStatusUnsubscribed && step.list.DoubleOptInTemplate != nil
 }
 
 // doubleOptInResendCooldown is how long an anonymous resubmission waits before the
@@ -833,7 +850,20 @@ func (s *ListService) SubscribeToListsWithResults(ctx context.Context, payload *
 		listID := list.ID
 		existingCL := step.existing
 
+		// The contact, by its own link, or the workspace, by the resubscribe flag, chose this.
+		chosen := s.subscriptions != nil && isAuthenticated && (!hasBearerToken || payload.Resubscribe)
+
 		if step.action == subscriptionKeep {
+			if chosen && existingCL.Status == domain.ContactListStatusActive {
+				// Already on the list, but a refusal can be kept beside it.
+				done, err := s.subscriptions.Subscribe(ctx, workspace.ID, domain.SendSubscribe{Contact: contactRef, ListID: listID})
+				if err != nil {
+					return nil, fmt.Errorf("failed to subscribe to list: %w", err)
+				}
+				if hasBearerToken && done.RefusalLifted {
+					resubscribedListIDs = append(resubscribedListIDs, listID)
+				}
+			}
 			results = append(results, membershipResult(existingCL, list.Name))
 			continue
 		}
@@ -855,8 +885,17 @@ func (s *ListService) SubscribeToListsWithResults(ctx context.Context, payload *
 		if list.IsDoubleOptin && !isAuthenticated {
 			contactList.Status = domain.ContactListStatusPending
 		}
-		if step.action == subscriptionResubscribe {
-			written, err := s.contactListRepo.ResubscribeContactToList(ctx, workspace.ID, contactList, false)
+		if step.action == subscriptionResubscribe || chosen {
+			var written, lifted bool
+			if chosen {
+				var done domain.SendSubscribed
+				done, err = s.subscriptions.Subscribe(ctx, workspace.ID, domain.SendSubscribe{
+					Contact: contactRef, ListID: listID, Confirmed: !hasBearerToken && step.confirms(),
+				})
+				written, lifted = done.Written, done.RefusalLifted
+			} else {
+				written, err = s.contactListRepo.ResubscribeContactToList(ctx, workspace.ID, contactList, false)
+			}
 			if err != nil {
 				return nil, fmt.Errorf("failed to resubscribe to list: %w", err)
 			}
@@ -869,7 +908,7 @@ func (s *ListService) SubscribeToListsWithResults(ctx context.Context, payload *
 				results = append(results, membershipResult(stored, list.Name))
 				continue
 			}
-			if hasBearerToken {
+			if hasBearerToken && (step.action == subscriptionResubscribe || lifted) {
 				resubscribedListIDs = append(resubscribedListIDs, listID)
 			}
 			contactSubscribed(contactList)
@@ -1031,6 +1070,10 @@ func (s *ListService) unsubscribeFromLists(ctx context.Context, payload *domain.
 		return nil, fmt.Errorf("failed to get lists: %w", err)
 	}
 
+	if s.subscriptions != nil && !hasBearerToken {
+		return s.unsubscribeByLink(ctx, workspace, payload, lists)
+	}
+
 	// Process each list for unsubscription
 	recorded := false
 	var results []domain.UnsubscribedListResult
@@ -1125,7 +1168,12 @@ func (s *ListService) unsubscribeFromLists(ctx context.Context, payload *domain.
 	// message whose address an erasure redacted is left unmarked by SetStatusesIfNotSet
 	// itself, as marking it would fire an email.unsubscribed webhook with the redacted
 	// address.
-	if payload.MessageID != "" && recorded {
+	if payload.MessageID != "" && recorded && s.subscriptions != nil {
+		if err := s.subscriptions.RecordUnsubscribe(ctx, workspace.ID, payload.MessageID); err != nil {
+			s.logger.WithField("message_id", payload.MessageID).
+				Warn(fmt.Sprintf("Failed to update message history for unsubscribe: %v", err))
+		}
+	} else if payload.MessageID != "" && recorded {
 		now := time.Now()
 		updates := []domain.MessageEventUpdate{
 			{
@@ -1142,6 +1190,49 @@ func (s *ListService) unsubscribeFromLists(ctx context.Context, payload *domain.
 		}
 	}
 
+	return results, nil
+}
+
+// unsubscribeByLink makes the sending engine write an unsubscribe asked by a signed link. It
+// answers as unsubscribeFromLists does.
+func (s *ListService) unsubscribeByLink(ctx context.Context, workspace *domain.Workspace, payload *domain.UnsubscribeFromListsRequest, lists []*domain.List) ([]domain.UnsubscribedListResult, error) {
+	byID := make(map[string]*domain.List, len(lists))
+	for _, list := range lists {
+		byID[list.ID] = list
+	}
+	var listIDs []string
+	for _, listID := range payload.ListIDs {
+		if byID[listID] == nil {
+			s.logger.WithField("list_id", listID).Warn("Unsubscribe skipped: list not found or deleted")
+			continue
+		}
+		listIDs = append(listIDs, listID)
+	}
+	if len(listIDs) == 0 {
+		return nil, nil
+	}
+	done, err := s.subscriptions.Unsubscribe(ctx, workspace.ID, domain.SendUnsubscribe{Address: payload.Email, ListIDs: listIDs, MessageID: payload.MessageID})
+	if err != nil {
+		return nil, fmt.Errorf("failed to unsubscribe from list: %w", err)
+	}
+	if done.KeptAside != nil {
+		s.logger.WithField("workspace_id", workspace.ID).WithField("message_id", payload.MessageID).
+			Error(fmt.Sprintf("Unsubscribe kept beside the list, which could not be written: %v", done.KeptAside))
+	}
+	var results []domain.UnsubscribedListResult
+	for _, left := range done.Lists {
+		list := byID[left.ListID]
+		token, err := domain.MintResubscribeToken(workspace.Settings.SecretKey, workspace.ID, payload.Email, list.ID, left.Ended)
+		if err != nil {
+			s.logger.WithField("list_id", list.ID).Warn(fmt.Sprintf("Failed to mint resubscribe token: %v", err))
+			continue
+		}
+		result := domain.UnsubscribedListResult{ID: list.ID, Name: list.Name, ResubscribeToken: token}
+		if !left.HolderEnded && !list.IsPublic {
+			result.Name = ""
+		}
+		results = append(results, result)
+	}
 	return results, nil
 }
 
@@ -1248,7 +1339,12 @@ func (s *ListService) ResubscribeWithToken(ctx context.Context, payload *domain.
 	var restored *domain.ContactList
 	now := time.Now().UTC()
 	for _, row := range undos {
-		written, err := s.contactListRepo.RestoreUnsubscribedContactList(ctx, workspace.ID, row.contactRef, list.ID, row.to, row.leftAt)
+		var written bool
+		if s.subscriptions != nil {
+			written, err = s.subscriptions.UndoUnsubscribe(ctx, workspace.ID, domain.SendUndo{Contact: row.contactRef, ListID: list.ID, To: row.to, LeftAt: row.leftAt})
+		} else {
+			written, err = s.contactListRepo.RestoreUnsubscribedContactList(ctx, workspace.ID, row.contactRef, list.ID, row.to, row.leftAt)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("failed to resubscribe to list: %w", err)
 		}

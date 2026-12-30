@@ -354,7 +354,7 @@ func (s *SESService) CreateSNSTopic(ctx context.Context, config domain.AmazonSES
 	topicARN := *createResult.TopicArn
 
 	// Configure the SNS subscription for the webhook endpoint
-	_, err = snsClient.SubscribeWithContext(ctx, &sns.SubscribeInput{
+	_, err = subscribeToSNS(ctx, snsClient, sns.SubscribeInput{
 		Protocol: aws.String(topicConfig.Protocol),
 		TopicArn: aws.String(topicARN),
 		Endpoint: aws.String(topicConfig.NotificationEndpoint),
@@ -365,6 +365,23 @@ func (s *SESService) CreateSNSTopic(ctx context.Context, config domain.AmazonSES
 	}
 
 	return topicARN, nil
+}
+
+// snsDeliveryPolicy makes SNS deliver a refused message again for an hour, the longest it allows:
+// 3 times after 20 seconds, then 56 times a minute apart. Its own policy gives up in under a minute.
+const snsDeliveryPolicy = `{"healthyRetryPolicy":{"minDelayTarget":20,"maxDelayTarget":60,"numRetries":59,"numMinDelayRetries":3,"numNoDelayRetries":0,"numMaxDelayRetries":56,"backoffFunction":"linear"}}`
+
+// subscribeToSNS subscribes an endpoint with snsDeliveryPolicy. AWS refuses to change the attributes
+// of a subscription that exists, which is then left as it is.
+func subscribeToSNS(ctx context.Context, client domain.SNSWebhookClient, input sns.SubscribeInput) (*sns.SubscribeOutput, error) {
+	withPolicy := input
+	withPolicy.Attributes = map[string]*string{"DeliveryPolicy": aws.String(snsDeliveryPolicy)}
+	output, err := client.SubscribeWithContext(ctx, &withPolicy)
+	var refused awserr.Error
+	if errors.As(err, &refused) && refused.Code() == sns.ErrCodeInvalidParameterException {
+		return client.SubscribeWithContext(ctx, &input)
+	}
+	return output, err
 }
 
 // DeleteSNSTopic deletes an SNS topic
@@ -982,7 +999,7 @@ func (s *SESService) EnsureInboundRoute(ctx context.Context, providerConfig *dom
 	}
 	// Subscribe the inbound endpoint. SNS dedups by protocol+endpoint, so this is idempotent;
 	// the parser confirms the subscription (signature-verified) on the first delivery.
-	if _, err := snsClient.SubscribeWithContext(ctx, &sns.SubscribeInput{
+	if _, err := subscribeToSNS(ctx, snsClient, sns.SubscribeInput{
 		Protocol: aws.String("https"),
 		TopicArn: aws.String(topicARN),
 		Endpoint: aws.String(inboundURL),

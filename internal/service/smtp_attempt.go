@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/service/sending/decision"
 	"github.com/Notifuse/notifuse/pkg/emailerror"
 )
 
@@ -42,7 +43,12 @@ func unansweredAttempt(err error) error {
 func repliedAttempt(stage smtpStage, code int, text, recipient string, err error) error {
 	enhanced := enhancedCodePattern.FindString(text)
 	phase, target := classifySMTPReply(stage, code, enhanced, text)
-	return &domain.SendAttemptError{Phase: phase, Target: target, Code: code, EnhancedCode: enhanced, Recipient: recipient, Err: err}
+	return &domain.SendAttemptError{
+		Phase: phase, Target: target, Code: code, EnhancedCode: enhanced, Recipient: recipient, Err: err,
+		// Office 365 answers 5.4.1 for an address it does not have, with these words.
+		AddressUnknown: target == domain.RefusalTargetRecipient &&
+			decision.IsSMTPHardBounce(stage == smtpStageRecipient, enhanced, strings.Contains(strings.ToLower(text), "recipient address rejected")),
+	}
 }
 
 // rejectedMessageAttempt types the final reply when it is not an acceptance. A permanent refusal

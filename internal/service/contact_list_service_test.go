@@ -659,3 +659,46 @@ func TestContactListService_UpdateContactListStatus_AuditNamesTheContact(t *test
 	assert.Equal(t, "ann@example.com", event.TargetID)
 	assert.Equal(t, contactID, event.Metadata[domain.AuditContactIDKey])
 }
+
+// The sending engine writes the subscriptions made again on purpose, and only those.
+func TestContactListService_UpdateContactListStatus_WrittenByTheSendingEngine(t *testing.T) {
+	const email = "test@example.com"
+	for name, tt := range map[string]struct {
+		user           domain.UserType
+		stored, status domain.ContactListStatus
+		resubscribe    bool
+		subscribe      *bool
+		update         bool
+		failure        error
+		// lifted tells that a refusal was kept beside the list, audited that the contact left one.
+		lifted, audited bool
+	}{
+		"unsubscribed":              {user: domain.UserTypeAPIKey, stored: "unsubscribed", status: "active", resubscribe: true, subscribe: boolPtr(false), audited: true},
+		"bounced, from the console": {user: domain.UserTypeUser, stored: "bounced", status: "active", resubscribe: true, subscribe: boolPtr(true), audited: true},
+		"already active":            {user: domain.UserTypeAPIKey, stored: "active", status: "active", resubscribe: true, subscribe: boolPtr(false)},
+		"active, with a refusal":    {user: domain.UserTypeAPIKey, stored: "active", status: "active", resubscribe: true, subscribe: boolPtr(false), lifted: true, audited: true},
+		"without the flag":          {user: domain.UserTypeAPIKey, stored: "pending", status: "active", update: true},
+		"to another status":         {user: domain.UserTypeAPIKey, stored: "active", status: "pending", resubscribe: true, update: true},
+		"unsubscribed, a failure":   {user: domain.UserTypeAPIKey, stored: "unsubscribed", status: "active", resubscribe: true, subscribe: boolPtr(false), failure: errors.New("boom")},
+		"active, a failure":         {user: domain.UserTypeAPIKey, stored: "active", status: "active", resubscribe: true, subscribe: boolPtr(false), failure: errors.New("boom")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mockRepo, mockAuthService, _, _, service, ctrl := setupTest(t)
+			subscriptions := mocks.NewMockSendSubscriptions(ctrl)
+			service.SetSendSubscriptions(subscriptions)
+			record := domain.NewAuditRecord("", "", "")
+			ctx := domain.WithAuditRecord(context.Background(), record)
+			mockAuthService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws").Return(ctx, &domain.User{Type: tt.user}, contactListFullAccess(), nil)
+			mockRepo.EXPECT().GetContactListByIDs(gomock.Any(), "ws", email, "news").Return(&domain.ContactList{Email: email, ListID: "news", Status: tt.stored}, nil)
+			if tt.subscribe != nil {
+				subscriptions.EXPECT().Subscribe(gomock.Any(), "ws", domain.SendSubscribe{Contact: email, ListID: "news", ClearBounce: *tt.subscribe}).Return(domain.SendSubscribed{Written: tt.failure == nil, RefusalLifted: tt.lifted}, tt.failure)
+			}
+			if tt.update {
+				mockRepo.EXPECT().UpdateContactListStatus(gomock.Any(), "ws", email, "news", tt.status).Return(nil)
+			}
+			_, err := service.UpdateContactListStatus(ctx, "ws", domain.ContactDesignation{Email: email}, "news", tt.status, tt.resubscribe)
+			assert.ErrorIs(t, err, tt.failure)
+			assert.Equal(t, tt.audited, record.HasMetadata(domain.AuditResubscribedListIDs))
+		})
+	}
+}

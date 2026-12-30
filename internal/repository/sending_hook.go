@@ -20,3 +20,7 @@ func sendingBeforeTokens(context.Context, string) {}
 func sendingBeforeClaimCommit(context.Context, string) {}
 
 func sendingBeforeOptionalAnswer(context.Context, string) {}
+
+func sendingBeforeReturnLocks(context.Context, string) {}
+
+func sendingBeforeReturnCommit(context.Context, string) {}

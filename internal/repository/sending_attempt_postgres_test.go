@@ -54,7 +54,7 @@ func TestAuthorizeReadsEverythingUnderLock(t *testing.T) {
 			{"ada@example.test", "hard_bounce"}, {"ada@example.test", "complaint"}, {"copy@example.test", "soft_bounce"},
 		}},
 		read(`SELECT status FROM contact_lists WHERE contact_id = $1 AND list_id = $2`, "active", "unsubscribed"),
-		read(`o.kind = 'automation_exit_on_reply' AND o.done_at IS NULL AND ca.entered_at <= o.created_at`, "active", true),
+		read(`o.kind = 'automation_exit_on_reply' AND o.done_at IS NULL AND `+replyExitsSQL, "active", true),
 		readStateStep,
 		write(`SET smtp_message_id = $2, template_version = $3`),
 	)
@@ -147,7 +147,7 @@ func TestConcludeWritesEachOutcomeAtOnce(t *testing.T) {
 		"perhaps sent": {domain.SendConclusion{RetryIn: time.Minute, Ambiguous: true, IntegrationID: "mkt"},
 			with(heldSteps(), write(`SET ambiguous_seen = true, integration_id = $2`), write(`SET status = 'retry', claim_token = NULL`))},
 		"sent": {domain.SendConclusion{Status: domain.MessageStatusSent, IntegrationID: "mkt"}, []sqlStep{
-			engineReady(), lockContactStep, lockTraceStep, lockRequestStep, write(`SET status = 'sent', sent_at = clock_timestamp()`), effect, effect,
+			engineReady(), lockContactStep, lockTraceStep, lockRequestStep, write(`SET status = 'sent', sent_at = LEAST($5::timestamptz, clock_timestamp())`), effect,
 			read(`RETURNING COALESCE(status = 'claimed' AND claim_token = $2 AND lease_until > clock_timestamp(), false)`, true), inputs,
 		}},
 	} {
@@ -165,36 +165,21 @@ func TestConcludeWritesEachOutcomeAtOnce(t *testing.T) {
 	}
 }
 
-func TestAcceptanceIsRecordedOnce(t *testing.T) {
-	record := func(t *testing.T, found sqlStep, steps []sqlStep) error {
-		repo, mock := newSendingTestRepository(t)
-		found.expect(mock)
-		if steps != nil {
-			mock.ExpectBegin()
-			for _, step := range steps {
-				step.expect(mock)
-			}
-			mock.ExpectCommit()
-		}
-		err := repo.RecordAcceptance(context.Background(), "ws", "msg", domain.SendConclusion{Status: domain.MessageStatusSent})
-		require.NoError(t, mock.ExpectationsWereMet())
-		return err
+func TestAttemptThatEndsAfterItsAcceptanceWasLearned(t *testing.T) {
+	conclusion := domain.SendConclusion{Status: domain.MessageStatusSent, IntegrationID: "mkt", SMTPMessageID: "0100-abc"}
+	steps := []sqlStep{
+		engineReady(), lockContactStep, read(lockTraceStep.text, "sent"), lockRequestStep, write(`smtp_message_id = COALESCE(smtp_message_id, $4)`),
+		read(`DELETE FROM send_requests`, false), write(`DELETE FROM send_request_inputs`),
 	}
-	found := read(`SELECT contact_id FROM message_history WHERE id = $1 AND status IS NOT NULL`, sendingTestContact)
-	ends := []sqlStep{read(`DELETE FROM send_requests`, false), write(`DELETE FROM send_request_inputs`)}
-	locks := func(status string) []sqlStep {
-		return []sqlStep{engineReady(), lockContactStep, read(lockTraceStep.text, status), lockRequestStep}
+	requireAllOrNothing(t, steps, func(repo *SendingRepository) error {
+		return repo.Conclude(context.Background(), "ws", sendingTestClaim(), conclusion, nil)
+	})
+	gone := []sqlStep{
+		engineReady(), lockContactStep.empty(), lockTraceStep, lockRequestStep, write(`SET status = 'sent'`), read(`DELETE FROM send_requests`, false), write(`DELETE FROM send_request_inputs`),
 	}
-	sent, effect := write(`SET status = 'sent'`), write(`INSERT INTO outbox`)
-
-	assert.NoError(t, record(t, found, with(with(locks("failed"), sent, effect, effect), ends...)), "a failed email is sent after all")
-	assert.NoError(t, record(t, found, with(locks("sent"), ends...)), "told twice, written once")
-	assert.ErrorIs(t, record(t, found.empty(), nil), domain.ErrMessageHistoryNotFound)
-	assert.ErrorIs(t, record(t, found.failing(errSendingTest), nil), errSendingTest)
-
-	gone := with(with(locks("pending"), sent), ends...)
-	gone[1] = lockContactStep.empty()
-	assert.NoError(t, record(t, found, gone), "nothing is told about a contact who is gone")
+	assert.NoError(t, runSending(t, true, gone, func(repo *SendingRepository) error {
+		return repo.Conclude(context.Background(), "ws", sendingTestClaim(), conclusion, nil)
+	}), "nothing is told about a contact who is gone")
 }
 
 func TestReadsOfAnAttempt(t *testing.T) {

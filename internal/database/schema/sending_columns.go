@@ -108,5 +108,103 @@ func sendingOtherTables() []string {
 		`CREATE INDEX IF NOT EXISTS idx_contact_segments_audience ON contact_segments(segment_id, contact_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_created_at ON webhook_deliveries(created_at)`,
 		checkNewRows("contact_opt_out_hashes", OptOutHashSourceCheck, OptOutHashSourceCheckExpressionWithUnsubscribe),
+		applyContactOptOutHashesFunctionSending(),
+		applyContactEmailChangeFunctionSending(),
 	}
+}
+
+// applyContactOptOutHashesFunctionSending returns ApplyContactOptOutHashesFunctionV46 for the
+// sending engine, where an unsubscribe link can leave a hash at an address while its contact is
+// being created. The hashes put back are the very ones deleted: one that is written meanwhile stays,
+// and stops the emails of its list.
+func applyContactOptOutHashesFunctionSending() string {
+	return `CREATE OR REPLACE FUNCTION apply_contact_opt_out_hashes(p_contact_id UUID, p_hash BYTEA)
+		RETURNS VOID AS $$
+		BEGIN
+			IF NOT EXISTS (SELECT 1 FROM contact_opt_out_hashes WHERE email_hash = p_hash) THEN
+				RETURN;
+			END IF;
+
+			PERFORM set_config('` + OptOutRestoreGUC + `', 'on', true);
+
+			-- Every hash on a list the contact has no row for, or on a row it does not move down
+			WITH kept AS (
+				DELETE FROM contact_opt_out_hashes WHERE email_hash = p_hash RETURNING list_id, status, removed
+			)
+			INSERT INTO contact_lists AS cl (contact_id, list_id, status, created_at, updated_at, deleted_at)
+			SELECT p_contact_id, kept.list_id, kept.status, NOW(), NOW(), CASE WHEN kept.removed THEN NOW() END
+			FROM kept
+			JOIN lists l ON l.id = kept.list_id AND l.deleted_at IS NULL
+			ORDER BY kept.list_id
+			ON CONFLICT (contact_id, list_id) DO UPDATE
+			SET status = EXCLUDED.status,
+				updated_at = EXCLUDED.updated_at,
+				deleted_at = CASE WHEN EXCLUDED.deleted_at IS NOT NULL OR cl.deleted_at IS NOT NULL THEN COALESCE(cl.deleted_at, EXCLUDED.deleted_at) END
+			WHERE (EXCLUDED.status = 'complained' AND cl.status <> 'complained')
+			OR (EXCLUDED.status = 'bounced' AND cl.status NOT IN ('complained', 'bounced'))
+			OR (EXCLUDED.status = 'unsubscribed' AND cl.status IN ('active', 'pending'));
+
+			PERFORM set_config('` + OptOutRestoreGUC + `', 'off', true);
+		END;
+		$$ LANGUAGE plpgsql;`
+}
+
+// applyContactEmailChangeFunctionSending returns ApplyContactEmailChangeFunctionV46 for the sending
+// engine. A complaint is about the person: it is copied to the address they take. A bounce is about
+// the address, and stays there. An unsubscribe kept as a hash beside the contact, because its row
+// could not hold it, is copied as well, after the hashes of the address taken were put back.
+func applyContactEmailChangeFunctionSending() string {
+	return `CREATE OR REPLACE FUNCTION apply_contact_email_change()
+		RETURNS TRIGGER AS $$
+		DECLARE
+			old_hash BYTEA;
+			new_hash BYTEA;
+		BEGIN
+			old_hash := contact_opt_out_hash(OLD.email);
+			new_hash := contact_opt_out_hash(NEW.email);
+			IF old_hash = new_hash THEN
+				RETURN NEW;
+			END IF;
+
+			IF EXISTS (SELECT 1 FROM suppressions WHERE address_hash = old_hash AND cause = 'complaint' AND active) THEN
+				-- What is written about an address holds its row, in the order of the hashes
+				INSERT INTO address_states (address_hash)
+				SELECT h FROM unnest(ARRAY[old_hash, new_hash]) AS h ORDER BY h
+				ON CONFLICT (address_hash) DO UPDATE SET last_activity_at = clock_timestamp();
+
+				INSERT INTO suppressions AS s (address_hash, cause, active, suppressed_at, origin)
+				SELECT new_hash, cause, true, suppressed_at, origin
+				FROM suppressions WHERE address_hash = old_hash AND cause = 'complaint' AND active
+				ON CONFLICT (address_hash, cause) DO UPDATE
+				SET active = true, suppressed_at = EXCLUDED.suppressed_at, origin = EXCLUDED.origin
+				WHERE NOT s.active;
+			END IF;
+
+			-- An opt-out being written on one of the contact's rows is waited for, so that
+			-- it is copied to the address left or not written at all
+			PERFORM 1 FROM contact_lists WHERE contact_id = NEW.id ORDER BY list_id FOR UPDATE;
+
+			INSERT INTO contact_opt_out_hashes (email_hash, list_id, status, removed, opted_out_at, recorded_at, source)
+			SELECT old_hash, cl.list_id, cl.status, cl.deleted_at IS NOT NULL, cl.updated_at, NOW(), 'rename'
+			FROM contact_lists cl
+			WHERE cl.contact_id = NEW.id
+			AND cl.status IN ('unsubscribed', 'bounced', 'complained')
+			ORDER BY cl.list_id
+			` + OptOutHashOnConflict + `;
+
+			PERFORM apply_contact_opt_out_hashes(NEW.id, new_hash);
+
+			INSERT INTO contact_opt_out_hashes (email_hash, list_id, status, removed, opted_out_at, recorded_at, source)
+			SELECT new_hash, o.list_id, o.status, o.removed, o.opted_out_at, NOW(), 'rename'
+			FROM contact_opt_out_hashes o
+			WHERE o.email_hash = old_hash AND o.status = 'unsubscribed'
+			AND NOT EXISTS (
+				SELECT 1 FROM contact_lists cl
+				WHERE cl.contact_id = NEW.id AND cl.list_id = o.list_id AND cl.status IN ('unsubscribed', 'bounced', 'complained')
+			)
+			ORDER BY o.list_id
+			` + OptOutHashOnConflict + `;
+			RETURN NEW;
+		END;
+		$$ LANGUAGE plpgsql;`
 }

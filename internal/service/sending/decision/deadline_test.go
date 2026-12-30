@@ -148,11 +148,17 @@ func TestRetryDelay(t *testing.T) {
 }
 
 func TestEffectAbandoned(t *testing.T) {
-	assert.False(t, EffectAbandoned(-time.Hour))
-	assert.False(t, EffectAbandoned(0))
-	assert.False(t, EffectAbandoned(72*time.Hour-time.Nanosecond))
-	assert.True(t, EffectAbandoned(72*time.Hour))
-	assert.True(t, EffectAbandoned(1000*time.Hour))
+	for _, kind := range []domain.SendEffectKind{
+		domain.SendEffectKindTimelineEvent, domain.SendEffectKindOutgoingWebhook, domain.SendEffectKindBroadcastAnnotation,
+		domain.SendEffectKindBroadcastFinishedWebhook, domain.SendEffectKindChainDownAlert, "", "unknown",
+	} {
+		assert.False(t, EffectAbandoned(kind, -time.Hour), string(kind))
+		assert.False(t, EffectAbandoned(kind, 0), string(kind))
+		assert.False(t, EffectAbandoned(kind, 72*time.Hour-time.Nanosecond), string(kind))
+		assert.True(t, EffectAbandoned(kind, 72*time.Hour), string(kind))
+		assert.True(t, EffectAbandoned(kind, 1000*time.Hour), string(kind))
+	}
+	assert.False(t, EffectAbandoned(domain.SendEffectKindAutomationExitOnReply, 1000*time.Hour))
 }
 
 func TestCompaniesReadTimeout(t *testing.T) {

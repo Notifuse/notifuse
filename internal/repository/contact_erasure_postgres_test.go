@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"testing"
 	"time"
 
@@ -455,4 +456,63 @@ func TestContactErasureRepository_ConnectionError(t *testing.T) {
 	assert.Error(t, err)
 	_, err = repo.PurgeOptOutHashes(ctx, "ws", time.Now())
 	assert.Error(t, err)
+}
+
+func TestContactErasureRepository_WithSendingSchema(t *testing.T) {
+	setup := func(t *testing.T) (domain.ContactErasureRepository, sqlmock.Sqlmock) {
+		workspaceRepo, _, mock := setupContactErasureTest(t)
+		return NewContactErasureRepository(workspaceRepo, WithSendingSchema()), mock
+	}
+	expect := func(mock sqlmock.Sqlmock, statement string) *sqlmock.ExpectedExec {
+		return mock.ExpectExec(regexp.QuoteMeta(statement)).WithArgs("a@example.com").WillReturnResult(sqlmock.NewResult(0, 1))
+	}
+	statements := append(append([]string{}, forgetAddressSQL...), forgetOptOutHashesSQL)
+
+	t.Run("an address without a contact is forgotten at once", func(t *testing.T) {
+		repo, mock := setup(t)
+		mock.ExpectBegin()
+		for _, statement := range statements {
+			expect(mock, statement)
+		}
+		mock.ExpectCommit()
+		require.NoError(t, repo.ForgetOptOutHashes(context.Background(), "ws", "a@example.com"))
+	})
+	t.Run("or not at all", func(t *testing.T) {
+		for i := range statements {
+			repo, mock := setup(t)
+			mock.ExpectBegin()
+			for _, statement := range statements[:i] {
+				expect(mock, statement)
+			}
+			mock.ExpectExec(regexp.QuoteMeta(statements[i])).WillReturnError(errors.New("boom"))
+			mock.ExpectRollback()
+			require.Error(t, repo.ForgetOptOutHashes(context.Background(), "ws", "a@example.com"))
+			require.NoError(t, mock.ExpectationsWereMet())
+		}
+	})
+	t.Run("the transaction does not start, or does not end", func(t *testing.T) {
+		repo, mock := setup(t)
+		mock.ExpectBegin().WillReturnError(errors.New("boom"))
+		require.Error(t, repo.ForgetOptOutHashes(context.Background(), "ws", "a@example.com"))
+
+		mock.ExpectBegin()
+		for _, statement := range statements {
+			expect(mock, statement)
+		}
+		mock.ExpectCommit().WillReturnError(errors.New("boom"))
+		require.Error(t, repo.ForgetOptOutHashes(context.Background(), "ws", "a@example.com"))
+	})
+	t.Run("the purge keeps the hashes beside a contact first", func(t *testing.T) {
+		before := time.Date(2023, 11, 23, 0, 0, 0, 0, time.UTC)
+		repo, mock := setup(t)
+		mock.ExpectExec(regexp.QuoteMeta(keepHeldOptOutsSQL)).WithArgs(before).WillReturnResult(sqlmock.NewResult(0, 2))
+		mock.ExpectExec(regexp.QuoteMeta(purgeOptOutHashesSQL)).WithArgs(before).WillReturnResult(sqlmock.NewResult(0, 5))
+		purged, err := repo.PurgeOptOutHashes(context.Background(), "ws", before)
+		require.NoError(t, err)
+		assert.EqualValues(t, 5, purged)
+
+		mock.ExpectExec(regexp.QuoteMeta(keepHeldOptOutsSQL)).WillReturnError(errors.New("boom"))
+		_, err = repo.PurgeOptOutHashes(context.Background(), "ws", before)
+		require.Error(t, err, "nothing is purged")
+	})
 }

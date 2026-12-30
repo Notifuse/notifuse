@@ -291,6 +291,9 @@ func (p *preparedEmail) removeBlocked(request domain.SendRequest, check domain.S
 	}
 	options := &p.request.EmailOptions
 	cc, bcc := allowedAmong(options.CC), allowedAmong(options.BCC)
+	// The history keeps every copy the email goes to, even one that takes the main place below: what
+	// comes back about it is found there.
+	told := domain.ChannelOptions{CC: cc, BCC: bcc}
 	if decision.SkipWithoutRecipient(main == decision.RecipientAllowed, len(cc)+len(bcc)) {
 		return domain.NotSentCause(main)
 	}
@@ -318,7 +321,7 @@ func (p *preparedEmail) removeBlocked(request domain.SendRequest, check domain.S
 	if p.channelOptions != nil {
 		kept = *p.channelOptions
 	}
-	kept.CC, kept.BCC, kept.RemovedRecipients = cc, bcc, removed
+	kept.CC, kept.BCC, kept.RemovedRecipients = told.CC, told.BCC, removed
 	p.channelOptions = &kept
 	return ""
 }
@@ -458,6 +461,9 @@ func afterAttempt(claim domain.SendClaim, attempt *domain.SendAttemptError, next
 	conclusion.FreeAttempt = decision.AttemptCost(outcome) == 0
 	conclusion.IntegrationID = claim.IntegrationID
 	conclusion.Detail = historyText(attempt.Error())
+	if attempt.AddressUnknown {
+		conclusion.RefusedAddress = attempt.Recipient
+	}
 	return conclusion
 }
 

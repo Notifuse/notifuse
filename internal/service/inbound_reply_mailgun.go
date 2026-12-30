@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -17,13 +18,21 @@ type MailgunReplyParser struct{}
 // Source identifies the provider this parser handles.
 func (p *MailgunReplyParser) Source() domain.WebhookSource { return domain.WebhookSourceMailgun }
 
-// Verify is intentionally a no-op for Mailgun: the inbound webhook payload signature
-// is not checked. A reply is matched to a send by the recipient-visible RFC Message-ID
-// (In-Reply-To/References → stored smtp_message_id), which is unguessable — forging an
-// exit would require knowing a real send's Message-ID, so the Message-ID itself is the
-// shared secret. The signing key (Mailgun's separate HTTP webhook signing key) is not
-// stored, so HMAC verification is deliberately omitted.
+// Verify checks the signature when the integration holds the signing key of Mailgun. Without it,
+// the reply still has to name an email by its Message-ID (In-Reply-To/References → stored
+// smtp_message_id), which only its recipients know.
 func (p *MailgunReplyParser) Verify(req *domain.InboundRequest, integration *domain.Integration) error {
+	if integration == nil || integration.WebhookSecret == "" {
+		return nil
+	}
+	var form url.Values
+	if req != nil {
+		form = req.Form
+	}
+	signed := domain.MailgunSignature{Timestamp: form.Get("timestamp"), Token: form.Get("token"), Signature: form.Get("signature")}
+	if err := checkMailgunSignature(integration.WebhookSecret, signed, time.Now()); err != nil {
+		return fmt.Errorf("mailgun inbound: %w: %w", domain.ErrSendReturnUnsigned, err)
+	}
 	return nil
 }
 

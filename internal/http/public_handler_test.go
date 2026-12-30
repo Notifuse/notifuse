@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -21,6 +22,7 @@ import (
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/Notifuse/notifuse/pkg/ratelimiter"
 	"github.com/golang/mock/gomock"
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -1110,4 +1112,34 @@ func TestNotificationCenterHandler_handleHealthz(t *testing.T) {
 
 		assert.Equal(t, http.StatusMethodNotAllowed, w.Code)
 	})
+}
+
+// Whoever asks again later succeeds: a mail provider does it on a 503, and not on a 500.
+func TestUnsubscribeThatCanSucceedLaterAnswers503(t *testing.T) {
+	for name, tt := range map[string]struct {
+		err  error
+		want int
+	}{
+		"the workspace is being upgraded": {fmt.Errorf("failed: %w", domain.ErrSendingDraining), http.StatusServiceUnavailable},
+		"the rows stayed locked":          {fmt.Errorf("failed: %w", domain.ErrSendReturnRetry), http.StatusServiceUnavailable},
+		"a lock of the previous engine":   {fmt.Errorf("failed: %w", &pq.Error{Code: "55P03"}), http.StatusServiceUnavailable},
+		"a deadlock":                      {&pq.Error{Code: "40P01"}, http.StatusServiceUnavailable},
+		"a column that is gone":           {&pq.Error{Code: "42703"}, http.StatusInternalServerError},
+		"anything else":                   {errors.New("unsubscribe failed"), http.StatusInternalServerError},
+	} {
+		t.Run(name, func(t *testing.T) {
+			lists := mocks.NewMockListService(gomock.NewController(t))
+			lists.EXPECT().UnsubscribeFromLists(gomock.Any(), gomock.Any(), false).Return(tt.err).Times(2)
+			handler := NewNotificationCenterHandler(nil, lists, logger.NewLoggerWithLevel("disabled"), nil)
+			body := `{"wid":"ws123","email":"test@example.com","email_hmac":"deadbeef","lids":["list1"]}`
+			for path, answer := range map[string]http.HandlerFunc{"/unsubscribe": handler.handleUnsubscribe, "/unsubscribe-oneclick": handler.handleUnsubscribeOneClick} {
+				request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+				request.Header.Set("Content-Type", "application/json")
+				recorder := httptest.NewRecorder()
+				answer(recorder, request)
+				assert.Equal(t, tt.want, recorder.Code, path)
+				assert.JSONEq(t, `{"error":"Failed to unsubscribe from lists"}`, recorder.Body.String())
+			}
+		})
+	}
 }

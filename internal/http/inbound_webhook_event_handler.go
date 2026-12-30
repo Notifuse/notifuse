@@ -30,6 +30,19 @@ type InboundWebhookEventHandler struct {
 	getJWTSecret    func() ([]byte, error)
 	rateLimiter     *ratelimiter.RateLimiter
 	bodyReadTimeout time.Duration
+	// receiver is the sending engine, or nil.
+	receiver domain.WebhookReceiver
+}
+
+// The policies of the webhook route with the sending engine.
+const (
+	WebhookIPRateLimitNamespace        = "webhook:ip"
+	WebhookWorkspaceRateLimitNamespace = "webhook:workspace"
+)
+
+// SetReceiver makes the sending engine receive the events of the email providers.
+func (h *InboundWebhookEventHandler) SetReceiver(receiver domain.WebhookReceiver) {
+	h.receiver = receiver
 }
 
 // NewInboundWebhookEventHandler creates a new inbound webhook event handler
@@ -145,6 +158,10 @@ func (h *InboundWebhookEventHandler) handleIncomingReply(w http.ResponseWriter, 
 			WriteJSONError(w, "Unknown workspace or integration", http.StatusNotFound)
 		case errors.Is(err, domain.ErrInboundProviderUnsupported):
 			WriteJSONError(w, "Provider does not support inbound replies", http.StatusBadRequest)
+		case errors.Is(err, domain.ErrSendReturnUnsigned), errors.Is(err, domain.ErrSendReturnTokenReused):
+			WriteJSONError(w, "Invalid signature", http.StatusUnauthorized)
+		case errors.Is(err, domain.ErrSendReturnRetry):
+			WriteJSONError(w, "Try again later", http.StatusServiceUnavailable)
 		default:
 			WriteJSONError(w, "Failed to process inbound reply", http.StatusInternalServerError)
 		}
@@ -182,6 +199,15 @@ func (h *InboundWebhookEventHandler) handleIncomingWebhook(w http.ResponseWriter
 		return
 	}
 
+	// Before the body is read: a flood costs nothing more.
+	if h.receiver != nil && h.rateLimiter != nil &&
+		(!h.rateLimiter.Allow(WebhookIPRateLimitNamespace, getClientIP(r)) || !h.rateLimiter.Allow(WebhookWorkspaceRateLimitNamespace, workspaceID)) {
+		w.Header().Set("Retry-After", "1")
+		w.Header().Set("Connection", "close")
+		WriteJSONError(w, "Too many requests", http.StatusTooManyRequests)
+		return
+	}
+
 	// Log the incoming webhook
 	h.logger.WithField("provider", provider).
 		WithField("workspace_id", workspaceID).
@@ -197,7 +223,11 @@ func (h *InboundWebhookEventHandler) handleIncomingWebhook(w http.ResponseWriter
 	}
 
 	// Process the webhook event
-	err = h.service.ProcessWebhook(r.Context(), workspaceID, integrationID, body)
+	if h.receiver != nil {
+		err = h.receiver.ReceiveWebhook(r.Context(), workspaceID, integrationID, r.Header, body)
+	} else {
+		err = h.service.ProcessWebhook(r.Context(), workspaceID, integrationID, body)
+	}
 	if err != nil {
 		// The status tells the provider whether to send the event again: a 4xx for a request
 		// that will never succeed, a 500 for a failure on our side, which it retries.
@@ -216,6 +246,12 @@ func (h *InboundWebhookEventHandler) handleIncomingWebhook(w http.ResponseWriter
 		case errors.Is(err, domain.ErrWebhookPayloadInvalid):
 			entry.Warn("Webhook payload refused")
 			WriteJSONError(w, "Invalid webhook payload", http.StatusBadRequest)
+		case errors.Is(err, domain.ErrSendReturnUnsigned), errors.Is(err, domain.ErrSendReturnTokenReused):
+			entry.Warn("Webhook with an invalid signature")
+			WriteJSONError(w, "Invalid signature", http.StatusUnauthorized)
+		case errors.Is(err, domain.ErrSendReturnRetry):
+			entry.Warn("Webhook to be delivered again")
+			WriteJSONError(w, "Try again later", http.StatusServiceUnavailable)
 		default:
 			entry.Error("Failed to process webhook")
 			WriteJSONError(w, "Failed to process webhook", http.StatusInternalServerError)

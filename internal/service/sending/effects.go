@@ -26,10 +26,11 @@ const (
 )
 
 // appliedEffects are the kinds of effects this version knows how to carry out. The others wait.
-var appliedEffects = []domain.SendEffectKind{domain.SendEffectKindTimelineEvent, domain.SendEffectKindOutgoingWebhook, domain.SendEffectKindChainDownAlert}
+var appliedEffects = []domain.SendEffectKind{domain.SendEffectKindTimelineEvent, domain.SendEffectKindOutgoingWebhook, domain.SendEffectKindChainDownAlert,
+	domain.SendEffectKindAutomationExitOnReply}
 
-// Effects carries out the side effects of sending: the timeline, the outgoing webhooks and the
-// alerts to the owners.
+// Effects carries out the side effects of sending: the timeline, the outgoing webhooks, the alerts
+// to the owners and the exit of the journeys whose contact replied.
 type Effects struct {
 	store     EffectStore
 	owners    Owners
@@ -50,12 +51,14 @@ func (e *Effects) Wait() { e.alerts.Wait() }
 // Abandoned counts the effects given up since this server started.
 func (e *Effects) Abandoned() int64 { return e.abandoned.Load() }
 
-// Run carries out one batch, and reports whether there was anything to do.
+// Run carries out one batch, and reports whether it was full: others are then due already.
 func (e *Effects) Run(ctx context.Context, workspaceID string) (bool, error) {
 	effects, err := e.store.ClaimEffects(ctx, workspaceID, appliedEffects, effectsBatch)
 	if err != nil {
 		return false, err
 	}
+	full := len(effects) == effectsBatch
+	effects = e.applyTogether(ctx, workspaceID, effects)
 	for _, effect := range effects {
 		if ctx.Err() != nil {
 			break // the lease of the others ends by itself
@@ -73,7 +76,24 @@ func (e *Effects) Run(ctx context.Context, workspaceID string) (bool, error) {
 			e.postpone(ctx, workspaceID, effect, err)
 		}
 	}
-	return len(effects) > 0, nil
+	return full, nil
+}
+
+// applyTogether carries out at once the effects that are only rows to write, and returns those that
+// are left. One that fails makes all of them go one by one, where it waits alone.
+func (e *Effects) applyTogether(ctx context.Context, workspaceID string, effects []domain.SendEffect) (left []domain.SendEffect) {
+	var together []domain.SendEffect
+	for _, effect := range effects {
+		if effect.Kind == domain.SendEffectKindTimelineEvent || effect.Kind == domain.SendEffectKindOutgoingWebhook {
+			together = append(together, effect)
+		} else {
+			left = append(left, effect)
+		}
+	}
+	if len(together) < 2 || e.store.ApplyEffects(ctx, workspaceID, together) != nil {
+		return effects
+	}
+	return left
 }
 
 // alert tells the owners that a chain is down, unless it works again. When this server stops
@@ -102,7 +122,7 @@ func (e *Effects) postpone(ctx context.Context, workspaceID string, effect domai
 		"workspace_id": workspaceID, "effect_id": effect.ID, "kind": string(effect.Kind), "attempt": effect.Attempts, "error": cause.Error(),
 	})
 	var err error
-	if decision.EffectAbandoned(effect.Age) {
+	if decision.EffectAbandoned(effect.Kind, effect.Age) {
 		if err = e.store.AbandonEffect(ctx, workspaceID, effect); err == nil {
 			e.abandoned.Add(1)
 			log.Error("An effect of an email was given up")

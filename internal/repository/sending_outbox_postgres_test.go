@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"database/sql/driver"
 	"testing"
 	"time"
 
@@ -27,6 +28,10 @@ func TestEffectIsAppliedAndEndedTogether(t *testing.T) {
 	err := runSending(t, false, []sqlStep{locks[0], lockContactStep, locks[1], locks[2], steps[4].failing(refused)}, apply)
 	assert.EqualError(t, err, "failed to apply an effect: PostgreSQL error 22P02 (invalid_text_representation)", "the log never quotes the contact")
 
+	exit := domain.SendEffect{ID: "e2", Kind: domain.SendEffectKindAutomationExitOnReply, ClaimToken: "token", ContactID: sendingTestContact}
+	requireAllOrNothing(t, []sqlStep{locks[0], lockContactStep, locks[1], locks[2], write(`ORDER BY ca.id FOR UPDATE OF ca`), write(`UPDATE contact_automations ca SET status = 'exited'`), done},
+		func(repo *SendingRepository) error { return repo.ApplyEffect(context.Background(), "ws", exit) })
+
 	repo, mock := newSendingTestRepository(t)
 	assert.ErrorContains(t, repo.ApplyEffect(context.Background(), "ws", domain.SendEffect{Kind: "later"}), "unknown effect")
 	require.NoError(t, mock.ExpectationsWereMet())
@@ -47,6 +52,33 @@ func TestEffectIsAppliedAndEndedTogether(t *testing.T) {
 			assert.ErrorIs(t, runSending(t, false, []sqlStep{locks[0], locks[1], locks[2].empty()}, tt.call), domain.ErrSendLeaseLost)
 		})
 	}
+}
+
+func TestEffectsAppliedTogetherLeaveOutWhatIsNotTheirs(t *testing.T) {
+	timeline := domain.SendEffect{ID: "e1", Kind: domain.SendEffectKindTimelineEvent, ClaimToken: "token", ContactID: sendingTestContact}
+	webhook := domain.SendEffect{ID: "e2", Kind: domain.SendEffectKindOutgoingWebhook, ClaimToken: "token"}
+	apply := func(repo *SendingRepository) error {
+		return repo.ApplyEffects(context.Background(), "ws", []domain.SendEffect{timeline, webhook})
+	}
+	const heldText = `USING (id, claim_token)`
+	start := []sqlStep{read(`FROM engine_state, set_config('lock_timeout', '200ms', true) WHERE id = 1`, 1, "ready")}
+	contacts := read(`SELECT id FROM contacts WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE`, sendingTestContact)
+	lock := write(`SELECT 1 FROM outbox WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`)
+	both := sqlStep{text: heldText, rows: [][]driver.Value{{"e1"}, {"e2"}}}
+	entry, delivery, done := write(`INSERT INTO contact_timeline`), write(`INSERT INTO webhook_deliveries`), write(`UPDATE outbox SET done_at = clock_timestamp()`)
+	requireAllOrNothing(t, with(start, contacts, lock, both, entry, delivery, done), apply)
+
+	require.NoError(t, runSending(t, true, with(start, contacts.empty(), lock, both, delivery, done), apply), "nothing is written about a contact who is gone")
+	require.NoError(t, runSending(t, true, with(start, contacts, lock, read(heldText, "e2"), delivery, done), apply), "the other one is held by another worker")
+
+	refused := &pq.Error{Code: "22P02", Message: `invalid input syntax for type integer: "ada@example.test"`}
+	err := runSending(t, false, with(start, contacts, lock, both, entry.failing(refused)), apply)
+	assert.EqualError(t, err, "failed to apply an effect: PostgreSQL error 22P02 (invalid_text_representation)")
+
+	repo, mock := newSendingTestRepository(t)
+	exit := domain.SendEffect{Kind: domain.SendEffectKindAutomationExitOnReply}
+	assert.ErrorContains(t, repo.ApplyEffects(context.Background(), "ws", []domain.SendEffect{exit}), "applied alone")
+	require.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestClaimedEffectsTellTheirAge(t *testing.T) {

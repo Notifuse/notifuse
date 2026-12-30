@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/service/sending/decision"
 	pkgDatabase "github.com/Notifuse/notifuse/pkg/database"
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/Notifuse/notifuse/pkg/ratelimiter"
@@ -285,6 +286,18 @@ func (h *NotificationCenterHandler) writeBotProtectionError(w http.ResponseWrite
 // SPA payload is a few hundred bytes; anything larger is malformed or hostile.
 const maxUnsubscribeBodyBytes = 4096
 
+// writeUnsubscribeError answers an unsubscribe that failed: 503 when it can succeed later, such as
+// while the workspace is being upgraded, so that whoever asked asks again.
+func writeUnsubscribeError(w http.ResponseWriter, err error) {
+	status := http.StatusInternalServerError
+	var fromDatabase interface{ SQLState() string }
+	if errors.Is(err, domain.ErrSendingDraining) || errors.Is(err, domain.ErrSendReturnRetry) ||
+		errors.As(err, &fromDatabase) && decision.PassingFailure(fromDatabase.SQLState()) {
+		status = http.StatusServiceUnavailable
+	}
+	WriteJSONError(w, "Failed to unsubscribe from lists", status)
+}
+
 // handleUnsubscribe is the first-party notification center unsubscribe endpoint (the
 // widget's "Unsubscribe" action and per-list toggle, and the console). It is the JSON
 // sibling of /subscribe: the SPA POSTs {wid, email, email_hmac, lids, mid} and the
@@ -311,12 +324,12 @@ func (h *NotificationCenterHandler) handleUnsubscribe(w http.ResponseWriter, r *
 		unsubscribedLists, err = undoSvc.UnsubscribeFromListsWithResults(r.Context(), &req, false)
 		if err != nil {
 			h.logger.WithField("error", err.Error()).Error("Failed to unsubscribe from lists")
-			WriteJSONError(w, "Failed to unsubscribe from lists", http.StatusInternalServerError)
+			writeUnsubscribeError(w, err)
 			return
 		}
 	} else if err := h.listService.UnsubscribeFromLists(r.Context(), &req, false); err != nil {
 		h.logger.WithField("error", err.Error()).Error("Failed to unsubscribe from lists")
-		WriteJSONError(w, "Failed to unsubscribe from lists", http.StatusInternalServerError)
+		writeUnsubscribeError(w, err)
 		return
 	}
 
@@ -472,7 +485,7 @@ func (h *NotificationCenterHandler) handleUnsubscribeOneClick(w http.ResponseWri
 
 	if err := h.listService.UnsubscribeFromLists(r.Context(), &req, fromBearerToken); err != nil {
 		h.logger.WithField("error", err.Error()).Error("Failed to unsubscribe from lists")
-		WriteJSONError(w, "Failed to unsubscribe from lists", http.StatusInternalServerError)
+		writeUnsubscribeError(w, err)
 		return
 	}
 

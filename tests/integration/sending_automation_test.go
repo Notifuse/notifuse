@@ -462,10 +462,10 @@ func TestSlowRunDuringTakeoverKeepsTheJourneyPosition(t *testing.T) {
 	}
 }
 
-// pendingReply adds an incoming reply still to be handled.
+// pendingReply adds an incoming reply still to be handled, to an email of no automation.
 func (b *sendingBench) pendingReply(contact *domain.Contact) {
 	b.t.Helper()
-	mustExec(b.t, b.db, `INSERT INTO outbox (id, idempotency_key, kind, contact_id, payload) VALUES (gen_random_uuid(), 'reply', 'automation_exit_on_reply', $1, '{}')`, contact.ID)
+	mustExec(b.t, b.db, `INSERT INTO outbox (id, idempotency_key, kind, contact_id, payload) VALUES (gen_random_uuid(), 'reply', 'automation_exit_on_reply', $1, jsonb_build_object('at', clock_timestamp()))`, contact.ID)
 }
 
 func TestReplyDuringEmailNodeSendsNothing(t *testing.T) {

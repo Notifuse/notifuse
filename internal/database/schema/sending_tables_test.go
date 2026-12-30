@@ -13,7 +13,7 @@ import (
 
 // A workspace upgrade that is interrupted starts over on the workspaces already done.
 func TestSendingStatementsCanRunAgain(t *testing.T) {
-	rerunnable := regexp.MustCompile(`^(CREATE TABLE IF NOT EXISTS |CREATE (UNIQUE )?INDEX IF NOT EXISTS |DROP (TRIGGER|INDEX) IF EXISTS |INSERT INTO .* ON CONFLICT \(id\) DO NOTHING$)`)
+	rerunnable := regexp.MustCompile(`^(CREATE TABLE IF NOT EXISTS |CREATE (UNIQUE )?INDEX IF NOT EXISTS |CREATE OR REPLACE FUNCTION |DROP (TRIGGER|INDEX) IF EXISTS |INSERT INTO .* ON CONFLICT \(id\) DO NOTHING$)`)
 	for _, statement := range append(SendingWorkspaceStatements(), SendingSystemStatements()...) {
 		if !strings.HasPrefix(statement, "ALTER TABLE ") {
 			assert.Regexp(t, rerunnable, statement)

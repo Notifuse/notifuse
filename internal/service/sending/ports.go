@@ -13,7 +13,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain"
 )
 
-//go:generate mockgen -destination mock_ports_test.go -package sending -self_package github.com/Notifuse/notifuse/internal/service/sending github.com/Notifuse/notifuse/internal/service/sending AdmissionStore,Builder,Workspaces,Notifications,Hints,AttemptStore,Transport,SweepStore,EffectStore,WorkIndex,QueueStore,ChainStore,Owners
+//go:generate mockgen -destination mock_ports_test.go -package sending -self_package github.com/Notifuse/notifuse/internal/service/sending github.com/Notifuse/notifuse/internal/service/sending AdmissionStore,Builder,Workspaces,Notifications,Hints,AttemptStore,Transport,SweepStore,EffectStore,WorkIndex,QueueStore,ChainStore,Owners,ReturnStore
 
 // AdmissionStore writes the emails the engine takes. Each write is one transaction, which
 // refuses to start while the workspace is being upgraded (domain.ErrSendingDraining).
@@ -152,6 +152,22 @@ type SweepStore interface {
 	SweepRequest(ctx context.Context, workspaceID, requestID string, decide func(domain.SendSweepState) domain.SendSweepVerdict) error
 }
 
+// ReturnStore applies what the providers report of the emails.
+type ReturnStore interface {
+	// HoldConnection waits for a connection of the workspace and keeps it until release. What is
+	// done with a context that hold returns uses it.
+	HoldConnection(ctx context.Context, workspaceID string) (hold func(context.Context) context.Context, release func(), err error)
+	// ReturnedEmails reads the emails that events name, by id. Those it does not know are left out.
+	ReturnedEmails(ctx context.Context, workspaceID string, ids []string) (map[string]domain.SendReturnedEmail, error)
+	// KnownReturns tells which events were applied before.
+	KnownReturns(ctx context.Context, workspaceID string, eventIDs []string) (map[string]bool, error)
+	// ApplyReturn writes the whole of an event, once. It returns domain.ErrSendReturnRetry when it
+	// can succeed later, and domain.ErrSendReturnTokenReused for a signature already used.
+	ApplyReturn(ctx context.Context, workspaceID string, event domain.SendReturn) (domain.SendReturnOutcome, error)
+	// Unsubscribe is ApplyReturn for an unsubscribe.
+	Unsubscribe(ctx context.Context, workspaceID string, request domain.SendUnsubscribe) (domain.SendUnsubscribed, error)
+}
+
 // EffectStore holds the side effects of sending.
 type EffectStore interface {
 	// ClaimEffects takes up to limit effects of these kinds that are due.
@@ -159,6 +175,9 @@ type EffectStore interface {
 	// ApplyEffect carries an effect out and ends it, in one transaction. It returns
 	// domain.ErrSendLeaseLost when another worker holds the effect.
 	ApplyEffect(ctx context.Context, workspaceID string, effect domain.SendEffect) error
+	// ApplyEffects carries out effects of the timeline and of the outgoing webhooks in one
+	// transaction: all of them, or none. It leaves out those that another worker holds.
+	ApplyEffects(ctx context.Context, workspaceID string, effects []domain.SendEffect) error
 	// ChainAlert reads the outage an alert is about, and FinishEffect ends the alert once it is
 	// sent. Both return domain.ErrSendLeaseLost when another worker holds the effect.
 	ChainAlert(ctx context.Context, workspaceID string, effect domain.SendEffect) (domain.SendChainAlert, error)

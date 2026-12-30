@@ -15,6 +15,13 @@ type ContactListService struct {
 	contactRepo domain.ContactRepository
 	listRepo    domain.ListRepository
 	logger      logger.Logger
+	// subscriptions writes a subscription made again on purpose; nil writes it as before.
+	subscriptions domain.SendSubscriptions
+}
+
+// SetSendSubscriptions makes the sending engine write the subscriptions made again on purpose.
+func (s *ContactListService) SetSendSubscriptions(subscriptions domain.SendSubscriptions) {
+	s.subscriptions = subscriptions
 }
 
 func NewContactListService(
@@ -243,7 +250,9 @@ func (s *ContactListService) UpdateContactListStatus(ctx context.Context, worksp
 	}
 	audit.NameContact(existing.ContactID, existing.Email)
 
-	if resubscribe && domain.IsOptOutContactListStatus(existing.Status) {
+	optedOut := domain.IsOptOutContactListStatus(existing.Status)
+	// Someone who has not opted out on the list can have a refusal kept beside it.
+	if resubscribe && (optedOut || s.subscriptions != nil && status == domain.ContactListStatusActive) {
 		// A console user may clear a bounce (the mailbox was fixed); an API key only an
 		// unsubscribe. A complaint is never cleared.
 		clearBounce := user != nil && user.Type == domain.UserTypeUser
@@ -251,7 +260,14 @@ func (s *ContactListService) UpdateContactListStatus(ctx context.Context, worksp
 			(existing.Status == domain.ContactListStatusBounced && !clearBounce) {
 			return nil, &domain.ErrContactListOptedOut{Status: existing.Status}
 		}
-		written, err := s.repo.ResubscribeContactToList(ctx, workspaceID, row(domain.ContactListStatusActive), clearBounce)
+		var written bool
+		if s.subscriptions != nil {
+			var done domain.SendSubscribed
+			done, err = s.subscriptions.Subscribe(ctx, workspaceID, domain.SendSubscribe{Contact: contactRef, ListID: listID, ClearBounce: clearBounce && optedOut})
+			written, optedOut = done.Written, optedOut || done.RefusalLifted
+		} else {
+			written, err = s.repo.ResubscribeContactToList(ctx, workspaceID, row(domain.ContactListStatusActive), clearBounce)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("failed to resubscribe contact to list: %w", err)
 		}
@@ -264,10 +280,14 @@ func (s *ContactListService) UpdateContactListStatus(ctx context.Context, worksp
 			}
 			return nil, &domain.ErrContactListOptedOut{Status: stored.Status}
 		}
-		resubscribed = true
+		resubscribed = optedOut
+		message := "contact resubscribed"
+		if !optedOut {
+			message = "status updated successfully"
+		}
 		return &domain.UpdateContactListStatusResult{
 			Success: true,
-			Message: "contact resubscribed",
+			Message: message,
 			Found:   true,
 		}, nil
 	}

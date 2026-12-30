@@ -156,6 +156,9 @@ func (i *Integration) Redact() {
 		record("supabase.before_user_created_hook.signature_key", i.SupabaseSettings.BeforeUserCreatedHook.SignatureKey, i.SupabaseSettings.BeforeUserCreatedHook.EncryptedSignatureKey)
 	}
 
+	// It never has a hint: the one of SES is not secret, but tells the AWS account.
+	record("webhook_secret", "", i.EncryptedWebhookSecret)
+
 	// nil rather than an empty map, so "no credentials configured" serialises as
 	// an absent field instead of {}.
 	if len(hints) > 0 {
@@ -170,6 +173,7 @@ func (i *Integration) Redact() {
 	}
 
 	i.EmailProvider.Redact()
+	i.WebhookSecret = ""
 
 	if i.LLMProvider != nil {
 		if i.LLMProvider.Anthropic != nil {

@@ -3,6 +3,7 @@ package sending
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -15,7 +16,7 @@ import (
 
 func TestEffectsClaimOnlyTheKindsTheyApply(t *testing.T) {
 	store := NewMockEffectStore(gomock.NewController(t))
-	store.EXPECT().ClaimEffects(gomock.Any(), testWorkspace, []domain.SendEffectKind{domain.SendEffectKindTimelineEvent, domain.SendEffectKindOutgoingWebhook, domain.SendEffectKindChainDownAlert}, effectsBatch).Return(nil, nil)
+	store.EXPECT().ClaimEffects(gomock.Any(), testWorkspace, []domain.SendEffectKind{domain.SendEffectKindTimelineEvent, domain.SendEffectKindOutgoingWebhook, domain.SendEffectKindChainDownAlert, domain.SendEffectKindAutomationExitOnReply}, effectsBatch).Return(nil, nil)
 	again, err := NewEffects(store, nil, testLogger()).Run(context.Background(), testWorkspace)
 	require.NoError(t, err)
 	assert.False(t, again)
@@ -33,6 +34,7 @@ func TestFailedEffectWaitsLongerEachTimeThenIsGivenUp(t *testing.T) {
 		{"second failure", domain.SendEffect{Attempts: 2, Age: time.Minute}, 20 * time.Second, false},
 		{"many failures", domain.SendEffect{Attempts: 40, Age: 72*time.Hour - time.Second}, time.Hour, false},
 		{"three days", domain.SendEffect{Attempts: 40, Age: 72 * time.Hour}, 0, true},
+		{"exit of a journey after three days", domain.SendEffect{Kind: domain.SendEffectKindAutomationExitOnReply, Attempts: 40, Age: 1000 * time.Hour}, time.Hour, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -45,9 +47,8 @@ func TestFailedEffectWaitsLongerEachTimeThenIsGivenUp(t *testing.T) {
 				store.EXPECT().RetryEffect(gomock.Any(), testWorkspace, tt.effect, tt.delay).Return(nil)
 			}
 			effects := NewEffects(store, nil, testLogger())
-			again, err := effects.Run(context.Background(), testWorkspace)
+			_, err := effects.Run(context.Background(), testWorkspace)
 			require.NoError(t, err)
-			assert.True(t, again)
 			assert.Equal(t, tt.abandoned, effects.Abandoned() == 1)
 		})
 	}
@@ -61,4 +62,40 @@ func TestEffectHeldByAnotherWorkerIsLeftAlone(t *testing.T) {
 	store.EXPECT().ApplyEffect(gomock.Any(), testWorkspace, effects[1]).Return(nil)
 	_, err := NewEffects(store, nil, testLogger()).Run(context.Background(), testWorkspace)
 	require.NoError(t, err)
+}
+
+func TestEffectsAreAppliedTogetherUnlessOneFails(t *testing.T) {
+	timeline := domain.SendEffect{ID: "a", Kind: domain.SendEffectKindTimelineEvent, Attempts: 1}
+	exit := domain.SendEffect{ID: "b", Kind: domain.SendEffectKindAutomationExitOnReply}
+	webhook := domain.SendEffect{ID: "c", Kind: domain.SendEffectKindOutgoingWebhook}
+	run := func(effects []domain.SendEffect, expect func(*MockEffectStore)) {
+		t.Helper()
+		store := NewMockEffectStore(gomock.NewController(t))
+		store.EXPECT().ClaimEffects(gomock.Any(), testWorkspace, gomock.Any(), gomock.Any()).Return(effects, nil)
+		expect(store)
+		again, err := NewEffects(store, nil, testLogger()).Run(context.Background(), testWorkspace)
+		require.NoError(t, err)
+		assert.Equal(t, len(effects) == effectsBatch, again, "a full batch is followed by another")
+	}
+	alone := func(store *MockEffectStore, effect domain.SendEffect, err error) {
+		store.EXPECT().ApplyEffect(gomock.Any(), testWorkspace, effect).Return(err)
+	}
+	run([]domain.SendEffect{timeline, webhook}, func(store *MockEffectStore) {
+		store.EXPECT().ApplyEffects(gomock.Any(), testWorkspace, []domain.SendEffect{timeline, webhook}).Return(nil)
+	})
+	run([]domain.SendEffect{timeline, exit, webhook}, func(store *MockEffectStore) {
+		store.EXPECT().ApplyEffects(gomock.Any(), testWorkspace, []domain.SendEffect{timeline, webhook}).Return(nil)
+		alone(store, exit, nil)
+	})
+	run([]domain.SendEffect{timeline, exit, webhook}, func(store *MockEffectStore) {
+		store.EXPECT().ApplyEffects(gomock.Any(), testWorkspace, gomock.Any()).Return(errors.New("the trigger failed"))
+		alone(store, timeline, errors.New("the trigger failed"))
+		store.EXPECT().RetryEffect(gomock.Any(), testWorkspace, timeline, minEffectDelay).Return(nil)
+		alone(store, exit, nil)
+		alone(store, webhook, nil)
+	})
+	run([]domain.SendEffect{webhook}, func(store *MockEffectStore) { alone(store, webhook, nil) })
+	run(slices.Repeat([]domain.SendEffect{webhook}, effectsBatch), func(store *MockEffectStore) {
+		store.EXPECT().ApplyEffects(gomock.Any(), testWorkspace, gomock.Len(effectsBatch)).Return(nil)
+	})
 }

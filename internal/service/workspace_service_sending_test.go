@@ -103,3 +103,37 @@ func TestUpdatingAnIntegrationKeepsItsSendingSettings(t *testing.T) {
 	assert.Equal(t, "Renamed", saved.GetIntegrationByID("t1").Name)
 	assert.Equal(t, sending, saved.GetIntegrationByID("t1").Sending)
 }
+
+func TestUpdatingAnIntegrationKeepsItsWebhookSecret(t *testing.T) {
+	sendGrid := func(key string) domain.EmailProvider {
+		return domain.EmailProvider{Kind: domain.EmailProviderKindSendGrid, RateLimitPerMinute: 25, SendGrid: &domain.SendGridSettings{APIKey: key},
+			Senders: []domain.EmailSender{{ID: "s", Email: "hello@example.com", Name: "Hello", IsDefault: true}}}
+	}
+	postmark := sendGrid("")
+	postmark.Kind, postmark.SendGrid, postmark.Postmark = domain.EmailProviderKindPostmark, nil, &domain.PostmarkSettings{ServerToken: "token"}
+	for name, tt := range map[string]struct {
+		provider domain.EmailProvider
+		want     string
+	}{
+		"same provider":    {sendGrid(""), "cipher"},
+		"another provider": {postmark, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newBotProtectionFixture(t)
+			f.owner(context.Background())
+			workspace := botProtectionWorkspace(t, "")
+			workspace.Integrations = append(workspace.Integrations, domain.Integration{ID: "mail", Name: "Mail", Type: domain.IntegrationTypeEmail,
+				EmailProvider: sendGrid("stored-key"), EncryptedWebhookSecret: "cipher"})
+			f.repo.EXPECT().GetByID(gomock.Any(), botProtectionWorkspaceID).Return(workspace, nil).AnyTimes()
+			var saved *domain.Workspace
+			f.repo.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, ws *domain.Workspace) error {
+				saved = ws
+				return nil
+			})
+			require.NoError(t, f.service.UpdateIntegration(context.Background(), domain.UpdateIntegrationRequest{
+				WorkspaceID: botProtectionWorkspaceID, IntegrationID: "mail", Name: "Renamed", Provider: tt.provider,
+			}))
+			assert.Equal(t, tt.want, saved.GetIntegrationByID("mail").EncryptedWebhookSecret)
+		})
+	}
+}

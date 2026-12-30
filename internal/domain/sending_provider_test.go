@@ -85,3 +85,29 @@ func TestIntegrationWithoutSendingBlockIsInUse(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(`{"id":"ses","sending":{"disabled":true,"cap_24h":5,"cap_month":9}}`), &integration))
 	assert.Equal(t, IntegrationSending{Disabled: true, Cap24h: 5, CapMonth: 9}, integration.SendingSettings())
 }
+
+func TestWebhookSecretIsStoredEncryptedAndNeverServed(t *testing.T) {
+	integration := Integration{ID: "a", Name: "A", Type: IntegrationTypeEmail, WebhookSecret: "signing-secret"}
+	require.NoError(t, integration.BeforeSave("passphrase"))
+	assert.Empty(t, integration.WebhookSecret)
+	stored, err := json.Marshal(integration)
+	require.NoError(t, err)
+	assert.Contains(t, string(stored), `"encrypted_webhook_secret"`)
+	assert.NotContains(t, string(stored), "signing-secret")
+
+	var loaded Integration
+	require.NoError(t, json.Unmarshal(stored, &loaded))
+	require.NoError(t, loaded.AfterLoad("passphrase"))
+	assert.Equal(t, "signing-secret", loaded.WebhookSecret)
+	require.Error(t, (&Integration{Type: IntegrationTypeEmail, EncryptedWebhookSecret: loaded.EncryptedWebhookSecret}).AfterLoad("another"))
+
+	encrypted := loaded.EncryptedWebhookSecret
+	loaded.Redact()
+	served, err := json.Marshal(loaded)
+	require.NoError(t, err)
+	assert.NotContains(t, string(served), "signing-secret")
+	assert.NotContains(t, string(served), encrypted)
+	assert.Empty(t, loaded.CredentialHints, "not even its last characters")
+	assert.Contains(t, string(served), "webhook_secret", "its owner can tell that it is set")
+	assert.Empty(t, loaded.WebhookSecret)
+}

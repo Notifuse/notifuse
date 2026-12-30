@@ -164,7 +164,7 @@ func TestRefusalIsWrittenWithWhatItSaysOfTheIntegration(t *testing.T) {
 func TestAcceptanceIsKeptWhateverHappensToTheIntegration(t *testing.T) {
 	inputs, effect := write(`DELETE FROM send_request_inputs`), write(`INSERT INTO outbox`)
 	accepted := []sqlStep{
-		engineReady(), lockContactStep, lockTraceStep, lockRequestStep, write(`SET status = 'sent', sent_at = clock_timestamp()`), effect, effect,
+		engineReady(), lockContactStep, lockTraceStep, lockRequestStep, write(`SET status = 'sent', sent_at = LEAST($5::timestamptz, clock_timestamp())`), effect,
 		read(`RETURNING COALESCE(status = 'claimed' AND claim_token = $2 AND lease_until > clock_timestamp(), false)`, true), inputs,
 	}
 	ambiguous := with(heldSteps(), write(`SET ambiguous_seen = true, integration_id = $2`), write(`SET status = 'retry', claim_token = NULL`))
@@ -199,7 +199,7 @@ func TestAcceptanceOfALostRequestLeavesTheIntegrationAlone(t *testing.T) {
 	deleted := read(`DELETE FROM send_requests`, false)
 	for name, step := range map[string]sqlStep{"its lease is lost": deleted, "it was recorded before": deleted.empty()} {
 		t.Run(name, func(t *testing.T) {
-			steps := []sqlStep{engineReady(), lockContactStep, read(lockTraceStep.text, "sent"), lockRequestStep, step, write(`DELETE FROM send_request_inputs`)}
+			steps := []sqlStep{engineReady(), lockContactStep, read(lockTraceStep.text, "sent"), lockRequestStep, write(`SET integration_id = COALESCE(integration_id, $2)`), step, write(`DELETE FROM send_request_inputs`)}
 			require.NoError(t, runSending(t, true, steps, func(repo *SendingRepository) error {
 				return repo.Conclude(context.Background(), "ws", sendingTestClaim(), domain.SendConclusion{Status: domain.MessageStatusSent, IntegrationID: "mkt"}, changes)
 			}))

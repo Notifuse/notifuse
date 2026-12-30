@@ -678,6 +678,35 @@ func (r *MessageHistoryRepository) SetStatusesIfNotSet(ctx context.Context, work
 	return nil
 }
 
+// clickedLinksSQL is clicked_links once the link $3 was clicked at $1, $4 telling whether the click was
+// verified. A link that is not known yet is left out once an email has fifty of them.
+const clickedLinksSQL = `CASE
+			        -- known URL: bump count, refresh last_at
+			        WHEN (CASE WHEN jsonb_typeof(clicked_links) = 'object' THEN clicked_links ELSE '{}'::jsonb END) ? $3 THEN
+			            (CASE WHEN $4::boolean THEN
+			                jsonb_set(
+			                    jsonb_set(
+			                        jsonb_set(clicked_links, ARRAY[$3, 'count'],
+			                            to_jsonb(COALESCE((clicked_links #>> ARRAY[$3, 'count'])::int, 0) + 1)),
+			                        ARRAY[$3, 'last_at'], to_jsonb($1::timestamptz)),
+			                    ARRAY[$3, 'verified'], 'true'::jsonb)
+			            ELSE
+			                jsonb_set(
+			                    jsonb_set(clicked_links, ARRAY[$3, 'count'],
+			                        to_jsonb(COALESCE((clicked_links #>> ARRAY[$3, 'count'])::int, 0) + 1)),
+			                    ARRAY[$3, 'last_at'], to_jsonb($1::timestamptz))
+			            END)
+			        -- new URL under the per-message cap (also self-heals malformed non-object values)
+			        WHEN (SELECT COUNT(*) FROM jsonb_object_keys(CASE WHEN jsonb_typeof(clicked_links) = 'object' THEN clicked_links ELSE '{}'::jsonb END)) < 50 THEN
+			            (CASE WHEN jsonb_typeof(clicked_links) = 'object' THEN clicked_links ELSE '{}'::jsonb END) || jsonb_build_object($3,
+			                jsonb_build_object('count', 1,
+			                    'first_at', to_jsonb($1::timestamptz),
+			                    'last_at',  to_jsonb($1::timestamptz),
+			                    'verified', $4::boolean))
+			        -- at cap: leave map unchanged (bounds tuple width; repeat clicks rewrite ~1.4KB rows)
+			        ELSE clicked_links
+			    END`
+
 // SetClicked records a click. verified says the link came from a token signed by the
 // workspace, so the email really carried it: a link's first verified click marks its
 // clicked_links entry verified, which makes the timeline trigger write email.link_clicked.
@@ -719,32 +748,7 @@ func (r *MessageHistoryRepository) SetClicked(ctx context.Context, workspaceID, 
 			SET
 			    clicked_at = COALESCE(clicked_at, $1),
 			    updated_at = NOW(),
-			    clicked_links = CASE
-			        -- known URL: bump count, refresh last_at
-			        WHEN (CASE WHEN jsonb_typeof(clicked_links) = 'object' THEN clicked_links ELSE '{}'::jsonb END) ? $3 THEN
-			            (CASE WHEN $4::boolean THEN
-			                jsonb_set(
-			                    jsonb_set(
-			                        jsonb_set(clicked_links, ARRAY[$3, 'count'],
-			                            to_jsonb(COALESCE((clicked_links #>> ARRAY[$3, 'count'])::int, 0) + 1)),
-			                        ARRAY[$3, 'last_at'], to_jsonb($1::timestamptz)),
-			                    ARRAY[$3, 'verified'], 'true'::jsonb)
-			            ELSE
-			                jsonb_set(
-			                    jsonb_set(clicked_links, ARRAY[$3, 'count'],
-			                        to_jsonb(COALESCE((clicked_links #>> ARRAY[$3, 'count'])::int, 0) + 1)),
-			                    ARRAY[$3, 'last_at'], to_jsonb($1::timestamptz))
-			            END)
-			        -- new URL under the per-message cap (also self-heals malformed non-object values)
-			        WHEN (SELECT COUNT(*) FROM jsonb_object_keys(CASE WHEN jsonb_typeof(clicked_links) = 'object' THEN clicked_links ELSE '{}'::jsonb END)) < 50 THEN
-			            (CASE WHEN jsonb_typeof(clicked_links) = 'object' THEN clicked_links ELSE '{}'::jsonb END) || jsonb_build_object($3,
-			                jsonb_build_object('count', 1,
-			                    'first_at', to_jsonb($1::timestamptz),
-			                    'last_at',  to_jsonb($1::timestamptz),
-			                    'verified', $4::boolean))
-			        -- at cap: leave map unchanged (bounds tuple width; repeat clicks rewrite ~1.4KB rows)
-			        ELSE clicked_links
-			    END
+			    clicked_links = ` + clickedLinksSQL + `
 			WHERE id = $2
 			AND ` + clicksRecordableCondition + `
 		`

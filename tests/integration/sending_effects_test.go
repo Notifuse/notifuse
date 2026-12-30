@@ -124,3 +124,101 @@ func TestEffectWorkerStoppedDuringApplyAppliesOnce(t *testing.T) {
 		b.requireEffectsDoneOnce(id)
 	})
 }
+
+// sentTogether sends an email to each address, and returns their ids. All their effects wait.
+func (b *sendingBench) sentTogether(addresses ...string) []string {
+	b.t.Helper()
+	b.addNotification("order")
+	b.listen()
+	var ids []string
+	for _, address := range addresses {
+		ids = append(ids, b.send(order(address, "")))
+		b.attempt()
+	}
+	require.Equal(b.t, 2*len(addresses), b.effectsLeft())
+	return ids
+}
+
+func (b *sendingBench) claimEffects() []domain.SendEffect {
+	b.t.Helper()
+	effects, err := b.repo.ClaimEffects(context.Background(), b.id, []domain.SendEffectKind{domain.SendEffectKindTimelineEvent, domain.SendEffectKindOutgoingWebhook}, 50)
+	require.NoError(b.t, err)
+	return effects
+}
+
+const toldOnce = "timeline email.sent=1 webhook email.sent=1"
+
+func TestEffectsAppliedTogetherLeaveOutTheOthers(t *testing.T) {
+	t.Run("those another worker applied", func(t *testing.T) {
+		b := newSendingBench(t)
+		ids := b.sentTogether("ada@example.test", "grace@example.test")
+		first := b.claimEffects()
+		require.Len(t, first, 4)
+		reached := newBarrier(t, "the lock of the effects")
+		repository.SetSendingHooks(&repository.SendingHooks{BeforeEffectLock: reached.hook})
+		var err error
+		slow := inBackground(t, "the slow worker", func() { err = b.repo.ApplyEffects(context.Background(), b.id, first) })
+		reached.wait()
+		// Another worker took one of them, and applied it.
+		mustExec(t, b.db, `UPDATE outbox SET lease_until = clock_timestamp() - INTERVAL '1 second' WHERE id = $1`, first[0].ID)
+		second := b.claimEffects()
+		require.Len(t, second, 1)
+		require.NoError(t, b.repo.ApplyEffect(context.Background(), b.id, second[0]))
+		reached.open()
+		slow()
+		require.NoError(t, err)
+		assert.Zero(t, b.effectsLeft(), "the slow worker applied its own")
+		for _, id := range ids {
+			assert.Equal(t, toldOnce, b.told(id))
+		}
+	})
+
+	t.Run("those of a contact who is gone", func(t *testing.T) {
+		b := newSendingBench(t)
+		ids := b.sentTogether("ada@example.test", "grace@example.test")
+		effects := b.claimEffects()
+		reached := newBarrier(t, "the lock of the effects")
+		repository.SetSendingHooks(&repository.SendingHooks{BeforeEffectLock: reached.hook})
+		var err error
+		slow := inBackground(t, "the worker", func() { err = b.repo.ApplyEffects(context.Background(), b.id, effects) })
+		reached.wait()
+		b.eraseContact(b.contactID("ada@example.test"))
+		reached.open()
+		slow()
+		require.NoError(t, err)
+		assert.Empty(t, b.told(ids[0]))
+		assert.Equal(t, toldOnce, b.told(ids[1]))
+		assert.Zero(t, b.effectsLeft())
+	})
+}
+
+func TestEffectsAppliedTogetherDuringAnImportGiveWay(t *testing.T) {
+	b := newSendingBench(t)
+	addresses := []string{"ada@example.test", "grace@example.test"}
+	b.sentTogether(addresses...)
+	mustExec(t, b.db, `DELETE FROM contact_segment_queue`)
+	contacts := queryStrings(t, b.db, `SELECT id FROM contacts ORDER BY id`)
+	require.Len(t, contacts, 2)
+
+	tx, err := b.db.Begin()
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+	change := func(contactID string) {
+		_, err := tx.Exec(`UPDATE contacts SET last_name = 'Imported', updated_at = NOW() WHERE id = $1`, contactID)
+		require.NoError(t, err, "the import must not be the one that stops")
+	}
+	// In the other order: each has what the other one needs.
+	change(contacts[1])
+	applied := inBackground(t, "the effects", b.applyEffects)
+	b.waitForLockWaiters(1)
+	change(contacts[0])
+	require.NoError(t, tx.Commit())
+	applied()
+
+	assert.Zero(t, b.effectsLeft())
+	assert.Equal(t, 2, queryInt(t, b.db, `SELECT count(*) FROM contact_timeline WHERE kind = 'email.sent'`))
+	assert.Equal(t, 2, queryInt(t, b.db, `SELECT count(*) FROM webhook_deliveries`))
+	assert.Equal(t, 2, queryInt(t, b.db, `SELECT count(*) FROM contacts WHERE last_name = 'Imported'`))
+	mustExec(t, b.db, `SELECT pg_stat_force_next_flush()`)
+	assert.Zero(t, queryInt(t, b.db, `SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()`), "nobody waited for the database to choose")
+}

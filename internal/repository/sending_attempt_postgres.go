@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/lib/pq"
 
 	"github.com/Notifuse/notifuse/internal/domain"
@@ -273,7 +272,7 @@ func readFinalCheck(ctx context.Context, tx *sql.Tx, request domain.SendRequest,
 		// for it. Its effect may still wait in outbox.
 		err := tx.QueryRowContext(ctx, `SELECT ca.status, EXISTS (
 					SELECT 1 FROM outbox o JOIN automations a ON a.id = ca.automation_id AND a.exit_on_reply
-					WHERE o.contact_id = ca.contact_id AND o.kind = 'automation_exit_on_reply' AND o.done_at IS NULL AND ca.entered_at <= o.created_at)
+					WHERE o.kind = 'automation_exit_on_reply' AND o.done_at IS NULL AND `+replyExitsSQL+`)
 				FROM contact_automations ca WHERE ca.id = $1`, request.ContactAutomationID).Scan(&check.JourneyStatus, &check.ReplyPending)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("failed to read the journey: %w", err)
@@ -310,9 +309,7 @@ func writeSendTrace(ctx context.Context, tx *sql.Tx, messageID string, trace dom
 // set. An email its provider took, or may have taken, is recorded even when that last part fails.
 func (r *SendingRepository) Conclude(ctx context.Context, workspaceID string, claim domain.SendClaim, conclusion domain.SendConclusion, update domain.IntegrationUpdate) error {
 	if conclusion.Status == domain.MessageStatusSent {
-		return r.recordAcceptance(ctx, workspaceID, claim.Request.ID, claim.Request.ContactID, claim.Request.ClaimToken, conclusion, func(tx *sql.Tx) error {
-			return writeOptionalAnswer(ctx, tx, conclusion.IntegrationID, update, true)
-		})
+		return r.concludeAccepted(ctx, workspaceID, claim, conclusion, update)
 	}
 	accepted := false
 	err := r.inTx(ctx, workspaceID, true, func(tx *sql.Tx) error {
@@ -322,9 +319,15 @@ func (r *SendingRepository) Conclude(ctx context.Context, workspaceID string, cl
 		}
 		if held.accepted() {
 			accepted = true
-			return deleteRequest(ctx, tx, claim.Request.ID, false)
+			if err := deleteRequest(ctx, tx, claim.Request.ID, false); err != nil {
+				return err
+			}
+			return blockRefusedAddress(ctx, tx, conclusion.RefusedAddress)
 		}
 		if err := concludeClaim(ctx, tx, claim, held, conclusion); err != nil {
+			return err
+		}
+		if err := blockRefusedAddress(ctx, tx, conclusion.RefusedAddress); err != nil {
 			return err
 		}
 		if conclusion.Ambiguous {
@@ -403,84 +406,97 @@ func writeNotSent(ctx context.Context, tx *sql.Tx, requestID, contactID, token s
 	if !contactKnown {
 		return nil
 	}
-	return insertSendEffect(ctx, tx, sendEffectRow{
-		key: requestID + ":webhook:" + string(conclusion.Status) + ":" + token, kind: domain.SendEffectKindOutgoingWebhook,
-		contactID: contactID, messageID: requestID, event: conclusion.Status, cause: conclusion.Cause,
+	return tellNews(ctx, tx, sendNews{
+		messageID: requestID, contactID: contactID, event: string(conclusion.Status), cause: conclusion.Cause, round: ":" + token, webhooks: true,
 	})
 }
 
-// RecordAcceptance records that a provider took an email, whatever became of it here: an email
-// recorded as failed or expired is a sent one again.
-func (r *SendingRepository) RecordAcceptance(ctx context.Context, workspaceID, messageID string, acceptance domain.SendConclusion) error {
-	db, err := r.connection(ctx, workspaceID)
-	if err != nil {
-		return err
-	}
-	var contactID sql.NullString
-	err = db.QueryRowContext(ctx, `SELECT contact_id FROM message_history WHERE id = $1 AND status IS NOT NULL`, messageID).Scan(&contactID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return domain.ErrMessageHistoryNotFound
-	}
-	if err != nil {
-		return fmt.Errorf("failed to read the email: %w", err)
-	}
-	return r.recordAcceptance(ctx, workspaceID, messageID, contactID.String, uuid.Nil.String(), acceptance, nil)
+// acceptedEmail is an email that a provider took. Its contact and its history are locked.
+type acceptedEmail struct {
+	messageID    string
+	contactID    string
+	contactKnown bool
+	// status is the one its history had.
+	status sql.NullString
+	// answer holds the identifiers of the email at its provider.
+	answer domain.SendConclusion
+	// token is the claim of the attempt that sent it, or "" when a return tells it.
+	token string
+	// at is when the email had left at the latest, or zero for now.
+	at time.Time
+	// identified tells that its history misses no identifier that answer has.
+	identified bool
 }
 
-// recordAcceptance records an email as sent, once. A request that another attempt holds stays:
-// that attempt finds the acceptance, and deletes it. last runs once all of it is written, and only
-// for the attempt that still holds the request: not when it learns late that the email was taken,
-// nor when it records the same answer again.
-func (r *SendingRepository) recordAcceptance(ctx context.Context, workspaceID, messageID, contactID, token string, acceptance domain.SendConclusion, last func(*sql.Tx) error) error {
+// recordAcceptance records an email as sent, once, whatever became of it here: one recorded as
+// failed or expired is a sent one again. A request that another attempt holds stays: that attempt
+// finds the acceptance, and deletes it. It reports whether the attempt still held its request: it
+// did not when it learns late that the email was taken, nor when it records the same answer again.
+//
+// What a return tells of the identifiers never replaces what is known, nor does an attempt whose
+// email is already recorded as sent.
+func recordAcceptance(ctx context.Context, tx *sql.Tx, email acceptedEmail) (held bool, err error) {
+	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM send_requests WHERE id = $1 FOR UPDATE`, email.messageID); err != nil {
+		return false, fmt.Errorf("failed to lock the request: %w", err)
+	}
+	integration, provider, header := orNull(email.answer.IntegrationID), orNull(email.answer.ProviderMessageID), orNull(email.answer.SMTPMessageID)
+	switch {
+	case email.status.Valid && domain.MessageStatus(email.status.String) != domain.MessageStatusSent:
+		identifiers := `integration_id = COALESCE($2, integration_id), provider_message_id = COALESCE($3, provider_message_id), smtp_message_id = COALESCE($4, smtp_message_id)`
+		if email.token == "" {
+			identifiers = `integration_id = COALESCE(integration_id, $2), provider_message_id = COALESCE(provider_message_id, $3), smtp_message_id = COALESCE(smtp_message_id, $4)`
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE message_history
+			SET status = 'sent', sent_at = LEAST($5::timestamptz, clock_timestamp()), cause = NULL, failed_at = NULL, status_info = NULL, updated_at = clock_timestamp(),
+				`+identifiers+` WHERE id = $1`, email.messageID, integration, provider, header, sql.NullTime{Time: email.at, Valid: !email.at.IsZero()}); err != nil {
+			return false, fmt.Errorf("failed to record the email as sent: %w", err)
+		}
+		if email.contactKnown {
+			if err := tellNews(ctx, tx, sendNews{
+				messageID: email.messageID, contactID: email.contactID, event: string(domain.MessageStatusSent), timeline: true, webhooks: true,
+			}); err != nil {
+				return false, err
+			}
+		}
+	case !email.identified:
+		if _, err := tx.ExecContext(ctx, `UPDATE message_history
+			SET integration_id = COALESCE(integration_id, $2), provider_message_id = COALESCE(provider_message_id, $3), smtp_message_id = COALESCE(smtp_message_id, $4)
+			WHERE id = $1 AND status = 'sent'`, email.messageID, integration, provider, header); err != nil {
+			return false, fmt.Errorf("failed to identify the email: %w", err)
+		}
+	}
+
+	err = tx.QueryRowContext(ctx, `DELETE FROM send_requests
+		WHERE id = $1 AND (status <> 'claimed' OR claim_token = $2 OR lease_until <= clock_timestamp())
+		RETURNING COALESCE(status = 'claimed' AND claim_token = $2 AND lease_until > clock_timestamp(), false)`, email.messageID, orNull(email.token)).Scan(&held)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, fmt.Errorf("failed to delete the request: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM send_request_inputs i
+		WHERE i.request_id = $1 AND NOT EXISTS (SELECT 1 FROM send_requests q WHERE q.id = i.request_id)`, email.messageID); err != nil {
+		return false, fmt.Errorf("failed to delete the inputs: %w", err)
+	}
+	return held, nil
+}
+
+// concludeAccepted writes the end of an attempt whose email was taken, then what it says about its
+// integration.
+func (r *SendingRepository) concludeAccepted(ctx context.Context, workspaceID string, claim domain.SendClaim, conclusion domain.SendConclusion, update domain.IntegrationUpdate) error {
 	return r.inTx(ctx, workspaceID, true, func(tx *sql.Tx) error {
-		contact, err := lockSendContact(ctx, tx, contactID)
+		contact, err := lockSendContact(ctx, tx, claim.Request.ContactID)
 		if err != nil {
 			return err
 		}
-		status, err := lockSendTrace(ctx, tx, messageID)
+		status, err := lockSendTrace(ctx, tx, claim.Request.ID)
 		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `SELECT 1 FROM send_requests WHERE id = $1 FOR UPDATE`, messageID); err != nil {
-			return fmt.Errorf("failed to lock the request: %w", err)
+		held, err := recordAcceptance(ctx, tx, acceptedEmail{
+			messageID: claim.Request.ID, contactID: claim.Request.ContactID, contactKnown: contact.Valid, status: status, answer: conclusion, token: claim.Request.ClaimToken,
+		})
+		if err != nil || !held {
+			return err
 		}
-
-		if status.Valid && domain.MessageStatus(status.String) != domain.MessageStatusSent {
-			_, err := tx.ExecContext(ctx, `UPDATE message_history
-				SET status = 'sent', sent_at = clock_timestamp(), integration_id = $2, provider_message_id = $3,
-					smtp_message_id = COALESCE($4, smtp_message_id), cause = NULL, failed_at = NULL, status_info = NULL, updated_at = clock_timestamp()
-				WHERE id = $1`, messageID, orNull(acceptance.IntegrationID), orNull(acceptance.ProviderMessageID), orNull(acceptance.SMTPMessageID))
-			if err != nil {
-				return fmt.Errorf("failed to record the email as sent: %w", err)
-			}
-			if contact.Valid {
-				for kind, key := range map[domain.SendEffectKind]string{
-					domain.SendEffectKindTimelineEvent:   messageID + ":timeline:sent",
-					domain.SendEffectKindOutgoingWebhook: messageID + ":webhook:sent",
-				} {
-					if err := insertSendEffect(ctx, tx, sendEffectRow{
-						key: key, kind: kind, contactID: contactID, messageID: messageID, event: domain.MessageStatusSent,
-					}); err != nil {
-						return err
-					}
-				}
-			}
-		}
-
-		held := false
-		err = tx.QueryRowContext(ctx, `DELETE FROM send_requests
-			WHERE id = $1 AND (status <> 'claimed' OR claim_token = $2 OR lease_until <= clock_timestamp())
-			RETURNING COALESCE(status = 'claimed' AND claim_token = $2 AND lease_until > clock_timestamp(), false)`, messageID, token).Scan(&held)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("failed to delete the request: %w", err)
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM send_request_inputs i
-			WHERE i.request_id = $1 AND NOT EXISTS (SELECT 1 FROM send_requests q WHERE q.id = i.request_id)`, messageID); err != nil {
-			return fmt.Errorf("failed to delete the inputs: %w", err)
-		}
-		if last == nil || !held {
-			return nil
-		}
-		return last(tx)
+		return writeOptionalAnswer(ctx, tx, conclusion.IntegrationID, update, true)
 	})
 }

@@ -912,6 +912,9 @@ func (a *App) InitServices() error {
 	a.rateLimiter.SetPolicy("wa_identify:create", 300, 1*time.Minute)
 	a.rateLimiter.SetPolicy("inbound:ip", 240, 1*time.Minute)        // Public inbound replies by source IP (generous; providers share IPs)
 	a.rateLimiter.SetPolicy("inbound:workspace", 120, 1*time.Minute) // Public inbound replies by workspace
+	// The events of the email providers, once the sending engine receives them.
+	a.rateLimiter.SetPolicy(httpHandler.WebhookIPRateLimitNamespace, 500, time.Second)
+	a.rateLimiter.SetPolicy(httpHandler.WebhookWorkspaceRateLimitNamespace, 500, time.Second)
 	// Web version of emails (/v/): by address, generous because readers behind one proxy
 	// share it, and per message once the token verifies, the bound a client cannot vary.
 	a.rateLimiter.SetPolicy(httpHandler.WebVersionIPPolicy, 300, 1*time.Minute)

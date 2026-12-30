@@ -16,6 +16,8 @@ type SendAttemptError struct {
 	EnhancedCode string
 	// Recipient is the address the refusal names, when it is about one.
 	Recipient string
+	// AddressUnknown tells that the server said that Recipient does not exist.
+	AddressUnknown bool
 	// RetryAfter is the delay the provider asked for, 0 when it asked for none.
 	RetryAfter time.Duration
 	Err        error
