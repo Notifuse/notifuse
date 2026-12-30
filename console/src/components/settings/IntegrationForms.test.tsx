@@ -9,6 +9,7 @@ import { AppsSettings } from './AppsSettings'
 import { EmailProvidersSettings } from './integrations/EmailProvidersSettings'
 import { LicenseContext, UNKNOWN_LICENSE } from '../../contexts/licenseState'
 import type { Integration, Workspace } from '../../services/api/types'
+import { ApiError } from '../../services/api/errors'
 import { api } from '../../services/api/client'
 
 // Every integration form of Settings › Email sending and Settings › Apps, seen from the API client: what each one renders, and the
@@ -513,6 +514,27 @@ describe('SMTP', () => {
       })
     }
   )
+
+  it('says why the server refused a new host without its password', async () => {
+    const refusal = 'enter the SMTP password or secrets again: the server changed or TLS was turned off'
+    renderPage([
+      email(
+        'int_smtp',
+        'Relay',
+        { kind: 'smtp', smtp: { host: 'smtp.acme.com', port: 587, use_tls: true, username: 'me' } },
+        { configured_credentials: ['smtp.password'] }
+      )
+    ])
+    vi.mocked(api.post).mockRejectedValue(new ApiError(refusal, 400))
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }))
+    await screen.findByLabelText('Host')
+    type('Host', 'smtp.other.com')
+    save()
+
+    expect(await screen.findByText(refusal)).toBeInTheDocument()
+    expect(screen.getByLabelText('Host')).toHaveValue('smtp.other.com')
+  })
 
   it(
     'asks Google for a refresh token, and shows the end of the stored secrets on an edit',

@@ -145,7 +145,9 @@ func (s *EmailService) TestEmailProvider(ctx context.Context, workspaceID string
 	if integrationID != "" {
 		if workspace, wsErr := s.workspaceRepo.GetByID(ctx, workspaceID); wsErr == nil && workspace != nil {
 			if stored := workspace.GetIntegrationByID(integrationID); stored != nil {
-				hydrateEmailProviderCredentials(&provider, &stored.EmailProvider)
+				if err := hydrateEmailProviderCredentials(&provider, &stored.EmailProvider); err != nil {
+					return err
+				}
 			}
 		}
 		// A lookup failure is deliberately not fatal: the test then runs with

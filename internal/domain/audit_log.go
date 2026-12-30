@@ -515,6 +515,13 @@ func AuditDiff(before, after any) map[string]AuditChange {
 		keys[k] = struct{}{}
 	}
 
+	hide := func(object map[string]any, key string) any {
+		if repeatsAuditSecret(object, key) {
+			return AuditRedactedValue
+		}
+		return RedactAuditValue(key, object[key])
+	}
+
 	var changes map[string]AuditChange
 	for key := range keys {
 		if _, ignored := auditIgnoredKeys[key]; ignored {
@@ -529,8 +536,8 @@ func AuditDiff(before, after any) map[string]AuditChange {
 			changes = make(map[string]AuditChange)
 		}
 		changes[key] = AuditChange{
-			Old: RedactAuditValue(key, oldValue),
-			New: RedactAuditValue(key, newValue),
+			Old: hide(beforeMap, key),
+			New: hide(afterMap, key),
 		}
 	}
 	return changes
@@ -586,7 +593,7 @@ func redactAuditDeep(value any) any {
 	case map[string]any:
 		out := make(map[string]any, len(typed))
 		for k, v := range typed {
-			if IsAuditSecretKey(k) {
+			if IsAuditSecretKey(k) || repeatsAuditSecret(typed, k) {
 				out[k] = AuditRedactedValue
 				continue
 			}
@@ -602,6 +609,21 @@ func redactAuditDeep(value any) any {
 	default:
 		return value
 	}
+}
+
+// repeatsAuditSecret reports whether the value of key is also the value of a secret next to
+// it, such as the username of an SMTP server that takes one token as username and password.
+func repeatsAuditSecret(object map[string]any, key string) bool {
+	value, ok := object[key].(string)
+	if !ok || value == "" {
+		return false
+	}
+	for k, v := range object {
+		if k != key && IsAuditSecretKey(k) && v == any(value) {
+			return true
+		}
+	}
+	return false
 }
 
 // toAuditMap marshals any value to a generic map so that structs, maps and
