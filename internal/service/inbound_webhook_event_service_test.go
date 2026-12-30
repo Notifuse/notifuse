@@ -2393,6 +2393,53 @@ func TestProcessSendGridWebhook(t *testing.T) {
 		assert.Equal(t, "4.7.1: Temporarily rejected due to reputation", events[0].BounceDiagnostic)
 	})
 
+	// SendGrid reports a temporary refusal as a bounce event of type "blocked".
+	t.Run("Bounce Event Of Type Blocked - Soft Bounce", func(t *testing.T) {
+		rawPayload := []byte(`[{
+			"email": "blocked@example.com",
+			"timestamp": 1706097800,
+			"event": "bounce",
+			"type": "blocked",
+			"sg_event_id": "ghi790",
+			"sg_message_id": "14c5d75ce93.dfd.64b469",
+			"reason": "Temporarily rejected due to reputation",
+			"status": "4.7.1",
+			"bounce_classification": "Reputation",
+			"notifuse_message_id": "msg_790"
+		}]`)
+
+		events, err := service.processSendGridWebhook(integrationID, rawPayload)
+
+		assert.NoError(t, err)
+		require.Len(t, events, 1)
+		assert.Equal(t, domain.EmailEventBounce, events[0].Type)
+		assert.Equal(t, "blocked", events[0].BounceType)
+		assert.Equal(t, "Reputation", events[0].BounceCategory)
+		assert.Equal(t, "4.7.1: Temporarily rejected due to reputation", events[0].BounceDiagnostic)
+		assert.Equal(t, domain.BounceClassificationSoftCount, domain.ClassifyBounce(domain.BounceInput{
+			Provider:   domain.EmailProviderKindSendGrid,
+			Type:       events[0].BounceType,
+			Subtype:    events[0].BounceCategory,
+			Diagnostic: events[0].BounceDiagnostic,
+		}))
+	})
+
+	// The webhook is set for the whole SendGrid account, so a delivery can carry emails
+	// another application sent with a category, which SendGrid gives as a string or a list.
+	t.Run("Category As A String Or A List", func(t *testing.T) {
+		rawPayload := []byte(`[
+			{"email": "a@example.com", "timestamp": 1706097800, "event": "delivered", "sg_event_id": "cat-1", "sg_message_id": "sg-1", "category": "cat facts"},
+			{"email": "b@example.com", "timestamp": 1706097800, "event": "delivered", "sg_event_id": "cat-2", "sg_message_id": "sg-2", "category": ["cat facts", "dog facts"]},
+			{"email": "c@example.com", "timestamp": 1706097800, "event": "delivered", "sg_event_id": "cat-3", "notifuse_message_id": "msg_791"}
+		]`)
+
+		events, err := service.processSendGridWebhook(integrationID, rawPayload)
+
+		require.NoError(t, err)
+		require.Len(t, events, 3)
+		assert.Equal(t, "c@example.com", events[2].RecipientEmail)
+	})
+
 	t.Run("Dropped Event", func(t *testing.T) {
 		rawPayload := []byte(`[{
 			"email": "dropped@example.com",

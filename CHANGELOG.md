@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [46.1] - Unreleased
+
+### Fixes
+
+- SendGrid: a temporary refusal no longer marks the contact as bounced on its lists. SendGrid sends it as a bounce of type `blocked`, which Notifuse took for a permanent one. It now counts as a soft bounce.
+- SendGrid: a webhook delivery is no longer refused as a whole when one of its emails, sent by another application of the same account, has a category.
+
 ## [46.0] - 2026-12-27
 
 This upgrade needs a backup and downtime. Read **Before you upgrade**, at the end of this version, first.

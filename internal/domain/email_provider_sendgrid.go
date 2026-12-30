@@ -71,9 +71,6 @@ type SendGridWebhookEvent struct {
 	UserAgent string `json:"useragent,omitempty"`
 	URL       string `json:"url,omitempty"`
 
-	// Category for email organization
-	Category []string `json:"category,omitempty"`
-
 	// Our custom_arg - flattened at top level by SendGrid (not nested in an object)
 	NotifuseMessageID string `json:"notifuse_message_id,omitempty"`
 }
