@@ -15,6 +15,7 @@ import (
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/domain/mocks"
+	broadcastmocks "github.com/Notifuse/notifuse/internal/service/broadcast/mocks"
 	"github.com/Notifuse/notifuse/internal/service/sending"
 	"github.com/Notifuse/notifuse/pkg/notifuse_mjml"
 )
@@ -23,9 +24,13 @@ const builderMessageID = "11111111-2222-4333-8444-555555555555"
 
 type sendingBuilderFixture struct {
 	*SendingEmailBuilder
-	email     *referenceEmailService
-	templates *mocks.MockTemplateRepository
-	lists     *mocks.MockListRepository
+	email      *referenceEmailService
+	templates  *mocks.MockTemplateRepository
+	lists      *mocks.MockListRepository
+	broadcasts *mocks.MockBroadcastRepository
+	feeds      *broadcastmocks.MockDataFeedFetcher
+	// versions is what the departure of a broadcast fixed.
+	versions  []int64
 	workspace *domain.Workspace
 	contact   *domain.Contact
 	template  *domain.Template
@@ -36,11 +41,16 @@ func newSendingBuilderFixture(t *testing.T, category domain.TemplateCategory) *s
 	ctrl := gomock.NewController(t)
 	f := &sendingBuilderFixture{
 		templates: mocks.NewMockTemplateRepository(ctrl), lists: mocks.NewMockListRepository(ctrl),
-		workspace: referenceWorkspace(), contact: referenceContact(), template: referenceTemplate(category),
+		broadcasts: mocks.NewMockBroadcastRepository(ctrl), feeds: broadcastmocks.NewMockDataFeedFetcher(ctrl),
+		workspace: referenceWorkspace(), contact: referenceContact(), template: referenceTemplate(category), versions: []int64{7},
 	}
 	f.email = newReferenceEmailService(t, ctrl, f.workspace, f.template)
-	f.SendingEmailBuilder = NewSendingEmailBuilder(f.email.EmailService, f.templates, f.lists)
+	f.SendingEmailBuilder = NewSendingEmailBuilder(f.email.EmailService, f.templates, f.lists, f.broadcasts, f, f.feeds)
 	return f
+}
+
+func (f *sendingBuilderFixture) BroadcastTemplateVersions(context.Context, string, string) ([]int64, error) {
+	return f.versions, nil
 }
 
 func (f *sendingBuilderFixture) request(source domain.SendSource, integrationID string) sending.BuildRequest {

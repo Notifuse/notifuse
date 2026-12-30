@@ -37,6 +37,11 @@ type DataFeedFetcher interface {
 	// Supports retry logic for 5xx errors and 408/429 status codes
 	FetchRecipient(ctx context.Context, settings *domain.RecipientFeedSettings,
 		payload *domain.RecipientFeedRequestPayload) (map[string]interface{}, error)
+
+	// FetchRecipientOnce calls the endpoint once, for timeout at most
+	// Returns nil, nil if settings are nil or disabled
+	FetchRecipientOnce(ctx context.Context, settings *domain.RecipientFeedSettings,
+		payload *domain.RecipientFeedRequestPayload, timeout time.Duration) (map[string]interface{}, error)
 }
 
 // dataFeedFetcher implements the DataFeedFetcher interface
@@ -308,6 +313,21 @@ func (f *dataFeedFetcher) FetchRecipient(ctx context.Context, settings *domain.R
 	}
 
 	return nil, lastErr
+}
+
+// FetchRecipientOnce calls the endpoint once, for timeout at most
+func (f *dataFeedFetcher) FetchRecipientOnce(ctx context.Context, settings *domain.RecipientFeedSettings,
+	payload *domain.RecipientFeedRequestPayload, timeout time.Duration) (map[string]interface{}, error) {
+
+	if settings == nil || !settings.Enabled {
+		return nil, nil
+	}
+	payloadBytes, err := json.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal request payload: %w", err)
+	}
+	result, _, err := f.doRecipientRequest(ctx, settings, payloadBytes, timeout)
+	return result, err
 }
 
 // doRecipientRequest performs a single recipient feed request

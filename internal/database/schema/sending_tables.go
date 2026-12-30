@@ -109,7 +109,7 @@ func sendingTables() []string {
 			contact_id UUID NOT NULL,
 			is_ab_sample BOOLEAN NOT NULL DEFAULT false,
 			ab_variation_index INTEGER,
-			status VARCHAR(50) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'materialized', 'settled_expired', 'settled_cancelled')),
+			status VARCHAR(50) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'materialized')),
 			request_id VARCHAR(255),
 			PRIMARY KEY (broadcast_id, departure_seq, recipient_rank)
 		)`,

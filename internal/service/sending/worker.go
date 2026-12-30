@@ -104,11 +104,18 @@ type effectRunner interface {
 	Wait()
 }
 
+// broadcastRunner moves the broadcasts of a workspace forward (Broadcasts).
+type broadcastRunner interface {
+	// Run returns in how long the next broadcast is due, or 0 when none is.
+	Run(ctx context.Context, workspaceID string, moved func()) (time.Duration, error)
+}
+
 // Worker sends the emails of every workspace. Each server runs one.
 type Worker struct {
 	queue      QueueStore
 	index      WorkIndex
 	attempts   attemptRunner
+	broadcasts broadcastRunner
 	sweep      batchRunner
 	effects    effectRunner
 	alerts     batchRunner
@@ -125,6 +132,9 @@ type Worker struct {
 	cancel  context.CancelFunc
 	done    chan struct{}
 	visited map[string]*visit
+	// broadcasting holds the workspaces whose broadcasts are worked on, one run each: copies of two large
+	// audiences would hold all the connections of a workspace.
+	broadcasting map[string]bool
 	// paused holds the workspaces whose last visit failed, until when.
 	paused map[string]time.Time
 	// touched holds the workspaces where an email was concluded since the last round, which the
@@ -153,6 +163,12 @@ type visit struct {
 	// carried out, and effectsErr when that failed.
 	effectsAdded, applying bool
 	effectsErr             error
+	// broadcastsSeen is set once the broadcasts were looked at. They are again when broadcastsAt comes, a
+	// zero time being never, and when work was announced since the announcement broadcastsHint.
+	broadcastsSeen bool
+	broadcastsAt   time.Time
+	broadcastsHint int64
+	broadcastsErr  error
 	// next is the integration the next look starts with, so that none is always last.
 	next      int
 	lastSweep time.Time
@@ -191,16 +207,16 @@ func (v *visit) rests(integrationID string) bool {
 }
 
 // NewWorker returns a Worker.
-func NewWorker(queue QueueStore, index WorkIndex, attempts *Attempts, sweep *Sweep, effects *Effects, alerts *ChainAlerts, workspaces Workspaces, logger logger.Logger, config WorkerConfig) *Worker {
-	return newWorker(queue, index, attempts, sweep, effects, alerts, workspaces, logger, config)
+func NewWorker(queue QueueStore, index WorkIndex, attempts *Attempts, broadcasts *Broadcasts, sweep *Sweep, effects *Effects, alerts *ChainAlerts, workspaces Workspaces, logger logger.Logger, config WorkerConfig) *Worker {
+	return newWorker(queue, index, attempts, broadcasts, sweep, effects, alerts, workspaces, logger, config)
 }
 
-func newWorker(queue QueueStore, index WorkIndex, attempts attemptRunner, sweep batchRunner, effects effectRunner, alerts batchRunner, workspaces Workspaces, logger logger.Logger, config WorkerConfig) *Worker {
+func newWorker(queue QueueStore, index WorkIndex, attempts attemptRunner, broadcasts broadcastRunner, sweep batchRunner, effects effectRunner, alerts batchRunner, workspaces Workspaces, logger logger.Logger, config WorkerConfig) *Worker {
 	config = config.withDefaults()
 	return &Worker{
-		queue: queue, index: index, attempts: attempts, sweep: sweep, effects: effects, alerts: alerts, limits: newLimits(queue), workspaces: workspaces, logger: logger, config: config,
+		queue: queue, index: index, attempts: attempts, broadcasts: broadcasts, sweep: sweep, effects: effects, alerts: alerts, limits: newLimits(queue), workspaces: workspaces, logger: logger, config: config,
 		slots: newSlots(config.PerWorkspace, config.PerServer), visits: make(chan struct{}, config.Visits), wake: make(chan struct{}, 1),
-		visited: map[string]*visit{}, paused: map[string]time.Time{}, touched: map[string]struct{}{}, runs: map[slotKey]int{},
+		visited: map[string]*visit{}, broadcasting: map[string]bool{}, paused: map[string]time.Time{}, touched: map[string]struct{}{}, runs: map[slotKey]int{},
 	}
 }
 
@@ -424,7 +440,7 @@ func (w *Worker) visit(ctx context.Context, running *sync.WaitGroup, work domain
 			return
 		}
 		w.mu.Lock()
-		idle, crowded := v.inFlight == 0 && !v.applying, w.crowded
+		idle, crowded := v.inFlight == 0 && !v.applying && !w.broadcasting[work.WorkspaceID], w.crowded
 		w.mu.Unlock()
 		if more && !crowded {
 			continue
@@ -485,6 +501,9 @@ func (w *Worker) look(ctx context.Context, running *sync.WaitGroup, workspaceID 
 	if err := w.claim(ctx, stepCtx, running, workspace, v); err != nil {
 		return false, err
 	}
+	if err := w.moveBroadcasts(ctx, running, workspaceID, v); err != nil {
+		return false, err
+	}
 	again := false
 	if time.Since(v.lastSweep) >= w.config.SweepInterval {
 		if again, err = w.sweep.Run(stepCtx, workspaceID); err != nil {
@@ -529,6 +548,53 @@ func (w *Worker) apply(ctx context.Context, running *sync.WaitGroup, workspaceID
 		v.applying, v.effectsErr = false, err
 		v.wake() // under the lock, like the end of an attempt
 		w.mu.Unlock()
+	}()
+	return nil
+}
+
+// moveBroadcasts works on the broadcasts of a workspace beside its claims, one at a time: copying a large
+// audience takes a while, and the emails do not wait for it. It returns why the previous run failed.
+func (w *Worker) moveBroadcasts(ctx context.Context, running *sync.WaitGroup, workspaceID string, v *visit) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if v.broadcastsErr != nil || w.broadcasting[workspaceID] {
+		return v.broadcastsErr
+	}
+	if v.broadcastsSeen && v.broadcastsHint == v.hint {
+		left := time.Until(v.broadcastsAt)
+		if v.broadcastsAt.IsZero() || left > 0 {
+			v.seen.lookIn(left)
+			return nil
+		}
+	}
+	w.broadcasting[workspaceID] = true
+	v.broadcastsSeen, v.broadcastsHint = true, v.hint
+	// The visit can end on an error while a copy goes on: the one that took its place is told then.
+	tell := func() {
+		v.wake()
+		if current := w.visited[workspaceID]; current != nil && current != v {
+			current.effectsAdded = true
+			current.wake()
+		}
+	}
+	running.Add(1)
+	go func() {
+		defer running.Done()
+		next, err := w.broadcasts.Run(ctx, workspaceID, func() {
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			w.touched[workspaceID] = struct{}{} // the other servers send the emails too
+			v.effectsAdded = true
+			tell()
+		})
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		delete(w.broadcasting, workspaceID)
+		v.broadcastsErr, v.broadcastsAt = err, time.Time{}
+		if next > 0 {
+			v.broadcastsAt = time.Now().Add(next)
+		}
+		tell() // under the lock, like the end of an attempt
 	}()
 	return nil
 }

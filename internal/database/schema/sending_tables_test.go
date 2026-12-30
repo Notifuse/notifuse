@@ -46,7 +46,6 @@ func TestSendingChecksAcceptTheValuesOfTheCode(t *testing.T) {
 		},
 		"broadcast_recipients.status": {
 			string(domain.BroadcastRecipientStatusPending), string(domain.BroadcastRecipientStatusMaterialized),
-			string(domain.BroadcastRecipientStatusSettledExpired), string(domain.BroadcastRecipientStatusSettledCancelled),
 		},
 		"suppressions.cause": {
 			string(domain.SuppressionCauseHardBounce), string(domain.SuppressionCauseComplaint), string(domain.SuppressionCauseSoftBounce),
@@ -71,7 +70,7 @@ func TestSendingChecksAcceptTheValuesOfTheCode(t *testing.T) {
 			string(domain.BroadcastABPhaseWaitingWinner), string(domain.BroadcastABPhaseSendingWinner),
 		},
 		"broadcasts.copy_state": {
-			string(domain.BroadcastCopyStateNone), string(domain.BroadcastCopyStateBuilding), string(domain.BroadcastCopyStateReady),
+			string(domain.BroadcastCopyStateNone), string(domain.BroadcastCopyStateReady),
 			string(domain.BroadcastCopyStatePurging), string(domain.BroadcastCopyStatePurged),
 		},
 		"broadcasts.execution_step": {

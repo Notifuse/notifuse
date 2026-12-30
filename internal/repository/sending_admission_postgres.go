@@ -21,8 +21,9 @@ const sendingEngineVersion = 1
 
 // SendingRepository stores the emails of the sending engine.
 //
-// Its transactions lock the rows in the same order everywhere: contacts, message_history,
-// send_requests, address_states, contact_automations, outbox. A condition on the time is read with
+// Its transactions lock the rows in the same order everywhere: contacts, broadcasts,
+// broadcast_recipients, message_history, send_requests, address_states, contact_automations, outbox,
+// then what an effect writes. A condition on the time is read with
 // clock_timestamp() in a statement that follows the one that locks: in the same statement, the
 // time could be the one before the wait. A statement that looks for rows and never waits uses
 // statement_timestamp() instead: an index cannot be searched with clock_timestamp().

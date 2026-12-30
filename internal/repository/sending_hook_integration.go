@@ -29,6 +29,14 @@ type SendingHooks struct {
 	// they are locked, and BeforeReturnCommit once everything is written.
 	BeforeReturnLocks  func(ctx context.Context, messageID string)
 	BeforeReturnCommit func(ctx context.Context, messageID string)
+	// AfterAudienceCopy runs in a departure, once the audience is copied and before the broadcast is
+	// locked. BeforeBroadcastFailure runs before a run locks the broadcast it gives up on.
+	AfterAudienceCopy      func(ctx context.Context, broadcastID string)
+	BeforeBroadcastFailure func(ctx context.Context, broadcastID string)
+	// AfterSweepBroadcast runs in a sweep, once the broadcast of the email is locked.
+	AfterSweepBroadcast func(ctx context.Context, requestID string)
+	// BeforeBroadcastLock runs in a step of a run, once the contacts are locked and before the broadcast is.
+	BeforeBroadcastLock func(ctx context.Context, broadcastID string)
 }
 
 var sendingHooks atomic.Pointer[SendingHooks]
@@ -78,4 +86,20 @@ func sendingBeforeReturnLocks(ctx context.Context, messageID string) {
 
 func sendingBeforeReturnCommit(ctx context.Context, messageID string) {
 	runSendingHook(ctx, messageID, func(h *SendingHooks) func(context.Context, string) { return h.BeforeReturnCommit })
+}
+
+func sendingAfterAudienceCopy(ctx context.Context, broadcastID string) {
+	runSendingHook(ctx, broadcastID, func(h *SendingHooks) func(context.Context, string) { return h.AfterAudienceCopy })
+}
+
+func sendingBeforeBroadcastFailure(ctx context.Context, broadcastID string) {
+	runSendingHook(ctx, broadcastID, func(h *SendingHooks) func(context.Context, string) { return h.BeforeBroadcastFailure })
+}
+
+func sendingBeforeBroadcastLock(ctx context.Context, broadcastID string) {
+	runSendingHook(ctx, broadcastID, func(h *SendingHooks) func(context.Context, string) { return h.BeforeBroadcastLock })
+}
+
+func sendingAfterSweepBroadcast(ctx context.Context, requestID string) {
+	runSendingHook(ctx, requestID, func(h *SendingHooks) func(context.Context, string) { return h.AfterSweepBroadcast })
 }

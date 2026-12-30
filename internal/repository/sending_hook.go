@@ -24,3 +24,11 @@ func sendingBeforeOptionalAnswer(context.Context, string) {}
 func sendingBeforeReturnLocks(context.Context, string) {}
 
 func sendingBeforeReturnCommit(context.Context, string) {}
+
+func sendingAfterAudienceCopy(context.Context, string) {}
+
+func sendingBeforeBroadcastFailure(context.Context, string) {}
+
+func sendingBeforeBroadcastLock(context.Context, string) {}
+
+func sendingAfterSweepBroadcast(context.Context, string) {}

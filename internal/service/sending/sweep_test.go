@@ -27,8 +27,9 @@ func TestDecideSweepOverEveryStatus(t *testing.T) {
 		for _, status := range statuses {
 			for _, expired := range []bool{false, true} {
 				for _, held := range []bool{false, true} {
-					for _, usedUp := range []bool{false, true} {
-						state := domain.SendSweepState{Now: now, MessageStatus: message, Status: status, ExpiresAt: now.Add(time.Hour), LeaseUntil: now, Attempts: 1, MaxAttempts: 8}
+					for _, last := range [][2]bool{{false, false}, {false, true}, {true, false}, {true, true}} {
+						usedUp, stopped := last[0], last[1]
+						state := domain.SendSweepState{Now: now, MessageStatus: message, Status: status, ExpiresAt: now.Add(time.Hour), LeaseUntil: now, Attempts: 1, MaxAttempts: 8, Stopped: stopped}
 						if expired {
 							state.ExpiresAt = now
 						}
@@ -47,13 +48,13 @@ func TestDecideSweepOverEveryStatus(t *testing.T) {
 						case !claimed && !waiting && !paused, claimed && held:
 						case message != domain.MessageStatusPending:
 							want.Delete = true
-						case paused:
+						case paused, stopped: // it waits for its broadcast
 						case expired:
 							want.Conclusion = &domain.SendConclusion{Status: domain.MessageStatusExpired, Cause: domain.NotSentCauseExpired}
 						case claimed && usedUp:
 							want.Conclusion = &domain.SendConclusion{Status: domain.MessageStatusFailed, Cause: domain.NotSentCauseMaxAttemptsExhausted}
 						}
-						assert.Equal(t, want, decideSweep(state), "message %q, request %q, expired %t, held %t, used up %t", message, status, expired, held, usedUp)
+						assert.Equal(t, want, decideSweep(state), "message %q, request %q, expired %t, held %t, used up %t, stopped %t", message, status, expired, held, usedUp, stopped)
 					}
 				}
 			}

@@ -164,10 +164,8 @@ const (
 type BroadcastRecipientStatus string
 
 const (
-	BroadcastRecipientStatusPending          BroadcastRecipientStatus = "pending"
-	BroadcastRecipientStatusMaterialized     BroadcastRecipientStatus = "materialized"
-	BroadcastRecipientStatusSettledExpired   BroadcastRecipientStatus = "settled_expired"
-	BroadcastRecipientStatusSettledCancelled BroadcastRecipientStatus = "settled_cancelled"
+	BroadcastRecipientStatusPending      BroadcastRecipientStatus = "pending"
+	BroadcastRecipientStatusMaterialized BroadcastRecipientStatus = "materialized"
 )
 
 // BroadcastABPhase is where the A/B test of a broadcast is.
@@ -214,11 +212,10 @@ const (
 type BroadcastCopyState string
 
 const (
-	BroadcastCopyStateNone     BroadcastCopyState = "none"
-	BroadcastCopyStateBuilding BroadcastCopyState = "building"
-	BroadcastCopyStateReady    BroadcastCopyState = "ready"
-	BroadcastCopyStatePurging  BroadcastCopyState = "purging"
-	BroadcastCopyStatePurged   BroadcastCopyState = "purged"
+	BroadcastCopyStateNone    BroadcastCopyState = "none"
+	BroadcastCopyStateReady   BroadcastCopyState = "ready"
+	BroadcastCopyStatePurging BroadcastCopyState = "purging"
+	BroadcastCopyStatePurged  BroadcastCopyState = "purged"
 )
 
 // BroadcastExecutionStep is the work a broadcast does next.

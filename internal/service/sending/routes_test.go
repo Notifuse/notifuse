@@ -15,7 +15,7 @@ var openState = domain.IntegrationState{Breaker: domain.CircuitBreakerStateOpen,
 
 func seeing(t *testing.T, queue *fakeQueue, workspace *domain.Workspace) *view {
 	t.Helper()
-	worker := newWorker(queue, newFakeIndex(), newFakeAttempts(true), &fakeBatches{}, &fakeBatches{}, &fakeBatches{}, fakeWorkspaces{}, testLogger(), WorkerConfig{})
+	worker := newWorker(queue, newFakeIndex(), newFakeAttempts(true), &fakeBroadcasts{}, &fakeBatches{}, &fakeBatches{}, &fakeBatches{}, fakeWorkspaces{}, testLogger(), WorkerConfig{})
 	seen, err := worker.see(context.Background(), workspace)
 	require.NoError(t, err)
 	return seen

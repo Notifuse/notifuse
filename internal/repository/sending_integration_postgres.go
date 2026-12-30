@@ -402,7 +402,7 @@ var claimChosenSQL = `UPDATE send_requests r
 	SET status = 'claimed', claim_token = gen_random_uuid(), claimed_at = clock_timestamp(),
 		lease_until = clock_timestamp() + $1::interval, attempts = r.attempts + 1, defer_reason = NULL,
 		chain_link_index = CASE WHEN ` + strings.ReplaceAll(requiredIntegrationSQL, "q.", "r.") + ` IS NOT NULL THEN r.chain_link_index
-			WHEN r.role = 'transactional' THEN $3::int ELSE $4::int END
+			WHEN r.role = 'transactional' THEN $3::int ELSE $4::int END, ` + claimedResumeSQL + `
 	WHERE r.id = ANY($2)
 	RETURNING ` + claimColumns
 
@@ -466,7 +466,8 @@ func (r *SendingRepository) Claim(ctx context.Context, workspaceID string, query
 
 // nextDueSQL gives, for each role, when its requests have something to do: an attempt, the end
 // of a lease, or their deadline. An attempt counts only when an integration can take it, also
-// after one that died: a lease that ended long ago would otherwise be due at every visit.
+// after one that died: a lease that ended long ago would otherwise be due at every visit. The
+// requests of a stopped broadcast have nothing to do, and the broadcasts themselves have.
 var nextDueSQL = `WITH due AS (
 		SELECT q.role, CASE
 			WHEN q.status = 'claimed' AND (q.lease_until > statement_timestamp() OR q.attempts >= q.max_attempts OR q.expires_at <= statement_timestamp()) THEN q.lease_until
@@ -477,10 +478,11 @@ var nextDueSQL = `WITH due AS (
 				ELSE ` + startsFromSQL("$6::int", "$7::int[]") + `
 			END THEN LEAST(q.eligible_at, q.expires_at)
 			ELSE q.expires_at END AS at
-		FROM send_requests q WHERE q.status <> 'paused'
+		FROM send_requests q WHERE q.status <> 'paused' AND ` + sendsSQL + `
 	)
 	SELECT (SELECT min(at) FROM due WHERE role = 'transactional'),
 		LEAST((SELECT min(at) FROM due WHERE role = 'marketing'),
+			(SELECT min(GREATEST(next_due_at, execution_lease_until)) FROM broadcasts WHERE next_due_at IS NOT NULL AND deleted_at IS NULL),
 			(SELECT min(GREATEST(due_at, COALESCE(lease_until, due_at))) FROM outbox WHERE done_at IS NULL AND kind = ANY($8)))`
 
 // startsFromSQL selects the requests whose place leads to an integration that can take them. In

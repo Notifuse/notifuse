@@ -10,7 +10,6 @@ import (
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/pkg/logger"
-	"github.com/Notifuse/notifuse/pkg/notifuse_mjml"
 	"github.com/google/uuid"
 )
 
@@ -172,53 +171,13 @@ func (s *queueMessageSender) SendBatch(
 		// Generate message ID
 		messageID := fmt.Sprintf("%s_%s", workspaceID, uuid.New().String())
 
-		// Default utm_content on a per-recipient copy: the broadcast is shared
-		// across recipients and A/B variants differ per recipient, so the shared
-		// UTM parameters must never be mutated.
-		var utmParams domain.UTMParameters
-		if broadcast.UTMParameters != nil {
-			utmParams = *broadcast.UTMParameters
-		}
-		if utmParams.Content == "" {
-			utmParams.Content = template.ID
-		}
-
-		// Build tracking settings for BuildTemplateData. Deliberately no identity
-		// token: BuildTemplateData reads the endpoint and the UTM fields and never
-		// looks at IdentifyToken, and the settings the link rewriter sees are built
-		// in buildQueueEntry below, which mints this recipient's own token there.
-		// Minting a second one here would encrypt a live per-recipient credential
-		// once more per contact in the batch loop and park it in a struct nothing
-		// reads.
-		//
-		// The tracking decision is applied here, before BuildTemplateData (which
-		// leaves tracking_opens_url empty when opens are not tracked), and the
-		// same decision goes to the compiler in buildQueueEntry.
+		// The tracking decision goes to the template data (tracking_opens_url is empty when
+		// opens are not tracked), and the same one to the compiler in buildQueueEntry.
 		decision := domain.ResolveEmailTracking(trackingPolicy, recipient.Contact, broadcast.TrackingMode)
-		trackingSettings := notifuse_mjml.TrackingSettings{
-			Endpoint:    endpoint,
-			UTMSource:   utmParams.Source,
-			UTMMedium:   utmParams.Medium,
-			UTMCampaign: utmParams.Campaign,
-			UTMContent:  utmParams.Content,
-			UTMTerm:     utmParams.Term,
-			WorkspaceID: workspaceID,
-			MessageID:   messageID,
-		}
-		decision.Apply(&trackingSettings)
-
-		// Build template data with all system variables (unsubscribe_url, notification_center_url, etc.)
-		req := domain.TemplateDataRequest{
-			WorkspaceID:         workspaceID,
-			WorkspaceSecretKey:  workspaceSecretKey,
-			WorkspaceWebsiteURL: websiteURL,
-			ContactWithList:     *recipient,
-			MessageID:           messageID,
-			TrackingSettings:    trackingSettings,
-			Broadcast:           broadcast,
-			WebVersion:          true,
-		}
-		data, err := domain.BuildTemplateData(req)
+		data, err := recipientData(recipientDataInput{
+			WorkspaceID: workspaceID, SecretKey: workspaceSecretKey, Endpoint: endpoint, WebsiteURL: websiteURL,
+			Broadcast: broadcast, TemplateID: template.ID, MessageID: messageID, Recipient: recipient, Tracking: decision,
+		})
 		if err != nil {
 			s.logger.WithFields(map[string]interface{}{
 				"broadcast_id": broadcastID,
@@ -237,14 +196,7 @@ func (s *queueMessageSender) SendBatch(
 		if broadcast.DataFeed != nil && broadcast.DataFeed.RecipientFeed != nil &&
 			broadcast.DataFeed.RecipientFeed.Enabled && s.dataFeedFetcher != nil {
 
-			payload := &domain.RecipientFeedRequestPayload{
-				Contact:   domain.BuildRecipientFeedContact(recipient.Contact),
-				List:      domain.RecipientFeedList{ID: recipient.ListID, Name: recipient.ListName},
-				Broadcast: domain.RecipientFeedBroadcast{ID: broadcast.ID, Name: broadcast.Name},
-				Workspace: domain.RecipientFeedWorkspace{ID: workspaceID},
-			}
-
-			feedData, feedErr := s.dataFeedFetcher.FetchRecipient(ctx, broadcast.DataFeed.RecipientFeed, payload)
+			feedData, feedErr := s.dataFeedFetcher.FetchRecipient(ctx, broadcast.DataFeed.RecipientFeed, recipientFeedPayload(workspaceID, broadcast, recipient))
 			if feedErr != nil {
 				s.logger.WithFields(map[string]interface{}{
 					"broadcast_id": broadcastID,
@@ -340,114 +292,23 @@ func (s *queueMessageSender) buildQueueEntry(
 	contactLanguage string,
 	workspaceDefaultLanguage string,
 ) (*domain.EmailQueueEntry, error) {
-	// Default utm_content on a per-recipient copy: the broadcast is shared
-	// across recipients and A/B variants differ per recipient, so the shared
-	// UTM parameters must never be mutated.
-	var utmParams domain.UTMParameters
-	if broadcast.UTMParameters != nil {
-		utmParams = *broadcast.UTMParameters
-	}
-	if utmParams.Content == "" {
-		utmParams.Content = template.ID
-	}
-
-	// This function builds one entry for one recipient, so the token minted
-	// here is that recipient's own. A mint failure is logged and the entry is
-	// built without it: an unidentified visit costs analytics precision, a
-	// dropped entry costs the email. No token is minted when the recipient's
-	// click consent does not allow it.
-	var identifyToken string
-	var identifyAllowedHosts []string
-	if decision.Identify {
-		var identifyErr error
-		identifyToken, identifyAllowedHosts, identifyErr = mintIdentifyToken(email, contactID, workspaceSecretKey, webAnalytics)
-		if identifyErr != nil {
-			s.logger.WithFields(map[string]interface{}{
-				"broadcast_id": broadcast.ID,
-				"workspace_id": workspaceID,
-				"recipient":    email,
-				"error":        identifyErr.Error(),
-			}).Warn("Failed to mint web analytics identity token, enqueueing without it")
-		}
-	}
-
-	// Build tracking settings
-	trackingSettings := notifuse_mjml.TrackingSettings{
-		Endpoint:             endpoint,
-		UTMSource:            utmParams.Source,
-		UTMMedium:            utmParams.Medium,
-		UTMCampaign:          utmParams.Campaign,
-		UTMContent:           utmParams.Content,
-		UTMTerm:              utmParams.Term,
-		WorkspaceID:          workspaceID,
-		MessageID:            messageID,
-		IdentifyToken:        identifyToken,
-		IdentifyAllowedHosts: identifyAllowedHosts,
-		SigningKey:           domain.TrackingSigningKey(workspaceSecretKey),
-	}
-	decision.Apply(&trackingSettings)
-
-	// Resolve language variant
-	renderedLanguage := template.ResolvedLanguage(contactLanguage, workspaceDefaultLanguage)
-	emailContent := template.EmailContentForLanguage(renderedLanguage)
-	if emailContent == nil {
-		return nil, fmt.Errorf("email content not available after language resolution")
-	}
-
-	// The variation's sender wins over the template's; a chosen sender that has gone is an
-	// error rather than the default sender.
-	sender, err := emailProvider.ResolveSender(broadcast.VariationSenderID(template.ID), emailContent.SenderID)
+	rendered, err := renderEmail(renderInput{
+		WorkspaceID: workspaceID, SecretKey: workspaceSecretKey, Endpoint: endpoint, WebAnalytics: webAnalytics, DefaultLanguage: workspaceDefaultLanguage,
+		Broadcast: broadcast, Template: template, MessageID: messageID, Email: email, ContactID: contactID, ContactLanguage: contactLanguage,
+		Data: data, Tracking: decision,
+		// The variation's sender wins over the template's; a chosen sender that has gone is an
+		// error rather than the default sender.
+		Sender: func(templateSenderID string) (*domain.EmailSender, error) {
+			return emailProvider.ResolveSender(broadcast.VariationSenderID(template.ID), templateSenderID)
+		},
+	}, s.logger, &s.customTextWarned)
 	if err != nil {
 		return nil, err
 	}
 
-	// Compile template with the provided data
-	compileReq := notifuse_mjml.CompileTemplateRequest{
-		WorkspaceID:      workspaceID,
-		MessageID:        messageID,
-		TemplateData:     data,
-		TrackingSettings: trackingSettings,
-	}
-	// Wires the resolved variant's tree/source + its inbox-preview override.
-	emailContent.ApplyToCompileRequest(&compileReq, nil)
-	compiledTemplate, err := notifuse_mjml.CompileTemplate(compileReq)
-	if err != nil {
-		return nil, fmt.Errorf("failed to compile template: %w", err)
-	}
-	if !compiledTemplate.Success || compiledTemplate.HTML == nil {
-		errMsg := "template compilation failed"
-		if compiledTemplate.Error != nil {
-			errMsg = compiledTemplate.Error.Message
-		}
-		return nil, fmt.Errorf("%s", errMsg)
-	}
-	htmlContent := *compiledTemplate.HTML
-	if compiledTemplate.TextError != "" {
-		key := fmt.Sprintf("%s/%s/%d", workspaceID, template.ID, template.Version)
-		if _, logged := s.customTextWarned.LoadOrStore(key, true); !logged {
-			s.logger.WithFields(map[string]interface{}{
-				"broadcast_id":     broadcast.ID,
-				"workspace_id":     workspaceID,
-				"template_id":      template.ID,
-				"template_version": template.Version,
-				"error":            compiledTemplate.TextError,
-			}).Warn("Custom text version could not be used, sending the automatic one")
-		}
-	}
-
-	// Process subject line through Liquid templating
-	subject, err := notifuse_mjml.ProcessLiquidTemplate(
-		emailContent.Subject,
-		data,
-		"email_subject",
-	)
-	if err != nil {
-		return nil, fmt.Errorf("failed to process subject: %w", err)
-	}
-
 	// Build the queue entry.
 	//
-	// Note what this stores: htmlContent carries this recipient's nf_id on every
+	// Note what this stores: the HTML carries this recipient's nf_id on every
 	// allowed link, and Payload is persisted as JSONB in the workspace's
 	// email_queue table. The row is deleted when the entry is sent
 	// (MarkAsSent) and when the worker gives up on it, but for as long as it
@@ -468,20 +329,20 @@ func (s *queueMessageSender) buildQueueEntry(
 		MessageID:     messageID,
 		TemplateID:    template.ID,
 		Payload: domain.EmailQueuePayload{
-			FromAddress:        sender.Email,
-			FromName:           sender.Name,
-			Subject:            subject,
-			HTMLContent:        htmlContent,
-			TextContent:        compiledTemplate.CustomText(),
+			FromAddress:        rendered.Sender.Email,
+			FromName:           rendered.Sender.Name,
+			Subject:            rendered.Subject,
+			HTMLContent:        rendered.HTML,
+			TextContent:        rendered.Text,
 			RateLimitPerMinute: emailProvider.RateLimitPerMinute,
 			EmailOptions: domain.EmailOptions{
-				ReplyTo: emailContent.ReplyTo,
+				ReplyTo: rendered.ReplyTo,
 			},
 			TemplateVersion:  int(template.Version),
 			ListID:           broadcast.Audience.List,
 			BlockingStatuses: broadcast.Audience.BlockingStatuses(),
 			TemplateData:     data, // Store template data for message history
-			RenderedLanguage: &renderedLanguage,
+			RenderedLanguage: &rendered.Language,
 		},
 		MaxAttempts: 3,
 		CreatedAt:   time.Now().UTC(),

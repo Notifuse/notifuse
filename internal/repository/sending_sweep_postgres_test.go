@@ -28,7 +28,7 @@ func TestSweepCandidatesAreOnlyRead(t *testing.T) {
 func TestSweepDecidesUnderLock(t *testing.T) {
 	now := time.Now().UTC()
 	steps := []sqlStep{
-		engineReady(), read(`SELECT contact_id FROM send_requests WHERE id = $1`, sendingTestContact), lockContactStep, lockTraceStep, lockRequestStep,
+		engineReady(), read(`SELECT contact_id, CASE WHEN source_kind = 'broadcast' THEN source_id END FROM send_requests WHERE id = $1`, sendingTestContact, nil), lockContactStep, lockTraceStep, lockRequestStep,
 		read(`SELECT clock_timestamp(), status, lease_until, expires_at, attempts, max_attempts FROM send_requests`, now, "queued", nil, now, 2, 8),
 	}
 	sweep := func(verdict domain.SendSweepVerdict) func(*SendingRepository) error {

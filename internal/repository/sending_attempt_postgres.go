@@ -17,7 +17,16 @@ import (
 const claimColumns = `r.id, r.source_kind, COALESCE(r.source_id, ''), r.role, r.commercial, r.priority, COALESCE(r.contact_id::text, ''),
 	r.contact_email, COALESCE(r.list_id, ''), COALESCE(r.contact_automation_id, ''), COALESCE(r.template_id, ''), COALESCE(r.template_version, 0),
 	r.status, r.expires_at, r.claim_token, r.lease_until, r.attempts, r.max_attempts,
-	COALESCE(r.forced_integration_id, ''), COALESCE(r.pinned_integration_id, ''), r.override_hard_bounce`
+	COALESCE(r.forced_integration_id, ''), COALESCE(r.pinned_integration_id, ''), r.override_hard_bounce,
+	COALESCE(r.ab_variation_index, 0), COALESCE(r.claimed_resume_seq, 0)`
+
+// claimedResumeSQL is what a claim writes of the broadcast of the request r: its emails do not leave with
+// a content older than its last resume.
+const claimedResumeSQL = `claimed_resume_seq = CASE WHEN r.source_kind = 'broadcast' THEN (SELECT b.resume_seq FROM broadcasts b WHERE b.id = r.source_id) END`
+
+// sendsSQL leaves out the requests of a broadcast that does not send now. A stopped broadcast puts its
+// requests aside, but one that an attempt held can come back to the queue after that.
+const sendsSQL = `(q.source_kind <> 'broadcast' OR EXISTS (SELECT 1 FROM broadcasts b WHERE b.id = q.source_id AND b.status = 'processing' AND b.deleted_at IS NULL))`
 
 // claimSQL gives the requests that chosen selects to a new attempt each. Each one gets a token
 // of its own, a new lease and one more attempt.
@@ -27,7 +36,7 @@ func claimSQL(chosen string) string {
 	)
 	UPDATE send_requests r
 	SET status = 'claimed', claim_token = gen_random_uuid(), claimed_at = clock_timestamp(),
-		lease_until = clock_timestamp() + $1::interval, attempts = r.attempts + 1, defer_reason = NULL
+		lease_until = clock_timestamp() + $1::interval, attempts = r.attempts + 1, defer_reason = NULL, ` + claimedResumeSQL + `
 	FROM chosen WHERE r.id = chosen.id
 	RETURNING ` + claimColumns
 }
@@ -38,10 +47,10 @@ const requiredIntegrationSQL = `COALESCE(q.pinned_integration_id, q.forced_integ
 // diedSQL selects the requests whose attempt died, that another one may still send. An email
 // that a provider is known to have taken is left to the sweep.
 const diedSQL = `q.status = 'claimed' AND q.lease_until <= statement_timestamp() AND q.expires_at > statement_timestamp() AND q.attempts < q.max_attempts
-	AND NOT EXISTS (SELECT 1 FROM message_history m WHERE m.id = q.id AND m.status = 'sent')`
+	AND NOT EXISTS (SELECT 1 FROM message_history m WHERE m.id = q.id AND m.status = 'sent') AND ` + sendsSQL
 
 // dueSQL selects the requests that wait for their next attempt.
-const dueSQL = `q.status IN ('queued', 'retry') AND q.eligible_at <= statement_timestamp() AND q.expires_at > statement_timestamp()`
+const dueSQL = `q.status IN ('queued', 'retry') AND q.eligible_at <= statement_timestamp() AND q.expires_at > statement_timestamp() AND ` + sendsSQL
 
 // claimWithoutIntegrationSQL takes the requests that no integration can send: the one they
 // require is not known, or their role has none.
@@ -59,7 +68,7 @@ func scanClaims(rows *sql.Rows, integrationID string) ([]domain.SendClaim, error
 		if err := rows.Scan(&r.ID, &r.Source, &r.SourceID, &r.Role, &r.Commercial, &r.Priority, &r.ContactID,
 			&r.ContactEmail, &r.ListID, &r.ContactAutomationID, &r.TemplateID, &r.TemplateVersion,
 			&r.Status, &r.ExpiresAt, &r.ClaimToken, &r.LeaseUntil, &r.Attempts, &r.MaxAttempts,
-			&r.ForcedIntegrationID, &r.PinnedIntegrationID, &r.OverrideHardBounce); err != nil {
+			&r.ForcedIntegrationID, &r.PinnedIntegrationID, &r.OverrideHardBounce, &r.Variation, &r.ResumeSeq); err != nil {
 			return nil, fmt.Errorf("failed to scan a claimed request: %w", err)
 		}
 		claims = append(claims, claim)
@@ -99,13 +108,15 @@ func (r *SendingRepository) LoadInputs(ctx context.Context, workspaceID string, 
 	if err != nil {
 		return inputs, err
 	}
-	var data, attachments sql.NullString
-	err = db.QueryRowContext(ctx, `SELECT encrypted_envelope, encrypted_template_data, encrypted_attachments FROM send_request_inputs WHERE request_id = $1`,
-		claim.Request.ID).Scan(&inputs.Sealed.Envelope, &data, &attachments)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return inputs, fmt.Errorf("failed to read the inputs: %w", err)
+	if claim.Request.Source != domain.SendSourceBroadcast { // the emails of a broadcast are built from it
+		var data, attachments sql.NullString
+		err = db.QueryRowContext(ctx, `SELECT encrypted_envelope, encrypted_template_data, encrypted_attachments FROM send_request_inputs WHERE request_id = $1`,
+			claim.Request.ID).Scan(&inputs.Sealed.Envelope, &data, &attachments)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return inputs, fmt.Errorf("failed to read the inputs: %w", err)
+		}
+		inputs.Sealed.TemplateData, inputs.Sealed.Attachments = data.String, attachments.String
 	}
-	inputs.Sealed.TemplateData, inputs.Sealed.Attachments = data.String, attachments.String
 
 	if claim.Request.ContactID == "" {
 		return inputs, nil
@@ -134,12 +145,18 @@ func (h heldRequest) accepted() bool {
 }
 
 // lockClaim locks the contact, the history and the request of a claim, in this order, then
-// checks that the claim still holds the request. The time is read after the locks.
-func lockClaim(ctx context.Context, tx *sql.Tx, claim domain.SendClaim) (heldRequest, error) {
+// checks that the claim still holds the request. The time is read after the locks. A claim that may pause
+// its broadcast locks it too, after the contact.
+func lockClaim(ctx context.Context, tx *sql.Tx, claim domain.SendClaim, pausesBroadcast bool) (heldRequest, error) {
 	var held heldRequest
 	var err error
 	if held.contactEmail, err = lockSendContact(ctx, tx, claim.Request.ContactID); err != nil {
 		return held, err
+	}
+	if pausesBroadcast {
+		if _, err := tx.ExecContext(ctx, `SELECT 1 FROM broadcasts WHERE id = $1 FOR UPDATE`, claim.Request.SourceID); err != nil {
+			return held, fmt.Errorf("failed to lock the broadcast: %w", err)
+		}
 	}
 	if held.messageStatus, err = lockSendTrace(ctx, tx, claim.Request.ID); err != nil {
 		return held, err
@@ -190,7 +207,7 @@ func (r *SendingRepository) Authorize(ctx context.Context, workspaceID string, c
 	var verdict domain.SendVerdict
 	accepted := false
 	err := r.inTx(ctx, workspaceID, false, func(tx *sql.Tx) error {
-		held, err := lockClaim(ctx, tx, claim)
+		held, err := lockClaim(ctx, tx, claim, false)
 		if err != nil {
 			return err
 		}
@@ -258,7 +275,26 @@ func readFinalCheck(ctx context.Context, tx *sql.Tx, request domain.SendRequest,
 	}
 
 	// A double opt-in email asks for the subscription: the status on its list does not stop it.
-	if request.ListID != "" && request.Role == domain.SendRoleMarketing {
+	if request.Source == domain.SendSourceBroadcast {
+		// One statement: a contact who leaves the list between two of them would be seen on it by one, and
+		// allowed by the other. The broadcast is not locked: a stop that comes after this finds an email that
+		// is leaving.
+		err := tx.QueryRowContext(ctx, `SELECT COALESCE(cl.status, ''), COALESCE(o.status, ''), COALESCE(b.status, ''), COALESCE(b.resume_seq, 0), CASE
+					WHEN $2 = '' THEN ''
+					WHEN l.id IS NULL THEN 'list_deleted'
+					WHEN cl.contact_id IS NULL OR cl.deleted_at IS NOT NULL THEN 'removed_from_list'
+					WHEN cl.status = 'pending' AND l.is_double_optin THEN 'double_optin_pending'
+					ELSE '' END
+				FROM (SELECT 1) one LEFT JOIN broadcasts b ON b.id = $4 AND b.deleted_at IS NULL
+					LEFT JOIN lists l ON l.id = $2 AND l.deleted_at IS NULL
+					LEFT JOIN contact_lists cl ON cl.contact_id = $1 AND cl.list_id = $2
+					LEFT JOIN contact_opt_out_hashes o ON o.email_hash = contact_opt_out_hash($3) AND o.list_id = $2`,
+			request.ContactID, request.ListID, request.ContactEmail, request.SourceID).
+			Scan(&check.ListStatus, &check.KeptListStatus, &check.BroadcastStatus, &check.BroadcastResumeSeq, &check.OutsideAudience)
+		if err != nil {
+			return fmt.Errorf("failed to read the broadcast and its audience: %w", err)
+		}
+	} else if request.ListID != "" && request.Role == domain.SendRoleMarketing {
 		err := tx.QueryRowContext(ctx, `SELECT
 				COALESCE((SELECT status FROM contact_lists WHERE contact_id = $1 AND list_id = $2), ''),
 				COALESCE((SELECT status FROM contact_opt_out_hashes WHERE email_hash = contact_opt_out_hash($3) AND list_id = $2), '')`,
@@ -292,10 +328,10 @@ func writeSendTrace(ctx context.Context, tx *sql.Tx, messageID string, trace dom
 	}
 	outcome, err := tx.ExecContext(ctx, `UPDATE message_history
 		SET smtp_message_id = $2, template_version = $3, message_data = $4, channel_options = $5::jsonb, opens_tracked = $6, clicks_tracked = $7,
-			updated_at = clock_timestamp()
+			template_id = COALESCE($8, template_id), updated_at = clock_timestamp()
 		WHERE id = $1 AND status = 'pending'`,
 		messageID, orNull(trace.SMTPMessageID), sql.NullInt64{Int64: trace.TemplateVersion, Valid: trace.TemplateVersion != 0}, data, options,
-		trace.OpensTracked, trace.ClicksTracked)
+		trace.OpensTracked, trace.ClicksTracked, orNull(trace.TemplateID))
 	if err != nil {
 		return fmt.Errorf("failed to write the history of the email: %w", err)
 	}
@@ -313,7 +349,7 @@ func (r *SendingRepository) Conclude(ctx context.Context, workspaceID string, cl
 	}
 	accepted := false
 	err := r.inTx(ctx, workspaceID, true, func(tx *sql.Tx) error {
-		held, err := lockClaim(ctx, tx, claim)
+		held, err := lockClaim(ctx, tx, claim, conclusion.PauseBroadcast != "")
 		if err != nil {
 			return err
 		}
@@ -324,8 +360,20 @@ func (r *SendingRepository) Conclude(ctx context.Context, workspaceID string, cl
 			}
 			return blockRefusedAddress(ctx, tx, conclusion.RefusedAddress)
 		}
+		if conclusion.FromContent || conclusion.PauseBroadcast != "" {
+			sends, err := broadcastLetsLeave(ctx, tx, claim.Request)
+			if err != nil {
+				return err
+			}
+			if !sends {
+				return writeRetry(ctx, tx, claim.Request.ID, domain.SendConclusion{FreeAttempt: true})
+			}
+		}
 		if err := concludeClaim(ctx, tx, claim, held, conclusion); err != nil {
 			return err
+		}
+		if conclusion.PauseBroadcast != "" {
+			return writePause(ctx, tx, claim.Request.SourceID, conclusion.PauseBroadcast)
 		}
 		if err := blockRefusedAddress(ctx, tx, conclusion.RefusedAddress); err != nil {
 			return err
@@ -339,6 +387,21 @@ func (r *SendingRepository) Conclude(ctx context.Context, workspaceID string, cl
 		return domain.ErrSendAlreadyAccepted
 	}
 	return err
+}
+
+// broadcastLetsLeave reports whether an email can still leave as far as its broadcast is concerned. One
+// that comes from no broadcast can.
+func broadcastLetsLeave(ctx context.Context, tx *sql.Tx, request domain.SendRequest) (bool, error) {
+	if request.Source != domain.SendSourceBroadcast {
+		return true, nil
+	}
+	var sends bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM broadcasts WHERE id = $1 AND status = 'processing' AND resume_seq = $2 AND deleted_at IS NULL)`,
+		request.SourceID, request.ResumeSeq).Scan(&sends)
+	if err != nil {
+		return false, fmt.Errorf("failed to read the broadcast: %w", err)
+	}
+	return sends, nil
 }
 
 // concludeClaim writes the end of an attempt whose email was not taken.

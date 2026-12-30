@@ -19,18 +19,19 @@ const (
 	minEffectDelay = 10 * time.Second
 	maxEffectDelay = time.Hour
 
-	// alertTimeout is how long new emails to the owners may start, and alertWriteTimeout bounds
-	// what is written after them. A stopping server waits for both.
-	alertTimeout      = 20 * time.Second
-	alertWriteTimeout = 5 * time.Second
+	// alertTimeout is how long new emails to the owners may start, and effectWriteTimeout bounds what is
+	// written after them, or after an effect that failed. A stopping server waits for both.
+	alertTimeout       = 20 * time.Second
+	effectWriteTimeout = 5 * time.Second
 )
 
 // appliedEffects are the kinds of effects this version knows how to carry out. The others wait.
 var appliedEffects = []domain.SendEffectKind{domain.SendEffectKindTimelineEvent, domain.SendEffectKindOutgoingWebhook, domain.SendEffectKindChainDownAlert,
-	domain.SendEffectKindAutomationExitOnReply}
+	domain.SendEffectKindAutomationExitOnReply, domain.SendEffectKindBroadcastAnnotation, domain.SendEffectKindBroadcastFinishedWebhook}
 
-// Effects carries out the side effects of sending: the timeline, the outgoing webhooks, the alerts
-// to the owners and the exit of the journeys whose contact replied.
+// Effects carries out the side effects of sending: the timeline, the outgoing webhooks, the marks of
+// the broadcasts on the charts, the alerts to the owners and the exit of the journeys whose contact
+// replied.
 type Effects struct {
 	store     EffectStore
 	owners    Owners
@@ -73,7 +74,10 @@ func (e *Effects) Run(ctx context.Context, workspaceID string) (bool, error) {
 			continue
 		}
 		if err := e.store.ApplyEffect(ctx, workspaceID, effect); err != nil && !errors.Is(err, domain.ErrSendLeaseLost) {
-			e.postpone(ctx, workspaceID, effect, err)
+			// With a time of its own: an effect that is too long for its step has to wait too.
+			writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), effectWriteTimeout)
+			e.postpone(writeCtx, workspaceID, effect, err)
+			cancel()
 		}
 	}
 	return full, nil
@@ -106,7 +110,7 @@ func (e *Effects) alert(ctx context.Context, workspaceID string, effect domain.S
 		err = e.owners.ChainDown(tellCtx, workspaceID, outage.Role)
 	}
 	// With a time of its own: the owners may have used all of theirs.
-	writeCtx, cancel := context.WithTimeout(ctx, alertWriteTimeout)
+	writeCtx, cancel := context.WithTimeout(ctx, effectWriteTimeout)
 	defer cancel()
 	if err == nil {
 		err = e.store.FinishEffect(writeCtx, workspaceID, effect)

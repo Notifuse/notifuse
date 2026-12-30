@@ -76,8 +76,9 @@ func TestEffectsAppliedTogetherLeaveOutWhatIsNotTheirs(t *testing.T) {
 	assert.EqualError(t, err, "failed to apply an effect: PostgreSQL error 22P02 (invalid_text_representation)")
 
 	repo, mock := newSendingTestRepository(t)
-	exit := domain.SendEffect{Kind: domain.SendEffectKindAutomationExitOnReply}
-	assert.ErrorContains(t, repo.ApplyEffects(context.Background(), "ws", []domain.SendEffect{exit}), "applied alone")
+	for _, kind := range []domain.SendEffectKind{domain.SendEffectKindAutomationExitOnReply, domain.SendEffectKindBroadcastAnnotation, domain.SendEffectKindBroadcastFinishedWebhook} {
+		assert.ErrorContains(t, repo.ApplyEffects(context.Background(), "ws", []domain.SendEffect{{Kind: kind}}), "applied alone", kind)
+	}
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 

@@ -104,6 +104,12 @@ type SendFinalCheck struct {
 	JourneyStatus ContactAutomationStatus
 	// ReplyPending tells that the contact replied, and that the reply will end the journey.
 	ReplyPending bool
+	// BroadcastStatus is the status of the broadcast of the email, or "" when it was deleted, and
+	// BroadcastResumeSeq how many times it was resumed.
+	BroadcastStatus    BroadcastStatus
+	BroadcastResumeSeq int
+	// OutsideAudience is why the contact is no longer one that the list of the broadcast reaches, or "".
+	OutsideAudience NotSentCause
 	// Integration is the state of the integration the email leaves by. It is not locked.
 	Integration IntegrationState
 }
@@ -116,7 +122,9 @@ type SendVerdict struct {
 
 // SendTrace is what the history keeps of an email that is about to leave.
 type SendTrace struct {
-	SMTPMessageID   string
+	SMTPMessageID string
+	// TemplateID is the template of the email, or "" for the one the history has.
+	TemplateID      string
 	TemplateVersion int64
 	MessageData     MessageData
 	// SecretKey is the key of the workspace, which encrypts MessageData.
@@ -153,6 +161,14 @@ type SendConclusion struct {
 	FreeAttempt bool
 	// ChainPlace is where in the chain the next attempt starts, or nil to leave it there.
 	ChainPlace *int
+
+	// FromContent tells that the content of the email is at fault. When its broadcast was stopped or
+	// resumed since the claim, the email goes back to the queue at no cost instead: the content can have
+	// been corrected.
+	FromContent bool
+	// PauseBroadcast pauses the broadcast of the email, for this cause, unless it was stopped or resumed
+	// since the claim.
+	PauseBroadcast BroadcastPauseCause
 }
 
 // SendSweepState is what is read under lock of a request that a sweep looks at.
@@ -165,6 +181,8 @@ type SendSweepState struct {
 	ExpiresAt     time.Time
 	Attempts      int
 	MaxAttempts   int
+	// Stopped tells that the broadcast of the email does not send now.
+	Stopped bool
 }
 
 // SendSweepVerdict is what a SendSweepState leads to. An empty one leaves the request.

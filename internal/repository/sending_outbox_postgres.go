@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/lib/pq"
@@ -108,7 +109,31 @@ var effectSQL = map[domain.SendEffectKind]string{
 		JOIN webhook_subscriptions s ON s.enabled AND 'email.' || (o.payload->>'event') = ANY(ARRAY(SELECT jsonb_array_elements_text(s.settings->'event_types')))
 		WHERE o.id = ANY($1::uuid[])
 		ON CONFLICT (id) DO NOTHING`,
+	// A broadcast has one mark on the charts. One that left again after it was a draft moves it.
+	domain.SendEffectKindBroadcastAnnotation: `INSERT INTO annotations (id, annotated_at, timezone, title, color, source, source_id)
+		SELECT md5(o.idempotency_key), (o.payload->>'at')::timestamptz, o.payload->>'timezone', COALESCE(NULLIF(left(btrim(b.name), 100), ''), 'Broadcast'),
+			'` + domain.AnnotationBroadcastColor + `', '` + domain.AnnotationSourceBroadcast + `', b.id
+		FROM outbox o JOIN broadcasts b ON b.id = o.payload->>'broadcast_id'
+		WHERE o.id = ANY($1::uuid[])
+		ON CONFLICT (source, source_id) WHERE source_id IS NOT NULL
+		DO UPDATE SET annotated_at = EXCLUDED.annotated_at, timezone = EXCLUDED.timezone, updated_at = clock_timestamp() WHERE annotations.annotated_at < EXCLUDED.annotated_at`,
+	domain.SendEffectKindBroadcastFinishedWebhook: `INSERT INTO webhook_deliveries (id, subscription_id, event_type, payload, status, attempts, max_attempts, next_attempt_at)
+		SELECT md5(o.idempotency_key || ':' || s.id)::uuid::text, s.id, '` + broadcastFinishedEvent + `',
+			jsonb_build_object('broadcast_id', b.id, 'name', b.name, 'status', o.payload->'status', 'event_timestamp', o.payload->'at', 'recipients', o.payload->'recipients',
+				'never_written_to', o.payload->'never_written_to')
+				|| CASE WHEN o.payload ? 'emails' THEN jsonb_build_object('emails', o.payload->'emails') ELSE '{}'::jsonb END,
+			'pending', 0, 10, NOW()
+		FROM outbox o JOIN broadcasts b ON b.id = o.payload->>'broadcast_id'
+		JOIN webhook_subscriptions s ON s.enabled AND '` + broadcastFinishedEvent + `' = ANY(ARRAY(SELECT jsonb_array_elements_text(s.settings->'event_types')))
+		WHERE o.id = ANY($1::uuid[])
+		ON CONFLICT (id) DO NOTHING`,
 }
+
+// broadcastFinishedEvent is the outgoing webhook that tells the end of a broadcast.
+const broadcastFinishedEvent = "broadcast.finished"
+
+// effectsAppliedTogether are the effects of one email each. The others are applied alone.
+var effectsAppliedTogether = []domain.SendEffectKind{domain.SendEffectKindTimelineEvent, domain.SendEffectKindOutgoingWebhook}
 
 // appliedEffectKinds are the effects that make a workspace due.
 func appliedEffectKinds() []string {
@@ -212,7 +237,7 @@ func (r *SendingRepository) ApplyEffects(ctx context.Context, workspaceID string
 	ids, tokens := make([]string, len(effects)), make([]string, len(effects))
 	var contactIDs []string
 	for i, effect := range effects {
-		if _, known := effectSQL[effect.Kind]; !known {
+		if !slices.Contains(effectsAppliedTogether, effect.Kind) {
 			return fmt.Errorf("effect %q is applied alone", effect.Kind)
 		}
 		ids[i], tokens[i] = effect.ID, effect.ClaimToken
@@ -248,7 +273,7 @@ func (r *SendingRepository) ApplyEffects(ctx context.Context, workspaceID string
 				applied[effect.Kind] = append(applied[effect.Kind], effect.ID)
 			}
 		}
-		for _, kind := range []domain.SendEffectKind{domain.SendEffectKindTimelineEvent, domain.SendEffectKindOutgoingWebhook} {
+		for _, kind := range effectsAppliedTogether {
 			if len(applied[kind]) == 0 {
 				continue
 			}

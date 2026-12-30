@@ -88,7 +88,7 @@ func sendingBroadcasts() []string {
 		checkNewRows("broadcasts", "broadcasts_ab_phase_check",
 			`ab_phase IN ('none', 'testing', 'waiting_winner', 'sending_winner')`),
 		checkNewRows("broadcasts", "broadcasts_copy_state_check",
-			`copy_state IN ('none', 'building', 'ready', 'purging', 'purged')`),
+			`copy_state IN ('none', 'ready', 'purging', 'purged')`),
 		checkNewRows("broadcasts", "broadcasts_execution_step_check",
 			`execution_step IN ('freeze_audience', 'materialize_sample', 'wait_winner', 'materialize_remainder', 'relaunch_slice', 'finalize')`),
 		`CREATE INDEX IF NOT EXISTS idx_broadcasts_next_due_at ON broadcasts(next_due_at) WHERE next_due_at IS NOT NULL`,

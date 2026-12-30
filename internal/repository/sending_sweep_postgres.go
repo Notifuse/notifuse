@@ -12,13 +12,14 @@ import (
 )
 
 // sweepCandidatesSQL finds the requests nobody will send: their deadline passed, or their
-// attempt died and no other one may follow. It locks nothing: each one is read again.
-const sweepCandidatesSQL = `(SELECT id FROM send_requests
-		WHERE status IN ('queued', 'retry') AND expires_at <= statement_timestamp() LIMIT $1)
+// attempt died and no other one may follow. Those of a stopped broadcast wait with it. It locks
+// nothing: each one is read again.
+const sweepCandidatesSQL = `(SELECT q.id FROM send_requests q
+		WHERE q.status IN ('queued', 'retry') AND q.expires_at <= statement_timestamp() AND ` + sendsSQL + ` LIMIT $1)
 	UNION ALL
 	(SELECT q.id FROM send_requests q
 		WHERE q.status = 'claimed' AND q.lease_until <= statement_timestamp()
-			AND (q.expires_at <= statement_timestamp() OR q.attempts >= q.max_attempts
+			AND ((q.expires_at <= statement_timestamp() OR q.attempts >= q.max_attempts) AND ` + sendsSQL + `
 				OR EXISTS (SELECT 1 FROM message_history m WHERE m.id = q.id AND m.status = 'sent')) LIMIT $1)
 	LIMIT $1`
 
@@ -50,8 +51,9 @@ func (r *SendingRepository) SweepCandidates(ctx context.Context, workspaceID str
 func (r *SendingRepository) SweepRequest(ctx context.Context, workspaceID, requestID string, decide func(domain.SendSweepState) domain.SendSweepVerdict) error {
 	return r.inTx(ctx, workspaceID, false, func(tx *sql.Tx) error {
 		// The contact is locked first, so its id is read before, without a lock.
-		var contactID sql.NullString
-		err := tx.QueryRowContext(ctx, `SELECT contact_id FROM send_requests WHERE id = $1`, requestID).Scan(&contactID)
+		var contactID, broadcastID sql.NullString
+		err := tx.QueryRowContext(ctx, `SELECT contact_id, CASE WHEN source_kind = 'broadcast' THEN source_id END FROM send_requests WHERE id = $1`, requestID).
+			Scan(&contactID, &broadcastID)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil // concluded meanwhile
 		}
@@ -62,6 +64,14 @@ func (r *SendingRepository) SweepRequest(ctx context.Context, workspaceID, reque
 		if err != nil {
 			return err
 		}
+		stopped := false
+		if broadcastID.Valid {
+			// Locked: the email would otherwise be told expired after the pause of its broadcast.
+			if stopped, err = lockStopped(ctx, tx, broadcastID.String); err != nil {
+				return err
+			}
+			sendingAfterSweepBroadcast(ctx, requestID)
+		}
 		message, err := lockSendTrace(ctx, tx, requestID)
 		if err != nil {
 			return err
@@ -69,7 +79,7 @@ func (r *SendingRepository) SweepRequest(ctx context.Context, workspaceID, reque
 		if _, err := tx.ExecContext(ctx, `SELECT 1 FROM send_requests WHERE id = $1 FOR UPDATE`, requestID); err != nil {
 			return fmt.Errorf("failed to lock the request: %w", err)
 		}
-		state := domain.SendSweepState{MessageStatus: domain.MessageStatus(message.String)}
+		state := domain.SendSweepState{MessageStatus: domain.MessageStatus(message.String), Stopped: stopped}
 		var leaseUntil sql.NullTime
 		err = tx.QueryRowContext(ctx, `SELECT clock_timestamp(), status, lease_until, expires_at, attempts, max_attempts FROM send_requests WHERE id = $1`,
 			requestID).Scan(&state.Now, &state.Status, &leaseUntil, &state.ExpiresAt, &state.Attempts, &state.MaxAttempts)
@@ -90,4 +100,15 @@ func (r *SendingRepository) SweepRequest(ctx context.Context, workspaceID, reque
 		}
 		return nil
 	})
+}
+
+// lockStopped keeps a broadcast from being stopped or resumed until the transaction ends, and reports
+// whether it is stopped.
+func lockStopped(ctx context.Context, tx *sql.Tx, broadcastID string) (bool, error) {
+	var sends bool
+	err := tx.QueryRowContext(ctx, `SELECT status = 'processing' AND deleted_at IS NULL FROM broadcasts WHERE id = $1 FOR SHARE`, broadcastID).Scan(&sends)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, fmt.Errorf("failed to lock the broadcast: %w", err)
+	}
+	return !sends, nil
 }

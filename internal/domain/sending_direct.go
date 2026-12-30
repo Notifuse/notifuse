@@ -197,6 +197,10 @@ type SendRequest struct {
 	ForcedIntegrationID string
 	PinnedIntegrationID string
 	OverrideHardBounce  bool
+	// Variation is the number of the variation an email of a broadcast is made from, from 1, and
+	// ResumeSeq the number of times the broadcast had been resumed when the email was claimed.
+	Variation int
+	ResumeSeq int
 }
 
 // RequiredIntegrationID is the only integration that may send the email, or "" when the one of

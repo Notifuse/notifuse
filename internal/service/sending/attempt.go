@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
@@ -23,6 +24,8 @@ import (
 const (
 	// buildTimeout bounds what an attempt does before its last check.
 	buildTimeout = 5 * time.Second
+	// RecipientFeedTimeout is what a broadcast adds to it, for the data feed of the recipient.
+	RecipientFeedTimeout = 10 * time.Second
 	// authorizeTimeout bounds the last check.
 	authorizeTimeout = 5 * time.Second
 	// transmitTimeout bounds the call to the provider.
@@ -70,31 +73,57 @@ func (a *Attempts) Run(ctx context.Context, workspaceID string, claim domain.Sen
 	budget, cancel := context.WithDeadline(context.WithoutCancel(ctx), claimedAt.Add(decision.AttemptBudget))
 	defer cancel()
 
-	var update domain.IntegrationUpdate
+	if conclusion, update := a.attempt(ctx, budget, workspaceID, claim); conclusion != nil {
+		a.conclude(budget, workspaceID, claim, *conclusion, update)
+	}
+}
+
+// attempt does everything but the write of the outcome. It returns nothing when the email is no longer
+// ours, or when the last check wrote what became of it. A panic costs an attempt to this email, and nothing
+// to the others.
+func (a *Attempts) attempt(ctx, budget context.Context, workspaceID string, claim domain.SendClaim) (conclusion *domain.SendConclusion, update domain.IntegrationUpdate) {
+	leaving := false
+	defer func() {
+		cause := recover()
+		if cause == nil {
+			return
+		}
+		// Its text can quote the data of the email: its type and where it comes from are enough.
+		a.log(workspaceID, claim.Request).WithFields(map[string]interface{}{"panic": fmt.Sprintf("%T", cause), "stack": string(debug.Stack())}).
+			Error("An attempt to send an email panicked")
+		conclusion, update = retried(claim.Request, backoff(claim.Request), domain.DeferReasonTransientError), nil
+		if leaving {
+			conclusion = retried(claim.Request, backoff(claim.Request), domain.DeferReasonAmbiguousRetry)
+			conclusion.Ambiguous, conclusion.IntegrationID = true, claim.IntegrationID
+		}
+	}()
+
 	prepared, conclusion := a.prepare(ctx, budget, workspaceID, claim)
 	if conclusion == nil {
 		prepared, conclusion = a.authorize(ctx, budget, workspaceID, claim, prepared)
-		if prepared == nil && conclusion == nil {
-			return // the email is no longer ours, or the check wrote what became of it
-		}
 	}
-	if conclusion == nil {
-		attemptBeforeTransmit(ctx, claim.Request.ID)
-		if ctx.Err() != nil {
-			conclusion = givenBack("")
-		} else {
-			conclusion, update = a.transmit(budget, claim, prepared)
-			attemptAfterTransmit(ctx, claim.Request.ID)
-		}
+	if prepared == nil || conclusion != nil {
+		return conclusion, nil
 	}
-	a.conclude(budget, workspaceID, claim, *conclusion, update)
+	attemptBeforeTransmit(ctx, claim.Request.ID)
+	if ctx.Err() != nil {
+		return givenBack(""), nil
+	}
+	leaving = true
+	conclusion, update = a.transmit(budget, claim, prepared)
+	attemptAfterTransmit(ctx, claim.Request.ID)
+	return conclusion, update
 }
 
 // prepare builds the email. It returns no email when the contact is gone or has another
 // address: the last check says what to do then.
 func (a *Attempts) prepare(ctx, budget context.Context, workspaceID string, claim domain.SendClaim) (*preparedEmail, *domain.SendConclusion) {
 	request := claim.Request
-	buildCtx, cancel := workingContext(ctx, budget, buildTimeout)
+	timeout := buildTimeout
+	if request.Source == domain.SendSourceBroadcast {
+		timeout += RecipientFeedTimeout
+	}
+	buildCtx, cancel := workingContext(ctx, budget, timeout)
 	defer cancel()
 
 	workspace, err := a.workspaces.GetByID(buildCtx, workspaceID)
@@ -114,18 +143,22 @@ func (a *Attempts) prepare(ctx, budget context.Context, workspaceID string, clai
 	if stored.Contact == nil || !strings.EqualFold(stored.Contact.Email, request.ContactEmail) {
 		return nil, nil // nothing is built for another address, even if the contact takes the first one back
 	}
-	inputs, err := openInputs(stored.Sealed, request.ID, a.secretKey)
-	if err != nil {
+	build := BuildRequest{
+		Workspace: workspace, IntegrationID: claim.IntegrationID, Provider: provider, MessageID: request.ID, Contact: stored.Contact,
+		// A fallback, or an integration that may have been one, can hold another address under the
+		// same sender.
+		SenderByAddress: request.ForcedIntegrationID == "" && (place > 0 || request.PinnedIntegrationID != ""),
+	}
+	if request.Source == domain.SendSourceBroadcast {
+		build.Broadcast = &BroadcastEmail{
+			BroadcastID: request.SourceID, ListID: request.ListID, Commercial: request.Commercial, Variation: request.Variation, ResumeSeq: request.ResumeSeq,
+		}
+	} else if build.Inputs, err = openInputs(stored.Sealed, request.ID, a.secretKey); err != nil {
 		a.log(workspaceID, request).WithField("error", err.Error()).Error("The inputs of an email cannot be read")
 		return nil, failed(domain.NotSentCauseBuildError)
 	}
 
-	built, err := a.builder.Build(buildCtx, BuildRequest{
-		Workspace: workspace, IntegrationID: claim.IntegrationID, Provider: provider, MessageID: request.ID, Contact: stored.Contact, Inputs: inputs,
-		// A fallback, or an integration that may have been one, can hold another address under the
-		// same sender.
-		SenderByAddress: request.ForcedIntegrationID == "" && (place > 0 || request.PinnedIntegrationID != ""),
-	})
+	built, err := a.builder.Build(buildCtx, build)
 	if err == nil {
 		err = a.transport.Prepare(buildCtx, &built.Request)
 	}
@@ -135,6 +168,14 @@ func (a *Attempts) prepare(ctx, budget context.Context, workspaceID string, clai
 		a.log(workspaceID, request).WithField("cause", string(final.Cause)).Warn("An email cannot be built")
 		conclusion := failed(final.Cause)
 		conclusion.Detail = historyText(final.Error())
+		conclusion.FromContent = request.Source == domain.SendSourceBroadcast
+		return nil, conclusion
+	}
+	var cannotBuild *domain.ErrBroadcastCannotBuild
+	if errors.As(err, &cannotBuild) && ctx.Err() == nil {
+		a.log(workspaceID, request).WithField("cause", string(cannotBuild.Cause)).Warn("The emails of a broadcast cannot be built, it is paused")
+		conclusion := givenBack("")
+		conclusion.PauseBroadcast = cannotBuild.Cause
 		return nil, conclusion
 	}
 	if err != nil {
@@ -142,13 +183,17 @@ func (a *Attempts) prepare(ctx, budget context.Context, workspaceID string, clai
 	}
 
 	built.Request.ExactOutcome = true
-	// From the address the email was taken with: that of its sender can be corrected meanwhile.
-	built.Request.SMTPMessageID = smtpMessageID(provider.Kind, request.ID, inputs.Envelope.SenderEmail)
+	from := built.Request.FromAddress
+	if build.Inputs != nil {
+		// The address the email was taken with: that of its sender can be corrected meanwhile.
+		from = build.Inputs.Envelope.SenderEmail
+	}
+	built.Request.SMTPMessageID = smtpMessageID(provider.Kind, request.ID, from)
 	return &preparedEmail{
 		request:        built.Request,
 		channelOptions: built.ChannelOptions,
 		trace: domain.SendTrace{
-			SMTPMessageID: built.Request.SMTPMessageID, TemplateVersion: built.TemplateVersion, MessageData: built.MessageData,
+			SMTPMessageID: built.Request.SMTPMessageID, TemplateID: built.TemplateID, TemplateVersion: built.TemplateVersion, MessageData: built.MessageData,
 			SecretKey: workspace.Settings.SecretKey, OpensTracked: built.OpensTracked, ClicksTracked: built.ClicksTracked,
 		},
 	}, nil
@@ -233,6 +278,8 @@ func decideDeparture(claim domain.SendClaim, check domain.SendFinalCheck, prepar
 		return conclude(&domain.SendConclusion{Status: domain.MessageStatusSkipped, Cause: domain.NotSentCauseContactDeleted, EraseContent: true})
 	case check.AddressChanged:
 		return conclude(&domain.SendConclusion{Status: domain.MessageStatusSkipped, Cause: domain.NotSentCauseAddressChanged, EraseContent: true})
+	case request.Source == domain.SendSourceBroadcast && !decision.BroadcastLetsLeave(check.BroadcastStatus, check.BroadcastResumeSeq, request.ResumeSeq):
+		return conclude(givenBack("")) // it waits with its broadcast, or leaves with the content of the resume
 	case !decision.CanTransmit(check.Now, check.ExpiresAt, check.ExpiresAt):
 		return conclude(&domain.SendConclusion{Status: domain.MessageStatusExpired, Cause: domain.NotSentCauseExpired})
 	case !decision.CanTransmit(check.Now, check.LeaseUntil, check.LeaseUntil), prepared == nil:
@@ -277,6 +324,10 @@ func journeyLetsEmailLeave(check domain.SendFinalCheck) bool {
 // why the email is skipped, when there is nobody left.
 func (p *preparedEmail) removeBlocked(request domain.SendRequest, check domain.SendFinalCheck) domain.NotSentCause {
 	main := blockOf(request, check)
+	cause := domain.NotSentCause(main)
+	if main == decision.RecipientOutsideAudience {
+		cause = check.OutsideAudience
+	}
 	var removed []domain.RemovedRecipient
 	allowedAmong := func(copies []string) []string {
 		var allowed []string
@@ -295,10 +346,10 @@ func (p *preparedEmail) removeBlocked(request domain.SendRequest, check domain.S
 	// comes back about it is found there.
 	told := domain.ChannelOptions{CC: cc, BCC: bcc}
 	if decision.SkipWithoutRecipient(main == decision.RecipientAllowed, len(cc)+len(bcc)) {
-		return domain.NotSentCause(main)
+		return cause
 	}
 	if main != decision.RecipientAllowed {
-		removed = append(removed, domain.RemovedRecipient{Address: p.request.To, Cause: domain.NotSentCause(main)})
+		removed = append(removed, domain.RemovedRecipient{Address: p.request.To, Cause: cause})
 		switch {
 		case p.request.Provider.Kind == domain.EmailProviderKindSMTP:
 			p.request.To = ""
@@ -310,7 +361,7 @@ func (p *preparedEmail) removeBlocked(request domain.SendRequest, check domain.S
 			p.request.To, bcc = bcc[0], nil
 		default:
 			// As the main recipient, a hidden copy would be shown to the others.
-			return domain.NotSentCause(main)
+			return cause
 		}
 	}
 	if len(removed) == 0 {
@@ -338,7 +389,7 @@ func blockOf(request domain.SendRequest, check domain.SendFinalCheck) decision.R
 	address := check.Addresses[request.ContactEmail]
 	state := decision.RecipientState{
 		HardBounced: address.HardBounced, Complained: address.Complained, SoftBounceBlocked: address.SoftBounceBlocked,
-		OverridesHardBounce: request.OverrideHardBounce,
+		OverridesHardBounce: request.OverrideHardBounce, OutsideAudience: check.OutsideAudience != "",
 	}
 	switch decision.StrongerListStatus(check.ListStatus, check.KeptListStatus) {
 	case domain.ContactListStatusUnsubscribed:
@@ -476,6 +527,10 @@ func (a *Attempts) conclude(budget context.Context, workspaceID string, claim do
 		err := a.store.Conclude(ctx, workspaceID, claim, conclusion, update)
 		if err == nil || errors.Is(err, domain.ErrSendLeaseLost) || errors.Is(err, domain.ErrSendAlreadyAccepted) {
 			return
+		}
+		if conclusion.PauseBroadcast != "" {
+			// The attempt counts: it would otherwise call the data feed again and again.
+			conclusion = *a.interrupted(ctx, claim.Request, "failed to pause the broadcast", err)
 		}
 		select {
 		case <-ctx.Done():

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/service/broadcast"
 	"github.com/Notifuse/notifuse/internal/service/sending"
 )
 
@@ -15,6 +16,7 @@ import (
 type SendingEmailBuilder struct {
 	emails      *EmailService
 	automations *automationEmailBuilder
+	broadcasts  *broadcastEmailBuilder
 	templates   domain.TemplateRepository
 	lists       domain.ListRepository
 	apiEndpoint string
@@ -26,20 +28,26 @@ var (
 )
 
 // NewSendingEmailBuilder returns a SendingEmailBuilder.
-func NewSendingEmailBuilder(emails *EmailService, templates domain.TemplateRepository, lists domain.ListRepository) *SendingEmailBuilder {
+func NewSendingEmailBuilder(emails *EmailService, templates domain.TemplateRepository, lists domain.ListRepository, broadcasts domain.BroadcastRepository, versions BroadcastTemplateVersions, feeds broadcast.DataFeedFetcher) *SendingEmailBuilder {
 	return &SendingEmailBuilder{
 		emails: emails,
 		automations: &automationEmailBuilder{
 			listRepo: lists, companyReader: emails.companyReader, apiEndpoint: emails.apiEndpoint, logger: emails.logger,
 		},
+		broadcasts: newBroadcastEmailBuilder(broadcasts, versions, templates, lists,
+			broadcast.NewEmailRenderer(feeds, emails.companyReader, emails.logger), emails.apiEndpoint),
 		templates:   templates,
 		lists:       lists,
 		apiEndpoint: emails.apiEndpoint,
 	}
 }
 
-// Build renders an email from its inputs, for its contact and its template as they are now.
+// Build renders an email from its inputs or from its broadcast, for its contact and its template as they
+// are now.
 func (b *SendingEmailBuilder) Build(ctx context.Context, request sending.BuildRequest) (*sending.BuiltEmail, error) {
+	if request.Broadcast != nil {
+		return b.broadcasts.build(ctx, request)
+	}
 	envelope, provider := request.Inputs.Envelope, request.Provider
 	options := envelope.Options
 	options.Attachments = request.Inputs.Attachments

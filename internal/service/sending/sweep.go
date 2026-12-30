@@ -52,7 +52,7 @@ func decideSweep(state domain.SendSweepState) domain.SendSweepVerdict {
 		return domain.SendSweepVerdict{Delete: true} // concluded, or without a history: nothing can be sent
 	}
 	switch {
-	case state.Status == domain.SendRequestStatusPaused:
+	case state.Status == domain.SendRequestStatusPaused, state.Stopped:
 		return domain.SendSweepVerdict{}
 	case !state.ExpiresAt.After(state.Now):
 		return domain.SendSweepVerdict{Conclusion: &domain.SendConclusion{Status: domain.MessageStatusExpired, Cause: domain.NotSentCauseExpired}}

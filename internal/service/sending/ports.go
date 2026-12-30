@@ -13,7 +13,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain"
 )
 
-//go:generate mockgen -destination mock_ports_test.go -package sending -self_package github.com/Notifuse/notifuse/internal/service/sending github.com/Notifuse/notifuse/internal/service/sending AdmissionStore,Builder,Workspaces,Notifications,Hints,AttemptStore,Transport,SweepStore,EffectStore,WorkIndex,QueueStore,ChainStore,Owners,ReturnStore
+//go:generate mockgen -destination mock_ports_test.go -package sending -self_package github.com/Notifuse/notifuse/internal/service/sending github.com/Notifuse/notifuse/internal/service/sending AdmissionStore,Builder,Workspaces,Notifications,Hints,AttemptStore,Transport,SweepStore,EffectStore,WorkIndex,QueueStore,ChainStore,Owners,ReturnStore,BroadcastStore,BroadcastControlStore,GlobalFeeds,Templates
 
 // AdmissionStore writes the emails the engine takes. Each write is one transaction, which
 // refuses to start while the workspace is being upgraded (domain.ErrSendingDraining).
@@ -37,8 +37,8 @@ type AdmissionStore interface {
 
 // Builder builds the emails.
 type Builder interface {
-	// Build reads and computes only. A *domain.SendBuildError is final; any other error is a
-	// temporary one.
+	// Build computes, reads, and calls the data feed of a broadcast. A *domain.SendBuildError is final, a
+	// *domain.ErrBroadcastCannotBuild pauses the broadcast, and any other error is a temporary one.
 	Build(ctx context.Context, request BuildRequest) (*BuiltEmail, error)
 }
 
@@ -49,16 +49,30 @@ type BuildRequest struct {
 	Provider      *domain.EmailProvider
 	MessageID     string
 	Contact       *domain.Contact
-	Inputs        *domain.SendInputs
+	// Inputs is what the email was taken with. An email of a broadcast has none, and Broadcast instead.
+	Inputs    *domain.SendInputs
+	Broadcast *BroadcastEmail
 	// SenderByAddress asks for the very address the email was taken with. Without it, the
 	// address of the same sender may have been corrected meanwhile.
 	SenderByAddress bool
+}
+
+// BroadcastEmail is what tells an email of a broadcast from the others.
+type BroadcastEmail struct {
+	BroadcastID string
+	ListID      string
+	Commercial  bool
+	// Variation is the number of the variation it is made from, from 1.
+	Variation int
+	// ResumeSeq is how many times the broadcast had been resumed when the email was claimed.
+	ResumeSeq int
 }
 
 // BuiltEmail is an email ready for a provider, with what its history keeps of it.
 type BuiltEmail struct {
 	Request         domain.SendEmailProviderRequest
 	SenderID        string
+	TemplateID      string
 	TemplateVersion int64
 	MessageData     domain.MessageData
 	ChannelOptions  *domain.ChannelOptions
@@ -128,6 +142,79 @@ type QueueStore interface {
 	// NextDue tells when the workspace has work again.
 	NextDue(ctx context.Context, workspaceID string, query domain.SendDueQuery) (domain.SendNextDue, error)
 	IntegrationStore
+}
+
+// BroadcastStore writes the steps of the broadcasts. Each step is one transaction, which checks under lock
+// that the run still holds the broadcast (domain.ErrBroadcastRunLost). Those that take allowed also check it
+// there: they write nothing and return false when the step no longer applies.
+type BroadcastStore interface {
+	// ClaimBroadcast takes the broadcast that has been due for the longest, or returns nil.
+	ClaimBroadcast(ctx context.Context, workspaceID string, lease, departureLease time.Duration) (*domain.BroadcastRun, error)
+	// NextBroadcast returns in how long a broadcast is due, or 0 when none is.
+	NextBroadcast(ctx context.Context, workspaceID string) (time.Duration, error)
+	BroadcastState(ctx context.Context, workspaceID string, run domain.BroadcastRun) (domain.BroadcastState, error)
+	BroadcastWork(ctx context.Context, workspaceID, broadcastID string) (domain.BroadcastWork, error)
+	// DepartBroadcast copies the audience and starts the broadcast. It returns a
+	// *domain.ErrBroadcastAudienceGone when the list or a segment no longer exists.
+	DepartBroadcast(ctx context.Context, workspaceID string, run domain.BroadcastRun, departure domain.BroadcastDeparture) error
+	FailBroadcast(ctx context.Context, workspaceID string, run domain.BroadcastRun, reason domain.BroadcastFailureReason) error
+	// PauseBroadcastRun pauses the broadcast of a run. One that has no email left is lost instead: it only has to end.
+	PauseBroadcastRun(ctx context.Context, workspaceID string, run domain.BroadcastRun, cause domain.BroadcastPauseCause) error
+	CreateBroadcastEmails(ctx context.Context, workspaceID string, run domain.BroadcastRun, slice domain.BroadcastSlice, allowed func(domain.BroadcastState) bool) (bool, error)
+	// RelaunchBroadcastEmails sends again the emails that failed or expired, among the next recipients.
+	RelaunchBroadcastEmails(ctx context.Context, workspaceID string, run domain.BroadcastRun, slice domain.BroadcastSlice, allowed func(domain.BroadcastState) bool) (bool, error)
+	EndBroadcastSample(ctx context.Context, workspaceID string, run domain.BroadcastRun, allowed func(domain.BroadcastState) bool) (bool, error)
+	// BroadcastTestResults returns what each variation obtained, in their order.
+	BroadcastTestResults(ctx context.Context, workspaceID string, run domain.BroadcastRun, variations int) ([]domain.BroadcastVariationResult, error)
+	PickBroadcastWinner(ctx context.Context, workspaceID string, run domain.BroadcastRun, winner domain.BroadcastWinner, allowed func(domain.BroadcastState) bool) (bool, error)
+	StopBroadcastCreation(ctx context.Context, workspaceID string, run domain.BroadcastRun, allowed func(domain.BroadcastState) bool) (bool, error)
+	CancelBroadcastEmails(ctx context.Context, workspaceID string, run domain.BroadcastRun, limit int, allowed func(domain.BroadcastState) bool) (bool, error)
+	// BroadcastOutcomes counts the emails by status, in JSON. It returns nil when no webhook asks for them.
+	BroadcastOutcomes(ctx context.Context, workspaceID, broadcastID string) ([]byte, error)
+	FinishBroadcast(ctx context.Context, workspaceID string, run domain.BroadcastRun, outcomes []byte, allowed func(domain.BroadcastState) bool) (bool, error)
+	// EndBroadcastRun ends a run that went well, ReleaseBroadcast one that was cut short and does not count,
+	// and RetryBroadcast one that failed. The broadcast is looked at again after the delay, or only once its
+	// user acts when it is 0. None does anything when the run no longer holds the broadcast.
+	EndBroadcastRun(ctx context.Context, workspaceID string, run domain.BroadcastRun, next time.Duration) error
+	ReleaseBroadcast(ctx context.Context, workspaceID string, run domain.BroadcastRun, next time.Duration) error
+	RetryBroadcast(ctx context.Context, workspaceID string, run domain.BroadcastRun, delay time.Duration) error
+	// IntegrationUsage returns what integrations sent in the last 24 hours, and since monthStart.
+	IntegrationUsage(ctx context.Context, workspaceID string, integrationIDs []string, monthStart time.Time) (map[string]domain.IntegrationUsage, error)
+}
+
+// BroadcastControlStore writes what the users ask of the broadcasts. Each write is one transaction that locks
+// the broadcast, then calls allowed or change: an error of theirs undoes everything and is returned as is. A
+// deleted broadcast is a *domain.ErrBroadcastNotFound.
+type BroadcastControlStore interface {
+	// ReadBroadcast reads a broadcast without a lock.
+	ReadBroadcast(ctx context.Context, workspaceID, broadcastID string) (domain.BroadcastStanding, domain.BroadcastSettings, error)
+	// ListName returns the name of a list, or "" when it does not exist.
+	ListName(ctx context.Context, workspaceID, listID string) (string, error)
+	// BroadcastUnfinished reports whether an email failed or expired, or was never created.
+	BroadcastUnfinished(ctx context.Context, workspaceID, broadcastID string) (bool, error)
+	// ScheduleBroadcast plans the start of a broadcast: at once when at is zero.
+	ScheduleBroadcast(ctx context.Context, workspaceID, broadcastID string, at time.Time, change domain.BroadcastChange) error
+	EditBroadcast(ctx context.Context, workspaceID, broadcastID string, change domain.BroadcastChange) error
+	DraftBroadcast(ctx context.Context, workspaceID, broadcastID string, allowed func(domain.BroadcastStanding) error) error
+	PauseBroadcast(ctx context.Context, workspaceID, broadcastID string, allowed func(domain.BroadcastStanding) error) error
+	// ResumeBroadcast and RelaunchBroadcast give the emails that have no outcome validity to leave.
+	ResumeBroadcast(ctx context.Context, workspaceID, broadcastID string, validity time.Duration, allowed func(domain.BroadcastStanding) error) error
+	RelaunchBroadcast(ctx context.Context, workspaceID, broadcastID string, validity time.Duration, allowed func(domain.BroadcastStanding) error) error
+	CancelBroadcast(ctx context.Context, workspaceID, broadcastID string, allowed func(domain.BroadcastStanding) error) error
+	// ChooseBroadcastWinner does nothing when templateID is already the winner.
+	ChooseBroadcastWinner(ctx context.Context, workspaceID, broadcastID, templateID string, allowed func(domain.BroadcastStanding) error) error
+	DeleteBroadcast(ctx context.Context, workspaceID, broadcastID string, allowed func(domain.BroadcastStanding) error) error
+}
+
+// GlobalFeeds reads the data feed that all the emails of a broadcast share. It returns nil when the feed is
+// disabled.
+type GlobalFeeds interface {
+	FetchGlobal(ctx context.Context, settings *domain.GlobalFeedSettings, payload *domain.GlobalFeedRequestPayload) (map[string]interface{}, error)
+}
+
+// Templates reads the templates. A version 0 is the last one.
+type Templates interface {
+	GetTemplateByID(ctx context.Context, workspaceID, id string, version int64) (*domain.Template, error)
 }
 
 // ChainStore holds since when a chain cannot send.

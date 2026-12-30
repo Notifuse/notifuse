@@ -38,7 +38,7 @@ func with(steps []sqlStep, more ...sqlStep) []sqlStep {
 func claimRow(id string) []driver.Value {
 	now := time.Now().UTC()
 	return []driver.Value{id, "transactional", "order", "transactional", false, 2, sendingTestContact, "ada@example.test", "", "", "tpl", 3,
-		"claimed", now, "token", now, 1, 8, "", "", false}
+		"claimed", now, "token", now, 1, 8, "", "", false, 0, 0}
 }
 
 func TestClaimWithoutAnIntegration(t *testing.T) {

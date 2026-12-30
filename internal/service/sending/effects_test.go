@@ -16,7 +16,8 @@ import (
 
 func TestEffectsClaimOnlyTheKindsTheyApply(t *testing.T) {
 	store := NewMockEffectStore(gomock.NewController(t))
-	store.EXPECT().ClaimEffects(gomock.Any(), testWorkspace, []domain.SendEffectKind{domain.SendEffectKindTimelineEvent, domain.SendEffectKindOutgoingWebhook, domain.SendEffectKindChainDownAlert, domain.SendEffectKindAutomationExitOnReply}, effectsBatch).Return(nil, nil)
+	store.EXPECT().ClaimEffects(gomock.Any(), testWorkspace, []domain.SendEffectKind{domain.SendEffectKindTimelineEvent, domain.SendEffectKindOutgoingWebhook, domain.SendEffectKindChainDownAlert, domain.SendEffectKindAutomationExitOnReply,
+		domain.SendEffectKindBroadcastAnnotation, domain.SendEffectKindBroadcastFinishedWebhook}, effectsBatch).Return(nil, nil)
 	again, err := NewEffects(store, nil, testLogger()).Run(context.Background(), testWorkspace)
 	require.NoError(t, err)
 	assert.False(t, again)
@@ -48,6 +49,38 @@ func TestFailedEffectWaitsLongerEachTimeThenIsGivenUp(t *testing.T) {
 			}
 			effects := NewEffects(store, nil, testLogger())
 			_, err := effects.Run(context.Background(), testWorkspace)
+			require.NoError(t, err)
+			assert.Equal(t, tt.abandoned, effects.Abandoned() == 1)
+		})
+	}
+}
+
+// An effect that used all the time of its write is still put off, or given up after three days.
+func TestEffectThatTakesTooLongIsPutOff(t *testing.T) {
+	for name, tt := range map[string]struct {
+		effect    domain.SendEffect
+		abandoned bool
+	}{"the first time": {domain.SendEffect{Attempts: 1}, false}, "after three days": {domain.SendEffect{Attempts: 40, Age: 72 * time.Hour}, true}} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			store := NewMockEffectStore(gomock.NewController(t))
+			store.EXPECT().ClaimEffects(gomock.Any(), testWorkspace, gomock.Any(), gomock.Any()).Return([]domain.SendEffect{tt.effect}, nil)
+			store.EXPECT().ApplyEffect(gomock.Any(), testWorkspace, tt.effect).DoAndReturn(func(applying context.Context, _ string, _ domain.SendEffect) error {
+				cancel() // its time is over
+				<-applying.Done()
+				return applying.Err()
+			})
+			if tt.abandoned {
+				store.EXPECT().AbandonEffect(gomock.Any(), testWorkspace, tt.effect).DoAndReturn(func(ctx context.Context, _ string, _ domain.SendEffect) error { return ctx.Err() })
+			} else {
+				store.EXPECT().RetryEffect(gomock.Any(), testWorkspace, tt.effect, minEffectDelay).DoAndReturn(func(ctx context.Context, _ string, _ domain.SendEffect, _ time.Duration) error {
+					assert.NoError(t, ctx.Err(), "it has a time of its own")
+					return nil
+				})
+			}
+			effects := NewEffects(store, nil, testLogger())
+			_, err := effects.Run(ctx, testWorkspace)
 			require.NoError(t, err)
 			assert.Equal(t, tt.abandoned, effects.Abandoned() == 1)
 		})

@@ -127,6 +127,45 @@ func TestDataFeedFetcher_FetchRecipient_CancelledInFlight_NotRetried(t *testing.
 	assert.Less(t, elapsed, fetcher.recipientRetryDelay, "a cancelled request is not retried")
 }
 
+// The caller of FetchRecipientOnce waits as long as it says, and decides what a failure is worth.
+func TestDataFeedFetcher_FetchRecipientOnce(t *testing.T) {
+	t.Run("a failure is not retried", func(t *testing.T) {
+		log, _ := newFieldRecorder(gomock.NewController(t))
+		server, hits := countingServer(t, http.StatusInternalServerError, "away")
+		result, err := NewUnsafeDataFeedFetcher(log).FetchRecipientOnce(context.Background(), &domain.RecipientFeedSettings{Enabled: true, URL: server.URL}, recipientPayload(), time.Second)
+		require.Error(t, err)
+		assert.Nil(t, result)
+		assert.Equal(t, int32(1), hits.Load())
+	})
+	t.Run("a slow answer is given up on time", func(t *testing.T) {
+		log, _ := newFieldRecorder(gomock.NewController(t))
+		server, _, hits := blockingServer(t)
+		start := time.Now()
+		_, err := NewUnsafeDataFeedFetcher(log).FetchRecipientOnce(context.Background(), &domain.RecipientFeedSettings{Enabled: true, URL: server.URL}, recipientPayload(), 100*time.Millisecond)
+		require.Error(t, err)
+		assert.Less(t, time.Since(start), 2*time.Second)
+		assert.Equal(t, int32(1), hits.Load())
+	})
+	t.Run("an answer", func(t *testing.T) {
+		log, _ := newFieldRecorder(gomock.NewController(t))
+		server, hits := countingServer(t, http.StatusOK, `{"points": 12}`)
+		result, err := NewUnsafeDataFeedFetcher(log).FetchRecipientOnce(context.Background(), &domain.RecipientFeedSettings{Enabled: true, URL: server.URL}, recipientPayload(), time.Second)
+		require.NoError(t, err)
+		assert.EqualValues(t, 12, result["points"])
+		assert.Equal(t, int32(1), hits.Load())
+	})
+	t.Run("a feed that is off", func(t *testing.T) {
+		log, _ := newFieldRecorder(gomock.NewController(t))
+		server, hits := countingServer(t, http.StatusOK, `{}`)
+		for _, settings := range []*domain.RecipientFeedSettings{nil, {URL: server.URL}} {
+			result, err := NewUnsafeDataFeedFetcher(log).FetchRecipientOnce(context.Background(), settings, recipientPayload(), time.Second)
+			require.NoError(t, err)
+			assert.Nil(t, result)
+		}
+		assert.Zero(t, hits.Load())
+	})
+}
+
 // A 200 that is not JSON is the feed's bug, not a transient fault: no retry.
 func TestDataFeedFetcher_FetchRecipient_InvalidJSON_NotRetried(t *testing.T) {
 	ctrl := gomock.NewController(t)

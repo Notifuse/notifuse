@@ -23,6 +23,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/repository"
 	"github.com/Notifuse/notifuse/internal/service"
+	"github.com/Notifuse/notifuse/internal/service/broadcast"
 	"github.com/Notifuse/notifuse/internal/service/sending"
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/Notifuse/notifuse/tests/testutil"
@@ -239,6 +240,8 @@ type sendingBench struct {
 	templates     domain.TemplateRepository
 	admission     *sending.Admission
 	attempts      *sending.Attempts
+	broadcasts    *sending.Broadcasts
+	control       *sending.BroadcastControl
 	owners        sending.Owners
 	log           logger.Logger
 }
@@ -273,7 +276,10 @@ func newSendingBench(t *testing.T) *sendingBench {
 		repository.NewMessageHistoryRepository(b.workspaces), http.DefaultClient, "https://api.acme.test", "https://api.acme.test",
 		repository.NewTemplateCompanyRepository(b.workspaces))
 	emails.SetDKIMKeyStore(service.NewDKIMKeyStore(b.workspaces, sendingSecret))
-	b.builder = service.NewSendingEmailBuilder(emails, b.templates, repository.NewListRepository(b.workspaces))
+	b.builder = service.NewSendingEmailBuilder(emails, b.templates, repository.NewListRepository(b.workspaces), repository.NewBroadcastRepository(b.workspaces), b.repo,
+		broadcast.NewUnsafeDataFeedFetcher(b.log))
+	b.broadcasts = sending.NewBroadcasts(b.repo, b.workspaces, b.log, sending.BroadcastConfig{})
+	b.control = sending.NewBroadcastControl(b.repo, b.workspaces, b.templates, broadcast.NewUnsafeDataFeedFetcher(b.log), b.index, b.log)
 	b.attempts = sending.NewAttempts(b.repo, b.builder, b.builder, b.workspaces, b.log, sendingSecret)
 	b.admission = b.newAdmission(b.builder, b.index, false)
 
@@ -329,7 +335,7 @@ func (b *sendingBench) newServer(config sending.WorkerConfig) *sending.Worker {
 	if config.PollInterval == 0 {
 		config.PollInterval = 50 * time.Millisecond
 	}
-	return sending.NewWorker(b.repo, b.index, b.attempts, sending.NewSweep(b.repo), sending.NewEffects(b.repo, b.owners, b.log),
+	return sending.NewWorker(b.repo, b.index, b.attempts, b.broadcasts, sending.NewSweep(b.repo), sending.NewEffects(b.repo, b.owners, b.log),
 		sending.NewChainAlerts(b.repo, b.workspaces), b.workspaces, b.log, config)
 }
 
@@ -484,8 +490,8 @@ func (b *sendingBench) requireConsistent() {
 		"every pending email has a request")
 	assert.Empty(b.t, queryStrings(b.t, b.db, `SELECT id FROM send_requests q WHERE NOT EXISTS (SELECT 1 FROM message_history m WHERE m.id = q.id AND m.status = 'pending')`),
 		"every request has a pending email")
-	assert.Empty(b.t, queryStrings(b.t, b.db, `SELECT id FROM send_requests q WHERE NOT EXISTS (SELECT 1 FROM send_request_inputs i WHERE i.request_id = q.id)`),
-		"every request has its inputs")
+	assert.Empty(b.t, queryStrings(b.t, b.db, `SELECT id FROM send_requests q WHERE (q.source_kind = 'broadcast') = EXISTS (SELECT 1 FROM send_request_inputs i WHERE i.request_id = q.id)`),
+		"every request has its inputs, but those of the broadcasts")
 	assert.Empty(b.t, queryStrings(b.t, b.db, `SELECT request_id FROM send_request_inputs i WHERE NOT EXISTS (SELECT 1 FROM message_history m WHERE m.id = i.request_id AND m.status IN ('pending', 'failed'))`),
 		"the inputs go when the email can no longer be sent")
 	assert.Empty(b.t, queryStrings(b.t, b.db, `SELECT id FROM message_history WHERE status = 'sent' AND (sent_at IS NULL OR cause IS NOT NULL OR failed_at IS NOT NULL)`),
