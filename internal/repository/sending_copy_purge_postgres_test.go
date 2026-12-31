@@ -29,16 +29,16 @@ func TestPurgeOfACopy(t *testing.T) {
 		requireAllOrNothing(t, []sqlStep{engineReady(), find.empty()}, purge(0, false))
 	})
 	t.Run("a relaunch began meanwhile", func(t *testing.T) {
-		requireAllOrNothing(t, []sqlStep{engineReady(), find, standing("processing", "ready", false, false, false, false, true)}, purge(0, false))
+		requireAllOrNothing(t, []sqlStep{engineReady(), find, standing("sending", "ready", false, false, false, false, true)}, purge(0, false))
 	})
 	t.Run("a full slice", func(t *testing.T) {
-		requireAllOrNothing(t, []sqlStep{engineReady(), find, standing("processed", "purging", false, true, false, false, true), read(`SELECT (SELECT count(*) FROM deleted), (SELECT count(*) FROM next)`, 2, 2)}, purge(2, true))
+		requireAllOrNothing(t, []sqlStep{engineReady(), find, standing("completed", "purging", false, true, false, false, true), read(`SELECT (SELECT count(*) FROM deleted), (SELECT count(*) FROM next)`, 2, 2)}, purge(2, true))
 	})
 	t.Run("a full slice that lost a recipient meanwhile", func(t *testing.T) {
-		requireAllOrNothing(t, []sqlStep{engineReady(), find, standing("processed", "purging", false, true, false, false, true), read(`SELECT (SELECT count(*) FROM deleted), (SELECT count(*) FROM next)`, 1, 2)}, purge(1, true))
+		requireAllOrNothing(t, []sqlStep{engineReady(), find, standing("completed", "purging", false, true, false, false, true), read(`SELECT (SELECT count(*) FROM deleted), (SELECT count(*) FROM next)`, 1, 2)}, purge(1, true))
 	})
 	t.Run("the last slice says that it is over", func(t *testing.T) {
-		requireAllOrNothing(t, []sqlStep{engineReady(), find, standing("processed", "purging", false, true, false, false, true), read(`SELECT (SELECT count(*) FROM deleted), (SELECT count(*) FROM next)`, 1, 1),
+		requireAllOrNothing(t, []sqlStep{engineReady(), find, standing("completed", "purging", false, true, false, false, true), read(`SELECT (SELECT count(*) FROM deleted), (SELECT count(*) FROM next)`, 1, 1),
 			write(`SET copy_state = 'purged', copy_purged_at = clock_timestamp()`)}, purge(1, true))
 	})
 	t.Run("a failure that wrote to nobody can start again", func(t *testing.T) {

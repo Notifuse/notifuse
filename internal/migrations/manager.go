@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/database"
 	"github.com/Notifuse/notifuse/internal/domain"
@@ -36,6 +38,8 @@ type workspaceDatabaseLock func(ctx context.Context, cfg *config.DatabaseConfig,
 type Manager struct {
 	logger    logger.Logger
 	connector workspaceConnector
+	// newToken returns the word a start marks a staged upgrade with.
+	newToken func() string
 	// workspaceLock is the name lock a workspace whose database is empty or missing, or
 	// whose probe a deletion may have cut, is looked at again under; nil means
 	// database.WithWorkspaceDatabaseLock.
@@ -97,12 +101,28 @@ func (c *defaultConnector) connectToWorkspace(ctx context.Context, cfg *config.D
 	return db, nil
 }
 
+// ManagerOption changes what a Manager runs.
+type ManagerOption func(*Manager)
+
+// WithRelease makes the manager run the migrations of another release than this build's.
+func WithRelease(version float64, migrations ...MajorMigrationInterface) ManagerOption {
+	return func(m *Manager) {
+		m.codeVersion = func() (float64, error) { return version, nil }
+		m.registered = func() []MajorMigrationInterface { return migrations }
+	}
+}
+
 // NewManager creates a new migration manager
-func NewManager(logger logger.Logger) *Manager {
-	return &Manager{
+func NewManager(logger logger.Logger, options ...ManagerOption) *Manager {
+	m := &Manager{
 		logger:    logger,
 		connector: &defaultConnector{},
+		newToken:  uuid.NewString,
 	}
+	for _, option := range options {
+		option(m)
+	}
+	return m
 }
 
 func (m *Manager) lockWorkspaceDatabase() workspaceDatabaseLock {
@@ -284,9 +304,24 @@ func (m *Manager) runMigrations(ctx context.Context, cfg *config.Config, db *sql
 	if err != nil {
 		return fmt.Errorf("failed to get current database version: %w", err)
 	}
+	if versionExists {
+		m.logger.WithField("db_version", fmt.Sprintf("%.0f", currentDBVersion)).
+			WithField("code_version", fmt.Sprintf("%.0f", currentCodeVersion)).
+			Info("Version comparison")
+	}
+	registeredMigrations := GetRegisteredMigrations()
+	if m.registered != nil {
+		registeredMigrations = m.registered()
+	}
 
 	// If no version exists in database, this is the first run - initialize it
 	if !versionExists {
+		if unfinished, err := readUnfinishedUpgrade(ctx, db); err != nil {
+			return err
+		} else if unfinished != nil {
+			_, err := migrationToResume(registeredMigrations, 0, false, currentCodeVersion, *unfinished)
+			return err
+		}
 		// InitDB refuses before this under DB_EXPECT_EXISTING; checked again for any
 		// other caller, before the version is recorded.
 		if cfg.Database.ExpectExisting {
@@ -301,10 +336,6 @@ func (m *Manager) runMigrations(ctx context.Context, cfg *config.Config, db *sql
 		m.logger.Info("Database version initialized successfully")
 		return nil
 	}
-
-	m.logger.WithField("db_version", fmt.Sprintf("%.0f", currentDBVersion)).
-		WithField("code_version", fmt.Sprintf("%.0f", currentCodeVersion)).
-		Info("Version comparison")
 
 	// The database is stamped HIGHER than this build. Deploys go backwards more
 	// often than anyone plans for: a rollback to the previous image, a standby
@@ -332,6 +363,11 @@ func (m *Manager) runMigrations(ctx context.Context, cfg *config.Config, db *sql
 		return databaseAheadOfCodeError(currentDBVersion, currentCodeVersion)
 	}
 
+	unfinished, err := readUnfinishedUpgrade(ctx, db)
+	if err != nil {
+		return err
+	}
+
 	// Another instance migrated between the read before the lock and now.
 	if beforeFound && currentDBVersion > before {
 		if version := restartMigrationBetween(before, currentDBVersion); version != 0 {
@@ -340,16 +376,24 @@ func (m *Manager) runMigrations(ctx context.Context, cfg *config.Config, db *sql
 		}
 	}
 
+	if unfinished != nil {
+		migration, err := migrationToResume(registeredMigrations, currentDBVersion, true, currentCodeVersion, *unfinished)
+		if err != nil {
+			return err
+		}
+		if err := m.resumeStaged(ctx, cfg, db, migration, unfinished.from); err != nil {
+			return fmt.Errorf("migration failed for version %.0f: %w", currentDBVersion, err)
+		}
+		if migration.ShouldRestartServer() {
+			return ErrRestartRequired
+		}
+		return nil
+	}
+
 	// Check if migrations are needed
 	if currentDBVersion == currentCodeVersion {
 		m.logger.Info("Database is up to date, no migrations needed")
 		return nil
-	}
-
-	// Get all registered migrations
-	registeredMigrations := GetRegisteredMigrations()
-	if m.registered != nil {
-		registeredMigrations = m.registered()
 	}
 
 	// Find migrations that need to be executed
@@ -371,6 +415,14 @@ func (m *Manager) runMigrations(ctx context.Context, cfg *config.Config, db *sql
 	// Every pending migration is asked first whether it can start, on every workspace,
 	// before the first one writes: an upgrade across several versions is refused whole,
 	// not left between two of them.
+	for _, migration := range migrationsToRun {
+		m.giveLogger(migration)
+		if staged, ok := migration.(StagedMigration); ok {
+			if err := staged.CheckStart(ctx, cfg, db); err != nil {
+				return fmt.Errorf("the upgrade to version %.0f cannot start, and nothing was changed: %w", migration.GetMajorVersion(), err)
+			}
+		}
+	}
 	if err := m.runPrechecks(ctx, cfg, db, migrationsToRun); err != nil {
 		return err
 	}
@@ -383,6 +435,17 @@ func (m *Manager) runMigrations(ctx context.Context, cfg *config.Config, db *sql
 	// never runs an earlier one a second time on workspaces it has already converted.
 	stamped := currentDBVersion
 	for _, migration := range migrationsToRun {
+		if staged, ok := migration.(StagedMigration); ok {
+			if err := m.startStaged(ctx, cfg, db, staged, stamped); err != nil {
+				if refused := (*PrecheckError)(nil); errors.As(err, &refused) && stamped != currentDBVersion {
+					refused.ReachedVersion = stamped
+				}
+				return fmt.Errorf("migration failed for version %.0f: %w", migration.GetMajorVersion(), err)
+			}
+			stamped = migration.GetMajorVersion()
+			requiresRestart = requiresRestart || migration.ShouldRestartServer()
+			continue
+		}
 		if err := m.executeMigration(ctx, cfg, db, migration); err != nil {
 			return fmt.Errorf("migration failed for version %.0f: %w", migration.GetMajorVersion(), err)
 		}
@@ -422,17 +485,13 @@ func (m *Manager) runMigrations(ctx context.Context, cfg *config.Config, db *sql
 // error. It writes nothing: its system transaction is read-only and rolled back, and a
 // precheck receives connections it can only query.
 func (m *Manager) runPrechecks(ctx context.Context, cfg *config.Config, db *sql.DB, pending []MajorMigrationInterface) error {
-	type prechecked struct {
-		version float64
-		check   MigrationPrechecker
-	}
-	var checks []prechecked
+	checked := false
 	for _, migration := range pending {
-		if check, ok := migration.(MigrationPrechecker); ok {
-			checks = append(checks, prechecked{migration.GetMajorVersion(), check})
+		if _, ok := migration.(MigrationPrechecker); ok {
+			checked = true
 		}
 	}
-	if len(checks) == 0 {
+	if !checked {
 		return nil
 	}
 
@@ -449,37 +508,57 @@ func (m *Manager) runPrechecks(ctx context.Context, cfg *config.Config, db *sql.
 		}
 	}
 
-	workspaces, err := m.getAllWorkspaces(ctx, db)
+	reasons, err := m.precheckWorkspaces(ctx, cfg, db, tx, pending, 0)
 	if err != nil {
-		return fmt.Errorf("failed to get workspaces for the prechecks: %w", err)
+		return err
+	}
+	if len(reasons) > 0 {
+		m.logger.WithField("reasons", len(reasons)).Error("The upgrade cannot start: nothing was changed")
+		return &PrecheckError{Reasons: reasons}
+	}
+	return nil
+}
+
+// precheckWorkspaces returns the reasons the prechecks of the pending migrations give. The checks
+// read the system database through systemDB, and the workspaces are looked up through lookup. Each check
+// of a workspace is bounded by timeout, unless it is zero.
+func (m *Manager) precheckWorkspaces(ctx context.Context, cfg *config.Config, systemDB, lookup DBQuerier, pending []MajorMigrationInterface, timeout time.Duration) ([]string, error) {
+	workspaces, err := m.getAllWorkspaces(ctx, systemDB)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get workspaces for the prechecks: %w", err)
 	}
 
 	var reasons []string
 	for i := range workspaces {
 		workspace := &workspaces[i]
-		workspaceDB, migrate, err := m.connectForMigration(ctx, cfg, tx, workspace.ID)
+		workspaceDB, migrate, err := m.connectForMigration(ctx, cfg, lookup, workspace.ID)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if !migrate {
 			continue
 		}
-		for _, c := range checks {
-			found, err := c.check.Precheck(ctx, cfg, db, workspace, workspaceDB)
+		for _, migration := range pending {
+			check, ok := migration.(MigrationPrechecker)
+			if !ok {
+				continue
+			}
+			checkCtx, cancel := ctx, context.CancelFunc(func() {})
+			if timeout > 0 {
+				checkCtx, cancel = context.WithTimeout(ctx, timeout)
+			}
+			found, err := check.Precheck(checkCtx, cfg, systemDB, workspace, workspaceDB)
+			cancel()
 			if err != nil {
 				_ = workspaceDB.Close()
-				return fmt.Errorf("precheck of migration %.0f failed for workspace %s: %w", c.version, workspace.ID, err)
+				return nil, fmt.Errorf("precheck of migration %.0f failed for workspace %s: %w", migration.GetMajorVersion(), workspace.ID, err)
 			}
 			reasons = append(reasons, found...)
 		}
 		_ = workspaceDB.Close()
 	}
 
-	if len(reasons) > 0 {
-		m.logger.WithField("reasons", len(reasons)).Error("The upgrade cannot start: nothing was changed")
-		return &PrecheckError{Reasons: reasons}
-	}
-	return nil
+	return reasons, nil
 }
 
 // liftIdleTimeout lifts, for the transaction it runs in, the timeout that ends a transaction
@@ -596,7 +675,7 @@ func (m *Manager) executeMigration(ctx context.Context, cfg *config.Config, db *
 // a name lock, here (exclusively, by RunMigrations) as in InitializeEmptyWorkspaces
 // (shared). A workspace deletion, and the repair's look at a failed probe, take the name
 // lock alone, and neither holds row locks of the system database while waiting for it.
-func (m *Manager) connectForMigration(ctx context.Context, cfg *config.Config, tx *sql.Tx, workspaceID string) (*sql.DB, bool, error) {
+func (m *Manager) connectForMigration(ctx context.Context, cfg *config.Config, tx DBQuerier, workspaceID string) (*sql.DB, bool, error) {
 	workspaceDB, err := m.connector.connectToWorkspace(ctx, &cfg.Database, workspaceID)
 	if err != nil {
 		if !database.IsDatabaseMissingError(err) {
@@ -633,7 +712,7 @@ func (m *Manager) connectForMigration(ctx context.Context, cfg *config.Config, t
 // do when its database is missing (it is never created here: a changed DB_PREFIX would
 // otherwise turn into one silently empty database per workspace), and migrate it when
 // an initialisation committed meanwhile.
-func (m *Manager) lookAgainUnderNameLock(ctx context.Context, cfg *config.Config, tx *sql.Tx, workspaceID string) (bool, error) {
+func (m *Manager) lookAgainUnderNameLock(ctx context.Context, cfg *config.Config, tx DBQuerier, workspaceID string) (bool, error) {
 	dbName, err := database.WorkspaceDatabaseName(cfg.Database.Prefix, workspaceID)
 	if err != nil {
 		return false, err
@@ -683,7 +762,7 @@ func (m *Manager) lookAgainUnderNameLock(ctx context.Context, cfg *config.Config
 }
 
 // getAllWorkspaces retrieves all workspaces from the database
-func (m *Manager) getAllWorkspaces(ctx context.Context, db *sql.DB) ([]domain.Workspace, error) {
+func (m *Manager) getAllWorkspaces(ctx context.Context, db DBQuerier) ([]domain.Workspace, error) {
 	rows, err := db.QueryContext(ctx, "SELECT id, name, settings, integrations, created_at, updated_at FROM workspaces")
 	if err != nil {
 		return nil, err

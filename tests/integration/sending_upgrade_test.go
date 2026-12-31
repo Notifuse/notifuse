@@ -233,7 +233,7 @@ func TestUpgradeAnswersATemporaryError(t *testing.T) {
 			b.addSubscribers("news", 1) // the list of the automation
 			letter := b.addBroadcast(testBroadcast{})
 			b.moveBroadcasts()
-			require.Equal(t, "processing", b.broadcastField(letter, "status"))
+			require.Equal(t, "sending", b.broadcastField(letter, "status"))
 			bob := b.contactID("bob@example.test")
 			bounce := func() int {
 				return deliver(sendGridDelivery(sendGridEvent("bob@example.test", bounced, nil)))

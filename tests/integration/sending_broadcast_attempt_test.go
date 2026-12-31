@@ -25,7 +25,7 @@ func (b *sendingBench) created(count int, broadcast testBroadcast) string {
 	b.addSubscribers("news", count)
 	id := b.addBroadcast(broadcast)
 	b.moveBroadcasts()
-	require.Equal(b.t, "processing", b.broadcastField(id, "status"))
+	require.Equal(b.t, "sending", b.broadcastField(id, "status"))
 	return id
 }
 
@@ -127,7 +127,7 @@ func TestBroadcastStoppedWithOldEmailsLeavesTheSweepToTheOthers(t *testing.T) {
 	candidates, err := b.repo.SweepCandidates(ctx, b.id, 10)
 	require.NoError(t, err)
 	assert.Empty(t, candidates, "neither the one that waits nor the one whose attempt died")
-	mustExec(t, b.db, `UPDATE broadcasts SET status = 'processing'`)
+	mustExec(t, b.db, `UPDATE broadcasts SET status = 'sending'`)
 	candidates, err = b.repo.SweepCandidates(ctx, b.id, 10)
 	require.NoError(t, err)
 	assert.Len(t, candidates, 2)
@@ -379,7 +379,7 @@ func TestBroadcastOldFeedFailureAfterAResumeKeepsSending(t *testing.T) {
 		require.NoError(t, b.control.Resume(ctx, b.id, id))
 		release()
 		wait()
-		assert.Equal(t, "processing 1", b.broadcastField(id, "status || ' ' || resume_seq"), "the old failure does not pause it again")
+		assert.Equal(t, "sending 1", b.broadcastField(id, "status || ' ' || resume_seq"), "the old failure does not pause it again")
 		assert.Equal(t, "retry 0", b.requestState(claim.Request.ID))
 		b.finishBroadcast(id)
 		assert.Len(t, b.marketing.received(), 1)
@@ -393,7 +393,7 @@ func TestBroadcastOldFeedFailureAfterAResumeKeepsSending(t *testing.T) {
 		claim := b.claimLetter()
 		b.endLease(claim.Request.ID)
 		b.run(claim)
-		assert.Equal(t, "processing", b.broadcastField(id, "status"))
+		assert.Equal(t, "sending", b.broadcastField(id, "status"))
 	})
 	t.Run("the pause cannot be written", func(t *testing.T) {
 		b := newBroadcastBench(t)
@@ -404,7 +404,7 @@ func TestBroadcastOldFeedFailureAfterAResumeKeepsSending(t *testing.T) {
 		b.failOnce("broadcasts", `NEW.status = 'paused'`)
 		claim := b.claimLetter()
 		b.run(claim)
-		assert.Equal(t, "processing", b.broadcastField(id, "status"))
+		assert.Equal(t, "sending", b.broadcastField(id, "status"))
 		assert.Equal(t, "retry 1", b.requestState(claim.Request.ID), "the attempt counts, with its delay")
 		assert.EqualValues(t, 1, calls.Load())
 		b.makeDue()

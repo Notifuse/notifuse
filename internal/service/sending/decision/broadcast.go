@@ -92,7 +92,7 @@ func NextBroadcastStep(at BroadcastProgress) BroadcastStep {
 			return BroadcastStepWait
 		}
 		return BroadcastStepFinish
-	case domain.BroadcastStatusProcessing:
+	case domain.BroadcastStatusSending:
 	default:
 		return BroadcastStepNone
 	}
@@ -180,7 +180,7 @@ func AfterFailedBroadcastRun(status domain.BroadcastStatus, failures int) Broadc
 // BroadcastLetsLeave reports whether an email of a broadcast can still leave: its broadcast sends,
 // and was not resumed since the email was claimed. Its content can have changed otherwise.
 func BroadcastLetsLeave(status domain.BroadcastStatus, resumeSeq, claimedSeq int) bool {
-	return status == domain.BroadcastStatusProcessing && resumeSeq == claimedSeq
+	return status == domain.BroadcastStatusSending && resumeSeq == claimedSeq
 }
 
 // CapUsageOf is what an integration of a chain sent, and whether it is disabled.
@@ -246,7 +246,7 @@ func AllowsBroadcastAction(action BroadcastAction, at domain.BroadcastStanding) 
 	case BroadcastActionEdit:
 		allowed = in(domain.BroadcastStatusDraft, domain.BroadcastStatusScheduled, domain.BroadcastStatusPaused, domain.BroadcastStatusFailed)
 	case BroadcastActionPause:
-		allowed = in(domain.BroadcastStatusScheduled, domain.BroadcastStatusProcessing)
+		allowed = in(domain.BroadcastStatusScheduled, domain.BroadcastStatusSending)
 	case BroadcastActionResume:
 		allowed = in(domain.BroadcastStatusPaused)
 		switch {
@@ -257,17 +257,17 @@ func AllowsBroadcastAction(action BroadcastAction, at domain.BroadcastStanding) 
 			return domain.BroadcastRefusalNoDate
 		}
 	case BroadcastActionCancel:
-		allowed = in(domain.BroadcastStatusScheduled, domain.BroadcastStatusProcessing, domain.BroadcastStatusPaused)
+		allowed = in(domain.BroadcastStatusScheduled, domain.BroadcastStatusSending, domain.BroadcastStatusPaused)
 	case BroadcastActionRelaunch:
-		allowed = in(domain.BroadcastStatusProcessed, domain.BroadcastStatusFailed)
+		allowed = in(domain.BroadcastStatusCompleted, domain.BroadcastStatusFailed)
 		switch {
 		case allowed && !at.Copied:
 			return domain.BroadcastRefusalNoCopy
-		case at.Status == domain.BroadcastStatusProcessed && !at.Unfinished:
+		case at.Status == domain.BroadcastStatusCompleted && !at.Unfinished:
 			return domain.BroadcastRefusalNothingToRelaunch
 		}
 	case BroadcastActionChooseWinner:
-		allowed = in(domain.BroadcastStatusProcessing, domain.BroadcastStatusPaused)
+		allowed = in(domain.BroadcastStatusSending, domain.BroadcastStatusPaused)
 		switch {
 		case !allowed:
 		case at.Phase != domain.BroadcastABPhaseTesting && at.Phase != domain.BroadcastABPhaseWaitingWinner:
@@ -278,7 +278,7 @@ func AllowsBroadcastAction(action BroadcastAction, at domain.BroadcastStanding) 
 			return domain.BroadcastRefusalSampleIsAll
 		}
 	case BroadcastActionDelete:
-		allowed = in(domain.BroadcastStatusDraft, domain.BroadcastStatusProcessed, domain.BroadcastStatusFailed) || at.Status == domain.BroadcastStatusCancelled && at.Announced
+		allowed = in(domain.BroadcastStatusDraft, domain.BroadcastStatusCompleted, domain.BroadcastStatusFailed) || at.Status == domain.BroadcastStatusCancelled && at.Announced
 		if allowed && (at.Running || at.Leaving) {
 			return domain.BroadcastRefusalRunning
 		}

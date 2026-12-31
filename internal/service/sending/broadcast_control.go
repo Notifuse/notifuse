@@ -161,7 +161,7 @@ func (c *BroadcastControl) changeOnce(ctx context.Context, workspace *domain.Wor
 		return err
 	}
 	if starts(action, standing) {
-		if err := c.checkTemplateSenders(ctx, workspace, after); err != nil {
+		if err := checkTemplateSenders(ctx, workspace, after, c.templates); err != nil {
 			return err
 		}
 	}
@@ -216,13 +216,13 @@ func starts(action decision.BroadcastAction, standing domain.BroadcastStanding) 
 // checkTemplateSenders refuses a broadcast that would be paused at its first email: a variation leaves the
 // sender to its template, which names one that the integration no longer has, or none while the integration has
 // no default one. A template that cannot be read refuses nothing.
-func (c *BroadcastControl) checkTemplateSenders(ctx context.Context, workspace *domain.Workspace, settings domain.BroadcastSettings) error {
+func checkTemplateSenders(ctx context.Context, workspace *domain.Workspace, settings domain.BroadcastSettings, templates Templates) error {
 	provider := &workspace.SendChain(domain.SendRoleMarketing)[0].EmailProvider
 	for _, variation := range settings.Test.Variations {
 		if variation.SenderID != "" {
 			continue
 		}
-		template, err := c.templates.GetTemplateByID(ctx, workspace.ID, variation.TemplateID, 0)
+		template, err := templates.GetTemplateByID(ctx, workspace.ID, variation.TemplateID, 0)
 		if err != nil || template.Email == nil {
 			continue
 		}
@@ -310,6 +310,24 @@ func sameTexts(a, b []string) bool {
 func testWithoutContent(test domain.BroadcastTestSettings) domain.BroadcastTestSettings {
 	test.Variations = make([]domain.BroadcastVariation, len(test.Variations))
 	return test
+}
+
+// CheckScheduled refuses the settings of a broadcast that was scheduled without the engine, as scheduling it
+// would. A workspace without a marketing integration refuses no sender: the broadcast waits for one.
+func CheckScheduled(ctx context.Context, workspace *domain.Workspace, settings domain.BroadcastSettings, templates Templates) error {
+	if len(workspace.SendChain(domain.SendRoleMarketing)) > 0 {
+		if err := checkSettings(workspace, settings); err != nil {
+			return err
+		}
+		return checkTemplateSenders(ctx, workspace, settings, templates)
+	}
+	variations := make([]domain.BroadcastVariation, len(settings.Test.Variations))
+	for i, variation := range settings.Test.Variations {
+		variation.SenderID = ""
+		variations[i] = variation
+	}
+	settings.Test.Variations = variations
+	return checkSettings(workspace, settings)
 }
 
 // checkSettings refuses settings that could not be sent.

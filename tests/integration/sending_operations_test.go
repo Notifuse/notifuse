@@ -657,7 +657,7 @@ func TestBroadcastEmailThatCannotBeRenderedKeepsTheOthers(t *testing.T) {
 	b.finishBroadcast(id)
 	assert.Equal(t, []string{"reader1 sent", "reader2 failed build_error", "reader3 sent"}, queryStrings(t, b.db,
 		`SELECT concat_ws(' ', split_part(contact_email, '@', 1), status, cause) AS line FROM message_history ORDER BY line`))
-	assert.Equal(t, "processed", b.broadcastField(id, "status"), "it is not paused for one contact")
+	assert.Equal(t, "completed", b.broadcastField(id, "status"), "it is not paused for one contact")
 	assert.Len(t, b.marketing.received(), 2)
 	b.requireConsistent()
 }
@@ -695,7 +695,7 @@ func TestStopDuringASlowFeedCutsTheCallAndKeepsTheEmail(t *testing.T) {
 	wait("the end of the call", cut, sending.RecipientFeedTimeout/2) // before it runs out of time by itself
 	stopped()
 
-	assert.Equal(t, "processing", b.broadcastField(id, "status"), "a stop is not a failure of the feed")
+	assert.Equal(t, "sending", b.broadcastField(id, "status"), "a stop is not a failure of the feed")
 	assert.Equal(t, []string{"queued 0"}, queryStrings(t, b.db, `SELECT replace(status, 'retry', 'queued') || ' ' || attempts FROM send_requests`), "the attempt costs nothing")
 	assert.Empty(t, b.marketing.received())
 	b.finishBroadcast(id)

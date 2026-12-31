@@ -294,7 +294,7 @@ func TestCopyPurgeDuringARelaunchKeepsTheAudience(t *testing.T) {
 func TestContactErasureDuringACopyPurgeLeavesNoRecipient(t *testing.T) {
 	b := newBroadcastBench(t)
 	b.addSubscribers("news", 5)
-	b.pose("campaign", posedBroadcast{status: domain.BroadcastStatusProcessed, phase: domain.BroadcastABPhaseNone, copied: true, announced: true, emails: []string{"sent", "sent", "sent", "sent", "sent"}})
+	b.pose("campaign", posedBroadcast{status: domain.BroadcastStatusCompleted, phase: domain.BroadcastABPhaseNone, copied: true, announced: true, emails: []string{"sent", "sent", "sent", "sent", "sent"}})
 	b.overSince("campaign", "8 days")
 	b.purge(domain.SendPurgeCopies, 2)
 	require.Equal(t, "purging 5", b.copyState("campaign"))

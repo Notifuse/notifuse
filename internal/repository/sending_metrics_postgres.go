@@ -17,7 +17,7 @@ func (r *SendingRepository) SendGauges(ctx context.Context, workspaceID string) 
 	}
 	rows, err := db.QueryContext(ctx, `SELECT q.role, q.status, count(*),
 			COALESCE(extract(epoch FROM statement_timestamp() - min(q.eligible_at) FILTER (WHERE q.status IN ('queued', 'retry') AND q.eligible_at <= statement_timestamp()
-				AND (q.source_kind <> 'broadcast' OR b.status = 'processing' AND b.deleted_at IS NULL))), 0)::float8
+				AND (q.source_kind <> 'broadcast' OR b.status = 'sending' AND b.deleted_at IS NULL))), 0)::float8
 		FROM send_requests q LEFT JOIN broadcasts b ON q.source_kind = 'broadcast' AND b.id = q.source_id GROUP BY q.role, q.status`)
 	if err != nil {
 		return gauges, fmt.Errorf("failed to count the emails that wait: %w", err)

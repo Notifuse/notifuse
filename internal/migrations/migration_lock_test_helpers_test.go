@@ -36,3 +36,8 @@ func lockSettingsForTest() []string {
 	}
 	return settings
 }
+
+// expectNoUnfinishedUpgrade expects the look for an upgrade left part of the way, and finds none.
+func expectNoUnfinishedUpgrade(mock sqlmock.Sqlmock) {
+	mock.ExpectQuery("FROM settings WHERE key = 'db_version_resume_from'").WillReturnError(sql.ErrNoRows)
+}

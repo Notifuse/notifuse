@@ -12,9 +12,10 @@ import (
 // allBroadcastStatuses are those a broadcast can hold, the ones of the previous engine included, an
 // empty one and an unknown one.
 var allBroadcastStatuses = []domain.BroadcastStatus{
-	domain.BroadcastStatusDraft, domain.BroadcastStatusScheduled, domain.BroadcastStatusProcessing, domain.BroadcastStatusPaused,
-	domain.BroadcastStatusProcessed, domain.BroadcastStatusCancelled, domain.BroadcastStatusFailed, domain.BroadcastStatusTesting,
-	domain.BroadcastStatusTestCompleted, domain.BroadcastStatusWinnerSelected, "", "unknown",
+	domain.BroadcastStatusDraft, domain.BroadcastStatusScheduled, domain.BroadcastStatusSending, domain.BroadcastStatusPaused,
+	domain.BroadcastStatusCompleted, domain.BroadcastStatusCancelled, domain.BroadcastStatusFailed, domain.BroadcastStatusTesting,
+	domain.BroadcastStatusTestCompleted, domain.BroadcastStatusWinnerSelected, domain.BroadcastStatusProcessing,
+	domain.BroadcastStatusProcessed, "", "unknown",
 }
 
 var allBroadcastPhases = []domain.BroadcastABPhase{
@@ -27,7 +28,7 @@ var allBroadcastPhases = []domain.BroadcastABPhase{
 func TestNextBroadcastStepWhileSending(t *testing.T) {
 	progress := func(phase domain.BroadcastABPhase, flags []bool) BroadcastProgress {
 		return BroadcastProgress{
-			Status: domain.BroadcastStatusProcessing, Phase: phase, CreationStopped: flags[0], TimeOver: flags[1], Relaunching: flags[2],
+			Status: domain.BroadcastStatusSending, Phase: phase, CreationStopped: flags[0], TimeOver: flags[1], Relaunching: flags[2],
 			SampleLeft: flags[3], OthersLeft: flags[4], OpenEmails: flags[5],
 		}
 	}
@@ -104,7 +105,7 @@ func TestNextBroadcastStepInTheOtherStatuses(t *testing.T) {
 	for _, status := range allBroadcastStatuses {
 		want := BroadcastStepNone
 		switch status {
-		case domain.BroadcastStatusProcessing, domain.BroadcastStatusCancelled:
+		case domain.BroadcastStatusSending, domain.BroadcastStatusCancelled:
 			continue
 		case domain.BroadcastStatusScheduled:
 			want = BroadcastStepDepart
@@ -172,7 +173,7 @@ func TestAfterFailedBroadcastRun(t *testing.T) {
 // Requirements: SEND-062.
 func TestBroadcastLetsLeave(t *testing.T) {
 	for _, status := range allBroadcastStatuses {
-		assert.Equal(t, status == domain.BroadcastStatusProcessing, BroadcastLetsLeave(status, 3, 3), "status %q", status)
+		assert.Equal(t, status == domain.BroadcastStatusSending, BroadcastLetsLeave(status, 3, 3), "status %q", status)
 		assert.False(t, BroadcastLetsLeave(status, 4, 3), "a resumed broadcast, status %q", status)
 	}
 }
@@ -211,13 +212,13 @@ func TestMonthlyCapPauses(t *testing.T) {
 // broadcastActionsByStatus are the actions each status accepts, the rest being favourable. Status
 // "cancelled" is one whose end was announced.
 var broadcastActionsByStatus = map[domain.BroadcastStatus][]BroadcastAction{
-	"draft":      {"schedule", "edit", "delete"},
-	"scheduled":  {"schedule", "draft", "edit", "pause", "cancel"},
-	"processing": {"pause", "cancel", "choose_winner"},
-	"paused":     {"draft", "edit", "resume", "cancel", "choose_winner"},
-	"processed":  {"relaunch", "delete"},
-	"cancelled":  {"delete"},
-	"failed":     {"draft", "edit", "relaunch", "delete"},
+	"draft":     {"schedule", "edit", "delete"},
+	"scheduled": {"schedule", "draft", "edit", "pause", "cancel"},
+	"sending":   {"pause", "cancel", "choose_winner"},
+	"paused":    {"draft", "edit", "resume", "cancel", "choose_winner"},
+	"completed": {"relaunch", "delete"},
+	"cancelled": {"delete"},
+	"failed":    {"draft", "edit", "relaunch", "delete"},
 }
 
 func TestAllowsBroadcastActionByStatus(t *testing.T) {
@@ -261,7 +262,7 @@ func TestAllowsBroadcastActionRefusals(t *testing.T) {
 			{"nyy", ""},
 			{"yy-", ""},
 		}, func(t *testing.T, flags []bool, want domain.BroadcastRefusal) {
-			at := domain.BroadcastStanding{Status: domain.BroadcastStatusProcessed, Copied: flags[1], Unfinished: flags[2]}
+			at := domain.BroadcastStanding{Status: domain.BroadcastStatusCompleted, Copied: flags[1], Unfinished: flags[2]}
 			if flags[0] {
 				at.Status = domain.BroadcastStatusFailed
 			}
@@ -276,7 +277,7 @@ func TestAllowsBroadcastActionRefusals(t *testing.T) {
 			{"-ny", domain.BroadcastRefusalSampleIsAll},
 			{"-nn", ""},
 		}, func(t *testing.T, flags []bool, want domain.BroadcastRefusal) {
-			at := domain.BroadcastStanding{Status: domain.BroadcastStatusProcessing, AutomaticWinner: flags[1], SampleIsAll: flags[2]}
+			at := domain.BroadcastStanding{Status: domain.BroadcastStatusSending, AutomaticWinner: flags[1], SampleIsAll: flags[2]}
 			if flags[0] {
 				at.Status = domain.BroadcastStatusPaused
 			}
@@ -298,7 +299,7 @@ func TestAllowsBroadcastActionRefusals(t *testing.T) {
 			{"ny", domain.BroadcastRefusalRunning},
 			{"nn", ""},
 		}, func(t *testing.T, flags []bool, want domain.BroadcastRefusal) {
-			for _, status := range []domain.BroadcastStatus{"draft", "processed", "cancelled", "failed"} {
+			for _, status := range []domain.BroadcastStatus{"draft", "completed", "cancelled", "failed"} {
 				at := domain.BroadcastStanding{Status: status, Announced: true, Running: flags[0], Leaving: flags[1]}
 				assert.Equal(t, want, AllowsBroadcastAction(BroadcastActionDelete, at), "status %q", status)
 			}

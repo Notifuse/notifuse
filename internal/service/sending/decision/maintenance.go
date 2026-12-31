@@ -42,7 +42,7 @@ func NextCopyPurge(at CopyStanding) CopyPurge {
 	}
 	over := at.Deleted
 	switch at.Status {
-	case domain.BroadcastStatusProcessed, domain.BroadcastStatusCancelled, domain.BroadcastStatusFailed:
+	case domain.BroadcastStatusCompleted, domain.BroadcastStatusCancelled, domain.BroadcastStatusFailed:
 		over = true
 	}
 	switch {

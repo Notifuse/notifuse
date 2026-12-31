@@ -147,7 +147,7 @@ func TestBroadcastScheduledLeavesAtTheTimeInForce(t *testing.T) {
 	assert.Equal(t, "scheduled", b.broadcastField(id, "status"), "the one that comes second leaves it to the first")
 	again.open()
 	other()
-	assert.Equal(t, "processing 1", b.broadcastField(id, "status || ' ' || departure_seq"))
+	assert.Equal(t, "sending 1", b.broadcastField(id, "status || ' ' || departure_seq"))
 	assert.Equal(t, 3, b.copies(id))
 	assert.Equal(t, 3, b.requests())
 }
@@ -230,7 +230,7 @@ func TestBroadcastPauseDuringTheAudienceCopyIsImmediate(t *testing.T) {
 			}
 			require.NoError(t, tt.again(b, id))
 			b.moveBroadcasts()
-			assert.Equal(t, "processing", b.broadcastField(id, "status"))
+			assert.Equal(t, "sending", b.broadcastField(id, "status"))
 			assert.Len(t, b.recipients(id), tt.audience)
 			b.finishBroadcast(id)
 			assert.Len(t, b.marketing.received(), tt.audience)
@@ -255,7 +255,7 @@ func TestBroadcastResumeDuringAnOldAudienceCopyKeepsOneCopy(t *testing.T) {
 	copied.open()
 	wait()
 	second()
-	b.eventually("it leaves", func() bool { b.moveBroadcasts(); return b.broadcastField(id, "status") == "processing" })
+	b.eventually("it leaves", func() bool { b.moveBroadcasts(); return b.broadcastField(id, "status") == "sending" })
 	assert.Equal(t, 3, b.copies(id))
 	b.finishBroadcast(id)
 	assert.Len(t, b.marketing.received(), 3)

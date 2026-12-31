@@ -31,7 +31,7 @@ func jsonValue(value interface{}) []byte {
 // sendingState is a broadcast that sends to a list.
 func sendingState() domain.BroadcastState {
 	return domain.BroadcastState{
-		Name: "The letter", Status: domain.BroadcastStatusProcessing, Phase: domain.BroadcastABPhaseNone, Copied: true, Commercial: true,
+		Name: "The letter", Status: domain.BroadcastStatusSending, Phase: domain.BroadcastABPhaseNone, Copied: true, Commercial: true,
 		Audience: domain.AudienceSettings{List: "news"}, Test: domain.BroadcastTestSettings{Variations: []domain.BroadcastVariation{{TemplateID: "letter"}}},
 		DepartureSeq: 1, RelaunchedTo: -1,
 	}
@@ -118,7 +118,7 @@ func TestDepartureIsWholeOrNothing(t *testing.T) {
 	depart := func(repo *SendingRepository) error {
 		return repo.DepartBroadcast(context.Background(), "ws", testRun, domain.BroadcastDeparture{Timezone: "UTC", Within: time.Minute})
 	}
-	start, annotation := write(`UPDATE broadcasts SET status = 'processing', started_at = $2`), write(`INSERT INTO outbox`)
+	start, annotation := write(`UPDATE broadcasts SET status = 'sending', started_at = $2`), write(`INSERT INTO outbox`)
 	requireAllOrNothing(t, with(departureSteps(dueState(), dueState()), start, annotation), depart)
 
 	empty := with(departureSteps(dueState(), dueState()), start)
@@ -155,7 +155,7 @@ func TestFailureOfABroadcastPutsItsEmailsAside(t *testing.T) {
 		return repo.FailBroadcast(context.Background(), "ws", testRun, domain.BroadcastFailureReasonExecutionMaxAttempts)
 	}
 	requireAllOrNothing(t, []sqlStep{engineReady(), lockBroadcastStep, stateStep(sendingState()), pauseEmailsStep, write(`SET status = 'failed'`)}, fail)
-	for _, status := range []domain.BroadcastStatus{domain.BroadcastStatusDraft, domain.BroadcastStatusPaused, domain.BroadcastStatusProcessed, domain.BroadcastStatusCancelled, domain.BroadcastStatusFailed, "unknown"} {
+	for _, status := range []domain.BroadcastStatus{domain.BroadcastStatusDraft, domain.BroadcastStatusPaused, domain.BroadcastStatusCompleted, domain.BroadcastStatusCancelled, domain.BroadcastStatusFailed, "unknown"} {
 		state := sendingState()
 		state.Status = status
 		assert.ErrorIs(t, runSending(t, false, []sqlStep{engineReady(), lockBroadcastStep, stateStep(state)}, fail), domain.ErrBroadcastRunLost, status)

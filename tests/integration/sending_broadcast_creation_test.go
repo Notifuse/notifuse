@@ -135,7 +135,7 @@ func TestBroadcastContactDeletionDuringCreationFinishes(t *testing.T) {
 				b.eraseContact(gone)
 			}
 			b.finishBroadcast(id)
-			assert.Equal(t, "processed 2 0", b.broadcastField(id, "status || ' ' || audience_total || ' ' || settled_expired_count"))
+			assert.Equal(t, "completed 2 0", b.broadcastField(id, "status || ' ' || audience_total || ' ' || settled_expired_count"))
 			assert.Len(t, b.marketing.received(), 2)
 			b.requireConsistent()
 		})
@@ -270,7 +270,7 @@ func (b *sendingBench) failEverything(id string) {
 	b.marketing.onMessage(answers("550 5.7.1 no"))
 	b.finishBroadcast(id)
 	b.marketing.onMessage(nil)
-	require.Equal(b.t, "processed", b.broadcastField(id, "status"))
+	require.Equal(b.t, "completed", b.broadcastField(id, "status"))
 }
 
 // Requirements: SEND-065.
@@ -289,7 +289,7 @@ func TestBroadcastLastFailedRunDuringAResumeKeepsSending(t *testing.T) {
 	run := b.hold()
 	failing.open()
 	wait()
-	assert.Equal(t, "processing", b.broadcastField(id, "status"), "the old run says nothing of it")
+	assert.Equal(t, "sending", b.broadcastField(id, "status"), "the old run says nothing of it")
 	assert.Equal(t, run.Token, b.broadcastField(id, "execution_token"))
 	require.NoError(t, b.repo.ReleaseBroadcast(ctx, b.id, run, time.Millisecond))
 	repair()

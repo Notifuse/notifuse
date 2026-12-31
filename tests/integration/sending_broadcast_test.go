@@ -186,7 +186,7 @@ func TestBroadcastAudienceMatchesItsRules(t *testing.T) {
 			}
 			assert.ElementsMatch(t, want, b.recipients(id))
 			assert.Equal(t, fmt.Sprint(len(want)), b.broadcastField(id, `audience_total`))
-			assert.Equal(t, "processing:none:ready:1", b.broadcastField(id, `status || ':' || ab_phase || ':' || copy_state || ':' || departure_seq`))
+			assert.Equal(t, "sending:none:ready:1", b.broadcastField(id, `status || ':' || ab_phase || ':' || copy_state || ':' || departure_seq`))
 			started, err := time.Parse(time.RFC3339Nano, b.broadcastField(id, `to_char(started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`))
 			require.NoError(t, err)
 			assert.True(t, started.After(before))

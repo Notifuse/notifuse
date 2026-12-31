@@ -56,7 +56,7 @@ func TestLastCheckOfABroadcastEmailReadsItsBroadcast(t *testing.T) {
 }
 
 func TestConclusionThatDependsOnTheBroadcast(t *testing.T) {
-	lets := read(`status = 'processing' AND resume_seq = $2 AND deleted_at IS NULL)`, true)
+	lets := read(`status = 'sending' AND resume_seq = $2 AND deleted_at IS NULL)`, true)
 	outcome, request, effect := write(`WHERE id = $1 AND status = 'pending'`), write(`DELETE FROM send_requests`), write(`INSERT INTO outbox`)
 	retry := write(`SET status = 'retry', claim_token = NULL`)
 	held := heldSteps()

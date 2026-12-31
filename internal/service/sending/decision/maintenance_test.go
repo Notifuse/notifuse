@@ -22,7 +22,7 @@ func TestNextCopyPurge(t *testing.T) {
 		for _, status := range allBroadcastStatuses {
 			rows := onlyDeleted
 			switch status {
-			case domain.BroadcastStatusProcessed, domain.BroadcastStatusCancelled:
+			case domain.BroadcastStatusCompleted, domain.BroadcastStatusCancelled:
 				rows = marked
 			case domain.BroadcastStatusFailed:
 				rows = failed

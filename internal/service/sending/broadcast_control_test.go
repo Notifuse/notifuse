@@ -120,7 +120,7 @@ func TestActionsAskTheStoreThenTellTheWorkers(t *testing.T) {
 	}
 	draft, scheduled, paused := at(domain.BroadcastStatusDraft), at(domain.BroadcastStatusScheduled), at(domain.BroadcastStatusPaused)
 	paused.Dated = true
-	sampling := domain.BroadcastStanding{Status: domain.BroadcastStatusProcessing, Phase: domain.BroadcastABPhaseTesting}
+	sampling := domain.BroadcastStanding{Status: domain.BroadcastStatusSending, Phase: domain.BroadcastABPhaseTesting}
 	validity := 6 * 24 * time.Hour
 	ctx := context.Background()
 	for name, tt := range map[string]struct {
@@ -154,7 +154,7 @@ func TestActionsAskTheStoreThenTellTheWorkers(t *testing.T) {
 			c.store.EXPECT().BroadcastUnfinished(gomock.Any(), testWorkspace, "campaign").Return(true, nil)
 			c.store.EXPECT().RelaunchBroadcast(gomock.Any(), testWorkspace, "campaign", validity, gomock.Any()).
 				DoAndReturn(func(_ context.Context, _, _ string, _ time.Duration, decide decided) error {
-					return allowed(t, decide, domain.BroadcastStanding{Status: domain.BroadcastStatusProcessed, Copied: true}, paused)
+					return allowed(t, decide, domain.BroadcastStanding{Status: domain.BroadcastStatusCompleted, Copied: true}, paused)
 				})
 		}, func(c *controlled) error { return c.Relaunch(ctx, testWorkspace, "campaign") }},
 		"winner": {func(c *controlled, t *testing.T) {
@@ -175,7 +175,7 @@ func TestActionsAskTheStoreThenTellTheWorkers(t *testing.T) {
 		})
 	}
 	t.Run("a relaunch that cannot look for failures", func(t *testing.T) {
-		c := newControlled(t, one(), domain.BroadcastStatusProcessed)
+		c := newControlled(t, one(), domain.BroadcastStatusCompleted)
 		c.store.EXPECT().BroadcastUnfinished(gomock.Any(), testWorkspace, "campaign").Return(false, errAway)
 		require.ErrorIs(t, c.Relaunch(ctx, testWorkspace, "campaign"), errAway)
 	})
@@ -510,7 +510,7 @@ func TestGlobalFeedIsReadBeforeTheBroadcastIsWritten(t *testing.T) {
 	t.Run("it was sent meanwhile", func(t *testing.T) {
 		c := newControlled(t, one(), domain.BroadcastStatusScheduled)
 		c.settings.DataFeed = globalFeed("https://feed.example.com")
-		c.feeds.during = func() { c.standing.Status = domain.BroadcastStatusProcessing }
+		c.feeds.during = func() { c.standing.Status = domain.BroadcastStatusSending }
 		requireActionRefused(t, c.Schedule(ctx, testWorkspace, "campaign", time.Time{}), domain.BroadcastRefusalStatus)
 	})
 }
@@ -572,4 +572,38 @@ func TestEditKeepsTheWinningVariation(t *testing.T) {
 	c.announces(1)
 	require.NoError(t, c.Edit(context.Background(), testWorkspace, "campaign", BroadcastEdit{Test: &test}))
 	assert.Equal(t, "fixed", c.settings.Winner)
+}
+
+// A broadcast scheduled without the engine is refused what a schedule is, but not the absence of an
+// integration: it waits for one.
+//
+// Requirements: SEND-109.
+func TestCheckScheduled(t *testing.T) {
+	templates := fakeTemplates{
+		"letter": {ID: "letter", Email: &domain.EmailTemplate{}},
+		"orphan": {ID: "orphan", Email: &domain.EmailTemplate{SenderID: "gone"}},
+	}
+	for name, test := range map[string]struct {
+		workspace *domain.Workspace
+		variation domain.BroadcastVariation
+		list      string
+		refused   bool
+	}{
+		"ready":                                  {one(), domain.BroadcastVariation{TemplateID: "letter"}, "news", false},
+		"a template that is gone":                {one(), domain.BroadcastVariation{TemplateID: "missing"}, "news", false},
+		"a sender that is gone":                  {one(), domain.BroadcastVariation{TemplateID: "letter", SenderID: "gone"}, "news", true},
+		"a template whose sender is gone":        {one(), domain.BroadcastVariation{TemplateID: "orphan"}, "news", true},
+		"commercial, without a list":             {one(), domain.BroadcastVariation{TemplateID: "letter"}, "", true},
+		"no integration":                         {workspaceWith(), domain.BroadcastVariation{TemplateID: "orphan", SenderID: "gone"}, "news", false},
+		"no integration, commercial, not a list": {workspaceWith(), domain.BroadcastVariation{TemplateID: "letter"}, "", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			settings := domain.BroadcastSettings{Commercial: true}
+			settings.Audience.List = test.list
+			settings.Test.Variations = []domain.BroadcastVariation{test.variation}
+			err := CheckScheduled(context.Background(), test.workspace, settings, templates)
+			assert.Equal(t, test.refused, err != nil, "%v", err)
+			assert.Equal(t, test.variation, settings.Test.Variations[0], "the settings stay as they are")
+		})
+	}
 }

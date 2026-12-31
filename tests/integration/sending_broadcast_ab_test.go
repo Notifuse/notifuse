@@ -252,7 +252,7 @@ func TestBroadcastWithAnOpenEmailDoesNotEnd(t *testing.T) {
 		return done
 	}
 	assert.False(t, ends())
-	assert.Equal(t, "processing", b.broadcastField(id, "status"))
+	assert.Equal(t, "sending", b.broadcastField(id, "status"))
 	assert.Zero(t, b.ends(id))
 	mustExec(t, b.db, `DELETE FROM send_requests`)
 	assert.True(t, ends())
@@ -307,7 +307,7 @@ func TestBroadcastSevenDaysEndTheBroadcastAndKeepTheRest(t *testing.T) {
 			tt.before(b, id)
 			late(b)
 			b.finishBroadcast(id)
-			assert.Equal(t, "processed", b.broadcastField(id, "status"))
+			assert.Equal(t, "completed", b.broadcastField(id, "status"))
 			assert.Equal(t, tt.unsent, queryInt(t, b.db, `SELECT settled_expired_count FROM broadcasts`))
 			assert.Len(t, b.marketing.received(), 10-tt.unsent)
 			assert.Equal(t, "true", b.broadcastField(id, "deadline_reached_at IS NOT NULL"))
@@ -392,7 +392,7 @@ func TestBroadcastMonthlyCapPausesOnlyWhenTheWholeChainIsReached(t *testing.T) {
 			id := b.started(3, testBroadcast{})
 			tt.set(b)
 			b.moveBroadcasts()
-			want := "processing "
+			want := "sending "
 			if tt.paused {
 				want = "paused monthly_cap"
 			}
@@ -413,10 +413,10 @@ func TestBroadcastMonthlyCapPausesOnlyWhenTheWholeChainIsReached(t *testing.T) {
 		mustExec(t, b.db, `DELETE FROM send_requests`)
 		pausing.open()
 		wait()
-		assert.Equal(t, "processing", b.broadcastField(id, "status"), "nothing is left to pause")
+		assert.Equal(t, "sending", b.broadcastField(id, "status"), "nothing is left to pause")
 		b.broadcasts = runs
 		b.moveBroadcasts()
-		assert.Equal(t, "processed", b.broadcastField(id, "status"))
+		assert.Equal(t, "completed", b.broadcastField(id, "status"))
 		assert.Equal(t, 1, b.ends(id))
 	})
 	t.Run("the cap is raised while the pause is written", func(t *testing.T) {
@@ -454,6 +454,6 @@ func TestBroadcastMonthlyCapPausesOnlyWhenTheWholeChainIsReached(t *testing.T) {
 		pausing.open()
 		wait()
 		b.broadcasts = runs
-		assert.Equal(t, "processing", b.broadcastField(id, "status"))
+		assert.Equal(t, "sending", b.broadcastField(id, "status"))
 	})
 }

@@ -168,7 +168,7 @@ func (r *SendingRepository) DepartBroadcast(ctx context.Context, workspaceID str
 		if locked.HasTest() {
 			phase = domain.BroadcastABPhaseTesting
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE broadcasts SET status = 'processing', started_at = $2, departure_seq = $3, audience_total = $4, ab_phase = $5,
+		_, err = tx.ExecContext(ctx, `UPDATE broadcasts SET status = 'sending', started_at = $2, departure_seq = $3, audience_total = $4, ab_phase = $5,
 				copy_state = 'ready', copy_purged_at = NULL, test_settings = `+versionedVariationsSQL+`,
 				winning_template = NULL, winner_selection_origin = NULL, test_sent_at = NULL, winner_sent_at = NULL, test_paused_seconds = 0,
 				active_paused_seconds = 0, deadline_reached_at = NULL, completed_at = NULL, failed_at = NULL, failure_reason = NULL,
@@ -200,7 +200,7 @@ func (r *SendingRepository) FailBroadcast(ctx context.Context, workspaceID strin
 		if err != nil {
 			return err
 		}
-		if broadcast.Status != domain.BroadcastStatusScheduled && broadcast.Status != domain.BroadcastStatusProcessing {
+		if broadcast.Status != domain.BroadcastStatusScheduled && broadcast.Status != domain.BroadcastStatusSending {
 			return domain.ErrBroadcastRunLost
 		}
 		if err := pauseBroadcastEmails(ctx, tx, run.BroadcastID); err != nil {

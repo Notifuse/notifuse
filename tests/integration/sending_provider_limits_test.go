@@ -199,12 +199,12 @@ func TestBreakerOpeningDuringABroadcastLeavesItRunning(t *testing.T) {
 	b.eventually("the breaker opens", func() bool { return b.breaker("mkt") == "open 5" })
 	b.moveBroadcasts()
 	b.never("the broadcast stops, or its emails go on", func() bool {
-		return b.broadcastField(id, "status || COALESCE(pause_cause, '')") != "processing" || calls.Load() != failures
+		return b.broadcastField(id, "status || COALESCE(pause_cause, '')") != "sending" || calls.Load() != failures
 	})
 	b.marketing.onMailFrom(nil)
 	b.setState("mkt", breakerProbable)
 	b.finishBroadcast(id)
-	assert.Equal(t, "processed", b.broadcastField(id, "status"))
+	assert.Equal(t, "completed", b.broadcastField(id, "status"))
 	assert.Len(t, b.marketing.received(), readers)
 	b.requireConsistent()
 }

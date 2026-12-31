@@ -89,6 +89,7 @@ func precheckManager(t *testing.T, registered ...MajorMigrationInterface) (*Mana
 
 	expectMigrationLockGranted(mock)
 	mock.ExpectQuery(selectVersion).WillReturnRows(sqlmock.NewRows([]string{"value"}).AddRow("900"))
+	expectNoUnfinishedUpgrade(mock)
 	return m, db, mock, conn
 }
 

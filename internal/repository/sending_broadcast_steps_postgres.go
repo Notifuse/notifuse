@@ -253,7 +253,7 @@ func (r *SendingRepository) BroadcastTestResults(ctx context.Context, workspaceI
 // writeWinner writes the winner of a test, unless it has one.
 func writeWinner(ctx context.Context, tx *sql.Tx, broadcastID string, winner domain.BroadcastWinner) (bool, error) {
 	return changed(tx.ExecContext(ctx, `UPDATE broadcasts SET winning_template = $2, winner_selection_origin = $3, winner_sent_at = clock_timestamp(), ab_phase = 'sending_winner',
-			next_due_at = CASE WHEN status = 'processing' THEN clock_timestamp() END, updated_at = clock_timestamp()
+			next_due_at = CASE WHEN status = 'sending' THEN clock_timestamp() END, updated_at = clock_timestamp()
 		WHERE id = $1 AND winning_template IS NULL`, broadcastID, winner.TemplateID, winner.Origin))
 }
 
@@ -351,7 +351,7 @@ func (r *SendingRepository) FinishBroadcast(ctx context.Context, workspaceID str
 				SELECT count(*)::integer AS count FROM broadcast_recipients r JOIN broadcasts b ON b.id = r.broadcast_id AND b.departure_seq = r.departure_seq
 				WHERE b.id = $1 AND b.copy_state = 'ready' AND r.status = 'pending'
 			)
-			UPDATE broadcasts b SET status = CASE b.status WHEN 'cancelled' THEN 'cancelled' ELSE 'processed' END, completed_at = clock_timestamp(), closure_seq = b.closure_seq + 1,
+			UPDATE broadcasts b SET status = CASE b.status WHEN 'cancelled' THEN 'cancelled' ELSE 'completed' END, completed_at = clock_timestamp(), closure_seq = b.closure_seq + 1,
 				settled_expired_count = CASE b.status WHEN 'cancelled' THEN 0 ELSE unsent.count END,
 				settled_cancelled_count = CASE b.status WHEN 'cancelled' THEN unsent.count ELSE 0 END,
 				execution_token = NULL, execution_lease_until = NULL, next_due_at = NULL, updated_at = clock_timestamp()
@@ -505,7 +505,7 @@ func (r *SendingRepository) PauseBroadcastRun(ctx context.Context, workspaceID s
 		if err != nil {
 			return err
 		}
-		if broadcast.Status != domain.BroadcastStatusProcessing {
+		if broadcast.Status != domain.BroadcastStatusSending {
 			return domain.ErrBroadcastRunLost
 		}
 		var left bool

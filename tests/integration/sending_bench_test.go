@@ -293,8 +293,14 @@ func newSendingBench(t *testing.T) *sendingBench {
 // addWorkspace returns the bench of another workspace, served by the same servers.
 func (b *sendingBench) addWorkspace(id string) *sendingBench {
 	b.t.Helper()
+	return b.serve(id, newSendingWorkspace(b.t))
+}
+
+// serve adds a workspace whose database exists already.
+func (b *sendingBench) serve(id string, db *sql.DB) *sendingBench {
+	b.t.Helper()
 	added := *b
-	added.id, added.db = id, newSendingWorkspace(b.t)
+	added.id, added.db = id, db
 	added.transactional, added.marketing = newSendingRelay(b.t), newSendingRelay(b.t)
 	pool := openDatabase(b.t, testDatabaseConfig(), queryString(b.t, added.db, `SELECT current_database()`))
 	pool.SetMaxOpenConns(3)

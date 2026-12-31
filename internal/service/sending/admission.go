@@ -271,7 +271,7 @@ func (a *Admission) prepare(ctx context.Context, send domain.DirectSend, profile
 
 	inputs.Envelope.SenderID = built.SenderID
 	inputs.Envelope.SenderEmail = built.Request.FromAddress
-	sealed, err := sealInputs(inputs, messageID, a.config.SecretKey)
+	sealed, err := SealInputs(inputs, messageID, a.config.SecretKey)
 	if err != nil {
 		return nil, err
 	}

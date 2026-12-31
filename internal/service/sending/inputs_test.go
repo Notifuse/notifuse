@@ -21,7 +21,7 @@ func TestInputsComeBackAsTheyWereSealed(t *testing.T) {
 	inputs.Attachments = []domain.Attachment{
 		attachmentOf("binary.bin", []byte{0, '\n', 0xff, '{', 0}), attachmentOf("empty.txt", nil), attachmentOf("last.txt", []byte("last")),
 	}
-	sealed, err := sealInputs(inputs, "msg1", testSecret)
+	sealed, err := SealInputs(inputs, "msg1", testSecret)
 	require.NoError(t, err)
 
 	opened, err := openInputs(sealed, "msg1", []string{testSecret})
@@ -41,7 +41,7 @@ func TestInputsWithoutAttachmentsStoreNone(t *testing.T) {
 func TestInputsOpenOnlyForTheirRequestAndKey(t *testing.T) {
 	inputs := testInputs(testRequest())
 	inputs.Attachments = []domain.Attachment{attachmentOf("a.txt", []byte("a"))}
-	sealed, err := sealInputs(inputs, "msg1", testSecret)
+	sealed, err := SealInputs(inputs, "msg1", testSecret)
 	require.NoError(t, err)
 
 	_, err = openInputs(sealed, "msg2", []string{testSecret})

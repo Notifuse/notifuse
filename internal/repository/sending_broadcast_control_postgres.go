@@ -198,7 +198,7 @@ func (r *SendingRepository) ResumeBroadcast(ctx context.Context, workspaceID, br
 		if err := wakeBroadcastEmails(ctx, tx, broadcastID, validity); err != nil {
 			return err
 		}
-		return execOnBroadcast(ctx, tx, `UPDATE broadcasts b SET status = 'processing', resume_seq = b.resume_seq + 1,
+		return execOnBroadcast(ctx, tx, `UPDATE broadcasts b SET status = 'sending', resume_seq = b.resume_seq + 1,
 				active_paused_seconds = b.active_paused_seconds + paused.seconds,
 				test_paused_seconds = COALESCE(b.test_paused_seconds, 0) + CASE WHEN b.ab_phase = 'waiting_winner' THEN paused.seconds ELSE 0 END,
 				test_settings = `+versionedVariationsSQL+`, paused_at = NULL, pause_cause = NULL, pause_reason = NULL,
@@ -225,7 +225,7 @@ func (r *SendingRepository) RelaunchBroadcast(ctx context.Context, workspaceID, 
 		if err := wakeBroadcastEmails(ctx, tx, broadcastID, validity); err != nil {
 			return err
 		}
-		return execOnBroadcast(ctx, tx, `UPDATE broadcasts b SET status = 'processing', resume_seq = b.resume_seq + 1,
+		return execOnBroadcast(ctx, tx, `UPDATE broadcasts b SET status = 'sending', resume_seq = b.resume_seq + 1,
 				active_paused_seconds = COALESCE(EXTRACT(EPOCH FROM clock_timestamp() - b.started_at), 0)::integer,
 				test_paused_seconds = COALESCE(b.test_paused_seconds, 0) + CASE WHEN b.ab_phase = 'waiting_winner'
 					THEN COALESCE(GREATEST(EXTRACT(EPOCH FROM clock_timestamp() - COALESCE(b.failed_at, b.completed_at)), 0), 0)::integer ELSE 0 END,

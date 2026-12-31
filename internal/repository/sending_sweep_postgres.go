@@ -106,7 +106,7 @@ func (r *SendingRepository) SweepRequest(ctx context.Context, workspaceID, reque
 // whether it is stopped.
 func lockStopped(ctx context.Context, tx *sql.Tx, broadcastID string) (bool, error) {
 	var sends bool
-	err := tx.QueryRowContext(ctx, `SELECT status = 'processing' AND deleted_at IS NULL FROM broadcasts WHERE id = $1 FOR SHARE`, broadcastID).Scan(&sends)
+	err := tx.QueryRowContext(ctx, `SELECT status = 'sending' AND deleted_at IS NULL FROM broadcasts WHERE id = $1 FOR SHARE`, broadcastID).Scan(&sends)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return false, fmt.Errorf("failed to lock the broadcast: %w", err)
 	}

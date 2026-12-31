@@ -81,7 +81,7 @@ func posedBroadcasts() []posedBroadcast {
 				continue
 			}
 			for _, running := range []bool{false, true} {
-				add(posedBroadcast{status: domain.BroadcastStatusProcessing, phase: phase, copied: true, emails: emails, running: running})
+				add(posedBroadcast{status: domain.BroadcastStatusSending, phase: phase, copied: true, emails: emails, running: running})
 			}
 		}
 		for _, emails := range append(stopped, sent) {
@@ -94,7 +94,7 @@ func posedBroadcasts() []posedBroadcast {
 		}
 		add(posedBroadcast{status: domain.BroadcastStatusCancelled, phase: phase, copied: true, emails: sent, announced: true})
 		for _, emails := range over {
-			add(posedBroadcast{status: domain.BroadcastStatusProcessed, phase: phase, copied: true, emails: emails, announced: true})
+			add(posedBroadcast{status: domain.BroadcastStatusCompleted, phase: phase, copied: true, emails: emails, announced: true})
 		}
 	}
 	return all
@@ -115,7 +115,7 @@ func (b *sendingBench) pose(id string, posed posedBroadcast) {
 			failed_at = CASE WHEN $2::text = 'failed' THEN now() - INTERVAL '1 minute' END, failure_reason = CASE WHEN $2::text = 'failed' THEN 'execution_max_attempts' END,
 			cancelled_at = CASE WHEN $2::text = 'cancelled' THEN now() - INTERVAL '1 minute' END, completed_at = CASE WHEN $5 THEN now() END, closure_seq = CASE WHEN $5 THEN 1 ELSE 0 END,
 			scheduled_at = CASE WHEN $2::text <> 'draft' AND NOT $7 THEN now() - INTERVAL '10 minutes' END,
-			next_due_at = CASE WHEN $2::text IN ('scheduled', 'processing') OR $2::text = 'cancelled' AND NOT $5 THEN now() END,
+			next_due_at = CASE WHEN $2::text IN ('scheduled', 'sending') OR $2::text = 'cancelled' AND NOT $5 THEN now() END,
 			execution_token = CASE WHEN $6 THEN gen_random_uuid() END, execution_lease_until = CASE WHEN $6 THEN now() + INTERVAL '1 minute' END
 		WHERE id = $1`, id, string(posed.status), string(posed.phase), posed.copied, posed.announced, posed.running, posed.undated)
 	if !posed.copied {
@@ -156,7 +156,7 @@ func (b *sendingBench) ended(id string) bool {
 		b.moveBroadcasts()
 		mustExec(b.t, b.db, `UPDATE message_history SET status = 'sent', sent_at = now(), cause = NULL WHERE id IN (SELECT id FROM send_requests WHERE source_id = $1)`, id)
 		mustExec(b.t, b.db, `DELETE FROM send_requests WHERE source_id = $1`, id)
-		if b.broadcastField(id, "ab_phase = 'waiting_winner' AND status = 'processing'") == "true" {
+		if b.broadcastField(id, "ab_phase = 'waiting_winner' AND status = 'sending'") == "true" {
 			_ = b.control.ChooseWinner(context.Background(), b.id, id, "other")
 		}
 		if b.broadcastField(id, "completed_at IS NOT NULL") == "true" {
@@ -183,10 +183,10 @@ func TestBroadcastActionsOnEveryReachableState(t *testing.T) {
 			return b.control.Edit(ctx, b.id, id, sending.BroadcastEdit{Name: &name})
 		}, nil},
 		decision.BroadcastActionPause:  {func(id string) error { return b.control.Pause(ctx, b.id, id) }, []domain.BroadcastStatus{domain.BroadcastStatusPaused}},
-		decision.BroadcastActionResume: {func(id string) error { return b.control.Resume(ctx, b.id, id) }, []domain.BroadcastStatus{domain.BroadcastStatusProcessing, domain.BroadcastStatusScheduled}},
+		decision.BroadcastActionResume: {func(id string) error { return b.control.Resume(ctx, b.id, id) }, []domain.BroadcastStatus{domain.BroadcastStatusSending, domain.BroadcastStatusScheduled}},
 		decision.BroadcastActionCancel: {func(id string) error { return b.control.Cancel(ctx, b.id, id) }, []domain.BroadcastStatus{domain.BroadcastStatusCancelled}},
 		decision.BroadcastActionRelaunch: {func(id string) error { return b.control.Relaunch(ctx, b.id, id) },
-			[]domain.BroadcastStatus{domain.BroadcastStatusProcessing}},
+			[]domain.BroadcastStatus{domain.BroadcastStatusSending}},
 		decision.BroadcastActionChooseWinner: {func(id string) error { return b.control.ChooseWinner(ctx, b.id, id, "letter") }, nil},
 		decision.BroadcastActionDelete:       {func(id string) error { return b.control.Delete(ctx, b.id, id) }, nil},
 	}
@@ -230,7 +230,7 @@ func TestBroadcastActionsOnEveryReachableState(t *testing.T) {
 					require.Zero(t, ready, where)
 				}
 			}
-			if status := b.broadcastField(id, "CASE WHEN deleted_at IS NULL AND completed_at IS NULL THEN status END"); status == "processing" || status == "cancelled" || status == "scheduled" {
+			if status := b.broadcastField(id, "CASE WHEN deleted_at IS NULL AND completed_at IS NULL THEN status END"); status == "sending" || status == "cancelled" || status == "scheduled" {
 				require.True(t, b.ended(id), "it never ends: "+where)
 			}
 			for _, table := range []string{"send_requests WHERE source_id", "message_history WHERE broadcast_id", "broadcast_recipients WHERE broadcast_id", "broadcasts WHERE id"} {

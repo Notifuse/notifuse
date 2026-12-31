@@ -91,7 +91,7 @@ func TestEmailsOfAStoppedBroadcastAreNotLate(t *testing.T) {
 	id := b.addBroadcast(testBroadcast{})
 	mustExec(t, b.db, `INSERT INTO send_requests (id, source_kind, source_id, role, commercial, priority, contact_email, status, eligible_at, expires_at, max_attempts)
 		VALUES ('late', 'broadcast', $1, 'marketing', true, 5, 'ada@example.test', 'retry', now() - INTERVAL '1 hour', now() + INTERVAL '1 day', 8)`, id)
-	for status, late := range map[string]bool{"processing": true, "paused": false, "failed": false} {
+	for status, late := range map[string]bool{"sending": true, "paused": false, "failed": false} {
 		mustExec(t, b.db, `UPDATE broadcasts SET status = $1`, status)
 		gauges, err := b.repo.SendGauges(context.Background(), b.id)
 		require.NoError(t, err)

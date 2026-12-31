@@ -85,7 +85,7 @@ func (s *simulatedBroadcast) BroadcastWork(context.Context, string, string) (dom
 
 func (s *simulatedBroadcast) DepartBroadcast(context.Context, string, domain.BroadcastRun, domain.BroadcastDeparture) error {
 	return s.call("depart", func() {
-		s.state.Status, s.state.Phase, s.state.Copied, s.others = domain.BroadcastStatusProcessing, domain.BroadcastABPhaseNone, true, 600
+		s.state.Status, s.state.Phase, s.state.Copied, s.others = domain.BroadcastStatusSending, domain.BroadcastABPhaseNone, true, 600
 		if s.state.HasTest() {
 			s.state.Phase, s.sample, s.others = domain.BroadcastABPhaseTesting, 300, 300
 		}
@@ -171,7 +171,7 @@ func (s *simulatedBroadcast) FinishBroadcast(_ context.Context, _ string, _ doma
 		}
 		s.outcomes = outcomes
 		if s.state.Status != domain.BroadcastStatusCancelled {
-			s.state.Status = domain.BroadcastStatusProcessed
+			s.state.Status = domain.BroadcastStatusCompleted
 		}
 		s.state.Ended = true
 		s.finished++
@@ -181,7 +181,7 @@ func (s *simulatedBroadcast) FinishBroadcast(_ context.Context, _ string, _ doma
 }
 
 func (s *simulatedBroadcast) FailBroadcast(_ context.Context, _ string, _ domain.BroadcastRun, reason domain.BroadcastFailureReason) error {
-	if s.state.Status != domain.BroadcastStatusScheduled && s.state.Status != domain.BroadcastStatusProcessing {
+	if s.state.Status != domain.BroadcastStatusScheduled && s.state.Status != domain.BroadcastStatusSending {
 		return domain.ErrBroadcastRunLost
 	}
 	return s.call("fail", func() { s.state.Status, s.failure, s.due, s.held = domain.BroadcastStatusFailed, reason, false, false })
@@ -256,7 +256,7 @@ func TestBroadcastEndsTheSameAfterAFailureAnywhere(t *testing.T) {
 			workspace := workspaceWith(emailIntegration("first", domain.EmailProviderKindSMTP))
 			whole := newSimulatedBroadcast(test)
 			whole.play(t, simulatedRuns(whole, workspace))
-			require.Equal(t, domain.BroadcastStatusProcessed, whole.state.Status)
+			require.Equal(t, domain.BroadcastStatusCompleted, whole.state.Status)
 			require.Equal(t, 600, whole.sent)
 			require.Equal(t, 1, whole.finished)
 			for _, after := range []bool{false, true} {
@@ -313,14 +313,14 @@ func TestRunsOfABroadcastThatIsNotSending(t *testing.T) {
 	})
 	t.Run("too long", func(t *testing.T) {
 		store := newSimulatedBroadcast(domain.BroadcastTestSettings{})
-		store.state.Status, store.state.Lasted, store.others, store.failed, store.state.Relaunching = domain.BroadcastStatusProcessing, decision.BroadcastDuration, 100, 10, true
+		store.state.Status, store.state.Lasted, store.others, store.failed, store.state.Relaunching = domain.BroadcastStatusSending, decision.BroadcastDuration, 100, 10, true
 		store.play(t, simulatedRuns(store, workspace))
 		assert.Equal(t, 1, store.finished)
 		assert.Equal(t, []int{100, 0}, []int{store.others, store.sent})
 	})
 	t.Run("relaunched", func(t *testing.T) {
 		store := newSimulatedBroadcast(domain.BroadcastTestSettings{})
-		store.state.Status, store.failed, store.state.Relaunching, store.others = domain.BroadcastStatusProcessing, 700, true, 5
+		store.state.Status, store.failed, store.state.Relaunching, store.others = domain.BroadcastStatusSending, 700, true, 5
 		store.play(t, simulatedRuns(store, workspace))
 		assert.Equal(t, 705, store.sent)
 	})
@@ -357,7 +357,7 @@ func TestBroadcastPausesAtTheMonthlyCapOfItsChain(t *testing.T) {
 	capped.Sending = &domain.IntegrationSending{CapMonth: 100}
 	for sent, want := range map[int64]domain.BroadcastPauseCause{99: "", 100: domain.BroadcastPauseCauseMonthlyCap} {
 		store := newSimulatedBroadcast(domain.BroadcastTestSettings{})
-		store.state.Status, store.others = domain.BroadcastStatusProcessing, 5
+		store.state.Status, store.others = domain.BroadcastStatusSending, 5
 		store.usage = map[string]domain.IntegrationUsage{"first": {SentMonth: sent}}
 		_, err := simulatedRuns(store, workspaceWith(capped)).Run(context.Background(), testWorkspace, func() {})
 		require.NoError(t, err)
@@ -365,19 +365,19 @@ func TestBroadcastPausesAtTheMonthlyCapOfItsChain(t *testing.T) {
 	}
 
 	over := newSimulatedBroadcast(domain.BroadcastTestSettings{})
-	over.state.Status, over.usage = domain.BroadcastStatusProcessing, map[string]domain.IntegrationUsage{"first": {SentMonth: 100}}
+	over.state.Status, over.usage = domain.BroadcastStatusSending, map[string]domain.IntegrationUsage{"first": {SentMonth: 100}}
 	over.play(t, simulatedRuns(over, workspaceWith(capped)))
 	assert.Equal(t, 1, over.finished, "one that has nothing left to send ends")
 	assert.NotContains(t, over.steps, "usage")
 
 	waiting := newSimulatedBroadcast(testWithWinner())
-	waiting.state.Status, waiting.state.Phase, waiting.others, waiting.usage = domain.BroadcastStatusProcessing, domain.BroadcastABPhaseWaitingWinner, 5, over.usage
+	waiting.state.Status, waiting.state.Phase, waiting.others, waiting.usage = domain.BroadcastStatusSending, domain.BroadcastABPhaseWaitingWinner, 5, over.usage
 	_, err := simulatedRuns(waiting, workspaceWith(capped)).Run(context.Background(), testWorkspace, func() {})
 	require.NoError(t, err)
 	assert.Empty(t, waiting.paused, "nor is one that waits for its winner paused")
 
 	long := newSimulatedBroadcast(domain.BroadcastTestSettings{})
-	long.state.Status, long.others, long.usage = domain.BroadcastStatusProcessing, 1000, map[string]domain.IntegrationUsage{"first": {SentMonth: 99}}
+	long.state.Status, long.others, long.usage = domain.BroadcastStatusSending, 1000, map[string]domain.IntegrationUsage{"first": {SentMonth: 99}}
 	_, err = simulatedRuns(long, workspaceWith(capped)).Run(context.Background(), testWorkspace, func() {})
 	require.NoError(t, err)
 	looks := 0
@@ -399,7 +399,7 @@ func TestStepThatWaitsPastTheTimeOfItsBroadcastCreatesNothing(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			store := newSimulatedBroadcast(domain.BroadcastTestSettings{})
-			store.state.Status = domain.BroadcastStatusProcessing
+			store.state.Status = domain.BroadcastStatusSending
 			prepare(store)
 			store.beforeLock = func() { store.state.Lasted = decision.BroadcastDuration }
 			store.play(t, simulatedRuns(store, workspaceWith(emailIntegration("first", domain.EmailProviderKindSMTP))))
@@ -425,7 +425,7 @@ func TestStepGivesWayToWhatChangedBehindItsLocks(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			store := newSimulatedBroadcast(domain.BroadcastTestSettings{})
-			store.state.Status = domain.BroadcastStatusProcessing
+			store.state.Status = domain.BroadcastStatusSending
 			tt.prepare(store)
 			changed := false
 			store.beforeLock = func() { changed = true; tt.change(store) }
@@ -448,7 +448,7 @@ func TestEndAnnouncesTheOutcomesThatCouldBeCounted(t *testing.T) {
 	}{"in time": {0, 1, []byte(`{"sent": 600}`)}, "too long": {time.Minute, countTries, nil}} {
 		t.Run(name, func(t *testing.T) {
 			store := newSimulatedBroadcast(domain.BroadcastTestSettings{})
-			store.state.Status, store.countsFor = domain.BroadcastStatusProcessing, tt.countsFor
+			store.state.Status, store.countsFor = domain.BroadcastStatusSending, tt.countsFor
 			runs := NewBroadcasts(store, fakeWorkspaces{testWorkspace: workspace}, testLogger(), BroadcastConfig{StepTimeout: 300 * time.Millisecond})
 			for run := 1; run <= tt.runs; run++ {
 				assert.Zero(t, store.finished, "it is counted again before the end is told without")
@@ -462,7 +462,7 @@ func TestEndAnnouncesTheOutcomesThatCouldBeCounted(t *testing.T) {
 	}
 	t.Run("the database fails", func(t *testing.T) {
 		store := newSimulatedBroadcast(domain.BroadcastTestSettings{})
-		store.state.Status, store.failAt = domain.BroadcastStatusProcessing, 3
+		store.state.Status, store.failAt = domain.BroadcastStatusSending, 3
 		_, err := simulatedRuns(store, workspace).Run(context.Background(), testWorkspace, func() {})
 		require.NoError(t, err)
 		assert.Zero(t, store.finished, "it is counted again later")
@@ -475,7 +475,7 @@ func TestEndAnnouncesTheOutcomesThatCouldBeCounted(t *testing.T) {
 // Requirements: SEND-013.
 func TestRunThatGoesWellForgetsTheFailuresBeforeIt(t *testing.T) {
 	store := newSimulatedBroadcast(testWithWinner())
-	store.state.Status, store.state.Phase, store.others = domain.BroadcastStatusProcessing, domain.BroadcastABPhaseWaitingWinner, 5
+	store.state.Status, store.state.Phase, store.others = domain.BroadcastStatusSending, domain.BroadcastABPhaseWaitingWinner, 5
 	runs := simulatedRuns(store, workspaceWith(emailIntegration("first", domain.EmailProviderKindSMTP)))
 	for round := 0; round < 2*decision.MaxBroadcastRuns; round++ {
 		store.due, store.calls, store.failAt = true, 0, 1-round%2 // one run out of two fails, the other has nothing to do yet
@@ -495,7 +495,7 @@ func (panickingStore) BroadcastWork(context.Context, string, string) (domain.Bro
 
 func TestPanicOfARunIsLoggedWithoutItsText(t *testing.T) {
 	store := newSimulatedBroadcast(domain.BroadcastTestSettings{})
-	store.state.Status = domain.BroadcastStatusProcessing
+	store.state.Status = domain.BroadcastStatusSending
 	var lines []string
 	runs := NewBroadcasts(panickingStore{store}, fakeWorkspaces{testWorkspace: workspaceWith(emailIntegration("first", domain.EmailProviderKindSMTP))}, recordingLogger{Logger: testLogger(), lines: &lines}, BroadcastConfig{})
 	_, err := runs.Run(context.Background(), testWorkspace, func() {})
@@ -591,7 +591,7 @@ func TestRunThatDidNotFailGivesItsTryBack(t *testing.T) {
 // Requirements: SEND-072, SEND-186.
 func TestRunLeavesItsTurnAfterAWhile(t *testing.T) {
 	store := newSimulatedBroadcast(domain.BroadcastTestSettings{})
-	store.state.Status, store.others = domain.BroadcastStatusProcessing, 5000
+	store.state.Status, store.others = domain.BroadcastStatusSending, 5000
 	runs := NewBroadcasts(store, fakeWorkspaces{testWorkspace: workspaceWith(emailIntegration("first", domain.EmailProviderKindSMTP))}, testLogger(), BroadcastConfig{Pass: time.Nanosecond})
 	moved := 0
 	_, err := runs.Run(context.Background(), testWorkspace, func() { moved++ })
@@ -609,7 +609,7 @@ func TestRunLeavesItsTurnAfterAWhile(t *testing.T) {
 
 func TestNextLookIsWhenSomethingHappens(t *testing.T) {
 	runs := NewBroadcasts(nil, nil, testLogger(), BroadcastConfig{})
-	at := domain.BroadcastState{Status: domain.BroadcastStatusProcessing, Phase: domain.BroadcastABPhaseWaitingWinner, Test: testWithWinner(), Tested: time.Hour - 3*time.Second}
+	at := domain.BroadcastState{Status: domain.BroadcastStatusSending, Phase: domain.BroadcastABPhaseWaitingWinner, Test: testWithWinner(), Tested: time.Hour - 3*time.Second}
 	assert.Equal(t, 3*time.Second, runs.untilNews(at))
 	at.Lasted = decision.BroadcastDuration - time.Second
 	assert.Equal(t, time.Second, runs.untilNews(at))

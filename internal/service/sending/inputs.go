@@ -28,8 +28,8 @@ func inputsKey(requestID, column string) string {
 	return "send_request_inputs:" + requestID + ":" + column
 }
 
-// sealInputs encrypts the inputs of a request.
-func sealInputs(inputs *domain.SendInputs, requestID, secretKey string) (domain.SealedSendInputs, error) {
+// SealInputs encrypts the inputs of a request.
+func SealInputs(inputs *domain.SendInputs, requestID, secretKey string) (domain.SealedSendInputs, error) {
 	var sealed domain.SealedSendInputs
 	envelope, err := json.Marshal(inputs.Envelope)
 	if err != nil {

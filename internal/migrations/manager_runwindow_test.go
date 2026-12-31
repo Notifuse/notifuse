@@ -41,6 +41,7 @@ func managerOneVersionBehind(t *testing.T) (*Manager, sqlmock.Sqlmock, *sql.DB, 
 	expectMigrationLockGranted(mock)
 	mock.ExpectQuery("SELECT value FROM settings WHERE key = 'db_version'").
 		WillReturnRows(sqlmock.NewRows([]string{"value"}).AddRow(fmt.Sprintf("%.0f", target-1)))
+	expectNoUnfinishedUpgrade(mock)
 	return NewManager(logger.NewLoggerWithLevel("disabled")), mock, db, target
 }
 

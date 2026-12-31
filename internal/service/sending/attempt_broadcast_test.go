@@ -24,7 +24,7 @@ func broadcastRequest() domain.SendRequest {
 func broadcastAttempt(t *testing.T) *attemptMocks {
 	m := newAttemptMocks(t, workspaceWith(emailIntegration("first", domain.EmailProviderKindSMTP)))
 	m.store.EXPECT().LoadInputs(gomock.Any(), testWorkspace, gomock.Any()).Return(domain.SendAttemptInputs{Contact: testContact()}, nil)
-	m.check.BroadcastStatus, m.check.BroadcastResumeSeq = domain.BroadcastStatusProcessing, 3
+	m.check.BroadcastStatus, m.check.BroadcastResumeSeq = domain.BroadcastStatusSending, 3
 	return m
 }
 
@@ -88,7 +88,7 @@ func TestLastCheckReadsTheBroadcast(t *testing.T) {
 		"no longer in the list":       {func(c *domain.SendFinalCheck) { c.OutsideAudience = domain.NotSentCauseRemovedFromList }, skipped(domain.NotSentCauseRemovedFromList)},
 		"unsubscribed since the copy": {func(c *domain.SendFinalCheck) { c.ListStatus = domain.ContactListStatusUnsubscribed }, skipped(domain.NotSentCauseUnsubscribed)},
 	}
-	for _, status := range []domain.BroadcastStatus{domain.BroadcastStatusDraft, domain.BroadcastStatusScheduled, domain.BroadcastStatusPaused, domain.BroadcastStatusProcessed,
+	for _, status := range []domain.BroadcastStatus{domain.BroadcastStatusDraft, domain.BroadcastStatusScheduled, domain.BroadcastStatusPaused, domain.BroadcastStatusCompleted,
 		domain.BroadcastStatusCancelled, domain.BroadcastStatusFailed, "", "unknown"} {
 		tests["status "+string(status)] = struct {
 			change func(*domain.SendFinalCheck)

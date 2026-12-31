@@ -395,6 +395,7 @@ func TestManager_RunMigrations_FirstRun(t *testing.T) {
 	// Mock no version found (first run)
 	expectMigrationLockGranted(mock)
 	mock.ExpectQuery("SELECT value FROM settings WHERE key = 'db_version'").WillReturnError(sql.ErrNoRows)
+	expectNoUnfinishedUpgrade(mock)
 
 	// Mock version initialization
 	mock.ExpectExec("INSERT INTO settings").
@@ -544,6 +545,7 @@ func TestManager_RunMigrations_AdditionalCoverage(t *testing.T) {
 		expectMigrationLockGranted(mock)
 		mock.ExpectQuery("SELECT value FROM settings WHERE key = 'db_version'").
 			WillReturnError(sql.ErrNoRows)
+		expectNoUnfinishedUpgrade(mock)
 
 		// Mock SetCurrentDBVersion
 		mock.ExpectExec("INSERT INTO settings \\(key, value\\) VALUES \\('db_version', \\$1\\)\\s+ON CONFLICT \\(key\\) DO UPDATE SET").
@@ -574,6 +576,7 @@ func TestManager_RunMigrations_AdditionalCoverage(t *testing.T) {
 		expectMigrationLockGranted(mock)
 		mock.ExpectQuery("SELECT value FROM settings WHERE key = 'db_version'").
 			WillReturnError(sql.ErrNoRows)
+		expectNoUnfinishedUpgrade(mock)
 		// No INSERT of the version expected: sqlmock fails an unexpected Exec.
 		mock.ExpectRollback() // the migration lock
 
@@ -608,6 +611,7 @@ func TestManager_RunMigrations_AdditionalCoverage(t *testing.T) {
 		expectMigrationLockGranted(mock)
 		mock.ExpectQuery("SELECT value FROM settings WHERE key = 'db_version'").
 			WillReturnRows(sqlmock.NewRows([]string{"value"}).AddRow(fmt.Sprintf("%.0f", codeVersion)))
+		expectNoUnfinishedUpgrade(mock)
 
 		mock.ExpectCommit() // the migration lock
 		err = manager.RunMigrations(context.Background(), cfg, db)
@@ -636,6 +640,7 @@ func TestManager_RunMigrations_AdditionalCoverage(t *testing.T) {
 		expectMigrationLockGranted(mock)
 		mock.ExpectQuery("SELECT value FROM settings WHERE key = 'db_version'").
 			WillReturnError(sql.ErrNoRows)
+		expectNoUnfinishedUpgrade(mock)
 
 		// Mock SetCurrentDBVersion to fail
 		mock.ExpectExec("INSERT INTO settings \\(key, value\\) VALUES \\('db_version', \\$1\\)\\s+ON CONFLICT \\(key\\) DO UPDATE SET").

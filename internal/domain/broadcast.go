@@ -33,6 +33,10 @@ const (
 	BroadcastStatusTesting        BroadcastStatus = "testing"         // A/B test in progress
 	BroadcastStatusTestCompleted  BroadcastStatus = "test_completed"  // Test done, awaiting winner selection
 	BroadcastStatusWinnerSelected BroadcastStatus = "winner_selected" // Winner chosen, enqueueing to remaining
+
+	// The sending engine writes these two where the previous one writes processing and processed.
+	BroadcastStatusSending   BroadcastStatus = "sending"
+	BroadcastStatusCompleted BroadcastStatus = "completed" // every email has an outcome
 )
 
 // IsValid reports whether s is one of the known broadcast statuses.

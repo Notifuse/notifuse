@@ -90,7 +90,7 @@ func precheckContactIdentityV46(ctx context.Context, systemDB DBQuerier, workspa
 	if err != nil {
 		return nil, err
 	}
-	inFlight, err := v46BroadcastsInFlight(ctx, workspaceDB, shape, workspace.ID, started, finished)
+	inFlight, err := v46BroadcastsInFlight(ctx, workspaceDB, shape, workspace.ID, v46PreviousVersion, started, finished)
 	if err != nil {
 		return nil, err
 	}
@@ -279,11 +279,15 @@ func v46BroadcastsInFlightSQL(shape v46ContactIdentityShape) string {
 		ORDER BY id`
 }
 
+// v46PreviousVersion names, for an operator, the version a database comes from.
+const v46PreviousVersion = "the previous version of Notifuse"
+
 // v46BroadcastsInFlight reports the broadcasts that are sending. startedTasks are the
 // broadcasts whose task, in the system database, shows a started send, and finishedBefore44
 // those 44.0 is about to mark processed; the replay inside the workspace transaction has no
-// access to the system database and passes neither, 44.0 having run by then.
-func v46BroadcastsInFlight(ctx context.Context, db DBQuerier, shape v46ContactIdentityShape, workspaceID string, startedTasks, finishedBefore44 []string) ([]string, error) {
+// access to the system database and passes neither, 44.0 having run by then. previous names the
+// version that can finish them.
+func v46BroadcastsInFlight(ctx context.Context, db DBQuerier, shape v46ContactIdentityShape, workspaceID, previous string, startedTasks, finishedBefore44 []string) ([]string, error) {
 	if !shape.broadcasts {
 		return nil, nil
 	}
@@ -317,8 +321,8 @@ func v46BroadcastsInFlight(ctx context.Context, db DBQuerier, shape v46ContactId
 		}
 		reasons = append(reasons, fmt.Sprintf(
 			"workspace %s: broadcast %q (%s, status %s) %s. "+
-				"With the previous version of Notifuse, %s, then start the upgrade again.",
-			workspaceID, name, id, status, state, fix))
+				"With %s, %s, then start the upgrade again.",
+			workspaceID, name, id, status, state, previous, fix))
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("failed to read the broadcasts that are sending: %w", err)

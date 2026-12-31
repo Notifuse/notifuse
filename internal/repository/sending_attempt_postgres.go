@@ -26,7 +26,7 @@ const claimedResumeSQL = `claimed_resume_seq = CASE WHEN r.source_kind = 'broadc
 
 // sendsSQL leaves out the requests of a broadcast that does not send now. A stopped broadcast puts its
 // requests aside, but one that an attempt held can come back to the queue after that.
-const sendsSQL = `(q.source_kind <> 'broadcast' OR EXISTS (SELECT 1 FROM broadcasts b WHERE b.id = q.source_id AND b.status = 'processing' AND b.deleted_at IS NULL))`
+const sendsSQL = `(q.source_kind <> 'broadcast' OR EXISTS (SELECT 1 FROM broadcasts b WHERE b.id = q.source_id AND b.status = 'sending' AND b.deleted_at IS NULL))`
 
 // claimSQL gives the requests that chosen selects to a new attempt each. Each one gets a token
 // of its own, a new lease and one more attempt.
@@ -410,7 +410,7 @@ func broadcastLetsLeave(ctx context.Context, tx *sql.Tx, request domain.SendRequ
 		return true, nil
 	}
 	var sends bool
-	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM broadcasts WHERE id = $1 AND status = 'processing' AND resume_seq = $2 AND deleted_at IS NULL)`,
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM broadcasts WHERE id = $1 AND status = 'sending' AND resume_seq = $2 AND deleted_at IS NULL)`,
 		request.SourceID, request.ResumeSeq).Scan(&sends)
 	if err != nil {
 		return false, fmt.Errorf("failed to read the broadcast: %w", err)

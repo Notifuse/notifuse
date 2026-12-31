@@ -597,7 +597,7 @@ func (c *v46ContactIdentity) checkAgain(shape v46ContactIdentityShape) error {
 	if err != nil {
 		return err
 	}
-	inFlight, err := v46BroadcastsInFlight(c.ctx, c.db, shape, c.workspaceID, nil, nil)
+	inFlight, err := v46BroadcastsInFlight(c.ctx, c.db, shape, c.workspaceID, v46PreviousVersion, nil, nil)
 	if err != nil {
 		return err
 	}

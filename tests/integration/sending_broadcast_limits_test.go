@@ -117,11 +117,11 @@ func TestBroadcastThatIsOverStaysOver(t *testing.T) {
 		end    func(b *sendingBench, id string)
 		status string
 	}{
-		"finished, with emails that failed": {func(b *sendingBench, id string) { b.failEverything(id) }, "processed"},
+		"finished, with emails that failed": {func(b *sendingBench, id string) { b.failEverything(id) }, "completed"},
 		"finished, with readers never written to": {func(b *sendingBench, id string) {
 			mustExec(b.t, b.db, `UPDATE broadcasts SET started_at = started_at - INTERVAL '7 days'`)
 			b.finishBroadcast(id)
-		}, "processed"},
+		}, "completed"},
 		"cancelled": {func(b *sendingBench, id string) {
 			require.NoError(b.t, b.control.Cancel(ctx, b.id, id))
 			b.finishBroadcast(id)
@@ -164,7 +164,7 @@ func TestBroadcastPausesDoNotCountInItsSevenDays(t *testing.T) {
 				require.NoError(t, b.control.Resume(ctx, b.id, id))
 			}
 			b.finishBroadcast(id)
-			assert.Equal(t, fmt.Sprintf("processed %d", tt.unsent), b.broadcastField(id, "status || ' ' || settled_expired_count"))
+			assert.Equal(t, fmt.Sprintf("completed %d", tt.unsent), b.broadcastField(id, "status || ' ' || settled_expired_count"))
 			assert.Len(t, b.marketing.received(), 10-tt.unsent)
 			b.requireConsistent()
 		})
@@ -181,7 +181,7 @@ func TestBroadcastRunThatCreatesEmailsForgetsTheFailuresBeforeIt(t *testing.T) {
 	b.moveBroadcasts()
 	require.Equal(t, 250, b.requests(), "the run created emails, then failed")
 	for failures := 1; failures < 8; failures++ {
-		require.Equal(t, fmt.Sprintf("processing %d", failures), b.broadcastField(id, "status || ' ' || execution_attempts"))
+		require.Equal(t, fmt.Sprintf("sending %d", failures), b.broadcastField(id, "status || ' ' || execution_attempts"))
 		b.moveBroadcasts()
 	}
 	assert.Equal(t, "failed execution_max_attempts", b.broadcastField(id, "status || ' ' || failure_reason"))
@@ -270,14 +270,14 @@ func TestBroadcastWaitsForTheQuotaOfItsProviderThenGoesOn(t *testing.T) {
 	b.never("an email leaves, or the broadcast stops", func() bool {
 		b.broadcastsDue()
 		b.makeDue()
-		return len(spare.received())+len(b.marketing.received()) > 0 || b.broadcastField(id, "status") != "processing"
+		return len(spare.received())+len(b.marketing.received()) > 0 || b.broadcastField(id, "status") != "sending"
 	})
 
 	mustExec(t, b.db, `UPDATE integration_state SET quota_suspended_until = clock_timestamp() - INTERVAL '1 second'`)
 	b.eventually("the broadcast ends by itself", func() bool {
 		b.broadcastsDue()
 		b.makeDue()
-		return b.broadcastField(id, "status") == "processed"
+		return b.broadcastField(id, "status") == "completed"
 	})
 	assert.Len(t, spare.received(), 3)
 	assert.Empty(t, b.marketing.received())
@@ -447,7 +447,7 @@ func TestBroadcastDueDuringTheCopyOfAnotherLeavesAfterIt(t *testing.T) {
 	copied.open()
 	b.eventually("both end", func() bool {
 		b.broadcastsDue()
-		return b.broadcastField(first, "status")+b.broadcastField(second, "status") == "processedprocessed"
+		return b.broadcastField(first, "status")+b.broadcastField(second, "status") == "completedcompleted"
 	})
 	assert.Len(t, b.marketing.received(), 4)
 }

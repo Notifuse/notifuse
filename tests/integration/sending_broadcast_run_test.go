@@ -24,7 +24,7 @@ func TestBroadcastEffectsReachTheirEnd(t *testing.T) {
 	require.NoError(t, b.index.WorkAdded(context.Background(), b.id, domain.SendRoleMarketing))
 	b.start(sending.WorkerConfig{})
 
-	b.eventually("the broadcast ends", func() bool { return b.broadcastField(id, "status") == "processed" })
+	b.eventually("the broadcast ends", func() bool { return b.broadcastField(id, "status") == "completed" })
 	assert.Len(t, b.marketing.received(), 30)
 	b.eventually("every effect is carried out", func() bool { return b.effectsLeft() == 0 })
 	assert.Equal(t, "The letter|broadcast|"+id, queryString(t, b.db, `SELECT title || '|' || source || '|' || source_id FROM annotations`))

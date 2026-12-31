@@ -17,7 +17,7 @@ func relaunchable(t *testing.T) domain.SendRelaunchState {
 	request.ForcedIntegrationID = "forced"
 	inputs := testInputs(request)
 	inputs.Envelope.ForcedIntegrationID, inputs.Envelope.Validity = "forced", decision.MinValidity
-	sealed, err := sealInputs(inputs, request.ID, testSecret)
+	sealed, err := SealInputs(inputs, request.ID, testSecret)
 	require.NoError(t, err)
 	return domain.SendRelaunchState{Concluded: true, HasInputs: true, ExternalIDFree: true, Envelope: sealed.Envelope}
 }

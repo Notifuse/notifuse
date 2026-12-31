@@ -15,7 +15,7 @@ const copyRetention = 7 * 24 * time.Hour
 
 // What decides whether the copy of a broadcast b goes, $1 being copyRetention.
 const (
-	copyOldSQL = `COALESCE(b.deleted_at <= clock_timestamp() - $1::interval OR b.status IN ('processed', 'cancelled') AND b.completed_at <= clock_timestamp() - $1::interval
+	copyOldSQL = `COALESCE(b.deleted_at <= clock_timestamp() - $1::interval OR b.status IN ('completed', 'cancelled') AND b.completed_at <= clock_timestamp() - $1::interval
 		OR b.status = 'failed' AND b.failed_at <= clock_timestamp() - $1::interval, false)`
 	copyRunningSQL = `(b.execution_token IS NOT NULL AND b.execution_lease_until > clock_timestamp())`
 	copyLeavingSQL = `EXISTS (SELECT 1 FROM send_requests s WHERE s.source_kind = 'broadcast' AND s.source_id = b.id AND s.status = 'claimed' AND s.lease_until > clock_timestamp())`

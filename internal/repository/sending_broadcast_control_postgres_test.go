@@ -41,7 +41,7 @@ func TestActionsOnABroadcast(t *testing.T) {
 		"pause": {copied, []sqlStep{pauseEmailsStep, write(`SET status = 'paused', paused_at`)}, func(repo *SendingRepository, allowed decide) error {
 			return repo.PauseBroadcast(ctx, "ws", "campaign", allowed)
 		}},
-		"resume": {copied, []sqlStep{wake, write(`SET status = 'processing', resume_seq = b.resume_seq + 1, active_paused_seconds = b.active_paused_seconds + paused.seconds`)},
+		"resume": {copied, []sqlStep{wake, write(`SET status = 'sending', resume_seq = b.resume_seq + 1, active_paused_seconds = b.active_paused_seconds + paused.seconds`)},
 			func(repo *SendingRepository, allowed decide) error {
 				return repo.ResumeBroadcast(ctx, "ws", "campaign", time.Hour, func(standing domain.BroadcastStanding, settings domain.BroadcastSettings) (domain.BroadcastSettings, error) {
 					return settings, allowed(standing)
@@ -107,7 +107,7 @@ func TestActionsOnABroadcast(t *testing.T) {
 				})
 			}
 		}
-		steps := []sqlStep{engineReady(), lockBroadcastStep, standingRow(domain.BroadcastStatusProcessing, true, "letter")}
+		steps := []sqlStep{engineReady(), lockBroadcastStep, standingRow(domain.BroadcastStatusSending, true, "letter")}
 		require.NoError(t, runSending(t, true, steps, choose("letter")), "the same again")
 		var refused *domain.ErrBroadcastActionRefused
 		require.ErrorAs(t, runSending(t, false, steps, choose("other")), &refused)

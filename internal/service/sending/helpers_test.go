@@ -55,7 +55,7 @@ func testInputs(request domain.SendRequest) *domain.SendInputs {
 
 func sealedInputs(t *testing.T, request domain.SendRequest) domain.SealedSendInputs {
 	t.Helper()
-	sealed, err := sealInputs(testInputs(request), request.ID, testSecret)
+	sealed, err := SealInputs(testInputs(request), request.ID, testSecret)
 	require.NoError(t, err)
 	return sealed
 }

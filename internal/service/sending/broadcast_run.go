@@ -183,7 +183,7 @@ func (b *Broadcasts) pass(ctx context.Context, workspaceID string, run domain.Br
 		}
 		next := decision.NextBroadcastStep(b.progress(broadcast, work))
 		// A broadcast that only has to end, or that waits for a winner, sends nothing: the cap does not stop it.
-		if !pass.capChecked && broadcast.Status == domain.BroadcastStatusProcessing &&
+		if !pass.capChecked && broadcast.Status == domain.BroadcastStatusSending &&
 			(next == decision.BroadcastStepCreate || next == decision.BroadcastStepRelaunch || work.Open > 0) {
 			pass.capChecked = true
 			paused, err := b.pauseAtTheCap(ctx, workspace, run)
@@ -266,7 +266,7 @@ func (b *Broadcasts) step(ctx context.Context, workspace *domain.Workspace, run 
 		return done, err
 	}
 	sending := func(broadcast domain.BroadcastState) bool {
-		return broadcast.Status == domain.BroadcastStatusProcessing && !broadcast.CreationStopped
+		return broadcast.Status == domain.BroadcastStatusSending && !broadcast.CreationStopped
 	}
 	// The locks can be waited for: the time left is read again behind them.
 	creating := func(broadcast domain.BroadcastState) bool { return sending(broadcast) && !b.timeOver(broadcast) }
@@ -311,7 +311,7 @@ func (b *Broadcasts) step(ctx context.Context, workspace *domain.Workspace, run 
 			return false, err
 		}
 		return b.store.FinishBroadcast(ctx, workspace.ID, run, outcomes, func(now domain.BroadcastState) bool {
-			return now.Status == domain.BroadcastStatusCancelled && !now.Ended || now.Status == domain.BroadcastStatusProcessing && !now.Relaunching
+			return now.Status == domain.BroadcastStatusCancelled && !now.Ended || now.Status == domain.BroadcastStatusSending && !now.Relaunching
 		})
 	}
 	return false, nil
@@ -339,7 +339,7 @@ func newSlice(limit int) domain.BroadcastSlice {
 
 // untilNews returns in how long something is known to happen to a broadcast that sends, or 0.
 func (b *Broadcasts) untilNews(broadcast domain.BroadcastState) time.Duration {
-	if broadcast.Status != domain.BroadcastStatusProcessing || broadcast.CreationStopped {
+	if broadcast.Status != domain.BroadcastStatusSending || broadcast.CreationStopped {
 		return 0
 	}
 	until := b.config.Duration - broadcast.Lasted

@@ -36,7 +36,7 @@ func (b *sendingBench) written(count int) string {
 		return queryInt(b.t, b.db, `SELECT count(*) FROM broadcast_recipients WHERE status = 'pending'`) == 0
 	})
 	b.moveBroadcasts()
-	require.Equal(b.t, "processed", b.broadcastField(id, "status"))
+	require.Equal(b.t, "completed", b.broadcastField(id, "status"))
 	return id
 }
 
@@ -104,7 +104,7 @@ func TestBroadcastRelaunchFailingAgainFinishes(t *testing.T) {
 		require.NoError(t, b.control.Relaunch(ctx, b.id, id))
 		b.finishBroadcast(id)
 		assert.Len(t, b.marketing.received(), 10, "one more time each")
-		assert.Equal(t, "2 processed", b.broadcastField(id, "closure_seq || ' ' || status"))
+		assert.Equal(t, "2 completed", b.broadcastField(id, "closure_seq || ' ' || status"))
 		b.requireConsistent()
 	})
 	t.Run("more failures than one step takes", func(t *testing.T) {
@@ -118,7 +118,7 @@ func TestBroadcastRelaunchFailingAgainFinishes(t *testing.T) {
 		mustExec(t, b.db, `UPDATE message_history SET status = 'failed', cause = 'max_attempts_exhausted' WHERE status = 'pending'`)
 		mustExec(t, b.db, `DELETE FROM send_requests`)
 		b.moveBroadcasts()
-		assert.Equal(t, "processed", b.broadcastField(id, "status"), "they are not sent a third time")
+		assert.Equal(t, "completed", b.broadcastField(id, "status"), "they are not sent a third time")
 	})
 	t.Run("the first recipient, and some are gone", func(t *testing.T) {
 		b := newBroadcastBench(t)
@@ -153,7 +153,7 @@ func TestBroadcastRelaunchFailingAgainFinishes(t *testing.T) {
 		mustExec(t, b.db, `UPDATE broadcasts SET execution_lease_until = clock_timestamp() - INTERVAL '1 second'`)
 		b.moveBroadcasts()
 		assert.Equal(t, 1, b.requests())
-		assert.Equal(t, "processing", b.broadcastField(id, "status"))
+		assert.Equal(t, "sending", b.broadcastField(id, "status"))
 		b.finishBroadcast(id)
 		assert.Len(t, b.marketing.received(), 1)
 	})
@@ -171,7 +171,7 @@ func (b *sendingBench) failRuns(id, table, operation, condition string) {
 	b.t.Helper()
 	repair := b.breakWrites(table, operation, condition)
 	for range 8 {
-		require.Equal(b.t, "processing", b.broadcastField(id, "status"))
+		require.Equal(b.t, "sending", b.broadcastField(id, "status"))
 		b.moveBroadcasts()
 	}
 	require.Equal(b.t, "failed execution_max_attempts", b.broadcastField(id, "status || ' ' || failure_reason"))
@@ -233,7 +233,7 @@ func TestBroadcastFailingRunEndsAsFailedThenRelaunches(t *testing.T) {
 		status.Store(http.StatusOK)
 		release()
 		wait()
-		assert.Equal(t, "processing", b.broadcastField(id, "status"))
+		assert.Equal(t, "sending", b.broadcastField(id, "status"))
 		b.finishBroadcast(id)
 		assert.Len(t, b.marketing.received(), 1)
 	})
@@ -278,10 +278,10 @@ func TestBroadcastFailingRunEndsAsFailedThenRelaunches(t *testing.T) {
 		b := newBroadcastBench(t)
 		id := b.created(1, testBroadcast{})
 		b.run(b.claimLetter())
-		b.failRuns(id, "broadcasts", "UPDATE", `NEW.status = 'processed'`)
+		b.failRuns(id, "broadcasts", "UPDATE", `NEW.status = 'completed'`)
 		require.NoError(t, b.control.Relaunch(ctx, b.id, id), "nothing failed, and it still has to end")
 		b.finishBroadcast(id)
-		assert.Equal(t, "processed", b.broadcastField(id, "status"))
+		assert.Equal(t, "completed", b.broadcastField(id, "status"))
 		assert.Len(t, b.marketing.received(), 1)
 		assert.Equal(t, 1, queryInt(t, b.db, `SELECT closure_seq FROM broadcasts`))
 	})
