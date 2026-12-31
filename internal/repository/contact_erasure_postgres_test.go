@@ -577,3 +577,13 @@ func TestContactErasureRepository_DeletionLeavesWhatStopsTheAddress(t *testing.T
 		require.NoError(t, mock.ExpectationsWereMet())
 	}
 }
+
+// With the sending engine, only an unsubscribe outlives the contact.
+func TestOnlyUnsubscribesAreKeptForTheSendingEngine(t *testing.T) {
+	for name, statement := range map[string]string{"one contact": deleteListRowsKeepingOptOutsSQL, "expired contacts": deleteExpiredListRowsSQL} {
+		kept := onlyUnsubscribes.Replace(statement)
+		assert.Contains(t, kept, `WHERE gone.status = 'unsubscribed'`, name)
+		assert.Contains(t, kept, `opted_out_at OR contact_opt_out_hashes.status <> 'unsubscribed'`, name)
+		assert.NotContains(t, kept, `bounced`, name)
+	}
+}

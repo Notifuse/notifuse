@@ -31,7 +31,9 @@ const (
 type AdmissionConfig struct {
 	// SecretKey is the key of the installation, which encrypts the inputs.
 	SecretKey string
-	DemoMode  bool
+	// PreviousSecretKeys are the keys it replaced: an email stored before is still sealed with one of them.
+	PreviousSecretKeys []string
+	DemoMode           bool
 	// MaxWaiting replaces maxWaiting when it is not 0.
 	MaxWaiting int
 }

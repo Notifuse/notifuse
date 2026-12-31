@@ -50,6 +50,8 @@ type controlled struct {
 	standing  domain.BroadcastStanding
 	settings  domain.BroadcastSettings
 	written   int
+	// resumes lets the broadcast be resumed.
+	resumes func()
 }
 
 func newControlled(t *testing.T, workspace *domain.Workspace, status domain.BroadcastStatus) *controlled {
@@ -77,6 +79,15 @@ func newControlled(t *testing.T, workspace *domain.Workspace, status domain.Broa
 		DoAndReturn(func(_ context.Context, _, _ string, _ time.Time, change domain.BroadcastChange) error {
 			return write(change)
 		}).AnyTimes()
+	resume := func(_ context.Context, _, _ string, _ time.Duration, change domain.BroadcastChange) error {
+		return write(change)
+	}
+	if status == domain.BroadcastStatusPaused {
+		c.standing.Dated = true
+	}
+	c.resumes = func() {
+		c.store.EXPECT().ResumeBroadcast(gomock.Any(), testWorkspace, "campaign", gomock.Any(), gomock.Any()).DoAndReturn(resume).AnyTimes()
+	}
 	c.store.EXPECT().EditBroadcast(gomock.Any(), testWorkspace, "campaign", gomock.Any()).
 		DoAndReturn(func(_ context.Context, _, _ string, change domain.BroadcastChange) error { return write(change) }).AnyTimes()
 	return c
@@ -108,6 +119,7 @@ func TestActionsAskTheStoreThenTellTheWorkers(t *testing.T) {
 		return domain.BroadcastStanding{Status: status}
 	}
 	draft, scheduled, paused := at(domain.BroadcastStatusDraft), at(domain.BroadcastStatusScheduled), at(domain.BroadcastStatusPaused)
+	paused.Dated = true
 	sampling := domain.BroadcastStanding{Status: domain.BroadcastStatusProcessing, Phase: domain.BroadcastABPhaseTesting}
 	validity := 6 * 24 * time.Hour
 	ctx := context.Background()
@@ -126,9 +138,13 @@ func TestActionsAskTheStoreThenTellTheWorkers(t *testing.T) {
 			})
 		}, func(c *controlled) error { return c.Pause(ctx, testWorkspace, "campaign") }},
 		"resume": {func(c *controlled, t *testing.T) {
+			c.standing = paused
 			c.store.EXPECT().ResumeBroadcast(gomock.Any(), testWorkspace, "campaign", validity, gomock.Any()).
-				DoAndReturn(func(_ context.Context, _, _ string, _ time.Duration, decide decided) error {
-					return allowed(t, decide, paused, draft)
+				DoAndReturn(func(_ context.Context, _, _ string, _ time.Duration, change domain.BroadcastChange) error {
+					return allowed(t, func(standing domain.BroadcastStanding) error {
+						_, err := change(standing, c.settings)
+						return err
+					}, paused, draft)
 				})
 		}, func(c *controlled) error { return c.Resume(ctx, testWorkspace, "campaign") }},
 		"cancel": {func(c *controlled, t *testing.T) {
@@ -165,6 +181,7 @@ func TestActionsAskTheStoreThenTellTheWorkers(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-018.
 func TestScheduleRefusesWhatCannotBeSent(t *testing.T) {
 	ctx := context.Background()
 	disabled := emailIntegration("first", domain.EmailProviderKindSMTP)
@@ -222,10 +239,106 @@ func TestScheduleRefusesWhatCannotBeSent(t *testing.T) {
 			name := "Still a draft"
 			c.announces(1)
 			require.NoError(t, c.Edit(ctx, testWorkspace, "campaign", BroadcastEdit{Name: &name}), "a draft can be incomplete")
+
+			paused := newControlled(t, tt.workspace, domain.BroadcastStatusPaused)
+			paused.resumes()
+			tt.edit(&paused.settings)
+			err = paused.Resume(ctx, testWorkspace, "campaign")
+			if tt.reason != "" {
+				requireActionRefused(t, err, tt.reason)
+			} else {
+				require.Error(t, err)
+			}
+			assert.Zero(t, paused.written, "one that never started is refused the same")
+			paused.standing.Copied = true
+			paused.announces(1)
+			require.NoError(t, paused.Resume(ctx, testWorkspace, "campaign"), "one that started goes on")
 		})
 	}
 }
 
+func TestResumeOfABroadcastThatNeverStarted(t *testing.T) {
+	ctx := context.Background()
+	never := func(t *testing.T) *controlled {
+		c := newControlled(t, one(), domain.BroadcastStatusPaused)
+		c.resumes()
+		return c
+	}
+	t.Run("without a date", func(t *testing.T) {
+		c := never(t)
+		c.standing.Dated = false
+		requireActionRefused(t, c.Resume(ctx, testWorkspace, "campaign"), domain.BroadcastRefusalNoDate)
+	})
+	t.Run("the sender of its template is gone", func(t *testing.T) {
+		c := never(t)
+		c.settings.Test.Variations[0].SenderID = ""
+		c.templates["letter"] = &domain.Template{Email: &domain.EmailTemplate{SenderID: "gone"}}
+		var invalid domain.ValidationError
+		require.ErrorAs(t, c.Resume(ctx, testWorkspace, "campaign"), &invalid)
+		assert.Zero(t, c.written)
+		c.standing.Copied = true
+		c.announces(1)
+		require.NoError(t, c.Resume(ctx, testWorkspace, "campaign"), "one that started is paused again if it must")
+	})
+	t.Run("its global feed was never read", func(t *testing.T) {
+		c := never(t)
+		c.settings.DataFeed = globalFeed("https://feed.example.com")
+		c.announces(2)
+		require.NoError(t, c.Resume(ctx, testWorkspace, "campaign"))
+		assert.Equal(t, domain.MapOfAny{"offer": "ten"}, c.settings.DataFeed.GlobalFeedData)
+		require.NoError(t, c.Resume(ctx, testWorkspace, "campaign"))
+		assert.Len(t, c.feeds.calls, 1, "it keeps the answer")
+	})
+	t.Run("one that started never reads it", func(t *testing.T) {
+		c := never(t)
+		c.standing.Copied = true
+		c.settings.DataFeed = globalFeed("https://feed.example.com")
+		c.announces(1)
+		require.NoError(t, c.Resume(ctx, testWorkspace, "campaign"))
+		assert.Empty(t, c.feeds.calls)
+	})
+	t.Run("it went back to its start after it was read", func(t *testing.T) {
+		c := never(t)
+		c.standing.Copied = true
+		c.settings.Test.Variations[0].SenderID = ""
+		c.templates["letter"] = &domain.Template{Email: &domain.EmailTemplate{SenderID: "gone"}}
+		store := &rewindingStore{MockBroadcastControlStore: c.store, rewind: func() { c.standing.Copied = false }}
+		c.BroadcastControl.store = store
+		var invalid domain.ValidationError
+		require.ErrorAs(t, c.Resume(ctx, testWorkspace, "campaign"), &invalid, "its sender is looked at the second time")
+		assert.Equal(t, 2, store.reads)
+		assert.Zero(t, c.written)
+	})
+	t.Run("its template was replaced after it was read", func(t *testing.T) {
+		c := never(t)
+		c.templates["other"] = &domain.Template{Email: &domain.EmailTemplate{SenderID: "gone"}}
+		store := &rewindingStore{MockBroadcastControlStore: c.store, rewind: func() {
+			c.settings.Test.Variations = []domain.BroadcastVariation{{VariationName: "A", TemplateID: "other"}}
+		}}
+		c.BroadcastControl.store = store
+		var invalid domain.ValidationError
+		require.ErrorAs(t, c.Resume(ctx, testWorkspace, "campaign"), &invalid, "the sender of the new one is looked at")
+		assert.Equal(t, 2, store.reads)
+		assert.Zero(t, c.written)
+	})
+}
+
+// rewindingStore changes the broadcast right after it was read the first time.
+type rewindingStore struct {
+	*MockBroadcastControlStore
+	rewind func()
+	reads  int
+}
+
+func (s *rewindingStore) ReadBroadcast(ctx context.Context, workspaceID, broadcastID string) (domain.BroadcastStanding, domain.BroadcastSettings, error) {
+	standing, settings, err := s.MockBroadcastControlStore.ReadBroadcast(ctx, workspaceID, broadcastID)
+	if s.reads++; s.reads == 1 {
+		s.rewind()
+	}
+	return standing, settings, err
+}
+
+// Requirements: SEND-018.
 func TestScheduleAcceptsAValidTest(t *testing.T) {
 	for name, edit := range map[string]func(*domain.BroadcastTestSettings){
 		"by open rate":  func(*domain.BroadcastTestSettings) {},
@@ -306,6 +419,7 @@ func globalFeed(url string) *domain.DataFeedSettings {
 	return &domain.DataFeedSettings{GlobalFeed: &domain.GlobalFeedSettings{Enabled: true, URL: url}}
 }
 
+// Requirements: SEND-175.
 func TestGlobalFeedIsReadBeforeTheBroadcastIsWritten(t *testing.T) {
 	ctx := context.Background()
 	t.Run("each time it is scheduled", func(t *testing.T) {
@@ -401,6 +515,7 @@ func TestGlobalFeedIsReadBeforeTheBroadcastIsWritten(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-075.
 func TestEditOfABroadcastThatStartedChangesItsContentOnly(t *testing.T) {
 	ctx := context.Background()
 	no, name, mode := false, "New name", domain.BroadcastTrackingModeNoTracking

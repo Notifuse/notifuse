@@ -140,6 +140,7 @@ func (b *listsBench) rename(from, to string) {
 	mustExec(b.t, b.db, `UPDATE contacts SET email = $2 WHERE email = $1`, from, to)
 }
 
+// Requirements: SEND-031.
 func TestUnsubscribeLinkFollowsItsOwnLists(t *testing.T) {
 	t.Run("the list of the email", func(t *testing.T) {
 		b := newListsBench(t)
@@ -232,6 +233,7 @@ func TestUnsubscribeByTheAPIKeepsAQueuedEmail(t *testing.T) {
 	assert.Equal(t, "timeline email.unsubscribed=1 webhook email.unsubscribed=1", b.told(waiting))
 }
 
+// Requirements: SEND-023, SEND-025.
 func TestUnsubscribeReachesTheFormerContactAndTheHolder(t *testing.T) {
 	b := newListsBench(t)
 	id, _ := b.sentNewsletter("ada@example.test", "news")
@@ -256,6 +258,7 @@ func TestUnsubscribeReachesTheFormerContactAndTheHolder(t *testing.T) {
 	assert.Equal(t, "news=unsubscribed promo=unsubscribed", b.on("ada@example.test"))
 }
 
+// Requirements: SEND-023, SEND-026, SEND-084, SEND-125.
 func TestUnsubscribeDuringContactCreationStopsTheNextEmail(t *testing.T) {
 	for name, creation := range map[string]string{
 		"on the list":  `WITH c AS (INSERT INTO contacts (email) VALUES ('grace@example.test') RETURNING id) INSERT INTO contact_lists (contact_id, list_id, status) SELECT id, 'news', 'active' FROM c`,
@@ -289,6 +292,7 @@ func TestUnsubscribeDuringContactCreationStopsTheNextEmail(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-023.
 func TestUnsubscribeDuringTheRestoreOfAnotherListIsKept(t *testing.T) {
 	b := newListsBench(t)
 	b.unsubscribe("grace@example.test", "", "news")
@@ -307,6 +311,7 @@ func TestUnsubscribeDuringTheRestoreOfAnotherListIsKept(t *testing.T) {
 	assert.False(t, b.receives("grace@example.test", "promo"))
 }
 
+// Requirements: SEND-084.
 func TestPurgeKeepsTheOptOutOfAHeldAddress(t *testing.T) {
 	b := newListsBench(t)
 	mustExec(t, b.db, `INSERT INTO contact_opt_out_hashes (email_hash, list_id, status, opted_out_at, recorded_at, source) VALUES
@@ -359,6 +364,7 @@ func TestOldUndoKeepsANewerUnsubscribe(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-093.
 func TestReadingAnUnsubscribeLinkKeepsTheSubscription(t *testing.T) {
 	b := newListsBench(t)
 	mux := http.NewServeMux()
@@ -448,6 +454,7 @@ func TestUnsubscribeOfTwoListsDuringAnImportFinishes(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-125.
 func TestUnsubscribeDuringALongImportIsKeptBesideTheList(t *testing.T) {
 	b := newListsBench(t)
 	id, _ := b.sentNewsletter("ada@example.test", "news")
@@ -540,6 +547,7 @@ func TestLateUnsubscribeKeepsTheDateOfANewerRefusal(t *testing.T) {
 	assert.Equal(t, newer, refuse(time.Now().Add(-30*time.Minute)))
 }
 
+// Requirements: SEND-026, SEND-125.
 func TestBrokenAutomationStillRecordsTheUnsubscribe(t *testing.T) {
 	t.Run("on one list of two", func(t *testing.T) {
 		b := newListsBench(t)
@@ -637,6 +645,7 @@ func TestUnsubscribeLinkKeepsItsUndoToken(t *testing.T) {
 	}, both[1])
 }
 
+// Requirements: SEND-024, SEND-030.
 func TestDoubleOptInConfirmationLiftsSoftBouncesAtOnce(t *testing.T) {
 	newPending := func(t *testing.T) *listsBench {
 		b := newListsBench(t)
@@ -673,6 +682,7 @@ func TestDoubleOptInConfirmationLiftsSoftBouncesAtOnce(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-024, SEND-025, SEND-085.
 func TestComplaintDuringAddressChangeFollowsTheContact(t *testing.T) {
 	for kind, follows := range map[domain.SendReturnKind]bool{domain.SendReturnKindComplaint: true, domain.SendReturnKindHardBounce: false} {
 		t.Run(string(kind)+" first", func(t *testing.T) {
@@ -795,4 +805,115 @@ func TestExistingPathsWorkWithoutTheSendingSchema(t *testing.T) {
 	require.NoError(t, erasure.ForgetOptOutHashes(context.Background(), b.id, "ada@example.test"))
 	b.addContact("ada@example.test", "Grace")
 	assert.Equal(t, "", b.on("ada@example.test"))
+}
+
+// The workspace decides who is on a private list, even while a contact follows a link of theirs.
+//
+// Requirements: SEND-194.
+func TestLeavingAPrivateListDuringALinkIsKept(t *testing.T) {
+	for name, tt := range map[string]struct{ leaves, want string }{
+		"removed":      {`UPDATE contact_lists SET deleted_at = clock_timestamp() WHERE contact_id = $1 AND list_id = 'promo'`, "news=active promo=active-"},
+		"unsubscribed": {`UPDATE contact_lists SET status = 'unsubscribed', updated_at = clock_timestamp() WHERE contact_id = $1 AND list_id = 'promo'`, "news=active promo=unsubscribed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := newListsBench(t)
+			require.NoError(t, b.subscribes("ada@example.test", "promo"), "a member can follow it")
+			left := b.holdLock(tt.leaves, b.ada.ID)
+			var err error
+			link := inBackground(t, "the link", func() { err = b.subscribes("ada@example.test", "promo") })
+			b.waitForLockWaiters(1)
+			left()
+			link()
+			assert.ErrorContains(t, err, "not public")
+			assert.Equal(t, tt.want, b.on("ada@example.test"))
+		})
+	}
+}
+
+// A list of the previous engine can still say that a contact bounced. Only an unsubscribe closes it, and what
+// stops the address is kept elsewhere.
+//
+// Requirements: SEND-023, SEND-029, SEND-081, SEND-084.
+func TestUnsubscribeStaysOverAnOldBounce(t *testing.T) {
+	refuse := func(b *listsBench, address, status, ago string) {
+		mustExec(b.t, b.db, `INSERT INTO contact_opt_out_hashes (email_hash, list_id, status, opted_out_at, recorded_at, source)
+			VALUES (contact_opt_out_hash($1), 'news', $2, NOW() - $3::interval, NOW(), 'migration')`, address, status, ago)
+	}
+	bounce := func(b *listsBench) {
+		mustExec(b.t, b.db, `UPDATE contact_lists SET status = 'bounced' WHERE contact_id = $1 AND list_id = 'news'`, b.ada.ID)
+	}
+	t.Run("the contact takes an address that unsubscribed", func(t *testing.T) {
+		b := newListsBench(t)
+		bounce(b)
+		refuse(b, "ada@new.test", "unsubscribed", "1 year")
+		b.rename("ada@example.test", "ada@new.test")
+		assert.Equal(t, "news=unsubscribed promo=active", b.on("ada@new.test"))
+		assert.Empty(t, b.kept("ada@example.test"), "its bounce does not close the list to whoever takes the address left")
+		assert.False(t, b.receives("ada@new.test", "news"))
+	})
+	t.Run("the refusal is kept beside a list that says it bounced", func(t *testing.T) {
+		b := newListsBench(t)
+		bounce(b)
+		refuse(b, "ada@example.test", "unsubscribed", "1 year")
+		assert.False(t, b.receives("ada@example.test", "news"))
+		b.rename("ada@example.test", "ada@new.test")
+		assert.Equal(t, "news=unsubscribed", b.kept("ada@new.test"))
+		assert.False(t, b.receives("ada@new.test", "news"))
+	})
+	t.Run("the address left has a newer bounce", func(t *testing.T) {
+		b := newListsBench(t)
+		refuse(b, "ada@example.test", "bounced", "0 seconds")
+		mustExec(t, b.db, `UPDATE contact_lists SET status = 'unsubscribed', updated_at = NOW() - INTERVAL '1 year' WHERE contact_id = $1 AND list_id = 'news'`, b.ada.ID)
+		b.rename("ada@example.test", "ada@new.test")
+		assert.Equal(t, "news=unsubscribed", b.kept("ada@example.test"))
+	})
+	t.Run("an unsubscribe link of an address with a newer bounce", func(t *testing.T) {
+		b := newListsBench(t)
+		refuse(b, "grace@example.test", "bounced", "-1 day")
+		b.unsubscribe("grace@example.test", "", "news")
+		assert.Equal(t, "news=unsubscribed", b.kept("grace@example.test"))
+	})
+	t.Run("a contact is created at an address that bounced", func(t *testing.T) {
+		b := newListsBench(t)
+		refuse(b, "grace@example.test", "bounced", "1 year")
+		refuse(b, "alan@example.test", "complained", "1 year")
+		b.addContact("grace@example.test", "Grace")
+		b.addContact("alan@example.test", "Alan")
+		assert.Empty(t, b.on("grace@example.test"), "nobody is put on a list by a bounce")
+		assert.Empty(t, b.on("alan@example.test"))
+	})
+	for name, erase := range map[string]func(*listsBench){
+		"deleted": func(b *listsBench) { b.eraseContact(b.ada.ID) },
+		"expired": func(b *listsBench) { b.expireContacts(b.ada.ID) },
+	} {
+		t.Run("the contact is "+name, func(t *testing.T) {
+			b := newListsBench(t)
+			bounce(b)
+			refuse(b, "ada@example.test", "unsubscribed", "1 year")
+			mustExec(t, b.db, `UPDATE contact_lists SET status = 'unsubscribed' WHERE contact_id = $1 AND list_id = 'promo'`, b.ada.ID)
+			erase(b)
+			require.Zero(t, queryInt(t, b.db, `SELECT count(*) FROM contacts WHERE id = $1`, b.ada.ID))
+			assert.Equal(t, "news=unsubscribed promo=unsubscribed", b.kept("ada@example.test"))
+		})
+	}
+	t.Run("the contact comes back", func(t *testing.T) {
+		b := newListsBench(t)
+		bounce(b)
+		refuse(b, "ada@example.test", "unsubscribed", "1 year")
+		require.False(t, b.receives("ada@example.test", "news"))
+		done, err := b.repo.Subscribe(context.Background(), b.id, domain.SendSubscribe{Contact: "ada@example.test", ListID: "news"})
+		require.NoError(t, err)
+		assert.True(t, done.RefusalLifted)
+		assert.Equal(t, "news=active promo=active", b.on("ada@example.test"))
+		assert.True(t, b.receives("ada@example.test", "news"))
+	})
+	t.Run("the address is open again", func(t *testing.T) {
+		b := newListsBench(t)
+		bounce(b)
+		b.suppress("ada@example.test", domain.SuppressionCauseSoftBounce)
+		_, status := b.sentNewsletter("ada@example.test", "news")
+		assert.Equal(t, "skipped:soft_bounce_block", status)
+		require.True(t, b.lift("ada@example.test", domain.SuppressionCauseSoftBounce))
+		assert.True(t, b.receives("ada@example.test", "news"))
+	})
 }

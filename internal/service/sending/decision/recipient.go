@@ -69,29 +69,11 @@ func SkipWithoutRecipient(recipientAllowed bool, allowedCopies int) bool {
 	return !recipientAllowed && allowedCopies <= 0
 }
 
-// listStatusRank orders the statuses of a list from the least to the most severe, and returns
-// -1 for a status it does not know.
-func listStatusRank(status domain.ContactListStatus) int {
-	switch status {
-	case domain.ContactListStatusActive, domain.ContactListStatusPending:
-		return 0
-	case domain.ContactListStatusUnsubscribed:
-		return 1
-	case domain.ContactListStatusBounced:
-		return 2
-	case domain.ContactListStatusComplained:
-		return 3
-	}
-	return -1
-}
-
-// StrongerListStatus returns the more severe of the status of a contact and the one kept for
-// its address. The contact keeps its own when both are as severe, or when neither is known.
-func StrongerListStatus(contact, kept domain.ContactListStatus) domain.ContactListStatus {
-	if listStatusRank(contact) < listStatusRank(kept) {
-		return kept
-	}
-	return contact
+// Unsubscribed reports whether a contact refused a list, from its status there and from the one kept for its
+// address. Any other status leaves the list open, even one that says the contact bounced or complained: what
+// stops an address is not kept on its lists.
+func Unsubscribed(contact, kept domain.ContactListStatus) bool {
+	return contact == domain.ContactListStatusUnsubscribed || kept == domain.ContactListStatusUnsubscribed
 }
 
 // softBounceThreshold is the number of different emails that must soft bounce in a row, with

@@ -748,6 +748,8 @@ func testBroadcastTaskIntegration(t *testing.T, client *testutil.APIClient, fact
 */
 
 // TestTaskAuthentication tests authentication requirements separately to avoid interfering with other tests
+//
+// Requirements: SEND-149, SEND-184.
 func TestTaskAuthentication(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()

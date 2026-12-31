@@ -14,6 +14,7 @@ func attachmentOf(name string, content []byte) domain.Attachment {
 	return domain.Attachment{Filename: name, ContentType: "application/octet-stream", Content: base64.StdEncoding.EncodeToString(content), Disposition: "attachment"}
 }
 
+// Requirements: SEND-189.
 func TestInputsComeBackAsTheyWereSealed(t *testing.T) {
 	inputs := testInputs(testRequest())
 	inputs.Metadata = domain.MapOfAny{"order": "42"}
@@ -23,7 +24,7 @@ func TestInputsComeBackAsTheyWereSealed(t *testing.T) {
 	sealed, err := sealInputs(inputs, "msg1", testSecret)
 	require.NoError(t, err)
 
-	opened, err := openInputs(sealed, "msg1", testSecret)
+	opened, err := openInputs(sealed, "msg1", []string{testSecret})
 	require.NoError(t, err)
 	assert.Equal(t, inputs, opened)
 	for _, column := range []string{sealed.Envelope, sealed.TemplateData, sealed.Attachments} {
@@ -36,20 +37,24 @@ func TestInputsWithoutAttachmentsStoreNone(t *testing.T) {
 	assert.Empty(t, sealedInputs(t, testRequest()).Attachments)
 }
 
+// Requirements: SEND-189.
 func TestInputsOpenOnlyForTheirRequestAndKey(t *testing.T) {
 	inputs := testInputs(testRequest())
 	inputs.Attachments = []domain.Attachment{attachmentOf("a.txt", []byte("a"))}
 	sealed, err := sealInputs(inputs, "msg1", testSecret)
 	require.NoError(t, err)
 
-	_, err = openInputs(sealed, "msg2", testSecret)
+	_, err = openInputs(sealed, "msg2", []string{testSecret})
 	assert.Error(t, err, "another request")
-	_, err = openInputs(sealed, "msg1", "another key")
+	_, err = openInputs(sealed, "msg1", []string{"another key"})
 	assert.Error(t, err, "another key")
+
+	_, err = openInputs(sealed, "msg1", []string{"another key", testSecret})
+	assert.NoError(t, err, "a former key")
 
 	swapped := sealed
 	swapped.TemplateData = sealed.Attachments
-	_, err = openInputs(swapped, "msg1", testSecret)
+	_, err = openInputs(swapped, "msg1", []string{testSecret})
 	assert.Error(t, err, "a column in the place of another")
 }
 

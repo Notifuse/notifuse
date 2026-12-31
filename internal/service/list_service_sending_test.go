@@ -148,7 +148,9 @@ func TestListService_SubscribeAgainIsWrittenByTheSendingEngine(t *testing.T) {
 		"a link, already on it":                          {list: double, status: domain.ContactListStatusActive, confirmed: boolPtr(false)},
 		"a link, unsubscribed":                           {list: single, status: domain.ContactListStatusUnsubscribed, confirmed: boolPtr(false)},
 		"a link, unsubscribed from a list that confirms": {list: double, status: domain.ContactListStatusUnsubscribed, confirmed: boolPtr(true)},
-		"a link, complained":                             {list: single, status: domain.ContactListStatusComplained},
+		"a link, complained":                             {list: single, status: domain.ContactListStatusComplained, confirmed: boolPtr(false)},
+		"a key that insists, bounced":                    {list: single, status: domain.ContactListStatusBounced, key: true, resubscribe: true, confirmed: boolPtr(false)},
+		"a key, bounced":                                 {list: single, status: domain.ContactListStatusBounced, key: true},
 		"a key that insists, already on it":              {list: single, status: domain.ContactListStatusActive, key: true, resubscribe: true, confirmed: boolPtr(false)},
 		"a key that insists, waiting":                    {list: double, status: domain.ContactListStatusPending, key: true, resubscribe: true, confirmed: boolPtr(false)},
 		"a key that insists, unsubscribed":               {list: double, status: domain.ContactListStatusUnsubscribed, key: true, resubscribe: true, confirmed: boolPtr(false), audited: true},
@@ -179,8 +181,14 @@ func TestListService_SubscribeAgainIsWrittenByTheSendingEngine(t *testing.T) {
 			f.rows.EXPECT().GetContactListIncludingRemoved(gomock.Any(), sendingListsWorkspace, sendingListsEmail, "news").Return(row, err).AnyTimes()
 			f.rows.EXPECT().GetOptOutsRestoredOnInsert(gomock.Any(), sendingListsWorkspace, sendingListsEmail, gomock.Any()).Return(nil, nil).AnyTimes()
 			if tt.confirmed != nil {
-				f.subscriptions.EXPECT().Subscribe(gomock.Any(), sendingListsWorkspace, domain.SendSubscribe{Contact: sendingListsEmail, ListID: "news", Confirmed: *tt.confirmed}).Return(domain.SendSubscribed{Written: true, RefusalLifted: tt.lifted}, nil)
+				f.subscriptions.EXPECT().Subscribe(gomock.Any(), sendingListsWorkspace, domain.SendSubscribe{Contact: sendingListsEmail, ListID: "news", Confirmed: *tt.confirmed}).Return(domain.SendSubscribed{RefusalLifted: tt.lifted}, nil)
 			}
+			// A contact who follows a link that changes something engages; who was on the list already does not.
+			engagement := mocks.NewMockContactEngagementRepository(gomock.NewController(t))
+			if !tt.key && (tt.lifted || tt.status != domain.ContactListStatusActive && tt.status != domain.ContactListStatusComplained) {
+				engagement.EXPECT().Touch(gomock.Any(), sendingListsWorkspace, sendingListsEmail, gomock.Any()).Return(nil)
+			}
+			f.svc.SetEngagementRecorder(NewEngagementRecorder(engagement, f.svc.logger))
 			record := domain.NewAuditRecord("", "", "")
 			require.NoError(t, f.svc.SubscribeToLists(domain.WithAuditRecord(context.Background(), record), request, tt.key))
 			assert.Equal(t, tt.audited, record.HasMetadata(domain.AuditResubscribedListIDs))
@@ -199,6 +207,77 @@ func TestListService_SubscribeAgainIsWrittenByTheSendingEngine(t *testing.T) {
 			}, false), domain.ErrSendingDraining, string(status))
 		}
 	})
+}
+
+// A bounce or a complaint left on a list, or by a deleted contact, closes nothing: the subscription goes on as if it
+// was not there, with the changes of the contact that came with it.
+func TestListService_OldBounceDoesNotRefuseASubscription(t *testing.T) {
+	removed := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	for _, status := range []domain.ContactListStatus{domain.ContactListStatusBounced, domain.ContactListStatusComplained} {
+		for name, tt := range map[string]struct {
+			key, private bool
+			// row is on the list, removed from it when that is set, or left by a contact deleted since.
+			removed  *time.Time
+			deleted  bool
+			refused  bool
+			upserted bool
+		}{
+			"a key, on the list":                 {key: true, upserted: true},
+			"a key, removed from a private list": {key: true, private: true, removed: &removed, upserted: true},
+			"a key, deleted contact":             {key: true, deleted: true, upserted: true},
+			"a link, on a private list":          {private: true, upserted: true},
+			"a link, removed from a public list": {removed: &removed, upserted: true},
+			"a link, removed from a private one": {private: true, removed: &removed, refused: true},
+			"a link, deleted contact":            {deleted: true, upserted: true},
+		} {
+			t.Run(string(status)+", "+name, func(t *testing.T) {
+				f := newSendingListsFixture(t, &domain.List{ID: "news", Name: "News", IsPublic: !tt.private})
+				request := &domain.SubscribeToListsRequest{WorkspaceID: sendingListsWorkspace, ListIDs: []string{"news"}, Contact: domain.Contact{Email: sendingListsEmail}, Resubscribe: tt.key}
+				if tt.key {
+					f.auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), sendingListsWorkspace).
+						Return(context.Background(), &domain.User{Type: domain.UserTypeAPIKey}, contactListFullAccess(), nil)
+				} else {
+					request.Contact.EmailHMAC = domain.ComputeEmailHMAC(sendingListsEmail, sendingListsSecret)
+				}
+				f.contacts.EXPECT().GetContactByEmail(gomock.Any(), sendingListsWorkspace, sendingListsEmail).Return(nil, domain.ErrContactNotFound).AnyTimes()
+				row := &domain.ContactList{Email: sendingListsEmail, ListID: "news", Status: status, DeletedAt: tt.removed}
+				if tt.deleted {
+					f.rows.EXPECT().GetContactListIncludingRemoved(gomock.Any(), sendingListsWorkspace, sendingListsEmail, "news").
+						Return(nil, &domain.ErrContactListNotFound{Message: "not found"}).AnyTimes()
+					f.rows.EXPECT().GetOptOutsRestoredOnInsert(gomock.Any(), sendingListsWorkspace, sendingListsEmail, []string{"news"}).Return([]*domain.ContactList{row}, nil)
+				} else {
+					f.rows.EXPECT().GetContactListIncludingRemoved(gomock.Any(), sendingListsWorkspace, sendingListsEmail, "news").Return(row, nil).AnyTimes()
+				}
+				if tt.upserted {
+					f.contacts.EXPECT().UpsertContact(gomock.Any(), sendingListsWorkspace, gomock.Any(), gomock.Any()).Return(tt.deleted, nil)
+				}
+				if !tt.refused {
+					f.subscriptions.EXPECT().Subscribe(gomock.Any(), sendingListsWorkspace, domain.SendSubscribe{Contact: sendingListsEmail, ListID: "news", MembersOnly: tt.private && !tt.key}).Return(domain.SendSubscribed{}, nil)
+				}
+				results, err := f.svc.SubscribeToListsWithResults(context.Background(), request, tt.key)
+				if tt.refused {
+					assert.ErrorContains(t, err, "not public")
+					return
+				}
+				require.NoError(t, err)
+				require.Len(t, results, 1)
+				assert.Equal(t, domain.ContactListStatusActive, results[0].Status)
+				assert.Nil(t, results[0].DeletedAt)
+			})
+		}
+	}
+}
+
+func TestListService_LinkToAPrivateListLeftMeanwhileIsRefused(t *testing.T) {
+	f := newSendingListsFixture(t, &domain.List{ID: "vip", Name: "VIP"})
+	f.contacts.EXPECT().UpsertContact(gomock.Any(), sendingListsWorkspace, gomock.Any(), gomock.Any()).Return(false, nil).AnyTimes()
+	f.rows.EXPECT().GetContactListIncludingRemoved(gomock.Any(), sendingListsWorkspace, sendingListsEmail, "vip").
+		Return(&domain.ContactList{Email: sendingListsEmail, ListID: "vip", Status: domain.ContactListStatusActive}, nil).AnyTimes()
+	f.subscriptions.EXPECT().Subscribe(gomock.Any(), sendingListsWorkspace, domain.SendSubscribe{Contact: sendingListsEmail, ListID: "vip", MembersOnly: true}).
+		Return(domain.SendSubscribed{}, domain.ErrNotOnList)
+	assert.ErrorContains(t, f.svc.SubscribeToLists(context.Background(), &domain.SubscribeToListsRequest{
+		WorkspaceID: sendingListsWorkspace, ListIDs: []string{"vip"}, Contact: domain.Contact{Email: sendingListsEmail, EmailHMAC: domain.ComputeEmailHMAC(sendingListsEmail, sendingListsSecret)},
+	}, false), "list is not public")
 }
 
 func TestListService_UnsubscribeByTheAPIRecordsTheEmail(t *testing.T) {

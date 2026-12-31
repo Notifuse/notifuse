@@ -48,6 +48,7 @@ func (b *sendingBench) bounceSoftly() {
 	b.apply(returned(domain.SendReturnKindSoftBounce, b.sentOrder("ada@example.test")))
 }
 
+// Requirements: SEND-104, SEND-105, SEND-188.
 func TestPurgeDeletesOnlyWhatNothingNeeds(t *testing.T) {
 	b := newSendingBench(t)
 	t.Run("the inputs of the emails", func(t *testing.T) {
@@ -112,6 +113,7 @@ func TestPurgeDeletesOnlyWhatNothingNeeds(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-048, SEND-104.
 func TestPurgeDuringARelaunchKeepsTheInputs(t *testing.T) {
 	t.Run("the relaunch comes first", func(t *testing.T) {
 		b := newSendingBench(t)
@@ -188,6 +190,7 @@ func TestPurgeDuringAnAddressEventKeepsTheAddress(t *testing.T) {
 	assert.Equal(t, 1, queryInt(t, b.db, `SELECT count(*) FROM address_states`))
 }
 
+// Requirements: SEND-029.
 func TestSoftBouncesFarApartStillBlockTheAddress(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -213,6 +216,7 @@ func (b *sendingBench) copyState(id string) string {
 	return b.broadcastField(id, "copy_state") + " " + fmt.Sprint(b.copies(id))
 }
 
+// Requirements: SEND-079.
 func TestCopyPurgeDuringARelaunchKeepsTheAudience(t *testing.T) {
 	ctx := context.Background()
 	relaunchable := func(t *testing.T) (*sendingBench, string) {
@@ -307,6 +311,7 @@ func TestContactErasureDuringACopyPurgeLeavesNoRecipient(t *testing.T) {
 	assert.Equal(t, "purged 0", b.copyState("campaign"))
 }
 
+// Requirements: SEND-079.
 func TestCopyPurgeOfAnAbandonedDepartureKeepsTheNewOne(t *testing.T) {
 	ctx := context.Background()
 	b := newBroadcastBench(t)
@@ -333,6 +338,7 @@ func TestCopyPurgeOfAnAbandonedDepartureKeepsTheNewOne(t *testing.T) {
 	assert.Len(t, b.marketing.received(), 4)
 }
 
+// Requirements: SEND-069.
 func TestCopyPurgeOfAFailedBroadcastEndsItsEmails(t *testing.T) {
 	ctx := context.Background()
 	failed := func(t *testing.T, emails ...string) *sendingBench {
@@ -380,6 +386,7 @@ func TestCopyPurgeOfAFailedBroadcastEndsItsEmails(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-069.
 func TestContactErasureOfTheOnlyRecipientKeepsTheBroadcastSent(t *testing.T) {
 	ctx := context.Background()
 	b := newBroadcastBench(t)
@@ -393,6 +400,7 @@ func TestContactErasureOfTheOnlyRecipientKeepsTheBroadcastSent(t *testing.T) {
 	assert.Equal(t, domain.BroadcastRefusalHasEmails, refused.Reason)
 }
 
+// Requirements: SEND-105.
 func TestServerPurgesAWorkspaceThatSendsNothing(t *testing.T) {
 	b := newSendingBench(t)
 	mustExec(t, b.db, `INSERT INTO provider_events (id, received_at) SELECT gen_random_uuid(), now() - INTERVAL '40 days' FROM generate_series(1, 12000)`)

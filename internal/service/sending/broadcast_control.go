@@ -137,7 +137,7 @@ func (e BroadcastEdit) apply(settings domain.BroadcastSettings) domain.Broadcast
 	return settings
 }
 
-// change schedules or edits a broadcast. What it needs from outside the database is read before the
+// change schedules, edits or resumes a broadcast. What it needs from outside the database is read before the
 // transaction, which checks that it is still what the broadcast asks for.
 func (c *BroadcastControl) change(ctx context.Context, workspaceID, broadcastID string, apply func(domain.BroadcastStanding, domain.BroadcastSettings) domain.BroadcastSettings, action decision.BroadcastAction, write func(domain.BroadcastChange) error) error {
 	workspace, err := c.workspaces.GetByID(ctx, workspaceID)
@@ -160,7 +160,7 @@ func (c *BroadcastControl) changeOnce(ctx context.Context, workspace *domain.Wor
 	if err := checkChange(workspace, action, standing, before, after); err != nil {
 		return err
 	}
-	if action == decision.BroadcastActionSchedule {
+	if starts(action, standing) {
 		if err := c.checkTemplateSenders(ctx, workspace, after); err != nil {
 			return err
 		}
@@ -183,10 +183,17 @@ func (c *BroadcastControl) changeOnce(ctx context.Context, workspace *domain.Wor
 		}
 		fetched, fetchedAt = true, time.Now().UTC()
 	}
+	started := standing.Copied
 	return write(func(standing domain.BroadcastStanding, stored domain.BroadcastSettings) (domain.BroadcastSettings, error) {
 		now := apply(standing, stored)
+		if action == decision.BroadcastActionResume && standing.Copied != started {
+			return now, errBroadcastChanged // what a start needs was not looked at, or for nothing
+		}
 		if err := checkChange(workspace, action, standing, stored, now); err != nil {
 			return now, err
+		}
+		if starts(action, standing) && !reflect.DeepEqual(now.Test.Variations, after.Test.Variations) {
+			return now, errBroadcastChanged // the senders of other templates were looked at
 		}
 		switch {
 		case fetched && (now.DataFeed == nil || !reflect.DeepEqual(now.DataFeed.GlobalFeed, after.DataFeed.GlobalFeed) || now.Audience.List != after.Audience.List),
@@ -199,6 +206,11 @@ func (c *BroadcastControl) changeOnce(ctx context.Context, workspace *domain.Wor
 		}
 		return now, nil
 	})
+}
+
+// starts reports whether an action makes a broadcast leave that never did: what could not be sent is refused.
+func starts(action decision.BroadcastAction, standing domain.BroadcastStanding) bool {
+	return action == decision.BroadcastActionSchedule || action == decision.BroadcastActionResume && !standing.Copied
 }
 
 // checkTemplateSenders refuses a broadcast that would be paused at its first email: a variation leaves the
@@ -229,20 +241,26 @@ func (c *BroadcastControl) checkTemplateSenders(ctx context.Context, workspace *
 	return nil
 }
 
-// needsGlobalFeed reports whether the global feed has to be read: each time the broadcast is scheduled, and
-// when an edit changes the feed of one that already was.
+// needsGlobalFeed reports whether the global feed has to be read: each time the broadcast is scheduled, when an
+// edit changes the feed of one that already was, and when one that never started is resumed without its answer.
 func (c *BroadcastControl) needsGlobalFeed(action decision.BroadcastAction, standing domain.BroadcastStanding, settings domain.BroadcastSettings) bool {
 	feed := settings.DataFeed
 	if feed == nil || feed.GlobalFeed == nil || !feed.GlobalFeed.Enabled {
 		return false
 	}
-	return action == decision.BroadcastActionSchedule || standing.Status != domain.BroadcastStatusDraft && feed.GlobalFeedFetchedAt == nil
+	if action == decision.BroadcastActionSchedule {
+		return true
+	}
+	return feed.GlobalFeedFetchedAt == nil && standing.Status != domain.BroadcastStatusDraft && (action == decision.BroadcastActionEdit || starts(action, standing))
 }
 
 // checkChange refuses a change that the broadcast does not allow, or that could not be sent.
 func checkChange(workspace *domain.Workspace, action decision.BroadcastAction, standing domain.BroadcastStanding, before, after domain.BroadcastSettings) error {
 	if err := allows(action)(standing); err != nil {
 		return err
+	}
+	if action == decision.BroadcastActionResume && standing.Copied {
+		return nil // it goes on with the settings it left with
 	}
 	if standing.Copied {
 		for _, field := range changedFields(before, after) {
@@ -254,7 +272,7 @@ func checkChange(workspace *domain.Workspace, action decision.BroadcastAction, s
 	if action == decision.BroadcastActionEdit && standing.Status == domain.BroadcastStatusDraft {
 		return nil
 	}
-	if action == decision.BroadcastActionSchedule && !canSend(workspace) {
+	if starts(action, standing) && !canSend(workspace) {
 		return refused(domain.BroadcastRefusalNoIntegration)
 	}
 	return checkSettings(workspace, after)
@@ -337,9 +355,16 @@ func (c *BroadcastControl) Pause(ctx context.Context, workspaceID, broadcastID s
 	return c.done(ctx, workspaceID, c.store.PauseBroadcast(ctx, workspaceID, broadcastID, allows(decision.BroadcastActionPause)))
 }
 
-// Resume makes a paused broadcast go on.
+// Resume makes a paused broadcast go on. One that never started is scheduled again at its date, at once when
+// that is past, and is refused what a schedule is.
 func (c *BroadcastControl) Resume(ctx context.Context, workspaceID, broadcastID string) error {
-	return c.done(ctx, workspaceID, c.store.ResumeBroadcast(ctx, workspaceID, broadcastID, decision.Lifetime(domain.SendSourceBroadcast, 0), allows(decision.BroadcastActionResume)))
+	err := c.change(ctx, workspaceID, broadcastID, func(_ domain.BroadcastStanding, settings domain.BroadcastSettings) domain.BroadcastSettings {
+		return settings
+	},
+		decision.BroadcastActionResume, func(change domain.BroadcastChange) error {
+			return c.store.ResumeBroadcast(ctx, workspaceID, broadcastID, decision.Lifetime(domain.SendSourceBroadcast, 0), change)
+		})
+	return c.done(ctx, workspaceID, err)
 }
 
 // Cancel stops a broadcast for good.

@@ -62,6 +62,7 @@ func (b *sendingBench) retryEffects() {
 	b.applyEffects()
 }
 
+// Requirements: SEND-027, SEND-089.
 func TestReplyDuringAFailingExitStopsTheEmails(t *testing.T) {
 	b := newReplyBench(t, emailStep("first", "wait"), delayStep("wait", "second"), emailStep("second", "pause"), delayStep("pause", ""))
 	executor := b.newExecutor(b.admission)
@@ -101,6 +102,7 @@ func TestReplyDuringAFailingExitStopsTheEmails(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-027.
 func TestReplyStopsTheLastEmailOfAFinishedJourney(t *testing.T) {
 	// finished returns a journey that ended by itself, whose first email left and whose last one waits.
 	finished := func(t *testing.T) (b *sendingBench, first, last string) {
@@ -168,6 +170,7 @@ func TestReplyStopsTheLastEmailOfAFinishedJourney(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-089.
 func TestReplyDuringTheLastStepStopsItsEmail(t *testing.T) {
 	b := newReplyBench(t, emailStep("first", "wait"), delayStep("wait", "last"), emailStep("last", ""))
 	executor := b.newExecutor(b.admission)
@@ -193,6 +196,7 @@ func TestReplyDuringTheLastStepStopsItsEmail(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-027.
 func TestReplyToOneAutomationKeepsTheOthers(t *testing.T) {
 	setup := func(t *testing.T) *sendingBench {
 		b := newReplyBench(t, emailStep("mail", "wait"), delayStep("wait", ""))

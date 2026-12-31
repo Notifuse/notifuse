@@ -23,6 +23,7 @@ func TestEffectsClaimOnlyTheKindsTheyApply(t *testing.T) {
 	assert.False(t, again)
 }
 
+// Requirements: SEND-053, SEND-138.
 func TestFailedEffectWaitsLongerEachTimeThenIsGivenUp(t *testing.T) {
 	failure := errors.New("the trigger failed")
 	tests := []struct {

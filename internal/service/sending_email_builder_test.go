@@ -156,6 +156,7 @@ func TestEmailWithAttachmentsCarriesThem(t *testing.T) {
 	assert.Equal(t, request.Inputs.Attachments, built.Request.EmailOptions.Attachments)
 }
 
+// Requirements: SEND-037, SEND-097.
 func TestEmailKeepsTheSenderItWasTakenWith(t *testing.T) {
 	tests := []struct {
 		name            string
@@ -191,6 +192,7 @@ func TestEmailKeepsTheSenderItWasTakenWith(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-097.
 func TestFallbackSenderIsTheOneOfItsAddress(t *testing.T) {
 	for name, id := range map[string]string{"without an ID": "", "with the ID of another one": "main"} {
 		t.Run(name, func(t *testing.T) {

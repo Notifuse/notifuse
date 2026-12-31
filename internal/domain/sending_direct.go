@@ -125,6 +125,16 @@ type DirectSender interface {
 	Relaunch(ctx context.Context, workspaceID, messageID string) (DirectSendResult, error)
 }
 
+//go:generate mockgen -destination mocks/mock_test_send_recorder.go -package mocks github.com/Notifuse/notifuse/internal/domain TestSendRecorder
+
+// TestSendRecorder records the emails someone sends to try a template. They leave at once, outside the queue,
+// so that whoever asked for one sees what the provider answers.
+type TestSendRecorder interface {
+	// RecordTestSend writes the history of a test that a provider took, with what it announces. secretKey is the
+	// key of the workspace.
+	RecordTestSend(ctx context.Context, workspaceID, secretKey, integrationID string, message *MessageHistory) error
+}
+
 // SendEnvelope is what an email is built from, besides the data of its template. A relaunch
 // also finds there how the email was asked for.
 type SendEnvelope struct {

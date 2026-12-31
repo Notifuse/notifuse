@@ -97,6 +97,7 @@ func (a *appliedReturns) take() []string {
 	return ids
 }
 
+// Requirements: SEND-028, SEND-086, SEND-124.
 func TestProviderFailureInTheMiddleOfADeliveryKeepsTheOthers(t *testing.T) {
 	b := newSendingBench(t)
 	b.listen()
@@ -131,6 +132,7 @@ func TestProviderFailureInTheMiddleOfADeliveryKeepsTheOthers(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-028.
 func TestDeliveryLongerThanItsBudgetEndsAfterRedeliveries(t *testing.T) {
 	const budget = time.Second
 	b := newSendingBench(t)
@@ -163,6 +165,7 @@ func TestDeliveryLongerThanItsBudgetEndsAfterRedeliveries(t *testing.T) {
 	assert.Equal(t, "delivered", b.deliveryState(id))
 }
 
+// Requirements: SEND-086, SEND-111.
 func TestConnectionLostDuringACommitIsDeliveredAgain(t *testing.T) {
 	b := newSendingBench(t)
 	b.listen()
@@ -191,6 +194,7 @@ func TestConnectionLostDuringACommitIsDeliveredAgain(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-088.
 func TestContentRefusalsKeepTheAddressOpen(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -213,6 +217,7 @@ func TestContentRefusalsKeepTheAddressOpen(t *testing.T) {
 	assert.Equal(t, "hard_bounce:provider_webhook", b.blocks("ada@example.test"))
 }
 
+// Requirements: SEND-094, SEND-185.
 func TestMailgunTokenUsedByAnotherEventIsRefused(t *testing.T) {
 	const key = "signing-key"
 	b := newSendingBench(t)
@@ -237,6 +242,7 @@ func TestMailgunTokenUsedByAnotherEventIsRefused(t *testing.T) {
 	assert.Equal(t, "complained", b.deliveryState(id))
 }
 
+// Requirements: SEND-086, SEND-127.
 func TestEventStoredButNotAppliedByThePreviousEngineIsApplied(t *testing.T) {
 	// What the previous engine had written when it stopped, one more thing each time.
 	stages := []string{"nothing", "the event", "the email", "the list"}
@@ -356,6 +362,7 @@ func TestConnectionLostDuringABurstLeavesTheOthersAnother(t *testing.T) {
 	assert.Equal(t, idle, pool.Stats().InUse, "none is kept once nobody waits")
 }
 
+// Requirements: SEND-025, SEND-031, SEND-081, SEND-085.
 func TestBounceReachesTheHolderAndSparesTheFormerContact(t *testing.T) {
 	b := newListsBench(t)
 	b.listen()
@@ -389,6 +396,7 @@ func (b *listsBench) reachesWith(messageID string) bool {
 	return status == "sent"
 }
 
+// Requirements: SEND-028, SEND-148.
 func TestReturnOfAPromotedCopyReachesItsAddress(t *testing.T) {
 	const at = "2026-12-01T10:00:00Z"
 	bounceAt := func(address, messageID string) string {
@@ -428,6 +436,52 @@ func TestReturnOfAPromotedCopyReachesItsAddress(t *testing.T) {
 			assert.Equal(t, "none", b.deliveryState(id), "the email did not bounce for its recipient")
 			assert.Equal(t, "timeline email.sent=1 webhook email.sent=1", b.told(id))
 			b.requireConsistent()
+		})
+	}
+}
+
+// A workspace with nothing to send is looked at once a minute. What comes back does not wait for that.
+func TestReturnOnAQuietServerIsToldAtOnce(t *testing.T) {
+	const soon = 15 * time.Second
+	for name, tt := range map[string]struct {
+		comesBack func(b *sendingBench, id string)
+		told      string
+	}{
+		"open": {func(b *sendingBench, id string) {
+			assert.NoError(b.t, b.repo.RecordOpen(context.Background(), b.id, id))
+		}, "webhook email.opened=1"},
+		"click": {func(b *sendingBench, id string) {
+			assert.NoError(b.t, b.repo.RecordClick(context.Background(), b.id, id, "https://acme.test/", true))
+		}, "webhook email.clicked=1"},
+		"unsubscribe": {func(b *sendingBench, id string) {
+			assert.NoError(b.t, b.repo.RecordUnsubscribe(context.Background(), b.id, id))
+		}, "webhook email.unsubscribed=1"},
+		"part of a delivery": {func(b *sendingBench, id string) {
+			stuck := queryString(b.t, b.db, `SELECT id FROM message_history WHERE contact_email = 'bob@example.test'`)
+			b.receivesFrom(domain.EmailProviderKindSendGrid, "")
+			deliver := b.webhooks(time.Minute)
+			release := b.holdLock(`SELECT 1 FROM message_history WHERE id = $1 FOR UPDATE`, stuck)
+			defer release()
+			assert.Equal(b.t, http.StatusServiceUnavailable, deliver(sendGridDelivery(sendGridEvent("ada@example.test", id, nil), sendGridEvent("bob@example.test", stuck, nil))))
+		}, "webhook email.bounced=1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := newSendingBench(t)
+			b.listen()
+			b.addNotification("order")
+			id := b.sentOrder("ada@example.test")
+			b.sentOrder("bob@example.test") // before the server starts: an email that leaves wakes it too
+			b.repo.OnNews(b.start(sending.WorkerConfig{}).Touch)
+			quiet := func() bool {
+				return queryInt(t, b.system, `SELECT count(*) FROM workspace_work WHERE workspace_id = $1 AND last_swept_at IS NOT NULL
+					AND COALESCE(LEAST(tx_next_due_at, general_next_due_at) > now(), true)`, b.id) == 1
+			}
+			require.Eventually(t, quiet, soon, 20*time.Millisecond, "the server has nothing left to do there")
+			require.Contains(t, b.told(id), "webhook email.sent=1")
+			require.NotContains(t, b.told(id), tt.told)
+
+			tt.comesBack(b, id)
+			assert.Eventually(t, func() bool { return strings.Contains(b.told(id), tt.told) }, soon, 20*time.Millisecond, b.told(id))
 		})
 	}
 }

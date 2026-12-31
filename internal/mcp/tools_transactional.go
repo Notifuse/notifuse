@@ -605,6 +605,9 @@ type sendTransactionalOutput struct {
 	// Already is true when a message already held external_id: nothing was
 	// sent, and MessageID is that message.
 	Already bool `json:"already"`
+	// PossibleDuplicate is true when an earlier email of external_id is recorded as not sent, but may
+	// have reached its recipient.
+	PossibleDuplicate bool `json:"possible_duplicate,omitempty"`
 }
 
 func (s *Server) sendTransactional(ctx context.Context, call *Call) (any, error) {
@@ -666,6 +669,7 @@ func (s *Server) sendTransactional(ctx context.Context, call *Call) (any, error)
 	}
 	return sendTransactionalOutput{
 		Workspace: call.WorkspaceRef(), MessageID: result.MessageID, NotificationID: id, ExternalID: externalID, Already: result.Deduplicated,
+		PossibleDuplicate: result.PossibleDuplicate,
 	}, nil
 }
 

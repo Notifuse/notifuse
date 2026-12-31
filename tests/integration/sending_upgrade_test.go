@@ -47,6 +47,7 @@ func (m markedErasure) EndContactEmails(ctx context.Context, workspaceID string,
 	return err
 }
 
+// Requirements: SEND-107, SEND-111.
 func TestUpgradeMarkStopsEveryOrdinaryWrite(t *testing.T) {
 	ctx := context.Background()
 	for _, state := range upgradeMarks {
@@ -213,6 +214,8 @@ func TestUpgradeMarkStopsEveryOrdinaryWrite(t *testing.T) {
 }
 
 // Everything that somebody asks for during an upgrade is refused for now, writes nothing, and works after it.
+//
+// Requirements: SEND-107, SEND-159.
 func TestUpgradeAnswersATemporaryError(t *testing.T) {
 	ctx := context.Background()
 	for _, state := range upgradeMarks {

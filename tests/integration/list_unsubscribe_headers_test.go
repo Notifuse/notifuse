@@ -28,6 +28,8 @@ import (
 // never a path re-joined onto the test server, which would test a URL no email contains -
 // in each of the ways receivers and people use it: the one-click POST in both encodings
 // RFC 8058 allows, and the GET/HEAD a browser or a scanner sends.
+//
+// Requirements: SEND-033, SEND-093.
 func TestListUnsubscribeHeaders(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()

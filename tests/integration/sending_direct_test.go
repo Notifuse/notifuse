@@ -18,6 +18,7 @@ import (
 	"github.com/Notifuse/notifuse/pkg/dkim"
 )
 
+// Requirements: SEND-044, SEND-056, SEND-105, SEND-172.
 func TestDirectSendIsStoredThenSentOnce(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -72,6 +73,8 @@ func (b *sendingBench) firstName(email string) string {
 
 // The second call read that nobody held the key, then the first one was taken, and sent or
 // about to be.
+//
+// Requirements: SEND-045, SEND-056, SEND-102.
 func TestSecondCallDuringAcceptanceReturnsTheFirst(t *testing.T) {
 	for _, committed := range []bool{true, false} {
 		t.Run(fmt.Sprintf("sent before the second writes: %t", committed), func(t *testing.T) {
@@ -133,6 +136,7 @@ func TestTwoNewCallersForOneContactSendBoth(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-102.
 func TestTwoCallsWithTheSameKeySendOnce(t *testing.T) {
 	for _, firstCommits := range []bool{true, false} {
 		t.Run(fmt.Sprintf("the first commits: %t", firstCommits), func(t *testing.T) {
@@ -178,6 +182,7 @@ func (b *sendingBench) insertHistory(id, key string, status interface{}) {
 		VALUES ($1, 'ada@example.test', $2, 'email', '{}', $3::text, 'transactional', CASE WHEN $3::text = 'failed' THEN NOW() END, CASE WHEN $3::text = 'sent' THEN NOW() END)`, id, key, status)
 }
 
+// Requirements: SEND-045, SEND-165.
 func TestFailedKeyCanBeUsedAgain(t *testing.T) {
 	for status, free := range map[domain.MessageStatus]bool{
 		domain.MessageStatusFailed: true, domain.MessageStatusExpired: true, domain.MessageStatusCancelled: true,
@@ -205,6 +210,7 @@ func TestFailedKeyCanBeUsedAgain(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-045.
 func TestKeyFromPreviousEngineStaysTaken(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -216,6 +222,7 @@ func TestKeyFromPreviousEngineStaysTaken(t *testing.T) {
 	assert.Equal(t, 0, b.requests())
 }
 
+// Requirements: SEND-005, SEND-179.
 func TestDirectSendWithoutUsableDKIMKeySendsNothing(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -292,6 +299,7 @@ func (b *sendingBench) learnAcceptance(messageID string) error {
 	return err
 }
 
+// Requirements: SEND-058.
 func TestRelaunchDuringLateAcceptanceKeepsSent(t *testing.T) {
 	t.Run("the relaunch first", func(t *testing.T) {
 		b := newSendingBench(t)
@@ -333,6 +341,7 @@ func TestRelaunchDuringLateAcceptanceKeepsSent(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-045, SEND-048, SEND-102.
 func TestRelaunchDuringNewCallKeepsOneLiveEmail(t *testing.T) {
 	t.Run("the new call first", func(t *testing.T) {
 		b := newSendingBench(t)
@@ -412,6 +421,7 @@ func TestRelaunchDuringNewCallKeepsOneLiveEmail(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-048.
 func TestRelaunchedEmailIsSentFromItsInputs(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")

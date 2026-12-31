@@ -19,6 +19,7 @@ func automationInput(f *sendingBuilderFixture) automationEmailInput {
 	}
 }
 
+// Requirements: SEND-033.
 func TestAutomationEmailOfAServiceTemplateCanBeUnsubscribedFrom(t *testing.T) {
 	for _, category := range []domain.TemplateCategory{domain.TemplateCategoryMarketing, domain.TemplateCategoryTransactional} {
 		f := newSendingBuilderFixture(t, category)

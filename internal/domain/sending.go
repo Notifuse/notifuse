@@ -84,6 +84,7 @@ const (
 	NotSentCauseTemplateDeleted      NotSentCause = "template_deleted"
 	NotSentCauseRecipientRefused     NotSentCause = "recipient_refused"
 	NotSentCauseIntegrationDeleted   NotSentCause = "integration_deleted"
+	NotSentCauseProviderRetired      NotSentCause = "provider_retired"
 	NotSentCauseMaxAttemptsExhausted NotSentCause = "max_attempts_exhausted"
 	NotSentCauseProviderRefused      NotSentCause = "provider_refused"
 )

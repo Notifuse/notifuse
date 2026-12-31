@@ -37,6 +37,13 @@ type TransactionalNotificationService struct {
 
 	// directSender takes the emails; nil sends them within the call.
 	directSender domain.DirectSender
+	// testSends records the tests of a template; nil writes their history alone.
+	testSends domain.TestSendRecorder
+}
+
+// SetTestSendRecorder makes the sending engine record the tests of a template.
+func (s *TransactionalNotificationService) SetTestSendRecorder(recorder domain.TestSendRecorder) {
+	s.testSends = recorder
 }
 
 // SetDirectSender makes the notifications go through the sending engine.
@@ -557,7 +564,7 @@ func (s *TransactionalNotificationService) sendDirect(ctx context.Context, works
 	if err != nil {
 		return domain.TransactionalSendResult{}, err
 	}
-	return domain.TransactionalSendResult{MessageID: result.MessageID, Deduplicated: result.AlreadyKnown}, nil
+	return domain.TransactionalSendResult{MessageID: result.MessageID, Deduplicated: result.AlreadyKnown, PossibleDuplicate: result.PossibleDuplicate}, nil
 }
 
 // SendNotificationWithResult sends a transactional notification to a contact. Its result says
@@ -1223,7 +1230,7 @@ func (s *TransactionalNotificationService) TestTemplate(ctx context.Context, wor
 	if list != nil {
 		historyListID = &list.ID
 	}
-	return s.messageHistoryRepo.Create(ctx, workspaceID, workspace.Settings.SecretKey, &domain.MessageHistory{
+	trace := &domain.MessageHistory{
 		ID:              messageID,
 		ExternalID:      nil, // No external ID for test messages
 		ContactEmail:    contact.Email,
@@ -1241,7 +1248,11 @@ func (s *TransactionalNotificationService) TestTemplate(ctx context.Context, wor
 		SentAt:         time.Now().UTC(),
 		CreatedAt:      time.Now().UTC(),
 		UpdatedAt:      time.Now().UTC(),
-	})
+	}
+	if s.testSends != nil {
+		return s.testSends.RecordTestSend(ctx, workspaceID, workspace.Settings.SecretKey, integrationID, trace)
+	}
+	return s.messageHistoryRepo.Create(ctx, workspaceID, workspace.Settings.SecretKey, trace)
 }
 
 // checkChosenSender returns an error wrapping domain.ErrSenderNotFound when the send chooses a

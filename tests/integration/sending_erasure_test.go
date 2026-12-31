@@ -89,6 +89,7 @@ func (b *sendingBench) requireForgotten(contactID, address string) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-022, SEND-083, SEND-122, SEND-139.
 func TestContactErasureDuringSendKeepsNoPersonalData(t *testing.T) {
 	ways := map[string]func(b *sendingBench, contactID string){
 		"by hand":          func(b *sendingBench, contactID string) { b.eraseContact(contactID) },
@@ -166,6 +167,7 @@ func TestContactErasureDuringSendKeepsNoPersonalData(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-083.
 func TestContactErasureDuringAReturnKeepsNoPersonalData(t *testing.T) {
 	ctx := context.Background()
 	events := map[string]func(b *listsBench, id string) error{
@@ -358,6 +360,7 @@ func TestAddressesWithoutAContactAreForgotten(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-083.
 func TestContactErasureDuringAnEffectKeepsNoAddress(t *testing.T) {
 	t.Run("the effect first", func(t *testing.T) {
 		b := newSendingBench(t)
@@ -532,6 +535,7 @@ func TestErasedContactsLeaveOnlyTheirDepartureInTheDeliveries(t *testing.T) {
 	assert.Equal(t, []string{"kept: gone", "kept: left", "kept: someone else", "kept: the address was taken"}, queryStrings(t, b.db, `SELECT id FROM webhook_deliveries ORDER BY id`))
 }
 
+// Requirements: SEND-084.
 func TestContactErasureKeepsAnActiveSuppression(t *testing.T) {
 	for _, active := range []bool{true, false} {
 		for _, forget := range []bool{true, false} {
@@ -564,6 +568,7 @@ func TestContactErasureKeepsAnActiveSuppression(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-071, SEND-119.
 func TestContactErasureOfAPausedBroadcastEmailNeverSends(t *testing.T) {
 	ctx := context.Background()
 	b := newBroadcastBench(t)
@@ -636,6 +641,7 @@ func TestRetentionOfContactsDuringAClickKeepsTheContact(t *testing.T) {
 	assert.Equal(t, 1, queryInt(t, b.db, `SELECT count(*) FROM contact_engagement WHERE last_engaged_at > now() - INTERVAL '1 minute'`))
 }
 
+// Requirements: SEND-092.
 func TestPurgeOfAFinishedJourneyKeepsItsLastEmail(t *testing.T) {
 	ctx := context.Background()
 	b := newSendingBench(t)
@@ -691,6 +697,7 @@ func (b *sendingBench) emptyMessages() int {
 	return queryInt(b.t, b.db, `SELECT count(*) FROM message_history WHERE contact_email = 'DELETED_EMAIL'`)
 }
 
+// Requirements: SEND-141.
 func TestRetentionOfOldMessagesDuringAResumeKeepsTheEmails(t *testing.T) {
 	ctx := context.Background()
 	t.Run("a broadcast that stays stopped", func(t *testing.T) {

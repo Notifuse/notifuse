@@ -22,6 +22,8 @@ var allBroadcastPhases = []domain.BroadcastABPhase{
 }
 
 // The flags are: creation stopped, time over, relaunching, sample left, others left, open emails.
+//
+// Requirements: SEND-017.
 func TestNextBroadcastStepWhileSending(t *testing.T) {
 	progress := func(phase domain.BroadcastABPhase, flags []bool) BroadcastProgress {
 		return BroadcastProgress{
@@ -78,6 +80,8 @@ func TestNextBroadcastStepWhileSending(t *testing.T) {
 
 // The flags are: end announced, cancellable emails, open emails, and everything else a broadcast can
 // be in, which a cancelled one no longer looks at.
+//
+// Requirements: SEND-063.
 func TestNextBroadcastStepOnceCancelled(t *testing.T) {
 	forEachFlags(t, []flagRow[BroadcastStep]{
 		{"y---", BroadcastStepNone},
@@ -95,6 +99,7 @@ func TestNextBroadcastStepOnceCancelled(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-063.
 func TestNextBroadcastStepInTheOtherStatuses(t *testing.T) {
 	for _, status := range allBroadcastStatuses {
 		want := BroadcastStepNone
@@ -121,6 +126,7 @@ func TestCreatesSampleOnly(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-072.
 func TestEmailsToCreate(t *testing.T) {
 	for _, test := range []struct {
 		name              string
@@ -150,6 +156,7 @@ func TestNextBroadcastLook(t *testing.T) {
 	assert.Equal(t, 12*time.Second, NextBroadcastLook(false, -time.Second), "what already happened is not waited for")
 }
 
+// Requirements: SEND-013.
 func TestAfterFailedBroadcastRun(t *testing.T) {
 	for _, status := range allBroadcastStatuses {
 		for failures := range 12 {
@@ -162,6 +169,7 @@ func TestAfterFailedBroadcastRun(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-062.
 func TestBroadcastLetsLeave(t *testing.T) {
 	for _, status := range allBroadcastStatuses {
 		assert.Equal(t, status == domain.BroadcastStatusProcessing, BroadcastLetsLeave(status, 3, 3), "status %q", status)
@@ -169,6 +177,7 @@ func TestBroadcastLetsLeave(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-021.
 func TestMonthlyCapPauses(t *testing.T) {
 	full := CapUsageOf{CapUsage: CapUsage{SentMonth: 100, CapMonth: 100}}
 	over := CapUsageOf{CapUsage: CapUsage{SentMonth: 130, CapMonth: 100}}
@@ -232,14 +241,15 @@ func TestAllowsBroadcastActionRefusals(t *testing.T) {
 		assert.Equal(t, domain.BroadcastRefusalHasEmails, AllowsBroadcastAction(BroadcastActionDraft, domain.BroadcastStanding{Status: status, HasEmails: true}))
 	}
 
-	// The flags are: copied, has emails. One that was paused before its copy starts from the beginning.
+	// The flags are: copied, has emails, dated. One that was paused before its copy starts from the beginning.
 	t.Run("resume", func(t *testing.T) {
 		forEachFlags(t, []flagRow[domain.BroadcastRefusal]{
-			{"ny", domain.BroadcastRefusalNoCopy},
-			{"nn", ""},
-			{"y-", ""},
+			{"ny-", domain.BroadcastRefusalNoCopy},
+			{"nnn", domain.BroadcastRefusalNoDate},
+			{"nny", ""},
+			{"y--", ""},
 		}, func(t *testing.T, flags []bool, want domain.BroadcastRefusal) {
-			assert.Equal(t, want, AllowsBroadcastAction(BroadcastActionResume, domain.BroadcastStanding{Status: domain.BroadcastStatusPaused, Copied: flags[0], HasEmails: flags[1]}))
+			assert.Equal(t, want, AllowsBroadcastAction(BroadcastActionResume, domain.BroadcastStanding{Status: domain.BroadcastStatusPaused, Copied: flags[0], HasEmails: flags[1], Dated: flags[2]}))
 		})
 	})
 

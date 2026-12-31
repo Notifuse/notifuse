@@ -13,7 +13,9 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/domain/mocks"
 	"github.com/Notifuse/notifuse/internal/service"
+	"github.com/golang/mock/gomock"
 	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -979,6 +981,26 @@ func TestAutomationRepository_ClaimScheduledContactAutomations(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed to claim scheduled contact automations")
 	assert.Nil(t, cas)
 	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestJourneysAreHeldDuringUpgrades(t *testing.T) {
+	db, mock, _ := setupAutomationMock(t)
+	defer func() { _ = db.Close() }()
+	workspaceRepo := mocks.NewMockWorkspaceRepository(gomock.NewController(t))
+	workspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws").Return(db, nil).Times(2)
+	const held = `AND EXISTS \(SELECT 1 FROM engine_state WHERE id = 1 AND active_version = 1 AND migration_status = 'ready'\)`
+	repo := NewAutomationRepository(workspaceRepo, nil, WithJourneysHeldDuringUpgrades())
+
+	mock.ExpectQuery(`(?s)AND a\.deleted_at IS NULL\s+` + held + `\s+ORDER BY`).WillReturnRows(sqlmock.NewRows([]string{"id"}))
+	claimed, err := repo.ClaimScheduledContactAutomations(context.Background(), "ws", 10, time.Minute)
+	require.NoError(t, err)
+	assert.Empty(t, claimed)
+
+	mock.ExpectQuery(`(?s)AND scheduled_at = \$2\s+` + held + `\s+RETURNING`).WillReturnRows(sqlmock.NewRows([]string{"scheduled_at"}))
+	_, renewed, err := repo.RenewContactAutomationClaim(context.Background(), "ws", "journey", time.Now(), time.Minute)
+	require.NoError(t, err)
+	assert.False(t, renewed)
+	require.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestAutomationRepository_RenewContactAutomationClaim(t *testing.T) {

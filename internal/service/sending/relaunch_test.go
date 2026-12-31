@@ -31,6 +31,7 @@ func (m *admissionMocks) relaunches(state domain.SendRelaunchState, plan **domai
 		})
 }
 
+// Requirements: SEND-048, SEND-103.
 func TestRelaunchGivesReasonsToRefuse(t *testing.T) {
 	tests := []struct {
 		reason string
@@ -62,6 +63,7 @@ func TestRelaunchGivesReasonsToRefuse(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-008.
 func TestRelaunchStaysWhereTheEmailMayHaveBeenTaken(t *testing.T) {
 	for _, ambiguous := range []bool{false, true} {
 		m := newAdmissionMocks(t, AdmissionConfig{})

@@ -13,6 +13,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain/mocks"
 )
 
+// Requirements: SEND-098.
 func TestDeletingAnIntegrationOfASendingChain(t *testing.T) {
 	chained := func(fallbacks ...string) *domain.Workspace {
 		workspace := botProtectionWorkspace(t, "")

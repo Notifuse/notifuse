@@ -149,13 +149,16 @@ func (r *dataRetentionRepository) CountExpiredContacts(ctx context.Context, work
 	}
 	q.AfterContactID = ""
 	var contacts, optOuts int64
-	err = db.QueryRowContext(ctx, `WITH expired AS (
-			SELECT c.id `+expiredContactsFrom+expiredContactPredicate+`
+	query := `WITH expired AS (
+			SELECT c.id ` + expiredContactsFrom + expiredContactPredicate + `
 		)
 		SELECT (SELECT COUNT(*) FROM expired),
 			(SELECT COUNT(*) FROM contact_lists cl JOIN expired x ON x.id = cl.contact_id
-			 WHERE cl.status IN ('unsubscribed', 'bounced', 'complained'))`, expiredArgs(q)...).Scan(&contacts, &optOuts)
-	if err != nil {
+			 WHERE cl.status IN ('unsubscribed', 'bounced', 'complained'))`
+	if r.sending != nil {
+		query = onlyUnsubscribes.Replace(query)
+	}
+	if err := db.QueryRowContext(ctx, query, expiredArgs(q)...).Scan(&contacts, &optOuts); err != nil {
 		return 0, 0, fmt.Errorf("failed to count expired contacts: %w", err)
 	}
 	return contacts, optOuts, nil
@@ -263,7 +266,9 @@ func (r *dataRetentionRepository) DeleteExpiredContacts(ctx context.Context, wor
 			return nil
 		}
 		doomed, addresses := pq.Array(deleted), pq.Array(emails)
+		deleteListRows := deleteExpiredListRowsSQL
 		if r.sending != nil {
+			deleteListRows = onlyUnsubscribes.Replace(deleteListRows)
 			if err := emptyUnnamedMessages(ctx, tx, emails); err != nil {
 				return err
 			}
@@ -271,7 +276,7 @@ func (r *dataRetentionRepository) DeleteExpiredContacts(ctx context.Context, wor
 				return fmt.Errorf("failed to date the addresses of expired contacts: %w", err)
 			}
 		}
-		result, err := tx.ExecContext(ctx, deleteExpiredListRowsSQL, doomed, addresses, string(domain.OptOutHashSourceRetention))
+		result, err := tx.ExecContext(ctx, deleteListRows, doomed, addresses, string(domain.OptOutHashSourceRetention))
 		if err != nil {
 			return fmt.Errorf("failed to record opt-out hashes: %w", err)
 		}

@@ -14,6 +14,7 @@ var allRefusalTargets = []domain.RefusalTarget{
 	domain.RefusalTargetLocal, domain.RefusalTargetUnknown, "", "something_else",
 }
 
+// Requirements: SEND-005, SEND-095, SEND-096, SEND-164.
 func TestAfterAttempt(t *testing.T) {
 	refused := map[domain.RefusalTarget]AttemptOutcome{
 		domain.RefusalTargetProvider:   OutcomeNextProvider,
@@ -37,6 +38,7 @@ func TestAfterAttempt(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-038.
 func TestCountsForBreaker(t *testing.T) {
 	refused := map[domain.RefusalTarget]bool{
 		domain.RefusalTargetProvider: true,
@@ -56,6 +58,7 @@ func TestCountsForBreaker(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-006, SEND-164.
 func TestAttemptCost(t *testing.T) {
 	assert.Equal(t, 0, AttemptCost(OutcomeDeferred))
 	for _, outcome := range []AttemptOutcome{OutcomeSent, OutcomeFailed, OutcomeNextProvider, OutcomeSameProvider, "", "something_else"} {
@@ -70,6 +73,7 @@ func TestValidRate(t *testing.T) {
 	assert.True(t, ValidRate(1_000_000_000_000))
 }
 
+// Requirements: SEND-040, SEND-164.
 func TestReducedRate(t *testing.T) {
 	tests := []struct {
 		name               string
@@ -96,6 +100,7 @@ func TestReducedRate(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-035.
 func TestValidChain(t *testing.T) {
 	for links, want := range map[int]bool{-1: false, 0: false, 1: true, 2: true, 3: true, 4: true, 5: false} {
 		assert.Equal(t, want, ValidChain(links, true), "%d links", links)
@@ -103,6 +108,7 @@ func TestValidChain(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-041.
 func TestCapReached(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -156,6 +162,7 @@ func TestAfterSourceRemoved(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-035.
 func TestValidFallback(t *testing.T) {
 	assert.True(t, ValidFallback(3, 3))
 	assert.True(t, ValidFallback(0, 0))
@@ -165,6 +172,7 @@ func TestValidFallback(t *testing.T) {
 	assert.False(t, ValidFallback(-1, -1))
 }
 
+// Requirements: SEND-043.
 func TestShouldAlertChainDown(t *testing.T) {
 	assert.False(t, ShouldAlertChainDown(domain.SendRoleTransactional, 0))
 	assert.False(t, ShouldAlertChainDown(domain.SendRoleTransactional, 2*time.Minute-time.Nanosecond))

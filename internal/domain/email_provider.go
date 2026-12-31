@@ -46,6 +46,11 @@ func (k EmailProviderKind) IsTransactionalOnly() bool {
 	return transactionalOnlyProviderKinds[k]
 }
 
+// IsRetired reports whether the sending engine no longer sends through this kind of provider.
+func (k EmailProviderKind) IsRetired() bool {
+	return k == EmailProviderKindMailjet || k == EmailProviderKindSparkPost
+}
+
 // EmailSender represents an email sender with name and email address
 type EmailSender struct {
 	ID        string `json:"id"`

@@ -45,6 +45,7 @@ func (b *sendingBench) effectsDue() {
 	mustExec(b.t, b.db, `UPDATE outbox SET due_at = clock_timestamp() - INTERVAL '1 second' WHERE done_at IS NULL`)
 }
 
+// Requirements: SEND-053.
 func TestEffectRetriedAfterTriggerFailureKeepsSent(t *testing.T) {
 	b := newSendingBench(t)
 	id := b.sentWithEffects()
@@ -63,6 +64,7 @@ func TestEffectRetriedAfterTriggerFailureKeepsSent(t *testing.T) {
 	b.requireEffectsDoneOnce(id)
 }
 
+// Requirements: SEND-137.
 func TestEffectWorkerStoppedDuringApplyAppliesOnce(t *testing.T) {
 	claim := func(b *sendingBench) []domain.SendEffect {
 		b.t.Helper()
@@ -148,6 +150,7 @@ func (b *sendingBench) claimEffects() []domain.SendEffect {
 
 const toldOnce = "timeline email.sent=1 webhook email.sent=1"
 
+// Requirements: SEND-053.
 func TestEffectsAppliedTogetherLeaveOutTheOthers(t *testing.T) {
 	t.Run("those another worker applied", func(t *testing.T) {
 		b := newSendingBench(t)

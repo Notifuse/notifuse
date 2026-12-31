@@ -1997,6 +1997,7 @@ func TestMailgunService_EnsureInboundRoute(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-172.
 func TestMailgunMessageIDIsTheChosenOne(t *testing.T) {
 	document := domain.Attachment{Filename: "a.txt", Content: "aGVsbG8=", ContentType: "text/plain"}
 	for name, attachments := range map[string][]domain.Attachment{"form": nil, "with a document": {document}} {

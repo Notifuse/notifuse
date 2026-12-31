@@ -37,6 +37,7 @@ func (b *sendingBench) engagements() int {
 	return queryInt(b.t, b.db, `SELECT count(*) FROM contact_engagement`)
 }
 
+// Requirements: SEND-057.
 func TestForgedOpenKeepsAQueuedEmail(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -53,6 +54,7 @@ func TestForgedOpenKeepsAQueuedEmail(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-003.
 func TestOpenOfAFailedEmailRecordsItAsSent(t *testing.T) {
 	for name, act := range map[string]func(*sendingBench, string){
 		"open":             func(b *sendingBench, id string) { b.open(id) },

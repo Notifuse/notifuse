@@ -21,6 +21,7 @@ func seeing(t *testing.T, queue *fakeQueue, workspace *domain.Workspace) *view {
 	return seen
 }
 
+// Requirements: SEND-041.
 func TestRequestsReachAnIntegrationFromThePlacesThatLeadToIt(t *testing.T) {
 	first, second, third := emailIntegration("first", domain.EmailProviderKindSES), emailIntegration("second", domain.EmailProviderKindSMTP), emailIntegration("third", domain.EmailProviderKindSES)
 	disabled, capped := second, second
@@ -85,6 +86,18 @@ func TestIntegrationThatWaitsForATokenIsNotReady(t *testing.T) {
 	assert.Equal(t, 3*time.Second, seen.nextChange(), "a forced email passes the cap, and waits for the token only")
 	seen.routes[0].wait = 0
 	assert.Equal(t, maxSettledWait, seen.nextChange())
+}
+
+func TestRetiredProviderIsLeftOut(t *testing.T) {
+	old := emailIntegration("old", domain.EmailProviderKindMailjet)
+	workspace := workspaceWith(old, emailIntegration("second", domain.EmailProviderKindSMTP))
+	workspace.Settings.TransactionalFallbackIDs = []string{"second"}
+	seen := seeing(t, &fakeQueue{}, workspace)
+	assert.Equal(t, []string{"second"}, seen.known, "an email that asks for it is claimed to fail")
+	assert.Equal(t, 1, seen.chains[domain.SendRoleTransactional], "the next one takes its place")
+
+	seen = seeing(t, &fakeQueue{}, workspaceWith(old))
+	assert.Contains(t, seen.withoutChain, domain.SendRoleTransactional)
 }
 
 func TestWorkspaceWithoutAnIntegrationHasNoChain(t *testing.T) {

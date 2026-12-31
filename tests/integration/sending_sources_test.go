@@ -96,6 +96,7 @@ func (b *sendingBench) sources(sender domain.DirectSender) []sendingSource {
 	}
 }
 
+// Requirements: SEND-001, SEND-179.
 func TestDirectSendReachesTheProvider(t *testing.T) {
 	b := newSendingBench(t)
 	private, _, err := dkim.GenerateRSA2048()
@@ -135,6 +136,7 @@ func TestDirectSendReachesTheProvider(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-103.
 func TestDirectSendInDemoModeCreatesNoRequest(t *testing.T) {
 	b := newSendingBench(t)
 	for _, source := range b.sources(b.newAdmission(b.builder, b.index, true)) {

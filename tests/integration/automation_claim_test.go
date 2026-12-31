@@ -29,6 +29,8 @@ import (
 
 // Two instances on one database: a journey is run by one of them at a time. The app's own
 // scheduler is not started; the test drives two executors of its own.
+//
+// Requirements: SEND-186.
 func TestAutomationClaim(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()

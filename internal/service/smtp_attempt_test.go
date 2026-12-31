@@ -310,6 +310,7 @@ func TestSMTPAttemptAcceptsWhateverFollowsTheFinalReply(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-177.
 func TestSMTPRepliesOnSeveralLinesDoNotShiftTheNextOnes(t *testing.T) {
 	server := newScriptedSMTPServer(t, map[string]string{
 		"MAIL FROM": "250-sender\r\n250 ok\r\n",
@@ -441,6 +442,7 @@ func TestSMTPAttemptTypesKeepThePreviousClassification(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-172.
 func TestSMTPMessageID(t *testing.T) {
 	for given, want := range map[string]string{"": "Message-ID: <", "abc@example.com": "Message-ID: <abc@example.com>", "<abc@example.com>": "Message-ID: <abc@example.com>"} {
 		server := newScriptedSMTPServer(t, nil)

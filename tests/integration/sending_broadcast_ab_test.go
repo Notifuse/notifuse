@@ -60,6 +60,7 @@ func receivedWith(relay *sendingRelay, word string) int {
 	return count
 }
 
+// Requirements: SEND-017, SEND-064, SEND-066, SEND-070, SEND-075, SEND-077.
 func TestBroadcastManualWinnerDuringTheEvaluationIsKept(t *testing.T) {
 	ctx := context.Background()
 	t.Run("two choices at once", func(t *testing.T) {
@@ -149,6 +150,7 @@ func TestBroadcastManualWinnerDuringTheEvaluationIsKept(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-017, SEND-077, SEND-078.
 func TestBroadcastWinnerWaitsForTheTestWithoutItsPauses(t *testing.T) {
 	ctx := context.Background()
 	t.Run("a pause does not count", func(t *testing.T) {
@@ -198,6 +200,7 @@ func TestBroadcastWinnerWaitsForTheTestWithoutItsPauses(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-017.
 func TestBroadcastSampleOfEveryoneFinishesWithoutAWinner(t *testing.T) {
 	for name, test := range map[string]domain.BroadcastTestSettings{"manual": twoVariations(100), "automatic": automatic(100)} {
 		t.Run(name, func(t *testing.T) {
@@ -215,6 +218,7 @@ func TestBroadcastSampleOfEveryoneFinishesWithoutAWinner(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-075.
 func TestBroadcastEditedWinnerKeepsItsVariation(t *testing.T) {
 	b := newBroadcastBench(t)
 	ctx := context.Background()
@@ -234,6 +238,7 @@ func TestBroadcastEditedWinnerKeepsItsVariation(t *testing.T) {
 	assert.Equal(t, 2, receivedWith(b.marketing, "Other"))
 }
 
+// Requirements: SEND-012, SEND-066.
 func TestBroadcastWithAnOpenEmailDoesNotEnd(t *testing.T) {
 	ctx := context.Background()
 	b := newBroadcastBench(t)
@@ -254,6 +259,7 @@ func TestBroadcastWithAnOpenEmailDoesNotEnd(t *testing.T) {
 	assert.Equal(t, 1, b.ends(id))
 }
 
+// Requirements: SEND-078.
 func TestBroadcastSampleWithAnOpenEmailDoesNotEnd(t *testing.T) {
 	ctx := context.Background()
 	b := newBroadcastBench(t)
@@ -273,6 +279,7 @@ func TestBroadcastSampleWithAnOpenEmailDoesNotEnd(t *testing.T) {
 	assert.True(t, ends())
 }
 
+// Requirements: SEND-011, SEND-012, SEND-066, SEND-077.
 func TestBroadcastSevenDaysEndTheBroadcastAndKeepTheRest(t *testing.T) {
 	ctx := context.Background()
 	late := func(b *sendingBench) {
@@ -333,6 +340,7 @@ func (s slowPause) PauseBroadcastRun(ctx context.Context, workspaceID string, ru
 	return s.BroadcastStore.PauseBroadcastRun(ctx, workspaceID, run, cause)
 }
 
+// Requirements: SEND-019, SEND-021, SEND-064, SEND-080, SEND-099, SEND-120.
 func TestBroadcastMonthlyCapPausesOnlyWhenTheWholeChainIsReached(t *testing.T) {
 	ctx := context.Background()
 	month := func(b *sendingBench, integrationID string, sent int) {

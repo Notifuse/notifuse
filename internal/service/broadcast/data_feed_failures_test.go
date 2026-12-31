@@ -101,6 +101,8 @@ func recipientPayload() *domain.RecipientFeedRequestPayload {
 
 // A broadcast stopped while a recipient feed call is in flight gives up at once:
 // the cancellation is not retried.
+//
+// Requirements: SEND-176.
 func TestDataFeedFetcher_FetchRecipient_CancelledInFlight_NotRetried(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	log, _ := newFieldRecorder(ctrl)

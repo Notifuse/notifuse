@@ -116,6 +116,7 @@ func (b *sendingBench) recipients(id string) []string {
 		JOIN contacts c ON c.id = r.contact_id WHERE r.broadcast_id = $1 ORDER BY c.email`, id)
 }
 
+// Requirements: SEND-015, SEND-161.
 func TestBroadcastAudienceMatchesItsRules(t *testing.T) {
 	b := newSendingBench(t)
 	b.addTemplate("letter", domain.TemplateCategoryMarketing, `Hello`)
@@ -139,6 +140,9 @@ func TestBroadcastAudienceMatchesItsRules(t *testing.T) {
 	both := add("in-both-segments", "big", "small")
 	b.addToList(both, "news", "active")
 	b.addToList(both, "confirmed", "pending")
+	bounced := add("waiting-and-bounced")
+	b.addToList(bounced, "news", "bounced")
+	b.addToList(bounced, "confirmed", "pending")
 	removed := add("removed", "big")
 	b.addToList(removed, "news", "active")
 	mustExec(t, b.db, `UPDATE contact_lists SET deleted_at = now() WHERE contact_id = $1`, removed)
@@ -148,20 +152,20 @@ func TestBroadcastAudienceMatchesItsRules(t *testing.T) {
 
 	everyone := []string{
 		"confirmed-active", "confirmed-bounced", "confirmed-complained", "confirmed-unsubscribed", "in-both-segments",
-		"news-active", "news-bounced", "news-complained", "news-pending", "news-unsubscribed", "removed", "unlisted",
+		"news-active", "news-bounced", "news-complained", "news-pending", "news-unsubscribed", "removed", "unlisted", "waiting-and-bounced",
 	}
 	for name, test := range map[string]struct {
 		broadcast testBroadcast
 		list      string
 		want      []string
 	}{
-		"commercial": {testBroadcast{}, "news", []string{"in-both-segments", "news-active", "news-pending"}},
+		"commercial": {testBroadcast{}, "news", []string{"in-both-segments", "news-active", "news-bounced", "news-complained", "news-pending", "waiting-and-bounced"}},
 		"not commercial": {testBroadcast{noCommercial: true}, "news",
-			[]string{"in-both-segments", "news-active", "news-complained", "news-pending", "news-unsubscribed"}},
-		"double opt-in":                 {testBroadcast{}, "confirmed", []string{"confirmed-active"}},
-		"double opt-in, not commercial": {testBroadcast{noCommercial: true}, "confirmed", []string{"confirmed-active", "confirmed-complained", "confirmed-unsubscribed"}},
+			[]string{"in-both-segments", "news-active", "news-bounced", "news-complained", "news-pending", "news-unsubscribed", "waiting-and-bounced"}},
+		"double opt-in":                 {testBroadcast{}, "confirmed", []string{"confirmed-active", "confirmed-bounced", "confirmed-complained"}},
+		"double opt-in, not commercial": {testBroadcast{noCommercial: true}, "confirmed", []string{"confirmed-active", "confirmed-bounced", "confirmed-complained", "confirmed-unsubscribed"}},
 		"one segment":                   {testBroadcast{segments: []string{"small"}}, "news", []string{"in-both-segments"}},
-		"two segments":                  {testBroadcast{segments: []string{"small", "big"}}, "news", []string{"in-both-segments", "news-active", "news-pending"}},
+		"two segments":                  {testBroadcast{segments: []string{"small", "big"}}, "news", []string{"in-both-segments", "news-active", "news-bounced", "news-complained", "news-pending"}},
 		"an empty segment":              {testBroadcast{segments: []string{"empty"}}, "news", nil},
 		"everyone":                      {testBroadcast{noCommercial: true, noList: true}, "", everyone},
 		"everyone in a segment":         {testBroadcast{noCommercial: true, noList: true, segments: []string{"small"}}, "", []string{"in-both-segments", "unlisted"}},

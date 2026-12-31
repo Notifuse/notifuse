@@ -34,6 +34,7 @@ func signedIntegration(kind domain.EmailProviderKind, secret string) *domain.Int
 	return &domain.Integration{Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{Kind: kind}, WebhookSecret: secret}
 }
 
+// Requirements: SEND-094, SEND-185.
 func TestSendGridSignature(t *testing.T) {
 	signed := func() http.Header {
 		header := http.Header{}
@@ -65,6 +66,7 @@ func TestSendGridSignature(t *testing.T) {
 	assert.NoError(t, check("", http.Header{}, sendGridExampleBody), "nothing can be checked without the key")
 }
 
+// Requirements: SEND-094, SEND-185.
 func TestMailgunSignature(t *testing.T) {
 	const key, token, signature = "key-test-signing", "c0ffee-token", "1c09b45962dc7a891aef7f4062563568a3f0613f581cbac3c38636427ca5c879"
 	at := time.Unix(1767000000, 0)
@@ -107,6 +109,7 @@ func TestMailgunSignature(t *testing.T) {
 	assert.Empty(t, used, "a token that nothing checked is not registered")
 }
 
+// Requirements: SEND-094, SEND-185.
 func TestSNSSignature(t *testing.T) {
 	const topic, certURL = "arn:aws:sns:eu-west-1:111122223333:notifuse-email-webhooks", "https://sns.eu-west-1.amazonaws.com/cert.pem"
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -171,6 +174,7 @@ func TestSNSSignature(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-148.
 func TestProvidersThatSignNothingAreAccepted(t *testing.T) {
 	for _, kind := range []domain.EmailProviderKind{domain.EmailProviderKindPostmark, domain.EmailProviderKindMailjet,
 		domain.EmailProviderKindSparkPost, domain.EmailProviderKindSMTP} {

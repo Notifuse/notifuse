@@ -73,6 +73,8 @@ func setupSendToIndividual(t *testing.T, d *broadcastSvcDeps, req *domain.SendTo
 // A test send is not part of the broadcast: it is recorded without the broadcast, so it does
 // not count in its statistics, and, as the web version page only serves broadcast and
 // automation messages, it carries no web version link that would lead to a page not found.
+//
+// Requirements: SEND-180.
 func TestBroadcastService_SendToIndividual_IsNotPartOfTheBroadcast(t *testing.T) {
 	d := setupBroadcastSvc(t)
 	defer d.ctrl.Finish()

@@ -39,6 +39,7 @@ func (b *sendingBench) ambiguousOrder(key string) string {
 	return id
 }
 
+// Requirements: SEND-003, SEND-057, SEND-058.
 func TestLateAcceptanceDuringAnotherAttemptKeepsSent(t *testing.T) {
 	t.Run("before its last check", func(t *testing.T) {
 		b := newSendingBench(t)
@@ -91,6 +92,7 @@ func TestLateAcceptanceDuringAnotherAttemptKeepsSent(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-003, SEND-048, SEND-058, SEND-061, SEND-105.
 func TestLateAcceptanceAfterFailureClearsTheFailure(t *testing.T) {
 	for _, status := range []string{"failed", "expired"} {
 		t.Run(status, func(t *testing.T) {
@@ -120,6 +122,7 @@ func TestLateAcceptanceAfterFailureClearsTheFailure(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-056.
 func TestTwoServersClaimARequestOnce(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -176,6 +179,7 @@ func TestTwoServersClaimARequestOnce(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-002, SEND-004, SEND-114.
 func TestServerStoppedDuringSendIsTakenOver(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -199,6 +203,7 @@ func TestServerStoppedDuringSendIsTakenOver(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-001, SEND-005, SEND-095, SEND-115.
 func TestAmbiguousSendIsRetriedAtTheSameProvider(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -227,6 +232,7 @@ func TestAmbiguousSendIsRetriedAtTheSameProvider(t *testing.T) {
 	b.eventually("the other email leaves", func() bool { return len(b.marketing.received()) == 1 })
 }
 
+// Requirements: SEND-001, SEND-008.
 func TestGreylistedAddressIsSentWithoutWarning(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -245,6 +251,7 @@ func TestGreylistedAddressIsSentWithoutWarning(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-006, SEND-049, SEND-057, SEND-106, SEND-114.
 func TestStopDuringSendKeepsTheOutcome(t *testing.T) {
 	t.Run("before the email leaves", func(t *testing.T) {
 		b := newSendingBench(t)
@@ -310,6 +317,7 @@ func (b *sendingBench) suppress(address string, cause domain.SuppressionCause) {
 	mustExec(b.t, b.db, `INSERT INTO suppressions (address_hash, cause, active, suppressed_at, origin) VALUES (contact_opt_out_hash($1), $2, true, NOW(), 'provider_webhook')`, address, cause)
 }
 
+// Requirements: SEND-032.
 func TestBlockedRecipientLeavesOnlyTheCopies(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -337,6 +345,7 @@ func TestBlockedRecipientLeavesOnlyTheCopies(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-022, SEND-082, SEND-167.
 func TestAddressChangeDuringQueueSkipsTheEmail(t *testing.T) {
 	t.Run("while it waits", func(t *testing.T) {
 		b := newSendingBench(t)
@@ -364,6 +373,8 @@ func TestAddressChangeDuringQueueSkipsTheEmail(t *testing.T) {
 }
 
 // An address that changes and comes back during one attempt: the email was read for the other one.
+//
+// Requirements: SEND-082.
 func TestAddressChangeDuringAttemptNeverReachesTheOtherAddress(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -387,6 +398,8 @@ func TestAddressChangeDuringAttemptNeverReachesTheOtherAddress(t *testing.T) {
 }
 
 // The last integration of a workspace is deleted, then another one is added.
+//
+// Requirements: SEND-036, SEND-061.
 func TestDeletedIntegrationFailsWhatItHadToSend(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -404,6 +417,8 @@ func TestDeletedIntegrationFailsWhatItHadToSend(t *testing.T) {
 
 // A lease that ended before the last check: another server may take the email at any moment, so
 // this one gives nothing to the provider even if nobody took it yet.
+//
+// Requirements: SEND-056, SEND-059, SEND-082.
 func TestLeaseEndedBeforeTheLastCheckSendsNothing(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -424,6 +439,7 @@ func TestLeaseEndedBeforeTheLastCheckSendsNothing(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-059.
 func TestLeaseLostDuringConclusionKeepsTheOtherAttempt(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -460,6 +476,7 @@ func (b *sendingBench) failures() int {
 	return queryInt(b.t, b.db, `SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM test_tries`)
 }
 
+// Requirements: SEND-114.
 func TestFailedConclusionIsRetriedAfterTheLease(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -485,6 +502,7 @@ func TestFailedConclusionIsRetriedAfterTheLease(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-009, SEND-059, SEND-060, SEND-163.
 func TestDeadlineReachedWhileWaitingForALock(t *testing.T) {
 	// The time left covers a call to the provider when the check starts, and no longer when it
 	// gets the lock.
@@ -512,6 +530,7 @@ func TestDeadlineReachedWhileWaitingForALock(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-057, SEND-059.
 func TestSweepDuringConclusionKeepsOneOutcome(t *testing.T) {
 	setUp := func(t *testing.T) (*sendingBench, string, *barrier, func()) {
 		b := newSendingBench(t)
@@ -554,6 +573,7 @@ func TestSweepDuringConclusionKeepsOneOutcome(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-107.
 func TestUpgradeMarkDuringSendLetsItFinish(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -612,6 +632,7 @@ func (b *sendingBench) applyEffectsWhileDraining() {
 	assert.Equal(b.t, 0, queryInt(b.t, b.db, `SELECT count(*) FROM contact_timeline WHERE kind = 'email.sent'`))
 }
 
+// Requirements: SEND-054.
 func TestIdleWorkspaceIsServedDuringASlowOne(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -633,6 +654,7 @@ func TestIdleWorkspaceIsServedDuringASlowOne(t *testing.T) {
 	other.requireConsistent()
 }
 
+// Requirements: SEND-044, SEND-158.
 func TestBusyIntegrationLeavesTheOtherServed(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -657,6 +679,7 @@ type lostHints struct{}
 
 func (lostHints) WorkAdded(context.Context, string, domain.SendRole) error { return sql.ErrConnDone }
 
+// Requirements: SEND-055, SEND-151.
 func TestLostHintIsFoundBySlowSweep(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -670,6 +693,7 @@ func TestLostHintIsFoundBySlowSweep(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-055.
 func TestWorkAddedDuringAVisitKeepsTheWorkspaceDue(t *testing.T) {
 	b := newSendingBench(t)
 	ctx := context.Background()
@@ -781,6 +805,7 @@ func (b *sendingBench) pagesRead() int {
 	return queryInt(b.t, b.db, `SELECT heap_blks_read + heap_blks_hit + idx_blks_read + idx_blks_hit FROM pg_statio_user_tables WHERE relname = 'send_requests'`)
 }
 
+// Requirements: SEND-001, SEND-002, SEND-004, SEND-061, SEND-117, SEND-163.
 func TestSweepEndsWhatNobodyWillSend(t *testing.T) {
 	b := newSendingBench(t)
 	b.listen()
@@ -801,6 +826,7 @@ func TestSweepEndsWhatNobodyWillSend(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-005, SEND-061.
 func TestDirectSendKeepsWhatTheProviderSaid(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -809,5 +835,22 @@ func TestDirectSendKeepsWhatTheProviderSaid(t *testing.T) {
 	b.attempt()
 	assert.Equal(t, "failed:provider_refused", b.status(id))
 	assert.Contains(t, queryString(t, b.db, `SELECT status_info FROM message_history WHERE id = $1`, id), "not  here éé")
+	b.requireConsistent()
+}
+
+// Requirements: SEND-189, SEND-196.
+func TestSecretKeyChangedDuringTheWaitStillSends(t *testing.T) {
+	b := newSendingBench(t)
+	b.addNotification("order")
+	before, after := b.send(order("ada@example.test", "")), b.send(order("bob@example.test", ""))
+	attempts := func(keys ...string) *sending.Attempts {
+		return sending.NewAttempts(b.repo, b.builder, b.builder, b.workspaces, b.log, keys...)
+	}
+	b.attempts = attempts("the new key", sendingSecret)
+	b.run(b.claimOrder())
+	b.attempts = attempts("the new key")
+	b.run(b.claimOrder())
+	assert.ElementsMatch(t, []string{"sent", "failed:build_error"}, []string{b.status(before), b.status(after)}, "only the list of keys opens it")
+	assert.Len(t, b.transactional.received(), 1)
 	b.requireConsistent()
 }

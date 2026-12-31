@@ -66,6 +66,8 @@ func TestPreviousEngineDeliveryState(t *testing.T) {
 }
 
 // The flags are signed and tracked.
+//
+// Requirements: SEND-003.
 func TestProvesAcceptance(t *testing.T) {
 	always := []flagRow[bool]{{"--", true}}
 	never := []flagRow[bool]{{"--", false}}
@@ -130,6 +132,19 @@ func TestRefusalAgainstALaterChoice(t *testing.T) {
 	assert.True(t, Unsubscribes(at, &before))
 	assert.True(t, Unsubscribes(at, &at), "at the same instant the refusal wins")
 	assert.False(t, Unsubscribes(at, &after))
+}
+
+func TestRecountLiftsSoftBlock(t *testing.T) {
+	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	for _, origin := range []domain.SuppressionOrigin{domain.SuppressionOriginProviderWebhook, domain.SuppressionOriginProviderAPIRefusal, domain.SuppressionOriginSMTPRcptRefusal,
+		domain.SuppressionOriginSoftBounceThreshold, domain.SuppressionOriginMigration, "", "unknown"} {
+		for left := 0; left <= softBounceThreshold+1; left++ {
+			enough := left >= 5
+			assert.Equal(t, !enough && origin != domain.SuppressionOriginMigration, RecountLiftsSoftBlock(origin, at.Add(-time.Second), at, left), "%q, earlier, %d left", origin, left)
+			assert.Equal(t, !enough, RecountLiftsSoftBlock(origin, at, at, left), "%q, then, %d left", origin, left)
+			assert.Equal(t, !enough, RecountLiftsSoftBlock(origin, at.Add(time.Second), at, left), "%q, later, %d left", origin, left)
+		}
+	}
 }
 
 func TestDeliveryLiftsSoftBlock(t *testing.T) {

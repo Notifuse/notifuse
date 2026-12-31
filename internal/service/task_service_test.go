@@ -3178,6 +3178,8 @@ func TestTaskService_ExecuteTask_InterruptionMaskedByTxDone(t *testing.T) {
 // /api/tasks.execute has no session to authenticate — the caller is this process
 // talking to itself through the ingress — so an unsigned dispatch is
 // indistinguishable from anyone else's and the handler rejects it.
+//
+// Requirements: SEND-184.
 func TestNewDispatchRequest_IsSigned(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()

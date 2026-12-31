@@ -130,16 +130,18 @@ type SendSubscribe struct {
 	// Contact is the id of the contact, or its address.
 	Contact string
 	ListID  string
-	// ClearBounce lets it replace a bounce on the list.
-	ClearBounce bool
 	// Confirmed tells that the contact followed the link of a double opt-in: its address works.
 	Confirmed bool
+	// MembersOnly refuses, with ErrNotOnList, a contact who is not on the list, or no longer: the link of a
+	// contact brings nobody to a private list.
+	MembersOnly bool
 }
+
+// ErrNotOnList is the answer to a SendSubscribe that only a member of the list can ask for.
+var ErrNotOnList = errors.New("the contact is not on the list")
 
 // SendSubscribed is what a SendSubscribe did.
 type SendSubscribed struct {
-	// Written is false when a complaint, or a bounce it may not replace, keeps the contact out.
-	Written bool
 	// RefusalLifted tells that it ended a refusal kept beside the list, which its status did not show.
 	RefusalLifted bool
 }
@@ -201,8 +203,8 @@ type SendSubscriptions interface {
 	// RecordUnsubscribe tells that an email made someone unsubscribe, when the lists are already
 	// written.
 	RecordUnsubscribe(ctx context.Context, workspaceID, messageID string) error
-	// Subscribe reports whether the contact is subscribed: a complaint stays, and so does a bounce.
-	// It returns ErrContactNotFound when there is no such contact.
+	// Subscribe subscribes the contact, whatever its status on the list was: what keeps an address from being
+	// written to is not on the lists. It returns ErrContactNotFound when there is no such contact.
 	Subscribe(ctx context.Context, workspaceID string, request SendSubscribe) (SendSubscribed, error)
 	// UndoUnsubscribe reports whether the status was put back. A row written since is left alone.
 	UndoUnsubscribe(ctx context.Context, workspaceID string, request SendUndo) (bool, error)

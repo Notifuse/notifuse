@@ -113,7 +113,8 @@ func countSoftBounce(ctx context.Context, tx *sql.Tx, address, messageID string,
 }
 
 // recordDelivery records that an email reached an address: the soft bounces that came before no
-// longer count, nor does the one of this email, and the block they caused goes with them.
+// longer count, nor does the one of this email, and the block they caused goes with them: see
+// decision.RecountLiftsSoftBlock.
 func recordDelivery(ctx context.Context, tx *sql.Tx, address, messageID string, role domain.SendRole, at time.Time) error {
 	state, err := lockAddress(ctx, tx, address, &at)
 	if err != nil {
@@ -122,16 +123,17 @@ func recordDelivery(ctx context.Context, tx *sql.Tx, address, messageID string, 
 	var emails int
 	var blocked bool
 	var blockedAt sql.NullTime
+	var blockOrigin sql.NullString
 	err = tx.QueryRowContext(ctx, `WITH forgotten AS (
 			DELETE FROM soft_bounces WHERE address_hash = $1 AND (message_id = $2 OR bounced_at <= $3)
 		)
-		SELECT (SELECT count(*) FROM soft_bounces WHERE address_hash = $1 AND message_id <> $2 AND bounced_at > $3), s.address_hash IS NOT NULL, s.suppressed_at
+		SELECT (SELECT count(*) FROM soft_bounces WHERE address_hash = $1 AND message_id <> $2 AND bounced_at > $3), s.address_hash IS NOT NULL, s.suppressed_at, s.origin
 		FROM (SELECT 1) one LEFT JOIN suppressions s ON s.address_hash = $1 AND s.cause = 'soft_bounce' AND s.active`,
-		state.hash, messageID, state.deliveredAt).Scan(&emails, &blocked, &blockedAt)
+		state.hash, messageID, state.deliveredAt).Scan(&emails, &blocked, &blockedAt, &blockOrigin)
 	if err != nil {
 		return fmt.Errorf("failed to count the soft bounces: %w", err)
 	}
-	if !blocked || decision.BlocksForSoftBounces(emails) {
+	if !blocked || !decision.RecountLiftsSoftBlock(domain.SuppressionOrigin(blockOrigin.String), at, blockedAt.Time, emails) {
 		return nil
 	}
 	origin := domain.SuppressionLiftOriginSoftBounceRecount

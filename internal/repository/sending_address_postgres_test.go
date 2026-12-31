@@ -98,11 +98,14 @@ func TestRecordDelivery(t *testing.T) {
 		return recordDelivery(ctx, tx, "ada@example.test", "msg", domain.SendRoleMarketing, minutesAgo(5))
 	})
 	before := []sqlStep{engineReady(), lockAddressStep(5, -1)}
-	requireAllOrNothing(t, with(before, read(afterDeliverText, 4, true, minutesAgo(1)), liftStep), deliver)
-	assert.NoError(t, runSending(t, true, with(before, read(afterDeliverText, 0, false, nil)), deliver), "nothing blocks the address")
-	assert.NoError(t, runSending(t, true, with(before, read(afterDeliverText, 5, true, minutesAgo(1))), deliver), "enough of them came after")
+	requireAllOrNothing(t, with(before, read(afterDeliverText, 4, true, minutesAgo(1), "soft_bounce_threshold"), liftStep), deliver)
+	requireAllOrNothing(t, with(before, read(afterDeliverText, 4, true, minutesAgo(5), "migration"), liftStep), deliver)
+	assert.NoError(t, runSending(t, true, with(before, read(afterDeliverText, 0, true, minutesAgo(4), "migration")), deliver), "the upgrade blocked it since")
+	assert.NoError(t, runSending(t, true, with(before, read(afterDeliverText, 0, false, nil, nil)), deliver), "nothing blocks the address")
+	assert.NoError(t, runSending(t, true, with(before, read(afterDeliverText, 5, true, minutesAgo(1), "soft_bounce_threshold")), deliver), "enough of them came after")
 }
 
+// Requirements: SEND-024.
 func TestLiftSuppression(t *testing.T) {
 	lift := func(cause domain.SuppressionCause, want bool) func(*SendingRepository) error {
 		return func(repo *SendingRepository) error {

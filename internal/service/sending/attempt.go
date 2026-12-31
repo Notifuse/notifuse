@@ -47,12 +47,13 @@ type Attempts struct {
 	transport  Transport
 	workspaces Workspaces
 	logger     logger.Logger
-	secretKey  string
+	secretKeys []string
 }
 
-// NewAttempts returns an Attempts. secretKey is the key of the installation.
-func NewAttempts(store AttemptStore, builder Builder, transport Transport, workspaces Workspaces, logger logger.Logger, secretKey string) *Attempts {
-	return &Attempts{store: store, builder: builder, transport: transport, workspaces: workspaces, logger: logger, secretKey: secretKey}
+// NewAttempts returns an Attempts. secretKeys are the key of the installation, then those it replaced: an
+// email that waited while the key changed is still sealed with a former one.
+func NewAttempts(store AttemptStore, builder Builder, transport Transport, workspaces Workspaces, logger logger.Logger, secretKeys ...string) *Attempts {
+	return &Attempts{store: store, builder: builder, transport: transport, workspaces: workspaces, logger: logger, secretKeys: secretKeys}
 }
 
 // preparedEmail is an email built and ready for its provider.
@@ -153,7 +154,7 @@ func (a *Attempts) prepare(ctx, budget context.Context, workspaceID string, clai
 		build.Broadcast = &BroadcastEmail{
 			BroadcastID: request.SourceID, ListID: request.ListID, Commercial: request.Commercial, Variation: request.Variation, ResumeSeq: request.ResumeSeq,
 		}
-	} else if build.Inputs, err = openInputs(stored.Sealed, request.ID, a.secretKey); err != nil {
+	} else if build.Inputs, err = openInputs(stored.Sealed, request.ID, a.secretKeys); err != nil {
 		a.log(workspaceID, request).WithField("error", err.Error()).Error("The inputs of an email cannot be read")
 		return nil, failed(domain.NotSentCauseBuildError)
 	}
@@ -210,10 +211,13 @@ func claimedIntegration(workspace *domain.Workspace, claim domain.SendClaim) (*d
 		if integration == nil || integration.Type != domain.IntegrationTypeEmail {
 			return nil, 0, failed(domain.NotSentCauseIntegrationDeleted)
 		}
+		if integration.EmailProvider.Kind.IsRetired() {
+			return nil, 0, failed(domain.NotSentCauseProviderRetired)
+		}
 	} else {
 		chain := workspace.SendChain(claim.Request.Role)
 		if len(chain) == 0 {
-			return nil, 0, failed(domain.NotSentCauseIntegrationDeleted)
+			return nil, 0, failed(workspace.NoChainCause(claim.Request.Role))
 		}
 		place = slices.Index(integrationIDs(chain), claim.IntegrationID)
 		if place < 0 {
@@ -393,14 +397,7 @@ func blockOf(request domain.SendRequest, check domain.SendFinalCheck) decision.R
 	state := decision.RecipientState{
 		HardBounced: address.HardBounced, Complained: address.Complained, SoftBounceBlocked: address.SoftBounceBlocked,
 		OverridesHardBounce: request.OverrideHardBounce, OutsideAudience: check.OutsideAudience != "",
-	}
-	switch decision.StrongerListStatus(check.ListStatus, check.KeptListStatus) {
-	case domain.ContactListStatusUnsubscribed:
-		state.Unsubscribed = true
-	case domain.ContactListStatusBounced:
-		state.HardBounced = true
-	case domain.ContactListStatusComplained:
-		state.Complained = true
+		Unsubscribed: decision.Unsubscribed(check.ListStatus, check.KeptListStatus),
 	}
 	return decision.Authorize(category, state)
 }

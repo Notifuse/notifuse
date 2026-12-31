@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -272,6 +273,7 @@ func TestBroadcastEndsTheSameAfterAFailureAnywhere(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-017.
 func TestWinnerIsTheBestVariation(t *testing.T) {
 	test := testWithWinner()
 	store := newSimulatedBroadcast(test)
@@ -297,6 +299,7 @@ func TestWinnerIsTheBestVariation(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-011, SEND-062.
 func TestRunsOfABroadcastThatIsNotSending(t *testing.T) {
 	workspace := workspaceWith(emailIntegration("first", domain.EmailProviderKindSMTP))
 	t.Run("cancelled", func(t *testing.T) {
@@ -387,6 +390,8 @@ func TestBroadcastPausesAtTheMonthlyCapOfItsChain(t *testing.T) {
 }
 
 // The time of a broadcast ends while a step waits for its locks: it creates nothing.
+//
+// Requirements: SEND-011.
 func TestStepThatWaitsPastTheTimeOfItsBroadcastCreatesNothing(t *testing.T) {
 	for name, prepare := range map[string]func(*simulatedBroadcast){
 		"creation": func(s *simulatedBroadcast) { s.others = 100 },
@@ -466,6 +471,8 @@ func TestEndAnnouncesTheOutcomesThatCouldBeCounted(t *testing.T) {
 }
 
 // Failures far apart do not add up: a broadcast with a rare one is not given up.
+//
+// Requirements: SEND-013.
 func TestRunThatGoesWellForgetsTheFailuresBeforeIt(t *testing.T) {
 	store := newSimulatedBroadcast(testWithWinner())
 	store.state.Status, store.state.Phase, store.others = domain.BroadcastStatusProcessing, domain.BroadcastABPhaseWaitingWinner, 5
@@ -483,9 +490,22 @@ func TestRunThatGoesWellForgetsTheFailuresBeforeIt(t *testing.T) {
 type panickingStore struct{ *simulatedBroadcast }
 
 func (panickingStore) BroadcastWork(context.Context, string, string) (domain.BroadcastWork, error) {
-	panic("broken")
+	panic("broken by ada@example.com")
 }
 
+func TestPanicOfARunIsLoggedWithoutItsText(t *testing.T) {
+	store := newSimulatedBroadcast(domain.BroadcastTestSettings{})
+	store.state.Status = domain.BroadcastStatusProcessing
+	var lines []string
+	runs := NewBroadcasts(panickingStore{store}, fakeWorkspaces{testWorkspace: workspaceWith(emailIntegration("first", domain.EmailProviderKindSMTP))}, recordingLogger{Logger: testLogger(), lines: &lines}, BroadcastConfig{})
+	_, err := runs.Run(context.Background(), testWorkspace, func() {})
+	require.NoError(t, err)
+	written := strings.Join(lines, "\n")
+	assert.Contains(t, written, "BroadcastWork", "it tells where")
+	assert.NotContains(t, written, "ada@example.com")
+}
+
+// Requirements: SEND-013, SEND-150.
 func TestRunsThatFailEndTheBroadcast(t *testing.T) {
 	workspace := workspaceWith(emailIntegration("first", domain.EmailProviderKindSMTP))
 	fail := func(t *testing.T, store *simulatedBroadcast, runs *Broadcasts) {
@@ -536,6 +556,7 @@ func TestRunsThatFailEndTheBroadcast(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-013.
 func TestRunThatDidNotFailGivesItsTryBack(t *testing.T) {
 	workspace := workspaceWith(emailIntegration("first", domain.EmailProviderKindSMTP))
 	for name, tt := range map[string]struct {
@@ -567,6 +588,7 @@ func TestRunThatDidNotFailGivesItsTryBack(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-072, SEND-186.
 func TestRunLeavesItsTurnAfterAWhile(t *testing.T) {
 	store := newSimulatedBroadcast(domain.BroadcastTestSettings{})
 	store.state.Status, store.others = domain.BroadcastStatusProcessing, 5000
@@ -597,4 +619,13 @@ func TestNextLookIsWhenSomethingHappens(t *testing.T) {
 	assert.Zero(t, runs.untilNews(at))
 	at.CreationStopped, at.Lasted, at.Test.AutoSendWinner = false, 0, false
 	assert.Equal(t, decision.BroadcastDuration, runs.untilNews(at), "a winner chosen by hand has no time")
+}
+
+// A server lost during the copy of an audience holds the broadcast until its lease ends.
+//
+// Requirements: SEND-121.
+func TestDepartureLeaseEndsAfterTenMinutes(t *testing.T) {
+	config := NewBroadcasts(nil, nil, testLogger(), BroadcastConfig{}).config
+	assert.Equal(t, 10*time.Minute, config.DepartureLease)
+	assert.Greater(t, config.DepartureLease, config.DepartureTimeout, "a copy under way is never taken over")
 }

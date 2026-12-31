@@ -13,6 +13,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/service/sending"
 )
 
+// Requirements: SEND-053.
 func TestBroadcastEffectsReachTheirEnd(t *testing.T) {
 	b := newSendingBench(t)
 	b.addTemplate("letter", domain.TemplateCategoryMarketing, `Hello {{ contact.first_name }}`)

@@ -99,7 +99,7 @@ type SendFinalCheck struct {
 	// it was given.
 	Addresses map[string]SendAddressState
 	// ListStatus is the status of the contact on the list of the email, and KeptListStatus the
-	// one kept for its address. Both are "" when there is none.
+	// one kept for its address. Both are "" when there is none. Only an unsubscribe counts.
 	ListStatus     ContactListStatus
 	KeptListStatus ContactListStatus
 	// JourneyStatus is the status of the journey of the email, or "" when it does not exist.

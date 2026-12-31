@@ -27,6 +27,7 @@ func (b *sendingBench) lift(address string, cause domain.SuppressionCause) bool 
 	return lifted
 }
 
+// Requirements: SEND-031.
 func TestUnknownRecipientOverSMTPBlocksTheAddress(t *testing.T) {
 	const refusedOverSMTP = "hard_bounce:smtp_rcpt_refusal"
 	refuse := func(b *sendingBench, reply string) { b.transactional.onRecipient(func() string { return reply }) }

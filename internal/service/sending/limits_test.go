@@ -53,6 +53,7 @@ func TestUsageOfACapIsReadAgainWhenItIsOldOrTheCapIsClose(t *testing.T) {
 	assert.ErrorIs(t, err, failure)
 }
 
+// Requirements: SEND-042.
 func TestMonthOfAWorkspaceStartsInItsTimezone(t *testing.T) {
 	workspace := workspaceWith()
 	workspace.Settings.Timezone = "Pacific/Auckland"
@@ -62,4 +63,24 @@ func TestMonthOfAWorkspaceStartsInItsTimezone(t *testing.T) {
 	assert.Equal(t, []int{1, 0, 0}, []int{start.In(zone).Day(), start.In(zone).Hour(), start.In(zone).Minute()})
 	workspace.Settings.Timezone = "nowhere"
 	assert.Equal(t, 1, monthStart(workspace).UTC().Day())
+}
+
+// Requirements: SEND-042.
+func TestUsageOfTheMonthIsReadAgainWhenTheMonthChanges(t *testing.T) {
+	store := NewMockQueueStore(gomock.NewController(t))
+	capped := emailIntegration("capped", domain.EmailProviderKindSES)
+	capped.EmailProvider.RateLimitPerMinute = 60
+	capped.Sending = &domain.IntegrationSending{CapMonth: 1000}
+	workspace := workspaceWith(capped)
+	limits := newLimits(store)
+	// What was read a moment ago, before midnight.
+	limits.known[slotKey{testWorkspace, "capped"}] = knownUsage{
+		sent: domain.IntegrationUsage{SentMonth: 900}, month: monthStart(workspace).AddDate(0, -1, 0), readAt: time.Now(),
+	}
+	store.EXPECT().IntegrationUsage(gomock.Any(), testWorkspace, []string{"capped"}, monthStart(workspace)).Return(map[string]domain.IntegrationUsage{}, nil)
+	for range 2 {
+		left, err := limits.remaining(context.Background(), workspace, []*domain.Integration{&workspace.Integrations[0]})
+		require.NoError(t, err)
+		assert.Equal(t, map[string]int64{"capped": 1000}, left)
+	}
 }

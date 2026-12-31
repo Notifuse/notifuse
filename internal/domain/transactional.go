@@ -279,6 +279,9 @@ type TransactionalSendResult struct {
 	// Deduplicated is true when a message already held the send's external_id: this send
 	// sent nothing and MessageID is that message.
 	Deduplicated bool
+	// PossibleDuplicate is true when an earlier email of the same external_id is recorded as not
+	// sent, but may have reached its recipient.
+	PossibleDuplicate bool
 }
 
 // Request and response types for transactional notifications

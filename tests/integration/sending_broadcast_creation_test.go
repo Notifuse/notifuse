@@ -55,6 +55,7 @@ func (b *sendingBench) breakWrites(table, operation, condition string) (repair f
 	}
 }
 
+// Requirements: SEND-015, SEND-065, SEND-070.
 func TestBroadcastTwoRunsCreateEachEmailOnce(t *testing.T) {
 	b := newBroadcastBench(t)
 	id := b.started(10, testBroadcast{})
@@ -76,6 +77,7 @@ func TestBroadcastTwoRunsCreateEachEmailOnce(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-070, SEND-082, SEND-167.
 func TestBroadcastAddressChangeDuringCreationUsesTheNewAddress(t *testing.T) {
 	rename := `UPDATE contacts SET email = 'new@example.test' WHERE email = 'reader1@example.test'`
 	t.Run("before", func(t *testing.T) {
@@ -116,6 +118,7 @@ func TestBroadcastAddressChangeDuringCreationUsesTheNewAddress(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-010, SEND-015, SEND-071.
 func TestBroadcastContactDeletionDuringCreationFinishes(t *testing.T) {
 	for name, during := range map[string]bool{"before": false, "during": true} {
 		t.Run(name, func(t *testing.T) {
@@ -139,6 +142,7 @@ func TestBroadcastContactDeletionDuringCreationFinishes(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-012, SEND-062, SEND-063, SEND-068, SEND-119.
 func TestBroadcastCancelDuringAttemptsAnnouncesTheEndOnce(t *testing.T) {
 	ctx := context.Background()
 	t.Run("an email is leaving", func(t *testing.T) {
@@ -198,6 +202,7 @@ func TestBroadcastCancelDuringAttemptsAnnouncesTheEndOnce(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-062.
 func TestBroadcastCancelDuringCreationKeepsNoOpenEmail(t *testing.T) {
 	ctx := context.Background()
 	t.Run("between the read of the recipients and the lock", func(t *testing.T) {
@@ -268,6 +273,7 @@ func (b *sendingBench) failEverything(id string) {
 	require.Equal(b.t, "processed", b.broadcastField(id, "status"))
 }
 
+// Requirements: SEND-065.
 func TestBroadcastLastFailedRunDuringAResumeKeepsSending(t *testing.T) {
 	b := newBroadcastBench(t)
 	ctx := context.Background()
@@ -291,6 +297,7 @@ func TestBroadcastLastFailedRunDuringAResumeKeepsSending(t *testing.T) {
 	assert.Len(t, b.marketing.received(), 3)
 }
 
+// Requirements: SEND-073.
 func TestBroadcastTemplateSavedDuringTheRunKeepsItsVersion(t *testing.T) {
 	b := newBroadcastBench(t)
 	ctx := context.Background()

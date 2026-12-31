@@ -518,7 +518,7 @@ func (e *AutomationExecutor) ProcessBatch(ctx context.Context, limit int) (int, 
 			break
 		}
 		fields := map[string]interface{}{
-			"contact_email": ca.ContactEmail,
+			"contact_id":    ca.ContactID,
 			"automation_id": ca.AutomationID,
 			"workspace_id":  ca.WorkspaceID,
 		}
@@ -622,7 +622,7 @@ func (e *AutomationExecutor) recordFailure(ctx context.Context, workspaceID stri
 		ca.ScheduledAt = nil
 
 		e.logger.WithFields(map[string]interface{}{
-			"contact_email": ca.ContactEmail,
+			"contact_id":    ca.ContactID,
 			"automation_id": ca.AutomationID,
 			"workspace_id":  workspaceID,
 			"retry_count":   ca.RetryCount,
@@ -640,7 +640,7 @@ func (e *AutomationExecutor) recordFailure(ctx context.Context, workspaceID stri
 		ca.ScheduledAt = &nextRetry
 
 		e.logger.WithFields(map[string]interface{}{
-			"contact_email": ca.ContactEmail,
+			"contact_id":    ca.ContactID,
 			"automation_id": ca.AutomationID,
 			"workspace_id":  workspaceID,
 			"retry_count":   ca.RetryCount,
@@ -704,7 +704,7 @@ func (e *AutomationExecutor) markAsCompleted(ctx context.Context, workspaceID st
 	ca.ExitReason = &reason
 
 	e.logger.WithFields(map[string]interface{}{
-		"contact_email": ca.ContactEmail,
+		"contact_id":    ca.ContactID,
 		"automation_id": ca.AutomationID,
 		"workspace_id":  workspaceID,
 		"reason":        reason,
@@ -727,7 +727,7 @@ func (e *AutomationExecutor) markAsExited(ctx context.Context, workspaceID strin
 	ca.ExitReason = &reason
 
 	e.logger.WithFields(map[string]interface{}{
-		"contact_email": ca.ContactEmail,
+		"contact_id":    ca.ContactID,
 		"automation_id": ca.AutomationID,
 		"workspace_id":  workspaceID,
 		"reason":        reason,
@@ -791,7 +791,7 @@ func (e *AutomationExecutor) createAutomationEndEvent(ctx context.Context, works
 	}
 	if err := e.timelineRepo.Create(ctx, workspaceID, entry); err != nil {
 		e.logger.WithFields(map[string]interface{}{
-			"contact_email": ca.ContactEmail,
+			"contact_id":    ca.ContactID,
 			"automation_id": ca.AutomationID,
 			"error":         err.Error(),
 		}).Warn("Failed to create automation.end timeline event")

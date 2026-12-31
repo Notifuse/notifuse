@@ -55,5 +55,5 @@ func (a *Admission) relaunchEnvelope(state domain.SendRelaunchState, messageID s
 	case state.AddressChanged:
 		return domain.SendEnvelope{}, &domain.ErrRelaunchRefused{Reason: relaunchAddressChanged}
 	}
-	return openEnvelope(state.Envelope, messageID, a.config.SecretKey)
+	return openEnvelope(state.Envelope, messageID, append([]string{a.config.SecretKey}, a.config.PreviousSecretKeys...))
 }

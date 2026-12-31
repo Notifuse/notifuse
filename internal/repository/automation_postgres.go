@@ -19,14 +19,33 @@ type AutomationRepository struct {
 	workspaceRepo    domain.WorkspaceRepository
 	db               *sql.DB // Used for testing with sqlmock
 	triggerGenerator *service.AutomationTriggerGenerator
+	// claimable is a condition on the workspace added to each claim, or nothing.
+	claimable string
+}
+
+// AutomationRepositoryOption changes how an AutomationRepository works.
+type AutomationRepositoryOption func(*AutomationRepository)
+
+// WithJourneysHeldDuringUpgrades leaves the journeys of a workspace where they are while the workspace is
+// being upgraded: none is claimed, and one already claimed does not start its next run.
+func WithJourneysHeldDuringUpgrades() AutomationRepositoryOption {
+	return func(r *AutomationRepository) {
+		r.claimable = fmt.Sprintf(`
+			  AND EXISTS (SELECT 1 FROM engine_state WHERE id = 1 AND active_version = %d AND migration_status = '%s')`,
+			sendingEngineVersion, domain.EngineMigrationStatusReady)
+	}
 }
 
 // NewAutomationRepository creates a new AutomationRepository using workspace repository
-func NewAutomationRepository(workspaceRepo domain.WorkspaceRepository, triggerGenerator *service.AutomationTriggerGenerator) domain.AutomationRepository {
-	return &AutomationRepository{
+func NewAutomationRepository(workspaceRepo domain.WorkspaceRepository, triggerGenerator *service.AutomationTriggerGenerator, options ...AutomationRepositoryOption) domain.AutomationRepository {
+	r := &AutomationRepository{
 		workspaceRepo:    workspaceRepo,
 		triggerGenerator: triggerGenerator,
 	}
+	for _, option := range options {
+		option(r)
+	}
+	return r
 }
 
 // NewAutomationRepositoryWithDB creates a new AutomationRepository with a direct DB connection (for testing)
@@ -1241,7 +1260,7 @@ func (r *AutomationRepository) ClaimScheduledContactAutomations(ctx context.Cont
 			WHERE ca.status = 'active'
 			  AND ca.scheduled_at <= NOW()
 			  AND a.status = 'live'
-			  AND a.deleted_at IS NULL
+			  AND a.deleted_at IS NULL` + r.claimable + `
 			ORDER BY ca.scheduled_at ASC
 			LIMIT $1
 			FOR UPDATE OF ca SKIP LOCKED
@@ -1325,8 +1344,8 @@ func (r *AutomationRepository) ReleaseContactAutomationClaim(ctx context.Context
 
 // RenewContactAutomationClaim extends a claim to NOW() + lease, only while the journey is
 // still active and still holds the claim token (its scheduled_at as the claim set it), and
-// returns the new token. It returns false when another instance claimed the journey since, or
-// when it ended.
+// returns the new token. It returns false when another instance claimed the journey since, when it ended, or
+// when its workspace is being upgraded.
 func (r *AutomationRepository) RenewContactAutomationClaim(ctx context.Context, workspaceID, id string, token time.Time, lease time.Duration) (time.Time, bool, error) {
 	db, err := r.getDB(ctx, workspaceID)
 	if err != nil {
@@ -1337,7 +1356,7 @@ func (r *AutomationRepository) RenewContactAutomationClaim(ctx context.Context, 
 	err = db.QueryRowContext(ctx, `
 		UPDATE contact_automations
 		SET scheduled_at = NOW() + $3 * INTERVAL '1 millisecond'
-		WHERE id = $1 AND status = 'active' AND scheduled_at = $2
+		WHERE id = $1 AND status = 'active' AND scheduled_at = $2`+r.claimable+`
 		RETURNING scheduled_at
 	`, id, token, lease.Milliseconds()).Scan(&renewed)
 	if errors.Is(err, sql.ErrNoRows) {

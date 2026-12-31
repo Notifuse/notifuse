@@ -66,6 +66,7 @@ func TestTokensAreSpentAtTheConfiguredRate(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-130.
 func TestIntegrationAvailability(t *testing.T) {
 	later, before := stateNow.Add(20*time.Second), stateNow.Add(-time.Second)
 	tests := []struct {
@@ -96,6 +97,7 @@ func TestIntegrationAvailability(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-099, SEND-100.
 func TestLetsLeave(t *testing.T) {
 	probing := domain.IntegrationState{Now: stateNow, Breaker: domain.CircuitBreakerStateProbing, ProbeToken: "mine", ProbeUntil: stateNow.Add(time.Minute)}
 	assert.Empty(t, LetsLeave(domain.IntegrationState{Now: stateNow}, ""))
@@ -123,6 +125,7 @@ func allAnswers() []ProviderAnswer {
 	return answers
 }
 
+// Requirements: SEND-038, SEND-099.
 func TestFifthFailureInARowStopsTheIntegration(t *testing.T) {
 	for _, answer := range allAnswers() {
 		state, changes := domain.IntegrationState{Now: stateNow}, 0
@@ -148,6 +151,7 @@ func TestFifthFailureInARowStopsTheIntegration(t *testing.T) {
 	assert.False(t, changed, "nothing is written for the next one")
 }
 
+// Requirements: SEND-099.
 func TestEmailsInFlightDoNotTouchAStoppedIntegration(t *testing.T) {
 	open := domain.IntegrationState{Now: stateNow, Breaker: domain.CircuitBreakerStateOpen, Failures: 5, OpenUntil: stateNow.Add(10 * time.Second)}
 	probing := domain.IntegrationState{Now: stateNow, Breaker: domain.CircuitBreakerStateProbing, Failures: 5, ProbeToken: "new", ProbeUntil: stateNow.Add(time.Minute)}
@@ -166,6 +170,7 @@ func TestEmailsInFlightDoNotTouchAStoppedIntegration(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-130.
 func TestProbeDecidesAlone(t *testing.T) {
 	probing := StartProbe(domain.IntegrationState{Now: stateNow, Breaker: domain.CircuitBreakerStateOpen, Failures: 5, OpenUntil: stateNow})
 	assert.Equal(t, stateNow.Add(domain.SendLeaseDuration), probing.ProbeUntil)
@@ -192,6 +197,7 @@ func TestProbeDecidesAlone(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-100.
 func TestQuotaPauseIsNeverShortened(t *testing.T) {
 	refusal := func(after time.Duration) ProviderAnswer {
 		return ProviderAnswer{Phase: domain.AttemptPhaseRefused, Target: domain.RefusalTargetDailyQuota, RetryAfter: after}
@@ -206,6 +212,7 @@ func TestQuotaPauseIsNeverShortened(t *testing.T) {
 	assert.False(t, changed)
 }
 
+// Requirements: SEND-040, SEND-164.
 func TestRateIsHalvedOnceASecond(t *testing.T) {
 	refusal := ProviderAnswer{Phase: domain.AttemptPhaseRefused, Target: domain.RefusalTargetRate, ConfiguredRate: 10_000}
 	state, changed := AfterAnswer(domain.IntegrationState{Now: stateNow}, refusal)

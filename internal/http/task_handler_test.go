@@ -1712,6 +1712,8 @@ func TestTaskHandler_ListTasks_NarrowsToReadableTypes(t *testing.T) {
 
 // TestTaskHandler_ExecuteTaskSignature covers the dispatch endpoint's only
 // authentication.
+//
+// Requirements: SEND-184.
 func TestTaskHandler_ExecuteTaskSignature(t *testing.T) {
 	const secretKey = "test-secret-key"
 	body := []byte(`{"workspace_id":"ws-1","id":"11111111-1111-4111-8111-111111111111"}`)

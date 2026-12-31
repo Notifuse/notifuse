@@ -16,7 +16,7 @@ const allOfThem = 1 << 30
 // standingSQL reads what decides whether an action is accepted, and what a user sets. The first ranks are the
 // sample, so that the last recipient tells whether someone is out of it.
 const standingSQL = `SELECT b.status, b.ab_phase, b.copy_state = 'ready', b.completed_at IS NOT NULL,
-		b.copy_state IN ('purging', 'purged') OR ` + createdEmailSQL + `,
+		b.copy_state IN ('purging', 'purged') OR ` + createdEmailSQL + `, b.scheduled_at IS NOT NULL,
 		b.execution_token IS NOT NULL AND b.execution_lease_until > clock_timestamp(),
 		EXISTS (SELECT 1 FROM send_requests s WHERE s.source_kind = 'broadcast' AND s.source_id = b.id AND s.status = 'claimed' AND s.lease_until > clock_timestamp()),
 		b.copy_state = 'ready' AND COALESCE((
@@ -28,7 +28,7 @@ func readStanding(ctx context.Context, rows sendingRows, broadcastID string) (do
 	var standing domain.BroadcastStanding
 	var settings domain.BroadcastSettings
 	err := rows.QueryRowContext(ctx, standingSQL, broadcastID).Scan(
-		&standing.Status, &standing.Phase, &standing.Copied, &standing.Announced, &standing.HasEmails, &standing.Running, &standing.Leaving, &standing.SampleIsAll,
+		&standing.Status, &standing.Phase, &standing.Copied, &standing.Announced, &standing.HasEmails, &standing.Dated, &standing.Running, &standing.Leaving, &standing.SampleIsAll,
 		&settings.Name, &settings.Commercial, &settings.Audience, &settings.Test, &settings.UTM, &settings.DataFeed, &settings.TrackingMode, &settings.Winner)
 	if errors.Is(err, sql.ErrNoRows) {
 		return standing, settings, &domain.ErrBroadcastNotFound{ID: broadcastID}
@@ -181,9 +181,16 @@ func wakeBroadcastEmails(ctx context.Context, tx *sql.Tx, broadcastID string, va
 
 // ResumeBroadcast makes a paused broadcast go on, with the current version of its templates. One that had
 // not started is scheduled again, at its time.
-func (r *SendingRepository) ResumeBroadcast(ctx context.Context, workspaceID, broadcastID string, validity time.Duration, allowed func(domain.BroadcastStanding) error) error {
-	return r.act(ctx, workspaceID, broadcastID, allowed, func(tx *sql.Tx, standing domain.BroadcastStanding, _ domain.BroadcastSettings) error {
+func (r *SendingRepository) ResumeBroadcast(ctx context.Context, workspaceID, broadcastID string, validity time.Duration, change domain.BroadcastChange) error {
+	return r.act(ctx, workspaceID, broadcastID, accepted, func(tx *sql.Tx, standing domain.BroadcastStanding, settings domain.BroadcastSettings) error {
+		changed, err := change(standing, settings)
+		if err != nil {
+			return err
+		}
 		if !standing.Copied {
+			if err := writeSettings(ctx, tx, broadcastID, changed); err != nil {
+				return err
+			}
 			return execOnBroadcast(ctx, tx, `UPDATE broadcasts SET status = 'scheduled', next_due_at = scheduled_at, paused_at = NULL, pause_cause = NULL, pause_reason = NULL,
 					execution_attempts = 0, updated_at = clock_timestamp()
 				WHERE id = $1`, broadcastID)

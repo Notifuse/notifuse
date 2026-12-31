@@ -8,6 +8,8 @@ import (
 )
 
 // The flags are: demo mode, conflicting identifiers, already known, full.
+//
+// Requirements: SEND-046.
 func TestAdmit(t *testing.T) {
 	forEachFlags(t, []flagRow[Admission]{
 		{"y---", AdmissionRefuseDemo},
@@ -29,6 +31,8 @@ func TestAdmit(t *testing.T) {
 }
 
 // The flags are: the caller can write contacts, an email is given, the identifiers conflict.
+//
+// Requirements: SEND-047.
 func TestResolveContact(t *testing.T) {
 	type result struct {
 		match  ContactMatch
@@ -48,6 +52,8 @@ func TestResolveContact(t *testing.T) {
 }
 
 // The flags are: accepted, concluded, inputs kept, external ID free, demo mode, full.
+//
+// Requirements: SEND-048, SEND-117.
 func TestCanRelaunch(t *testing.T) {
 	forEachFlags(t, []flagRow[RelaunchRefusal]{
 		{"y-----", RelaunchAlreadyAccepted},
@@ -69,6 +75,7 @@ func TestCanRelaunch(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-018.
 func TestValidABTest(t *testing.T) {
 	const max = 72 * time.Hour
 	tests := []struct {
@@ -169,6 +176,7 @@ func TestVariationResultBeatsPicksTheFirstBest(t *testing.T) {
 	assert.Equal(t, 1, winner(VariationResult{0, 0}, VariationResult{0, 0}, VariationResult{0, 0}, VariationResult{0, 0}))
 }
 
+// Requirements: SEND-075.
 func TestEditableWhilePaused(t *testing.T) {
 	for field, want := range map[BroadcastField]bool{
 		BroadcastFieldName:       true,

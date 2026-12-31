@@ -58,9 +58,9 @@ func sealInputs(inputs *domain.SendInputs, requestID, secretKey string) (domain.
 }
 
 // openEnvelope decrypts the envelope alone.
-func openEnvelope(sealed, requestID, secretKey string) (domain.SendEnvelope, error) {
+func openEnvelope(sealed, requestID string, keys []string) (domain.SendEnvelope, error) {
 	var envelope domain.SendEnvelope
-	text, err := crypto.DecryptFromHexStringAAD(sealed, secretKey, inputsKey(requestID, "envelope"))
+	text, _, err := crypto.DecryptWithKeysAAD(sealed, keys, inputsKey(requestID, "envelope"))
 	if err != nil {
 		return envelope, fmt.Errorf("failed to open the envelope: %w", err)
 	}
@@ -70,13 +70,13 @@ func openEnvelope(sealed, requestID, secretKey string) (domain.SendEnvelope, err
 	return envelope, nil
 }
 
-// openInputs decrypts the inputs of a request.
-func openInputs(sealed domain.SealedSendInputs, requestID, secretKey string) (*domain.SendInputs, error) {
-	envelope, err := openEnvelope(sealed.Envelope, requestID, secretKey)
+// openInputs decrypts the inputs of a request, with the first of keys that opens them.
+func openInputs(sealed domain.SealedSendInputs, requestID string, keys []string) (*domain.SendInputs, error) {
+	envelope, err := openEnvelope(sealed.Envelope, requestID, keys)
 	if err != nil {
 		return nil, err
 	}
-	text, err := crypto.DecryptFromHexStringAAD(sealed.TemplateData, secretKey, inputsKey(requestID, "data"))
+	text, _, err := crypto.DecryptWithKeysAAD(sealed.TemplateData, keys, inputsKey(requestID, "data"))
 	if err != nil {
 		return nil, fmt.Errorf("failed to open the template data: %w", err)
 	}
@@ -88,7 +88,7 @@ func openInputs(sealed domain.SealedSendInputs, requestID, secretKey string) (*d
 	if sealed.Attachments == "" {
 		return inputs, nil
 	}
-	if text, err = crypto.DecryptFromHexStringAAD(sealed.Attachments, secretKey, inputsKey(requestID, "attachments")); err != nil {
+	if text, _, err = crypto.DecryptWithKeysAAD(sealed.Attachments, keys, inputsKey(requestID, "attachments")); err != nil {
 		return nil, fmt.Errorf("failed to open the attachments: %w", err)
 	}
 	inputs.Attachments, err = decodeAttachments(text)

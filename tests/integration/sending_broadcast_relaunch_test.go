@@ -74,6 +74,7 @@ func TestBroadcastRelaunchDuringTheAnnouncementKeepsTheFirstOutcomes(t *testing.
 	})
 }
 
+// Requirements: SEND-079.
 func TestBroadcastWithoutItsCopyIsNotResumed(t *testing.T) {
 	ctx := context.Background()
 	b := newBroadcastBench(t)
@@ -92,6 +93,7 @@ func TestBroadcastWithoutItsCopyIsNotResumed(t *testing.T) {
 	assert.Empty(t, b.marketing.received())
 }
 
+// Requirements: SEND-014, SEND-066.
 func TestBroadcastRelaunchFailingAgainFinishes(t *testing.T) {
 	ctx := context.Background()
 	t.Run("every email fails again", func(t *testing.T) {
@@ -176,6 +178,7 @@ func (b *sendingBench) failRuns(id, table, operation, condition string) {
 	repair()
 }
 
+// Requirements: SEND-010, SEND-013, SEND-014, SEND-067, SEND-074, SEND-078.
 func TestBroadcastFailingRunEndsAsFailedThenRelaunches(t *testing.T) {
 	ctx := context.Background()
 	t.Run("its emails cannot be created", func(t *testing.T) {
@@ -298,6 +301,7 @@ func TestBroadcastFailingRunEndsAsFailedThenRelaunches(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-072, SEND-146.
 func TestBroadcastRefusingAddressesLeaveRoomForTheOthers(t *testing.T) {
 	b := newBroadcastBench(t)
 	b.addSubscribers("news", 11_000)
@@ -322,6 +326,7 @@ func TestBroadcastRefusingAddressesLeaveRoomForTheOthers(t *testing.T) {
 	create(10_000)
 }
 
+// Requirements: SEND-058, SEND-074, SEND-095.
 func TestBroadcastRelaunchDuringLateAcceptanceKeepsSent(t *testing.T) {
 	ctx := context.Background()
 	acceptance := func(b *sendingBench, id string) error {

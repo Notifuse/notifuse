@@ -147,6 +147,13 @@ func DeliveryLiftsSoftBlock(role domain.SendRole, deliveredAt, blockedAt time.Ti
 	return role == domain.SendRoleTransactional && !deliveredAt.Before(blockedAt)
 }
 
+// RecountLiftsSoftBlock reports whether a delivery lifts a block set by soft bounces once too few of them are
+// left. The upgrade knows some of the bounces behind the blocks it made, not always all: for those, only a
+// delivery that came no earlier than the block tells anything.
+func RecountLiftsSoftBlock(origin domain.SuppressionOrigin, deliveredAt, blockedAt time.Time, left int) bool {
+	return !BlocksForSoftBounces(left) && (origin != domain.SuppressionOriginMigration || !deliveredAt.Before(blockedAt))
+}
+
 // ClassifyBounce returns what a bounce reported by a provider says of the address. What the
 // provider itself blames on the email, on its sender or on its own list of refusals says nothing
 // of the address. domain.ClassifyBounce judges the rest.

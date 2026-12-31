@@ -83,6 +83,7 @@ func waitingGauges() domain.SendGauges {
 	}
 }
 
+// Requirements: SEND-182.
 func TestGaugesOfAWorkspace(t *testing.T) {
 	b := newMetricsBench(t)
 	capped, free := emailIntegration("capped", domain.EmailProviderKindSES), emailIntegration("free", domain.EmailProviderKindSMTP)
@@ -112,6 +113,7 @@ func TestGaugesOfAWorkspace(t *testing.T) {
 	}, values)
 }
 
+// Requirements: SEND-182.
 func TestBreakerGaugeOverEveryState(t *testing.T) {
 	for state, open := range map[domain.CircuitBreakerState]float64{
 		"": 0, domain.CircuitBreakerStateClosed: 0, domain.CircuitBreakerStateOpen: 1, domain.CircuitBreakerStateProbing: 1, "unknown": 0,
@@ -211,6 +213,7 @@ func TestWhichWorkspacesAreRead(t *testing.T) {
 	assert.NotContains(t, shown(b.Metrics), "last_read_seconds busy")
 }
 
+// Requirements: SEND-182.
 func TestMetricsArePublishedUntilTheStop(t *testing.T) {
 	b := newMetricsBench(t)
 	b.config.Interval = 5 * time.Millisecond
@@ -272,6 +275,8 @@ func TestAttemptOutcomes(t *testing.T) {
 }
 
 // Each label is a series that the monitoring keeps: none may name a person, an email or a broadcast.
+//
+// Requirements: SEND-182.
 func TestMetricsNameNobody(t *testing.T) {
 	allowed := []string{"workspace", "role", "status", "integration", "provider", "outcome", "reason", "table"}
 	for _, metric := range newMetricsBench(t).Read() {

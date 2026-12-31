@@ -254,17 +254,18 @@ func (s *ContactListService) UpdateContactListStatus(ctx context.Context, worksp
 	// Someone who has not opted out on the list can have a refusal kept beside it.
 	if resubscribe && (optedOut || s.subscriptions != nil && status == domain.ContactListStatusActive) {
 		// A console user may clear a bounce (the mailbox was fixed); an API key only an
-		// unsubscribe. A complaint is never cleared.
+		// unsubscribe. A complaint is never cleared. The sending engine keeps both on the
+		// address, where a subscription does not reach them.
 		clearBounce := user != nil && user.Type == domain.UserTypeUser
-		if existing.Status == domain.ContactListStatusComplained ||
-			(existing.Status == domain.ContactListStatusBounced && !clearBounce) {
+		if s.subscriptions == nil && (existing.Status == domain.ContactListStatusComplained ||
+			(existing.Status == domain.ContactListStatusBounced && !clearBounce)) {
 			return nil, &domain.ErrContactListOptedOut{Status: existing.Status}
 		}
 		var written bool
 		if s.subscriptions != nil {
 			var done domain.SendSubscribed
-			done, err = s.subscriptions.Subscribe(ctx, workspaceID, domain.SendSubscribe{Contact: contactRef, ListID: listID, ClearBounce: clearBounce && optedOut})
-			written, optedOut = done.Written, optedOut || done.RefusalLifted
+			done, err = s.subscriptions.Subscribe(ctx, workspaceID, domain.SendSubscribe{Contact: contactRef, ListID: listID})
+			written, optedOut = err == nil, optedOut || done.RefusalLifted
 		} else {
 			written, err = s.repo.ResubscribeContactToList(ctx, workspaceID, row(domain.ContactListStatusActive), clearBounce)
 		}

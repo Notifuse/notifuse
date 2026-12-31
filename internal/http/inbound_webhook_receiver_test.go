@@ -47,6 +47,7 @@ func postWebhook(handler *InboundWebhookEventHandler, path, workspaceID, ip stri
 
 const headerOfTest = "X-Twilio-Email-Event-Webhook-Signature"
 
+// Requirements: SEND-028.
 func TestWebhookAnswersTellTheProviderWhatToDo(t *testing.T) {
 	for name, tt := range map[string]struct {
 		err  error
@@ -87,6 +88,7 @@ func TestReplyAnswersTellTheProviderWhatToDo(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-185.
 func TestWebhookFloodIsRefusedBeforeItsBody(t *testing.T) {
 	limiter := ratelimiter.NewRateLimiter()
 	defer limiter.Stop()

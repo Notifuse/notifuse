@@ -27,12 +27,12 @@ type posedBroadcast struct {
 	// "held" by an attempt, "dead" with its attempt, or the outcome of an email that has one.
 	emails    []string
 	announced bool
-	// running tells that a run holds it.
-	running bool
+	// running tells that a run holds it, and undated that it has no date to start at.
+	running, undated bool
 }
 
 func (p posedBroadcast) String() string {
-	return fmt.Sprintf("%s %s copied=%t %v announced=%t running=%t", p.status, p.phase, p.copied, p.emails, p.announced, p.running)
+	return fmt.Sprintf("%s %s copied=%t %v announced=%t running=%t undated=%t", p.status, p.phase, p.copied, p.emails, p.announced, p.running, p.undated)
 }
 
 func (p posedBroadcast) has(emails ...string) bool {
@@ -50,6 +50,7 @@ func (p posedBroadcast) has(emails ...string) bool {
 func (p posedBroadcast) standing() domain.BroadcastStanding {
 	return domain.BroadcastStanding{
 		Status: p.status, Phase: p.phase, Copied: p.copied, HasEmails: len(p.emails) > 0, Announced: p.announced, Running: p.running, Leaving: p.has("held"),
+		Dated:      p.status != domain.BroadcastStatusDraft && !p.undated,
 		Unfinished: p.copied && (len(p.emails) < 4 || p.has("failed", "expired")),
 	}
 }
@@ -63,6 +64,7 @@ func posedBroadcasts() []posedBroadcast {
 		add(posedBroadcast{status: domain.BroadcastStatusScheduled, phase: none, running: running})
 	}
 	add(posedBroadcast{status: domain.BroadcastStatusPaused, phase: none})
+	add(posedBroadcast{status: domain.BroadcastStatusPaused, phase: none, undated: true})
 	add(posedBroadcast{status: domain.BroadcastStatusFailed, phase: none})
 	add(posedBroadcast{status: domain.BroadcastStatusCancelled, phase: none})
 	add(posedBroadcast{status: domain.BroadcastStatusCancelled, phase: none, announced: true})
@@ -112,10 +114,10 @@ func (b *sendingBench) pose(id string, posed posedBroadcast) {
 			paused_at = CASE WHEN $2::text = 'paused' THEN now() - INTERVAL '1 minute' END, pause_cause = CASE WHEN $2::text = 'paused' THEN 'user_manual' END,
 			failed_at = CASE WHEN $2::text = 'failed' THEN now() - INTERVAL '1 minute' END, failure_reason = CASE WHEN $2::text = 'failed' THEN 'execution_max_attempts' END,
 			cancelled_at = CASE WHEN $2::text = 'cancelled' THEN now() - INTERVAL '1 minute' END, completed_at = CASE WHEN $5 THEN now() END, closure_seq = CASE WHEN $5 THEN 1 ELSE 0 END,
-			scheduled_at = CASE WHEN $2::text <> 'draft' THEN now() - INTERVAL '10 minutes' END,
+			scheduled_at = CASE WHEN $2::text <> 'draft' AND NOT $7 THEN now() - INTERVAL '10 minutes' END,
 			next_due_at = CASE WHEN $2::text IN ('scheduled', 'processing') OR $2::text = 'cancelled' AND NOT $5 THEN now() END,
 			execution_token = CASE WHEN $6 THEN gen_random_uuid() END, execution_lease_until = CASE WHEN $6 THEN now() + INTERVAL '1 minute' END
-		WHERE id = $1`, id, string(posed.status), string(posed.phase), posed.copied, posed.announced, posed.running)
+		WHERE id = $1`, id, string(posed.status), string(posed.phase), posed.copied, posed.announced, posed.running, posed.undated)
 	if !posed.copied {
 		return
 	}
@@ -164,6 +166,7 @@ func (b *sendingBench) ended(id string) bool {
 	return false
 }
 
+// Requirements: SEND-010, SEND-014, SEND-063, SEND-068, SEND-076, SEND-144.
 func TestBroadcastActionsOnEveryReachableState(t *testing.T) {
 	b := newBroadcastBench(t)
 	ctx := context.Background()
@@ -236,12 +239,13 @@ func TestBroadcastActionsOnEveryReachableState(t *testing.T) {
 		}
 	}
 	assert.Positive(t, accepted)
-	for _, reason := range []domain.BroadcastRefusal{domain.BroadcastRefusalStatus, domain.BroadcastRefusalHasEmails, domain.BroadcastRefusalNoCopy, domain.BroadcastRefusalNothingToRelaunch,
+	for _, reason := range []domain.BroadcastRefusal{domain.BroadcastRefusalStatus, domain.BroadcastRefusalHasEmails, domain.BroadcastRefusalNoCopy, domain.BroadcastRefusalNoDate, domain.BroadcastRefusalNothingToRelaunch,
 		domain.BroadcastRefusalNoTest, domain.BroadcastRefusalWinnerChosen, domain.BroadcastRefusalRunning} {
 		assert.Positive(t, refusals[reason], reason)
 	}
 }
 
+// Requirements: SEND-012, SEND-069.
 func TestBroadcastDeletionDuringARunIsRefused(t *testing.T) {
 	ctx := context.Background()
 	refusedAsRunning := func(t *testing.T, err error) {
@@ -299,4 +303,38 @@ func TestBroadcastDeletionDuringARunIsRefused(t *testing.T) {
 		b.moveBroadcasts()
 		require.NoError(t, b.control.Delete(ctx, b.id, id))
 	})
+}
+
+// What it needs may have gone while it was paused: it is refused, and not paused again at its first email.
+//
+// Requirements: SEND-016.
+func TestResumeOfABroadcastThatNeverStartedChecksWhatItNeeds(t *testing.T) {
+	b := newBroadcastBench(t)
+	ctx := context.Background()
+	b.addSubscribers("news", 2)
+	id := b.addBroadcast(testBroadcast{dueIn: time.Hour})
+	require.NoError(t, b.control.Pause(ctx, b.id, id))
+	date := b.broadcastField(id, "scheduled_at")
+
+	mustExec(t, b.db, `UPDATE broadcasts SET audience = jsonb_set(audience, '{list}', '""') WHERE id = $1`, id)
+	var invalid domain.ValidationError
+	require.ErrorAs(t, b.control.Resume(ctx, b.id, id), &invalid)
+	assert.Equal(t, "paused", b.broadcastField(id, "status"))
+	mustExec(t, b.db, `UPDATE broadcasts SET audience = jsonb_set(audience, '{list}', '"news"') WHERE id = $1`, id)
+
+	mustExec(t, b.db, `UPDATE broadcasts SET scheduled_at = NULL WHERE id = $1`, id)
+	var refused *domain.ErrBroadcastActionRefused
+	require.ErrorAs(t, b.control.Resume(ctx, b.id, id), &refused)
+	assert.Equal(t, domain.BroadcastRefusalNoDate, refused.Reason)
+
+	mustExec(t, b.db, `UPDATE broadcasts SET scheduled_at = $2::timestamptz WHERE id = $1`, id, date)
+	require.NoError(t, b.control.Resume(ctx, b.id, id))
+	assert.Equal(t, "true", b.broadcastField(id, "status = 'scheduled' AND next_due_at = scheduled_at AND next_due_at > now()"), "its date did not come yet")
+
+	require.NoError(t, b.control.Pause(ctx, b.id, id))
+	mustExec(t, b.db, `UPDATE broadcasts SET scheduled_at = now() - INTERVAL '3 days' WHERE id = $1`, id)
+	require.NoError(t, b.control.Resume(ctx, b.id, id))
+	b.finishBroadcast(id)
+	assert.Len(t, b.marketing.received(), 2, "a date in the past means at once")
+	b.requireConsistent()
 }

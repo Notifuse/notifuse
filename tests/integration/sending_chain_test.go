@@ -113,6 +113,7 @@ func (c *callsInOrder) list() []string {
 	return slices.Clone(c.calls)
 }
 
+// Requirements: SEND-005, SEND-034, SEND-041, SEND-172, SEND-178.
 func TestRefusalMovesTheEmailToTheFallback(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -137,6 +138,7 @@ func TestRefusalMovesTheEmailToTheFallback(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-008, SEND-034.
 func TestLastFallbackReturnsToThePrimary(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -163,6 +165,7 @@ func TestLastFallbackReturnsToThePrimary(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-095, SEND-115, SEND-128.
 func TestAmbiguousEmailWaitsForItsProviderWhileAFallbackIsFree(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -197,6 +200,7 @@ func TestAmbiguousEmailWaitsForItsProviderWhileAFallbackIsFree(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-098, SEND-129.
 func TestChainChangeDuringBuildReturnsTheEmailToTheQueue(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -220,6 +224,7 @@ func TestChainChangeDuringBuildReturnsTheEmailToTheQueue(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-095.
 func TestReorderedChainKeepsPinnedEmails(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -291,6 +296,7 @@ func TestMissingChainIsReadAgainBeforeFailing(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-006, SEND-098.
 func TestIntegrationDisabledDuringBuildDoesNotSend(t *testing.T) {
 	for name, route := range map[string]string{
 		"chain":  `UPDATE send_requests SET status = status`,
@@ -324,6 +330,7 @@ func TestIntegrationDisabledDuringBuildDoesNotSend(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-002, SEND-034, SEND-036.
 func TestDisabledIntegrationKeepsItsEmails(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -355,6 +362,7 @@ func TestDisabledIntegrationKeepsItsEmails(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-036.
 func TestDeadAttemptOfADisabledIntegrationLetsTheWorkspaceRest(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -379,6 +387,7 @@ func TestDeadAttemptOfADisabledIntegrationLetsTheWorkspaceRest(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-036.
 func TestRoleWithoutChainFailsItsEmails(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -398,6 +407,7 @@ func TestRoleWithoutChainFailsItsEmails(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-037, SEND-097.
 func TestFallbackKeepsTheSenderAddress(t *testing.T) {
 	const elsewhere = "news@other.test"
 	for name, tt := range map[string]struct {
@@ -481,6 +491,7 @@ func (b *sendingBench) downFor(role domain.SendRole, minutes int) {
 	})
 }
 
+// Requirements: SEND-043, SEND-156.
 func TestChainAlertIsSentOncePerOutage(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -550,6 +561,7 @@ func TestChainAlertIsSentOncePerOutage(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-043, SEND-053.
 func TestChainAlertAloneIsDelivered(t *testing.T) {
 	outage := func(t *testing.T, owners *toldOwners) *sendingBench {
 		b := newSendingBench(t)

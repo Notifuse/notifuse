@@ -241,7 +241,7 @@ func (h *TransactionalNotificationHandler) handleSend(w http.ResponseWriter, r *
 		return
 	}
 
-	messageID, err := h.service.SendNotification(r.Context(), req.WorkspaceID, req.Notification)
+	result, err := h.service.SendNotificationWithResult(r.Context(), req.WorkspaceID, req.Notification)
 	if err != nil {
 		if writePermissionError(w, err) {
 			return
@@ -293,10 +293,14 @@ func (h *TransactionalNotificationHandler) handleSend(w http.ResponseWriter, r *
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"message_id": messageID,
+	response := map[string]interface{}{
+		"message_id": result.MessageID,
 		"success":    true,
-	})
+	}
+	if result.PossibleDuplicate {
+		response["possible_duplicate"] = true
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 // handleTestTemplate handles requests to test a template

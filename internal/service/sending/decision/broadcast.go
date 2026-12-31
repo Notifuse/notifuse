@@ -248,8 +248,13 @@ func AllowsBroadcastAction(action BroadcastAction, at domain.BroadcastStanding) 
 	case BroadcastActionPause:
 		allowed = in(domain.BroadcastStatusScheduled, domain.BroadcastStatusProcessing)
 	case BroadcastActionResume:
-		if allowed = in(domain.BroadcastStatusPaused); allowed && at.HasEmails && !at.Copied {
+		allowed = in(domain.BroadcastStatusPaused)
+		switch {
+		case !allowed || at.Copied:
+		case at.HasEmails:
 			return domain.BroadcastRefusalNoCopy // it would start again, for everyone
+		case !at.Dated:
+			return domain.BroadcastRefusalNoDate
 		}
 	case BroadcastActionCancel:
 		allowed = in(domain.BroadcastStatusScheduled, domain.BroadcastStatusProcessing, domain.BroadcastStatusPaused)

@@ -562,6 +562,15 @@ func TestSendTransactional_AReplayAnswersTheFirstMessage(t *testing.T) {
 	assert.Equal(t, 2, audit.count())
 }
 
+// Requirements: SEND-045.
+func TestSendTransactional_TellsAPossibleDuplicate(t *testing.T) {
+	f, _ := transactionalWriteFixture(t, transactionalWritePermissions())
+	f.notifs.EXPECT().SendNotificationWithResult(gomock.Any(), testWorkspaceID, gomock.Any()).
+		Return(domain.TransactionalSendResult{MessageID: "msg-second", PossibleDuplicate: true}, nil)
+	result := f.callTool("send_transactional", map[string]any{"workspace_id": testWorkspaceID, "notification_id": "order_confirmation", "external_id": "order-981", "email": "jane@example.com"})
+	assert.JSONEq(t, `{"workspace":{"id":"ws1","name":"Acme"},"message_id":"msg-second","notification_id":"order_confirmation","external_id":"order-981","already":false,"possible_duplicate":true}`, string(result.StructuredContent))
+}
+
 func TestSendTransactional_Refusals(t *testing.T) {
 	base := func(extra map[string]any) map[string]any {
 		args := map[string]any{"workspace_id": testWorkspaceID, "notification_id": "order_confirmation", "external_id": "k1", "email": "jane@example.com"}

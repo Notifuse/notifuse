@@ -17,8 +17,8 @@ func TestAudienceDependsOnTheBroadcast(t *testing.T) {
 		segments      []string
 		asks, ignores []string
 	}{
-		"commercial":                          {true, "news", nil, []string{`cl.list_id = $1::text`, `NOT IN ('unsubscribed', 'bounced', 'complained')`}, []string{`contact_segments`}},
-		"a notice to a list":                  {false, "news", nil, []string{`cl.list_id = $1::text`, `NOT IN ('bounced')`}, []string{`'complained'`}},
+		"commercial":                          {true, "news", nil, []string{`cl.list_id = $1::text`, `cl.status <> 'unsubscribed'`}, []string{`contact_segments`, `bounced`, `complained`}},
+		"a notice to a list":                  {false, "news", nil, []string{`cl.list_id = $1::text`}, []string{`unsubscribed`, `bounced`, `complained`}},
 		"a notice to everyone":                {false, "", nil, []string{`$1::text = ''`, `l.is_double_optin AND cl.status = 'pending'`}, []string{`cl.list_id = $1`}},
 		"segments":                            {true, "news", []string{"big"}, []string{`cs.segment_id = ANY($2::text[])`}, nil},
 		"commercial whose list was forgotten": {true, "", nil, []string{`cl.list_id = $1::text`}, []string{`$1::text = ''`}},

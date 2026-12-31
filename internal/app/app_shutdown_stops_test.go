@@ -118,6 +118,8 @@ func startedTestApp(t *testing.T, timeout time.Duration, prepare func(*App), han
 
 // A request still running at its deadline is cancelled, the page view it adds while it ends is
 // flushed, and the databases close last.
+//
+// Requirements: SEND-106.
 func TestAppShutdown_FlushesWhatTheLastRequestsAdd(t *testing.T) {
 	const timeout = 1100 * time.Millisecond
 	var a *App
@@ -192,6 +194,7 @@ func TestAppShutdown_WaitsForARequestAndNoLonger(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-049, SEND-140.
 func TestShutdownTimes(t *testing.T) {
 	a := &App{shutdownTimeout: defaultShutdownTimeout}
 	check := func(ctx context.Context, want ...time.Duration) {
@@ -232,6 +235,8 @@ func (stuckSMTPBridge) Shutdown(ctx context.Context) error { <-ctx.Done(); retur
 
 // Everything that can wait does, and nothing listens to its cancellation: the waits are side by side,
 // and the shutdown ends within its time. The timeout is the app's, then the caller's.
+//
+// Requirements: SEND-049.
 func TestAppShutdown_StaysWithinItsTimeWhenEverythingIsStuck(t *testing.T) {
 	const limit = 1100 * time.Millisecond
 	for name, tt := range map[string]struct{ byTheCaller, lastFlush bool }{

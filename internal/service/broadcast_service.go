@@ -37,6 +37,13 @@ type BroadcastService struct {
 	apiEndpoint        string
 	// companyReader reads the companies templates show (contact.company, contact.companies)
 	companyReader domain.TemplateCompanyReader
+	// testSends records the tests of a broadcast; nil writes their history alone.
+	testSends domain.TestSendRecorder
+}
+
+// SetTestSendRecorder makes the sending engine record the tests of a broadcast.
+func (s *BroadcastService) SetTestSendRecorder(recorder domain.TestSendRecorder) {
+	s.testSends = recorder
 }
 
 // NewBroadcastService creates a new broadcast service
@@ -1775,6 +1782,9 @@ func (s *BroadcastService) SendToIndividual(ctx context.Context, request *domain
 	message.OpensTracked, message.ClicksTracked = decision.TrackedFlags()
 
 	// Record message in history
+	if s.testSends != nil {
+		return s.testSends.RecordTestSend(ctx, request.WorkspaceID, workspace.Settings.SecretKey, integrationID, message)
+	}
 	return s.messageHistoryRepo.Create(ctx, request.WorkspaceID, workspace.Settings.SecretKey, message)
 }
 

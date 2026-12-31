@@ -15,6 +15,7 @@ import (
 	"github.com/Notifuse/notifuse/pkg/notifuse_mjml"
 )
 
+// Requirements: SEND-113.
 func TestEmailService_SendEmailForTemplate_Companies(t *testing.T) {
 	const contactID = "00000000-0000-4000-8000-0000000000cc"
 	str := func(s string) *string { return &s }

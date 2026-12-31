@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -73,6 +74,26 @@ func TestInteractionWithTheEmailOfADeletedContactWritesNothing(t *testing.T) {
 		assert.NoError(t, runSending(t, true, steps, func(repo *SendingRepository) error {
 			return repo.recordInteraction(context.Background(), "ws", interaction{kind: kind, messageID: "msg", link: "https://shop.test/a", verified: true})
 		}), kind)
+	}
+}
+
+func TestReturnIsToldOnceWritten(t *testing.T) {
+	for _, fails := range []bool{false, true} {
+		repo, mock := newSendingTestRepository(t)
+		var told []string
+		repo.OnNews(func(workspaceID string) { told = append(told, workspaceID) })
+		mock.ExpectBegin()
+		returnReady.expect(mock)
+		want := []string{"ws"}
+		if fails {
+			mock.ExpectCommit().WillReturnError(errSendingTest)
+			want = nil
+		} else {
+			mock.ExpectCommit()
+		}
+		err := repo.inReturnTx(context.Background(), "ws", func(*sql.Tx) error { return nil })
+		assert.Equal(t, fails, err != nil)
+		assert.Equal(t, want, told)
 	}
 }
 

@@ -84,6 +84,7 @@ func (r *rendezvous) wait() {
 	}
 }
 
+// Requirements: SEND-131.
 func TestTwoServersShareOneRate(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -114,6 +115,7 @@ func TestTwoServersShareOneRate(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-131.
 func TestSlowBuildsReleasedTogetherStayWithinTheSlots(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -180,6 +182,7 @@ func TestIdleIntegrationKeepsItsTokens(t *testing.T) {
 	assert.Equal(t, "mkt", queryString(t, b.db, `SELECT integration_id FROM message_history WHERE id = $1`, waiting))
 }
 
+// Requirements: SEND-006, SEND-040, SEND-164.
 func TestRateRefusalDuringAStormHalvesOnce(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -212,6 +215,7 @@ func TestRateRefusalDuringAStormHalvesOnce(t *testing.T) {
 	assert.Equal(t, 250_000, queryInt(t, b.db, `SELECT effective_rate_milli_per_sec FROM integration_state WHERE integration_id = 'tx'`))
 }
 
+// Requirements: SEND-040.
 func TestRateReturnsAfterFiveQuietMinutes(t *testing.T) {
 	for name, tt := range map[string]struct {
 		reduced    string
@@ -236,6 +240,7 @@ func TestRateReturnsAfterFiveQuietMinutes(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-112, SEND-158, SEND-190.
 func TestTwoServersServeBothRolesInTurn(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -286,6 +291,7 @@ func TestTwoServersServeBothRolesInTurn(t *testing.T) {
 	assert.Positive(t, longest["marketing"])
 }
 
+// Requirements: SEND-112, SEND-190.
 func TestTransactionalHeldByAnotherServerIsClaimedNext(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -321,6 +327,7 @@ func TestTransactionalHeldByAnotherServerIsClaimedNext(t *testing.T) {
 	assert.Equal(t, urgent, claim())
 }
 
+// Requirements: SEND-002.
 func TestBusyIntegrationDoesNotStopTheWorkspace(t *testing.T) {
 	b := newSendingBench(t)
 	b.sentWithEffects()
@@ -360,6 +367,8 @@ func TestBusyIntegrationDoesNotStopTheWorkspace(t *testing.T) {
 
 // A server that freezes in the middle of a claim: PostgreSQL ends its session, and the others
 // serve the integration again.
+//
+// Requirements: SEND-171.
 func TestFrozenServerGivesTheIntegrationBack(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")

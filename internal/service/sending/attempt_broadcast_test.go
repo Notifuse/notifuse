@@ -64,6 +64,7 @@ func TestBroadcastEmailIsBuiltFromItsBroadcast(t *testing.T) {
 	assert.Equal(t, domain.MessageStatusSent, conclusion.Status)
 }
 
+// Requirements: SEND-062.
 func TestLastCheckReadsTheBroadcast(t *testing.T) {
 	skipped := func(cause domain.NotSentCause) domain.SendConclusion {
 		return domain.SendConclusion{Status: domain.MessageStatusSkipped, Cause: cause}
@@ -108,6 +109,7 @@ func TestLastCheckReadsTheBroadcast(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-176.
 func TestBroadcastEmailThatCannotBeBuilt(t *testing.T) {
 	for name, tt := range map[string]struct {
 		err  error

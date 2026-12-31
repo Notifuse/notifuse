@@ -78,6 +78,16 @@ func TestNotificationReturnsWhatTheEngineAnswers(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, domain.TransactionalSendResult{MessageID: "first", Deduplicated: true}, result)
 	})
+	t.Run("an earlier email that may have arrived", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		service, _ := newSendOnlyTestService(t, ctrl)
+		sender := mocks.NewMockDirectSender(ctrl)
+		sender.EXPECT().Send(gomock.Any(), gomock.Any()).Return(domain.DirectSendResult{MessageID: "second", PossibleDuplicate: true}, nil)
+		service.SetDirectSender(sender)
+		result, err := service.SendNotificationWithResult(system, "ws", params)
+		require.NoError(t, err)
+		assert.Equal(t, domain.TransactionalSendResult{MessageID: "second", PossibleDuplicate: true}, result)
+	})
 	t.Run("an error keeps its type", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		service, _ := newSendOnlyTestService(t, ctrl)

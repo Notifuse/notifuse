@@ -410,6 +410,18 @@ func TestWorkerSendsEverythingThenLeavesTheWorkspace(t *testing.T) {
 	assert.LessOrEqual(t, attempts.peak, 10)
 }
 
+func TestReturnsShareOneAnnouncement(t *testing.T) {
+	index := newFakeIndex()
+	worker := newWorker(&fakeQueue{}, index, newFakeAttempts(true), &fakeBroadcasts{}, &fakeBatches{}, &fakeBatches{}, &fakeBatches{}, &fakePurges{}, fakeWorkspaces{"a": workspaceNamed("a")}, testLogger(), quickConfig)
+	for range 100 {
+		worker.Touch("a")
+	}
+	worker.announceTouched(context.Background())
+	worker.announceTouched(context.Background())
+	assert.EqualValues(t, 1, index.rows["a"].hint)
+	assert.True(t, index.rows["a"].due)
+}
+
 func TestWorkerHoldsTheLimitsOfIntegrationsWorkspacesAndServer(t *testing.T) {
 	relay := emailIntegration("relay", domain.EmailProviderKindSMTP)
 	api := emailIntegration("api", domain.EmailProviderKindSES)
@@ -444,6 +456,7 @@ func TestWorkerHoldsTheLimitsOfIntegrationsWorkspacesAndServer(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-054.
 func TestWorkspacesThatWaitForTheServerAreServedInTurn(t *testing.T) {
 	queue, attempts := &fakeQueue{}, newFakeAttempts(false)
 	queue.add("a", domain.SendRoleMarketing, "", 50)
@@ -497,6 +510,7 @@ func TestTwoTransactionalEmailsLeaveForOneMarketing(t *testing.T) {
 	assert.Equal(t, "ttmttmttmm", order)
 }
 
+// Requirements: SEND-158.
 func TestFreeSlotsOfOneRoleGoToTheOther(t *testing.T) {
 	for _, role := range []domain.SendRole{domain.SendRoleTransactional, domain.SendRoleMarketing} {
 		queue, attempts := &fakeQueue{}, newFakeAttempts(false)
@@ -572,6 +586,7 @@ func TestSlowEffectsDoNotHoldTheEmails(t *testing.T) {
 	assert.GreaterOrEqual(t, effects.count("a"), 2, "the emails that left meanwhile had effects as well")
 }
 
+// Requirements: SEND-188.
 func TestLongPurgeHoldsNeitherTheEmailsNorTheVisit(t *testing.T) {
 	release := make(chan struct{})
 	purges := &fakePurges{run: func(context.Context, string) { <-release }}
@@ -585,8 +600,13 @@ func TestLongPurgeHoldsNeitherTheEmailsNorTheVisit(t *testing.T) {
 	eventually(t, func() bool { return index.settledCount("a") > 1 }, "another visit follows")
 	assert.Equal(t, 1, purges.count("a"), "one purge at a time")
 	close(release)
+	announced := 0
 	eventually(t, func() bool {
-		_ = index.WorkAdded(context.Background(), "a", domain.SendRoleTransactional)
+		// News during a visit make it longer, and a visit starts one purge: each visit gets its own.
+		if settled := index.settledCount("a"); settled > announced {
+			announced = settled
+			_ = index.WorkAdded(context.Background(), "a", domain.SendRoleTransactional)
+		}
 		return purges.count("a") > 1
 	}, "the next one follows")
 }
@@ -635,6 +655,8 @@ func TestLongAudienceCopyDoesNotHoldTheEmails(t *testing.T) {
 
 // A visit that fails during a copy leaves it alone: the next one starts no other copy meanwhile, and takes the
 // broadcasts over when it ends.
+//
+// Requirements: SEND-147.
 func TestVisitThatFailsDuringACopyKeepsOneCopy(t *testing.T) {
 	var running, most atomic.Int32
 	release := make(chan struct{})
@@ -683,6 +705,21 @@ func TestCopyThatOutlivesItsVisitWakesTheNextOne(t *testing.T) {
 	assert.Equal(t, 1, broadcasts.count("a"))
 	assert.Len(t, next.nudge, 1)
 	assert.True(t, next.effectsAdded)
+}
+
+func TestAnnouncementDuringAVisitLooksForEffectsOnce(t *testing.T) {
+	index := newFakeIndex("a")
+	worker := newWorker(&fakeQueue{}, index, newFakeAttempts(true), &fakeBroadcasts{}, &fakeBatches{}, &fakeBatches{}, &fakeBatches{}, &fakePurges{}, fakeWorkspaces{}, testLogger(), quickConfig)
+	current := &visit{nudge: make(chan struct{}, 1), parked: true}
+	worker.visited["a"] = current
+	require.NoError(t, index.WorkAdded(context.Background(), "a", domain.SendRoleMarketing))
+	var running sync.WaitGroup
+	worker.round(context.Background(), &running)
+	assert.True(t, current.effectsAdded)
+	assert.Len(t, current.nudge, 1)
+	current.effectsAdded = false
+	worker.round(context.Background(), &running)
+	assert.False(t, current.effectsAdded, "nothing was announced since")
 }
 
 func TestEmailsAndEffectsOfABroadcastAreLookedForAtOnce(t *testing.T) {
@@ -763,6 +800,7 @@ func TestVisitComesBackToARestingIntegration(t *testing.T) {
 	assert.LessOrEqual(t, v.seen.lookAgain, maxRest)
 }
 
+// Requirements: SEND-049, SEND-106.
 func TestStopGivesBackWhatHasNotLeft(t *testing.T) {
 	queue, attempts := &fakeQueue{}, newFakeAttempts(false)
 	queue.add("a", domain.SendRoleMarketing, "", 30)
@@ -780,6 +818,7 @@ type stubbornAttempts struct{ leave chan struct{} }
 
 func (a *stubbornAttempts) Run(context.Context, string, domain.SendClaim, time.Time) { <-a.leave }
 
+// Requirements: SEND-049.
 func TestStopDoesNotWaitForever(t *testing.T) {
 	queue, attempts := &fakeQueue{}, &stubbornAttempts{leave: make(chan struct{})}
 	queue.add("a", domain.SendRoleMarketing, "", 1)
@@ -797,6 +836,7 @@ func TestStopDoesNotWaitForever(t *testing.T) {
 	worker.Stop()
 }
 
+// Requirements: SEND-054.
 func TestWorkspaceAlwaysBusyLeavesItsPlace(t *testing.T) {
 	queue, attempts := &fakeQueue{effectsIn: "a"}, newFakeAttempts(true)
 	config := quickConfig
@@ -831,6 +871,7 @@ func (e *endlessAttempts) Run(ctx context.Context, workspaceID string, claim dom
 	e.fakeAttempts.Run(ctx, workspaceID, claim, claimedAt)
 }
 
+// Requirements: SEND-054.
 func TestWorkspaceWithEndlessEmailsLeavesItsPlace(t *testing.T) {
 	queue := &fakeQueue{}
 	attempts := &endlessAttempts{fakeAttempts: newFakeAttempts(false), queue: queue}
@@ -1035,4 +1076,9 @@ func TestWorkspaceThatWaitsForATokenIsVisitedOnTime(t *testing.T) {
 	startWorker(t, queue, newFakeIndex("a"), attempts, fakeWorkspaces{"a": workspaceNamed("a", integration)}, config)
 	eventually(t, func() bool { return len(attempts.started()) == 2 }, "the second email leaves with its token, without a periodic round")
 	assert.GreaterOrEqual(t, time.Since(started), 1400*time.Millisecond, "and not before")
+}
+
+// Requirements: SEND-049.
+func TestStopWaitsForTheLongestAttemptByDefault(t *testing.T) {
+	assert.Equal(t, 40*time.Second, WorkerConfig{}.withDefaults().StopTimeout)
 }

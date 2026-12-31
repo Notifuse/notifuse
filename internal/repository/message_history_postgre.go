@@ -222,32 +222,15 @@ const upsertMessageHistorySQL = insertMessageHistorySQL + `
 			clicks_tracked = COALESCE(EXCLUDED.clicks_tracked, message_history.clicks_tracked)
 	`
 
-func (r *MessageHistoryRepository) Create(ctx context.Context, workspaceID string, secretKey string, message *domain.MessageHistory) error {
-	// Get the workspace database connection
-	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
-	if err != nil {
-		return fmt.Errorf("failed to get workspace connection: %w", err)
-	}
-
-	// Encrypt message data before storage
-	encryptedMessageData, err := encryptMessageData(message.MessageData, secretKey)
-	if err != nil {
-		return fmt.Errorf("failed to encrypt message data: %w", err)
-	}
-
-	// Serialize attachments to JSON for storage
-	var attachmentsJSON interface{}
+// messageHistoryArgs are the arguments of insertMessageHistorySQL. data is the encrypted data of the message.
+func messageHistoryArgs(message *domain.MessageHistory, data domain.MessageData) []interface{} {
+	var attachments interface{}
 	if len(message.Attachments) > 0 {
-		attachmentsJSON = message.Attachments
+		attachments = message.Attachments
 	}
-
-	externalID := storedExternalID(message.ExternalID)
-
-	_, err = workspaceDB.ExecContext(
-		ctx,
-		insertMessageHistorySQL,
+	return []interface{}{
 		message.ID,
-		externalID,
+		storedExternalID(message.ExternalID),
 		message.ContactEmail,
 		message.BroadcastID,
 		message.AutomationID,
@@ -257,9 +240,9 @@ func (r *MessageHistoryRepository) Create(ctx context.Context, workspaceID strin
 		message.TemplateVersion,
 		message.Channel,
 		message.StatusInfo,
-		encryptedMessageData,
+		data,
 		message.ChannelOptions,
-		attachmentsJSON,
+		attachments,
 		message.SentAt,
 		message.DeliveredAt,
 		message.FailedAt,
@@ -274,7 +257,25 @@ func (r *MessageHistoryRepository) Create(ctx context.Context, workspaceID strin
 		message.OpensTracked,
 		message.ClicksTracked,
 		message.ContactID,
-	)
+	}
+}
+
+func (r *MessageHistoryRepository) Create(ctx context.Context, workspaceID string, secretKey string, message *domain.MessageHistory) error {
+	// Get the workspace database connection
+	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
+	if err != nil {
+		return fmt.Errorf("failed to get workspace connection: %w", err)
+	}
+
+	// Encrypt message data before storage
+	encryptedMessageData, err := encryptMessageData(message.MessageData, secretKey)
+	if err != nil {
+		return fmt.Errorf("failed to encrypt message data: %w", err)
+	}
+
+	externalID := storedExternalID(message.ExternalID)
+
+	_, err = workspaceDB.ExecContext(ctx, insertMessageHistorySQL, messageHistoryArgs(message, encryptedMessageData)...)
 
 	if err != nil {
 		// Match the SQLSTATE and the index, never the message: PostgreSQL translates error

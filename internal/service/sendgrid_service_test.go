@@ -431,6 +431,8 @@ func TestSendGridService_SendEmail(t *testing.T) {
 				// Verify request body contains custom_args
 				body, _ := io.ReadAll(req.Body)
 				assert.Contains(t, string(body), `"notifuse_message_id":"msg-789"`)
+				// The account can add an unsubscribe link: no email carries it.
+				assert.Contains(t, string(body), `"tracking_settings":{"subscription_tracking":{"enable":false}}`)
 
 				return mockSendGridHTTPResponse(http.StatusAccepted, `{}`), nil
 			})

@@ -363,7 +363,7 @@ func (e *EmailNodeExecutor) Execute(ctx context.Context, params NodeExecutionPar
 		"workspace_id":  params.WorkspaceID,
 		"automation_id": params.Automation.ID,
 		"template_id":   config.TemplateID,
-		"contact_email": params.ContactData.Email,
+		"contact_id":    params.ContactData.ID,
 		"message_id":    messageID,
 	}).Info("Email node executed - email enqueued")
 
@@ -397,7 +397,7 @@ func (e *EmailNodeExecutor) exitWhenOptedOut(ctx context.Context, params NodeExe
 	e.logger.WithFields(map[string]interface{}{
 		"workspace_id":   params.WorkspaceID,
 		"automation_id":  params.Automation.ID,
-		"contact_email":  params.ContactData.Email,
+		"contact_id":     params.ContactData.ID,
 		"template_id":    templateID,
 		"list_id":        params.Automation.ListID,
 		"contact_status": exitReason,
@@ -416,10 +416,11 @@ func (e *EmailNodeExecutor) exitWhenOptedOut(ctx context.Context, params NodeExe
 }
 
 // prepareDirect returns the email of the step for the sending engine. Every email of an
-// automation respects the refusals of its list, whatever the category of its template.
+// automation respects an unsubscribe from its list, whatever the category of its template. A bounce or a
+// complaint left on the list ends nothing: the engine blocks the address, and skips the email.
 func (e *EmailNodeExecutor) prepareDirect(ctx context.Context, params NodeExecutionParams, config *domain.EmailNodeConfig) (*NodeExecutionResult, error) {
 	if params.Automation.ListID != "" {
-		exit, err := e.exitWhenOptedOut(ctx, params, config.TemplateID, domain.OptOutContactListStatuses())
+		exit, err := e.exitWhenOptedOut(ctx, params, config.TemplateID, []domain.ContactListStatus{domain.ContactListStatusUnsubscribed})
 		if exit != nil || err != nil {
 			return exit, err
 		}

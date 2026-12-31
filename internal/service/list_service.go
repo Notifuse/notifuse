@@ -479,7 +479,18 @@ func (s *ListService) readMembership(ctx context.Context, workspaceID, email, li
 		}
 		return nil, fmt.Errorf("failed to check existing subscription: %w", err)
 	}
-	return existingCL, nil
+	return s.openMembership(existingCL), nil
+}
+
+// openMembership reads a bounce or a complaint left on a list as the subscription it was written over: the
+// sending engine keeps on the address what blocks it, and only an unsubscribe closes a list.
+func (s *ListService) openMembership(row *domain.ContactList) *domain.ContactList {
+	if s.subscriptions == nil || row == nil || row.Status != domain.ContactListStatusBounced && row.Status != domain.ContactListStatusComplained {
+		return row
+	}
+	open := *row
+	open.Status = domain.ContactListStatusActive
+	return &open
 }
 
 // planSubscription decides what the subscribe does on a list from the contact's row there
@@ -770,6 +781,9 @@ func (s *ListService) SubscribeToListsWithResults(ctx context.Context, payload *
 			return nil, err
 		}
 		for _, row := range restored {
+			if s.subscriptions != nil && row.Status != domain.ContactListStatusUnsubscribed {
+				continue // the engine puts nobody on a list for a bounce
+			}
 			for i, list := range requested {
 				if noRow[i] && list.ID == row.ListID {
 					memberships[i] = row
@@ -850,18 +864,30 @@ func (s *ListService) SubscribeToListsWithResults(ctx context.Context, payload *
 		listID := list.ID
 		existingCL := step.existing
 
+		subscribeAgain := func(confirmed bool) (domain.SendSubscribed, error) {
+			done, err := s.subscriptions.Subscribe(ctx, workspace.ID, domain.SendSubscribe{
+				Contact: contactRef, ListID: listID, Confirmed: confirmed, MembersOnly: !list.IsPublic && !hasBearerToken,
+			})
+			if errors.Is(err, domain.ErrNotOnList) { // they left it, or were removed, since it was read
+				return done, fmt.Errorf("list is not public")
+			}
+			return done, err
+		}
 		// The contact, by its own link, or the workspace, by the resubscribe flag, chose this.
 		chosen := s.subscriptions != nil && isAuthenticated && (!hasBearerToken || payload.Resubscribe)
 
 		if step.action == subscriptionKeep {
-			if chosen && existingCL.Status == domain.ContactListStatusActive {
-				// Already on the list, but a refusal can be kept beside it.
-				done, err := s.subscriptions.Subscribe(ctx, workspace.ID, domain.SendSubscribe{Contact: contactRef, ListID: listID})
+			if chosen {
+				// A refusal can be kept beside a list the contact is on.
+				done, err := subscribeAgain(false)
 				if err != nil {
 					return nil, fmt.Errorf("failed to subscribe to list: %w", err)
 				}
-				if hasBearerToken && done.RefusalLifted {
-					resubscribedListIDs = append(resubscribedListIDs, listID)
+				if done.RefusalLifted {
+					if hasBearerToken {
+						resubscribedListIDs = append(resubscribedListIDs, listID)
+					}
+					contactSubscribed(existingCL)
 				}
 			}
 			results = append(results, membershipResult(existingCL, list.Name))
@@ -889,10 +915,8 @@ func (s *ListService) SubscribeToListsWithResults(ctx context.Context, payload *
 			var written, lifted bool
 			if chosen {
 				var done domain.SendSubscribed
-				done, err = s.subscriptions.Subscribe(ctx, workspace.ID, domain.SendSubscribe{
-					Contact: contactRef, ListID: listID, Confirmed: !hasBearerToken && step.confirms(),
-				})
-				written, lifted = done.Written, done.RefusalLifted
+				done, err = subscribeAgain(!hasBearerToken && step.confirms())
+				written, lifted = err == nil, done.RefusalLifted
 			} else {
 				written, err = s.contactListRepo.ResubscribeContactToList(ctx, workspace.ID, contactList, false)
 			}

@@ -9,6 +9,8 @@ import (
 )
 
 // An attempt must be over before its lease is, and a server before the platform kills it.
+//
+// Requirements: SEND-009, SEND-130.
 func TestBudgetsFit(t *testing.T) {
 	assert.Equal(t, 70*time.Second, AttemptBudget)
 	assert.Equal(t, 90*time.Second, LeaseDuration)
@@ -20,6 +22,7 @@ func TestBudgetsFit(t *testing.T) {
 	assert.Less(t, AttemptBudget, MinValidity)
 }
 
+// Requirements: SEND-007.
 func TestValidValidity(t *testing.T) {
 	for validity, want := range map[time.Duration]bool{
 		-time.Second:                    false,
@@ -35,6 +38,7 @@ func TestValidValidity(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-007, SEND-163.
 func TestLifetime(t *testing.T) {
 	const day = 24 * time.Hour
 	unset := map[domain.SendSource]time.Duration{
@@ -69,6 +73,7 @@ func TestLifetime(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-009.
 func TestCanTransmit(t *testing.T) {
 	now := time.Date(2026, 3, 1, 12, 0, 0, 123456000, time.UTC)
 	enough, short, plenty := now.Add(35*time.Second), now.Add(35*time.Second-time.Microsecond), now.Add(time.Hour)
@@ -94,6 +99,7 @@ func TestCanTransmit(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-008.
 func TestMaxAttempts(t *testing.T) {
 	assert.Equal(t, 5, MaxAttempts(domain.SendSourceAuthHook))
 	for _, source := range []domain.SendSource{
@@ -104,6 +110,7 @@ func TestMaxAttempts(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-008.
 func TestBackoff(t *testing.T) {
 	for attempts, seconds := range []int{30, 30, 60, 120, 240, 480, 960, 1920, 3600, 3600} {
 		for _, source := range []domain.SendSource{
@@ -122,6 +129,7 @@ func TestBackoff(t *testing.T) {
 	assert.Equal(t, 10*time.Second, Backoff(domain.SendSourceAuthHook, -1))
 }
 
+// Requirements: SEND-008.
 func TestRetryDelay(t *testing.T) {
 	const s = time.Second
 	tests := []struct {
@@ -147,6 +155,7 @@ func TestRetryDelay(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-053, SEND-138.
 func TestEffectAbandoned(t *testing.T) {
 	for _, kind := range []domain.SendEffectKind{
 		domain.SendEffectKindTimelineEvent, domain.SendEffectKindOutgoingWebhook, domain.SendEffectKindBroadcastAnnotation,

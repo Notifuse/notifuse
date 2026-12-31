@@ -409,7 +409,7 @@ func TestDataRetentionRepository_WithSendingEngine(t *testing.T) {
 	}
 
 	t.Run("a deleted contact", func(t *testing.T) {
-		statements := []string{dateLeftAddressesSQL, deleteExpiredListRowsSQL, `DELETE FROM contact_segments`, `DELETE FROM contacts`,
+		statements := []string{dateLeftAddressesSQL, onlyUnsubscribes.Replace(deleteExpiredListRowsSQL), `DELETE FROM contact_segments`, `DELETE FROM contacts`,
 			`DELETE FROM contact_companies`, `INSERT INTO data_retention_erasure_queue`}
 		for failing := range len(statements) + 1 {
 			repo, mock := setup(t)

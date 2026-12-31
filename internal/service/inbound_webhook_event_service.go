@@ -152,13 +152,11 @@ func (s *InboundWebhookEventService) ProcessInboundReply(ctx context.Context, wo
 		// reply on its full schedule until it dead-letters.
 		if replyHasSESShapedThreading(reply) {
 			s.logger.WithField("workspace_id", workspaceID).
-				WithField("sender", reply.FromEmail).
 				WithField("in_reply_to", reply.InReplyTo).
 				Warn("Inbound SES-threaded reply matched no stored send")
 			return nil
 		}
 		s.logger.WithField("workspace_id", workspaceID).
-			WithField("sender", reply.FromEmail).
 			Info("Ignoring inbound reply from unknown contact")
 		return nil
 	}

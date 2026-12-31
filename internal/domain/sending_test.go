@@ -17,7 +17,7 @@ func TestSendingStoredValues(t *testing.T) {
 		"SendRequestStatus":        {"queued", "claimed", "retry", "paused"},
 		"MessageStatus":            {"pending", "sent", "failed", "expired", "skipped", "cancelled"},
 		"DeliveryState":            {"none", "delivered", "soft_bounced", "hard_bounced", "complained"},
-		"NotSentCause":             {"unsubscribed", "hard_bounce", "complaint", "soft_bounce_block", "removed_from_list", "list_deleted", "double_optin_pending", "contact_deleted", "address_changed", "automation_exited", "expired", "expired_while_paused", "broadcast_cancelled", "build_error", "data_feed_error", "sender_removed", "template_deleted", "recipient_refused", "integration_deleted", "max_attempts_exhausted", "provider_refused"},
+		"NotSentCause":             {"unsubscribed", "hard_bounce", "complaint", "soft_bounce_block", "removed_from_list", "list_deleted", "double_optin_pending", "contact_deleted", "address_changed", "automation_exited", "expired", "expired_while_paused", "broadcast_cancelled", "build_error", "data_feed_error", "sender_removed", "template_deleted", "recipient_refused", "integration_deleted", "provider_retired", "max_attempts_exhausted", "provider_refused"},
 		"DeferReason":              {"rate_limit", "daily_quota", "circuit_open", "cap_24h", "cap_month", "integration_disabled", "transient_error", "ambiguous_retry"},
 		"SuppressionCause":         {"hard_bounce", "complaint", "soft_bounce"},
 		"SuppressionOrigin":        {"provider_webhook", "provider_api_refusal", "smtp_rcpt_refusal", "soft_bounce_threshold", "migration"},

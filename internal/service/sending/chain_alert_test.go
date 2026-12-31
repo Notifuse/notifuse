@@ -46,6 +46,7 @@ func TestChainIsDownWhenNoneOfItsIntegrationsWorks(t *testing.T) {
 	assert.False(t, decideChain(domain.SendRoleTransactional, nil, domain.SendChainWatch{Now: now}).Down, "a role without a chain")
 }
 
+// Requirements: SEND-043.
 func TestAlertWaitsForTheOutageToLast(t *testing.T) {
 	now := time.Now()
 	disabled := emailIntegration("first", domain.EmailProviderKindSES)

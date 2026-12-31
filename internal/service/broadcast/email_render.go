@@ -129,7 +129,7 @@ func renderEmail(in renderInput, log logger.Logger, warned *sync.Map) (*Rendered
 			log.WithFields(map[string]interface{}{
 				"broadcast_id": in.Broadcast.ID,
 				"workspace_id": in.WorkspaceID,
-				"recipient":    in.Email,
+				"contact_id":   in.ContactID,
 				"error":        err.Error(),
 			}).Warn("Failed to mint web analytics identity token, enqueueing without it")
 		}

@@ -14,6 +14,7 @@ import (
 	pkgmocks "github.com/Notifuse/notifuse/pkg/mocks"
 )
 
+// Requirements: SEND-043.
 func TestOwnersAreToldThatAChainIsDown(t *testing.T) {
 	member := func(role, email, language string) *domain.UserWorkspaceWithEmail {
 		return &domain.UserWorkspaceWithEmail{UserWorkspace: domain.UserWorkspace{Role: role}, Email: email, Language: language}

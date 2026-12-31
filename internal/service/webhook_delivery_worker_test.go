@@ -1785,6 +1785,7 @@ func TestWebhookDeliveryWorker_transientLookupErrorLeavesTheRowPending(t *testin
 	assert.Equal(t, 1, store.lastClaimed)
 }
 
+// Requirements: SEND-137.
 func TestWebhookDeliveryWorker_reclaimStale(t *testing.T) {
 	const workspaceID = "ws-1"
 

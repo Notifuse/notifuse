@@ -91,7 +91,7 @@ func (b *sendingBench) journeyEmail() string {
 // newExecutor returns the journeys of one server. A nil sender is the previous engine.
 func (b *sendingBench) newExecutor(sender domain.DirectSender) *service.AutomationExecutor {
 	executor := service.NewAutomationExecutor(
-		repository.NewAutomationRepository(b.workspaces, service.NewAutomationTriggerGenerator(service.NewQueryBuilder())),
+		repository.NewAutomationRepository(b.workspaces, service.NewAutomationTriggerGenerator(service.NewQueryBuilder()), repository.WithJourneysHeldDuringUpgrades()),
 		repository.NewContactRepository(b.workspaces), b.workspaces, repository.NewContactListRepository(b.workspaces), repository.NewListRepository(b.workspaces),
 		b.templates, repository.NewEmailQueueRepository(b.workspaces), repository.NewContactTimelineRepository(b.workspaces), b.log, "https://api.acme.test",
 		&http.Client{Timeout: raceTimeout}, repository.NewTemplateCompanyRepository(b.workspaces))
@@ -171,6 +171,8 @@ func TestTwoEmailNodesInOneRunSendBoth(t *testing.T) {
 
 // Each of these journeys is written several times by the guarded update, whose answer a mock
 // cannot give.
+//
+// Requirements: SEND-090.
 func TestJourneyStillEndsUnderTheGuard(t *testing.T) {
 	end := func(b *sendingBench, want string) {
 		b.t.Helper()
@@ -287,6 +289,7 @@ func (b *sendingBench) failOnce(table, condition string) {
 	})
 }
 
+// Requirements: SEND-083, SEND-090.
 func TestEmailNodeInterruptedDuringSaveSendsOnce(t *testing.T) {
 	t.Run("before the commit", func(t *testing.T) {
 		b := newSendingBench(t)
@@ -351,6 +354,8 @@ func TestEmailNodeInterruptedDuringSaveSendsOnce(t *testing.T) {
 
 // The run of an email step no longer holds the journey when it writes: the email is undone with
 // the move, and the run that holds the journey sends it.
+//
+// Requirements: SEND-089, SEND-090, SEND-091.
 func TestEmailNodeDuringLostClaimWritesNothing(t *testing.T) {
 	for name, tt := range map[string]struct{ lose, position string }{
 		// The claim is short, and nobody took the journey over: its token is still the same.
@@ -406,6 +411,7 @@ func slowWebhook(t *testing.T, reached *barrier) (url string, calls *atomic.Int3
 	return server.URL, calls
 }
 
+// Requirements: SEND-090, SEND-091, SEND-118.
 func TestSlowRunDuringTakeoverKeepsTheJourneyPosition(t *testing.T) {
 	for _, engine := range []string{"previous engine", "sending engine"} {
 		t.Run(engine, func(t *testing.T) {
@@ -468,6 +474,7 @@ func (b *sendingBench) pendingReply(contact *domain.Contact) {
 	mustExec(b.t, b.db, `INSERT INTO outbox (id, idempotency_key, kind, contact_id, payload) VALUES (gen_random_uuid(), 'reply', 'automation_exit_on_reply', $1, jsonb_build_object('at', clock_timestamp()))`, contact.ID)
 }
 
+// Requirements: SEND-089.
 func TestReplyDuringEmailNodeSendsNothing(t *testing.T) {
 	setup := func(t *testing.T) (*sendingBench, *domain.Contact) {
 		b := newSendingBench(t)
@@ -525,6 +532,7 @@ func TestReplyDuringEmailNodeSendsNothing(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-092.
 func TestCompletedJourneyStillSendsItsLastEmail(t *testing.T) {
 	for name, tt := range map[string]struct {
 		edit string
@@ -550,6 +558,7 @@ func TestCompletedJourneyStillSendsItsLastEmail(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-033.
 func TestAutomationWithServiceTemplateRespectsRefusals(t *testing.T) {
 	for _, status := range []domain.ContactListStatus{
 		domain.ContactListStatusUnsubscribed, domain.ContactListStatusComplained, domain.ContactListStatusBounced, domain.ContactListStatusActive,
@@ -559,7 +568,7 @@ func TestAutomationWithServiceTemplateRespectsRefusals(t *testing.T) {
 			b.addAutomation(domain.TemplateCategoryTransactional, emailStep("mail", "wait"), delayStep("wait", ""))
 			contact := b.addContact("ada@example.test", "Ada")
 			b.enrol(contact, "mail")
-			allowed := status == domain.ContactListStatusActive
+			allowed := status != domain.ContactListStatusUnsubscribed // what else a list says blocks nobody
 
 			// Refused before the step.
 			b.subscribe(contact, status)
@@ -611,4 +620,53 @@ func TestUpgradeMarkDuringEmailNodeWritesNothing(t *testing.T) {
 	assert.Equal(t, "/completed", b.journey())
 	assert.Equal(t, 1, b.requests())
 	b.requireConsistent()
+}
+
+// Requirements: SEND-107.
+func TestJourneysDuringUpgradeStayWhereTheyAre(t *testing.T) {
+	states := func(b *sendingBench) []string {
+		return queryStrings(b.t, b.db, `SELECT id || ' ' || COALESCE(current_node_id, '') || '/' || status || ' ' || (scheduled_at <= clock_timestamp())::text FROM contact_automations ORDER BY id`)
+	}
+
+	t.Run("marked before the run", func(t *testing.T) {
+		b := newSendingBench(t)
+		b.addAutomation(domain.TemplateCategoryMarketing, step("start", domain.NodeTypeTrigger, "wait", nil), delayStep("wait", ""))
+		b.enrol(b.addContact("ada@example.test", "Ada"), "start")
+		executor := b.newExecutor(b.admission)
+		for _, status := range []domain.EngineMigrationStatus{domain.EngineMigrationStatusDraining, domain.EngineMigrationStatusMigrating} {
+			mustExec(t, b.db, `UPDATE engine_state SET migration_status = $1`, status)
+			b.tick(executor)
+			assert.Equal(t, []string{"journey start/active true"}, states(b), status)
+		}
+		mustExec(t, b.db, `UPDATE engine_state SET migration_status = 'ready', active_version = 2`)
+		b.tick(executor)
+		assert.Equal(t, []string{"journey start/active true"}, states(b), "another version")
+		assert.Empty(t, b.executions())
+
+		mustExec(t, b.db, `UPDATE engine_state SET active_version = 1`)
+		b.tick(executor)
+		assert.Equal(t, "/active", b.journey())
+		assert.Equal(t, []string{"start:completed", "wait:completed"}, b.executions())
+	})
+
+	t.Run("marked between two journeys of a run", func(t *testing.T) {
+		b := newSendingBench(t)
+		b.addAutomation(domain.TemplateCategoryMarketing, emailStep("mail", ""))
+		b.enrol(b.addContact("ada@example.test", "Ada"), "mail")
+		mustExec(t, b.db, `INSERT INTO contact_automations (id, automation_id, contact_id, current_node_id, status, entered_at, scheduled_at, context)
+			VALUES ('later', 'auto', $1, 'mail', 'active', clock_timestamp(), clock_timestamp(), '{}')`, b.addContact("bob@example.test", "Bob").ID)
+		marked := 0
+		executor := b.newExecutor(senderFunc{b.admission, func(ctx context.Context, send domain.DirectSend) (domain.DirectSendResult, error) {
+			result, err := b.admission.Send(ctx, send)
+			mustExec(t, b.db, `UPDATE engine_state SET migration_status = 'draining'`)
+			marked++
+			return result, err
+		}})
+		b.tick(executor)
+		require.Equal(t, 1, marked, "the second journey did not reach its step")
+		assert.Equal(t, 1, b.requests())
+		assert.Equal(t, "mail/active", queryString(t, b.db, `SELECT current_node_id || '/' || status FROM contact_automations WHERE id = 'later'`))
+		assert.Zero(t, queryInt(t, b.db, `SELECT retry_count FROM contact_automations WHERE id = 'later'`))
+		assert.Equal(t, []string{"mail:completed"}, b.executions())
+	})
 }

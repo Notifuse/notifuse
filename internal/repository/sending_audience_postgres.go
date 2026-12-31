@@ -13,9 +13,10 @@ import (
 
 // audienceSQL selects the contacts a broadcast is for. $1 is its list, $2 its segments.
 //
-// A commercial broadcast leaves out whoever refused the list; the others are notices everyone must
-// get, and only leave out the addresses that bounced. Neither writes to a contact who never confirmed a
-// double opt-in, unless something else shows that the contact is a real one.
+// A commercial broadcast leaves out whoever unsubscribed from the list; the others are notices everyone must
+// get. Neither writes to a contact who never confirmed a double opt-in, unless something else shows that the
+// contact is a real one. What stops an address is read when its email is about to leave, not here: a list can
+// still say that a contact bounced or complained, which nothing reads any more.
 func audienceSQL(broadcast domain.BroadcastState) string {
 	segments := ""
 	if len(broadcast.Audience.Segments) > 0 {
@@ -27,17 +28,17 @@ func audienceSQL(broadcast domain.BroadcastState) string {
 		return `SELECT c.id FROM contacts c
 			WHERE $1::text = '' AND $2::text[] IS NOT NULL
 			AND (NOT EXISTS (` + subscribed + ` AND l.is_double_optin AND cl.status = 'pending')
-				OR EXISTS (` + subscribed + ` AND (cl.status IN ('active', 'unsubscribed') OR cl.status = 'pending' AND NOT l.is_double_optin)))` + segments
+				OR EXISTS (` + subscribed + ` AND (cl.status <> 'pending' OR NOT l.is_double_optin)))` + segments
 	}
-	refusals := `'bounced'`
+	refusal := ""
 	if broadcast.Commercial {
-		refusals = `'unsubscribed', 'bounced', 'complained'`
+		refusal = ` AND cl.status <> 'unsubscribed'`
 	}
 	return `SELECT c.id FROM contacts c
 			JOIN contact_lists cl ON cl.contact_id = c.id
 			JOIN lists l ON l.id = cl.list_id
 			WHERE cl.list_id = $1::text AND $2::text[] IS NOT NULL AND cl.deleted_at IS NULL AND l.deleted_at IS NULL
-			AND cl.status NOT IN (` + refusals + `) AND (cl.status <> 'pending' OR NOT l.is_double_optin)` + segments
+			AND (cl.status <> 'pending' OR NOT l.is_double_optin)` + refusal + segments
 }
 
 // copyAudienceSQL writes the audience of a departure. The order is drawn from the broadcast and the

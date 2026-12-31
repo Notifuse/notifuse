@@ -207,28 +207,39 @@ func TestJourneyGoesOnWithoutItsEmailInDemoMode(t *testing.T) {
 }
 
 func TestEveryEmailOfAnAutomationRespectsRefusals(t *testing.T) {
+	t.Run("unsubscribed", func(t *testing.T) {
+		y := "y"
+		h := newDirectHarness(t, &y)
+		h.onList(domain.ContactListStatusUnsubscribed)
+		h.repo.EXPECT().CreateNodeExecution(gomock.Any(), writesWorkspace, gomock.Any()).Return(nil)
+		h.repo.EXPECT().UpdateNodeExecution(gomock.Any(), writesWorkspace, gomock.Any()).
+			DoAndReturn(func(_ context.Context, _ string, execution *domain.NodeExecution) error {
+				assert.Equal(t, true, execution.Output["skipped"])
+				return nil
+			})
+		h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any(), gomock.Any()).
+			DoAndReturn(func(_ context.Context, _ string, _ domain.JourneyPosition, next *domain.ContactAutomation) (bool, error) {
+				assert.Equal(t, domain.ContactAutomationStatusExited, next.Status)
+				assert.Equal(t, "unsubscribed", *next.ExitReason)
+				return true, nil
+			})
+		h.repo.EXPECT().IncrementAutomationStat(gomock.Any(), writesWorkspace, "auto1", "exited").Return(nil)
+		h.timeline.EXPECT().Create(gomock.Any(), writesWorkspace, gomock.Any()).Return(nil)
+		require.NoError(t, h.executor.Execute(context.Background(), writesWorkspace, h.journey))
+	})
+
+	// What blocks an address is known to the engine, not to the list.
 	for _, status := range []domain.ContactListStatus{
-		domain.ContactListStatusUnsubscribed, domain.ContactListStatusBounced, domain.ContactListStatusComplained,
+		domain.ContactListStatusActive, domain.ContactListStatusPending, domain.ContactListStatusBounced, domain.ContactListStatusComplained, "",
 	} {
-		t.Run(string(status), func(t *testing.T) {
-			y := "y"
-			h := newDirectHarness(t, &y)
+		t.Run("the engine decides for the status "+string(status), func(t *testing.T) {
+			h := newDirectHarness(t, nil)
 			h.onList(status)
-			h.repo.EXPECT().CreateNodeExecution(gomock.Any(), writesWorkspace, gomock.Any()).Return(nil)
-			h.repo.EXPECT().UpdateNodeExecution(gomock.Any(), writesWorkspace, gomock.Any()).
-				DoAndReturn(func(_ context.Context, _ string, execution *domain.NodeExecution) error {
-					assert.Equal(t, true, execution.Output["skipped"])
-					return nil
-				})
-			h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any(), gomock.Any()).
-				DoAndReturn(func(_ context.Context, _ string, _ domain.JourneyPosition, next *domain.ContactAutomation) (bool, error) {
-					assert.Equal(t, domain.ContactAutomationStatusExited, next.Status)
-					assert.Equal(t, string(status), *next.ExitReason)
-					return true, nil
-				})
-			h.repo.EXPECT().IncrementAutomationStat(gomock.Any(), writesWorkspace, "auto1", "exited").Return(nil)
+			sent := h.answers(nil)
+			h.repo.EXPECT().IncrementAutomationStat(gomock.Any(), writesWorkspace, "auto1", "completed").Return(nil)
 			h.timeline.EXPECT().Create(gomock.Any(), writesWorkspace, gomock.Any()).Return(nil)
 			require.NoError(t, h.executor.Execute(context.Background(), writesWorkspace, h.journey))
+			assert.Len(t, *sent, 1)
 		})
 	}
 

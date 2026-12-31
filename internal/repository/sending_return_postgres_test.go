@@ -110,9 +110,9 @@ func TestApplyReturnWritesEachKindAtOnce(t *testing.T) {
 		steps []sqlStep
 	}{
 		"delivered": {testReturn(domain.SendReturnKindDelivered), with(returnStarts(returnedTrace{}),
-			write(`SET delivered_at = $3`), tell, address, read(afterDeliverText, 0, false, nil))},
+			write(`SET delivered_at = $3`), tell, address, read(afterDeliverText, 0, false, nil, nil))},
 		"delivered twice, under two names": {testReturn(domain.SendReturnKindDelivered), with(returnStarts(returnedTrace{state: "delivered", delivered: true}),
-			address, read(afterDeliverText, 0, false, nil))},
+			address, read(afterDeliverText, 0, false, nil, nil))},
 		"delivered in the future": {kindOf(testReturn(domain.SendReturnKindDelivered), func(e *domain.SendReturn) { e.At = minutesAgo(-10) }),
 			with(returnStarts(returnedTrace{}), write(`SET delivered_at = $3`), tell)},
 		"hard bounce": {testReturn(domain.SendReturnKindHardBounce), with(returnStarts(returnedTrace{}),
@@ -138,7 +138,7 @@ func TestApplyReturnWritesEachKindAtOnce(t *testing.T) {
 		"automatic reply": {testReply(domain.SendReturnKindAutoReply), with(returnStarts(returnedTrace{}), storedReplyStep.empty(), tell)},
 		"automatic reply that the previous engine stored": {testReply(domain.SendReturnKindAutoReply), with(returnStarts(returnedTrace{}), storedReplyStep)},
 		"email of the previous engine": {testReturn(domain.SendReturnKindDelivered), with(returnStarts(returnedTrace{old: true, complained: true}),
-			write(`SET delivered_at = $3`), tell, address, read(afterDeliverText, 0, false, nil))},
+			write(`SET delivered_at = $3`), tell, address, read(afterDeliverText, 0, false, nil, nil))},
 	} {
 		t.Run(name, func(t *testing.T) {
 			require.NoError(t, runSending(t, true, tt.steps, applying(tt.event, domain.SendReturnApplied)))
@@ -214,6 +214,7 @@ func TestApplyReturnStartsAgain(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-124.
 func TestReturnThatCannotBeApplied(t *testing.T) {
 	steps := with(returnStarts(returnedTrace{}), write(`SET delivered_at = $3`).failing(&pq.Error{Code: "22001", Message: "ada@example.test"}))
 	err := runSending(t, false, steps, applying(testReturn(domain.SendReturnKindDelivered), ""))

@@ -92,6 +92,8 @@ func TestSMTPReadResponse_ProtocolGuards(t *testing.T) {
 
 // Multiline replies end only on "code SPACE"; "code-" lines are continuations.
 // Getting this wrong hangs or truncates capability parsing (AUTH mechanisms).
+//
+// Requirements: SEND-177.
 func TestSMTPReadMultilineResponse(t *testing.T) {
 	t.Run("dash lines continue, space line terminates", func(t *testing.T) {
 		c, _ := smtpPipe(t, "250-smtp.example.com\r\n250-AUTH PLAIN LOGIN\r\n250 SIZE 35882577\r\n")

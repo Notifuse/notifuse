@@ -556,6 +556,7 @@ func TestAttachment_ToMetadata(t *testing.T) {
 	assert.Equal(t, att.Disposition, metadata.Disposition)
 }
 
+// Requirements: SEND-189.
 func TestValidateAttachments(t *testing.T) {
 	validContent := base64.StdEncoding.EncodeToString([]byte("test content"))
 	largeContent := base64.StdEncoding.EncodeToString(make([]byte, 4*1024*1024)) // 4MB

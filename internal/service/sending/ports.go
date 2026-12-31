@@ -197,8 +197,9 @@ type BroadcastControlStore interface {
 	EditBroadcast(ctx context.Context, workspaceID, broadcastID string, change domain.BroadcastChange) error
 	DraftBroadcast(ctx context.Context, workspaceID, broadcastID string, allowed func(domain.BroadcastStanding) error) error
 	PauseBroadcast(ctx context.Context, workspaceID, broadcastID string, allowed func(domain.BroadcastStanding) error) error
-	// ResumeBroadcast and RelaunchBroadcast give the emails that have no outcome validity to leave.
-	ResumeBroadcast(ctx context.Context, workspaceID, broadcastID string, validity time.Duration, allowed func(domain.BroadcastStanding) error) error
+	// ResumeBroadcast and RelaunchBroadcast give the emails that have no outcome validity to leave. A resume
+	// writes the settings that change returns only when the broadcast had not started.
+	ResumeBroadcast(ctx context.Context, workspaceID, broadcastID string, validity time.Duration, change domain.BroadcastChange) error
 	RelaunchBroadcast(ctx context.Context, workspaceID, broadcastID string, validity time.Duration, allowed func(domain.BroadcastStanding) error) error
 	CancelBroadcast(ctx context.Context, workspaceID, broadcastID string, allowed func(domain.BroadcastStanding) error) error
 	// ChooseBroadcastWinner does nothing when templateID is already the winner.

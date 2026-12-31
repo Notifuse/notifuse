@@ -293,6 +293,12 @@ func (s *SendGridService) SendEmail(ctx context.Context, request domain.SendEmai
 		ContentID   string `json:"content_id,omitempty"`  // For inline images
 	}
 
+	type Setting struct {
+		Enable bool `json:"enable"`
+	}
+	type TrackingSettings struct {
+		SubscriptionTracking Setting `json:"subscription_tracking"`
+	}
 	type MailSendRequest struct {
 		Personalizations []Personalization `json:"personalizations"`
 		From             EmailAddress      `json:"from"`
@@ -302,6 +308,7 @@ func (s *SendGridService) SendEmail(ctx context.Context, request domain.SendEmai
 		CustomArgs       map[string]string `json:"custom_args,omitempty"`
 		Headers          map[string]string `json:"headers,omitempty"`
 		Attachments      []Attachment      `json:"attachments,omitempty"`
+		TrackingSettings TrackingSettings  `json:"tracking_settings"`
 	}
 
 	// Build personalizations (recipients)
@@ -330,7 +337,8 @@ func (s *SendGridService) SendEmail(ctx context.Context, request domain.SendEmai
 	}
 	content = append(content, Content{Type: "text/html", Value: request.Content})
 
-	// Build the mail request
+	// Build the mail request. SendGrid adds no unsubscribe link of its own, even when the account asks for one:
+	// it would only be known to SendGrid. Notifuse puts its link and its headers where they belong.
 	mailReq := MailSendRequest{
 		Personalizations: []Personalization{personalization},
 		From: EmailAddress{

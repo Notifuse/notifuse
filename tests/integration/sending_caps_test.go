@@ -27,6 +27,7 @@ func (b *sendingBench) counted() int {
 // lastMonth is an hour of the month before, more than a day ago, that the purge of the counters keeps.
 const lastMonth = `GREATEST(date_trunc('month', clock_timestamp(), 'UTC') - INTERVAL '3 days', date_trunc('hour', clock_timestamp(), 'UTC') - INTERVAL '31 days')`
 
+// Requirements: SEND-041, SEND-042, SEND-101, SEND-132, SEND-133.
 func TestCapStopsChainsAndNotForcedEmails(t *testing.T) {
 	for name, tt := range map[string]struct {
 		day, month int64
@@ -74,6 +75,7 @@ func TestCapStopsChainsAndNotForcedEmails(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-101, SEND-132.
 func TestTwoServersPassACapByTheirEmailsInFlight(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -99,6 +101,7 @@ func TestTwoServersPassACapByTheirEmailsInFlight(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-111, SEND-171.
 func TestLockedCounterStillRecordsTheAcceptance(t *testing.T) {
 	const lockCounter = `SELECT 1 FROM integration_cap_buckets WHERE integration_id = 'tx' FOR UPDATE`
 	for name, lock := range map[string]string{
@@ -156,6 +159,7 @@ func TestLockedCounterStillRecordsTheAcceptance(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-041, SEND-132.
 func TestAcceptanceRecordedAgainCountsOnce(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")

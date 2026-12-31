@@ -10,6 +10,8 @@ import (
 
 // The flags are hard bounce, complaint, soft bounces, unsubscribed, outside the audience, and
 // the right to override a hard bounce.
+//
+// Requirements: SEND-031, SEND-081.
 func TestAuthorize(t *testing.T) {
 	commercial := []flagRow[RecipientBlock]{
 		{"y-----", RecipientHardBounced},
@@ -54,27 +56,13 @@ func TestSkipWithoutRecipient(t *testing.T) {
 	assert.False(t, SkipWithoutRecipient(true, 3))
 }
 
-func TestStrongerListStatus(t *testing.T) {
-	const (
-		active, pending     = domain.ContactListStatusActive, domain.ContactListStatusPending
-		unsubscribed        = domain.ContactListStatusUnsubscribed
-		bounced, complained = domain.ContactListStatusBounced, domain.ContactListStatusComplained
-		empty, other        = domain.ContactListStatus(""), domain.ContactListStatus("something_else")
-	)
-	statuses := []domain.ContactListStatus{active, pending, unsubscribed, bounced, complained, empty, other}
-	// One row per status of the contact, one column per status kept for the address.
-	want := map[domain.ContactListStatus][]domain.ContactListStatus{
-		active:       {active, active, unsubscribed, bounced, complained, active, active},
-		pending:      {pending, pending, unsubscribed, bounced, complained, pending, pending},
-		unsubscribed: {unsubscribed, unsubscribed, unsubscribed, bounced, complained, unsubscribed, unsubscribed},
-		bounced:      {bounced, bounced, bounced, bounced, complained, bounced, bounced},
-		complained:   {complained, complained, complained, complained, complained, complained, complained},
-		empty:        {active, pending, unsubscribed, bounced, complained, empty, empty},
-		other:        {active, pending, unsubscribed, bounced, complained, other, other},
-	}
+func TestUnsubscribed(t *testing.T) {
+	statuses := []domain.ContactListStatus{domain.ContactListStatusActive, domain.ContactListStatusPending, domain.ContactListStatusUnsubscribed,
+		domain.ContactListStatusBounced, domain.ContactListStatusComplained, "", "something_else"}
 	for _, contact := range statuses {
-		for i, kept := range statuses {
-			assert.Equal(t, want[contact][i], StrongerListStatus(contact, kept), "contact %q, kept %q", contact, kept)
+		for _, kept := range statuses {
+			want := contact == "unsubscribed" || kept == "unsubscribed"
+			assert.Equal(t, want, Unsubscribed(contact, kept), "contact %q, kept %q", contact, kept)
 		}
 	}
 }

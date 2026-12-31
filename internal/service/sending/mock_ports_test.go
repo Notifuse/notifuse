@@ -1461,7 +1461,7 @@ func (mr *MockBroadcastControlStoreMockRecorder) RelaunchBroadcast(arg0, arg1, a
 }
 
 // ResumeBroadcast mocks base method.
-func (m *MockBroadcastControlStore) ResumeBroadcast(arg0 context.Context, arg1, arg2 string, arg3 time.Duration, arg4 func(domain.BroadcastStanding) error) error {
+func (m *MockBroadcastControlStore) ResumeBroadcast(arg0 context.Context, arg1, arg2 string, arg3 time.Duration, arg4 domain.BroadcastChange) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ResumeBroadcast", arg0, arg1, arg2, arg3, arg4)
 	ret0, _ := ret[0].(error)

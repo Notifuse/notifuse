@@ -17,6 +17,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain"
 )
 
+// Requirements: SEND-124.
 func TestSNSSubscriptionIsRetriedForAnHour(t *testing.T) {
 	subscribe := func(t *testing.T, answers ...error) ([]*sns.SubscribeInput, error) {
 		service, _, client, _, _ := createMockSESService(t)

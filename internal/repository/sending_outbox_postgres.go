@@ -187,6 +187,16 @@ func (r *SendingRepository) ClaimEffects(ctx context.Context, workspaceID string
 // row is locked.
 const heldEffectSQL = `id = $1 AND claim_token = $2 AND lease_until > clock_timestamp() AND done_at IS NULL`
 
+// lockEmailsWithoutContact locks the emails of the effects that name no contact. An erasure empties them, then
+// looks for the deliveries that quote them: it waits for the one being written, which has no contact to lock.
+func lockEmailsWithoutContact(ctx context.Context, tx *sql.Tx, effectIDs []string) error {
+	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM message_history WHERE id IN (SELECT payload->>'message_id' FROM outbox WHERE id = ANY($1::uuid[]) AND contact_id IS NULL)
+		ORDER BY id FOR SHARE`, pq.Array(effectIDs)); err != nil {
+		return fmt.Errorf("failed to lock emails without contact: %w", err)
+	}
+	return nil
+}
+
 // ApplyEffect carries an effect out and ends it, in one transaction: what it writes is in the
 // same database, so it happens once.
 func (r *SendingRepository) ApplyEffect(ctx context.Context, workspaceID string, effect domain.SendEffect) error {
@@ -199,6 +209,11 @@ func (r *SendingRepository) ApplyEffect(ctx context.Context, workspaceID string,
 		contact, err := lockSendContact(ctx, tx, effect.ContactID)
 		if err != nil {
 			return err
+		}
+		if effect.ContactID == "" {
+			if err := lockEmailsWithoutContact(ctx, tx, []string{effect.ID}); err != nil {
+				return err
+			}
 		}
 		if err := lockEffect(ctx, tx, effect); err != nil {
 			return err
@@ -252,6 +267,11 @@ func (r *SendingRepository) ApplyEffects(ctx context.Context, workspaceID string
 		contacts, err := readIDs(ctx, tx, `SELECT id FROM contacts WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE`, pq.Array(contactIDs))
 		if err != nil {
 			return fmt.Errorf("failed to lock the contacts: %w", err)
+		}
+		if len(contactIDs) < len(effects) {
+			if err := lockEmailsWithoutContact(ctx, tx, ids); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.ExecContext(ctx, `SELECT 1 FROM outbox WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`, pq.Array(ids)); err != nil {
 			return fmt.Errorf("failed to lock effects: %w", err)

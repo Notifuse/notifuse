@@ -76,6 +76,8 @@ func hookBroadcasts(t *testing.T, hooks repository.SendingHooks) {
 }
 
 // Nothing else wakes a workspace that has only a scheduled broadcast.
+//
+// Requirements: SEND-016, SEND-121.
 func TestBroadcastWakesItsWorkspaceWhenItIsDue(t *testing.T) {
 	ctx := context.Background()
 	b := newBroadcastBench(t)
@@ -108,6 +110,7 @@ func TestBroadcastWakesItsWorkspaceWhenItIsDue(t *testing.T) {
 	assert.Nil(t, next(), "a deleted one never comes back")
 }
 
+// Requirements: SEND-016, SEND-076.
 func TestBroadcastScheduledLeavesAtTheTimeInForce(t *testing.T) {
 	b := newBroadcastBench(t)
 	ctx := context.Background()
@@ -149,6 +152,7 @@ func TestBroadcastScheduledLeavesAtTheTimeInForce(t *testing.T) {
 	assert.Equal(t, 3, b.requests())
 }
 
+// Requirements: SEND-013, SEND-067, SEND-076.
 func TestBroadcastWithoutTransactionalIntegrationStaysScheduled(t *testing.T) {
 	ctx := context.Background()
 	for _, missing := range []string{"tx", "mkt"} {
@@ -234,6 +238,7 @@ func TestBroadcastPauseDuringTheAudienceCopyIsImmediate(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-065, SEND-070.
 func TestBroadcastResumeDuringAnOldAudienceCopyKeepsOneCopy(t *testing.T) {
 	b := newBroadcastBench(t)
 	ctx := context.Background()
@@ -256,6 +261,7 @@ func TestBroadcastResumeDuringAnOldAudienceCopyKeepsOneCopy(t *testing.T) {
 	assert.Len(t, b.marketing.received(), 3)
 }
 
+// Requirements: SEND-010, SEND-015, SEND-065, SEND-121, SEND-186.
 func TestBroadcastServerLostDuringTheAudienceCopyStartsAgain(t *testing.T) {
 	ctx := context.Background()
 	t.Run("its connection is cut", func(t *testing.T) {
@@ -319,6 +325,7 @@ func TestBroadcastServerLostDuringTheAudienceCopyStartsAgain(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-071.
 func TestBroadcastSubscriptionDuringTheBroadcastStaysOutside(t *testing.T) {
 	b := newBroadcastBench(t)
 	ctx := context.Background()
@@ -342,6 +349,7 @@ func TestBroadcastSubscriptionDuringTheBroadcastStaysOutside(t *testing.T) {
 	assert.Zero(t, queryInt(t, b.db, `SELECT count(*) FROM message_history WHERE contact_email = 'late@example.test'`))
 }
 
+// Requirements: SEND-067, SEND-150.
 func TestBroadcastListDeletedDuringTheAudienceCopyEndsAsFailed(t *testing.T) {
 	ctx := context.Background()
 	for name, tt := range map[string]struct {
@@ -383,6 +391,7 @@ func TestBroadcastListDeletedDuringTheAudienceCopyEndsAsFailed(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-069.
 func TestBroadcastDraftAfterDepartureNeedsNoEmail(t *testing.T) {
 	b := newBroadcastBench(t)
 	ctx := context.Background()

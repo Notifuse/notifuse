@@ -12,6 +12,13 @@ const MessageHistoryPendingExternalIDIndexName = "idx_message_history_pending_ex
 // more source: an unsubscribe link followed when no contact holds the address any more.
 const OptOutHashSourceCheckExpressionWithUnsubscribe = `source IN ('delete', 'retention', 'rename', 'migration', 'unsubscribe')`
 
+// OptOutHashOnConflictSending is OptOutHashOnConflict where only an unsubscribe closes a list: one replaces
+// whatever else a hash says, however recent.
+const OptOutHashOnConflictSending = `ON CONFLICT (email_hash, list_id) DO UPDATE
+	SET status = EXCLUDED.status, removed = EXCLUDED.removed, opted_out_at = EXCLUDED.opted_out_at,
+		recorded_at = EXCLUDED.recorded_at, source = EXCLUDED.source
+	WHERE EXCLUDED.opted_out_at >= contact_opt_out_hashes.opted_out_at OR contact_opt_out_hashes.status <> 'unsubscribed'`
+
 // checkNewRows adds a constraint that every later write must respect, without reading the rows
 // already there. It replaces the constraint of the same name, so it can run again.
 func checkNewRows(table, name, expression string) string {
@@ -113,7 +120,8 @@ func sendingOtherTables() []string {
 // applyContactOptOutHashesFunctionSending returns ApplyContactOptOutHashesFunctionV46 for the
 // sending engine, where an unsubscribe link can leave a hash at an address while its contact is
 // being created. The hashes put back are the very ones deleted: one that is written meanwhile stays,
-// and stops the emails of its list.
+// and stops the emails of its list. Only an unsubscribe is put back, over any other status: a hash that says
+// the contact bounced or complained closes nothing, since what stops an address is kept in suppressions.
 func applyContactOptOutHashesFunctionSending() string {
 	return `CREATE OR REPLACE FUNCTION apply_contact_opt_out_hashes(p_contact_id UUID, p_hash BYTEA)
 		RETURNS VOID AS $$
@@ -124,7 +132,7 @@ func applyContactOptOutHashesFunctionSending() string {
 
 			PERFORM set_config('` + OptOutRestoreGUC + `', 'on', true);
 
-			-- Every hash on a list the contact has no row for, or on a row it does not move down
+			-- Every unsubscribe, on a list the contact has no row for or on a row that says anything else
 			WITH kept AS (
 				DELETE FROM contact_opt_out_hashes WHERE email_hash = p_hash RETURNING list_id, status, removed
 			)
@@ -132,14 +140,13 @@ func applyContactOptOutHashesFunctionSending() string {
 			SELECT p_contact_id, kept.list_id, kept.status, NOW(), NOW(), CASE WHEN kept.removed THEN NOW() END
 			FROM kept
 			JOIN lists l ON l.id = kept.list_id AND l.deleted_at IS NULL
+			WHERE kept.status = 'unsubscribed'
 			ORDER BY kept.list_id
 			ON CONFLICT (contact_id, list_id) DO UPDATE
 			SET status = EXCLUDED.status,
 				updated_at = EXCLUDED.updated_at,
 				deleted_at = CASE WHEN EXCLUDED.deleted_at IS NOT NULL OR cl.deleted_at IS NOT NULL THEN COALESCE(cl.deleted_at, EXCLUDED.deleted_at) END
-			WHERE (EXCLUDED.status = 'complained' AND cl.status <> 'complained')
-			OR (EXCLUDED.status = 'bounced' AND cl.status NOT IN ('complained', 'bounced'))
-			OR (EXCLUDED.status = 'unsubscribed' AND cl.status IN ('active', 'pending'));
+			WHERE cl.status <> 'unsubscribed';
 
 			PERFORM set_config('` + OptOutRestoreGUC + `', 'off', true);
 		END;
@@ -188,10 +195,9 @@ func applyContactEmailChangeFunctionSending() string {
 			INSERT INTO contact_opt_out_hashes (email_hash, list_id, status, removed, opted_out_at, recorded_at, source)
 			SELECT old_hash, cl.list_id, cl.status, cl.deleted_at IS NOT NULL, cl.updated_at, NOW(), 'rename'
 			FROM contact_lists cl
-			WHERE cl.contact_id = NEW.id
-			AND cl.status IN ('unsubscribed', 'bounced', 'complained')
+			WHERE cl.contact_id = NEW.id AND cl.status = 'unsubscribed'
 			ORDER BY cl.list_id
-			` + OptOutHashOnConflict + `;
+			` + OptOutHashOnConflictSending + `;
 
 			PERFORM apply_contact_opt_out_hashes(NEW.id, new_hash);
 
@@ -201,10 +207,10 @@ func applyContactEmailChangeFunctionSending() string {
 			WHERE o.email_hash = old_hash AND o.status = 'unsubscribed'
 			AND NOT EXISTS (
 				SELECT 1 FROM contact_lists cl
-				WHERE cl.contact_id = NEW.id AND cl.list_id = o.list_id AND cl.status IN ('unsubscribed', 'bounced', 'complained')
+				WHERE cl.contact_id = NEW.id AND cl.list_id = o.list_id AND cl.status = 'unsubscribed'
 			)
 			ORDER BY o.list_id
-			` + OptOutHashOnConflict + `;
+			` + OptOutHashOnConflictSending + `;
 			RETURN NEW;
 		END;
 		$$ LANGUAGE plpgsql;`

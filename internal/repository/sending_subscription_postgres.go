@@ -15,7 +15,7 @@ import (
 
 var _ domain.SendSubscriptions = (*SendingRepository)(nil)
 
-// errKeptAsItIs undoes a subscription that a complaint or a bounce refuses.
+// errKeptAsItIs gives up on undoing an unsubscribe that is no longer the one to undo.
 var errKeptAsItIs = errors.New("the subscription stays as it is")
 
 // unsubscribeTarget is a list one contact leaves.
@@ -252,7 +252,7 @@ func keepRefusals(ctx context.Context, tx *sql.Tx, refusals []keptRefusal, at ti
 		GROUP BY 1, 2 ORDER BY 1, 2
 		ON CONFLICT (email_hash, list_id) DO UPDATE
 		SET status = EXCLUDED.status, opted_out_at = EXCLUDED.opted_out_at, recorded_at = EXCLUDED.recorded_at, source = EXCLUDED.source
-		WHERE EXCLUDED.opted_out_at >= o.opted_out_at`,
+		WHERE EXCLUDED.opted_out_at >= o.opted_out_at OR o.status <> 'unsubscribed'`,
 		pq.Array(addresses), pq.Array(lists), pq.Array(removed), at, string(domain.OptOutHashSourceUnsubscribe))
 	if err != nil {
 		return fmt.Errorf("failed to keep a refusal: %w", err)
@@ -349,30 +349,28 @@ func (r *SendingRepository) Subscribe(ctx context.Context, workspaceID string, r
 				return err
 			}
 		}
-		// The time is read once the row is locked.
-		written, err := tx.ExecContext(ctx, `INSERT INTO contact_lists AS cl (contact_id, list_id, status, created_at, updated_at, resubscribed_at)
+		if request.MembersOnly {
+			// Whether they still are is read once the row is locked.
+			on, err := tx.ExecContext(ctx, `UPDATE contact_lists SET status = 'active', resubscribed_at = clock_timestamp(),
+					updated_at = CASE WHEN status = 'active' THEN updated_at ELSE clock_timestamp() END
+				WHERE contact_id = $1 AND list_id = $2 AND deleted_at IS NULL AND status <> 'unsubscribed'`, contactID, request.ListID)
+			if err != nil {
+				return fmt.Errorf("failed to write a subscription: %w", err)
+			}
+			if rows, err := on.RowsAffected(); err != nil || rows == 0 {
+				return errors.Join(err, domain.ErrNotOnList)
+			}
+		} else if _, err := tx.ExecContext(ctx, `INSERT INTO contact_lists AS cl (contact_id, list_id, status, created_at, updated_at, resubscribed_at)
 			VALUES ($1, $2, 'active', clock_timestamp(), clock_timestamp(), clock_timestamp())
 			ON CONFLICT (contact_id, list_id) DO UPDATE
 			SET status = 'active', deleted_at = NULL, resubscribed_at = clock_timestamp(),
-				updated_at = CASE WHEN cl.status = 'active' AND cl.deleted_at IS NULL THEN cl.updated_at ELSE clock_timestamp() END
-			WHERE cl.status <> 'complained' AND (cl.status <> 'bounced' OR $3)`, contactID, request.ListID, request.ClearBounce)
-		if err != nil {
+				updated_at = CASE WHEN cl.status = 'active' AND cl.deleted_at IS NULL THEN cl.updated_at ELSE clock_timestamp() END`,
+			contactID, request.ListID); err != nil {
 			return fmt.Errorf("failed to write a subscription: %w", err)
 		}
-		rows, err := written.RowsAffected()
-		if err != nil {
-			return fmt.Errorf("failed to write a subscription: %w", err)
-		}
-		if rows == 0 {
-			return errKeptAsItIs
-		}
-		lifted, err := forgetRefusal(ctx, tx, address, request.ListID, nil)
-		done = domain.SendSubscribed{Written: true, RefusalLifted: lifted}
+		done.RefusalLifted, err = forgetRefusal(ctx, tx, address, request.ListID, nil)
 		return err
 	})
-	if errors.Is(err, errKeptAsItIs) {
-		return domain.SendSubscribed{}, nil
-	}
 	if err != nil {
 		return domain.SendSubscribed{}, err
 	}

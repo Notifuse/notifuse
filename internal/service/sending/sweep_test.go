@@ -14,6 +14,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain"
 )
 
+// Requirements: SEND-002, SEND-004, SEND-116, SEND-117.
 func TestDecideSweepOverEveryStatus(t *testing.T) {
 	now := time.Now()
 	messages := []domain.MessageStatus{

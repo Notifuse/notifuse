@@ -48,8 +48,13 @@ func (l recordingLogger) WithField(key string, value interface{}) logger.Logger 
 	l.fields += fmt.Sprintf(" %s=%v", key, value)
 	return l
 }
+func (l recordingLogger) WithFields(fields map[string]interface{}) logger.Logger {
+	l.fields += fmt.Sprint(" ", fields)
+	return l
+}
 func (l recordingLogger) Error(line string) { *l.lines = append(*l.lines, line+l.fields) }
 
+// Requirements: SEND-028, SEND-124, SEND-183.
 func TestFailedEventKeepsTheOthersOfItsDelivery(t *testing.T) {
 	lost := fmt.Errorf("%w: connection reset", domain.ErrSendReturnRetry)
 	refused := fmt.Errorf("failed to write ada@example.test: %w", &domain.SendReturnError{Code: "23514", Name: "check_violation"})

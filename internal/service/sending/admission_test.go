@@ -93,13 +93,14 @@ func TestAdmissionStoresWhatTheAttemptWillRead(t *testing.T) {
 	assert.Equal(t, "ada@example.com", written.Request.ContactEmail)
 	assert.Equal(t, testContactID, written.Request.ContactID)
 	assert.EqualValues(t, 4, written.Request.TemplateVersion)
-	inputs, err := openInputs(written.Inputs, written.Request.ID, testSecret)
+	inputs, err := openInputs(written.Inputs, written.Request.ID, []string{testSecret})
 	require.NoError(t, err)
 	assert.Equal(t, "sender-tx", inputs.Envelope.SenderID)
 	assert.Equal(t, "hello@example.com", inputs.Envelope.SenderEmail)
 	assert.Equal(t, seen.Inputs.Data, inputs.Data)
 }
 
+// Requirements: SEND-007.
 func TestEachSourceHasItsOwnRules(t *testing.T) {
 	day := 24 * time.Hour
 	tests := []struct {
@@ -172,6 +173,7 @@ func TestBroadcastsAreNotDirectSends(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-044, SEND-046, SEND-103.
 func TestAdmissionRefusesInOrder(t *testing.T) {
 	key := "order-1"
 	keyed := transactionalSend()
@@ -227,6 +229,7 @@ func TestAdmissionRefusesInOrder(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-189.
 func TestAdmissionRefusesABadContactBeforeReading(t *testing.T) {
 	for name, edit := range map[string]func(*domain.DirectSend){
 		"no contact": func(s *domain.DirectSend) { s.Contact = nil },
@@ -249,6 +252,7 @@ func TestAdmissionRefusesABadContactBeforeReading(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-047.
 func TestCallerWithoutTheRightToWriteNamesItsContactByEmail(t *testing.T) {
 	m := newAdmissionMocks(t, AdmissionConfig{})
 	name := &domain.NullableString{String: "Grace"}

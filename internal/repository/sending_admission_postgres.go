@@ -30,11 +30,24 @@ const sendingEngineVersion = 1
 type SendingRepository struct {
 	workspaceRepo domain.WorkspaceRepository
 	contacts      *contactRepository
+	// newsWaits is told the workspace where something was written that nobody heard of yet, or nil.
+	newsWaits func(workspaceID string)
 }
 
 // NewSendingRepository returns a SendingRepository.
 func NewSendingRepository(workspaceRepo domain.WorkspaceRepository) *SendingRepository {
 	return &SendingRepository{workspaceRepo: workspaceRepo, contacts: &contactRepository{workspaceRepo: workspaceRepo}}
+}
+
+// OnNews sets what is told that the timeline and the webhooks of a workspace have something to say which no
+// attempt wrote: an event of a provider, an open, a click, what someone wants of the lists, or a test. It is
+// set before the first of them.
+func (r *SendingRepository) OnNews(newsWaits func(workspaceID string)) { r.newsWaits = newsWaits }
+
+func (r *SendingRepository) tellNewsWaits(workspaceID string) {
+	if r.newsWaits != nil {
+		r.newsWaits(workspaceID)
+	}
 }
 
 // sendingRows is a transaction or a connection.

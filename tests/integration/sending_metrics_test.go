@@ -19,6 +19,8 @@ import (
 )
 
 // What Prometheus reads while emails wait, once they are sent, and while the database cannot be read.
+//
+// Requirements: SEND-182.
 func TestSendingMetricsFollowTheEmails(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -83,6 +85,7 @@ func TestSendingMetricsFollowTheEmails(t *testing.T) {
 	assert.Len(t, b.transactional.received(), 2)
 }
 
+// Requirements: SEND-182.
 func TestEmailsOfAStoppedBroadcastAreNotLate(t *testing.T) {
 	b := newBroadcastBench(t)
 	id := b.addBroadcast(testBroadcast{})

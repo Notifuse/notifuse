@@ -13,6 +13,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain/mocks"
 )
 
+// Requirements: SEND-113.
 func TestEmailNodeExecutor_Execute_Companies(t *testing.T) {
 	const contactID = "00000000-0000-4000-8000-0000000000bb"
 	template := func(subject, body string) *domain.Template {

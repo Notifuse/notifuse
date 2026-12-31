@@ -145,8 +145,8 @@ type Worker struct {
 	purging map[string]bool
 	// paused holds the workspaces whose last visit failed, until when.
 	paused map[string]time.Time
-	// touched holds the workspaces where an email was concluded since the last round, which the
-	// index does not know yet.
+	// touched holds the workspaces where an email was concluded, or something came back, since the last
+	// round, which the index does not know yet.
 	touched map[string]struct{}
 	// runs holds, for each integration, the transactional emails sent since the last marketing one.
 	runs map[slotKey]int
@@ -238,6 +238,14 @@ func (w *Worker) WorkAdded(ctx context.Context, workspaceID string, role domain.
 	return err
 }
 
+// Touch has the next round announce a workspace where something came back. Opens come by the thousand: they
+// share one announcement.
+func (w *Worker) Touch(workspaceID string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.touched[workspaceID] = struct{}{}
+}
+
 // wakeUp starts a round soon.
 func (w *Worker) wakeUp() {
 	select {
@@ -327,8 +335,9 @@ func (w *Worker) round(ctx context.Context, running *sync.WaitGroup) {
 		w.mu.Lock()
 		current, visited := w.visited[work.WorkspaceID]
 		news := visited && (current.parked || current.hint != work.HintSeq)
-		if visited {
+		if visited && current.hint != work.HintSeq {
 			current.hint = work.HintSeq
+			current.effectsAdded = true // what was announced can be the news of an email
 		}
 		paused := time.Now().Before(w.paused[work.WorkspaceID])
 		w.mu.Unlock()

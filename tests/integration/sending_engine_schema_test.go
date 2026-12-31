@@ -102,6 +102,8 @@ func TestNewInstallationHasNoSendingTables(t *testing.T) {
 
 // An upgrade interrupted before the version is written runs again on the workspaces already
 // done. The rows of every new table stand for whatever a later step of the upgrade wrote.
+//
+// Requirements: SEND-191.
 func TestSendingSchemaRunsAgainOnAMigratedWorkspace(t *testing.T) {
 	testutil.SkipIfShort(t)
 	db := newWorkspaceDatabase(t)
@@ -156,6 +158,7 @@ func TestSendingSchemaRunsAgainOnAMigratedWorkspace(t *testing.T) {
 	assert.Equal(t, rowsBefore, dumpRows(t, db, tables))
 }
 
+// Requirements: SEND-191.
 func TestSendingSystemSchemaRunsAgain(t *testing.T) {
 	testutil.SkipIfShort(t)
 	db := newMigrationSystem(t, openAdmin(t, testDatabaseConfig())).db
@@ -226,6 +229,8 @@ const insertPendingMessage = `INSERT INTO message_history (id, contact_email, ex
 
 // The index alone does not protect a key whose email is over: a caller reads those after its
 // insert.
+//
+// Requirements: SEND-102.
 func TestExternalIDIsUniqueAmongPendingMessagesOnly(t *testing.T) {
 	testutil.SkipIfShort(t)
 	db := newSendingWorkspace(t)

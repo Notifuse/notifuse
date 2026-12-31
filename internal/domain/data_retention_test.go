@@ -243,3 +243,11 @@ func TestRetentionInForce(t *testing.T) {
 		assert.Equal(t, 1000, pending.Days[RetentionMessageHistory])
 	})
 }
+
+// An email of a paused broadcast expires once it is older than the period that the owner chose.
+//
+// Requirements: SEND-141.
+func TestMessageHistoryIsKeptForNinetyDaysAtLeast(t *testing.T) {
+	assert.Error(t, ValidateRetentionDays(RetentionMessageHistory, 89))
+	assert.NoError(t, ValidateRetentionDays(RetentionMessageHistory, 90))
+}

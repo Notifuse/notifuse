@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// Requirements: SEND-042.
 func TestMonthStart(t *testing.T) {
 	tests := []struct{ zone, now, want string }{
 		{"UTC", "2026-12-28T10:00:00Z", "2026-12-01T00:00:00Z"},

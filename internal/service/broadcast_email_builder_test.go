@@ -66,6 +66,7 @@ func (f *sendingBuilderFixture) previousEmail(t *testing.T, sent *domain.Broadca
 	return queued[0]
 }
 
+// Requirements: SEND-033.
 func TestEngineBuildsTheBroadcastEmailsOfThePreviousOne(t *testing.T) {
 	feed := &domain.RecipientFeedSettings{Enabled: true, URL: "https://feed.example.com"}
 	for name, edit := range map[string]func(*sendingBuilderFixture, *domain.Broadcast){
@@ -128,6 +129,7 @@ func TestEngineBuildsTheBroadcastEmailsOfThePreviousOne(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-176.
 func TestBroadcastEmailThatCannotBeBuiltSaysWhy(t *testing.T) {
 	deleted := time.Now()
 	feed := &domain.RecipientFeedSettings{Enabled: true, URL: "https://feed.example.com"}
@@ -238,6 +240,7 @@ func TestEmailsRenderedAtOnceShareTheirTemplate(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-176.
 func TestFeedOfAStoppedServerDoesNotPauseTheBroadcast(t *testing.T) {
 	f := newSendingBuilderFixture(t, domain.TemplateCategoryMarketing)
 	sent := referenceBroadcast()

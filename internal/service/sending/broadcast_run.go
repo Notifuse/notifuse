@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime/debug"
 	"slices"
 	"time"
 
@@ -163,7 +164,8 @@ func (b *Broadcasts) work(ctx context.Context, workspaceID string, run domain.Br
 func (b *Broadcasts) pass(ctx context.Context, workspaceID string, run domain.BroadcastRun, pass *broadcastPass) (err error) {
 	defer func() {
 		if cause := recover(); cause != nil {
-			err = fmt.Errorf("the run of a broadcast panicked: %v", cause)
+			// Its text can quote the data of a contact: its type and where it comes from are enough.
+			err = fmt.Errorf("the run of a broadcast panicked: %T\n%s", cause, debug.Stack())
 		}
 	}()
 	workspace, err := b.workspaces.GetByID(ctx, workspaceID)

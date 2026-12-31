@@ -2649,7 +2649,13 @@ func TestTransactionalNotificationService_TestTemplate_TranslationSenderAndReply
 			assert.Equal(t, "assistance@example.com", req.EmailOptions.ReplyTo)
 			return nil
 		})
-	mockMsgHistoryRepo.EXPECT().Create(gomock.Any(), "ws", gomock.Any(), gomock.Any()).Return(nil)
+	recorder := mocks.NewMockTestSendRecorder(ctrl)
+	recorder.EXPECT().RecordTestSend(gomock.Any(), "ws", workspace.Settings.SecretKey, "integration-1", gomock.Any()).
+		DoAndReturn(func(_ context.Context, _, _, _ string, message *domain.MessageHistory) error {
+			assert.Equal(t, "to@example.com", message.ContactEmail)
+			assert.Equal(t, "tpl", message.TemplateID)
+			return nil
+		})
 
 	service := &TransactionalNotificationService{
 		messageHistoryRepo: mockMsgHistoryRepo,
@@ -2661,6 +2667,7 @@ func TestTransactionalNotificationService_TestTemplate_TranslationSenderAndReply
 		apiEndpoint:        "https://api.example.com",
 		authService:        mockAuthService,
 	}
+	service.SetTestSendRecorder(recorder)
 	require.NoError(t, service.TestTemplate(ctx, "ws", "tpl", "integration-1", "chosen", "to@example.com", "fr", "", false, domain.EmailOptions{}))
 }
 

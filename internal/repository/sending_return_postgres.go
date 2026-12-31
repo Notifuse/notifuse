@@ -77,6 +77,9 @@ func (r *SendingRepository) inRepeatedTx(ctx context.Context, workspaceID string
 			break
 		}
 	}
+	if err == nil {
+		r.tellNewsWaits(workspaceID)
+	}
 	if err == nil || errors.Is(err, domain.ErrSendReturnTokenReused) || errors.Is(err, domain.ErrContactNotFound) || errors.Is(err, errKeptAsItIs) {
 		return err
 	}

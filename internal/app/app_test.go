@@ -1621,6 +1621,8 @@ func TestGracefulShutdownMiddleware(t *testing.T) {
 }
 
 // TestGracefulShutdownTimeout tests shutdown timeout handling
+//
+// Requirements: SEND-140.
 func TestGracefulShutdownTimeout(t *testing.T) {
 	cfg := createTestConfig()
 

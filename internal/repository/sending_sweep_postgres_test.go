@@ -3,6 +3,9 @@ package repository
 import (
 	"context"
 	"database/sql/driver"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -65,4 +68,27 @@ func TestSweepDecidesUnderLock(t *testing.T) {
 	}
 	require.NoError(t, runSending(t, true, []sqlStep{steps[0], steps[1].empty()}, unexpected), "concluded before")
 	require.NoError(t, runSending(t, true, with(steps[:5], steps[5].empty()), unexpected), "concluded during the wait")
+}
+
+// The leases and the deadlines of the engine are read on the clock of PostgreSQL. The clock of the server only
+// dates the contact of a preview.
+//
+// Requirements: SEND-187.
+func TestSendingQueriesNeverReadTheClockOfTheServer(t *testing.T) {
+	files, err := filepath.Glob("sending_*.go")
+	require.NoError(t, err)
+	var reads []string
+	for _, file := range append(files, "workspace_work_postgres.go") {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		source, err := os.ReadFile(file)
+		require.NoError(t, err)
+		for _, line := range strings.Split(string(source), "\n") {
+			if strings.Contains(line, "time.Now") || strings.Contains(line, "time.Since") {
+				reads = append(reads, file+": "+strings.TrimSpace(line))
+			}
+		}
+	}
+	assert.Equal(t, []string{"sending_admission_postgres.go: now := time.Now().UTC()"}, reads)
 }

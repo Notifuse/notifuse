@@ -32,6 +32,7 @@ func (b *sendingBench) claimProbe(integrationID string) []domain.SendClaim {
 	return claims
 }
 
+// Requirements: SEND-038.
 func TestFifthFailureStopsEveryServer(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -69,6 +70,7 @@ func TestFifthFailureStopsEveryServer(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-039.
 func TestOpenBreakerClosesThroughTheWorker(t *testing.T) {
 	for name, withFallback := range map[string]bool{"alone": false, "with a healthy fallback": true} {
 		t.Run(name, func(t *testing.T) {
@@ -93,6 +95,7 @@ func TestOpenBreakerClosesThroughTheWorker(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-112.
 func TestProbePrefersPinnedThenMarketingEmails(t *testing.T) {
 	prepare := func(b *sendingBench) (code, call, marketing, pinned string) {
 		b.addNotification("order")
@@ -132,6 +135,7 @@ func TestProbePrefersPinnedThenMarketingEmails(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-039, SEND-099.
 func TestTwoServersTakeOneProbe(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -163,6 +167,7 @@ func TestTwoServersTakeOneProbe(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-099.
 func TestOldProbeDoesNotCloseTheBreaker(t *testing.T) {
 	for reply, want := range map[string]string{"250 ok": "sent", refusedByTheRelay: "pending"} {
 		t.Run(want, func(t *testing.T) {
@@ -188,6 +193,7 @@ func TestOldProbeDoesNotCloseTheBreaker(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-039, SEND-096, SEND-130.
 func TestRefusedProbeReopensAndNeutralProbeWaits(t *testing.T) {
 	for name, tt := range map[string]struct {
 		mailFrom, rcptTo string
@@ -238,6 +244,7 @@ func TestRefusedProbeReopensAndNeutralProbeWaits(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-008, SEND-128.
 func TestPinnedRefusalWaitsItsBackoff(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -255,6 +262,7 @@ func TestPinnedRefusalWaitsItsBackoff(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-096, SEND-099.
 func TestUnknownRefusalIsNotAmbiguous(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -271,6 +279,7 @@ func TestUnknownRefusalIsNotAmbiguous(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-100, SEND-171.
 func TestQuotaRefusalWaitsForItsSuspension(t *testing.T) {
 	const lockState = `SELECT 1 FROM integration_state WHERE integration_id = 'tx' FOR UPDATE`
 	suspended := func(b *sendingBench) int {
@@ -314,6 +323,7 @@ func TestQuotaRefusalWaitsForItsSuspension(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-006, SEND-034, SEND-100.
 func TestQuotaRefusalSuspendsAndUsesTheFallback(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")

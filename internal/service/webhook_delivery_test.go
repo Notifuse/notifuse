@@ -57,6 +57,7 @@ func (f *deliveryFixture) receive(body string) error {
 	return f.service.ReceiveWebhook(context.Background(), "ws", "int", http.Header{}, []byte(body))
 }
 
+// Requirements: SEND-148.
 func TestDeliveryOfEachProviderReachesTheEngine(t *testing.T) {
 	at := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
 	unix := strconv.FormatInt(at.Unix(), 10)
@@ -115,6 +116,7 @@ func TestDeliveryOfEachProviderReachesTheEngine(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-028.
 func TestUnreadableEventKeepsTheOthersOfItsDelivery(t *testing.T) {
 	sendGrid := func(kind, id string) string {
 		return `{"event":"` + kind + `","email":"ada@example.test","timestamp":1767009600,"sg_event_id":"` + id + `","notifuse_message_id":"` + id + `"}`

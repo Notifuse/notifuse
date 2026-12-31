@@ -54,6 +54,7 @@ func (b *sendingBench) requestState(id string) string {
 	return queryString(b.t, b.db, `SELECT COALESCE((SELECT status || ' ' || attempts FROM send_requests WHERE id = $1), 'none')`, id)
 }
 
+// Requirements: SEND-062, SEND-068, SEND-119.
 func TestBroadcastPauseDuringAnAttemptKeepsItsEmailPaused(t *testing.T) {
 	ctx := context.Background()
 	t.Run("given back while the pause is written", func(t *testing.T) {
@@ -132,6 +133,7 @@ func TestBroadcastStoppedWithOldEmailsLeavesTheSweepToTheOthers(t *testing.T) {
 	assert.Len(t, candidates, 2)
 }
 
+// Requirements: SEND-081.
 func TestBroadcastUnsubscribeDuringTheLastCheckKeepsTheRefusal(t *testing.T) {
 	b := newBroadcastBench(t)
 	b.created(1, testBroadcast{})
@@ -150,6 +152,7 @@ func TestBroadcastUnsubscribeDuringTheLastCheckKeepsTheRefusal(t *testing.T) {
 	assert.Equal(t, []string{"skipped:unsubscribed 1"}, b.statuses())
 }
 
+// Requirements: SEND-020.
 func TestBroadcastResumeDuringALatePauseLeavesNothingPaused(t *testing.T) {
 	ctx := context.Background()
 	t.Run("close to its deadline", func(t *testing.T) {
@@ -204,6 +207,7 @@ func TestBroadcastResumeDuringALatePauseLeavesNothingPaused(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-073.
 func TestBroadcastEditDuringAnAttemptSendsTheNewContent(t *testing.T) {
 	ctx := context.Background()
 	other := domain.BroadcastTestSettings{Variations: []domain.BroadcastVariation{{VariationName: "A", TemplateID: "other", SenderID: "main"}}}
@@ -295,6 +299,7 @@ func feedServer(t *testing.T, status *atomic.Int32, delay time.Duration) (url st
 	return server.URL, calls
 }
 
+// Requirements: SEND-020, SEND-176.
 func TestBroadcastFeedFailureThenResumeSendsToEveryone(t *testing.T) {
 	ctx := context.Background()
 	t.Run("one failure", func(t *testing.T) {
@@ -355,6 +360,7 @@ func TestBroadcastFeedFailureThenResumeSendsToEveryone(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-064, SEND-076.
 func TestBroadcastOldFeedFailureAfterAResumeKeepsSending(t *testing.T) {
 	ctx := context.Background()
 	t.Run("the failure is older than the resume", func(t *testing.T) {
@@ -407,6 +413,7 @@ func TestBroadcastOldFeedFailureAfterAResumeKeepsSending(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-064.
 func TestBroadcastFeedFailureDuringAUserPauseKeepsItsReason(t *testing.T) {
 	b := newBroadcastBench(t)
 	var status atomic.Int32
@@ -425,6 +432,7 @@ func TestBroadcastFeedFailureDuringAUserPauseKeepsItsReason(t *testing.T) {
 	assert.Equal(t, pausedAt, b.broadcastField(id, "paused_at"))
 }
 
+// Requirements: SEND-020, SEND-097.
 func TestBroadcastMissingSenderAndTemplatePauseTheBroadcast(t *testing.T) {
 	ctx := context.Background()
 	t.Run("sender", func(t *testing.T) {
@@ -467,6 +475,7 @@ func TestBroadcastMissingSenderAndTemplatePauseTheBroadcast(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-031, SEND-081, SEND-192.
 func TestBroadcastNonCommercialIgnoresUnsubscribes(t *testing.T) {
 	b := newBroadcastBench(t)
 	add := func(name string, status domain.ContactListStatus) *domain.Contact {
@@ -507,6 +516,7 @@ func (p panickingBuilder) Build(ctx context.Context, request sending.BuildReques
 	return p.Builder.Build(ctx, request)
 }
 
+// Requirements: SEND-004.
 func TestBroadcastPanicInAnAttemptKeepsTheOthers(t *testing.T) {
 	b := newBroadcastBench(t)
 	id := b.created(5, testBroadcast{})

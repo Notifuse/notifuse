@@ -150,6 +150,7 @@ func runSendingAttempts(t *testing.T, attempts []sendingAttempt, call func(*Send
 	return err
 }
 
+// Requirements: SEND-126.
 func TestUnsubscribeByALinkWaitsThenKeepsTheRefusal(t *testing.T) {
 	starts := unsubscribeStarts(returnedTrace{list: "news"}, "active")
 	found, trace := read(findContactStep.text, sendingTestContact, sendingTestContact, sendingTestNow), starts[3]
@@ -238,22 +239,35 @@ func TestRecordUnsubscribeIsWrittenAtOnce(t *testing.T) {
 }
 
 func TestSubscribeIsWrittenAtOnce(t *testing.T) {
-	subscribe := func(confirmed, want bool) func(*SendingRepository) error {
+	subscribe := func(confirmed bool) func(*SendingRepository) error {
 		return func(repo *SendingRepository) error {
-			written, err := repo.Subscribe(context.Background(), "ws", domain.SendSubscribe{Contact: "ada@example.test", ListID: "news", Confirmed: confirmed})
-			if err == nil && written.Written != want {
-				return assert.AnError
-			}
+			_, err := repo.Subscribe(context.Background(), "ws", domain.SendSubscribe{Contact: "ada@example.test", ListID: "news", Confirmed: confirmed})
 			return err
 		}
 	}
 	upsert := write(`INSERT INTO contact_lists AS cl`)
 	starts := []sqlStep{returnReady, lockSubscriberStep}
-	requireAllOrNothing(t, with(starts, upsert, forgetRefusalStep), subscribe(false, true))
+	requireAllOrNothing(t, with(starts, upsert, forgetRefusalStep), subscribe(false))
 	requireAllOrNothing(t, with(starts, lockAddressStep(-1, -1), write(`UPDATE address_states SET soft_bounce_reset_at`), write(`DELETE FROM soft_bounces`), liftStep, upsert, forgetRefusalStep),
-		subscribe(true, true))
-	assert.NoError(t, runSending(t, false, with(starts, upsert.empty()), subscribe(false, false)), "a complaint stays")
-	assert.ErrorIs(t, runSending(t, false, with(starts[:1], lockSubscriberStep.empty()), subscribe(false, false)), domain.ErrContactNotFound)
+		subscribe(true))
+	assert.ErrorIs(t, runSending(t, false, with(starts[:1], lockSubscriberStep.empty()), subscribe(false)), domain.ErrContactNotFound)
+
+	t.Run("only a member of the list", func(t *testing.T) {
+		member := func(repo *SendingRepository) error {
+			_, err := repo.Subscribe(context.Background(), "ws", domain.SendSubscribe{Contact: "ada@example.test", ListID: "news", MembersOnly: true})
+			return err
+		}
+		requireAllOrNothing(t, with(starts, write(`UPDATE contact_lists SET status = 'active'`), forgetRefusalStep), member)
+		repo, mock := newSendingTestRepository(t)
+		mock.ExpectBegin()
+		for _, step := range starts {
+			step.expect(mock)
+		}
+		mock.ExpectExec(`UPDATE contact_lists SET status = 'active'.*deleted_at IS NULL AND status <> 'unsubscribed'`).WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectRollback()
+		assert.ErrorIs(t, member(repo), domain.ErrNotOnList)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
 }
 
 func TestUndoUnsubscribeIsWrittenAtOnce(t *testing.T) {

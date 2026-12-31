@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/lib/pq"
@@ -53,6 +54,12 @@ const deleteListRowsKeepingOptOutsSQL = `WITH gone AS (
 	SET status = EXCLUDED.status, removed = EXCLUDED.removed, opted_out_at = EXCLUDED.opted_out_at,
 		recorded_at = EXCLUDED.recorded_at, source = EXCLUDED.source
 	WHERE EXCLUDED.opted_out_at >= contact_opt_out_hashes.opted_out_at`
+
+// onlyUnsubscribes makes a statement that keeps the opt-outs of deleted contacts keep the unsubscribes alone,
+// for the sending engine: nothing else closes a list, and a bounce must not replace an unsubscribe.
+var onlyUnsubscribes = strings.NewReplacer(
+	`.status IN ('unsubscribed', 'bounced', 'complained')`, `.status = 'unsubscribed'`,
+	`WHERE EXCLUDED.opted_out_at >= contact_opt_out_hashes.opted_out_at`, `WHERE EXCLUDED.opted_out_at >= contact_opt_out_hashes.opted_out_at OR contact_opt_out_hashes.status <> 'unsubscribed'`)
 
 const forgetOptOutHashesSQL = `DELETE FROM contact_opt_out_hashes WHERE email_hash = contact_opt_out_hash($1)`
 
@@ -233,7 +240,11 @@ func (r *contactErasureRepository) DeleteContact(ctx context.Context, workspaceI
 		if err := r.forgetAddress(ctx, tx, email, leaveAddressSQL); err != nil {
 			return "", false, err
 		}
-		if _, err := tx.ExecContext(ctx, deleteListRowsKeepingOptOutsSQL, request.ContactID, email, string(source)); err != nil {
+		statement := deleteListRowsKeepingOptOutsSQL
+		if r.sendingSchema {
+			statement = onlyUnsubscribes.Replace(statement)
+		}
+		if _, err := tx.ExecContext(ctx, statement, request.ContactID, email, string(source)); err != nil {
 			return "", false, fmt.Errorf("failed to record opt-out hashes: %w", err)
 		}
 	}

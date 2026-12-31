@@ -29,6 +29,7 @@ func newLogger(t *testing.T) *pkgmocks.MockLogger {
 	return l
 }
 
+// Requirements: SEND-113.
 func TestLoad(t *testing.T) {
 	at := time.Date(2026, 12, 10, 8, 0, 0, 0, time.UTC)
 	companies := map[string][]domain.TemplateCompany{"c1": {{ID: "co1", Name: "Acme"}}}

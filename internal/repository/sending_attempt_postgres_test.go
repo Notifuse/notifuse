@@ -128,6 +128,7 @@ func TestAuthorizeOfAMissingRecipientReadsNothingMore(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-022, SEND-105.
 func TestConcludeWritesEachOutcomeAtOnce(t *testing.T) {
 	// Too short for what an acceptance can do without, which cannot fail the rest.
 	ctx, cancel := context.WithTimeout(context.Background(), optionalWritesMargin-time.Millisecond)

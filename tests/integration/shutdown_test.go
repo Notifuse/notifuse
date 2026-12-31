@@ -18,6 +18,8 @@ import (
 )
 
 // The page view that arrives while a flush is stuck is written too, before the databases close.
+//
+// Requirements: SEND-106.
 func TestShutdownDuringAFlushKeepsTheLastPageViews(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -73,6 +75,8 @@ func TestShutdownDuringAFlushKeepsTheLastPageViews(t *testing.T) {
 
 // A stop during the copy of an audience undoes it at once. The next server copies it again, and everybody
 // gets the broadcast once.
+//
+// Requirements: SEND-049.
 func TestShutdownDuringAnAudienceCopyStartsItAgain(t *testing.T) {
 	b := newBroadcastBench(t)
 	b.addSubscribers("news", 5)
@@ -101,6 +105,8 @@ func TestShutdownDuringAnAudienceCopyStartsItAgain(t *testing.T) {
 
 // The relay takes an email of the queue while the server stops, and the database is slow to record it: the
 // shutdown waits for both, and nobody sends the email again.
+//
+// Requirements: SEND-049, SEND-106.
 func TestShutdownDuringAQueuedSendKeepsItsOutcome(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()

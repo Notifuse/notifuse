@@ -68,6 +68,7 @@ func (b *sendingBench) told(messageID string) string {
 		UNION ALL SELECT 'webhook ' || event_type, count(*) FROM webhook_deliveries WHERE payload->>'message_id' = $1 GROUP BY event_type) t`, messageID)
 }
 
+// Requirements: SEND-086, SEND-111.
 func TestSameEventDeliveredTwiceAtOnceAppliesOnce(t *testing.T) {
 	for name, undone := range map[string]bool{"the first is kept": false, "the first is undone": true} {
 		t.Run(name, func(t *testing.T) {
@@ -160,6 +161,7 @@ func TestReturnDuringContactErasureWritesNothing(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-087.
 func TestDeliveredAfterABounceKeepsTheBounce(t *testing.T) {
 	kinds := []domain.SendReturnKind{domain.SendReturnKindSoftBounce, domain.SendReturnKindDelivered, domain.SendReturnKindHardBounce, domain.SendReturnKindComplaint}
 	states := []string{"soft_bounced", "delivered", "hard_bounced", "complained"}
@@ -198,6 +200,7 @@ func TestDeliveredAfterABounceKeepsTheBounce(t *testing.T) {
 	b.requireConsistent()
 }
 
+// Requirements: SEND-087.
 func TestReturnsOfAnEmailOfThePreviousEngine(t *testing.T) {
 	b := newSendingBench(t)
 	b.listen()
@@ -224,6 +227,7 @@ func TestReturnsOfAnEmailOfThePreviousEngine(t *testing.T) {
 	assert.Equal(t, "webhook email.delivered=1", b.told("nobody"), "it was not sent to a contact")
 }
 
+// Requirements: SEND-029, SEND-030, SEND-088.
 func TestFiveSoftBouncesInAnyOrderBlockMarketing(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -259,6 +263,29 @@ func TestFiveSoftBouncesInAnyOrderBlockMarketing(t *testing.T) {
 	assert.Equal(t, 3, queryInt(t, b.db, `SELECT count(*) FROM soft_bounces`))
 }
 
+// The upgrade blocks addresses whose bounces it does not all know: what reached them before says nothing.
+//
+// Requirements: SEND-030, SEND-088.
+func TestOlderDeliveryKeepsABlockMadeByTheUpgrade(t *testing.T) {
+	b := newSendingBench(t)
+	b.addNotification("order")
+	older, newer := b.sentOrder("ada@example.test"), b.sentOrder("ada@example.test")
+	blockedAt := time.Now().Add(-time.Hour)
+	mustExec(t, b.db, `INSERT INTO suppressions (address_hash, cause, active, suppressed_at, origin) VALUES (contact_opt_out_hash('ada@example.test'), 'soft_bounce', true, $1, 'migration')`, blockedAt)
+	mustExec(t, b.db, `INSERT INTO soft_bounces (address_hash, message_id, bounced_at) VALUES (contact_opt_out_hash('ada@example.test'), 'known', $1)`, blockedAt)
+
+	delivery := returned(domain.SendReturnKindDelivered, older)
+	delivery.At = blockedAt.Add(-time.Minute)
+	b.apply(delivery)
+	assert.Equal(t, "soft_bounce:migration", b.blocks("ada@example.test"))
+	delivery = returned(domain.SendReturnKindDelivered, newer)
+	delivery.At = blockedAt.Add(time.Minute)
+	b.apply(delivery)
+	assert.Empty(t, b.blocks("ada@example.test"))
+	assert.Equal(t, "transactional_delivery", queryString(t, b.db, `SELECT lifted_origin FROM suppressions`))
+}
+
+// Requirements: SEND-029.
 func TestTwoServersCountTheFifthSoftBounce(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -288,6 +315,7 @@ func TestTwoServersCountTheFifthSoftBounce(t *testing.T) {
 	assert.Equal(t, "soft_bounce:soft_bounce_threshold", b.blocks("ada@example.test"))
 }
 
+// Requirements: SEND-024.
 func TestLiftDuringAnOlderBounceKeepsTheAddressOpen(t *testing.T) {
 	for _, liftFirst := range []bool{true, false} {
 		t.Run(fmt.Sprintf("lift first %t", liftFirst), func(t *testing.T) {
@@ -328,6 +356,7 @@ func TestLiftDuringAnOlderBounceKeepsTheAddressOpen(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-024, SEND-030.
 func TestLiftOfAComplaintKeepsTheSoftBounces(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -346,6 +375,7 @@ func TestLiftOfAComplaintKeepsTheSoftBounces(t *testing.T) {
 	assert.Zero(t, queryInt(t, b.db, `SELECT count(*) FROM soft_bounces`))
 }
 
+// Requirements: SEND-088.
 func TestFutureDatedEventNeitherLiftsNorKeepsABlock(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -373,6 +403,7 @@ func TestFutureDatedEventNeitherLiftsNorKeepsABlock(t *testing.T) {
 	assert.Equal(t, "transactional_delivery", queryString(t, b.db, `SELECT lifted_origin FROM suppressions WHERE cause = 'soft_bounce'`))
 }
 
+// Requirements: SEND-175, SEND-178.
 func TestReturnBeforeTheConclusionKeepsTheProviderIdentifiers(t *testing.T) {
 	b := newSendingBench(t)
 	b.addNotification("order")
@@ -483,6 +514,7 @@ func (b *sendingBench) timelineOf(messageID string) []string {
 	return queryStrings(b.t, b.db, `SELECT operation || ' ' || entity_type || ' ' || kind || ' ' || changes::text FROM contact_timeline WHERE entity_id = $1 AND kind <> 'email.sent' ORDER BY 1`, messageID)
 }
 
+// Requirements: SEND-162.
 func TestEveryReturnWritesItsTimelineAndWebhookOnce(t *testing.T) {
 	b := newSendingBench(t)
 	b.listen()

@@ -46,6 +46,7 @@ func (s *fakePurgeStore) take() []domain.SendPurge {
 	return calls
 }
 
+// Requirements: SEND-105.
 func TestMaintenancePurgesEveryTableOnceAnInterval(t *testing.T) {
 	store := &fakePurgeStore{answers: map[domain.SendPurge][]purgeCall{domain.SendPurges[1]: {{more: true}, {more: true}}}}
 	maintenance := NewMaintenance(store, testLogger(), MaintenanceConfig{Interval: 50 * time.Millisecond, Budget: time.Minute})
@@ -124,4 +125,9 @@ func TestUpgradeOrStopLeavesThePurgeWhereItIs(t *testing.T) {
 		maintenance.Run(context.Background(), "a")
 		assert.Equal(t, domain.SendPurges, store.take())
 	})
+}
+
+// Requirements: SEND-105.
+func TestTablesArePurgedEveryHour(t *testing.T) {
+	assert.Equal(t, time.Hour, MaintenanceConfig{}.withDefaults().Interval)
 }

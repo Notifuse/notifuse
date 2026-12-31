@@ -85,6 +85,7 @@ func testContact() *domain.Contact {
 	return &domain.Contact{ID: testContactID, Email: "ada@example.com"}
 }
 
+// Requirements: SEND-005, SEND-096.
 func TestAttemptRecordsWhatTheProviderAnswers(t *testing.T) {
 	refusal := func(target domain.RefusalTarget, code int, after time.Duration) error {
 		return &domain.SendAttemptError{Phase: domain.AttemptPhaseRefused, Target: target, Code: code, RetryAfter: after, Err: errors.New("the answer")}
@@ -179,6 +180,7 @@ func TestAttemptKeepsTheIdentifierTheProviderChose(t *testing.T) {
 	assert.Equal(t, domain.SESStoredMessageID("0100-abc"), conclusion.SMTPMessageID)
 }
 
+// Requirements: SEND-005, SEND-096.
 func TestAttemptThatCannotBuildCallsNoProvider(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -232,6 +234,7 @@ func requiring(integrationID string) domain.SendRequest {
 	return request
 }
 
+// Requirements: SEND-006, SEND-129.
 func TestEmailClaimedForAnIntegrationThatNoLongerTakesItGoesBackAtNoCost(t *testing.T) {
 	disabled := emailIntegration("first", domain.EmailProviderKindSMTP)
 	disabled.Sending = &domain.IntegrationSending{Disabled: true}
@@ -256,6 +259,10 @@ func TestEmailClaimedForAnIntegrationThatNoLongerTakesItGoesBackAtNoCost(t *test
 			domain.SendConclusion{FreeAttempt: true}},
 		{"its role has no chain", noChain, domain.SendClaim{Request: testRequest(), IntegrationID: "second"},
 			domain.SendConclusion{Status: domain.MessageStatusFailed, Cause: domain.NotSentCauseIntegrationDeleted}},
+		{"it asks for a retired provider", workspaceWith(second, emailIntegration("old", domain.EmailProviderKindMailjet)), domain.SendClaim{Request: requiring("old")},
+			domain.SendConclusion{Status: domain.MessageStatusFailed, Cause: domain.NotSentCauseProviderRetired}},
+		{"its role only has a retired provider", workspaceWith(emailIntegration("old", domain.EmailProviderKindSparkPost)), domain.SendClaim{Request: testRequest()},
+			domain.SendConclusion{Status: domain.MessageStatusFailed, Cause: domain.NotSentCauseProviderRetired}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -268,6 +275,7 @@ func TestEmailClaimedForAnIntegrationThatNoLongerTakesItGoesBackAtNoCost(t *test
 	}
 }
 
+// Requirements: SEND-098.
 func TestSettingsAreReadAgainOnceTheEmailIsBuilt(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	m := newAttemptMocks(t, workspaceWith(emailIntegration("first", domain.EmailProviderKindSMTP)))
@@ -286,6 +294,7 @@ func TestSettingsAreReadAgainOnceTheEmailIsBuilt(t *testing.T) {
 	assert.Equal(t, domain.SendConclusion{FreeAttempt: true, DeferReason: domain.DeferReasonIntegrationDisabled}, *conclusion)
 }
 
+// Requirements: SEND-006, SEND-099, SEND-100.
 func TestLastCheckReadsTheStateOfTheIntegration(t *testing.T) {
 	later := time.Now().Add(time.Hour)
 	probing := domain.IntegrationState{Breaker: domain.CircuitBreakerStateProbing, ProbeToken: "token", ProbeUntil: later}
@@ -378,6 +387,7 @@ func TestRefusalOfAProviderSendsTheEmailToTheNextOne(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-041.
 func TestFallbackAtItsCapIsSkipped(t *testing.T) {
 	second := emailIntegration("second", domain.EmailProviderKindSMTP)
 	second.Sending = &domain.IntegrationSending{Cap24h: 100}
@@ -443,21 +453,23 @@ func TestAnswerOfAProviderChangesTheStateOfItsIntegration(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-095.
 func TestPinnedEmailStaysAtItsProvider(t *testing.T) {
-	m := newAttemptMocks(t, workspaceWith(emailIntegration("second", domain.EmailProviderKindSMTP), emailIntegration("first", domain.EmailProviderKindSparkPost)))
+	m := newAttemptMocks(t, workspaceWith(emailIntegration("second", domain.EmailProviderKindSMTP), emailIntegration("first", domain.EmailProviderKindPostmark)))
 	request := testRequest()
 	request.PinnedIntegrationID, request.ForcedIntegrationID = "first", "second"
 	m.loads(t, request, testContact())
 	m.builds()
 	m.authorizes()
 	m.transport.EXPECT().Transmit(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, sent domain.SendEmailProviderRequest) error {
-		assert.Equal(t, domain.EmailProviderKindSparkPost, sent.Provider.Kind)
+		assert.Equal(t, domain.EmailProviderKindPostmark, sent.Provider.Kind)
 		return nil
 	})
 	m.concludes()
 	m.attempts.Run(context.Background(), testWorkspace, domain.SendClaim{Request: request, IntegrationID: "first"}, time.Now())
 }
 
+// Requirements: SEND-082.
 func TestLostOrRefusedCheckCallsNoProvider(t *testing.T) {
 	startCounting(t)
 	for _, lost := range []error{domain.ErrSendLeaseLost, domain.ErrSendAlreadyAccepted} {
@@ -489,6 +501,7 @@ func TestUpgradeOfTheWorkspaceBeforeTheEmailLeavesGivesTheAttemptBack(t *testing
 	assert.Equal(t, domain.SendConclusion{FreeAttempt: true}, *conclusion)
 }
 
+// Requirements: SEND-009, SEND-022.
 func TestLastCheckReadsWhyAnEmailStays(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -525,6 +538,7 @@ func TestLastCheckReadsWhyAnEmailStays(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-009.
 func TestEmailLeavesExactlyAtTheMargin(t *testing.T) {
 	now := time.Now()
 	check := domain.SendFinalCheck{Now: now, ExpiresAt: now.Add(decision.TransmitMargin), LeaseUntil: now.Add(decision.TransmitMargin)}
@@ -562,6 +576,7 @@ func TestJourneyStatusDecidesWhetherItsEmailLeaves(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-031, SEND-081.
 func TestRefusalsBlockCommercialEmailsOnly(t *testing.T) {
 	const address = "ada@example.com"
 	states := []struct {
@@ -572,8 +587,8 @@ func TestRefusalsBlockCommercialEmailsOnly(t *testing.T) {
 	}{
 		{"unsubscribed", domain.SendFinalCheck{ListStatus: domain.ContactListStatusUnsubscribed}, false, domain.NotSentCauseUnsubscribed},
 		{"unsubscribed before it was deleted", domain.SendFinalCheck{ListStatus: domain.ContactListStatusActive, KeptListStatus: domain.ContactListStatusUnsubscribed}, false, domain.NotSentCauseUnsubscribed},
-		{"complained on the list", domain.SendFinalCheck{ListStatus: domain.ContactListStatusComplained}, false, domain.NotSentCauseComplaint},
-		{"bounced on the list", domain.SendFinalCheck{ListStatus: domain.ContactListStatusBounced}, true, domain.NotSentCauseHardBounce},
+		{"unsubscribed before it was deleted, bounced on the list", domain.SendFinalCheck{ListStatus: domain.ContactListStatusBounced, KeptListStatus: domain.ContactListStatusUnsubscribed}, false, domain.NotSentCauseUnsubscribed},
+		{"bounced and complained on the list only", domain.SendFinalCheck{ListStatus: domain.ContactListStatusBounced, KeptListStatus: domain.ContactListStatusComplained}, false, ""},
 		{"complained", domain.SendFinalCheck{Addresses: map[string]domain.SendAddressState{address: {Complained: true}}}, false, domain.NotSentCauseComplaint},
 		{"soft bounces", domain.SendFinalCheck{Addresses: map[string]domain.SendAddressState{address: {SoftBounceBlocked: true}}}, false, domain.NotSentCauseSoftBounceBlock},
 		{"hard bounce", domain.SendFinalCheck{Addresses: map[string]domain.SendAddressState{address: {HardBounced: true}}}, true, domain.NotSentCauseHardBounce},
@@ -590,9 +605,10 @@ func TestRefusalsBlockCommercialEmailsOnly(t *testing.T) {
 	}
 
 	transactional.OverrideHardBounce = true
-	assert.Equal(t, decision.RecipientAllowed, blockOf(transactional, states[6].check))
+	bounced := states[len(states)-1]
+	assert.Equal(t, decision.RecipientAllowed, blockOf(transactional, bounced.check))
 	commercial.OverrideHardBounce = true
-	assert.Equal(t, decision.RecipientHardBounced, blockOf(commercial, states[6].check))
+	assert.Equal(t, decision.RecipientHardBounced, blockOf(commercial, bounced.check))
 }
 
 func preparedFor(kind domain.EmailProviderKind, cc, bcc []string) *preparedEmail {
@@ -654,6 +670,7 @@ func TestBlockedRecipientLeavesOnlyTheAllowedCopies(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-106.
 func TestStopBeforeTheEmailLeavesGivesTheAttemptBack(t *testing.T) {
 	workspace := workspaceWith(emailIntegration("first", domain.EmailProviderKindSMTP))
 	t.Run("while it is built", func(t *testing.T) {
@@ -735,6 +752,7 @@ func TestHistoryTextAlwaysFitsItsColumn(t *testing.T) {
 	assert.Equal(t, "ab", historyText("a\x00\xffb"))
 }
 
+// Requirements: SEND-172.
 func TestSMTPMessageIDFitsItsColumn(t *testing.T) {
 	assert.Equal(t, "msg1@example.com", smtpMessageID(domain.EmailProviderKindSMTP, "msg1", "hello@example.com"))
 	assert.Equal(t, "msg1@example.com", smtpMessageID(domain.EmailProviderKindMailgun, "msg1", "hello@example.com"))
@@ -749,4 +767,30 @@ func TestSMTPMessageIDFitsItsColumn(t *testing.T) {
 
 	assert.Equal(t, "msg1@xn--bcher-kva.de", smtpMessageID(domain.EmailProviderKindSMTP, "msg1", "hello@bücher.de"))
 	assert.Regexp(t, `^msg1@[0-9a-f]{64}$`, smtpMessageID(domain.EmailProviderKindSMTP, "msg1", "hello@bü_cher.de"), "a domain that has no ASCII form")
+}
+
+// An attempt that started late, after a long wait since its claim, still ends within its budget.
+//
+// Requirements: SEND-009.
+func TestAttemptEndsSeventySecondsAfterItsClaim(t *testing.T) {
+	m := newAttemptMocks(t, workspaceWith(emailIntegration("first", domain.EmailProviderKindSMTP)))
+	claimedAt := time.Now().Add(-67 * time.Second)
+	endsBy := func(ctx context.Context, end time.Time) {
+		deadline, bounded := ctx.Deadline()
+		assert.True(t, bounded)
+		assert.False(t, deadline.After(end), "%s after the claim", deadline.Sub(claimedAt))
+	}
+	m.loads(t, testRequest(), testContact())
+	m.builds()
+	m.authorizes()
+	m.transport.EXPECT().Transmit(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx context.Context, _ domain.SendEmailProviderRequest) error {
+		endsBy(ctx, claimedAt.Add(65*time.Second)) // the outcome has its own time
+		return nil
+	})
+	m.store.EXPECT().Conclude(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(ctx context.Context, _ string, _ domain.SendClaim, _ domain.SendConclusion, _ domain.IntegrationUpdate) error {
+			endsBy(ctx, claimedAt.Add(70*time.Second))
+			return nil
+		})
+	m.attempts.Run(context.Background(), testWorkspace, domain.SendClaim{Request: testRequest(), IntegrationID: "first"}, claimedAt)
 }

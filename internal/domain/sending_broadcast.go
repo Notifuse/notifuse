@@ -15,6 +15,8 @@ const (
 	BroadcastRefusalHasEmails BroadcastRefusal = "has_emails"
 	// BroadcastRefusalNoCopy is a resume or a relaunch without the copy of the audience.
 	BroadcastRefusalNoCopy BroadcastRefusal = "no_copy"
+	// BroadcastRefusalNoDate is a resume of a broadcast that never started and has no date to start at.
+	BroadcastRefusalNoDate BroadcastRefusal = "no_date"
 	// BroadcastRefusalNothingToRelaunch is a relaunch of a broadcast whose emails were all sent.
 	BroadcastRefusalNothingToRelaunch BroadcastRefusal = "nothing_to_relaunch"
 	// BroadcastRefusalNoTest is a winner chosen for a broadcast that has no test, or whose test is over.
@@ -176,6 +178,8 @@ type BroadcastStanding struct {
 	Copied bool
 	// HasEmails tells that at least one of its emails was created.
 	HasEmails bool
+	// Dated tells that it has a date to start at.
+	Dated bool
 	// Unfinished tells that one of them failed or expired, or was never created.
 	Unfinished bool
 	// Announced tells that the end of a cancelled broadcast was announced.
