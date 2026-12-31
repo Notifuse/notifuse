@@ -374,6 +374,10 @@ func (r *SendingRepository) FinishBroadcast(ctx context.Context, workspaceID str
 	})
 }
 
+// relaunchableSQL is true of the email m of a broadcast that can be sent again. One whose message was emptied
+// names nobody any more, nor will one that expired because its message was about to be.
+const relaunchableSQL = `m.status IN ('failed', 'expired') AND m.cause IS DISTINCT FROM 'expired_while_paused' AND m.contact_email <> '` + erasedAddress + `'`
+
 // RelaunchBroadcastEmails sends again the emails that failed or expired among the next recipients. It goes
 // through the copy once, in its order: an email that fails again behind it is not sent a third time.
 func (r *SendingRepository) RelaunchBroadcastEmails(ctx context.Context, workspaceID string, run domain.BroadcastRun, slice domain.BroadcastSlice, allowed func(domain.BroadcastState) bool) (bool, error) {
@@ -385,7 +389,7 @@ func (r *SendingRepository) RelaunchBroadcastEmails(ctx context.Context, workspa
 		}
 		last := before.RelaunchedTo + slice.Ranks
 		failed, err := queryRecipients(ctx, tx, `SELECT r.recipient_rank, r.contact_id, m.id FROM broadcast_recipients r JOIN message_history m ON m.id = r.request_id
-			WHERE r.broadcast_id = $1 AND r.departure_seq = $2 AND r.recipient_rank > $3 AND r.recipient_rank <= $4 AND m.status IN ('failed', 'expired')
+			WHERE r.broadcast_id = $1 AND r.departure_seq = $2 AND r.recipient_rank > $3 AND r.recipient_rank <= $4 AND `+relaunchableSQL+`
 			ORDER BY r.recipient_rank LIMIT $5`, run.BroadcastID, before.DepartureSeq, before.RelaunchedTo, last, slice.Limit)
 		if err != nil {
 			return err
@@ -445,7 +449,7 @@ func relaunchEmails(ctx context.Context, tx *sql.Tx, broadcastID string, again [
 	_, err := tx.ExecContext(ctx, `WITH again AS (
 			UPDATE message_history m SET status = 'pending', failed_at = NULL, cause = NULL, status_info = NULL, updated_at = clock_timestamp(),
 				integration_id = CASE WHEN m.ambiguous_seen THEN m.integration_id END
-			WHERE m.id = ANY($3) AND m.status IN ('failed', 'expired') AND NOT EXISTS (SELECT 1 FROM send_requests s WHERE s.id = m.id)
+			WHERE m.id = ANY($3) AND `+relaunchableSQL+` AND NOT EXISTS (SELECT 1 FROM send_requests s WHERE s.id = m.id)
 			RETURNING m.id, m.contact_id, m.contact_email, m.integration_id
 		)
 		INSERT INTO send_requests (id, source_kind, source_id, role, commercial, priority, contact_id, contact_email, list_id, ab_variation_index, template_id,
@@ -535,7 +539,7 @@ func (r *SendingRepository) RetryBroadcast(ctx context.Context, workspaceID stri
 }
 
 func (r *SendingRepository) endRun(ctx context.Context, workspaceID string, run domain.BroadcastRun, next time.Duration, attempts string) error {
-	return r.inTx(ctx, workspaceID, true, func(tx *sql.Tx) error {
+	return r.inTx(ctx, workspaceID, false, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE broadcasts SET execution_token = NULL, execution_lease_until = NULL, execution_attempts = `+attempts+`,
 				next_due_at = CASE WHEN $3::interval > INTERVAL '0' THEN clock_timestamp() + $3::interval END
 			WHERE id = $1 AND execution_token = $2`, run.BroadcastID, run.Token, interval(next))

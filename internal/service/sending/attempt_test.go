@@ -132,6 +132,7 @@ func TestAttemptRecordsWhatTheProviderAnswers(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			startCounting(t)
 			m := newAttemptMocks(t, workspaceWith(emailIntegration("first", domain.EmailProviderKindSMTP)))
 			request := testRequest()
 			request.Attempts = tt.attempts
@@ -146,7 +147,8 @@ func TestAttemptRecordsWhatTheProviderAnswers(t *testing.T) {
 				return tt.answer
 			}).Times(1)
 			conclusion := m.concludes()
-			m.attempts.Run(context.Background(), testWorkspace, domain.SendClaim{Request: request, IntegrationID: "first"}, time.Now())
+			m.attempts.Run(context.Background(), testWorkspace, domain.SendClaim{Request: request, IntegrationID: "first", Provider: domain.EmailProviderKindSMTP}, time.Now())
+			assert.Equal(t, map[string]float64{"outcome=" + attemptOutcome(tt.want) + " provider=smtp role=transactional workspace=ws1": 1}, counted(t, "sending/attempts"))
 
 			require.NotNil(t, verdict.Trace)
 			assert.Equal(t, "msg1@example.com", verdict.Trace.SMTPMessageID)
@@ -457,12 +459,14 @@ func TestPinnedEmailStaysAtItsProvider(t *testing.T) {
 }
 
 func TestLostOrRefusedCheckCallsNoProvider(t *testing.T) {
+	startCounting(t)
 	for _, lost := range []error{domain.ErrSendLeaseLost, domain.ErrSendAlreadyAccepted} {
 		m := newAttemptMocks(t, workspaceWith(emailIntegration("first", domain.EmailProviderKindSMTP)))
 		m.loads(t, testRequest(), testContact())
 		m.builds()
 		m.store.EXPECT().Authorize(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(domain.SendVerdict{}, lost)
 		m.attempts.Run(context.Background(), testWorkspace, domain.SendClaim{Request: testRequest(), IntegrationID: "first"}, time.Now())
+		assert.Empty(t, counted(t, "sending/attempts"), "whoever holds the email counts it")
 	}
 
 	m := newAttemptMocks(t, workspaceWith(emailIntegration("first", domain.EmailProviderKindSMTP)))
@@ -473,6 +477,16 @@ func TestLostOrRefusedCheckCallsNoProvider(t *testing.T) {
 	m.attempts.Run(context.Background(), testWorkspace, domain.SendClaim{Request: testRequest(), IntegrationID: "first"}, time.Now())
 	assert.Equal(t, domain.DeferReasonTransientError, conclusion.DeferReason)
 	assert.False(t, conclusion.FreeAttempt)
+}
+
+func TestUpgradeOfTheWorkspaceBeforeTheEmailLeavesGivesTheAttemptBack(t *testing.T) {
+	m := newAttemptMocks(t, workspaceWith(emailIntegration("first", domain.EmailProviderKindSMTP)))
+	m.loads(t, testRequest(), testContact())
+	m.builds()
+	m.store.EXPECT().Authorize(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(domain.SendVerdict{}, domain.ErrSendingDraining)
+	conclusion := m.concludes()
+	m.attempts.Run(context.Background(), testWorkspace, domain.SendClaim{Request: testRequest(), IntegrationID: "first"}, time.Now())
+	assert.Equal(t, domain.SendConclusion{FreeAttempt: true}, *conclusion)
 }
 
 func TestLastCheckReadsWhyAnEmailStays(t *testing.T) {
@@ -495,6 +509,7 @@ func TestLastCheckReadsWhyAnEmailStays(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			startCounting(t)
 			m := newAttemptMocks(t, workspaceWith(emailIntegration("first", domain.EmailProviderKindSMTP)))
 			m.loads(t, testRequest(), testContact())
 			m.builds()
@@ -502,6 +517,7 @@ func TestLastCheckReadsWhyAnEmailStays(t *testing.T) {
 			verdict := m.authorizes()
 			m.attempts.Run(context.Background(), testWorkspace, domain.SendClaim{Request: testRequest(), IntegrationID: "first"}, time.Now())
 			require.NotNil(t, verdict.Conclusion)
+			assert.Equal(t, map[string]float64{"outcome=" + attemptOutcome(tt.want) + " role=transactional workspace=ws1": 1}, counted(t, "sending/attempts"))
 			tt.want.RetryIn = verdict.Conclusion.RetryIn
 			assert.Equal(t, tt.want, *verdict.Conclusion)
 			assert.Nil(t, verdict.Trace)
@@ -683,7 +699,22 @@ func TestStopBeforeTheEmailLeavesGivesTheAttemptBack(t *testing.T) {
 	})
 }
 
+func TestConclusionThatIsNotOursIsNotCounted(t *testing.T) {
+	for _, lost := range []error{domain.ErrSendLeaseLost, domain.ErrSendAlreadyAccepted} {
+		startCounting(t)
+		m := newAttemptMocks(t, workspaceWith(emailIntegration("first", domain.EmailProviderKindSMTP)))
+		m.loads(t, testRequest(), testContact())
+		m.builds()
+		m.authorizes()
+		m.transport.EXPECT().Transmit(gomock.Any(), gomock.Any()).Return(nil)
+		m.store.EXPECT().Conclude(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(lost)
+		m.attempts.Run(context.Background(), testWorkspace, domain.SendClaim{Request: testRequest(), IntegrationID: "first"}, time.Now())
+		assert.Empty(t, counted(t, "sending/attempts"))
+	}
+}
+
 func TestConclusionIsWrittenAgainWhenTheDatabaseFails(t *testing.T) {
+	startCounting(t)
 	m := newAttemptMocks(t, workspaceWith(emailIntegration("first", domain.EmailProviderKindSMTP)))
 	m.loads(t, testRequest(), testContact())
 	m.builds()
@@ -694,6 +725,7 @@ func TestConclusionIsWrittenAgainWhenTheDatabaseFails(t *testing.T) {
 		m.store.EXPECT().Conclude(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil),
 	)
 	m.attempts.Run(context.Background(), testWorkspace, domain.SendClaim{Request: testRequest(), IntegrationID: "first"}, time.Now())
+	assert.Equal(t, map[string]float64{"outcome=sent role=transactional workspace=ws1": 1}, counted(t, "sending/attempts"), "once, however many times it is written")
 }
 
 func TestHistoryTextAlwaysFitsItsColumn(t *testing.T) {

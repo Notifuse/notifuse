@@ -32,3 +32,5 @@ func sendingBeforeBroadcastFailure(context.Context, string) {}
 func sendingBeforeBroadcastLock(context.Context, string) {}
 
 func sendingAfterSweepBroadcast(context.Context, string) {}
+
+func sendingAfterCopyLock(context.Context, string) {}

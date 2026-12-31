@@ -47,7 +47,7 @@ type keptRefusal struct {
 
 // unsubscribeTargets returns the lists each contact leaves, and the refusals of an address that
 // nobody holds. The contact the email was sent to leaves the list of the email even when it has
-// changed its address since.
+// changed its address since, unless it was deleted.
 func unsubscribeTargets(request domain.SendUnsubscribe, contacts returnContacts, email returnedEmail) (targets []unsubscribeTarget, refusals []keptRefusal) {
 	followed := email.sentTo(request.Address)
 	seen := map[string]bool{}
@@ -62,7 +62,7 @@ func unsubscribeTargets(request domain.SendUnsubscribe, contacts returnContacts,
 		} else {
 			refusals = append(refusals, keptRefusal{address: request.Address, listID: listID, removed: !sent})
 		}
-		if followed && email.contactID != "" && email.contactID != contacts.holder && email.listID == listID {
+		if followed && email.contactID != "" && email.contactID != contacts.holder && email.listID == listID && !contacts.erased(email) {
 			targets = append(targets, unsubscribeTarget{contactID: email.contactID, address: contacts.addresses[email.contactID], listID: listID, sent: true})
 		}
 	}
@@ -140,7 +140,7 @@ func (r *SendingRepository) Unsubscribe(ctx context.Context, workspaceID string,
 			return err
 		}
 		targets, refusals := unsubscribeTargets(request, contacts, email)
-		followed := email.sentTo(request.Address)
+		followed := email.sentTo(request.Address) && !contacts.erased(email)
 		if followed {
 			if err := proveAcceptance(ctx, tx, email, domain.SendReturn{}, at); err != nil {
 				return err
@@ -314,7 +314,7 @@ func (r *SendingRepository) RecordUnsubscribe(ctx context.Context, workspaceID, 
 			return err
 		}
 		email, err := lockReturnedEmail(ctx, tx, messageID, contacts.recipient)
-		if err != nil || !email.reachable() {
+		if err != nil || !email.reachable() || contacts.erased(email) {
 			return err
 		}
 		return writeUnsubscribe(ctx, tx, email, email.now)

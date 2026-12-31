@@ -194,7 +194,7 @@ func (r *SendingRepository) ApplyEffect(ctx context.Context, workspaceID string,
 	if !known && effect.Kind != domain.SendEffectKindAutomationExitOnReply {
 		return fmt.Errorf("unknown effect %q", effect.Kind)
 	}
-	err := r.inTx(ctx, workspaceID, true, func(tx *sql.Tx) error {
+	err := r.inTx(ctx, workspaceID, false, func(tx *sql.Tx) error {
 		sendingBeforeEffectLock(ctx, effect.ID)
 		contact, err := lockSendContact(ctx, tx, effect.ContactID)
 		if err != nil {
@@ -245,7 +245,7 @@ func (r *SendingRepository) ApplyEffects(ctx context.Context, workspaceID string
 			contactIDs = append(contactIDs, effect.ContactID)
 		}
 	}
-	err := r.inBoundedTx(ctx, workspaceID, true, effectBatchLockWait, func(tx *sql.Tx) error {
+	err := r.inBoundedTx(ctx, workspaceID, false, effectBatchLockWait, func(tx *sql.Tx) error {
 		for _, id := range ids {
 			sendingBeforeEffectLock(ctx, id)
 		}
@@ -322,6 +322,14 @@ func askForExit(ctx context.Context, tx *sql.Tx, email returnedEmail, eventID st
 	return nil
 }
 
+// journeyEmailCanLeaveSQL is true of a journey ca that has an email which can still leave: it waits, or it
+// failed and can be relaunched.
+const journeyEmailCanLeaveSQL = `EXISTS (
+				SELECT 1 FROM automation_node_executions e
+				JOIN message_history m ON m.id = e.output->>'message_id' AND m.status IN ('pending', 'failed')
+				JOIN send_request_inputs i ON i.request_id = m.id
+				WHERE e.contact_automation_id = ca.id)`
+
 // exitJourneys ends the journeys of a contact who replied. A journey that completed is ended too
 // while one of its emails can still leave: it waits, or it failed and can be relaunched.
 func exitJourneys(ctx context.Context, tx *sql.Tx, effect domain.SendEffect) error {
@@ -337,11 +345,7 @@ func exitJourneys(ctx context.Context, tx *sql.Tx, effect domain.SendEffect) err
 			SELECT ca.id, ca.automation_id, ca.status FROM outbox o
 			JOIN contact_automations ca ON `+replyExitsSQL+`
 			JOIN automations a ON a.id = ca.automation_id AND a.exit_on_reply AND a.deleted_at IS NULL
-			WHERE o.id = $1 AND (ca.status = 'active' OR ca.status = 'completed' AND EXISTS (
-				SELECT 1 FROM automation_node_executions e
-				JOIN message_history m ON m.id = e.output->>'message_id' AND m.status IN ('pending', 'failed')
-				JOIN send_request_inputs i ON i.request_id = m.id
-				WHERE e.contact_automation_id = ca.id))
+			WHERE o.id = $1 AND (ca.status = 'active' OR ca.status = 'completed' AND `+journeyEmailCanLeaveSQL+`)
 		), exited AS (
 			UPDATE contact_automations ca SET status = 'exited', scheduled_at = NULL, exit_reason = 'replied' FROM ending WHERE ca.id = ending.id
 		), counts AS (
@@ -361,7 +365,7 @@ func exitJourneys(ctx context.Context, tx *sql.Tx, effect domain.SendEffect) err
 
 // FinishEffect ends an effect that was carried out elsewhere, such as an email to the owners.
 func (r *SendingRepository) FinishEffect(ctx context.Context, workspaceID string, effect domain.SendEffect) error {
-	return r.inTx(ctx, workspaceID, true, func(tx *sql.Tx) error {
+	return r.inTx(ctx, workspaceID, false, func(tx *sql.Tx) error {
 		if err := lockEffect(ctx, tx, effect); err != nil {
 			return err
 		}
@@ -397,7 +401,7 @@ func lockEffect(ctx context.Context, tx *sql.Tx, effect domain.SendEffect) error
 
 // RetryEffect makes an effect wait for delay.
 func (r *SendingRepository) RetryEffect(ctx context.Context, workspaceID string, effect domain.SendEffect, delay time.Duration) error {
-	return r.inTx(ctx, workspaceID, true, func(tx *sql.Tx) error {
+	return r.inTx(ctx, workspaceID, false, func(tx *sql.Tx) error {
 		if err := lockEffect(ctx, tx, effect); err != nil {
 			return err
 		}
@@ -411,7 +415,7 @@ func (r *SendingRepository) RetryEffect(ctx context.Context, workspaceID string,
 
 // AbandonEffect deletes an effect that could not be carried out.
 func (r *SendingRepository) AbandonEffect(ctx context.Context, workspaceID string, effect domain.SendEffect) error {
-	return r.inTx(ctx, workspaceID, true, func(tx *sql.Tx) error {
+	return r.inTx(ctx, workspaceID, false, func(tx *sql.Tx) error {
 		if err := lockEffect(ctx, tx, effect); err != nil {
 			return err
 		}

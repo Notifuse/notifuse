@@ -110,9 +110,10 @@ func (s *Server) Start() error {
 	return nil
 }
 
-// Shutdown gracefully shuts down the SMTP server, draining in-flight
-// SMTP sessions until they complete or the context expires.
+// Shutdown gracefully shuts down the SMTP server: it refuses new messages, for the client to send
+// them again, and waits for the sessions until they complete or the context expires.
 func (s *Server) Shutdown(ctx context.Context) error {
+	s.backend.stopping.Store(true)
 	s.logger.Info("Shutting down SMTP bridge server")
 
 	err := s.server.Shutdown(ctx)

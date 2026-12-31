@@ -139,7 +139,7 @@ func TestOutcomesOfABroadcast(t *testing.T) {
 func TestRelaunchOfTheNextRecipients(t *testing.T) {
 	state := sendingState()
 	state.Relaunching, state.RelaunchedTo = true, 10
-	failed := sqlStep{text: `m.status IN ('failed', 'expired') ORDER BY r.recipient_rank LIMIT $5`, rows: [][]driver.Value{{12, sendingTestContact, "a"}, {15, otherTestContact, "b"}}}
+	failed := sqlStep{text: `m.status IN ('failed', 'expired') AND m.cause IS DISTINCT FROM 'expired_while_paused' AND m.contact_email <> 'DELETED_EMAIL' ORDER BY r.recipient_rank LIMIT $5`, rows: [][]driver.Value{{12, sendingTestContact, "a"}, {15, otherTestContact, "b"}}}
 	again, progress := write(`'marketing', $4, $5, a.contact_id`), write(`SET relaunch_active = more.left`)
 	call := func(repo *SendingRepository, allowed func(domain.BroadcastState) bool) (bool, error) {
 		return repo.RelaunchBroadcastEmails(context.Background(), "ws", testRun, testSlice, allowed)
@@ -187,6 +187,6 @@ func TestEndOfARun(t *testing.T) {
 		`execution_attempts = GREATEST(execution_attempts, 1)`:     func(repo *SendingRepository) error { return repo.RetryBroadcast(ctx, "ws", testRun, time.Minute) },
 	} {
 		requireAllOrNothing(t, []sqlStep{engineReady(), write(text)}, call)
-		require.NoError(t, runSending(t, true, []sqlStep{read(engineReady().text, 1, "draining"), write(text)}, call), "a run ends while the workspace is upgraded")
+		assert.ErrorIs(t, runSending(t, false, []sqlStep{read(engineReady().text, 1, "draining")}, call), domain.ErrSendingDraining, "a run ends with its lease while the workspace is upgraded")
 	}
 }

@@ -127,6 +127,23 @@ func (mr *MockDataRetentionRepositoryMockRecorder) DropWebAnalyticsMonth(arg0, a
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DropWebAnalyticsMonth", reflect.TypeOf((*MockDataRetentionRepository)(nil).DropWebAnalyticsMonth), arg0, arg1, arg2, arg3)
 }
 
+// EmptyOldMessages mocks base method.
+func (m *MockDataRetentionRepository) EmptyOldMessages(arg0 context.Context, arg1 string, arg2 time.Time, arg3 domain.OldMessagesPosition, arg4 int) (int64, domain.OldMessagesPosition, bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "EmptyOldMessages", arg0, arg1, arg2, arg3, arg4)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(domain.OldMessagesPosition)
+	ret2, _ := ret[2].(bool)
+	ret3, _ := ret[3].(error)
+	return ret0, ret1, ret2, ret3
+}
+
+// EmptyOldMessages indicates an expected call of EmptyOldMessages.
+func (mr *MockDataRetentionRepositoryMockRecorder) EmptyOldMessages(arg0, arg1, arg2, arg3, arg4 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "EmptyOldMessages", reflect.TypeOf((*MockDataRetentionRepository)(nil).EmptyOldMessages), arg0, arg1, arg2, arg3, arg4)
+}
+
 // ErasureQueue mocks base method.
 func (m *MockDataRetentionRepository) ErasureQueue(arg0 context.Context, arg1 string, arg2 time.Time, arg3 *domain.ErasureRequest, arg4 int) ([]domain.ErasureRequest, error) {
 	m.ctrl.T.Helper()

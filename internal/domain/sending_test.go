@@ -9,7 +9,7 @@ import (
 // Stored values cannot be renamed: rows already written keep the old one. The constants of each
 // type listed here are compared with those the code declares, so adding, removing or changing one
 // is a deliberate edit of this table, and of the CHECK constraint when its column has one.
-// AttemptPhase and RefusalTarget are not stored; the decisions list every value of them.
+// AttemptPhase, RefusalTarget and SendPurge are not stored; the decisions list every value of them.
 func TestSendingStoredValues(t *testing.T) {
 	want := map[string][]string{
 		"SendSource":               {"broadcast", "automation", "transactional", "smtp_relay", "auth_hook", "double_optin"},
@@ -31,8 +31,8 @@ func TestSendingStoredValues(t *testing.T) {
 		"BroadcastPauseCause":      {"user_manual", "data_feed_error", "sender_removed", "template_deleted", "monthly_cap", "upgrade"},
 		"BroadcastFailureReason":   {"list_deleted", "segment_deleted", "execution_max_attempts"},
 		"BroadcastCopyState":       {"none", "ready", "purging", "purged"},
-		"BroadcastExecutionStep":   {"freeze_audience", "materialize_sample", "wait_winner", "materialize_remainder", "relaunch_slice", "finalize"},
 		"AttemptPhase":             {"refused", "no_answer", "unknown", "accepted"},
+		"SendPurge":                {"send_request_inputs", "outbox", "provider_events", "integration_cap_buckets", "address_states", "broadcast_recipients", "stray_broadcast_recipients"},
 		"RefusalTarget":            {"provider", "rate", "daily_quota", "account", "recipient", "content", "local", "unknown"},
 	}
 	for typeName, values := range want {
@@ -41,4 +41,20 @@ func TestSendingStoredValues(t *testing.T) {
 			assert.LessOrEqual(t, len(value), 50, "%s %q does not fit its column", typeName, value)
 		}
 	}
+}
+
+func TestSendPurgesAreAllListed(t *testing.T) {
+	var listed []string
+	for _, purge := range SendPurges {
+		listed = append(listed, string(purge))
+	}
+	assert.Equal(t, declaredStringConstants(t, "SendPurge"), sortedCopy(listed), "a purge that is not listed never runs")
+}
+
+func TestSendRequestStatusesAreAllListed(t *testing.T) {
+	var listed []string
+	for _, status := range SendRequestStatuses {
+		listed = append(listed, string(status))
+	}
+	assert.Equal(t, declaredStringConstants(t, "SendRequestStatus"), sortedCopy(listed), "a status that is not listed never shows in the metrics")
 }

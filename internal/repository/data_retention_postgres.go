@@ -17,11 +17,25 @@ import (
 
 type dataRetentionRepository struct {
 	workspaceRepo domain.WorkspaceRepository
+	// sending is the repository of the sending engine, or nil while the workspaces do not have its tables.
+	sending *SendingRepository
+}
+
+// DataRetentionOption changes how the repository of the retention engine works.
+type DataRetentionOption func(*dataRetentionRepository)
+
+// WithSendingEngine keeps what the emails of the sending engine still need, and ends those that wait.
+func WithSendingEngine(sending *SendingRepository) DataRetentionOption {
+	return func(r *dataRetentionRepository) { r.sending = sending }
 }
 
 // NewDataRetentionRepository creates the PostgreSQL repository of the retention engine.
-func NewDataRetentionRepository(workspaceRepo domain.WorkspaceRepository) domain.DataRetentionRepository {
-	return &dataRetentionRepository{workspaceRepo: workspaceRepo}
+func NewDataRetentionRepository(workspaceRepo domain.WorkspaceRepository, options ...DataRetentionOption) domain.DataRetentionRepository {
+	r := &dataRetentionRepository{workspaceRepo: workspaceRepo}
+	for _, option := range options {
+		option(r)
+	}
+	return r
 }
 
 // inPurge runs fn in a transaction with notifuse.retention_purge on: the segment triggers
@@ -40,6 +54,18 @@ func inPurge(ctx context.Context, db *sql.DB, fn func(tx *sql.Tx) error) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// inPurge is inPurge for a workspace of the sending engine too: an upgrade refuses it.
+func (r *dataRetentionRepository) inPurge(ctx context.Context, db *sql.DB, fn func(tx *sql.Tx) error) error {
+	return inPurge(ctx, db, func(tx *sql.Tx) error {
+		if r.sending != nil {
+			if err := enterEngine(ctx, tx, false, 0); err != nil {
+				return err
+			}
+		}
+		return fn(tx)
+	})
 }
 
 // expiredContactPredicate is the D5 clock against $2, on contacts c joined with their
@@ -135,6 +161,15 @@ func (r *dataRetentionRepository) CountExpiredContacts(ctx context.Context, work
 	return contacts, optOuts, nil
 }
 
+// dateLeftAddressesSQL dates the addresses $1 that something stops, when their contacts are deleted: they
+// are known for as long from now as the opt-outs are.
+const dateLeftAddressesSQL = `WITH stopped AS (
+		SELECT a.address_hash FROM address_states a
+		WHERE a.address_hash IN (SELECT contact_opt_out_hash(gone.email) FROM unnest($1::text[]) AS gone(email)) AND ` + activeSuppressionSQL + `
+		ORDER BY a.address_hash FOR UPDATE OF a
+	)
+	UPDATE address_states a SET last_activity_at = clock_timestamp() FROM stopped WHERE a.address_hash = stopped.address_hash`
+
 // The statements of the purge transaction take the contacts it deletes as two arrays of the
 // same order: $1 their ids, $2 the address each one holds, read under the lock on its row.
 const (
@@ -190,13 +225,19 @@ func (r *dataRetentionRepository) DeleteExpiredContacts(ctx context.Context, wor
 	var deleted, emails []string
 	var optOuts int64
 	q.AfterContactID = "" // the recheck covers the given contacts, wherever the listing stood
-	err = inPurge(ctx, db, func(tx *sql.Tx) error {
+	err = r.inPurge(ctx, db, func(tx *sql.Tx) error {
 		// The exemptions are locked for the transaction and checked again: an exempt list or
 		// segment deleted since the run started, or a segment being rebuilt, would let its
 		// members through the NOT EXISTS below. Deleting or rebuilding one waits for this
 		// transaction; one already gone stops the category.
 		if err := lockExemptions(ctx, tx, q.ExemptListIDs, q.ExemptSegmentIDs); err != nil {
 			return err
+		}
+		if r.sending != nil {
+			// Locked in a statement of their own: the check that follows sees whatever they did until then.
+			if _, err := tx.ExecContext(ctx, `SELECT 1 FROM contacts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`, pq.Array(contactIDs)); err != nil {
+				return fmt.Errorf("failed to lock expired contacts: %w", err)
+			}
 		}
 		args := append(expiredArgs(q), pq.Array(contactIDs))
 		rows, err := tx.QueryContext(ctx, `SELECT c.id::text, c.email `+expiredContactsFrom+`c.id = ANY($6::uuid[]) AND `+expiredContactPredicate+`
@@ -222,6 +263,14 @@ func (r *dataRetentionRepository) DeleteExpiredContacts(ctx context.Context, wor
 			return nil
 		}
 		doomed, addresses := pq.Array(deleted), pq.Array(emails)
+		if r.sending != nil {
+			if err := emptyUnnamedMessages(ctx, tx, emails); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, dateLeftAddressesSQL, addresses); err != nil {
+				return fmt.Errorf("failed to date the addresses of expired contacts: %w", err)
+			}
+		}
 		result, err := tx.ExecContext(ctx, deleteExpiredListRowsSQL, doomed, addresses, string(domain.OptOutHashSourceRetention))
 		if err != nil {
 			return fmt.Errorf("failed to record opt-out hashes: %w", err)
@@ -229,8 +278,12 @@ func (r *dataRetentionRepository) DeleteExpiredContacts(ctx context.Context, wor
 		if optOuts, err = result.RowsAffected(); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, deleteExpiredQueuedMailSQL, doomed, addresses); err != nil {
-			return fmt.Errorf("failed to delete expired contacts: %w", err)
+		// The sending engine ends the emails that wait from the requests, one by one: their last
+		// check finds nobody meanwhile.
+		if r.sending == nil {
+			if _, err := tx.ExecContext(ctx, deleteExpiredQueuedMailSQL, doomed, addresses); err != nil {
+				return fmt.Errorf("failed to delete expired contacts: %w", err)
+			}
 		}
 		for _, statement := range []string{
 			`DELETE FROM contact_segments WHERE contact_id = ANY($1::uuid[])`,
@@ -387,6 +440,17 @@ var purgeStatements = map[domain.RetentionCategory]string{
 		WHERE ce.event_name = d.event_name AND ce.external_id = d.external_id`,
 }
 
+// With the sending engine, a journey stays while one of its emails can still leave: the last check of the
+// email reads it. The email is stored with the end of its journey, so whoever sees one sees the other.
+// In no order: sorting would read every journey and its emails again for each slice.
+const (
+	finishedJourneysSQL = `FROM contact_automations ca
+		WHERE ca.status IN ('completed', 'exited', 'failed') AND ca.entered_at < $1 AND NOT ` + journeyEmailCanLeaveSQL
+	purgeFinishedJourneysSQL = `WITH doomed AS (SELECT ca.id ` + finishedJourneysSQL + ` LIMIT $2)
+		DELETE FROM contact_automations t USING doomed WHERE t.id = doomed.id`
+	countFinishedJourneysSQL = `SELECT COUNT(*) ` + finishedJourneysSQL
+)
+
 var countStatements = map[domain.RetentionCategory]string{
 	domain.RetentionMessageHistory:       `SELECT COUNT(*) FROM message_history WHERE created_at < $1 AND contact_email <> 'DELETED_EMAIL'`,
 	domain.RetentionContactTimeline:      `SELECT COUNT(*) FROM contact_timeline WHERE created_at < $1`,
@@ -468,10 +532,10 @@ func (r *dataRetentionRepository) PurgeCategory(ctx context.Context, workspaceID
 	if err != nil {
 		return 0, err
 	}
-	if category == domain.RetentionMessageHistory {
-		return r.redactMessageHistory(ctx, db, before, limit)
-	}
 	statement, ok := purgeStatements[category]
+	if r.sending != nil && category == domain.RetentionAutomationHistory {
+		statement = purgeFinishedJourneysSQL
+	}
 	if !ok {
 		return 0, fmt.Errorf("no purge statement for %s", category)
 	}
@@ -485,7 +549,7 @@ func (r *dataRetentionRepository) PurgeCategory(ctx context.Context, workspaceID
 		args = append(args, pq.Array(nonNil(engagementEventNames)))
 	}
 	var affected int64
-	err = inPurge(ctx, db, func(tx *sql.Tx) error {
+	err = r.inPurge(ctx, db, func(tx *sql.Tx) error {
 		result, err := tx.ExecContext(ctx, statement, args...)
 		if err != nil {
 			return err
@@ -532,12 +596,27 @@ func (r *dataRetentionRepository) redactMessageHistory(ctx context.Context, db *
 	return redacted, nil
 }
 
+func (r *dataRetentionRepository) EmptyOldMessages(ctx context.Context, workspaceID string, before time.Time, from domain.OldMessagesPosition, limit int) (int64, domain.OldMessagesPosition, bool, error) {
+	if r.sending != nil {
+		return r.sending.emptyOldMessages(ctx, workspaceID, before, from, limit)
+	}
+	db, err := r.db(ctx, workspaceID)
+	if err != nil {
+		return 0, from, false, err
+	}
+	redacted, err := r.redactMessageHistory(ctx, db, before, limit)
+	return redacted, from, redacted >= int64(limit), err
+}
+
 func (r *dataRetentionRepository) CountCategory(ctx context.Context, workspaceID string, category domain.RetentionCategory, before time.Time) (int64, error) {
 	db, err := r.db(ctx, workspaceID)
 	if err != nil {
 		return 0, err
 	}
 	statement, ok := countStatements[category]
+	if r.sending != nil && category == domain.RetentionAutomationHistory {
+		statement = countFinishedJourneysSQL
+	}
 	if !ok {
 		return 0, fmt.Errorf("no count statement for %s", category)
 	}

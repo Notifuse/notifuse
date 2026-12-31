@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql/driver"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -1864,4 +1865,56 @@ func TestWebhookDeliveryRepository_GetPendingForWorkspace_LogsNothingOnACleanBat
 	require.NoError(t, err)
 	assert.Len(t, deliveries, 1)
 	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestWebhookDeliveryRepository_CleanupOldDeliveries(t *testing.T) {
+	const cutoff = `^SELECT NOW\(\) - INTERVAL '1 day' \* \$1$`
+	before := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	const slice = `(?s)created_at < \$1 ORDER BY created_at LIMIT \$2 FOR UPDATE SKIP LOCKED.*DELETE FROM webhook_deliveries d USING old`
+	setup := func(t *testing.T, options ...WebhookDeliveryOption) (domain.WebhookDeliveryRepository, sqlmock.Sqlmock) {
+		ctrl := gomock.NewController(t)
+		workspaces := mocks.NewMockWorkspaceRepository(ctrl)
+		db, mock, err := sqlmock.New()
+		require.NoError(t, err)
+		t.Cleanup(func() {
+			assert.NoError(t, mock.ExpectationsWereMet())
+			_ = db.Close()
+		})
+		workspaces.EXPECT().GetConnection(gomock.Any(), "ws").Return(db, nil).AnyTimes()
+		return NewWebhookDeliveryRepository(workspaces, permissiveRepoLogger(ctrl), options...), mock
+	}
+	t.Run("all at once without the index", func(t *testing.T) {
+		repo, mock := setup(t)
+		mock.ExpectExec(`^DELETE FROM webhook_deliveries WHERE created_at < NOW\(\) - INTERVAL '1 day' \* \$1$`).WithArgs(7).WillReturnResult(sqlmock.NewResult(0, 9))
+		deleted, err := repo.CleanupOldDeliveries(context.Background(), "ws", 7)
+		require.NoError(t, err)
+		assert.EqualValues(t, 9, deleted)
+	})
+	for _, days := range []int{7, 30} {
+		t.Run(fmt.Sprintf("in slices, %d days", days), func(t *testing.T) {
+			repo, mock := setup(t, WithDeliveriesDeletedInSlices())
+			mock.ExpectQuery(cutoff).WithArgs(days).WillReturnRows(sqlmock.NewRows([]string{"before"}).AddRow(before)) // once
+			mock.ExpectExec(slice).WithArgs(before, oldDeliveriesAtOnce).WillReturnResult(sqlmock.NewResult(0, oldDeliveriesAtOnce))
+			mock.ExpectExec(slice).WithArgs(before, oldDeliveriesAtOnce).WillReturnResult(sqlmock.NewResult(0, 3))
+			deleted, err := repo.CleanupOldDeliveries(context.Background(), "ws", days)
+			require.NoError(t, err)
+			assert.EqualValues(t, oldDeliveriesAtOnce+3, deleted)
+		})
+	}
+	t.Run("without the date limit nothing is deleted", func(t *testing.T) {
+		repo, mock := setup(t, WithDeliveriesDeletedInSlices())
+		mock.ExpectQuery(cutoff).WillReturnError(errors.New("boom"))
+		deleted, err := repo.CleanupOldDeliveries(context.Background(), "ws", 7)
+		require.Error(t, err)
+		assert.Zero(t, deleted)
+	})
+	t.Run("a slice that fails tells what the others deleted", func(t *testing.T) {
+		repo, mock := setup(t, WithDeliveriesDeletedInSlices())
+		mock.ExpectQuery(cutoff).WillReturnRows(sqlmock.NewRows([]string{"before"}).AddRow(before))
+		mock.ExpectExec(slice).WillReturnResult(sqlmock.NewResult(0, oldDeliveriesAtOnce))
+		mock.ExpectExec(slice).WillReturnError(errors.New("boom"))
+		deleted, err := repo.CleanupOldDeliveries(context.Background(), "ws", 7)
+		require.Error(t, err)
+		assert.EqualValues(t, oldDeliveriesAtOnce, deleted)
+	})
 }

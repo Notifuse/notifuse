@@ -1,6 +1,6 @@
 package domain
 
-//go:generate mockgen -destination mocks/mock_contact_erasure_repository.go -package mocks github.com/Notifuse/notifuse/internal/domain ContactErasureRepository
+//go:generate mockgen -destination mocks/mock_contact_erasure_repository.go -package mocks github.com/Notifuse/notifuse/internal/domain ContactErasureRepository,SendErasureRepository
 
 import (
 	"context"
@@ -128,7 +128,25 @@ type ContactErasureRepository interface {
 	// address, and only if no contact holds that address.
 	DeleteWebhookDeliveries(ctx context.Context, workspaceID string, scope ErasureScope) (int64, error)
 
+	// DeleteWebhookDeliveriesOf is DeleteWebhookDeliveries for several contacts that are gone, in
+	// one reading of the table.
+	DeleteWebhookDeliveriesOf(ctx context.Context, workspaceID string, scopes []ErasureScope) (int64, error)
+
 	// PurgeOptOutHashes deletes the hashes recorded before recordedBefore, and those of
 	// lists that were deleted since. It reports how many it deleted.
 	PurgeOptOutHashes(ctx context.Context, workspaceID string, recordedBefore time.Time) (int64, error)
+}
+
+// SendErasureRepository erases what the sending engine keeps of a contact. The row of the contact
+// decides: whatever the engine writes about somebody locks it first, and writes nothing personal
+// once it is gone.
+type SendErasureRepository interface {
+	// EndContactEmails ends the emails that wait for a contact about to be deleted, and empties the
+	// messages at the address that name no contact: nothing would link them to this one later. An
+	// email that an attempt holds is left to it.
+	EndContactEmails(ctx context.Context, workspaceID string, scope ErasureScope) error
+
+	// EraseContactEmails erases the rest once the contact is gone. It reports false while an attempt
+	// still holds one of the emails: the erasure is then finished by a later pass.
+	EraseContactEmails(ctx context.Context, workspaceID string, scope ErasureScope) (done bool, err error)
 }

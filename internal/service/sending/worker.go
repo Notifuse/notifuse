@@ -55,7 +55,7 @@ func (c WorkerConfig) withDefaults() WorkerConfig {
 	duration(&c.StaleAfter, time.Minute)
 	duration(&c.SweepInterval, 10*time.Second)
 	duration(&c.StepTimeout, 15*time.Second)
-	duration(&c.StopTimeout, transmitTimeout+concludeTimeout)
+	duration(&c.StopTimeout, authorizeTimeout+transmitTimeout+concludeTimeout)
 	return c
 }
 
@@ -110,19 +110,25 @@ type broadcastRunner interface {
 	Run(ctx context.Context, workspaceID string, moved func()) (time.Duration, error)
 }
 
+// purgeRunner goes on with the purge of a workspace (Maintenance).
+type purgeRunner interface {
+	Run(ctx context.Context, workspaceID string)
+}
+
 // Worker sends the emails of every workspace. Each server runs one.
 type Worker struct {
-	queue      QueueStore
-	index      WorkIndex
-	attempts   attemptRunner
-	broadcasts broadcastRunner
-	sweep      batchRunner
-	effects    effectRunner
-	alerts     batchRunner
-	limits     *limits
-	workspaces Workspaces
-	logger     logger.Logger
-	config     WorkerConfig
+	queue       QueueStore
+	index       WorkIndex
+	attempts    attemptRunner
+	broadcasts  broadcastRunner
+	sweep       batchRunner
+	effects     effectRunner
+	alerts      batchRunner
+	maintenance purgeRunner
+	limits      *limits
+	workspaces  Workspaces
+	logger      logger.Logger
+	config      WorkerConfig
 
 	slots  *slots
 	visits chan struct{}
@@ -135,6 +141,8 @@ type Worker struct {
 	// broadcasting holds the workspaces whose broadcasts are worked on, one run each: copies of two large
 	// audiences would hold all the connections of a workspace.
 	broadcasting map[string]bool
+	// purging holds the workspaces being purged, one run each.
+	purging map[string]bool
 	// paused holds the workspaces whose last visit failed, until when.
 	paused map[string]time.Time
 	// touched holds the workspaces where an email was concluded since the last round, which the
@@ -172,6 +180,7 @@ type visit struct {
 	// next is the integration the next look starts with, so that none is always last.
 	next      int
 	lastSweep time.Time
+	lastPurge time.Time
 	// restUntil is when to search again for the emails of an integration that had none, and rested
 	// is set when the last look left one alone for that.
 	restUntil map[string]time.Time
@@ -207,16 +216,16 @@ func (v *visit) rests(integrationID string) bool {
 }
 
 // NewWorker returns a Worker.
-func NewWorker(queue QueueStore, index WorkIndex, attempts *Attempts, broadcasts *Broadcasts, sweep *Sweep, effects *Effects, alerts *ChainAlerts, workspaces Workspaces, logger logger.Logger, config WorkerConfig) *Worker {
-	return newWorker(queue, index, attempts, broadcasts, sweep, effects, alerts, workspaces, logger, config)
+func NewWorker(queue QueueStore, index WorkIndex, attempts *Attempts, broadcasts *Broadcasts, sweep *Sweep, effects *Effects, alerts *ChainAlerts, maintenance *Maintenance, workspaces Workspaces, logger logger.Logger, config WorkerConfig) *Worker {
+	return newWorker(queue, index, attempts, broadcasts, sweep, effects, alerts, maintenance, workspaces, logger, config)
 }
 
-func newWorker(queue QueueStore, index WorkIndex, attempts attemptRunner, broadcasts broadcastRunner, sweep batchRunner, effects effectRunner, alerts batchRunner, workspaces Workspaces, logger logger.Logger, config WorkerConfig) *Worker {
+func newWorker(queue QueueStore, index WorkIndex, attempts attemptRunner, broadcasts broadcastRunner, sweep batchRunner, effects effectRunner, alerts batchRunner, maintenance purgeRunner, workspaces Workspaces, logger logger.Logger, config WorkerConfig) *Worker {
 	config = config.withDefaults()
 	return &Worker{
-		queue: queue, index: index, attempts: attempts, broadcasts: broadcasts, sweep: sweep, effects: effects, alerts: alerts, limits: newLimits(queue), workspaces: workspaces, logger: logger, config: config,
+		queue: queue, index: index, attempts: attempts, broadcasts: broadcasts, sweep: sweep, effects: effects, alerts: alerts, maintenance: maintenance, limits: newLimits(queue), workspaces: workspaces, logger: logger, config: config,
 		slots: newSlots(config.PerWorkspace, config.PerServer), visits: make(chan struct{}, config.Visits), wake: make(chan struct{}, 1),
-		visited: map[string]*visit{}, broadcasting: map[string]bool{}, paused: map[string]time.Time{}, touched: map[string]struct{}{}, runs: map[slotKey]int{},
+		visited: map[string]*visit{}, broadcasting: map[string]bool{}, purging: map[string]bool{}, paused: map[string]time.Time{}, touched: map[string]struct{}{}, runs: map[slotKey]int{},
 	}
 }
 
@@ -504,6 +513,10 @@ func (w *Worker) look(ctx context.Context, running *sync.WaitGroup, workspaceID 
 	if err := w.moveBroadcasts(ctx, running, workspaceID, v); err != nil {
 		return false, err
 	}
+	if time.Since(v.lastPurge) >= w.config.SweepInterval { // a sweep that goes on for hours does not hold it
+		v.lastPurge = time.Now()
+		w.purge(ctx, running, workspaceID)
+	}
 	again := false
 	if time.Since(v.lastSweep) >= w.config.SweepInterval {
 		if again, err = w.sweep.Run(stepCtx, workspaceID); err != nil {
@@ -550,6 +563,25 @@ func (w *Worker) apply(ctx context.Context, running *sync.WaitGroup, workspaceID
 		w.mu.Unlock()
 	}()
 	return nil
+}
+
+// purge goes on with the purge of a workspace beside its claims. Neither they nor the end of the visit wait
+// for it.
+func (w *Worker) purge(ctx context.Context, running *sync.WaitGroup, workspaceID string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.purging[workspaceID] {
+		return
+	}
+	w.purging[workspaceID] = true
+	running.Add(1)
+	go func() {
+		defer running.Done()
+		w.maintenance.Run(ctx, workspaceID)
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		delete(w.purging, workspaceID)
+	}()
 }
 
 // moveBroadcasts works on the broadcasts of a workspace beside its claims, one at a time: copying a large
@@ -683,6 +715,9 @@ func (w *Worker) claimFor(ctx, stepCtx context.Context, running *sync.WaitGroup,
 	if errors.Is(err, domain.ErrIntegrationBusy) {
 		w.release(key, got)
 		return nil // the other integrations do not wait for this one
+	}
+	for i := range claims {
+		claims[i].Provider = r.provider
 	}
 	if err == nil {
 		if !found {

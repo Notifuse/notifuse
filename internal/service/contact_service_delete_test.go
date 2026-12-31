@@ -612,3 +612,119 @@ func TestContactService_EraseDeletedContact(t *testing.T) {
 		assert.Contains(t, err.Error(), "erasure repository is not configured")
 	})
 }
+
+// expectSendingPass expects the pass over a contact who is gone with the sending engine, without the webhook
+// deliveries, and returns what the engine reports.
+func (h *deletionHarness) expectSendingPass(engine *mocks.MockSendErasureRepository, request domain.ErasureRequest, settled, erased bool, err error) []*gomock.Call {
+	ctx, ws, scope := h.ctx, deletionWorkspace, request.Scope()
+	calls := []*gomock.Call{h.erasure.EXPECT().RequestIsSettled(ctx, ws, request.ID).Return(settled, nil)}
+	if request.ContactID != "" {
+		calls = append(calls,
+			h.customEvents.EXPECT().DeleteForEmail(ctx, ws, request.ContactID).Return(nil), h.segments.EXPECT().DeleteForEmail(ctx, ws, request.ContactID).Return(nil),
+			h.timeline.EXPECT().DeleteForEmail(ctx, ws, request.ContactID).Return(nil), h.segmentQueue.EXPECT().RemoveFromQueue(ctx, ws, request.ContactID).Return(nil),
+			h.erasure.EXPECT().DeleteJourneys(ctx, ws, request.ContactID).Return(nil), h.erasure.EXPECT().DeleteEngagement(ctx, ws, request.ContactID).Return(nil))
+	}
+	calls = append(calls, h.queue.EXPECT().DeleteForContact(ctx, ws, scope).Return(int64(0), nil), engine.EXPECT().EraseContactEmails(ctx, ws, scope).Return(erased, err))
+	if err != nil {
+		return calls
+	}
+	return append(calls, h.inbound.EXPECT().DeleteForContact(ctx, ws, scope).Return(nil))
+}
+
+func newSendingDeletionHarness(t *testing.T) (*deletionHarness, *mocks.MockSendErasureRepository) {
+	t.Helper()
+	h := newDeletionHarness(t)
+	engine := mocks.NewMockSendErasureRepository(gomock.NewController(t))
+	h.service.SetSendErasureRepository(engine)
+	return h, engine
+}
+
+func TestContactService_DeleteContactWithTheSendingEngine(t *testing.T) {
+	request := domain.ErasureRequest{ID: deletionRequestID, Email: deletedEmail, ContactID: deletedContactID}
+	alive := domain.ErasureScope{ContactID: deletedContactID, Email: deletedEmail, ContactAlive: true}
+	// The emails that wait end first. The messages are emptied once the contact row is gone, and not before: the
+	// mock of the history expects nothing.
+	expect := func(h *deletionHarness, engine *mocks.MockSendErasureRepository, erased bool) []*gomock.Call {
+		ctx, ws := h.ctx, deletionWorkspace
+		h.authenticated()
+		calls := []*gomock.Call{
+			h.contacts.EXPECT().GetContactByEmail(ctx, ws, deletedEmail).Return(h.contact(), nil),
+			h.erasure.EXPECT().OpenRequest(ctx, ws, deletedContactID, deletedEmail).Return(&request, nil),
+			engine.EXPECT().EndContactEmails(ctx, ws, alive).Return(nil),
+			h.queue.EXPECT().DeleteForContact(ctx, ws, alive).Return(int64(0), nil),
+			h.inbound.EXPECT().DeleteForContact(ctx, ws, alive).Return(nil),
+			h.erasure.EXPECT().DeleteContact(ctx, ws, request, false, domain.OptOutHashSourceDelete).Return(deletedEmail, true, nil),
+		}
+		calls = append(calls, h.expectSendingPass(engine, request, true, erased, nil)...)
+		return append(calls,
+			h.erasure.EXPECT().DeleteWebhookDeliveries(ctx, ws, request.Scope()).Return(int64(0), nil),
+			h.web.EXPECT().AnonymizeContact(ctx, ws, request.Scope()).Return(nil))
+	}
+	remove := func(h *deletionHarness) error {
+		return h.service.DeleteContact(h.ctx, deletionWorkspace, domain.ContactDesignation{Email: deletedEmail}, domain.DeleteContactOptions{})
+	}
+	t.Run("everything is erased", func(t *testing.T) {
+		h, engine := newSendingDeletionHarness(t)
+		calls := expect(h, engine, true)
+		gomock.InOrder(append(calls, h.erasure.EXPECT().CloseRequest(h.ctx, deletionWorkspace, request.ID).Return(nil))...)
+		require.NoError(t, remove(h))
+	})
+	t.Run("an email is leaving: the request stays", func(t *testing.T) {
+		h, engine := newSendingDeletionHarness(t)
+		gomock.InOrder(expect(h, engine, false)...)
+		require.NoError(t, remove(h))
+	})
+	t.Run("the workspace is being upgraded: nothing is deleted", func(t *testing.T) {
+		h, engine := newSendingDeletionHarness(t)
+		h.authenticated()
+		h.contacts.EXPECT().GetContactByEmail(h.ctx, deletionWorkspace, deletedEmail).Return(h.contact(), nil)
+		h.erasure.EXPECT().OpenRequest(h.ctx, deletionWorkspace, deletedContactID, deletedEmail).Return(&request, nil)
+		engine.EXPECT().EndContactEmails(h.ctx, deletionWorkspace, alive).Return(domain.ErrSendingBusy)
+		require.ErrorIs(t, remove(h), domain.ErrSendingBusy)
+	})
+}
+
+func TestContactService_EraseDeletedContacts(t *testing.T) {
+	first := domain.ErasureRequest{ID: "a", Email: "a@example.com", ContactID: deletedContactID}
+	second := domain.ErasureRequest{ID: "b", Email: "b@example.com"}
+	third := domain.ErasureRequest{ID: "c", Email: "c@example.com"}
+	boom := errors.New("boom")
+
+	t.Run("without the sending engine, one by one", func(t *testing.T) {
+		h := newDeletionHarness(t)
+		calls := h.expectErasure(first)
+		calls = append(calls, h.erasure.EXPECT().RequestIsSettled(h.ctx, deletionWorkspace, second.ID).Return(false, boom))
+		gomock.InOrder(append(calls, h.expectErasure(third)...)...)
+		failures := h.service.EraseDeletedContacts(h.ctx, deletionWorkspace, []domain.ErasureRequest{first, second, third})
+		require.Len(t, failures, 1)
+		assert.ErrorIs(t, failures["b"], boom)
+	})
+	t.Run("the deliveries of all of them at once, before any request is removed", func(t *testing.T) {
+		h, engine := newSendingDeletionHarness(t)
+		ctx, ws := h.ctx, deletionWorkspace
+		calls := append(h.expectSendingPass(engine, first, true, true, nil), h.web.EXPECT().AnonymizeContact(ctx, ws, first.Scope()).Return(nil))
+		calls = append(calls, h.expectSendingPass(engine, second, true, true, boom)...)
+		calls = append(append(calls, h.expectSendingPass(engine, third, false, true, nil)...), h.web.EXPECT().AnonymizeContact(ctx, ws, third.Scope()).Return(nil))
+		gomock.InOrder(append(calls,
+			h.erasure.EXPECT().DeleteWebhookDeliveriesOf(ctx, ws, []domain.ErasureScope{first.Scope(), third.Scope()}).Return(int64(1), nil),
+			h.erasure.EXPECT().CloseRequest(ctx, ws, first.ID).Return(boom))...)
+		failures := h.service.EraseDeletedContacts(ctx, ws, []domain.ErasureRequest{first, second, third})
+		require.Len(t, failures, 2, "the third one is recent: it stays, and nothing failed")
+		assert.ErrorIs(t, failures["a"], boom)
+		assert.ErrorIs(t, failures["b"], boom)
+	})
+	t.Run("deliveries that cannot be deleted keep every request", func(t *testing.T) {
+		h, engine := newSendingDeletionHarness(t)
+		h.expectSendingPass(engine, second, true, true, nil)
+		h.expectSendingPass(engine, third, true, false, nil)
+		h.web.EXPECT().AnonymizeContact(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).Times(2)
+		h.erasure.EXPECT().DeleteWebhookDeliveriesOf(h.ctx, deletionWorkspace, gomock.Any()).Return(int64(0), boom)
+		failures := h.service.EraseDeletedContacts(h.ctx, deletionWorkspace, []domain.ErasureRequest{second, third})
+		assert.ErrorIs(t, failures["b"], boom)
+		assert.ErrorIs(t, failures["c"], boom)
+	})
+	t.Run("nobody", func(t *testing.T) {
+		h, _ := newSendingDeletionHarness(t)
+		assert.Empty(t, h.service.EraseDeletedContacts(h.ctx, deletionWorkspace, nil))
+	})
+}

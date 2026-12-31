@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.opencensus.io/tag"
+
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/service/sending/decision"
 	"github.com/Notifuse/notifuse/pkg/logger"
@@ -73,7 +75,11 @@ func (e *Effects) Run(ctx context.Context, workspaceID string) (bool, error) {
 			}()
 			continue
 		}
-		if err := e.store.ApplyEffect(ctx, workspaceID, effect); err != nil && !errors.Is(err, domain.ErrSendLeaseLost) {
+		err := e.store.ApplyEffect(ctx, workspaceID, effect)
+		if errors.Is(err, domain.ErrSendingDraining) {
+			return false, err // the others are refused too, until the workspace is upgraded
+		}
+		if err != nil && !errors.Is(err, domain.ErrSendLeaseLost) {
 			// With a time of its own: an effect that is too long for its step has to wait too.
 			writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), effectWriteTimeout)
 			e.postpone(writeCtx, workspaceID, effect, err)
@@ -129,6 +135,7 @@ func (e *Effects) postpone(ctx context.Context, workspaceID string, effect domai
 	if decision.EffectAbandoned(effect.Kind, effect.Age) {
 		if err = e.store.AbandonEffect(ctx, workspaceID, effect); err == nil {
 			e.abandoned.Add(1)
+			count(effectsAbandoned, 1, tag.Upsert(workspaceTag, workspaceID), tag.Upsert(reasonTag, string(effect.Kind)))
 			log.Error("An effect of an email was given up")
 		}
 	} else {

@@ -737,7 +737,7 @@ func TestAddressErasureForgetsItsBlocks(t *testing.T) {
 			if forget {
 				assert.Equal(t, "0 0 0", known("ada@example.test"))
 			} else {
-				assert.Equal(t, "1 1 1", known("ada@example.test"))
+				assert.Equal(t, "1 1 0", known("ada@example.test"), "what stops the address is kept, its soft bounces are not")
 			}
 			assert.Equal(t, "1 1 1", known("grace@example.test"))
 

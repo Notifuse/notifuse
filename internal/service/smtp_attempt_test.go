@@ -447,8 +447,10 @@ func TestSMTPMessageID(t *testing.T) {
 		request := scriptedRequest(server)
 		request.SMTPMessageID = given
 		require.NoError(t, NewSMTPService(logger.NewLoggerWithLevel("disabled")).SendEmail(context.Background(), request))
-		assert.Contains(t, server.received(), want)
-		assert.Equal(t, 1, strings.Count(server.received(), "Message-ID: <")-strings.Count(server.received(), "X-Message-ID: <"))
+		received := strings.ReplaceAll(server.received(), "\r\n ", " ") // a long name of the machine folds the header
+		received = strings.ReplaceAll(received, ":  ", ": ")
+		assert.Contains(t, received, want)
+		assert.Equal(t, 1, strings.Count(received, "Message-ID: <")-strings.Count(received, "X-Message-ID: <"))
 	}
 }
 

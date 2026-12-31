@@ -46,9 +46,15 @@ const (
 	retentionContactB = "0190a0b0-0000-7000-8000-00000000000b"
 )
 
-func (f *fakeEraser) EraseDeletedContact(_ context.Context, _ string, request domain.ErasureRequest) error {
-	f.erased = append(f.erased, request)
-	return f.err
+func (f *fakeEraser) EraseDeletedContacts(_ context.Context, _ string, requests []domain.ErasureRequest) map[string]error {
+	f.erased = append(f.erased, requests...)
+	errs := map[string]error{}
+	for _, request := range requests {
+		if f.err != nil {
+			errs[request.ID] = f.err
+		}
+	}
+	return errs
 }
 
 // fakeEntitlements counts the questions, so a test can show the run never asks.
@@ -724,5 +730,47 @@ func TestDataRetentionService_RetryBackfill(t *testing.T) {
 		d.svc.SetTaskRepository(&fakeBackfillTasks{})
 		var unauthorized *domain.ErrUnauthorized
 		assert.ErrorAs(t, d.svc.RetryBackfill(context.Background(), "ws"), &unauthorized)
+	})
+}
+
+func TestDataRetentionService_EmptyOldMessages(t *testing.T) {
+	before := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	at := func(id string) domain.OldMessagesPosition {
+		return domain.OldMessagesPosition{At: before, ID: id, Passed: true}
+	}
+	boom := errors.New("boom")
+
+	t.Run("goes on past the messages that wait, to the last one", func(t *testing.T) {
+		d := newRetentionTest(t)
+		gomock.InOrder(
+			d.repo.EXPECT().EmptyOldMessages(gomock.Any(), "ws", before, domain.OldMessagesPosition{}, retentionCategoryBatch).Return(int64(0), at("a"), true, nil),
+			d.repo.EXPECT().EmptyOldMessages(gomock.Any(), "ws", before, at("a"), retentionCategoryBatch).Return(int64(7), at("b"), false, nil))
+		got := d.svc.emptyOldMessages(context.Background(), "ws", before, domain.RetentionCategoryResult{})
+		assert.Equal(t, domain.RetentionCategoryResult{Affected: 7}, got)
+	})
+	t.Run("stops at the budget, and says so", func(t *testing.T) {
+		d := newRetentionTest(t)
+		runs := 0
+		d.repo.EXPECT().EmptyOldMessages(gomock.Any(), "ws", before, gomock.Any(), retentionCategoryBatch).DoAndReturn(
+			func(context.Context, string, time.Time, domain.OldMessagesPosition, int) (int64, domain.OldMessagesPosition, bool, error) {
+				runs++
+				return 0, at("a"), true, nil
+			}).AnyTimes()
+		assert.True(t, d.svc.emptyOldMessages(context.Background(), "ws", before, domain.RetentionCategoryResult{}).Remaining, "messages that wait count too")
+		assert.Equal(t, retentionCategoryBudget, runs*retentionCategoryBatch)
+	})
+	t.Run("an error keeps what was done", func(t *testing.T) {
+		d := newRetentionTest(t)
+		d.repo.EXPECT().EmptyOldMessages(gomock.Any(), "ws", before, gomock.Any(), gomock.Any()).Return(int64(3), at("a"), true, nil)
+		d.repo.EXPECT().EmptyOldMessages(gomock.Any(), "ws", before, at("a"), gomock.Any()).Return(int64(0), at("a"), false, boom)
+		got := d.svc.emptyOldMessages(context.Background(), "ws", before, domain.RetentionCategoryResult{})
+		assert.EqualValues(t, 3, got.Affected)
+		assert.Contains(t, got.Error, "boom")
+	})
+	t.Run("a server that stops", func(t *testing.T) {
+		d := newRetentionTest(t)
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		assert.True(t, d.svc.emptyOldMessages(ctx, "ws", before, domain.RetentionCategoryResult{}).Remaining)
 	})
 }

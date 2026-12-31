@@ -330,6 +330,31 @@ func (b *fakeBatches) Run(ctx context.Context, workspaceID string) (bool, error)
 
 func (b *fakeBatches) Wait() {}
 
+// fakePurges counts the purges of each workspace. run is nil when they do nothing.
+type fakePurges struct {
+	mu    sync.Mutex
+	calls map[string]int
+	run   func(ctx context.Context, workspaceID string)
+}
+
+func (p *fakePurges) Run(ctx context.Context, workspaceID string) {
+	p.mu.Lock()
+	if p.calls == nil {
+		p.calls = map[string]int{}
+	}
+	p.calls[workspaceID]++
+	p.mu.Unlock()
+	if p.run != nil {
+		p.run(ctx, workspaceID)
+	}
+}
+
+func (p *fakePurges) count(workspaceID string) int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.calls[workspaceID]
+}
+
 // fakeBroadcasts runs the broadcasts of the test. run is nil when it has none.
 type fakeBroadcasts struct {
 	mu    sync.Mutex
@@ -366,7 +391,7 @@ var quickConfig = WorkerConfig{PerIntegration: 10, PerWorkspace: 20, PollInterva
 
 func startWorker(t *testing.T, queue *fakeQueue, index *fakeIndex, attempts attemptRunner, workspaces fakeWorkspaces, config WorkerConfig) *Worker {
 	t.Helper()
-	worker := newWorker(queue, index, attempts, &fakeBroadcasts{}, &fakeBatches{}, &fakeBatches{}, &fakeBatches{}, workspaces, testLogger(), config)
+	worker := newWorker(queue, index, attempts, &fakeBroadcasts{}, &fakeBatches{}, &fakeBatches{}, &fakeBatches{}, &fakePurges{}, workspaces, testLogger(), config)
 	require.NoError(t, worker.Start(context.Background()))
 	t.Cleanup(worker.Stop)
 	return worker
@@ -452,7 +477,7 @@ func TestSlowWorkspaceDoesNotHoldTheOthers(t *testing.T) {
 		}
 		return false, nil
 	}}
-	worker := newWorker(queue, newFakeIndex("a", "b"), attempts, &fakeBroadcasts{}, &fakeBatches{}, effects, &fakeBatches{}, fakeWorkspaces{"a": workspaceNamed("a", api), "b": workspaceNamed("b", api)}, testLogger(), quickConfig)
+	worker := newWorker(queue, newFakeIndex("a", "b"), attempts, &fakeBroadcasts{}, &fakeBatches{}, effects, &fakeBatches{}, &fakePurges{}, fakeWorkspaces{"a": workspaceNamed("a", api), "b": workspaceNamed("b", api)}, testLogger(), quickConfig)
 	require.NoError(t, worker.Start(context.Background()))
 	defer worker.Stop()
 	<-blocked
@@ -519,7 +544,7 @@ func TestFullBatchOfEffectsIsFollowedByAnother(t *testing.T) {
 	effects := &fakeBatches{run: func(context.Context, string) (bool, error) { left--; return left >= 0, nil }}
 	sweep, alerts := &fakeBatches{}, &fakeBatches{}
 	index := newFakeIndex("a")
-	worker := newWorker(&fakeQueue{}, index, newFakeAttempts(true), &fakeBroadcasts{}, sweep, effects, alerts, fakeWorkspaces{"a": workspaceNamed("a")}, testLogger(), quickConfig)
+	worker := newWorker(&fakeQueue{}, index, newFakeAttempts(true), &fakeBroadcasts{}, sweep, effects, alerts, &fakePurges{}, fakeWorkspaces{"a": workspaceNamed("a")}, testLogger(), quickConfig)
 	require.NoError(t, worker.Start(context.Background()))
 	defer worker.Stop()
 	eventually(t, func() bool { return index.settledCount("a") == 1 }, "the workspace is settled")
@@ -535,7 +560,7 @@ func TestSlowEffectsDoNotHoldTheEmails(t *testing.T) {
 	config := quickConfig
 	config.PerIntegration = 1
 	queue.add("a", domain.SendRoleTransactional, "", 5)
-	worker := newWorker(queue, index, attempts, &fakeBroadcasts{}, &fakeBatches{}, effects, &fakeBatches{}, fakeWorkspaces{"a": workspaceNamed("a", emailIntegration("api", domain.EmailProviderKindSES))}, testLogger(), config)
+	worker := newWorker(queue, index, attempts, &fakeBroadcasts{}, &fakeBatches{}, effects, &fakeBatches{}, &fakePurges{}, fakeWorkspaces{"a": workspaceNamed("a", emailIntegration("api", domain.EmailProviderKindSES))}, testLogger(), config)
 	require.NoError(t, worker.Start(context.Background()))
 	t.Cleanup(worker.Stop)
 	eventually(t, func() bool { return len(attempts.started()) == 5 }, "every email leaves")
@@ -547,6 +572,49 @@ func TestSlowEffectsDoNotHoldTheEmails(t *testing.T) {
 	assert.GreaterOrEqual(t, effects.count("a"), 2, "the emails that left meanwhile had effects as well")
 }
 
+func TestLongPurgeHoldsNeitherTheEmailsNorTheVisit(t *testing.T) {
+	release := make(chan struct{})
+	purges := &fakePurges{run: func(context.Context, string) { <-release }}
+	queue, index, attempts := &fakeQueue{}, newFakeIndex("a"), newFakeAttempts(true)
+	queue.add("a", domain.SendRoleTransactional, "", 5)
+	worker := newWorker(queue, index, attempts, &fakeBroadcasts{}, &fakeBatches{}, &fakeBatches{}, &fakeBatches{}, purges, fakeWorkspaces{"a": workspaceNamed("a", emailIntegration("api", domain.EmailProviderKindSES))}, testLogger(), quickConfig)
+	require.NoError(t, worker.Start(context.Background()))
+	t.Cleanup(worker.Stop)
+	eventually(t, func() bool { return len(attempts.started()) == 5 && index.settledCount("a") > 0 }, "every email leaves and the visit ends")
+	require.NoError(t, index.WorkAdded(context.Background(), "a", domain.SendRoleTransactional))
+	eventually(t, func() bool { return index.settledCount("a") > 1 }, "another visit follows")
+	assert.Equal(t, 1, purges.count("a"), "one purge at a time")
+	close(release)
+	eventually(t, func() bool {
+		_ = index.WorkAdded(context.Background(), "a", domain.SendRoleTransactional)
+		return purges.count("a") > 1
+	}, "the next one follows")
+}
+
+func TestSweepThatNeverEndsLeavesThePurgeItsTurn(t *testing.T) {
+	sweep := &fakeBatches{run: func(context.Context, string) (bool, error) { return true, nil }}
+	purges, config := &fakePurges{}, quickConfig
+	config.SweepInterval = 5 * time.Millisecond
+	worker := newWorker(&fakeQueue{}, newFakeIndex("a"), newFakeAttempts(true), &fakeBroadcasts{}, sweep, &fakeBatches{}, &fakeBatches{}, purges, fakeWorkspaces{"a": workspaceNamed("a")}, testLogger(), config)
+	require.NoError(t, worker.Start(context.Background()))
+	t.Cleanup(worker.Stop)
+	eventually(t, func() bool { return purges.count("a") > 1 && sweep.count("a") > 1 }, "both go on")
+}
+
+func TestStoppedWorkerWaitsForItsPurge(t *testing.T) {
+	var ended atomic.Bool
+	purges := &fakePurges{run: func(ctx context.Context, _ string) {
+		<-ctx.Done()
+		time.Sleep(20 * time.Millisecond)
+		ended.Store(true)
+	}}
+	worker := newWorker(&fakeQueue{}, newFakeIndex("a"), newFakeAttempts(true), &fakeBroadcasts{}, &fakeBatches{}, &fakeBatches{}, &fakeBatches{}, purges, fakeWorkspaces{"a": workspaceNamed("a")}, testLogger(), quickConfig)
+	require.NoError(t, worker.Start(context.Background()))
+	eventually(t, func() bool { return purges.count("a") == 1 }, "the purge starts")
+	worker.Stop()
+	assert.True(t, ended.Load())
+}
+
 func TestLongAudienceCopyDoesNotHoldTheEmails(t *testing.T) {
 	release := make(chan struct{})
 	broadcasts := &fakeBroadcasts{run: func(context.Context, string, func()) (time.Duration, error) { <-release; return 0, nil }}
@@ -554,7 +622,7 @@ func TestLongAudienceCopyDoesNotHoldTheEmails(t *testing.T) {
 	config := quickConfig
 	config.PerIntegration = 1
 	queue.add("a", domain.SendRoleTransactional, "", 5)
-	worker := newWorker(queue, index, attempts, broadcasts, &fakeBatches{}, &fakeBatches{}, &fakeBatches{}, fakeWorkspaces{"a": workspaceNamed("a", emailIntegration("api", domain.EmailProviderKindSES))}, testLogger(), config)
+	worker := newWorker(queue, index, attempts, broadcasts, &fakeBatches{}, &fakeBatches{}, &fakeBatches{}, &fakePurges{}, fakeWorkspaces{"a": workspaceNamed("a", emailIntegration("api", domain.EmailProviderKindSES))}, testLogger(), config)
 	require.NoError(t, worker.Start(context.Background()))
 	t.Cleanup(worker.Stop)
 	eventually(t, func() bool { return len(attempts.started()) == 5 }, "every email leaves")
@@ -587,7 +655,7 @@ func TestVisitThatFailsDuringACopyKeepsOneCopy(t *testing.T) {
 	}
 	index, config := newFakeIndex("a"), quickConfig
 	config.SweepInterval = time.Millisecond
-	worker := newWorker(&fakeQueue{}, index, newFakeAttempts(true), broadcasts, fails, &fakeBatches{}, &fakeBatches{}, fakeWorkspaces{"a": workspaceNamed("a")}, testLogger(), config)
+	worker := newWorker(&fakeQueue{}, index, newFakeAttempts(true), broadcasts, fails, &fakeBatches{}, &fakeBatches{}, &fakePurges{}, fakeWorkspaces{"a": workspaceNamed("a")}, testLogger(), config)
 	require.NoError(t, worker.Start(context.Background()))
 	t.Cleanup(worker.Stop)
 	eventually(t, func() bool {
@@ -606,7 +674,7 @@ func TestVisitThatFailsDuringACopyKeepsOneCopy(t *testing.T) {
 
 func TestCopyThatOutlivesItsVisitWakesTheNextOne(t *testing.T) {
 	broadcasts := &fakeBroadcasts{}
-	worker := newWorker(&fakeQueue{}, newFakeIndex(), newFakeAttempts(true), broadcasts, &fakeBatches{}, &fakeBatches{}, &fakeBatches{}, fakeWorkspaces{}, testLogger(), quickConfig)
+	worker := newWorker(&fakeQueue{}, newFakeIndex(), newFakeAttempts(true), broadcasts, &fakeBatches{}, &fakeBatches{}, &fakeBatches{}, &fakePurges{}, fakeWorkspaces{}, testLogger(), quickConfig)
 	before, next := &visit{nudge: make(chan struct{}, 1), seen: &view{}}, &visit{nudge: make(chan struct{}, 1), seen: &view{}}
 	worker.visited["a"] = next
 	var running sync.WaitGroup
@@ -626,7 +694,7 @@ func TestEmailsAndEffectsOfABroadcastAreLookedForAtOnce(t *testing.T) {
 		<-release
 		return 0, nil
 	}}
-	worker := newWorker(queue, index, attempts, broadcasts, &fakeBatches{}, effects, &fakeBatches{}, fakeWorkspaces{"a": workspaceNamed("a", emailIntegration("api", domain.EmailProviderKindSES))}, testLogger(), quickConfig)
+	worker := newWorker(queue, index, attempts, broadcasts, &fakeBatches{}, effects, &fakeBatches{}, &fakePurges{}, fakeWorkspaces{"a": workspaceNamed("a", emailIntegration("api", domain.EmailProviderKindSES))}, testLogger(), quickConfig)
 	require.NoError(t, worker.Start(context.Background()))
 	t.Cleanup(worker.Stop)
 	eventually(t, func() bool { return len(attempts.started()) == 1 && effects.count("a") >= 2 }, "the run goes on meanwhile")
@@ -636,7 +704,7 @@ func TestEmailsAndEffectsOfABroadcastAreLookedForAtOnce(t *testing.T) {
 func TestWorkspaceWhoseEffectsFailIsLeftAloneForAMoment(t *testing.T) {
 	effects := &fakeBatches{run: func(context.Context, string) (bool, error) { return true, errors.New("database away") }}
 	index := newFakeIndex("a")
-	worker := newWorker(&fakeQueue{}, index, newFakeAttempts(true), &fakeBroadcasts{}, &fakeBatches{}, effects, &fakeBatches{}, fakeWorkspaces{"a": workspaceNamed("a")}, testLogger(), quickConfig)
+	worker := newWorker(&fakeQueue{}, index, newFakeAttempts(true), &fakeBroadcasts{}, &fakeBatches{}, effects, &fakeBatches{}, &fakePurges{}, fakeWorkspaces{"a": workspaceNamed("a")}, testLogger(), quickConfig)
 	require.NoError(t, worker.Start(context.Background()))
 	t.Cleanup(worker.Stop)
 	eventually(t, func() bool { return effects.count("a") == 1 }, "the effects are tried")
@@ -717,7 +785,7 @@ func TestStopDoesNotWaitForever(t *testing.T) {
 	queue.add("a", domain.SendRoleMarketing, "", 1)
 	config := quickConfig
 	config.StopTimeout = 50 * time.Millisecond
-	worker := newWorker(queue, newFakeIndex("a"), attempts, &fakeBroadcasts{}, &fakeBatches{}, &fakeBatches{}, &fakeBatches{}, fakeWorkspaces{"a": workspaceNamed("a", emailIntegration("api", domain.EmailProviderKindSES))}, testLogger(), config)
+	worker := newWorker(queue, newFakeIndex("a"), attempts, &fakeBroadcasts{}, &fakeBatches{}, &fakeBatches{}, &fakeBatches{}, &fakePurges{}, fakeWorkspaces{"a": workspaceNamed("a", emailIntegration("api", domain.EmailProviderKindSES))}, testLogger(), config)
 	require.NoError(t, worker.Start(context.Background()))
 	eventually(t, func() bool { queue.mu.Lock(); defer queue.mu.Unlock(); return len(queue.waiting["a"]) == 0 }, "the email is claimed")
 	start := time.Now()
@@ -734,7 +802,7 @@ func TestWorkspaceAlwaysBusyLeavesItsPlace(t *testing.T) {
 	config := quickConfig
 	config.Visits = 1
 	effects := &fakeBatches{run: func(_ context.Context, workspaceID string) (bool, error) { return workspaceID == "a", nil }}
-	worker := newWorker(queue, newFakeIndex("a", "b"), attempts, &fakeBroadcasts{}, &fakeBatches{}, effects, &fakeBatches{},
+	worker := newWorker(queue, newFakeIndex("a", "b"), attempts, &fakeBroadcasts{}, &fakeBatches{}, effects, &fakeBatches{}, &fakePurges{},
 		fakeWorkspaces{"a": workspaceNamed("a", emailIntegration("api", domain.EmailProviderKindSES)), "b": workspaceNamed("b", emailIntegration("api", domain.EmailProviderKindSES))},
 		testLogger(), config)
 	queue.add("b", domain.SendRoleTransactional, "", 1)
@@ -779,7 +847,7 @@ func TestWorkspaceWithEndlessEmailsLeavesItsPlace(t *testing.T) {
 	for _, id := range []string{"a", "b", "c"} {
 		workspaces[id] = workspaceNamed(id, emailIntegration("api", domain.EmailProviderKindSES))
 	}
-	worker := newWorker(queue, newFakeIndex("a"), attempts, &fakeBroadcasts{}, sweep, &fakeBatches{}, &fakeBatches{}, workspaces, testLogger(), config)
+	worker := newWorker(queue, newFakeIndex("a"), attempts, &fakeBroadcasts{}, sweep, &fakeBatches{}, &fakeBatches{}, &fakePurges{}, workspaces, testLogger(), config)
 	queue.add("a", domain.SendRoleTransactional, "", 3)
 	require.NoError(t, worker.Start(context.Background()))
 	t.Cleanup(worker.Stop)
@@ -792,7 +860,7 @@ func TestWorkspaceWithEndlessEmailsLeavesItsPlace(t *testing.T) {
 }
 
 func TestWorkspacesAreVisitedInTurn(t *testing.T) {
-	worker := newWorker(&fakeQueue{}, newFakeIndex(), newFakeAttempts(true), &fakeBroadcasts{}, &fakeBatches{}, &fakeBatches{}, &fakeBatches{}, fakeWorkspaces{}, testLogger(), WorkerConfig{})
+	worker := newWorker(&fakeQueue{}, newFakeIndex(), newFakeAttempts(true), &fakeBroadcasts{}, &fakeBatches{}, &fakeBatches{}, &fakeBatches{}, &fakePurges{}, fakeWorkspaces{}, testLogger(), WorkerConfig{})
 	due := []domain.SendWorkspaceWork{{WorkspaceID: "c"}, {WorkspaceID: "a"}, {WorkspaceID: "b"}}
 	names := func() string {
 		var order string

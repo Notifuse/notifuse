@@ -32,14 +32,28 @@ type webhookDeliveryRepository struct {
 	// and returning it as an error would throw away the rest of the batch. The
 	// analytics repositories take a logger for the same reason.
 	logger logger.Logger
+	// slices tells that the deliveries have the index on created_at of the sending engine.
+	slices bool
+}
+
+// WebhookDeliveryOption changes how the webhook delivery repository works.
+type WebhookDeliveryOption func(*webhookDeliveryRepository)
+
+// WithDeliveriesDeletedInSlices deletes the old deliveries a few at a time.
+func WithDeliveriesDeletedInSlices() WebhookDeliveryOption {
+	return func(r *webhookDeliveryRepository) { r.slices = true }
 }
 
 // NewWebhookDeliveryRepository creates a new PostgreSQL webhook delivery repository
-func NewWebhookDeliveryRepository(workspaceRepo domain.WorkspaceRepository, log logger.Logger) domain.WebhookDeliveryRepository {
-	return &webhookDeliveryRepository{
+func NewWebhookDeliveryRepository(workspaceRepo domain.WorkspaceRepository, log logger.Logger, options ...WebhookDeliveryOption) domain.WebhookDeliveryRepository {
+	r := &webhookDeliveryRepository{
 		workspaceRepo: workspaceRepo,
 		logger:        log,
 	}
+	for _, option := range options {
+		option(r)
+	}
+	return r
 }
 
 // WebhookDelivery alias for domain type
@@ -426,6 +440,10 @@ func (r *webhookDeliveryRepository) CleanupOldDeliveries(ctx context.Context, wo
 		return 0, fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 
+	if r.slices {
+		return cleanupDeliveriesInSlices(ctx, workspaceDB, retentionDays)
+	}
+
 	query := `DELETE FROM webhook_deliveries WHERE created_at < NOW() - INTERVAL '1 day' * $1`
 
 	result, err := workspaceDB.ExecContext(ctx, query, retentionDays)
@@ -439,6 +457,37 @@ func (r *webhookDeliveryRepository) CleanupOldDeliveries(ctx context.Context, wo
 	}
 
 	return rowsAffected, nil
+}
+
+// oldDeliveriesAtOnce is how many old deliveries one statement deletes. The sending engine writes many of them.
+const oldDeliveriesAtOnce = 5000
+
+// cleanupDeliveriesInSlices is CleanupOldDeliveries by the index that the sending engine adds. A delivery
+// being sent is left to the next cleanup.
+func cleanupDeliveriesInSlices(ctx context.Context, db *sql.DB, retentionDays int) (int64, error) {
+	// Read once: what gets old meanwhile would keep it going.
+	var before time.Time
+	if err := db.QueryRowContext(ctx, `SELECT NOW() - INTERVAL '1 day' * $1`, retentionDays).Scan(&before); err != nil {
+		return 0, fmt.Errorf("failed to cleanup old deliveries: %w", err)
+	}
+	var total int64
+	for {
+		result, err := db.ExecContext(ctx, `WITH old AS (
+				SELECT id FROM webhook_deliveries WHERE created_at < $1 ORDER BY created_at LIMIT $2 FOR UPDATE SKIP LOCKED
+			)
+			DELETE FROM webhook_deliveries d USING old WHERE d.id = old.id`, before, oldDeliveriesAtOnce)
+		if err != nil {
+			return total, fmt.Errorf("failed to cleanup old deliveries: %w", err)
+		}
+		deleted, err := result.RowsAffected()
+		if err != nil {
+			return total, fmt.Errorf("failed to get rows affected: %w", err)
+		}
+		total += deleted
+		if deleted < oldDeliveriesAtOnce {
+			return total, nil
+		}
+	}
 }
 
 // DeleteBySubscriptionID removes every delivery belonging to one subscription.

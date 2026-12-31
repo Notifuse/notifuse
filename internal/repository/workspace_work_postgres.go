@@ -59,6 +59,28 @@ func (r *WorkspaceWorkRepository) DueWorkspaces(ctx context.Context, staleAfter 
 	return due, rows.Err()
 }
 
+// SendActivity returns every workspace, and tells which have work due.
+func (r *WorkspaceWorkRepository) SendActivity(ctx context.Context) ([]domain.SendWorkspaceActivity, error) {
+	rows, err := r.systemDB.QueryContext(ctx, `SELECT w.id, COALESCE(LEAST(k.tx_next_due_at, k.general_next_due_at) <= statement_timestamp(), false)
+		FROM workspaces w LEFT JOIN workspace_work k ON k.workspace_id = w.id ORDER BY w.id`)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list the workspaces: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var workspaces []domain.SendWorkspaceActivity
+	for rows.Next() {
+		var workspace domain.SendWorkspaceActivity
+		if err := rows.Scan(&workspace.WorkspaceID, &workspace.Busy); err != nil {
+			return nil, fmt.Errorf("failed to scan a workspace: %w", err)
+		}
+		workspaces = append(workspaces, workspace)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to list the workspaces: %w", err)
+	}
+	return workspaces, nil
+}
+
 // Settle records that a workspace was looked at, and when it has work again. It writes nothing
 // when work was announced since the workspace was read.
 func (r *WorkspaceWorkRepository) Settle(ctx context.Context, work domain.SendWorkspaceWork, next domain.SendNextDue) error {

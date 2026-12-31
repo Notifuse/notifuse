@@ -67,6 +67,8 @@ type SendClaim struct {
 	// IntegrationID is the integration the request was taken for, or "" when the one it
 	// requires does not exist any more, or when its role has none.
 	IntegrationID string
+	// Provider is the kind of that integration.
+	Provider EmailProviderKind
 	// Probe tells that the request tests an integration whose circuit breaker is open: its
 	// claim token is the right to do so.
 	Probe bool
@@ -173,7 +175,8 @@ type SendConclusion struct {
 
 // SendSweepState is what is read under lock of a request that a sweep looks at.
 type SendSweepState struct {
-	Now time.Time
+	Now  time.Time
+	Role SendRole
 	// MessageStatus is "" when the history has no row, or one without a status.
 	MessageStatus MessageStatus
 	Status        SendRequestStatus
@@ -210,6 +213,23 @@ type SendWorkspaceWork struct {
 	// HintSeq changes each time work is announced. It is -1 when the workspace has no row.
 	HintSeq int64
 	ReadAt  time.Time
+}
+
+// SendWorkspaceActivity is a workspace and whether it has work due.
+type SendWorkspaceActivity struct {
+	WorkspaceID string
+	Busy        bool
+}
+
+// SendGauges is what waits in a workspace.
+type SendGauges struct {
+	// Requests counts the emails by role and status, and leaves out those that have none.
+	Requests map[SendRole]map[SendRequestStatus]int64
+	// OldestDue is for how long the first email that could leave has been waiting.
+	OldestDue map[SendRole]time.Duration
+	// Effects counts the side effects to carry out, and OldestEffect is the age of the first.
+	Effects      int64
+	OldestEffect time.Duration
 }
 
 // SendDueQuery tells which requests an integration can take now. The others wait for it, and only

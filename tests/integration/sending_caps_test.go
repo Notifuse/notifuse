@@ -24,6 +24,9 @@ func (b *sendingBench) counted() int {
 	return queryInt(b.t, b.db, `SELECT COALESCE(sum(counted_sends), 0) FROM integration_cap_buckets WHERE integration_id = 'tx'`)
 }
 
+// lastMonth is an hour of the month before, more than a day ago, that the purge of the counters keeps.
+const lastMonth = `GREATEST(date_trunc('month', clock_timestamp(), 'UTC') - INTERVAL '3 days', date_trunc('hour', clock_timestamp(), 'UTC') - INTERVAL '31 days')`
+
 func TestCapStopsChainsAndNotForcedEmails(t *testing.T) {
 	for name, tt := range map[string]struct {
 		day, month int64
@@ -32,7 +35,7 @@ func TestCapStopsChainsAndNotForcedEmails(t *testing.T) {
 		resume func(b *sendingBench)
 	}{
 		"24 hours, once they are over": {day: 5, before: `date_trunc('hour', clock_timestamp(), 'UTC') - INTERVAL '24 hours'`, resume: func(b *sendingBench) {
-			mustExec(b.t, b.db, `UPDATE integration_cap_buckets SET bucket_start = bucket_start - INTERVAL '25 hours'`)
+			mustExec(b.t, b.db, `UPDATE integration_cap_buckets SET bucket_start = bucket_start - INTERVAL '25 hours' WHERE bucket_start > clock_timestamp() - INTERVAL '25 hours'`)
 		}},
 		"24 hours, once the cap is raised": {day: 5, before: `date_trunc('hour', clock_timestamp(), 'UTC')`, resume: func(b *sendingBench) { b.setCaps("tx", 50, 0) }},
 		"month, once the cap is raised":    {month: 5, before: `date_trunc('month', clock_timestamp(), 'UTC')`, resume: func(b *sendingBench) { b.setCaps("tx", 0, 50) }},
@@ -41,7 +44,7 @@ func TestCapStopsChainsAndNotForcedEmails(t *testing.T) {
 			b := newSendingBench(t)
 			b.addNotification("order")
 			b.setCaps("tx", tt.day, tt.month)
-			mustExec(t, b.db, `INSERT INTO integration_cap_buckets VALUES ('tx', `+tt.before+`, 3), ('tx', date_trunc('month', clock_timestamp(), 'UTC') - INTERVAL '3 days', 100)`)
+			mustExec(t, b.db, `INSERT INTO integration_cap_buckets VALUES ('tx', `+tt.before+`, 3), ('tx', `+lastMonth+`, 100)`)
 			const emails, left, slots = 6, 2, 1
 			b.sendMany(emails)
 			forced := b.send(order("forced@example.test", ""))

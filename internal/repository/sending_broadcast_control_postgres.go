@@ -14,11 +14,9 @@ import (
 const allOfThem = 1 << 30
 
 // standingSQL reads what decides whether an action is accepted, and what a user sets. The first ranks are the
-// sample and the emails are created in the order of the ranks, so that the first and the last recipient tell
-// whether an email exists and whether someone is out of the sample.
+// sample, so that the last recipient tells whether someone is out of it.
 const standingSQL = `SELECT b.status, b.ab_phase, b.copy_state = 'ready', b.completed_at IS NOT NULL,
-		b.copy_state IN ('purging', 'purged') OR b.copy_state = 'ready' AND COALESCE((
-			SELECT r.status = 'materialized' FROM broadcast_recipients r WHERE r.broadcast_id = b.id AND r.departure_seq = b.departure_seq ORDER BY r.recipient_rank LIMIT 1), false),
+		b.copy_state IN ('purging', 'purged') OR ` + createdEmailSQL + `,
 		b.execution_token IS NOT NULL AND b.execution_lease_until > clock_timestamp(),
 		EXISTS (SELECT 1 FROM send_requests s WHERE s.source_kind = 'broadcast' AND s.source_id = b.id AND s.status = 'claimed' AND s.lease_until > clock_timestamp()),
 		b.copy_state = 'ready' AND COALESCE((
@@ -103,7 +101,7 @@ func (r *SendingRepository) BroadcastUnfinished(ctx context.Context, workspaceID
 		) OR EXISTS (
 			SELECT 1 FROM broadcasts b JOIN broadcast_recipients r ON r.broadcast_id = b.id AND r.departure_seq = b.departure_seq
 				JOIN message_history m ON m.id = r.request_id
-			WHERE b.id = $1 AND m.status IN ('failed', 'expired')
+			WHERE b.id = $1 AND `+relaunchableSQL+`
 		)`, broadcastID).Scan(&unfinished)
 	if err != nil {
 		return false, fmt.Errorf("failed to look for emails to send again: %w", err)

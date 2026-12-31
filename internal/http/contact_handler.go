@@ -279,6 +279,10 @@ func (h *ContactHandler) handleDelete(w http.ResponseWriter, r *http.Request) {
 			WriteJSONError(w, "Contact not found", http.StatusNotFound)
 			return
 		}
+		if errors.Is(err, domain.ErrSendingBusy) {
+			WriteJSONError(w, "The contact cannot be deleted right now, try again in a moment", http.StatusServiceUnavailable)
+			return
+		}
 		h.logger.WithField("error", err.Error()).Error("Failed to delete contact")
 		if writeServiceError(w, err, "You do not have access to this workspace") {
 			return

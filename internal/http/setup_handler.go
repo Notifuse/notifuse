@@ -15,8 +15,8 @@ import (
 )
 
 // reloadShutdownTimeout bounds the shutdown a handler starts to load a new configuration. It is
-// shorter than the 70 s cmd/api waits for that shutdown, so the databases close before the exit.
-const reloadShutdownTimeout = 65 * time.Second
+// shorter than the 60 s cmd/api waits for that shutdown, so the databases close before the exit.
+const reloadShutdownTimeout = 55 * time.Second
 
 // reloadShutdown shuts the app down to load a new configuration, within reloadShutdownTimeout.
 func reloadShutdown(app AppShutdowner) error {

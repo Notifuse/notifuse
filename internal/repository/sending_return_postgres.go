@@ -188,6 +188,13 @@ type returnContacts struct {
 	now time.Time
 }
 
+// erased reports whether an email was sent to a contact that was deleted since. Nothing is written about
+// it any more, even while its history still has the address.
+func (c returnContacts) erased(email returnedEmail) bool {
+	_, found := c.addresses[email.contactID]
+	return email.contactID != "" && !found
+}
+
 // returnContactsSQL finds the contact of an email, who holds an address, and what time it is.
 func returnContactsSQL(messageID, heldAddress string) string {
 	return `(SELECT contact_id FROM message_history WHERE id = ` + messageID + `),
@@ -341,7 +348,7 @@ func (r *SendingRepository) ApplyReturn(ctx context.Context, workspaceID string,
 		if err != nil {
 			return err
 		}
-		if !email.reachable() {
+		if !email.reachable() || contacts.erased(email) {
 			outcome = domain.SendReturnErased
 			return nil
 		}

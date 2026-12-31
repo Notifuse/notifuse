@@ -69,7 +69,7 @@ func (r *SendingRepository) recordInteraction(ctx context.Context, workspaceID s
 		if err != nil {
 			return err
 		}
-		if !email.reachable() {
+		if !email.reachable() || contacts.erased(email) {
 			return nil
 		}
 		state, err := readInteractions(ctx, tx, did)

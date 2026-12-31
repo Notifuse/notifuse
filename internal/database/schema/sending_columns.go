@@ -80,7 +80,6 @@ func sendingBroadcasts() []string {
 			ADD COLUMN IF NOT EXISTS closure_seq INTEGER NOT NULL DEFAULT 0,
 			ADD COLUMN IF NOT EXISTS execution_token UUID,
 			ADD COLUMN IF NOT EXISTS execution_lease_until TIMESTAMPTZ,
-			ADD COLUMN IF NOT EXISTS execution_step VARCHAR(50),
 			ADD COLUMN IF NOT EXISTS execution_attempts INTEGER NOT NULL DEFAULT 0,
 			ADD COLUMN IF NOT EXISTS next_due_at TIMESTAMPTZ,
 			ADD COLUMN IF NOT EXISTS relaunch_active BOOLEAN NOT NULL DEFAULT false,
@@ -89,8 +88,6 @@ func sendingBroadcasts() []string {
 			`ab_phase IN ('none', 'testing', 'waiting_winner', 'sending_winner')`),
 		checkNewRows("broadcasts", "broadcasts_copy_state_check",
 			`copy_state IN ('none', 'ready', 'purging', 'purged')`),
-		checkNewRows("broadcasts", "broadcasts_execution_step_check",
-			`execution_step IN ('freeze_audience', 'materialize_sample', 'wait_winner', 'materialize_remainder', 'relaunch_slice', 'finalize')`),
 		`CREATE INDEX IF NOT EXISTS idx_broadcasts_next_due_at ON broadcasts(next_due_at) WHERE next_due_at IS NOT NULL`,
 	}
 }
@@ -178,6 +175,10 @@ func applyContactEmailChangeFunctionSending() string {
 				ON CONFLICT (address_hash, cause) DO UPDATE
 				SET active = true, suppressed_at = EXCLUDED.suppressed_at, origin = EXCLUDED.origin
 				WHERE NOT s.active;
+			ELSE
+				-- What stops the address left is kept for as long from now
+				UPDATE address_states SET last_activity_at = clock_timestamp()
+				WHERE address_hash = old_hash AND EXISTS (SELECT 1 FROM suppressions WHERE address_hash = old_hash AND active);
 			END IF;
 
 			-- An opt-out being written on one of the contact's rows is waited for, so that

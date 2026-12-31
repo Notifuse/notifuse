@@ -336,7 +336,7 @@ func (b *sendingBench) newServer(config sending.WorkerConfig) *sending.Worker {
 		config.PollInterval = 50 * time.Millisecond
 	}
 	return sending.NewWorker(b.repo, b.index, b.attempts, b.broadcasts, sending.NewSweep(b.repo), sending.NewEffects(b.repo, b.owners, b.log),
-		sending.NewChainAlerts(b.repo, b.workspaces), b.workspaces, b.log, config)
+		sending.NewChainAlerts(b.repo, b.workspaces), sending.NewMaintenance(b.repo, b.log, sending.MaintenanceConfig{}), b.workspaces, b.log, config)
 }
 
 // start runs the loop of one server until the test ends.

@@ -81,8 +81,8 @@ func (r *SendingRepository) SweepRequest(ctx context.Context, workspaceID, reque
 		}
 		state := domain.SendSweepState{MessageStatus: domain.MessageStatus(message.String), Stopped: stopped}
 		var leaseUntil sql.NullTime
-		err = tx.QueryRowContext(ctx, `SELECT clock_timestamp(), status, lease_until, expires_at, attempts, max_attempts FROM send_requests WHERE id = $1`,
-			requestID).Scan(&state.Now, &state.Status, &leaseUntil, &state.ExpiresAt, &state.Attempts, &state.MaxAttempts)
+		err = tx.QueryRowContext(ctx, `SELECT clock_timestamp(), role, status, lease_until, expires_at, attempts, max_attempts FROM send_requests WHERE id = $1`,
+			requestID).Scan(&state.Now, &state.Role, &state.Status, &leaseUntil, &state.ExpiresAt, &state.Attempts, &state.MaxAttempts)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}

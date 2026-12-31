@@ -458,6 +458,14 @@ const RetentionContactFloor = 7 * 24 * time.Hour
 
 //go:generate mockgen -destination mocks/mock_data_retention_repository.go -package mocks github.com/Notifuse/notifuse/internal/domain DataRetentionRepository
 
+// OldMessagesPosition is where a run is among the messages it empties, in their order.
+type OldMessagesPosition struct {
+	At time.Time
+	ID string
+	// Passed tells that a message was left on the way: the next run starts before it.
+	Passed bool
+}
+
 // DataRetentionRepository holds the purge statements of the retention engine, workspace by
 // workspace. Every statement that deletes runs with notifuse.retention_purge on, in a
 // transaction of a bounded number of rows.
@@ -491,7 +499,11 @@ type DataRetentionRepository interface {
 	// the latest designated event of each contact is folded into its engagement date first
 	// (D10), so deleting it does not shorten the contact's clock.
 	PurgeCategory(ctx context.Context, workspaceID string, category RetentionCategory, before time.Time, limit int, engagementEventNames []string) (int64, error)
-	// CountCategory counts what PurgeCategory would affect.
+	// EmptyOldMessages empties up to limit messages older than before, from a position on, or from where
+	// the last run stopped when it is zero. It leaves those whose email can still leave, and returns the
+	// position after the last one it looked at, and whether others can follow.
+	EmptyOldMessages(ctx context.Context, workspaceID string, before time.Time, from OldMessagesPosition, limit int) (emptied int64, next OldMessagesPosition, more bool, err error)
+	// CountCategory counts what PurgeCategory and EmptyOldMessages would affect.
 	CountCategory(ctx context.Context, workspaceID string, category RetentionCategory, before time.Time) (int64, error)
 	// WebAnalyticsMonthsBefore lists the months (first day, UTC) whose partitions all end
 	// before the given month.

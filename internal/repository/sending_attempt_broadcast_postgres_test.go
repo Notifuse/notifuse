@@ -87,7 +87,7 @@ func TestSweepOfABroadcastEmailReadsItsBroadcast(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			steps := []sqlStep{engineReady(), read(`SELECT contact_id, CASE WHEN source_kind = 'broadcast' THEN source_id END`, sendingTestContact, "campaign"), lockContactStep, tt.broadcast,
-				lockTraceStep, lockRequestStep, read(`SELECT clock_timestamp(), status, lease_until, expires_at, attempts, max_attempts FROM send_requests`, now, "queued", nil, now, 2, 8)}
+				lockTraceStep, lockRequestStep, read(`SELECT clock_timestamp(), role, status, lease_until, expires_at, attempts, max_attempts FROM send_requests`, now, "marketing", "queued", nil, now, 2, 8)}
 			requireAllOrNothing(t, steps, func(repo *SendingRepository) error {
 				return repo.SweepRequest(context.Background(), "ws", "msg", func(state domain.SendSweepState) domain.SendSweepVerdict {
 					assert.Equal(t, tt.stopped, state.Stopped)

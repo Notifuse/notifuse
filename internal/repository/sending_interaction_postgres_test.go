@@ -66,6 +66,16 @@ func TestRecordInteractionWritesAllOrNothing(t *testing.T) {
 	}
 }
 
+func TestInteractionWithTheEmailOfADeletedContactWritesNothing(t *testing.T) {
+	starts := returnStarts(returnedTrace{})
+	steps := []sqlStep{starts[0], findContactStep, starts[2].empty(), starts[3]}
+	for _, kind := range []domain.SendReturnKind{domain.SendReturnKindOpen, domain.SendReturnKindClick} {
+		assert.NoError(t, runSending(t, true, steps, func(repo *SendingRepository) error {
+			return repo.recordInteraction(context.Background(), "ws", interaction{kind: kind, messageID: "msg", link: "https://shop.test/a", verified: true})
+		}), kind)
+	}
+}
+
 func TestOpenAlreadyRecordedStartsNoTransaction(t *testing.T) {
 	repo, mock := newSendingTestRepository(t)
 	known := read(`AND (opened_at IS NULL OR status <> 'sent')`, false)

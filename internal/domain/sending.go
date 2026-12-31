@@ -35,6 +35,9 @@ const (
 	SendRequestStatusPaused  SendRequestStatus = "paused"
 )
 
+// SendRequestStatuses are all of them.
+var SendRequestStatuses = []SendRequestStatus{SendRequestStatusQueued, SendRequestStatusClaimed, SendRequestStatusRetry, SendRequestStatusPaused}
+
 // MessageStatus is what became of an email. A message of the previous engine has none.
 type MessageStatus string
 
@@ -216,18 +219,6 @@ const (
 	BroadcastCopyStateReady   BroadcastCopyState = "ready"
 	BroadcastCopyStatePurging BroadcastCopyState = "purging"
 	BroadcastCopyStatePurged  BroadcastCopyState = "purged"
-)
-
-// BroadcastExecutionStep is the work a broadcast does next.
-type BroadcastExecutionStep string
-
-const (
-	BroadcastExecutionStepFreezeAudience       BroadcastExecutionStep = "freeze_audience"
-	BroadcastExecutionStepMaterializeSample    BroadcastExecutionStep = "materialize_sample"
-	BroadcastExecutionStepWaitWinner           BroadcastExecutionStep = "wait_winner"
-	BroadcastExecutionStepMaterializeRemainder BroadcastExecutionStep = "materialize_remainder"
-	BroadcastExecutionStepRelaunchSlice        BroadcastExecutionStep = "relaunch_slice"
-	BroadcastExecutionStepFinalize             BroadcastExecutionStep = "finalize"
 )
 
 // AttemptPhase is how far the exchange with the provider went. It is not stored.

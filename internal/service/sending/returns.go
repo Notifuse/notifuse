@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.opencensus.io/tag"
+
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/pkg/logger"
 )
@@ -185,6 +187,7 @@ func (r *Returns) discard(delivery domain.SendDelivery, event returnedEvent, err
 	if errors.As(err, &refused) {
 		code = strings.TrimSpace(refused.Code + " " + refused.Name)
 	}
+	count(eventsDiscarded, 1, tag.Upsert(workspaceTag, delivery.WorkspaceID), tag.Upsert(reasonTag, code))
 	r.logger.WithField("workspace_id", delivery.WorkspaceID).
 		WithField("integration_id", delivery.IntegrationID).
 		WithField("provider", string(delivery.Provider)).

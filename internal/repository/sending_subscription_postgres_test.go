@@ -92,6 +92,11 @@ func TestUnsubscribeIsWrittenAtOnce(t *testing.T) {
 	}
 }
 
+func TestUnsubscribeFromTheEmailOfADeletedContactOnlyKeepsTheRefusal(t *testing.T) {
+	steps := []sqlStep{returnReady, registerStep(true, true, nil), read(returnContactsText, nil, nil, nil).empty(), returnedTrace{list: "news", status: "pending"}.step(), keepRefusalStep}
+	require.NoError(t, runSending(t, true, steps, unsubscribing(testUnsubscribe(nil), &domain.SendUnsubscribed{})))
+}
+
 func TestLateUnsubscribeLeavesANewerSubscription(t *testing.T) {
 	steps := unsubscribeStarts(returnedTrace{list: "news"}, "active")
 	steps[4] = read(readTargetsText, sendingTestContact, "news", "active", false, minutesAgo(2))
@@ -205,6 +210,8 @@ func TestUnsubscribeTargets(t *testing.T) {
 		"nobody has it": {returnContacts{recipient: "ada", addresses: addresses}, email,
 			[]unsubscribeTarget{{contactID: "ada", address: "ada@new.test", listID: "news", sent: true}},
 			[]keptRefusal{{address: request.Address, listID: "news"}, {address: request.Address, listID: "promo", removed: true}}},
+		"the recipient was deleted": {returnContacts{recipient: "ada", addresses: map[string]string{}}, email,
+			nil, []keptRefusal{{address: request.Address, listID: "news"}, {address: request.Address, listID: "promo", removed: true}}},
 		"the email went to another address": {returnContacts{recipient: "ada", addresses: addresses}, returnedEmail{contactID: "ada", address: "other@example.test", listID: "news", sentFor: "news"},
 			nil, []keptRefusal{{address: request.Address, listID: "news", removed: true}, {address: request.Address, listID: "promo", removed: true}}},
 		"an automation of the previous engine": {returnContacts{recipient: "ada", addresses: addresses}, returnedEmail{contactID: "ada", address: "ada@example.test", sentFor: "news"},
@@ -225,6 +232,9 @@ func TestRecordUnsubscribeIsWrittenAtOnce(t *testing.T) {
 	requireAllOrNothing(t, with(starts, returnedTrace{}.step(), markStep, tellStep), record)
 	assert.NoError(t, runSending(t, true, with(starts, returnedTrace{unsubscribed: true}.step()), record))
 	assert.NoError(t, runSending(t, true, with(starts, returnedTrace{}.step().empty()), record), "the email was deleted")
+	gone := with(starts, returnedTrace{}.step())
+	gone[2] = gone[2].empty()
+	assert.NoError(t, runSending(t, true, gone, record), "the contact was deleted, its history not erased yet")
 }
 
 func TestSubscribeIsWrittenAtOnce(t *testing.T) {

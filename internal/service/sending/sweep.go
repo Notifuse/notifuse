@@ -27,11 +27,21 @@ func (s *Sweep) Run(ctx context.Context, workspaceID string) (bool, error) {
 	}
 	var failures []error
 	for _, id := range ids {
-		if err := s.store.SweepRequest(ctx, workspaceID, id, decideSweep); err != nil {
+		var state domain.SendSweepState
+		var verdict domain.SendSweepVerdict
+		err := s.store.SweepRequest(ctx, workspaceID, id, func(read domain.SendSweepState) domain.SendSweepVerdict {
+			state, verdict = read, decideSweep(read)
+			return verdict
+		})
+		if err != nil {
 			failures = append(failures, err)
 			if ctx.Err() != nil {
 				break
 			}
+			continue
+		}
+		if verdict.Conclusion != nil {
+			countAttempt(workspaceID, state.Role, "", *verdict.Conclusion)
 		}
 	}
 	return len(ids) == sweepBatch && len(failures) == 0, errors.Join(failures...)

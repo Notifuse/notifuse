@@ -98,7 +98,7 @@ func sendingTables() []string {
 			encrypted_template_data TEXT,
 			encrypted_attachments TEXT,
 			total_size_bytes INTEGER NOT NULL
-		)`,
+		) WITH (toast.autovacuum_vacuum_cost_limit = 2000)`, // the files are large, and deleted soon: their room is reused sooner
 
 		// The audience of a broadcast, frozen when it starts. departure_seq tells a broadcast
 		// that went back to draft and started again from its first departure.

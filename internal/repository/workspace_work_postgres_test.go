@@ -48,3 +48,22 @@ func TestWorkspaceWork(t *testing.T) {
 	assert.ErrorIs(t, repo.Settle(ctx, due[0], next), errSendingTest)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
+
+func TestSendActivity(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	repo := NewWorkspaceWorkRepository(db)
+	const list = `FROM workspaces w LEFT JOIN workspace_work k`
+	mock.ExpectQuery(list).WillReturnRows(sqlmock.NewRows([]string{"id", "busy"}).AddRow("a", true).AddRow("b", false))
+	workspaces, err := repo.SendActivity(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, []domain.SendWorkspaceActivity{{WorkspaceID: "a", Busy: true}, {WorkspaceID: "b"}}, workspaces)
+	mock.ExpectQuery(list).WillReturnError(errSendingTest)
+	_, err = repo.SendActivity(context.Background())
+	assert.ErrorIs(t, err, errSendingTest)
+	mock.ExpectQuery(list).WillReturnRows(sqlmock.NewRows([]string{"id", "busy"}).AddRow("a", true).RowError(0, errSendingTest))
+	_, err = repo.SendActivity(context.Background())
+	assert.ErrorIs(t, err, errSendingTest, "a list cut short would drop the gauges of the others")
+	require.NoError(t, mock.ExpectationsWereMet())
+}

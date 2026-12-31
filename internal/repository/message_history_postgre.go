@@ -1620,6 +1620,35 @@ func (r *MessageHistoryRepository) GetBroadcastLinkStats(ctx context.Context, wo
 // redactedContactEmail replaces the address on the messages of an erased contact
 const redactedContactEmail = "DELETED_EMAIL"
 
+// emptyMessagesSQL empties the messages whose ids doomed selects, and deletes the attachment files that
+// only they held. address replaces their address, and contactID their contact.
+func emptyMessagesSQL(doomed, address, contactID string) string {
+	return `WITH doomed AS (
+			` + doomed + `
+		), contact_files AS (
+			SELECT DISTINCT elem->>'checksum' AS checksum
+			FROM message_history mh
+			JOIN doomed d ON d.id = mh.id,
+				jsonb_array_elements(CASE WHEN jsonb_typeof(mh.attachments) = 'array' THEN mh.attachments ELSE '[]'::jsonb END) elem
+		), redacted AS (
+			UPDATE message_history mh
+			SET contact_email = ` + address + `, contact_id = ` + contactID + `, clicked_links = NULL, message_data = '{}'::jsonb,
+				channel_options = NULL, status_info = NULL, attachments = NULL
+			FROM doomed d WHERE mh.id = d.id
+		)
+		DELETE FROM message_attachments a
+		USING contact_files f
+		WHERE a.checksum = f.checksum
+		AND NOT EXISTS (
+			SELECT 1 FROM message_history other
+			WHERE other.id NOT IN (SELECT id FROM doomed)
+			AND other.attachments @> jsonb_build_array(jsonb_build_object('checksum', a.checksum))
+		)
+		AND NOT EXISTS (
+			SELECT 1 FROM email_queue q WHERE strpos(q.payload::text, a.checksum) > 0
+		)`
+}
+
 // DeleteForContact redacts the messages an erasure reaches (domain.ErasureScope).
 func (r *MessageHistoryRepository) DeleteForContact(ctx context.Context, workspaceID string, scope domain.ErasureScope) error {
 	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
@@ -1653,31 +1682,8 @@ func (r *MessageHistoryRepository) DeleteForContact(ctx context.Context, workspa
 	// see the rows as they were before the update.
 	args := &statementArgs{}
 	redacted := args.add(redactedContactEmail)
-	query := `WITH doomed AS (
-			SELECT mh.id FROM message_history mh
-			WHERE ` + erasureScopeCondition(scope, "mh", "contact_email", args) + `
-		), contact_files AS (
-			SELECT DISTINCT elem->>'checksum' AS checksum
-			FROM message_history mh
-			JOIN doomed d ON d.id = mh.id,
-				jsonb_array_elements(CASE WHEN jsonb_typeof(mh.attachments) = 'array' THEN mh.attachments ELSE '[]'::jsonb END) elem
-		), redacted AS (
-			UPDATE message_history mh
-			SET contact_email = ` + redacted + `, contact_id = NULL, clicked_links = NULL, message_data = '{}'::jsonb,
-				channel_options = NULL, status_info = NULL, attachments = NULL
-			FROM doomed d WHERE mh.id = d.id
-		)
-		DELETE FROM message_attachments a
-		USING contact_files f
-		WHERE a.checksum = f.checksum
-		AND NOT EXISTS (
-			SELECT 1 FROM message_history other
-			WHERE other.id NOT IN (SELECT id FROM doomed)
-			AND other.attachments @> jsonb_build_array(jsonb_build_object('checksum', a.checksum))
-		)
-		AND NOT EXISTS (
-			SELECT 1 FROM email_queue q WHERE strpos(q.payload::text, a.checksum) > 0
-		)`
+	query := emptyMessagesSQL(`SELECT mh.id FROM message_history mh
+			WHERE `+erasureScopeCondition(scope, "mh", "contact_email", args), redacted, "NULL")
 
 	if _, err := workspaceDB.ExecContext(ctx, query, args.values...); err != nil {
 		return fmt.Errorf("failed to redact email in message history: %w", err)

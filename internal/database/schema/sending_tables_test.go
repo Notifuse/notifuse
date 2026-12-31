@@ -73,11 +73,6 @@ func TestSendingChecksAcceptTheValuesOfTheCode(t *testing.T) {
 			string(domain.BroadcastCopyStateNone), string(domain.BroadcastCopyStateReady),
 			string(domain.BroadcastCopyStatePurging), string(domain.BroadcastCopyStatePurged),
 		},
-		"broadcasts.execution_step": {
-			string(domain.BroadcastExecutionStepFreezeAudience), string(domain.BroadcastExecutionStepMaterializeSample),
-			string(domain.BroadcastExecutionStepWaitWinner), string(domain.BroadcastExecutionStepMaterializeRemainder),
-			string(domain.BroadcastExecutionStepRelaunchSlice), string(domain.BroadcastExecutionStepFinalize),
-		},
 		"contact_opt_out_hashes.source": {"delete", "retention", "rename", "migration", "unsubscribe"},
 	}
 

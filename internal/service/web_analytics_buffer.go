@@ -89,7 +89,6 @@ type webBufferedSession struct {
 
 type webWorkspaceBuffer struct {
 	sessions map[string]*webBufferedSession
-	flushing bool
 }
 
 // webBufferKey identifies one writer: a tab within a session.
@@ -109,6 +108,8 @@ type WebAnalyticsBuffer struct {
 
 	mu         sync.Mutex
 	workspaces map[string]*webWorkspaceBuffer
+	// flushTurn holds one value while a flush runs: the next one waits for it.
+	flushTurn chan struct{}
 }
 
 // NewWebAnalyticsBuffer creates the buffer. Zero-valued config fields fall
@@ -136,6 +137,7 @@ func NewWebAnalyticsBuffer(repo domain.WebAnalyticsRepository, log logger.Logger
 		cfg:        cfg,
 		nowFn:      time.Now,
 		workspaces: map[string]*webWorkspaceBuffer{},
+		flushTurn:  make(chan struct{}, 1),
 	}
 }
 
@@ -217,14 +219,12 @@ func (b *WebAnalyticsBuffer) Start(ctx context.Context) {
 	}
 }
 
-// Stop drains everything synchronously; safe to call after Start returned.
-// Stop drains the buffer. The final flush is the whole point of this method, not
+// Stop drains the buffer, within ctx. It waits for the flush in progress, then writes what
+// arrived meanwhile. The final flush is the whole point of this method, not
 // a courtesy: writes are debounced for up to IdleFlushAfter, so a shutdown that
 // only stopped the ticker would silently discard every session dirtied in the
 // last minute. It must also run while the database connections are still open.
-func (b *WebAnalyticsBuffer) Stop() {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
+func (b *WebAnalyticsBuffer) Stop(ctx context.Context) {
 	b.FlushAll(ctx)
 }
 
@@ -251,6 +251,12 @@ type webFlushedEntry struct {
 }
 
 func (b *WebAnalyticsBuffer) flush(ctx context.Context, force bool) {
+	select {
+	case b.flushTurn <- struct{}{}:
+		defer func() { <-b.flushTurn }()
+	case <-ctx.Done():
+		return
+	}
 	now := b.nowFn()
 
 	type workspaceFlush struct {
@@ -264,9 +270,6 @@ func (b *WebAnalyticsBuffer) flush(ctx context.Context, force bool) {
 
 	b.mu.Lock()
 	for workspaceID, ws := range b.workspaces {
-		if ws.flushing {
-			continue
-		}
 		forceWorkspace := force || len(ws.sessions) > b.cfg.MaxSessionsPerWorkspace
 
 		var flushRun workspaceFlush
@@ -296,7 +299,6 @@ func (b *WebAnalyticsBuffer) flush(ctx context.Context, force bool) {
 			continue
 		}
 		flushRun.workspaceID = workspaceID
-		ws.flushing = true
 		flushes = append(flushes, flushRun)
 	}
 	b.mu.Unlock()
@@ -306,7 +308,6 @@ func (b *WebAnalyticsBuffer) flush(ctx context.Context, force bool) {
 
 		b.mu.Lock()
 		ws := b.workspaces[run.workspaceID]
-		ws.flushing = false
 
 		// Select the goals this writer has not bridged yet, while holding the
 		// lock; emit them after releasing it. Emitting before the flush had

@@ -101,7 +101,9 @@ func TestApplyReturnWritesEachKindAtOnce(t *testing.T) {
 	}
 	complaint := with(returnStarts(returnedTrace{}))
 	complaint[1] = registerStep(true, true, sendingTestHolder)
-	complaint[2] = read(returnContactsText, sendingTestHolder, "ada@example.test", true)
+	complaint[2] = sqlStep{text: returnContactsText, rows: [][]driver.Value{
+		{sendingTestContact, "ada@old.test", false}, {sendingTestHolder, "ada@example.test", true},
+	}}
 
 	for name, tt := range map[string]struct {
 		event domain.SendReturn
@@ -162,6 +164,12 @@ func TestApplyReturnThatHasNothingToWrite(t *testing.T) {
 
 	assert.NoError(t, runSending(t, true, returnStarts(returnedTrace{contact: "", address: erasedAddress}), applying(event, domain.SendReturnErased)))
 	assert.NoError(t, runSending(t, true, with(starts[:3], returnedTrace{}.step().empty()), applying(event, domain.SendReturnErased)), "the email was deleted")
+
+	gone := with(starts)
+	gone[2] = gone[2].empty()
+	for _, kind := range []domain.SendReturnKind{domain.SendReturnKindDelivered, domain.SendReturnKindHardBounce, domain.SendReturnKindSoftBounce, domain.SendReturnKindReply} {
+		assert.NoError(t, runSending(t, true, gone, applying(testReturn(kind), domain.SendReturnErased)), "the contact was deleted, its history not erased yet: %s", kind)
+	}
 
 	draining := with(starts[:1])
 	draining[0] = read(returnReadyText, 1, "draining")

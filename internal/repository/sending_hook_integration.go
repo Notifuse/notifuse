@@ -37,6 +37,8 @@ type SendingHooks struct {
 	AfterSweepBroadcast func(ctx context.Context, requestID string)
 	// BeforeBroadcastLock runs in a step of a run, once the contacts are locked and before the broadcast is.
 	BeforeBroadcastLock func(ctx context.Context, broadcastID string)
+	// AfterCopyLock runs in the purge of a copy, once its broadcast is locked.
+	AfterCopyLock func(ctx context.Context, broadcastID string)
 }
 
 var sendingHooks atomic.Pointer[SendingHooks]
@@ -102,4 +104,8 @@ func sendingBeforeBroadcastLock(ctx context.Context, broadcastID string) {
 
 func sendingAfterSweepBroadcast(ctx context.Context, requestID string) {
 	runSendingHook(ctx, requestID, func(h *SendingHooks) func(context.Context, string) { return h.AfterSweepBroadcast })
+}
+
+func sendingAfterCopyLock(ctx context.Context, broadcastID string) {
+	runSendingHook(ctx, broadcastID, func(h *SendingHooks) func(context.Context, string) { return h.AfterCopyLock })
 }

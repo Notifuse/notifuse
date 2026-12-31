@@ -144,6 +144,20 @@ func (h heldRequest) accepted() bool {
 	return domain.MessageStatus(h.messageStatus.String) == domain.MessageStatusSent
 }
 
+// contactGone reports whether the contact of a claim was deleted since. Some emails never had one.
+func (h heldRequest) contactGone(claim domain.SendClaim) bool {
+	return claim.Request.ContactID != "" && !h.contactEmail.Valid
+}
+
+// refusedAddress returns the address that the end of an attempt blocks. That of a deleted contact was
+// forgotten with it, and is not written again; the one of a copy is.
+func (h heldRequest) refusedAddress(claim domain.SendClaim, conclusion domain.SendConclusion) string {
+	if h.contactGone(claim) && strings.EqualFold(conclusion.RefusedAddress, claim.Request.ContactEmail) {
+		return ""
+	}
+	return conclusion.RefusedAddress
+}
+
 // lockClaim locks the contact, the history and the request of a claim, in this order, then
 // checks that the claim still holds the request. The time is read after the locks. A claim that may pause
 // its broadcast locks it too, after the contact.
@@ -358,7 +372,7 @@ func (r *SendingRepository) Conclude(ctx context.Context, workspaceID string, cl
 			if err := deleteRequest(ctx, tx, claim.Request.ID, false); err != nil {
 				return err
 			}
-			return blockRefusedAddress(ctx, tx, conclusion.RefusedAddress)
+			return blockRefusedAddress(ctx, tx, held.refusedAddress(claim, conclusion))
 		}
 		if conclusion.FromContent || conclusion.PauseBroadcast != "" {
 			sends, err := broadcastLetsLeave(ctx, tx, claim.Request)
@@ -366,7 +380,7 @@ func (r *SendingRepository) Conclude(ctx context.Context, workspaceID string, cl
 				return err
 			}
 			if !sends {
-				return writeRetry(ctx, tx, claim.Request.ID, domain.SendConclusion{FreeAttempt: true})
+				return concludeClaim(ctx, tx, claim, held, domain.SendConclusion{FreeAttempt: true})
 			}
 		}
 		if err := concludeClaim(ctx, tx, claim, held, conclusion); err != nil {
@@ -375,7 +389,7 @@ func (r *SendingRepository) Conclude(ctx context.Context, workspaceID string, cl
 		if conclusion.PauseBroadcast != "" {
 			return writePause(ctx, tx, claim.Request.SourceID, conclusion.PauseBroadcast)
 		}
-		if err := blockRefusedAddress(ctx, tx, conclusion.RefusedAddress); err != nil {
+		if err := blockRefusedAddress(ctx, tx, held.refusedAddress(claim, conclusion)); err != nil {
 			return err
 		}
 		if conclusion.Ambiguous {
@@ -404,8 +418,14 @@ func broadcastLetsLeave(ctx context.Context, tx *sql.Tx, request domain.SendRequ
 	return sends, nil
 }
 
-// concludeClaim writes the end of an attempt whose email was not taken.
+// concludeClaim writes the end of an attempt whose email was not taken. One that would be tried again
+// ends here when its contact was deleted meanwhile: its request would keep the address.
 func concludeClaim(ctx context.Context, tx *sql.Tx, claim domain.SendClaim, held heldRequest, conclusion domain.SendConclusion) error {
+	if conclusion.Status == "" && held.contactGone(claim) {
+		conclusion = domain.SendConclusion{
+			Status: domain.MessageStatusSkipped, Cause: domain.NotSentCauseContactDeleted, EraseContent: true, IntegrationID: conclusion.IntegrationID, Ambiguous: conclusion.Ambiguous,
+		}
+	}
 	if conclusion.Status == "" {
 		return writeRetry(ctx, tx, claim.Request.ID, conclusion)
 	}

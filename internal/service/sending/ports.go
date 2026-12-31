@@ -13,7 +13,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain"
 )
 
-//go:generate mockgen -destination mock_ports_test.go -package sending -self_package github.com/Notifuse/notifuse/internal/service/sending github.com/Notifuse/notifuse/internal/service/sending AdmissionStore,Builder,Workspaces,Notifications,Hints,AttemptStore,Transport,SweepStore,EffectStore,WorkIndex,QueueStore,ChainStore,Owners,ReturnStore,BroadcastStore,BroadcastControlStore,GlobalFeeds,Templates
+//go:generate mockgen -destination mock_ports_test.go -package sending -self_package github.com/Notifuse/notifuse/internal/service/sending github.com/Notifuse/notifuse/internal/service/sending AdmissionStore,Builder,Workspaces,Notifications,Hints,AttemptStore,Transport,SweepStore,MaintenanceStore,EffectStore,WorkIndex,QueueStore,ChainStore,Owners,ReturnStore,BroadcastStore,BroadcastControlStore,GlobalFeeds,Templates,GaugeStore,WorkspaceList
 
 // AdmissionStore writes the emails the engine takes. Each write is one transaction, which
 // refuses to start while the workspace is being upgraded (domain.ErrSendingDraining).
@@ -239,6 +239,12 @@ type SweepStore interface {
 	SweepRequest(ctx context.Context, workspaceID, requestID string, decide func(domain.SendSweepState) domain.SendSweepVerdict) error
 }
 
+// MaintenanceStore deletes what nothing needs any more.
+type MaintenanceStore interface {
+	// Purge deletes up to limit rows of a table. It reports how many, and whether others can be left.
+	Purge(ctx context.Context, workspaceID string, purge domain.SendPurge, limit int) (deleted int64, more bool, err error)
+}
+
 // ReturnStore applies what the providers report of the emails.
 type ReturnStore interface {
 	// HoldConnection waits for a connection of the workspace and keeps it until release. What is
@@ -272,6 +278,18 @@ type EffectStore interface {
 	RetryEffect(ctx context.Context, workspaceID string, effect domain.SendEffect, delay time.Duration) error
 	// AbandonEffect deletes an effect that could not be carried out.
 	AbandonEffect(ctx context.Context, workspaceID string, effect domain.SendEffect) error
+}
+
+// GaugeStore reads what the gauges show of a workspace.
+type GaugeStore interface {
+	SendGauges(ctx context.Context, workspaceID string) (domain.SendGauges, error)
+	IntegrationStore
+}
+
+// WorkspaceList lists the workspaces.
+type WorkspaceList interface {
+	// SendActivity returns every workspace, and tells which have work due.
+	SendActivity(ctx context.Context) ([]domain.SendWorkspaceActivity, error)
 }
 
 // WorkIndex tells which workspaces have work, for every server.

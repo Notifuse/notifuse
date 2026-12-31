@@ -75,17 +75,20 @@ func TestFailedEventKeepsTheOthersOfItsDelivery(t *testing.T) {
 				store.EXPECT().ApplyReturn(gomock.Any(), testWorkspace, failing).Return(domain.SendReturnOutcome(""), tt.failure),
 				store.EXPECT().ApplyReturn(gomock.Any(), testWorkspace, last).Return(domain.SendReturnApplied, nil),
 			)
+			startCounting(t)
 			var lines []string
 			returns := NewReturns(store, foldAddress, 3, recordingLogger{lines: &lines})
 			err := returns.Receive(context.Background(), deliveryOf(first, failing, last))
 			assert.Equal(t, tt.want, err)
 			if tt.logged == "" {
+				assert.Empty(t, counted(t, "sending/events_discarded"))
 				assert.Empty(t, lines)
 				assert.Zero(t, returns.Discarded())
 				return
 			}
 			require.Len(t, lines, 1)
 			assert.Contains(t, lines[0], tt.logged)
+			assert.Equal(t, map[string]float64{"reason=" + strings.TrimPrefix(tt.logged, "code=") + " workspace=ws1": 1}, counted(t, "sending/events_discarded"))
 			assert.Contains(t, lines[0], "provider=sendgrid kind=hard_bounce")
 			assert.NotContains(t, lines[0], "ada", "the log holds no address, even one in the error")
 			assert.EqualValues(t, 1, returns.Discarded())

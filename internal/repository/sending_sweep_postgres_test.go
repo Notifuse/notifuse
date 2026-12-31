@@ -29,12 +29,12 @@ func TestSweepDecidesUnderLock(t *testing.T) {
 	now := time.Now().UTC()
 	steps := []sqlStep{
 		engineReady(), read(`SELECT contact_id, CASE WHEN source_kind = 'broadcast' THEN source_id END FROM send_requests WHERE id = $1`, sendingTestContact, nil), lockContactStep, lockTraceStep, lockRequestStep,
-		read(`SELECT clock_timestamp(), status, lease_until, expires_at, attempts, max_attempts FROM send_requests`, now, "queued", nil, now, 2, 8),
+		read(`SELECT clock_timestamp(), role, status, lease_until, expires_at, attempts, max_attempts FROM send_requests`, now, "marketing", "queued", nil, now, 2, 8),
 	}
 	sweep := func(verdict domain.SendSweepVerdict) func(*SendingRepository) error {
 		return func(repo *SendingRepository) error {
 			return repo.SweepRequest(context.Background(), "ws", "msg", func(state domain.SendSweepState) domain.SendSweepVerdict {
-				assert.Equal(t, domain.SendSweepState{Now: now, ExpiresAt: now, Status: "queued", MessageStatus: "pending", Attempts: 2, MaxAttempts: 8}, state)
+				assert.Equal(t, domain.SendSweepState{Now: now, Role: "marketing", ExpiresAt: now, Status: "queued", MessageStatus: "pending", Attempts: 2, MaxAttempts: 8}, state)
 				return verdict
 			})
 		}

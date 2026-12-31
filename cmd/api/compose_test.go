@@ -38,7 +38,7 @@ func TestComposeFilesGiveTheGracefulShutdownTime(t *testing.T) {
 }
 
 func TestGracefulShutdownTimeout(t *testing.T) {
-	assert.Equal(t, 70*time.Second, gracefulShutdownTimeout)
+	assert.Equal(t, 60*time.Second, gracefulShutdownTimeout)
 }
 
 // composeService is the part of a Compose service these tests read. Both shipped files use

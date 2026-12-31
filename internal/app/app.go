@@ -266,6 +266,7 @@ type App struct {
 	shutdownCancel  context.CancelFunc
 	activeRequests  int64          // atomic counter for active HTTP requests
 	requestWg       sync.WaitGroup // wait group for active requests
+	requestsMu      sync.RWMutex   // a request starts under it, so that none starts once the shutdown waits for them
 	shutdownTimeout time.Duration  // configurable shutdown timeout
 	backgroundWg    sync.WaitGroup // background work started by startBackground
 
@@ -369,7 +370,7 @@ func NewApp(cfg *config.Config, opts ...AppOption) AppInterface {
 		serverStarted:   make(chan struct{}),
 		shutdownCtx:     shutdownCtx,
 		shutdownCancel:  shutdownCancel,
-		shutdownTimeout: 60 * time.Second, // Default 60 seconds shutdown timeout (5 seconds buffer for 55-second tasks)
+		shutdownTimeout: defaultShutdownTimeout,
 	}
 
 	// Apply options
@@ -1822,10 +1823,45 @@ func (a *App) InitServices() error {
 // task back.
 const immediateRunsStopTimeout = 5 * time.Second
 
-// startLongStops stops the automation scheduler and the email queue worker side by side, and
-// returns a channel closed once both stopped. Each claims nothing new from the start of the
+// defaultShutdownTimeout is how long a shutdown lasts at most.
+const defaultShutdownTimeout = 55 * time.Second
+
+// shutdownTimes are the deadlines of a shutdown.
+type shutdownTimes struct {
+	// requests: the connections still open are closed, which cancels what they run (40 s).
+	requests context.Context
+	// handlers: a request that ignores its cancellation is not waited for any longer (45 s).
+	handlers context.Context
+	// lastFlush: the last flush of the web analytics buffer is given up (50 s).
+	lastFlush context.Context
+	// end: the databases are closed (55 s).
+	end context.Context
+}
+
+// shutdownTimes counts the deadlines from now. A shorter shutdown, by its timeout or by ctx, keeps
+// the same proportions.
+func (a *App) shutdownTimes(ctx context.Context) (shutdownTimes, context.CancelFunc) {
+	total, now := a.shutdownTimeout, time.Now()
+	if deadline, ok := ctx.Deadline(); ok {
+		total = min(total, deadline.Sub(now))
+	}
+	var cancels []context.CancelFunc
+	at := func(elevenths time.Duration) context.Context {
+		until, cancel := context.WithDeadline(ctx, now.Add(total*elevenths/11))
+		cancels = append(cancels, cancel)
+		return until
+	}
+	times := shutdownTimes{requests: at(8), handlers: at(9), lastFlush: at(10), end: at(11)}
+	return times, func() {
+		for _, cancel := range cancels {
+			cancel()
+		}
+	}
+}
+
+// stops returns what stops the background work. Each one claims nothing new from the start of the
 // shutdown (the shutdown context is cancelled first), and lets what is in flight finish.
-func (a *App) startLongStops() <-chan struct{} {
+func (a *App) stops(requests context.Context) []func() {
 	var stops []func()
 	if a.automationScheduler != nil {
 		stops = append(stops, func() {
@@ -1839,7 +1875,29 @@ func (a *App) startLongStops() <-chan struct{} {
 			a.emailQueueWorker.Stop()
 		})
 	}
-	return runAll(stops...)
+	if a.taskScheduler != nil {
+		stops = append(stops, a.taskScheduler.Stop)
+	}
+	if a.taskService != nil {
+		// The runs started outside the scheduler were cancelled with the shutdown context; their
+		// last writes (a broadcast's cursor) land before the databases close.
+		stops = append(stops, func() {
+			if !a.taskService.WaitRuns(immediateRunsStopTimeout) {
+				a.logger.Warn("Task runs started outside the scheduler still running after the stop's wait")
+			}
+		})
+	}
+	if a.smtpBridgeServer != nil {
+		stops = append(stops, func() {
+			a.logger.Info("Shutting down SMTP bridge server...")
+			if err := a.smtpBridgeServer.Shutdown(requests); err != nil {
+				a.logger.WithField("error", err.Error()).Error("Error shutting down SMTP bridge server")
+				return
+			}
+			a.logger.Info("SMTP bridge server shut down successfully")
+		})
+	}
+	return stops
 }
 
 // runAll runs each function in its own goroutine and returns a channel closed once all ended.
@@ -2482,8 +2540,10 @@ func (a *App) Shutdown(ctx context.Context) error {
 func (a *App) shutdown(ctx context.Context) error {
 	a.logger.Info("Starting graceful shutdown...")
 
-	// Signal shutdown to all components
+	// Signal shutdown to all components. No request starts after this one.
+	a.requestsMu.Lock()
 	a.shutdownCancel()
+	a.requestsMu.Unlock()
 
 	// Stop blog cache cleanup goroutine
 	if a.blogCache != nil {
@@ -2495,149 +2555,37 @@ func (a *App) shutdown(ctx context.Context) error {
 		a.oidcExchangeCache.Stop()
 	}
 
-	// The automation scheduler and the email queue worker wait longest for their work in flight
-	// (a step, a send): they stop beside the rest instead of after it, so both waits fit in the
-	// shutdown's budget.
-	longStopsDone := a.startLongStops()
+	times, cancelTimes := a.shutdownTimes(ctx)
+	defer cancelTimes()
 
-	// Drain the web analytics buffer before connections start closing; Stop
-	// is synchronous and idempotent (Start's own shutdown path also flushes).
+	// Everything that waits for work in flight waits at the same time, each within its own bound.
+	stopped := runAll(a.stops(times.requests)...)
+
+	shutdownErr := a.finishRequests(times)
+
+	// Page views arrive with requests: the last flush comes once they have all ended.
 	if a.webAnalyticsBuffer != nil {
 		a.logger.Info("Flushing web analytics buffer...")
-		a.webAnalyticsBuffer.Stop()
+		select {
+		case <-runAll(func() { a.webAnalyticsBuffer.Stop(times.lastFlush) }):
+		case <-times.end.Done():
+			a.logger.Warn("The last flush of the web analytics buffer is stuck; closing the database anyway")
+		}
 	}
 
-	// Stop task scheduler first (before stopping server)
-	if a.taskScheduler != nil {
-		a.taskScheduler.Stop()
+	select {
+	case <-stopped:
+	case <-times.end.Done():
+		a.logger.Warn("Work still running at the end of the shutdown; closing the database anyway")
 	}
-
-	// The runs started outside the scheduler were cancelled with the shutdown context; their
-	// last writes (a broadcast's cursor) land before the databases close.
-	if a.taskService != nil && !a.taskService.WaitRuns(immediateRunsStopTimeout) {
-		a.logger.Warn("Task runs started outside the scheduler still running after the stop's wait")
-	}
-
-	// The automation scheduler and the email queue worker have the longest waits (see
-	// startLongStops); they end here at the latest.
-	<-longStopsDone
 
 	// Stop global rate limiter
 	if a.rateLimiter != nil {
 		a.rateLimiter.Stop()
 	}
 
-	// Shutdown SMTP bridge server if running
-	if a.smtpBridgeServer != nil {
-		a.logger.Info("Shutting down SMTP bridge server...")
-		smtpShutdownCtx, smtpShutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer smtpShutdownCancel()
-
-		if err := a.smtpBridgeServer.Shutdown(smtpShutdownCtx); err != nil {
-			a.logger.WithField("error", err.Error()).Error("Error shutting down SMTP bridge server")
-		} else {
-			a.logger.Info("SMTP bridge server shut down successfully")
-		}
-	}
-
-	// Get server reference
-	a.serverMu.RLock()
-	server := a.server
-	a.serverMu.RUnlock()
-
-	if server == nil {
-		a.logger.Info("No server to shutdown")
-		return a.cleanupResources(ctx)
-	}
-
-	// Log current active requests
-	activeCount := a.getActiveRequestCount()
-	a.logger.WithField("active_requests", activeCount).Info("Active requests at shutdown start")
-
-	// Create a timeout context for shutdown operations
-	shutdownTimeout := a.shutdownTimeout
-	if deadline, ok := ctx.Deadline(); ok {
-		// Use the provided context deadline if it's sooner than our default timeout
-		if remaining := time.Until(deadline); remaining < shutdownTimeout {
-			shutdownTimeout = remaining - time.Second // Leave 1 second buffer
-			if shutdownTimeout < 0 {
-				shutdownTimeout = 0
-			}
-		}
-	}
-
-	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), shutdownTimeout)
-	defer shutdownCancel()
-
-	// Start HTTP server shutdown in a goroutine
-	serverShutdownDone := make(chan error, 1)
-	go func() {
-		a.logger.WithField("timeout", shutdownTimeout).Info("Starting HTTP server shutdown")
-		serverShutdownDone <- server.Shutdown(shutdownCtx)
-	}()
-
-	// Wait for active requests to complete in another goroutine
-	requestsDone := make(chan struct{}, 1)
-	go func() {
-		defer close(requestsDone)
-
-		// Wait for all active requests to complete
-		a.logger.Info("Waiting for active requests to complete...")
-		done := make(chan struct{})
-
-		go func() {
-			a.requestWg.Wait()
-			close(done)
-		}()
-
-		// Monitor progress
-		ticker := time.NewTicker(5 * time.Second)
-		defer ticker.Stop()
-
-		for {
-			select {
-			case <-done:
-				a.logger.Info("All requests completed")
-				return
-			case <-ticker.C:
-				activeCount := a.getActiveRequestCount()
-				a.logger.WithField("active_requests", activeCount).Info("Still waiting for requests to complete...")
-			case <-shutdownCtx.Done():
-				activeCount := a.getActiveRequestCount()
-				a.logger.WithField("active_requests", activeCount).Warn("Shutdown timeout reached, forcing shutdown")
-				return
-			}
-		}
-	}()
-
-	// Wait for both server shutdown and requests to complete
-	var shutdownErr error
-
-	select {
-	case err := <-serverShutdownDone:
-		shutdownErr = err
-		a.logger.Info("HTTP server shutdown completed")
-	case <-shutdownCtx.Done():
-		a.logger.Warn("Shutdown timeout reached")
-		shutdownErr = fmt.Errorf("shutdown timeout exceeded")
-	}
-
-	// Wait a bit more for requests to finish if server shutdown completed quickly
-	if shutdownErr == nil {
-		select {
-		case <-requestsDone:
-			// All requests completed
-		case <-time.After(2 * time.Second):
-			// Give up after 2 more seconds
-			activeCount := a.getActiveRequestCount()
-			if activeCount > 0 {
-				a.logger.WithField("active_requests", activeCount).Warn("Some requests still active, proceeding with shutdown")
-			}
-		}
-	}
-
 	// Cleanup resources
-	if cleanupErr := a.cleanupResources(ctx); cleanupErr != nil {
+	if cleanupErr := a.cleanupResources(times.end); cleanupErr != nil {
 		a.logger.WithField("error", cleanupErr).Error("Error during resource cleanup")
 		if shutdownErr == nil {
 			shutdownErr = cleanupErr
@@ -2650,6 +2598,39 @@ func (a *App) shutdown(ctx context.Context) error {
 		a.logger.Info("Graceful shutdown completed successfully")
 	}
 
+	return shutdownErr
+}
+
+// finishRequests lets the requests in flight finish. At their deadline it closes the connections
+// left, which cancels their requests, and waits for those to return.
+func (a *App) finishRequests(times shutdownTimes) error {
+	a.serverMu.RLock()
+	server := a.server
+	a.serverMu.RUnlock()
+	if server == nil {
+		a.logger.Info("No server to shutdown")
+		return nil
+	}
+
+	a.logger.WithField("active_requests", a.getActiveRequestCount()).Info("Starting HTTP server shutdown")
+	shutdownErr := server.Shutdown(times.requests)
+	switch {
+	case shutdownErr == nil:
+		a.logger.Info("HTTP server shutdown completed")
+	case times.requests.Err() != nil:
+		a.logger.WithField("active_requests", a.getActiveRequestCount()).Warn("Shutdown timeout reached, closing the connections left")
+		shutdownErr = fmt.Errorf("shutdown timeout exceeded: %w", shutdownErr)
+		if err := server.Close(); err != nil {
+			a.logger.WithField("error", err.Error()).Warn("Failed to close the connections left")
+		}
+	}
+
+	select {
+	case <-runAll(a.requestWg.Wait):
+		a.logger.Info("All requests completed")
+	case <-times.handlers.Done():
+		a.logger.WithField("active_requests", a.getActiveRequestCount()).Warn("Some requests still active, proceeding with shutdown")
+	}
 	return shutdownErr
 }
 
@@ -3052,6 +3033,17 @@ func (a *App) incrementActiveRequests() {
 	a.requestWg.Add(1)
 }
 
+// startRequest counts a request, unless the shutdown has begun.
+func (a *App) startRequest() bool {
+	a.requestsMu.RLock()
+	defer a.requestsMu.RUnlock()
+	if a.isShuttingDown() {
+		return false
+	}
+	a.incrementActiveRequests()
+	return true
+}
+
 // decrementActiveRequests atomically decrements the active request counter
 func (a *App) decrementActiveRequests() {
 	atomic.AddInt64(&a.activeRequests, -1)
@@ -3068,7 +3060,7 @@ func (a *App) GetActiveRequestCount() int64 {
 	return a.getActiveRequestCount()
 }
 
-// SetShutdownTimeout sets the timeout for graceful shutdown
+// SetShutdownTimeout sets how long a whole shutdown lasts at most (see shutdownTimes)
 func (a *App) SetShutdownTimeout(timeout time.Duration) {
 	a.shutdownTimeout = timeout
 	a.logger.WithField("shutdown_timeout", timeout).Info("Shutdown timeout configured")
@@ -3092,15 +3084,10 @@ func (a *App) isShuttingDown() bool {
 // gracefulShutdownMiddleware wraps HTTP handlers to track active requests
 func (a *App) gracefulShutdownMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Check if we're shutting down
-		if a.isShuttingDown() {
-			// Return 503 Service Unavailable if we're shutting down
+		if !a.startRequest() {
 			http.Error(w, "Server is shutting down", http.StatusServiceUnavailable)
 			return
 		}
-
-		// Track this request
-		a.incrementActiveRequests()
 		defer a.decrementActiveRequests()
 
 		// Call the next handler

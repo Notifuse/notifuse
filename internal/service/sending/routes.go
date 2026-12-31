@@ -37,9 +37,10 @@ func (v *view) lookIn(delay time.Duration) {
 
 // route is how the emails of a workspace reach one of its integrations.
 type route struct {
-	query domain.SendClaimQuery
-	rate  int64
-	slots int
+	query    domain.SendClaimQuery
+	provider domain.EmailProviderKind
+	rate     int64
+	slots    int
 	// stopped is an integration that takes no email now.
 	stopped bool
 	// capped is one that only takes the emails an automation forces.
@@ -114,7 +115,7 @@ func newRoute(integration *domain.Integration, state domain.IntegrationState, le
 			IntegrationID: integration.ID, CountedLimit: int(min(left, math.MaxInt32)),
 			Chains: map[domain.SendRole]domain.SendChainClaim{}, Probe: availability == decision.AvailabilityProbe,
 		},
-		rate: integration.SendRate(), slots: slots, capped: left <= 0,
+		provider: integration.EmailProvider.Kind, rate: integration.SendRate(), slots: slots, capped: left <= 0,
 		stopped: availability == decision.AvailabilityStopped, wait: wait,
 	}
 	if integration.SendingSettings().Disabled {

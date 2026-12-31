@@ -158,9 +158,11 @@ func TestConcludeWritesEachOutcomeAtOnce(t *testing.T) {
 			// An attempt under way ends even after the upgrade of the workspace was announced.
 			draining := with(tt.steps)
 			draining[0] = read(engineReady().text, 1, "draining")
-			require.NoError(t, runSending(t, true, draining, func(repo *SendingRepository) error {
+			conclude := func(repo *SendingRepository) error {
 				return repo.Conclude(ctx, "ws", sendingTestClaim(), tt.conclusion, nil)
-			}))
+			}
+			require.NoError(t, runSending(t, true, draining, conclude))
+			assert.ErrorIs(t, runSending(t, false, []sqlStep{read(engineReady().text, 1, "migrating")}, conclude), domain.ErrSendingDraining, "nothing is written once it started")
 		})
 	}
 }
@@ -180,6 +182,23 @@ func TestAttemptThatEndsAfterItsAcceptanceWasLearned(t *testing.T) {
 	assert.NoError(t, runSending(t, true, gone, func(repo *SendingRepository) error {
 		return repo.Conclude(context.Background(), "ws", sendingTestClaim(), conclusion, nil)
 	}), "nothing is told about a contact who is gone")
+}
+
+func TestAttemptOfADeletedContactEndsAndForgetsItsAddress(t *testing.T) {
+	erased := with(heldSteps(), write(`WHERE id = $1 AND status = 'pending'`), write(`message_data = '{}'::jsonb, channel_options = NULL, attachments = NULL`),
+		write(`DELETE FROM send_requests`), write(`DELETE FROM send_request_inputs`))
+	erased[1] = lockContactStep.empty()
+	conclude := func(conclusion domain.SendConclusion) func(*SendingRepository) error {
+		return func(repo *SendingRepository) error {
+			return repo.Conclude(context.Background(), "ws", sendingTestClaim(), conclusion, nil)
+		}
+	}
+	requireAllOrNothing(t, erased, conclude(domain.SendConclusion{RetryIn: time.Minute}))
+	failed := with(heldSteps(), write(`WHERE id = $1 AND status = 'pending'`), write(`DELETE FROM send_requests`), write(`DELETE FROM send_request_inputs`))
+	failed[1] = lockContactStep.empty()
+	requireAllOrNothing(t, failed, conclude(domain.SendConclusion{Status: domain.MessageStatusFailed, RefusedAddress: "Ada@example.test"}))
+	requireAllOrNothing(t, with(erased, lockAddressStep(-1, -1), read(liftedAtText, nil).empty(), blockStep),
+		conclude(domain.SendConclusion{RetryIn: time.Minute, RefusedAddress: "copy@example.test"}))
 }
 
 func TestReadsOfAnAttempt(t *testing.T) {

@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"regexp"
 	"testing"
 	"time"
 
@@ -88,9 +89,10 @@ func TestDataRetentionRepository_PurgeCategory(t *testing.T) {
 			WillReturnRows(sqlmock.NewRows([]string{"n", "at", "id"}).AddRow(500, lastAt, "m-9"))
 		mock.ExpectExec(`(?s)INSERT INTO data_retention_state .*message_history_cursor_at`).WithArgs(lastAt, "m-9").WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectCommit()
-		n, err := repo.PurgeCategory(context.Background(), "ws", domain.RetentionMessageHistory, before, 500, nil)
+		n, _, more, err := repo.EmptyOldMessages(context.Background(), "ws", before, domain.OldMessagesPosition{}, 500)
 		require.NoError(t, err)
 		assert.EqualValues(t, 500, n)
+		assert.True(t, more, "a whole batch was emptied")
 	})
 }
 
@@ -388,4 +390,104 @@ func TestDataRetentionRepository_WriteContactPolicyMirror(t *testing.T) {
 		Days: 1095, ExemptListIDs: []string{"vip"}, EngagementEventNames: []string{"purchase"},
 		PendingDays: 365, PendingAt: &at, PendingEngagementEventNames: []string{"purchase"},
 	}))
+}
+
+// With the sending engine, the emails that wait are ended from the erasure requests, and what stops an
+// address is dated before its contact goes.
+func TestDataRetentionRepository_WithSendingEngine(t *testing.T) {
+	before := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	setup := func(t *testing.T) (domain.DataRetentionRepository, sqlmock.Sqlmock) {
+		workspaceRepo := mocks.NewMockWorkspaceRepository(gomock.NewController(t))
+		db, mock, err := sqlmock.New()
+		require.NoError(t, err)
+		t.Cleanup(func() {
+			require.NoError(t, mock.ExpectationsWereMet())
+			_ = db.Close()
+		})
+		workspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws").Return(db, nil).AnyTimes()
+		return NewDataRetentionRepository(workspaceRepo, WithSendingEngine(NewSendingRepository(workspaceRepo))), mock
+	}
+
+	t.Run("a deleted contact", func(t *testing.T) {
+		statements := []string{dateLeftAddressesSQL, deleteExpiredListRowsSQL, `DELETE FROM contact_segments`, `DELETE FROM contacts`,
+			`DELETE FROM contact_companies`, `INSERT INTO data_retention_erasure_queue`}
+		for failing := range len(statements) + 1 {
+			repo, mock := setup(t)
+			mock.ExpectBegin()
+			mock.ExpectExec(purgeGUC).WillReturnResult(sqlmock.NewResult(0, 1))
+			mock.ExpectQuery(`SELECT active_version, migration_status FROM engine_state`).WillReturnRows(sqlmock.NewRows([]string{"v", "s"}).AddRow(sendingEngineVersion, "ready"))
+			mock.ExpectExec(`SELECT 1 FROM contacts WHERE id = ANY\(\$1::uuid\[\]\) ORDER BY id FOR UPDATE`).WillReturnResult(sqlmock.NewResult(0, 1))
+			mock.ExpectQuery(`SELECT c.id::text, c.email FROM contacts c`).WillReturnRows(sqlmock.NewRows([]string{"id", "email"}).AddRow(expiredContactA, "a@x"))
+			mock.ExpectQuery(`WHERE mh.contact_id IS NULL AND mh.contact_email = ANY`).WillReturnRows(sqlmock.NewRows([]string{"id"}))
+			for _, statement := range statements[:failing] {
+				mock.ExpectExec(regexp.QuoteMeta(statement)).WillReturnResult(sqlmock.NewResult(0, 1))
+			}
+			if failing < len(statements) {
+				mock.ExpectExec(regexp.QuoteMeta(statements[failing])).WillReturnError(assert.AnError)
+				mock.ExpectRollback()
+			} else {
+				mock.ExpectCommit()
+			}
+			_, _, err := repo.DeleteExpiredContacts(context.Background(), "ws", "run-1", domain.ExpiredContactsQuery{}, []string{expiredContactA})
+			assert.Equal(t, failing < len(statements), err != nil)
+		}
+	})
+	t.Run("a journey stays while its email can leave", func(t *testing.T) {
+		assert.Contains(t, purgeFinishedJourneysSQL, "status IN ('completed', 'exited', 'failed')")
+		repo, mock := setup(t)
+		mock.ExpectBegin()
+		mock.ExpectExec(purgeGUC).WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectQuery(`SELECT active_version, migration_status FROM engine_state`).WillReturnRows(sqlmock.NewRows([]string{"v", "s"}).AddRow(sendingEngineVersion, "ready"))
+		mock.ExpectExec(regexp.QuoteMeta(purgeFinishedJourneysSQL)).WithArgs(before, 10).WillReturnResult(sqlmock.NewResult(0, 4))
+		mock.ExpectCommit()
+		purged, err := repo.PurgeCategory(context.Background(), "ws", domain.RetentionAutomationHistory, before, 10, nil)
+		require.NoError(t, err)
+		assert.EqualValues(t, 4, purged)
+		mock.ExpectQuery(regexp.QuoteMeta(countFinishedJourneysSQL)).WithArgs(before).WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(6))
+		counted, err := repo.CountCategory(context.Background(), "ws", domain.RetentionAutomationHistory, before)
+		require.NoError(t, err)
+		assert.EqualValues(t, 6, counted)
+	})
+	t.Run("the other categories do not change", func(t *testing.T) {
+		repo, mock := setup(t)
+		mock.ExpectBegin()
+		mock.ExpectExec(purgeGUC).WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectQuery(`SELECT active_version, migration_status FROM engine_state`).WillReturnRows(sqlmock.NewRows([]string{"v", "s"}).AddRow(sendingEngineVersion, "ready"))
+		mock.ExpectExec(regexp.QuoteMeta(purgeStatements[domain.RetentionWebhookDeliveries])).WithArgs(before, 10).WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectCommit()
+		_, err := repo.PurgeCategory(context.Background(), "ws", domain.RetentionWebhookDeliveries, before, 10, nil)
+		require.NoError(t, err)
+	})
+	t.Run("an upgrade refuses both", func(t *testing.T) {
+		repo, mock := setup(t)
+		for range 2 {
+			mock.ExpectBegin()
+			mock.ExpectExec(purgeGUC).WillReturnResult(sqlmock.NewResult(0, 1))
+			mock.ExpectQuery(`FROM engine_state`).WillReturnRows(sqlmock.NewRows([]string{"v", "s"}).AddRow(sendingEngineVersion, "draining"))
+			mock.ExpectRollback()
+		}
+		_, _, err := repo.DeleteExpiredContacts(context.Background(), "ws", "run-1", domain.ExpiredContactsQuery{}, []string{expiredContactA})
+		assert.ErrorIs(t, err, domain.ErrSendingDraining)
+		_, err = repo.PurgeCategory(context.Background(), "ws", domain.RetentionAutomationHistory, before, 10, nil)
+		assert.ErrorIs(t, err, domain.ErrSendingDraining)
+	})
+	t.Run("the contacts cannot be locked, or their messages read", func(t *testing.T) {
+		for _, locks := range []bool{false, true} {
+			repo, mock := setup(t)
+			mock.ExpectBegin()
+			mock.ExpectExec(purgeGUC).WillReturnResult(sqlmock.NewResult(0, 1))
+			mock.ExpectQuery(`FROM engine_state`).WillReturnRows(sqlmock.NewRows([]string{"v", "s"}).AddRow(sendingEngineVersion, "ready"))
+			lock := mock.ExpectExec(`SELECT 1 FROM contacts WHERE id`)
+			if locks {
+				lock.WillReturnResult(sqlmock.NewResult(0, 1))
+				mock.ExpectQuery(`SELECT c.id::text, c.email FROM contacts c`).WillReturnRows(sqlmock.NewRows([]string{"id", "email"}).AddRow(expiredContactA, "a@x"))
+				mock.ExpectQuery(`WHERE mh.contact_id IS NULL`).WillReturnError(assert.AnError)
+			} else {
+				lock.WillReturnError(assert.AnError)
+			}
+			mock.ExpectRollback()
+			_, _, err := repo.DeleteExpiredContacts(context.Background(), "ws", "run-1", domain.ExpiredContactsQuery{}, []string{expiredContactA})
+			assert.ErrorIs(t, err, assert.AnError)
+		}
+	})
 }

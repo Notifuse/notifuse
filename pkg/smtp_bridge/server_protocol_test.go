@@ -186,3 +186,48 @@ func TestServerKeepsAuthenticationAfterSecondEHLO(t *testing.T) {
 	code, msg = c.cmd("RCPT TO:<rcpt@example.com>")
 	assert.Equal(t, 250, code, "RCPT after a second EHLO must be accepted, got %d %s", code, msg)
 }
+
+// A message whose processing began before the shutdown is finished and answered. The session cannot
+// begin another one, and the shutdown ends with it.
+func TestServerShutdownFinishesTheMessageInProgress(t *testing.T) {
+	server, addr := startPlaintextBridge(t)
+	processing, finish := make(chan struct{}), make(chan struct{})
+	server.backend.handler = func(string, string, []string, []byte) error {
+		close(processing)
+		<-finish
+		return nil
+	}
+	c := dialBridge(t, addr)
+	code, msg := c.cmd("EHLO client.local")
+	require.Equal(t, 250, code, msg)
+	c.authenticate()
+	for _, line := range []string{"MAIL FROM:<sender@example.com>", "RCPT TO:<rcpt@example.com>"} {
+		code, msg = c.cmd(line)
+		require.Equal(t, 250, code, msg)
+	}
+	code, msg = c.cmd("DATA")
+	require.Equal(t, 354, code, msg)
+	c.send("Subject: hello\r\n\r\nhello\r\n.\r\n")
+	<-processing
+
+	stopped := make(chan error, 1)
+	go func() { stopped <- server.Shutdown(context.Background()) }()
+	require.Eventually(t, server.backend.stopping.Load, 5*time.Second, time.Millisecond)
+	select {
+	case <-stopped:
+		t.Fatal("the shutdown did not wait for the message")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(finish)
+	code, msg = c.read()
+	assert.Equal(t, 250, code, msg)
+	code, msg = c.cmd("MAIL FROM:<sender@example.com>")
+	assert.Equal(t, 451, code, msg)
+	c.send("QUIT\r\n")
+	select {
+	case err := <-stopped:
+		assert.NoError(t, err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the shutdown went on after the last session")
+	}
+}

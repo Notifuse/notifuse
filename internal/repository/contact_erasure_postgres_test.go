@@ -505,7 +505,16 @@ func TestContactErasureRepository_WithSendingSchema(t *testing.T) {
 	t.Run("the purge keeps the hashes beside a contact first", func(t *testing.T) {
 		before := time.Date(2023, 11, 23, 0, 0, 0, 0, time.UTC)
 		repo, mock := setup(t)
+		lone := `FROM address_states a WHERE ` + overAddressSQL + ` AND NOT EXISTS (SELECT 1 FROM contacts c WHERE contact_opt_out_hash(c.email) = a.address_hash)`
+		forget := `(?s)a.address_hash = ANY\(\$3\) AND .* FOR UPDATE OF a.*DELETE FROM soft_bounces.*DELETE FROM suppressions.*DELETE FROM address_states`
+		hashes := sqlmock.NewRows([]string{"address_hash"})
+		for i := range loneAddressesAtOnce + 1 {
+			hashes.AddRow([]byte(fmt.Sprint(i)))
+		}
 		mock.ExpectExec(regexp.QuoteMeta(keepHeldOptOutsSQL)).WithArgs(before).WillReturnResult(sqlmock.NewResult(0, 2))
+		mock.ExpectQuery(sqlPattern(lone)).WithArgs(before, interval(addressRetention), loneAddressesPurged).WillReturnRows(hashes)
+		mock.ExpectExec(forget).WithArgs(before, interval(addressRetention), sqlmock.AnyArg()).WillReturnResult(sqlmock.NewResult(0, loneAddressesAtOnce))
+		mock.ExpectExec(forget).WithArgs(before, interval(addressRetention), sqlmock.AnyArg()).WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectExec(regexp.QuoteMeta(purgeOptOutHashesSQL)).WithArgs(before).WillReturnResult(sqlmock.NewResult(0, 5))
 		purged, err := repo.PurgeOptOutHashes(context.Background(), "ws", before)
 		require.NoError(t, err)
@@ -514,5 +523,57 @@ func TestContactErasureRepository_WithSendingSchema(t *testing.T) {
 		mock.ExpectExec(regexp.QuoteMeta(keepHeldOptOutsSQL)).WillReturnError(errors.New("boom"))
 		_, err = repo.PurgeOptOutHashes(context.Background(), "ws", before)
 		require.Error(t, err, "nothing is purged")
+
+		mock.ExpectExec(regexp.QuoteMeta(keepHeldOptOutsSQL)).WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectQuery(sqlPattern(lone)).WillReturnError(errors.New("boom"))
+		_, err = repo.PurgeOptOutHashes(context.Background(), "ws", before)
+		require.Error(t, err)
+
+		mock.ExpectExec(regexp.QuoteMeta(keepHeldOptOutsSQL)).WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectQuery(sqlPattern(lone)).WillReturnRows(sqlmock.NewRows([]string{"address_hash"}).AddRow([]byte("a")))
+		mock.ExpectExec(forget).WillReturnError(errors.New("boom"))
+		_, err = repo.PurgeOptOutHashes(context.Background(), "ws", before)
+		require.Error(t, err)
 	})
+	t.Run("the deliveries of several contacts go together", func(t *testing.T) {
+		repo, mock := setup(t)
+		scopes := []domain.ErasureScope{{ContactID: "a", Email: "a@example.com"}, {Email: "b@example.com"}}
+		mock.ExpectExec(regexp.QuoteMeta(deleteWebhookDeliveriesOfSQL)).WithArgs(`{"a"}`, `{"a@example.com","b@example.com"}`).WillReturnResult(sqlmock.NewResult(0, 3))
+		deleted, err := repo.DeleteWebhookDeliveriesOf(context.Background(), "ws", scopes)
+		require.NoError(t, err)
+		assert.EqualValues(t, 3, deleted)
+
+		mock.ExpectExec(regexp.QuoteMeta(deleteWebhookDeliveriesOfSQL)).WillReturnError(errors.New("boom"))
+		_, err = repo.DeleteWebhookDeliveriesOf(context.Background(), "ws", scopes)
+		require.Error(t, err)
+
+		deleted, err = repo.DeleteWebhookDeliveriesOf(context.Background(), "ws", nil)
+		require.NoError(t, err)
+		assert.Zero(t, deleted, "the table is not read for nobody")
+	})
+}
+
+func TestContactErasureRepository_DeletionLeavesWhatStopsTheAddress(t *testing.T) {
+	request := domain.ErasureRequest{ID: erasureRequest, Email: "a@example.com", ContactID: erasedContactID}
+	for failing := range len(leaveAddressSQL) + 1 {
+		workspaceRepo, _, mock := setupContactErasureTest(t)
+		repo := NewContactErasureRepository(workspaceRepo, WithSendingSchema())
+		mock.ExpectBegin()
+		mock.ExpectQuery(`SELECT email FROM contacts WHERE id`).WithArgs(erasedContactID).WillReturnRows(sqlmock.NewRows([]string{"email"}).AddRow("a@example.com"))
+		for _, statement := range leaveAddressSQL[:failing] {
+			mock.ExpectExec(regexp.QuoteMeta(statement)).WithArgs("a@example.com").WillReturnResult(sqlmock.NewResult(0, 1))
+		}
+		if failing < len(leaveAddressSQL) {
+			mock.ExpectExec(regexp.QuoteMeta(leaveAddressSQL[failing])).WillReturnError(assert.AnError)
+			mock.ExpectRollback()
+		} else {
+			for _, statement := range []string{`DELETE FROM contact_lists`, `DELETE FROM contacts`, `DELETE FROM contact_companies`, `UPDATE data_retention_erasure_queue`} {
+				mock.ExpectExec(statement).WillReturnResult(sqlmock.NewResult(0, 1))
+			}
+			mock.ExpectCommit()
+		}
+		_, _, err := repo.DeleteContact(context.Background(), "ws", request, false, domain.OptOutHashSourceDelete)
+		assert.Equal(t, failing < len(leaveAddressSQL), err != nil)
+		require.NoError(t, mock.ExpectationsWereMet())
+	}
 }

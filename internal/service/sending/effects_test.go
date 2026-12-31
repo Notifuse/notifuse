@@ -34,11 +34,12 @@ func TestFailedEffectWaitsLongerEachTimeThenIsGivenUp(t *testing.T) {
 		{"first failure", domain.SendEffect{Attempts: 1, Age: time.Second}, 10 * time.Second, false},
 		{"second failure", domain.SendEffect{Attempts: 2, Age: time.Minute}, 20 * time.Second, false},
 		{"many failures", domain.SendEffect{Attempts: 40, Age: 72*time.Hour - time.Second}, time.Hour, false},
-		{"three days", domain.SendEffect{Attempts: 40, Age: 72 * time.Hour}, 0, true},
+		{"three days", domain.SendEffect{Kind: domain.SendEffectKindOutgoingWebhook, Attempts: 40, Age: 72 * time.Hour}, 0, true},
 		{"exit of a journey after three days", domain.SendEffect{Kind: domain.SendEffectKindAutomationExitOnReply, Attempts: 40, Age: 1000 * time.Hour}, time.Hour, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			startCounting(t)
 			store := NewMockEffectStore(gomock.NewController(t))
 			store.EXPECT().ClaimEffects(gomock.Any(), testWorkspace, gomock.Any(), gomock.Any()).Return([]domain.SendEffect{tt.effect}, nil)
 			store.EXPECT().ApplyEffect(gomock.Any(), testWorkspace, tt.effect).Return(failure)
@@ -51,6 +52,11 @@ func TestFailedEffectWaitsLongerEachTimeThenIsGivenUp(t *testing.T) {
 			_, err := effects.Run(context.Background(), testWorkspace)
 			require.NoError(t, err)
 			assert.Equal(t, tt.abandoned, effects.Abandoned() == 1)
+			want := map[string]float64{}
+			if tt.abandoned {
+				want["reason=outgoing_webhook workspace=ws1"] = 1
+			}
+			assert.Equal(t, want, counted(t, "sending/effects_abandoned"))
 		})
 	}
 }
@@ -95,6 +101,15 @@ func TestEffectHeldByAnotherWorkerIsLeftAlone(t *testing.T) {
 	store.EXPECT().ApplyEffect(gomock.Any(), testWorkspace, effects[1]).Return(nil)
 	_, err := NewEffects(store, nil, testLogger()).Run(context.Background(), testWorkspace)
 	require.NoError(t, err)
+}
+
+func TestEffectsWaitWhileTheWorkspaceIsUpgraded(t *testing.T) {
+	store := NewMockEffectStore(gomock.NewController(t))
+	effects := []domain.SendEffect{{ID: "a", Age: 100 * time.Hour}, {ID: "b"}}
+	store.EXPECT().ClaimEffects(gomock.Any(), testWorkspace, gomock.Any(), gomock.Any()).Return(effects, nil)
+	store.EXPECT().ApplyEffect(gomock.Any(), testWorkspace, effects[0]).Return(domain.ErrSendingDraining)
+	_, err := NewEffects(store, nil, testLogger()).Run(context.Background(), testWorkspace)
+	require.ErrorIs(t, err, domain.ErrSendingDraining)
 }
 
 func TestEffectsAreAppliedTogetherUnlessOneFails(t *testing.T) {

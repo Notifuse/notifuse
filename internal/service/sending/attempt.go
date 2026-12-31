@@ -260,6 +260,9 @@ func (a *Attempts) authorize(ctx, budget context.Context, workspaceID string, cl
 		return nil, nil
 	case err != nil:
 		return nil, a.interrupted(ctx, claim.Request, "failed to check the email", err)
+	case verdict.Conclusion != nil:
+		countAttempt(workspaceID, claim.Request.Role, claim.Provider, *verdict.Conclusion)
+		return nil, nil
 	case verdict.Trace == nil:
 		return nil, nil
 	}
@@ -525,7 +528,11 @@ func (a *Attempts) conclude(budget context.Context, workspaceID string, claim do
 	defer cancel()
 	for wait := 100 * time.Millisecond; ; wait = min(2*wait, time.Second) {
 		err := a.store.Conclude(ctx, workspaceID, claim, conclusion, update)
-		if err == nil || errors.Is(err, domain.ErrSendLeaseLost) || errors.Is(err, domain.ErrSendAlreadyAccepted) {
+		if err == nil {
+			countAttempt(workspaceID, claim.Request.Role, claim.Provider, conclusion)
+			return
+		}
+		if errors.Is(err, domain.ErrSendLeaseLost) || errors.Is(err, domain.ErrSendAlreadyAccepted) {
 			return
 		}
 		if conclusion.PauseBroadcast != "" {
@@ -542,10 +549,10 @@ func (a *Attempts) conclude(budget context.Context, workspaceID string, claim do
 	}
 }
 
-// interrupted returns what to write after a failure that can pass, on our side. An attempt that
-// a stop interrupted costs nothing.
+// interrupted returns what to write after a failure that can pass, on our side. An attempt that a stop
+// or the upgrade of the workspace interrupted costs nothing.
 func (a *Attempts) interrupted(ctx context.Context, request domain.SendRequest, step string, err error) *domain.SendConclusion {
-	if ctx.Err() != nil {
+	if ctx.Err() != nil || errors.Is(err, domain.ErrSendingDraining) {
 		return givenBack("")
 	}
 	conclusion := retried(request, backoff(request), domain.DeferReasonTransientError)

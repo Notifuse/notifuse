@@ -86,8 +86,8 @@ func (r *SendingRepository) connection(ctx context.Context, workspaceID string) 
 }
 
 // inTx runs fn in a transaction of the workspace, once the engine is allowed to work there.
-// finishing is for what an attempt already under way writes: it is still allowed after the
-// upgrade of the workspace was announced.
+// finishing is for the end of an attempt under way, the only thing still written once the upgrade of
+// the workspace was announced: its provider may have the email. Nothing is once the upgrade started.
 func (r *SendingRepository) inTx(ctx context.Context, workspaceID string, finishing bool, fn func(tx *sql.Tx) error) error {
 	return r.inBoundedTx(ctx, workspaceID, finishing, 0, fn)
 }
@@ -104,8 +104,22 @@ func (r *SendingRepository) inBoundedTx(ctx context.Context, workspaceID string,
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	// A plain SELECT is enough: the upgrade locks the whole table to change this row, which
-	// waits for every transaction that read it.
+	if err := enterEngine(ctx, tx, finishing, lockWait); err != nil {
+		return err
+	}
+	if err := fn(tx); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit transaction: %w", err)
+	}
+	return nil
+}
+
+// enterEngine is the first read of a transaction that writes in a workspace, and refuses it during an upgrade.
+// A plain SELECT is enough: the upgrade locks the whole table to change this row, which waits for every
+// transaction that read it.
+func enterEngine(ctx context.Context, tx *sql.Tx, finishing bool, lockWait time.Duration) error {
 	var version int
 	var status domain.EngineMigrationStatus
 	query := `SELECT active_version, migration_status FROM engine_state WHERE id = 1`
@@ -115,17 +129,21 @@ func (r *SendingRepository) inBoundedTx(ctx context.Context, workspaceID string,
 	if err := tx.QueryRowContext(ctx, query).Scan(&version, &status); err != nil {
 		return fmt.Errorf("failed to read the state of the sending engine: %w", err)
 	}
-	if version != sendingEngineVersion || !finishing && status != domain.EngineMigrationStatusReady {
+	if version != sendingEngineVersion || !letsWrite(status, finishing) {
 		return domain.ErrSendingDraining
 	}
-
-	if err := fn(tx); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("failed to commit transaction: %w", err)
-	}
 	return nil
+}
+
+// letsWrite reports whether a transaction may write in a workspace, from where its upgrade is.
+func letsWrite(status domain.EngineMigrationStatus, finishing bool) bool {
+	switch status {
+	case domain.EngineMigrationStatusReady:
+		return true
+	case domain.EngineMigrationStatusDraining:
+		return finishing
+	}
+	return false
 }
 
 // orNull stores an empty text as NULL.
