@@ -273,6 +273,12 @@ describe('MobileShell', () => {
   })
 
   it('keeps the bars and the page clear of the notch and the home indicator', () => {
+    // jsdom drops a max() that holds an env(), so these two are read as they are set.
+    const style = Object.getPrototypeOf(document.createElement('div').style)
+    const paddingTop = vi.spyOn(style, 'paddingTop', 'set')
+    const paddingBottom = vi.spyOn(style, 'paddingBottom', 'set')
+    const lastSet = (setter: typeof paddingTop, element: HTMLElement) =>
+      setter.mock.calls.filter((_, call) => setter.mock.contexts[call] === element.style).at(-1)?.[0]
     renderShell()
     const header = screen.getByRole('banner')
     const main = screen.getByRole('main')
@@ -280,8 +286,8 @@ describe('MobileShell', () => {
       expect(element.style.paddingLeft).toContain('safe-area-inset-left')
       expect(element.style.paddingRight).toContain('safe-area-inset-right')
     }
-    expect(header.style.paddingTop).toContain('safe-area-inset-top')
-    expect(bar().style.paddingBottom).toContain('safe-area-inset-bottom')
+    expect(lastSet(paddingTop, header)).toContain('safe-area-inset-top')
+    expect(lastSet(paddingBottom, bar())).toContain('safe-area-inset-bottom')
   })
 
   it('keeps More for Logs alone, opened through webhooks or audit rights', async () => {
