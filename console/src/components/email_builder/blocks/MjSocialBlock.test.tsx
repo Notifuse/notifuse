@@ -194,7 +194,7 @@ describe('social review fixes', () => {
 
   it('lets an icon keep no border against the border of its block', () => {
     const { container } = renderCanvas(social({ border: '2px solid #ff0000' }, element('a', { border: 'none' })))
-    expect(iconOf(container, 'a').style.border).toMatch(/none|^$/)
+    expect(iconOf(container, 'a').style.borderStyle).toBe('none')
   })
 
   it("shows the template's default mode and writes a row explicitly against a default column", () => {

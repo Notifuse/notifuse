@@ -141,6 +141,17 @@ Object.defineProperty(window, 'matchMedia', {
   }))
 })
 
+// jsdom 29 knows the WebKit names of the animation properties, but runs no animation. Ant Design
+// takes the names for support, then waits for an end that never comes: a closed modal stays open.
+// Removed before antd is imported, so it opens and closes without animation.
+for (const property of ['WebkitAnimation', 'WebkitTransition']) {
+  let owner: object | null = document.createElement('div').style
+  while (owner && !Object.prototype.hasOwnProperty.call(owner, property)) {
+    owner = Object.getPrototypeOf(owner)
+  }
+  if (owner) Reflect.deleteProperty(owner, property)
+}
+
 // Mock ResizeObserver for Ant Design components that measure themselves
 // (Input.TextArea with showCount/autoSize, Select dropdowns); jsdom has none.
 globalThis.ResizeObserver =
