@@ -211,13 +211,10 @@ func claimedIntegration(workspace *domain.Workspace, claim domain.SendClaim) (*d
 		if integration == nil || integration.Type != domain.IntegrationTypeEmail {
 			return nil, 0, failed(domain.NotSentCauseIntegrationDeleted)
 		}
-		if integration.EmailProvider.Kind.IsRetired() {
-			return nil, 0, failed(domain.NotSentCauseProviderRetired)
-		}
 	} else {
 		chain := workspace.SendChain(claim.Request.Role)
 		if len(chain) == 0 {
-			return nil, 0, failed(workspace.NoChainCause(claim.Request.Role))
+			return nil, 0, failed(domain.NotSentCauseIntegrationDeleted)
 		}
 		place = slices.Index(integrationIDs(chain), claim.IntegrationID)
 		if place < 0 {

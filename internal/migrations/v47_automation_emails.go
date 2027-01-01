@@ -148,8 +148,6 @@ func (e v47Email) fate(integration *domain.Integration) v47Fate {
 		return v47Fate{status: domain.MessageStatusExpired, cause: domain.NotSentCauseExpired}
 	case e.tried && integration == nil:
 		return v47Fate{status: domain.MessageStatusFailed, cause: domain.NotSentCauseIntegrationDeleted}
-	case e.tried && integration.EmailProvider.Kind.IsRetired():
-		return v47Fate{status: domain.MessageStatusFailed, cause: domain.NotSentCauseProviderRetired}
 	}
 	return v47Fate{status: domain.MessageStatusPending}
 }

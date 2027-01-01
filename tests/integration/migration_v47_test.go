@@ -603,6 +603,12 @@ func TestReasonOfABounceDecidesTheBlockAfterTheUpgrade(t *testing.T) {
 		"expired-long":  {"ses", "Transient", "General", "smtp; 550 MESSAGE EXPIRED" + long, "hard_bounce"},
 		"given-up-long": {"ses", "Transient", "General", "smtp; 550 4.4.7" + long, "hard_bounce"},
 		"other-long":    {"ses", "Transient", "General", "smtp; 450 14.4.70" + long, "soft_bounce"},
+		"mailjet-hard":  {"mailjet", "HardBounce", "recipient", "user unknown", "hard_bounce"},
+		"mailjet-soft":  {"mailjet", "SoftBounce", "mailbox", "mailbox full", "soft_bounce"},
+		"sparkpost-10":  {"sparkpost", "Bounce", "10", "550 user unknown", "hard_bounce"},
+		"sparkpost-30":  {"sparkpost", "Bounce", "30", "550 no MX", "hard_bounce"},
+		"sparkpost-90":  {"sparkpost", "Bounce", "90", "unsubscribe", "hard_bounce"},
+		"sparkpost-22":  {"sparkpost", "Bounce", "22", "452 mailbox full", "soft_bounce"},
 	}
 	for name, r := range reasons {
 		execSQL(t, db, `INSERT INTO contacts (id, email) VALUES (gen_random_uuid(), $1 || '@example.test')`, name)

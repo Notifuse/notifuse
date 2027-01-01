@@ -87,6 +87,35 @@ describe('EmailConfigForm sending provider', () => {
   })
 })
 
+describe('EmailConfigForm integration', () => {
+  const smtp = { id: 'int-smtp', name: 'Demo SMTP', type: 'email', email_provider: { kind: 'smtp' } }
+  const renderStep = (integrations: unknown[], integrationId?: string) =>
+    render(
+      <I18nProvider i18n={i18n}>
+        <EmailConfigForm
+          config={{ template_id: 'tpl-welcome', integration_id: integrationId }}
+          onChange={vi.fn()}
+          workspaceId="ws1"
+          workspace={{ id: 'ws1', integrations, settings: {} } as unknown as Workspace}
+        />
+      </I18nProvider>
+    )
+
+  it.each([
+    { left: 'another one', integrations: [smtp] },
+    { left: 'none', integrations: [] }
+  ])('says the provider the step names was deleted, with $left left', ({ integrations }) => {
+    renderStep(integrations, 'int-gone')
+    expect(screen.getByText('The email provider was deleted')).toBeInTheDocument()
+    expect(screen.queryByText('int-gone')).toBeNull()
+  })
+
+  it.each([undefined, 'int-smtp'])('says nothing for a step that sends with %s', (integrationId) => {
+    renderStep([smtp], integrationId)
+    expect(screen.queryByText('The email provider was deleted')).toBeNull()
+  })
+})
+
 describe('EmailConfigForm layout', () => {
   const smtp = { id: 'int-smtp', name: 'Demo SMTP', type: 'email', email_provider: { kind: 'smtp' } }
   const renderWith = (ws: Workspace, preview?: React.ReactNode) =>

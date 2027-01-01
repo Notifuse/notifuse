@@ -7,10 +7,8 @@ export interface EmailProviderFormValues {
   kind: EmailProviderKind
   ses?: EmailProvider['ses']
   smtp?: EmailProvider['smtp']
-  sparkpost?: EmailProvider['sparkpost']
   postmark?: EmailProvider['postmark']
   mailgun?: EmailProvider['mailgun']
-  mailjet?: EmailProvider['mailjet']
   sendgrid?: EmailProvider['sendgrid']
   senders: Sender[]
   rate_limit_per_minute: number
@@ -42,10 +40,6 @@ export function emailProviderFormValues(kind: EmailProviderKind, integration?: E
             auth_type: stored?.smtp?.auth_type || 'basic'
           } as EmailProvider['smtp'])
         : stored?.smtp,
-    sparkpost:
-      kind === 'sparkpost'
-        ? ({ ...stored?.sparkpost, sandbox_mode: stored?.sparkpost?.sandbox_mode ?? false } as EmailProvider['sparkpost'])
-        : stored?.sparkpost,
     postmark:
       kind === 'postmark'
         ? { ...stored?.postmark, message_stream: stored?.postmark?.message_stream || 'outbound' }
@@ -54,10 +48,6 @@ export function emailProviderFormValues(kind: EmailProviderKind, integration?: E
       kind === 'mailgun'
         ? ({ ...stored?.mailgun, region: stored?.mailgun?.region ?? 'US' } as EmailProvider['mailgun'])
         : stored?.mailgun,
-    mailjet:
-      kind === 'mailjet'
-        ? ({ ...stored?.mailjet, sandbox_mode: stored?.mailjet?.sandbox_mode ?? false } as EmailProvider['mailjet'])
-        : stored?.mailjet,
     sendgrid: stored?.sendgrid
   }
 }
@@ -71,10 +61,8 @@ export function providerFromFormValues(values: EmailProviderFormValues): EmailPr
   }
   if (values.kind === 'ses' && values.ses) provider.ses = values.ses
   else if (values.kind === 'smtp' && values.smtp) provider.smtp = values.smtp
-  else if (values.kind === 'sparkpost' && values.sparkpost) provider.sparkpost = values.sparkpost
   else if (values.kind === 'postmark' && values.postmark) provider.postmark = values.postmark
   else if (values.kind === 'mailgun' && values.mailgun) provider.mailgun = values.mailgun
-  else if (values.kind === 'mailjet' && values.mailjet) provider.mailjet = values.mailjet
   else if (values.kind === 'sendgrid' && values.sendgrid) provider.sendgrid = values.sendgrid
   return provider
 }

@@ -41,20 +41,7 @@ func plainRefusedText(status int, _ string) string {
 
 func silentLogger() logger.Logger { return logger.NewLoggerWithLevel("disabled") }
 
-const (
-	sparkPostAccepted = `{"results":{"total_rejected_recipients":0,"total_accepted_recipients":1,"id":"11668787484950529"}}`
-	mailjetAccepted   = `{"Messages":[{"Status":"success","To":[{"Email":"to@example.net","MessageID":"1"}]}]}`
-)
-
 var (
-	sparkPostAPI = emailAPI{
-		kind:     domain.EmailProviderKindSparkPost,
-		provider: &domain.EmailProvider{Kind: domain.EmailProviderKindSparkPost, SparkPost: &domain.SparkPostSettings{APIKey: "secret-key"}},
-		service: func(c domain.HTTPClient) domain.EmailProviderService {
-			return NewSparkPostService(c, nil, silentLogger())
-		},
-		status: http.StatusOK, body: sparkPostAccepted, callText: "failed to execute request: ", refusedText: plainRefusedText,
-	}
 	postmarkAPI = emailAPI{
 		kind:     domain.EmailProviderKindPostmark,
 		provider: &domain.EmailProvider{Kind: domain.EmailProviderKindPostmark, Postmark: &domain.PostmarkSettings{ServerToken: "secret-key"}},
@@ -72,14 +59,6 @@ var (
 		},
 		status: http.StatusOK, body: `{"id":"<1@mg.example.com>","message":"Queued. Thank you."}`, callText: "failed to execute request: ", refusedText: plainRefusedText,
 	}
-	mailjetAPI = emailAPI{
-		kind:     domain.EmailProviderKindMailjet,
-		provider: &domain.EmailProvider{Kind: domain.EmailProviderKindMailjet, Mailjet: &domain.MailjetSettings{APIKey: "public", SecretKey: "secret-key"}},
-		service: func(c domain.HTTPClient) domain.EmailProviderService {
-			return NewMailjetService(c, nil, silentLogger())
-		},
-		status: http.StatusOK, body: mailjetAccepted, callText: "failed to execute request: ", refusedText: plainRefusedText,
-	}
 	sendGridAPI = emailAPI{
 		kind:     domain.EmailProviderKindSendGrid,
 		provider: &domain.EmailProvider{Kind: domain.EmailProviderKindSendGrid, SendGrid: &domain.SendGridSettings{APIKey: "secret-key"}},
@@ -88,7 +67,7 @@ var (
 		},
 		status: http.StatusAccepted, callText: "failed to execute request: ", refusedText: plainRefusedText,
 	}
-	emailAPIs = []emailAPI{sparkPostAPI, postmarkAPI, mailgunAPI, mailjetAPI, sendGridAPI}
+	emailAPIs = []emailAPI{postmarkAPI, mailgunAPI, sendGridAPI}
 )
 
 func (api emailAPI) request(exact bool) domain.SendEmailProviderRequest {
@@ -302,7 +281,7 @@ func TestHTTPAttemptCutInTheMiddleOfAnAcceptance(t *testing.T) {
 }
 
 func TestHTTPAttemptWithAnUnreadableAcceptance(t *testing.T) {
-	for _, api := range []emailAPI{sparkPostAPI, postmarkAPI, mailgunAPI, mailjetAPI} {
+	for _, api := range []emailAPI{postmarkAPI, mailgunAPI} {
 		for _, body := range []string{"", "<html>welcome</html>", "null", "[]", api.body[:len(api.body)/2]} {
 			t.Run(string(api.kind)+" "+body, func(t *testing.T) {
 				api.testAnswers(t, []answerCase{{

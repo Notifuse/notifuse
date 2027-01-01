@@ -22,11 +22,8 @@ const CREDENTIAL_LABELS: Record<string, MessageDescriptor> = {
   'smtp.password': msg`Password`,
   'smtp.oauth2_client_secret': msg`OAuth2 client secret`,
   'smtp.oauth2_refresh_token': msg`OAuth2 refresh token`,
-  'sparkpost.api_key': msg`API key`,
   'postmark.server_token': msg`Server token`,
   'mailgun.api_key': msg`API key`,
-  'mailjet.api_key': msg`API key`,
-  'mailjet.secret_key': msg`Secret key`,
   'sendgrid.api_key': msg`API key`
 }
 
@@ -42,7 +39,6 @@ export function providerDetails(integration: Integration, i18n: I18n): DetailRow
   if (!provider) return []
   const t = (descriptor: MessageDescriptor) => i18n._(descriptor)
   const number = new Intl.NumberFormat(i18n.locale, { maximumFractionDigits: 0 })
-  const enabled = (on: boolean | undefined) => (on ? t(msg`Enabled`) : t(msg`Disabled`))
   const rows: DetailRow[] = []
 
   if (provider.kind === 'smtp' && provider.smtp) {
@@ -116,20 +112,6 @@ export function providerDetails(integration: Integration, i18n: I18n): DetailRow
         value: t(msg`shared with the rest of this AWS account`)
       })
     }
-  } else if (provider.kind === 'sparkpost' && provider.sparkpost) {
-    rows.push(
-      {
-        key: 'endpoint',
-        label: t(msg`API endpoint`),
-        value: provider.sparkpost.endpoint,
-        mono: true
-      },
-      {
-        key: 'sandbox',
-        label: t(msg`Sandbox mode`),
-        value: enabled(provider.sparkpost.sandbox_mode)
-      }
-    )
   } else if (provider.kind === 'mailgun' && provider.mailgun) {
     rows.push(
       { key: 'domain', label: t(msg`Domain`), value: provider.mailgun.domain, mono: true },
@@ -141,12 +123,6 @@ export function providerDetails(integration: Integration, i18n: I18n): DetailRow
       label: t(msg`Message stream`),
       value: provider.postmark.message_stream || 'outbound',
       mono: true
-    })
-  } else if (provider.kind === 'mailjet' && provider.mailjet) {
-    rows.push({
-      key: 'sandbox',
-      label: t(msg`Sandbox mode`),
-      value: enabled(provider.mailjet.sandbox_mode)
     })
   }
 

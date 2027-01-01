@@ -1,12 +1,6 @@
-import type { EmailProviderKind, Integration, Workspace } from '../services/api/types'
+import type { Integration, Workspace } from '../services/api/types'
 
 export type EmailRole = 'marketing' | 'transactional'
-
-/** Notifuse no longer sends through them: their integrations stay listed, and nothing leaves by them. */
-export const retiredEmailProviders = ['sparkpost', 'mailjet'] as const satisfies readonly EmailProviderKind[]
-export type RetiredEmailProviderKind = (typeof retiredEmailProviders)[number]
-export const isRetiredEmailProvider = (kind: EmailProviderKind | undefined): kind is RetiredEmailProviderKind =>
-  (retiredEmailProviders as readonly (EmailProviderKind | undefined)[]).includes(kind)
 
 /** The integrations of a role as its settings name them: the main one, then its backups in order. */
 export function roleChainIds(workspace: Pick<Workspace, 'settings'> | null | undefined, role: EmailRole): { primary?: string; fallbacks: string[] } {
@@ -19,7 +13,6 @@ export function roleChainIds(workspace: Pick<Workspace, 'settings'> | null | und
 const sends = (integration: Integration | undefined) =>
   integration?.type === 'email' &&
   !!integration.email_provider?.kind &&
-  !isRetiredEmailProvider(integration.email_provider.kind) &&
   !integration.sending?.disabled
 
 /** Whether a role has an integration in use, as the server checks before it schedules a broadcast. */

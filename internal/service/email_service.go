@@ -18,24 +18,22 @@ type EmailService struct {
 	// brandName returns the instance brand for the provider test email; nil means Notifuse.
 	brandName func() string
 	// companyReader reads the companies templates show (contact.company, contact.companies)
-	companyReader    domain.TemplateCompanyReader
-	logger           logger.Logger
-	authService      domain.AuthService
-	secretKey        string
-	isDemo           bool
-	workspaceRepo    domain.WorkspaceRepository
-	templateRepo     domain.TemplateRepository
-	templateService  domain.TemplateService
-	httpClient       domain.HTTPClient
-	webhookEndpoint  string
-	apiEndpoint      string
-	smtpService      domain.EmailProviderService
-	sesService       domain.EmailProviderService
-	sparkPostService domain.EmailProviderService
-	postmarkService  domain.EmailProviderService
-	mailgunService   domain.EmailProviderService
-	mailjetService   domain.EmailProviderService
-	sendGridService  domain.EmailProviderService
+	companyReader   domain.TemplateCompanyReader
+	logger          logger.Logger
+	authService     domain.AuthService
+	secretKey       string
+	isDemo          bool
+	workspaceRepo   domain.WorkspaceRepository
+	templateRepo    domain.TemplateRepository
+	templateService domain.TemplateService
+	httpClient      domain.HTTPClient
+	webhookEndpoint string
+	apiEndpoint     string
+	smtpService     domain.EmailProviderService
+	sesService      domain.EmailProviderService
+	postmarkService domain.EmailProviderService
+	mailgunService  domain.EmailProviderService
+	sendGridService domain.EmailProviderService
 	// dkimKeys resolves the key SMTP sends are signed with; nil signs nothing.
 	dkimKeys *DKIMKeyStore
 	// interactions records the opens and the clicks.
@@ -79,31 +77,27 @@ func NewEmailService(
 	// Initialize provider services
 	smtpService := NewSMTPServiceWithOAuth2(logger, oauth2TokenService)
 	sesService := NewSESService(authService, logger)
-	sparkPostService := NewSparkPostService(httpClient, authService, logger)
 	postmarkService := NewPostmarkService(httpClient, authService, logger)
 	mailgunService := NewMailgunService(httpClient, authService, logger, webhookEndpoint)
-	mailjetService := NewMailjetService(httpClient, authService, logger)
 	sendGridService := NewSendGridService(httpClient, authService, logger)
 
 	return &EmailService{
-		companyReader:    templateCompanyReader,
-		logger:           logger,
-		authService:      authService,
-		secretKey:        secretKey,
-		isDemo:           isDemo,
-		workspaceRepo:    workspaceRepo,
-		templateRepo:     templateRepo,
-		templateService:  templateService,
-		httpClient:       httpClient,
-		webhookEndpoint:  webhookEndpoint,
-		apiEndpoint:      apiEndpoint,
-		smtpService:      smtpService,
-		sesService:       sesService,
-		sparkPostService: sparkPostService,
-		postmarkService:  postmarkService,
-		mailgunService:   mailgunService,
-		mailjetService:   mailjetService,
-		sendGridService:  sendGridService,
+		companyReader:   templateCompanyReader,
+		logger:          logger,
+		authService:     authService,
+		secretKey:       secretKey,
+		isDemo:          isDemo,
+		workspaceRepo:   workspaceRepo,
+		templateRepo:    templateRepo,
+		templateService: templateService,
+		httpClient:      httpClient,
+		webhookEndpoint: webhookEndpoint,
+		apiEndpoint:     apiEndpoint,
+		smtpService:     smtpService,
+		sesService:      sesService,
+		postmarkService: postmarkService,
+		mailgunService:  mailgunService,
+		sendGridService: sendGridService,
 	}
 }
 
@@ -212,9 +206,6 @@ func (s *EmailService) SendEmail(ctx context.Context, request domain.SendEmailPr
 	if s.isDemo {
 		return nil
 	}
-	if request.Provider.Kind.IsRetired() {
-		return &domain.ErrProviderRetired{Kind: request.Provider.Kind}
-	}
 
 	if err := s.prepareProviderRequest(ctx, &request); err != nil {
 		return err
@@ -237,14 +228,10 @@ func (s *EmailService) getProviderService(providerKind domain.EmailProviderKind)
 		return s.smtpService, nil
 	case domain.EmailProviderKindSES:
 		return s.sesService, nil
-	case domain.EmailProviderKindSparkPost:
-		return s.sparkPostService, nil
 	case domain.EmailProviderKindPostmark:
 		return s.postmarkService, nil
 	case domain.EmailProviderKindMailgun:
 		return s.mailgunService, nil
-	case domain.EmailProviderKindMailjet:
-		return s.mailjetService, nil
 	case domain.EmailProviderKindSendGrid:
 		return s.sendGridService, nil
 	default:

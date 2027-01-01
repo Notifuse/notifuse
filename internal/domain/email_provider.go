@@ -24,39 +24,12 @@ type HTTPClient interface {
 type EmailProviderKind string
 
 const (
-	EmailProviderKindSMTP      EmailProviderKind = "smtp"
-	EmailProviderKindSES       EmailProviderKind = "ses"
-	EmailProviderKindSparkPost EmailProviderKind = "sparkpost"
-	EmailProviderKindPostmark  EmailProviderKind = "postmark"
-	EmailProviderKindMailgun   EmailProviderKind = "mailgun"
-	EmailProviderKindMailjet   EmailProviderKind = "mailjet"
-	EmailProviderKindSendGrid  EmailProviderKind = "sendgrid"
+	EmailProviderKindSMTP     EmailProviderKind = "smtp"
+	EmailProviderKindSES      EmailProviderKind = "ses"
+	EmailProviderKindPostmark EmailProviderKind = "postmark"
+	EmailProviderKindMailgun  EmailProviderKind = "mailgun"
+	EmailProviderKindSendGrid EmailProviderKind = "sendgrid"
 )
-
-// transactionalOnlyProviderKinds lists provider kinds that may only be used for
-// transactional emails (notifications, password resets, etc.) and cannot be
-// assigned as a marketing provider for broadcasts or campaigns.
-var transactionalOnlyProviderKinds = map[EmailProviderKind]bool{
-	EmailProviderKindMailjet: true,
-}
-
-// IsTransactionalOnly reports whether the provider kind is restricted to
-// transactional emails and cannot be used as a marketing email provider.
-func (k EmailProviderKind) IsTransactionalOnly() bool {
-	return transactionalOnlyProviderKinds[k]
-}
-
-// IsRetired reports whether the sending engine no longer sends through this kind of provider.
-func (k EmailProviderKind) IsRetired() bool {
-	return k == EmailProviderKindMailjet || k == EmailProviderKindSparkPost
-}
-
-// ErrProviderRetired refuses a test email through a kind of provider that is retired.
-type ErrProviderRetired struct{ Kind EmailProviderKind }
-
-func (e *ErrProviderRetired) Error() string {
-	return fmt.Sprintf("%s: emails no longer leave through %s, choose another email integration", NotSentCauseProviderRetired, e.Kind)
-}
 
 // EmailSender represents an email sender with name and email address
 type EmailSender struct {
@@ -81,10 +54,8 @@ type EmailProvider struct {
 	Kind               EmailProviderKind  `json:"kind"`
 	SES                *AmazonSESSettings `json:"ses,omitempty"`
 	SMTP               *SMTPSettings      `json:"smtp,omitempty"`
-	SparkPost          *SparkPostSettings `json:"sparkpost,omitempty"`
 	Postmark           *PostmarkSettings  `json:"postmark,omitempty"`
 	Mailgun            *MailgunSettings   `json:"mailgun,omitempty"`
-	Mailjet            *MailjetSettings   `json:"mailjet,omitempty"`
 	SendGrid           *SendGridSettings  `json:"sendgrid,omitempty"`
 	Senders            []EmailSender      `json:"senders"`
 	RateLimitPerMinute int                `json:"rate_limit_per_minute"`
@@ -136,11 +107,6 @@ func (e *EmailProvider) Validate(passphrase string) error {
 			return fmt.Errorf("SES settings required when email provider kind is ses")
 		}
 		return e.SES.Validate(passphrase)
-	case EmailProviderKindSparkPost:
-		if e.SparkPost == nil {
-			return fmt.Errorf("SparkPost settings required when email provider kind is sparkpost")
-		}
-		return e.SparkPost.Validate(passphrase)
 	case EmailProviderKindPostmark:
 		if e.Postmark == nil {
 			return fmt.Errorf("postmark settings required when email provider kind is postmark")
@@ -151,11 +117,6 @@ func (e *EmailProvider) Validate(passphrase string) error {
 			return fmt.Errorf("mailgun settings required when email provider kind is mailgun")
 		}
 		return e.Mailgun.Validate(passphrase)
-	case EmailProviderKindMailjet:
-		if e.Mailjet == nil {
-			return fmt.Errorf("mailjet settings required when email provider kind is mailjet")
-		}
-		return e.Mailjet.Validate(passphrase)
 	case EmailProviderKindSendGrid:
 		if e.SendGrid == nil {
 			return fmt.Errorf("sendgrid settings required when email provider kind is sendgrid")
@@ -252,13 +213,6 @@ func (e *EmailProvider) EncryptSecretKeys(passphrase string) error {
 		}
 	}
 
-	if e.Kind == EmailProviderKindSparkPost && e.SparkPost != nil && e.SparkPost.APIKey != "" {
-		if err := e.SparkPost.EncryptAPIKey(passphrase); err != nil {
-			return err
-		}
-		e.SparkPost.APIKey = ""
-	}
-
 	if e.Kind == EmailProviderKindPostmark && e.Postmark != nil && e.Postmark.ServerToken != "" {
 		if err := e.Postmark.EncryptServerToken(passphrase); err != nil {
 			return err
@@ -271,22 +225,6 @@ func (e *EmailProvider) EncryptSecretKeys(passphrase string) error {
 			return err
 		}
 		e.Mailgun.APIKey = ""
-	}
-
-	if e.Kind == EmailProviderKindMailjet && e.Mailjet != nil {
-		if e.Mailjet.APIKey != "" {
-			if err := e.Mailjet.EncryptAPIKey(passphrase); err != nil {
-				return err
-			}
-			e.Mailjet.APIKey = ""
-		}
-
-		if e.Mailjet.SecretKey != "" {
-			if err := e.Mailjet.EncryptSecretKey(passphrase); err != nil {
-				return err
-			}
-			e.Mailjet.SecretKey = ""
-		}
 	}
 
 	if e.Kind == EmailProviderKindSendGrid && e.SendGrid != nil && e.SendGrid.APIKey != "" {
@@ -330,12 +268,6 @@ func (e *EmailProvider) DecryptSecretKeys(passphrase string) error {
 		}
 	}
 
-	if e.Kind == EmailProviderKindSparkPost && e.SparkPost != nil && e.SparkPost.EncryptedAPIKey != "" {
-		if err := e.SparkPost.DecryptAPIKey(passphrase); err != nil {
-			return err
-		}
-	}
-
 	if e.Kind == EmailProviderKindPostmark && e.Postmark != nil && e.Postmark.EncryptedServerToken != "" {
 		if err := e.Postmark.DecryptServerToken(passphrase); err != nil {
 			return err
@@ -345,20 +277,6 @@ func (e *EmailProvider) DecryptSecretKeys(passphrase string) error {
 	if e.Kind == EmailProviderKindMailgun && e.Mailgun != nil && e.Mailgun.EncryptedAPIKey != "" {
 		if err := e.Mailgun.DecryptAPIKey(passphrase); err != nil {
 			return err
-		}
-	}
-
-	if e.Kind == EmailProviderKindMailjet && e.Mailjet != nil {
-		if e.Mailjet.EncryptedAPIKey != "" {
-			if err := e.Mailjet.DecryptAPIKey(passphrase); err != nil {
-				return err
-			}
-		}
-
-		if e.Mailjet.EncryptedSecretKey != "" {
-			if err := e.Mailjet.DecryptSecretKey(passphrase); err != nil {
-				return err
-			}
 		}
 	}
 

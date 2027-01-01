@@ -28,16 +28,14 @@ describe('roleChainIds', () => {
 describe('hasRoleProvider', () => {
   const ses = email('ses', 'ses')
   const off = email('off', 'smtp', { disabled: true })
-  const mailjet = email('mailjet', 'mailjet')
 
   it.each([
     ['its main provider sends', { marketing_email_provider_id: 'ses' }, true],
     ['a backup sends in place of a provider turned off', { marketing_email_provider_id: 'off', marketing_fallback_ids: ['ses'] }, true],
     ['its only provider is turned off', { marketing_email_provider_id: 'off' }, false],
-    ['its only provider is one Notifuse no longer sends through', { marketing_email_provider_id: 'mailjet' }, false],
     ['its provider was deleted', { marketing_email_provider_id: 'gone' }, false],
     ['it has none', {}, false]
   ])('reads a role when %s', (_case, settings, expected) => {
-    expect(hasRoleProvider(workspace(settings, [ses, off, mailjet]), 'marketing')).toBe(expected)
+    expect(hasRoleProvider(workspace(settings, [ses, off]), 'marketing')).toBe(expected)
   })
 })

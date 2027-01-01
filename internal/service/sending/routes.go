@@ -53,8 +53,7 @@ type route struct {
 func (w *Worker) see(ctx context.Context, workspace *domain.Workspace) (*view, error) {
 	var integrations []*domain.Integration
 	for i := range workspace.Integrations {
-		// An email that asks for a retired provider is claimed as one of a deleted integration, and fails.
-		if workspace.Integrations[i].Type == domain.IntegrationTypeEmail && !workspace.Integrations[i].EmailProvider.Kind.IsRetired() {
+		if workspace.Integrations[i].Type == domain.IntegrationTypeEmail {
 			integrations = append(integrations, &workspace.Integrations[i])
 		}
 	}

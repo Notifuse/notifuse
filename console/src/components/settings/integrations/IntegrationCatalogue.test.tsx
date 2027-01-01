@@ -32,7 +32,7 @@ describe('IntegrationCatalogue', () => {
       'email-mailgun',
       'email-sendgrid'
     ])
-    for (const name of [/^Supabase/, /^Zapier/, /^Anthropic/, /^OpenAI/, /^Google Gemini/, /^Firecrawl/, /^SparkPost/, /^Mailjet/]) {
+    for (const name of [/^Supabase/, /^Zapier/, /^Anthropic/, /^OpenAI/, /^Google Gemini/, /^Firecrawl/]) {
       expect(within(catalogue).queryByRole('button', { name })).toBeNull()
     }
   })

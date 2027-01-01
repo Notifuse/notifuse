@@ -1,4 +1,3 @@
-import { isRetiredEmailProvider } from '../../../lib/emailRoles'
 import React from 'react'
 import { Form, Select } from 'antd'
 import { useLingui } from '@lingui/react/macro'
@@ -51,19 +50,14 @@ export const EmailConfigForm: React.FC<EmailConfigFormProps> = ({
   const emailIntegrations = React.useMemo(
     () =>
       workspace?.integrations?.filter(
-        // A retired provider stays only while the step names it: nothing leaves through it.
-        (integration) =>
-          integration.type === 'email' &&
-          integration.email_provider?.kind &&
-          (!isRetiredEmailProvider(integration.email_provider.kind) || integration.id === config.integration_id)
+        (integration) => integration.type === 'email' && integration.email_provider?.kind
       ) || [],
-    [workspace?.integrations, config.integration_id]
+    [workspace?.integrations]
   )
 
-  const retiredKind = emailIntegrations.find((i) => i.id === config.integration_id)?.email_provider?.kind
-  const retiredName = isRetiredEmailProvider(retiredKind)
-    ? emailProviders.find((p) => p.kind === retiredKind)?.name
-    : undefined
+  // Nothing leaves through an integration deleted since: the step has to name another one.
+  const integrationDeleted =
+    !!config.integration_id && !emailIntegrations.some((integration) => integration.id === config.integration_id)
 
   // The integration the step falls back to: the workspace's marketing provider.
   const defaultIntegration = workspace?.integrations?.find(
@@ -104,16 +98,17 @@ export const EmailConfigForm: React.FC<EmailConfigFormProps> = ({
 
       {preview ? <div className="mb-6">{preview}</div> : null}
 
-      {emailIntegrations.length > 0 && (
+      {(emailIntegrations.length > 0 || integrationDeleted) && (
         <Form.Item
-          validateStatus={retiredName ? 'error' : undefined}
-          help={retiredName ? t`Emails no longer leave through ${retiredName}. Choose another provider.` : undefined}
+          validateStatus={integrationDeleted ? 'error' : undefined}
+          help={integrationDeleted ? t`The email provider was deleted` : undefined}
           label={t`Email Integration`}
           tooltip={t`Override the workspace default email provider for this node`}
         >
           <Select
             className="w-full"
-            value={config.integration_id || ''}
+            value={integrationDeleted ? undefined : config.integration_id || ''}
+            placeholder={t`Not set`}
             onChange={handleIntegrationChange}
           >
             <Option value="">

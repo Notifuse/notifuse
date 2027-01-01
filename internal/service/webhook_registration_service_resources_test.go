@@ -360,20 +360,12 @@ func TestDeleteIntegrationResources(t *testing.T) {
 // Each provider service that implements webhook registration is registered under its
 // kind.
 func TestNewWebhookRegistrationService_RegistersWebhookProviders(t *testing.T) {
-	type sparkPost struct {
-		domain.SparkPostServiceInterface
-		*fakeSESProvider
-	}
 	type postmark struct {
 		domain.PostmarkServiceInterface
 		*fakeSESProvider
 	}
 	type mailgun struct {
 		domain.MailgunServiceInterface
-		*fakeSESProvider
-	}
-	type mailjet struct {
-		domain.MailjetServiceInterface
 		*fakeSESProvider
 	}
 	type ses struct {
@@ -385,15 +377,13 @@ func TestNewWebhookRegistrationService_RegistersWebhookProviders(t *testing.T) {
 		*fakeSESProvider
 	}
 	providers := map[domain.EmailProviderKind]*fakeSESProvider{
-		domain.EmailProviderKindSparkPost: {}, domain.EmailProviderKindPostmark: {}, domain.EmailProviderKindMailgun: {},
-		domain.EmailProviderKindMailjet: {}, domain.EmailProviderKindSES: {}, domain.EmailProviderKindSendGrid: {},
+		domain.EmailProviderKindPostmark: {}, domain.EmailProviderKindMailgun: {},
+		domain.EmailProviderKindSES: {}, domain.EmailProviderKindSendGrid: {},
 	}
 
 	svc := NewWebhookRegistrationService(nil, nil,
 		postmark{fakeSESProvider: providers[domain.EmailProviderKindPostmark]},
 		mailgun{fakeSESProvider: providers[domain.EmailProviderKindMailgun]},
-		mailjet{fakeSESProvider: providers[domain.EmailProviderKindMailjet]},
-		sparkPost{fakeSESProvider: providers[domain.EmailProviderKindSparkPost]},
 		ses{fakeSESProvider: providers[domain.EmailProviderKindSES]},
 		sendGrid{fakeSESProvider: providers[domain.EmailProviderKindSendGrid]},
 		logger.NewLoggerWithLevel("disabled"), "https://api.example.com")

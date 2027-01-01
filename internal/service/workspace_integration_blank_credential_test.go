@@ -81,21 +81,6 @@ func TestUpdateIntegration_SucceedsWithBlankCredential(t *testing.T) {
 			},
 		},
 		{
-			name: "sparkpost",
-			stored: domain.EmailProvider{
-				Kind: domain.EmailProviderKindSparkPost, RateLimitPerMinute: 25, Senders: senders,
-				SparkPost: &domain.SparkPostSettings{Endpoint: "https://api.sparkpost.com", EncryptedAPIKey: "STORED"},
-			},
-			incoming: domain.EmailProvider{
-				Kind: domain.EmailProviderKindSparkPost, RateLimitPerMinute: 30, Senders: senders,
-				SparkPost: &domain.SparkPostSettings{Endpoint: "https://api.sparkpost.com"},
-			},
-			verify: func(t *testing.T, got *domain.Integration) {
-				assert.Equal(t, "STORED", got.EmailProvider.SparkPost.EncryptedAPIKey)
-				assert.Equal(t, 30, got.EmailProvider.RateLimitPerMinute)
-			},
-		},
-		{
 			name: "postmark",
 			stored: domain.EmailProvider{
 				Kind: domain.EmailProviderKindPostmark, RateLimitPerMinute: 25, Senders: senders,
@@ -121,21 +106,6 @@ func TestUpdateIntegration_SucceedsWithBlankCredential(t *testing.T) {
 			},
 			verify: func(t *testing.T, got *domain.Integration) {
 				assert.Equal(t, "STORED", got.EmailProvider.Mailgun.EncryptedAPIKey)
-			},
-		},
-		{
-			name: "mailjet",
-			stored: domain.EmailProvider{
-				Kind: domain.EmailProviderKindMailjet, RateLimitPerMinute: 25, Senders: senders,
-				Mailjet: &domain.MailjetSettings{EncryptedAPIKey: "STORED-API", EncryptedSecretKey: "STORED-SECRET"},
-			},
-			incoming: domain.EmailProvider{
-				Kind: domain.EmailProviderKindMailjet, RateLimitPerMinute: 30, Senders: senders,
-				Mailjet: &domain.MailjetSettings{},
-			},
-			verify: func(t *testing.T, got *domain.Integration) {
-				assert.Equal(t, "STORED-API", got.EmailProvider.Mailjet.EncryptedAPIKey)
-				assert.Equal(t, "STORED-SECRET", got.EmailProvider.Mailjet.EncryptedSecretKey)
 			},
 		},
 		{

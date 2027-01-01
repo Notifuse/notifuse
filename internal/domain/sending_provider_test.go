@@ -14,7 +14,7 @@ func chainWorkspace() *Workspace {
 	}
 	return &Workspace{Integrations: Integrations{
 		email("ses", EmailProviderKindSES), email("smtp", EmailProviderKindSMTP), email("postmark", EmailProviderKindPostmark),
-		email("mailjet", EmailProviderKindMailjet), email("sparkpost", EmailProviderKindSparkPost), email("empty", ""),
+		email("empty", ""),
 		{ID: "llm", Name: "llm", Type: IntegrationTypeLLM},
 	}}
 }
@@ -30,10 +30,9 @@ func TestSendChainKeepsTheIntegrationsThatCanSend(t *testing.T) {
 	}{
 		{"primary alone", "ses", nil, SendRoleTransactional, []string{"ses"}},
 		{"in order", "smtp", []string{"postmark", "ses"}, SendRoleTransactional, []string{"smtp", "postmark", "ses"}},
-		{"retired", "smtp", []string{"mailjet", "sparkpost", "ses"}, SendRoleTransactional, []string{"smtp", "ses"}},
 		{"twice the same", "ses", []string{"ses", "smtp", "smtp"}, SendRoleTransactional, []string{"ses", "smtp"}},
 		{"unknown, not an email one, not configured", "ses", []string{"gone", "llm", "empty", "smtp"}, SendRoleTransactional, []string{"ses", "smtp"}},
-		{"primary that cannot send", "mailjet", []string{"ses"}, SendRoleMarketing, []string{"ses"}},
+		{"primary that cannot send", "empty", []string{"ses"}, SendRoleMarketing, []string{"ses"}},
 		{"no primary", "", []string{"ses"}, SendRoleTransactional, nil},
 	}
 	for _, tt := range tests {
@@ -55,29 +54,16 @@ func TestSendChainKeepsTheIntegrationsThatCanSend(t *testing.T) {
 	}
 }
 
-func TestNoChainCause(t *testing.T) {
-	workspace := chainWorkspace()
-	for primary, want := range map[string]NotSentCause{
-		"": NotSentCauseIntegrationDeleted, "gone": NotSentCauseIntegrationDeleted, "empty": NotSentCauseIntegrationDeleted,
-		"mailjet": NotSentCauseProviderRetired, "sparkpost": NotSentCauseProviderRetired,
-	} {
-		workspace.Settings.TransactionalEmailProviderID, workspace.Settings.MarketingEmailProviderID = primary, "smtp"
-		assert.Equal(t, want, workspace.NoChainCause(SendRoleTransactional), primary)
-		workspace.Settings.TransactionalEmailProviderID, workspace.Settings.MarketingEmailProviderID = "smtp", primary
-		assert.Equal(t, want, workspace.NoChainCause(SendRoleMarketing), primary)
-	}
-}
-
 // Requirements: SEND-098.
 func TestSendChainUses(t *testing.T) {
 	workspace := chainWorkspace()
 	workspace.Settings.TransactionalEmailProviderID, workspace.Settings.MarketingEmailProviderID = "smtp", "ses"
 	assert.True(t, workspace.SendChainUses("smtp"), "a role sends through it, without any fallback")
 	assert.True(t, workspace.SendChainUses("ses"))
-	assert.False(t, workspace.SendChainUses("mailjet"))
-	workspace.Settings.MarketingFallbackIDs = []string{"mailjet"}
+	assert.False(t, workspace.SendChainUses("postmark"))
+	workspace.Settings.MarketingFallbackIDs = []string{"postmark"}
 	assert.True(t, workspace.SendChainUses("ses"))
-	assert.True(t, workspace.SendChainUses("mailjet"))
+	assert.True(t, workspace.SendChainUses("postmark"))
 	workspace.Settings.MarketingEmailProviderID, workspace.Settings.MarketingFallbackIDs = "", nil
 	assert.False(t, workspace.SendChainUses("ses"))
 }

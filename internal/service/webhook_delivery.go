@@ -48,10 +48,6 @@ func (s *InboundWebhookEventService) webhookParser(kind domain.EmailProviderKind
 		return s.processPostmarkWebhook
 	case domain.EmailProviderKindMailgun:
 		return s.processMailgunWebhook
-	case domain.EmailProviderKindSparkPost:
-		return s.processSparkPostWebhook
-	case domain.EmailProviderKindMailjet:
-		return s.processMailjetWebhook
 	case domain.EmailProviderKindSMTP:
 		return s.processSMTPWebhook
 	case domain.EmailProviderKindSendGrid:
@@ -107,7 +103,7 @@ func (s *InboundWebhookEventService) ReceiveWebhook(ctx context.Context, workspa
 func (s *InboundWebhookEventService) readDelivery(workspaceID string, integration *domain.Integration, parse webhookParser, body []byte) ([]*domain.InboundWebhookEvent, error) {
 	var elements []json.RawMessage
 	switch integration.EmailProvider.Kind {
-	case domain.EmailProviderKindSendGrid, domain.EmailProviderKindSparkPost, domain.EmailProviderKindMailjet:
+	case domain.EmailProviderKindSendGrid:
 		// The parser refuses a body that is no array, and reads the only event of one.
 		_ = json.Unmarshal(body, &elements)
 	}

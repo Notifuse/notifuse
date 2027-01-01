@@ -259,10 +259,6 @@ func TestEmailClaimedForAnIntegrationThatNoLongerTakesItGoesBackAtNoCost(t *test
 			domain.SendConclusion{FreeAttempt: true}},
 		{"its role has no chain", noChain, domain.SendClaim{Request: testRequest(), IntegrationID: "second"},
 			domain.SendConclusion{Status: domain.MessageStatusFailed, Cause: domain.NotSentCauseIntegrationDeleted}},
-		{"it asks for a retired provider", workspaceWith(second, emailIntegration("old", domain.EmailProviderKindMailjet)), domain.SendClaim{Request: requiring("old")},
-			domain.SendConclusion{Status: domain.MessageStatusFailed, Cause: domain.NotSentCauseProviderRetired}},
-		{"its role only has a retired provider", workspaceWith(emailIntegration("old", domain.EmailProviderKindSparkPost)), domain.SendClaim{Request: testRequest()},
-			domain.SendConclusion{Status: domain.MessageStatusFailed, Cause: domain.NotSentCauseProviderRetired}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

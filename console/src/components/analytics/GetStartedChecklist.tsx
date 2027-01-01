@@ -134,7 +134,7 @@ export function GetStartedChecklist({ workspace, permissions, role, user, latest
     },
     provider: {
       title: t`Connect an email provider`,
-      description: t`Nothing can be sent until one is connected: Amazon SES, Postmark, Mailgun, SendGrid, SparkPost, Mailjet or any SMTP server.`,
+      description: t`Nothing can be sent until one is connected: Amazon SES, Postmark, Mailgun, SendGrid or any SMTP server.`,
       where: t`Settings › Integrations › Email sending`,
       actions: (primary) => (
         <ButtonLink {...settings('email-sending')} primary={primary}>

@@ -303,21 +303,6 @@ func TestTelemetryService_SetIntegrationFlags_SendGrid(t *testing.T) {
 	// provider's flag as well fails here.
 	assert.Equal(t, TelemetryMetrics{SendGrid: true}, metrics,
 		"a SendGrid-only workspace reports SendGrid and nothing else")
-
-	// The sendgrid key once carried SparkPost, so the two must stay apart.
-	sparkPostOnly := &domain.Workspace{
-		ID: "test-workspace",
-		Integrations: domain.Integrations{
-			{ID: "sparkpost-1", Type: domain.IntegrationTypeEmail,
-				EmailProvider: domain.EmailProvider{Kind: domain.EmailProviderKindSparkPost}},
-		},
-	}
-
-	metrics = TelemetryMetrics{}
-	service.setIntegrationFlagsFromWorkspace(sparkPostOnly, &metrics)
-
-	assert.Equal(t, TelemetryMetrics{SparkPost: true}, metrics,
-		"a SparkPost-only workspace does not report SendGrid")
 }
 
 func TestTelemetryService_SendGridFlagReachesTheWire(t *testing.T) {
@@ -478,9 +463,7 @@ func TestTelemetryService_SetIntegrationFlags(t *testing.T) {
 	assert.True(t, metrics.Mailgun, "Mailgun flag should be true")
 	assert.True(t, metrics.AmazonSES, "AmazonSES flag should be true")
 	assert.True(t, metrics.SMTP, "SMTP flag should be true")
-	assert.False(t, metrics.Mailjet, "Mailjet flag should be false")
 	assert.False(t, metrics.SendGrid, "SendGrid flag should be false")
-	assert.False(t, metrics.SparkPost, "SparkPost flag should be false")
 	assert.False(t, metrics.Postmark, "Postmark flag should be false")
 
 	// Test empty workspace
@@ -497,9 +480,7 @@ func TestTelemetryService_SetIntegrationFlags(t *testing.T) {
 	assert.False(t, emptyMetrics.Mailgun, "All flags should be false for empty workspace")
 	assert.False(t, emptyMetrics.AmazonSES, "All flags should be false for empty workspace")
 	assert.False(t, emptyMetrics.SMTP, "All flags should be false for empty workspace")
-	assert.False(t, emptyMetrics.Mailjet, "All flags should be false for empty workspace")
 	assert.False(t, emptyMetrics.SendGrid, "All flags should be false for empty workspace")
-	assert.False(t, emptyMetrics.SparkPost, "All flags should be false for empty workspace")
 	assert.False(t, emptyMetrics.Postmark, "All flags should be false for empty workspace")
 }
 

@@ -27,8 +27,8 @@ func BuildRFCMessageID(messageID, fromAddress string) string {
 
 // ProviderSetsOwnMessageID reports whether Notifuse sets the recipient-visible RFC
 // Message-ID itself for this provider (the "set_own" strategy). For these, the
-// stored smtp_message_id is BuildRFCMessageID(...). Capture providers (e.g. Mailjet)
-// and sender-match providers (SendGrid, SparkPost) are handled separately.
+// stored smtp_message_id is BuildRFCMessageID(...). The providers that choose their own, and
+// SendGrid, which is matched by sender, are handled separately.
 //
 // Only providers whose send path actually sets the header are listed here; others
 // are added as their send services are updated.

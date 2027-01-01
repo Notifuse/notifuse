@@ -19,11 +19,6 @@ func SameSMTPServer(updated, stored SMTPSettings) bool {
 		(updated.UseTLS || !stored.UseTLS)
 }
 
-// SameSparkPostServer reports whether two settings call the same SparkPost API.
-func SameSparkPostServer(a, b SparkPostSettings) bool {
-	return SameCredentialHost(orDefault(a.Endpoint, defaultSparkPostEndpoint), orDefault(b.Endpoint, defaultSparkPostEndpoint))
-}
-
 // SameOpenAIServer reports whether two settings call the same OpenAI-compatible API.
 func SameOpenAIServer(a, b OpenAISettings) bool {
 	return SameCredentialHost(orDefault(a.BaseURL, defaultOpenAIBaseURL), orDefault(b.BaseURL, defaultOpenAIBaseURL))
@@ -34,10 +29,7 @@ func SameFirecrawlServer(a, b FirecrawlSettings) bool {
 	return SameCredentialHost(a.GetBaseURL(), b.GetBaseURL())
 }
 
-const (
-	defaultSparkPostEndpoint = "https://api.sparkpost.com"
-	defaultOpenAIBaseURL     = "https://api.openai.com"
-)
+const defaultOpenAIBaseURL = "https://api.openai.com"
 
 func orDefault(value, fallback string) string {
 	if strings.TrimSpace(value) == "" {

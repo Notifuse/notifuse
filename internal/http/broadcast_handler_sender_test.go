@@ -105,10 +105,6 @@ func TestBroadcastHandlers_SenderErrors(t *testing.T) {
 		run(t, senderNotFound, http.StatusBadRequest, "sender not found: promos")
 	})
 
-	t.Run("a provider that no longer sends is a 400", func(t *testing.T) {
-		run(t, fmt.Errorf("the test: %w", &domain.ErrProviderRetired{Kind: domain.EmailProviderKindMailjet}), http.StatusBadRequest, "provider_retired")
-	})
-
 	t.Run("other service errors stay 500", func(t *testing.T) {
 		run(t, errors.New("database is down"), http.StatusInternalServerError, "Failed to")
 	})

@@ -30,7 +30,7 @@ func (m *V47Migration) Precheck(ctx context.Context, _ *config.Config, systemDB 
 	if err != nil || len(reasons) > 0 || m.announced[workspace.ID] {
 		return reasons, err
 	}
-	if err := m.announce(ctx, workspace, workspaceDB); err != nil {
+	if err := m.announce(ctx, v47WithoutRemovedProviders(workspace), workspaceDB); err != nil {
 		return nil, err
 	}
 	return nil, nil

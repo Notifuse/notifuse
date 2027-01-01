@@ -2,9 +2,8 @@ import { useState } from 'react'
 import { Alert, App, Button, Select } from 'antd'
 import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { hasRoleProvider, isRetiredEmailProvider, roleChainIds, type EmailRole } from '../../../lib/emailRoles'
+import { hasRoleProvider, roleChainIds, type EmailRole } from '../../../lib/emailRoles'
 import type { Workspace } from '../../../services/api/types'
-import { getProviderName } from '../../integrations/EmailProviders'
 import { Panel } from '../../layout'
 import { SettingsRow, SettingsRows } from '../SettingsRow'
 import type { EmailIntegration } from './EmailProviderCard'
@@ -47,8 +46,6 @@ export function EmailRoles({ workspace, emailIntegrations, isOwner, onSetDefault
   const row = (purpose: EmailRole) => {
     const options = usableIntegrations(workspace).map((integration) => ({ value: integration.id, label: integration.name }))
     const { primary } = roleChainIds(workspace, purpose)
-    const stored = emailIntegrations.find((integration) => integration.id === primary)
-    const retired = stored && isRetiredEmailProvider(stored.email_provider.kind) ? getProviderName(stored.email_provider.kind) : undefined
     // An id that names no listed provider shows as not set rather than as a raw id.
     const value = options.some((option) => option.value === primary) ? primary : undefined
     const label = purpose === 'marketing' ? t`Marketing emails` : t`Transactional emails`
@@ -80,9 +77,6 @@ export function EmailRoles({ workspace, emailIntegrations, isOwner, onSetDefault
             </Button>
           ) : null}
         </div>
-        {retired ? (
-          <div className="mt-1.5 text-xs text-danger-fg">{t`Emails no longer leave through ${retired}. Choose another provider.`}</div>
-        ) : null}
       </SettingsRow>
     )
   }

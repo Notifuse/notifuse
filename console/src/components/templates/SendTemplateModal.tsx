@@ -1,4 +1,3 @@
-import { isRetiredEmailProvider } from '../../lib/emailRoles'
 import React, { useState, useEffect } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { Button, Input, Select, Typography, Form, App, Upload, Space, Tag } from 'antd'
@@ -86,8 +85,7 @@ export default function SendTemplateModal({
       workspace?.integrations?.filter(
         (integration) =>
           integration.type === 'email' &&
-          integration.email_provider?.kind &&
-          !isRetiredEmailProvider(integration.email_provider.kind)
+          integration.email_provider?.kind
       ) || [],
     [workspace?.integrations]
   )

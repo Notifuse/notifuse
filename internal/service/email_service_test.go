@@ -67,10 +67,8 @@ func TestEmailService_NewEmailService(t *testing.T) {
 		// Verify all provider services are initialized
 		require.NotNil(t, service.smtpService)
 		require.NotNil(t, service.sesService)
-		require.NotNil(t, service.sparkPostService)
 		require.NotNil(t, service.postmarkService)
 		require.NotNil(t, service.mailgunService)
-		require.NotNil(t, service.mailjetService)
 	})
 
 	t.Run("service creation with nil dependencies", func(t *testing.T) {
@@ -102,10 +100,8 @@ func TestEmailService_NewEmailService(t *testing.T) {
 		// Provider services should still be initialized (they handle nil dependencies internally)
 		require.NotNil(t, service.smtpService)
 		require.NotNil(t, service.sesService)
-		require.NotNil(t, service.sparkPostService)
 		require.NotNil(t, service.postmarkService)
 		require.NotNil(t, service.mailgunService)
-		require.NotNil(t, service.mailjetService)
 	})
 
 	t.Run("service creation with empty string parameters", func(t *testing.T) {
@@ -157,11 +153,6 @@ func TestEmailService_NewEmailService(t *testing.T) {
 		require.NotNil(t, sesService)
 		require.Equal(t, service.sesService, sesService)
 
-		sparkPostService, err := service.getProviderService(domain.EmailProviderKindSparkPost)
-		require.NoError(t, err)
-		require.NotNil(t, sparkPostService)
-		require.Equal(t, service.sparkPostService, sparkPostService)
-
 		postmarkService, err := service.getProviderService(domain.EmailProviderKindPostmark)
 		require.NoError(t, err)
 		require.NotNil(t, postmarkService)
@@ -171,11 +162,6 @@ func TestEmailService_NewEmailService(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, mailgunService)
 		require.Equal(t, service.mailgunService, mailgunService)
-
-		mailjetService, err := service.getProviderService(domain.EmailProviderKindMailjet)
-		require.NoError(t, err)
-		require.NotNil(t, mailjetService)
-		require.Equal(t, service.mailjetService, mailjetService)
 	})
 
 	t.Run("verify service type and interface compliance", func(t *testing.T) {
@@ -571,25 +557,21 @@ func TestEmailService_getProviderService(t *testing.T) {
 	// Email provider services using generated mocks
 	mockSMTPService := mocks.NewMockEmailProviderService(ctrl)
 	mockSESService := mocks.NewMockEmailProviderService(ctrl)
-	mockSparkPostService := mocks.NewMockEmailProviderService(ctrl)
 	mockPostmarkService := mocks.NewMockEmailProviderService(ctrl)
 	mockMailgunService := mocks.NewMockEmailProviderService(ctrl)
-	mockMailjetService := mocks.NewMockEmailProviderService(ctrl)
 
 	// Create the email service
 	emailService := EmailService{
-		logger:           mockLogger,
-		authService:      mockAuthService,
-		workspaceRepo:    mockWorkspaceRepo,
-		templateRepo:     mockTemplateRepo,
-		templateService:  mockTemplateService,
-		httpClient:       mockHTTPClient,
-		smtpService:      mockSMTPService,
-		sesService:       mockSESService,
-		sparkPostService: mockSparkPostService,
-		postmarkService:  mockPostmarkService,
-		mailgunService:   mockMailgunService,
-		mailjetService:   mockMailjetService,
+		logger:          mockLogger,
+		authService:     mockAuthService,
+		workspaceRepo:   mockWorkspaceRepo,
+		templateRepo:    mockTemplateRepo,
+		templateService: mockTemplateService,
+		httpClient:      mockHTTPClient,
+		smtpService:     mockSMTPService,
+		sesService:      mockSESService,
+		postmarkService: mockPostmarkService,
+		mailgunService:  mockMailgunService,
 	}
 
 	tests := []struct {
@@ -611,12 +593,6 @@ func TestEmailService_getProviderService(t *testing.T) {
 			expectError:  false,
 		},
 		{
-			name:         "SparkPost provider",
-			providerKind: domain.EmailProviderKindSparkPost,
-			expected:     mockSparkPostService,
-			expectError:  false,
-		},
-		{
 			name:         "Postmark provider",
 			providerKind: domain.EmailProviderKindPostmark,
 			expected:     mockPostmarkService,
@@ -626,12 +602,6 @@ func TestEmailService_getProviderService(t *testing.T) {
 			name:         "Mailgun provider",
 			providerKind: domain.EmailProviderKindMailgun,
 			expected:     mockMailgunService,
-			expectError:  false,
-		},
-		{
-			name:         "Mailjet provider",
-			providerKind: domain.EmailProviderKindMailjet,
-			expected:     mockMailjetService,
 			expectError:  false,
 		},
 		{
@@ -914,22 +884,6 @@ func TestEmailServiceLeavesOpensAndClicksToTheSendingEngine(t *testing.T) {
 	require.NoError(t, svc.VisitLink(ctx, "msg", "ws", "https://mail.test/unsubscribe", []string{"mail.test"}, true), "a link back to the instance is not kept")
 	interactions.EXPECT().RecordClick(ctx, "ws", "msg", "", false).Return(failure)
 	require.ErrorIs(t, svc.VisitLink(ctx, "msg", "ws", "", nil, false), failure)
-}
-
-func TestEmailService_SendEmail_RefusesARetiredProvider(t *testing.T) {
-	for _, kind := range []domain.EmailProviderKind{domain.EmailProviderKindMailjet, domain.EmailProviderKindSparkPost} {
-		t.Run(string(kind), func(t *testing.T) {
-			provider := mocks.NewMockEmailProviderService(gomock.NewController(t)) // called by nobody
-			emailService := EmailService{mailjetService: provider, sparkPostService: provider}
-
-			err := emailService.SendEmail(context.Background(), domain.SendEmailProviderRequest{Provider: &domain.EmailProvider{Kind: kind}}, false)
-
-			var retired *domain.ErrProviderRetired
-			require.ErrorAs(t, err, &retired)
-			assert.Equal(t, kind, retired.Kind)
-			assert.EqualError(t, err, "provider_retired: emails no longer leave through "+string(kind)+", choose another email integration")
-		})
-	}
 }
 
 func TestEmailService_SendEmail_PlainTextVersion(t *testing.T) {

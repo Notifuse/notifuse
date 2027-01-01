@@ -98,7 +98,7 @@ export interface FileManagerSettings {
   force_path_style?: boolean
 }
 
-export type EmailProviderKind = 'smtp' | 'ses' | 'sparkpost' | 'postmark' | 'mailgun' | 'mailjet' | 'sendgrid'
+export type EmailProviderKind = 'smtp' | 'ses' | 'postmark' | 'mailgun' | 'sendgrid'
 
 export interface Sender {
   id: string
@@ -111,10 +111,8 @@ export interface EmailProvider {
   kind: EmailProviderKind
   ses?: AmazonSES
   smtp?: SMTPSettings
-  sparkpost?: SparkPostSettings
   postmark?: PostmarkSettings
   mailgun?: MailgunSettings
-  mailjet?: MailjetSettings
   sendgrid?: SendGridSettings
   senders: Sender[]
   rate_limit_per_minute: number
@@ -171,12 +169,6 @@ export interface SMTPSettings {
   oauth2_refresh_token?: string // Google only
 }
 
-export interface SparkPostSettings {
-  api_key?: string
-  sandbox_mode: boolean
-  endpoint: string
-}
-
 export interface PostmarkSettings {
   server_token?: string
   message_stream?: string
@@ -186,12 +178,6 @@ export interface MailgunSettings {
   api_key?: string
   domain: string
   region?: 'US' | 'EU'
-}
-
-export interface MailjetSettings {
-  api_key?: string
-  secret_key?: string
-  sandbox_mode: boolean
 }
 
 export interface SendGridSettings {
@@ -299,7 +285,7 @@ export interface Integration {
   sending?: IntegrationSending
   /**
    * Last few characters of each configured credential, keyed like
-   * "smtp.password" or "mailjet.secret_key". Read-only: the server computes it
+   * "smtp.password" or "sendgrid.api_key". Read-only: the server computes it
    * on every read and never stores it. The credentials themselves are not returned.
    */
   credential_hints?: Record<string, string>

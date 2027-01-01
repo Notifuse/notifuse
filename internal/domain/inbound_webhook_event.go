@@ -48,9 +48,8 @@ const (
 	// EmailEventComplaint indicates a complaint was filed for the email
 	EmailEventComplaint EmailEventType = "complaint"
 
-	// EmailEventUnsubscribe indicates the recipient unsubscribed through the provider,
-	// as Mailjet's "unsub" event reports. It is recorded as the email's own unsubscribe
-	// link records an opt-out.
+	// EmailEventUnsubscribe indicates the recipient unsubscribed through the provider. No provider
+	// reports it now, but events that earlier versions stored still have it.
 	EmailEventUnsubscribe EmailEventType = "unsubscribe"
 
 	// EmailEventReply indicates the contact replied to an email we sent. Unlike the
@@ -84,12 +83,6 @@ const (
 	// WebhookSourceMailgun indicates webhook from Mailgun
 	WebhookSourceMailgun WebhookSource = "mailgun"
 
-	// WebhookSourceSparkPost indicates webhook from SparkPost
-	WebhookSourceSparkPost WebhookSource = "sparkpost"
-
-	// WebhookSourceMailjet indicates webhook from Mailjet
-	WebhookSourceMailjet WebhookSource = "mailjet"
-
 	// WebhookSourceSMTP indicates webhook from SMTP
 	WebhookSourceSMTP WebhookSource = "smtp"
 
@@ -105,8 +98,6 @@ var WebhookSources = []WebhookSource{
 	WebhookSourceSES,
 	WebhookSourcePostmark,
 	WebhookSourceMailgun,
-	WebhookSourceSparkPost,
-	WebhookSourceMailjet,
 	WebhookSourceSMTP,
 	WebhookSourceSupabase,
 	WebhookSourceSendGrid,

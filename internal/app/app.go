@@ -226,8 +226,6 @@ type App struct {
 	// providers
 	postmarkService     *service.PostmarkService
 	mailgunService      *service.MailgunService
-	mailjetService      *service.MailjetService
-	sparkPostService    *service.SparkPostService
 	sesService          *service.SESService
 	sesDiscoveryService *service.SESDiscoveryService
 	sendGridService     *service.SendGridService
@@ -1087,8 +1085,6 @@ func (a *App) InitServices() error {
 	// Initialize email provider services
 	a.postmarkService = service.NewPostmarkService(httpClient, a.authService, a.logger)
 	a.mailgunService = service.NewMailgunService(httpClient, a.authService, a.logger, a.config.WebhookEndpoint)
-	a.mailjetService = service.NewMailjetService(httpClient, a.authService, a.logger)
-	a.sparkPostService = service.NewSparkPostService(httpClient, a.authService, a.logger)
 	a.sesService = service.NewSESService(a.authService, a.logger)
 	a.sesDiscoveryService = service.NewSESDiscoveryService(a.workspaceRepo, a.authService, a.sesService, a.logger, a.licenseService)
 	a.sendGridService = service.NewSendGridService(httpClient, a.authService, a.logger)
@@ -1124,8 +1120,6 @@ func (a *App) InitServices() error {
 		a.authService,
 		a.postmarkService,
 		a.mailgunService,
-		a.mailjetService,
-		a.sparkPostService,
 		a.sesService,
 		a.sendGridService,
 		a.logger,

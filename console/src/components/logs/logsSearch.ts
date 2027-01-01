@@ -34,8 +34,6 @@ export const WEBHOOK_SOURCES = [
   'ses',
   'postmark',
   'mailgun',
-  'sparkpost',
-  'mailjet',
   'smtp',
   'sendgrid',
   'supabase'
@@ -85,7 +83,6 @@ export const NOT_SENT_CAUSES = [
   'template_deleted',
   'recipient_refused',
   'integration_deleted',
-  'provider_retired',
   'max_attempts_exhausted',
   'provider_refused'
 ] as const

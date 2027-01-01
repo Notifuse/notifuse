@@ -51,13 +51,6 @@ func checkSendChain(role domain.SendRole, before, after *domain.Workspace) error
 		if integration == nil || integration.Type != domain.IntegrationTypeEmail || integration.EmailProvider.Kind == "" {
 			return nil, refuse("%q is not an email integration of this workspace", id)
 		}
-		kind := integration.EmailProvider.Kind
-		if kind.IsRetired() {
-			return nil, refuse("emails no longer leave through %s, choose another integration than %q", kind, integration.Name)
-		}
-		if role == domain.SendRoleMarketing && kind.IsTransactionalOnly() {
-			return nil, refuse("%s can only be used as a transactional email provider, not a marketing provider", kind)
-		}
 		return integration, nil
 	}
 

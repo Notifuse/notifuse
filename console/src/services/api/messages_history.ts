@@ -52,7 +52,6 @@ export type NotSentCause =
   | 'template_deleted'
   | 'recipient_refused'
   | 'integration_deleted'
-  | 'provider_retired'
   | 'max_attempts_exhausted'
   | 'provider_refused'
 

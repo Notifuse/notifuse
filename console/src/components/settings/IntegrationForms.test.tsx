@@ -67,7 +67,6 @@ const sendgridIntegration = email(
   { configured_credentials: ['sendgrid.api_key', 'webhook_secret'] }
 )
 
-const mailjetIntegration = email('int_mailjet', 'Mailjet', { kind: 'mailjet', mailjet: { sandbox_mode: false } })
 
 const workspaceWith = (integrations: Integration[], settings: Record<string, unknown> = {}) =>
   ({
@@ -415,17 +414,14 @@ describe('email providers — common parts', () => {
 
 describe('email providers — the roles', () => {
   it(
-    'sets the marketing provider from its row after a confirmation, and never offers Mailjet',
+    'sets the marketing provider from its row after a confirmation',
     async () => {
-      renderPage([sesIntegration, mailjetIntegration], { transactional_email_provider_id: 'int_mailjet' })
+      renderPage([sesIntegration], { transactional_email_provider_id: 'int_deleted' })
 
       const transactional = screen.getByRole('combobox', { name: 'Transactional emails' })
       expect(transactional.closest('.ant-select')).toHaveTextContent('Not set')
-      expect(screen.getByText('Emails no longer leave through Mailjet. Choose another provider.')).toBeInTheDocument()
 
       fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Marketing emails' }))
-      const listbox = await screen.findByRole('listbox')
-      expect(within(listbox).queryByText('Mailjet')).toBeNull()
       fireEvent.click(await screen.findByTitle('Amazon SES'))
 
       expect((await screen.findAllByText('Set as marketing email provider?')).length).toBeGreaterThan(0)

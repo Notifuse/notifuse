@@ -72,22 +72,12 @@ func (w *Workspace) SendChain(role SendRole) []*Integration {
 	for _, id := range append([]string{primary}, fallbacks...) {
 		integration := w.GetIntegrationByID(id)
 		if integration == nil || integration.Type != IntegrationTypeEmail || integration.EmailProvider.Kind == "" ||
-			integration.EmailProvider.Kind.IsRetired() ||
 			slices.ContainsFunc(chain, func(known *Integration) bool { return known.ID == id }) {
 			continue
 		}
 		chain = append(chain, integration)
 	}
 	return chain
-}
-
-// NoChainCause returns why the emails of a role that has no chain fail.
-func (w *Workspace) NoChainCause(role SendRole) NotSentCause {
-	primary, _ := w.SendChainIDs(role)
-	if integration := w.GetIntegrationByID(primary); integration != nil && integration.EmailProvider.Kind.IsRetired() {
-		return NotSentCauseProviderRetired
-	}
-	return NotSentCauseIntegrationDeleted
 }
 
 // SendRoles are the two roles an email integration can have.

@@ -85,12 +85,6 @@ func TestDeliveryOfEachProviderReachesTheEngine(t *testing.T) {
 		{"Mailgun", domain.EmailProviderKindMailgun,
 			`{"event-data":{"event":"delivered","id":"mg-e","timestamp":` + unix + `,"recipient":"ada@example.test","message":{"headers":{"message-id":"mg-1"}},"user-variables":{"notifuse_message_id":"m1"}}}`,
 			domain.SendReturn{Kind: domain.SendReturnKindDelivered, At: at, ProviderMessageID: "mg-1", Source: domain.WebhookSourceMailgun}},
-		{"SparkPost without a date", domain.EmailProviderKindSparkPost,
-			`[{"msys":{"message_event":{"type":"delivery","event_id":"sp-e","message_id":"sp-1","rcpt_to":"ada@example.test","rcpt_meta":{"notifuse_message_id":"m1"}}}}]`,
-			domain.SendReturn{Kind: domain.SendReturnKindDelivered, ProviderMessageID: "sp-1", Source: domain.WebhookSourceSparkPost}},
-		{"Mailjet", domain.EmailProviderKindMailjet,
-			`{"event":"unsub","time":` + unix + `,"MessageID":42,"email":"ada@example.test","CustomID":"m1"}`,
-			domain.SendReturn{Kind: domain.SendReturnKindUnsubscribe, At: at, ProviderMessageID: "42", Source: domain.WebhookSourceMailjet}},
 		{"SendGrid", domain.EmailProviderKindSendGrid,
 			`[{"event":"bounce","type":"blocked","email":"ada@example.test","timestamp":` + unix + `,"sg_event_id":"sg-e","sg_message_id":"sg-1","notifuse_message_id":"m1","reason":"spam\u0000 content","bounce_classification":"Content"}]`,
 			domain.SendReturn{Kind: domain.SendReturnKindOtherBounce, At: at, Detail: "blocked Content spam content", ProviderMessageID: "sg-1", Source: domain.WebhookSourceSendGrid}},
@@ -116,20 +110,22 @@ func TestDeliveryOfEachProviderReachesTheEngine(t *testing.T) {
 	}
 }
 
+func TestUnsubscribeEventOfAProviderIsAnOptOut(t *testing.T) {
+	returned := returnOf(domain.EmailProviderKindSMTP, &domain.InboundWebhookEvent{Type: domain.EmailEventUnsubscribe, RecipientEmail: "ada@example.test"})
+	assert.Equal(t, domain.SendReturnKindUnsubscribe, returned.Kind)
+	assert.Equal(t, "ada@example.test", returned.Address)
+}
+
 // Requirements: SEND-028.
 func TestUnreadableEventKeepsTheOthersOfItsDelivery(t *testing.T) {
 	sendGrid := func(kind, id string) string {
 		return `{"event":"` + kind + `","email":"ada@example.test","timestamp":1767009600,"sg_event_id":"` + id + `","notifuse_message_id":"` + id + `"}`
-	}
-	mailjet := func(kind, id string) string {
-		return `{"event":"` + kind + `","time":1767009600,"MessageID":42,"email":"ada@example.test","CustomID":"` + id + `"}`
 	}
 	for name, tt := range map[string]struct {
 		provider domain.EmailProviderKind
 		body     string
 	}{
 		"SendGrid": {domain.EmailProviderKindSendGrid, `[` + sendGrid("delivered", "a") + `,{"event":"delivered","timestamp":"soon"},` + sendGrid("processed", "x") + `,` + sendGrid("bounce", "b") + `]`},
-		"Mailjet":  {domain.EmailProviderKindMailjet, `[` + mailjet("sent", "a") + `,{"event":7},` + mailjet("brand new", "x") + `,` + mailjet("bounce", "b") + `]`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newDeliveryFixture(t, tt.provider, "")
@@ -152,7 +148,7 @@ func TestDeliveryThatCannotBeReadIsRefused(t *testing.T) {
 		"not JSON":                         {domain.EmailProviderKindSendGrid, `hello`},
 		"not an array":                     {domain.EmailProviderKindSendGrid, `{}`},
 		"its only event is malformed":      {domain.EmailProviderKindSendGrid, `[{"timestamp":"soon"}]`},
-		"its only event is not a kind":     {domain.EmailProviderKindMailjet, `{"event":"brand new"}`},
+		"its only event is not a kind":     {domain.EmailProviderKindSMTP, `{"event":"brand new"}`},
 		"its only record is not a kind":    {domain.EmailProviderKindPostmark, `{"RecordType":"Open"}`},
 		"confirmation of a hostile domain": {domain.EmailProviderKindSES, `{"Type":"SubscriptionConfirmation","SubscribeURL":"https://example.com/"}`},
 	} {

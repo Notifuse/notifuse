@@ -88,18 +88,6 @@ func TestIntegrationThatWaitsForATokenIsNotReady(t *testing.T) {
 	assert.Equal(t, maxSettledWait, seen.nextChange())
 }
 
-func TestRetiredProviderIsLeftOut(t *testing.T) {
-	old := emailIntegration("old", domain.EmailProviderKindMailjet)
-	workspace := workspaceWith(old, emailIntegration("second", domain.EmailProviderKindSMTP))
-	workspace.Settings.TransactionalFallbackIDs = []string{"second"}
-	seen := seeing(t, &fakeQueue{}, workspace)
-	assert.Equal(t, []string{"second"}, seen.known, "an email that asks for it is claimed to fail")
-	assert.Equal(t, 1, seen.chains[domain.SendRoleTransactional], "the next one takes its place")
-
-	seen = seeing(t, &fakeQueue{}, workspaceWith(old))
-	assert.Contains(t, seen.withoutChain, domain.SendRoleTransactional)
-}
-
 func TestWorkspaceWithoutAnIntegrationHasNoChain(t *testing.T) {
 	seen := seeing(t, &fakeQueue{}, &domain.Workspace{ID: testWorkspace})
 	assert.Equal(t, []domain.SendRole{domain.SendRoleTransactional, domain.SendRoleMarketing}, seen.withoutChain)

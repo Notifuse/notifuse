@@ -10,7 +10,6 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -392,24 +391,19 @@ func TestRefusalDeliveredAgainAfterTheUpgradeUndoesOnlyAnOldSubscription(t *test
 	b := newListsBench(t)
 	mustExec(t, b.db, `INSERT INTO message_history (id, contact_email, contact_id, list_id, template_id, template_version, channel, message_data, sent_at, created_at, updated_at)
 		VALUES ('old', 'ada@example.test', $1, 'news', 'tpl', 1, 'email', '{}', NOW() - interval '1 day', NOW(), NOW())`, b.ada.ID)
-	b.receivesFrom(domain.EmailProviderKindMailjet, "")
-	deliver := b.webhooks(time.Minute)
-	refusal := func(ago time.Duration) string {
-		return fmt.Sprintf(`{"event":"unsub","time":%d,"MessageID":42,"email":"ada@example.test","CustomID":"old"}`, time.Now().Add(-ago).Unix())
-	}
 	// She unsubscribed an hour ago, then subscribed again, both with the previous engine.
-	stored := refusal(time.Hour)
+	stored := time.Now().Add(-time.Hour)
 	mustExec(t, b.db, `UPDATE contact_lists SET status = 'unsubscribed', updated_at = NOW() - INTERVAL '1 hour' WHERE list_id = 'news'`)
 	mustExec(t, b.db, `UPDATE contact_lists SET status = 'active', updated_at = NOW() WHERE list_id = 'news'`)
 	require.Equal(t, "news=active promo=active", b.on("ada@example.test"))
 	require.Zero(t, queryInt(t, b.db, `SELECT count(*) FROM contact_lists WHERE resubscribed_at IS NOT NULL`))
 
-	require.Equal(t, http.StatusOK, deliver(stored))
+	b.providerUnsubscribe("old", "ada@example.test", stored)
 	assert.Equal(t, "news=unsubscribed promo=active", b.on("ada@example.test"), "it is undone")
 
 	require.NoError(t, b.subscribes("ada@example.test", "news"))
-	for _, again := range []string{stored, refusal(30 * time.Minute)} {
-		require.Equal(t, http.StatusOK, deliver(again))
+	for _, again := range []time.Time{stored, time.Now().Add(-30 * time.Minute)} {
+		b.providerUnsubscribe("old", "ada@example.test", again)
 		assert.Equal(t, "news=active promo=active", b.on("ada@example.test"), "the new engine knows it is newer")
 	}
 	assert.True(t, b.receives("ada@example.test", "news"))

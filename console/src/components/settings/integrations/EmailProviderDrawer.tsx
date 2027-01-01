@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react'
 import {
-  Alert,
   App,
   AutoComplete,
   Button,
@@ -84,11 +83,6 @@ const SES_REGIONS: Array<{ value: string; label: string }> = [
   { value: 'us-gov-west-1', label: 'AWS GovCloud (US-West) - us-gov-west-1' }
 ]
 
-const SPARKPOST_ENDPOINTS = [
-  { label: 'SparkPost US', value: 'https://api.sparkpost.com' },
-  { label: 'SparkPost EU', value: 'https://api.eu.sparkpost.com' }
-]
-
 const SES_NAME_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
 
 const filterByValue = (input: string, option?: { value?: string | number }) =>
@@ -152,7 +146,6 @@ export function EmailProviderDrawer({
   const rateLimitPerMinute = Form.useWatch('rate_limit_per_minute', form)
   const authType = Form.useWatch(['smtp', 'auth_type'], form) || 'basic'
   const oauth2Provider = Form.useWatch(['smtp', 'oauth2_provider'], form)
-  const sparkpostEndpoint = Form.useWatch(['sparkpost', 'endpoint'], form)
   // Credentials typed into the create drawer arrive keystroke by keystroke, so these are watched
   // rather than read once: reading them when the drawer opens would leave the pickers
   // permanently empty for a new integration.
@@ -415,14 +408,6 @@ export function EmailProviderDrawer({
           disabled={!isOwner}
           autoComplete="new-password"
         />
-      </Form.Item>
-    </SettingsRow>
-  )
-
-  const switchField = (name: string[], label: string, help?: ReactNode, disabled?: boolean) => (
-    <SettingsRow label={label} help={help} htmlFor={name.join('_')}>
-      <Form.Item name={name} valuePropName="checked">
-        <Switch disabled={!isOwner || disabled} />
       </Form.Item>
     </SettingsRow>
   )
@@ -713,25 +698,6 @@ export function EmailProviderDrawer({
     </>
   )
 
-  const renderSparkPost = () => (
-    <Panel title={t`Account`}>
-      <SettingsRows>
-        <SettingsRow label={requiredLabel(t`API endpoint`)} help={t`The region of your SparkPost account`}>
-          <Form.Item name={['sparkpost', 'endpoint']} rules={required} messageVariables={{ label: t`API endpoint` }}>
-            <Radio.Group aria-label={t`API endpoint`} optionType="button" disabled={!isOwner} options={SPARKPOST_ENDPOINTS} />
-          </Form.Item>
-          {sparkpostEndpoint ? <div className="mt-1 font-mono text-xs text-ink-3">{sparkpostEndpoint}</div> : null}
-        </SettingsRow>
-        {secretField(['sparkpost', 'api_key'], t`API key`, {
-          credential: 'sparkpost.api_key',
-          fallback: t`API Key`,
-          rules: requiredOnCreate
-        })}
-        {switchField(['sparkpost', 'sandbox_mode'], t`Sandbox mode`, t`For testing only`)}
-      </SettingsRows>
-    </Panel>
-  )
-
   const renderPostmark = () => (
     <Panel title={t`Server`}>
       <SettingsRows>
@@ -784,29 +750,6 @@ export function EmailProviderDrawer({
     </Panel>
   )
 
-  const renderMailjet = () => (
-    <>
-      <Alert type="warning" showIcon title={t`No email leaves through Mailjet any more: it replaces the unsubscribe links.`} />
-      <Panel title={t`Account`}>
-        <SettingsRows>
-          {secretField(['mailjet', 'api_key'], t`API key`, {
-            help: t`Mailjet › Account settings › API keys`,
-            credential: 'mailjet.api_key',
-            fallback: t`API Key`,
-            rules: requiredOnCreate
-          })}
-          {secretField(['mailjet', 'secret_key'], t`Secret key`, {
-            help: t`Shown next to the API key`,
-            credential: 'mailjet.secret_key',
-            fallback: t`Secret Key`,
-            rules: requiredOnCreate
-          })}
-          {switchField(['mailjet', 'sandbox_mode'], t`Sandbox mode`, t`For testing only`)}
-        </SettingsRows>
-      </Panel>
-    </>
-  )
-
   const renderSendGrid = () => (
     <Panel title={t`Account`}>
       <SettingsRows>
@@ -828,10 +771,8 @@ export function EmailProviderDrawer({
   const kindPanels: Record<EmailProviderKind, () => ReactNode> = {
     ses: renderSES,
     smtp: renderSMTP,
-    sparkpost: renderSparkPost,
     postmark: renderPostmark,
     mailgun: renderMailgun,
-    mailjet: renderMailjet,
     sendgrid: renderSendGrid
   }
 

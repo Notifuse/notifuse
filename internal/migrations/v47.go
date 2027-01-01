@@ -91,8 +91,12 @@ func (m *V47Migration) UpdateSystem(ctx context.Context, _ *config.Config, db DB
 	return v47ExecAll(ctx, db, "create the tables of the sending engine", schema.SendingSystemStatements())
 }
 
-// FinishSystem removes the tasks of the broadcasts, which the engine runs without one.
+// FinishSystem deletes the integrations of the removed providers, and the tasks of the broadcasts,
+// which the engine runs without one.
 func (m *V47Migration) FinishSystem(ctx context.Context, _ *config.Config, db DBExecutor) error {
+	if err := m.deleteRemovedProviders(ctx, db); err != nil {
+		return err
+	}
 	return v47ExecAll(ctx, db, "remove the broadcast tasks", []string{
 		`DELETE FROM tasks WHERE type = 'send_broadcast'`,
 		`ALTER TABLE tasks VALIDATE CONSTRAINT ` + v47NoBroadcastTaskCheck,
@@ -167,7 +171,7 @@ func (m *V47Migration) UpdateWorkspace(ctx context.Context, _ *config.Config, wo
 	for _, convert := range []func(context.Context, DBExecutor, string, *domain.Workspace, *v47Summary) error{
 		v47ConvertBroadcasts, v47ConvertQueue, v47ConvertRefusals,
 	} {
-		if err := convert(ctx, db, m.secretKey, workspace, &summary); err != nil {
+		if err := convert(ctx, db, m.secretKey, v47WithoutRemovedProviders(workspace), &summary); err != nil {
 			return err
 		}
 	}

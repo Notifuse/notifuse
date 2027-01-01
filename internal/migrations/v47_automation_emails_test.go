@@ -30,7 +30,7 @@ func v47Integration(kind domain.EmailProviderKind) *domain.Integration {
 //
 // Requirements: SEND-051, SEND-108.
 func TestV47EmailFate(t *testing.T) {
-	smtp, retired := v47Integration(domain.EmailProviderKindSMTP), v47Integration(domain.EmailProviderKindMailjet)
+	smtp := v47Integration(domain.EmailProviderKindSMTP)
 	pending := v47Fate{status: domain.MessageStatusPending}
 	old := decision.Lifetime(domain.SendSourceAutomation, 0)
 	for name, test := range map[string]struct {
@@ -68,8 +68,6 @@ func TestV47EmailFate(t *testing.T) {
 		"just in time": {func(e *v47Email) { e.createdAt = e.now.Add(time.Second - old) }, smtp, pending},
 		"tried, its provider gone": {func(e *v47Email) { e.tried = true }, nil,
 			v47Fate{status: domain.MessageStatusFailed, cause: domain.NotSentCauseIntegrationDeleted}},
-		"tried, its provider retired": {func(e *v47Email) { e.tried = true }, retired,
-			v47Fate{status: domain.MessageStatusFailed, cause: domain.NotSentCauseProviderRetired}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			email := v47WaitingEmail()

@@ -176,7 +176,6 @@
   "TestListPendingWebhookOnResubscribe": 2.3,
   "TestListUnsubscribeHeaders": 5.5,
   "TestLogsFilters": 2.1,
-  "TestMailjetUnsubscribeWebhook": 42.9,
   "TestMessageDataEncryption": 2.6,
   "TestMessageDataStaysEncryptedWhenTheSendFails": 4.8,
   "TestMessageHistoryAuthentication": 2.6,

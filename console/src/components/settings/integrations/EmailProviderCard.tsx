@@ -6,7 +6,6 @@ import { plural } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { useBrandName } from '../../../hooks/useBrandName'
 import { useSendingStatus } from '../../../hooks/useSendingStatus'
-import { isRetiredEmailProvider } from '../../../lib/emailRoles'
 import type { EmailProvider, EmailProviderKind, Integration, Workspace } from '../../../services/api/types'
 import {
   getWebhookStatus,
@@ -17,7 +16,6 @@ import { INBOUND_REPLY_PROVIDER_KINDS } from '../../../services/api/automation'
 import { emailProviders, getProviderName } from '../../integrations/EmailProviders'
 import { KeyValueList, Mono, Pill } from '../../layout'
 import { IntegrationCard } from './IntegrationCard'
-import { DeprecatedPill } from './DeprecatedPill'
 import { ProviderState } from './ProviderState'
 import { providerDetails } from './providerDetails'
 import { isConfigured } from './secrets'
@@ -60,7 +58,6 @@ export function EmailProviderCard({
   const provider = integration.email_provider
   const isMarketing = workspace.settings.marketing_email_provider_id === integration.id
   const isTransactional = workspace.settings.transactional_email_provider_id === integration.id
-  const retired = isRetiredEmailProvider(provider.kind)
   const { data: sending } = useSendingStatus(workspace.id)
   const sendingStatus = sending?.integrations[integration.id]
   const hasWebhooks = provider.kind !== 'smtp'
@@ -233,7 +230,7 @@ export function EmailProviderCard({
           }
         ]
       : []),
-    ...(!isMarketing && !retired
+    ...(!isMarketing
       ? [
           {
             key: 'marketing',
@@ -242,7 +239,7 @@ export function EmailProviderCard({
           }
         ]
       : []),
-    ...(!isTransactional && !retired
+    ...(!isTransactional
       ? [
           {
             key: 'transactional',
@@ -351,7 +348,6 @@ export function EmailProviderCard({
       titleTooltip={integration.id}
       pills={
         <>
-          <DeprecatedPill kind={provider.kind} />
           {isMarketing ? (
             <Pill tone="primary" dot={false}>
               {t`Default marketing`}
@@ -380,16 +376,14 @@ export function EmailProviderCard({
       actions={
         isOwner ? (
           <>
-            {retired ? null : (
-              <Button
-                type="primary"
-                ghost
-                icon={<Send size={14} aria-hidden="true" />}
-                onClick={() => onTest(integration.id)}
-              >
-                {t`Send test`}
-              </Button>
-            )}
+            <Button
+              type="primary"
+              ghost
+              icon={<Send size={14} aria-hidden="true" />}
+              onClick={() => onTest(integration.id)}
+            >
+              {t`Send test`}
+            </Button>
             <Dropdown trigger={['click']} placement="bottomRight" menu={{ items: menuItems }}>
               <Button
                 type="text"

@@ -502,8 +502,6 @@ describe('Integration pages — blocks', () => {
     expect(catalogue.querySelectorAll('[data-catalogue-entry]')).toHaveLength(5)
     expect(within(catalogue).queryByRole('button', { name: /^Supabase/ })).toBeNull()
     expect(within(catalogue).queryByRole('button', { name: /^Zapier/ })).toBeNull()
-    // Nothing leaves through them any more.
-    expect(within(catalogue).queryByRole('button', { name: /^(Mailjet|SparkPost)/ })).toBeNull()
   })
 
   it('shows a member no way to add a provider on Email sending', async () => {

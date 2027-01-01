@@ -34,8 +34,6 @@ type TelemetryMetrics struct {
 	// Integration flags - boolean for each email provider
 	Mailgun   bool `json:"mailgun"`
 	AmazonSES bool `json:"amazonses"`
-	Mailjet   bool `json:"mailjet"`
-	SparkPost bool `json:"sparkpost"`
 	Postmark  bool `json:"postmark"`
 	SMTP      bool `json:"smtp"`
 	S3        bool `json:"s3"`
@@ -288,14 +286,10 @@ func (t *TelemetryService) setIntegrationFlagsFromWorkspace(workspace *domain.Wo
 				if ses := integration.EmailProvider.SES; ses != nil && ses.TenantIsolationEnabled {
 					metrics.SESTenant = true
 				}
-			case domain.EmailProviderKindMailjet:
-				metrics.Mailjet = true
 			case domain.EmailProviderKindPostmark:
 				metrics.Postmark = true
 			case domain.EmailProviderKindSMTP:
 				metrics.SMTP = true
-			case domain.EmailProviderKindSparkPost:
-				metrics.SparkPost = true
 			case domain.EmailProviderKindSendGrid:
 				metrics.SendGrid = true
 			}

@@ -19,7 +19,6 @@ const stored = (provider: Record<string, unknown>) =>
 describe('emailProviderFormValues', () => {
   it('names a new integration after its provider, as the catalogue does', () => {
     expect(emailProviderFormValues('ses').name).toBe('Amazon SES')
-    expect(emailProviderFormValues('sparkpost').name).toBe('SparkPost')
     expect(emailProviderFormValues('sendgrid').name).toBe('SendGrid')
     expect(emailProviderFormValues('smtp').name).toBe('SMTP')
   })
@@ -30,10 +29,8 @@ describe('emailProviderFormValues', () => {
 
   it('gives each kind the defaults its form had', () => {
     expect(emailProviderFormValues('smtp').smtp).toEqual({ use_tls: true, auth_type: 'basic' })
-    expect(emailProviderFormValues('sparkpost').sparkpost).toEqual({ sandbox_mode: false })
     expect(emailProviderFormValues('postmark').postmark).toEqual({ message_stream: 'outbound' })
     expect(emailProviderFormValues('mailgun').mailgun).toEqual({ region: 'US' })
-    expect(emailProviderFormValues('mailjet').mailjet).toEqual({ sandbox_mode: false })
     expect(emailProviderFormValues('ses').ses).toBeUndefined()
   })
 

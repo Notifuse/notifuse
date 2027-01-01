@@ -13,8 +13,8 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain"
 )
 
-// sendingSettingsWorkspace has three SMTP integrations that know the sender of the main one, a
-// fourth that does not, and one through a retired provider.
+// sendingSettingsWorkspace has three SMTP integrations that know the sender of the main one, and
+// a fourth that does not.
 func sendingSettingsWorkspace() *domain.Workspace {
 	integration := func(id string, senders ...string) domain.Integration {
 		email := domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, RateLimitPerMinute: 25,
@@ -24,9 +24,6 @@ func sendingSettingsWorkspace() *domain.Workspace {
 		}
 		return domain.Integration{ID: id, Name: id, Type: domain.IntegrationTypeEmail, EmailProvider: email}
 	}
-	retired := integration("retired", "news@example.com")
-	retired.EmailProvider.Kind, retired.EmailProvider.SMTP = domain.EmailProviderKindMailjet, nil
-	retired.EmailProvider.Mailjet = &domain.MailjetSettings{APIKey: "k", SecretKey: "s"}
 	return &domain.Workspace{
 		ID: botProtectionWorkspaceID, Name: "Acme",
 		Settings: domain.WorkspaceSettings{Timezone: "UTC", DefaultLanguage: "en", Languages: []string{"en"},
@@ -34,7 +31,7 @@ func sendingSettingsWorkspace() *domain.Workspace {
 		Integrations: domain.Integrations{
 			integration("main", "news@example.com"), integration("b1", "other@example.com", "News@Example.com"),
 			integration("b2", "news@example.com"), integration("b3", "news@example.com"), integration("b4", "news@example.com"),
-			integration("stranger", "other@example.com"), retired,
+			integration("stranger", "other@example.com"),
 			{ID: "ai", Name: "ai", Type: domain.IntegrationTypeFirecrawl, FirecrawlSettings: &domain.FirecrawlSettings{APIKey: "k"}},
 		},
 	}
@@ -59,12 +56,10 @@ func TestCheckSendChain(t *testing.T) {
 		{"a fallback twice", "main", "main", []string{"b1", "b1"}, "appears twice"},
 		{"an unknown fallback", "main", "main", []string{"gone"}, `"gone" is not an email integration`},
 		{"a fallback that sends no email", "main", "main", []string{"ai"}, `"ai" is not an email integration`},
-		{"a fallback through a retired provider", "main", "main", []string{"retired"}, "no longer leave through mailjet"},
 		{"a fallback without the sender", "main", "main", []string{"stranger"}, `"stranger" cannot back up "main", add these senders to it first: news@example.com`},
 		{"an unknown main integration", "main", "gone", nil, `"gone" is not an email integration`},
-		{"a main integration through a retired provider", "main", "retired", nil, "no longer leave through mailjet"},
-		{"a main integration that was already there", "retired", "retired", nil, ""},
-		{"a fallback behind a main integration that cannot send", "retired", "retired", []string{"b1"}, "no longer leave through mailjet"},
+		{"a main integration that was already there", "gone", "gone", nil, ""},
+		{"a fallback behind a main integration that cannot send", "gone", "gone", []string{"b1"}, `"gone" is not an email integration`},
 	}
 	for _, role := range domain.SendRoles {
 		for _, tt := range tests {

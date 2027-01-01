@@ -25,7 +25,7 @@ export interface IntegrationCatalogueProps {
   onSelect: (selection: CatalogueSelection) => void
 }
 
-// The most used first. SparkPost and Mailjet are not offered: nothing leaves through them any more.
+// The most used first.
 const EMAIL_ORDER = ['ses', 'smtp', 'postmark', 'mailgun', 'sendgrid'] as const satisfies readonly EmailProviderKind[]
 
 /**

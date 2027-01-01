@@ -174,9 +174,8 @@ func TestLogsOfTheEngineNameNobody(t *testing.T) {
 			b.addToList(b.contactID("ada@example.test"), "news", domain.ContactListStatusActive)
 			id := b.attempt().Request.ID
 			mustExec(t, b.db, `UPDATE message_history SET list_id = 'news'`)
-			b.receivesFrom(domain.EmailProviderKindMailjet, "")
 			quoting(t, b, "contact_lists", "true")
-			assert.Equal(t, http.StatusOK, b.webhooks(time.Minute)(fmt.Sprintf(`{"event":"unsub","time":%d,"MessageID":42,"email":"ada@example.test","CustomID":%q}`, time.Now().Unix(), id)))
+			b.providerUnsubscribe(id, "ada@example.test", time.Now())
 		}, "Unsubscribe kept beside the list"},
 		"a journey whose contact left the list": {func(t *testing.T, b *sendingBench) {
 			b.addAutomation(domain.TemplateCategoryMarketing, emailStep("mail", ""))

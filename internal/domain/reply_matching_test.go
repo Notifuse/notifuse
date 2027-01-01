@@ -30,8 +30,7 @@ func TestRFCMessageIDValueAndHeader(t *testing.T) {
 func TestProviderSetsOwnMessageID(t *testing.T) {
 	setOwn := []EmailProviderKind{EmailProviderKindMailgun}
 	other := []EmailProviderKind{
-		EmailProviderKindSendGrid, EmailProviderKindSparkPost,
-		EmailProviderKindMailjet, EmailProviderKindPostmark,
+		EmailProviderKindSendGrid, EmailProviderKindPostmark,
 		EmailProviderKindSES, EmailProviderKindSMTP,
 	}
 	for _, k := range setOwn {

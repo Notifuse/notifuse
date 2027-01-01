@@ -24,8 +24,6 @@ func NewWebhookRegistrationService(
 	authService domain.AuthService,
 	postmarkService domain.PostmarkServiceInterface,
 	mailgunService domain.MailgunServiceInterface,
-	mailjetService domain.MailjetServiceInterface,
-	sparkPostService domain.SparkPostServiceInterface,
 	sesService domain.SESServiceInterface,
 	sendGridService domain.SendGridServiceInterface,
 	logger logger.Logger,
@@ -41,20 +39,12 @@ func NewWebhookRegistrationService(
 	}
 
 	// Register services that implement the WebhookProvider interface
-	if provider, ok := sparkPostService.(domain.WebhookProvider); ok {
-		svc.webhookProviders[domain.EmailProviderKindSparkPost] = provider
-	}
-
 	if provider, ok := postmarkService.(domain.WebhookProvider); ok {
 		svc.webhookProviders[domain.EmailProviderKindPostmark] = provider
 	}
 
 	if provider, ok := mailgunService.(domain.WebhookProvider); ok {
 		svc.webhookProviders[domain.EmailProviderKindMailgun] = provider
-	}
-
-	if provider, ok := mailjetService.(domain.WebhookProvider); ok {
-		svc.webhookProviders[domain.EmailProviderKindMailjet] = provider
 	}
 
 	if provider, ok := sesService.(domain.WebhookProvider); ok {

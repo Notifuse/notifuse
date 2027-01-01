@@ -3,6 +3,8 @@ package migrations
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/service/sending/decision"
@@ -134,6 +136,18 @@ func v47ConvertRefusals(ctx context.Context, db DBExecutor, _ string, _ *domain.
 	})
 }
 
+// v47HardBounceOfRemovedProvider reports whether a removed provider described a bounce as permanent.
+// The engine no longer reads the words of these providers, but the events they sent are still stored.
+func v47HardBounceOfRemovedProvider(source, bounceType, category string) bool {
+	switch source {
+	case "mailjet":
+		return strings.EqualFold(strings.TrimSpace(bounceType), "hardbounce")
+	case "sparkpost":
+		return slices.Contains([]string{"10", "30", "90"}, strings.TrimSpace(category))
+	}
+	return false
+}
+
 // v47ClassifyBounces says of each bounce whether it is permanent, as the engine would. The bounces
 // that a provider describes alike are classified once.
 func v47ClassifyBounces(ctx context.Context, db DBExecutor) error {
@@ -151,6 +165,9 @@ func v47ClassifyBounces(ctx context.Context, db DBExecutor) error {
 		kind := decision.ClassifyBounce(domain.BounceInput{
 			Provider: domain.EmailProviderKind(source), Type: bounceType, Subtype: category, Diagnostic: diagnostic,
 		})
+		if v47HardBounceOfRemovedProvider(source, bounceType, category) {
+			kind = domain.SendReturnKindHardBounce
+		}
 		described.add(source, bounceType, category, diagnostic, string(kind))
 	}
 	if err := rows.Err(); err != nil {

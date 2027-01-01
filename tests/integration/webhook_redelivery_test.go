@@ -113,7 +113,7 @@ func TestWebhookRedelivery(t *testing.T) {
 	at := time.Now().UTC().Truncate(time.Second)
 
 	// Each provider's soft bounce of the email; eventID sets what identifies the event for
-	// the provider: its event ID, or its message ID for Mailjet (SMTP has none of its own)
+	// the provider: its event ID (SMTP has none of its own)
 	providers := []struct {
 		name       string
 		url        string
@@ -132,18 +132,6 @@ func TestWebhookRedelivery(t *testing.T) {
 			func(messageID, email, eventID string) string {
 				return fmt.Sprintf(`{"event-data":{"event":"failed","id":%q,"severity":"temporary","timestamp":%d,"recipient":%q,"reason":"greylisted","message":{"headers":{"message-id":"mg-%s"}},"user-variables":{"notifuse_message_id":%q}}}`,
 					eventID, at.Unix(), email, messageID, messageID)
-			}},
-		{"SparkPost", webhookURL(t, domain.EmailProvider{Kind: domain.EmailProviderKindSparkPost, Senders: sender,
-			SparkPost: &domain.SparkPostSettings{APIKey: "test-api-key", Endpoint: "https://api.sparkpost.com"}}),
-			func(messageID, email, eventID string) string {
-				return fmt.Sprintf(`[{"msys":{"message_event":{"type":"bounce","event_id":%q,"rcpt_to":%q,"message_id":"sp-%s","timestamp":%q,"bounce_class":"21","rcpt_meta":{"notifuse_message_id":%q}}}}]`,
-					eventID, email, messageID, at.Format(time.RFC3339), messageID)
-			}},
-		{"Mailjet", webhookURL(t, domain.EmailProvider{Kind: domain.EmailProviderKindMailjet, Senders: sender,
-			Mailjet: &domain.MailjetSettings{APIKey: "test-api-key", SecretKey: "test-secret-key"}}),
-			func(messageID, email, eventID string) string {
-				return fmt.Sprintf(`[{"event":"bounce","time":%d,"MessageID":%s,"email":%q,"hard_bounce":false,"error":"mailbox full","CustomID":%q}]`,
-					at.Unix(), numericID(eventID), email, messageID)
 			}},
 		{"SMTP", webhookURL(t, domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, Senders: sender,
 			SMTP: &domain.SMTPSettings{Host: "localhost", Port: 1025}}),
@@ -199,21 +187,6 @@ func TestWebhookRedelivery(t *testing.T) {
 		assert.Equal(t, 1, timelineEventsOf(t, messageID, "email.bounced"))
 	})
 
-	mailjetURL := providers[4].url
-	mailjetUnsub := func(messageID, email string) string {
-		return fmt.Sprintf(`[{"event":"unsub","time":%d,"MessageID":%s,"email":%q,"mj_list_id":1,"CustomID":%q}]`,
-			at.Unix(), numericID(messageID), email, messageID)
-	}
-	sentForList := func(t *testing.T, email string) string {
-		t.Helper()
-		message, err := factory.CreateMessageHistory(workspace.ID,
-			testutil.WithMessageHistoryContactEmail(email),
-			testutil.WithMessageTemplate(template.ID),
-			testutil.WithMessageListID(list.ID))
-		require.NoError(t, err)
-		return message.ID
-	}
-
 	t.Run("a hard bounce posted again keeps a block lifted since", func(t *testing.T) {
 		email := newContact(t)
 		messageID := sentEmailID(t, factory, workspace.ID, template.ID, email)
@@ -226,22 +199,6 @@ func TestWebhookRedelivery(t *testing.T) {
 		post(t, sesURL, body)
 
 		assert.Empty(t, addressBlocks(t, db, email))
-		assert.Equal(t, "active", statusOf(t, email))
-	})
-
-	t.Run("a Mailjet unsubscribe posted again keeps a contact subscribed since", func(t *testing.T) {
-		email := newContact(t)
-		messageID := sentForList(t, email)
-		body := mailjetUnsub(messageID, email)
-
-		post(t, mailjetURL, body)
-		require.Equal(t, "unsubscribed", statusOf(t, email))
-		_, err := sending.Subscribe(bg, workspace.ID, domain.SendSubscribe{Contact: email, ListID: list.ID})
-		require.NoError(t, err)
-		require.Equal(t, "active", statusOf(t, email))
-
-		post(t, mailjetURL, body)
-
 		assert.Equal(t, "active", statusOf(t, email))
 	})
 
@@ -276,7 +233,7 @@ func sesSoftBounceWithSNSID(messageID, email, snsMessageID string, at time.Time)
 }
 
 // numericID is a positive integer that the text sets, written as a JSON number, for the
-// numeric IDs of Postmark and Mailjet
+// numeric IDs of Postmark
 func numericID(text string) string {
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(text))

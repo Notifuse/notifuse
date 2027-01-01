@@ -18,9 +18,8 @@ import (
 const maxInboundReplyBytes = 25 << 20
 
 // maxEmailWebhookBodyBytes caps a provider event webhook body. The largest
-// deliveries are batches: SendGrid posts once its batch reaches 768 KB, SNS
-// (SES) caps a message to an HTTP endpoint at 256 KiB, and SparkPost and
-// Mailjet publish no limit but send events of 1-2 KB in batches of hundreds.
+// deliveries are batches: SendGrid posts once its batch reaches 768 KB, and SNS
+// (SES) caps a message to an HTTP endpoint at 256 KiB.
 const maxEmailWebhookBodyBytes = 10 << 20
 
 // InboundWebhookEventHandler handles HTTP requests for inbound webhook events

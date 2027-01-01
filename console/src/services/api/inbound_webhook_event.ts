@@ -9,7 +9,7 @@ export type EmailEventType =
   | 'auto_reply'
   | 'auth_email'
   | 'before_user_created'
-export type WebhookSource = 'ses' | 'sparkpost' | 'mailgun' | 'mailjet' | 'postmark' | 'smtp' | 'supabase' | 'sendgrid'
+export type WebhookSource = 'ses' | 'mailgun' | 'postmark' | 'smtp' | 'supabase' | 'sendgrid'
 
 export interface InboundWebhookEvent {
   id: string

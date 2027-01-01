@@ -169,18 +169,6 @@ func TestClassifyBounce(t *testing.T) {
 			expected: BounceClassificationSoftCount,
 		},
 
-		// ---- Mailjet ----
-		{
-			name:     "Mailjet hardbounce",
-			in:       BounceInput{Provider: EmailProviderKindMailjet, Type: "hardbounce"},
-			expected: BounceClassificationHard,
-		},
-		{
-			name:     "Mailjet softbounce",
-			in:       BounceInput{Provider: EmailProviderKindMailjet, Type: "softbounce"},
-			expected: BounceClassificationSoftCount,
-		},
-
 		// ---- Postmark ----
 		{
 			name:     "Postmark HardBounce",
@@ -226,33 +214,6 @@ func TestClassifyBounce(t *testing.T) {
 			name:     "Postmark RuleBlocked → SoftIgnore",
 			in:       BounceInput{Provider: EmailProviderKindPostmark, Type: "RuleBlocked"},
 			expected: BounceClassificationSoftIgnore,
-		},
-
-		// ---- SparkPost ----
-		{
-			name:     "SparkPost class 10 (Invalid Recipient)",
-			in:       BounceInput{Provider: EmailProviderKindSparkPost, Subtype: "10"},
-			expected: BounceClassificationHard,
-		},
-		{
-			name:     "SparkPost class 30 (No RCPT)",
-			in:       BounceInput{Provider: EmailProviderKindSparkPost, Subtype: "30"},
-			expected: BounceClassificationHard,
-		},
-		{
-			name:     "SparkPost class 90 (Unsubscribe)",
-			in:       BounceInput{Provider: EmailProviderKindSparkPost, Subtype: "90"},
-			expected: BounceClassificationHard,
-		},
-		{
-			name:     "SparkPost class 20 (Soft)",
-			in:       BounceInput{Provider: EmailProviderKindSparkPost, Subtype: "20"},
-			expected: BounceClassificationSoftCount,
-		},
-		{
-			name:     "SparkPost class 50 (Block — treated as soft)",
-			in:       BounceInput{Provider: EmailProviderKindSparkPost, Subtype: "50"},
-			expected: BounceClassificationSoftCount,
 		},
 
 		// ---- SendGrid ----

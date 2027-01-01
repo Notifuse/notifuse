@@ -487,7 +487,7 @@ msgid "{0} ({timezone})"
 msgstr "{0}（{timezone}）"
 
 #. placeholder {0}: list.name
-#: src/components/templates/SendTemplateModal.tsx:400
+#: src/components/templates/SendTemplateModal.tsx:398
 msgid "{0} (broadcast audience)"
 msgstr "{0}（ブロードキャストの配信先）"
 
@@ -791,7 +791,7 @@ msgstr "{ariaLabel}のモード"
 msgid "{ariaLabel} unit"
 msgstr "{ariaLabel}の単位"
 
-#: src/components/settings/integrations/EmailRoles.tsx:79
+#: src/components/settings/integrations/EmailRoles.tsx:76
 msgid "{backups, plural, one {Fallback · # backup} other {Fallback · # backups}}"
 msgstr "{backups, plural, one {予備 · #件} other {予備 · #件}}"
 
@@ -859,7 +859,7 @@ msgstr "{brand} は各メールをサーバーに渡す前に署名します。�
 msgid "{brand} stops signing emails from {domain}. You can then remove its DNS record."
 msgstr "{brand} は {domain} からのメールへの署名を停止します。その後、DNS レコードを削除できます。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:265
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:257
 msgid "{brand} will create a tenant in your AWS account, give it its own suppression list, and associate this integration's configuration set and sender identities with it. AWS bills per tenant per month, based on volume."
 msgstr "{brand}はあなたのAWSアカウントにテナントを作成し、専用の抑制リストを与え、この連携のコンフィギュレーションセットと送信者IDを関連付けます。AWSはテナントごとに月額で、送信量に応じて課金されます。"
 
@@ -1107,7 +1107,7 @@ msgstr "{done, plural, other {# 件のコンタクトを {companyName} に紐付
 msgid "{done, plural, one {# of {total} done} other {# of {total} done}}"
 msgstr "{done, plural, one {{total} 件中 #件完了} other {{total} 件中 #件完了}}"
 
-#: src/components/broadcasts/SendingProgress.tsx:47
+#: src/components/broadcasts/SendingProgress.tsx:25
 msgid "{done} of {all} processed"
 msgstr "{all}件中{done}件を処理済み"
 
@@ -1328,7 +1328,7 @@ msgstr "{ignoredList} フィルターはこのダッシュボードには適用�
 msgid "{ignoredList} filters not applied on this dashboard"
 msgstr "{ignoredList} フィルターはこのダッシュボードには適用されません"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:152
+#: src/components/settings/integrations/EmailProviderCard.tsx:149
 msgid "{inactive, plural, one {# webhook inactive} other {# webhooks inactive}}"
 msgstr "{inactive, plural, other {#件のWebhookが無効}}"
 
@@ -1412,7 +1412,7 @@ msgstr "フィルターは最大{maxFilters}個まで"
 #~ msgid "{median} median time on site"
 #~ msgstr "サイト滞在時間の中央値 {median}"
 
-#: src/components/broadcasts/detail/BroadcastFunnel.tsx:108
+#: src/components/broadcasts/detail/BroadcastFunnel.tsx:105
 msgid "{median} median visit"
 msgstr "訪問時間の中央値 {median}"
 
@@ -1584,7 +1584,7 @@ msgstr "{neverWrittenTo, plural, other {ほかに#件の宛先にはメールが
 #~ msgid "{notAppliedNames} filters not applied to the session figures and chart"
 #~ msgstr "{notAppliedNames} フィルターはセッションの数値とグラフに適用されていません"
 
-#: src/components/broadcasts/SendingProgress.tsx:90
+#: src/components/broadcasts/SendingProgress.tsx:68
 msgctxt "newsletter progress"
 msgid "{notSent} not sent"
 msgstr "未送信 {notSent}件"
@@ -1625,7 +1625,7 @@ msgstr "{pending, plural, other {ダブルオプトインをオフにしても�
 #~ msgid "{percent} % of the {total} contacts"
 #~ msgstr "{total} 件のコンタクトの {percent} %"
 
-#: src/components/settings/integrations/providerDetails.ts:160
+#: src/components/settings/integrations/providerDetails.ts:136
 msgid "{perMinuteText} emails/min"
 msgstr "{perMinuteText} 通/分"
 
@@ -1737,7 +1737,7 @@ msgstr "{total} 件中 {sent} 件送信済み"
 msgid "{sent} sent"
 msgstr "送信済み {sent}件"
 
-#: src/components/broadcasts/SendingProgress.tsx:89
+#: src/components/broadcasts/SendingProgress.tsx:67
 msgctxt "newsletter progress"
 msgid "{sent} sent"
 msgstr "送信済み {sent}件"
@@ -1916,7 +1916,7 @@ msgstr "{value} pt"
 msgid "{value} pts"
 msgstr "{value} pt"
 
-#: src/components/broadcasts/SendingProgress.tsx:91
+#: src/components/broadcasts/SendingProgress.tsx:69
 msgctxt "newsletter progress"
 msgid "{waiting} waiting"
 msgstr "待機中 {waiting}件"
@@ -2097,8 +2097,8 @@ msgstr "</{tag}> は開いているタグを閉じていません。"
 msgid "<0>API_ENDPOINT</0> must use https and have no path. It is <1>{0}</1>."
 msgstr "<0>API_ENDPOINT</0> は https を使い、パスを含まない必要があります。現在の値は <1>{0}</1> です。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:987
-#: src/components/settings/integrations/providerDetails.ts:161
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:927
+#: src/components/settings/integrations/providerDetails.ts:137
 msgid "≈ {perHour} per hour · ≈ {perDay} per day"
 msgstr "≈ 1時間あたり {perHour} · ≈ 1日あたり {perDay}"
 
@@ -2243,7 +2243,7 @@ msgstr "48時間"
 msgid "500 - Medium"
 msgstr "500 - 中太"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:593
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:577
 msgid "587 for STARTTLS, 465 for TLS from the first byte, 25 unencrypted"
 msgstr "STARTTLSは587、最初のバイトからTLSは465、暗号化なしは25"
 
@@ -2702,7 +2702,7 @@ msgstr "A/Bテストには2つ以上のパターンが必要です"
 msgid "Abandoned cart"
 msgstr "カート放棄"
 
-#: src/components/broadcasts/SendingProgress.tsx:48
+#: src/components/broadcasts/SendingProgress.tsx:26
 msgid "About {duration} left"
 msgstr "残り約{duration}"
 
@@ -2767,7 +2767,7 @@ msgstr "セグメントについて"
 msgid "About single sign-on"
 msgstr "シングルサインオンについて"
 
-#: src/components/setup/SmtpPanel.tsx:131
+#: src/components/setup/SmtpPanel.tsx:130
 msgid "About system email delivery"
 msgstr "システムメール送信について"
 
@@ -2827,15 +2827,13 @@ msgstr "アクセス"
 #~ msgid "Access Key"
 #~ msgstr "アクセスキー"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:446
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:430
 msgid "Access key ID"
 msgstr "アクセスキーID"
 
 #: src/components/integrations/FirecrawlIntegration.tsx:95
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:718
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:719
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:754
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:791
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:812
 msgid "Account"
 msgstr "アカウント"
 
@@ -2927,7 +2925,7 @@ msgstr "オートメーションを有効化しますか?"
 msgid "Activated the automation <0>{target}</0>"
 msgstr "オートメーション <0>{target}</0> を有効にしました"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:132
+#: src/components/settings/integrations/EmailProviderCard.tsx:129
 msgid "active"
 msgstr "有効"
 
@@ -2984,7 +2982,7 @@ msgstr "実行者のメール"
 #: src/components/broadcasts/HeadersEditor.tsx:102
 #: src/components/segment/input_json_path.tsx:98
 #: src/components/seo/SeoChecks.tsx:73
-#: src/components/settings/integrations/EmailProviderCard.tsx:337
+#: src/components/settings/integrations/EmailProviderCard.tsx:334
 #: src/components/transactional/NotificationChecks.tsx:88
 #: src/components/web_analytics/annotations/AnnotationFormModal.tsx:136
 #: src/components/web_analytics/tabs/AnnotationsTab.tsx:113
@@ -3008,7 +3006,7 @@ msgstr "{name}を追加"
 msgid "Add {name} integration"
 msgstr "{name}連携を追加"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:193
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:185
 msgid "Add {providerName} integration"
 msgstr "{providerName}連携を追加"
 
@@ -3031,7 +3029,7 @@ msgstr "条件を追加"
 msgid "Add a domain"
 msgstr "ドメインを追加"
 
-#: src/components/settings/integrations/EmailRoles.tsx:79
+#: src/components/settings/integrations/EmailRoles.tsx:76
 msgid "Add a fallback"
 msgstr "予備を追加"
 
@@ -3252,8 +3250,8 @@ msgstr "プロバイダーを追加"
 #~ msgid "Add rule"
 #~ msgstr ""
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:965
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:1002
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:905
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:942
 msgid "Add sender"
 msgstr "送信者を追加"
 
@@ -3420,15 +3418,15 @@ msgstr "このイベントに関する追加のコンテキスト"
 msgid "Address"
 msgstr "住所"
 
-#: src/components/logs/labels.ts:114
+#: src/components/logs/labels.ts:112
 msgid "Address blocked after a bounce"
 msgstr "バウンスによりアドレスをブロック"
 
-#: src/components/logs/labels.ts:115
+#: src/components/logs/labels.ts:113
 msgid "Address blocked after a spam complaint"
 msgstr "スパムの苦情によりアドレスをブロック"
 
-#: src/components/logs/labels.ts:116
+#: src/components/logs/labels.ts:114
 msgid "Address blocked after repeated bounces"
 msgstr "繰り返しのバウンスによりアドレスをブロック"
 
@@ -3462,11 +3460,11 @@ msgstr "住所2"
 #~ msgid "Adds a signed identity to the links of tracked emails, so a recipient who clicks one is recognised on landing without any code on your site. Their visit is then tied to their contact record — timeline entries, goals and automation enrolments. Unlike identify(), which your own server calls, this one is minted by Notifuse for every recipient of every tracked send, which is why it is off by default."
 #~ msgstr "トラッキング対象メールのリンクに署名付きの識別情報を追加します。これにより、リンクをクリックした受信者は、サイトにコードを設置しなくても着地時に識別されます。その訪問はコンタクトレコードに紐づけられます — タイムラインの記録、ゴール、オートメーションへの登録です。自社サーバーが呼び出す identify() とは異なり、こちらはトラッキング対象の送信すべての受信者ごとにNotifuseが発行します。そのため既定では無効になっています。"
 
-#: src/components/templates/SendTemplateModal.tsx:389
+#: src/components/templates/SendTemplateModal.tsx:387
 msgid "Adds this list's unsubscribe links and the List-Unsubscribe header, as a broadcast to this list does. Unsubscribing or confirming from this test, or a bounce or complaint on it, really changes the recipient's subscription to the list."
 msgstr "このリストへのブロードキャストと同じく、このリストの購読解除リンクとList-Unsubscribeヘッダーを追加します。このテストからの購読解除や確認、またはこのテストのバウンスや苦情によって、受信者のリスト購読が実際に変更されます。"
 
-#: src/components/templates/SendTemplateModal.tsx:388
+#: src/components/templates/SendTemplateModal.tsx:386
 msgid "Adds this list's unsubscribe links, as the broadcast does. The broadcast also goes to the list's unsubscribed contacts, so the test carries no List-Unsubscribe header. Unsubscribing or confirming from this test, or a bounce or complaint on it, really changes the recipient's subscription to the list."
 msgstr "ブロードキャストと同じく、このリストの購読解除リンクを追加します。ブロードキャストはリストの購読解除済みのコンタクトにも送られるため、テストにList-Unsubscribeヘッダーは付きません。このテストからの購読解除や確認、またはこのテストのバウンスや苦情によって、受信者のリスト購読が実際に変更されます。"
 
@@ -3480,8 +3478,8 @@ msgid "Administrator"
 msgstr "管理者"
 
 #: src/components/email_builder/blocks/AdvancedSection.tsx:13
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:487
-#: src/components/setup/SmtpPanel.tsx:232
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:471
+#: src/components/setup/SmtpPanel.tsx:231
 #: src/components/setup/SsoPanel.tsx:129
 msgid "Advanced"
 msgstr "詳細設定"
@@ -3728,8 +3726,8 @@ msgstr "すべてのディメンションを選択済み"
 msgid "All languages"
 msgstr "すべての言語"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:189
-#: src/components/settings/integrations/EmailRoles.tsx:40
+#: src/components/settings/integrations/EmailProviderCard.tsx:186
+#: src/components/settings/integrations/EmailRoles.tsx:39
 msgid "All marketing emails (broadcasts, campaigns) will be sent through this provider from now on."
 msgstr "今後、すべてのマーケティングメール (ブロードキャスト、キャンペーン) はこのプロバイダーを通じて送信されます。"
 
@@ -3770,8 +3768,8 @@ msgstr "すべて設定済み"
 msgid "All time"
 msgstr "全期間"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:190
-#: src/components/settings/integrations/EmailRoles.tsx:41
+#: src/components/settings/integrations/EmailProviderCard.tsx:187
+#: src/components/settings/integrations/EmailRoles.tsx:40
 msgid "All transactional emails (notifications, password resets, etc.) will be sent through this provider from now on."
 msgstr "今後、すべてのトランザクションメール (通知、パスワードリセットなど) はこのプロバイダーを通じて送信されます。"
 
@@ -3887,7 +3885,7 @@ msgstr "常に表示"
 msgid "Amazon SES"
 msgstr "Amazon SES"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:277
+#: src/components/settings/integrations/EmailProviderCard.tsx:274
 msgid "Amazon SES (inbound-smtp.<region>.amazonaws.com, in a region that supports email receiving)"
 msgstr "Amazon SES (inbound-smtp.<region>.amazonaws.com、メール受信に対応したリージョン)"
 
@@ -4188,10 +4186,6 @@ msgstr "APIコマンド"
 msgid "API documentation"
 msgstr "APIドキュメント"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:720
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:721
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:722
-#: src/components/settings/integrations/providerDetails.ts:123
 #: src/components/setup/AdministratorPanel.tsx:53
 msgid "API endpoint"
 msgstr "APIエンドポイント"
@@ -4224,14 +4218,10 @@ msgstr "API識別子は{TRANSACTIONAL_ID_MAX_LENGTH}文字以内にしてくだ�
 #: src/components/integrations/LLMIntegration.tsx:198
 #: src/components/logs/auditDisplay.ts:22
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:726
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:761
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:793
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:814
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:756
 #: src/components/settings/integrations/IntegrationCatalogue.tsx:43
-#: src/components/settings/integrations/providerDetails.ts:25
+#: src/components/settings/integrations/providerDetails.ts:26
 #: src/components/settings/integrations/providerDetails.ts:27
-#: src/components/settings/integrations/providerDetails.ts:28
-#: src/components/settings/integrations/providerDetails.ts:30
 #: src/components/settings/MCPSettings.tsx:241
 #: src/components/settings/ZapierSettings.tsx:261
 #: src/pages/OAuthAuthorizePage.tsx:496
@@ -4239,12 +4229,10 @@ msgid "API key"
 msgstr "APIキー"
 
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:728
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:763
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:796
 msgid "API Key"
 msgstr "APIキー"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:817
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:759
 msgid "API Key (starts with SG.)"
 msgstr "APIキー (SG. で始まる)"
 
@@ -4305,7 +4293,7 @@ msgstr "API URL"
 msgid "Application"
 msgstr "アプリケーション"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:666
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:650
 msgid "Application (Client) ID"
 msgstr "アプリケーション (クライアント) ID"
 
@@ -4611,7 +4599,7 @@ msgstr "{0}以上"
 msgid "at least one"
 msgstr "いずれか"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:900
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:840
 msgid "At least one"
 msgstr "1件以上"
 
@@ -4667,7 +4655,7 @@ msgstr "DNS ホストで、この名前と値の TXT レコードを追加して
 #~ msgstr "DNS ホストで、この名前と値の TXT レコードを追加してください。Notifuse はレコードを見つけるとすぐに署名を始めます。このドメインからメールを送る間は、レコードを残しておいてください。"
 
 #: src/components/logs/MessageDetail.tsx:802
-#: src/components/templates/SendTemplateModal.tsx:469
+#: src/components/templates/SendTemplateModal.tsx:467
 msgid "Attachments"
 msgstr "添付ファイル"
 
@@ -4735,7 +4723,7 @@ msgstr "監査ログには {tier} ライセンスが必要です。"
 #~ msgid "Audit logs require a Notifuse {tier} licence."
 #~ msgstr "監査ログには Notifuse {tier} ライセンスが必要です。"
 
-#: src/components/logs/labels.ts:80
+#: src/components/logs/labels.ts:78
 msgid "Auth email"
 msgstr "認証メール"
 
@@ -4752,8 +4740,8 @@ msgstr "認証メールフック"
 #~ msgstr "認証メールフックシークレット"
 
 #: src/components/settings/AppsSettings.tsx:131
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:620
-#: src/components/settings/integrations/providerDetails.ts:57
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:604
+#: src/components/settings/integrations/providerDetails.ts:53
 msgid "Authentication"
 msgstr "認証"
 
@@ -4831,7 +4819,7 @@ msgstr "ユーザーを自動作成"
 msgid "Auto-disabled"
 msgstr "自動的に無効化"
 
-#: src/components/logs/labels.ts:79
+#: src/components/logs/labels.ts:77
 msgid "Auto-reply"
 msgstr "自動返信"
 
@@ -4881,7 +4869,7 @@ msgstr "新規ユーザーを選択したリストに自動追加"
 #: src/components/automations/list/AutomationsTable.tsx:124
 #: src/components/contacts/sheet/activityLabel.ts:42
 #: src/components/contacts/sheet/describeActivity.tsx:427
-#: src/components/logs/labels.ts:90
+#: src/components/logs/labels.ts:88
 #: src/components/logs/MessagesTab.tsx:304
 #: src/components/templates/TemplateSelectorModal.tsx:709
 msgid "Automation"
@@ -5026,11 +5014,11 @@ msgstr "スクロール深度の平均"
 #~ msgid "AWS Access Key"
 #~ msgstr "AWSアクセスキー"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:433
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:417
 msgid "AWS account"
 msgstr "AWSアカウント"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:472
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:456
 msgid "AWS bills per tenant per month. Turning it on asks to confirm, then creates the tenant after saving."
 msgstr "AWSはテナントごとに月額で課金します。オンにすると確認を求め、保存後にテナントを作成します。"
 
@@ -5038,7 +5026,7 @@ msgstr "AWSはテナントごとに月額で課金します。オンにすると
 msgid "AWS keys, optional tenant isolation"
 msgstr "AWSキー、テナント分離 (任意)"
 
-#: src/components/settings/integrations/providerDetails.ts:76
+#: src/components/settings/integrations/providerDetails.ts:72
 msgid "AWS region"
 msgstr "AWSリージョン"
 
@@ -5227,7 +5215,7 @@ msgstr "フルチェーンのBase64: cat fullchain.pem | base64 -w 0"
 msgid "Base64 of the private key: cat privkey.pem | base64 -w 0"
 msgstr "秘密鍵のBase64: cat privkey.pem | base64 -w 0"
 
-#: src/components/settings/integrations/providerDetails.ts:61
+#: src/components/settings/integrations/providerDetails.ts:57
 msgid "Basic (username and password)"
 msgstr "Basic（ユーザー名とパスワード）"
 
@@ -5256,7 +5244,7 @@ msgstr "バッチ {batch}/{batches} · {total} 行中 {row} 行"
 msgid "BCC"
 msgstr "BCC"
 
-#: src/components/templates/SendTemplateModal.tsx:447
+#: src/components/templates/SendTemplateModal.tsx:445
 msgid "BCC Recipients"
 msgstr "BCC宛先"
 
@@ -5360,7 +5348,7 @@ msgstr "請求"
 
 #: src/components/file_manager/buttonSettings.tsx:252
 #: src/components/integrations/SupabaseIntegration.tsx:155
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:371
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:363
 msgid "Blank keeps the current one."
 msgstr "空欄のままにすると現在の値が保持されます。"
 
@@ -5651,7 +5639,7 @@ msgstr "右下"
 #~ msgstr "バウンス"
 
 #: src/components/analytics/RecentFailures.tsx:60
-#: src/components/logs/labels.ts:75
+#: src/components/logs/labels.ts:73
 #: src/components/templates/templateCategories.ts:25
 #: src/components/web_analytics/explore/BreakdownTableCard.tsx:158
 msgid "Bounce"
@@ -5725,7 +5713,7 @@ msgstr "バウンスの種類"
 #: src/components/broadcasts/detail/BroadcastRecipients.tsx:209
 #: src/components/contacts/contactDisplay.ts:36
 #: src/components/contacts/sheet/MessageJourneySteps.tsx:65
-#: src/components/logs/labels.ts:99
+#: src/components/logs/labels.ts:97
 #: src/components/logs/MessageDetail.tsx:528
 #: src/components/logs/MessagesTab.tsx:284
 #: src/components/logs/MessagesTab.tsx:293
@@ -5760,7 +5748,7 @@ msgstr "バウンスまたは失敗"
 
 #: src/components/broadcasts/BroadcastKpis.tsx:150
 #: src/components/broadcasts/BroadcastsTable.tsx:383
-#: src/components/broadcasts/detail/BroadcastFunnel.tsx:122
+#: src/components/broadcasts/detail/BroadcastFunnel.tsx:119
 #: src/components/transactional/TransactionalTable.tsx:236
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:244
 msgid "Bounces"
@@ -5986,7 +5974,7 @@ msgstr "ブロードキャスト"
 msgid "Broadcasts already sent aren't counted."
 msgstr "送信済みのブロードキャストはカウントされません。"
 
-#: src/components/settings/integrations/EmailRoles.tsx:55
+#: src/components/settings/integrations/EmailRoles.tsx:52
 msgid "Broadcasts and automation emails"
 msgstr "ブロードキャストとオートメーションのメール"
 
@@ -6325,9 +6313,9 @@ msgstr "ブラウザでテストできません"
 #: src/components/settings/DomainsSettings.tsx:147
 #: src/components/settings/DomainsSettings.tsx:446
 #: src/components/settings/EditPermissionsDrawer.tsx:122
-#: src/components/settings/integrations/EmailProviderCard.tsx:217
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:946
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:1008
+#: src/components/settings/integrations/EmailProviderCard.tsx:214
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:886
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:948
 #: src/components/settings/integrations/FallbackPanel.tsx:157
 #: src/components/settings/integrations/TestEmailModal.tsx:69
 #: src/components/settings/integrations/useIntegrationActions.ts:126
@@ -6343,7 +6331,7 @@ msgstr "ブラウザでテストできません"
 #: src/components/settings/WorkspaceMembers.tsx:725
 #: src/components/templates/CreateTemplateDrawer.tsx:928
 #: src/components/templates/DeleteTemplateModal.tsx:115
-#: src/components/templates/SendTemplateModal.tsx:323
+#: src/components/templates/SendTemplateModal.tsx:321
 #: src/components/templates/TemplateSelectorModal.tsx:218
 #: src/components/templates/TemplateTranslationsTab.tsx:363
 #: src/components/transactional/notificationRules.ts:94
@@ -6417,7 +6405,7 @@ msgstr "この変更をキャンセル"
 #~ msgstr "アップロードをキャンセルしますか?"
 
 #: src/components/broadcasts/detail/BroadcastAside.tsx:204
-#: src/components/logs/labels.ts:108
+#: src/components/logs/labels.ts:106
 #: src/components/web_analytics/lib/backfill.ts:31
 msgid "Cancelled"
 msgstr "キャンセル済み"
@@ -6562,7 +6550,7 @@ msgstr "カテゴリを更新しました"
 msgid "CC"
 msgstr "CC"
 
-#: src/components/templates/SendTemplateModal.tsx:436
+#: src/components/templates/SendTemplateModal.tsx:434
 msgid "CC Recipients"
 msgstr "CC宛先"
 
@@ -6798,7 +6786,7 @@ msgstr "入力中にチェックされ、保存時にサーバーが再度チェ
 msgid "Checking that the ID {id} is free…"
 msgstr "ID {id} が使えるか確認中…"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:146
+#: src/components/settings/integrations/EmailProviderCard.tsx:143
 msgid "Checking webhooks…"
 msgstr "Webhookを確認中…"
 
@@ -7053,7 +7041,7 @@ msgstr "クリック率"
 #: src/components/broadcasts/BroadcastKpis.tsx:141
 #: src/components/broadcasts/BroadcastsTable.tsx:281
 #: src/components/broadcasts/compose/ContentCard.tsx:333
-#: src/components/broadcasts/detail/BroadcastFunnel.tsx:85
+#: src/components/broadcasts/detail/BroadcastFunnel.tsx:82
 #: src/components/broadcasts/detail/LinkStatsPanel.tsx:150
 #: src/components/contacts/sheet/ContactKpis.tsx:51
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:243
@@ -7096,12 +7084,12 @@ msgstr "「再開」をクリックすると処理を続行します。"
 
 #: src/components/automations/describeTrigger.ts:55
 #: src/components/automations/stats/EmailStepStats.tsx:84
+#: src/components/broadcasts/detail/BroadcastFunnel.tsx:75
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:78
-#: src/components/broadcasts/detail/BroadcastFunnel.tsx:81
 #: src/components/broadcasts/detail/BroadcastRecipients.tsx:208
 #: src/components/contacts/sheet/MessageJourneySteps.tsx:121
 #: src/components/contacts/sheet/MessageJourneySteps.tsx:123
-#: src/components/logs/labels.ts:101
+#: src/components/logs/labels.ts:99
 #: src/components/logs/MessageDetail.tsx:551
 #: src/components/logs/MessagesTab.tsx:283
 #: src/components/logs/MessagesTab.tsx:292
@@ -7228,27 +7216,27 @@ msgstr "クリックトラッキングへの同意（grantedまたはdenied）"
 msgid "Clicks were not tracked"
 msgstr "クリックは計測されていません"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:664
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:679
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:681
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:648
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:663
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:665
 #: src/components/settings/SystemSettingsDrawer.tsx:734
 #: src/components/setup/SsoPanel.tsx:78
 msgid "Client ID"
 msgstr "クライアントID"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:667
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:682
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:651
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:666
 #: src/components/setup/SsoPanel.tsx:79
 msgid "Client ID is required"
 msgstr "クライアントIDは必須です"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:669
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:684
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:653
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:668
 #: src/components/setup/SsoPanel.tsx:86
 msgid "Client secret"
 msgstr "クライアントシークレット"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:687
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:671
 #: src/components/settings/SystemSettingsDrawer.tsx:744
 msgid "Client Secret"
 msgstr "クライアントシークレット"
@@ -7257,12 +7245,12 @@ msgstr "クライアントシークレット"
 msgid "Client secret is required"
 msgstr "クライアントシークレットは必須です"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:673
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:688
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:657
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:672
 msgid "Client Secret is required"
 msgstr "クライアントシークレットは必須です"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:672
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:656
 msgid "Client Secret Value"
 msgstr "クライアントシークレットの値"
 
@@ -7299,7 +7287,7 @@ msgstr "テンプレートを複製"
 #: src/components/contacts/sheet/ContactDetailsBody.tsx:213
 #: src/components/layout/DrawerControls.tsx:109
 #: src/components/logs/MessageDetail.tsx:103
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:853
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:793
 #: src/components/settings/integrations/FallbackPanel.tsx:142
 #: src/components/settings/WebhookDetail.tsx:594
 #: src/components/settings/WorkspaceMembers.tsx:721
@@ -7318,7 +7306,7 @@ msgstr "保存せずに閉じる"
 
 #: src/components/blog/CategoryDrawer.tsx:153
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:234
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:849
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:789
 #: src/components/settings/integrations/FallbackPanel.tsx:140
 msgid "Close without saving?"
 msgstr "保存せずに閉じますか？"
@@ -7479,7 +7467,7 @@ msgstr "カンマ区切りの値"
 msgid "Comma-separated. Only these domains may auto-create accounts."
 msgstr "カンマ区切り。これらのドメインのみがアカウントを自動作成できます。"
 
-#: src/components/setup/SmtpPanel.tsx:172
+#: src/components/setup/SmtpPanel.tsx:171
 msgid "Common ports: 587 (STARTTLS), 465 (implicit TLS), 25 (unencrypted)."
 msgstr "一般的なポート: 587 (STARTTLS)、465 (暗黙的TLS)、25 (暗号化なし)。"
 
@@ -7626,12 +7614,12 @@ msgstr "{list} で苦情"
 #~ msgstr "苦情"
 
 #: src/components/analytics/RecentFailures.tsx:59
-#: src/components/logs/labels.ts:76
-#: src/components/logs/labels.ts:98
+#: src/components/logs/labels.ts:74
+#: src/components/logs/labels.ts:96
 msgid "Complaint"
 msgstr "苦情"
 
-#: src/components/broadcasts/detail/BroadcastFunnel.tsx:130
+#: src/components/broadcasts/detail/BroadcastFunnel.tsx:127
 #: src/components/logs/MessagesTab.tsx:295
 msgid "Complaints"
 msgstr "苦情"
@@ -7746,9 +7734,9 @@ msgstr "条件"
 msgid "Configuration saved"
 msgstr "設定を保存しました"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:490
-#: src/components/settings/integrations/providerDetails.ts:81
-#: src/components/settings/integrations/providerDetails.ts:88
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:474
+#: src/components/settings/integrations/providerDetails.ts:77
+#: src/components/settings/integrations/providerDetails.ts:84
 msgid "Configuration set"
 msgstr "コンフィギュレーションセット"
 
@@ -7756,7 +7744,7 @@ msgstr "コンフィギュレーションセット"
 msgid "Configuration set {set} is not associated with tenant {name}: every send would fail."
 msgstr "コンフィギュレーションセット {set} はテナント {name} に関連付けられていません。すべての送信が失敗します。"
 
-#: src/components/analytics/SendingCard.tsx:52
+#: src/components/analytics/SendingCard.tsx:49
 #: src/components/analytics/UpcomingSends.tsx:127
 #: src/components/automations/nodes/ABTestNode.tsx:40
 #: src/components/automations/nodes/AddToListNode.tsx:33
@@ -7939,7 +7927,7 @@ msgstr "接続済みサービス"
 msgid "Connected the application <0>{target}</0> with an API key"
 msgstr "APIキーでアプリケーション <0>{target}</0> を接続しました"
 
-#: src/components/setup/SmtpPanel.tsx:111
+#: src/components/setup/SmtpPanel.tsx:110
 msgid "Connected to {target} · {time}"
 msgstr "{target} に接続しました · {time}"
 
@@ -8345,7 +8333,7 @@ msgstr "続ける"
 msgid "Conv. Rate"
 msgstr "コンバージョン率"
 
-#: src/components/broadcasts/detail/BroadcastFunnel.tsx:112
+#: src/components/broadcasts/detail/BroadcastFunnel.tsx:109
 #: src/components/web_analytics/CountryMapView.tsx:71
 msgid "Conversions"
 msgstr "コンバージョン"
@@ -8490,7 +8478,7 @@ msgstr "角丸"
 #~ msgid "Cost"
 #~ msgstr "コスト"
 
-#: src/components/logs/labels.ts:123
+#: src/components/logs/labels.ts:121
 msgid "Could not be sent in time"
 msgstr "時間内に送信できませんでした"
 
@@ -8993,7 +8981,7 @@ msgstr "Webhook、メール、リストのノードを含むオートメーシ�
 msgid "Create an email template"
 msgstr "メールテンプレートを作成"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:264
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:256
 msgid "Create an SES tenant for this integration?"
 msgstr "この連携用のSESテナントを作成しますか？"
 
@@ -9120,7 +9108,7 @@ msgstr "テンプレートを作成"
 #~ msgid "Create Template"
 #~ msgstr "テンプレートを作成"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:266
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:258
 msgid "Create tenant"
 msgstr "テナントを作成"
 
@@ -9132,7 +9120,7 @@ msgstr "テスト送信するには、先にテンプレートを作成してく
 msgid "Create the workspace"
 msgstr "ワークスペースを作成"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:670
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:654
 msgid "Create this in Azure Portal > App registrations > Your App > Certificates & secrets"
 msgstr "Azure Portal > アプリの登録 > アプリ > 証明書とシークレット で作成"
 
@@ -9246,7 +9234,7 @@ msgstr "アプリケーション <0>{target}</0> 用のAPIキーを作成して�
 msgid "Created At"
 msgstr "作成日時"
 
-#: src/components/settings/integrations/providerDetails.ts:93
+#: src/components/settings/integrations/providerDetails.ts:89
 msgid "Created by Register webhooks, in the menu"
 msgstr "メニューの「Webhookを登録」で作成されます"
 
@@ -9416,7 +9404,7 @@ msgstr "現在のセグメントツリーJSON"
 msgid "Current workspace"
 msgstr "現在のワークスペース"
 
-#: src/components/settings/integrations/providerDetails.ts:84
+#: src/components/settings/integrations/providerDetails.ts:80
 msgid "custom"
 msgstr "カスタム"
 
@@ -9759,7 +9747,7 @@ msgstr "カスタムレポート"
 #~ msgid "Custom sender (transactional email provider)"
 #~ msgstr "カスタム送信者（トランザクションメールプロバイダ）"
 
-#: src/components/templates/SendTemplateModal.tsx:424
+#: src/components/templates/SendTemplateModal.tsx:422
 msgid "Custom sender name (optional)"
 msgstr "カスタム送信者名（任意）"
 
@@ -9950,14 +9938,14 @@ msgstr "訪問中のいずれかのページで到達した最大スクロール
 
 #: src/components/broadcasts/compose/sendSummaryChecks.tsx:205
 #: src/components/broadcasts/VariationSenderSelect.tsx:61
-#: src/components/settings/integrations/EmailProviderCard.tsx:324
-#: src/components/templates/SendTemplateModal.tsx:103
+#: src/components/settings/integrations/EmailProviderCard.tsx:321
+#: src/components/templates/SendTemplateModal.tsx:101
 #: src/pages/TemplatesPage.tsx:456
 msgid "default"
 msgstr "デフォルト"
 
 #: src/components/integrations/LLMIntegration.tsx:256
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:920
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:860
 #: src/components/templates/TemplateTranslationsTab.tsx:453
 msgid "Default"
 msgstr "デフォルト"
@@ -9997,7 +9985,7 @@ msgstr "デフォルト言語"
 msgid "Default language: {languageName}"
 msgstr "デフォルト言語: {languageName}"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:357
+#: src/components/settings/integrations/EmailProviderCard.tsx:353
 msgid "Default marketing"
 msgstr "マーケティングの既定"
 
@@ -10022,7 +10010,7 @@ msgstr "デフォルトテーマを作成・公開しました"
 msgid "default to"
 msgstr "デフォルト値にする"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:362
+#: src/components/settings/integrations/EmailProviderCard.tsx:358
 msgid "Default transactional"
 msgstr "トランザクションの既定"
 
@@ -10046,7 +10034,7 @@ msgstr "既定値: {fallbackTitle}"
 #~ msgid "Defaults to meta title"
 #~ msgstr "デフォルトはメタタイトル"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:614
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:598
 msgid "Defaults to SMTP host"
 msgstr "デフォルトはSMTPホスト"
 
@@ -10078,7 +10066,7 @@ msgstr "既定値: 抜粋"
 msgid "Defaults to the featured image"
 msgstr "既定値: アイキャッチ画像"
 
-#: src/components/setup/SmtpPanel.tsx:242
+#: src/components/setup/SmtpPanel.tsx:241
 msgid "Defaults to the SMTP host"
 msgstr "既定値はSMTPホスト"
 
@@ -10140,9 +10128,9 @@ msgstr "遅延ノードの時間は0より大きくしてください"
 #: src/components/settings/AppsSettings.tsx:133
 #: src/components/settings/DomainsSettings.tsx:146
 #: src/components/settings/DomainsSettings.tsx:364
-#: src/components/settings/integrations/EmailProviderCard.tsx:216
-#: src/components/settings/integrations/EmailProviderCard.tsx:255
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:945
+#: src/components/settings/integrations/EmailProviderCard.tsx:213
+#: src/components/settings/integrations/EmailProviderCard.tsx:252
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:885
 #: src/components/settings/integrations/useIntegrationActions.ts:125
 #: src/components/settings/WebhookDetail.tsx:339
 #: src/components/settings/WebhookDetail.tsx:347
@@ -10408,7 +10396,7 @@ msgstr "ルールを削除"
 msgid "Delete segment"
 msgstr "セグメントを削除"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:941
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:881
 msgid "Delete sender"
 msgstr "送信者を削除"
 
@@ -10457,7 +10445,7 @@ msgid "Delete this connection?"
 msgstr "この接続を削除しますか？"
 
 #: src/components/settings/AppsSettings.tsx:135
-#: src/components/settings/integrations/EmailProviderCard.tsx:214
+#: src/components/settings/integrations/EmailProviderCard.tsx:211
 #: src/components/settings/integrations/useIntegrationActions.ts:123
 msgid "Delete this integration?"
 msgstr "この連携を削除しますか？"
@@ -10471,7 +10459,7 @@ msgstr "この操作を削除しますか？"
 msgid "Delete this rule?"
 msgstr "このルールを削除しますか？"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:942
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:882
 msgid "Delete this sender?"
 msgstr "この送信者を削除しますか？"
 
@@ -10644,16 +10632,16 @@ msgstr "{name} を削除しています。紐付けはバックグラウンド�
 #: src/components/analytics/DashboardKpis.tsx:306
 #: src/components/automations/stats/EmailStepStats.tsx:76
 #: src/components/automations/stats/EmailStepStats.tsx:82
+#: src/components/broadcasts/detail/BroadcastFunnel.tsx:52
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:55
-#: src/components/broadcasts/detail/BroadcastFunnel.tsx:58
 #: src/components/broadcasts/detail/BroadcastRecipients.tsx:206
 #: src/components/contacts/sheet/activityLabel.ts:32
 #: src/components/contacts/sheet/MessageJourneySteps.tsx:101
 #: src/components/contacts/sheet/MessageJourneySteps.tsx:103
 #: src/components/contacts/sheet/MessageJourneySteps.tsx:104
 #: src/components/logs/labels.ts:42
-#: src/components/logs/labels.ts:74
-#: src/components/logs/labels.ts:103
+#: src/components/logs/labels.ts:72
+#: src/components/logs/labels.ts:101
 #: src/components/logs/MessageDetail.tsx:521
 #: src/components/logs/MessagesTab.tsx:280
 #: src/components/logs/MessagesTab.tsx:290
@@ -10678,7 +10666,7 @@ msgstr "配信済み"
 #~ msgid "delivered, bounce and complaint events are not registered"
 #~ msgstr "配信・バウンス・苦情イベントが登録されていません"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:141
+#: src/components/settings/integrations/EmailProviderCard.tsx:138
 msgid "Delivered, bounce and complaint events are not registered"
 msgstr "配信・バウンス・苦情イベントが登録されていません"
 
@@ -10875,7 +10863,6 @@ msgstr "Webhookを無効化"
 
 #: src/components/settings/AppsSettings.tsx:173
 #: src/components/settings/BlogSettings.tsx:246
-#: src/components/settings/integrations/providerDetails.ts:45
 #: src/components/settings/WebAnalyticsSettings.tsx:221
 #: src/components/settings/WebhookDetail.tsx:269
 #: src/components/settings/WebhooksSettings.tsx:314
@@ -11106,8 +11093,8 @@ msgstr "主な会社として持たない"
 #: src/components/settings/DomainsSettings.tsx:453
 #: src/components/settings/GeneralSettings.tsx:241
 #: src/components/settings/GeneralSettings.tsx:366
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:756
-#: src/components/settings/integrations/providerDetails.ts:135
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:721
+#: src/components/settings/integrations/providerDetails.ts:117
 #: src/components/settings/integrations/SMTPDkimPanel.tsx:62
 #: src/components/setup/BridgePanel.tsx:46
 msgid "Domain"
@@ -11516,8 +11503,8 @@ msgstr "各バリエーションは、別の送信者を選ばない限りテン
 #: src/components/segment/input.tsx:417
 #: src/components/settings/AIAssistantSettings.tsx:85
 #: src/components/settings/AppsSettings.tsx:70
-#: src/components/settings/integrations/EmailProviderCard.tsx:225
-#: src/components/settings/integrations/EmailProviderCard.tsx:419
+#: src/components/settings/integrations/EmailProviderCard.tsx:222
+#: src/components/settings/integrations/EmailProviderCard.tsx:413
 #: src/components/settings/SignupProtectionSettings.tsx:138
 #: src/components/settings/WebhookDetail.tsx:333
 #: src/components/templates/TemplateSettingsAside.tsx:144
@@ -11553,7 +11540,7 @@ msgstr "{name} を編集"
 msgid "Edit {name} integration"
 msgstr "{name}連携を編集"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:193
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:185
 msgid "Edit {providerName} integration"
 msgstr "{providerName}連携を編集"
 
@@ -11708,7 +11695,7 @@ msgstr "ルールを編集"
 msgid "Edit segment"
 msgstr "セグメントを編集"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:1002
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:942
 msgid "Edit sender"
 msgstr "送信者を編集"
 
@@ -11717,7 +11704,7 @@ msgstr "送信者を編集"
 #~ msgstr "送信者を編集"
 
 #. placeholder {0}: sender.email
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:934
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:874
 msgid "Edit sender {0}"
 msgstr "送信者 {0} を編集"
 
@@ -11819,9 +11806,9 @@ msgstr "{ago}に編集"
 msgid "Editor mode"
 msgstr "エディターモード"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:612
-#: src/components/settings/integrations/providerDetails.ts:67
-#: src/components/setup/SmtpPanel.tsx:239
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:596
+#: src/components/settings/integrations/providerDetails.ts:63
+#: src/components/setup/SmtpPanel.tsx:238
 msgid "EHLO hostname"
 msgstr "EHLOホスト名"
 
@@ -11858,7 +11845,7 @@ msgstr "経過時間"
 #: src/components/logs/MessagesTab.tsx:514
 #: src/components/segment/segmentLabels.ts:23
 #: src/components/settings/AppsSettings.tsx:235
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:1018
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:958
 #: src/components/transactional/TransactionalDetail.tsx:411
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:500
 #: src/pages/SignInPage.tsx:323
@@ -11883,7 +11870,7 @@ msgstr "メールアドレス"
 msgid "Email Address"
 msgstr "メールアドレス"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:655
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:639
 msgid "Email address is required for OAuth2"
 msgstr "OAuth2にはメールアドレスが必要です"
 
@@ -11975,13 +11962,13 @@ msgstr "メール送信失敗: {name}"
 #~ msgid "Email field mapping is required"
 #~ msgstr "メールフィールドのマッピングが必要です"
 
-#: src/components/automations/config/EmailConfigForm.tsx:111
-#: src/components/templates/SendTemplateModal.tsx:341
+#: src/components/automations/config/EmailConfigForm.tsx:105
+#: src/components/templates/SendTemplateModal.tsx:339
 msgid "Email Integration"
 msgstr "メール連携"
 
 #: src/components/contacts/ContactUpsertDrawer.tsx:585
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:1020
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:960
 msgid "Email is required"
 msgstr "メールは必須です"
 
@@ -12128,7 +12115,7 @@ msgstr "メール件名"
 msgid "Email template"
 msgstr "メールテンプレート"
 
-#: src/components/automations/config/EmailConfigForm.tsx:90
+#: src/components/automations/config/EmailConfigForm.tsx:84
 msgid "Email Template"
 msgstr "メールテンプレート"
 
@@ -12225,12 +12212,12 @@ msgid "Emails can't be sent until you choose one"
 msgstr "選択するまでメールは送信できません"
 
 #: src/components/settings/integrations/EmailRoles.tsx:84
-msgid "Emails no longer leave through {retired}. Choose another provider."
-msgstr "{retired}からはメールを送信できなくなりました。別のプロバイダーを選んでください。"
+#~ msgid "Emails no longer leave through {retired}. Choose another provider."
+#~ msgstr "{retired}からはメールを送信できなくなりました。別のプロバイダーを選んでください。"
 
 #: src/components/automations/config/EmailConfigForm.tsx:110
-msgid "Emails no longer leave through {retiredName}. Choose another provider."
-msgstr "{retiredName}からはメールを送信できなくなりました。別のプロバイダーを選んでください。"
+#~ msgid "Emails no longer leave through {retiredName}. Choose another provider."
+#~ msgstr "{retiredName}からはメールを送信できなくなりました。別のプロバイダーを選んでください。"
 
 #: src/components/companies/LinkContactsModal.tsx:91
 msgid "Emails of the contacts"
@@ -12268,7 +12255,7 @@ msgstr "送信・開封・クリックされたメール、閲覧ページ、サ
 msgid "Emails your provider refused and that will not be retried."
 msgstr "プロバイダーが拒否し、再試行されないメールです。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:992
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:932
 msgid "emails/min"
 msgstr "通/分"
 
@@ -12389,7 +12376,6 @@ msgstr "Webhookを有効化"
 
 #: src/components/settings/AppsSettings.tsx:173
 #: src/components/settings/BlogSettings.tsx:241
-#: src/components/settings/integrations/providerDetails.ts:45
 #: src/components/settings/SystemSettingsDrawer.tsx:620
 #: src/components/settings/SystemSettingsDrawer.tsx:705
 #: src/components/settings/WebAnalyticsSettings.tsx:216
@@ -12397,7 +12383,7 @@ msgstr "Webhookを有効化"
 msgid "Enabled"
 msgstr "有効"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:601
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:585
 msgid "Encryption"
 msgstr "暗号化"
 
@@ -12468,7 +12454,7 @@ msgstr "ライセンスキーを入力"
 msgid "Enter a name for this block"
 msgstr "このブロックの名前を入力"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:890
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:830
 msgid "Enter a name for this integration"
 msgstr "この連携の名前を入力"
 
@@ -12538,7 +12524,7 @@ msgstr "アバターURLを入力（任意）"
 msgid "Enter background image URL"
 msgstr "背景画像URLを入力"
 
-#: src/components/templates/SendTemplateModal.tsx:450
+#: src/components/templates/SendTemplateModal.tsx:448
 msgid "Enter BCC email addresses"
 msgstr "BCCメールアドレスを入力"
 
@@ -12554,7 +12540,7 @@ msgstr "BCCメールアドレスを入力"
 msgid "Enter button text..."
 msgstr "ボタンテキストを入力..."
 
-#: src/components/templates/SendTemplateModal.tsx:439
+#: src/components/templates/SendTemplateModal.tsx:437
 msgid "Enter CC email addresses"
 msgstr "CCメールアドレスを入力"
 
@@ -12655,7 +12641,7 @@ msgstr "招待を承認するには、リカバリーコードを1つ入力し�
 #~ msgid "Enter preview text that appears in email clients..."
 #~ msgstr "メールクライアントに表示されるプレビューテキストを入力..."
 
-#: src/components/templates/SendTemplateModal.tsx:462
+#: src/components/templates/SendTemplateModal.tsx:460
 msgid "Enter Reply-To email address"
 msgstr "返信先メールアドレスを入力"
 
@@ -12697,7 +12683,7 @@ msgstr "アプリに表示されたコードを入力してください"
 msgid "Enter the name of the custom event (e.g., 'purchase', 'signup')"
 msgstr "カスタムイベント名を入力（例: 'purchase'、'signup'）"
 
-#: src/components/setup/SmtpPanel.tsx:202
+#: src/components/setup/SmtpPanel.tsx:201
 msgid "Enter the password that goes with this username, or clear both."
 msgstr "このユーザー名のパスワードを入力するか、両方とも空にしてください。"
 
@@ -12705,7 +12691,7 @@ msgstr "このユーザー名のパスワードを入力するか、両方とも
 msgid "Enter the secret key"
 msgstr "シークレットキーを入力してください"
 
-#: src/components/setup/SmtpPanel.tsx:193
+#: src/components/setup/SmtpPanel.tsx:192
 msgid "Enter the username that goes with this password, or clear both."
 msgstr "このパスワードのユーザー名を入力するか、両方とも空にしてください。"
 
@@ -12855,7 +12841,7 @@ msgstr "エラー:"
 msgid "Error: {0}"
 msgstr "エラー: {0}"
 
-#: src/components/templates/SendTemplateModal.tsx:204
+#: src/components/templates/SendTemplateModal.tsx:202
 msgid "Error: {errorMessage}"
 msgstr "エラー: {errorMessage}"
 
@@ -12962,7 +12948,7 @@ msgstr "イベント"
 msgid "Events older than this are deleted. An event that counts as activity is copied to the contact's last activity first."
 msgstr "これより古いイベントは削除されます。アクティビティとしてカウントされるイベントは、削除前にコンタクトの最終アクティビティに反映されます。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:564
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:548
 msgid "Events topic ARN"
 msgstr "イベントトピックのARN"
 
@@ -12974,7 +12960,7 @@ msgstr "「set」操作にはすべて値が必要です"
 msgid "Every assistant needs an API key. Create one per assistant in <0>Team & API keys</0>, with only the permissions it needs."
 msgstr "アシスタントごとに APIキーが必要です。<0>チームとAPIキー</0> でアシスタントごとに 1 つ、必要な権限だけで作成してください。"
 
-#: src/components/logs/labels.ts:133
+#: src/components/logs/labels.ts:130
 msgid "Every attempt failed"
 msgstr "すべての試行が失敗しました"
 
@@ -12994,7 +12980,7 @@ msgstr "{brand}は毎日05:00 UTCに、期間を過ぎたデータを削除ま�
 msgid "Every domain"
 msgstr "すべてのドメイン"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:976
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:916
 msgid "Every email counts. Transactional ones leave first"
 msgstr "すべてのメールが対象です。トランザクションメールを先に送信します"
 
@@ -13191,7 +13177,7 @@ msgstr "{label} を展開"
 #~ msgid "Expand sidebar"
 #~ msgstr "サイドバーを展開"
 
-#: src/components/logs/labels.ts:107
+#: src/components/logs/labels.ts:105
 #: src/components/settings/LicenseSettings.tsx:131
 msgid "Expired"
 msgstr "期限切れ"
@@ -13326,7 +13312,7 @@ msgstr "非常に高い"
 #: src/components/contacts/csv-import/ImportProgress.tsx:66
 #: src/components/logs/labels.ts:31
 #: src/components/logs/labels.ts:44
-#: src/components/logs/labels.ts:97
+#: src/components/logs/labels.ts:95
 #: src/components/logs/MessageDetail.tsx:513
 #: src/components/logs/MessagesTab.tsx:281
 #: src/components/logs/MessagesTab.tsx:294
@@ -13586,7 +13572,7 @@ msgstr "ファイルのダウンロードに失敗しました"
 msgid "Failed to download files"
 msgstr "ファイルのダウンロードに失敗しました"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:301
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:293
 msgid "Failed to enable reputation isolation"
 msgstr "レピュテーション分離の有効化に失敗しました"
 
@@ -13685,7 +13671,7 @@ msgstr "セグメントのプレビューに失敗しました"
 #~ msgstr "全{0}件のコンタクト処理に失敗しました"
 
 #. placeholder {0}: file.name
-#: src/components/templates/SendTemplateModal.tsx:278
+#: src/components/templates/SendTemplateModal.tsx:276
 msgid "Failed to process file {0}"
 msgstr "ファイル{0}の処理に失敗しました"
 
@@ -13715,7 +13701,7 @@ msgstr "グローバルフィードの更新に失敗しました: {0}"
 msgid "Failed to regenerate webhook secret"
 msgstr "Webhookシークレットの再生成に失敗しました"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:113
+#: src/components/settings/integrations/EmailProviderCard.tsx:110
 msgid "Failed to register webhooks"
 msgstr "Webhookの登録に失敗しました"
 
@@ -13784,7 +13770,7 @@ msgid "Failed to save Firecrawl integration"
 msgstr "Firecrawl連携の保存に失敗しました"
 
 #: src/components/integrations/SupabaseIntegration.tsx:132
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:348
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:340
 msgid "Failed to save integration"
 msgstr "連携の保存に失敗しました"
 
@@ -13856,7 +13842,7 @@ msgstr "マジックコードの送信に失敗しました"
 #. placeholder {0}: response.error
 #. placeholder {0}: response.error || 'Unknown error'
 #: src/components/settings/integrations/TestEmailModal.tsx:51
-#: src/components/templates/SendTemplateModal.tsx:193
+#: src/components/templates/SendTemplateModal.tsx:191
 msgid "Failed to send test email: {0}"
 msgstr "テストメールの送信に失敗しました: {0}"
 
@@ -13885,7 +13871,7 @@ msgstr "メールプロバイダのテストに失敗しました"
 msgid "Failed to test recipient feed: {0}"
 msgstr "受信者フィードのテストに失敗しました: {0}"
 
-#: src/components/setup/SmtpPanel.tsx:79
+#: src/components/setup/SmtpPanel.tsx:78
 msgid "Failed to test SMTP connection"
 msgstr "SMTP接続のテストに失敗しました"
 
@@ -14116,12 +14102,12 @@ msgid "File"
 msgstr "ファイル"
 
 #. placeholder {0}: file.name
-#: src/components/templates/SendTemplateModal.tsx:275
+#: src/components/templates/SendTemplateModal.tsx:273
 msgid "File {0} added"
 msgstr "ファイル {0} を追加しました"
 
 #. placeholder {0}: file.name
-#: src/components/templates/SendTemplateModal.tsx:231
+#: src/components/templates/SendTemplateModal.tsx:229
 msgid "File {0} exceeds 3MB limit"
 msgstr "ファイル {0} は3MBの制限を超えています"
 
@@ -14255,16 +14241,16 @@ msgstr "フィルター — クリア済み"
 #~ msgid "Filters:"
 #~ msgstr "フィルター:"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:665
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:649
 msgid "Find this in Azure Portal > App registrations > Your App > Overview"
 msgstr "Azure Portal > アプリの登録 > アプリ > 概要で確認できます"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:660
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:644
 msgid "Find this in Azure Portal > Azure Active Directory > Overview"
 msgstr "Azure Portal > Azure Active Directory > 概要で確認できます"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:680
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:685
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:664
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:669
 msgid "Find this in Google Cloud Console > APIs & Services > Credentials"
 msgstr "Google Cloud Console > APIとサービス > 認証情報で確認できます"
 
@@ -14555,10 +14541,10 @@ msgstr "テンプレート変数用"
 msgid "for template variables,"
 msgstr "テンプレート変数用、"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:731
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:805
-msgid "For testing only"
-msgstr "テスト専用"
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:730
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:804
+#~ msgid "For testing only"
+#~ msgstr "テスト専用"
 
 #: src/components/settings/BlogSettings.tsx:469
 msgid "For the whole blog: the theme writes this robots tag on every page"
@@ -14593,7 +14579,7 @@ msgstr "整形"
 msgid "Forms on other sites"
 msgstr "他のサイトのフォーム"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:282
+#: src/components/settings/integrations/EmailProviderCard.tsx:279
 msgid "Forwards inbound replies to {brand} so automations can stop when a contact replies (Exit on reply). Registering webhooks creates the provider-side route; you must also point your domain's MX records at your email provider."
 msgstr "受信した返信を{brand}へ転送し、コンタクトが返信したときにオートメーションを停止できるようにします (返信時に離脱)。Webhookを登録するとプロバイダー側のルートが作成されます。加えて、ドメインのMXレコードをメールプロバイダーに向ける必要があります。"
 
@@ -14651,7 +14637,7 @@ msgstr "Cloudflare › Turnstile から。公開キー：ページに追加さ�
 msgid "From console.anthropic.com"
 msgstr "console.anthropic.comで取得"
 
-#: src/components/setup/SmtpPanel.tsx:211
+#: src/components/setup/SmtpPanel.tsx:210
 msgid "From email"
 msgstr "送信元メール"
 
@@ -14659,7 +14645,7 @@ msgstr "送信元メール"
 msgid "From Email"
 msgstr "差出人メール"
 
-#: src/components/setup/SmtpPanel.tsx:213
+#: src/components/setup/SmtpPanel.tsx:212
 msgid "From email is required"
 msgstr "差出人メールは必須です"
 
@@ -14671,7 +14657,7 @@ msgstr "firecrawl.devまたは独自のインスタンスで取得"
 msgid "From Google AI Studio"
 msgstr "Google AI Studioで取得"
 
-#: src/components/setup/SmtpPanel.tsx:219
+#: src/components/setup/SmtpPanel.tsx:218
 msgid "From name"
 msgstr "送信者名"
 
@@ -14679,7 +14665,7 @@ msgstr "送信者名"
 msgid "From Name"
 msgstr "差出人名"
 
-#: src/components/templates/SendTemplateModal.tsx:422
+#: src/components/templates/SendTemplateModal.tsx:420
 msgid "From Name (override)"
 msgstr "差出人名（上書き）"
 
@@ -15094,7 +15080,7 @@ msgstr "知っておくと便利"
 msgid "Google Fonts"
 msgstr "Google Fonts"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:647
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:631
 msgid "Google Workspace / Gmail"
 msgstr "Google Workspace / Gmail"
 
@@ -15439,8 +15425,8 @@ msgstr "フックURL"
 msgid "Horizontal divider"
 msgstr "水平の区切り線"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:586
-#: src/components/setup/SmtpPanel.tsx:163
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:570
+#: src/components/setup/SmtpPanel.tsx:162
 #: src/components/transactional/ApiCommandDrawer.tsx:143
 msgid "Host"
 msgstr "ホスト"
@@ -15546,7 +15532,7 @@ msgstr "{0}のHTMLプレビュー"
 msgid "HTML table"
 msgstr "HTMLテーブル"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:781
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:746
 msgid "HTTP webhook signing key"
 msgstr "HTTP Webhook署名キー"
 
@@ -16161,7 +16147,7 @@ msgstr "このメール内"
 msgid "In use"
 msgstr "使用中"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:132
+#: src/components/settings/integrations/EmailProviderCard.tsx:129
 msgid "inactive"
 msgstr "無効"
 
@@ -16174,7 +16160,7 @@ msgstr "非アクティブなコンタクト"
 #~ msgid "inbound replies"
 #~ msgstr "受信返信"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:572
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:556
 msgid "Inbound topic ARN"
 msgstr "受信トピックARN"
 
@@ -16350,11 +16336,11 @@ msgstr "トラッキングスニペットを設置する"
 #: src/components/integrations/LLMIntegration.tsx:173
 #: src/components/integrations/SupabaseIntegration.tsx:167
 #: src/components/integrations/TurnstileIntegration.tsx:71
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:886
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:826
 msgid "Integration"
 msgstr "連携"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:338
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:330
 msgid "Integration created successfully"
 msgstr "連携を作成しました"
 
@@ -16381,7 +16367,7 @@ msgstr "連携ID"
 msgid "Integration not found or not an email provider"
 msgstr "連携が見つからないか、メールプロバイダーではありません"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:328
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:320
 msgid "Integration updated successfully"
 msgstr "連携を更新しました"
 
@@ -16404,7 +16390,7 @@ msgstr "無効な表示条件"
 msgid "Invalid email"
 msgstr "無効なメールアドレス"
 
-#: src/components/setup/SmtpPanel.tsx:214
+#: src/components/setup/SmtpPanel.tsx:213
 msgid "Invalid email format"
 msgstr "無効なメール形式です"
 
@@ -16663,11 +16649,11 @@ msgstr "が真"
 msgid "Is Weekend"
 msgstr "週末か"
 
-#: src/components/settings/integrations/providerDetails.ts:102
+#: src/components/settings/integrations/providerDetails.ts:98
 msgid "isolated"
 msgstr "分離済み"
 
-#: src/components/settings/integrations/providerDetails.ts:109
+#: src/components/settings/integrations/providerDetails.ts:105
 msgid "isolation requested but not provisioned"
 msgstr "分離が要求されましたが、プロビジョニングされていません"
 
@@ -16720,11 +16706,11 @@ msgstr "ワークスペースのすべてのテンプレートで使えなくな
 msgid "It is sent to everyone whose email failed, expired or was never created, with the latest version of its templates. Fix what the provider refused first, or it will fail again."
 msgstr "メールが失敗、期限切れ、または未作成の宛先すべてに、テンプレートの最新版で送信します。先にプロバイダーが拒否した原因を修正しないと、再び失敗します。"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:206
+#: src/components/settings/integrations/EmailProviderCard.tsx:203
 msgid "It sends marketing and transactional emails. Take it out of both in Who sends what first."
 msgstr "マーケティングメールとトランザクションメールを送信しています。先に「送信の割り当て」で両方から外してください。"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:208
+#: src/components/settings/integrations/EmailProviderCard.tsx:205
 msgid "It sends marketing emails. Take it out of them in Who sends what first."
 msgstr "マーケティングメールを送信しています。先に「送信の割り当て」で外してください。"
 
@@ -16740,7 +16726,7 @@ msgstr "マーケティングメールを送信しています。先に「送信
 #~ msgid "It sends the workspace's transactional emails: notifications stop until another provider is chosen. This cannot be undone."
 #~ msgstr "この連携はワークスペースのトランザクションメールを送信しています。別のプロバイダーを選択するまで、通知は停止します。この操作は元に戻せません。"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:209
+#: src/components/settings/integrations/EmailProviderCard.tsx:206
 msgid "It sends transactional emails. Take it out of them in Who sends what first."
 msgstr "トランザクションメールを送信しています。先に「送信の割り当て」で外してください。"
 
@@ -16837,7 +16823,7 @@ msgstr "主な会社"
 msgid "Its name and its template are set by the integration. You can change the description and the tracking."
 msgstr "名前とテンプレートは連携によって設定されます。説明とトラッキングは変更できます。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:463
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:447
 msgid "Its own SES reputation and suppression list, so another workspace's bounces can't pause this one"
 msgstr "専用のSESレピュテーションと抑制リストを持つため、他のワークスペースのバウンスでこのワークスペースが一時停止されることはありません"
 
@@ -16920,7 +16906,7 @@ msgstr "両端揃え"
 #: src/components/layout/SaveBar.tsx:125
 #: src/components/lists/ListDrawer.tsx:215
 #: src/components/segment/SegmentDrawer.tsx:183
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:854
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:794
 #: src/components/settings/integrations/FallbackPanel.tsx:143
 #: src/components/settings/SystemSettingsDrawer.tsx:238
 #: src/components/templates/CreateTemplateDrawer.tsx:721
@@ -16951,7 +16937,7 @@ msgstr "インポートを続ける"
 #~ msgid "Keep it at or below your provider's limit, minus your transactional traffic."
 #~ msgstr "プロバイダーの上限からトランザクションメールの送信量を差し引いた値以下にしてください。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:988
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:928
 msgid "Keep it at or below your provider's limit."
 msgstr "プロバイダーの上限以下にしてください。"
 
@@ -17099,7 +17085,7 @@ msgstr "ランディングURL"
 #: src/components/contacts/sheet/contactFieldLabels.ts:35
 #: src/components/logs/MessageDetail.tsx:790
 #: src/components/segment/segmentLabels.ts:30
-#: src/components/templates/SendTemplateModal.tsx:408
+#: src/components/templates/SendTemplateModal.tsx:406
 #: src/components/templates/TemplatePreviewDrawer.tsx:499
 #: src/components/templates/TemplateSelectorModal.tsx:650
 #: src/components/web_analytics/lib/dimensions.ts:105
@@ -17293,7 +17279,7 @@ msgstr "既存のシークレットキーを維持する場合は空欄のまま
 msgid "Leave blank to use the default Firecrawl API (api.firecrawl.dev)"
 msgstr "デフォルトのFirecrawl API（api.firecrawl.dev）を使用するには空白のままにしてください"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:702
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:686
 msgid "Leave empty for a server that takes mail without login"
 msgstr "ログインなしでメールを受け付けるサーバーの場合は空欄のままにしてください"
 
@@ -17325,7 +17311,7 @@ msgstr "任意のフィールド変更でトリガーするには空のままに
 #~ msgid "Leave empty to use a random contact from the broadcast audience."
 #~ msgstr "空欄にすると、ブロードキャストのオーディエンスからランダムなコンタクトが使用されます。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:491
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:475
 msgid "Leave empty to use the one {brand} manages for this integration."
 msgstr "空欄にすると、この連携用に{brand}が管理しているものが使用されます。"
 
@@ -18262,7 +18248,7 @@ msgstr "マゼンタ"
 msgid "Magic code sent to your email"
 msgstr "マジックコードをメールに送信しました"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:652
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:636
 msgid "Mailbox address"
 msgstr "メールボックスのアドレス"
 
@@ -18270,15 +18256,15 @@ msgstr "メールボックスのアドレス"
 msgid "Mailgun"
 msgstr "Mailgun"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:779
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:744
 msgid "Mailgun › API security › HTTP webhook signing key. It proves that events come from Mailgun"
 msgstr "Mailgun › API security › HTTP webhook signing key。イベントがMailgunからのものであることを証明します"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:278
+#: src/components/settings/integrations/EmailProviderCard.tsx:275
 msgid "Mailgun (mxa.mailgun.org / mxb.mailgun.org)"
 msgstr "Mailgun (mxa.mailgun.org / mxb.mailgun.org)"
 
-#: src/components/templates/SendTemplateModal.tsx:383
+#: src/components/templates/SendTemplateModal.tsx:381
 msgid "Mailing list"
 msgstr "メーリングリスト"
 
@@ -18287,12 +18273,12 @@ msgid "Mailing lists, their settings and statistics, and contact-to-list members
 msgstr "メーリングリスト、その設定と統計、およびコンタクトとリストのメンバーシップ行。"
 
 #: src/components/logs/labels.ts:56
-msgid "Mailjet"
-msgstr "Mailjet"
+#~ msgid "Mailjet"
+#~ msgstr "Mailjet"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:794
-msgid "Mailjet › Account settings › API keys"
-msgstr "Mailjet › Account settings › API keys"
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:793
+#~ msgid "Mailjet › Account settings › API keys"
+#~ msgstr "Mailjet › Account settings › API keys"
 
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:768
 #~ msgid "Mailjet rewrites unsubscribe links, so it can send transactional emails only."
@@ -18331,7 +18317,7 @@ msgstr "テーマのバージョンをブログの公開ドメインで有効に
 msgid "Make an automation live and install its database trigger, so contacts begin flowing through it"
 msgstr "オートメーションを有効にしてデータベーストリガーを設置し、コンタクトが流れ始めるようにする"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:928
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:868
 msgid "Make default"
 msgstr "デフォルトに設定"
 
@@ -18372,7 +18358,7 @@ msgstr "ドメインを管理"
 #~ msgid "Manage your workspace members"
 #~ msgstr "ワークスペースメンバーを管理"
 
-#: src/components/settings/integrations/providerDetails.ts:84
+#: src/components/settings/integrations/providerDetails.ts:80
 msgid "managed"
 msgstr "管理対象"
 
@@ -18461,7 +18447,7 @@ msgstr "スパムとしてマーク"
 msgid "Marked as spam: {name}"
 msgstr "スパムとして報告: {name}"
 
-#: src/components/analytics/SendingCard.tsx:27
+#: src/components/analytics/SendingCard.tsx:26
 #: src/components/templates/templateCategories.ts:20
 msgid "Marketing"
 msgstr "マーケティング"
@@ -18478,7 +18464,7 @@ msgstr "マーケティングメール"
 #~ msgid "Marketing Email Provider Required"
 #~ msgstr "マーケティングメールプロバイダーが必要です"
 
-#: src/components/settings/integrations/EmailRoles.tsx:54
+#: src/components/settings/integrations/EmailRoles.tsx:51
 msgid "Marketing emails"
 msgstr "マーケティングメール"
 
@@ -18543,7 +18529,7 @@ msgstr "一致するコンタクト:"
 msgid "Matching rules"
 msgstr "一致するルール"
 
-#: src/components/templates/SendTemplateModal.tsx:476
+#: src/components/templates/SendTemplateModal.tsx:474
 msgid "Max 3MB per file, 10MB total, 20 files maximum"
 msgstr "ファイルあたり最大3MB、合計10MB、最大20ファイル"
 
@@ -18551,7 +18537,7 @@ msgstr "ファイルあたり最大3MB、合計10MB、最大20ファイル"
 msgid "maximum"
 msgstr "最大"
 
-#: src/components/templates/SendTemplateModal.tsx:252
+#: src/components/templates/SendTemplateModal.tsx:250
 msgid "Maximum 20 attachments allowed"
 msgstr "添付ファイルは最大20個まで"
 
@@ -18737,8 +18723,8 @@ msgstr "メッセージID"
 msgid "Message not found"
 msgstr "メッセージが見つかりません"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:745
-#: src/components/settings/integrations/providerDetails.ts:141
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:710
+#: src/components/settings/integrations/providerDetails.ts:123
 msgid "Message stream"
 msgstr "メッセージストリーム"
 
@@ -18785,8 +18771,8 @@ msgstr "メタデータ"
 msgid "Metadata"
 msgstr "メタデータ"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:622
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:625
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:606
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:609
 msgid "Method"
 msgstr "方式"
 
@@ -18798,7 +18784,7 @@ msgstr "指標"
 msgid "Metrics and dimensions"
 msgstr "指標とディメンション"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:646
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:630
 msgid "Microsoft 365 / Office 365"
 msgstr "Microsoft 365 / Office 365"
 
@@ -19029,7 +19015,7 @@ msgstr "その他"
 #: src/components/contacts/sheet/ContactDetailsBody.tsx:309
 #: src/components/file_manager/FileExplorer.tsx:1129
 #: src/components/settings/AppsSettings.tsx:83
-#: src/components/settings/integrations/EmailProviderCard.tsx:396
+#: src/components/settings/integrations/EmailProviderCard.tsx:390
 #: src/components/transactional/TransactionalDetail.tsx:365
 #: src/components/transactional/TransactionalTable.tsx:356
 #: src/pages/TemplatesPage.tsx:493
@@ -19105,7 +19091,7 @@ msgstr "マイWebhook"
 #~ msgid "my-custom-class"
 #~ msgstr "my-custom-class"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:539
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:523
 msgid "my-tenant"
 msgstr "my-tenant"
 
@@ -19131,8 +19117,8 @@ msgstr "N/A"
 #: src/components/settings/GeneralSettings.tsx:160
 #: src/components/settings/GeneralSettings.tsx:189
 #: src/components/settings/GeneralSettings.tsx:266
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:888
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:1026
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:828
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:966
 #: src/components/settings/WebhooksSettings.tsx:531
 #: src/components/settings/WorkspaceMembers.tsx:316
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:412
@@ -19166,7 +19152,7 @@ msgstr "名前とスラッグ"
 msgid "Name and slug required"
 msgstr "名前とスラッグは必須です"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:1026
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:966
 #: src/components/web_analytics/filters/FilterFormDrawer.tsx:205
 msgid "Name is required"
 msgstr "名前は必須です"
@@ -19233,7 +19219,7 @@ msgstr "{brand} でのこの接続の名前になり、設定 → チームとAP
 #~ msgid "Names this connection in Notifuse, and the API key it creates in Settings → Team."
 #~ msgstr "この接続の名前になり、設定 → チームに作成されるAPIキーの名前にもなります。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:487
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:471
 msgid "Names you manage yourself in AWS"
 msgstr "AWSでご自身が管理する名前"
 
@@ -19253,7 +19239,7 @@ msgstr "ナビゲーションバー"
 msgid "Needed first: the blog is served at its root"
 msgstr "先に必要: ブログはそのルートで配信されます"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:475
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:459
 msgid "Needs these extra IAM permissions: ses:CreateTenant, ses:CreateTenantResourceAssociation, ses:GetTenant, ses:PutTenantSuppressionAttributes, ses:ListEmailIdentities. Add ses:ListTenants and ses:ListTenantResources for the pickers below, and ses:DeleteTenant plus ses:DeleteTenantResourceAssociation so the tenant is removed with the integration instead of billing forever."
 msgstr "次の追加のIAM権限が必要です: ses:CreateTenant、ses:CreateTenantResourceAssociation、ses:GetTenant、ses:PutTenantSuppressionAttributes、ses:ListEmailIdentities。下の選択リストのためにses:ListTenantsとses:ListTenantResourcesを、またテナントが永久に課金され続けるのではなく連携とともに削除されるようにses:DeleteTenantとses:DeleteTenantResourceAssociationを追加してください。"
 
@@ -19455,7 +19441,7 @@ msgstr "新規ワークスペース"
 msgid "New workspaces are created from a computer."
 msgstr "新しいワークスペースはパソコンから作成します。"
 
-#: src/components/logs/labels.ts:89
+#: src/components/logs/labels.ts:87
 #: src/components/logs/MessagesTab.tsx:303
 #: src/components/templates/gallery/labels.ts:18
 msgid "Newsletter"
@@ -19510,10 +19496,10 @@ msgstr "次のステップ"
 #: src/components/contacts/SegmentDefinedBy.tsx:59
 #: src/components/logs/MessagesTab.tsx:379
 #: src/components/logs/MessagesTab.tsx:383
-#: src/components/settings/integrations/EmailProviderCard.tsx:176
-#: src/components/settings/integrations/EmailProviderCard.tsx:192
-#: src/components/settings/integrations/EmailRoles.tsx:43
-#: src/components/settings/integrations/providerDetails.ts:54
+#: src/components/settings/integrations/EmailProviderCard.tsx:173
+#: src/components/settings/integrations/EmailProviderCard.tsx:189
+#: src/components/settings/integrations/EmailRoles.tsx:42
+#: src/components/settings/integrations/providerDetails.ts:50
 #: src/components/settings/PermissionsMatrix.tsx:273
 #: src/components/settings/WebhookDetail.tsx:292
 #: src/components/settings/WebhookDetail.tsx:396
@@ -19593,7 +19579,7 @@ msgstr "オートメーションがまだありません"
 msgid "No backfill has run yet. Run one to apply these rules to historical sessions and goals."
 msgstr "バックフィルはまだ実行されていません。過去のセッションとゴールにこれらのルールを適用するには、バックフィルを実行してください。"
 
-#: src/components/broadcasts/detail/BroadcastFunnel.tsx:126
+#: src/components/broadcasts/detail/BroadcastFunnel.tsx:123
 msgid "No bounce events received via SMTP relay webhook for this broadcast."
 msgstr "この配信について、SMTP リレーの Webhook からバウンスの通知を受信していません。"
 
@@ -19680,7 +19666,7 @@ msgstr "該当する会社なし: {list}"
 msgid "No comparison"
 msgstr "比較なし"
 
-#: src/components/broadcasts/detail/BroadcastFunnel.tsx:134
+#: src/components/broadcasts/detail/BroadcastFunnel.tsx:131
 msgid "No complaint events received via SMTP relay webhook for this broadcast."
 msgstr "この配信について、SMTP リレーの Webhook から迷惑メール報告の通知を受信していません。"
 
@@ -19801,7 +19787,7 @@ msgstr "デフォルトの差出人が設定されていません"
 msgid "No delivery events"
 msgstr "配信イベントはありません"
 
-#: src/components/broadcasts/detail/BroadcastFunnel.tsx:49
+#: src/components/broadcasts/detail/BroadcastFunnel.tsx:46
 msgid "No delivery events received via SMTP relay webhook for this broadcast."
 msgstr "この配信について、SMTP リレーの Webhook から配信完了の通知を受信していません。"
 
@@ -19857,18 +19843,18 @@ msgstr "このアドレスにはメールを送信しません：バウンスし
 msgid "No email goes to this address: it bounced on {date}"
 msgstr "このアドレスにはメールを送信しません：{date}にバウンスしました"
 
-#: src/components/templates/SendTemplateModal.tsx:353
+#: src/components/templates/SendTemplateModal.tsx:351
 msgid "No email integrations available. Please configure one in Settings."
 msgstr "メール連携が利用できません。設定で連携を構成してください。"
 
 #: src/components/settings/integrations/DeprecatedPill.tsx:14
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:790
-msgid "No email leaves through Mailjet any more: it replaces the unsubscribe links."
-msgstr "Mailjetからはメールを送信できなくなりました。購読解除リンクが置き換えられるためです。"
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:789
+#~ msgid "No email leaves through Mailjet any more: it replaces the unsubscribe links."
+#~ msgstr "Mailjetからはメールを送信できなくなりました。購読解除リンクが置き換えられるためです。"
 
 #: src/components/settings/integrations/DeprecatedPill.tsx:13
-msgid "No email leaves through SparkPost any more: it no longer accepts new customers."
-msgstr "SparkPostからはメールを送信できなくなりました。新規のお客様を受け付けていないためです。"
+#~ msgid "No email leaves through SparkPost any more: it no longer accepts new customers."
+#~ msgstr "SparkPostからはメールを送信できなくなりました。新規のお客様を受け付けていないためです。"
 
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:353
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:176
@@ -19876,7 +19862,7 @@ msgid "No email provider can send right now. The remaining emails leave as soon 
 msgstr "現在、送信できるメールプロバイダーがありません。残りのメールは、いずれかが送信可能になり次第送信されます。"
 
 #: src/components/settings/integrations/EmailProvidersSettings.tsx:137
-#: src/components/settings/integrations/EmailRoles.tsx:74
+#: src/components/settings/integrations/EmailRoles.tsx:71
 msgid "No email provider yet"
 msgstr "メールプロバイダーはまだありません"
 
@@ -20035,8 +20021,8 @@ msgid "No longer exempt: the segment {0}"
 msgstr "除外の対象外になります: セグメント {0}"
 
 #: src/components/settings/integrations/DeprecatedPill.tsx:20
-msgid "No longer supported"
-msgstr "サポート終了"
+#~ msgid "No longer supported"
+#~ msgstr "サポート終了"
 
 #: src/components/contacts/useBlockedAddress.ts:26
 msgid "No marketing email goes to this address: an email was marked as spam"
@@ -20290,8 +20276,8 @@ msgstr "まだセグメントがありません"
 msgid "No sender"
 msgstr "送信者なし"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:328
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:962
+#: src/components/settings/integrations/EmailProviderCard.tsx:325
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:902
 msgid "No senders configured"
 msgstr "差出人が設定されていません"
 
@@ -20549,7 +20535,7 @@ msgctxt "connected applications"
 msgid "None"
 msgstr "なし"
 
-#: src/components/templates/SendTemplateModal.tsx:396
+#: src/components/templates/SendTemplateModal.tsx:394
 msgid "None (no unsubscribe link)"
 msgstr "なし（購読解除リンクなし）"
 
@@ -20607,7 +20593,7 @@ msgstr "未適用"
 msgid "Not as main company: {list}"
 msgstr "主な会社としては該当しない: {list}"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:264
+#: src/components/settings/integrations/EmailProviderCard.tsx:261
 msgid "Not assigned"
 msgstr "未割り当て"
 
@@ -20629,7 +20615,7 @@ msgstr "未確認"
 msgid "Not clicked"
 msgstr "未クリック"
 
-#: src/components/analytics/SendingCard.tsx:87
+#: src/components/analytics/SendingCard.tsx:84
 #: src/components/settings/AIAssistantSettings.tsx:126
 #: src/components/settings/AppsSettings.tsx:113
 msgid "Not configured"
@@ -20657,7 +20643,7 @@ msgstr "{countMax} を超える分はカウントしません"
 msgid "Not created"
 msgstr "未作成"
 
-#: src/components/settings/integrations/providerDetails.ts:91
+#: src/components/settings/integrations/providerDetails.ts:87
 msgid "Not created yet"
 msgstr "未作成"
 
@@ -20725,7 +20711,7 @@ msgstr "一致しない"
 msgid "Not named"
 msgstr "名前なし"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:267
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:259
 msgid "Not now"
 msgstr "今はしない"
 
@@ -20747,26 +20733,27 @@ msgstr "応答なし"
 msgid "Not saved"
 msgstr "未保存"
 
-#: src/components/broadcasts/detail/BroadcastFunnel.tsx:138
+#: src/components/broadcasts/detail/BroadcastFunnel.tsx:135
 #: src/components/broadcasts/detail/BroadcastRecipients.tsx:212
 #: src/components/logs/MessagesTab.tsx:961
 msgid "Not sent"
 msgstr "未送信"
 
+#: src/components/automations/config/EmailConfigForm.tsx:111
 #: src/components/contacts/InlineEditableField.tsx:158
 #: src/components/settings/BlogSettings.tsx:254
 #: src/components/settings/BlogSettings.tsx:258
 #: src/components/settings/BlogSettings.tsx:368
 #: src/components/settings/GeneralSettings.tsx:189
 #: src/components/settings/GeneralSettings.tsx:197
-#: src/components/settings/integrations/EmailRoles.tsx:67
+#: src/components/settings/integrations/EmailRoles.tsx:64
 #: src/components/settings/SMTPBridgeSettings.tsx:41
 #: src/components/settings/SMTPBridgeSettings.tsx:45
 #: src/components/templates/TemplatePreviewDrawer.tsx:351
 msgid "Not set"
 msgstr "未設定"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:290
+#: src/components/settings/integrations/EmailProviderCard.tsx:287
 msgid "Not set up"
 msgstr "未設定"
 
@@ -20791,7 +20778,7 @@ msgid "Not tested"
 msgstr "未テスト"
 
 #: src/components/broadcasts/detail/BroadcastAside.tsx:181
-#: src/components/broadcasts/detail/BroadcastFunnel.tsx:50
+#: src/components/broadcasts/detail/BroadcastFunnel.tsx:47
 #: src/components/settings/EmailTrackingSettings.tsx:154
 #: src/components/transactional/TransactionalDetail.tsx:206
 #: src/components/transactional/TransactionalTable.tsx:68
@@ -20828,13 +20815,13 @@ msgstr "メモ"
 msgid "Nothing"
 msgstr "なし"
 
-#: src/components/analytics/SendingCard.tsx:65
+#: src/components/analytics/SendingCard.tsx:62
 msgid "Nothing can be sent until an email provider is chosen for marketing or transactional emails."
 msgstr "マーケティングメールまたはトランザクションメール用のメールプロバイダーを選択するまで、何も送信できません。"
 
 #: src/components/analytics/GetStartedChecklist.tsx:137
-msgid "Nothing can be sent until one is connected: Amazon SES, Postmark, Mailgun, SendGrid, SparkPost, Mailjet or any SMTP server."
-msgstr "プロバイダーを接続するまで何も送信できません。Amazon SES、Postmark、Mailgun、SendGrid、SparkPost、Mailjet、または任意のSMTPサーバーに対応しています。"
+msgid "Nothing can be sent until one is connected: Amazon SES, Postmark, Mailgun, SendGrid or any SMTP server."
+msgstr "プロバイダーを接続するまで何も送信できません。Amazon SES、Postmark、Mailgun、SendGrid、または任意のSMTPサーバーに対応しています。"
 
 #: src/components/web_analytics/InstallOverlay.tsx:77
 msgid "Nothing has been recorded over the last 24 hours. Check that this snippet is still installed on your website."
@@ -20871,11 +20858,11 @@ msgstr "この期間は何もありません"
 msgid "Nothing is recorded meanwhile; past entries stay readable."
 msgstr "その間は記録されません。過去の履歴は引き続き閲覧できます。"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:414
+#: src/components/settings/integrations/EmailProviderCard.tsx:408
 msgid "Nothing proves that the events received come from {providerName}. Register the webhooks again."
 msgstr "受信したイベントが{providerName}からのものだと確認できません。Webhookを登録し直してください。"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:413
+#: src/components/settings/integrations/EmailProviderCard.tsx:407
 msgid "Nothing proves that the events received come from Mailgun. Add its webhook signing key."
 msgstr "受信したイベントがMailgunからのものだと確認できません。Webhook署名キーを追加してください。"
 
@@ -20919,7 +20906,7 @@ msgstr "通知が見つかりません"
 msgid "Notification updated successfully"
 msgstr "通知を更新しました"
 
-#: src/components/settings/integrations/EmailRoles.tsx:55
+#: src/components/settings/integrations/EmailRoles.tsx:52
 msgid "Notifications and subscription confirmations"
 msgstr "通知と購読の確認メール"
 
@@ -20999,7 +20986,7 @@ msgstr "Notifuseの準備ができました"
 #~ msgid "Notifuse will create a tenant in your AWS account, give it its own suppression list, and associate this integration's configuration set and sender identities with it. AWS bills per tenant per month, based on volume."
 #~ msgstr "NotifuseはあなたのAWSアカウントにテナントを作成し、専用の抑制リストを与え、この連携のコンフィギュレーションセットと送信者IDを関連付けます。AWSはテナントごとに月額で、送信量に応じて課金されます。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:502
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:486
 msgid "notifuse-…"
 msgstr "notifuse-…"
 
@@ -21057,7 +21044,7 @@ msgstr "訪問中に閲覧したページ数"
 #~ msgid "Number of posts to display per page on the homepage"
 #~ msgstr "ホームページで1ページあたりに表示する投稿数"
 
-#: src/components/settings/integrations/providerDetails.ts:60
+#: src/components/settings/integrations/providerDetails.ts:56
 msgid "OAuth2 ({oauthProvider})"
 msgstr "OAuth2（{oauthProvider}）"
 
@@ -21069,12 +21056,12 @@ msgstr "OAuth2（{oauthProvider}）"
 msgid "OAuth2 client secret"
 msgstr "OAuth2クライアントシークレット"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:622
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:606
 msgid "OAuth2 for Microsoft 365 or Google Workspace mailboxes"
 msgstr "Microsoft 365またはGoogle WorkspaceのメールボックスにはOAuth2"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:636
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:642
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:620
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:626
 msgid "OAuth2 provider"
 msgstr "OAuth2プロバイダー"
 
@@ -21094,7 +21081,7 @@ msgstr "オブジェクトキー: {segment}"
 msgid "Oblique"
 msgstr "斜体"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:691
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:675
 msgid "Obtain this using the OAuth2 playground or your own OAuth flow"
 msgstr "OAuth2プレイグラウンドまたは独自のOAuthフローで取得してください"
 
@@ -21131,7 +21118,7 @@ msgstr "{total} 件の一意のメール中"
 msgid "of {tracked} tracked"
 msgstr "トラッキング対象 {tracked} 件中"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:447
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:431
 msgid "Of an IAM user allowed to send with SES"
 msgstr "SESでの送信が許可されたIAMユーザーのもの"
 
@@ -21221,7 +21208,7 @@ msgstr "モバイルでは、幅を設定していても画像は全幅で表示
 msgid "On the card"
 msgstr "カードに表示"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:889
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:829
 msgid "On the card, and in every sender picker"
 msgstr "カードと、すべての送信者の選択欄に表示"
 
@@ -21237,7 +21224,7 @@ msgstr "このページの内容"
 msgid "On tracked emails"
 msgstr "トラッキング対象のメール"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:602
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:586
 msgid "On: STARTTLS, or TLS from the first byte on port 465. Off: plain text"
 msgstr "オン: STARTTLS、またはポート465では最初のバイトからTLS。オフ: 平文"
 
@@ -21345,7 +21332,7 @@ msgstr "これらの条件に一致するコンタクトのみを登録します
 #~ msgid "Only enroll contacts matching these conditions. Optional."
 #~ msgstr ""
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:573
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:557
 msgid "Only for a receipt rule you set up yourself; registering webhooks fills it"
 msgstr "ご自身で設定した受信ルールの場合のみ。Webhookを登録すると自動で入力されます"
 
@@ -21353,8 +21340,8 @@ msgstr "ご自身で設定した受信ルールの場合のみ。Webhookを登�
 msgid "Only for rows without a company, and only to a company that already exists. Public email domains (gmail.com…) link nothing."
 msgstr "会社のない行のみ、既存の会社にのみリンクします。公開メールドメイン (gmail.com など) では何もリンクされません。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:565
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:821
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:549
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:763
 msgid "Only for webhooks you set up yourself; registering webhooks fills it"
 msgstr "ご自身で設定したWebhookの場合のみ。Webhookを登録すると自動で入力されます"
 
@@ -21539,7 +21526,7 @@ msgstr "開封率"
 #: src/components/broadcasts/BroadcastKpis.tsx:140
 #: src/components/broadcasts/BroadcastsTable.tsx:281
 #: src/components/broadcasts/compose/ContentCard.tsx:332
-#: src/components/broadcasts/detail/BroadcastFunnel.tsx:72
+#: src/components/broadcasts/detail/BroadcastFunnel.tsx:69
 #: src/components/contacts/sheet/ContactKpis.tsx:45
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:242
 #: src/mobile/pages/MobileTransactionalPage.tsx:210
@@ -21619,13 +21606,13 @@ msgstr "Webhook設定を開く"
 
 #: src/components/automations/describeTrigger.ts:54
 #: src/components/automations/stats/EmailStepStats.tsx:83
+#: src/components/broadcasts/detail/BroadcastFunnel.tsx:62
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:65
-#: src/components/broadcasts/detail/BroadcastFunnel.tsx:68
 #: src/components/broadcasts/detail/BroadcastRecipients.tsx:207
 #: src/components/contacts/sheet/MessageJourneySteps.tsx:108
 #: src/components/contacts/sheet/MessageJourneySteps.tsx:110
 #: src/components/contacts/sheet/MessageJourneySteps.tsx:116
-#: src/components/logs/labels.ts:102
+#: src/components/logs/labels.ts:100
 #: src/components/logs/MessageDetail.tsx:543
 #: src/components/logs/MessagesTab.tsx:282
 #: src/components/logs/MessagesTab.tsx:291
@@ -21815,8 +21802,8 @@ msgstr "任意"
 #: src/components/settings/SystemSettingsDrawer.tsx:538
 #: src/components/settings/SystemSettingsDrawer.tsx:551
 #: src/components/settings/SystemSettingsDrawer.tsx:606
-#: src/components/setup/SmtpPanel.tsx:195
-#: src/components/setup/SmtpPanel.tsx:204
+#: src/components/setup/SmtpPanel.tsx:194
+#: src/components/setup/SmtpPanel.tsx:203
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:627
 #: src/components/web_analytics/filters/TestFilterPanel.tsx:353
 msgid "Optional"
@@ -21866,7 +21853,7 @@ msgstr "任意。このサーバーでメールを受信し、トランザクシ
 #~ msgid "Optionally filter contacts by segments within the selected lists"
 #~ msgstr "選択したリスト内のコンタクトをセグメントでフィルタリング（任意）"
 
-#: src/components/templates/SendTemplateModal.tsx:419
+#: src/components/templates/SendTemplateModal.tsx:417
 msgid "Options"
 msgstr "オプション"
 
@@ -21930,7 +21917,7 @@ msgstr "OS"
 #: src/components/blog_editor/menus/suggestion/SlashPopoverContent.tsx:74
 #: src/components/contacts/visits/webVisitSource.ts:43
 #: src/components/contacts/visits/webVisitSource.ts:46
-#: src/components/logs/labels.ts:92
+#: src/components/logs/labels.ts:90
 #: src/components/logs/MessagesTab.tsx:277
 #: src/components/segment/FieldPicker.tsx:95
 #: src/components/segment/FieldPicker.tsx:95
@@ -21981,11 +21968,11 @@ msgstr "アウトセット"
 msgid "Overline"
 msgstr "上線"
 
-#: src/components/templates/SendTemplateModal.tsx:430
+#: src/components/templates/SendTemplateModal.tsx:428
 msgid "Override the default sender name for this test email"
 msgstr "このテストメールのデフォルト送信者名を上書き"
 
-#: src/components/automations/config/EmailConfigForm.tsx:112
+#: src/components/automations/config/EmailConfigForm.tsx:106
 msgid "Override the workspace default email provider for this node"
 msgstr "このノードでワークスペースのデフォルトメールプロバイダーを上書きする"
 
@@ -22143,14 +22130,14 @@ msgstr "パーティション {partitionTotal} 件中 {0} 件目"
 msgid "Partitions already rewritten keep their new values."
 msgstr "すでに書き換えられたパーティションは、新しい値を保持します。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:706
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:690
 #: src/components/settings/integrations/providerDetails.ts:22
-#: src/components/setup/SmtpPanel.tsx:200
+#: src/components/setup/SmtpPanel.tsx:199
 #: src/components/transactional/ApiCommandDrawer.tsx:147
 msgid "Password"
 msgstr "パスワード"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:708
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:692
 msgid "Password (optional)"
 msgstr "パスワード (任意)"
 
@@ -22302,7 +22289,7 @@ msgstr "一時停止中"
 #~ msgid "Paused by a member of the workspace."
 #~ msgstr "ワークスペースのメンバーが一時停止しました。"
 
-#: src/components/logs/labels.ts:124
+#: src/components/logs/labels.ts:122
 msgid "Paused for too long"
 msgstr "一時停止が長すぎました"
 
@@ -22602,7 +22589,7 @@ msgstr "再生オプション"
 msgid "Please add at least one author"
 msgstr "著者を1人以上追加してください"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:307
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:299
 msgid "Please add at least one sender before saving"
 msgstr "保存する前に送信者を1人以上追加してください"
 
@@ -22679,7 +22666,7 @@ msgstr "投稿タイトルを入力してください"
 #~ msgid "Please enter a property name"
 #~ msgstr "プロパティ名を入力してください"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:982
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:922
 msgid "Please enter a rate limit"
 msgstr "送信レートの上限を入力してください"
 
@@ -22704,7 +22691,7 @@ msgid "Please enter a valid 6-digit code!"
 msgstr "有効な6桁のコードを入力してください！"
 
 #: src/components/contacts/ContactUpsertDrawer.tsx:586
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:1021
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:961
 msgid "Please enter a valid email"
 msgstr "有効なメールアドレスを入力してください"
 
@@ -22782,7 +22769,7 @@ msgstr "ワークスペース名を入力してください"
 msgid "Please enter your API key"
 msgstr "APIキーを入力してください"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:366
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:358
 msgid "Please fill in all required fields before testing"
 msgstr "テストする前に、すべての必須項目を入力してください"
 
@@ -22874,7 +22861,7 @@ msgstr "イベントタイプを選択してください"
 msgid "Please select an MJML file"
 msgstr "MJMLファイルを選択してください"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:639
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:623
 msgid "Please select an OAuth2 provider"
 msgstr "OAuth2プロバイダーを選択してください"
 
@@ -22907,9 +22894,9 @@ msgstr "モデルを選択または入力してください"
 msgid "Popular Google Font"
 msgstr "人気のGoogleフォント"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:592
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:596
-#: src/components/setup/SmtpPanel.tsx:171
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:576
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:580
+#: src/components/setup/SmtpPanel.tsx:170
 #: src/components/transactional/ApiCommandDrawer.tsx:144
 msgid "Port"
 msgstr "ポート"
@@ -22985,11 +22972,11 @@ msgstr "郵便番号"
 msgid "Postmark"
 msgstr "Postmark"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:740
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:705
 msgid "Postmark › your server › API Tokens"
 msgstr "Postmark › サーバー › API Tokens"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:746
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:711
 msgid "Postmark Message Stream ID (e.g. \"outbound\" for transactional, \"broadcast\" for marketing)"
 msgstr "PostmarkのメッセージストリームID (例: トランザクションは「outbound」、マーケティングは「broadcast」)"
 
@@ -23528,8 +23515,8 @@ msgstr "<0>{target}</0> の過去のアクティビティの読み込みを再�
 #~ msgid "Rate for marketing"
 #~ msgstr "マーケティングの送信レート"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:975
-#: src/components/settings/integrations/providerDetails.ts:159
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:915
+#: src/components/settings/integrations/providerDetails.ts:135
 msgid "Rate limit"
 msgstr "送信レートの上限"
 
@@ -23545,7 +23532,7 @@ msgstr "送信レートの上限"
 #~ msgid "Rate limit for marketing emails (emails per minute)"
 #~ msgstr "マーケティングメールのレート制限（1分あたりのメール数）"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:983
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:923
 msgid "Rate limit must be at least 1"
 msgstr "送信レートの上限は1以上にしてください"
 
@@ -23594,7 +23581,7 @@ msgstr "生のペイロード"
 #~ msgid "Re-register"
 #~ msgstr "再登録"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:230
+#: src/components/settings/integrations/EmailProviderCard.tsx:227
 msgid "Re-register webhooks"
 msgstr "Webhookを再登録"
 
@@ -23924,7 +23911,7 @@ msgstr "最近使用した色"
 msgid "Recipient"
 msgstr "受信者"
 
-#: src/components/templates/SendTemplateModal.tsx:372
+#: src/components/templates/SendTemplateModal.tsx:370
 msgid "Recipient Email"
 msgstr "受信者メールアドレス"
 
@@ -23932,7 +23919,7 @@ msgstr "受信者メールアドレス"
 msgid "Recipient feed test completed successfully"
 msgstr "受信者フィードのテストが正常に完了しました"
 
-#: src/components/templates/SendTemplateModal.tsx:374
+#: src/components/templates/SendTemplateModal.tsx:372
 msgid "recipient@example.com"
 msgstr "recipient@example.com"
 
@@ -24147,15 +24134,15 @@ msgstr "設定された外部URLを呼び出して、ブロードキャストの
 msgid "Refresh the list"
 msgstr "リストを更新"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:690
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:674
 msgid "Refresh token"
 msgstr "リフレッシュトークン"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:693
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:677
 msgid "Refresh Token"
 msgstr "リフレッシュトークン"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:694
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:678
 msgid "Refresh Token is required for Google"
 msgstr "Googleにはリフレッシュトークンが必要です"
 
@@ -24167,7 +24154,7 @@ msgstr "Googleにはリフレッシュトークンが必要です"
 msgid "Refused by {provider}"
 msgstr "{provider}が拒否しました"
 
-#: src/components/logs/labels.ts:134
+#: src/components/logs/labels.ts:131
 msgid "Refused by the email provider"
 msgstr "メールプロバイダーが拒否しました"
 
@@ -24197,11 +24184,11 @@ msgstr "<0>{target}</0> の DKIM キーを再生成しました"
 msgid "Regenerated the secret of the webhook <0>{target}</0>"
 msgstr "Webhook <0>{target}</0> のシークレットを再生成しました"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:435
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:436
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:766
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:769
-#: src/components/settings/integrations/providerDetails.ts:136
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:419
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:420
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:731
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:734
+#: src/components/settings/integrations/providerDetails.ts:118
 #: src/components/web_analytics/lib/dimensions.ts:103
 msgid "Region"
 msgstr "リージョン"
@@ -24227,8 +24214,8 @@ msgstr "地域と都市がオフのため、座標は国レベルの精度（約
 msgid "Register this address with your identity provider. Left empty, it follows the API endpoint."
 msgstr "このアドレスをIDプロバイダーに登録してください。空欄の場合はAPIエンドポイントに従います。"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:230
-#: src/components/settings/integrations/EmailProviderCard.tsx:421
+#: src/components/settings/integrations/EmailProviderCard.tsx:227
+#: src/components/settings/integrations/EmailProviderCard.tsx:415
 msgid "Register webhooks"
 msgstr "Webhookを登録"
 
@@ -24237,11 +24224,11 @@ msgstr "Webhookを登録"
 #~ msgid "Register Webhooks"
 #~ msgstr "Webhookを登録"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:294
+#: src/components/settings/integrations/EmailProviderCard.tsx:291
 msgid "Register webhooks to set up reply forwarding, then point your domain's MX records at {mxTarget}."
 msgstr "Webhookを登録して返信の転送を設定し、ドメインのMXレコードを {mxTarget} に向けてください。"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:173
+#: src/components/settings/integrations/EmailProviderCard.tsx:170
 msgid "Register webhooks?"
 msgstr "Webhookを登録しますか？"
 
@@ -24320,7 +24307,7 @@ msgstr "削除"
 msgid "Remove {0} from {1}?"
 msgstr "{0} を {1} から削除しますか？"
 
-#: src/components/templates/SendTemplateModal.tsx:494
+#: src/components/templates/SendTemplateModal.tsx:492
 msgid "Remove {filename}"
 msgstr "{filename} を削除"
 
@@ -24424,7 +24411,7 @@ msgid "Remove member"
 msgstr "メンバーを削除"
 
 #. placeholder {0}: sender.email
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:952
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:892
 msgid "Remove sender {0}"
 msgstr "送信者 {0} を削除"
 
@@ -24662,15 +24649,15 @@ msgstr "{name} に返信"
 msgid "Replied to an email"
 msgstr "メールに返信"
 
-#: src/components/logs/labels.ts:78
+#: src/components/logs/labels.ts:76
 msgid "Reply"
 msgstr "返信"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:284
+#: src/components/settings/integrations/EmailProviderCard.tsx:281
 msgid "Reply forwarding"
 msgstr "返信の転送"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:293
+#: src/components/settings/integrations/EmailProviderCard.tsx:290
 msgid "Reply forwarding is set up. Inbound replies also require your domain's MX records to point at {mxTarget}."
 msgstr "返信転送が設定されました。受信返信には、ドメインのMXレコードが{mxTarget}を指している必要もあります。"
 
@@ -24689,7 +24676,7 @@ msgstr "返信先"
 
 #: src/components/broadcasts/detail/BroadcastAside.tsx:102
 #: src/components/logs/MessageDetail.tsx:792
-#: src/components/templates/SendTemplateModal.tsx:460
+#: src/components/templates/SendTemplateModal.tsx:458
 #: src/components/transactional/TransactionalDetail.tsx:423
 msgid "Reply-To"
 msgstr "Reply-To"
@@ -24718,19 +24705,19 @@ msgstr "問題を報告"
 msgid "Reporting"
 msgstr "レポート"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:459
-#: src/components/settings/integrations/providerDetails.ts:99
-#: src/components/settings/integrations/providerDetails.ts:108
-#: src/components/settings/integrations/providerDetails.ts:115
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:443
+#: src/components/settings/integrations/providerDetails.ts:95
+#: src/components/settings/integrations/providerDetails.ts:104
+#: src/components/settings/integrations/providerDetails.ts:111
 msgid "Reputation"
 msgstr "レピュテーション"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:292
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:284
 msgid "Reputation isolation is active for this integration"
 msgstr "この連携ではレピュテーション分離が有効です"
 
 #. placeholder {0}: result.unverified_senders.join(', ')
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:289
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:281
 msgid "Reputation isolation is on. These senders have no verified identity and will fail to send: {0}"
 msgstr "レピュテーション分離が有効です。次の送信者には検証済みのIDがないため、送信に失敗します: {0}"
 
@@ -25438,12 +25425,12 @@ msgstr "サンプル {sample} % · 勝者は手動で選択"
 msgid "Sample values"
 msgstr "サンプル値"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:731
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:805
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:730
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:804
 #: src/components/settings/integrations/providerDetails.ts:129
 #: src/components/settings/integrations/providerDetails.ts:148
-msgid "Sandbox mode"
-msgstr "サンドボックスモード"
+#~ msgid "Sandbox mode"
+#~ msgstr "サンドボックスモード"
 
 #: src/components/settings/Integrations.tsx:1649
 #: src/components/settings/Integrations.tsx:1713
@@ -25469,8 +25456,8 @@ msgstr "サンドボックスモード"
 #: src/components/segment/SegmentDrawer.tsx:302
 #: src/components/settings/AIAssistantSettings.tsx:231
 #: src/components/settings/CustomFieldsConfiguration.tsx:412
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:870
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:1011
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:810
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:951
 #: src/components/settings/integrations/FallbackPanel.tsx:159
 #: src/components/settings/integrations/useIntegrationDrawers.tsx:94
 #: src/components/settings/SignupProtectionSettings.tsx:270
@@ -25960,7 +25947,7 @@ msgstr "シークレット"
 msgid "Secret"
 msgstr "シークレット"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:451
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:435
 msgid "Secret access key"
 msgstr "シークレットアクセスキー"
 
@@ -25970,14 +25957,11 @@ msgstr "シークレットをクリップボードにコピーしました"
 
 #: src/components/integrations/TurnstileIntegration.tsx:96
 #: src/components/integrations/TurnstileIntegration.tsx:96
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:799
 #: src/components/settings/integrations/providerDetails.ts:21
-#: src/components/settings/integrations/providerDetails.ts:29
 msgid "Secret key"
 msgstr "シークレットキー"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:453
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:802
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:437
 msgid "Secret Key"
 msgstr "シークレットキー"
 
@@ -26259,7 +26243,7 @@ msgstr "セクションを選択してください"
 msgid "Select a segment..."
 msgstr "セグメントを選択..."
 
-#: src/components/templates/SendTemplateModal.tsx:361
+#: src/components/templates/SendTemplateModal.tsx:359
 msgid "Select a sender"
 msgstr "送信者を選択"
 
@@ -26279,7 +26263,7 @@ msgstr "タイムゾーンを選択"
 msgid "Select all"
 msgstr "すべて選択"
 
-#: src/components/templates/SendTemplateModal.tsx:344
+#: src/components/templates/SendTemplateModal.tsx:342
 msgid "Select an email integration"
 msgstr "メール連携を選択"
 
@@ -26303,7 +26287,7 @@ msgstr "チャートを表示するには別の指標を選択してください
 msgid "Select Avatar"
 msgstr "アバターを選択"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:438
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:422
 msgid "Select AWS Region"
 msgstr "AWSリージョンを選択"
 
@@ -26358,7 +26342,7 @@ msgstr "ディメンションを選択"
 msgid "Select email template"
 msgstr "メールテンプレートを選択"
 
-#: src/components/automations/config/EmailConfigForm.tsx:95
+#: src/components/automations/config/EmailConfigForm.tsx:89
 msgid "Select email template..."
 msgstr "メールテンプレートを選択..."
 
@@ -26460,7 +26444,7 @@ msgstr "テンプレートを選択"
 #~ msgid "Select Template"
 #~ msgstr "テンプレートを選択"
 
-#: src/components/automations/config/EmailConfigForm.tsx:90
+#: src/components/automations/config/EmailConfigForm.tsx:84
 msgid "Select the email template to send"
 msgstr "送信するメールテンプレートを選択"
 
@@ -26575,7 +26559,7 @@ msgstr "任意のアドレスに実際のトランザクションメールを送
 msgid "Send a scheduled broadcast back to draft, before it starts sending"
 msgstr "送信開始前に、予約済みのブロードキャストを下書きに戻す"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:867
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:807
 #: src/components/settings/integrations/TestEmailModal.tsx:63
 msgid "Send a test email"
 msgstr "テストメールを送信"
@@ -26584,7 +26568,7 @@ msgstr "テストメールを送信"
 msgid "Send a test email for a list, with that list's working unsubscribe links (also needs Transactional write)"
 msgstr "リスト向けのテストメールを、そのリストの有効な購読解除リンク付きで送信する (トランザクションの書き込みも必要)"
 
-#: src/components/templates/SendTemplateModal.tsx:338
+#: src/components/templates/SendTemplateModal.tsx:336
 msgid "Send a test email using this template to verify how it will look."
 msgstr "このテンプレートを使用してテストメールを送信し、外観を確認します。"
 
@@ -26667,7 +26651,7 @@ msgstr "今すぐ送信"
 
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:420
 #: src/components/broadcasts/detail/BroadcastDetail.tsx:255
-#: src/components/settings/integrations/EmailProviderCard.tsx:390
+#: src/components/settings/integrations/EmailProviderCard.tsx:385
 #: src/components/settings/WebhookDetail.tsx:326
 #: src/components/templates/TemplateDrawerBar.tsx:115
 #: src/components/transactional/TransactionalDetail.tsx:355
@@ -26684,8 +26668,8 @@ msgstr "テストを送信"
 #: src/components/broadcasts/detail/AbTestPanel.tsx:272
 #: src/components/broadcasts/detail/AbTestPanel.tsx:275
 #: src/components/settings/integrations/TestEmailModal.tsx:72
-#: src/components/templates/SendTemplateModal.tsx:319
-#: src/components/templates/SendTemplateModal.tsx:331
+#: src/components/templates/SendTemplateModal.tsx:317
+#: src/components/templates/SendTemplateModal.tsx:329
 #: src/components/templates/SendTestEmailButton.tsx:24
 msgid "Send test email"
 msgstr "テストメールを送信"
@@ -26736,7 +26720,7 @@ msgstr "最初のニュースレターをリストに送信しましょう"
 
 #: src/components/broadcasts/ChangeVariationSenderModal.tsx:54
 #: src/components/broadcasts/compose/ContentCard.tsx:134
-#: src/components/templates/SendTemplateModal.tsx:358
+#: src/components/templates/SendTemplateModal.tsx:356
 #: src/components/templates/TemplateSelectorModal.tsx:642
 #: src/components/templates/TemplateSettingsStep.tsx:262
 #: src/components/transactional/NotificationChecks.tsx:176
@@ -26758,7 +26742,7 @@ msgstr "送信者{senderId}は存在しません。別の送信者を選んで�
 msgid "Sender changed. You can now resume the broadcast."
 msgstr "送信者を変更しました。ブロードキャストを再開できます。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:1027
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:967
 msgid "Sender name"
 msgstr "送信者名"
 
@@ -26771,13 +26755,13 @@ msgstr "送信者名"
 msgid "Sender of variation {name}"
 msgstr "バリエーション {name} の送信者"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:315
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:900
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:903
+#: src/components/settings/integrations/EmailProviderCard.tsx:312
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:840
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:843
 msgid "Senders"
 msgstr "送信者"
 
-#: src/components/logs/labels.ts:58
+#: src/components/logs/labels.ts:56
 msgid "SendGrid"
 msgstr "SendGrid"
 
@@ -26798,7 +26782,7 @@ msgctxt "newsletter status"
 msgid "Sending"
 msgstr "送信中"
 
-#: src/components/analytics/SendingCard.tsx:59
+#: src/components/analytics/SendingCard.tsx:56
 #: src/components/broadcasts/BroadcastsTable.tsx:337
 #: src/components/broadcasts/compose/SendingCard.tsx:40
 #: src/components/broadcasts/compose/SendingCard.tsx:78
@@ -26826,7 +26810,7 @@ msgstr "送信は一時停止されています。いつでも再開できます
 msgid "Sending it needs an email provider"
 msgstr "送信にはメールプロバイダーが必要です"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:972
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:912
 msgid "Sending rate"
 msgstr "送信レート"
 
@@ -26878,11 +26862,11 @@ msgstr "プロバイダーに拒否された送信。送信前に拒否された
 #: src/components/analytics/OriginVolumeChart.tsx:189
 #: src/components/automations/stats/EmailStepStats.tsx:72
 #: src/components/broadcasts/detail/AbTestPanel.tsx:162
-#: src/components/broadcasts/detail/BroadcastFunnel.tsx:53
+#: src/components/broadcasts/detail/BroadcastFunnel.tsx:50
 #: src/components/broadcasts/detail/BroadcastRecipients.tsx:205
 #: src/components/contacts/sheet/MessageJourneySteps.tsx:94
 #: src/components/contacts/sheet/MessageJourneySteps.tsx:96
-#: src/components/logs/labels.ts:104
+#: src/components/logs/labels.ts:102
 #: src/components/logs/MessageDetail.tsx:497
 #: src/components/logs/MessagesTab.tsx:957
 #: src/components/messages/MessageHistoryTable.tsx:328
@@ -27030,8 +27014,8 @@ msgstr "個別"
 msgid "Separated by spaces. openid is always included. Unverified emails are refused unless OIDC_ALLOW_UNVERIFIED_EMAIL is set."
 msgstr "スペース区切り。openidは常に含まれます。OIDC_ALLOW_UNVERIFIED_EMAILが設定されていない限り、未確認のメールは拒否されます。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:584
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:737
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:568
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:702
 #: src/components/settings/SMTPBridgeSettings.tsx:25
 msgid "Server"
 msgstr "サーバー"
@@ -27056,12 +27040,12 @@ msgstr "サーバーが正常に再起動しました！"
 #~ msgid "Server restarted successfully! You can now sign in."
 #~ msgstr "サーバーが正常に再起動されました！サインインできます。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:739
-#: src/components/settings/integrations/providerDetails.ts:26
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:704
+#: src/components/settings/integrations/providerDetails.ts:25
 msgid "Server token"
 msgstr "サーバートークン"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:742
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:707
 msgid "Server Token"
 msgstr "サーバートークン"
 
@@ -27073,7 +27057,7 @@ msgstr "サーバートークン、メッセージストリーム"
 msgid "SES paused sending for this tenant."
 msgstr "SESはこのテナントの送信を一時停止しました。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:508
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:492
 msgid "SES tenant"
 msgstr "SESテナント"
 
@@ -27170,8 +27154,8 @@ msgstr "デフォルトのマーケティングメールプロバイダーに設
 msgid "Set as default transactional email provider"
 msgstr "デフォルトのトランザクションメールプロバイダーに設定"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:185
-#: src/components/settings/integrations/EmailRoles.tsx:37
+#: src/components/settings/integrations/EmailProviderCard.tsx:182
+#: src/components/settings/integrations/EmailRoles.tsx:36
 msgid "Set as marketing email provider?"
 msgstr "マーケティングメールプロバイダーに設定しますか？"
 
@@ -27179,8 +27163,8 @@ msgstr "マーケティングメールプロバイダーに設定しますか？
 msgid "Set as primary"
 msgstr "主要な会社に設定"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:186
-#: src/components/settings/integrations/EmailRoles.tsx:37
+#: src/components/settings/integrations/EmailProviderCard.tsx:183
+#: src/components/settings/integrations/EmailRoles.tsx:36
 msgid "Set as transactional email provider?"
 msgstr "トランザクションメールプロバイダーに設定しますか？"
 
@@ -27312,7 +27296,7 @@ msgstr "次の値に設定"
 msgid "Set to null"
 msgstr "nullに設定"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:288
+#: src/components/settings/integrations/EmailProviderCard.tsx:285
 msgid "Set up"
 msgstr "設定済み"
 
@@ -27477,7 +27461,7 @@ msgstr "共有タイトル"
 msgid "Shared"
 msgstr "共通"
 
-#: src/components/settings/integrations/providerDetails.ts:116
+#: src/components/settings/integrations/providerDetails.ts:112
 msgid "shared with the rest of this AWS account"
 msgstr "このAWSアカウントの他の部分と共有"
 
@@ -27611,9 +27595,9 @@ msgstr "アシスタントのモデル選択欄に表示されます"
 msgid "Shown in the browser tab, in the menu when there is no logo, and in the emails this instance sends."
 msgstr "ブラウザーのタブ、ロゴがない場合のメニュー、このインスタンスが送るメールに表示されます。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:800
-msgid "Shown next to the API key"
-msgstr "APIキーの横に表示されます"
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:799
+#~ msgid "Shown next to the API key"
+#~ msgstr "APIキーの横に表示されます"
 
 #: src/components/lists/ListDrawer.tsx:495
 msgid "Shown to contacts in the notification center when the list is public."
@@ -27892,7 +27876,7 @@ msgstr "スキップ"
 #: src/components/contacts/BulkUpdateDrawer.tsx:173
 #: src/components/contacts/BulkUpdateDrawer.tsx:549
 #: src/components/contacts/BulkUpdateDrawer.tsx:601
-#: src/components/logs/labels.ts:106
+#: src/components/logs/labels.ts:104
 msgid "Skipped"
 msgstr "スキップ"
 
@@ -27926,7 +27910,7 @@ msgstr "スラッグは小文字、数字、ハイフンのみ使用できます
 msgid "SMS"
 msgstr "SMS"
 
-#: src/components/logs/labels.ts:57
+#: src/components/logs/labels.ts:55
 msgid "SMTP"
 msgstr "SMTP"
 
@@ -27981,11 +27965,11 @@ msgstr "SMTPは配信を報告しません"
 msgid "SMTP domain"
 msgstr "SMTPドメイン"
 
-#: src/components/setup/SmtpPanel.tsx:135
+#: src/components/setup/SmtpPanel.tsx:134
 msgid "SMTP guides:"
 msgstr "SMTPガイド:"
 
-#: src/components/settings/integrations/providerDetails.ts:52
+#: src/components/settings/integrations/providerDetails.ts:48
 msgid "SMTP host"
 msgstr "SMTPホスト"
 
@@ -27993,7 +27977,7 @@ msgstr "SMTPホスト"
 msgid "SMTP Host"
 msgstr "SMTPホスト"
 
-#: src/components/setup/SmtpPanel.tsx:164
+#: src/components/setup/SmtpPanel.tsx:163
 msgid "SMTP host is required"
 msgstr "SMTPホストは必須です"
 
@@ -28009,7 +27993,7 @@ msgstr "SMTPポート"
 msgid "SMTP Port"
 msgstr "SMTPポート"
 
-#: src/components/setup/SmtpPanel.tsx:173
+#: src/components/setup/SmtpPanel.tsx:172
 msgid "SMTP port is required"
 msgstr "SMTPポートは必須です"
 
@@ -28033,7 +28017,7 @@ msgstr "SMTPポートは必須です"
 msgid "SMTP senders use this domain. Change those senders first."
 msgstr "SMTP の送信者がこのドメインを使用しています。先にそれらの送信者を変更してください。"
 
-#: src/components/settings/integrations/providerDetails.ts:53
+#: src/components/settings/integrations/providerDetails.ts:49
 msgid "SMTP user"
 msgstr "SMTPユーザー"
 
@@ -28129,7 +28113,7 @@ msgstr "実線"
 msgid "Some caps are saved and already apply. Your other changes are not."
 msgstr "一部の上限は保存され、すでに適用されています。その他の変更は保存されていません。"
 
-#: src/components/setup/SmtpPanel.tsx:115
+#: src/components/setup/SmtpPanel.tsx:114
 msgid "Some connection settings are set by the environment: the test would not check the connection the server will use."
 msgstr "一部の接続設定は環境で設定されています。テストではサーバーが使う接続を確認できません。"
 
@@ -28160,7 +28144,7 @@ msgstr "このアドレスでメールがスパムとしてマークされまし
 msgid "Someone saved version {0} while you were editing (you started from {1}). Reload the latest version — your unsaved changes will be lost — or overwrite it with yours."
 msgstr "編集中に他のユーザーがバージョン{0}を保存しました (あなたは{1}から編集を開始しました)。最新バージョンを再読み込みする (保存されていない変更は失われます) か、自分の内容で上書きしてください。"
 
-#: src/components/templates/SendTemplateModal.tsx:203
+#: src/components/templates/SendTemplateModal.tsx:201
 #: src/components/two_factor/ProofModal.tsx:56
 msgid "Something went wrong"
 msgstr "エラーが発生しました"
@@ -28245,8 +28229,8 @@ msgid "Spacing"
 msgstr "余白"
 
 #: src/components/logs/labels.ts:55
-msgid "SparkPost"
-msgstr "SparkPost"
+#~ msgid "SparkPost"
+#~ msgstr "SparkPost"
 
 #: src/components/settings/Integrations.tsx:1643
 #~ msgid "SparkPost API Key"
@@ -28385,7 +28369,7 @@ msgstr "コンタクトがメール内の各リンクを初めてクリックし
 msgid "starts with"
 msgstr "で始まる"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:815
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:757
 msgid "Starts with SG."
 msgstr "SG. で始まります"
 
@@ -28758,7 +28742,7 @@ msgstr "購読ID"
 #~ msgid "Subscription list"
 #~ msgstr "購読リスト"
 
-#: src/components/logs/labels.ts:119
+#: src/components/logs/labels.ts:117
 msgid "Subscription not confirmed"
 msgstr "購読が未確認"
 
@@ -28839,7 +28823,7 @@ msgstr "{0}の概要"
 #~ msgid "Summary-only feed"
 #~ msgstr "概要のみのフィード"
 
-#: src/components/logs/labels.ts:59
+#: src/components/logs/labels.ts:57
 msgid "Supabase"
 msgstr "Supabase"
 
@@ -28900,7 +28884,7 @@ msgstr "ワークスペースを切り替え"
 msgid "System"
 msgstr "システム"
 
-#: src/components/setup/SmtpPanel.tsx:129
+#: src/components/setup/SmtpPanel.tsx:128
 msgid "System email delivery (SMTP)"
 msgstr "システムメール送信 (SMTP)"
 
@@ -29200,7 +29184,7 @@ msgstr "テンプレート"
 msgid "Templates that already contain this block do not change."
 msgstr "このブロックをすでに含むテンプレートは変更されません。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:943
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:883
 msgid "Templates using this sender will need to be updated to use a different sender."
 msgstr "この送信者を使用しているテンプレートは、別の送信者を使用するように更新する必要があります。"
 
@@ -29210,13 +29194,13 @@ msgid "Templating markup allowed"
 msgstr "テンプレートマークアップ使用可能"
 
 #. placeholder {0}: result.tenant_name
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:280
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:272
 msgid "Tenant {0} exists in AWS but could not be saved here. Save again to finish — you are already being billed for it."
 msgstr "テナント{0}はAWS上に存在しますが、ここに保存できませんでした。完了するにはもう一度保存してください — すでに課金が始まっています。"
 
 #. placeholder {0}: result.tenant_name
 #. placeholder {1}: (result.missing_permissions ?? []).join(', ') || 'none reported'
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:285
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:277
 msgid "Tenant {0} was created but its configuration set is not associated, so it is not in use yet. Missing permissions: {1}"
 msgstr "テナント{0}は作成されましたが、コンフィギュレーションセットが関連付けられていないため、まだ使用されていません。不足している権限: {1}"
 
@@ -29232,15 +29216,15 @@ msgstr "テナント {name} は存在し、コンフィギュレーションセ�
 msgid "Tenant {name} exists. No configuration set to check it against yet: register webhooks or name one."
 msgstr "テナント {name} は存在します。照合するコンフィギュレーションセットがまだありません。Webhookを登録するか、名前を指定してください。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:659
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:643
 msgid "Tenant ID"
 msgstr "テナントID"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:662
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:646
 msgid "Tenant ID is required for Microsoft"
 msgstr "MicrosoftにはテナントIDが必要です"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:462
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:446
 msgid "Tenant isolation"
 msgstr "テナントの分離"
 
@@ -29254,7 +29238,7 @@ msgstr "キーワード"
 msgid "Test"
 msgstr "テスト"
 
-#: src/components/setup/SmtpPanel.tsx:102
+#: src/components/setup/SmtpPanel.tsx:101
 msgid "Test again"
 msgstr "再テスト"
 
@@ -29276,7 +29260,7 @@ msgstr "テスト完了"
 #~ msgid "Test Completed"
 #~ msgstr "テストが完了しました"
 
-#: src/components/setup/SmtpPanel.tsx:102
+#: src/components/setup/SmtpPanel.tsx:101
 msgid "Test connection"
 msgstr "接続をテスト"
 
@@ -29311,7 +29295,7 @@ msgstr "テスト期間（時間）"
 #~ msgstr "メールプロバイダーをテスト"
 
 #: src/components/settings/integrations/TestEmailModal.tsx:48
-#: src/components/templates/SendTemplateModal.tsx:190
+#: src/components/templates/SendTemplateModal.tsx:188
 msgid "Test email sent successfully"
 msgstr "テストメールが正常に送信されました"
 
@@ -29564,7 +29548,7 @@ msgstr "The"
 msgid "The address of the font's CSS file, or a Liquid output."
 msgstr "フォントのCSSファイルのアドレス、またはLiquidの出力。"
 
-#: src/components/logs/labels.ts:130
+#: src/components/logs/labels.ts:128
 msgid "The address was refused"
 msgstr "アドレスが拒否されました"
 
@@ -29766,19 +29750,19 @@ msgstr "コンタクト"
 msgid "The contact is saved, but may not be in all the lists you picked. Check its lists on its page."
 msgstr "コンタクトは保存されましたが、選択したリストの一部に追加されていない可能性があります。コンタクトのページでリストを確認してください。"
 
-#: src/components/logs/labels.ts:122
+#: src/components/logs/labels.ts:120
 msgid "The contact left the automation"
 msgstr "コンタクトがオートメーションから離脱しました"
 
-#: src/components/logs/labels.ts:117
+#: src/components/logs/labels.ts:115
 msgid "The contact left the list"
 msgstr "コンタクトがリストから外れました"
 
-#: src/components/logs/labels.ts:113
+#: src/components/logs/labels.ts:111
 msgid "The contact unsubscribed"
 msgstr "コンタクトが購読解除しました"
 
-#: src/components/logs/labels.ts:120
+#: src/components/logs/labels.ts:118
 msgid "The contact was deleted"
 msgstr "コンタクトが削除されました"
 
@@ -29786,7 +29770,7 @@ msgstr "コンタクトが削除されました"
 msgid "The contact was erased; the message data is gone"
 msgstr "コンタクトが削除されたため、メッセージデータはありません"
 
-#: src/components/logs/labels.ts:121
+#: src/components/logs/labels.ts:119
 msgid "The contact's address changed"
 msgstr "コンタクトのアドレスが変更されました"
 
@@ -29902,7 +29886,7 @@ msgstr "カスタムテキスト版（{languages}）に購読解除リンクが�
 msgid "The dashboard counts complete days; today's emails show tomorrow"
 msgstr "ダッシュボードは完了した日を集計します。今日のメールは明日表示されます"
 
-#: src/components/logs/labels.ts:127
+#: src/components/logs/labels.ts:125
 msgid "The data feed failed"
 msgstr "データフィードでエラーが発生しました"
 
@@ -29926,7 +29910,7 @@ msgstr "ダブルオプトインのメール: 確認ボタンが1つ。"
 msgid "The editor mode can't be changed after the template is created. To use the other editor, create a new template and copy the content with Import MJML or Export MJML."
 msgstr "エディターモードはテンプレート作成後に変更できません。別のエディターを使うには、新しいテンプレートを作成し、「MJMLをインポート」または「MJMLをエクスポート」で内容をコピーしてください。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:653
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:637
 msgid "The email address that will be used as the SMTP user for authentication"
 msgstr "認証用のSMTPユーザーとして使用されるメールアドレス"
 
@@ -29938,7 +29922,7 @@ msgstr "メール本文には通知データのJSONペイロードを含める�
 msgid "The email body must contain valid JSON matching the format above"
 msgstr "メール本文には上記の形式に一致する有効なJSONを含める必要があります"
 
-#: src/components/logs/labels.ts:126
+#: src/components/logs/labels.ts:124
 msgid "The email could not be built"
 msgstr "メールを作成できませんでした"
 
@@ -29959,10 +29943,11 @@ msgid "The email leaves again. The first try may have arrived too."
 msgstr "メールを再送信します。最初の送信も届いている可能性があります。"
 
 #: src/components/logs/labels.ts:132
-msgid "The email provider is no longer supported"
-msgstr "メールプロバイダーのサポートは終了しました"
+#~ msgid "The email provider is no longer supported"
+#~ msgstr "メールプロバイダーのサポートは終了しました"
 
-#: src/components/logs/labels.ts:131
+#: src/components/automations/config/EmailConfigForm.tsx:104
+#: src/components/logs/labels.ts:129
 msgid "The email provider was deleted"
 msgstr "メールプロバイダーが削除されました"
 
@@ -29970,7 +29955,7 @@ msgstr "メールプロバイダーが削除されました"
 msgid "The email structure was not applied: the request arrived without a tree, which usually means the response hit the token limit. Ask me again, or ask for a simpler layout."
 msgstr "メール構造は適用されませんでした。リクエストにツリーが含まれていませんでした。通常、応答がトークン上限に達したことが原因です。もう一度依頼するか、よりシンプルなレイアウトを依頼してください。"
 
-#: src/components/automations/config/EmailConfigForm.tsx:96
+#: src/components/automations/config/EmailConfigForm.tsx:90
 msgid "The email this step sends"
 msgstr "このステップで送信するメール"
 
@@ -30027,7 +30012,7 @@ msgstr "フォルダーには削除するものがありませんでした。"
 msgid "The font is imported once it has a name and a stylesheet."
 msgstr "名前とスタイルシートがそろうとフォントがインポートされます。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:904
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:844
 msgid "The From addresses of this provider. The default one is used when a template names none"
 msgstr "このプロバイダーのFromアドレス。テンプレートで指定がない場合はデフォルトのアドレスが使われます"
 
@@ -30168,7 +30153,7 @@ msgstr "リストを作成できませんでした。"
 msgid "The list could not be saved."
 msgstr "リストを保存できませんでした。"
 
-#: src/components/logs/labels.ts:118
+#: src/components/logs/labels.ts:116
 msgid "The list was deleted"
 msgstr "リストが削除されました"
 
@@ -30188,7 +30173,7 @@ msgstr "メインのプロバイダーは置き換えできますが、削除は
 #~ msgid "The main title for your blog"
 #~ msgstr "ブログのメインタイトル"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:613
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:597
 msgid "The name {brand} gives when it connects. Defaults to the host above"
 msgstr "接続時に{brand}が名乗る名前。デフォルトは上記のホスト"
 
@@ -30212,11 +30197,11 @@ msgstr "セグメントのIDを作るため、名前には半角英字か数字�
 #~ msgid "The name Notifuse gives when it connects. Defaults to the host above"
 #~ msgstr "接続時にNotifuseが名乗る名前。デフォルトは上記のホスト"
 
-#: src/components/setup/SmtpPanel.tsx:240
+#: src/components/setup/SmtpPanel.tsx:239
 msgid "The name this server gives when it connects to the SMTP server. Empty means the SMTP host."
 msgstr "SMTPサーバーへの接続時にこのサーバーが名乗る名前。空欄の場合はSMTPホストです。"
 
-#: src/components/logs/labels.ts:125
+#: src/components/logs/labels.ts:123
 msgid "The newsletter was cancelled"
 msgstr "ニュースレターがキャンセルされました"
 
@@ -30290,9 +30275,9 @@ msgstr "プロバイダーのデフォルト送信者：テンプレートの送
 msgid "The receipt of a payment or a subscription."
 msgstr "支払いやサブスクリプションの領収書。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:720
-msgid "The region of your SparkPost account"
-msgstr "SparkPostアカウントのリージョン"
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:719
+#~ msgid "The region of your SparkPost account"
+#~ msgstr "SparkPostアカウントのリージョン"
 
 #: src/components/settings/WebAnalyticsSettings.tsx:358
 msgid "The region or state"
@@ -30364,11 +30349,11 @@ msgstr "このブロードキャストの送信者は、マーケティングメ
 msgid "the sender of variant {variant} no longer exists"
 msgstr "パターン {variant} の送信者は存在しません"
 
-#: src/components/logs/labels.ts:128
+#: src/components/logs/labels.ts:126
 msgid "The sender was removed"
 msgstr "送信者が削除されました"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:757
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:722
 msgid "The sending domain set up in Mailgun"
 msgstr "Mailgunで設定した送信ドメイン"
 
@@ -30442,7 +30427,7 @@ msgstr "テンプレートに購読解除リンクがありません ({languages
 msgid "The template of the emails this condition counts"
 msgstr "この条件でカウントするメールのテンプレート"
 
-#: src/components/logs/labels.ts:129
+#: src/components/logs/labels.ts:127
 msgid "The template was deleted"
 msgstr "テンプレートが削除されました"
 
@@ -30649,7 +30634,7 @@ msgstr "テーマ"
 msgid "There is nothing to write: the log is append-only, and the retention setting is owner-only. The switch is granted and locked for the same reason as the other unenforced verbs."
 msgstr "書き込むものはありません。ログは追記専用で、保持期間の設定はオーナー専用です。このスイッチは他の未適用の動詞と同じ理由で付与・ロックされています。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:559
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:543
 msgid "These AWS credentials can't list tenants or configuration sets (needs ses:ListTenants). Type the names instead."
 msgstr "このAWS認証情報ではテナントやコンフィギュレーションセットを一覧表示できません (ses:ListTenantsが必要です)。代わりに名前を直接入力してください。"
 
@@ -30721,7 +30706,7 @@ msgstr "このアカウントはすでに別のシングルサインオンのID�
 #: src/components/automations/list/AutomationsTable.tsx:88
 #: src/components/blog/DeletePostModal.tsx:36
 #: src/components/settings/DeleteWorkspace.tsx:44
-#: src/components/settings/integrations/EmailProviderCard.tsx:215
+#: src/components/settings/integrations/EmailProviderCard.tsx:212
 #: src/components/settings/integrations/useIntegrationActions.ts:124
 #: src/components/settings/WebhookDetail.tsx:345
 #: src/components/web_analytics/annotations/AnnotationTable.tsx:30
@@ -30989,7 +30974,7 @@ msgstr "この画像はお使いのブラウザーで読み込めませんでし
 msgid "This instance shows the Notifuse identity; your saved brand comes back with a licence."
 msgstr "このインスタンスは Notifuse のブランドを表示します。ライセンスがあると保存済みのブランドが戻ります。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:852
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:792
 msgid "This integration is not created yet."
 msgstr "この連携はまだ作成されていません。"
 
@@ -31170,7 +31155,7 @@ msgstr "この記事"
 msgid "This property is already filtered"
 msgstr "このプロパティにはすでにフィルターが設定されています"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:203
+#: src/components/settings/integrations/EmailProviderCard.tsx:200
 msgid "This provider is in use"
 msgstr "このプロバイダーは使用中です"
 
@@ -31365,7 +31350,7 @@ msgstr "ワークスペース「{0}」とすべてのデータが完全に削除
 msgid "This will permanently remove the contact and their subscriptions."
 msgstr "コンタクトと購読が完全に削除されます。"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:174
+#: src/components/settings/integrations/EmailProviderCard.tsx:171
 msgid "This will register or update webhook endpoints for this email provider."
 msgstr "このメールプロバイダーのWebhookエンドポイントを登録または更新します。"
 
@@ -31576,7 +31561,7 @@ msgstr "タイトル、スラッグ、カテゴリ"
 msgid "Title, slug and category required"
 msgstr "タイトル、スラッグ、カテゴリは必須です"
 
-#: src/components/settings/integrations/providerDetails.ts:54
+#: src/components/settings/integrations/providerDetails.ts:50
 #: src/components/settings/SMTPBridgeSettings.tsx:48
 msgid "TLS"
 msgstr "TLS"
@@ -31848,7 +31833,7 @@ msgstr "合計"
 #~ msgid "Total {total} posts"
 #~ msgstr "合計 {total} 件の投稿"
 
-#: src/components/templates/SendTemplateModal.tsx:245
+#: src/components/templates/SendTemplateModal.tsx:243
 msgid "Total attachments size exceeds 10MB limit"
 msgstr "添付ファイルの合計サイズが10MBの制限を超えています"
 
@@ -31963,10 +31948,10 @@ msgid "Traffic Type"
 msgstr "トラフィックの種類"
 
 #: src/components/analytics/OriginVolumeChart.tsx:50
-#: src/components/analytics/SendingCard.tsx:32
+#: src/components/analytics/SendingCard.tsx:31
 #: src/components/contacts/sheet/describeActivity.tsx:130
 #: src/components/logs/labels.ts:21
-#: src/components/logs/labels.ts:91
+#: src/components/logs/labels.ts:89
 #: src/components/logs/MessagesTab.tsx:276
 #: src/components/settings/permissionLabels.ts:11
 #: src/components/templates/DeleteTemplateModal.tsx:42
@@ -31986,7 +31971,7 @@ msgstr "トラフィックの種類"
 msgid "Transactional"
 msgstr "トランザクション"
 
-#: src/components/settings/integrations/EmailRoles.tsx:54
+#: src/components/settings/integrations/EmailRoles.tsx:51
 msgid "Transactional emails"
 msgstr "トランザクションメール"
 
@@ -32163,7 +32148,7 @@ msgstr "セキュリティや法的なお知らせなど、全メンバーに届
 msgid "Turn off only for a notice everyone must receive (security, legal)."
 msgstr "全員が受け取る必要がある通知（セキュリティ、法的通知）の場合のみオフにします。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:529
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:513
 msgid "Turn off SES tenant isolation to use your own tenant, or clear this field."
 msgstr "自分のテナントを使用するにはSESテナントの分離をオフにするか、このフィールドをクリアしてください。"
 
@@ -32536,7 +32521,7 @@ msgstr "未設定"
 msgid "Unsub."
 msgstr "解除"
 
-#: src/components/logs/labels.ts:77
+#: src/components/logs/labels.ts:75
 #: src/components/templates/templateCategories.ts:24
 msgid "Unsubscribe"
 msgstr "購読解除"
@@ -32567,14 +32552,14 @@ msgstr "リストから購読解除"
 #: src/components/automations/describeTrigger.ts:35
 #: src/components/automations/describeTrigger.ts:59
 #: src/components/broadcasts/detail/BroadcastAside.tsx:152
-#: src/components/broadcasts/detail/BroadcastFunnel.tsx:136
+#: src/components/broadcasts/detail/BroadcastFunnel.tsx:133
 #: src/components/broadcasts/detail/BroadcastRecipients.tsx:211
 #: src/components/contacts/BulkUpdateDrawer.tsx:171
 #: src/components/contacts/BulkUpdateDrawer.tsx:544
 #: src/components/contacts/contactDisplay.ts:35
 #: src/components/contacts/sheet/MessageJourneySteps.tsx:51
 #: src/components/lists/ListHeader.tsx:40
-#: src/components/logs/labels.ts:100
+#: src/components/logs/labels.ts:98
 #: src/components/logs/MessageDetail.tsx:559
 #: src/components/logs/MessagesTab.tsx:286
 #: src/components/messages/MessageHistoryTable.tsx:384
@@ -32626,8 +32611,8 @@ msgstr "無題のオートメーション"
 msgid "Untitled post"
 msgstr "無題の記事"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:496
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:520
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:480
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:504
 msgid "Up to 64 letters, numbers, hyphens or underscores."
 msgstr "英数字、ハイフン、アンダースコアを64文字まで。"
 
@@ -32848,7 +32833,7 @@ msgstr "アップロードに失敗しました: "
 msgid "Upload file (Read-only mode)"
 msgstr "ファイルをアップロード（読み取り専用モード）"
 
-#: src/components/templates/SendTemplateModal.tsx:472
+#: src/components/templates/SendTemplateModal.tsx:470
 msgid "Upload Files"
 msgstr "ファイルをアップロード"
 
@@ -32930,7 +32915,7 @@ msgstr "公開ドメイン名を使ってください。"
 msgid "Use a recovery code instead"
 msgstr "代わりにリカバリーコードを使う"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:509
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:493
 msgid "Use a tenant you manage yourself. Requires a configuration set associated with it in AWS."
 msgstr "自分で管理するテナントを使用します。AWS側で関連付けられたコンフィギュレーションセットが必要です。"
 
@@ -32954,7 +32939,7 @@ msgstr "{MAX_BRAND_NAME_CODE_POINTS} 文字以内にしてください。"
 msgid "Use cases"
 msgstr "用途"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:240
+#: src/components/settings/integrations/EmailProviderCard.tsx:237
 msgid "Use for marketing"
 msgstr "マーケティングに使用"
 
@@ -32962,7 +32947,7 @@ msgstr "マーケティングに使用"
 #~ msgid "Use for Marketing"
 #~ msgstr "マーケティングに使用"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:249
+#: src/components/settings/integrations/EmailProviderCard.tsx:246
 msgid "Use for transactional"
 msgstr "トランザクションに使用"
 
@@ -33035,18 +33020,18 @@ msgstr "このテンプレートを使用"
 #~ msgid "Use This Theme"
 #~ msgstr "このテーマを使用"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:609
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:593
 #: src/components/settings/SystemSettingsDrawer.tsx:515
-#: src/components/setup/SmtpPanel.tsx:180
-#: src/components/setup/SmtpPanel.tsx:184
+#: src/components/setup/SmtpPanel.tsx:179
+#: src/components/setup/SmtpPanel.tsx:183
 msgid "Use TLS"
 msgstr "TLSを使用"
 
-#: src/components/automations/config/EmailConfigForm.tsx:120
+#: src/components/automations/config/EmailConfigForm.tsx:115
 msgid "Use workspace default"
 msgstr "ワークスペースのデフォルトを使用"
 
-#: src/components/automations/config/EmailConfigForm.tsx:120
+#: src/components/automations/config/EmailConfigForm.tsx:115
 msgid "Use workspace default · {defaultIntegrationName}"
 msgstr "ワークスペースのデフォルト · {defaultIntegrationName}"
 
@@ -33079,7 +33064,7 @@ msgstr "検索とセグメントに使われます。コンタクトがドメイ
 #~ msgid "Used for search and segments. No contact is linked by its domain."
 #~ msgstr ""
 
-#: src/components/setup/SmtpPanel.tsx:134
+#: src/components/setup/SmtpPanel.tsx:133
 msgid "Used for sign-in codes and invitations. Workspaces set up their own email providers later."
 msgstr "ログインコードと招待に使われます。ワークスペースは後で独自のメールプロバイダーを設定します。"
 
@@ -33105,7 +33090,7 @@ msgstr "ユーザーエージェント"
 msgid "User Agent"
 msgstr "ユーザーエージェント"
 
-#: src/components/logs/labels.ts:81
+#: src/components/logs/labels.ts:79
 msgid "User created"
 msgstr "ユーザー作成"
 
@@ -33129,17 +33114,17 @@ msgstr "Supabaseからユーザーを作成し同期"
 msgid "User Metadata Field"
 msgstr "ユーザーメタデータフィールド"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:701
-#: src/components/setup/SmtpPanel.tsx:191
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:685
+#: src/components/setup/SmtpPanel.tsx:190
 #: src/components/transactional/ApiCommandDrawer.tsx:146
 msgid "Username"
 msgstr "ユーザー名"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:703
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:687
 msgid "Username (optional)"
 msgstr "ユーザー名 (任意)"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:628
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:612
 msgid "Username and password"
 msgstr "ユーザー名とパスワード"
 
@@ -33394,7 +33379,7 @@ msgstr "パターン"
 msgid "Verification code"
 msgstr "認証コード"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:823
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:765
 msgid "Verification key of the signed event webhook"
 msgstr "署名付きイベントWebhookの検証キー"
 
@@ -33403,7 +33388,7 @@ msgid "Verified the sign-in code of <0>{target}</0>"
 msgstr "<0>{target}</0> のサインインコードを確認しました"
 
 #: src/components/settings/DomainsSettings.tsx:390
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:549
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:533
 #: src/components/two_factor/TwoFactorChallengeForm.tsx:126
 msgid "Verify"
 msgstr "確認"
@@ -33699,7 +33684,7 @@ msgid "Wait Duration"
 msgstr "待機時間"
 
 #: src/components/automations/stats/StepStats.tsx:24
-#: src/components/logs/labels.ts:105
+#: src/components/logs/labels.ts:103
 #: src/components/logs/MessagesTab.tsx:961
 msgid "Waiting"
 msgstr "待機中"
@@ -33875,11 +33860,11 @@ msgstr "Webhookイベント"
 msgid "Webhook secret regenerated"
 msgstr "Webhookシークレットが再生成されました"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:778
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:743
 msgid "Webhook signing key"
 msgstr "Webhook署名キー"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:147
+#: src/components/settings/integrations/EmailProviderCard.tsx:144
 msgid "Webhook status unavailable"
 msgstr "Webhookのステータスを取得できません"
 
@@ -33904,7 +33889,7 @@ msgstr "Webhookサブスクリプション"
 msgid "Webhook URL"
 msgstr "Webhook URL"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:820
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:762
 msgid "Webhook verification key"
 msgstr "Webhook検証キー"
 
@@ -33918,15 +33903,15 @@ msgstr "Webhooks"
 msgid "Webhooks and the audit log are on a computer."
 msgstr "Webhooksと監査ログはパソコンで利用できます。"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:149
+#: src/components/settings/integrations/EmailProviderCard.tsx:146
 msgid "Webhooks not registered"
 msgstr "Webhook未登録"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:155
+#: src/components/settings/integrations/EmailProviderCard.tsx:152
 msgid "Webhooks registered"
 msgstr "Webhook登録済み"
 
-#: src/components/settings/integrations/EmailProviderCard.tsx:108
+#: src/components/settings/integrations/EmailProviderCard.tsx:105
 msgid "Webhooks registered successfully"
 msgstr "Webhooksが正常に登録されました"
 
@@ -33999,7 +33984,7 @@ msgstr "Webサイト訪問者のアナリティクス — セッション、ペ�
 #: src/components/analytics/DashboardKpis.tsx:330
 #: src/components/analytics/DashboardKpis.tsx:338
 #: src/components/analytics/DashboardKpis.tsx:363
-#: src/components/broadcasts/detail/BroadcastFunnel.tsx:105
+#: src/components/broadcasts/detail/BroadcastFunnel.tsx:102
 msgid "Website visits"
 msgstr "Webサイト訪問数"
 
@@ -34189,11 +34174,11 @@ msgstr "アシスタントが表示される場所"
 msgid "Where the last tracking consent change came from"
 msgstr "トラッキング同意の最後の変更元"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:766
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:731
 msgid "Where your Mailgun account is hosted"
 msgstr "Mailgunアカウントのホスト先"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:435
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:419
 msgid "Where your verified identities are"
 msgstr "検証済みIDがあるリージョン"
 
@@ -34445,11 +34430,11 @@ msgstr "カスタム権限を含むライセンスがない場合、すべての
 #~ msgid "Without a licence, this instance shows the Notifuse identity. Your saved brand comes back when a licence covers it."
 #~ msgstr "ライセンスがない間、このインスタンスは Notifuse のブランドを表示します。保存したブランドは、ライセンスが対象にすると元に戻ります。"
 
-#: src/components/templates/SendTemplateModal.tsx:386
+#: src/components/templates/SendTemplateModal.tsx:384
 msgid "Without a list, the test email has no working unsubscribe link and no List-Unsubscribe header."
 msgstr "リストを選ばない場合、テストメールには有効な購読解除リンクもList-Unsubscribeヘッダーも含まれません。"
 
-#: src/components/settings/integrations/EmailRoles.tsx:103
+#: src/components/settings/integrations/EmailRoles.tsx:97
 msgid "Without a transactional provider, subscription confirmations don't leave and broadcasts can't be sent."
 msgstr "トランザクションメールのプロバイダーがないと、購読の確認メールは送信されず、ブロードキャストも送信できません。"
 
@@ -34700,10 +34685,10 @@ msgstr "年"
 #: src/components/contacts/SegmentDefinedBy.tsx:58
 #: src/components/logs/MessagesTab.tsx:379
 #: src/components/logs/MessagesTab.tsx:382
-#: src/components/settings/integrations/EmailProviderCard.tsx:175
-#: src/components/settings/integrations/EmailProviderCard.tsx:191
-#: src/components/settings/integrations/EmailRoles.tsx:42
-#: src/components/settings/integrations/providerDetails.ts:54
+#: src/components/settings/integrations/EmailProviderCard.tsx:172
+#: src/components/settings/integrations/EmailProviderCard.tsx:188
+#: src/components/settings/integrations/EmailRoles.tsx:41
+#: src/components/settings/integrations/providerDetails.ts:50
 #: src/components/settings/WebhookDetail.tsx:291
 #: src/components/settings/WebhookDetail.tsx:395
 #: src/components/web_analytics/filters/FilterTable.tsx:322
@@ -35036,7 +35021,7 @@ msgstr "このアカウントでは二要素認証が有効ですが、このセ
 msgid "Your administrator requires it, so you can't turn it off."
 msgstr "管理者が必須にしているため、無効にできません。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:297
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:289
 msgid "Your AWS credentials cannot create SES tenants. Grant ses:CreateTenant and ses:CreateTenantResourceAssociation, then save again."
 msgstr "このAWS認証情報ではSESテナントを作成できません。ses:CreateTenantとses:CreateTenantResourceAssociationを付与してから、もう一度保存してください。"
 
@@ -35061,7 +35046,7 @@ msgstr "システム設定の変更は失われます。"
 msgid "Your changes to this category will be lost."
 msgstr "このカテゴリへの変更は失われます。"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:851
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:791
 msgid "Your changes to this integration will be lost."
 msgstr "この連携への変更は失われます。"
 
@@ -35154,7 +35139,7 @@ msgstr "この期間にSMTPサーバーからバウンスの通知はありま�
 msgid "Your SMTP server reported no delivery over this period"
 msgstr "この期間にSMTPサーバーから配信の通知はありません"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:587
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:571
 msgid "Your SMTP server's name"
 msgstr "SMTPサーバーの名前"
 

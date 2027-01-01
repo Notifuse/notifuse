@@ -231,34 +231,6 @@ describe('EmailProviderCard', () => {
     expect(screen.queryByText('SMTP')).toBeNull()
   })
 
-  it('says no email leaves through Mailjet, and offers neither a test nor a role for it', async () => {
-    renderCard({
-      integration: mailgun({
-        name: 'Mailjet',
-        email_provider: {
-          kind: 'mailjet',
-          senders: [],
-          rate_limit_per_minute: 25,
-          mailjet: { sandbox_mode: false }
-        } as unknown as EmailIntegration['email_provider']
-      })
-    })
-    fireEvent.mouseEnter(screen.getByText('No longer supported'))
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      'No email leaves through Mailjet any more: it replaces the unsubscribe links.'
-    )
-    expect(screen.queryByRole('button', { name: /Send test/ })).toBeNull()
-    await openMenu()
-    expect(screen.queryByText('Use for marketing')).toBeNull()
-    expect(screen.queryByText('Use for transactional')).toBeNull()
-    expect(screen.getByText('Delete')).toBeInTheDocument()
-  })
-
-  it('says nothing of the kind on a provider still in use', () => {
-    renderCard()
-    expect(screen.queryByText('No longer supported')).toBeNull()
-  })
-
   it('says why the provider takes no email at the moment, and when it is tried again', async () => {
     sending({ stopped: 'circuit_open', until: '2026-11-02T10:30:00Z', sent_24h: 12, sent_month: 40 })
     renderCard()

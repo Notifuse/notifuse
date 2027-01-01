@@ -46,14 +46,12 @@ export const DELIVERY_STATUS_LABELS: Record<
 
 /** Providers and services that send webhooks to Notifuse. */
 export const WEBHOOK_SOURCE_LABELS: Record<
-  'ses' | 'postmark' | 'mailgun' | 'sparkpost' | 'mailjet' | 'smtp' | 'sendgrid' | 'supabase',
+  'ses' | 'postmark' | 'mailgun' | 'smtp' | 'sendgrid' | 'supabase',
   MessageDescriptor
 > = {
   ses: msg`Amazon SES`,
   postmark: msg`Postmark`,
   mailgun: msg`Mailgun`,
-  sparkpost: msg`SparkPost`,
-  mailjet: msg`Mailjet`,
   smtp: msg`SMTP`,
   sendgrid: msg`SendGrid`,
   supabase: msg`Supabase`
@@ -129,7 +127,6 @@ export const NOT_SENT_CAUSE_LABELS: Record<NotSentCause, MessageDescriptor> = {
   template_deleted: msg`The template was deleted`,
   recipient_refused: msg`The address was refused`,
   integration_deleted: msg`The email provider was deleted`,
-  provider_retired: msg`The email provider is no longer supported`,
   max_attempts_exhausted: msg`Every attempt failed`,
   provider_refused: msg`Refused by the email provider`
 }

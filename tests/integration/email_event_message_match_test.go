@@ -46,15 +46,15 @@ func TestEmailEventMessageMatch(t *testing.T) {
 	ses, err := factory.CreateSESIntegration(workspace.ID)
 	require.NoError(t, err)
 	sesURL := fmt.Sprintf("/webhooks/email?provider=ses&workspace_id=%s&integration_id=%s", workspace.ID, ses.ID)
-	sparkPost, err := factory.CreateIntegration(workspace.ID,
-		testutil.WithIntegrationName("Test SparkPost Integration"),
+	sendGrid, err := factory.CreateIntegration(workspace.ID,
+		testutil.WithIntegrationName("Test SendGrid Integration"),
 		testutil.WithIntegrationEmailProvider(domain.EmailProvider{
-			Kind:      domain.EmailProviderKindSparkPost,
-			Senders:   []domain.EmailSender{domain.NewEmailSender("test@example.com", "Test Sender")},
-			SparkPost: &domain.SparkPostSettings{APIKey: "test-api-key", Endpoint: "https://api.sparkpost.com"},
+			Kind:     domain.EmailProviderKindSendGrid,
+			Senders:  []domain.EmailSender{domain.NewEmailSender("test@example.com", "Test Sender")},
+			SendGrid: &domain.SendGridSettings{APIKey: "test-api-key"},
 		}))
 	require.NoError(t, err)
-	sparkPostURL := fmt.Sprintf("/webhooks/email?provider=sparkpost&workspace_id=%s&integration_id=%s", workspace.ID, sparkPost.ID)
+	sendGridURL := fmt.Sprintf("/webhooks/email?provider=sendgrid&workspace_id=%s&integration_id=%s", workspace.ID, sendGrid.ID)
 
 	db, err := factory.GetWorkspaceDB(workspace.ID)
 	require.NoError(t, err)
@@ -281,9 +281,9 @@ func TestEmailEventMessageMatch(t *testing.T) {
 		assert.Equal(t, marks{delivered: true}, marksOf(t, messageID))
 	})
 
-	t.Run("a SparkPost batch: only the bounces of an email sent to their address are applied", func(t *testing.T) {
-		recipient := newContact(t, "sparkpost-recipient")
-		// SparkPost reports the address in lowercase. Contacts created before addresses
+	t.Run("a SendGrid batch: only the bounces of an email sent to their address are applied", func(t *testing.T) {
+		recipient := newContact(t, "sendgrid-recipient")
+		// The address comes back in lowercase. Contacts created before addresses
 		// were lowercased can hold capitals.
 		// Written in SQL: every path of this version stores the address lowercased.
 		mixedCase := "Mixed-" + recipient
@@ -297,14 +297,14 @@ func TestEmailEventMessageMatch(t *testing.T) {
 		_, err := db.ExecContext(bg, `INSERT INTO contact_lists (contact_id, list_id, status) VALUES ($1::uuid, $2, $3)`,
 			mixedID, list.ID, domain.ContactListStatusActive)
 		require.NoError(t, err)
-		victim := newContact(t, "sparkpost-victim")
+		victim := newContact(t, "sendgrid-victim")
 		messageID := sendTo(t, recipient)
 		mixedCaseMessageID := sendTo(t, mixedCase)
 
-		assert.Equal(t, 2, post(t, sparkPostURL, sparkPostBatch(
-			sparkPostBounce(messageID, recipient),
-			sparkPostBounce(mixedCaseMessageID, strings.ToLower(mixedCase)),
-			sparkPostBounce(uuid.New().String(), victim),
+		assert.Equal(t, 2, post(t, sendGridURL, sendGridDelivery(
+			sendGridEvent(recipient, messageID, nil),
+			sendGridEvent(strings.ToLower(mixedCase), mixedCaseMessageID, nil),
+			sendGridEvent(victim, uuid.New().String(), nil),
 		)))
 
 		assert.Equal(t, hard, blocksOf(t, recipient))
@@ -312,16 +312,6 @@ func TestEmailEventMessageMatch(t *testing.T) {
 		assert.Empty(t, blocksOf(t, victim))
 		assert.Equal(t, marks{bounced: true}, marksOf(t, messageID))
 		assert.Equal(t, marks{bounced: true}, marksOf(t, mixedCaseMessageID))
-	})
-
-	t.Run("a SparkPost bounce of an email sent in sandbox mode, to the address with the sink domain: the contact's address is blocked", func(t *testing.T) {
-		recipient := newContact(t, "sparkpost-sandbox")
-		messageID := sendTo(t, recipient)
-
-		assert.Equal(t, 1, post(t, sparkPostURL, sparkPostBatch(sparkPostBounce(messageID, recipient+".sink.sparkpostmail.com"))))
-
-		assert.Equal(t, hard, blocksOf(t, recipient))
-		assert.Equal(t, marks{bounced: true}, marksOf(t, messageID))
 	})
 }
 
@@ -355,27 +345,4 @@ func sesDeliveryPayloadAt(notifuseMessageID, recipientEmail string, at time.Time
 	}
 	envelopeBytes, _ := json.Marshal(envelope)
 	return string(envelopeBytes)
-}
-
-// sparkPostBounce builds a SparkPost hard bounce (class 10) event, the Notifuse id in
-// rcpt_meta where SparkPost copies the transmission's metadata.
-func sparkPostBounce(notifuseMessageID, recipientEmail string) map[string]interface{} {
-	return map[string]interface{}{
-		"msys": map[string]interface{}{
-			"message_event": map[string]interface{}{
-				"type":         "bounce",
-				"message_id":   "sp-" + uuid.New().String(),
-				"timestamp":    fmt.Sprintf("%d", time.Now().Unix()),
-				"rcpt_to":      recipientEmail,
-				"rcpt_meta":    map[string]interface{}{"notifuse_message_id": notifuseMessageID},
-				"bounce_class": "10",
-				"reason":       "550 5.1.1 user unknown",
-			},
-		},
-	}
-}
-
-func sparkPostBatch(events ...map[string]interface{}) string {
-	body, _ := json.Marshal(events)
-	return string(body)
 }

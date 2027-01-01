@@ -117,18 +117,11 @@ func (i *Integration) Redact() {
 			record("smtp.oauth2_client_secret", e.SMTP.OAuth2ClientSecret, e.SMTP.EncryptedOAuth2ClientSecret)
 			record("smtp.oauth2_refresh_token", e.SMTP.OAuth2RefreshToken, e.SMTP.EncryptedOAuth2RefreshToken)
 		}
-		if e.SparkPost != nil {
-			record("sparkpost.api_key", e.SparkPost.APIKey, e.SparkPost.EncryptedAPIKey)
-		}
 		if e.Postmark != nil {
 			record("postmark.server_token", e.Postmark.ServerToken, e.Postmark.EncryptedServerToken)
 		}
 		if e.Mailgun != nil {
 			record("mailgun.api_key", e.Mailgun.APIKey, e.Mailgun.EncryptedAPIKey)
-		}
-		if e.Mailjet != nil {
-			record("mailjet.api_key", e.Mailjet.APIKey, e.Mailjet.EncryptedAPIKey)
-			record("mailjet.secret_key", e.Mailjet.SecretKey, e.Mailjet.EncryptedSecretKey)
 		}
 		if e.SendGrid != nil {
 			record("sendgrid.api_key", e.SendGrid.APIKey, e.SendGrid.EncryptedAPIKey)
@@ -223,18 +216,11 @@ func (e *EmailProvider) Redact() {
 		e.SMTP.OAuth2ClientSecret = ""
 		e.SMTP.OAuth2RefreshToken = ""
 	}
-	if e.SparkPost != nil {
-		e.SparkPost.APIKey = ""
-	}
 	if e.Postmark != nil {
 		e.Postmark.ServerToken = ""
 	}
 	if e.Mailgun != nil {
 		e.Mailgun.APIKey = ""
-	}
-	if e.Mailjet != nil {
-		e.Mailjet.APIKey = ""
-		e.Mailjet.SecretKey = ""
 	}
 	if e.SendGrid != nil {
 		e.SendGrid.APIKey = ""

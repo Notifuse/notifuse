@@ -155,52 +155,36 @@ describe('providerDetails', () => {
     expect(rows.reputation.tone).toBeUndefined()
   })
 
-  it('describes SparkPost, Mailgun, Postmark and Mailjet', () => {
-    const sparkpost = byKey(
-      providerDetails(
-        integrationWith({
-          kind: 'sparkpost',
-          sparkpost: { endpoint: 'https://api.sparkpost.com', sandbox_mode: true }
-        }),
-        i18n
-      )
-    )
+  it('describes Mailgun and Postmark', () => {
     const mailgun = byKey(
       providerDetails(integrationWith({ kind: 'mailgun', mailgun: { domain: 'mg.acme.io' } }), i18n)
     )
     const postmark = byKey(
       providerDetails(integrationWith({ kind: 'postmark', postmark: {} }), i18n)
     )
-    const mailjet = byKey(
-      providerDetails(integrationWith({ kind: 'mailjet', mailjet: { sandbox_mode: false } }), i18n)
-    )
-
-    expect(sparkpost.endpoint.value).toBe('https://api.sparkpost.com')
-    expect(sparkpost.sandbox.value).toBe('Enabled')
     expect(mailgun.domain.value).toBe('mg.acme.io')
     expect(mailgun.region.value).toBe('US')
     expect(postmark.message_stream.value).toBe('outbound')
-    expect(mailjet.sandbox.value).toBe('Disabled')
   })
 
   it('shows the end of each secret of the provider the server gave a hint for', () => {
     const rows = byKey(
       providerDetails(
         integrationWith(
-          { kind: 'mailjet', mailjet: { sandbox_mode: false } },
-          { 'mailjet.api_key': 'a91c', 'mailjet.secret_key': '', 'postmark.server_token': 'zzzz' }
+          { kind: 'smtp', smtp: { host: 'smtp.acme.io', port: 587, username: 'u', use_tls: true } },
+          { 'smtp.password': 'a91c', 'smtp.oauth2_client_secret': '', 'postmark.server_token': 'zzzz' }
         ),
         i18n
       )
     )
 
-    expect(rows['hint:mailjet.api_key']).toMatchObject({
-      label: 'API key',
+    expect(rows['hint:smtp.password']).toMatchObject({
+      label: 'Password',
       value: '••••a91c',
       mono: true
     })
     // An empty hint is no hint, and a hint of another provider is not this card's.
-    expect(rows['hint:mailjet.secret_key']).toBeUndefined()
+    expect(rows['hint:smtp.oauth2_client_secret']).toBeUndefined()
     expect(rows['hint:postmark.server_token']).toBeUndefined()
   })
 

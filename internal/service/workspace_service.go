@@ -2853,22 +2853,11 @@ func hydrateEmailProviderCredentials(incoming *domain.EmailProvider, stored *dom
 		fill(&incoming.SMTP.OAuth2ClientSecret, stored.SMTP.OAuth2ClientSecret)
 		fill(&incoming.SMTP.OAuth2RefreshToken, stored.SMTP.OAuth2RefreshToken)
 	}
-	if incoming.SparkPost != nil && stored.SparkPost != nil {
-		if incoming.SparkPost.APIKey == "" && stored.SparkPost.APIKey != "" &&
-			!domain.SameSparkPostServer(*incoming.SparkPost, *stored.SparkPost) {
-			return errSparkPostEndpointChanged()
-		}
-		fill(&incoming.SparkPost.APIKey, stored.SparkPost.APIKey)
-	}
 	if incoming.Postmark != nil && stored.Postmark != nil {
 		fill(&incoming.Postmark.ServerToken, stored.Postmark.ServerToken)
 	}
 	if incoming.Mailgun != nil && stored.Mailgun != nil {
 		fill(&incoming.Mailgun.APIKey, stored.Mailgun.APIKey)
-	}
-	if incoming.Mailjet != nil && stored.Mailjet != nil {
-		fill(&incoming.Mailjet.APIKey, stored.Mailjet.APIKey)
-		fill(&incoming.Mailjet.SecretKey, stored.Mailjet.SecretKey)
 	}
 	if incoming.SendGrid != nil && stored.SendGrid != nil {
 		fill(&incoming.SendGrid.APIKey, stored.SendGrid.APIKey)
@@ -2878,10 +2867,6 @@ func hydrateEmailProviderCredentials(incoming *domain.EmailProvider, stored *dom
 
 func errSMTPServerChanged() error {
 	return domain.NewValidationError("enter the SMTP password or secrets again: the server changed or TLS was turned off")
-}
-
-func errSparkPostEndpointChanged() error {
-	return domain.NewValidationError("enter the SparkPost API key again: the endpoint changed")
 }
 
 // smtpNeedsStoredSecret reports whether incoming signs in with a secret it leaves out and
@@ -2914,7 +2899,7 @@ func smtpNeedsStoredSecret(incoming, stored *domain.SMTPSettings) bool {
 //
 // The Supabase and LLM branches of UpdateIntegration do the same.
 //
-// SMTP and SparkPost settings carry the address the credential is sent to. When it changes,
+// SMTP settings carry the address the credential is sent to. When it changes,
 // the stored credential does not follow: it must be entered again.
 func preserveEmailProviderSecrets(updated *domain.Integration, existing *domain.Integration) error {
 	if updated == nil || existing == nil {
@@ -2951,22 +2936,11 @@ func preserveEmailProviderSecrets(updated *domain.Integration, existing *domain.
 		keep(&u.SMTP.OAuth2ClientSecret, &u.SMTP.EncryptedOAuth2ClientSecret, e.SMTP.EncryptedOAuth2ClientSecret)
 		keep(&u.SMTP.OAuth2RefreshToken, &u.SMTP.EncryptedOAuth2RefreshToken, e.SMTP.EncryptedOAuth2RefreshToken)
 	}
-	if u.SparkPost != nil && e.SparkPost != nil {
-		if u.SparkPost.APIKey == "" && e.SparkPost.EncryptedAPIKey != "" &&
-			!domain.SameSparkPostServer(*u.SparkPost, *e.SparkPost) {
-			return errSparkPostEndpointChanged()
-		}
-		keep(&u.SparkPost.APIKey, &u.SparkPost.EncryptedAPIKey, e.SparkPost.EncryptedAPIKey)
-	}
 	if u.Postmark != nil && e.Postmark != nil {
 		keep(&u.Postmark.ServerToken, &u.Postmark.EncryptedServerToken, e.Postmark.EncryptedServerToken)
 	}
 	if u.Mailgun != nil && e.Mailgun != nil {
 		keep(&u.Mailgun.APIKey, &u.Mailgun.EncryptedAPIKey, e.Mailgun.EncryptedAPIKey)
-	}
-	if u.Mailjet != nil && e.Mailjet != nil {
-		keep(&u.Mailjet.APIKey, &u.Mailjet.EncryptedAPIKey, e.Mailjet.EncryptedAPIKey)
-		keep(&u.Mailjet.SecretKey, &u.Mailjet.EncryptedSecretKey, e.Mailjet.EncryptedSecretKey)
 	}
 	if u.SendGrid != nil && e.SendGrid != nil {
 		keep(&u.SendGrid.APIKey, &u.SendGrid.EncryptedAPIKey, e.SendGrid.EncryptedAPIKey)

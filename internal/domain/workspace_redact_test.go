@@ -14,11 +14,8 @@ const (
 	secretSMTPOAuthSecret    = "SENTINEL-smtp-oauth-client-secret"
 	secretSMTPOAuthRefresh   = "SENTINEL-smtp-oauth-refresh-token"
 	secretSESSecretKey       = "SENTINEL-ses-secret-key"
-	secretSparkPostAPIKey    = "SENTINEL-sparkpost-api-key"
 	secretPostmarkToken      = "SENTINEL-postmark-server-token"
 	secretMailgunAPIKey      = "SENTINEL-mailgun-api-key"
-	secretMailjetAPIKey      = "SENTINEL-mailjet-api-key"
-	secretMailjetSecretKey   = "SENTINEL-mailjet-secret-key"
 	secretSendGridAPIKey     = "SENTINEL-sendgrid-api-key"
 	secretAnthropicAPIKey    = "SENTINEL-anthropic-api-key"
 	secretOpenAIAPIKey       = "SENTINEL-openai-api-key"
@@ -58,12 +55,10 @@ func workspaceWithEverySecret() *Workspace {
 						OAuth2ClientSecret: secretSMTPOAuthSecret,
 						OAuth2RefreshToken: secretSMTPOAuthRefresh,
 					},
-					SES:       &AmazonSESSettings{AccessKey: "AKIA-not-a-secret", SecretKey: secretSESSecretKey},
-					SparkPost: &SparkPostSettings{APIKey: secretSparkPostAPIKey},
-					Postmark:  &PostmarkSettings{ServerToken: secretPostmarkToken},
-					Mailgun:   &MailgunSettings{APIKey: secretMailgunAPIKey},
-					Mailjet:   &MailjetSettings{APIKey: secretMailjetAPIKey, SecretKey: secretMailjetSecretKey},
-					SendGrid:  &SendGridSettings{APIKey: secretSendGridAPIKey},
+					SES:      &AmazonSESSettings{AccessKey: "AKIA-not-a-secret", SecretKey: secretSESSecretKey},
+					Postmark: &PostmarkSettings{ServerToken: secretPostmarkToken},
+					Mailgun:  &MailgunSettings{APIKey: secretMailgunAPIKey},
+					SendGrid: &SendGridSettings{APIKey: secretSendGridAPIKey},
 				},
 			},
 			{
@@ -88,8 +83,8 @@ func workspaceWithEverySecret() *Workspace {
 func allSecretSentinels() []string {
 	return []string{
 		secretSMTPPassword, secretSMTPOAuthSecret, secretSMTPOAuthRefresh,
-		secretSESSecretKey, secretSparkPostAPIKey, secretPostmarkToken,
-		secretMailgunAPIKey, secretMailjetAPIKey, secretMailjetSecretKey,
+		secretSESSecretKey, secretPostmarkToken,
+		secretMailgunAPIKey,
 		secretSendGridAPIKey, secretAnthropicAPIKey, secretOpenAIAPIKey,
 		secretGeminiAPIKey, secretFirecrawlAPIKey, secretSupabaseAuthKey,
 		secretSupabaseCreatedKey, secretFileManagerKey, secretTurnstileKey,
@@ -217,11 +212,8 @@ func TestWorkspaceRedact_ExposesLastFourCharactersAsHint(t *testing.T) {
 		{emailInt, "smtp.oauth2_client_secret", secretSMTPOAuthSecret},
 		{emailInt, "smtp.oauth2_refresh_token", secretSMTPOAuthRefresh},
 		{emailInt, "ses.secret_key", secretSESSecretKey},
-		{emailInt, "sparkpost.api_key", secretSparkPostAPIKey},
 		{emailInt, "postmark.server_token", secretPostmarkToken},
 		{emailInt, "mailgun.api_key", secretMailgunAPIKey},
-		{emailInt, "mailjet.api_key", secretMailjetAPIKey},
-		{emailInt, "mailjet.secret_key", secretMailjetSecretKey},
 		{emailInt, "sendgrid.api_key", secretSendGridAPIKey},
 		{otherInt, "anthropic.api_key", secretAnthropicAPIKey},
 		{otherInt, "openai.api_key", secretOpenAIAPIKey},

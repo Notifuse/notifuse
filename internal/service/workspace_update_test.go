@@ -42,16 +42,16 @@ func existingWorkspaceForUpdate() *domain.Workspace {
 		},
 		Integrations: []domain.Integration{
 			{
-				ID:   "int-mailjet",
-				Name: "Mailjet",
+				ID:   "int-postmark",
+				Name: "Postmark",
 				Type: domain.IntegrationTypeEmail,
 				EmailProvider: domain.EmailProvider{
-					Kind:               domain.EmailProviderKindMailjet,
+					Kind:               domain.EmailProviderKindPostmark,
 					RateLimitPerMinute: 25,
 					Senders: []domain.EmailSender{
 						{ID: "sender-1", Email: "demo@notifuse.com", Name: "Demo", IsDefault: true},
 					},
-					Mailjet: &domain.MailjetSettings{APIKey: "mj-key", SecretKey: "mj-secret"},
+					Postmark: &domain.PostmarkSettings{ServerToken: "pm-token"},
 				},
 			},
 		},
@@ -94,27 +94,27 @@ func TestWorkspaceService_UpdateWorkspace_Guards(t *testing.T) {
 func TestWorkspaceService_UpdateWorkspace_MarketingProviderGuard(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("newly assigning a transactional-only provider as marketing is refused", func(t *testing.T) {
+	t.Run("newly assigning an integration that is gone is refused", func(t *testing.T) {
 		svc, deps := covWorkspaceService(gomock.NewController(t), nil, nil, nil)
 		deps.expectOwner(ctx, "ws1", "user-1")
 		deps.repo.EXPECT().GetByID(gomock.Any(), "ws1").
 			Return(existingWorkspaceForUpdate(), nil).MinTimes(1)
 		// No repo.Update expectation: the refusal happens before persisting.
 
-		settings := domain.WorkspaceSettings{MarketingEmailProviderID: "int-mailjet", Timezone: "UTC", DefaultLanguage: "en", Languages: []string{"en"}}
+		settings := domain.WorkspaceSettings{MarketingEmailProviderID: "int-gone", Timezone: "UTC", DefaultLanguage: "en", Languages: []string{"en"}}
 		_, err := svc.UpdateWorkspace(ctx, "ws1", "Old Name", settings)
-		assert.ErrorContains(t, err, "marketing emails: emails no longer leave through mailjet")
+		assert.ErrorContains(t, err, `marketing emails: "int-gone" is not an email integration`)
 	})
 
 	t.Run("the same assignment already stored is grandfathered", func(t *testing.T) {
 		svc, deps := covWorkspaceService(gomock.NewController(t), nil, nil, nil)
 		deps.expectOwner(ctx, "ws1", "user-1")
 		existing := existingWorkspaceForUpdate()
-		existing.Settings.MarketingEmailProviderID = "int-mailjet"
+		existing.Settings.MarketingEmailProviderID = "int-gone"
 		deps.repo.EXPECT().GetByID(gomock.Any(), "ws1").Return(existing, nil).MinTimes(1)
 		deps.repo.EXPECT().Update(gomock.Any(), gomock.Any()).Return(nil).Times(1)
 
-		settings := domain.WorkspaceSettings{MarketingEmailProviderID: "int-mailjet", Timezone: "UTC", DefaultLanguage: "en", Languages: []string{"en"}}
+		settings := domain.WorkspaceSettings{MarketingEmailProviderID: "int-gone", Timezone: "UTC", DefaultLanguage: "en", Languages: []string{"en"}}
 		_, err := svc.UpdateWorkspace(ctx, "ws1", "Old Name", settings)
 		require.NoError(t, err, "an unchanged assignment must not block the save")
 	})
@@ -135,7 +135,7 @@ func TestWorkspaceService_UpdateWorkspace_Merge(t *testing.T) {
 				assert.Equal(t, "workspace-secret", ws.Settings.SecretKey,
 					"the workspace secret is not part of the update allowlist")
 				require.Len(t, ws.Integrations, 1, "integrations are preserved, not replaced")
-				assert.Equal(t, "int-mailjet", ws.Integrations[0].ID)
+				assert.Equal(t, "int-postmark", ws.Integrations[0].ID)
 				require.Len(t, ws.Settings.TemplateBlocks, 1,
 					"nil template blocks in the request preserve the stored ones")
 				assert.Equal(t, "block-1", ws.Settings.TemplateBlocks[0].ID)

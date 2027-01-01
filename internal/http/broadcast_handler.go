@@ -678,8 +678,7 @@ func writeSenderError(w http.ResponseWriter, err error) bool {
 		WriteJSONError(w, validationErr.Error(), http.StatusBadRequest)
 		return true
 	}
-	var retired *domain.ErrProviderRetired
-	if errors.Is(err, domain.ErrSenderNotFound) || errors.As(err, &retired) {
+	if errors.Is(err, domain.ErrSenderNotFound) {
 		WriteJSONError(w, err.Error(), http.StatusBadRequest)
 		return true
 	}

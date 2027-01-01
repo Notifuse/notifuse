@@ -41,8 +41,7 @@ const workspaceOf = (settings: Partial<Workspace['settings']> = {}) =>
       integration('ses', 'Amazon SES', 'ses', ['news@acme.io'], { disabled: false, cap_24h: 1000, cap_month: 0 }),
       integration('pm', 'Postmark', 'postmark', ['News@acme.io']),
       integration('sg', 'SendGrid', 'sendgrid', ['news@acme.io']),
-      integration('smtp', 'Office relay', 'smtp', ['office@acme.io']),
-      integration('mj', 'Mailjet', 'mailjet', ['news@acme.io'])
+      integration('smtp', 'Office relay', 'smtp', ['office@acme.io'])
     ]
   }) as unknown as Workspace
 
@@ -132,11 +131,10 @@ describe('FallbackPanel', () => {
     expect(within(card('pm')).getByText('Sending')).toBeInTheDocument()
   })
 
-  it('adds a backup, never one Notifuse no longer sends through, and saves the order', async () => {
+  it('adds a backup and saves the order', async () => {
     await renderPanel()
     fireEvent.click(screen.getByRole('button', { name: 'Add a backup' }))
     expect(await screen.findByRole('menuitem', { name: /SendGrid/ })).toBeInTheDocument()
-    expect(screen.queryByRole('menuitem', { name: /Mailjet/ })).toBeNull()
     fireEvent.click(screen.getByRole('menuitem', { name: /SendGrid/ }))
     save()
     await waitFor(() => expect(onClose).toHaveBeenCalled())

@@ -230,7 +230,7 @@ func TestSearchForEmailsThatNeverLeftReadsAnIndex(t *testing.T) {
 		{map[string]string{"status": "skipped"}, "idx_message_history_cause_recent", []string{"c16000@example.test skipped hard_bounce"}},
 		{map[string]string{"status": "cancelled"}, "idx_message_history_cause_recent", []string{"c17000@example.test cancelled broadcast_cancelled"}},
 		{map[string]string{"cause": "hard_bounce"}, "idx_message_history_cause_recent", []string{"c16000@example.test skipped hard_bounce"}},
-		{map[string]string{"cause": "provider_retired"}, "idx_message_history_cause_recent", []string{}},
+		{map[string]string{"cause": "integration_deleted"}, "idx_message_history_cause_recent", []string{}},
 		{map[string]string{"status": "failed"}, "idx_message_history_failed_recent", []string{"c18000@example.test failed provider_refused"}},
 	} {
 		assert.Equal(t, tt.found, a.messages(tt.filter), tt.filter)

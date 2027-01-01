@@ -1,5 +1,5 @@
 import type { Integration, Workspace } from '../../../services/api/types'
-import { isRetiredEmailProvider, roleChainIds, type EmailRole } from '../../../lib/emailRoles'
+import { roleChainIds, type EmailRole } from '../../../lib/emailRoles'
 import type { EmailIntegration } from './EmailProviderCard'
 
 /** The server keeps at most this many backups behind the main provider. */
@@ -28,9 +28,7 @@ export function roleChain(workspace: Workspace, role: EmailRole): EmailIntegrati
 
 /** The providers a role can use. */
 export const usableIntegrations = (workspace: Workspace): EmailIntegration[] =>
-  (workspace.integrations ?? [])
-    .filter(isEmailIntegration)
-    .filter((integration) => !isRetiredEmailProvider(integration.email_provider.kind))
+  (workspace.integrations ?? []).filter(isEmailIntegration)
 
 /** The settings that hold the providers of a role, in their order. */
 export function chainSettings(role: EmailRole, ids: string[]): Partial<Workspace['settings']> {

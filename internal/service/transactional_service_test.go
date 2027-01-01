@@ -2067,7 +2067,7 @@ func newTestTemplateFixture(t *testing.T) *testTemplateFixture {
 			ID:       testListWorkspaceID,
 			Settings: domain.WorkspaceSettings{SecretKey: "test-secret-key"},
 			Integrations: []domain.Integration{{ID: testListIntegrationID, Type: "email", EmailProvider: domain.EmailProvider{
-				Kind: domain.EmailProviderKindSparkPost,
+				Kind: domain.EmailProviderKindPostmark,
 				Senders: []domain.EmailSender{
 					{ID: "other", Email: "other@example.com", Name: "Other", IsDefault: true},
 					{ID: testListSenderID, Email: "sender@example.com", Name: "Sender"},

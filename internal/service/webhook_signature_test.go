@@ -176,8 +176,7 @@ func TestSNSSignature(t *testing.T) {
 
 // Requirements: SEND-148.
 func TestProvidersThatSignNothingAreAccepted(t *testing.T) {
-	for _, kind := range []domain.EmailProviderKind{domain.EmailProviderKindPostmark, domain.EmailProviderKindMailjet,
-		domain.EmailProviderKindSparkPost, domain.EmailProviderKindSMTP} {
+	for _, kind := range []domain.EmailProviderKind{domain.EmailProviderKindPostmark, domain.EmailProviderKindSMTP} {
 		_, err := newWebhookSignatures(nil).check(context.Background(), signedIntegration(kind, base64.StdEncoding.EncodeToString([]byte("unused"))), nil, []byte("{}"))
 		assert.NoError(t, err, kind)
 	}

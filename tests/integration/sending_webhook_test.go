@@ -61,6 +61,17 @@ func (b *sendingBench) receivesFrom(kind domain.EmailProviderKind, secret string
 	})
 }
 
+// providerUnsubscribe gives the engine the unsubscribe that a provider reports for an email. Two with
+// the same date are the same event, delivered again.
+func (b *sendingBench) providerUnsubscribe(messageID, address string, at time.Time) {
+	b.t.Helper()
+	at = at.Truncate(time.Second)
+	event := domain.SendReturn{Kind: domain.SendReturnKindUnsubscribe, EventID: domain.ProviderEventID("tx", domain.WebhookSourceSMTP, domain.EmailEventUnsubscribe, messageID, at.String()),
+		IntegrationID: "tx", MessageID: messageID, Address: address, At: at}
+	require.NoError(b.t, sending.NewReturns(b.repo, service.SameAddress, 3, b.log).Receive(context.Background(),
+		domain.SendDelivery{WorkspaceID: b.id, IntegrationID: "tx", Provider: domain.EmailProviderKindSMTP, Events: []domain.SendReturn{event}}))
+}
+
 // sendGridEvent is a refusal by default. fields are added, or replace.
 func sendGridEvent(address, messageID string, fields map[string]any) string {
 	event := map[string]any{"event": "bounce", "type": "bounce", "email": address, "timestamp": time.Now().Unix(), "sg_event_id": uuid.NewString(),
@@ -281,7 +292,7 @@ func TestEventStoredButNotAppliedByThePreviousEngineIsApplied(t *testing.T) {
 	}
 }
 
-func TestMailjetUnsubscribeOfAnEmailOfThePreviousEngineFollowsItsContact(t *testing.T) {
+func TestProviderUnsubscribeOfAnEmailOfThePreviousEngineFollowsItsContact(t *testing.T) {
 	b := newListsBench(t)
 	old := func(id string, listID any) {
 		mustExec(t, b.db, `INSERT INTO message_history (id, contact_email, contact_id, list_id, template_id, template_version, channel, message_data, sent_at, created_at, updated_at)
@@ -290,26 +301,20 @@ func TestMailjetUnsubscribeOfAnEmailOfThePreviousEngineFollowsItsContact(t *test
 	old("old", "news")
 	old("without a list", nil)
 	b.rename("ada@example.test", "ada@new.test")
-	b.receivesFrom(domain.EmailProviderKindMailjet, "")
-	deliver := b.webhooks(time.Minute)
-	click := func(messageID string) string {
-		return fmt.Sprintf(`{"event":"unsub","time":%d,"MessageID":42,"email":"ada@example.test","CustomID":%q}`, time.Now().Unix(), messageID)
-	}
-	require.Equal(t, http.StatusOK, deliver(click("without a list")))
+	b.providerUnsubscribe("without a list", "ada@example.test", time.Now())
 	assert.Equal(t, "news=active promo=active", b.on("ada@new.test"))
 	assert.Empty(t, b.kept("ada@example.test"))
 
-	require.Equal(t, http.StatusOK, deliver(click("old")))
+	b.providerUnsubscribe("old", "ada@example.test", time.Now())
 	assert.Equal(t, "news=unsubscribed promo=active", b.on("ada@new.test"))
 	assert.Equal(t, "news=unsubscribed", b.kept("ada@example.test"), "and whoever takes the address")
 }
 
-func TestMailjetUnsubscribeOfAnOldAutomationFindsItsList(t *testing.T) {
+func TestProviderUnsubscribeOfAnOldAutomationFindsItsList(t *testing.T) {
 	b := newListsBench(t)
 	mustExec(t, b.db, `INSERT INTO message_history (id, contact_email, contact_id, automation_id, template_id, template_version, channel, message_data, sent_at, created_at, updated_at)
 		SELECT 'old', 'ada@example.test', $1, a.id, 'tpl', 1, 'email', '{}', NOW() - interval '1 hour', NOW(), NOW() FROM automations a`, b.ada.ID)
-	b.receivesFrom(domain.EmailProviderKindMailjet, "")
-	require.Equal(t, http.StatusOK, b.webhooks(time.Minute)(fmt.Sprintf(`{"event":"unsub","time":%d,"MessageID":42,"email":"ada@example.test","CustomID":"old"}`, time.Now().Unix())))
+	b.providerUnsubscribe("old", "ada@example.test", time.Now())
 	assert.Equal(t, "news=unsubscribed promo=active", b.on("ada@example.test"))
 }
 
