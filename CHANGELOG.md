@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [47.0] - WIP
+
+### Fixes
+
+- Web Analytics shows a dash for TimeScore and leaves the CSV cells empty when a traffic source has no human sessions. A measured zero still reads as 0 seconds. A comparison shows a percentage change only when both periods have a TimeScore and the previous one is above zero.
+- Analytics queries now return only the totals and time buckets that pass the metric filters (`HAVING`). A filtered-out total used to reappear as zero, and empty rows could push matching days off the first page of results.
+
 ## [46.1] - 2027-01-01
 
 ### Improvements
