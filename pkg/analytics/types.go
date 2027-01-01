@@ -256,10 +256,10 @@ func (q *Query) GetLimit() int {
 	return MaxRows
 }
 
-// isGapFilled reports whether the rows of the query go through gap filling: its time
-// dimension has a date range.
+// A HAVING clause selects the buckets to return. Filling gaps would bring back
+// rejected buckets and could push a matching row off a limited page.
 func (q Query) isGapFilled() bool {
-	return len(q.TimeDimensions) > 0 && q.TimeDimensions[0].DateRange != nil
+	return len(q.Having) == 0 && len(q.TimeDimensions) > 0 && q.TimeDimensions[0].DateRange != nil
 }
 
 // executionQuery is the query as the database runs it. A gap-filled query reads every row of

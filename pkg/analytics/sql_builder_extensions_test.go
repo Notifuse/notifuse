@@ -344,6 +344,23 @@ func TestEmptyResultShape(t *testing.T) {
 		assert.Equal(t, 0, data[0]["bounce_rate"])
 	})
 
+	t.Run("HAVING can exclude the total or every bucket", func(t *testing.T) {
+		query := Query{
+			Measures: []string{"sessions", "median_duration"},
+			Having:   []Filter{{Member: "median_duration", Operator: "gt", Values: []string{"10"}}},
+		}
+		assert.Equal(t, []map[string]interface{}{}, run(t, query, query.Measures))
+
+		query.TimeDimensions = []TimeDimension{{
+			Dimension: "created_at", Granularity: "day",
+			DateRange: &[2]string{"2026-08-05", "2026-08-08"},
+		}}
+		query.Dimensions = []string{"channel"}
+		assert.Equal(t, []map[string]interface{}{}, run(t, query, []string{
+			"created_at_day", "channel", "sessions", "median_duration",
+		}))
+	})
+
 	t.Run("a breakdown with no matching rows is empty, not one phantom row", func(t *testing.T) {
 		// Filling it in would put a row with an empty dimension and zero
 		// measures at the top of every table, which reads as real data and
