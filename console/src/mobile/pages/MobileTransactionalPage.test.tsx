@@ -199,8 +199,15 @@ describe('MobileTransactionalPage, the list', () => {
     expect(lastStatsArgs().enabled).toBe(false)
   })
 
-  it('reads no delivery from an SMTP provider, which reports none', async () => {
+  it('reads the deliveries an SMTP server reported', async () => {
     state.smtp = true
+    renderPage()
+    expect(await screen.findByRole('button', { name: /Order shipped/ })).toHaveTextContent('Delivered99.4%')
+  })
+
+  it('reads no delivery from an SMTP server that reported none', async () => {
+    state.smtp = true
+    state.stats = new Map([['order_shipped', stats({ delivered: 0, bounced: 0 })]])
     renderPage()
     const shipped = await screen.findByRole('button', { name: /Order shipped/ })
     expect(shipped).toHaveTextContent('Delivered—')

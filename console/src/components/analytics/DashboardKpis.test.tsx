@@ -47,6 +47,7 @@ import type { DashboardPeriods } from './dashboardPeriods'
 
 const periods: DashboardPeriods = {
   days: 30,
+  endsWith: 'yesterday',
   preset: 'previous_30_days',
   current: {
     startDay: '2026-10-12',
@@ -165,6 +166,22 @@ describe('DashboardKpis', () => {
     )
   })
 
+  it('counts the new contacts of the previous month itself, and says so', async () => {
+    const october = {
+      startDay: '2026-10-01',
+      endDay: '2026-10-31',
+      startUtc: '2026-09-30T22:00:00.000Z',
+      endUtc: '2026-10-31T22:59:59.999Z'
+    }
+    renderKpis({
+      periods: { ...periods, days: 31, preset: 'previous_month', endsWith: 'previous_month', current: october, recent: october }
+    })
+    fireEvent.mouseEnter(await screen.findByText('+1,204 over 31 d'))
+    expect(await screen.findByText('Added during the previous month')).toBeInTheDocument()
+    const asked = query.mock.calls.map(([q]) => q as AnalyticsQuery).find((q) => q.schema === 'contacts' && q.filters)
+    expect(asked?.filters?.[0].values).toEqual([october.startUtc, october.endUtc])
+  })
+
   it('shows contacts, sends, rates and visits with their change', async () => {
     renderKpis()
 
@@ -211,6 +228,7 @@ describe('DashboardKpis', () => {
     query.mockImplementation(() => new Promise(() => {}))
     const week: DashboardPeriods = {
       days: 7,
+      endsWith: 'yesterday',
       preset: 'previous_7_days',
       current: { ...periods.current, startDay: '2026-11-04', startUtc: '2026-11-03T23:00:00.000Z' },
       previous: { ...periods.previous, startDay: '2026-10-28', startUtc: '2026-10-27T23:00:00.000Z' },

@@ -407,8 +407,15 @@ describe('TransactionalDetail', () => {
     expect(q.filters).toEqual([{ member: 'transactional_notification_id', operator: 'equals', values: ['reset'] }])
   })
 
-  it('shows dashes for delivery and bounces with SMTP, not links', async () => {
+  it('shows the rates an SMTP server reported, for this notification or another of the list', async () => {
     renderDetail(props({ smtp: true }))
+    await screen.findByText('Name reset')
+    expect(within(kpi('Delivered')).getByText('98.0%')).toBeInTheDocument()
+    expect(within(kpi('Bounced')).getByText('3.0%')).toBeInTheDocument()
+  })
+
+  it('shows dashes for delivery and bounces when an SMTP server reported none, not links', async () => {
+    renderDetail(props({ smtp: true, stats: new Map([['reset', { ...stats, delivered: 0, bounced: 0 }]]) }))
     await screen.findByText('Name reset')
 
     expect(within(kpi('Delivered')).getByText('—').closest('a')).toBeNull()

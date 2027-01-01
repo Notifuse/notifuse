@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useImperativeHandle, useMemo, useState, type Ref } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -32,13 +32,34 @@ const CATEGORIES: RetentionCategory[] = [
 
 const DEFAULTS_KEY = ['data-retention-defaults'] as const
 
+/** What the drawer's save bar needs to know about the edited periods. */
+export interface RetentionDefaultsState {
+  dirty: boolean
+  /** A period is under its category's minimum: the server would refuse it. */
+  tooShort: boolean
+}
+
+export interface RetentionDefaultsHandle {
+  /** Stores the edited periods. Rejects when the server refuses them; the error is already shown. */
+  save: () => Promise<void>
+  discard: () => void
+}
+
+interface RetentionDefaultsSectionProps {
+  handleRef: Ref<RetentionDefaultsHandle>
+  onStateChange: (state: RetentionDefaultsState) => void
+  /** The drawer is saving: the periods cannot change until it is done. */
+  saving?: boolean
+}
+
 /**
- * The deployment's default periods (root), in the system settings drawer. Saved on its own
- * route, without the restart the rest of the drawer needs.
+ * The deployment's default periods (root), in the system settings drawer. They have their own
+ * route, without the restart the rest of the drawer needs, but no Save button of their own: the
+ * drawer's save bar stores them through `handleRef`.
  */
-export function RetentionDefaultsSection() {
+export function RetentionDefaultsSection({ handleRef, onStateChange, saving }: RetentionDefaultsSectionProps) {
   const { t } = useLingui()
-  const { data, isLoading, error } = useQuery({ queryKey: DEFAULTS_KEY, queryFn: () => dataRetentionApi.getDefaults() })
+  const { data, isLoading } = useQuery({ queryKey: DEFAULTS_KEY, queryFn: () => dataRetentionApi.getDefaults() })
   return (
     <section aria-labelledby="retention-defaults-title" className="flex flex-col gap-3">
       <div id="retention-defaults-title">
@@ -51,16 +72,27 @@ export function RetentionDefaultsSection() {
       </Text>
       {isLoading ? (
         <Skeleton active />
-      ) : error || !data ? (
+      ) : !data ? (
         <Alert type="error" showIcon message={t`Could not load the data retention defaults`} />
       ) : (
-        <DefaultsForm key={JSON.stringify(data.stored)} view={data} />
+        <DefaultsForm
+          key={JSON.stringify(data.stored)}
+          view={data}
+          handleRef={handleRef}
+          onStateChange={onStateChange}
+          saving={saving}
+        />
       )}
     </section>
   )
 }
 
-function DefaultsForm({ view }: { view: RetentionDefaultsView }) {
+function DefaultsForm({
+  view,
+  handleRef,
+  onStateChange,
+  saving
+}: RetentionDefaultsSectionProps & { view: RetentionDefaultsView }) {
   const { t, i18n } = useLingui()
   const { message } = App.useApp()
   const queryClient = useQueryClient()
@@ -80,6 +112,8 @@ function DefaultsForm({ view }: { view: RetentionDefaultsView }) {
   const save = useMutation({
     mutationFn: (categories: RetentionDays) => dataRetentionApi.setDefaults(categories),
     onSuccess: async (response) => {
+      // The form follows what was stored, even when reading it back fails.
+      queryClient.setQueryData<RetentionDefaultsView>(DEFAULTS_KEY, (current) => current && { ...current, ...response })
       message.success(
         response.stored.pending
           ? t`Saved. The defaults that delete more take effect in 7 days.`
@@ -101,6 +135,18 @@ function DefaultsForm({ view }: { view: RetentionDefaultsView }) {
   const minimum = (category: RetentionCategory) => specs.find((spec) => spec.category === category)?.min_days ?? 0
   const suggested = (category: RetentionCategory) => specs.find((spec) => spec.category === category)?.suggested_days ?? 365
   const tooShort = CATEGORIES.some((c) => draft[c] > 0 && draft[c] < minimum(c))
+  useEffect(() => {
+    onStateChange({ dirty, tooShort })
+  }, [dirty, tooShort, onStateChange])
+  // Without the form, there is nothing left to save.
+  useEffect(() => () => onStateChange({ dirty: false, tooShort: false }), [onStateChange])
+  useImperativeHandle(handleRef, () => ({
+    save: async () => {
+      await save.mutateAsync(draft)
+    },
+    discard: () => setDraft(initial)
+  }))
+
   const pending = view.stored?.pending
   const waiting = pending
     ? CATEGORIES.filter((c) => (pending.categories[c] ?? view.defaults[c]) !== view.defaults[c]).map(
@@ -122,6 +168,7 @@ function DefaultsForm({ view }: { view: RetentionDefaultsView }) {
                 days={days}
                 onDays={suggested(category)}
                 label={label}
+                disabled={saving || save.isPending}
                 offOnly={locked && (specs.find((spec) => spec.category === category)?.default_days ?? 0) === 0}
                 onChange={(next) => setDraft((d) => ({ ...d, [category]: next }))}
               />
@@ -147,19 +194,6 @@ function DefaultsForm({ view }: { view: RetentionDefaultsView }) {
           }
         />
       ) : null}
-      <div className="flex items-center justify-between gap-3">
-        <Text type="secondary" className="text-xs">
-          {t`Saved on its own: the server does not restart.`}
-        </Text>
-        <div className="flex gap-2">
-          <Button size="small" disabled={!dirty} onClick={() => setDraft(initial)}>
-            {t`Discard`}
-          </Button>
-          <Button size="small" type="primary" disabled={!dirty || tooShort} loading={save.isPending} onClick={() => save.mutate(draft)}>
-            {t`Save the defaults`}
-          </Button>
-        </div>
-      </div>
     </div>
   )
 }

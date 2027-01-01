@@ -8,7 +8,7 @@ import type { TransactionalPeriod } from '../../components/transactional/transac
 import type { TransactionalPeriods } from '../../components/transactional/period'
 import { transactionalAnalytics } from '../../components/transactional/transactionalClient'
 import { useCurrentStats } from '../../components/transactional/useTransactionalStats'
-import { parseDaily, statsOf, statsRates, type DailyPoint } from '../../components/transactional/transactionalStats'
+import { parseDaily, reportedEvents, statsOf, statsRates, type DailyPoint } from '../../components/transactional/transactionalStats'
 import { formatSeriesDay } from '../../components/transactional/transactionalTime'
 import { CARD, MobileBack, MobileFigure, MobileSectionTitle, MobileStateCard } from '../ui'
 
@@ -121,13 +121,14 @@ function Figures({ workspace, notificationId, smtp, period, periods, timezone }:
 
   const stats = current.data ? statsOf(current.data.stats, notificationId) : undefined
   const rates = stats ? statsRates(stats) : undefined
+  const reported = reportedEvents(smtp, current.data?.stats)
   const rate = (value: number | null | undefined) => (value === null || value === undefined ? '—' : percent(value))
 
   return (
     <>
       <section aria-label={t`Key figures`} className="grid grid-cols-2 gap-2">
         <MobileFigure label={t`Sends`} value={stats ? int(stats.sent) : '—'} />
-        <MobileFigure label={t`Delivered`} value={smtp ? '—' : rate(rates?.delivered)} />
+        <MobileFigure label={t`Delivered`} value={reported.deliveries ? rate(rates?.delivered) : '—'} />
         <MobileFigure label={t`Open rate`} value={rate(rates?.opens.rate)} />
         <MobileFigure label={t`Click rate`} value={rate(rates?.clicks.rate)} />
       </section>

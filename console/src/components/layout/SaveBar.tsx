@@ -59,6 +59,7 @@ export function SaveBar({
   // Sections pass an inline handler, so a ref keeps the shortcut pointed at the
   // current one without rebinding the listener on every render.
   const onSaveRef = useRef(onSave)
+  const barRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     onSaveRef.current = onSave
   })
@@ -69,8 +70,10 @@ export function SaveBar({
   useEffect(() => {
     if (!canSave) return
     const onKeyDown = (event: KeyboardEvent) => {
-      // A drawer or a modal over the page has its own form: the shortcut is not this bar's there.
-      if (event.target instanceof Element && event.target.closest('.ant-drawer, .ant-modal')) return
+      // A drawer or a modal over this form has its own: the shortcut is not this bar's there,
+      // unless the bar sits in that same drawer.
+      const overlay = event.target instanceof Element ? event.target.closest('.ant-drawer, .ant-modal') : null
+      if (overlay && !overlay.contains(barRef.current)) return
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
         event.preventDefault()
         onSaveRef.current()
@@ -91,7 +94,7 @@ export function SaveBar({
   return (
     <>
       {dirty ? (
-        <div className="sticky bottom-3 z-10 mt-8">
+        <div ref={barRef} className="sticky bottom-3 z-10 mt-8">
           <div
             role="status"
             aria-live="polite"

@@ -1224,6 +1224,7 @@ func seedOIDCSettings(t *testing.T, settingRepo *mockSettingRepository) {
 	encryptedSMTPPassword, err := crypto.EncryptString("real-smtp-password", testSecretKey)
 	require.NoError(t, err)
 	_ = settingRepo.Set(ctx, "encrypted_smtp_password", encryptedSMTPPassword)
+	_ = settingRepo.Set(ctx, "smtp_host", "smtp.example.com")
 
 	_ = settingRepo.Set(ctx, "is_installed", "true")
 	_ = settingRepo.Set(ctx, "root_email", testRootEmail)

@@ -32,7 +32,7 @@ const renderChart = (props: Partial<Parameters<typeof SendsPerDayChart>[0]> = {}
         points={points}
         loading={false}
         onRetry={() => {}}
-        smtp={false}
+        reported={{ deliveries: true, bounces: true }}
         today="2026-11-12"
         period="30d"
         onPeriodChange={() => {}}
@@ -60,7 +60,7 @@ describe('SendsPerDayChart', () => {
   })
 
   it('shows sent and failed for SMTP, which reports no delivery', () => {
-    renderChart({ smtp: true })
+    renderChart({ reported: { deliveries: false, bounces: false } })
     expect(captured?.series.map((s) => [s.name, s.data])).toEqual([
       ['Sent', [10, 20, 3]],
       ['Failed', [2, 0, 1]]
@@ -68,6 +68,13 @@ describe('SendsPerDayChart', () => {
     const tooltip = captured?.tooltip.formatter([{ dataIndex: 0 }]) ?? ''
     expect(tooltip).toContain('Failed')
     expect(tooltip).not.toContain('Delivered')
+  })
+
+  it('keeps the sent bars and counts the bounces when an SMTP server reports only those', () => {
+    renderChart({ reported: { deliveries: false, bounces: true } })
+    expect(captured?.series.map((s) => s.name)).toEqual(['Sent', 'Failed'])
+    expect(captured?.tooltip.formatter([{ dataIndex: 0 }])).toContain('Bounced: <b>1</b>')
+    expect(cellsOf(screen.getAllByRole('row')[0])).toEqual(['Day', 'Sent', 'Bounced', 'Failed'])
   })
 
   it("gives every count of a day in its tooltip, and marks today's bar as partial", () => {
@@ -97,7 +104,7 @@ describe('SendsPerDayChart', () => {
           loading={false}
           error={new Error('x')}
           onRetry={onRetry}
-          smtp={false}
+          reported={{ deliveries: true, bounces: true }}
           today=""
           period="30d"
           onPeriodChange={() => {}}
@@ -122,7 +129,7 @@ describe('SendsPerDayChart', () => {
   })
 
   it('gives sent and failed only in the table for SMTP', () => {
-    renderChart({ smtp: true })
+    renderChart({ reported: { deliveries: false, bounces: false } })
     const table = screen.getByRole('table', { name: 'Sends per day' })
     const header = within(table).getAllByRole('row')[0]
     expect(
@@ -148,7 +155,7 @@ describe('SendsPerDayChart', () => {
           }))}
           loading={false}
           onRetry={() => {}}
-          smtp={false}
+          reported={{ deliveries: true, bounces: true }}
           today="2026-11-12"
           period="30d"
           onPeriodChange={() => {}}

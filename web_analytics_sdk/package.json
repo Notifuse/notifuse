@@ -1,6 +1,6 @@
 {
   "name": "@notifuse/web-analytics-sdk",
-  "version": "46.0.0",
+  "version": "46.1.0",
   "private": true,
   "type": "module",
   "description": "Ultra-reliable web analytics SDK for tracking TimeScore metrics with millisecond precision",
@@ -59,14 +59,14 @@
     "vitest": "^4.1.12"
   },
   "dependencies": {
-    "ua-parser-js": "^2.0.0"
+    "ua-parser-js": "^2.0.11"
   },
   "engines": {
     "node": ">=18.0.0"
   },
   "overrides": {
     "@typescript-eslint/typescript-estree": {
-      "minimatch": ">=11.0.10"
+      "minimatch": "^11.0.25"
     }
   }
 }

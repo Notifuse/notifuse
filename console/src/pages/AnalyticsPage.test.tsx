@@ -213,6 +213,23 @@ describe('AnalyticsPage', () => {
     expect(screen.getByTestId('chart')).toHaveTextContent('clicks')
   })
 
+  it('offers the current and the previous calendar month', () => {
+    renderPage()
+    fireEvent.click(screen.getByText('This month'))
+    expect(lastSearch({})).toEqual({ period: 'this_month' })
+    fireEvent.click(screen.getByText('Previous month'))
+    expect(lastSearch({})).toEqual({ period: 'previous_month' })
+  })
+
+  it('counts today in the current month', () => {
+    state.search = { period: 'this_month' }
+    renderPage()
+    const { current, endsWith } = state.kpiPeriods.at(-1)!
+    expect(endsWith).toBe('today')
+    expect(current.startDay.slice(8)).toBe('01')
+    expect(current.startDay.slice(0, 7)).toBe(current.endDay.slice(0, 7))
+  })
+
   it('ignores a period or a metric it does not know', () => {
     state.search = { period: '14d', metric: 'bounces' }
     renderPage()

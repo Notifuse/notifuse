@@ -27,15 +27,15 @@ func TestPreserveEmailProviderSecrets_KeepsStoredCredentialWhenClientSendsNone(t
 			name: "smtp password",
 			existing: domain.EmailProvider{
 				Kind: domain.EmailProviderKindSMTP,
-				SMTP: &domain.SMTPSettings{Host: "old.example.com", EncryptedPassword: "stored-cipher"},
+				SMTP: &domain.SMTPSettings{Host: "smtp.example.com", EncryptedPassword: "stored-cipher"},
 			},
 			incoming: domain.EmailProvider{
 				Kind: domain.EmailProviderKindSMTP,
-				SMTP: &domain.SMTPSettings{Host: "new.example.com"},
+				SMTP: &domain.SMTPSettings{Host: "smtp.example.com", EHLOHostname: "mail.example.com"},
 			},
 			assert: func(t *testing.T, got domain.EmailProvider) {
 				assert.Equal(t, "stored-cipher", got.SMTP.EncryptedPassword, "credential must survive an edit that does not mention it")
-				assert.Equal(t, "new.example.com", got.SMTP.Host, "the edit itself must still apply")
+				assert.Equal(t, "mail.example.com", got.SMTP.EHLOHostname, "the edit itself must still apply")
 			},
 		},
 		{
@@ -131,7 +131,7 @@ func TestPreserveEmailProviderSecrets_KeepsStoredCredentialWhenClientSendsNone(t
 			updated := &domain.Integration{EmailProvider: tc.incoming}
 			existing := &domain.Integration{EmailProvider: tc.existing}
 
-			preserveEmailProviderSecrets(updated, existing)
+			assert.NoError(t, preserveEmailProviderSecrets(updated, existing))
 
 			tc.assert(t, updated.EmailProvider)
 		})
@@ -150,7 +150,7 @@ func TestPreserveEmailProviderSecrets_DoesNotOverrideAnIntentionalRotation(t *te
 			SMTP: &domain.SMTPSettings{EncryptedPassword: "stored-cipher"},
 		}}
 
-		preserveEmailProviderSecrets(updated, existing)
+		assert.NoError(t, preserveEmailProviderSecrets(updated, existing))
 
 		assert.Equal(t, "brand-new-password", updated.EmailProvider.SMTP.Password)
 		assert.Empty(t, updated.EmailProvider.SMTP.EncryptedPassword,
@@ -169,16 +169,16 @@ func TestPreserveEmailProviderSecrets_DoesNotResurrectAcrossProviders(t *testing
 		SMTP: &domain.SMTPSettings{EncryptedPassword: "stored-smtp-cipher"},
 	}}
 
-	preserveEmailProviderSecrets(updated, existing)
+	assert.NoError(t, preserveEmailProviderSecrets(updated, existing))
 
 	assert.Nil(t, updated.EmailProvider.SMTP, "a provider the caller did not send must not be conjured up")
 	assert.Equal(t, "new-sendgrid-key", updated.EmailProvider.SendGrid.APIKey)
 }
 
 func TestPreserveEmailProviderSecrets_IsSafeOnNils(t *testing.T) {
-	assert.NotPanics(t, func() { preserveEmailProviderSecrets(nil, nil) })
-	assert.NotPanics(t, func() { preserveEmailProviderSecrets(&domain.Integration{}, nil) })
-	assert.NotPanics(t, func() { preserveEmailProviderSecrets(&domain.Integration{}, &domain.Integration{}) })
+	assert.NotPanics(t, func() { _ = preserveEmailProviderSecrets(nil, nil) })
+	assert.NotPanics(t, func() { _ = preserveEmailProviderSecrets(&domain.Integration{}, nil) })
+	assert.NotPanics(t, func() { _ = preserveEmailProviderSecrets(&domain.Integration{}, &domain.Integration{}) })
 }
 
 // Testing a saved integration must not authenticate with a blank credential.
@@ -202,11 +202,11 @@ func TestHydrateEmailProviderCredentials(t *testing.T) {
 	}{
 		{
 			name:     "smtp password",
-			stored:   domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, SMTP: &domain.SMTPSettings{Password: "stored-pw"}},
-			incoming: domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, SMTP: &domain.SMTPSettings{Host: "smtp.example.com"}},
+			stored:   domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, SMTP: &domain.SMTPSettings{Host: "smtp.example.com", Password: "stored-pw"}},
+			incoming: domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, SMTP: &domain.SMTPSettings{Host: "smtp.example.com", Port: 465}},
 			assert: func(t *testing.T, got domain.EmailProvider) {
 				assert.Equal(t, "stored-pw", got.SMTP.Password)
-				assert.Equal(t, "smtp.example.com", got.SMTP.Host, "non-credential edits still apply")
+				assert.Equal(t, 465, got.SMTP.Port, "non-credential edits still apply")
 			},
 		},
 		{
@@ -250,7 +250,7 @@ func TestHydrateEmailProviderCredentials(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			incoming := tc.incoming
-			hydrateEmailProviderCredentials(&incoming, &tc.stored)
+			assert.NoError(t, hydrateEmailProviderCredentials(&incoming, &tc.stored))
 			tc.assert(t, incoming)
 		})
 	}
@@ -262,7 +262,7 @@ func TestHydrateEmailProviderCredentialsNeverOverwritesASuppliedOne(t *testing.T
 	stored := domain.EmailProvider{Kind: domain.EmailProviderKindSendGrid, SendGrid: &domain.SendGridSettings{APIKey: "stored"}}
 	incoming := domain.EmailProvider{Kind: domain.EmailProviderKindSendGrid, SendGrid: &domain.SendGridSettings{APIKey: "typed-in"}}
 
-	hydrateEmailProviderCredentials(&incoming, &stored)
+	assert.NoError(t, hydrateEmailProviderCredentials(&incoming, &stored))
 	assert.Equal(t, "typed-in", incoming.SendGrid.APIKey)
 }
 
@@ -272,13 +272,13 @@ func TestHydrateEmailProviderCredentialsDoesNotCrossProviders(t *testing.T) {
 	stored := domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, SMTP: &domain.SMTPSettings{Password: "stored"}}
 	incoming := domain.EmailProvider{Kind: domain.EmailProviderKindSendGrid, SendGrid: &domain.SendGridSettings{APIKey: "new"}}
 
-	hydrateEmailProviderCredentials(&incoming, &stored)
+	assert.NoError(t, hydrateEmailProviderCredentials(&incoming, &stored))
 	assert.Nil(t, incoming.SMTP, "a provider block the caller did not send must not be conjured up")
 	assert.Equal(t, "new", incoming.SendGrid.APIKey)
 }
 
 func TestHydrateEmailProviderCredentialsIsSafeOnNils(t *testing.T) {
-	assert.NotPanics(t, func() { hydrateEmailProviderCredentials(nil, nil) })
-	assert.NotPanics(t, func() { hydrateEmailProviderCredentials(&domain.EmailProvider{}, nil) })
-	assert.NotPanics(t, func() { hydrateEmailProviderCredentials(&domain.EmailProvider{}, &domain.EmailProvider{}) })
+	assert.NotPanics(t, func() { _ = hydrateEmailProviderCredentials(nil, nil) })
+	assert.NotPanics(t, func() { _ = hydrateEmailProviderCredentials(&domain.EmailProvider{}, nil) })
+	assert.NotPanics(t, func() { _ = hydrateEmailProviderCredentials(&domain.EmailProvider{}, &domain.EmailProvider{}) })
 }

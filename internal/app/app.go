@@ -1976,6 +1976,7 @@ func (a *App) InitHandlers() error {
 		a.config.EnvValues.RequireTwoFactor,
 	)
 	a.settingsHandler.SetBootID(setupHandler.BootID())
+	a.settingsHandler.SetDemo(a.config.IsDemo())
 	workspaceHandler := httpHandler.NewWorkspaceHandler(
 		a.workspaceService,
 		a.authService,
@@ -2000,6 +2001,7 @@ func (a *App) InitHandlers() error {
 		a.config.Security.PreviousSecretKeys,
 	)
 	emailHandler := httpHandler.NewEmailHandler(a.emailService, getJWTSecret, a.logger, a.config.Security.SecretKey, trackingWorkspaces, a.config.APIEndpoint)
+	emailHandler.SetDemo(a.config.IsDemo())
 	webVersionHandler := httpHandler.NewWebVersionHandler(
 		service.NewWebVersionService(trackingWorkspaces, a.workspaceRepo, a.messageHistoryRepo, a.templateRepo, a.config.APIEndpoint, a.logger),
 		a.rateLimiter,

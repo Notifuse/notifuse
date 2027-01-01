@@ -5,6 +5,7 @@ import { i18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
 import { TestEmailModal } from './TestEmailModal'
 import { emailService } from '../../../services/api/email'
+import { ApiError } from '../../../services/api/errors'
 import type { EmailProvider } from '../../../services/api/types'
 
 vi.mock('../../../services/api/email', () => ({ emailService: { testProvider: vi.fn() } }))
@@ -49,6 +50,17 @@ describe('TestEmailModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send test email' }))
 
     expect(await screen.findByText('Failed to send test email: bad key')).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('says why the server refused the test', async () => {
+    const refusal = 'enter the SMTP password or secrets again: the server changed or TLS was turned off'
+    vi.mocked(emailService.testProvider).mockRejectedValue(new ApiError(refusal, 400))
+    const onClose = show()
+    fireEvent.change(screen.getByLabelText('Send to'), { target: { value: 'me@acme.com' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send test email' }))
+
+    expect(await screen.findByText(refusal)).toBeInTheDocument()
     expect(onClose).not.toHaveBeenCalled()
   })
 })

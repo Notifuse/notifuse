@@ -115,6 +115,15 @@ describe('SaveBar', () => {
     expect(onSave).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps Cmd/Ctrl+S when the bar itself sits in the drawer', () => {
+    const { container, onSave } = renderBar()
+    container.className = 'ant-drawer'
+    const input = document.createElement('input')
+    container.appendChild(input)
+    fireEvent.keyDown(input, { key: 's', ctrlKey: true })
+    expect(onSave).toHaveBeenCalledTimes(1)
+  })
+
   it('releases the shortcut and the leave guard while the save is in flight', () => {
     // A second Cmd+S mid-request would submit the form twice.
     const { onSave } = renderBar({ saving: true })

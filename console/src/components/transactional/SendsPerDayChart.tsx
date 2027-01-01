@@ -5,7 +5,7 @@ import { useLingui } from '@lingui/react/macro'
 import { Panel, useNumberFormat } from '../layout'
 import { colors, typography } from '../../theme/tokens'
 import { LoadError } from './LoadError'
-import type { DailyPoint } from './transactionalStats'
+import type { DailyPoint, ReportedEvents } from './transactionalStats'
 import type { TransactionalPeriod } from './transactionalSearch'
 import { formatSeriesDay } from './transactionalTime'
 
@@ -14,8 +14,8 @@ interface SendsPerDayChartProps {
   loading: boolean
   error?: unknown
   onRetry: () => void
-  /** SMTP reports no delivery nor bounce: the bars are Sent and Failed. */
-  smtp: boolean
+  /** Without deliveries, the bars are Sent and Failed. */
+  reported: ReportedEvents
   /** The workspace's today, YYYY-MM-DD: its bar is partial. */
   today: string
   period: TransactionalPeriod
@@ -36,7 +36,7 @@ export function SendsPerDayChart({
   loading,
   error,
   onRetry,
-  smtp,
+  reported,
   today,
   period,
   onPeriodChange
@@ -53,6 +53,12 @@ export function SendsPerDayChart({
     today: t`Today, so far`
   }
 
+  // The figures of a day, in the tooltip and in the table.
+  const columns: [string, (point: DailyPoint) => number][] = [[labels.sent, (point) => point.sent]]
+  if (reported.deliveries) columns.push([labels.delivered, (point) => point.delivered])
+  if (reported.bounces) columns.push([labels.bounced, (point) => point.bounced])
+  columns.push([labels.failed, (point) => point.failed])
+
   const empty = !points || points.every((point) => point.sent === 0 && point.failed === 0)
 
   const option = useMemo(() => {
@@ -67,7 +73,7 @@ export function SendsPerDayChart({
       color,
       itemStyle: top ? { borderRadius: [2, 2, 0, 0] } : undefined
     })
-    const series = smtp
+    const series = !reported.deliveries
       ? [
           stack(
             labels.sent,
@@ -115,17 +121,7 @@ export function SendsPerDayChart({
           if (!Array.isArray(params) || params.length === 0) return ''
           const point = points[params[0].dataIndex]
           if (!point) return ''
-          const rows: [string, number][] = smtp
-            ? [
-                [labels.sent, point.sent],
-                [labels.failed, point.failed]
-              ]
-            : [
-                [labels.sent, point.sent],
-                [labels.delivered, point.delivered],
-                [labels.bounced, point.bounced],
-                [labels.failed, point.failed]
-              ]
+          const rows = columns.map(([name, value]): [string, number] => [name, value(point)])
           const head = escapeHtml(formatSeriesDay(point.day, i18n.locale))
           const note = point.day === today ? `<div style="color:${colors.ink3}">${escapeHtml(labels.today)}</div>` : ''
           return `<div style="font-weight:600;margin-bottom:4px">${head}</div>${rows
@@ -154,7 +150,7 @@ export function SendsPerDayChart({
     }
     // the labels follow the language, which re-renders the sheet anyway
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [points, smtp, today, i18n.locale, int, compact])
+  }, [points, reported.deliveries, reported.bounces, today, i18n.locale, int, compact])
 
   let body
   if (error) body = <LoadError onRetry={onRetry} error={error} />
@@ -171,17 +167,6 @@ export function SendsPerDayChart({
       </div>
     )
   else {
-    const columns: [string, (point: DailyPoint) => number][] = smtp
-      ? [
-          [labels.sent, (point) => point.sent],
-          [labels.failed, (point) => point.failed]
-        ]
-      : [
-          [labels.sent, (point) => point.sent],
-          [labels.delivered, (point) => point.delivered],
-          [labels.bounced, (point) => point.bounced],
-          [labels.failed, (point) => point.failed]
-        ]
     body = (
       <>
         {/* The bars say nothing to a screen reader: the same days are read from the table. */}

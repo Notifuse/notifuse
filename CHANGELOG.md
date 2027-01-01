@@ -2,11 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
-## [46.1] - Unreleased
+## [46.1] - 2027-01-01
+
+### Improvements
+
+- A username that is also the password, such as a Postmark server API token, now shows as `••••••••` in the system settings and the SMTP integrations. The audit log hides it too. Entering a new password updates it as well.
+- Saved credentials are asked again when their server changes: the **Base URL** of an OpenAI or Firecrawl integration, the SparkPost endpoint, the SMTP host, and the SMTP and SSO settings of the instance. Test emails follow the same rule, and so does turning TLS off for SMTP. If `SMTP_PASSWORD` or `OIDC_CLIENT_SECRET` is set in the environment, change the server there too. Another path on the same host, or another SMTP port, keeps the saved credential.
+- The console shows why the server refused to save or test an email provider.
+- The system settings have a single **Save** button, in the bar that appears at the bottom of the panel once something has changed, as in the workspace settings. It also saves the data retention defaults, which had their own button. Changing only those defaults still does not restart the server.
+- The dashboard can show the current calendar month, today included, and the previous one, in the workspace's time zone, next to the last 7, 30 and 90 days (#771).
+- With an SMTP provider, the **Transactional** page shows delivery and bounce rates once the SMTP server reports these events to Notifuse, as the dashboard and the logs already did. It always showed a dash.
 
 ### Fixes
 
-- SendGrid: a temporary refusal no longer marks the contact as bounced on its lists. SendGrid sends it as a bounce of type `blocked`, which Notifuse took for a permanent one. It now counts as a soft bounce.
+- The system settings can be saved again when environment variables turn the SMTP bridge on without a domain. The **Save** button did nothing in that case, so two-factor authentication could not be required from the console. When a field is wrong, the console now says so and scrolls to it.
+- SendGrid: a bounce of type `blocked`, which is a temporary refusal, now counts as a soft bounce. A single one no longer marks the contact as bounced on its lists. Several in a row still do, as with any soft bounce.
 - SendGrid: a webhook delivery is no longer refused as a whole when one of its emails, sent by another application of the same account, has a category.
 
 ## [46.0] - 2026-12-27

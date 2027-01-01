@@ -46,6 +46,52 @@ describe('resolveDashboardPeriods', () => {
     expect(current.endUtc).toBe('2026-11-10T23:59:59.999Z')
   })
 
+  it('says where the periods in days end', () => {
+    for (const period of ['7d', '30d', '90d'] as const) {
+      expect(resolveDashboardPeriods(period, 'Europe/Paris').endsWith).toBe('yesterday')
+    }
+  })
+
+  describe('calendar months', () => {
+    it('runs from the 1st to today included, against as many days before', () => {
+      const periods = resolveDashboardPeriods('this_month', 'Europe/Paris')
+      expect([periods.current.startDay, periods.current.endDay]).toEqual(['2026-11-01', '2026-11-11'])
+      expect([periods.previous.startDay, periods.previous.endDay]).toEqual(['2026-10-21', '2026-10-31'])
+      expect(periods.current.startUtc).toBe('2026-10-31T23:00:00.000Z')
+      expect(periods.current.endUtc).toBe('2026-11-11T22:59:59.999Z')
+      expect(periods).toMatchObject({ days: 11, preset: 'this_month', endsWith: 'today' })
+      // The new contacts of the last 11 days are those of the month.
+      expect(periods.recent).toEqual(periods.current)
+    })
+
+    it('covers the whole previous month, its new contacts included', () => {
+      const periods = resolveDashboardPeriods('previous_month', 'Europe/Paris')
+      expect([periods.current.startDay, periods.current.endDay]).toEqual(['2026-10-01', '2026-10-31'])
+      expect([periods.previous.startDay, periods.previous.endDay]).toEqual(['2026-08-31', '2026-09-30'])
+      // Paris is UTC+2 on 1 October and UTC+1 on the 31st
+      expect(periods.current.startUtc).toBe('2026-09-30T22:00:00.000Z')
+      expect(periods.current.endUtc).toBe('2026-10-31T22:59:59.999Z')
+      expect(periods).toMatchObject({ days: 31, preset: 'previous_month', endsWith: 'previous_month' })
+      expect(periods.recent).toEqual(periods.current)
+    })
+
+    it('is one day long on the 1st, by the day of the workspace', () => {
+      // 00:30 on 1 January in Paris, still 31 December in UTC
+      vi.setSystemTime(new Date('2026-12-31T23:30:00Z'))
+      const paris = resolveDashboardPeriods('this_month', 'Europe/Paris')
+      expect([paris.current.startDay, paris.current.endDay, paris.days]).toEqual(['2027-01-01', '2027-01-01', 1])
+      expect(resolveDashboardPeriods('previous_month', 'Europe/Paris').current.startDay).toBe('2026-12-01')
+      const utc = resolveDashboardPeriods('this_month', '')
+      expect([utc.current.startDay, utc.days]).toEqual(['2026-12-01', 31])
+    })
+
+    it('reads the previous month from the 31st, February included', () => {
+      vi.setSystemTime(new Date('2027-03-31T12:00:00Z'))
+      const { current, days } = resolveDashboardPeriods('previous_month', 'America/New_York')
+      expect([current.startDay, current.endDay, days]).toEqual(['2027-02-01', '2027-02-28', 28])
+    })
+  })
+
   describe('recent', () => {
     it('covers the same number of days ending today, in the workspace time zone', () => {
       const { recent } = resolveDashboardPeriods('30d', 'Europe/Paris')
