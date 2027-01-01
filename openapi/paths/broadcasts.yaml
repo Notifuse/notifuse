@@ -990,7 +990,7 @@
   post:
     summary: Test recipient feed configuration
     description: |
-      Tests the per-recipient feed configuration by fetching data for a specific contact or a random contact from the broadcast audience.
+      Tests the per-recipient feed configuration by fetching data for a specific contact, which needs read access to contacts, or for a sample contact.
       The recipient feed must be enabled for the broadcast before calling this endpoint.
     operationId: testRecipientFeed
     security:
@@ -1027,6 +1027,14 @@
           application/json:
             schema:
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
+      '403':
+        description: Forbidden - write access to broadcasts required, and read access to contacts to name one
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+            example:
+              error: 'Insufficient permissions: read access to contacts required to test the feed with a contact'
       '404':
         description: Broadcast or contact not found
         content:

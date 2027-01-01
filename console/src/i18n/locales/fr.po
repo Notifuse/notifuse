@@ -2449,7 +2449,7 @@ msgid "A one-time code to sign in or confirm an action."
 msgstr "Un code à usage unique pour se connecter ou confirmer une action."
 
 #: src/components/settings/data_retention/DataRetentionSettings.tsx:476
-#: src/components/settings/SystemSettingsDrawer.tsx:915
+#: src/components/settings/SystemSettingsDrawer.tsx:918
 msgid "A period is shorter than its category allows"
 msgstr "Une durée est plus courte que le minimum de sa catégorie"
 
@@ -3667,7 +3667,7 @@ msgstr "Autoriser les connexions MCP"
 msgid "Allowed domains"
 msgstr "Domaines autorisés"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:816
+#: src/components/settings/SystemSettingsDrawer.tsx:819
 #: src/components/setup/SsoPanel.tsx:165
 #: src/components/setup/SsoPanel.tsx:178
 msgid "Allowed email domains"
@@ -4061,7 +4061,7 @@ msgstr "Documentation de l'API"
 msgid "API endpoint"
 msgstr "Point d'accès de l'API"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:422
+#: src/components/settings/SystemSettingsDrawer.tsx:425
 msgid "API Endpoint"
 msgstr "Point d'accès API"
 
@@ -4186,7 +4186,7 @@ msgstr "S'applique à chaque icône ; la bordure propre d'une icône l'emporte."
 msgid "Applies to every icon; an icon's own settings win."
 msgstr "S'applique à chaque icône ; les réglages propres d'une icône l'emportent."
 
-#: src/components/settings/SystemSettingsDrawer.tsx:877
+#: src/components/settings/SystemSettingsDrawer.tsx:880
 msgid "Applies to every workspace that has not set its own retention, and to deployment-level entries such as sign-ins. 0 keeps every entry forever."
 msgstr "S'applique à chaque workspace qui n'a pas défini sa propre rétention, et aux entrées au niveau du déploiement comme les connexions. 0 conserve chaque entrée pour toujours."
 
@@ -4573,7 +4573,7 @@ msgstr "Entrée d'audit"
 #: src/components/logs/labels.ts:24
 #: src/components/settings/audit_logs/AuditLogsSettings.tsx:31
 #: src/components/settings/SettingsSidebar.tsx:79
-#: src/components/settings/SystemSettingsDrawer.tsx:871
+#: src/components/settings/SystemSettingsDrawer.tsx:874
 #: src/pages/LogsPage.tsx:94
 msgid "Audit log"
 msgstr "Journal d'audit"
@@ -4687,7 +4687,7 @@ msgstr "Auto"
 msgid "Auto-create accounts on first sign-in"
 msgstr "Créer automatiquement les comptes à la première connexion"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:806
+#: src/components/settings/SystemSettingsDrawer.tsx:809
 msgid "Auto-create users"
 msgstr "Création automatique des utilisateurs"
 
@@ -5067,7 +5067,7 @@ msgstr "URL de base"
 #~ msgid "Base URL (Optional)"
 #~ msgstr "URL de base (optionnelle)"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:672
+#: src/components/settings/SystemSettingsDrawer.tsx:675
 msgid "Base64 encoded TLS certificate"
 msgstr "Certificat TLS encodé en Base64"
 
@@ -5075,7 +5075,7 @@ msgstr "Certificat TLS encodé en Base64"
 #~ msgid "Base64 encoded TLS certificate. Run: cat fullchain.pem | base64 -w 0"
 #~ msgstr "Certificat TLS encodé en Base64. Exécutez : cat fullchain.pem | base64 -w 0"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:687
+#: src/components/settings/SystemSettingsDrawer.tsx:690
 msgid "Base64 encoded TLS private key"
 msgstr "Clé privée TLS encodée en Base64"
 
@@ -5688,11 +5688,11 @@ msgstr "Largeur du point de rupture"
 #~ msgid "Breakpoint Width"
 #~ msgstr "Largeur du point de rupture"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:627
+#: src/components/settings/SystemSettingsDrawer.tsx:630
 msgid "Bridge Domain"
 msgstr "Domaine du bridge"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:641
+#: src/components/settings/SystemSettingsDrawer.tsx:644
 msgid "Bridge Port"
 msgstr "Port du bridge"
 
@@ -5866,8 +5866,12 @@ msgid "Broadcasts that may still send, transactional notifications, automations 
 msgstr "Newsletters qui peuvent encore partir, notifications transactionnelles, automations et listes en double opt-in. Les newsletters déjà envoyées et les filtres de segment portant sur un modèle ne sont pas comptés."
 
 #: src/services/api/permissions.ts:736
-msgid "Broadcasts write sends. The same switch that lets someone draft a campaign lets them push it to the entire audience — through /api/broadcasts.schedule, and again through /api/tasks.trigger and /api/tasks.reset on the underlying send task. Note that Broadcasts read does NOT give delivery statistics: open/click/bounce numbers come from /api/messages.broadcastStats and siblings, which are gated on Message History read. It also does not grant the recipient list — that is Contacts read."
-msgstr "L'écriture Newsletters envoie. Le même interrupteur qui permet de rédiger une campagne permet de la pousser à toute l'audience — via /api/broadcasts.schedule, puis de nouveau via /api/tasks.trigger et /api/tasks.reset sur la tâche d'envoi sous-jacente. Notez que la lecture Newsletters ne donne PAS les statistiques de livraison : les chiffres d'ouverture, de clic et de rejet proviennent de /api/messages.broadcastStats et de ses endpoints voisins, qui dépendent de la lecture Historique des messages. Elle ne donne pas non plus la liste des destinataires — cela relève de la lecture Contacts."
+msgid "Broadcasts write sends. The same switch that lets someone draft a campaign lets them push it to the entire audience — through /api/broadcasts.schedule, and again through /api/tasks.trigger and /api/tasks.reset on the underlying send task. Note that Broadcasts read does NOT give delivery statistics: open/click/bounce numbers come from /api/messages.broadcastStats and siblings, which are gated on Message History read. It also does not grant the recipient list — that is Contacts read, which is also needed to turn on a per-recipient data feed or change its URL, since that URL receives the record of each recipient."
+msgstr "L'écriture Newsletters envoie. Le même interrupteur qui permet de rédiger une campagne permet de la pousser à toute l'audience — via /api/broadcasts.schedule, puis de nouveau via /api/tasks.trigger et /api/tasks.reset sur la tâche d'envoi sous-jacente. Notez que la lecture Newsletters ne donne PAS les statistiques de livraison : les chiffres d'ouverture, de clic et de rejet proviennent de /api/messages.broadcastStats et de ses endpoints voisins, qui dépendent de la lecture Historique des messages. Elle ne donne pas non plus la liste des destinataires — cela relève de la lecture Contacts. Cette lecture est aussi nécessaire pour activer un flux de données par destinataire ou changer son URL, car cette URL reçoit la fiche de chaque destinataire."
+
+#: src/services/api/permissions.ts:736
+#~ msgid "Broadcasts write sends. The same switch that lets someone draft a campaign lets them push it to the entire audience — through /api/broadcasts.schedule, and again through /api/tasks.trigger and /api/tasks.reset on the underlying send task. Note that Broadcasts read does NOT give delivery statistics: open/click/bounce numbers come from /api/messages.broadcastStats and siblings, which are gated on Message History read. It also does not grant the recipient list — that is Contacts read."
+#~ msgstr "L'écriture Newsletters envoie. Le même interrupteur qui permet de rédiger une campagne permet de la pousser à toute l'audience — via /api/broadcasts.schedule, puis de nouveau via /api/tasks.trigger et /api/tasks.reset sur la tâche d'envoi sous-jacente. Notez que la lecture Newsletters ne donne PAS les statistiques de livraison : les chiffres d'ouverture, de clic et de rejet proviennent de /api/messages.broadcastStats et de ses endpoints voisins, qui dépendent de la lecture Historique des messages. Elle ne donne pas non plus la liste des destinataires — cela relève de la lecture Contacts."
 
 #: src/components/web_analytics/explore/BreakdownDrawer.tsx:179
 msgid "Broken down by"
@@ -6025,7 +6029,7 @@ msgstr "Hauteur du bouton"
 msgid "Button label"
 msgstr "Libellé du bouton"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:778
+#: src/components/settings/SystemSettingsDrawer.tsx:781
 msgid "Button Label"
 msgstr "Libellé du bouton"
 
@@ -6543,6 +6547,10 @@ msgstr "Modifié : {section}"
 msgid "Changes"
 msgstr "Modifications"
 
+#: src/components/broadcasts/RecipientFeedSettings.tsx:110
+msgid "Changing the URL needs read access to contacts."
+msgstr "Modifier l'URL nécessite la lecture des contacts."
+
 #: src/pages/SignInPage.tsx:299
 msgid "Changing your domain"
 msgstr "Changer de domaine"
@@ -6596,7 +6604,7 @@ msgstr "Canaux"
 msgid "Check for updates"
 msgstr "Vérifier les mises à jour"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:858
+#: src/components/settings/SystemSettingsDrawer.tsx:861
 msgid "Check for Updates"
 msgstr "Vérifier les mises à jour"
 
@@ -7067,7 +7075,7 @@ msgstr "Les clics n’étaient pas suivis"
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:649
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:664
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:666
-#: src/components/settings/SystemSettingsDrawer.tsx:731
+#: src/components/settings/SystemSettingsDrawer.tsx:734
 #: src/components/setup/SsoPanel.tsx:78
 msgid "Client ID"
 msgstr "Client ID"
@@ -7085,7 +7093,7 @@ msgid "Client secret"
 msgstr "Client secret"
 
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:672
-#: src/components/settings/SystemSettingsDrawer.tsx:741
+#: src/components/settings/SystemSettingsDrawer.tsx:744
 msgid "Client Secret"
 msgstr "Client Secret"
 
@@ -7309,7 +7317,7 @@ msgstr "Les colonnes nommées comme un champ de contact sont associées pour vou
 msgid "Comma-separated values"
 msgstr "Valeurs séparées par des virgules"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:827
+#: src/components/settings/SystemSettingsDrawer.tsx:830
 msgid "Comma-separated. Only these domains may auto-create accounts."
 msgstr "Séparés par des virgules. Seuls ces domaines peuvent créer automatiquement des comptes."
 
@@ -7317,7 +7325,7 @@ msgstr "Séparés par des virgules. Seuls ces domaines peuvent créer automatiqu
 msgid "Common ports: 587 (STARTTLS), 465 (implicit TLS), 25 (unencrypted)."
 msgstr "Ports courants : 587 (STARTTLS), 465 (TLS implicite), 25 (non chiffré)."
 
-#: src/components/settings/SystemSettingsDrawer.tsx:499
+#: src/components/settings/SystemSettingsDrawer.tsx:502
 msgid "Common ports: 587 (TLS), 465 (SSL), 25 (unencrypted)"
 msgstr "Ports courants : 587 (TLS), 465 (SSL), 25 (non chiffré)"
 
@@ -7909,9 +7917,13 @@ msgstr "Coordonnées"
 msgid "Contact Email"
 msgstr "Email du contact"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:154
-msgid "Contact email (leave empty for random)"
-msgstr "Email du contact (laisser vide pour aléatoire)"
+#: src/components/broadcasts/RecipientFeedSettings.tsx:164
+#~ msgid "Contact email (leave empty for random)"
+#~ msgstr "Email du contact (laisser vide pour aléatoire)"
+
+#: src/components/broadcasts/RecipientFeedSettings.tsx:164
+msgid "Contact email (optional)"
+msgstr "Email du contact (facultatif)"
 
 #: src/components/transactional/ApiCommandDrawer.tsx:166
 msgid "Contact Email:"
@@ -9439,7 +9451,7 @@ msgstr "Police personnalisée"
 msgid "Custom header"
 msgstr "En-tête personnalisé"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:592
+#: src/components/settings/SystemSettingsDrawer.tsx:595
 msgid "Custom hostname used in SMTP EHLO/HELO command. Leave empty to use default."
 msgstr "Nom d'hôte personnalisé utilisé dans la commande SMTP EHLO/HELO. Laissez vide pour utiliser la valeur par défaut."
 
@@ -9640,7 +9652,7 @@ msgstr "Pointillé"
 msgid "Data"
 msgstr "Données"
 
-#: src/components/broadcasts/compose/AdvancedRow.tsx:54
+#: src/components/broadcasts/compose/AdvancedRow.tsx:59
 msgid "Data feeds"
 msgstr "Flux de données"
 
@@ -9670,7 +9682,7 @@ msgstr "Les règles de conservation des données nécessitent une licence {tier}
 msgid "Data retention policy saved"
 msgstr "Politique de conservation des données enregistrée"
 
-#: src/components/broadcasts/compose/AdvancedRow.tsx:59
+#: src/components/broadcasts/compose/AdvancedRow.tsx:64
 msgid "Data shared by every recipient, in the global_feed variable"
 msgstr "Données communes à tous les destinataires, dans la variable global_feed"
 
@@ -9798,7 +9810,7 @@ msgstr "Marketing par défaut"
 msgid "Default periods for every workspace. A workspace that sets its own period keeps it. A default that deletes more waits 7 days, and the owners of the workspaces it reaches get an email."
 msgstr "Durées par défaut de tous les espaces de travail. Un espace de travail qui fixe sa propre durée la garde. Une valeur par défaut qui supprime davantage attend 7 jours, et les propriétaires des espaces de travail concernés reçoivent un email."
 
-#: src/components/settings/SystemSettingsDrawer.tsx:875
+#: src/components/settings/SystemSettingsDrawer.tsx:878
 msgid "Default retention (days)"
 msgstr "Rétention par défaut (jours)"
 
@@ -11618,7 +11630,7 @@ msgstr "Mode éditeur"
 msgid "EHLO hostname"
 msgstr "Nom d'hôte EHLO"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:590
+#: src/components/settings/SystemSettingsDrawer.tsx:593
 msgid "EHLO Hostname"
 msgstr "Nom d'hôte EHLO"
 
@@ -12141,7 +12153,7 @@ msgstr "Activer cette règle ?"
 msgid "Enable this translation to edit it."
 msgstr "Activez cette traduction pour la modifier."
 
-#: src/components/settings/SystemSettingsDrawer.tsx:513
+#: src/components/settings/SystemSettingsDrawer.tsx:516
 msgid "Enable TLS encryption for SMTP connection"
 msgstr "Activer le chiffrement TLS pour la connexion SMTP"
 
@@ -12165,8 +12177,8 @@ msgstr "Activer le webhook"
 #: src/components/settings/AppsSettings.tsx:173
 #: src/components/settings/BlogSettings.tsx:241
 #: src/components/settings/integrations/providerDetails.ts:54
-#: src/components/settings/SystemSettingsDrawer.tsx:617
-#: src/components/settings/SystemSettingsDrawer.tsx:702
+#: src/components/settings/SystemSettingsDrawer.tsx:620
+#: src/components/settings/SystemSettingsDrawer.tsx:705
 #: src/components/settings/WebAnalyticsSettings.tsx:216
 #: src/components/web_analytics/filters/FilterFormDrawer.tsx:219
 msgid "Enabled"
@@ -13551,7 +13563,7 @@ msgstr "Échec de l'enregistrement de l'intégration"
 msgid "Failed to save LLM integration"
 msgstr "Échec de l'enregistrement de l'intégration LLM"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:351
+#: src/components/settings/SystemSettingsDrawer.tsx:354
 msgid "Failed to save settings"
 msgstr "Échec de l'enregistrement des paramètres"
 
@@ -13636,7 +13648,7 @@ msgid "Failed to test email provider"
 msgstr "Échec du test du fournisseur d'email"
 
 #. placeholder {0}: error.message
-#: src/components/broadcasts/RecipientFeedSettings.tsx:77
+#: src/components/broadcasts/RecipientFeedSettings.tsx:80
 msgid "Failed to test recipient feed: {0}"
 msgstr "Échec du test du flux destinataire : {0}"
 
@@ -13779,7 +13791,7 @@ msgstr "Image à la une"
 #~ msgid "Featured Image URL"
 #~ msgstr "URL de l'image à la une"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:844
+#: src/components/settings/SystemSettingsDrawer.tsx:847
 msgid "Features"
 msgstr "Fonctionnalités"
 
@@ -13789,7 +13801,7 @@ msgid "Feed content"
 msgstr "Contenu des flux"
 
 #: src/components/broadcasts/GlobalFeedSettings.tsx:91
-#: src/components/broadcasts/RecipientFeedSettings.tsx:93
+#: src/components/broadcasts/RecipientFeedSettings.tsx:96
 msgid "Feed URL"
 msgstr "URL du flux"
 
@@ -14020,8 +14032,12 @@ msgid "Finished journeys older than this are deleted. Contacts are never enrolle
 msgstr "Les parcours terminés plus anciens que cette durée sont supprimés. Un contact n'est jamais inscrit deux fois dans une automation à exécution unique."
 
 #: src/services/api/permissions.ts:723
-msgid "Fire a test data-feed request for a named recipient"
-msgstr "Déclencher une requête de test du flux de données pour un destinataire nommé"
+msgid "Fire a test data-feed request (naming a contact also needs Contacts read)"
+msgstr "Déclencher une requête de test du flux de données (désigner un contact nécessite aussi la lecture Contacts)"
+
+#: src/services/api/permissions.ts:723
+#~ msgid "Fire a test data-feed request for a named recipient"
+#~ msgstr "Déclencher une requête de test du flux de données pour un destinataire nommé"
 
 #: src/services/api/permissions.ts:1005
 msgid "Fire a test delivery at the subscription's URL — write, not read, because it makes the server call out"
@@ -14390,7 +14406,7 @@ msgstr "Depuis console.anthropic.com"
 msgid "From email"
 msgstr "Email d'expédition"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:557
+#: src/components/settings/SystemSettingsDrawer.tsx:560
 msgid "From Email"
 msgstr "Email de l'expéditeur"
 
@@ -14410,7 +14426,7 @@ msgstr "Depuis Google AI Studio"
 msgid "From name"
 msgstr "Nom d'expéditeur"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:573
+#: src/components/settings/SystemSettingsDrawer.tsx:576
 msgid "From Name"
 msgstr "Nom de l'expéditeur"
 
@@ -14553,7 +14569,7 @@ msgstr "gemini-helium ou un ID de modèle personnalisé"
 
 #: src/components/settings/GeneralSettings.tsx:138
 #: src/components/settings/SettingsSidebar.tsx:67
-#: src/components/settings/SystemSettingsDrawer.tsx:395
+#: src/components/settings/SystemSettingsDrawer.tsx:398
 msgid "General"
 msgstr "Général"
 
@@ -14647,7 +14663,7 @@ msgstr "Donnez un nom au segment."
 #~ msgid "Gives this integration its own SES reputation profile and its own suppression list, so another workspace's bounces can't pause or suppress this one. AWS bills per tenant per month, based on volume."
 #~ msgstr "Donne à cette intégration son propre profil de réputation SES et sa propre liste de suppression, afin que les rejets d'un autre espace de travail ne puissent ni suspendre ni supprimer celui-ci. AWS facture par tenant et par mois, en fonction du volume."
 
-#: src/components/broadcasts/compose/AdvancedRow.tsx:58
+#: src/components/broadcasts/compose/AdvancedRow.tsx:63
 msgctxt "data feed"
 msgid "Global"
 msgstr "Global"
@@ -16131,7 +16147,7 @@ msgstr "Intégrations"
 msgid "Invalid display condition"
 msgstr "Condition d'affichage invalide"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:561
+#: src/components/settings/SystemSettingsDrawer.tsx:564
 msgid "Invalid email"
 msgstr "Email invalide"
 
@@ -16402,7 +16418,7 @@ msgstr "isolé"
 msgid "isolation requested but not provisioned"
 msgstr "isolation demandée mais non provisionnée"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:712
+#: src/components/settings/SystemSettingsDrawer.tsx:715
 #: src/components/setup/SsoPanel.tsx:66
 msgid "Issuer URL"
 msgstr "URL de l'émetteur"
@@ -16971,7 +16987,7 @@ msgstr "Laissez vide pour un serveur qui accepte les emails sans connexion"
 msgid "Leave empty for full container width"
 msgstr "Laissez vide pour la largeur complète du conteneur"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:762
+#: src/components/settings/SystemSettingsDrawer.tsx:765
 msgid "Leave empty to derive it from the API endpoint. Set it when the callback is reached through a proxy or a vanity domain."
 msgstr "Laissez vide pour la déduire du point d'accès API. Renseignez-la lorsque le callback passe par un proxy ou un domaine personnalisé."
 
@@ -16983,13 +16999,17 @@ msgstr "Laissez vide pour garder l'expéditeur du modèle. Seuls les expéditeur
 msgid "Leave empty to remove the role."
 msgstr "Laissez vide pour retirer le rôle."
 
+#: src/components/broadcasts/RecipientFeedSettings.tsx:180
+msgid "Leave empty to test with a sample contact."
+msgstr "Laissez vide pour tester avec un contact fictif."
+
 #: src/components/automations/config/TriggerConfigForm.tsx:346
 msgid "Leave empty to trigger on any field change"
 msgstr "Laissez vide pour déclencher sur tout changement de champ"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:168
-msgid "Leave empty to use a random contact from the broadcast audience."
-msgstr "Laissez vide pour utiliser un contact aléatoire de l'audience de la diffusion."
+#: src/components/broadcasts/RecipientFeedSettings.tsx:180
+#~ msgid "Leave empty to use a random contact from the broadcast audience."
+#~ msgstr "Laissez vide pour utiliser un contact aléatoire de l'audience de la diffusion."
 
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:485
 msgid "Leave empty to use the one {brand} manages for this integration."
@@ -18726,8 +18746,8 @@ msgstr "Pages les plus vues"
 msgid "Moved block {blockId} to {newParentId}"
 msgstr "Bloc {blockId} déplacé vers {newParentId}"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:716
-#: src/components/settings/SystemSettingsDrawer.tsx:758
+#: src/components/settings/SystemSettingsDrawer.tsx:719
+#: src/components/settings/SystemSettingsDrawer.tsx:761
 #: src/components/setup/SsoPanel.tsx:70
 msgid "Must be a valid https URL"
 msgstr "Doit être une URL https valide"
@@ -20457,7 +20477,7 @@ msgstr "Rien sur cette période"
 msgid "Nothing is recorded meanwhile; past entries stay readable."
 msgstr "Rien n'est enregistré en attendant ; les entrées passées restent lisibles."
 
-#: src/components/settings/SystemSettingsDrawer.tsx:362
+#: src/components/settings/SystemSettingsDrawer.tsx:365
 msgid "Nothing was saved. Check the field marked in red."
 msgstr "Rien n'a été enregistré. Vérifiez le champ marqué en rouge."
 
@@ -20837,7 +20857,7 @@ msgstr "Une colonne contient les adresses e-mail"
 msgid "One endpoint, but it is the whole assistant: /api/llm.chat streams through the workspace's own provider integration, on the workspace's own billing. When a Firecrawl integration is configured it also lets the assistant run the scrape and search tools from the server, so this grant reaches the open web through your credentials."
 msgstr "Un seul endpoint, mais c'est tout l'assistant : /api/llm.chat diffuse via l'intégration fournisseur propre à l'espace de travail, sur la facturation propre à l'espace de travail. Lorsqu'une intégration Firecrawl est configurée, il permet en outre à l'assistant d'exécuter les outils de scraping et de recherche depuis le serveur : cette permission atteint donc le web ouvert avec vos identifiants."
 
-#: src/components/broadcasts/compose/AdvancedRow.tsx:74
+#: src/components/broadcasts/compose/AdvancedRow.tsx:81
 msgid "One HTTPS call per contact before sending, in the recipient_feed variable"
 msgstr "Un appel HTTPS par contact avant l’envoi, dans la variable recipient_feed"
 
@@ -21362,9 +21382,9 @@ msgstr "optionnel"
 #: src/components/analytics/GetStartedChecklist.tsx:387
 #: src/components/contacts/csv-import/ColumnsStep.tsx:230
 #: src/components/contacts/csv-import/ColumnsStep.tsx:248
-#: src/components/settings/SystemSettingsDrawer.tsx:535
-#: src/components/settings/SystemSettingsDrawer.tsx:548
-#: src/components/settings/SystemSettingsDrawer.tsx:603
+#: src/components/settings/SystemSettingsDrawer.tsx:538
+#: src/components/settings/SystemSettingsDrawer.tsx:551
+#: src/components/settings/SystemSettingsDrawer.tsx:606
 #: src/components/setup/SmtpPanel.tsx:195
 #: src/components/setup/SmtpPanel.tsx:204
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:601
@@ -21932,7 +21952,7 @@ msgstr "Les données de clic par lien ne sont pas disponibles."
 #~ msgid "Per-link tracking only covers clicks recorded after this feature was enabled. Older clicks are counted in the aggregate Clicks stat only. Each message records up to 50 distinct URLs."
 #~ msgstr ""
 
-#: src/components/broadcasts/compose/AdvancedRow.tsx:73
+#: src/components/broadcasts/compose/AdvancedRow.tsx:78
 msgctxt "data feed"
 msgid "Per-recipient"
 msgstr "Par destinataire"
@@ -22458,8 +22478,8 @@ msgstr "Port"
 #~ msgid "Port for the SMTP bridge server (default: 587)"
 #~ msgstr "Port pour le serveur relais SMTP (par défaut : 587)"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:495
-#: src/components/settings/SystemSettingsDrawer.tsx:648
+#: src/components/settings/SystemSettingsDrawer.tsx:498
+#: src/components/settings/SystemSettingsDrawer.tsx:651
 msgid "Port must be 1-65535"
 msgstr "Le port doit être compris entre 1 et 65535"
 
@@ -23455,7 +23475,7 @@ msgstr "Destinataire"
 msgid "Recipient Email"
 msgstr "Email du destinataire"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:72
+#: src/components/broadcasts/RecipientFeedSettings.tsx:75
 msgid "Recipient feed test completed successfully"
 msgstr "Test du feed destinataire terminé avec succès"
 
@@ -23568,7 +23588,7 @@ msgstr "Codes de récupération copiés"
 msgid "Red"
 msgstr "Rouge"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:756
+#: src/components/settings/SystemSettingsDrawer.tsx:759
 #: src/components/setup/SsoPanel.tsx:101
 #: src/components/setup/SsoPanel.tsx:107
 #: src/components/setup/SsoPanel.tsx:114
@@ -24266,10 +24286,10 @@ msgid "Require two-factor authentication for everyone"
 msgstr "Exiger la double authentification pour tout le monde"
 
 #: src/components/contacts/csv-import/ColumnsStep.tsx:101
-#: src/components/settings/SystemSettingsDrawer.tsx:424
-#: src/components/settings/SystemSettingsDrawer.tsx:476
-#: src/components/settings/SystemSettingsDrawer.tsx:490
-#: src/components/settings/SystemSettingsDrawer.tsx:560
+#: src/components/settings/SystemSettingsDrawer.tsx:427
+#: src/components/settings/SystemSettingsDrawer.tsx:479
+#: src/components/settings/SystemSettingsDrawer.tsx:493
+#: src/components/settings/SystemSettingsDrawer.tsx:563
 msgid "Required"
 msgstr "Requis"
 
@@ -24282,19 +24302,19 @@ msgstr "Requis"
 msgid "Required to create the notification"
 msgstr "Requis pour créer la notification"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:821
+#: src/components/settings/SystemSettingsDrawer.tsx:824
 msgid "Required when auto-create is enabled"
 msgstr "Requis lorsque la création automatique est activée"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:629
-#: src/components/settings/SystemSettingsDrawer.tsx:666
-#: src/components/settings/SystemSettingsDrawer.tsx:681
+#: src/components/settings/SystemSettingsDrawer.tsx:632
+#: src/components/settings/SystemSettingsDrawer.tsx:669
+#: src/components/settings/SystemSettingsDrawer.tsx:684
 msgid "Required when bridge is enabled"
 msgstr "Requis lorsque le bridge est activé"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:715
-#: src/components/settings/SystemSettingsDrawer.tsx:733
-#: src/components/settings/SystemSettingsDrawer.tsx:743
+#: src/components/settings/SystemSettingsDrawer.tsx:718
+#: src/components/settings/SystemSettingsDrawer.tsx:736
+#: src/components/settings/SystemSettingsDrawer.tsx:746
 msgid "Required when SSO is enabled"
 msgstr "Requis lorsque le SSO est activé"
 
@@ -24716,7 +24736,7 @@ msgstr "Administrateur"
 msgid "Root email"
 msgstr "Email root"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:399
+#: src/components/settings/SystemSettingsDrawer.tsx:402
 msgid "Root Email"
 msgstr "Email administrateur"
 
@@ -24843,7 +24863,7 @@ msgstr "Relancer"
 #~ msgid "Run test"
 #~ msgstr "Lancer le test"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:164
+#: src/components/broadcasts/RecipientFeedSettings.tsx:175
 msgid "Run Test"
 msgstr "Lancer le test"
 
@@ -25060,7 +25080,7 @@ msgid "Save the automation first"
 msgstr "Enregistrez d’abord l’automation"
 
 #: src/components/broadcasts/GlobalFeedSettings.tsx:111
-#: src/components/broadcasts/RecipientFeedSettings.tsx:113
+#: src/components/broadcasts/RecipientFeedSettings.tsx:122
 msgid "Save the broadcast first"
 msgstr "Enregistrez d'abord la newsletter"
 
@@ -25271,7 +25291,7 @@ msgstr "A programmé la newsletter <0>{target}</0>"
 msgid "Scheduled today"
 msgstr "Programmé aujourd'hui"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:791
+#: src/components/settings/SystemSettingsDrawer.tsx:794
 #: src/components/setup/SsoPanel.tsx:136
 msgid "Scopes"
 msgstr "Scopes"
@@ -27125,7 +27145,7 @@ msgstr "Connexion"
 msgid "Sign in again"
 msgstr "Se reconnecter"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:387
+#: src/components/settings/SystemSettingsDrawer.tsx:390
 msgid "Sign in again to change system settings"
 msgstr "Reconnectez-vous pour modifier les paramètres système"
 
@@ -27157,7 +27177,7 @@ msgstr "Reconnectez-vous pour réinitialiser la double authentification : cela d
 msgid "Sign in with {rootEmail}."
 msgstr "Connectez-vous avec {rootEmail}."
 
-#: src/components/settings/SystemSettingsDrawer.tsx:784
+#: src/components/settings/SystemSettingsDrawer.tsx:787
 #: src/components/setup/SsoPanel.tsx:97
 #: src/pages/SignInPage.tsx:353
 msgid "Sign in with SSO"
@@ -27409,7 +27429,7 @@ msgstr "SMTP"
 msgid "SMTP bridge"
 msgstr "Passerelle SMTP"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:613
+#: src/components/settings/SystemSettingsDrawer.tsx:616
 msgid "SMTP Bridge"
 msgstr "Relais SMTP"
 
@@ -27461,7 +27481,7 @@ msgstr "Guides SMTP :"
 msgid "SMTP host"
 msgstr "Hôte SMTP"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:474
+#: src/components/settings/SystemSettingsDrawer.tsx:477
 msgid "SMTP Host"
 msgstr "Hôte SMTP"
 
@@ -27469,7 +27489,7 @@ msgstr "Hôte SMTP"
 msgid "SMTP host is required"
 msgstr "L'hôte SMTP est requis"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:542
+#: src/components/settings/SystemSettingsDrawer.tsx:545
 msgid "SMTP Password"
 msgstr "Mot de passe SMTP"
 
@@ -27477,7 +27497,7 @@ msgstr "Mot de passe SMTP"
 msgid "SMTP port"
 msgstr "Port SMTP"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:487
+#: src/components/settings/SystemSettingsDrawer.tsx:490
 msgid "SMTP Port"
 msgstr "Port SMTP"
 
@@ -27513,7 +27533,7 @@ msgstr "Utilisateur SMTP"
 #~ msgid "SMTP User"
 #~ msgstr "Utilisateur SMTP"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:529
+#: src/components/settings/SystemSettingsDrawer.tsx:532
 msgid "SMTP Username"
 msgstr "Nom d'utilisateur SMTP"
 
@@ -27724,7 +27744,7 @@ msgstr "Divisé"
 msgid "SQL Arguments:"
 msgstr "Arguments SQL :"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:697
+#: src/components/settings/SystemSettingsDrawer.tsx:700
 msgid "SSO (OpenID Connect)"
 msgstr "SSO (OpenID Connect)"
 
@@ -28363,12 +28383,12 @@ msgstr "Polices système"
 #~ msgid "System Fonts"
 #~ msgstr "Polices système"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:369
-#: src/components/settings/SystemSettingsDrawer.tsx:380
+#: src/components/settings/SystemSettingsDrawer.tsx:372
+#: src/components/settings/SystemSettingsDrawer.tsx:383
 msgid "System Settings"
 msgstr "Paramètres système"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:460
+#: src/components/settings/SystemSettingsDrawer.tsx:463
 msgid "System SMTP"
 msgstr "SMTP système"
 
@@ -28446,7 +28466,7 @@ msgstr "Limite de membres de l'équipe atteinte. Veuillez passer à une offre su
 msgid "Technical performance insights"
 msgstr "Analyses de performance technique"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:848
+#: src/components/settings/SystemSettingsDrawer.tsx:851
 msgid "Telemetry"
 msgstr "Télémétrie"
 
@@ -28700,7 +28720,7 @@ msgid "Terms"
 msgstr "Termes"
 
 #: src/components/broadcasts/GlobalFeedSettings.tsx:120
-#: src/components/broadcasts/RecipientFeedSettings.tsx:121
+#: src/components/broadcasts/RecipientFeedSettings.tsx:130
 #: src/components/web_analytics/tabs/FiltersTab.tsx:140
 msgid "Test"
 msgstr "Tester"
@@ -28731,7 +28751,7 @@ msgstr "Test terminé"
 msgid "Test connection"
 msgstr "Tester la connexion"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:468
+#: src/components/settings/SystemSettingsDrawer.tsx:471
 msgid "Test Connection"
 msgstr "Tester la connexion"
 
@@ -28780,12 +28800,12 @@ msgstr "Le test se termine dans {left}"
 msgid "Test failed"
 msgstr "Échec du test"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:182
+#: src/components/broadcasts/RecipientFeedSettings.tsx:195
 msgid "Test Failed"
 msgstr "Échec du test"
 
 #. placeholder {0}: response.error
-#: src/components/broadcasts/RecipientFeedSettings.tsx:69
+#: src/components/broadcasts/RecipientFeedSettings.tsx:72
 msgid "Test failed: {0}"
 msgstr "Échec du test : {0}"
 
@@ -28797,7 +28817,7 @@ msgstr "Testez dans différents clients email car la prise en charge varie"
 #~ msgid "Test Integration"
 #~ msgstr "Tester l'intégration"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:142
+#: src/components/broadcasts/RecipientFeedSettings.tsx:151
 msgid "Test Recipient Feed"
 msgstr "Tester le feed par destinataire"
 
@@ -28833,7 +28853,7 @@ msgstr "Variantes de test"
 msgid "Test Webhook"
 msgstr "Tester le webhook"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:192
+#: src/components/broadcasts/RecipientFeedSettings.tsx:205
 msgid "Tested with:"
 msgstr "Testé avec :"
 
@@ -28848,7 +28868,7 @@ msgctxt "newsletter status"
 msgid "Testing"
 msgstr "Test en cours"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:175
+#: src/components/broadcasts/RecipientFeedSettings.tsx:188
 msgid "Testing feed..."
 msgstr "Test du feed en cours..."
 
@@ -29824,6 +29844,10 @@ msgstr "le test dure entre 1 et 168 heures"
 msgid "the test sample is between 1 and 100 %"
 msgstr "l'échantillon de test est compris entre 1 et 100 %"
 
+#: src/components/broadcasts/RecipientFeedSettings.tsx:181
+msgid "The test sends a sample contact. Testing with one of your contacts needs read access to contacts."
+msgstr "Le test envoie un contact fictif. Pour tester avec un de vos contacts, il faut la lecture des contacts."
+
 #: src/components/email_builder/blocks/MjSocialElementBlock.tsx:242
 msgid "The text shown beside the icon."
 msgstr "Le texte affiché à côté de l'icône."
@@ -29860,7 +29884,7 @@ msgstr "La mise à jour s'exécute dans votre navigateur : fermer le panneau ou 
 msgid "The URL must be publicly accessible. A POST request will be sent with broadcast and list information."
 msgstr "L'URL doit être accessible publiquement. Une requête POST sera envoyée avec les informations du broadcast et de la liste."
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:94
+#: src/components/broadcasts/RecipientFeedSettings.tsx:97
 msgid "The URL must use HTTPS. A POST request will be sent with contact information for each recipient."
 msgstr "L'URL doit utiliser HTTPS. Une requête POST sera envoyée avec les informations du contact pour chaque destinataire."
 
@@ -30273,7 +30297,7 @@ msgstr "Cet email est envoyé en HTML uniquement"
 msgid "This event fires often. These conditions are evaluated for every matching event."
 msgstr "Cet événement se déclenche souvent. Ces conditions sont évaluées pour chaque événement correspondant."
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:130
+#: src/components/broadcasts/RecipientFeedSettings.tsx:139
 msgid "This feature makes an HTTP request for each recipient before sending their email. This can significantly slow down broadcast processing. If the feed request fails after retries, the broadcast will pause automatically."
 msgstr "Cette fonctionnalité effectue une requête HTTP pour chaque destinataire avant l'envoi de son email. Cela peut considérablement ralentir le traitement du broadcast. Si la requête du feed échoue après les tentatives, le broadcast sera automatiquement mis en pause."
 
@@ -30925,7 +30949,7 @@ msgstr "TLS"
 msgid "TLS certificate (Base64)"
 msgstr "Certificat TLS (Base64)"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:664
+#: src/components/settings/SystemSettingsDrawer.tsx:667
 msgid "TLS Certificate (Base64)"
 msgstr "Certificat TLS (Base64)"
 
@@ -30937,7 +30961,7 @@ msgstr "Le certificat TLS est requis"
 #~ msgid "TLS Enabled"
 #~ msgstr "TLS activé"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:679
+#: src/components/settings/SystemSettingsDrawer.tsx:682
 msgid "TLS Key (Base64)"
 msgstr "Clé TLS (Base64)"
 
@@ -31571,6 +31595,10 @@ msgstr "Désactiver le double opt-in ne change pas les contacts « En attente »
 msgid "Turning it back on restores existing connections: nothing is revoked."
 msgstr "Le réactiver rétablit les connexions existantes : rien n'est révoqué."
 
+#: src/components/broadcasts/compose/AdvancedRow.tsx:80
+msgid "Turning it on needs read access to contacts"
+msgstr "L'activer nécessite la lecture des contacts"
+
 #: src/components/settings/SignupProtectionSettings.tsx:280
 msgid "Turnstile integration saved successfully"
 msgstr "Intégration Turnstile enregistrée"
@@ -32194,7 +32222,7 @@ msgid "URL copied to clipboard."
 msgstr "URL copiée dans le presse-papiers."
 
 #: src/components/broadcasts/GlobalFeedSettings.tsx:100
-#: src/components/broadcasts/RecipientFeedSettings.tsx:102
+#: src/components/broadcasts/RecipientFeedSettings.tsx:107
 msgid "URL is required"
 msgstr "L'URL est requise"
 
@@ -32226,7 +32254,7 @@ msgid "Use"
 msgstr "Utiliser"
 
 #: src/components/settings/audit_logs/AuditLogRetentionCard.tsx:109
-#: src/components/settings/SystemSettingsDrawer.tsx:885
+#: src/components/settings/SystemSettingsDrawer.tsx:888
 msgid "Use 0 to keep forever, or a value between {AUDIT_LOG_MIN_RETENTION_DAYS} and {AUDIT_LOG_MAX_RETENTION_DAYS}"
 msgstr "Utilisez 0 pour conserver pour toujours, ou une valeur entre {AUDIT_LOG_MIN_RETENTION_DAYS} et {AUDIT_LOG_MAX_RETENTION_DAYS}"
 
@@ -32353,7 +32381,7 @@ msgstr "Utiliser ce modèle"
 #~ msgstr "Utiliser ce thème"
 
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:594
-#: src/components/settings/SystemSettingsDrawer.tsx:512
+#: src/components/settings/SystemSettingsDrawer.tsx:515
 #: src/components/setup/SmtpPanel.tsx:180
 #: src/components/setup/SmtpPanel.tsx:184
 msgid "Use TLS"
@@ -34333,7 +34361,7 @@ msgid "Your changes are not saved yet. A test sends the saved version."
 msgstr "Vos modifications ne sont pas encore enregistrées. Un test envoie la version enregistrée."
 
 #: src/components/settings/SystemSettingsDrawer.tsx:236
-#: src/components/settings/SystemSettingsDrawer.tsx:918
+#: src/components/settings/SystemSettingsDrawer.tsx:921
 msgid "Your changes to the system settings will be lost."
 msgstr "Vos modifications des paramètres système seront perdues."
 

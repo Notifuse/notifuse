@@ -30,6 +30,8 @@ interface RecipientFeedSettingsProps {
   value?: RecipientFeedSettingsType
   onChange?: (settings: RecipientFeedSettingsType) => void
   disabled?: boolean
+  /** Without Contacts read, the URL cannot be changed and the test sends the sample contact only. */
+  canReadContacts?: boolean
 }
 
 export function RecipientFeedSettings({
@@ -37,7 +39,8 @@ export function RecipientFeedSettings({
   broadcastId,
   value,
   onChange,
-  disabled = false
+  disabled = false,
+  canReadContacts = true
 }: RecipientFeedSettingsProps) {
   const { t } = useLingui()
   const { message } = App.useApp()
@@ -99,7 +102,13 @@ export function RecipientFeedSettings({
             required
             colon={false}
             validateStatus={urlTouched && !settings.url ? 'error' : undefined}
-            help={urlTouched && !settings.url ? t`URL is required` : undefined}
+            help={
+              urlTouched && !settings.url
+                ? t`URL is required`
+                : canReadContacts
+                  ? undefined
+                  : t`Changing the URL needs read access to contacts.`
+            }
           >
             <Space.Compact className="w-full">
               <Input
@@ -107,7 +116,7 @@ export function RecipientFeedSettings({
                 value={settings.url}
                 onChange={(e) => handleChange('url', e.target.value)}
                 onBlur={() => setUrlTouched(true)}
-                disabled={disabled}
+                disabled={disabled || !canReadContacts}
               />
               {/* The test calls the feed for a stored broadcast; a disabled button fires no mouse event, hence the span. */}
               <Tooltip title={broadcastId ? undefined : t`Save the broadcast first`}>
@@ -150,12 +159,14 @@ export function RecipientFeedSettings({
           >
             <div className="py-4">
               <Space.Compact className="w-full mb-2">
-                <Input
-                  placeholder={t`Contact email (leave empty for random)`}
-                  value={testEmail}
-                  onChange={(e) => setTestEmail(e.target.value)}
-                  style={{ flex: 1 }}
-                />
+                {canReadContacts ? (
+                  <Input
+                    placeholder={t`Contact email (optional)`}
+                    value={testEmail}
+                    onChange={(e) => setTestEmail(e.target.value)}
+                    style={{ flex: 1 }}
+                  />
+                ) : null}
                 <Button
                   type="primary"
                   onClick={() => testMutation.mutate()}
@@ -165,7 +176,9 @@ export function RecipientFeedSettings({
                 </Button>
               </Space.Compact>
               <Paragraph type="secondary" className="text-xs mb-3">
-                {t`Leave empty to use a random contact from the broadcast audience.`}
+                {canReadContacts
+                  ? t`Leave empty to test with a sample contact.`
+                  : t`The test sends a sample contact. Testing with one of your contacts needs read access to contacts.`}
               </Paragraph>
 
               {testMutation.isPending ? (
