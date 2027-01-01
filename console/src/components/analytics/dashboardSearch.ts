@@ -1,5 +1,7 @@
-export type DashboardPeriod = '7d' | '30d' | '90d'
+export type DashboardPeriod = '7d' | '30d' | '90d' | 'this_month' | 'previous_month'
 export type DashboardMetric = 'sent' | 'opens' | 'clicks'
+
+const URL_PERIODS = ['7d', '90d', 'this_month', 'previous_month'] as const satisfies readonly DashboardPeriod[]
 
 /**
  * The dashboard's URL. Defaults (30 days, emails sent) are written as undefined, so a link without
@@ -15,7 +17,7 @@ export interface DashboardSearch {
  * `?period=7&period=9` into an array and numbers into numbers: anything but a known string goes.
  */
 export function validateDashboardSearch(search: Record<string, unknown>): DashboardSearch {
-  const period = search.period === '7d' || search.period === '90d' ? search.period : undefined
+  const period = URL_PERIODS.find((known) => known === search.period)
   const metric = search.metric === 'opens' || search.metric === 'clicks' ? search.metric : undefined
   return { period, metric }
 }

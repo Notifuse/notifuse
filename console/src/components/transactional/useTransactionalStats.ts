@@ -6,6 +6,7 @@ import type { TransactionalPeriods } from './period'
 import { transactionalAnalytics } from './transactionalClient'
 import {
   lastSentByNotification,
+  reportedEvents,
   STATS_MEASURES,
   statsByNotification,
   type NotificationStats
@@ -24,7 +25,7 @@ interface StatsOptions {
   timezone: string
   /** Rights known and message_history.read granted. */
   enabled: boolean
-  /** SMTP knows no delivery: the previous period's delivery rate is not asked. */
+  /** An SMTP provider: the previous period's delivery rate is asked only once a delivery was reported. */
   smtp: boolean
 }
 
@@ -103,7 +104,7 @@ export function useTransactionalStats({
       )
       return statsByNotification(response.data)
     },
-    enabled: active && !smtp,
+    enabled: active && reportedEvents(smtp, current.data?.stats).deliveries,
     staleTime: 10 * 60_000
   })
 

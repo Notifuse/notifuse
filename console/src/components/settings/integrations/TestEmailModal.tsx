@@ -3,6 +3,7 @@ import { App, Button, Input, Modal } from 'antd'
 import { useLingui } from '@lingui/react/macro'
 import type { EmailProvider } from '../../../services/api/types'
 import { emailService } from '../../../services/api/email'
+import { refusalMessage } from './useIntegrationActions'
 
 export interface TestEmailTarget {
   provider: EmailProvider
@@ -51,7 +52,7 @@ export function TestEmailModal({ workspaceId, target, onClose }: TestEmailModalP
       }
     } catch (error) {
       console.error('Error testing email provider', error)
-      message.error(t`Failed to test email provider`)
+      message.error(refusalMessage(error) ?? t`Failed to test email provider`)
     } finally {
       setSending(false)
     }

@@ -406,13 +406,46 @@ describe('TransactionalNotificationsPage list', () => {
     expect(await within(row('Managed')).findByText('tpl-managed')).toBeInTheDocument()
   })
 
-  it('shows dashes for delivery and bounces with an SMTP provider', async () => {
+  /** The answers of an SMTP server that reported nothing over the current period. */
+  const unreported = (q: AnalyticsQuery) =>
+    q.measures.length === 8
+      ? Promise.resolve({
+          data: currentRows.map((row) => ({ ...row, count_delivered: 0, count_bounced: 0 })),
+          meta: { total: currentRows.length }
+        })
+      : answer(q)
+
+  it('shows the rates an SMTP server reported, compared with the previous period', async () => {
     state.settings = { timezone: 'Europe/Paris', transactional_email_provider_id: 'relay' }
+    renderPage()
+
+    expect(await strip().findByText('97.5%')).toBeInTheDocument()
+    expect(within(row('Welcome')).getByText('96.0%')).toBeInTheDocument()
+    expect(await strip().findByText(/vs previous 30 days/)).toBeInTheDocument()
+  })
+
+  it('compares with no previous period when the SMTP server had reported nothing then', async () => {
+    state.settings = { timezone: 'Europe/Paris', transactional_email_provider_id: 'relay' }
+    query.mockImplementation((q: AnalyticsQuery) =>
+      q.measures.length === 2
+        ? Promise.resolve({ data: [statsRow('welcome', { count_sent: 500, count_delivered: 0 })], meta: { total: 1 } })
+        : answer(q)
+    )
+    renderPage()
+
+    expect(await strip().findByText('97.5%')).toBeInTheDocument()
+    await waitFor(() => expect(query.mock.calls.some(([q]) => (q as AnalyticsQuery).measures.length === 2)).toBe(true))
+    expect(strip().queryByText(/vs previous/)).not.toBeInTheDocument()
+  })
+
+  it('shows dashes for delivery and bounces when an SMTP server reported none', async () => {
+    state.settings = { timezone: 'Europe/Paris', transactional_email_provider_id: 'relay' }
+    query.mockImplementation(unreported)
     renderPage()
 
     expect(await strip().findByText('2,000')).toBeInTheDocument()
     expect(within(row('Welcome')).queryByText('96.0%')).not.toBeInTheDocument()
-    // No previous period is asked: SMTP has no delivery to compare.
+    // No previous period is asked: there is no delivery to compare.
     expect(query.mock.calls.some(([q]) => (q as AnalyticsQuery).measures.length === 2)).toBe(false)
   })
 

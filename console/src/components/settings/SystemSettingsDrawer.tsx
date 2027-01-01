@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import {
   Drawer,
   Form,
@@ -25,7 +25,12 @@ import { useLingui } from '@lingui/react/macro'
 import { useBrandName } from '../../hooks/useBrandName'
 import { settingsApi } from '../../services/api/settings'
 import { SsoLicenceNotice } from '../license/SsoLicenceNotice'
-import { RetentionDefaultsSection } from './data_retention/RetentionDefaultsSection'
+import {
+  RetentionDefaultsSection,
+  type RetentionDefaultsHandle,
+  type RetentionDefaultsState
+} from './data_retention/RetentionDefaultsSection'
+import { SettingsSaveBar } from './SettingsSaveBar'
 import { parseRootEmails } from '../../services/api/auth'
 import {
   AUDIT_LOG_DEFAULT_RETENTION_DAYS,
@@ -43,6 +48,11 @@ import { useLicense } from '../../hooks/useLicense'
 import { waitForRestart } from './waitForRestart'
 
 const { Text, Title } = Typography
+
+const NO_RETENTION_EDIT: RetentionDefaultsState = { dirty: false, tooShort: false }
+
+// A field left empty, or a switch left off, reads the same whether the server sent it or not.
+const comparable = (value: unknown) => JSON.stringify(value === undefined || value === '' || value === false ? null : value)
 
 export function SystemSettingsDrawer() {
   const { t } = useLingui()
@@ -70,6 +80,10 @@ export function SystemSettingsDrawer() {
   const [brandingError, setBrandingError] = useState<string | undefined>()
   // Set when Clear or Reset branding is used: setting a field from code does not mark it touched.
   const [brandingEdited, setBrandingEdited] = useState(false)
+  // The settings as the server returned them: what the form is compared with, and goes back to.
+  const [stored, setStored] = useState<SystemSettingsData | undefined>()
+  const [retentionEdit, setRetentionEdit] = useState<RetentionDefaultsState>(NO_RETENTION_EDIT)
+  const retentionRef = useRef<RetentionDefaultsHandle>(null)
 
   const fetchSettings = useCallback(async () => {
     setLoading(true)
@@ -87,7 +101,10 @@ export function SystemSettingsDrawer() {
         branding_hide_help_menu: response.settings.branding_hide_help_menu ?? false,
         branding_background_url: response.settings.branding_background_url ?? ''
       }
+      form.resetFields()
       form.setFieldsValue(settings)
+      setStored(settings as SystemSettingsData)
+      setRetentionEdit(NO_RETENTION_EDIT)
       setStoredBranding({
         name: settings.branding_name,
         logoUrl: settings.branding_logo_url,
@@ -122,7 +139,27 @@ export function SystemSettingsDrawer() {
   const oidcEnabled = Form.useWatch('oidc_enabled', form)
   const oidcAutoCreate = Form.useWatch('oidc_auto_create_users', form)
 
+  const values = Form.useWatch([], form) as Partial<SystemSettingsData> | undefined
+  const settingsDirty =
+    !loading &&
+    stored !== undefined &&
+    // Clearing a stored brand that cannot be read changes no field, and is still an edit.
+    ((!!brandingError && brandingEdited) ||
+      Object.entries(values ?? {}).some(
+        ([field, value]) => comparable(value) !== comparable(stored[field as keyof SystemSettingsData])
+      ))
+  const dirty = !loading && !sessionRefused && (settingsDirty || retentionEdit.dirty)
+
   const isOverridden = (field: string) => envOverrides[field] === true
+
+  // The server runs a bridge without a domain, and one set by the environment cannot be
+  // completed here: asking for its fields would only block every other setting.
+  const requiredWithBridge = !!bridgeEnabled && !isOverridden('smtp_bridge_enabled')
+  // A bridge that has its certificate and key keeps both: without one of them, the server may
+  // not start again.
+  const requiredBridgeTLS =
+    requiredWithBridge ||
+    (!!bridgeEnabled && !!stored?.smtp_bridge_tls_cert_base64 && !!stored?.smtp_bridge_tls_key_base64)
 
   // Validates the root_email field, which may hold one or more emails. The form
   // store value is a comma-joined string (post-normalize), but accept an array
@@ -171,8 +208,50 @@ export function SystemSettingsDrawer() {
     }
   }
 
+  // The retention defaults have their own route. A refusal is shown by their section.
+  const saveRetention = async () => {
+    if (!retentionEdit.dirty) return true
+    try {
+      await retentionRef.current?.save()
+      return true
+    } catch {
+      return false
+    }
+  }
 
-  const handleSave = () => {
+  const discard = () => {
+    form.resetFields()
+    if (stored) form.setFieldsValue(stored)
+    setBrandingEdited(false)
+    retentionRef.current?.discard()
+  }
+
+  const close = () => {
+    if (!dirty || saving) {
+      setOpen(false)
+      return
+    }
+    modal.confirm({
+      title: t`Discard your changes?`,
+      content: t`Your changes to the system settings will be lost.`,
+      okText: t`Discard`,
+      cancelText: t`Keep editing`,
+      okButtonProps: { danger: true },
+      onOk: () => {
+        discard()
+        setOpen(false)
+      }
+    })
+  }
+
+  const handleSave = async () => {
+    // Only the retention defaults changed: they apply without a restart.
+    if (!settingsDirty) {
+      setSaving(true)
+      await saveRetention()
+      setSaving(false)
+      return
+    }
     form
       .validateFields()
       .then((validated) => {
@@ -216,6 +295,11 @@ export function SystemSettingsDrawer() {
           cancelText: t`Cancel`,
           onOk: async () => {
             setSaving(true)
+            // First: the restart ends this session.
+            if (!(await saveRetention())) {
+              setSaving(false)
+              return
+            }
             try {
               const saved = await settingsApi.update(values)
 
@@ -253,6 +337,9 @@ export function SystemSettingsDrawer() {
                   key: 'server-restart',
                   duration: 0
                 })
+                // The settings are saved: refreshing the page loses nothing.
+                setStored((current) => current && { ...current, ...values })
+                setBrandingEdited(false)
                 setSaving(false)
               }
             } catch (err) {
@@ -271,8 +358,13 @@ export function SystemSettingsDrawer() {
           }
         })
       })
-      // Field errors are shown under the fields: not an unhandled rejection.
-      .catch(() => undefined)
+      // The field in error may be far from the Save button: say so, and go to it.
+      .catch((err: { errorFields?: { name: (string | number)[] }[] }) => {
+        const field = err.errorFields?.[0]
+        if (!field) return
+        message.error(t`Nothing was saved. Check the field marked in red.`)
+        form.scrollToField(field.name, { block: 'center' })
+      })
   }
 
   return (
@@ -291,15 +383,8 @@ export function SystemSettingsDrawer() {
         title={t`System Settings`}
         placement="right"
         size={900}
-        onClose={() => setOpen(false)}
+        onClose={close}
         open={open}
-        extra={
-          sessionRefused ? null : (
-            <Button type="primary" onClick={handleSave} loading={saving}>
-              {t`Save`}
-            </Button>
-          )
-        }
       >
         {sessionRefused ? (
           <RootSessionRefused title={t`Sign in again to change system settings`} />
@@ -544,7 +629,7 @@ export function SystemSettingsDrawer() {
                 <Form.Item
                   label={t`Bridge Domain`}
                   name="smtp_bridge_domain"
-                  rules={[{ required: bridgeEnabled, message: t`Required when bridge is enabled` }]}
+                  rules={[{ required: requiredWithBridge, message: t`Required when bridge is enabled` }]}
                   extra={renderEnvHint('smtp_bridge_domain')}
                 >
                   <Input
@@ -581,7 +666,7 @@ export function SystemSettingsDrawer() {
                 <Form.Item
                   label={t`TLS Certificate (Base64)`}
                   name="smtp_bridge_tls_cert_base64"
-                  rules={[{ required: bridgeEnabled, message: t`Required when bridge is enabled` }]}
+                  rules={[{ required: requiredBridgeTLS, message: t`Required when bridge is enabled` }]}
                   extra={renderEnvHint('smtp_bridge_tls_cert_base64')}
                 >
                   <Input.TextArea
@@ -596,7 +681,7 @@ export function SystemSettingsDrawer() {
                 <Form.Item
                   label={t`TLS Key (Base64)`}
                   name="smtp_bridge_tls_key_base64"
-                  rules={[{ required: bridgeEnabled, message: t`Required when bridge is enabled` }]}
+                  rules={[{ required: requiredBridgeTLS, message: t`Required when bridge is enabled` }]}
                   extra={renderEnvHint('smtp_bridge_tls_key_base64')}
                 >
                   <Input.TextArea
@@ -819,11 +904,22 @@ export function SystemSettingsDrawer() {
               </Col>
             </Row>
 
-            {/* Data retention defaults: saved on their own route, without a restart */}
+            {/* Data retention defaults: stored on their own route, without a restart */}
             <Divider />
-            <RetentionDefaultsSection />
+            <RetentionDefaultsSection handleRef={retentionRef} onStateChange={setRetentionEdit} saving={saving} />
           </Form>
         )}
+        {/* Last child of the drawer on purpose, see SettingsSaveBar for why. Outside the form,
+            which disables every button it holds during the save. */}
+        <SettingsSaveBar
+          dirty={dirty}
+          saving={saving}
+          saveDisabled={retentionEdit.tooShort}
+          saveDisabledReason={t`A period is shorter than its category allows`}
+          onSave={() => void handleSave()}
+          onDiscard={discard}
+          leaveWarning={t`Your changes to the system settings will be lost.`}
+        />
       </Drawer>
     </>
   )

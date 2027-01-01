@@ -479,8 +479,8 @@ func AuditFromContext(ctx context.Context) *AuditRecord {
 // OIDCClientSecret, access_key_id, api_key and SecretKey are all caught. "key"
 // is anchored to the end of the key on purpose: api_key_email is an address,
 // not a secret, and must stay readable. recovery_code and otpauth_uri are the
-// second factor and the authenticator secret.
-var auditSecretKey = regexp.MustCompile(`(?i)(secret|password|passwd|token|credential|private|signature|access_key|tls_key|tlskey|key$|recovery_code|otpauth)`)
+// second factor and the authenticator secret. An encrypted value is left out whatever it holds.
+var auditSecretKey = regexp.MustCompile(`(?i)(^encrypted|secret|password|passwd|token|credential|private|signature|access_key|tls_key|tlskey|key$|recovery_code|otpauth)`)
 
 // auditIgnoredKeys are bookkeeping fields that change on every save and would
 // only add noise to a diff.
@@ -515,6 +515,11 @@ func AuditDiff(before, after any) map[string]AuditChange {
 		keys[k] = struct{}{}
 	}
 
+	// Read from both sides: an update that leaves a secret out carries it on one side only.
+	secrets := make(map[string]struct{})
+	collectAuditSecrets(beforeMap, secrets)
+	collectAuditSecrets(afterMap, secrets)
+
 	var changes map[string]AuditChange
 	for key := range keys {
 		if _, ignored := auditIgnoredKeys[key]; ignored {
@@ -529,8 +534,8 @@ func AuditDiff(before, after any) map[string]AuditChange {
 			changes = make(map[string]AuditChange)
 		}
 		changes[key] = AuditChange{
-			Old: RedactAuditValue(key, oldValue),
-			New: RedactAuditValue(key, newValue),
+			Old: RedactAuditValue(key, redactAuditUsernames(key, oldValue, secrets)),
+			New: RedactAuditValue(key, redactAuditUsernames(key, newValue, secrets)),
 		}
 	}
 	return changes
@@ -597,6 +602,52 @@ func redactAuditDeep(value any) any {
 		out := make([]any, len(typed))
 		for i, v := range typed {
 			out[i] = redactAuditDeep(v)
+		}
+		return out
+	default:
+		return value
+	}
+}
+
+// auditUsernameKey matches the username of a server. Some servers take one token as username
+// and password.
+var auditUsernameKey = regexp.MustCompile(`(?i)user_?name$`)
+
+// collectAuditSecrets adds to secrets every string that value holds under a secret key.
+func collectAuditSecrets(value any, secrets map[string]struct{}) {
+	switch typed := value.(type) {
+	case map[string]any:
+		for k, v := range typed {
+			if secret, ok := v.(string); ok && secret != "" && IsAuditSecretKey(k) {
+				secrets[secret] = struct{}{}
+			}
+			collectAuditSecrets(v, secrets)
+		}
+	case []any:
+		for _, v := range typed {
+			collectAuditSecrets(v, secrets)
+		}
+	}
+}
+
+// redactAuditUsernames returns value without the usernames that are also one of the secrets.
+func redactAuditUsernames(key string, value any, secrets map[string]struct{}) any {
+	switch typed := value.(type) {
+	case string:
+		if _, isSecret := secrets[typed]; isSecret && auditUsernameKey.MatchString(key) {
+			return AuditRedactedValue
+		}
+		return value
+	case map[string]any:
+		out := make(map[string]any, len(typed))
+		for k, v := range typed {
+			out[k] = redactAuditUsernames(k, v, secrets)
+		}
+		return out
+	case []any:
+		out := make([]any, len(typed))
+		for i, v := range typed {
+			out[i] = redactAuditUsernames(key, v, secrets)
 		}
 		return out
 	default:

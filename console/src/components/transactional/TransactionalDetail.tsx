@@ -29,6 +29,7 @@ import {
   BOUNCE_WARNING,
   parseDaily,
   peakFailureDay,
+  reportedEvents,
   statsOf,
   statsRates,
   type NotificationStats,
@@ -172,6 +173,8 @@ function DetailContent(props: TransactionalDetailProps & { notification: Transac
   })
   const stats = statsOf(props.listed ? props.stats : own.data?.stats, notification.id)
   const rates = statsRates(stats)
+  // As in the list: a delivery of any notification says the SMTP server reports them.
+  const reported = reportedEvents(smtp, props.listed ? props.stats : own.data?.stats)
   const peak = peakFailureDay(daily.data ?? [])
   const daysLabel = t`${plural(periods.days, { one: 'Last # day', other: 'Last # days' })}`
   const emails = (n: number) => t`${plural(n, { one: `${int(n)} email`, other: `${int(n)} emails` })}`
@@ -197,8 +200,8 @@ function DetailContent(props: TransactionalDetailProps & { notification: Transac
 
   const smtpTooltip = (kind: 'delivery' | 'bounce') =>
     kind === 'delivery'
-      ? t`SMTP provider doesn't support delivery webhooks, so delivery status cannot be tracked`
-      : t`SMTP provider doesn't support bounce webhooks, so bounce status cannot be tracked`
+      ? t`Your SMTP server reported no delivery over this period`
+      : t`Your SMTP server reported no bounce over this period`
 
   const trackedSub = (rate: TrackedRate, count: number) => (rate.notTracked ? t`Not tracked` : emails(count))
   const rateValue = (rate: number | null) => (rate === null ? '—' : percent(rate))
@@ -226,7 +229,7 @@ function DetailContent(props: TransactionalDetailProps & { notification: Transac
       value: logLink(labels.sent, int(stats.sent), { is_failed: false }),
       sub: daysLabel
     },
-    smtp
+    !reported.deliveries
       ? { key: 'delivered', label: labels.delivered, value: '—', hint: smtpTooltip('delivery') }
       : {
           key: 'delivered',
@@ -246,7 +249,7 @@ function DetailContent(props: TransactionalDetailProps & { notification: Transac
       value: logLink(labels.clicked, rateValue(rates.clicks.rate), { is_clicked: true }),
       sub: trackedSub(rates.clicks, stats.clicked)
     },
-    smtp
+    !reported.bounces
       ? { key: 'bounced', label: labels.bounced, value: '—', hint: smtpTooltip('bounce') }
       : {
           key: 'bounced',
@@ -456,7 +459,7 @@ function DetailContent(props: TransactionalDetailProps & { notification: Transac
                 loading={!ready || daily.isLoading || daily.isPlaceholderData}
                 error={daily.isError && !daily.data ? daily.error : undefined}
                 onRetry={() => void daily.refetch()}
-                smtp={smtp}
+                reported={reported}
                 today={todayKey(timezone, now)}
                 period={period}
                 onPeriodChange={props.onPeriodChange}

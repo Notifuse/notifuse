@@ -15,7 +15,7 @@ import {
 import { resolveTransactionalPeriod, workspaceToday } from '../../components/transactional/period'
 import { useMinuteTick } from '../../components/transactional/transactionalClient'
 import { useCurrentStats } from '../../components/transactional/useTransactionalStats'
-import { statsOf, statsRates, type NotificationStats } from '../../components/transactional/transactionalStats'
+import { reportedEvents, statsOf, statsRates, type NotificationStats } from '../../components/transactional/transactionalStats'
 import { useConsoleMode } from '../consoleMode'
 import { MobileDesktopOnly } from '../MobileDesktopOnly'
 import { MobileTransactionalDetail } from '../transactional/MobileTransactionalDetail'
@@ -24,7 +24,7 @@ import { FOCUS_RING, MobileChips, MobilePermissionsLoading, MobileSkeletonList, 
 const ROUTE = '/console/workspace/$workspaceId/transactional-notifications'
 const PERIODS: TransactionalPeriod[] = ['7d', '30d', '60d']
 
-/** Whether the workspace's transactional provider is SMTP, which reports no delivery. */
+/** Whether the workspace's transactional provider is SMTP: see reportedEvents. */
 function transactionalSmtp(workspace: Workspace): boolean {
   const id = workspace.settings?.transactional_email_provider_id
   return workspace.integrations?.find((integration) => integration.id === id)?.email_provider?.kind === 'smtp'
@@ -142,6 +142,8 @@ function NotificationList({ workspace, canReadMessages, smtp, period, periods, t
     enabled: canReadMessages && ids.length > 0
   })
 
+  const reported = reportedEvents(smtp, current.data?.stats)
+
   const content = (() => {
     if (list.isLoading) return <MobileSkeletonList testId="mobile-transactional-loading" />
     if (list.isError && !list.data) {
@@ -167,7 +169,7 @@ function NotificationList({ workspace, canReadMessages, smtp, period, periods, t
             <NotificationCard
               notification={notification}
               stats={canReadMessages && current.data ? statsOf(current.data.stats, notification.id) : undefined}
-              smtp={smtp}
+              delivered={reported.deliveries}
               onOpen={() => onOpen(notification.id)}
             />
           </li>
@@ -188,12 +190,13 @@ function NotificationList({ workspace, canReadMessages, smtp, period, periods, t
 interface NotificationCardProps {
   notification: TransactionalNotification
   stats?: NotificationStats
-  smtp: boolean
+  /** Whether deliveries are reported. */
+  delivered: boolean
   onOpen: () => void
 }
 
 /** One notification: its name and ID, then its sends, delivery, and the open rate or the failures. */
-function NotificationCard({ notification, stats, smtp, onOpen }: NotificationCardProps) {
+function NotificationCard({ notification, stats, delivered, onOpen }: NotificationCardProps) {
   const { t } = useLingui()
   const { int, percent } = useNumberFormat()
   const rates = stats ? statsRates(stats) : undefined
@@ -201,7 +204,7 @@ function NotificationCard({ notification, stats, smtp, onOpen }: NotificationCar
   const figures = stats
     ? [
         { label: t`Sends`, value: int(stats.sent), danger: false },
-        { label: t`Delivered`, value: smtp ? '—' : rate(rates?.delivered), danger: false },
+        { label: t`Delivered`, value: delivered ? rate(rates?.delivered) : '—', danger: false },
         stats.failed > 0
           ? { label: t`Failed`, value: int(stats.failed), danger: true }
           : { label: t`Open rate`, value: rate(rates?.opens.rate), danger: false }

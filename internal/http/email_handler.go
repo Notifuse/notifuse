@@ -93,6 +93,13 @@ type EmailHandler struct {
 	// apiHost is the hostname of API_ENDPOINT, one of the installation's own hosts a
 	// link that cannot be verified may still redirect to.
 	apiHost string
+	// isDemo turns email.testProvider off: see SetDemo.
+	isDemo bool
+}
+
+// SetDemo turns email.testProvider off in demo mode. Call it before RegisterRoutes.
+func (h *EmailHandler) SetDemo(isDemo bool) {
+	h.isDemo = isDemo
 }
 
 // NewEmailHandler creates a new email handler. apiEndpoint is the API_ENDPOINT URL.
@@ -128,7 +135,7 @@ func (h *EmailHandler) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("/visit", http.HandlerFunc(h.handleClickRedirection))
 	mux.Handle("/opens", http.HandlerFunc(h.handleOpens))
 
-	mux.Handle("/api/email.testProvider", requireAuth(http.HandlerFunc(h.handleTestEmailProvider)))
+	mux.Handle("/api/email.testProvider", middleware.RestrictedInDemo(h.isDemo)(requireAuth(http.HandlerFunc(h.handleTestEmailProvider))))
 }
 
 // Add the handler for testEmailProvider

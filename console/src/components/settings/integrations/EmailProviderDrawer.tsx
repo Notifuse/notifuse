@@ -48,6 +48,7 @@ import {
 import { OptionalLabel, RequiredLabel } from './FieldLabel'
 import { SESTenantVerifyResult } from './SESTenantVerify'
 import { useSESTenantVerify } from './useSESTenantVerify'
+import { refusalMessage } from './useIntegrationActions'
 import type { TestEmailTarget } from './TestEmailModal'
 import { SMTPDkimPanel } from './SMTPDkimPanel'
 
@@ -338,7 +339,7 @@ export function EmailProviderDrawer({
       onClose()
     } catch (error) {
       console.error('Error saving integration', error)
-      message.error(t`Failed to save integration`)
+      message.error(refusalMessage(error) ?? t`Failed to save integration`)
     } finally {
       setSaving(false)
     }

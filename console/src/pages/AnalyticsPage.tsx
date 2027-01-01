@@ -93,6 +93,7 @@ function Dashboard({ workspaceId }: { workspaceId: string }) {
     latestAt: latest.latestAt,
     latestError: latest.isError,
     periodEndUtc: periods.current.endUtc,
+    endsWith: periods.endsWith,
     periodSent,
     seriesError: series.isError
   })
@@ -117,7 +118,8 @@ function Dashboard({ workspaceId }: { workspaceId: string }) {
   }
 
   // The days the period covers, said beside it: complete days up to yesterday, which is not the
-  // rolling "Last 7 days" of Logs, so the two counts differed with nothing to tell why.
+  // rolling "Last 7 days" of Logs, so the two counts differed with nothing to tell why. A calendar
+  // month says its own days.
   const day = (value: string) => new Date(`${value}T00:00:00Z`)
   const coveredDays = new Intl.DateTimeFormat(i18n.locale, {
     day: 'numeric',
@@ -125,14 +127,20 @@ function Dashboard({ workspaceId }: { workspaceId: string }) {
     timeZone: 'UTC'
   }).formatRange(day(periods.current.startDay), day(periods.current.endDay))
 
+  const coveredHint = {
+    yesterday: t`Complete days up to yesterday, in the workspace's time zone (${timezone})`,
+    today: t`From the 1st of the month to today included, in the workspace's time zone (${timezone})`,
+    previous_month: t`The whole month, in the workspace's time zone (${timezone})`
+  }[periods.endsWith]
+
   const header = (
     <PageHeader
       title={t`Dashboard`}
       actions={
         showPeriod ? (
         <div className="flex items-center gap-3">
-          <Tooltip title={t`Complete days up to yesterday, in the workspace's time zone (${timezone})`}>
-            <span data-dashboard-days className="text-xs text-ink-3 tabular-nums">
+          <Tooltip title={coveredHint}>
+            <span data-dashboard-days className="text-xs text-ink-3 tabular-nums max-[1100px]:hidden">
               {coveredDays}
             </span>
           </Tooltip>
@@ -142,7 +150,9 @@ function Dashboard({ workspaceId }: { workspaceId: string }) {
             options={[
               { label: t`7 d`, value: '7d' },
               { label: t`30 d`, value: '30d' },
-              { label: t`90 d`, value: '90d' }
+              { label: t`90 d`, value: '90d' },
+              { label: t`This month`, value: 'this_month' },
+              { label: t`Previous month`, value: 'previous_month' }
             ]}
           />
         </div>

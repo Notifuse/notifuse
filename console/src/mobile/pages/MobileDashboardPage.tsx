@@ -63,6 +63,7 @@ function Dashboard({ workspaceId }: { workspaceId: string }) {
     latestAt: latest.latestAt,
     latestError: latest.isError,
     periodEndUtc: periods.current.endUtc,
+    endsWith: periods.endsWith,
     periodSent,
     seriesError: series.isError
   })
@@ -91,7 +92,9 @@ function Dashboard({ workspaceId }: { workspaceId: string }) {
     { value: '7d', label: t`7 days` },
     { value: '30d', label: t`30 days` },
     // Only when a desktop link chose it: the phone offers the two shorter periods.
-    ...(period === '90d' ? [{ value: '90d' as const, label: t`90 days` }] : [])
+    ...(period === '90d' ? [{ value: period, label: t`90 days` }] : []),
+    ...(period === 'this_month' ? [{ value: period, label: t`This month` }] : []),
+    ...(period === 'previous_month' ? [{ value: period, label: t`Previous month` }] : [])
   ]
 
   const header = (

@@ -93,7 +93,7 @@ export function DashboardKpis({
   const { t } = useLingui()
   const { int, percent, points, compact } = useNumberFormat()
   const ws = workspace.id
-  const { current, previous, recent, days } = periods
+  const { current, previous, recent, days, endsWith } = periods
 
   const canContacts = Boolean(permissions.contacts?.read)
   const canWeb = Boolean(permissions.web_analytics?.read)
@@ -113,7 +113,7 @@ export function DashboardKpis({
     refetchInterval: DASHBOARD_REFRESH_MS,
     placeholderData: keepPreviousData
   })
-  // Today included: right after an import the other periods, which end yesterday, said « +0 ».
+  // Today included, but for the previous month: right after an import the periods that end yesterday said « +0 ».
   const contactsNew = useCount(
     ['contacts', ws, 'dashboard-new', timezone, recent.startUtc, recent.endUtc],
     {
@@ -260,10 +260,14 @@ export function DashboardKpis({
             // or the count of the period before, nor its tone.
             sub: contactsNewPending ? undefined : (
               <Tooltip
-                title={t`${plural(days, {
-                  one: 'Added in the last # day, today included',
-                  other: 'Added in the last # days, today included'
-                })}`}
+                title={
+                  endsWith === 'previous_month'
+                    ? t`Added during the previous month`
+                    : t`${plural(days, {
+                        one: 'Added in the last # day, today included',
+                        other: 'Added in the last # days, today included'
+                      })}`
+                }
               >
                 <span>
                   {t`${plural(days, {

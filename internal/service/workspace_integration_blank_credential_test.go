@@ -37,15 +37,15 @@ func TestUpdateIntegration_SucceedsWithBlankCredential(t *testing.T) {
 			name: "smtp",
 			stored: domain.EmailProvider{
 				Kind: domain.EmailProviderKindSMTP, RateLimitPerMinute: 25, Senders: senders,
-				SMTP: &domain.SMTPSettings{Host: "old.example.com", Port: 587, Username: "u", EncryptedPassword: "STORED"},
+				SMTP: &domain.SMTPSettings{Host: "smtp.example.com", Port: 587, Username: "u", EncryptedPassword: "STORED"},
 			},
 			incoming: domain.EmailProvider{
 				Kind: domain.EmailProviderKindSMTP, RateLimitPerMinute: 25, Senders: senders,
-				SMTP: &domain.SMTPSettings{Host: "new.example.com", Port: 587, Username: "u"},
+				SMTP: &domain.SMTPSettings{Host: "smtp.example.com", Port: 465, Username: "u"},
 			},
 			verify: func(t *testing.T, got *domain.Integration) {
 				assert.Equal(t, "STORED", got.EmailProvider.SMTP.EncryptedPassword)
-				assert.Equal(t, "new.example.com", got.EmailProvider.SMTP.Host)
+				assert.Equal(t, 465, got.EmailProvider.SMTP.Port)
 			},
 		},
 		{
@@ -87,11 +87,12 @@ func TestUpdateIntegration_SucceedsWithBlankCredential(t *testing.T) {
 				SparkPost: &domain.SparkPostSettings{Endpoint: "https://api.sparkpost.com", EncryptedAPIKey: "STORED"},
 			},
 			incoming: domain.EmailProvider{
-				Kind: domain.EmailProviderKindSparkPost, RateLimitPerMinute: 25, Senders: senders,
-				SparkPost: &domain.SparkPostSettings{Endpoint: "https://api.eu.sparkpost.com"},
+				Kind: domain.EmailProviderKindSparkPost, RateLimitPerMinute: 30, Senders: senders,
+				SparkPost: &domain.SparkPostSettings{Endpoint: "https://api.sparkpost.com"},
 			},
 			verify: func(t *testing.T, got *domain.Integration) {
 				assert.Equal(t, "STORED", got.EmailProvider.SparkPost.EncryptedAPIKey)
+				assert.Equal(t, 30, got.EmailProvider.RateLimitPerMinute)
 			},
 		},
 		{
