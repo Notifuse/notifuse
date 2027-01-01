@@ -149,6 +149,7 @@ func (s *TransactionalNotificationService) CreateNotification(
 		Channels:         params.Channels,
 		TrackingSettings: params.TrackingSettings,
 		Metadata:         params.Metadata,
+		ValidityDuration: params.ValidityDuration,
 	}
 
 	// Validate the notification templates exist
@@ -310,6 +311,9 @@ func (s *TransactionalNotificationService) UpdateNotification(
 	}
 	if params.Metadata != nil {
 		notification.Metadata = params.Metadata
+	}
+	if params.ValidityDuration != nil {
+		notification.ValidityDuration = *params.ValidityDuration
 	}
 
 	// Save the updated notification
@@ -559,7 +563,7 @@ func (s *TransactionalNotificationService) sendDirect(ctx context.Context, works
 	if err != nil {
 		return domain.TransactionalSendResult{}, err
 	}
-	return domain.TransactionalSendResult{MessageID: result.MessageID, Deduplicated: result.AlreadyKnown, PossibleDuplicate: result.PossibleDuplicate}, nil
+	return domain.TransactionalSendResult{MessageID: result.MessageID, Deduplicated: result.AlreadyKnown, PossibleDuplicate: result.PossibleDuplicate, Status: result.Status}, nil
 }
 
 // SendNotificationWithResult sends a transactional notification to a contact. Its result says

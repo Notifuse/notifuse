@@ -243,6 +243,7 @@ func TestMCPAuditedActions_AreExcludedAPIRoutesOnly(t *testing.T) {
 		"companies.unlink":           {Category: "contacts", TargetType: "contact"},
 		"customEvents.upsert":        {Category: "contacts", TargetType: "contact"},
 		"contactLists.removeContact": {Category: "contacts", TargetType: "contact"},
+		"messages.relaunch":          {Category: "transactional", TargetType: "message"},
 		"transactional.send":         {Category: "transactional", TargetType: "transactional_notification"},
 		"transactional.testTemplate": {Category: "transactional", TargetType: "template"},
 	}, MCPAuditedActions)

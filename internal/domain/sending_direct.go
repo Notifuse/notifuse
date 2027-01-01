@@ -28,11 +28,25 @@ var (
 	ErrJourneyMoved = errors.New("the journey is no longer at this step")
 )
 
-// ErrRelaunchRefused is an email that cannot be sent again.
+// ErrRelaunchRefused is an email that cannot be sent again. Reason is a stable code.
 type ErrRelaunchRefused struct{ Reason string }
 
 func (e *ErrRelaunchRefused) Error() string {
-	return "the email cannot be sent again: " + e.Reason
+	text, known := relaunchRefusals[e.Reason]
+	if !known {
+		text = e.Reason
+	}
+	return "the email cannot be sent again: " + text
+}
+
+var relaunchRefusals = map[string]string{
+	"already_accepted":   "a provider accepted it",
+	"still_running":      "it is still being sent",
+	"inputs_gone":        fmt.Sprintf("only an email that failed in the last %d days can be, and not one of a broadcast, whose failed emails are sent again together", int(SendInputsRetention.Hours()/24)),
+	"external_id_reused": "another email has its external_id",
+	"demo_mode":          "this is a demo",
+	"contact_deleted":    "its contact was deleted",
+	"address_changed":    "its contact has another address now",
 }
 
 // SendBuildError is an email that cannot be built, however many times it is tried. Any other
@@ -108,6 +122,9 @@ type DirectSendResult struct {
 	MessageID string
 	// AlreadyKnown tells that an email already held the external ID: nothing was written.
 	AlreadyKnown bool
+	// Status is the one of the message: pending for an email just taken. It is empty for an email
+	// of the previous engine.
+	Status MessageStatus
 	// PossibleDuplicate tells that an earlier email of the same external ID may have reached its
 	// recipient, although it is recorded as not sent.
 	PossibleDuplicate bool
@@ -239,6 +256,8 @@ type SendContactPreview struct {
 type SendKeyState struct {
 	// MessageID is the email that holds the key, or "" when the key can be used.
 	MessageID string
+	// Status is the one of that email, empty for an email of the previous engine.
+	Status MessageStatus
 	// Ambiguous tells whether an email of this key may have been sent without us knowing.
 	Ambiguous bool
 }

@@ -103,7 +103,7 @@ func TestSecondCallDuringAcceptanceReturnsTheFirst(t *testing.T) {
 			}
 			got := second()
 			require.NoError(t, got.err)
-			assert.Equal(t, domain.DirectSendResult{MessageID: first, AlreadyKnown: true}, got.result)
+			assert.Equal(t, domain.DirectSendResult{MessageID: first, AlreadyKnown: true, Status: domain.MessageStatusSent}, got.result)
 			assert.Equal(t, "sent", b.status(first))
 			assert.Equal(t, "Ada", b.firstName("ada@example.test"), "the second call changes nothing")
 			assert.Len(t, b.transactional.received(), 1)
@@ -161,7 +161,7 @@ func TestTwoCallsWithTheSameKeySendOnce(t *testing.T) {
 			require.NoError(t, two.err)
 			if firstCommits {
 				require.NoError(t, one.err)
-				assert.Equal(t, domain.DirectSendResult{MessageID: one.result.MessageID, AlreadyKnown: true}, two.result)
+				assert.Equal(t, domain.DirectSendResult{MessageID: one.result.MessageID, AlreadyKnown: true, Status: domain.MessageStatusPending}, two.result)
 				assert.Equal(t, "Grace", b.firstName("grace@example.test"))
 			} else {
 				require.Error(t, one.err)
@@ -381,7 +381,7 @@ func TestRelaunchDuringNewCallKeepsOneLiveEmail(t *testing.T) {
 		require.NoError(t, relaunch)
 		got := call()
 		require.NoError(t, got.err)
-		assert.Equal(t, domain.DirectSendResult{MessageID: id, AlreadyKnown: true}, got.result)
+		assert.Equal(t, domain.DirectSendResult{MessageID: id, AlreadyKnown: true, Status: domain.MessageStatusPending}, got.result)
 		assert.Equal(t, "nobody", b.firstName("grace@example.test"))
 		assert.Equal(t, 1, b.requests())
 		b.requireConsistent()
@@ -429,7 +429,7 @@ func TestRelaunchedEmailIsSentFromItsInputs(t *testing.T) {
 	b.requireConsistent()
 	result, err := b.admission.Relaunch(context.Background(), b.id, id)
 	require.NoError(t, err)
-	assert.Equal(t, domain.DirectSendResult{MessageID: id, PossibleDuplicate: true}, result)
+	assert.Equal(t, domain.DirectSendResult{MessageID: id, Status: domain.MessageStatusPending, PossibleDuplicate: true}, result)
 	assert.Equal(t, "tx", queryString(t, b.db, `SELECT pinned_integration_id FROM send_requests WHERE id = $1`, id))
 	b.attempt()
 	assert.Equal(t, "sent", b.status(id))

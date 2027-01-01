@@ -145,7 +145,7 @@ func (h *BroadcastHandler) HandleEstimateAudience(w http.ResponseWriter, r *http
 		return
 	}
 
-	count, err := h.service.EstimateAudience(r.Context(), req.WorkspaceID, req.Audience)
+	count, err := h.service.EstimateAudience(r.Context(), req.WorkspaceID, req.Audience, req.Commercial == nil || *req.Commercial)
 	if err != nil {
 		if writePermissionError(w, err) {
 			return

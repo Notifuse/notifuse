@@ -125,13 +125,15 @@ func TestMessageHistoryMessageDataEncryptionAtRest(t *testing.T) {
 			"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 			"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 			"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+			"status", "cause", "integration_id",
 		}).AddRow(
 			message.ID, message.ExternalID, message.ContactEmail, message.BroadcastID, message.AutomationID,
 			nil, nil, message.TemplateID, message.TemplateVersion, message.Channel, message.StatusInfo,
 			storedBlob, nil, []byte("[]"), message.SentAt, message.DeliveredAt, message.FailedAt,
 			message.OpenedAt, message.ClickedAt, message.BouncedAt, message.ComplainedAt,
 			message.UnsubscribedAt, message.CreatedAt, message.UpdatedAt, nil, nil,
-			nil, // contact_id
+			nil,           // contact_id
+			nil, nil, nil, // status, cause, integration_id
 		)
 		mock.ExpectQuery(`SELECT .+ FROM message_history ORDER BY created_at DESC, id DESC LIMIT 2`).
 			WillReturnRows(rows)

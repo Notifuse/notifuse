@@ -77,7 +77,7 @@ func TestNotificationCenterResubscribeUndo(t *testing.T) {
 	require.NoError(t, err)
 	broadcast, err := factory.CreateBroadcast(workspace.ID,
 		testutil.WithBroadcastABTesting([]string{template1.ID, template2.ID}),
-		testutil.WithBroadcastAudience(domain.AudienceSettings{List: privateList.ID, ExcludeUnsubscribed: true}))
+		testutil.WithBroadcastAudience(domain.AudienceSettings{List: privateList.ID}))
 	require.NoError(t, err)
 
 	httpClient := &http.Client{

@@ -155,11 +155,7 @@ func testBroadcastCRUD(t *testing.T, client *testutil.APIClient, factory *testut
 				"workspace_id": workspaceID,
 				"name":         "Test Broadcast",
 				"audience": map[string]interface{}{
-					"list":                 list.ID,
-					"exclude_unsubscribed": true,
-				},
-				"schedule": map[string]interface{}{
-					"is_scheduled": false,
+					"list": list.ID,
 				},
 				"test_settings": map[string]interface{}{
 					"enabled": false,
@@ -201,12 +197,8 @@ func testBroadcastCRUD(t *testing.T, client *testutil.APIClient, factory *testut
 			broadcast := map[string]interface{}{
 				"workspace_id": workspaceID,
 				"name":         "Test Broadcast",
-				"audience": map[string]interface{}{
+				"audience":     map[string]interface{}{
 					// Missing lists and segments
-					"exclude_unsubscribed": true,
-				},
-				"schedule": map[string]interface{}{
-					"is_scheduled": false,
 				},
 				"test_settings": map[string]interface{}{
 					"enabled": false,
@@ -232,11 +224,7 @@ func testBroadcastCRUD(t *testing.T, client *testutil.APIClient, factory *testut
 				"workspace_id": workspaceID,
 				"name":         "A/B Test Broadcast",
 				"audience": map[string]interface{}{
-					"list":                 list.ID,
-					"exclude_unsubscribed": true,
-				},
-				"schedule": map[string]interface{}{
-					"is_scheduled": false,
+					"list": list.ID,
 				},
 				"test_settings": map[string]interface{}{
 					"enabled":                 true,
@@ -464,10 +452,8 @@ func testBroadcastCRUD(t *testing.T, client *testutil.APIClient, factory *testut
 				"id":           broadcast.ID,
 				"name":         "Updated Broadcast Name",
 				"audience": map[string]interface{}{
-					"list":                 list.ID,
-					"exclude_unsubscribed": true,
+					"list": list.ID,
 				},
-				"schedule":      broadcast.Schedule,
 				"test_settings": broadcast.TestSettings,
 			}
 
@@ -508,10 +494,8 @@ func testBroadcastCRUD(t *testing.T, client *testutil.APIClient, factory *testut
 				"id":           broadcast.ID,
 				"name":         "Should Not Update",
 				"audience": map[string]interface{}{
-					"list":                 list.ID,
-					"exclude_unsubscribed": true,
+					"list": list.ID,
 				},
-				"schedule":      broadcast.Schedule,
 				"test_settings": broadcast.TestSettings,
 			}
 
@@ -648,8 +632,7 @@ func testBroadcastLifecycle(t *testing.T, client *testutil.APIClient, factory *t
 			// Create broadcast targeting the list with a template
 			broadcast, err := factory.CreateBroadcast(workspaceID,
 				testutil.WithBroadcastAudience(domain.AudienceSettings{
-					List:                list.ID,
-					ExcludeUnsubscribed: true,
+					List: list.ID,
 				}))
 			require.NoError(t, err)
 
@@ -660,7 +643,6 @@ func testBroadcastLifecycle(t *testing.T, client *testutil.APIClient, factory *t
 				"id":            broadcast.ID,
 				"name":          broadcast.Name,
 				"audience":      broadcast.Audience,
-				"schedule":      broadcast.Schedule,
 				"test_settings": broadcast.TestSettings,
 			}
 			updateResp, err := client.UpdateBroadcast(updateReq)
@@ -710,18 +692,17 @@ func testBroadcastLifecycle(t *testing.T, client *testutil.APIClient, factory *t
 			require.NoError(t, err)
 			broadcast, err := factory.CreateBroadcast(workspaceID,
 				testutil.WithBroadcastTemplateID(template.ID),
-				testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID, ExcludeUnsubscribed: true}))
+				testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID}))
 			require.NoError(t, err)
 
 			futureTime := time.Now().UTC().Add(24 * time.Hour)
 			scheduleRequest := map[string]interface{}{
-				"workspace_id":           workspaceID,
-				"id":                     broadcast.ID,
-				"send_now":               false,
-				"scheduled_date":         futureTime.Format("2006-01-02"),
-				"scheduled_time":         futureTime.Format("15:04"),
-				"timezone":               "UTC",
-				"use_recipient_timezone": false,
+				"workspace_id":   workspaceID,
+				"id":             broadcast.ID,
+				"send_now":       false,
+				"scheduled_date": futureTime.Format("2006-01-02"),
+				"scheduled_time": futureTime.Format("15:04"),
+				"timezone":       "UTC",
 			}
 
 			resp, err := client.ScheduleBroadcast(scheduleRequest)
@@ -786,7 +767,7 @@ func testBroadcastLifecycle(t *testing.T, client *testutil.APIClient, factory *t
 			broadcast, err := factory.CreateBroadcast(workspaceID,
 				testutil.WithBroadcastStatus(domain.BroadcastStatusPaused),
 				testutil.WithBroadcastTemplateID(template.ID),
-				testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID, ExcludeUnsubscribed: true}),
+				testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID}),
 				func(b *domain.Broadcast) { b.ScheduledAt = &later })
 			require.NoError(t, err)
 
@@ -1027,8 +1008,7 @@ func testBroadcastCodeModeLifecycle(t *testing.T, client *testutil.APIClient, fa
 			// Create broadcast targeting the list
 			broadcast, err := factory.CreateBroadcast(workspaceID,
 				testutil.WithBroadcastAudience(domain.AudienceSettings{
-					List:                list.ID,
-					ExcludeUnsubscribed: true,
+					List: list.ID,
 				}))
 			require.NoError(t, err)
 
@@ -1039,7 +1019,6 @@ func testBroadcastCodeModeLifecycle(t *testing.T, client *testutil.APIClient, fa
 				"id":            broadcast.ID,
 				"name":          broadcast.Name,
 				"audience":      broadcast.Audience,
-				"schedule":      broadcast.Schedule,
 				"test_settings": broadcast.TestSettings,
 			}
 			updateResp, err := client.UpdateBroadcast(updateReq)

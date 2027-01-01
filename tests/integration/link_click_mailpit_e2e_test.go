@@ -114,8 +114,7 @@ func TestLinkClickMailpitE2E(t *testing.T) {
 		testutil.WithBroadcastName("Link Click E2E Broadcast"),
 		testutil.WithBroadcastTemplateID(template.ID),
 		testutil.WithBroadcastAudience(domain.AudienceSettings{
-			List:                list.ID,
-			ExcludeUnsubscribed: true,
+			List: list.ID,
 		}))
 	require.NoError(t, err)
 
@@ -486,8 +485,7 @@ func TestLinkClickMailpitE2E_URLsWithQuotesOrCharacterReferences(t *testing.T) {
 				testutil.WithBroadcastName("Link Quotes E2E "+send.name),
 				testutil.WithBroadcastTemplateID(template.ID),
 				testutil.WithBroadcastAudience(domain.AudienceSettings{
-					List:                list.ID,
-					ExcludeUnsubscribed: true,
+					List: list.ID,
 				}))
 			require.NoError(t, err)
 

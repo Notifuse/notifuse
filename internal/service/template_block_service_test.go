@@ -38,7 +38,7 @@ func createTestTemplateBlock(id, name string) *domain.TemplateBlock {
 
 // Setup function for template block service tests
 func setupTemplateBlockServiceTest(ctrl *gomock.Controller) (*service.TemplateBlockService, *domainmocks.MockWorkspaceRepository, *domainmocks.MockAuthService, *pkgmocks.MockLogger) {
-	mockRepo := domainmocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newChangingWorkspaceRepo(ctrl)
 	mockAuthService := domainmocks.NewMockAuthService(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 
@@ -141,7 +141,7 @@ func TestTemplateBlockService_CreateTemplateBlock(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 
-		mockRepo := domainmocks.NewMockWorkspaceRepository(ctrl)
+		mockRepo := newChangingWorkspaceRepo(ctrl)
 		mockAuthService := domainmocks.NewMockAuthService(ctrl)
 		mockLogger := pkgmocks.NewMockLogger(ctrl)
 
@@ -171,7 +171,7 @@ func TestTemplateBlockService_CreateTemplateBlock(t *testing.T) {
 				TemplateBlocks: []domain.TemplateBlock{},
 			},
 		}
-		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(existingWorkspace, nil)
+		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(existingWorkspace, nil).AnyTimes()
 
 		err := blockService.CreateTemplateBlock(ctx, workspaceID, block)
 
@@ -659,7 +659,7 @@ func TestTemplateBlockService_UpdateTemplateBlock(t *testing.T) {
 				TemplateBlocks: []domain.TemplateBlock{},
 			},
 		}
-		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(existingWorkspace, nil)
+		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(existingWorkspace, nil).AnyTimes()
 
 		err := service.UpdateTemplateBlock(ctx, workspaceID, block)
 
@@ -850,4 +850,22 @@ func TestTemplateBlockService_DeleteTemplateBlock(t *testing.T) {
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to delete template block")
 	})
+}
+
+// newChangingWorkspaceRepo returns a mocked repository whose Change reads with GetByID and writes with
+// Update, so that a test expects what is read and what is written.
+func newChangingWorkspaceRepo(ctrl *gomock.Controller) *domainmocks.MockWorkspaceRepository {
+	repo := domainmocks.NewMockWorkspaceRepository(ctrl)
+	repo.EXPECT().Change(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(
+		func(ctx context.Context, id string, change func(*domain.Workspace) error) (*domain.Workspace, error) {
+			workspace, err := repo.GetByID(ctx, id)
+			if err != nil {
+				return nil, err
+			}
+			if err := change(workspace); err != nil {
+				return nil, err
+			}
+			return workspace, repo.Update(ctx, workspace)
+		}).AnyTimes()
+	return repo
 }

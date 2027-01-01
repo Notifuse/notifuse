@@ -1,6 +1,7 @@
 package http
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -61,9 +62,52 @@ func (h *MessageHistoryHandler) RegisterRoutes(mux *http.ServeMux) {
 	// Register RPC-style endpoints with dot notation
 	mux.Handle("/api/messages.list", requireAuth(http.HandlerFunc(h.handleList)))
 	mux.Handle("/api/messages.count", requireAuth(http.HandlerFunc(h.handleCount)))
+	mux.Handle("/api/messages.relaunch", requireAuth(http.HandlerFunc(h.handleRelaunch)))
 	mux.Handle("/api/messages.broadcastStats", requireAuth(http.HandlerFunc(h.handleBroadcastStats)))
 	mux.Handle("/api/messages.broadcastVariationStats", requireAuth(http.HandlerFunc(h.handleBroadcastVariationStats)))
 	mux.Handle("/api/messages.broadcastLinkStats", requireAuth(http.HandlerFunc(h.handleBroadcastLinkStats)))
+}
+
+// relaunchRefusal is the 409 answer of messages.relaunch.
+type relaunchRefusal struct {
+	Error  string `json:"error"`
+	Reason string `json:"reason"`
+}
+
+// handleRelaunch sends again a message that failed.
+func (h *MessageHistoryHandler) handleRelaunch(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		WriteJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var req domain.RelaunchMessageRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		WriteJSONError(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+	if err := req.Validate(); err != nil {
+		WriteJSONError(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	result, err := h.service.RelaunchMessage(r.Context(), req.WorkspaceID, req.ID)
+	var refused *domain.ErrRelaunchRefused
+	switch {
+	case err == nil:
+		answer := map[string]any{"message_id": result.MessageID, "status": result.Status}
+		if result.PossibleDuplicate {
+			answer["possible_duplicate"] = true
+		}
+		writeJSON(w, http.StatusOK, answer)
+	case errors.As(err, &refused):
+		writeJSON(w, http.StatusConflict, relaunchRefusal{Error: refused.Error(), Reason: refused.Reason})
+	case errors.Is(err, domain.ErrMessageHistoryNotFound):
+		WriteJSONError(w, "Message not found", http.StatusNotFound)
+	case writeServiceError(w, err, "Access denied"):
+	default:
+		h.logger.WithField("error", err.Error()).Error("Failed to send a message again")
+		WriteJSONError(w, "Failed to send the message again", http.StatusInternalServerError)
+	}
 }
 
 // handleList handles requests to list message history with pagination and filtering

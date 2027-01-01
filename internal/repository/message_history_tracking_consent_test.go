@@ -93,8 +93,8 @@ func TestGetBroadcastStats_ReturnsTrackedTotals(t *testing.T) {
 		WithArgs("b1").
 		WillReturnRows(sqlmock.NewRows([]string{
 			"total_sent", "total_delivered", "total_failed", "total_opened", "total_clicked", "total_bounced", "total_complained", "total_unsubscribed",
-			"total_opens_tracked", "total_clicks_tracked",
-		}).AddRow(10, 9, 0, 3, 2, 0, 0, 0, 6, 7))
+			"total_opens_tracked", "total_clicks_tracked", "total_expired", "total_skipped", "total_cancelled",
+		}).AddRow(10, 9, 0, 3, 2, 0, 0, 0, 6, 7, 0, 0, 0))
 
 	stats, err := repo.GetBroadcastStats(context.Background(), "ws", "b1")
 	require.NoError(t, err)

@@ -66,7 +66,7 @@ func (b *sendingBench) addBroadcast(broadcast testBroadcast) string {
 	if broadcast.test.Variations == nil {
 		broadcast.test.Variations = []domain.BroadcastVariation{{VariationName: "A", TemplateID: broadcast.templateID, SenderID: "main"}}
 	}
-	audience := domain.AudienceSettings{List: "news", Segments: broadcast.segments, ExcludeUnsubscribed: !broadcast.noCommercial}
+	audience := domain.AudienceSettings{List: "news", Segments: broadcast.segments}
 	if broadcast.noList {
 		audience.List = ""
 	}

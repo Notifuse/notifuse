@@ -246,7 +246,7 @@ func (h *TransactionalNotificationHandler) handleSend(w http.ResponseWriter, r *
 		if writePermissionError(w, err) {
 			return
 		}
-		if writeTemplateRenderError(w, err) {
+		if writeTemplateRenderError(w, err) || writeSendingBusy(w, err) {
 			return
 		}
 		// The contact the send designates: an id that is nobody's is a 404, identifiers of
@@ -290,6 +290,16 @@ func (h *TransactionalNotificationHandler) handleSend(w http.ResponseWriter, r *
 	response := map[string]interface{}{
 		"message_id": result.MessageID,
 		"success":    true,
+	}
+	// The email is only stored: what became of it is in the message history.
+	if result.Status != "" {
+		response["status"] = result.Status
+	}
+	if result.Deduplicated {
+		response["already"] = true
+		if result.Status == "" {
+			response["previous_version"] = true
+		}
 	}
 	if result.PossibleDuplicate {
 		response["possible_duplicate"] = true

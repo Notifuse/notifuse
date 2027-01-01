@@ -37,8 +37,7 @@ func createValidBroadcast() domain.Broadcast {
 		Name:        "Test Newsletter",
 		Status:      domain.BroadcastStatusDraft,
 		Audience: domain.AudienceSettings{
-			List:                "list123",
-			ExcludeUnsubscribed: true,
+			List: "list123",
 		},
 		TestSettings: domain.BroadcastTestSettings{
 			Enabled: false,
@@ -243,6 +242,37 @@ func TestBroadcast_Validate(t *testing.T) {
 			errMsg:  "test duration must be greater than 0 hours",
 		},
 		{
+			name: "a test whose winner is picked by hand needs no duration",
+			broadcast: func() domain.Broadcast {
+				b := createValidBroadcastWithTest()
+				b.TestSettings.AutoSendWinner = false
+				b.TestSettings.TestDurationHours = 0
+				return b
+			}(),
+		},
+		{
+			name: "a test cannot last a negative time",
+			broadcast: func() domain.Broadcast {
+				b := createValidBroadcastWithTest()
+				b.TestSettings.AutoSendWinner = false
+				b.TestSettings.TestDurationHours = -1
+				return b
+			}(),
+			wantErr: true,
+			errMsg:  "test duration cannot be negative",
+		},
+		{
+			name: "a test whose winner is picked by hand has the same longest duration",
+			broadcast: func() domain.Broadcast {
+				b := createValidBroadcastWithTest()
+				b.TestSettings.AutoSendWinner = false
+				b.TestSettings.TestDurationHours = 73
+				return b
+			}(),
+			wantErr: true,
+			errMsg:  "test duration cannot exceed 72 hours",
+		},
+		{
 			name: "missing template ID in variation",
 			broadcast: func() domain.Broadcast {
 				b := createValidBroadcastWithTest()
@@ -284,8 +314,7 @@ func TestCreateBroadcastRequest_Validate(t *testing.T) {
 				WorkspaceID: "workspace123",
 				Name:        "Test Newsletter",
 				Audience: domain.AudienceSettings{
-					List:                "list123",
-					ExcludeUnsubscribed: true,
+					List: "list123",
 				},
 				TestSettings: domain.BroadcastTestSettings{
 					Enabled: false,
@@ -339,51 +368,70 @@ func TestCreateBroadcastRequest_Validate(t *testing.T) {
 	}
 }
 
-// exclude_unsubscribed is a plain bool, so a create body that never names it would read
-// as false and mail the list's unsubscribed contacts. Raw JSON, because a request literal
-// cannot express a key the body never carried.
-func TestCreateBroadcastRequest_Validate_OmittedExcludeUnsubscribedExcludes(t *testing.T) {
-	tests := []struct {
-		name     string
-		audience string
-		want     bool
-	}{
-		{name: "omitted key excludes", audience: `{"list": "list123"}`, want: true},
-		{name: "null excludes", audience: `{"list": "list123", "exclude_unsubscribed": null}`, want: true},
-		{name: "explicit false includes", audience: `{"list": "list123", "exclude_unsubscribed": false}`, want: false},
-		{name: "explicit true excludes", audience: `{"list": "list123", "exclude_unsubscribed": true}`, want: true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var req domain.CreateBroadcastRequest
-			body := `{"workspace_id": "workspace123", "name": "Newsletter", "audience": ` + tt.audience + `}`
-			require.NoError(t, json.Unmarshal([]byte(body), &req))
-
-			broadcast, err := req.Validate()
-			require.NoError(t, err)
-			assert.Equal(t, tt.want, broadcast.Audience.ExcludeUnsubscribed)
-			assert.Equal(t, "list123", broadcast.Audience.List)
-		})
-	}
-
-	t.Run("a request built in Go keeps the value it was given", func(t *testing.T) {
-		req := domain.CreateBroadcastRequest{
-			WorkspaceID: "workspace123",
-			Name:        "Newsletter",
-			Audience:    domain.AudienceSettings{List: "list123"},
-		}
-
-		broadcast, err := req.Validate()
-		require.NoError(t, err)
-		assert.False(t, broadcast.Audience.ExcludeUnsubscribed)
-	})
-
-	t.Run("a malformed audience is still rejected", func(t *testing.T) {
+// Raw JSON, because a request literal cannot express a key the body never carried.
+func TestCreateBroadcastRequest_Validate_IsCommercialUnlessSaidOtherwise(t *testing.T) {
+	for commercial, want := range map[string]bool{"": true, `, "commercial": null`: true, `, "commercial": true`: true, `, "commercial": false`: false} {
 		var req domain.CreateBroadcastRequest
-		err := json.Unmarshal([]byte(`{"workspace_id": "workspace123", "name": "Newsletter", "audience": "list123"}`), &req)
-		assert.Error(t, err)
-	})
+		require.NoError(t, json.Unmarshal([]byte(`{"workspace_id": "workspace123", "name": "Newsletter", "audience": {"list": "list123"}`+commercial+`}`), &req))
+		broadcast, err := req.Validate()
+		require.NoError(t, err, commercial)
+		assert.Equal(t, want, broadcast.Commercial, commercial)
+		assert.Equal(t, "list123", broadcast.Audience.List)
+	}
+
+	var req domain.CreateBroadcastRequest
+	assert.Error(t, json.Unmarshal([]byte(`{"workspace_id": "workspace123", "name": "Newsletter", "audience": "list123"}`), &req), "a malformed audience is still rejected")
+}
+
+// What the previous version read would otherwise be dropped in silence, and the broadcast would go to
+// other people, or at another time, than its caller wants.
+func TestBroadcastRequestsRefuseTheWaysOfThePreviousVersion(t *testing.T) {
+	validate := map[string]func(body string) error{
+		"create": func(body string) error {
+			var req domain.CreateBroadcastRequest
+			require.NoError(t, json.Unmarshal([]byte(body), &req))
+			_, err := req.Validate()
+			return err
+		},
+		"update": func(body string) error {
+			var req domain.UpdateBroadcastRequest
+			require.NoError(t, json.Unmarshal([]byte(body), &req))
+			return req.Validate()
+		},
+		"estimate": func(body string) error {
+			var req domain.EstimateAudienceRequest
+			require.NoError(t, json.Unmarshal([]byte(body), &req))
+			return req.Validate()
+		},
+		"schedule": func(body string) error {
+			var req domain.ScheduleBroadcastRequest
+			require.NoError(t, json.Unmarshal([]byte(body), &req))
+			return req.Validate()
+		},
+	}
+	body := func(audience, more string) string {
+		return `{"workspace_id": "ws", "id": "b1", "name": "News", "send_now": true, "audience": {"list": "l1"` + audience + `}` + more + `}`
+	}
+	for action, validates := range validate {
+		assert.NoError(t, validates(body("", "")), action)
+	}
+	for _, action := range []string{"create", "update", "estimate"} {
+		for _, value := range []string{"true", "false"} {
+			assert.ErrorContains(t, validate[action](body(`, "exclude_unsubscribed": `+value, "")), "replaced by commercial", "%s %s", action, value)
+		}
+		assert.NoError(t, validate[action](body(`, "exclude_unsubscribed": null`, "")), "%s: a null says nothing", action)
+	}
+	for _, schedule := range []string{`{}`, `{"is_scheduled": false}`, `{"is_scheduled": true, "scheduled_date": "2030-01-01", "scheduled_time": "09:00"}`} {
+		assert.ErrorContains(t, validate["update"](body("", `, "schedule": `+schedule)), "use broadcasts.schedule", schedule)
+	}
+	for _, schedule := range []string{`null`, `{}`, `{"is_scheduled": false, "scheduled_date": "", "use_recipient_timezone": false}`} {
+		assert.NoError(t, validate["create"](body("", `, "schedule": `+schedule)), "%s asks for no date", schedule)
+	}
+	for _, schedule := range []string{`{"is_scheduled": true}`, `{"scheduled_date": "2030-01-01"}`, `{"scheduled_time": "09:00"}`} {
+		assert.ErrorContains(t, validate["create"](body("", `, "schedule": `+schedule)), "use broadcasts.schedule", schedule)
+	}
+	assert.ErrorContains(t, validate["schedule"](body("", `, "use_recipient_timezone": true`)), "use_recipient_timezone is no longer supported")
+	assert.NoError(t, validate["schedule"](body("", `, "use_recipient_timezone": false`)), "false is what every broadcast does")
 }
 
 // editBroadcast answers the broadcast as the request leaves it. What its status allows is not a matter of the
@@ -393,14 +441,14 @@ func editBroadcast(req *domain.UpdateBroadcastRequest, stored *domain.Broadcast)
 		return nil, err
 	}
 	settings := req.Edit().Apply(domain.BroadcastSettings{
-		Name: stored.Name, Commercial: stored.Audience.ExcludeUnsubscribed, Audience: stored.Audience, Test: stored.TestSettings,
+		Name: stored.Name, Commercial: stored.Commercial, Audience: stored.Audience, Test: stored.TestSettings,
 		UTM: stored.UTMParameters, DataFeed: stored.DataFeed, TrackingMode: stored.TrackingMode, Metadata: stored.Metadata,
 	})
 	if err := settings.Validate(); err != nil {
 		return nil, err
 	}
 	edited := *stored
-	edited.Name, edited.Audience, edited.TestSettings = settings.Name, settings.Audience, settings.Test
+	edited.Name, edited.Commercial, edited.Audience, edited.TestSettings = settings.Name, settings.Commercial, settings.Audience, settings.Test
 	edited.UTMParameters, edited.DataFeed, edited.TrackingMode, edited.Metadata = settings.UTM, settings.DataFeed, settings.TrackingMode, settings.Metadata
 	return &edited, nil
 }
@@ -476,10 +524,10 @@ func TestUpdateBroadcastRequest_Validate(t *testing.T) {
 func storedBroadcastWithOmittableFields() *domain.Broadcast {
 	b := createValidBroadcast()
 	b.Status = domain.BroadcastStatusPaused
+	b.Commercial = true
 	b.Audience = domain.AudienceSettings{
-		List:                "list123",
-		Segments:            []string{"segment-vip", "segment-fr"},
-		ExcludeUnsubscribed: true,
+		List:     "list123",
+		Segments: []string{"segment-vip", "segment-fr"},
 	}
 	b.TestSettings = domain.BroadcastTestSettings{
 		Enabled:          true,
@@ -514,7 +562,7 @@ func TestUpdateBroadcastRequest_Validate_AbsentFieldsPreserveStoredValues(t *tes
 		"workspace_id": "workspace123",
 		"id": "broadcast123",
 		"name": "Renamed",
-		"audience": {"list": "list123", "exclude_unsubscribed": true}
+		"audience": {"list": "list123"}
 	}`
 
 	t.Run("absent test_settings keeps the variations that hold the templates", func(t *testing.T) {
@@ -562,7 +610,7 @@ func TestUpdateBroadcastRequest_Validate_AbsentFieldsPreserveStoredValues(t *tes
 			"workspace_id": "workspace123",
 			"id": "broadcast123",
 			"name": "Renamed",
-			"audience": {"list": "list123", "exclude_unsubscribed": true},
+			"audience": {"list": "list123"},
 			"test_settings": {"enabled": false, "variations": []}
 		}`), stored)
 		require.NoError(t, err)
@@ -580,7 +628,7 @@ func TestUpdateBroadcastRequest_Validate_AbsentFieldsPreserveStoredValues(t *tes
 			"workspace_id": "workspace123",
 			"id": "broadcast123",
 			"name": "Renamed",
-			"audience": {"list": "list123", "exclude_unsubscribed": true},
+			"audience": {"list": "list123"},
 			"test_settings": null
 		}`), stored)
 		require.NoError(t, err)
@@ -596,7 +644,7 @@ func TestUpdateBroadcastRequest_Validate_AbsentFieldsPreserveStoredValues(t *tes
 			"workspace_id": "workspace123",
 			"id": "broadcast123",
 			"name": "Renamed",
-			"audience": {"list": "list123", "exclude_unsubscribed": true},
+			"audience": {"list": "list123"},
 			"utm_parameters": {"source": "blog"},
 			"metadata": {"origin": "console"}
 		}`), stored)
@@ -607,9 +655,9 @@ func TestUpdateBroadcastRequest_Validate_AbsentFieldsPreserveStoredValues(t *tes
 	})
 }
 
-// The audience is what decides who the next send reaches, and every key in it has a
-// meaningful zero: no segments means the whole list, and exclude_unsubscribed false
-// means the unsubscribed are mailed too. Broadcast.Validate only ever looks at the list,
+// The audience and commercial decide who the next send reaches, and each of their keys has a
+// meaningful zero: no segments means the whole list, and commercial false means the
+// unsubscribed are mailed too. Broadcast.Validate only ever looks at the list,
 // so a body naming a single audience key — a supported way to retarget a broadcast —
 // passes validation while quietly widening the audience past what the workspace last
 // agreed to. Raw JSON, because a request literal cannot express a key the body never
@@ -640,7 +688,7 @@ func TestUpdateBroadcastRequest_Validate_AudienceIsPatchedKeyByKey(t *testing.T)
 		require.NoError(t, err)
 		assert.Equal(t, "list456", updated.Audience.List, "the retargeting the caller did ask for must still land")
 		assert.Equal(t, wantSegments, updated.Audience.Segments, "dropping segment targeting sends to the whole list")
-		assert.True(t, updated.Audience.ExcludeUnsubscribed, "resetting this mails contacts who have unsubscribed")
+		assert.True(t, updated.Commercial, "resetting this mails contacts who have unsubscribed")
 	})
 
 	t.Run("an absent audience keeps the stored one", func(t *testing.T) {
@@ -651,7 +699,7 @@ func TestUpdateBroadcastRequest_Validate_AudienceIsPatchedKeyByKey(t *testing.T)
 		require.NoError(t, err)
 		assert.Equal(t, "list123", updated.Audience.List)
 		assert.Equal(t, wantSegments, updated.Audience.Segments)
-		assert.True(t, updated.Audience.ExcludeUnsubscribed)
+		assert.True(t, updated.Commercial)
 		assert.Equal(t, "Renamed", updated.Name, "the edit the caller did ask for must still land")
 	})
 
@@ -663,7 +711,7 @@ func TestUpdateBroadcastRequest_Validate_AudienceIsPatchedKeyByKey(t *testing.T)
 		require.NoError(t, err)
 		assert.Equal(t, "list123", updated.Audience.List)
 		assert.Equal(t, wantSegments, updated.Audience.Segments)
-		assert.True(t, updated.Audience.ExcludeUnsubscribed)
+		assert.True(t, updated.Commercial)
 	})
 
 	// The other half of the tri-state: preserving on absence must not degrade into
@@ -675,17 +723,17 @@ func TestUpdateBroadcastRequest_Validate_AudienceIsPatchedKeyByKey(t *testing.T)
 		require.NoError(t, err)
 		assert.Empty(t, updated.Audience.Segments, "widening back to the whole list must stay expressible")
 		assert.Equal(t, "list123", updated.Audience.List, "the key the body left out is the stored one")
-		assert.True(t, updated.Audience.ExcludeUnsubscribed)
+		assert.True(t, updated.Commercial)
 	})
 
-	t.Run("an explicit false switches the unsubscribed exclusion off", func(t *testing.T) {
+	t.Run("an explicit false makes it a notice that the unsubscribed also get", func(t *testing.T) {
 		stored := storedBroadcastWithOmittableFields()
 		stored.Status = domain.BroadcastStatusDraft
 		wantSegments := []string{"segment-vip", "segment-fr"}
 
-		updated, err := editBroadcast(decode(t, body(`, "audience": {"exclude_unsubscribed": false}`)), stored)
+		updated, err := editBroadcast(decode(t, body(`, "commercial": false`)), stored)
 		require.NoError(t, err)
-		assert.False(t, updated.Audience.ExcludeUnsubscribed, "asking for it must stay expressible; only the silent reset is the bug")
+		assert.False(t, updated.Commercial, "asking for it must stay expressible; only the silent reset is the bug")
 		assert.Equal(t, "list123", updated.Audience.List)
 		assert.Equal(t, wantSegments, updated.Audience.Segments)
 	})
@@ -694,11 +742,11 @@ func TestUpdateBroadcastRequest_Validate_AudienceIsPatchedKeyByKey(t *testing.T)
 		stored := storedBroadcastWithOmittableFields()
 		stored.Status = domain.BroadcastStatusDraft
 
-		updated, err := editBroadcast(decode(t, body(`, "audience": {"list": "list456", "segments": ["segment-de"], "exclude_unsubscribed": false}`)), stored)
+		updated, err := editBroadcast(decode(t, body(`, "audience": {"list": "list456", "segments": ["segment-de"]}, "commercial": false`)), stored)
 		require.NoError(t, err)
 		assert.Equal(t, "list456", updated.Audience.List)
 		assert.Equal(t, []string{"segment-de"}, updated.Audience.Segments)
-		assert.False(t, updated.Audience.ExcludeUnsubscribed)
+		assert.False(t, updated.Commercial)
 	})
 
 	// A stored broadcast with no list is not made valid by an omission: the list is still
@@ -729,7 +777,7 @@ func TestUpdateBroadcastRequest_Validate_AudienceIsPatchedKeyByKey(t *testing.T)
 		require.NoError(t, err)
 		assert.Equal(t, "list456", updated.Audience.List)
 		assert.Empty(t, updated.Audience.Segments)
-		assert.False(t, updated.Audience.ExcludeUnsubscribed)
+		assert.True(t, updated.Commercial, "commercial is a pointer: nil is nothing said")
 	})
 }
 
@@ -762,13 +810,12 @@ func TestScheduleBroadcastRequest_Validate(t *testing.T) {
 		{
 			name: "valid request with scheduled time",
 			request: domain.ScheduleBroadcastRequest{
-				WorkspaceID:          "workspace123",
-				ID:                   "broadcast123",
-				SendNow:              false,
-				ScheduledDate:        "2023-12-31",
-				ScheduledTime:        "15:30",
-				Timezone:             "UTC",
-				UseRecipientTimezone: false,
+				WorkspaceID:   "workspace123",
+				ID:            "broadcast123",
+				SendNow:       false,
+				ScheduledDate: "2023-12-31",
+				ScheduledTime: "15:30",
+				Timezone:      "UTC",
 			},
 			wantErr: false,
 		},
@@ -1413,9 +1460,8 @@ func TestVariationMetrics_ValueScan(t *testing.T) {
 func TestAudienceSettings_ValueScan(t *testing.T) {
 	// Test serialization
 	original := domain.AudienceSettings{
-		List:                "list1",
-		Segments:            []string{}, // Empty slice
-		ExcludeUnsubscribed: true,
+		List:     "list1",
+		Segments: []string{}, // Empty slice
 	}
 
 	// Test Value method
@@ -1434,7 +1480,6 @@ func TestAudienceSettings_ValueScan(t *testing.T) {
 	// so we should compare lengths instead of direct equality
 	assert.Len(t, original.Segments, 0)
 	assert.Len(t, scanned.Segments, 0)
-	assert.Equal(t, original.ExcludeUnsubscribed, scanned.ExcludeUnsubscribed)
 
 	// Test scanning nil value
 	var nilTarget domain.AudienceSettings
@@ -2029,7 +2074,7 @@ func TestCreateBroadcastRequest_Validate_Additional(t *testing.T) {
 	broadcast, err := request.Validate()
 	require.NoError(t, err)
 	assert.Equal(t, domain.BroadcastStatusDraft, broadcast.Status)
-	assert.False(t, broadcast.Schedule.IsScheduled, "Schedule should be empty - scheduling must be done via broadcasts.schedule endpoint")
+	assert.Nil(t, broadcast.ScheduledAt, "only broadcasts.schedule gives a date")
 }
 
 // Additional test cases for UpdateBroadcastRequest.Validate
@@ -2967,14 +3012,14 @@ func TestUpdateBroadcastRequest_Validate_GlobalFeedDataLifecycle(t *testing.T) {
 		"workspace_id": "workspace123",
 		"id": "broadcast123",
 		"name": "Renamed",
-		"audience": {"list": "list123", "exclude_unsubscribed": true}
+		"audience": {"list": "list123"}
 	}`
 
 	const globalFeedOff = `{
 		"workspace_id": "workspace123",
 		"id": "broadcast123",
 		"name": "Renamed",
-		"audience": {"list": "list123", "exclude_unsubscribed": true},
+		"audience": {"list": "list123"},
 		"data_feed": {
 			"global_feed": {"enabled": false, "url": "https://feed.example.com/deals", "headers": []}
 		}
@@ -2984,7 +3029,7 @@ func TestUpdateBroadcastRequest_Validate_GlobalFeedDataLifecycle(t *testing.T) {
 		"workspace_id": "workspace123",
 		"id": "broadcast123",
 		"name": "Renamed",
-		"audience": {"list": "list123", "exclude_unsubscribed": true},
+		"audience": {"list": "list123"},
 		"data_feed": {
 			"global_feed": {"enabled": true, "url": "https://feed.example.com/deals", "headers": []}
 		}
@@ -3173,25 +3218,4 @@ func TestUnscheduleBroadcastRequest_Validate(t *testing.T) {
 	assert.NoError(t, (&domain.UnscheduleBroadcastRequest{WorkspaceID: "w1", ID: "b1"}).Validate())
 	assert.EqualError(t, (&domain.UnscheduleBroadcastRequest{ID: "b1"}).Validate(), "workspace_id is required")
 	assert.EqualError(t, (&domain.UnscheduleBroadcastRequest{WorkspaceID: "w1"}).Validate(), "broadcast id is required")
-}
-
-func TestFillPreviousFieldsSaysWhyABroadcastIsPaused(t *testing.T) {
-	for _, cause := range []domain.BroadcastPauseCause{
-		domain.BroadcastPauseCauseDataFeedError, domain.BroadcastPauseCauseSenderRemoved, domain.BroadcastPauseCauseTemplateDeleted,
-		domain.BroadcastPauseCauseMonthlyCap, domain.BroadcastPauseCauseUpgrade, domain.BroadcastPauseCauseLate,
-	} {
-		broadcast := domain.Broadcast{Status: domain.BroadcastStatusPaused, PauseCause: cause}
-		broadcast.FillPreviousFields()
-		require.NotNil(t, broadcast.PauseReason, cause)
-		assert.NotEmpty(t, *broadcast.PauseReason, cause)
-	}
-	for _, cause := range []domain.BroadcastPauseCause{"", "unknown", domain.BroadcastPauseCauseUserManual} {
-		broadcast := domain.Broadcast{PauseCause: cause}
-		broadcast.FillPreviousFields()
-		assert.Nil(t, broadcast.PauseReason, cause)
-	}
-	stored := "Recipient feed failed"
-	broadcast := domain.Broadcast{PauseCause: domain.BroadcastPauseCauseDataFeedError, PauseReason: &stored}
-	broadcast.FillPreviousFields()
-	assert.Equal(t, "Recipient feed failed", *broadcast.PauseReason, "the previous version said more")
 }

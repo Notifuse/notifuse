@@ -265,7 +265,7 @@ func (e *companyTemplatesEnv) sendBroadcast(opts []testutil.BroadcastOption, ema
 		require.NoError(e.t, err)
 	}
 	broadcast, err := e.suite.DataFactory.CreateBroadcast(e.ws,
-		append([]testutil.BroadcastOption{testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID, ExcludeUnsubscribed: true})}, opts...)...)
+		append([]testutil.BroadcastOption{testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID})}, opts...)...)
 	require.NoError(e.t, err)
 	code, out := e.post("/api/broadcasts.schedule", map[string]any{"id": broadcast.ID, "send_now": true})
 	require.Equal(e.t, http.StatusOK, code, out)

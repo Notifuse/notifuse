@@ -1116,9 +1116,8 @@ func (s *DemoService) createSampleBroadcasts(ctx context.Context, workspaceID st
 			WorkspaceID: workspaceID,
 			Name:        bc.Name,
 			Audience: domain.AudienceSettings{
-				List:                "newsletter",
-				Segments:            []string{},
-				ExcludeUnsubscribed: true,
+				List:     "newsletter",
+				Segments: []string{},
 			},
 			TestSettings: domain.BroadcastTestSettings{
 				Enabled:          len(bc.Templates) > 1, // A broadcast with more than one template is the A/B test

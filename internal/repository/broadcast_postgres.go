@@ -13,7 +13,7 @@ import (
 // broadcastColumns are the columns of a broadcast, in the order scanBroadcast reads them.
 const broadcastColumns = `id, workspace_id, name, status, commercial, audience, scheduled_at, test_settings, utm_parameters, metadata,
 			ab_phase, winning_template, winner_selection_origin, test_sent_at, winner_sent_at, test_paused_seconds, audience_total,
-			created_at, updated_at, started_at, completed_at, cancelled_at, paused_at, pause_cause, pause_reason, failed_at, failure_reason,
+			created_at, updated_at, started_at, completed_at, cancelled_at, paused_at, pause_cause, failed_at, failure_reason,
 			data_feed, tracking_mode`
 
 // escapeLikePattern escapes the characters that carry special meaning in a SQL
@@ -268,7 +268,7 @@ func scanBroadcast(scanner interface {
 	Scan(dest ...interface{}) error
 }) (*domain.Broadcast, error) {
 	broadcast := &domain.Broadcast{}
-	var winningTemplate, winnerOrigin, pauseCause, pauseReason, failureReason, trackingMode sql.NullString
+	var winningTemplate, winnerOrigin, pauseCause, failureReason, trackingMode sql.NullString
 	var dataFeed domain.DataFeedSettings
 
 	err := scanner.Scan(
@@ -276,7 +276,7 @@ func scanBroadcast(scanner interface {
 		&broadcast.ScheduledAt, &broadcast.TestSettings, &broadcast.UTMParameters, &broadcast.Metadata,
 		&broadcast.ABPhase, &winningTemplate, &winnerOrigin, &broadcast.TestSentAt, &broadcast.WinnerSentAt, &broadcast.TestPausedSeconds, &broadcast.AudienceTotal,
 		&broadcast.CreatedAt, &broadcast.UpdatedAt, &broadcast.StartedAt, &broadcast.CompletedAt, &broadcast.CancelledAt, &broadcast.PausedAt,
-		&pauseCause, &pauseReason, &broadcast.FailedAt, &failureReason,
+		&pauseCause, &broadcast.FailedAt, &failureReason,
 		&dataFeed, &trackingMode,
 	)
 	if err != nil {
@@ -285,9 +285,6 @@ func scanBroadcast(scanner interface {
 
 	if winningTemplate.Valid {
 		broadcast.WinningTemplate = &winningTemplate.String
-	}
-	if pauseReason.Valid {
-		broadcast.PauseReason = &pauseReason.String
 	}
 	broadcast.WinnerSelectionOrigin = domain.BroadcastWinnerOrigin(winnerOrigin.String)
 	broadcast.PauseCause = domain.BroadcastPauseCause(pauseCause.String)
@@ -298,6 +295,5 @@ func scanBroadcast(scanner interface {
 	if dataFeed.GlobalFeed != nil || dataFeed.RecipientFeed != nil || len(dataFeed.GlobalFeedData) > 0 || dataFeed.GlobalFeedFetchedAt != nil {
 		broadcast.DataFeed = &dataFeed
 	}
-	broadcast.FillPreviousFields()
 	return broadcast, nil
 }

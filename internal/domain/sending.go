@@ -50,6 +50,10 @@ const (
 	MessageStatusCancelled MessageStatus = "cancelled"
 )
 
+// MessageStatuses is every status of a message.
+var MessageStatuses = []MessageStatus{MessageStatusPending, MessageStatusSent, MessageStatusFailed,
+	MessageStatusExpired, MessageStatusSkipped, MessageStatusCancelled}
+
 // DeliveryState is what the provider reported after it accepted an email.
 type DeliveryState string
 
@@ -88,6 +92,32 @@ const (
 	NotSentCauseMaxAttemptsExhausted NotSentCause = "max_attempts_exhausted"
 	NotSentCauseProviderRefused      NotSentCause = "provider_refused"
 )
+
+// NotSentCauses is every cause of an email that was not sent.
+var NotSentCauses = []NotSentCause{
+	NotSentCauseUnsubscribed,
+	NotSentCauseHardBounce,
+	NotSentCauseComplaint,
+	NotSentCauseSoftBounceBlock,
+	NotSentCauseRemovedFromList,
+	NotSentCauseListDeleted,
+	NotSentCauseDoubleOptinPending,
+	NotSentCauseContactDeleted,
+	NotSentCauseAddressChanged,
+	NotSentCauseAutomationExited,
+	NotSentCauseExpired,
+	NotSentCauseExpiredWhilePaused,
+	NotSentCauseBroadcastCancelled,
+	NotSentCauseBuildError,
+	NotSentCauseDataFeedError,
+	NotSentCauseSenderRemoved,
+	NotSentCauseTemplateDeleted,
+	NotSentCauseRecipientRefused,
+	NotSentCauseIntegrationDeleted,
+	NotSentCauseProviderRetired,
+	NotSentCauseMaxAttemptsExhausted,
+	NotSentCauseProviderRefused,
+}
 
 // DeferReason is why an email waits before its next attempt.
 type DeferReason string

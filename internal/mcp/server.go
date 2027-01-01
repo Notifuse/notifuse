@@ -193,6 +193,13 @@ type MessageHistoryService interface {
 	GetBroadcastStats(ctx context.Context, workspaceID, broadcastID string) (*domain.BroadcastDeliveryStats, error)
 	GetBroadcastVariationStats(ctx context.Context, workspaceID, broadcastID, templateID string) (*domain.MessageHistoryStatusSum, error)
 	GetBroadcastLinkStats(ctx context.Context, workspaceID, broadcastID, templateID string) ([]domain.LinkClickStats, error)
+	RelaunchMessage(ctx context.Context, workspaceID, messageID string) (domain.DirectSendResult, error)
+}
+
+// SuppressionService reads and lifts what blocks an address.
+type SuppressionService interface {
+	GetSuppressions(ctx context.Context, request domain.SuppressionsRequest) ([]domain.Suppression, error)
+	LiftSuppression(ctx context.Context, request domain.LiftSuppressionRequest) (bool, error)
 }
 
 // AnalyticsService is the part of the analytics service the tools call.
@@ -288,6 +295,7 @@ type Deps struct {
 	Transactional    TransactionalService
 	NotificationRows NotificationReader
 	Messages         MessageHistoryService
+	Suppressions     SuppressionService
 	Analytics        AnalyticsService
 	Automations      AutomationService
 	AutomationRows   AutomationReader
@@ -355,6 +363,8 @@ func (s *Server) catalogue() []*Tool {
 		s.subscribeContactToListTool(),
 		s.setContactListStatusTool(),
 		s.removeContactFromListTool(),
+		s.getAddressBlocksTool(),
+		s.liftAddressBlockTool(),
 		s.listSegmentsTool(),
 		s.getSegmentTool(),
 		s.previewSegmentTool(),
@@ -388,6 +398,7 @@ func (s *Server) catalogue() []*Tool {
 		s.sendTransactionalTool(),
 		s.sendTemplateTestTool(),
 		s.searchMessagesTool(),
+		s.relaunchMessageTool(),
 		s.listAnalyticsSchemasTool(),
 		s.queryAnalyticsTool(),
 		s.listAutomationsTool(),

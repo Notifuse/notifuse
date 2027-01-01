@@ -90,7 +90,7 @@ func TestNotificationCenterPrivateListsAsDelivered(t *testing.T) {
 	require.NoError(t, err)
 	broadcast, err := factory.CreateBroadcast(workspace.ID,
 		testutil.WithBroadcastABTesting([]string{template1.ID, template2.ID}),
-		testutil.WithBroadcastAudience(domain.AudienceSettings{List: newsletter.ID, ExcludeUnsubscribed: true}))
+		testutil.WithBroadcastAudience(domain.AudienceSettings{List: newsletter.ID}))
 	require.NoError(t, err)
 	resp, err := client.SendBroadcastToIndividual(map[string]interface{}{
 		"workspace_id":    workspace.ID,

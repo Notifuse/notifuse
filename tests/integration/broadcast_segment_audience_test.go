@@ -130,9 +130,8 @@ func TestBroadcastSegmentAudienceSend_Integration(t *testing.T) {
 		"workspace_id": workspace.ID,
 		"name":         subject,
 		"audience": map[string]interface{}{
-			"list":                 s.listID,
-			"segments":             []string{s.a, s.b},
-			"exclude_unsubscribed": true,
+			"list":     s.listID,
+			"segments": []string{s.a, s.b},
 		},
 		"test_settings": map[string]interface{}{
 			"enabled":    false,
@@ -172,11 +171,11 @@ func TestBroadcastSegmentAudienceSend_Integration(t *testing.T) {
 	require.Equal(t, http.StatusOK, resp.StatusCode, "get broadcast: %s", body)
 	var got struct {
 		Broadcast struct {
-			EnqueuedCount int `json:"enqueued_count"`
+			AudienceTotal int `json:"audience_total"`
 		} `json:"broadcast"`
 	}
 	require.NoError(t, json.Unmarshal(body, &got))
-	assert.Equal(t, 2, got.Broadcast.EnqueuedCount, "one email each for alice and bob")
+	assert.Equal(t, 2, got.Broadcast.AudienceTotal, "one email each for alice and bob")
 
 	// Every email of the broadcast has its message: once there are as many as contacts, they are final.
 	sentTo := map[string]int{}
@@ -202,7 +201,7 @@ func TestBroadcastSegmentAudienceSend_Integration(t *testing.T) {
 			return false
 		}
 		sentTo = counts
-		return total >= got.Broadcast.EnqueuedCount
+		return total >= got.Broadcast.AudienceTotal
 	}, 30*time.Second, "waiting for the messages of broadcast "+broadcastID)
 	assert.Equal(t, map[string]int{s.alice: 1, s.bob: 1}, sentTo, "alice, who is in both segments, is sent one email")
 }

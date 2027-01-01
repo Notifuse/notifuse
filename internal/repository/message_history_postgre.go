@@ -714,6 +714,21 @@ func applyMessageFilters(queryBuilder sq.SelectBuilder, params domain.MessageFil
 		queryBuilder = queryBuilder.Where(sq.Eq{"broadcast_id": nil, "automation_id": nil, "transactional_notification_id": nil})
 	}
 
+	if params.Status != "" {
+		queryBuilder = queryBuilder.Where(sq.Eq{"status": params.Status})
+		// What is always set with the status, and has a partial index. A failure of before has no cause.
+		switch domain.MessageStatus(params.Status) {
+		case domain.MessageStatusFailed:
+			queryBuilder = queryBuilder.Where(sq.NotEq{"failed_at": nil})
+		case domain.MessageStatusExpired, domain.MessageStatusSkipped, domain.MessageStatusCancelled:
+			queryBuilder = queryBuilder.Where(sq.NotEq{"cause": nil})
+		}
+	}
+
+	if params.Cause != "" {
+		queryBuilder = queryBuilder.Where(sq.Eq{"cause": params.Cause})
+	}
+
 	if params.CreatedAfter != nil {
 		queryBuilder = queryBuilder.Where(sq.GtOrEq{"created_at": params.CreatedAfter})
 	}
@@ -725,8 +740,7 @@ func applyMessageFilters(queryBuilder sq.SelectBuilder, params domain.MessageFil
 	return queryBuilder
 }
 
-// CountMessages counts the messages matching the filter, in total and by status. Each
-// status count follows the is_*=true filter of the same name.
+// CountMessages counts the messages matching the filter, in total, by event and by status.
 func (r *MessageHistoryRepository) CountMessages(ctx context.Context, workspaceID string, filter domain.MessageFilter) (*domain.MessageCounts, error) {
 	// codecov:ignore:start
 	ctx, span := tracing.StartServiceSpan(ctx, "MessageHistoryRepository", "CountMessages")
@@ -751,6 +765,10 @@ func (r *MessageHistoryRepository) CountMessages(ctx context.Context, workspaceI
 		"COUNT(*) FILTER (WHERE bounced_at IS NOT NULL)",
 		"COUNT(*) FILTER (WHERE failed_at IS NOT NULL)",
 		"COUNT(*) FILTER (WHERE complained_at IS NOT NULL)",
+		"COUNT(*) FILTER (WHERE status = 'pending')",
+		"COUNT(*) FILTER (WHERE status = 'expired')",
+		"COUNT(*) FILTER (WHERE status = 'skipped')",
+		"COUNT(*) FILTER (WHERE status = 'cancelled')",
 	).From("message_history"), filter)
 
 	query, args, err := queryBuilder.ToSql()
@@ -765,6 +783,7 @@ func (r *MessageHistoryRepository) CountMessages(ctx context.Context, workspaceI
 	if err := workspaceDB.QueryRowContext(ctx, query, args...).Scan(
 		&counts.Total, &counts.Delivered, &counts.Opened, &counts.Clicked,
 		&counts.Bounced, &counts.Failed, &counts.Complained,
+		&counts.Pending, &counts.Expired, &counts.Skipped, &counts.Cancelled,
 	); err != nil {
 		// codecov:ignore:start
 		tracing.MarkSpanError(ctx, err)
@@ -804,6 +823,7 @@ func (r *MessageHistoryRepository) ListMessages(ctx context.Context, workspaceID
 		"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 		"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 		"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+		"status", "cause", "integration_id",
 	).From("message_history")
 
 	queryBuilder = applyMessageFilters(queryBuilder, params.Filter())
@@ -913,6 +933,7 @@ func (r *MessageHistoryRepository) ListMessages(ctx context.Context, workspaceID
 			&clickedAt, &bouncedAt, &complainedAt, &unsubscribedAt,
 			&message.CreatedAt, &message.UpdatedAt,
 			&message.OpensTracked, &message.ClicksTracked, &message.ContactID,
+			orZero[domain.MessageStatus]{&message.Status}, orZero[domain.NotSentCause]{&message.Cause}, orZero[string]{&message.IntegrationID},
 		)
 
 		if err != nil {
@@ -1127,17 +1148,20 @@ func (r *MessageHistoryRepository) GetBroadcastStats(ctx context.Context, worksp
 		return nil, fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 
-	// MessageEventSent         MessageEvent = "sent"
-	// MessageEventDelivered    MessageEvent = "delivered"
-	// MessageEventFailed       MessageEvent = "failed"
-	// MessageEventOpened       MessageEvent = "opened"
-	// MessageEventClicked      MessageEvent = "clicked"
-	// MessageEventBounced      MessageEvent = "bounced"
-	// MessageEventComplained   MessageEvent = "complained"
-	// MessageEventUnsubscribed MessageEvent = "unsubscribed"
+	stats, err := readMessageStatusSum(ctx, workspaceDB, "broadcast_id = $1", id)
+	if err != nil {
+		// codecov:ignore:start
+		tracing.MarkSpanError(ctx, err)
+		// codecov:ignore:end
+		return nil, fmt.Errorf("failed to get broadcast stats: %w", err)
+	}
+	return stats, nil
+}
 
+// readMessageStatusSum counts what became of the messages that a condition selects.
+func readMessageStatusSum(ctx context.Context, db *sql.DB, condition string, args ...any) (*domain.MessageHistoryStatusSum, error) {
 	query := `
-		SELECT 
+		SELECT
 			SUM(CASE WHEN sent_at IS NOT NULL AND failed_at IS NULL THEN 1 ELSE 0 END) as total_sent,
 			SUM(CASE WHEN delivered_at IS NOT NULL THEN 1 ELSE 0 END) as total_delivered,
 			SUM(CASE WHEN failed_at IS NOT NULL THEN 1 ELSE 0 END) as total_failed,
@@ -1147,70 +1171,26 @@ func (r *MessageHistoryRepository) GetBroadcastStats(ctx context.Context, worksp
 			SUM(CASE WHEN complained_at IS NOT NULL THEN 1 ELSE 0 END) as total_complained,
 			SUM(CASE WHEN unsubscribed_at IS NOT NULL THEN 1 ELSE 0 END) as total_unsubscribed,
 			SUM(CASE WHEN sent_at IS NOT NULL AND failed_at IS NULL AND opens_tracked IS NOT FALSE THEN 1 ELSE 0 END) as total_opens_tracked,
-			SUM(CASE WHEN sent_at IS NOT NULL AND failed_at IS NULL AND clicks_tracked IS NOT FALSE THEN 1 ELSE 0 END) as total_clicks_tracked
+			SUM(CASE WHEN sent_at IS NOT NULL AND failed_at IS NULL AND clicks_tracked IS NOT FALSE THEN 1 ELSE 0 END) as total_clicks_tracked,
+			SUM(CASE WHEN status = 'expired' THEN 1 ELSE 0 END) as total_expired,
+			SUM(CASE WHEN status = 'skipped' THEN 1 ELSE 0 END) as total_skipped,
+			SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) as total_cancelled
 		FROM message_history
-		WHERE broadcast_id = $1
-	`
+		WHERE ` + condition
 
-	row := workspaceDB.QueryRowContext(ctx, query, id)
+	// Every sum is NULL when no message matches.
 	stats := &domain.MessageHistoryStatusSum{}
-
-	// Use NullInt64 to handle NULL values from database
-	var totalSent, totalDelivered, totalFailed, totalOpened sql.NullInt64
-	var totalClicked, totalBounced, totalComplained, totalUnsubscribed sql.NullInt64
-	var totalOpensTracked, totalClicksTracked sql.NullInt64
-
-	err = row.Scan(
-		&totalSent,
-		&totalDelivered,
-		&totalFailed,
-		&totalOpened,
-		&totalClicked,
-		&totalBounced,
-		&totalComplained,
-		&totalUnsubscribed,
-		&totalOpensTracked,
-		&totalClicksTracked,
-	)
-
-	if err != nil {
-		if err == sql.ErrNoRows {
-			return stats, nil // Return empty stats (all zeros)
-		}
-		// codecov:ignore:start
-		tracing.MarkSpanError(ctx, err)
-		// codecov:ignore:end
-		return nil, fmt.Errorf("failed to get broadcast stats: %w", err)
+	var fields []any
+	for _, total := range []*int{
+		&stats.TotalSent, &stats.TotalDelivered, &stats.TotalFailed, &stats.TotalOpened, &stats.TotalClicked,
+		&stats.TotalBounced, &stats.TotalComplained, &stats.TotalUnsubscribed, &stats.TotalOpensTracked, &stats.TotalClicksTracked,
+		&stats.TotalExpired, &stats.TotalSkipped, &stats.TotalCancelled,
+	} {
+		fields = append(fields, orZero[int]{total})
 	}
-
-	// Convert nullable values to integers (use 0 for NULL values)
-	if totalSent.Valid {
-		stats.TotalSent = int(totalSent.Int64)
+	if err := db.QueryRowContext(ctx, query, args...).Scan(fields...); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
 	}
-	if totalDelivered.Valid {
-		stats.TotalDelivered = int(totalDelivered.Int64)
-	}
-	if totalFailed.Valid {
-		stats.TotalFailed = int(totalFailed.Int64)
-	}
-	if totalOpened.Valid {
-		stats.TotalOpened = int(totalOpened.Int64)
-	}
-	if totalClicked.Valid {
-		stats.TotalClicked = int(totalClicked.Int64)
-	}
-	if totalBounced.Valid {
-		stats.TotalBounced = int(totalBounced.Int64)
-	}
-	if totalComplained.Valid {
-		stats.TotalComplained = int(totalComplained.Int64)
-	}
-	if totalUnsubscribed.Valid {
-		stats.TotalUnsubscribed = int(totalUnsubscribed.Int64)
-	}
-	stats.TotalOpensTracked = int(totalOpensTracked.Int64)
-	stats.TotalClicksTracked = int(totalClicksTracked.Int64)
-
 	return stats, nil
 }
 
@@ -1233,81 +1213,13 @@ func (r *MessageHistoryRepository) GetBroadcastVariationStats(ctx context.Contex
 		return nil, fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 
-	query := `
-		SELECT 
-			SUM(CASE WHEN sent_at IS NOT NULL AND failed_at IS NULL THEN 1 ELSE 0 END) as total_sent,
-			SUM(CASE WHEN delivered_at IS NOT NULL THEN 1 ELSE 0 END) as total_delivered,
-			SUM(CASE WHEN failed_at IS NOT NULL THEN 1 ELSE 0 END) as total_failed,
-			SUM(CASE WHEN opened_at IS NOT NULL THEN 1 ELSE 0 END) as total_opened,
-			SUM(CASE WHEN clicked_at IS NOT NULL THEN 1 ELSE 0 END) as total_clicked,
-			SUM(CASE WHEN bounced_at IS NOT NULL THEN 1 ELSE 0 END) as total_bounced,
-			SUM(CASE WHEN complained_at IS NOT NULL THEN 1 ELSE 0 END) as total_complained,
-			SUM(CASE WHEN unsubscribed_at IS NOT NULL THEN 1 ELSE 0 END) as total_unsubscribed,
-			SUM(CASE WHEN sent_at IS NOT NULL AND failed_at IS NULL AND opens_tracked IS NOT FALSE THEN 1 ELSE 0 END) as total_opens_tracked,
-			SUM(CASE WHEN sent_at IS NOT NULL AND failed_at IS NULL AND clicks_tracked IS NOT FALSE THEN 1 ELSE 0 END) as total_clicks_tracked
-		FROM message_history
-		WHERE broadcast_id = $1 AND template_id = $2
-	`
-
-	row := workspaceDB.QueryRowContext(ctx, query, broadcastID, templateID)
-	stats := &domain.MessageHistoryStatusSum{}
-
-	// Use NullInt64 to handle NULL values from database
-	var totalSent, totalDelivered, totalFailed, totalOpened sql.NullInt64
-	var totalClicked, totalBounced, totalComplained, totalUnsubscribed sql.NullInt64
-	var totalOpensTracked, totalClicksTracked sql.NullInt64
-
-	err = row.Scan(
-		&totalSent,
-		&totalDelivered,
-		&totalFailed,
-		&totalOpened,
-		&totalClicked,
-		&totalBounced,
-		&totalComplained,
-		&totalUnsubscribed,
-		&totalOpensTracked,
-		&totalClicksTracked,
-	)
-
+	stats, err := readMessageStatusSum(ctx, workspaceDB, "broadcast_id = $1 AND template_id = $2", broadcastID, templateID)
 	if err != nil {
-		if err == sql.ErrNoRows {
-			return stats, nil // Return empty stats (all zeros)
-		}
 		// codecov:ignore:start
 		tracing.MarkSpanError(ctx, err)
 		// codecov:ignore:end
 		return nil, fmt.Errorf("failed to get broadcast variation stats: %w", err)
 	}
-
-	// Convert nullable values to integers (use 0 for NULL values)
-	if totalSent.Valid {
-		stats.TotalSent = int(totalSent.Int64)
-	}
-	if totalDelivered.Valid {
-		stats.TotalDelivered = int(totalDelivered.Int64)
-	}
-	if totalFailed.Valid {
-		stats.TotalFailed = int(totalFailed.Int64)
-	}
-	if totalOpened.Valid {
-		stats.TotalOpened = int(totalOpened.Int64)
-	}
-	if totalClicked.Valid {
-		stats.TotalClicked = int(totalClicked.Int64)
-	}
-	if totalBounced.Valid {
-		stats.TotalBounced = int(totalBounced.Int64)
-	}
-	if totalComplained.Valid {
-		stats.TotalComplained = int(totalComplained.Int64)
-	}
-	if totalUnsubscribed.Valid {
-		stats.TotalUnsubscribed = int(totalUnsubscribed.Int64)
-	}
-	stats.TotalOpensTracked = int(totalOpensTracked.Int64)
-	stats.TotalClicksTracked = int(totalClicksTracked.Int64)
-
 	return stats, nil
 }
 

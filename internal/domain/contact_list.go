@@ -345,14 +345,16 @@ func (r *UpdateContactListStatusRequest) Validate() (workspaceID string, list *C
 		return "", nil, fmt.Errorf("status is required")
 	}
 
+	if IsTerminalContactListStatus(ContactListStatus(r.Status)) {
+		return "", nil, fmt.Errorf("status %s cannot be set on a list: an address that bounced or complained is blocked for the whole workspace. Use %s to stop the emails of this list", r.Status, ContactListStatusUnsubscribed)
+	}
+
 	// Validate status is one of the allowed values
 	validStatus := false
 	for _, status := range []string{
 		string(ContactListStatusActive),
 		string(ContactListStatusPending),
 		string(ContactListStatusUnsubscribed),
-		string(ContactListStatusBounced),
-		string(ContactListStatusComplained),
 	} {
 		if r.Status == status {
 			validStatus = true

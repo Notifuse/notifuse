@@ -176,7 +176,7 @@ func (a *Admission) sendOnce(ctx context.Context, send domain.DirectSend, profil
 	}
 	switch decision.Admit(request) {
 	case decision.AdmissionReturnExisting:
-		return domain.DirectSendResult{MessageID: known.MessageID, AlreadyKnown: true}, nil
+		return domain.DirectSendResult{MessageID: known.MessageID, AlreadyKnown: true, Status: known.Status}, nil
 	case decision.AdmissionRefuseConflict:
 		return none, refused
 	case decision.AdmissionRefuseBusy:

@@ -138,7 +138,8 @@ export function LicenseSettings() {
     audit_logs: t`Audit logs`,
     template_i18n: t`Template translations`,
     data_retention: t`Data retention`,
-    branding: t`Custom branding`
+    branding: t`Custom branding`,
+    fallback: t`Email provider fallback`
   }
 
   const quota =

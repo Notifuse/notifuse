@@ -119,8 +119,7 @@ func TestBroadcastLiquidTemplateSubstitution(t *testing.T) {
 		broadcast, err := factory.CreateBroadcast(workspace.ID,
 			testutil.WithBroadcastName("Liquid Test Broadcast"),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}))
 		require.NoError(t, err)
 
@@ -131,7 +130,6 @@ func TestBroadcastLiquidTemplateSubstitution(t *testing.T) {
 			"id":            broadcast.ID,
 			"name":          broadcast.Name,
 			"audience":      broadcast.Audience,
-			"schedule":      broadcast.Schedule,
 			"test_settings": broadcast.TestSettings,
 		}
 		updateResp, err := client.UpdateBroadcast(updateReq)
@@ -210,8 +208,7 @@ func TestBroadcastLiquidTemplateSubstitution(t *testing.T) {
 		broadcast, err := factory.CreateBroadcast(workspace.ID,
 			testutil.WithBroadcastName("Liquid Test Broadcast No Name"),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}))
 		require.NoError(t, err)
 
@@ -222,7 +219,6 @@ func TestBroadcastLiquidTemplateSubstitution(t *testing.T) {
 			"id":            broadcast.ID,
 			"name":          broadcast.Name,
 			"audience":      broadcast.Audience,
-			"schedule":      broadcast.Schedule,
 			"test_settings": broadcast.TestSettings,
 		}
 		updateResp, err := client.UpdateBroadcast(updateReq)
@@ -304,8 +300,7 @@ func TestBroadcastLiquidTemplateSubstitution(t *testing.T) {
 			testutil.WithBroadcastName("Liquid Default Filter Broadcast"),
 			testutil.WithBroadcastTemplateID(template.ID),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}))
 		require.NoError(t, err)
 
@@ -374,8 +369,7 @@ func TestBroadcastLiquidTemplateSubstitution(t *testing.T) {
 			testutil.WithBroadcastName("Liquid Injection Broadcast"),
 			testutil.WithBroadcastTemplateID(template.ID),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}))
 		require.NoError(t, err)
 
@@ -450,8 +444,7 @@ func TestBroadcastLiquidTemplateSubstitution(t *testing.T) {
 		broadcast, err := factory.CreateBroadcast(workspace.ID,
 			testutil.WithBroadcastName(broadcastName),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}))
 		require.NoError(t, err)
 
@@ -462,7 +455,6 @@ func TestBroadcastLiquidTemplateSubstitution(t *testing.T) {
 			"id":            broadcast.ID,
 			"name":          broadcast.Name,
 			"audience":      broadcast.Audience,
-			"schedule":      broadcast.Schedule,
 			"test_settings": broadcast.TestSettings,
 		}
 		updateResp, err := client.UpdateBroadcast(updateReq)
@@ -599,8 +591,7 @@ func TestBroadcastLiquidTemplateSubstitution(t *testing.T) {
 		broadcast, err := factory.CreateBroadcast(workspace.ID,
 			testutil.WithBroadcastName(fmt.Sprintf("Website URL Broadcast-%s", uniqueID)),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}))
 		require.NoError(t, err)
 
@@ -611,7 +602,6 @@ func TestBroadcastLiquidTemplateSubstitution(t *testing.T) {
 			"id":            broadcast.ID,
 			"name":          broadcast.Name,
 			"audience":      broadcast.Audience,
-			"schedule":      broadcast.Schedule,
 			"test_settings": broadcast.TestSettings,
 		}
 		updateResp, err := client.UpdateBroadcast(updateReq)

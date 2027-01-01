@@ -81,7 +81,7 @@ func newUnscheduleFixture(t *testing.T, suite *testutil.IntegrationTestSuite) *u
 func (f *unscheduleFixture) draft() string {
 	f.t.Helper()
 	broadcast, err := f.factory.CreateBroadcast(f.workspaceID,
-		testutil.WithBroadcastAudience(domain.AudienceSettings{List: f.listID, ExcludeUnsubscribed: true}))
+		testutil.WithBroadcastAudience(domain.AudienceSettings{List: f.listID}))
 	require.NoError(f.t, err)
 	broadcast.TestSettings.Variations[0].TemplateID = f.templateID
 	resp, err := f.client.UpdateBroadcast(map[string]interface{}{

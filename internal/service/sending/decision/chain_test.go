@@ -20,7 +20,7 @@ func readiness(length int) [][]bool {
 }
 
 func TestEveryPlaceLeadsToTheFirstReadyIntegration(t *testing.T) {
-	for length := 1; length <= maxChainLinks; length++ {
+	for length := 1; length <= 1+MaxFallbacks; length++ {
 		for _, ready := range readiness(length) {
 			leadsTo := map[int][]int{}
 			for target := range ready {
@@ -53,7 +53,7 @@ func TestStoppedIntegrationIsReachedByTheEmailsThatCannotStopBefore(t *testing.T
 }
 
 func TestNextPlaceNeverSkipsAReadyIntegration(t *testing.T) {
-	for length := 1; length <= maxChainLinks; length++ {
+	for length := 1; length <= 1+MaxFallbacks; length++ {
 		for _, ready := range readiness(length) {
 			for place := range ready {
 				next, now := NextPlace(place, ready)

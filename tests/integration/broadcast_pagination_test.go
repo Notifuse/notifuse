@@ -180,8 +180,7 @@ func runBroadcastPaginationTest(t *testing.T, suite *testutil.IntegrationTestSui
 	broadcast, err := factory.CreateBroadcast(workspace.ID,
 		testutil.WithBroadcastName(fmt.Sprintf("Pagination Test Broadcast %d contacts", contactCount)),
 		testutil.WithBroadcastAudience(domain.AudienceSettings{
-			List:                list.ID,
-			ExcludeUnsubscribed: true,
+			List: list.ID,
 		}))
 	require.NoError(t, err)
 	t.Logf("Created broadcast: %s", broadcast.ID)

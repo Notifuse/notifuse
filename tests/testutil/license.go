@@ -60,6 +60,7 @@ func allDevFeatures() []domain.Feature {
 		domain.FeatureTemplateI18n,
 		domain.FeatureDataRetention,
 		domain.FeatureBranding,
+		domain.FeatureFallback,
 	}
 }
 

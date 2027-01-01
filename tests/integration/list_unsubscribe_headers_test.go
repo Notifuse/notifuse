@@ -104,9 +104,9 @@ func TestListUnsubscribeHeaders(t *testing.T) {
 	}
 
 	// sendToIndividualWith sends a broadcast to a fresh subscribed contact through
-	// broadcasts.sendToIndividual and returns the email Mailpit received. excludeUnsubscribed
-	// is the broadcast's audience setting.
-	sendToIndividualWith := func(t *testing.T, excludeUnsubscribed bool) (msg *testutil.MailpitMessage, email, listID string) {
+	// broadcasts.sendToIndividual and returns the email Mailpit received. commercial
+	// is the setting of the broadcast.
+	sendToIndividualWith := func(t *testing.T, commercial bool) (msg *testutil.MailpitMessage, email, listID string) {
 		t.Helper()
 		email, listID = subscribedContact(t)
 
@@ -118,11 +118,8 @@ func TestListUnsubscribeHeaders(t *testing.T) {
 
 		broadcast, err := factory.CreateBroadcast(workspace.ID,
 			testutil.WithBroadcastABTesting([]string{template1.ID, template2.ID}),
-			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                listID,
-				ExcludeUnsubscribed: excludeUnsubscribed,
-			}),
-			func(b *domain.Broadcast) { b.Commercial = excludeUnsubscribed })
+			testutil.WithBroadcastAudience(domain.AudienceSettings{List: listID}),
+			func(b *domain.Broadcast) { b.Commercial = commercial })
 		require.NoError(t, err)
 
 		resp, err := client.SendBroadcastToIndividual(map[string]interface{}{
@@ -383,8 +380,7 @@ func TestListUnsubscribeHeaders(t *testing.T) {
 		require.NoError(t, err)
 		broadcast, err := factory.CreateBroadcast(workspace.ID,
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                listID,
-				ExcludeUnsubscribed: true,
+				List: listID,
 			}))
 		require.NoError(t, err)
 
@@ -394,7 +390,6 @@ func TestListUnsubscribeHeaders(t *testing.T) {
 			"id":            broadcast.ID,
 			"name":          broadcast.Name,
 			"audience":      broadcast.Audience,
-			"schedule":      broadcast.Schedule,
 			"test_settings": broadcast.TestSettings,
 		})
 		require.NoError(t, err)

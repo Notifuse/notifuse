@@ -108,11 +108,7 @@ func testCompleteABTestingFlow(t *testing.T, client *testutil.APIClient, factory
 			"workspace_id": workspaceID,
 			"name":         "E2E A/B Test Broadcast",
 			"audience": map[string]interface{}{
-				"list":                 list.ID,
-				"exclude_unsubscribed": true,
-			},
-			"schedule": map[string]interface{}{
-				"is_scheduled": false,
+				"list": list.ID,
 			},
 			"test_settings": map[string]interface{}{
 				"enabled":                 true,
@@ -252,11 +248,7 @@ func testRaceConditionPrevention(t *testing.T, client *testutil.APIClient, facto
 			"workspace_id": workspaceID,
 			"name":         "Race Condition Test Broadcast",
 			"audience": map[string]interface{}{
-				"list":                 list.ID,
-				"exclude_unsubscribed": true,
-			},
-			"schedule": map[string]interface{}{
-				"is_scheduled": false,
+				"list": list.ID,
 			},
 			"test_settings": map[string]interface{}{
 				"enabled":             true,
@@ -365,11 +357,7 @@ func testManualWinnerSelectionDuringTestPhase(t *testing.T, client *testutil.API
 			"workspace_id": workspaceID,
 			"name":         "Manual Winner Selection Test",
 			"audience": map[string]interface{}{
-				"list":                 list.ID,
-				"exclude_unsubscribed": true,
-			},
-			"schedule": map[string]interface{}{
-				"is_scheduled": false,
+				"list": list.ID,
 			},
 			"test_settings": map[string]interface{}{
 				"enabled":             true,
@@ -507,11 +495,7 @@ func testAutoWinnerSelectionFlow(t *testing.T, client *testutil.APIClient, facto
 			"workspace_id": workspaceID,
 			"name":         "Auto Winner Selection Test",
 			"audience": map[string]interface{}{
-				"list":                 list.ID,
-				"exclude_unsubscribed": true,
-			},
-			"schedule": map[string]interface{}{
-				"is_scheduled": false,
+				"list": list.ID,
 			},
 			"test_settings": map[string]interface{}{
 				"enabled":                 true,

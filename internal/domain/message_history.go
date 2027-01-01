@@ -131,22 +131,28 @@ var ErrMessageHistoryNotFound = errors.New("message history not found")
 
 // MessageHistory represents a record of a message sent to a contact
 type MessageHistory struct {
-	ID                          string               `json:"id"`
-	ExternalID                  *string              `json:"external_id,omitempty"`     // For idempotency checks
-	SMTPMessageID               *string              `json:"smtp_message_id,omitempty"` // Recipient-visible RFC Message-ID for reply matching; set only for exit_on_reply sends
-	ContactEmail                string               `json:"contact_email"`
-	ContactID                   *string              `json:"contact_id,omitempty"` // Contact the message was sent to; nil when the recipient is not a contact, or no longer is one
-	BroadcastID                 *string              `json:"broadcast_id,omitempty"`
-	AutomationID                *string              `json:"automation_id,omitempty"`                 // Automation this message was sent from (nullable for broadcasts/transactional)
-	TransactionalNotificationID *string              `json:"transactional_notification_id,omitempty"` // Transactional notification this message was sent from
-	ListID                      *string              `json:"list_id,omitempty"`                       // List this message was sent to (nullable for transactional emails)
-	TemplateID                  string               `json:"template_id"`
-	TemplateVersion             int64                `json:"template_version"`
-	Channel                     string               `json:"channel"` // email, sms, push, etc.
-	StatusInfo                  *string              `json:"status_info,omitempty"`
-	MessageData                 MessageData          `json:"message_data"`
-	ChannelOptions              *ChannelOptions      `json:"channel_options,omitempty"` // Channel-specific delivery options
-	Attachments                 []AttachmentMetadata `json:"attachments,omitempty"`
+	ID                          string  `json:"id"`
+	ExternalID                  *string `json:"external_id,omitempty"`     // For idempotency checks
+	SMTPMessageID               *string `json:"smtp_message_id,omitempty"` // Recipient-visible RFC Message-ID for reply matching; set only for exit_on_reply sends
+	ContactEmail                string  `json:"contact_email"`
+	ContactID                   *string `json:"contact_id,omitempty"` // Contact the message was sent to; nil when the recipient is not a contact, or no longer is one
+	BroadcastID                 *string `json:"broadcast_id,omitempty"`
+	AutomationID                *string `json:"automation_id,omitempty"`                 // Automation this message was sent from (nullable for broadcasts/transactional)
+	TransactionalNotificationID *string `json:"transactional_notification_id,omitempty"` // Transactional notification this message was sent from
+	ListID                      *string `json:"list_id,omitempty"`                       // List this message was sent to (nullable for transactional emails)
+	TemplateID                  string  `json:"template_id"`
+	TemplateVersion             int64   `json:"template_version"`
+	Channel                     string  `json:"channel"` // email, sms, push, etc.
+	// Status is what became of the message, and Cause why it was not sent. Both are empty on a
+	// message of the previous engine: its event timestamps tell it.
+	Status MessageStatus `json:"status,omitempty"`
+	Cause  NotSentCause  `json:"cause,omitempty"`
+	// IntegrationID is the integration that last tried the message, empty while none did.
+	IntegrationID  string               `json:"integration_id,omitempty"`
+	StatusInfo     *string              `json:"status_info,omitempty"`
+	MessageData    MessageData          `json:"message_data"`
+	ChannelOptions *ChannelOptions      `json:"channel_options,omitempty"` // Channel-specific delivery options
+	Attachments    []AttachmentMetadata `json:"attachments,omitempty"`
 
 	// Event timestamps
 	SentAt         time.Time  `json:"sent_at,omitzero"` // When a provider took the message; zero while none did
@@ -178,6 +184,10 @@ type MessageHistoryStatusSum struct {
 	TotalOpened       int `json:"total_opened"`
 	TotalClicked      int `json:"total_clicked"`
 	TotalUnsubscribed int `json:"total_unsubscribed"`
+	// The messages that were not sent, by status. A failed one is in TotalFailed.
+	TotalExpired   int `json:"total_expired"`
+	TotalSkipped   int `json:"total_skipped"`
+	TotalCancelled int `json:"total_cancelled"`
 
 	// Sends (not failed) whose email was tracked for opens or clicks: the
 	// denominators of the open and click rates.
@@ -292,6 +302,27 @@ type MessageHistoryService interface {
 	// When templateID is non-empty, only clicks on messages sent with that template
 	// (i.e. that A/B variation) are counted; empty templateID covers the whole broadcast.
 	GetBroadcastLinkStats(ctx context.Context, workspaceID, broadcastID, templateID string) ([]LinkClickStats, error)
+
+	// RelaunchMessage sends again a message that failed. It returns ErrMessageHistoryNotFound,
+	// *ErrRelaunchRefused or ErrSendingBusy when it does not.
+	RelaunchMessage(ctx context.Context, workspaceID, messageID string) (DirectSendResult, error)
+}
+
+// RelaunchMessageRequest is the body of messages.relaunch.
+type RelaunchMessageRequest struct {
+	WorkspaceID string `json:"workspace_id"`
+	ID          string `json:"id"`
+}
+
+// Validate checks that the request names a message.
+func (r RelaunchMessageRequest) Validate() error {
+	if r.WorkspaceID == "" {
+		return NewValidationError("workspace_id is required")
+	}
+	if r.ID == "" {
+		return NewValidationError("id is required")
+	}
+	return nil
 }
 
 // MessageListParams contains parameters for listing messages with pagination and filtering
@@ -328,6 +359,8 @@ type MessageListParams struct {
 
 	TransactionalNotificationID string `json:"transactional_notification_id,omitempty"` // filter by transactional notification
 	Origin                      string `json:"origin,omitempty"`                        // broadcast, automation, transactional or other (MessageOrigins)
+	Status                      string `json:"status,omitempty"`                        // filter by status (MessageStatuses)
+	Cause                       string `json:"cause,omitempty"`                         // filter by the cause of a message not sent (NotSentCauses)
 
 	// Time range filters
 	SentAfter     *time.Time `json:"sent_after,omitempty"`

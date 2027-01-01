@@ -72,15 +72,14 @@ func TestNoChainCause(t *testing.T) {
 func TestSendChainUses(t *testing.T) {
 	workspace := chainWorkspace()
 	workspace.Settings.TransactionalEmailProviderID, workspace.Settings.MarketingEmailProviderID = "smtp", "ses"
-	for _, id := range []string{"smtp", "ses", "mailjet"} {
-		assert.False(t, workspace.SendChainUses(id), "a chain of one integration is broken as before")
-	}
+	assert.True(t, workspace.SendChainUses("smtp"), "a role sends through it, without any fallback")
+	assert.True(t, workspace.SendChainUses("ses"))
+	assert.False(t, workspace.SendChainUses("mailjet"))
 	workspace.Settings.MarketingFallbackIDs = []string{"mailjet"}
 	assert.True(t, workspace.SendChainUses("ses"))
 	assert.True(t, workspace.SendChainUses("mailjet"))
-	assert.False(t, workspace.SendChainUses("smtp"))
-	workspace.Settings.MarketingFallbackIDs, workspace.Settings.TransactionalFallbackIDs = nil, []string{"ses"}
-	assert.True(t, workspace.SendChainUses("smtp"))
+	workspace.Settings.MarketingEmailProviderID, workspace.Settings.MarketingFallbackIDs = "", nil
+	assert.False(t, workspace.SendChainUses("ses"))
 }
 
 func TestSendRate(t *testing.T) {

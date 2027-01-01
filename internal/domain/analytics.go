@@ -136,6 +136,42 @@ var PredefinedSchemas = map[string]analytics.SchemaDefinition{
 					{SQL: "failed_at IS NOT NULL"},
 				},
 			},
+			"count_pending": {
+				Type:        "count",
+				Title:       "Pending",
+				SQL:         "*",
+				Description: "Emails waiting to be sent, or being sent",
+				Filters: []analytics.MeasureFilter{
+					{SQL: valueFilter("status", string(MessageStatusPending))},
+				},
+			},
+			"count_expired": {
+				Type:        "count",
+				Title:       "Expired",
+				SQL:         "*",
+				Description: "Emails that were too late to send",
+				Filters: []analytics.MeasureFilter{
+					{SQL: valueFilter("status", string(MessageStatusExpired))},
+				},
+			},
+			"count_skipped": {
+				Type:        "count",
+				Title:       "Skipped",
+				SQL:         "*",
+				Description: "Emails that were stopped before they were sent: the cause dimension says why",
+				Filters: []analytics.MeasureFilter{
+					{SQL: valueFilter("status", string(MessageStatusSkipped))},
+				},
+			},
+			"count_cancelled": {
+				Type:        "count",
+				Title:       "Cancelled",
+				SQL:         "*",
+				Description: "Emails of a broadcast that was cancelled before they were sent",
+				Filters: []analytics.MeasureFilter{
+					{SQL: valueFilter("status", string(MessageStatusCancelled))},
+				},
+			},
 			"count_sent_emails": {
 				Type:        "count",
 				Title:       "Sent Emails",
@@ -286,6 +322,24 @@ var PredefinedSchemas = map[string]analytics.SchemaDefinition{
 				Title:       "Automation ID",
 				SQL:         "automation_id",
 				Description: "Automation that sent the message",
+			},
+			"status": {
+				Type:        "string",
+				Title:       "Status",
+				SQL:         "status",
+				Description: "pending, sent, failed, expired, skipped or cancelled. Empty for a message from before Notifuse 47",
+			},
+			"cause": {
+				Type:        "string",
+				Title:       "Cause",
+				SQL:         "cause",
+				Description: "Why the message was not sent, such as unsubscribed, hard_bounce or provider_refused. Empty when it was",
+			},
+			"integration_id": {
+				Type:        "string",
+				Title:       "Integration ID",
+				SQL:         "integration_id",
+				Description: "Integration that sent the message. Empty for a message from before Notifuse 47",
 			},
 			"channel": {
 				Type:        "string",

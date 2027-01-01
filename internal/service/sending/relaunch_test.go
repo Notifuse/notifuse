@@ -43,7 +43,6 @@ func TestRelaunchGivesReasonsToRefuse(t *testing.T) {
 		{reason: "inputs_gone", change: func(s *domain.SendRelaunchState) { s.HasInputs = false }},
 		{reason: "external_id_reused", change: func(s *domain.SendRelaunchState) { s.ExternalIDFree = false }},
 		{reason: "demo_mode", demo: true, change: func(*domain.SendRelaunchState) {}},
-		{reason: "busy", change: func(s *domain.SendRelaunchState) { s.Waiting = maxWaiting }},
 		{reason: "contact_deleted", change: func(s *domain.SendRelaunchState) { s.ContactGone = true }},
 		{reason: "address_changed", change: func(s *domain.SendRelaunchState) { s.AddressChanged = true }},
 	}
@@ -63,6 +62,18 @@ func TestRelaunchGivesReasonsToRefuse(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-048.
+func TestRelaunchIsToldToComeBackWhenTheQueueIsFull(t *testing.T) {
+	m := newAdmissionMocks(t, AdmissionConfig{})
+	state := relaunchable(t)
+	state.Waiting = maxWaiting
+	var plan *domain.SendRequestPlan
+	m.relaunches(state, &plan)
+	_, err := m.admission.Relaunch(context.Background(), testWorkspace, "msg1")
+	require.ErrorIs(t, err, domain.ErrSendingBusy)
+	assert.Nil(t, plan)
+}
+
 // Requirements: SEND-008.
 func TestRelaunchStaysWhereTheEmailMayHaveBeenTaken(t *testing.T) {
 	for _, ambiguous := range []bool{false, true} {
@@ -74,7 +85,7 @@ func TestRelaunchStaysWhereTheEmailMayHaveBeenTaken(t *testing.T) {
 		m.hints.EXPECT().WorkAdded(gomock.Any(), testWorkspace, domain.SendRoleTransactional).Return(nil)
 		result, err := m.admission.Relaunch(context.Background(), testWorkspace, "msg1")
 		require.NoError(t, err)
-		assert.Equal(t, domain.DirectSendResult{MessageID: "msg1", PossibleDuplicate: ambiguous}, result)
+		assert.Equal(t, domain.DirectSendResult{MessageID: "msg1", Status: domain.MessageStatusPending, PossibleDuplicate: ambiguous}, result)
 		assert.Equal(t, decision.MinValidity, plan.Validity)
 		assert.Zero(t, plan.Request.Attempts)
 		assert.Equal(t, "forced", plan.Request.ForcedIntegrationID)

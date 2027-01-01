@@ -37,7 +37,6 @@ func readStanding(ctx context.Context, rows sendingRows, broadcastID string) (do
 		return standing, settings, fmt.Errorf("failed to read the broadcast: %w", err)
 	}
 	standing.AutomaticWinner = settings.Test.AutoSendWinner
-	settings.Audience.ExcludeUnsubscribed = settings.Commercial // what the previous version kept there
 	return standing, settings, nil
 }
 

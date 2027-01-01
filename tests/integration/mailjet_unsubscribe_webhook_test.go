@@ -89,7 +89,7 @@ func TestMailjetUnsubscribeWebhook(t *testing.T) {
 
 	subscriptionID := createZapierSubscription(t, suite, workspace.ID, "Unsubscribes and complaints",
 		"https://hooks.example.com/mailjet-unsub",
-		[]string{"email.unsubscribed", "email.complained", "list.unsubscribed", "list.complained"}, nil, nil)
+		[]string{"email.unsubscribed", "email.complained", "list.unsubscribed"}, nil, nil)
 
 	post := func(t *testing.T, path string, body map[string]interface{}) []byte {
 		t.Helper()

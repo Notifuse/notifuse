@@ -1322,6 +1322,39 @@ func TestTransactionalSendTellsAPossibleDuplicate(t *testing.T) {
 	}
 }
 
+// Requirements: SEND-044, SEND-046.
+func TestTransactionalSendAnswer(t *testing.T) {
+	for name, tt := range map[string]struct {
+		result     domain.TransactionalSendResult
+		err        error
+		status     int
+		want       string
+		retryAfter string
+	}{
+		"in the queue": {result: domain.TransactionalSendResult{MessageID: "m", Status: domain.MessageStatusPending}, status: http.StatusOK,
+			want: `{"message_id":"m","success":true,"status":"pending"}`},
+		"known": {result: domain.TransactionalSendResult{MessageID: "m", Deduplicated: true, Status: domain.MessageStatusSent}, status: http.StatusOK,
+			want: `{"message_id":"m","success":true,"status":"sent","already":true}`},
+		"known from the previous version": {result: domain.TransactionalSendResult{MessageID: "m", Deduplicated: true}, status: http.StatusOK,
+			want: `{"message_id":"m","success":true,"already":true,"previous_version":true}`},
+		"too many emails wait": {err: fmt.Errorf("the queue of db-7 is full: %w", domain.ErrSendingBusy), status: http.StatusServiceUnavailable,
+			want: `{"error":"the email cannot be taken now: try again later"}`, retryAfter: "10"},
+		"being upgraded": {err: fmt.Errorf("db-7: %w", domain.ErrSendingDraining), status: http.StatusServiceUnavailable,
+			want: `{"error":"the workspace is being upgraded: the email cannot be taken now: try again later"}`, retryAfter: "10"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			service := mocks.NewMockTransactionalNotificationService(gomock.NewController(t))
+			service.EXPECT().SendNotificationWithResult(gomock.Any(), "workspace1", gomock.Any()).Return(tt.result, tt.err)
+			w := httptest.NewRecorder()
+			NewTransactionalNotificationHandler(service, nil, nil, false).handleSend(w, httptest.NewRequest(http.MethodPost, "/api/transactional.send",
+				strings.NewReader(`{"workspace_id":"workspace1","notification":{"id":"order","contact":{"email":"ada@example.test"},"channels":["email"]}}`)))
+			assert.Equal(t, tt.status, w.Code)
+			assert.JSONEq(t, tt.want, w.Body.String())
+			assert.Equal(t, tt.retryAfter, w.Header().Get("Retry-After"))
+		})
+	}
+}
+
 func TestTransactionalNotificationHandler_HandleTestTemplate(t *testing.T) {
 	// Create a mock controller for the entire test function
 	ctrl := gomock.NewController(t)

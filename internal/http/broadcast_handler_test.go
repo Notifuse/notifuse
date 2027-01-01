@@ -33,9 +33,6 @@ func createTestBroadcast() *domain.Broadcast {
 			List:     "list123",
 			Segments: []string{"segment123"},
 		},
-		Schedule: domain.ScheduleSettings{
-			IsScheduled: false,
-		},
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
@@ -435,13 +432,12 @@ func TestHandleSchedule(t *testing.T) {
 		scheduledTimeStr := scheduledTime.Format("15:04")
 
 		request := &domain.ScheduleBroadcastRequest{
-			WorkspaceID:          "workspace123",
-			ID:                   "broadcast123",
-			SendNow:              false,
-			ScheduledDate:        scheduledDate,
-			ScheduledTime:        scheduledTimeStr,
-			Timezone:             "UTC",
-			UseRecipientTimezone: false,
+			WorkspaceID:   "workspace123",
+			ID:            "broadcast123",
+			SendNow:       false,
+			ScheduledDate: scheduledDate,
+			ScheduledTime: scheduledTimeStr,
+			Timezone:      "UTC",
 		}
 
 		mockService.EXPECT().
@@ -1053,7 +1049,6 @@ func TestHandleUpdate(t *testing.T) {
 		Name:        "Updated Broadcast",
 		Status:      broadcast.Status,
 		Audience:    broadcast.Audience,
-		Schedule:    broadcast.Schedule,
 		CreatedAt:   broadcast.CreatedAt,
 		UpdatedAt:   time.Now(),
 	}

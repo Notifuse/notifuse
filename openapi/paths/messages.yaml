@@ -1,0 +1,86 @@
+/api/messages.relaunch:
+  post:
+    summary: Send a failed email again
+    description: |
+      Sends again an email that failed in the last seven days, to the same recipient and with the same
+      data. The message keeps its ID and goes back to `pending`. An email that expired or was skipped is
+      refused, and so is one that the provider accepted.
+
+      For the emails of a broadcast, use `broadcasts.retryFailed`.
+
+      Requires the transactional write permission.
+    operationId: relaunchMessage
+    security:
+      - BearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - workspace_id
+              - id
+            properties:
+              workspace_id:
+                type: string
+                description: The ID of the workspace
+                example: ws_1234567890
+              id:
+                type: string
+                description: The ID of the message, which `transactional.send` returned
+                example: msg_1234567890abcdef
+    responses:
+      '200':
+        description: The email is about to leave again
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - message_id
+                - status
+              properties:
+                message_id:
+                  type: string
+                  example: msg_1234567890abcdef
+                status:
+                  type: string
+                  example: pending
+                possible_duplicate:
+                  type: boolean
+                  description: Present and `true` when the earlier email may have reached its recipient, because the provider never answered
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '404':
+        description: The message does not exist
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/ErrorResponse'
+            example:
+              error: Message not found
+      '409':
+        description: The email cannot be sent again
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - error
+                - reason
+              properties:
+                error:
+                  type: string
+                reason:
+                  type: string
+                  enum: [already_accepted, still_running, inputs_gone, external_id_reused, demo_mode, contact_deleted, address_changed]
+                  example: already_accepted
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+      '503':
+        $ref: '../components/responses.yaml#/SendingBusy'

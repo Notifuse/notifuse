@@ -57,6 +57,7 @@ func TestLicenseGates(t *testing.T) {
 			domain.FeatureTemplateI18n,
 			domain.FeatureDataRetention,
 			domain.FeatureBranding,
+			domain.FeatureFallback,
 		} {
 			assert.True(t, ent.Has(f), "the harness licence must carry %q", f)
 		}

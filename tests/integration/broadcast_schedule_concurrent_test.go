@@ -53,7 +53,7 @@ func TestBroadcastSchedule_ConcurrentSchedulesOfOneDraft(t *testing.T) {
 	require.NoError(t, err)
 	broadcast, err := factory.CreateBroadcast(workspace.ID,
 		testutil.WithBroadcastTemplateID(template.ID),
-		testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID, ExcludeUnsubscribed: true}))
+		testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID}))
 	require.NoError(t, err)
 
 	// The broadcast is held until two schedules wait for it.

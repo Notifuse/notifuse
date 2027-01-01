@@ -604,7 +604,8 @@ func TestMessageHistoryRepository_GetBroadcastStats(t *testing.T) {
 		rows := sqlmock.NewRows([]string{
 			"total_sent", "total_delivered", "total_failed", "total_opened",
 			"total_clicked", "total_bounced", "total_complained", "total_unsubscribed", "total_opens_tracked", "total_clicks_tracked",
-		}).AddRow(10, 8, 2, 5, 3, 1, 0, 1, nil, nil)
+			"total_expired", "total_skipped", "total_cancelled",
+		}).AddRow(10, 8, 2, 5, 3, 1, 0, 1, nil, nil, 4, 6, 7)
 
 		mock.ExpectQuery(`SELECT .* FROM message_history WHERE broadcast_id = \$1`).
 			WithArgs(broadcastID).
@@ -622,6 +623,7 @@ func TestMessageHistoryRepository_GetBroadcastStats(t *testing.T) {
 		assert.Equal(t, 1, stats.TotalBounced)
 		assert.Equal(t, 0, stats.TotalComplained)
 		assert.Equal(t, 1, stats.TotalUnsubscribed)
+		assert.Equal(t, []int{4, 6, 7}, []int{stats.TotalExpired, stats.TotalSkipped, stats.TotalCancelled})
 	})
 
 	t.Run("workspace connection error", func(t *testing.T) {
@@ -681,7 +683,8 @@ func TestMessageHistoryRepository_GetBroadcastStats(t *testing.T) {
 		rows := sqlmock.NewRows([]string{
 			"total_sent", "total_delivered", "total_failed", "total_opened",
 			"total_clicked", "total_bounced", "total_complained", "total_unsubscribed", "total_opens_tracked", "total_clicks_tracked",
-		}).AddRow(10, nil, 2, nil, 3, nil, nil, 1, nil, nil)
+			"total_expired", "total_skipped", "total_cancelled",
+		}).AddRow(10, nil, 2, nil, 3, nil, nil, 1, nil, nil, nil, nil, nil)
 
 		mock.ExpectQuery(`SELECT .* FROM message_history WHERE broadcast_id = \$1`).
 			WithArgs(broadcastID).
@@ -718,7 +721,8 @@ func TestMessageHistoryRepository_GetBroadcastVariationStats(t *testing.T) {
 		rows := sqlmock.NewRows([]string{
 			"total_sent", "total_delivered", "total_failed", "total_opened",
 			"total_clicked", "total_bounced", "total_complained", "total_unsubscribed", "total_opens_tracked", "total_clicks_tracked",
-		}).AddRow(10, 8, 2, 5, 3, 1, 0, 1, nil, nil)
+			"total_expired", "total_skipped", "total_cancelled",
+		}).AddRow(10, 8, 2, 5, 3, 1, 0, 1, nil, nil, 4, 6, 7)
 
 		mock.ExpectQuery(`SELECT .* FROM message_history WHERE broadcast_id = \$1 AND template_id = \$2`).
 			WithArgs(broadcastID, templateID).
@@ -736,6 +740,7 @@ func TestMessageHistoryRepository_GetBroadcastVariationStats(t *testing.T) {
 		assert.Equal(t, 1, stats.TotalBounced)
 		assert.Equal(t, 0, stats.TotalComplained)
 		assert.Equal(t, 1, stats.TotalUnsubscribed)
+		assert.Equal(t, []int{4, 6, 7}, []int{stats.TotalExpired, stats.TotalSkipped, stats.TotalCancelled})
 	})
 
 	t.Run("workspace connection error", func(t *testing.T) {
@@ -795,7 +800,8 @@ func TestMessageHistoryRepository_GetBroadcastVariationStats(t *testing.T) {
 		rows := sqlmock.NewRows([]string{
 			"total_sent", "total_delivered", "total_failed", "total_opened",
 			"total_clicked", "total_bounced", "total_complained", "total_unsubscribed", "total_opens_tracked", "total_clicks_tracked",
-		}).AddRow(10, nil, 2, nil, 3, nil, nil, 1, nil, nil)
+			"total_expired", "total_skipped", "total_cancelled",
+		}).AddRow(10, nil, 2, nil, 3, nil, nil, 1, nil, nil, nil, nil, nil)
 
 		mock.ExpectQuery(`SELECT .* FROM message_history WHERE broadcast_id = \$1 AND template_id = \$2`).
 			WithArgs(broadcastID, templateID).
@@ -1178,23 +1184,26 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 			"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 			"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 			"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+			"status", "cause", "integration_id",
 		}).
 			AddRow(
 				message2.ID, message2.ExternalID, message2.ContactEmail, message2.BroadcastID, nil, nil, "{}", message2.TemplateID, message2.TemplateVersion,
 				message2.Channel, message2.StatusInfo, messageData2JSON, nil, []byte("[]"), message2.SentAt, message2.DeliveredAt,
 				message2.FailedAt, message2.OpenedAt, message2.ClickedAt, message2.BouncedAt, message2.ComplainedAt,
 				message2.UnsubscribedAt, message2.CreatedAt, message2.UpdatedAt, nil, nil,
-				nil, // contact_id
+				nil,           // contact_id
+				nil, nil, nil, // status, cause, integration_id
 			).
 			AddRow(
 				message1.ID, message1.ExternalID, message1.ContactEmail, message1.BroadcastID, nil, nil, "{}", message1.TemplateID, message1.TemplateVersion,
 				message1.Channel, message1.StatusInfo, messageData1JSON, nil, []byte("[]"), message1.SentAt, message1.DeliveredAt,
 				message1.FailedAt, message1.OpenedAt, message1.ClickedAt, message1.BouncedAt, message1.ComplainedAt,
 				message1.UnsubscribedAt, message1.CreatedAt, message1.UpdatedAt, nil, nil,
-				nil, // contact_id
+				nil,           // contact_id
+				nil, nil, nil, // status, cause, integration_id
 			)
 
-		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history ORDER BY created_at DESC, id DESC LIMIT 21`).
+		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history ORDER BY created_at DESC, id DESC LIMIT 21`).
 			WillReturnRows(rows)
 
 		messages, nextCursor, err := repo.ListMessages(ctx, workspaceID, testSecretKey, params)
@@ -1222,16 +1231,18 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 			"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 			"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 			"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+			"status", "cause", "integration_id",
 		}).
 			AddRow(
 				message1.ID, message1.ExternalID, message1.ContactEmail, message1.BroadcastID, nil, nil, "{}", message1.TemplateID, message1.TemplateVersion,
 				message1.Channel, message1.StatusInfo, messageData1JSON, nil, []byte("[]"), message1.SentAt, message1.DeliveredAt,
 				message1.FailedAt, message1.OpenedAt, message1.ClickedAt, message1.BouncedAt, message1.ComplainedAt,
 				message1.UnsubscribedAt, message1.CreatedAt, message1.UpdatedAt, nil, nil,
-				nil, // contact_id
+				nil,           // contact_id
+				nil, nil, nil, // status, cause, integration_id
 			)
 
-		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history WHERE channel = \$1 ORDER BY created_at DESC, id DESC LIMIT 11`).
+		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history WHERE channel = \$1 ORDER BY created_at DESC, id DESC LIMIT 11`).
 			WithArgs("email").
 			WillReturnRows(rows)
 
@@ -1278,16 +1289,18 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 			"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 			"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 			"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+			"status", "cause", "integration_id",
 		}).
 			AddRow(
 				message1.ID, message1.ExternalID, message1.ContactEmail, message1.BroadcastID, nil, nil, "{}", message1.TemplateID, message1.TemplateVersion,
 				message1.Channel, message1.StatusInfo, messageData1JSON, nil, []byte("[]"), message1.SentAt, message1.DeliveredAt,
 				message1.FailedAt, message1.OpenedAt, message1.ClickedAt, message1.BouncedAt, message1.ComplainedAt,
 				message1.UnsubscribedAt, message1.CreatedAt, message1.UpdatedAt, nil, nil,
-				nil, // contact_id
+				nil,           // contact_id
+				nil, nil, nil, // status, cause, integration_id
 			)
 
-		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history WHERE contact_email = \$1 ORDER BY created_at DESC, id DESC LIMIT 11`).
+		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history WHERE contact_email = \$1 ORDER BY created_at DESC, id DESC LIMIT 11`).
 			WithArgs("user1@example.com").
 			WillReturnRows(rows)
 
@@ -1315,16 +1328,18 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 			"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 			"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 			"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+			"status", "cause", "integration_id",
 		}).
 			AddRow(
 				message1.ID, message1.ExternalID, message1.ContactEmail, message1.BroadcastID, nil, nil, "{}", message1.TemplateID, message1.TemplateVersion,
 				message1.Channel, message1.StatusInfo, messageData1JSON, nil, []byte("[]"), message1.SentAt, message1.DeliveredAt,
 				message1.FailedAt, message1.OpenedAt, message1.ClickedAt, message1.BouncedAt, message1.ComplainedAt,
 				message1.UnsubscribedAt, message1.CreatedAt, message1.UpdatedAt, nil, nil,
-				nil, // contact_id
+				nil,           // contact_id
+				nil, nil, nil, // status, cause, integration_id
 			)
 
-		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history WHERE broadcast_id = \$1 ORDER BY created_at DESC, id DESC LIMIT 11`).
+		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history WHERE broadcast_id = \$1 ORDER BY created_at DESC, id DESC LIMIT 11`).
 			WithArgs("broadcast-1").
 			WillReturnRows(rows)
 
@@ -1352,16 +1367,18 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 			"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 			"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 			"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+			"status", "cause", "integration_id",
 		}).
 			AddRow(
 				message1.ID, message1.ExternalID, message1.ContactEmail, message1.BroadcastID, nil, nil, "{}", message1.TemplateID, message1.TemplateVersion,
 				message1.Channel, message1.StatusInfo, messageData1JSON, nil, []byte("[]"), message1.SentAt, message1.DeliveredAt,
 				message1.FailedAt, message1.OpenedAt, message1.ClickedAt, message1.BouncedAt, message1.ComplainedAt,
 				message1.UnsubscribedAt, message1.CreatedAt, message1.UpdatedAt, nil, nil,
-				nil, // contact_id
+				nil,           // contact_id
+				nil, nil, nil, // status, cause, integration_id
 			)
 
-		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history WHERE template_id = \$1 ORDER BY created_at DESC, id DESC LIMIT 11`).
+		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history WHERE template_id = \$1 ORDER BY created_at DESC, id DESC LIMIT 11`).
 			WithArgs("template-1").
 			WillReturnRows(rows)
 
@@ -1393,17 +1410,19 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 			"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 			"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 			"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+			"status", "cause", "integration_id",
 		}).
 			AddRow(
 				message1.ID, message1.ExternalID, message1.ContactEmail, message1.BroadcastID, nil, nil, "{}", message1.TemplateID, message1.TemplateVersion,
 				message1.Channel, message1.StatusInfo, messageData1JSON, nil, []byte("[]"), message1.SentAt, message1.DeliveredAt,
 				message1.FailedAt, message1.OpenedAt, message1.ClickedAt, message1.BouncedAt, message1.ComplainedAt,
 				message1.UnsubscribedAt, message1.CreatedAt, message1.UpdatedAt, nil, nil,
-				nil, // contact_id
+				nil,           // contact_id
+				nil, nil, nil, // status, cause, integration_id
 			)
 
 		// Boolean filters are correctly implemented as IS NOT NULL / IS NULL checks
-		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history WHERE delivered_at IS NOT NULL AND opened_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 11`).
+		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history WHERE delivered_at IS NOT NULL AND opened_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 11`).
 			WillReturnRows(rows)
 
 		messages, nextCursor, err := repo.ListMessages(ctx, workspaceID, testSecretKey, params)
@@ -1433,16 +1452,18 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 			"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 			"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 			"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+			"status", "cause", "integration_id",
 		}).
 			AddRow(
 				message1.ID, message1.ExternalID, message1.ContactEmail, message1.BroadcastID, nil, nil, "{}", message1.TemplateID, message1.TemplateVersion,
 				message1.Channel, message1.StatusInfo, messageData1JSON, nil, []byte("[]"), message1.SentAt, message1.DeliveredAt,
 				message1.FailedAt, message1.OpenedAt, message1.ClickedAt, message1.BouncedAt, message1.ComplainedAt,
 				message1.UnsubscribedAt, message1.CreatedAt, message1.UpdatedAt, nil, nil,
-				nil, // contact_id
+				nil,           // contact_id
+				nil, nil, nil, // status, cause, integration_id
 			)
 
-		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history WHERE sent_at >= \$1 AND sent_at <= \$2 ORDER BY created_at DESC, id DESC LIMIT 11`).
+		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history WHERE sent_at >= \$1 AND sent_at <= \$2 ORDER BY created_at DESC, id DESC LIMIT 11`).
 			WithArgs(sentAfter, sentBefore).
 			WillReturnRows(rows)
 
@@ -1475,17 +1496,19 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 			"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 			"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 			"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+			"status", "cause", "integration_id",
 		}).
 			AddRow(
 				message2.ID, message2.ExternalID, message2.ContactEmail, message2.BroadcastID, nil, nil, "{}", message2.TemplateID, message2.TemplateVersion,
 				message2.Channel, message2.StatusInfo, messageData2JSON, nil, []byte("[]"), message2.SentAt, message2.DeliveredAt,
 				message2.FailedAt, message2.OpenedAt, message2.ClickedAt, message2.BouncedAt, message2.ComplainedAt,
 				message2.UnsubscribedAt, message2.CreatedAt, message2.UpdatedAt, nil, nil,
-				nil, // contact_id
+				nil,           // contact_id
+				nil, nil, nil, // status, cause, integration_id
 			)
 
 		// The query should include cursor-based WHERE clause
-		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history WHERE \(created_at < \$1 OR \(created_at = \$2 AND id < \$3\)\) ORDER BY created_at DESC, id DESC LIMIT 11`).
+		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history WHERE \(created_at < \$1 OR \(created_at = \$2 AND id < \$3\)\) ORDER BY created_at DESC, id DESC LIMIT 11`).
 			WithArgs(cursorTime, cursorTime, message1.ID).
 			WillReturnRows(rows)
 
@@ -1514,24 +1537,27 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 			"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 			"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 			"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+			"status", "cause", "integration_id",
 		}).
 			AddRow(
 				message2.ID, message2.ExternalID, message2.ContactEmail, message2.BroadcastID, nil, nil, "{}", message2.TemplateID, message2.TemplateVersion,
 				message2.Channel, message2.StatusInfo, messageData2JSON, nil, []byte("[]"), message2.SentAt, message2.DeliveredAt,
 				message2.FailedAt, message2.OpenedAt, message2.ClickedAt, message2.BouncedAt, message2.ComplainedAt,
 				message2.UnsubscribedAt, message2.CreatedAt, message2.UpdatedAt, nil, nil,
-				nil, // contact_id
+				nil,           // contact_id
+				nil, nil, nil, // status, cause, integration_id
 			).
 			AddRow(
 				message1.ID, message1.ExternalID, message1.ContactEmail, message1.BroadcastID, nil, nil, "{}", message1.TemplateID, message1.TemplateVersion,
 				message1.Channel, message1.StatusInfo, messageData1JSON, nil, []byte("[]"), message1.SentAt, message1.DeliveredAt,
 				message1.FailedAt, message1.OpenedAt, message1.ClickedAt, message1.BouncedAt, message1.ComplainedAt,
 				message1.UnsubscribedAt, message1.CreatedAt, message1.UpdatedAt, nil, nil,
-				nil, // contact_id
+				nil,           // contact_id
+				nil, nil, nil, // status, cause, integration_id
 			)
 
 		// No cursor provided, so no WHERE clause for cursor pagination
-		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history ORDER BY created_at DESC, id DESC LIMIT 2`).
+		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history ORDER BY created_at DESC, id DESC LIMIT 2`).
 			WillReturnRows(rows)
 
 		messages, nextCursor, err := repo.ListMessages(ctx, workspaceID, testSecretKey, params)
@@ -1630,7 +1656,7 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 			GetConnection(gomock.Any(), workspaceID).
 			Return(db, nil)
 
-		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history ORDER BY created_at DESC, id DESC LIMIT 11`).
+		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history ORDER BY created_at DESC, id DESC LIMIT 11`).
 			WillReturnError(errors.New("query execution error"))
 
 		messages, nextCursor, err := repo.ListMessages(ctx, workspaceID, testSecretKey, params)
@@ -1655,16 +1681,18 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 			"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 			"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 			"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+			"status", "cause", "integration_id",
 		}).
 			AddRow(
 				"msg-1", "external-123", "user@example.com", nil, nil, nil, "{}", "template-1", "invalid-version", // invalid template_version type
 				"email", nil, `{"data":{}}`, nil, []byte("[]"), now, nil,
 				nil, nil, nil, nil, nil,
 				nil, now, now, nil, nil,
-				nil, // contact_id
+				nil,           // contact_id
+				nil, nil, nil, // status, cause, integration_id
 			)
 
-		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history ORDER BY created_at DESC, id DESC LIMIT 11`).
+		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history ORDER BY created_at DESC, id DESC LIMIT 11`).
 			WillReturnRows(rows)
 
 		messages, nextCursor, err := repo.ListMessages(ctx, workspaceID, testSecretKey, params)
@@ -1691,17 +1719,19 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 			"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 			"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 			"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+			"status", "cause", "integration_id",
 		}).
 			AddRow(
 				message1.ID, message1.ExternalID, message1.ContactEmail, message1.BroadcastID, nil, nil, "{}", message1.TemplateID, message1.TemplateVersion,
 				message1.Channel, message1.StatusInfo, messageData1JSON, nil, []byte("[]"), message1.SentAt, message1.DeliveredAt,
 				message1.FailedAt, message1.OpenedAt, message1.ClickedAt, message1.BouncedAt, message1.ComplainedAt,
 				message1.UnsubscribedAt, message1.CreatedAt, message1.UpdatedAt, nil, nil,
-				nil, // contact_id
+				nil,           // contact_id
+				nil, nil, nil, // status, cause, integration_id
 			).
 			CloseError(errors.New("row iteration error"))
 
-		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history ORDER BY created_at DESC, id DESC LIMIT 11`).
+		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history ORDER BY created_at DESC, id DESC LIMIT 11`).
 			WillReturnRows(rows)
 
 		messages, nextCursor, err := repo.ListMessages(ctx, workspaceID, testSecretKey, params)
@@ -1725,9 +1755,10 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 			"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 			"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 			"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+			"status", "cause", "integration_id",
 		})
 
-		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history ORDER BY created_at DESC, id DESC LIMIT 21`).
+		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history ORDER BY created_at DESC, id DESC LIMIT 21`).
 			WillReturnRows(rows)
 
 		messages, nextCursor, err := repo.ListMessages(ctx, workspaceID, testSecretKey, params)
@@ -1754,16 +1785,18 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 			"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 			"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 			"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+			"status", "cause", "integration_id",
 		}).
 			AddRow(
 				message1.ID, message1.ExternalID, message1.ContactEmail, message1.BroadcastID, nil, nil, "{}", message1.TemplateID, message1.TemplateVersion,
 				message1.Channel, message1.StatusInfo, messageData1JSON, nil, []byte("[]"), message1.SentAt, message1.DeliveredAt,
 				message1.FailedAt, message1.OpenedAt, message1.ClickedAt, message1.BouncedAt, message1.ComplainedAt,
 				message1.UnsubscribedAt, message1.CreatedAt, message1.UpdatedAt, nil, nil,
-				nil, // contact_id
+				nil,           // contact_id
+				nil, nil, nil, // status, cause, integration_id
 			)
 
-		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history WHERE sent_at IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 11`).
+		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history WHERE sent_at IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 11`).
 			WillReturnRows(rows)
 
 		messages, nextCursor, err := repo.ListMessages(ctx, workspaceID, testSecretKey, params)
@@ -1788,9 +1821,10 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 			"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 			"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 			"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+			"status", "cause", "integration_id",
 		})
 
-		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history WHERE sent_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 11`).
+		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history WHERE sent_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 11`).
 			WillReturnRows(rows)
 
 		messages, nextCursor, err := repo.ListMessages(ctx, workspaceID, testSecretKey, params)
@@ -1815,9 +1849,10 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 			"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 			"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 			"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+			"status", "cause", "integration_id",
 		})
 
-		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history WHERE failed_at IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 11`).
+		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history WHERE failed_at IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 11`).
 			WillReturnRows(rows)
 
 		messages, nextCursor, err := repo.ListMessages(ctx, workspaceID, testSecretKey, params)
@@ -1868,16 +1903,18 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 			"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 			"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 			"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+			"status", "cause", "integration_id",
 		}).
 			AddRow(
 				message1.ID, message1.ExternalID, message1.ContactEmail, message1.BroadcastID, nil, nil, "{}", message1.TemplateID, message1.TemplateVersion,
 				message1.Channel, message1.StatusInfo, messageData1JSON, nil, []byte("[]"), message1.SentAt, message1.DeliveredAt,
 				message1.FailedAt, message1.OpenedAt, message1.ClickedAt, message1.BouncedAt, message1.ComplainedAt,
 				message1.UnsubscribedAt, message1.CreatedAt, message1.UpdatedAt, nil, nil,
-				nil, // contact_id
+				nil,           // contact_id
+				nil, nil, nil, // status, cause, integration_id
 			)
 
-		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history WHERE clicked_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 11`).
+		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history WHERE clicked_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 11`).
 			WillReturnRows(rows)
 
 		messages, nextCursor, err := repo.ListMessages(ctx, workspaceID, testSecretKey, params)
@@ -1902,9 +1939,10 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 			"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 			"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 			"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+			"status", "cause", "integration_id",
 		})
 
-		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history WHERE bounced_at IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 11`).
+		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history WHERE bounced_at IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 11`).
 			WillReturnRows(rows)
 
 		messages, nextCursor, err := repo.ListMessages(ctx, workspaceID, testSecretKey, params)
@@ -1931,16 +1969,18 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 			"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 			"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 			"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+			"status", "cause", "integration_id",
 		}).
 			AddRow(
 				message1.ID, message1.ExternalID, message1.ContactEmail, message1.BroadcastID, nil, nil, "{}", message1.TemplateID, message1.TemplateVersion,
 				message1.Channel, message1.StatusInfo, messageData1JSON, nil, []byte("[]"), message1.SentAt, message1.DeliveredAt,
 				message1.FailedAt, message1.OpenedAt, message1.ClickedAt, message1.BouncedAt, message1.ComplainedAt,
 				message1.UnsubscribedAt, message1.CreatedAt, message1.UpdatedAt, nil, nil,
-				nil, // contact_id
+				nil,           // contact_id
+				nil, nil, nil, // status, cause, integration_id
 			)
 
-		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history WHERE complained_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 11`).
+		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history WHERE complained_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 11`).
 			WillReturnRows(rows)
 
 		messages, nextCursor, err := repo.ListMessages(ctx, workspaceID, testSecretKey, params)
@@ -1965,9 +2005,10 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 			"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 			"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 			"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+			"status", "cause", "integration_id",
 		})
 
-		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history WHERE unsubscribed_at IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 11`).
+		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history WHERE unsubscribed_at IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 11`).
 			WillReturnRows(rows)
 
 		messages, nextCursor, err := repo.ListMessages(ctx, workspaceID, testSecretKey, params)
@@ -1997,16 +2038,18 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 			"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 			"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 			"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+			"status", "cause", "integration_id",
 		}).
 			AddRow(
 				message1.ID, message1.ExternalID, message1.ContactEmail, message1.BroadcastID, nil, nil, "{}", message1.TemplateID, message1.TemplateVersion,
 				message1.Channel, message1.StatusInfo, messageData1JSON, nil, []byte("[]"), message1.SentAt, message1.DeliveredAt,
 				message1.FailedAt, message1.OpenedAt, message1.ClickedAt, message1.BouncedAt, message1.ComplainedAt,
 				message1.UnsubscribedAt, message1.CreatedAt, message1.UpdatedAt, nil, nil,
-				nil, // contact_id
+				nil,           // contact_id
+				nil, nil, nil, // status, cause, integration_id
 			)
 
-		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history WHERE updated_at >= \$1 AND updated_at <= \$2 ORDER BY created_at DESC, id DESC LIMIT 11`).
+		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history WHERE updated_at >= \$1 AND updated_at <= \$2 ORDER BY created_at DESC, id DESC LIMIT 11`).
 			WithArgs(updatedAfter, updatedBefore).
 			WillReturnRows(rows)
 
@@ -2033,16 +2076,18 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 			"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 			"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 			"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+			"status", "cause", "integration_id",
 		}).
 			AddRow(
 				message1.ID, message1.ExternalID, message1.ContactEmail, message1.BroadcastID, nil, nil, "{}", message1.TemplateID, message1.TemplateVersion,
 				message1.Channel, message1.StatusInfo, messageData1JSON, nil, []byte("[]"), message1.SentAt, message1.DeliveredAt,
 				message1.FailedAt, message1.OpenedAt, message1.ClickedAt, message1.BouncedAt, message1.ComplainedAt,
 				message1.UnsubscribedAt, message1.CreatedAt, message1.UpdatedAt, nil, nil,
-				nil, // contact_id
+				nil,           // contact_id
+				nil, nil, nil, // status, cause, integration_id
 			)
 
-		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history WHERE id = \$1 ORDER BY created_at DESC, id DESC LIMIT 11`).
+		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history WHERE id = \$1 ORDER BY created_at DESC, id DESC LIMIT 11`).
 			WithArgs("msg-1").
 			WillReturnRows(rows)
 
@@ -2072,16 +2117,18 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 			"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 			"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 			"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+			"status", "cause", "integration_id",
 		}).
 			AddRow(
 				message1.ID, message1.ExternalID, message1.ContactEmail, message1.BroadcastID, nil, nil, "{}", message1.TemplateID, message1.TemplateVersion,
 				message1.Channel, message1.StatusInfo, messageData1JSON, nil, []byte("[]"), message1.SentAt, message1.DeliveredAt,
 				message1.FailedAt, message1.OpenedAt, message1.ClickedAt, message1.BouncedAt, message1.ComplainedAt,
 				message1.UnsubscribedAt, message1.CreatedAt, message1.UpdatedAt, nil, nil,
-				nil, // contact_id
+				nil,           // contact_id
+				nil, nil, nil, // status, cause, integration_id
 			)
 
-		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history WHERE external_id = \$1 ORDER BY created_at DESC, id DESC LIMIT 11`).
+		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history WHERE external_id = \$1 ORDER BY created_at DESC, id DESC LIMIT 11`).
 			WithArgs("ext-123").
 			WillReturnRows(rows)
 
@@ -2109,17 +2156,19 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 			"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 			"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 			"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+			"status", "cause", "integration_id",
 		}).
 			AddRow(
 				message1.ID, message1.ExternalID, message1.ContactEmail, message1.BroadcastID, nil, nil, "list-abc", message1.TemplateID, message1.TemplateVersion,
 				message1.Channel, message1.StatusInfo, messageData1JSON, nil, []byte("[]"), message1.SentAt, message1.DeliveredAt,
 				message1.FailedAt, message1.OpenedAt, message1.ClickedAt, message1.BouncedAt, message1.ComplainedAt,
 				message1.UnsubscribedAt, message1.CreatedAt, message1.UpdatedAt, nil, nil,
-				nil, // contact_id
+				nil,           // contact_id
+				nil, nil, nil, // status, cause, integration_id
 			)
 
 		// The query should use simple equality check for list_id
-		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history WHERE list_id = \$1 ORDER BY created_at DESC, id DESC LIMIT 11`).
+		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history WHERE list_id = \$1 ORDER BY created_at DESC, id DESC LIMIT 11`).
 			WithArgs("list-abc").
 			WillReturnRows(rows)
 
@@ -2156,17 +2205,19 @@ func TestMessageHistoryRepository_ListMessages(t *testing.T) {
 			"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 			"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 			"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+			"status", "cause", "integration_id",
 		}).
 			AddRow(
 				message1.ID, message1.ExternalID, message1.ContactEmail, message1.BroadcastID, nil, nil, "{}", message1.TemplateID, message1.TemplateVersion,
 				message1.Channel, message1.StatusInfo, messageData1JSON, nil, []byte("[]"), message1.SentAt, message1.DeliveredAt,
 				message1.FailedAt, message1.OpenedAt, message1.ClickedAt, message1.BouncedAt, message1.ComplainedAt,
 				message1.UnsubscribedAt, message1.CreatedAt, message1.UpdatedAt, nil, nil,
-				nil, // contact_id
+				nil,           // contact_id
+				nil, nil, nil, // status, cause, integration_id
 			)
 
 		// The query should include all the filters with IS NOT NULL for boolean delivered filter
-		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history WHERE channel = \$1 AND contact_email = \$2 AND broadcast_id = \$3 AND template_id = \$4 AND delivered_at IS NOT NULL AND sent_at >= \$5 ORDER BY created_at DESC, id DESC LIMIT 11`).
+		mock.ExpectQuery(`SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history WHERE channel = \$1 AND contact_email = \$2 AND broadcast_id = \$3 AND template_id = \$4 AND delivered_at IS NOT NULL AND sent_at >= \$5 ORDER BY created_at DESC, id DESC LIMIT 11`).
 			WithArgs("email", "user1@example.com", "broadcast-1", "template-1", twoHoursAgo).
 			WillReturnRows(rows)
 
@@ -2314,13 +2365,14 @@ func TestMessageHistoryRepository_ListMessages_CursorSubSecondPrecision(t *testi
 		"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 		"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 		"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+		"status", "cause", "integration_id",
 	}).
 		AddRow("msg-a", nil, "a@example.com", stringPtr("bc-1"), nil, nil, "{}", "template-1", 1,
 			"email", nil, messageDataJSON, nil, []byte("[]"), first, nil,
-			nil, nil, nil, nil, nil, nil, first, first, nil, nil, nil).
+			nil, nil, nil, nil, nil, nil, first, first, nil, nil, nil, nil, nil, nil).
 		AddRow("msg-b", nil, "b@example.com", stringPtr("bc-1"), nil, nil, "{}", "template-1", 1,
 			"email", nil, messageDataJSON, nil, []byte("[]"), second, nil,
-			nil, nil, nil, nil, nil, nil, second, second, nil, nil, nil)
+			nil, nil, nil, nil, nil, nil, second, second, nil, nil, nil, nil, nil, nil)
 
 	mock.ExpectQuery(`SELECT .+ FROM message_history ORDER BY created_at DESC, id DESC LIMIT 2`).
 		WillReturnRows(rows)
@@ -2354,7 +2406,7 @@ func TestMessageHistoryRepository_ListMessages_TransactionalNotificationFilter(t
 		"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 		"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked",
 	}
-	selectSQL := `SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history`
+	selectSQL := `SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history`
 
 	t.Run("adds the condition when set", func(t *testing.T) {
 		mockWorkspaceRepo, repo, mock, db, cleanup := setupMessageHistoryTest(t)
@@ -2413,7 +2465,7 @@ func TestMessageHistoryRepository_ListMessages_AutomationFilter(t *testing.T) {
 		"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 		"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked",
 	}
-	selectSQL := `SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id FROM message_history`
+	selectSQL := `SELECT id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version, channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at, failed_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id, status, cause, integration_id FROM message_history`
 
 	t.Run("adds the condition when set", func(t *testing.T) {
 		mockWorkspaceRepo, repo, mock, db, cleanup := setupMessageHistoryTest(t)
@@ -2467,6 +2519,7 @@ func TestMessageHistoryRepository_ListMessages_OrderBy(t *testing.T) {
 		"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 		"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 		"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+		"status", "cause", "integration_id",
 	}
 	messageDataJSON, _ := json.Marshal(domain.MessageData{Data: map[string]interface{}{"subject": "Bulk"}})
 	sent := time.Date(2026, 11, 24, 14, 27, 0, 0, time.UTC)
@@ -2476,7 +2529,7 @@ func TestMessageHistoryRepository_ListMessages_OrderBy(t *testing.T) {
 	openedRow := func(rows *sqlmock.Rows, id string, opened time.Time) *sqlmock.Rows {
 		return rows.AddRow(id, nil, id+"@example.com", stringPtr("bc-1"), nil, nil, "{}", "template-1", 1,
 			"email", nil, messageDataJSON, nil, []byte("[]"), sent, sent,
-			nil, opened, nil, nil, nil, nil, sent, opened, nil, nil, nil)
+			nil, opened, nil, nil, nil, nil, sent, opened, nil, nil, nil, nil, nil, nil)
 	}
 	opened := true
 	decode := func(t *testing.T, cursor string) []string {
@@ -2636,19 +2689,20 @@ func TestMessageHistoryRepository_ReadsTheContactOfAMessage(t *testing.T) {
 		"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 		"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 		"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+		"status", "cause", "integration_id",
 	}
 	sent := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
 	row := func(id string, contact interface{}) []driver.Value {
 		return []driver.Value{id, nil, id + "@example.com", nil, nil, nil, nil, "template-1", 1,
 			"email", nil, []byte(`{}`), nil, []byte("[]"), sent, nil,
-			nil, nil, nil, nil, nil, nil, sent, sent, nil, nil, contact}
+			nil, nil, nil, nil, nil, nil, sent, sent, nil, nil, contact, nil, nil, nil}
 	}
 
 	t.Run("in a list of messages", func(t *testing.T) {
 		mockWorkspaceRepo, repo, mock, db, cleanup := setupMessageHistoryTest(t)
 		defer cleanup()
 		mockWorkspaceRepo.EXPECT().GetConnection(gomock.Any(), "workspace-123").Return(db, nil)
-		mock.ExpectQuery(`SELECT .+, contact_id FROM message_history`).
+		mock.ExpectQuery(`SELECT .+, contact_id, .+ FROM message_history`).
 			WillReturnRows(sqlmock.NewRows(columns).AddRow(row("with", contactID)...).AddRow(row("without", nil)...))
 
 		messages, _, err := repo.ListMessages(context.Background(), "workspace-123", testSecretKey, domain.MessageListParams{Limit: 10})
@@ -2672,10 +2726,11 @@ func TestMessageHistoryRepository_ReadsAMessageThatNeverLeft(t *testing.T) {
 		"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 		"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 		"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+		"status", "cause", "integration_id",
 	}).AddRow("waiting", nil, "ada@example.com", nil, nil, nil, nil, nil, nil,
 		"email", nil, []byte(`{}`), nil, []byte("[]"), nil, nil,
 		nil, nil, nil, nil, nil,
-		nil, created, created, nil, nil, nil))
+		nil, created, created, nil, nil, nil, "pending", nil, "ses-1"))
 
 	messages, _, err := repo.ListMessages(context.Background(), "workspace-123", testSecretKey, domain.MessageListParams{Limit: 10})
 	require.NoError(t, err)
@@ -2683,6 +2738,9 @@ func TestMessageHistoryRepository_ReadsAMessageThatNeverLeft(t *testing.T) {
 	assert.True(t, messages[0].SentAt.IsZero())
 	assert.Empty(t, messages[0].TemplateID)
 	assert.Zero(t, messages[0].TemplateVersion)
+	assert.Equal(t, domain.MessageStatusPending, messages[0].Status)
+	assert.Empty(t, messages[0].Cause)
+	assert.Equal(t, "ses-1", messages[0].IntegrationID)
 
 	encoded, err := json.Marshal(messages[0])
 	require.NoError(t, err)

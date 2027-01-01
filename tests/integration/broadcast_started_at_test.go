@@ -67,7 +67,7 @@ func TestBroadcastScheduledSendRecordsStartedAt(t *testing.T) {
 	resp, err := client.CreateBroadcast(map[string]interface{}{
 		"workspace_id": workspace.ID,
 		"name":         "Scheduled start date",
-		"audience":     map[string]interface{}{"list": list.ID, "exclude_unsubscribed": true},
+		"audience":     map[string]interface{}{"list": list.ID},
 		"test_settings": map[string]interface{}{
 			"enabled":    false,
 			"variations": []map[string]interface{}{{"template_id": template.ID}},
@@ -88,13 +88,12 @@ func TestBroadcastScheduledSendRecordsStartedAt(t *testing.T) {
 	// Past due, so the task runs at the next tick. Minutes only: the schedule has no seconds.
 	scheduledFor := time.Now().UTC().Add(-2 * time.Minute)
 	resp, err = client.ScheduleBroadcast(map[string]interface{}{
-		"workspace_id":           workspace.ID,
-		"id":                     broadcastID,
-		"send_now":               false,
-		"scheduled_date":         scheduledFor.Format("2006-01-02"),
-		"scheduled_time":         scheduledFor.Format("15:04"),
-		"timezone":               "UTC",
-		"use_recipient_timezone": false,
+		"workspace_id":   workspace.ID,
+		"id":             broadcastID,
+		"send_now":       false,
+		"scheduled_date": scheduledFor.Format("2006-01-02"),
+		"scheduled_time": scheduledFor.Format("15:04"),
+		"timezone":       "UTC",
 	})
 	require.NoError(t, err)
 	body, _ = io.ReadAll(resp.Body)

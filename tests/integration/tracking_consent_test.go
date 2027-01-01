@@ -386,7 +386,7 @@ func TestTrackingConsent_BroadcastE2E(t *testing.T) {
 	broadcast, err := factory.CreateBroadcast(workspace.ID,
 		testutil.WithBroadcastName("Consent E2E Broadcast"),
 		testutil.WithBroadcastTemplateID(template.ID),
-		testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID, ExcludeUnsubscribed: true}))
+		testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID}))
 	require.NoError(t, err)
 
 	resp, err := client.ScheduleBroadcast(map[string]interface{}{"workspace_id": workspace.ID, "id": broadcast.ID, "send_now": true})

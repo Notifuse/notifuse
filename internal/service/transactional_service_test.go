@@ -11,6 +11,7 @@ import (
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/domain/mocks"
+	"github.com/Notifuse/notifuse/pkg/logger"
 	pkgmocks "github.com/Notifuse/notifuse/pkg/mocks"
 	"github.com/Notifuse/notifuse/pkg/notifuse_mjml"
 	"github.com/golang/mock/gomock"
@@ -2278,5 +2279,36 @@ func TestTransactionalNotificationService_TestTemplate_WithList(t *testing.T) {
 			assert.Equal(t, f.recorded.ContactEmail, header.Query().Get("email"))
 			assert.Equal(t, "Tester@Example.com", f.sent.To, "the provider still gets the address as typed")
 		})
+	}
+}
+
+func TestTransactionalNotificationService_ValidityDuration(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	repo, templates, auth := mocks.NewMockTransactionalNotificationRepository(ctrl), mocks.NewMockTemplateService(ctrl), mocks.NewMockAuthService(ctrl)
+	svc := &TransactionalNotificationService{transactionalRepo: repo, templateService: templates, authService: auth, logger: logger.NewLoggerWithLevel("disabled")}
+	permissions := domain.UserPermissions{domain.PermissionResourceTransactional: {Read: true, Write: true}}
+	auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws").Return(context.Background(), &domain.User{ID: "u"}, &domain.UserWorkspace{UserID: "u", WorkspaceID: "ws", Role: "member", Permissions: permissions}, nil).AnyTimes()
+	templates.EXPECT().GetTemplateByID(gomock.Any(), "ws", "tpl", gomock.Any()).Return(&domain.Template{ID: "tpl"}, nil).AnyTimes()
+
+	repo.EXPECT().Create(gomock.Any(), "ws", gomock.Any()).Return(nil)
+	created, err := svc.CreateNotification(context.Background(), "ws", domain.TransactionalNotificationCreateParams{
+		ID: "codes", Name: "Codes", Channels: domain.ChannelTemplates{domain.TransactionalChannelEmail: {TemplateID: "tpl"}}, ValidityDuration: 600,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 600, created.ValidityDuration)
+
+	// An integration manages the notification: how long its emails wait is still the workspace's choice.
+	managedBy, none, longer := "supabase", 0, 900
+	for name, tt := range map[string]struct {
+		given *int
+		want  int
+	}{"not given": {nil, 600}, "another": {&longer, 900}, "the one of the engine": {&none, 0}} {
+		stored := &domain.TransactionalNotification{ID: "codes", Name: "Codes", IntegrationID: &managedBy, ValidityDuration: 600}
+		repo.EXPECT().Get(gomock.Any(), "ws", "codes").Return(stored, nil)
+		repo.EXPECT().Update(gomock.Any(), "ws", gomock.Any()).Return(nil)
+		description := "Sign-in codes"
+		updated, err := svc.UpdateNotification(context.Background(), "ws", "codes", domain.TransactionalNotificationUpdateParams{Description: &description, ValidityDuration: tt.given})
+		require.NoError(t, err, name)
+		assert.Equal(t, tt.want, updated.ValidityDuration, name)
 	}
 }

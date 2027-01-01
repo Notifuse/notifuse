@@ -410,8 +410,7 @@ func TestTemplateTranslationIntegration(t *testing.T) {
 			broadcast, err := factory.CreateBroadcast(workspace.ID,
 				testutil.WithBroadcastName(fmt.Sprintf("Translation Broadcast %s", uid)),
 				testutil.WithBroadcastAudience(domain.AudienceSettings{
-					List:                list.ID,
-					ExcludeUnsubscribed: true,
+					List: list.ID,
 				}),
 			)
 			require.NoError(t, err)
@@ -423,7 +422,6 @@ func TestTemplateTranslationIntegration(t *testing.T) {
 				"id":            broadcast.ID,
 				"name":          broadcast.Name,
 				"audience":      broadcast.Audience,
-				"schedule":      broadcast.Schedule,
 				"test_settings": broadcast.TestSettings,
 			}
 			updateResp, err := client.UpdateBroadcast(updateReq)
@@ -528,8 +526,7 @@ func TestTemplateTranslationIntegration(t *testing.T) {
 			broadcast, err := factory.CreateBroadcast(workspace.ID,
 				testutil.WithBroadcastName(fmt.Sprintf("Fallback Broadcast %s", uid)),
 				testutil.WithBroadcastAudience(domain.AudienceSettings{
-					List:                list.ID,
-					ExcludeUnsubscribed: true,
+					List: list.ID,
 				}),
 			)
 			require.NoError(t, err)
@@ -540,7 +537,6 @@ func TestTemplateTranslationIntegration(t *testing.T) {
 				"id":            broadcast.ID,
 				"name":          broadcast.Name,
 				"audience":      broadcast.Audience,
-				"schedule":      broadcast.Schedule,
 				"test_settings": broadcast.TestSettings,
 			}
 			updateResp, err := client.UpdateBroadcast(updateReq)
@@ -1098,8 +1094,7 @@ func TestTemplateTranslationSenderAndReplyTo(t *testing.T) {
 		broadcast, err := factory.CreateBroadcast(workspace.ID,
 			testutil.WithBroadcastName(fmt.Sprintf("Sender Translation Broadcast %s", uid)),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}),
 		)
 		require.NoError(t, err)
@@ -1110,7 +1105,6 @@ func TestTemplateTranslationSenderAndReplyTo(t *testing.T) {
 			"id":            broadcast.ID,
 			"name":          broadcast.Name,
 			"audience":      broadcast.Audience,
-			"schedule":      broadcast.Schedule,
 			"test_settings": broadcast.TestSettings,
 		})
 		require.NoError(t, err)

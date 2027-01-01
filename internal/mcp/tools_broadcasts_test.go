@@ -36,9 +36,9 @@ func fullBroadcast() *domain.Broadcast {
 	fetched := broadcastsEpoch.Add(30 * time.Minute)
 	return &domain.Broadcast{
 		ID: "bc1", WorkspaceID: testWorkspaceID, Name: "November newsletter", ChannelType: "email",
-		Status:   domain.BroadcastStatusSending,
-		Audience: domain.AudienceSettings{List: "newsletter", Segments: []string{"vip"}, ExcludeUnsubscribed: true},
-		Schedule: domain.ScheduleSettings{IsScheduled: true, ScheduledDate: "2026-11-20", ScheduledTime: "09:00", Timezone: "Europe/Paris"},
+		Status:     domain.BroadcastStatusSending,
+		Commercial: true, ABPhase: domain.BroadcastABPhaseTesting, AudienceTotal: 240, ScheduledAt: &started,
+		Audience: domain.AudienceSettings{List: "newsletter", Segments: []string{"vip"}},
 		TestSettings: domain.BroadcastTestSettings{
 			Enabled: true, SamplePercentage: 20, AutoSendWinnerMetric: domain.TestWinnerMetricOpenRate, TestDurationHours: 4,
 			Variations: []domain.BroadcastVariation{
@@ -54,8 +54,8 @@ func fullBroadcast() *domain.Broadcast {
 			GlobalFeedFetchedAt: &fetched,
 			RecipientFeed:       &domain.RecipientFeedSettings{Enabled: false, Headers: []domain.DataFeedHeader{}},
 		},
-		TestSentAt: &started, EnqueuedCount: 240,
-		CreatedAt: broadcastsEpoch, UpdatedAt: broadcastsEpoch, StartedAt: &started,
+		TestSentAt: &started,
+		CreatedAt:  broadcastsEpoch, UpdatedAt: broadcastsEpoch, StartedAt: &started,
 	}
 }
 
@@ -87,15 +87,13 @@ func TestListBroadcasts_SendsTheFiltersAndProjects(t *testing.T) {
 	assert.JSONEq(t, `{
 		"workspace":{"id":"ws1","name":"Acme"},
 		"broadcasts":[{
-			"id":"bc1","name":"November newsletter","status":"sending",
-			"audience":{"list":"newsletter","segments":["vip"],"exclude_unsubscribed":true},
-			"schedule":{"is_scheduled":true,"scheduled_date":"2026-11-20","scheduled_time":"09:00","timezone":"Europe/Paris","use_recipient_timezone":false},
+			"id":"bc1","name":"November newsletter","status":"sending","ab_phase":"testing","audience_total":240,
+			"commercial":true,"audience":{"list":"newsletter","segments":["vip"]},"scheduled_at":"2026-11-18T11:00:00Z",
 			"ab_test":{"enabled":true},
 			"template_ids":["tpl_a","tpl_b"],
 			"tracking_mode":"inherit",
-			"enqueued_count":240,
 			"created_at":"2026-11-18T10:00:00Z","updated_at":"2026-11-18T10:00:00Z","started_at":"2026-11-18T11:00:00Z",
-			"completed_at":null,"cancelled_at":null,"paused_at":null,"pause_reason":null
+			"completed_at":null,"cancelled_at":null,"paused_at":null,"failed_at":null
 		}],
 		"total_count":1
 	}`, string(result.StructuredContent))
@@ -180,9 +178,8 @@ func TestGetBroadcast_ProjectsWithoutFeedSecrets(t *testing.T) {
 	assert.JSONEq(t, `{
 		"workspace":{"id":"ws1","name":"Acme"},
 		"broadcast":{
-			"id":"bc1","name":"November newsletter","status":"sending",
-			"audience":{"list":"newsletter","segments":["vip"],"exclude_unsubscribed":true},
-			"schedule":{"is_scheduled":true,"scheduled_date":"2026-11-20","scheduled_time":"09:00","timezone":"Europe/Paris","use_recipient_timezone":false},
+			"id":"bc1","name":"November newsletter","status":"sending","ab_phase":"testing","audience_total":240,
+			"commercial":true,"audience":{"list":"newsletter","segments":["vip"]},"scheduled_at":"2026-11-18T11:00:00Z",
 			"test_settings":{
 				"enabled":true,"sample_percentage":20,"auto_send_winner":false,"auto_send_winner_metric":"open_rate","test_duration_hours":4,
 				"variations":[
@@ -199,9 +196,9 @@ func TestGetBroadcast_ProjectsWithoutFeedSecrets(t *testing.T) {
 			},
 			"metadata":{"owner":"marketing"},
 			"winning_template":null,"test_sent_at":"2026-11-18T11:00:00Z","winner_sent_at":null,
-			"test_paused_seconds":0,"enqueued_count":240,
+			"test_paused_seconds":0,
 			"created_at":"2026-11-18T10:00:00Z","updated_at":"2026-11-18T10:00:00Z","started_at":"2026-11-18T11:00:00Z",
-			"completed_at":null,"cancelled_at":null,"paused_at":null,"pause_reason":null
+			"completed_at":null,"cancelled_at":null,"paused_at":null,"failed_at":null
 		}
 	}`, string(result.StructuredContent))
 	for _, dropped := range []string{"feed-secret", "fetched-payload", "global_feed_data", "Joined template", "channel_type"} {
@@ -213,24 +210,24 @@ func TestGetBroadcast_CapsFreeText(t *testing.T) {
 	f := newFixture(t)
 	f.reachable(broadcastsReadPermission())
 	broadcast := fullBroadcast()
-	broadcast.PauseReason = strPtr(strings.Repeat("r", 2001))
+	broadcast.Name = strings.Repeat("r", 2001)
 	broadcast.DataFeed.GlobalFeed.URL = "https://feed.example.com/" + strings.Repeat("u", 2000)
 	broadcast.Metadata = domain.MapOfAny{"blob": strings.Repeat("m", 2001)}
 	f.broadcasts.EXPECT().GetBroadcast(gomock.Any(), testWorkspaceID, "bc1", domain.GetBroadcastOptions{}).Return(broadcast, nil)
 
 	var out struct {
 		Broadcast struct {
-			PauseReason     string          `json:"pause_reason"`
+			Name            string          `json:"name"`
 			Metadata        json.RawMessage `json:"metadata"`
 			Truncated       bool            `json:"truncated"`
 			TruncatedFields []string        `json:"truncated_fields"`
 		} `json:"broadcast"`
 	}
 	f.callTool("get_broadcast", map[string]any{"workspace_id": testWorkspaceID, "broadcast_id": "bc1"}).decode(t, &out)
-	assert.Equal(t, strings.Repeat("r", 2000), out.Broadcast.PauseReason)
+	assert.Equal(t, strings.Repeat("r", 2000), out.Broadcast.Name)
 	assert.Equal(t, "null", string(out.Broadcast.Metadata))
 	assert.True(t, out.Broadcast.Truncated)
-	assert.ElementsMatch(t, []string{"pause_reason", "data_feed.global_feed.url", "metadata"}, out.Broadcast.TruncatedFields)
+	assert.ElementsMatch(t, []string{"name", "data_feed.global_feed.url", "metadata"}, out.Broadcast.TruncatedFields)
 }
 
 func TestGetBroadcast_Errors(t *testing.T) {
@@ -272,12 +269,12 @@ func TestGetBroadcastReport_ReadsTheBroadcastThenItsStats(t *testing.T) {
 		f.broadcasts.EXPECT().GetBroadcast(gomock.Any(), testWorkspaceID, "bc1", domain.GetBroadcastOptions{}).Return(broadcast, nil),
 		f.messages.EXPECT().GetBroadcastStats(gomock.Any(), testWorkspaceID, "bc1").Return(&domain.BroadcastDeliveryStats{
 			Stats: &domain.MessageHistoryStatusSum{TotalSent: 1200, TotalDelivered: 1180, TotalBounced: 12, TotalComplained: 1, TotalFailed: 8,
-				TotalOpened: 410, TotalClicked: 95, TotalUnsubscribed: 4, TotalOpensTracked: 1150, TotalClicksTracked: 1150},
+				TotalExpired: 3, TotalSkipped: 5, TotalCancelled: 2, TotalOpened: 410, TotalClicked: 95, TotalUnsubscribed: 4, TotalOpensTracked: 1150, TotalClicksTracked: 1150},
 			Queue: &domain.BroadcastQueueCounts{FailedTerminal: 3},
 		}, nil),
 	)
 	f.messages.EXPECT().GetBroadcastVariationStats(gomock.Any(), testWorkspaceID, "bc1", "tpl_a").
-		Return(&domain.MessageHistoryStatusSum{TotalSent: 600, TotalOpened: 220}, nil)
+		Return(&domain.MessageHistoryStatusSum{TotalSent: 600, TotalSkipped: 4, TotalOpened: 220}, nil)
 	f.messages.EXPECT().GetBroadcastVariationStats(gomock.Any(), testWorkspaceID, "bc1", "tpl_b").
 		Return(&domain.MessageHistoryStatusSum{TotalSent: 600, TotalOpened: 190}, nil)
 	f.messages.EXPECT().GetBroadcastLinkStats(gomock.Any(), testWorkspaceID, "bc1", "").Return([]domain.LinkClickStats{
@@ -291,11 +288,11 @@ func TestGetBroadcastReport_ReadsTheBroadcastThenItsStats(t *testing.T) {
 	assert.JSONEq(t, `{
 		"workspace":{"id":"ws1","name":"Acme"},
 		"broadcast":{"id":"bc1","name":"November newsletter","status":"sending","winning_template":null},
-		"totals":{"sent":1200,"delivered":1180,"bounced":12,"complained":1,"failed":8,"opened":410,"clicked":95,"unsubscribed":4,"opens_tracked":1150,"clicks_tracked":1150},
+		"totals":{"sent":1200,"delivered":1180,"bounced":12,"complained":1,"failed":8,"expired":3,"skipped":5,"cancelled":2,"opened":410,"clicked":95,"unsubscribed":4,"opens_tracked":1150,"clicks_tracked":1150},
 		"queue":{"pending":0,"processing":0,"paused":0,"failed_retrying":0,"failed_terminal":3},
 		"variations":[
-			{"template_id":"tpl_a","variation_name":"A","sent":600,"delivered":0,"bounced":0,"complained":0,"failed":0,"opened":220,"clicked":0,"unsubscribed":0,"opens_tracked":0,"clicks_tracked":0},
-			{"template_id":"tpl_b","variation_name":"B","sent":600,"delivered":0,"bounced":0,"complained":0,"failed":0,"opened":190,"clicked":0,"unsubscribed":0,"opens_tracked":0,"clicks_tracked":0}
+			{"template_id":"tpl_a","variation_name":"A","sent":600,"delivered":0,"bounced":0,"complained":0,"failed":0,"expired":0,"skipped":4,"cancelled":0,"opened":220,"clicked":0,"unsubscribed":0,"opens_tracked":0,"clicks_tracked":0},
+			{"template_id":"tpl_b","variation_name":"B","sent":600,"delivered":0,"bounced":0,"complained":0,"failed":0,"expired":0,"skipped":0,"cancelled":0,"opened":190,"clicked":0,"unsubscribed":0,"opens_tracked":0,"clicks_tracked":0}
 		],
 		"links":[
 			{"url":"https://acme.com/sale","total_clicks":130,"unique_clicks":88},
@@ -514,14 +511,13 @@ func sendingWorkspace() *domain.Workspace {
 	return workspace
 }
 
-// storedDraft is a draft broadcast with a schedule, segments, an A/B test
+// storedDraft is a draft broadcast with segments, an A/B test
 // whose variations chose senders, and the unsubscribed contacts kept.
 func storedDraft() *domain.Broadcast {
 	return &domain.Broadcast{
 		ID: "bc1", WorkspaceID: testWorkspaceID, Name: "November newsletter", ChannelType: "email",
 		Status:   domain.BroadcastStatusDraft,
-		Audience: domain.AudienceSettings{List: "newsletter", Segments: []string{"vip"}, ExcludeUnsubscribed: false},
-		Schedule: domain.ScheduleSettings{IsScheduled: true, ScheduledDate: "2026-12-01", ScheduledTime: "09:00", Timezone: "Europe/Paris"},
+		Audience: domain.AudienceSettings{List: "newsletter", Segments: []string{"vip"}},
 		TestSettings: domain.BroadcastTestSettings{
 			Enabled: true, SamplePercentage: 20,
 			Variations: []domain.BroadcastVariation{
@@ -589,16 +585,16 @@ func broadcastsWriteFixture(t *testing.T, permissions domain.UserPermissions) (*
 	return f, f.captureAudit()
 }
 
-// An omitted exclude_unsubscribed must not reach the service as false: that
+// An omitted commercial must not reach the service as false: that
 // mails the list's unsubscribed contacts.
 func TestCreateBroadcast_KeepsUnsubscribedContactsOutUnlessToldOtherwise(t *testing.T) {
 	for name, tc := range map[string]struct {
-		args    map[string]any
-		exclude bool
+		args       map[string]any
+		commercial bool
 	}{
-		"omitted":        {args: map[string]any{}, exclude: true},
-		"given as true":  {args: map[string]any{"exclude_unsubscribed": true}, exclude: true},
-		"given as false": {args: map[string]any{"exclude_unsubscribed": false}, exclude: false},
+		"omitted":        {args: map[string]any{}, commercial: true},
+		"given as true":  {args: map[string]any{"commercial": true}, commercial: true},
+		"given as false": {args: map[string]any{"commercial": false}, commercial: false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, _ := broadcastsWriteFixture(t, broadcastsWritePermission())
@@ -616,7 +612,7 @@ func TestCreateBroadcast_KeepsUnsubscribedContactsOutUnlessToldOtherwise(t *test
 			}
 			require.False(t, f.callTool("create_broadcast", args).IsError)
 			require.NotNil(t, validated)
-			assert.Equal(t, tc.exclude, validated.Audience.ExcludeUnsubscribed)
+			assert.Equal(t, tc.commercial, validated.Commercial)
 		})
 	}
 }
@@ -646,7 +642,8 @@ func TestCreateBroadcast_BuildsTheRequest(t *testing.T) {
 	require.False(t, result.IsError, string(result.StructuredContent))
 	require.NotNil(t, sent)
 	assert.Equal(t, testWorkspaceID, sent.WorkspaceID)
-	assert.Equal(t, domain.AudienceSettings{List: "newsletter", Segments: []string{"vip"}, ExcludeUnsubscribed: true}, sent.Audience)
+	assert.Equal(t, domain.AudienceSettings{List: "newsletter", Segments: []string{"vip"}}, sent.Audience)
+	assert.Nil(t, sent.Commercial, "what is left out is for the API to decide")
 	assert.Equal(t, domain.BroadcastTestSettings{
 		Enabled: true, SamplePercentage: 10, AutoSendWinner: true, AutoSendWinnerMetric: domain.TestWinnerMetricClickRate, TestDurationHours: 6,
 		Variations: []domain.BroadcastVariation{{VariationName: "A", TemplateID: "tpl_a"}, {VariationName: "Short", TemplateID: "tpl_b"}},
@@ -714,7 +711,7 @@ func appliedTo(t *testing.T, broadcast *domain.Broadcast, req *domain.UpdateBroa
 		broadcast.Audience.Segments = *edit.Segments
 	}
 	if edit.Commercial != nil {
-		broadcast.Audience.ExcludeUnsubscribed = *edit.Commercial
+		broadcast.Commercial = *edit.Commercial
 	}
 	if edit.Test != nil {
 		broadcast.TestSettings = *edit.Test
@@ -728,8 +725,8 @@ func appliedTo(t *testing.T, broadcast *domain.Broadcast, req *domain.UpdateBroa
 	return broadcast
 }
 
-// update_broadcast sends only the keys it was given: the stored schedule,
-// variations, segments and exclude_unsubscribed survive an update that
+// update_broadcast sends only the keys it was given: the stored
+// variations, segments and commercial survive an update that
 // names one field.
 func TestUpdateBroadcast_KeepsWhatItIsNotGiven(t *testing.T) {
 	f, audit := broadcastsWriteFixture(t, broadcastsWritePermission())
@@ -745,7 +742,7 @@ func TestUpdateBroadcast_KeepsWhatItIsNotGiven(t *testing.T) {
 	require.NotNil(t, applied)
 	stored := storedDraft()
 	assert.Equal(t, stored.Name, applied.Name, "the name is required by the request, and kept")
-	assert.Equal(t, stored.Schedule, applied.Schedule)
+	assert.Equal(t, stored.Commercial, applied.Commercial)
 	assert.Equal(t, stored.TestSettings, applied.TestSettings)
 	assert.Equal(t, stored.Audience, applied.Audience)
 	assert.Equal(t, stored.Metadata, applied.Metadata)
@@ -772,11 +769,10 @@ func TestUpdateBroadcast_PatchesTheAudienceAndTemplatesKeyByKey(t *testing.T) {
 	}).IsError)
 	require.NotNil(t, applied)
 	assert.Equal(t, "December", applied.Name)
-	assert.Equal(t, domain.AudienceSettings{List: "customers", Segments: []string{"vip"}, ExcludeUnsubscribed: false}, applied.Audience,
-		"the segments and exclude_unsubscribed left out stay")
+	assert.Equal(t, domain.AudienceSettings{List: "customers", Segments: []string{"vip"}}, applied.Audience, "the segments left out stay")
+	assert.False(t, applied.Commercial, "commercial left out stays")
 	assert.Equal(t, domain.BroadcastTestSettings{Variations: []domain.BroadcastVariation{{VariationName: "A", TemplateID: "tpl_a", SenderID: "s-support"}}}, applied.TestSettings,
 		"the sender the stored variation chose for the template is kept")
-	assert.Equal(t, storedDraft().Schedule, applied.Schedule)
 }
 
 func TestUpdateBroadcast_RefusalsAreTyped(t *testing.T) {
@@ -788,7 +784,7 @@ func TestUpdateBroadcast_RefusalsAreTyped(t *testing.T) {
 	}{
 		"a broadcast that is over": {refused: domain.NewInvalidStateError("broadcast", "bc1", "update", "completed"), args: map[string]any{"name": "X"},
 			want: ToolError{Code: CodeInvalidState, Message: "cannot update broadcast bc1: its status is completed", Status: "completed"}},
-		"a value the broadcast cannot take": {refused: domain.NewValidationError("the list is required"), args: map[string]any{"exclude_unsubscribed": true},
+		"a value the broadcast cannot take": {refused: domain.NewValidationError("the list is required"), args: map[string]any{"commercial": true},
 			want: ToolError{Code: CodeValidation, Message: "the list is required"}},
 		"a broadcast that does not exist": {unread: &domain.ErrBroadcastNotFound{ID: "bc1"}, args: map[string]any{"name": "X"},
 			want: ToolError{Code: CodeNotFound, Message: "Broadcast not found with ID: bc1"}},
@@ -817,7 +813,8 @@ func TestUpdateBroadcast_RefusalsAreTyped(t *testing.T) {
 			"both template sources": {"template_id": "a", "ab_test": map[string]any{"sample_percentage": 10, "variations": []any{
 				map[string]any{"template_id": "a"}, map[string]any{"template_id": "b"},
 			}}},
-			"a schedule": {"schedule": map[string]any{}},
+			"a schedule":                          {"schedule": map[string]any{}},
+			"the setting of the previous version": {"exclude_unsubscribed": false},
 		} {
 			args["workspace_id"], args["broadcast_id"] = testWorkspaceID, "bc1"
 			assert.Equal(t, CodeValidation, f.callTool("update_broadcast", args).errorOf(t).Code, name)

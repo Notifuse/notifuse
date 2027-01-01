@@ -723,6 +723,10 @@ func (r *GetContactsRequest) Validate() error {
 	if utf8.RuneCountInString(r.CompanyID) > 32 {
 		return fmt.Errorf("company_id must be at most 32 characters")
 	}
+	switch ContactListStatus(r.ContactListStatus) {
+	case ContactListStatusBounced, ContactListStatusComplained:
+		return fmt.Errorf("contact_list_status %q is no longer a status of a list: a bounce or a complaint blocks the address, which suppressions.get tells", r.ContactListStatus)
+	}
 
 	// Set default limit if not provided
 	if r.Limit == 0 {

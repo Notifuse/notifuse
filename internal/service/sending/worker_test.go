@@ -558,7 +558,9 @@ func TestFullBatchOfEffectsIsFollowedByAnother(t *testing.T) {
 	effects := &fakeBatches{run: func(context.Context, string) (bool, error) { left--; return left >= 0, nil }}
 	sweep, alerts := &fakeBatches{}, &fakeBatches{}
 	index := newFakeIndex("a")
-	worker := newWorker(&fakeQueue{}, index, newFakeAttempts(true), &fakeBroadcasts{}, sweep, effects, alerts, &fakePurges{}, fakeWorkspaces{"a": workspaceNamed("a")}, testLogger(), quickConfig)
+	config := quickConfig
+	config.PollInterval = time.Second // a workspace read as due just before its visit ends would be visited twice
+	worker := newWorker(&fakeQueue{}, index, newFakeAttempts(true), &fakeBroadcasts{}, sweep, effects, alerts, &fakePurges{}, fakeWorkspaces{"a": workspaceNamed("a")}, testLogger(), config)
 	require.NoError(t, worker.Start(context.Background()))
 	defer worker.Stop()
 	eventually(t, func() bool { return index.settledCount("a") == 1 }, "the workspace is settled")

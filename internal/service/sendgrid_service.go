@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -106,6 +107,36 @@ func (s *SendGridService) UpdateWebhookSettings(ctx context.Context, config doma
 	return nil
 }
 
+// signEvents makes SendGrid sign the events of the webhook, and returns the public key that checks
+// them. SendGrid keeps the same key when the events are already signed.
+func (s *SendGridService) signEvents(ctx context.Context, config domain.SendGridSettings) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPatch, sendgridAPIBaseURL+"/v3/user/webhooks/event/settings/signed", strings.NewReader(`{"enabled":true}`))
+	if err != nil {
+		return "", fmt.Errorf("failed to create request: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+config.APIKey)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("failed to execute request: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("API returned non-OK status code %d", resp.StatusCode)
+	}
+	var signed struct {
+		PublicKey string `json:"public_key"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&signed); err != nil {
+		return "", fmt.Errorf("failed to decode response: %w", err)
+	}
+	if signed.PublicKey == "" {
+		return "", errors.New("the response holds no public key")
+	}
+	return signed.PublicKey, nil
+}
+
 // RegisterWebhooks implements the domain.WebhookProvider interface for SendGrid
 func (s *SendGridService) RegisterWebhooks(
 	ctx context.Context,
@@ -150,6 +181,11 @@ func (s *SendGridService) RegisterWebhooks(
 		return nil, fmt.Errorf("failed to update SendGrid webhook settings: %w", err)
 	}
 
+	publicKey, err := s.signEvents(ctx, *providerConfig.SendGrid)
+	if err != nil {
+		return nil, fmt.Errorf("the webhook is set up, but SendGrid did not sign its events: %w", err)
+	}
+
 	// Create webhook registration status
 	status := &domain.WebhookRegistrationStatus{
 		EmailProviderKind: domain.EmailProviderKindSendGrid,
@@ -159,6 +195,7 @@ func (s *SendGridService) RegisterWebhooks(
 			"integration_id": integrationID,
 			"workspace_id":   workspaceID,
 		},
+		WebhookSecret: publicKey,
 	}
 
 	// Add endpoints for each event type

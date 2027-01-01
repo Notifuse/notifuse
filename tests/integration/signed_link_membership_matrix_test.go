@@ -89,7 +89,7 @@ func TestSignedLinkMembershipStateMatrix(t *testing.T) {
 		require.NoError(t, err)
 		broadcast, err := factory.CreateBroadcast(workspace.ID,
 			testutil.WithBroadcastABTesting([]string{template1.ID, template2.ID}),
-			testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID, ExcludeUnsubscribed: true}))
+			testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID}))
 		require.NoError(t, err)
 
 		send := func(t *testing.T, email string) *testutil.MailpitMessage {

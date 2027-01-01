@@ -295,8 +295,7 @@ func TestDataFeedRefreshGlobalFeed(t *testing.T) {
 				Headers: []domain.DataFeedHeader{},
 			}),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}),
 		)
 		require.NoError(t, err)
@@ -340,8 +339,7 @@ func TestDataFeedRefreshGlobalFeed(t *testing.T) {
 
 		broadcast, err := factory.CreateBroadcast(workspace.ID,
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}),
 		)
 		require.NoError(t, err)
@@ -369,8 +367,7 @@ func TestDataFeedRefreshGlobalFeed(t *testing.T) {
 				Headers: []domain.DataFeedHeader{},
 			}),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}),
 		)
 		require.NoError(t, err)
@@ -437,8 +434,7 @@ func TestDataFeedSSRFProtection(t *testing.T) {
 	require.NoError(t, err)
 	broadcast, err := factory.CreateBroadcast(workspace.ID,
 		testutil.WithBroadcastAudience(domain.AudienceSettings{
-			List:                list.ID,
-			ExcludeUnsubscribed: true,
+			List: list.ID,
 		}),
 	)
 	require.NoError(t, err)
@@ -528,8 +524,7 @@ func TestDataFeedTestRecipientFeed(t *testing.T) {
 				Headers: []domain.DataFeedHeader{},
 			}),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}),
 		)
 		require.NoError(t, err)
@@ -567,8 +562,7 @@ func TestDataFeedTestRecipientFeed(t *testing.T) {
 				Headers: []domain.DataFeedHeader{},
 			}),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}),
 		)
 		require.NoError(t, err)
@@ -592,8 +586,7 @@ func TestDataFeedTestRecipientFeed(t *testing.T) {
 
 		broadcast, err := factory.CreateBroadcast(workspace.ID,
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}),
 		)
 		require.NoError(t, err)
@@ -665,8 +658,7 @@ func TestDataFeedCustomHeaders(t *testing.T) {
 				},
 			}),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}),
 		)
 		require.NoError(t, err)
@@ -750,8 +742,7 @@ func TestDataFeedTimeout(t *testing.T) {
 				Headers: []domain.DataFeedHeader{},
 			}),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}),
 		)
 		require.NoError(t, err)
@@ -836,8 +827,7 @@ func TestDataFeedEmptyResponse(t *testing.T) {
 				Headers: []domain.DataFeedHeader{},
 			}),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}),
 		)
 		require.NoError(t, err)
@@ -928,8 +918,7 @@ func TestDataFeedHTTPErrors(t *testing.T) {
 					Headers: []domain.DataFeedHeader{},
 				}),
 				testutil.WithBroadcastAudience(domain.AudienceSettings{
-					List:                list.ID,
-					ExcludeUnsubscribed: true,
+					List: list.ID,
 				}),
 			)
 			require.NoError(t, err)
@@ -1017,8 +1006,7 @@ func TestDataFeedInvalidJSON(t *testing.T) {
 				Headers: []domain.DataFeedHeader{},
 			}),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}),
 		)
 		require.NoError(t, err)
@@ -1082,8 +1070,7 @@ func TestDataFeedDisabledFeed(t *testing.T) {
 
 		broadcast, err := factory.CreateBroadcast(workspace.ID,
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}),
 		)
 		require.NoError(t, err)
@@ -1105,8 +1092,7 @@ func TestDataFeedDisabledFeed(t *testing.T) {
 
 		broadcast, err := factory.CreateBroadcast(workspace.ID,
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}),
 		)
 		require.NoError(t, err)
@@ -1176,8 +1162,7 @@ func TestDataFeedRequestPayload(t *testing.T) {
 				Headers: []domain.DataFeedHeader{},
 			}),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}),
 		)
 		require.NoError(t, err)
@@ -1266,8 +1251,7 @@ func TestDataFeed_CreateBroadcastViaAPI(t *testing.T) {
 			"workspace_id": workspace.ID,
 			"name":         "API Created Broadcast With Feed",
 			"audience": map[string]interface{}{
-				"list":                 list.ID,
-				"exclude_unsubscribed": true,
+				"list": list.ID,
 			},
 			"test_settings": map[string]interface{}{
 				"enabled": false,
@@ -1342,8 +1326,7 @@ func TestDataFeed_CreateBroadcastViaAPI(t *testing.T) {
 			"workspace_id": workspace.ID,
 			"name":         "API Created Broadcast With Recipient Feed",
 			"audience": map[string]interface{}{
-				"list":                 list.ID,
-				"exclude_unsubscribed": true,
+				"list": list.ID,
 			},
 			"test_settings": map[string]interface{}{
 				"enabled": false,
@@ -1399,8 +1382,7 @@ func TestDataFeed_CreateBroadcastViaAPI(t *testing.T) {
 			"workspace_id": workspace.ID,
 			"name":         "Invalid Feed URL Test",
 			"audience": map[string]interface{}{
-				"list":                 list.ID,
-				"exclude_unsubscribed": true,
+				"list": list.ID,
 			},
 			"test_settings": map[string]interface{}{
 				"enabled": false,
@@ -1433,8 +1415,7 @@ func TestDataFeed_CreateBroadcastViaAPI(t *testing.T) {
 			"workspace_id": workspace.ID,
 			"name":         "Localhost URL Test",
 			"audience": map[string]interface{}{
-				"list":                 list.ID,
-				"exclude_unsubscribed": true,
+				"list": list.ID,
 			},
 			"test_settings": map[string]interface{}{
 				"enabled": false,
@@ -1563,8 +1544,7 @@ func TestDataFeed_RecipientFeedFailure_PausesBroadcast(t *testing.T) {
 				Headers: []domain.DataFeedHeader{},
 			}),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}))
 		require.NoError(t, err)
 
@@ -1599,7 +1579,7 @@ func TestDataFeed_RecipientFeedFailure_PausesBroadcast(t *testing.T) {
 		assert.NotNil(t, broadcastData["paused_at"], "paused_at should be set")
 
 		assert.Equal(t, string(domain.BroadcastPauseCauseDataFeedError), broadcastData["pause_cause"])
-		assert.NotEmpty(t, broadcastData["pause_reason"], "the console shows why")
+		assert.NotContains(t, broadcastData, "pause_reason", "pause_cause says why")
 
 		// The feed is not called again before the pause
 		assert.Len(t, mockServer.GetRequests(), 1)
@@ -1667,8 +1647,7 @@ func TestDataFeed_UpdateBroadcastViaAPI(t *testing.T) {
 				&fetchedAt,
 			),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}),
 		)
 		require.NoError(t, err)
@@ -1704,8 +1683,7 @@ func TestDataFeed_UpdateBroadcastViaAPI(t *testing.T) {
 				"id":           broadcast.ID,
 				"name":         "Updated Broadcast Name",
 				"audience": map[string]interface{}{
-					"list":                 list.ID,
-					"exclude_unsubscribed": true,
+					"list": list.ID,
 				},
 				"test_settings": map[string]interface{}{
 					"enabled": false,
@@ -1766,8 +1744,7 @@ func TestDataFeed_UpdateBroadcastViaAPI(t *testing.T) {
 			"workspace_id": workspace.ID,
 			"name":         "Broadcast Without Feed",
 			"audience": map[string]interface{}{
-				"list":                 list.ID,
-				"exclude_unsubscribed": true,
+				"list": list.ID,
 			},
 			"test_settings": map[string]interface{}{
 				"enabled": false,
@@ -1792,8 +1769,7 @@ func TestDataFeed_UpdateBroadcastViaAPI(t *testing.T) {
 			"id":           broadcastID,
 			"name":         "Broadcast With Feed Now",
 			"audience": map[string]interface{}{
-				"list":                 list.ID,
-				"exclude_unsubscribed": true,
+				"list": list.ID,
 			},
 			"test_settings": map[string]interface{}{
 				"enabled": false,

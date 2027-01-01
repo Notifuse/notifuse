@@ -1348,7 +1348,7 @@ func buildTestPayload(eventType, brand string) map[string]interface{} {
 			"segment_name": "Test Segment",
 		}
 	case "email":
-		return map[string]interface{}{
+		payload := map[string]interface{}{
 			"contact_id":   testContactID,
 			"email":        "test@example.com",
 			"message_id":   "test_msg_789",
@@ -1358,6 +1358,23 @@ func buildTestPayload(eventType, brand string) map[string]interface{} {
 			"channel":      "email",
 			// Whichever of sent_at/delivered_at/opened_at/... the transition set.
 			"event_timestamp": now,
+			"external_id":     nil,
+			// Only an email that never left has one.
+			"cause": nil,
+		}
+		if cause, notSent := testNotSentCauses[action]; notSent {
+			payload["cause"] = string(cause)
+		}
+		return payload
+	case "broadcast":
+		return map[string]interface{}{
+			"broadcast_id":     "test_broadcast_012",
+			"name":             "Monthly newsletter",
+			"status":           string(domain.BroadcastStatusCompleted),
+			"event_timestamp":  now,
+			"recipients":       1000,
+			"never_written_to": 0,
+			"emails":           map[string]interface{}{"sent": 990, "skipped": 10},
 		}
 	case "custom_event":
 		// to_jsonb(NEW): the whole custom_events row, same rule as contacts.
@@ -1428,6 +1445,13 @@ func testListStatuses(action string) (string, interface{}) {
 		}
 		return action, nil
 	}
+}
+
+// testNotSentCauses is a cause that goes with each event of an email that never left.
+var testNotSentCauses = map[string]domain.NotSentCause{
+	"failed":  domain.NotSentCauseProviderRefused,
+	"expired": domain.NotSentCauseExpired,
+	"skipped": domain.NotSentCauseUnsubscribed,
 }
 
 // testContactID is the id of the contact of every sample payload.

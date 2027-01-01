@@ -40,6 +40,12 @@ paths:
     $ref: './paths/annotations.yaml#/~1api~1annotations.delete'
   /api/transactional.send:
     $ref: './paths/transactional.yaml#/~1api~1transactional.send'
+  /api/messages.relaunch:
+    $ref: './paths/messages.yaml#/~1api~1messages.relaunch'
+  /api/suppressions.get:
+    $ref: './paths/suppressions.yaml#/~1api~1suppressions.get'
+  /api/suppressions.lift:
+    $ref: './paths/suppressions.yaml#/~1api~1suppressions.lift'
   /api/contacts.list:
     $ref: './paths/contacts.yaml#/~1api~1contacts.list'
   /api/contacts.count:
@@ -443,8 +449,10 @@ components:
       $ref: './components/schemas/broadcast.yaml#/AudienceSettings'
     AudienceSettingsPatch:
       $ref: './components/schemas/broadcast.yaml#/AudienceSettingsPatch'
-    ScheduleSettings:
-      $ref: './components/schemas/broadcast.yaml#/ScheduleSettings'
+    Suppression:
+      $ref: './components/schemas/suppression.yaml#/Suppression'
+    LiftSuppressionRequest:
+      $ref: './components/schemas/suppression.yaml#/LiftSuppressionRequest'
     UTMParameters:
       $ref: './components/schemas/broadcast.yaml#/UTMParameters'
     CreateBroadcastRequest:

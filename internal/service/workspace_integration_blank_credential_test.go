@@ -161,7 +161,7 @@ func TestUpdateIntegration_SucceedsWithBlankCredential(t *testing.T) {
 			const workspaceID = "testworkspace"
 			const integrationID = "integration123"
 
-			mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+			mockRepo := newWorkspaceRepo(ctrl)
 			mockAuthService := mocks.NewMockAuthService(ctrl)
 			mockLogger := pkgmocks.NewMockLogger(ctrl)
 			mockLogger.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(mockLogger).AnyTimes()
@@ -243,7 +243,7 @@ func TestUpdateIntegration_RotatesWhenACredentialIsSupplied(t *testing.T) {
 	const workspaceID = "testworkspace"
 	const integrationID = "integration123"
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockAuthService := mocks.NewMockAuthService(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 	mockLogger.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(mockLogger).AnyTimes()

@@ -55,9 +55,8 @@ func newWebhookSignatures(client *http.Client) *webhookSignatures {
 func (s *webhookSignatures) check(ctx context.Context, integration *domain.Integration, header http.Header, body []byte) (string, error) {
 	secret := integration.WebhookSecret
 	event := decision.ProviderEventCheck{
-		HasSecret: secret != "",
-		// Every integration does until its owner can give a secret.
-		PredatesSigning: true,
+		HasSecret:       secret != "" && secret != domain.WebhookSecretMissing,
+		PredatesSigning: secret == "",
 	}
 	var token string
 	var err error

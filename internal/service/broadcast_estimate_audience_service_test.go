@@ -23,8 +23,8 @@ func TestBroadcastService_EstimateAudience(t *testing.T) {
 		return perms
 	}
 	all := readable(domain.PermissionResourceBroadcasts, domain.PermissionResourceLists, domain.PermissionResourceSegments)
-	withSegments := domain.AudienceSettings{List: "l1", Segments: []string{"s1"}, ExcludeUnsubscribed: true}
-	listOnly := domain.AudienceSettings{List: "l1", ExcludeUnsubscribed: false}
+	withSegments := domain.AudienceSettings{List: "l1", Segments: []string{"s1"}}
+	listOnly := domain.AudienceSettings{List: "l1"}
 
 	authenticate := func(d *broadcastSvcDeps, perms domain.UserPermissions) {
 		d.authService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws").
@@ -43,7 +43,7 @@ func TestBroadcastService_EstimateAudience(t *testing.T) {
 		t.Run("refused without "+name, func(t *testing.T) {
 			d := setupBroadcastSvc(t)
 			authenticate(d, tc.perms)
-			_, err := d.svc.EstimateAudience(ctx, "ws", tc.audience)
+			_, err := d.svc.EstimateAudience(ctx, "ws", tc.audience, true)
 			var permErr *domain.PermissionError
 			require.ErrorAs(t, err, &permErr)
 			assert.Equal(t, tc.resource, permErr.Resource)
@@ -55,7 +55,7 @@ func TestBroadcastService_EstimateAudience(t *testing.T) {
 		d := setupBroadcastSvc(t)
 		authenticate(d, readable(domain.PermissionResourceBroadcasts, domain.PermissionResourceLists))
 		d.engine.EXPECT().CountAudience(gomock.Any(), "ws", listOnly, false).Return(17, nil)
-		n, err := d.svc.EstimateAudience(ctx, "ws", listOnly)
+		n, err := d.svc.EstimateAudience(ctx, "ws", listOnly, false)
 		require.NoError(t, err)
 		assert.Equal(t, 17, n)
 	})
@@ -64,7 +64,7 @@ func TestBroadcastService_EstimateAudience(t *testing.T) {
 		d := setupBroadcastSvc(t)
 		authenticate(d, all)
 		d.engine.EXPECT().CountAudience(gomock.Any(), "ws", withSegments, true).Return(3, nil)
-		n, err := d.svc.EstimateAudience(ctx, "ws", withSegments)
+		n, err := d.svc.EstimateAudience(ctx, "ws", withSegments, true)
 		require.NoError(t, err)
 		assert.Equal(t, 3, n)
 	})
@@ -73,14 +73,14 @@ func TestBroadcastService_EstimateAudience(t *testing.T) {
 		d := setupBroadcastSvc(t)
 		authenticate(d, all)
 		d.engine.EXPECT().CountAudience(gomock.Any(), "ws", listOnly, false).Return(0, errors.New("db down"))
-		_, err := d.svc.EstimateAudience(ctx, "ws", listOnly)
+		_, err := d.svc.EstimateAudience(ctx, "ws", listOnly, false)
 		require.ErrorContains(t, err, "failed to estimate audience: db down")
 	})
 
 	t.Run("authentication error returned", func(t *testing.T) {
 		d := setupBroadcastSvc(t)
 		d.authService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws").Return(ctx, nil, nil, errors.New("bad token"))
-		_, err := d.svc.EstimateAudience(ctx, "ws", listOnly)
+		_, err := d.svc.EstimateAudience(ctx, "ws", listOnly, false)
 		require.ErrorContains(t, err, "failed to authenticate user")
 	})
 }

@@ -54,7 +54,7 @@ func TestWorkspaceService_CreateWorkspace_DetachedFromTheRequest(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockAuthService := mocks.NewMockAuthService(ctrl)
 	mockAuthService.EXPECT().RequireCompliantRootSession(gomock.Any()).Return(nil).AnyTimes()
@@ -93,7 +93,7 @@ func TestWorkspaceService_CreateWorkspace_AlreadyExistsIsTheDomainError(t *testi
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockAuthService := mocks.NewMockAuthService(ctrl)
 	mockAuthService.EXPECT().RequireCompliantRootSession(gomock.Any()).Return(nil).AnyTimes()
 	mockLogger := pkgmocks.NewMockLogger(ctrl)

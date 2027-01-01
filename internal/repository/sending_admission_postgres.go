@@ -231,15 +231,15 @@ func (r *SendingRepository) lookupOutsideTx(ctx context.Context, workspaceID str
 // externalIDStateSQL reads the emails that hold an external ID, other than $2. An email that
 // was not sent frees its key; one of the previous engine, which has no status, keeps it, and so
 // does one whose status is not known.
-const externalIDStateSQL = `SELECT
-	COALESCE((SELECT id FROM message_history
+const externalIDStateSQL = `SELECT COALESCE(held.id, ''), COALESCE(held.status, ''),
+	EXISTS (SELECT 1 FROM message_history WHERE external_id = $1 AND id <> $2 AND ambiguous_seen)
+	FROM (SELECT 1) one LEFT JOIN LATERAL (SELECT id, status FROM message_history
 		WHERE external_id = $1 AND id <> $2 AND (status IS NULL OR status NOT IN ('failed', 'expired', 'cancelled'))
-		ORDER BY created_at DESC LIMIT 1), ''),
-	EXISTS (SELECT 1 FROM message_history WHERE external_id = $1 AND id <> $2 AND ambiguous_seen)`
+		ORDER BY created_at DESC LIMIT 1) held ON true`
 
 func externalIDState(ctx context.Context, rows sendingRows, externalID, exceptMessageID string) (domain.SendKeyState, error) {
 	var state domain.SendKeyState
-	err := rows.QueryRowContext(ctx, externalIDStateSQL, externalID, exceptMessageID).Scan(&state.MessageID, &state.Ambiguous)
+	err := rows.QueryRowContext(ctx, externalIDStateSQL, externalID, exceptMessageID).Scan(&state.MessageID, &state.Status, &state.Ambiguous)
 	if err != nil {
 		return state, fmt.Errorf("failed to look the external ID up: %w", err)
 	}
@@ -326,7 +326,7 @@ func insertSendRequest(ctx context.Context, tx *sql.Tx, request domain.SendReque
 }
 
 // errExternalIDHeld ends an admission whose external ID turned out to be held.
-type errExternalIDHeld struct{ messageID string }
+type errExternalIDHeld struct{ key domain.SendKeyState }
 
 func (e *errExternalIDHeld) Error() string { return "an email already holds this external ID" }
 
@@ -334,7 +334,7 @@ func (e *errExternalIDHeld) Error() string { return "an email already holds this
 // transaction. A caller that loses against another one with the same external ID gets the
 // email of that one, and has changed nothing: not even the contact.
 func (r *SendingRepository) Admit(ctx context.Context, workspaceID string, admission domain.SendAdmission) (domain.DirectSendResult, error) {
-	result := domain.DirectSendResult{MessageID: admission.Request.ID}
+	result := domain.DirectSendResult{MessageID: admission.Request.ID, Status: domain.MessageStatusPending}
 	err := r.inTx(ctx, workspaceID, false, func(tx *sql.Tx) error {
 		request := admission.Request
 		var err error
@@ -357,7 +357,7 @@ func (r *SendingRepository) Admit(ctx context.Context, workspaceID string, admis
 				return err
 			}
 			if key.MessageID != "" {
-				return &errExternalIDHeld{messageID: key.MessageID}
+				return &errExternalIDHeld{key: key}
 			}
 			result.PossibleDuplicate = key.Ambiguous
 		}
@@ -385,7 +385,7 @@ func (r *SendingRepository) Admit(ctx context.Context, workspaceID string, admis
 	case err == nil:
 		return result, nil
 	case errors.As(err, &held):
-		return domain.DirectSendResult{MessageID: held.messageID, AlreadyKnown: true}, nil
+		return domain.DirectSendResult{MessageID: held.key.MessageID, AlreadyKnown: true, Status: held.key.Status}, nil
 	case errors.Is(err, domain.ErrContactUpsertRetry), contactDeadlock(err):
 		return domain.DirectSendResult{}, fmt.Errorf("%w: %w", domain.ErrSendAdmissionRetry, err)
 	}

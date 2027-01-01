@@ -127,7 +127,6 @@ func TestBroadcastAsItsUserSeesIt(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.BroadcastStanding{Status: domain.BroadcastStatusPaused, Phase: domain.BroadcastABPhaseTesting, Copied: true, HasEmails: true, Dated: true, AutomaticWinner: true}, standing)
 	assert.Equal(t, []string{"The letter", "news", "other"}, []string{settings.Name, settings.Audience.List, settings.Winner})
-	assert.True(t, settings.Audience.ExcludeUnsubscribed, "a commercial broadcast, whatever its audience says")
 	assert.Equal(t, domain.MapOfAny{"team": "sales"}, settings.Metadata)
 
 	row.empty().expect(mock)

@@ -195,10 +195,10 @@ func TestAdmissionRefusesInOrder(t *testing.T) {
 		m := newAdmissionMocks(t, AdmissionConfig{MaxWaiting: 1})
 		m.workspace = workspaceWith()
 		m.previews(testContact())
-		m.store.EXPECT().ExternalIDState(gomock.Any(), testWorkspace, key).Return(domain.SendKeyState{MessageID: "first"}, nil)
+		m.store.EXPECT().ExternalIDState(gomock.Any(), testWorkspace, key).Return(domain.SendKeyState{MessageID: "first", Status: domain.MessageStatusSent}, nil)
 		result, err := m.admission.Send(context.Background(), keyed)
 		require.NoError(t, err)
-		assert.Equal(t, domain.DirectSendResult{MessageID: "first", AlreadyKnown: true}, result)
+		assert.Equal(t, domain.DirectSendResult{MessageID: "first", AlreadyKnown: true, Status: domain.MessageStatusSent}, result)
 	})
 	t.Run("too many emails waiting", func(t *testing.T) {
 		m := newAdmissionMocks(t, AdmissionConfig{MaxWaiting: 5})

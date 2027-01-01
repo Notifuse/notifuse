@@ -2281,8 +2281,8 @@ func TestBuildTestPayload(t *testing.T) {
 	listKeys := []string{"contact_id", "email", "list_id", "list_name", "status", "previous_status"}
 	// webhook_contact_segments_trigger.
 	segmentKeys := []string{"contact_id", "email", "segment_id", "segment_name"}
-	// webhook_message_history_trigger.
-	emailKeys := []string{"contact_id", "email", "message_id", "template_id", "broadcast_id", "list_id", "channel", "event_timestamp"}
+	// The outgoing_webhook effect of the sending engine.
+	emailKeys := []string{"contact_id", "email", "message_id", "template_id", "broadcast_id", "list_id", "channel", "event_timestamp", "external_id", "cause"}
 
 	cases := []struct {
 		eventType string
@@ -2301,6 +2301,10 @@ func TestBuildTestPayload(t *testing.T) {
 		{"email.sent", emailKeys},
 		{"email.clicked", emailKeys},
 		{"email.bounced", emailKeys},
+		{"email.failed", emailKeys},
+		{"email.expired", emailKeys},
+		{"email.skipped", emailKeys},
+		{"broadcast.finished", []string{"broadcast_id", "name", "status", "event_timestamp", "recipients", "never_written_to", "emails"}},
 		{"custom_event.created", []string{"custom_event"}},
 		{"custom_event.deleted", []string{"custom_event"}},
 		{"template.created", []string{"template"}},
@@ -2320,6 +2324,12 @@ func TestBuildTestPayload(t *testing.T) {
 			assert.ElementsMatch(t, tc.keys, keysOf(buildTestPayload(tc.eventType, "Notifuse")))
 		})
 	}
+
+	t.Run("only an email that never left has a cause", func(t *testing.T) {
+		for event, cause := range map[string]interface{}{"sent": nil, "bounced": nil, "failed": "provider_refused", "expired": "expired", "skipped": "unsubscribed"} {
+			assert.Equal(t, cause, buildTestPayload("email."+event, "Notifuse")["cause"], event)
+		}
+	})
 
 	t.Run("the contact object carries every contacts column", func(t *testing.T) {
 		contact, ok := buildTestPayload("contact.created", "Notifuse")["contact"].(map[string]interface{})

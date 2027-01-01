@@ -33,7 +33,6 @@ func (e BroadcastEdit) Apply(settings BroadcastSettings) BroadcastSettings {
 	if e.Commercial != nil {
 		settings.Commercial = *e.Commercial
 	}
-	settings.Audience.ExcludeUnsubscribed = settings.Commercial
 	if e.List != nil {
 		settings.Audience.List = *e.List
 	}
@@ -122,13 +121,17 @@ func (s BroadcastSettings) Validate() error {
 			return fmt.Errorf("maximum 8 variations are allowed for A/B testing")
 		}
 
+		if s.Test.TestDurationHours < 0 {
+			return fmt.Errorf("test duration cannot be negative")
+		}
+
+		if s.Test.TestDurationHours > MaxABTestHours {
+			return fmt.Errorf("test duration cannot exceed %d hours", MaxABTestHours)
+		}
+
 		if s.Test.AutoSendWinner {
 			if s.Test.TestDurationHours <= 0 {
 				return fmt.Errorf("test duration must be greater than 0 hours when auto winner is enabled")
-			}
-
-			if s.Test.TestDurationHours > MaxABTestHours {
-				return fmt.Errorf("test duration cannot exceed %d hours", MaxABTestHours)
 			}
 
 			// Validate that winner metric is set

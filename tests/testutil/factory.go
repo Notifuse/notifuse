@@ -248,9 +248,6 @@ func (tdf *TestDataFactory) CreateBroadcast(workspaceID string, opts ...Broadcas
 		opt(broadcast)
 	}
 
-	// A broadcast that keeps the unsubscribed contacts is a notice, as the API creates it.
-	broadcast.Commercial = broadcast.Commercial && broadcast.Audience.ExcludeUnsubscribed
-
 	err := tdf.broadcastRepo.CreateBroadcast(context.Background(), broadcast)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create broadcast via repository: %w", err)
@@ -1589,9 +1586,7 @@ func CreateMJMLBlockWithContentAndPreview(content string, previewContent string)
 }
 
 func createDefaultAudience() domain.AudienceSettings {
-	return domain.AudienceSettings{
-		ExcludeUnsubscribed: true,
-	}
+	return domain.AudienceSettings{}
 }
 
 func createDefaultTestSettings() domain.BroadcastTestSettings {

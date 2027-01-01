@@ -70,7 +70,7 @@ func TestBroadcastActionsAreAskedOfTheEngine(t *testing.T) {
 			action.expects(d, &domain.ErrBroadcastActionRefused{Status: domain.BroadcastStatusSending, Reason: domain.BroadcastRefusalHasEmails})
 			var state *domain.InvalidStateError
 			require.ErrorAs(t, action.call(d.svc, ctx, "b1"), &state)
-			assert.Equal(t, []string{"broadcast", "b1", name, "sending", "Some of its emails exist already. Cancel it instead"},
+			assert.Equal(t, []string{"broadcast", "b1", name, "sending", "Some of its emails exist already, so it cannot go back to draft"},
 				[]string{state.Entity, state.ID, state.Action, state.Status, state.Reason})
 
 			d = setupBroadcastSvc(t)

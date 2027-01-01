@@ -28,6 +28,7 @@ func fullMessage() *domain.MessageHistory {
 		ContactEmail:                "ada@example.com",
 		TransactionalNotificationID: strPtr("password_reset"),
 		TemplateID:                  "tpl_reset", TemplateVersion: 3, Channel: "email",
+		Status: domain.MessageStatusSent, IntegrationID: "ses-1",
 		StatusInfo: strPtr("250 accepted"),
 		MessageData: domain.MessageData{
 			Data:     map[string]interface{}{"contact": map[string]interface{}{"email_hmac": "hmac-secret"}, "unsubscribe_url": "https://acme.com/unsub?token=signed-link"},
@@ -72,7 +73,7 @@ func TestSearchMessages_SendsTheFiltersAndDropsMessageData(t *testing.T) {
 			"id":"msg-1","external_id":"order-981","contact_email":"ada@example.com","contact_id":null,"origin":"transactional",
 			"broadcast_id":null,"automation_id":null,"transactional_notification_id":"password_reset","list_id":null,
 			"template_id":"tpl_reset","template_version":3,"channel":"email",
-			"subject":"Reset your password","cc":["cc@example.com"],"bcc":[],"status_info":"250 accepted",
+			"subject":"Reset your password","cc":["cc@example.com"],"bcc":[],"send_status":"sent","cause":null,"integration_id":"ses-1","status_info":"250 accepted",
 			"sent_at":"2026-11-20T09:00:00Z","delivered_at":"2026-11-20T09:01:00Z","failed_at":null,"opened_at":null,"clicked_at":null,
 			"bounced_at":null,"complained_at":null,"unsubscribed_at":null,
 			"opens_tracked":false,"clicks_tracked":true,"created_at":"2026-11-20T09:00:00Z"
@@ -131,6 +132,8 @@ func TestSearchMessages_RefusesBadArgumentsBeforeTheService(t *testing.T) {
 		"clicked_url without broadcast_id": {"clicked_url": "https://acme.com"},
 		"an unknown status":                {"status": "sent"},
 		"an unknown origin":                {"origin": "api"},
+		"an unknown send status":           {"send_status": "delivered"},
+		"an unknown cause":                 {"cause": "bad luck"},
 		"a date that is not a time":        {"sent_after": "2026-11-01"},
 		"a range in the wrong order":       {"sent_after": "2026-11-30T00:00:00Z", "sent_before": "2026-11-01T00:00:00Z"},
 		"limit above 50":                   {"limit": 51},
@@ -184,5 +187,53 @@ func TestSearchMessages_Errors(t *testing.T) {
 		f.messages.EXPECT().ListMessages(gomock.Any(), testWorkspaceID, gomock.Any()).Return(nil, errors.New("invalid cursor encoding: pq"))
 		assert.Equal(t, ToolError{Code: CodeInternal, Message: "internal error"},
 			f.callTool("search_messages", map[string]any{"workspace_id": testWorkspaceID}).errorOf(t))
+	})
+}
+
+func TestSearchMessages_FindsWhatWasNotSentAndWhy(t *testing.T) {
+	f := newFixture(t)
+	f.reachable(messagesReadPermission())
+	skipped := &domain.MessageHistory{ID: "msg-2", ContactEmail: "ada@example.com", Channel: "email", Status: domain.MessageStatusSkipped, Cause: domain.NotSentCauseUnsubscribed}
+	f.messages.EXPECT().ListMessages(gomock.Any(), testWorkspaceID, domain.MessageListParams{Limit: 20, Status: "skipped", Cause: "unsubscribed"}).
+		Return(&domain.MessageListResult{Messages: []*domain.MessageHistory{skipped, {ID: "before-47"}}}, nil)
+	var out struct {
+		Messages []map[string]any `json:"messages"`
+	}
+	f.callTool("search_messages", map[string]any{"workspace_id": testWorkspaceID, "send_status": "skipped", "cause": "unsubscribed"}).decode(t, &out)
+	require.Len(t, out.Messages, 2)
+	assert.Equal(t, []any{"skipped", "unsubscribed", nil}, []any{out.Messages[0]["send_status"], out.Messages[0]["cause"], out.Messages[0]["integration_id"]})
+	assert.NotContains(t, out.Messages[0], "sent_at")
+	assert.Equal(t, []any{nil, nil, nil}, []any{out.Messages[1]["send_status"], out.Messages[1]["cause"], out.Messages[1]["integration_id"]})
+}
+
+// Requirements: SEND-014, SEND-048.
+func TestRelaunchMessage(t *testing.T) {
+	args := map[string]any{"workspace_id": testWorkspaceID, "message_id": "msg-1"}
+	t.Run("sends it again", func(t *testing.T) {
+		f, audit := transactionalWriteFixture(t, transactionalWritePermissions())
+		f.messages.EXPECT().RelaunchMessage(gomock.Any(), testWorkspaceID, "msg-1").
+			Return(domain.DirectSendResult{MessageID: "msg-1", Status: domain.MessageStatusPending, PossibleDuplicate: true}, nil)
+		result := f.callTool("relaunch_message", args)
+		assert.JSONEq(t, `{"workspace":{"id":"ws1","name":"Acme"},"message_id":"msg-1","send_status":"pending","possible_duplicate":true}`, string(result.StructuredContent))
+		row := audit.last(t)
+		assert.Equal(t, []string{"messages.relaunch", domain.AuditCategoryTransactional, domain.AuditTargetMessage, "msg-1"}, []string{row.Action, row.Category, row.TargetType, row.TargetID})
+	})
+	t.Run("says why it does not", func(t *testing.T) {
+		for code, err := range map[string]error{
+			CodeInvalidState: &domain.ErrRelaunchRefused{Reason: "still_running"},
+			CodeNotFound:     domain.ErrMessageHistoryNotFound,
+			CodeUnavailable:  domain.ErrSendingBusy,
+			CodeInternal:     errors.New("connection refused"),
+		} {
+			f, _ := transactionalWriteFixture(t, transactionalWritePermissions())
+			f.messages.EXPECT().RelaunchMessage(gomock.Any(), testWorkspaceID, "msg-1").Return(domain.DirectSendResult{}, err)
+			assert.Equal(t, code, f.callTool("relaunch_message", args).errorOf(t).Code)
+		}
+	})
+	t.Run("needs the permission to send and a message", func(t *testing.T) {
+		f, _ := transactionalWriteFixture(t, messagesReadPermission())
+		assert.Equal(t, CodePermissionDenied, f.callTool("relaunch_message", args).errorOf(t).Code)
+		f, _ = transactionalWriteFixture(t, transactionalWritePermissions())
+		assert.Equal(t, CodeValidation, f.callTool("relaunch_message", map[string]any{"workspace_id": testWorkspaceID, "message_id": ""}).errorOf(t).Code)
 	})
 }

@@ -2,6 +2,7 @@ package domain
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -2080,4 +2081,26 @@ func TestTransactionalNotificationUpdateParams_Description(t *testing.T) {
 		require.NoError(t, err)
 		assert.Contains(t, string(cleared), `"description":""`)
 	})
+}
+
+// Requirements: SEND-007.
+func TestValidityDurationOfANotificationIsBounded(t *testing.T) {
+	longest := int(MaxSendValidity.Seconds())
+	for seconds, accepted := range map[int]bool{-1: false, 0: true, 1: false, 119: false, 120: true, longest: true, longest + 1: false} {
+		create := &CreateTransactionalRequest{WorkspaceID: "ws1", Notification: TransactionalNotificationCreateParams{
+			ID: "codes", Name: "Codes", Channels: ChannelTemplates{TransactionalChannelEmail: {TemplateID: "tpl"}}, ValidityDuration: seconds,
+		}}
+		// The duration alone is an update, 0 included.
+		var update UpdateTransactionalRequest
+		require.NoError(t, json.Unmarshal(fmt.Appendf(nil, `{"workspace_id":"ws1","id":"codes","updates":{"validity_duration":%d}}`, seconds), &update))
+		for field, err := range map[string]error{"notification.validity_duration": create.Validate(), "updates.validity_duration": update.Validate()} {
+			if accepted {
+				assert.NoError(t, err, "%d seconds", seconds)
+				continue
+			}
+			var invalid ValidationError
+			require.ErrorAs(t, err, &invalid, "%d seconds", seconds)
+			assert.Contains(t, err.Error(), field)
+		}
+	}
 }

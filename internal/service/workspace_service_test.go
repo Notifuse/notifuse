@@ -26,7 +26,7 @@ func TestWorkspaceService_ListWorkspaces(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 	mockUserService := mocks.NewMockUserServiceInterface(ctrl)
@@ -140,7 +140,7 @@ func TestWorkspaceService_GetWorkspace(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 	mockUserService := mocks.NewMockUserServiceInterface(ctrl)
@@ -310,7 +310,7 @@ func TestWorkspaceService_CreateWorkspace(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockTaskRepo := mocks.NewMockTaskRepository(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
@@ -596,7 +596,7 @@ func TestWorkspaceService_CreateWorkspace_MultipleRootEmails(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockTaskRepo := mocks.NewMockTaskRepository(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
@@ -724,7 +724,7 @@ func TestWorkspaceService_CreateWorkspace_CustomLanguageSettings(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 	mockUserService := mocks.NewMockUserServiceInterface(ctrl)
@@ -807,7 +807,7 @@ func TestWorkspaceService_CreateWorkspace_DefaultLanguageNotInList(t *testing.T)
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 	mockUserService := mocks.NewMockUserServiceInterface(ctrl)
@@ -876,7 +876,7 @@ func TestWorkspaceService_SetCustomFieldLabels(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 	mockUserService := mocks.NewMockUserServiceInterface(ctrl)
@@ -1090,7 +1090,7 @@ func TestWorkspaceService_SetBlogSettings(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 	mockUserService := mocks.NewMockUserServiceInterface(ctrl)
@@ -1324,7 +1324,7 @@ func TestWorkspaceService_UpdateWorkspace(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 	mockUserService := mocks.NewMockUserServiceInterface(ctrl)
@@ -1412,7 +1412,7 @@ func TestWorkspaceService_UpdateWorkspace(t *testing.T) {
 		}
 
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, expectedUser, expectedUserWorkspace, nil)
-		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(existingWorkspace, nil)
+		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(existingWorkspace, nil).Times(2)
 		mockRepo.EXPECT().Update(ctx, gomock.Any()).Return(nil)
 
 		workspace, err := service.UpdateWorkspace(ctx, workspaceID, "Updated Workspace", settings)
@@ -1451,7 +1451,10 @@ func TestWorkspaceService_UpdateWorkspace(t *testing.T) {
 					Name: "Mailjet",
 					Type: domain.IntegrationTypeEmail,
 					EmailProvider: domain.EmailProvider{
-						Kind: domain.EmailProviderKindMailjet,
+						Kind:               domain.EmailProviderKindMailjet,
+						RateLimitPerMinute: 25,
+						Mailjet:            &domain.MailjetSettings{APIKey: "key", SecretKey: "secret"},
+						Senders:            []domain.EmailSender{{ID: "s", Email: "news@example.com", Name: "News", IsDefault: true}},
 					},
 				},
 			},
@@ -1460,12 +1463,12 @@ func TestWorkspaceService_UpdateWorkspace(t *testing.T) {
 		}
 
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, expectedUser, expectedUserWorkspace, nil)
-		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(existingWorkspace, nil)
+		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(existingWorkspace, nil).Times(2)
 
 		workspace, err := service.UpdateWorkspace(ctx, workspaceID, "Updated Workspace", settings)
 		require.Error(t, err)
 		assert.Nil(t, workspace)
-		assert.Contains(t, err.Error(), "transactional")
+		assert.Contains(t, err.Error(), "emails no longer leave through mailjet")
 	})
 
 	t.Run("allow unchanged grandfathered transactional-only marketing provider", func(t *testing.T) {
@@ -1527,7 +1530,7 @@ func TestWorkspaceService_UpdateWorkspace(t *testing.T) {
 		}
 
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, expectedUser, expectedUserWorkspace, nil)
-		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(existingWorkspace, nil)
+		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(existingWorkspace, nil).Times(2)
 		mockRepo.EXPECT().Update(ctx, gomock.Any()).Return(nil)
 
 		workspace, err := service.UpdateWorkspace(ctx, workspaceID, "Updated Workspace", settings)
@@ -1642,7 +1645,7 @@ func TestWorkspaceService_UpdateWorkspace(t *testing.T) {
 		}
 
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, expectedUser, expectedUserWorkspace, nil)
-		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(existingWorkspace, nil)
+		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(existingWorkspace, nil).Times(2)
 		mockRepo.EXPECT().Update(ctx, gomock.Any()).DoAndReturn(func(ctx context.Context, workspace *domain.Workspace) error {
 			// Existing labels preserved, request labels ignored.
 			assert.Equal(t, existingLabels, workspace.Settings.CustomFieldLabels)
@@ -1694,7 +1697,7 @@ func TestWorkspaceService_UpdateWorkspace(t *testing.T) {
 		}
 
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, expectedUser, expectedUserWorkspace, nil)
-		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(existingWorkspace, nil)
+		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(existingWorkspace, nil).Times(2)
 		mockRepo.EXPECT().Update(ctx, gomock.Any()).DoAndReturn(func(ctx context.Context, workspace *domain.Workspace) error {
 			// Existing blog config preserved, request blog fields ignored.
 			assert.True(t, workspace.Settings.BlogEnabled)
@@ -1751,7 +1754,7 @@ func TestWorkspaceService_UpdateWorkspace(t *testing.T) {
 		}
 
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, expectedUser, expectedUserWorkspace, nil)
-		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(existingWorkspace, nil)
+		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(existingWorkspace, nil).Times(2)
 		mockRepo.EXPECT().Update(ctx, gomock.Any()).DoAndReturn(func(ctx context.Context, workspace *domain.Workspace) error {
 			// Verify template blocks are preserved
 			assert.Len(t, workspace.Settings.TemplateBlocks, 1)
@@ -1817,7 +1820,7 @@ func TestWorkspaceService_UpdateWorkspace(t *testing.T) {
 		}
 
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, expectedUser, expectedUserWorkspace, nil)
-		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(existingWorkspace, nil)
+		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(existingWorkspace, nil).Times(2)
 		mockRepo.EXPECT().Update(ctx, gomock.Any()).DoAndReturn(func(ctx context.Context, workspace *domain.Workspace) error {
 			// Verify template blocks were updated
 			assert.Len(t, workspace.Settings.TemplateBlocks, 1)
@@ -1840,7 +1843,7 @@ func TestWorkspaceService_DeleteWorkspace(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockTaskRepo := mocks.NewMockTaskRepository(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
@@ -1962,7 +1965,7 @@ func TestWorkspaceService_DeleteWorkspace(t *testing.T) {
 		// For each DeleteIntegration call inside DeleteWorkspace, expect these mocks
 		// The DeleteIntegration method will call AuthenticateUserForWorkspace again for each integration
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, expectedUser, userWorkspace, nil).Times(2)
-		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(workspace, nil).Times(2)
+		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(workspace, nil).Times(4)
 
 		// No webhook operations expected for SMTP integrations
 
@@ -2014,7 +2017,7 @@ func TestWorkspaceService_DeleteWorkspace(t *testing.T) {
 
 		// Authentication for DeleteIntegration
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, expectedUser, userWorkspace, nil)
-		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(workspace, nil)
+		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(workspace, nil).Times(2)
 
 		// No webhook operations expected for SMTP integrations
 		// The update fails
@@ -2070,7 +2073,7 @@ func TestWorkspaceService_CreateIntegration(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 	mockUserService := mocks.NewMockUserServiceInterface(ctrl)
@@ -2305,7 +2308,7 @@ func TestWorkspaceService_CreateIntegration(t *testing.T) {
 			WorkspaceID: workspaceID,
 			Role:        "owner",
 		}, nil)
-		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(expectedWorkspace, nil)
+		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(expectedWorkspace, nil).AnyTimes()
 		// No Update expectation: writing the record would be the failure.
 
 		integrationID, err := service.CreateIntegration(ctx, domain.CreateIntegrationRequest{
@@ -2323,7 +2326,7 @@ func TestWorkspaceService_UpdateIntegration(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 	mockUserService := mocks.NewMockUserServiceInterface(ctrl)
@@ -2867,7 +2870,7 @@ func TestWorkspaceService_DeleteIntegration(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 	mockUserService := mocks.NewMockUserServiceInterface(ctrl)
@@ -2946,23 +2949,20 @@ func TestWorkspaceService_DeleteIntegration(t *testing.T) {
 			ID:   workspaceID,
 			Name: "Test Workspace",
 			Settings: domain.WorkspaceSettings{
-				DefaultLanguage:              "en",
-				Languages:                    []string{"en"},
-				TransactionalEmailProviderID: integrationID, // Reference the integration
+				DefaultLanguage: "en",
+				Languages:       []string{"en"},
 			},
 			Integrations: []domain.Integration{existingIntegration},
 		}
 
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, expectedUser, expectedUserWorkspace, nil)
-		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(expectedWorkspace, nil)
+		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(expectedWorkspace, nil).Times(2)
 
 		// No webhook operations expected for SMTP provider
 
 		mockRepo.EXPECT().Update(ctx, gomock.Any()).DoAndReturn(func(ctx context.Context, workspace *domain.Workspace) error {
 			// Verify the integration was removed from the workspace
 			require.Empty(t, workspace.Integrations)
-			// Verify the reference was removed from settings
-			require.Empty(t, workspace.Settings.TransactionalEmailProviderID)
 			return nil
 		})
 
@@ -3049,7 +3049,7 @@ func TestWorkspaceService_DeleteIntegration(t *testing.T) {
 		}
 
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, expectedUser, expectedUserWorkspace, nil)
-		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(expectedWorkspace, nil)
+		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(expectedWorkspace, nil).Times(2)
 
 		// No webhook operations expected for SMTP provider
 
@@ -3057,53 +3057,6 @@ func TestWorkspaceService_DeleteIntegration(t *testing.T) {
 
 		err := service.DeleteIntegration(ctx, workspaceID, integrationID)
 		require.NoError(t, err) // Should still succeed despite webhook unregistration error
-	})
-
-	t.Run("removes marketing reference", func(t *testing.T) {
-		expectedUser := &domain.User{
-			ID: userID,
-		}
-
-		expectedUserWorkspace := &domain.UserWorkspace{
-			UserID:      userID,
-			WorkspaceID: workspaceID,
-			Role:        "owner",
-		}
-
-		// Create a workspace with an existing integration
-		existingIntegration := domain.Integration{
-			ID:   integrationID,
-			Name: "SMTP Integration",
-			Type: domain.IntegrationTypeEmail,
-			EmailProvider: domain.EmailProvider{
-				Kind: domain.EmailProviderKindSMTP,
-			},
-		}
-
-		expectedWorkspace := &domain.Workspace{
-			ID:   workspaceID,
-			Name: "Test Workspace",
-			Settings: domain.WorkspaceSettings{
-				DefaultLanguage:          "en",
-				Languages:                []string{"en"},
-				MarketingEmailProviderID: integrationID, // Reference the integration as marketing provider
-			},
-			Integrations: []domain.Integration{existingIntegration},
-		}
-
-		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, expectedUser, expectedUserWorkspace, nil)
-		mockRepo.EXPECT().GetByID(ctx, workspaceID).Return(expectedWorkspace, nil)
-
-		// No webhook operations expected for SMTP provider
-
-		mockRepo.EXPECT().Update(ctx, gomock.Any()).DoAndReturn(func(ctx context.Context, workspace *domain.Workspace) error {
-			// Verify the reference was removed from settings
-			require.Empty(t, workspace.Settings.MarketingEmailProviderID)
-			return nil
-		})
-
-		err := service.DeleteIntegration(ctx, workspaceID, integrationID)
-		require.NoError(t, err)
 	})
 
 	t.Run("deleting a zapier integration revokes its API key", func(t *testing.T) {
@@ -3127,7 +3080,7 @@ func TestWorkspaceService_DeleteIntegration(t *testing.T) {
 			ID:           workspaceID,
 			Name:         "Test Workspace",
 			Integrations: []domain.Integration{existingIntegration},
-		}, nil)
+		}, nil).Times(2)
 
 		// The address is the only handle the record keeps on the key.
 		mockUserRepo.EXPECT().GetUserByEmail(ctx, apiKeyEmail).Return(&domain.User{
@@ -3215,7 +3168,7 @@ func TestWorkspaceService_DeleteIntegration(t *testing.T) {
 				Type:           domain.IntegrationTypeZapier,
 				ZapierSettings: &domain.ZapierSettings{APIKeyEmail: apiKeyEmail},
 			}},
-		}, nil)
+		}, nil).Times(2)
 		mockUserRepo.EXPECT().GetUserByEmail(ctx, apiKeyEmail).Return(nil, &domain.ErrUserNotFound{Message: "user not found"})
 		mockRepo.EXPECT().Update(ctx, gomock.Any()).DoAndReturn(func(ctx context.Context, workspace *domain.Workspace) error {
 			require.Empty(t, workspace.Integrations)
@@ -3251,7 +3204,7 @@ func TestWorkspaceService_DeleteIntegration(t *testing.T) {
 				Type:           domain.IntegrationTypeZapier,
 				ZapierSettings: &domain.ZapierSettings{APIKeyEmail: apiKeyEmail},
 			}},
-		}, nil)
+		}, nil).Times(2)
 
 		// The user row outlived the interrupted attempt, so the ErrUserNotFound tolerance
 		// that covers the opposite drift never fires.
@@ -3289,7 +3242,7 @@ func TestWorkspaceService_RemoveMember(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 	mockUserService := mocks.NewMockUserServiceInterface(ctrl)
@@ -3526,7 +3479,7 @@ func TestWorkspaceService_GetInvitationByID(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 	mockUserService := mocks.NewMockUserServiceInterface(ctrl)
@@ -3604,7 +3557,7 @@ func TestWorkspaceService_DeleteInvitation(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 	mockUserSvc := mocks.NewMockUserServiceInterface(ctrl)
@@ -3779,7 +3732,7 @@ func TestWorkspaceService_SetUserPermissions(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 	mockUserService := mocks.NewMockUserServiceInterface(ctrl)
@@ -4001,7 +3954,7 @@ func TestWorkspaceService_deleteSupabaseIntegrationResources(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 	mockUserService := mocks.NewMockUserServiceInterface(ctrl)
@@ -4105,7 +4058,7 @@ func TestWorkspaceService_InviteMember_TeamMemberLimit(t *testing.T) {
 		*mocks.MockUserRepository,
 	) {
 		ctrl := gomock.NewController(t)
-		mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+		mockRepo := newWorkspaceRepo(ctrl)
 		mockUserRepo := mocks.NewMockUserRepository(ctrl)
 		mockLogger := pkgmocks.NewMockLogger(ctrl)
 		mockUserService := mocks.NewMockUserServiceInterface(ctrl)
@@ -4386,7 +4339,7 @@ func TestWorkspaceService_AcceptInvitation_RefusesTokenNotMatchingInvitation(t *
 
 	setupService := func(t *testing.T) (*WorkspaceService, *mocks.MockWorkspaceRepository, *mocks.MockUserRepository) {
 		ctrl := gomock.NewController(t)
-		mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+		mockRepo := newWorkspaceRepo(ctrl)
 		mockUserRepo := mocks.NewMockUserRepository(ctrl)
 		mockLogger := pkgmocks.NewMockLogger(ctrl)
 		mockLogger.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(mockLogger).AnyTimes()
@@ -4548,7 +4501,7 @@ func TestWorkspaceService_CreateWorkspace_WorkspaceLimit(t *testing.T) {
 		*pkgmocks.MockLogger,
 	) {
 		ctrl := gomock.NewController(t)
-		mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+		mockRepo := newWorkspaceRepo(ctrl)
 		mockUserRepo := mocks.NewMockUserRepository(ctrl)
 		mockLogger := pkgmocks.NewMockLogger(ctrl)
 		mockUserService := mocks.NewMockUserServiceInterface(ctrl)
@@ -4669,7 +4622,7 @@ func TestWorkspaceService_DeleteInvitation_PlatformAdmin(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 	mockAuthSvc := mocks.NewMockAuthService(ctrl)
 	mockAuthSvc.EXPECT().RequireCompliantRootSession(gomock.Any()).Return(nil).AnyTimes()
@@ -4724,7 +4677,7 @@ type zapierTestCtxKey struct{}
 func newZapierTestService(t *testing.T, ctrl *gomock.Controller) (*WorkspaceService, *mocks.MockWorkspaceRepository, *mocks.MockUserRepository, *mocks.MockAuthService) {
 	t.Helper()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockAuthService := mocks.NewMockAuthService(ctrl)
 	mockAuthService.EXPECT().RequireCompliantRootSession(gomock.Any()).Return(nil).AnyTimes()
@@ -5145,7 +5098,7 @@ func TestUpdateIntegration_OmittedProviderKeepsStoredEmailProvider(t *testing.T)
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 
-		mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+		mockRepo := newWorkspaceRepo(ctrl)
 		mockAuthService := mocks.NewMockAuthService(ctrl)
 		mockAuthService.EXPECT().RequireCompliantRootSession(gomock.Any()).Return(nil).AnyTimes()
 		mockLogger := pkgmocks.NewMockLogger(ctrl)
@@ -5229,14 +5182,14 @@ func TestUpdateIntegration_OmittedProviderKeepsStoredEmailProvider(t *testing.T)
 			"integration_id": "integration123",
 			"name": "Renamed",
 			"provider": {
-				"kind": "smtp",
+				"kind": "ses",
 				"rate_limit_per_minute": 10,
 				"senders": [{"id": "s1", "email": "new@example.com", "name": "New", "is_default": true}],
-				"smtp": {"host": "smtp.example.com", "port": 587, "username": "u", "password": "p", "use_tls": true}
+				"ses": {"region": "eu-west-1", "access_key": "AKIANEW", "secret_key": "new"}
 			}
 		}`)
 
-		assert.Equal(t, domain.EmailProviderKindSMTP, got.EmailProvider.Kind)
+		assert.Equal(t, "eu-west-1", got.EmailProvider.SES.Region)
 		assert.Equal(t, 10, got.EmailProvider.RateLimitPerMinute)
 		require.Len(t, got.EmailProvider.Senders, 1)
 		assert.Equal(t, "new@example.com", got.EmailProvider.Senders[0].Email)
@@ -5284,7 +5237,7 @@ func TestUpdateWorkspace_OmittedSettingsKeepStoredValues(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 
-		mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+		mockRepo := newWorkspaceRepo(ctrl)
 		mockAuthService := mocks.NewMockAuthService(ctrl)
 		mockAuthService.EXPECT().RequireCompliantRootSession(gomock.Any()).Return(nil).AnyTimes()
 		mockLogger := pkgmocks.NewMockLogger(ctrl)
@@ -5325,7 +5278,7 @@ func TestUpdateWorkspace_OmittedSettingsKeepStoredValues(t *testing.T) {
 			ID:       workspaceID,
 			Name:     "Original",
 			Settings: storedSettings(),
-		}, nil)
+		}, nil).MinTimes(1)
 
 		var saved *domain.Workspace
 		mockRepo.EXPECT().Update(ctx, gomock.Any()).
@@ -5443,7 +5396,7 @@ func TestSetBlogSettings_OmittedEnabledFlagKeepsStoredValue(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 
-		mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+		mockRepo := newWorkspaceRepo(ctrl)
 		mockAuthService := mocks.NewMockAuthService(ctrl)
 		mockAuthService.EXPECT().RequireCompliantRootSession(gomock.Any()).Return(nil).AnyTimes()
 		mockLogger := pkgmocks.NewMockLogger(ctrl)
@@ -5549,7 +5502,7 @@ func TestSetBlogSettings_UnspecifiedSettingsKeepTheStoredConfiguration(t *testin
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 
-		mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+		mockRepo := newWorkspaceRepo(ctrl)
 		mockAuthService := mocks.NewMockAuthService(ctrl)
 		mockAuthService.EXPECT().RequireCompliantRootSession(gomock.Any()).Return(nil).AnyTimes()
 		mockLogger := pkgmocks.NewMockLogger(ctrl)
@@ -5694,7 +5647,7 @@ func newLicenceGatedWorkspaceService(t *testing.T, ctrl *gomock.Controller, cfg 
 	t.Helper()
 
 	deps := licenceGateDeps{
-		repo:        mocks.NewMockWorkspaceRepository(ctrl),
+		repo:        newWorkspaceRepo(ctrl),
 		userRepo:    mocks.NewMockUserRepository(ctrl),
 		userService: mocks.NewMockUserServiceInterface(ctrl),
 		auth:        mocks.NewMockAuthService(ctrl),
@@ -6602,7 +6555,7 @@ func TestWorkspaceService_UserOwnsAWorkspace(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	service := NewWorkspaceService(
 		mockRepo,
 		mocks.NewMockUserRepository(ctrl),
@@ -6795,7 +6748,7 @@ func TestWorkspaceService_UpdateWorkspace_KeepsTheStoredMCPSwitch(t *testing.T) 
 			}}
 			f.auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), workspaceID).
 				Return(context.Background(), &domain.User{ID: "o"}, &domain.UserWorkspace{UserID: "o", WorkspaceID: workspaceID, Role: "owner"}, nil)
-			f.repo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(existing, nil)
+			f.repo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(existing, nil).MinTimes(1)
 			var written *domain.Workspace
 			f.repo.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, ws *domain.Workspace) error {
 				written = ws

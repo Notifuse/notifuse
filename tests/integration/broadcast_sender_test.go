@@ -91,7 +91,7 @@ func TestSendTimeSender(t *testing.T) {
 		resp, err := client.CreateBroadcast(map[string]interface{}{
 			"workspace_id":  workspace.ID,
 			"name":          "Sender broadcast " + uuid.NewString()[:8],
-			"audience":      map[string]interface{}{"list": list.ID, "exclude_unsubscribed": true},
+			"audience":      map[string]interface{}{"list": list.ID},
 			"test_settings": testSettings,
 		})
 		require.NoError(t, err)
@@ -211,7 +211,7 @@ func TestSendTimeSender(t *testing.T) {
 		list, emails := newAudience(t, 1)
 		// Stored directly, as it would be after the sender was removed from the integration.
 		broadcast, err := factory.CreateBroadcast(workspace.ID,
-			testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID, ExcludeUnsubscribed: true}),
+			testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID}),
 			func(b *domain.Broadcast) {
 				b.TestSettings = domain.BroadcastTestSettings{Variations: []domain.BroadcastVariation{
 					{VariationName: "A", TemplateID: tpl.ID, SenderID: "sender-since-removed"},

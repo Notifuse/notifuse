@@ -1034,3 +1034,45 @@ func TestMessageHistoryService_ListMessages_Order(t *testing.T) {
 		assert.ErrorIs(t, err, domain.ErrInvalidCursor)
 	})
 }
+
+// Requirements: SEND-014.
+func TestRelaunchingAMessageNeedsThePermissionToSend(t *testing.T) {
+	relaunch := func(t *testing.T, permissions domain.UserPermissions, sent domain.DirectSendResult, sendErr error) (domain.DirectSendResult, error) {
+		ctrl := gomock.NewController(t)
+		auth, sender := mocks.NewMockAuthService(ctrl), mocks.NewMockDirectSender(ctrl)
+		auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws").Return(context.Background(), &domain.User{ID: "u"},
+			&domain.UserWorkspace{UserID: "u", WorkspaceID: "ws", Role: "member", Permissions: permissions}, nil)
+		if permissions[domain.PermissionResourceTransactional].Write {
+			sender.EXPECT().Relaunch(gomock.Any(), "ws", "msg1").Return(sent, sendErr)
+		}
+		service := NewMessageHistoryService(mocks.NewMockMessageHistoryRepository(ctrl), mocks.NewMockWorkspaceRepository(ctrl), pkgmocks.NewMockLogger(ctrl), auth)
+		service.SetDirectSender(sender)
+		return service.RelaunchMessage(context.Background(), "ws", "msg1")
+	}
+	canSend := domain.UserPermissions{domain.PermissionResourceTransactional: {Write: true}}
+
+	sent := domain.DirectSendResult{MessageID: "msg1", Status: domain.MessageStatusPending, PossibleDuplicate: true}
+	result, err := relaunch(t, canSend, sent, nil)
+	require.NoError(t, err)
+	assert.Equal(t, sent, result)
+
+	_, err = relaunch(t, canSend, domain.DirectSendResult{}, &domain.ErrRelaunchRefused{Reason: "still_running"})
+	var refused *domain.ErrRelaunchRefused
+	require.ErrorAs(t, err, &refused)
+
+	// A key made to read only holds both rights on the message history: nothing checked the second one.
+	_, err = relaunch(t, domain.UserPermissions{domain.PermissionResourceMessageHistory: {Read: true, Write: true}}, domain.DirectSendResult{}, nil)
+	var denied *domain.PermissionError
+	require.ErrorAs(t, err, &denied)
+	assert.Equal(t, domain.PermissionResourceTransactional, denied.Resource)
+	assert.Equal(t, domain.PermissionTypeWrite, denied.Permission)
+}
+
+func TestRelaunchingAMessageNeedsASession(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	auth := mocks.NewMockAuthService(ctrl)
+	auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws").Return(context.Background(), nil, nil, domain.ErrSessionAuthFailed)
+	service := NewMessageHistoryService(mocks.NewMockMessageHistoryRepository(ctrl), mocks.NewMockWorkspaceRepository(ctrl), pkgmocks.NewMockLogger(ctrl), auth)
+	_, err := service.RelaunchMessage(context.Background(), "ws", "msg1")
+	assert.ErrorIs(t, err, domain.ErrSessionAuthFailed)
+}

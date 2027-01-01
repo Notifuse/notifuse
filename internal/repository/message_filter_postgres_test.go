@@ -71,7 +71,9 @@ func TestApplyMessageFilters(t *testing.T) {
 
 const countMessagesSelect = `SELECT COUNT(*), COUNT(*) FILTER (WHERE delivered_at IS NOT NULL), COUNT(*) FILTER (WHERE opened_at IS NOT NULL), ` +
 	`COUNT(*) FILTER (WHERE clicked_at IS NOT NULL), COUNT(*) FILTER (WHERE bounced_at IS NOT NULL), ` +
-	`COUNT(*) FILTER (WHERE failed_at IS NOT NULL), COUNT(*) FILTER (WHERE complained_at IS NOT NULL) FROM message_history`
+	`COUNT(*) FILTER (WHERE failed_at IS NOT NULL), COUNT(*) FILTER (WHERE complained_at IS NOT NULL), ` +
+	`COUNT(*) FILTER (WHERE status = 'pending'), COUNT(*) FILTER (WHERE status = 'expired'), ` +
+	`COUNT(*) FILTER (WHERE status = 'skipped'), COUNT(*) FILTER (WHERE status = 'cancelled') FROM message_history`
 
 func TestMessageHistoryRepository_CountMessages(t *testing.T) {
 	after := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
@@ -83,15 +85,16 @@ func TestMessageHistoryRepository_CountMessages(t *testing.T) {
 
 		mock.ExpectQuery(regexp.QuoteMeta(countMessagesSelect + ` WHERE (automation_id IS NOT NULL AND broadcast_id IS NULL) AND created_at >= $1`)).
 			WithArgs(driver.Value(after)).
-			WillReturnRows(sqlmock.NewRows([]string{"total", "delivered", "opened", "clicked", "bounced", "failed", "complained"}).
-				AddRow(70, 60, 50, 40, 3, 2, 1))
+			WillReturnRows(sqlmock.NewRows([]string{"total", "delivered", "opened", "clicked", "bounced", "failed", "complained", "pending", "expired", "skipped", "cancelled"}).
+				AddRow(70, 60, 50, 40, 3, 2, 1, 4, 5, 6, 7))
 
 		counts, err := repo.CountMessages(context.Background(), "workspace-123", domain.MessageFilter{
 			Origin:       domain.MessageOriginAutomation,
 			CreatedAfter: &after,
 		})
 		require.NoError(t, err)
-		assert.Equal(t, &domain.MessageCounts{Total: 70, Delivered: 60, Opened: 50, Clicked: 40, Bounced: 3, Failed: 2, Complained: 1}, counts)
+		assert.Equal(t, &domain.MessageCounts{Total: 70, Delivered: 60, Opened: 50, Clicked: 40, Bounced: 3, Failed: 2, Complained: 1,
+			Pending: 4, Expired: 5, Skipped: 6, Cancelled: 7}, counts)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
@@ -108,8 +111,8 @@ func TestMessageHistoryRepository_CountMessages(t *testing.T) {
 		require.Len(t, listArgs, 2)
 		mock.ExpectQuery(regexp.QuoteMeta(countMessagesSelect+where)).
 			WithArgs("b1", driver.Value(after)).
-			WillReturnRows(sqlmock.NewRows([]string{"total", "delivered", "opened", "clicked", "bounced", "failed", "complained"}).
-				AddRow(0, 0, 0, 0, 0, 0, 0))
+			WillReturnRows(sqlmock.NewRows([]string{"total", "delivered", "opened", "clicked", "bounced", "failed", "complained", "pending", "expired", "skipped", "cancelled"}).
+				AddRow(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
 
 		_, err = repo.CountMessages(context.Background(), "workspace-123", filter)
 		require.NoError(t, err)
@@ -142,4 +145,25 @@ func TestMessageHistoryRepository_CountMessages(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "db down")
 	})
+}
+
+func TestMessagesAreFilteredByStatusAndCause(t *testing.T) {
+	for _, tt := range []struct {
+		filter domain.MessageFilter
+		where  string
+		args   []any
+	}{
+		{domain.MessageFilter{Status: "sent"}, "status = $1", []any{"sent"}},
+		{domain.MessageFilter{Status: "pending"}, "status = $1", []any{"pending"}},
+		{domain.MessageFilter{Status: "failed"}, "status = $1 AND failed_at IS NOT NULL", []any{"failed"}},
+		{domain.MessageFilter{Status: "expired"}, "status = $1 AND cause IS NOT NULL", []any{"expired"}},
+		{domain.MessageFilter{Status: "cancelled"}, "status = $1 AND cause IS NOT NULL", []any{"cancelled"}},
+		{domain.MessageFilter{Status: "skipped", Cause: "unsubscribed"}, "status = $1 AND cause IS NOT NULL AND cause = $2", []any{"skipped", "unsubscribed"}},
+		{domain.MessageFilter{Cause: "unsubscribed"}, "cause = $1", []any{"unsubscribed"}},
+	} {
+		query, args, err := applyMessageFilters(sq.StatementBuilder.PlaceholderFormat(sq.Dollar).Select("id").From("message_history"), tt.filter).ToSql()
+		require.NoError(t, err)
+		assert.Equal(t, "SELECT id FROM message_history WHERE "+tt.where, query)
+		assert.Equal(t, tt.args, args)
+	}
 }

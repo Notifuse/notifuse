@@ -151,7 +151,6 @@ func TestSegmentQueueDrainsUnderConcurrentEngagement(t *testing.T) {
 		testutil.WithBroadcastName("Cascade Diag Broadcast"),
 		testutil.WithBroadcastAudience(domain.AudienceSettings{
 			List:                list.ID,
-			ExcludeUnsubscribed: true,
 		}))
 	require.NoError(t, err)
 
@@ -161,7 +160,6 @@ func TestSegmentQueueDrainsUnderConcurrentEngagement(t *testing.T) {
 		"id":            bc.ID,
 		"name":          bc.Name,
 		"audience":      bc.Audience,
-		"schedule":      bc.Schedule,
 		"test_settings": bc.TestSettings,
 	})
 	require.NoError(t, err)
@@ -183,7 +181,6 @@ func TestSegmentQueueDrainsUnderConcurrentEngagement(t *testing.T) {
 		"scheduled_date":         past.Format("2006-01-02"),
 		"scheduled_time":         past.Format("15:04"),
 		"timezone":               "UTC",
-		"use_recipient_timezone": false,
 	})
 	require.NoError(t, err)
 	sResp.Body.Close()

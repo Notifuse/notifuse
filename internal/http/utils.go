@@ -211,8 +211,26 @@ func writeTemplateRenderError(w http.ResponseWriter, err error) bool {
 	return true
 }
 
+// writeSendingBusy answers a send that the engine cannot take now with a 503: the same call can work
+// later. The message is the one of the engine, never the wrapped error, which can name internals.
+func writeSendingBusy(w http.ResponseWriter, err error) bool {
+	if !errors.Is(err, domain.ErrSendingBusy) {
+		return false
+	}
+	w.Header().Set("Retry-After", sendingRetryAfter)
+	message := domain.ErrSendingBusy.Error()
+	if errors.Is(err, domain.ErrSendingDraining) {
+		message = domain.ErrSendingDraining.Error()
+	}
+	WriteJSONError(w, message, http.StatusServiceUnavailable)
+	return true
+}
+
+// sendingRetryAfter is how long a caller is asked to wait, in seconds.
+const sendingRetryAfter = "10"
+
 func writeServiceError(w http.ResponseWriter, err error, fallback string) bool {
-	if writePermissionError(w, err) {
+	if writePermissionError(w, err) || writeSendingBusy(w, err) {
 		return true
 	}
 	var notFound *domain.ErrWorkspaceNotFound

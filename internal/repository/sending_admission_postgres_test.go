@@ -129,7 +129,7 @@ func sendingTestAdmission() domain.SendAdmission {
 var (
 	lockContactStep = read(`SELECT email FROM contacts WHERE id = $1 FOR KEY SHARE`, "ada@example.test")
 	insertTraceStep = write(`ON CONFLICT (external_id) WHERE status = 'pending' DO NOTHING`)
-	keyFreeStep     = read(`SELECT COALESCE((SELECT id FROM message_history WHERE external_id = $1 AND id <> $2`, "", true)
+	keyFreeStep     = read(`SELECT COALESCE(held.id, ''), COALESCE(held.status, ''), EXISTS (SELECT 1 FROM message_history WHERE external_id = $1 AND id <> $2 AND ambiguous_seen)`, "", "", true)
 )
 
 func admissionSteps(written time.Time) []sqlStep {
@@ -150,7 +150,7 @@ func TestAdmitWritesAnEmailWithItsJourney(t *testing.T) {
 	}
 	requireAllOrNothing(t, admissionSteps(written), admit)
 	require.NoError(t, runSending(t, true, admissionSteps(written), admit))
-	assert.Equal(t, domain.DirectSendResult{MessageID: "msg", PossibleDuplicate: true, JourneyScheduledAt: &written}, result)
+	assert.Equal(t, domain.DirectSendResult{MessageID: "msg", Status: domain.MessageStatusPending, PossibleDuplicate: true, JourneyScheduledAt: &written}, result)
 }
 
 func TestAdmitUndoesEverythingWhenItLoses(t *testing.T) {
@@ -179,10 +179,10 @@ func TestAdmitUndoesEverythingWhenItLoses(t *testing.T) {
 	}
 
 	t.Run("the key belongs to an email just sent", func(t *testing.T) {
-		steps := []sqlStep{engineReady(), lockContactStep, insertTraceStep, read(keyFreeStep.text, "first", false)}
+		steps := []sqlStep{engineReady(), lockContactStep, insertTraceStep, read(keyFreeStep.text, "first", "sent", false)}
 		require.NoError(t, runSending(t, false, steps, func(repo *SendingRepository) error {
 			result, err := repo.Admit(context.Background(), "ws", sendingTestAdmission())
-			assert.Equal(t, domain.DirectSendResult{MessageID: "first", AlreadyKnown: true}, result)
+			assert.Equal(t, domain.DirectSendResult{MessageID: "first", AlreadyKnown: true, Status: domain.MessageStatusSent}, result)
 			return err
 		}))
 	})
@@ -192,10 +192,10 @@ func TestReadsOfAnAdmission(t *testing.T) {
 	ctx := context.Background()
 	t.Run("the key", func(t *testing.T) {
 		repo, mock := newSendingTestRepository(t)
-		read(keyFreeStep.text, "first", true).expect(mock)
+		read(keyFreeStep.text, "first", "pending", true).expect(mock)
 		state, err := repo.ExternalIDState(ctx, "ws", "order-1")
 		require.NoError(t, err)
-		assert.Equal(t, domain.SendKeyState{MessageID: "first", Ambiguous: true}, state)
+		assert.Equal(t, domain.SendKeyState{MessageID: "first", Status: domain.MessageStatusPending, Ambiguous: true}, state)
 		keyFreeStep.failing(errSendingTest).expect(mock)
 		_, err = repo.ExternalIDState(ctx, "ws", "order-1")
 		assert.ErrorIs(t, err, errSendingTest)
@@ -274,7 +274,7 @@ func TestRefusedRelaunchChangesNothing(t *testing.T) {
 		"address changed":           {replace(2, read(lockContactStep.text, "other@example.test"), 8), func(s domain.SendRelaunchState) bool { return s.AddressChanged }},
 		"already sent":              {replace(3, read(steps[3].text, sendingTestContact, "ada@example.test", "order-1", "sent", false, "tx"), 8), func(s domain.SendRelaunchState) bool { return s.Accepted }},
 		"inputs gone":               {replace(4, read(steps[4].text, true, nil), 8), func(s domain.SendRelaunchState) bool { return !s.HasInputs }},
-		"key held by an email sent": {replace(7, read(keyFreeStep.text, "other", false), 8), func(s domain.SendRelaunchState) bool { return !s.ExternalIDFree }},
+		"key held by an email sent": {replace(7, read(keyFreeStep.text, "other", "sent", false), 8), func(s domain.SendRelaunchState) bool { return !s.ExternalIDFree }},
 		"key held by one waiting":   {replace(6, steps[6].failing(held), 7), func(s domain.SendRelaunchState) bool { return !s.ExternalIDFree }},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"testing"
 	"time"
@@ -22,8 +23,8 @@ import (
 // TestBroadcastAudienceStatusesAsDelivered sends real broadcasts, created through the API,
 // to a list holding an active contact, an unsubscribed one, and an active one at an address
 // blocked for each cause, and reads from Mailpit who received them. A create body that leaves
-// exclude_unsubscribed out reads as true. A broadcast that keeps the unsubscribed contacts is a
-// notice every member must receive: only a hard bounce stops it, and its emails carry no
+// commercial out reads as true. A broadcast that is not commercial is a notice every member must
+// receive: only a hard bounce stops it, and its emails carry no
 // List-Unsubscribe headers. A blocked contact stays in the audience, and the message history
 // says why no email left for them.
 //
@@ -84,21 +85,23 @@ func TestBroadcastAudienceStatusesAsDelivered(t *testing.T) {
 	// sendToList creates a broadcast through the API with the given audience body, sends it
 	// now, and returns who Mailpit received it for, how many contacts it reports, what the
 	// message history says of each, and the emails each recipient received.
-	sendToList := func(t *testing.T, audience map[string]interface{}) (received map[string]bool, enqueued int, outcomes map[string]string, delivered map[string][]*testutil.MailpitMessage) {
+	sendToList := func(t *testing.T, commercial map[string]interface{}) (received map[string]bool, enqueued int, outcomes map[string]string, delivered map[string][]*testutil.MailpitMessage) {
 		t.Helper()
 		subject := "audience-statuses-" + uuid.New().String()[:8]
 		template, err := factory.CreateTemplate(workspace.ID, testutil.WithTemplateSubject(subject))
 		require.NoError(t, err)
 
-		resp, err := client.CreateBroadcast(map[string]interface{}{
+		request := map[string]interface{}{
 			"workspace_id": workspace.ID,
 			"name":         subject,
-			"audience":     audience,
+			"audience":     map[string]interface{}{"list": list.ID},
 			"test_settings": map[string]interface{}{
 				"enabled":    false,
 				"variations": []map[string]interface{}{{"template_id": template.ID}},
 			},
-		})
+		}
+		maps.Copy(request, commercial)
+		resp, err := client.CreateBroadcast(request)
 		require.NoError(t, err)
 		body, _ := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
@@ -131,11 +134,11 @@ func TestBroadcastAudienceStatusesAsDelivered(t *testing.T) {
 		require.Equal(t, http.StatusOK, resp.StatusCode, "get broadcast: %s", body)
 		var got struct {
 			Broadcast struct {
-				EnqueuedCount int `json:"enqueued_count"`
+				AudienceTotal int `json:"audience_total"`
 			} `json:"broadcast"`
 		}
 		require.NoError(t, json.Unmarshal(body, &got))
-		enqueued = got.Broadcast.EnqueuedCount
+		enqueued = got.Broadcast.AudienceTotal
 
 		// A broadcast is completed once each of its emails is sent or skipped. Once Mailpit
 		// lists as many emails for this subject as the history says were sent, every one has
@@ -184,12 +187,12 @@ func TestBroadcastAudienceStatusesAsDelivered(t *testing.T) {
 		}
 	}
 
-	for name, audience := range map[string]map[string]interface{}{
-		"exclude_unsubscribed omitted": {"list": list.ID},
-		"exclude_unsubscribed true":    {"list": list.ID, "exclude_unsubscribed": true},
+	for name, commercial := range map[string]map[string]interface{}{
+		"commercial omitted": {},
+		"commercial true":    {"commercial": true},
 	} {
 		t.Run(name+": neither unsubscribed contacts nor blocked addresses, with List-Unsubscribe", func(t *testing.T) {
-			received, enqueued, outcomes, delivered := sendToList(t, audience)
+			received, enqueued, outcomes, delivered := sendToList(t, commercial)
 
 			assert.Equal(t, map[string]bool{active: true}, received)
 			assert.Equal(t, map[string]string{
@@ -203,8 +206,8 @@ func TestBroadcastAudienceStatusesAsDelivered(t *testing.T) {
 		})
 	}
 
-	t.Run("exclude_unsubscribed false: everyone but a hard bounce, no List-Unsubscribe", func(t *testing.T) {
-		received, enqueued, outcomes, delivered := sendToList(t, map[string]interface{}{"list": list.ID, "exclude_unsubscribed": false})
+	t.Run("commercial false: everyone but a hard bounce, no List-Unsubscribe", func(t *testing.T) {
+		received, enqueued, outcomes, delivered := sendToList(t, map[string]interface{}{"commercial": false})
 
 		assert.Equal(t, map[string]bool{
 			active:       true,
@@ -263,7 +266,7 @@ func commercialEmailOutcomes(t *testing.T, client *testutil.APIClient, factory *
 	template, err := factory.CreateTemplate(workspaceID)
 	require.NoError(t, err)
 	broadcast, err := factory.CreateBroadcast(workspaceID,
-		testutil.WithBroadcastAudience(domain.AudienceSettings{List: listID, ExcludeUnsubscribed: true}),
+		testutil.WithBroadcastAudience(domain.AudienceSettings{List: listID}),
 		func(b *domain.Broadcast) {
 			b.TestSettings = domain.BroadcastTestSettings{Variations: []domain.BroadcastVariation{{VariationName: "A", TemplateID: template.ID}}}
 		})

@@ -85,12 +85,12 @@ func ReducedRate(active, configured int64) int64 {
 	return max(min(active, configured)/2, rateFloorMilliPerSec)
 }
 
-// maxChainLinks is the number of integrations a chain can hold, the primary one included.
-const maxChainLinks = 4
+// MaxFallbacks is the number of fallbacks a chain can hold.
+const MaxFallbacks = 3
 
 // ValidChain reports whether a chain has a primary integration and an accepted length.
 func ValidChain(links int, hasPrimary bool) bool {
-	return hasPrimary && links >= 1 && links <= maxChainLinks
+	return hasPrimary && links >= 1 && links <= 1+MaxFallbacks
 }
 
 // CapUsage is what an integration sent, next to its caps. A cap of 0 is no cap.

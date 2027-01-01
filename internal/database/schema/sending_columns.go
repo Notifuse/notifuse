@@ -61,6 +61,9 @@ func sendingMessageHistory() []string {
 		// A provider chooses the length of its identifiers, and a B-tree refuses a long value.
 		// The write that records an accepted email must not fail: the email would be sent again.
 		`CREATE INDEX IF NOT EXISTS idx_message_history_provider_message_id ON message_history USING hash (provider_message_id) WHERE provider_message_id IS NOT NULL`,
+		// Most emails leave and have no cause: it stays small, and a search by cause or for the emails
+		// that never left does not read the whole history.
+		`CREATE INDEX IF NOT EXISTS idx_message_history_cause_recent ON message_history(created_at DESC, id DESC) WHERE cause IS NOT NULL`,
 		`DROP INDEX IF EXISTS ` + MessageHistoryExternalIDIndexName,
 	}
 }

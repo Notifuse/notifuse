@@ -187,3 +187,30 @@ func (r *SendingRepository) LiftSuppression(ctx context.Context, workspaceID, ad
 	})
 	return lifted && err == nil, err
 }
+
+// ListSuppressions returns what blocks an address, or did.
+func (r *SendingRepository) ListSuppressions(ctx context.Context, workspaceID, address string) ([]domain.Suppression, error) {
+	db, err := r.connection(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.QueryContext(ctx, `SELECT cause, active, suppressed_at, origin, lifted_at, lifted_origin, lifted_by
+		FROM suppressions WHERE address_hash = contact_opt_out_hash($1) ORDER BY active DESC, cause`, address)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the suppressions: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var found []domain.Suppression
+	for rows.Next() {
+		var s domain.Suppression
+		if err := rows.Scan(&s.Cause, &s.Active, &s.SuppressedAt, orZero[domain.SuppressionOrigin]{&s.Origin}, &s.LiftedAt,
+			orZero[domain.SuppressionLiftOrigin]{&s.LiftedOrigin}, orZero[string]{&s.LiftedBy}); err != nil {
+			return nil, fmt.Errorf("failed to read a suppression: %w", err)
+		}
+		found = append(found, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to read the suppressions: %w", err)
+	}
+	return found, nil
+}

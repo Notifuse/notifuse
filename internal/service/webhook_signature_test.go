@@ -182,3 +182,14 @@ func TestProvidersThatSignNothingAreAccepted(t *testing.T) {
 		assert.NoError(t, err, kind)
 	}
 }
+
+// Requirements: SEND-094.
+func TestEventsAreRefusedUntilANewIntegrationHasItsSecret(t *testing.T) {
+	for _, kind := range []domain.EmailProviderKind{domain.EmailProviderKindSES, domain.EmailProviderKindSendGrid, domain.EmailProviderKindMailgun} {
+		body := []byte(`{"signature":{"token":"t"}}`)
+		_, err := newWebhookSignatures(nil).check(context.Background(), signedIntegration(kind, domain.WebhookSecretMissing), http.Header{}, body)
+		assert.ErrorIs(t, err, domain.ErrSendReturnUnsigned, kind)
+		_, err = newWebhookSignatures(nil).check(context.Background(), signedIntegration(kind, ""), http.Header{}, body)
+		assert.NoError(t, err, "%s: created before secrets were kept", kind)
+	}
+}

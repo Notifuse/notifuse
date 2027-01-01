@@ -303,7 +303,7 @@ func TestNewCallAfterACrashIsNotToldOfADuplicate(t *testing.T) {
 
 	second, err := b.admission.Send(context.Background(), order("ada@example.test", "order-1"))
 	require.NoError(t, err)
-	assert.Equal(t, domain.DirectSendResult{MessageID: second.MessageID}, second, "neither known nor a possible duplicate")
+	assert.Equal(t, domain.DirectSendResult{MessageID: second.MessageID, Status: domain.MessageStatusPending}, second, "neither known nor a possible duplicate")
 	assert.NotEqual(t, first, second.MessageID)
 	b.attempt()
 	assert.Equal(t, "sent", b.status(second.MessageID))

@@ -134,7 +134,7 @@ func TestWebVersion(t *testing.T) {
 		require.NoError(t, err)
 		broadcast, err := factory.CreateBroadcast(workspace.ID,
 			testutil.WithBroadcastTemplateID(template.ID),
-			testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID, ExcludeUnsubscribed: true}))
+			testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID}))
 		require.NoError(t, err)
 		scheduleResp, err := client.ScheduleBroadcast(map[string]interface{}{"workspace_id": workspace.ID, "id": broadcast.ID, "send_now": true})
 		require.NoError(t, err)
@@ -161,7 +161,7 @@ func TestWebVersion(t *testing.T) {
 		}
 		broadcast, err := factory.CreateBroadcast(workspace.ID,
 			testutil.WithBroadcastTemplateID(template.ID),
-			testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID, ExcludeUnsubscribed: true}))
+			testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID}))
 		require.NoError(t, err)
 
 		scheduleResp, err := client.ScheduleBroadcast(map[string]interface{}{"workspace_id": workspace.ID, "id": broadcast.ID, "send_now": true})

@@ -37,17 +37,19 @@ func (a *Admission) Relaunch(ctx context.Context, workspaceID, messageID string)
 		return domain.DirectSendResult{}, a.busyWhenSlow(ctx, outOfTime(writeCtx, err))
 	}
 	a.announce(ctx, workspaceID, role)
-	return domain.DirectSendResult{MessageID: messageID, PossibleDuplicate: ambiguous}, nil
+	return domain.DirectSendResult{MessageID: messageID, Status: domain.MessageStatusPending, PossibleDuplicate: ambiguous}, nil
 }
 
-// relaunchEnvelope returns the envelope of an email that can be sent again, or a
-// *domain.ErrRelaunchRefused.
+// relaunchEnvelope returns the envelope of an email that can be sent again, a
+// *domain.ErrRelaunchRefused, or domain.ErrSendingBusy when only the queue is in the way.
 func (a *Admission) relaunchEnvelope(state domain.SendRelaunchState, messageID string) (domain.SendEnvelope, error) {
 	refusal := decision.CanRelaunch(decision.RelaunchRequest{
 		Accepted: state.Accepted, Concluded: state.Concluded, HasInputs: state.HasInputs, ExternalIDFree: state.ExternalIDFree,
 		DemoMode: a.config.DemoMode, Waiting: state.Waiting, Limit: a.config.MaxWaiting,
 	})
 	switch {
+	case refusal == decision.RelaunchRefusedWhenBusy:
+		return domain.SendEnvelope{}, domain.ErrSendingBusy
 	case refusal != decision.RelaunchAllowed:
 		return domain.SendEnvelope{}, &domain.ErrRelaunchRefused{Reason: string(refusal)}
 	case state.ContactGone:

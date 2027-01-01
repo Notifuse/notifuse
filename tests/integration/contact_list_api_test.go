@@ -260,7 +260,7 @@ func TestContactListAPIValidation(t *testing.T) {
 	})
 
 	t.Run("UpdateStatus Unauthenticated with Various Statuses", func(t *testing.T) {
-		validStatuses := []string{"active", "pending", "unsubscribed", "bounced", "complained"}
+		validStatuses := []string{"active", "pending", "unsubscribed"}
 
 		for _, status := range validStatuses {
 			updateReq := map[string]interface{}{

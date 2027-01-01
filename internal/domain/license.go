@@ -106,6 +106,14 @@ const (
 	// system emails fall back to the Notifuse identity, and the stored values are kept untouched
 	// for the day a licence returns. That second check is the one display gate in this file.
 	FeatureBranding Feature = "branding"
+
+	// FeatureFallback gates *configuring* the backups of a sending chain: adding a fallback
+	// provider to a role, and setting or raising the cap of an integration. Removing a fallback,
+	// reordering a chain, and lowering or removing a cap are never gated.
+	//
+	// Sending is never gated. A chain saved under a key keeps failing over, and its caps keep
+	// holding, after the key lapses.
+	FeatureFallback Feature = "fallback"
 )
 
 // IsValid reports whether the feature is one this build knows how to gate.
@@ -115,7 +123,7 @@ const (
 // point — and IsValid is how a caller filters it out.
 func (f Feature) IsValid() bool {
 	switch f {
-	case FeatureRBAC, FeatureSESTenant, FeatureSSO, FeatureAuditLogs, FeatureTemplateI18n, FeatureDataRetention, FeatureBranding:
+	case FeatureRBAC, FeatureSESTenant, FeatureSSO, FeatureAuditLogs, FeatureTemplateI18n, FeatureDataRetention, FeatureBranding, FeatureFallback:
 		return true
 	default:
 		return false
@@ -317,6 +325,12 @@ func NewFeatureNotLicensedError(f Feature) *ErrFeatureNotLicensed {
 			RequiredTier: tierAgency,
 			Message:      "Custom branding requires a Notifuse licence (Agency or above).",
 		}
+	case FeatureFallback:
+		return &ErrFeatureNotLicensed{
+			Feature:      f,
+			RequiredTier: tierStudio,
+			Message:      "Fallback email providers and sending caps require a Notifuse licence (Studio or above). A chain already saved keeps sending, and removing a fallback or a cap is always allowed.",
+		}
 	default:
 		return &ErrFeatureNotLicensed{
 			Feature:      f,
@@ -420,6 +434,9 @@ func (e *ErrWorkspaceQuotaReached) Error() string {
 //     the save sets or changes a branding value. Clearing a field, unticking the Help switch
 //     and sending the stored values back all pass, so a save of the SMTP settings never fails
 //     over a brand recorded earlier.
+//   - internal/service/workspace_service.go, UpdateWorkspace, CreateIntegration and
+//     UpdateIntegration (through checkSendingSettings) — FeatureFallback (G8), only when the save
+//     adds a fallback to a chain, or sets or raises a cap. The sending engine never asks.
 //
 // Readers — consumers that report the grant without refusing anything. They are listed
 // because "where is this consulted" is the question the list exists to answer, and an

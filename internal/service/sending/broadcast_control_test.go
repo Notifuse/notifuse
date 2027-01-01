@@ -58,7 +58,7 @@ func newControlled(t *testing.T, workspace *domain.Workspace, status domain.Broa
 	ctrl := gomock.NewController(t)
 	c := &controlled{store: NewMockBroadcastControlStore(ctrl), hints: NewMockHints(ctrl), feeds: &fakeFeeds{answer: map[string]interface{}{"offer": "ten"}}, templates: fakeTemplates{}}
 	c.standing = domain.BroadcastStanding{Status: status}
-	c.settings = domain.BroadcastSettings{Name: "The letter", Commercial: true, Audience: domain.AudienceSettings{List: "news", ExcludeUnsubscribed: true},
+	c.settings = domain.BroadcastSettings{Name: "The letter", Commercial: true, Audience: domain.AudienceSettings{List: "news"},
 		Test: domain.BroadcastTestSettings{Variations: []domain.BroadcastVariation{{VariationName: "A", TemplateID: "letter", SenderID: "sender-first"}}}}
 	c.BroadcastControl = NewBroadcastControl(c.store, fakeWorkspaces{testWorkspace: workspace}, c.templates, c.feeds, c.hints, testLogger())
 	c.store.EXPECT().ReadBroadcast(gomock.Any(), testWorkspace, "campaign").DoAndReturn(func(context.Context, string, string) (domain.BroadcastStanding, domain.BroadcastSettings, error) {
@@ -581,7 +581,7 @@ func TestEditOfOneSettingKeepsTheOthers(t *testing.T) {
 
 	offers, everyone := "offers", false
 	require.NoError(t, c.Edit(ctx, testWorkspace, "campaign", domain.BroadcastEdit{List: &offers}))
-	assert.Equal(t, domain.AudienceSettings{List: "offers", Segments: []string{"big"}, ExcludeUnsubscribed: true}, c.settings.Audience)
+	assert.Equal(t, domain.AudienceSettings{List: "offers", Segments: []string{"big"}}, c.settings.Audience)
 	assert.Equal(t, domain.MapOfAny{"team": "sales"}, c.settings.Metadata)
 
 	require.NoError(t, c.Edit(ctx, testWorkspace, "campaign", domain.BroadcastEdit{Commercial: &everyone, Segments: &[]string{}}))

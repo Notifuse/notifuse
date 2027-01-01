@@ -16,6 +16,12 @@ type MessageHistoryService struct {
 	workspaceRepo domain.WorkspaceRepository
 	logger        logger.Logger
 	authService   domain.AuthService
+	directSender  domain.DirectSender
+}
+
+// SetDirectSender gives the service what sends a failed message again.
+func (s *MessageHistoryService) SetDirectSender(sender domain.DirectSender) {
+	s.directSender = sender
 }
 
 // NewMessageHistoryService creates a new message history service
@@ -26,6 +32,23 @@ func NewMessageHistoryService(repo domain.MessageHistoryRepository, workspaceRep
 		logger:        logger,
 		authService:   authService,
 	}
+}
+
+// RelaunchMessage sends again a message that failed. It needs the permission of a transactional send:
+// write access to the message history was never checked before, so keys meant to read only hold it.
+func (s *MessageHistoryService) RelaunchMessage(ctx context.Context, workspaceID, messageID string) (domain.DirectSendResult, error) {
+	ctx, _, userWorkspace, err := s.authService.AuthenticateUserForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return domain.DirectSendResult{}, fmt.Errorf("failed to authenticate user: %w", err)
+	}
+	if !userWorkspace.HasPermission(domain.PermissionResourceTransactional, domain.PermissionTypeWrite) {
+		return domain.DirectSendResult{}, domain.NewPermissionError(
+			domain.PermissionResourceTransactional,
+			domain.PermissionTypeWrite,
+			"Insufficient permissions: write access to transactional required",
+		)
+	}
+	return s.directSender.Relaunch(ctx, workspaceID, messageID)
 }
 
 // CountMessages counts a workspace's messages matching the filter, in total and by status.

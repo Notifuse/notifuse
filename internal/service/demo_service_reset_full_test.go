@@ -71,7 +71,7 @@ func runResetFullGraph(t *testing.T) (*domain.Workspace, bool, error) {
 		Return(ctx, root, owner, nil).AnyTimes()
 
 	// --- workspace repository (stateful: serves back what Create stored) ---
-	workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	workspaceRepo := newWorkspaceRepo(ctrl)
 	var stored *domain.Workspace
 	workspaceRepo.EXPECT().List(gomock.Any()).
 		Return([]*domain.Workspace{{ID: "oldws"}}, nil).Times(1)

@@ -20,8 +20,9 @@ type WebhookRegistrationService interface {
 
 	// DeleteIntegrationResources tears down everything the provider holds for this integration:
 	// its webhooks and any sending resources that deliberately outlive them, such as an SES
-	// configuration set and the tenant that bills monthly for as long as it exists.
-	DeleteIntegrationResources(ctx context.Context, workspaceID string, integrationID string) error
+	// configuration set and the tenant that bills monthly for as long as it exists. The
+	// integration is no longer in its workspace, so the caller gives it.
+	DeleteIntegrationResources(ctx context.Context, workspaceID string, integration *Integration) error
 }
 
 // WebhookRegistrationConfig defines the configuration for registering webhooks
@@ -37,6 +38,10 @@ type WebhookRegistrationStatus struct {
 	Endpoints         []WebhookEndpointStatus `json:"endpoints,omitempty"`
 	Error             string                  `json:"error,omitempty"`
 	ProviderDetails   map[string]interface{}  `json:"provider_details,omitempty"`
+
+	// WebhookSecret is the secret that a registration learnt, kept with the integration and never
+	// answered. See Integration.WebhookSecret.
+	WebhookSecret string `json:"-"`
 }
 
 // WebhookEndpointStatus represents the status of a single webhook endpoint
@@ -139,6 +144,13 @@ type SendingResourceTeardown interface {
 // to an explicit, confirmed action.
 type TenantAssociator interface {
 	AssociateExistingTenant(ctx context.Context, config AmazonSESSettings, integrationID string, senders []EmailSender) (*SESTenantProvisionResult, error)
+}
+
+// EventTopicProvider is implemented by a provider whose events come through a topic it can name
+// before they are subscribed to. The confirmation of the subscription arrives during the
+// registration, and is refused when the topic is not known yet.
+type EventTopicProvider interface {
+	EnsureEventTopic(ctx context.Context, integrationID string, providerConfig *EmailProvider) (topicARN string, err error)
 }
 
 type InboundRouteRegistrar interface {

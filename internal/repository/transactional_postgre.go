@@ -42,9 +42,9 @@ func (r *TransactionalNotificationRepository) Create(ctx context.Context, worksp
 
 	query := `
 		INSERT INTO transactional_notifications (
-			id, name, description, channels, tracking_settings, metadata, integration_id, created_at, updated_at
+			id, name, description, channels, tracking_settings, metadata, integration_id, created_at, updated_at, validity_duration
 		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9
+			$1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, 0)
 		)
 	`
 
@@ -60,6 +60,7 @@ func (r *TransactionalNotificationRepository) Create(ctx context.Context, worksp
 		notification.IntegrationID,
 		notification.CreatedAt,
 		notification.UpdatedAt,
+		notification.ValidityDuration,
 	)
 
 	if err != nil {
@@ -104,8 +105,9 @@ func (r *TransactionalNotificationRepository) Update(ctx context.Context, worksp
 			tracking_settings = $4,
 			metadata = $5,
 			integration_id = $6,
-			updated_at = $7
-		WHERE id = $8 AND deleted_at IS NULL
+			updated_at = $7,
+			validity_duration = NULLIF($8, 0)
+		WHERE id = $9 AND deleted_at IS NULL
 	`
 
 	result, err := db.ExecContext(
@@ -118,6 +120,7 @@ func (r *TransactionalNotificationRepository) Update(ctx context.Context, worksp
 		notification.Metadata,
 		notification.IntegrationID,
 		notification.UpdatedAt,
+		notification.ValidityDuration,
 		notification.ID,
 	)
 
@@ -146,7 +149,7 @@ func (r *TransactionalNotificationRepository) Get(ctx context.Context, workspace
 	}
 
 	query := `
-		SELECT id, name, description, channels, tracking_settings, metadata, integration_id, created_at, updated_at, deleted_at
+		SELECT id, name, description, channels, tracking_settings, metadata, integration_id, created_at, updated_at, deleted_at, COALESCE(validity_duration, 0)
 		FROM transactional_notifications
 		WHERE id = $1 AND deleted_at IS NULL
 	`
@@ -163,6 +166,7 @@ func (r *TransactionalNotificationRepository) Get(ctx context.Context, workspace
 		&notification.CreatedAt,
 		&notification.UpdatedAt,
 		&notification.DeletedAt,
+		&notification.ValidityDuration,
 	)
 
 	if err != nil {
@@ -211,7 +215,7 @@ func (r *TransactionalNotificationRepository) List(ctx context.Context, workspac
 
 	// Get the actual records
 	query := `
-		SELECT id, name, description, channels, tracking_settings, metadata, integration_id, created_at, updated_at, deleted_at
+		SELECT id, name, description, channels, tracking_settings, metadata, integration_id, created_at, updated_at, deleted_at, COALESCE(validity_duration, 0)
 		FROM transactional_notifications
 		` + whereClause + `
 		ORDER BY created_at DESC
@@ -237,6 +241,7 @@ func (r *TransactionalNotificationRepository) List(ctx context.Context, workspac
 			&notification.CreatedAt,
 			&notification.UpdatedAt,
 			&notification.DeletedAt,
+			&notification.ValidityDuration,
 		)
 		if err != nil {
 			return nil, 0, fmt.Errorf("failed to scan transactional notification: %w", err)

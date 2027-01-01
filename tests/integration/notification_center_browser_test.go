@@ -209,7 +209,7 @@ func TestNotificationCenterLinksBrowserE2E(t *testing.T) {
 		require.NoError(t, err)
 		broadcast, err := factory.CreateBroadcast(workspace.ID,
 			testutil.WithBroadcastTemplateID(template.ID),
-			testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID, ExcludeUnsubscribed: true}))
+			testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID}))
 		require.NoError(t, err)
 		scheduleResp, err := client.ScheduleBroadcast(map[string]interface{}{
 			"workspace_id": workspace.ID, "id": broadcast.ID, "send_now": true,
@@ -435,7 +435,7 @@ func TestNotificationCenterLinksBrowserE2E(t *testing.T) {
 			t.Helper()
 			broadcast, err := factory.CreateBroadcast(workspace.ID,
 				testutil.WithBroadcastTemplateID(template.ID),
-				testutil.WithBroadcastAudience(domain.AudienceSettings{List: listID, ExcludeUnsubscribed: true}))
+				testutil.WithBroadcastAudience(domain.AudienceSettings{List: listID}))
 			require.NoError(t, err)
 			resp, err := client.ScheduleBroadcast(map[string]interface{}{
 				"workspace_id": workspace.ID, "id": broadcast.ID, "send_now": true,

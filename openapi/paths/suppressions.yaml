@@ -1,0 +1,91 @@
+/api/suppressions.get:
+  get:
+    summary: Get what blocks an address
+    description: |
+      Returns what blocks the emails to an address, or blocked them before. An address that bounced or
+      complained is blocked for the whole workspace, whatever lists its contact is on. The list is empty
+      for an address that nothing ever blocked.
+
+      Requires the contacts read permission.
+    operationId: getSuppressions
+    tags: [Contacts]
+    security:
+      - BearerAuth: []
+    parameters:
+      - name: workspace_id
+        in: query
+        required: true
+        schema:
+          type: string
+        example: ws_1234567890
+      - name: email
+        in: query
+        required: true
+        schema:
+          type: string
+          format: email
+        example: user@example.com
+    responses:
+      '200':
+        description: What blocks the address
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - suppressions
+              properties:
+                suppressions:
+                  type: array
+                  items:
+                    $ref: '../components/schemas/suppression.yaml#/Suppression'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'
+
+/api/suppressions.lift:
+  post:
+    summary: Unblock an address
+    description: |
+      Lets the emails that a cause stopped go to an address again. Do it when the address works again, or
+      when the person asked for your emails. Emails stopped before are not sent. The contact stays
+      unsubscribed from the lists they left. The audit log records the call.
+
+      Requires the contacts write permission.
+    operationId: liftSuppression
+    tags: [Contacts]
+    security:
+      - BearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/suppression.yaml#/LiftSuppressionRequest'
+    responses:
+      '200':
+        description: Done
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - lifted
+              properties:
+                lifted:
+                  type: boolean
+                  description: "`false` when this cause did not block the address, so nothing was lifted. When `cause` is `soft_bounce`, the soft bounces counted so far are forgotten all the same"
+                  example: true
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      '401':
+        $ref: '../components/responses.yaml#/Unauthorized'
+      '403':
+        $ref: '../components/responses.yaml#/Forbidden'
+      '500':
+        $ref: '../components/responses.yaml#/ServerError'

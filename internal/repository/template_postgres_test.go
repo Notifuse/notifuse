@@ -113,6 +113,12 @@ func (m *MockWorkspaceRepository) ListWorkspacesDKIMMetadata(ctx context.Context
 	return result, args.Error(1)
 }
 
+func (m *MockWorkspaceRepository) Change(ctx context.Context, id string, change func(*domain.Workspace) error) (*domain.Workspace, error) {
+	args := m.Called(ctx, id, change)
+	workspace, _ := args.Get(0).(*domain.Workspace)
+	return workspace, args.Error(1)
+}
+
 func (m *MockWorkspaceRepository) Update(ctx context.Context, workspace *domain.Workspace) error {
 	args := m.Called(ctx, workspace)
 	return args.Error(0)

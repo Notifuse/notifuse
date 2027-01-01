@@ -58,3 +58,16 @@ func TestSendRequestStatusesAreAllListed(t *testing.T) {
 	}
 	assert.Equal(t, declaredStringConstants(t, "SendRequestStatus"), sortedCopy(listed), "a status that is not listed never shows in the metrics")
 }
+
+func TestMessageStatusesAndCausesAreAllListed(t *testing.T) {
+	assert.Equal(t, declaredStringConstants(t, "MessageStatus"), sortedCopy(texts(MessageStatuses)), "a status that is not listed cannot be filtered on")
+	assert.Equal(t, declaredStringConstants(t, "NotSentCause"), sortedCopy(texts(NotSentCauses)), "a cause that is not listed cannot be filtered on")
+}
+
+func texts[T ~string](values []T) []string {
+	var out []string
+	for _, value := range values {
+		out = append(out, string(value))
+	}
+	return out
+}

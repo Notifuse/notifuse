@@ -43,8 +43,8 @@ func fullNotification() *domain.TransactionalNotification {
 			MessageID: "msg-internal", IdentifyToken: "bearer-token",
 		},
 		Metadata:      domain.MapOfAny{"team": "auth"},
-		IntegrationID: strPtr("supabase-integration-id"),
-		CreatedAt:     notificationsEpoch, UpdatedAt: notificationsEpoch.Add(time.Hour),
+		IntegrationID: strPtr("supabase-integration-id"), ValidityDuration: 900,
+		CreatedAt: notificationsEpoch, UpdatedAt: notificationsEpoch.Add(time.Hour),
 	}
 }
 
@@ -144,7 +144,7 @@ func TestGetTransactionalNotification_Projection(t *testing.T) {
 			"channels":{"email":{"template_id":"tpl_reset"}},
 			"tracking":{"enable_tracking":true,"tracking_mode":"inherit","utm_source":"app","utm_medium":"","utm_campaign":"","utm_content":"","utm_term":""},
 			"metadata":{"team":"auth"},
-			"managed_by_integration":true,
+			"managed_by_integration":true,"validity_duration":900,
 			"created_at":"2026-10-05T08:00:00Z","updated_at":"2026-10-05T09:00:00Z"
 		}
 	}`, string(result.StructuredContent))
@@ -307,7 +307,7 @@ func TestTransactionalWriteTools_Definitions(t *testing.T) {
 	assertWriteToolDefinition(t, catalogueTool(t, "delete_transactional_notification"), "delete_transactional_notification", ClassDestructive,
 		writeHints{destructive: true, openWorld: false, idempotent: true}, []Pair{write}, "transactional.delete", []string{"workspace_id", "notification_id"})
 	assertWriteToolDefinition(t, catalogueTool(t, "send_transactional"), "send_transactional", ClassSend,
-		writeHints{destructive: true, openWorld: true, idempotent: true}, []Pair{write}, "transactional.send",
+		writeHints{destructive: true, openWorld: true, idempotent: false}, []Pair{write}, "transactional.send",
 		[]string{"workspace_id", "notification_id", "external_id", "email"})
 	assertWriteToolDefinition(t, catalogueTool(t, "send_template_test"), "send_template_test", ClassSend,
 		writeHints{destructive: true, openWorld: true, idempotent: false}, []Pair{write, templates}, "transactional.testTemplate",
@@ -547,14 +547,14 @@ func TestSendTransactional_AReplayAnswersTheFirstMessage(t *testing.T) {
 	first := f.notifs.EXPECT().SendNotificationWithResult(gomock.Any(), testWorkspaceID, gomock.Any()).
 		Return(domain.TransactionalSendResult{MessageID: "msg-first"}, nil)
 	f.notifs.EXPECT().SendNotificationWithResult(gomock.Any(), testWorkspaceID, gomock.Any()).
-		Return(domain.TransactionalSendResult{MessageID: "msg-first", Deduplicated: true}, nil).After(first)
+		Return(domain.TransactionalSendResult{MessageID: "msg-first", Deduplicated: true, Status: domain.MessageStatusSent}, nil).After(first)
 
 	result := f.callTool("send_transactional", args)
 	assert.JSONEq(t, `{"workspace":{"id":"ws1","name":"Acme"},"message_id":"msg-first","notification_id":"order_confirmation","external_id":"order-981","already":false}`, string(result.StructuredContent))
 	assert.NotContains(t, audit.last(t).Metadata, "already")
 
 	result = f.callTool("send_transactional", args)
-	assert.JSONEq(t, `{"workspace":{"id":"ws1","name":"Acme"},"message_id":"msg-first","notification_id":"order_confirmation","external_id":"order-981","already":true}`, string(result.StructuredContent))
+	assert.JSONEq(t, `{"workspace":{"id":"ws1","name":"Acme"},"message_id":"msg-first","notification_id":"order_confirmation","external_id":"order-981","already":true,"status":"sent"}`, string(result.StructuredContent))
 	row := audit.last(t)
 	assert.Equal(t, http.StatusOK, row.StatusCode)
 	assert.Equal(t, true, row.Metadata["already"])
@@ -745,4 +745,51 @@ func TestSendTemplateTest_Refusals(t *testing.T) {
 		f.templates.EXPECT().GetTemplateByID(gomock.Any(), testWorkspaceID, "tpl_welcome", int64(0)).Return(templateWithSender(""), nil)
 		assert.Equal(t, CodeValidation, f.callTool("send_template_test", args(map[string]any{"list_id": "not-alphanumeric"})).errorOf(t).Code)
 	})
+}
+
+func TestSendTransactional_StatusOfTheMessage(t *testing.T) {
+	args := map[string]any{"workspace_id": testWorkspaceID, "notification_id": "order_confirmation", "external_id": "k1", "email": "jane@example.com"}
+	for name, tt := range map[string]struct {
+		result domain.TransactionalSendResult
+		want   string
+	}{
+		"a new one":                        {domain.TransactionalSendResult{MessageID: "m", Status: domain.MessageStatusPending}, `"already":false,"status":"pending"`},
+		"one that a previous version sent": {domain.TransactionalSendResult{MessageID: "m", Deduplicated: true}, `"already":true,"previous_version":true`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, _ := transactionalWriteFixture(t, transactionalWritePermissions())
+			f.notifs.EXPECT().SendNotificationWithResult(gomock.Any(), testWorkspaceID, gomock.Any()).Return(tt.result, nil)
+			assert.JSONEq(t, `{"workspace":{"id":"ws1","name":"Acme"},"message_id":"m","notification_id":"order_confirmation","external_id":"k1",`+tt.want+`}`,
+				string(f.callTool("send_transactional", args).StructuredContent))
+		})
+	}
+
+	f, audit := transactionalWriteFixture(t, transactionalWritePermissions())
+	f.notifs.EXPECT().SendNotificationWithResult(gomock.Any(), testWorkspaceID, gomock.Any()).
+		Return(domain.TransactionalSendResult{}, fmt.Errorf("the queue of db-7 is full: %w", domain.ErrSendingBusy))
+	assert.Equal(t, ToolError{Code: CodeUnavailable, Message: domain.ErrSendingBusy.Error()}, f.callTool("send_transactional", args).errorOf(t))
+	assert.Equal(t, http.StatusServiceUnavailable, audit.last(t).StatusCode)
+}
+
+func TestTransactionalNotificationTools_ValidityDuration(t *testing.T) {
+	f, _ := transactionalWriteFixture(t, transactionalWritePermissions(domain.PermissionResourceTemplates))
+	f.notifs.EXPECT().CreateNotification(gomock.Any(), testWorkspaceID, gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ string, params domain.TransactionalNotificationCreateParams) (*domain.TransactionalNotification, error) {
+			assert.Equal(t, 600, params.ValidityDuration)
+			return storedNotification(), nil
+		})
+	create := map[string]any{"workspace_id": testWorkspaceID, "notification_id": "codes", "name": "Codes", "email_template_id": "tpl", "validity_duration": 600}
+	require.False(t, f.callTool("create_transactional_notification", create).IsError)
+	create["validity_duration"] = 60
+	assert.Equal(t, CodeValidation, f.callTool("create_transactional_notification", create).errorOf(t).Code)
+
+	f.notifRows.EXPECT().Get(gomock.Any(), testWorkspaceID, "order_confirmation").Return(storedNotification(), nil)
+	f.notifs.EXPECT().UpdateNotification(gomock.Any(), testWorkspaceID, "order_confirmation", gomock.Any()).
+		DoAndReturn(func(_ context.Context, _, _ string, params domain.TransactionalNotificationUpdateParams) (*domain.TransactionalNotification, error) {
+			require.NotNil(t, params.ValidityDuration)
+			assert.Zero(t, *params.ValidityDuration)
+			assert.Empty(t, params.Name)
+			return storedNotification(), nil
+		})
+	require.False(t, f.callTool("update_transactional_notification", map[string]any{"workspace_id": testWorkspaceID, "notification_id": "order_confirmation", "validity_duration": 0}).IsError)
 }

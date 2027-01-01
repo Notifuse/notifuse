@@ -98,13 +98,12 @@ func TestWorkspaceService_UpdateWorkspace_MarketingProviderGuard(t *testing.T) {
 		svc, deps := covWorkspaceService(gomock.NewController(t), nil, nil, nil)
 		deps.expectOwner(ctx, "ws1", "user-1")
 		deps.repo.EXPECT().GetByID(gomock.Any(), "ws1").
-			Return(existingWorkspaceForUpdate(), nil).Times(1)
+			Return(existingWorkspaceForUpdate(), nil).MinTimes(1)
 		// No repo.Update expectation: the refusal happens before persisting.
 
-		settings := domain.WorkspaceSettings{MarketingEmailProviderID: "int-mailjet"}
+		settings := domain.WorkspaceSettings{MarketingEmailProviderID: "int-mailjet", Timezone: "UTC", DefaultLanguage: "en", Languages: []string{"en"}}
 		_, err := svc.UpdateWorkspace(ctx, "ws1", "Old Name", settings)
-		require.EqualError(t, err,
-			"mailjet can only be used as a transactional email provider, not a marketing provider")
+		assert.ErrorContains(t, err, "marketing emails: emails no longer leave through mailjet")
 	})
 
 	t.Run("the same assignment already stored is grandfathered", func(t *testing.T) {
@@ -112,7 +111,7 @@ func TestWorkspaceService_UpdateWorkspace_MarketingProviderGuard(t *testing.T) {
 		deps.expectOwner(ctx, "ws1", "user-1")
 		existing := existingWorkspaceForUpdate()
 		existing.Settings.MarketingEmailProviderID = "int-mailjet"
-		deps.repo.EXPECT().GetByID(gomock.Any(), "ws1").Return(existing, nil).Times(1)
+		deps.repo.EXPECT().GetByID(gomock.Any(), "ws1").Return(existing, nil).MinTimes(1)
 		deps.repo.EXPECT().Update(gomock.Any(), gomock.Any()).Return(nil).Times(1)
 
 		settings := domain.WorkspaceSettings{MarketingEmailProviderID: "int-mailjet", Timezone: "UTC", DefaultLanguage: "en", Languages: []string{"en"}}
@@ -128,7 +127,7 @@ func TestWorkspaceService_UpdateWorkspace_Merge(t *testing.T) {
 		svc, deps := covWorkspaceService(gomock.NewController(t), nil, nil, nil)
 		deps.expectOwner(ctx, "ws1", "user-1")
 		existing := existingWorkspaceForUpdate()
-		deps.repo.EXPECT().GetByID(gomock.Any(), "ws1").Return(existing, nil).Times(1)
+		deps.repo.EXPECT().GetByID(gomock.Any(), "ws1").Return(existing, nil).MinTimes(1)
 		deps.repo.EXPECT().Update(gomock.Any(), gomock.Any()).
 			DoAndReturn(func(_ context.Context, ws *domain.Workspace) error {
 				assert.Equal(t, "New Name", ws.Name)
@@ -157,7 +156,7 @@ func TestWorkspaceService_UpdateWorkspace_Merge(t *testing.T) {
 		svc, deps := covWorkspaceService(gomock.NewController(t), nil, nil, nil)
 		deps.expectOwner(ctx, "ws1", "user-1")
 		deps.repo.EXPECT().GetByID(gomock.Any(), "ws1").
-			Return(existingWorkspaceForUpdate(), nil).Times(1)
+			Return(existingWorkspaceForUpdate(), nil).MinTimes(1)
 		deps.repo.EXPECT().Update(gomock.Any(), gomock.Any()).
 			DoAndReturn(func(_ context.Context, ws *domain.Workspace) error {
 				require.Len(t, ws.Settings.TemplateBlocks, 1)
@@ -180,7 +179,7 @@ func TestWorkspaceService_UpdateWorkspace_Merge(t *testing.T) {
 		svc, deps := covWorkspaceService(gomock.NewController(t), nil, nil, nil)
 		deps.expectOwner(ctx, "ws1", "user-1")
 		deps.repo.EXPECT().GetByID(gomock.Any(), "ws1").
-			Return(existingWorkspaceForUpdate(), nil).Times(1)
+			Return(existingWorkspaceForUpdate(), nil).MinTimes(1)
 		sentinel := errors.New("write failed")
 		deps.repo.EXPECT().Update(gomock.Any(), gomock.Any()).Return(sentinel).Times(1)
 

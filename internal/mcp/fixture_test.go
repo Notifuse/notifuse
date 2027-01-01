@@ -33,37 +33,38 @@ const (
 // fixture is one MCP server over HTTP with mocked services. Every request
 // carries the MCPCaller of testKeyID, as the /mcp handler would set it.
 type fixture struct {
-	t           *testing.T
-	auth        *mocks.MockAuthService
-	workspaces  *mocks.MockWorkspaceRepository
-	contacts    *mocks.MockContactService
-	contactRows *mocks.MockContactRepository
-	companies   *mocks.MockCompanyService
-	memberships *mocks.MockContactListRepository
-	contactList *mocks.MockContactListService
-	events      *mocks.MockCustomEventService
-	subscribe   *subscriptionStub
-	wsService   *mocks.MockWorkspaceServiceInterface
-	timeline    *mocks.MockContactTimelineService
-	lists       *mocks.MockListService
-	segments    *mocks.MockSegmentService
-	segmentRows *mocks.MockSegmentRepository
-	templates   *mocks.MockTemplateService
-	broadcasts  *mocks.MockBroadcastService
-	bcastRows   *mocks.MockBroadcastRepository
-	notifs      *mocks.MockTransactionalNotificationService
-	notifRows   *mocks.MockTransactionalNotificationRepository
-	messages    *mocks.MockMessageHistoryService
-	analytics   *mocks.MockAnalyticsService
-	automations *mocks.MockAutomationService
-	autoRows    *mocks.MockAutomationRepository
-	blog        *mocks.MockBlogService
-	categories  *mocks.MockBlogCategoryRepository
-	recorder    *mocks.MockAuditLogRecorder
-	limiter     *ratelimiter.RateLimiter
-	server      *Server
-	url         string
-	keyID       string
+	t            *testing.T
+	auth         *mocks.MockAuthService
+	workspaces   *mocks.MockWorkspaceRepository
+	contacts     *mocks.MockContactService
+	contactRows  *mocks.MockContactRepository
+	companies    *mocks.MockCompanyService
+	memberships  *mocks.MockContactListRepository
+	contactList  *mocks.MockContactListService
+	events       *mocks.MockCustomEventService
+	subscribe    *subscriptionStub
+	wsService    *mocks.MockWorkspaceServiceInterface
+	timeline     *mocks.MockContactTimelineService
+	lists        *mocks.MockListService
+	segments     *mocks.MockSegmentService
+	segmentRows  *mocks.MockSegmentRepository
+	templates    *mocks.MockTemplateService
+	broadcasts   *mocks.MockBroadcastService
+	bcastRows    *mocks.MockBroadcastRepository
+	notifs       *mocks.MockTransactionalNotificationService
+	notifRows    *mocks.MockTransactionalNotificationRepository
+	messages     *mocks.MockMessageHistoryService
+	suppressions *mocks.MockSuppressionService
+	analytics    *mocks.MockAnalyticsService
+	automations  *mocks.MockAutomationService
+	autoRows     *mocks.MockAutomationRepository
+	blog         *mocks.MockBlogService
+	categories   *mocks.MockBlogCategoryRepository
+	recorder     *mocks.MockAuditLogRecorder
+	limiter      *ratelimiter.RateLimiter
+	server       *Server
+	url          string
+	keyID        string
 	// caller, when set, is the MCPCaller every request carries; by default a
 	// header key of keyID.
 	caller *domain.MCPCaller
@@ -75,35 +76,36 @@ func newFixture(t *testing.T, tools ...*Tool) *fixture {
 	t.Helper()
 	ctrl := gomock.NewController(nonFatalReporter{t})
 	f := &fixture{
-		t:           t,
-		auth:        mocks.NewMockAuthService(ctrl),
-		workspaces:  mocks.NewMockWorkspaceRepository(ctrl),
-		contacts:    mocks.NewMockContactService(ctrl),
-		contactRows: mocks.NewMockContactRepository(ctrl),
-		companies:   mocks.NewMockCompanyService(ctrl),
-		memberships: mocks.NewMockContactListRepository(ctrl),
-		contactList: mocks.NewMockContactListService(ctrl),
-		events:      mocks.NewMockCustomEventService(ctrl),
-		subscribe:   &subscriptionStub{t: t},
-		wsService:   mocks.NewMockWorkspaceServiceInterface(ctrl),
-		timeline:    mocks.NewMockContactTimelineService(ctrl),
-		lists:       mocks.NewMockListService(ctrl),
-		segments:    mocks.NewMockSegmentService(ctrl),
-		segmentRows: mocks.NewMockSegmentRepository(ctrl),
-		templates:   mocks.NewMockTemplateService(ctrl),
-		broadcasts:  mocks.NewMockBroadcastService(ctrl),
-		bcastRows:   mocks.NewMockBroadcastRepository(ctrl),
-		notifs:      mocks.NewMockTransactionalNotificationService(ctrl),
-		notifRows:   mocks.NewMockTransactionalNotificationRepository(ctrl),
-		messages:    mocks.NewMockMessageHistoryService(ctrl),
-		analytics:   mocks.NewMockAnalyticsService(ctrl),
-		automations: mocks.NewMockAutomationService(ctrl),
-		autoRows:    mocks.NewMockAutomationRepository(ctrl),
-		blog:        mocks.NewMockBlogService(ctrl),
-		categories:  mocks.NewMockBlogCategoryRepository(ctrl),
-		recorder:    mocks.NewMockAuditLogRecorder(ctrl),
-		limiter:     ratelimiter.NewRateLimiter(),
-		keyID:       testKeyID,
+		t:            t,
+		auth:         mocks.NewMockAuthService(ctrl),
+		workspaces:   mocks.NewMockWorkspaceRepository(ctrl),
+		contacts:     mocks.NewMockContactService(ctrl),
+		contactRows:  mocks.NewMockContactRepository(ctrl),
+		companies:    mocks.NewMockCompanyService(ctrl),
+		memberships:  mocks.NewMockContactListRepository(ctrl),
+		contactList:  mocks.NewMockContactListService(ctrl),
+		events:       mocks.NewMockCustomEventService(ctrl),
+		subscribe:    &subscriptionStub{t: t},
+		wsService:    mocks.NewMockWorkspaceServiceInterface(ctrl),
+		timeline:     mocks.NewMockContactTimelineService(ctrl),
+		lists:        mocks.NewMockListService(ctrl),
+		segments:     mocks.NewMockSegmentService(ctrl),
+		segmentRows:  mocks.NewMockSegmentRepository(ctrl),
+		templates:    mocks.NewMockTemplateService(ctrl),
+		broadcasts:   mocks.NewMockBroadcastService(ctrl),
+		bcastRows:    mocks.NewMockBroadcastRepository(ctrl),
+		notifs:       mocks.NewMockTransactionalNotificationService(ctrl),
+		notifRows:    mocks.NewMockTransactionalNotificationRepository(ctrl),
+		messages:     mocks.NewMockMessageHistoryService(ctrl),
+		suppressions: mocks.NewMockSuppressionService(ctrl),
+		analytics:    mocks.NewMockAnalyticsService(ctrl),
+		automations:  mocks.NewMockAutomationService(ctrl),
+		autoRows:     mocks.NewMockAutomationRepository(ctrl),
+		blog:         mocks.NewMockBlogService(ctrl),
+		categories:   mocks.NewMockBlogCategoryRepository(ctrl),
+		recorder:     mocks.NewMockAuditLogRecorder(ctrl),
+		limiter:      ratelimiter.NewRateLimiter(),
+		keyID:        testKeyID,
 	}
 	t.Cleanup(f.limiter.Stop)
 	f.limiter.SetPolicy(RateLimitNamespace, 120, time.Minute)
@@ -130,6 +132,7 @@ func newFixture(t *testing.T, tools ...*Tool) *fixture {
 		Transactional:    f.notifs,
 		NotificationRows: f.notifRows,
 		Messages:         f.messages,
+		Suppressions:     f.suppressions,
 		Analytics:        f.analytics,
 		Automations:      f.automations,
 		AutomationRows:   f.autoRows,

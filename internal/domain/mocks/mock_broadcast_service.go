@@ -79,18 +79,18 @@ func (mr *MockBroadcastServiceMockRecorder) DeleteBroadcast(arg0, arg1 interface
 }
 
 // EstimateAudience mocks base method.
-func (m *MockBroadcastService) EstimateAudience(arg0 context.Context, arg1 string, arg2 domain.AudienceSettings) (int, error) {
+func (m *MockBroadcastService) EstimateAudience(arg0 context.Context, arg1 string, arg2 domain.AudienceSettings, arg3 bool) (int, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "EstimateAudience", arg0, arg1, arg2)
+	ret := m.ctrl.Call(m, "EstimateAudience", arg0, arg1, arg2, arg3)
 	ret0, _ := ret[0].(int)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // EstimateAudience indicates an expected call of EstimateAudience.
-func (mr *MockBroadcastServiceMockRecorder) EstimateAudience(arg0, arg1, arg2 interface{}) *gomock.Call {
+func (mr *MockBroadcastServiceMockRecorder) EstimateAudience(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "EstimateAudience", reflect.TypeOf((*MockBroadcastService)(nil).EstimateAudience), arg0, arg1, arg2)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "EstimateAudience", reflect.TypeOf((*MockBroadcastService)(nil).EstimateAudience), arg0, arg1, arg2, arg3)
 }
 
 // GetBroadcast mocks base method.

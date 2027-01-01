@@ -123,9 +123,16 @@ func TestBroadcastEstimateAudience(t *testing.T) {
 		require.Equal(t, http.StatusOK, status)
 		return count
 	}
+	// estimateNotice estimates the audience of a broadcast that also goes to who unsubscribed.
+	estimateNotice := func(t *testing.T, audience map[string]interface{}) int {
+		t.Helper()
+		status, count := estimateRaw(t, map[string]interface{}{"workspace_id": workspace.ID, "audience": audience, "commercial": false})
+		require.Equal(t, http.StatusOK, status)
+		return count
+	}
 
 	t.Run("the estimate of the list is the recipient count of a real send", func(t *testing.T) {
-		audience := map[string]interface{}{"list": list.ID, "exclude_unsubscribed": true}
+		audience := map[string]interface{}{"list": list.ID}
 		estimated := estimate(t, audience)
 		assert.Equal(t, 4, estimated, "alice, bob, and the two blocked contacts")
 
@@ -172,11 +179,11 @@ func TestBroadcastEstimateAudience(t *testing.T) {
 		require.Equal(t, http.StatusOK, resp.StatusCode, "get broadcast: %s", body)
 		var sent struct {
 			Broadcast struct {
-				EnqueuedCount int `json:"enqueued_count"`
+				AudienceTotal int `json:"audience_total"`
 			} `json:"broadcast"`
 		}
 		require.NoError(t, json.Unmarshal(body, &sent))
-		assert.Equal(t, estimated, sent.Broadcast.EnqueuedCount)
+		assert.Equal(t, estimated, sent.Broadcast.AudienceTotal)
 		assert.Equal(t, map[string]string{
 			email("alice"):      "sent",
 			email("bob"):        "sent",
@@ -185,20 +192,26 @@ func TestBroadcastEstimateAudience(t *testing.T) {
 		}, broadcastOutcomes(t, db, broadcastID))
 	})
 
-	t.Run("exclude_unsubscribed omitted counts as true", func(t *testing.T) {
+	t.Run("a commercial broadcast, said or not", func(t *testing.T) {
 		assert.Equal(t, 4, estimate(t, map[string]interface{}{"list": list.ID}))
+		status, count := estimateRaw(t, map[string]interface{}{"workspace_id": workspace.ID, "audience": map[string]interface{}{"list": list.ID}, "commercial": true})
+		assert.Equal(t, http.StatusOK, status)
+		assert.Equal(t, 4, count)
+	})
+
+	t.Run("the setting of the previous version is refused", func(t *testing.T) {
+		status, _ := estimateRaw(t, map[string]interface{}{"workspace_id": workspace.ID, "audience": map[string]interface{}{"list": list.ID, "exclude_unsubscribed": false}})
+		assert.Equal(t, http.StatusBadRequest, status)
 	})
 
 	t.Run("keeping unsubscribed contacts adds the unsubscribed one only", func(t *testing.T) {
-		assert.Equal(t, 5, estimate(t, map[string]interface{}{"list": list.ID, "exclude_unsubscribed": false}),
+		assert.Equal(t, 5, estimateNotice(t, map[string]interface{}{"list": list.ID}),
 			"erin too, never the pending contact")
 	})
 
 	t.Run("a segment narrows the list", func(t *testing.T) {
 		assert.Equal(t, 1, estimate(t, map[string]interface{}{"list": list.ID, "segments": []string{segmentA}}), "alice")
-		assert.Equal(t, 2, estimate(t, map[string]interface{}{
-			"list": list.ID, "segments": []string{segmentA}, "exclude_unsubscribed": false,
-		}), "alice and erin")
+		assert.Equal(t, 2, estimateNotice(t, map[string]interface{}{"list": list.ID, "segments": []string{segmentA}}), "alice and erin")
 	})
 
 	t.Run("a segment matching nobody, or an unknown list, gives 0", func(t *testing.T) {

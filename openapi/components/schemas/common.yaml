@@ -61,11 +61,11 @@ InvalidStateErrorResponse:
           example: schedule
         status:
           type: string
-          example: processing
+          example: sending
         reason:
           type: string
           description: What refused the action beyond the status, or what to do first. Absent when the status says it all.
-          example: 'Cancel it first: cancelling empties its email queue.'
+          example: Some of its emails exist already, so it cannot go back to draft
   required:
     - error
     - invalid_state

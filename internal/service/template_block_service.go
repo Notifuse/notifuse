@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
@@ -45,13 +47,6 @@ func (s *TemplateBlockService) CreateTemplateBlock(ctx context.Context, workspac
 		)
 	}
 
-	// Get the existing workspace
-	workspace, err := s.repo.GetByID(ctx, workspaceID)
-	if err != nil {
-		s.logger.WithField("workspace_id", workspaceID).WithField("error", err.Error()).Error("Failed to get workspace")
-		return fmt.Errorf("failed to get workspace: %w", err)
-	}
-
 	// Ensure block has an ID and timestamps
 	if block.ID == "" {
 		block.ID = uuid.New().String()
@@ -72,19 +67,21 @@ func (s *TemplateBlockService) CreateTemplateBlock(ctx context.Context, workspac
 		return fmt.Errorf("invalid template block: block kind is required")
 	}
 
-	// Check for duplicate ID
-	for _, existingBlock := range workspace.Settings.TemplateBlocks {
-		if existingBlock.ID == block.ID {
-			return fmt.Errorf("template block with id %s already exists", block.ID)
+	duplicate := false
+	_, err = s.repo.Change(ctx, workspaceID, func(workspace *domain.Workspace) error {
+		for _, existingBlock := range workspace.Settings.TemplateBlocks {
+			if existingBlock.ID == block.ID {
+				duplicate = true
+				return fmt.Errorf("template block with id %s already exists", block.ID)
+			}
 		}
+		workspace.Settings.TemplateBlocks = append(workspace.Settings.TemplateBlocks, *block)
+		return nil
+	})
+	if duplicate {
+		return err
 	}
-
-	// Add block to workspace settings
-	workspace.Settings.TemplateBlocks = append(workspace.Settings.TemplateBlocks, *block)
-	workspace.UpdatedAt = time.Now().UTC()
-
-	// Update workspace
-	if err := s.repo.Update(ctx, workspace); err != nil {
+	if err != nil {
 		s.logger.WithField("workspace_id", workspaceID).WithField("block_id", block.ID).WithField("error", err.Error()).Error("Failed to create template block")
 		return fmt.Errorf("failed to create template block: %w", err)
 	}
@@ -176,13 +173,6 @@ func (s *TemplateBlockService) UpdateTemplateBlock(ctx context.Context, workspac
 		)
 	}
 
-	// Get the existing workspace
-	workspace, err := s.repo.GetByID(ctx, workspaceID)
-	if err != nil {
-		s.logger.WithField("workspace_id", workspaceID).WithField("error", err.Error()).Error("Failed to get workspace")
-		return fmt.Errorf("failed to get workspace: %w", err)
-	}
-
 	// Validate block
 	if block.Name == "" {
 		return fmt.Errorf("invalid template block: name is required")
@@ -195,26 +185,23 @@ func (s *TemplateBlockService) UpdateTemplateBlock(ctx context.Context, workspac
 	}
 
 	// Find and update the block
-	found := false
-	for i := range workspace.Settings.TemplateBlocks {
-		if workspace.Settings.TemplateBlocks[i].ID == block.ID {
-			// Preserve Created timestamp
-			block.Created = workspace.Settings.TemplateBlocks[i].Created
-			block.Updated = time.Now().UTC()
-			workspace.Settings.TemplateBlocks[i] = *block
-			found = true
-			break
+	_, err = s.repo.Change(ctx, workspaceID, func(workspace *domain.Workspace) error {
+		for i := range workspace.Settings.TemplateBlocks {
+			if workspace.Settings.TemplateBlocks[i].ID == block.ID {
+				// Preserve Created timestamp
+				block.Created = workspace.Settings.TemplateBlocks[i].Created
+				block.Updated = time.Now().UTC()
+				workspace.Settings.TemplateBlocks[i] = *block
+				return nil
+			}
 		}
-	}
-
-	if !found {
 		return &domain.ErrTemplateBlockNotFound{Message: fmt.Sprintf("template block with id %s not found", block.ID)}
+	})
+	var notFound *domain.ErrTemplateBlockNotFound
+	if errors.As(err, &notFound) {
+		return err
 	}
-
-	workspace.UpdatedAt = time.Now().UTC()
-
-	// Update workspace
-	if err := s.repo.Update(ctx, workspace); err != nil {
+	if err != nil {
 		s.logger.WithField("workspace_id", workspaceID).WithField("block_id", block.ID).WithField("error", err.Error()).Error("Failed to update template block")
 		return fmt.Errorf("failed to update template block: %w", err)
 	}
@@ -239,33 +226,20 @@ func (s *TemplateBlockService) DeleteTemplateBlock(ctx context.Context, workspac
 		)
 	}
 
-	// Get the existing workspace
-	workspace, err := s.repo.GetByID(ctx, workspaceID)
-	if err != nil {
-		s.logger.WithField("workspace_id", workspaceID).WithField("error", err.Error()).Error("Failed to get workspace")
-		return fmt.Errorf("failed to get workspace: %w", err)
-	}
-
 	// Find and remove the block
-	found := false
-	newBlocks := make([]domain.TemplateBlock, 0, len(workspace.Settings.TemplateBlocks))
-	for _, block := range workspace.Settings.TemplateBlocks {
-		if block.ID == id {
-			found = true
-			continue
+	_, err = s.repo.Change(ctx, workspaceID, func(workspace *domain.Workspace) error {
+		kept := slices.DeleteFunc(slices.Clone(workspace.Settings.TemplateBlocks), func(block domain.TemplateBlock) bool { return block.ID == id })
+		if len(kept) == len(workspace.Settings.TemplateBlocks) {
+			return &domain.ErrTemplateBlockNotFound{Message: fmt.Sprintf("template block with id %s not found", id)}
 		}
-		newBlocks = append(newBlocks, block)
+		workspace.Settings.TemplateBlocks = kept
+		return nil
+	})
+	var notFound *domain.ErrTemplateBlockNotFound
+	if errors.As(err, &notFound) {
+		return err
 	}
-
-	if !found {
-		return &domain.ErrTemplateBlockNotFound{Message: fmt.Sprintf("template block with id %s not found", id)}
-	}
-
-	workspace.Settings.TemplateBlocks = newBlocks
-	workspace.UpdatedAt = time.Now().UTC()
-
-	// Update workspace
-	if err := s.repo.Update(ctx, workspace); err != nil {
+	if err != nil {
 		s.logger.WithField("workspace_id", workspaceID).WithField("block_id", id).WithField("error", err.Error()).Error("Failed to delete template block")
 		return fmt.Errorf("failed to delete template block: %w", err)
 	}

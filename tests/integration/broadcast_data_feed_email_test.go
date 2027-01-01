@@ -127,8 +127,7 @@ func TestBroadcastDataFeedEmailRendering(t *testing.T) {
 				Headers: []domain.DataFeedHeader{},
 			}),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}))
 		require.NoError(t, err)
 
@@ -236,8 +235,7 @@ func TestBroadcastDataFeedEmailRendering(t *testing.T) {
 				Headers: []domain.DataFeedHeader{},
 			}),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}))
 		require.NoError(t, err)
 
@@ -333,8 +331,7 @@ func TestBroadcastDataFeedEmailRendering(t *testing.T) {
 				&fetchedAt,
 			),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}))
 		require.NoError(t, err)
 
@@ -481,8 +478,7 @@ func TestRecipientFeedEmailRendering(t *testing.T) {
 				Headers: []domain.DataFeedHeader{},
 			}),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}))
 		require.NoError(t, err)
 
@@ -592,8 +588,7 @@ func TestRecipientFeedEmailRendering(t *testing.T) {
 				Headers: []domain.DataFeedHeader{},
 			}),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}))
 		require.NoError(t, err)
 
@@ -700,8 +695,7 @@ func TestRecipientFeedEmailRendering(t *testing.T) {
 				Headers: []domain.DataFeedHeader{},
 			}),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}))
 		require.NoError(t, err)
 
@@ -813,8 +807,7 @@ func TestRecipientFeedEmailRendering(t *testing.T) {
 				Headers: []domain.DataFeedHeader{},
 			}),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}))
 		require.NoError(t, err)
 
@@ -912,8 +905,7 @@ func TestRecipientFeedEmailRendering(t *testing.T) {
 				Headers: []domain.DataFeedHeader{},
 			}),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}))
 		require.NoError(t, err)
 

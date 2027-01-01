@@ -604,6 +604,26 @@ func configurationSetFor(cfg *domain.AmazonSESSettings, integrationID string) (n
 	return fmt.Sprintf("notifuse-%s", integrationID), true
 }
 
+// eventTopicName names the topic that delivers the events of an integration.
+func eventTopicName(integrationID string) string { return "notifuse-ses-" + integrationID }
+
+// EnsureEventTopic implements domain.EventTopicProvider. AWS answers the topic that exists when
+// there is one of this name.
+func (s *SESService) EnsureEventTopic(ctx context.Context, integrationID string, providerConfig *domain.EmailProvider) (string, error) {
+	if providerConfig == nil || providerConfig.SES == nil {
+		return "", ErrInvalidSESConfig
+	}
+	_, client, err := s.getClients(*providerConfig.SES)
+	if err != nil {
+		return "", err
+	}
+	topic, err := client.CreateTopicWithContext(ctx, &sns.CreateTopicInput{Name: aws.String(eventTopicName(integrationID))})
+	if err != nil {
+		return "", fmt.Errorf("failed to create SNS topic: %w", err)
+	}
+	return aws.StringValue(topic.TopicArn), nil
+}
+
 // RegisterWebhooks implements the domain.WebhookProvider interface for SES
 func (s *SESService) RegisterWebhooks(
 	ctx context.Context,
@@ -640,7 +660,7 @@ func (s *SESService) RegisterWebhooks(
 
 	// First, create the SNS topic that will receive the events
 	topicConfig := domain.SESTopicConfig{
-		TopicName:            fmt.Sprintf("notifuse-ses-%s", integrationID),
+		TopicName:            eventTopicName(integrationID),
 		Protocol:             "https",
 		NotificationEndpoint: webhookURL,
 	}

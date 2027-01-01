@@ -46,7 +46,7 @@ func TestFullQueueAnswersOnlyTheKeysItKnows(t *testing.T) {
 
 	result, err := admission.Send(context.Background(), order("ada@example.test", "order-0"))
 	require.NoError(t, err)
-	assert.Equal(t, domain.DirectSendResult{MessageID: first, AlreadyKnown: true}, result)
+	assert.Equal(t, domain.DirectSendResult{MessageID: first, AlreadyKnown: true, Status: domain.MessageStatusPending}, result)
 	_, err = admission.Send(context.Background(), order("grace@example.test", "order-new"))
 	assert.ErrorIs(t, err, domain.ErrSendingBusy)
 	assert.Equal(t, before, b.admissionRows(), "neither call writes anything")
@@ -191,11 +191,15 @@ func TestRefusedRelaunchWritesNothing(t *testing.T) {
 	}{
 		"an email still to be sent": {b.admission, waiting, "still_running"},
 		"in demo mode":              {b.newAdmission(b.builder, b.index, true), failed, "demo_mode"},
-		"a full queue":              {b.newLimitedAdmission(b.builder, 1), failed, "busy"},
+		"a full queue":              {b.newLimitedAdmission(b.builder, 1), failed, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := tt.admission.Relaunch(context.Background(), b.id, tt.id)
-			requireRelaunchRefused(t, err, tt.reason)
+			if tt.reason == "" {
+				assert.ErrorIs(t, err, domain.ErrSendingBusy)
+			} else {
+				requireRelaunchRefused(t, err, tt.reason)
+			}
 			assert.Equal(t, before, b.admissionRows())
 		})
 	}

@@ -36,7 +36,7 @@ func (m *MockWebhookRegistrationService) EXPECT() *MockWebhookRegistrationServic
 }
 
 // DeleteIntegrationResources mocks base method.
-func (m *MockWebhookRegistrationService) DeleteIntegrationResources(arg0 context.Context, arg1, arg2 string) error {
+func (m *MockWebhookRegistrationService) DeleteIntegrationResources(arg0 context.Context, arg1 string, arg2 *domain.Integration) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "DeleteIntegrationResources", arg0, arg1, arg2)
 	ret0, _ := ret[0].(error)

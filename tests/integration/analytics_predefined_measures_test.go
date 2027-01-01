@@ -107,7 +107,7 @@ func TestAnalyticsBroadcastMeasures(t *testing.T) {
 	raw := postRawOK(t, client, "/api/broadcasts.create", fmt.Sprintf(`{
 		"workspace_id": %q,
 		"name": "Sent for real",
-		"audience": {"list": %q, "exclude_unsubscribed": true},
+		"audience": {"list": %q},
 		"test_settings": {"enabled": false, "variations": [{"template_id": %q}]}
 	}`, workspace.ID, list.ID, template.ID), http.StatusCreated)
 	var created struct {

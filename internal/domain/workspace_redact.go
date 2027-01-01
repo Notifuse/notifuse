@@ -157,7 +157,9 @@ func (i *Integration) Redact() {
 	}
 
 	// It never has a hint: the one of SES is not secret, but tells the AWS account.
-	record("webhook_secret", "", i.EncryptedWebhookSecret)
+	if i.WebhookSecret != WebhookSecretMissing {
+		record("webhook_secret", "", i.EncryptedWebhookSecret)
+	}
 
 	// nil rather than an empty map, so "no credentials configured" serialises as
 	// an absent field instead of {}.

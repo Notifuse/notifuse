@@ -313,94 +313,41 @@ func TestBroadcastRepository_GetBroadcast_Success(t *testing.T) {
 	assert.Equal(t, domain.BroadcastABPhaseWaitingWinner, broadcast.ABPhase)
 	assert.Equal(t, 12, broadcast.AudienceTotal)
 	assert.Nil(t, broadcast.WinningTemplate)
-	// What the previous version answered is still there.
-	assert.Equal(t, 12, broadcast.EnqueuedCount)
-	assert.True(t, broadcast.Audience.ExcludeUnsubscribed)
-	assert.Equal(t, domain.ScheduleSettings{IsScheduled: true, ScheduledDate: "2026-12-31", ScheduledTime: "09:30", Timezone: "UTC"}, broadcast.Schedule)
+	require.NotNil(t, broadcast.ScheduledAt)
+	assert.Equal(t, time.Date(2026, 12, 31, 9, 30, 0, 0, time.UTC), broadcast.ScheduledAt.UTC())
 	assert.Equal(t, 90, broadcast.TestPausedSeconds)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
-// TestBroadcastRepository_GetBroadcast_NullPauseReason tests that the repository
-// can correctly handle NULL pause_reason values (simulating migrated old broadcasts).
-// This regression test ensures we don't reintroduce the bug where NULL values
-// couldn't be scanned into non-nullable string fields.
-func TestBroadcastRepository_GetBroadcast_NullPauseReason(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
+// TestBroadcastRepository_GetBroadcast_ReadsWhyItStopped tests the columns that are NULL as long as
+// the broadcast goes on.
+func TestBroadcastRepository_GetBroadcast_ReadsWhyItStopped(t *testing.T) {
+	for name, tc := range map[string]struct {
+		status  domain.BroadcastStatus
+		row     map[string]driver.Value
+		paused  domain.BroadcastPauseCause
+		failure domain.BroadcastFailureReason
+	}{
+		"draft":  {status: domain.BroadcastStatusDraft},
+		"paused": {status: domain.BroadcastStatusPaused, row: map[string]driver.Value{"paused_at": time.Now(), "pause_cause": "late"}, paused: domain.BroadcastPauseCauseLate},
+		"failed": {status: domain.BroadcastStatusFailed, row: map[string]driver.Value{"failed_at": time.Now(), "failure_reason": "some reason"}, failure: "some reason"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			workspaces := mocks.NewMockWorkspaceRepository(gomock.NewController(t))
+			db, mock, err := sqlmock.New()
+			require.NoError(t, err)
+			defer func() { _ = db.Close() }()
+			workspaces.EXPECT().GetConnection(gomock.Any(), "ws123").Return(db, nil)
+			mock.ExpectQuery("SELECT").WithArgs("bc123", "ws123").
+				WillReturnRows(sqlmock.NewRows(broadcastListColumnNames).AddRow(broadcastRow("bc123", tc.status, tc.row)...))
 
-	mockWorkspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
-	repo := NewBroadcastRepository(mockWorkspaceRepo)
-
-	db, mock, err := sqlmock.New()
-	require.NoError(t, err)
-	defer func() { _ = db.Close() }()
-
-	ctx := context.Background()
-	workspaceID := "ws123"
-	broadcastID := "bc123"
-
-	mockWorkspaceRepo.EXPECT().
-		GetConnection(gomock.Any(), workspaceID).
-		Return(db, nil)
-
-	// Create mock rows with NULL pause_reason (simulating migrated data)
-	rows := sqlmock.NewRows(broadcastListColumnNames).
-		AddRow(broadcastRow(broadcastID, domain.BroadcastStatusDraft, nil)...)
-
-	mock.ExpectQuery("SELECT").
-		WithArgs(broadcastID, workspaceID).
-		WillReturnRows(rows)
-
-	broadcast, err := repo.GetBroadcast(ctx, workspaceID, broadcastID)
-	assert.NoError(t, err, "Should successfully scan broadcast with NULL pause_reason")
-	assert.NotNil(t, broadcast)
-	assert.Equal(t, broadcastID, broadcast.ID)
-	assert.Equal(t, workspaceID, broadcast.WorkspaceID)
-	assert.Equal(t, "Test Broadcast", broadcast.Name)
-	assert.Nil(t, broadcast.PauseReason, "NULL pause_reason should be scanned as nil pointer")
-	assert.NoError(t, mock.ExpectationsWereMet())
-}
-
-// TestBroadcastRepository_GetBroadcast_WithPauseReason tests that the repository
-// correctly handles non-NULL pause_reason values.
-func TestBroadcastRepository_GetBroadcast_WithPauseReason(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-
-	mockWorkspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
-	repo := NewBroadcastRepository(mockWorkspaceRepo)
-
-	db, mock, err := sqlmock.New()
-	require.NoError(t, err)
-	defer func() { _ = db.Close() }()
-
-	ctx := context.Background()
-	workspaceID := "ws123"
-	broadcastID := "bc123"
-	expectedReason := "Circuit breaker triggered: Email provider error"
-
-	mockWorkspaceRepo.EXPECT().
-		GetConnection(gomock.Any(), workspaceID).
-		Return(db, nil)
-
-	// Create mock rows with non-NULL pause_reason
-	rows := sqlmock.NewRows(broadcastListColumnNames).
-		AddRow(broadcastRow(broadcastID, domain.BroadcastStatusPaused, map[string]driver.Value{
-			"paused_at": time.Now(), "pause_cause": string(domain.BroadcastPauseCauseLate), "pause_reason": expectedReason,
-		})...)
-
-	mock.ExpectQuery("SELECT").
-		WithArgs(broadcastID, workspaceID).
-		WillReturnRows(rows)
-
-	broadcast, err := repo.GetBroadcast(ctx, workspaceID, broadcastID)
-	assert.NoError(t, err, "Should successfully scan broadcast with pause_reason")
-	assert.NotNil(t, broadcast)
-	assert.Equal(t, broadcastID, broadcast.ID)
-	assert.NotNil(t, broadcast.PauseReason, "Non-NULL pause_reason should be scanned as pointer")
-	assert.Equal(t, expectedReason, *broadcast.PauseReason, "Pause reason should match expected value")
-	assert.NoError(t, mock.ExpectationsWereMet())
+			broadcast, err := NewBroadcastRepository(workspaces).GetBroadcast(context.Background(), "ws123", "bc123")
+			require.NoError(t, err)
+			assert.Equal(t, tc.paused, broadcast.PauseCause)
+			assert.Equal(t, tc.failure, broadcast.FailureReason)
+			assert.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
 }
 
 // TestBroadcastRepository_GetBroadcast_ScanError tests that the repository

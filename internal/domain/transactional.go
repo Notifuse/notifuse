@@ -64,6 +64,9 @@ type TransactionalNotification struct {
 	TrackingSettings notifuse_mjml.TrackingSettings `json:"tracking_settings"`
 	Metadata         MapOfAny                       `json:"metadata,omitempty"`
 	IntegrationID    *string                        `json:"integration_id,omitempty"` // Set if notification is managed by an integration (e.g., Supabase)
+	// ValidityDuration is how long its emails can wait before they expire, in seconds. 0 leaves
+	// the engine its own duration.
+	ValidityDuration int `json:"validity_duration,omitempty"`
 
 	// System timestamps
 	CreatedAt time.Time  `json:"created_at"`
@@ -97,6 +100,7 @@ type TransactionalNotificationCreateParams struct {
 	Channels         ChannelTemplates               `json:"channels" validate:"required,min=1"`
 	TrackingSettings notifuse_mjml.TrackingSettings `json:"tracking_settings"`
 	Metadata         MapOfAny                       `json:"metadata,omitempty"`
+	ValidityDuration int                            `json:"validity_duration,omitempty"`
 }
 
 // TransactionalNotificationUpdateParams contains the parameters for updating an existing transactional notification
@@ -109,8 +113,26 @@ type TransactionalNotificationUpdateParams struct {
 	Channels         ChannelTemplates               `json:"channels,omitempty"`
 	TrackingSettings notifuse_mjml.TrackingSettings `json:"tracking_settings,omitempty"`
 	Metadata         MapOfAny                       `json:"metadata,omitempty"`
+	// ValidityDuration is a pointer so that an absent key, or a null, leaves it as it is, and 0 goes
+	// back to the duration of the engine.
+	ValidityDuration *int `json:"validity_duration,omitempty"`
 
 	trackingSettingsOmitted bool
+}
+
+// MinSendValidity and MaxSendValidity bound how long an email can be configured to wait before it
+// expires.
+const (
+	MinSendValidity = 2 * time.Minute
+	MaxSendValidity = 6 * 24 * time.Hour
+)
+
+// validateValidityDuration refuses a duration, in seconds, that the engine would not follow.
+func validateValidityDuration(field string, seconds int) error {
+	if shortest, longest := int(MinSendValidity.Seconds()), int(MaxSendValidity.Seconds()); seconds != 0 && (seconds < shortest || seconds > longest) {
+		return NewValidationError(fmt.Sprintf("%s must be between %d and %d seconds, or 0 for the default duration", field, shortest, longest))
+	}
+	return nil
 }
 
 // UnmarshalJSON decodes update parameters and records whether the body named
@@ -282,6 +304,9 @@ type TransactionalSendResult struct {
 	// PossibleDuplicate is true when an earlier email of the same external_id is recorded as not
 	// sent, but may have reached its recipient.
 	PossibleDuplicate bool
+	// Status is where the message is: pending for a new one. It is empty for a message that a
+	// version before 47.0 sent, which did not say.
+	Status MessageStatus
 }
 
 // Request and response types for transactional notifications
@@ -379,6 +404,10 @@ func (req *CreateTransactionalRequest) Validate() error {
 		return NewValidationError("notification must have at least one channel")
 	}
 
+	if err := validateValidityDuration("notification.validity_duration", req.Notification.ValidityDuration); err != nil {
+		return err
+	}
+
 	if err := notifuse_mjml.ValidateTrackingMode(req.Notification.TrackingSettings.TrackingMode); err != nil {
 		return NewValidationError(err.Error())
 	}
@@ -434,6 +463,12 @@ func (req *UpdateTransactionalRequest) Validate() error {
 		return NewValidationError("updates.name length must be between 1 and 255")
 	}
 
+	if req.Updates.ValidityDuration != nil {
+		if err := validateValidityDuration("updates.validity_duration", *req.Updates.ValidityDuration); err != nil {
+			return err
+		}
+	}
+
 	if err := notifuse_mjml.ValidateTrackingMode(req.Updates.TrackingSettings.TrackingMode); err != nil {
 		return NewValidationError(err.Error())
 	}
@@ -445,6 +480,7 @@ func (req *UpdateTransactionalRequest) Validate() error {
 		req.Updates.Description == nil &&
 		req.Updates.Channels == nil &&
 		req.Updates.Metadata == nil &&
+		req.Updates.ValidityDuration == nil &&
 		!req.Updates.TrackingSettingsSpecified() {
 		return NewValidationError("at least one field must be updated")
 	}

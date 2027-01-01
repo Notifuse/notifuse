@@ -312,65 +312,44 @@ func TestPersistSESInboundTopicARN_Refusals(t *testing.T) {
 // deletion.
 func TestDeleteIntegrationResources(t *testing.T) {
 	ctx := context.Background()
+	ses := &sesIntegrationWorkspace(domain.AmazonSESSettings{}).Integrations[0]
 
 	t.Run("webhooks, then the sending resources", func(t *testing.T) {
 		provider := &fakeSESProvider{}
 		f := newSESRegistrationFixture(t, provider, false)
-		f.workspaceRepo.EXPECT().GetByID(gomock.Any(), "ws-1").Return(sesIntegrationWorkspace(domain.AmazonSESSettings{}), nil)
-
-		require.NoError(t, f.svc.DeleteIntegrationResources(ctx, "ws-1", "int-1"))
+		require.NoError(t, f.svc.DeleteIntegrationResources(ctx, "ws-1", ses))
 		assert.Equal(t, []string{"unregister", "teardown"}, provider.calls)
 	})
 
 	t.Run("a failed unregistration still tears the resources down", func(t *testing.T) {
 		provider := &fakeSESProvider{unregisterErr: errors.New("access denied")}
 		f := newSESRegistrationFixture(t, provider, false)
-		f.workspaceRepo.EXPECT().GetByID(gomock.Any(), "ws-1").Return(sesIntegrationWorkspace(domain.AmazonSESSettings{}), nil)
-
-		require.NoError(t, f.svc.DeleteIntegrationResources(ctx, "ws-1", "int-1"))
+		require.NoError(t, f.svc.DeleteIntegrationResources(ctx, "ws-1", ses))
 		assert.Equal(t, []string{"unregister", "teardown"}, provider.calls)
 	})
 
 	t.Run("a failed teardown does not block the deletion", func(t *testing.T) {
 		provider := &fakeSESProvider{teardownErr: errors.New("tenant in use")}
 		f := newSESRegistrationFixture(t, provider, false)
-		f.workspaceRepo.EXPECT().GetByID(gomock.Any(), "ws-1").Return(sesIntegrationWorkspace(domain.AmazonSESSettings{}), nil)
-
-		require.NoError(t, f.svc.DeleteIntegrationResources(ctx, "ws-1", "int-1"))
+		require.NoError(t, f.svc.DeleteIntegrationResources(ctx, "ws-1", ses))
 	})
 
 	t.Run("a provider without sending resources only unregisters", func(t *testing.T) {
 		provider := &webhooksOnlyProvider{}
 		f := newSESRegistrationFixture(t, &fakeSESProvider{}, false)
 		f.svc.webhookProviders = map[domain.EmailProviderKind]domain.WebhookProvider{domain.EmailProviderKindMailgun: provider}
-		f.workspaceRepo.EXPECT().GetByID(gomock.Any(), "ws-1").Return(&domain.Workspace{ID: "ws-1", Integrations: domain.Integrations{{
-			ID: "int-1", EmailProvider: domain.EmailProvider{Kind: domain.EmailProviderKindMailgun},
-		}}}, nil)
+		mailgun := &domain.Integration{ID: "int-1", EmailProvider: domain.EmailProvider{Kind: domain.EmailProviderKindMailgun}}
 
-		require.NoError(t, f.svc.DeleteIntegrationResources(ctx, "ws-1", "int-1"))
+		require.NoError(t, f.svc.DeleteIntegrationResources(ctx, "ws-1", mailgun))
 		assert.Equal(t, 1, provider.unregistered)
-	})
-
-	t.Run("the integration is gone", func(t *testing.T) {
-		provider := &fakeSESProvider{}
-		f := newSESRegistrationFixture(t, provider, false)
-		f.workspaceRepo.EXPECT().GetByID(gomock.Any(), "ws-1").Return(&domain.Workspace{ID: "ws-1"}, nil)
-
-		err := f.svc.DeleteIntegrationResources(ctx, "ws-1", "int-1")
-
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "integration with ID int-1 not found")
-		assert.Empty(t, provider.calls)
 	})
 
 	t.Run("a provider kind without webhooks", func(t *testing.T) {
 		provider := &fakeSESProvider{}
 		f := newSESRegistrationFixture(t, provider, false)
-		f.workspaceRepo.EXPECT().GetByID(gomock.Any(), "ws-1").Return(&domain.Workspace{ID: "ws-1", Integrations: domain.Integrations{{
-			ID: "int-1", EmailProvider: domain.EmailProvider{Kind: domain.EmailProviderKindSMTP},
-		}}}, nil)
+		smtp := &domain.Integration{ID: "int-1", EmailProvider: domain.EmailProvider{Kind: domain.EmailProviderKindSMTP}}
 
-		err := f.svc.DeleteIntegrationResources(ctx, "ws-1", "int-1")
+		err := f.svc.DeleteIntegrationResources(ctx, "ws-1", smtp)
 
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "webhook registration not implemented for provider: smtp")

@@ -381,17 +381,6 @@ func TestEstimateAudienceRequest(t *testing.T) {
 		return req
 	}
 
-	t.Run("exclude_unsubscribed omitted or null means true, false and true kept", func(t *testing.T) {
-		for body, want := range map[string]bool{
-			`{"workspace_id":"ws","audience":{"list":"l1"}}`:                              true,
-			`{"workspace_id":"ws","audience":{"list":"l1","exclude_unsubscribed":null}}`:  true,
-			`{"workspace_id":"ws","audience":{"list":"l1","exclude_unsubscribed":false}}`: false,
-			`{"workspace_id":"ws","audience":{"list":"l1","exclude_unsubscribed":true}}`:  true,
-		} {
-			assert.Equal(t, want, decode(t, body).Audience.ExcludeUnsubscribed, body)
-		}
-	})
-
 	t.Run("workspace_id and list required", func(t *testing.T) {
 		req := decode(t, `{"audience":{"list":"l1"}}`)
 		require.EqualError(t, req.Validate(), "workspace_id is required")

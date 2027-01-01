@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -167,8 +168,6 @@ func (m *VariationMetrics) Scan(value interface{}) error {
 type AudienceSettings struct {
 	List     string   `json:"list,omitempty"`
 	Segments []string `json:"segments,omitempty"`
-	// ExcludeUnsubscribed says the same as Broadcast.Commercial, which is what is kept.
-	ExcludeUnsubscribed bool `json:"exclude_unsubscribed"`
 }
 
 // Value implements the driver.Valuer interface for database serialization
@@ -191,13 +190,11 @@ func (a *AudienceSettings) Scan(value interface{}) error {
 	return json.Unmarshal(cloned, a)
 }
 
-// ScheduleSettings defines when a broadcast will be sent
+// ScheduleSettings is a date as a person gives it.
 type ScheduleSettings struct {
-	IsScheduled          bool   `json:"is_scheduled"`
-	ScheduledDate        string `json:"scheduled_date,omitempty"` // Format: YYYY-MM-dd
-	ScheduledTime        string `json:"scheduled_time,omitempty"` // Format: HH:mm
-	Timezone             string `json:"timezone,omitempty"`       // IANA timezone format, e.g. "America/New_York"
-	UseRecipientTimezone bool   `json:"use_recipient_timezone"`
+	ScheduledDate string `json:"scheduled_date,omitempty"` // Format: YYYY-MM-dd
+	ScheduledTime string `json:"scheduled_time,omitempty"` // Format: HH:mm
+	Timezone      string `json:"timezone,omitempty"`       // IANA timezone format, e.g. "America/New_York"
 }
 
 // ParseScheduledDateTime parses the ScheduledDate and ScheduledTime fields and returns a time.Time
@@ -243,9 +240,7 @@ type Broadcast struct {
 	Commercial bool             `json:"commercial"`
 	Audience   AudienceSettings `json:"audience"`
 	// ScheduledAt is when it starts, or was to start.
-	ScheduledAt *time.Time `json:"scheduled_at,omitempty"`
-	// Schedule says ScheduledAt in the form of the previous version, in UTC.
-	Schedule      ScheduleSettings      `json:"schedule"`
+	ScheduledAt   *time.Time            `json:"scheduled_at,omitempty"`
 	TestSettings  BroadcastTestSettings `json:"test_settings"`
 	UTMParameters *UTMParameters        `json:"utm_parameters,omitempty"`
 	Metadata      MapOfAny              `json:"metadata,omitempty"`
@@ -259,9 +254,7 @@ type Broadcast struct {
 	// automatic winner is picked once the test duration has passed without it.
 	TestPausedSeconds int `json:"test_paused_seconds,omitempty"`
 	// AudienceTotal is how many contacts it is for, once it started.
-	AudienceTotal int `json:"audience_total"`
-	// EnqueuedCount says AudienceTotal under the name of the previous version.
-	EnqueuedCount int                    `json:"enqueued_count"`
+	AudienceTotal int                    `json:"audience_total"`
 	CreatedAt     time.Time              `json:"created_at"`
 	UpdatedAt     time.Time              `json:"updated_at"`
 	StartedAt     *time.Time             `json:"started_at,omitempty"`
@@ -269,7 +262,6 @@ type Broadcast struct {
 	CancelledAt   *time.Time             `json:"cancelled_at,omitempty"`
 	PausedAt      *time.Time             `json:"paused_at,omitempty"`
 	PauseCause    BroadcastPauseCause    `json:"pause_cause,omitempty"`
-	PauseReason   *string                `json:"pause_reason,omitempty"`
 	FailedAt      *time.Time             `json:"failed_at,omitempty"`
 	FailureReason BroadcastFailureReason `json:"failure_reason,omitempty"`
 
@@ -280,31 +272,6 @@ type Broadcast struct {
 	// BroadcastTrackingModeNoTracking (no open pixel, no click redirect; UTM
 	// parameters are kept).
 	TrackingMode string `json:"tracking_mode,omitempty"`
-}
-
-// broadcastPauseReasons says in a sentence why a broadcast is paused. A pause of its user needs none.
-var broadcastPauseReasons = map[BroadcastPauseCause]string{
-	BroadcastPauseCauseDataFeedError:   "A data feed could not be read.",
-	BroadcastPauseCauseSenderRemoved:   "The sender does not exist anymore.",
-	BroadcastPauseCauseTemplateDeleted: "The template does not exist anymore.",
-	BroadcastPauseCauseMonthlyCap:      "The monthly sending limit is reached.",
-	BroadcastPauseCauseUpgrade:         "The broadcast was paused during an upgrade.",
-	BroadcastPauseCauseLate:            "The broadcast is more than a day late.",
-}
-
-// FillPreviousFields says the audience, the date, the number of recipients and the pause of a broadcast the
-// way the previous version did too.
-func (b *Broadcast) FillPreviousFields() {
-	if reason := broadcastPauseReasons[b.PauseCause]; reason != "" && b.PauseReason == nil {
-		b.PauseReason = &reason
-	}
-	b.Audience.ExcludeUnsubscribed = b.Commercial
-	b.EnqueuedCount = b.AudienceTotal
-	b.Schedule = ScheduleSettings{}
-	if b.ScheduledAt != nil {
-		at := b.ScheduledAt.UTC()
-		b.Schedule = ScheduleSettings{IsScheduled: b.Status != BroadcastStatusDraft, ScheduledDate: at.Format("2006-01-02"), ScheduledTime: at.Format("15:04"), Timezone: "UTC"}
-	}
 }
 
 // BroadcastTrackingModeNoTracking turns tracking off for every recipient of a
@@ -391,8 +358,11 @@ func (b *Broadcast) Validate() error {
 // CreateBroadcastRequest defines the request to create a new broadcast.
 // Note: Scheduling must be done via the ScheduleBroadcastRequest after creation.
 type CreateBroadcastRequest struct {
-	WorkspaceID   string                `json:"workspace_id"`
-	Name          string                `json:"name"`
+	WorkspaceID string `json:"workspace_id"`
+	Name        string `json:"name"`
+	// Commercial is Broadcast.Commercial. None given means true: a notice that also goes to who
+	// unsubscribed is asked for explicitly.
+	Commercial    *bool                 `json:"commercial,omitempty"`
 	Audience      AudienceSettings      `json:"audience"`
 	TestSettings  BroadcastTestSettings `json:"test_settings"`
 	UTMParameters *UTMParameters        `json:"utm_parameters,omitempty"`
@@ -400,54 +370,63 @@ type CreateBroadcastRequest struct {
 	DataFeed      *DataFeedSettings     `json:"data_feed,omitempty"`
 	TrackingMode  string                `json:"tracking_mode,omitempty"`
 
-	// Written by UnmarshalJSON only. A request assembled in Go has no wire body to read
-	// presence from, so it keeps the exclude_unsubscribed value it was given.
-	audienceExcludeUnsubscribedOmitted bool
+	// retired is what the body asks in a way of the previous version, see retiredBroadcastKey.
+	retired error
 }
 
-// UnmarshalJSON decodes the request and records whether the audience carried
-// exclude_unsubscribed. A plain bool reads an omitted key as false, which would mail the
-// list's unsubscribed contacts to every API client that never heard of the key; Validate
-// turns an omitted key into true instead, the console's default. A null counts as
-// omitted.
+// retiredBroadcastKey refuses a key that the previous version read, and names what replaces it. Left
+// unread, it would send the broadcast to other people than its caller wants.
+func retiredBroadcastKey(body []byte) (sent, audience map[string]json.RawMessage, retired error) {
+	if err := json.Unmarshal(body, &sent); err != nil {
+		return nil, nil, err
+	}
+	if !jsonKeyOmitted(sent, "audience") {
+		if err := json.Unmarshal(sent["audience"], &audience); err != nil {
+			return nil, nil, err
+		}
+	}
+	if !jsonKeyOmitted(audience, "exclude_unsubscribed") {
+		return sent, audience, errors.New("audience.exclude_unsubscribed is replaced by commercial, next to audience: true leaves out the contacts who unsubscribed from the list")
+	}
+	return sent, audience, nil
+}
+
+// UnmarshalJSON decodes the request, and notes what it asks in a way of the previous version.
 func (r *CreateBroadcastRequest) UnmarshalJSON(data []byte) error {
 	// The alias drops the methods, so this does not recurse.
 	type alias CreateBroadcastRequest
 	if err := json.Unmarshal(data, (*alias)(r)); err != nil {
 		return err
 	}
-
-	var sent map[string]json.RawMessage
-	if err := json.Unmarshal(data, &sent); err != nil {
+	// A date given here would leave a draft without a word. An empty schedule asks for nothing.
+	var dated struct {
+		Schedule struct {
+			IsScheduled bool   `json:"is_scheduled"`
+			Date        string `json:"scheduled_date"`
+			Time        string `json:"scheduled_time"`
+		} `json:"schedule"`
+	}
+	if err := json.Unmarshal(data, &dated); err != nil {
 		return err
 	}
-
-	// The decode above has already accepted the audience as an object or a null.
-	var audience map[string]json.RawMessage
-	if !jsonKeyOmitted(sent, "audience") {
-		if err := json.Unmarshal(sent["audience"], &audience); err != nil {
-			return err
-		}
+	if _, _, r.retired = retiredBroadcastKey(data); r.retired == nil && (dated.Schedule.IsScheduled || dated.Schedule.Date != "" || dated.Schedule.Time != "") {
+		r.retired = errors.New("the schedule of a broadcast is not set by broadcasts.create: use broadcasts.schedule")
 	}
-	r.audienceExcludeUnsubscribedOmitted = jsonKeyOmitted(audience, "exclude_unsubscribed")
-
 	return nil
 }
 
 // Validate validates the create broadcast request
 func (r *CreateBroadcastRequest) Validate() (*Broadcast, error) {
-	audience := r.Audience
-	if r.audienceExcludeUnsubscribedOmitted {
-		audience.ExcludeUnsubscribed = true
+	if r.retired != nil {
+		return nil, r.retired
 	}
-
 	broadcast := &Broadcast{
 		WorkspaceID:   r.WorkspaceID,
 		Name:          r.Name,
 		Status:        BroadcastStatusDraft,
-		Commercial:    audience.ExcludeUnsubscribed,
+		Commercial:    r.Commercial == nil || *r.Commercial,
 		ABPhase:       BroadcastABPhaseNone,
-		Audience:      audience,
+		Audience:      r.Audience,
 		TestSettings:  r.TestSettings,
 		UTMParameters: r.UTMParameters,
 		Metadata:      r.Metadata,
@@ -475,9 +454,11 @@ func (r *CreateBroadcastRequest) Validate() (*Broadcast, error) {
 // BroadcastTestSettings are plain structs whose zero value is itself a legitimate payload, so their presence
 // is recorded at decode time instead. The date is not here: broadcasts.schedule sets it.
 type UpdateBroadcastRequest struct {
-	WorkspaceID   string                `json:"workspace_id"`
-	ID            string                `json:"id"`
-	Name          string                `json:"name"`
+	WorkspaceID string `json:"workspace_id"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	// Commercial is a patch: nil leaves the stored value alone.
+	Commercial    *bool                 `json:"commercial,omitempty"`
 	Audience      AudienceSettings      `json:"audience"`
 	TestSettings  BroadcastTestSettings `json:"test_settings"`
 	UTMParameters *UTMParameters        `json:"utm_parameters,omitempty"`
@@ -493,9 +474,11 @@ type UpdateBroadcastRequest struct {
 
 	// The audience is recorded one key at a time: its own keys are what a client patches,
 	// and each carries a separate decision about who the send reaches.
-	audienceListOmitted                bool
-	audienceSegmentsOmitted            bool
-	audienceExcludeUnsubscribedOmitted bool
+	audienceListOmitted     bool
+	audienceSegmentsOmitted bool
+
+	// retired is what the body asks in a way of the previous version, see retiredBroadcastKey.
+	retired error
 }
 
 // UnmarshalJSON decodes the request and records which patch keys the body actually
@@ -512,26 +495,15 @@ func (r *UpdateBroadcastRequest) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	var sent map[string]json.RawMessage
-	if err := json.Unmarshal(data, &sent); err != nil {
-		return err
-	}
-
-	r.testSettingsOmitted = jsonKeyOmitted(sent, "test_settings")
-
 	// An absent or null audience leaves no keys behind, so every one of them reads as
-	// omitted and the stored audience stands whole. The decode above has already accepted
-	// the value as an object or a null, so nothing else can be in there.
-	var audience map[string]json.RawMessage
-	if !jsonKeyOmitted(sent, "audience") {
-		if err := json.Unmarshal(sent["audience"], &audience); err != nil {
-			return err
-		}
+	// omitted and the stored audience stands whole.
+	sent, audience, retired := retiredBroadcastKey(data)
+	if r.retired = retired; retired == nil && !jsonKeyOmitted(sent, "schedule") {
+		r.retired = errors.New("the schedule of a broadcast is not set by broadcasts.update: use broadcasts.schedule, after broadcasts.unschedule when it is already scheduled")
 	}
-
+	r.testSettingsOmitted = jsonKeyOmitted(sent, "test_settings")
 	r.audienceListOmitted = jsonKeyOmitted(audience, "list")
 	r.audienceSegmentsOmitted = jsonKeyOmitted(audience, "segments")
-	r.audienceExcludeUnsubscribedOmitted = jsonKeyOmitted(audience, "exclude_unsubscribed")
 
 	return nil
 }
@@ -580,20 +552,17 @@ func (r *UpdateBroadcastRequest) Validate() error {
 	if r.Name == "" {
 		return fmt.Errorf("name is required")
 	}
-	return nil
+	return r.retired
 }
 
 // Edit returns the change the request asks for.
 func (r *UpdateBroadcastRequest) Edit() BroadcastEdit {
-	edit := BroadcastEdit{Name: &r.Name, UTM: r.UTMParameters, Metadata: r.Metadata, DataFeed: r.DataFeed}
+	edit := BroadcastEdit{Name: &r.Name, Commercial: r.Commercial, UTM: r.UTMParameters, Metadata: r.Metadata, DataFeed: r.DataFeed}
 	if !r.audienceListOmitted {
 		edit.List = &r.Audience.List
 	}
 	if !r.audienceSegmentsOmitted {
 		edit.Segments = &r.Audience.Segments
-	}
-	if !r.audienceExcludeUnsubscribedOmitted {
-		edit.Commercial = &r.Audience.ExcludeUnsubscribed
 	}
 	if !r.testSettingsOmitted {
 		edit.Test = &r.TestSettings
@@ -607,13 +576,14 @@ func (r *UpdateBroadcastRequest) Edit() BroadcastEdit {
 
 // ScheduleBroadcastRequest defines the request to schedule a broadcast
 type ScheduleBroadcastRequest struct {
-	WorkspaceID          string `json:"workspace_id"`
-	ID                   string `json:"id"`
-	SendNow              bool   `json:"send_now"`
-	ScheduledDate        string `json:"scheduled_date,omitempty"`
-	ScheduledTime        string `json:"scheduled_time,omitempty"`
-	Timezone             string `json:"timezone,omitempty"`
-	UseRecipientTimezone bool   `json:"use_recipient_timezone"`
+	WorkspaceID   string `json:"workspace_id"`
+	ID            string `json:"id"`
+	SendNow       bool   `json:"send_now"`
+	ScheduledDate string `json:"scheduled_date,omitempty"`
+	ScheduledTime string `json:"scheduled_time,omitempty"`
+	Timezone      string `json:"timezone,omitempty"`
+	// UseRecipientTimezone is refused: every contact is sent the broadcast at the same moment.
+	UseRecipientTimezone bool `json:"use_recipient_timezone,omitempty"`
 }
 
 // Validate validates the schedule broadcast request
@@ -624,6 +594,10 @@ func (r *ScheduleBroadcastRequest) Validate() error {
 
 	if r.ID == "" {
 		return fmt.Errorf("broadcast id is required")
+	}
+
+	if r.UseRecipientTimezone {
+		return fmt.Errorf("use_recipient_timezone is no longer supported: scheduled_date and scheduled_time are read in timezone, for every contact")
 	}
 
 	if !r.SendNow {
@@ -813,28 +787,20 @@ type BroadcastListResponse struct {
 type EstimateAudienceRequest struct {
 	WorkspaceID string           `json:"workspace_id"`
 	Audience    AudienceSettings `json:"audience"`
+	// Commercial is the one of the broadcast, true when none is given.
+	Commercial *bool `json:"commercial,omitempty"`
+
+	// retired is what the body asks in a way of the previous version, see retiredBroadcastKey.
+	retired error
 }
 
-// UnmarshalJSON reads an omitted or null exclude_unsubscribed as true, as
-// broadcasts.create does, so the estimate counts what that broadcast would send to.
+// UnmarshalJSON decodes the request, and notes what it asks in a way of the previous version.
 func (r *EstimateAudienceRequest) UnmarshalJSON(data []byte) error {
 	type alias EstimateAudienceRequest
 	if err := json.Unmarshal(data, (*alias)(r)); err != nil {
 		return err
 	}
-	var sent map[string]json.RawMessage
-	if err := json.Unmarshal(data, &sent); err != nil {
-		return err
-	}
-	var audience map[string]json.RawMessage
-	if !jsonKeyOmitted(sent, "audience") {
-		if err := json.Unmarshal(sent["audience"], &audience); err != nil {
-			return err
-		}
-	}
-	if jsonKeyOmitted(audience, "exclude_unsubscribed") {
-		r.Audience.ExcludeUnsubscribed = true
-	}
+	_, _, r.retired = retiredBroadcastKey(data)
 	return nil
 }
 
@@ -846,7 +812,7 @@ func (r *EstimateAudienceRequest) Validate() error {
 	if r.Audience.List == "" {
 		return fmt.Errorf("audience.list is required")
 	}
-	return nil
+	return r.retired
 }
 
 // SendToIndividualRequest defines the request to send a broadcast to an individual
@@ -1247,7 +1213,7 @@ type BroadcastService interface {
 
 	// EstimateAudience counts the contacts a broadcast with this audience would send to,
 	// with the count the send itself uses.
-	EstimateAudience(ctx context.Context, workspaceID string, audience AudienceSettings) (int, error)
+	EstimateAudience(ctx context.Context, workspaceID string, audience AudienceSettings, commercial bool) (int, error)
 
 	// ScheduleBroadcast schedules a broadcast for sending
 	ScheduleBroadcast(ctx context.Context, request *ScheduleBroadcastRequest) error

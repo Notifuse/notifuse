@@ -167,28 +167,14 @@ func TestResubscribeConsent(t *testing.T) {
 		}
 	})
 
-	// The API takes these two statuses. Whatever it does of them, someone who refused the list
-	// still does, and an answer that says the status is written stops the emails of the list.
-	t.Run("a contact set to bounced or complained by the API receives no commercial email of the list", func(t *testing.T) {
-		type marked struct {
-			stored, target domain.ContactListStatus
-			code           int
-		}
-		contacts := map[string]marked{}
+	t.Run("bounced and complained cannot be set on a list", func(t *testing.T) {
 		for _, stored := range []domain.ContactListStatus{domain.ContactListStatusUnsubscribed, domain.ContactListStatusActive} {
 			for _, target := range []domain.ContactListStatus{domain.ContactListStatusBounced, domain.ContactListStatusComplained} {
 				email := newContactWithStatus(t, stored)
-				code, _ := updateStatus(t, apiKey, email, target, false)
-				contacts[email] = marked{stored, target, code}
-			}
-		}
-		witness := newContactWithStatus(t, domain.ContactListStatusActive)
-
-		outcomes := commercialEmailOutcomes(t, console, factory, workspace.ID, list.ID)
-		require.Equal(t, "sent", outcomes[witness])
-		for email, contact := range contacts {
-			if contact.stored == domain.ContactListStatusUnsubscribed || contact.code == http.StatusOK {
-				assert.NotEqual(t, "sent", outcomes[email], "%s set to %s, answered %d", contact.stored, contact.target, contact.code)
+				code, body := updateStatus(t, apiKey, email, target, false)
+				assert.Equal(t, http.StatusBadRequest, code)
+				assert.Contains(t, body["error"], "blocked for the whole workspace")
+				assert.Equal(t, stored, statusOf(t, email))
 			}
 		}
 	})

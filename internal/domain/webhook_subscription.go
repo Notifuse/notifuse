@@ -174,8 +174,6 @@ var WebhookEventTypes = []string{
 	"list.unsubscribed",
 	"list.confirmed",
 	"list.resubscribed",
-	"list.bounced",
-	"list.complained",
 	"list.pending",
 	"list.removed",
 	// Segment events
@@ -189,6 +187,13 @@ var WebhookEventTypes = []string{
 	"email.bounced",
 	"email.complained",
 	"email.unsubscribed",
+	// Emails that never left: refused by the providers, too late to send, or stopped before an
+	// attempt. The cause is in the payload. An email of a cancelled broadcast has no event of its own.
+	"email.failed",
+	"email.expired",
+	"email.skipped",
+	// The end of a broadcast, with its counts
+	"broadcast.finished",
 	// Custom events (with optional filtering)
 	"custom_event.created",
 	"custom_event.updated",
@@ -208,6 +213,13 @@ var WebhookEventTypes = []string{
 	"company.linked",
 	"company.link_updated",
 	"company.unlinked",
+}
+
+// RetiredWebhookEventTypes are the events that nothing sends any more, and what to subscribe to
+// instead. A subscription that already had one keeps it.
+var RetiredWebhookEventTypes = map[string]string{
+	"list.bounced":    "email.bounced",
+	"list.complained": "email.complained",
 }
 
 // WebhookSubscriptionRepository defines the interface for webhook subscription data access

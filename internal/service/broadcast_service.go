@@ -102,7 +102,7 @@ func (s *BroadcastService) authorize(ctx context.Context, workspaceID string, pe
 
 // broadcastRefusals says what a refusal means, when the status of the broadcast does not.
 var broadcastRefusals = map[domain.BroadcastRefusal]string{
-	domain.BroadcastRefusalHasEmails:         "Some of its emails exist already. Cancel it instead",
+	domain.BroadcastRefusalHasEmails:         "Some of its emails exist already, so it cannot go back to draft",
 	domain.BroadcastRefusalNoCopy:            "Its list of recipients is no longer kept",
 	domain.BroadcastRefusalNoDate:            "It never started and has no date to start at. Send it back to draft, then schedule it",
 	domain.BroadcastRefusalNothingToRelaunch: "It has no failed or expired email to send again",
@@ -111,7 +111,7 @@ var broadcastRefusals = map[domain.BroadcastRefusal]string{
 	domain.BroadcastRefusalSampleIsAll:       "Everyone receives the A/B test, so nobody is left to receive the winner",
 	domain.BroadcastRefusalWinnerChosen:      "Another winner was chosen already",
 	domain.BroadcastRefusalNoIntegration:     "The workspace needs an email integration for marketing and one for transactional emails",
-	domain.BroadcastRefusalFrozen:            "Once it started, only its name, its templates and its senders can change",
+	domain.BroadcastRefusalFrozen:            "Once it started, its audience, its tracking, its A/B test and whether it is commercial cannot change",
 	domain.BroadcastRefusalRunning:           "Some of its emails are leaving. Try again in a moment",
 }
 
@@ -170,8 +170,6 @@ func (s *BroadcastService) CreateBroadcast(ctx context.Context, request *domain.
 	now := time.Now().UTC()
 	broadcast.CreatedAt = now
 	broadcast.UpdatedAt = now
-
-	broadcast.FillPreviousFields()
 
 	// Persist the broadcast
 	err = s.repo.CreateBroadcast(ctx, broadcast)
@@ -287,7 +285,7 @@ func (s *BroadcastService) UpdateBroadcast(ctx context.Context, request *domain.
 
 // EstimateAudience counts the recipients of an audience with the query that a broadcast reads its
 // audience with. An unknown list or segment counts 0.
-func (s *BroadcastService) EstimateAudience(ctx context.Context, workspaceID string, audience domain.AudienceSettings) (int, error) {
+func (s *BroadcastService) EstimateAudience(ctx context.Context, workspaceID string, audience domain.AudienceSettings, commercial bool) (int, error) {
 	ctx, _, userWorkspace, err := s.authService.AuthenticateUserForWorkspace(ctx, workspaceID)
 	if err != nil {
 		return 0, fmt.Errorf("failed to authenticate user: %w", err)
@@ -304,7 +302,7 @@ func (s *BroadcastService) EstimateAudience(ctx context.Context, workspaceID str
 		}
 	}
 
-	count, err := s.engine.CountAudience(ctx, workspaceID, audience, audience.ExcludeUnsubscribed)
+	count, err := s.engine.CountAudience(ctx, workspaceID, audience, commercial)
 	if err != nil {
 		return 0, fmt.Errorf("failed to estimate audience: %w", err)
 	}

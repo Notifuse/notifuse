@@ -206,7 +206,13 @@ WebhookDelivery:
 
 WebhookEventType:
   type: string
-  description: Available webhook event types
+  description: |
+    Available webhook event types. An `email.failed`, `email.expired` or `email.skipped` event carries
+    the `cause`. `broadcast.finished` is sent once per broadcast, when every email has an outcome.
+
+    `list.bounced` and `list.complained` are no longer sent: a bounce or a complaint concerns the address,
+    not a list. Use `email.bounced` and `email.complained`. A new subscription that names them is refused
+    with a 400; one that already had them keeps them, without effect.
   enum:
     # Contact events
     - contact.created
@@ -217,8 +223,6 @@ WebhookEventType:
     - list.unsubscribed
     - list.confirmed
     - list.resubscribed
-    - list.bounced
-    - list.complained
     - list.pending
     - list.removed
     # Segment events
@@ -232,6 +236,11 @@ WebhookEventType:
     - email.bounced
     - email.complained
     - email.unsubscribed
+    - email.failed
+    - email.expired
+    - email.skipped
+    # Broadcast events
+    - broadcast.finished
     # Custom events
     - custom_event.created
     - custom_event.updated

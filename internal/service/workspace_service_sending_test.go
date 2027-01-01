@@ -35,14 +35,15 @@ func TestDeletingAnIntegrationOfASendingChain(t *testing.T) {
 	}{
 		{"a fallback", chained("backup"), "backup", true},
 		{"the integration it backs up", chained("backup"), "main", true},
-		{"no chain", chained(), "main", false},
+		{"the only integration of a role", chained(), "main", true},
+		{"an integration no role uses", chained(), "backup", false},
 		{"another integration", chained("backup"), "t1", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newBotProtectionFixture(t)
 			f.owner(context.Background())
-			f.repo.EXPECT().GetByID(gomock.Any(), botProtectionWorkspaceID).Return(tt.workspace, nil)
+			f.repo.EXPECT().GetByID(gomock.Any(), botProtectionWorkspaceID).Return(tt.workspace, nil).MinTimes(1)
 			if !tt.refused {
 				f.repo.EXPECT().Update(gomock.Any(), gomock.Any()).Return(nil)
 			}
@@ -106,35 +107,65 @@ func TestUpdatingAnIntegrationKeepsItsSendingSettings(t *testing.T) {
 }
 
 func TestUpdatingAnIntegrationKeepsItsWebhookSecret(t *testing.T) {
-	sendGrid := func(key string) domain.EmailProvider {
-		return domain.EmailProvider{Kind: domain.EmailProviderKindSendGrid, RateLimitPerMinute: 25, SendGrid: &domain.SendGridSettings{APIKey: key},
+	f := newBotProtectionFixture(t)
+	f.owner(context.Background())
+	provider := domain.EmailProvider{Kind: domain.EmailProviderKindSendGrid, RateLimitPerMinute: 25, SendGrid: &domain.SendGridSettings{},
+		Senders: []domain.EmailSender{{ID: "s", Email: "hello@example.com", Name: "Hello", IsDefault: true}}}
+	stored := provider
+	stored.SendGrid = &domain.SendGridSettings{APIKey: "stored-key"}
+	workspace := botProtectionWorkspace(t, "")
+	workspace.Integrations = append(workspace.Integrations, domain.Integration{ID: "mail", Name: "Mail", Type: domain.IntegrationTypeEmail,
+		EmailProvider: stored, EncryptedWebhookSecret: "cipher"})
+	f.repo.EXPECT().GetByID(gomock.Any(), botProtectionWorkspaceID).Return(workspace, nil)
+	f.repo.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, saved *domain.Workspace) error {
+		assert.Equal(t, "Renamed", saved.GetIntegrationByID("mail").Name)
+		assert.Equal(t, "cipher", saved.GetIntegrationByID("mail").EncryptedWebhookSecret)
+		return nil
+	})
+	require.NoError(t, f.service.UpdateIntegration(context.Background(), domain.UpdateIntegrationRequest{
+		WorkspaceID: botProtectionWorkspaceID, IntegrationID: "mail", Name: "Renamed", Provider: provider,
+	}))
+}
+
+func TestUpdatingAWebhookSecretIsChecked(t *testing.T) {
+	provider := func() domain.EmailProvider {
+		return domain.EmailProvider{Kind: domain.EmailProviderKindMailgun, RateLimitPerMinute: 25, Mailgun: &domain.MailgunSettings{Domain: "example.com", APIKey: "key"},
 			Senders: []domain.EmailSender{{ID: "s", Email: "hello@example.com", Name: "Hello", IsDefault: true}}}
 	}
-	postmark := sendGrid("")
-	postmark.Kind, postmark.SendGrid, postmark.Postmark = domain.EmailProviderKindPostmark, nil, &domain.PostmarkSettings{ServerToken: "token"}
 	for name, tt := range map[string]struct {
-		provider domain.EmailProvider
-		want     string
+		stored        domain.EmailProvider
+		secret, given string
+		refused       bool
+		audited       bool
 	}{
-		"same provider":    {sendGrid(""), "cipher"},
-		"another provider": {postmark, ""},
+		"the same secret":                       {stored: provider(), secret: "signing-key", given: " signing-key "},
+		"no secret":                             {stored: provider(), secret: "signing-key"},
+		"another secret":                        {stored: provider(), secret: "signing-key", given: "another-key", audited: true},
+		"a first provider, without its secret":  {refused: true},
+		"a first provider, with its secret":     {given: "signing-key", audited: true},
+		"an integration of before, without one": {stored: provider()},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newBotProtectionFixture(t)
-			f.owner(context.Background())
+			record := domain.NewAuditRecord("", "", "")
+			ctx := domain.WithAuditRecord(context.Background(), record)
+			f.owner(ctx)
 			workspace := botProtectionWorkspace(t, "")
 			workspace.Integrations = append(workspace.Integrations, domain.Integration{ID: "mail", Name: "Mail", Type: domain.IntegrationTypeEmail,
-				EmailProvider: sendGrid("stored-key"), EncryptedWebhookSecret: "cipher"})
-			f.repo.EXPECT().GetByID(gomock.Any(), botProtectionWorkspaceID).Return(workspace, nil).AnyTimes()
-			var saved *domain.Workspace
-			f.repo.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, ws *domain.Workspace) error {
-				saved = ws
-				return nil
+				EmailProvider: tt.stored, WebhookSecret: tt.secret})
+			f.repo.EXPECT().GetByID(gomock.Any(), botProtectionWorkspaceID).Return(workspace, nil)
+			if !tt.refused {
+				f.repo.EXPECT().Update(gomock.Any(), gomock.Any()).Return(nil)
+			}
+			err := f.service.UpdateIntegration(ctx, domain.UpdateIntegrationRequest{
+				WorkspaceID: botProtectionWorkspaceID, IntegrationID: "mail", Name: "Mail", Provider: provider(), WebhookSecret: tt.given,
 			})
-			require.NoError(t, f.service.UpdateIntegration(context.Background(), domain.UpdateIntegrationRequest{
-				WorkspaceID: botProtectionWorkspaceID, IntegrationID: "mail", Name: "Renamed", Provider: tt.provider,
-			}))
-			assert.Equal(t, tt.want, saved.GetIntegrationByID("mail").EncryptedWebhookSecret)
+			if tt.refused {
+				require.ErrorContains(t, err, "webhook_secret is required")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.audited, record.HasMetadata("webhook_secret_changed"))
 		})
 	}
 }

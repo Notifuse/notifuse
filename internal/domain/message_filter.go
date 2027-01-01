@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -47,6 +48,8 @@ type MessageFilter struct {
 
 	TransactionalNotificationID string `json:"transactional_notification_id,omitempty"`
 	Origin                      string `json:"origin,omitempty"`
+	Status                      string `json:"status,omitempty"`
+	Cause                       string `json:"cause,omitempty"`
 
 	SentAfter     *time.Time `json:"sent_after,omitempty"`
 	SentBefore    *time.Time `json:"sent_before,omitempty"`
@@ -71,6 +74,8 @@ func (f *MessageFilter) FromQuery(query url.Values) error {
 	f.TemplateID = query.Get("template_id")
 	f.ClickedURL = query.Get("clicked_url")
 	f.Origin = query.Get("origin")
+	f.Status = query.Get("status")
+	f.Cause = query.Get("cause")
 
 	bools := []struct {
 		name   string
@@ -146,6 +151,13 @@ func (f MessageFilter) Validate() error {
 		return fmt.Errorf("origin must be broadcast, automation, transactional or other")
 	}
 
+	if f.Status != "" && !slices.Contains(MessageStatuses, MessageStatus(f.Status)) {
+		return fmt.Errorf("status must be one of %s", joinValues(MessageStatuses))
+	}
+	if f.Cause != "" && !slices.Contains(NotSentCauses, NotSentCause(f.Cause)) {
+		return fmt.Errorf("cause must be one of %s", joinValues(NotSentCauses))
+	}
+
 	// Note: BroadcastID and TemplateID are not validated as UUIDs
 	// They can be any non-empty string format
 
@@ -163,6 +175,14 @@ func (f MessageFilter) Validate() error {
 		}
 	}
 	return nil
+}
+
+func joinValues[T ~string](values []T) string {
+	texts := make([]string, len(values))
+	for i, value := range values {
+		texts[i] = string(value)
+	}
+	return strings.Join(texts, ", ")
 }
 
 // RequireBound refuses a messages.count filter that no index can narrow: it needs
@@ -221,6 +241,8 @@ func (p MessageListParams) Filter() MessageFilter {
 		IsUnsubscribed:              p.IsUnsubscribed,
 		TransactionalNotificationID: p.TransactionalNotificationID,
 		Origin:                      p.Origin,
+		Status:                      p.Status,
+		Cause:                       p.Cause,
 		SentAfter:                   p.SentAfter,
 		SentBefore:                  p.SentBefore,
 		UpdatedAfter:                p.UpdatedAfter,
@@ -252,6 +274,8 @@ func (p *MessageListParams) setFilter(f MessageFilter) {
 	p.IsUnsubscribed = f.IsUnsubscribed
 	p.TransactionalNotificationID = f.TransactionalNotificationID
 	p.Origin = f.Origin
+	p.Status = f.Status
+	p.Cause = f.Cause
 	p.SentAfter = f.SentAfter
 	p.SentBefore = f.SentBefore
 	p.UpdatedAfter = f.UpdatedAfter
@@ -260,8 +284,8 @@ func (p *MessageListParams) setFilter(f MessageFilter) {
 	p.CreatedBefore = f.CreatedBefore
 }
 
-// MessageCounts are the counts of messages.count, each following the is_*=true filter of
-// the same name.
+// MessageCounts are the counts of messages.count: the first ones each follow the is_*=true
+// filter of the same name, and the last ones the status filter.
 type MessageCounts struct {
 	Total      int64 `json:"total"`
 	Delivered  int64 `json:"delivered"`
@@ -270,4 +294,8 @@ type MessageCounts struct {
 	Bounced    int64 `json:"bounced"`
 	Failed     int64 `json:"failed"`
 	Complained int64 `json:"complained"`
+	Pending    int64 `json:"pending"`
+	Expired    int64 `json:"expired"`
+	Skipped    int64 `json:"skipped"`
+	Cancelled  int64 `json:"cancelled"`
 }

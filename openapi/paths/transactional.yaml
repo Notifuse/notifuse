@@ -2,8 +2,13 @@
   post:
     summary: Send a transactional notification
     description: |
-      Sends a transactional notification to a contact through specified channels.
-      Requires authentication.
+      Sends a transactional notification to a contact.
+
+      The answer comes as soon as the email is stored, before it leaves. `status` is then `pending`: to
+      know what became of the email, subscribe a webhook to the `email.*` events.
+
+      Two calls with the same `external_id` send one email. The second one answers with the first
+      message and `already: true`. If the first email failed, a new one is sent.
     operationId: sendTransactionalNotification
     security:
       - BearerAuth: []
@@ -15,7 +20,7 @@
             $ref: '../components/schemas/transactional.yaml#/SendTransactionalRequest'
     responses:
       '200':
-        description: Notification sent successfully
+        description: The email is stored and about to leave, or a message already holds the `external_id`
         content:
           application/json:
             schema:
@@ -23,12 +28,28 @@
               properties:
                 message_id:
                   type: string
-                  description: Unique identifier for the sent message
+                  description: Unique identifier of the message
                   example: msg_1234567890abcdef
                 success:
                   type: boolean
-                  description: Whether the notification was sent successfully
+                  description: Always `true`. The email was accepted by Notifuse, not yet by the email provider.
                   example: true
+                status:
+                  type: string
+                  enum: [pending, sent, failed, expired, skipped, cancelled]
+                  description: Where the message is. `pending` for a new one. Absent for a message sent before Notifuse 47.
+                  example: pending
+                already:
+                  type: boolean
+                  description: Present and `true` when a message already held the `external_id`. This call sent nothing.
+                previous_version:
+                  type: boolean
+                  description: Present and `true` with `already`, when that message was sent before Notifuse 47.
+                possible_duplicate:
+                  type: boolean
+                  description: |
+                    Present and `true` when an earlier email with the same `external_id` is recorded as not
+                    sent, but may have reached its recipient: the provider never answered.
       '400':
         description: Bad request - validation failed
         content:
@@ -102,3 +123,5 @@
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
             example:
               error: Failed to send notification
+      '503':
+        $ref: '../components/responses.yaml#/SendingBusy'

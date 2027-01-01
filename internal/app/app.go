@@ -172,6 +172,7 @@ type App struct {
 	inboundWebhookEventService       *service.InboundWebhookEventService
 	webhookRegistrationService       *service.WebhookRegistrationService
 	messageHistoryService            *service.MessageHistoryService
+	suppressionService               *service.SuppressionService
 	notificationCenterService        *service.NotificationCenterService
 	demoService                      *service.DemoService
 	telemetryService                 *service.TelemetryService
@@ -1249,6 +1250,8 @@ func (a *App) InitServices() error {
 
 	// Initialize message history service
 	a.messageHistoryService = service.NewMessageHistoryService(a.messageHistoryRepo, a.workspaceRepo, a.logger, a.authService)
+	a.messageHistoryService.SetDirectSender(a.sendingEngine.admission)
+	a.suppressionService = service.NewSuppressionService(a.sendingRepo, a.authService)
 
 	// Initialize notification center service
 	a.notificationCenterService = service.NewNotificationCenterService(
@@ -1312,6 +1315,7 @@ func (a *App) InitServices() error {
 	)
 	a.workspaceService.SetDKIMKeyStore(a.dkimKeyStore)
 	a.workspaceService.SetTurnstileSecretChecker(a.turnstileService)
+	a.workspaceService.SetSendingWorkHints(a.sendingEngine.worker)
 
 	// The OAuth authorization server of /mcp: an API key behind an OAuth page.
 	// It creates keys through the workspace service's rules, so it comes after it.
@@ -2002,6 +2006,7 @@ func (a *App) InitHandlers() error {
 	companyHandler.RegisterRoutes(a.mux)
 	listHandler.RegisterRoutes(a.mux)
 	contactListHandler.RegisterRoutes(a.mux)
+	httpHandler.NewSuppressionHandler(a.suppressionService, getJWTSecret, a.logger).RegisterRoutes(a.mux)
 	templateHandler.RegisterRoutes(a.mux)
 	templateBlockHandler.RegisterRoutes(a.mux)
 	emailHandler.RegisterRoutes(a.mux)
@@ -2070,6 +2075,7 @@ func (a *App) InitHandlers() error {
 		Transactional:    a.transactionalNotificationService,
 		NotificationRows: a.transactionalNotificationRepo,
 		Messages:         a.messageHistoryService,
+		Suppressions:     a.suppressionService,
 		Analytics:        a.analyticsService,
 		Automations:      a.automationService,
 		AutomationRows:   a.automationRepo,

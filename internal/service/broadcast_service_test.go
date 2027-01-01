@@ -34,9 +34,6 @@ func testBroadcast(workspaceID, id string) *domain.Broadcast {
 			List:     "list1",
 			Segments: []string{"seg1"},
 		},
-		Schedule: domain.ScheduleSettings{
-			IsScheduled: false,
-		},
 		TestSettings: domain.BroadcastTestSettings{
 			Enabled:    false,
 			Variations: []domain.BroadcastVariation{{VariationName: "A", TemplateID: "tplA"}},
@@ -1248,7 +1245,7 @@ func TestBroadcastService_CreateBroadcast_AlwaysCreatesInDraftStatus(t *testing.
 			// Verify status is always set to draft on creation
 			assert.Equal(t, domain.BroadcastStatusDraft, b.Status)
 			// Verify schedule is empty (scheduling must be done separately)
-			assert.False(t, b.Schedule.IsScheduled)
+			assert.Nil(t, b.ScheduledAt)
 			return nil
 		},
 	)

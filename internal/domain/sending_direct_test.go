@@ -23,7 +23,9 @@ func TestSendBuildErrorShowsWhatItHolds(t *testing.T) {
 }
 
 func TestRelaunchRefusalGivesItsReason(t *testing.T) {
-	assert.Contains(t, (&ErrRelaunchRefused{Reason: "still_running"}).Error(), "still_running")
+	assert.EqualError(t, &ErrRelaunchRefused{Reason: "still_running"}, "the email cannot be sent again: it is still being sent")
+	assert.EqualError(t, &ErrRelaunchRefused{Reason: "inputs_gone"}, "the email cannot be sent again: only an email that failed in the last 7 days can be, and not one of a broadcast, whose failed emails are sent again together")
+	assert.EqualError(t, &ErrRelaunchRefused{Reason: "unknown"}, "the email cannot be sent again: unknown")
 }
 
 func TestContactIsStoredForTheSourcesThatReadIt(t *testing.T) {

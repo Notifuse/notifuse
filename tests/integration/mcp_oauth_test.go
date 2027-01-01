@@ -506,6 +506,8 @@ func TestOAuthMCP(t *testing.T) {
 			"subscribe_contact_to_list":         args(`"email":"a@example.com","list_id":"refused"`),
 			"set_contact_list_status":           args(`"email":"a@example.com","list_id":"refused","status":"active"`),
 			"remove_contact_from_list":          args(`"email":"a@example.com","list_id":"refused"`),
+			"lift_address_block":                args(`"email":"a@example.com","cause":"complaint"`),
+			"relaunch_message":                  args(`"message_id":"refused"`),
 			"create_segment":                    args(`"id":"refused","name":"Refused","tree":` + tree),
 			"update_segment":                    args(`"id":"refused","name":"Refused"`),
 			"delete_segment":                    args(`"id":"refused"`),

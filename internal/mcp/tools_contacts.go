@@ -36,7 +36,7 @@ func (s *Server) searchContactsTool() *Tool {
 				"list_id":      map[string]any{"type": "string", "description": "Only contacts on this list (removed memberships excluded)."},
 				"list_status": map[string]any{
 					"type":        "string",
-					"enum":        []string{"active", "pending", "unsubscribed", "bounced", "complained"},
+					"enum":        []string{"active", "pending", "unsubscribed"},
 					"description": "Only contacts with this status on a list. With list_id, the status must be on that list.",
 				},
 				"segment_ids":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Only contacts in at least one of these segments."},

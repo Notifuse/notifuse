@@ -16,8 +16,8 @@ const (
 	TransmitMargin = 35 * time.Second
 
 	// MinValidity and MaxValidity bound how long an email can be configured to stay valid.
-	MinValidity = 2 * time.Minute
-	MaxValidity = 6 * 24 * time.Hour
+	MinValidity = domain.MinSendValidity
+	MaxValidity = domain.MaxSendValidity
 )
 
 const (

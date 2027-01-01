@@ -20,7 +20,7 @@ func (s *Server) listListsTool() *Tool {
 		Name:  listListsName,
 		Title: "List lists",
 		Description: "Lists the subscription lists of a workspace, newest first. " +
-			"Each list has its description, whether it is public and uses double opt-in, the template of the confirmation email, and how many contacts are active, pending, unsubscribed, bounced and complained on it. " +
+			"Each list has its description, whether it is public and uses double opt-in, the template of the confirmation email, and how many contacts are active, pending and unsubscribed on it. " +
 			"To get the next page, pass next_cursor back as cursor. A list created between two pages can show up twice.",
 		Class: ClassRead,
 		Pairs: []Pair{{Resource: domain.PermissionResourceLists, Verb: domain.PermissionTypeRead}},
@@ -47,8 +47,6 @@ type listStats struct {
 	Active       int `json:"active"`
 	Pending      int `json:"pending"`
 	Unsubscribed int `json:"unsubscribed"`
-	Bounced      int `json:"bounced"`
-	Complained   int `json:"complained"`
 }
 
 type templateRef struct {
@@ -148,8 +146,6 @@ func projectList(list *domain.List, stats *domain.ListStats) listDetail {
 			Active:       stats.TotalActive,
 			Pending:      stats.TotalPending,
 			Unsubscribed: stats.TotalUnsubscribed,
-			Bounced:      stats.TotalBounced,
-			Complained:   stats.TotalComplained,
 		}
 	}
 	return out
@@ -489,8 +485,8 @@ func (s *Server) subscribeContactToListTool() *Tool {
 		Description: "Subscribes a contact to a list and creates the contact when none has this email. " +
 			"The membership becomes active right away, even on a double opt-in list, and no confirmation email is sent: you vouch for the contact's consent. " +
 			"A pending membership becomes active too. " +
-			"A contact who unsubscribed stays unsubscribed unless resubscribe is true. A bounced or complained contact never changes. " +
-			"In both cases the tool answers invalid_state with the contact's status. " +
+			"A contact who unsubscribed stays unsubscribed unless resubscribe is true. The tool then answers invalid_state with the contact's status. " +
+			"An address that bounced or complained is blocked for the whole workspace, which subscribing does not change: get_address_blocks tells. " +
 			"Once active, the contact receives the list's broadcasts, and the subscription can start automations that send emails. " +
 			"Calling it again with the same arguments changes nothing more.",
 		Class:      ClassWriteOpenWorld,
@@ -589,7 +585,7 @@ func (s *Server) setContactListStatusTool() *Tool {
 		Title: "Set contact list status",
 		Description: "Changes a contact's status on a list it is already on. " +
 			"An active or pending membership can take any status. The change sends no email, but an active contact receives the list's broadcasts. " +
-			"An unsubscribed contact can only become bounced or complained, or active again when resubscribe is true. A bounced contact can only become complained, and a complained one never changes. " +
+			"An unsubscribed contact can only become active again, when resubscribe is true. " +
 			"A refused change answers invalid_state with the contact's status, and a contact not on the list answers not_found. " +
 			"Give contact_id or email. With both, the contact must hold this address, or the call answers a conflict. " +
 			"Calling it again with the same arguments changes nothing more.",
@@ -609,7 +605,7 @@ func (s *Server) setContactListStatusTool() *Tool {
 				"list_id":      map[string]any{"type": "string", "description": "The list's ID."},
 				"status": map[string]any{
 					"type": "string",
-					"enum": []string{"active", "pending", "unsubscribed", "bounced", "complained"},
+					"enum": []string{"active", "pending", "unsubscribed"},
 				},
 				"resubscribe": map[string]any{"type": "boolean", "description": resubscribeDescription + " Only with status active."},
 			},
@@ -698,7 +694,7 @@ func (s *Server) removeContactFromListTool() *Tool {
 		Name:  "remove_contact_from_list",
 		Title: "Remove contact from list",
 		Description: "Ends a contact's membership of a list. The contact stops receiving the list's broadcasts. " +
-			"Its status on the list is kept, so a contact who unsubscribed, bounced or complained keeps that status if added back. " +
+			"Its status on the list is kept, so a contact who unsubscribed keeps that status if added back. " +
 			"Confirm with the user first. " +
 			"Give contact_id or email. With both, the contact must hold this address, or the call answers a conflict. " +
 			"Returns not_found when the contact is not on the list, which is also what a repeated call answers.",

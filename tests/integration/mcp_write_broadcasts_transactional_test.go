@@ -118,7 +118,7 @@ func TestMCPWriteToolsBroadcastsAndTransactional(t *testing.T) {
 		t.Helper()
 		options = append([]testutil.BroadcastOption{
 			testutil.WithBroadcastTemplateID(template.ID),
-			testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID, ExcludeUnsubscribed: true}),
+			testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID}),
 		}, options...)
 		broadcast, err := factory.CreateBroadcast(workspace.ID, options...)
 		require.NoError(t, err)
@@ -136,7 +136,7 @@ func TestMCPWriteToolsBroadcastsAndTransactional(t *testing.T) {
 		var variations int
 		require.NoError(t, db.QueryRow(`SELECT commercial, jsonb_array_length(test_settings->'variations') FROM broadcasts WHERE id = $1`, id).
 			Scan(&commercial, &variations))
-		assert.True(t, commercial, "an omitted exclude_unsubscribed keeps the unsubscribed contacts out")
+		assert.True(t, commercial, "an omitted commercial keeps the unsubscribed contacts out")
 		assert.Equal(t, 1, variations)
 
 		// A replay creates another draft: the ID is the server's.
@@ -159,7 +159,7 @@ func TestMCPWriteToolsBroadcastsAndTransactional(t *testing.T) {
 		assert.Equal(t, template.ID, templateID)
 		assert.Equal(t, "launch", campaign)
 
-		structured(t, full.call("update_broadcast", args(fmt.Sprintf(`"broadcast_id":%q,"exclude_unsubscribed":false,"template_id":%q`, id, other.ID))))
+		structured(t, full.call("update_broadcast", args(fmt.Sprintf(`"broadcast_id":%q,"commercial":false,"template_id":%q`, id, other.ID))))
 		require.NoError(t, db.QueryRow(`SELECT commercial, audience->>'list', audience->>'segments', test_settings->'variations'->0->>'template_id' FROM broadcasts WHERE id = $1`, id).
 			Scan(&commercial, &listID, &segments, &templateID))
 		assert.False(t, commercial, "the unsubscribed contacts get it too")

@@ -134,7 +134,8 @@ func sortedCopy(values []string) []string {
 // TestOpenAPIStatusEnumsMatchDeclaredConstants checks each documented enum
 // against every constant the server declares for it, in both directions: a value
 // the reference lists that the server never writes misleads a client as much as
-// one it writes that the reference leaves out.
+// one it writes that the reference leaves out. A value that is declared only to
+// be read in older data is not documented.
 func TestOpenAPIStatusEnumsMatchDeclaredConstants(t *testing.T) {
 	spec := loadOpenAPIBundle(t)
 
@@ -143,6 +144,14 @@ func TestOpenAPIStatusEnumsMatchDeclaredConstants(t *testing.T) {
 		path     []string
 	}{
 		{"ContactListStatus", []string{"components", "schemas", "ContactList", "properties", "status", "enum"}},
+		{"BroadcastStatus", []string{"components", "schemas", "Broadcast", "properties", "status", "enum"}},
+		{"BroadcastABPhase", []string{"components", "schemas", "Broadcast", "properties", "ab_phase", "enum"}},
+		{"BroadcastWinnerOrigin", []string{"components", "schemas", "Broadcast", "properties", "winner_selection_origin", "enum"}},
+		{"BroadcastPauseCause", []string{"components", "schemas", "Broadcast", "properties", "pause_cause", "enum"}},
+		{"BroadcastFailureReason", []string{"components", "schemas", "Broadcast", "properties", "failure_reason", "enum"}},
+		{"SuppressionCause", []string{"components", "schemas", "Suppression", "properties", "cause", "enum"}},
+		{"SuppressionOrigin", []string{"components", "schemas", "Suppression", "properties", "origin", "enum"}},
+		{"SuppressionLiftOrigin", []string{"components", "schemas", "Suppression", "properties", "lifted_origin", "enum"}},
 		{"AutomationStatus", []string{"components", "schemas", "Automation", "properties", "status", "enum"}},
 		{"NodeType", []string{"components", "schemas", "AutomationNode", "properties", "type", "enum"}},
 		{"TriggerFrequency", []string{"components", "schemas", "AutomationTrigger", "properties", "frequency", "enum"}},
@@ -152,9 +161,10 @@ func TestOpenAPIStatusEnumsMatchDeclaredConstants(t *testing.T) {
 		{"NodeType", []string{"components", "schemas", "NodeExecution", "properties", "node_type", "enum"}},
 	}
 
+	older := map[string][]string{"ContactListStatus": {string(ContactListStatusBounced), string(ContactListStatusComplained)}}
 	for _, tc := range cases {
 		t.Run(tc.typeName+"/"+tc.path[2], func(t *testing.T) {
-			documented := sortedCopy(openAPIStringsAt(t, spec, tc.path))
+			documented := sortedCopy(append(openAPIStringsAt(t, spec, tc.path), older[tc.typeName]...))
 			require.Equal(t, declaredStringConstants(t, tc.typeName), documented,
 				"%s must list exactly the %s values the server declares", strings.Join(tc.path, "."), tc.typeName)
 		})
