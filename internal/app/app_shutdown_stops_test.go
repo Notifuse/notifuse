@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.opencensus.io/metric/metricproducer"
 )
 
 // runAll runs its functions side by side: each of these two waits for the other to start.
@@ -85,6 +87,37 @@ func TestAppShutdown_StopsTheSendingEngineAndWaitsForImmediateRuns(t *testing.T)
 		assert.False(t, returned.Before(at), "Shutdown returned before the run ended")
 	default:
 		t.Fatal("Shutdown returned before the run ended")
+	}
+}
+
+// A server told to stop while it is still starting reaches the stop of the engine first: the start that
+// follows must leave nothing running, and nothing published.
+//
+// Requirements: SEND-049.
+func TestStopDuringStartStartsNoSendingEngine(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	db, _, err := sqlmock.New()
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	a := NewApp(&config.Config{}, WithLogger(logger.NewLogger()), WithMockDB(db)).(*App)
+	a.workspaceRepo = mocks.NewMockWorkspaceRepository(ctrl)
+	a.sendingRepo, a.emailService = repository.NewSendingRepository(a.workspaceRepo), &service.EmailService{}
+	published := func(e *sendingEngine) bool {
+		return slices.Contains(metricproducer.GlobalManager().GetAll(), metricproducer.Producer(e.metrics))
+	}
+
+	stoppedFirst := a.newSendingEngine()
+	stoppedFirst.stop()
+	require.NoError(t, stoppedFirst.start(a.shutdownCtx))
+	assert.False(t, published(stoppedFirst), "the start came after the stop")
+
+	for range 50 {
+		engine := a.newSendingEngine()
+		started := make(chan error, 1)
+		go func() { started <- engine.start(a.shutdownCtx) }()
+		engine.stop()
+		require.NoError(t, <-started)
+		assert.False(t, published(engine), "whichever came first, nothing is left after the stop")
 	}
 }
 

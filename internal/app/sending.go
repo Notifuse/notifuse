@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/repository"
@@ -19,6 +20,10 @@ type sendingEngine struct {
 	returns   *sending.Returns
 	worker    *sending.Worker
 	metrics   *sending.Metrics
+
+	// mu orders start and stop: the server can be told to stop while it is still starting.
+	mu      sync.Mutex
+	stopped bool
 }
 
 // newSendingEngine builds the engine, not started. The worker tells the other servers about the work that
@@ -49,8 +54,13 @@ func (a *App) newSendingEngine() *sendingEngine {
 	}
 }
 
-// start sends the emails until stop. A demo sends none.
+// start sends the emails until stop, and does nothing after it. A demo sends none.
 func (e *sendingEngine) start(ctx context.Context) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.stopped {
+		return nil
+	}
 	if err := e.worker.Start(ctx); err != nil {
 		return err
 	}
@@ -59,6 +69,9 @@ func (e *sendingEngine) start(ctx context.Context) error {
 
 // stop claims no more emails, and waits for those that are leaving.
 func (e *sendingEngine) stop() {
+	e.mu.Lock()
+	e.stopped = true
+	e.mu.Unlock()
 	e.worker.Stop()
 	e.metrics.Stop()
 }
