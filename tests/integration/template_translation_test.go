@@ -440,8 +440,8 @@ func TestTemplateTranslationIntegration(t *testing.T) {
 			scheduleResp.Body.Close()
 
 			// Wait for completion
-			_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID,
-				[]string{"processed", "completed"}, 60*time.Second)
+			_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID,
+				[]string{"completed"}, 60*time.Second)
 			require.NoError(t, err)
 
 			// Verify EN contact gets default template
@@ -555,8 +555,8 @@ func TestTemplateTranslationIntegration(t *testing.T) {
 			require.NoError(t, err)
 			scheduleResp.Body.Close()
 
-			_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID,
-				[]string{"processed", "completed"}, 60*time.Second)
+			_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID,
+				[]string{"completed"}, 60*time.Second)
 			require.NoError(t, err)
 
 			// FR contact should get FR translation
@@ -837,6 +837,7 @@ func TestTemplateTranslationSubjectPreview(t *testing.T) {
 		return app.NewApp(cfg)
 	})
 	defer suite.Cleanup()
+	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(context.Background()))
 
 	client := suite.APIClient
 	factory := suite.DataFactory
@@ -1125,8 +1126,8 @@ func TestTemplateTranslationSenderAndReplyTo(t *testing.T) {
 		require.Equal(t, http.StatusOK, scheduleResp.StatusCode)
 		scheduleResp.Body.Close()
 
-		_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID,
-			[]string{"processed", "completed"}, 60*time.Second)
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID,
+			[]string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		msg, err := testutil.WaitForMailpitMessageByRecipient(t, contactEmail, 15*time.Second)

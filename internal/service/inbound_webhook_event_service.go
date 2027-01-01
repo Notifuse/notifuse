@@ -16,32 +16,16 @@ import (
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/Notifuse/notifuse/pkg/safehttpclient"
 	"github.com/Notifuse/notifuse/pkg/tracing"
-	"github.com/google/uuid"
 	"golang.org/x/net/idna"
 )
 
-//go:generate mockgen -destination=./mocks/mock_list_unsubscriber.go -package=mocks github.com/Notifuse/notifuse/internal/service ListUnsubscriber
-
-// ListUnsubscriber records an opt-out an email provider reported for an email on the list
-// found for it, by the rules of the email's own unsubscribe link. A non-zero
-// unchangedSince, when Notifuse first received an opt-out the provider posts again, keeps
-// a row changed after it. ListService implements it.
-type ListUnsubscriber interface {
-	UnsubscribeFromMessageList(ctx context.Context, workspaceID, email, listID, messageID string, unchangedSince time.Time) error
-}
-
 // InboundWebhookEventService implements the domain.InboundWebhookEventServiceInterface
 type InboundWebhookEventService struct {
-	// engagement records what the contact does themselves (data retention); nil records nothing.
-	engagement         *EngagementRecorder
 	repo               domain.InboundWebhookEventRepository
 	authService        domain.AuthService
 	logger             logger.Logger
 	workspaceRepo      domain.WorkspaceRepository
 	messageHistoryRepo domain.MessageHistoryRepository
-	contactRepo        domain.ContactRepository
-	automationRepo     domain.AutomationRepository
-	listUnsubscriber   ListUnsubscriber
 	replyParsers       map[domain.EmailProviderKind]domain.ReplyParser
 	// httpClient fetches the SNS SubscribeURL. It is SSRF-safe because that URL
 	// arrives in the request body of a public endpoint — see confirmSNSSubscription.
@@ -56,9 +40,6 @@ func NewInboundWebhookEventService(
 	logger logger.Logger,
 	workspaceRepo domain.WorkspaceRepository,
 	messageHistoryRepo domain.MessageHistoryRepository,
-	contactRepo domain.ContactRepository,
-	automationRepo domain.AutomationRepository,
-	unsubscriber ListUnsubscriber,
 ) *InboundWebhookEventService {
 	return &InboundWebhookEventService{
 		repo:               repo,
@@ -66,9 +47,6 @@ func NewInboundWebhookEventService(
 		logger:             logger,
 		workspaceRepo:      workspaceRepo,
 		messageHistoryRepo: messageHistoryRepo,
-		contactRepo:        contactRepo,
-		automationRepo:     automationRepo,
-		listUnsubscriber:   unsubscriber,
 		httpClient:         safehttpclient.New(),
 		replyParsers: map[domain.EmailProviderKind]domain.ReplyParser{
 			domain.EmailProviderKindMailgun: &MailgunReplyParser{},
@@ -161,26 +139,12 @@ func (s *InboundWebhookEventService) ProcessInboundReply(ctx context.Context, wo
 		return nil
 	}
 
-	// The reply is the contact's the email was sent to, whatever address that contact
-	// holds now. An email that names no contact, sent before contacts had an id to one
-	// that was not a contact then, leaves the reply to whoever holds its address.
-	contactEmail, automationID := answered.ContactEmail, answered.AutomationID
-	contactRef := contactEmail
-	var contactID *string
-	if answered.ContactID != nil && *answered.ContactID != "" {
-		contactID = answered.ContactID
-		contactRef = *contactID
-	}
-
-	// Record the event (the type drives the timeline kind via the DB trigger).
-	eventType := domain.EmailEventReply
+	kind, eventType := domain.SendReturnKindReply, domain.EmailEventReply
 	if class == domain.ReplyAutoResponder {
-		eventType = domain.EmailEventAutoReply
+		kind, eventType = domain.SendReturnKindAutoReply, domain.EmailEventAutoReply
 	}
-	// Dedup key: a reply usually carries its own Message-Id; when it doesn't, synthesize a
-	// stable one from its content so the (message_id) dedup index still catches provider
-	// retries. Truncate to the column width (VARCHAR(255)) so an oversized client-supplied
-	// id can't cause a permanent 22001 -> 500 -> infinite-retry loop.
+	// A reply usually has its own Message-ID. Without one, it gets one made from its content, the
+	// same each time the provider delivers it.
 	replyMessageID := reply.MessageID
 	if replyMessageID == "" {
 		replyMessageID = syntheticReplyMessageID(reply)
@@ -188,47 +152,12 @@ func (s *InboundWebhookEventService) ProcessInboundReply(ctx context.Context, wo
 	if len(replyMessageID) > 255 {
 		replyMessageID = replyMessageID[:255]
 	}
-	event := domain.NewInboundWebhookEvent(
-		uuid.New().String(),
-		eventType,
-		parser.Source(),
-		integrationID,
-		contactEmail,
-		&replyMessageID,
-		reply.ReceivedAt,
-		compactReplyPayload(reply, parser.Source()),
-	)
-	event.ContactID = contactID
-	if s.returns != nil {
-		return s.receiveReply(ctx, workspaceID, &integration, req, answered, event)
+	returned := domain.SendReturn{
+		Kind: kind, IntegrationID: integration.ID, MessageID: answered.ID, Address: answered.ContactEmail, At: reply.ReceivedAt,
+		EventID: domain.ProviderEventID(integration.ID, parser.Source(), eventType, storable(replyMessageID)),
+		Source:  parser.Source(), ReplyMessageID: storable(replyMessageID),
 	}
-	inserted, err := s.repo.StoreReplyEvent(ctx, workspaceID, event)
-	if err != nil {
-		return fmt.Errorf("failed to store inbound reply event: %w", err)
-	}
-
-	// A person who wrote back engaged; a mail server's auto-reply did not.
-	if class == domain.ReplyGenuine {
-		s.engagement.Touch(ctx, workspaceID, contactRef, reply.ReceivedAt)
-	}
-
-	// Only a genuine human reply exits the journey, and only when this reply was NEWLY
-	// stored — a deduped provider retry must not re-fire the exit, or a replay that lands
-	// after the contact re-enrolled would wrongly kill the fresh journey instance. The exit
-	// is also bounded to journeys entered before the reply was received (you cannot reply to
-	// an email from a journey instance that did not exist yet).
-	if class == domain.ReplyGenuine && inserted {
-		n, err := s.automationRepo.ExitContactJourneysOnReply(ctx, workspaceID, contactRef, automationID, "replied", reply.ReceivedAt)
-		if err != nil {
-			return fmt.Errorf("failed to exit journeys on reply: %w", err)
-		}
-		s.logger.WithField("workspace_id", workspaceID).
-			WithField("contact", contactRef).
-			WithField("exited", n).
-			Info("Processed inbound reply")
-	}
-
-	return nil
+	return s.receiveReply(ctx, workspaceID, &integration, req, returned)
 }
 
 // replyHasSESShapedThreading reports whether the reply threads to an SES-stamped Message-ID
@@ -282,326 +211,6 @@ func (s *InboundWebhookEventService) matchReply(ctx context.Context, workspaceID
 	}
 	return nil, nil
 }
-
-// compactReplyPayload serializes only the canonical reply fields (no body) for
-// storage, minimizing stored PII.
-func compactReplyPayload(reply *domain.InboundReply, source domain.WebhookSource) string {
-	b, _ := json.Marshal(map[string]interface{}{
-		"from":        reply.FromEmail,
-		"to":          reply.ToEmail,
-		"subject":     reply.Subject,
-		"message_id":  reply.MessageID,
-		"in_reply_to": reply.InReplyTo,
-		"references":  reply.References,
-		"received_at": reply.ReceivedAt,
-		"source":      string(source),
-	})
-	return string(b)
-}
-
-// ProcessWebhook processes a webhook event from an email provider
-func (s *InboundWebhookEventService) ProcessWebhook(ctx context.Context, workspaceID string, integrationID string, rawPayload []byte) error {
-	// codecov:ignore:start
-	ctx, span := tracing.StartServiceSpan(ctx, "InboundWebhookEventService", "ProcessWebhook")
-	defer tracing.EndSpan(span, nil)
-	tracing.AddAttribute(ctx, "workspaceID", workspaceID)
-	tracing.AddAttribute(ctx, "integrationID", integrationID)
-	// codecov:ignore:end
-
-	// get workspace and integration
-	workspace, err := s.workspaceRepo.GetByID(ctx, workspaceID)
-	if err != nil {
-		// codecov:ignore:start
-		tracing.MarkSpanError(ctx, err)
-		// codecov:ignore:end
-		return fmt.Errorf("failed to get workspace: %w", err)
-	}
-	var integration domain.Integration
-	found := false
-	for _, i := range workspace.Integrations {
-		if i.ID == integrationID {
-			integration = i
-			found = true
-			break
-		}
-	}
-	if !found {
-		// codecov:ignore:start
-		tracing.MarkSpanError(ctx, domain.ErrInboundIntegrationNotFound)
-		// codecov:ignore:end
-		return fmt.Errorf("integration %s: %w", integrationID, domain.ErrInboundIntegrationNotFound)
-	}
-	parse := s.webhookParser(integration.EmailProvider.Kind)
-	if parse == nil {
-		err := fmt.Errorf("unsupported email provider kind %q: %w", integration.EmailProvider.Kind, domain.ErrWebhookProviderUnsupported)
-		// codecov:ignore:start
-		tracing.MarkSpanError(ctx, err)
-		// codecov:ignore:end
-		return err
-	}
-	events, err := parse(integration.ID, rawPayload)
-	if err != nil {
-		// codecov:ignore:start
-		tracing.MarkSpanError(ctx, err)
-		// codecov:ignore:end
-		// A parser refuses the payload, unless the failure is ours (webhookServerError):
-		// the provider then retries.
-		var ours *webhookServerError
-		if errors.As(err, &ours) {
-			return fmt.Errorf("failed to process webhook: %w", err)
-		}
-		return fmt.Errorf("failed to process webhook: %w: %w", domain.ErrWebhookPayloadInvalid, err)
-	}
-
-	// Only the events of emails sent to their address go further, so everything below,
-	// storing included, acts on those alone
-	events, err = s.eventsOfSentEmails(ctx, workspaceID, integrationID, events)
-	if err != nil {
-		// codecov:ignore:start
-		tracing.MarkSpanError(ctx, err)
-		// codecov:ignore:end
-		return err
-	}
-	if len(events) == 0 {
-		return nil
-	}
-
-	// An event the provider delivers again has the ID it had the first time, and the row
-	// stored then says when Notifuse first received it. It is read before the events are
-	// stored, as storing them would hide which ones are new.
-	eventIDs := make([]string, 0, len(events))
-	for _, event := range events {
-		eventIDs = append(eventIDs, event.ID)
-	}
-	firstStored, err := s.repo.FirstStoredAt(ctx, workspaceID, eventIDs)
-	if err != nil {
-		// codecov:ignore:start
-		tracing.MarkSpanError(ctx, err)
-		// codecov:ignore:end
-		return fmt.Errorf("failed to read which inbound webhook events were already received: %w", err)
-	}
-
-	// Store the events. The row stored the first time makes the insert skip an event
-	// delivered again, so the soft bounces counted below are counted once. The events are
-	// still applied, stored before or not: a delivery whose processing failed after the
-	// events were stored is repaired only by the provider's redelivery, and applying one
-	// again changes no message status. A bounce or an unsubscribe received before only
-	// changes, through the contact's lists, a list subscription that has not changed since
-	// Notifuse first received it, so a bounce cleared or a contact subscribed again in
-	// between is kept. One exception: when the first delivery failed before the message
-	// statuses below were set, setting them now fires the trigger that bounces the row
-	// of the list the email was sent for, with no such condition.
-	if err := s.repo.StoreEvents(ctx, workspaceID, events); err != nil {
-		// codecov:ignore:start
-		tracing.MarkSpanError(ctx, err)
-		// codecov:ignore:end
-		return fmt.Errorf("failed to store inbound webhook events: %w", err)
-	}
-
-	updates := []domain.MessageEventUpdate{}
-	var hardEmails []string
-	// The events that bounce each address: its hard bounces, and its counted soft
-	// bounces once they reach the threshold
-	bouncing := map[string][]*domain.InboundWebhookEvent{}
-	var softCountEmails []string
-	softCounted := map[string][]*domain.InboundWebhookEvent{}
-	var unsubscribes []*domain.InboundWebhookEvent
-
-	for _, event := range events {
-		switch event.Type {
-		case domain.EmailEventDelivered:
-			if event.MessageID != nil && *event.MessageID != "" {
-				updates = append(updates, domain.MessageEventUpdate{
-					ID:        *event.MessageID,
-					Event:     domain.MessageEventDelivered,
-					Timestamp: event.Timestamp,
-				})
-			}
-
-		case domain.EmailEventBounce:
-			class := domain.ClassifyBounce(domain.BounceInput{
-				Provider:   integration.EmailProvider.Kind,
-				Type:       event.BounceType,
-				Subtype:    event.BounceCategory,
-				Diagnostic: event.BounceDiagnostic,
-			})
-			switch class {
-			case domain.BounceClassificationHard:
-				hardEmails = append(hardEmails, event.RecipientEmail)
-				bouncing[event.RecipientEmail] = append(bouncing[event.RecipientEmail], event)
-				if event.MessageID != nil && *event.MessageID != "" {
-					reason := fmt.Sprintf("%s %s %s", event.BounceType, event.BounceCategory, event.BounceDiagnostic)
-					if len(reason) > 255 {
-						reason = reason[:255]
-					}
-					updates = append(updates, domain.MessageEventUpdate{
-						ID:         *event.MessageID,
-						Event:      domain.MessageEventBounced,
-						Timestamp:  event.Timestamp,
-						StatusInfo: &reason,
-					})
-				}
-
-			case domain.BounceClassificationSoftCount:
-				softCountEmails = append(softCountEmails, event.RecipientEmail)
-				softCounted[event.RecipientEmail] = append(softCounted[event.RecipientEmail], event)
-				s.logger.WithField("recipient_email", event.RecipientEmail).
-					WithField("bounce_type", event.BounceType).
-					WithField("bounce_category", event.BounceCategory).
-					Debug("counting soft bounce toward threshold")
-
-			case domain.BounceClassificationSoftIgnore:
-				s.logger.WithField("recipient_email", event.RecipientEmail).
-					WithField("bounce_type", event.BounceType).
-					WithField("bounce_category", event.BounceCategory).
-					Debug("ignoring a bounce report that says nothing against the recipient")
-			}
-
-		case domain.EmailEventComplaint:
-			if event.MessageID != nil && *event.MessageID != "" {
-				reason := event.ComplaintFeedbackType
-				if len(reason) > 255 {
-					reason = reason[:255]
-				}
-				updates = append(updates, domain.MessageEventUpdate{
-					ID:         *event.MessageID,
-					Event:      domain.MessageEventComplained,
-					Timestamp:  event.Timestamp,
-					StatusInfo: &reason,
-				})
-			}
-
-		case domain.EmailEventUnsubscribe:
-			unsubscribes = append(unsubscribes, event)
-		}
-	}
-
-	if err := s.messageHistoryRepo.SetStatusesIfNotSet(ctx, workspaceID, updates); err != nil {
-		// codecov:ignore:start
-		tracing.MarkSpanError(ctx, err)
-		// codecov:ignore:end
-		return fmt.Errorf("failed to update message status: %w", err)
-	}
-
-	if len(softCountEmails) > 0 {
-		threshold := domain.DefaultSoftBounceThreshold
-		counts, err := s.repo.CountConsecutiveSoftBounces(ctx, workspaceID, softCountEmails)
-		if err != nil {
-			// codecov:ignore:start
-			tracing.MarkSpanError(ctx, err)
-			// codecov:ignore:end
-			return fmt.Errorf("failed to count consecutive soft bounces: %w", err)
-		}
-		for email, n := range counts {
-			if n >= threshold {
-				hardEmails = append(hardEmails, email)
-				bouncing[email] = append(bouncing[email], softCounted[email]...)
-			}
-		}
-	}
-
-	// An address bounced by an event received for the first time is bounced with no
-	// updated_at condition. One bounced only by events received before keeps a row changed since the
-	// last of them was first received.
-	var newlyBounced []string
-	bouncedBefore := map[string]time.Time{}
-	for _, email := range dedupeStrings(hardEmails) {
-		since, received := lastFirstStored(bouncing[email], firstStored)
-		if received {
-			bouncedBefore[email] = since
-		} else {
-			newlyBounced = append(newlyBounced, email)
-		}
-	}
-	now := time.Now().UTC()
-	if len(newlyBounced) > 0 {
-		if err := s.contactRepo.MarkEmailsAsBounced(ctx, workspaceID, newlyBounced, now); err != nil {
-			// codecov:ignore:start
-			tracing.MarkSpanError(ctx, err)
-			// codecov:ignore:end
-			return fmt.Errorf("failed to mark emails as bounced: %w", err)
-		}
-	}
-	if len(bouncedBefore) > 0 {
-		if err := s.contactRepo.MarkEmailsAsBouncedUnchangedSince(ctx, workspaceID, bouncedBefore, now); err != nil {
-			// codecov:ignore:start
-			tracing.MarkSpanError(ctx, err)
-			// codecov:ignore:end
-			return fmt.Errorf("failed to mark emails as bounced: %w", err)
-		}
-	}
-
-	// Last, so an unsubscribe in the same delivery as a complaint or a hard bounce finds
-	// it recorded, and keeps it
-	if err := s.recordUnsubscribes(ctx, workspaceID, unsubscribes, firstStored); err != nil {
-		// codecov:ignore:start
-		tracing.MarkSpanError(ctx, err)
-		// codecov:ignore:end
-		return fmt.Errorf("failed to record unsubscribes: %w", err)
-	}
-
-	return nil
-}
-
-// eventsOfSentEmails keeps the events that name an email of the workspace sent to the
-// address they report, as sameAddress compares them, and gives each the address stored on
-// its email, which is the contact's. The others are left out: an event about an email
-// Notifuse did not send, which carries only the provider's own id, or about someone the
-// email was copied to, changes nothing and is not stored. The emails are looked up in one
-// query.
-func (s *InboundWebhookEventService) eventsOfSentEmails(ctx context.Context, workspaceID, integrationID string, events []*domain.InboundWebhookEvent) ([]*domain.InboundWebhookEvent, error) {
-	named := func(event *domain.InboundWebhookEvent) bool {
-		return event.MessageID != nil && *event.MessageID != "" && event.RecipientEmail != ""
-	}
-
-	var ids []string
-	for _, event := range events {
-		if named(event) {
-			ids = append(ids, *event.MessageID)
-		}
-	}
-	var recipients map[string]string
-	if len(ids) > 0 {
-		var err error
-		recipients, err = s.messageHistoryRepo.GetRecipients(ctx, workspaceID, dedupeStrings(ids))
-		if err != nil {
-			return nil, fmt.Errorf("failed to look up the emails the events name: %w", err)
-		}
-	}
-
-	kept := make([]*domain.InboundWebhookEvent, 0, len(events))
-	ignored := 0
-	firstIgnoredID := ""
-	for _, event := range events {
-		if named(event) {
-			if recipient, ok := recipients[*event.MessageID]; ok && sameAddress(recipient, event.RecipientEmail) {
-				event.RecipientEmail = recipient
-				kept = append(kept, event)
-				continue
-			}
-		}
-		if firstIgnoredID == "" && event.MessageID != nil {
-			firstIgnoredID = *event.MessageID
-		}
-		ignored++
-	}
-	// The id comes from the request, so a long one is cut to keep the line short
-	if len(firstIgnoredID) > maxLoggedMessageIDLength {
-		firstIgnoredID = domain.TruncateUTF8(firstIgnoredID, maxLoggedMessageIDLength) + "…(truncated)"
-	}
-
-	if ignored > 0 {
-		s.logger.WithField("workspace_id", workspaceID).
-			WithField("integration_id", integrationID).
-			WithField("ignored", ignored).
-			WithField("first_message_id", firstIgnoredID).
-			Info("Ignored provider events that name no email sent to their address")
-	}
-	return kept, nil
-}
-
-// maxLoggedMessageIDLength is the most bytes of a message ID the ignored-events line carries.
-const maxLoggedMessageIDLength = 255
 
 // sameAddress reports whether reported, the address a provider gives in an event, is stored,
 // the address the email was sent to. The letter case and surrounding spaces aside, an
@@ -679,89 +288,6 @@ func addressForm(address string, maxDomain int) (string, bool) {
 		}
 	}
 	return strings.ToLower(local) + "@" + strings.ToLower(domain), true
-}
-
-// recordUnsubscribes records the opt-outs a provider reported. The email is marked
-// unsubscribed, which counts it in statistics and fires its email.unsubscribed events once.
-// When a list is found for the email, the list service first records the opt-out there, by
-// the rules of the email's own unsubscribe link. Unlike that link, which leaves the email
-// unmarked when its list was deleted since, this marks it then too, on purpose: its
-// recipient did unsubscribe from it. Nothing is recorded for an email Notifuse did not
-// send, or for an opt-out of another address than the email's recipient, such as someone
-// the email was copied to. eventsOfSentEmails already left those out; the email is read
-// again here for its list, and checked again, as its contact may have been erased since.
-// An erased contact's emails are kept with the address redacted, so they fall in that
-// last case. When the erasure lands while this runs, the opt-out may
-// still be recorded on the list before it, but the email is not marked: the repository
-// does not mark a redacted email unsubscribed.
-//
-// firstStored holds when each event received before was first received: an opt-out
-// posted again only changes a list row unchanged since then.
-//
-// It stops at the first failure, and still marks the emails handled before it, those sent
-// for no list included: the opt-outs recorded on their lists are committed, so they are
-// marked now rather than on the provider's retry of the delivery.
-func (s *InboundWebhookEventService) recordUnsubscribes(ctx context.Context, workspaceID string, events []*domain.InboundWebhookEvent, firstStored map[string]time.Time) error {
-	var updates []domain.MessageEventUpdate
-	var failed error
-	for _, event := range events {
-		if event.MessageID == nil || *event.MessageID == "" {
-			continue
-		}
-		messageID := *event.MessageID
-
-		message, err := s.messageHistoryRepo.GetRecipientAndList(ctx, workspaceID, messageID)
-		if err != nil {
-			failed = err
-			break
-		}
-		if message == nil {
-			s.logger.WithField("message_id", messageID).Info("Unsubscribe skipped: unknown message")
-			continue
-		}
-		if !strings.EqualFold(message.ContactEmail, event.RecipientEmail) {
-			s.logger.WithField("message_id", messageID).Warn("Unsubscribe skipped: reported for another address than the email's recipient")
-			continue
-		}
-		// An email sent for no list, such as a transactional one, is only marked
-		if message.ListID != nil && *message.ListID != "" {
-			// Zero for an opt-out received for the first time: no condition
-			unchangedSince := firstStored[event.ID]
-			if err := s.listUnsubscriber.UnsubscribeFromMessageList(ctx, workspaceID, message.ContactEmail, *message.ListID, messageID, unchangedSince); err != nil {
-				failed = fmt.Errorf("failed to unsubscribe from the list of message %s: %w", messageID, err)
-				break
-			}
-		}
-		updates = append(updates, domain.MessageEventUpdate{
-			ID:        messageID,
-			Event:     domain.MessageEventUnsubscribed,
-			Timestamp: event.Timestamp,
-		})
-	}
-
-	if len(updates) > 0 {
-		if err := s.messageHistoryRepo.SetStatusesIfNotSet(ctx, workspaceID, updates); err != nil {
-			failed = errors.Join(failed, err)
-		}
-	}
-	return failed
-}
-
-// lastFirstStored reports whether every given event was received before, and if so the
-// latest time one of them was first received. An address with no event is reported as
-// not received before, so it is bounced as it was before events were checked.
-func lastFirstStored(events []*domain.InboundWebhookEvent, firstStored map[string]time.Time) (time.Time, bool) {
-	var latest time.Time
-	for _, event := range events {
-		at, ok := firstStored[event.ID]
-		if !ok {
-			return time.Time{}, false
-		}
-		if at.After(latest) {
-			latest = at
-		}
-	}
-	return latest, len(events) > 0
 }
 
 // dedupeStrings returns a new slice with duplicates removed, preserving the
@@ -1771,9 +1297,4 @@ func (s *InboundWebhookEventService) ListEvents(ctx context.Context, workspaceID
 	}
 
 	return result, nil
-}
-
-// SetEngagementRecorder supplies the recorder of the data retention engagement clock.
-func (s *InboundWebhookEventService) SetEngagementRecorder(recorder *EngagementRecorder) {
-	s.engagement = recorder
 }

@@ -328,7 +328,7 @@ func TestInitializeDatabase_Comprehensive(t *testing.T) {
 func TestInitializeDatabase_MultipleRootEmails(t *testing.T) {
 	// Number of table + migration statements run before any root user creation.
 	schemaStatements := len(schema.TableDefinitions) + len(schema.GetMigrationStatements()) + len(schema.AuditLogsTableDefinitions()) +
-		len(schema.TwoFactorTableDefinitions()) + len(schema.OAuthTableDefinitions())
+		len(schema.TwoFactorTableDefinitions()) + len(schema.OAuthTableDefinitions()) + len(schema.SendingSystemStatements())
 
 	expectSchema := func(mock sqlmock.Sqlmock) {
 		for i := 0; i < schemaStatements; i++ {
@@ -499,24 +499,32 @@ func TestInitializeWorkspaceDatabase_InstallsSharedContactListTimelineFunction(t
 	assert.Equal(t, 1, count, "the function must be defined once, from the shared schema body")
 }
 
-// A fresh workspace must install the same message_history functions the v42 and v44
-// migrations install on upgraded ones, so both record a complaint on a list the same way,
-// set the list status before the timeline entries and record link clicks the same way.
-func TestInitializeWorkspaceDatabase_InstallsSharedMessageHistoryFunctions(t *testing.T) {
+// The engine writes the timeline, the webhooks and the refusals of an email itself: nothing in a new
+// workspace may write them a second time when a message is stored.
+func TestInitializeWorkspaceDatabase_NothingRunsWhenAMessageIsWritten(t *testing.T) {
 	rec := recordWorkspaceSchema(t)
-	for header, body := range map[string]string{
-		"CREATE OR REPLACE FUNCTION apply_message_status_to_contact_lists(": schema.ApplyMessageStatusToContactListsFunctionV46(),
-		"CREATE OR REPLACE FUNCTION track_message_history_changes()":        schema.TrackMessageHistoryChangesFunctionV46(),
-	} {
-		assert.Equal(t, body, rec.statementContaining(t, header))
-
-		count := 0
-		for _, stmt := range rec.issued {
-			if strings.Contains(stmt, header) {
-				count++
-			}
+	for _, stmt := range rec.issued {
+		assert.NotRegexp(t, `CREATE TRIGGER \w+ AFTER [A-Z ]+ ON message_history`, stmt)
+		for _, function := range []string{"apply_message_status_to_contact_lists", "track_message_history_changes", "webhook_message_history_trigger"} {
+			assert.NotContains(t, stmt, "FUNCTION "+function)
 		}
-		assert.Equal(t, 1, count, "%s must be defined once, from the shared schema body", header)
+	}
+}
+
+// The sending engine comes last, with the statements the v47 migration runs: it replaces functions
+// and an index that the statements before it create.
+func TestInitializeWorkspaceDatabase_EndsWithTheSendingEngine(t *testing.T) {
+	rec := recordWorkspaceSchema(t)
+	engine := schema.SendingWorkspaceStatements()
+	require.Greater(t, len(rec.issued), len(engine))
+	assert.Equal(t, engine, rec.issued[len(rec.issued)-len(engine):])
+	for _, stmt := range rec.issued {
+		assert.NotContains(t, stmt, "email_queue")
+	}
+	broadcasts := rec.statementContaining(t, "CREATE TABLE IF NOT EXISTS broadcasts")
+	assert.Contains(t, broadcasts, schema.BroadcastStatusCheck)
+	for _, column := range []string{"schedule JSONB", "enqueued_count", "test_phase_recipient_count", "winner_phase_recipient_count"} {
+		assert.NotContains(t, broadcasts, column)
 	}
 }
 
@@ -545,28 +553,6 @@ func TestInitializeWorkspaceDatabase_InstallsTheTemplateWebhookTrigger(t *testin
 	}
 	assert.Less(t, index("CREATE TABLE IF NOT EXISTS templates"), index(schema.WebhookTemplatesTrigger))
 	assert.Less(t, index("CREATE OR REPLACE FUNCTION webhook_templates_trigger()"), index(schema.WebhookTemplatesTrigger))
-}
-
-// A fresh workspace has no trigger of its own for complaints and bounces: the timeline
-// trigger sets the list status itself, before it writes any timeline entry. A separate
-// trigger is what deadlocked with imports before 42 (see
-// schema.TrackMessageHistoryChangesFunction).
-func TestInitializeWorkspaceDatabase_TimelineTriggerSetsTheListStatus(t *testing.T) {
-	rec := recordWorkspaceSchema(t)
-
-	createTrigger := regexp.MustCompile(`^CREATE TRIGGER (\w+) AFTER [A-Z ]+ ON message_history FOR EACH ROW EXECUTE FUNCTION (\w+)\(\)$`)
-	functionByTrigger := map[string]string{}
-	for _, stmt := range rec.issued {
-		if m := createTrigger.FindStringSubmatch(stmt); m != nil {
-			functionByTrigger[m[1]] = m[2]
-		}
-		assert.NotContains(t, stmt, "update_contact_lists_on_status_change")
-		assert.NotContains(t, stmt, "message_history_status_trigger")
-	}
-	assert.Equal(t, map[string]string{
-		"message_history_changes_trigger": "track_message_history_changes",
-		"webhook_message_history":         "webhook_message_history_trigger",
-	}, functionByTrigger)
 }
 
 func TestInitializeWorkspaceDatabase_WebhookSubscriptionColumns(t *testing.T) {
@@ -719,6 +705,9 @@ func TestInitializeDatabase_CreatesTheOAuthTables(t *testing.T) {
 	for _, statement := range schema.OAuthTableDefinitions() {
 		mock.ExpectExec(regexp.QuoteMeta(statement)).WillReturnResult(sqlmock.NewResult(0, 0))
 	}
+	for _, statement := range schema.SendingSystemStatements() {
+		mock.ExpectExec(regexp.QuoteMeta(statement)).WillReturnResult(sqlmock.NewResult(0, 0))
+	}
 	require.NoError(t, InitializeDatabase(db, nil))
 	require.NoError(t, mock.ExpectationsWereMet())
 
@@ -746,5 +735,5 @@ func TestInitializeWorkspaceDatabase_CreatesTheCompaniesTables(t *testing.T) {
 		assert.Greater(t, i, previous, "in the order of CompaniesTableDefinitions")
 		previous = i
 	}
-	assert.Less(t, previous, rec.indexOfStatementContaining(t, "CREATE TRIGGER webhook_message_history"))
+	assert.Less(t, previous, rec.indexOfStatementContaining(t, "CREATE TRIGGER webhook_custom_events"))
 }

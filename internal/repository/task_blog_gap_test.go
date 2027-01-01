@@ -232,34 +232,6 @@ func TestTaskBlogGap_TaskGetByIntegrationIDTx_Branches(t *testing.T) {
 	})
 }
 
-func TestTaskBlogGap_TaskGetByBroadcastIDTx_Branches(t *testing.T) {
-	ctx := context.Background()
-	now := time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)
-
-	t.Run("no row names the broadcast ID in the error", func(t *testing.T) {
-		_, mock, repo, tx := gapBeginTaskTx(t)
-		defer func() { _ = tx.Rollback() }()
-		mock.ExpectQuery(regexp.QuoteMeta("AND type = 'send_broadcast'")).
-			WithArgs("ws-1", "b-42").WillReturnRows(sqlmock.NewRows(taskCols))
-		task, err := repo.GetTaskByBroadcastIDTx(ctx, tx, "ws-1", "b-42")
-		assert.Nil(t, task)
-		require.EqualError(t, err, "task not found for broadcast ID b-42")
-		assert.ErrorIs(t, err, domain.ErrTaskNotFound, "a missing task is told from a failed read")
-	})
-
-	t.Run("corrupt state is an unmarshal error", func(t *testing.T) {
-		_, mock, repo, tx := gapBeginTaskTx(t)
-		defer func() { _ = tx.Rollback() }()
-		mock.ExpectQuery(regexp.QuoteMeta("FROM tasks")).
-			WillReturnRows(sqlmock.NewRows(taskCols).AddRow(
-				"task-1", "ws-1", "send_broadcast", "pending", 0.0, []byte(`{broken`),
-				nil, now, now, nil, nil, nil, nil,
-				int64(60), 3, 0, int64(30), "b-42", nil, nil))
-		_, err := repo.GetTaskByBroadcastIDTx(ctx, tx, "ws-1", "b-42")
-		require.ErrorContains(t, err, "failed to unmarshal state:")
-	})
-}
-
 func TestTaskBlogGap_TaskSaveStateTx_ExactSQL(t *testing.T) {
 	ctx := context.Background()
 

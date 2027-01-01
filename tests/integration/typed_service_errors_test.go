@@ -57,7 +57,7 @@ func TestTypedServiceErrors(t *testing.T) {
 	}
 
 	t.Run("a schedule of a broadcast that is not a draft answers 409", func(t *testing.T) {
-		broadcast, err := factory.CreateBroadcast(workspace.ID, testutil.WithBroadcastStatus(domain.BroadcastStatusProcessing))
+		broadcast, err := factory.CreateBroadcast(workspace.ID, testutil.WithBroadcastStatus(domain.BroadcastStatusSending))
 		require.NoError(t, err)
 
 		status, body := post(t, "/api/broadcasts.schedule",
@@ -65,7 +65,7 @@ func TestTypedServiceErrors(t *testing.T) {
 
 		assert.Equal(t, http.StatusConflict, status, "body: %v", body)
 		assert.Equal(t, map[string]interface{}{
-			"entity": "broadcast", "id": broadcast.ID, "action": "schedule", "status": "processing",
+			"entity": "broadcast", "id": broadcast.ID, "action": "schedule", "status": "sending",
 		}, body["invalid_state"])
 	})
 

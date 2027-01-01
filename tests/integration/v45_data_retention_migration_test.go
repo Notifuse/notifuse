@@ -181,8 +181,9 @@ func TestV45DataRetentionMigration(t *testing.T) {
 	require.NoError(t, db.QueryRowContext(bg, `SELECT status FROM contact_lists WHERE email = $1 AND list_id = $2`, email, listID).Scan(&status))
 	assert.Equal(t, "unsubscribed", status)
 
-	// --- and after the upgrade to 46, through the API, as a customer uses it ----------
+	// --- and after the upgrade to this version, through the API, as a customer uses it -
 	require.NoError(t, runV46Workspace(t, db, migrated))
+	runV47Workspace(t, suite, db, migrated)
 	factory := suite.DataFactory
 	client := suite.APIClient
 	user, err := factory.CreateUser()

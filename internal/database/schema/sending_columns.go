@@ -8,6 +8,10 @@ package schema
 // are over are not in it: a write that must also respect those reads them after its insert.
 const MessageHistoryPendingExternalIDIndexName = "idx_message_history_pending_external_id"
 
+// BroadcastStatusCheck is the constraint on the statuses of a broadcast. A new workspace creates it with
+// the table, and the v47 migration once it has converted the broadcasts of the previous version.
+const BroadcastStatusCheck = `CONSTRAINT broadcasts_status_check CHECK (status IN ('draft', 'scheduled', 'sending', 'paused', 'completed', 'cancelled', 'failed'))`
+
 // OptOutHashSourceCheckExpressionWithUnsubscribe is OptOutHashSourceCheckExpression with one
 // more source: an unsubscribe link followed when no contact holds the address any more.
 const OptOutHashSourceCheckExpressionWithUnsubscribe = `source IN ('delete', 'retention', 'rename', 'migration', 'unsubscribe')`
@@ -96,6 +100,8 @@ func sendingBroadcasts() []string {
 		checkNewRows("broadcasts", "broadcasts_copy_state_check",
 			`copy_state IN ('none', 'ready', 'purging', 'purged')`),
 		`CREATE INDEX IF NOT EXISTS idx_broadcasts_next_due_at ON broadcasts(next_due_at) WHERE next_due_at IS NOT NULL`,
+		// It served statuses that a broadcast no longer has.
+		`DROP INDEX IF EXISTS idx_broadcasts_status_testing`,
 	}
 }
 

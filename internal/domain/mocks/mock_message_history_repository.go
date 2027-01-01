@@ -65,20 +65,6 @@ func (mr *MockMessageHistoryRepositoryMockRecorder) Create(arg0, arg1, arg2, arg
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Create", reflect.TypeOf((*MockMessageHistoryRepository)(nil).Create), arg0, arg1, arg2, arg3)
 }
 
-// DeleteForContact mocks base method.
-func (m *MockMessageHistoryRepository) DeleteForContact(arg0 context.Context, arg1 string, arg2 domain.ErasureScope) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "DeleteForContact", arg0, arg1, arg2)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// DeleteForContact indicates an expected call of DeleteForContact.
-func (mr *MockMessageHistoryRepositoryMockRecorder) DeleteForContact(arg0, arg1, arg2 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteForContact", reflect.TypeOf((*MockMessageHistoryRepository)(nil).DeleteForContact), arg0, arg1, arg2)
-}
-
 // GetBroadcastLinkStats mocks base method.
 func (m *MockMessageHistoryRepository) GetBroadcastLinkStats(arg0 context.Context, arg1, arg2, arg3 string) ([]domain.LinkClickStats, error) {
 	m.ctrl.T.Helper()
@@ -92,6 +78,21 @@ func (m *MockMessageHistoryRepository) GetBroadcastLinkStats(arg0 context.Contex
 func (mr *MockMessageHistoryRepositoryMockRecorder) GetBroadcastLinkStats(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetBroadcastLinkStats", reflect.TypeOf((*MockMessageHistoryRepository)(nil).GetBroadcastLinkStats), arg0, arg1, arg2, arg3)
+}
+
+// GetBroadcastQueueCounts mocks base method.
+func (m *MockMessageHistoryRepository) GetBroadcastQueueCounts(arg0 context.Context, arg1, arg2 string) (*domain.BroadcastQueueCounts, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetBroadcastQueueCounts", arg0, arg1, arg2)
+	ret0, _ := ret[0].(*domain.BroadcastQueueCounts)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetBroadcastQueueCounts indicates an expected call of GetBroadcastQueueCounts.
+func (mr *MockMessageHistoryRepositoryMockRecorder) GetBroadcastQueueCounts(arg0, arg1, arg2 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetBroadcastQueueCounts", reflect.TypeOf((*MockMessageHistoryRepository)(nil).GetBroadcastQueueCounts), arg0, arg1, arg2)
 }
 
 // GetBroadcastStats mocks base method.
@@ -124,21 +125,6 @@ func (mr *MockMessageHistoryRepositoryMockRecorder) GetBroadcastVariationStats(a
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetBroadcastVariationStats", reflect.TypeOf((*MockMessageHistoryRepository)(nil).GetBroadcastVariationStats), arg0, arg1, arg2, arg3)
 }
 
-// GetByExternalID mocks base method.
-func (m *MockMessageHistoryRepository) GetByExternalID(arg0 context.Context, arg1, arg2, arg3 string) (*domain.MessageHistory, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetByExternalID", arg0, arg1, arg2, arg3)
-	ret0, _ := ret[0].(*domain.MessageHistory)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// GetByExternalID indicates an expected call of GetByExternalID.
-func (mr *MockMessageHistoryRepositoryMockRecorder) GetByExternalID(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetByExternalID", reflect.TypeOf((*MockMessageHistoryRepository)(nil).GetByExternalID), arg0, arg1, arg2, arg3)
-}
-
 // GetBySMTPMessageID mocks base method.
 func (m *MockMessageHistoryRepository) GetBySMTPMessageID(arg0 context.Context, arg1, arg2 string) (*domain.MessageHistory, error) {
 	m.ctrl.T.Helper()
@@ -167,36 +153,6 @@ func (m *MockMessageHistoryRepository) GetForWebVersion(arg0 context.Context, ar
 func (mr *MockMessageHistoryRepositoryMockRecorder) GetForWebVersion(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetForWebVersion", reflect.TypeOf((*MockMessageHistoryRepository)(nil).GetForWebVersion), arg0, arg1, arg2, arg3)
-}
-
-// GetRecipientAndList mocks base method.
-func (m *MockMessageHistoryRepository) GetRecipientAndList(arg0 context.Context, arg1, arg2 string) (*domain.MessageHistory, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetRecipientAndList", arg0, arg1, arg2)
-	ret0, _ := ret[0].(*domain.MessageHistory)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// GetRecipientAndList indicates an expected call of GetRecipientAndList.
-func (mr *MockMessageHistoryRepositoryMockRecorder) GetRecipientAndList(arg0, arg1, arg2 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetRecipientAndList", reflect.TypeOf((*MockMessageHistoryRepository)(nil).GetRecipientAndList), arg0, arg1, arg2)
-}
-
-// GetRecipients mocks base method.
-func (m *MockMessageHistoryRepository) GetRecipients(arg0 context.Context, arg1 string, arg2 []string) (map[string]string, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetRecipients", arg0, arg1, arg2)
-	ret0, _ := ret[0].(map[string]string)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// GetRecipients indicates an expected call of GetRecipients.
-func (mr *MockMessageHistoryRepositoryMockRecorder) GetRecipients(arg0, arg1, arg2 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetRecipients", reflect.TypeOf((*MockMessageHistoryRepository)(nil).GetRecipients), arg0, arg1, arg2)
 }
 
 // GetRenamedRecipient mocks base method.
@@ -286,33 +242,4 @@ func (m *MockMessageHistoryRepository) SetStatusesIfNotSet(arg0 context.Context,
 func (mr *MockMessageHistoryRepositoryMockRecorder) SetStatusesIfNotSet(arg0, arg1, arg2 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetStatusesIfNotSet", reflect.TypeOf((*MockMessageHistoryRepository)(nil).SetStatusesIfNotSet), arg0, arg1, arg2)
-}
-
-// Upsert mocks base method.
-func (m *MockMessageHistoryRepository) Upsert(arg0 context.Context, arg1, arg2 string, arg3 *domain.MessageHistory) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Upsert", arg0, arg1, arg2, arg3)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// Upsert indicates an expected call of Upsert.
-func (mr *MockMessageHistoryRepositoryMockRecorder) Upsert(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Upsert", reflect.TypeOf((*MockMessageHistoryRepository)(nil).Upsert), arg0, arg1, arg2, arg3)
-}
-
-// WasSentForList mocks base method.
-func (m *MockMessageHistoryRepository) WasSentForList(arg0 context.Context, arg1, arg2, arg3, arg4 string) (bool, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "WasSentForList", arg0, arg1, arg2, arg3, arg4)
-	ret0, _ := ret[0].(bool)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// WasSentForList indicates an expected call of WasSentForList.
-func (mr *MockMessageHistoryRepositoryMockRecorder) WasSentForList(arg0, arg1, arg2, arg3, arg4 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "WasSentForList", reflect.TypeOf((*MockMessageHistoryRepository)(nil).WasSentForList), arg0, arg1, arg2, arg3, arg4)
 }

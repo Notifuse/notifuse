@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -20,24 +18,23 @@ import (
 
 // TransactionalNotificationService provides operations for managing and sending transactional notifications
 type TransactionalNotificationService struct {
-	transactionalRepo  domain.TransactionalNotificationRepository
-	messageHistoryRepo domain.MessageHistoryRepository
-	templateService    domain.TemplateService
-	contactService     domain.ContactService
-	emailService       domain.EmailServiceInterface
-	authService        domain.AuthService
-	logger             logger.Logger
-	workspaceRepo      domain.WorkspaceRepository
-	listRepo           domain.ListRepository
-	apiEndpoint        string
+	transactionalRepo domain.TransactionalNotificationRepository
+	templateService   domain.TemplateService
+	contactService    domain.ContactService
+	emailService      domain.EmailServiceInterface
+	authService       domain.AuthService
+	logger            logger.Logger
+	workspaceRepo     domain.WorkspaceRepository
+	listRepo          domain.ListRepository
+	apiEndpoint       string
 
 	// companyReader reads the companies the test of a template shows (contact.company,
 	// contact.companies); nil shows none. A real send reads them in the email service.
 	companyReader domain.TemplateCompanyReader
 
-	// directSender takes the emails; nil sends them within the call.
+	// directSender gives the notifications to the sending engine.
 	directSender domain.DirectSender
-	// testSends records the tests of a template; nil writes their history alone.
+	// testSends records the tests of a template.
 	testSends domain.TestSendRecorder
 }
 
@@ -59,7 +56,6 @@ func (s *TransactionalNotificationService) SetTemplateCompanyReader(reader domai
 // NewTransactionalNotificationService creates a new instance of the transactional notification service
 func NewTransactionalNotificationService(
 	transactionalRepo domain.TransactionalNotificationRepository,
-	messageHistoryRepo domain.MessageHistoryRepository,
 	templateService domain.TemplateService,
 	contactService domain.ContactService,
 	emailService domain.EmailServiceInterface,
@@ -70,16 +66,15 @@ func NewTransactionalNotificationService(
 	apiEndpoint string,
 ) *TransactionalNotificationService {
 	return &TransactionalNotificationService{
-		transactionalRepo:  transactionalRepo,
-		messageHistoryRepo: messageHistoryRepo,
-		templateService:    templateService,
-		contactService:     contactService,
-		emailService:       emailService,
-		authService:        authService,
-		logger:             logger,
-		workspaceRepo:      workspaceRepo,
-		listRepo:           listRepo,
-		apiEndpoint:        apiEndpoint,
+		transactionalRepo: transactionalRepo,
+		templateService:   templateService,
+		contactService:    contactService,
+		emailService:      emailService,
+		authService:       authService,
+		logger:            logger,
+		workspaceRepo:     workspaceRepo,
+		listRepo:          listRepo,
+		apiEndpoint:       apiEndpoint,
 	}
 }
 
@@ -640,319 +635,11 @@ func (s *TransactionalNotificationService) SendNotificationWithResult(
 		tracing.AddAttribute(ctx, "channels", channelList)
 	}
 
-	if s.directSender != nil {
-		result, err := s.sendDirect(ctx, workspaceID, params, hasContactsWrite)
-		if err != nil {
-			tracing.MarkSpanError(ctx, err)
-		}
-		return result, err
-	}
-
-	// Get the workspace to retrieve email provider settings
-	workspace, err := s.workspaceRepo.GetByID(ctx, workspaceID)
+	result, err := s.sendDirect(ctx, workspaceID, params, hasContactsWrite)
 	if err != nil {
 		tracing.MarkSpanError(ctx, err)
-		return domain.TransactionalSendResult{}, fmt.Errorf("failed to get workspace: %w", err)
 	}
-
-	// Get the notification
-	notification, err := s.transactionalRepo.Get(ctx, workspaceID, params.ID)
-	if err != nil {
-		tracing.MarkSpanError(ctx, err)
-		return domain.TransactionalSendResult{}, fmt.Errorf("failed to get notification: %w", err)
-	}
-
-	span.AddAttributes(
-		trace.StringAttribute("notification.name", notification.Name),
-	)
-
-	// A sender chosen for this message is checked before anything is written: an unknown one
-	// must not create or update the contact, nor be swallowed by the channel loop below.
-	if err := checkChosenSender(workspace, notification, params); err != nil {
-		tracing.MarkSpanError(ctx, err)
-		return domain.TransactionalSendResult{}, err
-	}
-
-	// Upsert the contact first
-	if params.Contact == nil {
-		err := fmt.Errorf("contact is required")
-		tracing.MarkSpanError(ctx, err)
-		return domain.TransactionalSendResult{}, err
-	}
-
-	// An empty external_id is no key: such a send is neither looked up nor deduplicated.
-	if params.ExternalID != nil && *params.ExternalID == "" {
-		params.ExternalID = nil
-	}
-
-	// A send whose external_id a message already holds answers that message's ID and sends
-	// nothing, whatever became of that send: a key is never released, and a client retries a
-	// failed send under a new key. The check comes before the contact upsert, so a replay that
-	// arrives after the first send changes no contact. Two calls arriving together can both pass
-	// it and both upsert the contact; the unique index on external_id then lets only one of them
-	// write its message (see the email channel below).
-	if existingID, found, err := s.messageForExternalID(ctx, workspaceID, workspace.Settings.SecretKey, params.ExternalID); err != nil {
-		tracing.MarkSpanError(ctx, err)
-		return domain.TransactionalSendResult{}, err
-	} else if found {
-		span.AddAttributes(
-			trace.StringAttribute("existing_message_id", existingID),
-			trace.BoolAttribute("idempotent_response", true),
-		)
-		return domain.TransactionalSendResult{MessageID: existingID, Deduplicated: true}, nil
-	}
-
-	// The recipient upsert and lookup are an implementation detail of sending, not a
-	// separate contacts operation the caller asked for. Running them as system calls is
-	// what lets a key holding only transactional:write send.
-	contactCtx := context.WithValue(ctx, domain.SystemCallKey, true)
-
-	// Without contacts:write the send may still create the recipient, but it must not carry
-	// the caller's fields into an existing record: the repository merges every non-nil
-	// pointer, so the full request body would overwrite an unrelated stored contact.
-	//
-	// With contacts:write, a tracking consent in the body is recorded like any other
-	// field. The upsert runs as a system call, which ContactService does not attribute,
-	// so the source defaults to "api" here when the caller gave none.
-	//
-	// Without contacts:write the recipient is also designated by its email alone: an id
-	// or an external_id in the body is neither looked up nor written.
-	upsertTarget := params.Contact
-	var upsertOptions []domain.ContactUpsertOption
-	if !hasContactsWrite {
-		// Its email is then all that designates it: without one the send designates nobody,
-		// which the caller corrects, rather than a failed send.
-		if domain.NormalizeEmail(params.Contact.Email) == "" {
-			tracing.MarkSpanError(ctx, domain.ErrContactEmailRequired)
-			return domain.TransactionalSendResult{}, fmt.Errorf("failed to upsert contact: %w", domain.ErrContactEmailRequired)
-		}
-		upsertTarget = &domain.Contact{Email: params.Contact.Email}
-		upsertOptions = append(upsertOptions, domain.ContactUpsertEmailOnly())
-	} else if params.Contact.ID != "" && !domain.IsContactID(strings.ToLower(strings.TrimSpace(params.Contact.ID))) {
-		// An id that is not a UUID is no contact's: the request validation left it for here,
-		// where the rights are known.
-		tracing.MarkSpanError(ctx, domain.ErrContactIDNotUUID)
-		return domain.TransactionalSendResult{}, fmt.Errorf("failed to upsert contact: %w", domain.ErrContactIDNotUUID)
-	} else if params.Contact.ProvidesTrackingConsent() && domain.TrackingConsentValue(params.Contact.TrackingConsentSource) == "" {
-		withSource := *params.Contact
-		withSource.TrackingConsentSource = &domain.NullableString{String: domain.TrackingConsentSourceAPI}
-		upsertTarget = &withSource
-	}
-
-	contactOperation := s.contactService.UpsertContact(contactCtx, workspaceID, upsertTarget, upsertOptions...)
-	if contactOperation.Action == domain.UpsertContactOperationError {
-		err := fmt.Errorf("failed to upsert contact: %s", contactOperation.Error)
-		// An id that designates nobody and identifiers of different contacts stay typed:
-		// the caller answers them as such, not as a failed send.
-		if isContactIdentityError(contactOperation.Err) {
-			err = fmt.Errorf("failed to upsert contact: %w", contactOperation.Err)
-		}
-		tracing.MarkSpanError(ctx, err)
-		return domain.TransactionalSendResult{}, err
-	}
-
-	tracing.AddAttribute(ctx, "contact.operation", string(contactOperation.Action))
-
-	// The email goes to the contact the upsert wrote, as it was stored. The upsert read it
-	// back by its id; when that read failed it is read again, by id as well: the email of
-	// the request can designate another contact by now, or nobody when the request moved
-	// the contact to another address.
-	contact := contactOperation.Contact
-	if contact == nil {
-		contact, err = s.contactService.GetContactByID(contactCtx, workspaceID, contactOperation.ContactID)
-		if err != nil {
-			tracing.MarkSpanError(ctx, err)
-			return domain.TransactionalSendResult{}, fmt.Errorf("contact not found after upsert: %w", err)
-		}
-	}
-
-	// Determine which channels to send through
-	channelsToSend := make(map[domain.TransactionalChannel]struct{})
-	if len(params.Channels) > 0 {
-		// Use the specified channels
-		for _, channel := range params.Channels {
-			if _, ok := notification.Channels[channel]; ok {
-				channelsToSend[channel] = struct{}{}
-			}
-		}
-	} else {
-		// Use all configured channels
-		for channel := range notification.Channels {
-			channelsToSend[channel] = struct{}{}
-		}
-	}
-
-	if len(channelsToSend) == 0 {
-		err := fmt.Errorf("no valid channels to send notification")
-		tracing.MarkSpanError(ctx, err)
-		return domain.TransactionalSendResult{}, err
-	}
-
-	// Create message history entry
-	messageID := uuid.New().String()
-
-	successfulChannels := 0
-	// renderErr is the email channel's error when its template did not render.
-	var renderErr *domain.TemplateRenderError
-
-	span.AddAttributes(
-		trace.StringAttribute("message_id", messageID),
-		trace.Int64Attribute("channels_to_send", int64(len(channelsToSend))),
-	)
-
-	// Process each channel
-	for channel := range channelsToSend {
-		templateConfig := notification.Channels[channel]
-
-		childCtx, childSpan := tracing.StartSpan(ctx, fmt.Sprintf("Send.%s", channel))
-		childSpan.AddAttributes(
-			trace.StringAttribute("channel", string(channel)),
-			trace.StringAttribute("template_id", templateConfig.TemplateID),
-		)
-
-		// Prepare message data with contact and custom data
-		trackingSettings, templateData, err := notificationEmailData(workspace, contact, s.apiEndpoint, messageID, notification.TrackingSettings, params.Data)
-		if err != nil {
-			tracing.MarkSpanError(childCtx, err)
-			childSpan.End()
-			return domain.TransactionalSendResult{}, fmt.Errorf("failed to build template data: %w", err)
-		}
-
-		messageData := domain.MessageData{
-			Data: templateData,
-		}
-
-		// Add metadata if provided
-		if params.Metadata != nil {
-			messageData.Metadata = params.Metadata
-		}
-
-		// Send the message based on channel type
-		if channel == domain.TransactionalChannelEmail {
-
-			// Get the email provider and integration ID using the workspace's GetEmailProviderWithIntegrationID method
-			emailProvider, integrationID, err := workspace.GetEmailProviderWithIntegrationID(false)
-			if err != nil {
-				tracing.MarkSpanError(childCtx, err)
-				childSpan.End()
-				return domain.TransactionalSendResult{}, err
-			}
-
-			// Validate that the provider is configured
-			if emailProvider == nil || emailProvider.Kind == "" {
-				err := fmt.Errorf("no email provider configured for transactional notifications")
-				tracing.MarkSpanError(childCtx, err)
-				childSpan.End()
-				return domain.TransactionalSendResult{}, err
-			}
-
-			childSpan.AddAttributes(
-				trace.StringAttribute("provider.kind", string(emailProvider.Kind)),
-				trace.StringAttribute("integration_id", integrationID),
-			)
-
-			notificationID := params.ID
-			request := domain.SendEmailRequest{
-				WorkspaceID:                 workspaceID,
-				IntegrationID:               integrationID,
-				MessageID:                   messageID,
-				ExternalID:                  params.ExternalID,
-				TransactionalNotificationID: &notificationID,
-				Contact:                     contact,
-				TemplateConfig:              templateConfig,
-				MessageData:                 messageData,
-				TrackingSettings:            trackingSettings,
-				EmailProvider:               emailProvider,
-				EmailOptions:                params.EmailOptions,
-			}
-			err = s.emailService.SendEmailForTemplate(childCtx, request)
-			var taken *domain.ErrExternalIDTaken
-			if errors.As(err, &taken) {
-				// A concurrent call with the same external_id wrote its message first, and
-				// this one sent nothing: answer with that message, as a replay is answered.
-				childSpan.End()
-				existingID, found, lookupErr := s.messageForExternalID(ctx, workspaceID, workspace.Settings.SecretKey, params.ExternalID)
-				if lookupErr == nil && !found {
-					// Keys are never released and messages never deleted, so the row that
-					// refused this one is there. Not finding it is a fault, not a replay.
-					lookupErr = fmt.Errorf("the message holding external_id %s could not be read", *params.ExternalID)
-				}
-				if lookupErr != nil {
-					tracing.MarkSpanError(ctx, lookupErr)
-					return domain.TransactionalSendResult{}, lookupErr
-				}
-				span.AddAttributes(
-					trace.StringAttribute("existing_message_id", existingID),
-					trace.BoolAttribute("idempotent_response", true),
-				)
-				return domain.TransactionalSendResult{MessageID: existingID, Deduplicated: true}, nil
-			}
-			if err == nil {
-				successfulChannels++
-				childSpan.End()
-			} else {
-				var templateErr *domain.TemplateRenderError
-				if errors.As(err, &templateErr) {
-					renderErr = templateErr
-				}
-				// Log the error but continue with other channels
-				s.logger.WithFields(map[string]interface{}{
-					"error":        err.Error(),
-					"channel":      channel,
-					"notification": notification.ID,
-					"contact":      contact.Email,
-					"message_id":   messageID,
-				}).Error("Failed to send email notification")
-
-				tracing.MarkSpanError(childCtx, err)
-				childSpan.End()
-			}
-		}
-		// Add other channel handling here as needed
-	}
-
-	if successfulChannels == 0 {
-		err := fmt.Errorf("failed to send notification through any channel")
-		// A template that does not render with this data names what the caller has to
-		// change, and is the same at every retry: it comes back to the caller. Any other
-		// failure, such as a provider outage, keeps the generic error.
-		if renderErr != nil {
-			err = fmt.Errorf("failed to send notification through any channel: %w", renderErr)
-		}
-		tracing.MarkSpanError(ctx, err)
-		return domain.TransactionalSendResult{}, err
-	}
-
-	span.AddAttributes(
-		trace.Int64Attribute("successful_channels", int64(successfulChannels)),
-	)
-
-	return domain.TransactionalSendResult{MessageID: messageID}, nil
-}
-
-// messageForExternalID returns the ID of the message that holds externalID, and whether one
-// does. A nil or empty externalID names no message. Only ErrMessageHistoryNotFound means no
-// message: any other lookup error is returned, whatever its text says.
-func (s *TransactionalNotificationService) messageForExternalID(ctx context.Context, workspaceID, secretKey string, externalID *string) (string, bool, error) {
-	if externalID == nil || *externalID == "" {
-		return "", false, nil
-	}
-	existingMessage, err := s.messageHistoryRepo.GetByExternalID(ctx, workspaceID, secretKey, *externalID)
-	if err != nil {
-		if errors.Is(err, domain.ErrMessageHistoryNotFound) {
-			return "", false, nil
-		}
-		return "", false, fmt.Errorf("failed to check for existing message: %w", err)
-	}
-	if existingMessage == nil {
-		return "", false, nil
-	}
-	s.logger.WithFields(map[string]interface{}{
-		"workspace":   workspaceID,
-		"external_id": *externalID,
-		"message_id":  existingMessage.ID,
-	}).Info("Message with external_id already exists, returning existing message")
-	return existingMessage.ID, true, nil
+	return result, err
 }
 
 // TestTemplate sends a test email with a template to verify it works. With listID the test is
@@ -1034,10 +721,9 @@ func (s *TransactionalNotificationService) TestTemplate(ctx context.Context, wor
 	}
 
 	// Find the emailSender
-	emailSender := emailProvider.GetSender(senderID)
-
-	if emailSender == nil {
-		return fmt.Errorf("sender not found: %s", senderID)
+	emailSender, err := emailProvider.ResolveSender(senderID, "")
+	if err != nil {
+		return err
 	}
 
 	// Look the list up before the contact is upserted, so an unknown or deleted list leaves
@@ -1249,32 +935,5 @@ func (s *TransactionalNotificationService) TestTemplate(ctx context.Context, wor
 		CreatedAt:      time.Now().UTC(),
 		UpdatedAt:      time.Now().UTC(),
 	}
-	if s.testSends != nil {
-		return s.testSends.RecordTestSend(ctx, workspaceID, workspace.Settings.SecretKey, integrationID, trace)
-	}
-	return s.messageHistoryRepo.Create(ctx, workspaceID, workspace.Settings.SecretKey, trace)
-}
-
-// checkChosenSender returns an error wrapping domain.ErrSenderNotFound when the send chooses a
-// sender (email_options.sender_id) that the transactional email integration does not have.
-// A send that does not go out by email, or a workspace without that integration, is left to
-// the checks that already handle it.
-func checkChosenSender(workspace *domain.Workspace, notification *domain.TransactionalNotification, params domain.TransactionalNotificationSendParams) error {
-	if params.EmailOptions.SenderID == "" {
-		return nil
-	}
-	if _, ok := notification.Channels[domain.TransactionalChannelEmail]; !ok {
-		return nil
-	}
-	if len(params.Channels) > 0 && !slices.Contains(params.Channels, domain.TransactionalChannelEmail) {
-		return nil
-	}
-	provider, err := workspace.GetEmailProvider(false)
-	if err != nil || provider == nil {
-		return nil
-	}
-	if !provider.HasSender(params.EmailOptions.SenderID) {
-		return fmt.Errorf("%w: %s", domain.ErrSenderNotFound, params.EmailOptions.SenderID)
-	}
-	return nil
+	return s.testSends.RecordTestSend(ctx, workspaceID, workspace.Settings.SecretKey, integrationID, trace)
 }

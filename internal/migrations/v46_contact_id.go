@@ -852,6 +852,7 @@ func (c *v46ContactIdentity) convertAddressTables() error {
 	}
 
 	indexes := append(schema.ContactIDIndexesV46(), schema.WebAnalyticsContactIDIndexesV46()...)
+	indexes = append(indexes, schema.EmailQueueContactIDIndexV46)
 	indexes = append(indexes, schema.ErasureQueueIndexesV46()...)
 	return c.execAll("build the indexes", indexes...)
 }

@@ -1,8 +1,8 @@
 package schema
 
 // The tables of the sending engine. SendingWorkspaceStatements is what a workspace database
-// needs and SendingSystemStatements what the system database needs. Nothing runs them yet
-// outside the tests: neither a new installation nor a migration has these tables.
+// needs and SendingSystemStatements what the system database needs. A new installation and the
+// v47 migration run them.
 //
 // Every statement can run again. A workspace upgrade that is interrupted starts over on the
 // workspaces already done, so a second run must change neither the schema nor a row.

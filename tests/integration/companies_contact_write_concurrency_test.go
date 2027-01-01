@@ -406,7 +406,7 @@ const (
 // two wait for each other, never in a circle.
 func TestContactImportWithCompaniesDuringRetentionPurgeKeepsNoDeadlock(t *testing.T) {
 	f := newContactWriteFixture(t)
-	retention := repository.NewDataRetentionRepository(f.workspaceRepo())
+	retention := repository.NewDataRetentionRepository(f.workspaceRepo(), repository.NewSendingRepository(f.workspaceRepo()))
 	ctx := context.Background()
 	const key = 917001
 
@@ -433,7 +433,7 @@ func TestContactImportWithCompaniesDuringRetentionPurgeKeepsNoDeadlock(t *testin
 			purged, _, purgeErr = retention.DeleteExpiredContacts(ctx, f.workspace.ID, uuid.NewString(),
 				domain.ExpiredContactsQuery{EngagedBefore: time.Now()}, []string{lowContactID, highContactID})
 		}()
-		waiter := f.waitForLockWait("FOR UPDATE OF c", "")
+		waiter := f.waitForLockWait(purgeLocksContacts, "")
 		require.NotEmpty(t, waiter.Blockers, "the purge waits for the import")
 
 		hold.release()

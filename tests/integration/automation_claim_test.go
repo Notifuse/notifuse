@@ -64,9 +64,9 @@ func TestAutomationClaim(t *testing.T) {
 	automationRepo := repository.NewAutomationRepository(workspaceRepo, service.NewAutomationTriggerGenerator(service.NewQueryBuilder()))
 	newExecutor := func() *service.AutomationExecutor {
 		return service.NewAutomationExecutor(automationRepo, a.GetContactRepository(), workspaceRepo,
-			a.GetContactListRepository(), a.GetListRepository(), a.GetTemplateRepository(), a.GetEmailQueueRepository(),
-			repository.NewContactTimelineRepository(workspaceRepo), a.GetLogger(), a.GetConfig().APIEndpoint,
-			&http.Client{Timeout: 30 * time.Second}, nil)
+			a.GetContactListRepository(), a.GetTemplateRepository(), nil,
+			repository.NewContactTimelineRepository(workspaceRepo), a.GetLogger(),
+			&http.Client{Timeout: 30 * time.Second})
 	}
 
 	readBody := func(resp *http.Response) string {

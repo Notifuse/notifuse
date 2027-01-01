@@ -60,18 +60,6 @@ func TestContactEngagementRepository_Touch(t *testing.T) {
 	})
 }
 
-// The engagement of a click goes to the contact noted on the message, locked FOR KEY SHARE,
-// and the refusal of click tracking is read on that contact too.
-func TestContactEngagementRepository_TouchForMessage(t *testing.T) {
-	repo, mock := setupContactEngagementTest(t)
-	at := time.Now()
-	mock.ExpectExec(`(?s)INSERT INTO contact_engagement \(contact_id, last_engaged_at\)\s+SELECT engaged.id, .*FROM message_history\s+`+
-		`JOIN contacts engaged ON engaged.id = message_history.contact_id\s+WHERE message_history.id = \$1`+
-		`.*clicks_tracked IS NOT FALSE.*c.id = message_history.contact_id AND c.tracking_clicks_consent = 'denied'\)\s+FOR KEY SHARE OF engaged`+engagementUpsertPattern).
-		WithArgs("msg-1", at).WillReturnResult(sqlmock.NewResult(0, 1))
-	require.NoError(t, repo.TouchForMessage(context.Background(), "ws", "msg-1", at))
-}
-
 func TestContactEngagementRepository_TouchForWebSessions(t *testing.T) {
 	t.Run("one statement per partition date, in date then id order", func(t *testing.T) {
 		repo, mock := setupContactEngagementTest(t)

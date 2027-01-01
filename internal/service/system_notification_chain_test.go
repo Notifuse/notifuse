@@ -43,7 +43,7 @@ func TestOwnersAreToldThatAChainIsDown(t *testing.T) {
 					mailer.EXPECT().SendChainDown(owner.Email, "Acme", true, owner.Language).Return(answer)
 				}
 			}
-			service := NewSystemNotificationService(workspaces, mocks.NewMockBroadcastRepository(ctrl), mailer, logger.NewLoggerWithLevel("disabled"))
+			service := NewSystemNotificationService(workspaces, mailer, logger.NewLoggerWithLevel("disabled"))
 			assert.Equal(t, tt.fails, service.ChainDown(context.Background(), "ws", domain.SendRoleMarketing) != nil)
 		})
 	}
@@ -53,7 +53,7 @@ func TestOwnersAreToldThatAChainIsDown(t *testing.T) {
 		workspaces := mocks.NewMockWorkspaceRepository(ctrl)
 		workspaces.EXPECT().GetByID(gomock.Any(), "ws").Return(&domain.Workspace{ID: "ws"}, nil)
 		workspaces.EXPECT().GetWorkspaceUsersWithEmail(gomock.Any(), "ws").Return([]*domain.UserWorkspaceWithEmail{ada}, nil)
-		service := NewSystemNotificationService(workspaces, mocks.NewMockBroadcastRepository(ctrl), pkgmocks.NewMockMailer(ctrl), logger.NewLoggerWithLevel("disabled"))
+		service := NewSystemNotificationService(workspaces, pkgmocks.NewMockMailer(ctrl), logger.NewLoggerWithLevel("disabled"))
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 		assert.ErrorIs(t, service.ChainDown(ctx, "ws", domain.SendRoleTransactional), context.Canceled)

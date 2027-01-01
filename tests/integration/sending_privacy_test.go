@@ -84,8 +84,7 @@ func (b *sendingBench) keepLogs() *writtenLogs {
 	logs := &writtenLogs{}
 	b.log = logs.logger()
 	const endpoint = "https://api.acme.test"
-	emails := service.NewEmailService(b.log, nil, sendingSecret, false, b.workspaces, b.templates, service.NewTemplateService(b.templates, b.workspaces, nil, b.log, endpoint, nil),
-		repository.NewMessageHistoryRepository(b.workspaces), http.DefaultClient, endpoint, endpoint, repository.NewTemplateCompanyRepository(b.workspaces))
+	emails := service.NewEmailService(b.log, nil, sendingSecret, false, b.workspaces, b.templates, service.NewTemplateService(b.templates, b.workspaces, nil, b.log, endpoint, nil), http.DefaultClient, endpoint, endpoint, repository.NewTemplateCompanyRepository(b.workspaces))
 	emails.SetDKIMKeyStore(service.NewDKIMKeyStore(b.workspaces, sendingSecret))
 	feeds := broadcast.NewUnsafeDataFeedFetcher(b.log)
 	b.builder = service.NewSendingEmailBuilder(emails, b.templates, repository.NewListRepository(b.workspaces), repository.NewBroadcastRepository(b.workspaces), b.repo, feeds)

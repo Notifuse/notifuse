@@ -38,40 +38,6 @@ func erasureMocks(t *testing.T) (*mocks.MockWorkspaceRepository, sqlmock.Sqlmock
 	}
 }
 
-func TestMessageHistoryDeleteForContactClearsTheMessageDataBlob(t *testing.T) {
-	workspaceRepo, mock, _, cleanup := erasureMocks(t)
-	defer cleanup()
-
-	repo := NewMessageHistoryRepository(workspaceRepo)
-
-	// message_data holds data.contact.email, plus the address embedded in the
-	// notification-center and unsubscribe URLs, and the list endpoint DECRYPTS it
-	// before returning. Redacting contact_email alone leaves the real address
-	// beside the "DELETED_EMAIL" label.
-	mock.ExpectExec(`(?s)UPDATE message_history mh\s+SET .*message_data`).
-		WithArgs("DELETED_EMAIL", erasureScopeContactID, "gone@example.com").
-		WillReturnResult(sqlmock.NewResult(0, 2))
-
-	require.NoError(t, repo.DeleteForContact(context.Background(), "ws-1", erasureScopeGone))
-	assert.NoError(t, mock.ExpectationsWereMet())
-}
-
-// The column is NOT NULL, so the blob has to become an empty object rather than
-// NULL — a NULL would abort the statement and leave the contact half-erased.
-func TestMessageHistoryDeleteForContactWritesAnEmptyJSONObject(t *testing.T) {
-	workspaceRepo, mock, _, cleanup := erasureMocks(t)
-	defer cleanup()
-
-	repo := NewMessageHistoryRepository(workspaceRepo)
-
-	mock.ExpectExec(`message_data = '\{\}'::jsonb`).
-		WithArgs("DELETED_EMAIL", erasureScopeContactID, "gone@example.com").
-		WillReturnResult(sqlmock.NewResult(0, 1))
-
-	require.NoError(t, repo.DeleteForContact(context.Background(), "ws-1", erasureScopeGone))
-	assert.NoError(t, mock.ExpectationsWereMet())
-}
-
 func TestInboundWebhookEventDeleteForContactClearsTheRawPayload(t *testing.T) {
 	workspaceRepo, mock, _, cleanup := erasureMocks(t)
 	defer cleanup()
@@ -88,21 +54,9 @@ func TestInboundWebhookEventDeleteForContactClearsTheRawPayload(t *testing.T) {
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
-// Both statements must still redact the column they always did. Adding the blob
+// The statement must still redact the column it always did. Adding the blob
 // to the SET list and dropping the original would trade one leak for another.
 func TestErasureStatementsStillRedactTheirIdentifyingColumn(t *testing.T) {
-	t.Run("message_history", func(t *testing.T) {
-		workspaceRepo, mock, _, cleanup := erasureMocks(t)
-		defer cleanup()
-
-		mock.ExpectExec(`contact_email = \$1`).
-			WithArgs("DELETED_EMAIL", erasureScopeContactID, "gone@example.com").
-			WillReturnResult(sqlmock.NewResult(0, 1))
-
-		require.NoError(t, NewMessageHistoryRepository(workspaceRepo).
-			DeleteForContact(context.Background(), "ws-1", erasureScopeGone))
-	})
-
 	t.Run("inbound_webhook_events", func(t *testing.T) {
 		workspaceRepo, mock, _, cleanup := erasureMocks(t)
 		defer cleanup()

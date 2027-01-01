@@ -179,6 +179,10 @@ func (m *V47Migration) UpdateWorkspace(ctx context.Context, _ *config.Config, wo
 	summary.triggersReplaced, summary.triggersSkipped = triggers.Replaced, len(triggers.Skipped)
 	if err := v47ExecAll(ctx, db, "drop the previous queue", []string{
 		`DROP TABLE email_queue`,
+		// The triggers on message_history that ran them are gone already.
+		`DROP FUNCTION IF EXISTS track_message_history_changes()`,
+		`DROP FUNCTION IF EXISTS webhook_message_history_trigger()`,
+		`DROP FUNCTION IF EXISTS apply_message_status_to_contact_lists(VARCHAR, VARCHAR, TIMESTAMPTZ, TIMESTAMPTZ)`,
 		`ANALYZE broadcasts, message_history, contact_lists, send_requests, suppressions`,
 	}); err != nil {
 		return err
@@ -246,4 +250,8 @@ func v47Count(ctx context.Context, db DBExecutor, step, statement string, args .
 		return 0, fmt.Errorf("failed to %s: %w", step, err)
 	}
 	return written, nil
+}
+
+func init() {
+	Register(&V47Migration{})
 }

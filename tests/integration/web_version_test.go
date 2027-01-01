@@ -139,7 +139,7 @@ func TestWebVersion(t *testing.T) {
 		scheduleResp, err := client.ScheduleBroadcast(map[string]interface{}{"workspace_id": workspace.ID, "id": broadcast.ID, "send_now": true})
 		require.NoError(t, err)
 		_ = scheduleResp.Body.Close()
-		_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID, []string{"processed", "completed", "sent"}, 60*time.Second)
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID, []string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 		msg, err := testutil.WaitForMailpitMessageByRecipient(t, email, 30*time.Second)
 		require.NoError(t, err)
@@ -167,7 +167,7 @@ func TestWebVersion(t *testing.T) {
 		scheduleResp, err := client.ScheduleBroadcast(map[string]interface{}{"workspace_id": workspace.ID, "id": broadcast.ID, "send_now": true})
 		require.NoError(t, err)
 		_ = scheduleResp.Body.Close()
-		_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID, []string{"processed", "completed", "sent"}, 60*time.Second)
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID, []string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		msg, err := testutil.WaitForMailpitMessageByRecipient(t, camille, 30*time.Second)

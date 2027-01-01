@@ -226,18 +226,6 @@ func TestUnsubscribeTargets(t *testing.T) {
 	}
 }
 
-func TestRecordUnsubscribeIsWrittenAtOnce(t *testing.T) {
-	record := func(repo *SendingRepository) error { return repo.RecordUnsubscribe(context.Background(), "ws", "msg") }
-	starts := []sqlStep{returnReady, findContactStep,
-		read(returnContactsText, sendingTestContact, "ada@example.test", nil)}
-	requireAllOrNothing(t, with(starts, returnedTrace{}.step(), markStep, tellStep), record)
-	assert.NoError(t, runSending(t, true, with(starts, returnedTrace{unsubscribed: true}.step()), record))
-	assert.NoError(t, runSending(t, true, with(starts, returnedTrace{}.step().empty()), record), "the email was deleted")
-	gone := with(starts, returnedTrace{}.step())
-	gone[2] = gone[2].empty()
-	assert.NoError(t, runSending(t, true, gone, record), "the contact was deleted, its history not erased yet")
-}
-
 func TestSubscribeIsWrittenAtOnce(t *testing.T) {
 	subscribe := func(confirmed bool) func(*SendingRepository) error {
 		return func(repo *SendingRepository) error {

@@ -182,10 +182,10 @@ func (mr *MockBroadcastServiceMockRecorder) ResumeBroadcast(arg0, arg1 interface
 }
 
 // RetryFailedRecipients mocks base method.
-func (m *MockBroadcastService) RetryFailedRecipients(arg0 context.Context, arg1 *domain.RetryFailedBroadcastRequest) (int64, error) {
+func (m *MockBroadcastService) RetryFailedRecipients(arg0 context.Context, arg1 *domain.RetryFailedBroadcastRequest) (int, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "RetryFailedRecipients", arg0, arg1)
-	ret0, _ := ret[0].(int64)
+	ret0, _ := ret[0].(int)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }

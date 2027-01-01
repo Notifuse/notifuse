@@ -55,8 +55,8 @@ func expectBroadcastCreation(d *broadcastSvcDeps) {
 func TestDemoService_CreateSampleBroadcasts(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("all campaigns are created processed, the A/B winner is stamped", func(t *testing.T) {
-		svc, d, broadcastRepo := demoBroadcastSvc(t)
+	t.Run("all campaigns are created as sent, the A/B winner is stamped", func(t *testing.T) {
+		svc, d, _ := demoBroadcastSvc(t)
 		defer d.ctrl.Finish()
 		expectBroadcastCreation(d)
 
@@ -66,29 +66,17 @@ func TestDemoService_CreateSampleBroadcasts(t *testing.T) {
 				created = append(created, b)
 				return nil
 			}).Times(4)
-		// Written once their message history has given them their counters: the repository
-		// refuses to update a processed broadcast.
-		broadcastRepo.EXPECT().UpdateBroadcast(gomock.Any(), gomock.Any()).Times(0)
-
 		// The seed's one clock, not the moment each broadcast is created.
 		now := time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)
 		broadcasts, err := svc.createSampleBroadcasts(ctx, "ws-1", now)
 		require.NoError(t, err)
 		require.Len(t, broadcasts, 4)
 
-		var updated []*domain.Broadcast
-		broadcastRepo.EXPECT().UpdateBroadcast(gomock.Any(), gomock.Any()).
-			DoAndReturn(func(_ context.Context, b *domain.Broadcast) error {
-				cp := *b
-				updated = append(updated, &cp)
-				return nil
-			}).Times(4)
 		svc.workspaceRepo = demoTestBroadcastsDB(t, broadcasts)
 		require.NoError(t, svc.saveSampleBroadcasts(ctx, "demo", broadcasts))
-		require.Len(t, updated, 4)
 
-		for i, b := range updated {
-			assert.Equal(t, domain.BroadcastStatusProcessed, b.Status, "campaign %d", i)
+		for i, b := range broadcasts {
+			assert.Equal(t, domain.BroadcastStatusCompleted, b.Status, "campaign %d", i)
 			require.NotNil(t, b.StartedAt)
 			require.NotNil(t, b.CompletedAt)
 			assert.Equal(t, now.AddDate(0, 0, -(10-2*i)), *b.StartedAt,
@@ -97,22 +85,17 @@ func TestDemoService_CreateSampleBroadcasts(t *testing.T) {
 				"completion is stamped two hours after the send started")
 		}
 
-		ab := updated[3]
+		ab := broadcasts[3]
 		require.NotNil(t, ab.WinningTemplate)
 		assert.Equal(t, "newsletter-weekly-v2", *ab.WinningTemplate,
 			"the last variation is the recorded winner")
 		require.NotNil(t, ab.TestSentAt)
 		require.NotNil(t, ab.WinnerSentAt)
 		assert.Equal(t, ab.TestSentAt.Add(time.Hour), *ab.WinnerSentAt)
-		for _, single := range updated[:3] {
+		for _, single := range broadcasts[:3] {
 			assert.Nil(t, single.WinningTemplate, "single-template campaigns have no winner")
 		}
 		assert.Equal(t, created[3].ID, broadcasts[3].ID)
-		// The broadcasts are written as returned, so their messages are dated from them.
-		for i, b := range broadcasts {
-			assert.Equal(t, updated[i].StartedAt, b.StartedAt)
-			assert.Equal(t, updated[i].WinnerSentAt, b.WinnerSentAt)
-		}
 	})
 
 	t.Run("one failing campaign is skipped, the rest still seed", func(t *testing.T) {
@@ -156,7 +139,6 @@ func TestDemoService_CreateSampleTransactionalNotifications(t *testing.T) {
 			Return(&domain.Template{ID: "password-reset"}, nil).AnyTimes()
 		txSvc := NewTransactionalNotificationService(
 			repo,
-			mocks.NewMockMessageHistoryRepository(ctrl),
 			templateSvc,
 			mocks.NewMockContactService(ctrl),
 			mocks.NewMockEmailServiceInterface(ctrl),

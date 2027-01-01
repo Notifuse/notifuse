@@ -364,19 +364,19 @@ func TestEmailQueueConfig(t *testing.T) {
 		cfg, err := LoadWithOptions(LoadOptions{})
 		require.NoError(t, err)
 
-		assert.Equal(t, 10, cfg.EmailQueue.Concurrency)
+		assert.Equal(t, 25, cfg.EmailQueue.Concurrency)
 		assert.Equal(t, 1, cfg.EmailQueue.SMTPConcurrency)
 	})
 
 	t.Run("environment overrides", func(t *testing.T) {
 		setRequired(t)
-		t.Setenv("EMAIL_QUEUE_CONCURRENCY", "25")
+		t.Setenv("EMAIL_QUEUE_CONCURRENCY", "12")
 		t.Setenv("EMAIL_QUEUE_SMTP_CONCURRENCY", "4")
 
 		cfg, err := LoadWithOptions(LoadOptions{})
 		require.NoError(t, err)
 
-		assert.Equal(t, 25, cfg.EmailQueue.Concurrency)
+		assert.Equal(t, 12, cfg.EmailQueue.Concurrency)
 		assert.Equal(t, 4, cfg.EmailQueue.SMTPConcurrency)
 	})
 

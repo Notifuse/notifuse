@@ -1,6 +1,7 @@
 package integration
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -107,6 +108,12 @@ func TestMCPWriteToolsBroadcastsAndTransactional(t *testing.T) {
 		require.NoError(t, db.QueryRow(`SELECT status FROM broadcasts WHERE id = $1`, id).Scan(&status))
 		return status
 	}
+	scheduledAt := func(t *testing.T, id string) time.Time {
+		t.Helper()
+		var at time.Time
+		require.NoError(t, db.QueryRow(`SELECT scheduled_at FROM broadcasts WHERE id = $1`, id).Scan(&at))
+		return at
+	}
 	draft := func(t *testing.T, options ...testutil.BroadcastOption) *domain.Broadcast {
 		t.Helper()
 		options = append([]testutil.BroadcastOption{
@@ -125,34 +132,39 @@ func TestMCPWriteToolsBroadcastsAndTransactional(t *testing.T) {
 		broadcast := out["broadcast"].(map[string]any)
 		id := broadcast["id"].(string)
 		assert.Equal(t, "draft", broadcast["status"])
-		var exclude bool
+		var commercial bool
 		var variations int
-		require.NoError(t, db.QueryRow(`SELECT (audience->>'exclude_unsubscribed')::bool, jsonb_array_length(test_settings->'variations') FROM broadcasts WHERE id = $1`, id).
-			Scan(&exclude, &variations))
-		assert.True(t, exclude, "an omitted exclude_unsubscribed keeps the unsubscribed contacts out")
+		require.NoError(t, db.QueryRow(`SELECT commercial, jsonb_array_length(test_settings->'variations') FROM broadcasts WHERE id = $1`, id).
+			Scan(&commercial, &variations))
+		assert.True(t, commercial, "an omitted exclude_unsubscribed keeps the unsubscribed contacts out")
 		assert.Equal(t, 1, variations)
 
 		// A replay creates another draft: the ID is the server's.
 		again := structured(t, full.call("create_broadcast", created))
 		assert.NotEqual(t, id, again["broadcast"].(map[string]any)["id"])
 
-		// A schedule stored by the console, then an update that names one field.
-		_, err := db.Exec(`UPDATE broadcasts SET schedule = '{"is_scheduled":true,"scheduled_date":"2030-01-02","scheduled_time":"09:00","timezone":"UTC","use_recipient_timezone":false}',
-			audience = jsonb_set(audience, '{segments}', '["seg1"]') WHERE id = $1`, id)
+		// A date and a segment stored by the console, then an update that names one field.
+		_, err := db.Exec(`UPDATE broadcasts SET scheduled_at = '2030-01-02 09:00:00+00', audience = jsonb_set(audience, '{segments}', '["seg1"]') WHERE id = $1`, id)
 		require.NoError(t, err)
 		structured(t, full.call("update_broadcast", args(fmt.Sprintf(`"broadcast_id":%q,"utm_parameters":{"campaign":"launch"}`, id))))
-		var name, schedule, audience, templateID, campaign string
-		require.NoError(t, db.QueryRow(`SELECT name, schedule::text, audience::text, test_settings->'variations'->0->>'template_id', utm_parameters->>'campaign' FROM broadcasts WHERE id = $1`, id).
-			Scan(&name, &schedule, &audience, &templateID, &campaign))
+		var name, listID, segments, templateID, campaign string
+		var scheduledAt time.Time
+		require.NoError(t, db.QueryRow(`SELECT name, scheduled_at, commercial, audience->>'list', audience->>'segments', test_settings->'variations'->0->>'template_id', utm_parameters->>'campaign'
+			FROM broadcasts WHERE id = $1`, id).Scan(&name, &scheduledAt, &commercial, &listID, &segments, &templateID, &campaign))
 		assert.Equal(t, "Launch", name, "the name left out is kept")
-		assert.JSONEq(t, `{"is_scheduled":true,"scheduled_date":"2030-01-02","scheduled_time":"09:00","timezone":"UTC","use_recipient_timezone":false}`, schedule)
-		assert.JSONEq(t, fmt.Sprintf(`{"list":%q,"segments":["seg1"],"exclude_unsubscribed":true}`, list.ID), audience)
+		assert.True(t, scheduledAt.Equal(time.Date(2030, 1, 2, 9, 0, 0, 0, time.UTC)), "the date is kept: %s", scheduledAt)
+		assert.True(t, commercial)
+		assert.Equal(t, list.ID, listID)
+		assert.JSONEq(t, `["seg1"]`, segments)
 		assert.Equal(t, template.ID, templateID)
 		assert.Equal(t, "launch", campaign)
 
 		structured(t, full.call("update_broadcast", args(fmt.Sprintf(`"broadcast_id":%q,"exclude_unsubscribed":false,"template_id":%q`, id, other.ID))))
-		require.NoError(t, db.QueryRow(`SELECT audience::text, test_settings->'variations'->0->>'template_id' FROM broadcasts WHERE id = $1`, id).Scan(&audience, &templateID))
-		assert.JSONEq(t, fmt.Sprintf(`{"list":%q,"segments":["seg1"],"exclude_unsubscribed":false}`, list.ID), audience)
+		require.NoError(t, db.QueryRow(`SELECT commercial, audience->>'list', audience->>'segments', test_settings->'variations'->0->>'template_id' FROM broadcasts WHERE id = $1`, id).
+			Scan(&commercial, &listID, &segments, &templateID))
+		assert.False(t, commercial, "the unsubscribed contacts get it too")
+		assert.Equal(t, list.ID, listID)
+		assert.JSONEq(t, `["seg1"]`, segments)
 		assert.Equal(t, other.ID, templateID)
 
 		assert.Equal(t, "not_found", toolError(t, full.call("update_broadcast", args(`"broadcast_id":"nope","name":"X"`)))["code"])
@@ -160,24 +172,38 @@ func TestMCPWriteToolsBroadcastsAndTransactional(t *testing.T) {
 		assert.Equal(t, []int{200, 200}, auditStatuses(t, "broadcasts.update", id))
 	})
 
+	// Runs before the workers start: this broadcast has no recipient, so a worker would end it.
+	t.Run("select_broadcast_winner, replayed with the same template", func(t *testing.T) {
+		full := newKey(nil)
+		broadcast := draft(t, testutil.WithBroadcastABTesting([]string{template.ID, other.ID}), testWaitingForItsWinner,
+			func(b *domain.Broadcast) { b.TestSettings.AutoSendWinner = false })
+
+		for range 2 {
+			out := structured(t, full.call("select_broadcast_winner", args(fmt.Sprintf(`"broadcast_id":%q,"template_id":%q`, broadcast.ID, other.ID))))
+			assert.Equal(t, "sending", out["status"])
+		}
+		var winner string
+		require.NoError(t, db.QueryRow(`SELECT winning_template FROM broadcasts WHERE id = $1`, broadcast.ID).Scan(&winner))
+		assert.Equal(t, other.ID, winner)
+		assert.Equal(t, "sending", broadcastStatus(t, broadcast.ID))
+
+		refused := toolError(t, full.call("select_broadcast_winner", args(fmt.Sprintf(`"broadcast_id":%q,"template_id":%q`, broadcast.ID, template.ID))))
+		assert.Equal(t, "invalid_state", refused["code"])
+		assert.Equal(t, []int{200, 200, 409}, auditStatuses(t, "broadcasts.selectWinner", broadcast.ID))
+	})
+
 	t.Run("schedule_broadcast, cancel_broadcast and delete_broadcast, with their replays", func(t *testing.T) {
+		// A cancelled broadcast can be deleted once a worker announced its end.
+		require.NoError(t, suite.ServerManager.StartBackgroundWorkers(context.Background()))
 		full := newKey(nil)
 		broadcast := draft(t)
 		when := time.Now().UTC().Add(48 * time.Hour).Truncate(time.Minute)
 		out := structured(t, full.call("schedule_broadcast", args(fmt.Sprintf(`"broadcast_id":%q,"when":%q`, broadcast.ID, when.Format(time.RFC3339)))))
 		assert.Equal(t, "scheduled", out["status"])
 		assert.Equal(t, when.Format(time.RFC3339), out["scheduled_at"])
-		var date, clock, timezone string
-		require.NoError(t, db.QueryRow(`SELECT schedule->>'scheduled_date', schedule->>'scheduled_time', schedule->>'timezone' FROM broadcasts WHERE id = $1`, broadcast.ID).
-			Scan(&date, &clock, &timezone))
-		assert.Equal(t, when.Format("2006-01-02"), date)
-		assert.Equal(t, when.Format("15:04"), clock)
-		assert.Equal(t, "UTC", timezone)
+		assert.True(t, when.Equal(scheduledAt(t, broadcast.ID)))
 		assert.Equal(t, "scheduled", broadcastStatus(t, broadcast.ID))
 
-		replay := toolError(t, full.call("schedule_broadcast", args(fmt.Sprintf(`"broadcast_id":%q,"when":"now"`, broadcast.ID))))
-		assert.Equal(t, "invalid_state", replay["code"])
-		assert.Equal(t, "scheduled", replay["status"])
 		past := toolError(t, full.call("schedule_broadcast", args(fmt.Sprintf(`"broadcast_id":%q,"when":"2020-01-01T00:00:00Z"`, broadcast.ID))))
 		assert.Equal(t, "validation", past["code"])
 
@@ -186,17 +212,37 @@ func TestMCPWriteToolsBroadcastsAndTransactional(t *testing.T) {
 		assert.Equal(t, "cancelled", broadcastStatus(t, broadcast.ID))
 		out = structured(t, full.call("cancel_broadcast", args(fmt.Sprintf(`"broadcast_id":%q`, broadcast.ID))))
 		assert.Equal(t, true, out["already"])
+		require.Eventually(t, func() bool {
+			var ended bool
+			return db.QueryRow(`SELECT completed_at IS NOT NULL FROM broadcasts WHERE id = $1`, broadcast.ID).Scan(&ended) == nil && ended
+		}, 60*time.Second, 50*time.Millisecond, "the end of the cancelled broadcast is announced")
 
 		out = structured(t, full.call("delete_broadcast", args(fmt.Sprintf(`"broadcast_id":%q`, broadcast.ID))))
 		assert.Equal(t, true, out["deleted"])
 		var rows int
-		require.NoError(t, db.QueryRow(`SELECT count(*) FROM broadcasts WHERE id = $1`, broadcast.ID).Scan(&rows))
+		require.NoError(t, db.QueryRow(`SELECT count(*) FROM broadcasts WHERE id = $1 AND deleted_at IS NULL`, broadcast.ID).Scan(&rows))
 		assert.Equal(t, 0, rows)
 		assert.Equal(t, "not_found", toolError(t, full.call("delete_broadcast", args(fmt.Sprintf(`"broadcast_id":%q`, broadcast.ID))))["code"])
 
-		assert.Equal(t, []int{200, 409, 400}, auditStatuses(t, "broadcasts.schedule", broadcast.ID))
+		assert.Equal(t, []int{200, 400}, auditStatuses(t, "broadcasts.schedule", broadcast.ID))
 		assert.Equal(t, []int{200, 200}, auditStatuses(t, "broadcasts.cancel", broadcast.ID))
 		assert.Equal(t, []int{200, 404}, auditStatuses(t, "broadcasts.delete", broadcast.ID))
+	})
+
+	// The tool says that only a draft can be scheduled, and that calling it again sends nothing more.
+	t.Run("schedule_broadcast is refused on a scheduled broadcast, which keeps its date", func(t *testing.T) {
+		full := newKey(nil)
+		broadcast := draft(t)
+		when := time.Now().UTC().Add(48 * time.Hour).Truncate(time.Minute)
+		structured(t, full.call("schedule_broadcast", args(fmt.Sprintf(`"broadcast_id":%q,"when":%q`, broadcast.ID, when.Format(time.RFC3339)))))
+
+		replay := full.call("schedule_broadcast", args(fmt.Sprintf(`"broadcast_id":%q,"when":"now"`, broadcast.ID)))
+		assert.True(t, when.Equal(scheduledAt(t, broadcast.ID)), "it still starts at its date, not now")
+		refused := toolError(t, replay)
+		assert.Equal(t, "invalid_state", refused["code"])
+		assert.Equal(t, "scheduled", refused["status"])
+		assert.Equal(t, "scheduled", broadcastStatus(t, broadcast.ID))
+		assert.Equal(t, []int{200, 409}, auditStatuses(t, "broadcasts.schedule", broadcast.ID))
 	})
 
 	t.Run("unschedule_broadcast sends a scheduled broadcast back to draft, and a replay answers already", func(t *testing.T) {
@@ -204,14 +250,13 @@ func TestMCPWriteToolsBroadcastsAndTransactional(t *testing.T) {
 		broadcast := draft(t)
 		when := time.Now().UTC().Add(48 * time.Hour).Truncate(time.Minute)
 		structured(t, full.call("schedule_broadcast", args(fmt.Sprintf(`"broadcast_id":%q,"when":%q`, broadcast.ID, when.Format(time.RFC3339)))))
-		tasks := func() int {
-			var count int
-			require.NoError(t, suite.DBManager.GetDB().QueryRow(
-				`SELECT COUNT(*) FROM tasks WHERE workspace_id = $1 AND broadcast_id = $2 AND type = 'send_broadcast'`,
-				workspace.ID, broadcast.ID).Scan(&count))
-			return count
+		// planned tells whether the engine has a time to look at the broadcast.
+		planned := func() bool {
+			var due bool
+			require.NoError(t, db.QueryRow(`SELECT next_due_at IS NOT NULL FROM broadcasts WHERE id = $1`, broadcast.ID).Scan(&due))
+			return due
 		}
-		require.Equal(t, 1, tasks())
+		require.True(t, planned())
 
 		// delete_broadcast refuses it and names the tool that unschedules it.
 		refused := toolError(t, full.call("delete_broadcast", args(fmt.Sprintf(`"broadcast_id":%q`, broadcast.ID))))
@@ -224,10 +269,8 @@ func TestMCPWriteToolsBroadcastsAndTransactional(t *testing.T) {
 		assert.Equal(t, "draft", out["status"])
 		assert.Equal(t, false, out["already"])
 		assert.Equal(t, "draft", broadcastStatus(t, broadcast.ID))
-		assert.Equal(t, 0, tasks(), "the send task is removed")
-		var date string
-		require.NoError(t, db.QueryRow(`SELECT schedule->>'scheduled_date' FROM broadcasts WHERE id = $1`, broadcast.ID).Scan(&date))
-		assert.Equal(t, when.Format("2006-01-02"), date, "the date is kept")
+		assert.False(t, planned(), "nothing starts it any more")
+		assert.True(t, when.Equal(scheduledAt(t, broadcast.ID)), "the date is kept")
 
 		out = structured(t, full.call("unschedule_broadcast", args(fmt.Sprintf(`"broadcast_id":%q`, broadcast.ID))))
 		assert.Equal(t, true, out["already"])
@@ -237,7 +280,9 @@ func TestMCPWriteToolsBroadcastsAndTransactional(t *testing.T) {
 		cancelled := draft(t)
 		structured(t, full.call("schedule_broadcast", args(fmt.Sprintf(`"broadcast_id":%q,"when":%q`, cancelled.ID, when.Format(time.RFC3339)))))
 		structured(t, full.call("cancel_broadcast", args(fmt.Sprintf(`"broadcast_id":%q`, cancelled.ID))))
-		assert.Equal(t, "validation", toolError(t, full.call("unschedule_broadcast", args(fmt.Sprintf(`"broadcast_id":%q`, cancelled.ID))))["code"])
+		refused = toolError(t, full.call("unschedule_broadcast", args(fmt.Sprintf(`"broadcast_id":%q`, cancelled.ID))))
+		assert.Equal(t, "invalid_state", refused["code"])
+		assert.Equal(t, "cancelled", refused["status"])
 		assert.Equal(t, "not_found", toolError(t, full.call("unschedule_broadcast", args(`"broadcast_id":"nope"`)))["code"])
 
 		// The draft can be deleted now.
@@ -249,9 +294,7 @@ func TestMCPWriteToolsBroadcastsAndTransactional(t *testing.T) {
 	t.Run("pause_broadcast and resume_broadcast, and a paused broadcast is not deleted", func(t *testing.T) {
 		full := newKey(nil)
 		later := time.Now().UTC().Add(72 * time.Hour)
-		broadcast := draft(t, testutil.WithBroadcastStatus(domain.BroadcastStatusProcessing), func(b *domain.Broadcast) {
-			b.Schedule = domain.ScheduleSettings{IsScheduled: true, ScheduledDate: later.Format("2006-01-02"), ScheduledTime: later.Format("15:04"), Timezone: "UTC"}
-		})
+		broadcast := draft(t, testutil.WithBroadcastStatus(domain.BroadcastStatusScheduled), func(b *domain.Broadcast) { b.ScheduledAt = &later })
 
 		out := structured(t, full.call("pause_broadcast", args(fmt.Sprintf(`"broadcast_id":%q`, broadcast.ID))))
 		assert.Equal(t, false, out["already"])
@@ -275,24 +318,6 @@ func TestMCPWriteToolsBroadcastsAndTransactional(t *testing.T) {
 		assert.Equal(t, []int{200, 200}, auditStatuses(t, "broadcasts.pause", broadcast.ID))
 		assert.Equal(t, []int{200, 409}, auditStatuses(t, "broadcasts.resume", broadcast.ID))
 		assert.Equal(t, []int{409}, auditStatuses(t, "broadcasts.delete", broadcast.ID))
-	})
-
-	t.Run("select_broadcast_winner, replayed with the same template", func(t *testing.T) {
-		full := newKey(nil)
-		broadcast := draft(t, testutil.WithBroadcastABTesting([]string{template.ID, other.ID}), testutil.WithBroadcastStatus(domain.BroadcastStatusTestCompleted))
-
-		for range 2 {
-			out := structured(t, full.call("select_broadcast_winner", args(fmt.Sprintf(`"broadcast_id":%q,"template_id":%q`, broadcast.ID, other.ID))))
-			assert.Equal(t, "winner_selected", out["status"])
-		}
-		var winner string
-		require.NoError(t, db.QueryRow(`SELECT winning_template FROM broadcasts WHERE id = $1`, broadcast.ID).Scan(&winner))
-		assert.Equal(t, other.ID, winner)
-		assert.Equal(t, "winner_selected", broadcastStatus(t, broadcast.ID))
-
-		refused := toolError(t, full.call("select_broadcast_winner", args(fmt.Sprintf(`"broadcast_id":%q,"template_id":%q`, broadcast.ID, template.ID))))
-		assert.Equal(t, "invalid_state", refused["code"])
-		assert.Equal(t, []int{200, 200, 409}, auditStatuses(t, "broadcasts.selectWinner", broadcast.ID))
 	})
 
 	countHistory := func(t *testing.T, query string, values ...any) int {

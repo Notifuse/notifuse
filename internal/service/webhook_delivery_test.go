@@ -38,7 +38,7 @@ func newDeliveryFixture(t *testing.T, kind domain.EmailProviderKind, secret stri
 	}}, nil).AnyTimes()
 	f := &deliveryFixture{returns: mocks.NewMockSendReturns(ctrl), history: mocks.NewMockMessageHistoryRepository(ctrl)}
 	f.service = NewInboundWebhookEventService(mocks.NewMockInboundWebhookEventRepository(ctrl), nil, logger.NewLoggerWithLevel("disabled"),
-		workspaces, f.history, nil, nil, nil)
+		workspaces, f.history)
 	f.service.SetReturns(f.returns, time.Minute)
 	return f
 }

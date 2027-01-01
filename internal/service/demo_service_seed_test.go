@@ -30,12 +30,10 @@ func demoSeedService(t *testing.T) (*DemoService, *mocks.MockAuthService) {
 		mocks.NewMockContactRepository(ctrl),
 		mocks.NewMockWorkspaceRepository(ctrl),
 		authService,
-		mocks.NewMockMessageHistoryRepository(ctrl),
 		mocks.NewMockInboundWebhookEventRepository(ctrl),
 		mocks.NewMockContactListRepository(ctrl),
 		mocks.NewMockContactTimelineRepository(ctrl),
 		nil, // webAnalyticsRepo
-		mocks.NewMockEmailQueueRepository(ctrl),
 		mocks.NewMockCustomEventRepository(ctrl),
 		mocks.NewMockSegmentRepository(ctrl),
 		mocks.NewMockContactSegmentQueueRepository(ctrl),

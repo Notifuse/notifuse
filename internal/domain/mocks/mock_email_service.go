@@ -63,20 +63,6 @@ func (mr *MockEmailServiceInterfaceMockRecorder) SendEmail(arg0, arg1, arg2 inte
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SendEmail", reflect.TypeOf((*MockEmailServiceInterface)(nil).SendEmail), arg0, arg1, arg2)
 }
 
-// SendEmailForTemplate mocks base method.
-func (m *MockEmailServiceInterface) SendEmailForTemplate(arg0 context.Context, arg1 domain.SendEmailRequest) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "SendEmailForTemplate", arg0, arg1)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// SendEmailForTemplate indicates an expected call of SendEmailForTemplate.
-func (mr *MockEmailServiceInterfaceMockRecorder) SendEmailForTemplate(arg0, arg1 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SendEmailForTemplate", reflect.TypeOf((*MockEmailServiceInterface)(nil).SendEmailForTemplate), arg0, arg1)
-}
-
 // TestEmailProvider mocks base method.
 func (m *MockEmailServiceInterface) TestEmailProvider(arg0 context.Context, arg1, arg2 string, arg3 domain.EmailProvider, arg4 string) error {
 	m.ctrl.T.Helper()

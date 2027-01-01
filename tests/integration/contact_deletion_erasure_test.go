@@ -125,12 +125,12 @@ func TestContactDeletionErasure(t *testing.T) {
 		require.NoError(t, err)
 
 		_, err = wsDB.Exec(`
-			INSERT INTO email_queue
-				(id, status, priority, source_type, source_id, integration_id, provider_kind,
-				 contact_email, message_id, template_id, payload)
-			VALUES ($1, 'pending', 5, 'broadcast', 'b-1', 'i-1', 'smtp', $2, $3, 'tpl-1', $4::jsonb)`,
-			uuidFor(email, "eq"), email, uuidFor(email, "mid"),
-			fmt.Sprintf(`{"from_address":"a@b.c","subject":"hi","html_content":"<p>%s</p>"}`, email))
+			INSERT INTO message_history (id, contact_email, template_id, channel, message_data, status, created_at, updated_at)
+			VALUES ($1, $2, 'tpl-1', 'email', '{}', 'pending', NOW(), NOW())`, uuidFor(email, "mid"), email)
+		require.NoError(t, err)
+		_, err = wsDB.Exec(`
+			INSERT INTO send_requests (id, source_kind, source_id, role, commercial, priority, contact_email, template_id, status, eligible_at, expires_at, max_attempts)
+			VALUES ($1, 'broadcast', 'b-1', 'marketing', true, 5, $2, 'tpl-1', 'queued', NOW() + INTERVAL '1 hour', NOW() + INTERVAL '1 day', 3)`, uuidFor(email, "mid"), email)
 		require.NoError(t, err)
 	}
 
@@ -195,9 +195,8 @@ func TestContactDeletionErasure(t *testing.T) {
 			"segments.contacts returns these as a bare list of addresses", true},
 		{"contact_segment_queue.contact_id", `SELECT count(*) FROM contact_segment_queue WHERE contact_id = $1::uuid`, "", true},
 		{"contact_timeline.contact_id", `SELECT count(*) FROM contact_timeline WHERE contact_id = $1::uuid`, "", true},
-		{"email_queue.contact_email", `SELECT count(*) FROM email_queue WHERE contact_email = $1`,
+		{"send_requests.contact_email", `SELECT count(*) FROM send_requests WHERE contact_email = $1`,
 			"the only residue that keeps actively MAILING the erased person", false},
-		{"email_queue.payload", `SELECT count(*) FROM email_queue WHERE payload::text LIKE '%' || $1 || '%'`, "", false},
 		{"contacts.email", `SELECT count(*) FROM contacts WHERE email = $1`, "", false},
 		{"contacts.id", `SELECT count(*) FROM contacts WHERE id = $1::uuid`, "", true},
 		{"web_sessions.contact_email", `SELECT count(*) FROM web_sessions WHERE contact_email = $1`,
@@ -282,29 +281,6 @@ func TestContactDeletionErasure(t *testing.T) {
 	//
 	// Both carry the address, which is why webhook_deliveries is deliberately not
 	// purged — see Notifuse/architecture plans/notifuse/known-issues.md.
-	// The queue needs a BEHAVIOURAL assertion, not a row count.
-	//
-	// The probes above check `count(*) = 0` and a payload LIKE — and both pass
-	// against a "fix" that marks the row processed, redacts it, or moves it to
-	// another status. For a queue the only honest question is whether anything
-	// still goes out, so this drains it and asserts nothing was sent to the
-	// erased address.
-	t.Run("draining the queue sends nothing to the erased address", func(t *testing.T) {
-		var pending int
-		require.NoError(t, wsDB.QueryRow(`
-			SELECT count(*) FROM email_queue
-			WHERE contact_email = $1
-			   OR payload::text LIKE '%' || $1 || '%'`, victim).Scan(&pending))
-		assert.Zero(t, pending, "a claimable row survived, so a worker can still pick it up")
-
-		// The bystander's mail must still be there — an erasure that emptied the
-		// whole queue would satisfy the assertion above for the wrong reason.
-		var bystanderPending int
-		require.NoError(t, wsDB.QueryRow(
-			`SELECT count(*) FROM email_queue WHERE contact_email = $1`, bystander).Scan(&bystanderPending))
-		assert.Positive(t, bystanderPending, "the purge took someone else's queued mail with it")
-	})
-
 	t.Run("erasure fans out exactly two kinds of event", func(t *testing.T) {
 		byKind := map[string]int{}
 		rows, err := wsDB.Query(`SELECT event_type, count(*) FROM webhook_deliveries GROUP BY event_type`)

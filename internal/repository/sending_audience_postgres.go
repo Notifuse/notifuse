@@ -74,6 +74,22 @@ func copyAudience(ctx context.Context, tx *sql.Tx, broadcastID string, departure
 	return written.RowsAffected()
 }
 
+// CountAudience counts the contacts that a broadcast with this audience would be for if it started now. A list
+// or a segment that does not exist has nobody.
+func (r *SendingRepository) CountAudience(ctx context.Context, workspaceID string, audience domain.AudienceSettings, commercial bool) (int, error) {
+	db, err := r.connection(ctx, workspaceID)
+	if err != nil {
+		return 0, err
+	}
+	var count int
+	err = db.QueryRowContext(ctx, `SELECT count(*) FROM (`+audienceSQL(domain.BroadcastState{Audience: audience, Commercial: commercial})+`) audience`,
+		audience.List, pq.Array(nonNil(audience.Segments))).Scan(&count)
+	if err != nil {
+		return 0, fmt.Errorf("failed to count the audience of the broadcast: %w", err)
+	}
+	return count, nil
+}
+
 // requireAudience returns ErrBroadcastAudienceGone when the list of a broadcast or one of its segments no
 // longer exists. It is called once the audience is copied: a list deleted just before the copy would
 // otherwise look like one without any contact.

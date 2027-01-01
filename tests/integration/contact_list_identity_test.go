@@ -118,8 +118,6 @@ func TestContactListRowsFollowTheContactNotTheAddress(t *testing.T) {
 		require.ErrorIs(t, err, domain.ErrContactNotFound)
 		err = repo.AddContactToList(ctx, ws, &domain.ContactList{ContactID: uuid.New().String(), ListID: listA, Status: domain.ContactListStatusActive})
 		require.ErrorIs(t, err, domain.ErrContactNotFound)
-		_, err = repo.ResubscribeContactToList(ctx, ws, &domain.ContactList{Email: f.email("nobody"), ListID: listA, Status: domain.ContactListStatusActive}, false)
-		require.ErrorIs(t, err, domain.ErrContactNotFound)
 
 		var rows int
 		require.NoError(t, f.db.QueryRow(`SELECT count(*) FROM contact_lists`).Scan(&rows))
@@ -152,9 +150,6 @@ func TestContactListRowsFollowTheContactNotTheAddress(t *testing.T) {
 		assert.Empty(t, lists)
 		require.ErrorAs(t, repo.UpdateContactListStatus(ctx, ws, first, listA, domain.ContactListStatusUnsubscribed), &notFound)
 		require.ErrorAs(t, repo.RemoveContactFromList(ctx, ws, first, listA), &notFound)
-		marked, err := repo.MarkContactListUnsubscribed(ctx, ws, first, listA, time.Time{})
-		require.NoError(t, err)
-		assert.False(t, marked)
 		assert.Equal(t, map[string]listRow{listA: {Status: "active"}, listB: {Status: "pending"}}, f.listRows(id))
 
 		members, err := repo.GetContactsByListID(ctx, ws, listA)
@@ -173,15 +168,9 @@ func TestContactListRowsFollowTheContactNotTheAddress(t *testing.T) {
 		assert.Equal(t, "active", f.listRows(id)[listA].Status, "the contact that left the address is untouched")
 
 		// By id, the write reaches the contact whatever its address.
-		require.NoError(t, repo.UpdateContactListStatus(ctx, ws, id, listB, domain.ContactListStatusActive))
-		marked, err := repo.MarkContactListUnsubscribed(ctx, ws, id, listB, time.Time{})
-		require.NoError(t, err)
-		assert.True(t, marked)
-		written, err := repo.ResubscribeContactToList(ctx, ws, &domain.ContactList{ContactID: id, ListID: listB, Status: domain.ContactListStatusActive}, false)
-		require.NoError(t, err)
-		assert.True(t, written)
+		require.NoError(t, repo.UpdateContactListStatus(ctx, ws, id, listB, domain.ContactListStatusUnsubscribed))
 		require.NoError(t, repo.RemoveContactFromList(ctx, ws, id, listB))
-		assert.Equal(t, listRow{Status: "active", Removed: true}, f.listRows(id)[listB])
+		assert.Equal(t, listRow{Status: "unsubscribed", Removed: true}, f.listRows(id)[listB])
 
 		removed, err := repo.GetContactListIncludingRemoved(ctx, ws, second, listB)
 		require.NoError(t, err)
@@ -203,7 +192,7 @@ func TestContactListRowsFollowTheContactNotTheAddress(t *testing.T) {
 		require.NoError(t, repo.BulkAddContactsToLists(ctx, ws, []string{id, newcomer.ID, ghost}, []string{listA, listC}, domain.ContactListStatusActive))
 
 		assert.Equal(t, map[string]listRow{
-			listA: {Status: "active"}, listB: {Status: "active", Removed: true}, listC: {Status: "active"},
+			listA: {Status: "active"}, listB: {Status: "unsubscribed", Removed: true}, listC: {Status: "active"},
 		}, f.listRows(id))
 		assert.Equal(t, map[string]listRow{listA: {Status: "unsubscribed"}, listC: {Status: "active"}}, f.listRows(newcomer.ID))
 		assert.Empty(t, f.listRows(ghost), "an id nobody has gets no row")
@@ -219,10 +208,12 @@ func TestContactListRowsFollowTheContactNotTheAddress(t *testing.T) {
 	})
 }
 
-// A contact that takes another email keeps every status it has, bounced included. Its
-// opt-outs are also kept for the address it leaves, as those of a deleted contact are, so a
-// contact created there later finds them; and the opt-outs waiting at the address it takes
-// are put on it.
+// A contact that takes another email keeps every status it has. Its opt-outs are also kept for
+// the address it leaves, as those of a deleted contact are, so a contact created there later finds
+// them; and the opt-outs waiting at the address it takes are put on it. A complaint follows the
+// contact and stays at the address it leaves; a hard bounce only stays.
+//
+// Requirements: SEND-024, SEND-084, SEND-085.
 func TestEmailChangeKeepsOptOutsOnTheContactAndAtTheAddressItLeaves(t *testing.T) {
 	f := newContactIdentityFixture(t)
 	hour := time.Hour
@@ -231,35 +222,34 @@ func TestEmailChangeKeepsOptOutsOnTheContactAndAtTheAddressItLeaves(t *testing.T
 	t.Run("statuses follow the contact, and opt-outs stay at the address left", func(t *testing.T) {
 		left, taken := f.email("left"), f.email("taken")
 		id := f.created(fmt.Sprintf(`{"email": %q}`, left))
-		active, pending, unsubscribed, bounced, complained, removedBounce := f.list(), f.list(), f.list(), f.list(), f.list(), f.list()
+		active, pending, unsubscribed, removed := f.list(), f.list(), f.list(), f.list()
 		f.setRow(id, active, "active", false, now.Add(-hour))
 		f.setRow(id, pending, "pending", false, now.Add(-hour))
 		f.setRow(id, unsubscribed, "unsubscribed", false, now.Add(-hour))
-		f.setRow(id, bounced, "bounced", false, now.Add(-hour))
-		f.setRow(id, complained, "complained", false, now.Add(-hour))
-		f.setRow(id, removedBounce, "bounced", true, now.Add(-hour))
+		f.setRow(id, removed, "unsubscribed", true, now.Add(-hour))
+		blockAddressForCause(t, f.db, left, domain.SuppressionCauseComplaint)
+		blockAddressForCause(t, f.db, left, domain.SuppressionCauseHardBounce)
 		before := f.listRows(id)
 
 		f.rename(id, taken)
 
-		assert.Equal(t, before, f.listRows(id), "no status changes, a bounce included")
+		assert.Equal(t, before, f.listRows(id), "no status changes")
+		assert.Equal(t, "complaint,hard_bounce", blockingCauses(t, f.db, left), "the address left stays blocked")
+		assert.Equal(t, "complaint", blockingCauses(t, f.db, taken), "who complained did at any address; the mailbox that bounced is the other one")
 		assert.Equal(t, map[string]string{
-			unsubscribed:  "unsubscribed rename",
-			bounced:       "bounced rename",
-			complained:    "complained rename",
-			removedBounce: "bounced removed rename",
+			unsubscribed: "unsubscribed rename",
+			removed:      "unsubscribed removed rename",
 		}, f.optOutHashes(left))
 		assert.Empty(t, f.optOutHashes(taken))
 
 		// A contact created at the address left finds those opt-outs, and the hashes go.
 		newcomer := f.created(fmt.Sprintf(`{"email": %q}`, left))
 		assert.Equal(t, map[string]listRow{
-			unsubscribed:  {Status: "unsubscribed"},
-			bounced:       {Status: "bounced"},
-			complained:    {Status: "complained"},
-			removedBounce: {Status: "bounced", Removed: true},
+			unsubscribed: {Status: "unsubscribed"},
+			removed:      {Status: "unsubscribed", Removed: true},
 		}, f.listRows(newcomer))
 		assert.Empty(t, f.optOutHashes(left))
+		assert.Equal(t, "complaint,hard_bounce", blockingCauses(t, f.db, left), "whoever takes the address is not written to either")
 		assert.Equal(t, before, f.listRows(id))
 	})
 
@@ -284,19 +274,14 @@ func TestEmailChangeKeepsOptOutsOnTheContactAndAtTheAddressItLeaves(t *testing.T
 		// become hashes when it changes address, which is what the first subtest showed.
 		waiting, away := f.email("waiting"), f.email("away")
 		previous := f.created(fmt.Sprintf(`{"email": %q}`, waiting))
-		noRow, activeOld, activeRecent, pendingOld, unsubscribedRow, bouncedRow, complainedRow, removedRow := f.list(), f.list(), f.list(), f.list(), f.list(), f.list(), f.list(), f.list()
-		complaintOnActive, bounceOnUnsubscribed, bounceOnComplained, unsubscribeOnBounced := f.list(), f.list(), f.list(), f.list()
+		noRow, activeOld, activeRecent, pendingOld, unsubscribedRow, removedRow := f.list(), f.list(), f.list(), f.list(), f.list(), f.list()
 
 		optOutAt := now.Add(-2 * hour)
-		for listID, status := range map[string]string{
-			noRow: "unsubscribed", activeOld: "unsubscribed", activeRecent: "unsubscribed", pendingOld: "unsubscribed",
-			unsubscribedRow: "unsubscribed", bouncedRow: "bounced", complainedRow: "complained", removedRow: "unsubscribed",
-			complaintOnActive: "complained", bounceOnUnsubscribed: "bounced", bounceOnComplained: "bounced", unsubscribeOnBounced: "unsubscribed",
-		} {
-			f.setRow(previous, listID, status, false, optOutAt)
+		for _, listID := range []string{noRow, activeOld, activeRecent, pendingOld, unsubscribedRow, removedRow} {
+			f.setRow(previous, listID, "unsubscribed", false, optOutAt)
 		}
 		f.rename(previous, away)
-		require.Len(t, f.optOutHashes(waiting), 12)
+		require.Len(t, f.optOutHashes(waiting), 6)
 
 		// The contact that will take the address, with rows of its own.
 		id := f.created(fmt.Sprintf(`{"email": %q}`, f.email("arriving")))
@@ -304,13 +289,7 @@ func TestEmailChangeKeepsOptOutsOnTheContactAndAtTheAddressItLeaves(t *testing.T
 		f.setRow(id, activeRecent, "active", false, now.Add(-hour))  // written after it
 		f.setRow(id, pendingOld, "pending", false, now.Add(-3*hour)) // written before the opt-out
 		f.setRow(id, unsubscribedRow, "unsubscribed", false, now.Add(-3*hour))
-		f.setRow(id, bouncedRow, "bounced", false, now.Add(-3*hour))
-		f.setRow(id, complainedRow, "complained", false, now.Add(-3*hour))
 		f.setRow(id, removedRow, "active", true, now.Add(-3*hour))
-		f.setRow(id, complaintOnActive, "active", false, now.Add(-hour))
-		f.setRow(id, bounceOnUnsubscribed, "unsubscribed", false, now.Add(-hour))
-		f.setRow(id, bounceOnComplained, "complained", false, now.Add(-hour))
-		f.setRow(id, unsubscribeOnBounced, "bounced", false, now.Add(-3*hour))
 
 		var unchangedBefore time.Time
 		require.NoError(t, f.db.QueryRow(`SELECT updated_at FROM contact_lists WHERE contact_id = $1::uuid AND list_id = $2`, id, unsubscribedRow).Scan(&unchangedBefore))
@@ -318,18 +297,12 @@ func TestEmailChangeKeepsOptOutsOnTheContactAndAtTheAddressItLeaves(t *testing.T
 		f.rename(id, waiting)
 
 		assert.Equal(t, map[string]listRow{
-			noRow:                {Status: "unsubscribed"},                // no row: the opt-out applies
-			activeOld:            {Status: "unsubscribed"},                // an unsubscribe later than the row
-			activeRecent:         {Status: "unsubscribed"},                // even on a row written since
-			pendingOld:           {Status: "unsubscribed"},                //
-			unsubscribedRow:      {Status: "unsubscribed"},                // already there
-			bouncedRow:           {Status: "bounced"},                     //
-			complainedRow:        {Status: "complained"},                  //
-			removedRow:           {Status: "unsubscribed", Removed: true}, // a removed row stays removed
-			complaintOnActive:    {Status: "complained"},                  // a complaint always applies
-			bounceOnUnsubscribed: {Status: "bounced"},                     // a bounce always applies
-			bounceOnComplained:   {Status: "complained"},                  // and never moves a row down
-			unsubscribeOnBounced: {Status: "bounced"},                     //
+			noRow:           {Status: "unsubscribed"},                // no row: the opt-out applies
+			activeOld:       {Status: "unsubscribed"},                // an unsubscribe later than the row
+			activeRecent:    {Status: "unsubscribed"},                // even on a row written since
+			pendingOld:      {Status: "unsubscribed"},                //
+			unsubscribedRow: {Status: "unsubscribed"},                // already there
+			removedRow:      {Status: "unsubscribed", Removed: true}, // a removed row stays removed
 		}, f.listRows(id))
 		assert.Empty(t, f.optOutHashes(waiting), "the opt-outs of the address are on its holder now")
 
@@ -384,14 +357,6 @@ func TestEmailChangeKeepsOptOutsOnTheContactAndAtTheAddressItLeaves(t *testing.T
 		assert.Equal(t, map[string]listRow{list: {Status: "active"}}, f.listRows(id))
 	})
 
-	t.Run("unsubscribed, then bounced, then another email: still bounced", func(t *testing.T) {
-		id := f.created(fmt.Sprintf(`{"email": %q}`, f.email("twice")))
-		list := f.list()
-		f.setRow(id, list, "unsubscribed", false, now.Add(-2*hour))
-		f.setRow(id, list, "bounced", false, now.Add(-hour))
-		f.rename(id, f.email("twice-moved"))
-		assert.Equal(t, map[string]listRow{list: {Status: "bounced"}}, f.listRows(id))
-	})
 }
 
 // sentMessage notes a message sent to a contact at an address for a list, as a send does.

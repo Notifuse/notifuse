@@ -1,9 +1,11 @@
 package integration
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -16,13 +18,15 @@ import (
 )
 
 // TestBroadcastABTestingE2E tests the complete end-to-end A/B testing flow
-// including the race condition scenario that was fixed in the orchestrator.
+// including a winner chosen while the test is still being sent.
 // This test covers:
 // - A/B test broadcast creation and scheduling
-// - Task execution and orchestrator phase transitions
+// - The phases of the test, and what each of them sends
 // - Manual winner selection during test phase
-// - Race condition prevention (task doesn't get stuck in "paused")
+// - Race condition prevention (the broadcast goes on after the choice)
 // - Complete broadcast execution after winner selection
+//
+// Requirements: SEND-077.
 func TestBroadcastABTestingE2E(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -32,6 +36,7 @@ func TestBroadcastABTestingE2E(t *testing.T) {
 		return app.NewApp(cfg)
 	})
 	defer func() { suite.Cleanup() }()
+	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(context.Background()))
 
 	client := suite.APIClient
 	factory := suite.DataFactory
@@ -154,16 +159,23 @@ func testCompleteABTestingFlow(t *testing.T, client *testutil.APIClient, factory
 		defer func() { _ = scheduleResp.Body.Close() }()
 		assert.Equal(t, http.StatusOK, scheduleResp.StatusCode)
 
-		// Step 5: Wait for broadcast to reach test_completed or winner_selected status
-		// Using WaitForBroadcastStatusWithExecution to ensure continuous task processing
-		status, err := testutil.WaitForBroadcastStatusWithExecution(t, client, broadcastID,
-			[]string{"test_completed", "winner_selected", "testing"},
-			60*time.Second)
-		if err != nil {
-			t.Logf("Broadcast status check failed: %v", err)
-			// Continue to allow manual winner selection even if status is still "testing"
+		// Step 5: the test is sent, and the broadcast waits for its winner
+		waitForABPhase(t, client, broadcastID, domain.BroadcastABPhaseWaitingWinner)
+
+		db, err := factory.GetWorkspaceDB(workspaceID)
+		require.NoError(t, err)
+		testSent := map[string]int{template1.ID: 0, template2.ID: 0}
+		rows, err := db.Query(`SELECT template_id, count(*) FROM message_history WHERE broadcast_id = $1 AND status = 'sent' GROUP BY template_id`, broadcastID)
+		require.NoError(t, err)
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var templateID string
+			var sent int
+			require.NoError(t, rows.Scan(&templateID, &sent))
+			testSent[templateID] = sent
 		}
-		t.Logf("Broadcast status before winner selection: %s", status)
+		require.NoError(t, rows.Err())
+		assert.Equal(t, 10, testSent[template1.ID]+testSent[template2.ID], "the test goes to half of the list")
 
 		// Step 8: Get test results
 		testResultsResp, err := client.GetBroadcastTestResults(workspaceID, broadcastID)
@@ -183,27 +195,9 @@ func testCompleteABTestingFlow(t *testing.T, client *testutil.APIClient, factory
 		defer func() { _ = winnerResp.Body.Close() }()
 		assert.Equal(t, http.StatusOK, winnerResp.StatusCode)
 
-		// Step 10: Wait for broadcast to complete (processed or completed status)
-		// Using WaitForBroadcastStatusWithExecution to ensure continuous task processing
-		finalStatus, err := testutil.WaitForBroadcastStatusWithExecution(t, client, broadcastID,
-			[]string{"processed", "completed", "winner_selected"},
-			60*time.Second)
-		if err != nil {
-			// If timeout, check if we're at least progressing
-			t.Logf("Warning: broadcast did not reach final state: %v", err)
-		}
-
-		// Verify broadcast progressed successfully
-		assert.Contains(t, []string{"processed", "completed", "winner_selected"}, finalStatus,
-			"Broadcast should reach processed, completed, or winner_selected state")
-
-		// Step 11: once the winner phase is sent, the broadcast gives the size of
-		// each phase: half of the 20 contacts for the test, the other half after.
-		// winner_selected comes before the run's final save, so wait for processed.
-		processedStatus, err := testutil.WaitForBroadcastStatusWithExecution(t, client, broadcastID,
-			[]string{"processed"}, 60*time.Second)
+		// Step 10: the rest of the list gets the winner
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcastID, []string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
-		require.Equal(t, "processed", processedStatus)
 
 		// Verify winning template is set
 		finalBroadcastResp, err := client.GetBroadcast(broadcastID)
@@ -215,15 +209,20 @@ func testCompleteABTestingFlow(t *testing.T, client *testutil.APIClient, factory
 		require.NoError(t, err)
 
 		finalBroadcastData := finalBroadcastResult["broadcast"].(map[string]interface{})
-		if winningTemplate, ok := finalBroadcastData["winning_template"]; ok && winningTemplate != nil {
-			assert.Equal(t, template1.ID, winningTemplate.(string))
-		}
-		assert.EqualValues(t, 10, finalBroadcastData["test_phase_recipient_count"])
-		assert.EqualValues(t, 10, finalBroadcastData["winner_phase_recipient_count"])
+		assert.Equal(t, template1.ID, finalBroadcastData["winning_template"])
+		assert.EqualValues(t, 20, finalBroadcastData["audience_total"])
+
+		// Half of the list got the test, and the other half the winner.
+		var recipients, winner, loser int
+		require.NoError(t, db.QueryRow(`SELECT count(DISTINCT contact_email), count(*) FILTER (WHERE template_id = $2), count(*) FILTER (WHERE template_id = $3)
+			FROM message_history WHERE broadcast_id = $1 AND status = 'sent'`, broadcastID, template1.ID, template2.ID).Scan(&recipients, &winner, &loser))
+		assert.Equal(t, 20, recipients, "every contact got the broadcast")
+		assert.Equal(t, 20, winner+loser, "each of them once")
+		assert.Equal(t, testSent, map[string]int{template1.ID: winner - 10, template2.ID: loser}, "the losing version went out in the test only")
 	})
 }
 
-// testRaceConditionPrevention specifically tests the race condition scenario that was fixed
+// testRaceConditionPrevention chooses the winner as soon as the test starts
 func testRaceConditionPrevention(t *testing.T, client *testutil.APIClient, factory *testutil.TestDataFactory, workspaceID string) {
 	t.Run("should prevent race condition when winner is selected immediately after test completion", func(t *testing.T) {
 		// Create test data
@@ -300,19 +299,7 @@ func testRaceConditionPrevention(t *testing.T, client *testutil.APIClient, facto
 		require.NoError(t, err)
 		defer func() { _ = scheduleResp.Body.Close() }()
 
-		// Start execution
-		execResp, err := client.ExecutePendingTasks(10)
-		require.NoError(t, err)
-		defer func() { _ = execResp.Body.Close() }()
-
-		// Wait for broadcast to enter testing or test_completed state with continuous task execution
-		currentStatus, err := testutil.WaitForBroadcastStatusWithExecution(t, client, broadcastID,
-			[]string{"testing", "test_completed", "processing"},
-			90*time.Second)
-		if err != nil {
-			t.Fatalf("Failed to wait for broadcast to enter testing phase: %v", err)
-		}
-		t.Logf("Broadcast entered status: %s", currentStatus)
+		waitForABPhase(t, client, broadcastID, domain.BroadcastABPhaseTesting, domain.BroadcastABPhaseWaitingWinner)
 
 		// Select winner immediately after test starts (race condition scenario)
 		selectWinnerRequest := map[string]interface{}{
@@ -331,19 +318,8 @@ func testRaceConditionPrevention(t *testing.T, client *testutil.APIClient, facto
 		}
 		assert.Equal(t, http.StatusOK, winnerResp.StatusCode)
 
-		// Final verification - wait for broadcast to progress to winner_selected or beyond
-		// Using WaitForBroadcastStatusWithExecution to continue task processing
-		finalStatus, err := testutil.WaitForBroadcastStatusWithExecution(t, client, broadcastID,
-			[]string{"winner_selected", "processing", "processed", "completed"},
-			60*time.Second)
-		if err != nil {
-			// If timeout, verify we're at least past race condition state
-			t.Logf("Warning: broadcast did not complete, but checking for race condition: %v", err)
-		}
-
-		// Should be progressing with or have completed winner phase (race condition prevented)
-		assert.Contains(t, []string{"winner_selected", "processing", "processed", "completed"}, finalStatus,
-			"Race condition test: broadcast should progress past test phase")
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcastID, []string{"completed"}, 60*time.Second)
+		require.NoError(t, err)
 
 		// Verify winning template is preserved
 		getBroadcastResp2, err := client.GetBroadcast(broadcastID)
@@ -355,9 +331,7 @@ func testRaceConditionPrevention(t *testing.T, client *testutil.APIClient, facto
 		require.NoError(t, err)
 
 		finalBroadcastData := getBroadcastResult2["broadcast"].(map[string]interface{})
-		if winningTemplate, ok := finalBroadcastData["winning_template"]; ok && winningTemplate != nil {
-			assert.Equal(t, template1.ID, winningTemplate.(string))
-		}
+		assert.Equal(t, template1.ID, finalBroadcastData["winning_template"])
 	})
 }
 
@@ -437,17 +411,7 @@ func testManualWinnerSelectionDuringTestPhase(t *testing.T, client *testutil.API
 		require.NoError(t, err)
 		defer func() { _ = scheduleResp.Body.Close() }()
 
-		// Wait for broadcast to enter testing state with continuous task execution
-		currentStatus, err := testutil.WaitForBroadcastStatusWithExecution(t, client, broadcastID,
-			[]string{"testing", "test_completed", "processing"},
-			45*time.Second)
-		if err != nil {
-			t.Fatalf("Failed to wait for broadcast to enter testing phase: %v", err)
-		}
-
-		// Verify we're in a state that allows winner selection
-		assert.Contains(t, []string{"testing", "test_completed", "processing"}, currentStatus,
-			"Broadcast should be in testing, test_completed, or sending state before winner selection")
+		waitForABPhase(t, client, broadcastID, domain.BroadcastABPhaseTesting, domain.BroadcastABPhaseWaitingWinner)
 
 		// Select winner DURING test phase (not after completion)
 		selectWinnerRequest := map[string]interface{}{
@@ -467,7 +431,7 @@ func testManualWinnerSelectionDuringTestPhase(t *testing.T, client *testutil.API
 		assert.Equal(t, http.StatusOK, winnerResp.StatusCode)
 
 		// The broadcast ends with the winner sent to the rest of the list
-		_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcastID, []string{"processed"}, 60*time.Second)
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcastID, []string{"completed"}, 60*time.Second)
 		require.NoError(t, err, "the broadcast must finish after the manual pick")
 
 		getBroadcastResp2, err := client.GetBroadcast(broadcastID)
@@ -481,25 +445,36 @@ func testManualWinnerSelectionDuringTestPhase(t *testing.T, client *testutil.API
 		finalBroadcastData := getBroadcastResult2["broadcast"].(map[string]interface{})
 		assert.Equal(t, template2.ID, finalBroadcastData["winning_template"])
 
-		// The two phases add up to the audience, every contact got the broadcast, and the
-		// losing variation went out in the test phase only.
-		testCount := int(finalBroadcastData["test_phase_recipient_count"].(float64))
-		winnerCount := int(finalBroadcastData["winner_phase_recipient_count"].(float64))
-		assert.Equal(t, 5, testCount+winnerCount, "test %d + winner %d", testCount, winnerCount)
-
+		// Every contact got the broadcast, and the losing variation went out in the test phase only.
 		db, err := factory.GetWorkspaceDB(workspaceID)
 		require.NoError(t, err)
-		// Processed means queued: an email is in the queue or, once sent, in the message history.
 		var total, loser int
-		require.NoError(t, db.QueryRow(`
-			SELECT count(DISTINCT contact_email), count(*) FILTER (WHERE template_id <> $2) FROM (
-				SELECT contact_email, template_id FROM email_queue WHERE source_type = 'broadcast' AND source_id = $1
-				UNION ALL
-				SELECT contact_email, template_id FROM message_history WHERE broadcast_id = $1) sent`,
+		require.NoError(t, db.QueryRow(`SELECT count(DISTINCT contact_email), count(*) FILTER (WHERE template_id <> $2) FROM message_history WHERE broadcast_id = $1 AND status = 'sent'`,
 			broadcastID, template2.ID).Scan(&total, &loser))
 		assert.Equal(t, 5, total, "every contact got the broadcast")
-		assert.LessOrEqual(t, loser, testCount, "the losing variation went to test recipients only")
+		assert.Less(t, loser, 5-loser, "the losing variation went to test recipients only")
 	})
+}
+
+// waitForABPhase waits until the A/B test of a broadcast that is being sent reaches one of the phases.
+func waitForABPhase(t *testing.T, client *testutil.APIClient, broadcastID string, phases ...domain.BroadcastABPhase) {
+	t.Helper()
+	var seen domain.Broadcast
+	require.Eventually(t, func() bool {
+		resp, err := client.GetBroadcast(broadcastID)
+		if err != nil {
+			return false
+		}
+		defer func() { _ = resp.Body.Close() }()
+		var body struct {
+			Broadcast domain.Broadcast `json:"broadcast"`
+		}
+		if json.NewDecoder(resp.Body).Decode(&body) != nil {
+			return false
+		}
+		seen = body.Broadcast
+		return seen.Status == domain.BroadcastStatusSending && slices.Contains(phases, seen.ABPhase)
+	}, 60*time.Second, 50*time.Millisecond, "the A/B test should reach %v", phases)
 }
 
 // testAutoWinnerSelectionFlow tests automatic winner selection
@@ -585,20 +560,8 @@ func testAutoWinnerSelectionFlow(t *testing.T, client *testutil.APIClient, facto
 		require.NoError(t, err)
 		defer func() { _ = scheduleResp.Body.Close() }()
 
-		// Wait for broadcast to complete the test phase
-		// Note: Auto winner selection requires 1 hour to pass, which we can't wait for in tests
-		// So we verify the test phase completes and the broadcast is waiting for the duration
-		// Using WaitForBroadcastStatusWithExecution to ensure continuous task processing
-		status, err := testutil.WaitForBroadcastStatusWithExecution(t, client, broadcastID,
-			[]string{"test_completed", "testing", "processing"},
-			90*time.Second)
-		if err != nil {
-			t.Logf("Warning: broadcast did not complete test phase: %v", err)
-		}
-
-		// Broadcast should reach test_completed and wait for auto evaluation
-		assert.Contains(t, []string{"test_completed", "testing", "processing"}, status,
-			"Broadcast should complete test phase and wait for auto winner evaluation")
+		// The hour of the test does not pass here: the broadcast waits for it once its test is sent.
+		waitForABPhase(t, client, broadcastID, domain.BroadcastABPhaseWaitingWinner)
 
 		// Verify broadcast state and settings
 		getBroadcastResp, err := client.GetBroadcast(broadcastID)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/Notifuse/notifuse/internal/database/schema"
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/service/sending"
 )
@@ -114,7 +115,7 @@ func v47ConvertBroadcasts(ctx context.Context, db DBExecutor, _ string, workspac
 			DROP COLUMN IF EXISTS winner_phase_recipient_count`,
 		`ALTER TABLE broadcasts
 			DROP CONSTRAINT IF EXISTS broadcasts_status_check,
-			ADD CONSTRAINT broadcasts_status_check CHECK (status IN ('draft', 'scheduled', 'sending', 'paused', 'completed', 'cancelled', 'failed'))`,
+			ADD ` + schema.BroadcastStatusCheck,
 	})
 }
 

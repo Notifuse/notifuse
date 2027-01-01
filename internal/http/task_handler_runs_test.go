@@ -182,7 +182,7 @@ func TestExecutePendingTasks_HTTPDispatchesOutliveTheCronRun(t *testing.T) {
 
 	tasks := make([]*domain.Task, 0, due)
 	for i := 0; i < due; i++ {
-		tasks = append(tasks, &domain.Task{ID: string(rune('a' + i)), WorkspaceID: "ws1", Type: "send_broadcast", MaxRuntime: 50})
+		tasks = append(tasks, &domain.Task{ID: string(rune('a' + i)), WorkspaceID: "ws1", Type: "build_segment", MaxRuntime: 50})
 	}
 	settings.EXPECT().SetLastCronRun(gomock.Any()).Return(nil).AnyTimes()
 	repo.EXPECT().GetNextBatch(gomock.Any(), gomock.Any()).Return(tasks, nil)

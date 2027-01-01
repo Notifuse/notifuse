@@ -354,7 +354,6 @@ func TestAnalyticsService_SchemaPermissionEnforcement(t *testing.T) {
 		"contacts":                   domain.PermissionResourceContacts,
 		"broadcasts":                 domain.PermissionResourceBroadcasts,
 		"webhook_deliveries":         domain.PermissionResourceWebhookSubscriptions,
-		"email_queue":                domain.PermissionResourceMessageHistory,
 		"automation_node_executions": domain.PermissionResourceAutomations,
 		"web_sessions":               domain.PermissionResourceWebAnalytics,
 		"web_pages":                  domain.PermissionResourceWebAnalytics,

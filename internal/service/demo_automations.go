@@ -423,7 +423,7 @@ func (s *DemoService) createSampleAutomations(ctx context.Context, workspaceID s
 // activateDemoAutomations makes the live automations live, but only on the demo host.
 //
 // The demo reset endpoint is registered on any non-production environment, while the automation
-// scheduler and the email queue worker only stop when ENVIRONMENT=demo. So on a development or
+// scheduler and the sending engine only stop when ENVIRONMENT=demo. So on a development or
 // staging instance a live automation with an email node would enroll, advance and enqueue real sends
 // through the demo's own SMTP integration. Gating on the workers alone is not enough; the gate has to
 // be here.

@@ -12,16 +12,16 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/golang/mock/gomock"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/domain/mocks"
+	"github.com/Notifuse/notifuse/internal/service/sending"
 	"github.com/Notifuse/notifuse/pkg/crypto"
 	"github.com/Notifuse/notifuse/pkg/logger"
-	pkgmocks "github.com/Notifuse/notifuse/pkg/mocks"
 	"github.com/Notifuse/notifuse/pkg/notifuse_mjml"
 	"github.com/Notifuse/notifuse/pkg/trackingtoken"
 )
@@ -108,7 +108,8 @@ type providerReference struct {
 type referenceEmailService struct {
 	*EmailService
 	requests []domain.SendEmailProviderRequest
-	history  []*domain.MessageHistory
+	// history is filled by the test, with what a build returns.
+	history []*domain.MessageHistory
 }
 
 func newReferenceEmailService(t *testing.T, ctrl *gomock.Controller, workspace *domain.Workspace, template *domain.Template) *referenceEmailService {
@@ -118,7 +119,6 @@ func newReferenceEmailService(t *testing.T, ctrl *gomock.Controller, workspace *
 	workspaces.EXPECT().GetByID(gomock.Any(), workspace.ID).Return(workspace, nil).AnyTimes()
 	templates := mocks.NewMockTemplateRepository(ctrl)
 	templates.EXPECT().GetTemplateByID(gomock.Any(), workspace.ID, template.ID, int64(0)).Return(template, nil).AnyTimes()
-	history := mocks.NewMockMessageHistoryRepository(ctrl)
 	smtp := mocks.NewMockEmailProviderService(ctrl)
 	companies := mocks.NewMockTemplateCompanyReader(ctrl)
 	companies.EXPECT().GetTemplateCompanies(gomock.Any(), workspace.ID, []string{referenceContactID}).
@@ -129,17 +129,12 @@ func newReferenceEmailService(t *testing.T, ctrl *gomock.Controller, workspace *
 		secretKey:       dkimServiceSecret,
 		workspaceRepo:   workspaces,
 		templateService: NewTemplateService(templates, workspaces, mocks.NewMockAuthService(ctrl), log, "https://api.example.com", nil),
-		messageRepo:     history,
 		apiEndpoint:     "https://api.example.com",
 		smtpService:     smtp,
 		companyReader:   companies,
 	}}
 	workspace.Settings.DKIMKeys = []domain.DKIMKey{publishedKey(t, "acme.io")}
 	s.SetDKIMKeyStore(NewDKIMKeyStore(&fakeDKIMRepo{keys: workspace.Settings.DKIMKeys}, dkimServiceSecret))
-	history.EXPECT().Create(gomock.Any(), workspace.ID, referenceSecret, gomock.Any()).DoAndReturn(func(_ context.Context, _, _ string, m *domain.MessageHistory) error {
-		s.history = append(s.history, m)
-		return nil
-	}).AnyTimes()
 	smtp.EXPECT().SendEmail(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, r domain.SendEmailProviderRequest) error {
 		s.requests = append(s.requests, r)
 		return nil
@@ -223,31 +218,28 @@ func referenceTemplate(category domain.TemplateCategory) *domain.Template {
 	}
 }
 
+// The email is asked for through the API service, checked and stored by the engine, then built again
+// from what was stored: what the recipient gets is that second build.
 func TestTransactionalEmailMatchesItsReference(t *testing.T) {
-	cases := []struct {
-		name string
-		edit func(w *domain.Workspace, c *domain.Contact, n *domain.TransactionalNotification, p *domain.TransactionalNotificationSendParams)
-	}{
-		{"transactional_tracked", func(*domain.Workspace, *domain.Contact, *domain.TransactionalNotification, *domain.TransactionalNotificationSendParams) {
-		}},
-		{"transactional_translated_with_custom_text", func(_ *domain.Workspace, c *domain.Contact, _ *domain.TransactionalNotification, _ *domain.TransactionalNotificationSendParams) {
-			c.Language = &domain.NullableString{String: "fr"}
-		}},
-		{"transactional_tracking_disabled", func(_ *domain.Workspace, _ *domain.Contact, n *domain.TransactionalNotification, _ *domain.TransactionalNotificationSendParams) {
-			n.TrackingSettings.TrackingMode = notifuse_mjml.TrackingModeDisabled
-		}},
-		{"transactional_utm_only", func(_ *domain.Workspace, _ *domain.Contact, n *domain.TransactionalNotification, _ *domain.TransactionalNotificationSendParams) {
-			n.TrackingSettings.TrackingMode = notifuse_mjml.TrackingModeNoTracking
-		}},
-		{"transactional_consent_denied", func(_ *domain.Workspace, c *domain.Contact, _ *domain.TransactionalNotification, _ *domain.TransactionalNotificationSendParams) {
-			c.TrackingOpensConsent = &domain.NullableString{String: domain.TrackingConsentDenied}
-			c.TrackingClicksConsent = &domain.NullableString{String: domain.TrackingConsentDenied}
-		}},
-		{"transactional_with_copies", func(_ *domain.Workspace, _ *domain.Contact, _ *domain.TransactionalNotification, p *domain.TransactionalNotificationSendParams) {
-			p.EmailOptions.CC = []string{"cc@example.com"}
-			p.EmailOptions.BCC = []string{"bcc@example.com"}
-		}},
-		{"transactional_with_overrides", func(_ *domain.Workspace, _ *domain.Contact, _ *domain.TransactionalNotification, p *domain.TransactionalNotificationSendParams) {
+	denied := &domain.NullableString{String: domain.TrackingConsentDenied}
+	for name, edit := range map[string]func(f *notificationFixture, p *domain.TransactionalNotificationSendParams){
+		"transactional_tracked": func(*notificationFixture, *domain.TransactionalNotificationSendParams) {},
+		"transactional_translated_with_custom_text": func(f *notificationFixture, _ *domain.TransactionalNotificationSendParams) {
+			f.contact.Language = &domain.NullableString{String: "fr"}
+		},
+		"transactional_tracking_disabled": func(f *notificationFixture, _ *domain.TransactionalNotificationSendParams) {
+			f.notification.TrackingSettings.TrackingMode = notifuse_mjml.TrackingModeDisabled
+		},
+		"transactional_utm_only": func(f *notificationFixture, _ *domain.TransactionalNotificationSendParams) {
+			f.notification.TrackingSettings.TrackingMode = notifuse_mjml.TrackingModeNoTracking
+		},
+		"transactional_consent_denied": func(f *notificationFixture, _ *domain.TransactionalNotificationSendParams) {
+			f.contact.TrackingOpensConsent, f.contact.TrackingClicksConsent = denied, denied
+		},
+		"transactional_with_copies": func(_ *notificationFixture, p *domain.TransactionalNotificationSendParams) {
+			p.EmailOptions.CC, p.EmailOptions.BCC = []string{"cc@example.com"}, []string{"bcc@example.com"}
+		},
+		"transactional_with_overrides": func(_ *notificationFixture, p *domain.TransactionalNotificationSendParams) {
 			p.ExternalID = strPtr("order-42")
 			p.Metadata = domain.MapOfAny{"origin": "shop"}
 			p.EmailOptions = domain.EmailOptions{
@@ -255,150 +247,122 @@ func TestTransactionalEmailMatchesItsReference(t *testing.T) {
 				ReplyTo: "orders@acme.io", SenderID: "billing",
 				Attachments: []domain.Attachment{{Filename: "a.txt", Content: "aGVsbG8=", ContentType: "text/plain"}},
 			}
-		}},
-		{"transactional_custom_endpoint", func(w *domain.Workspace, _ *domain.Contact, _ *domain.TransactionalNotification, _ *domain.TransactionalNotificationSendParams) {
-			w.Settings.CustomEndpointURL = strPtr("https://links.acme.io")
-		}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			ctrl := gomock.NewController(t)
-			workspace, contact := referenceWorkspace(), referenceContact()
-			notification := &domain.TransactionalNotification{
-				ID: "order", Name: "Order",
-				Channels:         domain.ChannelTemplates{domain.TransactionalChannelEmail: {TemplateID: "tpl"}},
-				TrackingSettings: notifuse_mjml.TrackingSettings{UTMSource: "shop", UTMMedium: "email", UTMCampaign: "orders"},
-			}
-			params := domain.TransactionalNotificationSendParams{
-				ID: "order", Contact: &domain.Contact{Email: contact.Email},
-				Data: domain.MapOfAny{"order": map[string]any{"id": 42}},
-			}
-			tc.edit(workspace, contact, notification, &params)
-
-			email := newReferenceEmailService(t, ctrl, workspace, referenceTemplate(domain.TemplateCategoryTransactional))
-			notifications := mocks.NewMockTransactionalNotificationRepository(ctrl)
-			notifications.EXPECT().Get(gomock.Any(), "ws", "order").Return(notification, nil)
-			contacts := mocks.NewMockContactService(ctrl)
-			contacts.EXPECT().UpsertContact(gomock.Any(), "ws", gomock.Any()).Return(domain.UpsertContactOperation{Action: domain.UpsertContactOperationUpdate, Contact: contact})
-			email.messageRepo.(*mocks.MockMessageHistoryRepository).EXPECT().GetByExternalID(gomock.Any(), "ws", referenceSecret, gomock.Any()).
-				Return(nil, domain.ErrMessageHistoryNotFound).AnyTimes()
-			svc := NewTransactionalNotificationService(notifications, email.messageRepo, email.templateService, contacts, email,
-				mocks.NewMockAuthService(ctrl), email.logger, email.workspaceRepo, mocks.NewMockListRepository(ctrl), "https://api.example.com")
-
-			_, err := svc.SendNotification(context.WithValue(context.Background(), domain.SystemCallKey, true), "ws", params)
-			require.NoError(t, err)
-			email.compare(t, tc.name)
-		})
-	}
-}
-
-func TestDoubleOptInEmailMatchesItsReference(t *testing.T) {
-	for name, consent := range map[string]*domain.NullableString{
-		"double_optin_tracked":       nil,
-		"double_optin_clicks_denied": {String: domain.TrackingConsentDenied},
+		},
+		"transactional_custom_endpoint": func(f *notificationFixture, _ *domain.TransactionalNotificationSendParams) {
+			f.workspace.Settings.CustomEndpointURL = strPtr("https://links.acme.io")
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			ctrl := gomock.NewController(t)
-			contact := referenceContact()
-			contact.TrackingClicksConsent = consent
-			email := newReferenceEmailService(t, ctrl, referenceWorkspace(), referenceTemplate(domain.TemplateCategoryOptIn))
+			f := newNotificationFixture(t)
+			f.notification.TrackingSettings = notifuse_mjml.TrackingSettings{UTMSource: "shop", UTMMedium: "email", UTMCampaign: "orders"}
+			params := domain.TransactionalNotificationSendParams{
+				ID: "order", Contact: &domain.Contact{Email: f.contact.Email}, Data: domain.MapOfAny{"order": map[string]any{"id": 42}},
+			}
+			edit(f, &params)
 
-			lists := mocks.NewMockListRepository(ctrl)
-			lists.EXPECT().GetLists(gomock.Any(), "ws").Return([]*domain.List{{
-				ID: "news", Name: "News list", IsPublic: true, IsDoubleOptin: true, DoubleOptInTemplate: &domain.TemplateReference{ID: "tpl", Version: 1},
-			}}, nil)
-			contacts := mocks.NewMockContactRepository(ctrl)
-			gomock.InOrder(
-				contacts.EXPECT().GetContactByEmail(gomock.Any(), "ws", contact.Email).Return(nil, nil),
-				contacts.EXPECT().GetContactByEmail(gomock.Any(), "ws", contact.Email).Return(contact, nil),
-			)
-			contacts.EXPECT().UpsertContact(gomock.Any(), "ws", gomock.Any(), gomock.Any()).Return(true, nil)
-			memberships := mocks.NewMockContactListRepository(ctrl)
-			memberships.EXPECT().GetContactListIncludingRemoved(gomock.Any(), "ws", contact.Email, "news").Return(nil, &domain.ErrContactListNotFound{Message: "not found"}).Times(2)
-			memberships.EXPECT().GetOptOutsRestoredOnInsert(gomock.Any(), "ws", contact.Email, []string{"news"}).Return(nil, nil)
-			memberships.EXPECT().AddContactToList(gomock.Any(), "ws", gomock.Any()).Return(nil)
-
-			svc := NewListService(lists, email.workspaceRepo, memberships, contacts, email.messageRepo, mocks.NewMockAuthService(ctrl), email, email.logger, "https://api.example.com", pkgmocks.NewMockCache(ctrl))
-			require.NoError(t, svc.SubscribeToLists(context.Background(), &domain.SubscribeToListsRequest{
-				WorkspaceID: "ws", Contact: domain.Contact{Email: contact.Email}, ListIDs: []string{"news"},
-			}, false))
-			email.compare(t, name)
+			id, err := f.service.SendNotification(context.Background(), "ws", params)
+			require.NoError(t, err)
+			require.Len(t, f.taken, 1)
+			assert.Equal(t, id, f.build.MessageID)
+			f.send(t, f.build, domain.MessageHistory{TransactionalNotificationID: strPtr("order"), ExternalID: f.taken[0].ExternalID})
+			// The engine keeps the sender it chose, for a provider that takes over. No provider reads it.
+			require.Len(t, f.email.requests, 1)
+			options := &f.email.requests[0].EmailOptions
+			if params.EmailOptions.SenderID == "" {
+				assert.Equal(t, "main", options.SenderID)
+				options.SenderID = ""
+			}
+			f.email.compare(t, name)
 		})
 	}
 }
 
+// The reference comes from the previous engine, which used the marketing integration.
+func TestDoubleOptInEmailToAContactWhoRefusedClicksMatchesItsReference(t *testing.T) {
+	f := newSendingBuilderFixture(t, domain.TemplateCategoryOptIn)
+	f.contact.TrackingClicksConsent = &domain.NullableString{String: domain.TrackingConsentDenied}
+	f.lists.EXPECT().GetListByID(gomock.Any(), "ws", "news").Return(&domain.List{ID: "news", Name: "News list"}, nil)
+	request := f.request(domain.SendSourceDoubleOptin, "mkt")
+	request.Inputs.Envelope.ListID = "news"
+	f.send(t, request, domain.MessageHistory{})
+	f.email.compare(t, "double_optin_clicks_denied")
+}
+
+// The files come from the previous engine: the emails of an automation did not change with the new one.
+//
+// Requirements: SEND-033.
 func TestAutomationEmailMatchesItsReference(t *testing.T) {
 	cases := []struct {
 		name     string
 		category domain.TemplateCategory
-		edit     func(c *domain.Contact, p *NodeExecutionParams)
+		edit     func(f *sendingBuilderFixture, request *sending.BuildRequest)
 	}{
-		{"automation_marketing_with_list", domain.TemplateCategoryMarketing, func(*domain.Contact, *NodeExecutionParams) {}},
-		{"automation_without_list", domain.TemplateCategoryMarketing, func(_ *domain.Contact, p *NodeExecutionParams) { p.Automation.ListID = "" }},
-		{"automation_transactional_template", domain.TemplateCategoryTransactional, func(_ *domain.Contact, p *NodeExecutionParams) {
-			p.Node.Config["integration_id"] = "tx"
+		{"automation_marketing_with_list", domain.TemplateCategoryMarketing, func(*sendingBuilderFixture, *sending.BuildRequest) {}},
+		{"automation_without_list", domain.TemplateCategoryMarketing, func(_ *sendingBuilderFixture, request *sending.BuildRequest) {
+			request.Inputs.Envelope.ListID = ""
 		}},
-		{"automation_translated_exit_on_reply", domain.TemplateCategoryMarketing, func(c *domain.Contact, p *NodeExecutionParams) {
-			c.Language = &domain.NullableString{String: "fr"}
-			p.Automation.ExitOnReply = true
+		{"automation_transactional_template", domain.TemplateCategoryTransactional, func(f *sendingBuilderFixture, request *sending.BuildRequest) {
+			request.IntegrationID, request.Provider = "tx", &f.workspace.GetIntegrationByID("tx").EmailProvider
 		}},
-		{"automation_consent_denied", domain.TemplateCategoryMarketing, func(c *domain.Contact, _ *NodeExecutionParams) {
-			c.TrackingOpensConsent = &domain.NullableString{String: domain.TrackingConsentDenied}
-			c.TrackingClicksConsent = &domain.NullableString{String: domain.TrackingConsentDenied}
+		{"automation_translated_exit_on_reply", domain.TemplateCategoryMarketing, func(f *sendingBuilderFixture, _ *sending.BuildRequest) {
+			f.contact.Language = &domain.NullableString{String: "fr"}
+		}},
+		{"automation_consent_denied", domain.TemplateCategoryMarketing, func(f *sendingBuilderFixture, _ *sending.BuildRequest) {
+			f.contact.TrackingOpensConsent = &domain.NullableString{String: domain.TrackingConsentDenied}
+			f.contact.TrackingClicksConsent = &domain.NullableString{String: domain.TrackingConsentDenied}
 		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctrl := gomock.NewController(t)
-			template := referenceTemplate(tc.category)
-			email := newReferenceEmailService(t, ctrl, referenceWorkspace(), template)
-			templates := mocks.NewMockTemplateRepository(ctrl)
-			templates.EXPECT().GetTemplateByID(gomock.Any(), "ws", "tpl", int64(0)).Return(template, nil)
-			lists := mocks.NewMockListRepository(ctrl)
-			lists.EXPECT().GetListByID(gomock.Any(), "ws", "news").Return(&domain.List{ID: "news", Name: "News list"}, nil).AnyTimes()
-			memberships := mocks.NewMockContactListRepository(ctrl)
-			memberships.EXPECT().GetContactListIncludingRemoved(gomock.Any(), "ws", gomock.Any(), "news").Return(&domain.ContactList{Status: domain.ContactListStatusActive}, nil).AnyTimes()
-			queue := mocks.NewMockEmailQueueRepository(ctrl)
-			var entry *domain.EmailQueueEntry
-			queue.EXPECT().Enqueue(gomock.Any(), "ws", gomock.Any()).DoAndReturn(func(_ context.Context, _ string, entries []*domain.EmailQueueEntry) error {
-				require.Len(t, entries, 1)
-				entry = entries[0]
-				return nil
+			f := newSendingBuilderFixture(t, tc.category)
+			f.templates.EXPECT().GetTemplateByID(gomock.Any(), "ws", "tpl", int64(0)).Return(f.template, nil)
+			f.lists.EXPECT().GetListByID(gomock.Any(), "ws", "news").Return(&domain.List{ID: "news", Name: "News list"}, nil).AnyTimes()
+			request := f.request(domain.SendSourceAutomation, "mkt")
+			request.Inputs.Envelope.ListID, request.Inputs.Envelope.SourceID, request.Inputs.Envelope.AutomationName = "news", "auto", "Welcome"
+			request.Inputs.Data = domain.MapOfAny{"trigger_event": map[string]interface{}{"name": "purchase"}}
+			tc.edit(f, &request)
+			built, err := f.Build(context.Background(), request)
+			require.NoError(t, err)
+
+			stored, err := os.ReadFile(filepath.Join("testdata", "email_references", tc.name+".json"))
+			require.NoError(t, err)
+			var want struct {
+				Entry struct {
+					ContactEmail string `json:"contact_email"`
+					Payload      struct {
+						FromAddress     string              `json:"from_address"`
+						FromName        string              `json:"from_name"`
+						Subject         string              `json:"subject"`
+						HTML            string              `json:"html_content"`
+						Text            string              `json:"text_content"`
+						Options         domain.EmailOptions `json:"email_options"`
+						Data            domain.MapOfAny     `json:"template_data"`
+						TemplateVersion int64               `json:"template_version"`
+						Language        string              `json:"rendered_language"`
+						OpensTracked    bool                `json:"opens_tracked"`
+						ClicksTracked   bool                `json:"clicks_tracked"`
+					} `json:"payload"`
+				} `json:"entry"`
+			}
+			// The readable form of an identity token holds JSON of its own, written after the encoding of the file.
+			stored = regexp.MustCompile(`nf_id=\{\{[^}]*\}\}`).ReplaceAllFunc(stored, func(token []byte) []byte {
+				return bytes.ReplaceAll(token, []byte(`"`), []byte(`\"`))
 			})
-			executor := NewEmailNodeExecutor(queue, templates, email.workspaceRepo, lists, memberships, "https://api.example.com", email.logger, email.companyReader)
-
-			contact := referenceContact()
-			params := NodeExecutionParams{
-				WorkspaceID: "ws",
-				Node:        &domain.AutomationNode{ID: "n1", Type: domain.NodeTypeEmail, NextNodeID: strPtr("n2"), Config: map[string]any{"template_id": "tpl"}},
-				Contact: &domain.ContactAutomation{ID: "journey", ContactID: referenceContactID, ContactEmail: contact.Email,
-					Context: map[string]any{"trigger": map[string]any{"name": "purchase"}}},
-				ContactData: contact,
-				Automation:  &domain.Automation{ID: "auto", Name: "Welcome", ListID: "news"},
-			}
-			tc.edit(contact, &params)
-			result, err := executor.Execute(context.Background(), params)
+			require.NoError(t, json.Unmarshal(stored, &want))
+			readable := func(text string) string { return readableReference(t, text, builderMessageID) }
+			email, sent := want.Entry.Payload, built.Request
+			assert.Equal(t, email.HTML, readable(sent.Content))
+			assert.Equal(t, email.Text, readable(sent.TextContent))
+			assert.Equal(t, []string{email.FromAddress, email.FromName, email.Subject, want.Entry.ContactEmail, email.Options.ReplyTo},
+				[]string{sent.FromAddress, sent.FromName, sent.Subject, sent.To, sent.EmailOptions.ReplyTo})
+			assert.Equal(t, []any{email.TemplateVersion, email.Language, email.OpensTracked, email.ClicksTracked},
+				[]any{built.TemplateVersion, built.MessageData.Metadata[domain.MessageMetadataRenderedLanguage], *built.OpensTracked, *built.ClicksTracked})
+			assert.Equal(t, email.Options.ListUnsubscribeURL, readable(sent.EmailOptions.ListUnsubscribeURL))
+			encoded, err := json.Marshal(built.MessageData.Data)
 			require.NoError(t, err)
-
-			require.NotEmpty(t, entry.ID)
-			require.False(t, entry.CreatedAt.IsZero())
-			encoded, err := json.Marshal(entry)
+			data, err := json.Marshal(email.Data)
 			require.NoError(t, err)
-			var stored map[string]any
-			require.NoError(t, json.Unmarshal(encoded, &stored))
-			for _, column := range []string{"id", "created_at", "updated_at"} {
-				require.Contains(t, stored, column)
-				stored[column] = "GENERATED"
-			}
-			require.Nil(t, result.Email, "the email is queued, not left to the caller")
-			compareEmailReference(t, tc.name, entry.MessageID, map[string]any{"entry": stored, "result": struct {
-				NextNodeID      *string
-				ScheduledAt     *time.Time
-				Status          domain.ContactAutomationStatus
-				ExitReason      *string
-				Context, Output map[string]any
-				Error           error
-			}{result.NextNodeID, result.ScheduledAt, result.Status, result.ExitReason, result.Context, result.Output, result.Error}})
+			assert.JSONEq(t, string(data), readable(string(encoded)))
 		})
 	}
 }

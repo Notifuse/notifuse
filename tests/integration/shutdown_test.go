@@ -5,6 +5,7 @@ package integration
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"testing"
 	"time"
 
@@ -103,34 +104,20 @@ func TestShutdownDuringAnAudienceCopyStartsItAgain(t *testing.T) {
 	b.requireConsistent()
 }
 
-// The relay takes an email of the queue while the server stops, and the database is slow to record it: the
+// The relay takes an email while the server stops, and the database is slow to record it: the
 // shutdown waits for both, and nobody sends the email again.
 //
 // Requirements: SEND-049, SEND-106.
-func TestShutdownDuringAQueuedSendKeepsItsOutcome(t *testing.T) {
-	testutil.SkipIfShort(t)
-	testutil.SetupTestEnvironment()
-	defer testutil.CleanupTestEnvironment()
-	suite := testutil.NewIntegrationTestSuite(t, appFactory)
-	defer suite.Cleanup()
-	workspace, err := suite.DataFactory.CreateWorkspace()
-	require.NoError(t, err)
-	relay := newSendingRelay(t)
-	integration, err := suite.DataFactory.SetupWorkspaceWithSMTPProvider(workspace.ID, func(integration *domain.Integration) {
-		integration.EmailProvider.SMTP.Host, integration.EmailProvider.SMTP.Port, integration.EmailProvider.SMTP.UseTLS = "127.0.0.1", relay.port, false
-	})
-	require.NoError(t, err)
-	db, err := suite.DBManager.GetWorkspaceDB(workspace.ID)
-	require.NoError(t, err)
+func TestShutdownDuringASendKeepsItsOutcome(t *testing.T) {
+	a := newSendingApplication(t, testutil.NewIntegrationTestSuite(t, appFactory))
 	leaving := newBarrier(t, "the email is with the relay")
-	relay.onMessage(func(relayMessage) string { leaving.hold(); return "250 2.0.0 taken" })
-	app := suite.ServerManager.GetApp()
-	require.NoError(t, app.GetEmailQueueRepository().Enqueue(context.Background(), workspace.ID,
-		[]*domain.EmailQueueEntry{testutil.CreateTestEmailQueueEntry(integration.ID, "ada@example.test", "letter", domain.EmailQueueSourceBroadcast)}))
-	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(context.Background()))
+	a.relay.onMessage(func(relayMessage) string { leaving.hold(); return "250 2.0.0 taken" })
+	a.startWorkers()
+	status, _ := a.send("ada@example.test")
+	require.Equal(t, http.StatusOK, status)
 	leaving.wait()
 
-	tx, err := db.Begin()
+	tx, err := a.db.Begin()
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback() }()
 	_, err = tx.Exec(`LOCK TABLE message_history IN SHARE MODE`)
@@ -140,7 +127,7 @@ func TestShutdownDuringAQueuedSendKeepsItsOutcome(t *testing.T) {
 		defer close(over)
 		ctx, cancel := context.WithTimeout(context.Background(), raceTimeout)
 		defer cancel()
-		assert.NoError(t, app.Shutdown(ctx))
+		assert.NoError(t, a.ServerManager.GetApp().Shutdown(ctx))
 	})
 	waits := func(what string) {
 		t.Helper()
@@ -153,12 +140,12 @@ func TestShutdownDuringAQueuedSendKeepsItsOutcome(t *testing.T) {
 	waits("the answer of the relay")
 	leaving.open()
 	require.Eventually(t, func() bool {
-		return queryInt(t, db, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`) > 0
+		return queryInt(t, a.db, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`) > 0
 	}, raceTimeout, 20*time.Millisecond, "the outcome waits for the table")
 	waits("the outcome")
 	require.NoError(t, tx.Commit())
 	stopped()
-	assert.Len(t, relay.received(), 1)
-	assert.Zero(t, queryInt(t, db, `SELECT count(*) FROM email_queue`))
-	assert.Equal(t, 1, queryInt(t, db, `SELECT count(*) FROM message_history WHERE contact_email = 'ada@example.test' AND sent_at IS NOT NULL AND failed_at IS NULL`))
+	assert.Len(t, a.relay.received(), 1)
+	assert.Zero(t, queryInt(t, a.db, `SELECT count(*) FROM send_requests`))
+	assert.Equal(t, 1, queryInt(t, a.db, `SELECT count(*) FROM message_history WHERE contact_email = 'ada@example.test' AND sent_at IS NOT NULL AND failed_at IS NULL`))
 }

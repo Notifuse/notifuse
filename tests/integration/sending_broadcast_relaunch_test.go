@@ -41,7 +41,6 @@ func (b *sendingBench) written(count int) string {
 }
 
 func TestBroadcastRelaunchDuringTheAnnouncementKeepsTheFirstOutcomes(t *testing.T) {
-	ctx := context.Background()
 	outcomes := func(b *sendingBench) []string {
 		return queryStrings(b.t, b.db, `SELECT COALESCE(payload->>'emails', 'not counted') FROM webhook_deliveries WHERE event_type = 'broadcast.finished' ORDER BY payload->>'event_timestamp'`)
 	}
@@ -53,7 +52,7 @@ func TestBroadcastRelaunchDuringTheAnnouncementKeepsTheFirstOutcomes(t *testing.
 		listen(b)
 		id := b.written(5)
 		require.Equal(t, 2, b.failRanks(`recipient_rank < 2`, domain.MessageStatusFailed))
-		require.NoError(t, b.control.Relaunch(ctx, b.id, id))
+		require.NoError(t, b.relaunch(id))
 		b.moveBroadcasts()
 		require.Equal(t, 2, b.requests(), "the relaunch is under way")
 		b.applyEffects()
@@ -101,7 +100,7 @@ func TestBroadcastRelaunchFailingAgainFinishes(t *testing.T) {
 		id := b.created(5, testBroadcast{})
 		b.marketing.onMessage(answers("550 5.7.1 no"))
 		b.finishBroadcast(id)
-		require.NoError(t, b.control.Relaunch(ctx, b.id, id))
+		require.NoError(t, b.relaunch(id))
 		b.finishBroadcast(id)
 		assert.Len(t, b.marketing.received(), 10, "one more time each")
 		assert.Equal(t, "2 completed", b.broadcastField(id, "closure_seq || ' ' || status"))
@@ -111,7 +110,8 @@ func TestBroadcastRelaunchFailingAgainFinishes(t *testing.T) {
 		b := newBroadcastBench(t)
 		id := b.written(700)
 		require.Equal(t, 601, b.failRanks(`recipient_rank < 600 OR recipient_rank = 699`, domain.MessageStatusFailed))
-		require.NoError(t, b.control.Relaunch(ctx, b.id, id))
+		require.EqualValues(t, 601, b.waiting(id).FailedTerminal)
+		require.Equal(t, 601, b.relaunched(id))
 		b.moveBroadcasts()
 		assert.Equal(t, 601, b.requests())
 		assert.Equal(t, "false", b.broadcastField(id, "relaunch_active"))
@@ -126,7 +126,8 @@ func TestBroadcastRelaunchFailingAgainFinishes(t *testing.T) {
 		require.Equal(t, 4, b.failRanks(`recipient_rank IN (0, 5, 6, 19)`, domain.MessageStatusExpired))
 		mustExec(t, b.db, `DELETE FROM broadcast_recipients WHERE recipient_rank = 5`)
 		b.eraseContact(queryString(t, b.db, `SELECT contact_id FROM broadcast_recipients WHERE recipient_rank = 6`))
-		require.NoError(t, b.control.Relaunch(ctx, b.id, id))
+		require.EqualValues(t, 2, b.waiting(id).FailedTerminal)
+		require.Equal(t, 2, b.relaunched(id))
 		b.finishBroadcast(id)
 		assert.Len(t, b.marketing.received(), 2)
 	})
@@ -138,7 +139,7 @@ func TestBroadcastRelaunchFailingAgainFinishes(t *testing.T) {
 			SELECT broadcast_id, departure_seq, n, gen_random_uuid(), 'materialized', false FROM broadcast_recipients, generate_series(10, 12010) n WHERE recipient_rank = 0`)
 		mustExec(t, b.db, `UPDATE broadcast_recipients SET recipient_rank = 12011 WHERE recipient_rank = 4`)
 		require.Equal(t, 1, b.failRanks(`recipient_rank = 12011`, domain.MessageStatusFailed))
-		require.NoError(t, b.control.Relaunch(ctx, b.id, id))
+		require.NoError(t, b.relaunch(id))
 		run := b.hold()
 		slice := domain.BroadcastSlice{Limit: 250, Ranks: 5000, Priority: 5, MaxAttempts: 6, Validity: 144 * time.Hour}
 		any := func(domain.BroadcastState) bool { return true }
@@ -161,7 +162,7 @@ func TestBroadcastRelaunchFailingAgainFinishes(t *testing.T) {
 		b := newBroadcastBench(t)
 		id := b.written(5)
 		var refused *domain.ErrBroadcastActionRefused
-		require.ErrorAs(t, b.control.Relaunch(ctx, b.id, id), &refused)
+		require.ErrorAs(t, b.relaunch(id), &refused)
 		assert.Equal(t, domain.BroadcastRefusalNothingToRelaunch, refused.Reason)
 	})
 }
@@ -180,12 +181,11 @@ func (b *sendingBench) failRuns(id, table, operation, condition string) {
 
 // Requirements: SEND-010, SEND-013, SEND-014, SEND-067, SEND-074, SEND-078.
 func TestBroadcastFailingRunEndsAsFailedThenRelaunches(t *testing.T) {
-	ctx := context.Background()
 	t.Run("its emails cannot be created", func(t *testing.T) {
 		b := newBroadcastBench(t)
 		id := b.started(4, testBroadcast{})
 		b.failRuns(id, "send_requests", "INSERT", `true`)
-		require.NoError(t, b.control.Relaunch(ctx, b.id, id))
+		require.Equal(t, 4, b.relaunched(id))
 		b.finishBroadcast(id)
 		assert.Len(t, b.marketing.received(), 4)
 		b.requireConsistent()
@@ -198,7 +198,7 @@ func TestBroadcastFailingRunEndsAsFailedThenRelaunches(t *testing.T) {
 		b.sweep()
 		require.Equal(t, 4, b.requests(), "they wait without expiring")
 		b.marketing.onMessage(answers("550 5.7.1 no"))
-		require.NoError(t, b.control.Relaunch(ctx, b.id, id))
+		require.Equal(t, 4, b.relaunched(id))
 		b.finishBroadcast(id)
 		assert.LessOrEqual(t, len(b.marketing.received()), 8)
 		assert.Equal(t, []string{"failed:provider_refused 4"}, b.statuses())
@@ -213,7 +213,7 @@ func TestBroadcastFailingRunEndsAsFailedThenRelaunches(t *testing.T) {
 		mustExec(t, b.db, `UPDATE send_requests SET expires_at = now() - INTERVAL '1 day'`)
 		b.sweep()
 		require.Equal(t, 1, b.requests())
-		require.NoError(t, b.control.Relaunch(ctx, b.id, id))
+		require.Equal(t, 1, b.relaunched(id))
 		b.finishBroadcast(id)
 		assert.Len(t, b.marketing.received(), 1)
 		assert.Equal(t, []string{"sent 1"}, b.statuses())
@@ -229,7 +229,7 @@ func TestBroadcastFailingRunEndsAsFailedThenRelaunches(t *testing.T) {
 		wait := inBackground(t, "the attempt", func() { b.run(claim) })
 		b.waitForLockWaiters(1)
 		mustExec(t, b.db, `UPDATE broadcasts SET status = 'failed', failed_at = now(), failure_reason = 'execution_max_attempts', next_due_at = NULL`)
-		require.NoError(t, b.control.Relaunch(ctx, b.id, id))
+		require.NoError(t, b.relaunch(id))
 		status.Store(http.StatusOK)
 		release()
 		wait()
@@ -246,7 +246,7 @@ func TestBroadcastFailingRunEndsAsFailedThenRelaunches(t *testing.T) {
 		wait := inBackground(t, "the attempt", func() { b.run(claim) })
 		answered.wait()
 		mustExec(t, b.db, `UPDATE broadcasts SET status = 'failed', failed_at = now(), failure_reason = 'execution_max_attempts', next_due_at = NULL`)
-		require.NoError(t, b.control.Relaunch(ctx, b.id, id))
+		require.NoError(t, b.relaunch(id))
 		b.moveBroadcasts()
 		answered.open()
 		wait()
@@ -264,7 +264,7 @@ func TestBroadcastFailingRunEndsAsFailedThenRelaunches(t *testing.T) {
 		wait := inBackground(t, "the attempt", func() { b.run(claim) })
 		built.wait()
 		mustExec(t, b.db, `UPDATE broadcasts SET status = 'failed', failed_at = now(), failure_reason = 'execution_max_attempts', next_due_at = NULL`)
-		require.NoError(t, b.control.Relaunch(ctx, b.id, id))
+		require.NoError(t, b.relaunch(id))
 		b.moveBroadcasts()
 		require.Equal(t, "false", b.broadcastField(id, "relaunch_active"))
 		built.open()
@@ -279,7 +279,7 @@ func TestBroadcastFailingRunEndsAsFailedThenRelaunches(t *testing.T) {
 		id := b.created(1, testBroadcast{})
 		b.run(b.claimLetter())
 		b.failRuns(id, "broadcasts", "UPDATE", `NEW.status = 'completed'`)
-		require.NoError(t, b.control.Relaunch(ctx, b.id, id), "nothing failed, and it still has to end")
+		require.NoError(t, b.relaunch(id), "nothing failed, and it still has to end")
 		b.finishBroadcast(id)
 		assert.Equal(t, "completed", b.broadcastField(id, "status"))
 		assert.Len(t, b.marketing.received(), 1)
@@ -292,7 +292,7 @@ func TestBroadcastFailingRunEndsAsFailedThenRelaunches(t *testing.T) {
 		b.sample(id)
 		b.marketing.onMessage(nil)
 		mustExec(t, b.db, `UPDATE broadcasts SET ab_phase = 'testing', test_sent_at = NULL, status = 'failed', failed_at = now(), failure_reason = 'execution_max_attempts', next_due_at = NULL`)
-		require.NoError(t, b.control.Relaunch(ctx, b.id, id))
+		require.NoError(t, b.relaunch(id))
 		b.moveBroadcasts()
 		assert.Equal(t, 4, b.requests())
 		assert.Equal(t, "testing", b.broadcastField(id, "ab_phase"), "the time of the test starts once its emails left")
@@ -344,7 +344,7 @@ func TestBroadcastRelaunchDuringLateAcceptanceKeepsSent(t *testing.T) {
 		b.finishBroadcast(id)
 		b.marketing.onMessage(nil)
 		require.Equal(t, []string{"failed:max_attempts_exhausted 1"}, b.statuses())
-		require.NoError(t, b.control.Relaunch(ctx, b.id, id))
+		require.NoError(t, b.relaunch(id))
 		return b, id, queryString(t, b.db, `SELECT id FROM message_history`)
 	}
 	t.Run("the relaunch first", func(t *testing.T) {
@@ -388,4 +388,19 @@ func TestBroadcastRelaunchDuringLateAcceptanceKeepsSent(t *testing.T) {
 		b.finishBroadcast(id)
 		assert.Len(t, b.marketing.received(), 2)
 	})
+}
+
+// A broadcast that went back to draft keeps the rows of its first copy for a while: its page does not count them.
+func TestBroadcastBackToDraftForgetsTheRecipientsOfItsFirstCopy(t *testing.T) {
+	ctx := context.Background()
+	b := newBroadcastBench(t)
+	id := b.started(3, testBroadcast{})
+	require.NoError(t, b.control.Pause(ctx, b.id, id))
+	require.EqualValues(t, 3, b.waiting(id).Pending)
+
+	require.NoError(t, b.control.Draft(ctx, b.id, id))
+	require.NoError(t, b.control.Schedule(ctx, b.id, id, time.Now().Add(time.Hour)))
+	require.NoError(t, b.control.Pause(ctx, b.id, id))
+	require.Equal(t, 3, b.copies(id), "the first copy is still there")
+	assert.Zero(t, b.waiting(id))
 }

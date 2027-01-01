@@ -223,7 +223,7 @@ func TestMCPAPIKey(t *testing.T) {
 	// with two messages: one opened, one only sent.
 	feedFetchedAt := time.Now().UTC()
 	broadcast, err := factory.CreateBroadcast(workspace.ID, testutil.WithBroadcastName("November newsletter"),
-		testutil.WithBroadcastStatus(domain.BroadcastStatusProcessed), testutil.WithBroadcastTemplateID(codeTemplate.ID),
+		testutil.WithBroadcastStatus(domain.BroadcastStatusCompleted), testutil.WithBroadcastTemplateID(codeTemplate.ID),
 		testutil.WithBroadcastGlobalFeed(&domain.GlobalFeedSettings{Enabled: true, URL: "https://feed.example.com/products",
 			Headers: []domain.DataFeedHeader{{Name: "Authorization", Value: "Bearer feed-secret"}}}),
 		testutil.WithBroadcastGlobalFeedData(map[string]interface{}{"product": "fetched-payload"}, &feedFetchedAt))
@@ -684,7 +684,7 @@ func TestMCPAPIKey(t *testing.T) {
 	})
 
 	t.Run("list_broadcasts, get_broadcast and get_broadcast_report read a broadcast", func(t *testing.T) {
-		result := full.call("list_broadcasts", fmt.Sprintf(`{"workspace_id":%q,"statuses":["processed"],"search":"november"}`, workspace.ID))
+		result := full.call("list_broadcasts", fmt.Sprintf(`{"workspace_id":%q,"statuses":["completed"],"search":"november"}`, workspace.ID))
 		require.False(t, result.IsError, string(result.StructuredContent))
 		var list struct {
 			Workspace struct {

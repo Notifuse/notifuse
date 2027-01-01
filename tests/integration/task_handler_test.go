@@ -70,19 +70,16 @@ func TestTaskHandler(t *testing.T) {
 	t.Run("Task Repository Operations", func(t *testing.T) {
 		testTaskRepositoryOperations(t, client, factory, workspace.ID)
 	})
-
-	// Skip error handling and broadcast integration for now due to complexity
-	// These can be added in follow-up improvements
 }
 
 func testTaskCRUD(t *testing.T, client *testutil.APIClient, factory *testutil.TestDataFactory, workspaceID string) {
 	t.Run("Create Task", func(t *testing.T) {
 		t.Run("the route is gone", func(t *testing.T) {
 			// Tasks are created by the services that own them. Over HTTP, naming
-			// a type and a state meant naming a draft broadcast and sending it.
+			// a type and a state meant naming the work of another service and running it.
 			resp, err := client.Post("/api/tasks.create", map[string]interface{}{
 				"workspace_id": workspaceID,
-				"type":         "send_broadcast",
+				"type":         "build_segment",
 			})
 			require.NoError(t, err)
 			defer func() { _ = resp.Body.Close() }()
@@ -114,7 +111,7 @@ func testTaskCRUD(t *testing.T, client *testutil.APIClient, factory *testutil.Te
 		t.Run("should get task successfully", func(t *testing.T) {
 			// Create a task first
 			task, err := factory.CreateTask(workspaceID,
-				testutil.WithTaskType("send_broadcast"),
+				testutil.WithTaskType("build_segment"),
 				testutil.WithTaskProgress(25.5))
 			require.NoError(t, err)
 
@@ -131,7 +128,7 @@ func testTaskCRUD(t *testing.T, client *testutil.APIClient, factory *testutil.Te
 			taskData, ok := result["task"].(map[string]interface{})
 			require.True(t, ok)
 			assert.Equal(t, task.ID, taskData["id"])
-			assert.Equal(t, "send_broadcast", taskData["type"])
+			assert.Equal(t, "build_segment", taskData["type"])
 			assert.Equal(t, 25.5, taskData["progress"])
 		})
 
@@ -157,9 +154,9 @@ func testTaskCRUD(t *testing.T, client *testutil.APIClient, factory *testutil.Te
 	t.Run("List Tasks", func(t *testing.T) {
 		t.Run("should list all tasks", func(t *testing.T) {
 			// Create multiple tasks
-			_, err := factory.CreateTask(workspaceID, testutil.WithTaskType("send_broadcast"))
+			_, err := factory.CreateTask(workspaceID, testutil.WithTaskType("build_segment"))
 			require.NoError(t, err)
-			_, err = factory.CreateTask(workspaceID, testutil.WithTaskType("build_segment"))
+			_, err = factory.CreateTask(workspaceID, testutil.WithTaskType("check_segment_recompute"))
 			require.NoError(t, err)
 
 			params := map[string]string{
@@ -184,12 +181,12 @@ func testTaskCRUD(t *testing.T, client *testutil.APIClient, factory *testutil.Te
 		t.Run("should filter tasks by status", func(t *testing.T) {
 			// Create tasks with different statuses
 			_, err := factory.CreateTask(workspaceID,
-				testutil.WithTaskType("send_broadcast"),
+				testutil.WithTaskType("build_segment"),
 				testutil.WithTaskStatus(domain.TaskStatusPending))
 			require.NoError(t, err)
 
 			_, err = factory.CreateTask(workspaceID,
-				testutil.WithTaskType("send_broadcast"),
+				testutil.WithTaskType("build_segment"),
 				testutil.WithTaskStatus(domain.TaskStatusRunning))
 			require.NoError(t, err)
 
@@ -274,7 +271,7 @@ func testTaskCRUD(t *testing.T, client *testutil.APIClient, factory *testutil.Te
 	t.Run("Delete Task", func(t *testing.T) {
 		t.Run("should delete task successfully", func(t *testing.T) {
 			// Create a task to delete
-			task, err := factory.CreateTask(workspaceID, testutil.WithTaskType("send_broadcast"))
+			task, err := factory.CreateTask(workspaceID, testutil.WithTaskType("build_segment"))
 			require.NoError(t, err)
 
 			resp, err := client.DeleteTask(workspaceID, task.ID)
@@ -315,7 +312,7 @@ func testTaskExecution(t *testing.T, client *testutil.APIClient, factory *testut
 		t.Run("should execute task successfully", func(t *testing.T) {
 			// Create a task to execute
 			task, err := factory.CreateTask(workspaceID,
-				testutil.WithTaskType("send_broadcast"),
+				testutil.WithTaskType("build_segment"),
 				testutil.WithTaskStatus(domain.TaskStatusPending))
 			require.NoError(t, err)
 
@@ -427,7 +424,7 @@ func testTaskStateManagement(t *testing.T, client *testutil.APIClient, factory *
 	t.Run("Task Status Transitions", func(t *testing.T) {
 		// Create a task and test various state transitions
 		task, err := factory.CreateTask(workspaceID,
-			testutil.WithTaskType("send_broadcast"),
+			testutil.WithTaskType("build_segment"),
 			testutil.WithTaskStatus(domain.TaskStatusPending))
 		require.NoError(t, err)
 
@@ -475,7 +472,7 @@ func testTaskStateManagement(t *testing.T, client *testutil.APIClient, factory *
 
 	t.Run("Task Failure Handling", func(t *testing.T) {
 		failTask, err := factory.CreateTask(workspaceID,
-			testutil.WithTaskType("send_broadcast"),
+			testutil.WithTaskType("build_segment"),
 			testutil.WithTaskMaxRetries(2))
 		require.NoError(t, err)
 
@@ -497,37 +494,6 @@ func testTaskStateManagement(t *testing.T, client *testutil.APIClient, factory *
 			assert.Equal(t, "pending", taskData["status"])
 			assert.Equal(t, "Test failure", taskData["error_message"])
 			assert.Equal(t, float64(1), taskData["retry_count"])
-		})
-	})
-
-	t.Run("Task Pause and Resume", func(t *testing.T) {
-		// A waiting task: pausing leaves a task its run holds to that run
-		// (task_lease_test.go covers that refusal).
-		pauseTask, err := factory.CreateTask(workspaceID,
-			testutil.WithTaskType("send_broadcast"),
-			testutil.WithTaskStatus(domain.TaskStatusPending),
-			testutil.WithTaskProgress(50.0))
-		require.NoError(t, err)
-
-		t.Run("should pause and resume task", func(t *testing.T) {
-			// Pause task; the progress its runs saved is kept
-			nextRunTime := time.Now().Add(10 * time.Minute)
-			err := factory.MarkTaskAsPaused(workspaceID, pauseTask.ID, nextRunTime)
-			require.NoError(t, err)
-
-			// Verify paused status
-			resp, err := client.GetTask(workspaceID, pauseTask.ID)
-			require.NoError(t, err)
-			defer func() { _ = resp.Body.Close() }()
-
-			var result map[string]interface{}
-			err = json.NewDecoder(resp.Body).Decode(&result)
-			require.NoError(t, err)
-
-			taskData := result["task"].(map[string]interface{})
-			assert.Equal(t, "paused", taskData["status"])
-			assert.Equal(t, float64(50), taskData["progress"])
-			assert.NotNil(t, taskData["next_run_after"])
 		})
 	})
 }
@@ -577,7 +543,7 @@ func testTaskRepositoryOperations(t *testing.T, client *testutil.APIClient, fact
 	})
 
 	t.Run("Task Status Updates", func(t *testing.T) {
-		task, err := factory.CreateTask(workspaceID, testutil.WithTaskType("send_broadcast"))
+		task, err := factory.CreateTask(workspaceID, testutil.WithTaskType("build_segment"))
 		require.NoError(t, err)
 
 		// Mark as running
@@ -601,152 +567,6 @@ func testTaskRepositoryOperations(t *testing.T, client *testutil.APIClient, fact
 // testTaskErrorHandling and testBroadcastTaskIntegration are unused test helpers
 // They are kept for potential future use but currently not called by any tests
 // Uncomment and use them when needed:
-/*
-func testTaskErrorHandling(t *testing.T, client *testutil.APIClient, factory *testutil.TestDataFactory, workspaceID string) {
-	t.Run("HTTP Method Validation", func(t *testing.T) {
-		// Test wrong HTTP methods
-		endpoints := []string{
-			"/api/tasks.create",
-			"/api/tasks.get",
-			"/api/tasks.list",
-			"/api/tasks.delete",
-			"/api/tasks.execute",
-		}
-
-		for _, endpoint := range endpoints {
-			t.Run("should validate method for "+endpoint, func(t *testing.T) {
-				// Use wrong method (GET for POST endpoints, POST for GET endpoints)
-				var resp *http.Response
-				var err error
-
-				// Check if endpoint requires POST method
-				isPOSTEndpoint := false
-				for _, postEP := range []string{"create", "delete", "execute"} {
-					if len(endpoint) >= len(postEP) && endpoint[len(endpoint)-len(postEP):] == postEP {
-						isPOSTEndpoint = true
-						break
-					}
-				}
-				if isPOSTEndpoint {
-					resp, err = client.Get(endpoint)
-				} else {
-					resp, err = client.Post(endpoint, map[string]interface{}{})
-				}
-
-				require.NoError(t, err)
-				defer func() { _ = resp.Body.Close() }()
-				assert.Equal(t, http.StatusMethodNotAllowed, resp.StatusCode)
-			})
-		}
-	})
-
-	t.Run("Invalid JSON Handling", func(t *testing.T) {
-		// This would typically require lower-level HTTP client manipulation
-		// For now, we test with malformed data that should be caught by validation
-		createRequest := map[string]interface{}{
-			"workspace_id": workspaceID,
-			"type":         "", // Empty type should fail validation
-		}
-
-		resp, err := client.CreateTask(createRequest)
-		require.NoError(t, err)
-		defer func() { _ = resp.Body.Close() }()
-
-		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
-	})
-
-	t.Run("Cross-Workspace Access", func(t *testing.T) {
-		// Create another workspace
-		otherWorkspace, err := factory.CreateWorkspace()
-		require.NoError(t, err)
-
-		// Create task in other workspace
-		task, err := factory.CreateTask(otherWorkspace.ID, testutil.WithTaskType("cross_workspace_test"))
-		require.NoError(t, err)
-
-		// Try to access task from current workspace context
-		resp, err := client.GetTask(workspaceID, task.ID)
-		require.NoError(t, err)
-		defer func() { _ = resp.Body.Close() }()
-
-		// Should not find the task (as it belongs to different workspace)
-		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
-	})
-}
-
-// testBroadcastTaskIntegration is an unused test helper
-// It is kept for potential future use but currently not called by any tests
-// Uncomment and use it when needed:
-/*
-func testBroadcastTaskIntegration(t *testing.T, client *testutil.APIClient, factory *testutil.TestDataFactory, workspaceID string) {
-	t.Run("Send Broadcast Task", func(t *testing.T) {
-		// Create broadcast first
-		broadcast, err := factory.CreateBroadcast(workspaceID)
-		require.NoError(t, err)
-
-		t.Run("should create send broadcast task", func(t *testing.T) {
-			task, err := factory.CreateSendBroadcastTask(workspaceID, broadcast.ID)
-			require.NoError(t, err)
-
-			// Verify task creation
-			resp, err := client.GetTask(workspaceID, task.ID)
-			require.NoError(t, err)
-			defer func() { _ = resp.Body.Close() }()
-
-			assert.Equal(t, http.StatusOK, resp.StatusCode)
-
-			var result map[string]interface{}
-			err = json.NewDecoder(resp.Body).Decode(&result)
-			require.NoError(t, err)
-
-			taskData := result["task"].(map[string]interface{})
-			assert.Equal(t, "send_broadcast", taskData["type"])
-			assert.Equal(t, broadcast.ID, *taskData["broadcast_id"].(*string))
-
-			state := taskData["state"].(map[string]interface{})
-			sendBroadcast := state["send_broadcast"].(map[string]interface{})
-			assert.Equal(t, broadcast.ID, sendBroadcast["broadcast_id"])
-			assert.Equal(t, "email", sendBroadcast["channel_type"])
-		})
-	})
-
-	t.Run("A/B Testing Task", func(t *testing.T) {
-		// Create broadcast with A/B testing
-		template1, err := factory.CreateTemplate(workspaceID)
-		require.NoError(t, err)
-		template2, err := factory.CreateTemplate(workspaceID)
-		require.NoError(t, err)
-
-		broadcast, err := factory.CreateBroadcast(workspaceID,
-			testutil.WithBroadcastABTesting([]string{template1.ID, template2.ID}))
-		require.NoError(t, err)
-
-		t.Run("should create A/B testing task", func(t *testing.T) {
-			task, err := factory.CreateTaskWithABTesting(workspaceID, broadcast.ID)
-			require.NoError(t, err)
-
-			// Verify A/B testing configuration
-			resp, err := client.GetTask(workspaceID, task.ID)
-			require.NoError(t, err)
-			defer func() { _ = resp.Body.Close() }()
-
-			var result map[string]interface{}
-			err = json.NewDecoder(resp.Body).Decode(&result)
-			require.NoError(t, err)
-
-			taskData := result["task"].(map[string]interface{})
-			state := taskData["state"].(map[string]interface{})
-			sendBroadcast := state["send_broadcast"].(map[string]interface{})
-
-			assert.Equal(t, "test", sendBroadcast["phase"])
-			assert.Equal(t, false, sendBroadcast["test_phase_completed"])
-			assert.Equal(t, float64(100), sendBroadcast["test_phase_recipient_count"])
-			assert.Equal(t, float64(900), sendBroadcast["winner_phase_recipient_count"])
-		})
-	})
-}
-*/
-
 // TestTaskAuthentication tests authentication requirements separately to avoid interfering with other tests
 //
 // Requirements: SEND-149, SEND-184.
@@ -833,7 +653,7 @@ func TestTaskAuthentication(t *testing.T) {
 		t.Run("cron endpoint", func(t *testing.T) {
 			// Create a task to verify execution happens
 			task, err := factory.CreateTask(workspace.ID,
-				testutil.WithTaskType("send_broadcast"),
+				testutil.WithTaskType("build_segment"),
 				testutil.WithTaskStatus(domain.TaskStatusPending))
 			require.NoError(t, err)
 
@@ -900,13 +720,13 @@ func TestTaskExecute_SchedulerEnabledAnswers404(t *testing.T) {
 	workspace, err := suite.DataFactory.CreateWorkspace()
 	require.NoError(t, err)
 
-	// send_broadcast has a registered processor, so a dispatch-enabled instance
+	// build_segment has a registered processor, so a dispatch-enabled instance
 	// reaching this task would claim it and stamp last_run_at before running
 	// anything. next_run_after keeps the in-process scheduler — which is live in
 	// this suite, that being the point of it — from picking the task up on its own
 	// ticker and confusing the question.
 	task, err := suite.DataFactory.CreateTask(workspace.ID,
-		testutil.WithTaskType("send_broadcast"),
+		testutil.WithTaskType("build_segment"),
 		testutil.WithTaskNextRunAfter(time.Now().UTC().Add(time.Hour)))
 	require.NoError(t, err)
 

@@ -14,6 +14,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/app"
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/tests/testutil"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -28,6 +29,7 @@ func TestTransactionalHandler(t *testing.T) {
 		return app.NewApp(cfg)
 	})
 	defer func() { suite.Cleanup() }()
+	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(context.Background()))
 
 	client := suite.APIClient
 	factory := suite.DataFactory
@@ -810,7 +812,7 @@ func testTransactionalSendCodeMode(t *testing.T, client *testutil.APIClient, fac
 
 		workspaceDB, err := factory.GetWorkspaceDB(workspaceID)
 		require.NoError(t, err)
-		for _, table := range []string{"email_queue", "message_history"} {
+		for _, table := range []string{"send_requests", "message_history"} {
 			var n int
 			require.NoError(t, workspaceDB.QueryRowContext(context.Background(),
 				`SELECT COUNT(*) FROM `+table+` WHERE contact_email = $1`, contact.Email).Scan(&n))
@@ -912,6 +914,7 @@ func TestTransactionalAuthentication(t *testing.T) {
 		return app.NewApp(cfg)
 	})
 	defer func() { suite.Cleanup() }()
+	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(context.Background()))
 
 	client := suite.APIClient
 
@@ -985,6 +988,7 @@ func TestTransactionalMethodValidation(t *testing.T) {
 		return app.NewApp(cfg)
 	})
 	defer func() { suite.Cleanup() }()
+	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(context.Background()))
 
 	client := suite.APIClient
 	factory := suite.DataFactory
@@ -1047,14 +1051,11 @@ func TestTransactionalMethodValidation(t *testing.T) {
 // testTransactionalSendWithCCAndBCC verifies that emails are sent to all CC and BCC recipients
 func testTransactionalSendWithCCAndBCC(t *testing.T, client *testutil.APIClient, factory *testutil.TestDataFactory, workspaceID string) {
 	t.Run("should send email to all recipients including CC and BCC", func(t *testing.T) {
-		// Clear Mailpit before test
-		err := testutil.ClearMailpitMessages(t)
-		if err != nil {
-			t.Logf("Warning: Could not clear Mailpit messages: %v", err)
-		}
+		// An email of a case before can still arrive: this one is found by its own subject.
+		subject := "Test Email Subject " + uuid.New().String()
 
 		// Create a template
-		template, err := factory.CreateTemplate(workspaceID)
+		template, err := factory.CreateTemplate(workspaceID, testutil.WithTemplateSubject(subject))
 		require.NoError(t, err)
 
 		// Create a transactional notification
@@ -1122,18 +1123,18 @@ func testTransactionalSendWithCCAndBCC(t *testing.T, client *testutil.APIClient,
 
 		// Wait for SMTP server to process all emails
 		t.Log("Waiting for emails to be delivered to Mailpit...")
-		mailpitData, err := testutil.WaitForMailpitMessagesFast(t, "Test Email Subject", 5*time.Second)
+		mailpitData, err := testutil.WaitForMailpitMessagesFast(t, subject, 15*time.Second)
 		require.NoError(t, err, "Failed to get emails from Mailpit")
 
 		t.Logf("Mailpit reports %d total emails", mailpitData.Total)
 
-		// Count emails that match our message (by checking for the Test Email Subject)
+		// Count emails that match our message (by checking for its subject)
 		emailsForOurMessage := 0
 		recipientsFound := make(map[string]bool)
 
 		for _, msg := range mailpitData.Messages {
 			// Check if this is our email by looking at the subject
-			if strings.Contains(msg.Subject, "Test Email Subject") {
+			if strings.Contains(msg.Subject, subject) {
 				emailsForOurMessage++
 
 				// Track To recipients
@@ -1298,14 +1299,11 @@ func testTransactionalSendWithCCAndBCC(t *testing.T, client *testutil.APIClient,
 // testTransactionalSendWithCustomFromName verifies that the from_name override works correctly
 func testTransactionalSendWithCustomFromName(t *testing.T, client *testutil.APIClient, factory *testutil.TestDataFactory, workspaceID string) {
 	t.Run("should send email with custom from_name", func(t *testing.T) {
-		// Clear Mailpit before test
-		err := testutil.ClearMailpitMessages(t)
-		if err != nil {
-			t.Logf("Warning: Could not clear Mailpit messages: %v", err)
-		}
+		// An email of a case before can still arrive: this one is found by its own subject.
+		subject := "Test Email Subject " + uuid.New().String()
 
 		// Create a template
-		template, err := factory.CreateTemplate(workspaceID)
+		template, err := factory.CreateTemplate(workspaceID, testutil.WithTemplateSubject(subject))
 		require.NoError(t, err)
 
 		// Create a transactional notification
@@ -1363,7 +1361,7 @@ func testTransactionalSendWithCustomFromName(t *testing.T, client *testutil.APIC
 
 		// Wait for SMTP server to process email
 		t.Log("Waiting for email to be delivered to Mailpit...")
-		mailpitData, err := testutil.WaitForMailpitMessagesFast(t, "Test Email Subject", 5*time.Second)
+		mailpitData, err := testutil.WaitForMailpitMessagesFast(t, subject, 15*time.Second)
 		require.NoError(t, err, "Failed to get emails from Mailpit")
 
 		t.Logf("Mailpit reports %d total emails", mailpitData.Total)
@@ -1376,7 +1374,7 @@ func testTransactionalSendWithCustomFromName(t *testing.T, client *testutil.APIC
 			require.NoError(t, err, "a message that cannot be read is not skipped")
 			// Check if this is our email by looking at the subject
 			subjects := fullMsg.Headers["Subject"]
-			if len(subjects) > 0 && strings.Contains(subjects[0], "Test Email Subject") {
+			if len(subjects) > 0 && strings.Contains(subjects[0], subject) {
 				foundEmail = true
 
 				// Check the From header - it should contain the custom from_name
@@ -1425,14 +1423,11 @@ func testTransactionalSendWithCustomFromName(t *testing.T, client *testutil.APIC
 	})
 
 	t.Run("should use default from_name when not provided", func(t *testing.T) {
-		// Clear Mailpit before test
-		err := testutil.ClearMailpitMessages(t)
-		if err != nil {
-			t.Logf("Warning: Could not clear Mailpit messages: %v", err)
-		}
+		// An email of a case before can still arrive: this one is found by its own subject.
+		subject := "Test Email Subject " + uuid.New().String()
 
 		// Create a template
-		template, err := factory.CreateTemplate(workspaceID)
+		template, err := factory.CreateTemplate(workspaceID, testutil.WithTemplateSubject(subject))
 		require.NoError(t, err)
 
 		// Create a transactional notification
@@ -1481,7 +1476,7 @@ func testTransactionalSendWithCustomFromName(t *testing.T, client *testutil.APIC
 		t.Logf("Email sent successfully with message ID: %s (using default from_name)", messageID)
 
 		// Wait for email delivery
-		mailpitData, err := testutil.WaitForMailpitMessagesFast(t, "Test Email Subject", 5*time.Second)
+		mailpitData, err := testutil.WaitForMailpitMessagesFast(t, subject, 15*time.Second)
 		require.NoError(t, err, "Failed to get emails from Mailpit")
 
 		// Verify at least one email was sent
@@ -1490,7 +1485,7 @@ func testTransactionalSendWithCustomFromName(t *testing.T, client *testutil.APIC
 			fullMsg, err := testutil.GetMailpitMessageEventually(t, msgSummary.ID, 5*time.Second)
 			require.NoError(t, err, "a message that cannot be read is not skipped")
 			subjects := fullMsg.Headers["Subject"]
-			if len(subjects) > 0 && strings.Contains(subjects[0], "Test Email Subject") {
+			if len(subjects) > 0 && strings.Contains(subjects[0], subject) {
 				foundEmail = true
 				fromHeaders := fullMsg.Headers["From"]
 				require.NotEmpty(t, fromHeaders, "From header should be present")
@@ -1504,14 +1499,11 @@ func testTransactionalSendWithCustomFromName(t *testing.T, client *testutil.APIC
 	})
 
 	t.Run("should use default from_name when empty string provided", func(t *testing.T) {
-		// Clear Mailpit before test
-		err := testutil.ClearMailpitMessages(t)
-		if err != nil {
-			t.Logf("Warning: Could not clear Mailpit messages: %v", err)
-		}
+		// An email of a case before can still arrive: this one is found by its own subject.
+		subject := "Test Email Subject " + uuid.New().String()
 
 		// Create a template
-		template, err := factory.CreateTemplate(workspaceID)
+		template, err := factory.CreateTemplate(workspaceID, testutil.WithTemplateSubject(subject))
 		require.NoError(t, err)
 
 		// Create a transactional notification
@@ -1562,7 +1554,7 @@ func testTransactionalSendWithCustomFromName(t *testing.T, client *testutil.APIC
 		t.Logf("Email sent successfully with message ID: %s (empty from_name, using default)", messageID)
 
 		// Wait for email delivery
-		mailpitData, err := testutil.WaitForMailpitMessagesFast(t, "Test Email Subject", 5*time.Second)
+		mailpitData, err := testutil.WaitForMailpitMessagesFast(t, subject, 15*time.Second)
 		require.NoError(t, err, "Failed to get emails from Mailpit")
 
 		assert.Greater(t, mailpitData.Total, 0, "Should have sent at least one email")
@@ -1580,6 +1572,7 @@ func TestTransactionalAttachmentValidation(t *testing.T) {
 		return app.NewApp(cfg)
 	})
 	defer func() { suite.Cleanup() }()
+	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(context.Background()))
 
 	client := suite.APIClient
 	factory := suite.DataFactory
@@ -1822,16 +1815,11 @@ func TestTransactionalAttachmentValidation(t *testing.T) {
 	})
 
 	t.Run("should accept valid attachment and send email", func(t *testing.T) {
-		// Clear Mailpit before test
-		err := testutil.ClearMailpitMessages(t)
-		if err != nil {
-			t.Logf("Warning: Could not clear Mailpit messages: %v", err)
-		}
-
+		recipient := "attachment-" + uuid.New().String() + "@example.com"
 		sendRequest := map[string]interface{}{
 			"id": notification.ID,
 			"contact": map[string]interface{}{
-				"email": "attachment-test@example.com",
+				"email": recipient,
 			},
 			"channels": []string{"email"},
 			"data": map[string]interface{}{
@@ -1866,22 +1854,10 @@ func TestTransactionalAttachmentValidation(t *testing.T) {
 		t.Logf("✅ Email with valid attachment sent successfully with message ID: %s", messageID)
 
 		// Wait for email delivery
-		mailpitData, err := testutil.WaitForMailpitMessagesFast(t, "", 5*time.Second)
-		require.NoError(t, err, "Failed to get emails from Mailpit")
-
-		assert.Greater(t, mailpitData.Total, 0, "Should have sent at least one email")
-
-		// Find our email and verify it has an attachment
-		foundEmailWithAttachment := false
-		for _, msgSummary := range mailpitData.Messages {
-			if msgSummary.Attachments > 0 {
-				foundEmailWithAttachment = true
-				t.Logf("✅ Found email with %d attachment(s)", msgSummary.Attachments)
-				break
-			}
-		}
-
-		assert.True(t, foundEmailWithAttachment, "Should find email with attachment in Mailpit")
+		message, err := testutil.WaitForMailpitMessageByRecipient(t, recipient, 15*time.Second)
+		require.NoError(t, err, "Failed to get the email from Mailpit")
+		require.Len(t, message.Attachments, 1, "The email should carry its attachment")
+		assert.Equal(t, "test-document.pdf", message.Attachments[0].FileName)
 		t.Log("✅ Email with attachment was successfully delivered to Mailpit")
 	})
 }
@@ -1889,12 +1865,6 @@ func TestTransactionalAttachmentValidation(t *testing.T) {
 // testTransactionalSendWithCustomSubject verifies that the subject override works correctly
 func testTransactionalSendWithCustomSubject(t *testing.T, client *testutil.APIClient, factory *testutil.TestDataFactory, workspaceID string) {
 	t.Run("should send email with custom subject", func(t *testing.T) {
-		// Clear Mailpit before test
-		err := testutil.ClearMailpitMessages(t)
-		if err != nil {
-			t.Logf("Warning: Could not clear Mailpit messages: %v", err)
-		}
-
 		// Create a template
 		template, err := factory.CreateTemplate(workspaceID)
 		require.NoError(t, err)
@@ -1913,7 +1883,7 @@ func testTransactionalSendWithCustomSubject(t *testing.T, client *testutil.APICl
 
 		// Define test parameters
 		recipient := "test@example.com"
-		customSubject := "My Custom Subject"
+		customSubject := "My Custom Subject " + uuid.New().String()
 
 		// Send the notification with custom subject
 		sendRequest := map[string]interface{}{
@@ -1954,7 +1924,7 @@ func testTransactionalSendWithCustomSubject(t *testing.T, client *testutil.APICl
 
 		// Wait for SMTP server to process email
 		t.Log("Waiting for email to be delivered to Mailpit...")
-		mailpitData, err := testutil.WaitForMailpitMessagesFast(t, customSubject, 5*time.Second)
+		mailpitData, err := testutil.WaitForMailpitMessagesFast(t, customSubject, 15*time.Second)
 		require.NoError(t, err, "Failed to get emails from Mailpit")
 
 		t.Logf("Mailpit reports %d total emails", mailpitData.Total)
@@ -2007,12 +1977,6 @@ func testTransactionalSendWithCustomSubject(t *testing.T, client *testutil.APICl
 // testTransactionalSendWithCustomSubjectPreview verifies that the subject_preview override works correctly
 func testTransactionalSendWithCustomSubjectPreview(t *testing.T, client *testutil.APIClient, factory *testutil.TestDataFactory, workspaceID string) {
 	t.Run("should send email with custom subject_preview", func(t *testing.T) {
-		// Clear Mailpit before test
-		err := testutil.ClearMailpitMessages(t)
-		if err != nil {
-			t.Logf("Warning: Could not clear Mailpit messages: %v", err)
-		}
-
 		// Create a template
 		template, err := factory.CreateTemplate(workspaceID)
 		require.NoError(t, err)
@@ -2032,7 +1996,7 @@ func testTransactionalSendWithCustomSubjectPreview(t *testing.T, client *testuti
 		// Define test parameters
 		recipient := "preview-test@example.com"
 		customPreview := "This is a custom preheader text"
-		customSubject := "Preview Test Email"
+		customSubject := "Preview Test Email " + uuid.New().String()
 
 		// Send the notification with custom subject_preview
 		sendRequest := map[string]interface{}{
@@ -2074,7 +2038,7 @@ func testTransactionalSendWithCustomSubjectPreview(t *testing.T, client *testuti
 
 		// Wait for SMTP server to process email
 		t.Log("Waiting for email to be delivered to Mailpit...")
-		mailpitData, err := testutil.WaitForMailpitMessagesFast(t, customSubject, 5*time.Second)
+		mailpitData, err := testutil.WaitForMailpitMessagesFast(t, customSubject, 15*time.Second)
 		require.NoError(t, err, "Failed to get emails from Mailpit")
 
 		t.Logf("Mailpit reports %d total emails", mailpitData.Total)
@@ -2143,6 +2107,7 @@ func TestTransactionalNotificationLengthLimits(t *testing.T) {
 		return app.NewApp(cfg)
 	})
 	defer func() { suite.Cleanup() }()
+	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(context.Background()))
 
 	client := suite.APIClient
 	factory := suite.DataFactory

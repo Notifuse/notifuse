@@ -29,7 +29,7 @@ import (
 // notification center's unsubscribe and undo-resubscribe routes. Declared here so other
 // callers and mocks of domain.ListService do not need to grow these methods.
 type publicListUndoService interface {
-	UnsubscribeFromListsWithResults(ctx context.Context, payload *domain.UnsubscribeFromListsRequest, hasBearerToken bool) ([]domain.UnsubscribedListResult, error)
+	UnsubscribeFromListsWithResults(ctx context.Context, payload *domain.UnsubscribeFromListsRequest) ([]domain.UnsubscribedListResult, error)
 	ResubscribeWithToken(ctx context.Context, payload *domain.ResubscribeRequest) (*domain.ContactList, error)
 }
 
@@ -321,13 +321,13 @@ func (h *NotificationCenterHandler) handleUnsubscribe(w http.ResponseWriter, r *
 	var unsubscribedLists []domain.UnsubscribedListResult
 	if undoSvc, ok := h.listService.(publicListUndoService); ok {
 		var err error
-		unsubscribedLists, err = undoSvc.UnsubscribeFromListsWithResults(r.Context(), &req, false)
+		unsubscribedLists, err = undoSvc.UnsubscribeFromListsWithResults(r.Context(), &req)
 		if err != nil {
 			h.logger.WithField("error", err.Error()).Error("Failed to unsubscribe from lists")
 			writeUnsubscribeError(w, err)
 			return
 		}
-	} else if err := h.listService.UnsubscribeFromLists(r.Context(), &req, false); err != nil {
+	} else if err := h.listService.UnsubscribeFromLists(r.Context(), &req); err != nil {
 		h.logger.WithField("error", err.Error()).Error("Failed to unsubscribe from lists")
 		writeUnsubscribeError(w, err)
 		return
@@ -481,9 +481,7 @@ func (h *NotificationCenterHandler) handleUnsubscribeOneClick(w http.ResponseWri
 		}
 	}
 
-	fromBearerToken := false
-
-	if err := h.listService.UnsubscribeFromLists(r.Context(), &req, fromBearerToken); err != nil {
+	if err := h.listService.UnsubscribeFromLists(r.Context(), &req); err != nil {
 		h.logger.WithField("error", err.Error()).Error("Failed to unsubscribe from lists")
 		writeUnsubscribeError(w, err)
 		return

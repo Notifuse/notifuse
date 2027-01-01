@@ -16,9 +16,9 @@ import (
 func standingRow(status domain.BroadcastStatus, copied bool, winner string) sqlStep {
 	test := testedState(domain.BroadcastABPhaseTesting, winner).Test
 	test.AutoSendWinner = true
-	return read(`b.data_feed, COALESCE(b.tracking_mode, ''), COALESCE(b.winning_template, '') FROM broadcasts b WHERE b.id = $1 AND b.deleted_at IS NULL`,
+	return read(`b.data_feed, COALESCE(b.tracking_mode, ''), b.metadata, COALESCE(b.winning_template, '') FROM broadcasts b WHERE b.id = $1 AND b.deleted_at IS NULL`,
 		string(status), "testing", copied, false, copied, true, false, false, false,
-		"The letter", true, jsonValue(domain.AudienceSettings{List: "news"}), jsonValue(test), nil, nil, "", winner)
+		"The letter", true, jsonValue(domain.AudienceSettings{List: "news"}), jsonValue(test), nil, nil, "", []byte(`{"team": "sales"}`), winner)
 }
 
 func accepts(domain.BroadcastStanding) error { return nil }
@@ -47,7 +47,7 @@ func TestActionsOnABroadcast(t *testing.T) {
 					return settings, allowed(standing)
 				})
 			}},
-		"resume before the copy": {notCopied, []sqlStep{settings, write(`SET status = 'scheduled', next_due_at = scheduled_at`)}, func(repo *SendingRepository, allowed decide) error {
+		"resume before the copy": {notCopied, []sqlStep{settings, write(`SET status = 'scheduled', scheduled_at = GREATEST(scheduled_at, clock_timestamp())`)}, func(repo *SendingRepository, allowed decide) error {
 			return repo.ResumeBroadcast(ctx, "ws", "campaign", time.Hour, func(standing domain.BroadcastStanding, settings domain.BroadcastSettings) (domain.BroadcastSettings, error) {
 				return settings, allowed(standing)
 			})
@@ -127,6 +127,8 @@ func TestBroadcastAsItsUserSeesIt(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.BroadcastStanding{Status: domain.BroadcastStatusPaused, Phase: domain.BroadcastABPhaseTesting, Copied: true, HasEmails: true, Dated: true, AutomaticWinner: true}, standing)
 	assert.Equal(t, []string{"The letter", "news", "other"}, []string{settings.Name, settings.Audience.List, settings.Winner})
+	assert.True(t, settings.Audience.ExcludeUnsubscribed, "a commercial broadcast, whatever its audience says")
+	assert.Equal(t, domain.MapOfAny{"team": "sales"}, settings.Metadata)
 
 	row.empty().expect(mock)
 	_, _, err = repo.ReadBroadcast(ctx, "ws", "campaign")
@@ -145,11 +147,11 @@ func TestBroadcastAsItsUserSeesIt(t *testing.T) {
 	_, err = repo.ListName(ctx, "ws", "news")
 	require.ErrorIs(t, err, errSendingTest)
 
-	unfinished := read(`AND m.status IN ('failed', 'expired')`, true)
+	unfinished := read(uncreatedCountSQL+` + `+relaunchableCountSQL, 1)
 	unfinished.expect(mock)
 	found, err := repo.BroadcastUnfinished(ctx, "ws", "campaign")
 	require.NoError(t, err)
-	assert.True(t, found)
+	assert.Equal(t, 1, found)
 	unfinished.failing(errSendingTest).expect(mock)
 	_, err = repo.BroadcastUnfinished(ctx, "ws", "campaign")
 	assert.ErrorIs(t, err, errSendingTest)

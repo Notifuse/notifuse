@@ -78,17 +78,6 @@ func (r *contactEngagementRepository) Touch(ctx context.Context, workspaceID, co
 	return nil
 }
 
-func (r *contactEngagementRepository) TouchForMessage(ctx context.Context, workspaceID, messageID string, at time.Time) error {
-	db, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
-	if err != nil {
-		return fmt.Errorf("failed to get workspace connection: %w", err)
-	}
-	if _, err := db.ExecContext(ctx, touchEngagementForMessageSQL, messageID, at); err != nil {
-		return fmt.Errorf("failed to record engagement for message: %w", err)
-	}
-	return nil
-}
-
 func (r *contactEngagementRepository) TouchForWebSessions(ctx context.Context, workspaceID string, sessions []*domain.WebSession) error {
 	byDate := map[time.Time]map[string]struct{}{}
 	for _, s := range sessions {

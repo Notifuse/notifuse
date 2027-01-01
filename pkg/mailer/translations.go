@@ -10,16 +10,14 @@ import (
 const DefaultEmailLanguage = "en"
 
 // Translations holds every localized string used by the system emails
-// (magic code, workspace invitation, circuit-breaker alert and the security notices of
-// two-factor authentication).
+// (magic code, workspace invitation, and what the instance tells the owners and the people of a workspace).
 type Translations struct {
 	// Lang is the canonical locale code for this set (e.g. "en", "pt-BR"),
 	// used for the HTML lang attribute.
-	Lang           string
-	Common         CommonStrings
-	MagicCode      MagicCodeStrings
-	Invitation     InvitationStrings
-	CircuitBreaker CircuitBreakerStrings
+	Lang       string
+	Common     CommonStrings
+	MagicCode  MagicCodeStrings
+	Invitation InvitationStrings
 	// TwoFactor is filled from twoFactorTranslations at init.
 	TwoFactor        TwoFactorStrings
 	RetentionPending RetentionPendingStrings
@@ -56,17 +54,6 @@ type InvitationStrings struct {
 	FallbackURL string
 	PlainLink   string
 	Expiry      string
-	SignOff     string
-}
-
-// CircuitBreakerStrings holds the strings for the broadcast-paused alert email.
-// Subject takes one argument (broadcast name). Body takes two indexed arguments
-// (%[1]s broadcast, %[2]s workspace) so translations may reorder them.
-type CircuitBreakerStrings struct {
-	Subject     string
-	Heading     string
-	Body        string
-	ReasonLabel string
 	SignOff     string
 }
 
@@ -146,13 +133,6 @@ var englishTranslations = Translations{
 		Expiry:      "This invitation will expire in 7 days.",
 		SignOff:     "Thanks,",
 	},
-	CircuitBreaker: CircuitBreakerStrings{
-		Subject:     "🚨 Broadcast Paused - %s",
-		Heading:     "🚨 Broadcast Automatically Paused",
-		Body:        "Your broadcast %[1]s in workspace %[2]s has been automatically paused.",
-		ReasonLabel: "Reason:",
-		SignOff:     "Best regards,",
-	},
 	RetentionPending: RetentionPendingStrings{
 		Subject:    "A data retention change is scheduled for %s",
 		Heading:    "A data retention change is scheduled",
@@ -188,13 +168,6 @@ var frenchTranslations = Translations{
 		PlainLink:   "Utilisez le lien suivant pour rejoindre : %s",
 		Expiry:      "Cette invitation expirera dans 7 jours.",
 		SignOff:     "Merci,",
-	},
-	CircuitBreaker: CircuitBreakerStrings{
-		Subject:     "🚨 Diffusion en pause - %s",
-		Heading:     "🚨 Diffusion automatiquement mise en pause",
-		Body:        "Votre diffusion %[1]s dans l'espace de travail %[2]s a été automatiquement mise en pause.",
-		ReasonLabel: "Raison :",
-		SignOff:     "Cordialement,",
 	},
 	RetentionPending: RetentionPendingStrings{
 		Subject:    "Un changement de conservation des données est prévu pour %s",
@@ -232,13 +205,6 @@ var spanishTranslations = Translations{
 		Expiry:      "Esta invitación caducará en 7 días.",
 		SignOff:     "Gracias,",
 	},
-	CircuitBreaker: CircuitBreakerStrings{
-		Subject:     "🚨 Difusión en pausa - %s",
-		Heading:     "🚨 Difusión pausada automáticamente",
-		Body:        "Tu difusión %[1]s en el espacio de trabajo %[2]s se ha pausado automáticamente.",
-		ReasonLabel: "Motivo:",
-		SignOff:     "Un saludo,",
-	},
 	RetentionPending: RetentionPendingStrings{
 		Subject:    "Hay un cambio de retención de datos previsto para %s",
 		Heading:    "Hay un cambio de retención de datos previsto",
@@ -274,13 +240,6 @@ var germanTranslations = Translations{
 		PlainLink:   "Verwenden Sie den folgenden Link, um beizutreten: %s",
 		Expiry:      "Diese Einladung läuft in 7 Tagen ab.",
 		SignOff:     "Danke,",
-	},
-	CircuitBreaker: CircuitBreakerStrings{
-		Subject:     "🚨 Broadcast pausiert - %s",
-		Heading:     "🚨 Broadcast automatisch pausiert",
-		Body:        "Ihr Broadcast %[1]s im Workspace %[2]s wurde automatisch pausiert.",
-		ReasonLabel: "Grund:",
-		SignOff:     "Mit freundlichen Grüßen,",
 	},
 	RetentionPending: RetentionPendingStrings{
 		Subject:    "Geplante Änderung der Datenaufbewahrung für %s",
@@ -318,13 +277,6 @@ var catalanTranslations = Translations{
 		Expiry:      "Aquesta invitació caducarà en 7 dies.",
 		SignOff:     "Gràcies,",
 	},
-	CircuitBreaker: CircuitBreakerStrings{
-		Subject:     "🚨 Difusió en pausa - %s",
-		Heading:     "🚨 Difusió pausada automàticament",
-		Body:        "La teva difusió %[1]s a l'espai de treball %[2]s s'ha pausat automàticament.",
-		ReasonLabel: "Motiu:",
-		SignOff:     "Salutacions cordials,",
-	},
 	RetentionPending: RetentionPendingStrings{
 		Subject:    "Hi ha un canvi de conservació de dades previst per a %s",
 		Heading:    "Hi ha un canvi de conservació de dades previst",
@@ -360,13 +312,6 @@ var portugueseBRTranslations = Translations{
 		PlainLink:   "Use o link a seguir para participar: %s",
 		Expiry:      "Este convite expirará em 7 dias.",
 		SignOff:     "Obrigado,",
-	},
-	CircuitBreaker: CircuitBreakerStrings{
-		Subject:     "🚨 Transmissão pausada - %s",
-		Heading:     "🚨 Transmissão pausada automaticamente",
-		Body:        "Sua transmissão %[1]s no espaço de trabalho %[2]s foi pausada automaticamente.",
-		ReasonLabel: "Motivo:",
-		SignOff:     "Atenciosamente,",
 	},
 	RetentionPending: RetentionPendingStrings{
 		Subject:    "Uma mudança na retenção de dados está prevista para %s",
@@ -404,13 +349,6 @@ var japaneseTranslations = Translations{
 		Expiry:      "この招待は7日後に有効期限が切れます。",
 		SignOff:     "よろしくお願いいたします、",
 	},
-	CircuitBreaker: CircuitBreakerStrings{
-		Subject:     "🚨 ブロードキャストが一時停止されました - %s",
-		Heading:     "🚨 ブロードキャストが自動的に一時停止されました",
-		Body:        "ワークスペース %[2]s のブロードキャスト %[1]s が自動的に一時停止されました。",
-		ReasonLabel: "理由:",
-		SignOff:     "よろしくお願いいたします、",
-	},
 	RetentionPending: RetentionPendingStrings{
 		Subject:    "%s のデータ保持設定の変更が予定されています",
 		Heading:    "データ保持設定の変更が予定されています",
@@ -446,13 +384,6 @@ var italianTranslations = Translations{
 		PlainLink:   "Usa il seguente link per unirti: %s",
 		Expiry:      "Questo invito scadrà tra 7 giorni.",
 		SignOff:     "Grazie,",
-	},
-	CircuitBreaker: CircuitBreakerStrings{
-		Subject:     "🚨 Trasmissione in pausa - %s",
-		Heading:     "🚨 Trasmissione messa in pausa automaticamente",
-		Body:        "La tua trasmissione %[1]s nello spazio di lavoro %[2]s è stata messa in pausa automaticamente.",
-		ReasonLabel: "Motivo:",
-		SignOff:     "Cordiali saluti,",
 	},
 	RetentionPending: RetentionPendingStrings{
 		Subject:    "È previsto un cambio di conservazione dei dati per %s",

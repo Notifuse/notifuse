@@ -46,24 +46,6 @@ func TestProviderSetsOwnMessageID(t *testing.T) {
 	}
 }
 
-func TestProviderCapturesMessageID(t *testing.T) {
-	if !ProviderCapturesMessageID(EmailProviderKindSES) {
-		t.Error("ProviderCapturesMessageID(SES) = false, want true")
-	}
-	// Mailgun sets its own id (not capture); others not wired.
-	for _, k := range []EmailProviderKind{
-		EmailProviderKindMailgun, EmailProviderKindSendGrid, EmailProviderKindSMTP,
-	} {
-		if ProviderCapturesMessageID(k) {
-			t.Errorf("ProviderCapturesMessageID(%s) = true, want false", k)
-		}
-	}
-	// A set_own and a capture provider must never both claim the same kind.
-	if ProviderSetsOwnMessageID(EmailProviderKindSES) {
-		t.Error("SES must not be a set_own provider")
-	}
-}
-
 func TestSESStoredMessageID(t *testing.T) {
 	// We store the bare, host-independent local part SES returns (NOT a reconstructed host),
 	// because AWS does not pin the Message-ID host.

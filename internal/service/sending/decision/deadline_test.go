@@ -8,16 +8,13 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// An attempt must be over before its lease is, and a server before the platform kills it.
+// An attempt must be over before its lease is.
 //
 // Requirements: SEND-009, SEND-130.
 func TestBudgetsFit(t *testing.T) {
 	assert.Equal(t, 70*time.Second, AttemptBudget)
 	assert.Equal(t, 90*time.Second, LeaseDuration)
 	assert.Less(t, AttemptBudget, LeaseDuration)
-	assert.Equal(t, 40*time.Second, ShutdownBudget)
-	assert.Equal(t, 60*time.Second, ShutdownGrace)
-	assert.Less(t, ShutdownBudget, ShutdownGrace)
 	// The shortest validity leaves room for a whole attempt.
 	assert.Less(t, AttemptBudget, MinValidity)
 }
@@ -168,20 +165,4 @@ func TestEffectAbandoned(t *testing.T) {
 		assert.True(t, EffectAbandoned(kind, 1000*time.Hour), string(kind))
 	}
 	assert.False(t, EffectAbandoned(domain.SendEffectKindAutomationExitOnReply, 1000*time.Hour))
-}
-
-func TestCompaniesReadTimeout(t *testing.T) {
-	const ms = time.Millisecond
-	for remaining, want := range map[time.Duration]time.Duration{
-		-time.Second: 0,
-		0:            0,
-		399 * ms:     0,
-		400 * ms:     100 * ms,
-		4000 * ms:    1000 * ms,
-		7996 * ms:    1999 * ms,
-		8000 * ms:    2000 * ms,
-		time.Hour:    2000 * ms,
-	} {
-		assert.Equal(t, want, CompaniesReadTimeout(remaining), "%s left", remaining)
-	}
 }

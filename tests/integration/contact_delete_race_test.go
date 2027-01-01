@@ -50,11 +50,11 @@ func (f *deletionFixture) dailyRunBeside(t *testing.T) <-chan error {
 }
 
 // A contact that changes address while it is being deleted is deleted at the address it
-// holds when its row goes: forget_opt_outs forgets the opt-outs kept at that address, and
+// holds when its row goes: forget_opt_outs forgets the refusals kept at that address, and
 // leaves those another contact left at the address it held when the deletion started.
 //
-// The deletion is stopped twice: inside its first statement after the erasure request is
-// written, and inside the statement that deletes the contact row, which it has locked.
+// The deletion is stopped twice: while it empties the provider events, when nothing holds the
+// contact yet, and inside the statement that deletes the contact row, which it has locked.
 func TestEmailChangeDuringDeleteForgetsOnlyCurrentAddress(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -68,29 +68,31 @@ func TestEmailChangeDuringDeleteForgetsOnlyCurrentAddress(t *testing.T) {
 	f.leaveTrace(t, id, first)
 	current, later := "current-"+first, "later-"+first
 
-	queue := holdRows(t, f.ctx, f.db, "email_queue", "DELETE", uuidIs("OLD.contact_id", id))
+	events := holdRows(t, f.ctx, f.db, "inbound_webhook_events", "UPDATE", uuidIs("OLD.contact_id", id))
 	deleted := f.deleteBeside(t, map[string]interface{}{"contact_id": id, "forget_opt_outs": true})
-	queue.waitHeld("the deletion should stop while it empties the queue")
+	events.waitHeld("the deletion should stop while it empties the provider events")
 	require.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM data_retention_erasure_queue WHERE contact_id = $1::uuid AND email = $2`, id, first),
 		"the request is written, with the address the deletion started with")
 
-	// The contact moves. Another contact takes the address it left, complains, and is
-	// deleted: its complaint is kept at that address.
+	// The contact moves. Another contact takes the address it left, unsubscribes, complains,
+	// and is deleted: both refusals are kept at that address.
 	status, body := f.rename(t, id, current)
 	require.Equal(t, http.StatusOK, status, body)
 	otherID, _ := f.newContactAt(t, first)
-	f.exec(t, `INSERT INTO contact_lists (contact_id, list_id, status) VALUES ($1::uuid, $2, 'complained')
-		ON CONFLICT (contact_id, list_id) DO UPDATE SET status = EXCLUDED.status`, otherID, f.listID)
+	f.subscribe(t, otherID, "unsubscribed")
+	f.leaveComplaint(t, first)
+	f.leaveComplaint(t, current)
 	status, body = f.delete(t, map[string]interface{}{"contact_id": otherID})
 	require.Equal(t, http.StatusOK, status, body)
-	complaintsAtFirst := func() int {
-		return f.count(t, `SELECT COUNT(*) FROM contact_opt_out_hashes WHERE email_hash = contact_opt_out_hash($1) AND status = 'complained'`, first)
+	unsubscribesAtFirst := func() int {
+		return f.count(t, `SELECT COUNT(*) FROM contact_opt_out_hashes WHERE email_hash = contact_opt_out_hash($1) AND status = 'unsubscribed' AND source = 'delete'`, first)
 	}
-	require.Equal(t, 1, complaintsAtFirst())
+	require.Equal(t, 1, unsubscribesAtFirst())
 	require.Equal(t, 1, f.hashes(t, first))
+	require.Equal(t, 1, f.activeComplaints(t, first))
 
 	row := holdRows(t, f.ctx, f.db, "contacts", "DELETE", uuidIs("OLD.id", id))
-	queue.open()
+	events.open()
 	row.waitHeld("the deletion should stop while it deletes the contact row")
 
 	// A second change of address now waits for the deletion, and then finds nobody.
@@ -122,8 +124,10 @@ func TestEmailChangeDuringDeleteForgetsOnlyCurrentAddress(t *testing.T) {
 	assert.Zero(t, f.count(t, `SELECT COUNT(*) FROM contacts WHERE id = $1::uuid OR email IN ($2, $3, $4)`, id, first, current, later),
 		"the contact is gone, and the late change of address created nobody")
 	assert.Zero(t, f.hashes(t, current), "nothing is kept at the address the contact held when its row went")
+	assert.Zero(t, f.activeComplaints(t, current))
 	assert.Zero(t, f.hashes(t, later))
-	assert.Equal(t, 1, complaintsAtFirst(), "the complaint of the other contact is not forgotten")
+	assert.Equal(t, 1, unsubscribesAtFirst(), "the unsubscribe of the other contact is not forgotten")
+	assert.Equal(t, 1, f.activeComplaints(t, first), "and neither is its complaint")
 	assert.Equal(t, 1, f.hashes(t, first))
 	f.assertErased(t, id, current)
 	assert.Empty(t, scanWorkspaceForText(t, f.db, first), "rows still holding the first address")
@@ -150,7 +154,7 @@ func TestRetentionDrainDuringDeleteKeepsRequest(t *testing.T) {
 		f.leaveTrace(t, id, email)
 		messages := holdRows(t, f.ctx, f.db, "message_history", "UPDATE", uuidIs("OLD.contact_id", id))
 		deleted := f.deleteBeside(t, map[string]interface{}{"email": email})
-		messages.waitHeld("the deletion should stop while it empties the messages")
+		messages.waitHeld("the deletion should stop while it ends the emails that wait")
 
 		require.NoError(t, <-f.dailyRunBeside(t))
 

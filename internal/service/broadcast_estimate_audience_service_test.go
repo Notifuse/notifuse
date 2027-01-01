@@ -54,7 +54,7 @@ func TestBroadcastService_EstimateAudience(t *testing.T) {
 	t.Run("segments.read not needed without segments; audience passed as is", func(t *testing.T) {
 		d := setupBroadcastSvc(t)
 		authenticate(d, readable(domain.PermissionResourceBroadcasts, domain.PermissionResourceLists))
-		d.contactRepo.EXPECT().CountContactsForBroadcast(gomock.Any(), "ws", listOnly).Return(17, nil)
+		d.engine.EXPECT().CountAudience(gomock.Any(), "ws", listOnly, false).Return(17, nil)
 		n, err := d.svc.EstimateAudience(ctx, "ws", listOnly)
 		require.NoError(t, err)
 		assert.Equal(t, 17, n)
@@ -63,7 +63,7 @@ func TestBroadcastService_EstimateAudience(t *testing.T) {
 	t.Run("with segments and every permission", func(t *testing.T) {
 		d := setupBroadcastSvc(t)
 		authenticate(d, all)
-		d.contactRepo.EXPECT().CountContactsForBroadcast(gomock.Any(), "ws", withSegments).Return(3, nil)
+		d.engine.EXPECT().CountAudience(gomock.Any(), "ws", withSegments, true).Return(3, nil)
 		n, err := d.svc.EstimateAudience(ctx, "ws", withSegments)
 		require.NoError(t, err)
 		assert.Equal(t, 3, n)
@@ -72,7 +72,7 @@ func TestBroadcastService_EstimateAudience(t *testing.T) {
 	t.Run("repository error wrapped", func(t *testing.T) {
 		d := setupBroadcastSvc(t)
 		authenticate(d, all)
-		d.contactRepo.EXPECT().CountContactsForBroadcast(gomock.Any(), "ws", listOnly).Return(0, errors.New("db down"))
+		d.engine.EXPECT().CountAudience(gomock.Any(), "ws", listOnly, false).Return(0, errors.New("db down"))
 		_, err := d.svc.EstimateAudience(ctx, "ws", listOnly)
 		require.ErrorContains(t, err, "failed to estimate audience: db down")
 	})

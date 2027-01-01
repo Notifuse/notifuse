@@ -104,12 +104,6 @@ func TestMessageHistoryMessageDataEncryptionAtRest(t *testing.T) {
 		})
 	})
 
-	t.Run("Upsert encrypts the template data", func(t *testing.T) {
-		assertEncrypts(t, func(repo domain.MessageHistoryRepository, ctx context.Context, m *domain.MessageHistory) error {
-			return repo.Upsert(ctx, workspaceID, testSecretKey, m)
-		})
-	})
-
 	// Reads: the column can legitimately hold either shape, and the reader tells
 	// them apart by the presence of the "_encrypted" key and nothing else.
 	//

@@ -39,6 +39,8 @@ func TestSubscribeStatusProtection_Integration(t *testing.T) {
 
 	list, err := factory.CreateList(workspace.ID, testutil.WithListPublic(true))
 	require.NoError(t, err)
+	db, err := factory.GetWorkspaceDB(workspace.ID)
+	require.NoError(t, err)
 
 	// Helper to subscribe via public endpoint. Pass a non-empty hmac to simulate
 	// an authenticated request (e.g. DOI confirmation-link click); pass "" for
@@ -114,43 +116,27 @@ func TestSubscribeStatusProtection_Integration(t *testing.T) {
 		assert.Equal(t, "pending", getStatus(t, email))
 	})
 
-	t.Run("bounced contact subscribe returns 200 and status unchanged", func(t *testing.T) {
-		email := fmt.Sprintf("bounced-%d@example.com", time.Now().UnixNano())
-		_, err := factory.CreateContact(workspace.ID, testutil.WithContactEmail(email))
-		require.NoError(t, err)
-		_, err = factory.CreateContactList(workspace.ID,
-			testutil.WithContactListEmail(email),
-			testutil.WithContactListListID(list.ID),
-			testutil.WithContactListStatus(domain.ContactListStatusActive))
-		require.NoError(t, err)
-		err = factory.UpdateContactListStatus(workspace.ID, email, list.ID, domain.ContactListStatusBounced)
-		require.NoError(t, err)
+	// The subscription says what the contact chose, and the address keeps what blocks it.
+	for _, cause := range []domain.SuppressionCause{domain.SuppressionCauseHardBounce, domain.SuppressionCauseComplaint, domain.SuppressionCauseSoftBounce} {
+		t.Run("the form leaves the address of an active contact blocked: "+string(cause), func(t *testing.T) {
+			email := fmt.Sprintf("blocked-%d@example.com", time.Now().UnixNano())
+			_, err := factory.CreateContact(workspace.ID, testutil.WithContactEmail(email))
+			require.NoError(t, err)
+			_, err = factory.CreateContactList(workspace.ID,
+				testutil.WithContactListEmail(email),
+				testutil.WithContactListListID(list.ID),
+				testutil.WithContactListStatus(domain.ContactListStatusActive))
+			require.NoError(t, err)
+			blockAddressForCause(t, db, email, cause)
 
-		resp := subscribe(t, email, "")
-		defer func() { _ = resp.Body.Close() }()
-		assert.Equal(t, http.StatusOK, resp.StatusCode)
+			resp := subscribe(t, email, "")
+			defer func() { _ = resp.Body.Close() }()
+			assert.Equal(t, http.StatusOK, resp.StatusCode)
 
-		assert.Equal(t, "bounced", getStatus(t, email))
-	})
-
-	t.Run("complained contact subscribe returns 200 and status unchanged", func(t *testing.T) {
-		email := fmt.Sprintf("complained-%d@example.com", time.Now().UnixNano())
-		_, err := factory.CreateContact(workspace.ID, testutil.WithContactEmail(email))
-		require.NoError(t, err)
-		_, err = factory.CreateContactList(workspace.ID,
-			testutil.WithContactListEmail(email),
-			testutil.WithContactListListID(list.ID),
-			testutil.WithContactListStatus(domain.ContactListStatusActive))
-		require.NoError(t, err)
-		err = factory.UpdateContactListStatus(workspace.ID, email, list.ID, domain.ContactListStatusComplained)
-		require.NoError(t, err)
-
-		resp := subscribe(t, email, "")
-		defer func() { _ = resp.Body.Close() }()
-		assert.Equal(t, http.StatusOK, resp.StatusCode)
-
-		assert.Equal(t, "complained", getStatus(t, email))
-	})
+			assert.Equal(t, "active", getStatus(t, email))
+			assert.Equal(t, string(cause), blockingCauses(t, db, email))
+		})
+	}
 
 	// An anonymous form post can carry anyone's address, so it never undoes an unsubscribe.
 	// The list has no confirmation template, so nothing is sent either; the signed link of
@@ -217,6 +203,8 @@ func TestBulkImportStatusProtection_Integration(t *testing.T) {
 
 	list, err := factory.CreateList(workspace.ID, testutil.WithListPublic(true))
 	require.NoError(t, err)
+	db, err := factory.GetWorkspaceDB(workspace.ID)
+	require.NoError(t, err)
 
 	// Helper to get subscription status
 	getStatus := func(t *testing.T, email string) string {
@@ -237,28 +225,22 @@ func TestBulkImportStatusProtection_Integration(t *testing.T) {
 		return status
 	}
 
-	t.Run("bulk import skips bounced contacts", func(t *testing.T) {
-		email := fmt.Sprintf("bulk-bounced-%d@example.com", time.Now().UnixNano())
-		_, err := factory.CreateContact(workspace.ID, testutil.WithContactEmail(email))
-		require.NoError(t, err)
-		_, err = factory.CreateContactList(workspace.ID,
-			testutil.WithContactListEmail(email),
-			testutil.WithContactListListID(list.ID),
-			testutil.WithContactListStatus(domain.ContactListStatusActive))
-		require.NoError(t, err)
-		err = factory.UpdateContactListStatus(workspace.ID, email, list.ID, domain.ContactListStatusBounced)
-		require.NoError(t, err)
+	for _, cause := range []domain.SuppressionCause{domain.SuppressionCauseHardBounce, domain.SuppressionCauseComplaint, domain.SuppressionCauseSoftBounce} {
+		t.Run("bulk import subscribes a contact and leaves their address blocked: "+string(cause), func(t *testing.T) {
+			email := fmt.Sprintf("bulk-blocked-%d@example.com", time.Now().UnixNano())
+			_, err := factory.CreateContact(workspace.ID, testutil.WithContactEmail(email))
+			require.NoError(t, err)
+			blockAddressForCause(t, db, email, cause)
 
-		contacts := []map[string]interface{}{
-			{"email": email},
-		}
-		resp, err := client.BatchImportContacts(contacts, []string{list.ID})
-		require.NoError(t, err)
-		defer func() { _ = resp.Body.Close() }()
-		assert.Equal(t, http.StatusOK, resp.StatusCode)
+			resp, err := client.BatchImportContacts([]map[string]interface{}{{"email": email}}, []string{list.ID})
+			require.NoError(t, err)
+			defer func() { _ = resp.Body.Close() }()
+			assert.Equal(t, http.StatusOK, resp.StatusCode)
 
-		assert.Equal(t, "bounced", getStatus(t, email))
-	})
+			assert.Equal(t, "active", getStatus(t, email))
+			assert.Equal(t, string(cause), blockingCauses(t, db, email))
+		})
+	}
 
 	t.Run("bulk import skips unsubscribed contacts", func(t *testing.T) {
 		email := fmt.Sprintf("bulk-unsub-%d@example.com", time.Now().UnixNano())

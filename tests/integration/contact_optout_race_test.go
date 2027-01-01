@@ -12,7 +12,6 @@ import (
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/app"
 	"github.com/Notifuse/notifuse/internal/domain"
-	"github.com/Notifuse/notifuse/internal/repository"
 	"github.com/Notifuse/notifuse/tests/testutil"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -46,8 +45,10 @@ func (f *deletionFixture) contactAt(t *testing.T, email string) string {
 }
 
 // A hard bounce is about an address. One that comes back for an address its contact has
-// left does not follow the contact to the address it holds now: it goes to whoever holds
-// the bounced address when it is recorded, and to nobody when nobody does.
+// left does not follow the contact to the address it holds now: it blocks the bounced
+// address, for whoever holds it, now or later.
+//
+// Requirements: SEND-024, SEND-025, SEND-085.
 func TestBounceAfterEmailChangeKeepsContactAtNewAddress(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -85,15 +86,9 @@ func TestBounceAfterEmailChangeKeepsContactAtNewAddress(t *testing.T) {
 		t.Helper()
 		return f.count(t, `SELECT COUNT(*) FROM message_history WHERE id = $1 AND bounced_at IS NOT NULL`, messageID) == 1
 	}
-	eventContact := func(t *testing.T, messageID string) *string {
-		t.Helper()
-		var contactID *string
-		require.NoError(t, f.db.QueryRowContext(f.ctx,
-			`SELECT contact_id::text FROM inbound_webhook_events WHERE message_id = $1`, messageID).Scan(&contactID))
-		return contactID
-	}
+	const blocked = "hard_bounce:provider_webhook"
 
-	t.Run("nobody holds the address any more: the bounce is recorded on the message, and on no contact", func(t *testing.T) {
+	t.Run("nobody holds the address any more: the bounce is recorded on the message and blocks the address left", func(t *testing.T) {
 		id, old := f.newContact(t, "moved")
 		f.subscribe(t, id, "active")
 		messageID := sentEmailID(t, factory, f.workspaceID, template.ID, old)
@@ -104,11 +99,12 @@ func TestBounceAfterEmailChangeKeepsContactAtNewAddress(t *testing.T) {
 		require.Equal(t, http.StatusOK, status, body)
 
 		assert.True(t, bounced(t, messageID), "the message is marked bounced")
-		assert.Nil(t, eventContact(t, messageID), "the report names nobody")
+		assert.Equal(t, blocked, addressBlocks(t, f.db, old))
+		assert.Empty(t, addressBlocks(t, f.db, "now-"+old), "the address the contact holds now stays open")
 		assert.Equal(t, "active", f.listStatus(t, id), "the contact stays subscribed at its new address")
 	})
 
-	t.Run("another contact holds the address: the bounce goes to that contact", func(t *testing.T) {
+	t.Run("another contact holds the address: that contact is not written to, and the one who left is", func(t *testing.T) {
 		id, old := f.newContact(t, "replaced")
 		f.subscribe(t, id, "active")
 		messageID := sentEmailID(t, factory, f.workspaceID, template.ID, old)
@@ -120,17 +116,16 @@ func TestBounceAfterEmailChangeKeepsContactAtNewAddress(t *testing.T) {
 		status, body = hardBounce(messageID, old)
 		require.Equal(t, http.StatusOK, status, body)
 
-		assert.Equal(t, "active", f.listStatus(t, id), "the contact that left the address stays subscribed")
-		assert.Equal(t, "bounced", f.listStatus(t, holderID), "the address bounced: its holder is not written to again")
-		holder := eventContact(t, messageID)
-		require.NotNil(t, holder)
-		assert.Equal(t, holderID, *holder)
+		assert.Equal(t, blocked, addressBlocks(t, f.db, old), "the address bounced: its holder is not written to again")
+		assert.Empty(t, addressBlocks(t, f.db, "now-"+old), "the address of the contact that left stays open")
+		assert.Equal(t, "active", f.listStatus(t, id))
+		assert.Equal(t, "active", f.listStatus(t, holderID), "the subscription says what the contact chose")
 	})
 
 	// The change of address is stopped inside the statement that writes it: the contact
 	// row is locked, and the new address is not committed. The bounce that arrives then
-	// waits for the change, and is recorded once the address has no holder.
-	t.Run("the bounce arrives while the address is changing: it waits, then finds nobody at the address", func(t *testing.T) {
+	// waits for the change, and stays at the address the contact left.
+	t.Run("the bounce arrives while the address is changing: it waits, then blocks the address left", func(t *testing.T) {
 		id, old := f.newContact(t, "moving")
 		f.subscribe(t, id, "active")
 		messageID := sentEmailID(t, factory, f.workspaceID, template.ID, old)
@@ -168,9 +163,10 @@ func TestBounceAfterEmailChangeKeepsContactAtNewAddress(t *testing.T) {
 
 		assert.Equal(t, id, f.contactAt(t, "now-"+old))
 		assert.True(t, bounced(t, messageID), "the message is marked bounced")
-		assert.Nil(t, eventContact(t, messageID), "the report names nobody")
+		assert.Equal(t, blocked, addressBlocks(t, f.db, old))
+		assert.Empty(t, addressBlocks(t, f.db, "now-"+old), "the address the contact holds now stays open")
 		assert.Equal(t, "active", f.listStatus(t, id), "the contact stays subscribed at its new address")
-		assert.Zero(t, f.hashes(t, old), "nothing is kept at the address for a bounce nobody was there to take")
+		assert.Zero(t, f.hashes(t, old), "a bounce is no refusal of a list")
 	})
 }
 
@@ -178,6 +174,8 @@ func TestBounceAfterEmailChangeKeepsContactAtNewAddress(t *testing.T) {
 // so that a contact created there later is not written to. Neither a contact created while
 // the address is being left, nor an unsubscribe written while it is being left, escapes
 // that.
+//
+// Requirements: SEND-023, SEND-084.
 func TestOptOutRestoreDuringEmailChangeKeepsSuppression(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -215,8 +213,8 @@ func TestOptOutRestoreDuringEmailChangeKeepsSuppression(t *testing.T) {
 	// The change of address is stopped inside its statement, at the moment it writes the
 	// opt-outs it leaves at the old address: the contact row is locked, nothing is committed.
 	t.Run("a contact imported at an address while its holder leaves it gets the opt-outs left there", func(t *testing.T) {
-		id, old := f.newContact(t, "bounced")
-		f.subscribe(t, id, "bounced")
+		id, old := f.newContact(t, "unsubscribed")
+		f.subscribe(t, id, "unsubscribed")
 
 		left := holdRows(t, f.ctx, f.db, "contact_opt_out_hashes", "INSERT", "NEW.source = 'rename'")
 		renamed := renameBeside(t, id, "now-"+old)
@@ -239,11 +237,11 @@ func TestOptOutRestoreDuringEmailChangeKeepsSuppression(t *testing.T) {
 		require.Equal(t, http.StatusOK, got.status, got.body)
 
 		assert.Equal(t, id, f.contactAt(t, "now-"+old), "the contact moved")
-		assert.Equal(t, "bounced", f.listStatus(t, id), "its status follows it")
+		assert.Equal(t, "unsubscribed", f.listStatus(t, id), "its status follows it")
 		newcomer := f.contactAt(t, old)
 		require.NotEmpty(t, newcomer, "the import created a contact at the address")
 		require.NotEqual(t, id, newcomer)
-		assert.Equal(t, "bounced", f.listStatus(t, newcomer), "the address bounced: the import does not subscribe it")
+		assert.Equal(t, "unsubscribed", f.listStatus(t, newcomer), "the address unsubscribed: the import does not subscribe it")
 		assert.Zero(t, f.hashes(t, old), "the opt-out is on the new contact, no longer kept apart")
 	})
 
@@ -298,80 +296,4 @@ func TestOptOutRestoreDuringEmailChangeKeepsSuppression(t *testing.T) {
 		assert.Equal(t, "unsubscribed", f.listStatus(t, newcomer))
 		assert.Zero(t, f.hashes(t, old))
 	})
-}
-
-// A hard bounce or a complaint recorded while its contact moves away from the reported
-// address must not follow the contact to its new address: the writer waits for the change
-// of address, then finds nobody at the reported address and writes nothing.
-//
-// The change of address is stopped inside the timeline entry it writes, after the trigger
-// that keeps the opt-outs of the address left has locked the contact's list rows.
-func TestBounceDuringEmailChangeKeepsContactActiveAtNewAddress(t *testing.T) {
-	testutil.SkipIfShort(t)
-	testutil.SetupTestEnvironment()
-	defer testutil.CleanupTestEnvironment()
-
-	suite := testutil.NewIntegrationTestSuite(t, func(cfg *config.Config) testutil.AppInterface { return app.NewApp(cfg) })
-	defer func() { suite.Cleanup() }()
-	f := newDeletionFixture(t, suite)
-	contacts := repository.NewContactRepository(suite.ServerManager.GetApp().GetWorkspaceRepository())
-
-	writers := []struct {
-		name  string
-		write func(email string) error
-	}{
-		{"bounce", func(email string) error {
-			return contacts.MarkEmailsAsBounced(f.ctx, f.workspaceID, []string{email}, time.Now().UTC())
-		}},
-		{"bounce at its own time", func(email string) error {
-			return contacts.MarkEmailsAsBouncedAt(f.ctx, f.workspaceID, map[string]time.Time{email: time.Now().UTC()})
-		}},
-		{"bounce of rows unchanged since", func(email string) error {
-			return contacts.MarkEmailsAsBouncedUnchangedSince(f.ctx, f.workspaceID,
-				map[string]time.Time{email: time.Now().UTC().Add(time.Hour)}, time.Now().UTC())
-		}},
-		{"complaint on a message", func(email string) error {
-			_, err := f.db.ExecContext(f.ctx, `SELECT apply_message_status_to_contact_lists($1, $2, NOW(), NULL)`, email, f.listID)
-			return err
-		}},
-		{"bounce on a message", func(email string) error {
-			_, err := f.db.ExecContext(f.ctx, `SELECT apply_message_status_to_contact_lists($1, $2, NULL, NOW())`, email, f.listID)
-			return err
-		}},
-	}
-
-	for _, writer := range writers {
-		t.Run(writer.name, func(t *testing.T) {
-			id, before := f.newContact(t, "moving")
-			f.subscribe(t, id, "active")
-			after := "new-" + before
-
-			change := holdRows(t, f.ctx, f.db, "contact_timeline", "INSERT",
-				uuidIs("NEW.contact_id", id)+" AND "+textIs("NEW.kind", "contact.updated"))
-			moved := make(chan int, 1)
-			go func() {
-				status, _ := f.rename(t, id, after)
-				moved <- status
-			}()
-			change.waitHeld("the change of address should stop inside its timeline entry")
-
-			written := make(chan error, 1)
-			go func() { written <- writer.write(before) }()
-			require.Eventually(t, func() bool {
-				var n int
-				_ = f.db.QueryRowContext(f.ctx, `SELECT count(*) FROM pg_stat_activity
-					WHERE datname = current_database() AND wait_event_type = 'Lock'
-					  AND (query LIKE '%contact_lists%' OR query LIKE '%apply_message_status%') AND pid <> pg_backend_pid()`).Scan(&n)
-				return n == 1
-			}, 30*time.Second, 20*time.Millisecond, "the writer should wait for the change of address")
-
-			change.open()
-			require.Equal(t, http.StatusOK, <-moved)
-			require.NoError(t, <-written)
-
-			assert.Equal(t, id, f.contactAt(t, after))
-			assert.Equal(t, "active", f.listStatus(t, id), "the contact keeps its status at its new address")
-			assert.Empty(t, f.contactAt(t, before), "nobody holds the reported address")
-		})
-	}
 }

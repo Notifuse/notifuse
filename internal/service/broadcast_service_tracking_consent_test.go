@@ -89,7 +89,7 @@ func TestBroadcastService_SendToIndividual_FollowsTrackingConsent(t *testing.T) 
 			d.emailSvc.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).Return(nil)
 
 			var stored *domain.MessageHistory
-			d.messageHistoryRepo.EXPECT().Create(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _, _ string, m *domain.MessageHistory) error {
+			d.testSends.EXPECT().RecordTestSend(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _, _, _ string, m *domain.MessageHistory) error {
 				stored = m
 				return nil
 			})
@@ -118,7 +118,7 @@ func TestBroadcastService_GetTestResults_RatesOverTrackedEmails(t *testing.T) {
 		authOK(d.authService, ctx, "w1")
 
 		b := testBroadcast("w1", "b1")
-		b.Status = domain.BroadcastStatusTesting
+		b.Status = domain.BroadcastStatusSending
 		b.TestSettings.Enabled = true
 		b.TestSettings.Variations = []domain.BroadcastVariation{{VariationName: "A", TemplateID: "tplA"}, {VariationName: "B", TemplateID: "tplB"}}
 		d.repo.EXPECT().GetBroadcast(ctx, "w1", "b1").Return(b, nil)

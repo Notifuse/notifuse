@@ -1,6 +1,10 @@
 package decision
 
-import "time"
+import (
+	"time"
+
+	"github.com/Notifuse/notifuse/internal/domain"
+)
 
 // AdmissionRequest is what is known of a direct send when it arrives.
 type AdmissionRequest struct {
@@ -42,40 +46,6 @@ func Admit(request AdmissionRequest) Admission {
 		return AdmissionRefuseBusy
 	}
 	return AdmissionCreate
-}
-
-// ContactMatch is how the contact of a direct send is found.
-type ContactMatch string
-
-const (
-	ContactMatchByEmail          ContactMatch = "email"
-	ContactMatchByAllIdentifiers ContactMatch = "all_identifiers"
-	ContactMatchRefused          ContactMatch = "refused"
-)
-
-// ContactRequest is what a direct send says of its contact.
-type ContactRequest struct {
-	// CanWriteContacts tells whether the caller is allowed to write contacts.
-	CanWriteContacts bool
-	HasEmail         bool
-	// ConflictingIdentifiers tells whether the identifiers given name different contacts.
-	ConflictingIdentifiers bool
-}
-
-// ResolveContact returns how the contact of a direct send is found, and whether the fields
-// given are written on it. A caller that cannot write contacts names one by its email only,
-// and writes nothing: its other identifiers are not read, so they cannot conflict.
-func ResolveContact(request ContactRequest) (match ContactMatch, writesFields bool) {
-	if !request.CanWriteContacts {
-		if request.HasEmail {
-			return ContactMatchByEmail, false
-		}
-		return ContactMatchRefused, false
-	}
-	if request.ConflictingIdentifiers {
-		return ContactMatchRefused, false
-	}
-	return ContactMatchByAllIdentifiers, true
 }
 
 // RelaunchRequest is what is known of an email when a user asks to send it again.
@@ -128,7 +98,7 @@ func CanRelaunch(request RelaunchRequest) RelaunchRefusal {
 }
 
 // MaxABTestDuration is the longest an A/B test can last before its winner is chosen.
-const MaxABTestDuration = 72 * time.Hour
+const MaxABTestDuration = domain.MaxABTestHours * time.Hour
 
 // ValidABTest reports whether the settings of an A/B test are accepted.
 func ValidABTest(samplePercent, variations int, duration time.Duration) bool {

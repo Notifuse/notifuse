@@ -84,6 +84,7 @@ func writeContactList(ctx context.Context, db *sql.DB, contactList *domain.Conta
 		)
 		SELECT target.id::text, target.email, (SELECT count(*) FROM written) FROM target
 	`
+	contactList.Status = contactList.Status.Stored()
 	args := append([]interface{}{ref, contactList.ListID, contactList.Status, contactList.CreatedAt, contactList.UpdatedAt}, extra...)
 
 	var id, email string
@@ -112,7 +113,7 @@ func (r *contactListRepository) AddContactToList(ctx context.Context, workspaceI
 	contactList.UpdatedAt = now
 
 	// An opted-out row keeps its status, like the bulk path below: an unsubscribe is
-	// only undone by ResubscribeContactToList, never by an ordinary add.
+	// only undone by SendSubscriptions.Subscribe, never by an ordinary add.
 	_, err = writeContactList(ctx, workspaceDB, contactList,
 		`contact_lists.status NOT IN ('unsubscribed', 'bounced', 'complained')`)
 	if err != nil {
@@ -120,116 +121,6 @@ func (r *contactListRepository) AddContactToList(ctx context.Context, workspaceI
 	}
 
 	return nil
-}
-
-// ResubscribeContactToList is AddContactToList without the guard on unsubscribed: the
-// write the contact's own subscription and the explicit resubscribe flag make. A bounced
-// row is overwritten only with clearBounce, and a complained row never is.
-func (r *contactListRepository) ResubscribeContactToList(ctx context.Context, workspaceID string, contactList *domain.ContactList, clearBounce bool) (bool, error) {
-	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
-	if err != nil {
-		return false, fmt.Errorf("failed to get workspace connection: %w", err)
-	}
-
-	now := time.Now().UTC()
-	contactList.CreatedAt = now
-	contactList.UpdatedAt = now
-
-	written, err := writeContactList(ctx, workspaceDB, contactList,
-		`contact_lists.status <> 'complained' AND (contact_lists.status <> 'bounced' OR $6::boolean)`, clearBounce)
-	if err != nil {
-		return false, fmt.Errorf("failed to resubscribe contact to list: %w", err)
-	}
-
-	return written, nil
-}
-
-// RestoreUnsubscribedContactList atomically moves a non-removed unsubscribed row back to
-// the status an unsubscribe ended (to: active or pending). Putting both status =
-// 'unsubscribed' and deleted_at IS NULL in the UPDATE's own WHERE prevents a concurrent
-// admin removal, bounce, or complaint from being overwritten. A non-zero leftAt, the
-// updated_at that unsubscribe left on the row, also keeps a row written since: an
-// unsubscribe made after the one being undone is not undone with it.
-func (r *contactListRepository) RestoreUnsubscribedContactList(ctx context.Context, workspaceID, contact, listID string, to domain.ContactListStatus, leftAt time.Time) (bool, error) {
-	if to != domain.ContactListStatusActive && to != domain.ContactListStatusPending {
-		return false, fmt.Errorf("failed to restore unsubscribed contact list: %q is not a status an unsubscribe ends", to)
-	}
-	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
-	if err != nil {
-		return false, fmt.Errorf("failed to get workspace connection: %w", err)
-	}
-
-	query := `
-		UPDATE contact_lists
-		SET status = $4, updated_at = $1
-		WHERE contact_id = ` + lockedContactIDOf(contact, "$2") + ` AND list_id = $3
-		AND status = 'unsubscribed'
-		AND deleted_at IS NULL
-		AND ($5::timestamptz IS NULL OR updated_at = $5::timestamptz)
-	`
-	var unchangedSince interface{}
-	if !leftAt.IsZero() {
-		unchangedSince = leftAt.UTC()
-	}
-	result, err := workspaceDB.ExecContext(ctx, query, time.Now().UTC(), contact, listID, string(to), unchangedSince)
-	if err != nil {
-		return false, fmt.Errorf("failed to restore unsubscribed contact list: %w", err)
-	}
-
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return false, fmt.Errorf("failed to get affected rows: %w", err)
-	}
-
-	return rows > 0, nil
-}
-
-// unsubscribeActiveOrPendingSQL ends a membership and returns what an undo needs: whose
-// row it was, the status it had and the updated_at it now has. The row is locked before it
-// is read, so the status returned is the one this statement replaced.
-func unsubscribeActiveOrPendingSQL(contact string) string {
-	return `
-		WITH ended AS (
-			SELECT cl.contact_id, cl.status
-			FROM contact_lists cl
-			WHERE cl.contact_id = ` + lockedContactIDOf(contact, "$2") + ` AND cl.list_id = $3
-			AND cl.status IN ('active', 'pending')
-			AND cl.deleted_at IS NULL
-			FOR UPDATE
-		)
-		UPDATE contact_lists cl
-		SET status = 'unsubscribed', updated_at = $1
-		FROM ended
-		WHERE cl.contact_id = ended.contact_id AND cl.list_id = $3
-		RETURNING cl.contact_id::text, ended.status, cl.updated_at
-	`
-}
-
-// UnsubscribeActiveOrPendingContactList atomically transitions a non-removed active or
-// pending membership to unsubscribed and returns that transition, nil when there was none.
-// Using a single statement guarantees undo tokens and private list names are only emitted
-// when a genuine active/pending -> unsubscribed transition occurred.
-func (r *contactListRepository) UnsubscribeActiveOrPendingContactList(ctx context.Context, workspaceID, contact, listID string) (*domain.ListUnsubscription, error) {
-	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get workspace connection: %w", err)
-	}
-
-	var ended domain.ListUnsubscription
-	var previous string
-	// PostgreSQL keeps microseconds, and the undo compares the time it is given back.
-	at := time.Now().UTC().Truncate(time.Microsecond)
-	err = workspaceDB.QueryRowContext(ctx, unsubscribeActiveOrPendingSQL(contact), at, contact, listID).
-		Scan(&ended.ContactID, &previous, &ended.At)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("failed to unsubscribe active or pending contact list: %w", err)
-	}
-	ended.PreviousStatus = domain.ContactListStatus(previous)
-	ended.At = ended.At.UTC()
-	return &ended, nil
 }
 
 // bulkAddContactsToListsSQL adds each contact of $1 to each list of $2. The contacts are
@@ -276,7 +167,7 @@ func (r *contactListRepository) BulkAddContactsToLists(ctx context.Context, work
 		}
 
 		_, err = workspaceDB.ExecContext(ctx, bulkAddContactsToListsSQL,
-			pq.Array(contactIDs[i:end]), pq.Array(listIDs), status, now)
+			pq.Array(contactIDs[i:end]), pq.Array(listIDs), status.Stored(), now)
 		if err != nil {
 			return fmt.Errorf("failed to bulk add contacts to lists: %w", err)
 		}
@@ -492,7 +383,7 @@ func (r *contactListRepository) UpdateContactListStatus(ctx context.Context, wor
 	`
 
 	result, err := workspaceDB.ExecContext(ctx, query,
-		status,
+		status.Stored(),
 		now,
 		contact,
 		listID,
@@ -528,43 +419,6 @@ func (r *contactListRepository) UpdateContactListStatus(ctx context.Context, wor
 	}
 
 	return nil
-}
-
-// MarkContactListUnsubscribed records an opt-out without the read-then-write that would
-// let a complaint saved in between be overwritten: the statement's own WHERE keeps a
-// bounce or complaint. It leaves deleted_at alone, so an unsubscribe link in an email sent
-// before a contact's removal doesn't add them back to the list. A non-zero unchangedSince
-// also keeps a row changed after it.
-func (r *contactListRepository) MarkContactListUnsubscribed(ctx context.Context, workspaceID string, contact, listID string, unchangedSince time.Time) (bool, error) {
-	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
-	if err != nil {
-		return false, fmt.Errorf("failed to get workspace connection: %w", err)
-	}
-
-	query := `
-		UPDATE contact_lists
-		SET status = 'unsubscribed', updated_at = $1
-		WHERE contact_id = ` + lockedContactIDOf(contact, "$2") + ` AND list_id = $3
-		AND status NOT IN ('bounced', 'complained')
-		AND ($4::timestamptz IS NULL OR updated_at <= $4::timestamptz)
-	`
-
-	var since interface{}
-	if !unchangedSince.IsZero() {
-		since = unchangedSince
-	}
-
-	result, err := workspaceDB.ExecContext(ctx, query, time.Now().UTC(), contact, listID, since)
-	if err != nil {
-		return false, fmt.Errorf("failed to unsubscribe contact from list: %w", err)
-	}
-
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return false, fmt.Errorf("failed to get affected rows: %w", err)
-	}
-
-	return rows > 0, nil
 }
 
 func (r *contactListRepository) RemoveContactFromList(ctx context.Context, workspaceID string, contact, listID string) error {

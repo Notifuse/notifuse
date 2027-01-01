@@ -10,7 +10,6 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/golang/mock/gomock"
-	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -61,7 +60,7 @@ func TestDemoMarkBroadcastSent(t *testing.T) {
 	single := &domain.Broadcast{TestSettings: domain.BroadcastTestSettings{
 		Variations: []domain.BroadcastVariation{{TemplateID: "newsletter-weekly"}}}}
 	demoMarkBroadcastSent(single, startedAt)
-	assert.Equal(t, domain.BroadcastStatusProcessed, single.Status)
+	assert.Equal(t, domain.BroadcastStatusCompleted, single.Status)
 	assert.Equal(t, startedAt.Add(-demoBroadcastDraftLead), single.CreatedAt, "written before it went out")
 	assert.Equal(t, startedAt, *single.StartedAt)
 	assert.Equal(t, startedAt.Add(demoBroadcastSendWindow), *single.CompletedAt)
@@ -111,10 +110,9 @@ func TestDemoBroadcastSend_FollowsItsBroadcast(t *testing.T) {
 			require.False(t, sentAt.After(now), "%s: sent after now", broadcast.Name)
 			if !demoIsABTest(broadcast) {
 				require.Equal(t, broadcast.TestSettings.Variations[0].TemplateID, templateID, broadcast.Name)
-				require.False(t, demoInTestPhase(broadcast, sentAt))
 				continue
 			}
-			if demoInTestPhase(broadcast, sentAt) {
+			if sentAt.Before(*broadcast.WinnerSentAt) {
 				testPhase++
 				testTemplates[templateID]++
 				require.False(t, sentAt.Before(*broadcast.TestSentAt), "a sample email left before test_sent_at")
@@ -218,37 +216,31 @@ func TestDemoContactMessages_DatedByTheirBroadcast(t *testing.T) {
 	}
 }
 
-// demoTestBroadcastsDB is a workspace connection that takes the query dating the broadcasts.
+// demoTestBroadcastsDB is a workspace connection that takes each broadcast as sent.
 func demoTestBroadcastsDB(t *testing.T, broadcasts []*domain.Broadcast) *mocks.MockWorkspaceRepository {
 	t.Helper()
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
-	ids, created, updated := make([]string, 0), make([]string, 0), make([]string, 0)
 	for _, b := range broadcasts {
-		ids = append(ids, b.ID)
-		created = append(created, b.CreatedAt.UTC().Format(time.RFC3339Nano))
-		updated = append(updated, b.CompletedAt.UTC().Format(time.RFC3339Nano))
+		mock.ExpectExec(`UPDATE broadcasts\s+SET status = \$2, audience_total = \$3`).
+			WithArgs(b.ID, domain.BroadcastStatusCompleted, sqlmock.AnyArg(), b.StartedAt, b.CompletedAt, b.TestSentAt, b.WinnerSentAt, b.WinningTemplate, b.CreatedAt, *b.CompletedAt).
+			WillReturnResult(sqlmock.NewResult(0, 1))
 	}
-	mock.ExpectExec(`UPDATE broadcasts AS b\s+SET created_at = v.created_at, updated_at = v.updated_at`).
-		WithArgs(pq.Array(ids), pq.Array(created), pq.Array(updated)).
-		WillReturnResult(sqlmock.NewResult(0, int64(len(broadcasts))))
 	t.Cleanup(func() { assert.NoError(t, mock.ExpectationsWereMet()) })
 	repo := mocks.NewMockWorkspaceRepository(gomock.NewController(t))
 	repo.EXPECT().GetConnection(gomock.Any(), "demo").Return(db, nil)
 	return repo
 }
 
-// The counters a real send leaves on a broadcast are made of the emails the seed created: every
-// broadcast's enqueued_count, and the A/B test's two phases.
-func TestDemoService_GenerateMessagesPerContact_BroadcastCounters(t *testing.T) {
+// The audience of a sample broadcast is the emails the seed created for it.
+func TestDemoService_GenerateMessagesPerContact_BroadcastAudience(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	messages := mocks.NewMockMessageHistoryRepository(ctrl)
-	broadcastRepo := mocks.NewMockBroadcastRepository(ctrl)
 	now := time.Now()
 	broadcasts := demoTestBroadcasts(now)
-	svc := &DemoService{logger: logger.NewLoggerWithLevel("disabled"), messageHistoryRepo: messages, broadcastRepo: broadcastRepo,
+	svc := &DemoService{logger: logger.NewLoggerWithLevel("disabled"), messageHistoryRepo: messages,
 		workspaceRepo: demoTestBroadcastsDB(t, broadcasts)}
 
 	var created []*domain.MessageHistory
@@ -273,20 +265,6 @@ func TestDemoService_GenerateMessagesPerContact_BroadcastCounters(t *testing.T) 
 			eventAfterSend(id, at)
 			return nil
 		}).AnyTimes()
-	// The broadcasts are written once, with their counters, by saveSampleBroadcasts: the
-	// repository refuses to update a processed broadcast, so a write of the counters after the
-	// status would be dropped.
-	saving := false
-	written := map[string]domain.Broadcast{}
-	broadcastRepo.EXPECT().UpdateBroadcast(ctx, gomock.Any()).DoAndReturn(
-		func(_ context.Context, b *domain.Broadcast) error {
-			require.True(t, saving, "a broadcast was written before its counters were complete")
-			_, again := written[b.ID]
-			require.False(t, again, "%s was written twice", b.ID)
-			written[b.ID] = *b
-			return nil
-		}).AnyTimes()
-
 	contacts := make([]*domain.Contact, 0, 400)
 	for i := 0; i < cap(contacts); i++ {
 		contacts = append(contacts, &domain.Contact{Email: fmt.Sprintf("c%d@example.com", i)})
@@ -294,7 +272,6 @@ func TestDemoService_GenerateMessagesPerContact_BroadcastCounters(t *testing.T) 
 	count, err := svc.generateMessagesPerContact(ctx, "demo", "sk", contacts, broadcasts, now)
 	require.NoError(t, err)
 	assert.Equal(t, len(created), count)
-	saving = true
 	require.NoError(t, svc.saveSampleBroadcasts(ctx, "demo", broadcasts))
 
 	byBroadcast := map[string][]*domain.MessageHistory{}
@@ -303,32 +280,23 @@ func TestDemoService_GenerateMessagesPerContact_BroadcastCounters(t *testing.T) 
 			byBroadcast[*message.BroadcastID] = append(byBroadcast[*message.BroadcastID], message)
 		}
 	}
-	require.Len(t, written, len(broadcasts), "every broadcast gets its counters")
 	for _, broadcast := range broadcasts {
 		sent := byBroadcast[broadcast.ID]
 		require.NotEmpty(t, sent, broadcast.Name)
-		got := written[broadcast.ID]
-		assert.Equal(t, len(sent), got.EnqueuedCount, "%s: enqueued_count is not its emails", broadcast.Name)
-		assert.Equal(t, domain.BroadcastStatusProcessed, got.Status, "the counters are written on the broadcast as sent")
+		assert.Equal(t, len(sent), broadcast.AudienceTotal, broadcast.Name)
 		if !demoIsABTest(broadcast) {
-			assert.Zero(t, got.TestPhaseRecipientCount, broadcast.Name)
-			assert.Zero(t, got.WinnerPhaseRecipientCount, broadcast.Name)
 			continue
 		}
-		var sample, rest int
+		var rest int
 		templates := map[string]int{}
 		for _, message := range sent {
 			if message.SentAt.Before(*broadcast.WinnerSentAt) {
-				sample++
 				templates[message.TemplateID]++
 				continue
 			}
 			rest++
 			assert.Equal(t, *broadcast.WinningTemplate, message.TemplateID, "a winner-phase email was sent another template")
 		}
-		assert.Equal(t, sample, got.TestPhaseRecipientCount, "the test phase count is not the sample's emails")
-		assert.Equal(t, rest, got.WinnerPhaseRecipientCount, "the winner phase count is not the other emails")
-		assert.Equal(t, got.EnqueuedCount, got.TestPhaseRecipientCount+got.WinnerPhaseRecipientCount)
 		for _, variation := range broadcast.TestSettings.Variations {
 			assert.Positive(t, templates[variation.TemplateID], "the sample has no email of %s", variation.TemplateID)
 		}
@@ -342,66 +310,56 @@ func TestDemoService_SaveSampleBroadcasts_Failures(t *testing.T) {
 	ctx := context.Background()
 	broadcasts := demoTestBroadcasts(time.Now())
 
-	t.Run("a broadcast that cannot be written", func(t *testing.T) {
-		ctrl := gomock.NewController(t)
-		broadcastRepo := mocks.NewMockBroadcastRepository(ctrl)
-		broadcastRepo.EXPECT().UpdateBroadcast(ctx, broadcasts[0]).Return(nil)
-		broadcastRepo.EXPECT().UpdateBroadcast(ctx, broadcasts[1]).Return(errors.New("db down"))
-		svc := &DemoService{logger: logger.NewLoggerWithLevel("disabled"), broadcastRepo: broadcastRepo}
-		assert.EqualError(t, svc.saveSampleBroadcasts(ctx, "demo", broadcasts), "failed to mark sample broadcast bc-2 as sent: db down")
-	})
+	svc, repo := demoTestDB(t)
+	repo.EXPECT().GetConnection(ctx, "demo").Return(nil, errors.New("gone"))
+	assert.EqualError(t, svc.saveSampleBroadcasts(ctx, "demo", broadcasts), "failed to get workspace connection: gone")
 
-	t.Run("no connection to date them", func(t *testing.T) {
-		ctrl := gomock.NewController(t)
-		broadcastRepo := mocks.NewMockBroadcastRepository(ctrl)
-		broadcastRepo.EXPECT().UpdateBroadcast(ctx, gomock.Any()).Return(nil).Times(len(broadcasts))
-		workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
-		workspaceRepo.EXPECT().GetConnection(ctx, "demo").Return(nil, errors.New("gone"))
-		svc := &DemoService{logger: logger.NewLoggerWithLevel("disabled"), broadcastRepo: broadcastRepo, workspaceRepo: workspaceRepo}
-		assert.EqualError(t, svc.saveSampleBroadcasts(ctx, "demo", broadcasts), "failed to get workspace connection: gone")
-	})
-
-	t.Run("the dating fails", func(t *testing.T) {
-		ctrl := gomock.NewController(t)
-		broadcastRepo := mocks.NewMockBroadcastRepository(ctrl)
-		broadcastRepo.EXPECT().UpdateBroadcast(ctx, gomock.Any()).Return(nil).Times(len(broadcasts))
-		db, mock, err := sqlmock.New()
-		require.NoError(t, err)
-		defer db.Close()
-		mock.ExpectExec("UPDATE broadcasts").WillReturnError(errors.New("locked"))
-		workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
-		workspaceRepo.EXPECT().GetConnection(ctx, "demo").Return(db, nil)
-		svc := &DemoService{logger: logger.NewLoggerWithLevel("disabled"), broadcastRepo: broadcastRepo, workspaceRepo: workspaceRepo}
-		assert.EqualError(t, svc.saveSampleBroadcasts(ctx, "demo", broadcasts), "failed to date the sample broadcasts: locked")
-	})
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer db.Close()
+	repo.EXPECT().GetConnection(ctx, "demo").Return(db, nil)
+	mock.ExpectExec("UPDATE broadcasts").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("UPDATE broadcasts").WillReturnError(errors.New("db down"))
+	assert.EqualError(t, svc.saveSampleBroadcasts(ctx, "demo", broadcasts), "failed to mark sample broadcast bc-2 as sent: db down")
 }
 
-// Dating the timeline is part of the seed: without it every event of the history shows at the
-// moment of the seed, so a failure stops the seed. What the dating writes is checked against a
-// real database by the demo seed integration test.
-func TestDemoService_BackdateDemoMessageTimeline_Failures(t *testing.T) {
-	ctx := context.Background()
-	newSvc := func(t *testing.T) (*DemoService, *mocks.MockWorkspaceRepository) {
-		ctrl := gomock.NewController(t)
-		repo := mocks.NewMockWorkspaceRepository(ctrl)
-		return &DemoService{logger: logger.NewLoggerWithLevel("disabled"), workspaceRepo: repo}, repo
+func demoTestDB(t *testing.T) (*DemoService, *mocks.MockWorkspaceRepository) {
+	repo := mocks.NewMockWorkspaceRepository(gomock.NewController(t))
+	return &DemoService{logger: logger.NewLoggerWithLevel("disabled"), workspaceRepo: repo}, repo
+}
+
+// expectDemoMessagesRecorded expects what completes the seeded emails, their timeline in two batches.
+func expectDemoMessagesRecorded(mock sqlmock.Sqlmock) {
+	for _, table := range []string{"UPDATE message_history", "INSERT INTO address_states", "INSERT INTO suppressions"} {
+		mock.ExpectExec(table).WillReturnResult(sqlmock.NewResult(0, 3))
 	}
+	mock.ExpectExec("INSERT INTO contact_timeline").WithArgs(demoTimelineBatch).WillReturnResult(sqlmock.NewResult(0, 9))
+	mock.ExpectExec("INSERT INTO contact_timeline").WithArgs(demoTimelineBatch).WillReturnResult(sqlmock.NewResult(0, 0))
+}
 
-	t.Run("no connection", func(t *testing.T) {
-		svc, repo := newSvc(t)
-		repo.EXPECT().GetConnection(ctx, "demo").Return(nil, errors.New("gone"))
-		assert.EqualError(t, svc.backdateDemoMessageTimeline(ctx, "demo"), "failed to get workspace connection: gone")
-	})
+// An email left without its status could be taken for one that waits: a failure stops the seed. What the
+// statements write is checked against a real database by the integration test of the demo.
+func TestDemoService_RecordDemoMessages(t *testing.T) {
+	ctx := context.Background()
+	svc, repo := demoTestDB(t)
+	repo.EXPECT().GetConnection(ctx, "demo").Return(nil, errors.New("gone"))
+	assert.EqualError(t, svc.recordDemoMessages(ctx, "demo"), "failed to get workspace connection: gone")
 
-	t.Run("the update fails", func(t *testing.T) {
-		svc, repo := newSvc(t)
-		db, mock, err := sqlmock.New()
-		require.NoError(t, err)
-		defer db.Close()
-		repo.EXPECT().GetConnection(ctx, "demo").Return(db, nil)
-		mock.ExpectExec("UPDATE contact_timeline").WillReturnError(errors.New("locked"))
-		assert.EqualError(t, svc.backdateDemoMessageTimeline(ctx, "demo"), "failed to date the message timeline entries: locked")
-	})
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer db.Close()
+	repo.EXPECT().GetConnection(ctx, "demo").Return(db, nil).AnyTimes()
+	expectDemoMessagesRecorded(mock)
+	require.NoError(t, svc.recordDemoMessages(ctx, "demo"), "until no email is left without a timeline")
+
+	mock.ExpectExec("UPDATE message_history").WillReturnError(errors.New("locked"))
+	assert.EqualError(t, svc.recordDemoMessages(ctx, "demo"), "failed to complete the seeded emails: locked")
+	for range demoMessageStatements {
+		mock.ExpectExec(".").WillReturnResult(sqlmock.NewResult(0, 0))
+	}
+	mock.ExpectExec("INSERT INTO contact_timeline").WillReturnError(errors.New("locked"))
+	assert.EqualError(t, svc.recordDemoMessages(ctx, "demo"), "failed to write the timeline of the seeded emails: locked")
+	require.NoError(t, mock.ExpectationsWereMet())
 }
 
 // Contacts are given addresses only at the domains reserved for examples: the demo is public.

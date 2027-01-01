@@ -15,7 +15,7 @@ import (
 // contact's id when the request gives one, whatever email the contact holds.
 func TestContactListServiceActsOnTheContactItsIDDesignates(t *testing.T) {
 	ctx := context.Background()
-	const ws, listID = "workspace123", "list123"
+	const ws, listID = "ws", "list123"
 	stored := &domain.Contact{ID: designatedID, Email: "now@example.com"}
 	byID := domain.ContactDesignation{ContactID: designatedID}
 	both := domain.ContactDesignation{ContactID: designatedID, Email: "now@example.com"}
@@ -23,12 +23,12 @@ func TestContactListServiceActsOnTheContactItsIDDesignates(t *testing.T) {
 	calls := []struct {
 		name string
 		// expect sets what the repository is asked once the contact is designated.
-		expect func(repo *mocks.MockContactListRepository)
+		expect func(repo *mocks.MockContactListRepository, subscriptions *mocks.MockSendSubscriptions)
 		call   func(s *ContactListService, d domain.ContactDesignation) error
 	}{
 		{
 			name: "GetContactListByIDs",
-			expect: func(repo *mocks.MockContactListRepository) {
+			expect: func(repo *mocks.MockContactListRepository, subscriptions *mocks.MockSendSubscriptions) {
 				repo.EXPECT().GetContactListByIDs(gomock.Any(), ws, designatedID, listID).
 					Return(&domain.ContactList{ContactID: designatedID, Email: "now@example.com", ListID: listID}, nil)
 			},
@@ -39,7 +39,7 @@ func TestContactListServiceActsOnTheContactItsIDDesignates(t *testing.T) {
 		},
 		{
 			name: "GetListsByContact",
-			expect: func(repo *mocks.MockContactListRepository) {
+			expect: func(repo *mocks.MockContactListRepository, subscriptions *mocks.MockSendSubscriptions) {
 				// No read of the contact by an email: the id designated it.
 				repo.EXPECT().GetListsByEmail(gomock.Any(), ws, designatedID).Return([]*domain.ContactList{}, nil)
 			},
@@ -50,7 +50,7 @@ func TestContactListServiceActsOnTheContactItsIDDesignates(t *testing.T) {
 		},
 		{
 			name: "UpdateContactListStatus",
-			expect: func(repo *mocks.MockContactListRepository) {
+			expect: func(repo *mocks.MockContactListRepository, subscriptions *mocks.MockSendSubscriptions) {
 				repo.EXPECT().GetContactListByIDs(gomock.Any(), ws, designatedID, listID).
 					Return(&domain.ContactList{ContactID: designatedID, ListID: listID, Status: domain.ContactListStatusActive}, nil)
 				repo.EXPECT().UpdateContactListStatus(gomock.Any(), ws, designatedID, listID, domain.ContactListStatusUnsubscribed).Return(nil)
@@ -62,12 +62,10 @@ func TestContactListServiceActsOnTheContactItsIDDesignates(t *testing.T) {
 		},
 		{
 			name: "UpdateContactListStatus, resubscribe",
-			expect: func(repo *mocks.MockContactListRepository) {
+			expect: func(repo *mocks.MockContactListRepository, subscriptions *mocks.MockSendSubscriptions) {
 				repo.EXPECT().GetContactListByIDs(gomock.Any(), ws, designatedID, listID).
 					Return(&domain.ContactList{ContactID: designatedID, ListID: listID, Status: domain.ContactListStatusUnsubscribed}, nil)
-				repo.EXPECT().ResubscribeContactToList(gomock.Any(), ws,
-					&domain.ContactList{ContactID: designatedID, ListID: listID, Status: domain.ContactListStatusActive}, false).
-					Return(true, nil)
+				subscriptions.EXPECT().Subscribe(gomock.Any(), ws, domain.SendSubscribe{Contact: designatedID, ListID: listID}).Return(domain.SendSubscribed{}, nil)
 			},
 			call: func(s *ContactListService, d domain.ContactDesignation) error {
 				_, err := s.UpdateContactListStatus(ctx, ws, d, listID, domain.ContactListStatusActive, true)
@@ -76,7 +74,7 @@ func TestContactListServiceActsOnTheContactItsIDDesignates(t *testing.T) {
 		},
 		{
 			name: "RemoveContactFromList",
-			expect: func(repo *mocks.MockContactListRepository) {
+			expect: func(repo *mocks.MockContactListRepository, subscriptions *mocks.MockSendSubscriptions) {
 				repo.EXPECT().RemoveContactFromList(gomock.Any(), ws, designatedID, listID).Return(nil)
 			},
 			call: func(s *ContactListService, d domain.ContactDesignation) error {
@@ -88,29 +86,29 @@ func TestContactListServiceActsOnTheContactItsIDDesignates(t *testing.T) {
 	for _, tc := range calls {
 		for name, designation := range map[string]domain.ContactDesignation{"by its id": byID, "by its id and the email it holds": both} {
 			t.Run(tc.name+" "+name, func(t *testing.T) {
-				repo, auth, contacts, _, service, _ := setupTest(t)
-				auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), ws).Return(ctx, &domain.User{Type: domain.UserTypeAPIKey}, contactListFullAccess(), nil)
-				contacts.EXPECT().GetContactByID(gomock.Any(), ws, designatedID).Return(stored, nil)
-				tc.expect(repo)
+				f := newContactListFixture(t)
+				f.key(contactListFullAccess())
+				f.contacts.EXPECT().GetContactByID(gomock.Any(), ws, designatedID).Return(stored, nil)
+				tc.expect(f.repo, f.subscriptions)
 
-				require.NoError(t, tc.call(service, designation))
+				require.NoError(t, tc.call(f.svc, designation))
 			})
 		}
 
 		t.Run(tc.name+" by an id that designates nobody: not found, and nothing read or written", func(t *testing.T) {
-			_, auth, contacts, _, service, _ := setupTest(t)
-			auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), ws).Return(ctx, &domain.User{}, contactListFullAccess(), nil)
-			contacts.EXPECT().GetContactByID(gomock.Any(), ws, designatedID).Return(nil, domain.ErrContactNotFound)
+			f := newContactListFixture(t)
+			f.key(contactListFullAccess())
+			f.contacts.EXPECT().GetContactByID(gomock.Any(), ws, designatedID).Return(nil, domain.ErrContactNotFound)
 
-			require.ErrorIs(t, tc.call(service, both), domain.ErrContactNotFound)
+			require.ErrorIs(t, tc.call(f.svc, both), domain.ErrContactNotFound)
 		})
 
 		t.Run(tc.name+" by an id and an email its contact left: a conflict, and nothing read or written", func(t *testing.T) {
-			_, auth, contacts, _, service, _ := setupTest(t)
-			auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), ws).Return(ctx, &domain.User{}, contactListFullAccess(), nil)
-			contacts.EXPECT().GetContactByID(gomock.Any(), ws, designatedID).Return(stored, nil)
+			f := newContactListFixture(t)
+			f.key(contactListFullAccess())
+			f.contacts.EXPECT().GetContactByID(gomock.Any(), ws, designatedID).Return(stored, nil)
 
-			err := tc.call(service, domain.ContactDesignation{ContactID: designatedID, Email: "before@example.com"})
+			err := tc.call(f.svc, domain.ContactDesignation{ContactID: designatedID, Email: "before@example.com"})
 			var conflict *domain.ErrContactIdentityConflict
 			require.ErrorAs(t, err, &conflict)
 			assert.True(t, conflict.RenameRefused)

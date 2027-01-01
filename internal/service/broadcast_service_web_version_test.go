@@ -63,8 +63,8 @@ func setupSendToIndividual(t *testing.T, d *broadcastSvcDeps, req *domain.SendTo
 		d.emailSvc.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).DoAndReturn(
 			func(_ context.Context, r domain.SendEmailProviderRequest, _ bool) error { f.sent = r; return nil },
 		)
-		d.messageHistoryRepo.EXPECT().Create(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any()).Do(
-			func(_ context.Context, _ string, _ string, msg *domain.MessageHistory) { f.recorded = msg },
+		d.testSends.EXPECT().RecordTestSend(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any(), gomock.Any()).Do(
+			func(_ context.Context, _, _, _ string, msg *domain.MessageHistory) { f.recorded = msg },
 		).Return(nil)
 	}
 	return f

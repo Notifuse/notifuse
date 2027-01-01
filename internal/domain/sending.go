@@ -201,6 +201,8 @@ const (
 	BroadcastPauseCauseTemplateDeleted BroadcastPauseCause = "template_deleted"
 	BroadcastPauseCauseMonthlyCap      BroadcastPauseCause = "monthly_cap"
 	BroadcastPauseCauseUpgrade         BroadcastPauseCause = "upgrade"
+	// BroadcastPauseCauseLate is for a broadcast that nothing sent for a day after its time.
+	BroadcastPauseCauseLate BroadcastPauseCause = "late"
 )
 
 // BroadcastFailureReason is why a broadcast failed.

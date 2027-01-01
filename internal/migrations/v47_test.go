@@ -28,10 +28,15 @@ func newV47Mock(t *testing.T) (DBExecutor, sqlmock.Sqlmock) {
 	return db, mock
 }
 
-func TestV47IsNotRegisteredYet(t *testing.T) {
+func TestV47IsRegisteredWithTheVersionOfTheCode(t *testing.T) {
+	code, err := GetCurrentCodeVersion()
+	require.NoError(t, err)
+	var highest float64
 	for _, migration := range GetRegisteredMigrations() {
-		assert.NotEqual(t, 47.0, migration.GetMajorVersion(), "it starts with the release that sends with the engine")
+		highest = max(highest, migration.GetMajorVersion())
 	}
+	assert.Equal(t, 47.0, highest)
+	assert.Equal(t, highest, code)
 }
 
 func TestV47CheckStart(t *testing.T) {
@@ -148,11 +153,31 @@ func TestV47Precheck(t *testing.T) {
 }
 
 func TestV47AnnouncesAWorkspaceOnce(t *testing.T) {
-	db, mock := newV47Mock(t)
-	mock.ExpectQuery(`count\(DISTINCT source_id\)`).WillReturnRows(sqlmock.NewRows([]string{"broadcasts", "refusals"}).AddRow(1, 2))
-	m := &V47Migration{}
-	require.NoError(t, m.announce(context.Background(), &domain.Workspace{ID: "ws"}, db))
-	assert.True(t, m.announced["ws"])
+	smtp := domain.EmailProvider{Kind: domain.EmailProviderKindSMTP}
+	workspace := &domain.Workspace{ID: "ws", Settings: domain.WorkspaceSettings{MarketingEmailProviderID: "mail"},
+		Integrations: domain.Integrations{{ID: "mail", Type: domain.IntegrationTypeEmail, EmailProvider: smtp}}}
+	complete := *workspace
+	complete.Settings.TransactionalEmailProviderID = "mail"
+	for name, test := range map[string]struct {
+		workspace                       *domain.Workspace
+		relaunchable, refusals, planned int
+		warnings                        int
+	}{
+		"nothing to say":                               {workspace: workspace},
+		"failed emails and refusals":                   {workspace: &complete, relaunchable: 1, refusals: 2, planned: 3, warnings: 1},
+		"a scheduled broadcast without an integration": {workspace: workspace, planned: 1, warnings: 1},
+		"both": {workspace: workspace, refusals: 1, planned: 1, warnings: 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db, mock := newV47Mock(t)
+			mock.ExpectQuery(`count\(DISTINCT source_id\)`).WillReturnRows(sqlmock.NewRows([]string{"broadcasts", "refusals", "scheduled"}).AddRow(test.relaunchable, test.refusals, test.planned))
+			log := newRecordingLogger()
+			m := &V47Migration{logger: log}
+			require.NoError(t, m.announce(context.Background(), test.workspace, db))
+			assert.True(t, m.announced["ws"])
+			assert.Len(t, *log.logs, test.warnings)
+		})
+	}
 }
 
 func TestV47ScheduledAt(t *testing.T) {

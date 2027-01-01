@@ -40,6 +40,8 @@ const (
 // where the broadcast is.
 type ErrBroadcastActionRefused struct {
 	Reason BroadcastRefusal
+	// Status is the one that refused.
+	Status BroadcastStatus
 }
 
 func (e *ErrBroadcastActionRefused) Error() string {
@@ -100,8 +102,8 @@ type BroadcastState struct {
 	Test         BroadcastTestSettings
 	DepartureSeq int
 	ResumeSeq    int
-	// Due tells that a scheduled broadcast can start.
-	Due bool
+	// Due tells that a scheduled broadcast can start, and Late that its time was more than a day ago.
+	Due, Late bool
 	// Lasted is how long it has been sending, and Tested how long its test has, pauses left out.
 	Lasted time.Duration
 	Tested time.Duration
@@ -202,6 +204,7 @@ type BroadcastSettings struct {
 	UTM          *UTMParameters
 	DataFeed     *DataFeedSettings
 	TrackingMode string
+	Metadata     MapOfAny
 	// Winner is the template of the variation that won the test, or "".
 	Winner string
 }

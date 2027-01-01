@@ -19,7 +19,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Notifuse/notifuse/internal/domain"
-	"github.com/Notifuse/notifuse/pkg/emailerror"
 	"github.com/Notifuse/notifuse/pkg/logger"
 )
 
@@ -132,16 +131,6 @@ func serveEmailAPI(t *testing.T, handler http.HandlerFunc) *http.Client {
 	return clientTo(t, server.URL, nil)
 }
 
-// assertClassifiedAs checks that the previous engine, which reads the text of the errors, comes
-// to the same verdict as with the error it got before, whose text is given.
-func assertClassifiedAs(t *testing.T, before, err error, kind domain.EmailProviderKind) {
-	t.Helper()
-	classifier := emailerror.NewClassifier()
-	want, got := classifier.Classify(before, kind), classifier.Classify(err, kind)
-	want.Original, got.Original = nil, nil
-	assert.Equal(t, want, got)
-}
-
 // answerCase is an answer of a provider and how it is read.
 type answerCase struct {
 	name      string
@@ -154,8 +143,8 @@ type answerCase struct {
 	code      int // the status when it is 0
 	recipient string
 	delay     time.Duration
-	// text is the text of the error under a status of success, where the previous engine sees
-	// an acceptance.
+	// text is the text of the error under a status of success, which a call that does not ask for
+	// an exact outcome takes for an acceptance.
 	text string
 }
 
@@ -179,9 +168,7 @@ func (api emailAPI) testAnswers(t *testing.T, cases []answerCase) {
 			if tc.status < 300 {
 				require.NoError(t, previous)
 			} else {
-				text := api.refusedText(tc.status, tc.body)
-				require.EqualError(t, previous, text)
-				assertClassifiedAs(t, errors.New(text), previous, api.kind)
+				require.EqualError(t, previous, api.refusedText(tc.status, tc.body))
 			}
 
 			err := send(true)
@@ -292,7 +279,6 @@ func TestHTTPAttemptCutBeforeTheAnswer(t *testing.T) {
 			assert.Equal(t, domain.AttemptPhaseNoAnswer, got.Phase)
 			assert.Zero(t, got.Code)
 			assert.True(t, strings.HasPrefix(err.Error(), api.callText), err.Error())
-			assertClassifiedAs(t, got.Err, err, api.kind)
 		}
 	})
 }
@@ -354,7 +340,6 @@ func TestHTTPAttemptWaitsForASlowAnswer(t *testing.T) {
 
 		previous := api.service(client).SendEmail(context.Background(), api.request(false))
 		require.ErrorIs(t, previous, context.DeadlineExceeded)
-		assert.Equal(t, emailerror.ErrorTypeProvider, emailerror.NewClassifier().Classify(previous, api.kind).Type)
 
 		require.NoError(t, api.service(client).SendEmail(context.Background(), api.request(true)))
 		assert.Equal(t, 50*time.Millisecond, client.Timeout, "the shared client keeps its limit")
@@ -379,7 +364,6 @@ func TestHTTPAttemptThatNeverLeft(t *testing.T) {
 			assert.Equal(t, domain.AttemptPhaseRefused, got.Phase)
 			assert.Equal(t, domain.RefusalTargetProvider, got.Target)
 			assert.True(t, strings.HasPrefix(err.Error(), api.callText), err.Error())
-			assertClassifiedAs(t, got.Err, err, api.kind)
 		}
 
 		// A connection that never opens lasts until the deadline: the provider is at fault.
@@ -496,7 +480,6 @@ func TestHTTPAttemptRefusedBeforeTheCall(t *testing.T) {
 				assert.Equal(t, domain.AttemptPhaseRefused, got.Phase)
 				assert.Equal(t, domain.RefusalTargetContent, got.Target)
 				assert.Zero(t, got.Code)
-				assertClassifiedAs(t, got.Err, err, api.kind)
 
 				request = api.request(exact)
 				request.Subject = ""

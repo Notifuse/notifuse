@@ -8,36 +8,13 @@ import (
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
-	"github.com/lib/pq"
 )
 
-// broadcastListColumns is the ordered column list selected when listing
-// broadcasts. The order must stay in sync with scanBroadcast.
-const broadcastListColumns = `id,
-			workspace_id,
-			name,
-			status,
-			audience,
-			schedule,
-			test_settings,
-			utm_parameters,
-			metadata,
-			winning_template,
-			test_sent_at,
-			winner_sent_at,
-			enqueued_count,
-			created_at,
-			updated_at,
-			started_at,
-			completed_at,
-			cancelled_at,
-			paused_at,
-			pause_reason,
-			data_feed,
-			tracking_mode,
-			COALESCE(test_phase_recipient_count, 0),
-			COALESCE(winner_phase_recipient_count, 0),
-			COALESCE(test_paused_seconds, 0)`
+// broadcastColumns are the columns of a broadcast, in the order scanBroadcast reads them.
+const broadcastColumns = `id, workspace_id, name, status, commercial, audience, scheduled_at, test_settings, utm_parameters, metadata,
+			ab_phase, winning_template, winner_selection_origin, test_sent_at, winner_sent_at, test_paused_seconds, audience_total,
+			created_at, updated_at, started_at, completed_at, cancelled_at, paused_at, pause_cause, pause_reason, failed_at, failure_reason,
+			data_feed, tracking_mode`
 
 // escapeLikePattern escapes the characters that carry special meaning in a SQL
 // LIKE/ILIKE pattern so a user-provided search term is matched literally.
@@ -101,104 +78,20 @@ func (r *broadcastRepository) CreateBroadcastTx(ctx context.Context, tx *sql.Tx,
 	broadcast.CreatedAt = now
 	broadcast.UpdatedAt = now
 
-	// Insert the broadcast
-	query := `
-		INSERT INTO broadcasts (
-			id,
-			workspace_id,
-			name,
-			status,
-			audience,
-			schedule,
-			test_settings,
-			utm_parameters,
-			metadata,
-			winning_template,
-			test_sent_at,
-			winner_sent_at,
-			enqueued_count,
-			created_at,
-			updated_at,
-			started_at,
-			completed_at,
-			cancelled_at,
-			paused_at,
-			pause_reason,
-			data_feed,
-			tracking_mode,
-			test_phase_recipient_count,
-			winner_phase_recipient_count
-		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, NULLIF($22, ''), $23, $24
-		)
-	`
-
-	_, err := tx.ExecContext(ctx, query,
-		broadcast.ID,
-		broadcast.WorkspaceID,
-		broadcast.Name,
-		broadcast.Status,
-		broadcast.Audience,
-		broadcast.Schedule,
-		broadcast.TestSettings,
-		broadcast.UTMParameters,
-		broadcast.Metadata,
-		broadcast.WinningTemplate,
-		broadcast.TestSentAt,
-		broadcast.WinnerSentAt,
-		broadcast.EnqueuedCount,
-		broadcast.CreatedAt,
-		broadcast.UpdatedAt,
-		broadcast.StartedAt,
-		broadcast.CompletedAt,
-		broadcast.CancelledAt,
-		broadcast.PausedAt,
-		broadcast.PauseReason,
-		broadcast.DataFeed,
-		broadcast.TrackingMode,
-		broadcast.TestPhaseRecipientCount,
-		broadcast.WinnerPhaseRecipientCount,
-	)
-
+	_, err := tx.ExecContext(ctx, `
+		INSERT INTO broadcasts (id, workspace_id, name, status, commercial, audience, test_settings, utm_parameters, metadata, data_feed,
+			tracking_mode, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULLIF($11, ''), $12, $13)`,
+		broadcast.ID, broadcast.WorkspaceID, broadcast.Name, broadcast.Status, broadcast.Commercial, broadcast.Audience, broadcast.TestSettings,
+		broadcast.UTMParameters, broadcast.Metadata, broadcast.DataFeed, broadcast.TrackingMode, broadcast.CreatedAt, broadcast.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("failed to create broadcast: %w", err)
 	}
-
 	return nil
 }
 
-// getBroadcastQuery reads one broadcast by id; GetBroadcast and getBroadcastTx
-// share it so the columns scanBroadcast expects are listed once.
-const getBroadcastQuery = `
-		SELECT
-			id,
-			workspace_id,
-			name,
-			status,
-			audience,
-			schedule,
-			test_settings,
-			utm_parameters,
-			metadata,
-			winning_template,
-			test_sent_at,
-			winner_sent_at,
-			enqueued_count,
-			created_at,
-			updated_at,
-			started_at,
-			completed_at,
-			cancelled_at,
-			paused_at,
-			pause_reason,
-			data_feed,
-			tracking_mode,
-			COALESCE(test_phase_recipient_count, 0),
-			COALESCE(winner_phase_recipient_count, 0),
-			COALESCE(test_paused_seconds, 0)
-		FROM broadcasts
-		WHERE id = $1 AND workspace_id = $2
-	`
+// getBroadcastQuery reads one broadcast. A deleted one exists for its web version only.
+const getBroadcastQuery = `SELECT ` + broadcastColumns + ` FROM broadcasts WHERE id = $1 AND workspace_id = $2 AND deleted_at IS NULL`
 
 // GetBroadcast retrieves a broadcast by ID
 func (r *broadcastRepository) GetBroadcast(ctx context.Context, workspaceID, id string) (*domain.Broadcast, error) {
@@ -208,9 +101,7 @@ func (r *broadcastRepository) GetBroadcast(ctx context.Context, workspaceID, id 
 		return nil, fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 
-	query := getBroadcastQuery
-
-	row := workspaceDB.QueryRowContext(ctx, query, id, workspaceID)
+	row := workspaceDB.QueryRowContext(ctx, getBroadcastQuery, id, workspaceID)
 
 	broadcast, err := scanBroadcast(row)
 	if err == sql.ErrNoRows {
@@ -221,306 +112,13 @@ func (r *broadcastRepository) GetBroadcast(ctx context.Context, workspaceID, id 
 	}
 
 	return broadcast, nil
-}
-
-// GetBroadcastTx retrieves a broadcast by ID within a transaction
-func (r *broadcastRepository) GetBroadcastTx(ctx context.Context, tx *sql.Tx, workspaceID, id string) (*domain.Broadcast, error) {
-	return r.getBroadcastTx(ctx, tx, workspaceID, id, "")
-}
-
-// GetBroadcastForUpdateTx retrieves a broadcast by ID within a transaction and
-// locks its row until the transaction ends.
-func (r *broadcastRepository) GetBroadcastForUpdateTx(ctx context.Context, tx *sql.Tx, workspaceID, id string) (*domain.Broadcast, error) {
-	return r.getBroadcastTx(ctx, tx, workspaceID, id, "FOR UPDATE")
-}
-
-func (r *broadcastRepository) getBroadcastTx(ctx context.Context, tx *sql.Tx, workspaceID, id, lock string) (*domain.Broadcast, error) {
-	query := getBroadcastQuery + lock
-
-	row := tx.QueryRowContext(ctx, query, id, workspaceID)
-
-	broadcast, err := scanBroadcast(row)
-	if err == sql.ErrNoRows {
-		return nil, &domain.ErrBroadcastNotFound{ID: id}
-	}
-	if err != nil {
-		return nil, fmt.Errorf("failed to get broadcast: %w", err)
-	}
-
-	return broadcast, nil
-}
-
-// UpdateBroadcast updates an existing broadcast
-func (r *broadcastRepository) UpdateBroadcast(ctx context.Context, broadcast *domain.Broadcast) error {
-	return r.WithTransaction(ctx, broadcast.WorkspaceID, func(tx *sql.Tx) error {
-		return r.UpdateBroadcastTx(ctx, tx, broadcast)
-	})
-}
-
-// UpdateBroadcastTx updates an existing broadcast within a transaction
-func (r *broadcastRepository) UpdateBroadcastTx(ctx context.Context, tx *sql.Tx, broadcast *domain.Broadcast) error {
-	// Update the timestamp
-	broadcast.UpdatedAt = time.Now().UTC()
-
-	query := `
-		UPDATE broadcasts SET
-			name = $3,
-			status = $4,
-			audience = $5,
-			schedule = $6,
-			test_settings = $7,
-			utm_parameters = $8,
-			metadata = $9,
-			winning_template = $10,
-			test_sent_at = $11,
-			winner_sent_at = $12,
-			updated_at = $13,
-			started_at = COALESCE($14, started_at),
-			completed_at = $15,
-			cancelled_at = $16,
-			paused_at = $17,
-			pause_reason = $18,
-			enqueued_count = $19,
-			data_feed = $20,
-			tracking_mode = NULLIF($21, ''),
-			test_phase_recipient_count = $22,
-			winner_phase_recipient_count = $23
-		WHERE id = $1 AND workspace_id = $2
-			AND status != 'cancelled'
-			AND status != 'processed'
-	`
-
-	result, err := tx.ExecContext(ctx, query,
-		broadcast.ID,
-		broadcast.WorkspaceID,
-		broadcast.Name,
-		broadcast.Status,
-		broadcast.Audience,
-		broadcast.Schedule,
-		broadcast.TestSettings,
-		broadcast.UTMParameters,
-		broadcast.Metadata,
-		broadcast.WinningTemplate,
-		broadcast.TestSentAt,
-		broadcast.WinnerSentAt,
-		broadcast.UpdatedAt,
-		broadcast.StartedAt,
-		broadcast.CompletedAt,
-		broadcast.CancelledAt,
-		broadcast.PausedAt,
-		broadcast.PauseReason,
-		broadcast.EnqueuedCount,
-		broadcast.DataFeed,
-		broadcast.TrackingMode,
-		broadcast.TestPhaseRecipientCount,
-		broadcast.WinnerPhaseRecipientCount,
-	)
-
-	if err != nil {
-		return fmt.Errorf("failed to update broadcast: %w", err)
-	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("failed to get rows affected: %w", err)
-	}
-
-	if rowsAffected == 0 {
-		return &domain.ErrBroadcastNotFound{ID: broadcast.ID}
-	}
-
-	return nil
-}
-
-// UpdateBroadcastStatusTx updates only the status-lifecycle fields. Unlike
-// UpdateBroadcastTx it does not enforce the "not already terminal" guard,
-// so pause/resume/cancel flows can transition a Processed broadcast.
-// Only updates: status, started_at, completed_at, cancelled_at, paused_at,
-// pause_reason, updated_at.
-//
-// started_at, here and in UpdateBroadcastTx, is only ever set, never cleared: a nil start
-// date keeps the stored one. A sending run stamps it with MarkBroadcastStarted while a
-// cancel or an update holding an older copy of the broadcast may be writing it back.
-func (r *broadcastRepository) UpdateBroadcastStatusTx(ctx context.Context, tx *sql.Tx, broadcast *domain.Broadcast) error {
-	broadcast.UpdatedAt = time.Now().UTC()
-
-	query := `
-		UPDATE broadcasts SET
-			status = $3,
-			started_at = COALESCE($4, started_at),
-			completed_at = $5,
-			cancelled_at = $6,
-			paused_at = $7,
-			pause_reason = $8,
-			updated_at = $9
-		WHERE id = $1 AND workspace_id = $2
-	`
-
-	result, err := tx.ExecContext(ctx, query,
-		broadcast.ID,
-		broadcast.WorkspaceID,
-		broadcast.Status,
-		broadcast.StartedAt,
-		broadcast.CompletedAt,
-		broadcast.CancelledAt,
-		broadcast.PausedAt,
-		broadcast.PauseReason,
-		broadcast.UpdatedAt,
-	)
-	if err != nil {
-		return fmt.Errorf("failed to update broadcast status: %w", err)
-	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("failed to get rows affected: %w", err)
-	}
-	if rowsAffected == 0 {
-		return &domain.ErrBroadcastNotFound{ID: broadcast.ID}
-	}
-	return nil
-}
-
-// MarkBroadcastStarted sets started_at only while it is NULL, in a single statement, so a
-// start date already stored is never overwritten and no column a concurrent writer may be
-// changing (status, counters) is written. No row written means the date was already set
-// or the broadcast is gone; neither is an error for the caller, which only records a start.
-func (r *broadcastRepository) MarkBroadcastStarted(ctx context.Context, workspaceID, broadcastID string, startedAt time.Time) error {
-	db, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
-	if err != nil {
-		return fmt.Errorf("failed to get workspace connection: %w", err)
-	}
-
-	query := `UPDATE broadcasts SET started_at = $3 WHERE id = $1 AND workspace_id = $2 AND started_at IS NULL`
-	if _, err := db.ExecContext(ctx, query, broadcastID, workspaceID, startedAt); err != nil {
-		return fmt.Errorf("failed to mark broadcast started: %w", err)
-	}
-	return nil
-}
-
-// AddTestPauseTx adds seconds to test_paused_seconds, inside tx, if the broadcast is still
-// paused since pausedAt, and reports whether it did. The increment is made on the row, not
-// from a copy, so a write that read the broadcast earlier does not undo it.
-func (r *broadcastRepository) AddTestPauseTx(ctx context.Context, tx *sql.Tx, workspaceID, broadcastID string, pausedAt time.Time, seconds int) (bool, error) {
-	query := `
-		UPDATE broadcasts SET test_paused_seconds = test_paused_seconds + $3
-		WHERE id = $1 AND workspace_id = $2 AND status = 'paused' AND paused_at = $4`
-	result, err := tx.ExecContext(ctx, query, broadcastID, workspaceID, seconds, pausedAt)
-	if err != nil {
-		return false, fmt.Errorf("failed to count the time the A/B test spent paused: %w", err)
-	}
-	n, err := result.RowsAffected()
-	if err != nil {
-		return false, fmt.Errorf("failed to get rows affected: %w", err)
-	}
-	return n > 0, nil
-}
-
-// StartScheduledBroadcast moves a broadcast still scheduled to the status its sending starts
-// in, chosen on the row it writes: testing for an A/B test with no winner yet, processing
-// otherwise. Chosen on the row, a save committed after the caller read the broadcast is
-// taken into account, and the run that starts the sending never writes its own older copy
-// over it. READ COMMITTED whatever the server's default, as UpdateBroadcastStatusUnless: a
-// write waiting on the row lock re-checks the status once the holder commits, so a cancel or
-// a return to draft committed first leaves the row alone.
-func (r *broadcastRepository) StartScheduledBroadcast(ctx context.Context, workspaceID, broadcastID string, at time.Time) (bool, error) {
-	db, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
-	if err != nil {
-		return false, fmt.Errorf("failed to get workspace connection: %w", err)
-	}
-
-	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
-	if err != nil {
-		return false, fmt.Errorf("failed to begin transaction: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	query := `
-		UPDATE broadcasts SET
-			status = CASE
-				WHEN COALESCE((test_settings->>'enabled')::boolean, false) AND winning_template IS NULL
-				THEN 'testing' ELSE 'processing' END,
-			updated_at = $3
-		WHERE id = $1 AND workspace_id = $2 AND status = 'scheduled'`
-
-	result, err := tx.ExecContext(ctx, query, broadcastID, workspaceID, at)
-	if err != nil {
-		return false, fmt.Errorf("failed to start the scheduled broadcast: %w", err)
-	}
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return false, fmt.Errorf("failed to get rows affected: %w", err)
-	}
-	if rowsAffected == 0 {
-		return false, nil
-	}
-	if err := tx.Commit(); err != nil {
-		return false, fmt.Errorf("failed to commit transaction: %w", err)
-	}
-	return true, nil
-}
-
-// UpdateBroadcastStatusUnless writes the status, pause time and pause reason,
-// unless the stored status is one of unless. The condition sits in the UPDATE
-// itself: at READ COMMITTED, a write waiting on the row lock re-checks it once
-// the holder commits, so one of those statuses committed after the caller's
-// read is kept.
-func (r *broadcastRepository) UpdateBroadcastStatusUnless(ctx context.Context, broadcast *domain.Broadcast, unless []domain.BroadcastStatus) (bool, error) {
-	db, err := r.workspaceRepo.GetConnection(ctx, broadcast.WorkspaceID)
-	if err != nil {
-		return false, fmt.Errorf("failed to get workspace connection: %w", err)
-	}
-
-	broadcast.UpdatedAt = time.Now().UTC()
-
-	// pq.Array binds a nil slice as NULL, and status <> ALL(NULL) matches no row.
-	if unless == nil {
-		unless = []domain.BroadcastStatus{}
-	}
-
-	// READ COMMITTED whatever the server's default: a stricter level fails the
-	// write that waited on the row lock, instead of re-checking the row.
-	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
-	if err != nil {
-		return false, fmt.Errorf("failed to begin transaction: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	query := `
-		UPDATE broadcasts SET status = $3, paused_at = $4, pause_reason = $5, updated_at = $6
-		WHERE id = $1 AND workspace_id = $2 AND status <> ALL($7)`
-
-	result, err := tx.ExecContext(ctx, query,
-		broadcast.ID,
-		broadcast.WorkspaceID,
-		string(broadcast.Status),
-		broadcast.PausedAt,
-		broadcast.PauseReason,
-		broadcast.UpdatedAt,
-		pq.Array(unless),
-	)
-	if err != nil {
-		return false, fmt.Errorf("failed to update broadcast status: %w", err)
-	}
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return false, fmt.Errorf("failed to get rows affected: %w", err)
-	}
-	if rowsAffected == 0 {
-		return false, nil
-	}
-
-	if err := tx.Commit(); err != nil {
-		return false, fmt.Errorf("failed to commit transaction: %w", err)
-	}
-	return true, nil
 }
 
 // broadcastListWhere builds the WHERE clause of broadcasts.list and its arguments,
 // numbering its own placeholders. withStatus false leaves the status filter out, for the
 // status counts.
 func broadcastListWhere(params domain.ListBroadcastsParams, withStatus bool) (string, []interface{}) {
-	conditions := []string{"workspace_id = $1"}
+	conditions := []string{"workspace_id = $1", "deleted_at IS NULL"}
 	args := []interface{}{params.WorkspaceID}
 	next := func(value interface{}) string {
 		args = append(args, value)
@@ -581,7 +179,7 @@ func (r *broadcastRepository) ListBroadcastsTx(ctx context.Context, tx *sql.Tx, 
 	// ties of created_at, so an offset always lands on the same broadcast.
 	dataQuery := fmt.Sprintf(
 		"SELECT %s FROM broadcasts WHERE %s ORDER BY created_at DESC, id DESC LIMIT $%d OFFSET $%d",
-		broadcastListColumns, whereClause, argIdx, argIdx+1,
+		broadcastColumns, whereClause, argIdx, argIdx+1,
 	)
 	dataArgs := append(append([]interface{}{}, args...), params.Limit, params.Offset)
 
@@ -665,108 +263,41 @@ func (r *broadcastRepository) ListBroadcasts(ctx context.Context, params domain.
 	return result, nil
 }
 
-// DeleteBroadcast deletes a broadcast from the database
-func (r *broadcastRepository) DeleteBroadcast(ctx context.Context, workspaceID, id string) error {
-	return r.WithTransaction(ctx, workspaceID, func(tx *sql.Tx) error {
-		return r.DeleteBroadcastTx(ctx, tx, workspaceID, id)
-	})
-}
-
-// DeleteBroadcastTx deletes a broadcast from the database within a transaction
-func (r *broadcastRepository) DeleteBroadcastTx(ctx context.Context, tx *sql.Tx, workspaceID, id string) error {
-	query := `
-		DELETE FROM broadcasts
-		WHERE id = $1 AND workspace_id = $2
-	`
-
-	result, err := tx.ExecContext(ctx, query, id, workspaceID)
-	if err != nil {
-		return fmt.Errorf("failed to delete broadcast: %w", err)
-	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("failed to get rows affected: %w", err)
-	}
-
-	if rowsAffected == 0 {
-		return &domain.ErrBroadcastNotFound{ID: id}
-	}
-
-	return nil
-}
-
-// HasSendActivityTx reports whether the broadcast has an email in the queue or in the message
-// history, both in the workspace database. Each reads an index: idx_email_queue_source and
-// idx_message_history_broadcast_id.
-func (r *broadcastRepository) HasSendActivityTx(ctx context.Context, tx *sql.Tx, broadcastID string) (bool, error) {
-	query := `
-		SELECT
-			EXISTS (SELECT 1 FROM email_queue WHERE source_type = $1 AND source_id = $2)
-			OR EXISTS (SELECT 1 FROM message_history WHERE broadcast_id = $2)
-	`
-	var active bool
-	if err := tx.QueryRowContext(ctx, query, string(domain.EmailQueueSourceBroadcast), broadcastID).Scan(&active); err != nil {
-		return false, fmt.Errorf("failed to read the broadcast's send activity: %w", err)
-	}
-	return active, nil
-}
-
-// scanBroadcast scans a row into a Broadcast struct
+// scanBroadcast reads broadcastColumns.
 func scanBroadcast(scanner interface {
 	Scan(dest ...interface{}) error
 }) (*domain.Broadcast, error) {
 	broadcast := &domain.Broadcast{}
-	var winningTemplate sql.NullString
-	var pauseReason sql.NullString
+	var winningTemplate, winnerOrigin, pauseCause, pauseReason, failureReason, trackingMode sql.NullString
 	var dataFeed domain.DataFeedSettings
-	var trackingMode sql.NullString
 
 	err := scanner.Scan(
-		&broadcast.ID,
-		&broadcast.WorkspaceID,
-		&broadcast.Name,
-		&broadcast.Status,
-		&broadcast.Audience,
-		&broadcast.Schedule,
-		&broadcast.TestSettings,
-		&broadcast.UTMParameters,
-		&broadcast.Metadata,
-		&winningTemplate,
-		&broadcast.TestSentAt,
-		&broadcast.WinnerSentAt,
-		&broadcast.EnqueuedCount,
-		&broadcast.CreatedAt,
-		&broadcast.UpdatedAt,
-		&broadcast.StartedAt,
-		&broadcast.CompletedAt,
-		&broadcast.CancelledAt,
-		&broadcast.PausedAt,
-		&pauseReason,
-		&dataFeed,
-		&trackingMode,
-		&broadcast.TestPhaseRecipientCount,
-		&broadcast.WinnerPhaseRecipientCount,
-		&broadcast.TestPausedSeconds,
+		&broadcast.ID, &broadcast.WorkspaceID, &broadcast.Name, &broadcast.Status, &broadcast.Commercial, &broadcast.Audience,
+		&broadcast.ScheduledAt, &broadcast.TestSettings, &broadcast.UTMParameters, &broadcast.Metadata,
+		&broadcast.ABPhase, &winningTemplate, &winnerOrigin, &broadcast.TestSentAt, &broadcast.WinnerSentAt, &broadcast.TestPausedSeconds, &broadcast.AudienceTotal,
+		&broadcast.CreatedAt, &broadcast.UpdatedAt, &broadcast.StartedAt, &broadcast.CompletedAt, &broadcast.CancelledAt, &broadcast.PausedAt,
+		&pauseCause, &pauseReason, &broadcast.FailedAt, &failureReason,
+		&dataFeed, &trackingMode,
 	)
-
 	if err != nil {
 		return nil, err
 	}
 
-	// Convert sql.NullString to *string
 	if winningTemplate.Valid {
 		broadcast.WinningTemplate = &winningTemplate.String
 	}
 	if pauseReason.Valid {
 		broadcast.PauseReason = &pauseReason.String
 	}
+	broadcast.WinnerSelectionOrigin = domain.BroadcastWinnerOrigin(winnerOrigin.String)
+	broadcast.PauseCause = domain.BroadcastPauseCause(pauseCause.String)
+	broadcast.FailureReason = domain.BroadcastFailureReason(failureReason.String)
 	broadcast.TrackingMode = trackingMode.String
 
 	// Set DataFeed pointer if it has any data
 	if dataFeed.GlobalFeed != nil || dataFeed.RecipientFeed != nil || len(dataFeed.GlobalFeedData) > 0 || dataFeed.GlobalFeedFetchedAt != nil {
 		broadcast.DataFeed = &dataFeed
 	}
-
+	broadcast.FillPreviousFields()
 	return broadcast, nil
 }

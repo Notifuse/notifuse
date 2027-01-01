@@ -441,10 +441,9 @@ func TestStopDuringAnAutomationWebhookLetsItFinish(t *testing.T) {
 func (b *sendingBench) providerPost(path string) (post func(header http.Header, body string) int) {
 	b.t.Helper()
 	received := service.NewInboundWebhookEventService(repository.NewInboundWebhookEventRepository(b.workspaces), ownerAuth{}, b.log, b.workspaces,
-		repository.NewMessageHistoryRepository(b.workspaces), repository.NewContactRepository(b.workspaces), nil, nil)
+		repository.NewMessageHistoryRepository(b.workspaces))
 	received.SetReturns(sending.NewReturns(b.repo, service.SameAddress, 3, b.log), time.Minute)
-	handler := inboundhttp.NewInboundWebhookEventHandler(received, func() ([]byte, error) { return []byte(sendingSecret), nil }, nil, b.log)
-	handler.SetReceiver(received)
+	handler := inboundhttp.NewInboundWebhookEventHandler(received, received, func() ([]byte, error) { return []byte(sendingSecret), nil }, nil, b.log)
 	mux := http.NewServeMux()
 	handler.RegisterRoutes(mux)
 	return func(header http.Header, body string) int {

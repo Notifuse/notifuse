@@ -2,26 +2,21 @@ package service
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"html"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/Notifuse/notifuse/pkg/tracing"
 	"github.com/Notifuse/notifuse/pkg/trackingtoken"
 	"github.com/google/uuid"
-	"go.opencensus.io/trace"
 )
 
 type EmailService struct {
 	// brandName returns the instance brand for the provider test email; nil means Notifuse.
 	brandName func() string
-	// engagement records what the contact does themselves (data retention); nil records nothing.
-	engagement *EngagementRecorder
 	// companyReader reads the companies templates show (contact.company, contact.companies)
 	companyReader    domain.TemplateCompanyReader
 	logger           logger.Logger
@@ -31,7 +26,6 @@ type EmailService struct {
 	workspaceRepo    domain.WorkspaceRepository
 	templateRepo     domain.TemplateRepository
 	templateService  domain.TemplateService
-	messageRepo      domain.MessageHistoryRepository
 	httpClient       domain.HTTPClient
 	webhookEndpoint  string
 	apiEndpoint      string
@@ -44,7 +38,7 @@ type EmailService struct {
 	sendGridService  domain.EmailProviderService
 	// dkimKeys resolves the key SMTP sends are signed with; nil signs nothing.
 	dkimKeys *DKIMKeyStore
-	// interactions records the opens and the clicks; nil records them as before.
+	// interactions records the opens and the clicks.
 	interactions domain.SendInteractions
 }
 
@@ -74,7 +68,6 @@ func NewEmailService(
 	workspaceRepo domain.WorkspaceRepository,
 	templateRepo domain.TemplateRepository,
 	templateService domain.TemplateService,
-	messageRepo domain.MessageHistoryRepository,
 	httpClient domain.HTTPClient,
 	webhookEndpoint string,
 	apiEndpoint string,
@@ -101,7 +94,6 @@ func NewEmailService(
 		workspaceRepo:    workspaceRepo,
 		templateRepo:     templateRepo,
 		templateService:  templateService,
-		messageRepo:      messageRepo,
 		httpClient:       httpClient,
 		webhookEndpoint:  webhookEndpoint,
 		apiEndpoint:      apiEndpoint,
@@ -213,10 +205,13 @@ func (s *EmailService) TestEmailProvider(ctx context.Context, workspaceID string
 	return nil
 }
 
-// SendEmail sends an email using the specified provider
+// SendEmail sends a test email through the provider of the request. The sending engine calls the providers itself.
 func (s *EmailService) SendEmail(ctx context.Context, request domain.SendEmailProviderRequest, isMarketing bool) error {
 	if s.isDemo {
 		return nil
+	}
+	if request.Provider.Kind.IsRetired() {
+		return &domain.ErrProviderRetired{Kind: request.Provider.Kind}
 	}
 
 	if err := s.prepareProviderRequest(ctx, &request); err != nil {
@@ -258,40 +253,17 @@ func (s *EmailService) getProviderService(providerKind domain.EmailProviderKind)
 // maxRecordedClickedURLLength bounds the destination URLs persisted in clicked_links
 const maxRecordedClickedURLLength = domain.MaxClickedURLLength
 
-// failureStatusWriteTimeout bounds the write that records a provider failure on the message.
-// It runs detached from the request, so it needs a deadline of its own.
-const failureStatusWriteTimeout = 5 * time.Second
-
 // VisitLink records a click on a tracked link. ownHosts are the instance's hosts as the
 // click route knows them, each a host[:port] value: the request's Host, the last
 // forwarded hosts of each of X-Forwarded-Host and Forwarded, the API endpoint's host and
 // the workspace's custom endpoint host. verified says the token was signed by the workspace, so the email really
 // carried clickedURL; see MessageHistoryRepository.SetClicked.
 func (s *EmailService) VisitLink(ctx context.Context, messageID string, workspaceID string, clickedURL string, ownHosts []string, verified bool) error {
-	// find the message by id
-	now := time.Now()
 	recorded := sanitizeClickedURL(clickedURL, ownHosts)
-	if s.interactions != nil {
-		if err := s.interactions.RecordClick(ctx, workspaceID, messageID, recorded, verified); err != nil {
-			s.logger.Error(err.Error())
-			return fmt.Errorf("failed to record a click: %w", err)
-		}
-		return nil
-	}
-	err := s.messageRepo.SetClicked(ctx, workspaceID, messageID, now, recorded, verified)
-	if err != nil {
+	if err := s.interactions.RecordClick(ctx, workspaceID, messageID, recorded, verified); err != nil {
 		s.logger.Error(err.Error())
-		return fmt.Errorf("failed to set clicked: %w", err)
+		return fmt.Errorf("failed to record a click: %w", err)
 	}
-
-	// A click is the contact's own action, and counts for the engagement clock, when its
-	// token is verified (a forged click URL proves nothing) and it leads to a real
-	// destination. A link back to the instance (unsubscribe, preferences, web version)
-	// records no destination: an unsubscribe is an opposition, not an interest.
-	if verified && recorded != "" {
-		s.engagement.TouchForMessage(ctx, workspaceID, messageID, now)
-	}
-
 	return nil
 }
 
@@ -417,155 +389,8 @@ func stripQueryParam(rawURL string, name string) string {
 }
 
 func (s *EmailService) OpenEmail(ctx context.Context, messageID string, workspaceID string) error {
-	if s.interactions != nil {
-		if err := s.interactions.RecordOpen(ctx, workspaceID, messageID); err != nil {
-			return fmt.Errorf("failed to record an open: %w", err)
-		}
-		return nil
-	}
-	// find the message by id
-	err := s.messageRepo.SetOpened(ctx, workspaceID, messageID, time.Now())
-	if err != nil {
-		return fmt.Errorf("failed to update message opened: %w", err)
+	if err := s.interactions.RecordOpen(ctx, workspaceID, messageID); err != nil {
+		return fmt.Errorf("failed to record an open: %w", err)
 	}
 	return nil
-}
-
-// SendEmailForTemplate handles sending through the email channel
-func (s *EmailService) SendEmailForTemplate(ctx context.Context, request domain.SendEmailRequest) error {
-	ctx, span := tracing.StartServiceSpan(ctx, "EmailService", "SendEmailForTemplate")
-	defer span.End()
-
-	// Validate request
-	if err := request.Validate(); err != nil {
-		return fmt.Errorf("invalid request: %w", err)
-	}
-
-	span.AddAttributes(
-		trace.StringAttribute("workspace", request.WorkspaceID),
-		trace.StringAttribute("message_id", request.MessageID),
-		trace.StringAttribute("contact.email", request.Contact.Email),
-		trace.StringAttribute("template_id", request.TemplateConfig.TemplateID),
-	)
-
-	s.logger.WithFields(map[string]interface{}{
-		"workspace":   request.WorkspaceID,
-		"message_id":  request.MessageID,
-		"contact":     request.Contact.Email,
-		"template_id": request.TemplateConfig.TemplateID,
-	}).Debug("Preparing to send email notification")
-
-	email, err := s.buildTemplateEmail(ctx, request, nil)
-	if err != nil {
-		return err
-	}
-
-	now := time.Now().UTC()
-
-	// Create message history record, with what the compiled HTML tracks
-	messageHistory := &domain.MessageHistory{
-		ID:                          request.MessageID,
-		ExternalID:                  request.ExternalID,
-		ContactEmail:                request.Contact.Email,
-		ContactID:                   request.Contact.IDPointer(),
-		AutomationID:                request.AutomationID,
-		TransactionalNotificationID: request.TransactionalNotificationID,
-		TemplateID:                  request.TemplateConfig.TemplateID,
-		TemplateVersion:             email.TemplateVersion, // the latest when the email was built: the one sent
-		Channel:                     "email",
-		MessageData:                 email.MessageData,
-		ChannelOptions:              email.ChannelOptions,
-		OpensTracked:                email.OpensTracked,
-		ClicksTracked:               email.ClicksTracked,
-		SentAt:                      now,
-		CreatedAt:                   now,
-		UpdatedAt:                   now,
-	}
-
-	// Save to message history. The row is written before the provider call, so that a
-	// concurrent send with the same external_id finds the key taken here and sends nothing.
-	if err := s.messageRepo.Create(ctx, request.WorkspaceID, email.WorkspaceSecretKey, messageHistory); err != nil {
-		var taken *domain.ErrExternalIDTaken
-		if errors.As(err, &taken) {
-			s.logger.WithFields(map[string]interface{}{
-				"message_id":  request.MessageID,
-				"external_id": taken.ExternalID,
-			}).Info("Another message holds this external_id, not sending")
-			return fmt.Errorf("failed to create message history: %w", err)
-		}
-		s.logger.WithFields(map[string]interface{}{
-			"error":      err.Error(),
-			"message_id": request.MessageID,
-		}).Error("Failed to create message history")
-
-		tracing.MarkSpanError(ctx, err)
-		return fmt.Errorf("failed to create message history: %w", err)
-	}
-
-	tracing.AddAttribute(ctx, "message_history.created", true)
-
-	// Send the email using the email service
-	s.logger.WithFields(map[string]interface{}{
-		"to":         request.Contact.Email,
-		"from":       email.Request.FromAddress,
-		"subject":    email.Request.Subject,
-		"message_id": request.MessageID,
-	}).Debug("Sending email")
-
-	tracing.AddAttribute(ctx, "email.sending", true)
-
-	err = s.SendEmail(ctx, email.Request, false)
-
-	if err != nil {
-		// Record the failure with a targeted status write, not a whole-row update.
-		// Create() encrypted message_data on the way in and left this struct
-		// holding the plaintext template data, so writing the row back from it
-		// would store the blob in clear — and would restore every other column
-		// from a copy taken before the send. The queue worker's upsert leaves the
-		// same columns alone on a retry for the same reason.
-		//
-		// The write runs detached from the request: a caller that hung up during the provider
-		// call cancelled ctx, and the row would otherwise keep looking like a send in flight.
-		// The message keeps its external_id: a replay of the key answers this failed message.
-		errorMsg := err.Error()
-		statusCtx, cancelStatus := context.WithTimeout(context.WithoutCancel(ctx), failureStatusWriteTimeout)
-		updateErr := s.messageRepo.SetStatusesIfNotSet(statusCtx, request.WorkspaceID, []domain.MessageEventUpdate{{
-			ID:         request.MessageID,
-			Event:      domain.MessageEventFailed,
-			Timestamp:  now,
-			StatusInfo: &errorMsg,
-		}})
-		cancelStatus()
-		if updateErr != nil {
-			s.logger.WithFields(map[string]interface{}{
-				"error":      updateErr.Error(),
-				"message_id": request.MessageID,
-			}).Error("Failed to update message history with error status")
-
-			tracing.AddAttribute(ctx, "message_history.update_error", updateErr.Error())
-		}
-
-		s.logger.WithFields(map[string]interface{}{
-			"error":      err.Error(),
-			"message_id": request.MessageID,
-			"to":         request.Contact.Email,
-		}).Error("Failed to send email")
-
-		tracing.MarkSpanError(ctx, err)
-		tracing.AddAttribute(ctx, "email.error", err.Error())
-		return fmt.Errorf("failed to send email: %w", err)
-	}
-
-	s.logger.WithFields(map[string]interface{}{
-		"message_id": request.MessageID,
-		"to":         request.Contact.Email,
-	}).Info("Email sent successfully")
-
-	tracing.AddAttribute(ctx, "email.sent", true)
-	return nil
-}
-
-// SetEngagementRecorder supplies the recorder of the data retention engagement clock.
-func (s *EmailService) SetEngagementRecorder(recorder *EngagementRecorder) {
-	s.engagement = recorder
 }

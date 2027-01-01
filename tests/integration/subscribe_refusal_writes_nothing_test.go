@@ -33,6 +33,8 @@ import (
 // they had opted out of is refused before the insert: nothing is inserted, and the stored
 // opt-out stays for the next insert to restore. Accepted on another list, they are
 // inserted, and the opt-out comes back on the first.
+//
+// Requirements: SEND-084.
 func TestSubscribeRefusalWritesNothing(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -89,8 +91,8 @@ func TestSubscribeRefusalWritesNothing(t *testing.T) {
 			`SELECT status FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`, email, list.ID).Scan(&status))
 		return status
 	}
-	// optedOut creates a contact named Before with the given status on the list.
-	optedOut := func(t *testing.T, status domain.ContactListStatus) string {
+	// newMember creates a contact named Before with the given status on the list.
+	newMember := func(t *testing.T, status domain.ContactListStatus) string {
 		t.Helper()
 		email := fmt.Sprintf("refusal-%s@example.com", strings.ToLower(uuid.New().String()[:12]))
 		_, err := factory.CreateContact(workspace.ID, testutil.WithContactEmail(email), testutil.WithContactName("Before", "Contact"))
@@ -121,24 +123,50 @@ func TestSubscribeRefusalWritesNothing(t *testing.T) {
 		return resp.StatusCode, body.ContactLists[0].Status
 	}
 
-	for _, status := range []domain.ContactListStatus{domain.ContactListStatusUnsubscribed, domain.ContactListStatusBounced, domain.ContactListStatusComplained} {
-		t.Run("lists.subscribe on a "+string(status)+" contact leaves the contact as it was", func(t *testing.T) {
-			email := optedOut(t, status)
+	for name, cause := range map[string]domain.SuppressionCause{
+		"an unsubscribed contact":                                 "",
+		"an unsubscribed contact at an address that hard bounced": domain.SuppressionCauseHardBounce,
+		"an unsubscribed contact at an address that complained":   domain.SuppressionCauseComplaint,
+	} {
+		t.Run("lists.subscribe on "+name+" leaves the contact as it was", func(t *testing.T) {
+			email := newMember(t, domain.ContactListStatusUnsubscribed)
+			if cause != "" {
+				blockAddressForCause(t, db, email, cause)
+			}
 			before := readContact(t, email)
 
 			code, reported := subscribe(t, email, false)
 			assert.Equal(t, http.StatusOK, code)
-			assert.Equal(t, string(status), reported)
+			assert.Equal(t, "unsubscribed", reported)
 
 			after := readContact(t, email)
 			assert.Equal(t, "Before", after.firstName.String, "the refused request's fields are not applied")
 			assert.True(t, before.updatedAt.Equal(after.updatedAt), "updated_at moved from %s to %s", before.updatedAt, after.updatedAt)
-			assert.Equal(t, string(status), listStatus(t, email))
+			assert.Equal(t, "unsubscribed", listStatus(t, email))
+			assert.Equal(t, string(cause), blockingCauses(t, db, email))
+		})
+	}
+
+	// What blocks an address is not a refusal of the list: the request is applied, and the
+	// address stays blocked, even when the request insists.
+	for _, cause := range []domain.SuppressionCause{domain.SuppressionCauseHardBounce, domain.SuppressionCauseComplaint, domain.SuppressionCauseSoftBounce} {
+		t.Run("lists.subscribe on a subscribed contact leaves the address blocked: "+string(cause), func(t *testing.T) {
+			email := newMember(t, domain.ContactListStatusActive)
+			blockAddressForCause(t, db, email, cause)
+
+			for _, resubscribe := range []bool{false, true} {
+				code, reported := subscribe(t, email, resubscribe)
+				assert.Equal(t, http.StatusOK, code)
+				assert.Equal(t, "active", reported)
+				assert.Equal(t, string(cause), blockingCauses(t, db, email))
+			}
+			assert.Equal(t, "After", readContact(t, email).firstName.String)
+			assert.Equal(t, "active", listStatus(t, email))
 		})
 	}
 
 	t.Run("lists.subscribe with resubscribe writes the contact", func(t *testing.T) {
-		email := optedOut(t, domain.ContactListStatusUnsubscribed)
+		email := newMember(t, domain.ContactListStatusUnsubscribed)
 		before := readContact(t, email)
 
 		code, reported := subscribe(t, email, true)
@@ -151,7 +179,7 @@ func TestSubscribeRefusalWritesNothing(t *testing.T) {
 	})
 
 	t.Run("subscribe_contact_to_list refused leaves the contact as it was", func(t *testing.T) {
-		email := optedOut(t, domain.ContactListStatusUnsubscribed)
+		email := newMember(t, domain.ContactListStatusUnsubscribed)
 		before := readContact(t, email)
 
 		result := mcp.call("subscribe_contact_to_list", fmt.Sprintf(`{"workspace_id":%q,"email":%q,"list_id":%q}`,
@@ -167,7 +195,7 @@ func TestSubscribeRefusalWritesNothing(t *testing.T) {
 	// opt-out as a hash
 	deleted := func(t *testing.T) string {
 		t.Helper()
-		email := optedOut(t, domain.ContactListStatusUnsubscribed)
+		email := newMember(t, domain.ContactListStatusUnsubscribed)
 		resp, err := apiKey.PostRaw("/api/contacts.delete", fmt.Sprintf(`{"workspace_id":%q,"email":%q}`, workspace.ID, email))
 		require.NoError(t, err)
 		_, _ = io.Copy(io.Discard, resp.Body)

@@ -42,7 +42,7 @@ func (s *Server) listAnalyticsSchemasTool() *Tool {
 			"Each schema has its measures (counts and aggregates) and its dimensions (the fields to group or filter by, time dimensions included). " +
 			"A member has a name, a type and a title, and a description when the schema gives one. " +
 			"A schema is listed only when the key can read its resource: " +
-			"message_history and email_queue need message_history, contacts needs contacts, broadcasts needs broadcasts, automation_node_executions needs automations, and the web analytics schemas need web_analytics.",
+			"message_history needs message_history, contacts needs contacts, broadcasts needs broadcasts, automation_node_executions needs automations, and the web analytics schemas need web_analytics.",
 		Class: ClassRead,
 		InputSchema: map[string]any{
 			"type": "object",

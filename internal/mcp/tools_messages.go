@@ -111,7 +111,7 @@ type messageSummary struct {
 	CC                          []string   `json:"cc"`
 	BCC                         []string   `json:"bcc"`
 	StatusInfo                  *string    `json:"status_info"`
-	SentAt                      time.Time  `json:"sent_at"`
+	SentAt                      time.Time  `json:"sent_at,omitzero"`
 	DeliveredAt                 *time.Time `json:"delivered_at"`
 	FailedAt                    *time.Time `json:"failed_at"`
 	OpenedAt                    *time.Time `json:"opened_at"`

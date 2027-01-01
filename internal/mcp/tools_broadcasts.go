@@ -25,14 +25,11 @@ const maxReportLinks = 50
 var broadcastStatuses = []string{
 	string(domain.BroadcastStatusDraft),
 	string(domain.BroadcastStatusScheduled),
-	string(domain.BroadcastStatusProcessing),
+	string(domain.BroadcastStatusSending),
 	string(domain.BroadcastStatusPaused),
-	string(domain.BroadcastStatusProcessed),
+	string(domain.BroadcastStatusCompleted),
 	string(domain.BroadcastStatusCancelled),
 	string(domain.BroadcastStatusFailed),
-	string(domain.BroadcastStatusTesting),
-	string(domain.BroadcastStatusTestCompleted),
-	string(domain.BroadcastStatusWinnerSelected),
 }
 
 var broadcastsRead = Pair{Resource: domain.PermissionResourceBroadcasts, Verb: domain.PermissionTypeRead}
@@ -344,23 +341,21 @@ type broadcastDataFeed struct {
 }
 
 type broadcastDetail struct {
-	ID                        string                `json:"id"`
-	Name                      string                `json:"name"`
-	Status                    string                `json:"status"`
-	Audience                  broadcastAudience     `json:"audience"`
-	Schedule                  broadcastSchedule     `json:"schedule"`
-	TestSettings              broadcastTestSettings `json:"test_settings"`
-	UTMParameters             *broadcastUTM         `json:"utm_parameters"`
-	TrackingMode              string                `json:"tracking_mode"`
-	DataFeed                  *broadcastDataFeed    `json:"data_feed"`
-	Metadata                  any                   `json:"metadata"`
-	WinningTemplate           *string               `json:"winning_template"`
-	TestSentAt                *time.Time            `json:"test_sent_at"`
-	WinnerSentAt              *time.Time            `json:"winner_sent_at"`
-	TestPhaseRecipientCount   int                   `json:"test_phase_recipient_count"`
-	WinnerPhaseRecipientCount int                   `json:"winner_phase_recipient_count"`
-	TestPausedSeconds         int                   `json:"test_paused_seconds"`
-	EnqueuedCount             int                   `json:"enqueued_count"`
+	ID                string                `json:"id"`
+	Name              string                `json:"name"`
+	Status            string                `json:"status"`
+	Audience          broadcastAudience     `json:"audience"`
+	Schedule          broadcastSchedule     `json:"schedule"`
+	TestSettings      broadcastTestSettings `json:"test_settings"`
+	UTMParameters     *broadcastUTM         `json:"utm_parameters"`
+	TrackingMode      string                `json:"tracking_mode"`
+	DataFeed          *broadcastDataFeed    `json:"data_feed"`
+	Metadata          any                   `json:"metadata"`
+	WinningTemplate   *string               `json:"winning_template"`
+	TestSentAt        *time.Time            `json:"test_sent_at"`
+	WinnerSentAt      *time.Time            `json:"winner_sent_at"`
+	TestPausedSeconds int                   `json:"test_paused_seconds"`
+	EnqueuedCount     int                   `json:"enqueued_count"`
 	broadcastTimes
 	Truncation
 }
@@ -404,14 +399,12 @@ func projectBroadcast(broadcast *domain.Broadcast) broadcastDetail {
 			TestDurationHours:    settings.TestDurationHours,
 			Variations:           []broadcastVariation{},
 		},
-		TrackingMode:              broadcastTrackingMode(broadcast.TrackingMode),
-		WinningTemplate:           broadcast.WinningTemplate,
-		TestSentAt:                broadcast.TestSentAt,
-		WinnerSentAt:              broadcast.WinnerSentAt,
-		TestPhaseRecipientCount:   broadcast.TestPhaseRecipientCount,
-		WinnerPhaseRecipientCount: broadcast.WinnerPhaseRecipientCount,
-		TestPausedSeconds:         broadcast.TestPausedSeconds,
-		EnqueuedCount:             broadcast.EnqueuedCount,
+		TrackingMode:      broadcastTrackingMode(broadcast.TrackingMode),
+		WinningTemplate:   broadcast.WinningTemplate,
+		TestSentAt:        broadcast.TestSentAt,
+		WinnerSentAt:      broadcast.WinnerSentAt,
+		TestPausedSeconds: broadcast.TestPausedSeconds,
+		EnqueuedCount:     broadcast.EnqueuedCount,
 	}
 	out.Name = out.Text("name", broadcast.Name)
 	for i, variation := range settings.Variations {
@@ -898,11 +891,6 @@ func (s *Server) updateBroadcastTool() *Tool {
 	}
 }
 
-// updatableBroadcastStatuses are the statuses broadcasts.update accepts.
-var updatableBroadcastStatuses = []domain.BroadcastStatus{
-	domain.BroadcastStatusDraft, domain.BroadcastStatusScheduled, domain.BroadcastStatusPaused,
-}
-
 func (s *Server) updateBroadcast(ctx context.Context, call *Call) (any, error) {
 	args := call.Args
 	id, _ := args["broadcast_id"].(string)
@@ -929,11 +917,8 @@ func (s *Server) updateBroadcast(ctx context.Context, call *Call) (any, error) {
 		return nil, toolErr
 	}
 
-	// The service checks the request against the broadcast under its lock, but
-	// answers its refusals untyped. The same checks run here first on the row
-	// as it stands, so a refusal comes back as invalid_state or validation. The
-	// row also gives the name, which the request requires even when unchanged,
-	// and the senders the stored variations chose.
+	// The broadcast gives the name, which the request requires even when
+	// unchanged, and the senders the stored variations chose.
 	stored, err := s.deps.BroadcastRows.GetBroadcast(ctx, call.WorkspaceID, id)
 	if err != nil {
 		return nil, err
@@ -942,9 +927,6 @@ func (s *Server) updateBroadcast(ctx context.Context, call *Call) (any, error) {
 		return nil, &domain.ErrBroadcastNotFound{ID: id}
 	}
 	call.Audit.SetTarget("", "", stored.Name)
-	if !slices.Contains(updatableBroadcastStatuses, stored.Status) {
-		return nil, domain.NewInvalidStateError("broadcast", stored.ID, "update", string(stored.Status))
-	}
 
 	fields := map[string]any{"workspace_id": call.WorkspaceID, "id": id, "name": stored.Name}
 	copyArgs(args, fields, map[string]string{"name": "name", "utm_parameters": "utm_parameters", "tracking_mode": "tracking_mode", "metadata": "metadata"})
@@ -963,15 +945,10 @@ func (s *Server) updateBroadcast(ctx context.Context, call *Call) (any, error) {
 	if testSettings, ok := testSettingsFromArgs(args, senders); ok {
 		fields["test_settings"] = testSettings
 	}
-	// The schedule is never sent: an empty one would clear it.
 
 	var req domain.UpdateBroadcastRequest
 	if err := requestFromJSON(fields, &req); err != nil {
 		return nil, validationError("invalid arguments: %v", err)
-	}
-	check := *stored
-	if _, err := req.Validate(&check); err != nil {
-		return nil, validationError("%v", err)
 	}
 	broadcast, err := s.deps.Broadcasts.UpdateBroadcast(ctx, &req)
 	if err != nil {
@@ -1204,10 +1181,9 @@ func (s *Server) scheduleBroadcast(ctx context.Context, call *Call) (any, error)
 	if err := s.deps.Broadcasts.ScheduleBroadcast(ctx, &req); err != nil {
 		return nil, err
 	}
-	s.auditBroadcastAudience(ctx, call, id)
 	status := domain.BroadcastStatusScheduled
-	if req.SendNow {
-		status = domain.BroadcastStatusProcessing
+	if broadcast := s.auditBroadcastAudience(ctx, call, id); broadcast != nil {
+		status = broadcast.Status
 	}
 	return scheduleBroadcastOutput{Workspace: call.WorkspaceRef(), BroadcastID: id, Status: string(status), ScheduledAt: scheduledAt}, nil
 }
@@ -1255,9 +1231,12 @@ func (s *Server) selectBroadcastWinner(ctx context.Context, call *Call) (any, er
 	if err := s.deps.Broadcasts.SelectWinner(ctx, call.WorkspaceID, id, templateID); err != nil {
 		return nil, err
 	}
-	s.auditBroadcastAudience(ctx, call, id)
+	status := domain.BroadcastStatusSending
+	if broadcast := s.auditBroadcastAudience(ctx, call, id); broadcast != nil {
+		status = broadcast.Status
+	}
 	return selectBroadcastWinnerOutput{
-		Workspace: call.WorkspaceRef(), BroadcastID: id, WinningTemplate: templateID, Status: string(domain.BroadcastStatusWinnerSelected),
+		Workspace: call.WorkspaceRef(), BroadcastID: id, WinningTemplate: templateID, Status: string(status),
 	}, nil
 }
 
@@ -1397,11 +1376,11 @@ func (s *Server) unscheduleBroadcastTool() *Tool {
 	return &Tool{
 		Name:  "unschedule_broadcast",
 		Title: "Unschedule broadcast",
-		Description: "Sends a scheduled broadcast back to draft and removes its send task, so it sends nothing. " +
+		Description: "Sends a scheduled broadcast back to draft, so it sends nothing. " +
 			"It keeps its date and time, and can be edited, then scheduled again with schedule_broadcast. " +
 			"A broadcast that is already a draft answers success with already set to true, whether or not it was ever scheduled, so calling it again is safe: check status in the result. " +
-			"Once its sending has started, it answers a validation error: cancel it with cancel_broadcast instead. " +
-			"Any other status, such as cancelled, answers a validation error too.",
+			"Once one of its emails exists, it answers invalid_state: cancel it with cancel_broadcast instead. " +
+			"Any other status, such as cancelled, answers invalid_state too.",
 		Class:       ClassWrite,
 		Idempotent:  boolPtr(true),
 		Pairs:       []Pair{broadcastsWrite},
@@ -1421,13 +1400,10 @@ func (s *Server) unscheduleBroadcast(ctx context.Context, call *Call) (any, erro
 		return nil, validationError("invalid arguments: %v", err)
 	}
 	out := broadcastStateOutput{Workspace: call.WorkspaceRef(), BroadcastID: id, Status: string(domain.BroadcastStatusDraft)}
-	// The service reads the status under the broadcast's row lock, and refuses a
-	// draft without a send task with its own error type. It cannot tell a replay
-	// from a draft that was never scheduled, so both answer already.
+	// A draft that was never scheduled cannot be told from a replay: both answer already.
 	err := s.deps.Broadcasts.UnscheduleBroadcast(ctx, &req)
-	var notScheduled *domain.BroadcastNotScheduledError
 	switch {
-	case errors.As(err, &notScheduled):
+	case alreadyIn(err, domain.BroadcastStatusDraft):
 		out.Already = true
 		call.Audit.AddMetadata("already", true)
 	case err != nil:
@@ -1441,8 +1417,8 @@ func (s *Server) deleteBroadcastTool() *Tool {
 		Name:  "delete_broadcast",
 		Title: "Delete broadcast",
 		Description: "Deletes a broadcast for good. Messages already sent keep their history. This cannot be undone, so confirm with the user first. " +
-			"A broadcast that is sending, paused or in an A/B test answers invalid_state, and so does one whose queue still holds emails to send: cancel it with cancel_broadcast first. " +
-			"A scheduled broadcast answers invalid_state too: send it back to draft first with unschedule_broadcast, which removes its send task, or cancel it with cancel_broadcast. " +
+			"A broadcast that is sending or paused answers invalid_state: cancel it with cancel_broadcast first. " +
+			"A scheduled broadcast answers invalid_state too: send it back to draft first with unschedule_broadcast, or cancel it with cancel_broadcast. " +
 			"Returns not_found for a broadcast that does not exist, which is also what a repeated call answers.",
 		Class:       ClassDestructive,
 		Pairs:       []Pair{broadcastsWrite},
@@ -1471,9 +1447,6 @@ func (s *Server) deleteBroadcast(ctx context.Context, call *Call) (any, error) {
 		return nil, &domain.ErrBroadcastNotFound{ID: id}
 	}
 	call.Audit.SetTarget("", "", broadcast.Name)
-	// The service refuses a broadcast that can still send, or whose queue still
-	// holds emails, under the broadcast's row lock: its InvalidStateError answers
-	// invalid_state with the status it read.
 	var req domain.DeleteBroadcastRequest
 	if err := requestFromJSON(map[string]any{"workspace_id": call.WorkspaceID, "id": id}, &req); err != nil {
 		return nil, validationError("invalid arguments: %v", err)
@@ -1486,7 +1459,7 @@ func (s *Server) deleteBroadcast(ctx context.Context, call *Call) (any, error) {
 			return nil, &ToolError{
 				Code:    CodeInvalidState,
 				Status:  invalid.Status,
-				Message: fmt.Sprintf("cannot delete broadcast %s: it is scheduled. Send it back to draft with unschedule_broadcast, which removes its send task, or cancel it with cancel_broadcast.", id),
+				Message: fmt.Sprintf("cannot delete broadcast %s: it is scheduled. Send it back to draft with unschedule_broadcast, or cancel it with cancel_broadcast.", id),
 			}
 		}
 		return nil, err

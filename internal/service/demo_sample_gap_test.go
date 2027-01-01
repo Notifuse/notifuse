@@ -66,19 +66,17 @@ func demoGapService(t *testing.T, contactAuth *mocks.MockAuthService) *demoGapDe
 		mocks.NewMockContactListRepository(ctrl),
 		mocks.NewMockContactRepository(ctrl),
 		mocks.NewMockMessageHistoryRepository(ctrl),
-		authOK, nil, log, "", cache.NewInMemoryCache(time.Hour),
+		authOK, log, "", cache.NewInMemoryCache(time.Hour),
 	)
 
 	d.contactRepo = mocks.NewMockContactRepository(ctrl)
 	d.msgHistory = mocks.NewMockMessageHistoryRepository(ctrl)
 	contactService := NewContactService(
 		d.contactRepo, wsRepo, contactAuth,
-		d.msgHistory,
 		mocks.NewMockInboundWebhookEventRepository(ctrl),
 		mocks.NewMockContactListRepository(ctrl),
 		mocks.NewMockContactTimelineRepository(ctrl),
 		nil,
-		mocks.NewMockEmailQueueRepository(ctrl),
 		mocks.NewMockCustomEventRepository(ctrl),
 		mocks.NewMockSegmentRepository(ctrl),
 		mocks.NewMockContactSegmentQueueRepository(ctrl),
@@ -231,7 +229,6 @@ func TestDemoService_AddSampleData_GapMessageHistoryFailureAborts(t *testing.T) 
 	defer deps.ctrl.Finish()
 	demoGapBroadcastExpectations(deps)
 	deps.repo.EXPECT().CreateBroadcast(gomock.Any(), gomock.Any()).Return(nil).Times(4)
-	broadcastRepo.EXPECT().UpdateBroadcast(gomock.Any(), gomock.Any()).Times(0) // step 7 aborts before they are marked as sent
 	d.svc.broadcastService = svcB.broadcastService
 	d.svc.broadcastRepo = broadcastRepo
 
@@ -247,7 +244,7 @@ func TestDemoService_AddSampleData_GapMessageHistoryFailureAborts(t *testing.T) 
 	templateSvc.EXPECT().GetTemplateByID(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
 		Return(&domain.Template{ID: "password-reset"}, nil).AnyTimes()
 	d.svc.transactionalNotificationService = NewTransactionalNotificationService(
-		txRepo, mocks.NewMockMessageHistoryRepository(ctrl), templateSvc,
+		txRepo, templateSvc,
 		mocks.NewMockContactService(ctrl), mocks.NewMockEmailServiceInterface(ctrl),
 		txAuth, logger.NewLoggerWithLevel("disabled"),
 		mocks.NewMockWorkspaceRepository(ctrl), mocks.NewMockListRepository(ctrl), "",
@@ -296,7 +293,6 @@ func TestDemoService_AddSampleData_GapFullSuccessNonFatalStepsDegrade(t *testing
 	defer deps.ctrl.Finish()
 	demoGapBroadcastExpectations(deps)
 	deps.repo.EXPECT().CreateBroadcast(gomock.Any(), gomock.Any()).Return(nil).Times(4)
-	broadcastRepo.EXPECT().UpdateBroadcast(gomock.Any(), gomock.Any()).Return(nil).Times(4)
 	d.svc.broadcastService = svcB.broadcastService
 	d.svc.broadcastRepo = broadcastRepo
 
@@ -311,7 +307,7 @@ func TestDemoService_AddSampleData_GapFullSuccessNonFatalStepsDegrade(t *testing
 	templateSvc.EXPECT().GetTemplateByID(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
 		Return(&domain.Template{ID: "password-reset"}, nil).AnyTimes()
 	d.svc.transactionalNotificationService = NewTransactionalNotificationService(
-		txRepo, mocks.NewMockMessageHistoryRepository(ctrl), templateSvc,
+		txRepo, templateSvc,
 		mocks.NewMockContactService(ctrl), mocks.NewMockEmailServiceInterface(ctrl),
 		txAuth, logger.NewLoggerWithLevel("disabled"),
 		mocks.NewMockWorkspaceRepository(ctrl), mocks.NewMockListRepository(ctrl), "",
@@ -320,11 +316,13 @@ func TestDemoService_AddSampleData_GapFullSuccessNonFatalStepsDegrade(t *testing
 	wsRepo := mocks.NewMockWorkspaceRepository(ctrl)
 	wsRepo.EXPECT().GetByID(gomock.Any(), "ws-gap").
 		Return(&domain.Workspace{ID: "ws-gap", Settings: domain.WorkspaceSettings{SecretKey: "sk"}}, nil).Times(1)
-	// Step 7b dates the broadcasts it marked as sent.
+	// Step 7b writes the broadcasts as sent. Nobody received them: no email is left to complete.
 	db, dbMock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer db.Close()
-	dbMock.ExpectExec("UPDATE broadcasts").WillReturnResult(sqlmock.NewResult(0, 4))
+	for range 4 { // the four sample broadcasts created above
+		dbMock.ExpectExec("UPDATE broadcasts").WillReturnResult(sqlmock.NewResult(0, 1))
+	}
 	wsRepo.EXPECT().GetConnection(gomock.Any(), "ws-gap").Return(db, nil).Times(1)
 	d.svc.workspaceRepo = wsRepo
 
@@ -459,14 +457,8 @@ func TestDemoService_DeliveredWebhookGap_ExactBatchRows(t *testing.T) {
 			return nil
 		}).Times(1)
 
-	// As ProcessWebhook does, the hard-bounced address is bounced on every list it is on.
-	contacts := mocks.NewMockContactRepository(ctrl)
-	// At the bounce, not at the seed: the list change shows on the contact's timeline.
-	contacts.EXPECT().MarkEmailsAsBouncedAt(gomock.Any(), "ws-gap", map[string]time.Time{"d@example.com": demoGapDeliveredAt.Add(-time.Minute)}).Return(nil).Times(1)
-
 	svc := demoGapWebhookSvc(t, wsRepo, events, true)
 	svc.messageHistoryRepo = msgHistory
-	svc.contactRepo = contacts
 	bouncedAt := demoGapDeliveredAt.Add(-time.Minute)
 	complainedAt := demoGapDeliveredAt.Add(time.Hour)
 	newsletter := "bc-1"

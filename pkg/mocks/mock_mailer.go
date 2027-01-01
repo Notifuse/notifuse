@@ -49,20 +49,6 @@ func (mr *MockMailerMockRecorder) SendChainDown(arg0, arg1, arg2, arg3 interface
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SendChainDown", reflect.TypeOf((*MockMailer)(nil).SendChainDown), arg0, arg1, arg2, arg3)
 }
 
-// SendCircuitBreakerAlert mocks base method.
-func (m *MockMailer) SendCircuitBreakerAlert(arg0, arg1, arg2, arg3, arg4 string) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "SendCircuitBreakerAlert", arg0, arg1, arg2, arg3, arg4)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// SendCircuitBreakerAlert indicates an expected call of SendCircuitBreakerAlert.
-func (mr *MockMailerMockRecorder) SendCircuitBreakerAlert(arg0, arg1, arg2, arg3, arg4 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SendCircuitBreakerAlert", reflect.TypeOf((*MockMailer)(nil).SendCircuitBreakerAlert), arg0, arg1, arg2, arg3, arg4)
-}
-
 // SendDataRetentionPending mocks base method.
 func (m *MockMailer) SendDataRetentionPending(arg0, arg1, arg2 string, arg3 time.Time, arg4 string) error {
 	m.ctrl.T.Helper()

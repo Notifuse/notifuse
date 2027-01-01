@@ -357,6 +357,17 @@ func TestAddressChangeDuringQueueSkipsTheEmail(t *testing.T) {
 		assert.Empty(t, b.transactional.received())
 		b.requireConsistent()
 	})
+	t.Run("while it waits, and another contact takes the address", func(t *testing.T) {
+		b := newSendingBench(t)
+		b.addNotification("order")
+		id := b.send(order("ada@example.test", ""))
+		mustExec(t, b.db, `UPDATE contacts SET email = 'other@example.test'`)
+		mustExec(t, b.db, `INSERT INTO contacts (id, email) VALUES (gen_random_uuid(), 'ada@example.test')`)
+		b.attempt()
+		assert.Equal(t, "skipped:address_changed", b.status(id))
+		assert.Empty(t, b.transactional.received())
+		b.requireConsistent()
+	})
 	t.Run("while the last check waits for the contact", func(t *testing.T) {
 		b := newSendingBench(t)
 		b.addNotification("order")

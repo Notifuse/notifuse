@@ -696,16 +696,14 @@ Content-Type: text/plain
 // TestSMTPBridgeHandlerService_HandleMessage_PermissionParity drives a real
 // TransactionalNotificationService and a real AuthService behind the bridge, and asserts
 // the SMTP path reaches the same verdict as the HTTP path for the same membership row.
-// The bridge used to stamp SystemCallKey, which made every SMTP send unconditional
-// regardless of the key's permissions; a mocked transactional service cannot catch a
-// regression to that, because the gate lives in the service the mock replaces.
+// A bridge that sent as a system call would let every SMTP send through whatever the
+// key's permissions; a mocked transactional service cannot catch that, because the gate lives in the service the mock replaces.
 func TestSMTPBridgeHandlerService_HandleMessage_PermissionParity(t *testing.T) {
 	const (
 		userID         = "api-user-123"
 		workspaceID    = "workspace123"
 		notificationID = "password_reset"
 		recipientEmail = "user@example.com"
-		templateID     = "template-1"
 	)
 
 	emailBody := `From: sender@example.com
@@ -722,31 +720,6 @@ Content-Type: text/plain
 }`
 
 	apiKeyUser := &domain.User{ID: userID, Email: "key@api.example.com", Type: domain.UserTypeAPIKey}
-
-	workspace := &domain.Workspace{
-		ID: workspaceID,
-		Settings: domain.WorkspaceSettings{
-			TransactionalEmailProviderID: "integration-1",
-			SecretKey:                    "test-secret-key",
-		},
-		Integrations: []domain.Integration{{
-			ID:   "integration-1",
-			Type: "email",
-			EmailProvider: domain.EmailProvider{
-				Kind:      domain.EmailProviderKindSparkPost,
-				Senders:   []domain.EmailSender{domain.NewEmailSender("sender@example.com", "Test Sender")},
-				SparkPost: &domain.SparkPostSettings{EncryptedAPIKey: "encrypted-api-key"},
-			},
-		}},
-	}
-
-	notification := &domain.TransactionalNotification{
-		ID:   notificationID,
-		Name: "Password reset",
-		Channels: map[domain.TransactionalChannel]domain.ChannelTemplate{
-			domain.TransactionalChannelEmail: {TemplateID: templateID},
-		},
-	}
 
 	cases := []struct {
 		name        string
@@ -784,7 +757,7 @@ Content-Type: text/plain
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 
-		deps := newParityDeps(t, ctrl, workspace, notification, allowed)
+		deps := newParityDeps(t, ctrl, allowed)
 		deps.workspaceRepo.EXPECT().
 			GetUserWorkspace(gomock.Any(), userID, workspaceID).
 			Return(&domain.UserWorkspace{
@@ -809,11 +782,9 @@ Content-Type: text/plain
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 
-		deps := newParityDeps(t, ctrl, workspace, notification, allowed)
+		deps := newParityDeps(t, ctrl, allowed)
 		deps.authRepo.EXPECT().GetUserByID(gomock.Any(), userID).Return(apiKeyUser, nil)
-		// AuthenticateUserForWorkspace resolves the workspace and the membership row,
-		// then the send fetches the workspace again for its provider settings.
-		deps.workspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(workspace, nil)
+		deps.workspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(&domain.Workspace{ID: workspaceID}, nil)
 		deps.workspaceRepo.EXPECT().
 			GetUserWorkspace(gomock.Any(), userID, workspaceID).
 			Return(&domain.UserWorkspace{
@@ -865,60 +836,39 @@ type parityDeps struct {
 	transactionalService *TransactionalNotificationService
 	workspaceRepo        *mocks.MockWorkspaceRepository
 	authRepo             *mocks.MockAuthRepository
-	// upsertedContact is what the send actually handed the contact service, which is
-	// where the caller's posted body is either passed through or reduced to the email.
-	upsertedContact *domain.Contact
+	// sent is what the engine was given.
+	sent *[]domain.DirectSend
 }
 
-// newParityDeps builds a real transactional service on a real auth service, with
-// repository expectations for the send only when it is expected to get past the gate.
-func newParityDeps(t *testing.T, ctrl *gomock.Controller, workspace *domain.Workspace, notification *domain.TransactionalNotification, allowed bool) *parityDeps {
+// newParityDeps builds a real transactional service on a real auth service. The engine takes the
+// send only when it is expected to get past the gate.
+func newParityDeps(t *testing.T, ctrl *gomock.Controller, allowed bool) *parityDeps {
 	t.Helper()
 
-	workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
-	authRepo := mocks.NewMockAuthRepository(ctrl)
-	transactionalRepo := mocks.NewMockTransactionalNotificationRepository(ctrl)
-	contactService := mocks.NewMockContactService(ctrl)
-	emailService := mocks.NewMockEmailServiceInterface(ctrl)
+	deps := &parityDeps{workspaceRepo: mocks.NewMockWorkspaceRepository(ctrl), authRepo: mocks.NewMockAuthRepository(ctrl)}
 	log := logger.NewLogger()
-
-	deps := &parityDeps{workspaceRepo: workspaceRepo, authRepo: authRepo}
-
 	authService := NewAuthService(AuthServiceConfig{
-		Repository:          authRepo,
-		WorkspaceRepository: workspaceRepo,
+		Repository:          deps.authRepo,
+		WorkspaceRepository: deps.workspaceRepo,
 		GetSecret:           func() ([]byte, error) { return []byte("test-secret-key-for-jwt-signing-minimum-32-chars"), nil },
 		Logger:              log,
 	})
-
-	if allowed {
-		workspaceRepo.EXPECT().GetByID(gomock.Any(), workspace.ID).Return(workspace, nil)
-		transactionalRepo.EXPECT().Get(gomock.Any(), workspace.ID, notification.ID).Return(notification, nil)
-		contactService.EXPECT().
-			UpsertContact(gomock.Any(), workspace.ID, gomock.Any(), gomock.Any()).
-			DoAndReturn(func(_ context.Context, _ string, contact *domain.Contact, _ ...domain.ContactUpsertOption) domain.UpsertContactOperation {
-				deps.upsertedContact = contact
-				return domain.UpsertContactOperation{
-					Contact: &domain.Contact{Email: contact.Email},
-					Email:   contact.Email,
-					Action:  domain.UpsertContactOperationUpdate,
-				}
-			})
-		emailService.EXPECT().SendEmailForTemplate(gomock.Any(), gomock.Any()).Return(nil)
-	}
-
 	deps.transactionalService = NewTransactionalNotificationService(
-		transactionalRepo,
-		mocks.NewMockMessageHistoryRepository(ctrl),
+		mocks.NewMockTransactionalNotificationRepository(ctrl),
 		mocks.NewMockTemplateService(ctrl),
-		contactService,
-		emailService,
+		mocks.NewMockContactService(ctrl),
+		mocks.NewMockEmailServiceInterface(ctrl),
 		authService,
 		log,
-		workspaceRepo,
+		deps.workspaceRepo,
 		mocks.NewMockListRepository(ctrl),
 		"https://api.example.com",
 	)
+	var sender domain.DirectSender = mocks.NewMockDirectSender(ctrl) // expects no send
+	if allowed {
+		sender, deps.sent = recordsSends(ctrl, nil)
+	}
+	deps.transactionalService.SetDirectSender(sender)
 
 	return deps
 }
@@ -927,16 +877,14 @@ func newParityDeps(t *testing.T, ctrl *gomock.Controller, workspace *domain.Work
 // real transactional service to pin the SMTP half of the send-only key's contact
 // containment. The bridge is the wider of the two entry points: it fills CC and BCC from
 // the raw Cc:/Bcc: headers, so a credential that could name an extra recipient would get
-// the rendered subject — Liquid-evaluated against the whole contact record — delivered
+// the rendered subject (Liquid-evaluated against the whole contact record) delivered
 // somewhere the contact is not. A send-only credential setting those headers is refused;
 // one that also holds contacts:read is not.
 func TestSMTPBridgeHandlerService_HandleMessage_ContactScope(t *testing.T) {
 	const (
 		userID         = "api-user-123"
 		workspaceID    = "workspace123"
-		notificationID = "password_reset"
 		recipientEmail = "victim@customer.com"
-		templateID     = "template-1"
 	)
 
 	sendOnly := domain.UserPermissions{
@@ -945,31 +893,6 @@ func TestSMTPBridgeHandlerService_HandleMessage_ContactScope(t *testing.T) {
 	sendAndContacts := domain.UserPermissions{
 		domain.PermissionResourceTransactional: {Write: true},
 		domain.PermissionResourceContacts:      {Read: true, Write: true},
-	}
-
-	workspace := &domain.Workspace{
-		ID: workspaceID,
-		Settings: domain.WorkspaceSettings{
-			TransactionalEmailProviderID: "integration-1",
-			SecretKey:                    "test-secret-key",
-		},
-		Integrations: []domain.Integration{{
-			ID:   "integration-1",
-			Type: "email",
-			EmailProvider: domain.EmailProvider{
-				Kind:      domain.EmailProviderKindSparkPost,
-				Senders:   []domain.EmailSender{domain.NewEmailSender("sender@example.com", "Test Sender")},
-				SparkPost: &domain.SparkPostSettings{EncryptedAPIKey: "encrypted-api-key"},
-			},
-		}},
-	}
-
-	notification := &domain.TransactionalNotification{
-		ID:   notificationID,
-		Name: "Password reset",
-		Channels: map[domain.TransactionalChannel]domain.ChannelTemplate{
-			domain.TransactionalChannelEmail: {TemplateID: templateID},
-		},
 	}
 
 	// A body carrying fields beyond the email, and a header naming a second reader.
@@ -998,7 +921,7 @@ func TestSMTPBridgeHandlerService_HandleMessage_ContactScope(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 
-		deps := newParityDeps(t, ctrl, workspace, notification, allowed)
+		deps := newParityDeps(t, ctrl, allowed)
 		deps.workspaceRepo.EXPECT().
 			GetUserWorkspace(gomock.Any(), userID, workspaceID).
 			Return(&domain.UserWorkspace{
@@ -1018,14 +941,15 @@ func TestSMTPBridgeHandlerService_HandleMessage_ContactScope(t *testing.T) {
 		return deps, bridge.HandleMessage(userID, "sender@example.com", []string{"test@example.com"}, emailBody(bcc))
 	}
 
-	t.Run("send-only credential upserts the email and nothing else", func(t *testing.T) {
+	// The engine writes the email alone for a caller who may not write the contacts.
+	t.Run("send-only credential does not write the contact", func(t *testing.T) {
 		deps, err := send(t, sendOnly, true, "")
 		require.NoError(t, err)
 
-		require.NotNil(t, deps.upsertedContact)
-		assert.Equal(t, recipientEmail, deps.upsertedContact.Email)
-		assert.Nil(t, deps.upsertedContact.FirstName)
-		assert.Nil(t, deps.upsertedContact.CustomString1)
+		require.Len(t, *deps.sent, 1)
+		assert.Equal(t, recipientEmail, (*deps.sent)[0].Contact.Email)
+		assert.False(t, (*deps.sent)[0].CanWriteContacts)
+		assert.Equal(t, domain.SendSourceSMTPRelay, (*deps.sent)[0].Source)
 	})
 
 	t.Run("send-only credential cannot set bcc", func(t *testing.T) {
@@ -1042,8 +966,10 @@ func TestSMTPBridgeHandlerService_HandleMessage_ContactScope(t *testing.T) {
 		deps, err := send(t, sendAndContacts, true, "archive@customer.com")
 		require.NoError(t, err)
 
-		require.NotNil(t, deps.upsertedContact)
-		require.NotNil(t, deps.upsertedContact.FirstName)
-		assert.Equal(t, "Overwritten", deps.upsertedContact.FirstName.String)
+		require.Len(t, *deps.sent, 1)
+		sent := (*deps.sent)[0]
+		assert.True(t, sent.CanWriteContacts)
+		assert.Equal(t, "Overwritten", sent.Contact.FirstName.String)
+		assert.Equal(t, []string{"archive@customer.com"}, sent.EmailOptions.BCC)
 	})
 }

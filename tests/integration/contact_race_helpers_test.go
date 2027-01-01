@@ -12,8 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Notifuse/notifuse/internal/domain"
-	"github.com/Notifuse/notifuse/tests/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -129,34 +127,6 @@ func textIs(column, value string) string {
 	return fmt.Sprintf(`%s = '%s'`, column, strings.ReplaceAll(value, "'", ""))
 }
 
-// sendThrough gives the fixture's workspace an SMTP integration that delivers to the test's
-// own server, and returns its id.
-func (f *deletionFixture) sendThrough(t *testing.T, smtpServer *quotaSMTPServer) string {
-	t.Helper()
-	integration, err := f.suite.DataFactory.SetupWorkspaceWithSMTPProvider(f.workspaceID,
-		testutil.WithIntegrationEmailProvider(domain.EmailProvider{
-			Kind:               domain.EmailProviderKindSMTP,
-			Senders:            []domain.EmailSender{domain.NewEmailSender("noreply@notifuse.test", "Races")},
-			SMTP:               &domain.SMTPSettings{Host: "127.0.0.1", Port: smtpServer.Port(), UseTLS: false},
-			RateLimitPerMinute: 2000,
-		}))
-	require.NoError(t, err)
-	return integration.ID
-}
-
-// queueEmail queues an email written for a contact at an address, as a broadcast or an
-// automation does, and returns its entry.
-func (f *deletionFixture) queueEmail(t *testing.T, integrationID, contactID, email string) *domain.EmailQueueEntry {
-	t.Helper()
-	entry := testutil.CreateTestEmailQueueEntry(integrationID, email, "b-race", domain.EmailQueueSourceBroadcast)
-	entry.ContactID = &contactID
-	entry.Payload.HTMLContent = "<p>Written for " + email + "</p>"
-	queue := f.suite.ServerManager.GetApp().GetEmailQueueRepository()
-	require.NoError(t, queue.Enqueue(f.ctx, f.workspaceID, []*domain.EmailQueueEntry{entry}))
-	require.NotEmpty(t, entry.ID)
-	return entry
-}
-
 // rename gives a contact another address, through the API.
 func (f *deletionFixture) rename(t *testing.T, contactID, to string) (int, string) {
 	t.Helper()
@@ -169,6 +139,20 @@ func (f *deletionFixture) rename(t *testing.T, contactID, to string) (int, strin
 	body, err := f.suite.APIClient.ReadBody(resp)
 	require.NoError(t, err)
 	return resp.StatusCode, body
+}
+
+// sessionsWaitingOnLock counts the sessions of the database that wait on a lock, of any kind, while
+// they run a statement holding the given text. It is how a test proves that an actor really
+// stopped where the test wanted it to.
+func sessionsWaitingOnLock(ctx context.Context, db *sql.DB, statement string) int {
+	var n int
+	err := db.QueryRowContext(ctx, `SELECT count(*) FROM pg_stat_activity
+		WHERE datname = current_database() AND wait_event_type = 'Lock'
+		  AND query LIKE '%' || $1 || '%' AND pid <> pg_backend_pid()`, statement).Scan(&n)
+	if err != nil {
+		return -1
+	}
+	return n
 }
 
 // waitingOn counts the sessions that wait on a lock inside a statement holding the text.

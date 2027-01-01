@@ -88,17 +88,13 @@ func (b *sendingBench) journeyEmail() string {
 	return ids[0]
 }
 
-// newExecutor returns the journeys of one server. A nil sender is the previous engine.
+// newExecutor returns the journeys of one server.
 func (b *sendingBench) newExecutor(sender domain.DirectSender) *service.AutomationExecutor {
-	executor := service.NewAutomationExecutor(
-		repository.NewAutomationRepository(b.workspaces, service.NewAutomationTriggerGenerator(service.NewQueryBuilder()), repository.WithJourneysHeldDuringUpgrades()),
-		repository.NewContactRepository(b.workspaces), b.workspaces, repository.NewContactListRepository(b.workspaces), repository.NewListRepository(b.workspaces),
-		b.templates, repository.NewEmailQueueRepository(b.workspaces), repository.NewContactTimelineRepository(b.workspaces), b.log, "https://api.acme.test",
-		&http.Client{Timeout: raceTimeout}, repository.NewTemplateCompanyRepository(b.workspaces))
-	if sender != nil {
-		executor.SetDirectSender(sender)
-	}
-	return executor
+	return service.NewAutomationExecutor(
+		repository.NewAutomationRepository(b.workspaces, service.NewAutomationTriggerGenerator(service.NewQueryBuilder())),
+		repository.NewContactRepository(b.workspaces), b.workspaces, repository.NewContactListRepository(b.workspaces),
+		b.templates, sender, repository.NewContactTimelineRepository(b.workspaces), b.log,
+		&http.Client{Timeout: raceTimeout})
 }
 
 // runJourneys starts the scheduler of a server until the test ends.
@@ -413,59 +409,51 @@ func slowWebhook(t *testing.T, reached *barrier) (url string, calls *atomic.Int3
 
 // Requirements: SEND-090, SEND-091, SEND-118.
 func TestSlowRunDuringTakeoverKeepsTheJourneyPosition(t *testing.T) {
-	for _, engine := range []string{"previous engine", "sending engine"} {
-		t.Run(engine, func(t *testing.T) {
-			setup := func(t *testing.T) (b *sendingBench, executor func() *service.AutomationExecutor, emails func() int, reached *barrier, calls *atomic.Int32) {
-				b = newSendingBench(t)
-				reached = newBarrier(t, "the webhook")
-				url, calls := slowWebhook(t, reached)
-				b.addAutomation(domain.TemplateCategoryMarketing,
-					step("hook", domain.NodeTypeWebhook, "mail", map[string]interface{}{"url": url}), emailStep("mail", "wait"), delayStep("wait", ""))
-				b.enrol(b.addContact("ada@example.test", "Ada"), "hook")
-				if engine == "previous engine" {
-					return b, func() *service.AutomationExecutor { return b.newExecutor(nil) },
-						func() int { return queryInt(t, b.db, `SELECT count(*) FROM email_queue`) }, reached, calls
-				}
-				return b, func() *service.AutomationExecutor { return b.newExecutor(b.admission) }, b.requests, reached, calls
-			}
-
-			t.Run("another server took the journey over", func(t *testing.T) {
-				b, executor, emails, reached, calls := setup(t)
-				slow := inBackground(t, "the slow run", func() { b.tick(executor()) })
-				reached.wait()
-				b.journeyDue() // its claim ends
-				b.tick(executor())
-				require.Equal(t, "/active", b.journey(), "the other server went on to the delay")
-				require.EqualValues(t, 2, calls.Load())
-				position := queryString(t, b.db, `SELECT scheduled_at::text FROM contact_automations`)
-				reached.open()
-				slow()
-				assert.Equal(t, "/active", b.journey())
-				assert.Equal(t, position, queryString(t, b.db, `SELECT scheduled_at::text FROM contact_automations`), "the slow run moved nothing")
-				assert.Equal(t, 1, emails())
-			})
-
-			t.Run("nobody took it over", func(t *testing.T) {
-				b, executor, emails, reached, calls := setup(t)
-				// The claims of the first step are short: this one ends during the call, and its
-				// token stays the same.
-				mustExec(t, b.db, `CREATE FUNCTION short_claim() RETURNS trigger LANGUAGE plpgsql AS $$
-					BEGIN NEW.scheduled_at := clock_timestamp() + INTERVAL '50 milliseconds'; RETURN NEW; END $$`)
-				mustExec(t, b.db, `CREATE TRIGGER short_claim BEFORE UPDATE ON contact_automations FOR EACH ROW
-					WHEN (NEW.current_node_id = 'hook') EXECUTE FUNCTION short_claim()`)
-				slow := inBackground(t, "the slow run", func() { b.tick(executor()) })
-				reached.wait()
-				b.eventually("the claim ends", func() bool {
-					return queryInt(t, b.db, `SELECT count(*) FROM contact_automations WHERE scheduled_at < clock_timestamp()`) == 1
-				})
-				reached.open()
-				slow()
-				assert.Equal(t, "/active", b.journey())
-				assert.EqualValues(t, 1, calls.Load(), "the webhook is called once")
-				assert.Equal(t, 1, emails())
-			})
-		})
+	setup := func(t *testing.T) (*sendingBench, *barrier, *atomic.Int32) {
+		b := newSendingBench(t)
+		reached := newBarrier(t, "the webhook")
+		url, calls := slowWebhook(t, reached)
+		b.addAutomation(domain.TemplateCategoryMarketing,
+			step("hook", domain.NodeTypeWebhook, "mail", map[string]interface{}{"url": url}), emailStep("mail", "wait"), delayStep("wait", ""))
+		b.enrol(b.addContact("ada@example.test", "Ada"), "hook")
+		return b, reached, calls
 	}
+
+	t.Run("another server took the journey over", func(t *testing.T) {
+		b, reached, calls := setup(t)
+		slow := inBackground(t, "the slow run", func() { b.tick(b.newExecutor(b.admission)) })
+		reached.wait()
+		b.journeyDue() // its claim ends
+		b.tick(b.newExecutor(b.admission))
+		require.Equal(t, "/active", b.journey(), "the other server went on to the delay")
+		require.EqualValues(t, 2, calls.Load())
+		position := queryString(t, b.db, `SELECT scheduled_at::text FROM contact_automations`)
+		reached.open()
+		slow()
+		assert.Equal(t, "/active", b.journey())
+		assert.Equal(t, position, queryString(t, b.db, `SELECT scheduled_at::text FROM contact_automations`), "the slow run moved nothing")
+		assert.Equal(t, 1, b.requests())
+	})
+
+	t.Run("nobody took it over", func(t *testing.T) {
+		b, reached, calls := setup(t)
+		// The claims of the first step are short: this one ends during the call, and its
+		// token stays the same.
+		mustExec(t, b.db, `CREATE FUNCTION short_claim() RETURNS trigger LANGUAGE plpgsql AS $$
+			BEGIN NEW.scheduled_at := clock_timestamp() + INTERVAL '50 milliseconds'; RETURN NEW; END $$`)
+		mustExec(t, b.db, `CREATE TRIGGER short_claim BEFORE UPDATE ON contact_automations FOR EACH ROW
+			WHEN (NEW.current_node_id = 'hook') EXECUTE FUNCTION short_claim()`)
+		slow := inBackground(t, "the slow run", func() { b.tick(b.newExecutor(b.admission)) })
+		reached.wait()
+		b.eventually("the claim ends", func() bool {
+			return queryInt(t, b.db, `SELECT count(*) FROM contact_automations WHERE scheduled_at < clock_timestamp()`) == 1
+		})
+		reached.open()
+		slow()
+		assert.Equal(t, "/active", b.journey())
+		assert.EqualValues(t, 1, calls.Load(), "the webhook is called once")
+		assert.Equal(t, 1, b.requests())
+	})
 }
 
 // pendingReply adds an incoming reply still to be handled, to an email of no automation.
@@ -485,9 +473,12 @@ func TestReplyDuringEmailNodeSendsNothing(t *testing.T) {
 		return b, contact
 	}
 	exitOnReply := func(b *sendingBench, contact *domain.Contact) {
-		exited, err := repository.NewAutomationRepository(b.workspaces, nil).ExitContactJourneysOnReply(context.Background(), b.id, contact.ID, nil, "replied", time.Now().Add(time.Second))
+		b.pendingReply(contact)
+		effects, err := b.repo.ClaimEffects(context.Background(), b.id, []domain.SendEffectKind{domain.SendEffectKindAutomationExitOnReply}, 10)
 		require.NoError(b.t, err)
-		require.Equal(b.t, 1, exited)
+		require.Len(b.t, effects, 1)
+		require.NoError(b.t, b.repo.ApplyEffect(context.Background(), b.id, effects[0]))
+		require.Equal(b.t, "exited", queryString(b.t, b.db, `SELECT status FROM contact_automations`))
 	}
 
 	t.Run("before the step is stored", func(t *testing.T) {

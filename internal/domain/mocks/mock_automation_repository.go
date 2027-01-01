@@ -208,21 +208,6 @@ func (mr *MockAutomationRepositoryMockRecorder) DropAutomationTriggerWithLockTim
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DropAutomationTriggerWithLockTimeout", reflect.TypeOf((*MockAutomationRepository)(nil).DropAutomationTriggerWithLockTimeout), arg0, arg1, arg2)
 }
 
-// ExitContactJourneysOnReply mocks base method.
-func (m *MockAutomationRepository) ExitContactJourneysOnReply(arg0 context.Context, arg1, arg2 string, arg3 *string, arg4 string, arg5 time.Time) (int, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ExitContactJourneysOnReply", arg0, arg1, arg2, arg3, arg4, arg5)
-	ret0, _ := ret[0].(int)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// ExitContactJourneysOnReply indicates an expected call of ExitContactJourneysOnReply.
-func (mr *MockAutomationRepositoryMockRecorder) ExitContactJourneysOnReply(arg0, arg1, arg2, arg3, arg4, arg5 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ExitContactJourneysOnReply", reflect.TypeOf((*MockAutomationRepository)(nil).ExitContactJourneysOnReply), arg0, arg1, arg2, arg3, arg4, arg5)
-}
-
 // GetByID mocks base method.
 func (m *MockAutomationRepository) GetByID(arg0 context.Context, arg1, arg2 string) (*domain.Automation, error) {
 	m.ctrl.T.Helper()

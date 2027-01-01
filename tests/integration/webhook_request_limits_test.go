@@ -138,21 +138,17 @@ func TestWebhookRequestLimits(t *testing.T) {
 			})
 		}
 
-		t.Run("each event of a batch stores its own payload", func(t *testing.T) {
-			first, second := newMessage(t), newMessage(t)
+		t.Run("each event of a batch applies to its own email", func(t *testing.T) {
+			first, second, unnamed := newMessage(t), newMessage(t), newMessage(t)
 			batch, err := json.Marshal([]map[string]interface{}{delivered(first), delivered(second)})
 			require.NoError(t, err)
 
 			status, body := postWebhookBody(t, baseURL, path, batch, false, nil)
 			require.Equal(t, http.StatusOK, status, body)
 
-			for _, pair := range [][2]*domain.MessageHistory{{first, second}, {second, first}} {
-				var raw string
-				require.NoError(t, db.QueryRowContext(context.Background(),
-					`SELECT raw_payload FROM inbound_webhook_events WHERE message_id = $1`, pair[0].ID).Scan(&raw))
-				assert.Contains(t, raw, pair[0].ContactEmail)
-				assert.NotContains(t, raw, pair[1].ContactEmail)
-			}
+			assert.True(t, deliveredAt(t, first).Valid)
+			assert.True(t, deliveredAt(t, second).Valid)
+			assert.False(t, deliveredAt(t, unnamed).Valid)
 		})
 	})
 

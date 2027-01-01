@@ -41,9 +41,14 @@ func IsOptOutContactListStatus(status ContactListStatus) bool {
 	return status == ContactListStatusUnsubscribed || IsTerminalContactListStatus(status)
 }
 
-// OptOutContactListStatuses returns the statuses IsOptOutContactListStatus recognizes.
-func OptOutContactListStatuses() []ContactListStatus {
-	return []ContactListStatus{ContactListStatusUnsubscribed, ContactListStatusBounced, ContactListStatusComplained}
+// Stored returns what is written when this status is asked for. What blocks an address is kept on the address,
+// from what its provider reports. A caller who says that an address bounced or complained on a list wants no
+// more of its emails to go there: the contact leaves the list, as someone who unsubscribed.
+func (s ContactListStatus) Stored() ContactListStatus {
+	if IsTerminalContactListStatus(s) {
+		return ContactListStatusUnsubscribed
+	}
+	return s
 }
 
 // ContactListStatusTransitionAllowed reports whether a plain status change, one that does
@@ -51,7 +56,7 @@ func OptOutContactListStatuses() []ContactListStatus {
 // opted out may go anywhere. An opted-out row may only move to a stronger opt-out:
 // unsubscribed to bounced or complained, bounced to complained. A complaint is final.
 // Leaving an opt-out for active is a re-subscription, which only an explicit
-// resubscribe flag performs (ResubscribeContactToList).
+// resubscribe flag performs (SendSubscriptions.Subscribe).
 func ContactListStatusTransitionAllowed(from, to ContactListStatus) bool {
 	if from == to || !IsOptOutContactListStatus(from) {
 		return true
@@ -437,12 +442,6 @@ type ContactListRepository interface {
 	// ErrContactNotFound when nobody is designated.
 	AddContactToList(ctx context.Context, workspaceID string, contactList *ContactList) error
 
-	// ResubscribeContactToList writes contactList's status over an unsubscribed row, and
-	// over a bounced one when clearBounce is set, never over a complaint. It is the one
-	// way out of an opt-out, for the contact's own subscription and the explicit
-	// resubscribe flag. It reports whether a row was written.
-	ResubscribeContactToList(ctx context.Context, workspaceID string, contactList *ContactList, clearBounce bool) (bool, error)
-
 	// BulkAddContactsToLists adds the contacts that have these ids to each of the lists
 	// in a single operation. An id that designates nobody gets no row.
 	BulkAddContactsToLists(ctx context.Context, workspaceID string, contactIDs []string, listIDs []string, status ContactListStatus) error
@@ -472,26 +471,6 @@ type ContactListRepository interface {
 	// A row that is opted out only moves to a stronger opt-out
 	// (ContactListStatusTransitionAllowed); otherwise ErrContactListOptedOut.
 	UpdateContactListStatus(ctx context.Context, workspaceID string, contact, listID string, status ContactListStatus) error
-
-	// MarkContactListUnsubscribed records a contact's opt-out on their row on the list
-	// and reports whether a row took it. A bounced or complained row is kept, and a
-	// removed row stays removed: unlike UpdateContactListStatus it never adds the
-	// contact back. A non-zero unchangedSince also keeps a row whose updated_at is
-	// after it, so an opt-out the provider posts again never overrides a newer
-	// subscription change; zero sets no such condition. It reports false both for a
-	// kept row and for no row at all.
-	MarkContactListUnsubscribed(ctx context.Context, workspaceID string, contact, listID string, unchangedSince time.Time) (bool, error)
-
-	// UnsubscribeActiveOrPendingContactList ends, in one statement, the membership of a
-	// contact that is active or pending on the list and not removed from it. It returns
-	// what an undo needs to put the row back, nil when no row was in that state.
-	UnsubscribeActiveOrPendingContactList(ctx context.Context, workspaceID string, contact, listID string) (*ListUnsubscription, error)
-
-	// RestoreUnsubscribedContactList puts an unsubscribed row that was not removed back
-	// to the status an unsubscribe ended (active or pending), in one statement, and
-	// reports whether it did. A non-zero leftAt, the updated_at that unsubscribe left,
-	// keeps a row written since.
-	RestoreUnsubscribedContactList(ctx context.Context, workspaceID string, contact, listID string, to ContactListStatus, leftAt time.Time) (bool, error)
 
 	// RemoveContactFromList removes a contact from a list
 	RemoveContactFromList(ctx context.Context, workspaceID string, contact, listID string) error

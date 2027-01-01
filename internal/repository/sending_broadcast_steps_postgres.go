@@ -499,11 +499,15 @@ func writePause(ctx context.Context, tx *sql.Tx, broadcastID string, cause domai
 }
 
 // PauseBroadcastRun pauses the broadcast of a run, unless its last emails left meanwhile: it only has to end.
+// One that has not started is only paused when it is late.
 func (r *SendingRepository) PauseBroadcastRun(ctx context.Context, workspaceID string, run domain.BroadcastRun, cause domain.BroadcastPauseCause) error {
 	return r.inTx(ctx, workspaceID, false, func(tx *sql.Tx) error {
 		broadcast, err := lockRun(ctx, tx, run)
 		if err != nil {
 			return err
+		}
+		if broadcast.Late {
+			return writePause(ctx, tx, run.BroadcastID, cause)
 		}
 		if broadcast.Status != domain.BroadcastStatusSending {
 			return domain.ErrBroadcastRunLost

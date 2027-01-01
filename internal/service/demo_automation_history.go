@@ -375,6 +375,9 @@ func (s *DemoService) writeDemoJourneyMessages(ctx context.Context, workspaceID 
 			return fmt.Errorf("failed to create demo automation message: %w", err)
 		}
 	}
+	if err := s.recordDemoMessages(ctx, workspaceID); err != nil {
+		return err
+	}
 	// SES reported each delivery, as for the demo's other emails (demo_ses_events.go).
 	return s.storeDemoDeliveredSESEvents(ctx, workspaceID, messages)
 }

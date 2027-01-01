@@ -17,7 +17,7 @@ import (
 )
 
 // createContactServiceWithMocks creates a ContactService with all required mocks
-func createContactServiceWithMocks(ctrl *gomock.Controller) (*ContactService, *mocks.MockContactRepository, *mocks.MockWorkspaceRepository, *mocks.MockAuthService, *mocks.MockMessageHistoryRepository, *mocks.MockInboundWebhookEventRepository, *mocks.MockContactListRepository, *mocks.MockContactTimelineRepository, *mocks.MockEmailQueueRepository, *mocks.MockCustomEventRepository, *mocks.MockSegmentRepository, *mocks.MockContactSegmentQueueRepository, *pkgmocks.MockLogger) {
+func createContactServiceWithMocks(ctrl *gomock.Controller) (*ContactService, *mocks.MockContactRepository, *mocks.MockWorkspaceRepository, *mocks.MockAuthService, *mocks.MockMessageHistoryRepository, *mocks.MockInboundWebhookEventRepository, *mocks.MockContactListRepository, *mocks.MockContactTimelineRepository, *mocks.MockCustomEventRepository, *mocks.MockSegmentRepository, *mocks.MockContactSegmentQueueRepository, *pkgmocks.MockLogger) {
 	mockRepo := mocks.NewMockContactRepository(ctrl)
 	mockWorkspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
 	mockAuthService := mocks.NewMockAuthService(ctrl)
@@ -25,7 +25,6 @@ func createContactServiceWithMocks(ctrl *gomock.Controller) (*ContactService, *m
 	mockInboundWebhookEventRepo := mocks.NewMockInboundWebhookEventRepository(ctrl)
 	mockContactListRepo := mocks.NewMockContactListRepository(ctrl)
 	mockContactTimelineRepo := mocks.NewMockContactTimelineRepository(ctrl)
-	mockEmailQueueRepo := mocks.NewMockEmailQueueRepository(ctrl)
 	mockCustomEventRepo := mocks.NewMockCustomEventRepository(ctrl)
 	mockSegmentRepo := mocks.NewMockSegmentRepository(ctrl)
 	mockSegmentQueueRepo := mocks.NewMockContactSegmentQueueRepository(ctrl)
@@ -35,26 +34,24 @@ func createContactServiceWithMocks(ctrl *gomock.Controller) (*ContactService, *m
 		mockRepo,
 		mockWorkspaceRepo,
 		mockAuthService,
-		mockMessageHistoryRepo,
 		mockInboundWebhookEventRepo,
 		mockContactListRepo,
 		mockContactTimelineRepo,
 		nil, // web analytics repo: optional, and these tests do not exercise it
-		mockEmailQueueRepo,
 		mockCustomEventRepo,
 		mockSegmentRepo,
 		mockSegmentQueueRepo,
 		mockLogger,
 	)
 
-	return service, mockRepo, mockWorkspaceRepo, mockAuthService, mockMessageHistoryRepo, mockInboundWebhookEventRepo, mockContactListRepo, mockContactTimelineRepo, mockEmailQueueRepo, mockCustomEventRepo, mockSegmentRepo, mockSegmentQueueRepo, mockLogger
+	return service, mockRepo, mockWorkspaceRepo, mockAuthService, mockMessageHistoryRepo, mockInboundWebhookEventRepo, mockContactListRepo, mockContactTimelineRepo, mockCustomEventRepo, mockSegmentRepo, mockSegmentQueueRepo, mockLogger
 }
 
 func TestContactService_GetContactByEmail(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _, mockLogger := createContactServiceWithMocks(ctrl)
+	service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, mockLogger := createContactServiceWithMocks(ctrl)
 
 	ctx := context.Background()
 	workspaceID := "workspace123"
@@ -168,7 +165,7 @@ func TestContactService_GetContactByExternalID(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _, mockLogger := createContactServiceWithMocks(ctrl)
+	service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, mockLogger := createContactServiceWithMocks(ctrl)
 
 	ctx := context.Background()
 	workspaceID := "workspace123"
@@ -259,7 +256,7 @@ func TestContactService_GetContacts(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _, mockLogger := createContactServiceWithMocks(ctrl)
+	service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, mockLogger := createContactServiceWithMocks(ctrl)
 
 	ctx := context.Background()
 	workspaceID := "workspace123"
@@ -314,7 +311,7 @@ func TestContactService_UpsertContact(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _, mockLogger := createContactServiceWithMocks(ctrl)
+	service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, mockLogger := createContactServiceWithMocks(ctrl)
 
 	ctx := context.Background()
 	workspaceID := "workspace123"
@@ -476,7 +473,7 @@ func TestContactService_UpsertContactWithPartialUpdates(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
+	service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
 
 	ctx := context.Background()
 	workspaceID := "workspace123"
@@ -621,7 +618,7 @@ func TestContactService_BatchImportContacts(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _, mockLogger := createContactServiceWithMocks(ctrl)
+	service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, mockLogger := createContactServiceWithMocks(ctrl)
 
 	ctx := context.Background()
 	workspaceID := "workspace123"
@@ -738,7 +735,7 @@ func TestContactService_BatchImportContacts_WithBulkOperations(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	service, mockRepo, _, mockAuthService, _, _, mockContactListRepo, _, _, _, _, _, mockLogger := createContactServiceWithMocks(ctrl)
+	service, mockRepo, _, mockAuthService, _, _, mockContactListRepo, _, _, _, _, mockLogger := createContactServiceWithMocks(ctrl)
 
 	ctx := context.Background()
 	workspaceID := "workspace123"
@@ -928,7 +925,7 @@ func TestContactService_BatchImportContacts_DuplicateEmails(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
+	service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
 
 	ctx := context.Background()
 	workspaceID := "workspace123"
@@ -1031,7 +1028,7 @@ func TestContactService_BatchImportContacts_Chunking(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _, mockLogger := createContactServiceWithMocks(ctrl)
+	service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, mockLogger := createContactServiceWithMocks(ctrl)
 
 	ctx := context.Background()
 	workspaceID := "workspace123"
@@ -1154,7 +1151,7 @@ func TestContactService_BatchImportContacts_RowByRow(t *testing.T) {
 	t.Run("a row that carries an id makes every row applied on its own, in order", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
-		service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
+		service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, writer, nil)
 
 		byEmail := &domain.Contact{Email: "a@example.com"}
@@ -1180,7 +1177,7 @@ func TestContactService_BatchImportContacts_RowByRow(t *testing.T) {
 	t.Run("a chunk whose bulk statement meets a conflict is applied row by row", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
-		service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
+		service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, writer, nil)
 
 		first := &domain.Contact{Email: "a@example.com"}
@@ -1205,7 +1202,7 @@ func TestContactService_CountContacts(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _, mockLogger := createContactServiceWithMocks(ctrl)
+	service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, mockLogger := createContactServiceWithMocks(ctrl)
 
 	ctx := context.Background()
 	workspaceID := "workspace123"
@@ -1278,7 +1275,7 @@ func TestContactService_PermissionDenialsAreTyped(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	service, _, _, mockAuthService, _, _, _, _, _, _, _, _, mockLogger := createContactServiceWithMocks(ctrl)
+	service, _, _, mockAuthService, _, _, _, _, _, _, _, mockLogger := createContactServiceWithMocks(ctrl)
 
 	ctx := context.Background()
 	workspaceID := "workspace123"
@@ -1409,7 +1406,7 @@ func TestContactService_AuthenticationFailureCarriesTypedError(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			service, _, _, mockAuthService, _, _, _, _, _, _, _, _, mockLogger := createContactServiceWithMocks(ctrl)
+			service, _, _, mockAuthService, _, _, _, _, _, _, _, mockLogger := createContactServiceWithMocks(ctrl)
 			mockLogger.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(mockLogger).AnyTimes()
 			mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
 
@@ -1427,7 +1424,7 @@ func TestContactService_AuthenticationFailureCarriesTypedError(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			service, _, _, mockAuthService, _, _, _, _, _, _, _, _, mockLogger := createContactServiceWithMocks(ctrl)
+			service, _, _, mockAuthService, _, _, _, _, _, _, _, mockLogger := createContactServiceWithMocks(ctrl)
 			mockLogger.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(mockLogger).AnyTimes()
 			mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
 
@@ -1481,7 +1478,7 @@ func TestContactService_GetContactByID(t *testing.T) {
 
 	t.Run("a member who reads contacts gets the contact, by its id in lower case", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
-		service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
+		service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
 		ctx := context.Background()
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, reader, nil)
 		mockRepo.EXPECT().GetContactByID(ctx, workspaceID, storedID).Return(stored, nil)
@@ -1493,7 +1490,7 @@ func TestContactService_GetContactByID(t *testing.T) {
 
 	t.Run("a caller that is not authenticated reads nothing", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
-		service, _, _, mockAuthService, _, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
+		service, _, _, mockAuthService, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
 		ctx := context.Background()
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, nil, nil, errors.New("auth error"))
 
@@ -1504,7 +1501,7 @@ func TestContactService_GetContactByID(t *testing.T) {
 
 	t.Run("a member who cannot read contacts is refused", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
-		service, _, _, mockAuthService, _, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
+		service, _, _, mockAuthService, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
 		ctx := context.Background()
 		blind := &domain.UserWorkspace{UserID: "user123", WorkspaceID: workspaceID, Role: "member", Permissions: domain.UserPermissions{}}
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, blind, nil)
@@ -1517,7 +1514,7 @@ func TestContactService_GetContactByID(t *testing.T) {
 
 	t.Run("a system call reads without a user", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
-		service, mockRepo, _, _, _, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
+		service, mockRepo, _, _, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
 		ctx := context.WithValue(context.Background(), domain.SystemCallKey, true)
 		mockRepo.EXPECT().GetContactByID(ctx, workspaceID, storedID).Return(stored, nil)
 
@@ -1528,7 +1525,7 @@ func TestContactService_GetContactByID(t *testing.T) {
 
 	t.Run("an id nobody has is not found, and is not logged as a failure", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
-		service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
+		service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
 		ctx := context.Background()
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, reader, nil)
 		mockRepo.EXPECT().GetContactByID(ctx, workspaceID, storedID).Return(nil, domain.ErrContactNotFound)
@@ -1540,7 +1537,7 @@ func TestContactService_GetContactByID(t *testing.T) {
 
 	t.Run("a read failure is logged and returned", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
-		service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _, mockLogger := createContactServiceWithMocks(ctrl)
+		service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, mockLogger := createContactServiceWithMocks(ctrl)
 		ctx := context.Background()
 		mockAuthService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, &domain.User{}, reader, nil)
 		mockRepo.EXPECT().GetContactByID(ctx, workspaceID, storedID).Return(nil, errors.New("connection reset"))

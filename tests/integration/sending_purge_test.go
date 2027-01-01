@@ -218,7 +218,6 @@ func (b *sendingBench) copyState(id string) string {
 
 // Requirements: SEND-079.
 func TestCopyPurgeDuringARelaunchKeepsTheAudience(t *testing.T) {
-	ctx := context.Background()
 	relaunchable := func(t *testing.T) (*sendingBench, string) {
 		b := newBroadcastBench(t)
 		id := b.written(5)
@@ -232,7 +231,7 @@ func TestCopyPurgeDuringARelaunchKeepsTheAudience(t *testing.T) {
 		b.overSince(id, "6 days 23 hours")
 		b.purgeEverything()
 		assert.Equal(t, "ready 5", b.copyState(id))
-		require.NoError(t, b.control.Relaunch(ctx, b.id, id))
+		require.NoError(t, b.relaunch(id))
 		b.overSince(id, "10 days")
 		b.purgeEverything()
 		assert.Equal(t, "ready 5", b.copyState(id), "the relaunch is under way")
@@ -244,7 +243,7 @@ func TestCopyPurgeDuringARelaunchKeepsTheAudience(t *testing.T) {
 		b.overSince(id, "8 days")
 		release := b.holdLock(`SELECT 1 FROM broadcasts WHERE id = $1 FOR UPDATE`, id)
 		var err error
-		relaunched := inBackground(t, "the relaunch", func() { err = b.control.Relaunch(ctx, b.id, id) })
+		relaunched := inBackground(t, "the relaunch", func() { err = b.relaunch(id) })
 		b.waitForLockWaiters(1)
 		_, more := b.purge(domain.SendPurgeCopies, 100)
 		assert.False(t, more, "a broadcast being changed is left to a later pass")
@@ -264,7 +263,7 @@ func TestCopyPurgeDuringARelaunchKeepsTheAudience(t *testing.T) {
 		purged := inBackground(t, "the purge", func() { b.purgeEverything() })
 		locked.wait()
 		var err error
-		relaunched := inBackground(t, "the relaunch", func() { err = b.control.Relaunch(ctx, b.id, id) })
+		relaunched := inBackground(t, "the relaunch", func() { err = b.relaunch(id) })
 		b.waitForLockWaiters(1)
 		locked.open()
 		purged()
@@ -284,7 +283,7 @@ func TestCopyPurgeDuringARelaunchKeepsTheAudience(t *testing.T) {
 		deleted, more := b.purge(domain.SendPurgeCopies, 2)
 		assert.EqualValues(t, 2, deleted)
 		assert.True(t, more)
-		require.ErrorAs(t, b.control.Relaunch(ctx, b.id, id), &refused)
+		require.ErrorAs(t, b.relaunch(id), &refused)
 		assert.Equal(t, domain.BroadcastRefusalNoCopy, refused.Reason)
 		b.purgeEverything()
 		assert.Equal(t, "purged 0", b.copyState(id))

@@ -15,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	shortuuid "github.com/lithammer/shortuuid/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -93,8 +92,7 @@ func TestAnalyticsBroadcastMeasures(t *testing.T) {
 	_, err := factory.SetupWorkspaceWithSMTPProvider(workspace.ID)
 	require.NoError(t, err)
 
-	// One broadcast sent for real to three contacts: its task writes enqueued_count when it
-	// is processed.
+	// One broadcast sent for real to three contacts: its audience is counted when it leaves.
 	list, err := factory.CreateList(workspace.ID)
 	require.NoError(t, err)
 	template, err := factory.CreateTemplate(workspace.ID)
@@ -120,21 +118,18 @@ func TestAnalyticsBroadcastMeasures(t *testing.T) {
 	require.NoError(t, json.Unmarshal(raw, &created))
 	postRawOK(t, client, "/api/broadcasts.schedule", fmt.Sprintf(`{"workspace_id": %q, "id": %q, "send_now": true}`,
 		workspace.ID, created.Broadcast.ID), http.StatusOK)
-	_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, created.Broadcast.ID, []string{"processed"}, 60*time.Second)
+	_, err = testutil.WaitForBroadcastStatus(t, client, created.Broadcast.ID, []string{"completed"}, 60*time.Second)
 	require.NoError(t, err)
 	db, err := factory.GetWorkspaceDB(workspace.ID)
 	require.NoError(t, err)
-	var enqueued int
-	require.NoError(t, db.QueryRowContext(ctx, `SELECT enqueued_count FROM broadcasts WHERE id = $1`, created.Broadcast.ID).Scan(&enqueued))
-	require.Equal(t, 3, enqueued, "the task writes the emails it queued")
+	require.Equal(t, 3, queryInt(t, db, `SELECT audience_total FROM broadcasts WHERE id = $1`, created.Broadcast.ID))
 
-	// The other statuses, each with the enqueued_count the task leaves it with: 0 until the
-	// broadcast is processed.
-	seed := func(status domain.BroadcastStatus, enqueued int, opts ...testutil.BroadcastOption) {
+	// The other statuses, each with the audience it can have.
+	seed := func(status domain.BroadcastStatus, audience int, opts ...testutil.BroadcastOption) {
 		t.Helper()
 		opts = append([]testutil.BroadcastOption{
 			testutil.WithBroadcastStatus(status),
-			func(b *domain.Broadcast) { b.EnqueuedCount = enqueued },
+			func(b *domain.Broadcast) { b.AudienceTotal = audience },
 		}, opts...)
 		_, err := factory.CreateBroadcast(workspace.ID, opts...)
 		require.NoError(t, err)
@@ -144,46 +139,39 @@ func TestAnalyticsBroadcastMeasures(t *testing.T) {
 	// An A/B test not started yet: enabled, no phase count written.
 	seed(domain.BroadcastStatusDraft, 0, abTest)
 	seed(domain.BroadcastStatusScheduled, 0)
-	// Sending: queueing its emails, or an A/B test sending its test or its winner.
-	seed(domain.BroadcastStatusProcessing, 0)
-	seed(domain.BroadcastStatusTesting, 0)
-	seed(domain.BroadcastStatusWinnerSelected, 0)
-	// Not sending: an A/B test waiting for its winner, with the winner phase it plans, and a
-	// paused broadcast.
-	seed(domain.BroadcastStatusTestCompleted, 0, abTest, func(b *domain.Broadcast) {
-		b.TestPhaseRecipientCount, b.WinnerPhaseRecipientCount = 20, 80
-	})
+	// Sending, plain or in an A/B test.
+	seed(domain.BroadcastStatusSending, 0)
+	seed(domain.BroadcastStatusSending, 0)
+	seed(domain.BroadcastStatusSending, 80, abTest)
 	seed(domain.BroadcastStatusPaused, 0)
-	// Processed: one plain, one A/B test whose winner was sent.
-	seed(domain.BroadcastStatusProcessed, 1000)
-	sentAt := time.Now().UTC()
-	seed(domain.BroadcastStatusProcessed, 3000, abTest, func(b *domain.Broadcast) {
-		b.TestPhaseRecipientCount, b.WinnerPhaseRecipientCount = 500, 2500
-		b.WinnerSentAt = &sentAt
-	})
-	// Processed before 21.0, which added enqueued_count with a default of 0 and renamed sent
-	// to processed: it recorded no count, and is not a broadcast sent to nobody.
-	seed(domain.BroadcastStatusProcessed, 0)
+	// Completed: one plain, one A/B test whose winner was sent.
+	seed(domain.BroadcastStatusCompleted, 1000)
+	seed(domain.BroadcastStatusCompleted, 3000, abTest)
+	// Completed before 21.0, which first recorded a count: it is not a broadcast sent to nobody.
+	seed(domain.BroadcastStatusCompleted, 0)
 	// Neither.
 	seed(domain.BroadcastStatusCancelled, 0)
 	seed(domain.BroadcastStatusFailed, 0)
+	// Deleted: it keeps its row, and counts nowhere.
+	seed(domain.BroadcastStatusCompleted, 5000, abTest, func(b *domain.Broadcast) { b.ID = "deleted" })
+	mustExec(t, db, `UPDATE broadcasts SET deleted_at = NOW() WHERE id = 'deleted'`)
 
 	result := analyticsQuery(t, suite, workspace.ID, `{
 		"schema": "broadcasts",
 		"measures": ["count", "count_draft", "count_scheduled", "count_sending", "completed_broadcasts_count",
 			"avg_recipients", "sum_recipients", "max_recipients", "min_recipients",
 			"avg_recipients_completed", "sum_recipients_completed", "count_large_broadcasts",
-			"count_with_ab_test", "winner_recipients", "test_recipients"]
+			"count_with_ab_test"]
 	}`)
 	require.Len(t, result.Data, 1)
 	row := result.Data[0]
 
-	assert.Equal(t, float64(14), waNumber(t, row["count"]))
+	assert.Equal(t, float64(13), waNumber(t, row["count"]))
 	assert.Equal(t, float64(2), waNumber(t, row["count_draft"]))
 	assert.Equal(t, float64(1), waNumber(t, row["count_scheduled"]))
 	assert.Equal(t, float64(3), waNumber(t, row["count_sending"]))
 	assert.Equal(t, float64(4), waNumber(t, row["completed_broadcasts_count"]), "the one sent before 21.0 included")
-	// The processed broadcasts with a count: 3, 1000 and 3000 emails.
+	// The completed broadcasts with a count: 3, 1000 and 3000 emails.
 	for _, measure := range []string{"avg_recipients", "avg_recipients_completed"} {
 		assert.InDelta(t, 4003.0/3, waNumber(t, row[measure]), 0.01, measure)
 	}
@@ -196,9 +184,6 @@ func TestAnalyticsBroadcastMeasures(t *testing.T) {
 	assert.Equal(t, float64(1), waNumber(t, row["count_large_broadcasts"]))
 	// Every broadcast with A/B testing on, the draft included.
 	assert.Equal(t, float64(3), waNumber(t, row["count_with_ab_test"]))
-	// The winner phase sent, not the one still planned.
-	assert.Equal(t, float64(2500), waNumber(t, row["winner_recipients"]))
-	assert.Equal(t, float64(520), waNumber(t, row["test_recipients"]))
 }
 
 // The automation_node_executions measures on journeys run by the real executor: a skipped
@@ -355,59 +340,6 @@ func TestAnalyticsAutomationExecutionMeasures(t *testing.T) {
 			"the step statistics count successes and skipped emails together")
 		assert.Equal(t, int64(waNumber(t, row["count_errors"])), errs)
 	})
-}
-
-// The email_queue measures on entries written by the queue's own writers: a retry scheduled,
-// a failure given up on at its first attempt, a paused broadcast's entries.
-func TestAnalyticsEmailQueueMeasures(t *testing.T) {
-	testutil.SkipIfShort(t)
-	testutil.SetupTestEnvironment()
-	defer testutil.CleanupTestEnvironment()
-
-	// No workers: the entries stay as written.
-	suite, workspace := setupAnalyticsOwner(t, appFactory)
-	defer func() { suite.Cleanup() }()
-	ctx := context.Background()
-	queue := suite.ServerManager.GetApp().GetEmailQueueRepository()
-
-	automationID, broadcastID := "auto-"+uuid.New().String()[:8], "bcast-"+uuid.New().String()[:8]
-	entry := func(email, sourceID string, source domain.EmailQueueSourceType) *domain.EmailQueueEntry {
-		e := testutil.CreateTestEmailQueueEntry("integration", email, sourceID, source)
-		e.ID = uuid.New().String()
-		return e
-	}
-	pending := entry("pending@example.com", automationID, domain.EmailQueueSourceAutomation)
-	retrying := entry("retrying@example.com", automationID, domain.EmailQueueSourceAutomation)
-	givenUp := entry("given-up@example.com", automationID, domain.EmailQueueSourceAutomation)
-	paused1 := entry("paused-1@example.com", broadcastID, domain.EmailQueueSourceBroadcast)
-	paused2 := entry("paused-2@example.com", broadcastID, domain.EmailQueueSourceBroadcast)
-	require.NoError(t, queue.Enqueue(ctx, workspace.ID, []*domain.EmailQueueEntry{pending, retrying, givenUp, paused1, paused2}))
-
-	// A temporary failure: retried tomorrow.
-	require.NoError(t, queue.MarkAsProcessing(ctx, workspace.ID, retrying.ID))
-	tomorrow := time.Now().UTC().Add(24 * time.Hour)
-	require.NoError(t, queue.MarkAsFailed(ctx, workspace.ID, retrying.ID, "421 try later", &tomorrow))
-	// A mailbox that does not exist: given up on at its first attempt of three.
-	require.NoError(t, queue.MarkAsProcessing(ctx, workspace.ID, givenUp.ID))
-	require.NoError(t, queue.MarkAsPermanentlyFailed(ctx, workspace.ID, givenUp.ID, "550 no such user"))
-	// The broadcast is paused.
-	n, err := queue.PauseBySource(ctx, workspace.ID, domain.EmailQueueSourceBroadcast, broadcastID)
-	require.NoError(t, err)
-	require.Equal(t, int64(2), n)
-
-	result := analyticsQuery(t, suite, workspace.ID, `{
-		"schema": "email_queue",
-		"measures": ["count", "count_pending", "count_processing", "count_failed", "count_retryable", "count_paused", "max_attempts"]
-	}`)
-	require.Len(t, result.Data, 1)
-	row := result.Data[0]
-	assert.Equal(t, float64(5), waNumber(t, row["count"]))
-	assert.Equal(t, float64(1), waNumber(t, row["count_pending"]))
-	assert.Equal(t, float64(0), waNumber(t, row["count_processing"]))
-	assert.Equal(t, float64(2), waNumber(t, row["count_failed"]), "retrying or given up")
-	assert.Equal(t, float64(1), waNumber(t, row["count_retryable"]), "the failure given up on has attempts left, and no retry")
-	assert.Equal(t, float64(2), waNumber(t, row["count_paused"]))
-	assert.Equal(t, float64(1), waNumber(t, row["max_attempts"]), "attempts made, not the limit of 3")
 }
 
 // Every measure and dimension of every schema runs against a workspace database, web

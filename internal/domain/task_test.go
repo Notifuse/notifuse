@@ -51,14 +51,10 @@ func TestTaskState_Value(t *testing.T) {
 	t.Run("with specialized fields", func(t *testing.T) {
 		state := TaskState{
 			Progress: 75.0,
-			Message:  "Processing broadcast",
-			SendBroadcast: &SendBroadcastState{
-				BroadcastID:     "broadcast-123",
-				TotalRecipients: 1000,
-				EnqueuedCount:   750,
-				FailedCount:     10,
-				ChannelType:     "email",
-				RecipientOffset: 750,
+			Message:  "Building segment",
+			BuildSegment: &BuildSegmentState{
+				SegmentID:     "segment-123",
+				TotalContacts: 1000,
 			},
 		}
 		value, err := state.Value()
@@ -72,17 +68,13 @@ func TestTaskState_Value(t *testing.T) {
 		require.NoError(t, err)
 
 		assert.Equal(t, 75.0, m["progress"])
-		assert.Equal(t, "Processing broadcast", m["message"])
+		assert.Equal(t, "Building segment", m["message"])
 
 		// Check specialized fields
-		broadcastMap, ok := m["send_broadcast"].(map[string]interface{})
+		segmentMap, ok := m["build_segment"].(map[string]interface{})
 		require.True(t, ok)
-		assert.Equal(t, "broadcast-123", broadcastMap["broadcast_id"])
-		assert.Equal(t, float64(1000), broadcastMap["total_recipients"])
-		assert.Equal(t, float64(750), broadcastMap["enqueued_count"])
-		assert.Equal(t, float64(10), broadcastMap["failed_count"])
-		assert.Equal(t, "email", broadcastMap["channel_type"])
-		assert.Equal(t, float64(750), broadcastMap["recipient_offset"])
+		assert.Equal(t, "segment-123", segmentMap["segment_id"])
+		assert.Equal(t, float64(1000), segmentMap["total_contacts"])
 	})
 }
 
@@ -95,7 +87,7 @@ func TestTaskState_Scan(t *testing.T) {
 		// Should result in empty task state
 		assert.Equal(t, 0.0, state.Progress)
 		assert.Equal(t, "", state.Message)
-		assert.Nil(t, state.SendBroadcast)
+		assert.Nil(t, state.BuildSegment)
 	})
 
 	t.Run("empty json", func(t *testing.T) {
@@ -106,7 +98,7 @@ func TestTaskState_Scan(t *testing.T) {
 		// Should result in empty task state
 		assert.Equal(t, 0.0, state.Progress)
 		assert.Equal(t, "", state.Message)
-		assert.Nil(t, state.SendBroadcast)
+		assert.Nil(t, state.BuildSegment)
 	})
 
 	t.Run("with common fields", func(t *testing.T) {
@@ -118,36 +110,27 @@ func TestTaskState_Scan(t *testing.T) {
 
 		assert.Equal(t, 42.5, state.Progress)
 		assert.Equal(t, "Working on it", state.Message)
-		assert.Nil(t, state.SendBroadcast)
+		assert.Nil(t, state.BuildSegment)
 	})
 
 	t.Run("with specialized fields", func(t *testing.T) {
 		var state TaskState
 		data := []byte(`{
 			"progress": 60.0,
-			"message": "Sending emails",
-			"send_broadcast": {
-				"broadcast_id": "broadcast-456",
-				"total_recipients": 500,
-				"enqueued_count": 300,
-				"failed_count": 5,
-				"channel_type": "email",
-				"recipient_offset": 300
-			}
+			"message": "Building segment",
+			"build_segment": {"segment_id": "segment-456", "total_contacts": 500, "processed_count": 300},
+			"send_broadcast": {"broadcast_id": "broadcast-456"}
 		}`)
 
 		err := state.Scan(data)
 		require.NoError(t, err)
 
 		assert.Equal(t, 60.0, state.Progress)
-		assert.Equal(t, "Sending emails", state.Message)
-		assert.NotNil(t, state.SendBroadcast)
-		assert.Equal(t, "broadcast-456", state.SendBroadcast.BroadcastID)
-		assert.Equal(t, 500, state.SendBroadcast.TotalRecipients)
-		assert.Equal(t, 300, state.SendBroadcast.EnqueuedCount)
-		assert.Equal(t, 5, state.SendBroadcast.FailedCount)
-		assert.Equal(t, "email", state.SendBroadcast.ChannelType)
-		assert.Equal(t, int64(300), state.SendBroadcast.RecipientOffset)
+		assert.Equal(t, "Building segment", state.Message)
+		require.NotNil(t, state.BuildSegment)
+		assert.Equal(t, "segment-456", state.BuildSegment.SegmentID)
+		assert.Equal(t, 500, state.BuildSegment.TotalContacts)
+		assert.Equal(t, 300, state.BuildSegment.ProcessedCount)
 	})
 
 	t.Run("invalid type", func(t *testing.T) {
@@ -427,7 +410,7 @@ func TestCreateTaskRequest_Validate(t *testing.T) {
 	t.Run("valid request with minimal fields", func(t *testing.T) {
 		req := &CreateTaskRequest{
 			WorkspaceID: "ws-123",
-			Type:        "send_broadcast",
+			Type:        "build_segment",
 		}
 
 		task, err := req.Validate()
@@ -435,7 +418,7 @@ func TestCreateTaskRequest_Validate(t *testing.T) {
 		require.NotNil(t, task)
 
 		assert.Equal(t, "ws-123", task.WorkspaceID)
-		assert.Equal(t, "send_broadcast", task.Type)
+		assert.Equal(t, "build_segment", task.Type)
 		assert.Equal(t, TaskStatusPending, task.Status)
 		assert.Equal(t, 0.0, task.Progress)
 		assert.Nil(t, task.State)
@@ -456,21 +439,14 @@ func TestCreateTaskRequest_Validate(t *testing.T) {
 	t.Run("valid request with all fields", func(t *testing.T) {
 		nextRunAfter := time.Now().Add(time.Hour)
 		state := &TaskState{
-			Progress: 25.0,
-			Message:  "Starting task",
-			SendBroadcast: &SendBroadcastState{
-				BroadcastID:     "broadcast-123",
-				TotalRecipients: 1000,
-				EnqueuedCount:   0,
-				FailedCount:     0,
-				ChannelType:     "email",
-				RecipientOffset: 0,
-			},
+			Progress:     25.0,
+			Message:      "Starting task",
+			BuildSegment: &BuildSegmentState{SegmentID: "segment-123", TotalContacts: 1000},
 		}
 
 		req := &CreateTaskRequest{
 			WorkspaceID:   "ws-456",
-			Type:          "send_broadcast",
+			Type:          "build_segment",
 			State:         state,
 			MaxRuntime:    600,
 			MaxRetries:    5,
@@ -483,7 +459,7 @@ func TestCreateTaskRequest_Validate(t *testing.T) {
 		require.NotNil(t, task)
 
 		assert.Equal(t, "ws-456", task.WorkspaceID)
-		assert.Equal(t, "send_broadcast", task.Type)
+		assert.Equal(t, "build_segment", task.Type)
 		assert.Equal(t, TaskStatusPending, task.Status)
 		assert.Equal(t, 0.0, task.Progress)
 		assert.Equal(t, state, task.State)
@@ -503,7 +479,7 @@ func TestCreateTaskRequest_Validate(t *testing.T) {
 
 	t.Run("missing workspace_id", func(t *testing.T) {
 		req := &CreateTaskRequest{
-			Type: "send_broadcast",
+			Type: "build_segment",
 		}
 
 		task, err := req.Validate()
@@ -515,7 +491,7 @@ func TestCreateTaskRequest_Validate(t *testing.T) {
 	t.Run("empty workspace_id", func(t *testing.T) {
 		req := &CreateTaskRequest{
 			WorkspaceID: "",
-			Type:        "send_broadcast",
+			Type:        "build_segment",
 		}
 
 		task, err := req.Validate()
@@ -550,7 +526,7 @@ func TestCreateTaskRequest_Validate(t *testing.T) {
 	t.Run("zero max_runtime gets default", func(t *testing.T) {
 		req := &CreateTaskRequest{
 			WorkspaceID: "ws-123",
-			Type:        "send_broadcast",
+			Type:        "build_segment",
 			MaxRuntime:  0,
 		}
 
@@ -563,7 +539,7 @@ func TestCreateTaskRequest_Validate(t *testing.T) {
 	t.Run("negative max_runtime gets default", func(t *testing.T) {
 		req := &CreateTaskRequest{
 			WorkspaceID: "ws-123",
-			Type:        "send_broadcast",
+			Type:        "build_segment",
 			MaxRuntime:  -100,
 		}
 
@@ -576,7 +552,7 @@ func TestCreateTaskRequest_Validate(t *testing.T) {
 	t.Run("zero max_retries gets default", func(t *testing.T) {
 		req := &CreateTaskRequest{
 			WorkspaceID: "ws-123",
-			Type:        "send_broadcast",
+			Type:        "build_segment",
 			MaxRetries:  0,
 		}
 
@@ -589,7 +565,7 @@ func TestCreateTaskRequest_Validate(t *testing.T) {
 	t.Run("negative max_retries gets default", func(t *testing.T) {
 		req := &CreateTaskRequest{
 			WorkspaceID: "ws-123",
-			Type:        "send_broadcast",
+			Type:        "build_segment",
 			MaxRetries:  -5,
 		}
 
@@ -602,7 +578,7 @@ func TestCreateTaskRequest_Validate(t *testing.T) {
 	t.Run("zero retry_interval gets default", func(t *testing.T) {
 		req := &CreateTaskRequest{
 			WorkspaceID:   "ws-123",
-			Type:          "send_broadcast",
+			Type:          "build_segment",
 			RetryInterval: 0,
 		}
 
@@ -615,7 +591,7 @@ func TestCreateTaskRequest_Validate(t *testing.T) {
 	t.Run("negative retry_interval gets default", func(t *testing.T) {
 		req := &CreateTaskRequest{
 			WorkspaceID:   "ws-123",
-			Type:          "send_broadcast",
+			Type:          "build_segment",
 			RetryInterval: -60,
 		}
 
@@ -628,7 +604,7 @@ func TestCreateTaskRequest_Validate(t *testing.T) {
 	t.Run("custom values are preserved", func(t *testing.T) {
 		req := &CreateTaskRequest{
 			WorkspaceID:   "ws-123",
-			Type:          "send_broadcast",
+			Type:          "build_segment",
 			MaxRuntime:    1800, // 30 minutes
 			MaxRetries:    10,
 			RetryInterval: 60, // 1 minute
@@ -644,21 +620,14 @@ func TestCreateTaskRequest_Validate(t *testing.T) {
 
 	t.Run("state is preserved", func(t *testing.T) {
 		state := &TaskState{
-			Progress: 10.5,
-			Message:  "Initializing",
-			SendBroadcast: &SendBroadcastState{
-				BroadcastID:     "broadcast-789",
-				TotalRecipients: 500,
-				EnqueuedCount:   0,
-				FailedCount:     0,
-				ChannelType:     "sms",
-				RecipientOffset: 0,
-			},
+			Progress:     10.5,
+			Message:      "Initializing",
+			BuildSegment: &BuildSegmentState{SegmentID: "segment-123", TotalContacts: 1000},
 		}
 
 		req := &CreateTaskRequest{
 			WorkspaceID: "ws-123",
-			Type:        "send_broadcast",
+			Type:        "build_segment",
 			State:       state,
 		}
 
@@ -668,14 +637,14 @@ func TestCreateTaskRequest_Validate(t *testing.T) {
 		assert.Equal(t, state, task.State)
 		assert.Equal(t, state.Progress, task.State.Progress)
 		assert.Equal(t, state.Message, task.State.Message)
-		assert.Equal(t, state.SendBroadcast, task.State.SendBroadcast)
+		assert.Equal(t, state.BuildSegment, task.State.BuildSegment)
 	})
 
 	t.Run("next_run_after is preserved", func(t *testing.T) {
 		futureTime := time.Now().Add(2 * time.Hour)
 		req := &CreateTaskRequest{
 			WorkspaceID:  "ws-123",
-			Type:         "send_broadcast",
+			Type:         "build_segment",
 			NextRunAfter: &futureTime,
 		}
 
@@ -708,7 +677,7 @@ func TestCreateTaskRequest_Validate(t *testing.T) {
 	t.Run("nil recurring fields create non-recurring task", func(t *testing.T) {
 		req := &CreateTaskRequest{
 			WorkspaceID: "ws-123",
-			Type:        "send_broadcast",
+			Type:        "build_segment",
 		}
 
 		task, err := req.Validate()
@@ -941,7 +910,6 @@ func TestTaskState_WithIntegrationSync(t *testing.T) {
 			},
 		}
 
-		assert.Nil(t, state.SendBroadcast)
 		assert.Nil(t, state.BuildSegment)
 		assert.NotNil(t, state.IntegrationSync)
 	})
@@ -1082,7 +1050,7 @@ func TestTask_RecurringFields(t *testing.T) {
 		task := &Task{
 			ID:          "11111111-1111-4111-8111-111111111111",
 			WorkspaceID: "ws-1",
-			Type:        "send_broadcast",
+			Type:        "build_segment",
 		}
 
 		assert.Nil(t, task.RecurringInterval)

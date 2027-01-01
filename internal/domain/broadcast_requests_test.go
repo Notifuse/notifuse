@@ -284,10 +284,6 @@ func TestFeedRequests_Validate(t *testing.T) {
 }
 
 func TestBroadcastErrorTypes_Error(t *testing.T) {
-	// ErrBroadcastRetryNotAllowed must surface its reason verbatim: the
-	// handler shows it to the user as the 400 body.
-	assert.Equal(t, "broadcast is not in a failed state",
-		(&ErrBroadcastRetryNotAllowed{Reason: "broadcast is not in a failed state"}).Error())
 	assert.Equal(t, "Contact not found with email: a@example.com",
 		(&ErrContactNotFoundForFeed{Email: "a@example.com"}).Error())
 }

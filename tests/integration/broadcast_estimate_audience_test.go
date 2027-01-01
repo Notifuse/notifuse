@@ -22,7 +22,8 @@ import (
 
 // The composer counts the recipients of the audience being built with
 // broadcasts.estimateAudience. The count must be the one the send then uses, so it is
-// checked against a real send of the same audience, not against the function it calls.
+// checked against a real send of the same audience, not against the function it calls. A
+// contact at a blocked address is in both: their email is skipped when it is about to leave.
 func TestBroadcastEstimateAudience(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -31,7 +32,7 @@ func TestBroadcastEstimateAudience(t *testing.T) {
 	suite := testutil.NewIntegrationTestSuite(t, appFactory)
 	defer func() { suite.Cleanup() }()
 
-	// The send is carried by the email queue worker, which the harness only runs on request.
+	// The send is carried by the background workers, which the harness only runs on request.
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(ctx))
@@ -54,8 +55,8 @@ func TestBroadcastEstimateAudience(t *testing.T) {
 	//	alice       active, in segment A
 	//	bob         active
 	//	erin        unsubscribed, in segment A
-	//	bounced     bounced
-	//	complained  complained
+	//	bounced     active, at an address that hard bounced
+	//	complained  active, at an address that complained
 	//	pending     pending double opt-in, in segment A
 	list, err := factory.CreateList(workspace.ID, testutil.WithListDoubleOptin(true))
 	require.NoError(t, err)
@@ -76,8 +77,8 @@ func TestBroadcastEstimateAudience(t *testing.T) {
 		{"alice", domain.ContactListStatusActive, true},
 		{"bob", domain.ContactListStatusActive, false},
 		{"erin", domain.ContactListStatusUnsubscribed, true},
-		{"bounced", domain.ContactListStatusBounced, false},
-		{"complained", domain.ContactListStatusComplained, false},
+		{"bounced", domain.ContactListStatusActive, false},
+		{"complained", domain.ContactListStatusActive, false},
 		{"pending", domain.ContactListStatusPending, true},
 	} {
 		_, err := factory.CreateContact(workspace.ID, testutil.WithContactEmail(email(c.name)))
@@ -93,6 +94,9 @@ func TestBroadcastEstimateAudience(t *testing.T) {
 			require.NoError(t, err)
 		}
 	}
+
+	blockAddressForCause(t, db, email("bounced"), domain.SuppressionCauseHardBounce)
+	blockAddressForCause(t, db, email("complained"), domain.SuppressionCauseComplaint)
 
 	require.NoError(t, client.Login(owner.Email, "password"))
 	client.SetWorkspaceID(workspace.ID)
@@ -123,7 +127,7 @@ func TestBroadcastEstimateAudience(t *testing.T) {
 	t.Run("the estimate of the list is the recipient count of a real send", func(t *testing.T) {
 		audience := map[string]interface{}{"list": list.ID, "exclude_unsubscribed": true}
 		estimated := estimate(t, audience)
-		assert.Equal(t, 2, estimated, "alice and bob")
+		assert.Equal(t, 4, estimated, "alice, bob, and the two blocked contacts")
 
 		subject := "estimate-audience-" + uuid.New().String()[:8]
 		template, err := factory.CreateTemplate(workspace.ID, testutil.WithTemplateSubject(subject))
@@ -157,8 +161,8 @@ func TestBroadcastEstimateAudience(t *testing.T) {
 		_ = resp.Body.Close()
 		require.Equal(t, http.StatusOK, resp.StatusCode, "schedule broadcast: %s", body)
 
-		_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcastID,
-			[]string{"processed", "completed"}, 60*time.Second)
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcastID,
+			[]string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		resp, err = client.GetBroadcast(broadcastID)
@@ -173,21 +177,21 @@ func TestBroadcastEstimateAudience(t *testing.T) {
 		}
 		require.NoError(t, json.Unmarshal(body, &sent))
 		assert.Equal(t, estimated, sent.Broadcast.EnqueuedCount)
-
-		task, err := suite.ServerManager.GetApp().GetTaskRepository().GetTaskByBroadcastID(ctx, workspace.ID, broadcastID)
-		require.NoError(t, err)
-		require.NotNil(t, task.State)
-		require.NotNil(t, task.State.SendBroadcast)
-		assert.Equal(t, estimated, task.State.SendBroadcast.TotalRecipients)
+		assert.Equal(t, map[string]string{
+			email("alice"):      "sent",
+			email("bob"):        "sent",
+			email("bounced"):    "skipped:hard_bounce",
+			email("complained"): "skipped:complaint",
+		}, broadcastOutcomes(t, db, broadcastID))
 	})
 
 	t.Run("exclude_unsubscribed omitted counts as true", func(t *testing.T) {
-		assert.Equal(t, 2, estimate(t, map[string]interface{}{"list": list.ID}))
+		assert.Equal(t, 4, estimate(t, map[string]interface{}{"list": list.ID}))
 	})
 
 	t.Run("keeping unsubscribed contacts adds the unsubscribed one only", func(t *testing.T) {
-		assert.Equal(t, 3, estimate(t, map[string]interface{}{"list": list.ID, "exclude_unsubscribed": false}),
-			"alice, bob and erin; never the bounced, complained or pending contact")
+		assert.Equal(t, 5, estimate(t, map[string]interface{}{"list": list.ID, "exclude_unsubscribed": false}),
+			"erin too, never the pending contact")
 	})
 
 	t.Run("a segment narrows the list", func(t *testing.T) {
@@ -242,6 +246,6 @@ func TestBroadcastEstimateAudience(t *testing.T) {
 		require.NoError(t, client.Login(member.Email, "password"))
 		defer func() { require.NoError(t, client.Login(owner.Email, "password")) }()
 
-		assert.Equal(t, 2, estimate(t, map[string]interface{}{"list": list.ID}))
+		assert.Equal(t, 4, estimate(t, map[string]interface{}{"list": list.ID}))
 	})
 }

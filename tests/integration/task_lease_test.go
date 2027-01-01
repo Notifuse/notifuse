@@ -4,8 +4,6 @@ package integration
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"testing"
 	"time"
 
@@ -19,7 +17,7 @@ import (
 // The rules that keep a second execution of a task from starting while one
 // holds it, checked against real PostgreSQL timestamps. A run holds its task
 // while the task is running and its lease (timeout_after) has not expired.
-// Nothing outside the run may wake or pause such a task, and the launch gate
+// Nothing outside the run may wake such a task, and the launch gate
 // refuses a waiting task that still carries a live lease.
 //
 // Plan: Notifuse/architecture plans/notifuse/fix-broadcast-duplicate-sends-plan.md
@@ -63,7 +61,7 @@ func (h *taskLeaseHarness) newTask(t *testing.T) string {
 		MaxRetries:    3,
 		RetryInterval: 60,
 		State: &domain.TaskState{
-			SendBroadcast: &domain.SendBroadcastState{LastProcessedEmail: "start@example.com"},
+			BuildSegment: &domain.BuildSegmentState{LastContactID: "start"},
 		},
 	}
 	require.NoError(t, h.repo.Create(context.Background(), h.workspaceID, task))
@@ -111,7 +109,7 @@ func expiredLease() *time.Time {
 	return &lease
 }
 
-func TestTaskLease_HeldTaskIsNeitherWokenNorPausedNorTakenAgain(t *testing.T) {
+func TestTaskLease_HeldTaskIsNeitherWokenNorTakenAgain(t *testing.T) {
 	h := setupTaskLease(t)
 	ctx := context.Background()
 	id := h.newTask(t)
@@ -124,11 +122,8 @@ func TestTaskLease_HeldTaskIsNeitherWokenNorPausedNorTakenAgain(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, woken, "a task whose run holds it must not be woken")
 
-	err = h.repo.MarkAsPaused(ctx, h.workspaceID, id, time.Now().UTC().Add(24*time.Hour))
-	var alreadyRunning *domain.ErrTaskAlreadyRunning
-	assert.ErrorAs(t, err, &alreadyRunning, "a task whose run holds it must not be paused")
-
 	err = h.repo.MarkAsRunning(ctx, h.workspaceID, id, *liveLease())
+	var alreadyRunning *domain.ErrTaskAlreadyRunning
 	assert.ErrorAs(t, err, &alreadyRunning, "a held task must not be launched a second time")
 
 	after := h.get(t, id)
@@ -138,18 +133,12 @@ func TestTaskLease_HeldTaskIsNeitherWokenNorPausedNorTakenAgain(t *testing.T) {
 		"the run's lease must be left as it was")
 
 	// Once the lease has expired the run is presumed dead and the task can be
-	// woken or paused like any waiting task.
+	// woken like any waiting task.
 	h.set(t, id, domain.TaskStatusRunning, expiredLease())
 	woken, err = h.repo.WakeTask(ctx, h.workspaceID, id, time.Now().UTC())
 	require.NoError(t, err)
 	assert.True(t, woken)
 	assert.Equal(t, domain.TaskStatusPending, h.get(t, id).Status)
-
-	h.set(t, id, domain.TaskStatusRunning, expiredLease())
-	require.NoError(t, h.repo.MarkAsPaused(ctx, h.workspaceID, id, time.Now().UTC().Add(24*time.Hour)))
-	paused := h.get(t, id)
-	assert.Equal(t, domain.TaskStatusPaused, paused.Status)
-	assert.Nil(t, paused.TimeoutAfter)
 }
 
 func TestTaskLease_RunningTaskWithoutALeaseCountsAsHeld(t *testing.T) {
@@ -161,17 +150,13 @@ func TestTaskLease_RunningTaskWithoutALeaseCountsAsHeld(t *testing.T) {
 	woken, err := h.repo.WakeTask(ctx, h.workspaceID, id, time.Now().UTC())
 	require.NoError(t, err)
 	assert.False(t, woken, "with no lease there is no proof the run has ended")
-
-	err = h.repo.MarkAsPaused(ctx, h.workspaceID, id, time.Now().UTC().Add(24*time.Hour))
-	var alreadyRunning *domain.ErrTaskAlreadyRunning
-	assert.ErrorAs(t, err, &alreadyRunning)
 	assert.Equal(t, domain.TaskStatusRunning, h.get(t, id).Status)
 }
 
 // TestTaskLease_WaitingTaskWithALiveLeaseIsNotLaunched covers a write that puts
 // a running task back to pending or paused and copies the lease it read, as
 // Update does: the run still holds the task, so the scheduler must neither pick
-// nor launch it, and a wake or a pause must not clear the lease, until the
+// nor launch it, and a wake must not clear the lease, until the
 // run's own end clears it.
 func TestTaskLease_WaitingTaskWithALiveLeaseIsNotLaunched(t *testing.T) {
 	h := setupTaskLease(t)
@@ -189,8 +174,6 @@ func TestTaskLease_WaitingTaskWithALiveLeaseIsNotLaunched(t *testing.T) {
 			woken, err := h.repo.WakeTask(ctx, h.workspaceID, id, time.Now().UTC())
 			require.NoError(t, err)
 			assert.False(t, woken, "a wake must leave the lease to the run")
-			err = h.repo.MarkAsPaused(ctx, h.workspaceID, id, time.Now().UTC().Add(24*time.Hour))
-			assert.ErrorAs(t, err, &alreadyRunning, "a pause must leave the lease to the run")
 			assert.NotNil(t, h.get(t, id).TimeoutAfter)
 
 			// The run that held it ends its slice: its MarkAsPending clears the lease.
@@ -206,49 +189,6 @@ func TestTaskLease_WaitingTaskWithALiveLeaseIsNotLaunched(t *testing.T) {
 		assert.True(t, h.selected(t, id))
 		require.NoError(t, h.repo.MarkAsRunning(ctx, h.workspaceID, id, *liveLease()))
 	})
-}
-
-// TestTaskLease_PauseLeavesACompletedTaskCompleted covers a pause whose handler
-// read the task while its run was ending its last slice: a task that run has
-// since marked completed must stay completed, or a resume would wake it and
-// run the finished broadcast again.
-func TestTaskLease_PauseLeavesACompletedTaskCompleted(t *testing.T) {
-	h := setupTaskLease(t)
-	ctx := context.Background()
-	id := h.newTask(t)
-
-	require.NoError(t, h.repo.MarkAsRunning(ctx, h.workspaceID, id, *liveLease()))
-	require.NoError(t, h.repo.MarkAsCompleted(ctx, h.workspaceID, id, h.get(t, id).State))
-
-	err := h.repo.MarkAsPaused(ctx, h.workspaceID, id, time.Now().UTC().Add(24*time.Hour))
-	var alreadyRunning *domain.ErrTaskAlreadyRunning
-	assert.ErrorAs(t, err, &alreadyRunning, "a completed task is left as it is")
-	assert.Equal(t, domain.TaskStatusCompleted, h.get(t, id).Status)
-}
-
-// TestTaskLease_PauseKeepsTheStateARunSaved covers a pause whose handler read
-// the task just before its run ended a slice: the cursor that run saved must
-// survive the pause, or the next run resends the batch it enqueued last.
-func TestTaskLease_PauseKeepsTheStateARunSaved(t *testing.T) {
-	h := setupTaskLease(t)
-	ctx := context.Background()
-	id := h.newTask(t)
-
-	require.NoError(t, h.repo.MarkAsRunning(ctx, h.workspaceID, id, *liveLease()))
-	saved := &domain.TaskState{
-		SendBroadcast: &domain.SendBroadcastState{LastProcessedEmail: "reached@example.com"},
-	}
-	require.NoError(t, h.repo.MarkAsPending(ctx, h.workspaceID, id, time.Now().UTC(), 42, saved))
-
-	require.NoError(t, h.repo.MarkAsPaused(ctx, h.workspaceID, id, time.Now().UTC().Add(24*time.Hour)))
-
-	task := h.get(t, id)
-	assert.Equal(t, domain.TaskStatusPaused, task.Status)
-	assert.Equal(t, float64(42), task.Progress)
-	require.NotNil(t, task.State)
-	require.NotNil(t, task.State.SendBroadcast)
-	assert.Equal(t, "reached@example.com", task.State.SendBroadcast.LastProcessedEmail,
-		"a pause must not rewind the cursor the run saved")
 }
 
 func TestTaskLease_WakeTask(t *testing.T) {
@@ -291,7 +231,7 @@ func TestTaskLease_WakeTask(t *testing.T) {
 		id := h.newTask(t)
 		require.NoError(t, h.repo.MarkAsRunning(ctx, h.workspaceID, id, *liveLease()))
 		saved := &domain.TaskState{
-			SendBroadcast: &domain.SendBroadcastState{LastProcessedEmail: "reached@example.com"},
+			BuildSegment: &domain.BuildSegmentState{LastContactID: "reached"},
 		}
 		require.NoError(t, h.repo.SaveState(ctx, h.workspaceID, id, 42, saved))
 		h.set(t, id, domain.TaskStatusRunning, expiredLease())
@@ -303,8 +243,8 @@ func TestTaskLease_WakeTask(t *testing.T) {
 		task := h.get(t, id)
 		assert.Equal(t, float64(42), task.Progress)
 		require.NotNil(t, task.State)
-		require.NotNil(t, task.State.SendBroadcast)
-		assert.Equal(t, "reached@example.com", task.State.SendBroadcast.LastProcessedEmail,
+		require.NotNil(t, task.State.BuildSegment)
+		assert.Equal(t, "reached", task.State.BuildSegment.LastContactID,
 			"a wake must not rewind the cursor the run saved")
 	})
 
@@ -312,55 +252,6 @@ func TestTaskLease_WakeTask(t *testing.T) {
 		woken, err := h.repo.WakeTask(ctx, h.workspaceID, uuid.New().String(), time.Now().UTC())
 		assert.ErrorIs(t, err, domain.ErrTaskNotFound)
 		assert.False(t, woken)
-	})
-}
-
-// TestTaskLease_ResetRetryBudget covers a resume that WakeTask refused because
-// the broadcast's run holds the task: the run keeps the task, and a failure
-// after the resume still gets the retries the resume promised.
-func TestTaskLease_ResetRetryBudget(t *testing.T) {
-	h := setupTaskLease(t)
-	ctx := context.Background()
-
-	t.Run("gives a held task its retries back and leaves it to its run", func(t *testing.T) {
-		id := h.newTask(t)
-		require.NoError(t, h.repo.MarkAsRunning(ctx, h.workspaceID, id, *liveLease()))
-		claimed := h.get(t, id)
-		require.NotNil(t, claimed.TimeoutAfter)
-		_, err := h.suite.DBManager.GetDB().Exec(
-			`UPDATE tasks SET retry_count = max_retries WHERE id = $1`, id)
-		require.NoError(t, err)
-
-		require.NoError(t, h.repo.ResetRetryBudget(ctx, h.workspaceID, id))
-
-		task := h.get(t, id)
-		assert.Zero(t, task.RetryCount)
-		assert.Equal(t, domain.TaskStatusRunning, task.Status)
-		require.NotNil(t, task.TimeoutAfter)
-		assert.WithinDuration(t, *claimed.TimeoutAfter, *task.TimeoutAfter, time.Millisecond,
-			"the run's lease must be left as it was")
-		require.NotNil(t, task.State)
-		require.NotNil(t, task.State.SendBroadcast)
-		assert.Equal(t, "start@example.com", task.State.SendBroadcast.LastProcessedEmail)
-
-		// Without the reset the budget was spent and this failure was final.
-		require.NoError(t, h.repo.MarkAsFailed(ctx, h.workspaceID, id, "transient"))
-		assert.Equal(t, domain.TaskStatusPending, h.get(t, id).Status,
-			"a failure after the resume must be retried")
-	})
-
-	t.Run("leaves a completed task as it finished", func(t *testing.T) {
-		id := h.newTask(t)
-		h.set(t, id, domain.TaskStatusCompleted, nil)
-		_, err := h.suite.DBManager.GetDB().Exec(
-			`UPDATE tasks SET retry_count = 2 WHERE id = $1`, id)
-		require.NoError(t, err)
-
-		require.NoError(t, h.repo.ResetRetryBudget(ctx, h.workspaceID, id))
-
-		task := h.get(t, id)
-		assert.Equal(t, domain.TaskStatusCompleted, task.Status)
-		assert.Equal(t, 2, task.RetryCount)
 	})
 }
 
@@ -375,7 +266,7 @@ func TestTaskLease_RequeueTask(t *testing.T) {
 		require.NoError(t, err)
 
 		next := time.Now().UTC().Add(time.Hour)
-		state := &domain.TaskState{SendBroadcast: &domain.SendBroadcastState{LastProcessedEmail: "next@example.com"}}
+		state := &domain.TaskState{BuildSegment: &domain.BuildSegmentState{LastContactID: "next"}}
 		require.NoError(t, h.repo.RequeueTask(ctx, h.workspaceID, id, domain.TaskStatusPaused, next, 42, state))
 
 		task := h.get(t, id)
@@ -385,7 +276,7 @@ func TestTaskLease_RequeueTask(t *testing.T) {
 		require.NotNil(t, task.NextRunAfter)
 		assert.WithinDuration(t, next, *task.NextRunAfter, time.Millisecond)
 		assert.Equal(t, 42.0, task.Progress)
-		assert.Equal(t, "next@example.com", task.State.SendBroadcast.LastProcessedEmail)
+		assert.Equal(t, "next", task.State.BuildSegment.LastContactID)
 	})
 
 	t.Run("a task a cancel marked failed stays failed", func(t *testing.T) {
@@ -397,7 +288,7 @@ func TestTaskLease_RequeueTask(t *testing.T) {
 		assert.ErrorIs(t, err, domain.ErrTaskNotRunning)
 		task := h.get(t, id)
 		assert.Equal(t, domain.TaskStatusFailed, task.Status)
-		assert.Equal(t, "start@example.com", task.State.SendBroadcast.LastProcessedEmail, "nothing was written")
+		assert.Equal(t, "start", task.State.BuildSegment.LastContactID, "nothing was written")
 	})
 }
 
@@ -413,69 +304,16 @@ func TestTaskLease_SaveStateMatchesTheRunsLease(t *testing.T) {
 	require.NoError(t, h.repo.MarkAsRunning(ctx, h.workspaceID, id, lease))
 
 	state := func(cursor string) *domain.TaskState {
-		return &domain.TaskState{SendBroadcast: &domain.SendBroadcastState{LastProcessedEmail: cursor}}
+		return &domain.TaskState{BuildSegment: &domain.BuildSegmentState{LastContactID: cursor}}
 	}
-	require.NoError(t, h.repo.SaveState(domain.WithTaskLease(ctx, lease), h.workspaceID, id, 10, state("mine@example.com")))
-	assert.Equal(t, "mine@example.com", h.get(t, id).State.SendBroadcast.LastProcessedEmail)
+	require.NoError(t, h.repo.SaveState(domain.WithTaskLease(ctx, lease), h.workspaceID, id, 10, state("mine")))
+	assert.Equal(t, "mine", h.get(t, id).State.BuildSegment.LastContactID)
 
 	// Another execution took the task over with its own lease: the first run writes nothing.
 	other := lease.Add(time.Minute)
 	_, err := h.suite.DBManager.GetDB().Exec(`UPDATE tasks SET timeout_after = $1 WHERE id = $2`, other, id)
 	require.NoError(t, err)
-	err = h.repo.SaveState(domain.WithTaskLease(ctx, lease), h.workspaceID, id, 20, state("stale@example.com"))
+	err = h.repo.SaveState(domain.WithTaskLease(ctx, lease), h.workspaceID, id, 20, state("stale"))
 	assert.ErrorIs(t, err, domain.ErrTaskNotRunning)
-	assert.Equal(t, "mine@example.com", h.get(t, id).State.SendBroadcast.LastProcessedEmail)
-}
-
-// A new schedule starts the broadcast's task over, unless an execution holds it.
-func TestTaskLease_ResetBroadcastTask(t *testing.T) {
-	h := setupTaskLease(t)
-	next := time.Now().UTC().Add(time.Hour).Truncate(time.Microsecond)
-	fresh := &domain.TaskState{SendBroadcast: &domain.SendBroadcastState{BroadcastID: "b1"}}
-	reset := func(id string) error {
-		return h.repo.WithTransaction(context.Background(), func(tx *sql.Tx) error {
-			return h.repo.ResetBroadcastTaskTx(context.Background(), tx, h.workspaceID, id, fresh, next)
-		})
-	}
-
-	t.Run("a completed task starts over, as new", func(t *testing.T) {
-		id := h.newTask(t)
-		_, err := h.suite.DBManager.GetDB().Exec(
-			`UPDATE tasks SET status = 'completed', retry_count = 2, progress = 100, error_message = 'old',
-				completed_at = NOW(), created_at = NOW() - INTERVAL '1 day' WHERE id = $1`, id)
-		require.NoError(t, err)
-
-		require.NoError(t, reset(id))
-		task := h.get(t, id)
-		assert.Equal(t, domain.TaskStatusPending, task.Status)
-		assert.Zero(t, task.RetryCount)
-		assert.Zero(t, task.Progress)
-		assert.Nil(t, task.ErrorMessage)
-		assert.Nil(t, task.CompletedAt)
-		require.NotNil(t, task.NextRunAfter)
-		assert.True(t, task.NextRunAfter.Equal(next))
-		assert.WithinDuration(t, time.Now(), task.CreatedAt, time.Minute, "its age counts from the new schedule")
-		require.NotNil(t, task.State.SendBroadcast)
-		assert.Empty(t, task.State.SendBroadcast.LastProcessedEmail, "the cursor of the old run is gone")
-	})
-
-	t.Run("a task an execution holds is refused and kept", func(t *testing.T) {
-		id := h.newTask(t)
-		h.set(t, id, domain.TaskStatusRunning, liveLease())
-
-		err := reset(id)
-		var running *domain.ErrTaskAlreadyRunning
-		assert.True(t, errors.As(err, &running), "got %v", err)
-		task := h.get(t, id)
-		assert.Equal(t, domain.TaskStatusRunning, task.Status)
-		assert.Equal(t, "start@example.com", task.State.SendBroadcast.LastProcessedEmail)
-	})
-
-	t.Run("a task whose lease expired can start over", func(t *testing.T) {
-		id := h.newTask(t)
-		h.set(t, id, domain.TaskStatusRunning, expiredLease())
-
-		require.NoError(t, reset(id))
-		assert.Equal(t, domain.TaskStatusPending, h.get(t, id).Status)
-	})
+	assert.Equal(t, "mine", h.get(t, id).State.BuildSegment.LastContactID)
 }

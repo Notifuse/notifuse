@@ -30,15 +30,15 @@ import (
 // names the email by the CustomID Notifuse gives every email it sends through Mailjet
 // (internal/service/mailjet_service.go); the emails here go out through SMTP, whose
 // X-Message-ID header carries the same ID. The case of an erased address that is a contact
-// again unsubscribes with the email's own link instead, to show that SetStatusesIfNotSet
-// leaves an email whose address an erasure redacted unmarked on that path too.
+// again unsubscribes with the email's own link instead, to show that an email whose address an
+// erasure redacted stays unmarked on that path too.
 //
-// The Mailjet parser recorded an "unsub" event as a spam complaint: the contact became
-// complained on the email's list, could not subscribe to it again, and the email counted
-// as a complaint, with the email.complained events of one. The email is now marked
-// unsubscribed, and when it was sent for a list, the contact is unsubscribed from that list
-// by the rules of the email's own unsubscribe link. For an automation email queued before
-// this version, the list is the automation's current one.
+// An unsubscribe is an opt-out, not a complaint: the email is marked unsubscribed, and the
+// contact leaves the list it was sent for, by the rules of the email's own unsubscribe link. For
+// an automation email stored without its list by the previous engine, the list is the
+// automation's current one. An email sent for no list has nothing to unsubscribe from.
+//
+// Requirements: SEND-023, SEND-081, SEND-086.
 func TestMailjetUnsubscribeWebhook(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -52,7 +52,7 @@ func TestMailjetUnsubscribeWebhook(t *testing.T) {
 	})
 	defer suite.Cleanup()
 
-	// Broadcasts and automation emails are sent by the email queue worker and the
+	// The emails are sent, and their events told, by the sending worker and the
 	// automation scheduler, which the harness only runs on request.
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -124,11 +124,15 @@ func TestMailjetUnsubscribeWebhook(t *testing.T) {
 			event["agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
 		case "spam":
 			event["source"] = "JMRPP"
+		case "bounce":
+			event["hard_bounce"] = true
+			event["error_related_to"] = "recipient"
+			event["error"] = "user unknown"
 		}
 		return event
 	}
 	// postMailjet posts one webhook delivery and expects 200: Mailjet posts a delivery
-	// again when it gets another answer.
+	// again when it gets another answer. It returns once the timeline and the webhooks are written.
 	postMailjet := func(t *testing.T, body []byte) {
 		t.Helper()
 		resp, err := client.PostRaw(webhookURL, string(body))
@@ -136,6 +140,7 @@ func TestMailjetUnsubscribeWebhook(t *testing.T) {
 		raw, _ := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
 		require.Equal(t, http.StatusOK, resp.StatusCode, "Mailjet webhook POST: %s", raw)
+		waitForEffects(t, db)
 	}
 	postMailjetEvents := func(t *testing.T, events ...map[string]interface{}) {
 		t.Helper()
@@ -270,8 +275,8 @@ func TestMailjetUnsubscribeWebhook(t *testing.T) {
 		body, _ = io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
 		require.Equal(t, http.StatusOK, resp.StatusCode, "schedule broadcast: %s", body)
-		_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcastID,
-			[]string{"processed", "completed"}, 60*time.Second)
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcastID,
+			[]string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		messageIDs := make(map[string]string, len(recipients))
@@ -346,28 +351,6 @@ func TestMailjetUnsubscribeWebhook(t *testing.T) {
 		assert.Equal(t, 1, stats.TotalUnsubscribed)
 		assert.Zero(t, stats.TotalComplained)
 
-		var storedType string
-		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT type FROM inbound_webhook_events WHERE message_id = $1`, messageID).Scan(&storedType))
-		assert.Equal(t, "unsubscribe", storedType, "the Mailjet event is stored as an unsubscribe")
-
-		// The webhook event log lists it under its own type, which its filter asks the API for
-		resp, err := client.Get("/api/inboundWebhookEvents.list", map[string]string{
-			"workspace_id":    workspace.ID,
-			"event_type":      string(domain.EmailEventUnsubscribe),
-			"recipient_email": email,
-		})
-		require.NoError(t, err)
-		body, _ := io.ReadAll(resp.Body)
-		_ = resp.Body.Close()
-		require.Equal(t, http.StatusOK, resp.StatusCode, "list the unsubscribe events: %s", body)
-		var listed domain.InboundWebhookEventListResult
-		require.NoError(t, json.Unmarshal(body, &listed))
-		require.Len(t, listed.Events, 1)
-		assert.Equal(t, domain.EmailEventUnsubscribe, listed.Events[0].Type)
-		require.NotNil(t, listed.Events[0].MessageID)
-		assert.Equal(t, messageID, *listed.Events[0].MessageID)
-
 		// The API leaves an unsubscribed contact unsubscribed, unless it says to re-subscribe them
 		assert.Equal(t, domain.ContactListStatusUnsubscribed, subscribeAgain(t, email, list.ID, false))
 		assert.Equal(t, domain.ContactListStatusActive, subscribeAgain(t, email, list.ID, true))
@@ -380,7 +363,7 @@ func TestMailjetUnsubscribeWebhook(t *testing.T) {
 	// email. Transactional and automation emails follow.
 	edgeList, err := factory.CreateList(workspace.ID)
 	require.NoError(t, err)
-	names := []string{"twice", "complained-first", "unsubscribed-first", "bounced", "other-recipient", "erased"}
+	names := []string{"twice", "twice-later", "complained-first", "unsubscribed-first", "bounced", "other-recipient", "erased"}
 	recipient := make(map[string]string, len(names))
 	recipients := make([]string, 0, len(names))
 	for _, name := range names {
@@ -407,26 +390,49 @@ func TestMailjetUnsubscribeWebhook(t *testing.T) {
 		assert.Equal(t, []string{"email.unsubscribed", "list.unsubscribed"}, queued(t, email))
 	})
 
-	// People who report spam often unsubscribe too
-	t.Run("a complaint, then an unsubscribe: the complaint is kept", func(t *testing.T) {
+	// As when the recipient unsubscribes from the same email again
+	t.Run("two unsubscribes from one email at different times: the first time is kept, and the email is marked once", func(t *testing.T) {
+		email := recipient["twice-later"]
+		messageID := edgeMessageIDs[email]
+		first := time.Now().Truncate(time.Second)
+
+		for _, at := range []time.Time{first, first.Add(time.Minute)} {
+			event := mailjetEvent("unsub", messageID, email)
+			event["time"] = at.Unix()
+			postMailjetEvents(t, event)
+		}
+
+		var unsubscribedAt time.Time
+		require.NoError(t, db.QueryRowContext(bg,
+			`SELECT unsubscribed_at FROM message_history WHERE id = $1`, messageID).Scan(&unsubscribedAt))
+		assert.Equal(t, first.Unix(), unsubscribedAt.Unix(), "the first unsubscribe's time is kept")
+		assert.Equal(t, 1, timelineKindCount(t, db, email, "email.unsubscribed", messageID))
+		assert.Equal(t, []string{"email.unsubscribed", "list.unsubscribed"}, queued(t, email))
+	})
+
+	// People who report spam often unsubscribe too. The complaint is about the address, the
+	// unsubscribe about the list: neither erases the other, in either order.
+	const complaint = "complaint:provider_webhook"
+	t.Run("a complaint, then an unsubscribe: both are kept", func(t *testing.T) {
 		email := recipient["complained-first"]
 		messageID := edgeMessageIDs[email]
 
 		reportSpam(t, messageID, email)
+		require.Equal(t, &listRow{status: domain.ContactListStatusActive}, rowOf(t, email, edgeList.ID),
+			"a complaint does not change the subscription")
 		reportUnsub(t, messageID, email)
 
-		assert.Equal(t, &listRow{status: domain.ContactListStatusComplained}, rowOf(t, email, edgeList.ID),
-			"an unsubscribe does not turn a complaint into an opt-out")
+		assert.Equal(t, &listRow{status: domain.ContactListStatusUnsubscribed}, rowOf(t, email, edgeList.ID))
+		assert.Equal(t, complaint, addressBlocks(t, db, email))
 		assert.Equal(t, marks{unsubscribed: true, complained: true}, marksOf(t, messageID))
-		assert.Zero(t, timelineKindCount(t, db, email, "list.unsubscribed", edgeList.ID))
-		assert.Equal(t, []string{"email.complained", "email.unsubscribed", "list.complained"}, queued(t, email))
+		assert.Equal(t, []string{"email.complained", "email.unsubscribed", "list.unsubscribed"}, queued(t, email))
 
-		// A complained contact cannot subscribe again
-		assert.Equal(t, domain.ContactListStatusComplained, subscribeAgain(t, email, edgeList.ID, true))
-		assert.Equal(t, &listRow{status: domain.ContactListStatusComplained}, rowOf(t, email, edgeList.ID))
+		// Subscribing again does not lift the complaint
+		assert.Equal(t, domain.ContactListStatusActive, subscribeAgain(t, email, edgeList.ID, true))
+		assert.Equal(t, complaint, addressBlocks(t, db, email), "the address still receives no marketing email")
 	})
 
-	t.Run("an unsubscribe, then a complaint: the complaint replaces it", func(t *testing.T) {
+	t.Run("an unsubscribe, then a complaint: both are kept", func(t *testing.T) {
 		email := recipient["unsubscribed-first"]
 		messageID := edgeMessageIDs[email]
 
@@ -434,22 +440,25 @@ func TestMailjetUnsubscribeWebhook(t *testing.T) {
 		require.Equal(t, &listRow{status: domain.ContactListStatusUnsubscribed}, rowOf(t, email, edgeList.ID))
 		reportSpam(t, messageID, email)
 
-		assert.Equal(t, &listRow{status: domain.ContactListStatusComplained}, rowOf(t, email, edgeList.ID))
+		assert.Equal(t, &listRow{status: domain.ContactListStatusUnsubscribed}, rowOf(t, email, edgeList.ID))
+		assert.Equal(t, complaint, addressBlocks(t, db, email))
 		assert.Equal(t, marks{unsubscribed: true, complained: true}, marksOf(t, messageID))
-		assert.Equal(t, []string{"email.complained", "email.unsubscribed", "list.complained", "list.unsubscribed"}, queued(t, email))
+		assert.Equal(t, []string{"email.complained", "email.unsubscribed", "list.unsubscribed"}, queued(t, email))
 	})
 
-	t.Run("a contact whose address bounced since the email: the bounce is kept", func(t *testing.T) {
+	t.Run("a contact whose address bounced since the email: the bounce is kept, and the contact is unsubscribed", func(t *testing.T) {
 		email := recipient["bounced"]
 		messageID := edgeMessageIDs[email]
-		// A hard bounce on another email marks the address bounced
-		require.NoError(t, suite.ServerManager.GetApp().GetContactRepository().
-			MarkEmailsAsBounced(bg, workspace.ID, []string{email}, time.Now().UTC()))
-		require.Equal(t, &listRow{status: domain.ContactListStatusBounced}, rowOf(t, email, edgeList.ID))
+		// A hard bounce on another email blocks the address
+		template, err := factory.CreateTemplate(workspace.ID)
+		require.NoError(t, err)
+		postMailjetEvents(t, mailjetEvent("bounce", sentEmailID(t, factory, workspace.ID, template.ID, email), email))
+		require.Equal(t, "hard_bounce:provider_webhook", addressBlocks(t, db, email))
 
 		reportUnsub(t, messageID, email)
 
-		assert.Equal(t, &listRow{status: domain.ContactListStatusBounced}, rowOf(t, email, edgeList.ID))
+		assert.Equal(t, "hard_bounce:provider_webhook", addressBlocks(t, db, email))
+		assert.Equal(t, &listRow{status: domain.ContactListStatusUnsubscribed}, rowOf(t, email, edgeList.ID))
 		assert.Equal(t, marks{unsubscribed: true}, marksOf(t, messageID))
 	})
 
@@ -483,7 +492,7 @@ func TestMailjetUnsubscribeWebhook(t *testing.T) {
 		assert.Equal(t, marks{}, marksOf(t, messageID))
 	})
 
-	t.Run("a list deleted since the email: the email is marked unsubscribed, the removed row is left as it was", func(t *testing.T) {
+	t.Run("a list deleted since the email: there is nothing to unsubscribe from, and the removed row is left as it was", func(t *testing.T) {
 		list, err := factory.CreateList(workspace.ID)
 		require.NoError(t, err)
 		email := newContact(t, "deleted-list")
@@ -496,10 +505,9 @@ func TestMailjetUnsubscribeWebhook(t *testing.T) {
 
 		assert.Equal(t, &listRow{status: domain.ContactListStatusActive, removed: true}, rowOf(t, email, list.ID),
 			"the row the deletion removed is left as it was")
-		assert.Equal(t, marks{unsubscribed: true}, marksOf(t, messageID), "the email is marked unsubscribed, not complained")
-		assert.Equal(t, 1, timelineKindCount(t, db, email, "email.unsubscribed", messageID))
-		assert.Equal(t, []string{"email.unsubscribed"}, queued(t, email))
-		assert.Equal(t, 1, broadcastStats(t, broadcastID).TotalUnsubscribed)
+		assert.Equal(t, marks{}, marksOf(t, messageID))
+		assert.Empty(t, queued(t, email))
+		assert.Zero(t, broadcastStats(t, broadcastID).TotalUnsubscribed)
 	})
 
 	// Transactional email, which Mailjet still sends, is sent for no list
@@ -539,7 +547,7 @@ func TestMailjetUnsubscribeWebhook(t *testing.T) {
 		return sent.MessageID
 	}
 
-	t.Run("transactional email: the email is marked unsubscribed, the contact's lists are left as they were", func(t *testing.T) {
+	t.Run("transactional email: there is nothing to unsubscribe from, and the contact's lists are left as they were", func(t *testing.T) {
 		list, err := factory.CreateList(workspace.ID)
 		require.NoError(t, err)
 		email := newContact(t, "transactional")
@@ -550,69 +558,11 @@ func TestMailjetUnsubscribeWebhook(t *testing.T) {
 
 		assert.Equal(t, &listRow{status: domain.ContactListStatusActive}, rowOf(t, email, list.ID),
 			"the contact's lists are left as they were")
-		assert.Equal(t, marks{unsubscribed: true}, marksOf(t, messageID), "the email is marked unsubscribed, not complained")
-		assert.Equal(t, 1, timelineKindCount(t, db, email, "email.unsubscribed", messageID))
-		assert.Zero(t, timelineKindCount(t, db, email, "list.unsubscribed", list.ID))
-		assert.Equal(t, []string{"email.unsubscribed"}, queued(t, email))
-	})
-
-	// As when the recipient unsubscribes from the same email again
-	t.Run("two unsubscribes from one email at different times: the first time is kept, and the email is marked once", func(t *testing.T) {
-		email := newContact(t, "unsubscribed-twice")
-		messageID := sendTransactional(t, email)
-		first := time.Now().Truncate(time.Second)
-
-		for _, at := range []time.Time{first, first.Add(time.Hour)} {
-			event := mailjetEvent("unsub", messageID, email)
-			event["time"] = at.Unix()
-			postMailjetEvents(t, event)
-		}
-
-		var unsubscribedAt time.Time
-		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT unsubscribed_at FROM message_history WHERE id = $1`, messageID).Scan(&unsubscribedAt))
-		assert.Equal(t, first.Unix(), unsubscribedAt.Unix(), "the first unsubscribe's time is kept")
-		assert.Equal(t, 1, timelineKindCount(t, db, email, "email.unsubscribed", messageID))
-		assert.Equal(t, []string{"email.unsubscribed"}, queued(t, email))
-	})
-
-	// The contact can be erased while a delivery is handled, after the email's recipient was
-	// checked. The erasure keeps the email with the address redacted, and marking it then
-	// would send its email.unsubscribed events with the redacted address. That moment can't
-	// be timed through the endpoint, so the marking step runs on its own, after the erasure.
-	// Complaints and bounces are recorded on such an email as before.
-	t.Run("a contact erased while the unsubscribe is handled: the email is not marked unsubscribed, a complaint and a bounce still are", func(t *testing.T) {
-		email := newContact(t, "erased-while-handled")
-		messageID := sendTransactional(t, email)
-		post(t, "/api/contacts.delete", map[string]interface{}{"workspace_id": workspace.ID, "email": email})
-		var storedEmail string
-		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT contact_email FROM message_history WHERE id = $1`, messageID).Scan(&storedEmail))
-		require.Equal(t, "DELETED_EMAIL", storedEmail, "the erasure keeps the email with the address redacted")
-		messageHistoryRepo := suite.ServerManager.GetApp().GetMessageHistoryRepository()
-
-		require.NoError(t, messageHistoryRepo.SetStatusesIfNotSet(bg, workspace.ID,
-			[]domain.MessageEventUpdate{{ID: messageID, Event: domain.MessageEventUnsubscribed, Timestamp: time.Now()}}))
-
 		assert.Equal(t, marks{}, marksOf(t, messageID))
-		assert.Zero(t, timelineKindCount(t, db, "DELETED_EMAIL", "email.unsubscribed", messageID))
-		assert.Zero(t, unsubscribedDeliveries(t, messageID), "no email.unsubscribed goes out with the redacted address")
-
-		require.NoError(t, messageHistoryRepo.SetStatusesIfNotSet(bg, workspace.ID, []domain.MessageEventUpdate{
-			{ID: messageID, Event: domain.MessageEventComplained, Timestamp: time.Now()},
-			{ID: messageID, Event: domain.MessageEventBounced, Timestamp: time.Now()},
-		}))
-
-		var complained, bounced bool
-		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT complained_at IS NOT NULL, bounced_at IS NOT NULL FROM message_history WHERE id = $1`,
-			messageID).Scan(&complained, &bounced))
-		assert.True(t, complained, "the complaint is recorded on the redacted email")
-		assert.True(t, bounced, "the bounce is recorded on the redacted email")
+		assert.Empty(t, queued(t, email))
 	})
 
-	// The email's own unsubscribe link reaches the same marking with no race: the erased
-	// address can become a contact again, back on the list, and unsubscribe with the link of
+	// An erased address can become a contact again, back on the list, and unsubscribe with the link of
 	// an email sent before the erasure. The opt-out is recorded on the new contact's row,
 	// and the email, which names no one now, is left unmarked.
 	t.Run("an erased address, a contact again, unsubscribes with the link of an email sent before the erasure: the new contact is unsubscribed, the email is not marked", func(t *testing.T) {
@@ -640,6 +590,7 @@ func TestMailjetUnsubscribeWebhook(t *testing.T) {
 		body, _ := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
 		require.Equal(t, http.StatusOK, resp.StatusCode, "unsubscribe: %s", body)
+		waitForEffects(t, db)
 
 		assert.Equal(t, &listRow{status: domain.ContactListStatusUnsubscribed}, rowOf(t, email, list.ID),
 			"the opt-out is recorded on the new contact's row")
@@ -702,11 +653,11 @@ func TestMailjetUnsubscribeWebhook(t *testing.T) {
 		t.Helper()
 		return sendAutomationEmailFor(t, eventName, automationList.ID, email)
 	}
-	// storeWithoutList removes the list from the stored email, as automation emails queued
-	// before this version were stored
+	// storeWithoutList turns the stored email into one the previous engine sent without noting
+	// its list: such an email has no status either
 	storeWithoutList := func(t *testing.T, messageID string) {
 		t.Helper()
-		_, err := db.ExecContext(bg, `UPDATE message_history SET list_id = NULL WHERE id = $1`, messageID)
+		_, err := db.ExecContext(bg, `UPDATE message_history SET list_id = NULL, status = NULL WHERE id = $1`, messageID)
 		require.NoError(t, err)
 	}
 	// expectNextEmailSkipped fires the event again and checks the automation skips its email.
@@ -766,12 +717,12 @@ func TestMailjetUnsubscribeWebhook(t *testing.T) {
 		expectNextEmailSkipped(t, email)
 	})
 
-	// Automation emails queued before this version have no list stored: the automation's
+	// Automation emails of the previous engine can have no list stored: the automation's
 	// current list is read instead. Unlike the email's own unsubscribe link, which names its
 	// list, that is not the email's list when the automation was moved to another list since.
 	// To a contact not on the list, so the list service's check that the email was sent for
 	// the list has to read it the same way.
-	t.Run("automation email stored without its list, as before this version: an unsubscribed row is recorded on the automation's list", func(t *testing.T) {
+	t.Run("automation email stored without its list by the previous engine: an unsubscribed row is recorded on the automation's list", func(t *testing.T) {
 		email := newContact(t, "automation-no-stored-list")
 		messageID := sendAutomationEmail(t, email)
 		storeWithoutList(t, messageID)

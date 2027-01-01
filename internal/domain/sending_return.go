@@ -200,9 +200,6 @@ type SendInteractions interface {
 type SendSubscriptions interface {
 	// Unsubscribe keeps the refusal of every list, even when the list cannot be written.
 	Unsubscribe(ctx context.Context, workspaceID string, request SendUnsubscribe) (SendUnsubscribed, error)
-	// RecordUnsubscribe tells that an email made someone unsubscribe, when the lists are already
-	// written.
-	RecordUnsubscribe(ctx context.Context, workspaceID, messageID string) error
 	// Subscribe subscribes the contact, whatever its status on the list was: what keeps an address from being
 	// written to is not on the lists. It returns ErrContactNotFound when there is no such contact.
 	Subscribe(ctx context.Context, workspaceID string, request SendSubscribe) (SendSubscribed, error)

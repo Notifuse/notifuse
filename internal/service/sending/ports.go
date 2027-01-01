@@ -190,8 +190,10 @@ type BroadcastControlStore interface {
 	ReadBroadcast(ctx context.Context, workspaceID, broadcastID string) (domain.BroadcastStanding, domain.BroadcastSettings, error)
 	// ListName returns the name of a list, or "" when it does not exist.
 	ListName(ctx context.Context, workspaceID, listID string) (string, error)
-	// BroadcastUnfinished reports whether an email failed or expired, or was never created.
-	BroadcastUnfinished(ctx context.Context, workspaceID, broadcastID string) (bool, error)
+	// BroadcastUnfinished counts the emails that failed or expired, or were never created.
+	BroadcastUnfinished(ctx context.Context, workspaceID, broadcastID string) (int, error)
+	// CountAudience counts the contacts that a broadcast with this audience would be for.
+	CountAudience(ctx context.Context, workspaceID string, audience domain.AudienceSettings, commercial bool) (int, error)
 	// ScheduleBroadcast plans the start of a broadcast: at once when at is zero.
 	ScheduleBroadcast(ctx context.Context, workspaceID, broadcastID string, at time.Time, change domain.BroadcastChange) error
 	EditBroadcast(ctx context.Context, workspaceID, broadcastID string, change domain.BroadcastChange) error

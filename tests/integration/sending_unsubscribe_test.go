@@ -49,7 +49,7 @@ func newListsBench(t *testing.T) *listsBench {
 // newListService returns the lists as the previous engine writes them.
 func (b *listsBench) newListService() *service.ListService {
 	return service.NewListService(repository.NewListRepository(b.workspaces), b.workspaces, repository.NewContactListRepository(b.workspaces),
-		repository.NewContactRepository(b.workspaces), repository.NewMessageHistoryRepository(b.workspaces), ownerAuth{}, nil, b.log, "https://api.acme.test", nil)
+		repository.NewContactRepository(b.workspaces), repository.NewMessageHistoryRepository(b.workspaces), ownerAuth{}, b.log, "https://api.acme.test", nil)
 }
 
 // newsletter asks for an email of a list to whoever has an address, in a journey of its own.
@@ -86,7 +86,7 @@ func linkOf(address, messageID string, listIDs ...string) *domain.UnsubscribeFro
 
 func (b *listsBench) unsubscribe(address, messageID string, listIDs ...string) []domain.UnsubscribedListResult {
 	b.t.Helper()
-	results, err := b.lists.UnsubscribeFromListsWithResults(context.Background(), linkOf(address, messageID, listIDs...), false)
+	results, err := b.lists.UnsubscribeFromListsWithResults(context.Background(), linkOf(address, messageID, listIDs...))
 	require.NoError(b.t, err)
 	return results
 }
@@ -222,17 +222,6 @@ func TestUnsubscribeLinkFollowsItsOwnLists(t *testing.T) {
 	})
 }
 
-func TestUnsubscribeByTheAPIKeepsAQueuedEmail(t *testing.T) {
-	b := newListsBench(t)
-	b.listen()
-	waiting := b.newsletter("ada@example.test", "news")
-	require.NoError(t, b.lists.UnsubscribeFromLists(context.Background(), linkOf("ada@example.test", waiting, "promo"), true))
-	assert.Equal(t, "news=active promo=unsubscribed", b.on("ada@example.test"))
-	assert.Equal(t, "pending", b.status(waiting))
-	b.applyEffects()
-	assert.Equal(t, "timeline email.unsubscribed=1 webhook email.unsubscribed=1", b.told(waiting))
-}
-
 // Requirements: SEND-023, SEND-025.
 func TestUnsubscribeReachesTheFormerContactAndTheHolder(t *testing.T) {
 	b := newListsBench(t)
@@ -318,7 +307,7 @@ func TestPurgeKeepsTheOptOutOfAHeldAddress(t *testing.T) {
 		(contact_opt_out_hash('ada@example.test'), 'news', 'unsubscribed', NOW() - INTERVAL '4 years', NOW() - INTERVAL '4 years', 'unsubscribe'),
 		(contact_opt_out_hash('ada@example.test'), 'gone', 'unsubscribed', NOW() - INTERVAL '4 years', NOW() - INTERVAL '4 years', 'unsubscribe'),
 		(contact_opt_out_hash('free@example.test'), 'news', 'unsubscribed', NOW() - INTERVAL '4 years', NOW() - INTERVAL '4 years', 'unsubscribe')`)
-	erasure := repository.NewContactErasureRepository(b.workspaces, repository.WithSendingSchema())
+	erasure := repository.NewContactErasureRepository(b.workspaces)
 	purge := func() int64 {
 		purged, err := erasure.PurgeOptOutHashes(context.Background(), b.id, time.Now().AddDate(-3, 0, 0))
 		require.NoError(t, err)
@@ -605,44 +594,33 @@ func TestBrokenAutomationStillRecordsTheUnsubscribe(t *testing.T) {
 	})
 }
 
-// The page that follows an unsubscribe is the same with both engines.
+// The page that follows an unsubscribe names each list it ended, with what undoes it.
 func TestUnsubscribeLinkKeepsItsUndoToken(t *testing.T) {
 	type answer struct {
 		id, name string
 		ended    []domain.ContactListStatus
 	}
-	answersOf := func(b *listsBench, lists *service.ListService) []answer {
-		var answers []answer
-		results, err := lists.UnsubscribeFromListsWithResults(context.Background(), linkOf("ada@example.test", "", "promo", "news", "optin", "left", "deleted"), false)
-		require.NoError(b.t, err)
-		for _, result := range results {
-			ended, err := domain.VerifyResubscribeToken(newsletterSecret, b.id, "ada@example.test", result.ID, result.ResubscribeToken)
-			require.NoError(b.t, err)
-			one := answer{id: result.ID, name: result.Name}
-			for _, row := range ended {
-				assert.Equal(b.t, b.ada.ID, row.ContactID)
-				assert.Equal(b.t, 1, queryInt(b.t, b.db, `SELECT count(*) FROM contact_lists WHERE list_id = $1 AND updated_at = $2`, result.ID, row.At))
-				one.ended = append(one.ended, row.PreviousStatus)
-			}
-			answers = append(answers, one)
+	b := newListsBench(t)
+	mustExec(t, b.db, `INSERT INTO lists (id, name, description, is_public) VALUES ('optin', 'Opt-in', '', true), ('left', 'Left', '', true)`)
+	mustExec(t, b.db, `INSERT INTO contact_lists (contact_id, list_id, status) VALUES ($1, 'optin', 'pending'), ($1, 'left', 'unsubscribed')`, b.ada.ID)
+
+	results, err := b.lists.UnsubscribeFromListsWithResults(context.Background(), linkOf("ada@example.test", "", "promo", "news", "optin", "left", "deleted"))
+	require.NoError(t, err)
+	var answers []answer
+	for _, result := range results {
+		ended, err := domain.VerifyResubscribeToken(newsletterSecret, b.id, "ada@example.test", result.ID, result.ResubscribeToken)
+		require.NoError(t, err)
+		one := answer{id: result.ID, name: result.Name}
+		for _, row := range ended {
+			assert.Equal(t, b.ada.ID, row.ContactID)
+			assert.Equal(t, 1, queryInt(t, b.db, `SELECT count(*) FROM contact_lists WHERE list_id = $1 AND updated_at = $2`, result.ID, row.At))
+			one.ended = append(one.ended, row.PreviousStatus)
 		}
-		return answers
+		answers = append(answers, one)
 	}
-	var both [2][]answer
-	for i := range both {
-		b := newListsBench(t)
-		mustExec(t, b.db, `INSERT INTO lists (id, name, description, is_public) VALUES ('optin', 'Opt-in', '', true), ('left', 'Left', '', true)`)
-		mustExec(t, b.db, `INSERT INTO contact_lists (contact_id, list_id, status) VALUES ($1, 'optin', 'pending'), ($1, 'left', 'unsubscribed')`, b.ada.ID)
-		lists := b.lists
-		if i == 0 {
-			lists = b.newListService()
-		}
-		both[i] = answersOf(b, lists)
-	}
-	assert.Equal(t, both[0], both[1])
 	assert.Equal(t, []answer{
 		{"promo", "Promo", []domain.ContactListStatus{"active"}}, {"news", "News", []domain.ContactListStatus{"active"}}, {"optin", "Opt-in", []domain.ContactListStatus{"pending"}},
-	}, both[1])
+	}, answers)
 }
 
 // Requirements: SEND-024, SEND-030.
@@ -734,7 +712,7 @@ func TestAddressErasureForgetsItsBlocks(t *testing.T) {
 				mustExec(t, b.db, `INSERT INTO address_states (address_hash) VALUES (contact_opt_out_hash($1)) ON CONFLICT DO NOTHING`, address)
 				mustExec(t, b.db, `INSERT INTO soft_bounces (address_hash, message_id, bounced_at) VALUES (contact_opt_out_hash($1), 'old', NOW())`, address)
 			}
-			erasure := repository.NewContactErasureRepository(b.workspaces, repository.WithSendingSchema())
+			erasure := repository.NewContactErasureRepository(b.workspaces)
 			request, err := erasure.OpenRequest(context.Background(), b.id, b.ada.ID, "ada@example.test")
 			require.NoError(t, err)
 			_, deleted, err := erasure.DeleteContact(context.Background(), b.id, *request, forget, domain.OptOutHashSourceDelete)
@@ -755,56 +733,6 @@ func TestAddressErasureForgetsItsBlocks(t *testing.T) {
 			assert.Equal(t, "0 0 0", known("grace@example.test"), "an address without a contact")
 		})
 	}
-}
-
-// Until the engine is switched on, no workspace has its tables: what already exists must not read
-// them.
-func TestExistingPathsWorkWithoutTheSendingSchema(t *testing.T) {
-	b := newListsBench(t)
-	plain := newWorkspaceDatabase(t)
-	pool := openDatabase(t, testDatabaseConfig(), queryString(t, plain, `SELECT current_database()`))
-	b.workspaces.mu.Lock()
-	b.workspaces.pools[b.id] = pool
-	b.workspaces.mu.Unlock()
-	b.db = plain
-	require.Empty(t, existingTables(t, plain, sendingWorkspaceTables))
-	mustExec(t, plain, `INSERT INTO lists (id, name, description, is_public) VALUES ('news', 'News', '', true), ('promo', 'Promo', '', true)`)
-	b.ada = b.addContact("ada@example.test", "Ada")
-	b.subscribe(b.ada, domain.ContactListStatusActive)
-	b.lists = b.newListService()
-
-	results := b.unsubscribe("ada@example.test", "", "news")
-	require.Len(t, results, 1)
-	require.NoError(t, b.undo("ada@example.test", results[0]))
-	b.unsubscribe("ada@example.test", "", "news")
-	b.rename("ada@example.test", "ada@new.test")
-	assert.Equal(t, "news=unsubscribed", b.kept("ada@example.test"))
-	require.NoError(t, b.subscribes("ada@new.test", "news"))
-	assert.Equal(t, "news=active", b.on("ada@new.test"))
-	b.unsubscribe("ada@new.test", "", "news")
-
-	// The events of the providers, while nothing gives them to the engine.
-	mustExec(t, plain, `INSERT INTO message_history (id, contact_email, contact_id, list_id, template_id, template_version, channel, message_data, sent_at, created_at, updated_at)
-		VALUES ('old', 'ada@new.test', $1, 'promo', 'tpl', 1, 'email', '{}', NOW(), NOW(), NOW())`, b.ada.ID)
-	mustExec(t, plain, `INSERT INTO contact_lists (contact_id, list_id, status) VALUES ($1, 'promo', 'active')`, b.ada.ID)
-	b.receivesFrom(domain.EmailProviderKindSendGrid, "")
-	assert.Equal(t, http.StatusOK, b.webhooks(0)(sendGridDelivery(sendGridEvent("ada@new.test", "old", nil))))
-	assert.Equal(t, "news=bounced promo=bounced", b.on("ada@new.test"))
-	assert.Equal(t, 1, queryInt(t, plain, `SELECT count(*) FROM inbound_webhook_events WHERE message_id = 'old'`))
-	assert.Equal(t, 1, queryInt(t, plain, `SELECT count(*) FROM message_history WHERE id = 'old' AND bounced_at IS NOT NULL`))
-
-	erasure := repository.NewContactErasureRepository(b.workspaces)
-	_, err := erasure.PurgeOptOutHashes(context.Background(), b.id, time.Now().AddDate(-3, 0, 0))
-	require.NoError(t, err)
-	request, err := erasure.OpenRequest(context.Background(), b.id, b.ada.ID, "ada@new.test")
-	require.NoError(t, err)
-	_, deleted, err := erasure.DeleteContact(context.Background(), b.id, *request, true, domain.OptOutHashSourceDelete)
-	require.NoError(t, err)
-	assert.True(t, deleted)
-	assert.Equal(t, "", b.kept("ada@new.test"))
-	require.NoError(t, erasure.ForgetOptOutHashes(context.Background(), b.id, "ada@example.test"))
-	b.addContact("ada@example.test", "Grace")
-	assert.Equal(t, "", b.on("ada@example.test"))
 }
 
 // The workspace decides who is on a private list, even while a contact follows a link of theirs.

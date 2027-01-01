@@ -173,10 +173,6 @@ func returnOf(provider domain.EmailProviderKind, event *domain.InboundWebhookEve
 		returned.Detail = storable(event.ComplaintFeedbackType)
 	case domain.EmailEventUnsubscribe:
 		returned.Kind = domain.SendReturnKindUnsubscribe
-	case domain.EmailEventReply:
-		returned.Kind = domain.SendReturnKindReply
-	case domain.EmailEventAutoReply:
-		returned.Kind = domain.SendReturnKindAutoReply
 	}
 	return returned
 }
@@ -184,17 +180,12 @@ func returnOf(provider domain.EmailProviderKind, event *domain.InboundWebhookEve
 // storable drops the zero character, which JSON can carry and PostgreSQL refuses.
 func storable(text string) string { return strings.ReplaceAll(text, "\x00", "") }
 
-// receiveReply gives a reply to an email to the sending engine. event is the one the previous
-// engine stores.
-func (s *InboundWebhookEventService) receiveReply(ctx context.Context, workspaceID string, integration *domain.Integration, req *domain.InboundRequest, answered *domain.MessageHistory, event *domain.InboundWebhookEvent) error {
+// receiveReply gives a reply to an email to the sending engine.
+func (s *InboundWebhookEventService) receiveReply(ctx context.Context, workspaceID string, integration *domain.Integration, req *domain.InboundRequest, returned domain.SendReturn) error {
 	ctx, cancel := context.WithTimeout(ctx, s.budget)
 	defer cancel()
 
-	returned := returnOf(integration.EmailProvider.Kind, event)
-	returned.ReplyMessageID = returned.MessageID
-	returned.MessageID = answered.ID
-	returned.EventID = domain.ProviderEventID(integration.ID, event.Source, event.Type, returned.ReplyMessageID)
-	if event.Source == domain.WebhookSourceMailgun && integration.WebhookSecret != "" {
+	if returned.Source == domain.WebhookSourceMailgun && integration.WebhookSecret != "" {
 		returned.TokenID = domain.SendReturnTokenID(integration.ID, req.Form.Get("token"))
 	}
 	return s.returns.Receive(ctx, domain.SendDelivery{

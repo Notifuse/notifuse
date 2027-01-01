@@ -40,7 +40,10 @@ func ContactIDIndexesV46() []string {
 		`CREATE INDEX IF NOT EXISTS idx_contact_automations_contact ON contact_automations(contact_id, status)`,
 		`CREATE INDEX IF NOT EXISTS idx_trigger_log_contact ON automation_trigger_log(contact_id, automation_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_message_history_contact_id ON message_history(contact_id)`,
-		`CREATE INDEX IF NOT EXISTS idx_email_queue_contact_id ON email_queue(contact_id) WHERE contact_id IS NOT NULL`,
 		`CREATE INDEX IF NOT EXISTS inbound_webhook_events_contact_id_idx ON inbound_webhook_events(contact_id) WHERE contact_id IS NOT NULL`,
 	}
 }
+
+// EmailQueueContactIDIndexV46 is the index by contact of the queue that 47.0 removed. The contact
+// identity part of v46 still builds it: the queue is converted by v47, not before.
+const EmailQueueContactIDIndexV46 = `CREATE INDEX IF NOT EXISTS idx_email_queue_contact_id ON email_queue(contact_id) WHERE contact_id IS NOT NULL`

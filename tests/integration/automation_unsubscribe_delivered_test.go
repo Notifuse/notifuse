@@ -30,8 +30,10 @@ import (
 // the notification center sends when the in-body link opens it.
 //
 // An automation with a list also emails contacts who have no row on that list, and those
-// emails carry the list's unsubscribe links. Their unsubscribe used to answer 500 and
-// record nothing, so the automation kept emailing them.
+// emails carry the list's unsubscribe links. Their unsubscribe is kept on that list, and the
+// automation stops emailing them.
+//
+// Requirements: SEND-023, SEND-081, SEND-093.
 func TestAutomationUnsubscribeAsDelivered(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -42,7 +44,7 @@ func TestAutomationUnsubscribeAsDelivered(t *testing.T) {
 	})
 	defer suite.Cleanup()
 
-	// Automation emails are sent by the automation scheduler and the email queue worker,
+	// Automation emails are sent by the automation scheduler and the sending worker,
 	// which the harness only runs on request.
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -312,7 +314,7 @@ func TestAutomationUnsubscribeAsDelivered(t *testing.T) {
 
 	// The signature covers the address, not the list: someone who edits their link to
 	// name another list, such as a private one, must not end up on that list
-	t.Run("contact not on the list: a link edited to name another list records nothing", func(t *testing.T) {
+	t.Run("contact not on the list: a link edited to name another list puts them on no list, and keeps the refusal", func(t *testing.T) {
 		email, msg := deliver(t, automation, false)
 		other, err := factory.CreateList(workspace.ID)
 		require.NoError(t, err)
@@ -325,8 +327,12 @@ func TestAutomationUnsubscribeAsDelivered(t *testing.T) {
 		resp := requestListUnsubscribeURL(t, http.MethodPost, u, contentType, body)
 
 		assert.Equal(t, http.StatusOK, resp.StatusCode)
-		assert.Zero(t, countRows(t, `SELECT COUNT(*) FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email))
-		assert.False(t, messageMarked(t, msg))
+		assert.Zero(t, countRows(t, `SELECT COUNT(*) FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email),
+			"a list row would show the contact a list they were never on")
+		assert.Equal(t, 1, countRows(t, `SELECT COUNT(*) FROM contact_opt_out_hashes
+			WHERE email_hash = contact_opt_out_hash($1) AND list_id = $2 AND status = 'unsubscribed' AND removed`, email, other.ID),
+			"the refusal holds if they are added to it later")
+		assert.True(t, messageMarked(t, msg), "someone unsubscribed from this email")
 	})
 
 	t.Run("contact on the list: one-click POST unsubscribes", func(t *testing.T) {

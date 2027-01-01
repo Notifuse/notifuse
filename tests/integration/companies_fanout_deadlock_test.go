@@ -92,103 +92,94 @@ func isDeadlockError(err error) bool {
 	return errors.As(err, &pqErr) && pqErr.Code == "40P01"
 }
 
-// A fan-out batch and a provider's status batch that write the same two queue rows in crossed
-// orders deadlock. Whichever waits first is the victim: the fan-out retries within its deadline
-// and succeeds; the status batch returns the error, so the provider's webhook answers 500 and
-// the provider's redelivery applies the statuses again.
-func TestCompanyFanOutDuringStatusBatchRetriesDeadlock(t *testing.T) {
+// A fan-out batch and a statement that write the same two queue rows in crossed orders deadlock.
+// The fan-out, which waits first here, is the victim: it retries within its deadline and succeeds.
+func TestCompanyFanOutDuringACrossedWriteRetriesDeadlock(t *testing.T) {
 	const pauseKey = 71001
-	setUp := func(t *testing.T) (f fanOutAPIFixture, acme string, contacts []string, updates []domain.MessageEventUpdate) {
-		f = newFanOutAPIFixture(t)
-		acme = f.company(t, &domain.Company{Name: "Acme"})
-		f.linkMany(t, acme, 2, "acme")
-		contacts = f.companyContacts(t, acme)
-		// The status batch writes b's row, then a's; the fan-out writes them in id order.
-		for _, id := range []string{contacts[1], contacts[0]} {
-			var email string
-			require.NoError(t, f.db.QueryRow(`SELECT email FROM contacts WHERE id = $1::uuid`, id).Scan(&email))
-			m, err := f.suite.DataFactory.CreateMessageHistory(f.ws, testutil.WithMessageContact(email), testutil.WithMessageTemplate("tpl-fanout"))
-			require.NoError(t, err)
-			updates = append(updates, domain.MessageEventUpdate{ID: m.ID, Event: domain.MessageEventOpened, Timestamp: time.Now().UTC()})
-		}
-		_, err := f.db.Exec(`DELETE FROM contact_segment_queue`)
+	f := newFanOutAPIFixture(t)
+	acme := f.company(t, &domain.Company{Name: "Acme"})
+	f.linkMany(t, acme, 2, "acme")
+	contacts := f.companyContacts(t, acme)
+	mustExec(t, f.db, `DELETE FROM contact_segment_queue`)
+	f.requestRefresh(t, acme)
+	release := holdAdvisory(t, f.db, pauseKey)
+	installQueuePause(t, f.db, contacts[0], "crossed write", pauseKey)
+	before := deadlockCount(t, f.db)
+
+	// The fan-out writes the rows in id order; this statement writes b's row, then a's.
+	written := make(chan error, 1)
+	go func() {
+		_, err := f.db.Exec(`/* crossed write */ INSERT INTO contact_segment_queue (contact_id, queued_at)
+			SELECT id, now() FROM unnest($1::uuid[]) WITH ORDINALITY AS c(id, rank) ORDER BY rank
+			ON CONFLICT (contact_id) DO UPDATE SET queued_at = EXCLUDED.queued_at`, pq.Array([]string{contacts[1], contacts[0]}))
+		written <- err
+	}()
+	writePID := waitForAdvisoryWaiter(t, f.db, pauseKey)
+	ctx, cancel := context.WithTimeout(context.Background(), service.DefaultCompanyBackgroundAttemptTimeout)
+	defer cancel()
+	batch := f.goFanOut(ctx, nil)
+	fanPID := waitForLockWaiter(t, f.db, "segment_swept_revision")
+	assert.Equal(t, []int{writePID}, blockingPIDs(t, f.db, fanPID), "the fan-out waits for the row of the other statement")
+	release()
+
+	done := <-batch
+	require.NoError(t, done.err)
+	assert.Equal(t, domain.CompanyBackgroundDone, done.attempt.Outcome, "the fan-out retried after the deadlock")
+	assert.Equal(t, acme, *done.attempt.Tried)
+	require.NoError(t, <-written)
+	assert.Equal(t, int64(1), deadlockCount(t, f.db)-before, "one deadlock, the fan-out its victim")
+	assert.Equal(t, contacts, f.queued(t))
+	assert.Equal(t, sweep{refresh: 1, swept: 1}, f.sweepOf(t, acme))
+}
+
+// What the sending engine writes about several emails at once, their entries in the timeline,
+// queues the contacts of these emails in the order of the fan-out: neither is the victim of a
+// deadlock. It does not wait long either: it gives up, writes nothing, and is applied later.
+func TestTimelineEntriesDuringACompanyFanOutAreAppliedAfterIt(t *testing.T) {
+	const pauseKey = 71001
+	f := newFanOutAPIFixture(t)
+	acme := f.company(t, &domain.Company{Name: "Acme"})
+	f.linkMany(t, acme, 2, "acme")
+	contacts := f.companyContacts(t, acme)
+	sendings := repository.NewSendingRepository(f.suite.ServerManager.GetApp().GetWorkspaceRepository())
+	for _, id := range []string{contacts[1], contacts[0]} {
+		email := queryString(t, f.db, `SELECT email FROM contacts WHERE id = $1::uuid`, id)
+		m, err := f.suite.DataFactory.CreateMessageHistory(f.ws, testutil.WithMessageContact(email), testutil.WithMessageTemplate("tpl-fanout"))
 		require.NoError(t, err)
-		f.requestRefresh(t, acme)
-		return f, acme, contacts, updates
+		require.NoError(t, sendings.RecordOpen(context.Background(), f.ws, m.ID))
 	}
-	messages := func(f fanOutAPIFixture) domain.MessageHistoryRepository {
-		return f.suite.ServerManager.GetApp().GetMessageHistoryRepository()
-	}
-	goStatuses := func(f fanOutAPIFixture, updates []domain.MessageEventUpdate) chan error {
-		out := make(chan error, 1)
-		go func() { out <- messages(f).SetStatusesIfNotSet(context.Background(), f.ws, updates) }()
-		return out
-	}
-	opened := func(t *testing.T, f fanOutAPIFixture) int {
-		return f.count(t, `SELECT count(*) FROM message_history WHERE opened_at IS NOT NULL`)
-	}
+	effects := claimTold(t, sendings, f.ws)
+	opened := func() int { return f.count(t, `SELECT count(*) FROM contact_timeline WHERE kind = 'email.opened'`) }
+	mustExec(t, f.db, `DELETE FROM contact_segment_queue`)
+	f.requestRefresh(t, acme)
+	release := holdAdvisory(t, f.db, pauseKey)
+	installQueuePause(t, f.db, contacts[1], "segment_swept_revision", pauseKey)
+	before := deadlockCount(t, f.db)
 
-	t.Run("the fan-out waits first and retries", func(t *testing.T) {
-		f, acme, contacts, updates := setUp(t)
-		release := holdAdvisory(t, f.db, pauseKey)
-		installQueuePause(t, f.db, contacts[0], "UPDATE message_history", pauseKey)
-		before := deadlockCount(t, f.db)
+	ctx, cancel := context.WithTimeout(context.Background(), service.DefaultCompanyBackgroundAttemptTimeout)
+	defer cancel()
+	batch := f.goFanOut(ctx, nil)
+	waitForAdvisoryWaiter(t, f.db, pauseKey)
+	start := time.Now()
+	require.ErrorContains(t, sendings.ApplyEffects(context.Background(), f.ws, effects), "lock_not_available")
+	assert.Less(t, time.Since(start), 2*time.Second)
+	assert.Zero(t, opened())
+	release()
+	done := <-batch
+	require.NoError(t, done.err)
+	assert.Equal(t, domain.CompanyBackgroundDone, done.attempt.Outcome)
 
-		statuses := goStatuses(f, updates)
-		statusPID := waitForAdvisoryWaiter(t, f.db, pauseKey)
-		ctx, cancel := context.WithTimeout(context.Background(), service.DefaultCompanyBackgroundAttemptTimeout)
-		defer cancel()
-		batch := f.goFanOut(ctx, nil)
-		fanPID := waitForLockWaiter(t, f.db, "segment_swept_revision")
-		assert.Equal(t, []int{statusPID}, blockingPIDs(t, f.db, fanPID), "the fan-out waits for the status batch's row")
-		release()
-
-		done := <-batch
-		require.NoError(t, done.err)
-		assert.Equal(t, domain.CompanyBackgroundDone, done.attempt.Outcome, "the fan-out retried after the deadlock")
-		assert.Equal(t, acme, *done.attempt.Tried)
-		require.NoError(t, <-statuses)
-		assert.Equal(t, int64(1), deadlockCount(t, f.db)-before, "one deadlock, the fan-out its victim")
-		assert.Equal(t, contacts, f.queued(t))
-		assert.Equal(t, 2, opened(t, f))
-		assert.Equal(t, sweep{refresh: 1, swept: 1}, f.sweepOf(t, acme))
-	})
-
-	t.Run("the status batch waits first and is redelivered", func(t *testing.T) {
-		f, acme, contacts, updates := setUp(t)
-		release := holdAdvisory(t, f.db, pauseKey)
-		installQueuePause(t, f.db, contacts[1], "segment_swept_revision", pauseKey)
-		before := deadlockCount(t, f.db)
-
-		ctx, cancel := context.WithTimeout(context.Background(), service.DefaultCompanyBackgroundAttemptTimeout)
-		defer cancel()
-		batch := f.goFanOut(ctx, nil)
-		fanPID := waitForAdvisoryWaiter(t, f.db, pauseKey)
-		statuses := goStatuses(f, updates)
-		statusPID := waitForLockWaiter(t, f.db, "UPDATE message_history")
-		assert.Equal(t, []int{fanPID}, blockingPIDs(t, f.db, statusPID), "the status batch waits for the fan-out's row")
-		release()
-
-		statusErr := <-statuses
-		require.Error(t, statusErr)
-		assert.True(t, isDeadlockError(statusErr), "the status batch is the victim: %v", statusErr)
-		done := <-batch
-		require.NoError(t, done.err)
-		assert.Equal(t, domain.CompanyBackgroundDone, done.attempt.Outcome)
-		assert.Equal(t, int64(1), deadlockCount(t, f.db)-before)
-		assert.Zero(t, opened(t, f), "the status batch was rolled back")
-
-		require.NoError(t, messages(f).SetStatusesIfNotSet(context.Background(), f.ws, updates), "the redelivery applies the statuses")
-		assert.Equal(t, 2, opened(t, f))
-		assert.Equal(t, contacts, f.queued(t))
-		assert.Equal(t, sweep{refresh: 1, swept: 1}, f.sweepOf(t, acme))
-	})
+	require.NoError(t, sendings.ApplyEffects(context.Background(), f.ws, effects))
+	assert.Equal(t, 2, opened())
+	assert.Zero(t, deadlockCount(t, f.db)-before)
+	assert.Equal(t, contacts, f.queued(t))
+	assert.Equal(t, sweep{refresh: 1, swept: 1}, f.sweepOf(t, acme))
 }
 
 // A fan-out batch stopped after its statement, its locks held, until the attempt's deadline:
-// the deadline cancels it, its locks go, and a contact upsert and a send to contacts of the batch
-// finish within the deadline plus half a second. The attempt is abandoned and the sweep does
-// not move.
+// the deadline cancels it, its locks go, and an upsert of a contact of the batch finishes within
+// the deadline plus half a second. An email to another one does not wait for the batch. The
+// attempt is abandoned and the sweep does not move.
 func TestCompanyFanOutDuringMessageHistoryUpsertKeepsSendWaitBounded(t *testing.T) {
 	f := newFanOutAPIFixture(t)
 	acme := f.company(t, &domain.Company{Name: "Acme"})
@@ -240,10 +231,12 @@ func TestCompanyFanOutDuringMessageHistoryUpsertKeepsSendWaitBounded(t *testing.
 	require.Eventually(t, func() bool {
 		var n int
 		require.NoError(t, f.db.QueryRow(`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND $1 = ANY(pg_blocking_pids(pid))`, batchPID).Scan(&n))
-		return n >= 2
-	}, 5*time.Second, 10*time.Millisecond, "the upsert and the send wait for the batch")
+		return n >= 1
+	}, 5*time.Second, 10*time.Millisecond, "the upsert waits for the batch")
+	sentAt := <-sent
 
 	assert.Equal(t, domain.CompanyBackgroundAbandoned, <-outcome)
+	assert.True(t, sentAt.Before(time.Now().Add(-500*time.Millisecond)), "the send does not wait for the batch")
 	require.Eventually(t, func() bool {
 		var n int
 		require.NoError(t, f.db.QueryRow(`SELECT count(*) FROM pg_locks WHERE pid = $1 AND locktype IN ('relation', 'tuple', 'transactionid') AND mode <> 'AccessShareLock'`, batchPID).Scan(&n))
@@ -252,7 +245,6 @@ func TestCompanyFanOutDuringMessageHistoryUpsertKeepsSendWaitBounded(t *testing.
 	limit := deadline + 500*time.Millisecond
 	assert.Less(t, time.Since(start), limit+time.Second, "the attempt ends at its deadline")
 	assert.Less(t, (<-upserted).Sub(start), limit, "the upsert waits at most the deadline")
-	assert.Less(t, (<-sent).Sub(start), limit, "the send waits at most the deadline")
 
 	assert.Equal(t, sweep{refresh: 1}, f.sweepOf(t, acme), "the abandoned batch does not move the sweep")
 	// That the batch's statement_timeout ends with its transaction is checked on the batch's

@@ -41,6 +41,7 @@ func newV46Senders(t *testing.T, contacts map[string]string) (*v46Installation, 
 // emails go through the integration "smtp", the one of the previous version.
 func (s *v46Installation) serve(t *testing.T, b *sendingBench) {
 	t.Helper()
+	execSQL(t, b.db, `UPDATE broadcasts SET workspace_id = $1`, b.id)
 	require.NoError(t, s.upgrade(context.Background()))
 	b.change(func(workspace *domain.Workspace) {
 		smtp := smtpIntegration("smtp", b.marketing)
@@ -76,6 +77,10 @@ func TestUpgradedInstallationSendsWhatWaitedAndKeepsRefusals(t *testing.T) {
 	assert.Equal(t, "sent", b.status("to-ada"))
 	assert.Equal(t, "skipped:soft_bounce_block", b.status("to-bounced"))
 	assert.Equal(t, "skipped:unsubscribed", b.status("to-early"))
+	b.eventually("the broadcast ends", func() bool { return b.broadcastField("campaign", "status") == "completed" })
+	assert.Equal(t, []string{"ada@example.test sent", "grace@example.test sent"},
+		queryStrings(t, b.db, `SELECT contact_email || ' ' || status FROM message_history WHERE broadcast_id = 'campaign' ORDER BY 1`))
+	assert.Len(t, b.marketing.received(), 3, "the two of the broadcast, and the one of the automation")
 
 	// Lifting the block of an address does not subscribe anyone again.
 	require.True(t, b.lift("bounced@example.test", domain.SuppressionCauseSoftBounce))
@@ -84,6 +89,24 @@ func TestUpgradedInstallationSendsWhatWaitedAndKeepsRefusals(t *testing.T) {
 	require.NoError(t, b.index.WorkAdded(context.Background(), b.id, domain.SendRoleMarketing))
 	b.eventually("the second broadcast leaves", func() bool { return b.broadcastField("second", "copy_state") == "ready" })
 	assert.Equal(t, []string{"ada@example.test", "grace@example.test"}, b.recipients("second"))
+}
+
+// The upgrade ends, and the server stops before it sends anything. It starts again three days later.
+//
+// Requirements: SEND-109.
+func TestBroadcastMissedAfterTheUpgradeWaitsForItsUser(t *testing.T) {
+	system, b := newV46Senders(t, map[string]string{"ada": "active"})
+	insertV46Broadcast(t, b.db, "campaign", "scheduled", v46ScheduleAt(time.Now().Add(time.Hour)))
+	insertV46Broadcast(t, b.db, "later", "scheduled", v46ScheduleAt(time.Now().Add(71*time.Hour)))
+	system.serve(t, b)
+	require.Equal(t, "scheduled", b.broadcastField("campaign", "status"), "the upgrade finds it on time")
+
+	execSQL(t, b.db, `UPDATE broadcasts SET scheduled_at = scheduled_at - interval '3 days', next_due_at = next_due_at - interval '3 days'`)
+	b.start(sending.WorkerConfig{})
+	b.eventually("the broadcast on time leaves", func() bool { return b.broadcastField("later", "copy_state") == "ready" })
+	b.eventually("the late one is paused", func() bool { return b.broadcastField("campaign", "status") == "paused" })
+	assert.Equal(t, "late", b.broadcastField("campaign", "pause_cause"))
+	assert.Zero(t, b.copies("campaign"))
 }
 
 // The marketing provider changes right after the upgrade. An email that the previous version may
@@ -125,7 +148,7 @@ func TestBroadcastOfThePreviousVersionIsNotRelaunched(t *testing.T) {
 
 	system.serve(t, b)
 	var refused *domain.ErrBroadcastActionRefused
-	require.ErrorAs(t, b.control.Relaunch(context.Background(), b.id, "finished"), &refused)
+	require.ErrorAs(t, b.relaunch("finished"), &refused)
 	b.start(sending.WorkerConfig{})
 	b.broadcastsDue()
 	b.moveBroadcasts()

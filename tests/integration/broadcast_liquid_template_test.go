@@ -23,7 +23,7 @@ import (
 )
 
 // TestBroadcastLiquidTemplateSubstitution tests that Liquid template variables
-// are correctly substituted with contact data in broadcast emails (Issue #169)
+// are correctly substituted with contact data in broadcast emails
 func TestBroadcastLiquidTemplateSubstitution(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -34,7 +34,7 @@ func TestBroadcastLiquidTemplateSubstitution(t *testing.T) {
 	})
 	defer suite.Cleanup()
 
-	// Start background workers (needed for email queue worker to deliver to Mailpit)
+	// Start background workers (they deliver the emails to Mailpit)
 	ctx := context.Background()
 	err := suite.ServerManager.StartBackgroundWorkers(ctx)
 	require.NoError(t, err)
@@ -150,8 +150,8 @@ func TestBroadcastLiquidTemplateSubstitution(t *testing.T) {
 
 		// Wait for broadcast completion
 		t.Log("Waiting for broadcast completion...")
-		_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID,
-			[]string{"processed", "completed"}, 60*time.Second)
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID,
+			[]string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		// Fetch email from Mailpit
@@ -241,8 +241,8 @@ func TestBroadcastLiquidTemplateSubstitution(t *testing.T) {
 
 		// Wait for broadcast completion
 		t.Log("Waiting for broadcast completion...")
-		_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID,
-			[]string{"processed", "completed"}, 60*time.Second)
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID,
+			[]string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		// Fetch email from Mailpit
@@ -318,8 +318,8 @@ func TestBroadcastLiquidTemplateSubstitution(t *testing.T) {
 		defer func() { _ = scheduleResp.Body.Close() }()
 		require.Equal(t, http.StatusOK, scheduleResp.StatusCode, "scheduling the broadcast should succeed")
 
-		_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID,
-			[]string{"processed", "completed"}, 60*time.Second)
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID,
+			[]string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		anonymousMsg, err := testutil.WaitForMailpitMessageByRecipient(t, anonymousEmail, 15*time.Second)
@@ -388,8 +388,8 @@ func TestBroadcastLiquidTemplateSubstitution(t *testing.T) {
 		defer func() { _ = scheduleResp.Body.Close() }()
 		require.Equal(t, http.StatusOK, scheduleResp.StatusCode, "scheduling the broadcast should succeed")
 
-		_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID,
-			[]string{"processed", "completed"}, 60*time.Second)
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID,
+			[]string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		injectedMsg, err := testutil.WaitForMailpitMessageByRecipient(t, injectedEmail, 15*time.Second)
@@ -436,7 +436,7 @@ func TestBroadcastLiquidTemplateSubstitution(t *testing.T) {
 			testutil.WithContactListStatus(domain.ContactListStatusActive))
 		require.NoError(t, err)
 
-		// Create template with system variables (Issue #180)
+		// Create template with system variables
 		uniqueID := uuid.New().String()[:8]
 		template, err := factory.CreateTemplate(workspace.ID,
 			testutil.WithTemplateName("System Vars Template"),
@@ -481,8 +481,8 @@ func TestBroadcastLiquidTemplateSubstitution(t *testing.T) {
 
 		// Wait for broadcast completion
 		t.Log("Waiting for broadcast completion...")
-		_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID,
-			[]string{"processed", "completed"}, 60*time.Second)
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID,
+			[]string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		// Fetch email from Mailpit
@@ -581,7 +581,7 @@ func TestBroadcastLiquidTemplateSubstitution(t *testing.T) {
 			testutil.WithContactListStatus(domain.ContactListStatusActive))
 		require.NoError(t, err)
 
-		// Template composes an application link from a relative path (issue #342).
+		// Template composes an application link from a relative path.
 		// The tokens are plain text (not <a href>) so click-tracking does not rewrite
 		// them, allowing a direct assertion on the rendered URLs.
 		uniqueID := uuid.New().String()[:8]
@@ -630,8 +630,8 @@ func TestBroadcastLiquidTemplateSubstitution(t *testing.T) {
 
 		// Wait for broadcast completion
 		t.Log("Waiting for broadcast completion...")
-		_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID,
-			[]string{"processed", "completed"}, 60*time.Second)
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID,
+			[]string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		// Fetch email from Mailpit

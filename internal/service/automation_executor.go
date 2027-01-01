@@ -19,13 +19,11 @@ type AutomationExecutor struct {
 	workspaceRepo   domain.WorkspaceRepository
 	contactListRepo domain.ContactListRepository
 	templateRepo    domain.TemplateRepository
-	emailQueueRepo  domain.EmailQueueRepository
 	timelineRepo    domain.ContactTimelineRepository
 	nodeExecutors   map[domain.NodeType]NodeExecutor
 	logger          logger.Logger
-	apiEndpoint     string
 	claimErrors     repeatedErrorLog // a claim failing in some workspaces, logged once per window
-	// directSender takes the emails of the journeys; nil puts them in the email queue.
+	// directSender takes the emails of the journeys, each one written in the transaction that moves its journey.
 	directSender domain.DirectSender
 	// shutdownDrain overrides automationShutdownDrain when positive (tests).
 	shutdownDrain time.Duration
@@ -37,21 +35,18 @@ func NewAutomationExecutor(
 	contactRepo domain.ContactRepository,
 	workspaceRepo domain.WorkspaceRepository,
 	contactListRepo domain.ContactListRepository,
-	listRepo domain.ListRepository,
 	templateRepo domain.TemplateRepository,
-	emailQueueRepo domain.EmailQueueRepository,
+	directSender domain.DirectSender,
 	timelineRepo domain.ContactTimelineRepository,
 	log logger.Logger,
-	apiEndpoint string,
 	webhookHTTPClient *http.Client,
-	templateCompanyReader domain.TemplateCompanyReader,
 ) *AutomationExecutor {
 	qb := NewQueryBuilder()
 
 	executors := map[domain.NodeType]NodeExecutor{
 		domain.NodeTypeTrigger:          NewTriggerNodeExecutor(),
 		domain.NodeTypeDelay:            NewDelayNodeExecutor(),
-		domain.NodeTypeEmail:            NewEmailNodeExecutor(emailQueueRepo, templateRepo, workspaceRepo, listRepo, contactListRepo, apiEndpoint, log, templateCompanyReader),
+		domain.NodeTypeEmail:            NewEmailNodeExecutor(contactListRepo, log),
 		domain.NodeTypeBranch:           NewBranchNodeExecutor(qb, workspaceRepo),
 		domain.NodeTypeFilter:           NewFilterNodeExecutor(qb, workspaceRepo),
 		domain.NodeTypeAddToList:        NewAddToListNodeExecutor(contactListRepo),
@@ -67,20 +62,10 @@ func NewAutomationExecutor(
 		workspaceRepo:   workspaceRepo,
 		contactListRepo: contactListRepo,
 		templateRepo:    templateRepo,
-		emailQueueRepo:  emailQueueRepo,
+		directSender:    directSender,
 		timelineRepo:    timelineRepo,
 		nodeExecutors:   executors,
 		logger:          log,
-		apiEndpoint:     apiEndpoint,
-	}
-}
-
-// SetDirectSender makes the emails of the journeys go through the sending engine, each one
-// written in the transaction that moves its journey.
-func (e *AutomationExecutor) SetDirectSender(sender domain.DirectSender) {
-	e.directSender = sender
-	if node, ok := e.nodeExecutors[domain.NodeTypeEmail].(*EmailNodeExecutor); ok {
-		node.direct = sender != nil
 	}
 }
 
@@ -211,7 +196,7 @@ func (e *AutomationExecutor) execute(ctx context.Context, stop <-chan struct{}, 
 		nodeExecution := e.createNodeExecution(contactAutomation, node, domain.NodeActionProcessing)
 		nodeStartTime := time.Now()
 		// The email counters read these rows: the one of an email is written with it.
-		withEmail := e.directSender != nil && node.Type == domain.NodeTypeEmail
+		withEmail := node.Type == domain.NodeTypeEmail
 		if !withEmail {
 			_ = e.automationRepo.CreateNodeExecution(ctx, workspaceID, nodeExecution)
 		}
@@ -678,8 +663,7 @@ func (e *AutomationExecutor) recordFailure(ctx context.Context, workspaceID stri
 
 // persistIfActive writes the contact automation only while the row is still active and where at
 // says, then moves at to what it wrote. A concurrent stop-on-reply exit
-// (ExitContactJourneysOnReply flips status to 'exited') is never clobbered back to
-// active/failed/completed, and a run that outlived its claim never moves a journey that another
+// is never clobbered back to active/failed/completed, and a run that outlived its claim never moves a journey that another
 // instance took over. A 0-row result means one of these happened: the row is left as it is and
 // false is reported.
 func (e *AutomationExecutor) persistIfActive(ctx context.Context, workspaceID string, at *domain.JourneyPosition, ca *domain.ContactAutomation) (bool, error) {

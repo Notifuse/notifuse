@@ -137,20 +137,6 @@ func (mr *MockTaskServiceMockRecorder) GetTask(arg0, arg1, arg2 interface{}) *go
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetTask", reflect.TypeOf((*MockTaskService)(nil).GetTask), arg0, arg1, arg2)
 }
 
-// IsAutoExecuteEnabled mocks base method.
-func (m *MockTaskService) IsAutoExecuteEnabled() bool {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "IsAutoExecuteEnabled")
-	ret0, _ := ret[0].(bool)
-	return ret0
-}
-
-// IsAutoExecuteEnabled indicates an expected call of IsAutoExecuteEnabled.
-func (mr *MockTaskServiceMockRecorder) IsAutoExecuteEnabled() *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "IsAutoExecuteEnabled", reflect.TypeOf((*MockTaskService)(nil).IsAutoExecuteEnabled))
-}
-
 // ListTasks mocks base method.
 func (m *MockTaskService) ListTasks(arg0 context.Context, arg1 string, arg2 domain.TaskFilter) (*domain.TaskListResponse, error) {
 	m.ctrl.T.Helper()
@@ -190,45 +176,6 @@ func (m *MockTaskService) ResetTask(arg0 context.Context, arg1, arg2 string) err
 func (mr *MockTaskServiceMockRecorder) ResetTask(arg0, arg1, arg2 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ResetTask", reflect.TypeOf((*MockTaskService)(nil).ResetTask), arg0, arg1, arg2)
-}
-
-// RunTaskNow mocks base method.
-func (m *MockTaskService) RunTaskNow(arg0, arg1 string) {
-	m.ctrl.T.Helper()
-	m.ctrl.Call(m, "RunTaskNow", arg0, arg1)
-}
-
-// RunTaskNow indicates an expected call of RunTaskNow.
-func (mr *MockTaskServiceMockRecorder) RunTaskNow(arg0, arg1 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RunTaskNow", reflect.TypeOf((*MockTaskService)(nil).RunTaskNow), arg0, arg1)
-}
-
-// ScheduleBroadcastTask mocks base method.
-func (m *MockTaskService) ScheduleBroadcastTask(arg0 context.Context, arg1, arg2 string, arg3 bool, arg4 *time.Time) (string, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ScheduleBroadcastTask", arg0, arg1, arg2, arg3, arg4)
-	ret0, _ := ret[0].(string)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// ScheduleBroadcastTask indicates an expected call of ScheduleBroadcastTask.
-func (mr *MockTaskServiceMockRecorder) ScheduleBroadcastTask(arg0, arg1, arg2, arg3, arg4 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ScheduleBroadcastTask", reflect.TypeOf((*MockTaskService)(nil).ScheduleBroadcastTask), arg0, arg1, arg2, arg3, arg4)
-}
-
-// SubscribeToBroadcastEvents mocks base method.
-func (m *MockTaskService) SubscribeToBroadcastEvents(arg0 domain.EventBus) {
-	m.ctrl.T.Helper()
-	m.ctrl.Call(m, "SubscribeToBroadcastEvents", arg0)
-}
-
-// SubscribeToBroadcastEvents indicates an expected call of SubscribeToBroadcastEvents.
-func (mr *MockTaskServiceMockRecorder) SubscribeToBroadcastEvents(arg0 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SubscribeToBroadcastEvents", reflect.TypeOf((*MockTaskService)(nil).SubscribeToBroadcastEvents), arg0)
 }
 
 // TriggerTask mocks base method.

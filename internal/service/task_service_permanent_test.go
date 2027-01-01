@@ -30,7 +30,6 @@ func newPermanentTaskTestService(t *testing.T) (*TaskService, *mocks.MockTaskRep
 
 	// No API endpoint: due tasks would run in-process; the tests return none.
 	svc := NewTaskService(repo, settings, logger, nil, "")
-	svc.SetAutoExecuteImmediate(false)
 	settings.EXPECT().SetLastCronRun(gomock.Any()).Return(nil).AnyTimes()
 	return svc, repo, settings, ctrl
 }

@@ -13,7 +13,6 @@ import (
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/repository"
-	"github.com/Notifuse/notifuse/internal/service/sending"
 	"github.com/Notifuse/notifuse/internal/service/sending/decision"
 )
 
@@ -180,12 +179,12 @@ func TestBroadcastActionsOnEveryReachableState(t *testing.T) {
 		decision.BroadcastActionDraft:    {func(id string) error { return b.control.Draft(ctx, b.id, id) }, []domain.BroadcastStatus{domain.BroadcastStatusDraft}},
 		decision.BroadcastActionEdit: {func(id string) error {
 			name := "New name"
-			return b.control.Edit(ctx, b.id, id, sending.BroadcastEdit{Name: &name})
+			return b.control.Edit(ctx, b.id, id, domain.BroadcastEdit{Name: &name})
 		}, nil},
 		decision.BroadcastActionPause:  {func(id string) error { return b.control.Pause(ctx, b.id, id) }, []domain.BroadcastStatus{domain.BroadcastStatusPaused}},
 		decision.BroadcastActionResume: {func(id string) error { return b.control.Resume(ctx, b.id, id) }, []domain.BroadcastStatus{domain.BroadcastStatusSending, domain.BroadcastStatusScheduled}},
 		decision.BroadcastActionCancel: {func(id string) error { return b.control.Cancel(ctx, b.id, id) }, []domain.BroadcastStatus{domain.BroadcastStatusCancelled}},
-		decision.BroadcastActionRelaunch: {func(id string) error { return b.control.Relaunch(ctx, b.id, id) },
+		decision.BroadcastActionRelaunch: {func(id string) error { return b.relaunch(id) },
 			[]domain.BroadcastStatus{domain.BroadcastStatusSending}},
 		decision.BroadcastActionChooseWinner: {func(id string) error { return b.control.ChooseWinner(ctx, b.id, id, "letter") }, nil},
 		decision.BroadcastActionDelete:       {func(id string) error { return b.control.Delete(ctx, b.id, id) }, nil},

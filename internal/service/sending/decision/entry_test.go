@@ -30,27 +30,6 @@ func TestAdmit(t *testing.T) {
 	assert.Equal(t, AdmissionRefuseBusy, Admit(AdmissionRequest{}), "no limit set accepts nothing")
 }
 
-// The flags are: the caller can write contacts, an email is given, the identifiers conflict.
-//
-// Requirements: SEND-047.
-func TestResolveContact(t *testing.T) {
-	type result struct {
-		match  ContactMatch
-		writes bool
-	}
-	forEachFlags(t, []flagRow[result]{
-		{"ny-", result{ContactMatchByEmail, false}},
-		{"nn-", result{ContactMatchRefused, false}},
-		{"y-y", result{ContactMatchRefused, false}},
-		{"y-n", result{ContactMatchByAllIdentifiers, true}},
-	}, func(t *testing.T, flags []bool, want result) {
-		match, writes := ResolveContact(ContactRequest{
-			CanWriteContacts: flags[0], HasEmail: flags[1], ConflictingIdentifiers: flags[2],
-		})
-		assert.Equal(t, want, result{match, writes})
-	})
-}
-
 // The flags are: accepted, concluded, inputs kept, external ID free, demo mode, full.
 //
 // Requirements: SEND-048, SEND-117.

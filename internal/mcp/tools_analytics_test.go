@@ -78,7 +78,6 @@ func TestQueryAnalytics_ArgumentPairs(t *testing.T) {
 	pairs := catalogueTool(t, "query_analytics").ArgumentPairs
 	for schema, want := range map[string][]Pair{
 		"message_history":            {{Resource: "message_history", Verb: "read"}},
-		"email_queue":                {{Resource: "message_history", Verb: "read"}},
 		"contacts":                   {{Resource: "contacts", Verb: "read"}},
 		"broadcasts":                 {{Resource: "broadcasts", Verb: "read"}},
 		"automation_node_executions": {{Resource: "automations", Verb: "read"}},

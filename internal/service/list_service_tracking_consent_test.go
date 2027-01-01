@@ -19,7 +19,6 @@ type listConsentMocks struct {
 	workspaceRepo *mocks.MockWorkspaceRepository
 	contactList   *mocks.MockContactListRepository
 	contactRepo   *mocks.MockContactRepository
-	email         *mocks.MockEmailServiceInterface
 }
 
 func newListConsentService(ctrl *gomock.Controller) (*ListService, listConsentMocks) {
@@ -29,7 +28,6 @@ func newListConsentService(ctrl *gomock.Controller) (*ListService, listConsentMo
 		workspaceRepo: mocks.NewMockWorkspaceRepository(ctrl),
 		contactList:   mocks.NewMockContactListRepository(ctrl),
 		contactRepo:   mocks.NewMockContactRepository(ctrl),
-		email:         mocks.NewMockEmailServiceInterface(ctrl),
 	}
 	logger := pkgmocks.NewMockLogger(ctrl)
 	logger.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(logger).AnyTimes()
@@ -37,7 +35,7 @@ func newListConsentService(ctrl *gomock.Controller) (*ListService, listConsentMo
 	logger.EXPECT().Error(gomock.Any()).AnyTimes()
 	logger.EXPECT().Info(gomock.Any()).AnyTimes()
 	logger.EXPECT().Debug(gomock.Any()).AnyTimes()
-	svc := NewListService(m.repo, m.workspaceRepo, m.contactList, m.contactRepo, mocks.NewMockMessageHistoryRepository(ctrl), m.auth, m.email, logger, "https://api.example.com", pkgmocks.NewMockCache(ctrl))
+	svc := NewListService(m.repo, m.workspaceRepo, m.contactList, m.contactRepo, mocks.NewMockMessageHistoryRepository(ctrl), m.auth, logger, "https://api.example.com", pkgmocks.NewMockCache(ctrl))
 	return svc, m
 }
 
@@ -63,7 +61,6 @@ func TestListService_SubscribeToLists_TrackingConsentSource(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
-			defer ctrl.Finish()
 			svc, m := newListConsentService(ctrl)
 
 			m.workspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(&domain.Workspace{ID: workspaceID, Settings: domain.WorkspaceSettings{SecretKey: "k"}}, nil)
@@ -114,77 +111,27 @@ func TestListService_SubscribeToLists_TrackingConsentSource(t *testing.T) {
 	}
 }
 
-func TestListService_SubscribeToLists_DoubleOptInFollowsTrackingConsent(t *testing.T) {
-	const workspaceID = "workspace123"
-	const email = "new@example.com"
-
-	cases := []struct {
-		name           string
-		consent        *domain.NullableString
-		wantClicks     bool
-		wantUTMContent bool
+// The confirmation email tracks what its recipient accepts, and its links carry no identifier of someone who refuses
+// that their clicks are followed.
+func TestDoubleOptInEmailFollowsTrackingConsent(t *testing.T) {
+	denied := &domain.NullableString{String: domain.TrackingConsentDenied}
+	for name, tt := range map[string]struct {
+		contact        domain.Contact
+		opens, clicks  bool
+		wantUTMContent string
 	}{
-		{name: "clicks denied: no redirect, no per-recipient utm_content", consent: &domain.NullableString{String: domain.TrackingConsentDenied}},
-		{name: "unknown under track: tracked, message ID in utm_content", wantClicks: true, wantUTMContent: true},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			ctrl := gomock.NewController(t)
-			defer ctrl.Finish()
-			svc, m := newListConsentService(ctrl)
-
-			m.workspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(&domain.Workspace{
-				ID: workspaceID,
-				Settings: domain.WorkspaceSettings{
-					SecretKey:                "k",
-					MarketingEmailProviderID: "mkt",
-					EmailTrackingEnabled:     true,
-					EmailTracking:            domain.DefaultEmailTrackingSettings(),
-				},
-				Integrations: domain.Integrations{{
-					ID:   "mkt",
-					Type: domain.IntegrationTypeEmail,
-					EmailProvider: domain.EmailProvider{
-						Kind:      domain.EmailProviderKindSparkPost,
-						Senders:   []domain.EmailSender{domain.NewEmailSender("from@example.com", "From")},
-						SparkPost: &domain.SparkPostSettings{APIKey: "k"},
-					},
-				}},
-			}, nil)
-			gomock.InOrder(
-				m.contactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, email).Return(nil, nil),
-				m.contactRepo.EXPECT().GetContactByEmail(gomock.Any(), workspaceID, email).Return(&domain.Contact{Email: email, TrackingClicksConsent: tc.consent}, nil),
-			)
-			m.contactRepo.EXPECT().UpsertContact(gomock.Any(), workspaceID, gomock.Any(), gomock.Any()).Return(true, nil)
-			m.repo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{{
-				ID: "list1", Name: "News", IsPublic: true, IsDoubleOptin: true,
-				DoubleOptInTemplate: &domain.TemplateReference{ID: "doi", Version: 1},
-			}}, nil)
-			m.contactList.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, email, "list1").Return(nil, &domain.ErrContactListNotFound{Message: "not found"}).Times(2)
-			m.contactList.EXPECT().GetOptOutsRestoredOnInsert(gomock.Any(), workspaceID, email, []string{"list1"}).Return(nil, nil)
-			m.contactList.EXPECT().AddContactToList(gomock.Any(), workspaceID, gomock.Any()).Return(nil)
-
-			var sent domain.SendEmailRequest
-			m.email.EXPECT().SendEmailForTemplate(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, req domain.SendEmailRequest) error {
-				sent = req
-				return nil
-			})
-
-			require.NoError(t, svc.SubscribeToLists(context.Background(), &domain.SubscribeToListsRequest{
-				WorkspaceID: workspaceID,
-				Contact:     domain.Contact{Email: email},
-				ListIDs:     []string{"list1"},
-			}, false))
-
-			assert.Equal(t, !tc.wantClicks, sent.TrackingSettings.SuppressClicks)
-			assert.Equal(t, !tc.wantClicks, sent.TrackingSettings.SuppressIdentify)
-			assert.False(t, sent.TrackingSettings.SuppressOpens)
-			if tc.wantUTMContent {
-				assert.Equal(t, sent.MessageID, sent.TrackingSettings.UTMContent)
-			} else {
-				assert.Empty(t, sent.TrackingSettings.UTMContent)
-			}
+		"unknown":       {opens: true, clicks: true, wantUTMContent: builderMessageID},
+		"clicks denied": {contact: domain.Contact{TrackingClicksConsent: denied}, opens: true},
+		"opens denied":  {contact: domain.Contact{TrackingOpensConsent: denied}, clicks: true, wantUTMContent: builderMessageID},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tt.contact.Email = "new@example.com"
+			tracking, _, err := doubleOptinEmailData(referenceWorkspace(), &tt.contact, "https://api.example.com", builderMessageID, "news", "News")
+			require.NoError(t, err)
+			assert.Equal(t, !tt.opens, tracking.SuppressOpens)
+			assert.Equal(t, !tt.clicks, tracking.SuppressClicks)
+			assert.Equal(t, !tt.clicks, tracking.SuppressIdentify)
+			assert.Equal(t, tt.wantUTMContent, tracking.UTMContent)
 		})
 	}
 }

@@ -15,7 +15,7 @@ type ContactListService struct {
 	contactRepo domain.ContactRepository
 	listRepo    domain.ListRepository
 	logger      logger.Logger
-	// subscriptions writes a subscription made again on purpose; nil writes it as before.
+	// subscriptions writes a subscription made again on purpose.
 	subscriptions domain.SendSubscriptions
 }
 
@@ -180,8 +180,7 @@ func (s *ContactListService) GetListsByContact(ctx context.Context, workspaceID 
 // UpdateContactListStatus changes a contact's status on a list. A contact who opted out
 // keeps their opt-out: a plain change may only make it stronger
 // (domain.ContactListStatusTransitionAllowed). With resubscribe, the row goes back to
-// active from unsubscribed, and from bounced for a console user (a mailbox fixed since),
-// never from complained. The route is audited only when that happens.
+// active. The route is audited only when that happens.
 func (s *ContactListService) UpdateContactListStatus(ctx context.Context, workspaceID string, contact domain.ContactDesignation, listID string, status domain.ContactListStatus, resubscribe bool) (*domain.UpdateContactListStatusResult, error) {
 	// Marks the audit record when the contact actually leaves an opt-out: the handler
 	// keeps the entry only then.
@@ -195,9 +194,8 @@ func (s *ContactListService) UpdateContactListStatus(ctx context.Context, worksp
 
 	// Verify contact list exists
 	var err error
-	var user *domain.User
 	var userWorkspace *domain.UserWorkspace
-	ctx, user, userWorkspace, err = s.authService.AuthenticateUserForWorkspace(ctx, workspaceID)
+	ctx, _, userWorkspace, err = s.authService.AuthenticateUserForWorkspace(ctx, workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to authenticate user: %w", err)
 	}
@@ -226,13 +224,6 @@ func (s *ContactListService) UpdateContactListStatus(ctx context.Context, worksp
 	if err != nil {
 		return nil, err
 	}
-	row := func(status domain.ContactListStatus) *domain.ContactList {
-		if domain.IsContactID(contactRef) {
-			return &domain.ContactList{ContactID: contactRef, ListID: listID, Status: status}
-		}
-		return &domain.ContactList{Email: contactRef, ListID: listID, Status: status}
-	}
-
 	existing, err := s.repo.GetContactListByIDs(ctx, workspaceID, contactRef, listID)
 	if err != nil {
 		// If contact is not in the list, return success with message
@@ -252,35 +243,13 @@ func (s *ContactListService) UpdateContactListStatus(ctx context.Context, worksp
 
 	optedOut := domain.IsOptOutContactListStatus(existing.Status)
 	// Someone who has not opted out on the list can have a refusal kept beside it.
-	if resubscribe && (optedOut || s.subscriptions != nil && status == domain.ContactListStatusActive) {
-		// A console user may clear a bounce (the mailbox was fixed); an API key only an
-		// unsubscribe. A complaint is never cleared. The sending engine keeps both on the
-		// address, where a subscription does not reach them.
-		clearBounce := user != nil && user.Type == domain.UserTypeUser
-		if s.subscriptions == nil && (existing.Status == domain.ContactListStatusComplained ||
-			(existing.Status == domain.ContactListStatusBounced && !clearBounce)) {
-			return nil, &domain.ErrContactListOptedOut{Status: existing.Status}
-		}
-		var written bool
-		if s.subscriptions != nil {
-			var done domain.SendSubscribed
-			done, err = s.subscriptions.Subscribe(ctx, workspaceID, domain.SendSubscribe{Contact: contactRef, ListID: listID})
-			written, optedOut = err == nil, optedOut || done.RefusalLifted
-		} else {
-			written, err = s.repo.ResubscribeContactToList(ctx, workspaceID, row(domain.ContactListStatusActive), clearBounce)
-		}
+	if resubscribe && (optedOut || status == domain.ContactListStatusActive) {
+		// A bounce or a complaint is kept on the address, where a subscription does not reach it.
+		done, err := s.subscriptions.Subscribe(ctx, workspaceID, domain.SendSubscribe{Contact: contactRef, ListID: listID})
 		if err != nil {
 			return nil, fmt.Errorf("failed to resubscribe contact to list: %w", err)
 		}
-		if !written {
-			// A complaint (or, for an API key, a bounce) was recorded since the read. The
-			// row may also have been removed meanwhile, so it is read whatever deleted_at.
-			stored, err := s.repo.GetContactListIncludingRemoved(ctx, workspaceID, contactRef, listID)
-			if err != nil {
-				return nil, fmt.Errorf("failed to read contact list: %w", err)
-			}
-			return nil, &domain.ErrContactListOptedOut{Status: stored.Status}
-		}
+		optedOut = optedOut || done.RefusalLifted
 		resubscribed = optedOut
 		message := "contact resubscribed"
 		if !optedOut {

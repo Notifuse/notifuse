@@ -28,7 +28,7 @@ func TestSendingStoredValues(t *testing.T) {
 		"BroadcastRecipientStatus": {"pending", "materialized"},
 		"BroadcastABPhase":         {"none", "testing", "waiting_winner", "sending_winner"},
 		"BroadcastWinnerOrigin":    {"automatic", "automatic_fallback_first", "manual"},
-		"BroadcastPauseCause":      {"user_manual", "data_feed_error", "sender_removed", "template_deleted", "monthly_cap", "upgrade"},
+		"BroadcastPauseCause":      {"user_manual", "data_feed_error", "sender_removed", "template_deleted", "monthly_cap", "upgrade", "late"},
 		"BroadcastFailureReason":   {"list_deleted", "segment_deleted", "execution_max_attempts"},
 		"BroadcastCopyState":       {"none", "ready", "purging", "purged"},
 		"AttemptPhase":             {"refused", "no_answer", "unknown", "accepted"},

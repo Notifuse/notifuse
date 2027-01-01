@@ -47,10 +47,11 @@ func v47StoredVersion(ctx context.Context, systemDB DBQuerier) (float64, error) 
 // announce logs, once per workspace, what the upgrade changes that a user may want to act on
 // before it.
 func (m *V47Migration) announce(ctx context.Context, workspace *domain.Workspace, workspaceDB DBQuerier) error {
-	var relaunchable, refusals int64
+	var relaunchable, refusals, scheduled int64
 	err := workspaceDB.QueryRowContext(ctx, `SELECT
 		(SELECT count(DISTINCT source_id) FROM email_queue WHERE source_type = 'broadcast' AND status = 'failed'),
-		(SELECT count(*) FROM contact_lists WHERE status IN ('bounced', 'complained') AND deleted_at IS NULL)`).Scan(&relaunchable, &refusals)
+		(SELECT count(*) FROM contact_lists WHERE status IN ('bounced', 'complained') AND deleted_at IS NULL),
+		(SELECT count(*) FROM broadcasts WHERE status = 'scheduled')`).Scan(&relaunchable, &refusals, &scheduled)
 	if err != nil {
 		return fmt.Errorf("failed to count what the upgrade changes: %w", err)
 	}
@@ -62,6 +63,10 @@ func (m *V47Migration) announce(ctx context.Context, workspace *domain.Workspace
 		m.log().WithFields(map[string]interface{}{
 			"workspace_id": workspace.ID, "broadcasts_with_failed_emails": relaunchable, "bounced_or_complained_subscriptions": refusals,
 		}).Warn("After this upgrade, the failed emails of these broadcasts can no longer be sent again, and these subscriptions are unsubscribed")
+	}
+	if scheduled > 0 && (len(workspace.SendChain(domain.SendRoleMarketing)) == 0 || len(workspace.SendChain(domain.SendRoleTransactional)) == 0) {
+		m.log().WithFields(map[string]interface{}{"workspace_id": workspace.ID, "scheduled_broadcasts": scheduled}).
+			Warn("After this upgrade, a broadcast leaves only when its workspace has an email integration for marketing and one for transactional emails: these wait until it does, and are paused after a day")
 	}
 	return nil
 }

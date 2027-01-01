@@ -180,6 +180,10 @@ func TestEndOfARun(t *testing.T) {
 		cancelled := sendingState()
 		cancelled.Status = domain.BroadcastStatusCancelled
 		assert.ErrorIs(t, runSending(t, false, []sqlStep{engineReady(), lockBroadcastStep, stateStep(cancelled)}, pause), domain.ErrBroadcastRunLost)
+		late := dueState()
+		assert.ErrorIs(t, runSending(t, false, []sqlStep{engineReady(), lockBroadcastStep, stateStep(late)}, pause), domain.ErrBroadcastRunLost, "it has not started")
+		late.Late = true
+		requireAllOrNothing(t, []sqlStep{engineReady(), lockBroadcastStep, stateStep(late), pauseEmailsStep, write(`SET status = 'paused', paused_at`)}, pause)
 	})
 	for text, call := range map[string]func(*SendingRepository) error{
 		`execution_attempts = 0,`:                                  func(repo *SendingRepository) error { return repo.EndBroadcastRun(ctx, "ws", testRun, time.Minute) },

@@ -78,7 +78,7 @@ func TestBroadcastService_SendToIndividual_CustomText(t *testing.T) {
 					sent = r
 					return nil
 				})
-			d.messageHistoryRepo.EXPECT().Create(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any()).Return(nil)
+			d.testSends.EXPECT().RecordTestSend(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
 
 			require.NoError(t, d.svc.SendToIndividual(ctx, req))
 			assert.Equal(t, tc.wantText, sent.TextContent)

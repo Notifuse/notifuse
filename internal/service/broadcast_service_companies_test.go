@@ -54,9 +54,7 @@ func TestBroadcastService_SendToIndividual_Companies(t *testing.T) {
 			sentSubject = r.Subject
 			return nil
 		})
-		tests := domainmocks.NewMockTestSendRecorder(d.ctrl)
-		d.svc.SetTestSendRecorder(tests)
-		tests.EXPECT().RecordTestSend(gomock.Any(), req.WorkspaceID, "sk", "mkt", gomock.Any()).DoAndReturn(func(_ context.Context, _, _, _ string, message *domain.MessageHistory) error {
+		d.testSends.EXPECT().RecordTestSend(gomock.Any(), req.WorkspaceID, "sk", "mkt", gomock.Any()).DoAndReturn(func(_ context.Context, _, _, _ string, message *domain.MessageHistory) error {
 			assert.Equal(t, contactID, *message.ContactID)
 			assert.Nil(t, message.BroadcastID, "a test is not part of the broadcast")
 			return nil

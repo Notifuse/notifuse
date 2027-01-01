@@ -22,7 +22,7 @@ type companyContactServiceMocks struct {
 
 func newCompanyContactService(t *testing.T, user *domain.User) (*ContactService, companyContactServiceMocks) {
 	ctrl := gomock.NewController(t)
-	service, repo, _, auth, _, _, _, _, _, _, _, _, log := createContactServiceWithMocks(ctrl)
+	service, repo, _, auth, _, _, _, _, _, _, _, log := createContactServiceWithMocks(ctrl)
 	log.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(log).AnyTimes()
 	log.EXPECT().Error(gomock.Any()).AnyTimes()
 	m := companyContactServiceMocks{contacts: repo, auth: auth, companies: mocks.NewMockCompanyRepository(ctrl), links: mocks.NewMockContactCompanyRepository(ctrl)}
@@ -227,7 +227,7 @@ func TestContactsWithCompanies(t *testing.T) {
 
 	t.Run("it needs contacts:read", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
-		service, _, _, auth, _, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
+		service, _, _, auth, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
 		service.SetCompanyRepositories(mocks.NewMockCompanyRepository(ctrl), mocks.NewMockContactCompanyRepository(ctrl))
 		uw := &domain.UserWorkspace{UserID: "u", WorkspaceID: "ws", Role: "member", Permissions: domain.UserPermissions{}}
 		auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws").Return(ctx, person, uw, nil)

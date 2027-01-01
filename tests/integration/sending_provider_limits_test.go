@@ -409,7 +409,7 @@ func TestAmbiguousEmailAtTheCapExpiresWhileAFallbackIsFree(t *testing.T) {
 		mustExec(t, b.db, expire, claim.Request.ID)
 		b.finishBroadcast(id)
 		require.Equal(t, "expired:expired", b.status(claim.Request.ID))
-		require.NoError(t, b.control.Relaunch(context.Background(), b.id, id))
+		require.NoError(t, b.relaunch(id))
 		b.moveBroadcasts()
 		worker := b.start(sending.WorkerConfig{})
 		b.lookAgain(worker)

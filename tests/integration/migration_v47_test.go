@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,7 +13,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	intdb "github.com/Notifuse/notifuse/internal/database"
 	"github.com/Notifuse/notifuse/internal/migrations"
 	"github.com/Notifuse/notifuse/pkg/crypto"
 	"github.com/Notifuse/notifuse/pkg/logger"
@@ -33,13 +34,27 @@ func newV46Installation(t *testing.T) *v46Installation {
 	testutil.SkipIfShort(t)
 	admin := openAdmin(t, testDatabaseConfig())
 	system := newMigrationSystem(t, admin)
-	system.cfg.Security.SecretKey = v47SecretKey
 	system.setVersion(t, 46)
 	return &v46Installation{migrationSystem: system, admin: admin}
 }
 
 func (s *v46Installation) upgrade(ctx context.Context) error {
 	return migrations.NewManager(logger.NewLoggerWithLevel("disabled"), migrations.WithRelease(47, &migrations.V47Migration{})).RunMigrations(ctx, s.cfg, s.db)
+}
+
+// applyV46Schema gives an empty database the workspace schema that Notifuse 46 created.
+func applyV46Schema(t *testing.T, db *sql.DB) {
+	t.Helper()
+	fixture, err := os.ReadFile("testdata/workspace_schema_v46.sql")
+	require.NoError(t, err)
+	for i, statement := range strings.Split(string(fixture), "\n-- statement\n") {
+		if i == 0 {
+			continue // the header
+		}
+		_, err := db.Exec(statement)
+		require.NoError(t, err, "statement %d of the 46 schema: %.120s", i, statement)
+	}
+	require.Equal(t, 1, queryInt(t, db, `SELECT count(*) WHERE to_regclass('email_queue') IS NOT NULL AND to_regclass('engine_state') IS NULL`), "the fixture must build a workspace that 46 left")
 }
 
 // workspace adds a workspace whose marketing emails go through the integration "smtp".
@@ -49,7 +64,7 @@ func (s *v46Installation) workspace(t *testing.T) (string, *sql.DB) {
 	name := s.cfg.Database.Prefix + "_ws_" + id
 	createEmptyDatabase(t, s.admin, name)
 	db := openDatabase(t, &s.cfg.Database, name)
-	require.NoError(t, intdb.InitializeWorkspaceDatabase(db))
+	applyV46Schema(t, db)
 	s.register(t, id)
 	_, err := s.db.Exec(`UPDATE workspaces SET
 		settings = '{"timezone": "UTC", "marketing_email_provider_id": "smtp", "transactional_email_provider_id": "smtp"}',
@@ -71,6 +86,18 @@ func insertV46Broadcast(t *testing.T, db *sql.DB, id, status, schedule string) {
 	execSQL(t, db, `INSERT INTO broadcasts (id, workspace_id, name, status, audience, schedule, test_settings, created_at, updated_at)
 		VALUES ($1::text, 'ws', $1::text, $2, '{"list": "news", "exclude_unsubscribed": true}', $3,
 			'{"enabled": false, "variations": [{"template_id": "letter"}]}', now() - interval '3 days', now() - interval '2 days')`, id, status, schedule)
+}
+
+// Requirements: SEND-191.
+func TestUpgradedAndNewDatabasesHaveTheSameSchema(t *testing.T) {
+	system := newV46Installation(t)
+	_, upgraded := system.workspace(t)
+	insertV46Broadcast(t, upgraded, "sent", "processed", `{}`)
+	require.NoError(t, system.upgrade(context.Background()))
+
+	want, got := dumpWorkspaceSchema(t, newWorkspaceDatabase(t)), dumpWorkspaceSchema(t, upgraded)
+	require.Greater(t, len(want), 300, "the dump must cover the schema")
+	assert.Equal(t, want, got)
 }
 
 func v46ScheduleAt(at time.Time) string {

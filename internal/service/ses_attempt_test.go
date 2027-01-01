@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -147,7 +146,6 @@ func TestSESAnswers(t *testing.T) {
 					email.EmailOptions.CC = []string{"cc@example.net"}
 					err := service.SendEmail(context.Background(), email)
 					require.EqualError(t, err, text)
-					assertClassifiedAs(t, errors.New(text), err, domain.EmailProviderKindSES)
 					if !exact {
 						continue
 					}
@@ -234,7 +232,6 @@ func TestSESAttemptWithoutAnAnswer(t *testing.T) {
 			require.ErrorContains(t, err, action+"operation error SESv2: SendEmail")
 			got := domain.ClassifySendError(err)
 			assert.Equal(t, domain.AttemptPhaseNoAnswer, got.Phase)
-			assertClassifiedAs(t, got.Err, err, domain.EmailProviderKindSES)
 		}
 
 		closed := httptest.NewServer(http.NotFoundHandler())

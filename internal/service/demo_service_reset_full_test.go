@@ -182,7 +182,7 @@ func runResetFullGraph(t *testing.T) (*domain.Workspace, bool, error) {
 		mocks.NewMockContactListRepository(ctrl),
 		mocks.NewMockContactRepository(ctrl),
 		mocks.NewMockMessageHistoryRepository(ctrl),
-		authService, nil, log, "", cache.NewInMemoryCache(time.Hour),
+		authService, log, "", cache.NewInMemoryCache(time.Hour),
 	)
 
 	svc := &DemoService{

@@ -105,7 +105,7 @@ func TestBroadcastManualWinnerDuringTheEvaluationIsKept(t *testing.T) {
 		wait()
 		assert.Equal(t, []string{"2 other"}, queryStrings(t, b.db, `SELECT DISTINCT ab_variation_index || ' ' || template_id FROM send_requests`), "every email is the one that was chosen")
 		b.failEverything(id)
-		require.NoError(t, b.control.Relaunch(ctx, b.id, id))
+		require.NoError(t, b.relaunch(id))
 		b.finishBroadcast(id)
 		assert.Equal(t, []string{"other sent"}, queryStrings(t, b.db, `SELECT DISTINCT template_id || ' ' || status FROM message_history`), "a relaunch keeps the variation")
 	})
@@ -117,7 +117,7 @@ func TestBroadcastManualWinnerDuringTheEvaluationIsKept(t *testing.T) {
 		b.marketing.onMessage(nil)
 		require.NoError(t, b.control.ChooseWinner(ctx, b.id, id, "other"))
 		b.finishBroadcast(id)
-		require.NoError(t, b.control.Relaunch(ctx, b.id, id))
+		require.NoError(t, b.relaunch(id))
 		b.finishBroadcast(id)
 		assert.Equal(t, []string{"letter sent 2", "other sent 8"}, queryStrings(t, b.db, `SELECT template_id || ' ' || status || ' ' || count(*) FROM message_history GROUP BY template_id, status ORDER BY 1`))
 	})
@@ -139,7 +139,7 @@ func TestBroadcastManualWinnerDuringTheEvaluationIsKept(t *testing.T) {
 		evaluated.wait()
 		require.NoError(t, b.control.Pause(ctx, b.id, id))
 		manual := twoVariations(40)
-		require.Error(t, b.control.Edit(ctx, b.id, id, sending.BroadcastEdit{Test: &manual}), "how the winner is chosen is fixed at the departure")
+		require.Error(t, b.control.Edit(ctx, b.id, id, domain.BroadcastEdit{Test: &manual}), "how the winner is chosen is fixed at the departure")
 		require.NoError(t, b.control.Resume(ctx, b.id, id))
 		mustExec(t, b.db, `UPDATE broadcasts SET next_due_at = clock_timestamp() + INTERVAL '1 hour'`) // no other run evaluates
 		evaluated.open()
@@ -205,11 +205,10 @@ func TestBroadcastSampleOfEveryoneFinishesWithoutAWinner(t *testing.T) {
 	for name, test := range map[string]domain.BroadcastTestSettings{"manual": twoVariations(100), "automatic": automatic(100)} {
 		t.Run(name, func(t *testing.T) {
 			b := newBroadcastBench(t)
-			ctx := context.Background()
 			id := b.created(6, testBroadcast{test: test})
 			b.failEverything(id)
 			assert.Equal(t, "", b.broadcastField(id, "winning_template"))
-			require.NoError(t, b.control.Relaunch(ctx, b.id, id))
+			require.NoError(t, b.relaunch(id))
 			b.finishBroadcast(id)
 			assert.Equal(t, []string{"letter sent 3", "other sent 3"}, queryStrings(t, b.db, `SELECT template_id || ' ' || status || ' ' || count(*) FROM message_history GROUP BY template_id, status ORDER BY 1`))
 			assert.Equal(t, "", b.broadcastField(id, "winning_template"))
@@ -230,7 +229,7 @@ func TestBroadcastEditedWinnerKeepsItsVariation(t *testing.T) {
 	test := twoVariations(40)
 	test.Variations = slices.Clone(test.Variations)
 	test.Variations[1].TemplateID = "fixed"
-	require.NoError(t, b.control.Edit(ctx, b.id, id, sending.BroadcastEdit{Test: &test}))
+	require.NoError(t, b.control.Edit(ctx, b.id, id, domain.BroadcastEdit{Test: &test}))
 	require.NoError(t, b.control.Resume(ctx, b.id, id))
 	b.finishBroadcast(id)
 	assert.Equal(t, "fixed", b.broadcastField(id, "winning_template"))
@@ -312,7 +311,7 @@ func TestBroadcastSevenDaysEndTheBroadcastAndKeepTheRest(t *testing.T) {
 			assert.Len(t, b.marketing.received(), 10-tt.unsent)
 			assert.Equal(t, "true", b.broadcastField(id, "deadline_reached_at IS NOT NULL"))
 
-			require.NoError(t, b.control.Relaunch(ctx, b.id, id))
+			require.NoError(t, b.relaunch(id))
 			if tt.sent < 10 {
 				b.sample(id)
 				assert.Len(t, b.marketing.received(), tt.sent)

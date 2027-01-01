@@ -21,7 +21,7 @@ const standingSQL = `SELECT b.status, b.ab_phase, b.copy_state = 'ready', b.comp
 		EXISTS (SELECT 1 FROM send_requests s WHERE s.source_kind = 'broadcast' AND s.source_id = b.id AND s.status = 'claimed' AND s.lease_until > clock_timestamp()),
 		b.copy_state = 'ready' AND COALESCE((
 			SELECT r.is_ab_sample FROM broadcast_recipients r WHERE r.broadcast_id = b.id AND r.departure_seq = b.departure_seq ORDER BY r.recipient_rank DESC LIMIT 1), true),
-		b.name, b.commercial, b.audience, b.test_settings, b.utm_parameters, b.data_feed, COALESCE(b.tracking_mode, ''), COALESCE(b.winning_template, '')
+		b.name, b.commercial, b.audience, b.test_settings, b.utm_parameters, b.data_feed, COALESCE(b.tracking_mode, ''), b.metadata, COALESCE(b.winning_template, '')
 	FROM broadcasts b WHERE b.id = $1 AND b.deleted_at IS NULL`
 
 func readStanding(ctx context.Context, rows sendingRows, broadcastID string) (domain.BroadcastStanding, domain.BroadcastSettings, error) {
@@ -29,7 +29,7 @@ func readStanding(ctx context.Context, rows sendingRows, broadcastID string) (do
 	var settings domain.BroadcastSettings
 	err := rows.QueryRowContext(ctx, standingSQL, broadcastID).Scan(
 		&standing.Status, &standing.Phase, &standing.Copied, &standing.Announced, &standing.HasEmails, &standing.Dated, &standing.Running, &standing.Leaving, &standing.SampleIsAll,
-		&settings.Name, &settings.Commercial, &settings.Audience, &settings.Test, &settings.UTM, &settings.DataFeed, &settings.TrackingMode, &settings.Winner)
+		&settings.Name, &settings.Commercial, &settings.Audience, &settings.Test, &settings.UTM, &settings.DataFeed, &settings.TrackingMode, &settings.Metadata, &settings.Winner)
 	if errors.Is(err, sql.ErrNoRows) {
 		return standing, settings, &domain.ErrBroadcastNotFound{ID: broadcastID}
 	}
@@ -37,6 +37,7 @@ func readStanding(ctx context.Context, rows sendingRows, broadcastID string) (do
 		return standing, settings, fmt.Errorf("failed to read the broadcast: %w", err)
 	}
 	standing.AutomaticWinner = settings.Test.AutoSendWinner
+	settings.Audience.ExcludeUnsubscribed = settings.Commercial // what the previous version kept there
 	return standing, settings, nil
 }
 
@@ -87,36 +88,42 @@ func (r *SendingRepository) ListName(ctx context.Context, workspaceID, listID st
 	return name, nil
 }
 
-// BroadcastUnfinished reports whether an email of a broadcast failed or expired, or was never created. It
-// can read the whole copy: nothing is locked meanwhile.
-func (r *SendingRepository) BroadcastUnfinished(ctx context.Context, workspaceID, broadcastID string) (bool, error) {
+// uncreatedCountSQL counts the recipients of the broadcast b whose email is still to be created.
+const uncreatedCountSQL = `(SELECT count(*) FROM broadcast_recipients r WHERE r.broadcast_id = b.id AND r.departure_seq = b.departure_seq AND r.status = 'pending' AND b.copy_state = 'ready')`
+
+// relaunchableCountSQL counts the emails of the broadcast b that can be sent again. It reads the messages
+// of the broadcast, as its statistics do, and looks only the ones that failed up in the copy.
+const relaunchableCountSQL = `(SELECT count(*) FROM message_history m
+		JOIN broadcast_recipients r ON r.broadcast_id = m.broadcast_id AND r.contact_id = m.contact_id AND r.request_id = m.id
+		WHERE m.broadcast_id = b.id AND r.departure_seq = b.departure_seq AND b.copy_state = 'ready' AND ` + relaunchableSQL + `)`
+
+// BroadcastUnfinished counts the emails of a broadcast that failed or expired, that wait since it failed,
+// or that were never created. An attempt under way is left out: its outcome is not known. Nothing is locked
+// meanwhile.
+func (r *SendingRepository) BroadcastUnfinished(ctx context.Context, workspaceID, broadcastID string) (int, error) {
 	db, err := r.connection(ctx, workspaceID)
 	if err != nil {
-		return false, err
+		return 0, err
 	}
-	var unfinished bool
-	err = db.QueryRowContext(ctx, `SELECT EXISTS (
-			SELECT 1 FROM broadcasts b JOIN broadcast_recipients r ON r.broadcast_id = b.id AND r.departure_seq = b.departure_seq
-			WHERE b.id = $1 AND r.status = 'pending'
-		) OR EXISTS (
-			SELECT 1 FROM broadcasts b JOIN broadcast_recipients r ON r.broadcast_id = b.id AND r.departure_seq = b.departure_seq
-				JOIN message_history m ON m.id = r.request_id
-			WHERE b.id = $1 AND `+relaunchableSQL+`
-		)`, broadcastID).Scan(&unfinished)
-	if err != nil {
-		return false, fmt.Errorf("failed to look for emails to send again: %w", err)
+	var unfinished int
+	err = db.QueryRowContext(ctx, `SELECT `+uncreatedCountSQL+` + `+relaunchableCountSQL+`
+			+ (SELECT count(*) FROM send_requests q WHERE q.source_kind = 'broadcast' AND q.source_id = b.id
+				AND (q.status <> 'claimed' OR q.lease_until < clock_timestamp()))
+		FROM broadcasts b WHERE b.id = $1`, broadcastID).Scan(&unfinished)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("failed to count the emails to send again: %w", err)
 	}
 	return unfinished, nil
 }
 
 func writeSettings(ctx context.Context, tx *sql.Tx, broadcastID string, settings domain.BroadcastSettings) error {
 	return execOnBroadcast(ctx, tx, `UPDATE broadcasts SET name = $2, commercial = $3, audience = $4, test_settings = $5, utm_parameters = $6, data_feed = $7,
-			tracking_mode = $8, winning_template = $9, updated_at = clock_timestamp()
+			tracking_mode = $8, winning_template = $9, metadata = $10, updated_at = clock_timestamp()
 		WHERE id = $1`, broadcastID, settings.Name, settings.Commercial, settings.Audience, settings.Test, settings.UTM, settings.DataFeed,
-		settings.TrackingMode, orNull(settings.Winner))
+		settings.TrackingMode, orNull(settings.Winner), settings.Metadata)
 }
 
-// ScheduleBroadcast plans when a broadcast starts: at once when at is zero. A departure under way is given up.
+// ScheduleBroadcast plans when a broadcast starts: at once when at is zero or past. A departure under way is given up.
 func (r *SendingRepository) ScheduleBroadcast(ctx context.Context, workspaceID, broadcastID string, at time.Time, change domain.BroadcastChange) error {
 	return r.act(ctx, workspaceID, broadcastID, accepted, func(tx *sql.Tx, standing domain.BroadcastStanding, settings domain.BroadcastSettings) error {
 		changed, err := change(standing, settings)
@@ -128,7 +135,7 @@ func (r *SendingRepository) ScheduleBroadcast(ctx context.Context, workspaceID, 
 		}
 		return execOnBroadcast(ctx, tx, `UPDATE broadcasts b SET status = 'scheduled', scheduled_at = at.time, next_due_at = at.time, execution_attempts = 0,
 				execution_token = NULL, execution_lease_until = NULL
-			FROM (SELECT COALESCE($2::timestamptz, clock_timestamp()) AS time) at WHERE b.id = $1`, broadcastID, sql.NullTime{Time: at, Valid: !at.IsZero()})
+			FROM (SELECT GREATEST($2::timestamptz, clock_timestamp()) AS time) at WHERE b.id = $1`, broadcastID, sql.NullTime{Time: at, Valid: !at.IsZero()})
 	})
 }
 
@@ -155,7 +162,7 @@ func (r *SendingRepository) EditBroadcast(ctx context.Context, workspaceID, broa
 // DraftBroadcast makes a broadcast a draft again. The rows of its copy stay: the next departure has others.
 func (r *SendingRepository) DraftBroadcast(ctx context.Context, workspaceID, broadcastID string, allowed func(domain.BroadcastStanding) error) error {
 	return r.act(ctx, workspaceID, broadcastID, allowed, func(tx *sql.Tx, _ domain.BroadcastStanding, _ domain.BroadcastSettings) error {
-		return execOnBroadcast(ctx, tx, `UPDATE broadcasts SET status = 'draft', copy_state = 'none', audience_total = 0, scheduled_at = NULL, started_at = NULL,
+		return execOnBroadcast(ctx, tx, `UPDATE broadcasts SET status = 'draft', copy_state = 'none', audience_total = 0, started_at = NULL,
 				paused_at = NULL, pause_cause = NULL, pause_reason = NULL, failed_at = NULL, failure_reason = NULL, deadline_reached_at = NULL,
 				ab_phase = 'none', test_sent_at = NULL, winning_template = NULL, winner_selection_origin = NULL, winner_sent_at = NULL,
 				relaunch_active = false, relaunch_cursor = NULL, execution_attempts = 0,
@@ -180,7 +187,7 @@ func wakeBroadcastEmails(ctx context.Context, tx *sql.Tx, broadcastID string, va
 }
 
 // ResumeBroadcast makes a paused broadcast go on, with the current version of its templates. One that had
-// not started is scheduled again, at its time.
+// not started is scheduled again, at its time, or now when that is past: its user wants it to leave.
 func (r *SendingRepository) ResumeBroadcast(ctx context.Context, workspaceID, broadcastID string, validity time.Duration, change domain.BroadcastChange) error {
 	return r.act(ctx, workspaceID, broadcastID, accepted, func(tx *sql.Tx, standing domain.BroadcastStanding, settings domain.BroadcastSettings) error {
 		changed, err := change(standing, settings)
@@ -191,7 +198,8 @@ func (r *SendingRepository) ResumeBroadcast(ctx context.Context, workspaceID, br
 			if err := writeSettings(ctx, tx, broadcastID, changed); err != nil {
 				return err
 			}
-			return execOnBroadcast(ctx, tx, `UPDATE broadcasts SET status = 'scheduled', next_due_at = scheduled_at, paused_at = NULL, pause_cause = NULL, pause_reason = NULL,
+			return execOnBroadcast(ctx, tx, `UPDATE broadcasts SET status = 'scheduled', scheduled_at = GREATEST(scheduled_at, clock_timestamp()),
+					next_due_at = GREATEST(scheduled_at, clock_timestamp()), paused_at = NULL, pause_cause = NULL, pause_reason = NULL,
 					execution_attempts = 0, updated_at = clock_timestamp()
 				WHERE id = $1`, broadcastID)
 		}
@@ -251,7 +259,7 @@ func (r *SendingRepository) ChooseBroadcastWinner(ctx context.Context, workspace
 		case templateID:
 			return nil
 		default:
-			return &domain.ErrBroadcastActionRefused{Reason: domain.BroadcastRefusalWinnerChosen}
+			return &domain.ErrBroadcastActionRefused{Reason: domain.BroadcastRefusalWinnerChosen, Status: standing.Status}
 		}
 		if err := allowed(standing); err != nil {
 			return err
@@ -261,7 +269,7 @@ func (r *SendingRepository) ChooseBroadcastWinner(ctx context.Context, workspace
 			known = known || variation.TemplateID == templateID
 		}
 		if !known {
-			return domain.NewValidationError("the winner is not one of the variations of the broadcast")
+			return &domain.ErrNotFound{Entity: "broadcast_variation", ID: templateID}
 		}
 		_, err = writeWinner(ctx, tx, broadcastID, domain.BroadcastWinner{TemplateID: templateID, Origin: domain.BroadcastWinnerOriginManual})
 		return err
@@ -271,7 +279,7 @@ func (r *SendingRepository) ChooseBroadcastWinner(ctx context.Context, workspace
 // DeleteBroadcast hides a broadcast from every read. The emails it had left are cancelled, and no event
 // says so.
 func (r *SendingRepository) DeleteBroadcast(ctx context.Context, workspaceID, broadcastID string, allowed func(domain.BroadcastStanding) error) error {
-	return r.act(ctx, workspaceID, broadcastID, allowed, func(tx *sql.Tx, _ domain.BroadcastStanding, _ domain.BroadcastSettings) error {
+	return r.act(ctx, workspaceID, broadcastID, allowed, func(tx *sql.Tx, standing domain.BroadcastStanding, _ domain.BroadcastSettings) error {
 		if _, err := cancelBroadcastEmails(ctx, tx, broadcastID, allOfThem); err != nil {
 			return err
 		}
@@ -281,7 +289,7 @@ func (r *SendingRepository) DeleteBroadcast(ctx context.Context, workspaceID, br
 			return fmt.Errorf("failed to look for the emails of the broadcast: %w", err)
 		}
 		if left {
-			return &domain.ErrBroadcastActionRefused{Reason: domain.BroadcastRefusalRunning}
+			return &domain.ErrBroadcastActionRefused{Reason: domain.BroadcastRefusalRunning, Status: standing.Status}
 		}
 		return execOnBroadcast(ctx, tx, `UPDATE broadcasts SET deleted_at = clock_timestamp(), execution_token = NULL, execution_lease_until = NULL, next_due_at = NULL,
 				updated_at = clock_timestamp() WHERE id = $1`, broadcastID)

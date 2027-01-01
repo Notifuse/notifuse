@@ -30,7 +30,7 @@ type InboundWebhookEventHandler struct {
 	getJWTSecret    func() ([]byte, error)
 	rateLimiter     *ratelimiter.RateLimiter
 	bodyReadTimeout time.Duration
-	// receiver is the sending engine, or nil.
+	// receiver gives the events of the email providers to the sending engine.
 	receiver domain.WebhookReceiver
 }
 
@@ -40,15 +40,11 @@ const (
 	WebhookWorkspaceRateLimitNamespace = "webhook:workspace"
 )
 
-// SetReceiver makes the sending engine receive the events of the email providers.
-func (h *InboundWebhookEventHandler) SetReceiver(receiver domain.WebhookReceiver) {
-	h.receiver = receiver
-}
-
 // NewInboundWebhookEventHandler creates a new inbound webhook event handler
-func NewInboundWebhookEventHandler(service domain.InboundWebhookEventServiceInterface, getJWTSecret func() ([]byte, error), rateLimiter *ratelimiter.RateLimiter, logger logger.Logger) *InboundWebhookEventHandler {
+func NewInboundWebhookEventHandler(service domain.InboundWebhookEventServiceInterface, receiver domain.WebhookReceiver, getJWTSecret func() ([]byte, error), rateLimiter *ratelimiter.RateLimiter, logger logger.Logger) *InboundWebhookEventHandler {
 	return &InboundWebhookEventHandler{
 		service:         service,
+		receiver:        receiver,
 		logger:          logger,
 		getJWTSecret:    getJWTSecret,
 		rateLimiter:     rateLimiter,
@@ -200,7 +196,7 @@ func (h *InboundWebhookEventHandler) handleIncomingWebhook(w http.ResponseWriter
 	}
 
 	// Before the body is read: a flood costs nothing more.
-	if h.receiver != nil && h.rateLimiter != nil &&
+	if h.rateLimiter != nil &&
 		(!h.rateLimiter.Allow(WebhookIPRateLimitNamespace, getClientIP(r)) || !h.rateLimiter.Allow(WebhookWorkspaceRateLimitNamespace, workspaceID)) {
 		w.Header().Set("Retry-After", "1")
 		w.Header().Set("Connection", "close")
@@ -223,12 +219,7 @@ func (h *InboundWebhookEventHandler) handleIncomingWebhook(w http.ResponseWriter
 	}
 
 	// Process the webhook event
-	if h.receiver != nil {
-		err = h.receiver.ReceiveWebhook(r.Context(), workspaceID, integrationID, r.Header, body)
-	} else {
-		err = h.service.ProcessWebhook(r.Context(), workspaceID, integrationID, body)
-	}
-	if err != nil {
+	if err = h.receiver.ReceiveWebhook(r.Context(), workspaceID, integrationID, r.Header, body); err != nil {
 		// The status tells the provider whether to send the event again: a 4xx for a request
 		// that will never succeed, a 500 for a failure on our side, which it retries.
 		entry := h.logger.WithField("error", err.Error()).

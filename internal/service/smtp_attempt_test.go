@@ -3,7 +3,6 @@ package service
 import (
 	"bufio"
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -17,7 +16,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Notifuse/notifuse/internal/domain"
-	"github.com/Notifuse/notifuse/pkg/emailerror"
 	"github.com/Notifuse/notifuse/pkg/logger"
 )
 
@@ -423,22 +421,6 @@ func TestSMTPAttemptOAuth2TokenTarget(t *testing.T) {
 		assert.Equal(t, want, got.Target, status)
 		assert.Equal(t, domain.AttemptPhaseRefused, got.Phase, status)
 		assert.Contains(t, got.Error(), fmt.Sprintf("OAuth2 token request failed with status %d", status))
-	}
-}
-
-// The previous engine reads the text of the errors, so the types must not change its verdicts.
-func TestSMTPAttemptTypesKeepThePreviousClassification(t *testing.T) {
-	classifier := emailerror.NewClassifier()
-	for _, reply := range []string{"550 5.1.1 user unknown", "450 4.7.1 greylisted", "451 rate limit exceeded", "535 no"} {
-		for _, step := range []string{"AUTH", "MAIL FROM", "RCPT TO", "message"} {
-			server := newScriptedSMTPServer(t, map[string]string{step: reply + "\r\n"})
-			err := NewSMTPService(logger.NewLoggerWithLevel("disabled")).SendEmail(context.Background(), scriptedRequest(server))
-			plain := classifier.Classify(errors.New(err.Error()), domain.EmailProviderKindSMTP)
-			typed := classifier.Classify(err, domain.EmailProviderKindSMTP)
-			assert.Equal(t, plain.Type, typed.Type)
-			assert.Equal(t, plain.Retryable, typed.Retryable)
-			assert.Equal(t, plain.RateLimited, typed.RateLimited)
-		}
 	}
 }
 

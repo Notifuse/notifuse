@@ -235,8 +235,9 @@ func (tdf *TestDataFactory) CreateBroadcast(workspaceID string, opts ...Broadcas
 		WorkspaceID:  workspaceID,
 		Name:         fmt.Sprintf("Test Broadcast %s", uuid.New().String()[:8]),
 		Status:       domain.BroadcastStatusDraft,
+		Commercial:   true,
+		ABPhase:      domain.BroadcastABPhaseNone,
 		Audience:     createDefaultAudience(),
-		Schedule:     createDefaultSchedule(),
 		TestSettings: createDefaultTestSettings(),
 		CreatedAt:    time.Now().UTC(),
 		UpdatedAt:    time.Now().UTC(),
@@ -247,9 +248,22 @@ func (tdf *TestDataFactory) CreateBroadcast(workspaceID string, opts ...Broadcas
 		opt(broadcast)
 	}
 
+	// A broadcast that keeps the unsubscribed contacts is a notice, as the API creates it.
+	broadcast.Commercial = broadcast.Commercial && broadcast.Audience.ExcludeUnsubscribed
+
 	err := tdf.broadcastRepo.CreateBroadcast(context.Background(), broadcast)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create broadcast via repository: %w", err)
+	}
+
+	// What only the sending engine writes, once the broadcast exists.
+	workspaceDB, err := tdf.workspaceRepo.GetConnection(context.Background(), workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get workspace database: %w", err)
+	}
+	if _, err := workspaceDB.Exec(`UPDATE broadcasts SET scheduled_at = $2, ab_phase = $3, audience_total = $4, started_at = $5, completed_at = $6, winning_template = $7 WHERE id = $1`,
+		broadcast.ID, broadcast.ScheduledAt, broadcast.ABPhase, broadcast.AudienceTotal, broadcast.StartedAt, broadcast.CompletedAt, broadcast.WinningTemplate); err != nil {
+		return nil, fmt.Errorf("failed to set the progress of the broadcast: %w", err)
 	}
 
 	return broadcast, nil
@@ -414,6 +428,11 @@ func (tdf *TestDataFactory) CreateContactList(workspaceID string, opts ...Contac
 	}
 
 	return contactList, nil
+}
+
+// WorkspaceRepository opens the workspaces of the test.
+func (tdf *TestDataFactory) WorkspaceRepository() domain.WorkspaceRepository {
+	return tdf.workspaceRepo
 }
 
 // ContactListRepository is the repository the factory writes list memberships with.
@@ -1575,12 +1594,6 @@ func createDefaultAudience() domain.AudienceSettings {
 	}
 }
 
-func createDefaultSchedule() domain.ScheduleSettings {
-	return domain.ScheduleSettings{
-		IsScheduled: false,
-	}
-}
-
 func createDefaultTestSettings() domain.BroadcastTestSettings {
 	return domain.BroadcastTestSettings{
 		Enabled:          false,
@@ -1714,67 +1727,6 @@ func (tdf *TestDataFactory) CreateTask(workspaceID string, opts ...TaskOption) (
 	return task, nil
 }
 
-// CreateSendBroadcastTask creates a task specifically for sending broadcasts
-func (tdf *TestDataFactory) CreateSendBroadcastTask(workspaceID, broadcastID string, opts ...TaskOption) (*domain.Task, error) {
-	// Create send broadcast state
-	state := &domain.TaskState{
-		SendBroadcast: &domain.SendBroadcastState{
-			BroadcastID:     broadcastID,
-			TotalRecipients: 100,
-			EnqueuedCount:   0,
-			FailedCount:     0,
-			ChannelType:     "email",
-			RecipientOffset: 0,
-			Phase:           "single",
-		},
-	}
-
-	// Default options for send broadcast task
-	defaultOpts := []TaskOption{
-		WithTaskType("send_broadcast"),
-		WithTaskState(state),
-		WithTaskBroadcastID(broadcastID),
-		WithTaskMaxRuntime(50), // 50 seconds for broadcast tasks
-	}
-
-	// Combine default options with provided options
-	allOpts := append(defaultOpts, opts...)
-
-	return tdf.CreateTask(workspaceID, allOpts...)
-}
-
-// CreateTaskWithABTesting creates a task for A/B testing broadcasts
-func (tdf *TestDataFactory) CreateTaskWithABTesting(workspaceID, broadcastID string, opts ...TaskOption) (*domain.Task, error) {
-	// Create A/B testing state
-	state := &domain.TaskState{
-		SendBroadcast: &domain.SendBroadcastState{
-			BroadcastID:               broadcastID,
-			TotalRecipients:           1000,
-			EnqueuedCount:             0,
-			FailedCount:               0,
-			ChannelType:               "email",
-			RecipientOffset:           0,
-			Phase:                     "test",
-			TestPhaseCompleted:        false,
-			TestPhaseRecipientCount:   100, // 10% for A/B testing
-			WinnerPhaseRecipientCount: 900, // 90% for winner
-		},
-	}
-
-	// Default options for A/B testing task
-	defaultOpts := []TaskOption{
-		WithTaskType("send_broadcast"),
-		WithTaskState(state),
-		WithTaskBroadcastID(broadcastID),
-		WithTaskMaxRuntime(50), // 50 seconds for A/B testing tasks
-	}
-
-	// Combine default options with provided options
-	allOpts := append(defaultOpts, opts...)
-
-	return tdf.CreateTask(workspaceID, allOpts...)
-}
-
 // UpdateTaskState updates a task's state and progress
 func (tdf *TestDataFactory) UpdateTaskState(workspaceID, taskID string, progress float64, state *domain.TaskState) error {
 	taskRepo := repository.NewTaskRepository(tdf.db)
@@ -1798,12 +1750,6 @@ func (tdf *TestDataFactory) MarkTaskAsCompleted(workspaceID, taskID string, stat
 func (tdf *TestDataFactory) MarkTaskAsFailed(workspaceID, taskID string, errorMsg string) error {
 	taskRepo := repository.NewTaskRepository(tdf.db)
 	return taskRepo.MarkAsFailed(context.Background(), workspaceID, taskID, errorMsg)
-}
-
-// MarkTaskAsPaused marks a task as paused with next run time
-func (tdf *TestDataFactory) MarkTaskAsPaused(workspaceID, taskID string, nextRunAfter time.Time) error {
-	taskRepo := repository.NewTaskRepository(tdf.db)
-	return taskRepo.MarkAsPaused(context.Background(), workspaceID, taskID, nextRunAfter)
 }
 
 // UpdateTaskMaxRuntime updates a task's max_runtime value for testing timeout behavior
@@ -2976,31 +2922,4 @@ func (tdf *TestDataFactory) CreateGoogleOAuth2SMTPIntegration(
 	oauth2Opts = append(oauth2Opts, opts...)
 
 	return tdf.CreateIntegration(workspaceID, oauth2Opts...)
-}
-
-// EmailQueueEntryResult holds the key fields from an email_queue entry for test assertions
-type EmailQueueEntryResult struct {
-	IntegrationID string
-	ProviderKind  string
-	SourceID      string
-}
-
-// GetEmailQueueEntryByAutomationID queries the email_queue table in a workspace DB
-// and returns the first entry with source_type='automation' matching the given automationID.
-func (tdf *TestDataFactory) GetEmailQueueEntryByAutomationID(workspaceID, automationID string) (*EmailQueueEntryResult, error) {
-	workspaceDB, err := tdf.workspaceRepo.GetConnection(context.Background(), workspaceID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get workspace database: %w", err)
-	}
-
-	var result EmailQueueEntryResult
-	err = workspaceDB.QueryRowContext(context.Background(),
-		`SELECT integration_id, provider_kind, source_id FROM email_queue WHERE source_type = 'automation' AND source_id = $1 LIMIT 1`,
-		automationID,
-	).Scan(&result.IntegrationID, &result.ProviderKind, &result.SourceID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to query email_queue: %w", err)
-	}
-
-	return &result, nil
 }

@@ -1,8 +1,6 @@
 package decision
 
 import (
-	"net/http"
-
 	"github.com/Notifuse/notifuse/internal/domain"
 )
 
@@ -85,55 +83,6 @@ func BlocksForSoftBounces(emails int) bool {
 	return emails >= softBounceThreshold
 }
 
-// Feedback is what a recipient, or their mail server, sent back.
-type Feedback string
-
-const (
-	FeedbackHardBounce  Feedback = "hard_bounce"
-	FeedbackComplaint   Feedback = "complaint"
-	FeedbackUnsubscribe Feedback = "unsubscribe"
-)
-
-// Scope is which later emails a feedback stops.
-type Scope string
-
-const (
-	ScopeNothing    Scope = "nothing"
-	ScopeList       Scope = "list"
-	ScopeAllLists   Scope = "all_lists"
-	ScopeMarketing  Scope = "marketing"
-	ScopeEverything Scope = "everything"
-)
-
-// FeedbackScope returns which later emails a feedback stops, hasList telling whether the email
-// it is about was sent to a list. A feedback it does not know stops nothing.
-func FeedbackScope(feedback Feedback, hasList bool) Scope {
-	switch feedback {
-	case FeedbackHardBounce:
-		return ScopeEverything
-	case FeedbackComplaint:
-		return ScopeMarketing
-	case FeedbackUnsubscribe:
-		if hasList {
-			return ScopeList
-		}
-		return ScopeAllLists
-	}
-	return ScopeNothing
-}
-
-// UnsubscribesOnMethod reports whether an HTTP request to the one-click link unsubscribes.
-// Only a POST does: mail scanners follow links with GET and HEAD.
-func UnsubscribesOnMethod(method string) bool {
-	return method == http.MethodPost
-}
-
-// HasOneClickHeader reports whether an email carries the one-click unsubscribe header. A
-// category it does not know carries it.
-func HasOneClickHeader(category Category) bool {
-	return category != CategoryTransactional && category != CategoryNonCommercialBroadcast
-}
-
 // ProviderEventCheck is what is known of an event received from a provider.
 type ProviderEventCheck struct {
 	// ProviderSigns tells whether this provider signs its events at all.
@@ -155,10 +104,4 @@ func AcceptsProviderEvent(check ProviderEventCheck) bool {
 		return check.ValidSignature
 	}
 	return check.PredatesSigning
-}
-
-// AcceptsAuthHook reports whether a call to an authentication hook is accepted. Without a
-// secret it never is: the call decides what is sent, and to whom.
-func AcceptsAuthHook(hasSecret, validSignature bool) bool {
-	return hasSecret && validSignature
 }

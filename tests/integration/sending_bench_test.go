@@ -272,8 +272,7 @@ func newSendingBench(t *testing.T) *sendingBench {
 	b.index = repository.NewWorkspaceWorkRepository(system.db)
 	b.templates = repository.NewTemplateRepository(b.workspaces)
 	emails := service.NewEmailService(b.log, nil, sendingSecret, false, b.workspaces, b.templates,
-		service.NewTemplateService(b.templates, b.workspaces, nil, b.log, "https://api.acme.test", nil),
-		repository.NewMessageHistoryRepository(b.workspaces), http.DefaultClient, "https://api.acme.test", "https://api.acme.test",
+		service.NewTemplateService(b.templates, b.workspaces, nil, b.log, "https://api.acme.test", nil), http.DefaultClient, "https://api.acme.test", "https://api.acme.test",
 		repository.NewTemplateCompanyRepository(b.workspaces))
 	emails.SetDKIMKeyStore(service.NewDKIMKeyStore(b.workspaces, sendingSecret))
 	b.builder = service.NewSendingEmailBuilder(emails, b.templates, repository.NewListRepository(b.workspaces), repository.NewBroadcastRepository(b.workspaces), b.repo,
@@ -293,7 +292,7 @@ func newSendingBench(t *testing.T) *sendingBench {
 // addWorkspace returns the bench of another workspace, served by the same servers.
 func (b *sendingBench) addWorkspace(id string) *sendingBench {
 	b.t.Helper()
-	return b.serve(id, newSendingWorkspace(b.t))
+	return b.serve(id, newWorkspaceDatabase(b.t))
 }
 
 // serve adds a workspace whose database exists already.
@@ -352,6 +351,28 @@ func (b *sendingBench) start(config sending.WorkerConfig) *sending.Worker {
 	require.NoError(b.t, worker.Start(context.Background()))
 	b.t.Cleanup(worker.Stop)
 	return worker
+}
+
+// relaunch asks for the emails of a broadcast that did not leave.
+func (b *sendingBench) relaunch(broadcastID string) error {
+	_, err := b.control.Relaunch(context.Background(), b.id, broadcastID)
+	return err
+}
+
+// relaunched relaunches a broadcast, and returns how many emails its user is told about.
+func (b *sendingBench) relaunched(broadcastID string) int {
+	b.t.Helper()
+	count, err := b.control.Relaunch(context.Background(), b.id, broadcastID)
+	require.NoError(b.t, err)
+	return count
+}
+
+// waiting returns the emails of a broadcast that wait, as its page shows them.
+func (b *sendingBench) waiting(broadcastID string) domain.BroadcastQueueCounts {
+	b.t.Helper()
+	counts, err := repository.NewMessageHistoryRepository(b.workspaces).GetBroadcastQueueCounts(context.Background(), b.id, broadcastID)
+	require.NoError(b.t, err)
+	return *counts
 }
 
 func (b *sendingBench) addTemplate(id string, category domain.TemplateCategory, body string) {

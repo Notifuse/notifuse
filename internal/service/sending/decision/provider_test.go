@@ -145,23 +145,6 @@ func TestIsSMTPHardBounce(t *testing.T) {
 	}
 }
 
-func TestAnnouncesHardBounce(t *testing.T) {
-	forEachFlags(t, []flagRow[bool]{{"y-", true}, {"ny", true}, {"nn", false}},
-		func(t *testing.T, flags []bool, want bool) {
-			assert.Equal(t, want, AnnouncesHardBounce(flags[0], flags[1]))
-		})
-}
-
-func TestAfterSourceRemoved(t *testing.T) {
-	assert.Equal(t, SourceRemovedPausesBroadcast, AfterSourceRemoved(domain.SendSourceBroadcast))
-	for _, source := range []domain.SendSource{
-		domain.SendSourceAutomation, domain.SendSourceTransactional, domain.SendSourceSMTPRelay,
-		domain.SendSourceAuthHook, domain.SendSourceDoubleOptin, "", "something_else",
-	} {
-		assert.Equal(t, SourceRemovedFailsEmail, AfterSourceRemoved(source), "%q", source)
-	}
-}
-
 // Requirements: SEND-035.
 func TestValidFallback(t *testing.T) {
 	assert.True(t, ValidFallback(3, 3))

@@ -34,10 +34,9 @@ func (b *sendingBench) openProviderRoute() (returns *sending.Returns, deliver fu
 	b.t.Helper()
 	returns = sending.NewReturns(b.repo, service.SameAddress, 3, b.log)
 	received := service.NewInboundWebhookEventService(repository.NewInboundWebhookEventRepository(b.workspaces), ownerAuth{}, b.log, b.workspaces,
-		repository.NewMessageHistoryRepository(b.workspaces), repository.NewContactRepository(b.workspaces), nil, nil)
+		repository.NewMessageHistoryRepository(b.workspaces))
 	received.SetReturns(returns, time.Minute)
-	handler := inboundhttp.NewInboundWebhookEventHandler(received, func() ([]byte, error) { return []byte(sendingSecret), nil }, nil, b.log)
-	handler.SetReceiver(received)
+	handler := inboundhttp.NewInboundWebhookEventHandler(received, received, func() ([]byte, error) { return []byte(sendingSecret), nil }, nil, b.log)
 	mux := http.NewServeMux()
 	handler.RegisterRoutes(mux)
 	server := httptest.NewServer(mux)
@@ -401,9 +400,7 @@ func TestRefusalDeliveredAgainAfterTheUpgradeUndoesOnlyAnOldSubscription(t *test
 	// She unsubscribed an hour ago, then subscribed again, both with the previous engine.
 	stored := refusal(time.Hour)
 	mustExec(t, b.db, `UPDATE contact_lists SET status = 'unsubscribed', updated_at = NOW() - INTERVAL '1 hour' WHERE list_id = 'news'`)
-	require.NoError(t, b.newListService().SubscribeToLists(context.Background(), &domain.SubscribeToListsRequest{
-		WorkspaceID: b.id, ListIDs: []string{"news"}, Contact: domain.Contact{Email: "ada@example.test", EmailHMAC: domain.ComputeEmailHMAC("ada@example.test", newsletterSecret)},
-	}, false))
+	mustExec(t, b.db, `UPDATE contact_lists SET status = 'active', updated_at = NOW() WHERE list_id = 'news'`)
 	require.Equal(t, "news=active promo=active", b.on("ada@example.test"))
 	require.Zero(t, queryInt(t, b.db, `SELECT count(*) FROM contact_lists WHERE resubscribed_at IS NOT NULL`))
 

@@ -319,9 +319,6 @@ type InboundWebhookEventListResult struct {
 
 // InboundWebhookEventServiceInterface defines the interface for inbound webhook event service
 type InboundWebhookEventServiceInterface interface {
-	// ProcessWebhook processes a webhook event from an email provider
-	ProcessWebhook(ctx context.Context, workspaceID, integrationID string, rawPayload []byte) error
-
 	// ProcessInboundReply ingests an inbound reply forwarded by a provider's inbound
 	// parsing feature: it verifies the provider signature, parses + classifies the
 	// message, matches it to a contact/journey, records the event, and exits the
@@ -344,16 +341,6 @@ type InboundWebhookEventRepository interface {
 	// StoreEvents stores an inbound webhook event in the database
 	StoreEvents(ctx context.Context, workspaceID string, events []*InboundWebhookEvent) error
 
-	// FirstStoredAt returns, for each given event ID already stored, the
-	// created_at of its row: when Notifuse first received the event. IDs with no
-	// row are absent from the map. An empty list runs no query.
-	FirstStoredAt(ctx context.Context, workspaceID string, ids []string) (map[string]time.Time, error)
-
-	// StoreReplyEvent inserts a single inbound reply event, deduplicating on the reply's
-	// Message-ID. Returns inserted=false when an event with the same Message-ID already
-	// exists (a provider retry), so the caller can avoid re-firing side effects.
-	StoreReplyEvent(ctx context.Context, workspaceID string, event *InboundWebhookEvent) (inserted bool, err error)
-
 	// ListEvents retrieves all inbound webhook events for a workspace
 	ListEvents(ctx context.Context, workspaceID string, params InboundWebhookEventListParams) (*InboundWebhookEventListResult, error)
 
@@ -364,16 +351,4 @@ type InboundWebhookEventRepository interface {
 	// facts about deliverability, not contact data, so the address, the contact id and
 	// the raw payload are cleared and the rows stay.
 	DeleteForContact(ctx context.Context, workspaceID string, scope ErasureScope) error
-
-	// CountConsecutiveSoftBounces returns, for each given recipient email, the
-	// number of emails sent to it with a countable bounce recorded since that
-	// address's last successful delivery (or all-time if it has never been
-	// delivered to); several bounces of one email count once.
-	// Only bounces of emails sent to that address count: an event's message ID
-	// must name a message_history row whose contact_email is the address.
-	// SES message-level rejections (MessageTooLarge, ContentRejected,
-	// AttachmentRejected) and the Postmark reports ClassifyBounce ignores are
-	// excluded.
-	// The returned map only contains entries with a positive count.
-	CountConsecutiveSoftBounces(ctx context.Context, workspaceID string, emails []string) (map[string]int, error)
 }

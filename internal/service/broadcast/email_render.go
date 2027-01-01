@@ -287,3 +287,54 @@ func (r *EmailRenderer) Render(ctx context.Context, in EmailToRender) (*Rendered
 		Data: data, Tracking: tracking, Sender: in.Sender, SharedTemplate: true,
 	}, r.logger, &r.warned)
 }
+
+// recipientLanguage is the contact's language as variant resolution reads it.
+func recipientLanguage(contact *domain.Contact) string {
+	if contact != nil && contact.Language != nil && !contact.Language.IsNull {
+		return contact.Language.String
+	}
+	return ""
+}
+
+// mintIdentifyToken builds the web analytics identity of ONE recipient — the
+// encrypted nf_id appended to tracked links, which identifies the visitor on
+// landing without a line of customer code — together with the hosts it may be
+// handed to.
+//
+// It belongs where the email is about to be compiled for a single contact,
+// because only the settings handed to the compiler carry the token onto the
+// links. The token names the contact it
+// was minted for, so one minted per batch instead of per recipient would
+// attribute every visit of the campaign to its first recipient.
+//
+// contactID is the recipient's contact id: the token then names the contact as
+// well as the address, and its visits stay with the contact whatever address it
+// holds later. Empty, for a send that names no contact, the token carries the
+// address alone.
+//
+// An empty allowlist is not "no opinion": the workspace-level reading of the
+// same list, WebAnalyticsSettings.MatchesAllowedDomain, answers true for every
+// hostname when it is empty, so a workspace that enabled web analytics without
+// declaring a domain must mint nothing here rather than inherit that fail-open.
+// The link rewriter reads the list the opposite way — notifuse_mjml.
+// MatchesAllowedHost treats empty as "no host at all" — but leaving the whole
+// gate to it would still mint a live per-recipient credential, and hold it out
+// of the email's links by that one downstream check alone.
+func mintIdentifyToken(email string, contactID string, workspaceSecretKey string, webAnalytics *domain.WebAnalyticsSettings) (token string, allowedHosts []string, err error) {
+	// The workspace has to have asked for this. Every other identity path starts
+	// in the customer's own code — identify() takes their secret to sign —
+	// whereas this token is minted by us, for every recipient of every tracked
+	// send, and identifying someone ties their browsing to their contact record:
+	// timeline entries, goals, automation enrolments. Enabling web analytics and
+	// leaving link tracking on is not a decision to do that.
+	if workspaceSecretKey == "" || !webAnalytics.CanIdentifyFromEmailLinks() {
+		return "", nil, nil
+	}
+
+	token, err = domain.BuildWebIdentifyToken(email, contactID, workspaceSecretKey, domain.WebIdentifyTokenTTL, time.Now().UTC())
+	if err != nil {
+		return "", nil, err
+	}
+
+	return token, webAnalytics.AllowedDomains, nil
+}

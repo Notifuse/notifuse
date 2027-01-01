@@ -12,7 +12,7 @@ import (
 
 func TestPredefinedSchemas(t *testing.T) {
 	// Test that all expected schemas exist
-	expectedSchemas := []string{"message_history", "contacts", "broadcasts", "webhook_deliveries", "email_queue", "automation_node_executions"}
+	expectedSchemas := []string{"message_history", "contacts", "broadcasts", "webhook_deliveries", "automation_node_executions"}
 
 	for _, schemaName := range expectedSchemas {
 		t.Run("schema_"+schemaName, func(t *testing.T) {
@@ -197,7 +197,7 @@ func TestBroadcastsSchema(t *testing.T) {
 	schema := PredefinedSchemas["broadcasts"]
 
 	// Test measures
-	requiredMeasures := []string{"count", "test_recipients", "winner_recipients"}
+	requiredMeasures := []string{"count"}
 	for _, measure := range requiredMeasures {
 		assert.Contains(t, schema.Measures, measure, "broadcasts should have measure %s", measure)
 	}
@@ -206,22 +206,6 @@ func TestBroadcastsSchema(t *testing.T) {
 	requiredDimensions := []string{"id", "name", "status", "created_at", "started_at", "completed_at", "workspace_id"}
 	for _, dimension := range requiredDimensions {
 		assert.Contains(t, schema.Dimensions, dimension, "broadcasts should have dimension %s", dimension)
-	}
-}
-
-func TestEmailQueueSchema(t *testing.T) {
-	schema := PredefinedSchemas["email_queue"]
-
-	// Test measures
-	requiredMeasures := []string{"count", "count_pending", "count_processing", "count_failed", "count_broadcast", "count_automation", "avg_attempts", "max_attempts", "count_retryable"}
-	for _, measure := range requiredMeasures {
-		assert.Contains(t, schema.Measures, measure, "email_queue should have measure %s", measure)
-	}
-
-	// Test dimensions
-	requiredDimensions := []string{"created_at", "updated_at", "next_retry_at", "status", "source_type", "source_id", "integration_id", "provider_kind", "priority", "template_id", "contact_email"}
-	for _, dimension := range requiredDimensions {
-		assert.Contains(t, schema.Dimensions, dimension, "email_queue should have dimension %s", dimension)
 	}
 }
 
@@ -267,38 +251,19 @@ func TestPredefinedSchemasWithFilters(t *testing.T) {
 			name:     "broadcasts - count completed",
 			schema:   "broadcasts",
 			measure:  "completed_broadcasts_count",
-			expected: "COUNT(*) FILTER (WHERE status = '" + string(BroadcastStatusProcessed) + "')",
+			expected: "COUNT(*) FILTER (WHERE status = '" + string(BroadcastStatusCompleted) + "')",
 		},
 		{
 			name:     "broadcasts - avg recipients completed",
 			schema:   "broadcasts",
 			measure:  "avg_recipients_completed",
-			expected: "AVG(enqueued_count) FILTER (WHERE status = '" + string(BroadcastStatusProcessed) + "' AND enqueued_count > 0)",
+			expected: "AVG(audience_total) FILTER (WHERE status = '" + string(BroadcastStatusCompleted) + "' AND audience_total > 0)",
 		},
 		{
-			name:    "broadcasts - count sending",
-			schema:  "broadcasts",
-			measure: "count_sending",
-			expected: "COUNT(*) FILTER (WHERE status IN ('" + string(BroadcastStatusProcessing) + "', '" +
-				string(BroadcastStatusTesting) + "', '" + string(BroadcastStatusWinnerSelected) + "'))",
-		},
-		{
-			name:     "email_queue - count pending",
-			schema:   "email_queue",
-			measure:  "count_pending",
-			expected: "COUNT(*) FILTER (WHERE status = 'pending')",
-		},
-		{
-			name:     "email_queue - count retryable",
-			schema:   "email_queue",
-			measure:  "count_retryable",
-			expected: "COUNT(*) FILTER (WHERE status = 'failed' AND next_retry_at IS NOT NULL)",
-		},
-		{
-			name:     "email_queue - count paused",
-			schema:   "email_queue",
-			measure:  "count_paused",
-			expected: "COUNT(*) FILTER (WHERE status = '" + string(EmailQueueStatusPaused) + "')",
+			name:     "broadcasts - count sending",
+			schema:   "broadcasts",
+			measure:  "count_sending",
+			expected: "COUNT(*) FILTER (WHERE status = '" + string(BroadcastStatusSending) + "')",
 		},
 		{
 			name:     "automation_node_executions - count entered",
@@ -337,16 +302,10 @@ func TestPredefinedSchemasWithFilters(t *testing.T) {
 			expected: "COUNT(*) FILTER (WHERE (test_settings->>'enabled') = 'true')",
 		},
 		{
-			name:     "broadcasts - winner recipients",
-			schema:   "broadcasts",
-			measure:  "winner_recipients",
-			expected: "SUM(winner_phase_recipient_count) FILTER (WHERE winner_sent_at IS NOT NULL)",
-		},
-		{
 			name:     "broadcasts - min recipients",
 			schema:   "broadcasts",
 			measure:  "min_recipients",
-			expected: "MIN(enqueued_count) FILTER (WHERE status = '" + string(BroadcastStatusProcessed) + "' AND enqueued_count > 0)",
+			expected: "MIN(audience_total) FILTER (WHERE status = '" + string(BroadcastStatusCompleted) + "' AND audience_total > 0)",
 		},
 	}
 
@@ -394,7 +353,6 @@ func TestAnalyticsSchemaResource(t *testing.T) {
 			"contacts":                   PermissionResourceContacts,
 			"broadcasts":                 PermissionResourceBroadcasts,
 			"webhook_deliveries":         PermissionResourceWebhookSubscriptions,
-			"email_queue":                PermissionResourceMessageHistory,
 			"automation_node_executions": PermissionResourceAutomations,
 			"web_sessions":               PermissionResourceWebAnalytics,
 			"web_pages":                  PermissionResourceWebAnalytics,
@@ -593,22 +551,14 @@ func measureFilterValues(t *testing.T, m analytics.MeasureDefinition, column str
 func TestAnalyticsMeasureFiltersUseKnownValues(t *testing.T) {
 	broadcastStatuses := map[string]bool{}
 	for _, s := range []BroadcastStatus{
-		BroadcastStatusDraft, BroadcastStatusScheduled, BroadcastStatusProcessing, BroadcastStatusPaused,
-		BroadcastStatusProcessed, BroadcastStatusCancelled, BroadcastStatusFailed, BroadcastStatusTesting,
-		BroadcastStatusTestCompleted, BroadcastStatusWinnerSelected,
+		BroadcastStatusDraft, BroadcastStatusScheduled, BroadcastStatusSending, BroadcastStatusPaused,
+		BroadcastStatusCompleted, BroadcastStatusCancelled, BroadcastStatusFailed,
 	} {
 		require.True(t, s.IsValid())
 		broadcastStatuses[string(s)] = true
 	}
 	known := map[string]map[string]map[string]bool{
 		"broadcasts": {"status": broadcastStatuses},
-		"email_queue": {
-			"status": {
-				string(EmailQueueStatusPending): true, string(EmailQueueStatusProcessing): true,
-				string(EmailQueueStatusFailed): true, string(EmailQueueStatusPaused): true,
-			},
-			"source_type": {string(EmailQueueSourceBroadcast): true, string(EmailQueueSourceAutomation): true},
-		},
 		"webhook_deliveries": {
 			"status": {
 				WebhookDeliveryStatusPending: true, WebhookDeliveryStatusDelivering: true,
@@ -646,8 +596,7 @@ func TestAnalyticsMeasureFiltersUseKnownValues(t *testing.T) {
 	}
 }
 
-// A sending broadcast is one whose task is queueing its emails; a completed one has queued
-// them all.
+// A completed broadcast is one whose every email has an outcome; until then it is sending.
 func TestBroadcastsStatusMeasures(t *testing.T) {
 	schema := PredefinedSchemas["broadcasts"]
 	statuses := func(measure string) []string {
@@ -658,28 +607,18 @@ func TestBroadcastsStatusMeasures(t *testing.T) {
 		return values
 	}
 
-	assert.ElementsMatch(t, []string{
-		string(BroadcastStatusProcessing),
-		string(BroadcastStatusTesting),
-		string(BroadcastStatusWinnerSelected),
-	}, statuses("count_sending"))
-	assert.Equal(t, []string{string(BroadcastStatusProcessed)}, statuses("completed_broadcasts_count"))
+	assert.Equal(t, []string{string(BroadcastStatusSending)}, statuses("count_sending"))
+	assert.Equal(t, []string{string(BroadcastStatusCompleted)}, statuses("completed_broadcasts_count"))
 	assert.Equal(t, []string{string(BroadcastStatusDraft)}, statuses("count_draft"))
 	assert.Equal(t, []string{string(BroadcastStatusScheduled)}, statuses("count_scheduled"))
 
-	// The recipients of a broadcast are the emails it queued: the table has no other count.
-	// A processed broadcast at 0, such as one sent before 21.0 added the column, recorded
-	// none and is left out.
+	// The recipients of a broadcast are the contacts it was for. A completed broadcast at 0,
+	// such as one sent before 21.0, recorded none and is left out.
 	for _, measure := range []string{"avg_recipients", "sum_recipients", "max_recipients", "min_recipients", "avg_recipients_completed", "sum_recipients_completed"} {
-		assert.Equal(t, "enqueued_count", schema.Measures[measure].SQL, measure)
-		assert.Equal(t, []string{string(BroadcastStatusProcessed)}, statuses(measure), measure)
-		assert.Contains(t, schema.Measures[measure].Filters, analytics.MeasureFilter{SQL: "enqueued_count > 0"}, measure)
+		assert.Equal(t, "audience_total", schema.Measures[measure].SQL, measure)
+		assert.Equal(t, []string{string(BroadcastStatusCompleted)}, statuses(measure), measure)
+		assert.Contains(t, schema.Measures[measure].Filters, analytics.MeasureFilter{SQL: "audience_total > 0"}, measure)
 	}
-
-	// The winner phase count is RecipientOffset - WinnerPhaseStartOffset: the contacts the
-	// phase went through, those whose email failed to queue included.
-	assert.Contains(t, schema.Measures["winner_recipients"].Description, "Contacts processed in the winner phase")
-	assert.NotContains(t, schema.Measures["winner_recipients"].Description, "Emails queued")
 }
 
 // The valid tags of MeasureDefinition.Type and DimensionDefinition.Type list the types the

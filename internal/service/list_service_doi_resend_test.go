@@ -24,7 +24,8 @@ type doiResendFixture struct {
 	contactListRepo *mocks.MockContactListRepository
 	contactRepo     *mocks.MockContactRepository
 	historyRepo     *mocks.MockMessageHistoryRepository
-	emailService    *mocks.MockEmailServiceInterface
+	subscriptions   *mocks.MockSendSubscriptions
+	sender          *mocks.MockDirectSender
 	logger          *pkgmocks.MockLogger
 	workspace       *domain.Workspace
 }
@@ -42,29 +43,15 @@ func newDoiResendFixture(t *testing.T) *doiResendFixture {
 		contactListRepo: mocks.NewMockContactListRepository(ctrl),
 		contactRepo:     mocks.NewMockContactRepository(ctrl),
 		historyRepo:     mocks.NewMockMessageHistoryRepository(ctrl),
-		emailService:    mocks.NewMockEmailServiceInterface(ctrl),
+		subscriptions:   mocks.NewMockSendSubscriptions(ctrl),
+		sender:          mocks.NewMockDirectSender(ctrl),
 		logger:          pkgmocks.NewMockLogger(ctrl),
 	}
 	f.service = NewListService(f.repo, f.workspaceRepo, f.contactListRepo, f.contactRepo, f.historyRepo,
-		mocks.NewMockAuthService(ctrl), f.emailService, f.logger, "https://api.example.com", pkgmocks.NewMockCache(ctrl))
-	f.workspace = &domain.Workspace{
-		ID: doiResendWorkspaceID,
-		Settings: domain.WorkspaceSettings{
-			SecretKey:                "test-secret-key",
-			MarketingEmailProviderID: "marketing-provider",
-		},
-		Integrations: domain.Integrations{
-			{
-				ID:   "marketing-provider",
-				Type: domain.IntegrationTypeEmail,
-				EmailProvider: domain.EmailProvider{
-					Kind:      domain.EmailProviderKindSparkPost,
-					Senders:   []domain.EmailSender{domain.NewEmailSender("sender@example.com", "Sender")},
-					SparkPost: &domain.SparkPostSettings{APIKey: "test-api-key"},
-				},
-			},
-		},
-	}
+		mocks.NewMockAuthService(ctrl), f.logger, "https://api.example.com", pkgmocks.NewMockCache(ctrl))
+	f.service.SetSendSubscriptions(f.subscriptions)
+	f.service.SetDirectSender(f.sender)
+	f.workspace = &domain.Workspace{ID: doiResendWorkspaceID, Settings: domain.WorkspaceSettings{SecretKey: "test-secret-key"}}
 	f.workspaceRepo.EXPECT().GetByID(gomock.Any(), doiResendWorkspaceID).Return(f.workspace, nil).AnyTimes()
 	return f
 }
@@ -119,10 +106,10 @@ func (f *doiResendFixture) newContact() {
 // sends records the template of every confirmation email sent.
 func (f *doiResendFixture) sends() *[]string {
 	var sent []string
-	f.emailService.EXPECT().SendEmailForTemplate(gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ context.Context, request domain.SendEmailRequest) error {
-			sent = append(sent, request.TemplateConfig.TemplateID)
-			return nil
+	f.sender.EXPECT().Send(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, send domain.DirectSend) (domain.DirectSendResult, error) {
+			sent = append(sent, send.TemplateID)
+			return domain.DirectSendResult{MessageID: "confirmation"}, nil
 		}).AnyTimes()
 	return &sent
 }
@@ -139,196 +126,97 @@ func pendingRow(listID string) *domain.ContactList {
 	return &domain.ContactList{Email: doiResendEmail, ListID: listID, Status: domain.ContactListStatusPending}
 }
 
+// Anybody can fill the form for any address, so that a confirmation asked for again waits for ten minutes after the
+// one before. A first subscription always gets its own.
 func TestSubscribeToListsWithResults_DoubleOptInResend(t *testing.T) {
-	ctx := context.Background()
+	unsubscribed := pendingRow("a")
+	unsubscribed.Status = domain.ContactListStatusUnsubscribed
+	single := doiList("a", "tpl")
+	single.IsDoubleOptin = false
+	for name, tt := range map[string]struct {
+		lists []*domain.List
+		rows  map[string]*domain.ContactList
+		// recent has the templates whose history is read, and what is found there.
+		recent  map[string]bool
+		readErr error
+		// added has the lists the contact is put on, and sent the templates sent.
+		added, sent []string
+	}{
+		"waiting, asked for just before":        {lists: []*domain.List{doiList("a", "tpl")}, rows: map[string]*domain.ContactList{"a": pendingRow("a")}, recent: map[string]bool{"tpl": true}},
+		"waiting, asked for longer ago":         {lists: []*domain.List{doiList("a", "tpl")}, rows: map[string]*domain.ContactList{"a": pendingRow("a")}, recent: map[string]bool{"tpl": false}, sent: []string{"tpl"}},
+		"unsubscribed, asked for just before":   {lists: []*domain.List{single}, rows: map[string]*domain.ContactList{"a": unsubscribed}, recent: map[string]bool{"tpl": true}},
+		"waiting, on a list without a template": {lists: []*domain.List{doiList("a", "")}, rows: map[string]*domain.ContactList{"a": pendingRow("a")}},
+		"a first subscription":                  {lists: []*domain.List{doiList("a", "tpl")}, added: []string{"a"}, sent: []string{"tpl"}},
+		"two lists sharing a template, asked for just before": {
+			lists: []*domain.List{doiList("a", "tpl"), doiList("b", "tpl")}, rows: map[string]*domain.ContactList{"a": pendingRow("a"), "b": pendingRow("b")}, recent: map[string]bool{"tpl": true},
+		},
+		"two lists sharing a template, asked for longer ago": {
+			lists: []*domain.List{doiList("a", "tpl"), doiList("b", "tpl")}, rows: map[string]*domain.ContactList{"a": pendingRow("a"), "b": pendingRow("b")}, recent: map[string]bool{"tpl": false}, sent: []string{"tpl", "tpl"},
+		},
+		"two templates, one asked for just before": {
+			lists: []*domain.List{doiList("a", "tpl"), doiList("b", "other")}, rows: map[string]*domain.ContactList{"a": pendingRow("a"), "b": pendingRow("b")}, recent: map[string]bool{"tpl": true, "other": false}, sent: []string{"other"},
+		},
+		"a new list beside one asked for just before": {
+			lists: []*domain.List{doiList("a", "tpl"), doiList("b", "tpl")}, rows: map[string]*domain.ContactList{"b": pendingRow("b")}, recent: map[string]bool{"tpl": true}, added: []string{"a"}, sent: []string{"tpl"},
+		},
+		"the history cannot be read": {
+			lists: []*domain.List{doiList("a", "tpl")}, rows: map[string]*domain.ContactList{"a": pendingRow("a")}, recent: map[string]bool{"tpl": false}, readErr: errors.New("connection reset"), sent: []string{"tpl"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newDoiResendFixture(t)
+			f.lists(tt.lists, tt.rows)
+			f.existingContact()
+			f.logger.EXPECT().WithFields(gomock.Any()).Return(f.logger).AnyTimes()
+			f.logger.EXPECT().Warn(gomock.Any()).AnyTimes()
+			// Read once for each template, whatever the number of lists that share it.
+			for template, recent := range tt.recent {
+				f.historyRepo.EXPECT().HasRecentForTemplate(gomock.Any(), doiResendWorkspaceID, doiResendEmail, template, gomock.Any()).
+					DoAndReturn(func(_ context.Context, _, _, _ string, since time.Time) (bool, error) {
+						assert.WithinDuration(t, time.Now().Add(-10*time.Minute), since, 5*time.Second)
+						return recent, tt.readErr
+					})
+			}
+			var added []string
+			f.contactListRepo.EXPECT().AddContactToList(gomock.Any(), doiResendWorkspaceID, gomock.Any()).
+				DoAndReturn(func(_ context.Context, _ string, row *domain.ContactList) error {
+					added = append(added, row.ListID)
+					return nil
+				}).AnyTimes()
+			sent := f.sends()
 
-	t.Run("a pending contact who got the confirmation within ten minutes gets no other one", func(t *testing.T) {
-		f := newDoiResendFixture(t)
-		f.lists([]*domain.List{doiList("doi", "tpl")}, map[string]*domain.ContactList{"doi": pendingRow("doi")})
-		f.existingContact()
-		f.historyRepo.EXPECT().HasRecentForTemplate(gomock.Any(), doiResendWorkspaceID, doiResendEmail, "tpl", gomock.Any()).
-			DoAndReturn(func(_ context.Context, _, _, _ string, since time.Time) (bool, error) {
-				assert.WithinDuration(t, time.Now().Add(-10*time.Minute), since, 5*time.Second)
-				return true, nil
-			})
-		sent := f.sends()
-
-		results, err := f.service.SubscribeToListsWithResults(ctx, anonymousSubscribe("doi"), false)
-		require.NoError(t, err)
-		assert.Empty(t, *sent)
-		require.Len(t, results, 1)
-		assert.Equal(t, domain.ContactListStatusPending, results[0].Status)
-	})
-
-	t.Run("an unsubscribed contact who got the confirmation within ten minutes gets no other one", func(t *testing.T) {
-		f := newDoiResendFixture(t)
-		list := doiList("doi", "tpl")
-		list.IsDoubleOptin = false
-		f.lists([]*domain.List{list}, map[string]*domain.ContactList{
-			"doi": {Email: doiResendEmail, ListID: "doi", Status: domain.ContactListStatusUnsubscribed},
+			var asked []string
+			for _, list := range tt.lists {
+				asked = append(asked, list.ID)
+			}
+			results, err := f.service.SubscribeToListsWithResults(context.Background(), anonymousSubscribe(asked...), false)
+			require.NoError(t, err)
+			assert.Equal(t, tt.added, added)
+			assert.Equal(t, tt.sent, *sent)
+			require.Len(t, results, len(tt.lists), "a confirmation that is not sent again is not told")
+			for i, result := range results {
+				want := domain.ContactListStatusPending
+				if row := tt.rows[asked[i]]; row != nil {
+					want = row.Status
+				}
+				assert.Equal(t, want, result.Status)
+			}
 		})
-		f.existingContact()
-		f.historyRepo.EXPECT().HasRecentForTemplate(gomock.Any(), doiResendWorkspaceID, doiResendEmail, "tpl", gomock.Any()).Return(true, nil)
-		sent := f.sends()
-
-		results, err := f.service.SubscribeToListsWithResults(ctx, anonymousSubscribe("doi"), false)
-		require.NoError(t, err)
-		assert.Empty(t, *sent)
-		require.Len(t, results, 1)
-		assert.Equal(t, domain.ContactListStatusUnsubscribed, results[0].Status)
-	})
-
-	t.Run("a pending contact whose last confirmation is older gets a new one", func(t *testing.T) {
-		f := newDoiResendFixture(t)
-		f.lists([]*domain.List{doiList("doi", "tpl")}, map[string]*domain.ContactList{"doi": pendingRow("doi")})
-		f.existingContact()
-		f.historyRepo.EXPECT().HasRecentForTemplate(gomock.Any(), doiResendWorkspaceID, doiResendEmail, "tpl", gomock.Any()).Return(false, nil)
-		sent := f.sends()
-
-		_, err := f.service.SubscribeToListsWithResults(ctx, anonymousSubscribe("doi"), false)
-		require.NoError(t, err)
-		assert.Equal(t, []string{"tpl"}, *sent)
-	})
-
-	t.Run("a first subscription sends without reading the history", func(t *testing.T) {
-		f := newDoiResendFixture(t)
-		f.lists([]*domain.List{doiList("doi", "tpl")}, nil)
-		f.newContact()
-		f.contactListRepo.EXPECT().AddContactToList(gomock.Any(), doiResendWorkspaceID, gomock.Any()).Return(nil)
-		sent := f.sends()
-
-		_, err := f.service.SubscribeToListsWithResults(ctx, anonymousSubscribe("doi"), false)
-		require.NoError(t, err)
-		assert.Equal(t, []string{"tpl"}, *sent)
-	})
-
-	t.Run("a first subscription to two lists sharing a template sends one email per list", func(t *testing.T) {
-		f := newDoiResendFixture(t)
-		f.lists([]*domain.List{doiList("a", "tpl"), doiList("b", "tpl")}, nil)
-		f.newContact()
-		f.contactListRepo.EXPECT().AddContactToList(gomock.Any(), doiResendWorkspaceID, gomock.Any()).Return(nil).Times(2)
-		sent := f.sends()
-
-		_, err := f.service.SubscribeToListsWithResults(ctx, anonymousSubscribe("a", "b"), false)
-		require.NoError(t, err)
-		assert.Equal(t, []string{"tpl", "tpl"}, *sent)
-	})
-
-	t.Run("two pending lists sharing a recent template read the history once and send nothing", func(t *testing.T) {
-		f := newDoiResendFixture(t)
-		f.lists([]*domain.List{doiList("a", "tpl"), doiList("b", "tpl")},
-			map[string]*domain.ContactList{"a": pendingRow("a"), "b": pendingRow("b")})
-		f.existingContact()
-		f.historyRepo.EXPECT().HasRecentForTemplate(gomock.Any(), doiResendWorkspaceID, doiResendEmail, "tpl", gomock.Any()).Return(true, nil).Times(1)
-		sent := f.sends()
-
-		results, err := f.service.SubscribeToListsWithResults(ctx, anonymousSubscribe("a", "b"), false)
-		require.NoError(t, err)
-		assert.Empty(t, *sent)
-		assert.Len(t, results, 2)
-	})
-
-	t.Run("two pending lists sharing an older template each get their email", func(t *testing.T) {
-		f := newDoiResendFixture(t)
-		f.lists([]*domain.List{doiList("a", "tpl"), doiList("b", "tpl")},
-			map[string]*domain.ContactList{"a": pendingRow("a"), "b": pendingRow("b")})
-		f.existingContact()
-		f.historyRepo.EXPECT().HasRecentForTemplate(gomock.Any(), doiResendWorkspaceID, doiResendEmail, "tpl", gomock.Any()).Return(false, nil).Times(1)
-		sent := f.sends()
-
-		_, err := f.service.SubscribeToListsWithResults(ctx, anonymousSubscribe("a", "b"), false)
-		require.NoError(t, err)
-		assert.Equal(t, []string{"tpl", "tpl"}, *sent)
-	})
-
-	t.Run("a new list and a recently confirmed pending one sharing the template send for the new list only", func(t *testing.T) {
-		f := newDoiResendFixture(t)
-		f.lists([]*domain.List{doiList("new", "tpl"), doiList("old", "tpl")},
-			map[string]*domain.ContactList{"old": pendingRow("old")})
-		f.existingContact()
-		f.historyRepo.EXPECT().HasRecentForTemplate(gomock.Any(), doiResendWorkspaceID, doiResendEmail, "tpl", gomock.Any()).Return(true, nil)
-		var addedTo []string
-		f.contactListRepo.EXPECT().AddContactToList(gomock.Any(), doiResendWorkspaceID, gomock.Any()).
-			DoAndReturn(func(_ context.Context, _ string, cl *domain.ContactList) error {
-				addedTo = append(addedTo, cl.ListID)
-				return nil
-			})
-		sent := f.sends()
-
-		_, err := f.service.SubscribeToListsWithResults(ctx, anonymousSubscribe("new", "old"), false)
-		require.NoError(t, err)
-		assert.Equal(t, []string{"new"}, addedTo)
-		assert.Equal(t, []string{"tpl"}, *sent)
-	})
-
-	t.Run("a history read that fails does not hold the confirmation back", func(t *testing.T) {
-		f := newDoiResendFixture(t)
-		f.lists([]*domain.List{doiList("doi", "tpl")}, map[string]*domain.ContactList{"doi": pendingRow("doi")})
-		f.existingContact()
-		f.historyRepo.EXPECT().HasRecentForTemplate(gomock.Any(), doiResendWorkspaceID, doiResendEmail, "tpl", gomock.Any()).
-			Return(false, errors.New("connection reset"))
-		f.logger.EXPECT().WithFields(gomock.Any()).Return(f.logger)
-		f.logger.EXPECT().Warn(gomock.Any())
-		sent := f.sends()
-
-		_, err := f.service.SubscribeToListsWithResults(ctx, anonymousSubscribe("doi"), false)
-		require.NoError(t, err)
-		assert.Equal(t, []string{"tpl"}, *sent)
-	})
-
-	t.Run("a pending contact on a list without a confirmation template reads nothing and gets nothing", func(t *testing.T) {
-		f := newDoiResendFixture(t)
-		f.lists([]*domain.List{doiList("doi", "")}, map[string]*domain.ContactList{"doi": pendingRow("doi")})
-		f.existingContact()
-		sent := f.sends()
-
-		results, err := f.service.SubscribeToListsWithResults(ctx, anonymousSubscribe("doi"), false)
-		require.NoError(t, err)
-		assert.Empty(t, *sent)
-		require.Len(t, results, 1)
-	})
+	}
 }
 
+// A list named twice is subscribed to once, at its first place in the request.
 func TestSubscribeToListsWithResults_RepeatedListCountsOnce(t *testing.T) {
-	ctx := context.Background()
+	f := newDoiResendFixture(t)
+	f.lists([]*domain.List{doiList("a", "tpl"), doiList("b", "tpl")}, map[string]*domain.ContactList{"a": pendingRow("a")})
+	f.existingContact()
+	f.historyRepo.EXPECT().HasRecentForTemplate(gomock.Any(), doiResendWorkspaceID, doiResendEmail, "tpl", gomock.Any()).Return(false, nil)
+	f.contactListRepo.EXPECT().AddContactToList(gomock.Any(), doiResendWorkspaceID, gomock.Any()).Return(nil)
+	sent := f.sends()
 
-	t.Run("a new address naming a list twice is added once and gets one confirmation", func(t *testing.T) {
-		f := newDoiResendFixture(t)
-		f.lists([]*domain.List{doiList("doi", "tpl")}, nil)
-		f.newContact()
-		f.contactListRepo.EXPECT().AddContactToList(gomock.Any(), doiResendWorkspaceID, gomock.Any()).Return(nil).Times(1)
-		sent := f.sends()
-
-		results, err := f.service.SubscribeToListsWithResults(ctx, anonymousSubscribe("doi", "doi", "doi"), false)
-		require.NoError(t, err)
-		assert.Equal(t, []string{"tpl"}, *sent)
-		require.Len(t, results, 1)
-		assert.Equal(t, "doi", results[0].ListID)
-	})
-
-	t.Run("a pending contact naming a list twice gets one confirmation", func(t *testing.T) {
-		f := newDoiResendFixture(t)
-		f.lists([]*domain.List{doiList("doi", "tpl")}, map[string]*domain.ContactList{"doi": pendingRow("doi")})
-		f.existingContact()
-		f.historyRepo.EXPECT().HasRecentForTemplate(gomock.Any(), doiResendWorkspaceID, doiResendEmail, "tpl", gomock.Any()).Return(false, nil)
-		sent := f.sends()
-
-		_, err := f.service.SubscribeToListsWithResults(ctx, anonymousSubscribe("doi", "doi"), false)
-		require.NoError(t, err)
-		assert.Equal(t, []string{"tpl"}, *sent)
-	})
-
-	t.Run("the order of first appearance is kept", func(t *testing.T) {
-		f := newDoiResendFixture(t)
-		f.lists([]*domain.List{doiList("a", "tpl"), doiList("b", "tpl")}, nil)
-		f.newContact()
-		f.contactListRepo.EXPECT().AddContactToList(gomock.Any(), doiResendWorkspaceID, gomock.Any()).Return(nil).Times(2)
-		f.sends()
-
-		results, err := f.service.SubscribeToListsWithResults(ctx, anonymousSubscribe("b", "a", "b"), false)
-		require.NoError(t, err)
-		require.Len(t, results, 2)
-		assert.Equal(t, "b", results[0].ListID)
-		assert.Equal(t, "a", results[1].ListID)
-	})
+	results, err := f.service.SubscribeToListsWithResults(context.Background(), anonymousSubscribe("b", "a", "b", "a"), false)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"tpl", "tpl"}, *sent)
+	require.Len(t, results, 2)
+	assert.Equal(t, []string{"b", "a"}, []string{results[0].ListID, results[1].ListID})
 }

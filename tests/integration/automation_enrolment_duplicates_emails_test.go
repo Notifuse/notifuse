@@ -162,7 +162,7 @@ func TestAutomationEnrolmentDuplicatesEmails(t *testing.T) {
 		var n int
 		err := workspaceDB.QueryRowContext(ctx, `SELECT
 			(SELECT COUNT(*) FROM contact_automations WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND status = 'active') +
-			(SELECT COUNT(*) FROM email_queue WHERE contact_email = $1)`, email).Scan(&n)
+			(SELECT COUNT(*) FROM send_requests WHERE contact_email = $1)`, email).Scan(&n)
 		return n, err
 	}
 

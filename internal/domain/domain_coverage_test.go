@@ -424,18 +424,3 @@ func TestCoverage_CanIdentifyFromEmailLinks(t *testing.T) {
 	assert.True(t, (&WebAnalyticsSettings{Enabled: true, IdentifyFromEmailLinks: true, AllowedDomains: []string{"example.com"}}).CanIdentifyFromEmailLinks())
 	assert.True(t, (&WebAnalyticsSettings{Enabled: true, IdentifyFromEmailLinks: true, AllowedDomains: []string{"a.com", "b.com"}}).CanIdentifyFromEmailLinks())
 }
-
-// --- email_queue.go: InFlight ---
-
-func TestCoverage_EmailQueueSourceCountsInFlight(t *testing.T) {
-	assert.Equal(t, int64(0), (&EmailQueueSourceCounts{}).InFlight())
-	assert.Equal(t, int64(0), (&EmailQueueSourceCounts{FailedTerminal: 7}).InFlight(),
-		"terminal failures are not in flight")
-	assert.Equal(t, int64(10), (&EmailQueueSourceCounts{
-		Pending: 1, Processing: 2, Paused: 3, FailedRetrying: 4, FailedTerminal: 100,
-	}).InFlight())
-	assert.Equal(t, int64(5), (&EmailQueueSourceCounts{Pending: 5}).InFlight())
-	assert.Equal(t, int64(5), (&EmailQueueSourceCounts{Processing: 5}).InFlight())
-	assert.Equal(t, int64(5), (&EmailQueueSourceCounts{Paused: 5}).InFlight())
-	assert.Equal(t, int64(5), (&EmailQueueSourceCounts{FailedRetrying: 5}).InFlight())
-}

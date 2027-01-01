@@ -249,7 +249,7 @@ func TestPlainTextAlternative_E2E(t *testing.T) {
 		resp, err := client.ScheduleBroadcast(map[string]interface{}{"workspace_id": workspace.ID, "id": broadcast.ID, "send_now": true})
 		require.NoError(t, err)
 		_ = resp.Body.Close()
-		_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID, []string{"processed", "completed", "sent"}, 60*time.Second)
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID, []string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		grantedEmail, err := testutil.WaitForMailpitMessageByRecipient(t, granted, 30*time.Second)
@@ -514,7 +514,7 @@ func TestPlainTextCustom_E2E(t *testing.T) {
 		resp, err := client.ScheduleBroadcast(map[string]interface{}{"workspace_id": workspace.ID, "id": broadcast.ID, "send_now": true})
 		require.NoError(t, err)
 		_ = resp.Body.Close()
-		_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID, []string{"processed", "completed", "sent"}, 60*time.Second)
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID, []string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		for email, name := range recipients {

@@ -58,9 +58,9 @@ func (b *sendingBench) sources(sender domain.DirectSender) []sendingSource {
 	notifications := repository.NewTransactionalNotificationRepository(b.workspaces)
 	contacts, lists, history := repository.NewContactRepository(b.workspaces), repository.NewListRepository(b.workspaces), repository.NewMessageHistoryRepository(b.workspaces)
 	// No email service: an email that did not go through the engine would panic.
-	transactional := service.NewTransactionalNotificationService(notifications, history, nil, nil, nil, ownerAuth{}, b.log, b.workspaces, lists, "https://api.acme.test")
+	transactional := service.NewTransactionalNotificationService(notifications, nil, nil, nil, ownerAuth{}, b.log, b.workspaces, lists, "https://api.acme.test")
 	transactional.SetDirectSender(sender)
-	subscriptions := service.NewListService(lists, b.workspaces, repository.NewContactListRepository(b.workspaces), contacts, history, ownerAuth{}, nil, b.log, "https://api.acme.test", nil)
+	subscriptions := service.NewListService(lists, b.workspaces, repository.NewContactListRepository(b.workspaces), contacts, history, ownerAuth{}, b.log, "https://api.acme.test", nil)
 	subscriptions.SetDirectSender(sender)
 	supabase := service.NewSupabaseService(b.workspaces, nil, nil, lists, nil, b.templates, nil, notifications, transactional, repository.NewInboundWebhookEventRepository(b.workspaces), b.log)
 	limiter := ratelimiter.NewRateLimiter()
@@ -132,7 +132,6 @@ func TestDirectSendReachesTheProvider(t *testing.T) {
 			})
 		})
 	}
-	assert.Zero(t, queryInt(t, b.db, `SELECT count(*) FROM email_queue`))
 	b.requireConsistent()
 }
 

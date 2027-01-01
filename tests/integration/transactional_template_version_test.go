@@ -31,6 +31,7 @@ func TestTransactionalSendRecordsTemplateVersion(t *testing.T) {
 
 	suite := testutil.NewIntegrationTestSuite(t, appFactory)
 	defer func() { suite.Cleanup() }()
+	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(context.Background()))
 
 	client := suite.APIClient
 	factory := suite.DataFactory

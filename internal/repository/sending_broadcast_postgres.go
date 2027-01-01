@@ -46,6 +46,7 @@ func (r *SendingRepository) ClaimBroadcast(ctx context.Context, workspaceID stri
 // that follows the one that locks: the time could otherwise be the one before the wait.
 const broadcastStateSQL = `SELECT name, status, ab_phase, copy_state = 'ready', commercial, audience, test_settings, departure_seq, resume_seq,
 		status = 'scheduled' AND scheduled_at <= clock_timestamp(),
+		status = 'scheduled' AND scheduled_at < clock_timestamp() - INTERVAL '24 hours',
 		COALESCE(EXTRACT(EPOCH FROM clock_timestamp() - started_at) - active_paused_seconds, 0)::float8,
 		COALESCE(EXTRACT(EPOCH FROM clock_timestamp() - test_sent_at) - test_paused_seconds, 0)::float8,
 		deadline_reached_at IS NOT NULL, completed_at IS NOT NULL, COALESCE(winning_template, ''), relaunch_active, relaunch_cursor
@@ -58,7 +59,7 @@ func readBroadcastState(ctx context.Context, rows sendingRows, run domain.Broadc
 	var relaunchedTo sql.NullString
 	err := rows.QueryRowContext(ctx, broadcastStateSQL, run.BroadcastID, run.Token).Scan(
 		&state.Name, &state.Status, &state.Phase, &state.Copied, &state.Commercial, &state.Audience, &state.Test, &state.DepartureSeq, &state.ResumeSeq,
-		&state.Due, &lasted, &tested, &state.CreationStopped, &state.Ended, &state.Winner, &state.Relaunching, &relaunchedTo)
+		&state.Due, &state.Late, &lasted, &tested, &state.CreationStopped, &state.Ended, &state.Winner, &state.Relaunching, &relaunchedTo)
 	if errors.Is(err, sql.ErrNoRows) {
 		return state, domain.ErrBroadcastRunLost
 	}
@@ -143,9 +144,17 @@ func (r *SendingRepository) DepartBroadcast(ctx context.Context, workspaceID str
 		if !broadcast.Due {
 			return domain.ErrBroadcastRunLost
 		}
+		// The broadcast starts at the time its delay is measured at. One that became late since the run read it
+		// is left to the next run, which pauses it.
 		var readAt time.Time
-		if err := tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&readAt); err != nil {
+		var late bool
+		err = tx.QueryRowContext(ctx, `SELECT statement_timestamp(), scheduled_at < statement_timestamp() - INTERVAL '24 hours'
+			FROM broadcasts WHERE id = $1`, run.BroadcastID).Scan(&readAt, &late)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("failed to read the time of the copy: %w", err)
+		}
+		if late || err != nil {
+			return domain.ErrBroadcastRunLost
 		}
 		departureSeq := broadcast.DepartureSeq + 1
 		total, err := copyAudience(ctx, tx, run.BroadcastID, departureSeq, broadcast)

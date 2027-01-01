@@ -16,20 +16,15 @@ type MessageHistoryService struct {
 	workspaceRepo domain.WorkspaceRepository
 	logger        logger.Logger
 	authService   domain.AuthService
-	// emailQueueRepo is read-only here, for the broadcast delivery counts. Message
-	// history does not own the queue; it is the only place the console asks about a
-	// broadcast often enough to answer "is this finished?" without a second poll.
-	emailQueueRepo domain.EmailQueueRepository
 }
 
 // NewMessageHistoryService creates a new message history service
-func NewMessageHistoryService(repo domain.MessageHistoryRepository, workspaceRepo domain.WorkspaceRepository, logger logger.Logger, authService domain.AuthService, emailQueueRepo domain.EmailQueueRepository) *MessageHistoryService {
+func NewMessageHistoryService(repo domain.MessageHistoryRepository, workspaceRepo domain.WorkspaceRepository, logger logger.Logger, authService domain.AuthService) *MessageHistoryService {
 	return &MessageHistoryService{
-		repo:           repo,
-		workspaceRepo:  workspaceRepo,
-		logger:         logger,
-		authService:    authService,
-		emailQueueRepo: emailQueueRepo,
+		repo:          repo,
+		workspaceRepo: workspaceRepo,
+		logger:        logger,
+		authService:   authService,
 	}
 }
 
@@ -139,21 +134,16 @@ func (s *MessageHistoryService) GetBroadcastStats(ctx context.Context, workspace
 
 	result := &domain.BroadcastDeliveryStats{Stats: stats}
 
-	// The queue counts are what tell a finished campaign from one still working, and
-	// a campaign that gave up on people from one that reached everyone. They are not
-	// worth failing the whole call for: without them the page loses the completion
-	// badge, with them missing entirely it loses the numbers too.
-	if s.emailQueueRepo != nil {
-		counts, countErr := s.emailQueueRepo.GetSourceCounts(ctx, workspaceID, domain.EmailQueueSourceBroadcast, id)
-		if countErr != nil {
-			s.logger.WithFields(map[string]interface{}{
-				"workspace_id": workspaceID,
-				"broadcast_id": id,
-				"error":        countErr.Error(),
-			}).Warn("Failed to read broadcast queue counts; returning stats without them")
-		} else {
-			result.Queue = counts
-		}
+	// They are not worth failing the whole call for: without them the page only loses what still waits.
+	counts, err := s.repo.GetBroadcastQueueCounts(ctx, workspaceID, id)
+	if err != nil {
+		s.logger.WithFields(map[string]interface{}{
+			"workspace_id": workspaceID,
+			"broadcast_id": id,
+			"error":        err.Error(),
+		}).Warn("Failed to count the emails of the broadcast that wait; returning stats without them")
+	} else {
+		result.Queue = counts
 	}
 
 	return result, nil

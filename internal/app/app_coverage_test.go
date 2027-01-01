@@ -8,8 +8,9 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/domain/mocks"
+	"github.com/Notifuse/notifuse/internal/repository"
 	"github.com/Notifuse/notifuse/internal/service"
-	"github.com/Notifuse/notifuse/internal/service/queue"
+	"github.com/Notifuse/notifuse/internal/service/sending"
 	pkgmocks "github.com/Notifuse/notifuse/pkg/mocks"
 	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
@@ -24,7 +25,7 @@ func TestCoverage_AppGettersReturnExactFields(t *testing.T) {
 
 	webAnalyticsRepo := mocks.NewMockWebAnalyticsRepository(ctrl)
 	customEventRepo := mocks.NewMockCustomEventRepository(ctrl)
-	emailQueueRepo := mocks.NewMockEmailQueueRepository(ctrl)
+	sendingRepo := repository.NewSendingRepository(nil)
 	taskRepo := mocks.NewMockTaskRepository(ctrl)
 	userRepo := mocks.NewMockUserRepository(ctrl)
 	workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
@@ -37,7 +38,7 @@ func TestCoverage_AppGettersReturnExactFields(t *testing.T) {
 	transactionalRepo := mocks.NewMockTransactionalNotificationRepository(ctrl)
 	telemetryRepo := mocks.NewMockTelemetryRepository(ctrl)
 
-	emailQueueWorker := &queue.EmailQueueWorker{}
+	engine := &sendingEngine{worker: &sending.Worker{}}
 	emailService := &service.EmailService{}
 	automationScheduler := &service.AutomationScheduler{}
 	taskScheduler := &service.TaskScheduler{}
@@ -57,12 +58,12 @@ func TestCoverage_AppGettersReturnExactFields(t *testing.T) {
 	app := &App{
 		config: cfg, mux: mux, db: db, logger: logger, mailer: mailer,
 		webAnalyticsRepo: webAnalyticsRepo, customEventRepo: customEventRepo,
-		emailQueueRepo: emailQueueRepo, taskRepo: taskRepo,
+		sendingRepo: sendingRepo, taskRepo: taskRepo,
 		userRepo: userRepo, workspaceRepo: workspaceRepo, contactRepo: contactRepo,
 		listRepo: listRepo, templateRepo: templateRepo, broadcastRepo: broadcastRepo,
 		messageHistoryRepo: messageHistoryRepo, contactListRepo: contactListRepo,
 		transactionalNotificationRepo: transactionalRepo, telemetryRepo: telemetryRepo,
-		emailQueueWorker: emailQueueWorker, emailService: emailService,
+		sendingEngine: engine, emailService: emailService,
 		automationScheduler: automationScheduler, taskScheduler: taskScheduler,
 		auditLogService: auditLogService, webAnalyticsBuffer: webAnalyticsBuffer,
 		authService: authService, transactionalNotificationService: transactionalService,
@@ -71,7 +72,7 @@ func TestCoverage_AppGettersReturnExactFields(t *testing.T) {
 	// Repository getters: interface identity, not just non-nil.
 	assert.True(t, app.GetWebAnalyticsRepository() == webAnalyticsRepo)
 	assert.True(t, app.GetCustomEventRepository() == customEventRepo)
-	assert.True(t, app.GetEmailQueueRepository() == emailQueueRepo)
+	assert.True(t, app.GetSendingRepository() == sendingRepo)
 	assert.True(t, app.GetTaskRepository() == taskRepo)
 	assert.True(t, app.GetUserRepository() == userRepo)
 	assert.True(t, app.GetWorkspaceRepository() == workspaceRepo)
@@ -85,7 +86,7 @@ func TestCoverage_AppGettersReturnExactFields(t *testing.T) {
 	assert.True(t, app.GetTelemetryRepository() == telemetryRepo)
 
 	// Pointer getters: exact sentinel pointer.
-	assert.True(t, app.GetEmailQueueWorker() == emailQueueWorker)
+	assert.True(t, app.GetSendingWorker() == engine.worker)
 	assert.True(t, app.GetAutomationScheduler() == automationScheduler)
 	assert.True(t, app.GetTaskScheduler() == taskScheduler)
 	assert.True(t, app.GetAuditLogService() == auditLogService)
@@ -115,9 +116,8 @@ func TestCoverage_AppGettersZeroValueAreNil(t *testing.T) {
 	app := &App{}
 	assert.Nil(t, app.GetWebAnalyticsRepository())
 	assert.Nil(t, app.GetCustomEventRepository())
-	assert.Nil(t, app.GetEmailQueueRepository())
+	assert.Nil(t, app.GetSendingRepository())
 	assert.Nil(t, app.GetTaskRepository())
-	assert.Nil(t, app.GetEmailQueueWorker())
 	assert.Nil(t, app.GetEmailService())
 	assert.Nil(t, app.GetAutomationScheduler())
 	assert.Nil(t, app.GetAuditLogService())
@@ -135,13 +135,7 @@ func TestCoverage_AppGettersAreNotSwapped(t *testing.T) {
 	first := mocks.NewMockTaskRepository(ctrl)
 	second := mocks.NewMockTaskRepository(ctrl)
 	require.True(t, first != second)
-	app := &App{taskRepo: first, emailQueueRepo: mocks.NewMockEmailQueueRepository(ctrl)}
+	app := &App{taskRepo: first}
 	assert.True(t, app.GetTaskRepository() == first)
 	assert.False(t, app.GetTaskRepository() == second)
-
-	workerA := &queue.EmailQueueWorker{}
-	workerB := &queue.EmailQueueWorker{}
-	app2 := &App{emailQueueWorker: workerA}
-	assert.True(t, app2.GetEmailQueueWorker() == workerA)
-	assert.False(t, app2.GetEmailQueueWorker() == workerB)
 }

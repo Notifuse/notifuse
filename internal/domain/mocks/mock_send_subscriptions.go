@@ -35,20 +35,6 @@ func (m *MockSendSubscriptions) EXPECT() *MockSendSubscriptionsMockRecorder {
 	return m.recorder
 }
 
-// RecordUnsubscribe mocks base method.
-func (m *MockSendSubscriptions) RecordUnsubscribe(arg0 context.Context, arg1, arg2 string) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "RecordUnsubscribe", arg0, arg1, arg2)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// RecordUnsubscribe indicates an expected call of RecordUnsubscribe.
-func (mr *MockSendSubscriptionsMockRecorder) RecordUnsubscribe(arg0, arg1, arg2 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RecordUnsubscribe", reflect.TypeOf((*MockSendSubscriptions)(nil).RecordUnsubscribe), arg0, arg1, arg2)
-}
-
 // Subscribe mocks base method.
 func (m *MockSendSubscriptions) Subscribe(arg0 context.Context, arg1 string, arg2 domain.SendSubscribe) (domain.SendSubscribed, error) {
 	m.ctrl.T.Helper()

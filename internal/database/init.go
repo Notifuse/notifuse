@@ -54,6 +54,13 @@ func InitializeDatabase(db *sql.DB, rootEmails []string) error {
 		}
 	}
 
+	// The sending engine: what the system database keeps for it, shared with the v47 migration.
+	for _, query := range schema.SendingSystemStatements() {
+		if _, err := db.Exec(query); err != nil {
+			return fmt.Errorf("failed to create the tables of the sending engine: %w", err)
+		}
+	}
+
 	// Create each root user if it doesn't already exist
 	for _, rootEmail := range rootEmails {
 		if rootEmail == "" {
@@ -263,17 +270,13 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 			name VARCHAR(255) NOT NULL,
 			status VARCHAR(20) NOT NULL,
 			audience JSONB NOT NULL,
-			schedule JSONB NOT NULL,
 			test_settings JSONB NOT NULL,
 			utm_parameters JSONB,
 			metadata JSONB,
 			winning_template VARCHAR(32),
 			test_sent_at TIMESTAMP WITH TIME ZONE,
 			winner_sent_at TIMESTAMP WITH TIME ZONE,
-			test_phase_recipient_count INTEGER DEFAULT 0,
-			winner_phase_recipient_count INTEGER DEFAULT 0,
 			` + schema.BroadcastTestPausedSecondsColumn + `,
-			enqueued_count INTEGER DEFAULT 0,
 			created_at TIMESTAMP WITH TIME ZONE NOT NULL,
 			updated_at TIMESTAMP WITH TIME ZONE NOT NULL,
 			started_at TIMESTAMP WITH TIME ZONE,
@@ -283,7 +286,8 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 			pause_reason TEXT,
 			data_feed JSONB,
 			tracking_mode VARCHAR(20),
-			PRIMARY KEY (id)
+			PRIMARY KEY (id),
+			` + schema.BroadcastStatusCheck + `
 		)`,
 		`CREATE TABLE IF NOT EXISTS message_history (
 			id VARCHAR(255) NOT NULL PRIMARY KEY,
@@ -364,7 +368,6 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 		`CREATE INDEX IF NOT EXISTS inbound_webhook_events_timestamp_idx ON inbound_webhook_events (timestamp DESC)`,
 		`CREATE INDEX IF NOT EXISTS inbound_webhook_events_recipient_email_idx ON inbound_webhook_events (recipient_email)`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS inbound_webhook_events_reply_dedup_idx ON inbound_webhook_events (integration_id, message_id) WHERE type IN ('reply', 'auto_reply') AND message_id IS NOT NULL`,
-		`CREATE INDEX IF NOT EXISTS idx_broadcasts_status_testing ON broadcasts(status) WHERE status IN ('testing', 'test_completed', 'winner_selected')`,
 		`CREATE TABLE IF NOT EXISTS contact_timeline (
 			id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 			contact_id UUID NOT NULL,
@@ -603,33 +606,6 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 			CONSTRAINT ` + schema.AutomationTriggerLogContactKey + ` UNIQUE (automation_id, contact_id)
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_trigger_log_automation ON automation_trigger_log(automation_id, triggered_at DESC)`,
-		// Email queue tables (V21 migration)
-		`CREATE TABLE IF NOT EXISTS email_queue (
-			id VARCHAR(36) PRIMARY KEY,
-			status VARCHAR(20) NOT NULL DEFAULT 'pending',
-			priority INTEGER NOT NULL DEFAULT 5,
-			source_type VARCHAR(20) NOT NULL,
-			source_id VARCHAR(36) NOT NULL,
-			integration_id VARCHAR(36) NOT NULL,
-			provider_kind VARCHAR(20) NOT NULL,
-			contact_email VARCHAR(255) NOT NULL,
-			contact_id UUID,
-			message_id VARCHAR(100) NOT NULL,
-			template_id VARCHAR(36) NOT NULL,
-			payload JSONB NOT NULL,
-			attempts INTEGER NOT NULL DEFAULT 0,
-			max_attempts INTEGER NOT NULL DEFAULT 3,
-			last_error TEXT,
-			next_retry_at TIMESTAMPTZ,
-			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-			processed_at TIMESTAMPTZ
-		)`,
-		`CREATE INDEX IF NOT EXISTS idx_email_queue_pending ON email_queue(priority ASC, created_at ASC) WHERE status = 'pending'`,
-		`CREATE INDEX IF NOT EXISTS idx_email_queue_next_retry ON email_queue(next_retry_at) WHERE status = 'pending' AND next_retry_at IS NOT NULL`,
-		`CREATE INDEX IF NOT EXISTS idx_email_queue_retry ON email_queue(next_retry_at) WHERE status = 'failed' AND attempts < max_attempts`,
-		`CREATE INDEX IF NOT EXISTS idx_email_queue_source ON email_queue(source_type, source_id, status)`,
-		`CREATE INDEX IF NOT EXISTS idx_email_queue_integration ON email_queue(integration_id, status)`,
 	}
 	// The indexes by contact, shared with the contact identity part of the v46 migration.
 	queries = append(queries, schema.ContactIDIndexesV46()...)
@@ -647,12 +623,8 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 	triggerQueries := []string{
 		// The timeline functions, shared with the contact identity part of the v46
 		// migration so a fresh workspace and an upgraded one record the same entries.
-		// The list status of a complaint or a hard bounce is installed before the message
-		// history function that applies it.
 		schema.TrackContactChangesFunctionV46(),
 		schema.TrackContactListChangesFunctionV46(),
-		schema.ApplyMessageStatusToContactListsFunctionV46(),
-		schema.TrackMessageHistoryChangesFunctionV46(),
 		schema.TrackInboundWebhookEventChangesFunctionV46(),
 		// A retention purge writes nothing
 		schema.TrackContactSegmentChangesFunctionV46(),
@@ -663,8 +635,6 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 		`CREATE TRIGGER contact_changes_trigger AFTER INSERT OR UPDATE ON contacts FOR EACH ROW EXECUTE FUNCTION track_contact_changes()`,
 		`DROP TRIGGER IF EXISTS contact_list_changes_trigger ON contact_lists`,
 		`CREATE TRIGGER contact_list_changes_trigger AFTER INSERT OR UPDATE ON contact_lists FOR EACH ROW EXECUTE FUNCTION track_contact_list_changes()`,
-		`DROP TRIGGER IF EXISTS message_history_changes_trigger ON message_history`,
-		`CREATE TRIGGER message_history_changes_trigger AFTER INSERT OR UPDATE ON message_history FOR EACH ROW EXECUTE FUNCTION track_message_history_changes()`,
 		`DROP TRIGGER IF EXISTS inbound_webhook_event_changes_trigger ON inbound_webhook_events`,
 		`CREATE TRIGGER inbound_webhook_event_changes_trigger AFTER INSERT ON inbound_webhook_events FOR EACH ROW EXECUTE FUNCTION track_inbound_webhook_event_changes()`,
 		`DROP TRIGGER IF EXISTS contact_segment_changes_trigger ON contact_segments`,
@@ -686,15 +656,11 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 		schema.WebhookContactSegmentsTriggerFunctionV46(),
 		`DROP TRIGGER IF EXISTS webhook_contact_segments ON contact_segments`,
 		`CREATE TRIGGER webhook_contact_segments AFTER INSERT OR DELETE ON contact_segments FOR EACH ROW EXECUTE FUNCTION webhook_contact_segments_trigger()`,
-		// Trigger 4: message_history table - email events
-		schema.WebhookMessageHistoryTriggerFunctionV46(),
-		`DROP TRIGGER IF EXISTS webhook_message_history ON message_history`,
-		`CREATE TRIGGER webhook_message_history AFTER INSERT OR UPDATE ON message_history FOR EACH ROW EXECUTE FUNCTION webhook_message_history_trigger()`,
-		// Trigger 5: custom_events table - custom events with filtering
+		// Trigger 4: custom_events table - custom events with filtering
 		schema.WebhookCustomEventsTriggerFunctionV46(),
 		`DROP TRIGGER IF EXISTS webhook_custom_events ON custom_events`,
 		`CREATE TRIGGER webhook_custom_events AFTER INSERT OR UPDATE ON custom_events FOR EACH ROW EXECUTE FUNCTION webhook_custom_events_trigger()`,
-		// Trigger 6: templates table - template.created, template.updated, template.deleted
+		// Trigger 5: templates table - template.created, template.updated, template.deleted
 		schema.WebhookTemplatesTriggerFunction(),
 		schema.WebhookTemplatesTrigger,
 		// The enrolment function the generated automation triggers call, shared with the
@@ -730,6 +696,9 @@ func workspaceSchemaGroups(now time.Time) []workspaceSchemaGroup {
 		// at once: a new workspace has no history to read back.
 		{failure: "failed to create contact engagement", statements: append(schema.ContactEngagementStatementsV46(), schema.NewWorkspaceDataRetentionMarker)},
 		{failure: "failed to create data retention tables", statements: append(append(schema.DataRetentionStatementsV46(), schema.DataRetentionMirrorStatements()...), schema.ContactRetentionExpiresAtFunctionV46())},
+		// The sending engine (shared with the v47 migration). Last: it completes the tables, the
+		// triggers and the functions above.
+		{failure: "failed to create the tables of the sending engine", statements: schema.SendingWorkspaceStatements()},
 	}
 }
 

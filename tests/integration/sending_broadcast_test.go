@@ -74,8 +74,8 @@ func (b *sendingBench) addBroadcast(broadcast testBroadcast) string {
 	if broadcast.recipientFeed != "" {
 		feed.RecipientFeed = &domain.RecipientFeedSettings{Enabled: true, URL: broadcast.recipientFeed, Headers: []domain.DataFeedHeader{}}
 	}
-	mustExec(b.t, b.db, `INSERT INTO broadcasts (id, workspace_id, name, status, audience, schedule, test_settings, data_feed, commercial, scheduled_at, next_due_at, created_at, updated_at)
-		VALUES ($1, $2, 'The letter', 'scheduled', $3, '{}', $4, $5, $6, clock_timestamp() + $7::interval, clock_timestamp() + $7::interval, now(), now())`,
+	mustExec(b.t, b.db, `INSERT INTO broadcasts (id, workspace_id, name, status, audience, test_settings, data_feed, commercial, scheduled_at, next_due_at, created_at, updated_at)
+		VALUES ($1, $2, 'The letter', 'scheduled', $3, $4, $5, $6, clock_timestamp() + $7::interval, clock_timestamp() + $7::interval, now(), now())`,
 		broadcast.id, b.id, audience, broadcast.test, feed, !broadcast.noCommercial, fmt.Sprintf("%d milliseconds", broadcast.dueIn.Milliseconds()))
 	return broadcast.id
 }

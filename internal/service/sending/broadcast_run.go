@@ -52,7 +52,7 @@ func (c BroadcastConfig) withDefaults() BroadcastConfig {
 
 const (
 	// marketingPriority is the priority of an email of a broadcast.
-	marketingPriority = domain.EmailQueuePriorityMarketing
+	marketingPriority = 5
 	// cancelledAtOnce is how many emails one step cancels.
 	cancelledAtOnce = 1000
 	// countTries is how many runs try to count the emails of a broadcast that ends.
@@ -253,7 +253,7 @@ func (b *Broadcasts) step(ctx context.Context, workspace *domain.Workspace, run 
 	}
 	pass.next = decision.NextBroadcastLook(pass.created, b.untilNews(broadcast))
 	if next == decision.BroadcastStepDepart {
-		return b.depart(ctx, workspace, run, pass)
+		return b.depart(ctx, workspace, run, broadcast.Late, pass)
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, b.config.StepTimeout)
@@ -352,8 +352,15 @@ func (b *Broadcasts) untilNews(broadcast domain.BroadcastState) time.Duration {
 }
 
 // depart starts a broadcast. One that some of the emails could not follow, because a role has no integration,
-// waits for it: the emails its recipients trigger, such as a confirmation, go through the other role.
-func (b *Broadcasts) depart(ctx context.Context, workspace *domain.Workspace, run domain.BroadcastRun, pass *broadcastPass) (bool, error) {
+// waits for it: the emails its recipients trigger, such as a confirmation, go through the other role. One that
+// is late waits for its user: what it says may no longer be true.
+func (b *Broadcasts) depart(ctx context.Context, workspace *domain.Workspace, run domain.BroadcastRun, late bool, pass *broadcastPass) (bool, error) {
+	if late {
+		pauseCtx, cancel := context.WithTimeout(ctx, b.config.StepTimeout)
+		defer cancel()
+		pass.next = 0
+		return false, b.store.PauseBroadcastRun(pauseCtx, workspace.ID, run, domain.BroadcastPauseCauseLate)
+	}
 	if !canSend(workspace) {
 		pass.next = b.config.WithoutIntegration
 		return false, nil

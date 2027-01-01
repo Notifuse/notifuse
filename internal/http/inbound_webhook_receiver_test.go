@@ -20,12 +20,12 @@ import (
 	"github.com/Notifuse/notifuse/pkg/ratelimiter"
 )
 
-type receiverFunc func(header http.Header, body []byte) error
+type receiverFunc func(ctx context.Context, workspaceID, integrationID string, header http.Header, body []byte) error
 
 var _ domain.WebhookReceiver = receiverFunc(nil)
 
-func (f receiverFunc) ReceiveWebhook(_ context.Context, _, _ string, header http.Header, body []byte) error {
-	return f(header, body)
+func (f receiverFunc) ReceiveWebhook(ctx context.Context, workspaceID, integrationID string, header http.Header, body []byte) error {
+	return f(ctx, workspaceID, integrationID, header, body)
 }
 
 // countingBody tells whether it was read.
@@ -62,12 +62,12 @@ func TestWebhookAnswersTellTheProviderWhatToDo(t *testing.T) {
 		"unknown failure":     {errors.New("no connection"), http.StatusInternalServerError},
 	} {
 		t.Run(name, func(t *testing.T) {
-			handler := NewInboundWebhookEventHandler(mocks.NewMockInboundWebhookEventServiceInterface(gomock.NewController(t)), nil, nil, logger.NewLoggerWithLevel("disabled"))
-			handler.SetReceiver(receiverFunc(func(header http.Header, body []byte) error {
+			handler := NewInboundWebhookEventHandler(mocks.NewMockInboundWebhookEventServiceInterface(gomock.NewController(t)), receiverFunc(func(_ context.Context, workspaceID, integrationID string, header http.Header, body []byte) error {
+				assert.Equal(t, []string{"ws", "int"}, []string{workspaceID, integrationID})
 				assert.Equal(t, "signed", header.Get(headerOfTest))
 				assert.Equal(t, "[]", string(body))
 				return tt.err
-			}))
+			}), nil, nil, logger.NewLoggerWithLevel("disabled"))
 			response := postWebhook(handler, "/webhooks/email", "ws", "203.0.113.1", &countingBody{Reader: strings.NewReader("[]")})
 			assert.Equal(t, tt.want, response.Code)
 		})
@@ -81,7 +81,7 @@ func TestReplyAnswersTellTheProviderWhatToDo(t *testing.T) {
 	} {
 		service := mocks.NewMockInboundWebhookEventServiceInterface(gomock.NewController(t))
 		service.EXPECT().ProcessInboundReply(gomock.Any(), "ws", "int", gomock.Any()).Return(err)
-		handler := NewInboundWebhookEventHandler(service, nil, nil, logger.NewLoggerWithLevel("disabled"))
+		handler := NewInboundWebhookEventHandler(service, nil, nil, nil, logger.NewLoggerWithLevel("disabled"))
 		response := httptest.NewRecorder()
 		handler.handleIncomingReply(response, httptest.NewRequest(http.MethodPost, "/webhooks/email/inbound?workspace_id=ws&integration_id=int", strings.NewReader("{}")))
 		assert.Equal(t, want, response.Code)
@@ -95,9 +95,8 @@ func TestWebhookFloodIsRefusedBeforeItsBody(t *testing.T) {
 	limiter.SetPolicy(WebhookIPRateLimitNamespace, 2, time.Hour)
 	limiter.SetPolicy(WebhookWorkspaceRateLimitNamespace, 3, time.Hour)
 	received := 0
-	service := mocks.NewMockInboundWebhookEventServiceInterface(gomock.NewController(t))
-	handler := NewInboundWebhookEventHandler(service, nil, limiter, logger.NewLoggerWithLevel("disabled"))
-	handler.SetReceiver(receiverFunc(func(http.Header, []byte) error { received++; return nil }))
+	receiver := receiverFunc(func(context.Context, string, string, http.Header, []byte) error { received++; return nil })
+	handler := NewInboundWebhookEventHandler(mocks.NewMockInboundWebhookEventServiceInterface(gomock.NewController(t)), receiver, nil, limiter, logger.NewLoggerWithLevel("disabled"))
 
 	send := func(workspaceID, ip string) (int, int) {
 		body := &countingBody{Reader: strings.NewReader("[]")}
@@ -123,10 +122,4 @@ func TestWebhookFloodIsRefusedBeforeItsBody(t *testing.T) {
 	code, _ = send("another", "203.0.113.4")
 	assert.Equal(t, http.StatusOK, code)
 	assert.Equal(t, 4, received)
-
-	// The previous engine has no limit here.
-	service.EXPECT().ProcessWebhook(gomock.Any(), "ws", "int", []byte("[]")).Return(nil)
-	handler.SetReceiver(nil)
-	code, _ = send("ws", "203.0.113.1")
-	assert.Equal(t, http.StatusOK, code)
 }

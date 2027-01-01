@@ -9,13 +9,12 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain"
 )
 
-// allBroadcastStatuses are those a broadcast can hold, the ones of the previous engine included, an
-// empty one and an unknown one.
+// allBroadcastStatuses are those a broadcast can hold, one of the previous engine, an empty one and an
+// unknown one.
 var allBroadcastStatuses = []domain.BroadcastStatus{
 	domain.BroadcastStatusDraft, domain.BroadcastStatusScheduled, domain.BroadcastStatusSending, domain.BroadcastStatusPaused,
-	domain.BroadcastStatusCompleted, domain.BroadcastStatusCancelled, domain.BroadcastStatusFailed, domain.BroadcastStatusTesting,
-	domain.BroadcastStatusTestCompleted, domain.BroadcastStatusWinnerSelected, domain.BroadcastStatusProcessing,
-	domain.BroadcastStatusProcessed, "", "unknown",
+	domain.BroadcastStatusCompleted, domain.BroadcastStatusCancelled, domain.BroadcastStatusFailed,
+	"processing", "", "unknown",
 }
 
 var allBroadcastPhases = []domain.BroadcastABPhase{
@@ -213,7 +212,7 @@ func TestMonthlyCapPauses(t *testing.T) {
 // "cancelled" is one whose end was announced.
 var broadcastActionsByStatus = map[domain.BroadcastStatus][]BroadcastAction{
 	"draft":     {"schedule", "edit", "delete"},
-	"scheduled": {"schedule", "draft", "edit", "pause", "cancel"},
+	"scheduled": {"draft", "edit", "pause", "cancel"},
 	"sending":   {"pause", "cancel", "choose_winner"},
 	"paused":    {"draft", "edit", "resume", "cancel", "choose_winner"},
 	"completed": {"relaunch", "delete"},

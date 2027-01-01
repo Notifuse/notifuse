@@ -1051,7 +1051,7 @@ func TestMessageHistoryHandler_handleBroadcastStats_Success(t *testing.T) {
 		GetBroadcastStats(gomock.Any(), "ws123", "bc123").
 		Return(&domain.BroadcastDeliveryStats{
 			Stats: stats,
-			Queue: &domain.EmailQueueSourceCounts{Pending: 3, FailedTerminal: 4},
+			Queue: &domain.BroadcastQueueCounts{Pending: 3, FailedTerminal: 4},
 		}, nil)
 
 	// Call the handler

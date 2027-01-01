@@ -1,7 +1,6 @@
 package decision
 
 import (
-	"net/http"
 	"testing"
 
 	"github.com/Notifuse/notifuse/internal/domain"
@@ -73,36 +72,6 @@ func TestBlocksForSoftBounces(t *testing.T) {
 	}
 }
 
-func TestFeedbackScope(t *testing.T) {
-	assert.Equal(t, ScopeList, FeedbackScope(FeedbackUnsubscribe, true))
-	assert.Equal(t, ScopeAllLists, FeedbackScope(FeedbackUnsubscribe, false))
-	for _, hasList := range []bool{false, true} {
-		assert.Equal(t, ScopeEverything, FeedbackScope(FeedbackHardBounce, hasList))
-		assert.Equal(t, ScopeMarketing, FeedbackScope(FeedbackComplaint, hasList))
-		assert.Equal(t, ScopeNothing, FeedbackScope("", hasList))
-		assert.Equal(t, ScopeNothing, FeedbackScope("something_else", hasList))
-	}
-}
-
-func TestUnsubscribesOnMethod(t *testing.T) {
-	assert.True(t, UnsubscribesOnMethod(http.MethodPost))
-	for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodPut, "post", ""} {
-		assert.False(t, UnsubscribesOnMethod(method), "%q", method)
-	}
-}
-
-func TestHasOneClickHeader(t *testing.T) {
-	for category, want := range map[Category]bool{
-		CategoryTransactional:          false,
-		CategoryNonCommercialBroadcast: false,
-		CategoryCommercial:             true,
-		"":                             true,
-		"something_else":               true,
-	} {
-		assert.Equal(t, want, HasOneClickHeader(category), "%q", category)
-	}
-}
-
 // The flags are: the provider signs, a secret is held, the signature is right, the integration
 // predates signing.
 func TestAcceptsProviderEvent(t *testing.T) {
@@ -117,11 +86,4 @@ func TestAcceptsProviderEvent(t *testing.T) {
 			ProviderSigns: flags[0], HasSecret: flags[1], ValidSignature: flags[2], PredatesSigning: flags[3],
 		}))
 	})
-}
-
-func TestAcceptsAuthHook(t *testing.T) {
-	forEachFlags(t, []flagRow[bool]{{"yy", true}, {"yn", false}, {"n-", false}},
-		func(t *testing.T, flags []bool, want bool) {
-			assert.Equal(t, want, AcceptsAuthHook(flags[0], flags[1]))
-		})
 }

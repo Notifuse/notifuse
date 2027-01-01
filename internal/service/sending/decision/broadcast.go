@@ -238,7 +238,8 @@ func AllowsBroadcastAction(action BroadcastAction, at domain.BroadcastStanding) 
 	allowed := false
 	switch action {
 	case BroadcastActionSchedule:
-		allowed = in(domain.BroadcastStatusDraft, domain.BroadcastStatusScheduled)
+		// A scheduled one is refused: a call sent twice would move its date. Another date goes through the draft.
+		allowed = in(domain.BroadcastStatusDraft)
 	case BroadcastActionDraft:
 		if allowed = in(domain.BroadcastStatusScheduled, domain.BroadcastStatusPaused, domain.BroadcastStatusFailed); allowed && at.HasEmails {
 			return domain.BroadcastRefusalHasEmails

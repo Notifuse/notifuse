@@ -1,6 +1,7 @@
 package integration
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -17,9 +18,10 @@ import (
 )
 
 // TestInboundReplyDetection exercises the inbound-reply ingestion path end-to-end
-// against real Postgres (incl. the v33 trigger that surfaces replies on the contact
-// timeline): reply→contact matching, classification (bounce/OOO), and dedup of
-// replayed deliveries.
+// against real Postgres, with the workers that write the timeline and end the journeys:
+// reply→contact matching, classification (bounce/OOO), and dedup of replayed deliveries.
+//
+// Requirements: SEND-027, SEND-086.
 func TestInboundReplyDetection(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -29,6 +31,7 @@ func TestInboundReplyDetection(t *testing.T) {
 		return app.NewApp(cfg)
 	})
 	defer suite.Cleanup()
+	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(context.Background()))
 
 	factory := suite.DataFactory
 
@@ -50,6 +53,10 @@ func TestInboundReplyDetection(t *testing.T) {
 
 	baseURL := suite.ServerManager.GetURL()
 
+	wdb, err := factory.GetWorkspaceDB(workspace.ID)
+	require.NoError(t, err)
+
+	// postReply posts a reply, and returns once everything that follows from it is written.
 	postReply := func(t *testing.T, form url.Values) *http.Response {
 		t.Helper()
 		u := fmt.Sprintf("%s/webhooks/email/inbound?workspace_id=%s&integration_id=%s",
@@ -57,6 +64,7 @@ func TestInboundReplyDetection(t *testing.T) {
 		resp, err := http.Post(u, "application/x-www-form-urlencoded", strings.NewReader(form.Encode()))
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = resp.Body.Close() })
+		waitForEffects(t, wdb)
 		return resp
 	}
 
@@ -73,18 +81,11 @@ func TestInboundReplyDetection(t *testing.T) {
 		return f
 	}
 
-	// countTimeline polls briefly for timeline entries of a given kind.
 	countTimeline := func(t *testing.T, email, kind string) int {
 		t.Helper()
-		deadline := time.Now().Add(3 * time.Second)
-		for {
-			events, err := factory.GetContactTimelineEvents(workspace.ID, email, kind)
-			require.NoError(t, err)
-			if len(events) > 0 || time.Now().After(deadline) {
-				return len(events)
-			}
-			time.Sleep(100 * time.Millisecond)
-		}
+		events, err := factory.GetContactTimelineEvents(workspace.ID, email, kind)
+		require.NoError(t, err)
+		return len(events)
 	}
 
 	// storeSend records an outbound send with a known recipient-visible Message-ID, so a
@@ -112,9 +113,6 @@ func TestInboundReplyDetection(t *testing.T) {
 			extraPairs, inReplyTo, time.Now().UnixNano())
 	}
 
-	wdb, err := factory.GetWorkspaceDB(workspace.ID)
-	require.NoError(t, err)
-
 	// enroll creates an automation and an active journey for a contact in it. The journey
 	// is entered an hour in the past so it sits clearly before any reply's received time
 	// (the exit is bounded to journeys entered before the reply).
@@ -132,18 +130,11 @@ func TestInboundReplyDetection(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	// waitJourneyExited polls until the contact's journey in autoID is exited (or times out).
-	waitJourneyExited := func(t *testing.T, autoID, email string) *domain.ContactAutomation {
+	journeyOf := func(t *testing.T, autoID, email string) *domain.ContactAutomation {
 		t.Helper()
-		deadline := time.Now().Add(3 * time.Second)
-		for {
-			ca, err := factory.GetContactAutomation(workspace.ID, autoID, email)
-			require.NoError(t, err)
-			if ca.Status == domain.ContactAutomationStatusExited || time.Now().After(deadline) {
-				return ca
-			}
-			time.Sleep(100 * time.Millisecond)
-		}
+		ca, err := factory.GetContactAutomation(workspace.ID, autoID, email)
+		require.NoError(t, err)
+		return ca
 	}
 
 	t.Run("KnownContactEmitsEmailReplied", func(t *testing.T) {
@@ -154,7 +145,7 @@ func TestInboundReplyDetection(t *testing.T) {
 
 		resp := postReply(t, replyForm(email, replyHeaders(mid, "")))
 		assert.Equal(t, http.StatusOK, resp.StatusCode)
-		assert.GreaterOrEqual(t, countTimeline(t, email, "email.replied"), 1)
+		assert.Equal(t, 1, countTimeline(t, email, "email.replied"))
 	})
 
 	t.Run("OutOfOfficeRecordedNotReplied", func(t *testing.T) {
@@ -165,7 +156,7 @@ func TestInboundReplyDetection(t *testing.T) {
 
 		resp := postReply(t, replyForm(email, replyHeaders(mid, `["Auto-Submitted","auto-replied"],`)))
 		assert.Equal(t, http.StatusOK, resp.StatusCode)
-		assert.GreaterOrEqual(t, countTimeline(t, email, "email.auto_reply"), 1)
+		assert.Equal(t, 1, countTimeline(t, email, "email.auto_reply"))
 		events, err := factory.GetContactTimelineEvents(workspace.ID, email, "email.replied")
 		require.NoError(t, err)
 		assert.Len(t, events, 0, "an auto-reply must not be recorded as a genuine reply")
@@ -204,12 +195,11 @@ func TestInboundReplyDetection(t *testing.T) {
 		headers := fmt.Sprintf(`[["In-Reply-To","<%s>"],["Message-Id","<dup-same@x>"]]`, mid)
 		resp1 := postReply(t, replyForm(email, headers))
 		assert.Equal(t, http.StatusOK, resp1.StatusCode)
-		require.GreaterOrEqual(t, countTimeline(t, email, "email.replied"), 1)
+		require.Equal(t, 1, countTimeline(t, email, "email.replied"))
 
 		// Same provider Message-Id again → deduped (no second timeline entry).
 		resp2 := postReply(t, replyForm(email, headers))
 		assert.Equal(t, http.StatusOK, resp2.StatusCode)
-		time.Sleep(300 * time.Millisecond)
 		events, err := factory.GetContactTimelineEvents(workspace.ID, email, "email.replied")
 		require.NoError(t, err)
 		assert.Len(t, events, 1, "a replayed reply (same Message-Id) must not create a second entry")
@@ -233,7 +223,7 @@ func TestInboundReplyDetection(t *testing.T) {
 		resp := postReply(t, replyForm(email, replyHeaders(midA, "")))
 		assert.Equal(t, http.StatusOK, resp.StatusCode)
 
-		caA := waitJourneyExited(t, autoA, email)
+		caA := journeyOf(t, autoA, email)
 		assert.Equal(t, domain.ContactAutomationStatusExited, caA.Status,
 			"the replied-to automation A must exit")
 		if assert.NotNil(t, caA.ExitReason) {
@@ -270,12 +260,12 @@ func TestInboundReplyDetection(t *testing.T) {
 		resp := postReply(t, form)
 		assert.Equal(t, http.StatusOK, resp.StatusCode)
 
-		ca := waitJourneyExited(t, autoS, email)
+		ca := journeyOf(t, autoS, email)
 		assert.Equal(t, domain.ContactAutomationStatusExited, ca.Status, "a STOP reply must end the journey")
 		if assert.NotNil(t, ca.ExitReason) {
 			assert.Equal(t, "replied", *ca.ExitReason)
 		}
-		assert.GreaterOrEqual(t, countTimeline(t, email, "email.replied"), 1)
+		assert.Equal(t, 1, countTimeline(t, email, "email.replied"))
 
 		var status string
 		require.NoError(t, wdb.QueryRow(
@@ -298,7 +288,7 @@ func TestInboundReplyDetection(t *testing.T) {
 		assert.Equal(t, http.StatusOK, resp.StatusCode)
 
 		// The reply is still recorded on the timeline, but the journey is not exited.
-		require.GreaterOrEqual(t, countTimeline(t, email, "email.replied"), 1)
+		require.Equal(t, 1, countTimeline(t, email, "email.replied"))
 		caD, err := factory.GetContactAutomation(workspace.ID, autoD, email)
 		require.NoError(t, err)
 		assert.Equal(t, domain.ContactAutomationStatusActive, caD.Status,
@@ -323,7 +313,7 @@ func TestInboundReplyDetection(t *testing.T) {
 
 		resp := postReply(t, replyForm(email, headers))
 		require.Equal(t, http.StatusOK, resp.StatusCode)
-		require.Equal(t, domain.ContactAutomationStatusExited, waitJourneyExited(t, autoA, email).Status)
+		require.Equal(t, domain.ContactAutomationStatusExited, journeyOf(t, autoA, email).Status)
 
 		// Re-enroll: a fresh active instance #2, entered before the replay's received time.
 		_, err = wdb.Exec(
@@ -335,7 +325,6 @@ func TestInboundReplyDetection(t *testing.T) {
 		// Replay the identical reply → deduped → must NOT exit instance #2.
 		resp = postReply(t, replyForm(email, headers))
 		require.Equal(t, http.StatusOK, resp.StatusCode)
-		time.Sleep(400 * time.Millisecond)
 
 		ca2, err := factory.GetContactAutomation(workspace.ID, autoA, email) // latest instance
 		require.NoError(t, err)
@@ -360,8 +349,8 @@ func TestInboundReplyDetection(t *testing.T) {
 		resp := postReply(t, replyForm(email, headers))
 		require.Equal(t, http.StatusOK, resp.StatusCode)
 
-		assert.GreaterOrEqual(t, countTimeline(t, email, "email.replied"), 1)
-		assert.Equal(t, domain.ContactAutomationStatusExited, waitJourneyExited(t, autoA, email).Status,
+		assert.Equal(t, 1, countTimeline(t, email, "email.replied"))
+		assert.Equal(t, domain.ContactAutomationStatusExited, journeyOf(t, autoA, email).Status,
 			"a References-threaded reply must match the send and exit the journey")
 	})
 }

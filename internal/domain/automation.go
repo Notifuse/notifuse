@@ -1068,15 +1068,6 @@ type AutomationRepository interface {
 	// holds token; false when another instance claimed it since or it ended.
 	ReleaseContactAutomationClaim(ctx context.Context, workspaceID, id string, token time.Time) (bool, error)
 
-	// ExitContactJourneysOnReply marks the contact's active journeys as exited
-	// (with the given reason) when their automation has exit_on_reply enabled. When
-	// automationID is non-nil only that automation's journey is exited (Message-ID
-	// match); otherwise all of the contact's exit_on_reply journeys are exited.
-	// Only journeys entered before `before` (the reply's received time) are exited — a
-	// reply cannot pertain to a journey instance that started after it. Returns the
-	// number of journeys exited. The contact is designated by its id or by the email it holds.
-	ExitContactJourneysOnReply(ctx context.Context, workspaceID, contact string, automationID *string, reason string, before time.Time) (int, error)
-
 	// Global scheduling (across all workspaces with round-robin). It returns the journeys it
 	// claimed with the errors of the workspaces it skipped.
 	ClaimScheduledContactAutomationsGlobal(ctx context.Context, limit int, lease time.Duration) ([]*ContactAutomationWithWorkspace, error)

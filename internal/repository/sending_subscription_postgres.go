@@ -302,25 +302,6 @@ func (r *SendingRepository) keepUnsubscribe(ctx context.Context, workspaceID str
 	})
 }
 
-// RecordUnsubscribe writes in the history of an email that it made someone unsubscribe. Whoever
-// has a key of the API can ask for it: it does not prove that the email left.
-func (r *SendingRepository) RecordUnsubscribe(ctx context.Context, workspaceID, messageID string) error {
-	return r.inPersonTx(ctx, workspaceID, func(tx *sql.Tx) error {
-		contacts, err := findReturnContacts(ctx, tx, messageID, "")
-		if err != nil {
-			return err
-		}
-		if err := contacts.lock(ctx, tx, ""); err != nil {
-			return err
-		}
-		email, err := lockReturnedEmail(ctx, tx, messageID, contacts.recipient)
-		if err != nil || !email.reachable() || contacts.erased(email) {
-			return err
-		}
-		return writeUnsubscribe(ctx, tx, email, email.now)
-	})
-}
-
 // lockSubscriber locks a contact whose subscriptions are written. It returns
 // domain.ErrContactNotFound when there is none.
 func lockSubscriber(ctx context.Context, tx *sql.Tx, ref string) (id, address string, err error) {

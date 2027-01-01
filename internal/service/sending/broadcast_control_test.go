@@ -151,12 +151,16 @@ func TestActionsAskTheStoreThenTellTheWorkers(t *testing.T) {
 			c.store.EXPECT().CancelBroadcast(gomock.Any(), testWorkspace, "campaign", gomock.Any()).DoAndReturn(func(_ context.Context, _, _ string, decide decided) error { return allowed(t, decide, paused, draft) })
 		}, func(c *controlled) error { return c.Cancel(ctx, testWorkspace, "campaign") }},
 		"relaunch": {func(c *controlled, t *testing.T) {
-			c.store.EXPECT().BroadcastUnfinished(gomock.Any(), testWorkspace, "campaign").Return(true, nil)
+			c.store.EXPECT().BroadcastUnfinished(gomock.Any(), testWorkspace, "campaign").Return(7, nil)
 			c.store.EXPECT().RelaunchBroadcast(gomock.Any(), testWorkspace, "campaign", validity, gomock.Any()).
 				DoAndReturn(func(_ context.Context, _, _ string, _ time.Duration, decide decided) error {
 					return allowed(t, decide, domain.BroadcastStanding{Status: domain.BroadcastStatusCompleted, Copied: true}, paused)
 				})
-		}, func(c *controlled) error { return c.Relaunch(ctx, testWorkspace, "campaign") }},
+		}, func(c *controlled) error {
+			unfinished, err := c.Relaunch(ctx, testWorkspace, "campaign")
+			assert.Equal(t, 7, unfinished)
+			return err
+		}},
 		"winner": {func(c *controlled, t *testing.T) {
 			c.store.EXPECT().ChooseBroadcastWinner(gomock.Any(), testWorkspace, "campaign", "other", gomock.Any()).
 				DoAndReturn(func(_ context.Context, _, _, _ string, decide decided) error {
@@ -176,8 +180,9 @@ func TestActionsAskTheStoreThenTellTheWorkers(t *testing.T) {
 	}
 	t.Run("a relaunch that cannot look for failures", func(t *testing.T) {
 		c := newControlled(t, one(), domain.BroadcastStatusCompleted)
-		c.store.EXPECT().BroadcastUnfinished(gomock.Any(), testWorkspace, "campaign").Return(false, errAway)
-		require.ErrorIs(t, c.Relaunch(ctx, testWorkspace, "campaign"), errAway)
+		c.store.EXPECT().BroadcastUnfinished(gomock.Any(), testWorkspace, "campaign").Return(0, errAway)
+		_, err := c.Relaunch(ctx, testWorkspace, "campaign")
+		require.ErrorIs(t, err, errAway)
 	})
 }
 
@@ -236,9 +241,12 @@ func TestScheduleRefusesWhatCannotBeSent(t *testing.T) {
 				require.Error(t, err)
 			}
 			assert.Zero(t, c.written)
-			name := "Still a draft"
-			c.announces(1)
-			require.NoError(t, c.Edit(ctx, testWorkspace, "campaign", BroadcastEdit{Name: &name}), "a draft can be incomplete")
+			name, invalid := "Still a draft", c.settings.Validate()
+			if invalid == nil {
+				c.announces(1)
+			}
+			err = c.Edit(ctx, testWorkspace, "campaign", domain.BroadcastEdit{Name: &name})
+			assert.Equal(t, invalid == nil, err == nil, "a draft can miss what is outside its settings, such as an integration: %v", err)
 
 			paused := newControlled(t, tt.workspace, domain.BroadcastStatusPaused)
 			paused.resumes()
@@ -410,7 +418,7 @@ func TestScheduleRefusesATemplateWhoseSenderIsGone(t *testing.T) {
 			paused.settings, paused.templates["letter"] = c.settings, tt.template
 			name := "Another name"
 			paused.announces(1)
-			require.NoError(t, paused.Edit(ctx, testWorkspace, "campaign", BroadcastEdit{Name: &name}), "it can still be edited")
+			require.NoError(t, paused.Edit(ctx, testWorkspace, "campaign", domain.BroadcastEdit{Name: &name}), "it can still be edited")
 		})
 	}
 }
@@ -447,10 +455,10 @@ func TestGlobalFeedIsReadBeforeTheBroadcastIsWritten(t *testing.T) {
 		c.settings.DataFeed = globalFeed("https://feed.example.com")
 		c.settings.DataFeed.GlobalFeedData, c.settings.DataFeed.GlobalFeedFetchedAt = domain.MapOfAny{"offer": "five"}, &fetchedAt
 		c.announces(2)
-		require.NoError(t, c.Edit(ctx, testWorkspace, "campaign", BroadcastEdit{DataFeed: globalFeed("https://feed.example.com")}))
+		require.NoError(t, c.Edit(ctx, testWorkspace, "campaign", domain.BroadcastEdit{DataFeed: globalFeed("https://feed.example.com")}))
 		assert.Equal(t, domain.MapOfAny{"offer": "five"}, c.settings.DataFeed.GlobalFeedData)
 		assert.Empty(t, c.feeds.calls)
-		require.NoError(t, c.Edit(ctx, testWorkspace, "campaign", BroadcastEdit{DataFeed: globalFeed("https://other.example.com")}))
+		require.NoError(t, c.Edit(ctx, testWorkspace, "campaign", domain.BroadcastEdit{DataFeed: globalFeed("https://other.example.com")}))
 		assert.Equal(t, domain.MapOfAny{"offer": "ten"}, c.settings.DataFeed.GlobalFeedData)
 		assert.Len(t, c.feeds.calls, 1)
 	})
@@ -464,8 +472,9 @@ func TestGlobalFeedIsReadBeforeTheBroadcastIsWritten(t *testing.T) {
 	}
 	t.Run("the list changes", func(t *testing.T) {
 		c := answered(t, false)
+		offers := "offers"
 		c.announces(1)
-		require.NoError(t, c.Edit(ctx, testWorkspace, "campaign", BroadcastEdit{Audience: &domain.AudienceSettings{List: "offers", ExcludeUnsubscribed: true}}))
+		require.NoError(t, c.Edit(ctx, testWorkspace, "campaign", domain.BroadcastEdit{List: &offers}))
 		require.Len(t, c.feeds.calls, 1)
 		assert.Equal(t, domain.GlobalFeedList{ID: "offers", Name: "The list offers"}, c.feeds.calls[0].List)
 		assert.Equal(t, domain.MapOfAny{"offer": "ten"}, c.settings.DataFeed.GlobalFeedData)
@@ -474,7 +483,7 @@ func TestGlobalFeedIsReadBeforeTheBroadcastIsWritten(t *testing.T) {
 		c := answered(t, true)
 		name := "Another name"
 		c.announces(1)
-		require.NoError(t, c.Edit(ctx, testWorkspace, "campaign", BroadcastEdit{Name: &name}))
+		require.NoError(t, c.Edit(ctx, testWorkspace, "campaign", domain.BroadcastEdit{Name: &name}))
 		assert.Empty(t, c.feeds.calls, "those who already received it saw this answer")
 		assert.Equal(t, domain.MapOfAny{"offer": "five"}, c.settings.DataFeed.GlobalFeedData)
 	})
@@ -518,7 +527,7 @@ func TestGlobalFeedIsReadBeforeTheBroadcastIsWritten(t *testing.T) {
 // Requirements: SEND-075.
 func TestEditOfABroadcastThatStartedChangesItsContentOnly(t *testing.T) {
 	ctx := context.Background()
-	no, name, mode := false, "New name", domain.BroadcastTrackingModeNoTracking
+	no, name, mode, offers := false, "New name", domain.BroadcastTrackingModeNoTracking, "offers"
 	letter := func(template, sender string) *domain.BroadcastTestSettings {
 		return &domain.BroadcastTestSettings{Variations: []domain.BroadcastVariation{{VariationName: "A", TemplateID: template, SenderID: sender}}}
 	}
@@ -527,21 +536,22 @@ func TestEditOfABroadcastThatStartedChangesItsContentOnly(t *testing.T) {
 	tested := letter("letter", "sender-first")
 	tested.SamplePercentage = 10
 	for label, tt := range map[string]struct {
-		edit   BroadcastEdit
+		edit   domain.BroadcastEdit
 		frozen bool
 	}{
-		"nothing":    {BroadcastEdit{}, false},
-		"name":       {BroadcastEdit{Name: &name}, false},
-		"template":   {BroadcastEdit{Test: letter("other", "sender-first")}, false},
-		"sender":     {BroadcastEdit{Test: letter("letter", "")}, false},
-		"feed":       {BroadcastEdit{DataFeed: &domain.DataFeedSettings{}}, false},
-		"commercial": {BroadcastEdit{Commercial: &no}, true},
-		"list":       {BroadcastEdit{Audience: &domain.AudienceSettings{List: "offers", ExcludeUnsubscribed: true}}, true},
-		"segments":   {BroadcastEdit{Audience: &domain.AudienceSettings{List: "news", ExcludeUnsubscribed: true, Segments: []string{"big"}}}, true},
-		"variations": {BroadcastEdit{Test: twice}, true},
-		"test":       {BroadcastEdit{Test: tested}, true},
-		"tracking":   {BroadcastEdit{TrackingMode: &mode}, true},
-		"UTM":        {BroadcastEdit{UTM: &domain.UTMParameters{Source: "other"}}, true},
+		"nothing":    {domain.BroadcastEdit{}, false},
+		"name":       {domain.BroadcastEdit{Name: &name}, false},
+		"template":   {domain.BroadcastEdit{Test: letter("other", "sender-first")}, false},
+		"sender":     {domain.BroadcastEdit{Test: letter("letter", "")}, false},
+		"feed":       {domain.BroadcastEdit{DataFeed: &domain.DataFeedSettings{}}, false},
+		"metadata":   {domain.BroadcastEdit{Metadata: domain.MapOfAny{"team": "sales"}}, false},
+		"commercial": {domain.BroadcastEdit{Commercial: &no}, true},
+		"list":       {domain.BroadcastEdit{List: &offers}, true},
+		"segments":   {domain.BroadcastEdit{Segments: &[]string{"big"}}, true},
+		"variations": {domain.BroadcastEdit{Test: twice}, true},
+		"test":       {domain.BroadcastEdit{Test: tested}, true},
+		"tracking":   {domain.BroadcastEdit{TrackingMode: &mode}, true},
+		"UTM":        {domain.BroadcastEdit{UTM: &domain.UTMParameters{Source: "other"}}, true},
 	} {
 		t.Run(label, func(t *testing.T) {
 			for _, status := range []domain.BroadcastStatus{domain.BroadcastStatusPaused, domain.BroadcastStatusFailed} {
@@ -562,6 +572,27 @@ func TestEditOfABroadcastThatStartedChangesItsContentOnly(t *testing.T) {
 	}
 }
 
+func TestEditOfOneSettingKeepsTheOthers(t *testing.T) {
+	ctx := context.Background()
+	c := newControlled(t, one(), domain.BroadcastStatusDraft)
+	c.settings.Audience.Segments, c.settings.Metadata = []string{"big"}, domain.MapOfAny{"team": "sales"}
+	c.settings.DataFeed = &domain.DataFeedSettings{RecipientFeed: &domain.RecipientFeedSettings{Enabled: true, URL: "https://feed.example.com/one"}}
+	c.announces(3)
+
+	offers, everyone := "offers", false
+	require.NoError(t, c.Edit(ctx, testWorkspace, "campaign", domain.BroadcastEdit{List: &offers}))
+	assert.Equal(t, domain.AudienceSettings{List: "offers", Segments: []string{"big"}, ExcludeUnsubscribed: true}, c.settings.Audience)
+	assert.Equal(t, domain.MapOfAny{"team": "sales"}, c.settings.Metadata)
+
+	require.NoError(t, c.Edit(ctx, testWorkspace, "campaign", domain.BroadcastEdit{Commercial: &everyone, Segments: &[]string{}}))
+	assert.Equal(t, domain.AudienceSettings{List: "offers", Segments: []string{}}, c.settings.Audience, "whom it leaves out follows whether it is commercial")
+
+	require.NoError(t, c.Edit(ctx, testWorkspace, "campaign", domain.BroadcastEdit{DataFeed: globalFeed("https://feed.example.com")}))
+	require.NotNil(t, c.settings.DataFeed.RecipientFeed)
+	assert.Equal(t, "https://feed.example.com/one", c.settings.DataFeed.RecipientFeed.URL)
+	assert.Equal(t, "https://feed.example.com", c.settings.DataFeed.GlobalFeed.URL)
+}
+
 func TestEditKeepsTheWinningVariation(t *testing.T) {
 	c := newControlled(t, one(), domain.BroadcastStatusPaused)
 	c.standing.Copied = true
@@ -570,7 +601,7 @@ func TestEditKeepsTheWinningVariation(t *testing.T) {
 	test := c.settings.Test
 	test.Variations = []domain.BroadcastVariation{{TemplateID: "letter"}, {TemplateID: "fixed"}}
 	c.announces(1)
-	require.NoError(t, c.Edit(context.Background(), testWorkspace, "campaign", BroadcastEdit{Test: &test}))
+	require.NoError(t, c.Edit(context.Background(), testWorkspace, "campaign", domain.BroadcastEdit{Test: &test}))
 	assert.Equal(t, "fixed", c.settings.Winner)
 }
 

@@ -12,8 +12,8 @@ import (
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/domain/mocks"
+	"github.com/Notifuse/notifuse/internal/repository"
 	"github.com/Notifuse/notifuse/internal/service"
-	"github.com/Notifuse/notifuse/internal/service/queue"
 	"github.com/Notifuse/notifuse/pkg/logger"
 	pkgmocks "github.com/Notifuse/notifuse/pkg/mocks"
 	"github.com/golang/mock/gomock"
@@ -40,14 +40,15 @@ func TestRunAll_RunsSideBySide(t *testing.T) {
 	}
 }
 
-// Shutdown stops the email queue worker and waits for the task runs started outside the
+// Shutdown stops the sending engine and waits for the task runs started outside the
 // scheduler before the databases close.
-func TestAppShutdown_StopsTheQueueAndWaitsForImmediateRuns(t *testing.T) {
+func TestAppShutdown_StopsTheSendingEngineAndWaitsForImmediateRuns(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mockDB, dbMock, err := sqlmock.New()
 	require.NoError(t, err)
-	dbMock.ExpectClose()
+	expectCloses(dbMock)
 	log := pkgmocks.NewMockLogger(ctrl)
+	log.EXPECT().Info("Stopping the sending engine...")
 	log.EXPECT().Info(gomock.Any()).AnyTimes()
 	log.EXPECT().Debug(gomock.Any()).AnyTimes()
 	log.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(log).AnyTimes()
@@ -59,9 +60,10 @@ func TestAppShutdown_StopsTheQueueAndWaitsForImmediateRuns(t *testing.T) {
 
 	workspaces := mocks.NewMockWorkspaceRepository(ctrl)
 	workspaces.EXPECT().List(gomock.Any()).Return(nil, nil).AnyTimes()
-	a.emailQueueWorker = queue.NewEmailQueueWorker(mocks.NewMockEmailQueueRepository(ctrl), workspaces,
-		mocks.NewMockEmailServiceInterface(ctrl), mocks.NewMockMessageHistoryRepository(ctrl), nil, log)
-	require.NoError(t, a.emailQueueWorker.Start(a.shutdownCtx))
+	a.workspaceRepo, a.sendingRepo = workspaces, repository.NewSendingRepository(workspaces)
+	a.emailService = &service.EmailService{}
+	a.sendingEngine = a.newSendingEngine()
+	require.NoError(t, a.sendingEngine.start(a.shutdownCtx))
 
 	a.taskService = service.NewTaskService(mocks.NewMockTaskRepository(ctrl), mocks.NewMockSettingRepository(ctrl), log, nil, "")
 	a.taskService.SetShutdownContext(a.shutdownCtx)
@@ -78,7 +80,6 @@ func TestAppShutdown_StopsTheQueueAndWaitsForImmediateRuns(t *testing.T) {
 	require.NoError(t, a.Shutdown(context.Background()))
 	returned := time.Now()
 
-	assert.False(t, a.emailQueueWorker.IsRunning())
 	select {
 	case at := <-ended:
 		assert.False(t, returned.Before(at), "Shutdown returned before the run ended")

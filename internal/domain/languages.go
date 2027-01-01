@@ -47,7 +47,7 @@ func IsValidLanguage(code string) bool {
 }
 
 // SupportedUILanguages are the locales the console UI and the system emails
-// (magic code, workspace invitation, circuit-breaker alert) are translated into.
+// (magic code, workspace invitation, alert about email integrations that stopped) are translated into.
 // A user's language preference must be one of these. It is deliberately narrower
 // than SupportedLanguages, which lists languages available for workspace content.
 var SupportedUILanguages = map[string]string{

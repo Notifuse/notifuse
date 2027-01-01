@@ -88,9 +88,9 @@ type contactOwnedWriter struct {
 }
 
 // These writers wait for the contact's row while erasure holds it. Afterward no
-// row refers to the erased contact. The retained provider and message rows are checked
-// separately. Address redaction and list cleanup have started by the time the DELETE
-// statement on contacts reaches the gate.
+// row refers to the erased contact. The retained provider rows are checked separately.
+// Address redaction and list cleanup have started by the time the DELETE statement on
+// contacts reaches the gate.
 func TestContactOwnedWritesLeaveNoErasedContactReferences(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -106,9 +106,8 @@ func TestContactOwnedWritesLeaveNoErasedContactReferences(t *testing.T) {
 	timeline := repository.NewContactTimelineRepository(workspaces)
 	engagement := repository.NewContactEngagementRepository(workspaces)
 	inbound := repository.NewInboundWebhookEventRepository(workspaces)
-	messages := application.GetMessageHistoryRepository()
 	webAnalytics := application.GetWebAnalyticsRepository()
-	retention := repository.NewDataRetentionRepository(workspaces)
+	retention := repository.NewDataRetentionRepository(workspaces, repository.NewSendingRepository(workspaces))
 	tasks := application.GetTaskRepository()
 
 	now := time.Now().UTC().Truncate(time.Second)
@@ -152,52 +151,8 @@ func TestContactOwnedWritesLeaveNoErasedContactReferences(t *testing.T) {
 		return webAnalytics.ProjectContactNavigation(ctx, f.workspaceID, visits[id])
 	}
 
-	message := func(ctx context.Context, id, email string, named bool) (string, error) {
-		messageID := uuid.New().String()
-		contactID := sql.NullString{String: id, Valid: named}
-		_, err := f.db.ExecContext(ctx, `INSERT INTO message_history (id, contact_email, contact_id, list_id, template_id, template_version, channel, message_data, sent_at, created_at, updated_at)
-			VALUES ($1, $2, $3::uuid, $4, 'tpl-1', 1, 'email', jsonb_build_object('data', jsonb_build_object('email', $2::varchar)), NOW(), NOW(), NOW())`,
-			messageID, email, contactID, f.listID)
-		return messageID, err
-	}
 	otherID, otherEmail := f.newContact(t, "unrelated")
 	f.exec(t, `INSERT INTO contact_lists (contact_id, list_id, status) VALUES ($1::uuid, $2, 'active')`, otherID, f.listID)
-	otherMessage, err := message(f.ctx, otherID, otherEmail, true)
-	require.NoError(t, err)
-	statusAt := now.Add(-time.Minute)
-	var statusMessage string
-	providerStatus := func(event domain.MessageEvent) func(context.Context, string, string) error {
-		return func(ctx context.Context, id, email string) error {
-			// This message arrives after the first redaction pass, with no contact id.
-			messageID, err := message(ctx, id, email, false)
-			if err != nil {
-				return err
-			}
-			statusMessage = messageID
-			return messages.SetStatusesIfNotSet(ctx, f.workspaceID, []domain.MessageEventUpdate{{ID: messageID, Event: event, Timestamp: statusAt}})
-		}
-	}
-	checkStatus := func(column string) func(*testing.T, string, string) {
-		return func(t *testing.T, id, email string) {
-			t.Helper()
-			var recorded sql.NullTime
-			var contactID sql.NullString
-			var recipient, data string
-			require.NoError(t, f.db.QueryRowContext(f.ctx, `SELECT `+column+`, contact_id::text, contact_email, message_data::text
-				FROM message_history WHERE id = $1`, statusMessage).Scan(&recorded, &contactID, &recipient, &data))
-			require.True(t, recorded.Valid)
-			assert.True(t, statusAt.Equal(recorded.Time))
-			assert.False(t, contactID.Valid)
-			assert.Equal(t, "DELETED_EMAIL", recipient)
-			assert.JSONEq(t, `{}`, data)
-			assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM contact_lists
-				WHERE list_id = $1 AND contact_id = $2::uuid AND status = 'active' AND deleted_at IS NULL`, f.listID, otherID))
-			assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM message_history
-				WHERE id = $1 AND contact_id = $2::uuid AND contact_email = $3 AND complained_at IS NULL AND bounced_at IS NULL`,
-				otherMessage, otherID, otherEmail))
-			f.assertErased(t, id, email)
-		}
-	}
 
 	newInboundEvent := func(email string) *domain.InboundWebhookEvent {
 		return &domain.InboundWebhookEvent{
@@ -342,17 +297,6 @@ func TestContactOwnedWritesLeaveNoErasedContactReferences(t *testing.T) {
 			name: "an engagement by the contact's email",
 			write: func(ctx context.Context, _, email string) error {
 				return engagement.Touch(ctx, f.workspaceID, email, now)
-			},
-			waitsIn: "INSERT INTO contact_engagement",
-		},
-		{
-			name: "an engagement from a click on a message sent to the contact",
-			write: func(ctx context.Context, id, email string) error {
-				messageID, err := message(ctx, id, email, true)
-				if err != nil {
-					return err
-				}
-				return engagement.TouchForMessage(ctx, f.workspaceID, messageID, now)
 			},
 			waitsIn: "INSERT INTO contact_engagement",
 		},
@@ -513,18 +457,6 @@ func TestContactOwnedWritesLeaveNoErasedContactReferences(t *testing.T) {
 				eventGate.release()
 			},
 			written: eventWithoutContact(false),
-		},
-		{
-			name:    "a complaint on a message to the contact's address",
-			write:   providerStatus(domain.MessageEventComplained),
-			waitsIn: "UPDATE message_history",
-			written: checkStatus("complained_at"),
-		},
-		{
-			name:    "a hard bounce on a message to the contact's address",
-			write:   providerStatus(domain.MessageEventBounced),
-			waitsIn: "UPDATE message_history",
-			written: checkStatus("bounced_at"),
 		},
 	}
 

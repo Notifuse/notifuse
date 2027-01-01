@@ -309,7 +309,7 @@ func TestDataRetentionEngine(t *testing.T) {
 	})
 
 	t.Run("another server holding the lock: the run does nothing", func(t *testing.T) {
-		release, ok, err := repository.NewDataRetentionRepository(app.GetWorkspaceRepository()).TryLock(bg, workspace.ID)
+		release, ok, err := repository.NewDataRetentionRepository(app.GetWorkspaceRepository(), repository.NewSendingRepository(app.GetWorkspaceRepository())).TryLock(bg, workspace.ID)
 		require.NoError(t, err)
 		require.True(t, ok)
 		defer release()
@@ -445,8 +445,9 @@ func TestDataRetentionCategories(t *testing.T) {
 	for i, at := range []time.Time{days(30), time.Now().UTC().AddDate(0, 0, 3)} {
 		exec(t, `INSERT INTO webhook_deliveries (id, subscription_id, event_type, payload, status, attempts, max_attempts, next_attempt_at, created_at)
 			VALUES ($1, 'sub-x', 'contact.updated', '{}'::jsonb, 'delivered', 1, 10, NOW(), $2)`, fmt.Sprintf("delivery-%d", i), at)
-		exec(t, `INSERT INTO email_queue (id, status, priority, source_type, source_id, integration_id, provider_kind, contact_email, message_id, template_id, payload, processed_at)
-			VALUES (gen_random_uuid(), 'failed', 5, 'broadcast', 'b-1', 'i-1', 'smtp', $1, $2, 'tpl-1', '{}'::jsonb, $3)`, live, fmt.Sprintf("queued-%d", i), at)
+		exec(t, `INSERT INTO message_history (id, contact_email, template_id, channel, message_data, status, failed_at, created_at, updated_at)
+			VALUES ($1, $2, 'tpl-1', 'email', '{}', 'failed', $3, $3, $3)`, fmt.Sprintf("failed-%d", i), live, at)
+		exec(t, `INSERT INTO send_request_inputs (request_id, encrypted_envelope, total_size_bytes) VALUES ($1, 'sealed', 6)`, fmt.Sprintf("failed-%d", i))
 	}
 
 	// A web analytics month four months ago.
@@ -498,7 +499,7 @@ func TestDataRetentionCategories(t *testing.T) {
 	t.Run("inbound events, deliveries and failed emails: the old ones go", func(t *testing.T) {
 		assert.Equal(t, 1, count(t, `SELECT COUNT(*) FROM inbound_webhook_events WHERE recipient_email = $1`, live))
 		assert.Equal(t, 1, count(t, `SELECT COUNT(*) FROM webhook_deliveries WHERE id LIKE 'delivery-%'`))
-		assert.Equal(t, 1, count(t, `SELECT COUNT(*) FROM email_queue WHERE contact_email = $1`, live))
+		assert.Equal(t, 1, count(t, `SELECT COUNT(*) FROM send_request_inputs WHERE request_id LIKE 'failed-%'`))
 	})
 	t.Run("automation history: finished old journeys go, a running one stays", func(t *testing.T) {
 		assert.Zero(t, count(t, `SELECT COUNT(*) FROM contact_automations WHERE id = 'journey-0'`))

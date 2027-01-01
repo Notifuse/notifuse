@@ -241,7 +241,7 @@
   "TestSegmentGetContactsExecutes": 2.2,
   "TestSegmentGoalNegation": 2.4,
   "TestSegmentMembershipReliability": 4.5,
-  "TestSegmentQueueClaimBlocksBroadcastInsert": 5.7,
+  "TestSegmentQueueClaimBlocksTimelineEntry": 5.7,
   "TestSegmentQueueDeleteOnClaimHoldsNoLock": 2.6,
   "TestSegmentQueueDrainsUnderConcurrentEngagement": 37.6,
   "TestSegmentQueueProcessorIntegration": 6.8,

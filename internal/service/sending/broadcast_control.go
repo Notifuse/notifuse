@@ -33,15 +33,15 @@ func NewBroadcastControl(store BroadcastControlStore, workspaces Workspaces, tem
 	return &BroadcastControl{store: store, workspaces: workspaces, templates: templates, feeds: feeds, hints: hints, logger: logger}
 }
 
-func refused(reason domain.BroadcastRefusal) error {
-	return &domain.ErrBroadcastActionRefused{Reason: reason}
+func refused(standing domain.BroadcastStanding, reason domain.BroadcastRefusal) error {
+	return &domain.ErrBroadcastActionRefused{Reason: reason, Status: standing.Status}
 }
 
 // allows returns what accepts an action, or refuses it.
 func allows(action decision.BroadcastAction) func(domain.BroadcastStanding) error {
 	return func(standing domain.BroadcastStanding) error {
 		if reason := decision.AllowsBroadcastAction(action, standing); reason != "" {
-			return refused(reason)
+			return refused(standing, reason)
 		}
 		return nil
 	}
@@ -70,71 +70,15 @@ func (c *BroadcastControl) Schedule(ctx context.Context, workspaceID, broadcastI
 	return c.done(ctx, workspaceID, err)
 }
 
-// BroadcastEdit holds the settings to change. A nil one stays as it is.
-type BroadcastEdit struct {
-	Name         *string
-	Commercial   *bool
-	Audience     *domain.AudienceSettings
-	Test         *domain.BroadcastTestSettings
-	UTM          *domain.UTMParameters
-	DataFeed     *domain.DataFeedSettings
-	TrackingMode *string
-}
-
 // Edit changes the settings of a broadcast. Once it started, only its name and its content can change.
-func (c *BroadcastControl) Edit(ctx context.Context, workspaceID, broadcastID string, edit BroadcastEdit) error {
+func (c *BroadcastControl) Edit(ctx context.Context, workspaceID, broadcastID string, edit domain.BroadcastEdit) error {
 	err := c.change(ctx, workspaceID, broadcastID, func(_ domain.BroadcastStanding, settings domain.BroadcastSettings) domain.BroadcastSettings {
-		return edit.apply(settings)
+		return edit.Apply(settings)
 	},
 		decision.BroadcastActionEdit, func(change domain.BroadcastChange) error {
 			return c.store.EditBroadcast(ctx, workspaceID, broadcastID, change)
 		})
 	return c.done(ctx, workspaceID, err)
-}
-
-func (e BroadcastEdit) apply(settings domain.BroadcastSettings) domain.BroadcastSettings {
-	list := settings.Audience.List
-	if e.Name != nil {
-		settings.Name = *e.Name
-	}
-	if e.Commercial != nil {
-		settings.Commercial = *e.Commercial
-	}
-	if e.Audience != nil {
-		settings.Audience = *e.Audience
-	}
-	if e.Test != nil {
-		if len(e.Test.Variations) == len(settings.Test.Variations) {
-			for i, variation := range settings.Test.Variations {
-				if settings.Winner != "" && variation.TemplateID == settings.Winner {
-					settings.Winner = e.Test.Variations[i].TemplateID // the winner is a variation, whatever its template
-					break
-				}
-			}
-		}
-		settings.Test = *e.Test
-	}
-	if e.UTM != nil {
-		settings.UTM = e.UTM
-	}
-	if e.DataFeed != nil {
-		// What the global feed answered is not a setting: it stays as long as the feed does.
-		feed := *e.DataFeed
-		feed.GlobalFeedData, feed.GlobalFeedFetchedAt = nil, nil
-		if before := settings.DataFeed; before != nil && reflect.DeepEqual(before.GlobalFeed, feed.GlobalFeed) {
-			feed.GlobalFeedData, feed.GlobalFeedFetchedAt = before.GlobalFeedData, before.GlobalFeedFetchedAt
-		}
-		settings.DataFeed = &feed
-	}
-	if e.TrackingMode != nil {
-		settings.TrackingMode = *e.TrackingMode
-	}
-	if settings.DataFeed != nil && settings.Audience.List != list { // the feed was asked about another list
-		feed := *settings.DataFeed
-		feed.GlobalFeedData, feed.GlobalFeedFetchedAt = nil, nil
-		settings.DataFeed = &feed
-	}
-	return settings
 }
 
 // change schedules, edits or resumes a broadcast. What it needs from outside the database is read before the
@@ -265,15 +209,20 @@ func checkChange(workspace *domain.Workspace, action decision.BroadcastAction, s
 	if standing.Copied {
 		for _, field := range changedFields(before, after) {
 			if !decision.EditableWhilePaused(field) {
-				return refused(domain.BroadcastRefusalFrozen)
+				return refused(standing, domain.BroadcastRefusalFrozen)
 			}
 		}
 	}
-	if action == decision.BroadcastActionEdit && standing.Status == domain.BroadcastStatusDraft {
-		return nil
+	if action == decision.BroadcastActionEdit {
+		if err := after.Validate(); err != nil {
+			return domain.NewValidationError(err.Error())
+		}
+		if standing.Status == domain.BroadcastStatusDraft {
+			return nil
+		}
 	}
 	if starts(action, standing) && !canSend(workspace) {
-		return refused(domain.BroadcastRefusalNoIntegration)
+		return refused(standing, domain.BroadcastRefusalNoIntegration)
 	}
 	return checkSettings(workspace, after)
 }
@@ -288,7 +237,7 @@ func changedFields(before, after domain.BroadcastSettings) []decision.BroadcastF
 	}
 	add(decision.BroadcastFieldName, before.Name != after.Name)
 	add(decision.BroadcastFieldCommercial, before.Commercial != after.Commercial)
-	add(decision.BroadcastFieldAudience, before.Audience.List != after.Audience.List || before.Audience.ExcludeUnsubscribed != after.Audience.ExcludeUnsubscribed ||
+	add(decision.BroadcastFieldAudience, before.Audience.List != after.Audience.List ||
 		!sameTexts(before.Audience.Segments, after.Audience.Segments))
 	add(decision.BroadcastFieldTracking, before.TrackingMode != after.TrackingMode || !reflect.DeepEqual(before.UTM, after.UTM))
 	add(decision.BroadcastFieldDataFeed, !reflect.DeepEqual(before.DataFeed, after.DataFeed))
@@ -390,15 +339,16 @@ func (c *BroadcastControl) Cancel(ctx context.Context, workspaceID, broadcastID 
 	return c.done(ctx, workspaceID, c.store.CancelBroadcast(ctx, workspaceID, broadcastID, allows(decision.BroadcastActionCancel)))
 }
 
-// Relaunch sends again the emails of a broadcast that failed or expired, and those it never sent.
-func (c *BroadcastControl) Relaunch(ctx context.Context, workspaceID, broadcastID string) error {
+// Relaunch sends again the emails of a broadcast that failed or expired, and those it never sent. It returns
+// how many there were when it was asked.
+func (c *BroadcastControl) Relaunch(ctx context.Context, workspaceID, broadcastID string) (int, error) {
 	unfinished, err := c.store.BroadcastUnfinished(ctx, workspaceID, broadcastID)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	return c.done(ctx, workspaceID, c.store.RelaunchBroadcast(ctx, workspaceID, broadcastID, decision.Lifetime(domain.SendSourceBroadcast, 0),
+	return unfinished, c.done(ctx, workspaceID, c.store.RelaunchBroadcast(ctx, workspaceID, broadcastID, decision.Lifetime(domain.SendSourceBroadcast, 0),
 		func(standing domain.BroadcastStanding) error {
-			standing.Unfinished = unfinished
+			standing.Unfinished = unfinished > 0
 			return allows(decision.BroadcastActionRelaunch)(standing)
 		}))
 }
@@ -411,4 +361,9 @@ func (c *BroadcastControl) ChooseWinner(ctx context.Context, workspaceID, broadc
 // Delete removes a broadcast that is over, or that never started.
 func (c *BroadcastControl) Delete(ctx context.Context, workspaceID, broadcastID string) error {
 	return c.done(ctx, workspaceID, c.store.DeleteBroadcast(ctx, workspaceID, broadcastID, allows(decision.BroadcastActionDelete)))
+}
+
+// CountAudience counts the contacts that a broadcast with this audience would be for if it started now.
+func (c *BroadcastControl) CountAudience(ctx context.Context, workspaceID string, audience domain.AudienceSettings, commercial bool) (int, error) {
+	return c.store.CountAudience(ctx, workspaceID, audience, commercial)
 }

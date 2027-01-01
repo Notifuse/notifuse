@@ -71,10 +71,3 @@ func SESReplyCandidate(messageID string) string {
 	}
 	return ""
 }
-
-// ProviderCapturesMessageID reports whether the provider OVERWRITES the Message-ID at send
-// time and returns its own (the "capture" strategy): we cannot set our own header, so we
-// capture the provider-returned MessageId and store the reconstructed value. Currently SES.
-func ProviderCapturesMessageID(kind EmailProviderKind) bool {
-	return kind == EmailProviderKindSES
-}

@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"net/http"
 	"sync"
 	"testing"
 	"time"
@@ -20,7 +19,6 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/migrations"
 	"github.com/Notifuse/notifuse/pkg/logger"
-	"github.com/Notifuse/notifuse/tests/testutil"
 )
 
 // These tests upgrade the database of a server that still runs the previous version.
@@ -62,82 +60,79 @@ func runRelease(ctx context.Context, cfg *config.Config, db *sql.DB, version flo
 	return migrations.NewManager(logger.NewLoggerWithLevel("disabled"), migrations.WithRelease(version, steps...)).RunMigrations(ctx, cfg, db)
 }
 
-// upgradeUnder upgrades the installation of a running server, stopped in closed.
-func upgradeUnder(t *testing.T, h *phase2Harness, closed func() error) error {
-	t.Helper()
-	system := h.suite.DBManager.GetDB()
-	execSQL(t, system, `DELETE FROM workspaces WHERE id <> $1`, h.workspaceID)
-	cfg := &config.Config{Database: *h.suite.DBManager.GetConfig(), Security: h.suite.Config.Security}
-	return runRelease(context.Background(), cfg, system, 47, &steppedMigration{V47Migration: &migrations.V47Migration{}, closed: closed})
+// upgradeUnder upgrades an installation that a server of the previous version still uses: closed is
+// what that server does past the point of no return.
+func (s *v46Installation) upgradeUnder(closed func() error) error {
+	return runRelease(context.Background(), s.cfg, s.db, 47, &steppedMigration{V47Migration: &migrations.V47Migration{}, closed: closed})
 }
 
+const (
+	v46InsertTaskSQL = `INSERT INTO tasks (id, workspace_id, type, status, progress, state, created_at, updated_at, max_runtime, max_retries, retry_count, retry_interval, broadcast_id)
+		VALUES (gen_random_uuid(), $1, 'send_broadcast', 'pending', 0, '{}', now(), now(), 50, 3, 0, 60, $2)`
+	v46DeleteTaskSQL = `DELETE FROM tasks WHERE workspace_id = $1 AND broadcast_id = $2 AND type = 'send_broadcast'`
+)
+
 // A request of the previous version is stopped between its two databases: it holds the broadcast,
-// and is about to write or delete its task.
+// and is about to write or delete its task. The statements are those of that version, which writes
+// the task on another connection before it commits the broadcast.
 //
 // Requirements: SEND-050, SEND-052, SEND-108.
 func TestScheduleDuringTheUpgradeFailsWithoutBlockingIt(t *testing.T) {
-	later := time.Now().UTC().Add(48 * time.Hour)
 	for name, test := range map[string]struct {
-		scheduled bool
-		call      func(h *phase2Harness) (*http.Response, error)
-		accepted  bool
-		status    string
+		before, after string // the status the broadcast has, and the one the request gives it
+		task          string
+		accepted      bool
 	}{
-		"send now": {false, func(h *phase2Harness) (*http.Response, error) {
-			return h.client.ScheduleBroadcast(map[string]interface{}{"workspace_id": h.workspaceID, "id": h.broadcastID, "send_now": true})
-		}, false, "draft"},
-		"schedule": {false, func(h *phase2Harness) (*http.Response, error) {
-			return h.client.ScheduleBroadcast(map[string]interface{}{"workspace_id": h.workspaceID, "id": h.broadcastID, "send_now": false,
-				"scheduled_date": later.Format("2006-01-02"), "scheduled_time": later.Format("15:04"), "timezone": "UTC"})
-		}, false, "draft"},
-		"back to draft": {true, func(h *phase2Harness) (*http.Response, error) {
-			return h.client.UnscheduleBroadcast(map[string]interface{}{"workspace_id": h.workspaceID, "id": h.broadcastID})
-		}, true, "draft"},
-		"cancel": {true, func(h *phase2Harness) (*http.Response, error) {
-			return h.client.CancelBroadcast(map[string]interface{}{"workspace_id": h.workspaceID, "id": h.broadcastID})
-		}, true, "cancelled"},
+		"send now":      {"draft", "processing", v46InsertTaskSQL, false},
+		"schedule":      {"draft", "scheduled", v46InsertTaskSQL, false},
+		"back to draft": {"scheduled", "draft", v46DeleteTaskSQL, true},
+		"cancel":        {"scheduled", "cancelled", v46DeleteTaskSQL, true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			h := setupPhase2(t, 2, 600)
-			defer testutil.CleanupTestEnvironment()
-			defer func() { h.suite.Cleanup() }()
+			system := newV46Installation(t)
+			workspaceID, db := system.workspace(t)
 			ctx := context.Background()
-			system := h.suite.DBManager.GetDB()
-			db, err := h.factory.GetWorkspaceDB(h.workspaceID)
-			require.NoError(t, err)
-			if test.scheduled {
-				response, err := h.client.ScheduleBroadcast(map[string]interface{}{"workspace_id": h.workspaceID, "id": h.broadcastID, "send_now": false,
-					"scheduled_date": later.Format("2006-01-02"), "scheduled_time": later.Format("15:04"), "timezone": "UTC"})
-				require.NoError(t, err)
-				_ = response.Body.Close()
-				require.Equal(t, http.StatusOK, response.StatusCode)
+			insertV46Broadcast(t, db, "news-1", test.before, v46ScheduleAt(time.Now().Add(48*time.Hour)))
+			if test.before == "scheduled" {
+				execSQL(t, system.db, v46InsertTaskSQL, workspaceID, "news-1")
 			}
-			execSQL(t, system, `CREATE FUNCTION hold_the_task() RETURNS trigger AS $$ BEGIN
+			execSQL(t, system.db, `CREATE FUNCTION hold_the_task() RETURNS trigger AS $$ BEGIN
 				PERFORM pg_advisory_xact_lock(4747);
 				RETURN COALESCE(NEW, OLD);
 			END $$ LANGUAGE plpgsql`)
-			execSQL(t, system, `CREATE TRIGGER hold_the_task BEFORE INSERT OR UPDATE OR DELETE ON tasks FOR EACH ROW EXECUTE FUNCTION hold_the_task()`)
-			gate, err := system.Begin()
+			execSQL(t, system.db, `CREATE TRIGGER hold_the_task BEFORE INSERT OR UPDATE OR DELETE ON tasks FOR EACH ROW EXECUTE FUNCTION hold_the_task()`)
+			gate, err := system.db.Begin()
 			require.NoError(t, err)
 			defer func() { _ = gate.Rollback() }()
 			_, err = gate.Exec(`SELECT pg_advisory_xact_lock(4747)`)
 			require.NoError(t, err)
 
-			status := make(chan int, 1)
+			request := func() error {
+				tx, err := db.Begin()
+				if err != nil {
+					return err
+				}
+				defer func() { _ = tx.Rollback() }()
+				if _, err := tx.Exec(`SELECT id FROM broadcasts WHERE id = 'news-1' FOR UPDATE`); err != nil {
+					return err
+				}
+				if _, err := tx.Exec(`UPDATE broadcasts SET status = $1, updated_at = now() WHERE id = 'news-1'`, test.after); err != nil {
+					return err
+				}
+				if _, err := system.db.Exec(test.task, workspaceID, "news-1"); err != nil {
+					return err
+				}
+				return tx.Commit()
+			}
+			answer := make(chan error, 1)
 			var background sync.WaitGroup
-			err = upgradeUnder(t, h, func() error {
+			err = system.upgradeUnder(func() error {
 				background.Add(2)
 				go func() {
 					defer background.Done()
-					response, err := test.call(h)
-					if err != nil {
-						status <- 0
-						return
-					}
-					_ = response.Body.Close()
-					status <- response.StatusCode
+					answer <- request()
 				}()
-				if !assert.Eventually(t, func() bool { return sessionsWaitingOnLock(ctx, system, "tasks") == 1 }, 10*time.Second, 10*time.Millisecond, "the request writes its task") {
+				if !assert.Eventually(t, func() bool { return sessionsWaitingOnLock(ctx, system.db, "tasks") == 1 }, 10*time.Second, 10*time.Millisecond, "the request writes its task") {
 					return errors.New("the request never reached its task")
 				}
 				go func() {
@@ -149,42 +144,44 @@ func TestScheduleDuringTheUpgradeFailsWithoutBlockingIt(t *testing.T) {
 			})
 			background.Wait()
 			require.NoError(t, err)
-			assert.Equal(t, test.accepted, <-status == http.StatusOK)
-			assert.Equal(t, test.status, queryStrings(t, db, `SELECT status FROM broadcasts WHERE id = $1`, h.broadcastID)[0])
-			assert.Equal(t, 0, queryInt(t, system, `SELECT count(*) FROM tasks WHERE type = 'send_broadcast'`))
-			assert.Equal(t, 0, queryInt(t, system, `SELECT count(*) FROM settings WHERE key = 'db_version_resume_from'`))
+			want := test.before
+			if refused := <-answer; test.accepted {
+				require.NoError(t, refused)
+				want = test.after
+			} else {
+				require.ErrorContains(t, refused, "tasks_type_check")
+			}
+			assert.Equal(t, want, queryString(t, db, `SELECT status FROM broadcasts WHERE id = 'news-1'`))
+			assert.Equal(t, 0, queryInt(t, system.db, `SELECT count(*) FROM tasks WHERE type = 'send_broadcast'`))
+			assert.False(t, system.unfinished(t))
 			assert.False(t, hasEmailQueue(t, db))
 		})
 	}
 }
 
+// A user of the previous version asks to send the failed emails of a broadcast again, past the point
+// of no return. That version puts them back in its queue with this statement.
+//
 // Requirements: SEND-051, SEND-108.
 func TestRetryFailedDuringTheUpgradeKeepsTheFailures(t *testing.T) {
-	h := setupPhase2(t, 2, 600)
-	defer testutil.CleanupTestEnvironment()
-	defer func() { h.suite.Cleanup() }()
-	db, err := h.factory.GetWorkspaceDB(h.workspaceID)
-	require.NoError(t, err)
-	execSQL(t, db, `UPDATE broadcasts SET status = 'processed', started_at = now(), completed_at = now(), enqueued_count = 2 WHERE id = $1`, h.broadcastID)
-	insertV45QueueRow(t, db, h.broadcastID, "failed", 3, 3)
+	system := newV46Installation(t)
+	_, db := system.workspace(t)
+	insertV46Broadcast(t, db, "news-1", "processed", `{}`)
+	execSQL(t, db, `UPDATE broadcasts SET started_at = now(), completed_at = now(), enqueued_count = 2 WHERE id = 'news-1'`)
+	insertV45QueueRow(t, db, "news-1", "failed", 3, 3)
 	execSQL(t, db, `UPDATE email_queue SET message_id = 'first'`)
-	insertV45QueueRow(t, db, h.broadcastID, "failed", 3, 3)
+	insertV45QueueRow(t, db, "news-1", "failed", 3, 3)
 
-	err = upgradeUnder(t, h, func() error {
-		response, err := h.client.Post("/api/broadcasts.retryFailed", map[string]interface{}{"workspace_id": h.workspaceID, "id": h.broadcastID})
-		if err != nil {
-			return err
-		}
-		_ = response.Body.Close()
-		assert.Equal(t, http.StatusOK, response.StatusCode)
-		assert.Equal(t, 0, queryInt(t, db, `SELECT count(*) FROM email_queue WHERE status = 'failed' AND attempts >= max_attempts`), "the previous version queued them again")
-		execSQL(t, db, `UPDATE email_queue SET status = 'processing' WHERE id = (SELECT id FROM email_queue ORDER BY id LIMIT 1)`)
+	require.NoError(t, system.upgradeUnder(func() error {
+		execSQL(t, db, `UPDATE email_queue SET status = 'pending', attempts = 0, next_retry_at = NULL, last_error = NULL, processed_at = NULL, integration_id = 'smtp', updated_at = now()
+			WHERE source_type = 'broadcast' AND source_id = 'news-1' AND status = 'failed' AND next_retry_at IS NULL`)
+		assert.Equal(t, 2, queryInt(t, db, `SELECT count(*) FROM email_queue WHERE status = 'pending' AND attempts = 0`))
+		execSQL(t, db, `UPDATE email_queue SET status = 'processing' WHERE message_id = 'first'`)
 		return nil
-	})
-	require.NoError(t, err)
+	}))
 	assert.False(t, hasEmailQueue(t, db))
-	assert.Equal(t, 2, queryInt(t, db, `SELECT count(*) FROM message_history WHERE broadcast_id = $1 AND (status = 'failed' OR sent_at IS NOT NULL)`, h.broadcastID), "each of them keeps a history")
-	assert.Equal(t, 1, queryInt(t, db, `SELECT count(*) FROM broadcasts WHERE id = $1 AND status = 'completed'`, h.broadcastID))
+	assert.Equal(t, 2, queryInt(t, db, `SELECT count(*) FROM message_history WHERE broadcast_id = 'news-1' AND (status = 'failed' OR sent_at IS NOT NULL)`), "each of them keeps a history")
+	assert.Equal(t, 1, queryInt(t, db, `SELECT count(*) FROM broadcasts WHERE id = 'news-1' AND status = 'completed'`))
 	assert.Equal(t, 0, queryInt(t, db, `SELECT count(*) FROM send_requests`), "none of them leaves by itself")
 }
 

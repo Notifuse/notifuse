@@ -137,6 +137,7 @@ func TestContactsListsRedesign(t *testing.T) {
 	require.NoError(t, err)
 	message, err := factory.CreateMessageHistory(workspace.ID, testutil.WithMessageContact("ann@example.com"), testutil.WithMessageTemplate(template.ID))
 	require.NoError(t, err)
+	tellSent(t, factory, workspace.ID, message.ID)
 	_, err = workspaceDB.ExecContext(ctx, `
 		INSERT INTO inbound_webhook_events (id, type, source, integration_id, recipient_email, contact_id, message_id, raw_payload, timestamp, created_at)
 		VALUES ($1, 'bounce', 'ses', 'int-1', 'ann@example.com', (SELECT id FROM contacts WHERE email = 'ann@example.com'), $2, '{}', NOW(), NOW())`, uuid.NewString(), message.ID)

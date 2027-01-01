@@ -15,7 +15,6 @@ import (
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/Notifuse/notifuse/pkg/notifuse_mjml"
 	"github.com/google/uuid"
-	"github.com/lib/pq"
 )
 
 // DemoService handles demo workspace operations
@@ -54,8 +53,6 @@ type DemoService struct {
 	authService domain.AuthService
 	// Holds the fixtures marker; see demoFixturesSettingKey.
 	settingRepo domain.SettingRepository
-	// Marks hard-bounced addresses as ProcessWebhook does; see generateDeliveredInboundWebhookEventsForBatch.
-	contactRepo domain.ContactRepository
 }
 
 // demoFixturesWorkspaceID is the ID the fixtures workspace is always created under.
@@ -199,16 +196,7 @@ func NewDemoService(
 		automationService:                automationService,
 		authService:                      authService,
 		settingRepo:                      settingRepo,
-		contactRepo:                      contactRepoOf(contactService),
 	}
-}
-
-// contactRepoOf is the contact repository the contact service writes through.
-func contactRepoOf(contactService *ContactService) domain.ContactRepository {
-	if contactService == nil {
-		return nil
-	}
-	return contactService.repo
 }
 
 // VerifyRootEmailHMAC verifies the HMAC of the root email
@@ -1173,16 +1161,15 @@ func (s *DemoService) createSampleBroadcasts(ctx context.Context, workspaceID st
 	return created, nil
 }
 
-// demoMarkBroadcastSent marks a sample broadcast as processed, written the day before
+// demoMarkBroadcastSent marks a sample broadcast as completed, written the day before
 // startedAt and sent from startedAt over demoBroadcastSendWindow.
 //
 // The A/B test (demoIsABTest) is marked with its last variation as the winner: its sample was
 // sent the variations from the start, and the rest of the audience the winner once it was
 // picked, so the Variations table shows both variations' sends and highlights the winner.
-// WinningTemplate and the *SentAt fields are columns UpdateBroadcast writes.
 func demoMarkBroadcastSent(broadcast *domain.Broadcast, startedAt time.Time) {
 	completedAt := startedAt.Add(demoBroadcastSendWindow)
-	broadcast.Status = domain.BroadcastStatusProcessed
+	broadcast.Status = domain.BroadcastStatusCompleted
 	broadcast.CreatedAt = startedAt.Add(-demoBroadcastDraftLead)
 	broadcast.StartedAt = &startedAt
 	broadcast.CompletedAt = &completedAt
@@ -1211,10 +1198,9 @@ func demoIsABTest(broadcast *domain.Broadcast) bool {
 // demoBroadcastCampaign accepts.
 //
 // A broadcast's emails leave from its started_at until its completed_at. The A/B test's leave
-// in its two phases, as the orchestrator sends them: the sample, its percentage of the
-// recipients, right after test_sent_at, each recipient sent one of the variations at random as
-// the email queue picks among the templates it holds; then everyone else, sent the winning
-// template from winner_sent_at.
+// in its two phases, as a real one: the sample, its percentage of the recipients, right after
+// test_sent_at, each recipient sent one of the variations at random; then everyone else, sent the
+// winning template from winner_sent_at.
 func demoBroadcastSend(broadcast *domain.Broadcast, now time.Time) (templateID string, sentAt time.Time) {
 	if demoIsABTest(broadcast) {
 		if rand.Intn(100) < broadcast.TestSettings.SamplePercentage {
@@ -1224,12 +1210,6 @@ func demoBroadcastSend(broadcast *domain.Broadcast, now time.Time) (templateID s
 		return *broadcast.WinningTemplate, demoEventAfter(now, *broadcast.WinnerSentAt, broadcast.CompletedAt.Sub(*broadcast.WinnerSentAt))
 	}
 	return broadcast.TestSettings.Variations[0].TemplateID, demoEventAfter(now, *broadcast.StartedAt, broadcast.CompletedAt.Sub(*broadcast.StartedAt))
-}
-
-// demoInTestPhase says whether an email of the A/B test was part of its sample: the sample
-// leaves within demoABTestSendWindow of test_sent_at, well before winner_sent_at.
-func demoInTestPhase(broadcast *domain.Broadcast, sentAt time.Time) bool {
-	return demoIsABTest(broadcast) && sentAt.Before(*broadcast.WinnerSentAt)
 }
 
 // demoNotificationIDs gives, by message type, the transactional notification that sends the
@@ -1328,8 +1308,7 @@ func (s *DemoService) generateSampleMessageHistory(ctx context.Context, workspac
 		return err
 	}
 
-	// Without it every event on the contacts' timelines is dated at the seed.
-	if err := s.backdateDemoMessageTimeline(ctx, workspaceID); err != nil {
+	if err := s.recordDemoMessages(ctx, workspaceID); err != nil {
 		return err
 	}
 
@@ -1489,30 +1468,22 @@ func demoBroadcastCampaign(broadcast *domain.Broadcast) (demoCampaignTemplate, b
 	return demoCampaignTemplate{templateVersion: 1, broadcast: broadcast, messageType: "newsletter"}, true
 }
 
-// demoBroadcastCounts are the emails of a sample broadcast the seed created.
-type demoBroadcastCounts struct {
-	total     int
-	testPhase int // the A/B test's sample
-}
-
 // generateMessagesPerContact creates message history by assigning 2-4 emails to each contact,
 // with what became of them by now.
 func (s *DemoService) generateMessagesPerContact(ctx context.Context, workspaceID string, secretKey string, contacts []*domain.Contact, broadcasts []*domain.Broadcast, now time.Time) (int, error) {
 	s.logger.WithField("workspace_id", workspaceID).Info("Generating messages per contact")
 
 	campaigns := append([]demoCampaignTemplate{}, demoTransactionalCampaigns...)
-	byID := map[string]*domain.Broadcast{}
 	for _, broadcast := range broadcasts {
 		if campaign, ok := demoBroadcastCampaign(broadcast); ok {
 			campaigns = append(campaigns, campaign)
-			byID[broadcast.ID] = broadcast
 		}
 	}
 
 	totalMessages := 0
 	batchSize := 50
-	// The emails created for each broadcast, which its counters are made of.
-	counts := map[string]*demoBroadcastCounts{}
+	// How many emails were created for each broadcast.
+	recipients := map[string]int{}
 
 	for i := 0; i < len(contacts); i += batchSize {
 		end := i + batchSize
@@ -1535,16 +1506,8 @@ func (s *DemoService) generateMessagesPerContact(ctx context.Context, workspaceI
 			for _, data := range s.demoContactMessages(contact, campaigns, now, create) {
 				messagesWithEngagement = append(messagesWithEngagement, data)
 				totalMessages++
-				if data.message.BroadcastID == nil {
-					continue
-				}
-				id := *data.message.BroadcastID
-				if counts[id] == nil {
-					counts[id] = &demoBroadcastCounts{}
-				}
-				counts[id].total++
-				if demoInTestPhase(byID[id], data.message.SentAt) {
-					counts[id].testPhase++
+				if data.message.BroadcastID != nil {
+					recipients[*data.message.BroadcastID]++
 				}
 			}
 		}
@@ -1555,115 +1518,24 @@ func (s *DemoService) generateMessagesPerContact(ctx context.Context, workspaceI
 			s.logger.WithField("error", err.Error()).Debug("Failed to generate delivered inbound webhook events")
 		}
 
-		// 2. Then, update message_history for opened messages (triggers timeline entries)
+		// 2. Then, update message_history for opened messages
 		if err := s.updateOpenedMessagesForBatch(ctx, workspaceID, messagesWithEngagement); err != nil {
 			s.logger.WithField("error", err.Error()).Debug("Failed to update opened messages")
 		}
 
-		// 3. Finally, update message_history for clicked messages (triggers timeline entries)
+		// 3. Finally, update message_history for clicked messages
 		if err := s.updateClickedMessagesForBatch(ctx, workspaceID, messagesWithEngagement); err != nil {
 			s.logger.WithField("error", err.Error()).Debug("Failed to update clicked messages")
 		}
 	}
 
-	setDemoBroadcastCounts(broadcasts, counts)
+	for _, broadcast := range broadcasts {
+		broadcast.AudienceTotal = recipients[broadcast.ID]
+	}
 
 	s.logger.WithField("workspace_id", workspaceID).WithField("total_messages", totalMessages).Info("Messages per contact generation completed")
 	return totalMessages, nil
 }
-
-// setDemoBroadcastCounts gives each sample broadcast the counters a real send leaves on it,
-// made of the emails the seed created for it. Every broadcast has its emails as enqueued_count,
-// as the orchestrator records when the send finishes. The A/B test also has the recipients of
-// its two phases, its sample and everyone else; a broadcast with one template keeps 0 for both,
-// as setPhaseRecipientCounts leaves it.
-func setDemoBroadcastCounts(broadcasts []*domain.Broadcast, counts map[string]*demoBroadcastCounts) {
-	for _, broadcast := range broadcasts {
-		count := counts[broadcast.ID]
-		if count == nil {
-			continue
-		}
-		broadcast.EnqueuedCount = count.total
-		if demoIsABTest(broadcast) {
-			broadcast.TestPhaseRecipientCount = count.testPhase
-			broadcast.WinnerPhaseRecipientCount = count.total - count.testPhase
-		}
-	}
-}
-
-// saveSampleBroadcasts writes the sample broadcasts as sent, with their counters, in one update
-// each as the orchestrator's last write of a send. It runs once their message history is
-// created: the repository refuses to update a processed broadcast, so counters written after
-// the status are dropped (which left the A/B test with no phase counts).
-//
-// The repository stamps updated_at with the moment it writes, and created_at was the moment the
-// broadcast was created, so both are then set on the rows to the dates the send was given
-// (demoMarkBroadcastSent): left at the seed, the broadcast reads as created after it started.
-func (s *DemoService) saveSampleBroadcasts(ctx context.Context, workspaceID string, broadcasts []*domain.Broadcast) error {
-	ids := make([]string, len(broadcasts))
-	createdAt := make([]string, len(broadcasts))
-	updatedAt := make([]string, len(broadcasts))
-	for i, broadcast := range broadcasts {
-		// UpdateBroadcast overwrites the in-memory UpdatedAt too.
-		ids[i] = broadcast.ID
-		createdAt[i] = broadcast.CreatedAt.UTC().Format(time.RFC3339Nano)
-		updatedAt[i] = broadcast.UpdatedAt.UTC().Format(time.RFC3339Nano)
-		if err := s.broadcastRepo.UpdateBroadcast(ctx, broadcast); err != nil {
-			return fmt.Errorf("failed to mark sample broadcast %s as sent: %w", broadcast.ID, err)
-		}
-	}
-
-	db, err := s.workspaceRepo.GetConnection(ctx, workspaceID)
-	if err != nil {
-		return fmt.Errorf("failed to get workspace connection: %w", err)
-	}
-	if _, err := db.ExecContext(ctx, demoBackdateBroadcastsQuery, pq.Array(ids), pq.Array(createdAt), pq.Array(updatedAt)); err != nil {
-		return fmt.Errorf("failed to date the sample broadcasts: %w", err)
-	}
-	return nil
-}
-
-// demoBackdateBroadcastsQuery sets each broadcast's created_at and updated_at.
-const demoBackdateBroadcastsQuery = `
-	UPDATE broadcasts AS b
-	SET created_at = v.created_at, updated_at = v.updated_at
-	FROM unnest($1::text[], $2::timestamptz[], $3::timestamptz[]) AS v(id, created_at, updated_at)
-	WHERE b.id = v.id`
-
-// backdateDemoMessageTimeline dates the timeline entries of the seeded emails' events at the
-// event. The timeline trigger dates an entry at the message's updated_at, which the repository
-// methods the seed records events with (SetStatusesIfNotSet, SetOpened, SetClicked) set to the
-// moment they run: right for a live event, but it put every delivery, open and click of the
-// seeded history at the moment of the seed. The sent entries are dated right already, from the
-// message's own updated_at.
-func (s *DemoService) backdateDemoMessageTimeline(ctx context.Context, workspaceID string) error {
-	db, err := s.workspaceRepo.GetConnection(ctx, workspaceID)
-	if err != nil {
-		return fmt.Errorf("failed to get workspace connection: %w", err)
-	}
-	if _, err := db.ExecContext(ctx, demoBackdateMessageTimelineQuery); err != nil {
-		return fmt.Errorf("failed to date the message timeline entries: %w", err)
-	}
-	return nil
-}
-
-// demoBackdateMessageTimelineQuery moves each event entry of a message to that event's time on
-// the message. An email.updated entry is a delivery, or the status of a hard bounce.
-const demoBackdateMessageTimelineQuery = `
-	UPDATE contact_timeline t
-	SET created_at = COALESCE(CASE t.kind
-		WHEN 'email.opened' THEN m.opened_at
-		WHEN 'email.clicked' THEN m.clicked_at
-		WHEN 'email.link_clicked' THEN m.clicked_at
-		WHEN 'email.bounced' THEN m.bounced_at
-		WHEN 'email.complained' THEN m.complained_at
-		WHEN 'email.updated' THEN CASE WHEN t.changes ? 'delivered_at' THEN m.delivered_at ELSE m.bounced_at END
-	END, t.created_at)
-	FROM message_history m
-	WHERE t.entity_type = 'message_history'
-		AND t.entity_id = m.id
-		AND t.kind IN ('email.opened', 'email.clicked', 'email.link_clicked', 'email.bounced',
-			'email.complained', 'email.updated')`
 
 // messageEngagementData holds a message and its engagement info
 type messageEngagementData struct {
@@ -1673,7 +1545,7 @@ type messageEngagementData struct {
 
 // generateDeliveredInboundWebhookEventsForBatch records what SES reported about each email of the
 // batch: its delivery, its hard bounce or its spam complaint, as the SNS notification posted to the
-// webhook (demo_ses_events.go), and the same event on the message, as ProcessWebhook writes it.
+// webhook (demo_ses_events.go), and the same event on the message, as the sending engine writes it.
 // Without the second half the demo showed a "Delivered" webhook beside a message still "Sent".
 func (s *DemoService) generateDeliveredInboundWebhookEventsForBatch(ctx context.Context, workspaceID string, messagesData []messageEngagementData) error {
 	// Skip if workspace service or inbound webhook event repo is not available
@@ -1694,7 +1566,6 @@ func (s *DemoService) generateDeliveredInboundWebhookEventsForBatch(ctx context.
 
 	var inboundWebhookEvents []*domain.InboundWebhookEvent
 	var updates []domain.MessageEventUpdate
-	hardBounced := map[string]time.Time{} // address → its bounce
 	record := func(data messageEngagementData, eventType domain.EmailEventType, at time.Time, update domain.MessageEventUpdate) error {
 		integrationID, sender := providers.of(data.message)
 		event, err := demoSESEvent(eventType, integrationID, sender, data.message, at)
@@ -1714,7 +1585,6 @@ func (s *DemoService) generateDeliveredInboundWebhookEventsForBatch(ctx context.
 			}); err != nil {
 				return err
 			}
-			hardBounced[data.message.ContactEmail] = engagement.bouncedTime
 			continue
 		}
 		if engagement.shouldDeliver {
@@ -1746,17 +1616,6 @@ func (s *DemoService) generateDeliveredInboundWebhookEventsForBatch(ctx context.
 		}
 	}
 
-	// As ProcessWebhook does for a hard bounce: the address is bounced on every list it is on,
-	// not only on the list of the email that bounced (which the message's own trigger covers).
-	// At the bounce, as ProcessWebhook marks it when SES reports it, rather than at the seed: the
-	// list change shows on the contact's timeline. Nothing reaches an address after its bounce,
-	// so each address bounces once.
-	if len(hardBounced) > 0 && s.contactRepo != nil {
-		if err := s.contactRepo.MarkEmailsAsBouncedAt(ctx, workspaceID, hardBounced); err != nil {
-			return fmt.Errorf("failed to mark emails as bounced: %w", err)
-		}
-	}
-
 	return nil
 }
 
@@ -1767,7 +1626,6 @@ func (s *DemoService) updateOpenedMessagesForBatch(ctx context.Context, workspac
 			continue
 		}
 
-		// Use SetOpened to update the message (triggers timeline entry)
 		if err := s.messageHistoryRepo.SetOpened(ctx, workspaceID, data.message.ID, data.engagement.openedTime); err != nil {
 			s.logger.WithField("message_id", data.message.ID).WithField("error", err.Error()).Debug("Failed to set opened status")
 		}
@@ -1791,7 +1649,6 @@ func (s *DemoService) updateClickedMessagesForBatch(ctx context.Context, workspa
 			continue
 		}
 
-		// Use SetClicked to update the message (triggers timeline entry)
 		// SetClicked also sets opened_at if not already set
 		clickedURL := demoClickedURLs[i%len(demoClickedURLs)]
 		// Verified, as a click through a signed link is: the demo timeline shows which link
@@ -1932,8 +1789,7 @@ func (s *DemoService) generateMessageHistoryForContact(contact *domain.Contact, 
 	}
 
 	// Base message with sent status
-	// The list the demo's broadcasts go to, which a broadcast's message stores: a complaint or a
-	// hard bounce on it sets the contact's status on that list (apply_message_status_to_contact_lists).
+	// The list the demo's broadcasts go to, which a broadcast's message stores.
 	listID := demoListNewsletter
 	message := &domain.MessageHistory{
 		ID:              messageID,

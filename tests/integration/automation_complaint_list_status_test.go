@@ -13,6 +13,7 @@ import (
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/app"
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/repository"
 	"github.com/Notifuse/notifuse/tests/testutil"
 	"github.com/google/uuid"
 	shortuuid "github.com/lithammer/shortuuid/v4"
@@ -20,15 +21,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestAutomationComplaintRecordedOnList sends an automation email to a member of the
-// automation's list, then reports it as spam through an SES complaint notification that
-// identifies the message the way SES does: by the X-Message-ID header of the email
-// Mailpit received.
-//
-// Automation emails used to store no list on their message_history row, and the
-// trigger that turns a complaint into a list status acts only when list_id is set. The
-// contact stayed active on the list and the automation kept emailing them.
-func TestAutomationComplaintRecordedOnList(t *testing.T) {
+// An automation email records the list it was sent for: an unsubscribe through its link applies to that list.
+func TestAutomationEmailRecordsItsList(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
 	defer testutil.CleanupTestEnvironment()
@@ -38,8 +32,6 @@ func TestAutomationComplaintRecordedOnList(t *testing.T) {
 	})
 	defer suite.Cleanup()
 
-	// Automation emails are sent by the automation scheduler and the email queue worker,
-	// which the harness only runs on request.
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(ctx))
@@ -58,15 +50,9 @@ func TestAutomationComplaintRecordedOnList(t *testing.T) {
 	client.SetWorkspaceID(workspace.ID)
 	require.NoError(t, factory.SetWorkspaceCustomEndpointURL(workspace.ID, suite.ServerManager.GetURL()))
 
-	// Emails go out through SMTP to Mailpit; the SES integration only receives the
-	// complaint notification, which names the message, not the integration that sent it.
-	ses, err := factory.CreateSESIntegration(workspace.ID)
-	require.NoError(t, err)
-	webhookURL := fmt.Sprintf("/webhooks/email?provider=ses&workspace_id=%s&integration_id=%s", workspace.ID, ses.ID)
-
 	workspaceDB, err := factory.GetWorkspaceDB(workspace.ID)
 	require.NoError(t, err)
-	messageHistoryRepo := suite.ServerManager.GetApp().GetMessageHistoryRepository()
+	sendings := repository.NewSendingRepository(suite.ServerManager.GetApp().GetWorkspaceRepository())
 
 	list, err := factory.CreateList(workspace.ID)
 	require.NoError(t, err)
@@ -106,76 +92,52 @@ func TestAutomationComplaintRecordedOnList(t *testing.T) {
 		return email, messageID
 	}
 
-	statusOf := func(t *testing.T, email string) domain.ContactListStatus {
+	// joins tells whether an unsubscribe by a link of the email writes a row on the list for a
+	// contact that has none: it does for the list the email was sent for, and no other.
+	joins := func(t *testing.T, messageID, email, listID string) bool {
 		t.Helper()
-		var status string
-		require.NoError(t, workspaceDB.QueryRowContext(context.Background(),
-			`SELECT status FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`, email, list.ID).Scan(&status))
-		return domain.ContactListStatus(status)
-	}
-
-	wasSentFor := func(t *testing.T, messageID, email, listID string) bool {
-		t.Helper()
-		sent, err := messageHistoryRepo.WasSentForList(context.Background(), workspace.ID, messageID, email, listID)
+		_, err := workspaceDB.Exec(`DELETE FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email)
 		require.NoError(t, err)
-		return sent
+		_, err = sendings.Unsubscribe(context.Background(), workspace.ID, domain.SendUnsubscribe{Address: email, ListIDs: []string{listID}, MessageID: messageID})
+		require.NoError(t, err)
+		return queryInt(t, workspaceDB, `SELECT count(*) FROM contact_lists cl JOIN contacts c ON c.id = cl.contact_id WHERE c.email = $1 AND cl.list_id = $2 AND cl.status = 'unsubscribed'`, email, listID) == 1
 	}
 
-	t.Run("complaint marks the contact complained and the next email is skipped", func(t *testing.T) {
-		email, messageID := deliver(t)
-
-		var storedList *string
-		require.NoError(t, workspaceDB.QueryRowContext(context.Background(),
-			`SELECT list_id FROM message_history WHERE id = $1`, messageID).Scan(&storedList))
-		require.NotNil(t, storedList, "the automation email records the list it was sent for")
-		assert.Equal(t, list.ID, *storedList)
-
-		postSESNotification(t, client, webhookURL, sesComplaintPayload(messageID, email))
-
-		assert.Equal(t, domain.ContactListStatusComplained, statusOf(t, email))
-
-		require.NoError(t, factory.CreateCustomEvent(workspace.ID, email, eventName, map[string]interface{}{}))
-		// The first enrolment completed, so only the new one can report exited
-		ca := waitForAutomationStatus(t, factory, workspace.ID, automationID, email, domain.ContactAutomationStatusExited, 15*time.Second)
-		require.NotNil(t, ca.ExitReason)
-		assert.Equal(t, "complained", *ca.ExitReason, "the next email is skipped, not sent")
-		assert.Equal(t, 1, deliveredCountTo(t, email))
-	})
-
-	t.Run("WasSentForList ties the email to its address and its list", func(t *testing.T) {
+	t.Run("only for the address and the list of the email", func(t *testing.T) {
 		email, messageID := deliver(t)
 		other, err := factory.CreateList(workspace.ID)
 		require.NoError(t, err)
+		someoneElse, err := factory.CreateContact(workspace.ID)
+		require.NoError(t, err)
+		assert.Equal(t, list.ID, queryString(t, workspaceDB, `SELECT list_id FROM message_history WHERE id = $1`, messageID))
 
-		assert.True(t, wasSentFor(t, messageID, email, list.ID))
-		assert.False(t, wasSentFor(t, messageID, email, other.ID))
-		assert.False(t, wasSentFor(t, messageID, "someone-else@example.com", list.ID))
+		assert.True(t, joins(t, messageID, email, list.ID))
+		assert.False(t, joins(t, messageID, email, other.ID))
+		assert.False(t, joins(t, messageID, someoneElse.Email, list.ID))
 	})
 
-	t.Run("WasSentForList falls back to the automation's list for a message stored without one", func(t *testing.T) {
+	t.Run("the automation's list for a message stored without one", func(t *testing.T) {
 		email, messageID := deliver(t)
-		// Messages sent before automations recorded their list have a NULL list_id
-		_, err := workspaceDB.ExecContext(context.Background(),
-			`UPDATE message_history SET list_id = NULL WHERE id = $1`, messageID)
+		// Messages sent before automations recorded their list have a NULL list_id, and no status
+		_, err := workspaceDB.Exec(`UPDATE message_history SET list_id = NULL, status = NULL WHERE id = $1`, messageID)
 		require.NoError(t, err)
 		other, err := factory.CreateList(workspace.ID)
 		require.NoError(t, err)
 
-		assert.True(t, wasSentFor(t, messageID, email, list.ID))
-		assert.False(t, wasSentFor(t, messageID, email, other.ID))
+		assert.True(t, joins(t, messageID, email, list.ID))
+		assert.False(t, joins(t, messageID, email, other.ID))
 	})
 
 	// Last: it moves the automation to another list
-	t.Run("WasSentForList keeps an email on its list after the automation moves", func(t *testing.T) {
+	t.Run("an email stays on its list after the automation moves", func(t *testing.T) {
 		email, messageID := deliver(t)
 		moved, err := factory.CreateList(workspace.ID)
 		require.NoError(t, err)
-		_, err = workspaceDB.ExecContext(context.Background(),
-			`UPDATE automations SET list_id = $1 WHERE id = $2`, moved.ID, automationID)
+		_, err = workspaceDB.Exec(`UPDATE automations SET list_id = $1 WHERE id = $2`, moved.ID, automationID)
 		require.NoError(t, err)
 
-		assert.True(t, wasSentFor(t, messageID, email, list.ID), "the email was sent for the old list")
-		assert.False(t, wasSentFor(t, messageID, email, moved.ID), "it was never sent for the new one")
+		assert.True(t, joins(t, messageID, email, list.ID), "the email was sent for the old list")
+		assert.False(t, joins(t, messageID, email, moved.ID), "it was never sent for the new one")
 	})
 }
 

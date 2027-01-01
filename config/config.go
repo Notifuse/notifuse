@@ -17,7 +17,7 @@ import (
 	"github.com/spf13/viper"
 )
 
-const VERSION = "46.0"
+const VERSION = "47.0"
 
 type Config struct {
 	Server     ServerConfig
@@ -246,8 +246,6 @@ type SMTPBridgeConfig struct {
 }
 
 type BroadcastConfig struct {
-	DefaultRateLimit int // Default rate limit per minute for broadcasts (0 means use service default)
-
 	// AllowPrivateDataFeedHosts disables SSRF protection on broadcast data-feed
 	// requests, allowing feeds to target private/loopback/link-local addresses.
 	// Off by default. Only enable in trusted, self-hosted deployments that
@@ -326,10 +324,6 @@ type TaskSchedulerConfig struct {
 	Enabled  bool          // Enable/disable internal scheduler
 	Interval time.Duration // Tick interval (default: 20s)
 	MaxTasks int           // Max tasks per execution (default: 100)
-	// SendNowDelay overrides how far ahead a send-now broadcast task is due; 0
-	// keeps the default (5s). Never read from the environment: the integration
-	// harness shortens it, since every test broadcast otherwise waits it out.
-	SendNowDelay time.Duration
 	// SkipPermanentTaskRestore turns off TaskService's restore of the permanent tasks on its
 	// first pass. Never read from the environment: the integration harness sets it, since a
 	// segment queue task in every test workspace would hold each pass for close to a minute.
@@ -342,11 +336,11 @@ type AutomationSchedulerConfig struct {
 	BatchSize int           // Contacts per batch (default: 50)
 }
 
-// EmailQueueConfig sets how many broadcast and automation emails each email
-// integration sends at once. SMTP has its own setting because every email opens its own
-// connection, and relays often limit how many they accept at once.
+// EmailQueueConfig sets how many emails each email integration sends at once. SMTP has its own
+// setting because every email opens its own connection, and relays often limit how many they
+// accept at once.
 type EmailQueueConfig struct {
-	Concurrency     int // EMAIL_QUEUE_CONCURRENCY (default: 10)
+	Concurrency     int // EMAIL_QUEUE_CONCURRENCY (default: 25)
 	SMTPConcurrency int // EMAIL_QUEUE_SMTP_CONCURRENCY (default: 1)
 }
 
@@ -735,7 +729,7 @@ func LoadWithOptions(opts LoadOptions) (*Config, error) {
 	v.SetDefault("AUTOMATION_SCHEDULER_BATCH_SIZE", 50)
 
 	// Email queue defaults
-	v.SetDefault("EMAIL_QUEUE_CONCURRENCY", 10)
+	v.SetDefault("EMAIL_QUEUE_CONCURRENCY", 25)
 	v.SetDefault("EMAIL_QUEUE_SMTP_CONCURRENCY", 1)
 
 	// Plan limit defaults: 0 = unlimited, so a self-hosted install that sets none
@@ -1124,7 +1118,6 @@ func LoadWithOptions(opts LoadOptions) (*Config, error) {
 			AllowPrivateHosts: v.GetBool("FILE_STORAGE_ALLOW_PRIVATE_HOSTS"),
 		},
 		Broadcast: BroadcastConfig{
-			DefaultRateLimit:          v.GetInt("BROADCAST_DEFAULT_RATE_LIMIT"),
 			AllowPrivateDataFeedHosts: v.GetBool("BROADCAST_DATA_FEED_ALLOW_PRIVATE_HOSTS"),
 		},
 		TaskScheduler: TaskSchedulerConfig{

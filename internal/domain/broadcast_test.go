@@ -2,8 +2,6 @@ package domain_test
 
 import (
 	"encoding/json"
-	"errors"
-	"fmt"
 	"net/url"
 	"testing"
 	"time"
@@ -18,9 +16,9 @@ func TestBroadcastStatus_Values(t *testing.T) {
 	// Verify all status constants are defined
 	assert.Equal(t, domain.BroadcastStatus("draft"), domain.BroadcastStatusDraft)
 	assert.Equal(t, domain.BroadcastStatus("scheduled"), domain.BroadcastStatusScheduled)
-	assert.Equal(t, domain.BroadcastStatus("processing"), domain.BroadcastStatusProcessing)
+	assert.Equal(t, domain.BroadcastStatus("sending"), domain.BroadcastStatusSending)
 	assert.Equal(t, domain.BroadcastStatus("paused"), domain.BroadcastStatusPaused)
-	assert.Equal(t, domain.BroadcastStatus("processed"), domain.BroadcastStatusProcessed)
+	assert.Equal(t, domain.BroadcastStatus("completed"), domain.BroadcastStatusCompleted)
 	assert.Equal(t, domain.BroadcastStatus("cancelled"), domain.BroadcastStatusCancelled)
 	assert.Equal(t, domain.BroadcastStatus("failed"), domain.BroadcastStatusFailed)
 }
@@ -41,9 +39,6 @@ func createValidBroadcast() domain.Broadcast {
 		Audience: domain.AudienceSettings{
 			List:                "list123",
 			ExcludeUnsubscribed: true,
-		},
-		Schedule: domain.ScheduleSettings{
-			IsScheduled: false,
 		},
 		TestSettings: domain.BroadcastTestSettings{
 			Enabled: false,
@@ -180,53 +175,6 @@ func TestBroadcast_Validate(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name: "scheduled time required when not sending immediately",
-			broadcast: func() domain.Broadcast {
-				b := createValidBroadcast()
-				b.Schedule.IsScheduled = true
-				return b
-			}(),
-			wantErr: true,
-			errMsg:  "scheduled date and time are required",
-		},
-		{
-			name: "invalid date format",
-			broadcast: func() domain.Broadcast {
-				b := createValidBroadcast()
-				b.Schedule.IsScheduled = true
-				b.Schedule.ScheduledDate = "05/15/2023" // Wrong format
-				b.Schedule.ScheduledTime = "14:30"
-				return b
-			}(),
-			wantErr: true,
-			errMsg:  "scheduled date must be in YYYY-MM-DD format",
-		},
-		{
-			name: "invalid time format",
-			broadcast: func() domain.Broadcast {
-				b := createValidBroadcast()
-				b.Schedule.IsScheduled = true
-				b.Schedule.ScheduledDate = "2023-05-15"
-				b.Schedule.ScheduledTime = "2:30" // Missing leading zero
-				return b
-			}(),
-			wantErr: true,
-			errMsg:  "scheduled time must be in HH:MM format",
-		},
-		{
-			name: "invalid timezone",
-			broadcast: func() domain.Broadcast {
-				b := createValidBroadcast()
-				b.Schedule.IsScheduled = true
-				b.Schedule.ScheduledDate = "2023-05-15"
-				b.Schedule.ScheduledTime = "14:30"
-				b.Schedule.Timezone = "Invalid/Timezone"
-				return b
-			}(),
-			wantErr: true,
-			errMsg:  "invalid timezone",
-		},
-		{
 			name: "test percentage too low",
 			broadcast: func() domain.Broadcast {
 				b := createValidBroadcastWithTest()
@@ -303,18 +251,6 @@ func TestBroadcast_Validate(t *testing.T) {
 			}(),
 			wantErr: true,
 			errMsg:  "template_id is required for variation",
-		},
-		{
-			name: "valid scheduled broadcast",
-			broadcast: func() domain.Broadcast {
-				b := createValidBroadcast()
-				b.Schedule.IsScheduled = true
-				b.Schedule.ScheduledDate = "2023-05-15"
-				b.Schedule.ScheduledTime = "14:30"
-				b.Schedule.Timezone = "America/New_York"
-				return b
-			}(),
-			wantErr: false,
 		},
 	}
 
@@ -450,6 +386,25 @@ func TestCreateBroadcastRequest_Validate_OmittedExcludeUnsubscribedExcludes(t *t
 	})
 }
 
+// editBroadcast answers the broadcast as the request leaves it. What its status allows is not a matter of the
+// request.
+func editBroadcast(req *domain.UpdateBroadcastRequest, stored *domain.Broadcast) (*domain.Broadcast, error) {
+	if err := req.Validate(); err != nil {
+		return nil, err
+	}
+	settings := req.Edit().Apply(domain.BroadcastSettings{
+		Name: stored.Name, Commercial: stored.Audience.ExcludeUnsubscribed, Audience: stored.Audience, Test: stored.TestSettings,
+		UTM: stored.UTMParameters, DataFeed: stored.DataFeed, TrackingMode: stored.TrackingMode, Metadata: stored.Metadata,
+	})
+	if err := settings.Validate(); err != nil {
+		return nil, err
+	}
+	edited := *stored
+	edited.Name, edited.Audience, edited.TestSettings = settings.Name, settings.Audience, settings.Test
+	edited.UTMParameters, edited.DataFeed, edited.TrackingMode, edited.Metadata = settings.UTM, settings.DataFeed, settings.TrackingMode, settings.Metadata
+	return &edited, nil
+}
+
 func TestUpdateBroadcastRequest_Validate(t *testing.T) {
 	existingBroadcast := createValidBroadcast()
 
@@ -461,139 +416,43 @@ func TestUpdateBroadcastRequest_Validate(t *testing.T) {
 		errMsg   string
 	}{
 		{
-			name: "valid update for draft status",
+			name: "valid update",
 			request: domain.UpdateBroadcastRequest{
 				WorkspaceID:  existingBroadcast.WorkspaceID,
 				ID:           existingBroadcast.ID,
 				Name:         "Updated Newsletter",
 				Audience:     existingBroadcast.Audience,
-				Schedule:     existingBroadcast.Schedule,
 				TestSettings: existingBroadcast.TestSettings,
 			},
 			existing: existingBroadcast, // default is draft status
 			wantErr:  false,
 		},
 		{
-			name: "valid update for scheduled status",
-			request: domain.UpdateBroadcastRequest{
-				WorkspaceID:  existingBroadcast.WorkspaceID,
-				ID:           existingBroadcast.ID,
-				Name:         "Updated Newsletter",
-				Audience:     existingBroadcast.Audience,
-				Schedule:     existingBroadcast.Schedule,
-				TestSettings: existingBroadcast.TestSettings,
-			},
-			existing: func() domain.Broadcast {
-				b := existingBroadcast
-				b.Status = domain.BroadcastStatusScheduled
-				return b
-			}(),
-			wantErr: false,
-		},
-		{
-			name: "valid update for paused status",
-			request: domain.UpdateBroadcastRequest{
-				WorkspaceID:  existingBroadcast.WorkspaceID,
-				ID:           existingBroadcast.ID,
-				Name:         "Updated Newsletter",
-				Audience:     existingBroadcast.Audience,
-				Schedule:     existingBroadcast.Schedule,
-				TestSettings: existingBroadcast.TestSettings,
-			},
-			existing: func() domain.Broadcast {
-				b := existingBroadcast
-				b.Status = domain.BroadcastStatusPaused
-				return b
-			}(),
-			wantErr: false,
-		},
-		{
-			name: "workspace ID mismatch",
-			request: domain.UpdateBroadcastRequest{
-				WorkspaceID: "different-workspace",
-				ID:          existingBroadcast.ID,
-				Name:        "Updated Newsletter",
-			},
+			name:     "no workspace",
+			request:  domain.UpdateBroadcastRequest{ID: existingBroadcast.ID, Name: "Updated Newsletter"},
 			existing: existingBroadcast,
 			wantErr:  true,
-			errMsg:   "workspace_id cannot be changed",
+			errMsg:   "workspace_id is required",
 		},
 		{
-			name: "broadcast ID mismatch",
-			request: domain.UpdateBroadcastRequest{
-				WorkspaceID: existingBroadcast.WorkspaceID,
-				ID:          "different-id",
-				Name:        "Updated Newsletter",
-			},
+			name:     "no broadcast",
+			request:  domain.UpdateBroadcastRequest{WorkspaceID: existingBroadcast.WorkspaceID, Name: "Updated Newsletter"},
 			existing: existingBroadcast,
 			wantErr:  true,
-			errMsg:   "broadcast id cannot be changed",
+			errMsg:   "broadcast id is required",
 		},
 		{
-			name: "cannot update processed broadcast",
-			request: domain.UpdateBroadcastRequest{
-				WorkspaceID: existingBroadcast.WorkspaceID,
-				ID:          existingBroadcast.ID,
-				Name:        "Updated Newsletter",
-			},
-			existing: func() domain.Broadcast {
-				b := existingBroadcast
-				b.Status = domain.BroadcastStatusProcessed
-				return b
-			}(),
-			wantErr: true,
-			errMsg:  "cannot update broadcast with status: processed",
-		},
-		{
-			name: "cannot update processing broadcast",
-			request: domain.UpdateBroadcastRequest{
-				WorkspaceID: existingBroadcast.WorkspaceID,
-				ID:          existingBroadcast.ID,
-				Name:        "Updated Newsletter",
-			},
-			existing: func() domain.Broadcast {
-				b := existingBroadcast
-				b.Status = domain.BroadcastStatusProcessing
-				return b
-			}(),
-			wantErr: true,
-			errMsg:  "cannot update broadcast with status: processing",
-		},
-		{
-			name: "cannot update cancelled broadcast",
-			request: domain.UpdateBroadcastRequest{
-				WorkspaceID: existingBroadcast.WorkspaceID,
-				ID:          existingBroadcast.ID,
-				Name:        "Updated Newsletter",
-			},
-			existing: func() domain.Broadcast {
-				b := existingBroadcast
-				b.Status = domain.BroadcastStatusCancelled
-				return b
-			}(),
-			wantErr: true,
-			errMsg:  "cannot update broadcast with status: cancelled",
-		},
-		{
-			name: "cannot update failed broadcast",
-			request: domain.UpdateBroadcastRequest{
-				WorkspaceID: existingBroadcast.WorkspaceID,
-				ID:          existingBroadcast.ID,
-				Name:        "Updated Newsletter",
-			},
-			existing: func() domain.Broadcast {
-				b := existingBroadcast
-				b.Status = domain.BroadcastStatusFailed
-				return b
-			}(),
-			wantErr: true,
-			errMsg:  "cannot update broadcast with status: failed",
+			name:     "no name",
+			request:  domain.UpdateBroadcastRequest{WorkspaceID: existingBroadcast.WorkspaceID, ID: existingBroadcast.ID, Audience: existingBroadcast.Audience},
+			existing: existingBroadcast,
+			wantErr:  true,
+			errMsg:   "name is required",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			broadcast, err := tt.request.Validate(&tt.existing)
+			broadcast, err := editBroadcast(&tt.request, &tt.existing)
 			if tt.wantErr {
 				assert.Error(t, err)
 				assert.Nil(t, broadcast)
@@ -604,85 +463,14 @@ func TestUpdateBroadcastRequest_Validate(t *testing.T) {
 				assert.NoError(t, err)
 				assert.NotNil(t, broadcast)
 				assert.Equal(t, tt.request.Name, broadcast.Name)
-				assert.WithinDuration(t, time.Now(), broadcast.UpdatedAt, 5*time.Second)
 			}
 		})
 	}
 }
 
-func TestUpdateBroadcastRequest_Validate_ExcludeUnsubscribedIsFixedOnceSent(t *testing.T) {
-	update := func(t *testing.T, status domain.BroadcastStatus, exclude bool) (*domain.Broadcast, error) {
-		t.Helper()
-		stored := storedBroadcastWithOmittableFields()
-		stored.Status = status
-		var req domain.UpdateBroadcastRequest
-		body := fmt.Sprintf(`{"workspace_id": "workspace123", "id": "broadcast123", "name": "Renamed", "audience": {"exclude_unsubscribed": %t}}`, exclude)
-		require.NoError(t, json.Unmarshal([]byte(body), &req))
-		return req.Validate(stored)
-	}
-
-	t.Run("a paused broadcast refuses a change", func(t *testing.T) {
-		updated, err := update(t, domain.BroadcastStatusPaused, false)
-		require.Error(t, err)
-		assert.Equal(t, "exclude_unsubscribed can only be changed on a draft or scheduled broadcast", err.Error())
-		assert.Nil(t, updated)
-	})
-
-	t.Run("a paused broadcast accepts the stored value", func(t *testing.T) {
-		updated, err := update(t, domain.BroadcastStatusPaused, true)
-		require.NoError(t, err)
-		assert.True(t, updated.Audience.ExcludeUnsubscribed)
-	})
-
-	for _, status := range []domain.BroadcastStatus{domain.BroadcastStatusDraft, domain.BroadcastStatusScheduled} {
-		t.Run(string(status)+" accepts a change", func(t *testing.T) {
-			updated, err := update(t, status, false)
-			require.NoError(t, err)
-			assert.False(t, updated.Audience.ExcludeUnsubscribed)
-		})
-	}
-
-	// A broadcast already sending at the upgrade keeps the scheduled status until its next run.
-	t.Run("a scheduled broadcast that started sending refuses a change to either setting", func(t *testing.T) {
-		started := time.Now().Add(-time.Hour)
-		for _, body := range []string{
-			`{"workspace_id": "workspace123", "id": "broadcast123", "name": "Renamed", "audience": {"exclude_unsubscribed": false}}`,
-			`{"workspace_id": "workspace123", "id": "broadcast123", "name": "Renamed", "tracking_mode": "none"}`,
-		} {
-			stored := storedBroadcastWithOmittableFields()
-			stored.Status = domain.BroadcastStatusScheduled
-			stored.StartedAt = &started
-			var req domain.UpdateBroadcastRequest
-			require.NoError(t, json.Unmarshal([]byte(body), &req))
-			updated, err := req.Validate(stored)
-			require.Error(t, err, body)
-			assert.Contains(t, err.Error(), "can only be changed on a draft or scheduled broadcast")
-			assert.Nil(t, updated)
-		}
-	})
-}
-
-func TestBroadcast_HasStartedSending(t *testing.T) {
-	started := time.Now()
-	for _, tc := range []struct {
-		status    domain.BroadcastStatus
-		startedAt *time.Time
-		want      bool
-	}{
-		{domain.BroadcastStatusDraft, nil, false},
-		{domain.BroadcastStatusScheduled, nil, false},
-		{domain.BroadcastStatusScheduled, &started, true},
-		{domain.BroadcastStatusPaused, nil, true},
-		{domain.BroadcastStatusProcessing, nil, true},
-	} {
-		b := &domain.Broadcast{Status: tc.status, StartedAt: tc.startedAt}
-		assert.Equal(t, tc.want, b.HasStartedSending(), "%s, started %v", tc.status, tc.startedAt != nil)
-	}
-}
-
 // storedBroadcastWithOmittableFields returns a broadcast carrying everything an update
 // body is allowed to leave out: a narrowed audience, an A/B test whose variations hold
-// the templates, a future schedule, UTM parameters and metadata. Seeded richly on
+// the templates, UTM parameters and metadata. Seeded richly on
 // purpose — against an empty stored value a wipe is indistinguishable from a correct
 // merge.
 func storedBroadcastWithOmittableFields() *domain.Broadcast {
@@ -692,12 +480,6 @@ func storedBroadcastWithOmittableFields() *domain.Broadcast {
 		List:                "list123",
 		Segments:            []string{"segment-vip", "segment-fr"},
 		ExcludeUnsubscribed: true,
-	}
-	b.Schedule = domain.ScheduleSettings{
-		IsScheduled:   true,
-		ScheduledDate: "2099-03-15",
-		ScheduledTime: "10:30",
-		Timezone:      "UTC",
 	}
 	b.TestSettings = domain.BroadcastTestSettings{
 		Enabled:          true,
@@ -737,9 +519,6 @@ func TestUpdateBroadcastRequest_Validate_AbsentFieldsPreserveStoredValues(t *tes
 
 	t.Run("absent test_settings keeps the variations that hold the templates", func(t *testing.T) {
 		stored := storedBroadcastWithOmittableFields()
-		// Built as an independent literal, not read off the fixture: Validate mutates
-		// and returns the very broadcast it was given, so an expectation derived from
-		// stored would compare the result to itself and pass unconditionally.
 		wantTestSettings := domain.BroadcastTestSettings{
 			Enabled:          true,
 			SamplePercentage: 20,
@@ -749,39 +528,17 @@ func TestUpdateBroadcastRequest_Validate_AbsentFieldsPreserveStoredValues(t *tes
 			},
 		}
 
-		updated, err := decode(t, renameOnly).Validate(stored)
+		updated, err := editBroadcast(decode(t, renameOnly), stored)
 		require.NoError(t, err)
 		assert.Equal(t, "Renamed", updated.Name)
 		assert.Equal(t, wantTestSettings, updated.TestSettings)
-	})
-
-	t.Run("absent schedule keeps is_scheduled, which decides how a paused broadcast resumes", func(t *testing.T) {
-		stored := storedBroadcastWithOmittableFields()
-		wantSchedule := domain.ScheduleSettings{
-			IsScheduled:   true,
-			ScheduledDate: "2099-03-15",
-			ScheduledTime: "10:30",
-			Timezone:      "UTC",
-		}
-
-		updated, err := decode(t, renameOnly).Validate(stored)
-		require.NoError(t, err)
-		assert.Equal(t, wantSchedule, updated.Schedule)
-
-		// Resuming a paused broadcast branches on IsScheduled and then on the parsed
-		// datetime still being in the future. Lose either and the resume drops into the
-		// immediate-send branch, so a rename would start the campaign.
-		require.True(t, updated.Schedule.IsScheduled)
-		scheduledAt, err := updated.Schedule.ParseScheduledDateTime()
-		require.NoError(t, err)
-		assert.True(t, scheduledAt.After(time.Now()))
 	})
 
 	t.Run("absent utm_parameters keeps the stored UTM parameters", func(t *testing.T) {
 		stored := storedBroadcastWithOmittableFields()
 		wantUTM := domain.UTMParameters{Source: "newsletter", Medium: "email", Campaign: "spring"}
 
-		updated, err := decode(t, renameOnly).Validate(stored)
+		updated, err := editBroadcast(decode(t, renameOnly), stored)
 		require.NoError(t, err)
 		require.NotNil(t, updated.UTMParameters)
 		assert.Equal(t, wantUTM, *updated.UTMParameters)
@@ -791,64 +548,42 @@ func TestUpdateBroadcastRequest_Validate_AbsentFieldsPreserveStoredValues(t *tes
 		stored := storedBroadcastWithOmittableFields()
 		wantMetadata := domain.MapOfAny{"origin": "api"}
 
-		updated, err := decode(t, renameOnly).Validate(stored)
+		updated, err := editBroadcast(decode(t, renameOnly), stored)
 		require.NoError(t, err)
 		assert.Equal(t, wantMetadata, updated.Metadata)
 	})
 
 	// The other half of the tri-state: preserving on absence must not degrade into
 	// "never writable". An explicitly sent zero still has to land.
-	t.Run("explicit schedule still replaces the stored schedule", func(t *testing.T) {
-		stored := storedBroadcastWithOmittableFields()
-
-		updated, err := decode(t, `{
-			"workspace_id": "workspace123",
-			"id": "broadcast123",
-			"name": "Renamed",
-			"audience": {"list": "list123", "exclude_unsubscribed": true},
-			"schedule": {"is_scheduled": false}
-		}`).Validate(stored)
-		require.NoError(t, err)
-		assert.Equal(t, domain.ScheduleSettings{}, updated.Schedule)
-	})
-
 	t.Run("explicit test_settings still replaces the stored test settings", func(t *testing.T) {
 		stored := storedBroadcastWithOmittableFields()
 
-		updated, err := decode(t, `{
+		updated, err := editBroadcast(decode(t, `{
 			"workspace_id": "workspace123",
 			"id": "broadcast123",
 			"name": "Renamed",
 			"audience": {"list": "list123", "exclude_unsubscribed": true},
 			"test_settings": {"enabled": false, "variations": []}
-		}`).Validate(stored)
+		}`), stored)
 		require.NoError(t, err)
 		assert.False(t, updated.TestSettings.Enabled)
 		assert.Empty(t, updated.TestSettings.Variations)
 	})
 
-	// A null is a serializer writing out an absent optional — there is no schedule and no
-	// set of test settings a client could have meant by it — so it is read the same way
+	// A null is a serializer writing out an absent optional — there is no set of test
+	// settings a client could have meant by it — so it is read the same way
 	// as a key the body never carried.
-	t.Run("null schedule and test_settings are read as absent", func(t *testing.T) {
+	t.Run("null test_settings are read as absent", func(t *testing.T) {
 		stored := storedBroadcastWithOmittableFields()
-		wantSchedule := domain.ScheduleSettings{
-			IsScheduled:   true,
-			ScheduledDate: "2099-03-15",
-			ScheduledTime: "10:30",
-			Timezone:      "UTC",
-		}
 
-		updated, err := decode(t, `{
+		updated, err := editBroadcast(decode(t, `{
 			"workspace_id": "workspace123",
 			"id": "broadcast123",
 			"name": "Renamed",
 			"audience": {"list": "list123", "exclude_unsubscribed": true},
-			"schedule": null,
 			"test_settings": null
-		}`).Validate(stored)
+		}`), stored)
 		require.NoError(t, err)
-		assert.Equal(t, wantSchedule, updated.Schedule)
 		assert.True(t, updated.TestSettings.Enabled)
 		require.Len(t, updated.TestSettings.Variations, 2)
 		assert.Equal(t, "template-a", updated.TestSettings.Variations[0].TemplateID)
@@ -857,14 +592,14 @@ func TestUpdateBroadcastRequest_Validate_AbsentFieldsPreserveStoredValues(t *tes
 	t.Run("explicit utm_parameters and metadata still replace the stored values", func(t *testing.T) {
 		stored := storedBroadcastWithOmittableFields()
 
-		updated, err := decode(t, `{
+		updated, err := editBroadcast(decode(t, `{
 			"workspace_id": "workspace123",
 			"id": "broadcast123",
 			"name": "Renamed",
 			"audience": {"list": "list123", "exclude_unsubscribed": true},
 			"utm_parameters": {"source": "blog"},
 			"metadata": {"origin": "console"}
-		}`).Validate(stored)
+		}`), stored)
 		require.NoError(t, err)
 		require.NotNil(t, updated.UTMParameters)
 		assert.Equal(t, domain.UTMParameters{Source: "blog"}, *updated.UTMParameters)
@@ -899,12 +634,9 @@ func TestUpdateBroadcastRequest_Validate_AudienceIsPatchedKeyByKey(t *testing.T)
 
 	t.Run("an audience naming only list keeps the stored segments and exclusion", func(t *testing.T) {
 		stored := storedBroadcastWithOmittableFields()
-		// Built as an independent literal, not read off the fixture: Validate mutates
-		// and returns the very broadcast it was given, so an expectation derived from
-		// stored would compare the result to itself and pass unconditionally.
 		wantSegments := []string{"segment-vip", "segment-fr"}
 
-		updated, err := decode(t, body(`, "audience": {"list": "list456"}`)).Validate(stored)
+		updated, err := editBroadcast(decode(t, body(`, "audience": {"list": "list456"}`)), stored)
 		require.NoError(t, err)
 		assert.Equal(t, "list456", updated.Audience.List, "the retargeting the caller did ask for must still land")
 		assert.Equal(t, wantSegments, updated.Audience.Segments, "dropping segment targeting sends to the whole list")
@@ -915,7 +647,7 @@ func TestUpdateBroadcastRequest_Validate_AudienceIsPatchedKeyByKey(t *testing.T)
 		stored := storedBroadcastWithOmittableFields()
 		wantSegments := []string{"segment-vip", "segment-fr"}
 
-		updated, err := decode(t, body("")).Validate(stored)
+		updated, err := editBroadcast(decode(t, body("")), stored)
 		require.NoError(t, err)
 		assert.Equal(t, "list123", updated.Audience.List)
 		assert.Equal(t, wantSegments, updated.Audience.Segments)
@@ -927,7 +659,7 @@ func TestUpdateBroadcastRequest_Validate_AudienceIsPatchedKeyByKey(t *testing.T)
 		stored := storedBroadcastWithOmittableFields()
 		wantSegments := []string{"segment-vip", "segment-fr"}
 
-		updated, err := decode(t, body(`, "audience": null`)).Validate(stored)
+		updated, err := editBroadcast(decode(t, body(`, "audience": null`)), stored)
 		require.NoError(t, err)
 		assert.Equal(t, "list123", updated.Audience.List)
 		assert.Equal(t, wantSegments, updated.Audience.Segments)
@@ -939,7 +671,7 @@ func TestUpdateBroadcastRequest_Validate_AudienceIsPatchedKeyByKey(t *testing.T)
 	t.Run("an explicitly empty segments array removes segment targeting", func(t *testing.T) {
 		stored := storedBroadcastWithOmittableFields()
 
-		updated, err := decode(t, body(`, "audience": {"segments": []}`)).Validate(stored)
+		updated, err := editBroadcast(decode(t, body(`, "audience": {"segments": []}`)), stored)
 		require.NoError(t, err)
 		assert.Empty(t, updated.Audience.Segments, "widening back to the whole list must stay expressible")
 		assert.Equal(t, "list123", updated.Audience.List, "the key the body left out is the stored one")
@@ -951,7 +683,7 @@ func TestUpdateBroadcastRequest_Validate_AudienceIsPatchedKeyByKey(t *testing.T)
 		stored.Status = domain.BroadcastStatusDraft
 		wantSegments := []string{"segment-vip", "segment-fr"}
 
-		updated, err := decode(t, body(`, "audience": {"exclude_unsubscribed": false}`)).Validate(stored)
+		updated, err := editBroadcast(decode(t, body(`, "audience": {"exclude_unsubscribed": false}`)), stored)
 		require.NoError(t, err)
 		assert.False(t, updated.Audience.ExcludeUnsubscribed, "asking for it must stay expressible; only the silent reset is the bug")
 		assert.Equal(t, "list123", updated.Audience.List)
@@ -962,7 +694,7 @@ func TestUpdateBroadcastRequest_Validate_AudienceIsPatchedKeyByKey(t *testing.T)
 		stored := storedBroadcastWithOmittableFields()
 		stored.Status = domain.BroadcastStatusDraft
 
-		updated, err := decode(t, body(`, "audience": {"list": "list456", "segments": ["segment-de"], "exclude_unsubscribed": false}`)).Validate(stored)
+		updated, err := editBroadcast(decode(t, body(`, "audience": {"list": "list456", "segments": ["segment-de"], "exclude_unsubscribed": false}`)), stored)
 		require.NoError(t, err)
 		assert.Equal(t, "list456", updated.Audience.List)
 		assert.Equal(t, []string{"segment-de"}, updated.Audience.Segments)
@@ -975,7 +707,7 @@ func TestUpdateBroadcastRequest_Validate_AudienceIsPatchedKeyByKey(t *testing.T)
 		stored := storedBroadcastWithOmittableFields()
 		stored.Audience.List = ""
 
-		updated, err := decode(t, body("")).Validate(stored)
+		updated, err := editBroadcast(decode(t, body("")), stored)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "list is required")
 		assert.Nil(t, updated)
@@ -988,12 +720,12 @@ func TestUpdateBroadcastRequest_Validate_AudienceIsPatchedKeyByKey(t *testing.T)
 		stored := storedBroadcastWithOmittableFields()
 		stored.Status = domain.BroadcastStatusDraft
 
-		updated, err := (&domain.UpdateBroadcastRequest{
+		updated, err := editBroadcast(&domain.UpdateBroadcastRequest{
 			WorkspaceID: "workspace123",
 			ID:          "broadcast123",
 			Name:        "Renamed",
 			Audience:    domain.AudienceSettings{List: "list456"},
-		}).Validate(stored)
+		}, stored)
 		require.NoError(t, err)
 		assert.Equal(t, "list456", updated.Audience.List)
 		assert.Empty(t, updated.Audience.Segments)
@@ -1716,81 +1448,6 @@ func TestAudienceSettings_ValueScan(t *testing.T) {
 	assert.Contains(t, err.Error(), "type assertion to []byte failed")
 }
 
-// TestScheduleSettings_SetScheduledDateTime tests the SetScheduledDateTime method
-func TestScheduleSettings_SetScheduledDateTime(t *testing.T) {
-	tests := []struct {
-		name     string
-		time     time.Time
-		timezone string
-		wantErr  bool
-		want     domain.ScheduleSettings
-	}{
-		{
-			name:     "valid time without timezone",
-			time:     time.Date(2023, 5, 15, 14, 30, 0, 0, time.UTC),
-			timezone: "",
-			wantErr:  false,
-			want: domain.ScheduleSettings{
-				ScheduledDate: "2023-05-15",
-				ScheduledTime: "14:30",
-				Timezone:      "",
-			},
-		},
-		{
-			name:     "valid time with timezone",
-			time:     time.Date(2023, 5, 15, 14, 30, 0, 0, time.UTC),
-			timezone: "America/New_York",
-			wantErr:  false,
-			want: domain.ScheduleSettings{
-				ScheduledDate: "2023-05-15",
-				ScheduledTime: "10:30", // Converted to Eastern Time (UTC-4 during DST)
-				Timezone:      "America/New_York",
-			},
-		},
-		{
-			name:     "zero time",
-			time:     time.Time{},
-			timezone: "",
-			wantErr:  false,
-			want: domain.ScheduleSettings{
-				ScheduledDate: "",
-				ScheduledTime: "",
-				Timezone:      "",
-			},
-		},
-		{
-			name:     "invalid timezone",
-			time:     time.Date(2023, 5, 15, 14, 30, 0, 0, time.UTC),
-			timezone: "Invalid/Timezone",
-			wantErr:  true,
-			want:     domain.ScheduleSettings{},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			settings := domain.ScheduleSettings{}
-			err := settings.SetScheduledDateTime(tt.time, tt.timezone)
-
-			if tt.wantErr {
-				require.Error(t, err)
-				return
-			}
-
-			require.NoError(t, err)
-			if tt.time.IsZero() {
-				assert.Empty(t, settings.ScheduledDate)
-				assert.Empty(t, settings.ScheduledTime)
-				assert.Empty(t, settings.Timezone)
-			} else {
-				assert.Equal(t, tt.want.ScheduledDate, settings.ScheduledDate)
-				assert.Equal(t, tt.want.ScheduledTime, settings.ScheduledTime)
-				assert.Equal(t, tt.want.Timezone, settings.Timezone)
-			}
-		})
-	}
-}
-
 // TestGetBroadcastsRequest_FromURLParams tests the FromURLParams method of GetBroadcastsRequest
 func TestGetBroadcastsRequest_FromURLParams(t *testing.T) {
 	tests := []struct {
@@ -1899,10 +1556,10 @@ func TestGetBroadcastsRequest_FromURLParams_StatusesAndSearch(t *testing.T) {
 		request := domain.GetBroadcastsRequest{}
 		err := request.FromURLParams(url.Values{
 			"workspace_id": {"ws1"},
-			"status":       {"processing,paused,testing"},
+			"status":       {"sending,paused,draft"},
 		})
 		require.NoError(t, err)
-		assert.Equal(t, []string{"processing", "paused", "testing"}, request.Statuses)
+		assert.Equal(t, []string{"sending", "paused", "draft"}, request.Statuses)
 		// For a multi-status request, Status stays empty rather than holding a
 		// malformed comma-joined value.
 		assert.Empty(t, request.Status)
@@ -1983,15 +1640,14 @@ func TestGetBroadcastsRequest_FromURLParams_StatusesAndSearch(t *testing.T) {
 func TestBroadcastStatus_IsValid(t *testing.T) {
 	valid := []domain.BroadcastStatus{
 		domain.BroadcastStatusDraft, domain.BroadcastStatusScheduled,
-		domain.BroadcastStatusProcessing, domain.BroadcastStatusPaused,
-		domain.BroadcastStatusProcessed, domain.BroadcastStatusCancelled,
-		domain.BroadcastStatusFailed, domain.BroadcastStatusTesting,
-		domain.BroadcastStatusTestCompleted, domain.BroadcastStatusWinnerSelected,
+		domain.BroadcastStatusSending, domain.BroadcastStatusPaused,
+		domain.BroadcastStatusCompleted, domain.BroadcastStatusCancelled,
+		domain.BroadcastStatusFailed,
 	}
 	for _, s := range valid {
 		assert.True(t, s.IsValid(), "expected %s to be valid", s)
 	}
-	for _, s := range []domain.BroadcastStatus{"", "Draft", "sending", "sent", "bogus"} {
+	for _, s := range []domain.BroadcastStatus{"", "Draft", "processing", "processed", "testing", "sent", "bogus"} {
 		assert.False(t, s.IsValid(), "expected %s to be invalid", s)
 	}
 }
@@ -2273,46 +1929,6 @@ func TestParseBoolParam(t *testing.T) {
 	}
 }
 
-// TestScheduleSettings_ValueScan tests the Value and Scan methods for ScheduleSettings
-func TestScheduleSettings_ValueScan(t *testing.T) {
-	// Test serialization
-	original := domain.ScheduleSettings{
-		IsScheduled:          true,
-		ScheduledDate:        "2023-12-31",
-		ScheduledTime:        "15:30",
-		Timezone:             "America/New_York",
-		UseRecipientTimezone: false,
-	}
-
-	// Test Value method
-	value, err := original.Value()
-	require.NoError(t, err)
-	assert.NotNil(t, value)
-
-	// Test Scan method
-	var scanned domain.ScheduleSettings
-	err = scanned.Scan(value)
-	require.NoError(t, err)
-
-	// Verify the scanned value matches the original
-	assert.Equal(t, original.IsScheduled, scanned.IsScheduled)
-	assert.Equal(t, original.ScheduledDate, scanned.ScheduledDate)
-	assert.Equal(t, original.ScheduledTime, scanned.ScheduledTime)
-	assert.Equal(t, original.Timezone, scanned.Timezone)
-	assert.Equal(t, original.UseRecipientTimezone, scanned.UseRecipientTimezone)
-
-	// Test scanning nil value
-	var nilTarget domain.ScheduleSettings
-	err = nilTarget.Scan(nil)
-	require.NoError(t, err)
-
-	// Test scanning invalid type
-	var invalidTarget domain.ScheduleSettings
-	err = invalidTarget.Scan("not-a-byte-array")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "type assertion to []byte failed")
-}
-
 // Additional ParseScheduledDateTime test cases to improve coverage
 func TestScheduleSettings_ParseScheduledDateTime_AdditionalCases(t *testing.T) {
 	// Test case for empty timezone (should default to UTC)
@@ -2428,11 +2044,10 @@ func TestUpdateBroadcastRequest_Validate_Additional(t *testing.T) {
 		Audience:    domain.AudienceSettings{
 			// Neither lists nor segments specified
 		},
-		Schedule:     existingBroadcast.Schedule,
 		TestSettings: existingBroadcast.TestSettings,
 	}
 
-	_, err := invalidAudienceRequest.Validate(&existingBroadcast)
+	_, err := editBroadcast(&invalidAudienceRequest, &existingBroadcast)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "list is required")
 }
@@ -3132,14 +2747,14 @@ func TestUpdateBroadcastRequest_WithDataFeed(t *testing.T) {
 			},
 		}
 
-		updated, err := req.Validate(existing)
+		updated, err := editBroadcast(req, existing)
 		require.NoError(t, err)
 		require.NotNil(t, updated.DataFeed)
 		assert.True(t, updated.DataFeed.GlobalFeed.Enabled)
 		assert.Equal(t, "https://api.example.com/feed", updated.DataFeed.GlobalFeed.URL)
 	})
 
-	t.Run("preserves GlobalFeedData when updating settings", func(t *testing.T) {
+	t.Run("a feed that changes loses what the previous one answered", func(t *testing.T) {
 		fetchedAt := time.Now().Add(-1 * time.Hour)
 		existing := &domain.Broadcast{
 			ID:          "bc123",
@@ -3172,7 +2787,7 @@ func TestUpdateBroadcastRequest_WithDataFeed(t *testing.T) {
 			},
 		}
 
-		updated, err := req.Validate(existing)
+		updated, err := editBroadcast(req, existing)
 		require.NoError(t, err)
 
 		// URL should be updated
@@ -3182,14 +2797,8 @@ func TestUpdateBroadcastRequest_WithDataFeed(t *testing.T) {
 		require.Len(t, updated.DataFeed.GlobalFeed.Headers, 1)
 		assert.Equal(t, "Auth", updated.DataFeed.GlobalFeed.Headers[0].Name)
 
-		// Cached data should be preserved
-		require.NotNil(t, updated.DataFeed.GlobalFeedData)
-		assert.Equal(t, "data", updated.DataFeed.GlobalFeedData["cached"])
-		assert.Equal(t, "CODE50", updated.DataFeed.GlobalFeedData["promo"])
-
-		// FetchedAt should be preserved
-		require.NotNil(t, updated.DataFeed.GlobalFeedFetchedAt)
-		assert.Equal(t, fetchedAt.Unix(), updated.DataFeed.GlobalFeedFetchedAt.Unix())
+		assert.Nil(t, updated.DataFeed.GlobalFeedData)
+		assert.Nil(t, updated.DataFeed.GlobalFeedFetchedAt)
 	})
 
 	t.Run("updates recipient feed while preserving global feed data", func(t *testing.T) {
@@ -3226,7 +2835,7 @@ func TestUpdateBroadcastRequest_WithDataFeed(t *testing.T) {
 			},
 		}
 
-		updated, err := req.Validate(existing)
+		updated, err := editBroadcast(req, existing)
 		require.NoError(t, err)
 
 		// Global feed settings should be preserved
@@ -3266,7 +2875,7 @@ func TestUpdateBroadcastRequest_WithDataFeed(t *testing.T) {
 			},
 		}
 
-		_, err := req.Validate(existing)
+		_, err := editBroadcast(req, existing)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "https")
 	})
@@ -3298,7 +2907,7 @@ func TestUpdateBroadcastRequest_WithDataFeed(t *testing.T) {
 			DataFeed:    nil, // Not updating data_feed
 		}
 
-		updated, err := req.Validate(existing)
+		updated, err := editBroadcast(req, existing)
 		require.NoError(t, err)
 
 		// Existing data_feed should be preserved
@@ -3314,7 +2923,7 @@ func TestUpdateBroadcastRequest_WithDataFeed(t *testing.T) {
 // A global feed that is switched off but carries data is a supported shape: it is how a client
 // supplies its own payload instead of having Notifuse fetch one, and the send path renders it on
 // the strength of the data being there. The cost of that is that nothing else ever clears the
-// payload — the fetcher only ever writes it, and this Validate carries it across every save — so
+// payload — the fetcher only ever writes it, and every save carries it — so
 // switching a live feed off is the one moment the response it left behind can be dropped. A feed
 // that was already off is the supply-your-own-data case and must keep what it was given, which is
 // why the clearing keys on the transition and not on the incoming Enabled alone.
@@ -3341,9 +2950,6 @@ func TestUpdateBroadcastRequest_Validate_GlobalFeedDataLifecycle(t *testing.T) {
 		return &b
 	}
 
-	// Built as independent literals, not read off the fixture: Validate mutates and returns the
-	// very broadcast it was handed, so an expectation derived from it compares a field to itself
-	// and holds no matter what Validate did.
 	wantData := domain.MapOfAny{"product": "Smart Watch", "sale_price": "$199"}
 	wantFetchedAt := time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
 
@@ -3385,7 +2991,7 @@ func TestUpdateBroadcastRequest_Validate_GlobalFeedDataLifecycle(t *testing.T) {
 	}`
 
 	t.Run("switching a live global feed off drops the response it left behind", func(t *testing.T) {
-		updated, err := decode(t, globalFeedOff).Validate(storedWithGlobalFeed(true))
+		updated, err := editBroadcast(decode(t, globalFeedOff), storedWithGlobalFeed(true))
 		require.NoError(t, err)
 
 		require.NotNil(t, updated.DataFeed)
@@ -3399,19 +3005,19 @@ func TestUpdateBroadcastRequest_Validate_GlobalFeedDataLifecycle(t *testing.T) {
 	})
 
 	t.Run("a body without data_feed keeps the cached payload", func(t *testing.T) {
-		updated, err := decode(t, renameOnly).Validate(storedWithGlobalFeed(true))
+		updated, err := editBroadcast(decode(t, renameOnly), storedWithGlobalFeed(true))
 		require.NoError(t, err)
 		assertPayloadPreserved(t, updated)
 	})
 
 	t.Run("a feed that was already off keeps the payload supplied with it", func(t *testing.T) {
-		updated, err := decode(t, globalFeedOff).Validate(storedWithGlobalFeed(false))
+		updated, err := editBroadcast(decode(t, globalFeedOff), storedWithGlobalFeed(false))
 		require.NoError(t, err)
 		assertPayloadPreserved(t, updated)
 	})
 
 	t.Run("a feed left switched on keeps its last response", func(t *testing.T) {
-		updated, err := decode(t, globalFeedOn).Validate(storedWithGlobalFeed(true))
+		updated, err := editBroadcast(decode(t, globalFeedOn), storedWithGlobalFeed(true))
 		require.NoError(t, err)
 		require.True(t, updated.DataFeed.GlobalFeed.Enabled)
 		assertPayloadPreserved(t, updated)
@@ -3419,19 +3025,19 @@ func TestUpdateBroadcastRequest_Validate_GlobalFeedDataLifecycle(t *testing.T) {
 }
 
 // A broadcast that keeps the list's unsubscribed contacts is a notice every member must
-// receive, so its emails offer no one-click unsubscribe (issue #484).
+// receive, so its emails offer no one-click unsubscribe.
 func TestBroadcast_SendsListUnsubscribeHeader(t *testing.T) {
 	t.Run("excludes unsubscribed contacts: header sent", func(t *testing.T) {
-		b := &domain.Broadcast{Audience: domain.AudienceSettings{List: "list-1", ExcludeUnsubscribed: true}}
+		b := &domain.Broadcast{Commercial: true}
 		assert.True(t, b.SendsListUnsubscribeHeader())
 	})
 
 	t.Run("includes unsubscribed contacts: no header", func(t *testing.T) {
-		b := &domain.Broadcast{Audience: domain.AudienceSettings{List: "list-1", ExcludeUnsubscribed: false}}
+		b := &domain.Broadcast{Commercial: false}
 		assert.False(t, b.SendsListUnsubscribeHeader())
 	})
 
-	t.Run("zero-value audience: no header, as it already mails unsubscribed contacts", func(t *testing.T) {
+	t.Run("a broadcast that says nothing: no header", func(t *testing.T) {
 		assert.False(t, (&domain.Broadcast{}).SendsListUnsubscribeHeader())
 	})
 
@@ -3442,8 +3048,8 @@ func TestBroadcast_SendsListUnsubscribeHeader(t *testing.T) {
 }
 
 func TestBroadcast_ListUnsubscribeURL(t *testing.T) {
-	sends := &domain.Broadcast{Audience: domain.AudienceSettings{List: "list-1", ExcludeUnsubscribed: true}}
-	notice := &domain.Broadcast{Audience: domain.AudienceSettings{List: "list-1", ExcludeUnsubscribed: false}}
+	sends := &domain.Broadcast{Commercial: true}
+	notice := &domain.Broadcast{Commercial: false}
 	withURL := map[string]interface{}{"oneclick_unsubscribe_url": "https://e.com/unsubscribe-oneclick?t=1"}
 
 	assert.Equal(t, "https://e.com/unsubscribe-oneclick?t=1", sends.ListUnsubscribeURL(withURL))
@@ -3532,16 +3138,6 @@ func TestBroadcast_Validate_VariationSenders(t *testing.T) {
 	})
 }
 
-func TestUpdateBroadcastRequest_TestSettingsProvided(t *testing.T) {
-	var withSettings domain.UpdateBroadcastRequest
-	require.NoError(t, json.Unmarshal([]byte(`{"workspace_id":"ws","id":"b1","name":"n","test_settings":{"enabled":false,"variations":[]}}`), &withSettings))
-	assert.True(t, withSettings.TestSettingsProvided())
-
-	var without domain.UpdateBroadcastRequest
-	require.NoError(t, json.Unmarshal([]byte(`{"workspace_id":"ws","id":"b1","name":"renamed"}`), &without))
-	assert.False(t, without.TestSettingsProvided())
-}
-
 func TestCheckVariationSenders(t *testing.T) {
 	promos := domain.NewEmailSender("promos@example.com", "Promos")
 	provider := &domain.EmailProvider{Senders: []domain.EmailSender{promos}}
@@ -3573,46 +3169,29 @@ func TestCheckVariationSenders(t *testing.T) {
 	})
 }
 
-func TestBroadcast_VariationsToSend(t *testing.T) {
-	b := &domain.Broadcast{TestSettings: domain.BroadcastTestSettings{Variations: []domain.BroadcastVariation{
-		{TemplateID: "tplA"}, {TemplateID: "tplB"},
-	}}}
-	assert.Len(t, b.VariationsToSend(), 2, "before a winner, every variation can still be sent")
-
-	winner := "tplB"
-	b.WinningTemplate = &winner
-	require.Len(t, b.VariationsToSend(), 1)
-	assert.Equal(t, "tplB", b.VariationsToSend()[0].TemplateID)
-}
-
 func TestUnscheduleBroadcastRequest_Validate(t *testing.T) {
 	assert.NoError(t, (&domain.UnscheduleBroadcastRequest{WorkspaceID: "w1", ID: "b1"}).Validate())
 	assert.EqualError(t, (&domain.UnscheduleBroadcastRequest{ID: "b1"}).Validate(), "workspace_id is required")
 	assert.EqualError(t, (&domain.UnscheduleBroadcastRequest{WorkspaceID: "w1"}).Validate(), "broadcast id is required")
 }
 
-// The API answers the error as the ValidationError it unwraps to, with the same
-// message as before the type existed.
-func TestBroadcastNotScheduledError_UnwrapsToAValidationError(t *testing.T) {
-	var err error = fmt.Errorf("unschedule: %w", &domain.BroadcastNotScheduledError{ID: "b1"})
-
-	var validation domain.ValidationError
-	require.ErrorAs(t, err, &validation)
-	assert.Equal(t, "the broadcast is not scheduled", validation.Message)
-	assert.Equal(t, "unschedule: validation error: the broadcast is not scheduled", err.Error())
-
-	var notScheduled *domain.BroadcastNotScheduledError
-	require.ErrorAs(t, err, &notScheduled)
-	assert.Equal(t, "b1", notScheduled.ID)
-
-	assert.False(t, errors.As(domain.NewValidationError("the broadcast is not scheduled"), &notScheduled),
-		"a plain ValidationError is not the typed refusal")
-}
-
-// A broadcast that keeps the unsubscribed still never mails an address that bounced or complained.
-func TestAudienceSettings_BlockingStatuses(t *testing.T) {
-	assert.ElementsMatch(t, []domain.ContactListStatus{domain.ContactListStatusUnsubscribed, domain.ContactListStatusBounced, domain.ContactListStatusComplained},
-		domain.AudienceSettings{ExcludeUnsubscribed: true}.BlockingStatuses())
-	assert.ElementsMatch(t, []domain.ContactListStatus{domain.ContactListStatusBounced, domain.ContactListStatusComplained},
-		domain.AudienceSettings{}.BlockingStatuses())
+func TestFillPreviousFieldsSaysWhyABroadcastIsPaused(t *testing.T) {
+	for _, cause := range []domain.BroadcastPauseCause{
+		domain.BroadcastPauseCauseDataFeedError, domain.BroadcastPauseCauseSenderRemoved, domain.BroadcastPauseCauseTemplateDeleted,
+		domain.BroadcastPauseCauseMonthlyCap, domain.BroadcastPauseCauseUpgrade, domain.BroadcastPauseCauseLate,
+	} {
+		broadcast := domain.Broadcast{Status: domain.BroadcastStatusPaused, PauseCause: cause}
+		broadcast.FillPreviousFields()
+		require.NotNil(t, broadcast.PauseReason, cause)
+		assert.NotEmpty(t, *broadcast.PauseReason, cause)
+	}
+	for _, cause := range []domain.BroadcastPauseCause{"", "unknown", domain.BroadcastPauseCauseUserManual} {
+		broadcast := domain.Broadcast{PauseCause: cause}
+		broadcast.FillPreviousFields()
+		assert.Nil(t, broadcast.PauseReason, cause)
+	}
+	stored := "Recipient feed failed"
+	broadcast := domain.Broadcast{PauseCause: domain.BroadcastPauseCauseDataFeedError, PauseReason: &stored}
+	broadcast.FillPreviousFields()
+	assert.Equal(t, "Recipient feed failed", *broadcast.PauseReason, "the previous version said more")
 }

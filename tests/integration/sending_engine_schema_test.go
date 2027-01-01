@@ -28,14 +28,27 @@ var sendingWorkspaceTables = []string{
 
 var sendingSystemTables = []string{"workspace_work", "engine_release_state"}
 
-// newWorkspaceDatabase returns the database of a new workspace, without the sending engine.
-func newWorkspaceDatabase(t *testing.T) *sql.DB {
+func newEmptyWorkspaceDatabase(t *testing.T) *sql.DB {
 	t.Helper()
 	cfg := testDatabaseConfig()
 	name := cfg.Prefix + "_ws_" + uniqueID("sending")
 	createEmptyDatabase(t, openAdmin(t, cfg), name)
-	db := openDatabase(t, cfg, name)
+	return openDatabase(t, cfg, name)
+}
+
+// newWorkspaceDatabase returns the database of a new workspace.
+func newWorkspaceDatabase(t *testing.T) *sql.DB {
+	t.Helper()
+	db := newEmptyWorkspaceDatabase(t)
 	require.NoError(t, intdb.InitializeWorkspaceDatabase(db))
+	return db
+}
+
+// newV46WorkspaceDatabase returns the database of a workspace that 46 left.
+func newV46WorkspaceDatabase(t *testing.T) *sql.DB {
+	t.Helper()
+	db := newEmptyWorkspaceDatabase(t)
+	applyV46Schema(t, db)
 	return db
 }
 
@@ -50,14 +63,6 @@ func runInOneTransaction(t *testing.T, db *sql.DB, statements []string) error {
 		}
 	}
 	return tx.Commit()
-}
-
-// newSendingWorkspace returns the database of a new workspace with the sending engine.
-func newSendingWorkspace(t *testing.T) *sql.DB {
-	t.Helper()
-	db := newWorkspaceDatabase(t)
-	require.NoError(t, runInOneTransaction(t, db, schema.SendingWorkspaceStatements()))
-	return db
 }
 
 func mustExec(t *testing.T, db *sql.DB, query string, args ...interface{}) {
@@ -90,23 +95,13 @@ func requireViolation(t *testing.T, err error, code, constraint string) {
 	assert.Equal(t, constraint, pgErr.Constraint)
 }
 
-// Until the engine is switched on, an installation has none of it.
-func TestNewInstallationHasNoSendingTables(t *testing.T) {
-	testutil.SkipIfShort(t)
-	workspace := newWorkspaceDatabase(t)
-	system := newMigrationSystem(t, openAdmin(t, testDatabaseConfig()))
-
-	assert.Empty(t, existingTables(t, workspace, sendingWorkspaceTables))
-	assert.Empty(t, existingTables(t, system.db, sendingSystemTables))
-}
-
 // An upgrade interrupted before the version is written runs again on the workspaces already
 // done. The rows of every new table stand for whatever a later step of the upgrade wrote.
 //
 // Requirements: SEND-191.
 func TestSendingSchemaRunsAgainOnAMigratedWorkspace(t *testing.T) {
 	testutil.SkipIfShort(t)
-	db := newWorkspaceDatabase(t)
+	db := newV46WorkspaceDatabase(t)
 
 	contactID := queryString(t, db, `INSERT INTO contacts (email) VALUES ('ada@example.test') RETURNING id`)
 	mustExec(t, db, `INSERT INTO lists (id, name) VALUES ('news', 'News')`)
@@ -180,7 +175,7 @@ func TestSendingSystemSchemaRunsAgain(t *testing.T) {
 // had, triggers and old index included.
 func TestSendingSchemaRollsBackAsAWhole(t *testing.T) {
 	testutil.SkipIfShort(t)
-	db := newWorkspaceDatabase(t)
+	db := newV46WorkspaceDatabase(t)
 	before := dumpWorkspaceSchema(t, db)
 
 	err := runInOneTransaction(t, db, append(schema.SendingWorkspaceStatements(), `SELECT 1 / 0`))
@@ -192,7 +187,7 @@ func TestSendingSchemaRollsBackAsAWhole(t *testing.T) {
 // which the new engine does before it sends.
 func TestSendingSchemaStopsHistoryTriggers(t *testing.T) {
 	testutil.SkipIfShort(t)
-	db := newWorkspaceDatabase(t)
+	db := newV46WorkspaceDatabase(t)
 	contactID := queryString(t, db, `INSERT INTO contacts (email) VALUES ('ada@example.test') RETURNING id`)
 	mustExec(t, db, `INSERT INTO webhook_subscriptions (id, name, url, secret, settings, enabled)
 		VALUES ('sub', 'sub', 'https://hooks.example.test', 'secret', '{"event_types": ["email.sent", "email.bounced"]}', true)`)
@@ -233,7 +228,7 @@ const insertPendingMessage = `INSERT INTO message_history (id, contact_email, ex
 // Requirements: SEND-102.
 func TestExternalIDIsUniqueAmongPendingMessagesOnly(t *testing.T) {
 	testutil.SkipIfShort(t)
-	db := newSendingWorkspace(t)
+	db := newWorkspaceDatabase(t)
 
 	mustExec(t, db, insertPendingMessage, "first", "order-1")
 	_, err := db.Exec(insertPendingMessage, "second", "order-1")
@@ -261,7 +256,7 @@ func TestExternalIDIsUniqueAmongPendingMessagesOnly(t *testing.T) {
 // the first is still being sent, and goes on if the first was cancelled.
 func TestSecondPendingInsertWaitsForTheFirst(t *testing.T) {
 	testutil.SkipIfShort(t)
-	db := newSendingWorkspace(t)
+	db := newWorkspaceDatabase(t)
 	ctx, cancel := context.WithTimeout(context.Background(), barrierTimeout)
 	defer cancel()
 
@@ -310,7 +305,7 @@ func TestSecondPendingInsertWaitsForTheFirst(t *testing.T) {
 // The write that records an accepted email must not fail on the identifier the provider chose.
 func TestLongProviderMessageIDIsStored(t *testing.T) {
 	testutil.SkipIfShort(t)
-	db := newSendingWorkspace(t)
+	db := newWorkspaceDatabase(t)
 	random := make([]byte, 5000)
 	_, err := rand.Read(random)
 	require.NoError(t, err)
@@ -324,7 +319,7 @@ func TestLongProviderMessageIDIsStored(t *testing.T) {
 
 func TestSuppressionIsFoundByAddressInAnyCase(t *testing.T) {
 	testutil.SkipIfShort(t)
-	db := newSendingWorkspace(t)
+	db := newWorkspaceDatabase(t)
 	mustExec(t, db, `INSERT INTO suppressions (address_hash, cause, active) VALUES (contact_opt_out_hash('Ada@Example.test'), 'hard_bounce', true)`)
 
 	for address, want := range map[string]int{"ada@example.test": 1, "ADA@EXAMPLE.TEST": 1, "bob@example.test": 0} {
@@ -334,7 +329,7 @@ func TestSuppressionIsFoundByAddressInAnyCase(t *testing.T) {
 
 func TestOptOutHashAcceptsUnsubscribeSource(t *testing.T) {
 	testutil.SkipIfShort(t)
-	db := newSendingWorkspace(t)
+	db := newWorkspaceDatabase(t)
 	const insert = `INSERT INTO contact_opt_out_hashes (email_hash, list_id, status, opted_out_at, source)
 		VALUES (contact_opt_out_hash($1::text || '@example.test'), 'news', 'unsubscribed', NOW(), $1)`
 
@@ -348,15 +343,14 @@ func TestOptOutHashAcceptsUnsubscribeSource(t *testing.T) {
 // A broadcast written with nothing but the columns that have always been required.
 func TestMinimalBroadcastIsAccepted(t *testing.T) {
 	testutil.SkipIfShort(t)
-	db := newSendingWorkspace(t)
-	mustExec(t, db, `INSERT INTO broadcasts (id, workspace_id, name, status, audience, schedule, test_settings, created_at, updated_at)
-		VALUES ('b', 'ws', 'B', 'draft', '{}', '{}', '{}', NOW(), NOW())`)
+	db := newWorkspaceDatabase(t)
+	mustExec(t, db, `INSERT INTO broadcasts (id, workspace_id, name, status, audience, test_settings, created_at, updated_at)
+		VALUES ('b', 'ws', 'B', 'draft', '{}', '{}', NOW(), NOW())`)
 
 	assert.JSONEq(t, `{
 		"commercial": true, "ab_phase": "none", "active_paused_seconds": 0, "test_paused_seconds": 0, "resume_seq": 0,
 		"departure_seq": 0, "copy_state": "none", "audience_total": 0, "settled_expired_count": 0, "settled_cancelled_count": 0,
 		"closure_seq": 0, "execution_attempts": 0, "relaunch_active": false
 	}`, queryString(t, db, `SELECT jsonb_strip_nulls(to_jsonb(b)
-		- ARRAY['id', 'workspace_id', 'name', 'status', 'audience', 'schedule', 'test_settings', 'created_at', 'updated_at',
-			'test_phase_recipient_count', 'winner_phase_recipient_count', 'enqueued_count'])::text FROM broadcasts b`))
+		- ARRAY['id', 'workspace_id', 'name', 'status', 'audience', 'test_settings', 'created_at', 'updated_at'])::text FROM broadcasts b`))
 }

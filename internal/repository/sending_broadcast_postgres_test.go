@@ -51,7 +51,7 @@ func stateStep(state domain.BroadcastState) sqlStep {
 	}
 	return read(`WHERE id = $1 AND deleted_at IS NULL AND execution_token = $2 AND execution_lease_until > clock_timestamp()`,
 		state.Name, string(state.Status), string(state.Phase), state.Copied, state.Commercial, jsonValue(state.Audience), jsonValue(state.Test), state.DepartureSeq, state.ResumeSeq,
-		state.Due, state.Lasted.Seconds(), state.Tested.Seconds(), state.CreationStopped, state.Ended, state.Winner, state.Relaunching, cursor)
+		state.Due, state.Late, state.Lasted.Seconds(), state.Tested.Seconds(), state.CreationStopped, state.Ended, state.Winner, state.Relaunching, cursor)
 }
 
 func jsonNumber(value int) string { return string(jsonValue(value)) }
@@ -108,7 +108,7 @@ func dueState() domain.BroadcastState {
 
 func departureSteps(before, locked domain.BroadcastState) []sqlStep {
 	return []sqlStep{
-		engineReady(), write(`SELECT set_config('transaction_timeout', $1, true)`), stateStep(before), read(`SELECT clock_timestamp()`, time.Now().UTC()),
+		engineReady(), write(`SELECT set_config('transaction_timeout', $1, true)`), stateStep(before), read(`SELECT statement_timestamp(), scheduled_at < statement_timestamp() - INTERVAL '24 hours'`, time.Now().UTC(), false),
 		write(`INSERT INTO broadcast_recipients`), write(`ANALYZE broadcast_recipients`), read(`EXISTS (SELECT 1 FROM lists WHERE id = $1 AND deleted_at IS NULL)`, true, true),
 		lockBroadcastStep, stateStep(locked),
 	}
@@ -132,6 +132,11 @@ func TestDepartureIsWholeOrNothing(t *testing.T) {
 		assert.ErrorIs(t, runSending(t, false, steps[:3], depart), domain.ErrBroadcastRunLost)
 		assert.ErrorIs(t, runSending(t, false, departureSteps(dueState(), paused), depart), domain.ErrBroadcastRunLost)
 		assert.ErrorIs(t, runSending(t, false, departureSteps(dueState(), departed), depart), domain.ErrBroadcastRunLost)
+	})
+	t.Run("late, or deleted, when it starts", func(t *testing.T) {
+		steps := departureSteps(dueState(), dueState())
+		assert.ErrorIs(t, runSending(t, false, with(steps[:3], read(steps[3].text, time.Now().UTC(), true)), depart), domain.ErrBroadcastRunLost)
+		assert.ErrorIs(t, runSending(t, false, with(steps[:3], steps[3].empty()), depart), domain.ErrBroadcastRunLost)
 	})
 	t.Run("taken from the run during the copy", func(t *testing.T) {
 		steps := departureSteps(dueState(), dueState())

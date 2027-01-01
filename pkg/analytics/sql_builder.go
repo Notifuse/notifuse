@@ -87,6 +87,9 @@ func (sb *SQLBuilder) BuildSQL(query Query, schema SchemaDefinition) (string, []
 
 	// Set FROM clause
 	selectBuilder = selectBuilder.From(schema.Name)
+	if schema.RowFilter != "" {
+		selectBuilder = selectBuilder.Where(schema.RowFilter)
+	}
 
 	// Add WHERE clauses for filters
 	timezone := query.GetDefaultTimezone()

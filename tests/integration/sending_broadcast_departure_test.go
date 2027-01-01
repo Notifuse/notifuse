@@ -98,7 +98,7 @@ func TestBroadcastWakesItsWorkspaceWhenItIsDue(t *testing.T) {
 	require.NotNil(t, due)
 	assert.WithinDuration(t, at, *due, time.Second)
 
-	require.NoError(t, b.control.Schedule(ctx, b.id, id, time.Time{}))
+	require.NoError(t, b.reschedule(id, time.Time{}))
 	run, err := b.repo.ClaimBroadcast(ctx, b.id, testLease, testDepartureLease)
 	require.NoError(t, err)
 	require.NotNil(t, run)
@@ -110,6 +110,109 @@ func TestBroadcastWakesItsWorkspaceWhenItIsDue(t *testing.T) {
 	assert.Nil(t, next(), "a deleted one never comes back")
 }
 
+// late moves the time of a scheduled broadcast to the past, as an outage does.
+func (b *sendingBench) late(id string, by time.Duration) {
+	b.t.Helper()
+	mustExec(b.t, b.db, `UPDATE broadcasts SET scheduled_at = clock_timestamp() - $2::interval, next_due_at = clock_timestamp() - $2::interval WHERE id = $1`,
+		id, fmt.Sprintf("%d milliseconds", by.Milliseconds()))
+}
+
+// Servers that were down for days find broadcasts whose time is long gone: what they say may no longer be true.
+//
+// Requirements: SEND-016, SEND-109.
+func TestBroadcastADayLateWaitsForItsUser(t *testing.T) {
+	ctx := context.Background()
+	const day = 24 * time.Hour
+	for name, test := range map[string]struct {
+		by            time.Duration
+		noIntegration bool
+		paused        bool
+	}{
+		"just under a day":            {by: day - 10*time.Minute},
+		"just over a day":             {by: day + time.Second, paused: true},
+		"a month":                     {by: 30 * day, paused: true},
+		"a month without integration": {by: 30 * day, noIntegration: true, paused: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := newBroadcastBench(t)
+			b.addSubscribers("news", 2)
+			id := b.addBroadcast(testBroadcast{})
+			b.late(id, test.by)
+			var integrations domain.Integrations
+			if test.noIntegration {
+				b.change(func(workspace *domain.Workspace) { integrations, workspace.Integrations = workspace.Integrations, nil })
+			}
+			_, err := b.broadcasts.Run(ctx, b.id, func() {})
+			require.NoError(t, err)
+			if !test.paused {
+				assert.Equal(t, "sending", b.broadcastField(id, "status"))
+				b.finishBroadcast(id)
+				assert.Len(t, b.marketing.received(), 2)
+				return
+			}
+			assert.Equal(t, "paused late true", b.broadcastField(id, "status || ' ' || pause_cause || ' ' || (next_due_at IS NULL AND execution_token IS NULL AND started_at IS NULL)"))
+			assert.Zero(t, b.copies(id))
+			run, err := b.repo.ClaimBroadcast(ctx, b.id, testLease, testDepartureLease)
+			require.NoError(t, err)
+			assert.Nil(t, run, "nothing but its user resumes it")
+
+			if test.noIntegration {
+				b.change(func(workspace *domain.Workspace) { workspace.Integrations = integrations })
+			}
+			require.NoError(t, b.control.Resume(ctx, b.id, id))
+			b.finishBroadcast(id)
+			assert.Len(t, b.marketing.received(), 2, "its user resumed it")
+			b.requireConsistent()
+		})
+	}
+}
+
+// The server that departs it read it a moment before the day was over.
+//
+// Requirements: SEND-109.
+func TestBroadcastThatBecomesLateDuringItsDepartureWaitsForItsUser(t *testing.T) {
+	ctx := context.Background()
+	b := newBroadcastBench(t)
+	b.addSubscribers("news", 2)
+	id := b.addBroadcast(testBroadcast{})
+	b.late(id, 23*time.Hour)
+	run := b.hold()
+	mustExec(t, b.db, `UPDATE broadcasts SET scheduled_at = scheduled_at - INTERVAL '2 hours'`)
+
+	require.ErrorIs(t, b.repo.DepartBroadcast(ctx, b.id, run, domain.BroadcastDeparture{Timezone: "UTC", Within: time.Minute}), domain.ErrBroadcastRunLost)
+	assert.Equal(t, "scheduled", b.broadcastField(id, "status"))
+	assert.Zero(t, b.copies(id))
+	mustExec(t, b.db, `UPDATE broadcasts SET execution_lease_until = clock_timestamp() - INTERVAL '1 second'`)
+	_, err := b.broadcasts.Run(ctx, b.id, func() {})
+	require.NoError(t, err)
+	assert.Equal(t, "paused late", b.broadcastField(id, "status || ' ' || pause_cause"))
+}
+
+// reschedule gives another date to a broadcast that is scheduled, by the draft.
+func (b *sendingBench) reschedule(id string, at time.Time) error {
+	if err := b.control.Draft(context.Background(), b.id, id); err != nil {
+		return err
+	}
+	return b.control.Schedule(context.Background(), b.id, id, at)
+}
+
+// The user gives a new date while a server is about to pause the broadcast for its delay.
+//
+// Requirements: SEND-016, SEND-109.
+func TestScheduleDuringThePauseOfALateBroadcastKeepsTheNewDate(t *testing.T) {
+	ctx := context.Background()
+	b := newBroadcastBench(t)
+	b.addSubscribers("news", 2)
+	id := b.addBroadcast(testBroadcast{})
+	b.late(id, 48*time.Hour)
+	run := b.hold()
+
+	require.NoError(t, b.reschedule(id, time.Now().Add(time.Hour)))
+	require.ErrorIs(t, b.repo.PauseBroadcastRun(ctx, b.id, run, domain.BroadcastPauseCauseLate), domain.ErrBroadcastRunLost)
+	assert.Equal(t, "scheduled true", b.broadcastField(id, "status || ' ' || (next_due_at = scheduled_at AND scheduled_at > clock_timestamp() + INTERVAL '50 minutes' AND pause_cause IS NULL)"))
+	b.requireConsistent()
+}
+
 // Requirements: SEND-016, SEND-076.
 func TestBroadcastScheduledLeavesAtTheTimeInForce(t *testing.T) {
 	b := newBroadcastBench(t)
@@ -119,17 +222,23 @@ func TestBroadcastScheduledLeavesAtTheTimeInForce(t *testing.T) {
 	mustExec(t, b.db, `UPDATE broadcasts SET status = 'draft', scheduled_at = NULL, next_due_at = NULL`)
 
 	require.NoError(t, b.control.Schedule(ctx, b.id, id, time.Now().Add(time.Hour)))
+	var refused *domain.ErrBroadcastActionRefused
+	require.ErrorAs(t, b.control.Schedule(ctx, b.id, id, time.Time{}), &refused, "a call sent twice does not move its date")
+	assert.Equal(t, domain.BroadcastRefusalStatus, refused.Reason)
 	run, err := b.repo.ClaimBroadcast(ctx, b.id, testLease, testDepartureLease)
 	require.NoError(t, err)
 	assert.Nil(t, run, "it is not its time")
 
+	require.NoError(t, b.reschedule(id, time.Now().Add(-48*time.Hour)))
+	assert.Equal(t, "true", b.broadcastField(id, "next_due_at = scheduled_at AND scheduled_at > clock_timestamp() - INTERVAL '1 minute'"), "a time that is past is now")
+
 	// It is put off while a server copies its audience.
-	require.NoError(t, b.control.Schedule(ctx, b.id, id, time.Time{}))
+	require.NoError(t, b.reschedule(id, time.Time{}))
 	copied := newBarrier(t, "the end of the copy")
 	hookBroadcasts(t, repository.SendingHooks{AfterAudienceCopy: copied.hook})
 	wait := inBackground(t, "the departure", func() { _, _ = b.broadcasts.Run(ctx, b.id, func() {}) })
 	copied.wait()
-	require.NoError(t, b.control.Schedule(ctx, b.id, id, time.Now().Add(2*time.Hour)))
+	require.NoError(t, b.reschedule(id, time.Now().Add(2*time.Hour)))
 	copied.open()
 	wait()
 	assert.Equal(t, "scheduled", b.broadcastField(id, "status"))
@@ -137,7 +246,7 @@ func TestBroadcastScheduledLeavesAtTheTimeInForce(t *testing.T) {
 	assert.Equal(t, "true", b.broadcastField(id, "next_due_at > clock_timestamp() + INTERVAL '1 hour'"))
 
 	// Brought forward, two servers look at it at once: it leaves once.
-	require.NoError(t, b.control.Schedule(ctx, b.id, id, time.Time{}))
+	require.NoError(t, b.reschedule(id, time.Time{}))
 	again := newBarrier(t, "the end of the next copy")
 	hookBroadcasts(t, repository.SendingHooks{AfterAudienceCopy: again.hook})
 	other := inBackground(t, "the other server", func() { _, _ = b.broadcasts.Run(ctx, b.id, func() {}) })
@@ -161,11 +270,13 @@ func TestBroadcastWithoutTransactionalIntegrationStaysScheduled(t *testing.T) {
 			b.addSubscribers("news", 2)
 			id := b.addBroadcast(testBroadcast{})
 			b.disable(missing, true)
+			mustExec(t, b.db, `UPDATE broadcasts SET status = 'draft'`)
 			for name, at := range map[string]time.Time{"now": {}, "later": time.Now().Add(time.Hour)} {
 				var refused *domain.ErrBroadcastActionRefused
 				require.ErrorAs(t, b.control.Schedule(ctx, b.id, id, at), &refused, name)
 				assert.Equal(t, domain.BroadcastRefusalNoIntegration, refused.Reason)
 			}
+			mustExec(t, b.db, `UPDATE broadcasts SET status = 'scheduled'`)
 			b.moveBroadcasts()
 			b.moveBroadcasts()
 			assert.Equal(t, "scheduled 0", b.broadcastField(id, "status || ' ' || execution_attempts"), "waiting is not a failure")
@@ -180,7 +291,7 @@ func TestBroadcastWithoutTransactionalIntegrationStaysScheduled(t *testing.T) {
 
 func TestBroadcastPauseDuringTheAudienceCopyIsImmediate(t *testing.T) {
 	ctx := context.Background()
-	offers := domain.AudienceSettings{List: "offers", ExcludeUnsubscribed: true}
+	offers := "offers"
 	for name, tt := range map[string]struct {
 		act    func(*sendingBench, string) error
 		status string
@@ -190,19 +301,19 @@ func TestBroadcastPauseDuringTheAudienceCopyIsImmediate(t *testing.T) {
 	}{
 		"pause": {func(b *sendingBench, id string) error { return b.control.Pause(ctx, b.id, id) }, "paused",
 			func(b *sendingBench, id string) error {
-				if err := b.control.Edit(ctx, b.id, id, sending.BroadcastEdit{Audience: &offers}); err != nil {
+				if err := b.control.Edit(ctx, b.id, id, domain.BroadcastEdit{List: &offers}); err != nil {
 					return err
 				}
 				return b.control.Resume(ctx, b.id, id)
 			}, 1},
 		"cancel": {func(b *sendingBench, id string) error { return b.control.Cancel(ctx, b.id, id) }, "cancelled", nil, 0},
 		"put off": {func(b *sendingBench, id string) error {
-			return b.control.Schedule(ctx, b.id, id, time.Now().Add(time.Hour))
+			return b.reschedule(id, time.Now().Add(time.Hour))
 		}, "scheduled", nil, 0},
 		"draft": {func(b *sendingBench, id string) error { return b.control.Draft(ctx, b.id, id) }, "draft",
 			func(b *sendingBench, id string) error { return b.control.Schedule(ctx, b.id, id, time.Time{}) }, 3},
 		"another list": {func(b *sendingBench, id string) error {
-			return b.control.Edit(ctx, b.id, id, sending.BroadcastEdit{Audience: &offers})
+			return b.control.Edit(ctx, b.id, id, domain.BroadcastEdit{List: &offers})
 		}, "scheduled", func(*sendingBench, string) error { return nil }, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -380,10 +491,11 @@ func TestBroadcastListDeletedDuringTheAudienceCopyEndsAsFailed(t *testing.T) {
 			assert.Zero(t, b.copies(id))
 
 			var refused *domain.ErrBroadcastActionRefused
-			require.ErrorAs(t, b.control.Relaunch(ctx, b.id, id), &refused, "there is no copy to go on with")
+			require.ErrorAs(t, b.relaunch(id), &refused, "there is no copy to go on with")
 			repository.SetSendingHooks(nil)
 			require.NoError(t, b.control.Draft(ctx, b.id, id))
-			require.NoError(t, b.control.Edit(ctx, b.id, id, sending.BroadcastEdit{Audience: &domain.AudienceSettings{List: "offers", ExcludeUnsubscribed: true}}))
+			offers, all := "offers", []string{}
+			require.NoError(t, b.control.Edit(ctx, b.id, id, domain.BroadcastEdit{List: &offers, Segments: &all}))
 			require.NoError(t, b.control.Schedule(ctx, b.id, id, time.Time{}))
 			b.finishBroadcast(id)
 			assert.Len(t, b.marketing.received(), 3)

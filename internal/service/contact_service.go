@@ -14,16 +14,12 @@ type ContactService struct {
 	repo                    domain.ContactRepository
 	workspaceRepo           domain.WorkspaceRepository
 	authService             domain.AuthService
-	messageHistoryRepo      domain.MessageHistoryRepository
 	inboundWebhookEventRepo domain.InboundWebhookEventRepository
 	contactListRepo         domain.ContactListRepository
 	contactTimelineRepo     domain.ContactTimelineRepository
 	// webAnalyticsRepo is optional: installs without the feature wired still
 	// delete contacts normally.
-	webAnalyticsRepo domain.WebAnalyticsRepository
-	// emailQueueRepo is nil only in test harnesses that do not exercise deletion;
-	// app wiring always supplies it.
-	emailQueueRepo          domain.EmailQueueRepository
+	webAnalyticsRepo        domain.WebAnalyticsRepository
 	customEventRepo         domain.CustomEventRepository
 	segmentRepo             domain.SegmentRepository
 	contactSegmentQueueRepo domain.ContactSegmentQueueRepository
@@ -31,8 +27,8 @@ type ContactService struct {
 	// webhook deliveries carrying the address, opt-out hashes. Set by
 	// SetErasureRepository; app wiring always supplies it.
 	erasureRepo domain.ContactErasureRepository
-	// sendErasureRepo erases what the sending engine keeps. It is nil while the engine is not used. Set by
-	// SetSendErasureRepository.
+	// sendErasureRepo erases what the sending engine keeps, the message history included. Set by
+	// SetSendErasureRepository; app wiring always supplies it.
 	sendErasureRepo domain.SendErasureRepository
 	// companyRepo and companyLinkRepo write the companies field of contacts.upsert and of an
 	// import line. Set by SetCompanyRepositories; app wiring always supplies them.
@@ -143,12 +139,10 @@ func NewContactService(
 	repo domain.ContactRepository,
 	workspaceRepo domain.WorkspaceRepository,
 	authService domain.AuthService,
-	messageHistoryRepo domain.MessageHistoryRepository,
 	inboundWebhookEventRepo domain.InboundWebhookEventRepository,
 	contactListRepo domain.ContactListRepository,
 	contactTimelineRepo domain.ContactTimelineRepository,
 	webAnalyticsRepo domain.WebAnalyticsRepository,
-	emailQueueRepo domain.EmailQueueRepository,
 	customEventRepo domain.CustomEventRepository,
 	segmentRepo domain.SegmentRepository,
 	contactSegmentQueueRepo domain.ContactSegmentQueueRepository,
@@ -158,12 +152,10 @@ func NewContactService(
 		repo:                    repo,
 		workspaceRepo:           workspaceRepo,
 		authService:             authService,
-		messageHistoryRepo:      messageHistoryRepo,
 		inboundWebhookEventRepo: inboundWebhookEventRepo,
 		contactListRepo:         contactListRepo,
 		contactTimelineRepo:     contactTimelineRepo,
 		webAnalyticsRepo:        webAnalyticsRepo,
-		emailQueueRepo:          emailQueueRepo,
 		customEventRepo:         customEventRepo,
 		segmentRepo:             segmentRepo,
 		contactSegmentQueueRepo: contactSegmentQueueRepo,
@@ -327,7 +319,7 @@ func (s *ContactService) DeleteContact(ctx context.Context, workspaceID string, 
 			"Insufficient permissions: write access to contacts required",
 		)
 	}
-	if s.erasureRepo == nil {
+	if s.erasureRepo == nil || s.sendErasureRepo == nil {
 		return fmt.Errorf("failed to delete contact: the erasure repository is not configured")
 	}
 
@@ -349,39 +341,13 @@ func (s *ContactService) DeleteContact(ctx context.Context, workspaceID string, 
 	}
 	alive := domain.ErasureScope{ContactID: contact.ID, Email: contact.Email, ContactAlive: true}
 
-	if s.sendErasureRepo != nil {
-		if err := s.sendErasureRepo.EndContactEmails(ctx, workspaceID, alive); err != nil {
-			s.logger.WithField("contact_id", contact.ID).Error(fmt.Sprintf("Failed to end the emails of the contact: %v", err))
-			return fmt.Errorf("failed to end the emails of the contact: %w", err)
-		}
-	}
-
-	// Queued mail goes next. Every other step below cleans up a row that already
-	// exists; this is the only one that stops something from still happening, and
-	// every moment it waits is a moment a worker can claim a row and send to the
-	// address we were asked to erase.
-	//
-	// Fatal on error: reporting a contact as deleted while their mail is still on
-	// its way to them is precisely the outcome this prevents.
-	//
-	// It does not close the window entirely: a row written after this step is removed
-	// by the second pass that follows the contact row, and the send path checks the
-	// contact before it sends.
-	if s.emailQueueRepo != nil {
-		if _, err := s.emailQueueRepo.DeleteForContact(ctx, workspaceID, alive); err != nil {
-			s.logger.WithField("contact_id", contact.ID).Error(fmt.Sprintf("Failed to delete queued emails: %v", err))
-			return fmt.Errorf("failed to delete queued emails: %w", err)
-		}
-	}
-
-	// Delete related data first. The messages of the sending engine wait for the contact row to
-	// be gone: an attempt under way would write in them again, and nothing would link them to
-	// the contact any more.
-	if s.sendErasureRepo == nil {
-		if err := s.messageHistoryRepo.DeleteForContact(ctx, workspaceID, alive); err != nil {
-			s.logger.WithField("contact_id", contact.ID).Error(fmt.Sprintf("Failed to delete message history: %v", err))
-			return fmt.Errorf("failed to delete message history: %w", err)
-		}
+	// The emails that wait end first: this is the only step that stops something from still happening.
+	// Fatal on error: a contact must not be reported as deleted while their mail is still on its way.
+	// The messages themselves wait for the contact row to be gone: an attempt under way would write in them
+	// again, and nothing would link them to the contact any more.
+	if err := s.sendErasureRepo.EndContactEmails(ctx, workspaceID, alive); err != nil {
+		s.logger.WithField("contact_id", contact.ID).Error(fmt.Sprintf("Failed to end the emails of the contact: %v", err))
+		return fmt.Errorf("failed to end the emails of the contact: %w", err)
 	}
 
 	if err := s.inboundWebhookEventRepo.DeleteForContact(ctx, workspaceID, alive); err != nil {
@@ -398,8 +364,8 @@ func (s *ContactService) DeleteContact(ctx context.Context, workspaceID string, 
 	//
 	// One short transaction holds what must not be seen half-done: the contact's opt-outs
 	// survive them as hashes, written by the statement that deletes their contact_lists
-	// rows (a later import of the address must not subscribe someone who unsubscribed,
-	// bounced or complained), under the address read again with the row locked; with
+	// rows (a later import of the address must not subscribe someone who unsubscribed;
+	// what blocks the address is kept apart, by its hash), under the address read again with the row locked; with
 	// forget_opt_outs, nothing is kept, not even a hash an earlier, interrupted attempt
 	// recorded. A contact already gone must NOT abort the rest: another call got there
 	// first, and what follows is idempotent. But that call may have kept the opt-outs this
@@ -497,30 +463,29 @@ func (s *ContactService) finishDeletionOfGoneContact(ctx context.Context, worksp
 	return nil
 }
 
+var errErasureNotConfigured = errors.New("failed to erase the contact: the erasure repository is not configured")
+
 // EraseDeletedContact finishes an erasure request whose contact row is gone: the retention
-// purge deleted it with its list rows (opt-outs kept as hashes), segment memberships and
-// queued mail in one transaction, or a manual deletion stopped after it. List rows are not
+// purge deleted it with its list rows (opt-outs kept as hashes) and segment memberships
+// in one transaction, or a manual deletion stopped after it. List rows are not
 // touched here: any that exist belong to a contact created since, and may be opt-outs the
 // restore trigger just put back. It is idempotent, so a run that stopped half-way finishes
 // it. It does not authenticate: the purge worker calls it, never a request.
 func (s *ContactService) EraseDeletedContact(ctx context.Context, workspaceID string, request domain.ErasureRequest) error {
-	if s.erasureRepo == nil {
-		return fmt.Errorf("failed to erase the contact: the erasure repository is not configured")
+	if s.erasureRepo == nil || s.sendErasureRepo == nil {
+		return errErasureNotConfigured
 	}
 	return s.finishErasure(ctx, workspaceID, request)
 }
 
 // EraseDeletedContacts is EraseDeletedContact for several requests, and returns the errors of those that
-// failed, by request. Finding the webhook deliveries of a contact reads their whole table: with the
-// sending engine, which writes many, they are deleted for all the contacts at once, and no request is
-// removed before that succeeded.
+// failed, by request. Finding the webhook deliveries of a contact reads their whole table: they are
+// deleted for all the contacts at once, and no request is removed before that succeeded.
 func (s *ContactService) EraseDeletedContacts(ctx context.Context, workspaceID string, requests []domain.ErasureRequest) map[string]error {
 	failures := map[string]error{}
 	if s.sendErasureRepo == nil || s.erasureRepo == nil {
 		for _, request := range requests {
-			if err := s.EraseDeletedContact(ctx, workspaceID, request); err != nil {
-				failures[request.ID] = err
-			}
+			failures[request.ID] = errErasureNotConfigured
 		}
 		return failures
 	}
@@ -588,26 +553,14 @@ func (s *ContactService) erase(ctx context.Context, workspaceID string, request 
 }
 
 // eraseByAddress erases the request's rows in the tables that keep an address beside the
-// contact id: queued emails, message history, provider events, webhook deliveries and web
+// contact id: message history, provider events, webhook deliveries and web
 // analytics rows. For a request with a contact id it is also the second pass over the first
 // three: a row written between the first pass and the deletion of the contact row. It reports
 // false while the sending engine still holds an email of the contact.
 func (s *ContactService) eraseByAddress(ctx context.Context, workspaceID string, scope domain.ErasureScope, deliveries bool) (bool, error) {
-	if s.emailQueueRepo != nil {
-		if _, err := s.emailQueueRepo.DeleteForContact(ctx, workspaceID, scope); err != nil {
-			return false, fmt.Errorf("failed to delete queued emails: %w", err)
-		}
-	}
-	erased := true
-	if s.sendErasureRepo == nil {
-		if err := s.messageHistoryRepo.DeleteForContact(ctx, workspaceID, scope); err != nil {
-			return false, fmt.Errorf("failed to delete message history: %w", err)
-		}
-	} else {
-		var err error
-		if erased, err = s.sendErasureRepo.EraseContactEmails(ctx, workspaceID, scope); err != nil {
-			return false, fmt.Errorf("failed to erase the emails of the contact: %w", err)
-		}
+	erased, err := s.sendErasureRepo.EraseContactEmails(ctx, workspaceID, scope)
+	if err != nil {
+		return false, fmt.Errorf("failed to erase the emails of the contact: %w", err)
 	}
 	if err := s.inboundWebhookEventRepo.DeleteForContact(ctx, workspaceID, scope); err != nil {
 		return false, fmt.Errorf("failed to delete webhook events: %w", err)

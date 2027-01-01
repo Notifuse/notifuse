@@ -180,16 +180,4 @@ func TestAutomationRepository_JourneysAreKeyedByContactID(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
-
-	t.Run("a reply exits the journeys of the contact an id designates", func(t *testing.T) {
-		_, mock, repo := setupAutomationMock(t)
-		mock.ExpectQuery(`(?s)UPDATE contact_automations\s+SET status = 'exited', scheduled_at = NULL, exit_reason = \$1\s+WHERE contact_id = \$2::uuid\s+AND status = 'active'`).
-			WithArgs("replied", journeyContactID, entered, sqlmock.AnyArg()).
-			WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(1))
-
-		n, err := repo.ExitContactJourneysOnReply(ctx, "ws-1", journeyContactID, nil, "replied", entered)
-		require.NoError(t, err)
-		assert.Equal(t, 1, n)
-		require.NoError(t, mock.ExpectationsWereMet())
-	})
 }

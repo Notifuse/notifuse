@@ -467,16 +467,16 @@ func (e *ErrWorkspaceQuotaReached) Error() string {
 // applySESSendingContext, or anything else on the send path; WorkspaceSettings.ResolveEndpoint,
 // GetWorkspaceByCustomDomain or any other read that resolves a live tracking, unsubscribe or
 // blog URL; magic-code login, which stays available unconditionally and is what makes gating
-// SSO survivable; PauseBroadcast or PauseForCircuitBreaker; the MaxUsers seat check, which is
+// SSO survivable; the pause of a broadcast; the MaxUsers seat check, which is
 // never licensed; or any code path that deletes data.
 //
 // The audit recorder (G6) is reached from the HTTP audit middleware after a response is
 // written, and from the retention purge to record that it purged; it is not reached from any
-// of the paths above. PauseForCircuitBreaker in particular stays unrecorded for that reason:
-// it runs on the send path, and recording it would put a licence read there.
+// of the paths above. A broadcast that the sending engine pauses in particular stays unrecorded
+// for that reason: it does so on the send path, and recording it would put a licence read there.
 //
 // One indirect read may reach two of those paths, and it is allowed because it refuses
-// nothing: the system emails, the magic-code email and the broadcast-paused alert among them,
+// nothing: the system emails, the magic-code email and the alert about email integrations that stopped among them,
 // may print the brand name, which the mailer takes from the display gate at send time. That
 // read never fails and never blocks the send. It can wait, at most, for one bounded retry of
 // the licence key read, and only while that key could not be read; whatever happens, the

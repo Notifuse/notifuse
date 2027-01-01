@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/lib/pq"
@@ -16,32 +15,19 @@ import (
 
 type contactErasureRepository struct {
 	workspaceRepo domain.WorkspaceRepository
-	// sendingSchema tells that the workspaces have the tables of the sending engine.
-	sendingSchema bool
-}
-
-// ContactErasureOption changes how the contact erasure repository works.
-type ContactErasureOption func(*contactErasureRepository)
-
-// WithSendingSchema makes it forget what the sending engine knows of an address as well.
-func WithSendingSchema() ContactErasureOption {
-	return func(r *contactErasureRepository) { r.sendingSchema = true }
 }
 
 // NewContactErasureRepository creates the PostgreSQL contact erasure repository.
-func NewContactErasureRepository(workspaceRepo domain.WorkspaceRepository, options ...ContactErasureOption) domain.ContactErasureRepository {
-	r := &contactErasureRepository{workspaceRepo: workspaceRepo}
-	for _, option := range options {
-		option(r)
-	}
-	return r
+func NewContactErasureRepository(workspaceRepo domain.WorkspaceRepository) domain.ContactErasureRepository {
+	return &contactErasureRepository{workspaceRepo: workspaceRepo}
 }
 
 // The hash is computed by contact_opt_out_hash() in SQL only, never in Go: Go's
 // strings.ToLower and PostgreSQL's lower() can differ, and the restore trigger hashes with
 // the SQL function. The rows are deleted and hashed in one statement: the DELETE locks them,
 // so an opt-out written meanwhile waits and is then either hashed or never deleted. $1 is
-// the contact, $2 the address it holds (read under the lock on its row), $3 the source.
+// the contact, $2 the address it holds (read under the lock on its row), $3 the source. Only an
+// unsubscribe is kept: nothing else closes a list, and nothing else replaces one.
 const deleteListRowsKeepingOptOutsSQL = `WITH gone AS (
 		DELETE FROM contact_lists WHERE contact_id = $1::uuid
 		RETURNING list_id, status, deleted_at, updated_at
@@ -49,17 +35,11 @@ const deleteListRowsKeepingOptOutsSQL = `WITH gone AS (
 	INSERT INTO contact_opt_out_hashes (email_hash, list_id, status, removed, opted_out_at, recorded_at, source)
 	SELECT contact_opt_out_hash($2), gone.list_id, gone.status, gone.deleted_at IS NOT NULL, gone.updated_at, NOW(), $3
 	FROM gone
-	WHERE gone.status IN ('unsubscribed', 'bounced', 'complained')
+	WHERE gone.status = 'unsubscribed'
 	ON CONFLICT (email_hash, list_id) DO UPDATE
 	SET status = EXCLUDED.status, removed = EXCLUDED.removed, opted_out_at = EXCLUDED.opted_out_at,
 		recorded_at = EXCLUDED.recorded_at, source = EXCLUDED.source
-	WHERE EXCLUDED.opted_out_at >= contact_opt_out_hashes.opted_out_at`
-
-// onlyUnsubscribes makes a statement that keeps the opt-outs of deleted contacts keep the unsubscribes alone,
-// for the sending engine: nothing else closes a list, and a bounce must not replace an unsubscribe.
-var onlyUnsubscribes = strings.NewReplacer(
-	`.status IN ('unsubscribed', 'bounced', 'complained')`, `.status = 'unsubscribed'`,
-	`WHERE EXCLUDED.opted_out_at >= contact_opt_out_hashes.opted_out_at`, `WHERE EXCLUDED.opted_out_at >= contact_opt_out_hashes.opted_out_at OR contact_opt_out_hashes.status <> 'unsubscribed'`)
+	WHERE EXCLUDED.opted_out_at >= contact_opt_out_hashes.opted_out_at OR contact_opt_out_hashes.status <> 'unsubscribed'`
 
 const forgetOptOutHashesSQL = `DELETE FROM contact_opt_out_hashes WHERE email_hash = contact_opt_out_hash($1)`
 
@@ -83,12 +63,9 @@ var forgetAddressSQL = []string{
 	`DELETE FROM soft_bounces WHERE address_hash = contact_opt_out_hash($1)`,
 }
 
-// forgetAddress runs the statements that forget an address, when the workspaces have what they delete.
-func (r *contactErasureRepository) forgetAddress(ctx context.Context, tx *sql.Tx, email string, forgetAddressSQL []string) error {
-	if !r.sendingSchema {
-		return nil
-	}
-	for _, statement := range forgetAddressSQL {
+// forgetAddress runs the statements that forget an address, or leave of it what still stops it.
+func forgetAddress(ctx context.Context, tx *sql.Tx, email string, statements []string) error {
+	for _, statement := range statements {
 		if _, err := tx.ExecContext(ctx, statement, email); err != nil {
 			return fmt.Errorf("failed to forget the address: %w", err)
 		}
@@ -226,7 +203,7 @@ func (r *contactErasureRepository) DeleteContact(ctx context.Context, workspaceI
 	}
 
 	if forgetOptOuts {
-		if err := r.forgetAddress(ctx, tx, email, forgetAddressSQL); err != nil {
+		if err := forgetAddress(ctx, tx, email, forgetAddressSQL); err != nil {
 			return "", false, err
 		}
 		// Nothing is kept, not even a hash an earlier, interrupted attempt recorded.
@@ -237,14 +214,10 @@ func (r *contactErasureRepository) DeleteContact(ctx context.Context, workspaceI
 			return "", false, fmt.Errorf("failed to delete contact list relationships: %w", err)
 		}
 	} else {
-		if err := r.forgetAddress(ctx, tx, email, leaveAddressSQL); err != nil {
+		if err := forgetAddress(ctx, tx, email, leaveAddressSQL); err != nil {
 			return "", false, err
 		}
-		statement := deleteListRowsKeepingOptOutsSQL
-		if r.sendingSchema {
-			statement = onlyUnsubscribes.Replace(statement)
-		}
-		if _, err := tx.ExecContext(ctx, statement, request.ContactID, email, string(source)); err != nil {
+		if _, err := tx.ExecContext(ctx, deleteListRowsKeepingOptOutsSQL, request.ContactID, email, string(source)); err != nil {
 			return "", false, fmt.Errorf("failed to record opt-out hashes: %w", err)
 		}
 	}
@@ -275,18 +248,12 @@ func (r *contactErasureRepository) ForgetOptOutHashes(ctx context.Context, works
 	if err != nil {
 		return fmt.Errorf("failed to get workspace connection: %w", err)
 	}
-	if !r.sendingSchema {
-		if _, err := db.ExecContext(ctx, forgetOptOutHashesSQL, email); err != nil {
-			return fmt.Errorf("failed to forget opt-out hashes: %w", err)
-		}
-		return nil
-	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("failed to begin transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := r.forgetAddress(ctx, tx, email, forgetAddressSQL); err != nil {
+	if err := forgetAddress(ctx, tx, email, forgetAddressSQL); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, forgetOptOutHashesSQL, email); err != nil {
@@ -413,15 +380,11 @@ func (r *contactErasureRepository) PurgeOptOutHashes(ctx context.Context, worksp
 	if err != nil {
 		return 0, fmt.Errorf("failed to get workspace connection: %w", err)
 	}
-	if r.sendingSchema {
-		if _, err := db.ExecContext(ctx, keepHeldOptOutsSQL, recordedBefore); err != nil {
-			return 0, fmt.Errorf("failed to keep the opt-out hashes of contacts: %w", err)
-		}
+	if _, err := db.ExecContext(ctx, keepHeldOptOutsSQL, recordedBefore); err != nil {
+		return 0, fmt.Errorf("failed to keep the opt-out hashes of contacts: %w", err)
 	}
-	if r.sendingSchema {
-		if err := purgeLoneAddresses(ctx, db, recordedBefore); err != nil {
-			return 0, err
-		}
+	if err := purgeLoneAddresses(ctx, db, recordedBefore); err != nil {
+		return 0, err
 	}
 	result, err := db.ExecContext(ctx, purgeOptOutHashesSQL, recordedBefore)
 	if err != nil {

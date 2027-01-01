@@ -26,12 +26,28 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// broadcastStatusAndAudience reads a broadcast through the API: its status, and how many contacts it is for.
+func broadcastStatusAndAudience(t *testing.T, client *testutil.APIClient, broadcastID string) (string, int) {
+	t.Helper()
+	resp, err := client.GetBroadcast(broadcastID)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	var body struct {
+		Broadcast struct {
+			Status        string `json:"status"`
+			AudienceTotal int    `json:"audience_total"`
+		} `json:"broadcast"`
+	}
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
+	return body.Broadcast.Status, body.Broadcast.AudienceTotal
+}
+
 // TestSegmentQueueDrainsUnderConcurrentEngagement is a regression guard for
 // the segment-queue write path under realistic concurrent load. With a
 // broadcast send + simulated /opens + simulated delivery-webhook UPDATEs all
 // firing against the same workspace, it asserts that:
 //
-//   1. The broadcast reaches `processed` within the deadline.
+//   1. The broadcast reaches `completed` within the deadline.
 //   2. The workspace pool's connection count never drops to zero mid-run
 //      (precursor to `sql: database is closed`).
 //   3. contact_segment_queue drains to ≤50% of contacts within the drain
@@ -60,6 +76,7 @@ func TestSegmentQueueDrainsUnderConcurrentEngagement(t *testing.T) {
 		return app.NewApp(c)
 	})
 	defer suite.Cleanup()
+	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(context.Background()))
 
 	client := suite.APIClient
 	factory := suite.DataFactory
@@ -193,8 +210,8 @@ func TestSegmentQueueDrainsUnderConcurrentEngagement(t *testing.T) {
 	var broadcastStatus string
 	var enqueued int
 	for time.Now().Before(deadline) {
-		broadcastStatus, enqueued = getBroadcastStatusAndEnqueued(t, client, bc.ID)
-		if broadcastStatus == string(domain.BroadcastStatusProcessed) {
+		broadcastStatus, enqueued = broadcastStatusAndAudience(t, client, bc.ID)
+		if broadcastStatus == string(domain.BroadcastStatusCompleted) {
 			break
 		}
 		time.Sleep(1 * time.Second)
@@ -225,7 +242,7 @@ func TestSegmentQueueDrainsUnderConcurrentEngagement(t *testing.T) {
 	// --- Symptom-match assertions (fail on bug signals, not on slow CI). ---
 
 	// Symptom 1: broadcast never reached processed.
-	if broadcastStatus != string(domain.BroadcastStatusProcessed) {
+	if broadcastStatus != string(domain.BroadcastStatusCompleted) {
 		t.Fatalf("REGRESSION:broadcast did not reach processed within %ds — status=%s enqueued=%d (diag: %s)",
 			cfg.deadlineSec, broadcastStatus, enqueued, diagPath)
 	}

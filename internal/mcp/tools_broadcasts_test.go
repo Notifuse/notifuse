@@ -36,7 +36,7 @@ func fullBroadcast() *domain.Broadcast {
 	fetched := broadcastsEpoch.Add(30 * time.Minute)
 	return &domain.Broadcast{
 		ID: "bc1", WorkspaceID: testWorkspaceID, Name: "November newsletter", ChannelType: "email",
-		Status:   domain.BroadcastStatusTestCompleted,
+		Status:   domain.BroadcastStatusSending,
 		Audience: domain.AudienceSettings{List: "newsletter", Segments: []string{"vip"}, ExcludeUnsubscribed: true},
 		Schedule: domain.ScheduleSettings{IsScheduled: true, ScheduledDate: "2026-11-20", ScheduledTime: "09:00", Timezone: "Europe/Paris"},
 		TestSettings: domain.BroadcastTestSettings{
@@ -54,7 +54,7 @@ func fullBroadcast() *domain.Broadcast {
 			GlobalFeedFetchedAt: &fetched,
 			RecipientFeed:       &domain.RecipientFeedSettings{Enabled: false, Headers: []domain.DataFeedHeader{}},
 		},
-		TestSentAt: &started, TestPhaseRecipientCount: 240, EnqueuedCount: 240,
+		TestSentAt: &started, EnqueuedCount: 240,
 		CreatedAt: broadcastsEpoch, UpdatedAt: broadcastsEpoch, StartedAt: &started,
 	}
 }
@@ -73,21 +73,21 @@ func TestListBroadcasts_SendsTheFiltersAndProjects(t *testing.T) {
 	startedAfter := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	f.broadcasts.EXPECT().ListBroadcasts(gomock.Any(), domain.ListBroadcastsParams{
 		WorkspaceID:  testWorkspaceID,
-		Statuses:     []domain.BroadcastStatus{"processed", "testing"},
+		Statuses:     []domain.BroadcastStatus{"completed", "sending"},
 		Search:       "news",
 		Limit:        20,
 		StartedAfter: &startedAfter,
 	}).Return(&domain.BroadcastListResponse{Broadcasts: []*domain.Broadcast{fullBroadcast()}, TotalCount: 1}, nil)
 
 	result := f.callTool("list_broadcasts", map[string]any{
-		"workspace_id": testWorkspaceID, "statuses": []string{"testing", "processed", "testing"}, "search": "  news ",
+		"workspace_id": testWorkspaceID, "statuses": []string{"sending", "completed", "sending"}, "search": "  news ",
 		"started_after": "2026-11-01T01:00:00+01:00",
 	})
 	require.False(t, result.IsError, string(result.StructuredContent))
 	assert.JSONEq(t, `{
 		"workspace":{"id":"ws1","name":"Acme"},
 		"broadcasts":[{
-			"id":"bc1","name":"November newsletter","status":"test_completed",
+			"id":"bc1","name":"November newsletter","status":"sending",
 			"audience":{"list":"newsletter","segments":["vip"],"exclude_unsubscribed":true},
 			"schedule":{"is_scheduled":true,"scheduled_date":"2026-11-20","scheduled_time":"09:00","timezone":"Europe/Paris","use_recipient_timezone":false},
 			"ab_test":{"enabled":true},
@@ -180,7 +180,7 @@ func TestGetBroadcast_ProjectsWithoutFeedSecrets(t *testing.T) {
 	assert.JSONEq(t, `{
 		"workspace":{"id":"ws1","name":"Acme"},
 		"broadcast":{
-			"id":"bc1","name":"November newsletter","status":"test_completed",
+			"id":"bc1","name":"November newsletter","status":"sending",
 			"audience":{"list":"newsletter","segments":["vip"],"exclude_unsubscribed":true},
 			"schedule":{"is_scheduled":true,"scheduled_date":"2026-11-20","scheduled_time":"09:00","timezone":"Europe/Paris","use_recipient_timezone":false},
 			"test_settings":{
@@ -199,7 +199,7 @@ func TestGetBroadcast_ProjectsWithoutFeedSecrets(t *testing.T) {
 			},
 			"metadata":{"owner":"marketing"},
 			"winning_template":null,"test_sent_at":"2026-11-18T11:00:00Z","winner_sent_at":null,
-			"test_phase_recipient_count":240,"winner_phase_recipient_count":0,"test_paused_seconds":0,"enqueued_count":240,
+			"test_paused_seconds":0,"enqueued_count":240,
 			"created_at":"2026-11-18T10:00:00Z","updated_at":"2026-11-18T10:00:00Z","started_at":"2026-11-18T11:00:00Z",
 			"completed_at":null,"cancelled_at":null,"paused_at":null,"pause_reason":null
 		}
@@ -273,7 +273,7 @@ func TestGetBroadcastReport_ReadsTheBroadcastThenItsStats(t *testing.T) {
 		f.messages.EXPECT().GetBroadcastStats(gomock.Any(), testWorkspaceID, "bc1").Return(&domain.BroadcastDeliveryStats{
 			Stats: &domain.MessageHistoryStatusSum{TotalSent: 1200, TotalDelivered: 1180, TotalBounced: 12, TotalComplained: 1, TotalFailed: 8,
 				TotalOpened: 410, TotalClicked: 95, TotalUnsubscribed: 4, TotalOpensTracked: 1150, TotalClicksTracked: 1150},
-			Queue: &domain.EmailQueueSourceCounts{FailedTerminal: 3},
+			Queue: &domain.BroadcastQueueCounts{FailedTerminal: 3},
 		}, nil),
 	)
 	f.messages.EXPECT().GetBroadcastVariationStats(gomock.Any(), testWorkspaceID, "bc1", "tpl_a").
@@ -290,7 +290,7 @@ func TestGetBroadcastReport_ReadsTheBroadcastThenItsStats(t *testing.T) {
 	require.False(t, result.IsError, string(result.StructuredContent))
 	assert.JSONEq(t, `{
 		"workspace":{"id":"ws1","name":"Acme"},
-		"broadcast":{"id":"bc1","name":"November newsletter","status":"test_completed","winning_template":null},
+		"broadcast":{"id":"bc1","name":"November newsletter","status":"sending","winning_template":null},
 		"totals":{"sent":1200,"delivered":1180,"bounced":12,"complained":1,"failed":8,"opened":410,"clicked":95,"unsubscribed":4,"opens_tracked":1150,"clicks_tracked":1150},
 		"queue":{"pending":0,"processing":0,"paused":0,"failed_retrying":0,"failed_terminal":3},
 		"variations":[
@@ -558,7 +558,7 @@ func TestBroadcastWriteTools_Definitions(t *testing.T) {
 		write, "broadcasts.unschedule", id)
 	assertWriteTool(t, catalogueTool(t, "delete_broadcast"), "delete_broadcast", ClassDestructive, writeHints{destructive: true, openWorld: false, idempotent: true},
 		write, "broadcasts.delete", id)
-	// The service refuses a scheduled broadcast, whose send task would outlive it:
+	// The service refuses a scheduled broadcast:
 	// the description names the tools that take it out of scheduled.
 	assert.Contains(t, catalogueTool(t, "delete_broadcast").Description, "send it back to draft first with unschedule_broadcast")
 	assert.NotContains(t, catalogueTool(t, "delete_broadcast").Description, "console")
@@ -701,6 +701,33 @@ func TestCreateBroadcast_OneTemplateSource(t *testing.T) {
 	}
 }
 
+// appliedTo is what a change makes of a stored broadcast.
+func appliedTo(t *testing.T, broadcast *domain.Broadcast, req *domain.UpdateBroadcastRequest) *domain.Broadcast {
+	t.Helper()
+	require.NoError(t, req.Validate())
+	edit := req.Edit()
+	broadcast.Name = *edit.Name
+	if edit.List != nil {
+		broadcast.Audience.List = *edit.List
+	}
+	if edit.Segments != nil {
+		broadcast.Audience.Segments = *edit.Segments
+	}
+	if edit.Commercial != nil {
+		broadcast.Audience.ExcludeUnsubscribed = *edit.Commercial
+	}
+	if edit.Test != nil {
+		broadcast.TestSettings = *edit.Test
+	}
+	if edit.UTM != nil {
+		broadcast.UTMParameters = edit.UTM
+	}
+	if edit.Metadata != nil {
+		broadcast.Metadata = edit.Metadata
+	}
+	return broadcast
+}
+
 // update_broadcast sends only the keys it was given: the stored schedule,
 // variations, segments and exclude_unsubscribed survive an update that
 // names one field.
@@ -709,11 +736,8 @@ func TestUpdateBroadcast_KeepsWhatItIsNotGiven(t *testing.T) {
 	f.bcastRows.EXPECT().GetBroadcast(gomock.Any(), testWorkspaceID, "bc1").Return(storedDraft(), nil)
 	var applied *domain.Broadcast
 	f.broadcasts.EXPECT().UpdateBroadcast(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, req *domain.UpdateBroadcastRequest) (*domain.Broadcast, error) {
-		// What the service does under its lock: apply the request to the row.
-		broadcast, err := req.Validate(storedDraft())
-		require.NoError(t, err)
-		applied = broadcast
-		return broadcast, nil
+		applied = appliedTo(t, storedDraft(), req)
+		return applied, nil
 	})
 
 	result := f.callTool("update_broadcast", map[string]any{"workspace_id": testWorkspaceID, "broadcast_id": "bc1", "utm_parameters": map[string]any{"campaign": "dec"}})
@@ -739,10 +763,8 @@ func TestUpdateBroadcast_PatchesTheAudienceAndTemplatesKeyByKey(t *testing.T) {
 	f.bcastRows.EXPECT().GetBroadcast(gomock.Any(), testWorkspaceID, "bc1").Return(storedDraft(), nil)
 	var applied *domain.Broadcast
 	f.broadcasts.EXPECT().UpdateBroadcast(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, req *domain.UpdateBroadcastRequest) (*domain.Broadcast, error) {
-		broadcast, err := req.Validate(storedDraft())
-		require.NoError(t, err)
-		applied = broadcast
-		return broadcast, nil
+		applied = appliedTo(t, storedDraft(), req)
+		return applied, nil
 	})
 
 	require.False(t, f.callTool("update_broadcast", map[string]any{
@@ -758,30 +780,26 @@ func TestUpdateBroadcast_PatchesTheAudienceAndTemplatesKeyByKey(t *testing.T) {
 }
 
 func TestUpdateBroadcast_RefusalsAreTyped(t *testing.T) {
-	sending := storedDraft()
-	sending.Status = domain.BroadcastStatusProcessing
-	started := storedDraft()
-	started.Status = domain.BroadcastStatusPaused
-	startedAt := broadcastsEpoch
-	started.StartedAt = &startedAt
-
 	cases := map[string]struct {
-		stored *domain.Broadcast
-		err    error
-		args   map[string]any
-		want   ToolError
+		unread  error // the broadcast cannot be read
+		refused error // the service refuses the change
+		args    map[string]any
+		want    ToolError
 	}{
-		"a broadcast that is sending": {stored: sending, args: map[string]any{"name": "X"},
-			want: ToolError{Code: CodeInvalidState, Message: "cannot update broadcast bc1: its status is processing", Status: "processing"}},
-		"exclude_unsubscribed once sending started": {stored: started, args: map[string]any{"exclude_unsubscribed": true},
-			want: ToolError{Code: CodeValidation, Message: "exclude_unsubscribed can only be changed on a draft or scheduled broadcast"}},
-		"a broadcast that does not exist": {err: &domain.ErrBroadcastNotFound{ID: "bc1"}, args: map[string]any{"name": "X"},
+		"a broadcast that is over": {refused: domain.NewInvalidStateError("broadcast", "bc1", "update", "completed"), args: map[string]any{"name": "X"},
+			want: ToolError{Code: CodeInvalidState, Message: "cannot update broadcast bc1: its status is completed", Status: "completed"}},
+		"a value the broadcast cannot take": {refused: domain.NewValidationError("the list is required"), args: map[string]any{"exclude_unsubscribed": true},
+			want: ToolError{Code: CodeValidation, Message: "the list is required"}},
+		"a broadcast that does not exist": {unread: &domain.ErrBroadcastNotFound{ID: "bc1"}, args: map[string]any{"name": "X"},
 			want: ToolError{Code: CodeNotFound, Message: "Broadcast not found with ID: bc1"}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			f, audit := broadcastsWriteFixture(t, broadcastsWritePermission())
-			f.bcastRows.EXPECT().GetBroadcast(gomock.Any(), testWorkspaceID, "bc1").Return(tc.stored, tc.err)
+			f.bcastRows.EXPECT().GetBroadcast(gomock.Any(), testWorkspaceID, "bc1").Return(storedDraft(), tc.unread)
+			if tc.refused != nil {
+				f.broadcasts.EXPECT().UpdateBroadcast(gomock.Any(), gomock.Any()).Return(nil, tc.refused)
+			}
 			args := map[string]any{"workspace_id": testWorkspaceID, "broadcast_id": "bc1"}
 			for key, value := range tc.args {
 				args[key] = value
@@ -878,23 +896,27 @@ func TestScheduleBroadcast_MapsWhen(t *testing.T) {
 	nowFunc = func() time.Time { return time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC) }
 
 	for name, tc := range map[string]struct {
-		when string
-		want domain.ScheduleBroadcastRequest
-		out  string
+		when   string
+		want   domain.ScheduleBroadcastRequest
+		status domain.BroadcastStatus
+		out    string
 	}{
-		"now": {when: "now", want: domain.ScheduleBroadcastRequest{WorkspaceID: testWorkspaceID, ID: "bc1", SendNow: true},
-			out: `{"workspace":{"id":"ws1","name":"Acme"},"broadcast_id":"bc1","status":"processing","scheduled_at":null}`},
+		"now": {when: "now", want: domain.ScheduleBroadcastRequest{WorkspaceID: testWorkspaceID, ID: "bc1", SendNow: true}, status: domain.BroadcastStatusSending,
+			out: `{"workspace":{"id":"ws1","name":"Acme"},"broadcast_id":"bc1","status":"sending","scheduled_at":null}`},
 		"a time with an offset, to the minute": {when: "2026-12-01T09:30:45+01:00",
-			want: domain.ScheduleBroadcastRequest{WorkspaceID: testWorkspaceID, ID: "bc1", ScheduledDate: "2026-12-01", ScheduledTime: "08:30", Timezone: "UTC"},
-			out:  `{"workspace":{"id":"ws1","name":"Acme"},"broadcast_id":"bc1","status":"scheduled","scheduled_at":"2026-12-01T08:30:00Z"}`},
+			want: domain.ScheduleBroadcastRequest{WorkspaceID: testWorkspaceID, ID: "bc1", ScheduledDate: "2026-12-01", ScheduledTime: "08:30", Timezone: "UTC"}, status: domain.BroadcastStatusScheduled,
+			out: `{"workspace":{"id":"ws1","name":"Acme"},"broadcast_id":"bc1","status":"scheduled","scheduled_at":"2026-12-01T08:30:00Z"}`},
 		"a time across midnight in UTC": {when: "2026-12-01T00:15:00+02:00",
-			want: domain.ScheduleBroadcastRequest{WorkspaceID: testWorkspaceID, ID: "bc1", ScheduledDate: "2026-11-30", ScheduledTime: "22:15", Timezone: "UTC"},
-			out:  `{"workspace":{"id":"ws1","name":"Acme"},"broadcast_id":"bc1","status":"scheduled","scheduled_at":"2026-11-30T22:15:00Z"}`},
+			want: domain.ScheduleBroadcastRequest{WorkspaceID: testWorkspaceID, ID: "bc1", ScheduledDate: "2026-11-30", ScheduledTime: "22:15", Timezone: "UTC"}, status: domain.BroadcastStatusScheduled,
+			out: `{"workspace":{"id":"ws1","name":"Acme"},"broadcast_id":"bc1","status":"scheduled","scheduled_at":"2026-11-30T22:15:00Z"}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, audit := broadcastsWriteFixture(t, broadcastsWritePermission())
 			f.broadcasts.EXPECT().ScheduleBroadcast(gomock.Any(), &tc.want).Return(nil)
-			f.bcastRows.EXPECT().GetBroadcast(gomock.Any(), testWorkspaceID, "bc1").Return(storedDraft(), nil)
+			// The answer gives the status the broadcast has, not the one asked for.
+			scheduled := storedDraft()
+			scheduled.Status = tc.status
+			f.bcastRows.EXPECT().GetBroadcast(gomock.Any(), testWorkspaceID, "bc1").Return(scheduled, nil)
 			result := f.callTool("schedule_broadcast", map[string]any{"workspace_id": testWorkspaceID, "broadcast_id": "bc1", "when": tc.when})
 			require.False(t, result.IsError, string(result.StructuredContent))
 			assert.JSONEq(t, tc.out, string(result.StructuredContent))
@@ -952,20 +974,22 @@ func TestSelectBroadcastWinner(t *testing.T) {
 	// The second call is a replay with the same template: the service answers
 	// success and changes nothing.
 	f.broadcasts.EXPECT().SelectWinner(gomock.Any(), testWorkspaceID, "bc1", "tpl_b").Return(nil).Times(2)
-	f.bcastRows.EXPECT().GetBroadcast(gomock.Any(), testWorkspaceID, "bc1").Return(storedDraft(), nil).Times(2)
+	testing := storedDraft()
+	testing.Status = domain.BroadcastStatusSending
+	f.bcastRows.EXPECT().GetBroadcast(gomock.Any(), testWorkspaceID, "bc1").Return(testing, nil).Times(2)
 	for range 2 {
 		result := f.callTool("select_broadcast_winner", map[string]any{"workspace_id": testWorkspaceID, "broadcast_id": "bc1", "template_id": "tpl_b"})
-		assert.JSONEq(t, `{"workspace":{"id":"ws1","name":"Acme"},"broadcast_id":"bc1","winning_template":"tpl_b","status":"winner_selected"}`, string(result.StructuredContent))
+		assert.JSONEq(t, `{"workspace":{"id":"ws1","name":"Acme"},"broadcast_id":"bc1","winning_template":"tpl_b","status":"sending"}`, string(result.StructuredContent))
 	}
 	row := audit.last(t)
 	assert.Equal(t, "broadcasts.selectWinner", row.Action)
 	assert.Equal(t, "tpl_b", row.Metadata["template_id"])
 	assert.Equal(t, "newsletter", row.Metadata["list_id"])
 
-	f.broadcasts.EXPECT().SelectWinner(gomock.Any(), testWorkspaceID, "bc1", "tpl_a").Return(domain.NewInvalidStateError("broadcast", "bc1", "select_winner", "winner_selected"))
+	f.broadcasts.EXPECT().SelectWinner(gomock.Any(), testWorkspaceID, "bc1", "tpl_a").Return(domain.NewInvalidStateError("broadcast", "bc1", "select_winner", "completed"))
 	toolErr := f.callTool("select_broadcast_winner", map[string]any{"workspace_id": testWorkspaceID, "broadcast_id": "bc1", "template_id": "tpl_a"}).errorOf(t)
 	assert.Equal(t, CodeInvalidState, toolErr.Code)
-	assert.Equal(t, "winner_selected", toolErr.Status)
+	assert.Equal(t, "completed", toolErr.Status)
 }
 
 // A pause or a cancel replayed on a broadcast already in that state answers
@@ -1029,17 +1053,17 @@ func TestUnscheduleBroadcast(t *testing.T) {
 	assert.Equal(t, http.StatusOK, row.StatusCode)
 	assert.NotContains(t, row.Metadata, "already")
 
-	expect().Return(fmt.Errorf("x: %w", &domain.BroadcastNotScheduledError{ID: "bc1"}))
+	expect().Return(fmt.Errorf("x: %w", domain.NewInvalidStateError("broadcast", "bc1", "unschedule", "draft")))
 	result = f.callTool("unschedule_broadcast", args)
 	assert.JSONEq(t, `{"workspace":{"id":"ws1","name":"Acme"},"broadcast_id":"bc1","status":"draft","already":true}`, string(result.StructuredContent))
 	row = audit.last(t)
 	assert.Equal(t, http.StatusOK, row.StatusCode)
 	assert.Equal(t, true, row.Metadata["already"])
 
-	// Any other validation error is a refusal, not a replay.
-	expect().Return(domain.NewValidationError("the broadcast has started sending: cancel it instead"))
-	assert.Equal(t, ToolError{Code: CodeValidation, Message: "the broadcast has started sending: cancel it instead"}, f.callTool("unschedule_broadcast", args).errorOf(t))
-	assert.Equal(t, http.StatusBadRequest, audit.last(t).StatusCode)
+	// Any other status is a refusal, not a replay.
+	expect().Return(domain.NewInvalidStateError("broadcast", "bc1", "unschedule", "sending"))
+	assert.Equal(t, ToolError{Code: CodeInvalidState, Message: "cannot unschedule broadcast bc1: its status is sending", Status: "sending"}, f.callTool("unschedule_broadcast", args).errorOf(t))
+	assert.Equal(t, http.StatusConflict, audit.last(t).StatusCode)
 
 	expect().Return(&domain.ErrBroadcastNotFound{ID: "bc1"})
 	assert.Equal(t, CodeNotFound, f.callTool("unschedule_broadcast", args).errorOf(t).Code)
@@ -1054,12 +1078,12 @@ func TestDeleteBroadcast_ScheduledNamesUnscheduleBroadcast(t *testing.T) {
 	f.bcastRows.EXPECT().GetBroadcast(gomock.Any(), testWorkspaceID, "bc1").Return(stored, nil)
 	f.broadcasts.EXPECT().DeleteBroadcast(gomock.Any(), &domain.DeleteBroadcastRequest{WorkspaceID: testWorkspaceID, ID: "bc1"}).
 		Return(&domain.InvalidStateError{Entity: "broadcast", ID: "bc1", Action: "delete", Status: "scheduled",
-			Reason: "Unschedule it first: unscheduling removes its send task."})
+			Reason: "Unschedule it first."})
 
 	toolErr := f.callTool("delete_broadcast", map[string]any{"workspace_id": testWorkspaceID, "broadcast_id": "bc1"}).errorOf(t)
 	assert.Equal(t, ToolError{
 		Code:    CodeInvalidState,
-		Message: "cannot delete broadcast bc1: it is scheduled. Send it back to draft with unschedule_broadcast, which removes its send task, or cancel it with cancel_broadcast.",
+		Message: "cannot delete broadcast bc1: it is scheduled. Send it back to draft with unschedule_broadcast, or cancel it with cancel_broadcast.",
 		Status:  "scheduled",
 	}, toolErr)
 	assert.Equal(t, http.StatusConflict, audit.last(t).StatusCode)
@@ -1069,19 +1093,19 @@ func TestResumeBroadcast_ReportsWhereItWentBack(t *testing.T) {
 	f, audit := broadcastsWriteFixture(t, broadcastsWritePermission())
 	f.broadcasts.EXPECT().ResumeBroadcast(gomock.Any(), &domain.ResumeBroadcastRequest{WorkspaceID: testWorkspaceID, ID: "bc1"}).Return(nil)
 	resumed := storedDraft()
-	resumed.Status = domain.BroadcastStatusTesting
+	resumed.Status = domain.BroadcastStatusSending
 	f.bcastRows.EXPECT().GetBroadcast(gomock.Any(), testWorkspaceID, "bc1").Return(resumed, nil)
 
 	result := f.callTool("resume_broadcast", map[string]any{"workspace_id": testWorkspaceID, "broadcast_id": "bc1"})
-	assert.JSONEq(t, `{"workspace":{"id":"ws1","name":"Acme"},"broadcast_id":"bc1","status":"testing","already":false}`, string(result.StructuredContent))
+	assert.JSONEq(t, `{"workspace":{"id":"ws1","name":"Acme"},"broadcast_id":"bc1","status":"sending","already":false}`, string(result.StructuredContent))
 	row := audit.last(t)
 	assert.Equal(t, "broadcasts.resume", row.Action)
 	assert.Equal(t, "newsletter", row.Metadata["list_id"])
 
 	// A replay meets a broadcast that is no longer paused.
-	f.broadcasts.EXPECT().ResumeBroadcast(gomock.Any(), gomock.Any()).Return(domain.NewInvalidStateError("broadcast", "bc1", "resume", "testing"))
+	f.broadcasts.EXPECT().ResumeBroadcast(gomock.Any(), gomock.Any()).Return(domain.NewInvalidStateError("broadcast", "bc1", "resume", "sending"))
 	toolErr := f.callTool("resume_broadcast", map[string]any{"workspace_id": testWorkspaceID, "broadcast_id": "bc1"}).errorOf(t)
-	assert.Equal(t, ToolError{Code: CodeInvalidState, Message: "cannot resume broadcast bc1: its status is testing", Status: "testing"}, toolErr)
+	assert.Equal(t, ToolError{Code: CodeInvalidState, Message: "cannot resume broadcast bc1: its status is sending", Status: "sending"}, toolErr)
 }
 
 // The rule lives in BroadcastService.DeleteBroadcast; the tool answers its
@@ -1089,17 +1113,17 @@ func TestResumeBroadcast_ReportsWhereItWentBack(t *testing.T) {
 func TestDeleteBroadcast_AnswersTheServiceRefusal(t *testing.T) {
 	f, audit := broadcastsWriteFixture(t, broadcastsWritePermission())
 	stored := storedDraft()
-	stored.Status = domain.BroadcastStatusProcessed
+	stored.Status = domain.BroadcastStatusSending
 	f.bcastRows.EXPECT().GetBroadcast(gomock.Any(), testWorkspaceID, "bc1").Return(stored, nil)
 	f.broadcasts.EXPECT().DeleteBroadcast(gomock.Any(), &domain.DeleteBroadcastRequest{WorkspaceID: testWorkspaceID, ID: "bc1"}).
-		Return(&domain.InvalidStateError{Entity: "broadcast", ID: "bc1", Action: "delete", Status: "processed",
-			Reason: "Its email queue still holds 4 emails to send: cancel it first, which empties the queue."})
+		Return(&domain.InvalidStateError{Entity: "broadcast", ID: "bc1", Action: "delete", Status: "sending",
+			Reason: "Cancel it first."})
 
 	toolErr := f.callTool("delete_broadcast", map[string]any{"workspace_id": testWorkspaceID, "broadcast_id": "bc1"}).errorOf(t)
 	assert.Equal(t, ToolError{
 		Code:    CodeInvalidState,
-		Message: "cannot delete broadcast bc1: its status is processed. Its email queue still holds 4 emails to send: cancel it first, which empties the queue.",
-		Status:  "processed",
+		Message: "cannot delete broadcast bc1: its status is sending. Cancel it first.",
+		Status:  "sending",
 	}, toolErr)
 	row := audit.last(t)
 	assert.Equal(t, http.StatusConflict, row.StatusCode)

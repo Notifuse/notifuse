@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,40 +17,30 @@ import (
 )
 
 //go:generate mockgen -destination mocks/mock_broadcast_service.go -package mocks github.com/Notifuse/notifuse/internal/domain BroadcastService
-//go:generate mockgen -destination mocks/mock_broadcast_sender.go -package mocks github.com/Notifuse/notifuse/internal/domain BroadcastSender
 //go:generate mockgen -destination mocks/mock_broadcast_repository.go -package mocks github.com/Notifuse/notifuse/internal/domain BroadcastRepository
 
 // BroadcastStatus defines the current status of a broadcast
 type BroadcastStatus string
 
 const (
-	BroadcastStatusDraft          BroadcastStatus = "draft"
-	BroadcastStatusScheduled      BroadcastStatus = "scheduled"
-	BroadcastStatusProcessing     BroadcastStatus = "processing" // Orchestrator is enqueueing emails
-	BroadcastStatusPaused         BroadcastStatus = "paused"
-	BroadcastStatusProcessed      BroadcastStatus = "processed" // Enqueueing complete
-	BroadcastStatusCancelled      BroadcastStatus = "cancelled"
-	BroadcastStatusFailed         BroadcastStatus = "failed"
-	BroadcastStatusTesting        BroadcastStatus = "testing"         // A/B test in progress
-	BroadcastStatusTestCompleted  BroadcastStatus = "test_completed"  // Test done, awaiting winner selection
-	BroadcastStatusWinnerSelected BroadcastStatus = "winner_selected" // Winner chosen, enqueueing to remaining
-
-	// The sending engine writes these two where the previous one writes processing and processed.
+	BroadcastStatusDraft     BroadcastStatus = "draft"
+	BroadcastStatusScheduled BroadcastStatus = "scheduled"
 	BroadcastStatusSending   BroadcastStatus = "sending"
+	BroadcastStatusPaused    BroadcastStatus = "paused"
 	BroadcastStatusCompleted BroadcastStatus = "completed" // every email has an outcome
+	BroadcastStatusCancelled BroadcastStatus = "cancelled"
+	BroadcastStatusFailed    BroadcastStatus = "failed"
 )
+
+// BroadcastStatuses returns every status a broadcast can have.
+func BroadcastStatuses() []BroadcastStatus {
+	return []BroadcastStatus{BroadcastStatusDraft, BroadcastStatusScheduled, BroadcastStatusSending, BroadcastStatusPaused,
+		BroadcastStatusCompleted, BroadcastStatusCancelled, BroadcastStatusFailed}
+}
 
 // IsValid reports whether s is one of the known broadcast statuses.
 func (s BroadcastStatus) IsValid() bool {
-	switch s {
-	case BroadcastStatusDraft, BroadcastStatusScheduled, BroadcastStatusProcessing,
-		BroadcastStatusPaused, BroadcastStatusProcessed, BroadcastStatusCancelled,
-		BroadcastStatusFailed, BroadcastStatusTesting, BroadcastStatusTestCompleted,
-		BroadcastStatusWinnerSelected:
-		return true
-	default:
-		return false
-	}
+	return slices.Contains(BroadcastStatuses(), s)
 }
 
 // TestWinnerMetric defines the metric used to determine the winning A/B test variation
@@ -174,19 +165,10 @@ func (m *VariationMetrics) Scan(value interface{}) error {
 
 // AudienceSettings defines how recipients are determined for a broadcast
 type AudienceSettings struct {
-	List                string   `json:"list,omitempty"`
-	Segments            []string `json:"segments,omitempty"`
-	ExcludeUnsubscribed bool     `json:"exclude_unsubscribed"`
-}
-
-// BlockingStatuses returns the statuses on the broadcast's list that stop an email of it
-// already queued: those its audience leaves out. It keeps the unsubscribed only when asked
-// to, never an address that bounced or complained.
-func (a AudienceSettings) BlockingStatuses() []ContactListStatus {
-	if a.ExcludeUnsubscribed {
-		return OptOutContactListStatuses()
-	}
-	return []ContactListStatus{ContactListStatusBounced, ContactListStatusComplained}
+	List     string   `json:"list,omitempty"`
+	Segments []string `json:"segments,omitempty"`
+	// ExcludeUnsubscribed says the same as Broadcast.Commercial, which is what is kept.
+	ExcludeUnsubscribed bool `json:"exclude_unsubscribed"`
 }
 
 // Value implements the driver.Valuer interface for database serialization
@@ -216,26 +198,6 @@ type ScheduleSettings struct {
 	ScheduledTime        string `json:"scheduled_time,omitempty"` // Format: HH:mm
 	Timezone             string `json:"timezone,omitempty"`       // IANA timezone format, e.g. "America/New_York"
 	UseRecipientTimezone bool   `json:"use_recipient_timezone"`
-}
-
-// Value implements the driver.Valuer interface for database serialization
-func (s ScheduleSettings) Value() (driver.Value, error) {
-	return json.Marshal(s)
-}
-
-// Scan implements the sql.Scanner interface for database deserialization
-func (s *ScheduleSettings) Scan(value interface{}) error {
-	if value == nil {
-		return nil
-	}
-
-	b, ok := value.([]byte)
-	if !ok {
-		return fmt.Errorf("type assertion to []byte failed")
-	}
-
-	cloned := bytes.Clone(b)
-	return json.Unmarshal(cloned, s)
 }
 
 // ParseScheduledDateTime parses the ScheduledDate and ScheduledTime fields and returns a time.Time
@@ -268,58 +230,48 @@ func (s *ScheduleSettings) ParseScheduledDateTime() (time.Time, error) {
 	return t, nil
 }
 
-// SetScheduledDateTime formats a time.Time as ScheduledDate and ScheduledTime strings
-func (s *ScheduleSettings) SetScheduledDateTime(t time.Time, timezone string) error {
-	if t.IsZero() {
-		s.ScheduledDate = ""
-		s.ScheduledTime = ""
-		s.Timezone = ""
-		return nil
-	}
-
-	// If timezone is provided, convert time to that timezone
-	if timezone != "" {
-		loc, err := time.LoadLocation(timezone)
-		if err != nil {
-			return fmt.Errorf("invalid timezone: %s", err)
-		}
-		t = t.In(loc)
-		s.Timezone = timezone
-	}
-
-	s.ScheduledDate = t.Format("2006-01-02")
-	s.ScheduledTime = t.Format("15:04")
-	return nil
-}
-
-// Broadcast represents a broadcast message campaign
+// Broadcast represents a broadcast message campaign. What decides where it is belongs to the sending
+// engine: BroadcastRepository reads it and never writes it.
 type Broadcast struct {
-	ID                        string                `json:"id"`
-	WorkspaceID               string                `json:"workspace_id"`
-	Name                      string                `json:"name"`
-	ChannelType               string                `json:"channel_type"` // email, sms, push, etc.
-	Status                    BroadcastStatus       `json:"status"`       // pending, sending, completed, failed
-	Audience                  AudienceSettings      `json:"audience"`
-	Schedule                  ScheduleSettings      `json:"schedule"`
-	TestSettings              BroadcastTestSettings `json:"test_settings"`
-	UTMParameters             *UTMParameters        `json:"utm_parameters,omitempty"`
-	Metadata                  MapOfAny              `json:"metadata,omitempty"`
-	WinningTemplate           *string               `json:"winning_template,omitempty"`
-	TestSentAt                *time.Time            `json:"test_sent_at,omitempty"`
-	WinnerSentAt              *time.Time            `json:"winner_sent_at,omitempty"`
-	TestPhaseRecipientCount   int                   `json:"test_phase_recipient_count"`
-	WinnerPhaseRecipientCount int                   `json:"winner_phase_recipient_count"`
+	ID          string          `json:"id"`
+	WorkspaceID string          `json:"workspace_id"`
+	Name        string          `json:"name"`
+	ChannelType string          `json:"channel_type"` // email, sms, push, etc.
+	Status      BroadcastStatus `json:"status"`
+	// Commercial tells that the broadcast leaves out who unsubscribed from its list. The others are
+	// notices that every member must receive.
+	Commercial bool             `json:"commercial"`
+	Audience   AudienceSettings `json:"audience"`
+	// ScheduledAt is when it starts, or was to start.
+	ScheduledAt *time.Time `json:"scheduled_at,omitempty"`
+	// Schedule says ScheduledAt in the form of the previous version, in UTC.
+	Schedule      ScheduleSettings      `json:"schedule"`
+	TestSettings  BroadcastTestSettings `json:"test_settings"`
+	UTMParameters *UTMParameters        `json:"utm_parameters,omitempty"`
+	Metadata      MapOfAny              `json:"metadata,omitempty"`
+	// ABPhase is where the A/B test is.
+	ABPhase               BroadcastABPhase      `json:"ab_phase"`
+	WinningTemplate       *string               `json:"winning_template,omitempty"`
+	WinnerSelectionOrigin BroadcastWinnerOrigin `json:"winner_selection_origin,omitempty"`
+	TestSentAt            *time.Time            `json:"test_sent_at,omitempty"`
+	WinnerSentAt          *time.Time            `json:"winner_sent_at,omitempty"`
 	// TestPausedSeconds is the time an A/B test waiting for its winner spent paused: the
 	// automatic winner is picked once the test duration has passed without it.
-	TestPausedSeconds int        `json:"test_paused_seconds,omitempty"`
-	EnqueuedCount     int        `json:"enqueued_count"` // Emails added to queue
-	CreatedAt         time.Time  `json:"created_at"`
-	UpdatedAt         time.Time  `json:"updated_at"`
-	StartedAt         *time.Time `json:"started_at,omitempty"`
-	CompletedAt       *time.Time `json:"completed_at,omitempty"`
-	CancelledAt       *time.Time `json:"cancelled_at,omitempty"`
-	PausedAt          *time.Time `json:"paused_at,omitempty"`
-	PauseReason       *string    `json:"pause_reason,omitempty"`
+	TestPausedSeconds int `json:"test_paused_seconds,omitempty"`
+	// AudienceTotal is how many contacts it is for, once it started.
+	AudienceTotal int `json:"audience_total"`
+	// EnqueuedCount says AudienceTotal under the name of the previous version.
+	EnqueuedCount int                    `json:"enqueued_count"`
+	CreatedAt     time.Time              `json:"created_at"`
+	UpdatedAt     time.Time              `json:"updated_at"`
+	StartedAt     *time.Time             `json:"started_at,omitempty"`
+	CompletedAt   *time.Time             `json:"completed_at,omitempty"`
+	CancelledAt   *time.Time             `json:"cancelled_at,omitempty"`
+	PausedAt      *time.Time             `json:"paused_at,omitempty"`
+	PauseCause    BroadcastPauseCause    `json:"pause_cause,omitempty"`
+	PauseReason   *string                `json:"pause_reason,omitempty"`
+	FailedAt      *time.Time             `json:"failed_at,omitempty"`
+	FailureReason BroadcastFailureReason `json:"failure_reason,omitempty"`
 
 	// Data feed settings (global and recipient feeds)
 	DataFeed *DataFeedSettings `json:"data_feed,omitempty"`
@@ -328,6 +280,31 @@ type Broadcast struct {
 	// BroadcastTrackingModeNoTracking (no open pixel, no click redirect; UTM
 	// parameters are kept).
 	TrackingMode string `json:"tracking_mode,omitempty"`
+}
+
+// broadcastPauseReasons says in a sentence why a broadcast is paused. A pause of its user needs none.
+var broadcastPauseReasons = map[BroadcastPauseCause]string{
+	BroadcastPauseCauseDataFeedError:   "A data feed could not be read.",
+	BroadcastPauseCauseSenderRemoved:   "The sender does not exist anymore.",
+	BroadcastPauseCauseTemplateDeleted: "The template does not exist anymore.",
+	BroadcastPauseCauseMonthlyCap:      "The monthly sending limit is reached.",
+	BroadcastPauseCauseUpgrade:         "The broadcast was paused during an upgrade.",
+	BroadcastPauseCauseLate:            "The broadcast is more than a day late.",
+}
+
+// FillPreviousFields says the audience, the date, the number of recipients and the pause of a broadcast the
+// way the previous version did too.
+func (b *Broadcast) FillPreviousFields() {
+	if reason := broadcastPauseReasons[b.PauseCause]; reason != "" && b.PauseReason == nil {
+		b.PauseReason = &reason
+	}
+	b.Audience.ExcludeUnsubscribed = b.Commercial
+	b.EnqueuedCount = b.AudienceTotal
+	b.Schedule = ScheduleSettings{}
+	if b.ScheduledAt != nil {
+		at := b.ScheduledAt.UTC()
+		b.Schedule = ScheduleSettings{IsScheduled: b.Status != BroadcastStatusDraft, ScheduledDate: at.Format("2006-01-02"), ScheduledTime: at.Format("15:04"), Timezone: "UTC"}
+	}
 }
 
 // BroadcastTrackingModeNoTracking turns tracking off for every recipient of a
@@ -349,7 +326,7 @@ func canonicalBroadcastTrackingMode(mode string) string {
 // its emails offer no one-click unsubscribe. The template's unsubscribe variables are not
 // affected.
 func (b *Broadcast) SendsListUnsubscribeHeader() bool {
-	return b != nil && b.Audience.ExcludeUnsubscribed
+	return b != nil && b.Commercial
 }
 
 // ListUnsubscribeURL is the RFC 8058 List-Unsubscribe URL of a broadcast email rendered with
@@ -392,128 +369,23 @@ func (u *UTMParameters) Scan(value interface{}) error {
 	return json.Unmarshal(cloned, u)
 }
 
+// MaxABTestHours is the longest an A/B test can last before its winner is chosen.
+const MaxABTestHours = 72
+
 // Validate validates the broadcast struct
 func (b *Broadcast) Validate() error {
 	if b.WorkspaceID == "" {
 		return fmt.Errorf("workspace_id is required")
 	}
 
-	if b.Name == "" {
-		return fmt.Errorf("name is required")
-	}
-
-	if len(b.Name) > 255 {
-		return fmt.Errorf("name must be less than 255 characters")
-	}
-
-	// Validate status
 	if !b.Status.IsValid() {
 		return fmt.Errorf("invalid broadcast status: %s", b.Status)
 	}
 
+	settings := BroadcastSettings{Name: b.Name, Commercial: b.Commercial, Audience: b.Audience, Test: b.TestSettings, UTM: b.UTMParameters,
+		DataFeed: b.DataFeed, TrackingMode: b.TrackingMode, Metadata: b.Metadata}
 	b.TrackingMode = canonicalBroadcastTrackingMode(b.TrackingMode)
-	switch b.TrackingMode {
-	case "", BroadcastTrackingModeNoTracking:
-	default:
-		return fmt.Errorf("invalid tracking_mode %q: must be %q or %q", b.TrackingMode, notifuse_mjml.TrackingModeInherit, BroadcastTrackingModeNoTracking)
-	}
-	if b.TrackingMode == BroadcastTrackingModeNoTracking && b.TestSettings.Enabled && b.TestSettings.AutoSendWinner {
-		return fmt.Errorf("tracking_mode %q cannot be used with an automatically selected A/B test winner: the winner is chosen on opens or clicks", BroadcastTrackingModeNoTracking)
-	}
-
-	// Validate test settings if enabled
-	if b.TestSettings.Enabled {
-		if b.TestSettings.SamplePercentage <= 0 || b.TestSettings.SamplePercentage > 100 {
-			return fmt.Errorf("test sample percentage must be between 1 and 100")
-		}
-
-		if len(b.TestSettings.Variations) < 2 {
-			return fmt.Errorf("at least 2 variations are required for A/B testing")
-		}
-
-		if len(b.TestSettings.Variations) > 8 {
-			return fmt.Errorf("maximum 8 variations are allowed for A/B testing")
-		}
-
-		if b.TestSettings.AutoSendWinner {
-			if b.TestSettings.TestDurationHours <= 0 {
-				return fmt.Errorf("test duration must be greater than 0 hours when auto winner is enabled")
-			}
-
-			if b.TestSettings.TestDurationHours > 168 { // 7 days max
-				return fmt.Errorf("test duration cannot exceed 168 hours (7 days)")
-			}
-
-			// Validate that winner metric is set
-			if b.TestSettings.AutoSendWinnerMetric == "" {
-				return fmt.Errorf("auto send winner metric must be specified when auto winner is enabled")
-			}
-
-			switch b.TestSettings.AutoSendWinnerMetric {
-			case TestWinnerMetricOpenRate, TestWinnerMetricClickRate:
-				// Valid metric
-			default:
-				return fmt.Errorf("invalid test winner metric: %s", b.TestSettings.AutoSendWinnerMetric)
-			}
-		}
-
-		// Validate variations
-		for i, variation := range b.TestSettings.Variations {
-			if variation.TemplateID == "" {
-				return fmt.Errorf("template_id is required for variation %d", i+1)
-			}
-		}
-	}
-
-	// A variation's sender is looked up by its template, so one template cannot be sent
-	// from two senders.
-	senderByTemplate := make(map[string]string, len(b.TestSettings.Variations))
-	for _, variation := range b.TestSettings.Variations {
-		if previous, seen := senderByTemplate[variation.TemplateID]; seen && previous != variation.SenderID {
-			return fmt.Errorf("template %s is used by two variations with different senders", variation.TemplateID)
-		}
-		senderByTemplate[variation.TemplateID] = variation.SenderID
-	}
-
-	// Validate audience settings
-	// CHANGED: List is required (for all broadcasts, not just web)
-	if b.Audience.List == "" {
-		return fmt.Errorf("list is required")
-	}
-
-	// Validate schedule settings
-	if b.Schedule.IsScheduled && (b.Schedule.ScheduledDate == "" || b.Schedule.ScheduledTime == "") {
-		return fmt.Errorf("scheduled date and time are required when not sending immediately")
-	}
-
-	if b.Schedule.IsScheduled {
-		// Validate date format (YYYY-MM-DD)
-		if len(b.Schedule.ScheduledDate) != 10 || b.Schedule.ScheduledDate[4] != '-' || b.Schedule.ScheduledDate[7] != '-' {
-			return fmt.Errorf("scheduled date must be in YYYY-MM-DD format")
-		}
-
-		// Validate time format (HH:MM)
-		if len(b.Schedule.ScheduledTime) != 5 || b.Schedule.ScheduledTime[2] != ':' {
-			return fmt.Errorf("scheduled time must be in HH:MM format")
-		}
-
-		// If a timezone is specified, validate it
-		if b.Schedule.Timezone != "" {
-			_, err := time.LoadLocation(b.Schedule.Timezone)
-			if err != nil {
-				return fmt.Errorf("invalid timezone: %s", err)
-			}
-		}
-	}
-
-	// Validate data feed settings if present
-	if b.DataFeed != nil {
-		if err := b.DataFeed.Validate(); err != nil {
-			return err
-		}
-	}
-
-	return nil
+	return settings.Validate()
 }
 
 // CreateBroadcastRequest defines the request to create a new broadcast.
@@ -573,8 +445,9 @@ func (r *CreateBroadcastRequest) Validate() (*Broadcast, error) {
 		WorkspaceID:   r.WorkspaceID,
 		Name:          r.Name,
 		Status:        BroadcastStatusDraft,
+		Commercial:    audience.ExcludeUnsubscribed,
+		ABPhase:       BroadcastABPhaseNone,
 		Audience:      audience,
-		Schedule:      ScheduleSettings{}, // Empty schedule - must use broadcasts.schedule endpoint
 		TestSettings:  r.TestSettings,
 		UTMParameters: r.UTMParameters,
 		Metadata:      r.Metadata,
@@ -593,29 +466,19 @@ func (r *CreateBroadcastRequest) Validate() (*Broadcast, error) {
 
 // UpdateBroadcastRequest defines the request to update an existing broadcast.
 //
-// The endpoint is a patch: a body that omits a key leaves the stored value alone. That
-// matters because every optional field here has a meaningful zero value. An absent
-// test_settings would unhook the variations that carry the broadcast's templates, and
-// Broadcast.Validate only inspects variations when the A/B test is enabled, so nothing
-// would object. An absent schedule would clear is_scheduled, which a resume reads to
-// choose between restoring the schedule and sending right now.
+// The endpoint is a patch: a body that omits a key leaves the stored value alone. That matters because every
+// optional field here has a meaningful zero value: an absent test_settings would unhook the variations that
+// carry the broadcast's templates. The audience is a patch too, key by key: a body naming only its list
+// retargets the broadcast, and keeps its segments and whom it leaves out.
 //
-// The audience is a patch too, key by key rather than as a whole. Broadcast.Validate
-// looks only at its list, so a body naming just that one — a supported way to retarget a
-// broadcast — passes while dropping the stored segments and resetting
-// exclude_unsubscribed, which widens the next send to the whole list, unsubscribed
-// contacts included.
-//
-// A nil pointer or map is already a faithful "absent" for utm_parameters and metadata,
-// but AudienceSettings, ScheduleSettings and BroadcastTestSettings are plain structs
-// whose zero value is itself a legitimate payload, so their presence is recorded at
-// decode time instead.
+// A nil pointer or map already says "absent" for utm_parameters and metadata, but AudienceSettings and
+// BroadcastTestSettings are plain structs whose zero value is itself a legitimate payload, so their presence
+// is recorded at decode time instead. The date is not here: broadcasts.schedule sets it.
 type UpdateBroadcastRequest struct {
 	WorkspaceID   string                `json:"workspace_id"`
 	ID            string                `json:"id"`
 	Name          string                `json:"name"`
 	Audience      AudienceSettings      `json:"audience"`
-	Schedule      ScheduleSettings      `json:"schedule"`
 	TestSettings  BroadcastTestSettings `json:"test_settings"`
 	UTMParameters *UTMParameters        `json:"utm_parameters,omitempty"`
 	Metadata      MapOfAny              `json:"metadata,omitempty"`
@@ -626,7 +489,6 @@ type UpdateBroadcastRequest struct {
 	// Written by UnmarshalJSON only. A request assembled in Go has no wire body to read
 	// presence from, so these stay false and every field is applied — what a caller
 	// filling the struct in by hand means.
-	scheduleOmitted     bool
 	testSettingsOmitted bool
 
 	// The audience is recorded one key at a time: its own keys are what a client patches,
@@ -637,11 +499,11 @@ type UpdateBroadcastRequest struct {
 }
 
 // UnmarshalJSON decodes the request and records which patch keys the body actually
-// carried, so Validate can tell an omitted schedule, test_settings or audience key from
-// one the client deliberately sent as zero.
+// carried, so Edit can tell an omitted test_settings or audience key from one the client
+// deliberately sent as zero.
 //
-// A null counts as omitted throughout: there is no schedule, no set of test settings and
-// no audience key a null could have meant, so it can only be a serializer writing out an
+// A null counts as omitted throughout: there is no set of test settings and no audience
+// key a null could have meant, so it can only be a serializer writing out an
 // absent optional.
 func (r *UpdateBroadcastRequest) UnmarshalJSON(data []byte) error {
 	// The alias drops the methods, so this does not recurse.
@@ -655,7 +517,6 @@ func (r *UpdateBroadcastRequest) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	r.scheduleOmitted = jsonKeyOmitted(sent, "schedule")
 	r.testSettingsOmitted = jsonKeyOmitted(sent, "test_settings")
 
 	// An absent or null audience leaves no keys behind, so every one of them reads as
@@ -675,12 +536,6 @@ func (r *UpdateBroadcastRequest) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// TestSettingsProvided reports whether the update carries test_settings, which hold the
-// variations and their senders; without it the stored ones stand.
-func (r *UpdateBroadcastRequest) TestSettingsProvided() bool {
-	return !r.testSettingsOmitted
-}
-
 // VariationSenderID returns the sender chosen on the broadcast for the variation sending
 // templateID, or "" when the template's sender applies.
 func (b *Broadcast) VariationSenderID(templateID string) string {
@@ -693,19 +548,6 @@ func (b *Broadcast) VariationSenderID(templateID string) string {
 		}
 	}
 	return ""
-}
-
-// VariationsToSend returns the variations a broadcast can still send: the winning one
-// once a winner is chosen, every one before.
-func (b *Broadcast) VariationsToSend() []BroadcastVariation {
-	if b.WinningTemplate != nil {
-		for _, variation := range b.TestSettings.Variations {
-			if variation.TemplateID == *b.WinningTemplate {
-				return []BroadcastVariation{variation}
-			}
-		}
-	}
-	return b.TestSettings.Variations
 }
 
 // CheckVariationSenders returns a ValidationError when a variation chooses a sender that
@@ -726,133 +568,41 @@ func CheckVariationSenders(provider *EmailProvider, variations []BroadcastVariat
 	return nil
 }
 
-// HasStartedSending reports whether part of the audience may already have received the
-// broadcast: it is neither a draft nor scheduled, or it has a start date. A broadcast
-// scheduled for later leaves the scheduled status at its task's first sending run, which
-// records started_at; one already sending at the upgrade keeps it until its next run.
-func (b *Broadcast) HasStartedSending() bool {
-	if b.StartedAt != nil {
-		return true
+// Validate checks what the request says of itself. Whether the broadcast accepts the change is only known
+// once it is read.
+func (r *UpdateBroadcastRequest) Validate() error {
+	if r.WorkspaceID == "" {
+		return fmt.Errorf("workspace_id is required")
 	}
-	return b.Status != BroadcastStatusDraft && b.Status != BroadcastStatusScheduled
+	if r.ID == "" {
+		return fmt.Errorf("broadcast id is required")
+	}
+	if r.Name == "" {
+		return fmt.Errorf("name is required")
+	}
+	return nil
 }
 
-// Validate validates the update broadcast request
-func (r *UpdateBroadcastRequest) Validate(existingBroadcast *Broadcast) (*Broadcast, error) {
-	if r.WorkspaceID != existingBroadcast.WorkspaceID {
-		return nil, fmt.Errorf("workspace_id cannot be changed")
-	}
-
-	if r.ID != existingBroadcast.ID {
-		return nil, fmt.Errorf("broadcast id cannot be changed")
-	}
-
-	// Cannot update a broadcast that is not in draft or scheduled status
-	if existingBroadcast.Status != BroadcastStatusDraft &&
-		existingBroadcast.Status != BroadcastStatusScheduled &&
-		existingBroadcast.Status != BroadcastStatusPaused {
-		return nil, fmt.Errorf("cannot update broadcast with status: %s", existingBroadcast.Status)
-	}
-
-	// Update the existing broadcast. Name is required by Broadcast.Validate below, so an
-	// omitted one is rejected rather than written through; the rest are optional and keep
-	// their stored value when the request left them out — see the type comment for what
-	// each zero value would otherwise destroy.
-	existingBroadcast.Name = r.Name
-
-	// The audience is merged a key at a time, because each of its keys is a separate
-	// decision about who the next send reaches and only the list is one Validate would
-	// object to losing. Every key stays writable: a list retargets, an empty segments
-	// array widens back to the whole list, and an explicit false switches the
-	// unsubscribed exclusion off, until the broadcast has started sending (HasStartedSending):
-	// past that point, as for tracking_mode, part of the audience already received the email
-	// as it was.
-	if !r.audienceExcludeUnsubscribedOmitted &&
-		r.Audience.ExcludeUnsubscribed != existingBroadcast.Audience.ExcludeUnsubscribed &&
-		existingBroadcast.HasStartedSending() {
-		return nil, fmt.Errorf("exclude_unsubscribed can only be changed on a draft or scheduled broadcast")
-	}
+// Edit returns the change the request asks for.
+func (r *UpdateBroadcastRequest) Edit() BroadcastEdit {
+	edit := BroadcastEdit{Name: &r.Name, UTM: r.UTMParameters, Metadata: r.Metadata, DataFeed: r.DataFeed}
 	if !r.audienceListOmitted {
-		existingBroadcast.Audience.List = r.Audience.List
+		edit.List = &r.Audience.List
 	}
 	if !r.audienceSegmentsOmitted {
-		existingBroadcast.Audience.Segments = r.Audience.Segments
+		edit.Segments = &r.Audience.Segments
 	}
 	if !r.audienceExcludeUnsubscribedOmitted {
-		existingBroadcast.Audience.ExcludeUnsubscribed = r.Audience.ExcludeUnsubscribed
+		edit.Commercial = &r.Audience.ExcludeUnsubscribed
 	}
-
-	if !r.scheduleOmitted {
-		existingBroadcast.Schedule = r.Schedule
-	}
-
 	if !r.testSettingsOmitted {
-		existingBroadcast.TestSettings = r.TestSettings
+		edit.Test = &r.TestSettings
 	}
-
-	if r.UTMParameters != nil {
-		existingBroadcast.UTMParameters = r.UTMParameters
-	}
-
-	if r.Metadata != nil {
-		existingBroadcast.Metadata = r.Metadata
-	}
-
 	if r.TrackingMode != nil {
 		mode := canonicalBroadcastTrackingMode(*r.TrackingMode)
-		if mode != existingBroadcast.TrackingMode && existingBroadcast.HasStartedSending() {
-			// Part of the audience already received the email as it was.
-			return nil, fmt.Errorf("tracking_mode can only be changed on a draft or scheduled broadcast")
-		}
-		existingBroadcast.TrackingMode = mode
+		edit.TrackingMode = &mode
 	}
-
-	// Handle data_feed update - preserve fetched data if only updating settings
-	if r.DataFeed != nil {
-		if existingBroadcast.DataFeed == nil {
-			existingBroadcast.DataFeed = r.DataFeed
-		} else {
-			// Preserve GlobalFeedData and GlobalFeedFetchedAt from existing broadcast:
-			// the payload belongs to the broadcast, and a client editing feed settings
-			// never sends it back.
-			existingGlobalFeedData := existingBroadcast.DataFeed.GlobalFeedData
-			existingGlobalFeedFetchedAt := existingBroadcast.DataFeed.GlobalFeedFetchedAt
-
-			// Except on the save that switches a live feed off. A disabled feed carrying
-			// data is a supported shape — that is how a client supplies its own payload
-			// instead of asking for a fetch — so the send path injects the payload on the
-			// strength of the data alone, and no further fetch will ever replace it. This
-			// transition is the only moment the response left behind can be dropped;
-			// keying on the incoming Enabled alone would instead wipe the payload of a
-			// broadcast that was already in supply-your-own-data mode.
-			globalFeedWasEnabled := existingBroadcast.DataFeed.GlobalFeed != nil &&
-				existingBroadcast.DataFeed.GlobalFeed.Enabled
-			if globalFeedWasEnabled && r.DataFeed.GlobalFeed != nil && !r.DataFeed.GlobalFeed.Enabled {
-				existingGlobalFeedData = nil
-				existingGlobalFeedFetchedAt = nil
-			}
-
-			// Update feed settings from request
-			if r.DataFeed.GlobalFeed != nil {
-				existingBroadcast.DataFeed.GlobalFeed = r.DataFeed.GlobalFeed
-			}
-			if r.DataFeed.RecipientFeed != nil {
-				existingBroadcast.DataFeed.RecipientFeed = r.DataFeed.RecipientFeed
-			}
-
-			// Restore preserved data
-			existingBroadcast.DataFeed.GlobalFeedData = existingGlobalFeedData
-			existingBroadcast.DataFeed.GlobalFeedFetchedAt = existingGlobalFeedFetchedAt
-		}
-	}
-
-	existingBroadcast.UpdatedAt = time.Now().UTC()
-
-	if err := existingBroadcast.Validate(); err != nil {
-		return nil, err
-	}
-
-	return existingBroadcast, nil
+	return edit
 }
 
 // ScheduleBroadcastRequest defines the request to schedule a broadcast
@@ -904,6 +654,15 @@ func (r *ScheduleBroadcastRequest) Validate() error {
 	return nil
 }
 
+// At returns when the broadcast is to start, or the zero time for now.
+func (r *ScheduleBroadcastRequest) At() (time.Time, error) {
+	if r.SendNow {
+		return time.Time{}, nil
+	}
+	schedule := ScheduleSettings{ScheduledDate: r.ScheduledDate, ScheduledTime: r.ScheduledTime, Timezone: r.Timezone}
+	return schedule.ParseScheduledDateTime()
+}
+
 // PauseBroadcastRequest defines the request to pause a sending broadcast
 type PauseBroadcastRequest struct {
 	WorkspaceID string `json:"workspace_id"`
@@ -921,18 +680,6 @@ func (r *PauseBroadcastRequest) Validate() error {
 	}
 
 	return nil
-}
-
-// ErrBroadcastRetryNotAllowed is returned when a retry is refused because of the
-// broadcast's own state rather than because anything went wrong. It exists so the
-// handler can tell "you asked for something that does not apply" (400, and the reason
-// is worth showing) from "we could not do it" (500, and the reason is ours to log).
-type ErrBroadcastRetryNotAllowed struct {
-	Reason string
-}
-
-func (e *ErrBroadcastRetryNotAllowed) Error() string {
-	return e.Reason
 }
 
 // RetryFailedBroadcastRequest defines the request to requeue the recipients a
@@ -998,24 +745,6 @@ type UnscheduleBroadcastRequest struct {
 	WorkspaceID string `json:"workspace_id"`
 	ID          string `json:"id"`
 }
-
-// BroadcastNotScheduledError refuses to send a broadcast back to draft when it is already a
-// draft with no send task left, so there is nothing to undo. It unwraps to a ValidationError
-// with the same message, which the API answers as before; a caller that treats a repeated
-// call as done tells it apart with errors.As.
-type BroadcastNotScheduledError struct {
-	ID string
-}
-
-func (e *BroadcastNotScheduledError) validation() ValidationError {
-	return ValidationError{Message: "the broadcast is not scheduled"}
-}
-
-// Error implements the error interface
-func (e *BroadcastNotScheduledError) Error() string { return e.validation().Error() }
-
-// Unwrap gives the ValidationError the API answers with.
-func (e *BroadcastNotScheduledError) Unwrap() error { return e.validation() }
 
 // Validate validates the unschedule broadcast request
 func (r *UnscheduleBroadcastRequest) Validate() error {
@@ -1526,9 +1255,9 @@ type BroadcastService interface {
 	// PauseBroadcast pauses a sending broadcast
 	PauseBroadcast(ctx context.Context, request *PauseBroadcastRequest) error
 
-	// RetryFailedRecipients requeues the recipients a broadcast gave up on, and
-	// returns how many were requeued.
-	RetryFailedRecipients(ctx context.Context, request *RetryFailedBroadcastRequest) (int64, error)
+	// RetryFailedRecipients sends again the emails that failed or expired and those never sent, and
+	// returns how many there were.
+	RetryFailedRecipients(ctx context.Context, request *RetryFailedBroadcastRequest) (int, error)
 
 	// ResumeBroadcast resumes a paused broadcast
 	ResumeBroadcast(ctx context.Context, request *ResumeBroadcastRequest) error
@@ -1558,66 +1287,14 @@ type BroadcastService interface {
 	TestRecipientFeed(ctx context.Context, request *TestRecipientFeedRequest) (*TestRecipientFeedResponse, error)
 }
 
-// BroadcastSender is a minimal interface needed for sending broadcasts,
-// used by task processors to avoid circular dependencies
-type BroadcastSender interface {
-	GetBroadcast(ctx context.Context, workspaceID, broadcastID string) (*Broadcast, error)
-	GetTemplateByID(ctx context.Context, workspaceID, templateID string) (*Template, error)
-
-	// Message history tracking methods
-	RecordMessageSent(ctx context.Context, workspaceID string, message *MessageHistory) error
-	UpdateMessageStatus(ctx context.Context, workspaceID string, messageID string, event MessageEvent, timestamp time.Time) error
-}
-
-// BroadcastRepository defines the data access layer for broadcasts
+// BroadcastRepository reads and creates the broadcasts. The sending engine writes everything else.
 type BroadcastRepository interface {
 	CreateBroadcast(ctx context.Context, broadcast *Broadcast) error
 	GetBroadcast(ctx context.Context, workspaceID, broadcastID string) (*Broadcast, error)
-	UpdateBroadcast(ctx context.Context, broadcast *Broadcast) error
-	DeleteBroadcast(ctx context.Context, workspaceID, broadcastID string) error
 	ListBroadcasts(ctx context.Context, params ListBroadcastsParams) (*BroadcastListResponse, error)
-
-	// Transaction management
 	WithTransaction(ctx context.Context, workspaceID string, fn func(*sql.Tx) error) error
-
-	// Transaction-aware methods
 	CreateBroadcastTx(ctx context.Context, tx *sql.Tx, broadcast *Broadcast) error
-	GetBroadcastTx(ctx context.Context, tx *sql.Tx, workspaceID, broadcastID string) (*Broadcast, error)
-	// GetBroadcastForUpdateTx is GetBroadcastTx with the row locked (FOR UPDATE)
-	// until the transaction ends: writers that read the broadcast and then write
-	// a decision based on it, such as choosing an A/B winner, take turns.
-	GetBroadcastForUpdateTx(ctx context.Context, tx *sql.Tx, workspaceID, broadcastID string) (*Broadcast, error)
-	UpdateBroadcastTx(ctx context.Context, tx *sql.Tx, broadcast *Broadcast) error
-	// UpdateBroadcastStatusTx updates only status-lifecycle fields (status,
-	// timestamps, pause_reason). Unlike UpdateBroadcastTx, it does not reject
-	// already-terminal states — used by pause/resume/cancel flows that need to
-	// transition a Processed broadcast. The service layer enforces allowed
-	// transitions.
-	UpdateBroadcastStatusTx(ctx context.Context, tx *sql.Tx, broadcast *Broadcast) error
-	// UpdateBroadcastStatusUnless writes the broadcast's status, pause time and
-	// pause reason, unless its stored status is one of unless. It decides on the
-	// row it writes, so one of those statuses committed after the caller's read
-	// is kept. It reports whether it wrote.
-	UpdateBroadcastStatusUnless(ctx context.Context, broadcast *Broadcast, unless []BroadcastStatus) (bool, error)
-	// MarkBroadcastStarted writes startedAt as the broadcast's start date if it has none
-	// yet, and touches no other column. A start date already stored is kept.
-	MarkBroadcastStarted(ctx context.Context, workspaceID, broadcastID string, startedAt time.Time) error
-	// StartScheduledBroadcast moves a broadcast that is still scheduled to the status its
-	// sending starts in: testing for an A/B test with no winner yet, processing otherwise. It
-	// decides on the row it writes and touches only the status and updated_at, and reports
-	// whether the broadcast was still scheduled.
-	StartScheduledBroadcast(ctx context.Context, workspaceID, broadcastID string, at time.Time) (bool, error)
-
-	// AddTestPauseTx adds seconds to test_paused_seconds of a broadcast still paused since
-	// pausedAt, inside tx, and reports whether it did: a resume counts the time an A/B test
-	// waiting for its winner spent paused, once.
-	AddTestPauseTx(ctx context.Context, tx *sql.Tx, workspaceID, broadcastID string, pausedAt time.Time, seconds int) (bool, error)
-	DeleteBroadcastTx(ctx context.Context, tx *sql.Tx, workspaceID, broadcastID string) error
 	ListBroadcastsTx(ctx context.Context, tx *sql.Tx, params ListBroadcastsParams) (*BroadcastListResponse, error)
-	// HasSendActivityTx reports whether the broadcast has an email in the queue or in the
-	// message history: proof that its sending started, whatever its status and start date
-	// say. A send to one recipient records no broadcast_id, so it does not count.
-	HasSendActivityTx(ctx context.Context, tx *sql.Tx, broadcastID string) (bool, error)
 }
 
 // ErrBroadcastNotFound is an error type for when a broadcast is not found

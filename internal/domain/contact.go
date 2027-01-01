@@ -996,14 +996,6 @@ type ContactRepository interface {
 	// ErrContactUpsertConflict, for the caller to apply the contacts one by one.
 	BulkUpsertContacts(ctx context.Context, workspaceID string, contacts []*Contact) ([]BulkUpsertResult, error)
 
-	// GetContactsForBroadcast retrieves contacts based on broadcast audience settings, in the
-	// order of their ids. afterID is the id of the last contact of the previous batch (empty
-	// for the first batch): a contact whose email changes during the send is served once.
-	GetContactsForBroadcast(ctx context.Context, workspaceID string, audience AudienceSettings, limit int, afterID string) ([]*ContactWithList, error)
-
-	// CountContactsForBroadcast counts contacts based on broadcast audience settings
-	CountContactsForBroadcast(ctx context.Context, workspaceID string, audience AudienceSettings) (int, error)
-
 	// Count returns the total number of contacts in a workspace
 	Count(ctx context.Context, workspaceID string) (int, error)
 
@@ -1015,29 +1007,6 @@ type ContactRepository interface {
 	// seen, rather than by offset, keeps a contact deleted or created mid-scan from shifting the
 	// window and making the scan skip another contact, and an id never changes.
 	GetBatchForSegmentAfter(ctx context.Context, workspaceID string, afterContactID string, limit int) ([]string, error)
-
-	// MarkEmailsAsBounced flips contact_lists.status to 'bounced' on every row
-	// of the contact that holds each given email when it runs, except where the
-	// row is already 'bounced' or
-	// 'complained'. The row of a contact removed from a list takes the bounce
-	// too and stays removed. The track_contact_list_changes trigger emits
-	// list.bounced for a row still on the list; a removed row's bounce records
-	// nothing. The webhook applies with it a bounce received for the first time;
-	// one the provider posts again goes through MarkEmailsAsBouncedUnchangedSince.
-	MarkEmailsAsBounced(ctx context.Context, workspaceID string, emails []string, at time.Time) error
-
-	// MarkEmailsAsBouncedUnchangedSince is MarkEmailsAsBounced restricted, for
-	// each email, to the rows whose updated_at is at or before that email's
-	// reference time. It applies a bounce the provider posts again: a row
-	// changed since Notifuse first received the bounce, such as a bounce
-	// cleared or a contact subscribed again, keeps its status. An empty map
-	// runs no query.
-	MarkEmailsAsBouncedUnchangedSince(ctx context.Context, workspaceID string, since map[string]time.Time, at time.Time) error
-
-	// MarkEmailsAsBouncedAt is MarkEmailsAsBounced with each email bounced at its own time,
-	// in one statement: the demo seed applies the bounces of a history spread over days. An
-	// empty map runs no query.
-	MarkEmailsAsBouncedAt(ctx context.Context, workspaceID string, bouncedAt map[string]time.Time) error
 }
 
 // FromJSON parses JSON data into a Contact struct

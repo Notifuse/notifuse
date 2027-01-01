@@ -517,5 +517,12 @@ func TestDoubleOptInResendIsSpaced(t *testing.T) {
 		// And a failed confirmation is sent again at once.
 		require.Equal(t, http.StatusOK, f.subscribe(email, nil).StatusCode)
 		assert.Equal(t, 2, f.confirmationsSent(email))
+
+		// So is one that never left.
+		for i, status := range []domain.MessageStatus{domain.MessageStatusExpired, domain.MessageStatusSkipped, domain.MessageStatusCancelled} {
+			mustExec(t, db, `UPDATE message_history SET status = $2 WHERE contact_email = $1`, email, status)
+			require.Equal(t, http.StatusOK, f.subscribe(email, nil).StatusCode)
+			assert.Equal(t, 3+i, f.confirmationsSent(email), "status %s", status)
+		}
 	})
 }

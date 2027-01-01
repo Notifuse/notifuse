@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -25,7 +26,7 @@ import (
 	"github.com/Notifuse/notifuse/tests/testutil"
 )
 
-// linkClickEntry is an email.link_clicked timeline entry, as the trigger writes it.
+// linkClickEntry is an email.link_clicked timeline entry.
 type linkClickEntry struct {
 	Email        string
 	URL          string
@@ -34,11 +35,18 @@ type linkClickEntry struct {
 	AutomationID sql.NullString
 }
 
+// requireEffectsDone waits until the worker applied everything a workspace has to tell: its
+// timeline and its outgoing webhooks are then complete, and an entry that is not there never comes.
+func requireEffectsDone(t *testing.T, db *sql.DB) {
+	t.Helper()
+	require.Eventually(t, func() bool { return queryInt(t, db, `SELECT count(*) FROM outbox WHERE done_at IS NULL`) == 0 },
+		20*time.Second, 20*time.Millisecond, "the timeline and the webhooks are written")
+}
+
 // TestTimelineLinkClicked drives clicks through the real /r/ route and checks the
-// email.link_clicked entries track_message_history_changes() writes: one per link first
-// clicked through a signed token, none for a repeat, an unsigned click, a click without a
-// URL, a link past the 50-link cap, an update that leaves clicked_links alone or a click on
-// an erased contact's email.
+// email.link_clicked entries the sending engine writes: one per link first clicked through a
+// signed token, none for a repeat, an unsigned click, a click without a URL, a link past the
+// 50-link cap, a delivery told after the click or a click on an erased contact's email.
 func TestTimelineLinkClicked(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -46,10 +54,12 @@ func TestTimelineLinkClicked(t *testing.T) {
 
 	suite := testutil.NewIntegrationTestSuite(t, appFactory)
 	defer func() { suite.Cleanup() }()
+	ctx := context.Background()
+	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(ctx))
+	sendingRepo := suite.ServerManager.GetApp().GetSendingRepository()
 
 	baseURL := suite.ServerManager.GetURL()
 	factory := suite.DataFactory
-	ctx := context.Background()
 
 	workspace, err := factory.CreateWorkspace()
 	require.NoError(t, err)
@@ -89,6 +99,7 @@ func TestTimelineLinkClicked(t *testing.T) {
 	}
 	// clickVia follows the link as a reverse proxy relays it: forwardedHost, when set, is
 	// the X-Forwarded-Host the proxy adds, while the Host reaching the server stays its own.
+	// The click is recorded when the route answers, and what it tells is written when it returns.
 	clickVia = func(t *testing.T, messageID, destination string, signed bool, forwardedHost string) {
 		t.Helper()
 		var signingKey []byte
@@ -107,6 +118,7 @@ func TestTimelineLinkClicked(t *testing.T) {
 		require.NoError(t, err)
 		_ = resp.Body.Close()
 		require.Less(t, resp.StatusCode, 400, "the click route answers a redirect or the confirmation page")
+		requireEffectsDone(t, workspaceDB)
 	}
 
 	linkEntries := func(t *testing.T, messageID string) []linkClickEntry {
@@ -168,8 +180,7 @@ func TestTimelineLinkClicked(t *testing.T) {
 		click(t, msg.ID, urlA, true)
 		assert.Equal(t, []string{urlA}, urls(linkEntries(t, msg.ID)))
 
-		// The contact's segments are recomputed for the second link too: before, nothing
-		// queued them, since clicked_at was already set.
+		// The contact's segments are recomputed for the second link too.
 		_, err := workspaceDB.ExecContext(ctx, `DELETE FROM contact_segment_queue WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`, email)
 		require.NoError(t, err)
 		click(t, msg.ID, urlB, true)
@@ -226,7 +237,7 @@ func TestTimelineLinkClicked(t *testing.T) {
 	t.Run("a click recorded without its URL writes email.clicked only", func(t *testing.T) {
 		msg := newMessage(t, "no-url@link.test")
 		// A mailto: destination is not a link the email service records, so the click
-		// reaches SetClicked with no URL: clicked_at moves, clicked_links does not.
+		// is recorded with no URL: clicked_at moves, clicked_links does not.
 		click(t, msg.ID, "mailto:sales@shop.example.com", true)
 		assert.Equal(t, 1, countKind(t, msg.ID, "email.clicked"))
 		assert.Empty(t, linkEntries(t, msg.ID))
@@ -315,6 +326,8 @@ func TestTimelineLinkClicked(t *testing.T) {
 			`SELECT clicked_at, clicked_links::text FROM message_history WHERE id = $1`, msg.ID).Scan(&clickedAt, &links))
 		assert.True(t, clickedAt.Valid, "the clicks still count")
 		assert.False(t, links.Valid, "no URL is recorded")
+		requireEffectsDone(t, wsDB)
+		assert.Equal(t, 1, queryInt(t, wsDB, `SELECT count(*) FROM contact_timeline WHERE entity_id = $1 AND kind = 'email.clicked'`, msg.ID))
 		var entries int
 		require.NoError(t, wsDB.QueryRowContext(ctx,
 			`SELECT count(*) FROM contact_timeline WHERE entity_id = $1 AND kind = 'email.link_clicked'`, msg.ID).Scan(&entries))
@@ -353,12 +366,15 @@ func TestTimelineLinkClicked(t *testing.T) {
 		}
 	})
 
-	t.Run("an update that leaves clicked_links alone writes no entry", func(t *testing.T) {
+	t.Run("a delivery told after the click writes no entry for its link", func(t *testing.T) {
 		msg := newMessage(t, "delivered@link.test")
 		click(t, msg.ID, urlA, true)
-		_, err := workspaceDB.ExecContext(ctx,
-			`UPDATE message_history SET delivered_at = NOW(), status_info = 'ok' WHERE id = $1`, msg.ID)
+		_, err := sendingRepo.ApplyReturn(ctx, workspaceID, domain.SendReturn{
+			Kind: domain.SendReturnKindDelivered, EventID: uuid.NewString(), MessageID: msg.ID, Address: "delivered@link.test", At: time.Now(), Detail: "250 ok",
+		})
 		require.NoError(t, err)
+		requireEffectsDone(t, workspaceDB)
+		assert.Equal(t, 1, countKind(t, msg.ID, "email.updated"), "the control failed: the delivery told nothing")
 		assert.Len(t, linkEntries(t, msg.ID), 1)
 	})
 
@@ -366,11 +382,10 @@ func TestTimelineLinkClicked(t *testing.T) {
 		email := "erased@link.test"
 		msg := newMessage(t, email)
 		// The anonymisation the contact erasure runs on its message history.
-		historyRepo := repository.NewMessageHistoryRepository(suite.ServerManager.GetApp().GetWorkspaceRepository())
 		contactID, err := factory.ContactIDOf(workspaceID, email)
 		require.NoError(t, err)
-		require.NoError(t, historyRepo.DeleteForContact(ctx, workspaceID,
-			domain.ErasureScope{ContactID: contactID, Email: email, ContactAlive: true}))
+		_, err = sendingRepo.EraseContactEmails(ctx, workspaceID, domain.ErasureScope{ContactID: contactID, Email: email})
+		require.NoError(t, err)
 		var redacted string
 		require.NoError(t, workspaceDB.QueryRowContext(ctx,
 			`SELECT contact_email FROM message_history WHERE id = $1`, msg.ID).Scan(&redacted))
@@ -479,7 +494,7 @@ func TestTimelineLinkClicked(t *testing.T) {
 
 		var others int64
 		require.NoError(t, workspaceDB.QueryRowContext(ctx,
-			`SELECT count(*) FROM contact_timeline WHERE entity_id = $1 AND kind NOT IN ('email.link_clicked', 'email.sent')`, msg.ID).Scan(&others)) // email.sent was written, and metered, before
+			`SELECT count(*) FROM contact_timeline WHERE entity_id = $1 AND kind <> 'email.link_clicked'`, msg.ID).Scan(&others))
 		require.Positive(t, others)
 		assert.Equal(t, before+others, metered(t), "one click costs what it cost before")
 	})

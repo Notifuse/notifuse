@@ -128,8 +128,8 @@ func TestLinkClickMailpitE2E(t *testing.T) {
 	require.NoError(t, err)
 	scheduleResp.Body.Close()
 
-	_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID,
-		[]string{"processed", "completed", "sent"}, 60*time.Second)
+	_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID,
+		[]string{"completed"}, 60*time.Second)
 	require.NoError(t, err)
 
 	t.Log("Fetching email from Mailpit...")
@@ -276,6 +276,9 @@ func TestLinkClickMailpitE2E(t *testing.T) {
 
 	t.Run("triggers fire once despite repeated clicks", func(t *testing.T) {
 		var clickRows, openRows int
+		require.Eventually(t, func() bool {
+			return queryInt(t, workspaceDB, `SELECT count(*) FROM outbox WHERE done_at IS NULL`) == 0
+		}, 30*time.Second, 20*time.Millisecond, "the engine tells what it recorded")
 		require.NoError(t, workspaceDB.QueryRowContext(ctx,
 			`SELECT COUNT(*) FROM contact_timeline WHERE entity_id = $1 AND kind = 'email.clicked'`,
 			messageID).Scan(&clickRows))
@@ -496,8 +499,8 @@ func TestLinkClickMailpitE2E_URLsWithQuotesOrCharacterReferences(t *testing.T) {
 			require.NoError(t, err)
 			scheduleResp.Body.Close()
 
-			_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID,
-				[]string{"processed", "completed", "sent"}, 60*time.Second)
+			_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID,
+				[]string{"completed"}, 60*time.Second)
 			require.NoError(t, err)
 
 			email, err := testutil.WaitForMailpitMessageByRecipient(t, contactEmail, 30*time.Second)

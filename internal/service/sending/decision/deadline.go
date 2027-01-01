@@ -14,10 +14,6 @@ const (
 	// TransmitMargin is the time that must be left, on the lease and on the deadline of the
 	// email, to call the provider and write the outcome.
 	TransmitMargin = 35 * time.Second
-	// ShutdownBudget is the longest a stopping server waits for its work in progress.
-	ShutdownBudget = 40 * time.Second
-	// ShutdownGrace is what the platform must leave a server before it kills it.
-	ShutdownGrace = 60 * time.Second
 
 	// MinValidity and MaxValidity bound how long an email can be configured to stay valid.
 	MinValidity = 2 * time.Minute
@@ -101,20 +97,4 @@ const effectAbandonedAfter = 3 * 24 * time.Hour
 // after a reply is never given up: the emails that it holds back would leave.
 func EffectAbandoned(kind domain.SendEffectKind, age time.Duration) bool {
 	return kind != domain.SendEffectKindAutomationExitOnReply && age >= effectAbandonedAfter
-}
-
-const (
-	minCompaniesReadTimeout = 100 * time.Millisecond
-	maxCompaniesReadTimeout = 2 * time.Second
-)
-
-// CompaniesReadTimeout returns how long to spend reading the companies of a contact: a quarter
-// of the time left. It returns 0 when that is too short to be worth it, and the email is then
-// sent without them.
-func CompaniesReadTimeout(remaining time.Duration) time.Duration {
-	quarter := remaining / 4
-	if quarter < minCompaniesReadTimeout {
-		return 0
-	}
-	return min(quarter, maxCompaniesReadTimeout)
 }

@@ -80,7 +80,7 @@ func TestBroadcastFailureDuringAnAttemptKeepsEveryEmail(t *testing.T) {
 	assert.Empty(t, b.marketing.received())
 	b.requireConsistent()
 
-	require.NoError(t, b.control.Relaunch(ctx, b.id, id))
+	require.NoError(t, b.relaunch(id))
 	b.finishBroadcast(id)
 	assert.Len(t, b.marketing.received(), 10, "only its owner makes it go on")
 	assert.Equal(t, []string{"sent 10"}, b.statuses())
@@ -300,7 +300,7 @@ func TestBroadcastRelaunchKeepsItsQueueShort(t *testing.T) {
 	b := newBroadcastBench(t)
 	id := b.written(2500)
 	require.Equal(t, 2500, b.failRanks(`true`, domain.MessageStatusFailed))
-	require.NoError(t, b.control.Relaunch(context.Background(), b.id, id))
+	require.NoError(t, b.relaunch(id))
 	for range 3 {
 		b.moveBroadcasts()
 		require.LessOrEqual(t, b.requests(), 2000)
@@ -319,12 +319,11 @@ func TestBroadcastEditDuringAPauseKeepsWhoReceivesIt(t *testing.T) {
 	ctx := context.Background()
 	b := newBroadcastBench(t)
 	id := b.created(4, testBroadcast{test: twoVariations(50)})
-	commercial, tracking, name := false, "disabled", "Another name"
+	commercial, tracking, name, offers := false, "disabled", "Another name", "offers"
 	test := twoVariations(60)
-	edits := map[string]sending.BroadcastEdit{
-		"the list":            {Audience: &domain.AudienceSettings{List: "offers", ExcludeUnsubscribed: true}},
-		"who is left out":     {Audience: &domain.AudienceSettings{List: "news"}},
-		"the segments":        {Audience: &domain.AudienceSettings{List: "news", Segments: []string{"vip"}, ExcludeUnsubscribed: true}},
+	edits := map[string]domain.BroadcastEdit{
+		"the list":            {List: &offers},
+		"the segments":        {Segments: &[]string{"vip"}},
 		"whether it is an ad": {Commercial: &commercial},
 		"the tracking":        {TrackingMode: &tracking},
 		"the UTM parameters":  {UTM: &domain.UTMParameters{Source: "elsewhere"}},
@@ -344,7 +343,7 @@ func TestBroadcastEditDuringAPauseKeepsWhoReceivesIt(t *testing.T) {
 	refuses()
 	require.NoError(t, b.control.Pause(ctx, b.id, id))
 	refuses()
-	require.NoError(t, b.control.Edit(ctx, b.id, id, sending.BroadcastEdit{Name: &name}), "its name can change")
+	require.NoError(t, b.control.Edit(ctx, b.id, id, domain.BroadcastEdit{Name: &name}), "its name can change")
 	assert.Equal(t, name, b.broadcastField(id, "name"))
 }
 

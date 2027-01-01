@@ -7,7 +7,6 @@ package mocks
 import (
 	context "context"
 	reflect "reflect"
-	time "time"
 
 	domain "github.com/Notifuse/notifuse/internal/domain"
 	gomock "github.com/golang/mock/gomock"
@@ -64,21 +63,6 @@ func (m *MockContactRepository) Count(arg0 context.Context, arg1 string) (int, e
 func (mr *MockContactRepositoryMockRecorder) Count(arg0, arg1 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Count", reflect.TypeOf((*MockContactRepository)(nil).Count), arg0, arg1)
-}
-
-// CountContactsForBroadcast mocks base method.
-func (m *MockContactRepository) CountContactsForBroadcast(arg0 context.Context, arg1 string, arg2 domain.AudienceSettings) (int, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "CountContactsForBroadcast", arg0, arg1, arg2)
-	ret0, _ := ret[0].(int)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// CountContactsForBroadcast indicates an expected call of CountContactsForBroadcast.
-func (mr *MockContactRepositoryMockRecorder) CountContactsForBroadcast(arg0, arg1, arg2 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountContactsForBroadcast", reflect.TypeOf((*MockContactRepository)(nil).CountContactsForBroadcast), arg0, arg1, arg2)
 }
 
 // CreateContactIfAbsent mocks base method.
@@ -198,63 +182,6 @@ func (m *MockContactRepository) GetContacts(arg0 context.Context, arg1 *domain.G
 func (mr *MockContactRepositoryMockRecorder) GetContacts(arg0, arg1 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetContacts", reflect.TypeOf((*MockContactRepository)(nil).GetContacts), arg0, arg1)
-}
-
-// GetContactsForBroadcast mocks base method.
-func (m *MockContactRepository) GetContactsForBroadcast(arg0 context.Context, arg1 string, arg2 domain.AudienceSettings, arg3 int, arg4 string) ([]*domain.ContactWithList, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetContactsForBroadcast", arg0, arg1, arg2, arg3, arg4)
-	ret0, _ := ret[0].([]*domain.ContactWithList)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// GetContactsForBroadcast indicates an expected call of GetContactsForBroadcast.
-func (mr *MockContactRepositoryMockRecorder) GetContactsForBroadcast(arg0, arg1, arg2, arg3, arg4 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetContactsForBroadcast", reflect.TypeOf((*MockContactRepository)(nil).GetContactsForBroadcast), arg0, arg1, arg2, arg3, arg4)
-}
-
-// MarkEmailsAsBounced mocks base method.
-func (m *MockContactRepository) MarkEmailsAsBounced(arg0 context.Context, arg1 string, arg2 []string, arg3 time.Time) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "MarkEmailsAsBounced", arg0, arg1, arg2, arg3)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// MarkEmailsAsBounced indicates an expected call of MarkEmailsAsBounced.
-func (mr *MockContactRepositoryMockRecorder) MarkEmailsAsBounced(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MarkEmailsAsBounced", reflect.TypeOf((*MockContactRepository)(nil).MarkEmailsAsBounced), arg0, arg1, arg2, arg3)
-}
-
-// MarkEmailsAsBouncedAt mocks base method.
-func (m *MockContactRepository) MarkEmailsAsBouncedAt(arg0 context.Context, arg1 string, arg2 map[string]time.Time) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "MarkEmailsAsBouncedAt", arg0, arg1, arg2)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// MarkEmailsAsBouncedAt indicates an expected call of MarkEmailsAsBouncedAt.
-func (mr *MockContactRepositoryMockRecorder) MarkEmailsAsBouncedAt(arg0, arg1, arg2 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MarkEmailsAsBouncedAt", reflect.TypeOf((*MockContactRepository)(nil).MarkEmailsAsBouncedAt), arg0, arg1, arg2)
-}
-
-// MarkEmailsAsBouncedUnchangedSince mocks base method.
-func (m *MockContactRepository) MarkEmailsAsBouncedUnchangedSince(arg0 context.Context, arg1 string, arg2 map[string]time.Time, arg3 time.Time) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "MarkEmailsAsBouncedUnchangedSince", arg0, arg1, arg2, arg3)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// MarkEmailsAsBouncedUnchangedSince indicates an expected call of MarkEmailsAsBouncedUnchangedSince.
-func (mr *MockContactRepositoryMockRecorder) MarkEmailsAsBouncedUnchangedSince(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MarkEmailsAsBouncedUnchangedSince", reflect.TypeOf((*MockContactRepository)(nil).MarkEmailsAsBouncedUnchangedSince), arg0, arg1, arg2, arg3)
 }
 
 // UpsertContact mocks base method.

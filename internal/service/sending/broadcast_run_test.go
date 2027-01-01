@@ -332,6 +332,18 @@ func TestRunsOfABroadcastThatIsNotSending(t *testing.T) {
 		assert.Zero(t, store.open)
 		assert.Zero(t, store.next, "only its user moves it")
 	})
+	t.Run("late", func(t *testing.T) {
+		for name, chain := range map[string]*domain.Workspace{"with an integration": workspace, "without one": workspaceWith()} {
+			store := newSimulatedBroadcast(domain.BroadcastTestSettings{})
+			store.state.Late = true
+			_, err := simulatedRuns(store, chain).Run(context.Background(), testWorkspace, func() {})
+			require.NoError(t, err, name)
+			assert.Equal(t, domain.BroadcastStatusPaused, store.state.Status, name)
+			assert.Equal(t, domain.BroadcastPauseCauseLate, store.paused, name)
+			assert.Zero(t, store.open+store.sent, "%s: it did not start", name)
+			assert.Zero(t, store.next, "only its user moves it")
+		}
+	})
 }
 
 func TestBroadcastWaitsForAnIntegrationOfEachRole(t *testing.T) {

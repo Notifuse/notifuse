@@ -19,17 +19,17 @@ import (
 
 // contacts is the service that deletes contacts, with the sending engine.
 func (b *sendingBench) contacts() *service.ContactService {
-	contacts := service.NewContactService(repository.NewContactRepository(b.workspaces), b.workspaces, ownerAuth{}, repository.NewMessageHistoryRepository(b.workspaces),
+	contacts := service.NewContactService(repository.NewContactRepository(b.workspaces), b.workspaces, ownerAuth{},
 		repository.NewInboundWebhookEventRepository(b.workspaces), repository.NewContactListRepository(b.workspaces), repository.NewContactTimelineRepository(b.workspaces),
-		repository.NewWebAnalyticsRepository(b.workspaces, b.log), repository.NewEmailQueueRepository(b.workspaces), repository.NewCustomEventRepository(b.workspaces),
+		repository.NewWebAnalyticsRepository(b.workspaces, b.log), repository.NewCustomEventRepository(b.workspaces),
 		repository.NewSegmentRepository(b.workspaces), repository.NewContactSegmentQueueRepository(b.workspaces), b.log)
-	contacts.SetErasureRepository(repository.NewContactErasureRepository(b.workspaces, repository.WithSendingSchema()))
+	contacts.SetErasureRepository(repository.NewContactErasureRepository(b.workspaces))
 	contacts.SetSendErasureRepository(b.repo)
 	return contacts
 }
 
 func (b *sendingBench) retention() domain.DataRetentionRepository {
-	return repository.NewDataRetentionRepository(b.workspaces, repository.WithSendingEngine(b.repo))
+	return repository.NewDataRetentionRepository(b.workspaces, b.repo)
 }
 
 func (b *sendingBench) deleteContact(contactID string, forgetOptOuts bool) error {
@@ -185,7 +185,7 @@ func TestContactErasureDuringAReturnKeepsNoPersonalData(t *testing.T) {
 		},
 		"an unsubscribe": func(b *listsBench, id string) error {
 			return b.lists.UnsubscribeFromLists(ctx, &domain.UnsubscribeFromListsRequest{
-				WorkspaceID: b.id, Email: "ada@example.test", EmailHMAC: domain.ComputeEmailHMAC("ada@example.test", newsletterSecret), ListIDs: []string{"news"}, MessageID: id}, false)
+				WorkspaceID: b.id, Email: "ada@example.test", EmailHMAC: domain.ComputeEmailHMAC("ada@example.test", newsletterSecret), ListIDs: []string{"news"}, MessageID: id})
 		},
 	}
 	for event, apply := range events {
@@ -298,7 +298,7 @@ func TestAddressesWithoutAContactAreForgotten(t *testing.T) {
 	ctx := context.Background()
 	fouryears := time.Now().AddDate(-3, 0, 0)
 	purge := func(b *sendingBench) {
-		_, err := repository.NewContactErasureRepository(b.workspaces, repository.WithSendingSchema()).PurgeOptOutHashes(ctx, b.id, fouryears)
+		_, err := repository.NewContactErasureRepository(b.workspaces).PurgeOptOutHashes(ctx, b.id, fouryears)
 		require.NoError(b.t, err)
 	}
 	known := func(b *sendingBench) int { return queryInt(b.t, b.db, `SELECT count(*) FROM address_states`) }
@@ -529,7 +529,7 @@ func TestErasedContactsLeaveOnlyTheirDepartureInTheDeliveries(t *testing.T) {
 	} {
 		mustExec(t, b.db, `INSERT INTO webhook_deliveries (id, subscription_id, event_type, payload, status) VALUES ($1, 'hook', $2, $3, 'delivered')`, delivery[0], delivery[1], delivery[2])
 	}
-	_, err := repository.NewContactErasureRepository(b.workspaces, repository.WithSendingSchema()).DeleteWebhookDeliveriesOf(context.Background(), b.id,
+	_, err := repository.NewContactErasureRepository(b.workspaces).DeleteWebhookDeliveriesOf(context.Background(), b.id,
 		[]domain.ErasureScope{{ContactID: ada, Email: "ada@example.test"}, {ContactID: grace, Email: "grace@example.test"}})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"kept: gone", "kept: left", "kept: someone else", "kept: the address was taken"}, queryStrings(t, b.db, `SELECT id FROM webhook_deliveries ORDER BY id`))
@@ -715,7 +715,7 @@ func TestRetentionOfOldMessagesDuringAResumeKeepsTheEmails(t *testing.T) {
 		b.finishBroadcast(id)
 		assert.Empty(t, b.marketing.received())
 		var refused *domain.ErrBroadcastActionRefused
-		require.ErrorAs(t, b.control.Relaunch(ctx, b.id, id), &refused, "nobody is left to write to")
+		require.ErrorAs(t, b.relaunch(id), &refused, "nobody is left to write to")
 	})
 	t.Run("a broadcast that is resumed", func(t *testing.T) {
 		b := newBroadcastBench(t)
@@ -765,9 +765,9 @@ func TestRetentionOfOldMessagesDuringAResumeKeepsTheEmails(t *testing.T) {
 		id := b.written(3)
 		mustExec(t, b.db, `UPDATE message_history SET status = 'expired', cause = 'expired_while_paused', sent_at = NULL WHERE id IN (SELECT id FROM message_history ORDER BY id LIMIT 2)`)
 		var refused *domain.ErrBroadcastActionRefused
-		require.ErrorAs(t, b.control.Relaunch(ctx, b.id, id), &refused)
+		require.ErrorAs(t, b.relaunch(id), &refused)
 		require.Equal(t, 1, b.failRanks(`request_id IN (SELECT id FROM message_history WHERE status = 'sent')`, domain.MessageStatusFailed))
-		require.NoError(t, b.control.Relaunch(ctx, b.id, id))
+		require.NoError(t, b.relaunch(id))
 		b.finishBroadcast(id)
 		assert.Len(t, b.marketing.received(), 1)
 	})

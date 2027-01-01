@@ -129,30 +129,6 @@ func IsSMTPHardBounce(atRecipient bool, enhancedCode string, saysAddressUnknown 
 	return false
 }
 
-// AnnouncesHardBounce reports whether a bounce is announced as a hard one: the provider said
-// so, or the address has reached the soft bounce threshold.
-func AnnouncesHardBounce(providerSaysHard, softThresholdReached bool) bool {
-	return providerSaysHard || softThresholdReached
-}
-
-// SourceRemovedAction is what happens to an email whose sender or template no longer exists.
-type SourceRemovedAction string
-
-const (
-	// SourceRemovedPausesBroadcast pauses the broadcast, which can be edited and resumed.
-	SourceRemovedPausesBroadcast SourceRemovedAction = "pause_broadcast"
-	// SourceRemovedFailsEmail fails the email alone.
-	SourceRemovedFailsEmail SourceRemovedAction = "fail_email"
-)
-
-// AfterSourceRemoved returns what to do with an email whose sender or template was deleted.
-func AfterSourceRemoved(source domain.SendSource) SourceRemovedAction {
-	if source == domain.SendSourceBroadcast {
-		return SourceRemovedPausesBroadcast
-	}
-	return SourceRemovedFailsEmail
-}
-
 // ValidFallback reports whether an integration can back up another: it knows every sender of
 // the primary one. A count that cannot be right is refused.
 func ValidFallback(primarySenders, knownByFallback int) bool {

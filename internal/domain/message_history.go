@@ -126,8 +126,7 @@ func (e *ErrExternalIDTaken) Error() string {
 	return fmt.Sprintf("external_id %q is already held by another message", e.ExternalID)
 }
 
-// ErrMessageHistoryNotFound is what MessageHistoryRepository.GetByExternalID wraps when no
-// message holds the external_id it was given.
+// ErrMessageHistoryNotFound is what an update of a message that is not in the history returns.
 var ErrMessageHistoryNotFound = errors.New("message history not found")
 
 // MessageHistory represents a record of a message sent to a contact
@@ -150,7 +149,7 @@ type MessageHistory struct {
 	Attachments                 []AttachmentMetadata `json:"attachments,omitempty"`
 
 	// Event timestamps
-	SentAt         time.Time  `json:"sent_at"`
+	SentAt         time.Time  `json:"sent_at,omitzero"` // When a provider took the message; zero while none did
 	DeliveredAt    *time.Time `json:"delivered_at,omitempty"`
 	FailedAt       *time.Time `json:"failed_at,omitempty"`
 	OpenedAt       *time.Time `json:"opened_at,omitempty"`
@@ -199,14 +198,6 @@ type MessageHistoryRepository interface {
 	// external_id it writes nothing and returns *ErrExternalIDTaken.
 	Create(ctx context.Context, workspaceID string, secretKey string, message *MessageHistory) error
 
-	// Upsert creates or updates a message history record (for retry handling)
-	// On conflict, updates failed_at, status_info, and updated_at fields
-	Upsert(ctx context.Context, workspaceID string, secretKey string, message *MessageHistory) error
-
-	// GetByExternalID retrieves a message history by external ID for idempotency checks. When
-	// no message holds externalID it returns an error wrapping ErrMessageHistoryNotFound.
-	GetByExternalID(ctx context.Context, workspaceID string, secretKey string, externalID string) (*MessageHistory, error)
-
 	// GetBySMTPMessageID looks up a send by its recipient-visible RFC Message-ID
 	// (for matching an inbound reply's In-Reply-To). Returns (nil, nil) when there
 	// is no match. Only id, contact_email and automation_id are populated.
@@ -241,11 +232,6 @@ type MessageHistoryRepository interface {
 	// (i.e. that A/B variation) are counted; empty templateID covers the whole broadcast.
 	GetBroadcastLinkStats(ctx context.Context, workspaceID, broadcastID, templateID string) ([]LinkClickStats, error)
 
-	// WasSentForList reports whether message messageID was sent to email for listID: by
-	// the list stored on the message, or, for an older automation message stored without
-	// one, by the automation's current list
-	WasSentForList(ctx context.Context, workspaceID, messageID, email, listID string) (bool, error)
-
 	// GetRenamedRecipient returns the contact message messageID was sent to and the list
 	// written on the message, when it went to email and that contact still exists but no
 	// longer holds email. Both are empty otherwise: no such message, no contact noted on
@@ -253,16 +239,9 @@ type MessageHistoryRepository interface {
 	GetRenamedRecipient(ctx context.Context, workspaceID, messageID, email string) (contactID, listID string, err error)
 
 	// HasRecentForTemplate reports whether an email built from templateID was sent to email
-	// at or after since, counting only sends that did not fail: a failed send must not hold
-	// back the next attempt. The double opt-in confirmation reads it to space its resends.
+	// at or after since, or waits to be: one that failed, expired, was skipped or was cancelled
+	// must not hold back the next attempt. The double opt-in confirmation reads it to space its resends.
 	HasRecentForTemplate(ctx context.Context, workspaceID, email, templateID string, since time.Time) (bool, error)
-
-	// GetRecipientAndList returns who message id was sent to and the list it was sent for,
-	// read as WasSentForList reads it, so the automation's current list for an older
-	// automation message stored without one (nil for a transactional email). Only id,
-	// contact_email and list_id are populated. Returns (nil, nil) when there is no such
-	// message.
-	GetRecipientAndList(ctx context.Context, workspaceID, id string) (*MessageHistory, error)
 
 	// GetForWebVersion returns what the web version of message id is rendered from: id,
 	// broadcast_id, automation_id, template_id, template_version and message_data,
@@ -270,29 +249,29 @@ type MessageHistoryRepository interface {
 	// (nil, nil) when there is no such message.
 	GetForWebVersion(ctx context.Context, workspaceID, secretKey, id string) (*MessageHistory, error)
 
-	// GetRecipients returns, for each of ids that names a message, the address it was sent
-	// to. Ids that name no message are absent from the map, as are the messages whose
-	// address an erasure redacted: they name no one.
-	GetRecipients(ctx context.Context, workspaceID string, ids []string) (map[string]string, error)
-
-	// DeleteForContact redacts the messages an erasure reaches (ErasureScope): the rows
-	// stay, for the statistics that read their dates, without their address, their
-	// contact id or their content. An attachment file is deleted with them unless a
-	// message outside those redacted, or a queued email, still names it.
-	DeleteForContact(ctx context.Context, workspaceID string, scope ErasureScope) error
+	// GetBroadcastQueueCounts counts the emails of a broadcast that still wait, and those that ended
+	// without being sent and can be sent again.
+	GetBroadcastQueueCounts(ctx context.Context, workspaceID, broadcastID string) (*BroadcastQueueCounts, error)
 }
 
-// BroadcastDeliveryStats pairs what message history knows about a broadcast with
-// what its queue is still holding. The two answer different questions and only
-// together say whether a campaign is finished: history records the outcome of each
-// attempt, while the queue is the only thing that knows whether anything is still
-// on its way out, or has been given up on.
+// BroadcastQueueCounts tells what the emails of a broadcast are waiting for. A broadcast is finished when
+// nothing here is still in flight, and one that finished with FailedTerminal above zero did not reach everyone.
+type BroadcastQueueCounts struct {
+	// Pending are the emails that wait for their turn, or that are still to be created.
+	Pending    int64 `json:"pending"`
+	Processing int64 `json:"processing"`
+	Paused     int64 `json:"paused"`
+	// FailedRetrying will be tried again on their own.
+	FailedRetrying int64 `json:"failed_retrying"`
+	// FailedTerminal failed or expired: only a relaunch sends them again.
+	FailedTerminal int64 `json:"failed_terminal"`
+}
+
+// BroadcastDeliveryStats pairs what became of the emails of a broadcast with what still waits.
 type BroadcastDeliveryStats struct {
 	Stats *MessageHistoryStatusSum `json:"stats"`
-	// Queue is nil when the counts could not be read. The stats still stand on
-	// their own, so a queue that cannot be reached degrades the page rather than
-	// emptying it.
-	Queue *EmailQueueSourceCounts `json:"queue,omitempty"`
+	// Queue is nil when the counts could not be read: the stats still stand on their own.
+	Queue *BroadcastQueueCounts `json:"queue,omitempty"`
 }
 
 // MessageHistoryService defines methods for interacting with message history

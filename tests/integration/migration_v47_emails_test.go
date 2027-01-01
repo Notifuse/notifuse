@@ -101,7 +101,9 @@ func TestUpgradeFinishedWithAnotherListOfKeysKeepsItsEmails(t *testing.T) {
 	system := newV46Installation(t)
 	firstID, first := system.workspace(t)
 	secondID, second := system.workspace(t)
-	for id, db := range map[string]*sql.DB{firstID: first, secondID: second} {
+	// The upgrade reads the workspaces in the order they were last written.
+	for i, db := range []*sql.DB{first, second} {
+		id := []string{firstID, secondID}[i]
 		system.storeSecretKey(t, id, v47SecretKey)
 		execSQL(t, db, `INSERT INTO contacts (id, email) VALUES (gen_random_uuid(), 'ada@example.test')`)
 		insertV45Automation(t, db, id, "welcome", "", map[string]interface{}{}, "", []map[string]interface{}{})

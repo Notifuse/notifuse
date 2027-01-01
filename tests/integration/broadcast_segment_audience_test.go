@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"sort"
 	"testing"
 	"time"
 
@@ -91,118 +90,6 @@ func seedSegmentAudience(t *testing.T, factory *testutil.TestDataFactory, worksp
 	return s
 }
 
-// TestBroadcastSegmentAudience_Integration runs the recipient queries of a broadcast
-// narrowed to segments against a real Postgres database, the way the broadcast
-// orchestrator does (GetTotalRecipientCount, FetchBatch). A broadcast sends to the
-// contacts on its list who are in at least one of its segments, each once: a contact in
-// two of them used to come back once per segment, and was sent the broadcast twice.
-func TestBroadcastSegmentAudience_Integration(t *testing.T) {
-	testutil.SkipIfShort(t)
-	testutil.SetupTestEnvironment()
-	defer testutil.CleanupTestEnvironment()
-
-	suite := testutil.NewIntegrationTestSuite(t, appFactory)
-	defer func() { suite.Cleanup() }()
-
-	factory := suite.DataFactory
-	contactRepo := suite.ServerManager.GetApp().GetContactRepository()
-	ctx := context.Background()
-
-	user, err := factory.CreateUser()
-	require.NoError(t, err)
-	workspace, err := factory.CreateWorkspace()
-	require.NoError(t, err)
-	require.NoError(t, factory.AddUserToWorkspace(user.ID, workspace.ID, "owner"))
-
-	s := seedSegmentAudience(t, factory, workspace.ID)
-
-	// page returns one page of the audience after a contact id: its emails, sorted to
-	// compare them, and the id of its last contact, which is the cursor of the next page.
-	// A page comes in contact id order.
-	page := func(t *testing.T, audience domain.AudienceSettings, limit int, afterID string) ([]string, string) {
-		t.Helper()
-		contacts, err := contactRepo.GetContactsForBroadcast(ctx, workspace.ID, audience, limit, afterID)
-		require.NoError(t, err)
-		emails := make([]string, 0, len(contacts))
-		last := afterID
-		for _, c := range contacts {
-			require.Greater(t, c.Contact.ID, last, "a page is in contact id order, after its cursor")
-			last = c.Contact.ID
-			emails = append(emails, c.Contact.Email)
-		}
-		sort.Strings(emails)
-		return emails, last
-	}
-	recipients := func(t *testing.T, audience domain.AudienceSettings, limit int) []string {
-		t.Helper()
-		emails, _ := page(t, audience, limit, "")
-		return emails
-	}
-	// pagesOfOne walks the audience one contact at a time and returns its emails, sorted.
-	pagesOfOne := func(t *testing.T, audience domain.AudienceSettings, want int) []string {
-		t.Helper()
-		var paged []string
-		cursor := ""
-		for i := 0; i < want; i++ {
-			var emails []string
-			emails, cursor = page(t, audience, 1, cursor)
-			require.Len(t, emails, 1)
-			paged = append(paged, emails[0])
-		}
-		rest, _ := page(t, audience, 1, cursor)
-		assert.Empty(t, rest, "nothing after the last recipient")
-		sort.Strings(paged)
-		return paged
-	}
-	counted := func(t *testing.T, audience domain.AudienceSettings) int {
-		t.Helper()
-		n, err := contactRepo.CountContactsForBroadcast(ctx, workspace.ID, audience)
-		require.NoError(t, err)
-		return n
-	}
-
-	both := domain.AudienceSettings{List: s.listID, Segments: []string{s.a, s.b}, ExcludeUnsubscribed: true}
-
-	t.Run("a contact in both segments is counted once", func(t *testing.T) {
-		assert.Equal(t, 2, counted(t, both), "alice and bob")
-	})
-
-	t.Run("a contact in both segments is returned once", func(t *testing.T) {
-		assert.Equal(t, []string{s.alice, s.bob}, recipients(t, both, 100))
-	})
-
-	t.Run("pages of one return each recipient once, then nothing", func(t *testing.T) {
-		assert.Equal(t, []string{s.alice, s.bob}, pagesOfOne(t, both, 2))
-	})
-
-	t.Run("one segment", func(t *testing.T) {
-		audience := domain.AudienceSettings{List: s.listID, Segments: []string{s.a}, ExcludeUnsubscribed: true}
-		assert.Equal(t, []string{s.alice, s.bob}, recipients(t, audience, 100))
-		assert.Equal(t, 2, counted(t, audience))
-	})
-
-	t.Run("a broadcast that keeps unsubscribed contacts adds the unsubscribed member", func(t *testing.T) {
-		audience := domain.AudienceSettings{List: s.listID, Segments: []string{s.a}, ExcludeUnsubscribed: false}
-		assert.Equal(t, []string{s.alice, s.bob, s.erin}, recipients(t, audience, 100))
-		assert.Equal(t, 3, counted(t, audience))
-
-		audience.Segments = []string{s.a, s.b}
-		assert.Equal(t, []string{s.alice, s.bob, s.erin}, recipients(t, audience, 100))
-		assert.Equal(t, 3, counted(t, audience))
-	})
-
-	// Broadcasts stored before a list became required can still name segments alone
-	t.Run("segments without a list return every contact in either segment once", func(t *testing.T) {
-		audience := domain.AudienceSettings{Segments: []string{s.a, s.b}}
-		want := []string{s.alice, s.bob, s.dave, s.erin}
-		assert.Equal(t, want, recipients(t, audience, 100))
-		assert.Equal(t, 4, counted(t, audience))
-
-		// Pages of one: each later page is bounded by its cursor
-		assert.Equal(t, want, pagesOfOne(t, audience, len(want)))
-	})
-}
-
 // TestBroadcastSegmentAudienceSend_Integration sends a broadcast to a list narrowed to two
 // segments that share a contact, and checks that contact is sent one email.
 func TestBroadcastSegmentAudienceSend_Integration(t *testing.T) {
@@ -213,8 +100,7 @@ func TestBroadcastSegmentAudienceSend_Integration(t *testing.T) {
 	suite := testutil.NewIntegrationTestSuite(t, appFactory)
 	defer func() { suite.Cleanup() }()
 
-	// Scheduled broadcasts are sent by the email queue worker, which the harness only runs
-	// on request.
+	// The worker that sends the emails only runs on request in the harness.
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(ctx))
@@ -275,11 +161,10 @@ func TestBroadcastSegmentAudienceSend_Integration(t *testing.T) {
 	_ = resp.Body.Close()
 	require.Equal(t, http.StatusOK, resp.StatusCode, "schedule broadcast: %s", body)
 
-	_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcastID,
-		[]string{"processed", "completed"}, 60*time.Second)
+	_, err = testutil.WaitForBroadcastStatus(t, client, broadcastID,
+		[]string{"completed"}, 60*time.Second)
 	require.NoError(t, err)
 
-	// enqueued_count is final once the broadcast is processed
 	resp, err = client.GetBroadcast(broadcastID)
 	require.NoError(t, err)
 	body, _ = io.ReadAll(resp.Body)
@@ -293,16 +178,7 @@ func TestBroadcastSegmentAudienceSend_Integration(t *testing.T) {
 	require.NoError(t, json.Unmarshal(body, &got))
 	assert.Equal(t, 2, got.Broadcast.EnqueuedCount, "one email each for alice and bob")
 
-	// The send's progress and A/B split are computed from the recipient total
-	task, err := suite.ServerManager.GetApp().GetTaskRepository().GetTaskByBroadcastID(ctx, workspace.ID, broadcastID)
-	require.NoError(t, err)
-	require.NotNil(t, task.State)
-	require.NotNil(t, task.State.SendBroadcast)
-	assert.Equal(t, 2, task.State.SendBroadcast.TotalRecipients)
-
-	// The queue worker records a message for each email it sends, after the broadcast is
-	// processed. It can't record more than were enqueued, so once it has that many the
-	// messages are final.
+	// Every email of the broadcast has its message: once there are as many as contacts, they are final.
 	sentTo := map[string]int{}
 	testutil.WaitForCondition(t, func() bool {
 		rows, err := db.QueryContext(ctx,

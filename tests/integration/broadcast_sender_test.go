@@ -136,7 +136,7 @@ func TestSendTimeSender(t *testing.T) {
 		resp = sendNow(t, broadcastID)
 		resp.Body.Close()
 		require.Equal(t, http.StatusOK, resp.StatusCode)
-		_, err := testutil.WaitForBroadcastStatusWithExecution(t, client, broadcastID, []string{"processed", "completed"}, 60*time.Second)
+		_, err := testutil.WaitForBroadcastStatus(t, client, broadcastID, []string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		msg, err := testutil.WaitForMailpitMessageByRecipient(t, emails[0], 15*time.Second)
@@ -168,8 +168,8 @@ func TestSendTimeSender(t *testing.T) {
 		resp = sendNow(t, broadcastID)
 		resp.Body.Close()
 		require.Equal(t, http.StatusOK, resp.StatusCode)
-		_, err := testutil.WaitForBroadcastStatusWithExecution(t, client, broadcastID,
-			[]string{"test_completed", "winner_selected", "processed", "completed"}, 90*time.Second)
+		// The whole list is in the test: there is no winner to wait for.
+		_, err := testutil.WaitForBroadcastStatus(t, client, broadcastID, []string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		fromByVariation := map[string]map[string]bool{}

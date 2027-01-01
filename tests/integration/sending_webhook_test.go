@@ -29,16 +29,13 @@ import (
 )
 
 // webhooks opens the route of the providers, and returns what delivers to it for the integration
-// "tx". The engine bounds each delivery by budget. Without one, the previous engine answers.
+// "tx". The engine bounds each delivery by budget.
 func (b *sendingBench) webhooks(budget time.Duration) (deliver func(body string) int) {
 	b.t.Helper()
 	received := service.NewInboundWebhookEventService(repository.NewInboundWebhookEventRepository(b.workspaces), ownerAuth{}, b.log, b.workspaces,
-		repository.NewMessageHistoryRepository(b.workspaces), repository.NewContactRepository(b.workspaces), nil, nil)
-	handler := inboundhttp.NewInboundWebhookEventHandler(received, func() ([]byte, error) { return []byte(sendingSecret), nil }, nil, b.log)
-	if budget > 0 {
-		received.SetReturns(sending.NewReturns(b.repo, service.SameAddress, 3, b.log), budget)
-		handler.SetReceiver(received)
-	}
+		repository.NewMessageHistoryRepository(b.workspaces))
+	handler := inboundhttp.NewInboundWebhookEventHandler(received, received, func() ([]byte, error) { return []byte(sendingSecret), nil }, nil, b.log)
+	received.SetReturns(sending.NewReturns(b.repo, service.SameAddress, 3, b.log), budget)
 	mux := http.NewServeMux()
 	handler.RegisterRoutes(mux)
 	server := httptest.NewServer(mux)
@@ -454,7 +451,8 @@ func TestReturnOnAQuietServerIsToldAtOnce(t *testing.T) {
 			assert.NoError(b.t, b.repo.RecordClick(context.Background(), b.id, id, "https://acme.test/", true))
 		}, "webhook email.clicked=1"},
 		"unsubscribe": {func(b *sendingBench, id string) {
-			assert.NoError(b.t, b.repo.RecordUnsubscribe(context.Background(), b.id, id))
+			_, err := b.repo.Unsubscribe(context.Background(), b.id, domain.SendUnsubscribe{Address: "ada@example.test", ListIDs: []string{"news"}, MessageID: id})
+			assert.NoError(b.t, err)
 		}, "webhook email.unsubscribed=1"},
 		"part of a delivery": {func(b *sendingBench, id string) {
 			stuck := queryString(b.t, b.db, `SELECT id FROM message_history WHERE contact_email = 'bob@example.test'`)
@@ -470,6 +468,8 @@ func TestReturnOnAQuietServerIsToldAtOnce(t *testing.T) {
 			b.listen()
 			b.addNotification("order")
 			id := b.sentOrder("ada@example.test")
+			mustExec(t, b.db, `INSERT INTO lists (id, name, description) VALUES ('news', 'News', '')`)
+			mustExec(t, b.db, `INSERT INTO contact_lists (contact_id, list_id, status) VALUES ($1, 'news', 'active')`, b.contactID("ada@example.test"))
 			b.sentOrder("bob@example.test") // before the server starts: an email that leaves wakes it too
 			b.repo.OnNews(b.start(sending.WorkerConfig{}).Touch)
 			quiet := func() bool {

@@ -1317,10 +1317,10 @@ func (m *MockBroadcastControlStore) EXPECT() *MockBroadcastControlStoreMockRecor
 }
 
 // BroadcastUnfinished mocks base method.
-func (m *MockBroadcastControlStore) BroadcastUnfinished(arg0 context.Context, arg1, arg2 string) (bool, error) {
+func (m *MockBroadcastControlStore) BroadcastUnfinished(arg0 context.Context, arg1, arg2 string) (int, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "BroadcastUnfinished", arg0, arg1, arg2)
-	ret0, _ := ret[0].(bool)
+	ret0, _ := ret[0].(int)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -1357,6 +1357,21 @@ func (m *MockBroadcastControlStore) ChooseBroadcastWinner(arg0 context.Context, 
 func (mr *MockBroadcastControlStoreMockRecorder) ChooseBroadcastWinner(arg0, arg1, arg2, arg3, arg4 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ChooseBroadcastWinner", reflect.TypeOf((*MockBroadcastControlStore)(nil).ChooseBroadcastWinner), arg0, arg1, arg2, arg3, arg4)
+}
+
+// CountAudience mocks base method.
+func (m *MockBroadcastControlStore) CountAudience(arg0 context.Context, arg1 string, arg2 domain.AudienceSettings, arg3 bool) (int, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountAudience", arg0, arg1, arg2, arg3)
+	ret0, _ := ret[0].(int)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountAudience indicates an expected call of CountAudience.
+func (mr *MockBroadcastControlStoreMockRecorder) CountAudience(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountAudience", reflect.TypeOf((*MockBroadcastControlStore)(nil).CountAudience), arg0, arg1, arg2, arg3)
 }
 
 // DeleteBroadcast mocks base method.

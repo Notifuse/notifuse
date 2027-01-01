@@ -30,7 +30,7 @@ const (
 	RetentionInboundWebhookEvents RetentionCategory = "inbound_webhook_events"
 	// RetentionWebhookDeliveries deletes outgoing webhook deliveries.
 	RetentionWebhookDeliveries RetentionCategory = "webhook_deliveries"
-	// RetentionFailedEmails deletes the email queue's failed rows.
+	// RetentionFailedEmails deletes what a failed email is sent again from.
 	RetentionFailedEmails RetentionCategory = "failed_emails"
 	// RetentionAutomationHistory deletes finished automation journeys (their node executions
 	// go with them; the trigger log stays, so a "once" automation never enrols a contact

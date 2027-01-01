@@ -161,7 +161,7 @@ func TestRetentionPurgeDeletesTheLinksOfExpiredContacts(t *testing.T) {
 	suite, fixture := newCompanyRepoSuite(t)
 	wsRepo := suite.ServerManager.GetApp().GetWorkspaceRepository()
 	links := repository.NewContactCompanyRepository(wsRepo)
-	retention := repository.NewDataRetentionRepository(wsRepo)
+	retention := repository.NewDataRetentionRepository(wsRepo, repository.NewSendingRepository(wsRepo))
 	ctx := context.Background()
 	f := fixture(t)
 	f.subscribe(t, "links", "company.unlinked")

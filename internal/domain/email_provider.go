@@ -51,6 +51,13 @@ func (k EmailProviderKind) IsRetired() bool {
 	return k == EmailProviderKindMailjet || k == EmailProviderKindSparkPost
 }
 
+// ErrProviderRetired refuses a test email through a kind of provider that is retired.
+type ErrProviderRetired struct{ Kind EmailProviderKind }
+
+func (e *ErrProviderRetired) Error() string {
+	return fmt.Sprintf("%s: emails no longer leave through %s, choose another email integration", NotSentCauseProviderRetired, e.Kind)
+}
+
 // EmailSender represents an email sender with name and email address
 type EmailSender struct {
 	ID        string `json:"id"`
@@ -533,7 +540,6 @@ func (r *SendEmailRequest) Validate() error {
 type EmailServiceInterface interface {
 	TestEmailProvider(ctx context.Context, workspaceID string, integrationID string, provider EmailProvider, to string) error
 	SendEmail(ctx context.Context, request SendEmailProviderRequest, isMarketing bool) error
-	SendEmailForTemplate(ctx context.Context, request SendEmailRequest) error
 	VisitLink(ctx context.Context, messageID string, workspaceID string, clickedURL string, ownHosts []string, verified bool) error
 	OpenEmail(ctx context.Context, messageID string, workspaceID string) error
 }

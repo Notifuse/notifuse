@@ -27,7 +27,6 @@ func TestTaskService_ExecuteTask_LookupFailure(t *testing.T) {
 	mockLogger.EXPECT().WithFields(gomock.Any()).Return(mockLogger).AnyTimes()
 
 	svc := NewTaskService(mockRepo, mocks.NewMockSettingRepository(ctrl), mockLogger, nil, "http://localhost:8080")
-	svc.SetAutoExecuteImmediate(false)
 
 	dbErr := errors.New("pq: connection refused")
 	mockRepo.EXPECT().WithTransaction(gomock.Any(), gomock.Any()).
@@ -51,7 +50,6 @@ func TestTaskService_ExecuteTask_MissingTaskIsNotLogged(t *testing.T) {
 	mockLogger.EXPECT().WithFields(gomock.Any()).Return(mockLogger).AnyTimes()
 
 	svc := NewTaskService(mockRepo, mocks.NewMockSettingRepository(ctrl), mockLogger, nil, "http://localhost:8080")
-	svc.SetAutoExecuteImmediate(false)
 	mockRepo.EXPECT().WithTransaction(gomock.Any(), gomock.Any()).
 		DoAndReturn(func(ctx context.Context, fn func(*sql.Tx) error) error { return fn(nil) })
 	mockRepo.EXPECT().GetTx(gomock.Any(), gomock.Any(), "workspace1", "task123").Return(nil, domain.ErrTaskNotFound)

@@ -49,6 +49,7 @@ func TestNotificationCenterLinksBrowserE2E(t *testing.T) {
 	// /config.js to call back
 	suite := testutil.NewIntegrationTestSuiteWithLiveScheduler(t, appFactory)
 	defer suite.Cleanup()
+	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(context.Background()))
 	client := suite.APIClient
 	factory := suite.DataFactory
 	serverURL := suite.ServerManager.GetURL()

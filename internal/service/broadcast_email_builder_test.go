@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -13,18 +14,16 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Notifuse/notifuse/internal/domain"
-	"github.com/Notifuse/notifuse/internal/domain/mocks"
 	"github.com/Notifuse/notifuse/internal/service/broadcast"
 	broadcastmocks "github.com/Notifuse/notifuse/internal/service/broadcast/mocks"
 	"github.com/Notifuse/notifuse/internal/service/sending"
-	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/Notifuse/notifuse/pkg/notifuse_mjml"
 )
 
 func referenceBroadcast() *domain.Broadcast {
 	return &domain.Broadcast{
-		ID: "campaign", WorkspaceID: "ws", Name: "The letter", Status: domain.BroadcastStatusProcessing,
-		Audience:      domain.AudienceSettings{List: "news", ExcludeUnsubscribed: true},
+		ID: "campaign", WorkspaceID: "ws", Name: "The letter", Status: domain.BroadcastStatusSending,
+		Audience: domain.AudienceSettings{List: "news"}, Commercial: true,
 		UTMParameters: &domain.UTMParameters{Source: "news", Medium: "email", Campaign: "january", Term: "reader"},
 		TestSettings:  domain.BroadcastTestSettings{Variations: []domain.BroadcastVariation{{VariationName: "A", TemplateID: "tpl", SenderID: "billing"}}},
 		DataFeed:      &domain.DataFeedSettings{GlobalFeedData: domain.MapOfAny{"offer": "ten percent"}},
@@ -45,27 +44,17 @@ func (f *sendingBuilderFixture) expectContent(sent *domain.Broadcast) {
 	f.lists.EXPECT().GetListByID(gomock.Any(), "ws", "news").Return(&domain.List{ID: "news", Name: "News"}, nil).AnyTimes()
 }
 
-// previousEmail is what the previous engine puts in its queue for the same broadcast and contact.
-func (f *sendingBuilderFixture) previousEmail(t *testing.T, sent *domain.Broadcast) *domain.EmailQueueEntry {
-	t.Helper()
-	var queued []*domain.EmailQueueEntry
-	queue := mocks.NewMockEmailQueueRepository(gomock.NewController(t))
-	queue.EXPECT().Enqueue(gomock.Any(), "ws", gomock.Any()).DoAndReturn(func(_ context.Context, _ string, entries []*domain.EmailQueueEntry) error {
-		queued = entries
-		return nil
-	})
-	sender := broadcast.NewQueueMessageSender(queue, f.broadcasts, nil, f.templates, f.feeds, logger.NewLoggerWithLevel("disabled"), nil,
-		"https://api.example.com", broadcast.WithTemplateCompanyReader(f.email.companyReader))
-	settings := f.workspace.Settings
-	count, failed, err := sender.SendBatch(context.Background(), "ws", "mkt", settings.SecretKey, settings.ResolveEndpoint("https://api.example.com"), settings.WebsiteURL,
-		settings.TrackingPolicy(), settings.WebAnalytics, "campaign", []*domain.ContactWithList{{Contact: f.contact, ListID: "news", ListName: "News"}},
-		map[string]*domain.Template{"tpl": f.template}, &f.workspace.GetIntegrationByID("mkt").EmailProvider, time.Now().Add(time.Minute), settings.DefaultLanguage)
-	require.NoError(t, err)
-	require.Equal(t, []int{1, 0}, []int{count, failed})
-	require.Len(t, queued, 1)
-	return queued[0]
+// broadcastReference is an email of a broadcast.
+type broadcastReference struct {
+	FromAddress, FromName, To, Subject, HTML, Text, ReplyTo, ListUnsubscribeURL, TemplateID string
+	TemplateVersion                                                                         int64
+	Language                                                                                any
+	OpensTracked, ClicksTracked                                                             bool
+	Data                                                                                    any
 }
 
+// The files come from the previous engine: the emails of a broadcast did not change with the new one.
+//
 // Requirements: SEND-033.
 func TestEngineBuildsTheBroadcastEmailsOfThePreviousOne(t *testing.T) {
 	feed := &domain.RecipientFeedSettings{Enabled: true, URL: "https://feed.example.com"}
@@ -92,39 +81,27 @@ func TestEngineBuildsTheBroadcastEmailsOfThePreviousOne(t *testing.T) {
 		"recipient feed": func(f *sendingBuilderFixture, sent *domain.Broadcast) {
 			sent.DataFeed.RecipientFeed = feed
 			answer := map[string]interface{}{"points": 12}
-			f.feeds.EXPECT().FetchRecipient(gomock.Any(), feed, gomock.Any()).Return(answer, nil)
 			f.feeds.EXPECT().FetchRecipientOnce(gomock.Any(), feed, gomock.Any(), sending.RecipientFeedTimeout).Return(answer, nil)
 		},
-		"unsubscribed kept": func(_ *sendingBuilderFixture, sent *domain.Broadcast) { sent.Audience.ExcludeUnsubscribed = false },
+		"unsubscribed kept": func(_ *sendingBuilderFixture, sent *domain.Broadcast) { sent.Commercial = false },
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newSendingBuilderFixture(t, domain.TemplateCategoryMarketing)
 			sent := referenceBroadcast()
 			edit(f, sent)
 			f.expectContent(sent)
-			before := f.previousEmail(t, sent)
-
 			request := f.broadcastRequest("mkt")
-			request.MessageID, request.Broadcast.Commercial = before.MessageID, sent.Audience.ExcludeUnsubscribed
+			request.Broadcast.Commercial = sent.Commercial
 			built, err := f.Build(context.Background(), request)
 			require.NoError(t, err)
-
-			// The tokens of the links hold when they were made: they are compared by what they carry.
-			readable := func(value any) string {
-				encoded, err := json.Marshal(value)
-				require.NoError(t, err)
-				return readableReference(t, string(encoded), before.MessageID)
-			}
-			assert.Equal(t, readableReference(t, before.Payload.HTMLContent, before.MessageID), readableReference(t, built.Request.Content, before.MessageID))
-			assert.Equal(t, readableReference(t, before.Payload.TextContent, before.MessageID), readableReference(t, built.Request.TextContent, before.MessageID))
-			assert.Equal(t, []string{before.Payload.FromAddress, before.Payload.FromName, before.Payload.Subject, before.ContactEmail, before.Payload.EmailOptions.ReplyTo, before.TemplateID},
-				[]string{built.Request.FromAddress, built.Request.FromName, built.Request.Subject, built.Request.To, built.Request.EmailOptions.ReplyTo, built.TemplateID})
-			assert.Equal(t, readable(before.Payload.EmailOptions.ListUnsubscribeURL), readable(built.Request.EmailOptions.ListUnsubscribeURL))
-			assert.Equal(t, sent.Audience.ExcludeUnsubscribed, built.Request.EmailOptions.ListUnsubscribeURL != "")
-			assert.Equal(t, readable(before.Payload.TemplateData), readable(built.MessageData.Data))
-			assert.EqualValues(t, before.Payload.TemplateVersion, built.TemplateVersion)
-			assert.Equal(t, *before.Payload.RenderedLanguage, built.MessageData.Metadata[domain.MessageMetadataRenderedLanguage])
-			assert.Equal(t, []*bool{before.Payload.OpensTracked, before.Payload.ClicksTracked}, []*bool{built.OpensTracked, built.ClicksTracked})
+			assert.Equal(t, sent.Commercial, built.Request.EmailOptions.ListUnsubscribeURL != "")
+			compareEmailReference(t, "broadcast_"+strings.ReplaceAll(name, " ", "_"), request.MessageID, broadcastReference{
+				FromAddress: built.Request.FromAddress, FromName: built.Request.FromName, To: built.Request.To, Subject: built.Request.Subject,
+				HTML: built.Request.Content, Text: built.Request.TextContent, ReplyTo: built.Request.EmailOptions.ReplyTo,
+				ListUnsubscribeURL: built.Request.EmailOptions.ListUnsubscribeURL, TemplateID: built.TemplateID, TemplateVersion: built.TemplateVersion,
+				Language: built.MessageData.Metadata[domain.MessageMetadataRenderedLanguage], OpensTracked: *built.OpensTracked, ClicksTracked: *built.ClicksTracked,
+				Data: built.MessageData.Data,
+			})
 		})
 	}
 }

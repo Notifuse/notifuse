@@ -316,12 +316,11 @@ func TestRemovedContactListMembership(t *testing.T) {
 	// --- 1. broadcasts ---------------------------------------------------------------
 
 	t.Run("broadcasts skip removed contacts, whatever exclude_unsubscribed says", func(t *testing.T) {
-		contactRepo := suite.ServerManager.GetApp().GetContactRepository()
+		sendingRepo := suite.ServerManager.GetApp().GetSendingRepository()
 		for _, exclude := range []bool{true, false} {
 			// The recipient count sizes the broadcast's progress and its A/B test phases;
 			// it must leave removed contacts out as the recipient pages do.
-			count, err := contactRepo.CountContactsForBroadcast(ctx, workspace.ID,
-				domain.AudienceSettings{List: listX.ID, ExcludeUnsubscribed: exclude})
+			count, err := sendingRepo.CountAudience(ctx, workspace.ID, domain.AudienceSettings{List: listX.ID}, exclude)
 			require.NoError(t, err)
 			assert.Equal(t, 1, count, "recipient count, exclude_unsubscribed=%t", exclude)
 
@@ -359,8 +358,8 @@ func TestRemovedContactListMembership(t *testing.T) {
 			_ = resp.Body.Close()
 			require.Equal(t, http.StatusOK, resp.StatusCode, "schedule broadcast: %s", body)
 
-			_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, created.Broadcast.ID,
-				[]string{"processed", "completed"}, 60*time.Second)
+			_, err = testutil.WaitForBroadcastStatus(t, client, created.Broadcast.ID,
+				[]string{"completed"}, 60*time.Second)
 			require.NoError(t, err)
 
 			resp, err = client.GetBroadcast(created.Broadcast.ID)

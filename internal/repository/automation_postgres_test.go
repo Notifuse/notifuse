@@ -944,7 +944,7 @@ func TestAutomationRepository_ClaimScheduledContactAutomations(t *testing.T) {
 	// One statement picks the due journeys of live automations under row locks, moves their
 	// scheduled_at ahead by the lease and returns them, oldest first.
 	claimQuery := `(?s)WITH picked AS \(\s*SELECT ca\.id, ca\.scheduled_at AS due_at\s+FROM contact_automations ca\s+JOIN automations a ON ca\.automation_id = a\.id\s+` +
-		`WHERE ca\.status = 'active'\s+AND ca\.scheduled_at <= NOW\(\)\s+AND a\.status = 'live'\s+AND a\.deleted_at IS NULL\s+` +
+		`WHERE ca\.status = 'active'\s+AND ca\.scheduled_at <= NOW\(\)\s+AND a\.status = 'live'\s+AND a\.deleted_at IS NULL\s+AND EXISTS \(SELECT 1 FROM engine_state WHERE id = 1 AND active_version = 1 AND migration_status = 'ready'\)\s+` +
 		`ORDER BY ca\.scheduled_at ASC\s+LIMIT \$1\s+FOR UPDATE OF ca SKIP LOCKED\s*\), claimed AS \(\s*` +
 		`UPDATE contact_automations ca\s+SET scheduled_at = NOW\(\) \+ \$2 \* INTERVAL '1 millisecond'\s+FROM picked\s+WHERE ca\.id = picked\.id\s+RETURNING .*picked\.due_at\s*\)` +
 		`.*FROM claimed\s+ORDER BY due_at ASC`
@@ -989,7 +989,7 @@ func TestJourneysAreHeldDuringUpgrades(t *testing.T) {
 	workspaceRepo := mocks.NewMockWorkspaceRepository(gomock.NewController(t))
 	workspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws").Return(db, nil).Times(2)
 	const held = `AND EXISTS \(SELECT 1 FROM engine_state WHERE id = 1 AND active_version = 1 AND migration_status = 'ready'\)`
-	repo := NewAutomationRepository(workspaceRepo, nil, WithJourneysHeldDuringUpgrades())
+	repo := NewAutomationRepository(workspaceRepo, nil)
 
 	mock.ExpectQuery(`(?s)AND a\.deleted_at IS NULL\s+` + held + `\s+ORDER BY`).WillReturnRows(sqlmock.NewRows([]string{"id"}))
 	claimed, err := repo.ClaimScheduledContactAutomations(context.Background(), "ws", 10, time.Minute)
@@ -1007,7 +1007,7 @@ func TestAutomationRepository_RenewContactAutomationClaim(t *testing.T) {
 	ctx := context.Background()
 	token := time.Date(2026, 11, 13, 8, 0, 0, 123456000, time.UTC)
 	lease := 5 * time.Minute
-	renewQuery := `UPDATE contact_automations\s+SET scheduled_at = NOW\(\) \+ \$3 \* INTERVAL '1 millisecond'\s+WHERE id = \$1 AND status = 'active' AND scheduled_at = \$2\s+RETURNING scheduled_at`
+	renewQuery := `UPDATE contact_automations\s+SET scheduled_at = NOW\(\) \+ \$3 \* INTERVAL '1 millisecond'\s+WHERE id = \$1 AND status = 'active' AND scheduled_at = \$2\s+AND EXISTS \(SELECT 1 FROM engine_state WHERE id = 1 AND active_version = 1 AND migration_status = 'ready'\)\s+RETURNING scheduled_at`
 
 	t.Run("the holder of the claim renews it and gets the new token", func(t *testing.T) {
 		db, mock, repo := setupAutomationMock(t)

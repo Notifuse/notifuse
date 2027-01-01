@@ -346,7 +346,7 @@ func TestNotificationCenterResubscribeUndo(t *testing.T) {
 		assert.NotContains(t, string(body), privateList.Name)
 	})
 
-	t.Run("security guards: invalid/expired tokens, workspace removal, bounce/complaint, non-member, deleted list", func(t *testing.T) {
+	t.Run("security guards: invalid/expired tokens, workspace removal, blocked address, non-member, deleted list", func(t *testing.T) {
 		// 1. Non-member targeted by an email for a private list: unsubscribe emits NO token & NO list name.
 		nonMember := fmt.Sprintf("undo-nonmember-%s@example.com", uuid.New().String()[:8])
 		_, err := factory.CreateContact(workspace.ID, testutil.WithContactEmail(nonMember))
@@ -409,27 +409,28 @@ func TestNotificationCenterResubscribeUndo(t *testing.T) {
 		assert.Equal(t, "unsubscribed", st)
 		assert.True(t, removed, "concurrent or prior removal must survive undo attempt")
 
-		// 3. Contact transitions to complained after unsubscribe -> undo returns 409 and complaint stays.
-		complainedEmail := fmt.Sprintf("undo-complained-%s@example.com", uuid.New().String()[:8])
-		_, err = factory.CreateContact(workspace.ID, testutil.WithContactEmail(complainedEmail))
-		require.NoError(t, err)
-		_, err = factory.CreateContactList(workspace.ID,
-			testutil.WithContactListEmail(complainedEmail),
-			testutil.WithContactListListID(privateList.ID),
-			testutil.WithContactListStatus(domain.ContactListStatusActive))
-		require.NoError(t, err)
-		complainedSigned := sendBroadcastEmail(t, complainedEmail).Query()
-		_, res = postUnsubscribe(t, complainedSigned, privateList.ID)
-		require.Len(t, res.UnsubscribedLists, 1)
-		compTok := res.UnsubscribedLists[0].ResubscribeToken
+		// 3. The address is blocked after the unsubscribe -> undo gives the subscription back, and
+		// lifts nothing of what blocks the address.
+		for _, cause := range []domain.SuppressionCause{domain.SuppressionCauseComplaint, domain.SuppressionCauseHardBounce, domain.SuppressionCauseSoftBounce} {
+			blockedEmail := fmt.Sprintf("undo-%s-%s@example.com", cause, uuid.New().String()[:8])
+			_, err = factory.CreateContact(workspace.ID, testutil.WithContactEmail(blockedEmail))
+			require.NoError(t, err)
+			_, err = factory.CreateContactList(workspace.ID,
+				testutil.WithContactListEmail(blockedEmail),
+				testutil.WithContactListListID(privateList.ID),
+				testutil.WithContactListStatus(domain.ContactListStatusActive))
+			require.NoError(t, err)
+			blockedSigned := sendBroadcastEmail(t, blockedEmail).Query()
+			_, res = postUnsubscribe(t, blockedSigned, privateList.ID)
+			require.Len(t, res.UnsubscribedLists, 1)
+			blockAddressForCause(t, db, blockedEmail, cause)
 
-		_, err = db.ExecContext(ctx, `UPDATE contact_lists SET status = 'complained' WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`, complainedEmail, privateList.ID)
-		require.NoError(t, err)
-
-		rCode, _, _ = postResubscribe(t, workspace.ID, complainedEmail, complainedSigned.Get("email_hmac"), privateList.ID, compTok, "198.51.100.24")
-		assert.Equal(t, http.StatusConflict, rCode)
-		st, _ = statusOf(t, complainedEmail, privateList.ID)
-		assert.Equal(t, "complained", st)
+			rCode, _, _ = postResubscribe(t, workspace.ID, blockedEmail, blockedSigned.Get("email_hmac"), privateList.ID, res.UnsubscribedLists[0].ResubscribeToken, "198.51.100.24")
+			assert.Equal(t, http.StatusOK, rCode)
+			st, _ = statusOf(t, blockedEmail, privateList.ID)
+			assert.Equal(t, "active", st)
+			assert.Equal(t, string(cause), blockingCauses(t, db, blockedEmail))
+		}
 
 		// 4. List deleted after unsubscribe -> undo returns 404.
 		deletedList, err := factory.CreateList(workspace.ID, testutil.WithListPublic(false))

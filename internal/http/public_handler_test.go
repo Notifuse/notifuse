@@ -467,8 +467,8 @@ func TestNotificationCenterHandler_handleUnsubscribeOneClick(t *testing.T) {
 		t.Run("unsubscribes regardless of UA: "+uc.name, func(t *testing.T) {
 			var captured *domain.UnsubscribeFromListsRequest
 			mockListService.EXPECT().
-				UnsubscribeFromLists(gomock.Any(), gomock.Any(), false).
-				DoAndReturn(func(_ context.Context, p *domain.UnsubscribeFromListsRequest, _ bool) error {
+				UnsubscribeFromLists(gomock.Any(), gomock.Any()).
+				DoAndReturn(func(_ context.Context, p *domain.UnsubscribeFromListsRequest) error {
 					captured = p
 					return nil
 				})
@@ -499,8 +499,8 @@ func TestNotificationCenterHandler_handleUnsubscribeOneClick(t *testing.T) {
 	t.Run("unsubscribes on an RFC 8058 multipart/form-data POST", func(t *testing.T) {
 		var captured *domain.UnsubscribeFromListsRequest
 		mockListService.EXPECT().
-			UnsubscribeFromLists(gomock.Any(), gomock.Any(), false).
-			DoAndReturn(func(_ context.Context, p *domain.UnsubscribeFromListsRequest, _ bool) error {
+			UnsubscribeFromLists(gomock.Any(), gomock.Any()).
+			DoAndReturn(func(_ context.Context, p *domain.UnsubscribeFromListsRequest) error {
 				captured = p
 				return nil
 			})
@@ -565,8 +565,8 @@ func TestNotificationCenterHandler_handleUnsubscribeOneClick(t *testing.T) {
 	t.Run("accepts JSON body as backward-compat shim", func(t *testing.T) {
 		var captured *domain.UnsubscribeFromListsRequest
 		mockListService.EXPECT().
-			UnsubscribeFromLists(gomock.Any(), gomock.Any(), false).
-			DoAndReturn(func(_ context.Context, p *domain.UnsubscribeFromListsRequest, _ bool) error {
+			UnsubscribeFromLists(gomock.Any(), gomock.Any()).
+			DoAndReturn(func(_ context.Context, p *domain.UnsubscribeFromListsRequest) error {
 				captured = p
 				return nil
 			})
@@ -591,7 +591,7 @@ func TestNotificationCenterHandler_handleUnsubscribeOneClick(t *testing.T) {
 	// A charset parameter on the JSON Content-Type still routes to the SPA branch.
 	t.Run("unsubscribes via SPA JSON body with charset content-type", func(t *testing.T) {
 		mockListService.EXPECT().
-			UnsubscribeFromLists(gomock.Any(), gomock.Any(), false).
+			UnsubscribeFromLists(gomock.Any(), gomock.Any()).
 			Return(nil)
 
 		body := `{"wid":"ws123","email":"test@example.com","email_hmac":"deadbeef","lids":["list1"]}`
@@ -626,7 +626,7 @@ func TestNotificationCenterHandler_handleUnsubscribeOneClick(t *testing.T) {
 
 	t.Run("service error returns 500", func(t *testing.T) {
 		mockListService.EXPECT().
-			UnsubscribeFromLists(gomock.Any(), gomock.Any(), false).
+			UnsubscribeFromLists(gomock.Any(), gomock.Any()).
 			Return(errors.New("unsubscribe failed"))
 
 		req := httptest.NewRequest(http.MethodPost, "/unsubscribe-oneclick?"+validQuery, strings.NewReader(oneClickBody))
@@ -699,8 +699,8 @@ func TestNotificationCenterHandler_handleUnsubscribe(t *testing.T) {
 	t.Run("unsubscribes from the SPA JSON body", func(t *testing.T) {
 		var captured *domain.UnsubscribeFromListsRequest
 		mockListService.EXPECT().
-			UnsubscribeFromLists(gomock.Any(), gomock.Any(), false).
-			DoAndReturn(func(_ context.Context, p *domain.UnsubscribeFromListsRequest, _ bool) error {
+			UnsubscribeFromLists(gomock.Any(), gomock.Any()).
+			DoAndReturn(func(_ context.Context, p *domain.UnsubscribeFromListsRequest) error {
 				captured = p
 				return nil
 			})
@@ -743,7 +743,7 @@ func TestNotificationCenterHandler_handleUnsubscribe(t *testing.T) {
 
 	t.Run("service error returns 500", func(t *testing.T) {
 		mockListService.EXPECT().
-			UnsubscribeFromLists(gomock.Any(), gomock.Any(), false).
+			UnsubscribeFromLists(gomock.Any(), gomock.Any()).
 			Return(errors.New("unsubscribe failed"))
 
 		body := `{"wid":"ws123","email":"test@example.com","email_hmac":"deadbeef","lids":["list1"]}`
@@ -1129,7 +1129,7 @@ func TestUnsubscribeThatCanSucceedLaterAnswers503(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			lists := mocks.NewMockListService(gomock.NewController(t))
-			lists.EXPECT().UnsubscribeFromLists(gomock.Any(), gomock.Any(), false).Return(tt.err).Times(2)
+			lists.EXPECT().UnsubscribeFromLists(gomock.Any(), gomock.Any()).Return(tt.err).Times(2)
 			handler := NewNotificationCenterHandler(nil, lists, logger.NewLoggerWithLevel("disabled"), nil)
 			body := `{"wid":"ws123","email":"test@example.com","email_hmac":"deadbeef","lids":["list1"]}`
 			for path, answer := range map[string]http.HandlerFunc{"/unsubscribe": handler.handleUnsubscribe, "/unsubscribe-oneclick": handler.handleUnsubscribeOneClick} {

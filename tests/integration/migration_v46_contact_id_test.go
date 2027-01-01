@@ -169,6 +169,19 @@ func runV46Workspace(t *testing.T, db *sql.DB, workspace *domain.Workspace) erro
 	return tx.Commit()
 }
 
+// runV47Workspace converts a workspace of 46, as the manager does once the secret key is checked.
+func runV47Workspace(t *testing.T, suite *testutil.IntegrationTestSuite, db *sql.DB, workspace *domain.Workspace) {
+	t.Helper()
+	ctx := context.Background()
+	migration := &migrations.V47Migration{}
+	require.NoError(t, migration.CheckStart(ctx, suite.Config, suite.DBManager.GetDB()))
+	tx, err := db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+	require.NoError(t, migration.UpdateWorkspace(ctx, suite.Config, workspace, tx))
+	require.NoError(t, tx.Commit())
+}
+
 func queryStrings(t *testing.T, db *sql.DB, query string, args ...interface{}) []string {
 	t.Helper()
 	rows, err := db.QueryContext(context.Background(), query, args...)

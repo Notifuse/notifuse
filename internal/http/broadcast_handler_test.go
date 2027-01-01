@@ -143,7 +143,7 @@ func TestHandleList(t *testing.T) {
 			DoAndReturn(func(_ context.Context, params domain.ListBroadcastsParams) (*domain.BroadcastListResponse, error) {
 				assert.Equal(t, "workspace123", params.WorkspaceID)
 				assert.Equal(t, []domain.BroadcastStatus{
-					domain.BroadcastStatusProcessing,
+					domain.BroadcastStatusSending,
 					domain.BroadcastStatusPaused,
 				}, params.Statuses)
 				// Multi-status request must not leave a malformed single Status.
@@ -152,7 +152,7 @@ func TestHandleList(t *testing.T) {
 				return responseWithTotal, nil
 			})
 
-		req := httptest.NewRequest(http.MethodGet, "/api/broadcasts.list?workspace_id=workspace123&status=processing,paused&search=promo", nil)
+		req := httptest.NewRequest(http.MethodGet, "/api/broadcasts.list?workspace_id=workspace123&status=sending,paused&search=promo", nil)
 		w := httptest.NewRecorder()
 
 		handler.HandleList(w, req)
@@ -1071,10 +1071,6 @@ func TestHandleUpdate(t *testing.T) {
 		}
 
 		mockService.EXPECT().
-			GetBroadcast(gomock.Any(), broadcast.WorkspaceID, broadcast.ID, gomock.Any()).
-			Return(broadcast, nil)
-
-		mockService.EXPECT().
 			UpdateBroadcast(gomock.Any(), gomock.Any()).
 			DoAndReturn(func(_ context.Context, req *domain.UpdateBroadcastRequest) (*domain.Broadcast, error) {
 				assert.Equal(t, updateRequest.ID, req.ID)
@@ -1112,7 +1108,7 @@ func TestHandleUpdate(t *testing.T) {
 		}
 
 		mockService.EXPECT().
-			GetBroadcast(gomock.Any(), broadcast.WorkspaceID, "nonexistent", gomock.Any()).
+			UpdateBroadcast(gomock.Any(), gomock.Any()).
 			Return(nil, &domain.ErrBroadcastNotFound{ID: "nonexistent"})
 
 		requestBody, _ := json.Marshal(updateRequest)
@@ -1134,10 +1130,6 @@ func TestHandleUpdate(t *testing.T) {
 			// Missing required fields like Name and no audience
 		}
 
-		mockService.EXPECT().
-			GetBroadcast(gomock.Any(), broadcast.WorkspaceID, broadcast.ID, gomock.Any()).
-			Return(broadcast, nil)
-
 		requestBody, _ := json.Marshal(updateRequest)
 		req := httptest.NewRequest(http.MethodPost, "/api/broadcasts.update", bytes.NewBuffer(requestBody))
 		req.Header.Set("Content-Type", "application/json")
@@ -1147,38 +1139,6 @@ func TestHandleUpdate(t *testing.T) {
 		handler.HandleUpdate(w, req)
 
 		assert.Equal(t, http.StatusBadRequest, w.Code)
-	})
-
-	// Test service GetBroadcast error
-	t.Run("GetBroadcastError", func(t *testing.T) {
-		updateRequest := &domain.UpdateBroadcastRequest{
-			ID:          broadcast.ID,
-			WorkspaceID: broadcast.WorkspaceID,
-			Name:        "Updated Broadcast",
-			Audience: domain.AudienceSettings{
-				List:     "list123",
-				Segments: []string{"segment123"},
-			},
-		}
-
-		// Set up expectations for logger using gomock
-		errorLogger := pkgmocks.NewMockLogger(ctrl)
-		mockLogger.EXPECT().WithField("error", "service error").Return(errorLogger)
-		errorLogger.EXPECT().Error("Failed to get existing broadcast")
-
-		mockService.EXPECT().
-			GetBroadcast(gomock.Any(), broadcast.WorkspaceID, broadcast.ID, gomock.Any()).
-			Return(nil, errors.New("service error"))
-
-		requestBody, _ := json.Marshal(updateRequest)
-		req := httptest.NewRequest(http.MethodPost, "/api/broadcasts.update", bytes.NewBuffer(requestBody))
-		req.Header.Set("Content-Type", "application/json")
-		w := httptest.NewRecorder()
-
-		// Use the exported handler method
-		handler.HandleUpdate(w, req)
-
-		assert.Equal(t, http.StatusInternalServerError, w.Code)
 	})
 
 	// Test service UpdateBroadcast error
@@ -1192,10 +1152,6 @@ func TestHandleUpdate(t *testing.T) {
 				Segments: []string{"segment123"},
 			},
 		}
-
-		mockService.EXPECT().
-			GetBroadcast(gomock.Any(), broadcast.WorkspaceID, broadcast.ID, gomock.Any()).
-			Return(broadcast, nil)
 
 		// Set up expectations for logger using gomock
 		errorLogger := pkgmocks.NewMockLogger(ctrl)
@@ -1670,7 +1626,7 @@ func TestHandleSelectWinner(t *testing.T) {
 
 	t.Run("ServiceError", func(t *testing.T) {
 		withFields := pkgmocks.NewMockLogger(ctrl)
-		mockLogger.EXPECT().WithFields(gomock.Any()).Return(withFields)
+		mockLogger.EXPECT().WithField("error", "svc error").Return(withFields)
 		withFields.EXPECT().Error("Failed to select winner")
 
 		reqBody := domain.SelectWinnerRequest{WorkspaceID: "workspace123", ID: "broadcast123", TemplateID: "templateA"}
@@ -2243,7 +2199,7 @@ func TestHandleRetryFailed(t *testing.T) {
 	t.Run("reports how many recipients were requeued", func(t *testing.T) {
 		mockService.EXPECT().
 			RetryFailedRecipients(gomock.Any(), gomock.Any()).
-			DoAndReturn(func(_ context.Context, req *domain.RetryFailedBroadcastRequest) (int64, error) {
+			DoAndReturn(func(_ context.Context, req *domain.RetryFailedBroadcastRequest) (int, error) {
 				assert.Equal(t, "workspace123", req.WorkspaceID)
 				assert.Equal(t, "broadcast123", req.ID)
 				return 23, nil
@@ -2277,14 +2233,12 @@ func TestHandleRetryFailed(t *testing.T) {
 	t.Run("a refusal about the broadcast's own state reaches the caller", func(t *testing.T) {
 		mockService.EXPECT().
 			RetryFailedRecipients(gomock.Any(), gomock.Any()).
-			Return(int64(0), &domain.ErrBroadcastRetryNotAllowed{
-				Reason: "this broadcast is still sending: 4 messages are still queued",
-			})
+			Return(0, domain.NewInvalidStateError("broadcast", "broadcast123", "retry", "sending"))
 
 		w := post(map[string]interface{}{"workspace_id": "workspace123", "id": "broadcast123"})
 
-		assert.Equal(t, http.StatusBadRequest, w.Code)
-		assert.Contains(t, w.Body.String(), "still sending")
+		assert.Equal(t, http.StatusConflict, w.Code)
+		assert.Contains(t, w.Body.String(), "sending")
 	})
 
 	t.Run("a failure of ours is a 500 and does not leak its cause", func(t *testing.T) {
@@ -2294,7 +2248,7 @@ func TestHandleRetryFailed(t *testing.T) {
 		mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
 		mockService.EXPECT().
 			RetryFailedRecipients(gomock.Any(), gomock.Any()).
-			Return(int64(0), errors.New("failed to read broadcast queue counts: pq: connection refused"))
+			Return(0, errors.New("failed to read broadcast queue counts: pq: connection refused"))
 
 		w := post(map[string]interface{}{"workspace_id": "workspace123", "id": "broadcast123"})
 
@@ -2307,7 +2261,7 @@ func TestHandleRetryFailed(t *testing.T) {
 		mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
 		mockService.EXPECT().
 			RetryFailedRecipients(gomock.Any(), gomock.Any()).
-			Return(int64(0), domain.NewPermissionError(
+			Return(0, domain.NewPermissionError(
 				domain.PermissionResourceBroadcasts, domain.PermissionTypeWrite, "nope"))
 
 		w := post(map[string]interface{}{"workspace_id": "workspace123", "id": "broadcast123"})
