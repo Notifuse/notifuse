@@ -43,7 +43,7 @@
     "globals": "^16.0.0",
     "happy-dom": "^21.0.4",
     "js-yaml": "^4.3.2",
-    "jsdom": "^25.0.1",
+    "jsdom": "^29.1.1",
     "postcss": "^8.5.14",
     "tailwindcss": "^4.1.6",
     "tw-animate-css": "^1.3.0",
