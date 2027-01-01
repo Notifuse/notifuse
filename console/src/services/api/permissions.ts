@@ -720,7 +720,7 @@ export const PERMISSION_DESCRIPTORS: Record<
         },
         {
           endpoint: "/api/broadcasts.testRecipientFeed",
-          action: msg`Fire a test data-feed request for a named recipient`,
+          action: msg`Fire a test data-feed request (naming a contact also needs Contacts read)`,
         },
         {
           endpoint: "/api/tasks.trigger",
@@ -733,7 +733,7 @@ export const PERMISSION_DESCRIPTORS: Record<
         { endpoint: "/api/tasks.delete", action: msg`Delete a send task` },
       ],
     },
-    caveat: msg`Broadcasts write sends. The same switch that lets someone draft a campaign lets them push it to the entire audience — through /api/broadcasts.schedule, and again through /api/tasks.trigger and /api/tasks.reset on the underlying send task. Note that Broadcasts read does NOT give delivery statistics: open/click/bounce numbers come from /api/messages.broadcastStats and siblings, which are gated on Message History read. It also does not grant the recipient list — that is Contacts read.`,
+    caveat: msg`Broadcasts write sends. The same switch that lets someone draft a campaign lets them push it to the entire audience — through /api/broadcasts.schedule, and again through /api/tasks.trigger and /api/tasks.reset on the underlying send task. Note that Broadcasts read does NOT give delivery statistics: open/click/bounce numbers come from /api/messages.broadcastStats and siblings, which are gated on Message History read. It also does not grant the recipient list — that is Contacts read, which is also needed to turn on a per-recipient data feed or change its URL, since that URL receives the record of each recipient.`,
   },
 
   transactional: {

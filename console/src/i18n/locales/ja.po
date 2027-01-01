@@ -2449,7 +2449,7 @@ msgid "A one-time code to sign in or confirm an action."
 msgstr "サインインや操作の確認に使うワンタイムコード。"
 
 #: src/components/settings/data_retention/DataRetentionSettings.tsx:476
-#: src/components/settings/SystemSettingsDrawer.tsx:915
+#: src/components/settings/SystemSettingsDrawer.tsx:918
 msgid "A period is shorter than its category allows"
 msgstr "カテゴリーで許可された期間より短い期間があります"
 
@@ -3667,7 +3667,7 @@ msgstr "MCP 接続を許可"
 msgid "Allowed domains"
 msgstr "許可するドメイン"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:816
+#: src/components/settings/SystemSettingsDrawer.tsx:819
 #: src/components/setup/SsoPanel.tsx:165
 #: src/components/setup/SsoPanel.tsx:178
 msgid "Allowed email domains"
@@ -4061,7 +4061,7 @@ msgstr "APIドキュメント"
 msgid "API endpoint"
 msgstr "APIエンドポイント"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:422
+#: src/components/settings/SystemSettingsDrawer.tsx:425
 msgid "API Endpoint"
 msgstr "APIエンドポイント"
 
@@ -4186,7 +4186,7 @@ msgstr "すべてのアイコンに適用されます。アイコン個別の枠
 msgid "Applies to every icon; an icon's own settings win."
 msgstr "すべてのアイコンに適用されます。アイコン個別の設定が優先されます。"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:877
+#: src/components/settings/SystemSettingsDrawer.tsx:880
 msgid "Applies to every workspace that has not set its own retention, and to deployment-level entries such as sign-ins. 0 keeps every entry forever."
 msgstr "独自の保持期間を設定していないすべてのワークスペースと、サインインなどのデプロイメントレベルの項目に適用されます。0はすべての項目を永久に保持します。"
 
@@ -4573,7 +4573,7 @@ msgstr "監査エントリ"
 #: src/components/logs/labels.ts:24
 #: src/components/settings/audit_logs/AuditLogsSettings.tsx:31
 #: src/components/settings/SettingsSidebar.tsx:79
-#: src/components/settings/SystemSettingsDrawer.tsx:871
+#: src/components/settings/SystemSettingsDrawer.tsx:874
 #: src/pages/LogsPage.tsx:94
 msgid "Audit log"
 msgstr "監査ログ"
@@ -4687,7 +4687,7 @@ msgstr "自動"
 msgid "Auto-create accounts on first sign-in"
 msgstr "初回サインイン時にアカウントを自動作成"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:806
+#: src/components/settings/SystemSettingsDrawer.tsx:809
 msgid "Auto-create users"
 msgstr "ユーザーを自動作成"
 
@@ -5067,7 +5067,7 @@ msgstr "ベースURL"
 #~ msgid "Base URL (Optional)"
 #~ msgstr "ベースURL (オプション)"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:672
+#: src/components/settings/SystemSettingsDrawer.tsx:675
 msgid "Base64 encoded TLS certificate"
 msgstr "Base64エンコードされたTLS証明書"
 
@@ -5075,7 +5075,7 @@ msgstr "Base64エンコードされたTLS証明書"
 #~ msgid "Base64 encoded TLS certificate. Run: cat fullchain.pem | base64 -w 0"
 #~ msgstr "Base64エンコードされたTLS証明書。実行: cat fullchain.pem | base64 -w 0"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:687
+#: src/components/settings/SystemSettingsDrawer.tsx:690
 msgid "Base64 encoded TLS private key"
 msgstr "Base64エンコードされたTLS秘密鍵"
 
@@ -5688,11 +5688,11 @@ msgstr "ブレークポイントの幅"
 #~ msgid "Breakpoint Width"
 #~ msgstr "ブレークポイント幅"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:627
+#: src/components/settings/SystemSettingsDrawer.tsx:630
 msgid "Bridge Domain"
 msgstr "リレードメイン"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:641
+#: src/components/settings/SystemSettingsDrawer.tsx:644
 msgid "Bridge Port"
 msgstr "リレーポート"
 
@@ -5866,8 +5866,12 @@ msgid "Broadcasts that may still send, transactional notifications, automations 
 msgstr "まだ送信される可能性のあるブロードキャスト、トランザクション通知、オートメーション、ダブルオプトインのリスト。送信済みのブロードキャストと、テンプレートを条件とするセグメントフィルターはカウントされません。"
 
 #: src/services/api/permissions.ts:736
-msgid "Broadcasts write sends. The same switch that lets someone draft a campaign lets them push it to the entire audience — through /api/broadcasts.schedule, and again through /api/tasks.trigger and /api/tasks.reset on the underlying send task. Note that Broadcasts read does NOT give delivery statistics: open/click/bounce numbers come from /api/messages.broadcastStats and siblings, which are gated on Message History read. It also does not grant the recipient list — that is Contacts read."
-msgstr "ブロードキャストの書き込みは送信を行います。キャンペーンの下書きを作れるのと同じスイッチで、オーディエンス全体へ配信できます — /api/broadcasts.schedule経由で、さらに配下の送信タスクに対する /api/tasks.triggerと /api/tasks.reset経由でも可能です。ブロードキャストの読み取りでは配信統計は得られないことにご注意ください: 開封・クリック・バウンスの数値は /api/messages.broadcastStatsとその同系エンドポイントから得られ、これらはメッセージ履歴の読み取りで制御されています。受信者リストも付与されません — それはコンタクトの読み取りです。"
+msgid "Broadcasts write sends. The same switch that lets someone draft a campaign lets them push it to the entire audience — through /api/broadcasts.schedule, and again through /api/tasks.trigger and /api/tasks.reset on the underlying send task. Note that Broadcasts read does NOT give delivery statistics: open/click/bounce numbers come from /api/messages.broadcastStats and siblings, which are gated on Message History read. It also does not grant the recipient list — that is Contacts read, which is also needed to turn on a per-recipient data feed or change its URL, since that URL receives the record of each recipient."
+msgstr "ブロードキャストの書き込みは送信を行います。キャンペーンの下書きを作れるのと同じスイッチで、オーディエンス全体へ配信できます — /api/broadcasts.schedule経由で、さらに配下の送信タスクに対する /api/tasks.triggerと /api/tasks.reset経由でも可能です。ブロードキャストの読み取りでは配信統計は得られないことにご注意ください: 開封・クリック・バウンスの数値は /api/messages.broadcastStatsとその同系エンドポイントから得られ、これらはメッセージ履歴の読み取りで制御されています。受信者リストも付与されません — それはコンタクトの読み取りです。受信者ごとのデータフィードを有効にしたり、その URL を変更したりする場合も、その URL に各受信者のレコードが送られるため、この読み取りが必要です。"
+
+#: src/services/api/permissions.ts:736
+#~ msgid "Broadcasts write sends. The same switch that lets someone draft a campaign lets them push it to the entire audience — through /api/broadcasts.schedule, and again through /api/tasks.trigger and /api/tasks.reset on the underlying send task. Note that Broadcasts read does NOT give delivery statistics: open/click/bounce numbers come from /api/messages.broadcastStats and siblings, which are gated on Message History read. It also does not grant the recipient list — that is Contacts read."
+#~ msgstr "ブロードキャストの書き込みは送信を行います。キャンペーンの下書きを作れるのと同じスイッチで、オーディエンス全体へ配信できます — /api/broadcasts.schedule経由で、さらに配下の送信タスクに対する /api/tasks.triggerと /api/tasks.reset経由でも可能です。ブロードキャストの読み取りでは配信統計は得られないことにご注意ください: 開封・クリック・バウンスの数値は /api/messages.broadcastStatsとその同系エンドポイントから得られ、これらはメッセージ履歴の読み取りで制御されています。受信者リストも付与されません — それはコンタクトの読み取りです。"
 
 #: src/components/web_analytics/explore/BreakdownDrawer.tsx:179
 msgid "Broken down by"
@@ -6025,7 +6029,7 @@ msgstr "ボタンの高さ"
 msgid "Button label"
 msgstr "ボタンのラベル"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:778
+#: src/components/settings/SystemSettingsDrawer.tsx:781
 msgid "Button Label"
 msgstr "ボタンのラベル"
 
@@ -6543,6 +6547,10 @@ msgstr "変更: {section}"
 msgid "Changes"
 msgstr "変更内容"
 
+#: src/components/broadcasts/RecipientFeedSettings.tsx:110
+msgid "Changing the URL needs read access to contacts."
+msgstr "URL を変更するには、コンタクトの読み取り権限が必要です。"
+
 #: src/pages/SignInPage.tsx:299
 msgid "Changing your domain"
 msgstr "ドメインの変更"
@@ -6596,7 +6604,7 @@ msgstr "チャネル"
 msgid "Check for updates"
 msgstr "アップデートを確認"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:858
+#: src/components/settings/SystemSettingsDrawer.tsx:861
 msgid "Check for Updates"
 msgstr "アップデートを確認"
 
@@ -7067,7 +7075,7 @@ msgstr "クリックは計測されていません"
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:649
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:664
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:666
-#: src/components/settings/SystemSettingsDrawer.tsx:731
+#: src/components/settings/SystemSettingsDrawer.tsx:734
 #: src/components/setup/SsoPanel.tsx:78
 msgid "Client ID"
 msgstr "クライアントID"
@@ -7085,7 +7093,7 @@ msgid "Client secret"
 msgstr "クライアントシークレット"
 
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:672
-#: src/components/settings/SystemSettingsDrawer.tsx:741
+#: src/components/settings/SystemSettingsDrawer.tsx:744
 msgid "Client Secret"
 msgstr "クライアントシークレット"
 
@@ -7309,7 +7317,7 @@ msgstr "コンタクトのフィールドと同じ名前の列は自動で対応
 msgid "Comma-separated values"
 msgstr "カンマ区切りの値"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:827
+#: src/components/settings/SystemSettingsDrawer.tsx:830
 msgid "Comma-separated. Only these domains may auto-create accounts."
 msgstr "カンマ区切り。これらのドメインのみがアカウントを自動作成できます。"
 
@@ -7317,7 +7325,7 @@ msgstr "カンマ区切り。これらのドメインのみがアカウントを
 msgid "Common ports: 587 (STARTTLS), 465 (implicit TLS), 25 (unencrypted)."
 msgstr "一般的なポート: 587 (STARTTLS)、465 (暗黙的TLS)、25 (暗号化なし)。"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:499
+#: src/components/settings/SystemSettingsDrawer.tsx:502
 msgid "Common ports: 587 (TLS), 465 (SSL), 25 (unencrypted)"
 msgstr "一般的なポート: 587 (TLS)、465 (SSL)、25 (暗号化なし)"
 
@@ -7909,9 +7917,13 @@ msgstr "連絡先情報"
 msgid "Contact Email"
 msgstr "コンタクトメール"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:154
-msgid "Contact email (leave empty for random)"
-msgstr "コンタクトのメールアドレス (空欄の場合はランダム)"
+#: src/components/broadcasts/RecipientFeedSettings.tsx:164
+#~ msgid "Contact email (leave empty for random)"
+#~ msgstr "コンタクトのメールアドレス (空欄の場合はランダム)"
+
+#: src/components/broadcasts/RecipientFeedSettings.tsx:164
+msgid "Contact email (optional)"
+msgstr "コンタクトのメールアドレス (任意)"
 
 #: src/components/transactional/ApiCommandDrawer.tsx:166
 msgid "Contact Email:"
@@ -9439,7 +9451,7 @@ msgstr "カスタムフォント"
 msgid "Custom header"
 msgstr "カスタムヘッダー"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:592
+#: src/components/settings/SystemSettingsDrawer.tsx:595
 msgid "Custom hostname used in SMTP EHLO/HELO command. Leave empty to use default."
 msgstr "SMTPのEHLO/HELOコマンドで使用するカスタムホスト名。空欄の場合はデフォルトを使用します。"
 
@@ -9640,7 +9652,7 @@ msgstr "破線"
 msgid "Data"
 msgstr "データ"
 
-#: src/components/broadcasts/compose/AdvancedRow.tsx:54
+#: src/components/broadcasts/compose/AdvancedRow.tsx:59
 msgid "Data feeds"
 msgstr "データフィード"
 
@@ -9670,7 +9682,7 @@ msgstr "データ保持ポリシーには {tier} ライセンスが必要です�
 msgid "Data retention policy saved"
 msgstr "データ保持ポリシーを保存しました"
 
-#: src/components/broadcasts/compose/AdvancedRow.tsx:59
+#: src/components/broadcasts/compose/AdvancedRow.tsx:64
 msgid "Data shared by every recipient, in the global_feed variable"
 msgstr "すべての受信者に共通のデータ（変数global_feed）"
 
@@ -9798,7 +9810,7 @@ msgstr "マーケティングの既定"
 msgid "Default periods for every workspace. A workspace that sets its own period keeps it. A default that deletes more waits 7 days, and the owners of the workspaces it reaches get an email."
 msgstr "すべてのワークスペースに適用されるデフォルトの期間です。独自の期間を設定したワークスペースはその期間のままです。より多く削除するデフォルトは7日間待機し、対象のワークスペースのオーナーにメールが送られます。"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:875
+#: src/components/settings/SystemSettingsDrawer.tsx:878
 msgid "Default retention (days)"
 msgstr "デフォルトの保持期間（日）"
 
@@ -11618,7 +11630,7 @@ msgstr "エディターモード"
 msgid "EHLO hostname"
 msgstr "EHLOホスト名"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:590
+#: src/components/settings/SystemSettingsDrawer.tsx:593
 msgid "EHLO Hostname"
 msgstr "EHLOホスト名"
 
@@ -12141,7 +12153,7 @@ msgstr "このルールを有効にしますか？"
 msgid "Enable this translation to edit it."
 msgstr "編集するには、この翻訳を有効にしてください。"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:513
+#: src/components/settings/SystemSettingsDrawer.tsx:516
 msgid "Enable TLS encryption for SMTP connection"
 msgstr "SMTP接続のTLS暗号化を有効化"
 
@@ -12165,8 +12177,8 @@ msgstr "Webhookを有効化"
 #: src/components/settings/AppsSettings.tsx:173
 #: src/components/settings/BlogSettings.tsx:241
 #: src/components/settings/integrations/providerDetails.ts:54
-#: src/components/settings/SystemSettingsDrawer.tsx:617
-#: src/components/settings/SystemSettingsDrawer.tsx:702
+#: src/components/settings/SystemSettingsDrawer.tsx:620
+#: src/components/settings/SystemSettingsDrawer.tsx:705
 #: src/components/settings/WebAnalyticsSettings.tsx:216
 #: src/components/web_analytics/filters/FilterFormDrawer.tsx:219
 msgid "Enabled"
@@ -13551,7 +13563,7 @@ msgstr "連携の保存に失敗しました"
 msgid "Failed to save LLM integration"
 msgstr "LLM連携の保存に失敗しました"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:351
+#: src/components/settings/SystemSettingsDrawer.tsx:354
 msgid "Failed to save settings"
 msgstr "設定の保存に失敗しました"
 
@@ -13636,7 +13648,7 @@ msgid "Failed to test email provider"
 msgstr "メールプロバイダのテストに失敗しました"
 
 #. placeholder {0}: error.message
-#: src/components/broadcasts/RecipientFeedSettings.tsx:77
+#: src/components/broadcasts/RecipientFeedSettings.tsx:80
 msgid "Failed to test recipient feed: {0}"
 msgstr "受信者フィードのテストに失敗しました: {0}"
 
@@ -13779,7 +13791,7 @@ msgstr "アイキャッチ画像"
 #~ msgid "Featured Image URL"
 #~ msgstr "アイキャッチ画像URL"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:844
+#: src/components/settings/SystemSettingsDrawer.tsx:847
 msgid "Features"
 msgstr "機能"
 
@@ -13789,7 +13801,7 @@ msgid "Feed content"
 msgstr "フィードの内容"
 
 #: src/components/broadcasts/GlobalFeedSettings.tsx:91
-#: src/components/broadcasts/RecipientFeedSettings.tsx:93
+#: src/components/broadcasts/RecipientFeedSettings.tsx:96
 msgid "Feed URL"
 msgstr "フィードURL"
 
@@ -14020,8 +14032,12 @@ msgid "Finished journeys older than this are deleted. Contacts are never enrolle
 msgstr "これより古い完了済みのジャーニーは削除されます。1回限りのオートメーションにコンタクトが2回登録されることはありません。"
 
 #: src/services/api/permissions.ts:723
-msgid "Fire a test data-feed request for a named recipient"
-msgstr "指定した受信者に対してテスト用のデータフィードリクエストを実行する"
+msgid "Fire a test data-feed request (naming a contact also needs Contacts read)"
+msgstr "テスト用のデータフィードリクエストを実行する（コンタクトを指定するには、コンタクトの読み取りも必要）"
+
+#: src/services/api/permissions.ts:723
+#~ msgid "Fire a test data-feed request for a named recipient"
+#~ msgstr "指定した受信者に対してテスト用のデータフィードリクエストを実行する"
 
 #: src/services/api/permissions.ts:1005
 msgid "Fire a test delivery at the subscription's URL — write, not read, because it makes the server call out"
@@ -14390,7 +14406,7 @@ msgstr "console.anthropic.comで取得"
 msgid "From email"
 msgstr "送信元メール"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:557
+#: src/components/settings/SystemSettingsDrawer.tsx:560
 msgid "From Email"
 msgstr "差出人メール"
 
@@ -14410,7 +14426,7 @@ msgstr "Google AI Studioで取得"
 msgid "From name"
 msgstr "送信者名"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:573
+#: src/components/settings/SystemSettingsDrawer.tsx:576
 msgid "From Name"
 msgstr "差出人名"
 
@@ -14553,7 +14569,7 @@ msgstr "gemini-heliumまたはカスタムのモデルID"
 
 #: src/components/settings/GeneralSettings.tsx:138
 #: src/components/settings/SettingsSidebar.tsx:67
-#: src/components/settings/SystemSettingsDrawer.tsx:395
+#: src/components/settings/SystemSettingsDrawer.tsx:398
 msgid "General"
 msgstr "一般"
 
@@ -14647,7 +14663,7 @@ msgstr "セグメントに名前を付けてください。"
 #~ msgid "Gives this integration its own SES reputation profile and its own suppression list, so another workspace's bounces can't pause or suppress this one. AWS bills per tenant per month, based on volume."
 #~ msgstr "このインテグレーションに専用のSESレピュテーションプロファイルと専用の抑制リストを与えます。これにより、他のワークスペースのバウンスがこのインテグレーションを停止したり抑制したりすることがなくなります。AWSはテナントごとに月額で、送信量に応じて課金されます。"
 
-#: src/components/broadcasts/compose/AdvancedRow.tsx:58
+#: src/components/broadcasts/compose/AdvancedRow.tsx:63
 msgctxt "data feed"
 msgid "Global"
 msgstr "グローバル"
@@ -16131,7 +16147,7 @@ msgstr "連携"
 msgid "Invalid display condition"
 msgstr "無効な表示条件"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:561
+#: src/components/settings/SystemSettingsDrawer.tsx:564
 msgid "Invalid email"
 msgstr "無効なメールアドレス"
 
@@ -16402,7 +16418,7 @@ msgstr "分離済み"
 msgid "isolation requested but not provisioned"
 msgstr "分離が要求されましたが、プロビジョニングされていません"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:712
+#: src/components/settings/SystemSettingsDrawer.tsx:715
 #: src/components/setup/SsoPanel.tsx:66
 msgid "Issuer URL"
 msgstr "発行者URL"
@@ -16971,7 +16987,7 @@ msgstr "ログインなしでメールを受け付けるサーバーの場合は
 msgid "Leave empty for full container width"
 msgstr "コンテナ全幅にするには空のままにしてください"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:762
+#: src/components/settings/SystemSettingsDrawer.tsx:765
 msgid "Leave empty to derive it from the API endpoint. Set it when the callback is reached through a proxy or a vanity domain."
 msgstr "空欄のままにするとAPIエンドポイントから導出されます。コールバックがプロキシや独自ドメイン経由で到達される場合に設定してください。"
 
@@ -16983,13 +16999,17 @@ msgstr "空欄のままにするとテンプレートの送信者を使います
 msgid "Leave empty to remove the role."
 msgstr "空欄にすると役割を削除します。"
 
+#: src/components/broadcasts/RecipientFeedSettings.tsx:180
+msgid "Leave empty to test with a sample contact."
+msgstr "空欄にすると、サンプルのコンタクトでテストします。"
+
 #: src/components/automations/config/TriggerConfigForm.tsx:346
 msgid "Leave empty to trigger on any field change"
 msgstr "任意のフィールド変更でトリガーするには空のままにしてください"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:168
-msgid "Leave empty to use a random contact from the broadcast audience."
-msgstr "空欄にすると、ブロードキャストのオーディエンスからランダムなコンタクトが使用されます。"
+#: src/components/broadcasts/RecipientFeedSettings.tsx:180
+#~ msgid "Leave empty to use a random contact from the broadcast audience."
+#~ msgstr "空欄にすると、ブロードキャストのオーディエンスからランダムなコンタクトが使用されます。"
 
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:485
 msgid "Leave empty to use the one {brand} manages for this integration."
@@ -18726,8 +18746,8 @@ msgstr "よく見られたページ"
 msgid "Moved block {blockId} to {newParentId}"
 msgstr "ブロック {blockId} を {newParentId} に移動しました"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:716
-#: src/components/settings/SystemSettingsDrawer.tsx:758
+#: src/components/settings/SystemSettingsDrawer.tsx:719
+#: src/components/settings/SystemSettingsDrawer.tsx:761
 #: src/components/setup/SsoPanel.tsx:70
 msgid "Must be a valid https URL"
 msgstr "有効なhttps URLである必要があります"
@@ -20457,7 +20477,7 @@ msgstr "この期間は何もありません"
 msgid "Nothing is recorded meanwhile; past entries stay readable."
 msgstr "その間は記録されません。過去の履歴は引き続き閲覧できます。"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:362
+#: src/components/settings/SystemSettingsDrawer.tsx:365
 msgid "Nothing was saved. Check the field marked in red."
 msgstr "保存されませんでした。赤く表示された項目を確認してください。"
 
@@ -20837,7 +20857,7 @@ msgstr "1つの列にメールアドレスが入っている必要がありま�
 msgid "One endpoint, but it is the whole assistant: /api/llm.chat streams through the workspace's own provider integration, on the workspace's own billing. When a Firecrawl integration is configured it also lets the assistant run the scrape and search tools from the server, so this grant reaches the open web through your credentials."
 msgstr "エンドポイントは1つですが、それがアシスタント全体です: /api/llm.chatはワークスペース自身のプロバイダー連携を通じて、ワークスペース自身の課金でストリーミングします。Firecrawlの連携が設定されている場合は、アシスタントがサーバーからスクレイピングと検索のツールを実行することも可能になります。つまりこの付与は、あなたの認証情報を通じてオープンなWebにまで及びます。"
 
-#: src/components/broadcasts/compose/AdvancedRow.tsx:74
+#: src/components/broadcasts/compose/AdvancedRow.tsx:81
 msgid "One HTTPS call per contact before sending, in the recipient_feed variable"
 msgstr "送信前にコンタクトごとに1回のHTTPS呼び出し（変数recipient_feed）"
 
@@ -21362,9 +21382,9 @@ msgstr "任意"
 #: src/components/analytics/GetStartedChecklist.tsx:387
 #: src/components/contacts/csv-import/ColumnsStep.tsx:230
 #: src/components/contacts/csv-import/ColumnsStep.tsx:248
-#: src/components/settings/SystemSettingsDrawer.tsx:535
-#: src/components/settings/SystemSettingsDrawer.tsx:548
-#: src/components/settings/SystemSettingsDrawer.tsx:603
+#: src/components/settings/SystemSettingsDrawer.tsx:538
+#: src/components/settings/SystemSettingsDrawer.tsx:551
+#: src/components/settings/SystemSettingsDrawer.tsx:606
 #: src/components/setup/SmtpPanel.tsx:195
 #: src/components/setup/SmtpPanel.tsx:204
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:601
@@ -21932,7 +21952,7 @@ msgstr "リンク別のクリックデータは利用できません。"
 #~ msgid "Per-link tracking only covers clicks recorded after this feature was enabled. Older clicks are counted in the aggregate Clicks stat only. Each message records up to 50 distinct URLs."
 #~ msgstr ""
 
-#: src/components/broadcasts/compose/AdvancedRow.tsx:73
+#: src/components/broadcasts/compose/AdvancedRow.tsx:78
 msgctxt "data feed"
 msgid "Per-recipient"
 msgstr "受信者ごと"
@@ -22458,8 +22478,8 @@ msgstr "ポート"
 #~ msgid "Port for the SMTP bridge server (default: 587)"
 #~ msgstr "SMTPリレーサーバーのポート（デフォルト: 587）"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:495
-#: src/components/settings/SystemSettingsDrawer.tsx:648
+#: src/components/settings/SystemSettingsDrawer.tsx:498
+#: src/components/settings/SystemSettingsDrawer.tsx:651
 msgid "Port must be 1-65535"
 msgstr "ポートは1〜65535である必要があります"
 
@@ -23455,7 +23475,7 @@ msgstr "受信者"
 msgid "Recipient Email"
 msgstr "受信者メールアドレス"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:72
+#: src/components/broadcasts/RecipientFeedSettings.tsx:75
 msgid "Recipient feed test completed successfully"
 msgstr "受信者フィードのテストが正常に完了しました"
 
@@ -23568,7 +23588,7 @@ msgstr "リカバリーコードをコピーしました"
 msgid "Red"
 msgstr "赤"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:756
+#: src/components/settings/SystemSettingsDrawer.tsx:759
 #: src/components/setup/SsoPanel.tsx:101
 #: src/components/setup/SsoPanel.tsx:107
 #: src/components/setup/SsoPanel.tsx:114
@@ -24266,10 +24286,10 @@ msgid "Require two-factor authentication for everyone"
 msgstr "全員に二要素認証を必須にする"
 
 #: src/components/contacts/csv-import/ColumnsStep.tsx:101
-#: src/components/settings/SystemSettingsDrawer.tsx:424
-#: src/components/settings/SystemSettingsDrawer.tsx:476
-#: src/components/settings/SystemSettingsDrawer.tsx:490
-#: src/components/settings/SystemSettingsDrawer.tsx:560
+#: src/components/settings/SystemSettingsDrawer.tsx:427
+#: src/components/settings/SystemSettingsDrawer.tsx:479
+#: src/components/settings/SystemSettingsDrawer.tsx:493
+#: src/components/settings/SystemSettingsDrawer.tsx:563
 msgid "Required"
 msgstr "必須"
 
@@ -24282,19 +24302,19 @@ msgstr "必須"
 msgid "Required to create the notification"
 msgstr "通知の作成に必要です"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:821
+#: src/components/settings/SystemSettingsDrawer.tsx:824
 msgid "Required when auto-create is enabled"
 msgstr "自動作成が有効な場合は必須です"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:629
-#: src/components/settings/SystemSettingsDrawer.tsx:666
-#: src/components/settings/SystemSettingsDrawer.tsx:681
+#: src/components/settings/SystemSettingsDrawer.tsx:632
+#: src/components/settings/SystemSettingsDrawer.tsx:669
+#: src/components/settings/SystemSettingsDrawer.tsx:684
 msgid "Required when bridge is enabled"
 msgstr "リレーが有効な場合は必須です"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:715
-#: src/components/settings/SystemSettingsDrawer.tsx:733
-#: src/components/settings/SystemSettingsDrawer.tsx:743
+#: src/components/settings/SystemSettingsDrawer.tsx:718
+#: src/components/settings/SystemSettingsDrawer.tsx:736
+#: src/components/settings/SystemSettingsDrawer.tsx:746
 msgid "Required when SSO is enabled"
 msgstr "SSOが有効な場合は必須です"
 
@@ -24716,7 +24736,7 @@ msgstr "管理者"
 msgid "Root email"
 msgstr "ルートメール"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:399
+#: src/components/settings/SystemSettingsDrawer.tsx:402
 msgid "Root Email"
 msgstr "ルートメール"
 
@@ -24843,7 +24863,7 @@ msgstr "再実行"
 #~ msgid "Run test"
 #~ msgstr "テストを実行"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:164
+#: src/components/broadcasts/RecipientFeedSettings.tsx:175
 msgid "Run Test"
 msgstr "テストを実行"
 
@@ -25060,7 +25080,7 @@ msgid "Save the automation first"
 msgstr "先にオートメーションを保存してください"
 
 #: src/components/broadcasts/GlobalFeedSettings.tsx:111
-#: src/components/broadcasts/RecipientFeedSettings.tsx:113
+#: src/components/broadcasts/RecipientFeedSettings.tsx:122
 msgid "Save the broadcast first"
 msgstr "先にブロードキャストを保存してください"
 
@@ -25271,7 +25291,7 @@ msgstr "ニュースレター <0>{target}</0> を予約しました"
 msgid "Scheduled today"
 msgstr "今日予約"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:791
+#: src/components/settings/SystemSettingsDrawer.tsx:794
 #: src/components/setup/SsoPanel.tsx:136
 msgid "Scopes"
 msgstr "スコープ"
@@ -27125,7 +27145,7 @@ msgstr "サインイン"
 msgid "Sign in again"
 msgstr "もう一度サインイン"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:387
+#: src/components/settings/SystemSettingsDrawer.tsx:390
 msgid "Sign in again to change system settings"
 msgstr "システム設定を変更するには、もう一度サインインしてください"
 
@@ -27157,7 +27177,7 @@ msgstr "二要素認証をリセットするには、もう一度サインイン
 msgid "Sign in with {rootEmail}."
 msgstr "{rootEmail} でサインインしてください。"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:784
+#: src/components/settings/SystemSettingsDrawer.tsx:787
 #: src/components/setup/SsoPanel.tsx:97
 #: src/pages/SignInPage.tsx:353
 msgid "Sign in with SSO"
@@ -27409,7 +27429,7 @@ msgstr "SMTP"
 msgid "SMTP bridge"
 msgstr "SMTPリレー"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:613
+#: src/components/settings/SystemSettingsDrawer.tsx:616
 msgid "SMTP Bridge"
 msgstr "SMTPリレー"
 
@@ -27461,7 +27481,7 @@ msgstr "SMTPガイド:"
 msgid "SMTP host"
 msgstr "SMTPホスト"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:474
+#: src/components/settings/SystemSettingsDrawer.tsx:477
 msgid "SMTP Host"
 msgstr "SMTPホスト"
 
@@ -27469,7 +27489,7 @@ msgstr "SMTPホスト"
 msgid "SMTP host is required"
 msgstr "SMTPホストは必須です"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:542
+#: src/components/settings/SystemSettingsDrawer.tsx:545
 msgid "SMTP Password"
 msgstr "SMTPパスワード"
 
@@ -27477,7 +27497,7 @@ msgstr "SMTPパスワード"
 msgid "SMTP port"
 msgstr "SMTPポート"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:487
+#: src/components/settings/SystemSettingsDrawer.tsx:490
 msgid "SMTP Port"
 msgstr "SMTPポート"
 
@@ -27513,7 +27533,7 @@ msgstr "SMTPユーザー"
 #~ msgid "SMTP User"
 #~ msgstr "SMTPユーザー"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:529
+#: src/components/settings/SystemSettingsDrawer.tsx:532
 msgid "SMTP Username"
 msgstr "SMTPユーザー名"
 
@@ -27724,7 +27744,7 @@ msgstr "分割"
 msgid "SQL Arguments:"
 msgstr "SQL引数:"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:697
+#: src/components/settings/SystemSettingsDrawer.tsx:700
 msgid "SSO (OpenID Connect)"
 msgstr "SSO (OpenID Connect)"
 
@@ -28363,12 +28383,12 @@ msgstr "システムフォント"
 #~ msgid "System Fonts"
 #~ msgstr "システムフォント"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:369
-#: src/components/settings/SystemSettingsDrawer.tsx:380
+#: src/components/settings/SystemSettingsDrawer.tsx:372
+#: src/components/settings/SystemSettingsDrawer.tsx:383
 msgid "System Settings"
 msgstr "システム設定"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:460
+#: src/components/settings/SystemSettingsDrawer.tsx:463
 msgid "System SMTP"
 msgstr "システムSMTP"
 
@@ -28446,7 +28466,7 @@ msgstr "チームメンバーの上限に達しました。メンバーを追加
 msgid "Technical performance insights"
 msgstr "技術的なパフォーマンスの分析"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:848
+#: src/components/settings/SystemSettingsDrawer.tsx:851
 msgid "Telemetry"
 msgstr "テレメトリー"
 
@@ -28700,7 +28720,7 @@ msgid "Terms"
 msgstr "キーワード"
 
 #: src/components/broadcasts/GlobalFeedSettings.tsx:120
-#: src/components/broadcasts/RecipientFeedSettings.tsx:121
+#: src/components/broadcasts/RecipientFeedSettings.tsx:130
 #: src/components/web_analytics/tabs/FiltersTab.tsx:140
 msgid "Test"
 msgstr "テスト"
@@ -28731,7 +28751,7 @@ msgstr "テスト完了"
 msgid "Test connection"
 msgstr "接続をテスト"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:468
+#: src/components/settings/SystemSettingsDrawer.tsx:471
 msgid "Test Connection"
 msgstr "接続テスト"
 
@@ -28780,12 +28800,12 @@ msgstr "テスト終了まで {left}"
 msgid "Test failed"
 msgstr "テスト失敗"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:182
+#: src/components/broadcasts/RecipientFeedSettings.tsx:195
 msgid "Test Failed"
 msgstr "テスト失敗"
 
 #. placeholder {0}: response.error
-#: src/components/broadcasts/RecipientFeedSettings.tsx:69
+#: src/components/broadcasts/RecipientFeedSettings.tsx:72
 msgid "Test failed: {0}"
 msgstr "テスト失敗: {0}"
 
@@ -28797,7 +28817,7 @@ msgstr "サポート状況は異なるため、様々なメールクライアン
 #~ msgid "Test Integration"
 #~ msgstr "連携テスト"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:142
+#: src/components/broadcasts/RecipientFeedSettings.tsx:151
 msgid "Test Recipient Feed"
 msgstr "受信者フィードをテスト"
 
@@ -28833,7 +28853,7 @@ msgstr "テストパターン"
 msgid "Test Webhook"
 msgstr "Webhookをテスト"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:192
+#: src/components/broadcasts/RecipientFeedSettings.tsx:205
 msgid "Tested with:"
 msgstr "テスト対象:"
 
@@ -28848,7 +28868,7 @@ msgctxt "newsletter status"
 msgid "Testing"
 msgstr "テスト中"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:175
+#: src/components/broadcasts/RecipientFeedSettings.tsx:188
 msgid "Testing feed..."
 msgstr "フィードをテスト中..."
 
@@ -29824,6 +29844,10 @@ msgstr "テスト期間は1〜168時間です"
 msgid "the test sample is between 1 and 100 %"
 msgstr "テストサンプルは1〜100 % です"
 
+#: src/components/broadcasts/RecipientFeedSettings.tsx:181
+msgid "The test sends a sample contact. Testing with one of your contacts needs read access to contacts."
+msgstr "テストではサンプルのコンタクトが送信されます。実際のコンタクトでテストするには、コンタクトの読み取り権限が必要です。"
+
 #: src/components/email_builder/blocks/MjSocialElementBlock.tsx:242
 msgid "The text shown beside the icon."
 msgstr "アイコンの横に表示されるテキスト。"
@@ -29860,7 +29884,7 @@ msgstr "更新はブラウザで実行されます。パネルやタブを閉じ
 msgid "The URL must be publicly accessible. A POST request will be sent with broadcast and list information."
 msgstr "URLは公開アクセス可能である必要があります。ブロードキャストとリスト情報を含むPOSTリクエストが送信されます。"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:94
+#: src/components/broadcasts/RecipientFeedSettings.tsx:97
 msgid "The URL must use HTTPS. A POST request will be sent with contact information for each recipient."
 msgstr "URLはHTTPSを使用する必要があります。各受信者のコンタクト情報を含むPOSTリクエストが送信されます。"
 
@@ -30273,7 +30297,7 @@ msgstr "このメールはHTMLのみで送信されます"
 msgid "This event fires often. These conditions are evaluated for every matching event."
 msgstr "このイベントは頻繁に発生します。これらの条件は、一致するイベントごとに評価されます。"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:130
+#: src/components/broadcasts/RecipientFeedSettings.tsx:139
 msgid "This feature makes an HTTP request for each recipient before sending their email. This can significantly slow down broadcast processing. If the feed request fails after retries, the broadcast will pause automatically."
 msgstr "この機能は各受信者のメール送信前にHTTPリクエストを行います。これによりブロードキャスト処理が大幅に遅くなる可能性があります。フィードリクエストがリトライ後に失敗した場合、ブロードキャストは自動的に一時停止されます。"
 
@@ -30925,7 +30949,7 @@ msgstr "TLS"
 msgid "TLS certificate (Base64)"
 msgstr "TLS証明書 (Base64)"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:664
+#: src/components/settings/SystemSettingsDrawer.tsx:667
 msgid "TLS Certificate (Base64)"
 msgstr "TLS証明書（Base64）"
 
@@ -30937,7 +30961,7 @@ msgstr "TLS証明書は必須です"
 #~ msgid "TLS Enabled"
 #~ msgstr "TLS有効"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:679
+#: src/components/settings/SystemSettingsDrawer.tsx:682
 msgid "TLS Key (Base64)"
 msgstr "TLSキー (Base64)"
 
@@ -31571,6 +31595,10 @@ msgstr "ダブルオプトインをオフにしても、「保留中」のコン
 msgid "Turning it back on restores existing connections: nothing is revoked."
 msgstr "オンに戻すと既存の接続が復元されます。何も取り消されません。"
 
+#: src/components/broadcasts/compose/AdvancedRow.tsx:80
+msgid "Turning it on needs read access to contacts"
+msgstr "有効にするには、コンタクトの読み取り権限が必要です"
+
 #: src/components/settings/SignupProtectionSettings.tsx:280
 msgid "Turnstile integration saved successfully"
 msgstr "Turnstile 連携を保存しました"
@@ -32194,7 +32222,7 @@ msgid "URL copied to clipboard."
 msgstr "URLがクリップボードにコピーされました。"
 
 #: src/components/broadcasts/GlobalFeedSettings.tsx:100
-#: src/components/broadcasts/RecipientFeedSettings.tsx:102
+#: src/components/broadcasts/RecipientFeedSettings.tsx:107
 msgid "URL is required"
 msgstr "URLは必須です"
 
@@ -32226,7 +32254,7 @@ msgid "Use"
 msgstr "使用"
 
 #: src/components/settings/audit_logs/AuditLogRetentionCard.tsx:109
-#: src/components/settings/SystemSettingsDrawer.tsx:885
+#: src/components/settings/SystemSettingsDrawer.tsx:888
 msgid "Use 0 to keep forever, or a value between {AUDIT_LOG_MIN_RETENTION_DAYS} and {AUDIT_LOG_MAX_RETENTION_DAYS}"
 msgstr "永久に保持するには0、または {AUDIT_LOG_MIN_RETENTION_DAYS} から {AUDIT_LOG_MAX_RETENTION_DAYS} の値を指定してください"
 
@@ -32353,7 +32381,7 @@ msgstr "このテンプレートを使用"
 #~ msgstr "このテーマを使用"
 
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:594
-#: src/components/settings/SystemSettingsDrawer.tsx:512
+#: src/components/settings/SystemSettingsDrawer.tsx:515
 #: src/components/setup/SmtpPanel.tsx:180
 #: src/components/setup/SmtpPanel.tsx:184
 msgid "Use TLS"
@@ -34333,7 +34361,7 @@ msgid "Your changes are not saved yet. A test sends the saved version."
 msgstr "変更はまだ保存されていません。テストでは保存済みのバージョンが送信されます。"
 
 #: src/components/settings/SystemSettingsDrawer.tsx:236
-#: src/components/settings/SystemSettingsDrawer.tsx:918
+#: src/components/settings/SystemSettingsDrawer.tsx:921
 msgid "Your changes to the system settings will be lost."
 msgstr "システム設定の変更は失われます。"
 

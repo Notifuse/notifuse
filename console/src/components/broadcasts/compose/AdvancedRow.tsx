@@ -16,15 +16,19 @@ export interface AdvancedRowProps {
   onChange: ComposeUpdate
   /** What the global feed last returned, stored on the broadcast. */
   stored?: DataFeedSettings
+  /** The per-recipient feed's URL receives contact records: the server refuses to turn it on or change its URL without Contacts read. */
+  canReadContacts?: boolean
 }
 
 /**
  * The two data feeds side by side, each turned on by the switch on its right; its settings show
  * under it, in its column, once it is on.
  */
-export function AdvancedRow({ workspaceId, broadcastId, values, onChange, stored }: AdvancedRowProps) {
+export function AdvancedRow({ workspaceId, broadcastId, values, onChange, stored, canReadContacts = true }: AdvancedRowProps) {
   const { t } = useLingui()
   const id = useId()
+  // A feed already on can still be turned off.
+  const recipientLocked = !canReadContacts && !values.recipientFeed.enabled
   // The switch is named by the feed and described by the hint under it.
   const row = (
     key: 'global' | 'recipient',
@@ -32,7 +36,8 @@ export function AdvancedRow({ workspaceId, broadcastId, values, onChange, stored
     hint: string,
     enabled: boolean,
     onToggle: (enabled: boolean) => void,
-    settings: ReactNode
+    settings: ReactNode,
+    locked = false
   ) => {
     const hintId = `${id}-${key}-hint`
     return (
@@ -44,7 +49,7 @@ export function AdvancedRow({ workspaceId, broadcastId, values, onChange, stored
               {hint}
             </span>
           </span>
-          <Switch aria-label={label} aria-describedby={hintId} checked={enabled} onChange={onToggle} />
+          <Switch aria-label={label} aria-describedby={hintId} checked={enabled} disabled={locked} onChange={onToggle} />
         </div>
         {enabled ? <div className="px-3.5 pb-3">{settings}</div> : null}
       </div>
@@ -71,7 +76,9 @@ export function AdvancedRow({ workspaceId, broadcastId, values, onChange, stored
         {row(
           'recipient',
           t({ message: 'Per-recipient', context: 'data feed' }),
-          t`One HTTPS call per contact before sending, in the recipient_feed variable`,
+          recipientLocked
+            ? t`Turning it on needs read access to contacts`
+            : t`One HTTPS call per contact before sending, in the recipient_feed variable`,
           values.recipientFeed.enabled,
           (enabled) => onChange((v) => ({ ...v, recipientFeed: { ...v.recipientFeed, enabled } })),
           <RecipientFeedSettings
@@ -79,7 +86,9 @@ export function AdvancedRow({ workspaceId, broadcastId, values, onChange, stored
             broadcastId={broadcastId}
             value={values.recipientFeed}
             onChange={(recipientFeed) => onChange((v) => ({ ...v, recipientFeed }))}
-          />
+            canReadContacts={canReadContacts}
+          />,
+          recipientLocked
         )}
       </div>
     </Panel>

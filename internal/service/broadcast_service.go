@@ -109,6 +109,10 @@ func (s *BroadcastService) CreateBroadcast(ctx context.Context, request *domain.
 		return nil, err
 	}
 
+	if err := requireContactsReadForRecipientFeed(userWorkspace, nil, recipientFeedOf(broadcast)); err != nil {
+		return nil, err
+	}
+
 	if err := s.requireKnownVariationSenders(ctx, request.WorkspaceID, broadcast.TestSettings.Variations); err != nil {
 		return nil, err
 	}
@@ -146,6 +150,36 @@ func (s *BroadcastService) CreateBroadcast(ctx context.Context, request *domain.
 	s.logger.Info("Broadcast created successfully")
 
 	return broadcast, nil
+}
+
+// recipientFeedOf returns a copy of the broadcast's per-recipient feed, or nil without one.
+func recipientFeedOf(broadcast *domain.Broadcast) *domain.RecipientFeedSettings {
+	if broadcast == nil || broadcast.DataFeed == nil || broadcast.DataFeed.RecipientFeed == nil {
+		return nil
+	}
+	feed := *broadcast.DataFeed.RecipientFeed
+	return &feed
+}
+
+// requireContactsReadForRecipientFeed refuses to turn a per-recipient feed on, or to point one
+// that is on to another URL, without read access to contacts: the feed's URL receives the record
+// of each recipient. A save that leaves the feed as it was passes, so a member without that access
+// can still edit the rest of the broadcast.
+func requireContactsReadForRecipientFeed(userWorkspace *domain.UserWorkspace, before, after *domain.RecipientFeedSettings) error {
+	if after == nil || !after.Enabled {
+		return nil
+	}
+	if before != nil && before.Enabled && before.URL == after.URL {
+		return nil
+	}
+	if userWorkspace.HasPermission(domain.PermissionResourceContacts, domain.PermissionTypeRead) {
+		return nil
+	}
+	return domain.NewPermissionError(
+		domain.PermissionResourceContacts,
+		domain.PermissionTypeRead,
+		"Insufficient permissions: read access to contacts required to turn on a per-recipient data feed or change its URL",
+	)
 }
 
 // requireKnownVariationSenders refuses variations whose chosen sender is not on the workspace's
@@ -256,10 +290,17 @@ func (s *BroadcastService) UpdateBroadcast(ctx context.Context, request *domain.
 			return err
 		}
 
+		// Validate writes the request into existingBroadcast: the stored feed is copied before.
+		storedFeed := recipientFeedOf(existingBroadcast)
+
 		// Validate and update broadcast fields
 		updatedBroadcast, err = request.Validate(existingBroadcast)
 		if err != nil {
 			s.logger.Error("Failed to validate broadcast update request")
+			return err
+		}
+
+		if err := requireContactsReadForRecipientFeed(userWorkspace, storedFeed, recipientFeedOf(updatedBroadcast)); err != nil {
 			return err
 		}
 
@@ -2118,6 +2159,18 @@ func (s *BroadcastService) TestRecipientFeed(ctx context.Context, request *domai
 			domain.PermissionResourceBroadcasts,
 			domain.PermissionTypeWrite,
 			"Insufficient permissions: write access to broadcasts required",
+		)
+	}
+
+	// The URL of the request receives the contact's record, so naming a contact is a contact
+	// read. Checked before the lookup: its answer would otherwise say who is a contact. Without
+	// one, the test sends the sample contact below.
+	if (request.ContactID != "" || request.ContactEmail != "") &&
+		!userWorkspace.HasPermission(domain.PermissionResourceContacts, domain.PermissionTypeRead) {
+		return nil, domain.NewPermissionError(
+			domain.PermissionResourceContacts,
+			domain.PermissionTypeRead,
+			"Insufficient permissions: read access to contacts required to test the feed with a contact",
 		)
 	}
 

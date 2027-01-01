@@ -52,3 +52,22 @@ describe.each([
     expect(screen.getByText('Feed URL').closest('label')).toHaveClass('ant-form-item-no-colon')
   })
 })
+
+describe('RecipientFeedSettings without read access to contacts', () => {
+  it('keeps the URL as it is and tests with the sample contact only', async () => {
+    wrap(<RecipientFeedSettings workspaceId="ws1" broadcastId="bc1" value={feed} canReadContacts={false} />)
+    expect(screen.getByDisplayValue(feed.url)).toBeDisabled()
+    expect(screen.getByText('Changing the URL needs read access to contacts.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Test' }))
+    expect(await screen.findByText(/^The test sends a sample contact\./)).toBeInTheDocument()
+    expect(screen.queryByPlaceholderText(/^Contact email/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Run Test' })).toBeEnabled()
+  })
+
+  it('lets a contact be named with it', async () => {
+    wrap(<RecipientFeedSettings workspaceId="ws1" broadcastId="bc1" value={feed} />)
+    expect(screen.getByDisplayValue(feed.url)).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Test' }))
+    expect(await screen.findByPlaceholderText(/^Contact email/)).toBeInTheDocument()
+  })
+})

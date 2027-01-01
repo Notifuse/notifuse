@@ -489,7 +489,7 @@ function ComposeEditor({ workspace, permissions, broadcast, onClose, onCreated, 
             workspaceTimezone={workspaceTimezone(workspace)}
           />
           <TrackingCard values={values} onChange={update} />
-          <AdvancedRow workspaceId={ws} broadcastId={id} values={values} onChange={update} stored={broadcast?.data_feed} />
+          <AdvancedRow workspaceId={ws} broadcastId={id} values={values} onChange={update} stored={broadcast?.data_feed} canReadContacts={!!permissions?.contacts?.read} />
           {scheduled ? (
             <SaveBar
               dirty={autosave.dirty}

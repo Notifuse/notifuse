@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [47.0] - Unreleased
+
+### Improvements
+
+- Turning on a per-recipient data feed, changing its URL, or testing it with one of your contacts now needs read access to contacts, since the feed receives the contact's record. Broadcasts that already have such a feed keep sending, and the test still works with a sample contact.
+
 ## [46.1] - 2027-01-01
 
 ### Improvements
