@@ -52,6 +52,27 @@ type SMTPSettings struct {
 	OAuth2RefreshToken string `json:"oauth2_refresh_token,omitempty"` // Decrypted refresh token (Google)
 }
 
+// SMTPUsernameMask replaces, in every read, a username that is also the password, for the
+// providers that take one token for both.
+const SMTPUsernameMask = "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"
+
+// MaskSMTPUsername returns the username as a read may show it.
+func MaskSMTPUsername(username, password string) string {
+	if username != "" && username == password {
+		return SMTPUsernameMask
+	}
+	return username
+}
+
+// ResolveSMTPUsername returns the username to use for one a caller sent. The mask means "the
+// same as the password", so it follows a password entered again.
+func ResolveSMTPUsername(username, password string) string {
+	if username == SMTPUsernameMask {
+		return password
+	}
+	return username
+}
+
 func (s *SMTPSettings) DecryptUsername(passphrase string) error {
 	username, err := crypto.DecryptFromHexString(s.EncryptedUsername, passphrase)
 	if err != nil {

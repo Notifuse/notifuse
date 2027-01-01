@@ -2525,7 +2525,7 @@ func TestWorkspaceService_UpdateIntegration(t *testing.T) {
 			Type: domain.IntegrationTypeFirecrawl,
 			FirecrawlSettings: &domain.FirecrawlSettings{
 				EncryptedAPIKey: "encrypted-existing-key",
-				BaseURL:         "https://custom.firecrawl.dev",
+				BaseURL:         "https://custom.firecrawl.dev/v1",
 			},
 			CreatedAt: time.Now().Add(-24 * time.Hour),
 			UpdatedAt: time.Now().Add(-24 * time.Hour),
@@ -2548,7 +2548,7 @@ func TestWorkspaceService_UpdateIntegration(t *testing.T) {
 			// API key should be preserved since no new key was provided
 			require.Equal(t, "encrypted-existing-key", workspace.Integrations[0].FirecrawlSettings.EncryptedAPIKey)
 			// BaseURL should be updated
-			require.Equal(t, "https://new.firecrawl.dev", workspace.Integrations[0].FirecrawlSettings.BaseURL)
+			require.Equal(t, "https://custom.firecrawl.dev/v2", workspace.Integrations[0].FirecrawlSettings.BaseURL)
 			return nil
 		})
 
@@ -2558,7 +2558,7 @@ func TestWorkspaceService_UpdateIntegration(t *testing.T) {
 			Name:          "Updated Firecrawl",
 			FirecrawlSettings: &domain.FirecrawlSettings{
 				APIKey:  "", // Empty - should preserve existing encrypted key
-				BaseURL: "https://new.firecrawl.dev",
+				BaseURL: "https://custom.firecrawl.dev/v2",
 			},
 		})
 		require.NoError(t, err)

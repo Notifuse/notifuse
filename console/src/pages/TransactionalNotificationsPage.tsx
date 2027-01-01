@@ -29,7 +29,7 @@ import { periodDays, resolveTransactionalPeriod, workspaceToday } from '../compo
 import { useMinuteTick } from '../components/transactional/transactionalClient'
 import { useTemplateStates, useTransactionalStats } from '../components/transactional/useTransactionalStats'
 import { defaultSender, transactionalProvider } from '../components/transactional/senderInfo'
-import { deliveredChange, statsRates, sumStats } from '../components/transactional/transactionalStats'
+import { deliveredChange, reportedEvents, statsRates, sumStats } from '../components/transactional/transactionalStats'
 import {
   logsSearch,
   templateIdOf,
@@ -260,7 +260,12 @@ export function TransactionalNotificationsPage() {
   // On a period switch the sheet's figures wait for the new period, as its chart does, rather than show the old one.
   const sheetGate = { ...gate, loading: gate.loading || stats.current.isPlaceholderData }
   const total = sumStats(stats.current.data, ids)
-  const previous = stats.previous.data ? sumStats(stats.previous.data, ids) : undefined
+  const reported = reportedEvents(smtp, stats.current.data)
+  // Deliveries not reported yet over the previous period are not a rate of zero.
+  const previous =
+    stats.previous.data && reportedEvents(smtp, stats.previous.data).deliveries
+      ? sumStats(stats.previous.data, ids)
+      : undefined
   const rates = statsRates(total)
   // While the old period stays on screen, it is not compared with the new previous period.
   const change = stats.current.isPlaceholderData ? undefined : deliveredChange(total, previous)
@@ -272,12 +277,12 @@ export function TransactionalNotificationsPage() {
   const tracked = (value: { notTracked: boolean }) => (value.notTracked ? t`Not tracked` : t`On tracked emails`)
   const kpis: KpiItem[] = [
     { key: 'sent', label: t`Emails sent`, value: int(total.sent), sub: lastDays },
-    smtp
+    !reported.deliveries
       ? {
           key: 'delivered',
           label: t`Delivered`,
           value: dash,
-          hint: t`SMTP provider doesn't support delivery webhooks, so delivery status cannot be tracked`
+          hint: t`Your SMTP server reported no delivery over this period`
         }
       : {
           key: 'delivered',
@@ -300,12 +305,12 @@ export function TransactionalNotificationsPage() {
       sub: rates.failedShare === null ? undefined : percent(rates.failedShare, 2),
       hint: t`Sends refused by the provider. Requests rejected before sending are not logged.`
     },
-    smtp
+    !reported.bounces
       ? {
           key: 'bounced',
           label: t`Bounced`,
           value: dash,
-          hint: t`SMTP provider doesn't support bounce webhooks, so bounce status cannot be tracked`
+          hint: t`Your SMTP server reported no bounce over this period`
         }
       : {
           key: 'bounced',

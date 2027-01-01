@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/service"
 	"github.com/Notifuse/notifuse/pkg/branding"
 	"github.com/Notifuse/notifuse/pkg/logger"
@@ -350,6 +351,17 @@ func (h *SetupHandler) TestSMTP(w http.ResponseWriter, r *http.Request) {
 	useTLS := true
 	if req.SMTPUseTLS != nil {
 		useTLS = *req.SMTPUseTLS
+	}
+
+	// Credentials set in the environment are tested with the server set there.
+	overrides := h.setupService.GetEnvOverrides()
+	if overrides["smtp_username"] || overrides["smtp_password"] {
+		env := h.setupService.GetEnvConfig()
+		inForce := domain.SMTPSettings{Host: env.SMTPHost, UseTLS: env.SMTPUseTLS != "false"}
+		if !overrides["smtp_host"] || !domain.SameSMTPServer(domain.SMTPSettings{Host: req.SMTPHost, UseTLS: useTLS}, inForce) {
+			WriteJSONError(w, "the SMTP credentials are set in the environment: set the server and TLS there too, with SMTP_HOST and SMTP_USE_TLS", http.StatusBadRequest)
+			return
+		}
 	}
 
 	// Test SMTP connection using service

@@ -4,7 +4,8 @@ import { App } from 'antd'
 import { i18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { RetentionDefaultsSection } from './RetentionDefaultsSection'
+import { useRef, useState } from 'react'
+import { RetentionDefaultsSection, type RetentionDefaultsHandle } from './RetentionDefaultsSection'
 import { api } from '../../../services/api/client'
 import { LicenseContext, UNKNOWN_LICENSE } from '../../../contexts/licenseState'
 
@@ -35,12 +36,26 @@ const specs = Object.keys(defaults).map((category) => ({
   default_days: 0
 }))
 
+// Stands for the drawer, whose save bar stores the periods.
+function Host() {
+  const handle = useRef<RetentionDefaultsHandle>(null)
+  const [state, setState] = useState({ dirty: false, tooShort: false })
+  return (
+    <>
+      <RetentionDefaultsSection handleRef={handle} onStateChange={setState} />
+      <button disabled={!state.dirty || state.tooShort} onClick={() => void handle.current?.save()}>
+        host save
+      </button>
+    </>
+  )
+}
+
 const renderSection = (unlicensed = false) => {
   const section = (
     <I18nProvider i18n={i18n}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <App>
-          <RetentionDefaultsSection />
+          <Host />
         </App>
       </QueryClientProvider>
     </I18nProvider>
@@ -69,10 +84,44 @@ describe('RetentionDefaultsSection', () => {
     vi.mocked(api.get).mockResolvedValue({ defaults, stored: { categories: defaults }, categories: specs })
     renderSection()
     fireEvent.click(await screen.findByRole('switch', { name: /Message history/ }))
-    fireEvent.click(screen.getByRole('button', { name: /save the defaults/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'host save' }))
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith('/api/dataRetention.setDefaults', { categories: { ...defaults, message_history: 0 } })
     )
+  })
+
+  it('has nothing left to save once stored, even when reading it back fails', async () => {
+    const off = { ...defaults, message_history: 0 }
+    vi.mocked(api.get)
+      .mockResolvedValueOnce({ defaults, stored: { categories: defaults }, categories: specs })
+      .mockRejectedValue(new Error('offline'))
+    vi.mocked(api.post).mockResolvedValue({ stored: { categories: off }, defaults: off })
+    renderSection()
+    fireEvent.click(await screen.findByRole('switch', { name: /Message history/ }))
+    expect(screen.getByRole('button', { name: 'host save' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'host save' }))
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'host save' })).toBeDisabled())
+
+    // The form is still there, on the stored periods, and the next edit is sent.
+    const messageHistory = screen.getByRole('switch', { name: /Message history/ })
+    expect(messageHistory).not.toBeChecked()
+    fireEvent.click(messageHistory)
+    fireEvent.click(screen.getByRole('button', { name: 'host save' }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(api.post).mock.calls[1][1]).toEqual({ categories: { ...off, message_history: 1095 } })
+  })
+
+  it('locks the periods while they are being saved', async () => {
+    let stored: (response: unknown) => void = () => {}
+    vi.mocked(api.get).mockResolvedValue({ defaults, stored: { categories: defaults }, categories: specs })
+    vi.mocked(api.post).mockImplementation(() => new Promise((resolve) => (stored = resolve)))
+    renderSection()
+    fireEvent.click(await screen.findByRole('switch', { name: /Message history/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'host save' }))
+    await waitFor(() => expect(screen.getByRole('switch', { name: /Webhook deliveries/ })).toBeDisabled())
+    stored({ stored: { categories: defaults }, defaults })
+    await waitFor(() => expect(screen.getByRole('switch', { name: /Webhook deliveries/ })).toBeEnabled())
   })
 
   it('shows the change that waits, and cancelling saves the defaults in force', async () => {
@@ -96,6 +145,6 @@ describe('RetentionDefaultsSection', () => {
     fireEvent.click(options[options.length - 1])
     fireEvent.change(input, { target: { value: '10' } })
     expect(await screen.findByText('At least 90 days')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /save the defaults/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'host save' })).toBeDisabled()
   })
 })

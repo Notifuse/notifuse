@@ -68,7 +68,7 @@ vi.mock('../VariationSenderSelect', () => ({
   )
 }))
 vi.mock('../GlobalFeedSettings', () => ({ GlobalFeedSettings: ({ broadcastId }: { broadcastId?: string }) => <div>global feed {broadcastId ?? 'none'}</div> }))
-vi.mock('../RecipientFeedSettings', () => ({ RecipientFeedSettings: () => <div>recipient feed</div> }))
+vi.mock('../RecipientFeedSettings', () => ({ RecipientFeedSettings: ({ canReadContacts }: { canReadContacts?: boolean }) => <div>recipient feed{canReadContacts === false ? ' without contacts' : ''}</div> }))
 
 const tracked = { email_tracking: { opens_enabled: true, clicks_enabled: true, unknown_consent: 'track' } }
 const workspaceWith = (settings: Record<string, unknown> = tracked) =>
@@ -420,6 +420,27 @@ describe('AdvancedRow', () => {
     await userEvent.click(recipient)
     expect(recipient).not.toBeChecked()
     expect(screen.queryByText('recipient feed')).toBeNull()
+  })
+
+  it('cannot turn the per-recipient feed on without read access to contacts, and says why', () => {
+    render(
+      <Harness initial={base()}>{(v, u) => <AdvancedRow workspaceId="ws1" values={v} onChange={u} canReadContacts={false} />}</Harness>
+    )
+    expect(
+      screen.getByRole('switch', { name: 'Per-recipient', description: 'Turning it on needs read access to contacts' })
+    ).toBeDisabled()
+    expect(screen.getByRole('switch', { name: 'Global' })).toBeEnabled()
+  })
+
+  it('can turn off a per-recipient feed that is on without read access to contacts', async () => {
+    render(
+      <Harness initial={base({ recipientFeed: { enabled: true, url: 'https://api.acme.test/feed', headers: [] } })}>
+        {(v, u) => <AdvancedRow workspaceId="ws1" values={v} onChange={u} canReadContacts={false} />}
+      </Harness>
+    )
+    expect(screen.getByText('recipient feed without contacts')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('switch', { name: 'Per-recipient' }))
+    expect(screen.getByRole('switch', { name: 'Per-recipient' })).not.toBeChecked()
   })
 
   it('says what each feed does under its name, as the description of its switch', () => {

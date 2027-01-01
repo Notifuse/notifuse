@@ -218,6 +218,7 @@ func (e *EmailProvider) Redact() {
 		e.SES.SecretKey = ""
 	}
 	if e.SMTP != nil {
+		e.SMTP.Username = MaskSMTPUsername(e.SMTP.Username, e.SMTP.Password)
 		e.SMTP.Password = ""
 		e.SMTP.OAuth2ClientSecret = ""
 		e.SMTP.OAuth2RefreshToken = ""

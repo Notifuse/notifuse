@@ -177,6 +177,13 @@ describe('SetupWizard', () => {
     expect(Object.keys(body).filter((key) => key.startsWith('smtp'))).toEqual([])
   })
 
+  it.each(['smtp_username', 'smtp_password'])('offers no connection test when the environment sets %s', async (field) => {
+    mockStatus({ ...ALL_BUT_UPDATES, smtp_configured: false, env_overrides: [field] })
+    renderWizard()
+    const smtp = await waitFor(() => panel(/System email delivery/))
+    expect(within(smtp).getByRole('button', { name: /Test connection/ })).toBeDisabled()
+  })
+
   it('locks a single field the environment sets and leaves it out', async () => {
     const user = userEvent.setup()
     mockStatus({ ...ALL_BUT_UPDATES, smtp_configured: false, env_overrides: ['smtp_host'] })

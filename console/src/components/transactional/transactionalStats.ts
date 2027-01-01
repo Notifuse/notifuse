@@ -74,6 +74,28 @@ export function sumStats(map: Map<string, NotificationStats> | undefined, ids: s
   return sum
 }
 
+/** Which events the figures shown can count. */
+export interface ReportedEvents {
+  deliveries: boolean
+  bounces: boolean
+}
+
+/**
+ * An SMTP provider reports neither deliveries nor bounces by itself, but its relay can send them to
+ * the webhook endpoint: each kind counts once the figures hold one. Any other provider reports both.
+ */
+export function reportedEvents(
+  smtp: boolean,
+  map: Map<string, NotificationStats> | undefined
+): ReportedEvents {
+  if (!smtp) return { deliveries: true, bounces: true }
+  const rows = [...(map?.values() ?? [])]
+  return {
+    deliveries: rows.some((stats) => stats.delivered > 0),
+    bounces: rows.some((stats) => stats.bounced > 0)
+  }
+}
+
 /** `last_sent_at` by notification: null when every message of the window failed. */
 export function lastSentByNotification(rows: Record<string, unknown>[] | undefined): Map<string, string | null> {
   const map = new Map<string, string | null>()

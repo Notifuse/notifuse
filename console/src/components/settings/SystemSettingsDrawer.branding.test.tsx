@@ -34,6 +34,13 @@ vi.mock('../../services/api/settings', () => ({
   settingsApi: { get: vi.fn(), update: vi.fn(), testSmtp: vi.fn() }
 }))
 
+// The save bar guards navigation away from unsaved edits; the suite renders the drawer outside
+// a router, so the blocker is stubbed.
+vi.mock('@tanstack/react-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-router')>()),
+  useBlocker: () => ({ status: 'idle', proceed: undefined, reset: undefined })
+}))
+
 vi.mock('./waitForRestart', () => ({ waitForRestart: vi.fn().mockReturnValue(new Promise(() => {})) }))
 
 i18n.loadAndActivate({ locale: 'en', messages: {} })
@@ -109,8 +116,12 @@ async function openDrawer(view: ReturnType<typeof renderDrawer>) {
   await screen.findByText('Branding')
 }
 
+// The save bar shows once something changed: an edit unrelated to the brand.
+const editSmtpHost = () =>
+  fireEvent.change(screen.getByLabelText('SMTP Host'), { target: { value: 'smtp2.example.com' } })
+
 async function saveAndConfirm() {
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Save & Restart' }))
 }
 
@@ -146,6 +157,7 @@ describe('SystemSettingsDrawer — Branding', { timeout: 20000 }, () => {
     expect(screen.getByLabelText('Main logo URL')).toHaveValue('https://cdn.example.com/l.png')
     expect(screen.getByLabelText('Background image URL')).toHaveValue('https://cdn.example.com/bg.jpg')
 
+    editSmtpHost()
     await saveAndConfirm()
     await waitFor(() => expect(settingsApi.update).toHaveBeenCalled())
     const sent = vi.mocked(settingsApi.update).mock.calls[0][0]
@@ -165,6 +177,7 @@ describe('SystemSettingsDrawer — Branding', { timeout: 20000 }, () => {
     vi.mocked(settingsApi.get).mockResolvedValue({ settings: older as SystemSettingsData, env_overrides: {} })
     await openDrawer(renderDrawer({ entitlements: grant(['branding']) }))
 
+    editSmtpHost()
     await saveAndConfirm()
     await waitFor(() => expect(settingsApi.update).toHaveBeenCalled())
     expect(vi.mocked(settingsApi.update).mock.calls[0][0]).toMatchObject({ branding_background_url: '' })
@@ -176,7 +189,7 @@ describe('SystemSettingsDrawer — Branding', { timeout: 20000 }, () => {
 
     const field = screen.getByLabelText('Background image URL')
     fireEvent.change(field, { target: { value: 'http://cdn.example.com/bg.jpg' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
     expect(await screen.findByText('Use an absolute https:// URL.')).toBeInTheDocument()
 
     fireEvent.change(field, { target: { value: 'https://cdn.example.com/bg.jpg' } })
@@ -207,7 +220,7 @@ describe('SystemSettingsDrawer — Branding', { timeout: 20000 }, () => {
     await openDrawer(renderDrawer({ entitlements: grant(['branding']) }))
 
     fireEvent.change(screen.getByLabelText('Main logo URL'), { target: { value: 'https://cdn.example.com/l.png' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
 
     expect(await screen.findByText('A brand name is required when a logo or an icon is set.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save & Restart' })).toBeNull()
@@ -219,7 +232,7 @@ describe('SystemSettingsDrawer — Branding', { timeout: 20000 }, () => {
 
     fireEvent.change(screen.getByLabelText('Brand name'), { target: { value: 'Acme' } })
     fireEvent.change(screen.getByLabelText('Main logo URL'), { target: { value: 'http://cdn.example.com/l.png' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
 
     expect(await screen.findByText('Use an absolute https:// URL.')).toBeInTheDocument()
   })
@@ -257,6 +270,7 @@ describe('SystemSettingsDrawer — Branding', { timeout: 20000 }, () => {
     mockGet({ branding_background_url: 'https://10.0.0.1/bg.jpg' })
     await openDrawer(renderDrawer({ entitlements: grant(['branding']) }))
 
+    editSmtpHost()
     await saveAndConfirm()
     await waitFor(() => expect(settingsApi.update).toHaveBeenCalled())
     expect(vi.mocked(settingsApi.update).mock.calls[0][0]).toMatchObject({ branding_background_url: 'https://10.0.0.1/bg.jpg' })

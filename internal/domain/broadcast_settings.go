@@ -19,6 +19,9 @@ type BroadcastEdit struct {
 	DataFeed     *DataFeedSettings
 	TrackingMode *string
 	Metadata     MapOfAny
+	// Allow refuses a change to who may not make it. It reads the settings the change replaces, under the
+	// lock that writes them. nil allows every change.
+	Allow func(before, after BroadcastSettings) error
 }
 
 // reads reports whether a global feed is asked for its data.

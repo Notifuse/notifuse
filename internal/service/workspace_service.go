@@ -2825,9 +2825,11 @@ func (s *WorkspaceService) revokeZapierAPIKey(ctx context.Context, workspaceID s
 // and testing before saving cannot borrow the previous provider's credential, and
 // a credential the caller typed always wins — otherwise a wrong new key would
 // appear to work.
-func hydrateEmailProviderCredentials(incoming *domain.EmailProvider, stored *domain.EmailProvider) {
+//
+// Credentials are only filled in for the server they were entered for.
+func hydrateEmailProviderCredentials(incoming *domain.EmailProvider, stored *domain.EmailProvider) error {
 	if incoming == nil || stored == nil {
-		return
+		return nil
 	}
 	fill := func(target *string, value string) {
 		if *target == "" {
@@ -2838,13 +2840,23 @@ func hydrateEmailProviderCredentials(incoming *domain.EmailProvider, stored *dom
 	if incoming.SES != nil && stored.SES != nil {
 		fill(&incoming.SES.SecretKey, stored.SES.SecretKey)
 	}
-	if incoming.SMTP != nil && stored.SMTP != nil {
+	if incoming.SMTP != nil && stored.SMTP != nil && !domain.SameSMTPServer(*incoming.SMTP, *stored.SMTP) {
+		if smtpNeedsStoredSecret(incoming.SMTP, stored.SMTP) {
+			return errSMTPServerChanged()
+		}
+		incoming.SMTP.Username = domain.ResolveSMTPUsername(incoming.SMTP.Username, incoming.SMTP.Password)
+	} else if incoming.SMTP != nil && stored.SMTP != nil {
 		fill(&incoming.SMTP.Password, stored.SMTP.Password)
+		incoming.SMTP.Username = domain.ResolveSMTPUsername(incoming.SMTP.Username, incoming.SMTP.Password)
 		fill(&incoming.SMTP.Username, stored.SMTP.Username)
 		fill(&incoming.SMTP.OAuth2ClientSecret, stored.SMTP.OAuth2ClientSecret)
 		fill(&incoming.SMTP.OAuth2RefreshToken, stored.SMTP.OAuth2RefreshToken)
 	}
 	if incoming.SparkPost != nil && stored.SparkPost != nil {
+		if incoming.SparkPost.APIKey == "" && stored.SparkPost.APIKey != "" &&
+			!domain.SameSparkPostServer(*incoming.SparkPost, *stored.SparkPost) {
+			return errSparkPostEndpointChanged()
+		}
 		fill(&incoming.SparkPost.APIKey, stored.SparkPost.APIKey)
 	}
 	if incoming.Postmark != nil && stored.Postmark != nil {
@@ -2860,6 +2872,29 @@ func hydrateEmailProviderCredentials(incoming *domain.EmailProvider, stored *dom
 	if incoming.SendGrid != nil && stored.SendGrid != nil {
 		fill(&incoming.SendGrid.APIKey, stored.SendGrid.APIKey)
 	}
+	return nil
+}
+
+func errSMTPServerChanged() error {
+	return domain.NewValidationError("enter the SMTP password or secrets again: the server changed or TLS was turned off")
+}
+
+func errSparkPostEndpointChanged() error {
+	return domain.NewValidationError("enter the SparkPost API key again: the endpoint changed")
+}
+
+// smtpNeedsStoredSecret reports whether incoming signs in with a secret it leaves out and
+// stored has. A server used without a username needs none.
+func smtpNeedsStoredSecret(incoming, stored *domain.SMTPSettings) bool {
+	missing := func(sent, plain, encrypted string) bool {
+		return sent == "" && (plain != "" || encrypted != "")
+	}
+	if incoming.AuthType == "oauth2" {
+		return missing(incoming.OAuth2ClientSecret, stored.OAuth2ClientSecret, stored.EncryptedOAuth2ClientSecret) ||
+			(incoming.OAuth2Provider == "google" &&
+				missing(incoming.OAuth2RefreshToken, stored.OAuth2RefreshToken, stored.EncryptedOAuth2RefreshToken))
+	}
+	return incoming.Username != "" && missing(incoming.Password, stored.Password, stored.EncryptedPassword)
 }
 
 // preserveEmailProviderSecrets keeps a stored credential when the caller's payload
@@ -2877,9 +2912,12 @@ func hydrateEmailProviderCredentials(incoming *domain.EmailProvider, stored *dom
 // stored one, any other was refused (UpdateIntegrationRequest.CheckSentCiphertexts).
 //
 // The Supabase and LLM branches of UpdateIntegration do the same.
-func preserveEmailProviderSecrets(updated *domain.Integration, existing *domain.Integration) {
+//
+// SMTP and SparkPost settings carry the address the credential is sent to. When it changes,
+// the stored credential does not follow: it must be entered again.
+func preserveEmailProviderSecrets(updated *domain.Integration, existing *domain.Integration) error {
 	if updated == nil || existing == nil {
-		return
+		return nil
 	}
 	keep := func(newPlain, newCipher *string, oldCipher string) {
 		if *newPlain == "" && *newCipher == "" {
@@ -2892,12 +2930,31 @@ func preserveEmailProviderSecrets(updated *domain.Integration, existing *domain.
 	if u.SES != nil && e.SES != nil {
 		keep(&u.SES.SecretKey, &u.SES.EncryptedSecretKey, e.SES.EncryptedSecretKey)
 	}
-	if u.SMTP != nil && e.SMTP != nil {
+	if u.SMTP != nil && e.SMTP != nil && !domain.SameSMTPServer(*u.SMTP, *e.SMTP) {
+		if smtpNeedsStoredSecret(u.SMTP, e.SMTP) {
+			return errSMTPServerChanged()
+		}
+		u.SMTP.Username = domain.ResolveSMTPUsername(u.SMTP.Username, u.SMTP.Password)
+		// The stored values are not reused here, even when they are sent back encrypted.
+		u.SMTP.EncryptedUsername = ""
+		u.SMTP.EncryptedPassword = ""
+		u.SMTP.EncryptedOAuth2ClientSecret = ""
+		u.SMTP.EncryptedOAuth2RefreshToken = ""
+	} else if u.SMTP != nil && e.SMTP != nil {
+		password := u.SMTP.Password
+		if password == "" {
+			password = e.SMTP.Password
+		}
+		u.SMTP.Username = domain.ResolveSMTPUsername(u.SMTP.Username, password)
 		keep(&u.SMTP.Password, &u.SMTP.EncryptedPassword, e.SMTP.EncryptedPassword)
 		keep(&u.SMTP.OAuth2ClientSecret, &u.SMTP.EncryptedOAuth2ClientSecret, e.SMTP.EncryptedOAuth2ClientSecret)
 		keep(&u.SMTP.OAuth2RefreshToken, &u.SMTP.EncryptedOAuth2RefreshToken, e.SMTP.EncryptedOAuth2RefreshToken)
 	}
 	if u.SparkPost != nil && e.SparkPost != nil {
+		if u.SparkPost.APIKey == "" && e.SparkPost.EncryptedAPIKey != "" &&
+			!domain.SameSparkPostServer(*u.SparkPost, *e.SparkPost) {
+			return errSparkPostEndpointChanged()
+		}
 		keep(&u.SparkPost.APIKey, &u.SparkPost.EncryptedAPIKey, e.SparkPost.EncryptedAPIKey)
 	}
 	if u.Postmark != nil && e.Postmark != nil {
@@ -2913,6 +2970,7 @@ func preserveEmailProviderSecrets(updated *domain.Integration, existing *domain.
 	if u.SendGrid != nil && e.SendGrid != nil {
 		keep(&u.SendGrid.APIKey, &u.SendGrid.EncryptedAPIKey, e.SendGrid.EncryptedAPIKey)
 	}
+	return nil
 }
 
 func preserveDerivedSESFields(updated *domain.Integration, existing *domain.Integration) {
@@ -3026,7 +3084,9 @@ func (s *WorkspaceService) UpdateIntegration(ctx context.Context, req domain.Upd
 					Reason: "The provider of an integration cannot change: add another integration, then replace this one"}
 			}
 			updatedIntegration.EmailProvider = req.Provider
-			preserveEmailProviderSecrets(&updatedIntegration, existingIntegration)
+			if err := preserveEmailProviderSecrets(&updatedIntegration, existingIntegration); err != nil {
+				return err
+			}
 			// Derived state belongs to the server, not the client. Without this, any caller whose
 			// payload omits these fields — which is every API client that isn't our console —
 			// silently wipes them: the SES tenant and configuration set stop being sent, and
@@ -3072,6 +3132,14 @@ func (s *WorkspaceService) UpdateIntegration(ctx context.Context, req domain.Upd
 						existingIntegration.LLMProvider.Anthropic.EncryptedAPIKey
 				}
 
+				// The stored OpenAI key only goes to the server it was entered for.
+				if req.LLMProvider.OpenAI != nil && req.LLMProvider.OpenAI.APIKey == "" &&
+					existingIntegration.LLMProvider != nil && existingIntegration.LLMProvider.OpenAI != nil &&
+					existingIntegration.LLMProvider.OpenAI.EncryptedAPIKey != "" &&
+					!domain.SameOpenAIServer(*req.LLMProvider.OpenAI, *existingIntegration.LLMProvider.OpenAI) {
+					return domain.NewValidationError("enter the API key again: the base URL changed")
+				}
+
 				// Preserve OpenAI encrypted API key if not provided in update.
 				// NOTE: only the secret (API key) is preserved here. Non-secret fields like
 				// model/base_url/reasoning_effort are taken verbatim from req (the whole
@@ -3104,6 +3172,13 @@ func (s *WorkspaceService) UpdateIntegration(ctx context.Context, req domain.Upd
 			// Preserve existing encrypted API key if new key is not provided
 			if req.FirecrawlSettings != nil {
 				updatedIntegration.FirecrawlSettings = req.FirecrawlSettings
+
+				// The stored key only goes to the server it was entered for.
+				if req.FirecrawlSettings.APIKey == "" && existingIntegration.FirecrawlSettings != nil &&
+					existingIntegration.FirecrawlSettings.EncryptedAPIKey != "" &&
+					!domain.SameFirecrawlServer(*req.FirecrawlSettings, *existingIntegration.FirecrawlSettings) {
+					return domain.NewValidationError("enter the Firecrawl API key again: the base URL changed")
+				}
 
 				// Preserve encrypted API key if not provided in update
 				if req.FirecrawlSettings.APIKey == "" &&

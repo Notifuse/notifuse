@@ -593,6 +593,32 @@ func TestEditOfOneSettingKeepsTheOthers(t *testing.T) {
 	assert.Equal(t, "https://feed.example.com", c.settings.DataFeed.GlobalFeed.URL)
 }
 
+// The feed a member may send back unchanged is the one stored when the edit is written, not the one read before.
+func TestEditAsksWhoMayMakeTheChangeAgainUnderTheLock(t *testing.T) {
+	refused := errors.New("not for this member")
+	feed := func(url string) *domain.DataFeedSettings {
+		return &domain.DataFeedSettings{RecipientFeed: &domain.RecipientFeedSettings{Enabled: true, URL: url}}
+	}
+	edit := domain.BroadcastEdit{DataFeed: feed("https://example.com/a"), Allow: func(before, after domain.BroadcastSettings) error {
+		if before.DataFeed.RecipientFeed.URL != after.DataFeed.RecipientFeed.URL {
+			return refused
+		}
+		return nil
+	}}
+
+	c := newControlled(t, one(), domain.BroadcastStatusDraft)
+	c.settings.DataFeed = feed("https://example.com/b")
+	require.ErrorIs(t, c.Edit(context.Background(), testWorkspace, "campaign", edit), refused)
+
+	c = newControlled(t, one(), domain.BroadcastStatusDraft)
+	c.settings.DataFeed = feed("https://example.com/a")
+	store := &rewindingStore{MockBroadcastControlStore: c.store, rewind: func() { c.settings.DataFeed = feed("https://example.com/b") }}
+	c.BroadcastControl.store = store
+	require.ErrorIs(t, c.Edit(context.Background(), testWorkspace, "campaign", edit), refused)
+	require.Equal(t, 1, store.reads)
+	require.Equal(t, "https://example.com/b", c.settings.DataFeed.RecipientFeed.URL)
+}
+
 func TestEditKeepsTheWinningVariation(t *testing.T) {
 	c := newControlled(t, one(), domain.BroadcastStatusPaused)
 	c.standing.Copied = true

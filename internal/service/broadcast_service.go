@@ -88,16 +88,16 @@ func NewBroadcastService(
 }
 
 // authorize identifies the caller, and checks what it may do with the broadcasts of the workspace.
-func (s *BroadcastService) authorize(ctx context.Context, workspaceID string, permission domain.PermissionType) (context.Context, error) {
+func (s *BroadcastService) authorize(ctx context.Context, workspaceID string, permission domain.PermissionType) (context.Context, *domain.UserWorkspace, error) {
 	ctx, _, userWorkspace, err := s.authService.AuthenticateUserForWorkspace(ctx, workspaceID)
 	if err != nil {
-		return ctx, fmt.Errorf("failed to authenticate user: %w", err)
+		return ctx, nil, fmt.Errorf("failed to authenticate user: %w", err)
 	}
 	if !userWorkspace.HasPermission(domain.PermissionResourceBroadcasts, permission) {
-		return ctx, domain.NewPermissionError(domain.PermissionResourceBroadcasts, permission,
+		return ctx, nil, domain.NewPermissionError(domain.PermissionResourceBroadcasts, permission,
 			fmt.Sprintf("Insufficient permissions: %s access to broadcasts required", permission))
 	}
-	return ctx, nil
+	return ctx, userWorkspace, nil
 }
 
 // broadcastRefusals says what a refusal means, when the status of the broadcast does not.
@@ -150,6 +150,10 @@ func (s *BroadcastService) CreateBroadcast(ctx context.Context, request *domain.
 		return nil, err
 	}
 
+	if err := requireContactsReadForRecipientFeed(userWorkspace, nil, broadcast.DataFeed); err != nil {
+		return nil, err
+	}
+
 	if err := s.requireKnownVariationSenders(ctx, request.WorkspaceID, broadcast.TestSettings.Variations); err != nil {
 		return nil, err
 	}
@@ -181,6 +185,27 @@ func (s *BroadcastService) CreateBroadcast(ctx context.Context, request *domain.
 	s.logger.Info("Broadcast created successfully")
 
 	return broadcast, nil
+}
+
+// requireContactsReadForRecipientFeed refuses to turn a per-recipient feed on, or to point one
+// that is on to another URL, without read access to contacts: the feed's URL receives the record
+// of each recipient. A save that leaves the feed as it was passes, so a member without that access
+// can still edit the rest of the broadcast.
+func requireContactsReadForRecipientFeed(userWorkspace *domain.UserWorkspace, before, after *domain.DataFeedSettings) error {
+	if after == nil || after.RecipientFeed == nil || !after.RecipientFeed.Enabled {
+		return nil
+	}
+	if before != nil && before.RecipientFeed != nil && before.RecipientFeed.Enabled && before.RecipientFeed.URL == after.RecipientFeed.URL {
+		return nil
+	}
+	if userWorkspace.HasPermission(domain.PermissionResourceContacts, domain.PermissionTypeRead) {
+		return nil
+	}
+	return domain.NewPermissionError(
+		domain.PermissionResourceContacts,
+		domain.PermissionTypeRead,
+		"Insufficient permissions: read access to contacts required to turn on a per-recipient data feed or change its URL",
+	)
 }
 
 // requireKnownVariationSenders refuses variations whose chosen sender is not on the workspace's
@@ -262,7 +287,7 @@ func (s *BroadcastService) setVariationTemplates(ctx context.Context, workspaceI
 
 // UpdateBroadcast changes the settings of a broadcast that the request names.
 func (s *BroadcastService) UpdateBroadcast(ctx context.Context, request *domain.UpdateBroadcastRequest) (*domain.Broadcast, error) {
-	ctx, err := s.authorize(ctx, request.WorkspaceID, domain.PermissionTypeWrite)
+	ctx, userWorkspace, err := s.authorize(ctx, request.WorkspaceID, domain.PermissionTypeWrite)
 	if err != nil {
 		return nil, err
 	}
@@ -270,6 +295,11 @@ func (s *BroadcastService) UpdateBroadcast(ctx context.Context, request *domain.
 		return nil, domain.NewValidationError(err.Error())
 	}
 	edit := request.Edit()
+	if feed := edit.DataFeed; feed != nil && feed.RecipientFeed != nil {
+		edit.Allow = func(before, after domain.BroadcastSettings) error {
+			return requireContactsReadForRecipientFeed(userWorkspace, before.DataFeed, after.DataFeed)
+		}
+	}
 	// Only senders the request sets are checked: a patch that leaves test_settings out keeps the stored
 	// variations and must not be blocked by a sender removed since.
 	if edit.Test != nil {
@@ -359,7 +389,7 @@ func (s *BroadcastService) ListBroadcasts(ctx context.Context, params domain.Lis
 
 // ScheduleBroadcast plans when a broadcast starts: at once, or at the date of the request.
 func (s *BroadcastService) ScheduleBroadcast(ctx context.Context, request *domain.ScheduleBroadcastRequest) error {
-	ctx, err := s.authorize(ctx, request.WorkspaceID, domain.PermissionTypeWrite)
+	ctx, _, err := s.authorize(ctx, request.WorkspaceID, domain.PermissionTypeWrite)
 	if err != nil {
 		return err
 	}
@@ -375,7 +405,7 @@ func (s *BroadcastService) ScheduleBroadcast(ctx context.Context, request *domai
 
 // PauseBroadcast stops a broadcast until it is resumed.
 func (s *BroadcastService) PauseBroadcast(ctx context.Context, request *domain.PauseBroadcastRequest) error {
-	ctx, err := s.authorize(ctx, request.WorkspaceID, domain.PermissionTypeWrite)
+	ctx, _, err := s.authorize(ctx, request.WorkspaceID, domain.PermissionTypeWrite)
 	if err != nil {
 		return err
 	}
@@ -387,7 +417,7 @@ func (s *BroadcastService) PauseBroadcast(ctx context.Context, request *domain.P
 
 // ResumeBroadcast makes a paused broadcast go on.
 func (s *BroadcastService) ResumeBroadcast(ctx context.Context, request *domain.ResumeBroadcastRequest) error {
-	ctx, err := s.authorize(ctx, request.WorkspaceID, domain.PermissionTypeWrite)
+	ctx, _, err := s.authorize(ctx, request.WorkspaceID, domain.PermissionTypeWrite)
 	if err != nil {
 		return err
 	}
@@ -399,7 +429,7 @@ func (s *BroadcastService) ResumeBroadcast(ctx context.Context, request *domain.
 
 // CancelBroadcast stops a broadcast for good.
 func (s *BroadcastService) CancelBroadcast(ctx context.Context, request *domain.CancelBroadcastRequest) error {
-	ctx, err := s.authorize(ctx, request.WorkspaceID, domain.PermissionTypeWrite)
+	ctx, _, err := s.authorize(ctx, request.WorkspaceID, domain.PermissionTypeWrite)
 	if err != nil {
 		return err
 	}
@@ -411,7 +441,7 @@ func (s *BroadcastService) CancelBroadcast(ctx context.Context, request *domain.
 
 // UnscheduleBroadcast makes a broadcast a draft again, as long as none of its emails exists.
 func (s *BroadcastService) UnscheduleBroadcast(ctx context.Context, request *domain.UnscheduleBroadcastRequest) error {
-	ctx, err := s.authorize(ctx, request.WorkspaceID, domain.PermissionTypeWrite)
+	ctx, _, err := s.authorize(ctx, request.WorkspaceID, domain.PermissionTypeWrite)
 	if err != nil {
 		return err
 	}
@@ -423,7 +453,7 @@ func (s *BroadcastService) UnscheduleBroadcast(ctx context.Context, request *dom
 
 // DeleteBroadcast removes a broadcast that is over, or that never started.
 func (s *BroadcastService) DeleteBroadcast(ctx context.Context, request *domain.DeleteBroadcastRequest) error {
-	ctx, err := s.authorize(ctx, request.WorkspaceID, domain.PermissionTypeWrite)
+	ctx, _, err := s.authorize(ctx, request.WorkspaceID, domain.PermissionTypeWrite)
 	if err != nil {
 		return err
 	}
@@ -436,7 +466,7 @@ func (s *BroadcastService) DeleteBroadcast(ctx context.Context, request *domain.
 // RetryFailedRecipients sends again the emails of a broadcast that failed or expired and those it never sent,
 // and returns how many there were.
 func (s *BroadcastService) RetryFailedRecipients(ctx context.Context, request *domain.RetryFailedBroadcastRequest) (int, error) {
-	ctx, err := s.authorize(ctx, request.WorkspaceID, domain.PermissionTypeWrite)
+	ctx, _, err := s.authorize(ctx, request.WorkspaceID, domain.PermissionTypeWrite)
 	if err != nil {
 		return 0, err
 	}
@@ -841,7 +871,7 @@ func (s *BroadcastService) GetTestResults(ctx context.Context, workspaceID, broa
 
 // SelectWinner chooses the variation of an A/B test that everyone else receives.
 func (s *BroadcastService) SelectWinner(ctx context.Context, workspaceID, broadcastID, templateID string) error {
-	ctx, err := s.authorize(ctx, workspaceID, domain.PermissionTypeWrite)
+	ctx, _, err := s.authorize(ctx, workspaceID, domain.PermissionTypeWrite)
 	if err != nil {
 		return err
 	}
@@ -970,6 +1000,18 @@ func (s *BroadcastService) TestRecipientFeed(ctx context.Context, request *domai
 			domain.PermissionResourceBroadcasts,
 			domain.PermissionTypeWrite,
 			"Insufficient permissions: write access to broadcasts required",
+		)
+	}
+
+	// The URL of the request receives the contact's record, so naming a contact is a contact
+	// read. Checked before the lookup: its answer would otherwise say who is a contact. Without
+	// one, the test sends the sample contact below.
+	if (request.ContactID != "" || request.ContactEmail != "") &&
+		!userWorkspace.HasPermission(domain.PermissionResourceContacts, domain.PermissionTypeRead) {
+		return nil, domain.NewPermissionError(
+			domain.PermissionResourceContacts,
+			domain.PermissionTypeRead,
+			"Insufficient permissions: read access to contacts required to test the feed with a contact",
 		)
 	}
 

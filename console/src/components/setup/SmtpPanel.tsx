@@ -51,11 +51,11 @@ export function SmtpPanel({ status, state, onTestFailedChange }: SmtpPanelProps)
     onTestFailedChange?.(testFailed)
   }, [testFailed, onTestFailedChange])
 
-  // setup.testSmtp tests only the values in its body (it applies env credentials, nothing else):
-  // with one of these set by the environment it would test another connection than the real one.
-  const testUnreliable = (['smtp_host', 'smtp_port', 'smtp_use_tls', 'smtp_ehlo_hostname'] as const).some((key) =>
-    isFieldLocked(status, key)
-  )
+  // setup.testSmtp tests only the values in its body: with one of these set by the environment it
+  // would test another connection than the real one, or be refused.
+  const testUnreliable = (
+    ['smtp_host', 'smtp_port', 'smtp_use_tls', 'smtp_ehlo_hostname', 'smtp_username', 'smtp_password'] as const
+  ).some((key) => isFieldLocked(status, key))
 
   const testConnection = async () => {
     try {

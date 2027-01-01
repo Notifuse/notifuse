@@ -89,7 +89,7 @@ msgstr "(Abgebrochen)"
 msgid "(changed)"
 msgstr "(geändert)"
 
-#: src/components/transactional/TransactionalDetail.tsx:275
+#: src/components/transactional/TransactionalDetail.tsx:278
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:303
 msgid "(default)"
 msgstr "(Standard)"
@@ -152,7 +152,7 @@ msgstr "(Sie)"
 #. placeholder {0}: total.bounced
 #. placeholder {1}: int(total.bounced)
 #. placeholder {2}: int(total.bounced)
-#: src/pages/TransactionalNotificationsPage.tsx:314
+#: src/pages/TransactionalNotificationsPage.tsx:319
 msgid "{0, plural, one {{1} email} other {{2} emails}}"
 msgstr "{0, plural, one {{1} E-Mail} other {{2} E-Mails}}"
 
@@ -446,7 +446,7 @@ msgid "{0, plural, one {Exported # row} other {Exported # rows}}"
 msgstr "{0, plural, one {# Zeile exportiert} other {# Zeilen exportiert}}"
 
 #. placeholder {0}: periods.days
-#: src/components/transactional/TransactionalDetail.tsx:176
+#: src/components/transactional/TransactionalDetail.tsx:179
 msgid "{0, plural, one {Last # day} other {Last # days}}"
 msgstr "{0, plural, one {Letzter # Tag} other {Letzte # Tage}}"
 
@@ -497,7 +497,7 @@ msgstr "{0} (Broadcast-Zielgruppe)"
 #~ msgstr "{0} Aktionen"
 
 #. placeholder {0}: percent(kpis.sent.broadcastShare, 0)
-#: src/components/analytics/DashboardKpis.tsx:290
+#: src/components/analytics/DashboardKpis.tsx:294
 msgid "{0} broadcasts"
 msgstr "{0} Kampagnen"
 
@@ -859,7 +859,7 @@ msgstr "{brand} signiert jede E-Mail, bevor es sie an Ihren Server übergibt. Di
 msgid "{brand} stops signing emails from {domain}. You can then remove its DNS record."
 msgstr "{brand} signiert keine E-Mails von {domain} mehr. Danach können Sie den DNS-Eintrag entfernen."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:264
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:265
 msgid "{brand} will create a tenant in your AWS account, give it its own suppression list, and associate this integration's configuration set and sender identities with it. AWS bills per tenant per month, based on volume."
 msgstr "{brand} erstellt einen Mandanten in Ihrem AWS-Konto, gibt ihm eine eigene Sperrliste und verknüpft den Konfigurationssatz und die Absenderidentitäten dieser Integration damit. AWS rechnet pro Mandant und Monat ab, basierend auf dem Volumen."
 
@@ -1035,13 +1035,13 @@ msgstr "{count} Öffnungen von {recipients} Empfängern"
 msgid "{count} opens out of {tracked} tracked recipients ({recipients} sent)"
 msgstr "{count} Öffnungen von {tracked} erfassten Empfängern ({recipients} gesendet)"
 
-#: src/mobile/transactional/MobileTransactionalDetail.tsx:177
+#: src/mobile/transactional/MobileTransactionalDetail.tsx:178
 msgid "{day}: {sends} sends"
 msgstr "{day}: {sends} Versände"
 
 #. placeholder {0}: points(change.points)
 #. placeholder {1}: points(change.points)
-#: src/pages/TransactionalNotificationsPage.tsx:287
+#: src/pages/TransactionalNotificationsPage.tsx:292
 msgid "{days, plural, one {{0} vs previous # day} other {{1} vs previous # days}}"
 msgstr "{days, plural, one {{0} ggü. vorherigem # Tag} other {{1} ggü. vorherigen # Tagen}}"
 
@@ -1055,11 +1055,11 @@ msgstr "{days, plural, one {# Tag} other {# Tagen}}"
 
 #. placeholder {0}: int(kpis.contacts.added)
 #. placeholder {1}: int(kpis.contacts.added)
-#: src/components/analytics/DashboardKpis.tsx:269
+#: src/components/analytics/DashboardKpis.tsx:273
 msgid "{days, plural, one {+{0} over # d} other {+{1} over # d}}"
 msgstr "{days, plural, one {+{0} in # T} other {+{1} in # T}}"
 
-#: src/components/analytics/DashboardKpis.tsx:263
+#: src/components/analytics/DashboardKpis.tsx:266
 msgid "{days, plural, one {Added in the last # day, today included} other {Added in the last # days, today included}}"
 msgstr "{days, plural, one {Hinzugefügt am letzten # Tag, heute eingeschlossen} other {Hinzugefügt in den letzten # Tagen, heute eingeschlossen}}"
 
@@ -1067,7 +1067,7 @@ msgstr "{days, plural, one {Hinzugefügt am letzten # Tag, heute eingeschlossen}
 msgid "{days, plural, one {expires in # day} other {expires in # days}}"
 msgstr "{days, plural, one {läuft in # Tag ab} other {läuft in # Tagen ab}}"
 
-#: src/pages/TransactionalNotificationsPage.tsx:269
+#: src/pages/TransactionalNotificationsPage.tsx:274
 msgid "{days, plural, one {Last # day} other {Last # days}}"
 msgstr "{days, plural, one {Letzter # Tag} other {Letzte # Tage}}"
 
@@ -1340,11 +1340,11 @@ msgstr "{invalid, plural, one {# Feld zu korrigieren} other {# Felder zu korrigi
 msgid "{label} copied to clipboard"
 msgstr "{label} in Zwischenablage kopiert"
 
-#: src/components/transactional/TransactionalDetail.tsx:188
+#: src/components/transactional/TransactionalDetail.tsx:191
 msgid "{label}: {value}, view in the message log"
 msgstr "{label}: {value}, im Nachrichtenprotokoll ansehen"
 
-#: src/components/transactional/TransactionalDetail.tsx:188
+#: src/components/transactional/TransactionalDetail.tsx:191
 msgid "{label}: no data, view in the message log"
 msgstr "{label}: keine Daten, im Nachrichtenprotokoll ansehen"
 
@@ -1364,7 +1364,7 @@ msgstr "Der Übersetzung {langName} fehlen erforderliche Felder (Betreff und Vor
 msgid "{language} code copied to clipboard!"
 msgstr "{language}-Code in Zwischenablage kopiert!"
 
-#: src/components/transactional/TransactionalTable.tsx:254
+#: src/components/transactional/TransactionalTable.tsx:262
 msgid "{LAST_SENT_DAYS, plural, one {No successful send in the last # day} other {No successful send in the last # days}}"
 msgstr "{LAST_SENT_DAYS, plural, one {Kein erfolgreicher Versand am letzten # Tag} other {Kein erfolgreicher Versand in den letzten # Tagen}}"
 
@@ -1460,7 +1460,7 @@ msgstr "{more, plural, one {Die Liste \"{listName}\" kann nicht gelöscht werden
 
 #. placeholder {0}: int(n)
 #. placeholder {1}: int(n)
-#: src/components/transactional/TransactionalDetail.tsx:177
+#: src/components/transactional/TransactionalDetail.tsx:180
 msgid "{n, plural, one {{0} email} other {{1} emails}}"
 msgstr "{n, plural, one {{0} E-Mail} other {{1} E-Mails}}"
 
@@ -1890,7 +1890,7 @@ msgid "{unsubscribed, plural, one {# contact} other {# contacts}}"
 msgstr "{unsubscribed, plural, one {# Kontakt} other {# Kontakte}}"
 
 #: src/components/settings/data_retention/DataRetentionSettings.tsx:168
-#: src/components/settings/data_retention/RetentionDefaultsSection.tsx:98
+#: src/components/settings/data_retention/RetentionDefaultsSection.tsx:132
 msgid "{value, plural, one {# day} other {# days}}"
 msgstr "{value, plural, one {# Tag} other {# Tage}}"
 
@@ -1899,12 +1899,12 @@ msgid "{value, plural, one {# employee} other {# employees}}"
 msgstr "{value, plural, one {# Mitarbeiter} other {# Mitarbeiter}}"
 
 #: src/components/settings/data_retention/DataRetentionSettings.tsx:167
-#: src/components/settings/data_retention/RetentionDefaultsSection.tsx:97
+#: src/components/settings/data_retention/RetentionDefaultsSection.tsx:131
 msgid "{value, plural, one {# month} other {# months}}"
 msgstr "{value, plural, one {# Monat} other {# Monate}}"
 
 #: src/components/settings/data_retention/DataRetentionSettings.tsx:166
-#: src/components/settings/data_retention/RetentionDefaultsSection.tsx:96
+#: src/components/settings/data_retention/RetentionDefaultsSection.tsx:130
 msgid "{value, plural, one {# year} other {# years}}"
 msgstr "{value, plural, one {# Jahr} other {# Jahre}}"
 
@@ -2097,7 +2097,7 @@ msgstr "</{tag}> schließt kein offenes Tag."
 msgid "<0>API_ENDPOINT</0> must use https and have no path. It is <1>{0}</1>."
 msgstr "<0>API_ENDPOINT</0> muss https verwenden und darf keinen Pfad haben. Aktuell: <1>{0}</1>."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:986
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:987
 #: src/components/settings/integrations/providerDetails.ts:161
 msgid "≈ {perHour} per hour · ≈ {perDay} per day"
 msgstr "≈ {perHour} pro Stunde · ≈ {perDay} pro Tag"
@@ -2207,13 +2207,13 @@ msgstr "290 €, per Karte bezahlt."
 
 #: src/components/automations/stats/StatsControl.tsx:43
 #: src/components/broadcasts/detail/EngagementChart.tsx:117
-#: src/pages/AnalyticsPage.tsx:144
+#: src/pages/AnalyticsPage.tsx:152
 msgid "30 d"
 msgstr "30 T"
 
 #: src/components/logs/MessagesTab.tsx:144
 #: src/mobile/automations/MobileAutomationDetail.tsx:48
-#: src/mobile/pages/MobileDashboardPage.tsx:92
+#: src/mobile/pages/MobileDashboardPage.tsx:93
 #: src/mobile/pages/MobileTransactionalPage.tsx:59
 msgid "30 days"
 msgstr "30 Tage"
@@ -2222,8 +2222,8 @@ msgstr "30 Tage"
 msgid "300 - Light"
 msgstr "300 - Leicht"
 
-#: src/components/transactional/SendsPerDayChart.tsx:231
-#: src/pages/TransactionalNotificationsPage.tsx:344
+#: src/components/transactional/SendsPerDayChart.tsx:216
+#: src/pages/TransactionalNotificationsPage.tsx:349
 msgid "30d"
 msgstr "30 T"
 
@@ -2243,7 +2243,7 @@ msgstr "48 Std."
 msgid "500 - Medium"
 msgstr "500 - Mittel"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:592
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:593
 msgid "587 for STARTTLS, 465 for TLS from the first byte, 25 unencrypted"
 msgstr "587 für STARTTLS, 465 für TLS ab dem ersten Byte, 25 unverschlüsselt"
 
@@ -2259,21 +2259,21 @@ msgstr "60 Tage"
 msgid "600 - Semi Bold"
 msgstr "600 - Halbfett"
 
-#: src/components/transactional/SendsPerDayChart.tsx:232
-#: src/pages/TransactionalNotificationsPage.tsx:344
+#: src/components/transactional/SendsPerDayChart.tsx:217
+#: src/pages/TransactionalNotificationsPage.tsx:349
 msgid "60d"
 msgstr "60 T"
 
 #: src/components/automations/stats/StatsControl.tsx:42
 #: src/components/broadcasts/detail/EngagementChart.tsx:116
-#: src/pages/AnalyticsPage.tsx:143
+#: src/pages/AnalyticsPage.tsx:151
 msgid "7 d"
 msgstr "7 T"
 
 #: src/components/logs/MessagesTab.tsx:143
 #: src/components/settings/WebhookDetail.tsx:528
 #: src/mobile/automations/MobileAutomationDetail.tsx:48
-#: src/mobile/pages/MobileDashboardPage.tsx:91
+#: src/mobile/pages/MobileDashboardPage.tsx:92
 #: src/mobile/pages/MobileTransactionalPage.tsx:58
 msgid "7 days"
 msgstr "7 Tage"
@@ -2282,8 +2282,8 @@ msgstr "7 Tage"
 msgid "700 - Bold"
 msgstr "700 - Fett"
 
-#: src/components/transactional/SendsPerDayChart.tsx:230
-#: src/pages/TransactionalNotificationsPage.tsx:344
+#: src/components/transactional/SendsPerDayChart.tsx:215
+#: src/pages/TransactionalNotificationsPage.tsx:349
 msgid "7d"
 msgstr "7 T"
 
@@ -2291,12 +2291,12 @@ msgstr "7 T"
 msgid "800 - Extra Bold"
 msgstr "800 - Extra fett"
 
-#: src/pages/AnalyticsPage.tsx:145
+#: src/pages/AnalyticsPage.tsx:153
 msgid "90 d"
 msgstr "90 T"
 
 #: src/components/logs/MessagesTab.tsx:145
-#: src/mobile/pages/MobileDashboardPage.tsx:94
+#: src/mobile/pages/MobileDashboardPage.tsx:95
 msgid "90 days"
 msgstr "90 Tage"
 
@@ -2535,6 +2535,7 @@ msgid "A one-time code to sign in or confirm an action."
 msgstr "Ein Einmalcode zum Anmelden oder Bestätigen einer Aktion."
 
 #: src/components/settings/data_retention/DataRetentionSettings.tsx:476
+#: src/components/settings/SystemSettingsDrawer.tsx:918
 msgid "A period is shorter than its category allows"
 msgstr "Ein Zeitraum ist kürzer, als seine Kategorie erlaubt"
 
@@ -2557,11 +2558,11 @@ msgstr "Ein Plattform-Administrator hat Zugriff auf alle Arbeitsbereiche, ohne i
 #~ msgid "A previous upload for \"{0}\" was found ({1}). Would you like to resume from where you left off?"
 #~ msgstr "Ein früherer Upload für \\\"{0}\\\" wurde gefunden ({1}). Möchten Sie dort fortfahren, wo Sie aufgehört haben?"
 
-#: src/components/settings/integrations/TestEmailModal.tsx:89
+#: src/components/settings/integrations/TestEmailModal.tsx:90
 msgid "A real email, sent through these settings, saved or not."
 msgstr "Eine echte E-Mail, gesendet mit diesen Einstellungen, ob gespeichert oder nicht."
 
-#: src/components/settings/integrations/TestEmailModal.tsx:90
+#: src/components/settings/integrations/TestEmailModal.tsx:91
 msgid "A real email, sent through this integration's saved settings."
 msgstr "Eine echte E-Mail, gesendet mit den gespeicherten Einstellungen dieser Integration."
 
@@ -2826,15 +2827,15 @@ msgstr "Zugriff"
 #~ msgid "Access Key"
 #~ msgstr "Zugriffsschlüssel"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:445
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:446
 msgid "Access key ID"
 msgstr "Zugriffsschlüssel-ID"
 
 #: src/components/integrations/FirecrawlIntegration.tsx:95
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:717
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:753
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:790
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:811
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:718
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:754
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:791
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:812
 msgid "Account"
 msgstr "Konto"
 
@@ -2881,7 +2882,7 @@ msgstr "Aktion"
 #: src/components/blog/RecentThemesTable.tsx:173
 #: src/components/settings/CustomFieldsConfiguration.tsx:250
 #: src/components/settings/WorkspaceMembers.tsx:250
-#: src/components/transactional/TransactionalTable.tsx:274
+#: src/components/transactional/TransactionalTable.tsx:282
 msgid "Actions"
 msgstr "Aktionen"
 
@@ -3007,7 +3008,7 @@ msgstr "{name} hinzufügen"
 msgid "Add {name} integration"
 msgstr "{name}-Integration hinzufügen"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:192
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:193
 msgid "Add {providerName} integration"
 msgstr "{providerName}-Integration hinzufügen"
 
@@ -3251,8 +3252,8 @@ msgstr "Anbieter hinzufügen"
 #~ msgid "Add rule"
 #~ msgstr ""
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:964
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:1001
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:965
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:1002
 msgid "Add sender"
 msgstr "Absender hinzufügen"
 
@@ -3367,6 +3368,10 @@ msgstr "{blockType} zu {parentId} hinzugefügt"
 msgid "Added a DKIM domain to <0>{target}</0>"
 msgstr "Hat eine DKIM-Domain zu <0>{target}</0> hinzugefügt"
 
+#: src/components/analytics/DashboardKpis.tsx:265
+msgid "Added during the previous month"
+msgstr "Im vorherigen Monat hinzugefügt"
+
 #. placeholder {0}: dayjs(contact.created_at).tz(timezone).format('ll')
 #: src/components/contacts/sheet/ContactDetailsBody.tsx:289
 msgid "Added on {0}"
@@ -3475,7 +3480,7 @@ msgid "Administrator"
 msgstr "Administrator"
 
 #: src/components/email_builder/blocks/AdvancedSection.tsx:13
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:486
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:487
 #: src/components/setup/SmtpPanel.tsx:232
 #: src/components/setup/SsoPanel.tsx:129
 msgid "Advanced"
@@ -3788,7 +3793,7 @@ msgstr "MCP-Verbindungen erlauben"
 msgid "Allowed domains"
 msgstr "Erlaubte Domains"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:734
+#: src/components/settings/SystemSettingsDrawer.tsx:819
 #: src/components/setup/SsoPanel.tsx:165
 #: src/components/setup/SsoPanel.tsx:178
 msgid "Allowed email domains"
@@ -3911,11 +3916,11 @@ msgstr "ein A/B-Test braucht mindestens 2 Varianten"
 msgid "An address that is not a contact yet becomes one, carrying the country, language and timezone the visit reported; an existing contact is never modified. Visitors arriving from a tracked email link are identified automatically, with no code."
 msgstr "Eine Adresse, die noch kein Kontakt ist, wird zu einem — mit dem Land, der Sprache und der Zeitzone, die der Besuch gemeldet hat; ein bestehender Kontakt wird nie verändert. Besucher, die über einen verfolgten E-Mail-Link kommen, werden automatisch identifiziert, ganz ohne Code."
 
-#: src/components/transactional/TransactionalDetail.tsx:304
+#: src/components/transactional/TransactionalDetail.tsx:307
 msgid "An API call can choose another sender with email_options.sender_id. A translation can use another sender."
 msgstr "Ein API-Aufruf kann mit email_options.sender_id einen anderen Absender wählen. Eine Übersetzung kann einen anderen Absender verwenden."
 
-#: src/components/transactional/TransactionalDetail.tsx:422
+#: src/components/transactional/TransactionalDetail.tsx:425
 msgid "An API call can set email_options.reply_to. A translation can use another one."
 msgstr "Ein API-Aufruf kann email_options.reply_to setzen. Eine Übersetzung kann eine andere Adresse verwenden."
 
@@ -3955,7 +3960,7 @@ msgstr "Beim Dateimanager ist ein Fehler aufgetreten"
 msgid "An exempt list or segment is missing or being rebuilt"
 msgstr "Eine ausgenommene Liste oder ein ausgenommenes Segment fehlt oder wird neu aufgebaut"
 
-#: src/components/transactional/TransactionalDetail.tsx:429
+#: src/components/transactional/TransactionalDetail.tsx:432
 msgid "an integration"
 msgstr "eine Integration"
 
@@ -4170,8 +4175,8 @@ msgid "API code samples, preview and editing are on a computer."
 msgstr "API-Codebeispiele, Vorschau und Bearbeitung gibt es am Computer."
 
 #: src/components/transactional/ApiCommandDrawer.tsx:202
-#: src/components/transactional/TransactionalTable.tsx:337
-#: src/components/transactional/TransactionalTable.tsx:340
+#: src/components/transactional/TransactionalTable.tsx:345
+#: src/components/transactional/TransactionalTable.tsx:348
 msgid "API command"
 msgstr "API-Befehl"
 
@@ -4183,15 +4188,15 @@ msgstr "API-Befehl"
 msgid "API documentation"
 msgstr "API-Dokumentation"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:719
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:720
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:721
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:722
 #: src/components/settings/integrations/providerDetails.ts:123
 #: src/components/setup/AdministratorPanel.tsx:53
 msgid "API endpoint"
 msgstr "API-Endpunkt"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:340
+#: src/components/settings/SystemSettingsDrawer.tsx:425
 msgid "API Endpoint"
 msgstr "API-Endpunkt"
 
@@ -4218,10 +4223,10 @@ msgstr "API-Bezeichner darf höchstens {TRANSACTIONAL_ID_MAX_LENGTH} Zeichen lan
 #: src/components/integrations/LLMIntegration.tsx:198
 #: src/components/integrations/LLMIntegration.tsx:198
 #: src/components/logs/auditDisplay.ts:22
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:725
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:760
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:792
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:813
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:726
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:761
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:793
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:814
 #: src/components/settings/integrations/IntegrationCatalogue.tsx:43
 #: src/components/settings/integrations/providerDetails.ts:25
 #: src/components/settings/integrations/providerDetails.ts:27
@@ -4233,13 +4238,13 @@ msgstr "API-Bezeichner darf höchstens {TRANSACTIONAL_ID_MAX_LENGTH} Zeichen lan
 msgid "API key"
 msgstr "API-Schlüssel"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:727
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:762
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:795
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:728
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:763
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:796
 msgid "API Key"
 msgstr "API-Schlüssel"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:816
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:817
 msgid "API Key (starts with SG.)"
 msgstr "API-Schlüssel (beginnt mit SG.)"
 
@@ -4300,7 +4305,7 @@ msgstr "API-URL"
 msgid "Application"
 msgstr "Anwendung"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:665
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:666
 msgid "Application (Client) ID"
 msgstr "Anwendungs-ID (Client)"
 
@@ -4316,7 +4321,7 @@ msgstr "Gilt für jedes Symbol; der eigene Rahmen eines Symbols hat Vorrang."
 msgid "Applies to every icon; an icon's own settings win."
 msgstr "Gilt für jedes Symbol; die eigenen Einstellungen eines Symbols haben Vorrang."
 
-#: src/components/settings/SystemSettingsDrawer.tsx:795
+#: src/components/settings/SystemSettingsDrawer.tsx:880
 msgid "Applies to every workspace that has not set its own retention, and to deployment-level entries such as sign-ins. 0 keeps every entry forever."
 msgstr "Gilt für jeden Workspace ohne eigene Aufbewahrung sowie für Einträge auf Deployment-Ebene wie Anmeldungen. 0 behält jeden Eintrag für immer."
 
@@ -4598,7 +4603,7 @@ msgstr "mindestens"
 #. placeholder {0}: formatPeriod(minimum(category))
 #. placeholder {0}: formatPeriod(spec.min_days)
 #: src/components/settings/data_retention/DataRetentionSettings.tsx:228
-#: src/components/settings/data_retention/RetentionDefaultsSection.tsx:130
+#: src/components/settings/data_retention/RetentionDefaultsSection.tsx:177
 msgid "At least {0}"
 msgstr "Mindestens {0}"
 
@@ -4606,7 +4611,7 @@ msgstr "Mindestens {0}"
 msgid "at least one"
 msgstr "mindestens einer der"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:899
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:900
 msgid "At least one"
 msgstr "Mindestens einer"
 
@@ -4626,7 +4631,7 @@ msgstr "Mindestens eine Domain ist erforderlich, wenn die automatische Erstellun
 msgid "At least one operation is required"
 msgstr "Mindestens eine Operation ist erforderlich"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:135
+#: src/components/settings/SystemSettingsDrawer.tsx:172
 #: src/components/setup/AdministratorPanel.tsx:37
 msgid "At least one root email is required"
 msgstr "Mindestens eine Root-E-Mail ist erforderlich"
@@ -4703,7 +4708,7 @@ msgstr "Audit-Eintrag"
 #: src/components/logs/labels.ts:26
 #: src/components/settings/audit_logs/AuditLogsSettings.tsx:31
 #: src/components/settings/SettingsSidebar.tsx:79
-#: src/components/settings/SystemSettingsDrawer.tsx:789
+#: src/components/settings/SystemSettingsDrawer.tsx:874
 #: src/pages/LogsPage.tsx:94
 msgid "Audit log"
 msgstr "Audit-Log"
@@ -4747,7 +4752,7 @@ msgstr "Auth-E-Mail-Hook"
 #~ msgstr "Auth-E-Mail-Hook-Geheimnis"
 
 #: src/components/settings/AppsSettings.tsx:131
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:619
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:620
 #: src/components/settings/integrations/providerDetails.ts:57
 msgid "Authentication"
 msgstr "Authentifizierung"
@@ -4817,7 +4822,7 @@ msgstr "Auto"
 msgid "Auto-create accounts on first sign-in"
 msgstr "Konten bei der ersten Anmeldung automatisch erstellen"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:724
+#: src/components/settings/SystemSettingsDrawer.tsx:809
 msgid "Auto-create users"
 msgstr "Benutzer automatisch erstellen"
 
@@ -5021,11 +5026,11 @@ msgstr "Durchschnittliche Scrolltiefe"
 #~ msgid "AWS Access Key"
 #~ msgstr "AWS-Zugriffsschlüssel"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:432
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:433
 msgid "AWS account"
 msgstr "AWS-Konto"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:471
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:472
 msgid "AWS bills per tenant per month. Turning it on asks to confirm, then creates the tenant after saving."
 msgstr "AWS rechnet pro Mandant und Monat ab. Beim Einschalten wird eine Bestätigung abgefragt, dann wird der Mandant nach dem Speichern erstellt."
 
@@ -5107,7 +5112,7 @@ msgstr "Zurück zum Dashboard"
 msgid "Back to the settings"
 msgstr "Zurück zu den Einstellungen"
 
-#: src/components/transactional/TransactionalDetail.tsx:106
+#: src/components/transactional/TransactionalDetail.tsx:107
 #: src/mobile/transactional/MobileTransactionalDetail.tsx:54
 msgid "Back to Transactional"
 msgstr "Zurück zu Transaktional"
@@ -5198,7 +5203,7 @@ msgstr "Basis-URL"
 #~ msgid "Base URL (Optional)"
 #~ msgstr "Basis-URL (Optional)"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:590
+#: src/components/settings/SystemSettingsDrawer.tsx:675
 msgid "Base64 encoded TLS certificate"
 msgstr "Base64-kodiertes TLS-Zertifikat"
 
@@ -5206,7 +5211,7 @@ msgstr "Base64-kodiertes TLS-Zertifikat"
 #~ msgid "Base64 encoded TLS certificate. Run: cat fullchain.pem | base64 -w 0"
 #~ msgstr "Base64-kodiertes TLS-Zertifikat. Ausführen: cat fullchain.pem | base64 -w 0"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:605
+#: src/components/settings/SystemSettingsDrawer.tsx:690
 msgid "Base64 encoded TLS private key"
 msgstr "Base64-kodierter privater TLS-Schlüssel"
 
@@ -5355,7 +5360,7 @@ msgstr "Abrechnung"
 
 #: src/components/file_manager/buttonSettings.tsx:252
 #: src/components/integrations/SupabaseIntegration.tsx:155
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:370
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:371
 msgid "Blank keeps the current one."
 msgstr "Leer lassen, um den aktuellen Wert zu behalten."
 
@@ -5727,17 +5732,17 @@ msgstr "Rückläufer-Typ"
 #: src/components/logs/MessagesTab.tsx:966
 #: src/components/messages/MessageHistoryTable.tsx:368
 #: src/components/transactional/SendsPerDayChart.tsx:50
-#: src/components/transactional/TransactionalDetail.tsx:219
+#: src/components/transactional/TransactionalDetail.tsx:222
 #: src/mobile/logs/MobileMessageDetail.tsx:124
 #: src/mobile/pages/MobileLogsPage.tsx:172
-#: src/pages/TransactionalNotificationsPage.tsx:306
-#: src/pages/TransactionalNotificationsPage.tsx:312
+#: src/pages/TransactionalNotificationsPage.tsx:311
+#: src/pages/TransactionalNotificationsPage.tsx:317
 msgid "Bounced"
 msgstr "Zurückgewiesen"
 
 #. placeholder {0}: percent(delivered.bounceRate)
 #. placeholder {1}: percent(delivered.complaintRate ?? 0, 2)
-#: src/components/analytics/DashboardKpis.tsx:311
+#: src/components/analytics/DashboardKpis.tsx:315
 msgid "Bounced {0} · Spam {1}"
 msgstr "Bounces {0} · Spam {1}"
 
@@ -5756,7 +5761,7 @@ msgstr "Zurückgewiesen oder fehlgeschlagen"
 #: src/components/broadcasts/BroadcastKpis.tsx:150
 #: src/components/broadcasts/BroadcastsTable.tsx:383
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:122
-#: src/components/transactional/TransactionalTable.tsx:228
+#: src/components/transactional/TransactionalTable.tsx:236
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:244
 msgid "Bounces"
 msgstr "Bounces"
@@ -5820,11 +5825,11 @@ msgstr "Breakpoint-Breite"
 #~ msgid "Breakpoint Width"
 #~ msgstr "Breakpoint-Breite"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:545
+#: src/components/settings/SystemSettingsDrawer.tsx:630
 msgid "Bridge Domain"
 msgstr "Relay-Domain"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:559
+#: src/components/settings/SystemSettingsDrawer.tsx:644
 msgid "Bridge Port"
 msgstr "Relay-Port"
 
@@ -6002,8 +6007,12 @@ msgid "Broadcasts that may still send, transactional notifications, automations 
 msgstr "Kampagnen, die noch versendet werden können, Transaktionsbenachrichtigungen, Automatisierungen und Listen mit Double Opt-in. Bereits gesendete Kampagnen und Segmentfilter, die sich auf eine Vorlage beziehen, werden nicht gezählt."
 
 #: src/services/api/permissions.ts:749
-msgid "Broadcasts write sends. The same switch that lets someone draft a campaign lets them push it to the entire audience — through /api/broadcasts.schedule, and again through /api/tasks.trigger and /api/tasks.reset on the underlying send task. Note that Broadcasts read does NOT give delivery statistics: open/click/bounce numbers come from /api/messages.broadcastStats and siblings, which are gated on Message History read. It also does not grant the recipient list — that is Contacts read."
-msgstr "Schreibrecht für Kampagnen bedeutet Versenden. Derselbe Schalter, mit dem jemand eine Kampagne entwerfen kann, erlaubt ihm auch, sie an die gesamte Zielgruppe zu senden — über /api/broadcasts.schedule und ebenso über /api/tasks.trigger und /api/tasks.reset auf der zugrunde liegenden Sendeaufgabe. Beachten Sie: Leserecht für Kampagnen gewährt KEINE Zustellstatistiken — Öffnungs-, Klick- und Rückläufer-Zahlen kommen von /api/messages.broadcastStats und verwandten Endpunkten, die durch das Leserecht für Nachrichtenverlauf geschützt sind. Es gewährt auch nicht die Empfängerliste — dafür braucht es Leserecht für Kontakte."
+msgid "Broadcasts write sends. The same switch that lets someone draft a campaign lets them push it to the entire audience — through /api/broadcasts.schedule, and again through /api/tasks.trigger and /api/tasks.reset on the underlying send task. Note that Broadcasts read does NOT give delivery statistics: open/click/bounce numbers come from /api/messages.broadcastStats and siblings, which are gated on Message History read. It also does not grant the recipient list — that is Contacts read, which is also needed to turn on a per-recipient data feed or change its URL, since that URL receives the record of each recipient."
+msgstr "Schreibrecht für Kampagnen bedeutet Versenden. Derselbe Schalter, mit dem jemand eine Kampagne entwerfen kann, erlaubt ihm auch, sie an die gesamte Zielgruppe zu senden — über /api/broadcasts.schedule und ebenso über /api/tasks.trigger und /api/tasks.reset auf der zugrunde liegenden Sendeaufgabe. Beachten Sie: Leserecht für Kampagnen gewährt KEINE Zustellstatistiken — Öffnungs-, Klick- und Rückläufer-Zahlen kommen von /api/messages.broadcastStats und verwandten Endpunkten, die durch das Leserecht für Nachrichtenverlauf geschützt sind. Es gewährt auch nicht die Empfängerliste — dafür braucht es Leserecht für Kontakte. Dieses Leserecht ist auch nötig, um einen Datenfeed pro Empfänger einzuschalten oder seine URL zu ändern, da diese URL den Datensatz jedes Empfängers erhält."
+
+#: src/services/api/permissions.ts:749
+#~ msgid "Broadcasts write sends. The same switch that lets someone draft a campaign lets them push it to the entire audience — through /api/broadcasts.schedule, and again through /api/tasks.trigger and /api/tasks.reset on the underlying send task. Note that Broadcasts read does NOT give delivery statistics: open/click/bounce numbers come from /api/messages.broadcastStats and siblings, which are gated on Message History read. It also does not grant the recipient list — that is Contacts read."
+#~ msgstr "Schreibrecht für Kampagnen bedeutet Versenden. Derselbe Schalter, mit dem jemand eine Kampagne entwerfen kann, erlaubt ihm auch, sie an die gesamte Zielgruppe zu senden — über /api/broadcasts.schedule und ebenso über /api/tasks.trigger und /api/tasks.reset auf der zugrunde liegenden Sendeaufgabe. Beachten Sie: Leserecht für Kampagnen gewährt KEINE Zustellstatistiken — Öffnungs-, Klick- und Rückläufer-Zahlen kommen von /api/messages.broadcastStats und verwandten Endpunkten, die durch das Leserecht für Nachrichtenverlauf geschützt sind. Es gewährt auch nicht die Empfängerliste — dafür braucht es Leserecht für Kontakte."
 
 #: src/components/web_analytics/explore/BreakdownDrawer.tsx:179
 msgid "Broken down by"
@@ -6161,7 +6170,7 @@ msgstr "Schaltflächenhöhe"
 msgid "Button label"
 msgstr "Schaltflächentext"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:696
+#: src/components/settings/SystemSettingsDrawer.tsx:781
 msgid "Button Label"
 msgstr "Schaltflächenbeschriftung"
 
@@ -6317,13 +6326,13 @@ msgstr "Im Browser nicht testbar"
 #: src/components/settings/DomainsSettings.tsx:446
 #: src/components/settings/EditPermissionsDrawer.tsx:122
 #: src/components/settings/integrations/EmailProviderCard.tsx:217
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:945
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:1007
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:946
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:1008
 #: src/components/settings/integrations/FallbackPanel.tsx:157
-#: src/components/settings/integrations/TestEmailModal.tsx:68
+#: src/components/settings/integrations/TestEmailModal.tsx:69
 #: src/components/settings/integrations/useIntegrationActions.ts:126
 #: src/components/settings/MCPSettings.tsx:228
-#: src/components/settings/SystemSettingsDrawer.tsx:216
+#: src/components/settings/SystemSettingsDrawer.tsx:295
 #: src/components/settings/WebhookDetail.tsx:348
 #: src/components/settings/WebhookDetail.tsx:578
 #: src/components/settings/WebhookDetail.tsx:597
@@ -6399,7 +6408,7 @@ msgstr "Änderungen an der Regel verwerfen"
 msgid "Cancel the scheduled send?"
 msgstr "Geplanten Versand abbrechen?"
 
-#: src/components/settings/data_retention/RetentionDefaultsSection.tsx:145
+#: src/components/settings/data_retention/RetentionDefaultsSection.tsx:192
 msgid "Cancel this change"
 msgstr "Diese Änderung abbrechen"
 
@@ -6695,13 +6704,17 @@ msgstr "Geändert: {section}"
 msgid "Changes"
 msgstr "Änderungen"
 
+#: src/components/broadcasts/RecipientFeedSettings.tsx:110
+msgid "Changing the URL needs read access to contacts."
+msgstr "Zum Ändern der URL ist Lesezugriff auf Kontakte nötig."
+
 #: src/pages/SignInPage.tsx:299
 msgid "Changing your domain"
 msgstr "Domain ändern"
 
 #: src/components/logs/MessagesTab.tsx:300
 #: src/components/segment/segmentLabels.ts:121
-#: src/components/transactional/TransactionalDetail.tsx:408
+#: src/components/transactional/TransactionalDetail.tsx:411
 #: src/components/web_analytics/explore/BreakdownModal.tsx:31
 #: src/components/web_analytics/explore/DimensionSelector.tsx:109
 #: src/components/web_analytics/FilterBuilder.tsx:38
@@ -6748,7 +6761,7 @@ msgstr "Kanäle"
 msgid "Check for updates"
 msgstr "Nach Updates suchen"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:776
+#: src/components/settings/SystemSettingsDrawer.tsx:861
 msgid "Check for Updates"
 msgstr "Nach Updates suchen"
 
@@ -6992,7 +7005,7 @@ msgid "Clear filters"
 msgstr "Filter zurücksetzen"
 
 #: src/components/templates/TemplateSelectorModal.tsx:274
-#: src/pages/TransactionalNotificationsPage.tsx:395
+#: src/pages/TransactionalNotificationsPage.tsx:400
 msgid "Clear search"
 msgstr "Suche löschen"
 
@@ -7036,7 +7049,7 @@ msgstr "Für Optionen klicken"
 msgid "click rate"
 msgstr "Klickrate"
 
-#: src/components/analytics/DashboardKpis.tsx:319
+#: src/components/analytics/DashboardKpis.tsx:323
 #: src/components/broadcasts/BroadcastKpis.tsx:141
 #: src/components/broadcasts/BroadcastsTable.tsx:281
 #: src/components/broadcasts/compose/ContentCard.tsx:333
@@ -7044,8 +7057,8 @@ msgstr "Klickrate"
 #: src/components/broadcasts/detail/LinkStatsPanel.tsx:150
 #: src/components/contacts/sheet/ContactKpis.tsx:51
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:243
-#: src/mobile/transactional/MobileTransactionalDetail.tsx:132
-#: src/pages/TransactionalNotificationsPage.tsx:295
+#: src/mobile/transactional/MobileTransactionalDetail.tsx:133
+#: src/pages/TransactionalNotificationsPage.tsx:300
 msgid "Click rate"
 msgstr "Klickrate"
 
@@ -7094,7 +7107,7 @@ msgstr "Klicken Sie auf Fortsetzen, um die Verarbeitung fortzusetzen."
 #: src/components/logs/MessagesTab.tsx:292
 #: src/components/logs/MessagesTab.tsx:982
 #: src/components/messages/MessageHistoryTable.tsx:360
-#: src/components/transactional/TransactionalDetail.tsx:218
+#: src/components/transactional/TransactionalDetail.tsx:221
 #: src/mobile/contacts/MobileContactSheet.tsx:154
 #: src/mobile/logs/MobileMessageDetail.tsx:127
 #: src/mobile/pages/MobileLogsPage.tsx:171
@@ -7167,8 +7180,8 @@ msgstr "Geklickte Links"
 #: src/components/contacts/TrackingConsent.tsx:203
 #: src/components/settings/EmailTrackingSettings.tsx:150
 #: src/components/settings/EmailTrackingSettings.tsx:174
-#: src/components/transactional/TransactionalDetail.tsx:415
-#: src/components/transactional/TransactionalTable.tsx:212
+#: src/components/transactional/TransactionalDetail.tsx:418
+#: src/components/transactional/TransactionalTable.tsx:220
 msgid "Clicks"
 msgstr "Klicks"
 
@@ -7215,28 +7228,28 @@ msgstr "Einwilligung zum Klick-Tracking (granted oder denied)"
 msgid "Clicks were not tracked"
 msgstr "Klicks wurden nicht erfasst"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:663
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:678
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:680
-#: src/components/settings/SystemSettingsDrawer.tsx:649
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:664
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:679
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:681
+#: src/components/settings/SystemSettingsDrawer.tsx:734
 #: src/components/setup/SsoPanel.tsx:78
 msgid "Client ID"
 msgstr "Client-ID"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:666
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:681
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:667
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:682
 #: src/components/setup/SsoPanel.tsx:79
 msgid "Client ID is required"
 msgstr "Client-ID ist erforderlich"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:668
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:683
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:669
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:684
 #: src/components/setup/SsoPanel.tsx:86
 msgid "Client secret"
 msgstr "Client Secret"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:686
-#: src/components/settings/SystemSettingsDrawer.tsx:659
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:687
+#: src/components/settings/SystemSettingsDrawer.tsx:744
 msgid "Client Secret"
 msgstr "Client Secret"
 
@@ -7244,12 +7257,12 @@ msgstr "Client Secret"
 msgid "Client secret is required"
 msgstr "Client-Secret ist erforderlich"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:672
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:687
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:673
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:688
 msgid "Client Secret is required"
 msgstr "Client Secret ist erforderlich"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:671
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:672
 msgid "Client Secret Value"
 msgstr "Client-Secret-Wert"
 
@@ -7286,7 +7299,7 @@ msgstr "Vorlage klonen"
 #: src/components/contacts/sheet/ContactDetailsBody.tsx:213
 #: src/components/layout/DrawerControls.tsx:109
 #: src/components/logs/MessageDetail.tsx:103
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:852
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:853
 #: src/components/settings/integrations/FallbackPanel.tsx:142
 #: src/components/settings/WebhookDetail.tsx:594
 #: src/components/settings/WorkspaceMembers.tsx:721
@@ -7305,7 +7318,7 @@ msgstr "Schließen ohne Speichern"
 
 #: src/components/blog/CategoryDrawer.tsx:153
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:234
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:848
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:849
 #: src/components/settings/integrations/FallbackPanel.tsx:140
 msgid "Close without saving?"
 msgstr "Ohne Speichern schließen?"
@@ -7462,7 +7475,7 @@ msgstr "Spalten, die wie ein Kontaktfeld heißen, werden automatisch zugeordnet.
 msgid "Comma-separated values"
 msgstr "Kommagetrennte Werte"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:745
+#: src/components/settings/SystemSettingsDrawer.tsx:830
 msgid "Comma-separated. Only these domains may auto-create accounts."
 msgstr "Kommagetrennt. Nur diese Domains dürfen Konten automatisch erstellen."
 
@@ -7470,7 +7483,7 @@ msgstr "Kommagetrennt. Nur diese Domains dürfen Konten automatisch erstellen."
 msgid "Common ports: 587 (STARTTLS), 465 (implicit TLS), 25 (unencrypted)."
 msgstr "Übliche Ports: 587 (STARTTLS), 465 (implizites TLS), 25 (unverschlüsselt)."
 
-#: src/components/settings/SystemSettingsDrawer.tsx:417
+#: src/components/settings/SystemSettingsDrawer.tsx:502
 msgid "Common ports: 587 (TLS), 465 (SSL), 25 (unencrypted)"
 msgstr "Gängige Ports: 587 (TLS), 465 (SSL), 25 (unverschlüsselt)"
 
@@ -7631,7 +7644,7 @@ msgstr "Beschwerden"
 msgid "Complete"
 msgstr "Abgeschlossen"
 
-#: src/pages/AnalyticsPage.tsx:134
+#: src/pages/AnalyticsPage.tsx:131
 msgid "Complete days up to yesterday, in the workspace's time zone ({timezone})"
 msgstr "Vollständige Tage bis gestern, in der Zeitzone des Arbeitsbereichs ({timezone})"
 
@@ -7733,7 +7746,7 @@ msgstr "Bedingungen"
 msgid "Configuration saved"
 msgstr "Konfiguration gespeichert"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:489
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:490
 #: src/components/settings/integrations/providerDetails.ts:81
 #: src/components/settings/integrations/providerDetails.ts:88
 msgid "Configuration set"
@@ -7877,7 +7890,7 @@ msgstr "Assistenten verbinden"
 
 #: src/components/analytics/GetStartedChecklist.tsx:136
 #: src/components/analytics/GetStartedChecklist.tsx:141
-#: src/pages/AnalyticsPage.tsx:197
+#: src/pages/AnalyticsPage.tsx:207
 msgid "Connect an email provider"
 msgstr "E-Mail-Anbieter verbinden"
 
@@ -8059,8 +8072,12 @@ msgid "Contact Email"
 msgstr "Kontakt-E-Mail"
 
 #: src/components/broadcasts/RecipientFeedSettings.tsx:154
-msgid "Contact email (leave empty for random)"
-msgstr "Kontakt-E-Mail (leer lassen für einen zufälligen Kontakt)"
+#~ msgid "Contact email (leave empty for random)"
+#~ msgstr "Kontakt-E-Mail (leer lassen für einen zufälligen Kontakt)"
+
+#: src/components/broadcasts/RecipientFeedSettings.tsx:164
+msgid "Contact email (optional)"
+msgstr "Kontakt-E-Mail (optional)"
 
 #: src/components/transactional/ApiCommandDrawer.tsx:166
 msgid "Contact Email:"
@@ -8233,7 +8250,7 @@ msgstr "Kontakte ohne erfasste Einwilligung"
 msgid "Contacts, lists, segments, templates, broadcasts, message history and analytics."
 msgstr "Kontakte, Listen, Segmente, Vorlagen, Kampagnen, Nachrichtenverlauf und Statistiken."
 
-#: src/components/transactional/TransactionalDetail.tsx:372
+#: src/components/transactional/TransactionalDetail.tsx:375
 msgid "Contacts' tracking consent still applies"
 msgstr "Die Tracking-Einwilligung der Kontakte gilt weiterhin"
 
@@ -8404,8 +8421,8 @@ msgid "Copy external ID"
 msgstr "Externe ID kopieren"
 
 #: src/components/automations/AutomationEditor.tsx:428
-#: src/components/transactional/TransactionalDetail.tsx:324
-#: src/components/transactional/TransactionalTable.tsx:297
+#: src/components/transactional/TransactionalDetail.tsx:327
+#: src/components/transactional/TransactionalTable.tsx:305
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:448
 #: src/pages/TemplatesPage.tsx:328
 msgid "Copy ID"
@@ -8515,7 +8532,7 @@ msgstr "Die Anmerkungen konnten nicht geladen werden"
 msgid "Could not load the dashboard"
 msgstr "Das Dashboard konnte nicht geladen werden"
 
-#: src/components/settings/data_retention/RetentionDefaultsSection.tsx:55
+#: src/components/settings/data_retention/RetentionDefaultsSection.tsx:76
 msgid "Could not load the data retention defaults"
 msgstr "Die Standardwerte für die Datenaufbewahrung konnten nicht geladen werden"
 
@@ -8579,9 +8596,9 @@ msgstr "Der Schlüssel konnte nicht erstellt werden. Versuchen Sie es erneut."
 #: src/components/transactional/LoadError.tsx:20
 #: src/components/transactional/NotificationChecks.tsx:131
 #: src/components/transactional/notificationParts.tsx:82
-#: src/components/transactional/TransactionalDetail.tsx:267
+#: src/components/transactional/TransactionalDetail.tsx:270
 #: src/pages/TemplatesPage.tsx:355
-#: src/pages/TransactionalNotificationsPage.tsx:318
+#: src/pages/TransactionalNotificationsPage.tsx:323
 msgid "Couldn't load"
 msgstr "Konnte nicht geladen werden"
 
@@ -8653,7 +8670,7 @@ msgstr "Die Nachricht konnte nicht geladen werden"
 msgid "Couldn't load the messages"
 msgstr "Die Nachrichten konnten nicht geladen werden"
 
-#: src/mobile/pages/MobileTransactionalPage.tsx:150
+#: src/mobile/pages/MobileTransactionalPage.tsx:152
 #: src/pages/TransactionalNotificationsPage.tsx:187
 msgid "Couldn't load the notifications"
 msgstr "Die Benachrichtigungen konnten nicht geladen werden"
@@ -8667,7 +8684,7 @@ msgstr "Die Beiträge konnten nicht geladen werden"
 msgid "Couldn't load the recipients"
 msgstr "Die Empfänger konnten nicht geladen werden"
 
-#: src/mobile/transactional/MobileTransactionalDetail.tsx:138
+#: src/mobile/transactional/MobileTransactionalDetail.tsx:139
 msgid "Couldn't load the sends per day"
 msgstr "Die Versände pro Tag konnten nicht geladen werden"
 
@@ -8792,7 +8809,7 @@ msgstr "Die Kontakte zählen, die auf eine beliebige Segmentdefinition zutreffen
 msgid "Count the messages of the same filters, in total and by delivery and engagement status"
 msgstr "Die Nachrichten derselben Filter zählen, insgesamt und nach Zustell- und Interaktionsstatus"
 
-#: src/components/analytics/DashboardKpis.tsx:314
+#: src/components/analytics/DashboardKpis.tsx:318
 msgid "Counted from your providers' delivery webhooks"
 msgstr "Gezählt aus den Zustellungs-Webhooks Ihrer Anbieter"
 
@@ -8976,7 +8993,7 @@ msgstr "Eine Automatisierung erstellen, einschließlich Webhook-, E-Mail- und Li
 msgid "Create an email template"
 msgstr "E-Mail-Vorlage erstellen"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:263
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:264
 msgid "Create an SES tenant for this integration?"
 msgstr "Einen SES-Mandanten für diese Integration erstellen?"
 
@@ -9103,7 +9120,7 @@ msgstr "Vorlage erstellen"
 #~ msgid "Create Template"
 #~ msgstr "Vorlage erstellen"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:265
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:266
 msgid "Create tenant"
 msgstr "Mandant erstellen"
 
@@ -9115,7 +9132,7 @@ msgstr "Erstellen Sie die Vorlage, um sie als Test zu senden"
 msgid "Create the workspace"
 msgstr "Arbeitsbereich erstellen"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:669
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:670
 msgid "Create this in Azure Portal > App registrations > Your App > Certificates & secrets"
 msgstr "Erstellen Sie dies im Azure Portal > App-Registrierungen > Ihre App > Zertifikate & Geheimnisse"
 
@@ -9167,7 +9184,7 @@ msgstr "Erste Liste erstellen"
 #~ msgid "Create your first list to get started"
 #~ msgstr "Erstellen Sie Ihre erste Liste, um loszulegen"
 
-#: src/pages/TransactionalNotificationsPage.tsx:371
+#: src/pages/TransactionalNotificationsPage.tsx:376
 msgid "Create your first notification to get started"
 msgstr "Erstellen Sie Ihre erste Benachrichtigung, um loszulegen"
 
@@ -9192,7 +9209,7 @@ msgstr "Erstellen Sie Ihre erste Vorlage, um loszulegen"
 #: src/components/settings/DomainsSettings.tsx:354
 #: src/components/settings/WebhookDetail.tsx:505
 #: src/components/settings/WorkspaceMembers.tsx:327
-#: src/components/transactional/TransactionalDetail.tsx:431
+#: src/components/transactional/TransactionalDetail.tsx:434
 #: src/mobile/contacts/MobileContactSheet.tsx:187
 #: src/mobile/logs/MobileMessageDetail.tsx:120
 msgid "Created"
@@ -9625,7 +9642,7 @@ msgstr "Benutzerdefinierte Schriftart"
 msgid "Custom header"
 msgstr "Benutzerdefinierter Header"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:510
+#: src/components/settings/SystemSettingsDrawer.tsx:595
 msgid "Custom hostname used in SMTP EHLO/HELO command. Leave empty to use default."
 msgstr "Benutzerdefinierter Hostname, der im SMTP-Befehl EHLO/HELO verwendet wird. Leer lassen, um den Standard zu verwenden."
 
@@ -9808,8 +9825,8 @@ msgstr "Gefahrenzone"
 #: src/layouts/app-shell/AppSidebar.tsx:256
 #: src/layouts/app-shell/menuItems.ts:234
 #: src/mobile/MobileShell.tsx:146
-#: src/mobile/pages/MobileDashboardPage.tsx:99
-#: src/pages/AnalyticsPage.tsx:130
+#: src/mobile/pages/MobileDashboardPage.tsx:102
+#: src/pages/AnalyticsPage.tsx:138
 #: src/pages/WebAnalyticsLivePage.tsx:127
 #: src/pages/WebAnalyticsLivePage.tsx:128
 msgid "Dashboard"
@@ -9826,21 +9843,21 @@ msgstr "Gestrichelt"
 msgid "Data"
 msgstr "Daten"
 
-#: src/components/broadcasts/compose/AdvancedRow.tsx:54
+#: src/components/broadcasts/compose/AdvancedRow.tsx:59
 msgid "Data feeds"
 msgstr "Datenfeeds"
 
 #: src/components/segment/form_leaf.tsx:882
 #: src/components/segment/input.tsx:75
 #: src/components/settings/data_retention/DataRetentionSettings.tsx:70
-#: src/components/settings/data_retention/RetentionDefaultsSection.tsx:46
+#: src/components/settings/data_retention/RetentionDefaultsSection.tsx:67
 #: src/components/settings/LicenseSettings.tsx:140
 #: src/components/settings/SettingsSidebar.tsx:80
 #: src/services/api/licenseErrors.ts:54
 msgid "Data retention"
 msgstr "Datenaufbewahrung"
 
-#: src/components/settings/data_retention/RetentionDefaultsSection.tsx:86
+#: src/components/settings/data_retention/RetentionDefaultsSection.tsx:120
 msgid "Data retention defaults saved"
 msgstr "Standardwerte für die Datenaufbewahrung gespeichert"
 
@@ -9856,7 +9873,7 @@ msgstr "Regeln zur Datenaufbewahrung erfordern eine {tier}-Lizenz."
 msgid "Data retention policy saved"
 msgstr "Richtlinie zur Datenaufbewahrung gespeichert"
 
-#: src/components/broadcasts/compose/AdvancedRow.tsx:59
+#: src/components/broadcasts/compose/AdvancedRow.tsx:64
 msgid "Data shared by every recipient, in the global_feed variable"
 msgstr "Für alle Empfänger gleiche Daten, in der Variable global_feed"
 
@@ -9882,7 +9899,7 @@ msgstr "Datum ist erforderlich"
 #~ msgid "Date range"
 #~ msgstr "Zeitraum"
 
-#: src/components/transactional/SendsPerDayChart.tsx:195
+#: src/components/transactional/SendsPerDayChart.tsx:180
 #: src/components/web_analytics/lib/dimensions.ts:113
 msgid "Day"
 msgstr "Tag"
@@ -9940,7 +9957,7 @@ msgid "default"
 msgstr "Standard"
 
 #: src/components/integrations/LLMIntegration.tsx:256
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:919
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:920
 #: src/components/templates/TemplateTranslationsTab.tsx:453
 msgid "Default"
 msgstr "Standard"
@@ -9984,11 +10001,11 @@ msgstr "Standardsprache: {languageName}"
 msgid "Default marketing"
 msgstr "Standard für Marketing"
 
-#: src/components/settings/data_retention/RetentionDefaultsSection.tsx:50
+#: src/components/settings/data_retention/RetentionDefaultsSection.tsx:71
 msgid "Default periods for every workspace. A workspace that sets its own period keeps it. A default that deletes more waits 7 days, and the owners of the workspaces it reaches get an email."
 msgstr "Standardzeiträume für jeden Workspace. Ein Workspace mit eigenem Zeitraum behält ihn. Ein Standardwert, der mehr löscht, wartet 7 Tage, und die Inhaber der betroffenen Workspaces erhalten eine E-Mail."
 
-#: src/components/settings/SystemSettingsDrawer.tsx:793
+#: src/components/settings/SystemSettingsDrawer.tsx:878
 msgid "Default retention (days)"
 msgstr "Standard-Aufbewahrung (Tage)"
 
@@ -10029,7 +10046,7 @@ msgstr "Standard: {fallbackTitle}"
 #~ msgid "Defaults to meta title"
 #~ msgstr "Standard ist Meta-Titel"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:613
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:614
 msgid "Defaults to SMTP host"
 msgstr "Standardmäßig der SMTP-Host"
 
@@ -10065,7 +10082,7 @@ msgstr "Standard: das Beitragsbild"
 msgid "Defaults to the SMTP host"
 msgstr "Standardmäßig der SMTP-Host"
 
-#: src/components/transactional/TransactionalDetail.tsx:396
+#: src/components/transactional/TransactionalDetail.tsx:399
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:617
 msgid "Defaults to the template ID"
 msgstr "Standardmäßig die Vorlagen-ID"
@@ -10125,15 +10142,15 @@ msgstr "Im Verzögerungsknoten muss die Dauer größer als 0 sein"
 #: src/components/settings/DomainsSettings.tsx:364
 #: src/components/settings/integrations/EmailProviderCard.tsx:216
 #: src/components/settings/integrations/EmailProviderCard.tsx:255
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:944
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:945
 #: src/components/settings/integrations/useIntegrationActions.ts:125
 #: src/components/settings/WebhookDetail.tsx:339
 #: src/components/settings/WebhookDetail.tsx:347
 #: src/components/settings/WebhookDetail.tsx:354
 #: src/components/settings/WorkspaceMembers.tsx:214
 #: src/components/settings/WorkspaceMembers.tsx:226
-#: src/components/transactional/TransactionalDetail.tsx:333
-#: src/components/transactional/TransactionalTable.tsx:306
+#: src/components/transactional/TransactionalDetail.tsx:336
+#: src/components/transactional/TransactionalTable.tsx:314
 #: src/components/web_analytics/annotations/AnnotationTable.tsx:84
 #: src/components/web_analytics/annotations/AnnotationTable.tsx:87
 #: src/components/web_analytics/annotations/AnnotationTable.tsx:138
@@ -10391,7 +10408,7 @@ msgstr "Regel löschen"
 msgid "Delete segment"
 msgstr "Segment löschen"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:940
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:941
 msgid "Delete sender"
 msgstr "Absender löschen"
 
@@ -10454,7 +10471,7 @@ msgstr "Diese Operation löschen?"
 msgid "Delete this rule?"
 msgstr "Diese Regel löschen?"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:941
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:942
 msgid "Delete this sender?"
 msgstr "Diesen Absender löschen?"
 
@@ -10622,9 +10639,9 @@ msgstr "{name} wird gelöscht: Die Verknüpfungen werden im Hintergrund entfernt
 #~ msgid "delivered"
 #~ msgstr "zugestellt"
 
-#: src/components/analytics/DashboardKpis.tsx:297
-#: src/components/analytics/DashboardKpis.tsx:299
-#: src/components/analytics/DashboardKpis.tsx:302
+#: src/components/analytics/DashboardKpis.tsx:301
+#: src/components/analytics/DashboardKpis.tsx:303
+#: src/components/analytics/DashboardKpis.tsx:306
 #: src/components/automations/stats/EmailStepStats.tsx:76
 #: src/components/automations/stats/EmailStepStats.tsx:82
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:55
@@ -10645,15 +10662,15 @@ msgstr "{name} wird gelöscht: Die Verknüpfungen werden im Hintergrund entfernt
 #: src/components/messages/MessageHistoryTable.tsx:336
 #: src/components/settings/WebhookDetail.tsx:537
 #: src/components/transactional/SendsPerDayChart.tsx:49
-#: src/components/transactional/TransactionalDetail.tsx:216
-#: src/components/transactional/TransactionalTable.tsx:196
+#: src/components/transactional/TransactionalDetail.tsx:219
+#: src/components/transactional/TransactionalTable.tsx:204
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:241
 #: src/mobile/logs/MobileMessageDetail.tsx:123
 #: src/mobile/pages/MobileLogsPage.tsx:169
-#: src/mobile/pages/MobileTransactionalPage.tsx:204
-#: src/mobile/transactional/MobileTransactionalDetail.tsx:130
-#: src/pages/TransactionalNotificationsPage.tsx:278
-#: src/pages/TransactionalNotificationsPage.tsx:284
+#: src/mobile/pages/MobileTransactionalPage.tsx:207
+#: src/mobile/transactional/MobileTransactionalDetail.tsx:131
+#: src/pages/TransactionalNotificationsPage.tsx:283
+#: src/pages/TransactionalNotificationsPage.tsx:289
 msgid "Delivered"
 msgstr "Zugestellt"
 
@@ -10689,7 +10706,7 @@ msgstr "Zustellungs-ID"
 #~ msgid "Delivery ID:"
 #~ msgstr "Zustellungs-ID:"
 
-#: src/components/analytics/DashboardKpis.tsx:306
+#: src/components/analytics/DashboardKpis.tsx:310
 #: src/components/contacts/sheet/MessageJourneySteps.tsx:97
 #: src/components/logs/MessagesTab.tsx:573
 #: src/components/logs/MessagesTab.tsx:969
@@ -10867,7 +10884,7 @@ msgstr "Webhook deaktivieren"
 msgid "Disabled"
 msgstr "Deaktiviert"
 
-#: src/components/transactional/TransactionalDetail.tsx:378
+#: src/components/transactional/TransactionalDetail.tsx:381
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:573
 msgid "Disabled for this notification"
 msgstr "Für diese Benachrichtigung deaktiviert"
@@ -10881,10 +10898,10 @@ msgstr "Deaktivierte Regeln"
 #~ msgstr "Die Deaktivierung des Blogs entfernt alle SEO-Einstellungen und macht Ihren Blog für Besucher unzugänglich. Diese Aktion wirkt sich auf die Sichtbarkeit und das Suchmaschinen-Ranking Ihres Blogs aus."
 
 #: src/components/blog/CategoryDrawer.tsx:203
-#: src/components/layout/SaveBar.tsx:103
+#: src/components/layout/SaveBar.tsx:106
 #: src/components/lists/ListDrawer.tsx:214
 #: src/components/segment/SegmentDrawer.tsx:182
-#: src/components/settings/data_retention/RetentionDefaultsSection.tsx:156
+#: src/components/settings/SystemSettingsDrawer.tsx:237
 #: src/components/templates/CreateTemplateDrawer.tsx:897
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:227
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:260
@@ -10893,7 +10910,7 @@ msgstr "Deaktivierte Regeln"
 msgid "Discard"
 msgstr "Verwerfen"
 
-#: src/components/layout/SaveBar.tsx:121
+#: src/components/layout/SaveBar.tsx:124
 msgid "Discard changes"
 msgstr "Änderungen verwerfen"
 
@@ -10901,12 +10918,13 @@ msgstr "Änderungen verwerfen"
 msgid "Discard Draft"
 msgstr "Entwurf verwerfen"
 
-#: src/components/layout/SaveBar.tsx:120
+#: src/components/layout/SaveBar.tsx:123
 msgid "Discard unsaved changes?"
 msgstr "Nicht gespeicherte Änderungen verwerfen?"
 
 #: src/components/lists/ListDrawer.tsx:212
 #: src/components/segment/SegmentDrawer.tsx:178
+#: src/components/settings/SystemSettingsDrawer.tsx:235
 #: src/components/templates/CreateTemplateDrawer.tsx:895
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:225
 #: src/components/web_analytics/filters/FilterFormDrawer.tsx:109
@@ -11088,7 +11106,7 @@ msgstr "hat nicht als Hauptunternehmen"
 #: src/components/settings/DomainsSettings.tsx:453
 #: src/components/settings/GeneralSettings.tsx:241
 #: src/components/settings/GeneralSettings.tsx:366
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:755
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:756
 #: src/components/settings/integrations/providerDetails.ts:135
 #: src/components/settings/integrations/SMTPDkimPanel.tsx:62
 #: src/components/setup/BridgePanel.tsx:46
@@ -11505,8 +11523,8 @@ msgstr "Jede Variante behält den Absender ihrer Vorlage, es sei denn, Sie wähl
 #: src/components/templates/TemplateSettingsAside.tsx:144
 #: src/components/transactional/NotificationChecks.tsx:97
 #: src/components/transactional/NotificationChecks.tsx:105
-#: src/components/transactional/TransactionalDetail.tsx:359
-#: src/components/transactional/TransactionalTable.tsx:289
+#: src/components/transactional/TransactionalDetail.tsx:362
+#: src/components/transactional/TransactionalTable.tsx:297
 #: src/components/web_analytics/annotations/AnnotationTable.tsx:91
 #: src/components/web_analytics/annotations/AnnotationTable.tsx:151
 #: src/components/web_analytics/filters/FilterTable.tsx:184
@@ -11535,7 +11553,7 @@ msgstr "{name} bearbeiten"
 msgid "Edit {name} integration"
 msgstr "{name}-Integration bearbeiten"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:192
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:193
 msgid "Edit {providerName} integration"
 msgstr "{providerName}-Integration bearbeiten"
 
@@ -11690,7 +11708,7 @@ msgstr "Regel bearbeiten"
 msgid "Edit segment"
 msgstr "Segment bearbeiten"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:1001
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:1002
 msgid "Edit sender"
 msgstr "Absender bearbeiten"
 
@@ -11699,7 +11717,7 @@ msgstr "Absender bearbeiten"
 #~ msgstr "Absender bearbeiten"
 
 #. placeholder {0}: sender.email
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:933
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:934
 msgid "Edit sender {0}"
 msgstr "Absender {0} bearbeiten"
 
@@ -11801,13 +11819,13 @@ msgstr "Bearbeitet {ago}"
 msgid "Editor mode"
 msgstr "Editor-Modus"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:611
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:612
 #: src/components/settings/integrations/providerDetails.ts:67
 #: src/components/setup/SmtpPanel.tsx:239
 msgid "EHLO hostname"
 msgstr "EHLO-Hostname"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:508
+#: src/components/settings/SystemSettingsDrawer.tsx:593
 msgid "EHLO Hostname"
 msgstr "EHLO-Hostname"
 
@@ -11840,8 +11858,8 @@ msgstr "Vergangen"
 #: src/components/logs/MessagesTab.tsx:514
 #: src/components/segment/segmentLabels.ts:23
 #: src/components/settings/AppsSettings.tsx:235
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:1017
-#: src/components/transactional/TransactionalDetail.tsx:408
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:1018
+#: src/components/transactional/TransactionalDetail.tsx:411
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:500
 #: src/pages/SignInPage.tsx:323
 #: src/pages/SignInPage.tsx:330
@@ -11865,7 +11883,7 @@ msgstr "E-Mail-Adresse"
 msgid "Email Address"
 msgstr "E-Mail-Adresse"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:654
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:655
 msgid "Email address is required for OAuth2"
 msgstr "E-Mail-Adresse ist für OAuth2 erforderlich"
 
@@ -11963,7 +11981,7 @@ msgid "Email Integration"
 msgstr "E-Mail-Integration"
 
 #: src/components/contacts/ContactUpsertDrawer.tsx:585
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:1019
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:1020
 msgid "Email is required"
 msgstr "E-Mail ist erforderlich"
 
@@ -12230,11 +12248,11 @@ msgstr "E-Mail-Adressen der Kontakte"
 msgid "Emails received"
 msgstr "Empfangene E-Mails"
 
-#: src/components/analytics/DashboardKpis.tsx:283
-#: src/components/analytics/DashboardKpis.tsx:285
-#: src/components/analytics/DashboardKpis.tsx:288
+#: src/components/analytics/DashboardKpis.tsx:287
+#: src/components/analytics/DashboardKpis.tsx:289
+#: src/components/analytics/DashboardKpis.tsx:292
 #: src/components/broadcasts/BroadcastKpis.tsx:136
-#: src/pages/TransactionalNotificationsPage.tsx:274
+#: src/pages/TransactionalNotificationsPage.tsx:279
 msgid "Emails sent"
 msgstr "Gesendete E-Mails"
 
@@ -12250,7 +12268,7 @@ msgstr "Gesendete, geöffnete, geklickte E-Mails… angesehene Seiten und Websit
 msgid "Emails your provider refused and that will not be retried."
 msgstr "E-Mails, die Ihr Anbieter abgelehnt hat und die nicht erneut versucht werden."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:991
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:992
 msgid "emails/min"
 msgstr "E-Mails/Min."
 
@@ -12348,7 +12366,7 @@ msgstr "Diese Regel aktivieren?"
 msgid "Enable this translation to edit it."
 msgstr "Aktivieren Sie diese Übersetzung, um sie zu bearbeiten."
 
-#: src/components/settings/SystemSettingsDrawer.tsx:431
+#: src/components/settings/SystemSettingsDrawer.tsx:516
 msgid "Enable TLS encryption for SMTP connection"
 msgstr "TLS-Verschlüsselung für SMTP-Verbindung aktivieren"
 
@@ -12372,14 +12390,14 @@ msgstr "Webhook aktivieren"
 #: src/components/settings/AppsSettings.tsx:173
 #: src/components/settings/BlogSettings.tsx:241
 #: src/components/settings/integrations/providerDetails.ts:45
-#: src/components/settings/SystemSettingsDrawer.tsx:535
 #: src/components/settings/SystemSettingsDrawer.tsx:620
+#: src/components/settings/SystemSettingsDrawer.tsx:705
 #: src/components/settings/WebAnalyticsSettings.tsx:216
 #: src/components/web_analytics/filters/FilterFormDrawer.tsx:219
 msgid "Enabled"
 msgstr "Aktiviert"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:600
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:601
 msgid "Encryption"
 msgstr "Verschlüsselung"
 
@@ -12450,7 +12468,7 @@ msgstr "Lizenzschlüssel eingeben"
 msgid "Enter a name for this block"
 msgstr "Namen für diesen Block eingeben"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:889
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:890
 msgid "Enter a name for this integration"
 msgstr "Namen für diese Integration eingeben"
 
@@ -12944,7 +12962,7 @@ msgstr "Ereignisse"
 msgid "Events older than this are deleted. An event that counts as activity is copied to the contact's last activity first."
 msgstr "Ereignisse, die älter als dieser Zeitraum sind, werden gelöscht. Ein Ereignis, das als Aktivität zählt, wird vorher in die letzte Aktivität des Kontakts übernommen."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:563
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:564
 msgid "Events topic ARN"
 msgstr "ARN des Ereignis-Topics"
 
@@ -12976,7 +12994,7 @@ msgstr "Jeden Tag um 05:00 UTC löscht oder anonymisiert {brand}, was älter als
 msgid "Every domain"
 msgstr "Jede Domain"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:975
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:976
 msgid "Every email counts. Transactional ones leave first"
 msgstr "Jede E-Mail zählt. Transaktionale werden zuerst gesendet"
 
@@ -13317,16 +13335,16 @@ msgstr "Sehr hoch"
 #: src/components/settings/data_retention/DataRetentionSettings.tsx:261
 #: src/components/settings/WebhookDetail.tsx:542
 #: src/components/transactional/SendsPerDayChart.tsx:51
-#: src/components/transactional/TransactionalDetail.tsx:220
+#: src/components/transactional/TransactionalDetail.tsx:223
 #: src/components/web_analytics/lib/backfill.ts:32
 #: src/mobile/logs/MobileMessageDetail.tsx:122
 #: src/mobile/pages/MobileLogsPage.tsx:173
-#: src/mobile/pages/MobileTransactionalPage.tsx:206
-#: src/pages/TransactionalNotificationsPage.tsx:298
+#: src/mobile/pages/MobileTransactionalPage.tsx:209
+#: src/pages/TransactionalNotificationsPage.tsx:303
 msgid "Failed"
 msgstr "Fehlgeschlagen"
 
-#: src/components/transactional/TransactionalTable.tsx:219
+#: src/components/transactional/TransactionalTable.tsx:227
 msgctxt "failures column"
 msgid "Failed"
 msgstr "Fehler"
@@ -13568,7 +13586,7 @@ msgstr "Herunterladen der Datei fehlgeschlagen"
 msgid "Failed to download files"
 msgstr "Herunterladen der Dateien fehlgeschlagen"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:300
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:301
 msgid "Failed to enable reputation isolation"
 msgstr "Aktivieren der Reputationsisolierung fehlgeschlagen"
 
@@ -13641,7 +13659,7 @@ msgstr "Laden der Kampagnen fehlgeschlagen"
 msgid "Failed to load contact lists"
 msgstr "Laden der Kontaktlisten fehlgeschlagen"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:108
+#: src/components/settings/SystemSettingsDrawer.tsx:125
 msgid "Failed to load settings"
 msgstr "Laden der Einstellungen fehlgeschlagen"
 
@@ -13766,7 +13784,7 @@ msgid "Failed to save Firecrawl integration"
 msgstr "Speichern der Firecrawl-Integration fehlgeschlagen"
 
 #: src/components/integrations/SupabaseIntegration.tsx:132
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:347
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:348
 msgid "Failed to save integration"
 msgstr "Speichern der Integration fehlgeschlagen"
 
@@ -13774,7 +13792,7 @@ msgstr "Speichern der Integration fehlgeschlagen"
 msgid "Failed to save LLM integration"
 msgstr "Speichern der LLM-Integration fehlgeschlagen"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:267
+#: src/components/settings/SystemSettingsDrawer.tsx:354
 msgid "Failed to save settings"
 msgstr "Speichern der Einstellungen fehlgeschlagen"
 
@@ -13837,7 +13855,7 @@ msgstr "Magic-Code konnte nicht gesendet werden"
 
 #. placeholder {0}: response.error
 #. placeholder {0}: response.error || 'Unknown error'
-#: src/components/settings/integrations/TestEmailModal.tsx:50
+#: src/components/settings/integrations/TestEmailModal.tsx:51
 #: src/components/templates/SendTemplateModal.tsx:193
 msgid "Failed to send test email: {0}"
 msgstr "Senden der Test-E-Mail fehlgeschlagen: {0}"
@@ -13858,12 +13876,12 @@ msgstr "Festlegen des Standard-Anbieters fehlgeschlagen"
 msgid "Failed to start the setup"
 msgstr "Die Einrichtung konnte nicht gestartet werden"
 
-#: src/components/settings/integrations/TestEmailModal.tsx:54
+#: src/components/settings/integrations/TestEmailModal.tsx:55
 msgid "Failed to test email provider"
 msgstr "Testen des E-Mail-Anbieters fehlgeschlagen"
 
 #. placeholder {0}: error.message
-#: src/components/broadcasts/RecipientFeedSettings.tsx:77
+#: src/components/broadcasts/RecipientFeedSettings.tsx:80
 msgid "Failed to test recipient feed: {0}"
 msgstr "Testen des Empfänger-Feeds fehlgeschlagen: {0}"
 
@@ -14022,7 +14040,7 @@ msgstr "Beitragsbild"
 #~ msgid "Featured Image URL"
 #~ msgstr "Beitragsbild-URL"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:762
+#: src/components/settings/SystemSettingsDrawer.tsx:847
 msgid "Features"
 msgstr "Funktionen"
 
@@ -14032,7 +14050,7 @@ msgid "Feed content"
 msgstr "Feed-Inhalt"
 
 #: src/components/broadcasts/GlobalFeedSettings.tsx:91
-#: src/components/broadcasts/RecipientFeedSettings.tsx:93
+#: src/components/broadcasts/RecipientFeedSettings.tsx:96
 msgid "Feed URL"
 msgstr "Feed-URL"
 
@@ -14237,16 +14255,16 @@ msgstr "Filter — zurückgesetzt"
 #~ msgid "Filters:"
 #~ msgstr "Filter:"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:664
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:665
 msgid "Find this in Azure Portal > App registrations > Your App > Overview"
 msgstr "Finden Sie dies im Azure Portal > App-Registrierungen > Ihre App > Übersicht"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:659
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:660
 msgid "Find this in Azure Portal > Azure Active Directory > Overview"
 msgstr "Finden Sie dies im Azure Portal > Azure Active Directory > Übersicht"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:679
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:684
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:680
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:685
 msgid "Find this in Google Cloud Console > APIs & Services > Credentials"
 msgstr "Finden Sie dies in der Google Cloud Console > APIs & Dienste > Anmeldedaten"
 
@@ -14263,8 +14281,12 @@ msgid "Finished journeys older than this are deleted. Contacts are never enrolle
 msgstr "Abgeschlossene Durchläufe, die älter als dieser Zeitraum sind, werden gelöscht. Kontakte werden nie zweimal in eine einmalige Automatisierung aufgenommen."
 
 #: src/services/api/permissions.ts:736
-msgid "Fire a test data-feed request for a named recipient"
-msgstr "Eine Test-Datenfeed-Anfrage für einen benannten Empfänger auslösen"
+msgid "Fire a test data-feed request (naming a contact also needs Contacts read)"
+msgstr "Eine Test-Datenfeed-Anfrage auslösen (um einen Kontakt anzugeben, ist auch das Leserecht für Kontakte nötig)"
+
+#: src/services/api/permissions.ts:736
+#~ msgid "Fire a test data-feed request for a named recipient"
+#~ msgstr "Eine Test-Datenfeed-Anfrage für einen benannten Empfänger auslösen"
 
 #: src/services/api/permissions.ts:1022
 msgid "Fire a test delivery at the subscription's URL — write, not read, because it makes the server call out"
@@ -14410,7 +14432,7 @@ msgstr "Ordnername"
 msgid "Folders"
 msgstr "Ordner"
 
-#: src/components/transactional/TransactionalDetail.tsx:379
+#: src/components/transactional/TransactionalDetail.tsx:382
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:571
 msgid "Follow workspace setting"
 msgstr "Einstellung des Arbeitsbereichs übernehmen"
@@ -14533,8 +14555,8 @@ msgstr "für Vorlagenvariablen"
 msgid "for template variables,"
 msgstr "für Vorlagenvariablen,"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:730
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:804
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:731
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:805
 msgid "For testing only"
 msgstr "Nur zum Testen"
 
@@ -14633,7 +14655,7 @@ msgstr "Von console.anthropic.com"
 msgid "From email"
 msgstr "Absender-E-Mail"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:475
+#: src/components/settings/SystemSettingsDrawer.tsx:560
 msgid "From Email"
 msgstr "Von E-Mail"
 
@@ -14653,7 +14675,7 @@ msgstr "Von Google AI Studio"
 msgid "From name"
 msgstr "Absendername"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:491
+#: src/components/settings/SystemSettingsDrawer.tsx:576
 msgid "From Name"
 msgstr "Von Name"
 
@@ -14664,6 +14686,10 @@ msgstr "Von Name (überschreiben)"
 #: src/components/integrations/LLMIntegration.tsx:162
 msgid "From platform.openai.com, or your endpoint's own key"
 msgstr "Von platform.openai.com oder der eigene Schlüssel Ihres Endpunkts"
+
+#: src/pages/AnalyticsPage.tsx:132
+msgid "From the 1st of the month to today included, in the workspace's time zone ({timezone})"
+msgstr "Vom 1. des Monats bis heute einschließlich, in der Zeitzone des Arbeitsbereichs ({timezone})"
 
 #: src/components/web_analytics/filters/RuleEditorCards.tsx:381
 msgid "From the moment you save"
@@ -14792,7 +14818,7 @@ msgstr "gemini-helium oder eine benutzerdefinierte Modell-ID"
 
 #: src/components/settings/GeneralSettings.tsx:138
 #: src/components/settings/SettingsSidebar.tsx:67
-#: src/components/settings/SystemSettingsDrawer.tsx:313
+#: src/components/settings/SystemSettingsDrawer.tsx:398
 msgid "General"
 msgstr "Allgemein"
 
@@ -14886,7 +14912,7 @@ msgstr "Geben Sie dem Segment einen Namen."
 #~ msgid "Gives this integration its own SES reputation profile and its own suppression list, so another workspace's bounces can't pause or suppress this one. AWS bills per tenant per month, based on volume."
 #~ msgstr "Gibt dieser Integration ein eigenes SES-Reputationsprofil und eine eigene Sperrliste, sodass Rückläufer eines anderen Arbeitsbereichs diesen hier nicht pausieren oder sperren können. AWS rechnet pro Mandant und Monat ab, basierend auf dem Volumen."
 
-#: src/components/broadcasts/compose/AdvancedRow.tsx:58
+#: src/components/broadcasts/compose/AdvancedRow.tsx:63
 msgctxt "data feed"
 msgid "Global"
 msgstr "Global"
@@ -15068,7 +15094,7 @@ msgstr "Gut zu wissen"
 msgid "Google Fonts"
 msgstr "Google Fonts"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:646
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:647
 msgid "Google Workspace / Gmail"
 msgstr "Google Workspace / Gmail"
 
@@ -15413,7 +15439,7 @@ msgstr "Hook-URL"
 msgid "Horizontal divider"
 msgstr "Horizontale Trennlinie"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:585
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:586
 #: src/components/setup/SmtpPanel.tsx:163
 #: src/components/transactional/ApiCommandDrawer.tsx:143
 msgid "Host"
@@ -15520,7 +15546,7 @@ msgstr "HTML-Vorschau von {0}"
 msgid "HTML table"
 msgstr "HTML-Tabelle"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:780
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:781
 msgid "HTTP webhook signing key"
 msgstr "HTTP webhook signing key"
 
@@ -16148,7 +16174,7 @@ msgstr "Inaktive Kontakte"
 #~ msgid "inbound replies"
 #~ msgstr "eingehende Antworten"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:571
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:572
 msgid "Inbound topic ARN"
 msgstr "ARN des eingehenden Topics"
 
@@ -16324,11 +16350,11 @@ msgstr "Das Tracking-Snippet installieren"
 #: src/components/integrations/LLMIntegration.tsx:173
 #: src/components/integrations/SupabaseIntegration.tsx:167
 #: src/components/integrations/TurnstileIntegration.tsx:71
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:885
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:886
 msgid "Integration"
 msgstr "Integration"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:337
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:338
 msgid "Integration created successfully"
 msgstr "Integration erfolgreich erstellt"
 
@@ -16355,7 +16381,7 @@ msgstr "Integrations-ID"
 msgid "Integration not found or not an email provider"
 msgstr "Integration nicht gefunden oder kein E-Mail-Anbieter"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:327
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:328
 msgid "Integration updated successfully"
 msgstr "Integration erfolgreich aktualisiert"
 
@@ -16374,7 +16400,7 @@ msgstr "Integrationen"
 msgid "Invalid display condition"
 msgstr "Ungültige Anzeigebedingung"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:479
+#: src/components/settings/SystemSettingsDrawer.tsx:564
 msgid "Invalid email"
 msgstr "Ungültige E-Mail-Adresse"
 
@@ -16383,7 +16409,7 @@ msgid "Invalid email format"
 msgstr "Ungültiges E-Mail-Format"
 
 #. placeholder {0}: invalid.join(', ')
-#: src/components/settings/SystemSettingsDrawer.tsx:140
+#: src/components/settings/SystemSettingsDrawer.tsx:177
 #: src/components/setup/AdministratorPanel.tsx:20
 msgid "Invalid email: {0}"
 msgstr "Ungültige E-Mail-Adresse: {0}"
@@ -16645,7 +16671,7 @@ msgstr "isoliert"
 msgid "isolation requested but not provisioned"
 msgstr "Isolierung angefordert, aber nicht bereitgestellt"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:630
+#: src/components/settings/SystemSettingsDrawer.tsx:715
 #: src/components/setup/SsoPanel.tsx:66
 msgid "Issuer URL"
 msgstr "Issuer-URL"
@@ -16811,7 +16837,7 @@ msgstr "sein Hauptunternehmen"
 msgid "Its name and its template are set by the integration. You can change the description and the tracking."
 msgstr "Name und Vorlage werden von der Integration festgelegt. Sie können die Beschreibung und das Tracking ändern."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:462
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:463
 msgid "Its own SES reputation and suppression list, so another workspace's bounces can't pause this one"
 msgstr "Eigene SES-Reputation und Sperrliste, damit die Bounces eines anderen Arbeitsbereichs diesen nicht pausieren können"
 
@@ -16891,11 +16917,12 @@ msgstr "Blocksatz"
 #: src/components/blog/CategoryDrawer.tsx:156
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:237
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:275
-#: src/components/layout/SaveBar.tsx:122
+#: src/components/layout/SaveBar.tsx:125
 #: src/components/lists/ListDrawer.tsx:215
 #: src/components/segment/SegmentDrawer.tsx:183
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:853
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:854
 #: src/components/settings/integrations/FallbackPanel.tsx:143
+#: src/components/settings/SystemSettingsDrawer.tsx:238
 #: src/components/templates/CreateTemplateDrawer.tsx:721
 #: src/components/templates/CreateTemplateDrawer.tsx:899
 #: src/components/templates/useTemplateConflictModal.tsx:43
@@ -16924,7 +16951,7 @@ msgstr "Import fortsetzen"
 #~ msgid "Keep it at or below your provider's limit, minus your transactional traffic."
 #~ msgstr "Halten Sie sie bei oder unter dem Limit Ihres Anbieters, abzüglich Ihres transaktionalen Traffics."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:987
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:988
 msgid "Keep it at or below your provider's limit."
 msgstr "Bleiben Sie höchstens beim Limit Ihres Anbieters."
 
@@ -16984,7 +17011,7 @@ msgstr "Schlüssel kopiert"
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:247
 #: src/mobile/contacts/MobileContactSheet.tsx:151
 #: src/mobile/pages/MobileWebAnalyticsPage.tsx:159
-#: src/mobile/transactional/MobileTransactionalDetail.tsx:128
+#: src/mobile/transactional/MobileTransactionalDetail.tsx:129
 msgid "Key figures"
 msgstr "Kennzahlen"
 
@@ -17199,7 +17226,7 @@ msgstr "Letzte Verknüpfung"
 msgid "Last Name"
 msgstr "Nachname"
 
-#: src/components/transactional/TransactionalTable.tsx:244
+#: src/components/transactional/TransactionalTable.tsx:252
 msgid "Last sent"
 msgstr "Zuletzt gesendet"
 
@@ -17266,7 +17293,7 @@ msgstr "Leer lassen, um den bestehenden geheimen Schlüssel zu behalten"
 msgid "Leave blank to use the default Firecrawl API (api.firecrawl.dev)"
 msgstr "Leer lassen, um die Standard-Firecrawl-API zu verwenden (api.firecrawl.dev)"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:701
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:702
 msgid "Leave empty for a server that takes mail without login"
 msgstr "Leer lassen für einen Server, der E-Mails ohne Anmeldung annimmt"
 
@@ -17274,7 +17301,7 @@ msgstr "Leer lassen für einen Server, der E-Mails ohne Anmeldung annimmt"
 msgid "Leave empty for full container width"
 msgstr "Leer lassen für volle Container-Breite"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:680
+#: src/components/settings/SystemSettingsDrawer.tsx:765
 msgid "Leave empty to derive it from the API endpoint. Set it when the callback is reached through a proxy or a vanity domain."
 msgstr "Leer lassen, um sie aus dem API-Endpunkt abzuleiten. Nur setzen, wenn der Callback über einen Proxy oder eine eigene Domain erreicht wird."
 
@@ -17286,15 +17313,19 @@ msgstr "Leer lassen, um den Absender der Vorlage zu behalten. Es werden nur die 
 msgid "Leave empty to remove the role."
 msgstr "Leer lassen, um die Rolle zu entfernen."
 
+#: src/components/broadcasts/RecipientFeedSettings.tsx:180
+msgid "Leave empty to test with a sample contact."
+msgstr "Leer lassen, um mit einem Beispielkontakt zu testen."
+
 #: src/components/automations/config/TriggerConfigForm.tsx:346
 msgid "Leave empty to trigger on any field change"
 msgstr "Leer lassen, um bei jeder Feldänderung auszulösen"
 
 #: src/components/broadcasts/RecipientFeedSettings.tsx:168
-msgid "Leave empty to use a random contact from the broadcast audience."
-msgstr "Leer lassen, um einen zufälligen Kontakt aus der Zielgruppe der Kampagne zu verwenden."
+#~ msgid "Leave empty to use a random contact from the broadcast audience."
+#~ msgstr "Leer lassen, um einen zufälligen Kontakt aus der Zielgruppe der Kampagne zu verwenden."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:490
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:491
 msgid "Leave empty to use the one {brand} manages for this integration."
 msgstr "Leer lassen, um den zu verwenden, den {brand} für diese Integration verwaltet."
 
@@ -18231,7 +18262,7 @@ msgstr "Magenta"
 msgid "Magic code sent to your email"
 msgstr "Magic-Code wurde an Ihre E-Mail gesendet"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:651
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:652
 msgid "Mailbox address"
 msgstr "Postfachadresse"
 
@@ -18239,7 +18270,7 @@ msgstr "Postfachadresse"
 msgid "Mailgun"
 msgstr "Mailgun"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:778
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:779
 msgid "Mailgun › API security › HTTP webhook signing key. It proves that events come from Mailgun"
 msgstr "Mailgun › API security › HTTP webhook signing key. Er belegt, dass Ereignisse von Mailgun stammen"
 
@@ -18259,7 +18290,7 @@ msgstr "Verteilerlisten, ihre Einstellungen und Statistiken sowie die Mitgliedsc
 msgid "Mailjet"
 msgstr "Mailjet"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:793
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:794
 msgid "Mailjet › Account settings › API keys"
 msgstr "Mailjet › Account settings › API keys"
 
@@ -18300,7 +18331,7 @@ msgstr "Eine Theme-Version auf der öffentlichen Domain des Blogs live schalten 
 msgid "Make an automation live and install its database trigger, so contacts begin flowing through it"
 msgstr "Eine Automatisierung live schalten und ihren Datenbank-Trigger installieren, sodass Kontakte hindurchzulaufen beginnen"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:927
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:928
 msgid "Make default"
 msgstr "Als Standard festlegen"
 
@@ -18345,7 +18376,7 @@ msgstr "Domains verwalten"
 msgid "managed"
 msgstr "verwaltet"
 
-#: src/components/transactional/TransactionalDetail.tsx:429
+#: src/components/transactional/TransactionalDetail.tsx:432
 msgid "Managed by"
 msgstr "Verwaltet von"
 
@@ -18706,7 +18737,7 @@ msgstr "Nachrichten-ID"
 msgid "Message not found"
 msgstr "Nachricht nicht gefunden"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:744
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:745
 #: src/components/settings/integrations/providerDetails.ts:141
 msgid "Message stream"
 msgstr "Nachrichtenstream"
@@ -18754,8 +18785,8 @@ msgstr "Metadaten"
 msgid "Metadata"
 msgstr "Metadaten"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:621
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:624
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:622
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:625
 msgid "Method"
 msgstr "Methode"
 
@@ -18767,7 +18798,7 @@ msgstr "Metriken"
 msgid "Metrics and dimensions"
 msgstr "Metriken und Dimensionen"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:645
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:646
 msgid "Microsoft 365 / Office 365"
 msgstr "Microsoft 365 / Office 365"
 
@@ -18999,8 +19030,8 @@ msgstr "Mehr"
 #: src/components/file_manager/FileExplorer.tsx:1129
 #: src/components/settings/AppsSettings.tsx:83
 #: src/components/settings/integrations/EmailProviderCard.tsx:396
-#: src/components/transactional/TransactionalDetail.tsx:362
-#: src/components/transactional/TransactionalTable.tsx:348
+#: src/components/transactional/TransactionalDetail.tsx:365
+#: src/components/transactional/TransactionalTable.tsx:356
 #: src/pages/TemplatesPage.tsx:493
 msgid "More actions"
 msgstr "Weitere Aktionen"
@@ -19044,8 +19075,8 @@ msgstr "{name} verschieben"
 msgid "Moved block {blockId} to {newParentId}"
 msgstr "Block {blockId} nach {newParentId} verschoben"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:634
-#: src/components/settings/SystemSettingsDrawer.tsx:676
+#: src/components/settings/SystemSettingsDrawer.tsx:719
+#: src/components/settings/SystemSettingsDrawer.tsx:761
 #: src/components/setup/SsoPanel.tsx:70
 msgid "Must be a valid https URL"
 msgstr "Muss eine gültige https-URL sein"
@@ -19074,7 +19105,7 @@ msgstr "Mein Webhook"
 #~ msgid "my-custom-class"
 #~ msgstr "meine-benutzerdefinierte-klasse"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:538
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:539
 msgid "my-tenant"
 msgstr "my-tenant"
 
@@ -19100,8 +19131,8 @@ msgstr "N/V"
 #: src/components/settings/GeneralSettings.tsx:160
 #: src/components/settings/GeneralSettings.tsx:189
 #: src/components/settings/GeneralSettings.tsx:266
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:887
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:1025
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:888
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:1026
 #: src/components/settings/WebhooksSettings.tsx:531
 #: src/components/settings/WorkspaceMembers.tsx:316
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:412
@@ -19135,7 +19166,7 @@ msgstr "Name und Slug"
 msgid "Name and slug required"
 msgstr "Name und Slug erforderlich"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:1025
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:1026
 #: src/components/web_analytics/filters/FilterFormDrawer.tsx:205
 msgid "Name is required"
 msgstr "Name ist erforderlich"
@@ -19149,7 +19180,7 @@ msgstr "Name muss weniger als 255 Zeichen haben"
 msgid "Name or email"
 msgstr "Name oder E-Mail"
 
-#: src/pages/TransactionalNotificationsPage.tsx:385
+#: src/pages/TransactionalNotificationsPage.tsx:390
 msgid "Name or ID"
 msgstr "Name oder ID"
 
@@ -19202,7 +19233,7 @@ msgstr "Benennt diese Verbindung in {brand} und den API-Schlüssel, den sie unte
 #~ msgid "Names this connection in Notifuse, and the API key it creates in Settings → Team."
 #~ msgstr "Benennt diese Verbindung in Notifuse und den API-Schlüssel, den sie unter Einstellungen → Team erstellt."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:486
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:487
 msgid "Names you manage yourself in AWS"
 msgstr "Namen, die Sie selbst in AWS verwalten"
 
@@ -19222,7 +19253,7 @@ msgstr "Navigationsleiste"
 msgid "Needed first: the blog is served at its root"
 msgstr "Zuerst nötig: Der Blog wird unter seiner Wurzel ausgeliefert"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:474
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:475
 msgid "Needs these extra IAM permissions: ses:CreateTenant, ses:CreateTenantResourceAssociation, ses:GetTenant, ses:PutTenantSuppressionAttributes, ses:ListEmailIdentities. Add ses:ListTenants and ses:ListTenantResources for the pickers below, and ses:DeleteTenant plus ses:DeleteTenantResourceAssociation so the tenant is removed with the integration instead of billing forever."
 msgstr "Benötigt diese zusätzlichen IAM-Berechtigungen: ses:CreateTenant, ses:CreateTenantResourceAssociation, ses:GetTenant, ses:PutTenantSuppressionAttributes, ses:ListEmailIdentities. Fügen Sie ses:ListTenants und ses:ListTenantResources für die Auswahlfelder unten hinzu sowie ses:DeleteTenant und ses:DeleteTenantResourceAssociation, damit der Mandant zusammen mit der Integration entfernt wird, statt ewig weiter abgerechnet zu werden."
 
@@ -19268,7 +19299,7 @@ msgstr "Neuer Block"
 
 #: src/components/analytics/GetStartedChecklist.tsx:222
 #: src/components/analytics/UpcomingSends.tsx:114
-#: src/pages/AnalyticsPage.tsx:190
+#: src/pages/AnalyticsPage.tsx:200
 #: src/pages/BroadcastsPage.tsx:215
 msgid "New broadcast"
 msgstr "Neue Kampagne"
@@ -19766,7 +19797,7 @@ msgstr "Keine Dekoration"
 msgid "No default sender configured"
 msgstr "Kein Standard-Absender konfiguriert"
 
-#: src/components/analytics/DashboardKpis.tsx:308
+#: src/components/analytics/DashboardKpis.tsx:312
 msgid "No delivery events"
 msgstr "Keine Zustellungsereignisse"
 
@@ -19831,7 +19862,7 @@ msgid "No email integrations available. Please configure one in Settings."
 msgstr "Keine E-Mail-Integrationen verfügbar. Bitte konfigurieren Sie eine in den Einstellungen."
 
 #: src/components/settings/integrations/DeprecatedPill.tsx:14
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:789
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:790
 msgid "No email leaves through Mailjet any more: it replaces the unsubscribe links."
 msgstr "Über Mailjet werden keine E-Mails mehr gesendet: Es ersetzt die Abmeldelinks."
 
@@ -20086,7 +20117,7 @@ msgstr "Kein Name"
 msgid "No notes"
 msgstr "Keine Notizen"
 
-#: src/pages/TransactionalNotificationsPage.tsx:394
+#: src/pages/TransactionalNotificationsPage.tsx:399
 msgid "No notifications match"
 msgstr "Keine passenden Benachrichtigungen"
 
@@ -20098,7 +20129,7 @@ msgstr "Keine passenden Benachrichtigungen"
 #~ msgid "No Notifuse account is linked to that identity. If you were invited, open the link in your invitation email; otherwise ask an administrator to invite you."
 #~ msgstr "Mit dieser Identität ist kein Notifuse-Konto verknüpft. Wenn Sie eingeladen wurden, öffnen Sie den Link in Ihrer Einladungs-E-Mail; andernfalls bitten Sie einen Administrator, Sie einzuladen."
 
-#: src/components/transactional/TransactionalDetail.tsx:376
+#: src/components/transactional/TransactionalDetail.tsx:379
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:572
 msgid "No open or click tracking, keep UTM parameters"
 msgstr "Kein Öffnungs- oder Klick-Tracking, UTM-Parameter behalten"
@@ -20254,18 +20285,18 @@ msgstr "Noch keine Segmente"
 
 #: src/components/templates/TemplateSelectorModal.tsx:646
 #: src/components/transactional/NotificationChecks.tsx:182
-#: src/components/transactional/TransactionalDetail.tsx:314
+#: src/components/transactional/TransactionalDetail.tsx:317
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:322
 msgid "No sender"
 msgstr "Kein Absender"
 
 #: src/components/settings/integrations/EmailProviderCard.tsx:328
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:961
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:962
 msgid "No senders configured"
 msgstr "Keine Absender konfiguriert"
 
-#: src/components/transactional/SendsPerDayChart.tsx:170
-#: src/mobile/transactional/MobileTransactionalDetail.tsx:158
+#: src/components/transactional/SendsPerDayChart.tsx:166
+#: src/mobile/transactional/MobileTransactionalDetail.tsx:159
 msgid "No sends in this period"
 msgstr "Keine Versände in diesem Zeitraum"
 
@@ -20409,11 +20440,11 @@ msgstr "Kein Anbieter für transaktionale E-Mails"
 msgid "No transactional email provider. Notifications can't be sent until you choose one."
 msgstr "Kein Anbieter für Transaktions-E-Mails. Benachrichtigungen können erst gesendet werden, wenn Sie einen auswählen."
 
-#: src/pages/TransactionalNotificationsPage.tsx:370
+#: src/pages/TransactionalNotificationsPage.tsx:375
 msgid "No transactional notifications found"
 msgstr "Keine transaktionalen Benachrichtigungen gefunden"
 
-#: src/mobile/pages/MobileTransactionalPage.tsx:158
+#: src/mobile/pages/MobileTransactionalPage.tsx:160
 msgid "No transactional notifications yet"
 msgstr "Noch keine transaktionalen Benachrichtigungen"
 
@@ -20508,7 +20539,7 @@ msgstr "keine"
 #: src/components/email_builder/ui/fields/ColorField.tsx:93
 #: src/components/integrations/LLMIntegration.tsx:257
 #: src/components/settings/data_retention/DataRetentionSettings.tsx:413
-#: src/components/transactional/TransactionalDetail.tsx:383
+#: src/components/transactional/TransactionalDetail.tsx:386
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:335
 msgid "None"
 msgstr "Keine"
@@ -20694,7 +20725,7 @@ msgstr "Nicht passend"
 msgid "Not named"
 msgstr "Ohne Namen"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:266
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:267
 msgid "Not now"
 msgstr "Jetzt nicht"
 
@@ -20762,9 +20793,9 @@ msgstr "Nicht getestet"
 #: src/components/broadcasts/detail/BroadcastAside.tsx:181
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:50
 #: src/components/settings/EmailTrackingSettings.tsx:154
-#: src/components/transactional/TransactionalDetail.tsx:203
-#: src/components/transactional/TransactionalTable.tsx:61
-#: src/pages/TransactionalNotificationsPage.tsx:272
+#: src/components/transactional/TransactionalDetail.tsx:206
+#: src/components/transactional/TransactionalTable.tsx:68
+#: src/pages/TransactionalNotificationsPage.tsx:277
 msgid "Not tracked"
 msgstr "Nicht getrackt"
 
@@ -20848,12 +20879,16 @@ msgstr "Nichts belegt, dass die empfangenen Ereignisse von {providerName} stamme
 msgid "Nothing proves that the events received come from Mailgun. Add its webhook signing key."
 msgstr "Nichts belegt, dass die empfangenen Ereignisse von Mailgun stammen. Fügen Sie den Webhook-Signaturschlüssel hinzu."
 
+#: src/components/settings/SystemSettingsDrawer.tsx:365
+msgid "Nothing was saved. Check the field marked in red."
+msgstr "Es wurde nichts gespeichert. Prüfen Sie das rot markierte Feld."
+
 #: src/pages/OAuthAuthorizePage.tsx:197
 msgid "Nothing was shared with the application. The server's administrator can turn it on."
 msgstr "Mit der Anwendung wurde nichts geteilt. Der Administrator des Servers kann es einschalten."
 
 #: src/components/templates/TemplateSelectorModal.tsx:708
-#: src/components/transactional/TransactionalTable.tsx:155
+#: src/components/transactional/TransactionalTable.tsx:163
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:408
 msgid "Notification"
 msgstr "Benachrichtigung"
@@ -20875,7 +20910,7 @@ msgstr "Benachrichtigung erfolgreich erstellt"
 msgid "Notification name must be at most {TRANSACTIONAL_NAME_MAX_LENGTH} characters long"
 msgstr "Benachrichtigungsname darf höchstens {TRANSACTIONAL_NAME_MAX_LENGTH} Zeichen lang sein"
 
-#: src/components/transactional/TransactionalDetail.tsx:105
+#: src/components/transactional/TransactionalDetail.tsx:106
 #: src/mobile/transactional/MobileTransactionalDetail.tsx:51
 msgid "Notification not found"
 msgstr "Benachrichtigung nicht gefunden"
@@ -20888,7 +20923,7 @@ msgstr "Benachrichtigung erfolgreich aktualisiert"
 msgid "Notifications and subscription confirmations"
 msgstr "Benachrichtigungen und Anmeldebestätigungen"
 
-#: src/mobile/pages/MobileTransactionalPage.tsx:159
+#: src/mobile/pages/MobileTransactionalPage.tsx:161
 msgid "Notifications are created on a computer"
 msgstr "Benachrichtigungen werden am Computer erstellt"
 
@@ -20964,7 +20999,7 @@ msgstr "Notifuse ist bereit"
 #~ msgid "Notifuse will create a tenant in your AWS account, give it its own suppression list, and associate this integration's configuration set and sender identities with it. AWS bills per tenant per month, based on volume."
 #~ msgstr "Notifuse erstellt einen Mandanten in Ihrem AWS-Konto, gibt ihm eine eigene Sperrliste und verknüpft den Konfigurationssatz und die Absenderidentitäten dieser Integration damit. AWS rechnet pro Mandant und Monat ab, basierend auf dem Volumen."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:501
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:502
 msgid "notifuse-…"
 msgstr "notifuse-…"
 
@@ -21034,12 +21069,12 @@ msgstr "OAuth2 ({oauthProvider})"
 msgid "OAuth2 client secret"
 msgstr "OAuth2-Client-Secret"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:621
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:622
 msgid "OAuth2 for Microsoft 365 or Google Workspace mailboxes"
 msgstr "OAuth2 für Postfächer von Microsoft 365 oder Google Workspace"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:635
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:641
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:636
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:642
 msgid "OAuth2 provider"
 msgstr "OAuth2-Anbieter"
 
@@ -21059,7 +21094,7 @@ msgstr "Objektschlüssel: {segment}"
 msgid "Oblique"
 msgstr "Schräg"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:690
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:691
 msgid "Obtain this using the OAuth2 playground or your own OAuth flow"
 msgstr "Erhalten Sie dies über den OAuth2-Playground oder Ihren eigenen OAuth-Flow"
 
@@ -21096,7 +21131,7 @@ msgstr "von {total} eindeutigen E-Mails"
 msgid "of {tracked} tracked"
 msgstr "von {tracked} erfasst"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:446
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:447
 msgid "Of an IAM user allowed to send with SES"
 msgstr "Eines IAM-Benutzers, der über SES senden darf"
 
@@ -21127,14 +21162,14 @@ msgstr "aus"
 #: src/components/settings/BlogSettings.tsx:334
 #: src/components/settings/data_retention/categoryText.ts:31
 #: src/components/settings/data_retention/DataRetentionSettings.tsx:164
-#: src/components/settings/data_retention/RetentionDefaultsSection.tsx:94
+#: src/components/settings/data_retention/RetentionDefaultsSection.tsx:128
 #: src/components/settings/EmailTrackingSettings.tsx:140
 #: src/components/settings/MCPSettings.tsx:319
 #: src/components/settings/SignupProtectionSettings.tsx:227
 #: src/components/setup/setupHooks.ts:54
-#: src/components/transactional/TransactionalDetail.tsx:373
-#: src/components/transactional/TransactionalDetail.tsx:412
-#: src/components/transactional/TransactionalDetail.tsx:416
+#: src/components/transactional/TransactionalDetail.tsx:376
+#: src/components/transactional/TransactionalDetail.tsx:415
+#: src/components/transactional/TransactionalDetail.tsx:419
 #: src/components/two_factor/AccountSecurityPanel.tsx:147
 msgid "Off"
 msgstr "Aus"
@@ -21168,7 +21203,7 @@ msgstr "an"
 #: src/components/settings/MCPSettings.tsx:319
 #: src/components/settings/SignupProtectionSettings.tsx:227
 #: src/components/setup/setupHooks.ts:64
-#: src/components/transactional/TransactionalDetail.tsx:373
+#: src/components/transactional/TransactionalDetail.tsx:376
 #: src/components/two_factor/AccountSecurityPanel.tsx:163
 msgid "On"
 msgstr "An"
@@ -21186,7 +21221,7 @@ msgstr "Auf Mobilgeräten nimmt das Bild die volle Breite ein, auch wenn eine Br
 msgid "On the card"
 msgstr "Auf der Karte"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:888
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:889
 msgid "On the card, and in every sender picker"
 msgstr "Auf der Karte und in jeder Absenderauswahl"
 
@@ -21198,11 +21233,11 @@ msgstr "Auf der Karte und auf den Benachrichtigungen, die sie erstellt"
 msgid "On this page"
 msgstr "Auf dieser Seite"
 
-#: src/pages/TransactionalNotificationsPage.tsx:272
+#: src/pages/TransactionalNotificationsPage.tsx:277
 msgid "On tracked emails"
 msgstr "Bei getrackten E-Mails"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:601
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:602
 msgid "On: STARTTLS, or TLS from the first byte on port 465. Off: plain text"
 msgstr "An: STARTTLS oder TLS ab dem ersten Byte auf Port 465. Aus: Klartext"
 
@@ -21216,7 +21251,7 @@ msgstr "Einmal"
 msgid "Once per contact"
 msgstr "Einmal pro Kontakt"
 
-#: src/components/analytics/DashboardKpis.tsx:361
+#: src/components/analytics/DashboardKpis.tsx:365
 msgid "Once your site is tracked"
 msgstr "Sobald Ihre Website getrackt wird"
 
@@ -21228,7 +21263,7 @@ msgstr "Eine Spalte enthält die E-Mail-Adressen"
 msgid "One endpoint, but it is the whole assistant: /api/llm.chat streams through the workspace's own provider integration, on the workspace's own billing. When a Firecrawl integration is configured it also lets the assistant run the scrape and search tools from the server, so this grant reaches the open web through your credentials."
 msgstr "Ein einziger Endpunkt, aber es ist der gesamte Assistent: /api/llm.chat streamt über die eigene Anbieter-Integration des Arbeitsbereichs und auf dessen Rechnung. Wenn eine Firecrawl-Integration konfiguriert ist, erlaubt diese Berechtigung dem Assistenten außerdem, die Scrape- und Such-Tools vom Server aus auszuführen — sie reicht also über Ihre Zugangsdaten bis ins offene Web."
 
-#: src/components/broadcasts/compose/AdvancedRow.tsx:74
+#: src/components/broadcasts/compose/AdvancedRow.tsx:81
 msgid "One HTTPS call per contact before sending, in the recipient_feed variable"
 msgstr "Ein HTTPS-Aufruf pro Kontakt vor dem Versand, in der Variable recipient_feed"
 
@@ -21310,7 +21345,7 @@ msgstr "Nur Kontakte aufnehmen, die diesen Bedingungen entsprechen."
 #~ msgid "Only enroll contacts matching these conditions. Optional."
 #~ msgstr ""
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:572
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:573
 msgid "Only for a receipt rule you set up yourself; registering webhooks fills it"
 msgstr "Nur für eine Empfangsregel, die Sie selbst einrichten; das Registrieren der Webhooks füllt es aus"
 
@@ -21318,8 +21353,8 @@ msgstr "Nur für eine Empfangsregel, die Sie selbst einrichten; das Registrieren
 msgid "Only for rows without a company, and only to a company that already exists. Public email domains (gmail.com…) link nothing."
 msgstr "Nur für Zeilen ohne Unternehmen und nur mit einem bereits vorhandenen Unternehmen. Öffentliche E-Mail-Domains (gmail.com…) verknüpfen nichts."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:564
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:820
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:565
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:821
 msgid "Only for webhooks you set up yourself; registering webhooks fills it"
 msgstr "Nur für Webhooks, die Sie selbst einrichten; das Registrieren der Webhooks füllt es aus"
 
@@ -21499,7 +21534,7 @@ msgstr "Einen Audit-Eintrag mit seinen Vorher/Nachher-Änderungen öffnen"
 msgid "open rate"
 msgstr "Öffnungsrate"
 
-#: src/components/analytics/DashboardKpis.tsx:318
+#: src/components/analytics/DashboardKpis.tsx:322
 #: src/components/automations/list/AutomationsTable.tsx:250
 #: src/components/broadcasts/BroadcastKpis.tsx:140
 #: src/components/broadcasts/BroadcastsTable.tsx:281
@@ -21507,9 +21542,9 @@ msgstr "Öffnungsrate"
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:72
 #: src/components/contacts/sheet/ContactKpis.tsx:45
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:242
-#: src/mobile/pages/MobileTransactionalPage.tsx:207
-#: src/mobile/transactional/MobileTransactionalDetail.tsx:131
-#: src/pages/TransactionalNotificationsPage.tsx:294
+#: src/mobile/pages/MobileTransactionalPage.tsx:210
+#: src/mobile/transactional/MobileTransactionalDetail.tsx:132
+#: src/pages/TransactionalNotificationsPage.tsx:299
 msgid "Open rate"
 msgstr "Öffnungsrate"
 
@@ -21596,7 +21631,7 @@ msgstr "Webhook-Einstellungen öffnen"
 #: src/components/logs/MessagesTab.tsx:291
 #: src/components/logs/MessagesTab.tsx:974
 #: src/components/messages/MessageHistoryTable.tsx:352
-#: src/components/transactional/TransactionalDetail.tsx:217
+#: src/components/transactional/TransactionalDetail.tsx:220
 #: src/mobile/contacts/MobileContactSheet.tsx:153
 #: src/mobile/logs/MobileMessageDetail.tsx:126
 #: src/mobile/pages/MobileLogsPage.tsx:170
@@ -21629,8 +21664,8 @@ msgstr "Hat eine E-Mail geöffnet"
 #: src/components/contacts/TrackingConsent.tsx:199
 #: src/components/settings/EmailTrackingSettings.tsx:147
 #: src/components/settings/EmailTrackingSettings.tsx:169
-#: src/components/transactional/TransactionalDetail.tsx:411
-#: src/components/transactional/TransactionalTable.tsx:206
+#: src/components/transactional/TransactionalDetail.tsx:414
+#: src/components/transactional/TransactionalTable.tsx:214
 msgid "Opens"
 msgstr "Öffnungen"
 
@@ -21777,9 +21812,9 @@ msgstr "optional"
 #: src/components/analytics/GetStartedChecklist.tsx:387
 #: src/components/contacts/csv-import/ColumnsStep.tsx:230
 #: src/components/contacts/csv-import/ColumnsStep.tsx:248
-#: src/components/settings/SystemSettingsDrawer.tsx:453
-#: src/components/settings/SystemSettingsDrawer.tsx:466
-#: src/components/settings/SystemSettingsDrawer.tsx:521
+#: src/components/settings/SystemSettingsDrawer.tsx:538
+#: src/components/settings/SystemSettingsDrawer.tsx:551
+#: src/components/settings/SystemSettingsDrawer.tsx:606
 #: src/components/setup/SmtpPanel.tsx:195
 #: src/components/setup/SmtpPanel.tsx:204
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:627
@@ -22108,14 +22143,14 @@ msgstr "Partition {0} von {partitionTotal}"
 msgid "Partitions already rewritten keep their new values."
 msgstr "Bereits neu geschriebene Partitionen behalten ihre neuen Werte."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:705
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:706
 #: src/components/settings/integrations/providerDetails.ts:22
 #: src/components/setup/SmtpPanel.tsx:200
 #: src/components/transactional/ApiCommandDrawer.tsx:147
 msgid "Password"
 msgstr "Passwort"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:707
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:708
 msgid "Password (optional)"
 msgstr "Passwort (optional)"
 
@@ -22306,7 +22341,7 @@ msgid "Payment receipt"
 msgstr "Zahlungsbeleg"
 
 #. placeholder {0}: formatSeriesDay(peak, i18n.locale)
-#: src/components/transactional/TransactionalDetail.tsx:262
+#: src/components/transactional/TransactionalDetail.tsx:265
 msgid "Peak on {0}"
 msgstr "Spitze am {0}"
 
@@ -22357,7 +22392,7 @@ msgstr "Klickdaten pro Link sind nicht verfügbar."
 #~ msgid "Per-link tracking only covers clicks recorded after this feature was enabled. Older clicks are counted in the aggregate Clicks stat only. Each message records up to 50 distinct URLs."
 #~ msgstr ""
 
-#: src/components/broadcasts/compose/AdvancedRow.tsx:73
+#: src/components/broadcasts/compose/AdvancedRow.tsx:78
 msgctxt "data feed"
 msgid "Per-recipient"
 msgstr "Pro Empfänger"
@@ -22381,7 +22416,7 @@ msgstr "Pro Empfänger"
 #: src/components/automations/stats/StatsControl.tsx:38
 #: src/components/logs/PeriodChip.tsx:44
 #: src/mobile/automations/MobileAutomationDetail.tsx:63
-#: src/mobile/pages/MobileDashboardPage.tsx:102
+#: src/mobile/pages/MobileDashboardPage.tsx:105
 #: src/mobile/pages/MobileLogsPage.tsx:245
 #: src/mobile/pages/MobileTransactionalPage.tsx:64
 #: src/mobile/pages/MobileWebAnalyticsPage.tsx:78
@@ -22567,7 +22602,7 @@ msgstr "Wiedergabeoptionen"
 msgid "Please add at least one author"
 msgstr "Bitte fügen Sie mindestens einen Autor hinzu"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:306
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:307
 msgid "Please add at least one sender before saving"
 msgstr "Bitte fügen Sie mindestens einen Absender hinzu, bevor Sie speichern"
 
@@ -22644,7 +22679,7 @@ msgstr "Bitte geben Sie einen Beitragstitel ein"
 #~ msgid "Please enter a property name"
 #~ msgstr "Bitte geben Sie einen Eigenschaftsnamen ein"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:981
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:982
 msgid "Please enter a rate limit"
 msgstr "Bitte geben Sie ein Ratenlimit ein"
 
@@ -22669,7 +22704,7 @@ msgid "Please enter a valid 6-digit code!"
 msgstr "Bitte geben Sie einen gültigen 6-stelligen Code ein!"
 
 #: src/components/contacts/ContactUpsertDrawer.tsx:586
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:1020
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:1021
 msgid "Please enter a valid email"
 msgstr "Bitte geben Sie eine gültige E-Mail ein"
 
@@ -22747,7 +22782,7 @@ msgstr "Bitte geben Sie den Arbeitsbereichsnamen ein"
 msgid "Please enter your API key"
 msgstr "Bitte geben Sie Ihren API-Schlüssel ein"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:365
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:366
 msgid "Please fill in all required fields before testing"
 msgstr "Bitte füllen Sie vor dem Testen alle Pflichtfelder aus"
 
@@ -22839,7 +22874,7 @@ msgstr "Bitte wählen Sie einen Ereignistyp"
 msgid "Please select an MJML file"
 msgstr "Bitte wählen Sie eine MJML-Datei"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:638
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:639
 msgid "Please select an OAuth2 provider"
 msgstr "Bitte wählen Sie einen OAuth2-Anbieter"
 
@@ -22872,8 +22907,8 @@ msgstr "Bitte wählen Sie ein Modell aus oder geben Sie eines ein"
 msgid "Popular Google Font"
 msgstr "Beliebte Google-Schriftart"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:591
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:595
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:592
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:596
 #: src/components/setup/SmtpPanel.tsx:171
 #: src/components/transactional/ApiCommandDrawer.tsx:144
 msgid "Port"
@@ -22883,8 +22918,8 @@ msgstr "Port"
 #~ msgid "Port for the SMTP bridge server (default: 587)"
 #~ msgstr "Port für den SMTP-Relay-Server (Standard: 587)"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:413
-#: src/components/settings/SystemSettingsDrawer.tsx:566
+#: src/components/settings/SystemSettingsDrawer.tsx:498
+#: src/components/settings/SystemSettingsDrawer.tsx:651
 msgid "Port must be 1-65535"
 msgstr "Der Port muss zwischen 1 und 65535 liegen"
 
@@ -22950,11 +22985,11 @@ msgstr "Postleitzahl"
 msgid "Postmark"
 msgstr "Postmark"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:739
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:740
 msgid "Postmark › your server › API Tokens"
 msgstr "Postmark › Ihr Server › API Tokens"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:745
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:746
 msgid "Postmark Message Stream ID (e.g. \"outbound\" for transactional, \"broadcast\" for marketing)"
 msgstr "Postmark Message Stream-ID (z.B. \"outbound\" für transaktional, \"broadcast\" für Marketing)"
 
@@ -23091,7 +23126,7 @@ msgstr "Vorschau-Ergebnisse"
 
 #: src/components/broadcasts/detail/AbTestPanel.tsx:186
 #: src/components/broadcasts/detail/AbTestPanel.tsx:187
-#: src/components/transactional/TransactionalTable.tsx:294
+#: src/components/transactional/TransactionalTable.tsx:302
 msgid "Preview template"
 msgstr "Vorlage vorschauen"
 
@@ -23182,6 +23217,8 @@ msgid "Previous 91 days"
 msgstr "Vorherige 91 Tage"
 
 #: src/components/web_analytics/usePeriodLabels.ts:19
+#: src/mobile/pages/MobileDashboardPage.tsx:97
+#: src/pages/AnalyticsPage.tsx:155
 msgid "Previous month"
 msgstr "Vorheriger Monat"
 
@@ -23491,7 +23528,7 @@ msgstr "Hat das Einlesen der früheren Aktivität in <0>{target}</0> neu gestart
 #~ msgid "Rate for marketing"
 #~ msgstr "Rate für Marketing"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:974
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:975
 #: src/components/settings/integrations/providerDetails.ts:159
 msgid "Rate limit"
 msgstr "Ratenlimit"
@@ -23508,7 +23545,7 @@ msgstr "Ratenlimit"
 #~ msgid "Rate limit for marketing emails (emails per minute)"
 #~ msgstr "Ratenlimit für Marketing-E-Mails (E-Mails pro Minute)"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:982
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:983
 msgid "Rate limit must be at least 1"
 msgstr "Das Ratenlimit muss mindestens 1 sein"
 
@@ -23851,11 +23888,11 @@ msgstr "Hat das Segment <0>{target}</0> neu berechnet"
 msgid "Received"
 msgstr "Empfangen"
 
-#: src/components/analytics/DashboardKpis.tsx:319
+#: src/components/analytics/DashboardKpis.tsx:323
 msgid "Recent emails may still be clicked"
 msgstr "Neuere E-Mails können noch angeklickt werden"
 
-#: src/components/analytics/DashboardKpis.tsx:318
+#: src/components/analytics/DashboardKpis.tsx:322
 msgid "Recent emails may still be opened"
 msgstr "Neuere E-Mails können noch geöffnet werden"
 
@@ -23891,7 +23928,7 @@ msgstr "Empfänger"
 msgid "Recipient Email"
 msgstr "Empfänger-E-Mail"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:72
+#: src/components/broadcasts/RecipientFeedSettings.tsx:75
 msgid "Recipient feed test completed successfully"
 msgstr "Feed-Test für Empfänger erfolgreich abgeschlossen"
 
@@ -24004,7 +24041,7 @@ msgstr "Wiederherstellungscodes kopiert"
 msgid "Red"
 msgstr "Rot"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:674
+#: src/components/settings/SystemSettingsDrawer.tsx:759
 #: src/components/setup/SsoPanel.tsx:101
 #: src/components/setup/SsoPanel.tsx:107
 #: src/components/setup/SsoPanel.tsx:114
@@ -24110,15 +24147,15 @@ msgstr "Den Daten-Feed der Kampagne aktualisieren, indem die konfigurierte exter
 msgid "Refresh the list"
 msgstr "Liste aktualisieren"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:689
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:690
 msgid "Refresh token"
 msgstr "Refresh-Token"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:692
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:693
 msgid "Refresh Token"
 msgstr "Refresh-Token"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:693
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:694
 msgid "Refresh Token is required for Google"
 msgstr "Refresh-Token ist für Google erforderlich"
 
@@ -24160,10 +24197,10 @@ msgstr "Hat einen DKIM-Schlüssel von <0>{target}</0> regeneriert"
 msgid "Regenerated the secret of the webhook <0>{target}</0>"
 msgstr "Hat das Secret des Webhooks <0>{target}</0> neu erzeugt"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:434
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:435
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:765
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:768
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:436
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:766
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:769
 #: src/components/settings/integrations/providerDetails.ts:136
 #: src/components/web_analytics/lib/dimensions.ts:103
 msgid "Region"
@@ -24387,7 +24424,7 @@ msgid "Remove member"
 msgstr "Mitglied entfernen"
 
 #. placeholder {0}: sender.email
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:951
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:952
 msgid "Remove sender {0}"
 msgstr "Absender {0} entfernen"
 
@@ -24653,7 +24690,7 @@ msgstr "Antwort an"
 #: src/components/broadcasts/detail/BroadcastAside.tsx:102
 #: src/components/logs/MessageDetail.tsx:792
 #: src/components/templates/SendTemplateModal.tsx:460
-#: src/components/transactional/TransactionalDetail.tsx:420
+#: src/components/transactional/TransactionalDetail.tsx:423
 msgid "Reply-To"
 msgstr "Antwort-an"
 
@@ -24681,19 +24718,19 @@ msgstr "Problem melden"
 msgid "Reporting"
 msgstr "Berichte"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:458
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:459
 #: src/components/settings/integrations/providerDetails.ts:99
 #: src/components/settings/integrations/providerDetails.ts:108
 #: src/components/settings/integrations/providerDetails.ts:115
 msgid "Reputation"
 msgstr "Reputation"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:291
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:292
 msgid "Reputation isolation is active for this integration"
 msgstr "Die Reputationsisolierung ist für diese Integration aktiv"
 
 #. placeholder {0}: result.unverified_senders.join(', ')
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:288
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:289
 msgid "Reputation isolation is on. These senders have no verified identity and will fail to send: {0}"
 msgstr "Die Reputationsisolierung ist aktiviert. Diese Absender haben keine verifizierte Identität und können nicht senden: {0}"
 
@@ -24712,10 +24749,10 @@ msgid "Require two-factor authentication for everyone"
 msgstr "Zwei-Faktor-Authentifizierung für alle verlangen"
 
 #: src/components/contacts/csv-import/ColumnsStep.tsx:101
-#: src/components/settings/SystemSettingsDrawer.tsx:342
-#: src/components/settings/SystemSettingsDrawer.tsx:394
-#: src/components/settings/SystemSettingsDrawer.tsx:408
-#: src/components/settings/SystemSettingsDrawer.tsx:478
+#: src/components/settings/SystemSettingsDrawer.tsx:427
+#: src/components/settings/SystemSettingsDrawer.tsx:479
+#: src/components/settings/SystemSettingsDrawer.tsx:493
+#: src/components/settings/SystemSettingsDrawer.tsx:563
 msgid "Required"
 msgstr "Erforderlich"
 
@@ -24728,19 +24765,19 @@ msgstr "Erforderlich"
 msgid "Required to create the notification"
 msgstr "Erforderlich, um die Benachrichtigung zu erstellen"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:739
+#: src/components/settings/SystemSettingsDrawer.tsx:824
 msgid "Required when auto-create is enabled"
 msgstr "Erforderlich, wenn die automatische Erstellung aktiviert ist"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:547
-#: src/components/settings/SystemSettingsDrawer.tsx:584
-#: src/components/settings/SystemSettingsDrawer.tsx:599
+#: src/components/settings/SystemSettingsDrawer.tsx:632
+#: src/components/settings/SystemSettingsDrawer.tsx:669
+#: src/components/settings/SystemSettingsDrawer.tsx:684
 msgid "Required when bridge is enabled"
 msgstr "Erforderlich, wenn das Relay aktiviert ist"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:633
-#: src/components/settings/SystemSettingsDrawer.tsx:651
-#: src/components/settings/SystemSettingsDrawer.tsx:661
+#: src/components/settings/SystemSettingsDrawer.tsx:718
+#: src/components/settings/SystemSettingsDrawer.tsx:736
+#: src/components/settings/SystemSettingsDrawer.tsx:746
 msgid "Required when SSO is enabled"
 msgstr "Erforderlich, wenn SSO aktiviert ist"
 
@@ -24866,7 +24903,7 @@ msgstr "Antwort"
 msgid "Responsive breakpoint"
 msgstr "Responsiver Breakpoint"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:207
+#: src/components/settings/SystemSettingsDrawer.tsx:286
 msgid "Restart Server?"
 msgstr "Server neu starten?"
 
@@ -25010,7 +25047,7 @@ msgstr "Hat die fehlgeschlagenen Sendungen des Newsletters <0>{target}</0> erneu
 #: src/mobile/pages/MobileBroadcastsPage.tsx:163
 #: src/mobile/pages/MobileContactsPage.tsx:175
 #: src/mobile/pages/MobileLogsPage.tsx:198
-#: src/mobile/pages/MobileTransactionalPage.tsx:151
+#: src/mobile/pages/MobileTransactionalPage.tsx:153
 #: src/mobile/pages/MobileWebAnalyticsPage.tsx:149
 #: src/mobile/transactional/MobileTransactionalDetail.tsx:55
 #: src/pages/AutomationsPage.tsx:210
@@ -25168,7 +25205,7 @@ msgstr "Administrator"
 msgid "Root email"
 msgstr "Root-E-Mail"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:317
+#: src/components/settings/SystemSettingsDrawer.tsx:402
 msgid "Root Email"
 msgstr "Root-E-Mail"
 
@@ -25299,7 +25336,7 @@ msgstr "Erneut ausführen"
 #~ msgid "Run test"
 #~ msgstr "Test ausführen"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:164
+#: src/components/broadcasts/RecipientFeedSettings.tsx:175
 msgid "Run Test"
 msgstr "Test ausführen"
 
@@ -25401,8 +25438,8 @@ msgstr "Stichprobe {sample} % · Gewinner manuell gewählt"
 msgid "Sample values"
 msgstr "Beispielwerte"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:730
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:804
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:731
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:805
 #: src/components/settings/integrations/providerDetails.ts:129
 #: src/components/settings/integrations/providerDetails.ts:148
 msgid "Sandbox mode"
@@ -25427,23 +25464,22 @@ msgstr "Sandbox-Modus"
 #: src/components/email_builder/panels/Preview.tsx:213
 #: src/components/email_builder/ui/SaveBlockModal.tsx:97
 #: src/components/file_manager/buttonSettings.tsx:306
-#: src/components/layout/SaveBar.tsx:109
+#: src/components/layout/SaveBar.tsx:112
 #: src/components/lists/ListDrawer.tsx:582
 #: src/components/segment/SegmentDrawer.tsx:302
 #: src/components/settings/AIAssistantSettings.tsx:231
 #: src/components/settings/CustomFieldsConfiguration.tsx:412
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:869
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:1010
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:870
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:1011
 #: src/components/settings/integrations/FallbackPanel.tsx:159
 #: src/components/settings/integrations/useIntegrationDrawers.tsx:94
 #: src/components/settings/SignupProtectionSettings.tsx:270
-#: src/components/settings/SystemSettingsDrawer.tsx:299
 #: src/components/settings/WebhooksSettings.tsx:512
 #: src/components/web_analytics/annotations/AnnotationFormModal.tsx:136
 msgid "Save"
 msgstr "Speichern"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:215
+#: src/components/settings/SystemSettingsDrawer.tsx:294
 msgid "Save & Restart"
 msgstr "Speichern & neu starten"
 
@@ -25517,13 +25553,13 @@ msgid "Save the automation first"
 msgstr "Speichern Sie zuerst die Automatisierung"
 
 #: src/components/broadcasts/GlobalFeedSettings.tsx:111
-#: src/components/broadcasts/RecipientFeedSettings.tsx:113
+#: src/components/broadcasts/RecipientFeedSettings.tsx:122
 msgid "Save the broadcast first"
 msgstr "Speichern Sie zuerst die Kampagne"
 
 #: src/components/settings/data_retention/RetentionDefaultsSection.tsx:159
-msgid "Save the defaults"
-msgstr "Standardwerte speichern"
+#~ msgid "Save the defaults"
+#~ msgstr "Standardwerte speichern"
 
 #: src/components/settings/data_retention/RetentionPreviewModal.tsx:136
 msgid "Save the policy"
@@ -25624,8 +25660,8 @@ msgid "Saved fallbacks and caps keep working; removing one stays allowed."
 msgstr "Gespeicherte Ersatzanbieter und Limits gelten weiter; Entfernen bleibt möglich."
 
 #: src/components/settings/data_retention/RetentionDefaultsSection.tsx:152
-msgid "Saved on its own: the server does not restart."
-msgstr "Wird separat gespeichert: Der Server startet nicht neu."
+#~ msgid "Saved on its own: the server does not restart."
+#~ msgstr "Wird separat gespeichert: Der Server startet nicht neu."
 
 #: src/components/license/LicenceGateNotice.tsx:57
 msgid "Saved policies keep running; switching a category off stays allowed."
@@ -25643,11 +25679,11 @@ msgstr "Gespeicherte Übersetzungen werden weiterhin versendet."
 msgid "Saved. The change that deletes more takes effect in 7 days."
 msgstr "Gespeichert. Die Änderung, die mehr löscht, tritt in 7 Tagen in Kraft."
 
-#: src/components/settings/data_retention/RetentionDefaultsSection.tsx:85
+#: src/components/settings/data_retention/RetentionDefaultsSection.tsx:119
 msgid "Saved. The defaults that delete more take effect in 7 days."
 msgstr "Gespeichert. Die Standardwerte, die mehr löschen, treten in 7 Tagen in Kraft."
 
-#: src/components/settings/SystemSettingsDrawer.tsx:197
+#: src/components/settings/SystemSettingsDrawer.tsx:276
 msgid "Saving settings will restart the server. You will need to sign in again."
 msgstr "Das Speichern der Einstellungen startet den Server neu. Sie müssen sich erneut anmelden."
 
@@ -25735,7 +25771,7 @@ msgstr "Hat den Newsletter <0>{target}</0> geplant"
 msgid "Scheduled today"
 msgstr "Heute geplant"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:709
+#: src/components/settings/SystemSettingsDrawer.tsx:794
 #: src/components/setup/SsoPanel.tsx:136
 msgid "Scopes"
 msgstr "Scopes"
@@ -25924,7 +25960,7 @@ msgstr "Geheimnis"
 msgid "Secret"
 msgstr "Geheimnis"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:450
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:451
 msgid "Secret access key"
 msgstr "Geheimer Zugriffsschlüssel"
 
@@ -25934,14 +25970,14 @@ msgstr "Secret in die Zwischenablage kopiert"
 
 #: src/components/integrations/TurnstileIntegration.tsx:96
 #: src/components/integrations/TurnstileIntegration.tsx:96
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:798
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:799
 #: src/components/settings/integrations/providerDetails.ts:21
 #: src/components/settings/integrations/providerDetails.ts:29
 msgid "Secret key"
 msgstr "Geheimer Schlüssel"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:452
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:801
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:453
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:802
 msgid "Secret Key"
 msgstr "Geheimschlüssel"
 
@@ -26267,7 +26303,7 @@ msgstr "Wählen Sie eine andere Metrik, um das Diagramm anzuzeigen"
 msgid "Select Avatar"
 msgstr "Avatar auswählen"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:437
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:438
 msgid "Select AWS Region"
 msgstr "AWS-Region auswählen"
 
@@ -26539,8 +26575,8 @@ msgstr "Eine echte transaktionale E-Mail an eine beliebige Adresse senden; für 
 msgid "Send a scheduled broadcast back to draft, before it starts sending"
 msgstr "Eine geplante Kampagne vor Versandbeginn zum Entwurf zurücksetzen"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:866
-#: src/components/settings/integrations/TestEmailModal.tsx:62
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:867
+#: src/components/settings/integrations/TestEmailModal.tsx:63
 msgid "Send a test email"
 msgstr "Test-E-Mail senden"
 
@@ -26634,9 +26670,9 @@ msgstr "Jetzt senden"
 #: src/components/settings/integrations/EmailProviderCard.tsx:390
 #: src/components/settings/WebhookDetail.tsx:326
 #: src/components/templates/TemplateDrawerBar.tsx:115
-#: src/components/transactional/TransactionalDetail.tsx:352
-#: src/components/transactional/TransactionalTable.tsx:331
-#: src/components/transactional/TransactionalTable.tsx:332
+#: src/components/transactional/TransactionalDetail.tsx:355
+#: src/components/transactional/TransactionalTable.tsx:339
+#: src/components/transactional/TransactionalTable.tsx:340
 #: src/pages/TemplatesPage.tsx:316
 msgid "Send test"
 msgstr "Test senden"
@@ -26647,7 +26683,7 @@ msgstr "Test senden"
 
 #: src/components/broadcasts/detail/AbTestPanel.tsx:272
 #: src/components/broadcasts/detail/AbTestPanel.tsx:275
-#: src/components/settings/integrations/TestEmailModal.tsx:71
+#: src/components/settings/integrations/TestEmailModal.tsx:72
 #: src/components/templates/SendTemplateModal.tsx:319
 #: src/components/templates/SendTemplateModal.tsx:331
 #: src/components/templates/SendTestEmailButton.tsx:24
@@ -26677,7 +26713,7 @@ msgstr "Gewinner automatisch senden"
 msgid "Send this broadcast now?"
 msgstr "Diese Kampagne jetzt senden?"
 
-#: src/components/settings/integrations/TestEmailModal.tsx:77
+#: src/components/settings/integrations/TestEmailModal.tsx:78
 msgid "Send to"
 msgstr "Senden an"
 
@@ -26722,7 +26758,7 @@ msgstr "Der Absender {senderId} existiert nicht mehr. Wählen Sie einen anderen.
 msgid "Sender changed. You can now resume the broadcast."
 msgstr "Absender geändert. Sie können die Kampagne jetzt fortsetzen."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:1026
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:1027
 msgid "Sender name"
 msgstr "Absendername"
 
@@ -26736,8 +26772,8 @@ msgid "Sender of variation {name}"
 msgstr "Absender der Variante {name}"
 
 #: src/components/settings/integrations/EmailProviderCard.tsx:315
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:899
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:902
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:900
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:903
 msgid "Senders"
 msgstr "Absender"
 
@@ -26790,7 +26826,7 @@ msgstr "Der Versand wurde pausiert. Sie können ihn jederzeit fortsetzen."
 msgid "Sending it needs an email provider"
 msgstr "Für den Versand ist ein E-Mail-Anbieter nötig"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:971
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:972
 msgid "Sending rate"
 msgstr "Versandrate"
 
@@ -26815,8 +26851,8 @@ msgstr "Test-Webhook wird gesendet..."
 msgid "Sending through this integration is unaffected."
 msgstr "Der Versand über diese Integration bleibt unberührt."
 
-#: src/mobile/pages/MobileTransactionalPage.tsx:203
-#: src/mobile/transactional/MobileTransactionalDetail.tsx:129
+#: src/mobile/pages/MobileTransactionalPage.tsx:206
+#: src/mobile/transactional/MobileTransactionalDetail.tsx:130
 msgid "Sends"
 msgstr "Versände"
 
@@ -26824,14 +26860,14 @@ msgstr "Versände"
 msgid "Sends as {marketing}"
 msgstr "Absender: {marketing}"
 
-#: src/components/transactional/SendsPerDayChart.tsx:192
-#: src/components/transactional/SendsPerDayChart.tsx:223
-#: src/mobile/transactional/MobileTransactionalDetail.tsx:135
+#: src/components/transactional/SendsPerDayChart.tsx:177
+#: src/components/transactional/SendsPerDayChart.tsx:208
+#: src/mobile/transactional/MobileTransactionalDetail.tsx:136
 msgid "Sends per day"
 msgstr "Versände pro Tag"
 
-#: src/components/transactional/TransactionalDetail.tsx:264
-#: src/pages/TransactionalNotificationsPage.tsx:301
+#: src/components/transactional/TransactionalDetail.tsx:267
+#: src/pages/TransactionalNotificationsPage.tsx:306
 msgid "Sends refused by the provider. Requests rejected before sending are not logged."
 msgstr "Vom Anbieter abgelehnte Versände. Vor dem Versand abgelehnte Anfragen werden nicht protokolliert."
 
@@ -26851,8 +26887,8 @@ msgstr "Vom Anbieter abgelehnte Versände. Vor dem Versand abgelehnte Anfragen w
 #: src/components/logs/MessagesTab.tsx:957
 #: src/components/messages/MessageHistoryTable.tsx:328
 #: src/components/transactional/SendsPerDayChart.tsx:48
-#: src/components/transactional/TransactionalDetail.tsx:215
-#: src/components/transactional/TransactionalTable.tsx:189
+#: src/components/transactional/TransactionalDetail.tsx:218
+#: src/components/transactional/TransactionalTable.tsx:197
 #: src/mobile/logs/MobileMessageDetail.tsx:121
 msgid "Sent"
 msgstr "Gesendet"
@@ -26949,11 +26985,11 @@ msgstr "Gesendet an {audienceName}"
 #~ msgid "Sent via {0} · {1}"
 #~ msgstr "Gesendet über {0} · {1}"
 
-#: src/pages/TransactionalNotificationsPage.tsx:332
+#: src/pages/TransactionalNotificationsPage.tsx:337
 msgid "Sent via <0>{providerName}</0>"
 msgstr "Gesendet über <0>{providerName}</0>"
 
-#: src/pages/TransactionalNotificationsPage.tsx:328
+#: src/pages/TransactionalNotificationsPage.tsx:333
 msgid "Sent via <0>{providerName}</0> · {senderEmail}"
 msgstr "Gesendet über <0>{providerName}</0> · {senderEmail}"
 
@@ -26994,8 +27030,8 @@ msgstr "Getrennt"
 msgid "Separated by spaces. openid is always included. Unverified emails are refused unless OIDC_ALLOW_UNVERIFIED_EMAIL is set."
 msgstr "Durch Leerzeichen getrennt. openid ist immer enthalten. Nicht verifizierte E-Mails werden abgelehnt, sofern OIDC_ALLOW_UNVERIFIED_EMAIL nicht gesetzt ist."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:583
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:736
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:584
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:737
 #: src/components/settings/SMTPBridgeSettings.tsx:25
 msgid "Server"
 msgstr "Server"
@@ -27004,15 +27040,15 @@ msgstr "Server"
 #~ msgid "Server is restarting with new configuration..."
 #~ msgstr "Server wird mit neuer Konfiguration neu gestartet..."
 
-#: src/components/settings/SystemSettingsDrawer.tsx:223
+#: src/components/settings/SystemSettingsDrawer.tsx:307
 msgid "Server is restarting..."
 msgstr "Server wird neu gestartet..."
 
-#: src/components/settings/SystemSettingsDrawer.tsx:252
+#: src/components/settings/SystemSettingsDrawer.tsx:336
 msgid "Server restart timeout. Please refresh the page manually."
 msgstr "Server-Neustart-Timeout. Bitte aktualisieren Sie die Seite manuell."
 
-#: src/components/settings/SystemSettingsDrawer.tsx:239
+#: src/components/settings/SystemSettingsDrawer.tsx:323
 msgid "Server restarted successfully!"
 msgstr "Server erfolgreich neu gestartet!"
 
@@ -27020,12 +27056,12 @@ msgstr "Server erfolgreich neu gestartet!"
 #~ msgid "Server restarted successfully! You can now sign in."
 #~ msgstr "Server erfolgreich neu gestartet! Sie können sich jetzt anmelden."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:738
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:739
 #: src/components/settings/integrations/providerDetails.ts:26
 msgid "Server token"
 msgstr "Server-Token"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:741
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:742
 msgid "Server Token"
 msgstr "Server-Token"
 
@@ -27037,7 +27073,7 @@ msgstr "Server-Token, Nachrichtenstream"
 msgid "SES paused sending for this tenant."
 msgstr "SES hat den Versand für diesen Mandanten pausiert."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:507
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:508
 msgid "SES tenant"
 msgstr "SES-Mandant"
 
@@ -27169,7 +27205,7 @@ msgstr "Von {integrationName} festgelegt. Bearbeiten Sie die Vorlage selbst, um 
 msgid "Set by environment"
 msgstr "Durch die Umgebung festgelegt"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:149
+#: src/components/settings/SystemSettingsDrawer.tsx:186
 msgid "Set by environment variable"
 msgstr "Durch Umgebungsvariable festgelegt"
 
@@ -27300,7 +27336,7 @@ msgstr "Hat diese Installation eingerichtet"
 msgid "Set up two-factor authentication"
 msgstr "Zwei-Faktor-Authentifizierung einrichten"
 
-#: src/components/analytics/DashboardKpis.tsx:368
+#: src/components/analytics/DashboardKpis.tsx:372
 #: src/components/analytics/GetStartedChecklist.tsx:233
 msgid "Set up web analytics"
 msgstr "Web-Analytics einrichten"
@@ -27354,7 +27390,7 @@ msgstr "Wird eingerichtet…"
 #: src/components/segment/SegmentDrawer.tsx:383
 #: src/components/templates/TemplateDrawerBar.tsx:82
 #: src/components/transactional/NotificationChecks.tsx:74
-#: src/components/transactional/TransactionalDetail.tsx:482
+#: src/components/transactional/TransactionalDetail.tsx:485
 #: src/layouts/app-shell/menuItems.ts:251
 #: src/pages/WorkspaceSettingsPage.tsx:320
 msgid "Settings"
@@ -27575,7 +27611,7 @@ msgstr "Wird in der Modellauswahl des Assistenten angezeigt"
 msgid "Shown in the browser tab, in the menu when there is no logo, and in the emails this instance sends."
 msgstr "Wird im Browser-Tab angezeigt, im Menü, wenn kein Logo gesetzt ist, und in den E-Mails, die diese Instanz sendet."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:799
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:800
 msgid "Shown next to the API key"
 msgstr "Wird neben dem API-Schlüssel angezeigt"
 
@@ -27616,7 +27652,7 @@ msgstr "Anmelden"
 msgid "Sign in again"
 msgstr "Erneut anmelden"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:305
+#: src/components/settings/SystemSettingsDrawer.tsx:390
 msgid "Sign in again to change system settings"
 msgstr "Melden Sie sich erneut an, um die Systemeinstellungen zu ändern"
 
@@ -27648,7 +27684,7 @@ msgstr "Melden Sie sich erneut an, um die Zwei-Faktor-Authentifizierung zurückz
 msgid "Sign in with {rootEmail}."
 msgstr "Melden Sie sich mit {rootEmail} an."
 
-#: src/components/settings/SystemSettingsDrawer.tsx:702
+#: src/components/settings/SystemSettingsDrawer.tsx:787
 #: src/components/setup/SsoPanel.tsx:97
 #: src/pages/SignInPage.tsx:353
 msgid "Sign in with SSO"
@@ -27901,7 +27937,7 @@ msgstr "SMTP"
 msgid "SMTP bridge"
 msgstr "SMTP-Bridge"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:531
+#: src/components/settings/SystemSettingsDrawer.tsx:616
 msgid "SMTP Bridge"
 msgstr "SMTP-Relay"
 
@@ -27929,11 +27965,11 @@ msgstr "SMTP-Relay-Server zur Weiterleitung transaktionaler E-Mails"
 #~ msgid "SMTP connection successful!"
 #~ msgstr "SMTP-Verbindung erfolgreich!"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:168
+#: src/components/settings/SystemSettingsDrawer.tsx:205
 msgid "SMTP connection test failed"
 msgstr "SMTP-Verbindungstest fehlgeschlagen"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:166
+#: src/components/settings/SystemSettingsDrawer.tsx:203
 msgid "SMTP connection test successful"
 msgstr "SMTP-Verbindungstest erfolgreich"
 
@@ -27953,7 +27989,7 @@ msgstr "SMTP-Anleitungen:"
 msgid "SMTP host"
 msgstr "SMTP-Host"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:392
+#: src/components/settings/SystemSettingsDrawer.tsx:477
 msgid "SMTP Host"
 msgstr "SMTP-Host"
 
@@ -27961,7 +27997,7 @@ msgstr "SMTP-Host"
 msgid "SMTP host is required"
 msgstr "SMTP-Host ist erforderlich"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:460
+#: src/components/settings/SystemSettingsDrawer.tsx:545
 msgid "SMTP Password"
 msgstr "SMTP-Passwort"
 
@@ -27969,7 +28005,7 @@ msgstr "SMTP-Passwort"
 msgid "SMTP port"
 msgstr "SMTP-Port"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:405
+#: src/components/settings/SystemSettingsDrawer.tsx:490
 msgid "SMTP Port"
 msgstr "SMTP-Port"
 
@@ -27980,8 +28016,8 @@ msgstr "SMTP-Port ist erforderlich"
 #: src/components/transactional/notificationParts.tsx:98
 #: src/components/transactional/TransactionalDetail.tsx:201
 #: src/pages/TransactionalNotificationsPage.tsx:308
-msgid "SMTP provider doesn't support bounce webhooks, so bounce status cannot be tracked"
-msgstr "SMTP-Anbieter unterstützt keine Rückläufer-Webhooks, daher kann der Rückläufer-Status nicht verfolgt werden"
+#~ msgid "SMTP provider doesn't support bounce webhooks, so bounce status cannot be tracked"
+#~ msgstr "SMTP-Anbieter unterstützt keine Rückläufer-Webhooks, daher kann der Rückläufer-Status nicht verfolgt werden"
 
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:127
 #~ msgid "SMTP provider doesn't support complaint webhooks, so spam complaints cannot be tracked"
@@ -27990,8 +28026,8 @@ msgstr "SMTP-Anbieter unterstützt keine Rückläufer-Webhooks, daher kann der R
 #: src/components/transactional/notificationParts.tsx:97
 #: src/components/transactional/TransactionalDetail.tsx:200
 #: src/pages/TransactionalNotificationsPage.tsx:280
-msgid "SMTP provider doesn't support delivery webhooks, so delivery status cannot be tracked"
-msgstr "SMTP-Anbieter unterstützt keine Zustellungs-Webhooks, daher kann der Zustellungsstatus nicht verfolgt werden"
+#~ msgid "SMTP provider doesn't support delivery webhooks, so delivery status cannot be tracked"
+#~ msgstr "SMTP-Anbieter unterstützt keine Zustellungs-Webhooks, daher kann der Zustellungsstatus nicht verfolgt werden"
 
 #: src/components/settings/DomainsSettings.tsx:377
 msgid "SMTP senders use this domain. Change those senders first."
@@ -28005,7 +28041,7 @@ msgstr "SMTP-Benutzer"
 #~ msgid "SMTP User"
 #~ msgstr "SMTP-Benutzer"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:447
+#: src/components/settings/SystemSettingsDrawer.tsx:532
 msgid "SMTP Username"
 msgstr "SMTP-Benutzername"
 
@@ -28224,7 +28260,7 @@ msgstr "Aufteilen"
 msgid "SQL Arguments:"
 msgstr "SQL-Argumente:"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:615
+#: src/components/settings/SystemSettingsDrawer.tsx:700
 msgid "SSO (OpenID Connect)"
 msgstr "SSO (OpenID Connect)"
 
@@ -28349,7 +28385,7 @@ msgstr "Startet, wenn ein Kontakt einen Link einer E-Mail zum ersten Mal klickt,
 msgid "starts with"
 msgstr "beginnt mit"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:814
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:815
 msgid "Starts with SG."
 msgstr "Beginnt mit SG."
 
@@ -28876,12 +28912,12 @@ msgstr "Systemschriften"
 #~ msgid "System Fonts"
 #~ msgstr "Systemschriften"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:280
-#: src/components/settings/SystemSettingsDrawer.tsx:291
+#: src/components/settings/SystemSettingsDrawer.tsx:372
+#: src/components/settings/SystemSettingsDrawer.tsx:383
 msgid "System Settings"
 msgstr "Systemeinstellungen"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:378
+#: src/components/settings/SystemSettingsDrawer.tsx:463
 msgid "System SMTP"
 msgstr "System-SMTP"
 
@@ -28959,7 +28995,7 @@ msgstr "Die Grenze für Teammitglieder ist erreicht. Bitte aktualisieren Sie Ihr
 msgid "Technical performance insights"
 msgstr "Einblicke in die technische Performance"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:766
+#: src/components/settings/SystemSettingsDrawer.tsx:851
 msgid "Telemetry"
 msgstr "Telemetrie"
 
@@ -28979,8 +29015,8 @@ msgstr "Vorlage"
 #: src/components/messages/MessageHistoryTable.tsx:156
 #: src/components/messages/MessageHistoryTable.tsx:242
 #: src/components/segment/form_leaf.tsx:589
-#: src/components/transactional/TransactionalDetail.tsx:293
-#: src/components/transactional/TransactionalTable.tsx:180
+#: src/components/transactional/TransactionalDetail.tsx:296
+#: src/components/transactional/TransactionalTable.tsx:188
 #: src/pages/TemplatesPage.tsx:381
 msgid "Template"
 msgstr "Vorlage"
@@ -29086,7 +29122,7 @@ msgstr "Vorlagenname darf höchstens {TEMPLATE_NAME_MAX_LENGTH} Zeichen lang sei
 #: src/components/transactional/notificationRules.ts:53
 #: src/components/transactional/notificationRules.ts:65
 #: src/components/transactional/PreviewPanel.tsx:76
-#: src/components/transactional/TransactionalTable.tsx:103
+#: src/components/transactional/TransactionalTable.tsx:110
 msgid "Template not found"
 msgstr "Vorlage nicht gefunden"
 
@@ -29164,7 +29200,7 @@ msgstr "Vorlagen"
 msgid "Templates that already contain this block do not change."
 msgstr "Vorlagen, die diesen Block bereits enthalten, ändern sich nicht."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:942
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:943
 msgid "Templates using this sender will need to be updated to use a different sender."
 msgstr "Vorlagen, die diesen Absender verwenden, müssen aktualisiert werden, um einen anderen Absender zu verwenden."
 
@@ -29174,13 +29210,13 @@ msgid "Templating markup allowed"
 msgstr "Templating-Markup erlaubt"
 
 #. placeholder {0}: result.tenant_name
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:279
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:280
 msgid "Tenant {0} exists in AWS but could not be saved here. Save again to finish — you are already being billed for it."
 msgstr "Mandant {0} existiert in AWS, konnte hier aber nicht gespeichert werden. Speichern Sie erneut, um den Vorgang abzuschließen — er wird Ihnen bereits in Rechnung gestellt."
 
 #. placeholder {0}: result.tenant_name
 #. placeholder {1}: (result.missing_permissions ?? []).join(', ') || 'none reported'
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:284
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:285
 msgid "Tenant {0} was created but its configuration set is not associated, so it is not in use yet. Missing permissions: {1}"
 msgstr "Mandant {0} wurde erstellt, aber sein Konfigurationssatz ist nicht verknüpft, daher wird er noch nicht verwendet. Fehlende Berechtigungen: {1}"
 
@@ -29196,15 +29232,15 @@ msgstr "Mandant {name} existiert und Konfigurationssatz {set} ist mit ihm verkn�
 msgid "Tenant {name} exists. No configuration set to check it against yet: register webhooks or name one."
 msgstr "Mandant {name} existiert. Noch kein Konfigurationssatz zum Abgleich: Registrieren Sie die Webhooks oder geben Sie einen an."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:658
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:659
 msgid "Tenant ID"
 msgstr "Mandanten-ID"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:661
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:662
 msgid "Tenant ID is required for Microsoft"
 msgstr "Mandanten-ID ist für Microsoft erforderlich"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:461
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:462
 msgid "Tenant isolation"
 msgstr "Mandantenisolierung"
 
@@ -29213,7 +29249,7 @@ msgid "Terms"
 msgstr "Suchbegriffe"
 
 #: src/components/broadcasts/GlobalFeedSettings.tsx:120
-#: src/components/broadcasts/RecipientFeedSettings.tsx:121
+#: src/components/broadcasts/RecipientFeedSettings.tsx:130
 #: src/components/web_analytics/tabs/FiltersTab.tsx:140
 msgid "Test"
 msgstr "Testen"
@@ -29244,7 +29280,7 @@ msgstr "Test abgeschlossen"
 msgid "Test connection"
 msgstr "Verbindung testen"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:386
+#: src/components/settings/SystemSettingsDrawer.tsx:471
 msgid "Test Connection"
 msgstr "Verbindung testen"
 
@@ -29274,7 +29310,7 @@ msgstr "Testdauer (Stunden)"
 #~ msgid "Test Email Provider"
 #~ msgstr "E-Mail-Anbieter testen"
 
-#: src/components/settings/integrations/TestEmailModal.tsx:47
+#: src/components/settings/integrations/TestEmailModal.tsx:48
 #: src/components/templates/SendTemplateModal.tsx:190
 msgid "Test email sent successfully"
 msgstr "Test-E-Mail erfolgreich gesendet"
@@ -29293,12 +29329,12 @@ msgstr "Test endet in {left}"
 msgid "Test failed"
 msgstr "Test fehlgeschlagen"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:182
+#: src/components/broadcasts/RecipientFeedSettings.tsx:195
 msgid "Test Failed"
 msgstr "Test fehlgeschlagen"
 
 #. placeholder {0}: response.error
-#: src/components/broadcasts/RecipientFeedSettings.tsx:69
+#: src/components/broadcasts/RecipientFeedSettings.tsx:72
 msgid "Test failed: {0}"
 msgstr "Test fehlgeschlagen: {0}"
 
@@ -29310,7 +29346,7 @@ msgstr "In verschiedenen E-Mail-Clients testen, da die Unterstützung variiert"
 #~ msgid "Test Integration"
 #~ msgstr "Integration testen"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:142
+#: src/components/broadcasts/RecipientFeedSettings.tsx:151
 msgid "Test Recipient Feed"
 msgstr "Empfänger-Feed testen"
 
@@ -29346,7 +29382,7 @@ msgstr "Testvarianten"
 msgid "Test Webhook"
 msgstr "Webhook testen"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:192
+#: src/components/broadcasts/RecipientFeedSettings.tsx:205
 msgid "Tested with:"
 msgstr "Getestet mit:"
 
@@ -29362,7 +29398,7 @@ msgctxt "newsletter status"
 msgid "Testing"
 msgstr "Test läuft"
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:175
+#: src/components/broadcasts/RecipientFeedSettings.tsx:188
 msgid "Testing feed..."
 msgstr "Feed wird getestet..."
 
@@ -29544,7 +29580,7 @@ msgstr "Die Adresse, die Sie Ihrem Assistenten geben. Jeder Arbeitsbereich hat s
 msgid "The AI assistant: chat over the workspace's configured LLM integration, and the server-side tools it may call."
 msgstr "Der KI-Assistent: Chat über die konfigurierte LLM-Integration des Arbeitsbereichs und die serverseitigen Tools, die er aufrufen darf."
 
-#: src/components/settings/SystemSettingsDrawer.tsx:201
+#: src/components/settings/SystemSettingsDrawer.tsx:280
 msgid "The API endpoint has changed. After restart, the console will be available at:"
 msgstr "Der API-Endpunkt hat sich geändert. Nach dem Neustart ist die Konsole erreichbar unter:"
 
@@ -29890,7 +29926,7 @@ msgstr "Die Double-Opt-in-E-Mail: eine Bestätigungsschaltfläche."
 msgid "The editor mode can't be changed after the template is created. To use the other editor, create a new template and copy the content with Import MJML or Export MJML."
 msgstr "Der Editor-Modus kann nach dem Erstellen der Vorlage nicht mehr geändert werden. Um den anderen Editor zu verwenden, erstellen Sie eine neue Vorlage und übernehmen Sie den Inhalt mit „MJML importieren“ oder „MJML exportieren“."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:652
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:653
 msgid "The email address that will be used as the SMTP user for authentication"
 msgstr "Die E-Mail-Adresse, die als SMTP-Benutzer für die Authentifizierung verwendet wird"
 
@@ -29991,7 +30027,7 @@ msgstr "Der Ordner enthielt nichts zum Löschen."
 msgid "The font is imported once it has a name and a stylesheet."
 msgstr "Die Schriftart wird importiert, sobald sie einen Namen und ein Stylesheet hat."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:903
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:904
 msgid "The From addresses of this provider. The default one is used when a template names none"
 msgstr "Die Absenderadressen dieses Anbieters. Die Standardadresse wird verwendet, wenn eine Vorlage keine angibt"
 
@@ -30152,7 +30188,7 @@ msgstr "Der Hauptanbieter kann ersetzt, aber nicht entfernt werden"
 #~ msgid "The main title for your blog"
 #~ msgstr "Der Haupttitel für Ihren Blog"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:612
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:613
 msgid "The name {brand} gives when it connects. Defaults to the host above"
 msgstr "Der Name, den {brand} beim Verbinden angibt. Standardmäßig der Host oben"
 
@@ -30234,19 +30270,19 @@ msgstr "Nach dem Speichern nennt der Beitrag {name} nicht mehr als Autor."
 msgid "The provider's base URL. Its settings are read from /.well-known/openid-configuration under it."
 msgstr "Die Basis-URL des Anbieters. Seine Einstellungen werden aus /.well-known/openid-configuration darunter gelesen."
 
-#: src/components/transactional/TransactionalDetail.tsx:284
+#: src/components/transactional/TransactionalDetail.tsx:287
 msgid "The provider's default sender: the template was not found."
 msgstr "Standardabsender des Anbieters: Die Vorlage wurde nicht gefunden."
 
-#: src/components/transactional/TransactionalDetail.tsx:286
+#: src/components/transactional/TransactionalDetail.tsx:289
 msgid "The provider's default sender: the template, which can choose another one, couldn't be loaded."
 msgstr "Standardabsender des Anbieters: Die Vorlage, die einen anderen wählen kann, konnte nicht geladen werden."
 
-#: src/components/transactional/TransactionalDetail.tsx:280
+#: src/components/transactional/TransactionalDetail.tsx:283
 msgid "The provider's default sender: this notification has no email template."
 msgstr "Standardabsender des Anbieters: Diese Benachrichtigung hat keine E-Mail-Vorlage."
 
-#: src/components/transactional/TransactionalDetail.tsx:282
+#: src/components/transactional/TransactionalDetail.tsx:285
 msgid "The provider's default sender: you need access to templates to see the template's own."
 msgstr "Standardabsender des Anbieters: Sie benötigen Zugriff auf Vorlagen, um den der Vorlage zu sehen."
 
@@ -30254,7 +30290,7 @@ msgstr "Standardabsender des Anbieters: Sie benötigen Zugriff auf Vorlagen, um 
 msgid "The receipt of a payment or a subscription."
 msgstr "Der Beleg einer Zahlung oder eines Abonnements."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:719
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:720
 msgid "The region of your SparkPost account"
 msgstr "Die Region Ihres SparkPost-Kontos"
 
@@ -30262,8 +30298,8 @@ msgstr "Die Region Ihres SparkPost-Kontos"
 msgid "The region or state"
 msgstr "Die Region oder das Bundesland"
 
-#: src/mobile/pages/MobileDashboardPage.tsx:81
-#: src/pages/AnalyticsPage.tsx:110
+#: src/mobile/pages/MobileDashboardPage.tsx:82
+#: src/pages/AnalyticsPage.tsx:111
 msgid "The requested workspace could not be found."
 msgstr "Der angeforderte Arbeitsbereich konnte nicht gefunden werden."
 
@@ -30332,7 +30368,7 @@ msgstr "der Absender von Variante {variant} existiert nicht mehr"
 msgid "The sender was removed"
 msgstr "Der Absender wurde entfernt"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:756
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:757
 msgid "The sending domain set up in Mailgun"
 msgstr "Die in Mailgun eingerichtete Versanddomain"
 
@@ -30435,6 +30471,10 @@ msgstr "der Test dauert zwischen 1 und {MAX_TEST_HOURS} Stunden"
 msgid "the test sample is between 1 and 100 %"
 msgstr "die Test-Stichprobe liegt zwischen 1 und 100 %"
 
+#: src/components/broadcasts/RecipientFeedSettings.tsx:181
+msgid "The test sends a sample contact. Testing with one of your contacts needs read access to contacts."
+msgstr "Der Test sendet einen Beispielkontakt. Für einen Test mit einem Ihrer Kontakte ist Lesezugriff auf Kontakte nötig."
+
 #: src/components/email_builder/blocks/MjSocialElementBlock.tsx:242
 msgid "The text shown beside the icon."
 msgstr "Der Text, der neben dem Symbol angezeigt wird."
@@ -30471,7 +30511,7 @@ msgstr "Die Aktualisierung läuft in Ihrem Browser: Wenn Sie das Fenster oder de
 msgid "The URL must be publicly accessible. A POST request will be sent with broadcast and list information."
 msgstr "Die URL muss öffentlich zugänglich sein. Eine POST-Anfrage wird mit Broadcast- und Listeninformationen gesendet."
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:94
+#: src/components/broadcasts/RecipientFeedSettings.tsx:97
 msgid "The URL must use HTTPS. A POST request will be sent with contact information for each recipient."
 msgstr "Die URL muss HTTPS verwenden. Eine POST-Anfrage wird mit Kontaktinformationen für jeden Empfänger gesendet."
 
@@ -30532,6 +30572,10 @@ msgstr "Der Webhook empfängt keine Ereignisse mehr."
 #: src/components/automations/config/ConditionsField.tsx:160
 msgid "The whole condition tree will be deleted."
 msgstr "Der gesamte Bedingungsbaum wird gelöscht."
+
+#: src/pages/AnalyticsPage.tsx:133
+msgid "The whole month, in the workspace's time zone ({timezone})"
+msgstr "Der ganze Monat, in der Zeitzone des Arbeitsbereichs ({timezone})"
 
 #: src/components/settings/SignupProtectionSettings.tsx:170
 msgid "The widget selected for the captcha no longer exists: every public sign-up is refused."
@@ -30605,7 +30649,7 @@ msgstr "Themes"
 msgid "There is nothing to write: the log is append-only, and the retention setting is owner-only. The switch is granted and locked for the same reason as the other unenforced verbs."
 msgstr "Es gibt nichts zu schreiben: Das Log ist nur anhängbar, und die Aufbewahrung ist Eigentümern vorbehalten. Der Schalter ist aus demselben Grund gewährt und gesperrt wie die anderen nicht durchgesetzten Verben."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:558
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:559
 msgid "These AWS credentials can't list tenants or configuration sets (needs ses:ListTenants). Type the names instead."
 msgstr "Diese AWS-Zugangsdaten können keine Mandanten oder Konfigurationssätze auflisten (benötigt ses:ListTenants). Geben Sie die Namen stattdessen manuell ein."
 
@@ -30880,7 +30924,7 @@ msgstr "Diese E-Mail wird nur als HTML gesendet"
 msgid "This event fires often. These conditions are evaluated for every matching event."
 msgstr "Dieses Ereignis tritt häufig auf. Diese Bedingungen werden für jedes passende Ereignis ausgewertet."
 
-#: src/components/broadcasts/RecipientFeedSettings.tsx:130
+#: src/components/broadcasts/RecipientFeedSettings.tsx:139
 msgid "This feature makes an HTTP request for each recipient before sending their email. This can significantly slow down broadcast processing. If the feed request fails after retries, the broadcast will pause automatically."
 msgstr "Diese Funktion führt für jeden Empfänger eine HTTP-Anfrage durch, bevor dessen E-Mail gesendet wird. Dies kann die Broadcast-Verarbeitung erheblich verlangsamen. Wenn die Feed-Anfrage nach Wiederholungsversuchen fehlschlägt, wird der Broadcast automatisch pausiert."
 
@@ -30945,7 +30989,7 @@ msgstr "Dieses Bild wurde in Ihrem Browser nicht geladen. Sie können es trotzde
 msgid "This instance shows the Notifuse identity; your saved brand comes back with a licence."
 msgstr "Diese Instanz zeigt die Notifuse-Identität; Ihr gespeichertes Branding kehrt mit einer Lizenz zurück."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:851
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:852
 msgid "This integration is not created yet."
 msgstr "Diese Integration ist noch nicht erstellt."
 
@@ -31016,6 +31060,11 @@ msgstr "Diese Liste ist noch nicht erstellt."
 #: src/pages/ContactsPage.tsx:650
 msgid "This list no longer exists"
 msgstr "Diese Liste existiert nicht mehr"
+
+#: src/mobile/pages/MobileDashboardPage.tsx:96
+#: src/pages/AnalyticsPage.tsx:154
+msgid "This month"
+msgstr "Dieser Monat"
 
 #: src/components/two_factor/useTwoFactorErrorMessage.ts:33
 msgid "This needs a session where you entered your authentication code."
@@ -31536,7 +31585,7 @@ msgstr "TLS"
 msgid "TLS certificate (Base64)"
 msgstr "TLS-Zertifikat (Base64)"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:582
+#: src/components/settings/SystemSettingsDrawer.tsx:667
 msgid "TLS Certificate (Base64)"
 msgstr "TLS-Zertifikat (Base64)"
 
@@ -31548,7 +31597,7 @@ msgstr "TLS-Zertifikat ist erforderlich"
 #~ msgid "TLS Enabled"
 #~ msgstr "TLS aktiviert"
 
-#: src/components/settings/SystemSettingsDrawer.tsx:597
+#: src/components/settings/SystemSettingsDrawer.tsx:682
 msgid "TLS Key (Base64)"
 msgstr "TLS-Schlüssel (Base64)"
 
@@ -31636,7 +31685,7 @@ msgstr "Heute, bisher"
 msgid "Today: {today}. The primary company fills {COMPANY_TAG} in emails."
 msgstr "Aktuell: {today}. Das Hauptunternehmen füllt {COMPANY_TAG} in E-Mails."
 
-#: src/pages/AnalyticsPage.tsx:202
+#: src/pages/AnalyticsPage.tsx:212
 msgid "Today's emails show here tomorrow: the chart counts complete days."
 msgstr "Die E-Mails von heute erscheinen hier morgen: Das Diagramm zählt vollständige Tage."
 
@@ -31847,7 +31896,7 @@ msgstr "Getrackt"
 msgid "Tracked links use the custom domain set in General."
 msgstr "Getrackte Links verwenden die eigene Domain, die unter „Allgemein“ eingestellt ist."
 
-#: src/components/transactional/TransactionalTable.tsx:66
+#: src/components/transactional/TransactionalTable.tsx:73
 msgid "Tracked on {tracked} of {total} emails"
 msgstr "Getrackt bei {tracked} von {total} E-Mails"
 
@@ -31855,7 +31904,7 @@ msgstr "Getrackt bei {tracked} von {total} E-Mails"
 #: src/components/logs/MessageDetail.tsx:795
 #: src/components/settings/WebAnalyticsSettings.tsx:278
 #: src/components/transactional/NotificationChecks.tsx:221
-#: src/components/transactional/TransactionalDetail.tsx:409
+#: src/components/transactional/TransactionalDetail.tsx:412
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:551
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:557
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:569
@@ -31922,14 +31971,14 @@ msgstr "Traffic-Typ"
 #: src/components/settings/permissionLabels.ts:11
 #: src/components/templates/DeleteTemplateModal.tsx:42
 #: src/components/templates/templateCategories.ts:21
-#: src/components/transactional/TransactionalDetail.tsx:82
+#: src/components/transactional/TransactionalDetail.tsx:83
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:380
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:380
 #: src/layouts/app-shell/menuItems.ts:245
 #: src/mobile/MobileShell.tsx:152
 #: src/mobile/pages/MobileTransactionalPage.tsx:75
 #: src/mobile/pages/MobileTransactionalPage.tsx:79
-#: src/mobile/pages/MobileTransactionalPage.tsx:181
+#: src/mobile/pages/MobileTransactionalPage.tsx:183
 #: src/mobile/transactional/MobileTransactionalDetail.tsx:41
 #: src/pages/TransactionalNotificationsPage.tsx:184
 #: src/pages/TransactionalNotificationsPage.tsx:220
@@ -32114,7 +32163,7 @@ msgstr "Deaktivieren Sie dies für Mitteilungen, die alle Mitglieder erhalten m�
 msgid "Turn off only for a notice everyone must receive (security, legal)."
 msgstr "Nur für eine Mitteilung ausschalten, die alle erhalten müssen (Sicherheit, Rechtliches)."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:528
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:529
 msgid "Turn off SES tenant isolation to use your own tenant, or clear this field."
 msgstr "Deaktivieren Sie die SES-Mandantenisolierung, um Ihren eigenen Mandanten zu verwenden, oder leeren Sie dieses Feld."
 
@@ -32193,6 +32242,10 @@ msgstr "Das Ausschalten von Double-Opt-in ändert die „Ausstehenden“ Kontakt
 #: src/components/settings/MCPSettings.tsx:359
 msgid "Turning it back on restores existing connections: nothing is revoked."
 msgstr "Beim Wiedereinschalten funktionieren die bestehenden Verbindungen wieder: Nichts wird widerrufen."
+
+#: src/components/broadcasts/compose/AdvancedRow.tsx:80
+msgid "Turning it on needs read access to contacts"
+msgstr "Zum Einschalten ist Lesezugriff auf Kontakte nötig"
 
 #: src/components/settings/SignupProtectionSettings.tsx:280
 msgid "Turnstile integration saved successfully"
@@ -32349,7 +32402,7 @@ msgstr "Eindeutige Klicks zählen jeden Empfänger einmal pro Link — wer mehre
 #: src/components/contacts/TrackingConsent.tsx:14
 #: src/components/contacts/trackingConsentOptions.ts:16
 #: src/components/settings/MCPSettings.tsx:253
-#: src/components/transactional/TransactionalDetail.tsx:424
+#: src/components/transactional/TransactionalDetail.tsx:427
 #: src/components/web_analytics/LiveSessionMap.tsx:57
 #: src/pages/OAuthAuthorizePage.tsx:311
 msgid "Unknown"
@@ -32445,7 +32498,7 @@ msgstr "Hat den Blogbeitrag <0>{target}</0> zurückgezogen"
 #: src/components/blog/PostDrawer.tsx:585
 #: src/components/blog/PostDrawer.tsx:762
 #: src/components/blog/ThemeEditorDrawer.tsx:485
-#: src/components/layout/SaveBar.tsx:100
+#: src/components/layout/SaveBar.tsx:103
 #: src/components/templates/TemplateDrawerBar.tsx:36
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:254
 #: src/components/web_analytics/filters/FilterFormDrawer.tsx:134
@@ -32573,8 +32626,8 @@ msgstr "Unbenannte Automatisierung"
 msgid "Untitled post"
 msgstr "Beitrag ohne Titel"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:495
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:519
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:496
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:520
 msgid "Up to 64 letters, numbers, hyphens or underscores."
 msgstr "Bis zu 64 Buchstaben, Ziffern, Bindestriche oder Unterstriche."
 
@@ -32636,7 +32689,7 @@ msgid "Updated"
 msgstr "Aktualisiert"
 
 #. placeholder {0}: formatFullDateTime(notification.updated_at, timezone, i18n.locale)
-#: src/components/transactional/TransactionalDetail.tsx:320
+#: src/components/transactional/TransactionalDetail.tsx:323
 msgid "Updated {0}"
 msgstr "Aktualisiert am {0}"
 
@@ -32824,7 +32877,7 @@ msgid "URL copied to clipboard."
 msgstr "URL in Zwischenablage kopiert."
 
 #: src/components/broadcasts/GlobalFeedSettings.tsx:100
-#: src/components/broadcasts/RecipientFeedSettings.tsx:102
+#: src/components/broadcasts/RecipientFeedSettings.tsx:107
 msgid "URL is required"
 msgstr "URL ist erforderlich"
 
@@ -32856,7 +32909,7 @@ msgid "Use"
 msgstr "Verwenden"
 
 #: src/components/settings/audit_logs/AuditLogRetentionCard.tsx:109
-#: src/components/settings/SystemSettingsDrawer.tsx:803
+#: src/components/settings/SystemSettingsDrawer.tsx:888
 msgid "Use 0 to keep forever, or a value between {AUDIT_LOG_MIN_RETENTION_DAYS} and {AUDIT_LOG_MAX_RETENTION_DAYS}"
 msgstr "0 für unbegrenzt, oder ein Wert zwischen {AUDIT_LOG_MIN_RETENTION_DAYS} und {AUDIT_LOG_MAX_RETENTION_DAYS}"
 
@@ -32877,7 +32930,7 @@ msgstr "Verwenden Sie einen öffentlichen Domainnamen."
 msgid "Use a recovery code instead"
 msgstr "Stattdessen einen Wiederherstellungscode verwenden"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:508
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:509
 msgid "Use a tenant you manage yourself. Requires a configuration set associated with it in AWS."
 msgstr "Verwenden Sie einen Mandanten, den Sie selbst verwalten. Erfordert einen in AWS damit verknüpften Konfigurationssatz."
 
@@ -32982,8 +33035,8 @@ msgstr "Diese Vorlage verwenden"
 #~ msgid "Use This Theme"
 #~ msgstr "Dieses Theme verwenden"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:608
-#: src/components/settings/SystemSettingsDrawer.tsx:430
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:609
+#: src/components/settings/SystemSettingsDrawer.tsx:515
 #: src/components/setup/SmtpPanel.tsx:180
 #: src/components/setup/SmtpPanel.tsx:184
 msgid "Use TLS"
@@ -33076,17 +33129,17 @@ msgstr "Benutzer erstellt und von Supabase synchronisiert"
 msgid "User Metadata Field"
 msgstr "Benutzer-Metadaten-Feld"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:700
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:701
 #: src/components/setup/SmtpPanel.tsx:191
 #: src/components/transactional/ApiCommandDrawer.tsx:146
 msgid "Username"
 msgstr "Benutzername"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:702
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:703
 msgid "Username (optional)"
 msgstr "Benutzername (optional)"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:627
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:628
 msgid "Username and password"
 msgstr "Benutzername und Passwort"
 
@@ -33143,7 +33196,7 @@ msgstr "Verwendungen, die Sie nicht sehen können, werden nicht gezählt."
 msgid "Using {0}..."
 msgstr "Wird {0} verwendet..."
 
-#: src/components/transactional/TransactionalDetail.tsx:418
+#: src/components/transactional/TransactionalDetail.tsx:421
 #: src/components/web_analytics/explore/BreakdownModal.tsx:32
 #: src/components/web_analytics/explore/DimensionSelector.tsx:110
 #: src/components/web_analytics/FilterBuilder.tsx:39
@@ -33341,7 +33394,7 @@ msgstr "Varianten"
 msgid "Verification code"
 msgstr "Bestätigungscode"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:822
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:823
 msgid "Verification key of the signed event webhook"
 msgstr "Verifizierungsschlüssel des signierten Event-Webhooks"
 
@@ -33350,7 +33403,7 @@ msgid "Verified the sign-in code of <0>{target}</0>"
 msgstr "Hat den Anmeldecode von <0>{target}</0> bestätigt"
 
 #: src/components/settings/DomainsSettings.tsx:390
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:548
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:549
 #: src/components/two_factor/TwoFactorChallengeForm.tsx:126
 msgid "Verify"
 msgstr "Überprüfen"
@@ -33450,8 +33503,8 @@ msgstr "In Kontakten anzeigen"
 
 #: src/components/analytics/RecentFailures.tsx:98
 #: src/components/transactional/RecentSends.tsx:47
-#: src/components/transactional/TransactionalDetail.tsx:327
-#: src/components/transactional/TransactionalTable.tsx:300
+#: src/components/transactional/TransactionalDetail.tsx:330
+#: src/components/transactional/TransactionalTable.tsx:308
 msgid "View in logs"
 msgstr "In den Protokollen ansehen"
 
@@ -33664,7 +33717,7 @@ msgid "Waiting for the server to come back"
 msgstr "Warten, bis der Server zurück ist"
 
 #. placeholder {0}: new Intl.DateTimeFormat(i18n.locale, { dateStyle: 'medium' }).format(new Date(pending.effective_at))
-#: src/components/settings/data_retention/RetentionDefaultsSection.tsx:141
+#: src/components/settings/data_retention/RetentionDefaultsSection.tsx:188
 msgid "Waiting until {0}"
 msgstr "Wartet bis {0}"
 
@@ -33822,7 +33875,7 @@ msgstr "Webhook-Ereignisse"
 msgid "Webhook secret regenerated"
 msgstr "Webhook-Geheimnis regeneriert"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:777
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:778
 msgid "Webhook signing key"
 msgstr "Webhook-Signaturschlüssel"
 
@@ -33851,7 +33904,7 @@ msgstr "Webhook-Abonnements"
 msgid "Webhook URL"
 msgstr "Webhook-URL"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:819
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:820
 msgid "Webhook verification key"
 msgstr "Webhook-Verifizierungsschlüssel"
 
@@ -33943,9 +33996,9 @@ msgstr "Website-Besuch: {pages}, {duration}"
 msgid "Website visitor analytics — sessions, page views and goals — the annotations drawn on those charts, and the historical backfill."
 msgstr "Besucheranalyse der Website — Sitzungen, Seitenaufrufe und Ziele —, die in diese Diagramme eingezeichneten Anmerkungen sowie die historische Nacherfassung."
 
-#: src/components/analytics/DashboardKpis.tsx:326
-#: src/components/analytics/DashboardKpis.tsx:334
-#: src/components/analytics/DashboardKpis.tsx:359
+#: src/components/analytics/DashboardKpis.tsx:330
+#: src/components/analytics/DashboardKpis.tsx:338
+#: src/components/analytics/DashboardKpis.tsx:363
 #: src/components/broadcasts/detail/BroadcastFunnel.tsx:105
 msgid "Website visits"
 msgstr "Website-Besuche"
@@ -34136,11 +34189,11 @@ msgstr "Wo der Assistent erscheint"
 msgid "Where the last tracking consent change came from"
 msgstr "Woher die letzte Änderung der Tracking-Einwilligung kam"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:765
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:766
 msgid "Where your Mailgun account is hosted"
 msgstr "Wo Ihr Mailgun-Konto gehostet wird"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:434
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:435
 msgid "Where your verified identities are"
 msgstr "Wo sich Ihre verifizierten Identitäten befinden"
 
@@ -34508,8 +34561,8 @@ msgid "Workspace name must be at most {WORKSPACE_NAME_MAX_LENGTH} characters lon
 msgstr "Arbeitsbereichsname darf höchstens {WORKSPACE_NAME_MAX_LENGTH} Zeichen lang sein"
 
 #: src/layouts/WorkspaceLayout.tsx:122
-#: src/mobile/pages/MobileDashboardPage.tsx:80
-#: src/pages/AnalyticsPage.tsx:109
+#: src/mobile/pages/MobileDashboardPage.tsx:81
+#: src/pages/AnalyticsPage.tsx:110
 #: src/pages/FileManagerPage.tsx:52
 msgid "Workspace not found"
 msgstr "Arbeitsbereich nicht gefunden"
@@ -34716,7 +34769,7 @@ msgstr "Gestern"
 msgid "Yesterday {time}"
 msgstr "Gestern {time}"
 
-#: src/components/transactional/TransactionalTable.tsx:265
+#: src/components/transactional/TransactionalTable.tsx:273
 msgid "Yesterday, {time}"
 msgstr "Gestern, {time}"
 
@@ -34983,7 +35036,7 @@ msgstr "Ihr Konto hat Zwei-Faktor-Authentifizierung, aber Sie haben diese Sitzun
 msgid "Your administrator requires it, so you can't turn it off."
 msgstr "Ihr Administrator verlangt sie, daher können Sie sie nicht deaktivieren."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:296
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:297
 msgid "Your AWS credentials cannot create SES tenants. Grant ses:CreateTenant and ses:CreateTenantResourceAssociation, then save again."
 msgstr "Ihre AWS-Zugangsdaten können keine SES-Mandanten erstellen. Erteilen Sie ses:CreateTenant und ses:CreateTenantResourceAssociation und speichern Sie dann erneut."
 
@@ -34999,11 +35052,16 @@ msgstr "Ihre Blog-Einstellungen wurden nicht gespeichert. Wenn Sie diese Seite v
 msgid "Your changes are not saved yet. A test sends the saved version."
 msgstr "Ihre Änderungen sind noch nicht gespeichert. Ein Test sendet die gespeicherte Version."
 
+#: src/components/settings/SystemSettingsDrawer.tsx:236
+#: src/components/settings/SystemSettingsDrawer.tsx:921
+msgid "Your changes to the system settings will be lost."
+msgstr "Ihre Änderungen an den Systemeinstellungen gehen verloren."
+
 #: src/components/blog/CategoryDrawer.tsx:154
 msgid "Your changes to this category will be lost."
 msgstr "Ihre Änderungen an dieser Kategorie gehen verloren."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:850
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:851
 msgid "Your changes to this integration will be lost."
 msgstr "Ihre Änderungen an dieser Integration gehen verloren."
 
@@ -35028,7 +35086,7 @@ msgstr "Ihre Änderungen gehen verloren."
 msgid "Your email tracking settings have not been saved. Leaving this page discards them."
 msgstr "Ihre E-Mail-Tracking-Einstellungen wurden nicht gespeichert. Wenn Sie diese Seite verlassen, werden sie verworfen."
 
-#: src/pages/AnalyticsPage.tsx:182
+#: src/pages/AnalyticsPage.tsx:192
 msgid "Your emails will show here, day by day, from your first send."
 msgstr "Ihre E-Mails erscheinen hier Tag für Tag ab Ihrem ersten Versand."
 
@@ -35084,7 +35142,19 @@ msgstr "Ihre Sitzung ist abgelaufen. Melden Sie sich erneut an, um hier einen Sc
 msgid "Your site has sent visits before, but nothing since yesterday. Check the tracking script from a computer."
 msgstr "Ihre Website hat schon Besuche gesendet, seit gestern aber nichts mehr. Prüfen Sie das Tracking-Skript am Computer."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:586
+#: src/components/transactional/notificationParts.tsx:98
+#: src/components/transactional/TransactionalDetail.tsx:204
+#: src/pages/TransactionalNotificationsPage.tsx:313
+msgid "Your SMTP server reported no bounce over this period"
+msgstr "Ihr SMTP-Server hat in diesem Zeitraum keinen Bounce gemeldet"
+
+#: src/components/transactional/notificationParts.tsx:97
+#: src/components/transactional/TransactionalDetail.tsx:203
+#: src/pages/TransactionalNotificationsPage.tsx:285
+msgid "Your SMTP server reported no delivery over this period"
+msgstr "Ihr SMTP-Server hat in diesem Zeitraum keine Zustellung gemeldet"
+
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:587
 msgid "Your SMTP server's name"
 msgstr "Der Name Ihres SMTP-Servers"
 

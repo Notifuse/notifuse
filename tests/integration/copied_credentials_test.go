@@ -162,9 +162,15 @@ func TestCredentialsCopiedFromAnotherWorkspaceAreRefused(t *testing.T) {
 		}
 		require.NoError(t, json.Unmarshal([]byte(raw), &answer))
 		status, raw = post(t, "/api/workspaces.updateIntegration", `{"workspace_id":"`+other.ID+`","integration_id":"`+answer.ID+`",
-			"name":"Crawl","firecrawl_settings":{"base_url":"https://crawl.example.com"}}`)
+			"name":"Crawl","firecrawl_settings":{"base_url":"https://api.firecrawl.dev"}}`)
 		assert.Equal(t, http.StatusOK, status, raw)
 		assert.Contains(t, get(t, other.ID), `"firecrawl.api_key"`)
+
+		// The key was entered for the first server: another one asks for it again.
+		status, raw = post(t, "/api/workspaces.updateIntegration", `{"workspace_id":"`+other.ID+`","integration_id":"`+answer.ID+`",
+			"name":"Crawl","firecrawl_settings":{"base_url":"https://crawl.example.com"}}`)
+		assert.Equal(t, http.StatusBadRequest, status, raw)
+		assert.Contains(t, raw, "enter the Firecrawl API key again")
 	})
 
 	t.Run("a list membership is read with access to both the list and the contact", func(t *testing.T) {

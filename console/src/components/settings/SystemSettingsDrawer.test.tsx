@@ -1,10 +1,12 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { i18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
-import { App } from 'antd'
+import { App, Modal } from 'antd'
 import { SystemSettingsDrawer } from './SystemSettingsDrawer'
 import { settingsApi } from '../../services/api/settings'
+import { waitForRestart } from './waitForRestart'
+import { dataRetentionApi, type RetentionDefaultsView } from '../../services/api/dataRetention'
 import type { SystemSettingsData, SystemSettingsResponse } from '../../types/settings'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
@@ -21,9 +23,19 @@ vi.mock('../../services/api/dataRetention', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../services/api/dataRetention')>()
   return {
     ...actual,
-    dataRetentionApi: { ...actual.dataRetentionApi, getDefaults: vi.fn().mockResolvedValue({ defaults: {}, stored: null, categories: [] }) }
+    dataRetentionApi: { ...actual.dataRetentionApi, getDefaults: vi.fn().mockResolvedValue({ defaults: {}, stored: null, categories: [] }), setDefaults: vi.fn() }
   }
 })
+
+// The save bar guards navigation away from unsaved edits; the suite renders the drawer outside
+// a router, so the blocker is stubbed.
+vi.mock('@tanstack/react-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-router')>()),
+  useBlocker: () => ({ status: 'idle', proceed: undefined, reset: undefined })
+}))
+
+// A restart that never ends, unless a test says otherwise.
+vi.mock('./waitForRestart', () => ({ waitForRestart: vi.fn(() => new Promise(() => {})) }))
 
 i18n.loadAndActivate({ locale: 'en', messages: {} })
 
@@ -161,7 +173,7 @@ describe('SystemSettingsDrawer — SSO section', () => {
       target: { value: 'https://sso.acme.com/oidc/callback' }
     })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
     // The save is gated behind a restart confirmation.
     fireEvent.click(await screen.findByRole('button', { name: /Save & Restart/ }))
 
@@ -181,5 +193,191 @@ describe('SystemSettingsDrawer — SSO section', () => {
     expect(domains).toHaveValue('corp.com')
     // The field carries the required marker (aria-required) when auto-create is enabled.
     expect(domains).toBeRequired()
+  })
+})
+
+describe('SystemSettingsDrawer, saving with a field in error', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    window.ROOT_EMAIL = 'root@example.com'
+  })
+
+  const bridgeWithoutDomain = {
+    smtp_bridge_enabled: true,
+    smtp_bridge_port: 587,
+    smtp_bridge_tls_cert_base64: '[configured]',
+    smtp_bridge_tls_key_base64: '[configured]'
+  }
+  const editAndSave = async () => {
+    await screen.findByLabelText('Bridge Domain')
+    fireEvent.click(screen.getByRole('switch', { name: 'Telemetry' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+  }
+
+  const saveAndRestart = async () => {
+    vi.mocked(settingsApi.update).mockImplementationOnce(() => new Promise(() => {}))
+    await editAndSave()
+    fireEvent.click(await screen.findByRole('button', { name: /Save & Restart/ }))
+    await waitFor(() => expect(settingsApi.update).toHaveBeenCalledWith(expect.objectContaining({ telemetry_enabled: true })))
+  }
+
+  it('saves when the environment enables the bridge without a domain', async () => {
+    mockGet({ smtp_bridge_enabled: true }, bridgeWithoutDomain)
+    await openDrawer(renderDrawer())
+    await saveAndRestart()
+  })
+
+  it('saves when the environment enables the bridge without TLS', async () => {
+    mockGet({ smtp_bridge_enabled: true }, { smtp_bridge_enabled: true, smtp_bridge_port: 587 })
+    await openDrawer(renderDrawer())
+    await saveAndRestart()
+  })
+
+  it.each(['TLS Certificate (Base64)', 'TLS Key (Base64)'])(
+    'keeps the %s of a bridge enabled by the environment',
+    async (label) => {
+      mockGet({ smtp_bridge_enabled: true }, bridgeWithoutDomain)
+      await openDrawer(renderDrawer())
+      fireEvent.change(await screen.findByLabelText(label), { target: { value: '' } })
+      fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+      expect(await screen.findByText('Nothing was saved. Check the field marked in red.')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Save & Restart/ })).not.toBeInTheDocument()
+      expect(settingsApi.update).not.toHaveBeenCalled()
+    }
+  )
+
+  it('says why nothing was saved when a field is in error', async () => {
+    mockGet({}, bridgeWithoutDomain)
+    await openDrawer(renderDrawer())
+    await editAndSave()
+    expect(await screen.findByText('Nothing was saved. Check the field marked in red.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Save & Restart/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('SystemSettingsDrawer, one save bar', { timeout: 20000 }, () => {
+  const periods = {
+    inactive_contacts: 0,
+    message_history: 1095,
+    contact_timeline: 0,
+    custom_events: 0,
+    automation_history: 0,
+    web_analytics: 0,
+    inbound_webhook_events: 0,
+    webhook_deliveries: 7,
+    failed_emails: 7
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    window.ROOT_EMAIL = 'root@example.com'
+    vi.mocked(dataRetentionApi.getDefaults).mockResolvedValue({ defaults: periods, categories: [] } as unknown as RetentionDefaultsView)
+    vi.mocked(dataRetentionApi.setDefaults).mockResolvedValue({ stored: {} } as Awaited<ReturnType<typeof dataRetentionApi.setDefaults>>)
+  })
+
+  afterEach(() => Modal.destroyAll())
+
+  const saveButtons = () => screen.queryAllByRole('button', { name: /^Save/ })
+  const telemetry = () => screen.findByRole('switch', { name: 'Telemetry' })
+  const messageHistory = () => screen.findByRole('switch', { name: /Message history/ })
+
+  it('shows no Save button until something changes, then a single one', async () => {
+    mockGet()
+    await openDrawer(renderDrawer())
+    await messageHistory()
+    expect(saveButtons()).toHaveLength(0)
+
+    fireEvent.click(await telemetry())
+    fireEvent.click(await messageHistory())
+    expect(await screen.findByText('Unsaved changes')).toBeInTheDocument()
+    expect(saveButtons()).toHaveLength(1)
+  })
+
+  it('goes away when the edit is undone by hand', async () => {
+    mockGet()
+    await openDrawer(renderDrawer())
+    fireEvent.click(await telemetry())
+    expect(await screen.findByText('Unsaved changes')).toBeInTheDocument()
+    fireEvent.click(await telemetry())
+    await waitFor(() => expect(screen.queryByText('Unsaved changes')).toBeNull())
+  })
+
+  it('discards the edits of both parts', async () => {
+    mockGet()
+    await openDrawer(renderDrawer())
+    fireEvent.click(await telemetry())
+    fireEvent.click(await messageHistory())
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard' }))
+    await waitFor(() => expect(screen.queryByText('Unsaved changes')).toBeNull())
+    expect(await telemetry()).not.toBeChecked()
+    expect(await messageHistory()).toBeChecked()
+  })
+
+  it('saves the retention defaults alone without asking for a restart', async () => {
+    mockGet()
+    await openDrawer(renderDrawer())
+    fireEvent.click(await messageHistory())
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(dataRetentionApi.setDefaults).toHaveBeenCalledWith({ ...periods, message_history: 0 }))
+    expect(screen.queryByRole('button', { name: /Save & Restart/ })).toBeNull()
+    expect(settingsApi.update).not.toHaveBeenCalled()
+  })
+
+  it('stores the retention defaults before the settings that restart the server', async () => {
+    mockGet()
+    vi.mocked(settingsApi.update).mockImplementationOnce(() => new Promise(() => {}))
+    await openDrawer(renderDrawer())
+    fireEvent.click(await telemetry())
+    fireEvent.click(await messageHistory())
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    expect(dataRetentionApi.setDefaults).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByRole('button', { name: /Save & Restart/ }))
+    await waitFor(() => expect(settingsApi.update).toHaveBeenCalledWith(expect.objectContaining({ telemetry_enabled: true })))
+    expect(vi.mocked(dataRetentionApi.setDefaults).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(settingsApi.update).mock.invocationCallOrder[0]
+    )
+  })
+
+  it('has nothing left to save when the server takes too long to restart', async () => {
+    mockGet()
+    vi.mocked(settingsApi.update).mockResolvedValueOnce({} as Awaited<ReturnType<typeof settingsApi.update>>)
+    vi.mocked(waitForRestart).mockRejectedValueOnce(new Error('timeout'))
+    await openDrawer(renderDrawer())
+    fireEvent.click(await telemetry())
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Save & Restart/ }))
+    expect(await screen.findByText(/Server restart timeout/)).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('Unsaved changes')).toBeNull())
+    expect(await telemetry()).toBeChecked()
+  })
+
+  it('does not restart the server when the retention defaults are refused', async () => {
+    mockGet()
+    vi.mocked(dataRetentionApi.setDefaults).mockRejectedValueOnce(new Error('refused by the server'))
+    await openDrawer(renderDrawer())
+    fireEvent.click(await telemetry())
+    fireEvent.click(await messageHistory())
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Save & Restart/ }))
+    expect(await screen.findByText('refused by the server')).toBeInTheDocument()
+    expect(settingsApi.update).not.toHaveBeenCalled()
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
+  })
+
+  it('asks before closing with unsaved edits, and closes at once without any', async () => {
+    mockGet()
+    await openDrawer(renderDrawer())
+    const closeDrawer = () => fireEvent.click(document.querySelector('.ant-drawer-close') as HTMLElement)
+    fireEvent.click(await telemetry())
+    await screen.findByText('Unsaved changes')
+    closeDrawer()
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }))
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    await waitFor(() => expect(screen.queryByText('Unsaved changes')).toBeNull())
+    vi.mocked(settingsApi.get).mockClear()
+    closeDrawer()
+    await waitFor(() => expect(document.querySelector('.ant-drawer-open')).toBeNull())
   })
 })

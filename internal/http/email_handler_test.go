@@ -124,6 +124,7 @@ func TestEmailHandler_HandleTestEmailProvider(t *testing.T) {
 		setupMock      func(*mocks.MockEmailServiceInterface)
 		expectedStatus int
 		expectedResp   *domain.TestEmailProviderResponse
+		expectedError  string
 	}{
 		{
 			name:           "Method not allowed",
@@ -201,6 +202,22 @@ func TestEmailHandler_HandleTestEmailProvider(t *testing.T) {
 			},
 		},
 		{
+			name:   "Stored credential refused for another server",
+			method: http.MethodPost,
+			reqBody: domain.TestEmailProviderRequest{
+				WorkspaceID: "workspace123",
+				To:          "test@example.com",
+				Provider:    domain.EmailProvider{Kind: domain.EmailProviderKindSMTP},
+			},
+			setupMock: func(m *mocks.MockEmailServiceInterface) {
+				m.EXPECT().
+					TestEmailProvider(gomock.Any(), "workspace123", gomock.Any(), gomock.Any(), "test@example.com").
+					Return(domain.NewValidationError("enter the SMTP password or secrets again"))
+			},
+			expectedStatus: http.StatusBadRequest,
+			expectedError:  "enter the SMTP password or secrets again",
+		},
+		{
 			name:   "Success",
 			method: http.MethodPost,
 			reqBody: domain.TestEmailProviderRequest{
@@ -271,6 +288,13 @@ func TestEmailHandler_HandleTestEmailProvider(t *testing.T) {
 				if tc.expectedResp.Error != "" {
 					assert.Equal(t, tc.expectedResp.Error, response.Error)
 				}
+			}
+			if tc.expectedError != "" {
+				var refusal struct {
+					Error string `json:"error"`
+				}
+				require.NoError(t, json.NewDecoder(w.Body).Decode(&refusal))
+				assert.Contains(t, refusal.Error, tc.expectedError)
 			}
 		})
 	}

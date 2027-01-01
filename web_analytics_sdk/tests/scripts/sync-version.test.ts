@@ -4,7 +4,7 @@
  * and syncs it to sdk/package.json
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
@@ -20,24 +20,10 @@ const { toPackageVersion } = require('../../scripts/sync-version.cjs');
 // a two-part version like the 38.0 the Notifuse release uses.
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
+// These tests only read: the other test files load the same package.json while they run.
 describe('sync-version script', () => {
   const apiVersionPath = path.join(__dirname, '../../../config/config.go');
   const sdkPackageJsonPath = path.join(__dirname, '../../package.json');
-
-  let originalVersionContent: string;
-  let originalPackageJson: string;
-
-  beforeEach(() => {
-    // Save original files
-    originalVersionContent = fs.readFileSync(apiVersionPath, 'utf-8');
-    originalPackageJson = fs.readFileSync(sdkPackageJsonPath, 'utf-8');
-  });
-
-  afterEach(() => {
-    // Restore original files
-    fs.writeFileSync(apiVersionPath, originalVersionContent);
-    fs.writeFileSync(sdkPackageJsonPath, originalPackageJson);
-  });
 
   it('should read VERSION from config/config.go', () => {
     const versionContent = fs.readFileSync(apiVersionPath, 'utf-8');

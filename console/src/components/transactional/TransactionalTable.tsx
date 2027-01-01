@@ -20,7 +20,14 @@ import {
 } from './notificationParts'
 import { templateIdOf, useActionRules } from './notificationRules'
 import { refusedMenuItem } from './refusedMenuItem'
-import { statsOf, statsRates, BOUNCE_WARNING, type NotificationStats, type TrackedRate } from './transactionalStats'
+import {
+  reportedEvents,
+  statsOf,
+  statsRates,
+  BOUNCE_WARNING,
+  type NotificationStats,
+  type TrackedRate
+} from './transactionalStats'
 import { formatFullDateTime, formatLastSent } from './transactionalTime'
 import { LAST_SENT_DAYS } from './useTransactionalStats'
 import { minTableWidth } from '../broadcasts/tableWidth'
@@ -142,6 +149,7 @@ export function TransactionalTable(props: TransactionalTableProps) {
   const { t, i18n } = useLingui()
   const { int, percent } = useNumberFormat()
   const rulesOf = useActionRules()
+  const reported = reportedEvents(smtp, stats)
 
   const statCell = (render: (stats: NotificationStats) => ReactNode) => {
     const Cell = (_: unknown, notification: TransactionalNotification) => (
@@ -197,7 +205,7 @@ export function TransactionalTable(props: TransactionalTableProps) {
       key: 'delivered',
       width: 110,
       render: statCell((row) => {
-        if (smtp) return <SmtpDash kind="delivery" />
+        if (!reported.deliveries) return <SmtpDash kind="delivery" />
         const rates = statsRates(row)
         return <RateBar rate={rates.delivered} tone={rates.deliveredTone === 'warning' ? 'warning' : 'default'} />
       })
@@ -230,7 +238,7 @@ export function TransactionalTable(props: TransactionalTableProps) {
       align: 'right',
       width: 70,
       render: statCell((row) => {
-        if (smtp) return <SmtpDash kind="bounce" />
+        if (!reported.bounces) return <SmtpDash kind="bounce" />
         const rate = statsRates(row).bounced
         if (rate === null) return <span className="text-sm text-ink-3">—</span>
         return (

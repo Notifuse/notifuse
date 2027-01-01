@@ -146,6 +146,12 @@ var broadcastsAndTemplatesRead = domain.UserPermissions{
 	domain.PermissionResourceTemplates:  {Read: true},
 }
 
+// broadcastsWriteContactsRead is what pointing a per-recipient feed at a URL takes.
+var broadcastsWriteContactsRead = domain.UserPermissions{
+	domain.PermissionResourceBroadcasts: {Read: true, Write: true},
+	domain.PermissionResourceContacts:   {Read: true},
+}
+
 func TestBroadcastService_CreateBroadcast_Success(t *testing.T) {
 	d := setupBroadcastSvc(t)
 	defer d.ctrl.Finish()
@@ -1896,7 +1902,7 @@ func TestBroadcastService_TestRecipientFeed_WithSpecificContact(t *testing.T) {
 		URL:          "https://example.com/recipient-feed",
 		Headers:      []domain.DataFeedHeader{},
 	}
-	authOK(d.authService, ctx, req.WorkspaceID)
+	authAs(d.authService, ctx, req.WorkspaceID, "member", broadcastsWriteContactsRead)
 
 	// Broadcast (no feed settings needed - URL comes from request)
 	b := testBroadcast(req.WorkspaceID, req.BroadcastID)
@@ -2006,7 +2012,7 @@ func TestBroadcastService_TestRecipientFeed_ContactNotFound(t *testing.T) {
 		URL:          "https://example.com/recipient-feed",
 		Headers:      []domain.DataFeedHeader{},
 	}
-	authOK(d.authService, ctx, req.WorkspaceID)
+	authAs(d.authService, ctx, req.WorkspaceID, "member", broadcastsWriteContactsRead)
 
 	// Broadcast (no feed settings needed - URL comes from request)
 	b := testBroadcast(req.WorkspaceID, req.BroadcastID)
@@ -2409,7 +2415,7 @@ func TestBroadcastService_TestRecipientFeed_ByContactID(t *testing.T) {
 		defer d.ctrl.Finish()
 		ctx := context.Background()
 		req := request("")
-		authOK(d.authService, ctx, req.WorkspaceID)
+		authAs(d.authService, ctx, req.WorkspaceID, "member", broadcastsWriteContactsRead)
 		b := testBroadcast(req.WorkspaceID, req.BroadcastID)
 		d.repo.EXPECT().GetBroadcast(ctx, req.WorkspaceID, req.BroadcastID).Return(b, nil)
 		d.contactRepo.EXPECT().GetContactByID(ctx, "w1", contactID).Return(holder, nil)
@@ -2432,7 +2438,7 @@ func TestBroadcastService_TestRecipientFeed_ByContactID(t *testing.T) {
 		defer d.ctrl.Finish()
 		ctx := context.Background()
 		req := request("")
-		authOK(d.authService, ctx, req.WorkspaceID)
+		authAs(d.authService, ctx, req.WorkspaceID, "member", broadcastsWriteContactsRead)
 		d.repo.EXPECT().GetBroadcast(ctx, req.WorkspaceID, req.BroadcastID).Return(testBroadcast(req.WorkspaceID, req.BroadcastID), nil)
 		d.contactRepo.EXPECT().GetContactByID(ctx, "w1", contactID).Return(nil, domain.ErrContactNotFound)
 
@@ -2445,7 +2451,7 @@ func TestBroadcastService_TestRecipientFeed_ByContactID(t *testing.T) {
 		defer d.ctrl.Finish()
 		ctx := context.Background()
 		req := request("other@example.com")
-		authOK(d.authService, ctx, req.WorkspaceID)
+		authAs(d.authService, ctx, req.WorkspaceID, "member", broadcastsWriteContactsRead)
 		d.repo.EXPECT().GetBroadcast(ctx, req.WorkspaceID, req.BroadcastID).Return(testBroadcast(req.WorkspaceID, req.BroadcastID), nil)
 		d.contactRepo.EXPECT().GetContactByID(ctx, "w1", contactID).Return(holder, nil)
 

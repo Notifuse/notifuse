@@ -133,6 +133,15 @@ describe('MobileDashboardPage', () => {
     expect((state.props.kpis.periods as DashboardPeriods).days).toBe(90)
   })
 
+  it.each([
+    ['this_month', 'This month'],
+    ['previous_month', 'Previous month']
+  ])('keeps the %s period of a desktop link visible', (period, name) => {
+    state.search = { period }
+    render(<MobileDashboardPage />)
+    expect(screen.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('shows skeletons while the rights load', () => {
     state.loading = true
     state.permissions = null

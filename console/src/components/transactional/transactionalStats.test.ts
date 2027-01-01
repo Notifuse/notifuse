@@ -4,6 +4,7 @@ import {
   lastSentByNotification,
   parseDaily,
   peakFailureDay,
+  reportedEvents,
   statsByNotification,
   statsOf,
   statsRates,
@@ -65,6 +66,23 @@ describe('statsRates', () => {
     const rates = statsRates({ ...emptyStats(), sent: 10 })
     expect(rates.opens.notTracked).toBe(true)
     expect(rates.clicks.notTracked).toBe(true)
+  })
+})
+
+describe('reportedEvents', () => {
+  const row = (extra: Partial<ReturnType<typeof emptyStats>>) => ({ ...emptyStats(), sent: 10, ...extra })
+
+  it('counts each kind an SMTP server reported, on any notification', () => {
+    expect(reportedEvents(true, new Map([['a', row({})], ['b', row({ delivered: 1 })]]))).toEqual({
+      deliveries: true,
+      bounces: false
+    })
+    expect(reportedEvents(true, new Map([['a', row({ bounced: 1 })]]))).toEqual({ deliveries: false, bounces: true })
+    expect(reportedEvents(true, undefined)).toEqual({ deliveries: false, bounces: false })
+  })
+
+  it('counts both with any other provider, even before the first event', () => {
+    expect(reportedEvents(false, undefined)).toEqual({ deliveries: true, bounces: true })
   })
 })
 

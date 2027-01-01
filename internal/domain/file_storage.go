@@ -4,10 +4,14 @@ import (
 	"context"
 	"fmt"
 	"mime"
+	"net"
 	"net/url"
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
+
+	"golang.org/x/net/idna"
 )
 
 //go:generate mockgen -destination mocks/mock_file_storage_service.go -package mocks github.com/Notifuse/notifuse/internal/domain FileStorageService
@@ -217,7 +221,26 @@ func SameStorageAccount(a, b FileManagerSettings) bool {
 func storageHost(endpoint string) string {
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Host == "" {
-		return strings.ToLower(strings.TrimRight(endpoint, "/"))
+		return comparableHost(strings.TrimRight(endpoint, "/"))
 	}
-	return strings.ToLower(u.Scheme + "://" + u.Host)
+	host := comparableHost(u.Hostname())
+	if port := u.Port(); port != "" {
+		host = net.JoinHostPort(host, port)
+	}
+	return u.Scheme + "://" + host
+}
+
+// comparableHost returns the form two spellings of one host share: lower case, and the ASCII
+// form the HTTP client connects to for an international name. Lowering the case of such a name
+// directly would turn some letters into other ones.
+func comparableHost(host string) string {
+	for i := 0; i < len(host); i++ {
+		if host[i] >= utf8.RuneSelf {
+			if ascii, err := idna.Lookup.ToASCII(host); err == nil {
+				return ascii
+			}
+			return host
+		}
+	}
+	return strings.ToLower(host)
 }

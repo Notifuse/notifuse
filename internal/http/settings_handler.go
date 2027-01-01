@@ -189,6 +189,13 @@ type SettingsHandler struct {
 	// bootID is the identifier /api/setup.status reports for this process, shared with the
 	// setup handler rather than drawn again, so the two endpoints name the same process.
 	bootID string
+	// isDemo makes the instance settings read-only: see SetDemo.
+	isDemo bool
+}
+
+// SetDemo makes the instance settings read-only in demo mode. Call it before RegisterRoutes.
+func (h *SettingsHandler) SetDemo(isDemo bool) {
+	h.isDemo = isDemo
 }
 
 // SetBootID shares the setup handler's boot identifier with settings.update, whose response
@@ -525,6 +532,7 @@ func (h *SettingsHandler) handleGet(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Mask sensitive fields based on the effective (post-override) value
+	settings.SMTPUsername = domain.MaskSMTPUsername(settings.SMTPUsername, smtpPassword)
 	if smtpPassword != "" {
 		settings.SMTPPassword = passwordMask
 	}
@@ -687,10 +695,41 @@ func (h *SettingsHandler) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// SetSystemConfig keeps the stored host when none is sent: the checks and the audit
+	// record below must see that host.
+	if reqData.SMTPHost == "" {
+		reqData.SMTPHost = currentConfig.SMTPHost
+	}
+
 	// Handle masked password: if sentinel value, retain existing
 	smtpPassword := reqData.SMTPPassword
 	if smtpPassword == passwordMask {
 		smtpPassword = currentConfig.SMTPPassword
+	}
+	// A secret stays with the server it was entered for: another server asks for it again. A
+	// body without the key keeps the stored value too.
+	keepsPassword := reqData.SMTPPassword == passwordMask || !bodyHasKey(body, "smtp_password")
+	if refusal := h.smtpServerRefusal(currentConfig, reqData.SMTPHost, reqData.SMTPUseTLS, keepsPassword); refusal != "" {
+		WriteJSONError(w, refusal, http.StatusBadRequest)
+		return
+	}
+	// A username that is also the password is read back masked, and follows a password entered
+	// again. Otherwise the stored value stays as it is: the mask may stand for a username or a
+	// password set in the environment, which the form only shows.
+	usernameIsPassword := currentConfig.SMTPUsername != "" && currentConfig.SMTPUsername == currentConfig.SMTPPassword
+	envOverrides := h.setupService.GetEnvOverrides()
+	switch {
+	case reqData.SMTPUsername == domain.SMTPUsernameMask &&
+		(keepsPassword || envOverrides["smtp_username"] || envOverrides["smtp_password"]):
+		reqData.SMTPUsername = currentConfig.SMTPUsername
+	case reqData.SMTPUsername == domain.SMTPUsernameMask,
+		usernameIsPassword && !bodyHasKey(body, "smtp_username"):
+		reqData.SMTPUsername = smtpPassword
+	}
+	keepsOIDCSecret := reqData.OIDCClientSecret == passwordMask || !bodyHasKey(body, "oidc_client_secret")
+	if refusal := h.oidcIssuerRefusal(currentConfig, reqData.OIDCIssuerURL, keepsOIDCSecret); refusal != "" {
+		WriteJSONError(w, refusal, http.StatusBadRequest)
+		return
 	}
 
 	// Handle masked TLS cert/key: if sentinel value, retain existing
@@ -819,7 +858,12 @@ func (h *SettingsHandler) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	// reach the log.
 	if audit := domain.AuditFromContext(ctx); audit != nil {
 		audit.SetTarget(domain.AuditTargetSettings, "system", "")
-		audit.SetChanges(domain.AuditDiff(currentConfig, newConfig))
+		before, after := *currentConfig, *newConfig
+		if env := h.setupService.GetEnvConfig(); env != nil {
+			before.SMTPUsername = domain.MaskSMTPUsername(before.SMTPUsername, env.SMTPPassword)
+			after.SMTPUsername = domain.MaskSMTPUsername(after.SMTPUsername, env.SMTPPassword)
+		}
+		audit.SetChanges(domain.AuditDiff(&before, &after))
 	}
 
 	savedBranding := branding.Branding{
@@ -879,6 +923,102 @@ func (h *SettingsHandler) allowRequireTwoFactorChange(w http.ResponseWriter, r *
 	return true
 }
 
+const smtpServerChangedMessage = "enter the SMTP password again: the server changed or TLS was turned off"
+
+// smtpPasswordVariable names the environment variable that holds the SMTP password, or returns
+// "". SMTP_USERNAME holds it for the providers that take one token as username and password.
+func (h *SettingsHandler) smtpPasswordVariable(stored *service.SystemConfig) string {
+	overrides := h.setupService.GetEnvOverrides()
+	switch {
+	case overrides["smtp_password"]:
+		return "SMTP_PASSWORD"
+	case overrides["smtp_username"] && h.setupService.GetEnvConfig().SMTPUsername == stored.SMTPPassword:
+		return "SMTP_USERNAME"
+	}
+	return ""
+}
+
+func smtpPasswordInEnvMessage(variable string) string {
+	return "the SMTP password is set by " + variable + ": set the server and TLS in the environment too, with SMTP_HOST and SMTP_USE_TLS"
+}
+
+// bodyHasKey reports whether a JSON object gives key a value. It reads the body as
+// json.Unmarshal does: the case of the key does not matter, and null leaves the field as it was.
+func bodyHasKey(body []byte, key string) bool {
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(body, &keys); err != nil {
+		return false
+	}
+	for sent, value := range keys {
+		if strings.EqualFold(sent, key) && string(value) != "null" {
+			return true
+		}
+	}
+	return false
+}
+
+// smtpServerRefusal says why these SMTP settings cannot be saved, or returns "". The password
+// in force only goes to the stored server, or to the one settings.get showed, where the
+// environment wins over the stored value. SMTP_PASSWORD also wins over a password typed in
+// the form, so typing one does not make another server acceptable.
+func (h *SettingsHandler) smtpServerRefusal(stored *service.SystemConfig, host string, useTLS, keepsPassword bool) string {
+	updated := domain.SMTPSettings{Host: host, UseTLS: useTLS}
+	if h.reachesCurrentSMTPServer(stored, updated) {
+		return ""
+	}
+	if variable := h.smtpPasswordVariable(stored); variable != "" && (stored.SMTPHost != "" || stored.SMTPPassword != "") {
+		return smtpPasswordInEnvMessage(variable)
+	}
+	if keepsPassword && stored.SMTPPassword != "" {
+		return smtpServerChangedMessage
+	}
+	return ""
+}
+
+func (h *SettingsHandler) reachesCurrentSMTPServer(stored *service.SystemConfig, updated domain.SMTPSettings) bool {
+	current := domain.SMTPSettings{Host: stored.SMTPHost, UseTLS: stored.SMTPUseTLS}
+	return domain.SameSMTPServer(updated, current) || domain.SameSMTPServer(updated, h.smtpServerInForce(stored))
+}
+
+// smtpServerInForce returns the server the instance sends through: the environment wins over
+// the stored value.
+func (h *SettingsHandler) smtpServerInForce(stored *service.SystemConfig) domain.SMTPSettings {
+	server := domain.SMTPSettings{Host: stored.SMTPHost, UseTLS: stored.SMTPUseTLS}
+	env := h.setupService.GetEnvConfig()
+	if env == nil {
+		return server
+	}
+	overrides := h.setupService.GetEnvOverrides()
+	if overrides["smtp_host"] {
+		server.Host = env.SMTPHost
+	}
+	if overrides["smtp_use_tls"] {
+		server.UseTLS = env.SMTPUseTLS != "false"
+	}
+	return server
+}
+
+// oidcIssuerRefusal is smtpServerRefusal for the SSO client secret and its issuer. The issuer
+// can be cleared, which sends the secret nowhere; the next one then asks for the secret. It
+// cannot be cleared when OIDC_CLIENT_SECRET is set.
+func (h *SettingsHandler) oidcIssuerRefusal(stored *service.SystemConfig, issuerURL string, keepsSecret bool) string {
+	if domain.SameCredentialHost(issuerURL, stored.OIDCIssuerURL) {
+		return ""
+	}
+	overrides := h.setupService.GetEnvOverrides()
+	if env := h.setupService.GetEnvConfig(); env != nil && overrides["oidc_issuer_url"] &&
+		domain.SameCredentialHost(issuerURL, env.OIDCIssuerURL) {
+		return ""
+	}
+	if overrides["oidc_client_secret"] && (stored.OIDCIssuerURL != "" || stored.OIDCClientSecret != "") {
+		return "the SSO client secret is set by OIDC_CLIENT_SECRET: set the issuer URL in the environment too, with OIDC_ISSUER_URL"
+	}
+	if keepsSecret && stored.OIDCClientSecret != "" && strings.TrimSpace(issuerURL) != "" {
+		return "enter the SSO client secret again: the issuer URL changed"
+	}
+	return ""
+}
+
 // handleTestSMTP tests SMTP connection with the provided configuration
 func (h *SettingsHandler) handleTestSMTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -902,22 +1042,41 @@ func (h *SettingsHandler) handleTestSMTP(w http.ResponseWriter, r *http.Request)
 		useTLS = *req.SMTPUseTLS
 	}
 
-	// If password is the mask sentinel, substitute the real password from DB
-	smtpPassword := req.SMTPPassword
-	if smtpPassword == passwordMask {
+	// A masked value stands for the one in force. Credentials set in the environment are tested
+	// with the server in force.
+	smtpUsername, smtpPassword := req.SMTPUsername, req.SMTPPassword
+	envOverrides := h.setupService.GetEnvOverrides()
+	if smtpPassword == passwordMask || envOverrides["smtp_username"] || envOverrides["smtp_password"] {
 		currentConfig, err := h.settingService.GetSystemConfig(r.Context(), h.secretKey)
 		if err != nil {
 			h.logger.WithField("error", err).Error("Failed to load current config for SMTP test")
 			WriteJSONError(w, "Failed to load current settings", http.StatusInternalServerError)
 			return
 		}
-		smtpPassword = currentConfig.SMTPPassword
+		tested := domain.SMTPSettings{Host: req.SMTPHost, UseTLS: useTLS}
+		inForce := h.smtpServerInForce(currentConfig)
+		if variable := h.smtpPasswordVariable(currentConfig); variable != "" && inForce.Host != "" &&
+			!domain.SameSMTPServer(tested, inForce) {
+			WriteJSONError(w, smtpPasswordInEnvMessage(variable), http.StatusBadRequest)
+			return
+		}
+		if smtpPassword == passwordMask && currentConfig.SMTPPassword != "" &&
+			!h.reachesCurrentSMTPServer(currentConfig, tested) {
+			WriteJSONError(w, smtpServerChangedMessage, http.StatusBadRequest)
+			return
+		}
+		if smtpUsername == domain.SMTPUsernameMask {
+			smtpUsername = currentConfig.SMTPUsername
+		}
+		if smtpPassword == passwordMask {
+			smtpPassword = currentConfig.SMTPPassword
+		}
 	}
 
 	testConfig := &service.SMTPTestConfig{
 		Host:         req.SMTPHost,
 		Port:         req.SMTPPort,
-		Username:     req.SMTPUsername,
+		Username:     domain.ResolveSMTPUsername(smtpUsername, smtpPassword),
 		Password:     smtpPassword,
 		UseTLS:       useTLS,
 		EHLOHostname: req.SMTPEHLOHostname,
@@ -1059,18 +1218,19 @@ func (h *SettingsHandler) writeLicenseSetError(w http.ResponseWriter, err error)
 func (h *SettingsHandler) RegisterRoutes(mux *http.ServeMux) {
 	authMiddleware := middleware.NewAuthMiddleware(h.getJWTSecret)
 	requireAuth := authMiddleware.RequireAuth()
+	restrictedInDemo := middleware.RestrictedInDemo(h.isDemo)
 
 	mux.Handle("/api/settings.get", requireAuth(http.HandlerFunc(h.handleGet)))
-	mux.Handle("/api/settings.update", requireAuth(http.HandlerFunc(h.handleUpdate)))
-	mux.Handle("/api/settings.testSmtp", requireAuth(http.HandlerFunc(h.handleTestSMTP)))
+	mux.Handle("/api/settings.update", restrictedInDemo(requireAuth(http.HandlerFunc(h.handleUpdate))))
+	mux.Handle("/api/settings.testSmtp", restrictedInDemo(requireAuth(http.HandlerFunc(h.handleTestSMTP))))
 	mux.Handle("/api/dataRetention.getDefaults", requireAuth(http.HandlerFunc(h.handleGetRetentionDefaults)))
-	mux.Handle("/api/dataRetention.setDefaults", requireAuth(http.HandlerFunc(h.handleSetRetentionDefaults)))
+	mux.Handle("/api/dataRetention.setDefaults", restrictedInDemo(requireAuth(http.HandlerFunc(h.handleSetRetentionDefaults))))
 
 	// licence.* rather than settings.licence.*: the console reads the licence on pages that
 	// have nothing to do with settings, so filing it under the settings namespace would name
 	// it after the one screen it is least often read from.
 	mux.Handle("/api/licence.get", requireAuth(http.HandlerFunc(h.handleLicenseGet)))
-	mux.Handle("/api/licence.set", requireAuth(http.HandlerFunc(h.handleLicenseSet)))
+	mux.Handle("/api/licence.set", restrictedInDemo(requireAuth(http.HandlerFunc(h.handleLicenseSet))))
 }
 
 // validateOIDCForUpdate runs the canonical config.OIDCConfig.Validate() against a

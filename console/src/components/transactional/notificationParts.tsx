@@ -87,15 +87,15 @@ export function GatedStat({ gate, children }: { gate: StatGate; children: () => 
   return <>{children()}</>
 }
 
-/** A « — » with the tooltip that says why SMTP knows nothing of it. */
+/** A « — » with the tooltip that says why: the SMTP server reported none (see reportedEvents). */
 export function SmtpDash({ kind }: { kind: 'delivery' | 'bounce' }) {
   const { t } = useLingui()
   return (
     <Tooltip
       title={
         kind === 'delivery'
-          ? t`SMTP provider doesn't support delivery webhooks, so delivery status cannot be tracked`
-          : t`SMTP provider doesn't support bounce webhooks, so bounce status cannot be tracked`
+          ? t`Your SMTP server reported no delivery over this period`
+          : t`Your SMTP server reported no bounce over this period`
       }
     >
       <span className="text-sm text-ink-3">—</span>

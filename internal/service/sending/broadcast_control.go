@@ -61,8 +61,8 @@ func (c *BroadcastControl) done(ctx context.Context, workspaceID string, err err
 
 // Schedule plans when a broadcast starts: at once when at is zero.
 func (c *BroadcastControl) Schedule(ctx context.Context, workspaceID, broadcastID string, at time.Time) error {
-	err := c.change(ctx, workspaceID, broadcastID, func(_ domain.BroadcastStanding, settings domain.BroadcastSettings) domain.BroadcastSettings {
-		return settings
+	err := c.change(ctx, workspaceID, broadcastID, func(_ domain.BroadcastStanding, settings domain.BroadcastSettings) (domain.BroadcastSettings, error) {
+		return settings, nil
 	},
 		decision.BroadcastActionSchedule, func(change domain.BroadcastChange) error {
 			return c.store.ScheduleBroadcast(ctx, workspaceID, broadcastID, at, change)
@@ -72,8 +72,14 @@ func (c *BroadcastControl) Schedule(ctx context.Context, workspaceID, broadcastI
 
 // Edit changes the settings of a broadcast. Once it started, only its name and its content can change.
 func (c *BroadcastControl) Edit(ctx context.Context, workspaceID, broadcastID string, edit domain.BroadcastEdit) error {
-	err := c.change(ctx, workspaceID, broadcastID, func(_ domain.BroadcastStanding, settings domain.BroadcastSettings) domain.BroadcastSettings {
-		return edit.Apply(settings)
+	err := c.change(ctx, workspaceID, broadcastID, func(_ domain.BroadcastStanding, settings domain.BroadcastSettings) (domain.BroadcastSettings, error) {
+		after := edit.Apply(settings)
+		if edit.Allow != nil {
+			if err := edit.Allow(settings, after); err != nil {
+				return after, err
+			}
+		}
+		return after, nil
 	},
 		decision.BroadcastActionEdit, func(change domain.BroadcastChange) error {
 			return c.store.EditBroadcast(ctx, workspaceID, broadcastID, change)
@@ -83,7 +89,7 @@ func (c *BroadcastControl) Edit(ctx context.Context, workspaceID, broadcastID st
 
 // change schedules, edits or resumes a broadcast. What it needs from outside the database is read before the
 // transaction, which checks that it is still what the broadcast asks for.
-func (c *BroadcastControl) change(ctx context.Context, workspaceID, broadcastID string, apply func(domain.BroadcastStanding, domain.BroadcastSettings) domain.BroadcastSettings, action decision.BroadcastAction, write func(domain.BroadcastChange) error) error {
+func (c *BroadcastControl) change(ctx context.Context, workspaceID, broadcastID string, apply func(domain.BroadcastStanding, domain.BroadcastSettings) (domain.BroadcastSettings, error), action decision.BroadcastAction, write func(domain.BroadcastChange) error) error {
 	workspace, err := c.workspaces.GetByID(ctx, workspaceID)
 	if err != nil {
 		return err
@@ -95,12 +101,15 @@ func (c *BroadcastControl) change(ctx context.Context, workspaceID, broadcastID 
 	}
 }
 
-func (c *BroadcastControl) changeOnce(ctx context.Context, workspace *domain.Workspace, broadcastID string, apply func(domain.BroadcastStanding, domain.BroadcastSettings) domain.BroadcastSettings, action decision.BroadcastAction, write func(domain.BroadcastChange) error) error {
+func (c *BroadcastControl) changeOnce(ctx context.Context, workspace *domain.Workspace, broadcastID string, apply func(domain.BroadcastStanding, domain.BroadcastSettings) (domain.BroadcastSettings, error), action decision.BroadcastAction, write func(domain.BroadcastChange) error) error {
 	standing, before, err := c.store.ReadBroadcast(ctx, workspace.ID, broadcastID)
 	if err != nil {
 		return err
 	}
-	after := apply(standing, before)
+	after, err := apply(standing, before)
+	if err != nil {
+		return err
+	}
 	if err := checkChange(workspace, action, standing, before, after); err != nil {
 		return err
 	}
@@ -129,7 +138,10 @@ func (c *BroadcastControl) changeOnce(ctx context.Context, workspace *domain.Wor
 	}
 	started := standing.Copied
 	return write(func(standing domain.BroadcastStanding, stored domain.BroadcastSettings) (domain.BroadcastSettings, error) {
-		now := apply(standing, stored)
+		now, err := apply(standing, stored)
+		if err != nil {
+			return now, err
+		}
 		if action == decision.BroadcastActionResume && standing.Copied != started {
 			return now, errBroadcastChanged // what a start needs was not looked at, or for nothing
 		}
@@ -325,8 +337,8 @@ func (c *BroadcastControl) Pause(ctx context.Context, workspaceID, broadcastID s
 // Resume makes a paused broadcast go on. One that never started is scheduled again at its date, at once when
 // that is past, and is refused what a schedule is.
 func (c *BroadcastControl) Resume(ctx context.Context, workspaceID, broadcastID string) error {
-	err := c.change(ctx, workspaceID, broadcastID, func(_ domain.BroadcastStanding, settings domain.BroadcastSettings) domain.BroadcastSettings {
-		return settings
+	err := c.change(ctx, workspaceID, broadcastID, func(_ domain.BroadcastStanding, settings domain.BroadcastSettings) (domain.BroadcastSettings, error) {
+		return settings, nil
 	},
 		decision.BroadcastActionResume, func(change domain.BroadcastChange) error {
 			return c.store.ResumeBroadcast(ctx, workspaceID, broadcastID, decision.Lifetime(domain.SendSourceBroadcast, 0), change)
