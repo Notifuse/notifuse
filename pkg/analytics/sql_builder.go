@@ -814,7 +814,7 @@ func ScanRows(rows *sql.Rows) ([]map[string]interface{}, error) {
 // a filled period holds for it; dimensionTypes maps each dimension to its type
 // (SchemaDefinition.DimensionTypes), which says how a sort compares its values.
 //
-// A gap-filled query (a time dimension with a dateRange) is read whole and sorted, offset and
+// A gap-filled query (a time dimension with a dateRange and no HAVING) is read whole and sorted, offset and
 // limited here, after the filling: cut in SQL, a real row would come back as a filled zero
 // and the filled rows would land outside the requested order (executionQuery). Any other
 // query got its order, offset and limit in SQL. A query without a limit is refused when it
@@ -834,7 +834,12 @@ func ProcessRows(rows *sql.Rows, query Query, measureTypes, dimensionTypes map[s
 		return nil, invalid(ErrInvalidQuery, "the query returns more than %d rows: set a limit, narrow its filters or group by fewer dimensions", MaxRows)
 	}
 
-	// Check if this is a time series query that needs gap filling
+	// HAVING can remove the total itself. Preserve that empty result and let
+	// SQL handle ordering and pagination for filtered time buckets too.
+	if len(query.Having) > 0 {
+		return data, nil
+	}
+
 	if !query.HasTimeDimensions() {
 		// A totals query with nothing to total still has an answer — zero — and
 		// a KPI tile would otherwise have to render a blank. A *breakdown* with

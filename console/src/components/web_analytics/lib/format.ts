@@ -19,6 +19,19 @@ export function toNumber(value: unknown): number {
   return 0
 }
 
+// A source with no human sessions has no TimeScore. A measured zero is valid.
+export function metricValue(measure: string, raw: unknown): number | null {
+  return measure === 'median_duration' && raw == null ? null : toNumber(raw)
+}
+
+// Ant reverses the comparator for descending order. Keep missing scores last either way.
+export function compareTimeScores(a: unknown, b: unknown, order?: string | null): number {
+  if (a == null || b == null) {
+    return (Number(a == null) - Number(b == null)) * (order === 'descend' ? -1 : 1)
+  }
+  return toNumber(a) - toNumber(b)
+}
+
 // Every label here is in the console's language, not the browser's: the active Lingui locale.
 const locale = (): string => i18n.locale || 'en'
 
@@ -128,7 +141,8 @@ export function formatCurrency(value: number, currency?: string): string {
   return formatter.format(value)
 }
 
-export function formatValue(value: number, format: ValueFormat, currency?: string): string {
+export function formatValue(value: number | null, format: ValueFormat, currency?: string): string {
+  if (value === null) return '—'
   switch (format) {
     case 'duration':
       return formatDuration(value)
@@ -160,7 +174,10 @@ export function formatAxisValue(value: number, format: ValueFormat): string {
 }
 
 /** Percentage change between two totals; 0 when there is nothing to compare. */
-export function changePercent(current: number, previous: number): number {
+export function changePercent(current: number, previous: number): number
+export function changePercent(current: number | null, previous: number | null): number | undefined
+export function changePercent(current: number | null, previous: number | null): number | undefined {
+  if (current === null || previous === null) return undefined
   if (!previous) return 0
   return ((current - previous) / previous) * 100
 }

@@ -20,7 +20,7 @@ import {
   rowCoversDimensions,
   setRowLoading
 } from '../lib/exploreRows'
-import { changePercent } from '../lib/format'
+import { changePercent, metricValue } from '../lib/format'
 import {
   buildBestCombinationQuery,
   buildWebQuery,
@@ -133,7 +133,7 @@ export function ExploreTab() {
   // dimension list is in flight, and that row has no column for a dimension
   // just added.
   const bestRow = bestResult.data?.data?.[0]
-  const bestIsCurrent = rowCoversDimensions(bestRow, dimensions)
+  const bestIsCurrent = rowCoversDimensions(bestRow, dimensions) && bestRow?.median_duration != null
   const bestTimeScore = bestIsCurrent ? readMeasure(bestRow, 'median_duration') : undefined
 
   // The server value is the true maximum across every combination, so it is
@@ -151,11 +151,13 @@ export function ExploreTab() {
     const previousRow = totalsPrevious?.data?.[0]
     const value = (measure: string) => readMeasure(row, measure)
     const change = (measure: string) =>
-      previousRow ? changePercent(value(measure), readMeasure(previousRow, measure)) : undefined
+      previousRow
+        ? changePercent(metricValue(measure, row[measure]), metricValue(measure, previousRow[measure]))
+        : undefined
 
     return {
       sessions: value('sessions'),
-      median_duration: value('median_duration'),
+      median_duration: metricValue('median_duration', row.median_duration),
       bounce_rate: value('bounce_rate'),
       median_scroll: value('median_scroll'),
       sessions_change: change('sessions'),

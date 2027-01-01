@@ -422,6 +422,97 @@ func TestWebAnalyticsConsoleQueryShapes(t *testing.T) {
 		assert.Equal(t, 50.0, waNumber(t, filtered.Data[0]["median_duration"]),
 			"the median of a 40s and a 60s session")
 	})
+
+	t.Run("HAVING keeps rejected totals and daily source groups out of the result", func(t *testing.T) {
+		query := map[string]interface{}{
+			"schema":   "web_sessions",
+			"measures": []string{"sessions", "median_duration"},
+			"timezone": "UTC",
+			"filters":  []map[string]interface{}{rangeFilter(currentStart, currentEnd)},
+			"having": []map[string]interface{}{
+				{"member": "median_duration", "operator": "gt", "values": []string{"30"}},
+			},
+		}
+		assert.Empty(t, waRunQuery(t, suite, workspace.ID, query).Data)
+
+		delete(query, "filters")
+		query["dimensions"] = []string{"utm_source"}
+		query["timeDimensions"] = []map[string]interface{}{
+			{"dimension": "created_at", "granularity": "day", "dateRange": []string{currentStart, currentEnd}},
+		}
+		assert.Empty(t, waRunQuery(t, suite, workspace.ID, query).Data)
+
+		// Only the last day qualifies. Filling earlier days before pagination
+		// would replace the matching row with a synthetic one.
+		query["having"] = []map[string]interface{}{
+			{"member": "median_duration", "operator": "gte", "values": []string{"20"}},
+		}
+		query["order"] = map[string]string{"created_at": "asc"}
+		query["limit"] = 1
+		result := waRunQuery(t, suite, workspace.ID, query)
+		require.Len(t, result.Data, 1)
+		assert.Equal(t, "google", result.Data[0]["utm_source"])
+		assert.Equal(t, 3.0, waNumber(t, result.Data[0]["sessions"]))
+		assert.Equal(t, 20.0, waNumber(t, result.Data[0]["median_duration"]))
+	})
+
+	t.Run("TimeScore by source and campaign with dimension and metric filters", func(t *testing.T) {
+		at := now.AddDate(0, 0, -14)
+		_, err := wsDB.Exec(schema.WebAnalyticsPartitionDDL("web_sessions", at))
+		require.NoError(t, err)
+
+		// The five paid human visits from google last 2, 4, 10, 30 and 90 seconds.
+		// Taking the midpoint of the two campaign medians would give 32 instead of 10.
+		insertSession(0x51, at, "paid", "google", "spring", 2000, 1)
+		insertSession(0x52, at, "paid", "google", "spring", 4000, 3)
+		insertSession(0x53, at, "paid", "google", "spring", 10000, 1)
+		insertSession(0x54, at, "paid", "google", "summer", 30000, 1)
+		insertSession(0x55, at, "paid", "google", "summer", 90000, 2)
+		insertSession(0x56, at, "paid", "google", "summer", 0, 1) // automated
+		insertSession(0x57, at, "organic", "google", "summer", 100000, 1)
+		insertSession(0x58, at, "paid", "bing", "summer", 80000, 1)
+		insertSession(0x59, at, "paid", "bing", "summer", 85000, 1)
+
+		query := map[string]interface{}{
+			"schema":     "web_sessions",
+			"measures":   []string{"sessions", "median_duration"},
+			"dimensions": []string{"utm_source"},
+			"filters": []map[string]interface{}{
+				rangeFilter(instant(at.Add(-time.Hour)), instant(at.Add(time.Hour))),
+				{"member": "channel", "operator": "equals", "values": []string{"paid"}},
+			},
+			"having": []map[string]interface{}{
+				{"member": "sessions", "operator": "gte", "values": []string{"3"}},
+				{"member": "median_duration", "operator": "gte", "values": []string{"10"}},
+			},
+			"order": map[string]string{"median_duration": "desc"},
+		}
+		parents := waRunQuery(t, suite, workspace.ID, query)
+		require.Len(t, parents.Data, 1)
+		assert.Equal(t, "google", parents.Data[0]["utm_source"])
+		assert.Equal(t, 6.0, waNumber(t, parents.Data[0]["sessions"]))
+		assert.Equal(t, 10.0, waNumber(t, parents.Data[0]["median_duration"]))
+
+		// Summer reaches the session threshold thanks to the automated visit,
+		// but only the two human visits contribute to its TimeScore.
+		query["dimensions"] = []string{"utm_source", "utm_campaign"}
+		children := waRunQuery(t, suite, workspace.ID, query)
+		require.Len(t, children.Data, 1)
+		assert.Equal(t, "google", children.Data[0]["utm_source"])
+		assert.Equal(t, "summer", children.Data[0]["utm_campaign"])
+		assert.Equal(t, 3.0, waNumber(t, children.Data[0]["sessions"]))
+		assert.Equal(t, 60.0, waNumber(t, children.Data[0]["median_duration"]))
+
+		// Explore queries the period total with the same filters and no HAVING.
+		// Both bing visits contribute even though the source fell below the minimum.
+		delete(query, "dimensions")
+		delete(query, "having")
+		delete(query, "order")
+		total := waRunQuery(t, suite, workspace.ID, query)
+		require.Len(t, total.Data, 1)
+		assert.Equal(t, 8.0, waNumber(t, total.Data[0]["sessions"]))
+		assert.Equal(t, 30.0, waNumber(t, total.Data[0]["median_duration"]))
+	})
 }
 
 // TestWebAnalyticsLiveWindow covers the one query in the console that does not

@@ -5,7 +5,7 @@ import { plural } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { Panel, useNumberFormat } from '../../layout'
 import { formatDimensionValue } from '../lib/dimensions'
-import { formatDuration, formatNumber, formatPercent, toNumber } from '../lib/format'
+import { compareTimeScores, formatDuration, formatNumber, formatPercent, toNumber } from '../lib/format'
 import { getHeatMapStyle } from '../lib/heatmap'
 import { TIMESCORE_REFERENCE_SECONDS } from '../lib/types'
 import { pageFooter, shareOf } from './breakdownRows'
@@ -146,8 +146,8 @@ export function BreakdownTableCard(props: BreakdownTableCardProps) {
       key: 'median_duration',
       align: 'right',
       width: 110,
-      sorter: (a, b) => toNumber(a.median_duration) - toNumber(b.median_duration),
-      render: (value: unknown) => (
+      sorter: (a, b, order) => compareTimeScores(a.median_duration, b.median_duration, order),
+      render: (value: unknown) => value == null ? '—' : (
         <div className="flex items-center justify-end gap-1.5">
           <span style={getHeatMapStyle(toNumber(value), best, TIMESCORE_REFERENCE_SECONDS)} />
           <span className="whitespace-nowrap">{formatDuration(toNumber(value))}</span>

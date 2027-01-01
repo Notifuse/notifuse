@@ -9,7 +9,7 @@ import { MetricConfig, MetricTotals } from './lib/types'
 
 interface MetricSummaryProps {
   metrics: MetricConfig[]
-  totals: Record<string, MetricTotals>
+  totals: Record<string, MetricTotals<number | null>>
   /** Which metric the chart below is currently plotting. */
   selected: string
   onSelect: (metric: string) => void
@@ -53,7 +53,7 @@ export function MetricSummary(props: MetricSummaryProps) {
       value:
         metric.format === 'currency' && (totals?.current ?? 0) === 0
           ? '-'
-          : formatValue(totals?.current ?? 0, metric.format, props.currency),
+          : formatValue(totals ? totals.current : 0, metric.format, props.currency),
       // Nothing to print for a zero or missing change: no empty sub line under the value.
       sub:
         tone === 'neutral' ? (

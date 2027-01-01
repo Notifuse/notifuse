@@ -20,7 +20,7 @@ interface CapturedSeries {
 
 interface TooltipParam {
   axisValue: string
-  value: number
+  value: number | null
   seriesName: string
   dataIndex: number
 }
@@ -394,6 +394,17 @@ describe('MetricChart annotations', () => {
 })
 
 describe('MetricChart tooltip change', () => {
+  it('leaves a missing TimeScore blank and shows no change', () => {
+    renderChart({ metric: { ...METRIC, key: 'median_duration', format: 'duration' } })
+    const html = option().tooltip.formatter([
+      { axisValue: 'Aug 14', value: null, seriesName: 'Aug 13-15', dataIndex: 1 },
+      { axisValue: 'Aug 14', value: 45, seriesName: 'Aug 6-8', dataIndex: 1 }
+    ])
+    expect(html).toContain('<b>—</b>')
+    expect(html).toContain('<b>45 s</b>')
+    expect(html).not.toContain('%</span>')
+  })
+
   it('writes the change against the previous period with its sign', () => {
     renderChart()
     const formatter = option().tooltip.formatter
