@@ -2398,23 +2398,24 @@ func (s *WorkspaceService) DeleteInvitation(ctx context.Context, invitationID st
 		return fmt.Errorf("invitation not found: %w", err)
 	}
 
-	// Check if the user is a member of the workspace that the invitation belongs to.
-	// This method authenticates via context (not AuthenticateUserForWorkspace), so the
-	// platform-admin override is applied explicitly here: ROOT_EMAIL users have access
-	// to every workspace even without a membership row.
-	if _, err = s.repo.GetUserWorkspace(ctx, user.ID, invitation.WorkspaceID); err != nil {
-		// Bypass only the genuine "not a member" case for platform admins so real DB errors
-		// still surface instead of being silently treated as authorized.
-		rootBypass := errors.Is(err, domain.ErrUserNotInWorkspace) && s.config.IsRootEmail(user.Email)
-		if rootBypass {
-			// Owner access to every workspace needs the second factor when root has it.
-			if err := s.authService.RequireCompliantRootSession(ctx); err != nil {
-				return err
+	// Only an owner cancels an invitation, as only an owner sends one. This method authenticates
+	// via context (not AuthenticateUserForWorkspace), so the platform-admin override is applied
+	// explicitly here: a ROOT_EMAIL user is an owner of every workspace, with a membership row
+	// of any role or without one. An API key account never is, whatever its email.
+	membership, err := s.repo.GetUserWorkspace(ctx, user.ID, invitation.WorkspaceID)
+	if err != nil || membership.Role != "owner" {
+		// A failed read of the membership is not taken for the absence of one.
+		isRoot := user.Type != domain.UserTypeAPIKey && s.config.IsRootEmail(user.Email)
+		if !isRoot || (err != nil && !errors.Is(err, domain.ErrUserNotInWorkspace)) {
+			s.logger.WithField("workspace_id", invitation.WorkspaceID).WithField("user_id", user.ID).WithField("error", err).Error("User is not an owner of the workspace")
+			if err != nil {
+				return &domain.ErrUnauthorized{Message: "You do not have access to this workspace"}
 			}
+			return &domain.ErrUnauthorized{Message: "user is not an owner of the workspace"}
 		}
-		if !rootBypass {
-			s.logger.WithField("workspace_id", invitation.WorkspaceID).WithField("user_id", user.ID).WithField("error", err.Error()).Error("User does not have access to this workspace")
-			return &domain.ErrUnauthorized{Message: "You do not have access to this workspace"}
+		// Owner access to every workspace needs the second factor when root has it.
+		if err := s.authService.RequireCompliantRootSession(ctx); err != nil {
+			return err
 		}
 	}
 

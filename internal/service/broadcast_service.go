@@ -260,7 +260,16 @@ func (s *BroadcastService) GetBroadcast(ctx context.Context, workspaceID, broadc
 	if opts.WithTemplates && userWorkspace.HasPermission(domain.PermissionResourceTemplates, domain.PermissionTypeRead) {
 		s.setVariationTemplates(ctx, workspaceID, broadcast)
 	}
+	hideFeedHeaders(userWorkspace, broadcast)
 	return broadcast, nil
+}
+
+// hideFeedHeaders removes the values of the data feed headers from a broadcast answered to a
+// member who cannot edit broadcasts.
+func hideFeedHeaders(member *domain.UserWorkspace, broadcast *domain.Broadcast) {
+	if !member.HasPermission(domain.PermissionResourceBroadcasts, domain.PermissionTypeWrite) {
+		broadcast.DataFeed = broadcast.DataFeed.WithoutHeaderValues()
+	}
 }
 
 // setVariationTemplates sets on each variation the latest version of its template, the one
@@ -380,6 +389,10 @@ func (s *BroadcastService) ListBroadcasts(ctx context.Context, params domain.Lis
 		for _, broadcast := range response.Broadcasts {
 			s.setVariationTemplates(ctx, params.WorkspaceID, broadcast)
 		}
+	}
+
+	for _, broadcast := range response.Broadcasts {
+		hideFeedHeaders(userWorkspace, broadcast)
 	}
 
 	s.logger.Info("Broadcasts listed successfully")

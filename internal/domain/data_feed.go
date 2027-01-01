@@ -321,6 +321,34 @@ type DataFeedSettings struct {
 	RecipientFeed *RecipientFeedSettings `json:"recipient_feed,omitempty"`
 }
 
+// WithoutHeaderValues returns a copy of the feeds whose headers keep their names and lose their
+// values, which are often credentials of another system.
+func (d *DataFeedSettings) WithoutHeaderValues() *DataFeedSettings {
+	if d == nil {
+		return nil
+	}
+	hidden := *d
+	if d.GlobalFeed != nil {
+		feed := *d.GlobalFeed
+		feed.Headers = headerNames(feed.Headers)
+		hidden.GlobalFeed = &feed
+	}
+	if d.RecipientFeed != nil {
+		feed := *d.RecipientFeed
+		feed.Headers = headerNames(feed.Headers)
+		hidden.RecipientFeed = &feed
+	}
+	return &hidden
+}
+
+func headerNames(headers []DataFeedHeader) []DataFeedHeader {
+	names := make([]DataFeedHeader, len(headers))
+	for i, header := range headers {
+		names[i].Name = header.Name
+	}
+	return names
+}
+
 // Value implements the driver.Valuer interface for database serialization
 func (d DataFeedSettings) Value() (driver.Value, error) {
 	return json.Marshal(d)
