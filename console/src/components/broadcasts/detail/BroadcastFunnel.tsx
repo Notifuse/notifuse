@@ -8,6 +8,7 @@ import { TrackedTooltipTitle } from '../../common/TrackedTooltipTitle'
 import { formatDuration, formatValue } from '../../web_analytics/lib/format'
 import type { BroadcastVisits } from '../broadcastAnalytics'
 import { CouldntLoad } from '../CouldntLoad'
+import { notSentTotal } from '../notSentTotal'
 
 /** A step of the funnel, or one of its incidents: what the recipients list below it shows. */
 export type RecipientStep = 'sent' | 'delivered' | 'opened' | 'clicked' | 'bounced' | 'complained' | 'unsubscribed' | 'notSent'
@@ -31,10 +32,6 @@ export interface BroadcastFunnelProps {
   selected?: RecipientStep
   onSelect: (step: RecipientStep) => void
 }
-
-/** The emails that did not leave and will not, whatever the reason. */
-export const notSentTotal = (stats: MessageHistoryStatusSum) =>
-  stats.total_failed + stats.total_expired + stats.total_skipped + stats.total_cancelled
 
 /** F2 as a funnel, Sent to Conversions, with the incidents aside. */
 export function BroadcastFunnel({ stats, neverWrittenTo = 0, smtp, untracked, web, selected, onSelect }: BroadcastFunnelProps) {

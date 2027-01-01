@@ -1,33 +1,11 @@
 import { Tooltip } from 'antd'
 import { useLingui } from '@lingui/react/macro'
-import dayjs from '../../lib/dayjs'
-import type { Broadcast } from '../../services/api/broadcast'
 import { Panel, RateBar, useNumberFormat } from '../layout'
-import type { BroadcastProgress } from './broadcastStatus'
+import { sendingTimeLeft, type SendingPace } from './sendingTimeLeft'
 
-export interface SendingProgressProps {
-  broadcast: Pick<Broadcast, 'status' | 'ab_phase' | 'started_at'>
-  progress: BroadcastProgress
+export interface SendingProgressProps extends SendingPace {
   /** A table cell: the bar and its percentage, the counts and the time left in a tooltip. */
   compact?: boolean
-  /** No email provider can send: no time left is given. */
-  stalled?: boolean
-}
-
-/**
- * The time left at the pace so far, as a duration alone ("54 minutes"). Null when it says nothing:
- * nothing processed yet, or an A/B test that waits for its winner.
- */
-export function sendingTimeLeft(
-  { broadcast, progress, stalled }: Pick<SendingProgressProps, 'broadcast' | 'progress' | 'stalled'>,
-  now = dayjs()
-): string | null {
-  const processed = progress.sent + progress.notSent
-  if (stalled || broadcast.status !== 'sending' || !broadcast.started_at || progress.waiting === 0 || processed === 0) return null
-  if (broadcast.ab_phase === 'testing' || broadcast.ab_phase === 'waiting_winner') return null
-  const elapsed = now.diff(dayjs(broadcast.started_at))
-  if (elapsed <= 0) return null
-  return now.to(now.add((elapsed / processed) * progress.waiting, 'millisecond'), true)
 }
 
 /** How far a broadcast that still has emails to send is. Nothing once none is left. */

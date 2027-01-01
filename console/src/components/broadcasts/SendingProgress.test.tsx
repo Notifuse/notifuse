@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { i18n } from '@lingui/core'
 import dayjs from '../../lib/dayjs'
-import { SendingProgress, sendingTimeLeft } from './SendingProgress'
+import { SendingProgress } from './SendingProgress'
+import { sendingTimeLeft } from './sendingTimeLeft'
 import type { BroadcastProgress } from './broadcastStatus'
 
 afterEach(() => {

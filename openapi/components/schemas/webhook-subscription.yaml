@@ -208,7 +208,7 @@ WebhookEventType:
   type: string
   description: |
     Available webhook event types. An `email.failed`, `email.expired` or `email.skipped` event carries
-    the `cause`. `broadcast.finished` is sent once per broadcast, when every email has an outcome.
+    the `cause`. `broadcast.finished` is sent when every email of a broadcast has an outcome, and again after a retry.
 
     `list.bounced` and `list.complained` are no longer sent: a bounce or a complaint concerns the address,
     not a list. Use `email.bounced` and `email.complained`. A new subscription that names them is refused

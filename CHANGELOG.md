@@ -4,9 +4,57 @@ All notable changes to this project will be documented in this file.
 
 ## [47.0] - Unreleased
 
+Back up first and plan a short downtime. Your scripts may need changes too: read **Before you upgrade**, at the end of this version.
+
+### Features
+
+- **A new sending engine.** Transactional emails, SMTP relay messages, automations, broadcasts and subscription confirmations now share one queue, and the logs say why an email did not leave. Its design is formally verified with [Spectakl.dev](https://spectakl.dev): 142 requirements, more than 1,400 checks and 725,000 states explored, with servers that crash in the middle of a send or reach for the same email. We also planted 210 bugs in the models, and every one was caught.
+- **Fallback email providers.** When your provider goes down or reaches its cap, the next one takes over. Add up to three fallbacks each for marketing and transactional emails in **Settings** → **Email sending**. You need a Studio license or above, and a new key if yours is self-hosted and older than this version.
+- **Sending caps and IP warm-up.** Limit what each provider sends per 24 hours and per month. To warm up a new IP, put its provider first with a low daily cap and raise it every few days: the fallback sends the rest. Caps need the same license and count transactional emails. An automation step that names its own integration ignores them.
+- **Broadcasts that wait out an outage.** When no provider can send, a broadcast waits and goes on by itself, unless every provider has reached its monthly cap. The console shows a banner, and workspace owners get an email.
+- **Blocked addresses.** A hard bounce stops every email to an address, except Supabase authentication emails. A spam complaint or five soft bounces in a row stop marketing emails. The contact's page gives the reason and has an **Unblock** button.
+- **Send again.** A failed email can be sent again for 7 days, from its details. Broadcasts have their own **Retry failed**.
+- **API, webhooks and MCP.** New routes: `suppressions.get`, `suppressions.lift` and `messages.relaunch`. New webhooks: `email.failed`, `email.expired`, `email.skipped` and `broadcast.finished`. New MCP tools: `get_address_blocks`, `lift_address_block` and `relaunch_message`.
+
 ### Improvements
 
-- Turning on a per-recipient data feed, changing its URL, or testing it with one of your contacts now needs read access to contacts, since the feed receives the contact's record. Broadcasts that already have such a feed keep sending, and the test still works with a sample contact.
+- While a broadcast sends, its page shows the progress, the time left and how many recipients it did not reach.
+- Logs and `messages.list` can be filtered by status and by the reason an email did not leave.
+- `validity_duration` sets how long a transactional email can wait before it expires, from 2 minutes to 6 days. The default is 24 hours, or 15 minutes for Supabase authentication emails.
+- `transactional.send`: if the email of an `external_id` failed or expired, calling again with that ID sends a new one. IDs used before this version stay taken.
+- Notifuse checks the signature of events from Amazon SES, SendGrid and Mailgun. Mailgun asks for its signing key when you add it, and the other two get theirs when you register the webhooks. Existing integrations keep working unchecked until they have a key.
+- The rate limit of an email integration covers every email it sends except test emails, even across several Notifuse instances. When both kinds are waiting, two transactional emails leave for each marketing one.
+- Notifuse tells SendGrid not to add its own unsubscribe link.
+- `broadcasts.get` and `broadcasts.list` give the header values of data feeds only to members and API keys that can edit broadcasts. The others get the header names. Canceling an invitation is now for workspace owners, like sending one.
+- To turn on a per-recipient data feed, change its URL or test it with one of your contacts, you need read access to contacts, since the feed receives the contact's record. Broadcasts that already have a feed keep sending, and testing with a sample contact still works.
+
+### Fixes
+
+- The SMTP relay refused messages for good when the database was slow or down. It now answers with a temporary error, so the sender tries again.
+- `email.sent` also went out for emails the provider then refused. It now waits for the provider to accept the email.
+- When two events arrived together for the same email, only the first one sent its webhook.
+- A broadcast whose template named a deleted sender went out from the default address without saying so. You can no longer schedule it, and it pauses if the sender is deleted later.
+- Automation emails that use a transactional template ignored unsubscribes and complaints.
+
+### Before you upgrade
+
+- Retry the failed recipients of past broadcasts first. This version cannot send again an email that failed before or during the upgrade.
+- Let broadcasts that are sending, paused or in an A/B test finish, or cancel them, and wait for their last emails to leave the queue. While one remains, the upgrade stops without changing anything, and the log names it.
+- Back up your databases, stop every instance, then start a single 47.0 instance. A workspace is unavailable while it is converted, which took 46 seconds for 10 million messages in our test. If the upgrade stops on a lock timeout, an autovacuum is probably running: start again once it has finished.
+- Scheduled broadcasts are kept, and so are waiting automation emails that can still leave. The log counts the ones it ended, such as those more than 6 days old. Check your scheduled broadcasts afterwards: one that cannot be sent as it is, or is more than 24 hours late, is paused.
+- **A broadcast now needs an email integration for transactional emails as well as one for marketing**, and it can be the same one. Subscription confirmations leave through the transactional one. Without it, people who join a double opt-in list get no confirmation email, and scheduled broadcasts wait, then pause after 24 hours.
+- **Mailjet and SparkPost are no longer supported.** The upgrade deletes their integrations, so switch to another provider before you upgrade, in **Settings** → **Email sending** and in automation steps that name one of them. Otherwise those emails don't leave, and the contact's journey fails at that step. Templates that used one of their senders need a new one, or they go out from the default address. Unsubscribes and bounces that Mailjet or SparkPost report after the upgrade, for emails they already sent, are lost.
+- Broadcast statuses: `processing` and `processed` become `sending`, then `completed` once every email is settled. The A/B statuses become `sending` too, with the step in `ab_phase`.
+- Broadcast fields: `scheduled_at`, `audience_total` and `pause_cause` replace `schedule`, `enqueued_count` and `pause_reason`. `audience.exclude_unsubscribed` becomes `commercial`. `use_recipient_timezone`, `test_phase_recipient_count` and `winner_phase_recipient_count` are removed. A request that sets a schedule the old way, sends `exclude_unsubscribed` or turns on `use_recipient_timezone` gets a 400 that says what to use.
+- To change the date of a scheduled broadcast, send it back to draft first. A broadcast that would start more than 24 hours late is paused.
+- The duration of an A/B test is limited to 72 hours, and the upgrade reduces longer ones.
+- `transactional.send` answers `pending` as soon as the email is queued: read the result in `messages.list` or from a webhook. A message has no `sent_at` until a provider takes it. You get a 503 with `Retry-After` when the engine is full or the workspace is being upgraded.
+- The list statuses `bounced` and `complained` are gone, and the API refuses them. Those subscriptions become unsubscribed, so the contacts must subscribe again to get marketing emails. Addresses with a known hard bounce or complaint are blocked. Check the segments that use these statuses: a condition that selects them matches nobody, and one that excludes them matches everyone.
+- `list.bounced` and `list.complained` are no longer sent and no longer start automations. Use `email.bounced` and `email.complained`.
+- You can no longer delete an integration used for marketing or transactional emails, or change its provider. Add another one and select it first.
+- `/api/tasks.*` no longer lists broadcasts, since the `send_broadcast` task is gone.
+- Analytics: the `email_queue` schema and the `avg_test_recipients` measure are removed.
+- `BROADCAST_DEFAULT_RATE_LIMIT` is ignored, and the default of `EMAIL_QUEUE_CONCURRENCY` goes from 10 to 25.
 
 ## [46.1] - 2027-01-01
 
