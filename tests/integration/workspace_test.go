@@ -1240,6 +1240,8 @@ func TestWorkspaceFeaturesSuite(t *testing.T) {
 				WorkspaceID: workspaceID,
 				Name:        "Test Email Provider",
 				Type:        domain.IntegrationTypeEmail,
+				// Mailgun gives no other way to check its events
+				WebhookSecret: "test-signing-key",
 				Provider: domain.EmailProvider{
 					Kind: domain.EmailProviderKindMailgun,
 					Mailgun: &domain.MailgunSettings{
