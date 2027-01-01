@@ -38,6 +38,7 @@ import { useSESDiscovery } from '../useSESDiscovery'
 import type { EmailIntegration } from './EmailProviderCard'
 import { IntegrationDrawer } from './IntegrationDrawer'
 import { isConfigured, useSecretPlaceholder } from './secrets'
+import { refusalMessage } from './useIntegrationActions'
 import {
   DEFAULT_RATE_LIMIT,
   emailProviderFormValues,
@@ -311,13 +312,17 @@ export function EmailProviderDrawer({
       const provider = providerFromFormValues({ ...values, kind })
       const name = values.name || provider.kind
       const type: IntegrationType = 'email'
+      // Left blank, the stored one stays.
+      const secret = values.webhook_secret?.trim()
+      const webhookSecret = secret ? { webhook_secret: secret } : {}
 
       if (integration) {
         await workspaceService.updateIntegration({
           workspace_id: workspace.id,
           integration_id: integration.id,
           name,
-          provider
+          provider,
+          ...webhookSecret
         })
         message.success(t`Integration updated successfully`)
         await provisionSESTenantIsolation(integration.id, provider)
@@ -326,7 +331,8 @@ export function EmailProviderDrawer({
           workspace_id: workspace.id,
           name,
           type,
-          provider
+          provider,
+          ...webhookSecret
         })
         message.success(t`Integration created successfully`)
         if (created?.integration_id) {
@@ -338,7 +344,7 @@ export function EmailProviderDrawer({
       onClose()
     } catch (error) {
       console.error('Error saving integration', error)
-      message.error(t`Failed to save integration`)
+      message.error(refusalMessage(error) ?? t`Failed to save integration`)
     } finally {
       setSaving(false)
     }
@@ -553,6 +559,15 @@ export function EmailProviderDrawer({
               </div>
             ) : null}
           </SettingsRow>
+          <SettingsRow
+            label={labelWithOptional(t`Events topic ARN`)}
+            help={t`Only for webhooks you set up yourself; registering webhooks fills it`}
+            htmlFor="webhook_secret"
+          >
+            <Form.Item name="webhook_secret" extra={keepsStored('webhook_secret')}>
+              <Input placeholder="arn:aws:sns:eu-west-1:…" disabled={!isOwner} />
+            </Form.Item>
+          </SettingsRow>
           {textField(['ses', 'inbound_topic_arn'], t`Inbound topic ARN`, {
             help: t`Only for a receipt rule you set up yourself; registering webhooks fills it`,
             placeholder: 'arn:aws:sns:eu-west-1:…',
@@ -759,13 +774,19 @@ export function EmailProviderDrawer({
             />
           </Form.Item>
         </SettingsRow>
+        {secretField(['webhook_secret'], t`Webhook signing key`, {
+          help: t`Mailgun › API security › HTTP webhook signing key. It proves that events come from Mailgun`,
+          credential: 'webhook_secret',
+          fallback: t`HTTP webhook signing key`,
+          rules: requiredOnCreate
+        })}
       </SettingsRows>
     </Panel>
   )
 
   const renderMailjet = () => (
     <>
-      <Alert type="info" showIcon title={t`Mailjet rewrites unsubscribe links, so it can send transactional emails only.`} />
+      <Alert type="warning" showIcon title={t`No email leaves through Mailjet any more: it replaces the unsubscribe links.`} />
       <Panel title={t`Account`}>
         <SettingsRows>
           {secretField(['mailjet', 'api_key'], t`API key`, {
@@ -794,6 +815,11 @@ export function EmailProviderDrawer({
           credential: 'sendgrid.api_key',
           fallback: t`API Key (starts with SG.)`,
           rules: requiredOnCreate
+        })}
+        {secretField(['webhook_secret'], t`Webhook verification key`, {
+          help: t`Only for webhooks you set up yourself; registering webhooks fills it`,
+          credential: 'webhook_secret',
+          fallback: t`Verification key of the signed event webhook`
         })}
       </SettingsRows>
     </Panel>
@@ -945,8 +971,8 @@ export function EmailProviderDrawer({
           <Panel title={t`Sending rate`}>
             <SettingsRows>
               <SettingsRow
-                label={requiredLabel(t`Rate for marketing`)}
-                help={t`Broadcasts and automation emails go out at up to this rate`}
+                label={requiredLabel(t`Rate limit`)}
+                help={t`Every email counts. Transactional ones leave first`}
                 htmlFor="rate_limit_per_minute"
               >
                 <Form.Item
@@ -958,7 +984,7 @@ export function EmailProviderDrawer({
                   extra={
                     <div className="flex flex-col gap-0.5">
                       <span data-rate-estimate>{t`≈ ${perHour} per hour · ≈ ${perDay} per day`}</span>
-                      <span>{t`Keep it at or below your provider's limit, minus your transactional traffic.`}</span>
+                      <span>{t`Keep it at or below your provider's limit.`}</span>
                     </div>
                   }
                 >

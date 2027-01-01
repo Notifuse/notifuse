@@ -24,10 +24,10 @@ const byKey = (rows: ReturnType<typeof providerDetails>) =>
   Object.fromEntries(rows.map((row) => [row.key, row]))
 
 describe('providerDetails', () => {
-  it('gives the marketing rate limit per minute, hour and day for every provider', () => {
+  it('gives the rate limit per minute, hour and day for every provider', () => {
     const rows = byKey(providerDetails(integrationWith({ kind: 'sendgrid', sendgrid: {} }), i18n))
 
-    expect(rows.rate_limit.label).toBe('Rate limit for marketing')
+    expect(rows.rate_limit.label).toBe('Rate limit')
     expect(rows.rate_limit.value).toBe('25 emails/min')
     expect(rows.rate_limit.hint).toBe('≈ 1,500 per hour · ≈ 36,000 per day')
   })

@@ -218,6 +218,7 @@ func TestBroadcastCancelDuringCreationKeepsNoOpenEmail(t *testing.T) {
 		assert.Zero(t, b.requests())
 		b.moveBroadcasts()
 		assert.Equal(t, "cancelled 5", b.broadcastField(id, "status || ' ' || settled_cancelled_count"))
+		assert.EqualValues(t, 5, b.waiting(id).NeverWrittenTo)
 		assert.Equal(t, 1, b.ends(id))
 	})
 	t.Run("between two steps of a relaunch, then for too long", func(t *testing.T) {

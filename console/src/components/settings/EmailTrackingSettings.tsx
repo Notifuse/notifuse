@@ -71,6 +71,8 @@ export function EmailTrackingSettings({
     const settings = { ...workspace.settings }
     delete settings.marketing_email_provider_id
     delete settings.transactional_email_provider_id
+    delete settings.marketing_fallback_ids
+    delete settings.transactional_fallback_ids
     try {
       await workspaceService.update({
         ...workspace,

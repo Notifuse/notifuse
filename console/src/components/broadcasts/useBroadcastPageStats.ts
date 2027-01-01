@@ -3,20 +3,12 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import dayjs from '../../lib/dayjs'
 import type { Broadcast } from '../../services/api/broadcast'
 import { getBroadcastStats } from '../../services/api/messages_history'
-import { taskApi, type Task } from '../../services/api/task'
 import type { Workspace } from '../../services/api/types'
 import { campaignDayRows, campaignVisitsQuery, pageStatsQuery, pageVisitsStart, statsByBroadcast, type BroadcastRowStats } from './broadcastAnalytics'
 import { runBroadcastQuery } from './broadcastQueryClient'
 import { broadcastVisits, campaignsOf } from './attribution'
-import {
-  deliveryVerdict,
-  isFollowedRow,
-  isLiveRow,
-  progressStatsFrom,
-  type DeliveryVerdict,
-  type ProgressStats
-} from './broadcastStatus'
-import { LIVE_REFETCH_MS } from './useBroadcastsList'
+import { useLastNumbers } from './useLastNumbers'
+import { broadcastProgress, isFollowedRow, isLiveRow, LIVE_REFETCH_MS, type BroadcastProgress } from './broadcastStatus'
 import { workspaceTimezone } from './access'
 
 const TEN_MINUTES = 10 * 60_000
@@ -34,21 +26,17 @@ export interface PageStats {
   stats: Map<string, BroadcastRowStats>
   statsLoading: boolean
   statsError: boolean
-  /** Followed rows whose queue is loaded. */
-  verdicts: Map<string, DeliveryVerdict>
-  progress: Map<string, ProgressStats>
-  tasks: Map<string, Task>
+  /** L2c by broadcast id: the followed rows whose numbers are loaded. */
+  progress: Map<string, BroadcastProgress>
   /** L3 by broadcast id: null for "—". */
   visits: Map<string, number | null>
   visitsLoading: boolean
   visitsError: boolean
-  /** A followed row sends by its verdict. */
-  verdictLive: boolean
 }
 
 /**
  * The numbers of the loaded rows: L2a (live rows, every 30 s), L2b (finished rows, 10 min), L2c
- * (queue and task of followed rows) and L3 (website visits).
+ * (the progress of followed rows) and L3 (website visits).
  */
 export function useBroadcastPageStats({ workspace, rows, canReadHistory, canReadWeb }: PageStatsOptions): PageStats {
   const workspaceId = workspace?.id ?? ''
@@ -56,46 +44,27 @@ export function useBroadcastPageStats({ workspace, rows, canReadHistory, canRead
   const now = dayjs()
   const followed = rows.filter((b) => isFollowedRow(b, now))
 
-  // L2c: one shared read of the last 100 tasks, each followed row picks its own.
-  const tasksQuery = useQuery({
-    queryKey: ['broadcast-tasks', workspaceId],
-    queryFn: () => taskApi.list({ workspace_id: workspaceId, limit: 100 }),
-    enabled: Boolean(workspaceId) && followed.length > 0,
-    refetchInterval: followed.some((b) => isLiveRow(b)) ? LIVE_REFETCH_MS : false
-  })
-  const tasks = useMemo(() => {
-    const map = new Map<string, Task>()
-    for (const task of tasksQuery.data?.tasks ?? []) {
-      if (task.broadcast_id && !map.has(task.broadcast_id)) map.set(task.broadcast_id, task)
-    }
-    return map
-  }, [tasksQuery.data])
-
   const statsResults = useQueries({
     queries: followed.map((b) => ({
       queryKey: ['broadcast-stats', workspaceId, b.id],
       queryFn: () => getBroadcastStats(workspaceId, b.id),
       enabled: canReadHistory && Boolean(workspaceId),
-      refetchInterval: isLiveRow(b) || b.status === 'processed' ? LIVE_REFETCH_MS : (false as const)
+      refetchInterval: isLiveRow(b) ? LIVE_REFETCH_MS : (false as const)
     }))
   })
 
-  const { verdicts, progress } = useMemo(() => {
-    const verdictMap = new Map<string, DeliveryVerdict>()
-    const progressMap = new Map<string, ProgressStats>()
+  const progress = useMemo(() => {
+    const map = new Map<string, BroadcastProgress>()
     followed.forEach((b, index) => {
       const data = statsResults[index]?.data
-      if (!data) return
-      const p = progressStatsFrom(data, tasks.get(b.id)?.state?.send_broadcast?.enqueued_count)
-      progressMap.set(b.id, p)
-      verdictMap.set(b.id, deliveryVerdict(p))
+      if (data) map.set(b.id, broadcastProgress(b, data))
     })
-    return { verdicts: verdictMap, progress: progressMap }
+    return map
     // statsResults is a new array on each render; its data is what matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [followed.map((b) => b.id).join(), statsResults.map((r) => r.dataUpdatedAt).join(), tasks])
+  }, [followed.map((b) => `${b.id} ${b.audience_total}`).join(), statsResults.map((r) => r.dataUpdatedAt).join()])
 
-  const live = rows.filter((b) => isLiveRow(b, verdicts.get(b.id)))
+  const live = rows.filter(isLiveRow)
   const done = rows.filter((b) => b.started_at && !live.includes(b))
 
   const liveIds = sortedIds(live)
@@ -140,16 +109,16 @@ export function useBroadcastPageStats({ workspace, rows, canReadHistory, canRead
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visitsQuery.data, startedIds.join(), timezone])
 
+  // After the queries: the rows that are over have then moved from L2a to L2b, and are read once.
+  useLastNumbers(workspaceId, rows)
+
   return {
     stats,
     statsLoading: liveStats.isLoading || doneStats.isLoading,
     statsError: liveStats.isError || doneStats.isError,
-    verdicts,
     progress,
-    tasks,
     visits,
     visitsLoading: visitsQuery.isLoading,
-    visitsError: visitsQuery.isError,
-    verdictLive: rows.some((b) => b.status === 'processed' && verdicts.get(b.id)?.kind === 'sending')
+    visitsError: visitsQuery.isError
   }
 }

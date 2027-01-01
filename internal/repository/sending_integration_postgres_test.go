@@ -290,3 +290,20 @@ func TestStateAndUsageOfIntegrations(t *testing.T) {
 	_, err = repo.IntegrationUsage(ctx, "ws", []string{"tx"}, stateTime)
 	assert.ErrorIs(t, err, errSendingTest)
 }
+
+func TestChainsDownSince(t *testing.T) {
+	ctx := context.Background()
+	repo, mock := newSendingTestRepository(t)
+	step := read(`FROM role_chain_state WHERE chain_down_since IS NOT NULL`, "marketing", stateTime)
+	step.expect(mock)
+	down, err := repo.ChainsDownSince(ctx, "ws")
+	require.NoError(t, err)
+	assert.Equal(t, map[domain.SendRole]time.Time{domain.SendRoleMarketing: stateTime}, down)
+	step.empty().expect(mock)
+	down, err = repo.ChainsDownSince(ctx, "ws")
+	require.NoError(t, err)
+	assert.Empty(t, down)
+	step.failing(errSendingTest).expect(mock)
+	_, err = repo.ChainsDownSince(ctx, "ws")
+	assert.ErrorIs(t, err, errSendingTest)
+}

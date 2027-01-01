@@ -10,10 +10,12 @@ import type { BroadcastVisits } from '../broadcastAnalytics'
 import { CouldntLoad } from '../CouldntLoad'
 
 /** A step of the funnel, or one of its incidents: what the recipients list below it shows. */
-export type RecipientStep = 'sent' | 'delivered' | 'opened' | 'clicked' | 'bounced' | 'complained' | 'unsubscribed' | 'failed'
+export type RecipientStep = 'sent' | 'delivered' | 'opened' | 'clicked' | 'bounced' | 'complained' | 'unsubscribed' | 'notSent'
 
 export interface BroadcastFunnelProps {
   stats: MessageHistoryStatusSum
+  /** The recipients without any email, counted in Not sent. */
+  neverWrittenTo?: number
   smtp: boolean
   /** Not tracked: opens and clicks read "—". */
   untracked: boolean
@@ -30,11 +32,16 @@ export interface BroadcastFunnelProps {
   onSelect: (step: RecipientStep) => void
 }
 
+/** The emails that did not leave and will not, whatever the reason. */
+export const notSentTotal = (stats: MessageHistoryStatusSum) =>
+  stats.total_failed + stats.total_expired + stats.total_skipped + stats.total_cancelled
+
 /** F2 as a funnel, Sent to Conversions, with the incidents aside. */
-export function BroadcastFunnel({ stats, smtp, untracked, web, selected, onSelect }: BroadcastFunnelProps) {
+export function BroadcastFunnel({ stats, neverWrittenTo = 0, smtp, untracked, web, selected, onSelect }: BroadcastFunnelProps) {
   const { t } = useLingui()
   const { int, percent } = useNumberFormat()
   const sent = stats.total_sent
+  const notSent = notSentTotal(stats) + neverWrittenTo
   const share = (n: number, of: number) => (of > 0 ? percent(n / of) : '—')
 
   const opensBase = trackedBase(sent, stats.total_opens_tracked)
@@ -127,8 +134,8 @@ export function BroadcastFunnel({ stats, smtp, untracked, web, selected, onSelec
       smtpNote: smtp && stats.total_complained === 0 ? t`No complaint events received via SMTP relay webhook for this broadcast.` : undefined
     },
     { key: 'unsubscribed', label: t`Unsubscribed`, count: stats.total_unsubscribed, of: sent, tone: 'warning' },
-    // A failed email was never sent: its share is over everything attempted.
-    { key: 'failed', label: t`Failed`, count: stats.total_failed, of: sent + stats.total_failed, tone: 'danger' }
+    // An email that did not leave is not in Sent: its share is over both.
+    { key: 'notSent', label: t`Not sent`, count: notSent, of: sent + notSent, tone: 'danger' }
   ]
 
   const aside = (

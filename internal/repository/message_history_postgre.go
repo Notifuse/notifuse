@@ -714,15 +714,19 @@ func applyMessageFilters(queryBuilder sq.SelectBuilder, params domain.MessageFil
 		queryBuilder = queryBuilder.Where(sq.Eq{"broadcast_id": nil, "automation_id": nil, "transactional_notification_id": nil})
 	}
 
-	if params.Status != "" {
+	// A message of before the statuses has none: its dates tell whether it was sent or failed.
+	switch domain.MessageStatus(params.Status) {
+	case "":
+	case domain.MessageStatusSent:
+		queryBuilder = queryBuilder.Where("(status = 'sent' OR status IS NULL AND sent_at IS NOT NULL AND failed_at IS NULL)")
+	case domain.MessageStatusFailed:
+		// failed_at is always set with the status, and has a partial index. A failure of before has no cause.
+		queryBuilder = queryBuilder.Where("failed_at IS NOT NULL AND (status = 'failed' OR status IS NULL)")
+	case domain.MessageStatusExpired, domain.MessageStatusSkipped, domain.MessageStatusCancelled:
+		// So has the cause.
+		queryBuilder = queryBuilder.Where(sq.Eq{"status": params.Status}).Where(sq.NotEq{"cause": nil})
+	default:
 		queryBuilder = queryBuilder.Where(sq.Eq{"status": params.Status})
-		// What is always set with the status, and has a partial index. A failure of before has no cause.
-		switch domain.MessageStatus(params.Status) {
-		case domain.MessageStatusFailed:
-			queryBuilder = queryBuilder.Where(sq.NotEq{"failed_at": nil})
-		case domain.MessageStatusExpired, domain.MessageStatusSkipped, domain.MessageStatusCancelled:
-			queryBuilder = queryBuilder.Where(sq.NotEq{"cause": nil})
-		}
 	}
 
 	if params.Cause != "" {
@@ -1329,7 +1333,9 @@ func (r *MessageHistoryRepository) GetBroadcastQueueCounts(ctx context.Context, 
 	// The recipients whose email is still to be created count while the broadcast can create it.
 	err = db.QueryRowContext(ctx, `SELECT
 			waiting.queued + CASE WHEN b.status IN ('sending', 'paused') THEN `+uncreatedCountSQL+` ELSE 0 END,
-			waiting.claimed, waiting.paused, waiting.retry, `+relaunchableCountSQL+`
+			waiting.claimed, waiting.paused, waiting.retry, `+relaunchableCountSQL+`,
+			CASE WHEN b.status = 'failed' AND b.copy_state = 'ready' THEN `+uncreatedCountSQL+` ELSE b.settled_expired_count + b.settled_cancelled_count END,
+			b.copy_state = 'ready'
 		FROM broadcasts b
 		CROSS JOIN LATERAL (
 			SELECT count(*) FILTER (WHERE q.status = 'queued') AS queued, count(*) FILTER (WHERE q.status = 'claimed') AS claimed,
@@ -1337,7 +1343,8 @@ func (r *MessageHistoryRepository) GetBroadcastQueueCounts(ctx context.Context, 
 			FROM send_requests q WHERE q.source_kind = 'broadcast' AND q.source_id = b.id
 		) waiting
 		WHERE b.id = $1 AND b.deleted_at IS NULL`, broadcastID).
-		Scan(&counts.Pending, &counts.Processing, &counts.Paused, &counts.FailedRetrying, &counts.FailedTerminal)
+		Scan(&counts.Pending, &counts.Processing, &counts.Paused, &counts.FailedRetrying, &counts.FailedTerminal,
+			&counts.NeverWrittenTo, &counts.RecipientsKept)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("failed to count the emails of the broadcast: %w", err)
 	}

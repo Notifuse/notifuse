@@ -50,14 +50,15 @@ export function EmailStepPreview({ workspace, config, canReadTemplates }: EmailS
   // The step's integration, else the workspace's marketing one, as the server sends.
   const integrationId = config.integration_id || workspace.settings?.marketing_email_provider_id
   const senders = workspace.integrations?.find((i) => i.id === integrationId)?.email_provider?.senders ?? []
-  const sender = resolveVariationSender(senders, undefined, template.email?.sender_id).sender
+  const { sender, missingId } = resolveVariationSender(senders, undefined, template.email?.sender_id)
+  const fromText = sender ? formatSender(sender) : missingId ? t`${missingId} (deleted)` : t`Default sender`
 
   return (
     <div className="flex flex-col gap-3" data-email-preview>
       <KeyValueList
         labelWidth={70}
         items={[
-          { key: 'from', label: t`From`, value: config.from_override || (sender ? formatSender(sender) : t`Default sender`) },
+          { key: 'from', label: t`From`, value: config.from_override || fromText },
           { key: 'subject', label: t`Subject`, value: config.subject_override || template.email?.subject }
         ]}
       />

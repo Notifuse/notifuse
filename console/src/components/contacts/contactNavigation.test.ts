@@ -63,19 +63,17 @@ describe('exactViewTotal', () => {
   const listStats = {
     total_active: 10,
     total_pending: 2,
-    total_unsubscribed: 3,
-    total_bounced: 1,
-    total_complained: 0
+    total_unsubscribed: 3
   }
 
   it('is the workspace count for all contacts without filter', () => {
     expect(exactViewTotal({ view: { kind: 'all' }, hasFilters: false, contactsCount: 42 })).toBe(42)
   })
 
-  it('is the tab count of a list, or the sum of the five statuses for All', () => {
+  it('is the tab count of a list, or the sum of the statuses for All', () => {
     const view = { kind: 'list' as const, listId: 'news' }
     expect(exactViewTotal({ view, hasFilters: false, listStats, status: 'pending' })).toBe(2)
-    expect(exactViewTotal({ view, hasFilters: false, listStats })).toBe(16)
+    expect(exactViewTotal({ view, hasFilters: false, listStats })).toBe(15)
     expect(exactViewTotal({ view, hasFilters: false })).toBeUndefined()
   })
 

@@ -39,7 +39,12 @@ export interface NotificationDraft {
   description: string
   channels: { email: { template_id: string } }
   tracking_settings: TrackingDraft
+  /** In seconds; 0 is the default. */
+  validity_duration: number
 }
+
+/** The durations the form offers, in seconds; the API takes any from 2 minutes to 6 days. */
+export const VALIDITY_CHOICES = [300, 900, 3600, 21600, 86400, 259200, 518400]
 
 /**
  * The form's starting point: the notification's values, or a new notification's defaults (the
@@ -61,7 +66,8 @@ export function draftOf(notification: TransactionalNotification | undefined, wor
         utm_campaign: stored?.utm_campaign ?? '',
         utm_content: stored?.utm_content ?? '',
         utm_term: stored?.utm_term ?? ''
-      }
+      },
+      validity_duration: notification.validity_duration ?? 0
     }
   }
   return {
@@ -76,7 +82,8 @@ export function draftOf(notification: TransactionalNotification | undefined, wor
       utm_campaign: 'transactional',
       utm_content: '',
       utm_term: ''
-    }
+    },
+    validity_duration: 0
   }
 }
 
@@ -100,7 +107,8 @@ export function mergeDraft(base: NotificationDraft, watched: Partial<Notificatio
       utm_campaign: tracking.utm_campaign ?? '',
       utm_content: tracking.utm_content ?? '',
       utm_term: tracking.utm_term ?? ''
-    }
+    },
+    validity_duration: watched?.validity_duration ?? base.validity_duration
   }
 }
 
@@ -114,6 +122,7 @@ export function sameDraft(a: NotificationDraft, b: NotificationDraft): boolean {
     a.id === b.id &&
     a.description === b.description &&
     a.channels.email.template_id === b.channels.email.template_id &&
+    a.validity_duration === b.validity_duration &&
     sameTracking(a.tracking_settings, b.tracking_settings)
   )
 }
@@ -134,7 +143,8 @@ export function createRequest(draft: NotificationDraft, workspaceId: string): Cr
       name: draft.name,
       description: draft.description,
       channels: { email: { template_id: draft.channels.email.template_id } },
-      tracking_settings: trackingToSend(draft.tracking_settings)
+      tracking_settings: trackingToSend(draft.tracking_settings),
+      ...(draft.validity_duration ? { validity_duration: draft.validity_duration } : {})
     }
   }
 }
@@ -158,7 +168,8 @@ export function updateRequest(
       channels: notification.integration_id
         ? undefined
         : { ...notification.channels, email: { ...notification.channels?.email, template_id: draft.channels.email.template_id } },
-      tracking_settings: trackingToSend(draft.tracking_settings, notification.tracking_settings)
+      tracking_settings: trackingToSend(draft.tracking_settings, notification.tracking_settings),
+      validity_duration: draft.validity_duration
     }
   }
 }

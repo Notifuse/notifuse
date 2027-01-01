@@ -275,6 +275,11 @@ type BroadcastQueueCounts struct {
 	FailedRetrying int64 `json:"failed_retrying"`
 	// FailedTerminal failed or expired: only a relaunch sends them again.
 	FailedTerminal int64 `json:"failed_terminal"`
+	// NeverWrittenTo are the recipients for whom no email was created when it ended or failed. They have no
+	// message, so the stats do not count them.
+	NeverWrittenTo int64 `json:"never_written_to"`
+	// RecipientsKept tells that its list of recipients still exists: nothing is relaunched without it.
+	RecipientsKept bool `json:"recipients_kept"`
 }
 
 // BroadcastDeliveryStats pairs what became of the emails of a broadcast with what still waits.

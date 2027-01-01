@@ -6,25 +6,22 @@ import {
   type Broadcast,
   type BroadcastStatus
 } from '../../services/api/broadcast'
-import { isLiveRow } from './broadcastStatus'
+import { nextRead } from './broadcastStatus'
 
 export const PAGE_SIZE = 25
-export const LIVE_REFETCH_MS = 30_000
 
 export interface BroadcastsListOptions {
   workspaceId: string
   statusGroup: string
   q: string
-  /** A followed row is sending by its verdict: the list refetches as for a live status. */
-  verdictLive?: boolean
 }
 
 /**
  * L1: the broadcasts of a status group and search, 25 at a time. The key holds the group and the
- * search only, so opening or walking the detail never refetches the list. It refetches every
- * 30 s while a loaded row is live, so pills and test countdowns follow.
+ * search only, so opening or walking the detail never refetches the list. It refetches
+ * every 30 s while a loaded row is live, and when one is due, so pills and test countdowns follow.
  */
-export function useBroadcastsList({ workspaceId, statusGroup, q, verdictLive }: BroadcastsListOptions) {
+export function useBroadcastsList({ workspaceId, statusGroup, q }: BroadcastsListOptions) {
   const query = useInfiniteQuery({
     queryKey: ['broadcasts', workspaceId, statusGroup, q],
     queryFn: ({ pageParam }) =>
@@ -46,7 +43,8 @@ export function useBroadcastsList({ workspaceId, statusGroup, q, verdictLive }: 
     placeholderData: keepPreviousData,
     refetchInterval: (q) => {
       const rows = q.state.data?.pages.flatMap((p) => p.broadcasts ?? []) ?? []
-      return verdictLive || rows.some((b) => isLiveRow(b)) ? LIVE_REFETCH_MS : false
+      const delays = rows.map((row) => nextRead(row)).filter((delay) => delay !== false)
+      return delays.length > 0 ? Math.min(...delays) : false
     }
   })
 

@@ -115,8 +115,7 @@ describe('BroadcastRecipients', () => {
   it('lists what the Sent cell counts: the messages sent without failing, with no delay', async () => {
     renderList({ step: 'sent' })
     await screen.findByText('r0@example.com')
-    expect(lastCall()[1]).toMatchObject({ is_failed: false, order_by: 'sent_at' })
-    expect(lastCall()[1]).not.toHaveProperty('is_sent')
+    expect(lastCall()[1]).toMatchObject({ is_sent: true, is_failed: false, order_by: 'sent_at' })
     expect(screen.queryByText(/^\+/)).not.toBeInTheDocument()
   })
 
@@ -256,11 +255,25 @@ describe('BroadcastRecipients', () => {
     })
   })
 
-  it('opens the logs of Sent without the failed messages', async () => {
+  it('says how many more have no email, in the Not sent list only', async () => {
+    const said = '12 more recipients have no email: the broadcast stopped first.'
+    const { unmount } = renderList({ step: 'notSent', neverWrittenTo: 12 })
+    expect(await screen.findByText(said)).toBeInTheDocument()
+    unmount()
+    const filtered = renderList({ step: 'notSent', neverWrittenTo: 12, variants: [{ letter: 'A', templateId: 'tpl-a' }] })
+    await userEvent.click(await screen.findByText('A'))
+    expect(screen.queryByText(said)).toBeNull()
+    filtered.unmount()
+    renderList({ step: 'sent', neverWrittenTo: 12 })
+    await screen.findByText('r0@example.com')
+    expect(screen.queryByText(said)).toBeNull()
+  })
+
+  it('opens the logs of Sent on the sent messages', async () => {
     renderList({ step: 'sent' })
     await screen.findByText('r0@example.com')
     await userEvent.click(screen.getByRole('button', { name: 'Open in logs' }))
-    expect(navigate).toHaveBeenCalledWith({ to: '/console/workspace/ws1/logs?broadcast_id=bc1&is_failed=false' })
+    expect(navigate).toHaveBeenCalledWith({ to: '/console/workspace/ws1/logs?broadcast_id=bc1&message_status=sent' })
   })
 
   it('opens a message without the copy-link button', async () => {

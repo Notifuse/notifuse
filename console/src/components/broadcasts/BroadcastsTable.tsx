@@ -20,7 +20,7 @@ import { SendingProgress } from './SendingProgress'
 import { CouldntLoad } from './CouldntLoad'
 import { workspaceTimezone } from './access'
 import { broadcastCampaign } from './attribution'
-import { scheduledInstant, useBroadcastDates } from './useBroadcastDates'
+import { useBroadcastDates } from './useBroadcastDates'
 import type { PageStats } from './useBroadcastPageStats'
 import type { BroadcastAction } from './useBroadcastActions'
 import { BROADCAST_NAME_MIN_WIDTH, minTableWidth } from './tableWidth'
@@ -46,14 +46,12 @@ export interface BroadcastsTableProps {
   onOpen: (broadcast: Broadcast) => void
   onCompose: (broadcast: Broadcast) => void
   onAction: (action: BroadcastAction, broadcast: Broadcast) => void
-  /** "Retry failed…" of a row without a queue: the detail loads it and offers the action. */
-  onOpenDetail: (broadcast: Broadcast) => void
   /** Deletes the broadcast once confirmed; says why itself when it fails. */
   onDelete: (broadcast: Broadcast) => Promise<unknown>
   footer?: ReactNode
 }
 
-const isStarted = (b: Broadcast) => b.status !== 'draft' && b.status !== 'scheduled'
+const isStarted = (b: Broadcast) => !!b.started_at
 
 /** The template shown for a row: the winner's once chosen, else the first variant's. */
 function shownVariation(broadcast: Broadcast) {
@@ -80,7 +78,6 @@ export function BroadcastsTable(props: BroadcastsTableProps) {
     onOpen,
     onCompose,
     onAction,
-    onOpenDetail,
     onDelete,
     footer
   } = props
@@ -93,14 +90,14 @@ export function BroadcastsTable(props: BroadcastsTableProps) {
   const noWrite = t`You don't have write permission for broadcasts`
   // The row whose delete is being confirmed, by id: a refetched row keeps it.
   const [deletingId, setDeletingId] = useState<string | null>(null)
-  // A confirmation its row no longer allows (gone, or a refetch saw its queue fill) is dropped, not
-  // only hidden: it must not open again by itself once the queue empties or the row comes back.
+  // A confirmation its row no longer allows (gone, or a refetch saw another status) is dropped, not
+  // only hidden: it must not open again by itself once the row comes back.
   if (deletingId !== null) {
     const deleting = rows.find((b) => b.id === deletingId)
     const allowed =
       canWrite &&
       !!deleting &&
-      availableActions(deleting, pageStats.verdicts.get(deleting.id), pageStats.progress.get(deleting.id)).delete
+      availableActions(deleting, pageStats.progress.get(deleting.id)).delete
     if (!allowed) setDeletingId(null)
   }
 
@@ -134,49 +131,32 @@ export function BroadcastsTable(props: BroadcastsTableProps) {
       return <span className="text-ink-3">{t({ message: `Edited ${ago}`, context: 'newsletter status' })}</span>
     }
     if (b.status === 'scheduled') {
-      const scheduled = scheduledInstant(b.schedule, timezone)
-      if (!scheduled) return <span className="text-ink-4">—</span>
-      const iso = scheduled.instant.toISOString()
+      if (!b.scheduled_at) return <span className="text-ink-4">—</span>
       // Date, time and zone do not fit one line of the column: the date, then the time and zone.
       return (
         <span className="flex items-start gap-1.5 text-ink">
           <CalendarClock size={13} aria-hidden="true" className="mt-0.5 shrink-0 text-ink-3" />
           <span className="flex min-w-0 flex-col">
-            <span>{dates.date(iso, scheduled.timezone)}</span>
+            <span>{dates.date(b.scheduled_at, timezone)}</span>
             <span className="text-xs text-ink-3">
-              {dates.time(iso, scheduled.timezone)} {dates.zone(iso, scheduled.timezone)}
+              {dates.time(b.scheduled_at, timezone)} {dates.zone(b.scheduled_at, timezone)}
             </span>
           </span>
         </span>
       )
     }
-    if (b.status === 'testing') {
-      const duration = getRemainingTestTime(b)
-      if (duration) return <span className="text-ink">{t`Test ends in ${duration}`}</span>
-    }
-    const verdict = pageStats.verdicts.get(b.id)
+    const duration = getRemainingTestTime(b)
+    if (duration) return <span className="text-ink">{t`Test ends in ${duration}`}</span>
     const progress = pageStats.progress.get(b.id)
-    const enqueued = pageStats.tasks.get(b.id)?.state?.send_broadcast?.enqueued_count
-    const started = b.started_at ? (
+    // Once nothing is left to send, the start date takes the bar's place.
+    if (b.status === 'sending' && progress && progress.waiting > 0) {
+      return <SendingProgress compact broadcast={b} progress={progress} />
+    }
+    return b.started_at ? (
       <span className="text-ink">{dates.dateTime(b.started_at, timezone)}</span>
     ) : (
       <span className="text-ink-4">—</span>
     )
-    if (b.status === 'processed' && verdict?.kind === 'sending' && progress && enqueued) {
-      // Once nothing is left in flight, the start date takes the bar's place.
-      return (
-        <SendingProgress
-          compact
-          fallback={started}
-          enqueuedCount={enqueued}
-          sentCount={progress.sentCount}
-          failedCount={progress.failedCount}
-          startedAt={b.started_at}
-          remainingOverride={progress.inFlight}
-        />
-      )
-    }
-    return started
   }
 
   const recipients = (b: Broadcast) => {
@@ -191,9 +171,8 @@ export function BroadcastsTable(props: BroadcastsTableProps) {
   }
 
   const rowMenu = (b: Broadcast): MenuProps['items'] => {
-    const verdict = pageStats.verdicts.get(b.id)
-    const actions = availableActions(b, verdict, pageStats.progress.get(b.id))
-    const l2Failed = pageStats.stats.get(b.id)?.failed ?? 0
+    const progress = pageStats.progress.get(b.id)
+    const actions = availableActions(b, progress)
     const campaign = broadcastCampaign(b)
     const traffic =
       canReadWeb && b.started_at && campaign
@@ -220,9 +199,7 @@ export function BroadcastsTable(props: BroadcastsTableProps) {
       if (actions.unschedule) guarded('unschedule', t`Back to draft`, () => onAction('unschedule', b))
       if (actions.cancel) guarded('cancel', t`Cancel`, () => onAction('cancel', b))
     }
-    if (actions.retryFailed) guarded('retry', t`Retry failed`, () => onAction('retryFailed', b))
-    else if ((b.status === 'processed' || b.status === 'failed') && !verdict && l2Failed > 0)
-      items.push({ key: 'retry-detail', label: t`Retry failed…`, onClick: () => onOpenDetail(b) })
+    if (actions.retryFailed) guarded('retry', b.status === 'failed' ? t`Retry` : t`Retry failed`, () => onAction('retryFailed', b))
     if (actions.delete) guarded('delete', t`Delete`, () => setDeletingId(b.id), true)
     // No divider: a sent broadcast has no action above the link, which would leave it alone on top.
     if (traffic) {
@@ -247,7 +224,7 @@ export function BroadcastsTable(props: BroadcastsTableProps) {
         <BroadcastStatusPill
           truncate
           broadcast={b}
-          verdict={pageStats.verdicts.get(b.id)}
+          progress={pageStats.progress.get(b.id)}
           l2Failed={pageStats.stats.get(b.id)?.failed}
         />
       )
@@ -454,8 +431,7 @@ export function BroadcastsTable(props: BroadcastsTableProps) {
     width: 80,
     align: 'right',
     render: (_, b) => {
-      const verdict = pageStats.verdicts.get(b.id)
-      const actions = availableActions(b, verdict, pageStats.progress.get(b.id))
+      const actions = availableActions(b, pageStats.progress.get(b.id))
       const sendingNow = actions.pause
       // A broadcast with nothing to offer (sent, without web analytics): no "…" opening an empty menu.
       const items = rowMenu(b)
@@ -485,7 +461,7 @@ export function BroadcastsTable(props: BroadcastsTableProps) {
           ) : null}
           {items && items.length > 0 ? (
             <DeleteBroadcastConfirm
-              // Closed as soon as the row can no longer be deleted (a refetch saw its queue fill).
+              // Closed as soon as the row can no longer be deleted (a refetch saw another status).
               broadcast={deletingId === b.id && actions.delete && canWrite ? b : null}
               onClose={() => setDeletingId((current) => (current === b.id ? null : current))}
               onDelete={onDelete}

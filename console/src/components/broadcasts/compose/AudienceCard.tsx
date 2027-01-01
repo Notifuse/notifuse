@@ -1,4 +1,4 @@
-import { Form, Select, Tag } from 'antd'
+import { Alert, Form, Select, Tag } from 'antd'
 import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { Users } from 'lucide-react'
@@ -115,15 +115,20 @@ export function AudienceCard({ values, onChange, lists, segments, canReadLists, 
       </FieldsAboveSwitchRow>
       {/* Its consequences under a "?": the form keeps one line for it. */}
       <SwitchRow
-        title={t`Exclude unsubscribed recipients`}
+        title={t`Marketing email`}
         hint={t`Turn off only for a notice everyone must receive (security, legal).`}
         help={{
-          label: t`About unsubscribed recipients`,
-          content: t`Turn off for notices every member must receive, such as security or legal notices: the list's unsubscribed contacts receive it too, and its emails carry no List-Unsubscribe header, so mail clients show no Unsubscribe button. The unsubscribe link in your template is not affected.`
+          label: t`About marketing emails`,
+          content: t`Turn off for notices every member must receive, such as security or legal notices: contacts who unsubscribed from the list or marked an email as spam receive it too, and its emails carry no List-Unsubscribe header, so mail clients show no Unsubscribe button. The unsubscribe link in your template is not affected.`
         }}
-        checked={values.excludeUnsubscribed}
-        onChange={(excludeUnsubscribed) => onChange((v) => ({ ...v, excludeUnsubscribed }))}
+        checked={values.commercial}
+        onChange={(commercial) => onChange((v) => ({ ...v, commercial }))}
       />
+      {values.commercial ? null : (
+        <div className="mt-3">
+          <Alert type="warning" showIcon title={t`Contacts who unsubscribed receive it too. Only send a notice they must get.`} />
+        </div>
+      )}
     </Panel>
   )
 }

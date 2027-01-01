@@ -173,6 +173,7 @@ type App struct {
 	webhookRegistrationService       *service.WebhookRegistrationService
 	messageHistoryService            *service.MessageHistoryService
 	suppressionService               *service.SuppressionService
+	sendingStatusService             *service.SendingStatusService
 	notificationCenterService        *service.NotificationCenterService
 	demoService                      *service.DemoService
 	telemetryService                 *service.TelemetryService
@@ -1252,6 +1253,7 @@ func (a *App) InitServices() error {
 	a.messageHistoryService = service.NewMessageHistoryService(a.messageHistoryRepo, a.workspaceRepo, a.logger, a.authService)
 	a.messageHistoryService.SetDirectSender(a.sendingEngine.admission)
 	a.suppressionService = service.NewSuppressionService(a.sendingRepo, a.authService)
+	a.sendingStatusService = service.NewSendingStatusService(a.sendingRepo, a.workspaceRepo, a.authService)
 
 	// Initialize notification center service
 	a.notificationCenterService = service.NewNotificationCenterService(
@@ -2007,6 +2009,7 @@ func (a *App) InitHandlers() error {
 	listHandler.RegisterRoutes(a.mux)
 	contactListHandler.RegisterRoutes(a.mux)
 	httpHandler.NewSuppressionHandler(a.suppressionService, getJWTSecret, a.logger).RegisterRoutes(a.mux)
+	httpHandler.NewSendingStatusHandler(a.sendingStatusService, getJWTSecret, a.logger).RegisterRoutes(a.mux)
 	templateHandler.RegisterRoutes(a.mux)
 	templateBlockHandler.RegisterRoutes(a.mux)
 	emailHandler.RegisterRoutes(a.mux)

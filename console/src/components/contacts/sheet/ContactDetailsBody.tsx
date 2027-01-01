@@ -15,6 +15,7 @@ import { TrackingConsentEditor } from '../TrackingConsent'
 import { contactDisplayName, contactInitials } from '../contactDisplay'
 import type { ContactsTableData } from '../useContactsTableQuery'
 import { ContactWebVisits } from '../visits/ContactWebVisits'
+import { BlockedAddressAlert } from './BlockedAddressAlert'
 import { ContactActivityTab } from './ContactActivityTab'
 import { ContactKpis } from './ContactKpis'
 import { ContactListsCard, ContactSegmentsCard } from './ContactListsCard'
@@ -255,6 +256,14 @@ export function ContactDetailsBody({
 
   return (
     <>
+      {permissions?.contacts?.read ? (
+        <BlockedAddressAlert
+          workspaceId={workspaceId}
+          email={contact.email}
+          timezone={timezone}
+          canWrite={canWriteContacts}
+        />
+      ) : null}
       {/* One card, one row: the contact, its KPIs, the menu. Under 900px the KPIs wrap below,
           the menu staying on the name's row. */}
       <div

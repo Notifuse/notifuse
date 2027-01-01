@@ -5,6 +5,7 @@ import type {
   RecipientFeedSettings
 } from '../../../services/api/broadcast'
 import type { Workspace } from '../../../services/api/types'
+import dayjs from '../../../lib/dayjs'
 import extractTLD from '../../../lib/tld'
 
 export interface ComposeVariant {
@@ -21,7 +22,8 @@ export interface ComposeValues {
   name: string
   list?: string
   segments: string[]
-  excludeUnsubscribed: boolean
+  /** Leaves out who unsubscribed from the list. */
+  commercial: boolean
   abEnabled: boolean
   variants: ComposeVariant[]
   samplePercentage: number
@@ -70,7 +72,7 @@ export function newDraft(name: string, workspace: Workspace): ComposeValues {
     name,
     list: undefined,
     segments: [],
-    excludeUnsubscribed: true,
+    commercial: true,
     abEnabled: false,
     variants: [{ variation_name: 'A', template_id: '' }],
     samplePercentage: DEFAULT_SAMPLE_PERCENTAGE,
@@ -99,23 +101,24 @@ export function fromBroadcast(broadcast: Broadcast, workspace: Workspace): Compo
   const test = broadcast.test_settings
   const variations = test?.variations?.length ? test.variations : [{ variation_name: 'A', template_id: '' }]
   const utm = broadcast.utm_parameters ?? {}
-  const schedule = broadcast.schedule
+  const timezone = workspace.settings?.timezone || 'UTC'
+  // The date of a scheduled broadcast, kept when it goes back to draft.
+  const date = broadcast.scheduled_at ? dayjs(broadcast.scheduled_at).tz(timezone) : null
   return {
     name: broadcast.name,
     list: broadcast.audience?.list || undefined,
     segments: broadcast.audience?.segments ?? [],
-    excludeUnsubscribed: broadcast.audience?.exclude_unsubscribed ?? true,
+    commercial: broadcast.commercial ?? true,
     abEnabled: Boolean(test?.enabled),
     variants: (test?.enabled ? variations : variations.slice(0, 1)).map(toVariant),
     samplePercentage: test?.sample_percentage || DEFAULT_SAMPLE_PERCENTAGE,
     autoSendWinner: Boolean(test?.auto_send_winner),
     winnerMetric: test?.auto_send_winner_metric,
     testDurationHours: test?.test_duration_hours || undefined,
-    // A draft keeps its schedule choice with is_scheduled false; a scheduled one has it booked.
-    sendChoice: schedule?.scheduled_date ? 'schedule' : 'now',
-    scheduledDate: schedule?.scheduled_date || undefined,
-    scheduledTime: schedule?.scheduled_time || DEFAULT_SCHEDULE_TIME,
-    timezone: schedule?.timezone || workspace.settings?.timezone || 'UTC',
+    sendChoice: date ? 'schedule' : 'now',
+    scheduledDate: date?.format('YYYY-MM-DD'),
+    scheduledTime: date?.format('HH:mm') ?? DEFAULT_SCHEDULE_TIME,
+    timezone,
     utmSource: utm.source,
     utmMedium: utm.medium,
     utmCampaign: utm.campaign,

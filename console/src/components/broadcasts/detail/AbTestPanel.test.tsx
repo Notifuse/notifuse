@@ -57,9 +57,10 @@ const broadcast = (overrides: Partial<Broadcast> = {}): Broadcast =>
     id: 'bc1',
     workspace_id: 'ws1',
     name: 'November news',
-    status: 'test_completed',
-    audience: { list: 'l1', exclude_unsubscribed: true },
-    schedule: { is_scheduled: false, use_recipient_timezone: false },
+    status: 'sending',
+    ab_phase: 'waiting_winner',
+    commercial: true,
+    audience: { list: 'l1' },
     test_settings: {
       enabled: true,
       sample_percentage: 20,
@@ -76,13 +77,15 @@ const broadcast = (overrides: Partial<Broadcast> = {}): Broadcast =>
         }
       ]
     },
-    test_phase_recipient_count: 200,
-    winner_phase_recipient_count: 800,
     created_at: '2026-11-01T10:00:00Z',
     updated_at: '2026-11-01T10:00:00Z',
     started_at: '2026-11-02T10:00:00Z',
     ...overrides
   }) as Broadcast
+
+/** A test whose winner is picked by hand. */
+const manual = (overrides: Partial<Broadcast> = {}): Broadcast =>
+  broadcast({ test_settings: { ...broadcast().test_settings, auto_send_winner: false }, ...overrides })
 
 const stats = (sent: number, opened: number, clicked: number, opensTracked = sent, clicksTracked = sent) => ({
   total_sent: sent,
@@ -94,6 +97,9 @@ const stats = (sent: number, opened: number, clicked: number, opensTracked = sen
   total_bounced: 0,
   total_complained: 0,
   total_failed: 0,
+  total_expired: 0,
+  total_skipped: 0,
+  total_cancelled: 0,
   total_unsubscribed: 0
 })
 
@@ -253,14 +259,14 @@ describe('AbTestPanel', () => {
   })
 
   it('hides the result columns before anything is sent', () => {
-    renderPanel({ broadcast: broadcast({ status: 'draft' }) })
+    renderPanel({ broadcast: broadcast({ status: 'draft', started_at: undefined }) })
     expect(screen.queryByRole('columnheader', { name: 'Sent' })).not.toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: 'Opens' })).not.toBeInTheDocument()
   })
 
   it('marks the winner, and the recommended variant while none is picked', () => {
     renderPanel({
-      testResults: { broadcast_id: 'bc1', status: 'test_completed', is_auto_send_winner: false, variation_results: {}, recommended_winner: 'tpl-b' }
+      testResults: { broadcast_id: 'bc1', status: 'sending', is_auto_send_winner: false, variation_results: {}, recommended_winner: 'tpl-b' }
     })
     expect(within(rowOf('Long subject')).getByText('Recommended')).toBeInTheDocument()
     expect(screen.queryByText('Winner')).not.toBeInTheDocument()
@@ -268,26 +274,30 @@ describe('AbTestPanel', () => {
 
   it('shows the winner pill on the winning template, not the recommendation', () => {
     renderPanel({
-      broadcast: broadcast({ status: 'winner_selected', winning_template: 'tpl-a' }),
-      testResults: { broadcast_id: 'bc1', status: 'winner_selected', is_auto_send_winner: false, variation_results: {}, recommended_winner: 'tpl-b' }
+      broadcast: broadcast({ ab_phase: 'sending_winner', winning_template: 'tpl-a' }),
+      testResults: { broadcast_id: 'bc1', status: 'sending', is_auto_send_winner: false, variation_results: {}, recommended_winner: 'tpl-b' }
     })
     expect(within(rowOf('Short subject')).getByText('Winner')).toBeInTheDocument()
     expect(screen.queryByText('Recommended')).not.toBeInTheDocument()
   })
 
-  it('offers Pick as winner when the test is completed and passes the variant to the caller', async () => {
-    const { onPickWinner } = renderPanel()
+  it('offers Pick as winner once the test emails are sent and passes the variant to the caller', async () => {
+    const { onPickWinner } = renderPanel({ broadcast: manual() })
     await userEvent.click(within(rowOf('Long subject')).getByRole('button', { name: 'Pick as winner' }))
     expect(onPickWinner).toHaveBeenCalledWith('tpl-b', 'Beta')
   })
 
   it('disables Pick as winner without write permission', () => {
-    renderPanel({ permissions: { ...permissions, broadcasts: { read: true, write: false } } as unknown as UserPermissions })
+    renderPanel({ broadcast: manual(), permissions: { ...permissions, broadcasts: { read: true, write: false } } as unknown as UserPermissions })
     for (const button of screen.getAllByRole('button', { name: 'Pick as winner' })) expect(button).toBeDisabled()
   })
 
-  it('offers no Pick as winner outside test_completed', () => {
-    renderPanel({ broadcast: broadcast({ status: 'testing' }) })
+  it.each([
+    ['while the test is sent', () => manual({ ab_phase: 'testing' })],
+    ['once the winner is chosen', () => manual({ ab_phase: 'sending_winner' })],
+    ['when the winner is chosen automatically', () => broadcast()]
+  ])('offers no Pick as winner %s', (_, of) => {
+    renderPanel({ broadcast: of() })
     expect(screen.queryByRole('button', { name: 'Pick as winner' })).not.toBeInTheDocument()
   })
 
@@ -346,32 +356,18 @@ describe('AbTestPanel', () => {
   it('summarises a manual pick and the winner phase once sent', () => {
     renderPanel({
       broadcast: broadcast({
-        status: 'processed',
+        status: 'completed',
         winning_template: 'tpl-a',
         winner_sent_at: '2026-11-02T15:30:00Z',
         test_settings: { ...broadcast().test_settings, auto_send_winner: false }
       })
     })
-    expect(screen.getByText(/^Sample 20 % · winner picked manually · sent to the remaining 800 at /)).toBeInTheDocument()
-  })
-
-  it('says when the winner was sent, without a count, for a broadcast that stored none', () => {
-    renderPanel({
-      broadcast: broadcast({
-        status: 'processed',
-        winning_template: 'tpl-a',
-        winner_sent_at: '2026-11-02T15:30:00Z',
-        winner_phase_recipient_count: 0,
-        test_settings: { ...broadcast().test_settings, auto_send_winner: false }
-      })
-    })
-    expect(screen.getByText(/^Sample 20 % · winner picked manually · winner sent at /)).toBeInTheDocument()
-    expect(screen.queryByText(/remaining/)).not.toBeInTheDocument()
+    expect(screen.getByText(/^Sample 20 % · winner picked manually · winner chosen at /)).toBeInTheDocument()
   })
 
   it('says when a running test ends', () => {
     const started = new Date(Date.now() - 60 * 60 * 1000).toISOString()
-    renderPanel({ broadcast: broadcast({ status: 'testing', test_sent_at: started }) })
+    renderPanel({ broadcast: broadcast({ test_sent_at: started }) })
     expect(screen.getByText(/· Test ends in /)).toBeInTheDocument()
   })
 })

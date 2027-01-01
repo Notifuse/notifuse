@@ -28,6 +28,34 @@ export interface MessageAttachment {
   content_id?: string
 }
 
+/** What became of a message. */
+export type MessageSendStatus = 'pending' | 'sent' | 'failed' | 'expired' | 'skipped' | 'cancelled'
+
+/** Why a message was not sent. */
+export type NotSentCause =
+  | 'unsubscribed'
+  | 'hard_bounce'
+  | 'complaint'
+  | 'soft_bounce_block'
+  | 'removed_from_list'
+  | 'list_deleted'
+  | 'double_optin_pending'
+  | 'contact_deleted'
+  | 'address_changed'
+  | 'automation_exited'
+  | 'expired'
+  | 'expired_while_paused'
+  | 'broadcast_cancelled'
+  | 'build_error'
+  | 'data_feed_error'
+  | 'sender_removed'
+  | 'template_deleted'
+  | 'recipient_refused'
+  | 'integration_deleted'
+  | 'provider_retired'
+  | 'max_attempts_exhausted'
+  | 'provider_refused'
+
 export interface MessageHistory {
   id: string
   external_id?: string
@@ -42,6 +70,11 @@ export interface MessageHistory {
   template_id: string
   template_version: number
   channel: string
+  /** Absent on a message sent before Notifuse recorded it: its dates tell what happened. */
+  status?: MessageSendStatus
+  cause?: NotSentCause
+  /** The integration that last tried the message; absent while none did. */
+  integration_id?: string
   // The provider's own explanation of a failure. Named status_info because
   // that is the field the API returns; nothing was ever sent under the name
   // `error`, which is why this column read blank for every message.
@@ -51,7 +84,8 @@ export interface MessageHistory {
   attachments?: MessageAttachment[]
 
   // Event timestamps
-  sent_at: string
+  /** When a provider took the message; absent while none did. */
+  sent_at?: string
   delivered_at?: string
   failed_at?: string
   opened_at?: string
@@ -98,6 +132,8 @@ export interface MessageFilterParams {
   is_complained?: boolean
   is_unsubscribed?: boolean
   origin?: MessageOrigin
+  status?: MessageSendStatus
+  cause?: NotSentCause
 
   // Time range filters; created_after and created_before are the indexed ones.
   created_after?: string
@@ -157,6 +193,8 @@ const FILTER_KEYS = [
   'is_complained',
   'is_unsubscribed',
   'origin',
+  'status',
+  'cause',
   'created_after',
   'created_before',
   'sent_after',
@@ -190,6 +228,18 @@ export function listMessages(
   if (params.order_by) queryParams.append('order_by', params.order_by)
   if (params.order) queryParams.append('order', params.order)
   return api.get<MessageListResult>(`/api/messages.list?${queryParams.toString()}`)
+}
+
+export interface RelaunchMessageResult {
+  message_id: string
+  status: MessageSendStatus
+  /** The first try may have left: the recipient can get the email twice. */
+  possible_duplicate?: boolean
+}
+
+/** Sends again a message that failed. The server refuses (409) one that cannot be. */
+export function relaunchMessage(workspaceId: string, id: string): Promise<RelaunchMessageResult> {
+  return api.post<RelaunchMessageResult>('/api/messages.relaunch', { workspace_id: workspaceId, id })
 }
 
 /** The counts of messages.count; each follows the is_*=true filter of the same name. */
@@ -229,6 +279,11 @@ export interface MessageHistoryStatusSum {
   total_opened: number
   total_clicked: number
   total_unsubscribed: number
+  /** Could not be sent before the end of their validity. */
+  total_expired: number
+  /** Left out on purpose: an unsubscribed contact, a blocked address… */
+  total_skipped: number
+  total_cancelled: number
   // Sent emails that carried the open pixel / tracked links: the denominators
   // of the open and click rates.
   total_opens_tracked?: number
@@ -238,16 +293,21 @@ export interface MessageHistoryStatusSum {
 /**
  * Response from the broadcast stats endpoint
  */
-// What the queue is still holding for one broadcast. Absent when the queue could not
+// What one broadcast still has to send. Absent when the queue could not
 // be read, which the caller must treat as "unknown" rather than as "nothing left".
 export interface BroadcastQueueCounts {
+  /** Waiting for their turn, or still to be created. */
   pending: number
   processing: number
   paused: number
   /** Still has attempts left; it will be picked up again on its own. */
   failed_retrying: number
-  /** Has spent every attempt. Only an explicit retry revives it. */
+  /** Failed or expired. Only an explicit retry sends them again. */
   failed_terminal: number
+  /** The recipients for whom no email was created when it ended or failed: no message tells of them. */
+  never_written_to?: number
+  /** Its list of recipients still exists: nothing is retried without it. */
+  recipients_kept?: boolean
 }
 
 export interface BroadcastStatsResult {

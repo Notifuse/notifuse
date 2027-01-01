@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import type { DraftIssue } from './validateDraft'
+import { MAX_TEST_HOURS, type DraftIssue } from './validateDraft'
 
 /** The words of a draft issue: "variant B has no template", shown after "Incomplete:" and in the summary. */
 export function useIssueText() {
@@ -31,7 +31,7 @@ export function useIssueText() {
       case 'sample_out_of_range':
         return t`the test sample is between 1 and 100 %`
       case 'duration_out_of_range':
-        return t`the test lasts between 1 and 168 hours`
+        return t`the test lasts between 1 and ${MAX_TEST_HOURS} hours`
       case 'metric_missing':
         return t`choose the metric that picks the winner`
       case 'auto_winner_untracked':

@@ -6,7 +6,7 @@ import dayjs from '../../../lib/dayjs'
 import { templateUnsubscribeCheck } from '../../../lib/unsubscribeLink'
 import type { Template } from '../../../services/api/template'
 import type { ComposeEstimate } from '../useAudienceEstimates'
-import { scheduledInstant, useBroadcastDates } from '../useBroadcastDates'
+import { useBroadcastDates } from '../useBroadcastDates'
 import { VARIANT_LETTERS, type ComposeValues } from './composeValues'
 import { useIssueText } from './useIssueText'
 import { feedIssues, type DraftIssue } from './validateDraft'
@@ -41,7 +41,7 @@ export type SummaryCheck =
       missingDate?: boolean
     }
   | { key: `unsubscribe-${string}`; level: 'warning'; variant: string; languages: string[] }
-  | { key: 'provider'; level: 'error' }
+  | { key: 'provider' | 'transactional-provider'; level: 'error' }
   | { key: `sender-${string}`; level: 'error'; variant: string; senderId: string }
   | { key: 'issue' | `feed-${string}`; level: 'error'; issue: DraftIssue }
   | { key: 'untracked'; level: 'ok' }
@@ -51,6 +51,8 @@ export interface SummaryInput {
   estimate: ComposeEstimate
   templates: Record<string, Template | undefined>
   hasMarketingProvider: boolean
+  /** The confirmations of the lists are sent by it: the server asks for both. */
+  hasTransactionalProvider: boolean
   senderIds: string[]
   /** The first reason validateDraft gives, or null. */
   issue: DraftIssue | null
@@ -65,6 +67,7 @@ export function summaryChecks({
   estimate,
   templates,
   hasMarketingProvider,
+  hasTransactionalProvider,
   senderIds,
   issue,
   booked,
@@ -83,23 +86,14 @@ export function summaryChecks({
 
   if (values.sendChoice === 'schedule' && !booked) {
     const at = values.scheduledDate
-      ? scheduledInstant(
-          {
-            is_scheduled: true,
-            use_recipient_timezone: false,
-            scheduled_date: values.scheduledDate,
-            scheduled_time: values.scheduledTime,
-            timezone: values.timezone
-          },
-          values.timezone
-        )
+      ? dayjs.tz(`${values.scheduledDate} ${values.scheduledTime}`, 'YYYY-MM-DD HH:mm', values.timezone)
       : null
     checks.push(
       at
         ? {
             key: 'when',
-            level: at.instant.isBefore(now) ? 'error' : 'ok',
-            at: { iso: at.instant.toISOString(), timezone: at.timezone }
+            level: at.isBefore(now) ? 'error' : 'ok',
+            at: { iso: at.toISOString(), timezone: values.timezone }
           }
         : { key: 'when', level: 'error', missingDate: true }
     )
@@ -121,14 +115,21 @@ export function summaryChecks({
   })
 
   if (!hasMarketingProvider) checks.push({ key: 'provider', level: 'error' })
+  if (!hasTransactionalProvider) checks.push({ key: 'transactional-provider', level: 'error' })
 
   variants.forEach((variant, index) => {
-    if (variant.sender_id && !senderIds.includes(variant.sender_id)) {
+    // The sender of the variant, or those of its template and its translations, which the server refuses alike.
+    const template = variant.template_id ? templates[variant.template_id] : undefined
+    const used = variant.sender_id
+      ? [variant.sender_id]
+      : [template?.email, ...Object.values(template?.translations ?? {}).map((translation) => translation.email)].map((email) => email?.sender_id)
+    const senderId = used.find((id) => id && !senderIds.includes(id))
+    if (senderId) {
       checks.push({
         key: `sender-${index}`,
         level: 'error',
         variant: letter(index),
-        senderId: variant.sender_id
+        senderId
       })
     }
   })
@@ -184,9 +185,10 @@ export function useCheckText({ values, listName, segmentNames, workspaceId }: Ch
           : t`${weekday} at ${time} ${zone}`
       }
       case 'provider':
+      case 'transactional-provider':
         return (
           <>
-            {t`No marketing email provider`}{' '}
+            {check.key === 'provider' ? t`No marketing email provider` : t`No transactional email provider`}{' '}
             <a
               href={`/console/workspace/${workspaceId}/settings/email-sending`}
             >{t`Configure provider`}</a>
@@ -210,7 +212,9 @@ export function useCheckText({ values, listName, segmentNames, workspaceId }: Ch
         if ('senderId' in check) {
           const variant = check.variant
           const senderId = check.senderId
-          return t`Variant ${variant}: sender ${senderId} no longer exists`
+          return values.abEnabled
+            ? t`Variant ${variant}: sender ${senderId} no longer exists. Choose another one.`
+            : t`Sender ${senderId} no longer exists. Choose another one.`
         }
         return null
       }

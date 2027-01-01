@@ -301,13 +301,13 @@ export function ContactUpsertDrawer({
         contact: saved as Contact,
         list_ids: listIds
       })
-      // The server keeps an earlier opt-out, bounce or complaint.
+      // The server keeps an earlier opt-out.
       const names = (response.contact_lists ?? [])
-        .filter((cl) => ['unsubscribed', 'bounced', 'complained'].includes(cl.status))
+        .filter((cl) => cl.status === 'unsubscribed')
         .map((cl) => lists.find((list) => list.id === cl.list_id)?.name ?? cl.list_id)
         .join(', ')
       if (names) {
-        message.warning(t`Not added to ${names}: the contact had unsubscribed, bounced or reported spam there.`)
+        message.warning(t`Not added to ${names}: the contact had unsubscribed there.`)
       }
     } catch (error) {
       // The server adds to one list at a time: some may have been written before the failure.

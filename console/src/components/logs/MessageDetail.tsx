@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { Alert, Button, Empty, Result, Segmented, Skeleton, Tooltip } from 'antd'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Alert, App, Button, Empty, Result, Segmented, Skeleton, Tooltip } from 'antd'
 import { useLingui } from '@lingui/react/macro'
 import { useBrandName } from '../../hooks/useBrandName'
 import { Link, useNavigate } from '@tanstack/react-router'
@@ -10,19 +10,21 @@ import {
   CircleX,
   CornerUpLeft,
   Eye,
+  FilePlus,
   Flag,
   MousePointerClick,
+  RotateCcw,
   Send,
   UserRound
 } from 'lucide-react'
 import dayjs from '../../lib/dayjs'
 import { useAuth } from '../../contexts/AuthContext'
 import { ApiError } from '../../services/api/errors'
-import { listMessages, type MessageHistory } from '../../services/api/messages_history'
+import { listMessages, relaunchMessage, type MessageHistory } from '../../services/api/messages_history'
 import { templatesApi, type Template } from '../../services/api/template'
 import type { UserPermissions, Workspace } from '../../services/api/types'
 import { SUPPORTED_LANGUAGES } from '../../lib/languages'
-import { messageStatus } from '../../lib/messageStatus'
+import { canRelaunch, messageStatus } from '../../lib/messageStatus'
 import { compileTemplatePreview, renderSubjectPreview } from '../templates/compileTemplatePreview'
 import type { CompileTemplateResponse } from '../../services/api/template'
 import { KeyValueList, Mono, Pill, SidePanel, type DrawerNav } from '../layout'
@@ -31,6 +33,7 @@ import { MESSAGE_STATUS_LABELS } from './labels'
 import { formatLogDateTime } from './logTime'
 import { ERASED_EMAIL, messageOrigin } from './messageProvider'
 import { messageLanguage, resolveEmail } from './messageTemplate'
+import { useNotSentReason } from './useNotSentReason'
 
 export interface MessageNames {
   broadcast: (id: string) => string | undefined
@@ -238,6 +241,7 @@ function LoadedMessage({
       <Mono>{message.template_id}</Mono>
     )
   const status = messageStatus(message)
+  const reason = useNotSentReason(workspace)(message)
   const recipient = message.contact_email
 
   const at = (value: string) => {
@@ -275,14 +279,16 @@ function LoadedMessage({
               timezone={timezone}
               createdTitle={
                 origin === 'broadcast'
-                  ? t`Sent by the newsletter ${broadcastName ?? message.broadcast_id ?? ''}`
+                  ? t`Created by the newsletter ${broadcastName ?? message.broadcast_id ?? ''}`
                   : origin === 'automation'
-                    ? t`Sent by the automation ${automationName ?? message.automation_id ?? ''}`
+                    ? t`Created by the automation ${automationName ?? message.automation_id ?? ''}`
                     : origin === 'transactional'
-                      ? t`Sent by the transactional notification ${message.transactional_notification_id ?? ''}`
+                      ? t`Created by the transactional notification ${message.transactional_notification_id ?? ''}`
                       : t`Created`
               }
               createdDetail={t`Template ${templateLabel} · v${message.template_version}`}
+              provider={integrationOf(workspace, message)?.name}
+              reason={reason}
             />
             <MessageFields
               message={message}
@@ -361,6 +367,16 @@ function LoadedMessage({
       ]}
       nav={nav}
       copyLink={copyLink}
+      alert={
+        reason ? (
+          <NotSentAlert
+            workspaceId={workspaceId}
+            message={message}
+            reason={reason}
+            canWrite={Boolean(permissions?.transactional?.write)}
+          />
+        ) : null
+      }
       tabs={tabs}
       bodyKey={message.id}
       footer={
@@ -375,6 +391,61 @@ function LoadedMessage({
     />
   )
 }
+
+/** Why the message was not sent, and the button that sends it again when it can be. */
+function NotSentAlert({
+  workspaceId,
+  message,
+  reason,
+  canWrite
+}: {
+  workspaceId: string
+  message: MessageHistory
+  reason: string
+  canWrite: boolean
+}) {
+  const { t } = useLingui()
+  const { message: toast } = App.useApp()
+  const queryClient = useQueryClient()
+  const relaunch = useMutation({
+    mutationFn: () => relaunchMessage(workspaceId, message.id),
+    // A toast returned here would hold the next step until it closes.
+    onSuccess: (result) => {
+      if (result.possible_duplicate) toast.warning(t`The email leaves again. The first try may have arrived too.`)
+      else toast.success(t`The email leaves again`)
+    },
+    onError: (error) => {
+      toast.error(error instanceof Error ? error.message : t`Couldn't send the email again`)
+    },
+    // A refusal says the message changed: it is read again as well.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['logs'] })
+  })
+  const failed = message.status !== 'skipped' && message.status !== 'cancelled'
+  return (
+    <Alert
+      type={failed ? 'error' : 'info'}
+      showIcon
+      title={<span className="break-words">{reason}</span>}
+      action={
+        canWrite && canRelaunch(message) ? (
+          <Button
+            icon={<RotateCcw size={14} aria-hidden="true" />}
+            loading={relaunch.isPending}
+            onClick={() => relaunch.mutate()}
+          >
+            {t`Send again`}
+          </Button>
+        ) : undefined
+      }
+    />
+  )
+}
+
+/** The integration the message names: the one that last tried it. */
+const integrationOf = (workspace: Workspace | undefined, message: MessageHistory) =>
+  message.integration_id
+    ? workspace?.integrations?.find((integration) => integration.id === message.integration_id)
+    : undefined
 
 type TimelineTone = 'neutral' | 'danger' | 'success' | 'warning' | 'info' | 'primary'
 const TIMELINE_TONES: Record<TimelineTone, string> = {
@@ -391,11 +462,18 @@ interface TimelineProps {
   timezone?: string
   createdTitle: string
   createdDetail: string
+  /** The integration that sent the message, when it names it. */
+  provider?: string
+  /** Why the message was not sent. */
+  reason?: string
 }
 
 /** One line per event of the message, the oldest first. */
-function Timeline({ message, timezone, createdTitle, createdDetail }: TimelineProps) {
-  const { t } = useLingui()
+function Timeline({ message, timezone, createdTitle, createdDetail, provider, reason }: TimelineProps) {
+  const { t, i18n } = useLingui()
+  const { key: status } = messageStatus(message)
+  // These have no date of their own: nothing changes the message after them.
+  const dropped = status === 'skipped' || status === 'expired' || status === 'cancelled' ? status : undefined
   // In the order of the spec's table: events of the same instant keep it.
   const candidates: {
     key: string
@@ -411,13 +489,29 @@ function Timeline({ message, timezone, createdTitle, createdDetail }: TimelinePr
       title: createdTitle,
       detail: createdDetail,
       tone: 'neutral',
+      icon: FilePlus
+    },
+    {
+      key: 'sent',
+      at: message.failed_at ? undefined : message.sent_at,
+      title: t`Sent`,
+      detail: provider ? t`Through ${provider}` : undefined,
+      tone: 'neutral',
       icon: Send
+    },
+    {
+      key: 'not-sent',
+      at: dropped ? message.updated_at : undefined,
+      title: dropped ? i18n._(MESSAGE_STATUS_LABELS[dropped]) : '',
+      detail: reason,
+      tone: dropped === 'expired' ? 'danger' : 'neutral',
+      icon: Ban
     },
     {
       key: 'failed',
       at: message.failed_at,
       title: t`Failed`,
-      detail: message.status_info,
+      detail: reason ?? message.status_info,
       tone: 'danger',
       icon: CircleX
     },
@@ -531,17 +625,13 @@ function hasLiquid(value?: string): boolean {
 
 /**
  * The From address as the send most likely picked it: the email's sender, else the default one, of
- * the provider that sent it. A notification goes through the transactional provider; a newsletter
- * or an automation through the marketing one. A message of no origin is a double opt-in
- * confirmation (marketing provider, opt-in template) or a template test, whose provider is read as
- * the test dialog's default: the marketing one for a marketing template, the transactional one
- * otherwise, and the first email integration when that default is not set or no longer exists. An
- * opt-in template has no such fallback: the server sends no double opt-in confirmation without a
- * marketing provider, so none is guessed. An unknown template (no templates.read, still loading, deleted) counts as marketing. Not recorded on
- * the message, so not shown here: the integration picked in a test dialog and its sender (a test
- * goes out from the dialog's sender, never the template's, so the address shown for a test is a
- * guess), an automation email node's own integration, a newsletter variation's sender, and a
- * sender_id passed to a transactional send.
+ * the provider that sent it. A recent message names that provider. Otherwise a notification goes
+ * through the transactional provider, a newsletter or an automation through the marketing one. A message of
+ * no origin is a double opt-in confirmation or a template test, read as the test dialog's default: the
+ * marketing provider for a marketing template, the transactional one otherwise, and the first email
+ * integration when that default is not set or no longer exists. An unknown template (no templates.read,
+ * still loading, deleted) counts as marketing. Not recorded on the message, so not shown here: the sender
+ * picked in a test dialog, a newsletter variation's sender, and a sender_id passed to a transactional send.
  */
 function senderOf(
   workspace: Workspace | undefined,
@@ -559,6 +649,7 @@ function senderOf(
     : workspace?.settings?.marketing_email_provider_id
   const integrations = workspace?.integrations ?? []
   const integration =
+    integrationOf(workspace, message) ??
     integrations.find((candidate) => candidate.id === providerId) ??
     (origin === 'other' && template?.category !== 'opt_in'
       ? integrations.find(
@@ -690,6 +781,9 @@ function MessageFields({
           },
           { label: t`Template`, value: templateValue },
           { label: t`From`, value: from },
+          ...(integrationOf(workspace, message)
+            ? [{ label: t`Provider`, value: integrationOf(workspace, message)?.name }]
+            : []),
           ...(subject ? [{ label: t`Subject`, value: subject }] : []),
           ...(subjectPreview ? [{ label: t`Subject preview`, value: subjectPreview }] : []),
           ...(language

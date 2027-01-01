@@ -6,7 +6,7 @@ import { BroadcastsTable, type BroadcastsTableProps } from './BroadcastsTable'
 import { BROADCAST_NAME_MIN_WIDTH, minTableWidth } from './tableWidth'
 import type { Workspace } from '../../services/api/types'
 import type { Broadcast } from '../../services/api/broadcast'
-import type { ProgressStats } from './broadcastStatus'
+import type { BroadcastProgress } from './broadcastStatus'
 
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-router')>()),
@@ -27,13 +27,10 @@ const props = (over: Partial<BroadcastsTableProps> = {}): BroadcastsTableProps =
     stats: new Map(),
     statsLoading: false,
     statsError: false,
-    verdicts: new Map(),
     progress: new Map(),
-    tasks: new Map(),
     visits: new Map(),
     visitsLoading: false,
-    visitsError: false,
-    verdictLive: false
+    visitsError: false
   },
   estimates: new Map(),
   lists: [],
@@ -41,7 +38,6 @@ const props = (over: Partial<BroadcastsTableProps> = {}): BroadcastsTableProps =
   onOpen: vi.fn(),
   onCompose: vi.fn(),
   onAction: vi.fn(),
-  onOpenDetail: vi.fn(),
   onDelete: vi.fn(),
   ...over
 })
@@ -62,8 +58,9 @@ const broadcast = (over: Partial<Broadcast>): Broadcast =>
   ({
     id: 'b1',
     name: 'Black Friday',
-    status: 'processed',
-    audience: { list: 'l1', exclude_unsubscribed: true },
+    status: 'completed',
+    commercial: true,
+    audience: { list: 'l1' },
     test_settings: { enabled: false, variations: [] },
     updated_at: '2026-11-10T08:00:00Z',
     ...over
@@ -90,20 +87,12 @@ describe('BroadcastsTable', () => {
 
   it('offers no "More actions" on a sent broadcast with nothing to do', () => {
     // It used to open an empty menu.
-    renderTable({ rows: [broadcast({ status: 'processed' } as Partial<Broadcast>)], permissions: { broadcasts: { read: true, write: true } } as never })
+    renderTable({ rows: [broadcast({ status: 'completed' } as Partial<Broadcast>)], permissions: { broadcasts: { read: true, write: true } } as never })
     expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull()
   })
 
   describe('delete', () => {
     const write = { broadcasts: { read: true, write: true } } as never
-    const queue = (inFlight: number): ProgressStats => ({
-      remaining: 0,
-      processed: 4,
-      enqueuedCount: 4,
-      sentCount: 4,
-      failedCount: 0,
-      inFlight
-    })
     // A closed popover stays in the page with ant-popover-hidden: it is not destroyed when hidden.
     const confirmClosed = () => {
       const title = screen.queryByText('Delete this broadcast?')
@@ -119,7 +108,7 @@ describe('BroadcastsTable', () => {
       it(`deletes a ${status} broadcast once confirmed, without opening its row`, async () => {
         const onDelete = vi.fn().mockResolvedValue(true)
         const onOpen = vi.fn()
-        const row = broadcast({ status } as Partial<Broadcast>)
+        const row = broadcast({ status, completed_at: status === 'cancelled' ? '2026-11-15T10:00:00Z' : undefined } as Partial<Broadcast>)
         renderTable({ rows: [row], onDelete, onOpen, permissions: write })
         await chooseDelete()
         expect(onDelete).not.toHaveBeenCalled()
@@ -133,7 +122,7 @@ describe('BroadcastsTable', () => {
     it('keeps the broadcast and its row closed on Cancel', async () => {
       const onDelete = vi.fn()
       const onOpen = vi.fn()
-      renderTable({ rows: [broadcast({ status: 'cancelled' } as Partial<Broadcast>)], onDelete, onOpen, permissions: write })
+      renderTable({ rows: [broadcast({ status: 'cancelled', completed_at: '2026-11-15T10:00:00Z' } as Partial<Broadcast>)], onDelete, onOpen, permissions: write })
       await chooseDelete()
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
       await waitFor(() => expect(confirmClosed()).toBe(true))
@@ -143,7 +132,7 @@ describe('BroadcastsTable', () => {
 
     it('says what is lost once a cancelled broadcast has sent', async () => {
       renderTable({
-        rows: [broadcast({ status: 'cancelled', started_at: '2026-11-15T09:00:00Z' } as Partial<Broadcast>)],
+        rows: [broadcast({ status: 'cancelled', started_at: '2026-11-15T09:00:00Z', completed_at: '2026-11-15T10:00:00Z' } as Partial<Broadcast>)],
         permissions: write
       })
       await chooseDelete()
@@ -154,47 +143,10 @@ describe('BroadcastsTable', () => {
       ).toBeInTheDocument()
     })
 
-    it('does not offer it while the broadcast still has emails in the queue', async () => {
-      const row = broadcast({ status: 'failed' } as Partial<Broadcast>)
-      renderTable({
-        rows: [row],
-        permissions: write,
-        pageStats: { ...props().pageStats, progress: new Map([[row.id, queue(2)]]) }
-      })
-      const more = screen.queryByRole('button', { name: 'More actions' })
-      if (more) {
-        fireEvent.click(more)
-        await waitFor(() => expect(document.querySelector('.ant-dropdown')).not.toBeNull())
-      }
-      expect(screen.queryByText('Delete')).toBeNull()
-    })
-
-    it('does not open again by itself once a queue that filled empties', async () => {
-      const row = broadcast({ status: 'failed' } as Partial<Broadcast>)
-      const withQueue = (inFlight: number) => ({ ...props().pageStats, progress: new Map([[row.id, queue(inFlight)]]) })
-      const view = renderTable({ rows: [row], permissions: write, pageStats: withQueue(0) })
-      await chooseDelete()
-      // A refetch sees its emails queued again (Retry failed from another tab): the confirmation goes.
-      view.rerender(
-        <App>
-          <BroadcastsTable {...props({ rows: [row], permissions: write, pageStats: withQueue(2) })} />
-        </App>
-      )
-      await waitFor(() => expect(confirmClosed()).toBe(true))
-      // The queue empties: nothing was clicked, so it stays closed.
-      view.rerender(
-        <App>
-          <BroadcastsTable {...props({ rows: [row], permissions: write, pageStats: withQueue(0) })} />
-        </App>
-      )
-      await new Promise((resolve) => setTimeout(resolve, 50))
-      expect(confirmClosed()).toBe(true)
-    })
-
     it('offers it disabled without write access', async () => {
       const onDelete = vi.fn()
       renderTable({
-        rows: [broadcast({ status: 'cancelled' } as Partial<Broadcast>)],
+        rows: [broadcast({ status: 'cancelled', completed_at: '2026-11-15T10:00:00Z' } as Partial<Broadcast>)],
         onDelete,
         permissions: { broadcasts: { read: true, write: false } } as never
       })
@@ -208,7 +160,7 @@ describe('BroadcastsTable', () => {
 
   it('cancels a broadcast whose sending started straight from Cancel', async () => {
     const onAction = vi.fn()
-    const started = broadcast({ status: 'scheduled', started_at: '2026-11-15T09:00:00Z' } as Partial<Broadcast>)
+    const started = broadcast({ status: 'sending', started_at: '2026-11-15T09:00:00Z' } as Partial<Broadcast>)
     renderTable({ rows: [started], onAction, permissions: { broadcasts: { read: true, write: true } } as never })
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
     fireEvent.click(await screen.findByText('Cancel'))
@@ -218,8 +170,8 @@ describe('BroadcastsTable', () => {
 
   it('offers Pause on the row at every step of an A/B test', () => {
     const onAction = vi.fn()
-    for (const status of ['testing', 'test_completed', 'winner_selected'] as const) {
-      const ab = broadcast({ id: status, status, started_at: '2026-11-15T09:00:00Z' } as Partial<Broadcast>)
+    for (const ab_phase of ['testing', 'waiting_winner', 'sending_winner'] as const) {
+      const ab = broadcast({ id: ab_phase, status: 'sending', ab_phase, started_at: '2026-11-15T09:00:00Z' } as Partial<Broadcast>)
       const { unmount } = renderTable({ rows: [ab], onAction, permissions: { broadcasts: { read: true, write: true } } as never })
       fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
       expect(onAction).toHaveBeenLastCalledWith('pause', ab)
@@ -279,7 +231,7 @@ describe('BroadcastsTable', () => {
       canReadWeb: true,
       rows: [
         broadcast({
-          status: 'processed',
+          status: 'completed',
           started_at: '2026-11-10T08:00:00Z',
           utm_parameters: { campaign: 'black-friday' }
         } as Partial<Broadcast>)
@@ -306,13 +258,7 @@ describe('BroadcastsTable', () => {
       rows: [
         broadcast({
           status: 'scheduled',
-          schedule: {
-            is_scheduled: true,
-            scheduled_date: '2026-11-27',
-            scheduled_time: '08:30',
-            timezone: 'UTC',
-            use_recipient_timezone: false
-          }
+          scheduled_at: '2026-11-27T08:30:00Z'
         })
       ]
     })
@@ -323,7 +269,7 @@ describe('BroadcastsTable', () => {
   })
 
   it('truncates a status pill too long for its column, and starts its tooltip with the whole label', async () => {
-    renderTable({ rows: [broadcast({ status: 'test_completed' })] })
+    renderTable({ rows: [broadcast({ status: 'sending', ab_phase: 'waiting_winner' })] })
     const label = screen.getByText('Pick a winner')
     expect(label.className).toContain('truncate')
     fireEvent.mouseEnter(label)
@@ -332,33 +278,21 @@ describe('BroadcastsTable', () => {
   })
 
   it('shows a send in progress as a bar and its share, the counts in a tooltip', async () => {
-    const progress = { sentCount: 30, failedCount: 0, inFlight: 70 } as ProgressStats
+    const progress: BroadcastProgress = { total: 100, sent: 30, notSent: 0, waiting: 70, failed: 0 }
     const { container } = renderTable({
-      rows: [broadcast({ started_at: '2026-11-10T08:00:00Z' })],
-      pageStats: {
-        ...props().pageStats,
-        verdicts: new Map([['b1', { kind: 'sending', remaining: 70 }]]),
-        progress: new Map([['b1', progress]]),
-        tasks: new Map([['b1', { state: { send_broadcast: { enqueued_count: 100 } } }]]) as never
-      }
+      rows: [broadcast({ status: 'sending', started_at: '2026-11-10T08:00:00Z' })],
+      pageStats: { ...props().pageStats, progress: new Map([['b1', progress]]) }
     })
-    expect(container.querySelector('[data-sending-progress]')).not.toBeNull()
     expect(screen.getByText('30.0%')).toBeInTheDocument()
-    expect(screen.getByText('Sending emails...').closest('.sr-only')).not.toBeNull()
     fireEvent.mouseEnter(container.querySelector('[data-sending-progress]')!)
-    await waitFor(() => expect(document.querySelector('.ant-tooltip')).toHaveTextContent('30 of 100'))
+    await waitFor(() => expect(document.querySelector('.ant-tooltip')).toHaveTextContent('30 of 100 processed'))
   })
 
-  it('shows the start date once nothing is left in flight', () => {
-    const progress = { sentCount: 100, failedCount: 0, inFlight: 0 } as ProgressStats
+  it('shows the start date once nothing is left to send', () => {
+    const progress: BroadcastProgress = { total: 100, sent: 100, notSent: 0, waiting: 0, failed: 0 }
     const { container } = renderTable({
       rows: [broadcast({ started_at: '2026-11-10T08:00:00Z' })],
-      pageStats: {
-        ...props().pageStats,
-        verdicts: new Map([['b1', { kind: 'sending', remaining: 0 }]]),
-        progress: new Map([['b1', progress]]),
-        tasks: new Map([['b1', { state: { send_broadcast: { enqueued_count: 100 } } }]]) as never
-      }
+      pageStats: { ...props().pageStats, progress: new Map([['b1', progress]]) }
     })
     expect(container.querySelector('[data-sending-progress]')).toBeNull()
     expect(screen.getByText('Nov 10, 2026, 8:00 AM')).toBeInTheDocument()

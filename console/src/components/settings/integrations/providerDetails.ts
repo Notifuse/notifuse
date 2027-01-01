@@ -1,16 +1,7 @@
 import type { I18n } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import type { EmailProviderKind, Integration } from '../../../services/api/types'
-
-// Provider types that only support transactional emails, not marketing emails
-export const transactionalEmailOnly: EmailProviderKind[] = ['mailjet']
-
-/** Email providers on their way out: their card and their catalogue entry say so, with a reason each. */
-export const deprecatedEmailProviders = ['sparkpost', 'mailjet'] as const satisfies readonly EmailProviderKind[]
-export type DeprecatedEmailProviderKind = (typeof deprecatedEmailProviders)[number]
-export const isDeprecatedEmailProvider = (kind: EmailProviderKind): kind is DeprecatedEmailProviderKind =>
-  (deprecatedEmailProviders as readonly EmailProviderKind[]).includes(kind)
+import type { Integration } from '../../../services/api/types'
 
 /** One line of the body of an email provider card. Labels and values arrive translated. */
 export interface DetailRow {
@@ -44,7 +35,7 @@ export const maskedHint = (hint: string) => `••••${hint}`
 
 /**
  * The details an email provider card shows: what the integration is set to for its provider,
- * the marketing rate limit, then the end of each stored secret. No secret without a hint.
+ * the rate limit, then the end of each stored secret. No secret without a hint.
  */
 export function providerDetails(integration: Integration, i18n: I18n): DetailRow[] {
   const provider = integration.email_provider
@@ -165,7 +156,7 @@ export function providerDetails(integration: Integration, i18n: I18n): DetailRow
   const perDay = number.format(perMinute * 60 * 24)
   rows.push({
     key: 'rate_limit',
-    label: t(msg`Rate limit for marketing`),
+    label: t(msg`Rate limit`),
     value: i18n._(msg`${perMinuteText} emails/min`),
     hint: i18n._(msg`≈ ${perHour} per hour · ≈ ${perDay} per day`)
   })

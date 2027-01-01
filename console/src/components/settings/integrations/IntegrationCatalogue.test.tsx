@@ -19,7 +19,7 @@ const renderCatalogue = () => {
 describe('IntegrationCatalogue', () => {
   // Supabase and Zapier are connected from Settings › Apps, the AI models and Firecrawl from
   // Settings › AI › Assistant.
-  it('offers the email providers alone, under Add provider', () => {
+  it('offers the email providers it still sends through alone, under Add provider', () => {
     const { catalogue } = renderCatalogue()
 
     const keys = Array.from(catalogue.querySelectorAll('[data-catalogue-entry]')).map((entry) =>
@@ -28,13 +28,11 @@ describe('IntegrationCatalogue', () => {
     expect(keys).toEqual([
       'email-ses',
       'email-smtp',
-      'email-sparkpost',
       'email-postmark',
       'email-mailgun',
-      'email-mailjet',
       'email-sendgrid'
     ])
-    for (const name of [/^Supabase/, /^Zapier/, /^Anthropic/, /^OpenAI/, /^Google Gemini/, /^Firecrawl/]) {
+    for (const name of [/^Supabase/, /^Zapier/, /^Anthropic/, /^OpenAI/, /^Google Gemini/, /^Firecrawl/, /^SparkPost/, /^Mailjet/]) {
       expect(within(catalogue).queryByRole('button', { name })).toBeNull()
     }
   })

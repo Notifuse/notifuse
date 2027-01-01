@@ -14,6 +14,8 @@ export interface EmailProviderFormValues {
   sendgrid?: EmailProvider['sendgrid']
   senders: Sender[]
   rate_limit_per_minute: number
+  /** What checks the events of the provider. Never read back from the server: blank keeps the stored one. */
+  webhook_secret?: string
 }
 
 export const DEFAULT_RATE_LIMIT = 25

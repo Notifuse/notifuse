@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { broadcastApi, type Broadcast, type BroadcastVariation } from '../../services/api/broadcast'
 import type { Workspace } from '../../services/api/types'
 import { VariationSenderSelect } from './VariationSenderSelect'
-import { getMarketingSenders, variationsWithMissingSender } from './variationSender'
+import { getMarketingSenders, resolveVariationSender, variationsWithMissingSender } from './variationSender'
 
 interface ChangeVariationSenderModalProps {
   workspace: Workspace
@@ -42,9 +42,7 @@ export function ChangeVariationSenderModal({
   const blocksSending = missing.some(
     (v) => !broadcast.winning_template || v.template_id === broadcast.winning_template
   )
-  // Once every recipient is queued (completed_at), the queued emails keep the sender they
-  // were queued with and resuming sends them: a new sender would change nothing.
-  if (broadcast.status !== 'paused' || broadcast.completed_at || !blocksSending) return null
+  if (broadcast.status !== 'paused' || !blocksSending) return null
 
   const variations = broadcast.test_settings.variations || []
   // Variations sharing a template share a sender (the server refuses two): one field each.
@@ -59,10 +57,16 @@ export function ChangeVariationSenderModal({
   }
 
   const marketingSenders = getMarketingSenders(workspace)
-  const senderRules = [
+  const senderRules = (variation: BroadcastVariation) => [
     {
       validator(_: unknown, value?: string) {
-        if (!value || marketingSenders.some((s) => s.id === value)) return Promise.resolve()
+        if (!value) {
+          // Without a choice, the variation leaves from its template's sender.
+          return resolveVariationSender(marketingSenders, undefined, variation.template?.email?.sender_id).missing
+            ? Promise.reject(new Error(t`The template's sender no longer exists either. Choose a sender.`))
+            : Promise.resolve()
+        }
+        if (marketingSenders.some((s) => s.id === value)) return Promise.resolve()
         return Promise.reject(
           new Error(
             t`This sender is no longer one of the marketing email integration's. Choose another one or clear the field to use the template's.`
@@ -140,7 +144,7 @@ export function ChangeVariationSenderModal({
         destroyOnHidden
       >
         <p>
-          {t`The sender chosen for this broadcast is no longer one of the marketing email integration's senders. Choose another one, or clear the field to send from the template's sender, then resume the broadcast.`}
+          {t`The sender of this broadcast is no longer one of the marketing email integration's senders. Choose another one, then resume the broadcast.`}
         </p>
         <Form form={form} layout="vertical">
           {asked.map((variation) => (
@@ -148,7 +152,7 @@ export function ChangeVariationSenderModal({
               key={variation.template_id}
               name={['senders', variation.template_id]}
               label={variationLabel(variation)}
-              rules={senderRules}
+              rules={senderRules(variation)}
             >
               <VariationSenderSelect
                 workspace={workspace}

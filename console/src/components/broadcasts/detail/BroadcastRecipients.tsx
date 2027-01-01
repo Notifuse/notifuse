@@ -22,6 +22,7 @@ import { MessageJourneySteps } from '../../contacts/sheet/MessageJourneySteps'
 import { MessageDetail } from '../../logs/MessageDetail'
 import { ERASED_EMAIL } from '../../logs/messageProvider'
 import { useBroadcastDates } from '../useBroadcastDates'
+import { MESSAGE_STATUS_LABELS } from '../../logs/labels'
 import type { RecipientStep } from './BroadcastFunnel'
 
 /** Rows of the first page, so that the list stays short under the funnel. */
@@ -31,27 +32,53 @@ export const RECIPIENTS_MORE = 20
 
 interface StepQuery {
   orderBy: MessageOrderBy
-  /** The status filter of the step, as messages.list and the logs URL name it. */
-  flag: keyof MessageFilterParams
-  /** Sent lists what the Sent cell counts: the messages sent without failing. */
-  value: boolean
+  /** The filters of the step, for messages.list. */
+  filters: MessageFilterParams
+  /** The same filters in the logs URL, when they are named otherwise there. */
+  logs?: Record<string, string>
   total: (stats: MessageHistoryStatusSum) => number
 }
 
-const STEP_QUERY: Record<RecipientStep, StepQuery> = {
-  sent: { orderBy: 'sent_at', flag: 'is_failed', value: false, total: (s) => s.total_sent },
-  delivered: { orderBy: 'delivered_at', flag: 'is_delivered', value: true, total: (s) => s.total_delivered },
-  opened: { orderBy: 'opened_at', flag: 'is_opened', value: true, total: (s) => s.total_opened },
-  clicked: { orderBy: 'clicked_at', flag: 'is_clicked', value: true, total: (s) => s.total_clicked },
-  bounced: { orderBy: 'bounced_at', flag: 'is_bounced', value: true, total: (s) => s.total_bounced },
-  complained: { orderBy: 'complained_at', flag: 'is_complained', value: true, total: (s) => s.total_complained },
+/** What the emails not sent are split into: messages.list filters on one status at a time. */
+const NOT_SENT = ['failed', 'skipped', 'expired', 'cancelled'] as const
+type NotSentStatus = (typeof NOT_SENT)[number]
+
+const NOT_SENT_QUERY: Record<NotSentStatus, StepQuery> = {
+  // By its date: an email that failed before Notifuse recorded a status has only that.
+  failed: { orderBy: 'failed_at', filters: { is_failed: true }, total: (s) => s.total_failed },
+  skipped: {
+    orderBy: 'created_at',
+    filters: { status: 'skipped' },
+    logs: { message_status: 'skipped' },
+    total: (s) => s.total_skipped
+  },
+  expired: {
+    orderBy: 'created_at',
+    filters: { status: 'expired' },
+    logs: { message_status: 'expired' },
+    total: (s) => s.total_expired
+  },
+  cancelled: {
+    orderBy: 'created_at',
+    filters: { status: 'cancelled' },
+    logs: { message_status: 'cancelled' },
+    total: (s) => s.total_cancelled
+  }
+}
+
+const STEP_QUERY: Record<Exclude<RecipientStep, 'notSent'>, StepQuery> = {
+  // What the Sent cell counts: the messages sent without failing.
+  sent: { orderBy: 'sent_at', filters: { is_sent: true, is_failed: false }, logs: { message_status: 'sent' }, total: (s) => s.total_sent },
+  delivered: { orderBy: 'delivered_at', filters: { is_delivered: true }, total: (s) => s.total_delivered },
+  opened: { orderBy: 'opened_at', filters: { is_opened: true }, total: (s) => s.total_opened },
+  clicked: { orderBy: 'clicked_at', filters: { is_clicked: true }, total: (s) => s.total_clicked },
+  bounced: { orderBy: 'bounced_at', filters: { is_bounced: true }, total: (s) => s.total_bounced },
+  complained: { orderBy: 'complained_at', filters: { is_complained: true }, total: (s) => s.total_complained },
   unsubscribed: {
     orderBy: 'unsubscribed_at',
-    flag: 'is_unsubscribed',
-    value: true,
+    filters: { is_unsubscribed: true },
     total: (s) => s.total_unsubscribed
-  },
-  failed: { orderBy: 'failed_at', flag: 'is_failed', value: true, total: (s) => s.total_failed }
+  }
 }
 
 const stepDate = (message: MessageHistory, orderBy: MessageOrderBy): string | undefined =>
@@ -71,6 +98,8 @@ export interface BroadcastRecipientsProps {
   step: RecipientStep
   /** The totals of the whole broadcast, and of each variant by template id. */
   stats: MessageHistoryStatusSum
+  /** The recipients without any email: the list can't show them. */
+  neverWrittenTo?: number
   variationStats: Record<string, MessageHistoryStatusSum>
   /** The variants of an A/B test; empty without one. */
   variants: RecipientVariant[]
@@ -88,13 +117,14 @@ export function BroadcastRecipients({
   timezone,
   step,
   stats,
+  neverWrittenTo = 0,
   variationStats,
   variants,
   smtp,
   lists,
   refetchInterval
 }: BroadcastRecipientsProps) {
-  const { t } = useLingui()
+  const { t, i18n } = useLingui()
   const { int } = useNumberFormat()
   const dates = useBroadcastDates()
   const navigate = useNavigate()
@@ -107,11 +137,15 @@ export function BroadcastRecipients({
   const hintId = useId()
   const queryClient = useQueryClient()
 
-  const query = STEP_QUERY[step]
+  // The kinds the broadcast has, the first one shown until another is chosen.
+  const notSentKinds = NOT_SENT.filter((kind) => NOT_SENT_QUERY[kind].total(stats) > 0)
+  const [chosenKind, setChosenKind] = useState<NotSentStatus | undefined>()
+  const kind = chosenKind && notSentKinds.includes(chosenKind) ? chosenKind : (notSentKinds[0] ?? 'failed')
+  const query = step === 'notSent' ? NOT_SENT_QUERY[kind] : STEP_QUERY[step]
   const templateId = variant === 'all' ? undefined : variant
   const filters: MessageFilterParams = {
     broadcast_id: broadcast.id,
-    [query.flag]: query.value,
+    ...query.filters,
     ...(templateId ? { template_id: templateId } : {}),
     ...(email ? { contact_email: email } : {})
   }
@@ -120,7 +154,7 @@ export function BroadcastRecipients({
     'broadcast-recipients',
     workspaceId,
     broadcast.id,
-    step,
+    step === 'notSent' ? kind : step,
     order,
     templateId ?? '',
     email ?? ''
@@ -175,17 +209,18 @@ export function BroadcastRecipients({
     bounced: t`Bounced`,
     complained: t`Marked as spam`,
     unsubscribed: t`Unsubscribed`,
-    failed: t`Failed`
+    notSent: t`Not sent`
   }
   // opened_at and clicked_at keep the first open and the first click.
   const dateHeaders: Record<RecipientStep, string> = {
     ...stepLabels,
     opened: t`First opened`,
-    clicked: t`First clicked`
+    clicked: t`First clicked`,
+    notSent: kind === 'failed' ? t`Failed` : t`Created`
   }
 
   const delay = (message: MessageHistory, at: string): string | null => {
-    if (step === 'sent' || !message.sent_at) return null
+    if (step === 'sent' || step === 'notSent' || !message.sent_at) return null
     const minutes = Math.floor((new Date(at).getTime() - new Date(message.sent_at).getTime()) / 60_000)
     if (minutes < 0) return null
     if (minutes < 60) return t`+${minutes} min`
@@ -215,7 +250,7 @@ export function BroadcastRecipients({
   const openLogs = () => {
     const params = new URLSearchParams()
     params.set('broadcast_id', broadcast.id)
-    params.set(query.flag, String(query.value))
+    for (const [key, value] of Object.entries(query.logs ?? query.filters)) params.set(key, String(value))
     if (templateId) params.set('template_id', templateId)
     if (email) params.set('contact_email', email)
     navigate({ to: `/console/workspace/${workspaceId}/logs?${params.toString()}` as string & {} })
@@ -246,12 +281,20 @@ export function BroadcastRecipients({
         flush
         title={
           <span>
-            {stepLabels[step]}
+            {step === 'notSent' ? i18n._(MESSAGE_STATUS_LABELS[kind]) : stepLabels[step]}
             {countText ? <span className="font-normal text-ink-3"> · {countText}</span> : null}
           </span>
         }
         extra={
           <>
+            {step === 'notSent' && notSentKinds.length > 1 ? (
+              <Segmented<NotSentStatus>
+                size="small"
+                value={kind}
+                onChange={setChosenKind}
+                options={notSentKinds.map((status) => ({ value: status, label: i18n._(MESSAGE_STATUS_LABELS[status]) }))}
+              />
+            ) : null}
             {variants.length > 0 ? (
               <Segmented<string>
                 size="small"
@@ -321,6 +364,14 @@ export function BroadcastRecipients({
             </p>
           ) : null}
         </div>
+        {step === 'notSent' && neverWrittenTo > 0 && !templateId && !email ? (
+          <p data-unreset className="m-0 px-3.5 py-2 text-sm text-ink-2">
+            {t`${plural(neverWrittenTo, {
+              one: '# more recipient has no email: the broadcast stopped first.',
+              other: '# more recipients have no email: the broadcast stopped first.'
+            })}`}
+          </p>
+        ) : null}
         {failedEmpty ? (
           <div className="flex items-center gap-2 px-3.5 py-3">
             <p data-unreset className="m-0 text-sm text-ink-3">{t`Couldn't load the recipients`}</p>

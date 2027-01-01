@@ -1,7 +1,5 @@
 import type {
-  BroadcastStatus,
   CreateBroadcastRequest,
-  ScheduleSettings,
   UpdateBroadcastRequest,
   UTMParameters
 } from '../../../services/api/broadcast'
@@ -11,8 +9,6 @@ export interface PayloadContext {
   workspaceId: string
   /** The broadcast once created. */
   id?: string
-  /** The status of the last server answer: the schedule choice is only written on a draft. */
-  status?: BroadcastStatus
 }
 
 // Always an object, empty when every field is: the server keeps the stored parameters when the key
@@ -21,42 +17,22 @@ const definedOnly = (utm: UTMParameters): UTMParameters =>
   Object.fromEntries(Object.entries(utm).filter(([, v]) => v !== undefined && v !== '')) as UTMParameters
 
 /**
- * The schedule choice of a draft, stored with is_scheduled false: nothing reads it until
- * broadcasts.schedule books the broadcast, from its own request.
- */
-export function draftSchedule(values: ComposeValues): ScheduleSettings {
-  const base: ScheduleSettings = { is_scheduled: false, use_recipient_timezone: false }
-  if (values.sendChoice !== 'schedule') return base
-  return {
-    ...base,
-    ...(values.scheduledDate ? { scheduled_date: values.scheduledDate } : {}),
-    scheduled_time: values.scheduledTime,
-    timezone: values.timezone
-  }
-}
-
-/** Whether the values carry a schedule choice an update has to write after the create. */
-export const hasScheduleChoice = (values: ComposeValues) => values.sendChoice === 'schedule'
-
-/**
  * The broadcasts.create or broadcasts.update request of the composer. Each variation carries only
  * variation_name, template_id and sender_id: a joined template sent back would be stored in the
- * test_settings JSONB. metadata is never sent, so the server keeps the stored value.
+ * test_settings JSONB. metadata is never sent, so the server keeps the stored value. Nor is the date:
+ * broadcasts.schedule sets it.
  */
 export function buildBroadcastPayload(
   values: ComposeValues,
-  { workspaceId, id, status }: PayloadContext
+  { workspaceId, id }: PayloadContext
 ): CreateBroadcastRequest | UpdateBroadcastRequest {
   const variants = values.abEnabled ? values.variants : values.variants.slice(0, 1)
   const autoSendWinner = values.abEnabled && values.autoSendWinner && !values.noTracking
   const common = {
     workspace_id: workspaceId,
     name: values.name.trim(),
-    audience: {
-      list: values.list,
-      segments: values.segments,
-      exclude_unsubscribed: values.excludeUnsubscribed
-    },
+    commercial: values.commercial,
+    audience: { list: values.list, segments: values.segments },
     test_settings: {
       enabled: values.abEnabled,
       sample_percentage: values.samplePercentage,
@@ -82,12 +58,5 @@ export function buildBroadcastPayload(
     data_feed: { global_feed: values.globalFeed, recipient_feed: values.recipientFeed }
   }
 
-  if (!id) {
-    // broadcasts.create stores an empty schedule whatever it receives; the choice follows in an
-    // update.
-    return { ...common, schedule: { is_scheduled: false, use_recipient_timezone: false } }
-  }
-  // A scheduled broadcast keeps its booking: without the key the server keeps the stored schedule.
-  if (status !== 'draft') return { ...common, id }
-  return { ...common, id, schedule: draftSchedule(values) }
+  return id ? { ...common, id } : common
 }

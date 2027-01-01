@@ -182,7 +182,7 @@ describe('ContactUpsertDrawer', () => {
       await pick('Events')
       save()
       expect(
-        await screen.findByText('Not added to Newsletter: the contact had unsubscribed, bounced or reported spam there.')
+        await screen.findByText('Not added to Newsletter: the contact had unsubscribed there.')
       ).toBeInTheDocument()
       expect(vi.mocked(listsApi.subscribe).mock.calls[0][0]).not.toHaveProperty('resubscribe')
     })

@@ -75,28 +75,25 @@ export interface BroadcastTestSettings {
 export interface AudienceSettings {
   list?: string
   segments?: string[]
-  exclude_unsubscribed: boolean
 }
 
-export interface ScheduleSettings {
-  is_scheduled: boolean
-  scheduled_date?: string // Format: YYYY-MM-dd
-  scheduled_time?: string // Format: HH:mm
-  timezone?: string // IANA timezone format, e.g. "America/New_York"
-  use_recipient_timezone: boolean
-}
+export type BroadcastStatus = 'draft' | 'scheduled' | 'sending' | 'paused' | 'completed' | 'cancelled' | 'failed'
 
-export type BroadcastStatus =
-  | 'draft'
-  | 'scheduled'
-  | 'processing'
-  | 'paused'
-  | 'processed'
-  | 'cancelled'
-  | 'failed'
-  | 'testing'
-  | 'test_completed'
-  | 'winner_selected'
+/** Where the A/B test of a broadcast is. `none` without a test, and before it starts. */
+export type BroadcastABPhase = 'none' | 'testing' | 'waiting_winner' | 'sending_winner'
+
+/** Why a broadcast is paused. */
+export type BroadcastPauseCause =
+  | 'user_manual'
+  | 'data_feed_error'
+  | 'sender_removed'
+  | 'template_deleted'
+  | 'monthly_cap'
+  | 'upgrade'
+  | 'late'
+
+/** Why a broadcast failed. */
+export type BroadcastFailureReason = 'list_deleted' | 'segment_deleted' | 'execution_max_attempts'
 
 export interface BroadcastChannels {
   email: boolean
@@ -134,26 +131,34 @@ export interface Broadcast {
   name: string
   channel_type: string
   status: BroadcastStatus
+  /** Leaves out who unsubscribed from the list. Otherwise it is a notice every member receives. */
+  commercial: boolean
   audience: AudienceSettings
-  schedule: ScheduleSettings
+  /** When it starts, or was to start. Absent from a draft that was never scheduled. */
+  scheduled_at?: string
   test_settings: BroadcastTestSettings
   utm_parameters?: UTMParameters
   metadata?: Record<string, unknown>
   channels?: BroadcastChannels // Legacy/frontend-only field
+  ab_phase: BroadcastABPhase
   winning_template?: string
+  /** How the winner was chosen: by its metric, as the first variation when none had a result, or by a person. */
+  winner_selection_origin?: 'automatic' | 'automatic_fallback_first' | 'manual'
   test_sent_at?: string
   winner_sent_at?: string
-  test_phase_recipient_count: number
-  winner_phase_recipient_count: number
   /** Seconds an A/B test waiting for its winner spent paused; left out of its test duration. */
   test_paused_seconds?: number
+  /** How many contacts it is for, once it started. */
+  audience_total: number
   created_at: string
   updated_at: string
   started_at?: string
   completed_at?: string
   cancelled_at?: string
   paused_at?: string
-  pause_reason?: string
+  pause_cause?: BroadcastPauseCause
+  failed_at?: string
+  failure_reason?: BroadcastFailureReason
   // Data feed settings (consolidated)
   data_feed?: DataFeedSettings
   // Absent follows the workspace and each contact's consent; 'no_tracking'
@@ -166,8 +171,9 @@ export type BroadcastTrackingMode = 'inherit' | 'no_tracking'
 export interface CreateBroadcastRequest {
   workspace_id: string
   name: string
+  /** Absent: true. */
+  commercial?: boolean
   audience: AudienceSettings
-  schedule: ScheduleSettings
   test_settings: BroadcastTestSettings
   utm_parameters?: UTMParameters
   metadata?: Record<string, unknown>
@@ -176,18 +182,13 @@ export interface CreateBroadcastRequest {
 }
 
 // broadcasts.update is a patch: a key this request does not carry leaves the stored value
-// alone, which is why schedule is optional here and required on the create above.
+// alone. Its date is not one of them: broadcasts.schedule sets it.
 export interface UpdateBroadcastRequest {
   workspace_id: string
   id: string
   name: string
+  commercial?: boolean
   audience: AudienceSettings
-  // Optional because the edit drawer deliberately never sends it: it renders no date control,
-  // so the only schedule it could build is the empty default — and that unbooks a scheduled
-  // broadcast, after which resuming it sends at once. Booking is done from the send-or-schedule
-  // modal, through broadcasts.schedule. Typing it as required only forced the drawer to cast
-  // the key away, which is how a required field ends up being the one nobody sends.
-  schedule?: ScheduleSettings
   test_settings: BroadcastTestSettings
   utm_parameters?: UTMParameters
   metadata?: Record<string, unknown>
@@ -219,8 +220,8 @@ export const BROADCAST_STATUS_GROUPS: Record<
 > = {
   draft: ['draft'],
   scheduled: ['scheduled'],
-  sending: ['processing', 'paused', 'testing', 'winner_selected'],
-  sent: ['processed', 'test_completed'],
+  sending: ['sending', 'paused'],
+  sent: ['completed'],
   failed: ['failed'],
   // Stopped on purpose: not a failure.
   cancelled: ['cancelled']
@@ -243,6 +244,8 @@ export interface ListBroadcastsResponse {
 export interface EstimateAudienceRequest {
   workspace_id: string
   audience: AudienceSettings
+  /** That of the broadcast. Absent: true. */
+  commercial?: boolean
 }
 
 export interface EstimateAudienceResponse {
@@ -266,7 +269,6 @@ export interface ScheduleBroadcastRequest {
   scheduled_date?: string
   scheduled_time?: string
   timezone?: string
-  use_recipient_timezone?: boolean
 }
 
 export interface PauseBroadcastRequest {
@@ -372,10 +374,10 @@ export interface TestRecipientFeedResponse {
  * as its real emails are sent.
  */
 export const testEmailListProps = (
-  broadcast: Broadcast
+  broadcast: Pick<Broadcast, 'audience' | 'commercial'>
 ): { defaultListId?: string; omitListUnsubscribeHeader: boolean } => ({
   defaultListId: broadcast.audience.list || undefined,
-  omitListUnsubscribeHeader: !broadcast.audience.exclude_unsubscribed
+  omitListUnsubscribeHeader: !broadcast.commercial
 })
 
 export const broadcastApi = {
@@ -430,16 +432,15 @@ export const broadcastApi = {
   },
 
   /**
-   * Sends a scheduled broadcast back to draft, keeping its date. Refused (400) once its sending
-   * has started: it can then only be cancelled.
+   * Sends a broadcast back to draft, keeping its date. Refused (409) once some of its emails exist.
    */
   unschedule: async (params: UnscheduleBroadcastRequest): Promise<{ success: boolean }> => {
     return api.post<{ success: boolean }>('/api/broadcasts.unschedule', params)
   },
 
   /**
-   * Requeues the recipients this broadcast gave up on, and reports how many.
-   * Only accepted once the broadcast has finished sending.
+   * Sends again the emails that failed or expired, and reports how many. A failed broadcast also goes
+   * on with the recipients it had not reached. Only accepted once it is completed or failed.
    */
   retryFailed: async (params: {
     workspace_id: string

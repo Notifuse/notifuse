@@ -414,6 +414,7 @@ var AuditExcludedRoutes = map[string]struct{}{
 	"workspaces.listDKIMDomains":       {},
 	"workspaces.members":               {},
 	"workspaces.pendingInvitations":    {},
+	"workspaces.sendingStatus":         {},
 	"workspaces.verifyInvitationToken": {},
 }
 

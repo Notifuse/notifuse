@@ -101,20 +101,6 @@ describe('useAutosave', () => {
     expect(update).not.toHaveBeenCalled()
   })
 
-  it('writes the schedule choice of a new broadcast with an update after its create', async () => {
-    create.mockResolvedValue(answer(stored()))
-    update.mockResolvedValue(answer(stored()))
-    const { rerender } = setup(fresh())
-    rerender({ values: { ...complete(), sendChoice: 'schedule', scheduledDate: '2030-01-02', scheduledTime: '09:00' } })
-    await tick()
-    expect(create).toHaveBeenCalledTimes(1)
-    expect(update).toHaveBeenCalledTimes(1)
-    expect(update.mock.calls[0][0]).toMatchObject({
-      id: 'bc1',
-      schedule: { is_scheduled: false, scheduled_date: '2030-01-02', scheduled_time: '09:00', timezone: 'UTC' }
-    })
-  })
-
   it('debounces a draft: several changes within a second make one update with the last values', async () => {
     const b = stored()
     update.mockResolvedValue(answer(b))
@@ -222,7 +208,7 @@ describe('useAutosave', () => {
   it('saves a scheduled broadcast only on flush, without its schedule', async () => {
     const b = stored({
       status: 'scheduled',
-      schedule: { is_scheduled: true, scheduled_date: '2030-01-02', scheduled_time: '09:00', timezone: 'UTC', use_recipient_timezone: false }
+      scheduled_at: '2030-01-02T09:00:00Z'
     })
     update.mockResolvedValue(answer(b))
     const initial = fromBroadcast(b, workspace)
@@ -236,7 +222,7 @@ describe('useAutosave', () => {
       await result.current.flush()
     })
     expect(update).toHaveBeenCalledTimes(1)
-    expect(update.mock.calls[0][0]).not.toHaveProperty('schedule')
+    expect(update.mock.calls[0][0]).not.toHaveProperty('scheduled_at')
     expect(result.current.dirty).toBe(false)
   })
 })

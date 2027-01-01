@@ -11,7 +11,7 @@ import { BlockError } from './BlockError'
 import { DASHBOARD_REFRESH_MS } from './dashboardClient'
 import { formatDayAndTime } from './dashboardFormat'
 import { openableRow } from './dashboardTable'
-import { sortUpcoming, timeZoneAbbreviation, type UpcomingSend } from './upcomingSendsModel'
+import { sortUpcoming, type UpcomingSend } from './upcomingSendsModel'
 
 interface UpcomingSendsProps {
   workspaceId: string
@@ -66,7 +66,7 @@ export function UpcomingSends({
     search: { status: 'scheduled' }
   } as const
 
-  const upcoming = sortUpcoming(scheduled.data?.broadcasts ?? [], timezone)
+  const upcoming = sortUpcoming(scheduled.data?.broadcasts ?? [])
   const shown = upcoming.slice(0, UPCOMING_LIMIT)
   // A scheduled broadcast without a date (never seen in practice) is neither shown nor counted.
   const undated = (scheduled.data?.broadcasts.length ?? 0) - upcoming.length
@@ -77,12 +77,7 @@ export function UpcomingSends({
     const name = id ? lists.data?.lists.find((list) => list.id === id)?.name : undefined
     return name ?? t`1 list`
   }
-  const when = (send: UpcomingSend) => {
-    const time = formatDayAndTime(send.at, send.timezone, i18n.locale)
-    if (send.recipientTime) return t`${time} local time`
-    if (send.timezone === (timezone || 'UTC')) return time
-    return `${time} ${timeZoneAbbreviation(send.timezone, send.at, i18n.locale)}`
-  }
+  const when = (send: UpcomingSend) => formatDayAndTime(send.at, timezone || 'UTC', i18n.locale)
 
   const extra = (
     <Link to="/console/workspace/$workspaceId/broadcasts" params={{ workspaceId }}>

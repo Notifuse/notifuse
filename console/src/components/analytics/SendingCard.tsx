@@ -4,6 +4,7 @@ import { TriangleAlert } from 'lucide-react'
 import { Panel } from '../layout'
 import { emailProviders } from '../integrations/EmailProviders'
 import type { Integration, Workspace } from '../../services/api/workspace'
+import { isRetiredEmailProvider } from '../../lib/emailRoles'
 
 interface SendingCardProps {
   workspace: Workspace
@@ -34,7 +35,11 @@ export function SendingCard({ workspace, canConfigure }: SendingCardProps) {
   ]
 
   const provider = (id?: string): Integration | undefined =>
-    id ? workspace.integrations?.find((integration) => integration.id === id) : undefined
+    id
+      ? workspace.integrations?.find(
+          (integration) => integration.id === id && !isRetiredEmailProvider(integration.email_provider?.kind)
+        )
+      : undefined
 
   const configure = (
     <Link

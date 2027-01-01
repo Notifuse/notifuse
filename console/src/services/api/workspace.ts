@@ -45,6 +45,9 @@ export interface WorkspaceSettings {
   file_manager?: FileManagerSettings
   transactional_email_provider_id?: string
   marketing_email_provider_id?: string
+  /** The backups of each role, in the order they are tried: three at most. */
+  transactional_fallback_ids?: string[]
+  marketing_fallback_ids?: string[]
   email_tracking_enabled: boolean
   email_tracking?: EmailTrackingSettings
   template_blocks?: TemplateBlock[]
@@ -275,6 +278,13 @@ export interface SupabaseIntegrationSettings {
   before_user_created_hook: SupabaseUserCreatedHookSettings
 }
 
+/** A cap of 0, or none, is no cap. */
+export interface IntegrationSending {
+  disabled?: boolean
+  cap_24h?: number
+  cap_month?: number
+}
+
 export interface Integration {
   id: string
   name: string
@@ -285,6 +295,8 @@ export interface Integration {
   firecrawl_settings?: FirecrawlSettings
   turnstile_settings?: TurnstileSettings
   zapier_settings?: ZapierSettings
+  /** How an email integration is used; absent means in use, without a cap. */
+  sending?: IntegrationSending
   /**
    * Last few characters of each configured credential, keyed like
    * "smtp.password" or "mailjet.secret_key". Read-only: the server computes it
@@ -380,6 +392,8 @@ export interface CreateIntegrationRequest {
   llm_provider?: LLMProvider
   firecrawl_settings?: FirecrawlSettings
   turnstile_settings?: TurnstileSettings
+  /** Email integrations only. Write only: checks that the events received come from the provider. */
+  webhook_secret?: string
 }
 
 export interface UpdateIntegrationRequest {
@@ -391,6 +405,10 @@ export interface UpdateIntegrationRequest {
   llm_provider?: LLMProvider
   firecrawl_settings?: FirecrawlSettings
   turnstile_settings?: TurnstileSettings
+  /** Email integrations only. A field left out keeps its value. */
+  sending?: IntegrationSending
+  /** Email integrations only. Write only; empty keeps the stored one. */
+  webhook_secret?: string
   // No zapier_settings, deliberately. The server rebuilds the integration from scratch on every
   // update and refills the settings from the stored record, so a field here could only express a
   // wipe of the minted address. Renaming a card is the whole of what an update does to one.

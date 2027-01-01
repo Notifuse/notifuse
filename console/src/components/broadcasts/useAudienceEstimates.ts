@@ -22,12 +22,12 @@ async function limited<T>(task: () => Promise<T>): Promise<T> {
 }
 
 /** The cache key of an estimate: the same audience is counted once. */
-export const estimateKey = (workspaceId: string, audience: AudienceSettings) => [
+export const estimateKey = (workspaceId: string, audience: AudienceSettings, commercial: boolean) => [
   'broadcast-estimate',
   workspaceId,
   audience.list ?? '',
   [...(audience.segments ?? [])].sort(),
-  audience.exclude_unsubscribed
+  commercial
 ]
 
 /** Whether the member may count this audience (lists, and segments when it has some). */
@@ -36,8 +36,8 @@ export const canEstimate = (audience: AudienceSettings, permissions?: UserPermis
   Boolean(permissions?.lists?.read) &&
   (!(audience.segments?.length) || Boolean(permissions?.segments?.read))
 
-export const fetchEstimate = (workspaceId: string, audience: AudienceSettings) =>
-  limited(() => broadcastApi.estimateAudience({ workspace_id: workspaceId, audience })).then((r) => r.count)
+export const fetchEstimate = (workspaceId: string, audience: AudienceSettings, commercial: boolean) =>
+  limited(() => broadcastApi.estimateAudience({ workspace_id: workspaceId, audience, commercial })).then((r) => r.count)
 
 /** L8: the recipients each loaded draft or scheduled broadcast would have now. */
 export function useAudienceEstimates(
@@ -48,8 +48,8 @@ export function useAudienceEstimates(
   const pending = broadcasts.filter((b) => b.status === 'draft' || b.status === 'scheduled')
   const results = useQueries({
     queries: pending.map((b) => ({
-      queryKey: estimateKey(workspaceId, b.audience),
-      queryFn: () => fetchEstimate(workspaceId, b.audience),
+      queryKey: estimateKey(workspaceId, b.audience, b.commercial),
+      queryFn: () => fetchEstimate(workspaceId, b.audience, b.commercial),
       enabled: Boolean(workspaceId) && canEstimate(b.audience, permissions),
       staleTime: ESTIMATE_STALE_MS
     }))
@@ -81,24 +81,25 @@ export interface ComposeEstimate {
 export function useComposeEstimate(
   workspaceId: string,
   audience: AudienceSettings,
+  commercial: boolean,
   permissions?: UserPermissions | null
 ): ComposeEstimate {
   const available = canEstimate(audience, permissions)
-  const key = JSON.stringify(estimateKey(workspaceId, audience))
-  const [settled, setSettled] = useState<{ key: string; audience: AudienceSettings } | null>(
-    available ? { key, audience } : null
+  const key = JSON.stringify(estimateKey(workspaceId, audience, commercial))
+  const [settled, setSettled] = useState<{ key: string; audience: AudienceSettings; commercial: boolean } | null>(
+    available ? { key, audience, commercial } : null
   )
   useEffect(() => {
     if (!available) return
     if (settled?.key === key) return
-    const timer = setTimeout(() => setSettled({ key, audience }), COMPOSE_ESTIMATE_DELAY_MS)
+    const timer = setTimeout(() => setSettled({ key, audience, commercial }), COMPOSE_ESTIMATE_DELAY_MS)
     return () => clearTimeout(timer)
     // The key carries the audience.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, available])
   const query = useQuery({
-    queryKey: settled ? estimateKey(workspaceId, settled.audience) : ['broadcast-estimate', workspaceId, 'none'],
-    queryFn: () => fetchEstimate(workspaceId, settled!.audience),
+    queryKey: settled ? estimateKey(workspaceId, settled.audience, settled.commercial) : ['broadcast-estimate', workspaceId, 'none'],
+    queryFn: () => fetchEstimate(workspaceId, settled!.audience, settled!.commercial),
     enabled: available && !!settled,
     staleTime: ESTIMATE_STALE_MS
   })

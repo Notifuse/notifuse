@@ -14,6 +14,8 @@ class NotFound extends Error {
 const state = vi.hoisted(() => ({
   getContact: vi.fn(),
   getContactByID: vi.fn(),
+  suppressions: [] as object[],
+  suppressionsFail: false,
   statsEmails: [] as string[],
   timelineEmails: [] as string[],
   stats: undefined as Record<string, number> | undefined,
@@ -72,6 +74,15 @@ vi.mock('../../components/contacts/sheet/useContactSheetQueries', () => ({
   useContactVisits: () => {
     state.visitsCalled = true
     return {}
+  }
+}))
+
+vi.mock('../../services/api/suppressions', () => ({
+  suppressionsApi: {
+    get: async () => {
+      if (state.suppressionsFail) throw new Error('down')
+      return { suppressions: state.suppressions }
+    }
   }
 }))
 
@@ -137,6 +148,8 @@ beforeEach(() => {
   state.getContact.mockReset()
   state.getContact.mockResolvedValue({ contact: claire() })
   state.getContactByID.mockReset()
+  state.suppressions = []
+  state.suppressionsFail = false
   state.statsEmails = []
   state.timelineEmails = []
   state.stats = { sent: 38, opened: 23, opensTracked: 38, clicked: 5, clicksTracked: 38, messages: 40, sentLast30Days: 2 }
@@ -331,5 +344,27 @@ describe('MobileContactSheet', () => {
     const onBack = renderSheet()
     fireEvent.click(await screen.findByRole('button', { name: 'Contacts' }))
     expect(onBack).toHaveBeenCalled()
+  })
+})
+
+describe('MobileContactSheet, a blocked address', () => {
+  it('says why no email goes to it, and offers nothing to change', async () => {
+    state.suppressions = [{ cause: 'hard_bounce', active: true, suppressed_at: '2025-06-01T09:00:00Z' }]
+    renderSheet()
+    expect(await screen.findByText('No email goes to this address: it bounced on Jun 1, 2025')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Unblock/ })).toBeNull()
+  })
+
+  it('says when it could not be read, rather than let the address pass for open', async () => {
+    state.suppressionsFail = true
+    renderSheet()
+    expect(await screen.findByText("Couldn't check whether this address is blocked")).toBeInTheDocument()
+  })
+
+  it('says nothing once the block is lifted', async () => {
+    state.suppressions = [{ cause: 'hard_bounce', active: false, suppressed_at: '2025-06-01T09:00:00Z' }]
+    renderSheet()
+    await screen.findByText('Claire Martin')
+    expect(screen.queryByText(/goes to this address/)).toBeNull()
   })
 })

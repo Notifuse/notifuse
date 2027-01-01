@@ -64,7 +64,7 @@ export function AbTestPanel({
 
   const winner = testResults?.winning_template || broadcast.winning_template
   const recommended = testResults?.recommended_winner
-  const sent = broadcast.status !== 'draft' && broadcast.status !== 'scheduled'
+  const sent = !!broadcast.started_at
   const canWrite = !!permissions?.broadcasts?.write
   // Without Templates read the broadcast comes without its templates: the ID says which.
   const canReadTemplates = !!permissions?.templates?.read
@@ -225,7 +225,7 @@ export function AbTestPanel({
     <Panel
       title={t`A/B test`}
       icon={<FlaskConical size={14} />}
-      extra={<AbTestSummary broadcast={broadcast} testResults={testResults} timezone={workspaceTimezone(workspace)} />}
+      extra={<AbTestSummary broadcast={broadcast} timezone={workspaceTimezone(workspace)} />}
       flush
     >
       <Table<Row>
@@ -312,15 +312,13 @@ function TrackedShareNote({ rate }: { rate: VariationRate }) {
 
 interface AbTestSummaryProps {
   broadcast: Broadcast
-  testResults?: TestResultsResponse
   timezone: string
 }
 
 /** "Sample 20 % · winner on open rate after 4 h · Test ends in 3 hours". */
-export function AbTestSummary({ broadcast, testResults, timezone }: AbTestSummaryProps) {
+export function AbTestSummary({ broadcast, timezone }: AbTestSummaryProps) {
   const { t } = useLingui()
   const dates = useBroadcastDates()
-  const { int } = useNumberFormat()
   const settings = broadcast.test_settings
   const sample = settings.sample_percentage
   const hours = settings.test_duration_hours ?? 0
@@ -331,17 +329,10 @@ export function AbTestSummary({ broadcast, testResults, timezone }: AbTestSummar
       : t({ message: `Sample ${sample} % · winner picked manually`, context: 'newsletter A/B' })
   ]
   if (broadcast.winner_sent_at) {
-    const count = broadcast.winner_phase_recipient_count ?? 0
     const time = dates.time(broadcast.winner_sent_at, timezone)
-    // Broadcasts sent before the count was stored have none: say when, not "remaining 0".
-    if (count > 0) {
-      const remaining = int(count)
-      parts.push(t`sent to the remaining ${remaining} at ${time}`)
-    } else {
-      parts.push(t({ message: `winner sent at ${time}`, context: 'newsletter A/B' }))
-    }
+    parts.push(t({ message: `winner chosen at ${time}`, context: 'newsletter A/B' }))
   } else {
-    const left = getRemainingTestTime(broadcast, testResults)
+    const left = getRemainingTestTime(broadcast)
     if (left) parts.push(t`Test ends in ${left}`)
   }
   return <span className="text-xs text-ink-3">{parts.join(' · ')}</span>

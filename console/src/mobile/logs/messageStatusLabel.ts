@@ -7,7 +7,7 @@ import { MESSAGE_STATUS_LABELS } from '../../components/logs/labels'
 type MessageEvents = Partial<
   Pick<
     MessageHistory,
-    'failed_at' | 'complained_at' | 'bounced_at' | 'unsubscribed_at' | 'clicked_at' | 'opened_at' | 'delivered_at'
+    'status' | 'failed_at' | 'complained_at' | 'bounced_at' | 'unsubscribed_at' | 'clicked_at' | 'opened_at' | 'delivered_at'
   >
 >
 

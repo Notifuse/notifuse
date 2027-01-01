@@ -61,6 +61,36 @@ export const AUDIT_OUTCOMES = ['success', 'failure', 'denied'] as const
 export const AUDIT_SCOPES = ['workspace', 'deployment'] as const
 export const AUDIT_ACTOR_TYPES = ['user', 'api_key', 'system', 'anonymous'] as const
 
+/** What became of a message (`status` of messages.list). Here `status` is that of a webhook delivery. */
+export const MESSAGE_SEND_STATUSES = ['pending', 'sent', 'failed', 'expired', 'skipped', 'cancelled'] as const
+export type MessageSendStatus = (typeof MESSAGE_SEND_STATUSES)[number]
+
+export const NOT_SENT_CAUSES = [
+  'unsubscribed',
+  'hard_bounce',
+  'complaint',
+  'soft_bounce_block',
+  'removed_from_list',
+  'list_deleted',
+  'double_optin_pending',
+  'contact_deleted',
+  'address_changed',
+  'automation_exited',
+  'expired',
+  'expired_while_paused',
+  'broadcast_cancelled',
+  'build_error',
+  'data_feed_error',
+  'sender_removed',
+  'template_deleted',
+  'recipient_refused',
+  'integration_deleted',
+  'provider_retired',
+  'max_attempts_exhausted',
+  'provider_refused'
+] as const
+export type NotSentCause = (typeof NOT_SENT_CAUSES)[number]
+
 export const MESSAGE_FLAGS = [
   'is_delivered',
   'is_failed',
@@ -106,6 +136,8 @@ export type LogsSearch = {
   period?: LogsPeriod
   origin?: MessageOrigin
   channel?: MessageChannel
+  message_status?: MessageSendStatus
+  cause?: NotSentCause
   source?: LogsWebhookSource
   event_type?: InboundEventType
   status?: DeliveryStatus
@@ -163,6 +195,8 @@ export function parseLogsSearch(search: Record<string, unknown>): LogsSearch {
   const closed = {
     origin: oneOf(MESSAGE_ORIGINS, search.origin),
     channel: oneOf(MESSAGE_CHANNELS, search.channel),
+    message_status: oneOf(MESSAGE_SEND_STATUSES, search.message_status),
+    cause: oneOf(NOT_SENT_CAUSES, search.cause),
     source: oneOf(WEBHOOK_SOURCES, search.source),
     event_type: oneOf(INBOUND_EVENT_TYPES, search.event_type),
     status: oneOf(DELIVERY_STATUSES, search.status),

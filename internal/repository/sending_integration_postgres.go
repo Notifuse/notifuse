@@ -222,6 +222,32 @@ func readIntegrationUsage(ctx context.Context, tx sendingRows, integrationIDs []
 	return usage, nil
 }
 
+// ChainsDownSince returns the roles that a sweep found with nothing to send with, and since when.
+func (r *SendingRepository) ChainsDownSince(ctx context.Context, workspaceID string) (map[domain.SendRole]time.Time, error) {
+	db, err := r.connection(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.QueryContext(ctx, `SELECT role, chain_down_since FROM role_chain_state WHERE chain_down_since IS NOT NULL`)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the state of the chains: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	down := map[domain.SendRole]time.Time{}
+	for rows.Next() {
+		var role domain.SendRole
+		var since time.Time
+		if err := rows.Scan(&role, &since); err != nil {
+			return nil, fmt.Errorf("failed to read the state of the chains: %w", err)
+		}
+		down[role] = since
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to read the state of the chains: %w", err)
+	}
+	return down, nil
+}
+
 // WatchChain records since when a chain cannot send, and asks for one alert per outage. It
 // reports whether it asked for one. Only a sweep calls it.
 func (r *SendingRepository) WatchChain(ctx context.Context, workspaceID string, role domain.SendRole, integrationIDs []string, monthStart time.Time, decide func(domain.SendChainWatch) domain.SendChainVerdict) (bool, error) {

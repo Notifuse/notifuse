@@ -8,6 +8,7 @@ import dayjs from '../../lib/dayjs'
 import { Pill } from '../../components/layout/Pill'
 import { MESSAGE_ORIGIN_LABELS } from '../../components/logs/labels'
 import { ERASED_EMAIL, messageOrigin } from '../../components/logs/messageProvider'
+import { useNotSentReason } from '../../components/logs/useNotSentReason'
 import { CARD, MobileBack, MobileSectionTitle, MobileStateCard } from '../ui'
 import { messageStatusLabel } from './messageStatusLabel'
 import { useSenderNames } from './useSenderNames'
@@ -27,6 +28,7 @@ export function MobileMessageDetail({ workspace, permissions, messageId, onBack 
   const { t, i18n } = useLingui()
   const ws = workspace.id
   const senderName = useSenderNames(ws, permissions)
+  const notSentReason = useNotSentReason(workspace)
   // Under the desktop detail's key.
   const messageQuery = useQuery({
     queryKey: ['logs', 'message', ws, messageId],
@@ -67,7 +69,8 @@ export function MobileMessageDetail({ workspace, permissions, messageId, onBack 
   const originLabel = i18n._(MESSAGE_ORIGIN_LABELS[origin])
   const status = messageStatusLabel(message, i18n)
   const recipient = message.contact_email === ERASED_EMAIL ? t`Erased contact` : message.contact_email
-  const showError = Boolean(message.status_info) && Boolean(message.failed_at || message.bounced_at)
+  const reason = notSentReason(message) ?? (message.bounced_at ? message.status_info : undefined)
+  const quiet = message.status === 'skipped' || message.status === 'cancelled'
 
   return (
     <div className="flex flex-col gap-3">
@@ -81,9 +84,14 @@ export function MobileMessageDetail({ workspace, permissions, messageId, onBack 
         </div>
         <span className="text-sm break-words text-ink-2">{t`To ${recipient} · ${originLabel}`}</span>
       </div>
-      {showError ? (
-        <p data-unreset className="m-0 rounded-lg bg-danger-bg px-3.5 py-3 text-sm break-words text-danger-fg">
-          {message.status_info}
+      {reason ? (
+        <p
+          data-unreset
+          className={`m-0 rounded-lg px-3.5 py-3 text-sm break-words ${
+            quiet ? 'bg-info-bg text-info-fg' : 'bg-danger-bg text-danger-fg'
+          }`}
+        >
+          {reason}
         </p>
       ) : null}
       <section aria-labelledby="mobile-message-history" className={CARD}>
@@ -110,6 +118,7 @@ function Events({ message, timezone }: { message: MessageHistory; timezone?: str
   const { t } = useLingui()
   const candidates: { key: string; at?: string; title: string; tone: keyof typeof DOT }[] = [
     { key: 'created', at: message.created_at, title: t`Created`, tone: 'neutral' },
+    { key: 'sent', at: message.failed_at ? undefined : message.sent_at, title: t`Sent`, tone: 'neutral' },
     { key: 'failed', at: message.failed_at, title: t`Failed`, tone: 'danger' },
     { key: 'delivered', at: message.delivered_at, title: t`Delivered`, tone: 'success' },
     { key: 'bounced', at: message.bounced_at, title: t`Bounced`, tone: 'warning' },
@@ -144,10 +153,12 @@ function Events({ message, timezone }: { message: MessageHistory; timezone?: str
 }
 
 /**
- * The provider the message most likely went through: a notification through the transactional one,
+ * The provider the message names, else the one it most likely went through: a notification through the transactional one,
  * a newsletter or an automation through the marketing one. A message of no origin does not say.
  */
 function providerName(workspace: Workspace, message: MessageHistory): string | undefined {
+  const named = workspace.integrations?.find((integration) => integration.id === message.integration_id)
+  if (named) return named.name
   const origin = messageOrigin(message)
   if (origin === 'other' || message.channel !== 'email') return undefined
   const id =

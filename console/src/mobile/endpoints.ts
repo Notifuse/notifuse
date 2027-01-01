@@ -8,9 +8,9 @@ export const MOBILE_ENDPOINTS = [
   '/api/messages.list',
   '/api/broadcasts.list',
   '/api/lists.list',
-  // Broadcasts: list, stats of the rows, sending tasks, detail.
+  // Broadcasts: list, stats of the rows, whether an email provider can send, detail.
   '/api/messages.broadcastStats',
-  '/api/tasks.list',
+  '/api/workspaces.sendingStatus',
   '/api/broadcasts.get',
   '/api/broadcasts.getTestResults',
   '/api/messages.broadcastVariationStats',
@@ -20,6 +20,7 @@ export const MOBILE_ENDPOINTS = [
   '/api/contacts.count',
   '/api/contacts.getByEmail',
   '/api/contacts.getByID',
+  '/api/suppressions.get',
   '/api/timeline.list',
   '/api/segments.list',
   // Logs: the messages (messages.list above), the names of what sent them.

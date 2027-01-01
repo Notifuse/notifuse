@@ -5,8 +5,7 @@ import { CalendarClock, Send } from 'lucide-react'
 import dayjs from '../../../lib/dayjs'
 import { TIMEZONE_OPTIONS } from '../../../lib/timezones'
 import { Panel } from '../../layout'
-import type { ScheduleSettings } from '../../../services/api/broadcast'
-import { scheduledInstant, useBroadcastDates } from '../useBroadcastDates'
+import { useBroadcastDates } from '../useBroadcastDates'
 import { normalizeTime, type ComposeValues, type SendChoice } from './composeValues'
 import type { ComposeUpdate } from './types'
 
@@ -22,8 +21,8 @@ export const TIME_OPTIONS = Array.from({ length: 96 }, (_, i) => {
 export interface SendingCardProps {
   values: ComposeValues
   onChange: ComposeUpdate
-  /** The booking of a scheduled broadcast, shown read only: broadcasts.update does not move it. */
-  booked?: ScheduleSettings
+  /** The date of a scheduled broadcast, shown read only: it changes once the broadcast is a draft again. */
+  booked?: string
   workspaceTimezone: string
 }
 
@@ -34,19 +33,13 @@ export function SendingCard({ values, onChange, booked, workspaceTimezone }: Sen
   const [typedTime, setTypedTime] = useState<string | null>(null)
 
   if (booked) {
-    const at = scheduledInstant(booked, workspaceTimezone)
-    const iso = at?.instant.toISOString()
-    let sentence = t`Scheduled`
-    if (at && iso) {
-      const date = dates.date(iso, at.timezone)
-      const time = dates.time(iso, at.timezone)
-      const zone = dates.zone(iso, at.timezone)
-      sentence = t`Scheduled for ${date} at ${time} ${zone}`
-    }
+    const date = dates.date(booked, workspaceTimezone)
+    const time = dates.time(booked, workspaceTimezone)
+    const zone = dates.zone(booked, workspaceTimezone)
     return (
       <Panel title={t({ message: 'Sending', context: 'section' })} icon={<CalendarClock size={14} />}>
         <p data-unreset className="m-0 text-sm text-ink">
-          {sentence}
+          {t`Scheduled for ${date} at ${time} ${zone}`}
         </p>
       </Panel>
     )

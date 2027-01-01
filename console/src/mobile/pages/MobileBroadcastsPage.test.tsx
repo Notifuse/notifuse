@@ -118,13 +118,10 @@ const emptyStats = (): PageStats => ({
   stats: new Map(),
   statsLoading: false,
   statsError: false,
-  verdicts: new Map(),
   progress: new Map(),
-  tasks: new Map(),
   visits: new Map(),
   visitsLoading: false,
-  visitsError: false,
-  verdictLive: false
+  visitsError: false
 })
 
 const rowStats = (overrides: Partial<BroadcastRowStats> = {}): BroadcastRowStats => ({
@@ -144,9 +141,10 @@ function broadcast(overrides: Partial<Broadcast> = {}): Broadcast {
     id: 'b1',
     workspace_id: 'ws1',
     name: 'Black Friday',
-    status: 'processed',
-    audience: { list: 'l1', segments: [], exclude_unsubscribed: true },
-    schedule: { is_scheduled: false },
+    status: 'completed',
+    ab_phase: 'none',
+    commercial: true,
+    audience: { list: 'l1', segments: [] },
     test_settings: { enabled: false, sample_percentage: 0, auto_send_winner: false, variations: [] },
     tracking_mode: 'opens_and_clicks',
     started_at: '2026-11-28T09:00:00Z',
@@ -161,7 +159,7 @@ beforeEach(() => {
   url.set({})
   navigate.mockClear()
   state.rows = [broadcast()]
-  state.counts = { processed: 1 }
+  state.counts = { completed: 1 }
   state.total = 1
   state.isLoading = false
   state.isError = false
@@ -201,14 +199,11 @@ describe('MobileBroadcastsPage, the list', () => {
   const statuses: [string | undefined, string][] = [
     ['draft', 'Draft'],
     ['scheduled', 'Scheduled'],
-    ['processing', 'Sending'],
+    ['sending', 'Sending'],
     ['paused', 'Paused'],
-    ['processed', 'Sent'],
+    ['completed', 'Sent'],
     ['cancelled', 'Cancelled'],
     ['failed', 'Failed'],
-    ['testing', 'Testing'],
-    ['test_completed', 'Pick a winner'],
-    ['winner_selected', 'Sending'],
     ['', ''],
     ['archived', 'archived']
   ]
@@ -228,13 +223,7 @@ describe('MobileBroadcastsPage, the list', () => {
         id: 's',
         name: 'December letter',
         status: 'scheduled',
-        schedule: {
-          is_scheduled: true,
-          scheduled_date: '2026-12-08',
-          scheduled_time: '10:30',
-          timezone: 'UTC',
-          use_recipient_timezone: false
-        }
+        scheduled_at: '2026-12-08T10:30:00Z'
       })
     ]
     render(<MobileBroadcastsPage />)
@@ -244,19 +233,14 @@ describe('MobileBroadcastsPage, the list', () => {
   })
 
   it('shows how many were sent while a broadcast sends', () => {
-    state.rows = [broadcast({ status: 'processed', completed_at: undefined })]
-    state.pageStats.verdicts.set('b1', { kind: 'sending', remaining: 5460 })
+    state.rows = [broadcast({ status: 'sending', completed_at: undefined })]
     state.pageStats.progress.set('b1', {
-      remaining: 5460,
-      processed: 3180,
-      enqueuedCount: 8640,
-      sentCount: 3180,
-      failedCount: 0,
-      inFlight: 5460
+      total: 8640,
+      sent: 3180,
+      notSent: 0,
+      waiting: 5460,
+      failed: 0
     })
-    state.pageStats.tasks.set('b1', {
-      state: { send_broadcast: { enqueued_count: 8640 } }
-    } as never)
     render(<MobileBroadcastsPage />)
     expect(card('Black Friday')).toHaveTextContent('3,180 of 8,640 sent')
   })
@@ -278,7 +262,7 @@ describe('MobileBroadcastsPage, the list', () => {
   })
 
   it('filters by status through the same parameter as the desktop', async () => {
-    state.counts = { processed: 3, draft: 1, scheduled: 2 }
+    state.counts = { completed: 3, draft: 1, scheduled: 2 }
     render(<MobileBroadcastsPage />)
     const group = screen.getByRole('group', { name: 'Status' })
     expect(within(group).getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true')

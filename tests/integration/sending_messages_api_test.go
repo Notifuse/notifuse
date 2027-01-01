@@ -188,6 +188,25 @@ func TestEmailThatNeverLeftReachesTheWebhooks(t *testing.T) {
 	}
 }
 
+// An email of before the statuses has none: a search by status finds it by its dates.
+func TestSearchByStatusFindsTheEmailsOfBeforeTheStatuses(t *testing.T) {
+	a := newSendingApplication(t, testutil.NewIntegrationTestSuite(t, appFactory))
+	mustExec(t, a.db, `INSERT INTO message_history (id, contact_email, template_id, channel, message_data, sent_at, failed_at, created_at, updated_at) VALUES
+		('old-sent', 'sent@example.test', 'order', 'email', '{}', now(), NULL, now(), now()),
+		('old-failed', 'failed@example.test', 'order', 'email', '{}', now(), now(), now(), now())`)
+	found := func(status string) []string {
+		_, answer := a.get("/api/messages.list", map[string]string{"status": status})
+		addresses := []string{}
+		for _, message := range answer["messages"].([]interface{}) {
+			addresses = append(addresses, message.(map[string]interface{})["contact_email"].(string))
+		}
+		return addresses
+	}
+	assert.Equal(t, []string{"sent@example.test"}, found("sent"))
+	assert.Equal(t, []string{"failed@example.test"}, found("failed"))
+	assert.Empty(t, found("pending"))
+}
+
 // Few emails never leave. A search for them reads an index, and the whole history stays unread.
 func TestSearchForEmailsThatNeverLeftReadsAnIndex(t *testing.T) {
 	a := newSendingApplication(t, testutil.NewIntegrationTestSuite(t, appFactory))

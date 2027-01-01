@@ -81,7 +81,7 @@ describe('useAudienceEstimates', () => {
 
   it('estimates drafts and scheduled broadcasts only', async () => {
     vi.mocked(broadcastApi.estimateAudience).mockResolvedValue({ count: 1 })
-    const sent = { ...draft('s', 'news'), status: 'processed' } as Broadcast
+    const sent = { ...draft('s', 'news'), status: 'completed' } as Broadcast
     const { result } = renderHook(() => useAudienceEstimates('ws', [sent], permissions()), { wrapper })
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(result.current.has('s')).toBe(false)
@@ -100,7 +100,7 @@ describe('useComposeEstimate', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
       const { result, rerender } = renderHook(
-        ({ list }: { list: string }) => useComposeEstimate('ws1', { list, segments: [], exclude_unsubscribed: true }, permissions()),
+        ({ list }: { list: string }) => useComposeEstimate('ws1', { list, segments: [] }, true, permissions()),
         { wrapper, initialProps: { list: 'l1' } }
       )
       await waitFor(() => expect(result.current.count).toBe(1234))
@@ -124,7 +124,7 @@ describe('useComposeEstimate', () => {
 
   it('asks nothing without the right to read lists, or segments when it has some', () => {
     const { result } = renderHook(
-      () => useComposeEstimate('ws1', { list: 'l1', segments: ['s1'], exclude_unsubscribed: true }, permissions({ segments: { read: false, write: false } })),
+      () => useComposeEstimate('ws1', { list: 'l1', segments: ['s1'] }, true, permissions({ segments: { read: false, write: false } })),
       { wrapper }
     )
     expect(result.current.available).toBe(false)

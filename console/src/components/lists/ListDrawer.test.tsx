@@ -494,12 +494,12 @@ describe('CreateListDrawer: the double opt-in template', () => {
   it("shows the template's name with Templates read, and its category", async () => {
     setup({ list })
     expect(await screen.findByText('Confirm your subscription')).toBeInTheDocument()
-    expect(screen.getByText('Opt-in category · sent by the marketing provider')).toBeInTheDocument()
+    expect(screen.getByText('Opt-in category · sent by the transactional provider')).toBeInTheDocument()
   })
 
   // The window lists the Opt-in templates alone, says what the template is for, and names the
-  // marketing provider's sender.
-  it('opens the window on the Opt-in category with Change, naming the marketing sender', async () => {
+  // transactional provider's sender.
+  it('opens the window on the Opt-in category with Change, naming the transactional sender', async () => {
     const optin = { id: 'tpl-optin', name: 'Confirm your subscription', category: 'opt_in', email: { subject: 'Confirm' } }
     vi.mocked(templatesApi.list).mockResolvedValue({ templates: [optin] } as never)
     vi.mocked(templatesApi.get).mockResolvedValue({ template: optin } as never)
@@ -516,8 +516,8 @@ describe('CreateListDrawer: the double opt-in template', () => {
       expect(templatesApi.list).toHaveBeenCalledWith({ workspace_id: 'ws1', category: 'opt_in', channel: 'email' })
     )
     const preview = await screen.findByRole('region', { name: 'Preview' })
-    expect(await within(preview).findByText('News · news@acme.com')).toBeInTheDocument()
-    expect(within(preview).queryByText('Support · support@acme.com')).toBeNull()
+    expect(await within(preview).findByText('Support · support@acme.com')).toBeInTheDocument()
+    expect(within(preview).queryByText('News · news@acme.com')).toBeNull()
   })
 })
 

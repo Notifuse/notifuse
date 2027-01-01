@@ -134,7 +134,7 @@ describe('AudienceCard', () => {
     expect(screen.getByRole('combobox', { name: 'List' })).toBeDisabled()
   })
 
-  it('explains that including unsubscribed contacts drops the List-Unsubscribe header, and toggles it', async () => {
+  it('explains what a notice that is not marketing changes, and warns once it is chosen', async () => {
     render(
       <Harness initial={base()}>
         {(v, u) => <AudienceCard values={v} onChange={u} lists={lists} segments={segments} canReadLists canReadSegments estimate={estimate} />}
@@ -143,13 +143,16 @@ describe('AudienceCard', () => {
     // One short line on screen; the consequences behind a "?", and in the switch's description, once.
     expect(screen.getByText('Turn off only for a notice everyone must receive (security, legal).')).toBeVisible()
     const toggle = screen.getByRole('switch', {
-      name: 'Exclude unsubscribed recipients',
+      name: 'Marketing email',
       description: /^Turn off for notices every member must receive.*carry no List-Unsubscribe header/
     })
     expect(screen.getByText(/carry no List-Unsubscribe header/)).toHaveAttribute('hidden')
-    expect(screen.getByRole('button', { name: 'About unsubscribed recipients' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'About marketing emails' })).toBeInTheDocument()
+    const warning = 'Contacts who unsubscribed receive it too. Only send a notice they must get.'
+    expect(screen.queryByText(warning)).not.toBeInTheDocument()
     await userEvent.click(toggle)
-    expect(latest.excludeUnsubscribed).toBe(false)
+    expect(latest.commercial).toBe(false)
+    expect(screen.getByText(warning)).toBeVisible()
   })
 
   it('puts the list and the segments side by side, the segments with a one-line hint and a "?"', () => {
@@ -359,7 +362,7 @@ describe('SendingCard', () => {
             values={v}
             onChange={u}
             workspaceTimezone="UTC"
-            booked={{ is_scheduled: true, scheduled_date: '2030-01-02', scheduled_time: '09:00', timezone: 'UTC', use_recipient_timezone: false }}
+            booked="2030-01-02T09:00:00Z"
           />
         )}
       </Harness>

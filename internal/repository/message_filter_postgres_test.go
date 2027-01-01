@@ -153,9 +153,9 @@ func TestMessagesAreFilteredByStatusAndCause(t *testing.T) {
 		where  string
 		args   []any
 	}{
-		{domain.MessageFilter{Status: "sent"}, "status = $1", []any{"sent"}},
+		{domain.MessageFilter{Status: "sent"}, "(status = 'sent' OR status IS NULL AND sent_at IS NOT NULL AND failed_at IS NULL)", nil},
 		{domain.MessageFilter{Status: "pending"}, "status = $1", []any{"pending"}},
-		{domain.MessageFilter{Status: "failed"}, "status = $1 AND failed_at IS NOT NULL", []any{"failed"}},
+		{domain.MessageFilter{Status: "failed"}, "failed_at IS NOT NULL AND (status = 'failed' OR status IS NULL)", nil},
 		{domain.MessageFilter{Status: "expired"}, "status = $1 AND cause IS NOT NULL", []any{"expired"}},
 		{domain.MessageFilter{Status: "cancelled"}, "status = $1 AND cause IS NOT NULL", []any{"cancelled"}},
 		{domain.MessageFilter{Status: "skipped", Cause: "unsubscribed"}, "status = $1 AND cause IS NOT NULL AND cause = $2", []any{"skipped", "unsubscribed"}},

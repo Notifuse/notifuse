@@ -1,3 +1,4 @@
+import { isRetiredEmailProvider } from '../../lib/emailRoles'
 import type { Integration, Workspace, WorkspaceMember } from '../../services/api/workspace'
 
 /**
@@ -47,10 +48,13 @@ const REQUIRED: StepId[] = ['workspace', 'provider', 'sender', 'contacts', 'temp
 
 const lower = (email: string) => email.trim().toLowerCase()
 
-/** The workspace's email integrations: a Zapier or LLM integration sends nothing. */
+/** The workspace's email integrations that can send: a Zapier or LLM integration sends nothing, nor does a retired provider. */
 export function emailIntegrations(workspace: Workspace): Integration[] {
   return (workspace.integrations ?? []).filter(
-    (integration) => integration.type === 'email' && Boolean(integration.email_provider)
+    (integration) =>
+      integration.type === 'email' &&
+      Boolean(integration.email_provider) &&
+      !isRetiredEmailProvider(integration.email_provider?.kind)
   )
 }
 

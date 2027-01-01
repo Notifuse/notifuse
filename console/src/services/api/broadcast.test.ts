@@ -16,13 +16,8 @@ describe('getStatusesForGroup', () => {
   it('maps known groups to their underlying statuses', () => {
     expect(getStatusesForGroup('draft')).toEqual(['draft'])
     expect(getStatusesForGroup('scheduled')).toEqual(['scheduled'])
-    expect(getStatusesForGroup('sending')).toEqual([
-      'processing',
-      'paused',
-      'testing',
-      'winner_selected'
-    ])
-    expect(getStatusesForGroup('sent')).toEqual(['processed', 'test_completed'])
+    expect(getStatusesForGroup('sending')).toEqual(['sending', 'paused'])
+    expect(getStatusesForGroup('sent')).toEqual(['completed'])
     expect(getStatusesForGroup('failed')).toEqual(['failed'])
     // Stopped on purpose, so not a failure: its own group.
     expect(getStatusesForGroup('cancelled')).toEqual(['cancelled'])
@@ -39,41 +34,30 @@ describe('BROADCAST_STATUS_GROUPS', () => {
       .flat()
       .sort()
     // The complete set of BroadcastStatus values (besides being reachable via 'all')
-    const expected = [
-      'cancelled',
-      'draft',
-      'failed',
-      'paused',
-      'processed',
-      'processing',
-      'scheduled',
-      'test_completed',
-      'testing',
-      'winner_selected'
-    ]
+    const expected = ['cancelled', 'completed', 'draft', 'failed', 'paused', 'scheduled', 'sending']
     expect(allStatuses).toEqual(expected)
   })
 })
 
 describe('testEmailListProps', () => {
-  const broadcastWith = (audience: Broadcast['audience']) => ({ audience }) as Broadcast
+  const broadcastWith = (audience: Broadcast['audience'], commercial = true) => ({ audience, commercial }) as Broadcast
 
   it('preselects the audience list and keeps the header for a regular broadcast', () => {
-    expect(testEmailListProps(broadcastWith({ list: 'news', exclude_unsubscribed: true }))).toEqual({
+    expect(testEmailListProps(broadcastWith({ list: 'news' }))).toEqual({
       defaultListId: 'news',
       omitListUnsubscribeHeader: false
     })
   })
 
   it('preselects the audience list without the header for a notice that also goes to unsubscribed contacts', () => {
-    expect(testEmailListProps(broadcastWith({ list: 'news', exclude_unsubscribed: false }))).toEqual({
+    expect(testEmailListProps(broadcastWith({ list: 'news' }, false))).toEqual({
       defaultListId: 'news',
       omitListUnsubscribeHeader: true
     })
   })
 
   it('preselects nothing when the audience has no list', () => {
-    expect(testEmailListProps(broadcastWith({ exclude_unsubscribed: true })).defaultListId).toBeUndefined()
+    expect(testEmailListProps(broadcastWith({})).defaultListId).toBeUndefined()
   })
 })
 
@@ -96,11 +80,11 @@ describe('broadcastApi.list', () => {
 })
 
 describe('broadcastApi.estimateAudience', () => {
-  it('posts the audience to broadcasts.estimateAudience', async () => {
+  it('posts the audience and whether it is commercial to broadcasts.estimateAudience', async () => {
     vi.mocked(api.post).mockResolvedValueOnce({ count: 1200 })
-    const audience = { list: 'news', segments: ['vip'], exclude_unsubscribed: true }
-    await expect(broadcastApi.estimateAudience({ workspace_id: 'ws', audience })).resolves.toEqual({ count: 1200 })
-    expect(api.post).toHaveBeenCalledWith('/api/broadcasts.estimateAudience', { workspace_id: 'ws', audience })
+    const audience = { list: 'news', segments: ['vip'] }
+    await expect(broadcastApi.estimateAudience({ workspace_id: 'ws', audience, commercial: false })).resolves.toEqual({ count: 1200 })
+    expect(api.post).toHaveBeenCalledWith('/api/broadcasts.estimateAudience', { workspace_id: 'ws', audience, commercial: false })
   })
 })
 

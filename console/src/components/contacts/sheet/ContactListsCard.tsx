@@ -76,14 +76,6 @@ export function ContactListsCard({
         })
         return
       }
-      if (status === 'bounced' || status === 'complained') {
-        message.warning(
-          status === 'bounced'
-            ? t`Not subscribed: this address bounced on ${name}`
-            : t`Not subscribed: this contact reported emails from ${name} as spam`
-        )
-        return
-      }
       message.success(t`Contact added to list successfully`)
     },
     onError: (error: Error) => message.error(t`Failed to add to list: ${error.message}`)
@@ -120,9 +112,7 @@ export function ContactListsCard({
     modal.confirm({
       title: t`Re-subscribe ${contact.email} to ${listName(subscription.list_id)}?`,
       content:
-        subscription.status === 'bounced'
-          ? t`Their address bounced on this list. Only re-subscribe them if it works again. They get no confirmation email.`
-          : t`They unsubscribed from this list. Only re-subscribe them if they asked you to. They get no confirmation email.`,
+        t`They unsubscribed from this list. Only re-subscribe them if they asked you to. They get no confirmation email.`,
       okText: t`Re-subscribe`,
       cancelText: t`Cancel`,
       onOk: () =>
@@ -133,7 +123,7 @@ export function ContactListsCard({
     ...(canResubscribe(subscription.status)
       ? [{ key: 'resubscribe', label: t`Re-subscribe…`, onClick: () => confirmResubscribe(subscription) }]
       : []),
-    // A complaint is final: there is no status to move it to.
+    // From Unsubscribed, the only way back is Re-subscribe.
     ...(contactListStatusOptions(subscription.status).length > 1
       ? [
           {

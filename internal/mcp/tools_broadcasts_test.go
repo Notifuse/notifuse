@@ -289,7 +289,7 @@ func TestGetBroadcastReport_ReadsTheBroadcastThenItsStats(t *testing.T) {
 		"workspace":{"id":"ws1","name":"Acme"},
 		"broadcast":{"id":"bc1","name":"November newsletter","status":"sending","winning_template":null},
 		"totals":{"sent":1200,"delivered":1180,"bounced":12,"complained":1,"failed":8,"expired":3,"skipped":5,"cancelled":2,"opened":410,"clicked":95,"unsubscribed":4,"opens_tracked":1150,"clicks_tracked":1150},
-		"queue":{"pending":0,"processing":0,"paused":0,"failed_retrying":0,"failed_terminal":3},
+		"queue":{"pending":0,"processing":0,"paused":0,"failed_retrying":0,"failed_terminal":3,"never_written_to":0},
 		"variations":[
 			{"template_id":"tpl_a","variation_name":"A","sent":600,"delivered":0,"bounced":0,"complained":0,"failed":0,"expired":0,"skipped":4,"cancelled":0,"opened":220,"clicked":0,"unsubscribed":0,"opens_tracked":0,"clicks_tracked":0},
 			{"template_id":"tpl_b","variation_name":"B","sent":600,"delivered":0,"bounced":0,"complained":0,"failed":0,"expired":0,"skipped":0,"cancelled":0,"opened":190,"clicked":0,"unsubscribed":0,"opens_tracked":0,"clicks_tracked":0}

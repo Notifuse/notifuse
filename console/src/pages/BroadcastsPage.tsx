@@ -6,6 +6,7 @@ import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { Plus, RefreshCw, Search } from 'lucide-react'
 import { CountTabs, FullDrawer, PageHeader, Panel, TableToolbar, useNumberFormat, type CountTabOption } from '../components/layout'
+import { hasRoleProvider } from '../lib/emailRoles'
 import { useAuth, useWorkspacePermissions } from '../contexts/AuthContext'
 import { BROADCAST_STATUS_GROUPS } from '../services/api/broadcast'
 import { listsApi } from '../services/api/list'
@@ -95,13 +96,10 @@ export function BroadcastsPage() {
     navigate({ search: (prev) => ({ ...prev, status: undefined, q: undefined }) })
   }
 
-  // L1, then the stats of the loaded rows. A followed row sending by its verdict makes the list
-  // refetch as a live status does.
-  const [verdictLive, setVerdictLive] = useState(false)
-  const list = useBroadcastsList({ workspaceId, statusGroup, q: searchTerm, verdictLive })
+  // L1, then the stats of the loaded rows.
+  const list = useBroadcastsList({ workspaceId, statusGroup, q: searchTerm })
   const rows = list.rows
   const pageStats = useBroadcastPageStats({ workspace, rows, canReadHistory, canReadWeb })
-  useEffect(() => setVerdictLive(pageStats.verdictLive), [pageStats.verdictLive])
   const estimates = useAudienceEstimates(workspaceId, rows, permissions)
 
   const listsQuery = useQuery({
@@ -206,7 +204,7 @@ export function BroadcastsPage() {
   if (cancelledCount > 0 || statusGroup === 'cancelled')
     tabs.push({ value: 'cancelled', label: t({ message: 'Cancelled', context: 'newsletter filter' }), count: cancelledCount })
 
-  const hasMarketingProvider = !!workspace?.settings?.marketing_email_provider_id
+  const hasMarketingProvider = hasRoleProvider(workspace, 'marketing')
   // Nothing at all in the workspace: no search, and the counts of every status are zero.
   const workspaceEmpty = list.isSuccess && !searchTerm && (allCount ?? list.total) === 0
 
@@ -340,7 +338,6 @@ export function BroadcastsPage() {
                   onOpen={(b) => (b.status === 'draft' && canWrite ? openCompose(b.id) : openDetail(b.id))}
                   onCompose={(b) => openCompose(b.id)}
                   onAction={(action, b) => actions.confirm(action, b)}
-                  onOpenDetail={(b) => openDetail(b.id)}
                   onDelete={actions.remove}
                 />
               )}

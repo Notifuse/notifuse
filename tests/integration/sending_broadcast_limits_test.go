@@ -165,6 +165,7 @@ func TestBroadcastPausesDoNotCountInItsSevenDays(t *testing.T) {
 			}
 			b.finishBroadcast(id)
 			assert.Equal(t, fmt.Sprintf("completed %d", tt.unsent), b.broadcastField(id, "status || ' ' || settled_expired_count"))
+			assert.EqualValues(t, tt.unsent, b.waiting(id).NeverWrittenTo)
 			assert.Len(t, b.marketing.received(), 10-tt.unsent)
 			b.requireConsistent()
 		})

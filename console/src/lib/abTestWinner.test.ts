@@ -1,31 +1,34 @@
 import { describe, it, expect } from 'vitest'
 import { canSelectWinner } from './abTestWinner'
-import type { Broadcast } from '../services/api/broadcast'
+import type { Broadcast, BroadcastABPhase, BroadcastStatus } from '../services/api/broadcast'
 
-const broadcast = (status: string, autoSendWinner: boolean): Broadcast =>
+const broadcast = (
+  status: BroadcastStatus,
+  phase: BroadcastABPhase,
+  settings: { auto_send_winner?: boolean; sample_percentage?: number } = {}
+) =>
   ({
     id: 'bc-1',
     status,
-    test_settings: { enabled: true, auto_send_winner: autoSendWinner }
-  }) as unknown as Broadcast
+    ab_phase: phase,
+    test_settings: { enabled: true, auto_send_winner: false, sample_percentage: 20, ...settings }
+  }) as Broadcast
 
 describe('canSelectWinner', () => {
-  // An automatic winner is not chosen when no variation has a tracked send for the
-  // metric (the docs say the owner then picks it), and the server accepts a manual
-  // choice in test_completed whatever auto_send_winner says.
-  it('offers the choice on a completed test with an automatic winner', () => {
-    expect(canSelectWinner(broadcast('test_completed', true))).toBe(true)
+  it.each(['sending', 'paused'] as const)('offers the choice once the test emails are sent, on a %s broadcast', (status) => {
+    expect(canSelectWinner(broadcast(status, 'waiting_winner'))).toBe(true)
   })
 
-  it('offers the choice on a completed test without an automatic winner', () => {
-    expect(canSelectWinner(broadcast('test_completed', false))).toBe(true)
+  it.each(['none', 'testing', 'sending_winner'] as const)('does not offer it in the %s phase', (phase) => {
+    expect(canSelectWinner(broadcast('sending', phase))).toBe(false)
   })
 
-  it.each(['draft', 'testing', 'processing', 'winner_selected', 'processed'])(
-    'does not offer it on a broadcast in %s',
-    (status) => {
-      expect(canSelectWinner(broadcast(status, false))).toBe(false)
-      expect(canSelectWinner(broadcast(status, true))).toBe(false)
-    }
-  )
+  it.each(['draft', 'scheduled', 'completed', 'cancelled', 'failed'] as const)('does not offer it on a %s broadcast', (status) => {
+    expect(canSelectWinner(broadcast(status, 'waiting_winner'))).toBe(false)
+  })
+
+  it('does not offer it when the winner is chosen automatically, or when the test went to everyone', () => {
+    expect(canSelectWinner(broadcast('sending', 'waiting_winner', { auto_send_winner: true }))).toBe(false)
+    expect(canSelectWinner(broadcast('sending', 'waiting_winner', { sample_percentage: 100 }))).toBe(false)
+  })
 })

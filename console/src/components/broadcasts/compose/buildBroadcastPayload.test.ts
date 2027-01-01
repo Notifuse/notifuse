@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildBroadcastPayload, hasScheduleChoice } from './buildBroadcastPayload'
+import { buildBroadcastPayload } from './buildBroadcastPayload'
 import { newDraft, type ComposeValues } from './composeValues'
 import type { Workspace } from '../../../services/api/types'
 
@@ -12,12 +12,12 @@ const base = (over: Partial<ComposeValues> = {}): ComposeValues => ({
 const ctx = { workspaceId: 'ws' }
 
 describe('buildBroadcastPayload', () => {
-  it('creates a broadcast unscheduled, tracked, with both feeds off', () => {
+  it('creates a commercial broadcast, tracked, with both feeds off', () => {
     expect(buildBroadcastPayload(base(), ctx)).toEqual({
       workspace_id: 'ws',
       name: 'News',
-      audience: { list: 'news', segments: [], exclude_unsubscribed: true },
-      schedule: { is_scheduled: false, use_recipient_timezone: false },
+      commercial: true,
+      audience: { list: 'news', segments: [] },
       test_settings: {
         enabled: false,
         sample_percentage: 50,
@@ -34,38 +34,16 @@ describe('buildBroadcastPayload', () => {
   })
 
   it('never sends metadata', () => {
-    expect(buildBroadcastPayload(base(), { ...ctx, id: 'b1', status: 'draft' })).not.toHaveProperty('metadata')
+    expect(buildBroadcastPayload(base(), { ...ctx, id: 'b1' })).not.toHaveProperty('metadata')
   })
 
-  it('sends no schedule when a scheduled broadcast is edited', () => {
-    expect(buildBroadcastPayload(base({ sendChoice: 'schedule', scheduledDate: '2026-12-01' }), { ...ctx, id: 'b1', status: 'scheduled' })).not.toHaveProperty(
-      'schedule'
-    )
+  it('sends no date: only booking the broadcast sets it', () => {
+    const payload = buildBroadcastPayload(base({ sendChoice: 'schedule', scheduledDate: '2026-12-01' }), { ...ctx, id: 'b1' })
+    for (const key of ['schedule', 'scheduled_at', 'scheduled_date']) expect(payload).not.toHaveProperty(key)
   })
 
-  it('stores the schedule choice of a draft unbooked', () => {
-    const payload = buildBroadcastPayload(
-      base({ sendChoice: 'schedule', scheduledDate: '2026-12-01', scheduledTime: '09:30', timezone: 'America/New_York' }),
-      { ...ctx, id: 'b1', status: 'draft' }
-    )
-    expect(payload.schedule).toEqual({
-      is_scheduled: false,
-      use_recipient_timezone: false,
-      scheduled_date: '2026-12-01',
-      scheduled_time: '09:30',
-      timezone: 'America/New_York'
-    })
-    expect(buildBroadcastPayload(base(), { ...ctx, id: 'b1', status: 'draft' }).schedule).toEqual({
-      is_scheduled: false,
-      use_recipient_timezone: false
-    })
-  })
-
-  it('creates unscheduled even with a schedule choice, which an update then writes', () => {
-    const values = base({ sendChoice: 'schedule', scheduledDate: '2026-12-01' })
-    expect(buildBroadcastPayload(values, ctx).schedule).toEqual({ is_scheduled: false, use_recipient_timezone: false })
-    expect(hasScheduleChoice(values)).toBe(true)
-    expect(hasScheduleChoice(base())).toBe(false)
+  it('says when unsubscribed contacts receive it too', () => {
+    expect(buildBroadcastPayload(base({ commercial: false }), ctx).commercial).toBe(false)
   })
 
   it('turns stored feeds off and keeps the one left on', () => {
@@ -74,7 +52,7 @@ describe('buildBroadcastPayload', () => {
         globalFeed: { enabled: true, url: 'https://feed.io/a', headers: [{ name: 'X', value: 'y' }] },
         recipientFeed: { enabled: false, url: 'https://feed.io/b', headers: [] }
       }),
-      { ...ctx, id: 'b1', status: 'draft' }
+      { ...ctx, id: 'b1' }
     )
     expect(payload.data_feed).toEqual({
       global_feed: { enabled: true, url: 'https://feed.io/a', headers: [{ name: 'X', value: 'y' }] },
@@ -167,7 +145,7 @@ describe('buildBroadcastPayload', () => {
   it('sends an empty utm object when every field is cleared, so the stored ones are removed', () => {
     const payload = buildBroadcastPayload(
       base({ utmSource: '', utmMedium: '', utmCampaign: '', utmTerm: undefined, utmContent: undefined }),
-      { ...ctx, id: 'bc-1', status: 'draft' }
+      { ...ctx, id: 'bc-1' }
     )
     expect(payload.utm_parameters).toEqual({})
     expect(JSON.parse(JSON.stringify(payload))).toHaveProperty('utm_parameters', {})

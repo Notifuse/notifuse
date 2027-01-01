@@ -6,9 +6,12 @@ import { Plus } from 'lucide-react'
 
 import type { Integration, Workspace } from '../../../services/api/types'
 import { workspaceService } from '../../../services/api/workspace'
+import { roleChainIds } from '../../../lib/emailRoles'
 import { PageHeader } from '../../layout'
 import { EmailProviderCard, type EmailIntegration } from './EmailProviderCard'
 import { EmailRoles, type EmailRole } from './EmailRoles'
+import { chainSettings } from './sendChain'
+import { refusalMessage } from './useIntegrationActions'
 import { useIntegrationDrawers } from './useIntegrationDrawers'
 
 interface EmailProvidersSettingsProps {
@@ -37,24 +40,30 @@ export function EmailProvidersSettings({ workspace, onSave, isOwner }: EmailProv
   const integrations = workspace.integrations ?? []
   const getIntegrationById = (id: string): Integration | undefined => integrations.find((i) => i.id === id)
 
-  // Set integration as default for a purpose
-  const setIntegrationAsDefault = async (id: string, purpose: EmailRole) => {
+  const saveSettings = async (changes: Partial<Workspace['settings']>) => {
     // Tracking is set below on the same page: left out, the server keeps the stored policy
     // (PreserveOmitted) rather than the one this page loaded.
     const settings: Partial<Workspace['settings']> = { ...workspace.settings }
     delete settings.email_tracking
     delete settings.email_tracking_enabled
+    // So is the order of the providers, which may have changed in another tab: only what changes is sent.
+    delete settings.marketing_email_provider_id
+    delete settings.marketing_fallback_ids
+    delete settings.transactional_email_provider_id
+    delete settings.transactional_fallback_ids
+    // The server reads the body key by key: a key left out keeps its stored value.
+    await workspaceService.update({
+      ...workspace,
+      settings: { ...(settings as Workspace['settings']), ...changes }
+    })
+  }
+
+  // Set integration as default for a purpose
+  const setIntegrationAsDefault = async (id: string, purpose: EmailRole) => {
     try {
-      await workspaceService.update({
-        ...workspace,
-        settings: {
-          // The server reads the body key by key: a key left out keeps its stored value.
-          ...(settings as Workspace['settings']),
-          ...(purpose === 'marketing'
-            ? { marketing_email_provider_id: id }
-            : { transactional_email_provider_id: id })
-        }
-      })
+      // A backup that becomes the main provider leaves the backups.
+      const backups = roleChainIds(workspace, purpose).fallbacks.filter((backup) => backup !== id)
+      await saveSettings(chainSettings(purpose, [id, ...backups]))
       await refreshWorkspace()
       message.success(
         purpose === 'marketing'
@@ -63,7 +72,7 @@ export function EmailProvidersSettings({ workspace, onSave, isOwner }: EmailProv
       )
     } catch (error) {
       console.error('Error setting default provider', error)
-      message.error(t`Failed to set default provider`)
+      message.error(refusalMessage(error) ?? t`Failed to set default provider`)
     }
   }
 
@@ -112,6 +121,8 @@ export function EmailProvidersSettings({ workspace, onSave, isOwner }: EmailProv
           emailIntegrations={emailIntegrations}
           isOwner={isOwner}
           onSetDefault={setIntegrationAsDefault}
+          onSaveSettings={saveSettings}
+          onSaved={refreshWorkspace}
         />
       </section>
 
@@ -139,6 +150,7 @@ export function EmailProvidersSettings({ workspace, onSave, isOwner }: EmailProv
               onTest={startTestEmailProvider}
               onSetDefault={setIntegrationAsDefault}
               onDelete={deleteIntegration}
+              onWebhooksRegistered={refreshWorkspace}
             />
           ))
         )}

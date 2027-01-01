@@ -1,17 +1,21 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { App, ConfigProvider } from 'antd'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { i18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
 import { EmailProviderCard, type EmailIntegration } from './EmailProviderCard'
 import type { Workspace } from '../../../services/api/types'
 import type { WebhookRegistrationStatus } from '../../../services/api/webhook_registration'
 import { getWebhookStatus, registerWebhook } from '../../../services/api/webhook_registration'
+import { sendingStatusApi, type IntegrationSendingStatus } from '../../../services/api/sending_status'
 
 vi.mock('../../../services/api/webhook_registration', () => ({
   getWebhookStatus: vi.fn(),
   registerWebhook: vi.fn()
 }))
+
+vi.mock('../../../services/api/sending_status', () => ({ sendingStatusApi: { get: vi.fn() } }))
 
 // Empty messages: the Lingui macro falls back to the source text as the message.
 i18n.loadAndActivate({ locale: 'en', messages: {} })
@@ -21,6 +25,13 @@ const onAddSender = vi.fn()
 const onTest = vi.fn()
 const onSetDefault = vi.fn().mockResolvedValue(undefined)
 const onDelete = vi.fn().mockResolvedValue(undefined)
+const onWebhooksRegistered = vi.fn().mockResolvedValue(undefined)
+
+interface Roles {
+  marketing?: string
+  transactional?: string
+  transactionalBackups?: string[]
+}
 
 const mailgun = (overrides: Partial<EmailIntegration> = {}): EmailIntegration =>
   ({
@@ -34,19 +45,22 @@ const mailgun = (overrides: Partial<EmailIntegration> = {}): EmailIntegration =>
       mailgun: { domain: 'mg.acme.io', region: 'EU' }
     },
     credential_hints: { 'mailgun.api_key': 'a91c' },
+    configured_credentials: ['mailgun.api_key', 'webhook_secret'],
     created_at: '2026-08-01T00:00:00Z',
     updated_at: '2026-08-01T00:00:00Z',
     ...overrides
   }) as EmailIntegration
 
-const workspaceWith = (roles: { marketing?: string; transactional?: string } = {}): Workspace =>
+const workspaceWith = (roles: Roles, integration: EmailIntegration): Workspace =>
   ({
     id: 'ws1',
     name: 'Acme',
     settings: {
       marketing_email_provider_id: roles.marketing,
-      transactional_email_provider_id: roles.transactional
-    }
+      transactional_email_provider_id: roles.transactional,
+      transactional_fallback_ids: roles.transactionalBackups
+    },
+    integrations: [integration]
   }) as unknown as Workspace
 
 const status = (overrides: Partial<WebhookRegistrationStatus> = {}): WebhookRegistrationStatus => ({
@@ -71,29 +85,35 @@ const status = (overrides: Partial<WebhookRegistrationStatus> = {}): WebhookRegi
 
 interface RenderOptions {
   integration?: EmailIntegration
-  roles?: { marketing?: string; transactional?: string }
+  roles?: Roles
   isOwner?: boolean
 }
 
 const renderCard = ({ integration = mailgun(), roles = {}, isOwner = true }: RenderOptions = {}) =>
   render(
     <I18nProvider i18n={i18n}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ConfigProvider>
         <App>
           <EmailProviderCard
             integration={integration}
-            workspace={workspaceWith(roles)}
+            workspace={workspaceWith(roles, integration)}
             isOwner={isOwner}
             onEdit={onEdit}
             onAddSender={onAddSender}
             onTest={onTest}
             onSetDefault={onSetDefault}
             onDelete={onDelete}
+            onWebhooksRegistered={onWebhooksRegistered}
           />
         </App>
       </ConfigProvider>
+      </QueryClientProvider>
     </I18nProvider>
   )
+
+const sending = (state: IntegrationSendingStatus) =>
+  vi.mocked(sendingStatusApi.get).mockResolvedValue({ integrations: { int_mg: state }, chains: {} })
 
 const openMenu = async () => {
   fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
@@ -109,6 +129,7 @@ describe('EmailProviderCard', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(getWebhookStatus).mockResolvedValue({ status: status() })
+    sending({ sent_24h: 0, sent_month: 0 })
   })
 
   it('names its roles, and its provider when the name differs', async () => {
@@ -157,6 +178,21 @@ describe('EmailProviderCard', () => {
     expect(await screen.findByText('Webhooks not registered')).toBeInTheDocument()
   })
 
+  it('reads the workspace again once it registered the webhooks: their secret is now stored', async () => {
+    vi.mocked(getWebhookStatus).mockResolvedValue({ status: status({}) })
+    vi.mocked(registerWebhook).mockResolvedValue({ status: status({}) } as never)
+    // Registered by a version that did not check signatures: nothing proves where its events come from.
+    renderCard({
+      integration: mailgun({
+        name: 'SendGrid',
+        email_provider: { kind: 'sendgrid', senders: [], rate_limit_per_minute: 25, sendgrid: {} } as unknown as EmailIntegration['email_provider'],
+        configured_credentials: ['sendgrid.api_key']
+      })
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Register webhooks' }))
+    await waitFor(() => expect(onWebhooksRegistered).toHaveBeenCalled())
+  })
+
   it('counts the inactive endpoints', async () => {
     vi.mocked(getWebhookStatus).mockResolvedValue({
       status: status({
@@ -195,7 +231,7 @@ describe('EmailProviderCard', () => {
     expect(screen.queryByText('SMTP')).toBeNull()
   })
 
-  it('marks a Mailjet card deprecated, and says why', async () => {
+  it('says no email leaves through Mailjet, and offers neither a test nor a role for it', async () => {
     renderCard({
       integration: mailgun({
         name: 'Mailjet',
@@ -207,15 +243,42 @@ describe('EmailProviderCard', () => {
         } as unknown as EmailIntegration['email_provider']
       })
     })
-    fireEvent.mouseEnter(screen.getByText('Deprecated'))
+    fireEvent.mouseEnter(screen.getByText('No longer supported'))
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      'This integration will be removed soon: Mailjet does not allow sending marketing emails through its API.'
+      'No email leaves through Mailjet any more: it replaces the unsubscribe links.'
     )
+    expect(screen.queryByRole('button', { name: /Send test/ })).toBeNull()
+    await openMenu()
+    expect(screen.queryByText('Use for marketing')).toBeNull()
+    expect(screen.queryByText('Use for transactional')).toBeNull()
+    expect(screen.getByText('Delete')).toBeInTheDocument()
   })
 
-  it('marks no other provider deprecated', () => {
+  it('says nothing of the kind on a provider still in use', () => {
     renderCard()
-    expect(screen.queryByText('Deprecated')).toBeNull()
+    expect(screen.queryByText('No longer supported')).toBeNull()
+  })
+
+  it('says why the provider takes no email at the moment, and when it is tried again', async () => {
+    sending({ stopped: 'circuit_open', until: '2026-11-02T10:30:00Z', sent_24h: 12, sent_month: 40 })
+    renderCard()
+    fireEvent.mouseEnter(await screen.findByText('Not responding'))
+    expect(await screen.findByText(/^Tried again on /)).toBeInTheDocument()
+  })
+
+  it('warns when nothing proves where the events received come from, and opens the form for the key', async () => {
+    renderCard({ integration: mailgun({ configured_credentials: ['mailgun.api_key'] }) })
+    expect(
+      await screen.findByText('Nothing proves that the events received come from Mailgun. Add its webhook signing key.')
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ id: 'int_mg' }))
+  })
+
+  it('warns of nothing once the events are checked', async () => {
+    renderCard()
+    await screen.findByText('Webhooks registered')
+    expect(screen.queryByText(/^Nothing proves/)).toBeNull()
   })
 
   it('draws the send test button as a primary ghost button', () => {
@@ -299,28 +362,6 @@ describe('EmailProviderCard', () => {
     expect(screen.getByText('Re-register webhooks')).toBeInTheDocument()
   })
 
-  it('never offers marketing for Mailjet', async () => {
-    vi.mocked(getWebhookStatus).mockResolvedValue({
-      status: status({ email_provider_kind: 'mailjet' })
-    })
-    renderCard({
-      integration: mailgun({
-        email_provider: {
-          kind: 'mailjet',
-          senders: [],
-          rate_limit_per_minute: 25,
-          mailjet: { sandbox_mode: false }
-        }
-      })
-    })
-    await screen.findByText('Webhooks registered')
-
-    await openMenu()
-
-    expect(screen.queryByText('Use for marketing')).toBeNull()
-    expect(screen.getByText('Use for transactional')).toBeInTheDocument()
-  })
-
   it('confirms before setting the transactional provider', async () => {
     renderCard()
     await screen.findByText('Webhooks registered')
@@ -361,25 +402,24 @@ describe('EmailProviderCard', () => {
     await waitFor(() => expect(onDelete).toHaveBeenCalledWith('int_mg'))
   })
 
-  it.each([
+  // The server refuses it too: the emails would have nowhere to go.
+  it.each<[Roles, string]>([
     [
       { marketing: 'int_mg', transactional: 'int_mg' },
-      "It sends the workspace's marketing and transactional emails: no email goes out until another provider is chosen. This cannot be undone."
+      'It sends marketing and transactional emails. Take it out of both in Who sends what first.'
     ],
+    [{ marketing: 'int_mg' }, 'It sends marketing emails. Take it out of them in Who sends what first.'],
     [
-      { marketing: 'int_mg' },
-      "It sends the workspace's marketing emails: broadcasts and automations stop until another provider is chosen. This cannot be undone."
-    ],
-    [
-      { transactional: 'int_mg' },
-      "It sends the workspace's transactional emails: notifications stop until another provider is chosen. This cannot be undone."
+      { transactional: 'int_other', transactionalBackups: ['int_mg'] },
+      'It sends transactional emails. Take it out of them in Who sends what first.'
     ]
-  ])('says what stops when the provider deleted is a default one (%o)', async (roles, warning) => {
+  ])('does not delete a provider in use, as a backup included (%o)', async (roles, warning) => {
     renderCard({ roles })
     await screen.findByText('Webhooks registered')
     await openMenu()
     fireEvent.click(screen.getByText('Delete'))
     expect(await screen.findByText(warning)).toBeInTheDocument()
+    expect(onDelete).not.toHaveBeenCalled()
   })
 
   it('sends a test email from its own button, out of the menu', async () => {

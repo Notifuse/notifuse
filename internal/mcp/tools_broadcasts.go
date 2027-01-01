@@ -503,6 +503,7 @@ type reportQueue struct {
 	Paused         int64 `json:"paused"`
 	FailedRetrying int64 `json:"failed_retrying"`
 	FailedTerminal int64 `json:"failed_terminal"`
+	NeverWrittenTo int64 `json:"never_written_to"`
 }
 
 type reportVariation struct {
@@ -566,6 +567,7 @@ func (s *Server) getBroadcastReport(ctx context.Context, call *Call) (any, error
 			out.Queue = &reportQueue{
 				Pending: queue.Pending, Processing: queue.Processing, Paused: queue.Paused,
 				FailedRetrying: queue.FailedRetrying, FailedTerminal: queue.FailedTerminal,
+				NeverWrittenTo: queue.NeverWrittenTo,
 			}
 		}
 	}

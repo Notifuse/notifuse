@@ -2,22 +2,15 @@ import { useQuery } from '@tanstack/react-query'
 import { listsApi } from '../../services/api/list'
 import type { ListStats } from '../../services/api/types'
 
-export type ListStatus = 'active' | 'pending' | 'unsubscribed' | 'bounced' | 'complained'
+/** A bounce or a complaint is not a status of a list: it blocks the address everywhere. */
+export type ListStatus = 'active' | 'pending' | 'unsubscribed'
 
-export const LIST_STATUSES: ListStatus[] = [
-  'active',
-  'pending',
-  'unsubscribed',
-  'bounced',
-  'complained'
-]
+export const LIST_STATUSES: ListStatus[] = ['active', 'pending', 'unsubscribed']
 
 export const LIST_STAT_KEYS: Record<ListStatus, keyof ListStats> = {
   active: 'total_active',
   pending: 'total_pending',
-  unsubscribed: 'total_unsubscribed',
-  bounced: 'total_bounced',
-  complained: 'total_complained'
+  unsubscribed: 'total_unsubscribed'
 }
 
 /** lists.stats of one list, read again every minute. */

@@ -21,9 +21,7 @@ describe('contactDisplay', () => {
     expect(LIST_STATUS_TONE).toEqual({
       active: 'success',
       pending: 'warning',
-      unsubscribed: 'neutral',
-      bounced: 'danger',
-      complained: 'danger'
+      unsubscribed: 'neutral'
     })
   })
 })

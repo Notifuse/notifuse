@@ -35,8 +35,6 @@ export const EVENT_KIND_OPTIONS: { value: string; label: MessageDescriptor; chil
       { value: 'list.unsubscribed', label: msg`Unsubscribed` },
       { value: 'list.confirmed', label: msg`Confirmed` },
       { value: 'list.resubscribed', label: msg`Resubscribed` },
-      { value: 'list.bounced', label: msg`Bounced` },
-      { value: 'list.complained', label: msg`Complained` },
       { value: 'list.pending', label: msg`Pending` },
       { value: 'list.removed', label: msg`Removed` }
     ]

@@ -500,10 +500,6 @@ export async function fillBroadcastForm(page: Page, data: Partial<BroadcastFormD
     await selectByLabel(page, 'List', data.list)
   }
 
-  if (data.exclude_unsubscribed !== undefined) {
-    await setCheckboxByLabel(page, 'Exclude Unsubscribed', data.exclude_unsubscribed)
-  }
-
   // UTM Parameters
   if (data.utm_source) {
     await fillByLabel(page, 'UTM Source', data.utm_source)

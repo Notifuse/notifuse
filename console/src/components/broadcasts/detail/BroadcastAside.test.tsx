@@ -8,7 +8,6 @@ import { generateMessageId } from '@lingui/message-utils/generateMessageId'
 import { BroadcastAside, type BroadcastAsideProps } from './BroadcastAside'
 import { previewVariationOf } from './previewVariation'
 import type { Broadcast } from '../../../services/api/broadcast'
-import type { Task } from '../../../services/api/task'
 import type { Workspace } from '../../../services/api/types'
 
 vi.mock('./TemplatePreviewFrame', () => ({
@@ -37,9 +36,9 @@ const broadcast = (overrides: Partial<Broadcast> = {}): Broadcast =>
   ({
     id: 'bc1',
     name: 'November news',
-    status: 'processed',
-    audience: { list: 'l1', segments: ['seg1', 'seg-gone'], exclude_unsubscribed: true },
-    schedule: { is_scheduled: false, use_recipient_timezone: false },
+    status: 'completed',
+    commercial: true,
+    audience: { list: 'l1', segments: ['seg1', 'seg-gone'] },
     test_settings: {
       enabled: false,
       sample_percentage: 0,
@@ -51,8 +50,6 @@ const broadcast = (overrides: Partial<Broadcast> = {}): Broadcast =>
     updated_at: '2026-11-01T10:00:00Z',
     started_at: '2026-11-02T10:00:00Z',
     completed_at: '2026-11-02T11:00:00Z',
-    test_phase_recipient_count: 0,
-    winner_phase_recipient_count: 0,
     ...overrides
   }) as Broadcast
 
@@ -172,20 +169,18 @@ describe('BroadcastAside', () => {
     expect(within(audience).getByText('VIP')).toBeInTheDocument()
     expect(within(audience).getByText('Unknown segment (seg-gone)')).toBeInTheDocument()
     expect(within(audience).getByText('Excluded')).toBeInTheDocument()
-    expect(within(audience).getByText('Europe/Paris')).toBeInTheDocument()
   })
 
-  it('says None without segments, Included and the recipient timezone when set', () => {
+  it('says None without segments, and Included for a notice that is not marketing', () => {
     renderAside({
       broadcast: broadcast({
-        audience: { list: 'l1', exclude_unsubscribed: false },
-        schedule: { is_scheduled: true, use_recipient_timezone: true }
+        commercial: false,
+        audience: { list: 'l1' }
       })
     })
     const audience = block('Audience')
     expect(within(audience).getByText('None')).toBeInTheDocument()
     expect(within(audience).getByText('Included')).toBeInTheDocument()
-    expect(within(audience).getByText("Each recipient's timezone")).toBeInTheDocument()
   })
 
   it('shows the UTM parameters, the per-variant utm_content and the tracking mode', () => {
@@ -201,55 +196,18 @@ describe('BroadcastAside', () => {
     expect(within(block('Web tracking')).getByText('Not tracked')).toBeInTheDocument()
   })
 
-  it('shows the sending task when one exists', () => {
-    const task = {
-      id: 't1',
-      type: 'send_broadcast',
-      status: 'paused',
-      progress: 0,
-      next_run_after: '2026-11-02T12:00:00Z',
-      error_message: 'Provider refused',
-      state: {
-        message: 'Paused by circuit breaker',
-        send_broadcast: { broadcast_id: 'bc1', total_recipients: 200, enqueued_count: 50, failed_count: 3, channel_type: 'email', recipient_offset: 50 }
-      }
-    } as unknown as Task
-    renderAside({ task })
-    const block_ = block('Sending task')
-    expect(within(block_).getByText('Paused')).toBeInTheDocument()
-    expect(within(block_).getByText('25.0%')).toBeInTheDocument()
-    expect(within(block_).getByText('Paused by circuit breaker')).toBeInTheDocument()
-    expect(within(block_).getByText('3')).toHaveClass('text-danger-fg')
-    expect(within(block_).getByText('Provider refused')).toBeInTheDocument()
-    expect(within(block_).getByText('send_broadcast')).toBeInTheDocument()
-  })
-
-  it('says Cancelled, not Completed, for the task of a cancelled broadcast', () => {
-    // A cancel ends the task as completed: the card read "Completed" over "Processed 0/109".
-    const task = {
-      id: 't1',
-      type: 'send_broadcast',
-      status: 'completed',
-      progress: 0,
-      state: { message: 'Processed 0/109 recipients (0.0%)' }
-    } as unknown as Task
-    renderAside({ task, broadcast: broadcast({ status: 'cancelled' }) })
-    const block_ = block('Sending task')
-    expect(within(block_).getByText('Cancelled')).toBeInTheDocument()
-    expect(within(block_).queryByText('Completed')).toBeNull()
-  })
-
-  it('has no task block without a task', () => {
-    renderAside({ task: null })
-    expect(screen.queryByRole('heading', { name: 'Sending task' })).not.toBeInTheDocument()
+  it('does not say a cancelled broadcast completed', () => {
+    renderAside({ broadcast: broadcast({ status: 'cancelled', cancelled_at: '2026-11-02T10:30:00Z', completed_at: '2026-11-02T10:31:00Z' }) })
+    expect(within(block('History')).getByText('Cancelled')).toBeInTheDocument()
+    expect(within(block('History')).queryByText('Completed')).toBeNull()
   })
 
   it('lists only the dates the broadcast has, with the pause reason', () => {
-    renderAside({ broadcast: broadcast({ paused_at: '2026-11-02T10:30:00Z', pause_reason: 'Bounce rate too high' }) })
+    renderAside({ broadcast: broadcast({ paused_at: '2026-11-02T10:30:00Z', pause_cause: 'data_feed_error' }) })
     const history = block('History')
     for (const label of ['Created', 'Started', 'Completed', 'Paused']) expect(within(history).getByText(label)).toBeInTheDocument()
     expect(within(history).queryByText('Test sent')).not.toBeInTheDocument()
     expect(within(history).queryByText('Cancelled')).not.toBeInTheDocument()
-    expect(within(history).getByText('Bounce rate too high')).toBeInTheDocument()
+    expect(within(history).getByText('Its data feed could not be read. Check the feed, then resume.')).toBeInTheDocument()
   })
 })

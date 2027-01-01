@@ -1,3 +1,4 @@
+import { isRetiredEmailProvider } from '../../../lib/emailRoles'
 import React from 'react'
 import { Form, Select } from 'antd'
 import { useLingui } from '@lingui/react/macro'
@@ -50,10 +51,19 @@ export const EmailConfigForm: React.FC<EmailConfigFormProps> = ({
   const emailIntegrations = React.useMemo(
     () =>
       workspace?.integrations?.filter(
-        (integration) => integration.type === 'email' && integration.email_provider?.kind
+        // A retired provider stays only while the step names it: nothing leaves through it.
+        (integration) =>
+          integration.type === 'email' &&
+          integration.email_provider?.kind &&
+          (!isRetiredEmailProvider(integration.email_provider.kind) || integration.id === config.integration_id)
       ) || [],
-    [workspace?.integrations]
+    [workspace?.integrations, config.integration_id]
   )
+
+  const retiredKind = emailIntegrations.find((i) => i.id === config.integration_id)?.email_provider?.kind
+  const retiredName = isRetiredEmailProvider(retiredKind)
+    ? emailProviders.find((p) => p.kind === retiredKind)?.name
+    : undefined
 
   // The integration the step falls back to: the workspace's marketing provider.
   const defaultIntegration = workspace?.integrations?.find(
@@ -96,6 +106,8 @@ export const EmailConfigForm: React.FC<EmailConfigFormProps> = ({
 
       {emailIntegrations.length > 0 && (
         <Form.Item
+          validateStatus={retiredName ? 'error' : undefined}
+          help={retiredName ? t`Emails no longer leave through ${retiredName}. Choose another provider.` : undefined}
           label={t`Email Integration`}
           tooltip={t`Override the workspace default email provider for this node`}
         >

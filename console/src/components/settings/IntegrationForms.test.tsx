@@ -2,6 +2,7 @@ import type React from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { App, ConfigProvider } from 'antd'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import enUS from 'antd/locale/en_US'
 import { i18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
@@ -58,12 +59,14 @@ const sesIntegration = email(
   { credential_hints: { 'ses.secret_key': 'K7MD' }, configured_credentials: ['ses.secret_key'] }
 )
 
-const mailjetIntegration = email(
-  'int_mailjet',
-  'Mailjet',
-  { kind: 'mailjet', mailjet: { sandbox_mode: false } },
-  { configured_credentials: ['mailjet.api_key', 'mailjet.secret_key'] }
+const sendgridIntegration = email(
+  'int_sendgrid',
+  'SendGrid',
+  { kind: 'sendgrid', sendgrid: {} },
+  { configured_credentials: ['sendgrid.api_key', 'webhook_secret'] }
 )
+
+const mailjetIntegration = email('int_mailjet', 'Mailjet', { kind: 'mailjet', mailjet: { sandbox_mode: false } })
 
 const workspaceWith = (integrations: Integration[], settings: Record<string, unknown> = {}) =>
   ({
@@ -79,6 +82,7 @@ const routeGet = async (path: string) => {
   if (path.startsWith('/api/workspaces.get')) return { workspace: current }
   if (path.startsWith('/api/lists.list'))
     return { lists: [{ id: 'list_news', name: 'Newsletter' }, { id: 'list_product', name: 'Product updates' }] }
+  if (path.startsWith('/api/workspaces.sendingStatus')) return { integrations: {}, chains: {} }
   if (path.startsWith('/api/webhooks.status'))
     return { status: { email_provider_kind: 'ses', is_registered: true, endpoints: [] } }
   return {}
@@ -103,8 +107,10 @@ beforeEach(() => {
 const renderPage = (integrations: Integration[] = [], settings: Record<string, unknown> = {}, isOwner = true) => {
   current = workspaceWith(integrations, settings)
   let rerender: (ui: React.ReactElement) => void = () => {}
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const tree = (workspace: Workspace) => (
     <I18nProvider i18n={i18n}>
+      <QueryClientProvider client={client}>
       {/* The antd locale App.tsx sets: its required message names the field ("Please enter …"). */}
       <ConfigProvider locale={enUS}>
         <App>
@@ -115,6 +121,7 @@ const renderPage = (integrations: Integration[] = [], settings: Record<string, u
           </LicenseContext.Provider>
         </App>
       </ConfigProvider>
+      </QueryClientProvider>
     </I18nProvider>
   )
   const onSave = vi.fn(async (workspace: Workspace) => rerender(tree(workspace)))
@@ -232,8 +239,8 @@ describe('email providers — common parts', () => {
       // The last sender cannot be removed.
       expect(screen.queryByRole('button', { name: /Remove sender/ })).toBeNull()
 
-      fireEvent.change(screen.getByLabelText('Rate for marketing'), { target: { value: '100' } })
-      fireEvent.blur(screen.getByLabelText('Rate for marketing'))
+      fireEvent.change(screen.getByLabelText('Rate limit'), { target: { value: '100' } })
+      fireEvent.blur(screen.getByLabelText('Rate limit'))
       expect(await screen.findByText('≈ 6,000 per hour · ≈ 144,000 per day')).toBeInTheDocument()
       save()
 
@@ -385,7 +392,7 @@ describe('email providers — common parts', () => {
   it(
     'tests a saved provider from its card with what is stored',
     async () => {
-      renderPage([mailjetIntegration])
+      renderPage([sendgridIntegration])
       fireEvent.click(screen.getByRole('button', { name: /Send test/ }))
       const modal = await screen.findByRole('dialog', { name: 'Send a test email' })
       // It tests what is saved: "saved or not" was the drawer's wording.
@@ -398,8 +405,8 @@ describe('email providers — common parts', () => {
 
       await waitFor(() => expect(posted('/api/email.testProvider')).toHaveLength(1))
       expect(posted('/api/email.testProvider')[0]).toMatchObject({
-        provider: mailjetIntegration.email_provider,
-        integration_id: 'int_mailjet'
+        provider: sendgridIntegration.email_provider,
+        integration_id: 'int_sendgrid'
       })
     }
   )
@@ -407,12 +414,13 @@ describe('email providers — common parts', () => {
 
 describe('email providers — the roles', () => {
   it(
-    'sets the marketing provider from its row after a confirmation, and never offers Mailjet there',
+    'sets the marketing provider from its row after a confirmation, and never offers Mailjet',
     async () => {
       renderPage([sesIntegration, mailjetIntegration], { transactional_email_provider_id: 'int_mailjet' })
 
       const transactional = screen.getByRole('combobox', { name: 'Transactional emails' })
-      expect(transactional.closest('.ant-select')).toHaveTextContent('Mailjet')
+      expect(transactional.closest('.ant-select')).toHaveTextContent('Not set')
+      expect(screen.getByText('Emails no longer leave through Mailjet. Choose another provider.')).toBeInTheDocument()
 
       fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Marketing emails' }))
       const listbox = await screen.findByRole('listbox')
@@ -425,8 +433,11 @@ describe('email providers — the roles', () => {
       await waitFor(() => expect(posted('/api/workspaces.update')).toHaveLength(1))
       expect(posted('/api/workspaces.update')[0]).toMatchObject({
         id: 'ws1',
-        settings: { marketing_email_provider_id: 'int_ses', transactional_email_provider_id: 'int_mailjet' }
+        settings: { marketing_email_provider_id: 'int_ses' }
       })
+      // The other role may have changed in another tab: it is left out, and the server keeps its own.
+      expect(posted('/api/workspaces.update')[0]).not.toHaveProperty('settings.transactional_email_provider_id')
+      expect(posted('/api/workspaces.update')[0]).not.toHaveProperty('settings.transactional_fallback_ids')
     }
   )
 })
@@ -731,34 +742,7 @@ describe('Amazon SES', () => {
   )
 })
 
-describe('SparkPost, Postmark, Mailgun, Mailjet and SendGrid', () => {
-  it(
-    'SparkPost: requires the endpoint and the API key on creation',
-    async () => {
-      renderPage()
-      await openFromCatalogue('SparkPost')
-      await addSender('news@acme.com', 'Acme')
-      save()
-      await expectRequiredError('Please enter API endpoint')
-      await expectRequiredError('Please enter API key')
-
-      fireEvent.click(screen.getByText('SparkPost EU'))
-      expect(await screen.findByText('https://api.eu.sparkpost.com')).toBeInTheDocument()
-      type('API key', 'sp-key-1')
-      fireEvent.click(screen.getByRole('switch', { name: 'Sandbox mode' }))
-      save()
-
-      await waitFor(() => expect(posted('/api/workspaces.createIntegration')).toHaveLength(1))
-      expect(posted('/api/workspaces.createIntegration')[0]).toMatchObject({
-        name: 'SparkPost',
-        provider: {
-          kind: 'sparkpost',
-          sparkpost: { endpoint: 'https://api.eu.sparkpost.com', api_key: 'sp-key-1', sandbox_mode: true }
-        }
-      })
-    }
-  )
-
+describe('Postmark, Mailgun and SendGrid', () => {
   it(
     'Postmark: requires the server token and defaults the stream to outbound',
     async () => {
@@ -788,39 +772,18 @@ describe('SparkPost, Postmark, Mailgun, Mailjet and SendGrid', () => {
       save()
       await expectRequiredError('Please enter domain')
       await expectRequiredError('Please enter API key')
+      await expectRequiredError('Please enter webhook signing key')
       type('Domain', 'mg.acme.com')
       type('API key', 'mg-key')
+      type('Webhook signing key', 'mg-signing')
       fireEvent.click(screen.getByText('EU'))
       save()
 
       await waitFor(() => expect(posted('/api/workspaces.createIntegration')).toHaveLength(1))
       expect(posted('/api/workspaces.createIntegration')[0]).toMatchObject({
         name: 'Mailgun',
-        provider: { kind: 'mailgun', mailgun: { domain: 'mg.acme.com', api_key: 'mg-key', region: 'EU' } }
-      })
-    }
-  )
-
-  it(
-    'Mailjet: says it is transactional only, requires both keys and saves the sandbox off',
-    async () => {
-      renderPage()
-      await openFromCatalogue('Mailjet')
-      expect(
-        screen.getByText('Mailjet rewrites unsubscribe links, so it can send transactional emails only.')
-      ).toBeInTheDocument()
-      await addSender('orders@acme.com', 'Acme')
-      save()
-      await expectRequiredError('Please enter API key')
-      await expectRequiredError('Please enter secret key')
-      type('API key', 'mj-key')
-      type('Secret key', 'mj-secret')
-      save()
-
-      await waitFor(() => expect(posted('/api/workspaces.createIntegration')).toHaveLength(1))
-      expect(posted('/api/workspaces.createIntegration')[0]).toMatchObject({
-        name: 'Mailjet',
-        provider: { kind: 'mailjet', mailjet: { api_key: 'mj-key', secret_key: 'mj-secret', sandbox_mode: false } }
+        provider: { kind: 'mailgun', mailgun: { domain: 'mg.acme.com', api_key: 'mg-key', region: 'EU' } },
+        webhook_secret: 'mg-signing'
       })
     }
   )
@@ -846,20 +809,18 @@ describe('SparkPost, Postmark, Mailgun, Mailjet and SendGrid', () => {
   it(
     'shows the end of each stored key on an edit, and saves without it',
     async () => {
-      const mailjet = { ...mailjetIntegration, credential_hints: { 'mailjet.api_key': 'a81f', 'mailjet.secret_key': '0e6d' } }
-      renderPage([mailjet])
+      renderPage([{ ...sendgridIntegration, credential_hints: { 'sendgrid.api_key': 'a81f' } }])
       fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
       fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }))
 
       expect(await screen.findByLabelText('API key')).toHaveAttribute('placeholder', '••••••••a81f')
-      expect(screen.getByLabelText('Secret key')).toHaveAttribute('placeholder', '••••••••0e6d')
       save()
       await waitFor(() => expect(posted('/api/workspaces.updateIntegration')).toHaveLength(1))
       expect(posted('/api/workspaces.updateIntegration')[0]).toEqual({
         workspace_id: 'ws1',
-        integration_id: 'int_mailjet',
-        name: 'Mailjet',
-        provider: { kind: 'mailjet', senders: [sender], rate_limit_per_minute: 50, mailjet: { sandbox_mode: false } }
+        integration_id: 'int_sendgrid',
+        name: 'SendGrid',
+        provider: { kind: 'sendgrid', senders: [sender], rate_limit_per_minute: 50, sendgrid: {} }
       })
     }
   )

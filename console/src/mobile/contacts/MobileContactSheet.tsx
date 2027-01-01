@@ -13,6 +13,7 @@ import { contactKey } from '../../components/contacts/sheet/contactKey'
 import { useStandardFieldLabels } from '../../components/contacts/sheet/contactFieldLabels'
 import { sheetTimezone, useDayLabel } from '../../components/contacts/sheet/sheetDates'
 import { activityLabel } from '../../components/contacts/sheet/activityLabel'
+import { useBlockedAddress } from '../../components/contacts/useBlockedAddress'
 import { useContactMessageStats, useContactTimeline } from '../../components/contacts/sheet/useContactSheetQueries'
 import { countryName } from '../../components/web_analytics/lib/isoCountries'
 import { CARD, MobileBack, MobileFigure, MobileSectionTitle, MobileStateCard, SECONDARY_BUTTON } from '../ui'
@@ -109,6 +110,7 @@ export function MobileContactSheet({ workspace, permissions, contact: opened, on
         </div>
       </div>
 
+      <BlockedAddress workspaceId={ws} email={contact.email} timezone={timezone} />
       {canReadHistory && stats.data ? <Figures stats={stats.data} /> : null}
       <Profile contact={contact} timezone={timezone} />
       <Companies contact={contact} />
@@ -116,6 +118,24 @@ export function MobileContactSheet({ workspace, permissions, contact: opened, on
       <Activity workspaceId={ws} email={email} timezone={timezone} />
     </div>
   )
+}
+
+/** Why emails no longer go to the contact's address. Unblocking it is done on a computer. */
+function BlockedAddress({ workspaceId, email, timezone }: { workspaceId: string; email: string; timezone: string }) {
+  const { t } = useLingui()
+  const { blocks, failed } = useBlockedAddress(workspaceId, email, timezone)
+  if (failed) {
+    return (
+      <p data-unreset className="m-0 rounded-lg bg-warning-bg px-3.5 py-3 text-sm text-warning-fg">
+        {t`Couldn't check whether this address is blocked`}
+      </p>
+    )
+  }
+  return blocks.map(({ cause, text }) => (
+    <p key={cause} data-unreset className="m-0 rounded-lg bg-danger-bg px-3.5 py-3 text-sm break-words text-danger-fg">
+      {text}
+    </p>
+  ))
 }
 
 interface FiguresProps {

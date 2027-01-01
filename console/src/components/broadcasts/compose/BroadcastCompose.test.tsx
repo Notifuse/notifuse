@@ -58,9 +58,10 @@ const workspace = {
   settings: {
     timezone: 'UTC',
     marketing_email_provider_id: 'int1',
+    transactional_email_provider_id: 'int1',
     email_tracking: { opens_enabled: true, clicks_enabled: true, unknown_consent: 'track' }
   },
-  integrations: [{ id: 'int1', email_provider: { senders: [{ id: 's1', name: 'Acme', email: 'a@acme.test', is_default: true }] } }]
+  integrations: [{ id: 'int1', type: 'email', email_provider: { kind: 'ses', senders: [{ id: 's1', name: 'Acme', email: 'a@acme.test', is_default: true }] } }]
 } as unknown as Workspace
 
 const permissions = {
@@ -78,16 +79,15 @@ const stored = (over: Partial<Broadcast> = {}): Broadcast =>
     workspace_id: 'ws1',
     name: 'News',
     status: 'draft',
-    audience: { list: 'l1', segments: [], exclude_unsubscribed: true },
-    schedule: { is_scheduled: false, use_recipient_timezone: false },
+    ab_phase: 'none',
+    commercial: true,
+    audience: { list: 'l1', segments: [] },
     test_settings: { enabled: false, sample_percentage: 50, auto_send_winner: false, variations: [{ variation_name: 'A', template_id: 'tpl-a' }] },
     utm_parameters: { source: 'acme.test', medium: 'email', campaign: 'news' },
     tracking_mode: 'inherit',
     data_feed: { global_feed: { enabled: false, url: '', headers: [] }, recipient_feed: { enabled: false, url: '', headers: [] } },
     created_at: '',
     updated_at: '',
-    test_phase_recipient_count: 0,
-    winner_phase_recipient_count: 0,
     ...over
   }) as Broadcast
 
@@ -152,7 +152,7 @@ describe('BroadcastCompose', () => {
   })
 
   it('opens the detail instead for a broadcast that is no longer a draft or scheduled', async () => {
-    ;(broadcastApi.get as Mock).mockResolvedValue({ broadcast: stored({ status: 'processed' }) })
+    ;(broadcastApi.get as Mock).mockResolvedValue({ broadcast: stored({ status: 'completed' }) })
     const { onOpenDetail } = renderCompose()
     await waitFor(() => expect(onOpenDetail).toHaveBeenCalledWith('bc1'))
   })
@@ -206,7 +206,7 @@ describe('BroadcastCompose', () => {
 
   it('schedules a draft at its date, time and timezone, without asking', async () => {
     ;(broadcastApi.get as Mock).mockResolvedValue({
-      broadcast: stored({ schedule: { is_scheduled: false, scheduled_date: '2030-01-02', scheduled_time: '09:00', timezone: 'Europe/Paris', use_recipient_timezone: false } })
+      broadcast: stored({ scheduled_at: '2030-01-02T09:00:00Z' })
     })
     const { onOpenDetail } = renderCompose()
     const button = await screen.findByRole('button', { name: /^Schedule$/ })
@@ -219,8 +219,7 @@ describe('BroadcastCompose', () => {
         send_now: false,
         scheduled_date: '2030-01-02',
         scheduled_time: '09:00',
-        timezone: 'Europe/Paris',
-        use_recipient_timezone: false
+        timezone: 'UTC'
       })
     )
     expect(onOpenDetail).toHaveBeenCalledWith('bc1')
@@ -244,9 +243,15 @@ describe('BroadcastCompose', () => {
     expect(screen.getByText('No marketing email provider')).toBeInTheDocument()
   })
 
+  it('disables the send without a transactional provider, and says so', async () => {
+    renderCompose({ workspace: { ...workspace, settings: { ...workspace.settings, transactional_email_provider_id: undefined } } as unknown as Workspace })
+    expect(await screen.findByRole('button', { name: /Send now/ })).toBeDisabled()
+    expect(screen.getByText('No transactional email provider')).toBeInTheDocument()
+  })
+
   it('offers no send for a scheduled broadcast: its changes are saved with Save changes, schedule kept', async () => {
     ;(broadcastApi.get as Mock).mockResolvedValue({
-      broadcast: stored({ status: 'scheduled', schedule: { is_scheduled: true, scheduled_date: '2030-01-02', scheduled_time: '09:00', timezone: 'UTC', use_recipient_timezone: false } })
+      broadcast: stored({ status: 'scheduled', scheduled_at: '2030-01-02T09:00:00Z' })
     })
     renderCompose()
     const name = await screen.findByRole('textbox', { name: 'Broadcast name' })
@@ -257,12 +262,12 @@ describe('BroadcastCompose', () => {
     await waitFor(() => expect(broadcastApi.update).toHaveBeenCalledTimes(1))
     const payload = (broadcastApi.update as Mock).mock.calls[0][0]
     expect(payload).toMatchObject({ id: 'bc1', name: 'News fixed' })
-    expect(payload).not.toHaveProperty('schedule')
+    expect(payload).not.toHaveProperty('scheduled_at')
   })
 
   it('sends a scheduled broadcast back to draft once confirmed, and not while it has unsaved changes', async () => {
     ;(broadcastApi.get as Mock).mockResolvedValue({
-      broadcast: stored({ status: 'scheduled', schedule: { is_scheduled: true, scheduled_date: '2030-01-02', scheduled_time: '09:00', timezone: 'UTC', use_recipient_timezone: false } })
+      broadcast: stored({ status: 'scheduled', scheduled_at: '2030-01-02T09:00:00Z' })
     })
     ;(broadcastApi.unschedule as Mock).mockResolvedValue({ success: true })
     renderCompose()
@@ -283,7 +288,7 @@ describe('BroadcastCompose', () => {
 
   it('shows the refusal of Save changes on a scheduled broadcast', async () => {
     ;(broadcastApi.get as Mock).mockResolvedValue({
-      broadcast: stored({ status: 'scheduled', schedule: { is_scheduled: true, scheduled_date: '2030-01-02', scheduled_time: '09:00', timezone: 'UTC', use_recipient_timezone: false } })
+      broadcast: stored({ status: 'scheduled', scheduled_at: '2030-01-02T09:00:00Z' })
     })
     ;(broadcastApi.update as Mock).mockRejectedValue(new ApiError('The list no longer exists', 400))
     renderCompose()
@@ -294,7 +299,7 @@ describe('BroadcastCompose', () => {
 
   it('sends a test of a scheduled broadcast without saving its pending changes', async () => {
     ;(broadcastApi.get as Mock).mockResolvedValue({
-      broadcast: stored({ status: 'scheduled', schedule: { is_scheduled: true, scheduled_date: '2030-01-02', scheduled_time: '09:00', timezone: 'UTC', use_recipient_timezone: false } })
+      broadcast: stored({ status: 'scheduled', scheduled_at: '2030-01-02T09:00:00Z' })
     })
     renderCompose()
     fireEvent.change(await screen.findByRole('textbox', { name: 'Broadcast name' }), { target: { value: 'News fixed' } })

@@ -679,6 +679,10 @@ export const PERMISSION_DESCRIPTORS: Record<
           endpoint: "/api/tasks.get",
           action: msg`Read a send task's progress`,
         },
+        {
+          endpoint: "/api/workspaces.sendingStatus",
+          action: msg`See whether each email provider can send, and how much it sent`,
+        },
       ],
     },
     write: {

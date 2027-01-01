@@ -11,7 +11,7 @@ import { useNumberFormat } from '../../components/layout/format'
 import { BroadcastStatusPill } from '../../components/broadcasts/BroadcastStatusPill'
 import { getRemainingTestTime } from '../../components/broadcasts/broadcastStatus'
 import { workspaceTimezone } from '../../components/broadcasts/access'
-import { scheduledInstant, useBroadcastDates } from '../../components/broadcasts/useBroadcastDates'
+import { useBroadcastDates } from '../../components/broadcasts/useBroadcastDates'
 import { useBroadcastPageStats, type PageStats } from '../../components/broadcasts/useBroadcastPageStats'
 import { PAGE_SIZE, groupCount, useBroadcastsList } from '../../components/broadcasts/useBroadcastsList'
 import type { Workspace } from '../../services/api/types'
@@ -106,12 +106,10 @@ function BroadcastList({ workspace, canReadHistory }: { workspace: Workspace; ca
     void navigate({ search: (previous) => ({ ...previous, status: undefined, q: undefined }) })
   }
 
-  const [verdictLive, setVerdictLive] = useState(false)
-  const list = useBroadcastsList({ workspaceId: workspace.id, statusGroup, q: searchTerm, verdictLive })
+  const list = useBroadcastsList({ workspaceId: workspace.id, statusGroup, q: searchTerm })
   const rows = list.rows
   // The phone shows no website visits: their query is left out.
   const pageStats = useBroadcastPageStats({ workspace, rows, canReadHistory, canReadWeb: false })
-  useEffect(() => setVerdictLive(pageStats.verdictLive), [pageStats.verdictLive])
 
   const counts = list.statusCounts
   const allCount = groupCount(counts, undefined)
@@ -276,7 +274,7 @@ function BroadcastCard({ broadcast, workspace, pageStats, onOpen }: BroadcastCar
   const { int, percent } = useNumberFormat()
   const dates = useBroadcastDates()
   const timezone = workspaceTimezone(workspace)
-  const verdict = pageStats.verdicts.get(broadcast.id)
+  const progress = pageStats.progress.get(broadcast.id)
   const stats = pageStats.stats.get(broadcast.id)
 
   const meta = ((): string[] => {
@@ -285,20 +283,14 @@ function BroadcastCard({ broadcast, workspace, pageStats, onOpen }: BroadcastCar
       return [t({ message: `Edited ${ago}`, context: 'newsletter status' })]
     }
     if (broadcast.status === 'scheduled') {
-      const scheduled = scheduledInstant(broadcast.schedule, timezone)
-      if (!scheduled) return []
-      const iso = scheduled.instant.toISOString()
-      return [`${dates.date(iso, scheduled.timezone)} ${dates.time(iso, scheduled.timezone)} ${dates.zone(iso, scheduled.timezone)}`]
+      const at = broadcast.scheduled_at
+      return at ? [`${dates.date(at, timezone)} ${dates.time(at, timezone)} ${dates.zone(at, timezone)}`] : []
     }
-    if (broadcast.status === 'testing') {
-      const duration = getRemainingTestTime(broadcast)
-      if (duration) return [t`Test ends in ${duration}`]
-    }
-    const progress = pageStats.progress.get(broadcast.id)
-    const enqueued = pageStats.tasks.get(broadcast.id)?.state?.send_broadcast?.enqueued_count
-    if (broadcast.status === 'processed' && verdict?.kind === 'sending' && progress && enqueued) {
-      const sent = int(progress.sentCount)
-      const total = int(enqueued)
+    const duration = getRemainingTestTime(broadcast)
+    if (duration) return [t`Test ends in ${duration}`]
+    if (broadcast.status === 'sending' && progress && progress.waiting > 0) {
+      const sent = int(progress.sent)
+      const total = int(progress.total)
       return [t`${sent} of ${total} sent`]
     }
     const parts: string[] = []
@@ -323,7 +315,7 @@ function BroadcastCard({ broadcast, workspace, pageStats, onOpen }: BroadcastCar
     >
       <span className="flex w-full items-center justify-between gap-2">
         <span className="min-w-0 truncate text-base font-semibold text-ink">{broadcast.name}</span>
-        <BroadcastStatusPill broadcast={broadcast} verdict={verdict} l2Failed={stats?.failed} />
+        <BroadcastStatusPill broadcast={broadcast} progress={progress} l2Failed={stats?.failed} />
       </span>
       {meta.length > 0 ? <span className="text-sm text-ink-2">{meta.join(' · ')}</span> : null}
     </button>

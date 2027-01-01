@@ -163,13 +163,10 @@ const pageStatsOf = (overrides: Partial<PageStats> = {}): PageStats => ({
   stats: new Map(),
   statsLoading: false,
   statsError: false,
-  verdicts: new Map(),
   progress: new Map(),
-  tasks: new Map(),
   visits: new Map(),
   visitsLoading: false,
   visitsError: false,
-  verdictLive: false,
   ...overrides
 })
 
@@ -267,7 +264,7 @@ describe('BroadcastsPage', () => {
   })
 
   it('deletes a cancelled broadcast from its row once confirmed, and reads the list again', async () => {
-    list.mockResolvedValue(page([broadcastOf('b1', { status: 'cancelled' })], 1, { cancelled: 1 }))
+    list.mockResolvedValue(page([broadcastOf('b1', { status: 'cancelled', completed_at: '2026-11-15T10:00:00Z' })], 1, { cancelled: 1 }))
     renderPage()
     await screen.findByText('Broadcast b1')
     fireEvent.click(within(row('Broadcast b1')).getByRole('button', { name: 'More actions' }))

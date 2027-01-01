@@ -537,8 +537,8 @@ function ListDrawerBody({ workspaceId, list, canReadTemplates, onClose, onCreate
                 variant="card"
                 workspaceId={workspaceId}
                 category="opt_in"
-                // The confirmation goes out through the marketing provider (list_service.go).
-                sendsWith="marketing"
+                // The confirmation goes out through the transactional provider (list_service.go).
+                sendsWith="transactional"
                 placeholder={t`Choose a confirmation template`}
                 subtitle={t`The confirmation email each new subscriber receives`}
                 clearable={false}

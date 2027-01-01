@@ -8,7 +8,7 @@ export const ERASED_EMAIL = 'DELETED_EMAIL'
 
 type OriginFields = Pick<
   MessageHistory,
-  'broadcast_id' | 'automation_id' | 'transactional_notification_id'
+  'integration_id' | 'broadcast_id' | 'automation_id' | 'transactional_notification_id'
 >
 
 /** What sent a message, read in the order newsletter, automation, notification. */
@@ -29,11 +29,13 @@ const transactionalIsSmtp = (workspace?: Workspace) =>
   providerIsSmtp(workspace, workspace?.settings?.transactional_email_provider_id)
 
 /**
- * Whether the message went through an SMTP provider, which reports no delivery. Newsletters and
+ * Whether the message went through an SMTP provider, which reports no delivery: the one it names,
+ * or the one it most likely used. Newsletters and
  * automations send with the marketing provider, notifications with the transactional one; a
  * message of no origin (a template test, a double opt-in confirmation) does not say, so either.
  */
 export function rowIsSmtp(message: Partial<OriginFields>, workspace?: Workspace): boolean {
+  if (message.integration_id) return providerIsSmtp(workspace, message.integration_id)
   return originIsSmtp(messageOrigin(message), workspace)
 }
 
