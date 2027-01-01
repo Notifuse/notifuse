@@ -12,7 +12,7 @@ import { formatDateRangeLabel, timeBucketColumn } from '../lib/dates'
 import { formatDimensionValue, getDimensionLabel } from '../lib/dimensions'
 import { ExploreRow } from '../lib/exploreRows'
 import { describeDimensionFilter, describeMetricFilter, useOperatorLabels } from '../lib/filterLabels'
-import { formatPercent, formatRangeSeriesName, toNumber } from '../lib/format'
+import { formatPercent, formatRangeSeriesName, metricValue } from '../lib/format'
 import { useWebQuery, webAnalyticsClient } from '../lib/query'
 import { ChartDataPoint, MetricTotals, SESSION_METRICS, WebDimensionFilter } from '../lib/types'
 import { buildBreakdownQuery, buildBreakdownSeriesQuery } from './breakdownQuery'
@@ -99,10 +99,10 @@ export function BreakdownDrawer(props: BreakdownDrawerProps) {
   )
 
   // The row's own figures, already in the explore table: no query for them.
-  const totals: Record<string, MetricTotals> = Object.fromEntries(
+  const totals: Record<string, MetricTotals<number | null>> = Object.fromEntries(
     SESSION_METRICS.map((metric) => [
       metric.key,
-      { current: toNumber(row[metric.key]), previous: 0, changePercent: 0 }
+      { current: metricValue(metric.key, row[metric.key]), previous: 0, changePercent: 0 }
     ])
   )
   const share =
@@ -114,7 +114,7 @@ export function BreakdownDrawer(props: BreakdownDrawerProps) {
   const bucketColumn = timeBucketColumn('created_at', context.granularity)
   const points: ChartDataPoint[] = (series.data?.data ?? []).map((point) => ({
     timestamp: String(point[bucketColumn] ?? ''),
-    value: toNumber(point[chartMetric])
+    value: metricValue(chartMetric, point[chartMetric])
   }))
   const metric = SESSION_METRICS.find((candidate) => candidate.key === chartMetric) ?? SESSION_METRICS[0]
 

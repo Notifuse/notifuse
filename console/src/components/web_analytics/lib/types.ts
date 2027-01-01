@@ -185,18 +185,18 @@ export const TIMESCORE_REFERENCE_SECONDS = 60
 /** One point of a metric time series. */
 export interface ChartDataPoint {
   timestamp: string
-  value: number
+  value: number | null
 }
 
 /** A measure's current and comparison totals plus the derived change. */
-export interface MetricTotals {
-  current: number
-  previous: number
-  changePercent: number
+export interface MetricTotals<T extends number | null = number> {
+  current: T
+  previous: T
+  changePercent?: number
 }
 
 /** A row of a dimension breakdown, with `prev_*` fields when comparing. */
 export interface DimensionRow {
   dimension_value: string
-  [key: string]: string | number | undefined
+  [key: string]: string | number | null | undefined
 }

@@ -52,6 +52,17 @@ beforeEach(() => {
 })
 
 describe('ExploreTable', () => {
+  it('distinguishes a missing TimeScore from zero seconds', () => {
+    renderTable({
+      data: [
+        row('a', 'mobile', 30, { median_duration: null }),
+        row('b', 'desktop', 70, { median_duration: 0 })
+      ]
+    })
+    expect(screen.getByText('—')).toBeInTheDocument()
+    expect(screen.getByText('0 s')).toBeInTheDocument()
+  })
+
   it('renders its rows inside a flush panel, the table without classes of its own', () => {
     const { container, bodyRows } = renderTable()
     const panel = container.querySelector('section') as HTMLElement

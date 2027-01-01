@@ -118,6 +118,7 @@ export function ExploreSummary(props: ExploreSummaryProps) {
   for (const metric of SESSION_METRICS) {
     const value = props.totals?.[metric.key as keyof ExploreTotals] as
       | number
+      | null
       | undefined;
     const change = props.showComparison
       ? (props.totals?.[`${metric.key}_change` as keyof ExploreTotals] as
@@ -151,7 +152,7 @@ export function ExploreSummary(props: ExploreSummaryProps) {
               )}
             />
           ) : null}
-          {formatValue(value ?? 0, metric.format)}
+          {formatValue(value ?? null, metric.format)}
         </span>
       ),
       // Nothing to print for a zero or missing change: no empty line under the value.

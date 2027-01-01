@@ -14,7 +14,7 @@ import {
   escapeTooltipHTML,
   sanitizeRichLabelText
 } from './lib/annotations'
-import { formatAxisValue, formatPercent, formatValue, formatXAxisLabel } from './lib/format'
+import { changePercent, formatAxisValue, formatPercent, formatValue, formatXAxisLabel } from './lib/format'
 import {
   ChartDataPoint,
   COMPARISON_COLOR,
@@ -209,10 +209,10 @@ export function MetricChart(props: MetricChartProps) {
         borderColor: colors.line,
         textStyle: { color: colors.ink, fontSize: typography.size.xs },
         formatter: (
-          params: { axisValue: string; value: number; seriesName: string; dataIndex: number }[]
+          params: { axisValue: string; value: number | null; seriesName: string; dataIndex: number }[]
         ) => {
           if (!Array.isArray(params) || params.length === 0) return ''
-          const currentValue = Number(params[0].value ?? 0)
+          const currentValue = params[0].value
           const rows = [`<div style="font-weight:600;margin-bottom:4px">${params[0].axisValue}</div>`]
           const bullet = (color: string) =>
             `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${color};margin-right:6px"></span>`
@@ -226,8 +226,8 @@ export function MetricChart(props: MetricChartProps) {
           )
 
           if (params.length > 1) {
-            const previousValue = Number(params[1].value ?? 0)
-            const delta = previousValue !== 0 ? ((currentValue - previousValue) / previousValue) * 100 : 0
+            const previousValue = params[1].value
+            const delta = changePercent(currentValue, previousValue) ?? 0
             const better = metric.invertTrend ? delta <= 0 : delta >= 0
             const sign = delta >= 0 ? '+' : '-'
             rows.push(

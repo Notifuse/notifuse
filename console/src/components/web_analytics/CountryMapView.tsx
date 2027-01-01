@@ -5,7 +5,7 @@ import { Empty, Spin } from 'antd'
 import { useLingui } from '@lingui/react/macro'
 import { formatValue } from './lib/format'
 import { ISO2_TO_ISO3, ISO3_TO_ISO2, countryName } from './lib/isoCountries'
-import { PRIMARY_COLOR } from './lib/types'
+import { type DimensionRow, PRIMARY_COLOR } from './lib/types'
 import { alpha, colors, typography } from '../../theme/tokens'
 import worldGeoJson from './lib/worldGeo.json'
 
@@ -36,10 +36,7 @@ function ensureWorldMap(): void {
   worldRegistered = true
 }
 
-export interface CountryMapDatum {
-  dimension_value: string
-  [metric: string]: string | number | undefined
-}
+export type CountryMapDatum = DimensionRow
 
 interface CountryMapViewProps {
   data: CountryMapDatum[]

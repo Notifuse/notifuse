@@ -4,7 +4,7 @@ import {
   AnalyticsResponse,
   AnalyticsService
 } from '../../../services/api/analytics'
-import { changePercent, toNumber } from './format'
+import { changePercent, metricValue, toNumber } from './format'
 import {
   DimensionFilterOperator,
   DimensionRow,
@@ -276,11 +276,12 @@ export function mergeComparisonRows(
       merged[key] = typeof raw === 'number' ? raw : String(raw ?? '')
     }
     for (const measure of measures) {
-      merged[measure] = readMeasure(row, measure)
+      const value = metricValue(measure, row[measure])
+      merged[measure] = value
       if (previousRow) {
-        const previousValue = readMeasure(previousRow, measure)
+        const previousValue = metricValue(measure, previousRow[measure])
         merged[`prev_${measure}`] = previousValue
-        merged[`${measure}_change`] = changePercent(readMeasure(row, measure), previousValue)
+        merged[`${measure}_change`] = changePercent(value, previousValue)
       }
     }
     return merged

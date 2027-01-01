@@ -12,8 +12,8 @@ import { AutomatedTrafficWidget } from '../AutomatedTrafficWidget'
 import { GranularitySelector } from '../toolbar'
 import { CountryFlag, getDeviceIcon } from '../lib/icons'
 import { timeBucketColumn } from '../lib/dates'
-import { changePercent, formatRangeSeriesName, toNumber } from '../lib/format'
-import { buildWebQuery, readMeasure, useWebComparisonQuery } from '../lib/query'
+import { changePercent, formatRangeSeriesName, metricValue } from '../lib/format'
+import { buildWebQuery, useWebComparisonQuery } from '../lib/query'
 import { filtersForSchema, getDimensionLabel } from '../lib/dimensions'
 import {
   ChartDataPoint,
@@ -88,13 +88,13 @@ export function DashboardTab() {
   const currentTotalsRow = totalsResult.current?.data?.[0]
   const previousTotalsRow = totalsResult.previous?.data?.[0]
 
-  const totals: Record<string, MetricTotals> = useMemo(() => {
+  const totals: Record<string, MetricTotals<number | null>> = useMemo(() => {
     const currentRow = currentTotalsRow
     const previousRow = previousTotalsRow
     return Object.fromEntries(
       SESSION_METRIC_KEYS.map((measure) => {
-        const current = readMeasure(currentRow, measure)
-        const previous = readMeasure(previousRow, measure)
+        const current = metricValue(measure, currentRow?.[measure])
+        const previous = metricValue(measure, previousRow?.[measure])
         return [measure, { current, previous, changePercent: changePercent(current, previous) }]
       })
     )
@@ -104,7 +104,7 @@ export function DashboardTab() {
   const toSeries = (rows: Record<string, unknown>[] | undefined): ChartDataPoint[] =>
     (rows ?? []).map((row) => ({
       timestamp: String(row[bucketColumn] ?? ''),
-      value: toNumber(row[selectedMetric])
+      value: metricValue(selectedMetric, row[selectedMetric])
     }))
 
   const metric = SESSION_METRICS.find((candidate) => candidate.key === selectedMetric) ?? SESSION_METRICS[0]

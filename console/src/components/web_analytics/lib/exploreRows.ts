@@ -5,7 +5,7 @@
 // filtered down to that row's path. Everything here is pure so the tree logic
 // can be reasoned about (and tested) without a network or a React tree.
 
-import { changePercent, toNumber } from './format'
+import { changePercent, metricValue, toNumber } from './format'
 import { SESSION_METRIC_KEYS, WebDimensionFilter } from './types'
 
 /**
@@ -27,7 +27,7 @@ export interface ExploreRow {
   childrenFilteredByMinSessions?: boolean
 
   sessions: number
-  median_duration: number
+  median_duration: number | null
   bounce_rate: number
   median_scroll: number
 
@@ -38,7 +38,7 @@ export interface ExploreRow {
 /** Period totals of the whole report, used for shares and the summary card. */
 export interface ExploreTotals {
   sessions: number
-  median_duration: number
+  median_duration: number | null
   bounce_rate: number
   median_scroll: number
   sessions_change?: number
@@ -166,7 +166,7 @@ export function buildExploreRows(
       dimensionIndex,
       childrenLoaded: false,
       sessions: toNumber(raw.sessions),
-      median_duration: toNumber(raw.median_duration),
+      median_duration: metricValue('median_duration', raw.median_duration),
       bounce_rate: toNumber(raw.bounce_rate),
       median_scroll: toNumber(raw.median_scroll)
     }
@@ -179,7 +179,7 @@ export function buildExploreRows(
         row[`${measure}_prev`] = previous
         // Growth from nothing has no percentage, so the delta stays unset
         // rather than rendering an infinite jump.
-        if (previous > 0) {
+        if (previous > 0 && row[measure] != null) {
           row[`${measure}_change`] = changePercent(toNumber(row[measure]), previous)
         }
       }

@@ -228,6 +228,27 @@ describe('mergeComparisonRows', () => {
     expect(merged[0].sessions_change).toBeUndefined()
   })
 
+  it('compares a measured zero but skips a missing TimeScore in either period', () => {
+    const rows = mergeComparisonRows(
+      [
+        { channel: 'a', median_duration: null },
+        { channel: 'b', median_duration: '0.0' },
+        { channel: 'c', median_duration: '10.0' }
+      ],
+      [
+        { channel: 'a', median_duration: '40.0' },
+        { channel: 'b', median_duration: '40.0' },
+        { channel: 'c', median_duration: null }
+      ],
+      'channel',
+      ['median_duration']
+    )
+    expect(rows[0].median_duration).toBeNull()
+    expect(rows[0].median_duration_change).toBeUndefined()
+    expect(rows[1].median_duration_change).toBe(-100)
+    expect(rows[2].median_duration_change).toBeUndefined()
+  })
+
   it('parses measures that arrive as strings from numeric columns', () => {
     const merged = mergeComparisonRows(
       [{ channel: 'direct', median_duration: '42.5' }],

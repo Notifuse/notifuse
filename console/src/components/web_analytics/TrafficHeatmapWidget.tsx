@@ -7,10 +7,10 @@ import { useWebAnalytics } from './useWebAnalytics'
 import { Panel } from '../layout'
 import { WidgetTabs } from './WidgetTabs'
 import { hourLabels, weekdayLabel } from './lib/dictionaries'
-import { formatValue, toNumber } from './lib/format'
+import { formatValue, metricValue, toNumber } from './lib/format'
 import { mergeWidgetFilters } from './lib/dimensions'
 import { getTimescoreCellColor } from './lib/heatmap'
-import { buildWebQuery, readMeasure, useWebQuery } from './lib/query'
+import { buildWebQuery, useWebQuery } from './lib/query'
 import { PRIMARY_COLOR, WebDimensionFilter } from './lib/types'
 import { alpha, colors, typography } from '../../theme/tokens'
 
@@ -31,13 +31,13 @@ interface TrafficHeatmapWidgetProps {
   emptyText?: string
 }
 
+type Cell = [hour: number, day: number, value: number | null]
+
 interface TooltipParams {
-  data?: [number, number, number] | { value: [number, number, number] }
+  data?: Cell | { value: Cell }
 }
 
-function coordinates(
-  params: TooltipParams
-): [hour: number, day: number, value: number] | undefined {
+function coordinates(params: TooltipParams): Cell | undefined {
   if (!params.data) return undefined
   return Array.isArray(params.data) ? params.data : params.data.value
 }
@@ -83,25 +83,24 @@ export function TrafficHeatmapWidget(props: TrafficHeatmapWidgetProps): ReactNod
   const { data: response, isLoading } = useWebQuery(workspaceId, query)
   const rows = response?.data
 
-  // One 7 × 24 grid per measure, zero-filled: the engine only returns the
-  // buckets that saw traffic, and an absent cell means zero, not a hole.
+  // Absent cells have zero sessions and no TimeScore.
   const grids = useMemo(() => {
-    const byMeasure: Record<string, number[][]> = {}
+    const byMeasure: Record<string, (number | null)[][]> = {}
     for (const measure of measures) {
-      byMeasure[measure] = Array.from({ length: 7 }, () => new Array<number>(24).fill(0))
+      byMeasure[measure] = Array.from({ length: 7 }, () => Array(24).fill(metricValue(measure, null)))
     }
     for (const row of rows ?? []) {
       const day = toNumber(row.day_of_week) - 1
       const hour = toNumber(row.hour_of_day)
       if (day < 0 || day > 6 || hour < 0 || hour > 23) continue
-      for (const measure of measures) byMeasure[measure][day][hour] = readMeasure(row, measure)
+      for (const measure of measures) byMeasure[measure][day][hour] = metricValue(measure, row[measure])
     }
     return byMeasure
   }, [rows, measures])
 
   const cells = useMemo(() => {
     const grid = grids[activeTab.measure]
-    const result: [number, number, number][] = []
+    const result: Cell[] = []
     if (!grid) return result
     for (let day = 0; day < 7; day++) {
       for (let hour = 0; hour < 24; hour++) result.push([hour, day, grid[day][hour]])
@@ -109,7 +108,7 @@ export function TrafficHeatmapWidget(props: TrafficHeatmapWidgetProps): ReactNod
     return result
   }, [grids, activeTab.measure])
 
-  const maxValue = useMemo(() => cells.reduce((max, cell) => Math.max(max, cell[2]), 0), [cells])
+  const maxValue = useMemo(() => cells.reduce((max, cell) => Math.max(max, cell[2] ?? 0), 0), [cells])
 
   // Built here rather than at module scope: the labels follow the console's
   // locale, which is not known when the module is first evaluated. Memoized on
@@ -181,7 +180,7 @@ export function TrafficHeatmapWidget(props: TrafficHeatmapWidgetProps): ReactNod
           data: perCellColor
             ? cells.map(([hour, day, value]) => ({
                 value: [hour, day, value],
-                itemStyle: { color: getTimescoreCellColor(value, maxValue) }
+                itemStyle: { color: getTimescoreCellColor(value ?? 0, maxValue) }
               }))
             : cells,
           emphasis: { itemStyle: { borderColor: PRIMARY_COLOR, borderWidth: 2 } },

@@ -10,7 +10,7 @@ import { useWebAnalytics } from '../useWebAnalytics'
 import { Delta } from '../Delta'
 import { formatDimensionValue, getDimensionLabel } from '../lib/dimensions'
 import { canExpandRow, ExploreRow, ExploreTotals, isBestPathRow } from '../lib/exploreRows'
-import { formatDuration, formatNumber, formatPercent } from '../lib/format'
+import { compareTimeScores, formatDuration, formatNumber, formatPercent } from '../lib/format'
 import { getHeatMapStyle } from '../lib/heatmap'
 import { TIMESCORE_REFERENCE_SECONDS } from '../lib/types'
 
@@ -127,8 +127,8 @@ export function ExploreTable(props: ExploreTableProps) {
       key: 'median_duration',
       align: 'right',
       width: 150,
-      sorter: (a, b) => a.median_duration - b.median_duration,
-      render: (value: number, record) => (
+      sorter: (a, b, order) => compareTimeScores(a.median_duration, b.median_duration, order),
+      render: (value: number | null, record) => value === null ? '—' : (
         <div className="flex items-center justify-end gap-1.5">
           <span style={getHeatMapStyle(value, props.bestValue, TIMESCORE_REFERENCE_SECONDS)} />
           <span className="font-medium">{formatDuration(value)}</span>

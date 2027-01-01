@@ -402,7 +402,7 @@ function DimensionRowsTable(props: RowsTableProps) {
                         {column.format === 'currency' && Number(row[column.key] ?? 0) === 0
                           ? '-'
                           : formatValue(
-                              Number(row[column.key] ?? 0),
+                              row[column.key] === null ? null : Number(row[column.key] ?? 0),
                               column.format,
                               column.currency
                             )}

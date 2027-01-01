@@ -8,9 +8,9 @@ import { useWebAnalytics } from '../../components/web_analytics/useWebAnalytics'
 import { usePeriodLabels } from '../../components/web_analytics/usePeriodLabels'
 import { useMinuteTick } from '../../components/web_analytics/lib/useMinuteTick'
 import { Delta } from '../../components/web_analytics/Delta'
-import { changePercent, formatValue } from '../../components/web_analytics/lib/format'
+import { changePercent, formatValue, metricValue } from '../../components/web_analytics/lib/format'
 import { filtersForSchema } from '../../components/web_analytics/lib/dimensions'
-import { buildWebQuery, readMeasure, useWebComparisonQuery } from '../../components/web_analytics/lib/query'
+import { buildWebQuery, useWebComparisonQuery } from '../../components/web_analytics/lib/query'
 import { PRESET_GROUPS, SESSION_METRICS, SESSION_METRIC_KEYS, type DatePreset } from '../../components/web_analytics/lib/types'
 import { useNumberFormat } from '../../components/layout/format'
 import { useConsoleMode } from '../consoleMode'
@@ -158,8 +158,8 @@ function Figures() {
   return (
     <section aria-label={t`Key figures`} className="grid grid-cols-2 gap-2">
       {SESSION_METRICS.map((metric) => {
-        const value = readMeasure(current, metric.key)
-        const change = previous ? changePercent(value, readMeasure(previous, metric.key)) : undefined
+        const value = metricValue(metric.key, current?.[metric.key])
+        const change = previous ? changePercent(value, metricValue(metric.key, previous[metric.key])) : undefined
         return (
           <div key={metric.key} className="flex min-w-0 flex-col gap-0.5 rounded-lg border border-line bg-surface px-3 py-2.5">
             <span className="truncate text-xs text-ink-2">{labels[metric.key] ?? metric.label}</span>
