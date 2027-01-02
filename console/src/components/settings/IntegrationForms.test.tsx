@@ -26,7 +26,8 @@ vi.mock('./integrations/SMTPDkimPanel', () => ({ SMTPDkimPanel: () => null }))
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children: React.ReactNode }) => <a href="#">{children}</a>,
   useLocation: ({ select }: { select: (location: { hash: string; state: Record<string, string> }) => unknown }) =>
-    select({ hash: '', state: {} })
+    select({ hash: '', state: {} }),
+  useBlocker: () => ({ status: 'idle', proceed: undefined, reset: undefined })
 }))
 
 i18n.loadAndActivate({ locale: 'en', messages: {} })
@@ -414,7 +415,7 @@ describe('email providers — common parts', () => {
 
 describe('email providers — the roles', () => {
   it(
-    'sets the marketing provider from its row after a confirmation',
+    'sets the marketing provider from its box once saved',
     async () => {
       renderPage([sesIntegration], { transactional_email_provider_id: 'int_deleted' })
 
@@ -424,8 +425,8 @@ describe('email providers — the roles', () => {
       fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Marketing emails' }))
       fireEvent.click(await screen.findByTitle('Amazon SES'))
 
-      expect((await screen.findAllByText('Set as marketing email provider?')).length).toBeGreaterThan(0)
-      fireEvent.click(screen.getByRole('button', { name: 'Yes' }))
+      expect(posted('/api/workspaces.update')).toHaveLength(0)
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
       await waitFor(() => expect(posted('/api/workspaces.update')).toHaveLength(1))
       expect(posted('/api/workspaces.update')[0]).toMatchObject({

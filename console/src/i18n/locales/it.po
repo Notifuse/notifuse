@@ -792,8 +792,8 @@ msgid "{ariaLabel} unit"
 msgstr "{ariaLabel}: unità"
 
 #: src/components/settings/integrations/EmailRoles.tsx:76
-msgid "{backups, plural, one {Fallback · # backup} other {Fallback · # backups}}"
-msgstr "{backups, plural, one {Riserva · # provider} other {Riserva · # provider}}"
+#~ msgid "{backups, plural, one {Fallback · # backup} other {Fallback · # backups}}"
+#~ msgstr "{backups, plural, one {Riserva · # provider} other {Riserva · # provider}}"
 
 #: src/components/broadcasts/BroadcastKpis.tsx:152
 msgid "{bounced, plural, one {# address} other {# addresses}}"
@@ -1484,13 +1484,13 @@ msgstr "{name} ({weight} %)"
 #~ msgid "{name} also sends marketing emails, and they count toward its cap. Once it is reached, transactional emails wait too."
 #~ msgstr "{name} invia anche le email di marketing, che contano per il suo limite. Quando viene raggiunto, aspettano anche le email transazionali."
 
-#: src/components/settings/integrations/FallbackPanel.tsx:262
-msgid "{name} also sends marketing emails, which count toward its cap. Once it is reached, transactional emails leave through their next provider, or wait if they have none."
-msgstr "{name} invia anche le email di marketing, che contano nel suo limite. Quando viene raggiunto, le email transazionali partono dal provider successivo, o aspettano se non ce n'è uno."
+#: src/components/settings/integrations/RoleChain.tsx:262
+#~ msgid "{name} also sends marketing emails, which count toward its cap. Once it is reached, transactional emails leave through their next provider, or wait if they have none."
+#~ msgstr "{name} invia anche le email di marketing, che contano nel suo limite. Quando viene raggiunto, le email transazionali partono dal provider successivo, o aspettano se non ce n'è uno."
 
-#: src/components/settings/integrations/FallbackPanel.tsx:261
-msgid "{name} also sends transactional emails, which count toward its cap. Once it is reached, they leave through their next provider, or wait if they have none."
-msgstr "{name} invia anche le email transazionali, che contano nel suo limite. Quando viene raggiunto, partono dal provider successivo, o aspettano se non ce n'è uno."
+#: src/components/settings/integrations/RoleChain.tsx:261
+#~ msgid "{name} also sends transactional emails, which count toward its cap. Once it is reached, they leave through their next provider, or wait if they have none."
+#~ msgstr "{name} invia anche le email transazionali, che contano nel suo limite. Quando viene raggiunto, partono dal provider successivo, o aspettano se non ce n'è uno."
 
 #: src/components/settings/integrations/FallbackPanel.tsx:244
 #~ msgid "{name} also sends transactional emails. Once its cap is reached, they wait too."
@@ -1725,7 +1725,7 @@ msgstr "{selectedCount, plural, one {Questo eliminerà in modo permanente # cont
 msgid "{senderId} (deleted)"
 msgstr "{senderId} (eliminato)"
 
-#: src/components/settings/integrations/FallbackPanel.tsx:376
+#: src/components/settings/integrations/RoleChain.tsx:514
 msgid "{sent} of {cap}"
 msgstr "{sent} su {cap}"
 
@@ -1733,7 +1733,7 @@ msgstr "{sent} su {cap}"
 msgid "{sent} of {total} sent"
 msgstr "{sent} di {total} inviati"
 
-#: src/components/settings/integrations/FallbackPanel.tsx:376
+#: src/components/settings/integrations/RoleChain.tsx:514
 msgid "{sent} sent"
 msgstr "{sent} inviate"
 
@@ -3010,7 +3010,7 @@ msgstr "Aggiungi integrazione {name}"
 msgid "Add {providerName} integration"
 msgstr "Aggiungi integrazione {providerName}"
 
-#: src/components/settings/integrations/FallbackPanel.tsx:249
+#: src/components/settings/integrations/RoleChain.tsx:304
 msgid "Add a backup"
 msgstr "Aggiungi un provider di riserva"
 
@@ -3030,8 +3030,8 @@ msgid "Add a domain"
 msgstr "Aggiungi un dominio"
 
 #: src/components/settings/integrations/EmailRoles.tsx:76
-msgid "Add a fallback"
-msgstr "Aggiungi una riserva"
+#~ msgid "Add a fallback"
+#~ msgstr "Aggiungi una riserva"
 
 #: src/components/segment/input_dimension_filters.tsx:85
 msgid "Add a filter"
@@ -3080,6 +3080,10 @@ msgstr "Aggiungi un campo opzionale"
 #: src/components/web_analytics/annotations/AnnotationFormModal.tsx:131
 msgid "Add annotation"
 msgstr "Aggiungi annotazioni"
+
+#: src/components/settings/integrations/RoleChain.tsx:289
+msgid "Add another provider below first"
+msgstr "Aggiungi prima un altro provider qui sotto"
 
 #: src/components/settings/AppsSettings.tsx:270
 #~ msgid "Add app"
@@ -3290,8 +3294,12 @@ msgid "Add the server below to <0>.cursor/mcp.json</0> in your project, or to <1
 msgstr "Aggiungi il server qui sotto a <0>.cursor/mcp.json</0> nel tuo progetto, o a <1>~/.cursor/mcp.json</1> per tutti i progetti, con la chiave al posto di <2>YOUR_API_KEY</2>."
 
 #: src/components/settings/integrations/FallbackPanel.tsx:206
-msgid "Add these senders of {mainName} to it first: {missing}"
-msgstr "Aggiungi prima questi mittenti di {mainName}: {missing}"
+#~ msgid "Add these senders of {mainName} to it first: {missing}"
+#~ msgstr "Aggiungi prima questi mittenti di {mainName}: {missing}"
+
+#: src/components/settings/integrations/RoleChain.tsx:410
+msgid "Add these senders of {mainName} to it first: {senders}"
+msgstr "Aggiungi prima questi mittenti di {mainName}: {senders}"
 
 #: src/components/settings/SignupProtectionSettings.tsx:245
 msgid "Add this tag to every page with a sign-up form that posts to {brand}:"
@@ -3727,7 +3735,6 @@ msgid "All languages"
 msgstr "Tutti i linguaggi"
 
 #: src/components/settings/integrations/EmailProviderCard.tsx:186
-#: src/components/settings/integrations/EmailRoles.tsx:39
 msgid "All marketing emails (broadcasts, campaigns) will be sent through this provider from now on."
 msgstr "Tutte le email di marketing (broadcast, campaign) saranno inviate tramite questo provider da ora in poi."
 
@@ -3769,7 +3776,6 @@ msgid "All time"
 msgstr "Sempre"
 
 #: src/components/settings/integrations/EmailProviderCard.tsx:187
-#: src/components/settings/integrations/EmailRoles.tsx:40
 msgid "All transactional emails (notifications, password resets, etc.) will be sent through this provider from now on."
 msgstr "Tutte le email transazionali (notifiche, reimpostazione password, ecc.) saranno inviate tramite questo provider da ora in poi."
 
@@ -5182,6 +5188,10 @@ msgstr "Tipo di sfondo"
 #~ msgid "Background Type"
 #~ msgstr "Tipo di sfondo"
 
+#: src/components/settings/integrations/RoleChain.tsx:401
+msgid "Backup {index}"
+msgstr "Riserva {index}"
+
 #: src/components/integrations/FirecrawlIntegration.tsx:111
 #: src/components/integrations/LLMIntegration.tsx:239
 msgid "Base URL"
@@ -5974,7 +5984,7 @@ msgstr "Broadcast"
 msgid "Broadcasts already sent aren't counted."
 msgstr "I broadcast già inviati non vengono conteggiati."
 
-#: src/components/settings/integrations/EmailRoles.tsx:52
+#: src/components/settings/integrations/RoleChain.tsx:204
 msgid "Broadcasts and automation emails"
 msgstr "Broadcast ed email delle automazioni"
 
@@ -6316,7 +6326,7 @@ msgstr "Impossibile da testare nel browser"
 #: src/components/settings/integrations/EmailProviderCard.tsx:214
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:886
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:964
-#: src/components/settings/integrations/FallbackPanel.tsx:157
+#: src/components/settings/integrations/RoleChain.tsx:315
 #: src/components/settings/integrations/TestEmailModal.tsx:69
 #: src/components/settings/integrations/useIntegrationActions.ts:126
 #: src/components/settings/MCPSettings.tsx:228
@@ -6465,11 +6475,13 @@ msgstr "Impossibile caricare in modalità sola lettura"
 msgid "Canonical URL"
 msgstr "URL canonico"
 
-#: src/components/settings/integrations/FallbackPanel.tsx:211
+#: src/components/settings/integrations/RoleChain.tsx:225
+#: src/components/settings/integrations/RoleChain.tsx:424
 msgid "Cap per 24 hours"
 msgstr "Limite per 24 ore"
 
-#: src/components/settings/integrations/FallbackPanel.tsx:220
+#: src/components/settings/integrations/RoleChain.tsx:226
+#: src/components/settings/integrations/RoleChain.tsx:435
 msgid "Cap per month"
 msgstr "Limite al mese"
 
@@ -6691,6 +6703,10 @@ msgstr "Modificato: {section}"
 #: src/components/logs/AuditEntryDetail.tsx:201
 msgid "Changes"
 msgstr "Modifiche"
+
+#: src/components/settings/integrations/RoleChain.tsx:188
+msgid "Changes saved"
+msgstr "Modifiche salvate"
 
 #: src/components/broadcasts/RecipientFeedSettings.tsx:110
 msgid "Changing the URL needs read access to contacts."
@@ -7288,7 +7304,6 @@ msgstr "Clona template"
 #: src/components/layout/DrawerControls.tsx:109
 #: src/components/logs/MessageDetail.tsx:103
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:793
-#: src/components/settings/integrations/FallbackPanel.tsx:142
 #: src/components/settings/WebhookDetail.tsx:594
 #: src/components/settings/WorkspaceMembers.tsx:721
 #: src/components/templates/ImportErrorsModal.tsx:36
@@ -7307,7 +7322,6 @@ msgstr "Chiudi senza salvare"
 #: src/components/blog/CategoryDrawer.tsx:153
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:234
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:789
-#: src/components/settings/integrations/FallbackPanel.tsx:140
 msgid "Close without saving?"
 msgstr "Chiudere senza salvare?"
 
@@ -10885,7 +10899,7 @@ msgstr "Regole disabilitate"
 #~ msgstr "La disabilitazione del blog rimuoverà tutte le impostazioni SEO e renderà il tuo blog inaccessibile ai visitatori. Questa azione influenzerà la visibilità del blog e il posizionamento nei motori di ricerca."
 
 #: src/components/blog/CategoryDrawer.tsx:203
-#: src/components/layout/SaveBar.tsx:106
+#: src/components/layout/SaveBar.tsx:98
 #: src/components/lists/ListDrawer.tsx:214
 #: src/components/segment/SegmentDrawer.tsx:182
 #: src/components/settings/SystemSettingsDrawer.tsx:237
@@ -10897,7 +10911,7 @@ msgstr "Regole disabilitate"
 msgid "Discard"
 msgstr "Scarta"
 
-#: src/components/layout/SaveBar.tsx:124
+#: src/components/layout/LeaveGuard.tsx:29
 msgid "Discard changes"
 msgstr "Scarta le modifiche"
 
@@ -10905,7 +10919,7 @@ msgstr "Scarta le modifiche"
 msgid "Discard Draft"
 msgstr "Scarta bozza"
 
-#: src/components/layout/SaveBar.tsx:123
+#: src/components/layout/LeaveGuard.tsx:28
 msgid "Discard unsaved changes?"
 msgstr "Scartare le modifiche non salvate?"
 
@@ -13790,9 +13804,13 @@ msgstr "Impossibile salvare l'integrazione Supabase"
 msgid "Failed to save template block"
 msgstr "Impossibile salvare il blocco del template"
 
+#: src/components/settings/integrations/RoleChain.tsx:191
+msgid "Failed to save the changes"
+msgstr "Impossibile salvare le modifiche"
+
 #: src/components/settings/integrations/FallbackPanel.tsx:129
-msgid "Failed to save the fallback"
-msgstr "Impossibile salvare la riserva"
+#~ msgid "Failed to save the fallback"
+#~ msgstr "Impossibile salvare la riserva"
 
 #: src/components/settings/audit_logs/AuditLogRetentionCard.tsx:74
 msgid "Failed to save the retention"
@@ -13990,20 +14008,20 @@ msgid "Fallback color"
 msgstr "Colore di riserva"
 
 #: src/components/settings/integrations/FallbackPanel.tsx:154
-msgid "Fallback for marketing emails"
-msgstr "Riserva per le email di marketing"
+#~ msgid "Fallback for marketing emails"
+#~ msgstr "Riserva per le email di marketing"
 
 #: src/components/settings/integrations/FallbackPanel.tsx:154
-msgid "Fallback for transactional emails"
-msgstr "Riserva per le email transazionali"
+#~ msgid "Fallback for transactional emails"
+#~ msgstr "Riserva per le email transazionali"
 
 #: src/components/license/LicenceGateNotice.tsx:47
 msgid "Fallback providers and sending caps need a {tier} licence."
 msgstr "I provider di riserva e i limiti di invio richiedono una licenza {tier}."
 
 #: src/components/settings/integrations/FallbackPanel.tsx:125
-msgid "Fallback saved"
-msgstr "Riserva salvata"
+#~ msgid "Fallback saved"
+#~ msgstr "Riserva salvata"
 
 #: src/components/email_builder/ui/DisplayConditionModal.tsx:155
 msgid "false"
@@ -16907,11 +16925,10 @@ msgstr "Giustifica"
 #: src/components/blog/CategoryDrawer.tsx:156
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:237
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:275
-#: src/components/layout/SaveBar.tsx:125
+#: src/components/layout/LeaveGuard.tsx:30
 #: src/components/lists/ListDrawer.tsx:215
 #: src/components/segment/SegmentDrawer.tsx:183
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:794
-#: src/components/settings/integrations/FallbackPanel.tsx:143
 #: src/components/settings/SystemSettingsDrawer.tsx:238
 #: src/components/templates/CreateTemplateDrawer.tsx:721
 #: src/components/templates/CreateTemplateDrawer.tsx:899
@@ -18309,6 +18326,10 @@ msgstr "URL del logo principale"
 msgid "Main navigation"
 msgstr "Navigazione principale"
 
+#: src/components/settings/integrations/RoleChain.tsx:415
+msgid "Main provider"
+msgstr "Provider principale"
+
 #: src/services/api/permissions.ts:292
 msgid "Make a company a contact's primary company"
 msgstr "Rendere un'azienda l'azienda principale di un contatto"
@@ -18468,13 +18489,18 @@ msgstr "Email di marketing"
 #~ msgid "Marketing Email Provider Required"
 #~ msgstr "Provider Email di Marketing Richiesto"
 
-#: src/components/settings/integrations/EmailRoles.tsx:51
+#: src/components/settings/integrations/RoleChain.tsx:203
+#: src/components/settings/integrations/RoleChain.tsx:373
 msgid "Marketing emails"
 msgstr "Email di marketing"
 
 #: src/components/settings/Integrations.tsx:414
 #~ msgid "Marketing Emails"
 #~ msgstr "Email di Marketing"
+
+#: src/components/settings/integrations/RoleChain.tsx:280
+msgid "Marketing emails also count toward the caps of: {shared}. Once a cap is reached, transactional emails leave through their next provider, or wait if they have none."
+msgstr "Anche le email di marketing contano nei limiti di: {shared}. Quando un limite viene raggiunto, le email transazionali partono dal provider successivo, o aspettano se non ce n'è uno."
 
 #: src/components/analytics/AnalyticsDashboard.tsx:176
 #~ msgid "Marketing Provider"
@@ -19051,7 +19077,7 @@ msgstr "Altre opzioni"
 msgid "Most viewed pages"
 msgstr "Pagine più viste"
 
-#: src/components/settings/integrations/FallbackPanel.tsx:304
+#: src/components/settings/integrations/RoleChain.tsx:388
 msgid "Move {name}"
 msgstr "Sposta {name}"
 
@@ -19506,7 +19532,6 @@ msgstr "Prossimo passaggio"
 #: src/components/logs/MessagesTab.tsx:383
 #: src/components/settings/integrations/EmailProviderCard.tsx:173
 #: src/components/settings/integrations/EmailProviderCard.tsx:189
-#: src/components/settings/integrations/EmailRoles.tsx:42
 #: src/components/settings/integrations/providerDetails.ts:50
 #: src/components/settings/PermissionsMatrix.tsx:273
 #: src/components/settings/WebhookDetail.tsx:292
@@ -19620,7 +19645,7 @@ msgstr "Ancora nessun broadcast"
 msgid "No campaign data"
 msgstr "Nessun dato sulle campagne"
 
-#: src/components/settings/integrations/FallbackPanel.tsx:366
+#: src/components/settings/integrations/RoleChain.tsx:504
 msgid "No cap"
 msgstr "Nessun limite"
 
@@ -19869,8 +19894,8 @@ msgstr "Nessuna integrazione email disponibile. Configurane una nelle Impostazio
 msgid "No email provider can send right now. The remaining emails leave as soon as one can."
 msgstr "Al momento nessun provider email può inviare. Le email rimanenti partiranno appena uno potrà farlo."
 
-#: src/components/settings/integrations/EmailProvidersSettings.tsx:137
-#: src/components/settings/integrations/EmailRoles.tsx:71
+#: src/components/settings/integrations/EmailProvidersSettings.tsx:135
+#: src/components/settings/integrations/RoleChain.tsx:267
 msgid "No email provider yet"
 msgstr "Ancora nessun provider email"
 
@@ -20133,8 +20158,8 @@ msgid "No operations defined"
 msgstr "Nessuna operazione definita"
 
 #: src/components/settings/integrations/FallbackPanel.tsx:249
-msgid "No other provider to add"
-msgstr "Nessun altro provider da aggiungere"
+#~ msgid "No other provider to add"
+#~ msgstr "Nessun altro provider da aggiungere"
 
 #: src/components/web_analytics/filters/RuleEditorCards.tsx:219
 msgid "No other rule overrides what this rule writes"
@@ -20754,7 +20779,7 @@ msgstr "Non inviato"
 #: src/components/settings/BlogSettings.tsx:368
 #: src/components/settings/GeneralSettings.tsx:189
 #: src/components/settings/GeneralSettings.tsx:197
-#: src/components/settings/integrations/EmailRoles.tsx:64
+#: src/components/settings/integrations/RoleChain.tsx:262
 #: src/components/settings/SMTPBridgeSettings.tsx:41
 #: src/components/settings/SMTPBridgeSettings.tsx:45
 #: src/components/templates/TemplatePreviewDrawer.tsx:351
@@ -20914,7 +20939,7 @@ msgstr "Notifica non trovata"
 msgid "Notification updated successfully"
 msgstr "Notifica aggiornata con successo"
 
-#: src/components/settings/integrations/EmailRoles.tsx:52
+#: src/components/settings/integrations/RoleChain.tsx:204
 msgid "Notifications and subscription confirmations"
 msgstr "Notifiche e conferme di iscrizione"
 
@@ -23371,6 +23396,7 @@ msgstr "Protezione"
 
 #: src/components/logs/MessageDetail.tsx:785
 #: src/components/settings/AIAssistantSettings.tsx:106
+#: src/components/settings/integrations/RoleChain.tsx:224
 #: src/mobile/logs/MobileMessageDetail.tsx:175
 msgid "Provider"
 msgstr "Provider"
@@ -23387,7 +23413,7 @@ msgstr "Quota del provider raggiunta"
 msgid "Provider's default sender"
 msgstr "Mittente predefinito del provider"
 
-#: src/components/settings/integrations/EmailProvidersSettings.tsx:132
+#: src/components/settings/integrations/EmailProvidersSettings.tsx:130
 msgid "Providers"
 msgstr "Provider"
 
@@ -24326,7 +24352,7 @@ msgstr "Rimuovi {label}"
 
 #: src/components/blog/AuthorsField.tsx:151
 #: src/components/blog/AuthorsField.tsx:162
-#: src/components/settings/integrations/FallbackPanel.tsx:320
+#: src/components/settings/integrations/RoleChain.tsx:458
 msgid "Remove {name}"
 msgstr "Rimuovi {name}"
 
@@ -25459,14 +25485,14 @@ msgstr "Valori di esempio"
 #: src/components/email_builder/panels/Preview.tsx:213
 #: src/components/email_builder/ui/SaveBlockModal.tsx:97
 #: src/components/file_manager/buttonSettings.tsx:306
-#: src/components/layout/SaveBar.tsx:112
+#: src/components/layout/SaveBar.tsx:104
 #: src/components/lists/ListDrawer.tsx:582
 #: src/components/segment/SegmentDrawer.tsx:302
 #: src/components/settings/AIAssistantSettings.tsx:231
 #: src/components/settings/CustomFieldsConfiguration.tsx:412
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:810
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:967
-#: src/components/settings/integrations/FallbackPanel.tsx:159
+#: src/components/settings/integrations/RoleChain.tsx:317
 #: src/components/settings/integrations/useIntegrationDrawers.tsx:94
 #: src/components/settings/SignupProtectionSettings.tsx:270
 #: src/components/settings/WebhooksSettings.tsx:512
@@ -26773,7 +26799,7 @@ msgstr "Mittenti"
 msgid "SendGrid"
 msgstr "SendGrid"
 
-#: src/components/settings/integrations/FallbackPanel.tsx:192
+#: src/components/settings/integrations/RoleChain.tsx:449
 msgid "Sending"
 msgstr "Invio in corso"
 
@@ -27163,7 +27189,6 @@ msgid "Set as default transactional email provider"
 msgstr "Imposta come provider email transazionale predefinito"
 
 #: src/components/settings/integrations/EmailProviderCard.tsx:182
-#: src/components/settings/integrations/EmailRoles.tsx:36
 msgid "Set as marketing email provider?"
 msgstr "Impostare come provider email marketing?"
 
@@ -27172,7 +27197,6 @@ msgid "Set as primary"
 msgstr "Imposta come principale"
 
 #: src/components/settings/integrations/EmailProviderCard.tsx:183
-#: src/components/settings/integrations/EmailRoles.tsx:36
 msgid "Set as transactional email provider?"
 msgstr "Impostare come provider email transazionale?"
 
@@ -27778,6 +27802,7 @@ msgstr "Semplice"
 
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:937
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:944
+#: src/components/settings/integrations/providerDetails.ts:142
 msgid "Simultaneous connections"
 msgstr "Connessioni simultanee"
 
@@ -28122,7 +28147,7 @@ msgstr "Condivisione social"
 msgid "Solid"
 msgstr "Solido"
 
-#: src/components/settings/integrations/FallbackPanel.tsx:167
+#: src/components/settings/integrations/RoleChain.tsx:214
 msgid "Some caps are saved and already apply. Your other changes are not."
 msgstr "Alcuni limiti sono salvati e già attivi. Le altre modifiche non sono salvate."
 
@@ -28265,7 +28290,7 @@ msgstr "SSO (OpenID Connect)"
 msgid "Standard value is 480px for most email clients"
 msgstr "Il valore standard è 480px per la maggior parte dei client email"
 
-#: src/components/settings/integrations/FallbackPanel.tsx:193
+#: src/components/settings/integrations/RoleChain.tsx:449
 msgid "Standby"
 msgstr "In attesa"
 
@@ -28942,6 +28967,14 @@ msgstr "Fai un tour"
 #: src/components/two_factor/AccountSecurityPanel.tsx:156
 msgid "Takes about a minute."
 msgstr "Richiede circa un minuto."
+
+#: src/components/settings/integrations/RoleChain.tsx:417
+msgid "Takes over when the provider above can't send"
+msgstr "Subentra quando il provider sopra non può inviare"
+
+#: src/components/settings/integrations/RoleChain.tsx:418
+msgid "Takes over when the providers above can't send"
+msgstr "Subentra quando i provider sopra non possono inviare"
 
 #: src/components/logs/AuditEntryDetail.tsx:163
 msgid "Target"
@@ -30179,8 +30212,8 @@ msgid "The log names every member's email and IP address and records refused act
 msgstr "Il registro riporta email e IP di ogni membro e annota le azioni rifiutate. Concedi la lettura a chi deve rispondere a «chi l'ha fatto», non a tutti."
 
 #: src/components/settings/integrations/FallbackPanel.tsx:316
-msgid "The main provider can't be removed, only replaced"
-msgstr "Il provider principale si può sostituire, ma non togliere"
+#~ msgid "The main provider can't be removed, only replaced"
+#~ msgstr "Il provider principale si può sostituire, ma non togliere"
 
 #: src/components/settings/BlogSettings.tsx:341
 #~ msgid "The main title for your blog"
@@ -30319,8 +30352,8 @@ msgid "The saved branding cannot be read"
 msgstr "Il marchio salvato non è leggibile"
 
 #: src/components/settings/integrations/FallbackPanel.tsx:141
-msgid "The saved caps stay. Your other changes will be lost."
-msgstr "I limiti salvati restano. Le altre modifiche andranno perse."
+#~ msgid "The saved caps stay. Your other changes will be lost."
+#~ msgstr "I limiti salvati restano. Le altre modifiche andranno perse."
 
 #: src/components/contacts/ContactsCsvUploadDrawer.tsx:134
 msgid "The saved column mapping does not fit this file: map the columns, then import."
@@ -31984,13 +32017,18 @@ msgstr "Tipo di traffico"
 msgid "Transactional"
 msgstr "Transazionale"
 
-#: src/components/settings/integrations/EmailRoles.tsx:51
+#: src/components/settings/integrations/RoleChain.tsx:203
+#: src/components/settings/integrations/RoleChain.tsx:373
 msgid "Transactional emails"
 msgstr "Email transazionali"
 
 #: src/components/settings/Integrations.tsx:419
 #~ msgid "Transactional Emails"
 #~ msgstr "Email transazionali"
+
+#: src/components/settings/integrations/RoleChain.tsx:279
+msgid "Transactional emails also count toward the caps of: {shared}. Once a cap is reached, they leave through their next provider, or wait if they have none."
+msgstr "Anche le email transazionali contano nei limiti di: {shared}. Quando un limite viene raggiunto, partono dal provider successivo, o aspettano se non ce n'è uno."
 
 #: src/components/webhooks/InboundWebhookEventsTab.tsx:110
 #~ msgid "Transactional ID"
@@ -32496,7 +32534,8 @@ msgstr "Ha ritirato l'articolo del blog <0>{target}</0>"
 #: src/components/blog/PostDrawer.tsx:585
 #: src/components/blog/PostDrawer.tsx:762
 #: src/components/blog/ThemeEditorDrawer.tsx:485
-#: src/components/layout/SaveBar.tsx:103
+#: src/components/layout/SaveBar.tsx:95
+#: src/components/settings/integrations/RoleChain.tsx:314
 #: src/components/templates/TemplateDrawerBar.tsx:36
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:254
 #: src/components/web_analytics/filters/FilterFormDrawer.tsx:134
@@ -34447,7 +34486,7 @@ msgstr "Senza una licenza che includa i permessi personalizzati, ogni chiave ha 
 msgid "Without a list, the test email has no working unsubscribe link and no List-Unsubscribe header."
 msgstr "Senza una lista, l'email di test non ha un link di disiscrizione valido né l'intestazione List-Unsubscribe."
 
-#: src/components/settings/integrations/EmailRoles.tsx:97
+#: src/components/settings/integrations/EmailRoles.tsx:36
 msgid "Without a transactional provider, subscription confirmations don't leave and broadcasts can't be sent."
 msgstr "Senza un provider transazionale, le conferme di iscrizione non partono e i broadcast non si possono inviare."
 
@@ -34700,7 +34739,6 @@ msgstr "anni"
 #: src/components/logs/MessagesTab.tsx:382
 #: src/components/settings/integrations/EmailProviderCard.tsx:172
 #: src/components/settings/integrations/EmailProviderCard.tsx:188
-#: src/components/settings/integrations/EmailRoles.tsx:41
 #: src/components/settings/integrations/providerDetails.ts:50
 #: src/components/settings/WebhookDetail.tsx:291
 #: src/components/settings/WebhookDetail.tsx:395
@@ -35071,8 +35109,15 @@ msgstr "Le modifiche a questa lista andranno perse."
 msgid "Your changes to this scheduled broadcast will be lost."
 msgstr "Le modifiche a questo broadcast pianificato andranno perse."
 
+#: src/components/settings/integrations/RoleChain.tsx:328
+msgid "Your changes to who sends marketing emails will be lost."
+msgstr "Le modifiche ai provider delle email di marketing andranno perse."
+
+#: src/components/settings/integrations/RoleChain.tsx:329
+msgid "Your changes to who sends transactional emails will be lost."
+msgstr "Le modifiche ai provider delle email transazionali andranno perse."
+
 #: src/components/automations/AutomationEditor.tsx:415
-#: src/components/settings/integrations/FallbackPanel.tsx:141
 msgid "Your changes will be lost."
 msgstr "Le modifiche andranno perse."
 

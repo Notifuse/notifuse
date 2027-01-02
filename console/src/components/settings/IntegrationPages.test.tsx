@@ -39,6 +39,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-router')>()),
   useLocation: ({ select }: { select: (location: { hash: string; state: { __TSR_key?: string } }) => unknown }) =>
     select({ hash: '', state: { __TSR_key: route.key } }),
+  useBlocker: () => ({ status: 'idle', proceed: undefined, reset: undefined }),
   Link: ({ children, params }: { children: React.ReactNode; params: { section: string } }) => (
     <a href={`/settings/${params.section}`}>{children}</a>
   )
@@ -525,10 +526,10 @@ describe('Integration pages — blocks', () => {
     expect(await screen.findByRole('combobox', { name: 'Marketing emails' })).toBeDisabled()
   })
 
-  it('says which role has no provider in its own row, without the blue box', async () => {
+  it('says which role has no provider in its own box, without the blue one', async () => {
     renderIntegrations({ integrations: [postmarkIntegration] })
 
-    const marketing = (await screen.findByText('Marketing emails')).closest('[data-settings-row]') as HTMLElement
+    const marketing = (await screen.findByText('Marketing emails')).closest('[data-email-role]') as HTMLElement
     expect(within(marketing).getByText('Not set')).toBeInTheDocument()
     expect(screen.queryByText('Email Provider Configuration Needed')).toBeNull()
   })
@@ -665,7 +666,7 @@ describe('Email sending — beside the other sections of the page', () => {
 
     await user.click(await screen.findByRole('combobox', { name: 'Transactional emails' }))
     await user.click(await screen.findByTitle('Transactional'))
-    await user.click(await screen.findByRole('button', { name: 'Yes' }))
+    await user.click(await screen.findByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(workspaceService.update).toHaveBeenCalled())
     const sent = vi.mocked(workspaceService.update).mock.calls[0][0].settings as unknown as Record<string, unknown>

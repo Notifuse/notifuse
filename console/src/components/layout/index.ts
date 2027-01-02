@@ -11,6 +11,7 @@ export {
   type RailItemProps
 } from './RailLayout'
 export { SaveBar, type SaveBarProps } from './SaveBar'
+export { LeaveGuard, type LeaveGuardProps } from './LeaveGuard'
 export { Mono, type MonoProps } from './Mono'
 export { Panel, type PanelProps } from './Panel'
 export { KpiStrip, type KpiItem, type KpiStripProps, type KpiTone } from './KpiStrip'

@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
-import { Button, Modal, Tooltip } from 'antd'
-import { useBlocker } from '@tanstack/react-router'
+import { Button, Tooltip } from 'antd'
 import { useLingui } from '@lingui/react/macro'
 import { isMac } from '../../lib/platform'
+import { LeaveGuard } from './LeaveGuard'
 
 export interface SaveBarProps {
   /** True once the form holds edits that are not stored yet. */
@@ -83,14 +83,6 @@ export function SaveBar({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [canSave])
 
-  // Switching settings section is a route change, so leaving with unsaved edits
-  // is one click away and silent without this.
-  const blocker = useBlocker({
-    shouldBlockFn: () => blockNavigation && unsaved,
-    enableBeforeUnload: () => blockNavigation && unsaved,
-    withResolver: true
-  })
-
   return (
     <>
       {dirty ? (
@@ -118,17 +110,9 @@ export function SaveBar({
         </div>
       ) : null}
 
-      <Modal
-        open={blocker.status === 'blocked'}
-        title={t`Discard unsaved changes?`}
-        okText={t`Discard changes`}
-        cancelText={t`Keep editing`}
-        okButtonProps={{ danger: true }}
-        onOk={() => blocker.proceed?.()}
-        onCancel={() => blocker.reset?.()}
-      >
-        <p>{leaveWarning}</p>
-      </Modal>
+      {/* Switching settings section is a route change, so leaving with unsaved edits is one click
+          away and silent without this. */}
+      <LeaveGuard active={blockNavigation && unsaved} warning={leaveWarning} />
     </>
   )
 }

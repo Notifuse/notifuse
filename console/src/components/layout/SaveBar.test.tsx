@@ -9,8 +9,10 @@ import { SaveBar } from './SaveBar'
 // outside a router, so the blocker is stubbed. shouldBlockFn is captured so the
 // guard's own condition can be asserted.
 const shouldBlock = vi.fn()
+const here = { pathname: '/settings/general', search: {} }
+const leaves = (next: object = { pathname: '/settings/team' }) => shouldBlock({ current: here, next: { ...here, ...next } })
 vi.mock('@tanstack/react-router', () => ({
-  useBlocker: (opts: { shouldBlockFn: () => boolean }) => {
+  useBlocker: (opts: { shouldBlockFn: (to: { current: object; next: object }) => boolean }) => {
     shouldBlock.mockImplementation(opts.shouldBlockFn)
     return { status: 'idle', proceed: undefined, reset: undefined }
   }
@@ -131,12 +133,15 @@ describe('SaveBar', () => {
     fireEvent.keyDown(window, { key: 's', metaKey: true })
 
     expect(onSave).not.toHaveBeenCalled()
-    expect(shouldBlock()).toBe(false)
+    expect(leaves()).toBe(false)
   })
 
   it('blocks navigation while edits are pending', () => {
     renderBar()
-    expect(shouldBlock()).toBe(true)
+    expect(leaves()).toBe(true)
+    expect(leaves({ search: { tab: 'logs' } })).toBe(true)
+    // A link to a section of the page keeps the edits.
+    expect(leaves({ hash: 'dkim' })).toBe(false)
   })
 
   it('names the shortcut of the platform on the Save button', async () => {
@@ -171,6 +176,6 @@ describe('SaveBar', () => {
 
   it('leaves navigation to the screen when told to', () => {
     renderBar({ blockNavigation: false })
-    expect(shouldBlock()).toBe(false)
+    expect(leaves()).toBe(false)
   })
 })

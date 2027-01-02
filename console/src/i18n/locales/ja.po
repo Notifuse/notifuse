@@ -792,8 +792,8 @@ msgid "{ariaLabel} unit"
 msgstr "{ariaLabel}の単位"
 
 #: src/components/settings/integrations/EmailRoles.tsx:76
-msgid "{backups, plural, one {Fallback · # backup} other {Fallback · # backups}}"
-msgstr "{backups, plural, one {予備 · #件} other {予備 · #件}}"
+#~ msgid "{backups, plural, one {Fallback · # backup} other {Fallback · # backups}}"
+#~ msgstr "{backups, plural, one {予備 · #件} other {予備 · #件}}"
 
 #: src/components/broadcasts/BroadcastKpis.tsx:152
 msgid "{bounced, plural, one {# address} other {# addresses}}"
@@ -1484,13 +1484,13 @@ msgstr "{name} ({weight} %)"
 #~ msgid "{name} also sends marketing emails, and they count toward its cap. Once it is reached, transactional emails wait too."
 #~ msgstr "{name}はマーケティングメールも送信し、その分も上限に数えられます。上限に達すると、トランザクションメールも待機します。"
 
-#: src/components/settings/integrations/FallbackPanel.tsx:262
-msgid "{name} also sends marketing emails, which count toward its cap. Once it is reached, transactional emails leave through their next provider, or wait if they have none."
-msgstr "{name}はマーケティングメールも送信し、それらも上限に含まれます。上限に達すると、トランザクションメールは次のプロバイダーから送信され、なければ待機します。"
+#: src/components/settings/integrations/RoleChain.tsx:262
+#~ msgid "{name} also sends marketing emails, which count toward its cap. Once it is reached, transactional emails leave through their next provider, or wait if they have none."
+#~ msgstr "{name}はマーケティングメールも送信し、それらも上限に含まれます。上限に達すると、トランザクションメールは次のプロバイダーから送信され、なければ待機します。"
 
-#: src/components/settings/integrations/FallbackPanel.tsx:261
-msgid "{name} also sends transactional emails, which count toward its cap. Once it is reached, they leave through their next provider, or wait if they have none."
-msgstr "{name}はトランザクションメールも送信し、それらも上限に含まれます。上限に達すると、次のプロバイダーから送信され、なければ待機します。"
+#: src/components/settings/integrations/RoleChain.tsx:261
+#~ msgid "{name} also sends transactional emails, which count toward its cap. Once it is reached, they leave through their next provider, or wait if they have none."
+#~ msgstr "{name}はトランザクションメールも送信し、それらも上限に含まれます。上限に達すると、次のプロバイダーから送信され、なければ待機します。"
 
 #: src/components/settings/integrations/FallbackPanel.tsx:244
 #~ msgid "{name} also sends transactional emails. Once its cap is reached, they wait too."
@@ -1725,7 +1725,7 @@ msgstr "{selectedCount, plural, one {#件のコンタクトを完全に削除し
 msgid "{senderId} (deleted)"
 msgstr "{senderId}（削除済み）"
 
-#: src/components/settings/integrations/FallbackPanel.tsx:376
+#: src/components/settings/integrations/RoleChain.tsx:514
 msgid "{sent} of {cap}"
 msgstr "{sent} / {cap}"
 
@@ -1733,7 +1733,7 @@ msgstr "{sent} / {cap}"
 msgid "{sent} of {total} sent"
 msgstr "{total} 件中 {sent} 件送信済み"
 
-#: src/components/settings/integrations/FallbackPanel.tsx:376
+#: src/components/settings/integrations/RoleChain.tsx:514
 msgid "{sent} sent"
 msgstr "送信済み {sent}件"
 
@@ -3010,7 +3010,7 @@ msgstr "{name}連携を追加"
 msgid "Add {providerName} integration"
 msgstr "{providerName}連携を追加"
 
-#: src/components/settings/integrations/FallbackPanel.tsx:249
+#: src/components/settings/integrations/RoleChain.tsx:304
 msgid "Add a backup"
 msgstr "予備を追加"
 
@@ -3030,8 +3030,8 @@ msgid "Add a domain"
 msgstr "ドメインを追加"
 
 #: src/components/settings/integrations/EmailRoles.tsx:76
-msgid "Add a fallback"
-msgstr "予備を追加"
+#~ msgid "Add a fallback"
+#~ msgstr "予備を追加"
 
 #: src/components/segment/input_dimension_filters.tsx:85
 msgid "Add a filter"
@@ -3080,6 +3080,10 @@ msgstr "オプションフィールドを追加"
 #: src/components/web_analytics/annotations/AnnotationFormModal.tsx:131
 msgid "Add annotation"
 msgstr "注釈を追加"
+
+#: src/components/settings/integrations/RoleChain.tsx:289
+msgid "Add another provider below first"
+msgstr "先に下で別のプロバイダーを追加してください"
 
 #: src/components/settings/AppsSettings.tsx:270
 #~ msgid "Add app"
@@ -3290,8 +3294,12 @@ msgid "Add the server below to <0>.cursor/mcp.json</0> in your project, or to <1
 msgstr "下のサーバーを、プロジェクトの <0>.cursor/mcp.json</0>、またはすべてのプロジェクト用に <1>~/.cursor/mcp.json</1> に追加し、<2>YOUR_API_KEY</2> をキーに置き換えます。"
 
 #: src/components/settings/integrations/FallbackPanel.tsx:206
-msgid "Add these senders of {mainName} to it first: {missing}"
-msgstr "先に{mainName}の次の送信者を追加してください：{missing}"
+#~ msgid "Add these senders of {mainName} to it first: {missing}"
+#~ msgstr "先に{mainName}の次の送信者を追加してください：{missing}"
+
+#: src/components/settings/integrations/RoleChain.tsx:410
+msgid "Add these senders of {mainName} to it first: {senders}"
+msgstr "先に{mainName}の次の送信者を追加してください：{senders}"
 
 #: src/components/settings/SignupProtectionSettings.tsx:245
 msgid "Add this tag to every page with a sign-up form that posts to {brand}:"
@@ -3727,7 +3735,6 @@ msgid "All languages"
 msgstr "すべての言語"
 
 #: src/components/settings/integrations/EmailProviderCard.tsx:186
-#: src/components/settings/integrations/EmailRoles.tsx:39
 msgid "All marketing emails (broadcasts, campaigns) will be sent through this provider from now on."
 msgstr "今後、すべてのマーケティングメール (ブロードキャスト、キャンペーン) はこのプロバイダーを通じて送信されます。"
 
@@ -3769,7 +3776,6 @@ msgid "All time"
 msgstr "全期間"
 
 #: src/components/settings/integrations/EmailProviderCard.tsx:187
-#: src/components/settings/integrations/EmailRoles.tsx:40
 msgid "All transactional emails (notifications, password resets, etc.) will be sent through this provider from now on."
 msgstr "今後、すべてのトランザクションメール (通知、パスワードリセットなど) はこのプロバイダーを通じて送信されます。"
 
@@ -5182,6 +5188,10 @@ msgstr "背景の種類"
 #~ msgid "Background Type"
 #~ msgstr "背景タイプ"
 
+#: src/components/settings/integrations/RoleChain.tsx:401
+msgid "Backup {index}"
+msgstr "予備{index}"
+
 #: src/components/integrations/FirecrawlIntegration.tsx:111
 #: src/components/integrations/LLMIntegration.tsx:239
 msgid "Base URL"
@@ -5974,7 +5984,7 @@ msgstr "ブロードキャスト"
 msgid "Broadcasts already sent aren't counted."
 msgstr "送信済みのブロードキャストはカウントされません。"
 
-#: src/components/settings/integrations/EmailRoles.tsx:52
+#: src/components/settings/integrations/RoleChain.tsx:204
 msgid "Broadcasts and automation emails"
 msgstr "ブロードキャストとオートメーションのメール"
 
@@ -6316,7 +6326,7 @@ msgstr "ブラウザでテストできません"
 #: src/components/settings/integrations/EmailProviderCard.tsx:214
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:886
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:964
-#: src/components/settings/integrations/FallbackPanel.tsx:157
+#: src/components/settings/integrations/RoleChain.tsx:315
 #: src/components/settings/integrations/TestEmailModal.tsx:69
 #: src/components/settings/integrations/useIntegrationActions.ts:126
 #: src/components/settings/MCPSettings.tsx:228
@@ -6465,11 +6475,13 @@ msgstr "読み取り専用モードではアップロードできません"
 msgid "Canonical URL"
 msgstr "正規URL"
 
-#: src/components/settings/integrations/FallbackPanel.tsx:211
+#: src/components/settings/integrations/RoleChain.tsx:225
+#: src/components/settings/integrations/RoleChain.tsx:424
 msgid "Cap per 24 hours"
 msgstr "24時間あたりの上限"
 
-#: src/components/settings/integrations/FallbackPanel.tsx:220
+#: src/components/settings/integrations/RoleChain.tsx:226
+#: src/components/settings/integrations/RoleChain.tsx:435
 msgid "Cap per month"
 msgstr "1か月あたりの上限"
 
@@ -6691,6 +6703,10 @@ msgstr "変更: {section}"
 #: src/components/logs/AuditEntryDetail.tsx:201
 msgid "Changes"
 msgstr "変更内容"
+
+#: src/components/settings/integrations/RoleChain.tsx:188
+msgid "Changes saved"
+msgstr "変更を保存しました"
 
 #: src/components/broadcasts/RecipientFeedSettings.tsx:110
 msgid "Changing the URL needs read access to contacts."
@@ -7288,7 +7304,6 @@ msgstr "テンプレートを複製"
 #: src/components/layout/DrawerControls.tsx:109
 #: src/components/logs/MessageDetail.tsx:103
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:793
-#: src/components/settings/integrations/FallbackPanel.tsx:142
 #: src/components/settings/WebhookDetail.tsx:594
 #: src/components/settings/WorkspaceMembers.tsx:721
 #: src/components/templates/ImportErrorsModal.tsx:36
@@ -7307,7 +7322,6 @@ msgstr "保存せずに閉じる"
 #: src/components/blog/CategoryDrawer.tsx:153
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:234
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:789
-#: src/components/settings/integrations/FallbackPanel.tsx:140
 msgid "Close without saving?"
 msgstr "保存せずに閉じますか？"
 
@@ -10885,7 +10899,7 @@ msgstr "無効なルール"
 #~ msgstr "ブログを無効化するとすべてのSEO設定が削除され、訪問者がブログにアクセスできなくなります。この操作はブログの可視性と検索エンジンランキングに影響します。"
 
 #: src/components/blog/CategoryDrawer.tsx:203
-#: src/components/layout/SaveBar.tsx:106
+#: src/components/layout/SaveBar.tsx:98
 #: src/components/lists/ListDrawer.tsx:214
 #: src/components/segment/SegmentDrawer.tsx:182
 #: src/components/settings/SystemSettingsDrawer.tsx:237
@@ -10897,7 +10911,7 @@ msgstr "無効なルール"
 msgid "Discard"
 msgstr "破棄"
 
-#: src/components/layout/SaveBar.tsx:124
+#: src/components/layout/LeaveGuard.tsx:29
 msgid "Discard changes"
 msgstr "変更を破棄"
 
@@ -10905,7 +10919,7 @@ msgstr "変更を破棄"
 msgid "Discard Draft"
 msgstr "下書きを破棄"
 
-#: src/components/layout/SaveBar.tsx:123
+#: src/components/layout/LeaveGuard.tsx:28
 msgid "Discard unsaved changes?"
 msgstr "保存されていない変更を破棄しますか？"
 
@@ -13790,9 +13804,13 @@ msgstr "Supabase連携の保存に失敗しました"
 msgid "Failed to save template block"
 msgstr "テンプレートブロックの保存に失敗しました"
 
+#: src/components/settings/integrations/RoleChain.tsx:191
+msgid "Failed to save the changes"
+msgstr "変更を保存できませんでした"
+
 #: src/components/settings/integrations/FallbackPanel.tsx:129
-msgid "Failed to save the fallback"
-msgstr "予備の設定を保存できませんでした"
+#~ msgid "Failed to save the fallback"
+#~ msgstr "予備の設定を保存できませんでした"
 
 #: src/components/settings/audit_logs/AuditLogRetentionCard.tsx:74
 msgid "Failed to save the retention"
@@ -13990,20 +14008,20 @@ msgid "Fallback color"
 msgstr "代替色"
 
 #: src/components/settings/integrations/FallbackPanel.tsx:154
-msgid "Fallback for marketing emails"
-msgstr "マーケティングメールの予備"
+#~ msgid "Fallback for marketing emails"
+#~ msgstr "マーケティングメールの予備"
 
 #: src/components/settings/integrations/FallbackPanel.tsx:154
-msgid "Fallback for transactional emails"
-msgstr "トランザクションメールの予備"
+#~ msgid "Fallback for transactional emails"
+#~ msgstr "トランザクションメールの予備"
 
 #: src/components/license/LicenceGateNotice.tsx:47
 msgid "Fallback providers and sending caps need a {tier} licence."
 msgstr "予備のプロバイダーと送信上限には {tier} ライセンスが必要です。"
 
 #: src/components/settings/integrations/FallbackPanel.tsx:125
-msgid "Fallback saved"
-msgstr "予備の設定を保存しました"
+#~ msgid "Fallback saved"
+#~ msgstr "予備の設定を保存しました"
 
 #: src/components/email_builder/ui/DisplayConditionModal.tsx:155
 msgid "false"
@@ -16907,11 +16925,10 @@ msgstr "両端揃え"
 #: src/components/blog/CategoryDrawer.tsx:156
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:237
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:275
-#: src/components/layout/SaveBar.tsx:125
+#: src/components/layout/LeaveGuard.tsx:30
 #: src/components/lists/ListDrawer.tsx:215
 #: src/components/segment/SegmentDrawer.tsx:183
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:794
-#: src/components/settings/integrations/FallbackPanel.tsx:143
 #: src/components/settings/SystemSettingsDrawer.tsx:238
 #: src/components/templates/CreateTemplateDrawer.tsx:721
 #: src/components/templates/CreateTemplateDrawer.tsx:899
@@ -18309,6 +18326,10 @@ msgstr "メインロゴの URL"
 msgid "Main navigation"
 msgstr "メインナビゲーション"
 
+#: src/components/settings/integrations/RoleChain.tsx:415
+msgid "Main provider"
+msgstr "メインのプロバイダー"
+
 #: src/services/api/permissions.ts:292
 msgid "Make a company a contact's primary company"
 msgstr "会社をコンタクトの主要な会社に設定する"
@@ -18468,13 +18489,18 @@ msgstr "マーケティングメール"
 #~ msgid "Marketing Email Provider Required"
 #~ msgstr "マーケティングメールプロバイダーが必要です"
 
-#: src/components/settings/integrations/EmailRoles.tsx:51
+#: src/components/settings/integrations/RoleChain.tsx:203
+#: src/components/settings/integrations/RoleChain.tsx:373
 msgid "Marketing emails"
 msgstr "マーケティングメール"
 
 #: src/components/settings/Integrations.tsx:414
 #~ msgid "Marketing Emails"
 #~ msgstr "マーケティングメール"
+
+#: src/components/settings/integrations/RoleChain.tsx:280
+msgid "Marketing emails also count toward the caps of: {shared}. Once a cap is reached, transactional emails leave through their next provider, or wait if they have none."
+msgstr "マーケティングメールも次のプロバイダーの上限に含まれます：{shared}。上限に達すると、トランザクションメールは次の順番のプロバイダーから送信され、なければ待機します。"
 
 #: src/components/analytics/AnalyticsDashboard.tsx:176
 #~ msgid "Marketing Provider"
@@ -19051,7 +19077,7 @@ msgstr "その他のオプション"
 msgid "Most viewed pages"
 msgstr "よく見られたページ"
 
-#: src/components/settings/integrations/FallbackPanel.tsx:304
+#: src/components/settings/integrations/RoleChain.tsx:388
 msgid "Move {name}"
 msgstr "{name}を移動"
 
@@ -19506,7 +19532,6 @@ msgstr "次のステップ"
 #: src/components/logs/MessagesTab.tsx:383
 #: src/components/settings/integrations/EmailProviderCard.tsx:173
 #: src/components/settings/integrations/EmailProviderCard.tsx:189
-#: src/components/settings/integrations/EmailRoles.tsx:42
 #: src/components/settings/integrations/providerDetails.ts:50
 #: src/components/settings/PermissionsMatrix.tsx:273
 #: src/components/settings/WebhookDetail.tsx:292
@@ -19620,7 +19645,7 @@ msgstr "ブロードキャストはまだありません"
 msgid "No campaign data"
 msgstr "キャンペーンのデータがありません"
 
-#: src/components/settings/integrations/FallbackPanel.tsx:366
+#: src/components/settings/integrations/RoleChain.tsx:504
 msgid "No cap"
 msgstr "上限なし"
 
@@ -19869,8 +19894,8 @@ msgstr "メール連携が利用できません。設定で連携を構成して
 msgid "No email provider can send right now. The remaining emails leave as soon as one can."
 msgstr "現在、送信できるメールプロバイダーがありません。残りのメールは、いずれかが送信可能になり次第送信されます。"
 
-#: src/components/settings/integrations/EmailProvidersSettings.tsx:137
-#: src/components/settings/integrations/EmailRoles.tsx:71
+#: src/components/settings/integrations/EmailProvidersSettings.tsx:135
+#: src/components/settings/integrations/RoleChain.tsx:267
 msgid "No email provider yet"
 msgstr "メールプロバイダーはまだありません"
 
@@ -20133,8 +20158,8 @@ msgid "No operations defined"
 msgstr "操作が定義されていません"
 
 #: src/components/settings/integrations/FallbackPanel.tsx:249
-msgid "No other provider to add"
-msgstr "追加できるプロバイダーはほかにありません"
+#~ msgid "No other provider to add"
+#~ msgstr "追加できるプロバイダーはほかにありません"
 
 #: src/components/web_analytics/filters/RuleEditorCards.tsx:219
 msgid "No other rule overrides what this rule writes"
@@ -20754,7 +20779,7 @@ msgstr "未送信"
 #: src/components/settings/BlogSettings.tsx:368
 #: src/components/settings/GeneralSettings.tsx:189
 #: src/components/settings/GeneralSettings.tsx:197
-#: src/components/settings/integrations/EmailRoles.tsx:64
+#: src/components/settings/integrations/RoleChain.tsx:262
 #: src/components/settings/SMTPBridgeSettings.tsx:41
 #: src/components/settings/SMTPBridgeSettings.tsx:45
 #: src/components/templates/TemplatePreviewDrawer.tsx:351
@@ -20914,7 +20939,7 @@ msgstr "通知が見つかりません"
 msgid "Notification updated successfully"
 msgstr "通知を更新しました"
 
-#: src/components/settings/integrations/EmailRoles.tsx:52
+#: src/components/settings/integrations/RoleChain.tsx:204
 msgid "Notifications and subscription confirmations"
 msgstr "通知と購読の確認メール"
 
@@ -23371,6 +23396,7 @@ msgstr "保護"
 
 #: src/components/logs/MessageDetail.tsx:785
 #: src/components/settings/AIAssistantSettings.tsx:106
+#: src/components/settings/integrations/RoleChain.tsx:224
 #: src/mobile/logs/MobileMessageDetail.tsx:175
 msgid "Provider"
 msgstr "プロバイダー"
@@ -23387,7 +23413,7 @@ msgstr "プロバイダーの割り当てに到達"
 msgid "Provider's default sender"
 msgstr "プロバイダーのデフォルト送信者"
 
-#: src/components/settings/integrations/EmailProvidersSettings.tsx:132
+#: src/components/settings/integrations/EmailProvidersSettings.tsx:130
 msgid "Providers"
 msgstr "プロバイダー"
 
@@ -24326,7 +24352,7 @@ msgstr "{label} を削除"
 
 #: src/components/blog/AuthorsField.tsx:151
 #: src/components/blog/AuthorsField.tsx:162
-#: src/components/settings/integrations/FallbackPanel.tsx:320
+#: src/components/settings/integrations/RoleChain.tsx:458
 msgid "Remove {name}"
 msgstr "{name}を削除"
 
@@ -25459,14 +25485,14 @@ msgstr "サンプル値"
 #: src/components/email_builder/panels/Preview.tsx:213
 #: src/components/email_builder/ui/SaveBlockModal.tsx:97
 #: src/components/file_manager/buttonSettings.tsx:306
-#: src/components/layout/SaveBar.tsx:112
+#: src/components/layout/SaveBar.tsx:104
 #: src/components/lists/ListDrawer.tsx:582
 #: src/components/segment/SegmentDrawer.tsx:302
 #: src/components/settings/AIAssistantSettings.tsx:231
 #: src/components/settings/CustomFieldsConfiguration.tsx:412
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:810
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:967
-#: src/components/settings/integrations/FallbackPanel.tsx:159
+#: src/components/settings/integrations/RoleChain.tsx:317
 #: src/components/settings/integrations/useIntegrationDrawers.tsx:94
 #: src/components/settings/SignupProtectionSettings.tsx:270
 #: src/components/settings/WebhooksSettings.tsx:512
@@ -26773,7 +26799,7 @@ msgstr "送信者"
 msgid "SendGrid"
 msgstr "SendGrid"
 
-#: src/components/settings/integrations/FallbackPanel.tsx:192
+#: src/components/settings/integrations/RoleChain.tsx:449
 msgid "Sending"
 msgstr "送信中"
 
@@ -27163,7 +27189,6 @@ msgid "Set as default transactional email provider"
 msgstr "デフォルトのトランザクションメールプロバイダーに設定"
 
 #: src/components/settings/integrations/EmailProviderCard.tsx:182
-#: src/components/settings/integrations/EmailRoles.tsx:36
 msgid "Set as marketing email provider?"
 msgstr "マーケティングメールプロバイダーに設定しますか？"
 
@@ -27172,7 +27197,6 @@ msgid "Set as primary"
 msgstr "主要な会社に設定"
 
 #: src/components/settings/integrations/EmailProviderCard.tsx:183
-#: src/components/settings/integrations/EmailRoles.tsx:36
 msgid "Set as transactional email provider?"
 msgstr "トランザクションメールプロバイダーに設定しますか？"
 
@@ -27778,6 +27802,7 @@ msgstr "シンプル"
 
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:937
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:944
+#: src/components/settings/integrations/providerDetails.ts:142
 msgid "Simultaneous connections"
 msgstr "同時接続数"
 
@@ -28122,7 +28147,7 @@ msgstr "ソーシャル共有"
 msgid "Solid"
 msgstr "実線"
 
-#: src/components/settings/integrations/FallbackPanel.tsx:167
+#: src/components/settings/integrations/RoleChain.tsx:214
 msgid "Some caps are saved and already apply. Your other changes are not."
 msgstr "一部の上限は保存され、すでに適用されています。その他の変更は保存されていません。"
 
@@ -28265,7 +28290,7 @@ msgstr "SSO (OpenID Connect)"
 msgid "Standard value is 480px for most email clients"
 msgstr "ほとんどのメールクライアントで標準値は480pxです"
 
-#: src/components/settings/integrations/FallbackPanel.tsx:193
+#: src/components/settings/integrations/RoleChain.tsx:449
 msgid "Standby"
 msgstr "待機中"
 
@@ -28942,6 +28967,14 @@ msgstr "ツアーを開始"
 #: src/components/two_factor/AccountSecurityPanel.tsx:156
 msgid "Takes about a minute."
 msgstr "1分ほどで完了します。"
+
+#: src/components/settings/integrations/RoleChain.tsx:417
+msgid "Takes over when the provider above can't send"
+msgstr "上のプロバイダーが送信できないときに代わりに送信します"
+
+#: src/components/settings/integrations/RoleChain.tsx:418
+msgid "Takes over when the providers above can't send"
+msgstr "上のプロバイダーがどれも送信できないときに代わりに送信します"
 
 #: src/components/logs/AuditEntryDetail.tsx:163
 msgid "Target"
@@ -30179,8 +30212,8 @@ msgid "The log names every member's email and IP address and records refused act
 msgstr "このログには各メンバーのメールとIPアドレスが記録され、拒否された操作も残ります。「誰がこれをしたか」に答える必要がある人にだけ閲覧権限を付与してください。"
 
 #: src/components/settings/integrations/FallbackPanel.tsx:316
-msgid "The main provider can't be removed, only replaced"
-msgstr "メインのプロバイダーは置き換えできますが、削除はできません"
+#~ msgid "The main provider can't be removed, only replaced"
+#~ msgstr "メインのプロバイダーは置き換えできますが、削除はできません"
 
 #: src/components/settings/BlogSettings.tsx:341
 #~ msgid "The main title for your blog"
@@ -30319,8 +30352,8 @@ msgid "The saved branding cannot be read"
 msgstr "保存されたブランディングを読み取れません"
 
 #: src/components/settings/integrations/FallbackPanel.tsx:141
-msgid "The saved caps stay. Your other changes will be lost."
-msgstr "保存された上限はそのまま残ります。その他の変更は失われます。"
+#~ msgid "The saved caps stay. Your other changes will be lost."
+#~ msgstr "保存された上限はそのまま残ります。その他の変更は失われます。"
 
 #: src/components/contacts/ContactsCsvUploadDrawer.tsx:134
 msgid "The saved column mapping does not fit this file: map the columns, then import."
@@ -31984,13 +32017,18 @@ msgstr "トラフィックの種類"
 msgid "Transactional"
 msgstr "トランザクション"
 
-#: src/components/settings/integrations/EmailRoles.tsx:51
+#: src/components/settings/integrations/RoleChain.tsx:203
+#: src/components/settings/integrations/RoleChain.tsx:373
 msgid "Transactional emails"
 msgstr "トランザクションメール"
 
 #: src/components/settings/Integrations.tsx:419
 #~ msgid "Transactional Emails"
 #~ msgstr "トランザクションメール"
+
+#: src/components/settings/integrations/RoleChain.tsx:279
+msgid "Transactional emails also count toward the caps of: {shared}. Once a cap is reached, they leave through their next provider, or wait if they have none."
+msgstr "トランザクションメールも次のプロバイダーの上限に含まれます：{shared}。上限に達すると、次の順番のプロバイダーから送信され、なければ待機します。"
 
 #: src/components/webhooks/InboundWebhookEventsTab.tsx:110
 #~ msgid "Transactional ID"
@@ -32496,7 +32534,8 @@ msgstr "ブログ記事 <0>{target}</0> を非公開にしました"
 #: src/components/blog/PostDrawer.tsx:585
 #: src/components/blog/PostDrawer.tsx:762
 #: src/components/blog/ThemeEditorDrawer.tsx:485
-#: src/components/layout/SaveBar.tsx:103
+#: src/components/layout/SaveBar.tsx:95
+#: src/components/settings/integrations/RoleChain.tsx:314
 #: src/components/templates/TemplateDrawerBar.tsx:36
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:254
 #: src/components/web_analytics/filters/FilterFormDrawer.tsx:134
@@ -34447,7 +34486,7 @@ msgstr "カスタム権限を含むライセンスがない場合、すべての
 msgid "Without a list, the test email has no working unsubscribe link and no List-Unsubscribe header."
 msgstr "リストを選ばない場合、テストメールには有効な購読解除リンクもList-Unsubscribeヘッダーも含まれません。"
 
-#: src/components/settings/integrations/EmailRoles.tsx:97
+#: src/components/settings/integrations/EmailRoles.tsx:36
 msgid "Without a transactional provider, subscription confirmations don't leave and broadcasts can't be sent."
 msgstr "トランザクションメールのプロバイダーがないと、購読の確認メールは送信されず、ブロードキャストも送信できません。"
 
@@ -34700,7 +34739,6 @@ msgstr "年"
 #: src/components/logs/MessagesTab.tsx:382
 #: src/components/settings/integrations/EmailProviderCard.tsx:172
 #: src/components/settings/integrations/EmailProviderCard.tsx:188
-#: src/components/settings/integrations/EmailRoles.tsx:41
 #: src/components/settings/integrations/providerDetails.ts:50
 #: src/components/settings/WebhookDetail.tsx:291
 #: src/components/settings/WebhookDetail.tsx:395
@@ -35071,8 +35109,15 @@ msgstr "このリストへの変更は失われます。"
 msgid "Your changes to this scheduled broadcast will be lost."
 msgstr "この予約済みブロードキャストへの変更は失われます。"
 
+#: src/components/settings/integrations/RoleChain.tsx:328
+msgid "Your changes to who sends marketing emails will be lost."
+msgstr "マーケティングメールのプロバイダーの変更は失われます。"
+
+#: src/components/settings/integrations/RoleChain.tsx:329
+msgid "Your changes to who sends transactional emails will be lost."
+msgstr "トランザクションメールのプロバイダーの変更は失われます。"
+
 #: src/components/automations/AutomationEditor.tsx:415
-#: src/components/settings/integrations/FallbackPanel.tsx:141
 msgid "Your changes will be lost."
 msgstr "変更は失われます。"
 

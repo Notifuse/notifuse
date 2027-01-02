@@ -118,9 +118,7 @@ export function EmailProvidersSettings({ workspace, onSave, isOwner }: EmailProv
         <PageHeader level="section" title={t`Who sends what`} />
         <EmailRoles
           workspace={workspace}
-          emailIntegrations={emailIntegrations}
           isOwner={isOwner}
-          onSetDefault={setIntegrationAsDefault}
           onSaveSettings={saveSettings}
           onSaved={refreshWorkspace}
         />

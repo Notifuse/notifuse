@@ -10,10 +10,19 @@ import { sendingStatusApi, type SendingStatus } from '../../../services/api/send
 import type { Workspace } from '../../../services/api/types'
 import { workspaceService } from '../../../services/api/workspace'
 import type { EmailRole } from '../../../lib/emailRoles'
-import { FallbackPanel } from './FallbackPanel'
+import { RoleChain } from './RoleChain'
 
 vi.mock('../../../services/api/sending_status', () => ({ sendingStatusApi: { get: vi.fn() } }))
 vi.mock('../../../services/api/workspace', () => ({ workspaceService: { updateIntegration: vi.fn() } }))
+// Outside a router. What the guard would answer is read from here.
+const guard = vi.hoisted((): { asks: (to: object) => boolean } => ({ asks: () => false }))
+vi.mock('@tanstack/react-router', () => ({
+  useBlocker: ({ shouldBlockFn }: { shouldBlockFn: (to: object) => boolean }) => {
+    guard.asks = shouldBlockFn
+    return { status: 'idle', proceed: undefined, reset: undefined }
+  }
+}))
+const leaving = () => guard.asks({ current: { pathname: '/email-sending' }, next: { pathname: '/team' } })
 
 i18n.loadAndActivate({ locale: 'en', messages: {} })
 
@@ -62,17 +71,15 @@ interface Options {
   licence?: LicenseContextValue
 }
 
-const onClose = vi.fn()
 const onSaveSettings = vi.fn()
 const onSaved = vi.fn()
 
-const renderPanel = async ({ workspace = workspaceOf(), role = 'marketing', isOwner = true, licence }: Options = {}) => {
-  const panelOf = (read: Workspace) => (
-    <FallbackPanel
+const renderChain = async ({ workspace = workspaceOf(), role = 'marketing', isOwner = true, licence }: Options = {}) => {
+  const chainOf = (read: Workspace) => (
+    <RoleChain
       workspace={read}
       role={role}
       isOwner={isOwner}
-      onClose={onClose}
       onSaveSettings={onSaveSettings}
       onSaved={onSaved}
     />
@@ -83,7 +90,7 @@ const renderPanel = async ({ workspace = workspaceOf(), role = 'marketing', isOw
       <I18nProvider i18n={i18n}>
         <ConfigProvider>
           <App>
-            {licence ? <LicenseContext.Provider value={licence}>{panelOf(read)}</LicenseContext.Provider> : panelOf(read)}
+            {licence ? <LicenseContext.Provider value={licence}>{chainOf(read)}</LicenseContext.Provider> : chainOf(read)}
           </App>
         </ConfigProvider>
       </I18nProvider>
@@ -100,13 +107,24 @@ const order = () => cards().map((card) => card.dataset.chainProvider)
 const card = (id: string) => cards().find((element) => element.dataset.chainProvider === id)!
 const cap = (id: string, label: string) => within(card(id)).getByLabelText(label)
 const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+const saved = () => screen.findByText('Changes saved')
+/** Picks a provider in the field of a place: 'Marketing emails' for the main one, 'Backup 1' next. */
+const choose = async (place: string, name: string) => {
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: place }))
+  const option = await waitFor(() => {
+    const found = [...document.querySelectorAll('.ant-select-item-option')].find((one) => one.textContent === name)
+    expect(found).toBeDefined()
+    return found!
+  })
+  fireEvent.click(option)
+}
 
 const addBackup = async (name: string) => {
   fireEvent.click(screen.getByRole('button', { name: 'Add a backup' }))
   fireEvent.click(await screen.findByRole('menuitem', { name: new RegExp(name) }))
 }
 
-describe('FallbackPanel', () => {
+describe('RoleChain', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     sending({ ses: { sent_24h: 400, sent_month: 9000 }, pm: { sent_24h: 0, sent_month: 12 } })
@@ -116,7 +134,7 @@ describe('FallbackPanel', () => {
   })
 
   it('lists the providers in order, with what each sent against its caps', async () => {
-    await renderPanel()
+    await renderChain()
     expect(await within(card('ses')).findByText('400 of 1,000')).toBeInTheDocument()
     expect(order()).toEqual(['ses', 'pm'])
     expect(within(card('ses')).getByText('9,000 sent')).toBeInTheDocument()
@@ -126,18 +144,18 @@ describe('FallbackPanel', () => {
 
   it('shows the backup sending while the main provider is at its cap', async () => {
     sending({ ses: { stopped: 'cap_24h', sent_24h: 1000, sent_month: 9000 }, pm: { sent_24h: 5, sent_month: 12 } })
-    await renderPanel()
+    await renderChain()
     expect(await within(card('ses')).findByText('Cap reached')).toBeInTheDocument()
     expect(within(card('pm')).getByText('Sending')).toBeInTheDocument()
   })
 
   it('adds a backup and saves the order', async () => {
-    await renderPanel()
+    await renderChain()
     fireEvent.click(screen.getByRole('button', { name: 'Add a backup' }))
     expect(await screen.findByRole('menuitem', { name: /SendGrid/ })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('menuitem', { name: /SendGrid/ }))
     save()
-    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    await saved()
     expect(onSaveSettings).toHaveBeenCalledWith({
       marketing_email_provider_id: 'ses',
       marketing_fallback_ids: ['pm', 'sg']
@@ -147,10 +165,10 @@ describe('FallbackPanel', () => {
   })
 
   it('saves a cap on its provider and leaves the order alone', async () => {
-    await renderPanel()
+    await renderChain()
     fireEvent.change(cap('pm', 'Cap per month'), { target: { value: '5000' } })
     save()
-    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    await saved()
     expect(workspaceService.updateIntegration).toHaveBeenCalledTimes(1)
     // The cap left alone is not sent: another tab may have changed it.
     expect(workspaceService.updateIntegration).toHaveBeenCalledWith(
@@ -160,22 +178,22 @@ describe('FallbackPanel', () => {
   })
 
   it('leaves a provider without a cap when its empty field is only visited', async () => {
-    await renderPanel()
+    await renderChain()
     const field = cap('pm', 'Cap per 24 hours')
     fireEvent.focus(field)
     fireEvent.blur(field)
     expect(field).toHaveValue('')
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
   })
 
   it.each(['', '0'])('removes a cap once "%s" is typed in its field, rather than bring it down to 1', async (typed) => {
-    await renderPanel()
+    await renderChain()
     const field = cap('ses', 'Cap per 24 hours')
     fireEvent.focus(field)
     fireEvent.change(field, { target: { value: typed } })
     fireEvent.blur(field)
     save()
-    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    await saved()
     expect(workspaceService.updateIntegration).toHaveBeenCalledWith(
       expect.objectContaining({ integration_id: 'ses', sending: { cap_24h: 0 } })
     )
@@ -184,7 +202,7 @@ describe('FallbackPanel', () => {
   it('says what is saved when the order is refused after the caps, and saves only the rest next', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     onSaveSettings.mockRejectedValueOnce(new ApiError('This provider lacks a sender', 400))
-    const { reads } = await renderPanel()
+    const { reads } = await renderChain()
     await addBackup('SendGrid')
     fireEvent.change(cap('sg', 'Cap per 24 hours'), { target: { value: '200' } })
     save()
@@ -193,20 +211,16 @@ describe('FallbackPanel', () => {
       onSaveSettings.mock.invocationCallOrder[0]
     )
     expect(screen.getByText('Some caps are saved and already apply. Your other changes are not.')).toBeInTheDocument()
-    expect(onClose).not.toHaveBeenCalled()
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
 
-    const saved = workspaceOf()
-    saved.integrations = saved.integrations!.map((one) =>
+    const read = workspaceOf()
+    read.integrations = read.integrations!.map((one) =>
       one.id === 'sg' ? { ...one, sending: { disabled: false, cap_24h: 200, cap_month: 0 } } : one
     ) as Workspace['integrations']
-    reads(saved)
+    reads(read)
     expect(order()).toEqual(['ses', 'pm', 'sg'])
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(await screen.findByText('The saved caps stay. Your other changes will be lost.')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
     save()
-    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    await saved()
     expect(onSaveSettings).toHaveBeenLastCalledWith({ marketing_email_provider_id: 'ses', marketing_fallback_ids: ['pm', 'sg'] })
     expect(workspaceService.updateIntegration).toHaveBeenCalledTimes(1)
     logged.mockRestore()
@@ -216,7 +230,7 @@ describe('FallbackPanel', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     onSaveSettings.mockRejectedValue(new ApiError('This provider lacks a sender', 400))
     onSaved.mockRejectedValue(new Error('offline'))
-    await renderPanel()
+    await renderChain()
     await addBackup('SendGrid')
     fireEvent.change(cap('ses', 'Cap per 24 hours'), { target: { value: '' } })
     save()
@@ -231,7 +245,7 @@ describe('FallbackPanel', () => {
   })
 
   it('refuses a backup without the senders of the main provider, naming them', async () => {
-    await renderPanel()
+    await renderChain()
     await addBackup('Office relay')
     expect(
       within(card('smtp')).getByText('Add these senders of Amazon SES to it first: news@acme.io')
@@ -240,8 +254,8 @@ describe('FallbackPanel', () => {
   })
 
   it('removes a backup, never the main provider', async () => {
-    await renderPanel()
-    expect(screen.getByRole('button', { name: 'Remove Amazon SES' })).toBeDisabled()
+    await renderChain()
+    expect(screen.queryByRole('button', { name: 'Remove Amazon SES' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Remove Postmark' }))
     expect(order()).toEqual(['ses'])
     save()
@@ -251,57 +265,208 @@ describe('FallbackPanel', () => {
   })
 
   it('warns that a cap set for marketing also holds the transactional emails of that provider', async () => {
-    await renderPanel()
+    await renderChain()
     expect(screen.queryByRole('alert')).toBeNull()
     fireEvent.change(cap('pm', 'Cap per 24 hours'), { target: { value: '100' } })
     expect(
       screen.getByText(
-        'Postmark also sends transactional emails, which count toward its cap. Once it is reached, they leave through their next provider, or wait if they have none.'
+        'Transactional emails also count toward the caps of: Postmark. Once a cap is reached, they leave through their next provider, or wait if they have none.'
       )
     ).toBeInTheDocument()
   })
 
-  it('warns of it in the transactional panel too', async () => {
-    await renderPanel({ workspace: workspaceOf({ transactional_email_provider_id: 'ses' }), role: 'transactional' })
+  it('warns of it in the transactional box, as long as the cap is there', async () => {
+    await renderChain({ workspace: workspaceOf({ transactional_email_provider_id: 'ses' }), role: 'transactional' })
     expect(
       screen.getByText(
-        'Amazon SES also sends marketing emails, which count toward its cap. Once it is reached, transactional emails leave through their next provider, or wait if they have none.'
+        'Marketing emails also count toward the caps of: Amazon SES. Once a cap is reached, transactional emails leave through their next provider, or wait if they have none.'
       )
     ).toBeInTheDocument()
   })
 
-  it("keeps the panel open on a refusal, with the server's own words", async () => {
+  it("keeps the changes on a refusal, with the server's own words", async () => {
     onSaveSettings.mockRejectedValue(new ApiError('This provider lacks a sender', 400))
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
-    await renderPanel()
+    await renderChain()
     await addBackup('SendGrid')
     save()
     expect(await screen.findByText('This provider lacks a sender')).toBeInTheDocument()
-    expect(onClose).not.toHaveBeenCalled()
+    expect(order()).toEqual(['ses', 'pm', 'sg'])
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
     logged.mockRestore()
   })
 
-  it('asks before it drops a change, and closes at once without one', async () => {
-    await renderPanel()
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(onClose).toHaveBeenCalledTimes(1)
+  it('shows Save only with a change, and guards the page until it is saved or cancelled', async () => {
+    await renderChain()
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+    expect(leaving()).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: 'Remove Postmark' }))
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
+    expect(leaving()).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(await screen.findByRole('dialog', { name: 'Close without saving?' })).toBeInTheDocument()
-    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(order()).toEqual(['ses', 'pm'])
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
+    expect(leaving()).toBe(false)
+    expect(onSaveSettings).not.toHaveBeenCalled()
   })
 
-  it('lets a member read it and change nothing', async () => {
-    await renderPanel({ isOwner: false })
+  it('replaces the main provider from its field, and waits for Save', async () => {
+    await renderChain()
+    await choose('Marketing emails', 'SendGrid')
+    expect(order()).toEqual(['sg', 'pm'])
+    expect(onSaveSettings).not.toHaveBeenCalled()
+    save()
+    await saved()
+    expect(onSaveSettings).toHaveBeenCalledWith({ marketing_email_provider_id: 'sg', marketing_fallback_ids: ['pm'] })
+  })
+
+  it('has two providers trade places when one is chosen in the place of the other', async () => {
+    await renderChain()
+    await choose('Backup 1', 'Amazon SES')
+    expect(order()).toEqual(['pm', 'ses'])
+    save()
+    await waitFor(() =>
+      expect(onSaveSettings).toHaveBeenCalledWith({ marketing_email_provider_id: 'pm', marketing_fallback_ids: ['ses'] })
+    )
+  })
+
+  it('takes a first provider for a kind of email that has none', async () => {
+    await renderChain({ workspace: workspaceOf({ marketing_email_provider_id: '', marketing_fallback_ids: [] }) })
+    expect(screen.getByText('Not set')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add a backup' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Remove Postmark' })).toBeDisabled()
-    expect(cap('ses', 'Cap per 24 hours')).toBeDisabled()
+    await choose('Marketing emails', 'Postmark')
+    save()
+    await waitFor(() =>
+      expect(onSaveSettings).toHaveBeenCalledWith({ marketing_email_provider_id: 'pm', marketing_fallback_ids: [] })
+    )
+  })
+
+  it('keeps what it saved on screen while the workspace cannot be read again', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onSaved.mockRejectedValue(new Error('offline'))
+    await renderChain()
+    await addBackup('SendGrid')
+    fireEvent.change(cap('sg', 'Cap per 24 hours'), { target: { value: '200' } })
+    save()
+    await saved()
+    expect(order()).toEqual(['ses', 'pm', 'sg'])
+    expect(cap('sg', 'Cap per 24 hours')).toHaveValue('200')
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull())
+    logged.mockRestore()
+  })
+
+  it('keeps an edited cap when the workspace is read again, and follows an order changed elsewhere', async () => {
+    const { reads } = await renderChain()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Postmark' }))
+    fireEvent.change(cap('ses', 'Cap per month'), { target: { value: '7000' } })
+    reads(workspaceOf())
+    expect(order()).toEqual(['ses'])
+    // The menu of a provider, or another tab.
+    reads(workspaceOf({ marketing_email_provider_id: 'sg', marketing_fallback_ids: ['ses', 'pm'] }))
+    expect(order()).toEqual(['sg', 'ses', 'pm'])
+    expect(cap('ses', 'Cap per month')).toHaveValue('7,000')
+    save()
+    await saved()
+    expect(onSaveSettings).not.toHaveBeenCalled()
+  })
+
+  it('follows a change made elsewhere after its own save, even when it could not read the workspace again', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onSaved.mockRejectedValue(new Error('offline'))
+    const { reads } = await renderChain()
+    fireEvent.change(cap('ses', 'Cap per 24 hours'), { target: { value: '500' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Postmark' }))
+    save()
+    await saved()
+    expect(order()).toEqual(['ses'])
+    const read = workspaceOf({ marketing_email_provider_id: 'sg', marketing_fallback_ids: ['ses'] })
+    read.integrations = read.integrations!.map((one) =>
+      one.id === 'ses' ? { ...one, sending: { disabled: false, cap_24h: 800, cap_month: 0 } } : one
+    ) as Workspace['integrations']
+    reads(read)
+    expect(order()).toEqual(['sg', 'ses'])
+    expect(cap('ses', 'Cap per 24 hours')).toHaveValue('800')
+    logged.mockRestore()
+  })
+
+  it('no longer edits a cap typed back to what is saved', async () => {
+    const { reads } = await renderChain()
+    const field = () => cap('ses', 'Cap per 24 hours')
+    fireEvent.change(field(), { target: { value: '600' } })
+    fireEvent.change(field(), { target: { value: '1000' } })
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
+    // The other kind of email saves another cap for the same provider.
+    const read = workspaceOf()
+    read.integrations = read.integrations!.map((one) =>
+      one.id === 'ses' ? { ...one, sending: { disabled: false, cap_24h: 800, cap_month: 0 } } : one
+    ) as Workspace['integrations']
+    reads(read)
+    expect(field()).toHaveValue('800')
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
+  })
+
+  it('does not bring back a change dropped by an order saved elsewhere', async () => {
+    const { reads } = await renderChain()
+    await addBackup('SendGrid')
+    fireEvent.change(cap('sg', 'Cap per 24 hours'), { target: { value: '200' } })
+    reads(workspaceOf({ marketing_email_provider_id: 'pm', marketing_fallback_ids: ['ses'] }))
+    expect(order()).toEqual(['pm', 'ses'])
+    reads(workspaceOf())
+    expect(order()).toEqual(['ses', 'pm'])
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
+    await addBackup('SendGrid')
+    expect(cap('sg', 'Cap per 24 hours')).toHaveValue('')
+  })
+
+  it('says no more that the rest is not saved once the rest is given up', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onSaveSettings.mockRejectedValueOnce(new ApiError('Refused', 400))
+    await renderChain()
+    await addBackup('SendGrid')
+    fireEvent.change(cap('ses', 'Cap per 24 hours'), { target: { value: '200' } })
+    save()
+    const warning = 'Some caps are saved and already apply. Your other changes are not.'
+    expect(await screen.findByText(warning)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Remove SendGrid' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: 'Remove SendGrid' }))
+    expect(screen.queryByText(warning)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+    logged.mockRestore()
+  })
+
+  it('saves nothing once the only provider chosen is deleted', async () => {
+    const { reads } = await renderChain({ workspace: workspaceOf({ marketing_fallback_ids: [] }) })
+    await choose('Marketing emails', 'SendGrid')
+    const read = workspaceOf({ marketing_fallback_ids: [] })
+    read.integrations = read.integrations!.filter((one) => one.id !== 'sg')
+    reads(read)
+    expect(screen.getByText('Not set')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
 
+  it('without the licence, never puts a provider it did not have in the backups', async () => {
+    await renderChain({ licence: unlicensed })
+    await choose('Marketing emails', 'SendGrid')
+    expect(order()).toEqual(['sg', 'pm'])
+    await choose('Marketing emails', 'Postmark')
+    expect(order()).toEqual(['pm'])
+    save()
+    await waitFor(() =>
+      expect(onSaveSettings).toHaveBeenCalledWith({ marketing_email_provider_id: 'pm', marketing_fallback_ids: [] })
+    )
+  })
+
+  it('lets a member read it and change nothing', async () => {
+    await renderChain({ isOwner: false })
+    expect(screen.queryByRole('button', { name: 'Add a backup' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Remove Postmark' })).toBeDisabled()
+    expect(cap('ses', 'Cap per 24 hours')).toBeDisabled()
+    expect(screen.getByRole('combobox', { name: 'Marketing emails' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+  })
+
   it('without the licence, adds no backup and no cap, and still removes the ones saved', async () => {
-    await renderPanel({ licence: unlicensed })
-    expect(screen.getByText(/^Fallback providers and sending caps need a/)).toBeInTheDocument()
+    await renderChain({ licence: unlicensed })
     expect(screen.getByRole('button', { name: 'Add a backup' })).toBeDisabled()
     expect(cap('pm', 'Cap per month')).toBeDisabled()
     expect(cap('ses', 'Cap per 24 hours')).toBeEnabled()
